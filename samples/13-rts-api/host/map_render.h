@@ -80,6 +80,10 @@ struct MapRenderOptions {
     /// Every `video_every`th frame, as `frame-<n>.png`, for a video. Empty writes none.
     std::string video_directory;
     cy::u32 video_every = 1;
+    /// Online (`--host`, `--join`): video frames numbered from the frame the match's first tick
+    /// ran on, rather than from the first frame — so two machines' videos of one match line up
+    /// frame for frame, however long each waited in the lobby. A pause is filmed as it is.
+    bool video_from_match = false;
     cy::u32 width = 1920;
     cy::u32 height = 1080;
     MapView view = MapView::Game;

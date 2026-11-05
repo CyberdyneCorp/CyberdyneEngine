@@ -38,6 +38,12 @@ struct LockstepMatch::Remote {
     /// What the link had moved at the last update: a closed link's counters are gone.
     u64 bytes_in = 0;
     u64 bytes_out = 0;
+    /// What the peer acknowledged having — its frontier and its events — and what was last sent.
+    u64 ack_end = 0;
+    usize ack_events = 0;
+    u64 sent_end = 0;
+    usize sent_events = 0;
+    u64 last_frames_us = 0;
 };
 
 /// One exchange's root hashes, as they arrive.

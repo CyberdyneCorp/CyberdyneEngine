@@ -253,6 +253,10 @@ CY_TEST_CASE("lockstep match: a lobby fills, readies and starts every peer with 
         net.frame();
     }
     CY_REQUIRE_EQ(client.phase(), MatchPhase::Running);
+    // Both seats are in the frame record from the first tick: nobody is late before anybody could
+    // have sent anything.
+    CY_CHECK_EQ(host.frames().participant_count(), 2U);
+    CY_CHECK_EQ(host.frames().late_decisions(), 0U);
     CY_CHECK_EQ(client.settings().seed, 0x5EEDU);
     CY_CHECK_EQ(std::strcmp(client.settings().map, "drift"), 0);
     CY_CHECK_EQ(client.slot(1).kind, SlotKind::Human);
@@ -290,15 +294,29 @@ void in_step_at_150(u32 slots, u64 seed) {
     open_match(net, slots, settings_for(slots));
     constexpr u64 kTicks = 3600;  // a minute of match
     net.stop_at = kTicks;
+    const u64 started_us = net.now_us();
     net.run_until(kTicks, 120'000);
     CY_REQUIRE(net.all_reached(kTicks));
     CY_REQUIRE(net.healthy());
+    // The match ran at its tick rate: a minute of ticks took a minute, give or take the start's
+    // delay, not less because a peer at the delay thought itself behind.
+    const double seconds = static_cast<double>(net.now_us() - started_us) / 1e6;
+    CY_CHECK_GE(seconds, 59.5);
+    CY_CHECK_LE(seconds, 62.0);
     const u64 digest = net.peer(0).simulation->digest();
+    cy::usize submitted = 0;
     for (u32 index = 0; index < slots; ++index) {
         CY_CHECK_EQ(net.peer(index).simulation->digest(), digest);
         CY_CHECK_GT(drift(net, index).submitted_, 100U);
         CY_CHECK_EQ(net.peer(index).match->counters().messages_malformed, 0U);
+        submitted += drift(net, index).submitted_;
     }
+    // Every command any peer submitted ran — none refused for its tick, nobody dropped — except
+    // those still on their way when the peers stopped, at most a delay's worth of thoughts each.
+    CY_CHECK_EQ(net.peer(0).match->counters().commands_refused, 0U);
+    CY_CHECK_EQ(net.peer(0).match->counters().drops, 0U);
+    CY_CHECK_LE(net.peer(0).match->log().size(), submitted);
+    CY_CHECK_GE(net.peer(0).match->log().size() + (4U * slots), submitted);
     CY_CHECK_EQ(offline_digest(*net.peer(0).match, kTicks, slots), digest);
     CY_CHECK_FALSE(net.peer(0).match->desync().detected);
     CY_CHECK_GT(net.peer(0).match->counters().hashes_compared, 100U);
@@ -362,6 +380,43 @@ CY_TEST_CASE("lockstep match: an injected divergence is detected and narrowed to
     }
     char line[256];
     CY_CHECK_GT(cy::net::format_desync(line, sizeof(line), report), 0U);
+}
+
+CY_TEST_CASE("lockstep match: when the host is the one that diverged, the majority says so") {
+    MatchNetwork net(53, make_drift);
+    open_match(net, 3, settings_for(3));
+    net.run_until(300, 30'000);
+    drift(net, 0).corrupt(2, -5);
+    net.run_until(600, 30'000);
+    const cy::net::DesyncReport& report = net.peer(0).match->desync();
+    CY_REQUIRE(report.detected);
+    CY_REQUIRE(report.narrowed);
+    // Both clients agree with each other and not with the host: the host is the minority.
+    CY_CHECK_EQ(report.slot, 0U);
+    CY_CHECK_NE(report.against, 0U);
+    CY_CHECK_EQ(report.field.entity, 2U);
+    CY_CHECK_EQ(std::strcmp(report.field_name, "x"), 0);
+    CY_CHECK_EQ(report.agreed_value - report.diverged_value, 5);
+}
+
+CY_TEST_CASE("lockstep match: a host that leaves leaves its clients every tick it closed") {
+    MatchNetwork net(54, make_drift);
+    open_match(net, 2, settings_for(2));
+    net.run_until(600, 30'000);
+    LockstepMatch& client = *net.peer(1).match;
+    net.peer(0).match->leave();
+    net.peer(0).silent = true;
+    for (u32 elapsed = 0; elapsed < 7000; elapsed += 17) {
+        net.frame();
+    }
+    CY_CHECK_EQ(client.phase(), MatchPhase::Ended);
+    CY_CHECK_EQ(client.end_reason(), MatchEnd::HostLost);
+    // The ticks the host closed before it went are the client's to run, and it ran them.
+    CY_CHECK_EQ(net.peer(1).next, client.frontier());
+    CY_CHECK_GE(net.peer(1).next, net.peer(0).next);
+    // What the link moved is still known after the link is gone.
+    CY_CHECK_GT(client.bytes_in(), 1000U);
+    CY_CHECK_GT(client.bytes_out(), 1000U);
 }
 
 CY_TEST_CASE("lockstep match: the descent over the wire names what localise() names") {

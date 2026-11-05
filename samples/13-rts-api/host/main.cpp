@@ -471,6 +471,8 @@ int play_session(RtsHost& host, const PlayFlags& flags, const MapFlags& map,
     // A person's session measures what the frame costs: the validation layer is asked for.
     options.render.validation = flags.validation;
     options.map = static_cast<const sample::rts::map::MapContent*>(map_content);
+    // Online, a video's frames count from the match's first tick, so two machines' videos line up.
+    options.render.video_from_match = online != nullptr;
 #else
     (void)map;
     (void)map_content;

@@ -84,8 +84,9 @@ struct PlayOptions {
     cy::u64 ticks = 0;
     /// Sixty frames a second whatever drives the hand: a written hand's capture in real time.
     bool paced = false;
-    /// Online: the match, which ends the session when it ends. A written hand's frames are then
-    /// the session's ticks, so a script means the same tick however long the lobby took. Borrowed.
+    /// Online: the match, which ends the session when it ends. A written hand's frames then count
+    /// from the frame the match's first tick ran on, so a script means the same moment however
+    /// long the lobby took. Borrowed.
     const OnlinePlay* online = nullptr;
 #if defined(CY_RTS_API_MAP)
     /// The frame: its extent is the window's first size. The map it is drawn on.

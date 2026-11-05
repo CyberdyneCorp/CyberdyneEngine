@@ -14,6 +14,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <string>
 #include <thread>
 
 #include "battle.h"
@@ -74,21 +75,23 @@ void to_hex(const cy::net::crypto::Key& key, char (&out)[65]) noexcept {
     return true;
 }
 
-/// The key file a host wrote, waited for a little: a joiner started beside its host reads it once
-/// the host has opened.
-[[nodiscard]] std::string read_key_file(const std::string& path) noexcept {
+/// The key file a host wrote — its key, and the port it listens on — waited for a little: a joiner
+/// started beside its host reads it once the host has opened.
+[[nodiscard]] bool read_key_file(const std::string& path, std::string& key, u32& port) noexcept {
     for (u32 attempt = 0; attempt < 200; ++attempt) {
         if (std::FILE* file = std::fopen(path.c_str(), "rb"); file != nullptr) {
-            char text[80] = {};
+            char text[96] = {};
             const std::size_t read = std::fread(text, 1, sizeof(text) - 1U, file);
             std::fclose(file);
-            if (read >= 64) {
-                return std::string(text, 64);
+            if (read >= 64 && text[read - 1] == '\n') {
+                key.assign(text, 64);
+                port = static_cast<u32>(std::strtoul(text + 64, nullptr, 10));
+                return true;
             }
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
     }
-    return {};
+    return false;
 }
 
 /// The same build on the same platform and architecture: what lockstep peers must be.
@@ -252,9 +255,14 @@ cy::Status OnlinePlay::open_host(const OnlineOptions& options) noexcept {
                 static_cast<unsigned>(parts_->socket.bound_port()), published);
     std::fflush(stdout);
     if (!options.key_file.empty()) {
-        if (std::FILE* file = std::fopen(options.key_file.c_str(), "wb"); file != nullptr) {
-            std::fprintf(file, "%s\n", published);
+        // Written whole under another name and renamed, so a joiner never reads half of it.
+        const std::string partial = options.key_file + ".part";
+        if (std::FILE* file = std::fopen(partial.c_str(), "wb"); file != nullptr) {
+            std::fprintf(file, "%s %u\n", published,
+                         static_cast<unsigned>(parts_->socket.bound_port()));
             std::fclose(file);
+            std::remove(options.key_file.c_str());
+            (void)std::rename(partial.c_str(), options.key_file.c_str());
         }
     }
     cy::net::MatchConfig config;
@@ -268,11 +276,20 @@ cy::Status OnlinePlay::open_host(const OnlineOptions& options) noexcept {
 }
 
 cy::Status OnlinePlay::open_join(const OnlineOptions& options) noexcept {
-    const std::string text = !options.key.empty() ? options.key : read_key_file(options.key_file);
+    std::string text = options.key;
+    u32 port = 0;
+    if (text.empty() && !options.key_file.empty() && !read_key_file(options.key_file, text, port)) {
+        text.clear();
+    }
     cy::net::crypto::Key server{};
     if (!from_hex(text, server)) {
         return cy::fail(cy::ErrorCode::InvalidArgument,
                         "--join wants the host's key: --key <64 hex digits> or --key-file <file>");
+    }
+    // An address without a port takes the one the host's key file names.
+    std::string address = options.address;
+    if (address.find(':') == std::string::npos && port != 0) {
+        address += ":" + std::to_string(port);
     }
     if (cy::Status bound = parts_->socket.open(0); !bound) {
         return bound;
@@ -288,7 +305,7 @@ cy::Status OnlinePlay::open_join(const OnlineOptions& options) noexcept {
                   options.name.empty() ? "Guest" : options.name.c_str());
     parts_->match =
         std::make_unique<cy::net::LockstepMatch>(allocator(), *parts_->transport, config);
-    return parts_->match->join(options.address.c_str());
+    return parts_->match->join(address.c_str());
 }
 
 void OnlinePlay::close() noexcept {
@@ -398,6 +415,7 @@ OnlineReport OnlinePlay::report() const noexcept {
     out.latency_mean_ms = match.mean_command_latency_ticks() * tick_ms;
     out.latency_worst_ms = static_cast<double>(match.worst_command_latency_ticks()) * tick_ms;
     out.submitted = online.submitted();
+    out.played_for = online.played_for();
     out.refused = online.refused();
     out.recorded = online.recorded();
     out.drops = match.counters().drops;
@@ -465,14 +483,15 @@ void print_online_report(const OnlineReport& report) noexcept {
     std::printf(
         "rts online   role=%s phase=%s end='%s' slot=%u team=%u ticks=%llu frontier=%llu "
         "delay=%u round_trip_ms=%u bytes_in=%llu bytes_out=%llu seconds=%.2f "
-        "latency_mean_ms=%.1f latency_worst_ms=%.1f submitted=%llu refused=%llu recorded=%llu "
-        "drops=%llu rejoins=%llu hashes=%llu delay_changes=%llu longest_block_ms=%u desync=%d\n",
+        "latency_mean_ms=%.1f latency_worst_ms=%.1f submitted=%llu played_for=%llu refused=%llu "
+        "recorded=%llu drops=%llu rejoins=%llu hashes=%llu delay_changes=%llu longest_block_ms=%u desync=%d\n",
         report.role, report.phase, report.end, report.slot, report.team,
         static_cast<unsigned long long>(report.ticks),
         static_cast<unsigned long long>(report.frontier), report.delay, report.round_trip_ms,
         static_cast<unsigned long long>(report.bytes_in),
         static_cast<unsigned long long>(report.bytes_out), report.seconds, report.latency_mean_ms,
         report.latency_worst_ms, static_cast<unsigned long long>(report.submitted),
+        static_cast<unsigned long long>(report.played_for),
         static_cast<unsigned long long>(report.refused),
         static_cast<unsigned long long>(report.recorded),
         static_cast<unsigned long long>(report.drops),

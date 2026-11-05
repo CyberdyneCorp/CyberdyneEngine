@@ -308,11 +308,13 @@ void LockstepMatch::broadcast_lobby() noexcept {
 void LockstepMatch::on_turn(Remote& remote, Span<const u8> body) noexcept {
     const u8 slot = remote.slot;
     if (slot == kNoSlot || (phase_ != MatchPhase::Running && phase_ != MatchPhase::Paused)) {
-        ++counters_.messages_malformed;
+        // A turn is unreliable: one that crosses the start, or follows a refusal, is not an error.
         return;
     }
     Reader in(body);
     const u64 through = in.u64_();
+    const u64 frames_ack = in.u64_();
+    const u32 events_ack = in.u32_();
     const u32 count = in.count(match_wire::kMaxEntries);
     staged_.clear();
     for (u32 index = 0; index < count && in.ok(); ++index) {
@@ -322,16 +324,23 @@ void LockstepMatch::on_turn(Remote& remote, Span<const u8> body) noexcept {
             (void)staged_.push_back(command);
         }
     }
-    // A turn that goes backwards, or from a slot the frontier is not waiting on, is not one.
-    const bool expected = seats_[slot] == Seat::Active || rejoin_at_[slot] != 0;
-    if (!in.done() || through <= slot_through_[slot] || !expected) {
+    if (!in.done() || frames_ack > closed_end_ || events_ack > events_.size()) {
         ++counters_.messages_malformed;
+        return;
+    }
+    remote.ack_end = std::max(remote.ack_end, frames_ack);
+    remote.ack_events = std::max<usize>(remote.ack_events, events_ack);
+    // A turn repeats what the last one said: only what lies past the slot's declared tick is new.
+    const bool expected = seats_[slot] == Seat::Active || rejoin_at_[slot] != 0;
+    if (!expected || through <= slot_through_[slot]) {
         return;
     }
     const u64 previous = slot_through_[slot];
     for (const MatchCommand& command : staged_) {
-        const bool timely = command.tick > previous && command.tick <= through &&
-                            command.tick >= closed_end_ &&
+        if (command.tick <= previous) {
+            continue;
+        }
+        const bool timely = command.tick <= through && command.tick >= closed_end_ &&
                             (rejoin_at_[slot] == 0 || command.tick >= rejoin_at_[slot]);
         const bool allowed = config_.filter == nullptr ||
                              config_.filter(config_.filter_user, slot, command.payload());
@@ -542,68 +551,87 @@ Status LockstepMatch::send_catch_up(Remote& remote) noexcept {
     if (Status sent = send_to(remote.peer, match_channel::kControl, out.span()); !sent) {
         return sent;
     }
-    // Everything the others were sent, as they were sent it; the broadcasts carry on from there.
-    return send_frame_range(remote.peer, 0, sent_end_, 0, events_sent_);
+    // Every tick closed so far and every event, reliably and in order after the start; the
+    // unreliable frames carry on from there once the peer says what it holds.
+    remote.ack_end = 0;
+    remote.ack_events = 0;
+    remote.sent_end = closed_end_;
+    remote.sent_events = events_.size();
+    remote.last_frames_us = now_us_;
+    return send_frame_range(remote.peer, 0, closed_end_, 0, true);
 }
 
 Status LockstepMatch::send_frame_range(PeerId peer, u64 from, u64 to, usize first_event,
-                                       usize last_event) noexcept {
+                                       bool reliable) noexcept {
     const MatchCommand* const first = log_.data();
     const MatchCommand* const last = log_.data() + log_.size();
-    const MatchCommand* begin =
-        std::lower_bound(first, last, from,
-                         [](const MatchCommand& command, u64 wanted) noexcept {
-                             return command.tick < wanted;
-                         });
-    const MatchCommand* stop = std::lower_bound(
-        begin, last, to,
-        [](const MatchCommand& command, u64 wanted) noexcept { return command.tick < wanted; });
-    bool events_pending = first_event < last_event;
+    const auto by_tick = [](const MatchCommand& command, u64 wanted) noexcept {
+        return command.tick < wanted;
+    };
+    const MatchCommand* begin = std::lower_bound(first, last, from, by_tick);
+    const MatchCommand* stop = std::lower_bound(begin, last, to, by_tick);
+    usize event = first_event;
     do {
         const usize count = std::min<usize>(static_cast<usize>(stop - begin), kCommandsPerFrames);
         // A chunk that does not reach `to` closes only through its last command's tick.
+        const u64 opens = from;
         const u64 closes = begin + count == stop ? to : (begin + count)->tick;
+        const usize events = std::min<usize>(events_.size() - event, match_wire::kMaxEntries);
         Writer out(scratch_);
         out.u8_(static_cast<u8>(Type::Frames));
+        out.u64_(opens);
         out.u64_(closes);
         out.u16_(static_cast<u16>(count));
         for (usize index = 0; index < count; ++index) {
             match_wire::write_command(out, begin[index], true);
         }
-        const usize events = events_pending ? last_event - first_event : 0U;
-        out.u16_(static_cast<u16>(std::min<usize>(events, match_wire::kMaxEntries)));
-        for (usize index = 0; index < events && index < match_wire::kMaxEntries; ++index) {
-            match_wire::write_event(out, events_[first_event + index]);
+        out.u32_(static_cast<u32>(event));
+        out.u16_(static_cast<u16>(events));
+        for (usize index = 0; index < events; ++index) {
+            match_wire::write_event(out, events_[event + index]);
         }
-        events_pending = false;
         if (!out.ok()) {
             return fail(ErrorCode::OutOfMemory, "net: writing a frames message");
         }
-        if (Status sent = send_to(peer, match_channel::kControl, out.span()); !sent) {
+        const Status sent =
+            reliable ? send_to(peer, match_channel::kControl, out.span())
+                     : transport_.send(peer, match_channel::kTurns, DeliveryMode::Unreliable,
+                                       out.span());
+        if (!sent) {
             return sent;
         }
         ++counters_.frames_sent;
         begin += count;
-    } while (begin != stop);
+        event += events;
+        from = closes;
+        // Unreliable, one message a call: what it could not carry goes in the next.
+    } while (reliable && begin != stop);
     return ok();
 }
 
 void LockstepMatch::send_frames() noexcept {
-    const bool events = events_sent_ < events_.size();
-    const bool ticks = closed_end_ >= sent_end_ + settings_.send_interval_ticks;
-    const bool commands = !log_.empty() && log_.back().tick >= sent_end_ && closed_end_ > sent_end_;
-    if (!events && !ticks && !commands) {
-        return;
-    }
-    for (const Remote* remote : remotes_) {
-        if (remote->slot != kNoSlot) {
-            (void)send_frame_range(remote->peer, sent_end_, closed_end_, events_sent_,
-                                   events_.size());
+    const u64 interval = settings_.send_interval_ticks;
+    for (Remote* remote : remotes_) {
+        if (remote->slot == kNoSlot) {
+            continue;
         }
+        const bool unacked = remote->ack_end < closed_end_ || remote->ack_events < events_.size();
+        if (!unacked) {
+            continue;
+        }
+        const bool fresh = closed_end_ >= remote->sent_end + interval ||
+                           events_.size() > remote->sent_events;
+        if (!fresh && now_us_ - remote->last_frames_us < resend_us()) {
+            continue;
+        }
+        // Everything the peer has not acknowledged: a lost frames message is repeated by the
+        // next, never waited for.
+        (void)send_frame_range(remote->peer, remote->ack_end, closed_end_, remote->ack_events,
+                               false);
+        remote->sent_end = closed_end_;
+        remote->sent_events = events_.size();
+        remote->last_frames_us = now_us_;
     }
-    sent_end_ = closed_end_;
-    events_sent_ = events_.size();
-    last_frames_us_ = now_us_;
 }
 
 void LockstepMatch::schedule_event(MatchEventKind kind, u8 slot, u32 value, u64 tick) noexcept {

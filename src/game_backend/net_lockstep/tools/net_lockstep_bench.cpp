@@ -6,9 +6,11 @@
 // played for a minute on the seeded simulated network, at several round trips, 5 % loss and 3 %
 // reordering, as a 1v1 and a 2v2. One CSV line a run:
 //
-//   peers, round trip, loss, ticks, input delay (ticks), a command's mean and worst wait from its
-//   submission to its tick (ms), the host's and a client's bytes per second on the wire (both
-//   directions), orders given, frames closed, and whether every peer ended in one digest.
+//   peers, round trip, loss, ticks, the seconds those ticks took (a minute is in step with real
+//   time; more is the frontier stalling), the longest the host's frontier waited on a participant,
+//   input delay (ticks), a command's mean and worst wait from its submission to its tick (ms), the
+//   host's and a client's bytes per second on the wire (both directions), orders given, frames
+//   closed, and whether every peer ended in one digest.
 //
 // The numbers are the transport's own counters (`ConnectionStats::bytes_in`/`bytes_out`): sealed
 // packets, headers, tags, acknowledgements and pings included.
@@ -56,9 +58,10 @@ bool run(const Run& spec) {
         orders += battle.peer(index).orders();
     }
     const double tick_ms = 1000.0 / static_cast<double>(host.settings().tick_rate);
-    std::printf("%u,%u,%u,%llu,%u,%.1f,%.1f,%.0f,%.0f,%llu,%llu,%d\n", spec.peers,
+    std::printf("%u,%u,%u,%llu,%.2f,%u,%u,%.1f,%.1f,%.0f,%.0f,%llu,%llu,%d\n", spec.peers,
                 2U * spec.latency_ms, conditions.loss_percent,
-                static_cast<unsigned long long>(kTicks), host.input_delay(),
+                static_cast<unsigned long long>(kTicks), seconds,
+                host.counters().longest_block_ms, host.input_delay(),
                 client.mean_command_latency_ticks() * tick_ms,
                 static_cast<double>(client.worst_command_latency_ticks()) * tick_ms,
                 static_cast<double>(host.bytes_in() + host.bytes_out()) / seconds,
@@ -72,8 +75,9 @@ bool run(const Run& spec) {
 
 int main() {
     std::printf(
-        "peers,round_trip_ms,loss_percent,ticks,input_delay_ticks,latency_mean_ms,latency_worst_ms,"
-        "host_bytes_per_s,client_bytes_per_s,orders,frames_closed,in_step\n");
+        "peers,round_trip_ms,loss_percent,ticks,seconds,longest_block_ms,input_delay_ticks,"
+        "latency_mean_ms,latency_worst_ms,host_bytes_per_s,client_bytes_per_s,orders,"
+        "frames_closed,in_step\n");
     bool all = true;
     for (const u32 peers : {2U, 4U}) {
         for (const u32 latency : {25U, 75U, 125U}) {

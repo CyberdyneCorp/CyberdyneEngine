@@ -1,0 +1,63 @@
+# `just capture-rts-online`: the host's hand, blue. Online a hand's frames count from the match's
+# first tick.
+0    move 640 360
+20   wheel -1
+# Swordsmen, but for the column beside the archers: a box, and Ctrl+1 keeps them.
+80   aim unit 1 -18 18
+81   press left
+86   aim unit 9 18 -18
+90   release left
+96   key ctrl down
+97   key 1 down
+98   key 1 up
+99   key ctrl up
+# The archers: a box round their block, Ctrl+2.
+120  aim unit 10 -18 18
+121  press left
+126  aim unit 17 70 -18
+130  release left
+136  key ctrl down
+137  key 2 down
+138  key 2 up
+139  key ctrl up
+# The catapults: a box and a right click on the watchtower.
+160  aim unit 20 -18 18
+161  press left
+166  aim unit 23 18 -18
+170  release left
+190  aim field 44 4
+192  press right
+194  release right
+# The swordsmen called back, and sent with F to attack-move on red's line.
+220  key 1 down
+221  key 1 up
+230  key f down
+231  key f up
+240  aim field 30 7
+242  press left
+244  release left
+# The archers behind them, attack-moving with Ctrl and a right click.
+270  key 2 down
+271  key 2 up
+280  aim field 25 8
+282  key ctrl down
+283  press right
+285  release right
+286  key ctrl up
+300  move 640 360
+310  key w down
+370  key w up
+# The host pauses the match: both machines stop at one tick. The joiner resumes it.
+460  key p down
+461  key p up
+# The whole army on the barracks.
+900  key e down
+901  key e up
+910  aim field 42 16
+912  press right
+914  release right
+1500 key e down
+1501 key e up
+1510 aim field 44 4
+1512 press right
+1514 release right

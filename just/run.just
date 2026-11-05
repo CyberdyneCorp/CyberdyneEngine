@@ -2248,6 +2248,68 @@ play-rts *args:
     done
     exec "${sample}" --play --map "${package}" ${rest}
 
+# Film a 1v1 played online on this machine: two windows, two written hands, one match over the
+# loopback, the videos side by side. Usage: just capture-rts-online [--profile <p>]
+capture-rts-online *args:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd "{{root}}"
+    IFS=$'\t' read -r profile rest <<< "$(just _split {{args}})"
+    just _report-override CY_BUILD_DIR "${CY_BUILD_DIR:-}"
+
+    just build-engine --profile "${profile}"
+    build_dir="${CY_BUILD_DIR:-build/${profile}}"
+    sample="${build_dir}/samples/13-rts-api/cy_sample_rts-api"
+    package="${build_dir}/samples/13-rts-api/frontier.cypak"
+    for needed in "${sample}" "${package}"; do
+        if [ ! -e "${needed}" ]; then
+            echo "capture-rts-online: ${needed} was not built." >&2
+            exit 1
+        fi
+    done
+    if ! command -v ffmpeg > /dev/null; then
+        echo "capture-rts-online: ffmpeg is not installed." >&2
+        exit 1
+    fi
+    work="${build_dir}/rts-online-capture"
+    rm -rf "${work}"
+    mkdir -p "${work}"/{host,join} docs/design/images docs/design/videos
+    hands=samples/13-rts-api/play
+    common=(--play --paced --map "${package}" --width 960 --ticks 2100 --video-every 2)
+
+    echo "==> match       a host and a joiner over the loopback, 960x540 each, every second tick"
+    "${sample}" "${common[@]}" --host --port 0 --start --name Blue --key-file "${work}/key" \
+        --input "${hands}/online-capture-host.input" --video "${work}/host" ${rest} \
+        > "${work}/host.log" &
+    host_pid=$!
+    "${sample}" "${common[@]}" --join 127.0.0.1 --ready --name Red --key-file "${work}/key" \
+        --input "${hands}/online-capture-join.input" --video "${work}/join" ${rest} \
+        > "${work}/join.log"
+    wait "${host_pid}"
+    grep -h "rts online   \|rts battle   " "${work}/host.log" "${work}/join.log" | cut -c1-200
+    if [ ! -e "${work}/host/frame-1000.png" ] || [ ! -e "${work}/join/frame-1000.png" ]; then
+        echo "capture-rts-online: no frame was written (no display or no graphics device?)"
+        exit 0
+    fi
+
+    echo "==> film        the two windows side by side"
+    ffmpeg -y -loglevel error -framerate 30 -pattern_type glob -i "${work}/host/frame-*.png" \
+        -framerate 30 -pattern_type glob -i "${work}/join/frame-*.png" \
+        -filter_complex "[0][1]hstack=inputs=2" -shortest \
+        -c:v libx264 -pix_fmt yuv420p -crf 26 -preset slow docs/design/videos/rts-online.mp4
+
+    images=docs/design/images
+    for tick in 0060 0240 0480 0900; do
+        ffmpeg -y -loglevel error -i "${work}/host/frame-${tick}.png" \
+            -i "${work}/join/frame-${tick}.png" -filter_complex "[0][1]hstack=inputs=2" \
+            "${work}/pair-${tick}.png"
+    done
+    ffmpeg -y -loglevel error -i "${work}/pair-0060.png" -i "${work}/pair-0240.png" \
+        -i "${work}/pair-0480.png" -i "${work}/pair-0900.png" \
+        -filter_complex "[0][1][2][3]vstack=inputs=4" "${images}/rts-online.png"
+    ffmpeg -y -loglevel error -i "${work}/pair-0240.png" "${images}/rts-online-pause.png"
+    echo "    ${images}/rts-online{,-pause}.png docs/design/videos/rts-online.mp4"
+
 # A skirmish played by a written hand (samples/13-rts-api/play/skirmish.input) pushed through SDL's
 # queue as a person's input would be, in a window: four moments of it composed into
 # docs/design/images/rts-play.png, the box selection and its outlines at 1920x1080
