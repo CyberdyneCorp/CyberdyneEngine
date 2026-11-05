@@ -81,6 +81,9 @@ struct AvatarShape {
     /// The layer the capsules are on and the layers they collide with.
     u32 layer = 3;
     u32 mask = 0x7;
+    /// Whether a capsule pushes the dynamic bodies it walks into. Off: a crate one end's player
+    /// pushed and another end's did not is a world two predictions disagree about.
+    bool push_bodies = false;
 };
 
 /// How a session runs. Both ends must agree on the tick, the shape and the replicated components;

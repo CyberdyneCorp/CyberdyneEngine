@@ -31,6 +31,10 @@ if(CY_BUILD_TESTS)
     set_property(GLOBAL PROPERTY CY_GAME_BACKEND_NETPLAY_TESTS_DIR
                  "${CMAKE_CURRENT_SOURCE_DIR}/tests")
     function(cy_game_backend_netplay_declare_tests)
+        # The suite plays on Jolt, as the samples do; a build without physics has no suite.
+        if(NOT TARGET cy::physics-jolt)
+            return()
+        endif()
         get_property(tests_dir GLOBAL PROPERTY CY_GAME_BACKEND_NETPLAY_TESTS_DIR)
         get_directory_property(budget DIRECTORY "${CMAKE_SOURCE_DIR}/tests"
                                DEFINITION CY_TEST_BUDGET_integration)
@@ -42,6 +46,7 @@ if(CY_BUILD_TESTS)
             NAME game_backend_netplay
             KIND integration
             SOURCES "${tests_dir}/test_netplay_session.cpp" "${tests_dir}/test_netplay_wire.cpp"
+                    "${tests_dir}/test_netplay_backend.cpp"
             DEPENDENCIES cy::game-backend-netplay cy::physics-jolt)
     endfunction()
     cmake_language(DEFER DIRECTORY "${CMAKE_SOURCE_DIR}" CALL cy_game_backend_netplay_declare_tests)
