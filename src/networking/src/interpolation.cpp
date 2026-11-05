@@ -6,12 +6,13 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <numbers>
 
 namespace cy::net {
 
 namespace {
 
-constexpr f64 kPi = 3.14159265358979323846;
+constexpr f64 kPi = std::numbers::pi;
 /// How much of an earlier-than-expected arrival is taken at once, and how much of a later one.
 constexpr f64 kForwardGain = 0.25;
 constexpr f64 kBackwardGain = 0.01;
@@ -83,9 +84,7 @@ SnapshotInterpolator::SnapshotInterpolator(Allocator& allocator, u32 channel_cou
       channel_count_(std::min(channel_count, kMaxInterpolatedChannels)),
       angle_mask_(angle_mask),
       snap_mask_(snap_mask) {
-    if (config_.capacity < 2) {
-        config_.capacity = 2;
-    }
+    config_.capacity = std::max<u32>(config_.capacity, 2U);
 }
 
 u64 SnapshotInterpolator::newest_tick() const noexcept {
@@ -219,7 +218,8 @@ bool SnapshotInterpolator::sample(const InterpolationView& view, NetworkId id,
     }
     const auto t = static_cast<f32>(static_cast<f64>(view.alpha_q16) / kQ16);
     for (u32 channel = 0; channel < channel_count_; ++channel) {
-        out[channel] = blend_channel(a[channel], b[channel], t, (angle_mask_ >> channel) & 1U);
+        out[channel] =
+            blend_channel(a[channel], b[channel], t, ((angle_mask_ >> channel) & 1U) != 0U);
     }
     return true;
 }

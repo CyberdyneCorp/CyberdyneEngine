@@ -39,8 +39,9 @@ def compose(left: pathlib.Path, right: pathlib.Path, out: pathlib.Path) -> None:
     canvas.paste(b, (a.width + 8, 0))
     draw = ImageDraw.Draw(canvas)
     for x, text in ((12, "HOST  --host"), (a.width + 20, "CLIENT  --join 127.0.0.1")):
-        draw.rectangle((x - 4, a.height - 30, x + 210, a.height - 8), fill=(0, 0, 0))
-        draw.text((x, a.height - 26), text, fill=(255, 211, 77))
+        # Under the controls line at the top, clear of the HUD's own corners.
+        draw.rectangle((x - 4, 38, x + 210, 60), fill=(0, 0, 0))
+        draw.text((x, 42), text, fill=(255, 211, 77))
     canvas.save(out)
 
 

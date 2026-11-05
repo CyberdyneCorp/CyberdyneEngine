@@ -235,15 +235,13 @@ RewindRefusal ProxyHistory::admit(u64 tick, u64 now_tick, u32 peer_latency_ticks
     RewindRefusal refusal = RewindRefusal::None;
     if (tick > now_tick) {
         refusal = RewindRefusal::InTheFuture;
-    } else if (now_tick - tick >= window_) {
+    } else if (now_tick - tick >= window_ || slot_proxies(tick) == nullptr) {
         refusal = RewindRefusal::OutsideWindow;
     } else if (now_tick - tick > static_cast<u64>(peer_latency_ticks) + 1) {
         // The latency check, and the reason it is a separate refusal: a claim inside the window is
         // still a claim this particular peer could not honestly make. One tick of slack covers the
         // rounding between a measured round trip and a tick count.
         refusal = RewindRefusal::ImplausibleForLatency;
-    } else if (slot_proxies(tick) == nullptr) {
-        refusal = RewindRefusal::OutsideWindow;
     }
     if (refusal != RewindRefusal::None) {
         ++refusals_;

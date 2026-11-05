@@ -338,7 +338,7 @@ public:
 
     /// The server: move `player` to `feet` (a respawn), and set whether it is active — moves and
     /// can be hit. A teleport is a snap on every screen, never a blend.
-    [[nodiscard]] Status control_player(u32 player, const Vec3* feet, bool active) noexcept;
+    [[nodiscard]] Status control_player(u32 id, const Vec3* feet, bool active) noexcept;
 
     [[nodiscard]] NetRole role() const noexcept { return role_; }
     [[nodiscard]] NetPhase phase() const noexcept;
@@ -416,11 +416,12 @@ private:
     // Both.
     [[nodiscard]] NetPlayer* find_player(u32 id) noexcept;
     [[nodiscard]] NetPlayer* find_peer(net::PeerId peer) noexcept;
-    [[nodiscard]] Avatar* avatar_of(ecs::Entity entity) noexcept;
+    /// The avatar component of `entity`, to write: the world is borrowed, not this session's state.
+    [[nodiscard]] Avatar* writable_avatar(ecs::Entity entity) const noexcept;
     [[nodiscard]] const Avatar* avatar_of(ecs::Entity entity) const noexcept;
     [[nodiscard]] Status apply_input(ecs::Entity entity, const NetInput& input) noexcept;
     [[nodiscard]] Status stance(ecs::Entity entity, f32 wanted) noexcept;
-    [[nodiscard]] Status make_character(ecs::Entity entity, Vec3 centre, f32 height) noexcept;
+    [[nodiscard]] Status make_character(ecs::Entity entity, Vec3 centre, f32 height) const noexcept;
     [[nodiscard]] Vec3 spawn_for(u32 player) const noexcept;
 
     // The prediction model's four callbacks, over the local character.

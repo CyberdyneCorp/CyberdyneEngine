@@ -133,7 +133,8 @@ struct NetFlags {
             return false;
         }
         for (cy::u32 index = 0; index < 32; ++index) {
-            const char pair[3] = {hex[index * 2], hex[(index * 2) + 1], '\0'};
+            const cy::usize at = static_cast<cy::usize>(index) * 2U;
+            const char pair[3] = {hex[at], hex[at + 1U], '\0'};
             char* end = nullptr;
             options.launch.server_key[index] = static_cast<cy::u8>(std::strtoul(pair, &end, 16));
             if (end != pair + 2) {
@@ -188,7 +189,7 @@ void announce(sample::fps::FpsHost& host, const NetFlags& net) noexcept {
     host.host_key(key);
     char hex[65] = {};
     for (cy::u32 index = 0; index < 32; ++index) {
-        (void)std::snprintf(hex + (index * 2), 3, "%02x", key[index]);
+        (void)std::snprintf(hex + (static_cast<cy::usize>(index) * 2U), 3, "%02x", key[index]);
     }
     std::printf(
         "fps net host port=%u key=%s\n",
