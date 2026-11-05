@@ -201,6 +201,10 @@ public:
     }
 
     [[nodiscard]] End& end(u32 index) noexcept { return *ends_[index]; }
+    /// The network's weather from now on: a latency spike, say.
+    void set_conditions(const net::NetworkConditions& conditions) noexcept {
+        network_.set_conditions(conditions);
+    }
     [[nodiscard]] NetplaySession& session(u32 index) noexcept { return *ends_[index]->session; }
     [[nodiscard]] NetplaySession& server() noexcept { return session(0); }
     [[nodiscard]] u64 now_us() const noexcept { return now_us_; }

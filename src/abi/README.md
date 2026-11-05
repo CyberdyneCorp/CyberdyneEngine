@@ -483,6 +483,32 @@ shape), `integration.game_backend_audio_streams` (a real player: play, crossfade
 stop). samples/14-third-person streams its wind from Swift;
 [the guide](../../docs/guides/audio-streaming.md).
 
+## What ABI 1.19 adds, and why
+
+Online play (`add-online-play-prediction`, issue #82). Up to 1.18 a Swift game had no way to host,
+join or play a session: CyberNet's transport, replication and hosts were C++ only, and nothing
+predicted, interpolated or rewound. Thirteen entries over `cy::abi::game::NetworkBackend`
+(`include/cy/abi/game/network.h`), which `cy::game_backend::NetplayAdapter`
+(src/game_backend/netplay/) answers over a `cy::netplay::NetplaySession`.
+
+| Entries | Phases | Notes |
+|---|---|---|
+| `net_launch` | N F U | `CyNetLaunch` (112 bytes): what the embedder was started to do — host on a port, join an address with a key, or neither |
+| `net_replicate` | N | fields of a component the module registered, by name, each to `CY_NET_TO_EVERYONE`, `_OWNER` or `_OTHERS`; before hosting or joining (PERMISSION_DENIED after); an entity field is INVALID_ARGUMENT |
+| `net_host`, `net_join`, `net_leave` | N | `CyNetSessionDesc` (104 bytes): the local avatar, the players, the capsule, the layers, the interpolation delay, the rewind window, the spawns, the port, the address and key; zero is every default |
+| `net_status`, `net_players` | N F U | `CyNetStatus` (120 bytes): role, phase, local player, round trip, refusal, counters, the host's key; `CyNetPlayerInfo` (48 bytes): each player where this end draws it |
+| `net_submit` | F | `CyNetInput` (64 bytes): the walk, the jump, the crouch's height, the aim, eight buttons; the engine moves the local character with it |
+| `net_input` | F | the server: what it applied for a player at its last tick; NOT_FOUND when nothing was |
+| `net_hitscan` | F | `CyNetShot` → `CyNetHit` (56 bytes): along the shooter's last aim, lag compensated on the server, at the client's own view on a client (its own player only: PERMISSION_DENIED otherwise) |
+| `net_send`, `net_events` | N F U | `CyNetEvent` (64 bytes): a type and eight numbers, reliable and in order, numbered as received |
+| `net_control` | F | the server: `CY_NET_CONTROL_TELEPORT` and `CY_NET_CONTROL_INACTIVE` |
+
+The three writes answer OK and do nothing while the tick is a resimulation. Tests: `unit.abi`
+(`test_game_network.cpp`: phases, argument checks, `struct_size` both ways, the resimulation drop,
+UNAVAILABLE unbound; `test_layout.cpp`: the 1.19 layouts; the table shape),
+`integration.game_backend_netplay` (`test_netplay_backend.cpp`: two ends through the table, and a
+refusal for another capsule); [the guide](../../docs/guides/online-play.md).
+
 ## Reload while the runtime is live
 
 `include/cy/abi/live_reload.h`, M5's task 1.1. `module.h` has the reload *sequence* and M4 proved

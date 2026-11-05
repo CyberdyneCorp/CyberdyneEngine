@@ -458,6 +458,19 @@ sample, and an `AudioStream` stops, seeks, ramps its volume and reports its `Str
 has ended). `AudioStreamTests.swift` drives each through `FakeEngine`. `samples/14-third-person`'s
 `Ambience.swift` streams the hillside bed and falls back to its in-memory loop when the host has none.
 
+## Online play (ABI 1.19)
+
+`Network.swift` (issue #82): `Network.launchRequest()` says whether the embedder was started to host
+or join; `Network.replicate(_:in:fields:)` declares which fields of a registered component travel,
+and to whom; `Network.host`, `join` and `leave`; `Network.status` (role, phase, the local player's
+`PlayerID`, round trip, corrections) and `Network.players` (where this end draws each); every fixed
+step `Network.submit(_:)` the local player's intent, which the engine moves its character with —
+predicted and reconciled on a client; `Network.hitscan(for:range:filter:)`, lag compensated on the
+host; `Network.input(of:)`, what the host applied for a player; `Network.send` and
+`Network.events(from:)`; `Network.respawn` and `setActive`. `NetworkTests.swift` drives each
+through `FakeEngine`; `samples/15-first-person`'s `Online.swift` plays a deathmatch with it.
+[The guide](../../docs/guides/online-play.md).
+
 ## What is thinner than `swift-scripting` asks for
 
 Recorded here rather than only in a report, because these are the places a reader will look:

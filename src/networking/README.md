@@ -72,7 +72,7 @@ translation unit compiling.
 | `rpc.h` | `RpcRegistry`, the direction/authority/bounds/rate-limit validation, the intent boundary |
 | `interest.h` | `InterestSet` — relevance producing candidates, incrementally, over world-partition cells |
 | `scheduler.h` | `PriorityScheduler`, the network LOD bands, the bandwidth budget and the degradation order |
-| `prediction.h` | `InputBuffer`, `PredictionLedger`, `CorrectionSmoother`, `ProxyHistory` |
+| `prediction.h` | `InputBuffer`, `PredictionLedger`, `CorrectionSmoother`, `ProxyHistory`; for online play capsule proxies, `blend_proxy()`, `rewind_between()` and `raycast_proxies()` |
 | `server.h` | `DedicatedServer`, `CookExclusions`/`apply_cook_profile()` |
 | `profiler.h` | The three causal questions, and the aggregate counters beside them |
 | `crypto.h` | **#82.** X25519, XChaCha20-Poly1305 and BLAKE2b from Monocypher, typed; the operating system's entropy and a seeded one for tests |
@@ -82,7 +82,9 @@ translation unit compiling.
 | `fragmentation.h` | **#82.** Messages larger than a datagram: fragments, and the reassembler that never hands up part of one |
 | `secure_transport.h` | **#82.** `SecureTransport`: the NK handshake with a stateless challenge, sealed packets, fragmentation, rate limiting, timeouts and named disconnect reasons |
 | `world_replication.h` | **#82.** `NetworkIdentity`, schemas from reflection, `WorldReplicator` over an `ecs::World` and `ReplicaWorld` into another, `replicated_digest()` |
-| `session.h` | **#82.** `ServerHost` and `ClientHost`, the join and its compatibility scope, the command stream and `ServerInputLog` |
+| `session.h` | **#82.** `ServerHost` and `ClientHost`, the join and its compatibility scope, the command stream and `ServerInputLog`; sequenced redundant inputs on their own unreliable channel, server-to-client events, `poll`/`flush` for a host whose own loop ticks |
+| `predictor.h` | **#82, online play.** `ClientPredictor` — inputs applied at once, kept with their states, reconciled by sequence with restore and replay — and `CommandClock`, the server tick an input is labelled for |
+| `interpolation.h` | **#82, online play.** `ServerClock` (the server's tick as heard, slewed) and `SnapshotInterpolator` (frames per snapshot, blended at a delay, bounded extrapolation, teleports snapped) |
 
 ---
 
@@ -398,9 +400,15 @@ and both replicas side by side for nine seconds, and each client's mean distance
   authenticated by the application's credential, not by a key: a game that needs more issues a signed
   ticket and checks it in `CredentialCheck`. The plain `UdpTransport` is unchanged and still refused
   for shipping.
-* **No client prediction joined to reconciliation, and no interpolation.** `prediction.h`'s parts are
-  still separate; `ClientHost` shows the server's state as it arrives. That, and the Swift API, are the
-  next steps of #82.
+* **Prediction, interpolation and lag compensation are joined for an action game**, in
+  `src/game_backend/netplay/` over the pieces above (`predictor.h`, `interpolation.h`,
+  `prediction.h`'s rewind), and exposed to Swift through ABI 1.19 — see
+  [the online play guide](../../docs/guides/online-play.md). A `ClientHost` used on its own still shows
+  the server's state as it arrives.
+* **`ProxyHistory::record()` kept a tick's proxies at `slot * count-of-this-tick`**, so a tick with
+  more proxies than those before it — a player joining — overwrote their records. Fixed in the online
+  play change, its regression case `proxy history: a tick with more proxies than before keeps the
+  earlier ticks intact`.
 * **Snapshots address entities by their 64-bit network id**, and a spawn carries 162 bits. A
   per-connection short id would roughly halve an update's overhead; nothing here does that yet.
 * **No IPv6.** A second socket path with no test on this host would be a second thing nobody has run.

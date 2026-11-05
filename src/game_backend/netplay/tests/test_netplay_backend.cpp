@@ -364,3 +364,25 @@ CY_TEST_CASE("netplay ABI: a component that differs refuses the join, and says w
     CY_CHECK_EQ(refused.phase, CY_NET_PHASE_REFUSED);
     CY_CHECK_EQ(refused.refusal, CY_NET_REFUSED_COMPONENTS);
 }
+
+CY_TEST_CASE("netplay ABI: a client stepping another capsule is refused as another component set") {
+    // The same components on both ends, but the client's players are shorter: it would predict a
+    // step the server never takes, so the join is refused exactly as another schema set is.
+    Pair pair;
+    replicate(pair.server);
+    replicate(pair.client);
+    CyNetSessionDesc hosting = session(pair.server.avatar);
+    hosting.height = 1.8F;
+    CY_REQUIRE_EQ(table().net_host(&pair.server.host, &hosting), CY_RESULT_OK);
+    CyNetSessionDesc joining = session(pair.client.avatar);
+    joining.height = 1.5F;
+    joining.address = "server";
+    std::memcpy(joining.server_key, status_of(pair.server).server_key, 32);
+    CY_REQUIRE_EQ(table().net_join(&pair.client.host, &joining), CY_RESULT_OK);
+    for (u32 step = 0; step < 300 && status_of(pair.client).phase != CY_NET_PHASE_REFUSED;
+         ++step) {
+        pair.step(nullptr, nullptr);
+    }
+    CY_CHECK_EQ(status_of(pair.client).phase, CY_NET_PHASE_REFUSED);
+    CY_CHECK_EQ(status_of(pair.client).refusal, CY_NET_REFUSED_COMPONENTS);
+}
