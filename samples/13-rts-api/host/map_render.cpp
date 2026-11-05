@@ -433,6 +433,9 @@ struct Heading {
 // ------------------------------------------------------------------------------------
 
 struct MapRenderer::State {
+    /// The side the frame is drawn for: its fog, its explored ground, its enemies hidden.
+    cy::gameplay::TeamId viewer = kBlue;
+
     explicit State(cy::Allocator& memory) noexcept
         : allocator(&memory),
           assembly(memory),
@@ -1409,8 +1412,8 @@ struct MapRenderer::State {
         return std::atan2(there.x - at.x, there.z - at.z);
     }
 
-    /// Red's buildings where the session placed them: drawn where blue has explored, darkened as
-    /// they are damaged, and sunk and tilted once they fall.
+    /// Red's buildings where the session placed them: drawn where the viewer has explored,
+    /// darkened as they are damaged, and sunk and tilted once they fall.
     [[nodiscard]] Status place_buildings(const RtsHost& from) noexcept {
         const cy::game_backend::LockstepSession* session = from.lockstep();
         if (session == nullptr) {
@@ -1424,7 +1427,7 @@ struct MapRenderer::State {
                 Vec3 at = field_to_level(state->position);
                 at.y = ground(at.x, at.z);
                 const bool explored =
-                    !options.fog || from.fog().grid().at(kBlue, fog_raw(at.x), fog_raw(at.z)) !=
+                    !options.fog || from.fog().grid().at(viewer, fog_raw(at.x), fog_raw(at.z)) !=
                                         gfog::CellState::Unexplored;
                 const f32 left = state->max_health == 0 ? 0.0F
                                                         : static_cast<f32>(state->health) /
@@ -1448,17 +1451,17 @@ struct MapRenderer::State {
         return cy::ok();
     }
 
-    /// Whether company unit `member` is drawn: the first group is blue's own and always is; the
-    /// second is another side's, drawn only where blue sees it now. Counted for the report.
+    /// Whether company unit `member` is drawn: the viewer's own always are; another side's only
+    /// where the viewer sees it now. Counted for the report.
     [[nodiscard]] bool company_shown(const RtsHost& from, u32 member, Vec3 at) noexcept {
         cy::gameplay::TeamId owner = member < kCompanySize / 2U ? kBlue : kCompanyRival;
         if (battle) {
             owner = figure_team(kMaxWorkers + member) == 2U ? battle::kRed : kBlue;
         }
-        if (owner == kBlue) {
+        if (owner == viewer) {
             return true;
         }
-        const bool shown = !options.fog || shown_by_fog(from.fog().grid(), kBlue, owner, at);
+        const bool shown = !options.fog || shown_by_fog(from.fog().grid(), viewer, owner, at);
         ++(shown ? report.enemies_shown : report.enemies_hidden);
         return shown;
     }
@@ -1471,11 +1474,11 @@ struct MapRenderer::State {
                         kCamp[member].at.z};
         }
         const gfog::FogOfWar& grid = from.fog().grid();
-        switch (grid.sight(kBlue, from.camp(member))) {
+        switch (grid.sight(viewer, from.camp(member))) {
             case gfog::UnitSight::Visible:
                 return Vec3{kCamp[member].at.x, 0.0F, kCamp[member].at.z};
             case gfog::UnitSight::Ghost: {
-                const gfog::FogGhost* ghost = grid.ghost(kBlue, from.camp(member));
+                const gfog::FogGhost* ghost = grid.ghost(viewer, from.camp(member));
                 return Vec3{static_cast<f32>(static_cast<f64>(ghost->x_raw) / 4294967296.0), 0.0F,
                             static_cast<f32>(static_cast<f64>(ghost->z_raw) / 4294967296.0)};
             }
@@ -1485,11 +1488,11 @@ struct MapRenderer::State {
         return kParked;
     }
 
-    /// Blue's field: the host's grid as it is, every cell of the map the simulation's.
+    /// The viewer's field: the host's grid as it is, every cell of the map the simulation's.
     [[nodiscard]] Status fog_field(const RtsHost& from) noexcept {
         const gfog::FogOfWar& grid = from.fog().grid();
         if (Status written =
-                grid.write_states(kBlue, cy::Span<cy::u8>(fog_states.data(), fog_states.size()));
+                grid.write_states(viewer, cy::Span<cy::u8>(fog_states.data(), fog_states.size()));
             !written) {
             return written;
         }
@@ -1589,8 +1592,8 @@ struct MapRenderer::State {
         return ui.stage_atlas(kMinimapFogPage, bytes);
     }
 
-    /// The icons blue's minimap shows: its own units always; red's only where blue sees them now;
-    /// red's buildings where blue has explored, a ruin once fallen.
+    /// The icons the viewer's minimap shows: its own side's units always; the enemy's only where it
+    /// sees them now; red's buildings where it has explored, a ruin once fallen.
     void battle_icons(const RtsHost& from) noexcept {
         using cy::rendering::minimap::IconShape;
         using cy::rendering::minimap::MinimapIcon;
@@ -1606,7 +1609,7 @@ struct MapRenderer::State {
         for (u32 building = 0; session != nullptr && building < session->structures(); ++building) {
             const auto state = session->structure(building);
             const Vec3 at = field_to_level(state->position);
-            if (grid.at(kBlue, fog_raw(at.x), fog_raw(at.z)) == gfog::CellState::Unexplored) {
+            if (grid.at(viewer, fog_raw(at.x), fog_raw(at.z)) == gfog::CellState::Unexplored) {
                 continue;
             }
             icons.push_back(MinimapIcon{at.x, at.z, state->standing ? kRedIcon : 0x3A3530U,
@@ -1620,7 +1623,7 @@ struct MapRenderer::State {
             }
             const Vec3 at = field_to_level(state->position);
             const bool red = fighter->team == battle::kRed;
-            if (red && !shown_by_fog(grid, kBlue, battle::kRed, at)) {
+            if (fighter->team != viewer && !shown_by_fog(grid, viewer, fighter->team, at)) {
                 continue;
             }
             icons.push_back(
@@ -2262,6 +2265,8 @@ cy::rhi::Device* MapRenderer::device() const noexcept {
 cy::Status MapRenderer::frame(RtsHost& host, const PresentTarget* present) noexcept {
     State& state = *state_;
     state.frame = host.frames();
+    // Whose fog the frame is drawn under: blue's offline, the player's side's online.
+    state.viewer = host.viewer_team();
     if (Status prepared = state.prepare_play(host, present); !prepared) {
         return prepared;
     }

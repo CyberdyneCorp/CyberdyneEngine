@@ -237,6 +237,27 @@ Expected<LockstepFrame, Error> LockstepSession::close_frame(u64 tick,
     return frame;
 }
 
+Status LockstepSession::expel(u64 participant, u64 tick, determinism::Epoch epoch) noexcept {
+    if (config_.late_policy == LatePolicy::PauseSession) {
+        return fail(ErrorCode::InvalidArgument,
+                    "replay: PauseSession waits for a late participant rather than expelling it");
+    }
+    Participant* found = find(participant);
+    if (found == nullptr) {
+        return fail(ErrorCode::NotFound, "replay: no such participant");
+    }
+    if (Status recorded = record_decision(participant, config_.late_policy, tick, epoch);
+        !recorded) {
+        return recorded;
+    }
+    ++found->late_count;
+    ++late_decisions_;
+    if (config_.late_policy == LatePolicy::RemoveParticipant) {
+        found->removed = true;
+    }
+    return ok();
+}
+
 bool LockstepSession::exchange_due(u64 tick) const noexcept {
     if (config_.hash_exchange_interval == 0) {
         return false;

@@ -632,3 +632,23 @@ CY_TEST_CASE("the 1.18 structs have the offsets the description generator comput
     CY_CHECK_EQ(offsetof(CyAudioStreamState, gain), 24U);
     CY_CHECK_EQ(offsetof(CyAudioStreamState, underruns), 28U);
 }
+
+CY_TEST_CASE("the 1.19 structs have the offsets the description generator computes") {
+    CY_CHECK_EQ(sizeof(CyNetMatchStatus), 96U);
+    CY_CHECK_EQ(offsetof(CyNetMatchStatus, local_slot), 20U);
+    CY_CHECK_EQ(offsetof(CyNetMatchStatus, tick_rate), 44U);
+    CY_CHECK_EQ(offsetof(CyNetMatchStatus, tick), 48U);
+    CY_CHECK_EQ(offsetof(CyNetMatchStatus, bytes_out), 80U);
+    CY_CHECK_EQ(offsetof(CyNetMatchStatus, mean_latency_ms), 88U);
+    CY_CHECK_EQ(offsetof(CyNetMatchStatus, worst_latency_ms), 92U);
+    CY_CHECK_EQ(sizeof(CyNetMatchSlot), 44U);
+    CY_CHECK_EQ(offsetof(CyNetMatchSlot, round_trip_ms), 16U);
+    CY_CHECK_EQ(offsetof(CyNetMatchSlot, name), 20U);
+    CY_CHECK_EQ(sizeof(CyNetDesyncReport), 136U);
+    CY_CHECK_EQ(offsetof(CyNetDesyncReport, tick), 16U);
+    CY_CHECK_EQ(offsetof(CyNetDesyncReport, field), 40U);
+    CY_CHECK_EQ(offsetof(CyNetDesyncReport, agreed_hash), 72U);
+    CY_CHECK_EQ(offsetof(CyNetDesyncReport, probes), 80U);
+    CY_CHECK_EQ(offsetof(CyNetDesyncReport, component_name), 88U);
+    CY_CHECK_EQ(offsetof(CyNetDesyncReport, field_name), 112U);
+}

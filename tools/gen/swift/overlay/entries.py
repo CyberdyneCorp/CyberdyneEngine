@@ -312,6 +312,15 @@ ENTRIES: dict[str, Entry] = {
     "audio_stream_seek": Entry(("engine", "stream", "seconds"), result="throwing"),
     "audio_stream_set_volume": Entry(("engine", "stream", "volume", "fade"), result="throwing"),
     "audio_stream_state": Entry(("engine", "stream", "into"), result="throwing"),
+    # 1.19: online lockstep
+    "net_match_status": Entry(("engine", "into"), result="throwing"),
+    "net_match_slot": Entry(("engine", "index", "into"), result="throwing"),
+    "net_match_set_ready": Entry(("engine", "ready"), result="throwing"),
+    "net_match_start": Entry(("engine",), result="throwing"),
+    "net_match_pause": Entry(("engine", "paused"), result="throwing"),
+    "net_match_desync": Entry(("engine", "into"), result="throwing"),
+    "net_match_unit_owner": Entry(("engine", "unit", "into"), result="throwing"),
+    "net_match_leave": Entry(("engine",), result="throwing"),
 }
 
 RESULT_KINDS = frozenset({"value", "throwing"})

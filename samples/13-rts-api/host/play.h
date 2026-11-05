@@ -11,7 +11,10 @@
 //       --replay <file>            watch a recorded session: its orders, not yours or the AI's
 //       --input <file>             a written hand instead of yours (input_script.h)
 //       --frames <n>               end after this many frames
+//       --ticks <n>                end once the session has run this many ticks
+//       --paced                    sixty frames a second even with a written hand (a capture)
 //       --headless                 no window and no device: SDL's events alone (the tests)
+//       --host, --join <address>   online (online.h): the match paces the frames instead
 //
 // WHAT THIS FILE IS, AND WHAT IT IS NOT. It is the loop a desktop game has: the platform's window
 // and its events (`Sdl3DisplayServer`), the platform's keyboard and mouse feeding the engine's
@@ -45,6 +48,7 @@
 namespace sample::rts {
 
 class RtsHost;
+class OnlinePlay;
 
 namespace map {
 struct MapContent;
@@ -63,6 +67,13 @@ struct PlayOptions {
     /// End after this many frames; zero runs until the game quits, the window closes, the script
     /// says `quit`, or a replay has run all its ticks.
     cy::u64 frames = 0;
+    /// End once the session has run this many ticks; zero never.
+    cy::u64 ticks = 0;
+    /// Sixty frames a second whatever drives the hand: a written hand's capture in real time.
+    bool paced = false;
+    /// Online: the match, which ends the session when it ends. A written hand's frames are then
+    /// the session's ticks, so a script means the same tick however long the lobby took. Borrowed.
+    const OnlinePlay* online = nullptr;
 #if defined(CY_RTS_API_MAP)
     /// The frame: its extent is the window's first size. The map it is drawn on.
     MapRenderOptions render;

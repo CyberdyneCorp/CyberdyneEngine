@@ -61,6 +61,12 @@ endif()
 # see lockstep/CMakeLists.txt.
 add_subdirectory(lockstep)
 
+# ABI 1.19's online lockstep, a module of its own because it links cy::networking, which
+# `-D CY_NETWORKING=OFF` removes; see net_lockstep/CMakeLists.txt.
+if(TARGET cy::networking)
+    add_subdirectory(net_lockstep)
+endif()
+
 # ABI 1.9's global illumination adapter, a module of its own because it links CyberGI; see
 # illumination/CMakeLists.txt.
 add_subdirectory(illumination)

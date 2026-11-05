@@ -1276,6 +1276,15 @@ const CyInterface kInterface = {
     &cy::abi::game::audio_stream_seek,
     &cy::abi::game::audio_stream_set_volume,
     &cy::abi::game::audio_stream_state,
+    // 1.19: online lockstep
+    &cy::abi::game::net_match_status,
+    &cy::abi::game::net_match_slot,
+    &cy::abi::game::net_match_set_ready,
+    &cy::abi::game::net_match_start,
+    &cy::abi::game::net_match_pause,
+    &cy::abi::game::net_match_desync,
+    &cy::abi::game::net_match_unit_owner,
+    &cy::abi::game::net_match_leave,
 };
 
 }  // namespace
@@ -1294,9 +1303,9 @@ extern "C" const CyInterface* cy_get_interface(uint32_t requested_major, uint32_
     // so the message names them rather than saying "version mismatch".
     if (requested_minor > CY_ABI_MINOR) {
         // The sentence names the minor, so bumping CY_ABI_MINOR without it is a compile error.
-        static_assert(CY_ABI_MINOR == 18U, "update the version in the message below");
+        static_assert(CY_ABI_MINOR == 19U, "update the version in the message below");
         (void)cy::abi::report(CY_RESULT_VERSION_MISMATCH,
-                              "this engine exports ABI 1.18 and the module requires a later minor");
+                              "this engine exports ABI 1.19 and the module requires a later minor");
         return nullptr;
     }
     // A MINOR THE ENGINE HAS PASSED IS THE "newer engine, older module" CASE, and it is the one the

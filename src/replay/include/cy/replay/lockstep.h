@@ -218,6 +218,15 @@ public:
     [[nodiscard]] Expected<LockstepFrame, Error> close_frame(u64 tick,
                                                              determinism::Epoch epoch) noexcept;
 
+    /// One participant's deadline passed while the frame waits on it alone: apply the declared
+    /// policy to it now and **record the decision**, as `close_frame()` would have. Issue #82's
+    /// online lockstep: a relay host that waits for a slow participant times only the participant
+    /// blocking the next tick, and expels that one rather than everyone late at the moment it
+    /// gives up. `RemoveParticipant` takes it out; `SubstituteAgent` keeps it in, its commands now
+    /// the host's agent's. InvalidArgument for a policy that does not resolve a missed deadline
+    /// (`PauseSession`); NotFound for a participant not in the session.
+    [[nodiscard]] Status expel(u64 participant, u64 tick, determinism::Epoch epoch) noexcept;
+
     [[nodiscard]] u32 frames_closed() const noexcept { return frames_closed_; }
     [[nodiscard]] u32 late_decisions() const noexcept { return late_decisions_; }
 

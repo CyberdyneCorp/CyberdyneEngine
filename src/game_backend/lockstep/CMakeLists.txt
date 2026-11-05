@@ -12,6 +12,7 @@ cy_add_module(
     SOURCES
         src/lockstep_session.cpp
         src/lockstep_combat.cpp
+        src/lockstep_state.cpp
         src/lockstep_backend.cpp
     PUBLIC_INCLUDE_DIRS "${CMAKE_CURRENT_SOURCE_DIR}/include"
     PUBLIC_DEPENDENCIES cy::abi cy::movement cy::gameplay cy::navigation cy::core-detmath

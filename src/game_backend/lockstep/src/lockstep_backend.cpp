@@ -95,6 +95,14 @@ CyResult LockstepAdapter::order(const CyLockstepOrder& order) noexcept {
     payload.group = order.group;
     payload.target_x = order.target.x;
     payload.target_z = order.target.y;
+    if (sink_ != nullptr) {
+        // The checks `record` would make, made here, so a refused order reads the same whichever
+        // way it was going.
+        if (!issuer_.has_group(payload.group)) {
+            return refuse(Error{ErrorCode::NotFound, "no unit is in that group"});
+        }
+        return sink_->order(payload);
+    }
     if (Status recorded = issuer_.record(payload); !recorded) {
         return refuse(recorded.error());
     }

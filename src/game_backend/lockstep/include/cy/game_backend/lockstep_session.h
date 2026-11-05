@@ -112,6 +112,29 @@ struct LockstepUnitState {
     bool just_arrived = false;
 };
 
+/// The levels a session's state is described at, outermost first: `determinism::HashLevel`'s
+/// World, Subsystem, Entity, Component and Field, by value.
+enum class LockstepStateLevel : u8 { World = 0, Subsystem = 1, Entity = 4, Component = 5 };
+
+/// What `describe_state` walks the session's state into: nested nodes and their integer leaves.
+/// Implemented by whoever needs the state as a tree — the online match's hierarchical hash — so this
+/// module names no hashing or networking type.
+class LockstepStateVisitor {
+public:
+    virtual ~LockstepStateVisitor() = default;
+    [[nodiscard]] virtual Status begin(LockstepStateLevel level, u64 id, const char* name) noexcept = 0;
+    [[nodiscard]] virtual Status field(u64 id, const char* name, i64 value) noexcept = 0;
+    [[nodiscard]] virtual Status end() noexcept = 0;
+};
+
+/// A fault injected into ONE peer's session, as a defect would put it there: a test's and a
+/// demonstration's divergence, narrowed by the hashes to exactly this field. Never part of a game.
+struct LockstepFault {
+    u32 unit = 0;
+    /// Added to the unit's health, which stays at least one.
+    i32 health = 0;
+};
+
 class LockstepSession {
 public:
     LockstepSession(Allocator& allocator, const LockstepConfig& config) noexcept;
@@ -154,6 +177,13 @@ public:
     [[nodiscard]] bool has_group(u32 group) const noexcept;
     /// The last tick's state hash; the world hash before the first tick.
     [[nodiscard]] u64 state_hash() const noexcept { return state_hash_; }
+    /// Every quantity the state hash folds, as a tree: the session's clock, each unit's motion, its
+    /// path and its combat state, each structure and each projectile — every leaf a raw integer, in
+    /// the order the hash folds them. Two peers whose hashes differ differ in a leaf of this.
+    [[nodiscard]] Status describe_state(LockstepStateVisitor& visitor) const noexcept;
+    /// Apply `fault` to this session alone. NotFound for a unit never enlisted, InvalidArgument for
+    /// an unarmed one.
+    [[nodiscard]] Status inject_fault(const LockstepFault& fault) noexcept;
     /// The world hash, then every tick's state hash, folded in order.
     [[nodiscard]] u64 digest() const noexcept { return digest_; }
     [[nodiscard]] u64 world_hash() const noexcept { return world_hash_; }
@@ -224,6 +254,12 @@ private:
     [[nodiscard]] Fixed gap(u32 unit, LockstepTarget target) const noexcept;
     [[nodiscard]] u64 fold_combat_state(u64 fold) const noexcept;
     [[nodiscard]] u64 fold_combat_world(u64 fold) const noexcept;
+    // The state as a tree, in lockstep_state.cpp.
+    [[nodiscard]] Status describe_unit(LockstepStateVisitor& visitor, u32 unit) const noexcept;
+    [[nodiscard]] Status describe_combatant(LockstepStateVisitor& visitor,
+                                            const Combatant& fighter) const noexcept;
+    [[nodiscard]] Status describe_structures(LockstepStateVisitor& visitor) const noexcept;
+    [[nodiscard]] Status describe_projectiles(LockstepStateVisitor& visitor) const noexcept;
 
     Allocator& allocator_;
     LockstepConfig config_;

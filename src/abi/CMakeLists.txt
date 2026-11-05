@@ -60,6 +60,7 @@ cy_add_module(
         # cy::game-backend-lockstep binds.
         src/game/detmath_thunks.cpp
         src/game/lockstep_thunks.cpp
+        src/game/net_match_thunks.cpp
         # ABI 1.9: global illumination, over a backend cy::game-backend-illumination binds.
         src/game/illumination_thunks.cpp
         # ABI 1.10: fog of war, over a backend cy::game-backend-fog binds.

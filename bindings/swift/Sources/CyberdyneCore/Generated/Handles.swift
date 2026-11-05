@@ -898,6 +898,46 @@ public struct Engine: @unchecked Sendable {
     public func audioStreamState(stream: CyAudioStream, into: UnsafeMutablePointer<CyAudioStreamState>?) throws {
         try interface.audioStreamState(engine: raw, stream: stream, into: into)
     }
+
+    @inlinable
+    public func netMatchStatus(into: UnsafeMutablePointer<CyNetMatchStatus>?) throws {
+        try interface.netMatchStatus(engine: raw, into: into)
+    }
+
+    @inlinable
+    public func netMatchSlot(index: UInt32, into: UnsafeMutablePointer<CyNetMatchSlot>?) throws {
+        try interface.netMatchSlot(engine: raw, index: index, into: into)
+    }
+
+    @inlinable
+    public func netMatchSetReady(ready: UInt32) throws {
+        try interface.netMatchSetReady(engine: raw, ready: ready)
+    }
+
+    @inlinable
+    public func netMatchStart() throws {
+        try interface.netMatchStart(engine: raw)
+    }
+
+    @inlinable
+    public func netMatchPause(paused: UInt32) throws {
+        try interface.netMatchPause(engine: raw, paused: paused)
+    }
+
+    @inlinable
+    public func netMatchDesync(into: UnsafeMutablePointer<CyNetDesyncReport>?) throws {
+        try interface.netMatchDesync(engine: raw, into: into)
+    }
+
+    @inlinable
+    public func netMatchUnitOwner(unit: UInt32, into: UnsafeMutablePointer<UInt32>?) throws {
+        try interface.netMatchUnitOwner(engine: raw, unit: unit, into: into)
+    }
+
+    @inlinable
+    public func netMatchLeave() throws {
+        try interface.netMatchLeave(engine: raw)
+    }
 }
 
 public struct World: @unchecked Sendable {

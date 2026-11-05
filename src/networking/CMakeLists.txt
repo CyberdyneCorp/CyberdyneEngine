@@ -48,6 +48,10 @@ cy_add_module(
         src/fragmentation.cpp
         src/interest.cpp
         src/local_transport.cpp
+        src/lockstep_host.cpp
+        src/lockstep_match.cpp
+        src/lockstep_tree.cpp
+        src/lockstep_wire.cpp
         src/mode.cpp
         src/prediction.cpp
         src/profiler.cpp

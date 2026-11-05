@@ -82,6 +82,7 @@
 // the adapter the game reads, which is what the scripted player (script.h) uses to aim a click the
 // way a person aims with their eyes. They are for a driver and a test; the game never sees them.
 
+#include <cy/abi/game/net_match.h>
 #include <cy/abi/host.h>
 #include <cy/abi/module.h>
 #include <cy/abi/systems.h>
@@ -131,6 +132,18 @@
 #include <memory>
 
 namespace sample::rts {
+
+/// An online match's half of every frame (online.h): the network's turn and how many fixed ticks
+/// the frame runs — none while a tick is not closed, more than one to catch up — and what runs
+/// around the session's own tick: the closed tick's commands recorded before it, the hash after.
+class TickSource {
+public:
+    virtual ~TickSource() = default;
+    /// The network's turn this frame, then the ticks to run.
+    [[nodiscard]] virtual cy::u32 begin_frame() noexcept = 0;
+    [[nodiscard]] virtual cy::Status before_tick() noexcept = 0;
+    [[nodiscard]] virtual cy::Status after_tick() noexcept = 0;
+};
 
 /// How the host runs. Engine choices only.
 struct HostOptions {
@@ -444,6 +457,20 @@ public:
     [[nodiscard]] const cy::game_backend::LockstepSession* lockstep() const noexcept {
         return company_.get();
     }
+    /// The same session, for the online match that drives it (online.h).
+    [[nodiscard]] cy::game_backend::LockstepSession* lockstep_session() noexcept {
+        return company_.get();
+    }
+
+    // --- Online (`--host`, `--join`) -----------------------------------------------------------
+    /// Play the session online: `ticks` paces every frame and runs around each tick, the game's
+    /// `lockstep_order` goes to `sink` instead of the session, and ABI 1.19's `net_match_*` reach
+    /// `match`. All three are borrowed and outlive the host's frames; null for each goes offline.
+    void go_online(TickSource* ticks, cy::game_backend::LockstepOrderSink* sink,
+                   cy::abi::game::NetMatchBackend* match) noexcept;
+    [[nodiscard]] bool online() const noexcept { return online_ != nullptr; }
+    /// The side the player sees the battle as: blue offline, the match's local team online.
+    [[nodiscard]] cy::u32 viewer_team() const noexcept;
     /// ABI 1.16: the battle's presentation, or null on a run without one.
     [[nodiscard]] const BattleStage* battle() const noexcept { return battle_.get(); }
     /// The lockstep company's units, from the issuing peer.
@@ -498,7 +525,7 @@ private:
     [[nodiscard]] cy::Status run_stages(cy::ecs::Stage first, cy::ecs::Stage last) noexcept;
     /// One frame; with `advance` false, one the game asked to hold — input, the camera, the
     /// interface and the game's frame update, and no fixed step.
-    [[nodiscard]] cy::Status run_frame(bool advance) noexcept;
+    [[nodiscard]] cy::Status run_frame(cy::u32 ticks) noexcept;
     /// The frame's half after its fixed step: the pointer, the camera, the interface, the game's
     /// frame update, the GI and the sound.
     [[nodiscard]] cy::Status present_frame(bool advance) noexcept;
@@ -593,6 +620,8 @@ private:
     std::unique_ptr<cy::game_backend::LockstepSession> company_;
     std::unique_ptr<cy::game_backend::LockstepSession> company_follower_;
     std::unique_ptr<cy::game_backend::LockstepAdapter> lockstep_adapter_;
+    /// Online: the match's pacing and the hooks round every tick (`go_online`).
+    TickSource* online_ = nullptr;
     // ABI 1.9: the level's global illumination and the adapter the game tunes it through.
     std::unique_ptr<RtsIllumination> gi_;
     // ABI 1.10: the level's fog of war, and the camp's and the barracks' nodes it places.

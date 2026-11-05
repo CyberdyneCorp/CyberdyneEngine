@@ -13,6 +13,9 @@
 #                       builds a session or a population, and the taxonomy's rule is about cost:
 #                       a case that builds one does not belong in a tier budgeted at one
 #                       millisecond of CPU.
+#   networking_lockstep `integration`: online lockstep matches over the simulated network — the
+#                       lobby, the relay, the turn delay, hash rounds and the descent, drops,
+#                       rejoins and the pause — over a toy simulation whose every field is known.
 #   networking_udp      `integration`: a real UDP socket on the loopback. Separate from the rest so
 #                       that a machine which refuses to bind a socket loses one suite rather than
 #                       fourteen cases about arithmetic.
@@ -64,6 +67,12 @@ function(cy_networking_declare_tests)
             "${cy_networking_tests_dir}/test_transport.cpp"
             "${cy_networking_tests_dir}/test_world_replication.cpp"
             "${cy_networking_tests_dir}/../tools/net_demo.cpp"
+        DEPENDENCIES cy::networking)
+
+    cy_add_test(
+        NAME networking_lockstep
+        KIND integration
+        SOURCES "${cy_networking_tests_dir}/test_lockstep_match.cpp"
         DEPENDENCIES cy::networking)
 
     cy_add_test(
