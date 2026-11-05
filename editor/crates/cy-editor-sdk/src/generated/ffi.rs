@@ -2004,6 +2004,106 @@ pub struct CyNetControl {
     pub reserved: u32,
 }
 
+/// `CyNetMatchStatus` — 96 bytes, 8-byte aligned.
+#[derive(Clone, Copy, Debug)]
+#[repr(C)]
+pub struct CyNetMatchStatus {
+    /// `uint32_t` at byte 0.
+    pub struct_size: u32,
+    /// `uint32_t` at byte 4.
+    pub role: u32,
+    /// `uint32_t` at byte 8.
+    pub phase: u32,
+    /// `uint32_t` at byte 12.
+    pub end: u32,
+    /// `uint32_t` at byte 16.
+    pub flags: u32,
+    /// `uint32_t` at byte 20.
+    pub local_slot: u32,
+    /// `uint32_t` at byte 24.
+    pub local_team: u32,
+    /// `uint32_t` at byte 28.
+    pub slot_count: u32,
+    /// `uint32_t` at byte 32.
+    pub input_delay_ticks: u32,
+    /// `uint32_t` at byte 36.
+    pub round_trip_ms: u32,
+    /// `uint32_t` at byte 40.
+    pub paused_by: u32,
+    /// `uint32_t` at byte 44.
+    pub tick_rate: u32,
+    /// `uint64_t` at byte 48.
+    pub tick: u64,
+    /// `uint64_t` at byte 56.
+    pub frontier: u64,
+    /// `uint64_t` at byte 64.
+    pub seed: u64,
+    /// `uint64_t` at byte 72.
+    pub bytes_in: u64,
+    /// `uint64_t` at byte 80.
+    pub bytes_out: u64,
+    /// `float` at byte 88.
+    pub mean_latency_ms: f32,
+    /// `float` at byte 92.
+    pub worst_latency_ms: f32,
+}
+
+/// `CyNetMatchSlot` — 44 bytes, 4-byte aligned.
+#[derive(Clone, Copy, Debug)]
+#[repr(C)]
+pub struct CyNetMatchSlot {
+    /// `uint32_t` at byte 0.
+    pub struct_size: u32,
+    /// `uint32_t` at byte 4.
+    pub kind: u32,
+    /// `uint32_t` at byte 8.
+    pub team: u32,
+    /// `uint32_t` at byte 12.
+    pub flags: u32,
+    /// `uint32_t` at byte 16.
+    pub round_trip_ms: u32,
+    /// `char[24]` at byte 20.
+    pub name: [::std::ffi::c_char; 24],
+}
+
+/// `CyNetDesyncReport` — 136 bytes, 8-byte aligned.
+#[derive(Clone, Copy, Debug)]
+#[repr(C)]
+pub struct CyNetDesyncReport {
+    /// `uint32_t` at byte 0.
+    pub struct_size: u32,
+    /// `uint32_t` at byte 4.
+    pub flags: u32,
+    /// `uint32_t` at byte 8.
+    pub slot: u32,
+    /// `uint32_t` at byte 12.
+    pub against: u32,
+    /// `uint64_t` at byte 16.
+    pub tick: u64,
+    /// `uint64_t` at byte 24.
+    pub entity: u64,
+    /// `uint64_t` at byte 32.
+    pub component: u64,
+    /// `uint64_t` at byte 40.
+    pub field: u64,
+    /// `int64_t` at byte 48.
+    pub diverged_value: i64,
+    /// `int64_t` at byte 56.
+    pub agreed_value: i64,
+    /// `uint64_t` at byte 64.
+    pub diverged_hash: u64,
+    /// `uint64_t` at byte 72.
+    pub agreed_hash: u64,
+    /// `uint32_t` at byte 80.
+    pub probes: u32,
+    /// `uint32_t` at byte 84.
+    pub reserved: u32,
+    /// `char[24]` at byte 88.
+    pub component_name: [::std::ffi::c_char; 24],
+    /// `char[24]` at byte 112.
+    pub field_name: [::std::ffi::c_char; 24],
+}
+
 /// `CyInterfaceHeader` — 16 bytes, 4-byte aligned.
 #[derive(Clone, Copy, Debug)]
 #[repr(C)]
@@ -2018,7 +2118,7 @@ pub struct CyInterfaceHeader {
     pub table_size: u32,
 }
 
-/// `CyInterface` — 1872 bytes, 8-byte aligned.
+/// `CyInterface` — 1936 bytes, 8-byte aligned.
 #[derive(Clone, Copy, Debug)]
 #[repr(C)]
 pub struct CyInterface {
@@ -2742,6 +2842,22 @@ pub struct CyInterface {
     /// `CyResult(*)(CyEngine, CyNetPlayer, const CyNetControl*)` at byte 1864.
     pub net_control:
         Option<unsafe extern "C" fn(CyEngine, CyNetPlayer, *const CyNetControl) -> i32>,
+    /// `CyResult(*)(CyEngine, CyNetMatchStatus*)` at byte 1872.
+    pub net_match_status: Option<unsafe extern "C" fn(CyEngine, *mut CyNetMatchStatus) -> i32>,
+    /// `CyResult(*)(CyEngine, uint32_t, CyNetMatchSlot*)` at byte 1880.
+    pub net_match_slot: Option<unsafe extern "C" fn(CyEngine, u32, *mut CyNetMatchSlot) -> i32>,
+    /// `CyResult(*)(CyEngine, uint32_t)` at byte 1888.
+    pub net_match_set_ready: Option<unsafe extern "C" fn(CyEngine, u32) -> i32>,
+    /// `CyResult(*)(CyEngine)` at byte 1896.
+    pub net_match_start: Option<unsafe extern "C" fn(CyEngine) -> i32>,
+    /// `CyResult(*)(CyEngine, uint32_t)` at byte 1904.
+    pub net_match_pause: Option<unsafe extern "C" fn(CyEngine, u32) -> i32>,
+    /// `CyResult(*)(CyEngine, CyNetDesyncReport*)` at byte 1912.
+    pub net_match_desync: Option<unsafe extern "C" fn(CyEngine, *mut CyNetDesyncReport) -> i32>,
+    /// `CyResult(*)(CyEngine, uint32_t, uint32_t*)` at byte 1920.
+    pub net_match_unit_owner: Option<unsafe extern "C" fn(CyEngine, u32, *mut u32) -> i32>,
+    /// `CyResult(*)(CyEngine)` at byte 1928.
+    pub net_match_leave: Option<unsafe extern "C" fn(CyEngine) -> i32>,
 }
 
 /// `CyModuleInit` — 40 bytes, 8-byte aligned.
@@ -3016,5 +3132,13 @@ impl CyInterface {
         net_send: None,
         net_events: None,
         net_control: None,
+        net_match_status: None,
+        net_match_slot: None,
+        net_match_set_ready: None,
+        net_match_start: None,
+        net_match_pause: None,
+        net_match_desync: None,
+        net_match_unit_owner: None,
+        net_match_leave: None,
     };
 }

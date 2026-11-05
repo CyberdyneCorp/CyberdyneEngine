@@ -1,0 +1,26 @@
+# integration.rts_api_online: the joiner's hand — red, looking west at blue. A click on its first
+# swordsman, shift-clicks on three more, and a right click on blue's swordsman: an attack.
+0   move 640 360
+30  aim unit 24
+31  press left
+33  release left
+36  key shift down
+37  aim unit 25
+38  press left
+40  release left
+41  aim unit 26
+42  press left
+44  release left
+45  aim unit 27
+46  press left
+48  release left
+50  key shift up
+60  aim unit 2
+62  press right
+64  release right
+# The whole army on the move: E, then a right click on blue's archers.
+300 key e down
+302 key e up
+310 aim unit 12
+312 press right
+314 release right

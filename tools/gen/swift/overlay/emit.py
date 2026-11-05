@@ -114,6 +114,11 @@ ENUM_SPECS = {
     "CyInputRebindStatus": ("RebindStatus", "CY_INPUT_REBIND_", "UInt32"),
     "CyVideoQuality": ("VideoQuality", "CY_VIDEO_QUALITY_", "UInt32"),
     "CyVideoUpscale": ("VideoUpscale", "CY_VIDEO_UPSCALE_", "UInt32"),
+    # ADDED AT ABI 1.20 with online lockstep.
+    "CyNetMatchRole": ("NetMatchRole", "CY_NET_MATCH_", "UInt32"),
+    "CyNetMatchPhase": ("NetMatchPhase", "CY_NET_PHASE_", "UInt32"),
+    "CyNetMatchEnd": ("NetMatchEnd", "CY_NET_END_", "UInt32"),
+    "CyNetSlotKind": ("NetSlotKind", "CY_NET_SLOT_", "UInt32"),
 }
 
 
@@ -253,6 +258,11 @@ def enums(description: dict) -> str:
         ("CyInputRebindStatus", "/// `CyInputRebindStatus`: where a rebind is."),
         ("CyVideoQuality", "/// `CyVideoQuality`: a quality preset for every post stage."),
         ("CyVideoUpscale", "/// `CyVideoUpscale`: the temporal upscaler's mode."),
+        # ABI 1.20.
+        ("CyNetMatchRole", "/// `CyNetMatchRole`: this side of an online match."),
+        ("CyNetMatchPhase", "/// `CyNetMatchPhase`: where an online match is."),
+        ("CyNetMatchEnd", "/// `CyNetMatchEnd`: why an online match ended, or a join was refused."),
+        ("CyNetSlotKind", "/// `CyNetSlotKind`: what an online match's slot holds."),
     ))
     return f"""{BANNER}
 {status}

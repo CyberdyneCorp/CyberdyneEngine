@@ -1218,4 +1218,44 @@ public struct Interface: @unchecked Sendable {
     public func netControl(engine: CyEngine, player: CyNetPlayer, control: UnsafePointer<CyNetControl>?) throws {
         try check(table.pointee.net_control(engine, player, control))
     }
+
+    @inlinable
+    public func netMatchStatus(engine: CyEngine, into: UnsafeMutablePointer<CyNetMatchStatus>?) throws {
+        try check(table.pointee.net_match_status(engine, into))
+    }
+
+    @inlinable
+    public func netMatchSlot(engine: CyEngine, index: UInt32, into: UnsafeMutablePointer<CyNetMatchSlot>?) throws {
+        try check(table.pointee.net_match_slot(engine, index, into))
+    }
+
+    @inlinable
+    public func netMatchSetReady(engine: CyEngine, ready: UInt32) throws {
+        try check(table.pointee.net_match_set_ready(engine, ready))
+    }
+
+    @inlinable
+    public func netMatchStart(engine: CyEngine) throws {
+        try check(table.pointee.net_match_start(engine))
+    }
+
+    @inlinable
+    public func netMatchPause(engine: CyEngine, paused: UInt32) throws {
+        try check(table.pointee.net_match_pause(engine, paused))
+    }
+
+    @inlinable
+    public func netMatchDesync(engine: CyEngine, into: UnsafeMutablePointer<CyNetDesyncReport>?) throws {
+        try check(table.pointee.net_match_desync(engine, into))
+    }
+
+    @inlinable
+    public func netMatchUnitOwner(engine: CyEngine, unit: UInt32, into: UnsafeMutablePointer<UInt32>?) throws {
+        try check(table.pointee.net_match_unit_owner(engine, unit, into))
+    }
+
+    @inlinable
+    public func netMatchLeave(engine: CyEngine) throws {
+        try check(table.pointee.net_match_leave(engine))
+    }
 }

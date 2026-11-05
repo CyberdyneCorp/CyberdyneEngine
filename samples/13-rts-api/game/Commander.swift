@@ -190,6 +190,8 @@ final class Commander: Behaviour {
     override func onUpdate(_ delta: Double) throws {
         if let skirmish, var fight = battle {
             try skirmish.frame(delta, battle: fight, hud: hud, owner: self)
+            // The battle's effects play where the player's side sees: red's, for a joiner.
+            fight.viewer = skirmish.side.team
             try fight.frame()
             battle = fight
             if let world {

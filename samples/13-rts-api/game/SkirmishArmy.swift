@@ -135,7 +135,18 @@ enum Outcome: UInt32 {
     /// No blue unit is left alive.
     case defeat = 2
 
-    /// From the session's state: the units' lives and the buildings' health.
+    /// From `side`'s point of view: red wins what blue loses. Online the joiner plays red.
+    static func judge(_ troops: [Trooper], structures: [UInt32], side: Side) throws -> Outcome {
+        let blue = try judge(troops, structures: structures)
+        guard side.team != Battle.blue else { return blue }
+        switch blue {
+        case .playing: return .playing
+        case .victory: return .defeat
+        case .defeat: return .victory
+        }
+    }
+
+    /// From the session's state: the units' lives and the buildings' health — blue's outcome.
     static func judge(_ troops: [Trooper], structures: [UInt32]) throws -> Outcome {
         if !troops.contains(where: { $0.isBlue && $0.alive }) {
             return .defeat

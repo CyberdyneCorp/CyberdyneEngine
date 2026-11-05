@@ -1,0 +1,18 @@
+# integration.rts_api_online: the host's hand — blue. Frames are the session's ticks online, so
+# every line means the same tick however long the lobby took.
+0   move 640 360
+# A box round blue's swordsmen, then a right click on red's first swordsman: an attack.
+20  aim unit 2 -16 16
+21  press left
+24  aim unit 6 0 0
+27  aim unit 9 16 -16
+30  release left
+40  aim unit 24
+42  press right
+44  release right
+# The whole army (E), and a right click on red's archer line.
+200 key e down
+202 key e up
+210 aim unit 34
+212 press right
+214 release right

@@ -291,5 +291,14 @@ CyResult net_send(CyEngine engine, const CyNetEvent* event);
 CyResult net_events(CyEngine engine, uint64_t first, CyNetEvent* out_events, uint32_t capacity,
                     uint32_t* out_count);
 CyResult net_control(CyEngine engine, CyNetPlayer player, const CyNetControl* control);
+// --- 1.20: online lockstep -----------------------------------------------------------------
+CyResult net_match_status(CyEngine engine, CyNetMatchStatus* out_status);
+CyResult net_match_slot(CyEngine engine, uint32_t index, CyNetMatchSlot* out_slot);
+CyResult net_match_set_ready(CyEngine engine, uint32_t ready);
+CyResult net_match_start(CyEngine engine);
+CyResult net_match_pause(CyEngine engine, uint32_t paused);
+CyResult net_match_desync(CyEngine engine, CyNetDesyncReport* out_report);
+CyResult net_match_unit_owner(CyEngine engine, uint32_t unit, uint32_t* out_slot);
+CyResult net_match_leave(CyEngine engine);
 
 }  // namespace cy::abi::game

@@ -25,6 +25,10 @@
 // asked to go on. In a replay (`/Level/SkirmishReplay`, `--replay <log>`) the host gives every
 // order from the recorded log, and this type gives none — not the player's and not the opponent's
 // — and only watches.
+//
+// ONLINE (`--host`, `--join`; Online.swift) the match runs the clock: the lobby comes first, the
+// player is the SIDE the match gave this machine — red, for a joiner — and P asks every peer to
+// pause at one tick. The opponent plays only an army no person holds: a seat the host's AI takes.
 
 import CyberdyneKit
 
@@ -42,6 +46,13 @@ final class Skirmish {
     let commanding: Bool
 
     private var camera: SkirmishCamera
+    /// Who the player is: blue offline, the match's side online.
+    private(set) var side: Side
+    /// The match, read each frame; nil offline.
+    private var match: NetMatch.Status?
+    private var slots: [NetMatch.Slot] = []
+    /// The order acknowledged on the ground the frame it is given, online (Online.swift).
+    private let acknowledge: Effect?
     private var selection = SkirmishSelection()
     private var groups = ControlGroups()
     private var opponent = RedOpponent()
@@ -71,6 +82,8 @@ final class Skirmish {
         let start = Battle.level(
             FixedVec2(x: Battle.quarters(14 * 4), y: Battle.quarters(9 * 4)), height: 0)
         camera = SkirmishCamera(focus: start, heading: Angle(raw: 0xC000_0000), distance: 38)
+        side = Side.offline(battle)
+        acknowledge = try? Effect.named(Content.sparksEffect)
         do {
             ui = try SkirmishUI(for: owner, intents: intents)
         } catch CyberdyneError.status(.unavailable, _) {
@@ -93,6 +106,9 @@ final class Skirmish {
     func frame(_ delta: Double, battle: Battle, hud: RtsHud?, owner: Behaviour) throws {
         clock += delta
         guard let active = try Camera.active() else { return }
+        if try waitInLobby(battle, owner: owner, through: active) {
+            return
+        }
         troops = try SkirmishArmy.read(battle)
         try SkirmishArmy.project(&troops, through: active)
         selection.prune(troops)
@@ -122,6 +138,53 @@ final class Skirmish {
         intents.clear()
     }
 
+    /// Online, before the battle: the lobby on screen, R for ready, Enter for the host's start —
+    /// and, once the match runs, this machine's side. True while the lobby is all there is.
+    private func waitInLobby(_ battle: Battle, owner: Behaviour, through active: Camera) throws
+        -> Bool
+    {
+        match = try NetMatch.status
+        guard let match else { return false }
+        slots = try NetMatch.slots()
+        if match.phase == .running || match.phase == .paused || match.phase == .ended {
+            if !side.online && match.phase != .ended {
+                try takeSide(match, battle)
+            }
+            return false
+        }
+        if try Input.action(SkirmishKeys.ready).justPressed {
+            intents.ready = true
+        }
+        if try Input.action(SkirmishKeys.start).justPressed {
+            intents.start = true
+        }
+        let me = slots.first(where: \.local)
+        if intents.ready, match.phase == .lobby, !match.isHost {
+            try NetMatch.setReady(!(me?.ready ?? false))
+        }
+        if intents.start, match.canStart {
+            try NetMatch.start()
+        }
+        quit = quit || intents.quit
+        try ui?.present("lobby")
+        try ui?.summarise("lobby", MatchScreen.lobby(match, slots))
+        try camera.show(active)
+        try publish(owner)
+        intents.clear()
+        return true
+    }
+
+    /// The match runs: the side it gave this machine, and the camera over that side's army.
+    private func takeSide(_ match: NetMatch.Status, _ battle: Battle) throws {
+        side = try Side.online(match, battle)
+        try ui?.present(nil)
+        guard side.team == Battle.red else { return }
+        // Over red's army, looking west at blue's.
+        let start = Battle.level(
+            FixedVec2(x: Battle.quarters(33 * 4), y: Battle.quarters(8 * 4)), height: 0)
+        camera = SkirmishCamera(focus: start, heading: Angle(raw: 0x4000_0000), distance: 38)
+    }
+
     /// `onFixedUpdate`: the orders the frames recorded, the opponent's thoughts, and whether
     /// anyone has won.
     func step(battle: inout Battle) throws {
@@ -135,20 +198,32 @@ final class Skirmish {
                     tally.count(order.kind)
                 }
             }
-            for _ in try opponent.step(tick: tick, troops: troops, structures: battle.structures) {
-                battle.countOrder()
+            if try opponentPlays() {
+                for _ in try opponent.step(
+                    tick: tick, troops: troops, structures: battle.structures)
+                {
+                    battle.countOrder()
+                }
             }
             tally.opponentOrders = opponent.orders
             tally.posture = Float(opponent.posture.rawValue)
         }
         pending.removeAll()
         if outcome == .playing {
-            outcome = try Outcome.judge(troops, structures: battle.structures)
+            outcome = try Outcome.judge(troops, structures: battle.structures, side: side)
             if outcome != .playing {
                 tally.outcome = Float(outcome.rawValue)
                 tally.outcomeTick = Float(tick)
             }
         }
+    }
+
+    /// Red's opponent plays offline, and online only an army the host's game holds: a seat the AI
+    /// took, or a dropped player's under `--drop-ai`. Its orders reach that seat's slot.
+    private func opponentPlays() throws -> Bool {
+        guard let match = try NetMatch.status else { return true }
+        guard match.isHost else { return false }
+        return try NetMatch.slots().contains { $0.team == Battle.red && $0.playedByHost }
     }
 
     // --- The keys --------------------------------------------------------------------------------
@@ -158,8 +233,13 @@ final class Skirmish {
             intents.menu = true
         }
         if try Input.action(SkirmishKeys.pause).justPressed {
-            paused.toggle()
             tally.pauses += 1
+            if let match {
+                // Online the pause is the match's: asked of the host, met by every peer.
+                try NetMatch.pause(!match.isPaused)
+            } else {
+                paused.toggle()
+            }
         }
         guard ui?.presented == nil else { return }
         if try Input.action(SkirmishKeys.attack).justPressed {
@@ -206,7 +286,7 @@ final class Skirmish {
             pending.append(PlayerOrder(kind: .stop, units: selection.chosen, point: FixedVec2()))
         }
         if intents.army {
-            selection.set(troops.filter { $0.isBlue && $0.alive }.map(\.index))
+            selection.set(troops.filter { side.owns($0) && $0.alive }.map(\.index))
         }
     }
 
@@ -235,7 +315,8 @@ final class Skirmish {
             selection.drag(to: at)
         }
         if pointer.released.contains(.left) && selection.anchor != nil {
-            selection.release(at: at, troops: troops, adding: modifiers.contains(.shift))
+            selection.release(
+                at: at, troops: troops, adding: modifiers.contains(.shift), side: side)
         }
         if pointer.pressed.contains(.right) {
             armed = false
@@ -246,7 +327,7 @@ final class Skirmish {
     /// A right click: attack what is under it, or go there.
     private func order(at point: Vec2, attackMove: Bool, _ camera: Camera) throws {
         guard commanding, !selection.chosen.isEmpty else { return }
-        if let enemy = SkirmishSelection.under(point, troops, team: Battle.red) {
+        if let enemy = SkirmishSelection.under(point, troops, team: side.enemy) {
             give(.attack, at: enemy.field)
             return
         }
@@ -261,6 +342,12 @@ final class Skirmish {
     private func give(_ kind: PlayerOrder.Kind, at point: FixedVec2) {
         guard commanding, !selection.chosen.isEmpty else { return }
         pending.append(PlayerOrder(kind: kind, units: selection.chosen, point: point))
+        // Online the units move a turn delay from now; the hand is answered at once.
+        if side.online, let acknowledge {
+            try? acknowledge.play(
+                at: Battle.level(point, height: 0.2), scale: 0.6, parameters: [0, 1, 0, 0, -0.2])
+            tally.acknowledged += 1
+        }
     }
 
     /// Where the pointer's ray meets the ground, on the field.
@@ -274,8 +361,10 @@ final class Skirmish {
         return SkirmishArmy.field(hit)
     }
 
-    /// A standing red building within two metres of its footprint of `ground`.
+    /// A standing red building within two metres of its footprint of `ground` — an enemy's only
+    /// for blue.
     private func buildingNear(_ ground: FixedVec2) throws -> FixedVec2? {
+        guard side.enemy == Battle.red else { return nil }
         for index in 0..<Battle.buildings.count {
             let building = Battle.buildings[index]
             let at = FixedVec2(x: Battle.quarters(building.x), y: Battle.quarters(building.z))
@@ -326,7 +415,7 @@ final class Skirmish {
         }
         outlined = wanted
         let enemy =
-            overUI ? nil : SkirmishSelection.under(pointer.position, troops, team: Battle.red)
+            overUI ? nil : SkirmishSelection.under(pointer.position, troops, team: side.enemy)
         let now = enemy?.soldier ?? .null
         guard now != hovered else { return }
         if !hovered.isNull && world.isAlive(hovered) {
@@ -351,6 +440,8 @@ final class Skirmish {
         screen.status = try status()
         if outcome != .playing {
             screen.banner = outcome == .victory ? "Victory" : "Defeat"
+        } else if let match, let said = MatchScreen.banner(match, slots) {
+            screen.banner = said
         } else if !commanding {
             screen.banner = "Replay"
         } else if armed {
@@ -372,18 +463,18 @@ final class Skirmish {
     }
 
     private func summary(_ battle: Battle) -> String {
-        let lost = troops.filter { $0.isBlue && !$0.alive }.count
-        let killed = troops.filter { !$0.isBlue && !$0.alive }.count
+        let lost = troops.filter { !side.isEnemy($0) && !$0.alive }.count
+        let killed = troops.filter { side.isEnemy($0) && !$0.alive }.count
         return "Lost \(lost), killed \(killed), \(Int(battle.tally.fallen)) buildings fell"
     }
 
     /// The HUD's model: the selection's rows, and the camera's frame on the minimap.
     private func model(_ battle: Battle) -> HudModel {
         var model = HudModel()
-        let blue = troops.filter { $0.isBlue }
+        let own = troops.filter { side.owns($0) }
         model.resources = .init(
-            gold: UInt32(troops.filter { !$0.isBlue && !$0.alive }.count * 25), wood: 0,
-            food: UInt32(blue.filter(\.alive).count), foodCap: UInt32(blue.count))
+            gold: UInt32(troops.filter { side.isEnemy($0) && !$0.alive }.count * 25), wood: 0,
+            food: UInt32(own.filter(\.alive).count), foodCap: UInt32(own.count))
         model.units = selection.chosen.map {
             .init(
                 name: troops[$0].name, health: troops[$0].health,
@@ -399,7 +490,11 @@ final class Skirmish {
         return model
     }
 
-    private var isPaused: Bool { paused || menuOpen || (outcome != .playing && !watching) }
+    /// Whether the host should hold the session. Online the match holds it, for every peer at
+    /// once, and a menu or a result screen holds nobody's.
+    private var isPaused: Bool {
+        match == nil && (paused || menuOpen || (outcome != .playing && !watching))
+    }
 
     private func publish(_ owner: Behaviour) throws {
         tally.selected = Float(selection.chosen.count)
@@ -422,6 +517,8 @@ enum SkirmishKeys {
     static let attack = "skirmish.attack"
     static let stop = "skirmish.stop"
     static let army = "skirmish.army"
+    static let ready = "skirmish.ready"
+    static let start = "skirmish.start"
     static func group(_ index: Int) -> String { "skirmish.group\(index + 1)" }
 }
 
@@ -443,6 +540,8 @@ struct SkirmishTally {
     var pausedFrames: Float = 0
     var outcome: Float = 0
     var outcomeTick: Float = 0
+    /// Online: orders answered on the ground the frame they were given.
+    var acknowledged: Float = 0
     var camera = SkirmishCamera(focus: Vec3(), heading: Angle(raw: 0), distance: 30)
 
     mutating func count(_ kind: PlayerOrder.Kind) {

@@ -30,6 +30,10 @@
 //                                              `--replay <file>`, `--input <file>`, `--frames <n>`,
 //                                              `--no-vsync`, `--validation`, and `--headless` for
 //                                              SDL's events with no window
+//   ... --play --host | --join <address:port>  the skirmish online, a person on each machine
+//                                              (online.h): `--key`, `--key-file`, `--slots`,
+//                                              `--name`, `--ready`, `--start`, `--drop-ai`,
+//                                              `--inject-desync <tick>:<unit>`, `--ticks <n>`
 //
 // The report is one line per claim, and tests/test_rts_api_sample.cpp reads it. Every number comes
 // from the engine (the servers and the adapters) or from the game's `RtsReport`; none is computed
@@ -50,6 +54,7 @@
 
 #include "battle.h"
 #include "company.h"
+#include "online.h"
 #include "play.h"
 #include "replay.h"
 #include "rts_host.h"
@@ -143,6 +148,8 @@ struct PlayFlags {
     const char* settings = nullptr;
     const char* audio = nullptr;
     cy::u64 frames = 0;
+    cy::u64 ticks = 0;
+    bool paced = false;
 
     /// Consume `argv[index]` (and its value) when it is one of the play's flags.
     bool parse(int argc, char** argv, int& index) noexcept {
@@ -166,9 +173,13 @@ struct PlayFlags {
             frames = std::strtoull(argv[++index], nullptr, 10);
             return true;
         }
-        bool* const switches[] = {&play, &headless, &validation};
-        const char* const names[] = {"--play", "--headless", "--validation"};
-        for (std::size_t which = 0; which < 3U; ++which) {
+        if (std::strcmp(flag, "--ticks") == 0 && valued) {
+            ticks = std::strtoull(argv[++index], nullptr, 10);
+            return true;
+        }
+        bool* const switches[] = {&play, &headless, &validation, &paced};
+        const char* const names[] = {"--play", "--headless", "--validation", "--paced"};
+        for (std::size_t which = 0; which < 4U; ++which) {
             if (std::strcmp(flag, names[which]) == 0) {
                 *switches[which] = true;
                 return true;
@@ -437,7 +448,7 @@ struct PlayerSide {
 /// `--play`: the host started, the session run until it ends, and the reports.
 int play_session(RtsHost& host, const PlayFlags& flags, const MapFlags& map,
                  const void* map_content, const sample::rts::ReplayLog* replayed,
-                 PlayerSide& player) noexcept {
+                 PlayerSide& player, sample::rts::OnlinePlay* online) noexcept {
     sample::rts::PlayOptions options;
     options.audio = player.audio.get();
     options.settings = player.settings.empty() ? nullptr : player.settings.c_str();
@@ -447,6 +458,9 @@ int play_session(RtsHost& host, const PlayFlags& flags, const MapFlags& map,
     options.record = flags.record != nullptr ? flags.record : "";
     options.replay = replayed;
     options.frames = flags.frames;
+    options.ticks = flags.ticks;
+    options.paced = flags.paced;
+    options.online = online;
 #if defined(CY_RTS_API_MAP)
     options.render = map.options;
     // The game picks and lays out in a 16:9 view, so the frame is 16:9 too: its height follows
@@ -470,6 +484,10 @@ int play_session(RtsHost& host, const PlayFlags& flags, const MapFlags& map,
     sample::rts::print_play_report(report);
     print_skirmish(host.observe(), flags, replayed);
     print_units(host);
+    if (online != nullptr) {
+        sample::rts::print_online_report(online->report());
+        online->close();
+    }
     host.shutdown();
     return 0;
 }
@@ -498,6 +516,7 @@ int main(int process_argc, char** process_argv) {
     bool render_fog = false;
     MapFlags map;
     PlayFlags play;
+    sample::rts::OnlineOptions online;
     for (int index = 1; index < argc; ++index) {
         if (std::strcmp(argv[index], "--render") == 0 && index + 1 < argc) {
             render_directory = argv[++index];
@@ -505,7 +524,8 @@ int main(int process_argc, char** process_argv) {
             render_gi = std::strcmp(argv[++index], "off") != 0;
         } else if (std::strcmp(argv[index], "--fog") == 0) {
             render_fog = true;
-        } else if (map.parse(argc, argv, index) || play.parse(argc, argv, index)) {
+        } else if (map.parse(argc, argv, index) || play.parse(argc, argv, index) ||
+                   sample::rts::parse_online(online, argc, argv, index)) {
             continue;
         } else if (std::strcmp(argv[index], "--no-behaviours") == 0) {
             options.behaviours = false;
@@ -521,7 +541,13 @@ int main(int process_argc, char** process_argv) {
         }
     }
     // `--play`: the battle, a person's hand on blue, the platform's devices, and — with
-    // `--replay` — the recorded orders in place of anyone's.
+    // `--replay` — the recorded orders in place of anyone's. `--host` and `--join` are online.
+    const bool networked = online.role != sample::rts::OnlineOptions::Role::None;
+    if (networked && (!play.play || play.replay != nullptr)) {
+        std::fprintf(stderr,
+                     "rts-api: --host and --join play a skirmish: with --play, no --replay\n");
+        return 2;
+    }
     sample::rts::ReplayLog replay_log;
     if (play.play && !configure_play(play, options, map, default_map, replay_log)) {
         return 1;
@@ -556,8 +582,13 @@ int main(int process_argc, char** process_argv) {
         options.extra_gi_box_count = static_cast<cy::u32>(map_boxes.size());
         map_ground = sample::rts::map::map_bounds(map_content);
         options.fog_bounds = &map_ground;
+        // Online, the map is the content both sides must have the same of.
+        online.content = loaded.digest;
     }
 #endif
+    if (online.content == 0) {
+        online.content = sample::rts::battle::kBattleDigest;
+    }
 
     // The output device outlives the host, whose mixer borrows it.
     PlayerSide player_side;
@@ -578,8 +609,16 @@ int main(int process_argc, char** process_argv) {
 #else
         const void* content = nullptr;
 #endif
+        sample::rts::OnlinePlay online_play;
+        if (networked) {
+            if (const cy::Status opened = online_play.open(host, online); !opened) {
+                std::fprintf(stderr, "rts-api: online: %s\n", opened.error().message);
+                return 1;
+            }
+        }
         return play_session(host, play, map, content,
-                            options.replay != nullptr ? &replay_log : nullptr, player_side);
+                            options.replay != nullptr ? &replay_log : nullptr, player_side,
+                            networked ? &online_play : nullptr);
     }
 #if defined(CY_RTS_API_RENDER)
     std::unique_ptr<sample::rts::RtsRenderer> renderer;

@@ -43,10 +43,10 @@ struct SkirmishSelection {
             x: min(start.x, point.x), y: min(start.y, point.y), width: width, height: height)
     }
 
-    /// The button came up: a box picks every living blue unit inside it, a click the one under the
-    /// pointer, or nothing. With `adding` (shift) the picked units join the selection — a click on
-    /// one already in it takes it out.
-    mutating func release(at point: Vec2, troops: [Trooper], adding: Bool) {
+    /// The button came up: a box picks every living unit of the player's inside it, a click the
+    /// one under the pointer, or nothing. With `adding` (shift) the picked units join the selection
+    /// — a click on one already in it takes it out.
+    mutating func release(at point: Vec2, troops: [Trooper], adding: Bool, side: Side) {
         defer {
             anchor = nil
             box = nil
@@ -55,10 +55,12 @@ struct SkirmishSelection {
         var picked: [Int]
         if let rect = box {
             picked = troops.filter { trooper in
-                guard trooper.isBlue, trooper.alive, let at = trooper.screen else { return false }
+                guard side.owns(trooper), trooper.alive, let at = trooper.screen else {
+                    return false
+                }
                 return rect.contains(at)
             }.map(\.index)
-        } else if let one = SkirmishSelection.under(point, troops, team: Battle.blue) {
+        } else if let one = SkirmishSelection.under(point, troops, where: side.owns) {
             picked = [one.index]
             if adding, let found = chosen.firstIndex(of: one.index) {
                 chosen.remove(at: found)
@@ -88,9 +90,16 @@ struct SkirmishSelection {
 
     /// The living unit of `team` whose chest is nearest `point` on screen, within the pick radius.
     static func under(_ point: Vec2, _ troops: [Trooper], team: UInt32) -> Trooper? {
+        under(point, troops) { $0.team == team }
+    }
+
+    /// The living unit `include` admits nearest `point` on screen, within the pick radius.
+    static func under(
+        _ point: Vec2, _ troops: [Trooper], where include: (Trooper) -> Bool
+    ) -> Trooper? {
         var best: Trooper?
         var bestDistance = pickRadius * pickRadius
-        for trooper in troops where trooper.alive && trooper.team == team {
+        for trooper in troops where trooper.alive && include(trooper) {
             guard let at = trooper.screen else { continue }
             let dx = at.x - point.x
             let dy = at.y - point.y

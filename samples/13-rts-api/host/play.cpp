@@ -17,6 +17,7 @@
 #include "battle_host.h"
 #include "input_script.h"
 #include "letterbox.h"
+#include "online.h"
 #include "rts_host.h"
 
 #if defined(CY_RTS_API_MAP)
@@ -633,24 +634,32 @@ private:
         }
 #endif
         pump_audio();
-        const bool paced = options_.window && options_.input.empty();
+        const bool paced = options_.paced || (options_.window && options_.input.empty());
         const u64 due = paced ? pacer_.due() : 1U;
         if (due == 0U) {
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
             return cy::ok();
         }
+        const u64 ticks = host_.ticks();
         for (u64 index = 0; index < due && report_.ended[0] == '\0'; ++index) {
             if (cy::Status ran = host_frame(); !ran) {
                 return ran;
             }
             pacer_.ran();
         }
+        // Unpaced online, a frame that ran no tick waited on the network: give it the time.
+        if (!paced && options_.online != nullptr && host_.ticks() == ticks) {
+            std::this_thread::sleep_for(std::chrono::microseconds(500));
+        }
         return draw();
     }
 
     [[nodiscard]] cy::Status host_frame() noexcept {
         bool quit = false;
-        if (cy::Status played = hand_.play(report_.frames, host_, mapping(), quit); !played) {
+        // Online, a written hand keeps the session's time, not the frames': the lobby's wait and
+        // the frames that waited on the network do not move it.
+        const u64 clock = options_.online != nullptr ? host_.ticks() : report_.frames;
+        if (cy::Status played = hand_.play(clock, host_, mapping(), quit); !played) {
             return played;
         }
         apply_resize(hand_.take_resize());
@@ -687,6 +696,12 @@ private:
         }
         if (options_.frames != 0U && report_.frames >= options_.frames) {
             return "frames";
+        }
+        if (options_.ticks != 0U && host_.ticks() >= options_.ticks) {
+            return "ticks";
+        }
+        if (options_.online != nullptr && options_.online->ended()) {
+            return "match ended";
         }
         if (options_.frames == 0U && options_.replay != nullptr &&
             host_.ticks() >= options_.replay->ticks) {

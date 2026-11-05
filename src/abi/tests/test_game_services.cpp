@@ -390,7 +390,27 @@ CY_TEST_CASE("the 1.19 table appends online play after every 1.18 entry") {
     }
     CY_CHECK_EQ(offsetof(CyInterface, net_launch) + sizeof(void*),
                 offsetof(CyInterface, net_replicate));
-    CY_CHECK_EQ(offsetof(CyInterface, net_control) + sizeof(void*), sizeof(CyInterface));
+    CY_CHECK_EQ(offsetof(CyInterface, net_control) + sizeof(void*),
+                offsetof(CyInterface, net_match_status));
+}
+
+CY_TEST_CASE("the 1.20 table appends the online match after every 1.19 entry") {
+    const CyInterface& iface = table();
+    CY_CHECK_GE(iface.header.abi_minor, 20U);
+    CY_CHECK_EQ(iface.header.table_size, sizeof(CyInterface));
+    const bool entries[] = {
+        iface.net_match_status != nullptr,     iface.net_match_slot != nullptr,
+        iface.net_match_set_ready != nullptr,  iface.net_match_start != nullptr,
+        iface.net_match_pause != nullptr,      iface.net_match_desync != nullptr,
+        iface.net_match_unit_owner != nullptr, iface.net_match_leave != nullptr,
+    };
+    CY_CHECK_EQ(sizeof(entries) / sizeof(entries[0]), 8U);
+    for (const bool set : entries) {
+        CY_CHECK(set);
+    }
+    CY_CHECK_EQ(offsetof(CyInterface, net_match_status) + sizeof(void*),
+                offsetof(CyInterface, net_match_slot));
+    CY_CHECK_EQ(offsetof(CyInterface, net_match_leave) + sizeof(void*), sizeof(CyInterface));
 }
 
 CY_TEST_CASE("each scheduler stage runs in the phase cy_abi.h states") {

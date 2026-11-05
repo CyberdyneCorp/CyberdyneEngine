@@ -3,8 +3,8 @@
 // line of status, a banner for what the game is waiting for, the box a drag draws, and — through
 // the engine's widget toolkit (ABI 1.12) — the Esc menu and the result screen.
 //
-// The command bar is CyberUI's elements, as the HUD is; the two dialogs are toolkit widgets,
-// modal over a dimmed backdrop. A click on any of them is recorded as an intent and acted on by
+// The command bar is CyberUI's elements, as the HUD is; the dialogs — and, online, the lobby —
+// are toolkit widgets, modal over a dimmed backdrop. A click on any of them is recorded as an intent and acted on by
 // the skirmish in the same frame, so a button and its key do exactly the same thing.
 
 import CyberdyneKit
@@ -19,6 +19,9 @@ final class SkirmishIntents {
     var resume = false
     var quit = false
     var watch = false
+    /// Online: the lobby's ready flag, and the host's start.
+    var ready = false
+    var start = false
 
     func clear() {
         attackMove = false
@@ -28,6 +31,8 @@ final class SkirmishIntents {
         resume = false
         quit = false
         watch = false
+        ready = false
+        start = false
     }
 }
 
@@ -53,6 +58,7 @@ final class SkirmishUI {
     private let dialogs: WidgetTree?
     private var shown = SkirmishScreen()
     private var open: String?
+    private var summaries: [String: String] = [:]
 
     init(for owner: Behaviour, intents: SkirmishIntents) throws {
         tree = try owner.mountUI {
@@ -128,6 +134,18 @@ final class SkirmishUI {
                         WidgetNode.button("Quit", id: "quit-menu") { _ in intents.quit = true }
                     }
                 }
+                WidgetNode.dialog("The Frontier, online", id: "lobby") {
+                    WidgetNode.column {
+                        WidgetNode.label("", id: "lobby-summary")
+                        WidgetNode.button("Ready (R)", id: "lobby-ready") { _ in
+                            intents.ready = true
+                        }
+                        WidgetNode.button("Start (Enter)", id: "lobby-start") { _ in
+                            intents.start = true
+                        }
+                        WidgetNode.button("Quit", id: "lobby-quit") { _ in intents.quit = true }
+                    }
+                }
                 for (id, title) in [("victory", "Victory"), ("defeat", "Defeat")] {
                     WidgetNode.dialog(title, id: id) {
                         WidgetNode.column {
@@ -187,10 +205,19 @@ final class SkirmishUI {
         if let id {
             if dialogs.contains("\(id)-summary") {
                 try dialogs["\(id)-summary"].setText(summary)
+                summaries[id] = summary
             }
             try dialogs[id].open()
         }
         open = id
+    }
+
+    /// Rewrite the open dialog's summary: the lobby's slots as players join and ready.
+    func summarise(_ id: String, _ summary: String) throws {
+        guard let dialogs, open == id, dialogs.contains("\(id)-summary"), summary != summaries[id]
+        else { return }
+        try dialogs["\(id)-summary"].setText(summary)
+        summaries[id] = summary
     }
 
     /// The dialog open now, if any.

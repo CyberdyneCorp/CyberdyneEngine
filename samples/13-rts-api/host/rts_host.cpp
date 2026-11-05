@@ -853,25 +853,32 @@ cy::Status RtsHost::frame() noexcept {
     const auto started = std::chrono::steady_clock::now();
     // A frame the game asked to hold (`--play`'s pause, menu and result screen) runs everything
     // but the fixed step: the session, the bodies, the animation clock and the effects stand.
-    const bool advance = !(options_.skirmish && session_request().paused);
-    const cy::Status ran = run_frame(advance);
+    // Online, the match decides instead: no tick while the next is not closed — a pause every
+    // peer met, a player the frontier waits for — and more than one to catch up.
+    u32 ticks = options_.skirmish && session_request().paused ? 0U : 1U;
+    if (online_ != nullptr) {
+        ticks = online_->begin_frame();
+    }
+    const cy::Status ran = run_frame(ticks);
     frame_ms_ =
         std::chrono::duration<cy::f64, std::milli>(std::chrono::steady_clock::now() - started)
             .count();
     return ran;
 }
 
-cy::Status RtsHost::run_frame(bool advance) noexcept {
+cy::Status RtsHost::run_frame(u32 ticks) noexcept {
     // The frame boundary: tree-shape callbacks queued since the last frame are delivered here, in
     // no phase — `onEnterTree` and `onReady` for the behaviours attached at start, on frame 0.
     if (cy::Status pumped = tree_.pump(); !pumped) {
         return pumped;
     }
-    if (advance) {
+    const bool advance = ticks > 0U;
+    for (u32 tick = 0; tick < ticks; ++tick) {
         if (cy::Status ticked = fixed_tick(); !ticked) {
             return ticked;
         }
-    } else {
+    }
+    if (!advance) {
         // Held: the clock says so, and the keys are still read, so the game can be told to go on.
         host_.game.clock.flags |= CY_TIME_PAUSED;
         resolve_input();
@@ -969,9 +976,20 @@ cy::Status RtsHost::fixed_tick() noexcept {
             return fed;
         }
     }
+    // Online: the closed tick's orders, every player's, where the game's would have been recorded.
+    if (online_ != nullptr) {
+        if (cy::Status fed = online_->before_tick(); !fed) {
+            return fed;
+        }
+    }
     // The company's tick, with the orders the commander recorded in its fixed update.
     if (cy::Status ticked = lockstep_adapter_->tick(); !ticked) {
         return ticked;
+    }
+    if (online_ != nullptr) {
+        if (cy::Status published = online_->after_tick(); !published) {
+            return published;
+        }
     }
     // The battle's soldiers stand where their units do before the fog places their visions.
     if (battle_ != nullptr) {
@@ -1355,6 +1373,27 @@ void RtsHost::observe_skirmish(Observation& seen, const cy::abi::ComponentRecord
     for (const auto& entry : fields) {
         *entry.out = field(entry.name);
     }
+}
+
+void RtsHost::go_online(TickSource* ticks, cy::game_backend::LockstepOrderSink* sink,
+                        cy::abi::game::NetMatchBackend* match) noexcept {
+    online_ = ticks;
+    if (lockstep_adapter_ != nullptr) {
+        lockstep_adapter_->set_order_sink(sink);
+    }
+    host_.game.net_match = match;
+}
+
+u32 RtsHost::viewer_team() const noexcept {
+    constexpr u32 kBlueTeam = 1;
+    if (host_.game.net_match == nullptr) {
+        return kBlueTeam;
+    }
+    CyNetMatchStatus status{};
+    status.struct_size = sizeof(status);
+    const bool known =
+        host_.game.net_match->status(status) == CY_RESULT_OK && status.local_team != 0;
+    return known ? status.local_team : kBlueTeam;
 }
 
 SessionRequest RtsHost::session_request() const noexcept {

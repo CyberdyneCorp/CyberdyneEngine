@@ -458,6 +458,44 @@ public enum VideoUpscale: UInt32, Sendable, CaseIterable {
     case performance = 3
 }
 
+/// `CyNetMatchRole`: this side of an online match.
+public enum NetMatchRole: UInt32, Sendable, CaseIterable {
+    case offline = 0
+    case host = 1
+    case client = 2
+}
+
+/// `CyNetMatchPhase`: where an online match is.
+public enum NetMatchPhase: UInt32, Sendable, CaseIterable {
+    case idle = 0
+    case connecting = 1
+    case lobby = 2
+    case running = 3
+    case paused = 4
+    case ended = 5
+}
+
+/// `CyNetMatchEnd`: why an online match ended, or a join was refused.
+public enum NetMatchEnd: UInt32, Sendable, CaseIterable {
+    case none = 0
+    case left = 1
+    case hostLost = 2
+    case full = 3
+    case incompatible = 4
+    case inProgress = 5
+    case desync = 6
+    case dropped = 7
+    case `protocol` = 8
+}
+
+/// `CyNetSlotKind`: what an online match's slot holds.
+public enum NetSlotKind: UInt32, Sendable, CaseIterable {
+    case open = 0
+    case human = 1
+    case ai = 2
+    case closed = 3
+}
+
 /// The error every throwing overlay call raises.
 ///
 /// `swift-scripting`: "the overlay SHALL throw a typed `CyberdyneError` carrying the status and the
