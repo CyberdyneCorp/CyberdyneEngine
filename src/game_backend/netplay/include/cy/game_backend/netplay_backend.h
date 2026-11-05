@@ -60,7 +60,7 @@ public:
     [[nodiscard]] const netplay::NetplaySession* session() const noexcept {
         return session_.get();
     }
-    /// The public key a joining player needs, while hosting.
+    /// The public key a joining player needs to join this end when it hosts. Made with the adapter.
     [[nodiscard]] const net::crypto::Key& public_key() const noexcept { return keys_.public_key; }
 
     // --- abi::game::NetworkBackend -------------------------------------------------------------
@@ -95,7 +95,6 @@ private:
     std::unique_ptr<net::UdpSocket> socket_;
     net::crypto::EntropySource entropy_;
     net::crypto::KeyPair keys_{};
-    bool secret_given_ = false;
     const char* platform_ = "host";
     const char* architecture_ = "host";
     u64 build_id_ = 1;

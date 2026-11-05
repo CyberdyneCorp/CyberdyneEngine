@@ -61,6 +61,9 @@ using cy::Vec2;
 using cy::Vec3;
 using cy::Vec4;
 
+/// Where what is not in play is drawn: under the floor, out of every view.
+constexpr Vec3 kAside{0.0F, -60.0F, 0.0F};
+
 /// The frame-texture slots the frame's own targets are bound at.
 constexpr u32 kGiDiffuseSlot = 118;
 constexpr u32 kGiSpecularSlot = 119;
@@ -171,6 +174,7 @@ struct FpsRenderer::State {
     std::vector<pipeline::InstanceTransform> rows;
     u32 first_prop = 0;
     u32 first_target = 0;
+    u32 first_player = 0;
     u32 first_weapon = 0;
     rhi::BufferHandle positions;
     rhi::BufferHandle normals;
@@ -580,6 +584,16 @@ struct FpsRenderer::State {
                 return added;
             }
         }
+        // ONLINE, the other players: a body and a head each, as the targets are drawn.
+        first_player = static_cast<u32>(instances.size());
+        for (u32 player = 0; player < kMaxRemotePlayers * 2U; ++player) {
+            if (Status added =
+                    add(Mat4::identity(), player % 2U == 0U ? Surface::Target : Surface::TargetHead,
+                        cy::render::kDefaultLayer);
+                !added) {
+                return added;
+            }
+        }
         first_weapon = static_cast<u32>(instances.size());
         for (const WeaponPart& part : weapon_parts()) {
             if (Status added = add(Mat4::identity(), part.surface, 1U << kWeaponLayerBit); !added) {
@@ -723,6 +737,15 @@ struct FpsRenderer::State {
         shadow_to_clip = light_projection * light_view;
     }
 
+    /// A target's or a player's body and head, at `first` and the instance after it.
+    [[nodiscard]] Status place_figure(u32 first, const TargetState& state) noexcept {
+        const cy::Transform body = target_placement(state);
+        if (Status moved = move(first, box_matrix(body, kTargetHalf)); !moved) {
+            return moved;
+        }
+        return move(first + 1U, box_matrix(head_placement(body), kTargetHeadHalf));
+    }
+
     [[nodiscard]] Status place(const FpsHost& host) noexcept {
         const cy::Span<const PropBox> props = prop_boxes();
         for (u32 prop = 0; prop < kPropCount; ++prop) {
@@ -733,15 +756,26 @@ struct FpsRenderer::State {
             }
         }
         for (u32 target = 0; target < kTargetCount; ++target) {
-            const cy::Transform body = target_placement(host.drawn_target(target));
-            if (Status moved = move(first_target + (target * 2U), box_matrix(body, kTargetHalf));
-                !moved) {
-                return moved;
+            TargetState drawn = host.drawn_target(target);
+            if (host.online()) {
+                drawn.feet = kAside;  // the targets stand aside while the players play
             }
-            if (Status moved = move(first_target + (target * 2U) + 1U,
-                                    box_matrix(head_placement(body), kTargetHeadHalf));
-                !moved) {
-                return moved;
+            if (Status placed = place_figure(first_target + (target * 2U), drawn); !placed) {
+                return placed;
+            }
+        }
+        DrawnPlayer players[kMaxRemotePlayers];
+        const u32 seen = host.drawn_players(players);
+        for (u32 player = 0; player < kMaxRemotePlayers; ++player) {
+            TargetState figure;
+            figure.feet = kAside;
+            if (player < seen) {
+                figure.feet = players[player].feet;
+                figure.yaw = players[player].yaw;
+                figure.fall = players[player].active ? 0.0F : 1.0F;
+            }
+            if (Status placed = place_figure(first_player + (player * 2U), figure); !placed) {
+                return placed;
             }
         }
         // THE WEAPON, held where the first-person camera holds it: camera-attached, so it is lit
