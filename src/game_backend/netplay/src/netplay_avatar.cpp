@@ -133,6 +133,7 @@ physics::CharacterController* controller_of(const NetplayWorld& world,
 Status NetplaySession::make_character(ecs::Entity entity, Vec3 centre, f32 height) noexcept {
     CyCharacterDesc desc{};
     desc.struct_size = sizeof(desc);
+    desc.flags = config_.avatar.push_bodies ? 0U : CY_CHARACTER_NO_PUSH;
     desc.radius = config_.avatar.radius;
     desc.height = height;
     desc.layer = config_.avatar.layer;
