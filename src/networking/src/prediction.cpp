@@ -188,9 +188,10 @@ ProxyHistory::ProxyHistory(Allocator& allocator, u32 window_ticks) noexcept
     : slots_(allocator), proxies_(allocator), window_(window_ticks == 0 ? 1 : window_ticks) {}
 
 Status ProxyHistory::grow(u32 capacity) noexcept {
-    // EVERY SLOT KEEPS ITS OWN PROXIES when a tick brings more than any before it — a player joined.
-    // The layout is `window_` blocks of `capacity_`, so a slot written with fewer proxies than the
-    // capacity never reaches into its neighbour's block, and growing re-packs each block whole.
+    // EVERY SLOT KEEPS ITS OWN PROXIES when a tick brings more than any before it — a player
+    // joined. The layout is `window_` blocks of `capacity_`, so a slot written with fewer proxies
+    // than the capacity never reaches into its neighbour's block, and growing re-packs each block
+    // whole.
     Array<CollisionProxy> grown(proxies_.allocator());
     if (Status sized = grown.resize(static_cast<usize>(window_) * capacity); !sized) {
         return sized;
@@ -304,7 +305,8 @@ RewindRefusal ProxyHistory::rewind_between(u64 from, u64 to, u32 alpha_q16, u64 
                 break;
             }
         }
-        const CollisionProxy drawn = later == nullptr ? a[index] : blend_proxy(a[index], *later, alpha_q16);
+        const CollisionProxy drawn =
+            later == nullptr ? a[index] : blend_proxy(a[index], *later, alpha_q16);
         if (!out.push_back(drawn)) {
             return RewindRefusal::OutsideWindow;
         }

@@ -282,8 +282,7 @@ CY_TEST_CASE("net: status, players, inputs and events answer in their own sizes"
     CY_CHECK_EQ(table().net_players(&fixture.host, players, 1, &count), CY_RESULT_OK);
     CY_CHECK_EQ(count, 1U);
     CY_CHECK_EQ(players[0].player, 1U);
-    CY_CHECK_EQ(table().net_players(&fixture.host, nullptr, 3, &count),
-                CY_RESULT_INVALID_ARGUMENT);
+    CY_CHECK_EQ(table().net_players(&fixture.host, nullptr, 3, &count), CY_RESULT_INVALID_ARGUMENT);
 
     CyNetLaunch launch{};
     launch.struct_size = sizeof(launch);
@@ -350,7 +349,8 @@ CY_TEST_CASE("net: a shot and a control are a fixed step's and checked") {
     CY_CHECK_EQ(fixture.network.sent.type, 9U);
 }
 
-CY_TEST_CASE("net: with no session bound every entry answers UNAVAILABLE, and a null engine fails") {
+CY_TEST_CASE(
+    "net: with no session bound every entry answers UNAVAILABLE, and a null engine fails") {
     cy::abi::Host bare{cy::system_allocator(cy::MemoryDomain::Scripting)};
     CyNetStatus status{};
     status.struct_size = sizeof(status);

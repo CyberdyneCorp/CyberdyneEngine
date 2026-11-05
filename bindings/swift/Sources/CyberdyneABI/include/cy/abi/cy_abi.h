@@ -2163,7 +2163,8 @@ typedef struct CyAudioStreamState {
     uint32_t underruns;      /* blocks its ring ran dry in, each played as silence */
 } CyAudioStreamState;
 
-/* --- 1.19: online play ----------------------------------------------------------------------------
+/* --- 1.19: online play
+ * ----------------------------------------------------------------------------
  *
  * Issue #82. A game hosts a session or joins one (`net_host`, `net_join`) and every player is an
  * engine character controller: the game SUBMITS its local player's intent each fixed step
@@ -2196,9 +2197,9 @@ typedef uint32_t CyNetPlayer; /* a player of the session, 1 the host; zero is no
 /* What the embedder was started to do. */
 typedef struct CyNetLaunch {
     uint32_t struct_size;
-    uint32_t request;       /* CY_NET_LAUNCH_* */
-    uint32_t max_players;   /* hosting: what was asked for; zero for the default */
-    uint16_t port;          /* hosting: the UDP port; zero for the embedder's default */
+    uint32_t request;     /* CY_NET_LAUNCH_* */
+    uint32_t max_players; /* hosting: what was asked for; zero for the default */
+    uint16_t port;        /* hosting: the UDP port; zero for the embedder's default */
     uint16_t reserved;
     char address[64];       /* joining: "host:port", NUL-terminated */
     uint8_t server_key[32]; /* joining: the server's public key */
@@ -2231,10 +2232,10 @@ typedef struct CyNetSessionDesc {
     float rewind_window;       /* seconds the server rewinds a shot at most; zero is 1 */
     const float* spawns;       /* hosting: where players stand, three floats a pair of feet */
     uint32_t spawn_count;
-    uint16_t port;             /* hosting: the UDP port; zero is the embedder's */
+    uint16_t port; /* hosting: the UDP port; zero is the embedder's */
     uint16_t reserved;
-    const char* address;       /* joining: "host:port" */
-    uint8_t server_key[32];    /* joining: the server's public key */
+    const char* address;    /* joining: "host:port" */
+    uint8_t server_key[32]; /* joining: the server's public key */
 } CyNetSessionDesc;
 
 #define CY_NET_ROLE_OFFLINE 0u
@@ -2264,9 +2265,9 @@ typedef struct CyNetStatus {
     uint32_t players;
     uint32_t round_trip_ms; /* a client's, to the server */
     uint32_t loss_per_mille;
-    uint32_t refusal;       /* CY_NET_REFUSED_*, once refused */
-    uint64_t tick;          /* the server's tick, as heard here */
-    uint64_t bytes_in;      /* wire bytes, every link of this end */
+    uint32_t refusal;  /* CY_NET_REFUSED_*, once refused */
+    uint64_t tick;     /* the server's tick, as heard here */
+    uint64_t bytes_in; /* wire bytes, every link of this end */
     uint64_t bytes_out;
     uint64_t predicted;     /* a client's inputs predicted */
     uint64_t corrected;     /* predictions the server's state corrected */
@@ -2296,15 +2297,15 @@ typedef struct CyNetPlayerInfo {
 /* One fixed step of a player's intent. */
 typedef struct CyNetInput {
     uint32_t struct_size;
-    uint32_t buttons;        /* CY_NET_BUTTON_FIRE and the game's own, eight in all */
-    float velocity[2];       /* metres a second across the ground: x and z */
-    float jump_speed;        /* above zero: jump this step, when standing */
-    float height;            /* the capsule wanted, a crouch; zero keeps the current one */
-    float aim_origin[3];     /* where this step's shot starts: the eye the last frame drew */
-    float aim_direction[3];  /* which way it goes; unit */
-    uint32_t sequence;       /* `net_input`: the input's number, from 1 */
+    uint32_t buttons;       /* CY_NET_BUTTON_FIRE and the game's own, eight in all */
+    float velocity[2];      /* metres a second across the ground: x and z */
+    float jump_speed;       /* above zero: jump this step, when standing */
+    float height;           /* the capsule wanted, a crouch; zero keeps the current one */
+    float aim_origin[3];    /* where this step's shot starts: the eye the last frame drew */
+    float aim_direction[3]; /* which way it goes; unit */
+    uint32_t sequence;      /* `net_input`: the input's number, from 1 */
     uint32_t reserved;
-    uint64_t tick;           /* `net_input`: the server tick it was issued for */
+    uint64_t tick; /* `net_input`: the server tick it was issued for */
 } CyNetInput;
 
 /* A shot to test. */
@@ -2321,7 +2322,8 @@ typedef struct CyNetShot {
 #define CY_NET_HIT_WORLD 1u  /* the world, before any player */
 #define CY_NET_HIT_PLAYER 2u /* a player's capsule, as the shooter saw it */
 
-#define CY_NET_HIT_REFUSED 0x1u /* the view was older than the server rewinds: no player was hit */
+/* The view was older than the server rewinds: no player was hit. */
+#define CY_NET_HIT_REFUSED 0x1u
 
 typedef struct CyNetHit {
     uint32_t struct_size;
@@ -2338,16 +2340,16 @@ typedef struct CyNetHit {
 /* An event: a game message beside the replicated state, reliable and in order. */
 typedef struct CyNetEvent {
     uint32_t struct_size;
-    uint32_t type;     /* the game's */
-    CyNetPlayer from;  /* the sender, written by the engine */
-    CyNetPlayer to;    /* the server's: one player, or zero for everyone */
+    uint32_t type;    /* the game's */
+    CyNetPlayer from; /* the sender, written by the engine */
+    CyNetPlayer to;   /* the server's: one player, or zero for everyone */
     float values[8];
-    uint64_t number;   /* `net_events`: from 1, in the order this end received them */
-    uint64_t tick;     /* the server tick it was sent at */
+    uint64_t number; /* `net_events`: from 1, in the order this end received them */
+    uint64_t tick;   /* the server tick it was sent at */
 } CyNetEvent;
 
 #define CY_NET_CONTROL_TELEPORT 0x1u /* stand the player at `feet` */
-#define CY_NET_CONTROL_INACTIVE 0x2u /* it neither moves nor can be hit, until set again without */
+#define CY_NET_CONTROL_INACTIVE 0x2u /* neither moves nor is hit, until a control without it */
 
 /* What the server does to a player: a respawn, a death. */
 typedef struct CyNetControl {

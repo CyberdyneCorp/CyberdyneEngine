@@ -91,14 +91,17 @@ public enum Network {
         public var avatar: Entity
         /// Hosting: 2 to 8.
         public var maxPlayers: Int
-        /// Every player's capsule, metres: its radius, its standing height, the shortest a crouch
-        /// may make it, and how far below its top a shot may start.
+        /// Every player's capsule radius, metres.
         public var radius: Float
+        /// Its standing height, both caps included.
         public var height: Float
+        /// The shortest a crouch may make it.
         public var minHeight: Float
+        /// How far below the capsule's top a shot may start.
         public var eyeBelowTop: Float
-        /// The capsules' collision layer, and the layers they collide with (zero: all).
+        /// The capsules' collision layer.
         public var layer: UInt32
+        /// The layers they collide with; zero is all.
         public var mask: UInt32
         /// Seconds a client draws the other players behind the server; zero is 0.1.
         public var interpolationDelay: Float
@@ -148,24 +151,31 @@ public enum Network {
 
     /// The session, and what it has cost.
     public struct Status: Equatable, Sendable {
+        /// Which end this is.
         public var role: Role
+        /// Where the session is.
         public var phase: Phase
         /// This end's own player.
         public var localPlayer: PlayerID
+        /// Players in the session.
         public var players: Int
-        /// A client's round trip to the server, and the loss it measured.
+        /// A client's round trip to the server, milliseconds.
         public var roundTripMs: Int
+        /// The loss it measured, per mille.
         public var lossPerMille: Int
+        /// Why a join was refused, once it was.
         public var refusal: Refusal
         /// The server's tick, as heard here.
         public var tick: UInt64
-        /// Wire bytes, every link of this end.
+        /// Wire bytes received, every link of this end.
         public var bytesIn: UInt64
+        /// Wire bytes sent.
         public var bytesOut: UInt64
-        /// A client's inputs predicted, the predictions the server corrected, and the inputs those
-        /// corrections replayed.
+        /// A client's inputs predicted.
         public var predicted: UInt64
+        /// The predictions the server corrected.
         public var corrected: UInt64
+        /// The inputs those corrections replayed.
         public var replayed: UInt64
         /// Shots from a view older than the server rewinds.
         public var shotsRefused: UInt64
@@ -187,16 +197,21 @@ public enum Network {
 
     /// A player as this end knows it.
     public struct Player: Equatable, Sendable {
+        /// Its number in the session.
         public var id: PlayerID
         /// Its avatar here: the game's own entity for the local player.
         public var entity: Entity
+        /// This end's own player.
         public var isLocal: Bool
         /// It moves and can be hit.
         public var isActive: Bool
-        /// The capsule's centre as this end draws it, its aim's angles and its height.
+        /// The capsule's centre as this end draws it.
         public var position: Vec3
+        /// Its aim: radians about +Y from -Z.
         public var yaw: Float
+        /// And up.
         public var pitch: Float
+        /// Its capsule's height.
         public var height: Float
     }
 
@@ -208,16 +223,17 @@ public enum Network {
         public var jumpSpeed: Float
         /// The capsule wanted, a crouch; zero keeps the current one.
         public var height: Float
-        /// Where this step's shot starts and which way it goes: the eye and the aim the last frame
-        /// drew.
+        /// Where this step's shot starts: the eye the last frame drew.
         public var aimOrigin: Vec3
+        /// Which way it goes: the aim the last frame drew.
         public var aimDirection: Vec3
         /// The trigger, which `hitscan` tests.
         public var fire: Bool
         /// Seven buttons of the game's own, bits 1 to 7.
         public var buttons: UInt8
-        /// Read back with `input(of:)`: the input's number and the server tick it was issued for.
+        /// Read back with `input(of:)`: the input's number.
         public var sequence: UInt32
+        /// And the server tick it was issued for.
         public var tick: UInt64
 
         /// An input; nothing pressed by default.
@@ -253,7 +269,8 @@ public enum Network {
             self.init(
                 velocity: Vec2(raw.velocity), jumpSpeed: raw.jump_speed, height: raw.height,
                 aimOrigin: Vec3(raw.aim_origin), aimDirection: Vec3(raw.aim_direction),
-                fire: raw.buttons & CY_NET_BUTTON_FIRE != 0, buttons: UInt8((raw.buttons >> 1) & 0x7F))
+                fire: raw.buttons & CY_NET_BUTTON_FIRE != 0,
+                buttons: UInt8((raw.buttons >> 1) & 0x7F))
             sequence = raw.sequence
             tick = raw.tick
         }
@@ -261,16 +278,21 @@ public enum Network {
 
     /// What a shot met.
     public struct Hit: Equatable, Sendable {
+        /// What was met first.
         public enum Kind: Equatable, Sendable {
             case nothing, world, player
         }
+        /// What was met first.
         public var kind: Kind
         /// `.player`: who.
         public var player: PlayerID
         /// The player's entity, or the world body's.
         public var entity: Entity
+        /// Where, world space.
         public var point: Vec3
+        /// Out of the surface there.
         public var normal: Vec3
+        /// Metres along the shot.
         public var distance: Float
         /// The server would not rewind as far as the shooter's view: nobody was hit.
         public var refused: Bool
@@ -280,6 +302,7 @@ public enum Network {
     public struct Event: Equatable, Sendable {
         /// The game's.
         public var type: UInt32
+        /// Who sent it.
         public var from: PlayerID
         /// One player, or `.none` for everyone.
         public var to: PlayerID
@@ -287,6 +310,7 @@ public enum Network {
         public var values: [Float]
         /// From 1, in the order this end received them.
         public var number: UInt64
+        /// The server tick it was sent at.
         public var tick: UInt64
     }
 
@@ -399,7 +423,8 @@ public enum Network {
         guard count > 0 else { return [] }
         var raw = [CyNetEvent](repeating: CyNetEvent(), count: Int(count))
         try raw.withUnsafeMutableBufferPointer { buffer in
-            try engine.netEvents(first: first, into: buffer.baseAddress, capacity: count, count: &count)
+            try engine.netEvents(
+                first: first, into: buffer.baseAddress, capacity: count, count: &count)
         }
         return raw.prefix(Int(count)).map(Event.init)
     }

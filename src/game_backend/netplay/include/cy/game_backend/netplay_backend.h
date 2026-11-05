@@ -57,9 +57,7 @@ public:
 
     /// The session, while there is one. What a renderer reads remote players from.
     [[nodiscard]] netplay::NetplaySession* session() noexcept { return session_.get(); }
-    [[nodiscard]] const netplay::NetplaySession* session() const noexcept {
-        return session_.get();
-    }
+    [[nodiscard]] const netplay::NetplaySession* session() const noexcept { return session_.get(); }
     /// The public key a joining player needs to join this end when it hosts. Made with the adapter.
     [[nodiscard]] const net::crypto::Key& public_key() const noexcept { return keys_.public_key; }
 

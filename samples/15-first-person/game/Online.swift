@@ -118,7 +118,8 @@ final class OnlineMatch {
 
     private func land(on victim: Network.Player, from shooter: Network.Player) throws {
         guard try alive(victim.entity) else { return }
-        let health = try world.float(victim.entity, fighter, field: fields.health) - Deathmatch.damage
+        let health =
+            try world.float(victim.entity, fighter, field: fields.health) - Deathmatch.damage
         try world.setFloat(max(health, 0), victim.entity, fighter, field: fields.health)
         let down = health <= 0
         try Network.send(
@@ -154,8 +155,9 @@ final class OnlineMatch {
     }
 
     private func add(_ amount: Float, to field: UInt32, of entity: Entity) throws {
-        try world.setFloat(try world.float(entity, fighter, field: field) + amount, entity, fighter,
-                           field: field)
+        try world.setFloat(
+            try world.float(entity, fighter, field: field) + amount, entity, fighter,
+            field: field)
     }
 
     // --- Every end -----------------------------------------------------------------------------
@@ -179,7 +181,9 @@ final class OnlineMatch {
                 player, Int(try world.float(player.entity, fighter, field: fields.kills)),
                 Int(try world.float(player.entity, fighter, field: fields.deaths))
             )
-        }.sorted { $0.kills != $1.kills ? $0.kills > $1.kills : $0.player.id.raw < $1.player.id.raw }
+        }.sorted {
+            $0.kills != $1.kills ? $0.kills > $1.kills : $0.player.id.raw < $1.player.id.raw
+        }
     }
 
     /// What the events since the last frame said: the kill feed, and the hits this end landed.

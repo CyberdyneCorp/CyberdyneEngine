@@ -73,6 +73,7 @@ struct InterpolationConfig {
 /// The channels one entity carries in a frame. Angles are blended the short way round.
 inline constexpr u32 kMaxInterpolatedChannels = 8;
 
+/// One entity's channels in one frame.
 struct InterpolatedEntity {
     NetworkId id;
     f32 channels[kMaxInterpolatedChannels] = {};
@@ -112,8 +113,7 @@ public:
     /// The bracket for `moment` (a fractional server tick).
     [[nodiscard]] InterpolationView view_at(f64 moment) const noexcept;
     /// `id`'s channels at `view`, written to `out`. False when no frame of the view holds it.
-    [[nodiscard]] bool sample(const InterpolationView& view, NetworkId id,
-                              f32* out) const noexcept;
+    [[nodiscard]] bool sample(const InterpolationView& view, NetworkId id, f32* out) const noexcept;
     /// `id`'s channels in the frame for `tick`, or null.
     [[nodiscard]] const f32* channels_at(u64 tick, NetworkId id) const noexcept;
 

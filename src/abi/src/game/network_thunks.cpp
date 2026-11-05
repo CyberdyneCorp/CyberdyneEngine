@@ -86,8 +86,12 @@ template <class T, class Fn>
 /// A session's numbers: finite and not negative, its spawns finite, its player count one a
 /// session can hold.
 [[nodiscard]] bool session_numbers(const CyNetSessionDesc& desc) noexcept {
-    const float numbers[] = {desc.radius,        desc.height,        desc.min_height,
-                             desc.eye_below_top, desc.interpolation_delay, desc.rewind_window};
+    const float numbers[] = {desc.radius,
+                             desc.height,
+                             desc.min_height,
+                             desc.eye_below_top,
+                             desc.interpolation_delay,
+                             desc.rewind_window};
     for (const float number : numbers) {
         if (!non_negative(number)) {
             return false;
@@ -218,9 +222,9 @@ CyResult net_submit(CyEngine engine, const CyNetInput* input) {
     if (input == nullptr || !read_sized(*input, whole)) {
         return report(CY_RESULT_INVALID_ARGUMENT, "net_submit needs an input");
     }
-    const float numbers[] = {whole.velocity[0],      whole.velocity[1],      whole.jump_speed,
-                             whole.height,           whole.aim_origin[0],    whole.aim_origin[1],
-                             whole.aim_origin[2],    whole.aim_direction[0], whole.aim_direction[1],
+    const float numbers[] = {whole.velocity[0],     whole.velocity[1],      whole.jump_speed,
+                             whole.height,          whole.aim_origin[0],    whole.aim_origin[1],
+                             whole.aim_origin[2],   whole.aim_direction[0], whole.aim_direction[1],
                              whole.aim_direction[2]};
     if (!finite_all(numbers, sizeof(numbers) / sizeof(numbers[0])) || whole.jump_speed < 0.0F ||
         whole.height < 0.0F || whole.buttons > 0xFFU) {

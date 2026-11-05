@@ -171,7 +171,8 @@ void aim_angles(Vec3 direction, f32& yaw, f32& pitch) noexcept;
 
 /// Encode an input as a command payload, and back. `decode_input` refuses a payload of the wrong
 /// size or a non-finite number.
-[[nodiscard]] u16 encode_input(const NetInput& input, u8 (&out)[net::kMaxNetCommandPayload]) noexcept;
+[[nodiscard]] u16 encode_input(const NetInput& input,
+                               u8 (&out)[net::kMaxNetCommandPayload]) noexcept;
 [[nodiscard]] bool decode_input(const net::NetCommand& command, NetInput& out) noexcept;
 /// A view's weight as the wire carries it: in 1/16384ths, at most four. What a client tests its
 /// own shot with, so its view and the server's are the same bits.
@@ -379,7 +380,8 @@ private:
     static constexpr f64 kInputMarginTicks = 2.0;
     static constexpr f64 kRewindSlackTicks = 6.0;
 
-    [[nodiscard]] Status prepare(net::DatagramSocket& socket, const net::SecureConfig& secure) noexcept;
+    [[nodiscard]] Status prepare(net::DatagramSocket& socket,
+                                 const net::SecureConfig& secure) noexcept;
     [[nodiscard]] Status register_avatar() noexcept;
     [[nodiscard]] Status build_schemas() noexcept;
     [[nodiscard]] Vec3 plausible_origin(const NetPlayer& shooter, Vec3 claimed) const noexcept;

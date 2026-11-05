@@ -35,8 +35,8 @@ Status NetplaySession::host(net::DatagramSocket& socket, const net::crypto::Key&
             band = net::BandPolicy{1, 100, 1};
         }
     }
-    replicator_ = std::make_unique<net::WorldReplicator>(*allocator_, *world_.world, schemas_,
-                                                         replication);
+    replicator_ =
+        std::make_unique<net::WorldReplicator>(*allocator_, *world_.world, schemas_, replication);
     if (Status ready = replicator_->initialize(); !ready) {
         return ready;
     }
@@ -93,8 +93,8 @@ Status NetplaySession::spawn_avatar(NetPlayer& player, net::PeerId owner) noexce
     if (detail::controller_of(world_, player.entity) != nullptr) {
         (void)world_.characters->destroy(abi::to_abi(player.entity));
     }
-    if (Status made = make_character(player.entity, feet + Vec3{0.0F, (height * 0.5F) + 0.02F, 0.0F},
-                                     height);
+    if (Status made =
+            make_character(player.entity, feet + Vec3{0.0F, (height * 0.5F) + 0.02F, 0.0F}, height);
         !made) {
         return made;
     }

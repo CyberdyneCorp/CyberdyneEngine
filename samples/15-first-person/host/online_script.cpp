@@ -79,7 +79,8 @@ cy::Status OnlineScript::hunt(u64 frame) noexcept {
     const f32 flat = std::sqrt((to.x * to.x) + (to.z * to.z));
     const f32 yaw_error = wrap(std::atan2(to.x, -to.z) - host_->look_yaw());
     const f32 pitch_error = std::atan2(to.y, flat) - host_->look_pitch();
-    if (std::fabs(yaw_error) < kOnAim && std::fabs(pitch_error) < kOnAim && frame % kPullEvery == 0) {
+    if (std::fabs(yaw_error) < kOnAim && std::fabs(pitch_error) < kOnAim &&
+        frame % kPullEvery == 0) {
         trigger_down_ = true;
         ++pulls_;
         return host_->press_button(cy::input::MouseControl::Left, true);

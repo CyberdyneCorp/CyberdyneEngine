@@ -38,6 +38,7 @@ namespace cy::net {
 /// The largest input and state a predictor keeps, in bytes. A character's input and state fit in
 /// a quarter of this; the bound is what keeps the ring a fixed block.
 inline constexpr u32 kMaxPredictedInput = 64;
+/// The largest state, in bytes.
 inline constexpr u32 kMaxPredictedState = 128;
 
 /// The model the client predicts with: one fixed step of it, and its state as bytes.
@@ -81,7 +82,8 @@ struct PredictorReport {
 class ClientPredictor {
 public:
     /// `input_size` and `state_size` are the model's, at most `kMaxPredictedInput` and
-    /// `kMaxPredictedState`; the policy's `window_ticks` is how many unacknowledged inputs are kept.
+    /// `kMaxPredictedState`; the policy's `window_ticks` is how many unacknowledged inputs are
+    /// kept.
     ClientPredictor(Allocator& allocator, const PredictionModel& model, u32 input_size,
                     u32 state_size, const ReconciliationPolicy& policy = {}) noexcept;
 

@@ -148,10 +148,12 @@ final class FirstPersonHud {
             reading.alive ? "Health \(Int(reading.health))" : "DOWN  respawning",
             colour: reading.alive && reading.health > 25 ? Self.white : Self.kill, scale: 2)
         for (index, line) in match.board.enumerated() {
-            try line.setText(index < reading.board.count ? reading.board[index] : "", colour: Self.white)
+            try line.setText(
+                index < reading.board.count ? reading.board[index] : "", colour: Self.white)
         }
         for (index, line) in match.feed.enumerated() {
-            try line.setText(index < reading.feed.count ? reading.feed[index] : "", colour: 0xFFFF_D34D)
+            try line.setText(
+                index < reading.feed.count ? reading.feed[index] : "", colour: 0xFFFF_D34D)
         }
         try match.link.setText(reading.link, colour: 0xC0D8_DCE4)
     }

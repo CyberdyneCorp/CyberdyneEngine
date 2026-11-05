@@ -74,8 +74,8 @@ f64 ServerClock::heard_tick(u64 now_us) const noexcept {
 
 // --- SnapshotInterpolator ------------------------------------------------------------------------
 
-SnapshotInterpolator::SnapshotInterpolator(Allocator& allocator, u32 channel_count,
-                                           u32 angle_mask, const InterpolationConfig& config,
+SnapshotInterpolator::SnapshotInterpolator(Allocator& allocator, u32 channel_count, u32 angle_mask,
+                                           const InterpolationConfig& config,
                                            u32 snap_mask) noexcept
     : frames_(allocator),
       entities_(allocator),
@@ -151,7 +151,8 @@ InterpolationView SnapshotInterpolator::view_at(f64 moment) const noexcept {
     const usize last = frames_.size() - 1;
     if (moment <= static_cast<f64>(frames_[0].tick) || last == 0) {
         // Before anything received, or only one frame: held.
-        const Frame& held = moment <= static_cast<f64>(frames_[0].tick) ? frames_[0] : frames_[last];
+        const Frame& held =
+            moment <= static_cast<f64>(frames_[0].tick) ? frames_[0] : frames_[last];
         view.from_tick = held.tick;
         view.to_tick = held.tick;
         view.extrapolated = moment != static_cast<f64>(held.tick);

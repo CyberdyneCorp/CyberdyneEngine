@@ -46,8 +46,8 @@ struct Fighter {
 inline constexpr const char* kFighterName = "test.Fighter";
 
 [[nodiscard]] inline std::unique_ptr<net::DynamicComponent> fighter_type(bool with_hits = true) {
-    auto type = std::make_unique<net::DynamicComponent>(kFighterName, sizeof(Fighter),
-                                                        alignof(Fighter));
+    auto type =
+        std::make_unique<net::DynamicComponent>(kFighterName, sizeof(Fighter), alignof(Fighter));
     (void)type->add_field("health", reflect::FieldKind::F32, offsetof(Fighter, health), 4);
     (void)type->add_field("kills", reflect::FieldKind::F32, offsetof(Fighter, kills), 4);
     (void)type->add_field("deaths", reflect::FieldKind::F32, offsetof(Fighter, deaths), 4);
@@ -170,11 +170,11 @@ public:
             const auto started = std::chrono::steady_clock::now();
             CY_REQUIRE(session.tick(now_us_).has_value());
             if (index == 0) {
-                server_tick_us_.push_back(static_cast<f64>(
-                    std::chrono::duration_cast<std::chrono::nanoseconds>(
-                        std::chrono::steady_clock::now() - started)
-                        .count()) /
-                                          1000.0);
+                server_tick_us_.push_back(
+                    static_cast<f64>(std::chrono::duration_cast<std::chrono::nanoseconds>(
+                                         std::chrono::steady_clock::now() - started)
+                                         .count()) /
+                    1000.0);
             }
         }
     }
@@ -216,8 +216,8 @@ public:
     [[nodiscard]] const Avatar* server_avatar(u32 player) noexcept {
         const NetPlayer* found = server().player(player);
         return found == nullptr ? nullptr
-                                : static_cast<const Avatar*>(end(0).world.get(
-                                      found->entity, server().avatar_component()));
+                                : static_cast<const Avatar*>(
+                                      end(0).world.get(found->entity, server().avatar_component()));
     }
 
     /// The character state of `entity` on `end`.
@@ -252,8 +252,8 @@ private:
         world_of.physics_world = end.physics_world;
         world_of.characters = end.characters.get();
         end.session = std::make_unique<NetplaySession>(allocator(), world_of, config_);
-        auto registered =
-            end.world.components().register_builtin(kFighterName, sizeof(Fighter), alignof(Fighter));
+        auto registered = end.world.components().register_builtin(kFighterName, sizeof(Fighter),
+                                                                  alignof(Fighter));
         CY_REQUIRE(registered.has_value());
         end.fighter_component = *registered;
         end.fighter = std::move(fighter);

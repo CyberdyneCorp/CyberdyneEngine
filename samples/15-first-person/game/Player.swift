@@ -640,7 +640,8 @@ extension Player {
         // Down, the trigger is not even tried: no round leaves, none is spent.
         let fired = alive ? try pullTrigger() : false
         return Network.Input(
-            velocity: Vec2(x: wish.x * speed, y: wish.z * speed), jumpSpeed: jumping ? jumpSpeed : 0,
+            velocity: Vec2(x: wish.x * speed, y: wish.z * speed),
+            jumpSpeed: jumping ? jumpSpeed : 0,
             height: crouched ? crouchHeight : standHeight, aimOrigin: aim?.origin ?? Vec3(),
             aimDirection: aim?.direction ?? heading, fire: fired)
     }
@@ -648,7 +649,8 @@ extension Player {
     /// The shot as this screen saw it: what the flash, the sparks and the sounds show.
     private func shootOnline(_ input: Network.Input) throws {
         let hit = try Network.hitscan(range: range, filter: Layers.shot.ignoring(entity))
-        var shot = Shot(origin: input.aimOrigin, direction: input.aimDirection, hit: nil, kind: .miss)
+        var shot = Shot(
+            origin: input.aimOrigin, direction: input.aimDirection, hit: nil, kind: .miss)
         if hit.kind != .nothing {
             var raw = CyPhysicsHit()
             raw.entity = hit.entity.bits
@@ -657,7 +659,8 @@ extension Player {
             raw.distance = hit.distance
             raw.fraction = hit.distance / range
             shot.hit = Physics.Hit(raw)
-            shot.kind = hit.kind == .player ? .player : (props.contains(hit.entity) ? .prop : .world)
+            shot.kind =
+                hit.kind == .player ? .player : (props.contains(hit.entity) ? .prop : .world)
         }
         switch shot.kind {
         case .player: tally.targetHits += 1

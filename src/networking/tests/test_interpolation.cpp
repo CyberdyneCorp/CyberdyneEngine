@@ -177,8 +177,7 @@ CY_TEST_CASE("proxy history: a tick with more proxies than before keeps the earl
         const CollisionProxy two[2] = {{a, x, 0, 0, 1, 0}, {b, 0, x, 0, 1, 0}};
         CY_REQUIRE(history.record(tick, cy::Span<const CollisionProxy>(two, 2)).has_value());
     }
-    const CollisionProxy three[3] = {
-        {a, 50, 0, 0, 1, 0}, {b, 0, 50, 0, 1, 0}, {c, 0, 0, 50, 1, 0}};
+    const CollisionProxy three[3] = {{a, 50, 0, 0, 1, 0}, {b, 0, 50, 0, 1, 0}, {c, 0, 0, 50, 1, 0}};
     CY_REQUIRE(history.record(5, cy::Span<const CollisionProxy>(three, 3)).has_value());
     // And back to two: a player left.
     const CollisionProxy two_again[2] = {{a, 60, 0, 0, 1, 0}, {b, 0, 60, 0, 1, 0}};

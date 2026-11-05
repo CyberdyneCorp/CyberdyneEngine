@@ -151,8 +151,7 @@ private:
         const CyFieldDesc fields[2] = {
             {sizeof(CyFieldDesc), CY_VAR_F32, static_cast<u32>(offsetof(Score, health)), 4,
              "health"},
-            {sizeof(CyFieldDesc), CY_VAR_F32, static_cast<u32>(offsetof(Score, kills)), 4,
-             "kills"},
+            {sizeof(CyFieldDesc), CY_VAR_F32, static_cast<u32>(offsetof(Score, kills)), 4, "kills"},
         };
         CyComponentTypeDesc desc{};
         desc.struct_size = sizeof(desc);
@@ -299,15 +298,13 @@ CY_TEST_CASE("netplay ABI: a game hosts, a game joins, and the two play through 
             (applied.buttons & CY_NET_BUTTON_FIRE) != 0U) {
             shot.player = 2;
             on_server.struct_size = sizeof(on_server);
-            CY_REQUIRE_EQ(table().net_hitscan(&pair.server.host, &shot, &on_server),
-                          CY_RESULT_OK);
+            CY_REQUIRE_EQ(table().net_hitscan(&pair.server.host, &shot, &on_server), CY_RESULT_OK);
             judged = true;
             // The hit hurts: the server writes the target's replicated component, and says so.
             Score hurt;
             hurt.health = 75.0F;
-            CY_REQUIRE_EQ(table().world_add_component(pair.server.binding.get(),
-                                                      pair.server.avatar, pair.server.score,
-                                                      &hurt),
+            CY_REQUIRE_EQ(table().world_add_component(pair.server.binding.get(), pair.server.avatar,
+                                                      pair.server.score, &hurt),
                           CY_RESULT_OK);
             CyNetEvent event{};
             event.struct_size = sizeof(event);
@@ -356,8 +353,7 @@ CY_TEST_CASE("netplay ABI: a component that differs refuses the join, and says w
     joining.address = "server";
     std::memcpy(joining.server_key, status_of(pair.server).server_key, 32);
     CY_REQUIRE_EQ(table().net_join(&pair.client.host, &joining), CY_RESULT_OK);
-    for (u32 step = 0; step < 300 && status_of(pair.client).phase != CY_NET_PHASE_REFUSED;
-         ++step) {
+    for (u32 step = 0; step < 300 && status_of(pair.client).phase != CY_NET_PHASE_REFUSED; ++step) {
         pair.step(nullptr, nullptr);
     }
     const CyNetStatus refused = status_of(pair.client);
@@ -379,8 +375,7 @@ CY_TEST_CASE("netplay ABI: a client stepping another capsule is refused as anoth
     joining.address = "server";
     std::memcpy(joining.server_key, status_of(pair.server).server_key, 32);
     CY_REQUIRE_EQ(table().net_join(&pair.client.host, &joining), CY_RESULT_OK);
-    for (u32 step = 0; step < 300 && status_of(pair.client).phase != CY_NET_PHASE_REFUSED;
-         ++step) {
+    for (u32 step = 0; step < 300 && status_of(pair.client).phase != CY_NET_PHASE_REFUSED; ++step) {
         pair.step(nullptr, nullptr);
     }
     CY_CHECK_EQ(status_of(pair.client).phase, CY_NET_PHASE_REFUSED);
