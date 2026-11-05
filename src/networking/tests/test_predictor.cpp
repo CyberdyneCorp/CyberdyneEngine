@@ -257,3 +257,24 @@ CY_TEST_CASE("command clock: a lengthening round trip is caught up and a shorten
     }
     CY_CHECK_LE(std::fabs(clock.drift()), 4.0);
 }
+
+CY_TEST_CASE("predictor: a forced reconciliation takes the server's state even for an acknowledged input") {
+    // A teleport in a tick that applied none of this client's inputs: the snapshot names an input
+    // already acknowledged. Unforced it is stale; forced — the server moved the body — it is taken,
+    // and the kept inputs replayed from where the server put it.
+    Toy toy;
+    ClientPredictor predictor(allocator(), toy.model(), sizeof(Push), sizeof(Body));
+    for (u32 index = 0; index < 4; ++index) {
+        CY_REQUIRE(push(predictor, 10).has_value());
+    }
+    Body second;
+    second = serve(serve(second, Push{10}), Push{10});
+    CY_CHECK(predictor.reconcile(2, &second).verdict == ReconciliationVerdict::Matched);
+    Body teleported;
+    teleported.position = 5'000'000;
+    CY_CHECK(predictor.reconcile(2, &teleported).verdict == ReconciliationVerdict::NotPredicted);
+    const ReconcileOutcome forced = predictor.reconcile(2, &teleported, /*force=*/true);
+    CY_CHECK(forced.verdict == ReconciliationVerdict::Correct);
+    CY_CHECK_EQ(forced.replayed, 2U);
+    CY_CHECK_EQ(toy.live.position, serve(serve(teleported, Push{10}), Push{10}).position);
+}

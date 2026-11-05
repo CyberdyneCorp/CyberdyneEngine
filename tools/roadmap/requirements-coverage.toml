@@ -6610,8 +6610,9 @@ note = "Under pressure the scheduler defers, then reduces frequency and precisio
 [[coverage]]
 row = "networking-and-replication"
 requirement = "Client prediction and reconciliation"
-evidence = "exempt:m11e"
-note = "The parts exist separately: `InputBuffer` keeps commands until acknowledged (`an acknowledgement drops what it covers and nothing after it`), `PredictionLedger` compares predicted against authoritative state, `CorrectionSmoother` blends corrections, and replay re-simulation is tested in `integration.replay_session`. Missing: no case joins them, so a client never resets to authoritative state and re-simulates its buffered inputs in response to a networking correction, and immediate local response under latency is not observed. Re-enter with a client and server over the local transport at 100 ms where the client moves at once, the server diverges, and the client re-simulates through the same fixed-step schedule and converges visually."
+evidence = "test:integration.game_backend_netplay"
+case = "netplay: a correction the server makes is reconciled and the client converges"
+note = "Issue #82, online play (`add-online-play-prediction`): a listen server and a client on the simulated network at 100 and 200 ms with jitter and 5 % loss, each its own ECS and Jolt world. The client's character moves the moment its input is issued (`ClientPredictor` over `NetplaySession::apply_input`, the one step both ends take); the server holds it still for a second and later teleports it; the client restores the server's state for the acknowledged input and replays the later ones through the same step, so its last 200 inputs are predicted exactly where the server put them, and what is drawn blends (never more than 0.143 m a frame). `netplay: the predicted player is where the server puts it, at 100 and 200 ms` holds every input's prediction to the server within a micrometre, the only corrections being for inputs every copy of which was lost. Proved red by mutation (`openspec/changes/add-online-play-prediction/evidence/falsification.txt`, m03, m05, m09)."
 
 [[coverage]]
 row = "networking-and-replication"
@@ -6623,8 +6624,9 @@ note = "This requirement owns the networking policy over `replay-and-rollback`'s
 [[coverage]]
 row = "networking-and-replication"
 requirement = "Interpolation and lag compensation"
-evidence = "exempt:m11e"
-note = "The lag-compensation half exists: `ProxyHistory` keeps collision proxies per tick, `a rewind is bounded by the window and by the claimant's latency` rejects claims outside the window or beyond measured latency, and `kProxyAccuracyNote` documents the proxy accuracy. Missing: no interpolation of remote entities between received states, no interpolation delay and no bounded extrapolation anywhere in `src/networking/`. Re-enter with a case feeding 20 Hz snapshots to a 120 Hz consumer that requires monotonic interpolated poses and stops extrapolating past the configured bound."
+evidence = "test:integration.game_backend_netplay"
+case = "netplay: a remote player is drawn without a snap, at 100 and 200 ms"
+note = "Issue #82, online play: a client draws a remote player pacing at 4 m/s every frame from 30 Hz snapshots, `interpolation_delay` behind the server tick it heard, blended between the frames either side (`SnapshotInterpolator`), carried at most four ticks past the newest and then held (`interpolation: past the newest frame it carries forward for a bounded time`, unit.networking_core); no frame moves it more than twice what it walks in one, at 100 and 200 ms with 20 ms jitter and 5 % loss. Lag compensation: `netplay: a shot that hits on the shooter's screen hits on the server` — every shot that hit on the client hits the same player on the server at the same distance, rewound to the client's exact view (`ProxyHistory::rewind_between`, capsules blended in integers by the one `blend_proxy`), and `netplay: a view older than the rewind window hits nobody`. The proxy accuracy is `kProxyAccuracyNote`. Mutations m01, m02, m04, m08, m13."
 
 [[coverage]]
 row = "networking-and-replication"
@@ -6650,7 +6652,7 @@ note = "With authentication required, a peer stays `Authenticating` and cannot s
 row = "networking-and-replication"
 requirement = "Gameplay and scripting API"
 evidence = "exempt:m11e"
-note = "Network identity is a `NetworkId` tracked beside an `ecs::Entity` rather than a base class, but there is no `NetworkIdentity`/`ReplicationState` component and no Swift or C++ declarative surface for replicated components, RPCs, relevance predicates or priority contributions. `bindings/swift` exposes nothing from `cy::net`. Re-enter with a Swift-declared server RPC whose serialisation is generated, validated on receipt and routed, and a case showing that making an entity replicated adds components without changing existing queries."
+note = "Since issue #82: `NetworkIdentity` is a component (`making an entity replicated changes no existing query`), and ABI 1.19's CyberdyneKit `Network` lets a Swift game declare which fields of its own components replicate and to whom, host, join, submit intent, shoot lag compensated and send events (integration.game_backend_netplay's `netplay ABI: a game hosts, a game joins, and the two play through the table`; samples/15-first-person's deathmatch). Still missing: RPCs declared in Swift with generated serialisation, direction and authority (the events carry a type and eight numbers), relevance predicates and priority contributions from Swift. Re-enter with a Swift-declared server RPC whose serialisation is generated, validated on receipt and routed."
 
 [[coverage]]
 row = "networking-and-replication"
@@ -9395,3 +9397,10 @@ requirement = "Streamed music and ambience through the ABI"
 evidence = "test:integration.game_backend_audio_streams"
 case = "audio backend: a track streams, crossfades to another, seeks and reports itself"
 note = "ABI 1.18 (`add-audio-streaming-import`): `audio_find_track`, `audio_stream_play` with `crossfade_from`, `audio_stream_seek`, `audio_stream_set_volume`, `audio_stream_state` and `audio_stream_stop` through the table over a real `AudioServer`, `StreamPlayer` and `AudioAdapter`: the crossfaded-out stream ends and answers NOT_FOUND, the seek lands within its prime, the volume reaches the mix. 'audio backend: without a stream player the stream entries answer UNAVAILABLE' is the no-player case; `unit.abi`'s `test_game_audio_streams.cpp` the argument checks, `struct_size` both ways, the resimulation drop and a pre-1.18 backend's UNAVAILABLE, and `test_layout.cpp` the 1.18 layouts; CyberdyneKit's `AudioStreamTests` the Swift face. samples/14-third-person streams its hillside bed from Swift with its digest unchanged. Proved red by mutation (`openspec/changes/add-audio-streaming-import/evidence/falsification.txt`)."
+
+[[coverage]]
+row = "native-abi"
+requirement = "Online play through the ABI"
+evidence = "test:integration.game_backend_netplay"
+case = "netplay ABI: a game hosts, a game joins, and the two play through the table"
+note = "ABI 1.19 (`add-online-play-prediction`): two ends, each its own world, physics and `NetplayAdapter` on the simulated network, driven only through the table: `world_register_component`, `net_replicate`, `net_host`, `net_join`, `net_status`, `net_players`, `net_submit`, `net_hitscan` (the client's own shot, and PERMISSION_DENIED for another's), `net_input` and the server's lag-compensated `net_hitscan` at the same distance, `world_add_component` replicated to the client's entity for the host, `net_send` and `net_events`, `net_leave`. `netplay ABI: a client stepping another capsule is refused as another component set` is the refusal. `unit.abi`'s `test_game_network.cpp` holds the phases, argument checks, `struct_size` both ways, the resimulation drop and UNAVAILABLE unbound, `test_layout.cpp` the 1.19 layouts; CyberdyneKit's `NetworkTests` the Swift face. Mutations m10 and m11."

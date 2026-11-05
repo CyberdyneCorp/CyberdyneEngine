@@ -653,3 +653,65 @@ CY_TEST_CASE("netplay: eight players, and what a tick and a player cost") {
     CY_CHECK_LE(up, 40'000.0);
     CY_CHECK_GE(client.snapshots, cy::u64{250});
 }
+
+CY_TEST_CASE("netplay: a jump claimed in the air is not taken") {
+    // A client that asks to jump every step: the server takes the jump from the ground only, so
+    // the player hops — and its own prediction, the same step, agrees — rather than climbing.
+    Match match(1, bad_network(100, 10, 0));
+    match.start();
+    match.connect();
+    const u32 player = match.session(1).local_player();
+    f32 highest = 0.0F;
+    for (u32 step = 0; step < 240; ++step) {
+        match.step([](u32 end, u64 /*tick*/, NetInput& input) {
+            input.jump_speed = 5.0F;
+            return end == 1;
+        });
+        const Avatar* avatar = match.server_avatar(player);
+        CY_REQUIRE(avatar != nullptr);
+        highest = std::max(highest, avatar->position[1] - (avatar->height * 0.5F));
+    }
+    // One jump at 5 m/s peaks at 5^2 / (2 g), 1.27 m.
+    CY_CHECK_GT(highest, 1.0F);
+    CY_CHECK_LE(highest, 1.35F);
+    CY_CHECK_LE(match.session(1).stats().prediction.corrected,
+                match.server().stats().inputs_missed);
+}
+
+CY_TEST_CASE("netplay: inputs that arrive bunched still move a player one step a tick") {
+    // A latency spike: the round trip goes from 100 to 400 ms in one step. The inputs already in
+    // flight, labelled for the old round trip, arrive late and together. The server applies them
+    // from a queue, one a tick — two while it catches up — so on the server, and so on everyone's
+    // screen, the player never moves more than two steps in one tick.
+    Match match(1, bad_network(100, 10, 0));
+    match.start();
+    match.connect();
+    const u32 pacer = match.session(1).local_player();
+    f64 largest = 0.0;
+    u32 doubled = 0;
+    Vec3 last{0.0F, 0.0F, 0.0F};
+    for (u32 step = 0; step < 600; ++step) {
+        if (step == 300) {
+            match.set_conditions(bad_network(400, 10, 0));
+        }
+        match.step([](u32 end, u64 tick, NetInput& input) {
+            input = pace(tick);
+            return end == 1;
+        });
+        const Avatar* avatar = match.server_avatar(pacer);
+        CY_REQUIRE(avatar != nullptr);
+        const Vec3 at{avatar->position[0], avatar->position[1], avatar->position[2]};
+        if (step > 120) {
+            const f64 moved = static_cast<f64>(cy::length(at - last));
+            largest = std::max(largest, moved);
+            doubled += moved > (4.0 / 60.0) * 1.5 ? 1U : 0U;
+        }
+        last = at;
+    }
+    const f64 per_tick = 4.0 / 60.0;
+    std::printf("netplay bunched inputs largest_server_step_m=%.4f per_tick_m=%.4f "
+                "double_steps=%u late=%llu\n",
+                largest, per_tick, doubled,
+                static_cast<unsigned long long>(match.server().stats().inputs_late));
+    CY_CHECK_LE(largest, (per_tick * 2.0) + 1e-4);
+}
