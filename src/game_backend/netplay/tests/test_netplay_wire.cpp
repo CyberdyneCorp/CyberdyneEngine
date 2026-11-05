@@ -73,8 +73,11 @@ CY_TEST_CASE("netplay wire: a forged input is refused, not applied") {
 }
 
 CY_TEST_CASE("netplay wire: the aim's angles name the direction they came from") {
-    const Vec3 directions[] = {{0.0F, 0.0F, -1.0F}, {1.0F, 0.0F, 0.0F},  {0.3F, 0.4F, -0.86F},
-                               {-0.5F, -0.7F, 0.5F}, {0.0F, 0.99F, 0.14F}};
+    const Vec3 directions[] = {{0.0F, 0.0F, -1.0F},
+                               {1.0F, 0.0F, 0.0F},
+                               {0.3F, 0.4F, -0.86F},
+                               {-0.5F, -0.7F, 0.5F},
+                               {0.0F, 0.99F, 0.14F}};
     for (const Vec3& raw : directions) {
         const Vec3 unit = raw / cy::length(raw);
         f32 yaw = 0.0F;

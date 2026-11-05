@@ -81,7 +81,8 @@ namespace sample::fps {
 struct NetOptions {
     /// `CY_NET_LAUNCH_*`, and the request's port, players, address and key: what `net_launch`
     /// hands the game.
-    CyNetLaunch launch{static_cast<cy::u32>(sizeof(CyNetLaunch)), CY_NET_LAUNCH_NONE, 0, 0, 0, {}, {}};
+    CyNetLaunch launch{
+        static_cast<cy::u32>(sizeof(CyNetLaunch)), CY_NET_LAUNCH_NONE, 0, 0, 0, {}, {}};
     /// The session's clock: the frames' own (a scripted run's, one tick a frame) or the machine's
     /// steady clock (a played run's, and any run whose peer is another process).
     bool steady_clock = true;

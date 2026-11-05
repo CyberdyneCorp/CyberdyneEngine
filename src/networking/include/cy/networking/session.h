@@ -382,9 +382,10 @@ private:
 /// not fit the bytes.
 [[nodiscard]] Status decode_commands(Span<const u8> bytes, Array<NetCommand>& out) noexcept;
 
-/// Encode `inputs`, the first of them sequence `first`, as one `Inputs` message, and back.
+/// Encode `inputs`, the first of them sequence `first`, as one `Inputs` message.
 [[nodiscard]] Status encode_inputs(u32 first, Span<const NetCommand> inputs,
                                    Array<u8>& out) noexcept;
+/// Decode an `Inputs` message: its first sequence and its inputs. Refuses a malformed one.
 [[nodiscard]] Status decode_inputs(Span<const u8> bytes, u32& first,
                                    Array<NetCommand>& out) noexcept;
 

@@ -67,8 +67,8 @@ using Trace = std::map<u32, Vec3>;
 void note_server(Match& match, u32 player, Trace& trace) {
     const Avatar* avatar = match.server_avatar(player);
     if (avatar != nullptr && avatar->sequence != 0) {
-        trace[avatar->sequence] = Vec3{avatar->position[0], avatar->position[1],
-                                       avatar->position[2]};
+        trace[avatar->sequence] =
+            Vec3{avatar->position[0], avatar->position[1], avatar->position[2]};
     }
 }
 
@@ -119,13 +119,14 @@ CY_TEST_CASE("netplay: the predicted player is where the server puts it, at 100 
             worst = std::max(worst, static_cast<f64>(cy::length(found->second - at)));
         }
         const cy::net::PredictorReport report = match.session(1).stats().prediction;
-        std::printf("netplay prediction rtt=%u compared=%u worst_m=%.9f matched=%llu corrected=%llu "
-                    "replayed=%llu late=%llu missed=%llu\n",
-                    round_trip, compared, worst, static_cast<unsigned long long>(report.matched),
-                    static_cast<unsigned long long>(report.corrected),
-                    static_cast<unsigned long long>(report.replayed),
-                    static_cast<unsigned long long>(match.server().stats().inputs_late),
-                    static_cast<unsigned long long>(match.server().stats().inputs_missed));
+        std::printf(
+            "netplay prediction rtt=%u compared=%u worst_m=%.9f matched=%llu corrected=%llu "
+            "replayed=%llu late=%llu missed=%llu\n",
+            round_trip, compared, worst, static_cast<unsigned long long>(report.matched),
+            static_cast<unsigned long long>(report.corrected),
+            static_cast<unsigned long long>(report.replayed),
+            static_cast<unsigned long long>(match.server().stats().inputs_late),
+            static_cast<unsigned long long>(match.server().stats().inputs_missed));
         CY_CHECK_GE(compared, 800U);
         // The same step from the same state: the prediction IS the server, to a micrometre.
         CY_CHECK_LE(worst, 1e-6);
@@ -184,13 +185,14 @@ CY_TEST_CASE("netplay: a correction the server makes is reconciled and the clien
             // The feet, not the capsule's centre, which a crouch moves by itself.
             const Vec3 drawn = position_of(*controller) + match.session(1).local_correction() -
                                Vec3{0.0F, controller->description().height * 0.5F, 0.0F};
-            largest_correction = std::max(
-                largest_correction,
-                static_cast<f64>(cy::length(match.session(1).local_correction())));
-            // Through the hold and its release, well before the teleport, which is a snap by design.
+            largest_correction =
+                std::max(largest_correction,
+                         static_cast<f64>(cy::length(match.session(1).local_correction())));
+            // Through the hold and its release, well before the teleport, which is a snap by
+            // design.
             if (step > 150 && step < 450) {
-                worst_drawn_step = std::max(worst_drawn_step,
-                                            static_cast<f64>(cy::length(drawn - last_drawn)));
+                worst_drawn_step =
+                    std::max(worst_drawn_step, static_cast<f64>(cy::length(drawn - last_drawn)));
             }
             last_drawn = drawn;
         }
@@ -226,12 +228,13 @@ CY_TEST_CASE("netplay: a correction the server makes is reconciled and the clien
         const auto* controller = match.character(1, match.end(1).local);
         const f64 final_error =
             static_cast<f64>(cy::length(position_of(*controller) - server.rbegin()->second));
-        std::printf("netplay reconciliation rtt=%u corrected=%llu replayed=%llu largest_um2=%llu "
-                    "worst_after_m=%.9f final_m=%.9f largest_blend_m=%.3f worst_drawn_step_m=%.3f\n",
-                    round_trip, static_cast<unsigned long long>(report.corrected),
-                    static_cast<unsigned long long>(report.replayed),
-                    static_cast<unsigned long long>(report.largest_error), worst_after,
-                    final_error, largest_correction, worst_drawn_step);
+        std::printf(
+            "netplay reconciliation rtt=%u corrected=%llu replayed=%llu largest_um2=%llu "
+            "worst_after_m=%.9f final_m=%.9f largest_blend_m=%.3f worst_drawn_step_m=%.3f\n",
+            round_trip, static_cast<unsigned long long>(report.corrected),
+            static_cast<unsigned long long>(report.replayed),
+            static_cast<unsigned long long>(report.largest_error), worst_after, final_error,
+            largest_correction, worst_drawn_step);
         CY_CHECK_GE(compared, 150U);
         CY_CHECK_LE(worst_after, 1e-6);
         CY_CHECK_LE(final_error, 1e-6);
@@ -287,11 +290,12 @@ CY_TEST_CASE("netplay: a remote player is drawn without a snap, at 100 and 200 m
             snaps += moved > per_frame * 2.0 ? 1U : 0U;
             brisk += moved > per_frame * 1.25 ? 1U : 0U;
         }
-        std::printf("netplay interpolation rtt=%u frames=%zu largest_step_m=%.4f per_frame_m=%.4f "
-                    "snaps=%u steps_over_1_25=%u extrapolated=%llu behind_server_m=%.3f\n",
-                    round_trip, drawn.size(), largest, per_frame, snaps, brisk,
-                    static_cast<unsigned long long>(match.session(2).stats().extrapolated_frames),
-                    worst_lag);
+        std::printf(
+            "netplay interpolation rtt=%u frames=%zu largest_step_m=%.4f per_frame_m=%.4f "
+            "snaps=%u steps_over_1_25=%u extrapolated=%llu behind_server_m=%.3f\n",
+            round_trip, drawn.size(), largest, per_frame, snaps, brisk,
+            static_cast<unsigned long long>(match.session(2).stats().extrapolated_frames),
+            worst_lag);
         CY_CHECK_EQ(snaps, 0U);
         CY_CHECK_LE(largest, per_frame * 2.0);
         CY_CHECK_LE(brisk, 12U);
@@ -405,9 +409,8 @@ CY_TEST_CASE("netplay: a shot that hits on the shooter's screen hits on the serv
         duel.target_player = match.session(2).local_player();
         run_duel(match, duel, 900);
         for (u32 step = 0; step < 60; ++step) {
-            match.step({}, [&](Match& m) {
-                duel.judge_server(m, match.session(1).local_player());
-            });
+            match.step({},
+                       [&](Match& m) { duel.judge_server(m, match.session(1).local_player()); });
         }
         u32 hits = 0;
         u32 agreed = 0;
@@ -421,14 +424,15 @@ CY_TEST_CASE("netplay: a shot that hits on the shooter's screen hits on the serv
                               pair.server.player == pair.client.player;
             agreed += same ? 1U : 0U;
             if (same) {
-                worst = std::max(
-                    worst, std::fabs(static_cast<f64>(pair.server.distance - pair.client.distance)));
+                worst = std::max(worst, std::fabs(static_cast<f64>(pair.server.distance -
+                                                                   pair.client.distance)));
             }
         }
-        std::printf("netplay lag-compensation rtt=%u client_hits=%zu judged=%u agreed=%u "
-                    "worst_distance_m=%.9f refused=%llu\n",
-                    round_trip, duel.shots.size(), hits, agreed, worst,
-                    static_cast<unsigned long long>(match.server().stats().shots_refused));
+        std::printf(
+            "netplay lag-compensation rtt=%u client_hits=%zu judged=%u agreed=%u "
+            "worst_distance_m=%.9f refused=%llu\n",
+            round_trip, duel.shots.size(), hits, agreed, worst,
+            static_cast<unsigned long long>(match.server().stats().shots_refused));
         CY_CHECK_GE(hits, 40U);
         CY_CHECK_EQ(agreed, hits);
         CY_CHECK_LE(worst, 1e-6);
@@ -554,8 +558,7 @@ CY_TEST_CASE("netplay: a two-client headless match gives the same server digest 
     const MatchRecord second = play_match(11);
     std::printf("netplay determinism ticks=%zu log=%016llx kills=%.0f events=%llu\n",
                 first.digests.size(), static_cast<unsigned long long>(first.log),
-                static_cast<f64>(first.kills),
-                static_cast<unsigned long long>(first.events));
+                static_cast<f64>(first.kills), static_cast<unsigned long long>(first.events));
     CY_REQUIRE_EQ(first.digests.size(), second.digests.size());
     for (std::size_t tick = 0; tick < first.digests.size(); ++tick) {
         CY_REQUIRE_MESSAGE(first.digests[tick] == second.digests[tick], "diverged at tick ", tick);
@@ -575,8 +578,7 @@ CY_TEST_CASE("netplay: a client whose replicated components differ is refused by
         match.step({});
     }
     CY_CHECK(match.session(1).phase() == NetPhase::Refused);
-    CY_CHECK(match.session(1).refusal().compatibility ==
-             cy::net::JoinRefusal::SchemaSetMismatch);
+    CY_CHECK(match.session(1).refusal().compatibility == cy::net::JoinRefusal::SchemaSetMismatch);
     CY_CHECK_EQ(match.server().players().size(), cy::usize{1});
 }
 
@@ -599,8 +601,9 @@ CY_TEST_CASE("netplay: events go to the server, and from it to one player or to 
     // The server heard the client's, and its own broadcast.
     bool from_client = false;
     for (const NetEvent& event : heard) {
-        from_client = from_client || (event.type == 7 && event.from == match.session(1).local_player() &&
-                                      event.values[2] == 3.0F);
+        from_client =
+            from_client || (event.type == 7 && event.from == match.session(1).local_player() &&
+                            event.values[2] == 3.0F);
     }
     CY_CHECK(from_client);
     heard.clear();
@@ -709,9 +712,10 @@ CY_TEST_CASE("netplay: inputs that arrive bunched still move a player one step a
         last = at;
     }
     const f64 per_tick = 4.0 / 60.0;
-    std::printf("netplay bunched inputs largest_server_step_m=%.4f per_tick_m=%.4f "
-                "double_steps=%u late=%llu\n",
-                largest, per_tick, doubled,
-                static_cast<unsigned long long>(match.server().stats().inputs_late));
+    std::printf(
+        "netplay bunched inputs largest_server_step_m=%.4f per_tick_m=%.4f "
+        "double_steps=%u late=%llu\n",
+        largest, per_tick, doubled,
+        static_cast<unsigned long long>(match.server().stats().inputs_late));
     CY_CHECK_LE(largest, (per_tick * 2.0) + 1e-4);
 }

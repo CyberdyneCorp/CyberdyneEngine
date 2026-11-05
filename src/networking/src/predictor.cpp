@@ -9,9 +9,8 @@
 
 namespace cy::net {
 
-ClientPredictor::ClientPredictor(Allocator& allocator, const PredictionModel& model,
-                                 u32 input_size, u32 state_size,
-                                 const ReconciliationPolicy& policy) noexcept
+ClientPredictor::ClientPredictor(Allocator& allocator, const PredictionModel& model, u32 input_size,
+                                 u32 state_size, const ReconciliationPolicy& policy) noexcept
     : model_(model),
       policy_(policy),
       input_size_(std::min(input_size, kMaxPredictedInput)),

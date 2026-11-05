@@ -41,8 +41,7 @@ bool blocked(const NetplayWorld& world, const AvatarShape& shape,
     description.type = physics::ShapeType::Capsule;
     description.radius = shape.radius - 0.03F;
     description.half_height = std::max((height * 0.5F) - shape.radius, 0.01F);
-    const Expected<physics::ShapeHandle, Error> capsule =
-        world.physics->create_shape(description);
+    const Expected<physics::ShapeHandle, Error> capsule = world.physics->create_shape(description);
     if (!capsule) {
         return true;
     }
@@ -310,9 +309,14 @@ Status NetplaySession::drawn(Array<DrawnAvatar>& out) const noexcept {
         if (avatar == nullptr) {
             continue;
         }
-        f32 channels[8] = {avatar->position[0], avatar->position[1], avatar->position[2],
-                           avatar->yaw,         avatar->pitch,       avatar->height,
-                           static_cast<f32>(avatar->flags), static_cast<f32>(avatar->teleports)};
+        f32 channels[8] = {avatar->position[0],
+                           avatar->position[1],
+                           avatar->position[2],
+                           avatar->yaw,
+                           avatar->pitch,
+                           avatar->height,
+                           static_cast<f32>(avatar->flags),
+                           static_cast<f32>(avatar->teleports)};
         if (role_ == NetRole::Client && interpolator_ != nullptr &&
             !interpolator_->sample(view_, player.net_id, channels)) {
             continue;
@@ -398,9 +402,8 @@ Expected<ShotResult, Error> NetplaySession::hitscan(u32 player, f32 range,
         ++stats_.shots_refused;
         proxies_.clear();
     }
-    const net::ProxyHit proxy =
-        net::raycast_proxies(proxies_.span(), proxy_ray(aim.aim_origin, direction, range),
-                             shooter->net_id);
+    const net::ProxyHit proxy = net::raycast_proxies(
+        proxies_.span(), proxy_ray(aim.aim_origin, direction, range), shooter->net_id);
 
     // THE WORLD, which does not move, as it is now.
     physics::RayCastInput ray;

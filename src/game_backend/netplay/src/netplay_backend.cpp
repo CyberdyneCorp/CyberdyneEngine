@@ -300,8 +300,8 @@ CyResult NetplayAdapter::host(const CyNetSessionDesc& desc) noexcept {
         return opened;
     }
     net::DatagramSocket& socket = injected_socket_ != nullptr ? *injected_socket_ : *socket_;
-    return result_of(session_->host(socket, keys_.secret, abi::from_abi(desc.avatar), entropy_,
-                                    now()));
+    return result_of(
+        session_->host(socket, keys_.secret, abi::from_abi(desc.avatar), entropy_, now()));
 }
 
 CyResult NetplayAdapter::join(const CyNetSessionDesc& desc) noexcept {
@@ -311,8 +311,8 @@ CyResult NetplayAdapter::join(const CyNetSessionDesc& desc) noexcept {
     net::crypto::Key server{};
     std::memcpy(server.bytes, desc.server_key, sizeof(server.bytes));
     net::DatagramSocket& socket = injected_socket_ != nullptr ? *injected_socket_ : *socket_;
-    return result_of(session_->join(socket, desc.address, server, abi::from_abi(desc.avatar),
-                                    entropy_, now()));
+    return result_of(
+        session_->join(socket, desc.address, server, abi::from_abi(desc.avatar), entropy_, now()));
 }
 
 CyResult NetplayAdapter::leave() noexcept {
@@ -365,8 +365,8 @@ CyResult NetplayAdapter::players(Span<CyNetPlayerInfo> out, u32& out_count) cons
         CyNetPlayerInfo info{};
         info.struct_size = sizeof(info);
         info.player = player.id;
-        info.flags = (player.local ? CY_NET_PLAYER_LOCAL : 0U) |
-                     (player.active ? CY_NET_PLAYER_ACTIVE : 0U);
+        info.flags =
+            (player.local ? CY_NET_PLAYER_LOCAL : 0U) | (player.active ? CY_NET_PLAYER_ACTIVE : 0U);
         info.entity = abi::to_abi(player.entity);
         for (const netplay::DrawnAvatar& avatar : drawn) {
             if (avatar.player == player.id) {

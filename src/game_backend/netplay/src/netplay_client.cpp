@@ -125,9 +125,9 @@ Status NetplaySession::submit(const NetInput& input) noexcept {
     // Before the transport has measured a round trip, a cautious one: an input labelled too late
     // waits a little on the server, one labelled too early stalls its player on every screen.
     const u32 round_trip_us = link.round_trip_us != 0 ? link.round_trip_us : kAssumedRoundTripUs;
-    issued.tick = commands_.next(clock_.heard_tick(now_us_),
-                                 static_cast<f64>(round_trip_us) / tick_us,
-                                 static_cast<f64>(link.jitter_us) / tick_us);
+    issued.tick =
+        commands_.next(clock_.heard_tick(now_us_), static_cast<f64>(round_trip_us) / tick_us,
+                       static_cast<f64>(link.jitter_us) / tick_us);
     issued.sequence = static_cast<u32>(predictor_->newest_sequence() + 1);
     const Expected<u64, Error> predicted = predictor_->predict(&issued);
     if (!predicted) {
@@ -296,8 +296,8 @@ void NetplaySession::reconcile_local(const Avatar& avatar) noexcept {
     }
     client_->acknowledge_inputs(avatar.sequence);
     const physics::CharacterController* before = detail::controller_of(world_, local_entity_);
-    const Vec3 drawn = (before == nullptr ? Vec3{} : before->state().transform.translation) +
-                       local_correction();
+    const Vec3 drawn =
+        (before == nullptr ? Vec3{} : before->state().transform.translation) + local_correction();
     const net::ReconcileOutcome outcome =
         predictor_->reconcile(avatar.sequence, &authoritative, teleported);
     if (teleported) {

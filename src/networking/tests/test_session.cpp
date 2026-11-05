@@ -14,8 +14,8 @@
 
 using namespace cy::net_test;
 using cy::u32;
-using cy::u8;
 using cy::u64;
+using cy::u8;
 
 namespace {
 
@@ -335,8 +335,7 @@ CY_TEST_CASE("session: an event reaches one peer or all, reliably and in order")
                        .has_value());
     }
     const u8 just_one[2] = {2, 99};
-    CY_REQUIRE(session.server
-                   ->send_event(session.client(1).self(), cy::Span<const u8>(just_one, 2))
+    CY_REQUIRE(session.server->send_event(session.client(1).self(), cy::Span<const u8>(just_one, 2))
                    .has_value());
     session.run(2000);
     for (u32 index = 0; index < 2; ++index) {

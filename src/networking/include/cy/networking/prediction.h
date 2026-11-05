@@ -297,7 +297,8 @@ private:
     };
 
     /// The refusal for a claim of `tick`, counted; None when the slot holds it.
-    [[nodiscard]] RewindRefusal admit(u64 tick, u64 now_tick, u32 peer_latency_ticks) const noexcept;
+    [[nodiscard]] RewindRefusal admit(u64 tick, u64 now_tick,
+                                      u32 peer_latency_ticks) const noexcept;
     [[nodiscard]] const CollisionProxy* slot_proxies(u64 tick) const noexcept;
     /// Grow every slot to hold `capacity` proxies, keeping what each holds.
     [[nodiscard]] Status grow(u32 capacity) noexcept;
