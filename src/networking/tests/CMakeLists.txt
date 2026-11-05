@@ -44,6 +44,8 @@ function(cy_networking_declare_tests)
             "${cy_networking_tests_dir}/test_authority.cpp"
             "${cy_networking_tests_dir}/test_mode.cpp"
             "${cy_networking_tests_dir}/test_prediction.cpp"
+            "${cy_networking_tests_dir}/test_predictor.cpp"
+            "${cy_networking_tests_dir}/test_interpolation.cpp"
             "${cy_networking_tests_dir}/test_reliability.cpp"
             "${cy_networking_tests_dir}/test_rpc.cpp"
             "${cy_networking_tests_dir}/test_schema.cpp"

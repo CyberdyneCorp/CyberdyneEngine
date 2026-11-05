@@ -58,6 +58,8 @@ public:
     [[nodiscard]] CyEntity entity(u32 index) const noexcept { return characters_[index].entity; }
     /// The controller behind `entity`, or null. For a host that moves a scene node with it.
     [[nodiscard]] const physics::CharacterController* controller(CyEntity entity) const noexcept;
+    /// The same, writable: what an online session restores a reconciled state through.
+    [[nodiscard]] physics::CharacterController* controller(CyEntity entity) noexcept;
 
 private:
     struct Character {

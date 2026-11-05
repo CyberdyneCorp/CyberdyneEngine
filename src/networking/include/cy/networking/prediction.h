@@ -203,14 +203,46 @@ inline constexpr const char* kProxyAccuracyNote =
     "the "
     "error is always in the direction of a more generous hit.";
 
-/// One entity's collision proxy at one tick.
+/// One entity's collision proxy at one tick: a sphere, or — with a `half_height` — an upright
+/// capsule, the segment from `y - half_height` to `y + half_height` swept by `radius`. Units are
+/// the caller's own, integers so a rewind on the server and the same blend on a client agree to
+/// the last unit.
 struct CollisionProxy {
     NetworkId id;
     i64 x = 0;
     i64 y = 0;
     i64 z = 0;
     i64 radius = 0;
+    /// Half the length of the capsule's upright segment. Zero is a sphere.
+    i64 half_height = 0;
 };
+
+/// `a` and `b` blended by `alpha_q16` / 65536, in integers: the one statement of the blend both
+/// ends of a lag-compensated shot use. `a.id` is kept.
+[[nodiscard]] CollisionProxy blend_proxy(const CollisionProxy& a, const CollisionProxy& b,
+                                         u32 alpha_q16) noexcept;
+
+/// A ray against proxies, in the proxies' units. `direction` is unit length.
+struct ProxyRay {
+    f64 origin[3] = {0.0, 0.0, 0.0};
+    f64 direction[3] = {0.0, 0.0, -1.0};
+    f64 max_distance = 0.0;
+};
+
+/// The nearest proxy a ray met.
+struct ProxyHit {
+    bool hit = false;
+    NetworkId id;
+    /// Along the ray, in the proxies' units.
+    f64 distance = 0.0;
+    /// The proxy's index in the span tested.
+    u32 index = 0;
+};
+
+/// The nearest of `proxies` that `ray` enters, ignoring `ignore` (the shooter's own). A ray that
+/// starts inside a proxy hits it at distance zero.
+[[nodiscard]] ProxyHit raycast_proxies(Span<const CollisionProxy> proxies, const ProxyRay& ray,
+                                       NetworkId ignore = {}) noexcept;
 
 /// Why a lag-compensated claim was refused.
 enum class RewindRefusal : u8 {
@@ -244,6 +276,15 @@ public:
     [[nodiscard]] RewindRefusal rewind(u64 tick, u64 now_tick, u32 peer_latency_ticks,
                                        Array<CollisionProxy>& out) const noexcept;
 
+    /// The proxies as a client DREW them: blended between the ticks `from` and `to` by
+    /// `alpha_q16` (interpolation.h's `InterpolationView`), each entity with its own record at both
+    /// ticks, appended to `out`. An entity recorded at only one of the two is taken from that one.
+    /// Refused as `rewind()` refuses `from`, with `peer_latency_ticks` the oldest view this peer
+    /// can honestly claim.
+    [[nodiscard]] RewindRefusal rewind_between(u64 from, u64 to, u32 alpha_q16, u64 now_tick,
+                                               u32 peer_latency_ticks,
+                                               Array<CollisionProxy>& out) const noexcept;
+
     [[nodiscard]] u32 window_ticks() const noexcept { return window_; }
     [[nodiscard]] u64 recorded_ticks() const noexcept { return recorded_; }
     [[nodiscard]] u64 refusals() const noexcept { return refusals_; }
@@ -251,14 +292,21 @@ public:
 private:
     struct Slot {
         u64 tick = 0;
-        u32 first = 0;
         u32 count = 0;
         bool filled = false;
     };
 
+    /// The refusal for a claim of `tick`, counted; None when the slot holds it.
+    [[nodiscard]] RewindRefusal admit(u64 tick, u64 now_tick, u32 peer_latency_ticks) const noexcept;
+    [[nodiscard]] const CollisionProxy* slot_proxies(u64 tick) const noexcept;
+    /// Grow every slot to hold `capacity` proxies, keeping what each holds.
+    [[nodiscard]] Status grow(u32 capacity) noexcept;
+
     Array<Slot> slots_;
+    /// `window_` slots of `capacity_` proxies each: slot `s` is `[s * capacity_, + count)`.
     Array<CollisionProxy> proxies_;
     u32 window_;
+    u32 capacity_ = 0;
     u64 recorded_ = 0;
     mutable u64 refusals_ = 0;
 };

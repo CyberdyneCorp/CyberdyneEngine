@@ -464,6 +464,19 @@ Status CharacterController::move(f32 delta, const CharacterInput& input) noexcep
     return ok();
 }
 
+Status CharacterController::restore(const Transform& transform, Vec3 velocity,
+                                    GroundState ground) noexcept {
+    state_.transform = transform;
+    state_.velocity = velocity;
+    state_.ground = ground;
+    state_.platform_velocity = Vec3{};
+    had_ground_ = false;
+    if (!body_.is_null()) {
+        return server_->set_body_transform(body_, transform, TeleportMode::Teleport);
+    }
+    return ok();
+}
+
 Status CharacterController::teleport(const Transform& transform) noexcept {
     state_.transform = transform;
     state_.velocity = Vec3{};
