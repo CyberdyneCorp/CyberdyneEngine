@@ -1153,4 +1153,69 @@ public struct Interface: @unchecked Sendable {
     public func audioStreamState(engine: CyEngine, stream: CyAudioStream, into: UnsafeMutablePointer<CyAudioStreamState>?) throws {
         try check(table.pointee.audio_stream_state(engine, stream, into))
     }
+
+    @inlinable
+    public func netLaunch(engine: CyEngine, into: UnsafeMutablePointer<CyNetLaunch>?) throws {
+        try check(table.pointee.net_launch(engine, into))
+    }
+
+    @inlinable
+    public func netReplicate(engine: CyEngine, world: CyWorld, component: CyComponentTypeId, fields: UnsafePointer<CyNetField>?, count: UInt32) throws {
+        try check(table.pointee.net_replicate(engine, world, component, fields, count))
+    }
+
+    @inlinable
+    public func netHost(engine: CyEngine, desc: UnsafePointer<CyNetSessionDesc>?) throws {
+        try check(table.pointee.net_host(engine, desc))
+    }
+
+    @inlinable
+    public func netJoin(engine: CyEngine, desc: UnsafePointer<CyNetSessionDesc>?) throws {
+        try check(table.pointee.net_join(engine, desc))
+    }
+
+    @inlinable
+    public func netLeave(engine: CyEngine) throws {
+        try check(table.pointee.net_leave(engine))
+    }
+
+    @inlinable
+    public func netStatus(engine: CyEngine, into: UnsafeMutablePointer<CyNetStatus>?) throws {
+        try check(table.pointee.net_status(engine, into))
+    }
+
+    @inlinable
+    public func netPlayers(engine: CyEngine, into: UnsafeMutablePointer<CyNetPlayerInfo>?, capacity: UInt32, count: UnsafeMutablePointer<UInt32>?) throws {
+        try check(table.pointee.net_players(engine, into, capacity, count))
+    }
+
+    @inlinable
+    public func netSubmit(engine: CyEngine, input: UnsafePointer<CyNetInput>?) throws {
+        try check(table.pointee.net_submit(engine, input))
+    }
+
+    @inlinable
+    public func netInput(engine: CyEngine, player: CyNetPlayer, into: UnsafeMutablePointer<CyNetInput>?) throws {
+        try check(table.pointee.net_input(engine, player, into))
+    }
+
+    @inlinable
+    public func netHitscan(engine: CyEngine, shot: UnsafePointer<CyNetShot>?, into: UnsafeMutablePointer<CyNetHit>?) throws {
+        try check(table.pointee.net_hitscan(engine, shot, into))
+    }
+
+    @inlinable
+    public func netSend(engine: CyEngine, event: UnsafePointer<CyNetEvent>?) throws {
+        try check(table.pointee.net_send(engine, event))
+    }
+
+    @inlinable
+    public func netEvents(engine: CyEngine, first: UInt64, into: UnsafeMutablePointer<CyNetEvent>?, capacity: UInt32, count: UnsafeMutablePointer<UInt32>?) throws {
+        try check(table.pointee.net_events(engine, first, into, capacity, count))
+    }
+
+    @inlinable
+    public func netControl(engine: CyEngine, player: CyNetPlayer, control: UnsafePointer<CyNetControl>?) throws {
+        try check(table.pointee.net_control(engine, player, control))
+    }
 }

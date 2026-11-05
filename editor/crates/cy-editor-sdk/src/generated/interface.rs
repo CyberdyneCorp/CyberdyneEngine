@@ -5549,4 +5549,336 @@ impl Interface {
             None => Err(CallError::UnknownStatus(raw)),
         }
     }
+
+    /// What the embedder was started to do: host, join or play offline.
+    ///
+    /// # Safety
+    ///
+    /// The handles and pointers are the ABI's, and the ABI's rules apply unchanged: a handle must be
+    /// live, a pointer must point at what its type says for the duration of the call, and a
+    /// `CyBorrow` must be re-validated against the world's epoch before it is read. The safe API in
+    /// the crate root is what discharges these; nothing outside the SDK calls this directly.
+    pub unsafe fn net_launch(
+        &self,
+        engine: ffi::CyEngine,
+        into: *mut ffi::CyNetLaunch,
+    ) -> Result<(), CallError> {
+        let entry = self
+            .table()
+            .net_launch
+            .ok_or(CallError::Missing("net_launch"))?;
+        let raw = unsafe { entry(engine, into) };
+        match Status::from_raw(raw) {
+            Some(Status::Ok) => Ok(()),
+            Some(status) => Err(CallError::Failed(status)),
+            None => Err(CallError::UnknownStatus(raw)),
+        }
+    }
+
+    /// Replicate a component's named fields, before hosting or joining.
+    ///
+    /// # Safety
+    ///
+    /// The handles and pointers are the ABI's, and the ABI's rules apply unchanged: a handle must be
+    /// live, a pointer must point at what its type says for the duration of the call, and a
+    /// `CyBorrow` must be re-validated against the world's epoch before it is read. The safe API in
+    /// the crate root is what discharges these; nothing outside the SDK calls this directly.
+    pub unsafe fn net_replicate(
+        &self,
+        engine: ffi::CyEngine,
+        world: ffi::CyWorld,
+        component: ffi::CyComponentTypeId,
+        fields: *const ffi::CyNetField,
+        count: u32,
+    ) -> Result<(), CallError> {
+        let entry = self
+            .table()
+            .net_replicate
+            .ok_or(CallError::Missing("net_replicate"))?;
+        let raw = unsafe { entry(engine, world, component, fields, count) };
+        match Status::from_raw(raw) {
+            Some(Status::Ok) => Ok(()),
+            Some(status) => Err(CallError::Failed(status)),
+            None => Err(CallError::UnknownStatus(raw)),
+        }
+    }
+
+    /// Host an online session; the local player's avatar is the engine's.
+    ///
+    /// # Safety
+    ///
+    /// The handles and pointers are the ABI's, and the ABI's rules apply unchanged: a handle must be
+    /// live, a pointer must point at what its type says for the duration of the call, and a
+    /// `CyBorrow` must be re-validated against the world's epoch before it is read. The safe API in
+    /// the crate root is what discharges these; nothing outside the SDK calls this directly.
+    pub unsafe fn net_host(
+        &self,
+        engine: ffi::CyEngine,
+        desc: *const ffi::CyNetSessionDesc,
+    ) -> Result<(), CallError> {
+        let entry = self
+            .table()
+            .net_host
+            .ok_or(CallError::Missing("net_host"))?;
+        let raw = unsafe { entry(engine, desc) };
+        match Status::from_raw(raw) {
+            Some(Status::Ok) => Ok(()),
+            Some(status) => Err(CallError::Failed(status)),
+            None => Err(CallError::UnknownStatus(raw)),
+        }
+    }
+
+    /// Join an online session at an address, with the server's key.
+    ///
+    /// # Safety
+    ///
+    /// The handles and pointers are the ABI's, and the ABI's rules apply unchanged: a handle must be
+    /// live, a pointer must point at what its type says for the duration of the call, and a
+    /// `CyBorrow` must be re-validated against the world's epoch before it is read. The safe API in
+    /// the crate root is what discharges these; nothing outside the SDK calls this directly.
+    pub unsafe fn net_join(
+        &self,
+        engine: ffi::CyEngine,
+        desc: *const ffi::CyNetSessionDesc,
+    ) -> Result<(), CallError> {
+        let entry = self
+            .table()
+            .net_join
+            .ok_or(CallError::Missing("net_join"))?;
+        let raw = unsafe { entry(engine, desc) };
+        match Status::from_raw(raw) {
+            Some(Status::Ok) => Ok(()),
+            Some(status) => Err(CallError::Failed(status)),
+            None => Err(CallError::UnknownStatus(raw)),
+        }
+    }
+
+    /// Leave the online session.
+    ///
+    /// # Safety
+    ///
+    /// The handles and pointers are the ABI's, and the ABI's rules apply unchanged: a handle must be
+    /// live, a pointer must point at what its type says for the duration of the call, and a
+    /// `CyBorrow` must be re-validated against the world's epoch before it is read. The safe API in
+    /// the crate root is what discharges these; nothing outside the SDK calls this directly.
+    pub unsafe fn net_leave(&self, engine: ffi::CyEngine) -> Result<(), CallError> {
+        let entry = self
+            .table()
+            .net_leave
+            .ok_or(CallError::Missing("net_leave"))?;
+        let raw = unsafe { entry(engine) };
+        match Status::from_raw(raw) {
+            Some(Status::Ok) => Ok(()),
+            Some(status) => Err(CallError::Failed(status)),
+            None => Err(CallError::UnknownStatus(raw)),
+        }
+    }
+
+    /// The session's role, phase, players, round trip and counters.
+    ///
+    /// # Safety
+    ///
+    /// The handles and pointers are the ABI's, and the ABI's rules apply unchanged: a handle must be
+    /// live, a pointer must point at what its type says for the duration of the call, and a
+    /// `CyBorrow` must be re-validated against the world's epoch before it is read. The safe API in
+    /// the crate root is what discharges these; nothing outside the SDK calls this directly.
+    pub unsafe fn net_status(
+        &self,
+        engine: ffi::CyEngine,
+        into: *mut ffi::CyNetStatus,
+    ) -> Result<(), CallError> {
+        let entry = self
+            .table()
+            .net_status
+            .ok_or(CallError::Missing("net_status"))?;
+        let raw = unsafe { entry(engine, into) };
+        match Status::from_raw(raw) {
+            Some(Status::Ok) => Ok(()),
+            Some(status) => Err(CallError::Failed(status)),
+            None => Err(CallError::UnknownStatus(raw)),
+        }
+    }
+
+    /// The session's players, where this end draws each.
+    ///
+    /// # Safety
+    ///
+    /// The handles and pointers are the ABI's, and the ABI's rules apply unchanged: a handle must be
+    /// live, a pointer must point at what its type says for the duration of the call, and a
+    /// `CyBorrow` must be re-validated against the world's epoch before it is read. The safe API in
+    /// the crate root is what discharges these; nothing outside the SDK calls this directly.
+    pub unsafe fn net_players(
+        &self,
+        engine: ffi::CyEngine,
+        into: *mut ffi::CyNetPlayerInfo,
+        capacity: u32,
+        count: *mut u32,
+    ) -> Result<(), CallError> {
+        let entry = self
+            .table()
+            .net_players
+            .ok_or(CallError::Missing("net_players"))?;
+        let raw = unsafe { entry(engine, into, capacity, count) };
+        match Status::from_raw(raw) {
+            Some(Status::Ok) => Ok(()),
+            Some(status) => Err(CallError::Failed(status)),
+            None => Err(CallError::UnknownStatus(raw)),
+        }
+    }
+
+    /// The local player's input for this fixed step.
+    ///
+    /// # Safety
+    ///
+    /// The handles and pointers are the ABI's, and the ABI's rules apply unchanged: a handle must be
+    /// live, a pointer must point at what its type says for the duration of the call, and a
+    /// `CyBorrow` must be re-validated against the world's epoch before it is read. The safe API in
+    /// the crate root is what discharges these; nothing outside the SDK calls this directly.
+    pub unsafe fn net_submit(
+        &self,
+        engine: ffi::CyEngine,
+        input: *const ffi::CyNetInput,
+    ) -> Result<(), CallError> {
+        let entry = self
+            .table()
+            .net_submit
+            .ok_or(CallError::Missing("net_submit"))?;
+        let raw = unsafe { entry(engine, input) };
+        match Status::from_raw(raw) {
+            Some(Status::Ok) => Ok(()),
+            Some(status) => Err(CallError::Failed(status)),
+            None => Err(CallError::UnknownStatus(raw)),
+        }
+    }
+
+    /// The input the server applied for a player at its last tick.
+    ///
+    /// # Safety
+    ///
+    /// The handles and pointers are the ABI's, and the ABI's rules apply unchanged: a handle must be
+    /// live, a pointer must point at what its type says for the duration of the call, and a
+    /// `CyBorrow` must be re-validated against the world's epoch before it is read. The safe API in
+    /// the crate root is what discharges these; nothing outside the SDK calls this directly.
+    pub unsafe fn net_input(
+        &self,
+        engine: ffi::CyEngine,
+        player: ffi::CyNetPlayer,
+        into: *mut ffi::CyNetInput,
+    ) -> Result<(), CallError> {
+        let entry = self
+            .table()
+            .net_input
+            .ok_or(CallError::Missing("net_input"))?;
+        let raw = unsafe { entry(engine, player, into) };
+        match Status::from_raw(raw) {
+            Some(Status::Ok) => Ok(()),
+            Some(status) => Err(CallError::Failed(status)),
+            None => Err(CallError::UnknownStatus(raw)),
+        }
+    }
+
+    /// A lag-compensated shot along a player's last aim.
+    ///
+    /// # Safety
+    ///
+    /// The handles and pointers are the ABI's, and the ABI's rules apply unchanged: a handle must be
+    /// live, a pointer must point at what its type says for the duration of the call, and a
+    /// `CyBorrow` must be re-validated against the world's epoch before it is read. The safe API in
+    /// the crate root is what discharges these; nothing outside the SDK calls this directly.
+    pub unsafe fn net_hitscan(
+        &self,
+        engine: ffi::CyEngine,
+        shot: *const ffi::CyNetShot,
+        into: *mut ffi::CyNetHit,
+    ) -> Result<(), CallError> {
+        let entry = self
+            .table()
+            .net_hitscan
+            .ok_or(CallError::Missing("net_hitscan"))?;
+        let raw = unsafe { entry(engine, shot, into) };
+        match Status::from_raw(raw) {
+            Some(Status::Ok) => Ok(()),
+            Some(status) => Err(CallError::Failed(status)),
+            None => Err(CallError::UnknownStatus(raw)),
+        }
+    }
+
+    /// Send an event to the server, or from it to a player or to all.
+    ///
+    /// # Safety
+    ///
+    /// The handles and pointers are the ABI's, and the ABI's rules apply unchanged: a handle must be
+    /// live, a pointer must point at what its type says for the duration of the call, and a
+    /// `CyBorrow` must be re-validated against the world's epoch before it is read. The safe API in
+    /// the crate root is what discharges these; nothing outside the SDK calls this directly.
+    pub unsafe fn net_send(
+        &self,
+        engine: ffi::CyEngine,
+        event: *const ffi::CyNetEvent,
+    ) -> Result<(), CallError> {
+        let entry = self
+            .table()
+            .net_send
+            .ok_or(CallError::Missing("net_send"))?;
+        let raw = unsafe { entry(engine, event) };
+        match Status::from_raw(raw) {
+            Some(Status::Ok) => Ok(()),
+            Some(status) => Err(CallError::Failed(status)),
+            None => Err(CallError::UnknownStatus(raw)),
+        }
+    }
+
+    /// The events received from a number on.
+    ///
+    /// # Safety
+    ///
+    /// The handles and pointers are the ABI's, and the ABI's rules apply unchanged: a handle must be
+    /// live, a pointer must point at what its type says for the duration of the call, and a
+    /// `CyBorrow` must be re-validated against the world's epoch before it is read. The safe API in
+    /// the crate root is what discharges these; nothing outside the SDK calls this directly.
+    pub unsafe fn net_events(
+        &self,
+        engine: ffi::CyEngine,
+        first: u64,
+        into: *mut ffi::CyNetEvent,
+        capacity: u32,
+        count: *mut u32,
+    ) -> Result<(), CallError> {
+        let entry = self
+            .table()
+            .net_events
+            .ok_or(CallError::Missing("net_events"))?;
+        let raw = unsafe { entry(engine, first, into, capacity, count) };
+        match Status::from_raw(raw) {
+            Some(Status::Ok) => Ok(()),
+            Some(status) => Err(CallError::Failed(status)),
+            None => Err(CallError::UnknownStatus(raw)),
+        }
+    }
+
+    /// The server teleports a player or sets it inactive.
+    ///
+    /// # Safety
+    ///
+    /// The handles and pointers are the ABI's, and the ABI's rules apply unchanged: a handle must be
+    /// live, a pointer must point at what its type says for the duration of the call, and a
+    /// `CyBorrow` must be re-validated against the world's epoch before it is read. The safe API in
+    /// the crate root is what discharges these; nothing outside the SDK calls this directly.
+    pub unsafe fn net_control(
+        &self,
+        engine: ffi::CyEngine,
+        player: ffi::CyNetPlayer,
+        control: *const ffi::CyNetControl,
+    ) -> Result<(), CallError> {
+        let entry = self
+            .table()
+            .net_control
+            .ok_or(CallError::Missing("net_control"))?;
+        let raw = unsafe { entry(engine, player, control) };
+        match Status::from_raw(raw) {
+            Some(Status::Ok) => Ok(()),
+            Some(status) => Err(CallError::Failed(status)),
+            None => Err(CallError::UnknownStatus(raw)),
+        }
+    }
 }

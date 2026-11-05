@@ -78,7 +78,7 @@ extern "C" {
 /* The version this header declares. A module records it at compile time and the loader compares it
  * with what the engine exports; see `cy_module_entry` for which direction each check runs in. */
 #define CY_ABI_MAJOR 1u
-#define CY_ABI_MINOR 18u
+#define CY_ABI_MINOR 19u
 #define CY_ABI_PATCH 0u
 
 /* One comparable number, so a `#if` in a module can ask "is this at least 1.3?" without arithmetic
@@ -2163,6 +2163,200 @@ typedef struct CyAudioStreamState {
     uint32_t underruns;      /* blocks its ring ran dry in, each played as silence */
 } CyAudioStreamState;
 
+/* --- 1.19: online play ----------------------------------------------------------------------------
+ *
+ * Issue #82. A game hosts a session or joins one (`net_host`, `net_join`) and every player is an
+ * engine character controller: the game SUBMITS its local player's intent each fixed step
+ * (`net_submit`) instead of moving the character itself, and the engine moves it — at once on the
+ * host; on a client as a PREDICTION, reconciled against the server's state for the same input and
+ * replayed from it when they differ. Everyone else a client draws is INTERPOLATED, a configurable
+ * delay behind the server (`interpolation_delay`); `net_players` reports where each is drawn.
+ *
+ * A shot is `net_hitscan`: along the shooter's last submitted aim, against the capsules AS THE
+ * SHOOTER SAW THEM — on the server, LAG COMPENSATED: rewound to the two snapshots the shooter's
+ * screen was blending, by the same weight, within `rewind_window` and what the shooter's measured
+ * round trip can explain — and against the world as it is. A client asks the same question of its
+ * own screen, so a hit there is a hit on the server.
+ *
+ * WHAT IS THE GAME'S travels two ways: replicated component fields (`net_replicate`, declared on
+ * every end before hosting or joining — the declaration is part of the compatibility check, and a
+ * client that declares differently is refused by name), and EVENTS (`net_send`, `net_events`): a
+ * client's go to the server, the server's to one player or to all, reliable and in order.
+ *
+ * `net_launch` is what the embedder was started to do — a command line's `--host` or `--join` —
+ * so the game that hosts or joins is the one that was asked to. A `CyNetPlayer` is a number from 1,
+ * the host's, to 8; zero is no player. */
+
+typedef uint32_t CyNetPlayer; /* a player of the session, 1 the host; zero is none */
+
+#define CY_NET_LAUNCH_NONE 0u /* play offline */
+#define CY_NET_LAUNCH_HOST 1u /* host a session on `port` */
+#define CY_NET_LAUNCH_JOIN 2u /* join the session at `address`, whose key is `server_key` */
+
+/* What the embedder was started to do. */
+typedef struct CyNetLaunch {
+    uint32_t struct_size;
+    uint32_t request;       /* CY_NET_LAUNCH_* */
+    uint32_t max_players;   /* hosting: what was asked for; zero for the default */
+    uint16_t port;          /* hosting: the UDP port; zero for the embedder's default */
+    uint16_t reserved;
+    char address[64];       /* joining: "host:port", NUL-terminated */
+    uint8_t server_key[32]; /* joining: the server's public key */
+} CyNetLaunch;
+
+#define CY_NET_TO_EVERYONE 0u /* every end */
+#define CY_NET_TO_OWNER 1u    /* only the end whose player the entity is */
+#define CY_NET_TO_OTHERS 2u   /* every end but the owner's, which predicts it */
+
+/* One replicated field of a component the module registered. */
+typedef struct CyNetField {
+    uint32_t struct_size;
+    uint32_t audience; /* CY_NET_TO_* */
+    const char* name;  /* the field's name as it was registered */
+} CyNetField;
+
+/* How a session is hosted or joined. Zero is the default for every number. Both ends must agree on
+ * the capsule and the timing: they are part of what a join is checked against. */
+typedef struct CyNetSessionDesc {
+    uint32_t struct_size;
+    uint32_t max_players;      /* hosting: 2 to 8; zero is 8 */
+    CyEntity avatar;           /* the local player's entity, which the engine moves */
+    float radius;              /* every player's capsule, metres; zero is 0.3 */
+    float height;              /* standing, both caps included; zero is 1.8 */
+    float min_height;          /* the shortest `CyNetInput::height` may ask for; zero is 0.8 */
+    float eye_below_top;       /* where a shot may start below the capsule's top; zero is 0.15 */
+    uint32_t layer;            /* the capsules' collision layer */
+    uint32_t mask;             /* the layers they collide with; zero is every layer */
+    float interpolation_delay; /* seconds a client draws everyone else behind; zero is 0.1 */
+    float rewind_window;       /* seconds the server rewinds a shot at most; zero is 1 */
+    const float* spawns;       /* hosting: where players stand, three floats a pair of feet */
+    uint32_t spawn_count;
+    uint16_t port;             /* hosting: the UDP port; zero is the embedder's */
+    uint16_t reserved;
+    const char* address;       /* joining: "host:port" */
+    uint8_t server_key[32];    /* joining: the server's public key */
+} CyNetSessionDesc;
+
+#define CY_NET_ROLE_OFFLINE 0u
+#define CY_NET_ROLE_SERVER 1u
+#define CY_NET_ROLE_CLIENT 2u
+
+#define CY_NET_PHASE_OFFLINE 0u
+#define CY_NET_PHASE_CONNECTING 1u
+#define CY_NET_PHASE_JOINING 2u
+#define CY_NET_PHASE_CONNECTED 3u
+#define CY_NET_PHASE_REFUSED 4u
+#define CY_NET_PHASE_DISCONNECTED 5u
+
+#define CY_NET_REFUSED_NONE 0u
+#define CY_NET_REFUSED_FULL 1u
+#define CY_NET_REFUSED_BUILD 2u      /* another build of the game */
+#define CY_NET_REFUSED_COMPONENTS 3u /* other replicated components, or another capsule */
+#define CY_NET_REFUSED_PLATFORM 4u
+#define CY_NET_REFUSED_OTHER 5u
+
+/* Where the session is, and what it has cost. */
+typedef struct CyNetStatus {
+    uint32_t struct_size;
+    uint32_t role;  /* CY_NET_ROLE_* */
+    uint32_t phase; /* CY_NET_PHASE_* */
+    CyNetPlayer local_player;
+    uint32_t players;
+    uint32_t round_trip_ms; /* a client's, to the server */
+    uint32_t loss_per_mille;
+    uint32_t refusal;       /* CY_NET_REFUSED_*, once refused */
+    uint64_t tick;          /* the server's tick, as heard here */
+    uint64_t bytes_in;      /* wire bytes, every link of this end */
+    uint64_t bytes_out;
+    uint64_t predicted;     /* a client's inputs predicted */
+    uint64_t corrected;     /* predictions the server's state corrected */
+    uint64_t replayed;      /* inputs replayed by those corrections */
+    uint64_t shots_refused; /* shots from a view older than the rewind allows */
+    uint8_t server_key[32]; /* hosting: the public key a joining player needs */
+} CyNetStatus;
+
+#define CY_NET_PLAYER_LOCAL 0x1u  /* this end's own player */
+#define CY_NET_PLAYER_ACTIVE 0x2u /* moves and can be hit */
+
+/* One player as this end knows it. */
+typedef struct CyNetPlayerInfo {
+    uint32_t struct_size;
+    CyNetPlayer player;
+    uint32_t flags; /* CY_NET_PLAYER_* */
+    uint32_t reserved;
+    CyEntity entity;   /* its avatar here: the module's own entity for the local player */
+    float position[3]; /* the capsule's centre as this end draws it */
+    float yaw;         /* its aim: about +Y from -Z, and up */
+    float pitch;
+    float height; /* its capsule's */
+} CyNetPlayerInfo;
+
+#define CY_NET_BUTTON_FIRE 0x1u /* the shot `net_hitscan` tests; seven more bits are the game's */
+
+/* One fixed step of a player's intent. */
+typedef struct CyNetInput {
+    uint32_t struct_size;
+    uint32_t buttons;        /* CY_NET_BUTTON_FIRE and the game's own, eight in all */
+    float velocity[2];       /* metres a second across the ground: x and z */
+    float jump_speed;        /* above zero: jump this step, when standing */
+    float height;            /* the capsule wanted, a crouch; zero keeps the current one */
+    float aim_origin[3];     /* where this step's shot starts: the eye the last frame drew */
+    float aim_direction[3];  /* which way it goes; unit */
+    uint32_t sequence;       /* `net_input`: the input's number, from 1 */
+    uint32_t reserved;
+    uint64_t tick;           /* `net_input`: the server tick it was issued for */
+} CyNetInput;
+
+/* A shot to test. */
+typedef struct CyNetShot {
+    uint32_t struct_size;
+    CyNetPlayer player; /* the shooter: zero is the local player; the server may name anyone */
+    float range;        /* metres */
+    uint32_t layer;     /* the shot's own layer, for the world query */
+    uint32_t mask;      /* the world's layers it stops on */
+    uint32_t reserved;
+} CyNetShot;
+
+#define CY_NET_HIT_NOTHING 0u
+#define CY_NET_HIT_WORLD 1u  /* the world, before any player */
+#define CY_NET_HIT_PLAYER 2u /* a player's capsule, as the shooter saw it */
+
+#define CY_NET_HIT_REFUSED 0x1u /* the view was older than the server rewinds: no player was hit */
+
+typedef struct CyNetHit {
+    uint32_t struct_size;
+    uint32_t kind;      /* CY_NET_HIT_* */
+    CyNetPlayer player; /* CY_NET_HIT_PLAYER: who */
+    uint32_t flags;     /* CY_NET_HIT_REFUSED */
+    CyEntity entity;    /* the player's entity, or the world body's */
+    float point[3];
+    float normal[3];
+    float distance;
+    uint32_t reserved;
+} CyNetHit;
+
+/* An event: a game message beside the replicated state, reliable and in order. */
+typedef struct CyNetEvent {
+    uint32_t struct_size;
+    uint32_t type;     /* the game's */
+    CyNetPlayer from;  /* the sender, written by the engine */
+    CyNetPlayer to;    /* the server's: one player, or zero for everyone */
+    float values[8];
+    uint64_t number;   /* `net_events`: from 1, in the order this end received them */
+    uint64_t tick;     /* the server tick it was sent at */
+} CyNetEvent;
+
+#define CY_NET_CONTROL_TELEPORT 0x1u /* stand the player at `feet` */
+#define CY_NET_CONTROL_INACTIVE 0x2u /* it neither moves nor can be hit, until set again without */
+
+/* What the server does to a player: a respawn, a death. */
+typedef struct CyNetControl {
+    uint32_t struct_size;
+    uint32_t flags; /* CY_NET_CONTROL_* */
+    float feet[3];
+    uint32_t reserved;
+} CyNetControl;
+
 /* --- The interface table -----------------------------------------------------------------------
  *
  * `table_size` is what makes growth additive: a module reads only the prefix it was compiled
@@ -3018,6 +3212,47 @@ typedef struct CyInterface {
     /* [N F U] A stream's position, length, gain and underruns. NOT_FOUND once it has ended. */
     CyResult (*audio_stream_state)(CyEngine engine, CyAudioStream stream,
                                    CyAudioStreamState* out_state);
+    /* --- 1.19: online play (see CyNetSessionDesc's section) --- */
+
+    /* [N F U] What the embedder was started to do: host, join, or play offline. */
+    CyResult (*net_launch)(CyEngine engine, CyNetLaunch* out_launch);
+    /* [N] Replicate `count` fields of `component` in `world`, each to its audience. Before
+     * `net_host` or `net_join` — PERMISSION_DENIED after — and the same on every end. NOT_FOUND
+     * for a component or a field the world does not have; INVALID_ARGUMENT for an entity field,
+     * whose number means nothing on another end. */
+    CyResult (*net_replicate)(CyEngine engine, CyWorld world, CyComponentTypeId component,
+                              const CyNetField* fields, uint32_t count);
+    /* [N] Host a session. The local player is `avatar`, which the engine now moves; ALREADY_EXISTS
+     * while in one; UNAVAILABLE when the port cannot be bound. */
+    CyResult (*net_host)(CyEngine engine, const CyNetSessionDesc* desc);
+    /* [N] Join the session at `address`. The local player is `avatar`; its character is made
+     * where the server first places it. */
+    CyResult (*net_join)(CyEngine engine, const CyNetSessionDesc* desc);
+    /* [N] Leave the session; offline play continues where the local player stood. */
+    CyResult (*net_leave)(CyEngine engine);
+    /* [N F U] Where the session is. */
+    CyResult (*net_status)(CyEngine engine, CyNetStatus* out_status);
+    /* [N F U] Up to `capacity` players, by number, and how many there are. `out_players` may be
+     * null when `capacity` is zero. */
+    CyResult (*net_players)(CyEngine engine, CyNetPlayerInfo* out_players, uint32_t capacity,
+                            uint32_t* out_count);
+    /* [F] The local player's intent for this fixed step: the engine moves its character with it
+     * and, on a client, sends it. UNAVAILABLE before the session is playing. */
+    CyResult (*net_submit)(CyEngine engine, const CyNetInput* input);
+    /* [F] The server: the input it applied for `player` at its last tick, two merged into one
+     * when two landed together. NOT_FOUND when none was. */
+    CyResult (*net_input)(CyEngine engine, CyNetPlayer player, CyNetInput* out_input);
+    /* [F] A shot along the shooter's last input's aim — see the section. A client tests its own
+     * player only: PERMISSION_DENIED for another. */
+    CyResult (*net_hitscan)(CyEngine engine, const CyNetShot* shot, CyNetHit* out_hit);
+    /* [N F U] Send an event: from a client to the server, from the server to `to` or to all. */
+    CyResult (*net_send)(CyEngine engine, const CyNetEvent* event);
+    /* [N F U] Up to `capacity` events numbered `first` and after, and how many were written. */
+    CyResult (*net_events)(CyEngine engine, uint64_t first, CyNetEvent* out_events,
+                           uint32_t capacity, uint32_t* out_count);
+    /* [F] The server: teleport `player`, or set it inactive or active again. PERMISSION_DENIED on
+     * a client. */
+    CyResult (*net_control)(CyEngine engine, CyNetPlayer player, const CyNetControl* control);
 } CyInterface;
 
 /* THE ONE EXPORTED SYMBOL.
@@ -3185,6 +3420,17 @@ CY_ABI_STATIC_ASSERT(sizeof(CyVideoMode) == 8, "CyVideoMode is 8 bytes");
 /* 1.18 */
 CY_ABI_STATIC_ASSERT(sizeof(CyAudioStreamPlay) == 48, "CyAudioStreamPlay is 48 bytes");
 CY_ABI_STATIC_ASSERT(sizeof(CyAudioStreamState) == 32, "CyAudioStreamState is 32 bytes");
+/* 1.19 */
+CY_ABI_STATIC_ASSERT(sizeof(CyNetLaunch) == 112, "CyNetLaunch is 112 bytes");
+CY_ABI_STATIC_ASSERT(sizeof(CyNetField) == 16, "CyNetField is 16 bytes");
+CY_ABI_STATIC_ASSERT(sizeof(CyNetSessionDesc) == 104, "CyNetSessionDesc is 104 bytes");
+CY_ABI_STATIC_ASSERT(sizeof(CyNetStatus) == 120, "CyNetStatus is 120 bytes");
+CY_ABI_STATIC_ASSERT(sizeof(CyNetPlayerInfo) == 48, "CyNetPlayerInfo is 48 bytes");
+CY_ABI_STATIC_ASSERT(sizeof(CyNetInput) == 64, "CyNetInput is 64 bytes");
+CY_ABI_STATIC_ASSERT(sizeof(CyNetShot) == 24, "CyNetShot is 24 bytes");
+CY_ABI_STATIC_ASSERT(sizeof(CyNetHit) == 56, "CyNetHit is 56 bytes");
+CY_ABI_STATIC_ASSERT(sizeof(CyNetEvent) == 64, "CyNetEvent is 64 bytes");
+CY_ABI_STATIC_ASSERT(sizeof(CyNetControl) == 24, "CyNetControl is 24 bytes");
 
 #ifdef __cplusplus
 }
