@@ -28,6 +28,12 @@
 // character's velocity over `Time.now.interpolation` of a step. A scripted run has no interface
 // and frames that fall on their ticks, so none of it changes what it does.
 //
+// ONLINE (Online.swift): started with `--host` or `--join`, the same player SUBMITS what the keys
+// and the mouse ask for each fixed step — `Network.submit` — and the engine moves the character with
+// it, predicted on a client and reconciled with the host's. A shot is `Network.hitscan`, tested
+// against the other players as this screen draws them; whether it hurt is the host's to say, and
+// says so in an event. Offline nothing of it runs.
+//
 // THE AIM CROSSES FROM THE FRAME TO THE STEP. The camera is presentation: a fixed step may not ask
 // it where the weapon points. So `onUpdate` RECORDS the eye the last frame was drawn from and the
 // weapon's aim, recoil included, and the next `onFixedUpdate` shoots along them — the shot goes
@@ -114,6 +120,8 @@ final class Player: Behaviour {
     private var health = ComponentType(id: 0)
     private let fields = ReportFields()
     private let healthFields = HealthFields()
+    /// The online half; inert offline.
+    private var match: OnlineMatch?
 
     // --- Lifecycle -----------------------------------------------------------------------------
 
@@ -140,6 +148,7 @@ final class Player: Behaviour {
         muzzleEffect = try Effect.named(Content.muzzle)
         sparkEffect = try Effect.named(Content.sparks)
         scorch = try DecalMaterial.named(Content.scorch)
+        match = try OnlineMatch(world: world)
     }
 
     override func onReady() throws {
@@ -156,15 +165,25 @@ final class Player: Behaviour {
         menu = try? PauseMenu(for: self, title: "Paused") { [unowned self] settings in
             self.adjustLook(settings)
         }
+        // HOST OR JOIN, as the embedder was started to: from here on the engine moves the character.
+        try match?.start(
+            avatar: entity,
+            shape: .init(
+                radius: radius, standHeight: standHeight, crouchHeight: crouchHeight,
+                eyeBelowTop: eyeBelowTop))
         try publish()
     }
 
     override func onFixedUpdate(_ delta: Double) throws {
         probeRefusals()
-        try move()
-        try reload(Float(delta))
-        try fire()
-        try respawn(Float(delta))
+        if let match, match.isOnline {
+            try playOnline(match, step: Float(delta))
+        } else {
+            try move()
+            try reload(Float(delta))
+            try fire()
+            try respawn(Float(delta))
+        }
         try publish()
     }
 
@@ -252,19 +271,28 @@ final class Player: Behaviour {
 
     // --- The trigger ---------------------------------------------------------------------------
 
-    private func fire() throws {
+    /// The trigger, this step: true when a round left the barrel. The cooldown, the reload and the
+    /// magazine are the same offline and online.
+    private func pullTrigger() throws -> Bool {
         cooldown = max(0, cooldown - 1)
-        guard try Input.action(Content.fire).justPressed, cooldown == 0, let aim else { return }
+        guard try Input.action(Content.fire).justPressed, cooldown == 0, aim != nil else {
+            return false
+        }
         // AN EMPTY MAGAZINE CLICKS and starts the reload; a reload under way refuses the trigger.
-        guard reloadLeft == 0 else { return }
+        guard reloadLeft == 0 else { return false }
         guard rounds >= 1 else {
             tally.dryFires += 1
             reloadLeft = reloadSeconds
-            return
+            return false
         }
         rounds -= 1
         tally.ammo = rounds
         cooldown = fireInterval
+        return true
+    }
+
+    private func fire() throws {
+        guard try pullTrigger(), let aim else { return }
         let ray = Ray(origin: aim.origin, direction: aim.direction, maxDistance: range)
         let hit = try Physics.raycast(ray, filter: Layers.shot.ignoring(entity))
         var shot = Shot(origin: aim.origin, direction: aim.direction, hit: hit, kind: .miss)
@@ -388,6 +416,13 @@ final class Player: Behaviour {
         let flat = Vec3(x: first.viewAim.x, y: 0, z: first.viewAim.z)
         if flat.length > 1e-3 { heading = flat.normalised }
         aim = (drawn.pose.position, first.weaponAim.normalised)
+        // ONLINE THE CAPSULE IS THE ENGINE'S: its height is what the session made it, which a
+        // stand refused for headroom leaves short.
+        if let match, match.isOnline,
+            let own = try Network.players.first(where: { $0.isLocal }), own.height > 0
+        {
+            height = own.height
+        }
         // THE HEAD: the top of the capsule less the eyes' depth, eased so a crouch lowers it rather
         // than cutting it.
         let target = height - eyeBelowTop
@@ -413,6 +448,9 @@ final class Player: Behaviour {
 
     /// The HUD and the menu, where the host offers an interface.
     private func showHud(_ seconds: Float, paused: Bool) throws {
+        if let match, match.isOnline {
+            try showMatch(match)
+        }
         try menu?.update(paused: paused)
         try hud?.update(
             FirstPersonHud.Reading(
@@ -479,7 +517,7 @@ final class Player: Behaviour {
             if try Decal.spawn(.mark(scorch, at: hit.point, normal: n, radius: 0.14)) != nil {
                 tally.marks += 1
             }
-        case .target, .kill:
+        case .target, .kill, .player:
             try Audio.play(Content.hit, at: hit.point)
             tally.sounds += 1
             if kind == .kill {
@@ -500,15 +538,16 @@ final class Player: Behaviour {
 /// One shot, from the step that fired it to the frame that shows it.
 private struct Shot {
     enum Kind {
-        case miss, world, prop, target, kill
+        /// `.player`: online, another player as this screen drew it — whether it hurt is the host's.
+        case miss, world, prop, target, kill, player
 
-        /// `PlayerReport.lastKind`'s spelling: a kill is a target hit.
+        /// `PlayerReport.lastKind`'s spelling: a kill, and a player, are a target hit.
         var code: Int {
             switch self {
             case .miss: return 0
             case .world: return 1
             case .prop: return 2
-            case .target, .kill: return 3
+            case .target, .kill, .player: return 3
             }
         }
     }
@@ -558,5 +597,99 @@ private struct ReportFields {
             try world.setVec3(tally[keyPath: path], entity, report, field: field)
         }
         try world.setValue(.entity(tally.lastHit), entity, report, field: lastHit)
+    }
+}
+
+// --- Online --------------------------------------------------------------------------------------
+
+extension Player {
+    /// One fixed step online: the host's rules, then this player's intent, submitted; a shot this
+    /// step is tested as this screen saw it, for what it shows — the host decides what it did.
+    fileprivate func playOnline(_ match: OnlineMatch, step: Float) throws {
+        let status = try Network.status
+        if status.isServer {
+            try match.referee(step: step, range: range)
+        }
+        try reload(step)
+        guard status.isPlaying else { return }
+        let input = try intent(alive: try match.alive(entity))
+        try Network.submit(input)
+        if input.fire {
+            try shootOnline(input)
+        }
+    }
+
+    /// What the keys and the mouse ask for: the walk in the look's frame, the jump, the crouch's
+    /// height, and the trigger. Down, the player stands still and holds fire.
+    private func intent(alive: Bool) throws -> Network.Input {
+        crouched = try Input.action(Content.crouch).pressed
+        let axes = try Input.action(Content.move).axis2
+        let sprinting = try Input.action(Content.sprint).pressed && axes.y > 0 && !crouched
+        let speed = crouched ? crouchSpeed : (sprinting ? sprintSpeed : walkSpeed)
+        let right = Vec3(x: -heading.z, y: 0, z: heading.x)
+        var wish = right * axes.x + heading * axes.y
+        if wish.length > 1 { wish = wish.normalised }
+        if !alive { wish = Vec3() }
+        let pressed = try Input.action(Content.jump).justPressed
+        let jumping = alive && pressed && !crouched
+        if jumping { tally.jumps += 1 }
+        // Down, the trigger is not even tried: no round leaves, none is spent.
+        let fired = alive ? try pullTrigger() : false
+        return Network.Input(
+            velocity: Vec2(x: wish.x * speed, y: wish.z * speed), jumpSpeed: jumping ? jumpSpeed : 0,
+            height: crouched ? crouchHeight : standHeight, aimOrigin: aim?.origin ?? Vec3(),
+            aimDirection: aim?.direction ?? heading, fire: fired)
+    }
+
+    /// The shot as this screen saw it: what the flash, the sparks and the sounds show.
+    private func shootOnline(_ input: Network.Input) throws {
+        let hit = try Network.hitscan(range: range, filter: Layers.shot.ignoring(entity))
+        var shot = Shot(origin: input.aimOrigin, direction: input.aimDirection, hit: nil, kind: .miss)
+        if hit.kind != .nothing {
+            var raw = CyPhysicsHit()
+            raw.entity = hit.entity.bits
+            raw.point = hit.point.tuple
+            raw.normal = hit.normal.tuple
+            raw.distance = hit.distance
+            raw.fraction = hit.distance / range
+            shot.hit = Physics.Hit(raw)
+            shot.kind = hit.kind == .player ? .player : (props.contains(hit.entity) ? .prop : .world)
+        }
+        switch shot.kind {
+        case .player: tally.targetHits += 1
+        case .prop: tally.propHits += 1
+        case .world: tally.worldHits += 1
+        default: tally.misses += 1
+        }
+        tally.shots += 1
+        record(shot)
+        pending.append(shot)
+    }
+}
+
+extension Player {
+    /// The match over the arena: health, the scoreboard, the kill feed, the link, and the hit
+    /// marker for each hit the host confirmed.
+    fileprivate func showMatch(_ match: OnlineMatch) throws {
+        let status = try Network.status
+        try match.hear(localPlayer: status.localPlayer)
+        for confirmed in match.takeConfirmed() {
+            try hud?.hit(kill: confirmed.kill)
+        }
+        guard let hud else { return }
+        let board = try match.board().map { entry in
+            let me = entry.player.isLocal ? " (you)" : ""
+            return "\(entry.player.id)\(me)  \(entry.kills) / \(entry.deaths)"
+        }
+        let link: String
+        switch status.role {
+        case .server: link = "Hosting  \(status.players) players"
+        case .client: link = "\(status.phase)  \(status.roundTripMs) ms"
+        case .offline: link = ""
+        }
+        try hud.online(
+            FirstPersonHud.Match(
+                health: try match.health(entity), alive: try match.alive(entity), board: board,
+                feed: match.feed, link: link))
     }
 }

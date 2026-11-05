@@ -34,6 +34,13 @@ constexpr u32 kViewportWidth = 1280;
 constexpr u32 kViewportHeight = 720;
 /// The pools the game spawns into.
 constexpr u32 kLightCapacity = 32;
+/// Online: where the targets stand aside, the port a host listens on by default, and the
+/// compatibility scope's identity of this game.
+constexpr f32 kAsideDepth = -60.0F;
+[[maybe_unused]] constexpr cy::u16 kDefaultPort = 27016;
+[[maybe_unused]] constexpr const char* kNetPlatform = "desktop";
+[[maybe_unused]] constexpr const char* kNetArchitecture = "any";
+[[maybe_unused]] constexpr cy::u64 kNetBuild = 0x4650'5301ULL;  // "FPS" 1
 
 [[nodiscard]] cy::Status read_file(const char* path, cy::Array<char>& out) noexcept {
     std::FILE* file = std::fopen(path, "rb");
@@ -162,7 +169,7 @@ cy::Status FpsHost::start(const char** detail) noexcept {
         {"scene", &FpsHost::start_scene},     {"input", &FpsHost::start_input},
         {"camera", &FpsHost::start_camera},   {"physics", &FpsHost::start_physics},
         {"audio", &FpsHost::start_audio},     {"presentation", &FpsHost::start_presentation},
-        {"targets", &FpsHost::start_targets},
+        {"targets", &FpsHost::start_targets}, {"network", &FpsHost::start_network},
     };
     for (const auto& step : steps) {
         if (cy::Status done = (this->*step.step)(); !done) {
@@ -182,6 +189,9 @@ cy::Status FpsHost::start(const char** detail) noexcept {
     cy::game_backend::bind_lights(host_, &lights_);
     cy::game_backend::bind_effects(host_, effects_adapter_.get());
     cy::game_backend::bind_decals(host_, decals_adapter_.get());
+#if defined(CY_FIRST_PERSON_ONLINE)
+    cy::game_backend::bind_network(host_, net_.get());
+#endif
     if (options_.bind_services) {
         options_.bind_services(host_);
     }
@@ -450,7 +460,49 @@ cy::Status FpsHost::start_targets() noexcept {
     for (u32 index = 0; index < kTargetCount; ++index) {
         entities[index] = target_nodes_[index].entity();
     }
-    return targets_->build(entities);
+    if (cy::Status built = targets_->build(entities); !built) {
+        return built;
+    }
+    if (!online()) {
+        return cy::ok();
+    }
+    // ONLINE THE TARGETS STAND ASIDE: the players are each other's targets. Their bodies go far
+    // under the floor, where no shot and no character reaches them, and the AI does not tick.
+    for (u32 index = 0; index < kTargetCount; ++index) {
+        if (cy::Status moved = bodies_->place_target(
+                index, cy::Transform::from_translation(Vec3{0.0F, kAsideDepth, 0.0F}));
+            !moved) {
+            return moved;
+        }
+    }
+    return cy::ok();
+}
+
+cy::Status FpsHost::start_network() noexcept {
+#if defined(CY_FIRST_PERSON_ONLINE)
+    cy::netplay::NetplayWorld world;
+    world.world = &world_;
+    world.physics = physics_;
+    world.physics_world = physics_world_;
+    world.characters = characters_.get();
+    net_ = std::make_unique<cy::game_backend::NetplayAdapter>(allocator_, world,
+                                                              &FpsHost::net_clock, this);
+    net_->set_launch(options_.network.launch);
+    net_->set_default_port(kDefaultPort);
+    // The build is the module's: two builds of the game that differ do not play each other.
+    net_->set_scope(kNetPlatform, kNetArchitecture, kNetBuild);
+#endif
+    return cy::ok();
+}
+
+cy::u64 FpsHost::net_clock(void* user) noexcept {
+    const auto* self = static_cast<const FpsHost*>(user);
+    if (!self->options_.network.steady_clock) {
+        return 1'000'000ULL + (self->tick_ * static_cast<u64>(kStepNs / 1000));
+    }
+    return static_cast<u64>(std::chrono::duration_cast<std::chrono::microseconds>(
+                                std::chrono::steady_clock::now().time_since_epoch())
+                                .count());
 }
 
 cy::Status FpsHost::load_module(const char** detail) noexcept {
@@ -509,6 +561,10 @@ cy::Status FpsHost::update(const FrameStep& step) noexcept {
     host_.game.clock.interpolation = step.interpolation;
     host_.game.clock.flags = step.paused ? (host_.game.clock.flags | CY_TIME_PAUSED)
                                          : (host_.game.clock.flags & ~CY_TIME_PAUSED);
+#if defined(CY_FIRST_PERSON_ONLINE)
+    // Everyone else placed at the moment this frame draws, before the game reads where they are.
+    net_->frame();
+#endif
     runtime_.frame_update(step.seconds);
     first_person_.advance(presented);
     if (cy::Status placed = place_eye(presented); !placed) {
@@ -566,6 +622,19 @@ cy::Status FpsHost::fixed_tick(cy::Nanoseconds now) noexcept {
     // A SHOT THE GAME FIRED this step is captured now, before anything moves: the world its ray
     // crossed is still the world the host's own ray crosses.
     capture_shot();
+#if defined(CY_FIRST_PERSON_ONLINE)
+    // THE SESSION'S TICK, after the game's: what it submitted is applied (the host) or predicted
+    // and sent (a client), and what arrived is heard.
+    if (cy::Status ticked = net_->tick(); !ticked) {
+        return ticked;
+    }
+#endif
+    if (online()) {
+        cy::physics::StepInput online_step;
+        online_step.delta_seconds = kStep;
+        online_step.tick = tick;
+        return physics_->step(physics_world_, online_step);
+    }
     // THE TARGETS, after the game's step: what it wrote this tick is what they feel.
     TargetHealth health[kTargetCount];
     read_health(health);
@@ -702,6 +771,10 @@ void FpsHost::shutdown() noexcept {
     host_.game = cy::abi::game::GameServices{};
     host_.bind_world(nullptr);
     targets_.reset();
+#if defined(CY_FIRST_PERSON_ONLINE)
+    // The session goes before the characters: it removes the other players' own.
+    net_.reset();
+#endif
     decals_adapter_.reset();
     effects_adapter_.reset();
     physics_adapter_.reset();
@@ -941,6 +1014,86 @@ Observation FpsHost::observe() noexcept {
             cy::length(bodies_->prop(index).translation - prop_boxes()[index].centre);
     }
     return seen;
+}
+
+// --- Online --------------------------------------------------------------------------------------
+
+u32 FpsHost::drawn_players(DrawnPlayer (&out)[kMaxRemotePlayers]) const noexcept {
+#if defined(CY_FIRST_PERSON_ONLINE)
+    const cy::netplay::NetplaySession* session = net_ == nullptr ? nullptr : net_->session();
+    if (session == nullptr) {
+        return 0;
+    }
+    cy::Array<cy::netplay::DrawnAvatar> drawn(allocator_);
+    if (!session->drawn(drawn)) {
+        return 0;
+    }
+    u32 count = 0;
+    for (const cy::netplay::DrawnAvatar& avatar : drawn) {
+        if (count == kMaxRemotePlayers) {
+            break;
+        }
+        DrawnPlayer& player = out[count++];
+        player.player = avatar.player;
+        player.feet = avatar.position - Vec3{0.0F, avatar.height * 0.5F, 0.0F};
+        // The aim's yaw about +Y from -Z; a target's yaw turns the same way (targets.h).
+        player.yaw = avatar.yaw;
+        player.active = avatar.active;
+    }
+    return count;
+#else
+    (void)out;
+    return 0;
+#endif
+}
+
+CyNetStatus FpsHost::net_status() const noexcept {
+    CyNetStatus status{};
+    status.struct_size = sizeof(status);
+#if defined(CY_FIRST_PERSON_ONLINE)
+    if (net_ != nullptr) {
+        (void)net_->status(status);
+    }
+#endif
+    return status;
+}
+
+void FpsHost::host_key(cy::u8 (&out)[32]) const noexcept {
+    std::memset(out, 0, sizeof(out));
+#if defined(CY_FIRST_PERSON_ONLINE)
+    if (net_ != nullptr) {
+        std::memcpy(out, net_->public_key().bytes, sizeof(out));
+    }
+#endif
+}
+
+u32 FpsHost::standings(Standing (&out)[8]) const noexcept {
+#if defined(CY_FIRST_PERSON_ONLINE)
+    const cy::netplay::NetplaySession* session = net_ == nullptr ? nullptr : net_->session();
+    const cy::abi::ComponentRecord* record = binding_.find("Fighter");
+    if (session == nullptr) {
+        return 0;
+    }
+    u32 count = 0;
+    for (const cy::netplay::NetPlayer& player : session->players()) {
+        if (count == 8) {
+            break;
+        }
+        Standing& standing = out[count++];
+        standing.player = player.id;
+        standing.local = player.local;
+        const void* bytes = record == nullptr ? nullptr : world_.get(player.entity, record->id);
+        if (bytes != nullptr) {
+            standing.health = read_field<f32>(bytes, field_of(binding_, *record, "health"));
+            standing.kills = read_field<f32>(bytes, field_of(binding_, *record, "kills"));
+            standing.deaths = read_field<f32>(bytes, field_of(binding_, *record, "deaths"));
+        }
+    }
+    return count;
+#else
+    (void)out;
+    return 0;
+#endif
 }
 
 }  // namespace sample::fps

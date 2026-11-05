@@ -150,6 +150,9 @@ NetplayAdapter::NetplayAdapter(Allocator& allocator, const netplay::NetplayWorld
       entropy_(net::crypto::system_entropy()),
       declared_(allocator) {
     launch_.struct_size = sizeof(launch_);
+    // THE HOST'S KEY, made now: an embedder can show it — print it, write it where a joining player
+    // reads it — before the game has decided to host.
+    keys_ = net::crypto::generate_key_pair(entropy_);
 }
 
 NetplayAdapter::~NetplayAdapter() {
@@ -163,7 +166,6 @@ NetplayAdapter::~NetplayAdapter() {
 void NetplayAdapter::use_secret(const net::crypto::Key& secret) noexcept {
     keys_.secret = secret;
     keys_.public_key = net::crypto::public_key_of(secret);
-    secret_given_ = true;
 }
 
 void NetplayAdapter::set_scope(const char* platform, const char* architecture,
@@ -296,9 +298,6 @@ CyResult NetplayAdapter::host(const CyNetSessionDesc& desc) noexcept {
     const u16 port = desc.port != 0U ? desc.port : default_port_;
     if (const CyResult opened = open(desc, port); opened != CY_RESULT_OK) {
         return opened;
-    }
-    if (!secret_given_) {
-        keys_ = net::crypto::generate_key_pair(entropy_);
     }
     net::DatagramSocket& socket = injected_socket_ != nullptr ? *injected_socket_ : *socket_;
     return result_of(session_->host(socket, keys_.secret, abi::from_abi(desc.avatar), entropy_,

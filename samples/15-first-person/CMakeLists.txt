@@ -96,6 +96,7 @@ cy_add_module(
         host/content.cpp
         host/fps_host.cpp
         host/illumination.cpp
+        host/online_script.cpp
         host/script.cpp
         host/shot_effects.cpp
         host/targets.cpp
@@ -159,6 +160,12 @@ endif()
 # `--play`: the arena in a window, played with a mouse, a keyboard or a pad, through the desktop
 # play host (samples/play) — drawn when the build has the Vulkan renderer, driven with no picture
 # (`--no-draw`) when it has not.
+# Online play (ABI 1.19), where the build has networking: `--host` and `--join`.
+if(TARGET cy::game-backend-netplay)
+    target_link_libraries(cy_sample_first-person PRIVATE cy::game-backend-netplay)
+    target_compile_definitions(cy_sample_first-person PRIVATE CY_FIRST_PERSON_ONLINE=1)
+endif()
+
 if(TARGET cy::sample-play)
     target_link_libraries(cy_sample_first-person PRIVATE cy::sample-play)
     target_compile_definitions(cy_sample_first-person PRIVATE CY_FIRST_PERSON_PLAY=1)
@@ -182,6 +189,21 @@ if(CY_BUILD_TESTS)
     target_include_directories(cy_test_integration_first_person_sample
                                PRIVATE "${CMAKE_SOURCE_DIR}/tests/smoke")
     add_dependencies(cy_test_integration_first_person_sample cy_sample_first-person)
+
+    # integration.first_person_online: two processes, a host and a client, play a deathmatch over
+    # the loopback, each headless with scripted hands (host/online_script.h).
+    if(TARGET cy::game-backend-netplay)
+        cy_add_test(
+            NAME first_person_online
+            KIND integration
+            SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_first_person_online.cpp"
+            DEFINITIONS
+                CY_SAMPLE_FIRST_PERSON="$<TARGET_FILE:cy_sample_first-person>"
+                CY_TEST_BINARY_DIR="${CMAKE_CURRENT_BINARY_DIR}")
+        target_include_directories(cy_test_integration_first_person_online
+                                   PRIVATE "${CMAKE_SOURCE_DIR}/tests/smoke")
+        add_dependencies(cy_test_integration_first_person_online cy_sample_first-person)
+    endif()
 
     # integration.first_person_play: the game PLAYED under the desktop play host, headless — SDL's
     # dummy video driver, no device — its hands scripts pushed through the platform (play/).
