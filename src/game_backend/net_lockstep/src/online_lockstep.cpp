@@ -165,6 +165,7 @@ CyResult OnlineLockstep::order(const LockstepOrderPayload& order) noexcept {
                match_->slot(owner).ai) {
         // The host's game plays this slot: its AI's orders go in under the slot they are for.
         submitted = match_->submit_as(owner, {bytes, size});
+        played_for_ += submitted ? 1U : 0U;
     }
     if (!submitted) {
         ++refused_;

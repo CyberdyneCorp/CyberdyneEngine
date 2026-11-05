@@ -1,5 +1,5 @@
-# integration.rts_api_online: the host's hand — blue. Frames are the session's ticks online, so
-# every line means the same tick however long the lobby took.
+# integration.rts_api_online: the host's hand — blue. Online, frames count from the match's first
+# tick, so every line means the same moment however long the lobby took.
 0   move 640 360
 # A box round blue's swordsmen, then a right click on red's first swordsman: an attack.
 20  aim unit 2 -16 16

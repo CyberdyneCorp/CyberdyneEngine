@@ -77,12 +77,16 @@
 
 namespace cy::net {
 
-/// The channels a match uses. Fixed, so peers cannot disagree about them. Both reliable and ordered.
+/// The channels a match uses. Fixed, so peers cannot disagree about them.
 namespace match_channel {
-/// The lobby, the start, turns, frames, pause requests and refusals: ONE ordered stream, because a
-/// frame must never overtake the start it belongs to, nor a turn the hello before it.
+/// Reliable and ordered: the lobby, the start, a rejoin's catch-up, pause requests and refusals.
 inline constexpr ChannelId kControl = 0;
-/// Hashes, probes, their answers and the desync report, which order nothing else.
+/// UNRELIABLE: turns (client to host) and frames (host to client). Each repeats everything the
+/// other side has not acknowledged, so a lost datagram is covered by the next one a send interval
+/// later instead of by a retransmission a timeout later, and no lost datagram holds the ones
+/// behind it the way an ordered reliable channel would.
+inline constexpr ChannelId kTurns = 1;
+/// Reliable and ordered: hashes, probes, their answers and the desync report.
 inline constexpr ChannelId kHashes = 2;
 }  // namespace match_channel
 
@@ -408,8 +412,10 @@ private:
     void broadcast(ChannelId channel, Span<const u8> bytes) noexcept;
     void end(MatchEnd why) noexcept;
     [[nodiscard]] Status begin_running(const MatchSettings& settings) noexcept;
-    [[nodiscard]] Status append_closed(Span<const MatchCommand> commands,
-                                       Span<const MatchEvent> events, u64 closed_end) noexcept;
+    [[nodiscard]] Status append_closed(Span<const MatchCommand> commands, u64 closed_end) noexcept;
+    void take_events(u32 first_event) noexcept;
+    void send_turn() noexcept;
+    [[nodiscard]] u64 resend_us() const noexcept;
     void apply_event(const MatchEvent& event) noexcept;
     void issue_turn(bool force) noexcept;
     void host_issue(u64 target) noexcept;
@@ -442,7 +448,7 @@ private:
     void broadcast_lobby() noexcept;
     [[nodiscard]] Status send_catch_up(Remote& remote) noexcept;
     [[nodiscard]] Status send_frame_range(PeerId peer, u64 from, u64 to, usize first_event,
-                                          usize last_event) noexcept;
+                                          bool reliable) noexcept;
     [[nodiscard]] Status queue_command(u8 slot, u64 tick, Span<const u8> command) noexcept;
     void advance_through(u8 slot, u64 through) noexcept;
     void close_ready_ticks() noexcept;
@@ -490,8 +496,9 @@ private:
     bool paused_ = false;
     u64 pause_at_ = 0;
 
-    // This side's turn.
+    // This side's turn: commands not yet given a tick, and a client's issued but not yet closed.
     Array<MatchCommand> outbox_;
+    Array<MatchCommand> outstanding_;
     u64 sim_next_ = 0;
     u64 through_ = 0;
     bool issued_any_ = false;
@@ -519,7 +526,6 @@ private:
     Array<MatchCommand> pending_;
     u64 slot_through_[kMaxMatchSlots] = {};
     u64 blocked_since_us_[kMaxMatchSlots] = {};
-    u64 sent_end_ = 0;
     u64 rejoin_at_[kMaxMatchSlots] = {};
     /// The host's own view of each slot at the frontier, which the closing decision reads: the
     /// slots' presentation flags follow the simulation instead (`MatchSlot::dropped`).
@@ -527,8 +533,6 @@ private:
     Seat seats_[kMaxMatchSlots] = {};
     bool pausing_ = false;
     u32 next_probe_id_ = 1;
-    u64 last_frames_us_ = 0;
-    usize events_sent_ = 0;
     u64 last_adapt_us_ = 0;
     u32 lower_votes_ = 0;
     u32 delay_ = 0;

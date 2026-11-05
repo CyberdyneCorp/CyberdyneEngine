@@ -1,0 +1,3 @@
+# integration.rts_api_online: the joiner that leaves. It quits at tick 300, and the host plays on.
+0   move 640 360
+300 quit

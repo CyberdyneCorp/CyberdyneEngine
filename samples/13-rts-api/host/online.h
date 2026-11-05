@@ -5,7 +5,9 @@
 // two (or four) machines. Issue #82, online lockstep.
 //
 //   cy_sample_rts-api --play --host [--port 27182] [--slots 2|4] [--key-file <file>]
-//   cy_sample_rts-api --play --join <address:port> (--key <hex> | --key-file <file>)
+//   cy_sample_rts-api --play --join <address[:port]> (--key <hex> | --key-file <file>)
+//       --port 0             the host takes any free port, and the key file names it: a joiner
+//                            given the file and an address without a port connects to that one
 //       --name <name>        what the lobby calls this player
 //       --ready              a joiner says ready at once; --start: the host starts once all are
 //       --drop-ai            a dropped player's army is played by the host's opponent, not idle
@@ -79,6 +81,7 @@ struct OnlineReport {
     cy::f64 latency_mean_ms = 0.0;
     cy::f64 latency_worst_ms = 0.0;
     cy::u64 submitted = 0;
+    cy::u64 played_for = 0;
     cy::u64 refused = 0;
     cy::u64 recorded = 0;
     cy::u64 drops = 0;

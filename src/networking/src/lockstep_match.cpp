@@ -149,6 +149,7 @@ LockstepMatch::LockstepMatch(Allocator& allocator, Transport& transport,
       log_(allocator),
       events_(allocator),
       outbox_(allocator),
+      outstanding_(allocator),
       staged_(allocator),
       staged_events_(allocator),
       in_flight_(allocator),
@@ -396,57 +397,82 @@ void LockstepMatch::issue_turn(bool force) noexcept {
     const u64 target = issue_tick();
     // The issue tick never goes back: a tick already declared complete gets no command, so a
     // shrinking delay holds commands here until the issue tick passes it.
-    if (target <= through_) {
-        return;
-    }
+    const bool advances = target > through_;
     const u64 interval = settings_.send_interval_ticks;
-    if (!force && outbox_.empty() && target < through_ + interval) {
-        return;
+    const bool due = advances && (force || !outbox_.empty() || target >= through_ + interval);
+    if (due) {
+        for (MatchCommand& command : outbox_) {
+            command.tick = target;
+            if (command.slot == local_slot_) {
+                (void)in_flight_.push_back(Submitted{target, sim_next_});
+            }
+        }
+        if (role_ == MatchRole::Host) {
+            host_issue(target);
+            return;
+        }
+        for (const MatchCommand& command : outbox_) {
+            (void)outstanding_.push_back(command);
+        }
+        outbox_.clear();
+        through_ = target;
     }
-    for (MatchCommand& command : outbox_) {
-        command.tick = target;
-        if (command.slot == local_slot_) {
-            (void)in_flight_.push_back(Submitted{target, sim_next_});
+    if (role_ == MatchRole::Client && (due || now_us_ - last_turn_us_ >= resend_us())) {
+        send_turn();
+    }
+}
+
+u64 LockstepMatch::resend_us() const noexcept {
+    // Twice the send interval: a turn or a frames message lost is covered by the next one.
+    const u64 rate = std::max<u32>(settings_.tick_rate, 1U);
+    return (2U * settings_.send_interval_ticks * 1'000'000U) / rate;
+}
+
+void LockstepMatch::send_turn() noexcept {
+    // Every command the host has not closed, every time: a turn lost is repeated by the next one
+    // rather than retransmitted after a timeout, so a lost datagram costs the frontier nothing.
+    usize kept = 0;
+    for (usize index = 0; index < outstanding_.size(); ++index) {
+        if (outstanding_[index].tick >= closed_end_) {
+            outstanding_[kept++] = outstanding_[index];
         }
     }
-    if (role_ == MatchRole::Host) {
-        host_issue(target);
-        return;
+    while (outstanding_.size() > kept) {
+        outstanding_.pop_back();
     }
     Writer out(scratch_);
     out.u8_(static_cast<u8>(Type::Turn));
-    out.u64_(target);
-    out.u16_(static_cast<u16>(std::min<usize>(outbox_.size(), match_wire::kMaxEntries)));
-    for (usize index = 0; index < outbox_.size() && index < match_wire::kMaxEntries; ++index) {
-        match_wire::write_command(out, outbox_[index], false);
+    out.u64_(through_);
+    out.u64_(closed_end_);
+    out.u32_(static_cast<u32>(events_.size()));
+    const usize count = std::min<usize>(outstanding_.size(), match_wire::kMaxEntries);
+    out.u16_(static_cast<u16>(count));
+    for (usize index = 0; index < count; ++index) {
+        match_wire::write_command(out, outstanding_[index], false);
     }
-    if (out.ok() && send_to(host_peer_, match_channel::kControl, out.span())) {
-        outbox_.clear();
-        through_ = target;
+    if (out.ok() && transport_
+                        .send(host_peer_, match_channel::kTurns, DeliveryMode::Unreliable,
+                              out.span())
+                        .has_value()) {
         ++counters_.turns_sent;
         last_turn_us_ = now_us_;
     }
 }
 
-Status LockstepMatch::append_closed(Span<const MatchCommand> commands,
-                                    Span<const MatchEvent> events, u64 closed_end) noexcept {
-    u64 previous = closed_end_;
+Status LockstepMatch::append_closed(Span<const MatchCommand> commands, u64 closed_end) noexcept {
+    u64 previous = 0;
     for (const MatchCommand& command : commands) {
         if (command.tick < previous || command.tick >= closed_end) {
             return fail(ErrorCode::InvalidArgument,
                         "net: a frame's commands are in tick order, inside its range");
         }
         previous = command.tick;
+        // A range repeated from before this side's frontier: those ticks are already here.
+        if (command.tick < closed_end_) {
+            continue;
+        }
         if (Status pushed = log_.push_back(command); !pushed) {
             return pushed;
-        }
-    }
-    for (const MatchEvent& event : events) {
-        if (Status pushed = events_.push_back(event); !pushed) {
-            return pushed;
-        }
-        if (event.kind == MatchEventKind::Delay && frames_ != nullptr && event.tick > 0) {
-            (void)frames_->schedule_input_delay(event.value, event.tick, event.tick - 1U);
         }
     }
     closed_end_ = std::max(closed_end_, closed_end);
@@ -773,11 +799,8 @@ void LockstepMatch::on_start(Span<const u8> body) noexcept {
 }
 
 void LockstepMatch::on_frames(Span<const u8> body) noexcept {
-    if (frames_ == nullptr) {
-        ++counters_.messages_malformed;
-        return;
-    }
     Reader in(body);
+    const u64 first_tick = in.u64_();
     const u64 closed_end = in.u64_();
     staged_.clear();
     staged_events_.clear();
@@ -788,6 +811,7 @@ void LockstepMatch::on_frames(Span<const u8> body) noexcept {
             (void)staged_.push_back(command);
         }
     }
+    const u32 first_event = in.u32_();
     const u32 events = in.count(match_wire::kMaxEntries);
     for (u32 index = 0; index < events && in.ok(); ++index) {
         MatchEvent event;
@@ -795,19 +819,39 @@ void LockstepMatch::on_frames(Span<const u8> body) noexcept {
             (void)staged_events_.push_back(event);
         }
     }
-    if (!in.done() || closed_end < closed_end_) {
+    if (!in.done() || first_tick > closed_end) {
         ++counters_.messages_malformed;
         return;
     }
-    if (Status appended = append_closed(staged_.span(), staged_events_.span(), closed_end);
-        !appended) {
+    // Before the start it belongs to (a frames message is not ordered with the reliable stream),
+    // or covering only what is already here: nothing to take. The next one repeats it.
+    if (frames_ == nullptr) {
+        return;
+    }
+    take_events(first_event);
+    if (first_tick > closed_end_ || closed_end <= closed_end_) {
+        return;
+    }
+    if (Status appended = append_closed(staged_.span(), closed_end); !appended) {
         ++counters_.messages_malformed;
         end(MatchEnd::Protocol);
+    }
+}
+
+void LockstepMatch::take_events(u32 first_event) noexcept {
+    // The events past the ones already here, in the order the host scheduled them.
+    if (first_event > events_.size()) {
         return;
     }
-    // This side's own drop and return, in the order the host announced them: whether it issues
-    // turns is that order's, not the re-simulation's of events long past.
-    for (const MatchEvent& event : staged_events_) {
+    const usize skip = events_.size() - first_event;
+    for (usize index = skip; index < staged_events_.size(); ++index) {
+        const MatchEvent& event = staged_events_[index];
+        (void)events_.push_back(event);
+        if (event.kind == MatchEventKind::Delay && frames_ != nullptr && event.tick > 0) {
+            (void)frames_->schedule_input_delay(event.value, event.tick, event.tick - 1U);
+        }
+        // This side's own drop and return, in the order the host announced them: whether it
+        // issues turns is that order's, not the re-simulation's of events long past.
         if (event.slot != local_slot_) {
             continue;
         }

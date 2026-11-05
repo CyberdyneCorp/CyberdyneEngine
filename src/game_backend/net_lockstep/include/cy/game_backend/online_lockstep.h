@@ -93,8 +93,10 @@ public:
     /// The team slot `slot` plays.
     [[nodiscard]] u8 team_of(u8 slot) const noexcept;
 
-    /// The orders this peer submitted, refused, and recorded from closed ticks.
+    /// The orders this peer submitted, refused, and recorded from closed ticks; and, of those
+    /// submitted, the ones the host gave for a slot its game plays.
     [[nodiscard]] u64 submitted() const noexcept { return submitted_; }
+    [[nodiscard]] u64 played_for() const noexcept { return played_for_; }
     [[nodiscard]] u64 refused() const noexcept { return refused_; }
     [[nodiscard]] u64 recorded() const noexcept { return recorded_; }
 
@@ -120,6 +122,7 @@ private:
     Array<u8> unit_owner_;
     Array<u8> group_owner_;
     u64 submitted_ = 0;
+    u64 played_for_ = 0;
     u64 refused_ = 0;
     u64 recorded_ = 0;
     bool dealt_ = false;

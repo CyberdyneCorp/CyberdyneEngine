@@ -535,9 +535,13 @@ private:
 
     [[nodiscard]] cy::Status host_frame() noexcept {
         bool quit = false;
-        // Online, a written hand keeps the session's time, not the frames': the lobby's wait and
-        // the frames that waited on the network do not move it.
-        const u64 clock = options_.online != nullptr ? host_.ticks() : report_.frames;
+        // Online, a written hand keeps the match's time: its frames count from the frame the
+        // first tick ran on, so the lobby's wait does not move it — and a pause does, so a hand
+        // can resume what it paused.
+        if (options_.online != nullptr && match_frames_ == 0 && host_.ticks() > 0U) {
+            match_frames_ = 1;
+        }
+        const u64 clock = options_.online != nullptr ? match_frames_ : report_.frames;
         if (cy::Status played = hand_.play(clock, host_, mapping(), quit); !played) {
             return played;
         }
@@ -549,6 +553,7 @@ private:
             cy::Sdl3EventInjector::drain();
         }
         ++report_.frames;
+        match_frames_ += match_frames_ != 0 ? 1U : 0U;
         report_.ticks = host_.ticks();
         report_.ended = why_end(quit);
         return cy::ok();
@@ -612,6 +617,8 @@ private:
     PlayReport& report_;
     Hand hand_;
     Pacer pacer_;
+    /// Online: frames since the match's first tick, plus one; zero before it.
+    u64 match_frames_ = 0;
     cy::Sdl3EventSystem events_;
     cy::Sdl3InputSource source_;
 #if defined(CY_RTS_API_MAP)

@@ -435,6 +435,10 @@ struct Heading {
 struct MapRenderer::State {
     /// The side the frame is drawn for: its fog, its explored ground, its enemies hidden.
     cy::gameplay::TeamId viewer = kBlue;
+    /// `video_from_match`: the frame the match's first tick ran on, and the next frame due after
+    /// it.
+    u64 match_frame = 0;
+    u64 next_video_frame = 0;
 
     explicit State(cy::Allocator& memory) noexcept
         : allocator(&memory),
@@ -2301,8 +2305,16 @@ cy::Status MapRenderer::frame(RtsHost& host, const PresentTarget* present) noexc
         state.options.stills &&
         (state.battle ? std::ranges::find(kBattleStills, state.frame) != std::end(kBattleStills)
                       : std::ranges::find(kStills, state.frame) != std::end(kStills));
-    const bool video = !state.options.video_directory.empty() &&
-                       state.frame % std::max<u32>(state.options.video_every, 1U) == 0U;
+    const u32 every = std::max<u32>(state.options.video_every, 1U);
+    if (state.options.video_from_match && state.match_frame == 0 && host.ticks() > 0U) {
+        state.match_frame = state.frame;
+    }
+    const u64 since_match = state.frame - state.match_frame;
+    const bool video =
+        !state.options.video_directory.empty() &&
+        (state.options.video_from_match
+             ? state.match_frame != 0 && since_match >= state.next_video_frame
+             : state.frame % every == 0U);
     rendering::assembly::AssemblyReport assembled{};
     if (Status rendered = state.render(still || video, assembled); !rendered) {
         return rendered;
@@ -2333,8 +2345,13 @@ cy::Status MapRenderer::frame(RtsHost& host, const PresentTarget* present) noexc
     }
     if (video) {
         char name[64];
+        // A frame the pacer did not draw is skipped, and the next drawn takes its number: the
+        // video keeps the match's time.
+        const u64 number =
+            state.options.video_from_match ? since_match / every : state.frame;
+        state.next_video_frame = ((since_match / every) + 1U) * every;
         (void)std::snprintf(name, sizeof(name), "/frame-%04llu.png",
-                            static_cast<unsigned long long>(state.frame));
+                            static_cast<unsigned long long>(number));
         if (Status written = state.write_png(state.options.video_directory + name); !written) {
             return written;
         }
