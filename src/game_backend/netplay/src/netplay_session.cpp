@@ -584,6 +584,10 @@ NetStats NetplaySession::stats() const noexcept {
             const net::ConnectionStats link = transport_->stats(applied_[entry.id].peer);
             out.bytes_in += link.bytes_in;
             out.bytes_out += link.bytes_out;
+            if (const net::ServerPeerStats* peer = server_->peer_stats(applied_[entry.id].peer);
+                peer != nullptr) {
+                out.inputs_missed += peer->inputs_missed;
+            }
         }
     }
     return out;

@@ -300,7 +300,7 @@ struct ClientHostConfig {
 /// The largest application event, in bytes.
 inline constexpr u32 kMaxEventBytes = 1024;
 /// The most unacknowledged inputs one inputs message carries.
-inline constexpr u32 kInputRedundancy = 6;
+inline constexpr u32 kInputRedundancy = 4;
 
 /// The client's loop — see the header comment.
 class ClientHost {

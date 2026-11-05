@@ -260,9 +260,12 @@ each client's distance from the server — about two metres behind while the uni
 
 ## What is not built
 
-- Client prediction joined to reconciliation, and interpolation of remote entities: `prediction.h`'s
-  parts are still separate, and a client shows the server's state as it arrives.
-- The Swift API over these hosts, and declarative RPCs.
+- Client prediction joined to reconciliation, interpolation of remote entities, lag-compensated
+  hitscan and the Swift API are built over these hosts for an action game:
+  [online play](online-play.md). A `ClientHost` used directly still shows the server's state as
+  it arrives.
+- Declarative RPCs generated from Swift declarations: the online API's events carry a type and
+  eight numbers.
 - DTLS, WebSocket and IPv6. The transport is Noise NK over Monocypher, interoperating with itself.
 - A per-connection short entity id in snapshots (each record carries the 64-bit network id).
 - Runs on Windows and macOS other than CI's: the Winsock and `arc4random_buf` paths are built and

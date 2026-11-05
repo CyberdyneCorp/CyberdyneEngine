@@ -2045,6 +2045,46 @@ _capture-play directory binary name stills *args:
     echo "==> encode      {{name}}"
     python3 tools/docs/collect_play.py "${work}" --name "{{name}}" --fps 30 "${stills[@]}"
 
+# Two windows of the first-person arena playing each other online on this machine: a host and a
+# client on the loopback, each played by its own input script (play/online-host.input and
+# play/online-join.input), each in real time, their frames composed side by side and encoded into
+# docs/design/videos/first-person-online.mp4 with stills in docs/design/images/. Needs a graphics
+# device, a display, Swift and ffmpeg.
+# Film two windows playing each other online. Usage: just capture-play-online [--profile <p>]
+capture-play-online *args:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd "{{root}}"
+    IFS=$'\t' read -r profile rest <<< "$(just _split {{args}})"
+    just _report-override CY_BUILD_DIR "${CY_BUILD_DIR:-}"
+    just build-engine --profile "${profile}"
+    build_dir="${CY_BUILD_DIR:-build/${profile}}"
+    sample="${build_dir}/samples/15-first-person/cy_sample_first-person"
+    if [ ! -x "${sample}" ]; then
+        echo "capture-play-online: ${sample} was not built (it needs Swift and CY_UI)." >&2
+        exit 1
+    fi
+    work="${build_dir}/first-person-online-capture"
+    rm -rf "${work}"
+    mkdir -p "${work}/host" "${work}/client"
+    trap 'rm -rf "${work}"' EXIT
+    play="samples/15-first-person/play"
+    echo "==> host        ${play}/online-host.input"
+    "${sample}" --play --no-focus-pause --window 960x540 --host --port 27321 \
+        --key-file "${work}/host.key" --input-script "${play}/online-host.input" \
+        --capture "${work}/host" --capture-every 2 > "${work}/host.txt" 2>&1 &
+    host_pid=$!
+    sleep 1
+    echo "==> client      ${play}/online-join.input"
+    "${sample}" --play --no-focus-pause --window 960x540 --join 127.0.0.1:27321 \
+        --key-file "${work}/host.key" --input-script "${play}/online-join.input" \
+        --capture "${work}/client" --capture-every 2 > "${work}/client.txt" 2>&1
+    wait "${host_pid}"
+    grep -h "^fps online\|^fps standing" "${work}/host.txt" "${work}/client.txt"
+    echo "==> encode      first-person-online"
+    python3 tools/docs/collect_online.py "${work}/host" "${work}/client" \
+        --name first-person-online --still 150=duel --still 330=down --still 470=strafe
+
 # samples/14-third-person's artefacts: the run's stills at 1920x1080 composed into
 # docs/design/images/third-person-run.png, the frame's features off and on at the stairs
 # (third-person-features.png), the frame at frame 630 (third-person-wall.png), and the run filmed

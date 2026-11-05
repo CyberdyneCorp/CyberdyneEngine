@@ -154,6 +154,7 @@ Status NetplaySession::tick(u64 now_us) noexcept {
         return ok();
     }
     if (role_ == NetRole::Client) {
+        ++local_ticks_;
         client_->update(now_us);
         take_events();
         return ok();
@@ -294,7 +295,35 @@ void NetplaySession::reconcile_local(const Avatar& avatar) noexcept {
         return;  // the server has applied nothing of ours yet
     }
     client_->acknowledge_inputs(avatar.sequence);
-    (void)predictor_->reconcile(avatar.sequence, &authoritative, teleported);
+    const physics::CharacterController* before = detail::controller_of(world_, local_entity_);
+    const Vec3 drawn = (before == nullptr ? Vec3{} : before->state().transform.translation) +
+                       local_correction();
+    const net::ReconcileOutcome outcome =
+        predictor_->reconcile(avatar.sequence, &authoritative, teleported);
+    if (teleported) {
+        // A teleport is meant to be seen as one: no blend across the arena.
+        correction_ = Vec3{};
+        smoother_.begin(local_ticks_, 0);
+        return;
+    }
+    if (outcome.verdict != net::ReconciliationVerdict::Correct) {
+        return;
+    }
+    // THE CHARACTER IS CORRECTED AT ONCE; what is drawn keeps where it was and blends to the
+    // corrected place over the smoothing interval.
+    const physics::CharacterController* after = detail::controller_of(world_, local_entity_);
+    if (after != nullptr) {
+        correction_ = drawn - after->state().transform.translation;
+        smoother_.begin(local_ticks_, kSmoothingTicks);
+    }
+}
+
+Vec3 NetplaySession::local_correction() const noexcept {
+    if (role_ != NetRole::Client) {
+        return Vec3{};
+    }
+    const auto remaining = static_cast<f32>(100U - smoother_.weight_at(local_ticks_)) / 100.0F;
+    return correction_ * remaining;
 }
 
 void NetplaySession::take_events() noexcept {
