@@ -170,6 +170,27 @@ Status decode_commands(Span<const u8> bytes, Array<NetCommand>& out) noexcept {
     return ok();
 }
 
+Status encode_inputs(u32 first, Span<const NetCommand> inputs, Array<u8>& out) noexcept {
+    Array<u8> body(out.allocator());
+    if (Status encoded = encode_commands(inputs, body); !encoded) {
+        return encoded;
+    }
+    out.clear();
+    (void)out.push_back(static_cast<u8>(SessionMessage::Inputs));
+    put_u32(out, first);
+    return out.append(body.span());
+}
+
+Status decode_inputs(Span<const u8> bytes, u32& first, Array<NetCommand>& out) noexcept {
+    Cursor cursor(bytes);
+    u8 type = 0;
+    if (!cursor.u8_(type) || type != static_cast<u8>(SessionMessage::Inputs) ||
+        !cursor.u32_(first) || bytes.size() < 5) {
+        return fail(ErrorCode::InvalidArgument, "networking: not an inputs message");
+    }
+    return decode_commands(bytes.subspan(5), out);
+}
+
 u64 ServerInputLog::hash() const noexcept {
     u64 hash = kFnvOffset;
     for (const AppliedCommand& entry : entries_) {
@@ -195,10 +216,12 @@ struct ServerHost::Slot {
     /// The scope's strings live here: `DedicatedServer` keeps the pointers.
     char platform[kMaxScopeText + 1] = {};
     char architecture[kMaxScopeText + 1] = {};
-    /// The newest tick this peer issued a command for, and how many it issued for it.
-    u64 issued_tick = 0;
-    u32 issued_count = 0;
-    bool issued_any = false;
+    /// The peer's reliable commands, and its sequenced inputs: two streams, each ordered in
+    /// itself and neither with the other — a reliable command may overtake an unreliable input.
+    IssueState commands;
+    IssueState inputs;
+    /// The newest sequenced input heard from this peer.
+    u32 input_sequence = 0;
 };
 
 ServerHost::ServerHost(Allocator& allocator, Transport& transport, ecs::World& world,
@@ -253,18 +276,58 @@ const ServerPeerStats* ServerHost::peer_stats(PeerId peer) const noexcept {
     return nullptr;
 }
 
-void ServerHost::update(u64 now_us) noexcept {
+void ServerHost::poll(u64 now_us) noexcept {
     now_us_ = now_us;
-    if (!started_) {
-        started_ = true;
-        next_tick_us_ = now_us;
-    }
     transport_->advance_us(now_us);
     handle_events();
     Datagram datagram;
     while (transport_->receive(datagram)) {
         handle_message(datagram.peer, datagram.channel, datagram.bytes);
     }
+}
+
+void ServerHost::flush(u64 now_us) noexcept {
+    for (usize index = 0; index < farewells_.size();) {
+        if (now_us >= farewells_[index].at_us) {
+            transport_->disconnect(farewells_[index].peer);
+            farewells_.remove_unordered(index);
+            continue;
+        }
+        ++index;
+    }
+    transport_->advance_us(now_us);
+}
+
+Status ServerHost::send_event(PeerId peer, Span<const u8> bytes) noexcept {
+    if (bytes.size() > kMaxEventBytes) {
+        return fail(ErrorCode::OutOfRange, "networking: an event over the session's limit");
+    }
+    message_.clear();
+    if (Status put = message_.push_back(static_cast<u8>(SessionMessage::Event)); !put) {
+        return put;
+    }
+    if (Status put = message_.append(bytes); !put) {
+        return put;
+    }
+    for (const Slot* slot : slots_) {
+        if (peer.valid() && slot->peer != peer) {
+            continue;
+        }
+        if (Status sent = transport_->send(slot->peer, session_channel::kControl,
+                                           DeliveryMode::ReliableOrdered, message_.span());
+            !sent) {
+            return sent;
+        }
+    }
+    return ok();
+}
+
+void ServerHost::update(u64 now_us) noexcept {
+    if (!started_) {
+        started_ = true;
+        next_tick_us_ = now_us;
+    }
+    poll(now_us);
     const u64 period = 1'000'000ULL / config_.tick_rate_hz;
     // A host that fell far behind — a debugger, a stalled machine — runs a bounded catch-up rather
     // than a burst of hundreds of ticks that would itself fall behind.
@@ -275,15 +338,7 @@ void ServerHost::update(u64 now_us) noexcept {
         step();
         next_tick_us_ += period;
     }
-    for (usize index = 0; index < farewells_.size();) {
-        if (now_us >= farewells_[index].at_us) {
-            transport_->disconnect(farewells_[index].peer);
-            farewells_.remove_unordered(index);
-            continue;
-        }
-        ++index;
-    }
-    transport_->advance_us(now_us);
+    flush(now_us);
 }
 
 void ServerHost::handle_events() noexcept {
@@ -338,6 +393,10 @@ void ServerHost::handle_message(PeerId peer, ChannelId channel, Span<const u8> b
     }
     if (channel == session_channel::kCommands && type == SessionMessage::Commands) {
         handle_commands(*slot, bytes);
+        return;
+    }
+    if (channel == session_channel::kInputs && type == SessionMessage::Inputs) {
+        handle_inputs(*slot, bytes);
     }
 }
 
@@ -406,7 +465,7 @@ void ServerHost::handle_join(PeerId peer, Span<const u8> bytes) noexcept {
     (void)membership_.push_back(joined);
 }
 
-bool ServerHost::admit_command(Slot& slot, const NetCommand& command) const noexcept {
+bool ServerHost::admit_command(const IssueState& issued, const NetCommand& command) const noexcept {
     const u64 distance = command.tick > tick_ ? command.tick - tick_ : tick_ - command.tick;
     if (distance > config_.command_window_ticks) {
         // A client claiming to act a minute in the future or the past is not a client with a slow
@@ -415,15 +474,15 @@ bool ServerHost::admit_command(Slot& slot, const NetCommand& command) const noex
     }
     // One ordered channel carries a peer's commands in the order it issued them, so the tick a
     // command names never goes backwards: one that does was not issued by an honest client.
-    if (slot.issued_any && command.tick < slot.issued_tick) {
+    if (issued.any && command.tick < issued.tick) {
         return false;
     }
     // `networking-and-replication` — "Malicious input rate": at most `max_commands_per_tick`
     // issued for any one tick. Counted by the tick the client issued them for, not the tick they
     // arrived at, so a burst that loss and retransmission bunched together is not mistaken for a
     // client sending too fast.
-    return !slot.issued_any || command.tick != slot.issued_tick ||
-           slot.issued_count < config_.max_commands_per_tick;
+    return !issued.any || command.tick != issued.tick ||
+           issued.count < config_.max_commands_per_tick;
 }
 
 void ServerHost::handle_commands(Slot& slot, Span<const u8> bytes) noexcept {
@@ -434,23 +493,51 @@ void ServerHost::handle_commands(Slot& slot, Span<const u8> bytes) noexcept {
         return;
     }
     for (const NetCommand& command : commands) {
-        if (!admit_command(slot, command)) {
-            ++slot.stats.commands_refused;
-            slot.stats.flagged = true;
+        (void)accept_command(slot, slot.commands, command);
+    }
+}
+
+bool ServerHost::accept_command(Slot& slot, IssueState& issued,
+                                const NetCommand& command) noexcept {
+    if (!admit_command(issued, command)) {
+        ++slot.stats.commands_refused;
+        slot.stats.flagged = true;
+        return false;
+    }
+    if (!issued.any || command.tick != issued.tick) {
+        issued.any = true;
+        issued.tick = command.tick;
+        issued.count = 0;
+    }
+    ++issued.count;
+    ++slot.stats.commands_accepted;
+    Pending pending;
+    pending.peer = slot.peer;
+    pending.command = command;
+    pending.arrival = arrivals_++;
+    (void)pending_.push_back(pending);
+    return true;
+}
+
+void ServerHost::handle_inputs(Slot& slot, Span<const u8> bytes) noexcept {
+    Array<NetCommand> inputs(*allocator_);
+    u32 first = 0;
+    if (!decode_inputs(bytes, first, inputs)) {
+        ++slot.stats.commands_refused;
+        slot.stats.flagged = true;
+        return;
+    }
+    for (u32 index = 0; index < inputs.size(); ++index) {
+        const u32 sequence = first + index;
+        if (sequence <= slot.input_sequence) {
+            ++slot.stats.inputs_repeated;
             continue;
         }
-        if (!slot.issued_any || command.tick != slot.issued_tick) {
-            slot.issued_any = true;
-            slot.issued_tick = command.tick;
-            slot.issued_count = 0;
-        }
-        ++slot.issued_count;
-        ++slot.stats.commands_accepted;
-        Pending pending;
-        pending.peer = slot.peer;
-        pending.command = command;
-        pending.arrival = arrivals_++;
-        (void)pending_.push_back(pending);
+        // EVERY COPY OF THE INPUTS BETWEEN WAS LOST: they are gone, and the stream goes on from
+        // here rather than waiting for what no message will carry again.
+        slot.stats.inputs_missed += sequence - slot.input_sequence - 1U;
+        slot.input_sequence = sequence;
+        (void)accept_command(slot, slot.inputs, inputs[index]);
     }
 }
 
@@ -578,7 +665,9 @@ ClientHost::ClientHost(Allocator& allocator, Transport& transport, ReplicaWorld&
       replica_(&replica),
       config_(config),
       outbox_(allocator),
-      message_(allocator) {}
+      message_(allocator),
+      inputs_(allocator),
+      events_(allocator) {}
 
 Status ClientHost::connect(const char* address) noexcept {
     Expected<PeerId, Error> peer = transport_->connect(address);
@@ -607,7 +696,80 @@ Status ClientHost::submit(const NetCommand& command) noexcept {
     return outbox_.push_back(command);
 }
 
+Status ClientHost::submit_input(u32 sequence, const NetCommand& command) noexcept {
+    if (phase_ != ClientPhase::Joined) {
+        return fail(ErrorCode::Unavailable, "networking: not joined to a session");
+    }
+    if (command.payload_size > kMaxNetCommandPayload) {
+        return fail(ErrorCode::OutOfRange, "networking: a command payload over 48 bytes");
+    }
+    const u32 expected = inputs_first_ + static_cast<u32>(inputs_.size());
+    if (!inputs_.empty() && sequence != expected) {
+        // The caller's sequence moved on by more than one — it resynchronised. What is kept is
+        // older than anything the server still wants.
+        inputs_.clear();
+    }
+    if (inputs_.empty()) {
+        inputs_first_ = sequence;
+    }
+    if (Status pushed = inputs_.push_back(command); !pushed) {
+        return pushed;
+    }
+    while (inputs_.size() > kInputRedundancy) {
+        for (usize index = 1; index < inputs_.size(); ++index) {
+            inputs_[index - 1] = inputs_[index];
+        }
+        inputs_.pop_back();
+        ++inputs_first_;
+    }
+    return ok();
+}
+
+void ClientHost::acknowledge_inputs(u32 sequence) noexcept {
+    while (!inputs_.empty() && inputs_first_ <= sequence) {
+        for (usize index = 1; index < inputs_.size(); ++index) {
+            inputs_[index - 1] = inputs_[index];
+        }
+        inputs_.pop_back();
+        ++inputs_first_;
+    }
+    if (inputs_.empty() && inputs_first_ <= sequence) {
+        inputs_first_ = sequence + 1;
+    }
+}
+
+void ClientHost::send_inputs() noexcept {
+    if (inputs_.empty()) {
+        return;
+    }
+    if (encode_inputs(inputs_first_, inputs_.span(), message_)) {
+        (void)transport_->send(server_, session_channel::kInputs, DeliveryMode::Unreliable,
+                               message_.span());
+    }
+}
+
+bool ClientHost::poll_event(Array<u8>& out) noexcept {
+    out.clear();
+    if (event_read_ + 4 > events_.size()) {
+        return false;
+    }
+    u32 size = 0;
+    for (u32 byte = 0; byte < 4; ++byte) {
+        size |= static_cast<u32>(events_[event_read_ + byte]) << (byte * 8);
+    }
+    const usize first = event_read_ + 4;
+    (void)out.append(Span<const u8>(events_.data() + first, size));
+    event_read_ = first + size;
+    if (event_read_ == events_.size()) {
+        // Everything taken: start the queue again rather than let it grow for the session.
+        events_.clear();
+        event_read_ = 0;
+    }
+    return true;
+}
+
 void ClientHost::update(u64 now_us) noexcept {
+    now_us_ = now_us;
     transport_->advance_us(now_us);
     handle_events();
     Datagram datagram;
@@ -619,6 +781,7 @@ void ClientHost::update(u64 now_us) noexcept {
     if (phase_ == ClientPhase::Joined) {
         send_ack();
         send_commands();
+        send_inputs();
     }
     transport_->advance_us(now_us);
 }
@@ -655,8 +818,17 @@ void ClientHost::handle_control(SessionMessage type, Span<const u8> body) noexce
         if (cursor.u32_(slot) && cursor.u32_(generation) && cursor.u64_(server_tick_) &&
             cursor.u32_(rate)) {
             self_ = PeerId::make(slot, generation);
+            tick_rate_hz_ = rate;
             phase_ = ClientPhase::Joined;
         }
+        return;
+    }
+    if (type == SessionMessage::Event) {
+        if (body.size() > kMaxEventBytes) {
+            return;
+        }
+        put_u32(events_, static_cast<u32>(body.size()));
+        (void)events_.append(body);
         return;
     }
     if (type == SessionMessage::JoinRefused) {
@@ -681,6 +853,9 @@ void ClientHost::handle_snapshot(Span<const u8> body) noexcept {
     ++applied_;
     snapshot_bytes_ += body.size() + 1;
     ack_due_ = true;
+    if (config_.on_snapshot != nullptr) {
+        config_.on_snapshot(config_.on_snapshot_user, server_tick_, now_us_);
+    }
 }
 
 void ClientHost::handle_message(ChannelId channel, Span<const u8> bytes) noexcept {

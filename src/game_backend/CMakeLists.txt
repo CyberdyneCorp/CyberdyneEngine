@@ -85,6 +85,12 @@ if(CY_VFX)
 endif()
 add_subdirectory(decals)
 
+# ABI 1.19's online-play adapter, a module of its own because it links CyberNet, which
+# `-D CY_NETWORKING=OFF` removes; see netplay/CMakeLists.txt.
+if(CY_NETWORKING)
+    add_subdirectory(netplay)
+endif()
+
 # #29: `step_towards` is the one statement of a graph unit's arithmetic, and its Swift twin must agree
 # with it float for float. Swift does not contract; GCC (aarch64) and clang (macOS) fuse
 # `x += dx / distance * step` into a multiply-add, which moved the graph unit off its twin by an ULP
