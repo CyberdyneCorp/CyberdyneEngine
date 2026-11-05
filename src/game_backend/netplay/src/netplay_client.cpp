@@ -224,8 +224,8 @@ void NetplaySession::refresh_players() noexcept {
             }
         }
     });
-    std::sort(players_.begin(), players_.end(),
-              [](const NetPlayer& a, const NetPlayer& b) noexcept { return a.id < b.id; });
+    std::ranges::sort(players_,
+                      [](const NetPlayer& a, const NetPlayer& b) noexcept { return a.id < b.id; });
 }
 
 void NetplaySession::heard(u64 server_tick, u64 now_us) noexcept {

@@ -107,7 +107,7 @@ Status NetplaySession::spawn_avatar(NetPlayer& player, net::PeerId owner) noexce
     player.active = true;
     applied_[player.id] = Applied{};
     applied_[player.id].peer = owner;
-    Avatar* avatar = avatar_of(player.entity);
+    Avatar* avatar = writable_avatar(player.entity);
     avatar->player = player.id;
     avatar->flags = kAvatarActive;
     return ok();
@@ -152,8 +152,8 @@ void NetplaySession::admit(net::PeerId peer) noexcept {
         (void)world_.world->destroy(*entity);
         return;
     }
-    std::sort(players_.begin(), players_.end(),
-              [](const NetPlayer& a, const NetPlayer& b) noexcept { return a.id < b.id; });
+    std::ranges::sort(players_,
+                      [](const NetPlayer& a, const NetPlayer& b) noexcept { return a.id < b.id; });
 }
 
 void NetplaySession::release(net::PeerId peer) noexcept {
@@ -267,7 +267,7 @@ void NetplaySession::step_player(NetPlayer& player, NetInput input) noexcept {
 
 void NetplaySession::publish_avatars() noexcept {
     for (const NetPlayer& player : players_) {
-        Avatar* avatar = avatar_of(player.entity);
+        Avatar* avatar = writable_avatar(player.entity);
         const physics::CharacterController* controller =
             detail::controller_of(world_, player.entity);
         if (avatar == nullptr || controller == nullptr) {
@@ -292,7 +292,7 @@ void NetplaySession::publish_avatars() noexcept {
         next.teleports = applied.teleports;
         // Written only when something changed: the world's change version is what tells the
         // replicator an avatar standing still needs no bytes at all.
-        if (std::memcmp(&next, avatar, sizeof(Avatar)) != 0) {
+        if (!detail::same_avatar(next, *avatar)) {
             *avatar = next;
         }
     }

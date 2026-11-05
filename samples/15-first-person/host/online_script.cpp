@@ -6,6 +6,7 @@
 #include <cy/core/math/scalar.h>
 
 #include <cmath>
+#include <numbers>
 
 namespace sample::fps {
 namespace {
@@ -26,7 +27,7 @@ constexpr u64 kPullEvery = 12;
 constexpr u64 kStrafeFrames = 70;
 
 [[nodiscard]] f32 wrap(f32 angle) noexcept {
-    constexpr f32 kPi = 3.14159265F;
+    constexpr f32 kPi = std::numbers::pi_v<f32>;
     while (angle > kPi) {
         angle -= 2.0F * kPi;
     }
@@ -43,10 +44,14 @@ cy::Status OnlineScript::before_frame(u64 frame) noexcept {
 }
 
 cy::Status OnlineScript::hold(cy::input::Key key, bool down) noexcept {
-    const auto slot = static_cast<u32>(key == cy::input::Key::A   ? 0
-                                       : key == cy::input::Key::D ? 1
-                                       : key == cy::input::Key::W ? 2
-                                                                  : 3);
+    u32 slot = 3;
+    if (key == cy::input::Key::A) {
+        slot = 0;
+    } else if (key == cy::input::Key::D) {
+        slot = 1;
+    } else if (key == cy::input::Key::W) {
+        slot = 2;
+    }
     if (keys_[slot] == down) {
         return cy::ok();
     }

@@ -626,7 +626,8 @@ CY_TEST_CASE("netplay: eight players, and what a tick and a player cost") {
     match.connect();
     CY_REQUIRE_EQ(match.server().players().size(), cy::usize{8});
     const auto mover = [](u32 end, u64 tick, NetInput& input) {
-        input = ((tick / 60) + end) % 2 == 0 ? pace(tick) : walk(tick + end * 37);
+        input =
+            ((tick / 60) + end) % 2 == 0 ? pace(tick) : walk(tick + (static_cast<u64>(end) * 37U));
         return true;
     };
     const u64 bytes_down_before = match.session(1).stats().bytes_in;
@@ -637,7 +638,7 @@ CY_TEST_CASE("netplay: eight players, and what a tick and a player cost") {
         match.step(mover);
     }
     std::vector<f64> ticks = match.server_tick_us();
-    std::sort(ticks.begin(), ticks.end());
+    std::ranges::sort(ticks);
     f64 total = 0.0;
     for (const f64 us : ticks) {
         total += us;

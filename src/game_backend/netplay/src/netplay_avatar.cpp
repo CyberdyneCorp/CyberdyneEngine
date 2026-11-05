@@ -115,7 +115,7 @@ bool decode_input(const net::NetCommand& command, NetInput& out) noexcept {
     const f32 numbers[] = {out.velocity_x,   out.velocity_z,   out.jump_speed,
                            out.height,       out.aim_origin.x, out.aim_origin.y,
                            out.aim_origin.z, out.aim_yaw,      out.aim_pitch};
-    return std::all_of(std::begin(numbers), std::end(numbers), finite);
+    return std::ranges::all_of(numbers, finite);
 }
 
 // --- The character step -------------------------------------------------------------------------
@@ -130,7 +130,7 @@ physics::CharacterController* controller_of(const NetplayWorld& world,
 
 }  // namespace detail
 
-Status NetplaySession::make_character(ecs::Entity entity, Vec3 centre, f32 height) noexcept {
+Status NetplaySession::make_character(ecs::Entity entity, Vec3 centre, f32 height) const noexcept {
     CyCharacterDesc desc{};
     desc.struct_size = sizeof(desc);
     desc.flags = config_.avatar.push_bodies ? 0U : CY_CHARACTER_NO_PUSH;

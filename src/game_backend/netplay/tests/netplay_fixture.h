@@ -131,7 +131,7 @@ public:
     void start(const std::function<std::unique_ptr<net::DynamicComponent>(u32)>& fighter_of = {}) {
         const net::crypto::KeyPair keys = net::crypto::generate_key_pair(server_seed_.source());
         for (u32 index = 0; index <= clients_; ++index) {
-            auto end = std::make_unique<End>(seed_ * 1000 + index);
+            auto end = std::make_unique<End>((seed_ * 1000) + index);
             build_end(*end, index == 0 ? "server" : client_name(index),
                       fighter_of ? fighter_of(index) : fighter_type());
             if (index == 0) {

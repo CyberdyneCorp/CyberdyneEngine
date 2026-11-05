@@ -265,7 +265,7 @@ netplay::NetplayConfig NetplayAdapter::config_of(const CyNetSessionDesc& desc) c
     }
     config.spawn_count = std::min<u32>(desc.spawn_count, netplay::kMaxPlayers);
     for (u32 index = 0; index < config.spawn_count; ++index) {
-        config.spawns[index] = vec3(desc.spawns + (index * 3U));
+        config.spawns[index] = vec3(desc.spawns + (static_cast<usize>(index) * 3U));
     }
     config.platform = platform_;
     config.architecture = architecture_;
@@ -332,9 +332,12 @@ CyResult NetplayAdapter::status(CyNetStatus& out) const noexcept {
         return CY_RESULT_OK;
     }
     const netplay::NetStats stats = session_->stats();
-    out.role = session_->role() == NetRole::Server   ? CY_NET_ROLE_SERVER
-               : session_->role() == NetRole::Client ? CY_NET_ROLE_CLIENT
-                                                     : CY_NET_ROLE_OFFLINE;
+    out.role = CY_NET_ROLE_OFFLINE;
+    if (session_->role() == NetRole::Server) {
+        out.role = CY_NET_ROLE_SERVER;
+    } else if (session_->role() == NetRole::Client) {
+        out.role = CY_NET_ROLE_CLIENT;
+    }
     out.phase = phase_of(session_->phase());
     out.local_player = session_->local_player();
     out.players = stats.players;
@@ -391,7 +394,7 @@ CyResult NetplayAdapter::players(Span<CyNetPlayerInfo> out, u32& out_count) cons
         }
         ++out_count;
     }
-    out_count = out.size() == 0U ? out_count : std::min<u32>(out_count, out.size());
+    out_count = out.empty() ? out_count : std::min(out_count, static_cast<u32>(out.size()));
     return CY_RESULT_OK;
 }
 
@@ -404,7 +407,7 @@ CyResult NetplayAdapter::events(u64 first, Span<CyNetEvent> out, u32& out_count)
     if (Status listed = session_->events(first, found); !listed) {
         return result_of(listed);
     }
-    if (out.size() == 0U) {
+    if (out.empty()) {
         out_count = static_cast<u32>(found.size());
         return CY_RESULT_OK;
     }
@@ -464,9 +467,12 @@ CyResult NetplayAdapter::hitscan(const CyNetShot& shot, CyNetHit& out) noexcept 
     if (!result) {
         return abi::report(result.error());
     }
-    out.kind = result->kind == netplay::ShotResult::Kind::Player  ? CY_NET_HIT_PLAYER
-               : result->kind == netplay::ShotResult::Kind::World ? CY_NET_HIT_WORLD
-                                                                  : CY_NET_HIT_NOTHING;
+    out.kind = CY_NET_HIT_NOTHING;
+    if (result->kind == netplay::ShotResult::Kind::Player) {
+        out.kind = CY_NET_HIT_PLAYER;
+    } else if (result->kind == netplay::ShotResult::Kind::World) {
+        out.kind = CY_NET_HIT_WORLD;
+    }
     out.player = result->player;
     out.flags = result->refused ? CY_NET_HIT_REFUSED : 0U;
     out.entity = result->kind == netplay::ShotResult::Kind::Player

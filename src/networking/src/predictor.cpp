@@ -48,7 +48,7 @@ Expected<u64, Error> ClientPredictor::predict(const void* input) noexcept {
         if (Status sized = sequences_.resize(policy_.window_ticks); !sized) {
             return make_unexpected(sized.error());
         }
-        std::fill(sequences_.begin(), sequences_.end(), u64{0});
+        std::ranges::fill(sequences_, u64{0});
     }
     if (count_ >= policy_.window_ticks) {
         return fail(ErrorCode::OutOfRange,
@@ -150,9 +150,11 @@ ReconcileOutcome ClientPredictor::reconcile(u64 sequence, const void* authoritat
         ++report_.resynchronised;
         return outcome;
     }
-    outcome.error = model_.error == nullptr
-                        ? (std::memcmp(state_at(slot), authoritative, state_size_) == 0 ? 0U : 1U)
-                        : model_.error(model_.user, state_at(slot), authoritative);
+    if (model_.error != nullptr) {
+        outcome.error = model_.error(model_.user, state_at(slot), authoritative);
+    } else {
+        outcome.error = std::memcmp(state_at(slot), authoritative, state_size_) == 0 ? 0U : 1U;
+    }
     report_.largest_error = std::max(report_.largest_error, outcome.error);
     if (outcome.error <= policy_.tolerance) {
         outcome.verdict = ReconciliationVerdict::Matched;
@@ -168,7 +170,7 @@ ReconcileOutcome ClientPredictor::reconcile(u64 sequence, const void* authoritat
 }
 
 void ClientPredictor::reset() noexcept {
-    std::fill(sequences_.begin(), sequences_.end(), u64{0});
+    std::ranges::fill(sequences_, u64{0});
     count_ = 0;
     acknowledged_ = next_ - 1;
 }

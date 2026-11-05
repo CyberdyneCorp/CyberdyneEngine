@@ -222,11 +222,11 @@ void NetplaySession::leave() noexcept {
     server_.reset();
     client_.reset();
     replicator_.reset();
-    replica_.reset();
-    transport_.reset();
-    predictor_.reset();
-    interpolator_.reset();
-    history_.reset();
+    replica_ = nullptr;
+    transport_ = nullptr;
+    predictor_ = nullptr;
+    interpolator_ = nullptr;
+    history_ = nullptr;
     role_ = NetRole::Offline;
     local_player_ = 0;
     local_ready_ = false;
@@ -276,7 +276,7 @@ const NetPlayer* NetplaySession::player(u32 id) const noexcept {
     return nullptr;
 }
 
-Avatar* NetplaySession::avatar_of(ecs::Entity entity) noexcept {
+Avatar* NetplaySession::writable_avatar(ecs::Entity entity) const noexcept {
     return static_cast<Avatar*>(world_.world->get_mut(entity, avatar_));
 }
 
@@ -344,9 +344,9 @@ namespace {
     ray.origin[0] = static_cast<f64>(detail::proxy_units(origin.x));
     ray.origin[1] = static_cast<f64>(detail::proxy_units(origin.y));
     ray.origin[2] = static_cast<f64>(detail::proxy_units(origin.z));
-    ray.direction[0] = direction.x;
-    ray.direction[1] = direction.y;
-    ray.direction[2] = direction.z;
+    ray.direction[0] = static_cast<f64>(direction.x);
+    ray.direction[1] = static_cast<f64>(direction.y);
+    ray.direction[2] = static_cast<f64>(direction.z);
     ray.max_distance = static_cast<f64>(range) * detail::kProxyUnits;
     return ray;
 }
@@ -493,7 +493,7 @@ void put_event(const NetEvent& event, Array<u8>& out) noexcept {
     std::memcpy(at + 4, &event.from, 4);
     std::memcpy(at + 8, &event.to, 4);
     std::memcpy(at + 12, &event.tick, 8);
-    std::memcpy(at + 20, event.values, 4 * kEventValues);
+    std::memcpy(at + 20, event.values, sizeof(event.values));
 }
 
 }  // namespace
@@ -507,14 +507,12 @@ bool decode_event(Span<const u8> bytes, NetEvent& out) noexcept {
     std::memcpy(&out.from, at + 4, 4);
     std::memcpy(&out.to, at + 8, 4);
     std::memcpy(&out.tick, at + 12, 8);
-    std::memcpy(out.values, at + 20, 4 * kEventValues);
-    return std::all_of(std::begin(out.values), std::end(out.values),
-                       [](f32 value) noexcept { return std::isfinite(value); });
+    std::memcpy(out.values, at + 20, sizeof(out.values));
+    return std::ranges::all_of(out.values, [](f32 value) noexcept { return std::isfinite(value); });
 }
 
 Status NetplaySession::send_event(u32 type, u32 to, const f32 (&values)[kEventValues]) noexcept {
-    if (!std::all_of(std::begin(values), std::end(values),
-                     [](f32 value) noexcept { return std::isfinite(value); })) {
+    if (!std::ranges::all_of(values, [](f32 value) noexcept { return std::isfinite(value); })) {
         return fail(ErrorCode::InvalidArgument, "netplay: an event's values must be finite");
     }
     NetEvent event;
@@ -532,7 +530,7 @@ Status NetplaySession::send_event(u32 type, u32 to, const f32 (&values)[kEventVa
         command.tick = std::max<u64>(commands_.last(), client_->server_tick());
         command.type = kEventCommand;
         std::memcpy(command.payload, &type, 4);
-        std::memcpy(command.payload + 4, values, 4 * kEventValues);
+        std::memcpy(command.payload + 4, values, sizeof(values));
         command.payload_size = static_cast<u16>(4 + (4 * kEventValues));
         return client_->submit(command);
     }

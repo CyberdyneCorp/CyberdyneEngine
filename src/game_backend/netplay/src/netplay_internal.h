@@ -40,6 +40,17 @@ inline constexpr f64 kProxyUnits = 1e6;
     return proxy;
 }
 
+/// Field by field: the whole avatar, compared as its fields, not its bytes.
+[[nodiscard]] inline bool same_avatar(const Avatar& a, const Avatar& b) noexcept {
+    const auto same3 = [](const f32(&x)[3], const f32(&y)[3]) noexcept {
+        return x[0] == y[0] && x[1] == y[1] && x[2] == y[2];
+    };
+    return a.player == b.player && a.flags == b.flags && same3(a.position, b.position) &&
+           a.yaw == b.yaw && a.pitch == b.pitch && a.height == b.height &&
+           a.teleports == b.teleports && same3(a.velocity, b.velocity) && a.ground == b.ground &&
+           a.sequence == b.sequence;
+}
+
 [[nodiscard]] physics::CharacterController* controller_of(const NetplayWorld& world,
                                                           ecs::Entity entity) noexcept;
 
