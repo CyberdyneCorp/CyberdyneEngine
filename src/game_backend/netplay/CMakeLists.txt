@@ -15,6 +15,7 @@ cy_add_module(
         src/netplay_session.cpp
         src/netplay_server.cpp
         src/netplay_client.cpp
+        src/netplay_backend.cpp
     PUBLIC_INCLUDE_DIRS "${CMAKE_CURRENT_SOURCE_DIR}/include"
     PUBLIC_DEPENDENCIES cy::abi cy::game-backend cy::networking cy::servers-physics)
 

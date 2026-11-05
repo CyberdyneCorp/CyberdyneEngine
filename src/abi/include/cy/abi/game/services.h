@@ -64,6 +64,7 @@ class EffectsBackend;
 class DecalsBackend;
 class VideoBackend;
 class UserDataBackend;
+class NetworkBackend;
 
 // --- Phases --------------------------------------------------------------------------------------
 
@@ -132,6 +133,8 @@ struct GameServices {
     VideoBackend* video = nullptr;
     /// ABI 1.17: `user_data_*`. Null in a host that keeps no player files.
     UserDataBackend* user_data = nullptr;
+    /// ABI 1.19: `net_*`. Null in a host that plays offline or builds without networking.
+    NetworkBackend* network = nullptr;
     GameClock clock;
 };
 

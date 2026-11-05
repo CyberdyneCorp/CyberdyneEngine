@@ -898,6 +898,71 @@ public struct Engine: @unchecked Sendable {
     public func audioStreamState(stream: CyAudioStream, into: UnsafeMutablePointer<CyAudioStreamState>?) throws {
         try interface.audioStreamState(engine: raw, stream: stream, into: into)
     }
+
+    @inlinable
+    public func netLaunch(into: UnsafeMutablePointer<CyNetLaunch>?) throws {
+        try interface.netLaunch(engine: raw, into: into)
+    }
+
+    @inlinable
+    public func netReplicate(world: CyWorld, component: CyComponentTypeId, fields: UnsafePointer<CyNetField>?, count: UInt32) throws {
+        try interface.netReplicate(engine: raw, world: world, component: component, fields: fields, count: count)
+    }
+
+    @inlinable
+    public func netHost(desc: UnsafePointer<CyNetSessionDesc>?) throws {
+        try interface.netHost(engine: raw, desc: desc)
+    }
+
+    @inlinable
+    public func netJoin(desc: UnsafePointer<CyNetSessionDesc>?) throws {
+        try interface.netJoin(engine: raw, desc: desc)
+    }
+
+    @inlinable
+    public func netLeave() throws {
+        try interface.netLeave(engine: raw)
+    }
+
+    @inlinable
+    public func netStatus(into: UnsafeMutablePointer<CyNetStatus>?) throws {
+        try interface.netStatus(engine: raw, into: into)
+    }
+
+    @inlinable
+    public func netPlayers(into: UnsafeMutablePointer<CyNetPlayerInfo>?, capacity: UInt32, count: UnsafeMutablePointer<UInt32>?) throws {
+        try interface.netPlayers(engine: raw, into: into, capacity: capacity, count: count)
+    }
+
+    @inlinable
+    public func netSubmit(input: UnsafePointer<CyNetInput>?) throws {
+        try interface.netSubmit(engine: raw, input: input)
+    }
+
+    @inlinable
+    public func netInput(player: CyNetPlayer, into: UnsafeMutablePointer<CyNetInput>?) throws {
+        try interface.netInput(engine: raw, player: player, into: into)
+    }
+
+    @inlinable
+    public func netHitscan(shot: UnsafePointer<CyNetShot>?, into: UnsafeMutablePointer<CyNetHit>?) throws {
+        try interface.netHitscan(engine: raw, shot: shot, into: into)
+    }
+
+    @inlinable
+    public func netSend(event: UnsafePointer<CyNetEvent>?) throws {
+        try interface.netSend(engine: raw, event: event)
+    }
+
+    @inlinable
+    public func netEvents(first: UInt64, into: UnsafeMutablePointer<CyNetEvent>?, capacity: UInt32, count: UnsafeMutablePointer<UInt32>?) throws {
+        try interface.netEvents(engine: raw, first: first, into: into, capacity: capacity, count: count)
+    }
+
+    @inlinable
+    public func netControl(player: CyNetPlayer, control: UnsafePointer<CyNetControl>?) throws {
+        try interface.netControl(engine: raw, player: player, control: control)
+    }
 }
 
 public struct World: @unchecked Sendable {

@@ -1765,6 +1765,245 @@ pub struct CyAudioStreamState {
     pub underruns: u32,
 }
 
+/// `CyNetPlayer`, the ABI's alias for `uint32_t`.
+pub type CyNetPlayer = u32;
+
+/// `CyNetLaunch` — 112 bytes, 4-byte aligned.
+#[derive(Clone, Copy, Debug)]
+#[repr(C)]
+pub struct CyNetLaunch {
+    /// `uint32_t` at byte 0.
+    pub struct_size: u32,
+    /// `uint32_t` at byte 4.
+    pub request: u32,
+    /// `uint32_t` at byte 8.
+    pub max_players: u32,
+    /// `uint16_t` at byte 12.
+    pub port: u16,
+    /// `uint16_t` at byte 14.
+    pub reserved: u16,
+    /// `char[64]` at byte 16.
+    pub address: [::std::ffi::c_char; 64],
+    /// `uint8_t[32]` at byte 80.
+    pub server_key: [u8; 32],
+}
+
+/// `CyNetField` — 16 bytes, 8-byte aligned.
+#[derive(Clone, Copy, Debug)]
+#[repr(C)]
+pub struct CyNetField {
+    /// `uint32_t` at byte 0.
+    pub struct_size: u32,
+    /// `uint32_t` at byte 4.
+    pub audience: u32,
+    /// `const char*` at byte 8.
+    pub name: *const ::std::ffi::c_char,
+}
+
+/// `CyNetSessionDesc` — 104 bytes, 8-byte aligned.
+#[derive(Clone, Copy, Debug)]
+#[repr(C)]
+pub struct CyNetSessionDesc {
+    /// `uint32_t` at byte 0.
+    pub struct_size: u32,
+    /// `uint32_t` at byte 4.
+    pub max_players: u32,
+    /// `CyEntity` at byte 8.
+    pub avatar: CyEntity,
+    /// `float` at byte 16.
+    pub radius: f32,
+    /// `float` at byte 20.
+    pub height: f32,
+    /// `float` at byte 24.
+    pub min_height: f32,
+    /// `float` at byte 28.
+    pub eye_below_top: f32,
+    /// `uint32_t` at byte 32.
+    pub layer: u32,
+    /// `uint32_t` at byte 36.
+    pub mask: u32,
+    /// `float` at byte 40.
+    pub interpolation_delay: f32,
+    /// `float` at byte 44.
+    pub rewind_window: f32,
+    /// `const float*` at byte 48.
+    pub spawns: *const f32,
+    /// `uint32_t` at byte 56.
+    pub spawn_count: u32,
+    /// `uint16_t` at byte 60.
+    pub port: u16,
+    /// `uint16_t` at byte 62.
+    pub reserved: u16,
+    /// `const char*` at byte 64.
+    pub address: *const ::std::ffi::c_char,
+    /// `uint8_t[32]` at byte 72.
+    pub server_key: [u8; 32],
+}
+
+/// `CyNetStatus` — 120 bytes, 8-byte aligned.
+#[derive(Clone, Copy, Debug)]
+#[repr(C)]
+pub struct CyNetStatus {
+    /// `uint32_t` at byte 0.
+    pub struct_size: u32,
+    /// `uint32_t` at byte 4.
+    pub role: u32,
+    /// `uint32_t` at byte 8.
+    pub phase: u32,
+    /// `CyNetPlayer` at byte 12.
+    pub local_player: CyNetPlayer,
+    /// `uint32_t` at byte 16.
+    pub players: u32,
+    /// `uint32_t` at byte 20.
+    pub round_trip_ms: u32,
+    /// `uint32_t` at byte 24.
+    pub loss_per_mille: u32,
+    /// `uint32_t` at byte 28.
+    pub refusal: u32,
+    /// `uint64_t` at byte 32.
+    pub tick: u64,
+    /// `uint64_t` at byte 40.
+    pub bytes_in: u64,
+    /// `uint64_t` at byte 48.
+    pub bytes_out: u64,
+    /// `uint64_t` at byte 56.
+    pub predicted: u64,
+    /// `uint64_t` at byte 64.
+    pub corrected: u64,
+    /// `uint64_t` at byte 72.
+    pub replayed: u64,
+    /// `uint64_t` at byte 80.
+    pub shots_refused: u64,
+    /// `uint8_t[32]` at byte 88.
+    pub server_key: [u8; 32],
+}
+
+/// `CyNetPlayerInfo` — 48 bytes, 8-byte aligned.
+#[derive(Clone, Copy, Debug)]
+#[repr(C)]
+pub struct CyNetPlayerInfo {
+    /// `uint32_t` at byte 0.
+    pub struct_size: u32,
+    /// `CyNetPlayer` at byte 4.
+    pub player: CyNetPlayer,
+    /// `uint32_t` at byte 8.
+    pub flags: u32,
+    /// `uint32_t` at byte 12.
+    pub reserved: u32,
+    /// `CyEntity` at byte 16.
+    pub entity: CyEntity,
+    /// `float[3]` at byte 24.
+    pub position: [f32; 3],
+    /// `float` at byte 36.
+    pub yaw: f32,
+    /// `float` at byte 40.
+    pub pitch: f32,
+    /// `float` at byte 44.
+    pub height: f32,
+}
+
+/// `CyNetInput` — 64 bytes, 8-byte aligned.
+#[derive(Clone, Copy, Debug)]
+#[repr(C)]
+pub struct CyNetInput {
+    /// `uint32_t` at byte 0.
+    pub struct_size: u32,
+    /// `uint32_t` at byte 4.
+    pub buttons: u32,
+    /// `float[2]` at byte 8.
+    pub velocity: [f32; 2],
+    /// `float` at byte 16.
+    pub jump_speed: f32,
+    /// `float` at byte 20.
+    pub height: f32,
+    /// `float[3]` at byte 24.
+    pub aim_origin: [f32; 3],
+    /// `float[3]` at byte 36.
+    pub aim_direction: [f32; 3],
+    /// `uint32_t` at byte 48.
+    pub sequence: u32,
+    /// `uint32_t` at byte 52.
+    pub reserved: u32,
+    /// `uint64_t` at byte 56.
+    pub tick: u64,
+}
+
+/// `CyNetShot` — 24 bytes, 4-byte aligned.
+#[derive(Clone, Copy, Debug)]
+#[repr(C)]
+pub struct CyNetShot {
+    /// `uint32_t` at byte 0.
+    pub struct_size: u32,
+    /// `CyNetPlayer` at byte 4.
+    pub player: CyNetPlayer,
+    /// `float` at byte 8.
+    pub range: f32,
+    /// `uint32_t` at byte 12.
+    pub layer: u32,
+    /// `uint32_t` at byte 16.
+    pub mask: u32,
+    /// `uint32_t` at byte 20.
+    pub reserved: u32,
+}
+
+/// `CyNetHit` — 56 bytes, 8-byte aligned.
+#[derive(Clone, Copy, Debug)]
+#[repr(C)]
+pub struct CyNetHit {
+    /// `uint32_t` at byte 0.
+    pub struct_size: u32,
+    /// `uint32_t` at byte 4.
+    pub kind: u32,
+    /// `CyNetPlayer` at byte 8.
+    pub player: CyNetPlayer,
+    /// `uint32_t` at byte 12.
+    pub flags: u32,
+    /// `CyEntity` at byte 16.
+    pub entity: CyEntity,
+    /// `float[3]` at byte 24.
+    pub point: [f32; 3],
+    /// `float[3]` at byte 36.
+    pub normal: [f32; 3],
+    /// `float` at byte 48.
+    pub distance: f32,
+    /// `uint32_t` at byte 52.
+    pub reserved: u32,
+}
+
+/// `CyNetEvent` — 64 bytes, 8-byte aligned.
+#[derive(Clone, Copy, Debug)]
+#[repr(C)]
+pub struct CyNetEvent {
+    /// `uint32_t` at byte 0.
+    pub struct_size: u32,
+    /// `uint32_t` at byte 4.
+    pub r#type: u32,
+    /// `CyNetPlayer` at byte 8.
+    pub from: CyNetPlayer,
+    /// `CyNetPlayer` at byte 12.
+    pub to: CyNetPlayer,
+    /// `float[8]` at byte 16.
+    pub values: [f32; 8],
+    /// `uint64_t` at byte 48.
+    pub number: u64,
+    /// `uint64_t` at byte 56.
+    pub tick: u64,
+}
+
+/// `CyNetControl` — 24 bytes, 4-byte aligned.
+#[derive(Clone, Copy, Debug)]
+#[repr(C)]
+pub struct CyNetControl {
+    /// `uint32_t` at byte 0.
+    pub struct_size: u32,
+    /// `uint32_t` at byte 4.
+    pub flags: u32,
+    /// `float[3]` at byte 8.
+    pub feet: [f32; 3],
+    /// `uint32_t` at byte 20.
+    pub reserved: u32,
+}
+
 /// `CyInterfaceHeader` — 16 bytes, 4-byte aligned.
 #[derive(Clone, Copy, Debug)]
 #[repr(C)]
@@ -1779,7 +2018,7 @@ pub struct CyInterfaceHeader {
     pub table_size: u32,
 }
 
-/// `CyInterface` — 1768 bytes, 8-byte aligned.
+/// `CyInterface` — 1872 bytes, 8-byte aligned.
 #[derive(Clone, Copy, Debug)]
 #[repr(C)]
 pub struct CyInterface {
@@ -2472,6 +2711,37 @@ pub struct CyInterface {
     /// `CyResult(*)(CyEngine, CyAudioStream, CyAudioStreamState*)` at byte 1760.
     pub audio_stream_state:
         Option<unsafe extern "C" fn(CyEngine, CyAudioStream, *mut CyAudioStreamState) -> i32>,
+    /// `CyResult(*)(CyEngine, CyNetLaunch*)` at byte 1768.
+    pub net_launch: Option<unsafe extern "C" fn(CyEngine, *mut CyNetLaunch) -> i32>,
+    /// `CyResult(*)(CyEngine, CyWorld, CyComponentTypeId, const CyNetField*, uint32_t)` at byte 1776.
+    pub net_replicate: Option<
+        unsafe extern "C" fn(CyEngine, CyWorld, CyComponentTypeId, *const CyNetField, u32) -> i32,
+    >,
+    /// `CyResult(*)(CyEngine, const CyNetSessionDesc*)` at byte 1784.
+    pub net_host: Option<unsafe extern "C" fn(CyEngine, *const CyNetSessionDesc) -> i32>,
+    /// `CyResult(*)(CyEngine, const CyNetSessionDesc*)` at byte 1792.
+    pub net_join: Option<unsafe extern "C" fn(CyEngine, *const CyNetSessionDesc) -> i32>,
+    /// `CyResult(*)(CyEngine)` at byte 1800.
+    pub net_leave: Option<unsafe extern "C" fn(CyEngine) -> i32>,
+    /// `CyResult(*)(CyEngine, CyNetStatus*)` at byte 1808.
+    pub net_status: Option<unsafe extern "C" fn(CyEngine, *mut CyNetStatus) -> i32>,
+    /// `CyResult(*)(CyEngine, CyNetPlayerInfo*, uint32_t, uint32_t*)` at byte 1816.
+    pub net_players:
+        Option<unsafe extern "C" fn(CyEngine, *mut CyNetPlayerInfo, u32, *mut u32) -> i32>,
+    /// `CyResult(*)(CyEngine, const CyNetInput*)` at byte 1824.
+    pub net_submit: Option<unsafe extern "C" fn(CyEngine, *const CyNetInput) -> i32>,
+    /// `CyResult(*)(CyEngine, CyNetPlayer, CyNetInput*)` at byte 1832.
+    pub net_input: Option<unsafe extern "C" fn(CyEngine, CyNetPlayer, *mut CyNetInput) -> i32>,
+    /// `CyResult(*)(CyEngine, const CyNetShot*, CyNetHit*)` at byte 1840.
+    pub net_hitscan: Option<unsafe extern "C" fn(CyEngine, *const CyNetShot, *mut CyNetHit) -> i32>,
+    /// `CyResult(*)(CyEngine, const CyNetEvent*)` at byte 1848.
+    pub net_send: Option<unsafe extern "C" fn(CyEngine, *const CyNetEvent) -> i32>,
+    /// `CyResult(*)(CyEngine, uint64_t, CyNetEvent*, uint32_t, uint32_t*)` at byte 1856.
+    pub net_events:
+        Option<unsafe extern "C" fn(CyEngine, u64, *mut CyNetEvent, u32, *mut u32) -> i32>,
+    /// `CyResult(*)(CyEngine, CyNetPlayer, const CyNetControl*)` at byte 1864.
+    pub net_control:
+        Option<unsafe extern "C" fn(CyEngine, CyNetPlayer, *const CyNetControl) -> i32>,
 }
 
 /// `CyModuleInit` — 40 bytes, 8-byte aligned.
@@ -2733,5 +3003,18 @@ impl CyInterface {
         audio_stream_seek: None,
         audio_stream_set_volume: None,
         audio_stream_state: None,
+        net_launch: None,
+        net_replicate: None,
+        net_host: None,
+        net_join: None,
+        net_leave: None,
+        net_status: None,
+        net_players: None,
+        net_submit: None,
+        net_input: None,
+        net_hitscan: None,
+        net_send: None,
+        net_events: None,
+        net_control: None,
     };
 }

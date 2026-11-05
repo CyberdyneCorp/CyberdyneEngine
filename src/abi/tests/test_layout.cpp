@@ -632,3 +632,36 @@ CY_TEST_CASE("the 1.18 structs have the offsets the description generator comput
     CY_CHECK_EQ(offsetof(CyAudioStreamState, gain), 24U);
     CY_CHECK_EQ(offsetof(CyAudioStreamState, underruns), 28U);
 }
+
+CY_TEST_CASE("the 1.19 structs have the offsets the description generator computes") {
+    CY_CHECK_EQ(sizeof(CyNetLaunch), 112U);
+    CY_CHECK_EQ(offsetof(CyNetLaunch, port), 12U);
+    CY_CHECK_EQ(offsetof(CyNetLaunch, address), 16U);
+    CY_CHECK_EQ(offsetof(CyNetLaunch, server_key), 80U);
+    CY_CHECK_EQ(sizeof(CyNetField), 16U);
+    CY_CHECK_EQ(offsetof(CyNetField, name), 8U);
+    CY_CHECK_EQ(sizeof(CyNetSessionDesc), 104U);
+    CY_CHECK_EQ(offsetof(CyNetSessionDesc, avatar), 8U);
+    CY_CHECK_EQ(offsetof(CyNetSessionDesc, interpolation_delay), 40U);
+    CY_CHECK_EQ(offsetof(CyNetSessionDesc, spawns), 48U);
+    CY_CHECK_EQ(offsetof(CyNetSessionDesc, port), 60U);
+    CY_CHECK_EQ(offsetof(CyNetSessionDesc, address), 64U);
+    CY_CHECK_EQ(offsetof(CyNetSessionDesc, server_key), 72U);
+    CY_CHECK_EQ(sizeof(CyNetStatus), 120U);
+    CY_CHECK_EQ(offsetof(CyNetStatus, tick), 32U);
+    CY_CHECK_EQ(offsetof(CyNetStatus, server_key), 88U);
+    CY_CHECK_EQ(sizeof(CyNetPlayerInfo), 48U);
+    CY_CHECK_EQ(offsetof(CyNetPlayerInfo, entity), 16U);
+    CY_CHECK_EQ(offsetof(CyNetPlayerInfo, height), 44U);
+    CY_CHECK_EQ(sizeof(CyNetInput), 64U);
+    CY_CHECK_EQ(offsetof(CyNetInput, aim_direction), 36U);
+    CY_CHECK_EQ(offsetof(CyNetInput, tick), 56U);
+    CY_CHECK_EQ(sizeof(CyNetShot), 24U);
+    CY_CHECK_EQ(sizeof(CyNetHit), 56U);
+    CY_CHECK_EQ(offsetof(CyNetHit, entity), 16U);
+    CY_CHECK_EQ(offsetof(CyNetHit, distance), 48U);
+    CY_CHECK_EQ(sizeof(CyNetEvent), 64U);
+    CY_CHECK_EQ(offsetof(CyNetEvent, number), 48U);
+    CY_CHECK_EQ(sizeof(CyNetControl), 24U);
+    CY_CHECK_EQ(offsetof(CyNetControl, feet), 8U);
+}

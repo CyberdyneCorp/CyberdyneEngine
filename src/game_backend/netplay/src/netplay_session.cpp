@@ -175,7 +175,28 @@ net::CompatibilityScope NetplaySession::scope() const noexcept {
     out.platform = config_.platform;
     out.architecture = config_.architecture;
     out.build_id = config_.build_id;
-    out.schema_set_hash = schemas_.identity();
+    // WHAT BOTH ENDS MUST AGREE ON, beyond the components: the tick, the snapshot rate and every
+    // player's capsule. A client stepping another capsule predicts what the server never does, so
+    // a difference refuses the join exactly as another schema set does.
+    u64 hash = schemas_.identity();
+    const auto fold = [&hash](u64 value) noexcept {
+        for (u32 byte = 0; byte < 8; ++byte) {
+            hash = (hash ^ ((value >> (byte * 8U)) & 0xFFU)) * 0x0000'0100'0000'01B3ULL;
+        }
+    };
+    const auto bits = [](f32 value) noexcept {
+        u32 raw = 0;
+        std::memcpy(&raw, &value, sizeof(raw));
+        return static_cast<u64>(raw);
+    };
+    fold(config_.tick_rate_hz);
+    fold(config_.snapshot_interval_ticks);
+    fold(bits(config_.avatar.radius));
+    fold(bits(config_.avatar.height));
+    fold(bits(config_.avatar.minimum_height));
+    fold(config_.avatar.layer);
+    fold(config_.avatar.mask);
+    out.schema_set_hash = hash;
     return out;
 }
 

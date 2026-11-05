@@ -1,7 +1,7 @@
 {
   "abi": {
     "major": 1,
-    "minor": 18,
+    "minor": 19,
     "patch": 0
   },
   "functions": [
@@ -1122,10 +1122,75 @@
         "index": 219,
         "name": "audio_stream_state",
         "type": "CyResult(*)(CyEngine, CyAudioStream, CyAudioStreamState*)"
+      },
+      {
+        "index": 220,
+        "name": "net_launch",
+        "type": "CyResult(*)(CyEngine, CyNetLaunch*)"
+      },
+      {
+        "index": 221,
+        "name": "net_replicate",
+        "type": "CyResult(*)(CyEngine, CyWorld, CyComponentTypeId, const CyNetField*, uint32_t)"
+      },
+      {
+        "index": 222,
+        "name": "net_host",
+        "type": "CyResult(*)(CyEngine, const CyNetSessionDesc*)"
+      },
+      {
+        "index": 223,
+        "name": "net_join",
+        "type": "CyResult(*)(CyEngine, const CyNetSessionDesc*)"
+      },
+      {
+        "index": 224,
+        "name": "net_leave",
+        "type": "CyResult(*)(CyEngine)"
+      },
+      {
+        "index": 225,
+        "name": "net_status",
+        "type": "CyResult(*)(CyEngine, CyNetStatus*)"
+      },
+      {
+        "index": 226,
+        "name": "net_players",
+        "type": "CyResult(*)(CyEngine, CyNetPlayerInfo*, uint32_t, uint32_t*)"
+      },
+      {
+        "index": 227,
+        "name": "net_submit",
+        "type": "CyResult(*)(CyEngine, const CyNetInput*)"
+      },
+      {
+        "index": 228,
+        "name": "net_input",
+        "type": "CyResult(*)(CyEngine, CyNetPlayer, CyNetInput*)"
+      },
+      {
+        "index": 229,
+        "name": "net_hitscan",
+        "type": "CyResult(*)(CyEngine, const CyNetShot*, CyNetHit*)"
+      },
+      {
+        "index": 230,
+        "name": "net_send",
+        "type": "CyResult(*)(CyEngine, const CyNetEvent*)"
+      },
+      {
+        "index": 231,
+        "name": "net_events",
+        "type": "CyResult(*)(CyEngine, uint64_t, CyNetEvent*, uint32_t, uint32_t*)"
+      },
+      {
+        "index": 232,
+        "name": "net_control",
+        "type": "CyResult(*)(CyEngine, CyNetPlayer, const CyNetControl*)"
       }
     ],
     "name": "CyInterface",
-    "size": 1768
+    "size": 1872
   },
   "types": [
     {
@@ -7212,6 +7277,707 @@
       "size": 32
     },
     {
+      "kind": "alias",
+      "name": "CyNetPlayer",
+      "underlying": "uint32_t"
+    },
+    {
+      "alignment": 4,
+      "kind": "struct",
+      "members": [
+        {
+          "alignment": 4,
+          "name": "struct_size",
+          "offset": 0,
+          "size": 4,
+          "type": "uint32_t"
+        },
+        {
+          "alignment": 4,
+          "name": "request",
+          "offset": 4,
+          "size": 4,
+          "type": "uint32_t"
+        },
+        {
+          "alignment": 4,
+          "name": "max_players",
+          "offset": 8,
+          "size": 4,
+          "type": "uint32_t"
+        },
+        {
+          "alignment": 2,
+          "name": "port",
+          "offset": 12,
+          "size": 2,
+          "type": "uint16_t"
+        },
+        {
+          "alignment": 2,
+          "name": "reserved",
+          "offset": 14,
+          "size": 2,
+          "type": "uint16_t"
+        },
+        {
+          "alignment": 1,
+          "name": "address",
+          "offset": 16,
+          "size": 64,
+          "type": "char[64]"
+        },
+        {
+          "alignment": 1,
+          "name": "server_key",
+          "offset": 80,
+          "size": 32,
+          "type": "uint8_t[32]"
+        }
+      ],
+      "name": "CyNetLaunch",
+      "size": 112
+    },
+    {
+      "alignment": 8,
+      "kind": "struct",
+      "members": [
+        {
+          "alignment": 4,
+          "name": "struct_size",
+          "offset": 0,
+          "size": 4,
+          "type": "uint32_t"
+        },
+        {
+          "alignment": 4,
+          "name": "audience",
+          "offset": 4,
+          "size": 4,
+          "type": "uint32_t"
+        },
+        {
+          "alignment": 8,
+          "name": "name",
+          "offset": 8,
+          "size": 8,
+          "type": "const char*"
+        }
+      ],
+      "name": "CyNetField",
+      "size": 16
+    },
+    {
+      "alignment": 8,
+      "kind": "struct",
+      "members": [
+        {
+          "alignment": 4,
+          "name": "struct_size",
+          "offset": 0,
+          "size": 4,
+          "type": "uint32_t"
+        },
+        {
+          "alignment": 4,
+          "name": "max_players",
+          "offset": 4,
+          "size": 4,
+          "type": "uint32_t"
+        },
+        {
+          "alignment": 8,
+          "name": "avatar",
+          "offset": 8,
+          "size": 8,
+          "type": "CyEntity"
+        },
+        {
+          "alignment": 4,
+          "name": "radius",
+          "offset": 16,
+          "size": 4,
+          "type": "float"
+        },
+        {
+          "alignment": 4,
+          "name": "height",
+          "offset": 20,
+          "size": 4,
+          "type": "float"
+        },
+        {
+          "alignment": 4,
+          "name": "min_height",
+          "offset": 24,
+          "size": 4,
+          "type": "float"
+        },
+        {
+          "alignment": 4,
+          "name": "eye_below_top",
+          "offset": 28,
+          "size": 4,
+          "type": "float"
+        },
+        {
+          "alignment": 4,
+          "name": "layer",
+          "offset": 32,
+          "size": 4,
+          "type": "uint32_t"
+        },
+        {
+          "alignment": 4,
+          "name": "mask",
+          "offset": 36,
+          "size": 4,
+          "type": "uint32_t"
+        },
+        {
+          "alignment": 4,
+          "name": "interpolation_delay",
+          "offset": 40,
+          "size": 4,
+          "type": "float"
+        },
+        {
+          "alignment": 4,
+          "name": "rewind_window",
+          "offset": 44,
+          "size": 4,
+          "type": "float"
+        },
+        {
+          "alignment": 8,
+          "name": "spawns",
+          "offset": 48,
+          "size": 8,
+          "type": "const float*"
+        },
+        {
+          "alignment": 4,
+          "name": "spawn_count",
+          "offset": 56,
+          "size": 4,
+          "type": "uint32_t"
+        },
+        {
+          "alignment": 2,
+          "name": "port",
+          "offset": 60,
+          "size": 2,
+          "type": "uint16_t"
+        },
+        {
+          "alignment": 2,
+          "name": "reserved",
+          "offset": 62,
+          "size": 2,
+          "type": "uint16_t"
+        },
+        {
+          "alignment": 8,
+          "name": "address",
+          "offset": 64,
+          "size": 8,
+          "type": "const char*"
+        },
+        {
+          "alignment": 1,
+          "name": "server_key",
+          "offset": 72,
+          "size": 32,
+          "type": "uint8_t[32]"
+        }
+      ],
+      "name": "CyNetSessionDesc",
+      "size": 104
+    },
+    {
+      "alignment": 8,
+      "kind": "struct",
+      "members": [
+        {
+          "alignment": 4,
+          "name": "struct_size",
+          "offset": 0,
+          "size": 4,
+          "type": "uint32_t"
+        },
+        {
+          "alignment": 4,
+          "name": "role",
+          "offset": 4,
+          "size": 4,
+          "type": "uint32_t"
+        },
+        {
+          "alignment": 4,
+          "name": "phase",
+          "offset": 8,
+          "size": 4,
+          "type": "uint32_t"
+        },
+        {
+          "alignment": 4,
+          "name": "local_player",
+          "offset": 12,
+          "size": 4,
+          "type": "CyNetPlayer"
+        },
+        {
+          "alignment": 4,
+          "name": "players",
+          "offset": 16,
+          "size": 4,
+          "type": "uint32_t"
+        },
+        {
+          "alignment": 4,
+          "name": "round_trip_ms",
+          "offset": 20,
+          "size": 4,
+          "type": "uint32_t"
+        },
+        {
+          "alignment": 4,
+          "name": "loss_per_mille",
+          "offset": 24,
+          "size": 4,
+          "type": "uint32_t"
+        },
+        {
+          "alignment": 4,
+          "name": "refusal",
+          "offset": 28,
+          "size": 4,
+          "type": "uint32_t"
+        },
+        {
+          "alignment": 8,
+          "name": "tick",
+          "offset": 32,
+          "size": 8,
+          "type": "uint64_t"
+        },
+        {
+          "alignment": 8,
+          "name": "bytes_in",
+          "offset": 40,
+          "size": 8,
+          "type": "uint64_t"
+        },
+        {
+          "alignment": 8,
+          "name": "bytes_out",
+          "offset": 48,
+          "size": 8,
+          "type": "uint64_t"
+        },
+        {
+          "alignment": 8,
+          "name": "predicted",
+          "offset": 56,
+          "size": 8,
+          "type": "uint64_t"
+        },
+        {
+          "alignment": 8,
+          "name": "corrected",
+          "offset": 64,
+          "size": 8,
+          "type": "uint64_t"
+        },
+        {
+          "alignment": 8,
+          "name": "replayed",
+          "offset": 72,
+          "size": 8,
+          "type": "uint64_t"
+        },
+        {
+          "alignment": 8,
+          "name": "shots_refused",
+          "offset": 80,
+          "size": 8,
+          "type": "uint64_t"
+        },
+        {
+          "alignment": 1,
+          "name": "server_key",
+          "offset": 88,
+          "size": 32,
+          "type": "uint8_t[32]"
+        }
+      ],
+      "name": "CyNetStatus",
+      "size": 120
+    },
+    {
+      "alignment": 8,
+      "kind": "struct",
+      "members": [
+        {
+          "alignment": 4,
+          "name": "struct_size",
+          "offset": 0,
+          "size": 4,
+          "type": "uint32_t"
+        },
+        {
+          "alignment": 4,
+          "name": "player",
+          "offset": 4,
+          "size": 4,
+          "type": "CyNetPlayer"
+        },
+        {
+          "alignment": 4,
+          "name": "flags",
+          "offset": 8,
+          "size": 4,
+          "type": "uint32_t"
+        },
+        {
+          "alignment": 4,
+          "name": "reserved",
+          "offset": 12,
+          "size": 4,
+          "type": "uint32_t"
+        },
+        {
+          "alignment": 8,
+          "name": "entity",
+          "offset": 16,
+          "size": 8,
+          "type": "CyEntity"
+        },
+        {
+          "alignment": 4,
+          "name": "position",
+          "offset": 24,
+          "size": 12,
+          "type": "float[3]"
+        },
+        {
+          "alignment": 4,
+          "name": "yaw",
+          "offset": 36,
+          "size": 4,
+          "type": "float"
+        },
+        {
+          "alignment": 4,
+          "name": "pitch",
+          "offset": 40,
+          "size": 4,
+          "type": "float"
+        },
+        {
+          "alignment": 4,
+          "name": "height",
+          "offset": 44,
+          "size": 4,
+          "type": "float"
+        }
+      ],
+      "name": "CyNetPlayerInfo",
+      "size": 48
+    },
+    {
+      "alignment": 8,
+      "kind": "struct",
+      "members": [
+        {
+          "alignment": 4,
+          "name": "struct_size",
+          "offset": 0,
+          "size": 4,
+          "type": "uint32_t"
+        },
+        {
+          "alignment": 4,
+          "name": "buttons",
+          "offset": 4,
+          "size": 4,
+          "type": "uint32_t"
+        },
+        {
+          "alignment": 4,
+          "name": "velocity",
+          "offset": 8,
+          "size": 8,
+          "type": "float[2]"
+        },
+        {
+          "alignment": 4,
+          "name": "jump_speed",
+          "offset": 16,
+          "size": 4,
+          "type": "float"
+        },
+        {
+          "alignment": 4,
+          "name": "height",
+          "offset": 20,
+          "size": 4,
+          "type": "float"
+        },
+        {
+          "alignment": 4,
+          "name": "aim_origin",
+          "offset": 24,
+          "size": 12,
+          "type": "float[3]"
+        },
+        {
+          "alignment": 4,
+          "name": "aim_direction",
+          "offset": 36,
+          "size": 12,
+          "type": "float[3]"
+        },
+        {
+          "alignment": 4,
+          "name": "sequence",
+          "offset": 48,
+          "size": 4,
+          "type": "uint32_t"
+        },
+        {
+          "alignment": 4,
+          "name": "reserved",
+          "offset": 52,
+          "size": 4,
+          "type": "uint32_t"
+        },
+        {
+          "alignment": 8,
+          "name": "tick",
+          "offset": 56,
+          "size": 8,
+          "type": "uint64_t"
+        }
+      ],
+      "name": "CyNetInput",
+      "size": 64
+    },
+    {
+      "alignment": 4,
+      "kind": "struct",
+      "members": [
+        {
+          "alignment": 4,
+          "name": "struct_size",
+          "offset": 0,
+          "size": 4,
+          "type": "uint32_t"
+        },
+        {
+          "alignment": 4,
+          "name": "player",
+          "offset": 4,
+          "size": 4,
+          "type": "CyNetPlayer"
+        },
+        {
+          "alignment": 4,
+          "name": "range",
+          "offset": 8,
+          "size": 4,
+          "type": "float"
+        },
+        {
+          "alignment": 4,
+          "name": "layer",
+          "offset": 12,
+          "size": 4,
+          "type": "uint32_t"
+        },
+        {
+          "alignment": 4,
+          "name": "mask",
+          "offset": 16,
+          "size": 4,
+          "type": "uint32_t"
+        },
+        {
+          "alignment": 4,
+          "name": "reserved",
+          "offset": 20,
+          "size": 4,
+          "type": "uint32_t"
+        }
+      ],
+      "name": "CyNetShot",
+      "size": 24
+    },
+    {
+      "alignment": 8,
+      "kind": "struct",
+      "members": [
+        {
+          "alignment": 4,
+          "name": "struct_size",
+          "offset": 0,
+          "size": 4,
+          "type": "uint32_t"
+        },
+        {
+          "alignment": 4,
+          "name": "kind",
+          "offset": 4,
+          "size": 4,
+          "type": "uint32_t"
+        },
+        {
+          "alignment": 4,
+          "name": "player",
+          "offset": 8,
+          "size": 4,
+          "type": "CyNetPlayer"
+        },
+        {
+          "alignment": 4,
+          "name": "flags",
+          "offset": 12,
+          "size": 4,
+          "type": "uint32_t"
+        },
+        {
+          "alignment": 8,
+          "name": "entity",
+          "offset": 16,
+          "size": 8,
+          "type": "CyEntity"
+        },
+        {
+          "alignment": 4,
+          "name": "point",
+          "offset": 24,
+          "size": 12,
+          "type": "float[3]"
+        },
+        {
+          "alignment": 4,
+          "name": "normal",
+          "offset": 36,
+          "size": 12,
+          "type": "float[3]"
+        },
+        {
+          "alignment": 4,
+          "name": "distance",
+          "offset": 48,
+          "size": 4,
+          "type": "float"
+        },
+        {
+          "alignment": 4,
+          "name": "reserved",
+          "offset": 52,
+          "size": 4,
+          "type": "uint32_t"
+        }
+      ],
+      "name": "CyNetHit",
+      "size": 56
+    },
+    {
+      "alignment": 8,
+      "kind": "struct",
+      "members": [
+        {
+          "alignment": 4,
+          "name": "struct_size",
+          "offset": 0,
+          "size": 4,
+          "type": "uint32_t"
+        },
+        {
+          "alignment": 4,
+          "name": "type",
+          "offset": 4,
+          "size": 4,
+          "type": "uint32_t"
+        },
+        {
+          "alignment": 4,
+          "name": "from",
+          "offset": 8,
+          "size": 4,
+          "type": "CyNetPlayer"
+        },
+        {
+          "alignment": 4,
+          "name": "to",
+          "offset": 12,
+          "size": 4,
+          "type": "CyNetPlayer"
+        },
+        {
+          "alignment": 4,
+          "name": "values",
+          "offset": 16,
+          "size": 32,
+          "type": "float[8]"
+        },
+        {
+          "alignment": 8,
+          "name": "number",
+          "offset": 48,
+          "size": 8,
+          "type": "uint64_t"
+        },
+        {
+          "alignment": 8,
+          "name": "tick",
+          "offset": 56,
+          "size": 8,
+          "type": "uint64_t"
+        }
+      ],
+      "name": "CyNetEvent",
+      "size": 64
+    },
+    {
+      "alignment": 4,
+      "kind": "struct",
+      "members": [
+        {
+          "alignment": 4,
+          "name": "struct_size",
+          "offset": 0,
+          "size": 4,
+          "type": "uint32_t"
+        },
+        {
+          "alignment": 4,
+          "name": "flags",
+          "offset": 4,
+          "size": 4,
+          "type": "uint32_t"
+        },
+        {
+          "alignment": 4,
+          "name": "feet",
+          "offset": 8,
+          "size": 12,
+          "type": "float[3]"
+        },
+        {
+          "alignment": 4,
+          "name": "reserved",
+          "offset": 20,
+          "size": 4,
+          "type": "uint32_t"
+        }
+      ],
+      "name": "CyNetControl",
+      "size": 24
+    },
+    {
       "alignment": 4,
       "kind": "struct",
       "members": [
@@ -8790,10 +9556,101 @@
           "offset": 1760,
           "size": 8,
           "type": "CyResult(*)(CyEngine, CyAudioStream, CyAudioStreamState*)"
+        },
+        {
+          "alignment": 8,
+          "name": "net_launch",
+          "offset": 1768,
+          "size": 8,
+          "type": "CyResult(*)(CyEngine, CyNetLaunch*)"
+        },
+        {
+          "alignment": 8,
+          "name": "net_replicate",
+          "offset": 1776,
+          "size": 8,
+          "type": "CyResult(*)(CyEngine, CyWorld, CyComponentTypeId, const CyNetField*, uint32_t)"
+        },
+        {
+          "alignment": 8,
+          "name": "net_host",
+          "offset": 1784,
+          "size": 8,
+          "type": "CyResult(*)(CyEngine, const CyNetSessionDesc*)"
+        },
+        {
+          "alignment": 8,
+          "name": "net_join",
+          "offset": 1792,
+          "size": 8,
+          "type": "CyResult(*)(CyEngine, const CyNetSessionDesc*)"
+        },
+        {
+          "alignment": 8,
+          "name": "net_leave",
+          "offset": 1800,
+          "size": 8,
+          "type": "CyResult(*)(CyEngine)"
+        },
+        {
+          "alignment": 8,
+          "name": "net_status",
+          "offset": 1808,
+          "size": 8,
+          "type": "CyResult(*)(CyEngine, CyNetStatus*)"
+        },
+        {
+          "alignment": 8,
+          "name": "net_players",
+          "offset": 1816,
+          "size": 8,
+          "type": "CyResult(*)(CyEngine, CyNetPlayerInfo*, uint32_t, uint32_t*)"
+        },
+        {
+          "alignment": 8,
+          "name": "net_submit",
+          "offset": 1824,
+          "size": 8,
+          "type": "CyResult(*)(CyEngine, const CyNetInput*)"
+        },
+        {
+          "alignment": 8,
+          "name": "net_input",
+          "offset": 1832,
+          "size": 8,
+          "type": "CyResult(*)(CyEngine, CyNetPlayer, CyNetInput*)"
+        },
+        {
+          "alignment": 8,
+          "name": "net_hitscan",
+          "offset": 1840,
+          "size": 8,
+          "type": "CyResult(*)(CyEngine, const CyNetShot*, CyNetHit*)"
+        },
+        {
+          "alignment": 8,
+          "name": "net_send",
+          "offset": 1848,
+          "size": 8,
+          "type": "CyResult(*)(CyEngine, const CyNetEvent*)"
+        },
+        {
+          "alignment": 8,
+          "name": "net_events",
+          "offset": 1856,
+          "size": 8,
+          "type": "CyResult(*)(CyEngine, uint64_t, CyNetEvent*, uint32_t, uint32_t*)"
+        },
+        {
+          "alignment": 8,
+          "name": "net_control",
+          "offset": 1864,
+          "size": 8,
+          "type": "CyResult(*)(CyEngine, CyNetPlayer, const CyNetControl*)"
         }
       ],
       "name": "CyInterface",
-      "size": 1768
+      "size": 1872
     },
     {
       "kind": "enum",

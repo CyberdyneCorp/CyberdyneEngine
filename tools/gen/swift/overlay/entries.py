@@ -312,6 +312,20 @@ ENTRIES: dict[str, Entry] = {
     "audio_stream_seek": Entry(("engine", "stream", "seconds"), result="throwing"),
     "audio_stream_set_volume": Entry(("engine", "stream", "volume", "fade"), result="throwing"),
     "audio_stream_state": Entry(("engine", "stream", "into"), result="throwing"),
+    # 1.19: online play
+    "net_launch": Entry(("engine", "into"), result="throwing"),
+    "net_replicate": Entry(("engine", "world", "component", "fields", "count"), result="throwing"),
+    "net_host": Entry(("engine", "desc"), result="throwing"),
+    "net_join": Entry(("engine", "desc"), result="throwing"),
+    "net_leave": Entry(("engine",), result="throwing"),
+    "net_status": Entry(("engine", "into"), result="throwing"),
+    "net_players": Entry(("engine", "into", "capacity", "count"), result="throwing"),
+    "net_submit": Entry(("engine", "input"), result="throwing"),
+    "net_input": Entry(("engine", "player", "into"), result="throwing"),
+    "net_hitscan": Entry(("engine", "shot", "into"), result="throwing"),
+    "net_send": Entry(("engine", "event"), result="throwing"),
+    "net_events": Entry(("engine", "first", "into", "capacity", "count"), result="throwing"),
+    "net_control": Entry(("engine", "player", "control"), result="throwing"),
 }
 
 RESULT_KINDS = frozenset({"value", "throwing"})
