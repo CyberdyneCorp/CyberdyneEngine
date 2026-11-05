@@ -418,16 +418,20 @@ final class Player: Behaviour {
         aim = (drawn.pose.position, first.weaponAim.normalised)
         // ONLINE THE CAPSULE IS THE ENGINE'S: its height is what the session made it, which a
         // stand refused for headroom leaves short.
+        var centre = state.position
         if let match, match.isOnline,
             let own = try Network.players.first(where: { $0.isLocal }), own.height > 0
         {
             height = own.height
+            // Where the session DRAWS the player: a correction the host made is blended away over
+            // a few ticks rather than snapped to.
+            centre = own.position
         }
         // THE HEAD: the top of the capsule less the eyes' depth, eased so a crouch lowers it rather
         // than cutting it.
         let target = height - eyeBelowTop
         eyeHeight += (target - eyeHeight) * 0.25
-        var feet = state.position - Vec3(x: 0, y: height * 0.5, z: 0)
+        var feet = centre - Vec3(x: 0, y: height * 0.5, z: 0)
         // AT THE FRAME'S OWN TIME: a frame between two ticks carries the head forward by the
         // character's velocity over that much of a step. A frame on its tick moves it by nothing.
         let ahead = Float(now.interpolation * now.fixedDelta)

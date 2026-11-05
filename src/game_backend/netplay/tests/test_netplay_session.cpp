@@ -120,15 +120,18 @@ CY_TEST_CASE("netplay: the predicted player is where the server puts it, at 100 
         }
         const cy::net::PredictorReport report = match.session(1).stats().prediction;
         std::printf("netplay prediction rtt=%u compared=%u worst_m=%.9f matched=%llu corrected=%llu "
-                    "replayed=%llu late=%llu\n",
+                    "replayed=%llu late=%llu missed=%llu\n",
                     round_trip, compared, worst, static_cast<unsigned long long>(report.matched),
                     static_cast<unsigned long long>(report.corrected),
                     static_cast<unsigned long long>(report.replayed),
-                    static_cast<unsigned long long>(match.server().stats().inputs_late));
+                    static_cast<unsigned long long>(match.server().stats().inputs_late),
+                    static_cast<unsigned long long>(match.server().stats().inputs_missed));
         CY_CHECK_GE(compared, 800U);
         // The same step from the same state: the prediction IS the server, to a micrometre.
         CY_CHECK_LE(worst, 1e-6);
-        CY_CHECK_EQ(report.corrected, cy::u64{0});
+        // The only corrections: inputs the server never had, every copy of them lost. The client
+        // predicted each and the server, rightly, did not apply what it never heard.
+        CY_CHECK_LE(report.corrected, match.server().stats().inputs_missed);
         CY_CHECK_GE(report.matched, cy::u64{100});
     }
 }
@@ -144,6 +147,9 @@ CY_TEST_CASE("netplay: a correction the server makes is reconciled and the clien
         Trace server;
         u64 frozen_at = 0;
         u64 teleported_at = 0;
+        f64 largest_correction = 0.0;
+        f64 worst_drawn_step = 0.0;
+        Vec3 last_drawn{0.0F, 0.0F, 0.0F};
         const Vec3 elsewhere{-8.0F, 0.0F, -8.0F};
         for (u32 step = 0; step < 900; ++step) {
             // THE SERVER INTERVENES twice: it holds the player still for a second — its inputs
@@ -173,6 +179,20 @@ CY_TEST_CASE("netplay: a correction the server makes is reconciled and the clien
             predicted[static_cast<u32>(match.session(1).stats().newest_input)] =
                 position_of(*controller);
             note_server(match, player, server);
+            // WHAT IS DRAWN of the local player after a correction blends: it starts where the
+            // prediction was and is never more than a frame's blend away from the last frame.
+            // The feet, not the capsule's centre, which a crouch moves by itself.
+            const Vec3 drawn = position_of(*controller) + match.session(1).local_correction() -
+                               Vec3{0.0F, controller->description().height * 0.5F, 0.0F};
+            largest_correction = std::max(
+                largest_correction,
+                static_cast<f64>(cy::length(match.session(1).local_correction())));
+            // Through the hold and its release, well before the teleport, which is a snap by design.
+            if (step > 150 && step < 450) {
+                worst_drawn_step = std::max(worst_drawn_step,
+                                            static_cast<f64>(cy::length(drawn - last_drawn)));
+            }
+            last_drawn = drawn;
         }
         for (u32 step = 0; step < 90; ++step) {
             match.step({});
@@ -180,6 +200,12 @@ CY_TEST_CASE("netplay: a correction the server makes is reconciled and the clien
         }
         const cy::net::PredictorReport report = match.session(1).stats().prediction;
         CY_CHECK_GE(report.corrected, cy::u64{2});
+        // The correction was drawn as a blend, and is gone once blended.
+        CY_CHECK_GT(largest_correction, 0.05);
+        CY_CHECK_LE(cy::length(match.session(1).local_correction()), 1e-6F);
+        // Unblended, the release of the hold would move the drawn player by everything it walked
+        // unheard — a round trip at walking pace and more — in one frame.
+        CY_CHECK_LE(worst_drawn_step, 0.25);
         (void)frozen_at;
         (void)teleported_at;
 
@@ -201,11 +227,11 @@ CY_TEST_CASE("netplay: a correction the server makes is reconciled and the clien
         const f64 final_error =
             static_cast<f64>(cy::length(position_of(*controller) - server.rbegin()->second));
         std::printf("netplay reconciliation rtt=%u corrected=%llu replayed=%llu largest_um2=%llu "
-                    "worst_after_m=%.9f final_m=%.9f\n",
+                    "worst_after_m=%.9f final_m=%.9f largest_blend_m=%.3f worst_drawn_step_m=%.3f\n",
                     round_trip, static_cast<unsigned long long>(report.corrected),
                     static_cast<unsigned long long>(report.replayed),
                     static_cast<unsigned long long>(report.largest_error), worst_after,
-                    final_error);
+                    final_error, largest_correction, worst_drawn_step);
         CY_CHECK_GE(compared, 150U);
         CY_CHECK_LE(worst_after, 1e-6);
         CY_CHECK_LE(final_error, 1e-6);
@@ -603,9 +629,19 @@ CY_TEST_CASE("netplay: eight players, and what a tick and a player cost") {
     const u64 bytes_down_before = match.session(1).stats().bytes_in;
     const u64 bytes_up_before = match.session(1).stats().bytes_out;
     const u32 seconds = 10;
+    match.server_tick_us().clear();
     for (u32 step = 0; step < seconds * kTickRate; ++step) {
         match.step(mover);
     }
+    std::vector<f64> ticks = match.server_tick_us();
+    std::sort(ticks.begin(), ticks.end());
+    f64 total = 0.0;
+    for (const f64 us : ticks) {
+        total += us;
+    }
+    std::printf("netplay eight players server_tick_us mean=%.1f p50=%.1f p95=%.1f max=%.1f\n",
+                total / static_cast<f64>(ticks.size()), ticks[ticks.size() / 2],
+                ticks[(ticks.size() * 95) / 100], ticks.back());
     const NetStats client = match.session(1).stats();
     const f64 down = static_cast<f64>(client.bytes_in - bytes_down_before) / seconds;
     const f64 up = static_cast<f64>(client.bytes_out - bytes_up_before) / seconds;

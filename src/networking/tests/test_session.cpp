@@ -10,9 +10,11 @@
 
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 
 using namespace cy::net_test;
 using cy::u32;
+using cy::u8;
 using cy::u64;
 
 namespace {
@@ -261,4 +263,100 @@ CY_TEST_CASE("session: what each client receives stays under its budget with N e
                                             << ")");
     CY_CHECK_LE(per_second, allowed);
     CY_CHECK_GT(per_second, allowed / 3);
+}
+
+CY_TEST_CASE("session: sequenced inputs survive loss by redundancy and are applied once each") {
+    // A client that sends one input a step on the unreliable inputs channel, at 20 % loss each
+    // way: every input it issued reaches the server's queue exactly once, in order — what a lost
+    // datagram dropped, a later one carried again — and the stream never stalls behind a loss.
+    HostedSession session(33, 10);
+    cy::net::NetworkConditions conditions;
+    conditions.latency_ms = 40;
+    conditions.loss_percent = 20;
+    session.network.network.set_conditions(conditions);
+    session.add_client();
+    for (u32 elapsed = 0; elapsed < 5000 && !session.all_joined(); elapsed += 5) {
+        session.step();
+    }
+    CY_REQUIRE(session.all_joined());
+    cy::net::ClientHost& client = session.client(0);
+    constexpr u32 kInputs = 300;
+    for (u32 sequence = 1; sequence <= kInputs; ++sequence) {
+        cy::net::NetCommand input;
+        input.tick = session.server->tick() + 4;
+        input.type = 0x7E57;
+        input.payload_size = 4;
+        std::memcpy(input.payload, &sequence, 4);
+        CY_REQUIRE(client.submit_input(sequence, input).has_value());
+        session.step(16);
+    }
+    session.run(1000);
+    // What the server applied, from its own record: the inputs, in the order issued.
+    u32 expected = 1;
+    u32 applied = 0;
+    u32 out_of_order = 0;
+    for (const cy::net::AppliedCommand& entry : session.server->input_log().entries()) {
+        if (entry.kind != cy::net::AppliedCommand::Kind::Command || entry.command.type != 0x7E57) {
+            continue;
+        }
+        u32 sequence = 0;
+        std::memcpy(&sequence, entry.command.payload, 4);
+        out_of_order += sequence < expected ? 1U : 0U;
+        expected = sequence + 1;
+        ++applied;
+    }
+    const cy::net::ServerPeerStats* stats = session.server->peer_stats(client.self());
+    CY_REQUIRE(stats != nullptr);
+    CY_TEST_MESSAGE("applied " << applied << " repeated " << stats->inputs_repeated << " missed "
+                               << stats->inputs_missed);
+    CY_CHECK_EQ(out_of_order, 0U);
+    CY_CHECK_EQ(applied + stats->inputs_missed, kInputs);
+    // Four copies of each input at 20 % loss: an input lost in every copy is one in six hundred.
+    CY_CHECK_GE(applied, kInputs - 2U);
+    CY_CHECK_GT(stats->inputs_repeated, 0U);
+    CY_CHECK_FALSE(stats->flagged);
+}
+
+CY_TEST_CASE("session: an event reaches one peer or all, reliably and in order") {
+    HostedSession session(34, 10);
+    cy::net::NetworkConditions conditions;
+    conditions.latency_ms = 30;
+    conditions.loss_percent = 10;
+    session.network.network.set_conditions(conditions);
+    session.add_client();
+    session.add_client();
+    for (u32 elapsed = 0; elapsed < 5000 && !session.all_joined(); elapsed += 5) {
+        session.step();
+    }
+    CY_REQUIRE(session.all_joined());
+    for (u8 index = 0; index < 20; ++index) {
+        const u8 everyone[2] = {1, index};
+        CY_REQUIRE(session.server->send_event(cy::net::PeerId{}, cy::Span<const u8>(everyone, 2))
+                       .has_value());
+    }
+    const u8 just_one[2] = {2, 99};
+    CY_REQUIRE(session.server
+                   ->send_event(session.client(1).self(), cy::Span<const u8>(just_one, 2))
+                   .has_value());
+    session.run(2000);
+    for (u32 index = 0; index < 2; ++index) {
+        cy::Array<u8> event(allocator());
+        u8 next = 0;
+        u32 private_events = 0;
+        while (session.client(index).poll_event(event)) {
+            CY_REQUIRE_EQ(event.size(), cy::usize{2});
+            if (event[0] == 1) {
+                CY_CHECK_EQ(event[1], next);
+                ++next;
+            } else {
+                ++private_events;
+            }
+        }
+        CY_CHECK_EQ(next, 20U);
+        CY_CHECK_EQ(private_events, index == 1 ? 1U : 0U);
+    }
+    // Too large for the session's limit: refused.
+    cy::Array<u8> huge(allocator());
+    CY_REQUIRE(huge.resize(cy::net::kMaxEventBytes + 1).has_value());
+    CY_CHECK_FALSE(session.server->send_event(cy::net::PeerId{}, huge.span()).has_value());
 }

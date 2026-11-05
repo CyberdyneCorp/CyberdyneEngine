@@ -16,6 +16,7 @@ just run-sample first-person --no-behaviours    the negative control: the same h
 cy_sample_first-person --render <dir>           the session drawn every frame at 1080p
 just capture-first-person                       the video and the stills in docs/design/
 just capture-play-fps                           the played film and its stills in docs/design/
+just play-fps --host | --join <addr> --key <hex> ONLINE: a deathmatch of two to eight (below)
 ctest -R first_person                           the suites below
 ```
 
@@ -62,6 +63,39 @@ through the platform (`play/capture.input`).
 | A crate a shot threw | The floor struck: a mark, and sparks bouncing | Down the sights on a target |
 |---|---|---|
 | ![](../../docs/design/images/first-person-crate.png) | ![](../../docs/design/images/first-person-floor-sparks.png) | ![](../../docs/design/images/first-person-sights.png) |
+
+## Online
+
+![The host's window and the client's, side by side on one machine](../../docs/design/images/first-person-online-duel.png)
+
+```
+just play-fps --host                                   host a deathmatch on UDP 27016; prints the key
+just play-fps --join <a.b.c.d:port> --key <hex>        join one (or --key-file <path>)
+cy_sample_first-person --host --key-file host.key      the same, headless, with scripted hands
+cy_sample_first-person --join 127.0.0.1:27016 --key-file host.key
+just capture-play-online                               two windows playing each other, filmed
+```
+
+Two to eight players (`--players`), the host one of them. Online the game (`game/Online.swift`)
+submits what the keys and the mouse ask for each fixed step — `Network.submit` — and the engine
+moves the character: at once on the host, PREDICTED on a client and reconciled with the host's
+state for the same input. The other players are drawn 100 ms behind the host, blended between two
+snapshots, as mannequins of the targets' kind; the AI's targets stand aside. A shot is
+`Network.hitscan`, tested against the players as this screen draws them; the host tests the same
+shot LAG COMPENSATED — rewound to that view — and decides: 25 health a hit, three seconds down at
+none, a kill and a death in the replicated `Fighter`, an event for the kill feed, the next spawn.
+The HUD adds health, the scoreboard, the feed and the link.
+
+[Video: two windows playing each other](../../docs/design/videos/first-person-online.mp4) — the host
+on the left, the client on the right, on the loopback of one machine, each window's hands its own
+input script (`play/online-host.input`, `play/online-join.input`).
+
+| The client fires first | Down, respawning | Strafing across the sights |
+|---|---|---|
+| ![](../../docs/design/images/first-person-online-duel.png) | ![](../../docs/design/images/first-person-online-down.png) | ![](../../docs/design/images/first-person-online-strafe.png) |
+
+What prediction, interpolation and lag compensation are held to — and what eight players cost — is
+[the online play guide](../../docs/guides/online-play.md)'s.
 
 ## Shipping it
 
@@ -166,7 +200,17 @@ presented without a validation error, the game the headless play run's, a window
 presenting, and a 1080p frame's work under 16.7 ms
 (`openspec/changes/add-playable-fps-tps/evidence/falsification.txt`).
 
+`integration.first_person_online` (headless, two processes over the loopback): a host whose hands
+hunt — turn onto the other player as its screen draws it and fire when the sights are on — and a
+client whose hands strafe; the client joins as the second player, predicts every step it plays with
+at most one in twenty corrected, goes down at least once to the host's lag-compensated shots, and
+reports the same standing the host does, replicated.
+
 ## What is not here
+
+- **Online, the targets stand aside and the crates do not move.** A crate one end's player pushed
+  and another's did not is a world two predictions disagree about; players do not collide with each
+  other either. See the online play guide's "What is not built".
 
 - **Particle collision is the floor, authored in the effect.** The sparks bounce on a plane whose
   height the game passes; they do not collide with the walls, the crates or the depth buffer. The VFX

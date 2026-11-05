@@ -272,6 +272,9 @@ struct NetStats {
     u64 inputs_applied = 0;
     /// Inputs that arrived after the tick they were for and were applied late.
     u64 inputs_late = 0;
+    /// The server: inputs no message carrying them arrived, every copy lost — a client predicted
+    /// each, and the server never applied it.
+    u64 inputs_missed = 0;
 };
 
 /// The world the session runs in: the game's entities, its physics and its characters.
@@ -357,6 +360,10 @@ public:
     [[nodiscard]] const NetplayConfig& config() const noexcept { return config_; }
     /// The view a client's next input and its own hitscan carry.
     [[nodiscard]] const net::InterpolationView& view() const noexcept { return view_; }
+    /// Where a client DRAWS its own player relative to where its character is: a correction the
+    /// server made, blended away over a fifth of a second so it is not a snap. The character itself
+    /// was corrected at once. Zero on the server, and after a teleport.
+    [[nodiscard]] Vec3 local_correction() const noexcept;
 
 private:
     /// The host's own player, as a peer the transport never hands out.
@@ -370,7 +377,7 @@ private:
     /// The margin a client's input labels lead by (`CommandClock`), and the slack a rewind's
     /// allowance adds for the estimates it is built from, in ticks.
     static constexpr f64 kInputMarginTicks = 2.0;
-    static constexpr f64 kRewindSlackTicks = 4.0;
+    static constexpr f64 kRewindSlackTicks = 6.0;
 
     [[nodiscard]] Status prepare(net::DatagramSocket& socket, const net::SecureConfig& secure) noexcept;
     [[nodiscard]] Status register_avatar() noexcept;
@@ -464,6 +471,12 @@ private:
     net::InterpolationView view_{};
     u32 local_sequence_ = 0;
     u32 seen_teleports_ = 0;
+    /// The visual correction: what was blended, and over how many of this end's own fixed ticks
+    /// — a fifth of a second — counted by `local_ticks_`.
+    static constexpr u32 kSmoothingTicks = 12;
+    u64 local_ticks_ = 0;
+    Vec3 correction_{0.0F, 0.0F, 0.0F};
+    net::CorrectionSmoother smoother_;
     bool local_ready_ = false;
     NetInput last_submitted_{};
     bool submitted_ = false;

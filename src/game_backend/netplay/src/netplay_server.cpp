@@ -320,8 +320,11 @@ u32 NetplaySession::rewind_allowance(u32 player) const noexcept {
     const net::ConnectionStats link = transport_->stats(applied_[player].peer);
     const f64 tick_us = 1'000'000.0 / static_cast<f64>(config_.tick_rate_hz);
     const f64 lead = (static_cast<f64>(link.round_trip_us) + (2.0 * link.jitter_us)) / tick_us;
+    // And the server's side of the wait: an input may sit `kBacklog` ticks in its player's queue,
+    // and the game reads what was applied one tick after it was.
     const f64 allowance = lead + kInputMarginTicks + config_.interpolation_delay_ticks +
-                          (2.0 * config_.snapshot_interval_ticks) + kRewindSlackTicks;
+                          (2.0 * config_.snapshot_interval_ticks) + static_cast<f64>(kBacklog) +
+                          1.0 + kRewindSlackTicks;
     return std::min(static_cast<u32>(std::ceil(allowance)), config_.rewind_window_ticks);
 }
 

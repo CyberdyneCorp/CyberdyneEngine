@@ -175,7 +175,7 @@ final class FirstPersonHud {
                 let top = 224 + Float(row) * 24
                 return try label(right, Vec2(x: -300, y: top), Vec2(x: -24, y: top + 22))
             },
-            link: try label(Vec2(x: 0.5, y: 0), Vec2(x: -200, y: 16), Vec2(x: 200, y: 40)))
+            link: try label(Vec2(x: 0.5, y: 0), Vec2(x: -200, y: 44), Vec2(x: 200, y: 68)))
     }
 
     private struct MatchLabels {

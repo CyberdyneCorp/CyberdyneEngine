@@ -16,6 +16,7 @@
 #include <cy/networking/local_transport.h>
 #include <cy/test/test.h>
 
+#include <chrono>
 #include <cmath>
 #include <functional>
 #include <memory>
@@ -166,9 +167,21 @@ public:
             } else if (playing) {
                 (void)session.submit(NetInput{});
             }
+            const auto started = std::chrono::steady_clock::now();
             CY_REQUIRE(session.tick(now_us_).has_value());
+            if (index == 0) {
+                server_tick_us_.push_back(static_cast<f64>(
+                    std::chrono::duration_cast<std::chrono::nanoseconds>(
+                        std::chrono::steady_clock::now() - started)
+                        .count()) /
+                                          1000.0);
+            }
         }
     }
+
+    /// Wall microseconds each server tick took, in order: the session's own work — inputs,
+    /// characters, the record, snapshots, the transport.
+    [[nodiscard]] std::vector<f64>& server_tick_us() noexcept { return server_tick_us_; }
 
     /// Step until every client is playing, or fail.
     void connect() {
@@ -288,6 +301,7 @@ private:
     std::vector<std::unique_ptr<End>> ends_;
     u64 now_us_ = 1'000'000;
     u64 tick_ = 0;
+    std::vector<f64> server_tick_us_;
 };
 
 /// The shot a player at `from` takes at a capsule centred at `target`: the angles to its chest.

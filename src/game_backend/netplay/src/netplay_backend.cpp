@@ -380,7 +380,9 @@ CyResult NetplayAdapter::players(Span<CyNetPlayerInfo> out, u32& out_count) cons
             const physics::CharacterController* own =
                 world_.characters->controller(abi::to_abi(player.entity));
             if (own != nullptr) {
-                put3(info.position, own->state().transform.translation);
+                // Where it is DRAWN: the character, plus a correction still being blended away.
+                put3(info.position,
+                     own->state().transform.translation + session_->local_correction());
                 info.height = own->description().height;
             }
         }
