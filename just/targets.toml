@@ -55,7 +55,7 @@ describe = "macOS desktop — arm64 and x86-64."
 hosts = ["macos"]
 state = "buildable"
 owner = "m0"
-requires = "a macOS host. The macOS SDK is not redistributable, so there is no supported way to cross-compile for it from Linux or Windows; use a macOS machine or a macos-14 runner."
+requires = "a macOS host. The macOS SDK is not redistributable, so there is no supported way to cross-compile for it from Linux or Windows; use a macOS machine or a macos-15 runner."
 
 [[target]]
 id = "windows"

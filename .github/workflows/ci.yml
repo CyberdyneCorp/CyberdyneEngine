@@ -155,7 +155,9 @@ jobs:
   #                 too now — Package.swift declares `swift-tools-version: 6.0` for the strict-
   #                 concurrency mode `swift-scripting` requires, and the Xcode preinstalled on
   #                 macos-13 (Swift 5.9) and macos-14 (Swift 5.10) both refuse it. Installing
-  #                 Swift 6 explicitly is now the honest state.
+  #                 Swift 6 explicitly is now the honest state. The macOS legs run on macos-15:
+  #                 GitHub retired the macos-14 image (jobs on it are cancelled before a runner is
+  #                 assigned, "The configuration 'macos-14-arm64-us-default' is not supported").
   #   none          no toolchain is obtainable on this leg today. The Swift suites and the M4
   #                 sample are NOT REGISTERED there — bindings/swift/CMakeLists.txt declines rather
   #                 than registering suites that skip — so the leg still builds and still runs every
@@ -191,7 +193,7 @@ jobs:
         include:
           - { label: linux-x86_64, os: ubuntu-24.04, swift: action }
           - { label: linux-arm64, os: ubuntu-24.04-arm, swift: none }
-          - { label: macos-arm64, os: macos-14, swift: action }
+          - { label: macos-arm64, os: macos-15, swift: action }
           # Windows: swift-actions/setup-swift@v2 crashes on the Node 24 runtime GitHub Actions now
           # forces on Node-20 actions (verify() throws before any download starts), so this leg
           # cannot install Swift the same way linux-x86_64 does. Nothing this project builds on
@@ -311,7 +313,7 @@ jobs:
         include:
           - { label: linux-x86_64, os: ubuntu-24.04, swift: action }
           - { label: linux-arm64, os: ubuntu-24.04-arm, swift: none }
-          - { label: macos-arm64, os: macos-14, swift: action }
+          - { label: macos-arm64, os: macos-15, swift: action }
           # `swift: none` on Windows — the twin comment on the `build` matrix has the reasoning.
           - { label: windows-x86_64, os: windows-2022, msvc: x64, swift: none }
     env:
@@ -464,7 +466,7 @@ jobs:
       matrix:
         include:
           - { label: linux-x86_64, os: ubuntu-24.04, swift: action }
-          - { label: macos-arm64, os: macos-14, swift: action }
+          - { label: macos-arm64, os: macos-15, swift: action }
           - { label: windows-x86_64, os: windows-2022, msvc: x64, swift: none }
     steps:
       - uses: actions/checkout@v5
@@ -947,7 +949,7 @@ jobs:
       matrix:
         include:
           - { label: linux, os: ubuntu-24.04 }
-          - { label: macos, os: macos-14 }
+          - { label: macos, os: macos-15 }
           - { label: windows, os: windows-2022 }
     steps:
       - uses: actions/checkout@v5
@@ -1704,7 +1706,7 @@ jobs:
         include:
           - { label: linux-x86_64, os: ubuntu-24.04 }
           - { label: linux-arm64, os: ubuntu-24.04-arm }
-          - { label: macos-arm64, os: macos-14 }
+          - { label: macos-arm64, os: macos-15 }
           - { label: windows-x86_64, os: windows-2022, msvc: x64 }
     steps:
       - uses: actions/checkout@v5
@@ -1730,9 +1732,9 @@ jobs:
         uses: ilammy/msvc-dev-cmd@v1
         with:
           arch: ${{ matrix.msvc }}
-      # samples/04-character declares `swift-tools-version: 6.0`, and the macos-14 image ships Xcode
-      # 15.4 (Swift 5.10) as the xcode-select default — so a build without a fresh Xcode fails at
-      # the sample. See the `build` matrix's twin block for why `setup-swift` alone doesn't do it.
+      # samples/04-character declares `swift-tools-version: 6.0`. The macos-14 image shipped Xcode
+      # 15.4 (Swift 5.10) as the xcode-select default; macos-15 ships 16.4, but the Xcode is pinned
+      # so a change of image default cannot move the toolchain under the build. See the `build` matrix's twin block for why `setup-swift` alone doesn't do it.
       - if: runner.os == 'macOS'
         uses: maxim-lobanov/setup-xcode@v1
         with:
@@ -2044,7 +2046,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { platform: macos, label: macos-arm64, os: macos-14 }
+          - { platform: macos, label: macos-arm64, os: macos-15 }
           - { platform: windows, label: windows-x86_64, os: windows-2022, msvc: x64 }
           - { platform: vulkan, label: linux-x86_64, os: ubuntu-24.04 }
     steps:
