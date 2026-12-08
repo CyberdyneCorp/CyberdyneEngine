@@ -292,6 +292,46 @@ CY_TEST_CASE("compaction folds the journal into a new base and drops it") {
     CY_CHECK_EQ(base.generation, 2U);
 }
 
+CY_TEST_CASE("an interrupted compaction leaves the previous base and journal loadable") {
+    // "WHEN compaction is interrupted THEN the previous base and journal SHALL remain loadable."
+    // The write budget stops the compaction at each of its writes in turn; whatever it reached,
+    // what loads afterwards still carries the journalled change, from the old base and its journal
+    // or from the new base, and never neither.
+    bool completed = false;
+    for (u32 budget = 0; budget < 8; ++budget) {
+        MemoryBackend store(test_allocator());
+        SaveArchive archive(test_allocator());
+        CY_REQUIRE(archive.open(store).has_value());
+
+        Overlay overlay(test_allocator());
+        populate(overlay);
+        CY_REQUIRE(archive.commit(overlay, identity()).has_value());
+        overlay.clear_dirty();
+        record_health(overlay, kVillage, entity(1), 77);
+        CY_REQUIRE(archive.append_journal(overlay).has_value());
+
+        store.set_write_budget(budget);
+        const Expected<u32, Error> compacted = archive.compact(identity());
+        store.set_write_budget(MemoryBackend::kNoLimit);
+        completed = completed || compacted.has_value();
+
+        const Expected<u32, Error> active = archive.active_generation();
+        CY_REQUIRE(active.has_value());
+        CY_CHECK_EQ(*active, compacted.has_value() ? 2U : 1U);
+
+        Overlay read(test_allocator());
+        LoadPolicy policy;
+        LoadReport report;
+        CY_REQUIRE(archive.load(policy, read, report).has_value());
+        CY_CHECK_FALSE(report.failed());
+        CY_CHECK_EQ(revives_of(read, kVillage, entity(1)), 77U);
+        CY_CHECK_EQ(read.region_count(), 3U);
+    }
+    // The walk reached past the last write, so the interrupted runs above are every point a
+    // compaction can stop at rather than only the early ones.
+    CY_CHECK(completed);
+}
+
 CY_TEST_CASE("retention keeps the policy's generations and collects the rest") {
     MemoryBackend store(test_allocator());
     SaveArchive archive(test_allocator());

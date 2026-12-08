@@ -1,0 +1,14 @@
+The device-change case before this change, run against a mutated server.
+
+Mutation (src/servers/audio/src/server.cpp, AudioServer::device_changed):
+<      backend_->stop();
+<      format_ = backend_->format();
+>      backend_->stop();
+
+The case "the device changing keeps every playing voice", as it stood on main, rebuilt and run alone:
+[doctest] assertions: 13 | 13 passed | 0 failed |
+[doctest] Status: SUCCESS!
+
+It passes: the null device kept its format, so a reinitialisation that never read the new format was
+indistinguishable from one that did. The case now moves the device to 44.1 kHz mono first, and the
+same mutation is au03 in falsification.txt.

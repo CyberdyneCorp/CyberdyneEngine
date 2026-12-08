@@ -3654,14 +3654,12 @@ row = "audio"
 requirement = "Bus graph"
 evidence = "test:integration.editor_backend_audio"
 case = "editor audio: a mixer is refused whole when it would cycle, dangle or overload"
-note = "A mixer whose send closes a cycle is refused before the bus graph is touched, and the graph still holds only Master afterwards; the companion case applies a mixer with a 30 % reverb send and reads the send, the effect chain and the gains back out of cy::audio::BusGraph."
-
+note = "A mixer whose send closes a cycle is refused before the bus graph is touched, with a diagnostic, and the graph still holds only Master afterwards (the Cycle-rejected scenario). integration.audio_mixer's 'a reverb send mixes both paths' and 'a soloed bus silences the rest of the mix' are the reverb-send and solo scenarios through the full mix, unit.audio_graph's 'a send that would close a loop is refused with a diagnostic' is the same refusal in cy::audio::BusGraph itself, and the editor case's companion applies a mixer with a 30 % reverb send and reads the send, the effect chain and the gains back."
 [[coverage]]
 row = "audio"
 requirement = "Audio components and playback"
-evidence = "test:integration.editor_backend_audio"
-case = "editor audio: Play starts the autoplay sources, Swift finds every cue, Stop ends it"
-note = "An authored cy::audio::AudioSource plays spatialised at its transform when Play starts and stops when it ends, and ABI 1.3's audio_find_cue and audio_play reach a project cue by name with no handle kept by gameplay. Velocity-driven Doppler and effect volumes are not exercised here."
+evidence = "exempt:m11e"
+note = "Built and observed: an authored cy::audio::AudioSource plays spatialised at its transform when Play starts and stops when it ends, and ABI 1.3's audio_find_cue and audio_play reach a project cue by name with no handle kept by gameplay (integration.editor_backend_audio 'editor audio: Play starts the autoplay sources, Swift finds every cue, Stop ends it'); integration.audio_mixer's 'a one-shot plays to completion and releases itself' is the one-shot scenario. Unmet: `AudioEffectVolume` and `AcousticMaterialRef` do not exist, so the reverb-zone scenario has nothing to run, and no audio system feeds an entity's velocity into its source, so 'velocity used for Doppler' is not shown. Re-enter with the two components and a case in which a listener entering an AudioEffectVolume blends its reverb send in over the transition distance and a moving entity's velocity raises its source's pitch."
 
 # --- testing-and-quality --------------------------------------------------------------------------
 #
@@ -4160,22 +4158,17 @@ row = "audio"
 requirement = "Thread-safe state handoff"
 evidence = "test:integration.audio_mixer"
 case = "a stop fades rather than cutting, which is what stops a click"
-note = "Stopping a playing voice fades it over the block. unit.audio_graph's command cases ('a command is a POD, because it crosses a thread boundary in a ring buffer', 'a full queue refuses rather than overwriting') cover the lock-free queue, and 'a clip is stopped before it is released, and its slot is reused only afterwards' covers reclamation."
-
+note = "Stopping a playing voice fades it over the block. 'a voice starting mid-mix activates a prepared slot and allocates nothing' counts the server's allocator across the blocks in which a voice starts and plays and requires no allocation (the No-allocation-in-the-callback scenario). unit.audio_graph's command cases ('a command is a POD, because it crosses a thread boundary in a ring buffer', 'a full queue refuses rather than overwriting') cover the lock-free queue, and 'a clip is stopped before it is released, and its slot is reused only afterwards' covers reclamation."
 [[coverage]]
 row = "audio"
 requirement = "Audio assets and streaming"
-evidence = "test:smoke.audio_stream_long"
-case = "stream player: ten minutes of a looping Vorbis track hold only the ring and decoder"
-note = "Issue #87 (`add-audio-streaming-import`). Ten minutes of a 44.1 kHz Ogg Vorbis track looping over its comment loop, streamed by `cy::audio::StreamPlayer` into a 48 kHz mix: no underrun, over a thousand refills, and the allocator the player was handed peaks at the ring plus the decode side after the first minute and never again (488 KB: a 192 KB ring, the Vorbis decoder's 219 KB, the resampler and staging). `integration.audio_streaming`'s 'starved past the ring, a stream plays silence, says so, and recovers' is the underrun as silence plus a diagnostic naming the track; 'refills starved for just under the ring's length never underrun' the buffer guarantee; the seek, loop, crossfade and job-system cases the rest; 'a ten-minute track streams in the memory a one-minute track needs' the bound for a streamed PCM track from disk. `integration.audio_codecs` decodes WAV and FLAC to the reference exactly, Vorbis and MP3 frame-aligned (MP3 gapless), and seeks every codec sample-accurately against its own decode from the start; `integration.audio_mixer`'s stream cases hold the per-frame equal-power curve. The three load modes are `cy::audio::AudioLoadMode` in the cooked header. Not built: Opus and ADPCM decoding. Proved red by mutation (`openspec/changes/add-audio-streaming-import/evidence/falsification.txt`)."
-
+evidence = "exempt:m11e"
+note = "Streaming is complete and proved red by mutation (openspec/changes/add-audio-streaming-import/evidence/falsification.txt): smoke.audio_stream_long's 'stream player: ten minutes of a looping Vorbis track hold only the ring and decoder', and integration.audio_streaming's underrun, starved-refill, seek, loop and crossfade cases; integration.audio_codecs decodes PCM WAV, FLAC, Vorbis and MP3 against references, and the three load modes are `cy::audio::AudioLoadMode`. Unmet: the requirement's Opus decoding for streamed music and its lightweight ADPCM (or similar) codec for short effects are not implemented. Re-enter with an Opus and an ADPCM decoder, each decoded against a reference in integration.audio_codecs."
 [[coverage]]
 row = "audio"
 requirement = "Spatial audio"
-evidence = "test:integration.audio_mixer"
-case = "occlusion attenuates and filters a spatialised source"
-note = "An occluded spatialised voice is low-pass filtered and attenuated through the full mix. unit.audio_graph covers attenuation models, cones, constant-power panning and 'a source approaching the listener rises in pitch' for Doppler. HRTF is absent ('front and back produce the same amplitude pan, which is the honest limit') and the mix uses one primary listener, so the HRTF and split-screen parts are open."
-
+evidence = "exempt:m11e"
+note = "Built and observed: integration.audio_mixer's 'occlusion attenuates and filters a spatialised source' is the occlusion scenario through the full mix; unit.audio_graph covers the attenuation models, cones, constant-power panning and 'a source approaching the listener rises in pitch' for Doppler. Unmet: HRTF binaural rendering does not exist ('front and back produce the same amplitude pan, which is the honest limit'), the mix renders one primary listener so split screen is not supported, and no case cross-fades a source demoted from FullAcoustic to the fallback path. Re-enter with an HRTF case that distinguishes front from back, a two-listener mix, and a demotion case whose transition is a cross-fade."
 [[coverage]]
 row = "audio"
 requirement = "Steam Audio as the spatial acoustics backend"
@@ -4185,10 +4178,8 @@ note = "unit.audio_acoustics' 'audio.parity: with the option off the refusal is 
 [[coverage]]
 row = "audio"
 requirement = "Asynchronous acoustic simulation"
-evidence = "test:unit.audio_acoustics"
-case = "acoustics_store: the read side never waits, and sees the last published result"
-note = "The double-buffered store gives the reader the last completed result while a write is in progress. 'acoustics_interpolation: a sharp change in occlusion is applied smoothly' and 'acoustics_budget: the most important sources are simulated and the rest are deferred' cover the other two scenarios. Scheduling on the job system at its own rate is not exercised."
-
+evidence = "exempt:m11e"
+note = "Built and observed: unit.audio_acoustics' 'acoustics_store: the read side never waits, and sees the last published result' (callback never blocks), 'acoustics_interpolation: a sharp change in occlusion is applied smoothly' and 'acoustics_budget: the most important sources are simulated and the rest are deferred' are the three scenarios over the double-buffered ResultStore and one simulation update. Unmet: nothing schedules that update on the job system at its own configurable rate, decoupled from the tick and the callback; `simulate_update` is a function every caller runs inline. Re-enter with a scheduled acoustics job at a configured rate and a case showing its updates run at that rate while the tick and the callback run at theirs."
 [[coverage]]
 row = "audio"
 requirement = "Acoustic geometry and materials"
@@ -4218,10 +4209,8 @@ note = "unit.audio_acoustics covers gain, filters, limiter, gate, delay, panner,
 [[coverage]]
 row = "audio"
 requirement = "Timing and synchronisation"
-evidence = "test:integration.audio_mixer"
-case = "a scheduled voice is silent until its audio-clock frame"
-note = "A voice scheduled for a future audio-clock frame is silent until that sample, then plays. unit.audio_graph's 'the audio clock derives what is heard from what was mixed' combines frames played with output latency for the heard position."
-
+evidence = "exempt:m11e"
+note = "integration.audio_mixer's 'a scheduled voice is silent until its audio-clock frame' shows a voice scheduled ten blocks ahead silent for five and audible after, and unit.audio_graph's 'the audio clock derives what is heard from what was mixed' combines frames played with output latency for the heard position. Unmet: the scenario requires a scheduled sound to 'begin at that sample, not at the start of the next frame', and the mixer starts a scheduled voice at block granularity — server.cpp's `start_frame > clock + block_frames` test admits it for the whole block that contains its frame, as its own comment states. Re-enter with a start offset inside the block and a case that schedules a voice mid-block and requires the output silent before that sample and sounding from it."
 [[coverage]]
 row = "audio"
 requirement = "Interactive and adaptive audio"
@@ -4238,9 +4227,8 @@ note = "No FMOD or Wwise code, dependency entry or plugin exists, so the default
 [[coverage]]
 row = "audio"
 requirement = "Audio diagnostics"
-evidence = "test:integration.audio_mixer"
-case = "tier budgets demote by importance rather than dropping"
-note = "AudioStatistics reports voices per tier and demoted_by_budget, which is the tier-pressure scenario. 'a bus gain applies, and per-bus levels are reported' covers bus peak and RMS, and underruns are counted — a stream's too since issue #87 (`stream_underruns`, `stream_underrun_frames`, and per stream in `stream_status`; integration.audio_mixer 'streams: a ring that runs dry plays silence and counts the underrun'). Per-bus and per-effect CPU time and the 3D debug view of sources, geometry and paths do not exist."
+evidence = "exempt:m11e"
+note = "Built and observed: AudioStatistics reports voices per tier and `demoted_by_budget` (integration.audio_mixer 'tier budgets demote by importance rather than dropping', the tier-pressure scenario), 'a bus gain applies, and per-bus levels are reported' covers bus peak and RMS, and underruns are counted ('streams: a ring that runs dry plays silence and counts the underrun'). Unmet: per-bus and per-effect CPU time, acoustic simulation time against its budget, and the debug view of sources, tiers, listener, acoustic geometry and paths do not exist, so the dropout and geometry-mismatch scenarios cannot be answered. Re-enter with per-bus and per-effect timings in AudioStatistics, read by a case that overloads one effect, and the debug view."
 
 # --- build-and-packaging --------------------------------------------------------------------------
 #
@@ -7304,10 +7292,8 @@ note = "The same logical state saved with different regions resident encodes to 
 [[coverage]]
 row = "save-and-persistence"
 requirement = "The save journal"
-evidence = "test:integration.save_archive"
-case = "the journal appends what changed and replays in order"
-note = "Journal appends record only what changed and replay in order over the base. `an append with nothing dirty writes nothing` and `compaction folds the journal into a new base and drops it` cover cheap capture and compaction. No case interrupts compact() itself; the commit path it ends in is covered by the five-phase kill tests."
-
+evidence = "exempt:m11e"
+note = "The journal and compaction are proven in integration.save_archive: 'the journal appends what changed and replays in order' and 'an append with nothing dirty writes nothing' are the cheap-capture scenario, and 'an interrupted compaction leaves the previous base and journal loadable' stops compact() at each of its writes in turn and requires the journalled change to load every time, from the old base and its journal or from the new one (the Compaction-is-safe scenario). Unmet: the requirement makes the journal 'the mechanism shared with the editor's transaction journal and crash recovery', and nothing outside src/save/ appends to it — the editor keeps its own transaction journal. Re-enter when the editor's transaction journal and crash recovery write through SaveArchive's journal, with a case that recovers an interrupted editor session from it."
 [[coverage]]
 row = "save-and-persistence"
 requirement = "Consistent snapshots and background writing"
@@ -7356,10 +7342,8 @@ note = "Integrity is complete: chunks carry BLAKE3 content hashes, the manifest 
 [[coverage]]
 row = "save-and-persistence"
 requirement = "Storage backends and the cloud boundary"
-evidence = "test:integration.save_archive"
-case = "a conflict is decided on meaning, not on which file was written last"
-note = "Two real save directories are written so the copy that must lose is newest on disk, and the resolver keeps the one ahead on logical metadata. The backend interface has memory and filesystem implementations (`a filesystem archive round-trips an unloaded region`), and unit.save's conflict cases cover campaign, simulation point and content version. No server-database backend exists."
-
+evidence = "exempt:m11e"
+note = "The backend interface and the conflict rule are proven: integration.save_archive's 'a conflict is decided on meaning, not on which file was written last' writes two real save directories so the copy that must lose is newest on disk and the resolver keeps the one ahead on logical metadata, the memory and filesystem backends carry the same archive ('a filesystem archive round-trips an unloaded region'), and unit.save's conflict cases cover campaign, simulation point and content version. Unmet: the 'A server persists to a database' scenario — no server-database backend exists and the dedicated server persists nothing through a SaveBackend. Re-enter with a database-backed SaveBackend and a dedicated-server case that commits and reloads world state through it with the same save model."
 [[coverage]]
 row = "save-and-persistence"
 requirement = "Checkpoints and restore"
@@ -7985,22 +7969,18 @@ note = "The engine half is proven by the `swift-api` gate: `integration.swift_no
 [[coverage]]
 row = "swift-scripting"
 requirement = "CyberdyneKit package"
-evidence = "gate:swift-api"
-note = "`integration.swift_package` runs `swift test` over bindings/swift/Package.swift, whose four targets are CyberdyneABI, CyberdyneCore, CyberdyneKit and CyberdyneMacros, and `integration.swift_reload` builds a game module that depends on them as a dynamic library the engine loads. Both register only where a Swift toolchain exists. `swift build` and `swift test` are exercised; Xcode and SourceKit-LSP are not, and only Linux is measured."
-
+evidence = "exempt:m11e"
+note = "The package is the four targets the requirement names, and `swift build` and `swift test` work with no custom toolchain: `integration.swift_package` runs `swift test` over bindings/swift/Package.swift (gate:swift-api), and `integration.swift_reload` builds a game package depending on it as a dynamic library the engine loads. Unmet: the scenario also names Xcode and VS Code with SourceKit-LSP, and neither is exercised anywhere; the suites register only where a Swift toolchain exists and run on Linux. Re-enter with an `xcodebuild` build of a game package on the macOS leg and a SourceKit-LSP check that resolves a CyberdyneKit symbol from a game source."
 [[coverage]]
 row = "swift-scripting"
 requirement = "Generated overlay"
-evidence = "gate:swift-api"
-note = "`integration.swift_overlay` regenerates the committed overlay from the ABI description and fails on any diff, and `integration.swift_overlay_gen` is the generator's selftest. Generated LayoutTests in Tests/CyberdyneCoreTests assert size, alignment and offsets of every ABI struct, run by `swift test`, and failing ABI calls throw `CyberdyneError.status` with the engine's last-error message (CyberdyneKitTests such as testAnUnknownCueThrowsNotFound). No `async` wrappers are generated because no ABI entry is declared asynchronous, and layouts are verified on Linux only."
-
+evidence = "exempt:m11e"
+note = "Generation from the ABI description is proven by gate:swift-api: `integration.swift_overlay` regenerates the committed overlay and fails on any diff (the stale-code scenario), `integration.swift_overlay_gen` is the generator's selftest, generated LayoutTests assert size, alignment and offsets of every ABI struct, and failing ABI calls throw `CyberdyneError.status` with the engine's last-error message (testAnUnknownCueThrowsNotFound). Unmet: the layout scenario says 'on every supported platform' and the layout tests run on Linux only, and no `async` wrapper is generated because no ABI entry is asynchronous, so asset loading has none. Re-enter with `swift test` on the macOS and Windows legs and the async wrapper the Concurrency rules re-entry adds."
 [[coverage]]
 row = "swift-scripting"
 requirement = "Behaviour programming model"
-evidence = "test:integration.rts_api_sample"
-case = "samples/13-rts-api: ABI 1.5 — tree callbacks, a scheduled system, a hero, a push"
-note = "A Swift behaviour on a scene node receives the lifecycle `scene-graph-and-nodes` defines through ABI 1.5's vtable entries (onEnterTree and onReady exactly once each), and 'Node reference resolution' is the same case: both @Node paths resolved before onReady read them. The engine-side order for every tree callback (enter parent-first, ready child-first, disable/enable, exit then destroy child-first) is integration.game_backend_scene's `a script on a node is created at once and gets the tree callbacks in tree order`, and an unresolvable path reading nil is TreeCallbackTests.swift. The Inspector scenario is not answered here. It replaces an M11.e exemption recorded while ABI 1.3 drove only create, destroy, the updates and serialization; `Behaviour`, `@Export` and `@Node` declared-callback dispatch and exported storage are also covered by the package tests (`swift-api`)."
-
+evidence = "exempt:m11e"
+note = "The lifecycle and node references are proven: integration.rts_api_sample's 'samples/13-rts-api: ABI 1.5 — tree callbacks, a scheduled system, a hero, a push' drives a Swift behaviour through ABI 1.5's vtable (onEnterTree and onReady exactly once, both @Node paths resolved before onReady), integration.game_backend_scene's 'a script on a node is created at once and gets the tree callbacks in tree order' the engine-side order, TreeCallbackTests.swift an unresolvable path reading nil, and @Behaviour declares only overridden callbacks (gate:swift-api). Unmet: the 'Exported property in the inspector' scenario — no editor surface lists a Swift behaviour's @Export properties with their types and constraints or sets one per instance, and nothing serializes an override with the scene. Re-enter with an editor-backend case that lists a behaviour's exports and a per-instance override that survives a scene save and load."
 [[coverage]]
 row = "swift-scripting"
 requirement = "System programming model"
@@ -8011,9 +7991,8 @@ note = "The 'Swift system is scheduled like a native one' scenario at the bounda
 [[coverage]]
 row = "swift-scripting"
 requirement = "Declarative registration via macros"
-evidence = "gate:swift-api"
-note = "Tests/CyberdyneMacrosTests/MacroExpansionTests.swift, run by `swift test` under this gate, expands each macro and checks its diagnostics: `@Component` refuses a reference-type field (testItRefusesAReferenceTypeField), `@System` registers the access written in its signature and refuses a query that reads and writes one component, and `@Behaviour` names its exports and callbacks. `@Export` replication and `@Node` resolution are registration only, because the ABI cannot yet act on them."
-
+evidence = "exempt:m11e"
+note = "Tests/CyberdyneMacrosTests/MacroExpansionTests.swift, run by `swift test` under gate:swift-api, expands each macro: `@Component` refuses a reference-type field (testItRefusesAReferenceTypeField, the rejected-component scenario), `@System` registers the access written in its signature (testItRegistersTheSignatureItWasWritten) and refuses a query that reads and writes one component, `@Behaviour` names its exports and callbacks. Unmet: no macro diagnoses a non-representable exported type (`MacroDiagnostic` has no such case; only an exported `let` is refused), and `@Export` and `@Node` are recorded but not acted on by the ABI. Re-enter with a `@Behaviour` diagnostic for an exported type the ABI cannot carry, tested in MacroExpansionTests."
 [[coverage]]
 row = "swift-scripting"
 requirement = "Memory and lifetime rules"
