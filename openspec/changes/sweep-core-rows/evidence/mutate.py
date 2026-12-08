@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
-"""Mutation driver for the engine-architecture, core-jobs-and-concurrency and
-core-memory-and-containers requirement sweep.
+"""Mutation driver for the engine-architecture, core-jobs-and-concurrency,
+core-memory-and-containers, core-assets-and-io and core-platform-abstraction requirement sweep.
 
-Every `test:` entry the sweep keeps for these three rows in tools/roadmap/requirements-coverage.toml
+Every `test:` entry the sweep keeps for these five rows in tools/roadmap/requirements-coverage.toml
 names ONE case. A mapping is done when the behaviour its requirement names has been deleted and that
 case went red. Each mutation below replaces one exact snippet (which must occur once), rebuilds the
 named test target in `build/dev`, runs the NAMED case alone, restores the file and verifies its md5.
