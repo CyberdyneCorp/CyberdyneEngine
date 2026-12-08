@@ -72,8 +72,9 @@ Status NetplaySession::join(net::DatagramSocket& socket, const char* address,
     net::ReconciliationPolicy policy;
     policy.window_ticks = kPredictionWindow;
     policy.tolerance = kPredictionTolerance;
-    predictor_ = std::make_unique<net::ClientPredictor>(*allocator_, model, sizeof(NetInput),
-                                                        sizeof(detail::AvatarState), policy);
+    predictor_ = std::make_unique<net::ClientPredictor>(
+        *allocator_, model, static_cast<u32>(sizeof(NetInput)),
+        static_cast<u32>(sizeof(detail::AvatarState)), policy);
     net::InterpolationConfig interpolation;
     interpolation.delay_ticks = config_.interpolation_delay_ticks;
     interpolator_ = std::make_unique<net::SnapshotInterpolator>(

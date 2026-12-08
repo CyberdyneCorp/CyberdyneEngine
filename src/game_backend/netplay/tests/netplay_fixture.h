@@ -46,8 +46,8 @@ struct Fighter {
 inline constexpr const char* kFighterName = "test.Fighter";
 
 [[nodiscard]] inline std::unique_ptr<net::DynamicComponent> fighter_type(bool with_hits = true) {
-    auto type =
-        std::make_unique<net::DynamicComponent>(kFighterName, sizeof(Fighter), alignof(Fighter));
+    auto type = std::make_unique<net::DynamicComponent>(
+        kFighterName, static_cast<u32>(sizeof(Fighter)), static_cast<u32>(alignof(Fighter)));
     (void)type->add_field("health", reflect::FieldKind::F32, offsetof(Fighter, health), 4);
     (void)type->add_field("kills", reflect::FieldKind::F32, offsetof(Fighter, kills), 4);
     (void)type->add_field("deaths", reflect::FieldKind::F32, offsetof(Fighter, deaths), 4);
