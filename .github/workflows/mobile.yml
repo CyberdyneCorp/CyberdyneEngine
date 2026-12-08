@@ -1,0 +1,78 @@
+# The mobile leg: an iOS artefact cross-compiled, packaged, verified and launched on a hosted runner.
+#
+# M11.e's risk spike asked whether a hosted runner can produce a mobile artefact at all, before
+# anything else in the rung was scoped (docs/ROADMAP.md, "M11.e — Ship"). This workflow is the
+# answer kept running. It packages the empty project — samples/00-empty/ios, the runtime and the iOS
+# port and nothing else — twice through `just package-ios`: an unsigned device .ipa and a simulator
+# .app, each unpacked again and verified (Info.plist, the executable it names, arm64 built for the
+# right platform). Then `just package-ios-test` installs the simulator archive on a booted iPhone
+# simulator, launches it headless and reads the report the sample prints when its runtime has ticked
+# 120 frames and shut down. Both archives and their JSON reports are uploaded.
+#
+# A SEPARATE WORKFLOW AND NOT A ci.yml JOB, because it is slow (a cold cross-compile) and touches
+# nothing the pull-request matrix tests. It runs on every push to main, by hand through
+# workflow_dispatch, and on a pull request that changes the iOS port, the samples it builds, the
+# packager or this file — the paths below.
+
+name: mobile
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - platform/ios/**
+      - samples/00-empty/ios/**
+      - samples/11-ship/ios/**
+      - samples/CMakeLists.txt
+      - cmake/toolchains/ios-*.cmake
+      - CMakePresets.json
+      - tools/ship/package_ios.py
+      - tools/ship/test_package_ios.py
+      - just/release.just
+      - .github/workflows/mobile.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  ios:
+    name: ios (device ipa, simulator app, simulator launch)
+    runs-on: macos-26
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+      - uses: extractions/setup-just@v4
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: The packager's own checks
+        run: just release-test
+      - name: Package the unsigned device archive
+        run: just package-ios device empty
+      - name: Package the simulator archive
+        run: just package-ios simulator empty
+      - name: Launch the simulator archive and read its report
+        run: just package-ios-test
+      # The Xcode and SDK the build used are in each report: the presets build with
+      # /Applications/Xcode.app, which on this image is the newest Xcode it carries.
+      - name: Summarise
+        if: always()
+        run: just package-ios-summary
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: ios-artefacts
+          path: |
+            dist/ios/*.ipa
+            dist/ios/*.zip
+            dist/ios/*.json
+            dist/ios/simulator/
+          retention-days: 14
+          if-no-files-found: warn
+

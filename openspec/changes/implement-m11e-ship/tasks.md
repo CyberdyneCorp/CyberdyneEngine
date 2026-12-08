@@ -17,13 +17,13 @@ pointed.
 
 ## 0. The spike — can a hosted runner produce a mobile artefact at all?
 
-- [ ] 0.1 **Measure, do not assume**, across the four axes `design.md` §1 separates, for **one empty
+- [x] 0.1 **Measure, do not assume**, across the four axes `design.md` §1 separates, for **one empty
       project and nothing else**: toolchain acquisition inside a job's time budget; `cmake` configure
       for one mobile ABI with every enabled dependency resolving; `cy::core` compiling and linking for
       that ABI; and a published artefact a person could install or load. A single "mobile does not
       work" is not a finding — the axis that fails is the finding, because it names whether the
       obstacle is the runner, the build system, or one of the seventeen integrated dependencies
-- [ ] 0.2 **State plainly what this host cannot answer**, through the ledger's own `requires`/`where`
+- [x] 0.2 **State plainly what this host cannot answer**, through the ledger's own `requires`/`where`
       mechanism rather than as a sentence. This machine is Linux on x86-64 with one GPU vendor; there
       is no Apple toolchain, no Android device and no mobile runner in `ci.yml`. A criterion whose
       subject is a tiled GPU or an installed application reports **NOT EVALUATED** with a reason —
@@ -31,12 +31,19 @@ pointed.
 - [ ] 0.3 Commit the spike to `~/cyberdyne-spikes/m11e-mobile-spike/`, outside the repository as the
       seven before it were, and record its answer in `design.md` §1 so the rows that depend on it can
       read it without re-deriving it
-- [ ] 0.4 **Fire the contingency, or record that it did not.** If toolchain acquisition or configure
+- [x] 0.4 **Fire the contingency, or record that it did not.** If toolchain acquisition or configure
       fails, mobile becomes a **recorded deferral with a re-entry point**, this rung is the
       distribution and record rung, and `build-system-and-platforms` and `rendering-forward-clustered`
       are re-scoped through changes against their own specifications — `delivery-roadmap`'s *"a spike
       may resize a milestone as well as redirect it"* is the requirement that permits it, and the
       change lands **before** the rest of the rung proceeds
+- **Answered by [`spike-m11e-mobile-artefact`](../spike-m11e-mobile-artefact/proposal.md).** All four
+      axes cleared for iOS on a hosted `macos-26` runner, so the contingency did not fire. The
+      artefact is kept running in `.github/workflows/mobile.yml` instead of a throwaway prototype,
+      which is why 0.3 stays open: nothing was committed outside the repository, because the
+      answer is a workflow rather than a decision. Design §1.1 records the four axes for iOS and
+      Android. This host still cannot answer any of them: it is Linux, and every mobile result came
+      from a hosted runner
 
 ## 1. Mobile targets and cross-compilation — `build-system-and-platforms` → C
 

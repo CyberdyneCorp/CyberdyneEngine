@@ -105,6 +105,17 @@ xcrun stapler staple CyberdyneRTS.app
 Nothing here runs on the macOS leg yet beyond the ad-hoc path; the macOS artefacts are built in CI
 and were not run on a Mac by the change that added them.
 
+### iOS
+
+`just package-ios [device|simulator]` packages the empty project as an iOS bundle. A device build
+produces an unsigned `.ipa` with the bundle under `Payload/`. A simulator build produces a zipped
+`.app`. `just package-ios-test` installs the simulator archive and launches it. These archives
+carry no signed manifest and no content chunks, because the empty project reads no content. The
+device archive is unsigned because a hosted runner has no Apple identity. A distributor re-signs it
+with their own certificate and provisioning profile, for example with `codesign` and an
+`.mobileprovision` copied into the bundle. `.github/workflows/mobile.yml` produces both archives;
+[`tools/ship/README.md`](../../tools/ship/README.md#an-ios-artefact) says what each holds.
+
 ## The signed manifest
 
 `ship.manifest` is one text file a person can read:
@@ -225,6 +236,9 @@ The `package` job runs `just package all host --profile dev` on linux-x86_64, ma
 windows-x86_64 from the tree each leg's `build` job packed, and uploads `games-<label>` — the
 artefacts, their SHA-256 sums and the Linux symbols — for fourteen days. `smoke.ship_games`, which
 the `test` job runs, unpacks each artefact into a clean temporary directory and launches it there.
+
+The `mobile` workflow packages the iOS empty project as an unsigned `.ipa` and a simulator `.app`
+on a hosted macOS runner, launches the simulator archive, and uploads `ios-artefacts`.
 
 ## Measured
 

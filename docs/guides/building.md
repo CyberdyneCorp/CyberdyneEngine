@@ -284,6 +284,30 @@ just run-ios-simulator
 *The simulator is a lifecycle and presentation check; its 60 FPS overlay is not physical-device
 performance evidence.*
 
+### In continuous integration
+
+`.github/workflows/mobile.yml` builds the **empty project** on a hosted `macos-26` runner, not the
+Metal sample, because hosted macOS runners have no Apple GPU. The empty project is
+[`samples/00-empty/ios`](../../samples/00-empty/ios/README.md): the runtime and the iOS port, with
+no Metal device. The workflow runs three recipes:
+
+```bash
+just package-ios device       # dist/ios/CyberdyneEmpty-<v>-ios-arm64-development-unsigned.ipa
+just package-ios simulator    # dist/ios/CyberdyneEmpty-<v>-iossimulator-arm64-development.zip
+just package-ios-test         # boot an iPhone simulator, install, launch headless, read the report
+```
+
+Each archive is unpacked again and verified. The bundle must be where the target installs it.
+`Info.plist` must describe an application. The named executable must be in the bundle, and every
+Mach-O slice must be arm64, iOS 17 or newer, and built for the requested platform. The workflow
+runs on every push to `main`, on `workflow_dispatch`, and on pull requests that change the iOS
+port, its samples, the packager or the workflow. It uploads the archives and their JSON reports as
+`ios-artefacts`. On 2026-12-08 it built with Xcode 26.6 and the iOS 26.5 SDK. Each configure and
+build took 11–14 minutes, mostly configure. The `.ipa` was 133 KB and the simulator `.app` 138 KB.
+The simulator launch booted in 100 s and reported 120 frames and exit status 0. That Xcode is older
+than the Xcode 27 this section asks for: the empty project builds with it, and the Metal sample has
+been built only with Xcode 27.
+
 ### Physical device
 
 Supply the Apple development team and a bundle identifier covered by its provisioning profile. With
@@ -331,7 +355,9 @@ buffers; the 400-dispatch result identifies cross-emitter batching as the next m
 ## CI targets
 
 The build and test matrix covers Linux x86_64 and ARM64, macOS ARM64, and Windows x86_64; macOS
-x86_64 and Windows ARM64 are not CI targets. Windows x86_64 is a supported CI target; see
+x86_64 and Windows ARM64 are not CI targets. iOS is cross-compiled and packaged by its own workflow,
+`mobile.yml` ([iOS in continuous integration](#in-continuous-integration)); Android is not a CI
+target. Windows x86_64 is a supported CI target; see
 [`CONTRIBUTING.md`](../../CONTRIBUTING.md) for building from a Developer Command Prompt.
 
 ### How a CI run hands its build to its tests

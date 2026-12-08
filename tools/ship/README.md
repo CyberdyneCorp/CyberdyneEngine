@@ -20,7 +20,9 @@ just package-test                            smoke.ship_games: each artefact lau
 | `include/cy/ship/launch.h` | what a game's `main()` calls first: `cy::ship::start` |
 | `src/main.cpp` | `cy_ship pack \| verify \| read \| keygen \| public-key \| trusted` |
 | `package.py` | stages a game for a target, runs `cy_ship pack`, archives it |
+| `package_ios.py` | cross-compiles an iOS bundle, archives it as an `.ipa` or a zipped `.app`, re-verifies the archive, launches it on a simulator |
 | `test_ship_games.py` | `smoke.ship_games` |
+| `test_package_ios.py` | the iOS verifier on fabricated bundles; `just release-test` runs it |
 | `tests/test_ship.cpp` | `integration.ship_manifest` |
 
 ## An artefact
@@ -40,6 +42,28 @@ Windows is the same tree with `bin/` holding the executable and its DLLs, zipped
 `Resources/` (codesign seals what is there and refuses loose files elsewhere), the main
 executable listed as `sealed` (codesign rewrites it after the manifest is signed), and the bundle
 ad-hoc signed and zipped with `ditto`.
+
+## An iOS artefact
+
+```
+just package-ios device       CyberdyneEmpty-<v>-ios-arm64-development-unsigned.ipa   Payload/<App>.app
+just package-ios simulator    CyberdyneEmpty-<v>-iossimulator-arm64-development.zip   <App>.app
+just package-ios-test         the simulator archive installed, launched, its report checked
+```
+
+Both are written to `dist/ios/` with a `<artefact>.json` report beside each. The report records the
+size, the SHA-256, the build time, the Xcode and SDK, and what the executable says about itself. The
+packager verifies the archive after unpacking it again, not the build tree. `Info.plist` must
+describe an application, and its bundle identifier and executable name must not be unexpanded build
+settings. The named executable must be in the bundle. Every Mach-O slice must be arm64, target iOS
+17 or newer, and carry an `LC_BUILD_VERSION` for the requested platform. A device binary and a
+simulator binary have the same architecture and differ only in that load command, so this check is
+the only thing that catches one placed in the other's archive. `--sample ship` packages
+samples/11-ship's Metal scene the same way.
+These archives carry no signed manifest and no cooked content: the empty project reads none. The
+device archive is unsigned, because a hosted runner has no Apple identity. A distributor re-signs
+it with their own. `.github/workflows/mobile.yml` produces both archives on a hosted macOS runner;
+[`samples/00-empty/ios`](../../samples/00-empty/ios/README.md) is what they contain.
 
 ## The startup check
 
