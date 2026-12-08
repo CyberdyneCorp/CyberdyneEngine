@@ -60,6 +60,7 @@ import falsify as falsify_module  # noqa: E402
 import gates as gates_module  # noqa: E402
 import incremental as incremental_module  # noqa: E402
 import matrix as matrix_module  # noqa: E402
+import one_zero as one_zero_module  # noqa: E402
 import plan as plan_module  # noqa: E402
 import quiet_host as quiet_host_module  # noqa: E402
 import reclaim as reclaim_module  # noqa: E402
@@ -1725,6 +1726,241 @@ def test_requirements_coverage(root: Path) -> None:
               audit(answered + answered.split("\n\n")[0] + "\n") == 2)
     finally:
         requirements_module.SPECS = previous
+
+
+def test_requirements_all_rows(root: Path) -> None:
+    """`--all` audits every row with a specification, which `m11e:every-requirement-maps` runs.
+
+    THE REGRESSION. That criterion ran `just quality-requirements --all` and `requirements.py` took
+    only named rows, so argparse refused `--all` and the criterion could never pass.
+    """
+    specs = root / "openspec" / "specs"
+    for row in ("row-one", "row-two"):
+        (specs / row).mkdir(parents=True)
+        (specs / row / "spec.md").write_text(f"# {row}\n\n### Requirement: {row} works\n",
+                                             encoding="utf-8")
+    gate = sorted(requirements_module.declared_gates())[0]
+    both = "".join(f'[[coverage]]\nrow = "{row}"\nrequirement = "{row} works"\n'
+                   f'evidence = "gate:{gate}"\n\n' for row in ("row-one", "row-two"))
+    previous = requirements_module.SPECS
+    requirements_module.SPECS = specs
+    try:
+        def audit(body: str, *argv: str) -> int:
+            path = write(root / "map.toml", "schema = 1\n" + body)
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                try:
+                    return requirements_module.main([*argv, "--map", str(path)])
+                except SystemExit as stop:
+                    return int(stop.code or 0)
+
+        check("`--all` audits every row with a specification and passes when each is answered",
+              audit(both, "--all") == 0)
+        check("and goes RED naming the row it was not told about when one is unanswered",
+              audit(both.split("\n\n")[0] + "\n", "--all") == 1)
+        check("and `--all` beside named rows is refused as ambiguous",
+              audit(both, "--all", "row-one") == 2)
+    finally:
+        requirements_module.SPECS = previous
+
+
+# --- The 1.0 record -------------------------------------------------------------------------------
+
+_REGISTER_ENTRY = """
+[[deferral]]
+capability = "{capability}"
+{requirements}unmet = "Nothing implements the deferred half of this row; only its prerequisites are held."
+reason = "Decided by a change: no runtime that could evaluate it is available to any ledger here."
+returns_when = "A runtime is integrated and a ledger can drive it, with a case observing the requirement."
+reenters_at = "m13"
+owner = "{capability}"
+recorded_at = "m11e"
+"""
+
+
+def _one_zero_fixture(root: Path):
+    """Three rows: `alpha` Complete, `beta` deferred whole, `gamma` deferred by one requirement."""
+    rows = {"alpha": ["A one", "A two"], "beta": ["B one"], "gamma": ["G one", "G two"]}
+    specs = specs_tree(root, rows)
+    ladder = one_zero_module.Ladder(
+        milestones=("m11d", "m11e", "m12", "m13", "m14"),
+        gated=frozenset({"m11d", "m11e", "m12", "m13", "m14"}),
+        green=frozenset({"m11d", "m12"}), ledgers=frozenset({"m11d", "m11e", "m12", "m13"}),
+        changes=frozenset({"m11d", "m11e", "m12", "m13", "m14"}))
+    entries = (record_module.Entry("alpha", "complete", "m11e", "c"),
+               record_module.Entry("beta", "working", "m11e", "c"),
+               record_module.Entry("gamma", "none", None, None))
+    register = ("schema = 1\n" + _REGISTER_ENTRY.format(capability="beta", requirements="")
+                + _REGISTER_ENTRY.format(capability="gamma", requirements='requirements = ["G one"]\n'))
+    coverage = [requirements_module.Entry("alpha", "A one", "gate:g", ""),
+                requirements_module.Entry("alpha", "A two", "gate:g", ""),
+                requirements_module.Entry("beta", "B one", "exempt:m13", "a note"),
+                requirements_module.Entry("gamma", "G one", "exempt:m13", "a note"),
+                requirements_module.Entry("gamma", "G two", "gate:g", "")]
+    return SimpleNamespace(rows=rows, specs=specs, ladder=ladder, entries=entries,
+                           register=register, coverage=coverage)
+
+
+def _one_zero_audit(root: Path, fixture, register: str | None = None, coverage=None,
+                    entries=None, evaluated=frozenset({"alpha"})):
+    path = write(root / "deferrals.toml", fixture.register if register is None else register)
+    deferrals = one_zero_module.load_deferrals(path, fixture.ladder, fixture.rows, fixture.specs)
+    resolver = SimpleNamespace(
+        unresolved=lambda entry: "gone" if entry.evidence == "gate:missing" else "")
+    return one_zero_module.audit(entries or fixture.entries, deferrals, fixture.rows,
+                                 fixture.coverage if coverage is None else coverage, resolver,
+                                 fixture.ladder, evaluated)
+
+
+def _named(result, subject: str, words: str, requirement: bool = False) -> bool:
+    findings = result.requirements if requirement else result.capabilities
+    return any(finding.subject == subject and words in finding.detail for finding in findings)
+
+
+def test_one_point_oh_capabilities(root: Path) -> None:
+    """The 1.0 check passes a closed record and names each row that is not, by name."""
+    fixture = _one_zero_fixture(root)
+    closed = _one_zero_audit(root, fixture)
+    check("a record whose rows are each Complete or deferred, every requirement answered, PASSES",
+          not closed, "\n".join(map(str, closed.capabilities + closed.requirements)))
+
+    undeferred = fixture.register.split("[[deferral]]")
+    result = _one_zero_audit(root, fixture, register="[[deferral]]".join(undeferred[:1] + undeferred[2:]),
+                             coverage=[entry for entry in fixture.coverage if entry.row != "beta"]
+                             + [requirements_module.Entry("beta", "B one", "gate:g", "")])
+    check("a Working row with no deferral is NAMED, with its tier",
+          _named(result, "`beta`", "recorded working, and no deferral names it"),
+          "\n".join(map(str, result.capabilities)))
+
+    unevaluated = _one_zero_audit(root, fixture, evaluated=frozenset())
+    check("a Complete row no ledger criterion expects at Complete is NAMED",
+          _named(unevaluated, "`alpha`", "no ledger criterion expects it"))
+
+    exempted = [requirements_module.Entry("alpha", "A one", "exempt:m13", "a note"),
+                *fixture.coverage[1:]]
+    result = _one_zero_audit(root, fixture, coverage=exempted)
+    check("a Complete row with a requirement answered by an exemption is NAMED — it is a deferral",
+          _named(result, "`alpha`", "1 requirement(s) are answered by an exemption"))
+
+    deferred_complete = fixture.register + _REGISTER_ENTRY.format(capability="alpha", requirements="")
+    result = _one_zero_audit(root, fixture, register=deferred_complete)
+    check("a Complete row that a deferral also names is NAMED",
+          _named(result, "`alpha`", "yet a deferral to M13 names it"))
+
+
+def test_one_point_oh_requirements(root: Path) -> None:
+    """Every requirement answered at 1.0: mapped, resolving, and exempted only past 1.0 with a deferral."""
+    fixture = _one_zero_fixture(root)
+    cases = (
+        ("a requirement with NO mapping is NAMED", "`alpha` / A two", "mapped to no test",
+         [entry for entry in fixture.coverage if entry.requirement != "A two"]),
+        ("a requirement whose evidence is not in the tree is NAMED", "`alpha` / A two",
+         "does not resolve", [*fixture.coverage[:1], requirements_module.Entry(
+             "alpha", "A two", "gate:missing", ""), *fixture.coverage[2:]]),
+        ("an exemption parked at 1.0's own rung is NAMED — at 1.0 it is answered or deferred",
+         "`gamma` / G one", "exempted to M11.e, a rung at or before 1.0",
+         [*fixture.coverage[:3], requirements_module.Entry("gamma", "G one", "exempt:m11e", "n"),
+          fixture.coverage[4]]),
+        ("an exemption past 1.0 that no deferral names is NAMED", "`gamma` / G two",
+         "no deferral in docs/roadmap/deferrals.toml names it",
+         [*fixture.coverage[:4], requirements_module.Entry("gamma", "G two", "exempt:m13", "n")]),
+        ("an exemption at a different rung than its deferral re-enters at is NAMED",
+         "`beta` / B one", "its deferral re-enters at M13",
+         [*fixture.coverage[:2], requirements_module.Entry("beta", "B one", "exempt:m14", "n"),
+          *fixture.coverage[3:]]),
+        ("a map entry answering a requirement the specification stopped asking is NAMED",
+         "`alpha` / A three", "no longer asks",
+         [*fixture.coverage, requirements_module.Entry("alpha", "A three", "gate:g", "")]),
+    )
+    for name, subject, words, coverage in cases:
+        result = _one_zero_audit(root, fixture, coverage=coverage)
+        check(name, _named(result, subject, words, requirement=True),
+              "\n".join(map(str, result.requirements)))
+
+
+def test_one_point_oh_register(root: Path) -> None:
+    """A deferral with fewer than its three parts, or a re-entry nothing can take, is REFUSED."""
+    fixture = _one_zero_fixture(root)
+    beta = _REGISTER_ENTRY.format(capability="beta", requirements="")
+    returns = "returns_when = \"A runtime is integrated and a ledger can drive it, with a case observing the requirement.\"\n"
+    refusals = (
+        ("a deferral MISSING ITS RE-ENTRY POINT is refused", 'reenters_at = "m13"\n', "",
+         "`reenters_at` is required"),
+        ("a deferral missing the condition that brings it back is refused", returns, "",
+         "`returns_when` is required"),
+        ("a deferral missing what is unmet is refused", beta.split("\n")[3] + "\n", "",
+         "`unmet` is required"),
+        ("a condition that is a date is refused", returns,
+         'returns_when = "After 1.0, once somebody has the time to look at this row again."\n',
+         "is a date"),
+        ("a reason that is a schedule is refused", beta.split("\n")[4] + "\n",
+         'reason = "We ran out of milestone before this row could be finished properly."\n',
+         "is a schedule"),
+        ("a deferral recorded by a rung below the last one is refused", 'recorded_at = "m11e"',
+         'recorded_at = "m11d"', "only M11.e"),
+        ("a re-entry at a rung whose gate is already green is refused", 'reenters_at = "m13"',
+         'reenters_at = "m12"', "already green"),
+        ("a re-entry at a rung with no ledger is refused", 'reenters_at = "m13"',
+         'reenters_at = "m14"', "lacks a ledger"),
+        ("a re-entry at or before 1.0 is refused", 'reenters_at = "m13"', 'reenters_at = "m11e"',
+         "is not after M11.e"),
+        ("a re-entry at a rung that is not on the ladder is refused", 'reenters_at = "m13"',
+         'reenters_at = "m99"', "not a rung on the ladder"),
+        ("an unknown key is refused", 'owner = "beta"', 'owner = "beta"\nwhen = "soon"',
+         "unknown key `when`"),
+        ("a deferral of a requirement the row does not have is refused", "unmet = ",
+         'requirements = ["B nine"]\nunmet = ', "has no requirement 'B nine'"),
+        ("an owner that is not a specification is refused", 'owner = "beta"',
+         'owner = "nobody"', "is not a specification"),
+    )
+    for name, old, new, words in refusals:
+        broken = "schema = 1\n" + beta.replace(old, new, 1)
+        _expect_refusal(root, fixture, name, broken, words)
+    _expect_refusal(root, fixture, "one capability deferred twice is refused",
+                    "schema = 1\n" + beta + beta, "is deferred twice")
+
+
+def _expect_refusal(root: Path, fixture, name: str, register: str, words: str) -> None:
+    try:
+        one_zero_module.load_deferrals(write(root / "refused.toml", register), fixture.ladder,
+                                       fixture.rows, fixture.specs)
+    except one_zero_module.DeferralError as error:
+        check(name, words in str(error), str(error))
+        return
+    check(name, False, "the register was accepted")
+
+
+def test_one_point_oh_document(root: Path) -> None:
+    """The 1.0 record is generated, states both halves, and `roadmap-status` refuses it stale."""
+    fixture = _one_zero_fixture(root)
+    deferrals = one_zero_module.load_deferrals(write(root / "deferrals.toml", fixture.register),
+                                               fixture.ladder, fixture.rows, fixture.specs)
+    text = one_zero_module.render(fixture.entries, deferrals, {"beta": 1, "gamma": 1}, "9.9.9")
+    check("the generated record states what 1.0 is, what it is not, and every row",
+          not one_zero_module.missing_parts(text, fixture.entries) and "**9.9.9**" in text
+          and "| `beta` | working | M11.e | Deferred to M13 |" in text, text)
+    halved = text.replace("## What 1.0 is not\n", "")
+    check("a record that lost what 1.0 is NOT is refused, naming the section",
+          "no `## What 1.0 is not` section" in one_zero_module.missing_parts(halved, fixture.entries))
+    check("and a row an exemption answers is never called Complete",
+          "**Unresolved**: recorded complete, 2 requirement(s) exempted" in one_zero_module.render(
+              fixture.entries, deferrals, {"alpha": 2}, "9.9.9"))
+
+    # Wired into `roadmap-status`: a copy of the real record beside a stale document and a broken
+    # register, so the repository's own files are never touched.
+    for name in ("status.yaml", "capability-matrix.md", "deferrals.toml", "1.0-record.md"):
+        (root / name).write_bytes((record_module.DEFAULT_RECORD.parent / name).read_bytes())
+    result = status(root / "status.yaml", record_module.DEFAULT_SPECS)
+    check("`roadmap-status` passes over the committed register and record", result.returncode == 0,
+          result.stdout + result.stderr)
+    write(root / "1.0-record.md", "# The 1.0 record\n")
+    result = status(root / "status.yaml", record_module.DEFAULT_SPECS)
+    check("and FAILS when the 1.0 record is stale, naming it", result.returncode == GATE_EXIT
+          and "1.0-record.md" in result.stderr, result.stderr)
+    register = (root / "deferrals.toml").read_text(encoding="utf-8")
+    write(root / "deferrals.toml", register.replace('reenters_at = "m13"\n', "", 1))
+    result = status(root / "status.yaml", record_module.DEFAULT_SPECS)
+    check("and refuses a register whose deferral lost its re-entry point", result.returncode ==
+          DATA_EXIT and "`reenters_at` is required" in result.stderr, result.stderr)
 
 
 def test_a_wrapped_case_name_is_still_that_case(root: Path) -> None:
@@ -3800,6 +4036,11 @@ def main() -> int:
         test_absent_recipe_rule(_area(root, "absent-recipe"))
         test_window_runtime_criteria_declare_a_device(_area(root, "window-runtime"))
         test_requirements_coverage(_area(root, "requirements-coverage"))
+        test_requirements_all_rows(_area(root, "requirements-all"))
+        test_one_point_oh_capabilities(_area(root, "one-zero-rows"))
+        test_one_point_oh_requirements(_area(root, "one-zero-requirements"))
+        test_one_point_oh_register(_area(root, "one-zero-register"))
+        test_one_point_oh_document(_area(root, "one-zero-document"))
         test_a_wrapped_case_name_is_still_that_case(_area(root, "wrapped-case"))
         test_falsifiability_reads_a_redirection(_area(root, "falsify-redirect"))
         test_falsifiability_digest(_area(root, "falsify-digest"))

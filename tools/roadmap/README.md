@@ -9,6 +9,7 @@ just roadmap-milestone m0          # M0's exit criteria, run
 just roadmap-milestone m3 --list   # what M3's are, without running them
 just roadmap-milestone m11d --incremental --list   # which criteria a change can have moved, and why
 just roadmap-gates                 # the permanent merge gates and any recorded override
+just roadmap-one-zero check        # every row and requirement short of 1.0, by name
 just roadmap-test                  # the tooling's own tests, including the three drift cases
 ```
 
@@ -24,6 +25,8 @@ just roadmap-test                  # the tooling's own tests, including the thre
 | `falsifiability.toml` | Generated. What the ladder has shown can fail, and the list — which only shrinks — of what it has not. |
 | `requirements.py` | Every requirement of a capability row against the test, gate or recorded exemption that answers it. `just quality-requirements <row>…`. |
 | `requirements-coverage.toml` | Hand-written. The map `requirements.py` reads; every entry is resolved against the tree, so a renamed suite turns the row red. |
+| `one_zero.py` | The 1.0 record. `check` names every capability that is neither Complete nor validly deferred and every requirement not answered at 1.0. `record` generates `docs/roadmap/1.0-record.md`, and `validate` refuses a malformed deferral register. `just roadmap-one-zero`; see "The 1.0 record" below. |
+| `docs/roadmap/deferrals.toml` | Hand-written. The deferral register: one entry per deferred capability, each with what is unmet, why, the condition that brings it back, the rung it re-enters at, its owner specification and the rung that recorded it. `roadmap-status` refuses a malformed entry. |
 | `schedule.py` | What each criterion HOLDS while it runs — a build tree, Cargo, the device, a port — and the scheduler that therefore runs independent ones at the same time. A criterion whose needs it cannot read runs alone. |
 | `reclaim.py` | `--reclaim-builds`: which trees each criterion of a run uses, and the deletion of each one once its last user has finished, for a host whose disk cannot hold a whole run. |
 | `shard.py` | `--shard i/n` and `merge`: the full ledger split across hosted jobs and put back together as one verdict. Criteria sharing a build tree share a shard, shards are balanced on `shard-costs.toml`, and a missing shard fails the merge. `just roadmap-merge`. |
@@ -381,6 +384,37 @@ PASSING fails the ledger, with `THE GAP IS CLOSED, DELETE THE DECLARATION`. A ma
 its gap is exactly the thing nobody would notice, so the tooling notices. `just roadmap-test` covers
 both directions, plus the three ways the declaration itself can be malformed: a gap with no rung, a
 rung with no gap, and a rung that is not a milestone.
+
+## The 1.0 record
+
+`delivery-roadmap` requires the 1.0 claim — every capability Complete or deferred — to be a check
+that fails naming the row, not a document asserting it. `just roadmap-one-zero check` is that check
+and `m11e:one-point-oh-record` runs it. Exit 0: nothing is named; 1: something is; 2: the register
+or the map is malformed.
+
+| It names | When |
+|---|---|
+| a capability | below Complete with no deferral; Complete with no ledger criterion expecting it at Complete; Complete while a deferral names it, or while an exemption answers one of its requirements |
+| a requirement | mapped to nothing, or to evidence not in the tree; exempted to a rung at or before M11.e; exempted past it with no deferral naming it, or at a rung other than its deferral's; answered by an entry for a requirement the specification no longer asks |
+
+A deferral lives in `docs/roadmap/deferrals.toml`:
+
+```toml
+[[deferral]]
+capability   = "xr-support"
+requirements = ["Planned XR interface"]  # optional; absent defers the whole row
+unmet        = "what is unmet, read requirement by requirement against the tree"
+reason       = "why: a measurement or a decision, not a schedule"
+returns_when = "the condition that brings it back: a state of the world, not a date"
+reenters_at  = "m13"   # after M11.e, with a gate, a ledger and a change directory, not yet green
+owner        = "xr-support"
+recorded_at  = "m11e"  # only the rung that ships 1.0 records a deferral
+```
+
+A requirement deferred this way is answered in `requirements-coverage.toml` by `exempt:<reenters_at>`.
+`docs/roadmap/1.0-record.md` is generated from the status record, the register, the map's
+exemptions and the release version. `just roadmap-status --write-lists` rewrites it with the
+matrix's lists, and `just roadmap-status` fails when it is stale.
 
 ## Gates, and overrides
 

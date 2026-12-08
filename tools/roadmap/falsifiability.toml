@@ -17,7 +17,7 @@
 # unmutated, goes RED when the tooling breaks what it names, and still passes when
 # tools/roadmap/milestones/ is deleted. See tools/roadmap/falsify.py.
 
-# 317 proven, 371 not yet shown able to fail.
+# 318 proven, 370 not yet shown able to fail.
 
 [[proof]]
 ledger = "m0"
@@ -1542,9 +1542,9 @@ detail = "red unmutated, in the sandbox and in the repository (exit 1): 18 depen
 [[proof]]
 ledger = "m11e"
 criterion = "every-deferral-carries-its-three-parts"
-digest = "6227ad7b834d5656"
+digest = "164a6f8c55a3a812"
 verdict = "proven"
-mutation = "delete-lines 'known_gap_closes = \"m13\"' in tools/roadmap/milestones/m11b.toml (declared)"
+mutation = "delete-lines 'reenters_at = \"m13\"' in docs/roadmap/deferrals.toml (declared)"
 detail = "red under mutation of 1 file(s)"
 
 [[proof]]
@@ -1582,18 +1582,18 @@ detail = "red unmutated, in the sandbox and in the repository (exit 1): build.ju
 [[proof]]
 ledger = "m11e"
 criterion = "one-point-oh-record"
-digest = "aa9bff960cdac1ff"
+digest = "a32f289da569ce55"
 verdict = "red in the tree"
 mutation = "-"
-detail = "red unmutated, in the sandbox and in the repository (exit 1): ai-system: recorded working, and no deferral names it … 48 capability(ies) are neither Complete nor deferred with a re-entry point"
+detail = "red unmutated, in the sandbox and in the repository (exit 1): 1.0 record: 76 capabilities — 17 complete, 2 carrying a deferral … error: Recipe `roadmap-one-zero` failed on line 79 with exit code 1"
 
 [[proof]]
 ledger = "m11e"
 criterion = "one-point-oh-record-states-what-it-is-not"
-digest = "f6bdafa56de42492"
-verdict = "red in the tree"
-mutation = "-"
-detail = "red unmutated, in the sandbox and in the repository (exit 1): no docs/roadmap/release-1.0.md — the 1.0 record does not exist"
+digest = "ef603d12a57758f9"
+verdict = "proven"
+mutation = "rename-token '## What 1.0 is not' in tools/roadmap/one_zero.py (declared)"
+detail = "red under mutation of 1 file(s)"
 
 [[proof]]
 ledger = "m11e"
@@ -1634,6 +1634,14 @@ digest = "199a1db67f1b3b9e"
 verdict = "proven"
 mutation = "delete-lines 'just quality-layers' in .github/workflows/ci.yml (declared)"
 detail = "red under mutation of 1 file(s)"
+
+[[proof]]
+ledger = "m11e"
+criterion = "xr-prerequisites-still-pass"
+digest = "e565864a974d1c1c"
+verdict = "proven against a built tree"
+mutation = "rename-token 'cy::Runtime::tick()' in docs/roadmap/deferrals.toml (declared)"
+detail = "red under mutation of 1 file(s), rebuilt against build/dev (exit 1: xr-support's deferral does not record the half-open frame-timing seam (cy::Runtime::tick())), and green again once restored"
 
 [[proof]]
 ledger = "m12"
@@ -3418,14 +3426,6 @@ digest = "5990f183bc47c962"
 verdict = "no mutation"
 mutation = "-"
 detail = "no mutation can be derived from this criterion's text; it must declare a [criterion.falsifies]"
-
-[[unproven]]
-ledger = "m11e"
-criterion = "xr-prerequisites-still-pass"
-digest = "93f1c95966d9d9cb"
-verdict = "not provable here"
-mutation = "-"
-detail = "it needs a built tree ('CY_BUILD_DIR'); the sandbox is source only"
 
 [[unproven]]
 ledger = "m2"

@@ -486,12 +486,16 @@ what makes 6.1 mandatory rather than advisory.
       `design.md` §4 wrote that rule down in advance and `save-and-persistence` is what it caught. Any
       row reaching this rung having been demoted twice is re-scoped through a change against its own
       specification before it is recorded either way
-- [ ] 6.4 **The 1.0 record is a criterion, not a document.** `m9:record-matches-plan-history` is the
+- [x] 6.4 **The 1.0 record is a criterion, not a document.** `m9:record-matches-plan-history` is the
       lesson: four rows' Working tier is claimed by a matrix column and evaluated by **nothing**,
       because the only `expect_tiers` entry naming any of them expects `seed` and `_check_tiers`
       treats an exit tier as a **floor**. So the check reads the record and the deferral list and
       **fails naming any row that is neither Complete nor deferred with all three parts** — it goes
       red today, on 66 rows, which is what makes it a criterion
+      - **Built by `add-one-point-oh-record`.** `just roadmap-one-zero check` reads the status
+        record, the deferral register `docs/roadmap/deferrals.toml`, the requirement map and every
+        ledger. It names each row and each requirement short of 1.0, and an exemption to M11.e
+        counts as unanswered. At its introduction it named 67 rows and 312 requirements
 - [ ] 6.5 **`delivery-roadmap` → Complete**, which is the row that cannot close before the sweep does
       and therefore closes last by construction
 

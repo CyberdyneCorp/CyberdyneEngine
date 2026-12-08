@@ -41,7 +41,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import criteria as criteria_module  # noqa: E402
 import gates as gates_module  # noqa: E402
 import incremental as incremental_module  # noqa: E402
+import one_zero as one_zero_module  # noqa: E402
 import reclaim as reclaim_module  # noqa: E402
+import requirements as requirements_module  # noqa: E402
 import record as record_module  # noqa: E402
 import schedule as schedule_module  # noqa: E402
 import shard as shard_module  # noqa: E402
@@ -85,6 +87,14 @@ def command_status(arguments: argparse.Namespace) -> int:
             for line in expected.splitlines():
                 print(f"    {line}", file=sys.stderr)
             return FAILED_EXIT
+
+    # M11.e. The deferral register is refused here when malformed, and the 1.0 record generated
+    # from it is a view over this record like the lists above — see tools/roadmap/one_zero.py.
+    problem = one_zero_module.status_problem(entries, arguments.record.parent, arguments.specs,
+                                             arguments.write_lists)
+    if problem:
+        print(f"roadmap-status: {problem}", file=sys.stderr)
+        return FAILED_EXIT
 
     print(f"record: {record_module.display(arguments.record)} — in step with "
           f"{record_module.display(arguments.specs)}/ ({len(capabilities)} capabilities), "
@@ -727,7 +737,8 @@ def main(argv: list[str] | None = None) -> int:
     try:
         return arguments.handler(arguments)
     except (record_module.RecordError, criteria_module.CriteriaError, gates_module.GateError,
-            incremental_module.IncrementalError, shard_module.ShardError) as error:
+            incremental_module.IncrementalError, shard_module.ShardError,
+            one_zero_module.DeferralError, requirements_module.CoverageError) as error:
         print(f"roadmap {arguments.command}: {error}", file=sys.stderr)
         return DATA_EXIT
 

@@ -390,45 +390,25 @@ ci_job = "milestone-m11e"
 
 [[criterion]]
 id = "one-point-oh-record"
-describe = "EVERY CAPABILITY IS COMPLETE OR DEFERRED WITH A RE-ENTRY POINT, evaluated by a check that reads the record and the deferral register and FAILS NAMING any capability that is neither. This is the 1.0 claim, and `delivery-roadmap`'s new requirement says in as many words that it SHALL NOT be satisfied by a document asserting it. Today it fails naming sixty-six rows"
-source = "tasks 6.4, 8.4, delivery-roadmap (The 1.0 record is a criterion, not a document)"
+describe = "EVERY CAPABILITY IS COMPLETE OR DEFERRED WITH A RE-ENTRY POINT, AND EVERY REQUIREMENT IS ANSWERED AT 1.0, evaluated by `tools/roadmap/one_zero.py`, which reads the status record, the deferral register `docs/roadmap/deferrals.toml`, the requirement map and every ledger, and FAILS NAMING each capability below Complete with no deferral, each Complete one no ledger expects at Complete or whose requirements an exemption answers, and each requirement mapped to nothing, to evidence not in the tree, to an exemption at or before this rung, or to an exemption past it that no deferral names. `delivery-roadmap` says in as many words that this SHALL NOT be satisfied by a document asserting it; the register is refused when malformed, so a deferral missing its re-entry point is never read as a valid one. At its introduction it named 67 rows and 312 requirements"
+source = "tasks 6.4, 8.4, delivery-roadmap (The 1.0 record is a criterion, not a document), ROADMAP M11.e exit criteria"
 kind = "command"
-run = '''
-set -eo pipefail
-python3 - <<'CHECK'
-import pathlib, sys
-sys.path.insert(0, "tools/roadmap")
-import record as record_module
-entries = record_module.load()
-register = pathlib.Path("docs/roadmap/risks.md").read_text(encoding="utf-8")
-short = []
-for entry in sorted(entries, key=lambda item: item.capability):
-    if entry.tier == "complete":
-        continue
-    if f"`{entry.capability}`" in register:
-        continue
-    short.append(f"{entry.capability}: recorded {entry.tier}, and no deferral names it")
-for line in short:
-    print(f"  {line}")
-print(f"{len(short)} capability(ies) are neither Complete nor deferred with a re-entry point")
-sys.exit(1 if short else 0)
-CHECK
-'''
+run = "just roadmap-one-zero check"
 ci_job = "milestone-m11e"
 
 [[criterion]]
 id = "every-deferral-carries-its-three-parts"
-describe = "every deferral names what is unmet, why — a measurement or a decision, not an exhausted schedule — and the condition that brings it back, which is a state of the world rather than a date. A deferral carrying fewer than three is refused by `delivery-roadmap` and this is the check that refuses it"
+describe = "every deferral names what is unmet, why — a measurement or a decision, not an exhausted schedule — and the condition that brings it back, which is a state of the world rather than a date. A deferral carrying fewer than three is refused by `delivery-roadmap` and this is the check that refuses it: `tools/roadmap/one_zero.py` reads `docs/roadmap/deferrals.toml` and refuses an entry missing any of the three, a reason that is a schedule, a condition that is a date, a re-entry rung that is not after this one or lacks a gate, a ledger or a change directory, and a deferral recorded by a rung below this one. The generated debt register is checked current beside it, because declared gaps carry their own re-entry rung"
 source = "tasks 6, 9.5, delivery-roadmap (Deferred scope has re-entry points)"
 kind = "command"
-run = "just roadmap-debts --check"
+run = "just roadmap-one-zero validate && just roadmap-debts --check"
 ci_job = "milestone-m11e"
 
 [criterion.falsifies]
 mutate = "delete-lines"
-target = "tools/roadmap/milestones/m11b.toml"
-token = "known_gap_closes = \"m13\""
-note = "removing the ML gap's re-entry changes the generated debt register, so the committed register is rejected as stale"
+target = "docs/roadmap/deferrals.toml"
+token = 'reenters_at = "m13"'
+note = "deleting the deferrals' re-entry points leaves every other part in place; the register must refuse them, which is task 10.4's adversarial case"
 
 [[criterion]]
 id = "deferral-is-the-last-rungs-act"
@@ -456,20 +436,39 @@ ci_job = "milestone-m11e"
 
 [[criterion]]
 id = "xr-prerequisites-still-pass"
-describe = "the XR prerequisite checks still pass, and the half of the seam that is known not to hold is recorded against the deferral rather than reported green. A seam check that passes over a seam half open is worse than an unchecked one, because it reads as safe"
+describe = "the XR prerequisite checks still pass, and the half of the seam that is known not to hold is recorded against the deferral rather than reported green. A seam check that passes over a seam half open is worse than an unchecked one, because it reads as safe. The checks are the three cases of `render.xr_prerequisites`; the suites this criterion first named, `unit.xr` and `integration.xr_prerequisites`, never existed. The half that does not hold — `cy::Runtime::tick()` takes no predicted display time — is stated in `xr-support`'s entry in `docs/roadmap/deferrals.toml`, which this criterion requires"
 source = "tasks 7, xr-support, delivery-roadmap"
 kind = "command"
 run = '''
 set -e
 d="${CY_BUILD_DIR:-build/dev}"
 just build-engine --profile dev > /dev/null
-pattern='^(unit.xr|integration.xr_prerequisites)$'
-registered=$(ctest --test-dir "$d" -N -R "$pattern" 2>/dev/null | grep -c 'Test *#' || true)
-echo "$registered of 2 suite(s) match $pattern"
-test "$registered" -ge 2 || { echo "a suite this criterion names is not registered — renamed, deleted, or never written"; exit 1; }
-ctest --test-dir "$d" -R "$pattern" --output-on-failure
+registered=$(ctest --test-dir "$d" -N -R '^render[.]xr_prerequisites$' 2>/dev/null | grep -c 'Test *#' || true)
+echo "$registered of 1 suite(s) match ^render.xr_prerequisites$"
+test "$registered" -ge 1 || { echo "render.xr_prerequisites is not registered — renamed, deleted, or never configured"; exit 1; }
+out="$(ctest --test-dir "$d" -R '^render[.]xr_prerequisites$' -V 2>&1)" || { echo "$out" | tail -40; echo "the XR prerequisite cases FAILED"; exit 1; }
+echo "$out" | tail -2
+passed=$(printf '%s' "$out" | sed -nE 's/.*test cases: *[0-9]+ \| *([0-9]+) passed.*/\1/p' | head -1)
+echo "${passed:-0} of the 3 prerequisite case(s) passed"
+test "${passed:-0}" -ge 3 || { echo "fewer than the three prerequisite cases ran"; exit 1; }
+just roadmap-one-zero validate > /dev/null
+python3 - <<'CHECK'
+import sys, tomllib
+register = tomllib.load(open("docs/roadmap/deferrals.toml", "rb"))
+xr = [entry for entry in register.get("deferral", []) if entry.get("capability") == "xr-support"]
+if not xr or "tick()" not in xr[0].get("unmet", ""):
+    print("xr-support's deferral does not record the half-open frame-timing seam (cy::Runtime::tick())")
+    sys.exit(1)
+print("the half-open frame-timing seam is recorded against xr-support's deferral")
+CHECK
 '''
 ci_job = "milestone-m11e"
+
+[criterion.falsifies]
+mutate = "rename-token"
+target = "docs/roadmap/deferrals.toml"
+token = "cy::Runtime::tick()"
+note = "Dropping the half-open seam from xr-support's deferral leaves the three cases green; the criterion must still turn red, because a seam check passing over a half-open seam with nothing recording it is the failure task 7.2 names."
 
 [[criterion]]
 id = "record-matches-plan-history-closed"
@@ -533,19 +532,17 @@ ci_job = "milestone-m11e"
 
 [[criterion]]
 id = "one-point-oh-record-states-what-it-is-not"
-describe = "the 1.0 record states what 1.0 IS AND WHAT IT IS NOT — which capabilities are complete, which are deferred, and what a person adopting this engine should and should not expect. A record listing only what was achieved is a record nobody can make a decision with, and `delivery-roadmap` requires the second half explicitly"
+describe = "the 1.0 record states what 1.0 IS AND WHAT IT IS NOT — which capabilities are complete, which are deferred, and what a person adopting this engine should and should not expect. A record listing only what was achieved is a record nobody can make a decision with, and `delivery-roadmap` requires the second half explicitly. `docs/roadmap/1.0-record.md` is GENERATED from the status record, the deferral register and the release version, so this checks that the committed document is the one the data produces, and — in the document itself rather than in the generator — that it carries both halves and a row for every capability in the record"
 source = "tasks 8.4, delivery-roadmap (The 1.0 record is a criterion, not a document)"
 kind = "command"
-run = '''
-set -eo pipefail
-record=docs/roadmap/release-1.0.md
-test -f "$record" || { echo "no $record — the 1.0 record does not exist"; exit 1; }
-grep -qi "is not\|should not expect" "$record"
-rows=$(grep -c '^| `' "$record" || true)
-echo "$record carries $rows capability row(s) and states what 1.0 is not"
-test "$rows" -ge 76
-'''
+run = "just roadmap-one-zero record --check"
 ci_job = "milestone-m11e"
+
+[criterion.falsifies]
+mutate = "rename-token"
+target = "tools/roadmap/one_zero.py"
+token = "## What 1.0 is not"
+note = "Renaming the heading in the generator leaves the committed document carrying the old one, so the record no longer matches what the data produces and the check turns red."
 
 # --- Section 7: the record, the tiers, and the end of the ladder -------------------------------------------
 

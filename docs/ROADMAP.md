@@ -1870,4 +1870,5 @@ matrix in the same commit.
 - [Capability matrix](roadmap/capability-matrix.md) — every capability, every milestone, every tier
 - [Dependencies](roadmap/dependencies.md) — the graphs the ordering follows, and the three cycles
 - [Risks and deferrals](roadmap/risks.md) — the register, the spikes, and where deferred scope re-enters
+- [The 1.0 record](roadmap/1.0-record.md) — generated from the status record and the deferral register
 - [Specification index](../openspec/specs/README.md) — what is being built and why

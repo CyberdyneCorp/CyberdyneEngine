@@ -483,18 +483,28 @@ def audit(row: str, entries: list[Entry], resolver: Resolver, verbose: bool = Fa
     return report
 
 
+def all_rows() -> list[str]:
+    """Every capability with a specification, which is every row the status record carries."""
+    return sorted(path.parent.name for path in SPECS.glob("*/spec.md"))
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("rows", nargs="+", help="capability rows, as named in openspec/specs/")
+    parser.add_argument("rows", nargs="*", help="capability rows, as named in openspec/specs/")
+    parser.add_argument("--all", action="store_true",
+                        help="every row with a specification — `m11e:every-requirement-maps`")
     parser.add_argument("--list", action="store_true", dest="verbose",
                         help="print every requirement and the evidence that answers it")
     parser.add_argument("--map", default=str(COVERAGE), help="the coverage map to read")
     arguments = parser.parse_args(argv)
+    rows = arguments.rows or (all_rows() if arguments.all else [])
+    if not rows or (arguments.rows and arguments.all):
+        parser.error("name the capability rows, or pass --all alone")
 
     try:
         entries = coverage(Path(arguments.map))
         resolver = Resolver()
-        reports = [audit(row, entries, resolver, arguments.verbose) for row in arguments.rows]
+        reports = [audit(row, entries, resolver, arguments.verbose) for row in rows]
     except CoverageError as error:
         print(f"\nrequirements: {error}", file=sys.stderr)
         return 2
