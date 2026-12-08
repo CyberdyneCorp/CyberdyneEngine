@@ -744,7 +744,7 @@ cy::Status run_play(RtsHost& host, const PlayOptions& options, PlayReport& repor
     if (cy::Status started = session.start(); !started) {
         return started;
     }
-    const cy::Status ran = session.run();
+    cy::Status ran = session.run();
     session.finish();
     if (!ran) {
         return ran;

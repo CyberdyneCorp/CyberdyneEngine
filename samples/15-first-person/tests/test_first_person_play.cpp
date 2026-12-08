@@ -220,7 +220,8 @@ CY_TEST_CASE("first-person play: the sensitivity set in the menu is the next run
     // The slider dragged right in the menu, then Resume: the file is written as the game resumes.
     const Played menu = play("settings.input", settings_flag(settings));
     CY_CHECK_EQ(number_after(menu.loop, "resumes"), 1.0);
-    CY_CHECK_GE(number_after(menu.audio, "saves"), 1.0);
+    // Written as the game resumed after the change, and again as the run ended.
+    CY_CHECK_EQ(number_after(menu.audio, "saves"), 2.0);
     const std::string text = read_file(settings);
     const std::string::size_type at = text.find("look.sensitivity = ");
     CY_REQUIRE(at != std::string::npos);

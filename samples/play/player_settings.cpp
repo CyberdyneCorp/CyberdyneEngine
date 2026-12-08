@@ -11,6 +11,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
+#include <optional>
 #include <sstream>
 #include <system_error>
 
@@ -134,8 +135,8 @@ constexpr Key kKeys[] = {
 
 /// The header line `cyplaysettings <version>`: whether it reads, and the version it names.
 [[nodiscard]] bool read_header(std::string_view line, u32& version) noexcept {
-    if (line.substr(0, kSettingsMagic.size()) != kSettingsMagic ||
-        line.size() <= kSettingsMagic.size() || line[kSettingsMagic.size()] != ' ') {
+    if (!line.starts_with(kSettingsMagic) || line.size() <= kSettingsMagic.size() ||
+        line[kSettingsMagic.size()] != ' ') {
         return false;
     }
     const std::string_view number = trimmed(line.substr(kSettingsMagic.size() + 1));
@@ -198,6 +199,38 @@ void flush_directory(const fs::path& directory) noexcept {
 [[nodiscard]] bool used_defaults(SettingsSource source) noexcept {
     return source == SettingsSource::Unreadable || source == SettingsSource::Older ||
            source == SettingsSource::Newer;
+}
+
+/// The first line of `text`, trimmed, and `text` moved past it.
+[[nodiscard]] std::string_view next_line(std::string_view& text) noexcept {
+    const usize end = std::min(text.find('\n'), text.size());
+    const std::string_view line = trimmed(text.substr(0, end));
+    text = text.substr(std::min(end + 1, text.size()));
+    return line;
+}
+
+/// A setting line's reason as a refusal; nothing when it read.
+[[nodiscard]] std::optional<SettingsLoad> refused_line(std::string why) {
+    if (why.empty()) {
+        return std::nullopt;
+    }
+    return refused(SettingsSource::Unreadable, std::move(why));
+}
+
+/// The header line: nothing when it names this version, otherwise why the file is not used.
+[[nodiscard]] std::optional<SettingsLoad> refused_header(std::string_view line, usize number) {
+    u32 version = 0;
+    if (!read_header(line, version)) {
+        return refused(SettingsSource::Unreadable,
+                       at_line(number, "is not `cyplaysettings <version>`"));
+    }
+    if (version == kSettingsVersion) {
+        return std::nullopt;
+    }
+    const bool older = version < kSettingsVersion;
+    return refused(older ? SettingsSource::Older : SettingsSource::Newer,
+                   "version " + std::to_string(version) + " is " + (older ? "older" : "newer") +
+                       " than this build's " + std::to_string(kSettingsVersion));
 }
 
 [[nodiscard]] std::string write_temporary(const fs::path& temporary, const std::string& text,
@@ -270,29 +303,15 @@ SettingsLoad parse_settings(std::string_view text) {
     usize number = 0;
     while (!text.empty()) {
         ++number;
-        const usize end = std::min(text.find('\n'), text.size());
-        const std::string_view line = trimmed(text.substr(0, end));
-        text = text.substr(std::min(end + 1, text.size()));
+        const std::string_view line = next_line(text);
         if (line.empty() || line.front() == '#') {
             continue;
         }
-        if (headed) {
-            if (std::string why = read_line(line, number, load.settings); !why.empty()) {
-                return refused(SettingsSource::Unreadable, why);
-            }
-            continue;
-        }
-        u32 version = 0;
-        if (!read_header(line, version)) {
-            return refused(SettingsSource::Unreadable,
-                           at_line(number, "is not `cyplaysettings <version>`"));
-        }
-        if (version != kSettingsVersion) {
-            const bool older = version < kSettingsVersion;
-            return refused(older ? SettingsSource::Older : SettingsSource::Newer,
-                           "version " + std::to_string(version) + " is " +
-                               (older ? "older" : "newer") + " than this build's " +
-                               std::to_string(kSettingsVersion));
+        std::optional<SettingsLoad> refusal =
+            headed ? refused_line(read_line(line, number, load.settings))
+                   : refused_header(line, number);
+        if (refusal) {
+            return std::move(*refusal);
         }
         headed = true;
     }

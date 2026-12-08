@@ -136,6 +136,8 @@ marker, magazine and score are `game/Hud.swift`.
 
 ## 6. The sound and the player's settings
 
+![The pause menu with the player's sound and display card beside the game's own](../design/images/first-person-play-settings.png)
+
 **Heard on the platform's device.** A person's `--play` hands the game host a `cy::play::PlayAudio`
 (samples/play/play_audio.h) as its `HostOptions::audio_device`, in place of the null backend the
 host drives each tick: miniaudio opens PipeWire or PulseAudio (then ALSA) on Linux, CoreAudio on

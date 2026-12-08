@@ -11,5 +11,5 @@
       session saving and restoring; the menus' widgets.
 - [x] `integration.first_person_play` and `integration.rts_api_play`: a rebinding and a sensitivity
       carried into the next run, a corrupt file, the device's thread.
-- [x] Mutation proofs recorded in `evidence/`.
+- [x] Mutation proofs recorded in `evidence/falsification.txt`.
 - [x] The playing guides, the READMEs, the requirements map.

@@ -380,7 +380,8 @@ CY_TEST_CASE("rts api play: the menu's music volume is kept, and is the next ses
     CY_CHECK_EQ(word_after(audio, "backend="), "miniaudio-simulated");
     CY_CHECK(number_after(audio, " on_device=") > 0.0);
     CY_CHECK_EQ(word_after(audio, "settings="), "missing");
-    CY_CHECK(number_after(audio, " saves=") >= 1.0);
+    // Written as the game resumed after the change, and again as the session ended.
+    CY_CHECK_EQ(number_after(audio, " saves="), 2.0);
     // The slider clicked at its middle: the music at half, the rest untouched.
     const std::string text = read_all(settings);
     CY_CHECK(text.find("audio.music = 0.5\n") != std::string::npos);

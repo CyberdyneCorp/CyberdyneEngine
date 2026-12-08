@@ -38,11 +38,13 @@ public struct PlaySettings: Equatable, Sendable {
     public var lookSensitivity: Float = 1
     /// Pushing the mouse (or the stick) forward looks down.
     public var invertY = false
-    /// The host's: the master, music and effects volumes, linear in 0...1, and full screen. Here
-    /// so the menu shows what the player chose; the host applies them.
+    /// The master volume, linear in 0...1. The host's to apply; here so the menu shows it.
     public var masterVolume: Float = 1
+    /// The music bus's volume, linear in 0...1: the game's streamed tracks.
     public var musicVolume: Float = 1
+    /// The effects bus's volume, linear in 0...1: the cues the game plays.
     public var sfxVolume: Float = 1
+    /// The window fills the display. The host's to apply.
     public var fullscreen = false
 
     /// The defaults.
@@ -61,10 +63,13 @@ public final class PauseMenu {
     public static let quitId = "play-quit"
     /// The sensitivity slider's range.
     public static let sensitivityRange: ClosedRange<Float> = 0.25...4
-    /// The ids of the host's settings widgets (see the header).
+    /// The id of the slider whose changes the host sets its master volume from.
     public static let masterVolumeId = "play-volume-master"
+    /// The id of the slider whose changes the host sets its music bus from.
     public static let musicVolumeId = "play-volume-music"
+    /// The id of the slider whose changes the host sets its effects bus from.
     public static let sfxVolumeId = "play-volume-sfx"
+    /// The id of the checkbox whose changes the host puts its window in or out of full screen.
     public static let fullscreenId = "play-fullscreen"
 
     /// The settings as the player last left them.
@@ -132,7 +137,7 @@ public final class PauseMenu {
                 row #play-buttons
                   button #\(resumeId) .primary text="Resume"
                   button #\(quitId) .danger text="Quit"
-              column #play-side .panel anchor=[0.5, 0.5, 0.5, 0.5] offset=[200, -150, 540, 150]
+              column #play-side .panel anchor=[0.5, 0.5, 0.5, 0.5] offset=[200, -92, 540, 130]
                 label .heading text="Sound and display"
                 label .caption text="Master volume"
                 slider #\(masterVolumeId) min=0 max=1 step=0.05 value=\(settings.masterVolume)

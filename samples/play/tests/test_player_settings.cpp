@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
-// `integration.play_settings` — a player's settings file: its round trip, the files it refuses and why,
-// a save cut short, and the rebindings it carries from one run to the next. See player_settings.h.
+// `integration.play_settings` — a player's settings file: its round trip, the files it refuses and
+// why, a save cut short, and the rebindings it carries from one run to the next. See
+// player_settings.h.
 
 #include <cy/core/memory/system_allocator.h>
 #include <cy/servers/input/server.h>
