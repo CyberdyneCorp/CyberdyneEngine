@@ -22,6 +22,9 @@ using cy::jobs::test::ScopedJobSystem;
 struct LoadState {
     std::atomic<u32> steps{0};
     std::atomic<u64> bytes{0};
+    /// What the coroutine saw the moment it resumed after awaiting the read. A continuation that
+    /// ran before the read completed would see nothing here.
+    std::atomic<u64> bytes_when_resumed{0};
     std::atomic<u32> worker_at_start{kNotAWorker};
     std::atomic<u32> worker_at_end{kNotAWorker};
 };
@@ -111,6 +114,7 @@ CY_TEST_CASE("a cell load reads as a sequence, and its worker is released while 
     static LoadState state;
     state.steps.store(0);
     state.bytes.store(0);
+    state.bytes_when_resumed.store(0);
     state.worker_at_start.store(kNotAWorker);
     state.worker_at_end.store(kNotAWorker);
     write_cell_file();
@@ -127,6 +131,7 @@ CY_TEST_CASE("a cell load reads as a sequence, and its worker is released while 
         if (io) {
             co_await await_job(jobs, io.value());
         }
+        state.bytes_when_resumed.store(state.bytes.load());
         state.steps.fetch_add(1);
 
         // Step two: the decompression, as an ordinary job. Awaiting it is the same mechanism.
@@ -150,6 +155,9 @@ CY_TEST_CASE("a cell load reads as a sequence, and its worker is released while 
 
     CY_CHECK_EQ(state.steps.load(), 3u);
     CY_CHECK(state.bytes.load() > 0);
+    // The continuation after the read is a task that depends on it, so it cannot run early: the
+    // sequence reads as a sequence because it executes as one.
+    CY_CHECK_EQ(state.bytes_when_resumed.load(), 512u);
     // No worker ever entered a blocking region: the read happened on the async thread and the
     // coroutine was suspended, not parked.
     CY_CHECK_EQ(blocking_violations(), 0u);

@@ -319,6 +319,14 @@ re-reads this list against its own ledger run, deletes what it finished, and add
       carries them under M11.e, and `m11d:core-rows-move-to-m11e` holds the move. Their 59 entries,
       with the partials above as `exempt:` reasons where the code is not finished, are this item's.
       `ecs-core`, `testing-and-quality` and `developer-workflow-and-just` stay M11.d's
+      **SWEPT, change `sweep-core-rows`**: the five rows' 61 requirements are each answered by
+      a case, gate or criterion whose mutation in `evidence/falsification.txt` the case kills, or
+      by an `exempt:m11e` entry naming what is unmet and the case that would observe it. The map
+      is complete and **the five stay Working**: every row keeps at least one exemption
+      (`engine-architecture` 4, `core-jobs-and-concurrency` 3, `core-memory-and-containers` 2,
+      `core-assets-and-io` 3, `core-platform-abstraction` 6), so under task 3.5's rule none is
+      Complete. Their `roadmap-tiers` expectations stay until the 1.0 record names each as a
+      deferral with its re-entry point
 - [ ] 5b.2 **`build-and-packaging` — already received, restated so the reason travels with it.**
       M11.d task 7.6 moved the Complete cell here (`m11d:build-and-packaging-moves-to-m11e` holds
       both halves of the move) and task 4.4 above receives it: downloadable content needs a SIGNED

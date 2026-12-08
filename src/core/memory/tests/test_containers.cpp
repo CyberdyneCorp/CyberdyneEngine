@@ -46,7 +46,32 @@ struct Task {
     cy::IntrusiveNode link;
 };
 
+/// The same counters on a type DECLARED trivially relocatable. It is not trivially copyable, so the
+/// declaration is the only thing that can send it down the memcpy path, and a growth that moved it
+/// one element at a time would show up in the counters.
+struct Relocated {
+    static int moves;
+    static int destructions;
+
+    int value = 0;
+
+    explicit Relocated(int initial = 0) noexcept : value(initial) {}
+    Relocated(const Relocated&) noexcept = default;
+    Relocated(Relocated&& other) noexcept : value(other.value) { ++moves; }
+    Relocated& operator=(const Relocated&) noexcept = default;
+    Relocated& operator=(Relocated&& other) noexcept {
+        value = other.value;
+        return *this;
+    }
+    ~Relocated() { ++destructions; }
+};
+
+int Relocated::moves = 0;
+int Relocated::destructions = 0;
+
 }  // namespace
+
+CY_DECLARE_TRIVIALLY_RELOCATABLE(Relocated);
 
 CY_TEST_CASE("Array grows geometrically and reserve stops it growing again") {
     cy::Array<int> numbers;
@@ -95,6 +120,24 @@ CY_TEST_CASE("trivially relocatable types move with one memcpy, others move one 
     // an int array does no per-element work at all.
     CY_CHECK(Tracked::moves > 0);
     CY_CHECK_EQ(tracked[63].value, 63);
+
+    // A declared-relocatable type grows through the same six reallocations with no move and no
+    // destruction at all: its bytes are copied once per growth and the old buffer is released.
+    static_assert(cy::is_trivially_relocatable_v<Relocated>);
+    static_assert(!std::is_trivially_copyable_v<Relocated>);
+    {
+        cy::Array<Relocated> relocated;
+        Relocated::moves = 0;
+        Relocated::destructions = 0;
+        for (int index = 0; index < 64; ++index) {
+            CY_REQUIRE(relocated.emplace_back(index).has_value());
+        }
+        CY_CHECK_EQ(Relocated::moves, 0);
+        CY_CHECK_EQ(Relocated::destructions, 0);
+        for (int index = 0; index < 64; ++index) {
+            CY_CHECK_EQ(relocated[static_cast<cy::usize>(index)].value, index);
+        }
+    }
 }
 
 CY_TEST_CASE("remove_unordered is O(1) and erase keeps the order") {

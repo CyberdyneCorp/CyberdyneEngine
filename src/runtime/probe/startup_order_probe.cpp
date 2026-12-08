@@ -25,6 +25,12 @@
 // The project graph's own modules are added first, from the generated table, which is what ties the
 // printed order to the manifest rather than to this file.
 //
+// WITH `--fail-servers` (which implies `--modules`) one more module is added at level Servers whose
+// registration refuses. The runtime must then leave every stage it entered in reverse and name the
+// failing stage, and the probe prints both journals and exits 3 so that a test can read the unwind
+// that a successful startup never exercises — `engine-architecture`, "Failure during startup
+// unwinds cleanly".
+//
 // Headless, with no window and no trace: this measures the sequence, not what the stages do.
 
 #include <cy/core/config/module_registry.h>
@@ -61,6 +67,18 @@ cy::Status count_registration(void* user) {
 
 void count_unregistration(void* user) {
     --*static_cast<int*>(user);
+}
+
+cy::Status refuse_registration(void* /*user*/) {
+    return cy::fail(cy::ErrorCode::Unavailable, "the probe's failing module refuses to register");
+}
+
+cy::Status add_failing_module(cy::config::ModuleRegistry& registry) {
+    cy::config::ModuleRegistration registration;
+    registration.name = "probe-failing-servers";
+    registration.level = cy::config::ModuleLevel::Servers;
+    registration.on_register = &refuse_registration;
+    return registry.add(registration);
 }
 
 // Five synthetic modules over the four levels, two of them at Core so that ordering *within* a
@@ -111,9 +129,14 @@ int populate(cy::config::ModuleRegistry& registry, int& live) {
 
 int main(int argument_count, char** arguments) {
     bool with_modules = false;
+    bool fail_servers = false;
     for (int index = 1; index < argument_count; ++index) {
         if (std::strcmp(arguments[index], "--modules") == 0) {
             with_modules = true;
+        }
+        if (std::strcmp(arguments[index], "--fail-servers") == 0) {
+            with_modules = true;
+            fail_servers = true;
         }
     }
 
@@ -134,6 +157,12 @@ int main(int argument_count, char** arguments) {
     if (with_modules && populate(registry, live) != 0) {
         return 1;
     }
+    if (fail_servers) {
+        if (const cy::Status added = add_failing_module(registry); !added) {
+            std::fprintf(stderr, "modules: %s\n", added.error().message);
+            return 1;
+        }
+    }
 
     cy::RuntimeConfig config;
     config.platform = &platform;
@@ -143,11 +172,16 @@ int main(int argument_count, char** arguments) {
     config.modules = with_modules ? &registry : nullptr;
 
     cy::Runtime runtime;
-    if (const cy::Status started = runtime.startup(config); !started) {
+    const cy::Status started = runtime.startup(config);
+    if (!started && !fail_servers) {
         std::fprintf(stderr, "runtime: %s\n", started.error().message);
         return 1;
     }
-    runtime.shutdown();
+    // Only a runtime that started is shut down here. After a failed startup the journals must
+    // already hold the runtime's own unwind, and a shutdown call would mask its absence.
+    if (started) {
+        runtime.shutdown();
+    }
 
     print_journal("startup ", runtime.startup_order());
     print_journal("shutdown", runtime.shutdown_order());
@@ -163,5 +197,9 @@ int main(int argument_count, char** arguments) {
 
     display.shutdown();
     platform.shutdown();
+    if (fail_servers) {
+        // A startup that succeeded with a refusing module is the defect, so it is its own status.
+        return started ? 4 : 3;
+    }
     return 0;
 }

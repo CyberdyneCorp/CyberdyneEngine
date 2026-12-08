@@ -53,3 +53,23 @@ CY_TEST_CASE("startup and shutdown order is identical across 100 runs") {
     CY_CHECK_EQ(identical, kRuns);
     CY_TEST_MESSAGE(identical << " of " << kRuns << " runs produced the same order");
 }
+
+CY_TEST_CASE("a stage that fails unwinds every stage entered, in reverse, and names itself") {
+    // "Failure during startup unwinds cleanly". The probe adds a Servers-level module that refuses
+    // to register, so `modules-servers` fails after five stages have been entered; exit status 3
+    // says the startup failed as asked. Standard error is read too, because the diagnostic naming
+    // the stage is the runtime's own and goes there.
+    const std::string command = cy::test::smoke::quoted(CY_STARTUP_PROBE) + " --fail-servers 2>&1";
+    const cy::test::smoke::ProcessResult failed = cy::test::smoke::run(command);
+    CY_REQUIRE(failed.ran);
+    CY_REQUIRE_EQ(failed.exit_code, 3);
+
+    const auto has = [&failed](const char* text) {
+        return failed.output.find(text) != std::string::npos;
+    };
+    CY_CHECK(has("startup  platform core modules-core display servers\n"));
+    CY_CHECK(has("shutdown servers display modules-core core platform\n"));
+    CY_CHECK(has("startup failed in stage 'modules-servers'"));
+    CY_CHECK(has("modules-balanced yes\n"));
+    CY_CHECK(has("modules-reversed yes\n"));
+}

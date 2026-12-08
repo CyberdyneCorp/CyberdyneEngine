@@ -71,3 +71,29 @@ CY_TEST_CASE("the development-build report matches the profile this ran in") {
     // top-level cy_check_dedicated_server_link(), still an M0 stub until the renderer lands.
     CY_CHECK_FALSE(dedicated_server());
 }
+
+// `engine-architecture`, "C++20 as the implementation language": the engine is compiled with
+// exceptions and RTTI off. The flags are one directory property of the top-level CMakeLists.txt,
+// which every target under src/ inherits, so this translation unit is compiled exactly as the
+// engine's are and a build that dropped either flag stops here rather than passing. The only
+// targets that turn them back on are the third-party scopes cmake/dependencies.cmake names.
+#if defined(__cpp_exceptions) || (defined(_CPPUNWIND) && _CPPUNWIND)
+#    error "the engine is being compiled with C++ exceptions; the -fno-exceptions contract is lost"
+#endif
+#if defined(__cpp_rtti) || (defined(_CPPRTTI) && _CPPRTTI)
+#    error "the engine is being compiled with RTTI; the -fno-rtti contract is lost"
+#endif
+#if defined(_MSVC_LANG)
+#    define CY_TEST_LANGUAGE_LEVEL _MSVC_LANG
+#else
+#    define CY_TEST_LANGUAGE_LEVEL __cplusplus
+#endif
+
+CY_TEST_CASE("the engine is compiled without exceptions or RTTI, in C++20") {
+    // The preprocessor checks above are the assertion; this case is what names it in a report.
+    // A fallible operation answers with `cy::Expected`, which is the only spelling left to it.
+    static_assert(CY_TEST_LANGUAGE_LEVEL >= 202002L, "the engine targets C++20");
+    const Expected<int, Error> refused = fail(ErrorCode::NotFound, "a fallible call");
+    CY_CHECK_FALSE(refused.has_value());
+    CY_CHECK_EQ(refused.error().code, ErrorCode::NotFound);
+}
