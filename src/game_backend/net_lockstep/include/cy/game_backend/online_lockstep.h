@@ -53,7 +53,8 @@ inline constexpr u32 kOrderBytes = 21;
 class StateTreeWriter final : public LockstepStateVisitor {
 public:
     explicit StateTreeWriter(net::RecordedStateTree& tree) noexcept : tree_(&tree) {}
-    [[nodiscard]] Status begin(LockstepStateLevel level, u64 id, const char* name) noexcept override;
+    [[nodiscard]] Status begin(LockstepStateLevel level, u64 id,
+                               const char* name) noexcept override;
     [[nodiscard]] Status field(u64 id, const char* name, i64 value) noexcept override;
     [[nodiscard]] Status end() noexcept override;
 
@@ -115,6 +116,8 @@ public:
 
 private:
     [[nodiscard]] bool may_order(u8 slot, const LockstepOrderPayload& order) const noexcept;
+    /// The slot unit `unit` is dealt to, counting each team's units dealt so far in `dealt`.
+    [[nodiscard]] u8 deal_unit(u32 unit, u32 (&dealt)[256]) const noexcept;
 
     LockstepSession* session_;
     net::LockstepMatch* match_;

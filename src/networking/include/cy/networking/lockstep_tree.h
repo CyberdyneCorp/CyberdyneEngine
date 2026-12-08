@@ -98,6 +98,7 @@ enum class ProbeStep : u8 {
     ShapeMismatch,
 };
 
+/// Where one step of the descent goes, and what it found.
 struct ProbeDecision {
     ProbeStep step = ProbeStep::Leaf;
     /// `Descend`: the child to probe next. `Leaf` at a field: the field's path.

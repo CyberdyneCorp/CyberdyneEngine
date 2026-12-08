@@ -970,26 +970,8 @@ cy::Status RtsHost::fixed_tick() noexcept {
     if (cy::Status navigated = nav_adapter_->update(kStep); !navigated) {
         return navigated;
     }
-    // `--replay`: the recorded orders for this tick, where the game's would have been recorded.
-    if (options_.replay != nullptr) {
-        if (cy::Status fed = feed_replay(*options_.replay, replay_cursor_, *company_); !fed) {
-            return fed;
-        }
-    }
-    // Online: the closed tick's orders, every player's, where the game's would have been recorded.
-    if (online_ != nullptr) {
-        if (cy::Status fed = online_->before_tick(); !fed) {
-            return fed;
-        }
-    }
-    // The company's tick, with the orders the commander recorded in its fixed update.
-    if (cy::Status ticked = lockstep_adapter_->tick(); !ticked) {
+    if (cy::Status ticked = lockstep_tick(); !ticked) {
         return ticked;
-    }
-    if (online_ != nullptr) {
-        if (cy::Status published = online_->after_tick(); !published) {
-            return published;
-        }
     }
     // The battle's soldiers stand where their units do before the fog places their visions.
     if (battle_ != nullptr) {
@@ -1012,6 +994,26 @@ cy::Status RtsHost::fixed_tick() noexcept {
     }
     ++ticks_;
     return cy::ok();
+}
+
+cy::Status RtsHost::lockstep_tick() noexcept {
+    // `--replay`: the recorded orders for this tick, where the game's would have been recorded.
+    if (options_.replay != nullptr) {
+        if (cy::Status fed = feed_replay(*options_.replay, replay_cursor_, *company_); !fed) {
+            return fed;
+        }
+    }
+    // Online: the closed tick's orders, every player's, where the game's would have been recorded.
+    if (online_ != nullptr) {
+        if (cy::Status fed = online_->before_tick(); !fed) {
+            return fed;
+        }
+    }
+    // The company's tick, with the orders the commander recorded in its fixed update.
+    if (cy::Status ticked = lockstep_adapter_->tick(); !ticked) {
+        return ticked;
+    }
+    return online_ != nullptr ? online_->after_tick() : cy::ok();
 }
 
 cy::Status RtsHost::run_stages(cy::ecs::Stage first, cy::ecs::Stage last) noexcept {

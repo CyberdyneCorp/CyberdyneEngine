@@ -14,10 +14,10 @@
 // Every peer sends its commands to the host; the host CLOSES a tick once every participant has said
 // it will send nothing more for it, and broadcasts the closed tick — its commands in (slot, order)
 // order, and its events — to everyone, itself included. A peer simulates a tick only once it holds
-// that tick closed. So the order every peer executes is the host's order, and there is one authority
-// for everything a mesh would have to agree about: when a silent player is dropped, when a returning
-// one is back, when the match pauses, when the turn delay changes. Each of those is an EVENT in the
-// frame stream at a tick, and every peer meets it at the same tick.
+// that tick closed. So the order every peer executes is the host's order, and there is one
+// authority for everything a mesh would have to agree about: when a silent player is dropped, when
+// a returning one is back, when the match pauses, when the turn delay changes. Each of those is an
+// EVENT in the frame stream at a tick, and every peer meets it at the same tick.
 //
 // The cost of the relay is latency: a client's command crosses twice. The turn delay pays for it.
 //
@@ -25,12 +25,12 @@
 // THE TURN DELAY IS A SCHEDULE, AND THE HOST KEEPS IT
 // ================================================================================================
 //
-// A command issued at local tick `n` is for tick `n + delay`. The host measures every client's round
-// trip and jitter and keeps the delay at what the slowest needs — the round trip, twice the jitter,
-// both sides' send intervals and a margin — between the settings' bounds. A change is scheduled at a
-// future tick in `replay::LockstepSession`, the one place input delay lives, and travels as a
-// `Delay` event; a peer's issue tick never moves backwards, so a shrinking delay is absorbed rather
-// than leaving a tick a peer already declared complete with a command in it.
+// A command issued at local tick `n` is for tick `n + delay`. The host measures every client's
+// round trip and jitter and keeps the delay at what the slowest needs — the round trip, twice the
+// jitter, both sides' send intervals and a margin — between the settings' bounds. A change is
+// scheduled at a future tick in `replay::LockstepSession`, the one place input delay lives, and
+// travels as a `Delay` event; a peer's issue tick never moves backwards, so a shrinking delay is
+// absorbed rather than leaving a tick a peer already declared complete with a command in it.
 //
 // ================================================================================================
 // A SILENT PLAYER STALLS THE OTHERS FOR AT MOST `drop_after_ms`
@@ -60,9 +60,9 @@
 // WHAT THIS FILE IS NOT
 // ================================================================================================
 //
-// **No simulation.** A command is bytes the application's simulation understands; a hash is a number
-// it computed; a tree is one it built. `cy::game_backend`'s online lockstep driver joins this to the
-// RTS's fixed-point session, and a test joins it to a toy one.
+// **No simulation.** A command is bytes the application's simulation understands; a hash is a
+// number it computed; a tree is one it built. `cy::game_backend`'s online lockstep driver joins
+// this to the RTS's fixed-point session, and a test joins it to a toy one.
 
 #include <cy/core/base/expected.h>
 #include <cy/core/base/types.h>
@@ -90,17 +90,22 @@ inline constexpr ChannelId kTurns = 1;
 inline constexpr ChannelId kHashes = 2;
 }  // namespace match_channel
 
+/// The most slots a match has: four players a side.
 inline constexpr u32 kMaxMatchSlots = 8;
 /// A command is a simulation's order, not a payload: 64 bytes is three of the RTS's.
 inline constexpr u32 kMaxMatchCommandBytes = 64;
+/// A player's name, NUL included, and the width of a report's names.
 inline constexpr u32 kMaxPlayerName = 24;
+/// A map's name in the settings, NUL included.
 inline constexpr u32 kMaxMapName = 32;
 /// A field of no slot: an event that names none, a report with no counterpart.
 inline constexpr u8 kNoSlot = 0xFF;
 
+/// Which side of a match this is.
 enum class MatchRole : u8 { Offline = 0, Host, Client };
 const char* match_role_name(MatchRole role) noexcept;
 
+/// Where a match is.
 enum class MatchPhase : u8 {
     Idle = 0,
     /// A client waiting for the handshake and the host's welcome.
@@ -156,6 +161,7 @@ enum class MatchEnd : u8 {
 };
 const char* match_end_name(MatchEnd end) noexcept;
 
+/// One slot as the host's settings declare it.
 struct MatchSlotSpec {
     SlotKind kind = SlotKind::Open;
     /// The simulation's team: which units the slot may order is the application's rule over it.
@@ -215,6 +221,7 @@ struct MatchCommand {
     [[nodiscard]] Span<const u8> payload() const noexcept { return {bytes, size}; }
 };
 
+/// What the host decided at a tick.
 enum class MatchEventKind : u8 {
     /// `slot` was dropped before this tick: none of its commands from here on.
     Drop = 0,
@@ -229,6 +236,7 @@ enum class MatchEventKind : u8 {
 };
 const char* match_event_name(MatchEventKind kind) noexcept;
 
+/// One decision of the host's, met by every peer at its tick.
 struct MatchEvent {
     u64 tick = 0;
     MatchEventKind kind = MatchEventKind::Drop;
@@ -299,6 +307,7 @@ struct MatchConfig {
     crypto::EntropySource entropy = crypto::system_entropy();
 };
 
+/// One side of an online lockstep match: the host or a client. See the header.
 class LockstepMatch {
 public:
     LockstepMatch(Allocator& allocator, Transport& transport, const MatchConfig& config) noexcept;
@@ -408,6 +417,8 @@ private:
     void dispatch(PeerId peer, ChannelId channel, Span<const u8> bytes) noexcept;
     void poll_connections() noexcept;
     void on_disconnected(PeerId peer, DisconnectReason reason) noexcept;
+    void forget_remote(Remote* remote) noexcept;
+    void vacate(u8 slot) noexcept;
     [[nodiscard]] Status send_to(PeerId peer, ChannelId channel, Span<const u8> bytes) noexcept;
     void broadcast(ChannelId channel, Span<const u8> bytes) noexcept;
     void end(MatchEnd why) noexcept;
@@ -419,6 +430,7 @@ private:
     void apply_event(const MatchEvent& event) noexcept;
     void issue_turn(bool force) noexcept;
     void host_issue(u64 target) noexcept;
+    void stamp_outbox(u64 target) noexcept;
     [[nodiscard]] u64 issue_tick() const noexcept;
     void note_latency(u64 tick) noexcept;
     [[nodiscard]] const Retained* retained(u64 tick) const noexcept;
@@ -438,6 +450,7 @@ private:
     void host_message(Remote& remote, u8 type, Span<const u8> body) noexcept;
     void on_hello(Remote& remote, Span<const u8> body) noexcept;
     void on_turn(Remote& remote, Span<const u8> body) noexcept;
+    void take_turn(u8 slot, u64 through) noexcept;
     void on_hash(Remote& remote, Span<const u8> body) noexcept;
     void on_probe_reply(Remote& remote, Span<const u8> body) noexcept;
     void on_ready(Remote& remote, Span<const u8> body) noexcept;
@@ -455,10 +468,13 @@ private:
     [[nodiscard]] bool tick_closable(u64 tick) noexcept;
     void drop_slot(u8 slot, u64 tick) noexcept;
     [[nodiscard]] Status close_tick(u64 tick) noexcept;
+    [[nodiscard]] Status log_tick(u64 tick) noexcept;
     void schedule_event(MatchEventKind kind, u8 slot, u32 value, u64 tick) noexcept;
     void send_frames() noexcept;
     void adapt_delay() noexcept;
     [[nodiscard]] u32 needed_delay() const noexcept;
+    /// How far past the frontier a peer may declare its turn complete.
+    [[nodiscard]] u64 horizon() const noexcept;
     [[nodiscard]] HashRound* round_for(u64 tick) noexcept;
     void record_hash(u8 slot, u64 tick, u64 hash) noexcept;
     void judge_round(HashRound& round) noexcept;

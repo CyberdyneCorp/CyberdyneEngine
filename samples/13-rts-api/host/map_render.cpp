@@ -76,8 +76,7 @@ using map::MapContent;
 using map::MeshLibrary;
 using map::MeshPart;
 
-// --- The frame's constants
-// ------------------------------------------------------------------------
+// --- The frame's constants -----------------------------------------------------------------------
 
 /// The frame-texture slots the frame's own targets are bound at. The material textures take the
 /// low slots the device's table hands out.
@@ -197,8 +196,7 @@ void count_validation(rhi::ValidationSeverity severity, const char* message, voi
     return cy::normalize(cy::cross(axis, normal));
 }
 
-// --- The geometry
-// ---------------------------------------------------------------------------------
+// --- The geometry --------------------------------------------------------------------------------
 
 /// One drawable mesh in the frame's streams: where its vertices and its parts' indices are.
 struct DrawMesh {
@@ -330,8 +328,7 @@ void build_foliage(const MapContent& content, Streams& streams, std::vector<Foli
     }
 }
 
-// --- The figures' poses
-// -----------------------------------------------------------------------------
+// --- The figures' poses --------------------------------------------------------------------------
 
 /// What a figure the game does not animate is doing, and so which of the rig's clips it shows.
 enum class Motion : u8 { Idle = 0, Walk, Attack, Fall };
@@ -429,8 +426,7 @@ struct Heading {
 
 }  // namespace
 
-// --- The state
-// ------------------------------------------------------------------------------------
+// --- The state -----------------------------------------------------------------------------------
 
 struct MapRenderer::State {
     /// The side the frame is drawn for: its fog, its explored ground, its enemies hidden.
@@ -2056,8 +2052,7 @@ struct MapRenderer::State {
     }
 };
 
-// --- The GI's boxes
-// -------------------------------------------------------------------------------
+// --- The GI's boxes ------------------------------------------------------------------------------
 
 std::vector<FieldBox> map_gi_boxes(const MapContent& content) {
     std::vector<FieldBox> boxes;
@@ -2086,8 +2081,7 @@ std::vector<FieldBox> map_gi_boxes(const MapContent& content) {
     return boxes;
 }
 
-// --- The renderer
-// ----------------------------------------------------------------------------------
+// --- The renderer --------------------------------------------------------------------------------
 
 MapRenderer::MapRenderer(cy::Allocator& allocator) noexcept : allocator_(&allocator) {}
 
@@ -2310,11 +2304,10 @@ cy::Status MapRenderer::frame(RtsHost& host, const PresentTarget* present) noexc
         state.match_frame = state.frame;
     }
     const u64 since_match = state.frame - state.match_frame;
-    const bool video =
-        !state.options.video_directory.empty() &&
-        (state.options.video_from_match
-             ? state.match_frame != 0 && since_match >= state.next_video_frame
-             : state.frame % every == 0U);
+    const bool video = !state.options.video_directory.empty() &&
+                       (state.options.video_from_match
+                            ? state.match_frame != 0 && since_match >= state.next_video_frame
+                            : state.frame % every == 0U);
     rendering::assembly::AssemblyReport assembled{};
     if (Status rendered = state.render(still || video, assembled); !rendered) {
         return rendered;
@@ -2347,8 +2340,7 @@ cy::Status MapRenderer::frame(RtsHost& host, const PresentTarget* present) noexc
         char name[64];
         // A frame the pacer did not draw is skipped, and the next drawn takes its number: the
         // video keeps the match's time.
-        const u64 number =
-            state.options.video_from_match ? since_match / every : state.frame;
+        const u64 number = state.options.video_from_match ? since_match / every : state.frame;
         state.next_video_frame = ((since_match / every) + 1U) * every;
         (void)std::snprintf(name, sizeof(name), "/frame-%04llu.png",
                             static_cast<unsigned long long>(number));

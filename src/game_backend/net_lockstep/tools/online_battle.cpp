@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 #include "online_battle.h"
 
-#include <cy/core/values/name.h>
 #include <cy/core/determinism/hash.h>
+#include <cy/core/values/name.h>
 
 #include <cstdio>
 #include <utility>
@@ -88,9 +88,9 @@ constexpr i64 kOne = Fixed::kOneRaw;
 
 }  // namespace
 
-bool bake_arena(navigation::NavMesh& mesh) noexcept {
-    navigation::NavTileData data(mesh.allocator());
-    data.coord = navigation::TileCoord{0, 0, 0};
+namespace {
+
+[[nodiscard]] bool bake_vertices(navigation::NavTileData& data) noexcept {
     const u32 n = kArenaCells;
     for (u32 row = 0; row <= n; ++row) {
         for (u32 column = 0; column <= n; ++column) {
@@ -100,23 +100,84 @@ bool bake_arena(navigation::NavMesh& mesh) noexcept {
             }
         }
     }
-    for (u32 row = 0; row < n; ++row) {
-        for (u32 column = 0; column < n; ++column) {
-            if (!walkable(row, column)) {
-                continue;
-            }
-            navigation::NavPoly poly;
-            poly.first_corner = static_cast<u32>(data.corners().size());
-            poly.corner_count = 4;
-            if (!data.polys().push_back(poly)) {
+    return true;
+}
+
+[[nodiscard]] bool bake_quad(navigation::NavTileData& data, u32 row, u32 column) noexcept {
+    const u32 n = kArenaCells;
+    navigation::NavPoly poly;
+    poly.first_corner = static_cast<u32>(data.corners().size());
+    poly.corner_count = 4;
+    if (!data.polys().push_back(poly)) {
+        return false;
+    }
+    const u32 base = row * (n + 1);
+    for (const u32 corner :
+         {base + column, base + column + 1, base + n + 1 + column + 1, base + n + 1 + column}) {
+        if (!data.corners().push_back(corner)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+/// One team's army in its block, a unit a group, and its keep.
+[[nodiscard]] Status muster_team(LockstepSession& session, const BattleSpec& spec,
+                                 u32 team) noexcept {
+    const i64 base_x = team == 1 ? 8LL * 4 : 72LL * 4;
+    for (u32 index = 0; index < spec.per_team; ++index) {
+        LockstepUnitSpec unit;
+        unit.group = session.units();
+        unit.entity = 1000U + session.units();
+        unit.position = FixedVec2{quarters(base_x + (static_cast<i64>(index % 4) * 9)),
+                                  quarters((24LL * 4) + (static_cast<i64>(index / 4) * 9))};
+        auto enlisted = session.enlist(unit);
+        if (!enlisted) {
+            return make_unexpected(enlisted.error());
+        }
+        const bool ranged = index % 3 == 2;
+        if (Status armed = session.arm(*enlisted, ranged ? archer(team) : sword(team)); !armed) {
+            return armed;
+        }
+    }
+    LockstepStructureSpec keep;
+    keep.team = team;
+    keep.position = FixedVec2{quarters(team == 1 ? 3LL * 4 : 77LL * 4), quarters(40LL * 4)};
+    keep.radius = Fixed::from_int(2);
+    keep.health = 600;
+    if (auto fortified = session.fortify(keep); !fortified) {
+        return make_unexpected(fortified.error());
+    }
+    return ok();
+}
+
+/// Record `log`'s commands for `tick`, from `cursor` on, into `session`.
+[[nodiscard]] Status record_tick(LockstepSession& session, Span<const net::MatchCommand> log,
+                                 usize& cursor, u64 tick) noexcept {
+    for (; cursor < log.size() && log[cursor].tick == tick; ++cursor) {
+        LockstepOrderPayload order;
+        if (!decode_order(log[cursor].payload(), order) || !session.has_group(order.group)) {
+            continue;
+        }
+        if (Status recorded = session.record(order); !recorded) {
+            return recorded;
+        }
+    }
+    return ok();
+}
+
+}  // namespace
+
+bool bake_arena(navigation::NavMesh& mesh) noexcept {
+    navigation::NavTileData data(mesh.allocator());
+    data.coord = navigation::TileCoord{0, 0, 0};
+    if (!bake_vertices(data)) {
+        return false;
+    }
+    for (u32 row = 0; row < kArenaCells; ++row) {
+        for (u32 column = 0; column < kArenaCells; ++column) {
+            if (walkable(row, column) && !bake_quad(data, row, column)) {
                 return false;
-            }
-            const u32 base = row * (n + 1);
-            for (const u32 corner : {base + column, base + column + 1, base + n + 1 + column + 1,
-                                     base + n + 1 + column}) {
-                if (!data.corners().push_back(corner)) {
-                    return false;
-                }
             }
         }
     }
@@ -127,30 +188,8 @@ bool bake_arena(navigation::NavMesh& mesh) noexcept {
 Status muster(LockstepSession& session, const BattleSpec& spec) noexcept {
     // Team 1 on the west, team 2 on the east; a unit a group, as the skirmish enlists them.
     for (u32 team = 1; team <= 2; ++team) {
-        const i64 base_x = team == 1 ? 8 * 4 : 72 * 4;
-        for (u32 index = 0; index < spec.per_team; ++index) {
-            LockstepUnitSpec unit;
-            unit.group = session.units();
-            unit.entity = 1000U + session.units();
-            unit.position = FixedVec2{quarters(base_x + (static_cast<i64>(index % 4) * 9)),
-                                      quarters(24 * 4 + (static_cast<i64>(index / 4) * 9))};
-            auto enlisted = session.enlist(unit);
-            if (!enlisted) {
-                return make_unexpected(enlisted.error());
-            }
-            const bool ranged = index % 3 == 2;
-            if (Status armed = session.arm(*enlisted, ranged ? archer(team) : sword(team));
-                !armed) {
-                return armed;
-            }
-        }
-        LockstepStructureSpec keep;
-        keep.team = team;
-        keep.position = FixedVec2{quarters(team == 1 ? 3 * 4 : 77 * 4), quarters(40 * 4)};
-        keep.radius = Fixed::from_int(2);
-        keep.health = 600;
-        if (auto fortified = session.fortify(keep); !fortified) {
-            return make_unexpected(fortified.error());
+        if (Status mustered = muster_team(session, spec, team); !mustered) {
+            return mustered;
         }
     }
     return ok();
@@ -169,7 +208,7 @@ net::MatchSettings match_settings(u32 slots) noexcept {
     return settings;
 }
 
-// --- A peer ---------------------------------------------------------------------------------------
+// --- A peer --------------------------------------------------------------------------------------
 
 BattlePeer::BattlePeer(const navigation::NavMesh& arena, const BattleSpec& spec) noexcept
     : spec_(spec) {
@@ -213,7 +252,8 @@ void BattlePeer::play(u64 next, net::LockstepMatch& match) {
     }
     last_thought_ = next;
     command(match.local_slot(), next);
-    // The host's game plays the slots it holds: an AI seat, or a dropped player's under the AI rule.
+    // The host's game plays the slots it holds: an AI seat, or a dropped player's under the AI
+    // rule.
     if (match.role() != net::MatchRole::Host) {
         return;
     }
@@ -225,7 +265,7 @@ void BattlePeer::play(u64 next, net::LockstepMatch& match) {
 }
 
 void BattlePeer::command(u8 slot, u64 next) noexcept {
-    if ((next + (slot * 7U)) % spec_.think_every != 0) {
+    if ((next + (static_cast<u64>(slot) * 7U)) % spec_.think_every != 0) {
         return;
     }
     const u8 team = online_->team_of(slot);
@@ -238,9 +278,9 @@ void BattlePeer::command(u8 slot, u64 next) noexcept {
         }
         LockstepOrderPayload order;
         // Mostly attack-moves on the enemy; every fifth thought a plain move, to vary the orders.
-        order.kind = static_cast<u32>((next / spec_.think_every) % 5U == 4U
-                                          ? LockstepOrderKind::Move
-                                          : LockstepOrderKind::AttackMove);
+        order.kind =
+            static_cast<u32>((next / spec_.think_every) % 5U == 4U ? LockstepOrderKind::Move
+                                                                   : LockstepOrderKind::AttackMove);
         order.group = session_->unit(unit)->group;
         order.target_x = target.x.raw;
         order.target_z = target.y.raw;
@@ -250,7 +290,7 @@ void BattlePeer::command(u8 slot, u64 next) noexcept {
     }
 }
 
-// --- The battle -----------------------------------------------------------------------------------
+// --- The battle ----------------------------------------------------------------------------------
 
 Battle::Battle(u64 seed, const BattleSpec& spec) noexcept
     : arena_(net_harness::allocator(), Name::intern("net.arena"),
@@ -259,12 +299,14 @@ Battle::Battle(u64 seed, const BattleSpec& spec) noexcept
     (void)bake_arena(arena_);
     net_ = std::make_unique<net_harness::MatchNetwork>(
         seed, [this](u32) -> std::unique_ptr<net_harness::MatchSimulation> {
-            return std::make_unique<BattlePeer>(arena_, spec_);
+            auto made = std::make_unique<BattlePeer>(arena_, spec_);
+            peers_.push_back(made.get());
+            return made;
         });
 }
 
 BattlePeer& Battle::peer(u32 index) noexcept {
-    return static_cast<BattlePeer&>(*net_->peer(index).simulation);
+    return *peers_[index];
 }
 
 bool Battle::open(u32 slots, net::MatchSettings settings) noexcept {
@@ -297,13 +339,8 @@ Expected<u64, Error> Battle::offline_digest(Span<const net::MatchCommand> log,
     }
     usize cursor = 0;
     for (u64 tick = 0; tick < ticks; ++tick) {
-        for (; cursor < log.size() && log[cursor].tick == tick; ++cursor) {
-            LockstepOrderPayload order;
-            if (decode_order(log[cursor].payload(), order) && alone.has_group(order.group)) {
-                if (Status recorded = alone.record(order); !recorded) {
-                    return make_unexpected(recorded.error());
-                }
-            }
+        if (Status recorded = record_tick(alone, log, cursor, tick); !recorded) {
+            return make_unexpected(recorded.error());
         }
         if (Status advanced = alone.advance(); !advanced) {
             return make_unexpected(advanced.error());

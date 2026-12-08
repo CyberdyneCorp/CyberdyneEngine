@@ -18,7 +18,7 @@ using match_wire::Reader;
 using match_wire::Type;
 using match_wire::Writer;
 
-// --- Names ----------------------------------------------------------------------------------------
+// --- Names ---------------------------------------------------------------------------------------
 
 const char* match_role_name(MatchRole role) noexcept {
     switch (role) {
@@ -116,10 +116,9 @@ usize format_desync(char* buffer, usize capacity, const DesyncReport& report) no
     if (!report.detected) {
         written = std::snprintf(buffer, capacity, "no divergence");
     } else if (!report.narrowed) {
-        written = std::snprintf(buffer, capacity,
-                                "slot %u diverged from slot %u at tick %llu, not narrowed",
-                                report.slot, report.against,
-                                static_cast<unsigned long long>(report.tick));
+        written = std::snprintf(
+            buffer, capacity, "slot %u diverged from slot %u at tick %llu, not narrowed",
+            report.slot, report.against, static_cast<unsigned long long>(report.tick));
     } else {
         written = std::snprintf(
             buffer, capacity,
@@ -139,7 +138,7 @@ usize format_desync(char* buffer, usize capacity, const DesyncReport& report) no
     return std::min(static_cast<usize>(written), capacity - 1);
 }
 
-// --- Construction ---------------------------------------------------------------------------------
+// --- Construction --------------------------------------------------------------------------------
 
 LockstepMatch::LockstepMatch(Allocator& allocator, Transport& transport,
                              const MatchConfig& config) noexcept
@@ -176,7 +175,7 @@ LockstepMatch::~LockstepMatch() {
     match_detail::unmake(allocator_, frames_);
 }
 
-// --- Opening --------------------------------------------------------------------------------------
+// --- Opening -------------------------------------------------------------------------------------
 
 Status LockstepMatch::join(const char* address, u64 rejoin_token) noexcept {
     if (role_ != MatchRole::Offline) {
@@ -240,7 +239,7 @@ void LockstepMatch::end(MatchEnd why) noexcept {
     end_ = why;
 }
 
-// --- The loop -------------------------------------------------------------------------------------
+// --- The loop ------------------------------------------------------------------------------------
 
 void LockstepMatch::update(u64 now_us) noexcept {
     now_us_ = now_us;
@@ -248,7 +247,8 @@ void LockstepMatch::update(u64 now_us) noexcept {
     note_traffic();
     poll_connections();
     receive_all();
-    if (role_ == MatchRole::Host && (phase_ == MatchPhase::Running || phase_ == MatchPhase::Paused)) {
+    if (role_ == MatchRole::Host &&
+        (phase_ == MatchPhase::Running || phase_ == MatchPhase::Paused)) {
         issue_turn(false);
         adapt_delay();
         close_ready_ticks();
@@ -319,7 +319,7 @@ void LockstepMatch::broadcast(ChannelId channel, Span<const u8> bytes) noexcept 
     }
 }
 
-// --- Running --------------------------------------------------------------------------------------
+// --- Running -------------------------------------------------------------------------------------
 
 Status LockstepMatch::begin_running(const MatchSettings& settings) noexcept {
     settings_ = settings;
@@ -397,20 +397,16 @@ void LockstepMatch::issue_turn(bool force) noexcept {
     const u64 target = issue_tick();
     // The issue tick never goes back: a tick already declared complete gets no command, so a
     // shrinking delay holds commands here until the issue tick passes it.
-    const bool advances = target > through_;
     const u64 interval = settings_.send_interval_ticks;
-    const bool due = advances && (force || !outbox_.empty() || target >= through_ + interval);
+    const bool due =
+        target > through_ && (force || !outbox_.empty() || target >= through_ + interval);
     if (due) {
-        for (MatchCommand& command : outbox_) {
-            command.tick = target;
-            if (command.slot == local_slot_) {
-                (void)in_flight_.push_back(Submitted{target, sim_next_});
-            }
-        }
         if (role_ == MatchRole::Host) {
+            stamp_outbox(target);
             host_issue(target);
             return;
         }
+        stamp_outbox(target);
         for (const MatchCommand& command : outbox_) {
             (void)outstanding_.push_back(command);
         }
@@ -422,19 +418,28 @@ void LockstepMatch::issue_turn(bool force) noexcept {
     }
 }
 
+void LockstepMatch::stamp_outbox(u64 target) noexcept {
+    for (MatchCommand& command : outbox_) {
+        command.tick = target;
+        if (command.slot == local_slot_) {
+            (void)in_flight_.push_back(Submitted{target, sim_next_});
+        }
+    }
+}
+
 u64 LockstepMatch::resend_us() const noexcept {
     // Twice the send interval: a turn or a frames message lost is covered by the next one.
     const u64 rate = std::max<u32>(settings_.tick_rate, 1U);
-    return (2U * settings_.send_interval_ticks * 1'000'000U) / rate;
+    return (2ULL * settings_.send_interval_ticks * 1'000'000ULL) / rate;
 }
 
 void LockstepMatch::send_turn() noexcept {
     // Every command the host has not closed, every time: a turn lost is repeated by the next one
     // rather than retransmitted after a timeout, so a lost datagram costs the frontier nothing.
     usize kept = 0;
-    for (usize index = 0; index < outstanding_.size(); ++index) {
-        if (outstanding_[index].tick >= closed_end_) {
-            outstanding_[kept++] = outstanding_[index];
+    for (const MatchCommand& command : outstanding_) {
+        if (command.tick >= closed_end_) {
+            outstanding_[kept++] = command;
         }
     }
     while (outstanding_.size() > kept) {
@@ -450,10 +455,9 @@ void LockstepMatch::send_turn() noexcept {
     for (usize index = 0; index < count; ++index) {
         match_wire::write_command(out, outstanding_[index], false);
     }
-    if (out.ok() && transport_
-                        .send(host_peer_, match_channel::kTurns, DeliveryMode::Unreliable,
-                              out.span())
-                        .has_value()) {
+    if (out.ok() &&
+        transport_.send(host_peer_, match_channel::kTurns, DeliveryMode::Unreliable, out.span())
+            .has_value()) {
         ++counters_.turns_sent;
         last_turn_us_ = now_us_;
     }
@@ -502,11 +506,7 @@ Span<const MatchCommand> LockstepMatch::commands_at(u64 tick) const noexcept {
     if (tick >= closed_end_) {
         return {};
     }
-    const MatchCommand* first =
-        std::lower_bound(log_.begin(), log_.end(), tick,
-                         [](const MatchCommand& command, u64 wanted) noexcept {
-                             return command.tick < wanted;
-                         });
+    const MatchCommand* first = std::ranges::lower_bound(log_, tick, {}, &MatchCommand::tick);
     const MatchCommand* last = first;
     while (last != log_.end() && last->tick == tick) {
         ++last;
@@ -545,8 +545,7 @@ void LockstepMatch::simulated(u64 tick) noexcept {
 
 void LockstepMatch::note_latency(u64 tick) noexcept {
     usize kept = 0;
-    for (usize index = 0; index < in_flight_.size(); ++index) {
-        const Submitted entry = in_flight_[index];
+    for (const Submitted entry : in_flight_) {
         if (entry.tick > tick) {
             in_flight_[kept++] = entry;
             continue;
@@ -562,9 +561,8 @@ void LockstepMatch::note_latency(u64 tick) noexcept {
 }
 
 f64 LockstepMatch::mean_command_latency_ticks() const noexcept {
-    return latency_count_ == 0
-               ? 0.0
-               : static_cast<f64>(latency_sum_) / static_cast<f64>(latency_count_);
+    return latency_count_ == 0 ? 0.0
+                               : static_cast<f64>(latency_sum_) / static_cast<f64>(latency_count_);
 }
 
 void LockstepMatch::apply_event(const MatchEvent& event) noexcept {
@@ -602,7 +600,7 @@ void LockstepMatch::apply_event(const MatchEvent& event) noexcept {
     }
 }
 
-// --- Hashes ---------------------------------------------------------------------------------------
+// --- Hashes --------------------------------------------------------------------------------------
 
 bool LockstepMatch::hash_due(u64 tick) const noexcept {
     return settings_.hash_interval != 0 && tick % settings_.hash_interval == 0 &&
@@ -654,7 +652,7 @@ const LockstepMatch::Retained* LockstepMatch::retained(u64 tick) const noexcept 
     return nullptr;
 }
 
-// --- Measurements ---------------------------------------------------------------------------------
+// --- Measurements --------------------------------------------------------------------------------
 
 void LockstepMatch::note_traffic() noexcept {
     if (role_ == MatchRole::Client) {
@@ -703,13 +701,12 @@ u32 LockstepMatch::round_trip_ms() const noexcept {
     return worst;
 }
 
-// --- The client -----------------------------------------------------------------------------------
+// --- The client ----------------------------------------------------------------------------------
 
 void LockstepMatch::send_hello() noexcept {
     match_wire::Hello hello;
     std::snprintf(hello.platform, sizeof(hello.platform), "%s", config_.scope.platform);
-    std::snprintf(hello.architecture, sizeof(hello.architecture), "%s",
-                  config_.scope.architecture);
+    std::snprintf(hello.architecture, sizeof(hello.architecture), "%s", config_.scope.architecture);
     hello.build_id = config_.scope.build_id;
     hello.schema_set_hash = config_.scope.schema_set_hash;
     hello.profile = static_cast<u8>(config_.scope.profile);
@@ -881,8 +878,8 @@ void LockstepMatch::on_probe(Span<const u8> body) noexcept {
     out.u32_(id);
     out.u64_(tick);
     out.u8_(found ? 1U : 0U);
-    out.u16_(static_cast<u16>(found ? std::min<usize>(children.size(), match_wire::kMaxEntries)
-                                    : 0U));
+    out.u16_(
+        static_cast<u16>(found ? std::min<usize>(children.size(), match_wire::kMaxEntries) : 0U));
     for (usize index = 0; found && index < children.size() && index < match_wire::kMaxEntries;
          ++index) {
         match_wire::write_child(out, children[index]);
@@ -922,6 +919,13 @@ void LockstepMatch::on_disconnected(PeerId peer, DisconnectReason reason) noexce
         return;
     }
     const u8 slot = remote->slot;
+    forget_remote(remote);
+    if (slot != kNoSlot) {
+        vacate(slot);
+    }
+}
+
+void LockstepMatch::forget_remote(Remote* remote) noexcept {
     retired_in_ += remote->bytes_in;
     retired_out_ += remote->bytes_out;
     for (usize index = 0; index < remotes_.size(); ++index) {
@@ -931,9 +935,9 @@ void LockstepMatch::on_disconnected(PeerId peer, DisconnectReason reason) noexce
         }
     }
     match_detail::unmake(allocator_, remote);
-    if (slot == kNoSlot) {
-        return;
-    }
+}
+
+void LockstepMatch::vacate(u8 slot) noexcept {
     if (phase_ == MatchPhase::Lobby) {
         slots_[slot] = MatchSlot{};
         slots_[slot].kind = SlotKind::Open;
@@ -941,11 +945,10 @@ void LockstepMatch::on_disconnected(PeerId peer, DisconnectReason reason) noexce
         broadcast_lobby();
         return;
     }
-    if (phase_ == MatchPhase::Running || phase_ == MatchPhase::Paused) {
-        // A goodbye is a drop now, not after the deadline: nobody waits for a player who said so.
-        if (!slots_[slot].dropped) {
-            drop_slot(slot, closed_end_);
-        }
+    // A goodbye is a drop now, not after the deadline: nobody waits for a player who said so.
+    const bool running = phase_ == MatchPhase::Running || phase_ == MatchPhase::Paused;
+    if (running && !slots_[slot].dropped) {
+        drop_slot(slot, closed_end_);
     }
 }
 

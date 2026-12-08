@@ -5,7 +5,7 @@
 
 namespace cy::net::match_wire {
 
-// --- Writer ---------------------------------------------------------------------------------------
+// --- Writer --------------------------------------------------------------------------------------
 
 void Writer::u8_(u8 value) noexcept {
     ok_ = ok_ && out_->push_back(value).has_value();
@@ -39,7 +39,7 @@ void Writer::text(const char* value, u32 width) noexcept {
     }
 }
 
-// --- Reader ---------------------------------------------------------------------------------------
+// --- Reader --------------------------------------------------------------------------------------
 
 bool Reader::take(usize size) noexcept {
     if (!ok_ || in_.size() - at_ < size) {
@@ -105,7 +105,7 @@ u32 Reader::count(u32 most) noexcept {
     return value;
 }
 
-// --- Hello ----------------------------------------------------------------------------------------
+// --- Hello ---------------------------------------------------------------------------------------
 
 void write_hello(Writer& out, const Hello& hello) noexcept {
     out.u8_(static_cast<u8>(Type::Hello));
@@ -133,7 +133,7 @@ bool read_hello(Reader& in, Hello& out) noexcept {
     return in.done();
 }
 
-// --- Settings and slots ---------------------------------------------------------------------------
+// --- Settings and slots --------------------------------------------------------------------------
 
 void write_settings(Writer& out, const MatchSettings& settings) noexcept {
     out.u64_(settings.seed);
@@ -217,7 +217,7 @@ bool read_slots(Reader& in, MatchSlot* slots, u32 count) noexcept {
     return in.ok();
 }
 
-// --- Commands and events --------------------------------------------------------------------------
+// --- Commands and events -------------------------------------------------------------------------
 
 void write_command(Writer& out, const MatchCommand& command, bool with_slot) noexcept {
     out.u64_(command.tick);
@@ -264,7 +264,7 @@ bool read_event(Reader& in, MatchEvent& out) noexcept {
     return in.ok();
 }
 
-// --- Probes ---------------------------------------------------------------------------------------
+// --- Probes --------------------------------------------------------------------------------------
 
 void write_path(Writer& out, const ProbePath& path) noexcept {
     out.u8_(static_cast<u8>(path.depth));
@@ -310,7 +310,7 @@ bool read_child(Reader& in, ProbeChild& out) noexcept {
     return in.ok();
 }
 
-// --- The report -----------------------------------------------------------------------------------
+// --- The report ----------------------------------------------------------------------------------
 
 void write_report(Writer& out, const DesyncReport& report) noexcept {
     out.u8_(static_cast<u8>(Type::Desync));

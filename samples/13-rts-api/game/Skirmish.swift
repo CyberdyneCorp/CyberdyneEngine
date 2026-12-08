@@ -140,7 +140,9 @@ final class Skirmish {
 
     /// Online, before the battle: the lobby on screen, R for ready, Enter for the host's start —
     /// and, once the match runs, this machine's side. True while the lobby is all there is.
-    private func waitInLobby(_ battle: Battle, owner: Behaviour, through active: Camera) throws
+    private func waitInLobby(
+        _ battle: Battle, owner: Behaviour, through active: Camera
+    ) throws
         -> Bool
     {
         match = try NetMatch.status

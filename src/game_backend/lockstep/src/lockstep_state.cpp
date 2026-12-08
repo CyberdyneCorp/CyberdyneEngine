@@ -101,17 +101,16 @@ Status LockstepSession::describe_unit(LockstepStateVisitor& visitor, u32 unit) c
     }
     const FixedVec2 position = mover_.position(unit);
     const FixedVec2 velocity = mover_.velocity(unit);
-    if (Status written = component(
-            visitor, 1, "motion",
-            {{1, "entity", static_cast<i64>(mover_.entity(unit))},
-             {2, "active", flag(mover_.active(unit))},
-             {3, "x", position.x.raw},
-             {4, "z", position.y.raw},
-             {5, "height", mover_.height(unit).raw},
-             {6, "vx", velocity.x.raw},
-             {7, "vz", velocity.y.raw},
-             {8, "heading", static_cast<i64>(mover_.heading(unit).raw)},
-             {9, "polygon", static_cast<i64>(mover_.poly(unit))}});
+    if (Status written = component(visitor, 1, "motion",
+                                   {{1, "entity", static_cast<i64>(mover_.entity(unit))},
+                                    {2, "active", flag(mover_.active(unit))},
+                                    {3, "x", position.x.raw},
+                                    {4, "z", position.y.raw},
+                                    {5, "height", mover_.height(unit).raw},
+                                    {6, "vx", velocity.x.raw},
+                                    {7, "vz", velocity.y.raw},
+                                    {8, "heading", static_cast<i64>(mover_.heading(unit).raw)},
+                                    {9, "polygon", static_cast<i64>(mover_.poly(unit))}});
         !written) {
         return written;
     }
@@ -131,7 +130,7 @@ Status LockstepSession::describe_unit(LockstepStateVisitor& visitor, u32 unit) c
 }
 
 Status LockstepSession::describe_combatant(LockstepStateVisitor& visitor,
-                                           const Combatant& fighter) const noexcept {
+                                           const Combatant& fighter) noexcept {
     const LockstepCombatantState& state = fighter.state;
     return component(visitor, 3, "combat",
                      {{1, "armed", flag(state.armed)},
@@ -158,8 +157,9 @@ Status LockstepSession::describe_structures(LockstepStateVisitor& visitor) const
         if (Status begun = visitor.begin(Level::Entity, index, "structure"); !begun) {
             return begun;
         }
-        if (Status written = component(visitor, 1, "structure",
-                                       {{1, "health", static_cast<i64>(structures_[index].health)}});
+        if (Status written =
+                component(visitor, 1, "structure",
+                          {{1, "health", static_cast<i64>(structures_[index].health)}});
             !written) {
             return written;
         }

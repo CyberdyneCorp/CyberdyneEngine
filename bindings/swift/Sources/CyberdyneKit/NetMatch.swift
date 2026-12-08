@@ -29,13 +29,17 @@ public enum NetMatch {
 
     /// Where the match is.
     public struct Status: Equatable, Sendable {
+        /// Host, client, or offline.
         public var role: NetMatchRole
+        /// Connecting, the lobby, running, paused or ended.
         public var phase: NetMatchPhase
         /// Why it ended, once `phase` is `.ended`.
         public var end: NetMatchEnd
         /// This side's slot and the team it plays.
         public var localSlot: UInt32
+        /// The team this side plays.
         public var localTeam: UInt32
+        /// The match's slots, every kind counted.
         public var slotCount: UInt32
         /// A command given now runs this many ticks later, on every peer.
         public var inputDelayTicks: UInt32
@@ -43,24 +47,32 @@ public enum NetMatch {
         public var roundTripMs: UInt32
         /// The slot that paused the match, or `NetMatch.noSlot`.
         public var pausedBy: UInt32
+        /// Ticks a second the match runs at.
         public var tickRate: UInt32
         /// The next tick this side runs, and the first tick not yet closed.
         public var tick: UInt64
+        /// The first tick not yet closed: a tick before it may run here.
         public var frontier: UInt64
+        /// The seed every peer's session was started with.
         public var seed: UInt64
         /// What this side's transport moved.
         public var bytesIn: UInt64
+        /// What this side's transport sent.
         public var bytesOut: UInt64
         /// A local command's wait from its submission to its tick.
         public var meanLatencyMs: Float
+        /// The longest a local command waited.
         public var worstLatencyMs: Float
-        /// A divergence was detected; and narrowed to a field.
+        /// A divergence was detected.
         public var desynced: Bool
+        /// And narrowed to a field.
         public var narrowed: Bool
         /// The host: every seat is filled and ready.
         public var canStart: Bool
 
+        /// This side runs the match.
         public var isHost: Bool { role == .host }
+        /// Every peer is held at one tick.
         public var isPaused: Bool { phase == .paused }
 
         init(_ raw: CyNetMatchStatus) {
@@ -89,9 +101,13 @@ public enum NetMatch {
 
     /// One slot of the lobby and the match.
     public struct Slot: Equatable, Sendable {
+        /// Open, a person's, the host's AI, or closed.
         public var kind: NetSlotKind
+        /// The team the slot plays.
         public var team: UInt32
+        /// Ready in the lobby.
         public var ready: Bool
+        /// A person is in it now.
         public var connected: Bool
         /// Dropped, and not back.
         public var dropped: Bool
@@ -99,7 +115,9 @@ public enum NetMatch {
         public var playedByHost: Bool
         /// This side's.
         public var local: Bool
+        /// The host's measurement of the slot's round trip.
         public var roundTripMs: UInt32
+        /// What the lobby calls the player.
         public var name: String
 
         init(_ raw: CyNetMatchSlot) {
@@ -119,19 +137,27 @@ public enum NetMatch {
     public struct Desync: Equatable, Sendable {
         /// The slot whose state left the majority's, and the slot it was compared with.
         public var slot: UInt32
+        /// The slot of the majority it was compared with.
         public var against: UInt32
+        /// The exchange tick the divergence was found at.
         public var tick: UInt64
         /// The session's own identifiers and names for what differs.
         public var entity: UInt64
+        /// The component's identifier in the session's tree.
         public var component: UInt64
+        /// The field's identifier.
         public var field: UInt64
+        /// The component's name, as the session spells it.
         public var componentName: String
+        /// The field's name.
         public var fieldName: String
+        /// The descent reached a field, or a child one side lacks.
         public var narrowed: Bool
         /// The two trees differ in shape: a child one side lacks.
         public var shapeMismatch: Bool
         /// Both peers' values of the field, when known.
         public var divergedValue: Int64?
+        /// The majority's value of the field.
         public var agreedValue: Int64?
         /// Round trips the descent took.
         public var probes: UInt32

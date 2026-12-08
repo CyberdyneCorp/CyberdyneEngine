@@ -7,7 +7,7 @@ using determinism::HashLevel;
 using determinism::HashNode;
 using determinism::StateHashTree;
 
-// --- RecordedStateTree ----------------------------------------------------------------------------
+// --- RecordedStateTree ---------------------------------------------------------------------------
 
 Status RecordedStateTree::begin(HashLevel level, u64 id, const char* name) noexcept {
     return tree_.begin(level, id, name);
@@ -54,7 +54,7 @@ void RecordedStateTree::clear() noexcept {
     has_value_.clear();
 }
 
-// --- The descent ----------------------------------------------------------------------------------
+// --- The descent ---------------------------------------------------------------------------------
 
 namespace {
 

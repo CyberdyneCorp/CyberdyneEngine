@@ -135,13 +135,11 @@ void to_hex(const cy::net::crypto::Key& key, char (&out)[65]) noexcept {
 
 }  // namespace
 
-bool parse_online(OnlineOptions& options, int argc, char** argv, int& index) noexcept {
-    const char* flag = argv[index];
-    const bool valued = index + 1 < argc;
-    if (std::strcmp(flag, "--host") == 0) {
-        options.role = OnlineOptions::Role::Host;
-        return true;
-    }
+namespace {
+
+/// `--name value` flags whose value is text.
+[[nodiscard]] bool parse_text(OnlineOptions& options, const char* flag,
+                              const char* value) noexcept {
     const struct {
         const char* name;
         std::string* out;
@@ -150,29 +148,41 @@ bool parse_online(OnlineOptions& options, int argc, char** argv, int& index) noe
                  {"--key-file", &options.key_file},
                  {"--name", &options.name}};
     for (const auto& text : texts) {
-        if (std::strcmp(flag, text.name) == 0 && valued) {
-            *text.out = argv[++index];
-            if (text.out == &options.address) {
-                options.role = OnlineOptions::Role::Join;
-            }
+        if (std::strcmp(flag, text.name) == 0) {
+            *text.out = value;
+            options.role = text.out == &options.address ? OnlineOptions::Role::Join : options.role;
             return true;
         }
     }
-    if (std::strcmp(flag, "--port") == 0 && valued) {
-        options.port = static_cast<cy::u16>(std::strtoul(argv[++index], nullptr, 10));
+    return false;
+}
+
+/// `--name value` flags whose value is a number.
+[[nodiscard]] bool parse_number(OnlineOptions& options, const char* flag,
+                                const char* value) noexcept {
+    if (std::strcmp(flag, "--port") == 0) {
+        options.port = static_cast<cy::u16>(std::strtoul(value, nullptr, 10));
         return true;
     }
-    if (std::strcmp(flag, "--slots") == 0 && valued) {
-        options.slots = static_cast<u32>(std::strtoul(argv[++index], nullptr, 10));
+    if (std::strcmp(flag, "--slots") == 0) {
+        options.slots = static_cast<u32>(std::strtoul(value, nullptr, 10));
         return true;
     }
-    if (std::strcmp(flag, "--inject-desync") == 0 && valued) {
-        const char* value = argv[++index];
+    if (std::strcmp(flag, "--inject-desync") == 0) {
         char* rest = nullptr;
         options.desync_tick = std::strtoull(value, &rest, 10);
         options.desync_unit = rest != nullptr && *rest == ':'
                                   ? static_cast<u32>(std::strtoul(rest + 1, nullptr, 10))
                                   : 0U;
+        return true;
+    }
+    return false;
+}
+
+/// The switches, which take no value.
+[[nodiscard]] bool parse_switch(OnlineOptions& options, const char* flag) noexcept {
+    if (std::strcmp(flag, "--host") == 0) {
+        options.role = OnlineOptions::Role::Host;
         return true;
     }
     bool* const switches[] = {&options.ready, &options.start, &options.drop_ai};
@@ -186,10 +196,27 @@ bool parse_online(OnlineOptions& options, int argc, char** argv, int& index) noe
     return false;
 }
 
+}  // namespace
+
+bool parse_online(OnlineOptions& options, int argc, char** argv, int& index) noexcept {
+    const char* flag = argv[index];
+    if (parse_switch(options, flag)) {
+        return true;
+    }
+    if (index + 1 >= argc) {
+        return false;
+    }
+    if (parse_text(options, flag, argv[index + 1]) ||
+        parse_number(options, flag, argv[index + 1])) {
+        ++index;
+        return true;
+    }
+    return false;
+}
+
 #if defined(CY_RTS_API_ONLINE)
 
-// --- The parts
-// ------------------------------------------------------------------------------------
+// --- The parts -----------------------------------------------------------------------------------
 
 /// The socket, the transport, the match and the session's driver, in the order they are built and
 /// the reverse they are torn down in.
@@ -326,8 +353,7 @@ void OnlinePlay::close() noexcept {
     parts_.reset();
 }
 
-// --- A frame
-// --------------------------------------------------------------------------------------
+// --- A frame -------------------------------------------------------------------------------------
 
 void OnlinePlay::lobby_hands() noexcept {
     cy::net::LockstepMatch& match = *parts_->match;
@@ -388,8 +414,7 @@ bool OnlinePlay::running() const noexcept {
     return phase == cy::net::MatchPhase::Running || phase == cy::net::MatchPhase::Paused;
 }
 
-// --- The report
-// -----------------------------------------------------------------------------------
+// --- The report ----------------------------------------------------------------------------------
 
 OnlineReport OnlinePlay::report() const noexcept {
     OnlineReport out;
@@ -484,7 +509,8 @@ void print_online_report(const OnlineReport& report) noexcept {
         "rts online   role=%s phase=%s end='%s' slot=%u team=%u ticks=%llu frontier=%llu "
         "delay=%u round_trip_ms=%u bytes_in=%llu bytes_out=%llu seconds=%.2f "
         "latency_mean_ms=%.1f latency_worst_ms=%.1f submitted=%llu played_for=%llu refused=%llu "
-        "recorded=%llu drops=%llu rejoins=%llu hashes=%llu delay_changes=%llu longest_block_ms=%u desync=%d\n",
+        "recorded=%llu drops=%llu rejoins=%llu hashes=%llu delay_changes=%llu longest_block_ms=%u "
+        "desync=%d\n",
         report.role, report.phase, report.end, report.slot, report.team,
         static_cast<unsigned long long>(report.ticks),
         static_cast<unsigned long long>(report.frontier), report.delay, report.round_trip_ms,

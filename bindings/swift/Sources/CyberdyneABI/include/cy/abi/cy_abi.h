@@ -2432,15 +2432,15 @@ typedef struct CyNetMatchStatus {
     uint64_t seed;
     uint64_t bytes_in; /* what this side's transport moved, every peer's for the host */
     uint64_t bytes_out;
-    float mean_latency_ms;  /* a local command's wait from its submission to its tick */
+    float mean_latency_ms; /* a local command's wait from its submission to its tick */
     float worst_latency_ms;
 } CyNetMatchStatus;
 
 #define CY_NET_SLOT_READY 0x1u
 #define CY_NET_SLOT_CONNECTED 0x2u
-#define CY_NET_SLOT_DROPPED 0x4u /* dropped and not back */
+#define CY_NET_SLOT_DROPPED 0x4u        /* dropped and not back */
 #define CY_NET_SLOT_PLAYED_BY_HOST 0x8u /* an AI slot, or a dropped one the host's AI took */
-#define CY_NET_SLOT_LOCAL 0x10u /* this side's */
+#define CY_NET_SLOT_LOCAL 0x10u         /* this side's */
 
 typedef struct CyNetMatchSlot {
     uint32_t struct_size;

@@ -17,7 +17,8 @@ using match_wire::Writer;
 
 namespace {
 
-/// Rounds kept waiting for their last hash, and how long one waits before it is judged on what came.
+/// Rounds kept waiting for their last hash, and how long one waits before it is judged on what
+/// came.
 constexpr usize kMostRounds = 32;
 constexpr u64 kRoundPatienceUs = 2'000'000;
 /// How often the delay is reconsidered, and how many quarter-seconds a lower one must hold.
@@ -31,47 +32,79 @@ constexpr u32 kMostClosedPerUpdate = 600;
     return kind == SlotKind::Human || kind == SlotKind::Ai;
 }
 
+/// Keep the commands `keep` admits, in their order.
+template <class Keep>
+void compact(Array<MatchCommand>& commands, Keep&& keep) noexcept {
+    usize kept = 0;
+    for (usize index = 0; index < commands.size(); ++index) {
+        if (keep(commands[index])) {
+            commands[kept++] = commands[index];
+        }
+    }
+    while (commands.size() > kept) {
+        commands.pop_back();
+    }
+}
+
 }  // namespace
 
-// --- Opening --------------------------------------------------------------------------------------
+// --- Opening -------------------------------------------------------------------------------------
+
+namespace {
+
+[[nodiscard]] bool runnable(const MatchSettings& settings) noexcept {
+    return settings.slot_count != 0 && settings.slot_count <= kMaxMatchSlots &&
+           settings.tick_rate != 0 && settings.send_interval_ticks != 0 &&
+           settings.min_delay_ticks != 0 && settings.min_delay_ticks <= settings.max_delay_ticks;
+}
+
+[[nodiscard]] u8 first_human(const MatchSettings& settings) noexcept {
+    for (u32 index = 0; index < settings.slot_count; ++index) {
+        if (settings.slots[index].kind == SlotKind::Human) {
+            return static_cast<u8>(index);
+        }
+    }
+    return kNoSlot;
+}
+
+/// Slot `index` as the lobby opens: an AI seat filled and ready, a Human seat other than the
+/// host's open for a joiner, a slot past the count closed.
+[[nodiscard]] MatchSlot opening_slot(const MatchSettings& settings, u32 index, u8 own) noexcept {
+    MatchSlot slot;
+    if (index >= settings.slot_count) {
+        slot.kind = SlotKind::Closed;
+        return slot;
+    }
+    slot.kind = settings.slots[index].kind;
+    slot.team = settings.slots[index].team;
+    if (slot.kind == SlotKind::Ai) {
+        slot.ai = true;
+        slot.ready = true;
+        slot.connected = true;
+        std::snprintf(slot.name, kMaxPlayerName, "AI %u", index + 1U);
+    }
+    if (slot.kind == SlotKind::Human && index != own) {
+        slot.kind = SlotKind::Open;
+    }
+    return slot;
+}
+
+}  // namespace
 
 Status LockstepMatch::host(const MatchSettings& settings) noexcept {
     if (role_ != MatchRole::Offline) {
         return fail(ErrorCode::InvalidArgument, "net: this match is already open");
     }
-    if (settings.slot_count == 0 || settings.slot_count > kMaxMatchSlots ||
-        settings.tick_rate == 0 || settings.send_interval_ticks == 0 ||
-        settings.min_delay_ticks == 0 || settings.min_delay_ticks > settings.max_delay_ticks) {
+    if (!runnable(settings)) {
         return fail(ErrorCode::InvalidArgument, "net: the match settings cannot run");
     }
-    u8 own = kNoSlot;
-    for (u32 index = 0; index < settings.slot_count && own == kNoSlot; ++index) {
-        if (settings.slots[index].kind == SlotKind::Human) {
-            own = static_cast<u8>(index);
-        }
-    }
+    const u8 own = first_human(settings);
     if (own == kNoSlot) {
         return fail(ErrorCode::InvalidArgument, "net: the host plays a Human slot; there is none");
     }
     settings_ = settings;
     for (u32 index = 0; index < kMaxMatchSlots; ++index) {
-        slots_[index] = MatchSlot{};
-        if (index >= settings.slot_count) {
-            slots_[index].kind = SlotKind::Closed;
-            continue;
-        }
-        slots_[index].kind = settings.slots[index].kind;
-        slots_[index].team = settings.slots[index].team;
-        if (slots_[index].kind == SlotKind::Ai) {
-            slots_[index].ai = true;
-            slots_[index].ready = true;
-            slots_[index].connected = true;
-            std::snprintf(slots_[index].name, kMaxPlayerName, "AI %u", index + 1U);
-        }
-        if (slots_[index].kind == SlotKind::Human) {
-            // The host's own, and the rest open for joiners.
-            slots_[index].kind = index == own ? SlotKind::Human : SlotKind::Open;
-        }
+        slots_[index] = opening_slot(settings, index, own);
         u64 token = 0;
         while (token == 0) {
             config_.entropy(reinterpret_cast<u8*>(&token), sizeof(token));
@@ -152,7 +185,7 @@ Status LockstepMatch::submit_as(u8 slot, Span<const u8> command) noexcept {
     return outbox_.push_back(entry);
 }
 
-// --- Messages -------------------------------------------------------------------------------------
+// --- Messages ------------------------------------------------------------------------------------
 
 LockstepMatch::Remote* LockstepMatch::remote_for(PeerId peer) noexcept {
     for (Remote* remote : remotes_) {
@@ -236,7 +269,7 @@ void LockstepMatch::on_hello(Remote& remote, Span<const u8> body) noexcept {
         admit_new(remote, hello.name);
         return;
     }
-    for (u8 slot = 0; slot < settings_.slot_count; ++slot) {
+    for (u8 slot = 0; slot < static_cast<u8>(settings_.slot_count); ++slot) {
         if (hello.rejoin_token == tokens_[slot] && slot != local_slot_ &&
             (seats_[slot] == Seat::Out || seats_[slot] == Seat::AiPlayed) &&
             slots_[slot].kind == SlotKind::Human) {
@@ -252,7 +285,7 @@ void LockstepMatch::admit_new(Remote& remote, const char* name) noexcept {
         return;
     }
     u8 open = kNoSlot;
-    for (u8 slot = 0; slot < settings_.slot_count && open == kNoSlot; ++slot) {
+    for (u8 slot = 0; slot < static_cast<u8>(settings_.slot_count) && open == kNoSlot; ++slot) {
         if (slots_[slot].kind == SlotKind::Open) {
             open = slot;
         }
@@ -303,7 +336,7 @@ void LockstepMatch::broadcast_lobby() noexcept {
     broadcast(match_channel::kControl, out.span());
 }
 
-// --- Turns ----------------------------------------------------------------------------------------
+// --- Turns ---------------------------------------------------------------------------------------
 
 void LockstepMatch::on_turn(Remote& remote, Span<const u8> body) noexcept {
     const u8 slot = remote.slot;
@@ -324,7 +357,11 @@ void LockstepMatch::on_turn(Remote& remote, Span<const u8> body) noexcept {
             (void)staged_.push_back(command);
         }
     }
-    if (!in.done() || frames_ack > closed_end_ || events_ack > events_.size()) {
+    // A peer declares at most the window ahead of the frontier: a turn reaching further would let
+    // one client hold commands for the whole match in the host's queue.
+    const u64 window = horizon();
+    if (!in.done() || frames_ack > closed_end_ || events_ack > events_.size() ||
+        through > closed_end_ + window) {
         ++counters_.messages_malformed;
         return;
     }
@@ -332,9 +369,12 @@ void LockstepMatch::on_turn(Remote& remote, Span<const u8> body) noexcept {
     remote.ack_events = std::max<usize>(remote.ack_events, events_ack);
     // A turn repeats what the last one said: only what lies past the slot's declared tick is new.
     const bool expected = seats_[slot] == Seat::Active || rejoin_at_[slot] != 0;
-    if (!expected || through <= slot_through_[slot]) {
-        return;
+    if (expected && through > slot_through_[slot]) {
+        take_turn(slot, through);
     }
+}
+
+void LockstepMatch::take_turn(u8 slot, u64 through) noexcept {
     const u64 previous = slot_through_[slot];
     for (const MatchCommand& command : staged_) {
         if (command.tick <= previous) {
@@ -376,8 +416,8 @@ void LockstepMatch::host_issue(u64 target) noexcept {
     for (const MatchCommand& command : outbox_) {
         const u8 slot = command.slot;
         const bool own = slot == local_slot_;
-        const bool played = seats_[slot] == Seat::AiPlayed &&
-                            (rejoin_at_[slot] == 0 || target < rejoin_at_[slot]);
+        const bool played =
+            seats_[slot] == Seat::AiPlayed && (rejoin_at_[slot] == 0 || target < rejoin_at_[slot]);
         if (!own && !played) {
             ++counters_.commands_refused;
             continue;
@@ -388,7 +428,7 @@ void LockstepMatch::host_issue(u64 target) noexcept {
     through_ = target;
     advance_through(local_slot_, target);
     // The slots the host's game plays are complete as far as the host is.
-    for (u8 slot = 0; slot < settings_.slot_count; ++slot) {
+    for (u8 slot = 0; slot < static_cast<u8>(settings_.slot_count); ++slot) {
         if (seats_[slot] != Seat::AiPlayed) {
             continue;
         }
@@ -397,7 +437,7 @@ void LockstepMatch::host_issue(u64 target) noexcept {
     }
 }
 
-// --- Closing ticks --------------------------------------------------------------------------------
+// --- Closing ticks -------------------------------------------------------------------------------
 
 bool LockstepMatch::blocks(u8 slot, u64 tick) const noexcept {
     const bool returning = rejoin_at_[slot] != 0 && tick >= rejoin_at_[slot];
@@ -411,7 +451,7 @@ bool LockstepMatch::tick_closable(u64 tick) noexcept {
         return false;
     }
     bool blocked = false;
-    for (u8 slot = 0; slot < settings_.slot_count; ++slot) {
+    for (u8 slot = 0; slot < static_cast<u8>(settings_.slot_count); ++slot) {
         if (!blocks(slot, tick)) {
             blocked_since_us_[slot] = 0;
             continue;
@@ -452,26 +492,27 @@ Status LockstepMatch::close_tick(u64 tick) noexcept {
     if (!frame) {
         return make_unexpected(frame.error());
     }
+    if (Status logged = log_tick(tick); !logged) {
+        return logged;
+    }
+    compact(pending_,
+            [tick](const MatchCommand& command) noexcept { return command.tick != tick; });
+    closed_end_ = tick + 1U;
+    return ok();
+}
+
+Status LockstepMatch::log_tick(u64 tick) noexcept {
     // The tick's commands, slot by slot, each slot's in the order they were queued.
-    for (u8 slot = 0; slot < settings_.slot_count; ++slot) {
+    for (u8 slot = 0; slot < static_cast<u8>(settings_.slot_count); ++slot) {
         for (const MatchCommand& command : pending_) {
-            if (command.tick == tick && command.slot == slot) {
-                if (Status pushed = log_.push_back(command); !pushed) {
-                    return pushed;
-                }
+            if (command.tick != tick || command.slot != slot) {
+                continue;
+            }
+            if (Status pushed = log_.push_back(command); !pushed) {
+                return pushed;
             }
         }
     }
-    usize kept = 0;
-    for (usize index = 0; index < pending_.size(); ++index) {
-        if (pending_[index].tick != tick) {
-            pending_[kept++] = pending_[index];
-        }
-    }
-    while (pending_.size() > kept) {
-        pending_.pop_back();
-    }
-    closed_end_ = tick + 1U;
     return ok();
 }
 
@@ -501,15 +542,9 @@ void LockstepMatch::drop_slot(u8 slot, u64 tick) noexcept {
         (void)frames_->expel(slot + 1U, tick, determinism::Epoch{});
     }
     // Its commands from the tick it was dropped at are refused, whenever they were sent.
-    usize kept = 0;
-    for (usize index = 0; index < pending_.size(); ++index) {
-        if (pending_[index].slot != slot || pending_[index].tick < tick) {
-            pending_[kept++] = pending_[index];
-        }
-    }
-    while (pending_.size() > kept) {
-        pending_.pop_back();
-    }
+    compact(pending_, [slot, tick](const MatchCommand& command) noexcept {
+        return command.slot != slot || command.tick < tick;
+    });
     rejoin_at_[slot] = 0;
     if (settings_.drop_policy == DropPolicy::Ai) {
         seats_[slot] = Seat::AiPlayed;
@@ -593,10 +628,9 @@ Status LockstepMatch::send_frame_range(PeerId peer, u64 from, u64 to, usize firs
         if (!out.ok()) {
             return fail(ErrorCode::OutOfMemory, "net: writing a frames message");
         }
-        const Status sent =
-            reliable ? send_to(peer, match_channel::kControl, out.span())
-                     : transport_.send(peer, match_channel::kTurns, DeliveryMode::Unreliable,
-                                       out.span());
+        const Status sent = reliable ? send_to(peer, match_channel::kControl, out.span())
+                                     : transport_.send(peer, match_channel::kTurns,
+                                                       DeliveryMode::Unreliable, out.span());
         if (!sent) {
             return sent;
         }
@@ -619,8 +653,8 @@ void LockstepMatch::send_frames() noexcept {
         if (!unacked) {
             continue;
         }
-        const bool fresh = closed_end_ >= remote->sent_end + interval ||
-                           events_.size() > remote->sent_events;
+        const bool fresh =
+            closed_end_ >= remote->sent_end + interval || events_.size() > remote->sent_events;
         if (!fresh && now_us_ - remote->last_frames_us < resend_us()) {
             continue;
         }
@@ -655,7 +689,14 @@ void LockstepMatch::on_pause(u8 slot, bool paused) noexcept {
     schedule_event(paused ? MatchEventKind::Pause : MatchEventKind::Resume, slot, 0, closed_end_);
 }
 
-// --- The delay ------------------------------------------------------------------------------------
+// --- The delay -----------------------------------------------------------------------------------
+
+u64 LockstepMatch::horizon() const noexcept {
+    // Twice the longest delay, both send intervals and a returning player's lead: more than any
+    // honest peer is ever ahead — a returning one declares the ticks before its return at once.
+    return (2ULL * settings_.max_delay_ticks) + (4ULL * settings_.send_interval_ticks) +
+           settings_.rejoin_lead_ticks;
+}
 
 u32 LockstepMatch::needed_delay() const noexcept {
     u64 worst_us = 0;
@@ -670,9 +711,9 @@ u32 LockstepMatch::needed_delay() const noexcept {
     const u64 rate = settings_.tick_rate;
     const u64 round_trip = ((worst_us * rate) + 999'999U) / 1'000'000U;
     const u64 wanted =
-        round_trip + (2U * settings_.send_interval_ticks) + settings_.delay_margin_ticks;
-    return static_cast<u32>(std::clamp<u64>(wanted, settings_.min_delay_ticks,
-                                            settings_.max_delay_ticks));
+        round_trip + (2ULL * settings_.send_interval_ticks) + settings_.delay_margin_ticks;
+    return static_cast<u32>(
+        std::clamp<u64>(wanted, settings_.min_delay_ticks, settings_.max_delay_ticks));
 }
 
 void LockstepMatch::adapt_delay() noexcept {
@@ -697,13 +738,15 @@ void LockstepMatch::adapt_delay() noexcept {
     schedule_event(MatchEventKind::Delay, kNoSlot, needed, closed_end_ + 1U);
 }
 
-// --- Hashes and the descent -----------------------------------------------------------------------
+// --- Hashes and the descent ----------------------------------------------------------------------
 
 void LockstepMatch::on_hash(Remote& remote, Span<const u8> body) noexcept {
     Reader in(body);
     const u64 tick = in.u64_();
     const u64 hash = in.u64_();
-    if (!in.done() || remote.slot == kNoSlot) {
+    // Only an exchange tick that has closed: a hash for any other could only evict real rounds.
+    const bool exchange = settings_.hash_interval != 0 && tick % settings_.hash_interval == 0;
+    if (!in.done() || remote.slot == kNoSlot || !exchange || tick >= closed_end_) {
         ++counters_.messages_malformed;
         return;
     }
@@ -750,43 +793,51 @@ void LockstepMatch::record_hash(u8 slot, u64 tick, u64 hash) noexcept {
     }
 }
 
+namespace {
+
+[[nodiscard]] bool reported(u32 mask, u8 slot) noexcept {
+    return (mask & (1U << slot)) != 0;
+}
+
+/// The hash the most slots reported; a tie goes to the host's.
+[[nodiscard]] u64 majority(const u64 (&hashes)[kMaxMatchSlots], u32 mask, u8 host) noexcept {
+    u64 agreed = hashes[host];
+    u32 best = 0;
+    for (u8 slot = 0; slot < kMaxMatchSlots; ++slot) {
+        if (!reported(mask, slot)) {
+            continue;
+        }
+        u32 votes = 0;
+        for (u8 other = 0; other < kMaxMatchSlots; ++other) {
+            votes += reported(mask, other) && hashes[other] == hashes[slot] ? 1U : 0U;
+        }
+        const bool host_side = hashes[slot] == hashes[host];
+        if (votes > best || (votes == best && host_side)) {
+            best = votes;
+            agreed = hashes[slot];
+        }
+    }
+    return agreed;
+}
+
+}  // namespace
+
 void LockstepMatch::judge_round(HashRound& round) noexcept {
     round.judged = true;
     if (desync_.detected) {
         return;
     }
-    // The largest group of equal hashes is the agreed state; a tie goes to the host's.
-    u64 agreed = round.hashes[local_slot_];
-    u32 best = 0;
-    for (u8 slot = 0; slot < kMaxMatchSlots; ++slot) {
-        if ((round.reported & (1U << slot)) == 0) {
-            continue;
-        }
-        u32 votes = 0;
-        for (u8 other = 0; other < kMaxMatchSlots; ++other) {
-            votes += ((round.reported & (1U << other)) != 0 &&
-                      round.hashes[other] == round.hashes[slot])
-                         ? 1U
-                         : 0U;
-        }
-        const bool host_side = round.hashes[slot] == round.hashes[local_slot_];
-        if (votes > best || (votes == best && host_side)) {
-            best = votes;
-            agreed = round.hashes[slot];
-        }
-    }
+    const u64 agreed = majority(round.hashes, round.reported, local_slot_);
+    // The first slot off the majority, and one of it to compare with — the host when it is.
     u8 diverged = kNoSlot;
     u8 against = round.hashes[local_slot_] == agreed ? local_slot_ : kNoSlot;
     for (u8 slot = 0; slot < kMaxMatchSlots; ++slot) {
-        if ((round.reported & (1U << slot)) == 0) {
+        if (!reported(round.reported, slot)) {
             continue;
         }
-        if (round.hashes[slot] != agreed && diverged == kNoSlot) {
-            diverged = slot;
-        }
-        if (round.hashes[slot] == agreed && against == kNoSlot) {
-            against = slot;
-        }
+        const bool agrees = round.hashes[slot] == agreed;
+        diverged = !agrees && diverged == kNoSlot ? slot : diverged;
+        against = agrees && against == kNoSlot ? slot : against;
     }
     if (diverged != kNoSlot) {
         begin_probe(round, diverged, against);
