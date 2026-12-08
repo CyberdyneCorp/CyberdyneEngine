@@ -261,7 +261,7 @@ CY_TEST_CASE("play mix: cues and tracks go through the effects and music buses a
     CY_CHECK(server.buses().description(mix.music())->output == server.buses().master());
     CY_CHECK(server.buses().description(mix.sfx())->output == server.buses().master());
     // Attached twice — a game that made its own `music` bus — finds the buses, not new ones.
-    const u32 buses = server.buses().size();
+    const cy::usize buses = server.buses().size();
     cy::play::PlayMix again;
     CY_REQUIRE(again.attach(server, nullptr));
     CY_CHECK(again.music() == mix.music());
