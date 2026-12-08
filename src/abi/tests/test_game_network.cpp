@@ -70,7 +70,7 @@ public:
         const CyNetPlayer ids[] = {1, 3};
         out_count = 0;
         for (const CyNetPlayer id : ids) {
-            if (out.size() == 0U) {
+            if (out.empty()) {
                 ++out_count;  // asked for the count
             } else if (out_count < out.size()) {
                 out[out_count].player = id;
@@ -110,12 +110,12 @@ public:
                     cy::u32& out_count) const noexcept override {
         out_count = 0;
         for (cy::u64 number = first; number <= 4; ++number) {
-            if (out.size() != 0U && out_count < out.size()) {
+            if (!out.empty() && out_count < out.size()) {
                 out[out_count].number = number;
             }
             ++out_count;
         }
-        if (out.size() != 0U && out_count > out.size()) {
+        if (!out.empty() && out_count > out.size()) {
             out_count = static_cast<cy::u32>(out.size());
         }
         return CY_RESULT_OK;
