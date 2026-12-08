@@ -292,7 +292,61 @@ ci-build-tree-unpack *args:
         exit 1
     fi
     git ls-files -z | xargs -0 touch -c -t 200001010000
+    # THE TREE IS ON DISK WHEN THIS STEP ENDS, not in the page cache. Twenty-odd gigabytes written by
+    # `tar` are still being written back for minutes afterwards, and the next step on a ledger shard
+    # is `m0:test`, whose quiet-host wrapper waits for I/O pressure to fall before it starts the
+    # suite — inside the criterion's own 1800 s. `sync` makes the writeback this step's time.
+    if command -v sync >/dev/null 2>&1; then
+        sync
+    fi
     echo "==> unpacked    ${tree} at $(git rev-parse --short HEAD); tracked sources dated before its outputs"
+
+# THE LEDGER'S PROFILE ROWS ARE BUILT BESIDE THE SHARDS, NOT INSIDE ONE. `m1:four-profiles` builds
+# the four `<profile>-default` rows of tools/roadmap/matrix.py and tests each, and on a four-core
+# hosted runner that one criterion took 12 922 s of shard 1's 330 minutes in nightly run 47981195151
+# with half its rows still to test; it cannot be split across shards because it is one criterion.
+# So the nightly `ledger-row` jobs build each row on a runner of its own, at the same time, with the
+# same command the criterion runs (`matrix.py build <row>`) and pack it the way `build` packs
+# build/dev. A shard whose criteria build or read a row unpacks it here first; the criterion then
+# runs its whole body unchanged, and CMake and Ninja find the row up to date — the trust the shards
+# already give the build job's tree. A row with no artefact in this run (its job failed, or the
+# fetch did) is left for the criterion to build, so a missing artefact costs time and never a verdict.
+#
+# Build one matrix row and the editor in it, as `four-profiles` does, and pack it. Usage: just ci-ledger-row-pack <row>
+ci-ledger-row-pack row:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd "{{root}}"
+    tree="$(python3 tools/roadmap/matrix.py path "{{row}}")"
+    profile="$(python3 tools/roadmap/matrix.py profile "{{row}}")"
+    python3 tools/roadmap/matrix.py build "{{row}}"
+    CY_BUILD_DIR="${tree}" just build-editor --profile "${profile}"
+    CY_BUILD_DIR="${tree}" just ci-build-tree-pack
+
+# Unpack the prebuilt matrix rows a ledger shard needs. Usage: just ci-ledger-rows-unpack <milestone> <i/n>
+ci-ledger-rows-unpack milestone shard:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd "{{root}}"
+    needed="$(python3 tools/roadmap/roadmap.py milestone {{milestone}} --shard {{shard}} --matrix-rows)"
+    if [ -z "${needed}" ]; then
+        echo "==> rows        shard {{shard}} builds and reads no matrix row"
+        exit 0
+    fi
+    published="$(gh api "repos/${GITHUB_REPOSITORY:?runs inside a workflow}/actions/runs/${GITHUB_RUN_ID:?runs inside a workflow}/artifacts" \
+        --paginate -q '.artifacts[].name')"
+    for row in ${needed}; do
+        if ! grep -qx "ledger-row-${row}" <<< "${published}"; then
+            echo "==> rows        ${row}: no ledger-row-${row} artefact in this run; the criteria build it"
+            continue
+        fi
+        if ! just ci-build-tree-fetch "ledger-row-${row}"; then
+            rm -f build-tree.tar.zst build-tree.tar.zst.digest
+            echo "==> rows        ${row}: the artefact did not arrive; the criteria build it" >&2
+            continue
+        fi
+        CY_BUILD_DIR="$(python3 tools/roadmap/matrix.py path "${row}")" just ci-build-tree-unpack
+    done
 
 # The two recipes' shared refusals: the tree must lie inside the repository, where `tar` stores the
 # same relative path on every host, and the compressor must exist.

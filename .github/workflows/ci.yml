@@ -91,8 +91,11 @@ on:
   # as the schedule, and it is the only way to get either answer about a branch.
   workflow_dispatch:
 
+# `actions: read` so that a job can list and fetch this run's own artefacts through the REST API:
+# `ci-build-tree-fetch` when a download ended short, and `ci-ledger-rows-unpack`.
 permissions:
   contents: read
+  actions: read
 
 # WHY `cancel-in-progress` IS FALSE ON main AND TRUE EVERYWHERE ELSE.
 #
@@ -191,7 +194,10 @@ jobs:
         include:
           - { label: linux-x86_64, os: ubuntu-24.04, swift: action }
           - { label: linux-arm64, os: ubuntu-24.04-arm, swift: none }
-          - { label: macos-arm64, os: macos-14, swift: action }
+          # macos-15, not macos-14: from 2026-11-09 GitHub refuses the macos-14 label ("The
+          # configuration 'macos-14-arm64-us-default' is not supported"), which cancelled every
+          # macOS job at start and with them every nightly — the jobs that need `build` were skipped.
+          - { label: macos-arm64, os: macos-15, swift: action }
           # Windows: swift-actions/setup-swift@v2 crashes on the Node 24 runtime GitHub Actions now
           # forces on Node-20 actions (verify() throws before any download starts), so this leg
           # cannot install Swift the same way linux-x86_64 does. Nothing this project builds on
@@ -311,7 +317,7 @@ jobs:
         include:
           - { label: linux-x86_64, os: ubuntu-24.04, swift: action }
           - { label: linux-arm64, os: ubuntu-24.04-arm, swift: none }
-          - { label: macos-arm64, os: macos-14, swift: action }
+          - { label: macos-arm64, os: macos-15, swift: action }
           # `swift: none` on Windows — the twin comment on the `build` matrix has the reasoning.
           - { label: windows-x86_64, os: windows-2022, msvc: x64, swift: none }
     env:
@@ -464,7 +470,7 @@ jobs:
       matrix:
         include:
           - { label: linux-x86_64, os: ubuntu-24.04, swift: action }
-          - { label: macos-arm64, os: macos-14, swift: action }
+          - { label: macos-arm64, os: macos-15, swift: action }
           - { label: windows-x86_64, os: windows-2022, msvc: x64, swift: none }
     steps:
       - uses: actions/checkout@v5
@@ -947,7 +953,7 @@ jobs:
       matrix:
         include:
           - { label: linux, os: ubuntu-24.04 }
-          - { label: macos, os: macos-14 }
+          - { label: macos, os: macos-15 }
           - { label: windows, os: windows-2022 }
     steps:
       - uses: actions/checkout@v5
@@ -963,6 +969,9 @@ jobs:
       #
       # It moved from 1.92 at M5.5 because the interface toolkit chosen there — egui 0.36 over
       # wgpu 30 — refuses to build on 1.92.
+      - name: Free the runner's disk of the SDKs the image preinstalls
+        if: runner.os == 'Linux'
+        run: just ci-free-disk
       - name: The toolchain the editor declares
         run: just build-editor-toolchain
         shell: bash
@@ -1536,10 +1545,21 @@ jobs:
   # declares each command literally and `just ci-check` compares the declared commands against what
   # this file runs: a matrix expression would make the gate set unverifiable, which is the drift the
   # check exists to prevent.
+  # ONE PROFILE PER RUNNER. Until December 2026 this was one job building and testing debug, profile
+  # and release in turn: about two hours, and three trees on one disk. Nightly run 41858296638 ran
+  # out of it while compiling the third (`No space left on device`, 47 GB free after
+  # `ci-free-disk` on that image). Each profile now has a runner of its own, so a job holds one tree
+  # and the three run at once. The commands stay literal, one per profile, because they are the
+  # `profiles` gate's own `runs` in tools/roadmap/gates.toml, which `just ci-check` matches word for
+  # word; each step runs only in its own profile's leg.
   profiles:
-    name: profiles
+    name: profiles ${{ matrix.profile }}
     needs: build
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [debug, profile, release]
     steps:
       - uses: actions/checkout@v5
       - uses: extractions/setup-just@v4
@@ -1561,26 +1581,28 @@ jobs:
       - uses: swift-actions/setup-swift@v2
         with:
           swift-version: '6.0.3'
-      - uses: actions/cache@v5
-        with:
-          path: |
-            build/debug
-            build/profile
-            build/release
-          key: cy-build-profiles-${{ hashFiles('deps/manifest.toml', 'cmake/**', 'CMakeLists.txt') }}
-          restore-keys: |
-            cy-build-profiles-
+      # NO CACHE. The three profile trees were a cache entry of their own, and the repository's
+      # entries come to 14.2 GB against GitHub's 10 GB limit (`gh api .../actions/cache/usage`,
+      # 2026-12-08): by then this entry had been evicted, and every entry written pushes out the
+      # `build` job's warm start, whose cold build ran into its 90 minutes. Each profile builds
+      # from empty on its own runner instead, at the same time as the other two.
       - name: Build debug
+        if: matrix.profile == 'debug'
         run: just build-engine --profile debug
       - name: Test debug
+        if: matrix.profile == 'debug'
         run: just test-all --profile debug
       - name: Build profile
+        if: matrix.profile == 'profile'
         run: just build-engine --profile profile
       - name: Test profile
+        if: matrix.profile == 'profile'
         run: just test-all --profile profile
       - name: Build release
+        if: matrix.profile == 'release'
         run: just build-engine --profile release
       - name: Test release
+        if: matrix.profile == 'release'
         run: just test-all --profile release
 
   # --- THE CLOSED MILESTONES' OWN CRITERIA, WHICH NOTHING RAN UNTIL M6 --------------------------
@@ -1704,7 +1726,7 @@ jobs:
         include:
           - { label: linux-x86_64, os: ubuntu-24.04 }
           - { label: linux-arm64, os: ubuntu-24.04-arm }
-          - { label: macos-arm64, os: macos-14 }
+          - { label: macos-arm64, os: macos-15 }
           - { label: windows-x86_64, os: windows-2022, msvc: x64 }
     steps:
       - uses: actions/checkout@v5
@@ -1887,6 +1909,59 @@ jobs:
   # THE COUNT IS WRITTEN THREE TIMES and `just ci-check` holds them equal: the matrix below lists
   # 1..12, the run step says `/12`, and the merge says `--shards 12`. `just roadmap-merge m11d5
   # --shards <n> --estimate` prints the expected size of each shard for another count.
+  # THE LEDGER'S PROFILE ROWS, EACH ON A RUNNER OF ITS OWN. `m1:four-profiles` is one criterion that
+  # builds four configurations and runs `just test-all` in each, so no assignment of criteria to
+  # shards can split it: it took 12 922 s of shard 1 in nightly run 47981195151 and stopped with two
+  # rows untested, and its full length does not fit the 330 minutes a shard has. These jobs build
+  # the four `<profile>-default` rows of tools/roadmap/matrix.py at the same time, with the command
+  # the criterion itself runs, and pack each one as `build` packs build/dev. The shard that holds the
+  # criterion unpacks them (`just ci-ledger-rows-unpack`, just/ci.just says why that is sound) and
+  # the criterion still runs every line of its body. Every install step is the `milestone` job's, so
+  # the shard's configure finds the toolchain the row was built with and the row stays up to date.
+  ledger-row:
+    name: ledger row ${{ matrix.row }} (nightly)
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        row: [debug-default, dev-default, profile-default, release-default]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: extractions/setup-just@v4
+      - name: Free the runner's disk of the SDKs the image preinstalls
+        run: just ci-free-disk
+      - name: Install the generator, the window-system headers SDL3 builds against, and libclang
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxfixes-dev libxkbcommon-dev libwayland-dev libclang1-18 libfreetype-dev pkg-config fonts-dejavu-core
+      - uses: swift-actions/setup-swift@v2
+        with:
+          swift-version: '6.0.3'
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Install the pinned LLVM tooling, the specification CLI and the generators' modules
+        run: |
+          pip install clang-format==22.1.8 clang-tidy==22.1.8 clang==18.1.8 mpmath==1.3.0 codespell==2.4.3 Pillow==11.1.0 numpy==2.1.3
+          npm install -g @fission-ai/openspec@1.14.0
+      - name: The toolchain the editor declares
+        run: just build-editor-toolchain
+      - name: The row and its editor, built as the criterion builds them, and packed
+        run: just ci-ledger-row-pack ${{ matrix.row }}
+      - uses: actions/upload-artifact@v5
+        with:
+          name: ledger-row-${{ matrix.row }}
+          path: |
+            build-tree.tar.zst
+            build-tree.tar.zst.digest
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
+
   milestone:
     name: milestone ${{ matrix.shard }}/12 — the closed milestones' exit criteria (nightly)
     # `quality` for the lint results it records at this commit (the `tidy-cache` artifact below).
@@ -1894,6 +1969,7 @@ jobs:
       - build
       - cross-leg-publish
       - quality
+      - ledger-row
     # Nightly and on demand only. The reasoning is the block above; the short form is that this is a
     # multi-hour ledger and `main` is pushed to many times a day.
     # A failed publisher leg must not silently skip the two architecture criteria: the other
@@ -2002,6 +2078,11 @@ jobs:
         run: just ci-build-tree-fetch build-tree-linux-x86_64
       - name: The tree the build job built, at this commit
         run: just ci-build-tree-unpack
+      # The matrix rows this shard's criteria build or read, where a `ledger-row` job built them.
+      - name: The ledger rows this shard needs, as the ledger-row jobs built them
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: just ci-ledger-rows-unpack m11d5 ${{ matrix.shard }}/12
       # m11d5: `milestone-m11d5` reached `state = "green"` in gates.toml in the same commit that moved
       # this step, as implement-m11d5-backends task 6.5 requires. One command covers it and everything
       # below it, because the ledger is flat. `--ci` additionally runs the criteria marked
@@ -2044,7 +2125,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { platform: macos, label: macos-arm64, os: macos-14 }
+          - { platform: macos, label: macos-arm64, os: macos-15 }
           - { platform: windows, label: windows-x86_64, os: windows-2022, msvc: x64 }
           - { platform: vulkan, label: linux-x86_64, os: ubuntu-24.04 }
     steps:

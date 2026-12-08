@@ -742,6 +742,52 @@ def build_tree_handoff(root: pathlib.Path, workflows: list[pathlib.Path]) -> lis
     return problems
 
 
+# --- Every hosted job that builds frees the disk first ------------------------------------------
+#
+# MEASURED BEFORE IT WAS RULED. Nightly run 41858296638 lost `profiles` and `m8b:feature-options-off`
+# to `No space left on device`; the rule above covered only the jobs that unpack the build job's
+# tree, and a job that compiles a tree of its own fills the same disk. So every job on a hosted
+# runner that builds, tests, packages or unpacks a tree, or runs the ledger, frees the image's SDKs
+# before the first step that does. A job that only reads files (the specification check, the
+# ledger's merge, the cross-leg comparison of digest files) needs no tree and is not held to it.
+BUILDS = re.compile(
+    r"\bjust (?:build-engine|build-editor(?!-toolchain)[\w-]*|test-(?!determinism --compare-legs)"
+    r"[\w-]+|package|roadmap-milestone|ci-build-tree-unpack|ci-ledger-rows-unpack|quality-lint"
+    r"|quality-identity|generate-[\w-]+|run-[\w-]+)\b"
+    r"|\bmatrix\.py build\b")
+
+
+def _maybe_linux(body: list[str]) -> bool:
+    """Whether a job may run on Linux, the one system `ci-free-disk` frees: an `ubuntu-*` runner,
+    or a runner a matrix chooses."""
+    for line in body:
+        match = RUNS_ON.match(line)
+        if match:
+            runner = match.group("runner")
+            return "ubuntu" in runner or "${{" in runner
+    return True
+
+
+def free_disk_before_build(root: pathlib.Path, workflows: list[pathlib.Path]) -> list[str]:
+    """Every hosted job that builds or unpacks runs `just ci-free-disk` before it does."""
+    problems: list[str] = []
+    for path in workflows:
+        for job, (line, body) in _job_blocks(path).items():
+            if not (_hosted(body) and _maybe_linux(body)):
+                continue
+            steps = _steps(body)
+            built = _first(steps, lambda step: BUILDS.search(step) is not None)
+            if built < 0:
+                continue
+            freed = _first(steps, lambda step: FREE_DISK in step)
+            if not 0 <= freed < built:
+                culprit = BUILDS.search(steps[built]).group(0)
+                problems.append(f"{path.name}:{line} job '{job}' runs `{culprit}` on a hosted "
+                                f"runner without `{FREE_DISK}` before it, so a runner image that "
+                                "starts with less free disk fails the job part way through")
+    return problems
+
+
 # --- The nightly ledger runs in shards, and one job merges them ----------------------------------
 #
 # MEASURED BEFORE IT WAS RULED. The full ledger in ONE hosted job never finished: GitHub cancels a
@@ -1390,6 +1436,48 @@ def selftest(root: pathlib.Path) -> int:
             print("ok   accepted: a build job that packs its tree and a test job that builds the "
                   "editor, then downloads and unpacks it")
 
+        # --- EVERY HOSTED BUILD ON A FREED DISK -------------------------------------------------
+        def disk_of(job_text: str) -> list[str]:
+            scratch.write_text("jobs:\n" + job_text, encoding="utf-8")
+            return free_disk_before_build(root, [scratch])
+
+        hosted = "  nightly:\n    runs-on: ubuntu-24.04\n    steps:\n"
+        disk_cases = (
+            (hosted + "      - run: just build-engine --profile debug\n",
+             "a hosted job that compiles a tree on an unfreed disk"),
+            (hosted + "      - run: just roadmap-milestone m11d5 --ci --shard 1/12\n" + free,
+             "a ledger shard that frees the disk only after the ledger ran"),
+            (hosted + "      - run: python3 tools/roadmap/matrix.py build dev-default\n",
+             "a matrix row built on an unfreed disk"),
+            (hosted.replace("ubuntu-24.04", "${{ matrix.os }}")
+             + "      - run: just build-editor-check\n",
+             "a matrix job that builds the editor on an unfreed disk"),
+        )
+        for job_text, description in disk_cases:
+            if disk_of(job_text):
+                print(f"ok   rejected: {description}")
+            else:
+                failed += 1
+                print(f"fail {description} was accepted", file=sys.stderr)
+        light = (hosted + "      - run: just quality-specs\n"
+                 "      - run: just test-determinism --compare-legs --digests d\n"
+                 "      - run: just roadmap-merge m11d5 --ci --shards 12 --records r\n")
+        freed_first = hosted + free + "      - run: just test-all --profile release\n"
+        self_hosted = ("  window:\n    runs-on: [self-hosted, linux, x11]\n    steps:\n"
+                       "      - run: just run-editor-window\n")
+        windows = hosted.replace("ubuntu-24.04", "windows-2022") + "      - run: just test-all\n"
+        for job_text, description in (
+                (light, "a job that only reads files"),
+                (windows, "a Windows-only job, which the recipe does not free"),
+                (freed_first, "a job that frees the disk before it builds"),
+                (self_hosted, "a self-hosted job, where the recipe must never run")):
+            found = disk_of(job_text)
+            if found:
+                failed += 1
+                print(f"fail {description} was rejected: {found}", file=sys.stderr)
+            else:
+                print(f"ok   accepted: {description}")
+
         # --- THE LEDGER'S SHARDS -------------------------------------------------------------
         #
         # Every way the sharded nightly can read green over criteria nobody evaluated, restored one
@@ -1577,10 +1665,11 @@ def main() -> int:
     system = system_dependencies(root, workflows)
     cancellation = long_run_cancellation(root, workflows)
     handoff = build_tree_handoff(root, workflows)
+    disk = free_disk_before_build(root, workflows)
     shards = ledger_shards(root, workflows)
 
     if (violations or uncovered or dead or drift or spec_drift or swift or system
-            or cancellation or handoff or shards):
+            or cancellation or handoff or disk or shards):
         print("check-workflows: the workflows and the recipes disagree", file=sys.stderr)
         for violation in violations:
             print(violation.render(root), file=sys.stderr)
@@ -1606,6 +1695,9 @@ def main() -> int:
         for gap in handoff:
             print(f"  {gap}\n      measured: run 37730586551's windows-x86_64 test leg spent 59 "
                   "of its 60 minutes rebuilding the build job's tree.", file=sys.stderr)
+        for gap in disk:
+            print(f"  {gap}\n      measured: nightly run 41858296638's `profiles` job and "
+                  "`m8b:feature-options-off` ran out of disk.", file=sys.stderr)
         for gap in shards:
             print(f"  {gap}\n      measured: run 38687291984's single ledger job reached 134 of "
                   "484 criteria before the six-hour limit.", file=sys.stderr)
@@ -1617,7 +1709,8 @@ def main() -> int:
         "milestone's criteria evaluated, every gate's job actually scheduled by a declared "
         "trigger and forgiven by nothing, every Linux job given the documented system "
         "libraries, no long workflow cancelling its own runs on the trunk, the build "
-        "job's tree handed to the jobs that test it, and the ledger run in shards one job merges"
+        "job's tree handed to the jobs that test it, every hosted build on a freed disk, and the "
+        "ledger run in shards one job merges"
     )
     return 0
 

@@ -398,6 +398,11 @@ def command_path(arguments: argparse.Namespace) -> int:
     return 0
 
 
+def command_profile(arguments: argparse.Namespace) -> int:
+    print(configuration(arguments.configuration).profile)
+    return 0
+
+
 def command_list(arguments: argparse.Namespace) -> int:
     print(f"the ledger's build matrix — {len(CONFIGURATIONS)} configurations under {root()}")
     indent = " " * 19
@@ -425,6 +430,10 @@ def _parser() -> argparse.ArgumentParser:
     path = subcommands.add_parser("path", help="print one configuration's build directory")
     path.add_argument("configuration")
     path.set_defaults(handler=command_path)
+
+    profile = subcommands.add_parser("profile", help="print one configuration's build profile")
+    profile.add_argument("configuration")
+    profile.set_defaults(handler=command_profile)
 
     listing = subcommands.add_parser("list", help="the matrix, and which criteria need each row")
     listing.set_defaults(handler=command_list)

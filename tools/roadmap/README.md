@@ -625,6 +625,16 @@ holds — 1800 s for a tree of its own, 300 s for Cargo or the whole host, 60 s 
 a file check. Groups go largest first into the least-loaded shard, ties to the lower index, so the
 assignment is a function of the tree and the merge can recompute it.
 
+No assignment can split ONE criterion, and `m1:four-profiles` alone — four builds and four
+`test-all` runs — took 12 922 s of shard 1 in nightly run 47981195151 with two rows still untested.
+So ci.yml's `ledger-row` jobs build the four `<profile>-default` rows on four runners at once, with
+the command the criterion runs (`just ci-ledger-row-pack <row>`: `matrix.py build`, the editor in
+the row, `ci-build-tree-pack`), and a shard unpacks the rows its criteria need first (`just
+ci-ledger-rows-unpack m11d5 i/12`, which asks `roadmap.py milestone --shard i/n --matrix-rows`).
+The criterion then runs its whole body, and CMake and Ninja find each row up to date — the same
+trust every shard already gives the `build` job's tree. A row whose artefact is missing is simply
+built by the criterion, so the hand-off costs time when it fails and never a verdict.
+
 `shard-platforms.toml` moves a few criteria out of every Linux shard to a runner that can answer
 them: `m11d5:metal-backend-is-native` to macOS and `m11d5:d3d12-backend-exists` to Windows (only a
 `where = "ci"` criterion may move to another system, since anything else would stop running on
