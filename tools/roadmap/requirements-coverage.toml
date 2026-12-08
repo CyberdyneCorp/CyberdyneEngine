@@ -55,22 +55,25 @@ note = "A hole brush's cut quads are exactly the ones meshing omits, and collisi
 
 # --- navigation -----------------------------------------------------------------------------------
 #
-# Swept for M11.e task 6.1a. The four exemptions below are implementation gaps, not missing test
-# names: each note states the absent seam and the case that must replace the exemption.
+# Swept for M11.e task 6.1a, implemented under 6.1b, and RE-READ requirement by requirement by
+# `sweep-navigation-physics`: every `test:` entry below names a case that went red when the
+# behaviour its requirement names was deleted (openspec/changes/sweep-navigation-physics/evidence/falsification.txt).
+# Five requirements are exemptions because a clause of them is not built, and each note names the
+# clause and the case that would replace the exemption; the cases that observe the rest of each
+# are named in the same note.
 
 [[coverage]]
 row = "navigation"
 requirement = "Navigation mesh"
 evidence = "test:integration.navigation_build"
 case = "the agent radius erodes the walkable surface away from a hole, on either back end"
-note = "The case runs the engine and Recast builders over the same geometry and requires a 0.5 m agent radius to remove the otherwise walkable route. Companion cases in this suite pin slope and layer/tag/volume filtering, while unit.navigation pins tile adjacency and neighbour preservation on rebuild."
+note = "The case builds one tile twice over the same holed ground, with a 0.05 m and a 1.5 m agent radius, on the engine and on the Recast back end, and requires a point half a metre from the hole's edge to be on the thin agent's mesh and off the wide agent's; deleting the erosion pass (n01) turns it red. A separate mesh per agent radius, selected per agent through NavAgent::world, is the multiple-worlds case. Companion cases: the slope limit and the layer/tag/volume filters in this suite, a bake that rebuilds only the edited tile while the others keep digest and salt (integration.navigation_bake), and tile adjacency and neighbour preservation on rebuild (unit.navigation)."
 
 [[coverage]]
 row = "navigation"
 requirement = "Runtime mesh updates"
-evidence = "test:unit.navigation"
-case = "an obstacle marks a footprint without a rebuild"
-note = "The mesh version and tile generation stay unchanged while the affected polygons become unwalkable, so the case distinguishes obstacle carving from a voxelisation rebuild. Tile replacement and stale-reference cases in the same suite cover the other update path."
+evidence = "exempt:m11e"
+note = "HALF BUILT. The obstacle half is observed: 'an obstacle marks a footprint without a rebuild' requires the polygon under a dropped crate to become unwalkable while the tile build count stays unchanged, and goes red when the marking is deleted (n02); integration.navigation_bake rebuilds only an edited tile. What is not built is the rebuild path the 'Door opens' scenario names: nothing schedules build_tile on a job worker, nothing swaps a rebuilt tile in at a tick boundary, and PathQueue runs every search against whatever the mesh holds when update() is called, so no case can show an in-flight query completing against the previous version. Re-enter with a case that changes a door's collision, rebuilds its tile on a cy::jobs worker while a PathQueue query over that tile is pending, publishes the tile atomically, and requires the pending query to resolve against the version it was submitted under and the next one against the new tile."
 
 [[coverage]]
 row = "navigation"
@@ -82,9 +85,8 @@ note = "A sparse six-connected NavVolume climbs over a blocked 3D canyon cell. C
 [[coverage]]
 row = "navigation"
 requirement = "Navigation streaming"
-evidence = "test:unit.navigation"
-case = "a path into unloaded content is abstract now and refined when it arrives"
-note = "The case unloads the destination region, requires an abstract path whose local segment is deferred, then republishes the tile and requires refinement. Its companion cases cover path invalidation on unload, hierarchy residency and navigation tiling independent of world-cell size."
+evidence = "exempt:m11e"
+note = "HALF BUILT. Navigation's own half is observed in unit.navigation: 'a path into unloaded content is abstract now and refined when it arrives' produces the abstract path and defers refinement (red when an unresident region is reported complete, n04), and companion cases invalidate a path whose region unloads and keep navigation tiling independent of world cell size. What is not built is the seam the requirement names to world-partition-and-streaming: nothing in navigation consumes cell lifecycle events, and no cooked cell channel delivers navigation tiles (cy::world declares Channel::Navigation and counts navigation_tiles, and src/navigation/tests/test_streaming.cpp states the gap in its header). Re-enter with a case that activates and deactivates a world cell whose Navigation channel carries cooked tiles, and requires the tiles and hierarchy regions to become resident and released from those events alone, under a server profile that streams no render data."
 
 [[coverage]]
 row = "navigation"
@@ -111,8 +113,8 @@ note = "The corridor crosses multiple polygons and a tile boundary but the produ
 row = "navigation"
 requirement = "Flow fields"
 evidence = "test:integration.navigation_fields"
-case = "a cache shares one field and releases it when the last user leaves"
-note = "Two acquisitions for one destination return one cached field, reference counts change independently, and the final release removes it. Other cases in the suite pin per-cell guidance, byte-for-byte deterministic generation and bounded incremental regeneration."
+case = "twenty thousand agents ordered to one destination are guided by one field"
+note = "The 'Many agents, one field' scenario, measured: twenty thousand field-following NavAgents ordered to one destination issue no path query (red when field followers query, n09), every one acquires the same cached field so one build has twenty thousand users (red when a shared acquisition is not counted, n10), walking only the field's direction carries every one of them to the destination (red when the field's axes are swapped, n11), and the field plus one tick of guidance for all of them costs under a tenth of the A*-and-funnel queries it replaces, timed over a sample of 64 and scaled (about a hundredth in Development on Linux). Companion cases in the suite pin per-cell guidance, byte-for-byte deterministic generation, incremental regeneration that visits fewer cells than the build, and release of the last user's field; unit.navigation pins explicit flow-field following. 'Local avoidance still applies' is the crowd's path/field follower case in integration.navigation_crowd."
 
 [[coverage]]
 row = "navigation"
@@ -124,16 +126,14 @@ note = "The only connection between otherwise disconnected regions is an off-mes
 [[coverage]]
 row = "navigation"
 requirement = "Local avoidance"
-evidence = "test:integration.navigation_crowd"
-case = "two agents approaching head-on steer around each other and do not interpenetrate"
-note = "The agents request mutually colliding velocities, then the solver must change both velocities and preserve separation. Companion cases isolate priority yielding, reduced-tier work and the advisory path/field-following boundary. The solver is written once over a scalar policy (crowd_solver.h) and instantiated over Fixed as cy::movement::FixedCrowd: integration.movement_crowd asks the same head-on and priority questions of it, holds its paths to the f32 crowd's within a millimetre, and commits a digest every CI leg must reproduce."
+evidence = "exempt:m11e"
+note = "THE PARALLEL CLAUSE IS NOT BUILT. The avoidance itself is observed: 'two agents approaching head-on steer around each other and do not interpenetrate' in integration.navigation_crowd goes red when the solver is bypassed (n13), and companion cases isolate priority yielding, reduced-tier work, the advisory velocity-not-position boundary and a grid query that examines only the cells its radius covers; integration.movement_crowd asks the same questions of the Fixed instantiation. What 'Crowd scaling' requires and the tree does not do is run avoidance as a PARALLEL system: Crowd::step solves every agent on the calling thread, in index order, reading neighbours' velocities already updated this step, so it cannot be split across workers without changing its answer. Re-enter with a step that reads the previous step's velocities, solves agent ranges on cy::jobs workers, and a case requiring identical velocities for one, two and eight workers; the Fixed crowd's committed digest decides whether the lockstep path adopts the same order or keeps the serial one."
 
 [[coverage]]
 row = "navigation"
 requirement = "Crowd simulation"
-evidence = "test:integration.navigation_crowd"
-case = "eight thousand agents hold their declared budget"
-note = "Eight thousand agents run for thirty ticks; the case bounds neighbour work against all-pairs growth and, in optimised builds, measures per-agent cost. Priority, deterministic replay and tiered-fidelity cases in the same suite cover the behavioural clauses."
+evidence = "exempt:m11e"
+note = "THE 'LARGE CROWD' SCENARIO IS NOT MET. integration.navigation_crowd's 'eight thousand agents hold their declared budget' steps eight thousand agents over a spatial grid and bounds both per-agent cost (optimised builds) and neighbour work against all-pairs growth, and companion cases cover priority at a bottleneck, deterministic replay, tiered avoidance with its documented fidelity difference, and path or field following. The scenario asks for TWENTY THOUSAND agents processed as PARALLEL systems over packed component arrays: the crowd is stepped serially on one thread (see the Local avoidance exemption), and twenty thousand agents are measured only through the flow field (integration.navigation_fields), not through avoidance. Re-enter with the parallel step that exemption names and a case stepping twenty thousand agents through it inside the declared per-agent budget."
 
 [[coverage]]
 row = "navigation"
@@ -166,21 +166,21 @@ note = "The test requests a path across missing content, checks that it is parti
 [[coverage]]
 row = "navigation"
 requirement = "Environment-driven navigation"
-evidence = "test:unit.water"
-case = "downstream is cheaper than upstream, through the flow field"
-note = "The case holds the river and endpoints constant, reverses travel direction and requires downstream cost below upstream while cross-flow remains symmetric and dry ground stays neutral. integration.terrain_geometry separately proves collision-derived surfaces, declared material costs and dirty regions."
+evidence = "exempt:m11e"
+note = "THE FIELD-COST MAPPING IS NOT BUILT. Terrain and water are observed: 'downstream is cheaper than upstream, through the flow field' in unit.water requires directional cost with symmetric cross-flow and neutral dry ground, integration.terrain_geometry derives the navigation surface from collision with declared material costs, and unit.water's flood case emits one navigation dirty region. What is not built is the third clause and its scenario 'A field changes cost without code': no declared mapping from an environment field (snow depth, mud) to traversal cost exists, so a new field cannot influence navigation without code. Re-enter with a data-declared field-to-cost mapping applied by navigation, and a case that declares 'snow depth raises cost' and observes a route change with no navigation code changed."
 
 # --- physics --------------------------------------------------------------------------------------
 #
-# Swept for M11.e task 6.1a. Additional simulation and full debugging remain honest exemptions;
-# the other entries point at the case that makes the requirement observable rather than at a suite.
+# Swept for M11.e task 6.1a, implemented under 6.1b, and RE-READ by `sweep-navigation-physics`:
+# every `test:` entry names a case that went red when its behaviour was deleted (openspec/changes/sweep-navigation-physics/evidence/falsification.txt),
+# except where a note says the earlier record holds that proof. Two requirements are exemptions
+# because a clause of them is not built.
 
 [[coverage]]
 row = "physics"
 requirement = "Engine-owned physics interface"
-evidence = "test:integration.physics_jolt"
-case = "a dynamic body falls onto static geometry and stops on it"
-note = "The Jolt target links only the engine-owned PhysicsServer surface, while Jolt headers and linkage remain private to the backend; this case creates, steps and queries Jolt entirely through that interface. The reference suites exercise the same vocabulary without backend changes."
+evidence = "gate:layering"
+note = "'Backend types do not leak' is a build property and this gate is what enforces it: tools/layercheck/layercheck.py's thirdparty rule refuses a Jolt header included anywhere outside src/backends/physics-jolt/, and its selftest runs a fixture that does exactly that and requires the refusal (red if the rule stops firing). 'Backend is replaceable' is observed by integration.physics_teardown, where the same PhysicsBridge, components and scene tree run sixty-four play sessions over the reference server and then over Jolt with no other code changed, and by the conformance suites that compile one test file against either backend."
 
 [[coverage]]
 row = "physics"
@@ -194,28 +194,26 @@ row = "physics"
 requirement = "2D physics"
 evidence = "test:integration.physics_jolt"
 case = "a 2D body cannot leave the plane, and Jolt is the one enforcing it"
-note = "A body receives out-of-plane motion through the real 3D backend and remains locked to its plane. unit.physics_server separately requires Vec2 query inputs/results, angle conversion and extrusion of a circle to a cylinder rather than leaking 3D implementation types."
+note = "A body locked to the XY plane is struck along -Z by a free sphere, so the out-of-plane impulse comes from Jolt's solver rather than through the server, and the body stays in its plane; unlocking Jolt's allowed degrees of freedom turns the case red (p02), which it did not before the striker was added, because the engine masks a direct impulse before Jolt sees it. unit.physics_server separately requires Vec2 query inputs/results, angle conversion and extrusion of a circle to a cylinder rather than leaking 3D implementation types."
 
 [[coverage]]
 row = "physics"
 requirement = "Physics components"
-evidence = "test:integration.physics_bridge"
-case = "all eight components are declared, and each names its fields"
-note = "The state schema enumerates exactly the eight component families in the requirement and checks their authored versus runtime fields. Bridge and server cases then create static, kinematic and dynamic bodies, compounds, every declared shape family and the triangle-mesh rejection."
+evidence = "exempt:m11e"
+note = "ONE COMPONENT IS DECLARED AND NOT DRIVEN. The vocabulary is observed: the state-schema case in integration.physics_bridge declares exactly the eight component families with their authored and runtime fields, integration.physics_bridge turns RigidBody and StaticBody entities with a Collider into solver bodies and writes LocalTransform back (the bridge also reads KinematicBody, Trigger and PhysicsMaterial, which no bridge case isolates), unit.physics_server covers compounds, every shape family and the triangle-mesh rejection on a dynamic body, and integration.physics_simulation creates and tears down authored Joints. CharacterBody is not driven: PhysicsBridge::sync counts an entity carrying it as `characters_deferred` and creates nothing ('a joint and a character body are counted rather than silently ignored'), and characters are moved only by hosts that own a CharacterController directly. Re-enter with a bridge system that creates a CharacterController for a CharacterBody entity, moves it from the entity's input in the Physics stage and writes LocalTransform, and a case that walks such an entity up a step."
 
 [[coverage]]
 row = "physics"
 requirement = "Fixed-step integration"
-evidence = "test:integration.physics_behaviour"
-case = "a frame with several ticks steps physics once per tick and never in between"
-note = "The case feeds multiple fixed ticks plus a variable render phase and counts server steps, so moving a step outside the Physics stage changes the count. Companion cases pin transform publication, interpolation alpha and teleport suppression."
+evidence = "test:integration.physics_bridge"
+case = "the bridge steps in the Physics stage and in no other"
+note = "The bridge registers its step in the Physics stage and in no other, and running the Frame stage steps nothing while running Physics steps once per tick; registering it in the Frame stage turns the case red (p03). The clock is the only source of a delta (SimulationClock cannot read a wall clock). Companion cases in integration.physics_behaviour pin one step per clock tick, interpolation between the previous and current transform by alpha, teleport suppression, and publication of every tracked body's transform; this suite's gravity case writes the placement back to LocalTransform."
 
 [[coverage]]
 row = "physics"
 requirement = "Collision events"
-evidence = "test:integration.physics_jolt"
-case = "collision events arrive with the pair, the phase and a contact point"
-note = "A real resolved contact produces enter/stay/exit data with the ordered pair and contact point. unit.physics_server separately pins trigger channels, normals, user data, contact filtering, bounded buffering and stable pair normalisation."
+evidence = "exempt:m11e"
+note = "THE TWO DELIVERY SURFACES ARE NOT BUILT. The event data is observed: integration.physics_jolt's 'collision events arrive with the pair, the phase and a contact point' over a real resolved contact, and unit.physics_server's enter-once/stay/exit-once sequence, ordered pairs with both bodies' user data, the trigger channel, filtered and ignored pairs, report_stay and the impulse threshold, the bounded buffer and normal flipping. What the requirement names and the tree lacks: events are not delivered as ECS event channels (cy::ecs has no event-channel facility and nothing projects the backend's EventBuffer into one), and no behaviour receives onCollisionEnter or onTriggerEnter, so 'Systems and behaviours see the same events' cannot be observed. The callbacks reach Swift only through a new ABI entry. Re-enter with an ECS channel written during the Physics stage and readable in the same tick's Simulation stage, the Swift callbacks dispatched from the same records, and a case that compares what a system and a behaviour saw for one contact in one tick."
 
 [[coverage]]
 row = "physics"
@@ -236,7 +234,7 @@ row = "physics"
 requirement = "Character controller"
 evidence = "test:integration.physics_behaviour"
 case = "a character on a moving platform is carried by it"
-note = "The platform is kinematic and the controller must inherit its displacement rather than merely avoid it. 'walking from one static body onto another is not a ride on a platform' is its other half: the platform's motion is the SAME ground body's displacement, and stepping from one slab onto another ten metres apart applies none (red on the old measure, which threw the character ten metres at 600 m/s; samples/14-third-person's hero was thrown four metres back from every stair tread). The suite also isolates stair lifting, tall-wall refusal, steep-slope classification and slide, ceiling collision, floating motion, self exclusion and teleport reset."
+note = "The platform is kinematic and the controller must inherit its displacement rather than merely avoid it (red when the platform velocity is not measured, p06). 'leaving a moving platform applies the configured inherited-velocity policy' is the scenario's second half and a regression: the policy used to be written into a velocity move() then overwrote, so all three policies behaved as Discard; it now carries the horizontal part until landing and adds the vertical part once (red when nothing is inherited, p07, and red on the old code). 'walking from one static body onto another is not a ride on a platform' is the other half: the platform's motion is the SAME ground body's displacement. The suite also isolates stair lifting, tall-wall refusal, steep-slope classification and slide, ceiling collision, floating motion, self exclusion and teleport reset."
 
 [[coverage]]
 row = "physics"
@@ -257,7 +255,7 @@ row = "physics"
 requirement = "Determinism"
 evidence = "test:integration.physics_behaviour"
 case = "two runs of the same scene on the same binary produce identical state hashes"
-note = "Two independently constructed runs compare every per-tick state hash rather than only their final transforms. Companion cases report the first divergent tick/body and reject cross-platform or lockstep sessions that classify physics as authoritative."
+note = "Two independently constructed runs compare every per-tick state hash rather than only their final transforms; hidden state carried from one run into the next by the integrator turns it red (p10). Companion cases report the first divergent tick and body, reject cross-platform or lockstep sessions that classify physics as authoritative, and integration.physics_jolt repeats the two-run comparison on Jolt."
 
 [[coverage]]
 row = "physics"

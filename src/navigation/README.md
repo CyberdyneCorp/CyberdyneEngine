@@ -241,8 +241,36 @@ path legitimately bends at a cell corner. A vertex shared by consecutive portals
 | `integration.navigation_bake` | integration | the bake API: bake equals `build_tile` tile by tile on **both** back ends, empty tiles, cancellation, incremental rebakes, area volumes and costs, obstacle tile reports, the fingerprint and the identity |
 | `integration.navigation_build` | integration | generation over **both** back ends: erosion, the slope limit, the filters, the refusals |
 | `integration.navigation_crowd` | integration | avoidance, priority, tiers, determinism, **eight thousand agents** and teardown under load |
-| `integration.navigation_fields` | integration | flow-field generation, determinism, incremental regeneration, the reference-counted cache |
+| `integration.navigation_fields` | integration | flow-field generation, determinism, incremental regeneration, the reference-counted cache, and **twenty thousand agents** ordered to one destination |
 
 The exit criterion *"8,000 agents hold their budget"* is `integration.navigation_crowd`'s last case
 but one. It reports the **median** tick and the worst beside it, never the best, and its threshold is
 several times the declared budget so that it detects a regression rather than benchmarking the host.
+
+*"20,000 agents ordered to the same destination"* is `integration.navigation_fields`' first case.
+Twenty thousand field-following `NavAgent`s issue no path query, acquire one cached field, and are
+each carried to the destination by the field's directions alone. The case times the field build
+plus one tick of guidance for all of them against a sample of 64 A\*-and-funnel queries scaled to
+twenty thousand, and requires the field to cost under a tenth of them (about a hundredth in
+Development on Linux). The bound is a ratio of two CPU times taken in one process, so an
+unoptimised build or a slow host scales both sides.
+
+## What is not built
+
+`tools/roadmap/requirements-coverage.toml` records five of this module's sixteen requirements as
+`exempt:m11e`, each with the missing clause and the case that would replace the exemption:
+
+- **Rebuilds on job workers.** `build_tile` is a pure function a worker could run, but nothing
+  schedules it on one, nothing swaps a rebuilt tile in at a tick boundary, and `PathQueue` searches
+  whatever the mesh holds when `update()` runs. "Runtime mesh updates" is exempt.
+- **Cell lifecycle events.** See the streaming section above. "Navigation streaming" is exempt.
+- **A parallel crowd.** `Crowd::step` solves every agent on the calling thread in index order and
+  reads the velocities it already updated this step, so it cannot be split across workers without
+  changing its answer. "Local avoidance" and "Crowd simulation" are exempt; the second also asks
+  for twenty thousand agents through avoidance, which only the flow field measures today.
+- **Field-to-cost mappings.** Terrain and water feed navigation costs. No data-declared mapping lets
+  an environment field such as snow depth raise traversal cost. "Environment-driven navigation" is
+  exempt.
+
+Every other requirement names one case, and `openspec/changes/sweep-navigation-physics/evidence/`
+records the mutation that turned that case red.

@@ -1760,14 +1760,24 @@ measured and is still deferred to M13. The NDK is on the runner and every depend
 `arm64-v8a`, but `cmake/modules.cmake` refuses the platform and no `platform/android/` exists. The
 change is [`spike-m11e-mobile-artefact`](../openspec/changes/spike-m11e-mobile-artefact/proposal.md).
 
-**The sweep starts with `navigation` and `physics`, by name.** Both report **0 of 16 requirements**
+**The sweep starts with `navigation` and `physics`, by name.** When this was written both reported **0 of 16 requirements**
 mapped to a test, a gate or a recorded exemption, while the tests largely already exist — four
 suites each. So this is connecting evidence to requirements rather than writing subsystems: the
 cheapest sweep work on the ladder, and the highest-value, because both rows are on the critical path
 of the first game this engine will carry. `navigation` holds A\* with a funnel, Recast/Detour navmesh
 build, hierarchical queries, crowd avoidance and flow fields claiming *"20,000 agents ordered to the
 same destination"* guided by one field. `physics` holds fixed-step integration — **which a lockstep
-RTS desyncs without**, and which nothing currently maps. See tasks 6.1a.
+RTS desyncs without**, and which nothing then mapped. See tasks 6.1a.
+
+**Where the sweep of those two rows stands.** Tasks 6.1a and 6.1b answered all 33 requirements
+(16 and 17); `sweep-navigation-physics` then re-read each one clause by clause and deleted the
+behaviour behind every kept mapping to watch its case go red. Twenty-six are answered by a case or
+a gate that observes the whole requirement, including twenty thousand agents guided by one flow
+field with a measured bound and fixed-step integration through the `Physics` stage. Seven are
+`exempt:m11e` because one clause is not built: rebuilds on job workers, a consumer of cell
+lifecycle events, a parallel crowd step (two requirements), field-to-cost mappings, ECS collision
+channels and behaviour callbacks, and a bridge that drives `CharacterBody`. Both rows stay Working
+until those seven have cases.
 
 ---
 
@@ -1793,11 +1803,11 @@ out of scope:
 
 | The slice does this | Because it exercises |
 |---|---|
-| 200 units ordered across one map | `navigation`'s flow fields — whose header claims *"20,000 agents ordered to the same destination"* — and crowd avoidance. **0 of 16 requirements mapped** |
+| 200 units ordered across one map | `navigation`'s flow fields — whose header claims *"20,000 agents ordered to the same destination"* — and crowd avoidance. **11 of 16 requirements proven by a named case; the 20,000-agent field is measured; the parallel crowd is exempt** |
 | Units drawn at unit count | instancing, indirect draws, GPU culling, HLOD, virtual geometry — all implemented, none pushed to RTS scale |
 | Fog of war, an economy, a victory rule | `gameplay-framework`, recorded **Complete**, whose spec requires exactly that scenario |
 | Two clients, one seed, one result | `simulation-and-determinism` — three named determinism suites **do not exist** |
-| Physics under load | fixed-step integration, mapped by nothing, which a lockstep RTS desyncs without |
+| Physics under load | fixed-step integration, which a lockstep RTS desyncs without — now proven through the `Physics` stage |
 
 **And every defect it finds carries a regression test.** Not "fix bugs" — each defect is repaired in
 a change carrying a test that **fails without the repair**, recorded in a register with the row it

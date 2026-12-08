@@ -441,6 +441,15 @@ what makes 6.1 mandatory rather than advisory.
       - [x] Expose every physics debug view and the step-phase timing breakdown.
       - [x] Mutation-check the repaired mappings, run the affected suites in both physics backend
         configurations, and update the module documentation and requirement map.
+      - [x] Re-read every requirement of both rows clause by clause
+        (`sweep-navigation-physics`). Twenty-six mappings are kept and each one's case went red
+        when its behaviour was deleted. Seven requirements have an unbuilt clause and are
+        `exempt:m11e` again, each naming the case that replaces the exemption: navigation's
+        runtime mesh updates on job workers, cell-lifecycle streaming, the parallel crowd (local
+        avoidance and crowd simulation) and field-to-cost mappings, and physics' ECS collision
+        channels and callbacks and the `CharacterBody` bridge. Writing the moving-platform case
+        found the inherited-velocity policy overwritten in `CharacterController::move()`; it is
+        fixed with a regression case. This parent task stays open until those seven are built.
 
 - [ ] 6.2 **Each row demoted by a rung above arrives with the reason that demoted it.** Six are named
       in advance — `save-and-persistence` and `audio` (M11.a), `ml-inference` and `swift-scripting`

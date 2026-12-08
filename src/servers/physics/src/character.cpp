@@ -282,6 +282,20 @@ Vec3 CharacterController::slide(Vec3 position, Vec3 motion, bool allow_step_up) 
     return current;
 }
 
+void CharacterController::inherit_platform_velocity(Vec3 platform) noexcept {
+    switch (description_.inherit_platform_velocity) {
+        case InheritedVelocity::Inherit:
+            carried_velocity_ = slide_along(platform, description_.up);
+            inherited_vertical_ = dot(platform, description_.up);
+            break;
+        case InheritedVelocity::HorizontalOnly:
+            carried_velocity_ = slide_along(platform, description_.up);
+            break;
+        case InheritedVelocity::Discard:
+            break;
+    }
+}
+
 void CharacterController::update_ground(Vec3& position, f32 delta) noexcept {
     // A probe slightly longer than the skin width: the character has already been placed that far
     // above the surface by every sweep, so a probe of exactly the skin width would report "in air"
@@ -292,18 +306,13 @@ void CharacterController::update_ground(Vec3& position, f32 delta) noexcept {
         state_.ground = GroundState::InAir;
         state_.ground_normal = description_.up;
         // `physics` — "Moving platform": "on leaving, the configured inherited-velocity policy
-        // SHALL apply". Applied exactly once, on the step the ground is lost.
+        // SHALL apply". Decided exactly once, on the step the ground is lost, and KEPT: the
+        // horizontal part is carried by every airborne step until the character lands, because
+        // `move()` rebuilds the horizontal velocity from the input each step and a velocity
+        // written only into `state_` would be gone before the next one. Writing it there alone is
+        // what this did once, and all three policies then behaved as `Discard`.
         if (had_ground_) {
-            switch (description_.inherit_platform_velocity) {
-                case InheritedVelocity::Inherit:
-                    state_.velocity += state_.platform_velocity;
-                    break;
-                case InheritedVelocity::HorizontalOnly:
-                    state_.velocity += slide_along(state_.platform_velocity, description_.up);
-                    break;
-                case InheritedVelocity::Discard:
-                    break;
-            }
+            inherit_platform_velocity(state_.platform_velocity);
         }
         state_.ground_body = BodyHandle{};
         state_.platform_velocity = Vec3{};
@@ -316,6 +325,8 @@ void CharacterController::update_ground(Vec3& position, f32 delta) noexcept {
     // tread of a stair, the next slab — is not a platform moving the distance between their
     // origins in one tick.
     const BodyHandle previous_ground = state_.ground_body;
+    // Landed: whatever a platform lent the character on the way up is spent.
+    carried_velocity_ = Vec3{};
     state_.ground_normal = ground.normal;
     state_.ground_body = ground.body;
     state_.ground_material = ground.material;
@@ -387,8 +398,8 @@ Status CharacterController::move(f32 delta, const CharacterInput& input) noexcep
             vertical = input.jump_speed;
         }
         // The platform carries the character; `physics`: "the platform's motion SHALL be applied to
-        // the character".
-        horizontal += slide_along(state_.platform_velocity, description_.up);
+        // the character". In the air, what a platform it left lent it carries it instead.
+        horizontal += slide_along(state_.platform_velocity, description_.up) + carried_velocity_;
     } else {
         // Floating: six degrees of freedom, no gravity, no ground. The desired velocity is taken
         // whole, vertical component included.
@@ -432,9 +443,12 @@ Status CharacterController::move(f32 delta, const CharacterInput& input) noexcep
 
     if (grounded) {
         update_ground(position, delta);
+        vertical += inherited_vertical_;
+        inherited_vertical_ = 0.0f;
     } else {
         state_.ground = GroundState::InAir;
         state_.platform_velocity = Vec3{};
+        carried_velocity_ = Vec3{};
         had_ground_ = false;
     }
 
@@ -455,6 +469,8 @@ Status CharacterController::teleport(const Transform& transform) noexcept {
     state_.velocity = Vec3{};
     state_.ground = GroundState::InAir;
     state_.platform_velocity = Vec3{};
+    carried_velocity_ = Vec3{};
+    inherited_vertical_ = 0.0f;
     had_ground_ = false;
     if (!body_.is_null()) {
         return server_->set_body_transform(body_, transform, TeleportMode::Teleport);

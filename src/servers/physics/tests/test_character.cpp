@@ -227,6 +227,64 @@ CY_TEST_CASE("a character on a moving platform is carried by it") {
     CY_CHECK_GT(character.state().transform.translation.x, 0.5f);
 }
 
+namespace {
+
+/// Ride a platform that moves east and rises, take the platform away, and fall for a few steps:
+/// the velocity the character falls with is what the inherited-velocity policy decided.
+[[nodiscard]] CharacterState leave_a_rising_platform(InheritedVelocity policy) noexcept {
+    const Fixture fixture;
+    const BodyHandle platform =
+        fixture.body(fixture.box(Vec3{3.0f, 0.5f, 3.0f}), MotionType::Kinematic, Vec3{0, -0.5f, 0});
+    CY_REQUIRE(
+        fixture.server->set_body_velocity(platform, Vec3{1.0f, 0.5f, 0.0f}, Vec3{}).has_value());
+
+    CharacterController character(*fixture.server, fixture.world);
+    CharacterDescription description;
+    description.start = Transform::from_translation(Vec3{0.0f, 0.9f, 0.0f});
+    description.inherit_platform_velocity = policy;
+    CY_REQUIRE(character.create(description).has_value());
+    for (u32 index = 0; index < 30; ++index) {
+        CY_REQUIRE(fixture.step(index).has_value());
+        CY_REQUIRE(character.move(kStep, CharacterInput{}).has_value());
+    }
+    CY_REQUIRE_EQ(character.state().ground, GroundState::Grounded);
+    CY_REQUIRE(character.state().platform_velocity.x > 0.5f);
+
+    // The step that loses the ground, then three in the air with no input at all.
+    CY_REQUIRE(fixture.server->destroy_body(platform).has_value());
+    for (u32 index = 30; index < 34; ++index) {
+        CY_REQUIRE(fixture.step(index).has_value());
+        CY_REQUIRE(character.move(kStep, CharacterInput{}).has_value());
+        CY_REQUIRE_EQ(character.state().ground, GroundState::InAir);
+    }
+    return character.state();
+}
+
+}  // namespace
+
+CY_TEST_CASE("leaving a moving platform applies the configured inherited-velocity policy") {
+    // `physics` — "Moving platform", its second half: "on leaving, the configured
+    // inherited-velocity policy SHALL apply". The platform moves east at 1 m/s and rises at 0.5
+    // m/s, so each of the three policies leaves a different velocity behind once the character is
+    // airborne. Gravity over the four airborne steps is about 0.65 m/s down and is the same in all
+    // three.
+    //
+    // REGRESSION. The policy used to be written into the character's velocity on the step the
+    // ground was lost, and `move()` overwrote that velocity a few lines later and rebuilt the
+    // horizontal part from the input on every step after it — so all three policies behaved as
+    // `Discard`: a character stepping off a moving lift stopped dead in the air.
+    const CharacterState inherit = leave_a_rising_platform(InheritedVelocity::Inherit);
+    const CharacterState horizontal = leave_a_rising_platform(InheritedVelocity::HorizontalOnly);
+    const CharacterState discard = leave_a_rising_platform(InheritedVelocity::Discard);
+
+    CY_CHECK_NEAR(inherit.velocity.x, 1.0f, 0.05f);
+    CY_CHECK_NEAR(horizontal.velocity.x, 1.0f, 0.05f);
+    CY_CHECK_NEAR(discard.velocity.x, 0.0f, 0.05f);
+    // Only `Inherit` keeps the platform's rise: half a metre a second above the other two.
+    CY_CHECK_NEAR(inherit.velocity.y - horizontal.velocity.y, 0.5f, 0.05f);
+    CY_CHECK_NEAR(horizontal.velocity.y, discard.velocity.y, 1e-4f);
+}
+
 CY_TEST_CASE("walking from one static body onto another is not a ride on a platform") {
     // Two slabs side by side, their centres ten metres apart, both still. The character walks off
     // the first onto the second. A platform's velocity is how far the ground body under the

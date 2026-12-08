@@ -1277,6 +1277,14 @@ CY_TEST_CASE("a 2D body cannot leave the plane, and Jolt is the one enforcing it
     CY_REQUIRE(body.has_value());
 
     CY_REQUIRE(fixture.server->add_impulse(*body, Vec3{0.0f, 0.0f, 50.0f}).has_value());
+    // AND A PUSH THE SERVER NEVER SEES. The impulse above is masked by the engine before it reaches
+    // Jolt, so on its own it passes with Jolt's degrees of freedom unlocked. A free sphere thrown
+    // along -Z at the same height strikes the locked one, and the contact impulse comes from Jolt's
+    // solver: only the body's allowed degrees of freedom keep it in the plane.
+    const BodyHandle striker =
+        fixture.body(fixture.sphere(0.5f), MotionType::Dynamic, Vec3{0.0f, 3.0f, 3.0f});
+    CY_REQUIRE(
+        fixture.server->set_body_velocity(striker, Vec3{0.0f, 0.0f, -10.0f}, Vec3{}).has_value());
     for (u64 tick = 0; tick < 120; ++tick) {
         CY_REQUIRE(fixture.step(tick).has_value());
     }
@@ -1284,6 +1292,10 @@ CY_TEST_CASE("a 2D body cannot leave the plane, and Jolt is the one enforcing it
     CY_REQUIRE(state.has_value());
     CY_CHECK_NEAR(state->transform.translation.z, 0.0f, 1e-4f);
     CY_CHECK_NEAR(state->linear_velocity.z, 0.0f, 1e-4f);
+    // The strike happened: the striker was stopped or turned back by the body it hit.
+    const Expected<BodyState, Error> struck = fixture.server->body_state(striker);
+    CY_REQUIRE(struck.has_value());
+    CY_CHECK_GT(struck->linear_velocity.z, -5.0f);
 }
 
 CY_TEST_CASE("two runs of the same scene on Jolt produce identical state hashes") {
