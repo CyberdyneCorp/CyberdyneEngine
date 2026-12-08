@@ -366,3 +366,40 @@ CY_TEST_CASE("rts api play: an input script's lines, and the ones it refuses") {
         CY_CHECK_FALSE(sample::rts::parse_script_line(line, event, blank));
     }
 }
+
+CY_TEST_CASE("rts api play: the menu's music volume is kept, and is the next session's") {
+    const std::string settings = scratch("settings.cfg");
+    std::remove(settings.c_str());
+    std::remove((settings + ".unread").c_str());
+    const auto run = play("--input " + quoted(script("settings.input")) +
+                          " --frames 90 --settings " + quoted(settings) + " --audio simulated");
+    CY_REQUIRE(run.ran);
+    CY_REQUIRE_EQ(run.exit_code, 0);
+    CY_TEST_INFO(run.output);
+    const std::string audio = line_with(run.output, "rts sound");
+    CY_CHECK_EQ(word_after(audio, "backend="), "miniaudio-simulated");
+    CY_CHECK(number_after(audio, " on_device=") > 0.0);
+    CY_CHECK_EQ(word_after(audio, "settings="), "missing");
+    CY_CHECK(number_after(audio, " saves=") >= 1.0);
+    // The slider clicked at its middle: the music at half, the rest untouched.
+    const std::string text = read_all(settings);
+    CY_CHECK(text.find("audio.music = 0.5\n") != std::string::npos);
+    CY_CHECK(text.find("audio.master = 1\n") != std::string::npos);
+
+    // The next session reads it, and the game's sounds are on the device's thread from the start.
+    const auto next = play("--input " + quoted(script("pause-menu.input")) + " --frames 400 " +
+                           "--settings " + quoted(settings) + " --audio simulated");
+    CY_REQUIRE(next.ran);
+    CY_REQUIRE_EQ(next.exit_code, 0);
+    CY_CHECK_EQ(word_after(line_with(next.output, "rts sound"), "settings="), "file");
+    CY_CHECK(read_all(settings).find("audio.music = 0.5\n") != std::string::npos);
+}
+
+CY_TEST_CASE("rts api play: a headless session without --audio or --settings keeps neither") {
+    const auto run = play("--input " + quoted(script("pause-menu.input")) + " --frames 400");
+    CY_REQUIRE(run.ran);
+    CY_REQUIRE_EQ(run.exit_code, 0);
+    const std::string audio = line_with(run.output, "rts sound");
+    CY_CHECK_EQ(word_after(audio, "backend="), "null");
+    CY_CHECK_EQ(number_after(audio, " saves="), 0.0);
+}

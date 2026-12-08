@@ -26,6 +26,7 @@ conversion, decoding, and streaming":
 |---|---|
 | `ma_context` | device enumeration |
 | `ma_device` | the output stream and its realtime callback |
+| `ma_backend_null` passed to `ma_context_init` | `MiniaudioOptions::simulated`: miniaudio's null device, a real device thread at the requested rate with no sound card — what a played game's `--audio simulated` and the CI cases open on every host (`integration.audio_miniaudio`'s 'the simulated device opens on every host and its own thread pulls the mix') |
 | `ma_format_f32` at the engine's rate | the format, rate and channel conversion the specification allows a backend to do |
 | `ma_decoder` (`_init` with read/seek callbacks, `_read_pcm_frames`, `_seek_to_pcm_frame`, `_get_length_in_pcm_frames`, `_uninit`) and `ma_allocation_callbacks` | issue #87: decoding WAV, FLAC and MP3 (miniaudio's bundled dr_wav, dr_flac and dr_mp3) over an engine `AudioByteSource`, every allocation routed to the stream's allocator |
 

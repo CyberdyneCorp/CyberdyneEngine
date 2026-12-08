@@ -48,13 +48,24 @@ namespace cy::audio {
 /// Opaque. Defined in the one translation unit that includes miniaudio.h.
 struct MiniaudioState;
 
+/// How the backend opens its device.
+struct MiniaudioOptions {
+    /// miniaudio's own null device in place of the platform's: a real device thread pulling the
+    /// mix at the device's rate, with no sound card behind it. What a test and `--audio simulated`
+    /// open on a machine with no audio system, to exercise the device path rather than the
+    /// engine's driven null backend.
+    bool simulated = false;
+};
+
 /// The default `AudioBackend`.
 class MiniaudioBackend final : public AudioBackend {
 public:
-    explicit MiniaudioBackend(Allocator& allocator) noexcept;
+    explicit MiniaudioBackend(Allocator& allocator, MiniaudioOptions options = {}) noexcept;
     ~MiniaudioBackend() override;
 
-    [[nodiscard]] const char* name() const noexcept override { return "miniaudio"; }
+    [[nodiscard]] const char* name() const noexcept override {
+        return options_.simulated ? "miniaudio-simulated" : "miniaudio";
+    }
 
     [[nodiscard]] Status initialize(const AudioBackendConfig& config) noexcept override;
     void shutdown() noexcept override;
@@ -78,6 +89,7 @@ public:
 
 private:
     Allocator* allocator_;
+    MiniaudioOptions options_;
     /// Every miniaudio object this backend owns. Opaque here — see the header comment.
     MiniaudioState* state_ = nullptr;
     AudioFormat format_;

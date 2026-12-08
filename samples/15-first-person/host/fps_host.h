@@ -104,6 +104,10 @@ struct HostOptions {
     std::function<void(cy::abi::Host&)> bind_services;
     /// Online play: what the game is asked to host or join, or offline.
     NetOptions network;
+    /// The output device a played run sounds on (samples/play's `PlayAudio`), borrowed; it must
+    /// outlive the host. Null, the default, is the host's own null backend, driven a tick's frames
+    /// at a time: what every scripted and headless run mixes into.
+    cy::audio::AudioBackend* audio_device = nullptr;
 };
 
 /// A remote player as this frame draws it: where its feet are, which way it faces, and whether it
@@ -245,6 +249,11 @@ public:
     /// The input server the platform feeds, the ABI host the interface binds on, the pointer the
     /// interface routes and a delivered interface event.
     [[nodiscard]] cy::input::InputServer& input() noexcept { return input_; }
+    /// The mixer and the ABI's audio service, which the play host routes through its buses.
+    [[nodiscard]] cy::audio::AudioServer* audio_server() noexcept { return &audio_; }
+    [[nodiscard]] cy::game_backend::AudioAdapter* audio_adapter() noexcept {
+        return &audio_adapter_;
+    }
     [[nodiscard]] CyInputPointer pointer() noexcept;
     void set_pointer_over_ui(bool over) noexcept;
     void ui_event(const CyUiEvent& event) noexcept;

@@ -65,6 +65,13 @@ public:
     /// Name a cooked track for `audio_find_track`, and register it with the bound player.
     [[nodiscard]] Status add_track(Name name, const audio::TrackSource& track) noexcept;
 
+    /// Where a cue and a track a game plays with no bus of its own (`bus` zero) are routed: a
+    /// host's effects and music buses, which a player's volume settings scale. Null, or a bus that
+    /// is no longer alive, is the master bus, as it is without this call.
+    void set_default_buses(audio::BusHandle cues, audio::BusHandle tracks) noexcept {
+        cue_bus_ = cues;
+        track_bus_ = tracks;
+    }
     /// Voices the adapter is still fading or moving. For a test and for diagnostics.
     [[nodiscard]] usize tracked_voices() const noexcept { return voices_.size(); }
 
@@ -137,6 +144,8 @@ private:
     audio::AudioServer& server_;
     scene::SceneTree* tree_;
     audio::StreamPlayer* streams_ = nullptr;
+    audio::BusHandle cue_bus_;
+    audio::BusHandle track_bus_;
     Array<Name> tracks_;
     Array<Cue> cues_;
     Array<Voice> voices_;

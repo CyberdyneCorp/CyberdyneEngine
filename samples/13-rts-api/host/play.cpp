@@ -2,6 +2,7 @@
 #include "play.h"
 
 #include <cy/core/platform/display_server.h>
+#include <cy/game_backend/ui_backend.h>
 #include <cy/platform/sdl3_event_injector.h>
 #include <cy/platform/sdl3_input_source.h>
 
@@ -41,6 +42,8 @@ constexpr f32 kChest = 0.9F;
 /// The host's step, and the most frames one display frame may catch up on.
 constexpr std::chrono::nanoseconds kStep{16'666'667};
 constexpr u64 kMostCatchUp = 4;
+/// How long the saved settings wait for the game's menu to make its widgets: ten seconds of frames.
+constexpr u32 kRestoreFrames = 600;
 
 /// A view point as the window's: what a person's pointer would report there.
 [[nodiscard]] Vec2 to_window(const cy::PointerMapping& mapping, Vec2 view) noexcept {
@@ -424,6 +427,7 @@ public:
         : host_(host), options_(options), report_(report) {}
 
     ~Session() {
+        host_.set_ui_observer({});
         source_.detach();
 #if defined(CY_RTS_API_MAP)
         window_.close();
@@ -452,7 +456,21 @@ public:
             return attached;
         }
         source_.set_pointer_mapping(mapping());
-        return host_.adopt_devices(source_.keyboard(), source_.mouse());
+        if (cy::Status adopted = host_.adopt_devices(source_.keyboard(), source_.mouse());
+            !adopted) {
+            return adopted;
+        }
+        return start_player();
+    }
+
+    /// The settings written a last time, and what the sound did.
+    void finish() noexcept {
+        if (options_.settings != nullptr) {
+            save_settings();
+        }
+        if (options_.audio != nullptr) {
+            report_.audio = options_.audio->report();
+        }
     }
 
     /// Until the game, the window, the script, the frame count or the replay says to stop.
@@ -466,6 +484,108 @@ public:
     }
 
 private:
+    /// The player's settings read and put in place — the rebindings into the input user's profile,
+    /// the volumes onto the buses the game's sounds are routed through — and the device started.
+    [[nodiscard]] cy::Status start_player() noexcept {
+        if (options_.settings != nullptr) {
+            cy::play::SettingsLoad load = cy::play::load_settings(options_.settings);
+            settings_ = std::move(load.settings);
+            settings_source_ = load.source;
+            report_.settings_source = load.source;
+            if (!load.reason.empty()) {
+                std::fprintf(stderr, "rts-api: settings: %s: %s; the defaults are used\n",
+                             options_.settings, load.reason.c_str());
+            }
+            if (const std::string why = cy::play::restore_bindings(host_.input(), 0, settings_);
+                !why.empty()) {
+                std::fprintf(stderr, "rts-api: settings: %s\n", why.c_str());
+            }
+            restore_frames_ = kRestoreFrames;
+            host_.set_ui_observer([this](const CyUiEvent& event) { note(event); });
+        }
+        if (options_.audio != nullptr || options_.settings != nullptr) {
+            if (cy::Status attached = mix_.attach(host_.audio_server(), &host_.audio_adapter());
+                !attached) {
+                return attached;
+            }
+            mix_.apply(settings_);
+        }
+        if (options_.audio != nullptr) {
+            options_.audio->release();
+        }
+        last_pump_ = std::chrono::steady_clock::now();
+        return cy::ok();
+    }
+
+    /// A settings widget's change, as the game's menu delivered it.
+    void note(const CyUiEvent& event) noexcept {
+        cy::ui::Toolkit* toolkit = host_.toolkit();
+        if (toolkit == nullptr || event.kind != CY_UI_EVENT_CHANGED) {
+            return;
+        }
+        const cy::ui::WidgetId widget =
+            toolkit->widget_of(cy::game_backend::element_of(event.element));
+        changed_ |=
+            cy::play::note_widget(toolkit->id_of(widget).text(), toolkit->value(widget), settings_);
+    }
+
+    /// The saved values into the menu's widgets, as changes the game hears, once it has made them.
+    void restore() noexcept {
+        cy::ui::Toolkit* toolkit = host_.toolkit();
+        if (restore_frames_ == 0U || toolkit == nullptr) {
+            return;
+        }
+        --restore_frames_;
+        bool any = false;
+        for (const cy::play::WidgetValue& value : cy::play::widget_values(settings_)) {
+            const cy::ui::WidgetId widget = toolkit->find(toolkit->root(), value.id);
+            any = any || widget.is_valid();
+            if (widget.is_valid()) {
+                (void)toolkit->change_value(widget, value.value);
+            }
+        }
+        restore_frames_ = any ? 0U : restore_frames_;
+    }
+
+    /// The frame's changes applied, and written once the game runs again after a pause.
+    void apply_settings() noexcept {
+        if ((changed_ & cy::play::kVolumeChanged) != 0U) {
+            mix_.apply(settings_);
+        }
+        dirty_ = dirty_ || changed_ != cy::play::kNoChange;
+        changed_ = cy::play::kNoChange;
+        const bool paused = host_.session_request().paused;
+        if (was_paused_ && !paused && dirty_) {
+            save_settings();
+        }
+        was_paused_ = paused;
+    }
+
+    void save_settings() noexcept {
+        if (const std::string why = cy::play::capture_bindings(host_.input(), 0, settings_);
+            !why.empty()) {
+            std::fprintf(stderr, "rts-api: settings: %s\n", why.c_str());
+        }
+        if (const std::string why =
+                cy::play::save_settings(options_.settings, settings_, settings_source_);
+            !why.empty()) {
+            std::fprintf(stderr, "rts-api: settings: %s: %s\n", options_.settings, why.c_str());
+            return;
+        }
+        settings_source_ = cy::play::SettingsSource::File;
+        dirty_ = false;
+        ++report_.settings_saves;
+    }
+
+    /// The output device's frame: a lost device noticed, the null backend driven in its place.
+    void pump_audio() noexcept {
+        const auto now = std::chrono::steady_clock::now();
+        if (options_.audio != nullptr) {
+            options_.audio->pump(std::chrono::duration<cy::f64>(now - last_pump_).count());
+        }
+        last_pump_ = now;
+    }
+
     [[nodiscard]] cy::Status open_output() noexcept {
         if (!options_.window) {
             return events_.start();
@@ -512,6 +632,7 @@ private:
             source_.set_pointer_mapping(window_.mapping());
         }
 #endif
+        pump_audio();
         const bool paced = options_.window && options_.input.empty();
         const u64 due = paced ? pacer_.due() : 1U;
         if (due == 0U) {
@@ -533,9 +654,11 @@ private:
             return played;
         }
         apply_resize(hand_.take_resize());
+        restore();
         if (cy::Status ran = host_.frame(); !ran) {
             return ran;
         }
+        apply_settings();
         if (!options_.window) {
             cy::Sdl3EventInjector::drain();
         }
@@ -597,6 +720,14 @@ private:
     PlayReport& report_;
     Hand hand_;
     Pacer pacer_;
+    cy::play::PlayMix mix_;
+    cy::play::PlayerSettings settings_;
+    cy::play::SettingsSource settings_source_ = cy::play::SettingsSource::Missing;
+    std::chrono::steady_clock::time_point last_pump_;
+    cy::u32 changed_ = cy::play::kNoChange;
+    cy::u32 restore_frames_ = 0;
+    bool dirty_ = false;
+    bool was_paused_ = false;
     cy::Sdl3EventSystem events_;
     cy::Sdl3InputSource source_;
 #if defined(CY_RTS_API_MAP)
@@ -613,7 +744,9 @@ cy::Status run_play(RtsHost& host, const PlayOptions& options, PlayReport& repor
     if (cy::Status started = session.start(); !started) {
         return started;
     }
-    if (cy::Status ran = session.run(); !ran) {
+    const cy::Status ran = session.run();
+    session.finish();
+    if (!ran) {
         return ran;
     }
     if (options.record.empty() || host.lockstep() == nullptr) {
@@ -637,6 +770,14 @@ void print_play_report(const PlayReport& report) noexcept {
         static_cast<unsigned long long>(report.injected), report.missed_aims, report.ended,
         report.frame_ms, report.worst_ms, report.present_ms, report.outlined,
         report.validation_errors);
+    const cy::play::PlayAudioReport& audio = report.audio;
+    std::printf(
+        "rts sound    backend=%s on_device=%llu on_null=%llu peak=%.4f losses=%u recoveries=%u "
+        "failed_opens=%u settings=%s saves=%u\n",
+        audio.backend, static_cast<unsigned long long>(audio.device_frames),
+        static_cast<unsigned long long>(audio.null_frames), static_cast<double>(audio.device_peak),
+        audio.losses, audio.recoveries, audio.failed_opens,
+        cy::play::settings_source_name(report.settings_source), report.settings_saves);
 }
 
 }  // namespace sample::rts

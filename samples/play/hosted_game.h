@@ -8,6 +8,7 @@
 //
 //   Host::Step                       the frame's time: `seconds`, `interpolation`, `paused`
 //   host.input()                     its input server
+//   host.audio_server(), host.audio_adapter()   its mixer and the ABI's audio service
 //   host.pump()                      the scene tree's callbacks
 //   host.tick(now)                   one fixed tick
 //   host.drain(now)                  a paused frame's input, resolved again at the last tick
@@ -48,6 +49,12 @@ public:
         : host_(&host), ui_(&ui), renderer_(renderer) {}
 
     [[nodiscard]] input::InputServer& input() noexcept override { return host_->input(); }
+    [[nodiscard]] audio::AudioServer* audio_server() noexcept override {
+        return host_->audio_server();
+    }
+    [[nodiscard]] game_backend::AudioAdapter* audio_adapter() noexcept override {
+        return host_->audio_adapter();
+    }
 
     [[nodiscard]] Status tick(Nanoseconds now) noexcept override {
         if (Status pumped = host_->pump(); !pumped) {

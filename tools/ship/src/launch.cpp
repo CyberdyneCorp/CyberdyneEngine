@@ -229,6 +229,19 @@ bool start_at(const fs::path& executable, int argc, char** argv, const LaunchSpe
     return true;
 }
 
+bool user_directories(const char* application, LaunchDirectories& out) {
+    Sdl3Platform platform;
+    platform.set_application_identity("CyberdyneEngine", application);
+    if (!platform.initialise(0, nullptr)) {
+        return false;
+    }
+    LaunchSpec spec;
+    spec.application = application;
+    const bool known = platform_directories(platform, spec, out);
+    platform.shutdown();
+    return known;
+}
+
 bool start(int argc, char** argv, const LaunchSpec& spec, Launch& out) {
     Sdl3Platform platform;
     platform.set_application_identity("CyberdyneEngine", spec.application);

@@ -128,6 +128,7 @@
 #include <cy/ui/toolkit/document_host.h>
 #include <cy/ui/toolkit/toolkit.h>
 
+#include <functional>
 #include <memory>
 
 namespace sample::rts {
@@ -172,6 +173,10 @@ struct HostOptions {
     /// by the driver and handed over with `adopt_devices`, rather than the scripted pair the hand
     /// below injects through.
     bool platform_input = false;
+    /// The output device a played run sounds on (samples/play's `PlayAudio`), borrowed; it must
+    /// outlive the host. Null, the default, is the host's own null backend, driven a tick's frames
+    /// at a time: what every scripted and headless run mixes into.
+    cy::audio::AudioBackend* audio_device = nullptr;
 };
 
 /// What the game asked of the host in its last frame (`SkirmishControl`, game/Skirmish.swift).
@@ -418,6 +423,18 @@ public:
     // --- A person's session (`--play`) ---------------------------------------------------------
     /// The input server the platform's devices feed.
     [[nodiscard]] cy::input::InputServer& input() noexcept { return input_; }
+    /// The mixer and the ABI's audio service, which `--play` routes through its buses.
+    [[nodiscard]] cy::audio::AudioServer& audio_server() noexcept { return audio_; }
+    [[nodiscard]] cy::game_backend::AudioAdapter& audio_adapter() noexcept {
+        return audio_adapter_;
+    }
+    /// The widget toolkit `--play`'s menus are made with; null in a run without a player.
+    [[nodiscard]] cy::ui::Toolkit* toolkit() noexcept { return toolkit_.get(); }
+    /// Shown every interface event after its owner has had it: `--play` notes the settings
+    /// widgets' changes this way. Empty stops.
+    void set_ui_observer(std::function<void(const CyUiEvent&)> observer) noexcept {
+        ui_observer_ = std::move(observer);
+    }
     /// Give user 0 the platform's keyboard and mouse. With `HostOptions::platform_input`.
     [[nodiscard]] cy::Status adopt_devices(cy::input::DeviceId keyboard,
                                            cy::input::DeviceId mouse) noexcept;
@@ -547,6 +564,7 @@ private:
     cy::UniquePtr<cy::game_backend::UiAdapter> ui_adapter_;
     // `--play`: the widget toolkit the menus are made with, on the same store.
     std::unique_ptr<cy::ui::Toolkit> toolkit_;
+    std::function<void(const CyUiEvent&)> ui_observer_;
     std::unique_ptr<cy::ui::FileDocumentResolver> resolver_;
 
     // Navigation.

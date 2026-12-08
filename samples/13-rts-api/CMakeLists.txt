@@ -205,7 +205,9 @@ cy_add_module(
         # game marks what the player picked with, and the widget toolkit its menus are made with.
         cy::platform-desktop-sdl3
         cy::rendering-selection
-        cy::ui-toolkit)
+        cy::ui-toolkit
+        # `--play`'s output device, its buses and the player's settings, shared with samples/play.
+        cy::sample-play-settings)
 add_dependencies(cy_sample_rts-api cy_sample_rts-api_game)
 
 # ABI 1.16's battle looks like one only with the VFX runtime: its five effects are authored as the

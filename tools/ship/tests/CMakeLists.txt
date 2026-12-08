@@ -29,7 +29,7 @@ function(cy_ship_declare_tests)
         NAME ship_manifest
         KIND integration
         SOURCES "${tests_dir}/test_ship.cpp"
-        DEPENDENCIES cy::ship)
+        DEPENDENCIES cy::ship cy::platform-desktop-sdl3)
 
     # smoke.ship_games: `just package` for every game this tree built, each artefact unpacked into
     # a temporary directory with no source tree beneath it and launched there — the scripted run

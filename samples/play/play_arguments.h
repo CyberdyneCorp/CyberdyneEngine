@@ -13,7 +13,11 @@
 //   --fixed-clock                one step a frame whatever the wall says: reproducible runs
 //   --no-focus-pause             another window taking the focus does not pause (a film, a timing)
 //   --input-script <file>        platform events at given frames (input_script.h)
-//   --bindings <file>            a player's rebinding (bindings_file.h)
+//   --bindings <file>            a player's rebinding (bindings_file.h), kept with the settings
+//   --settings <file>            the player's settings file (player_settings.h); a person's --play
+//                                keeps them in the user's configuration directory without it
+//   --audio <device|simulated|off>  the output device (play_audio.h); a person's --play sounds on
+//                                the platform's device, a headless or scripted one on none
 //   --capture <dir>              every --capture-every <n>-th presented frame as a PNG there
 //   --validation                 the graphics API's validation layer (off when playing)
 //
@@ -34,10 +38,22 @@ struct PlayArguments {
     std::string capture_directory;
     std::string input_script;
     std::string bindings;
+    std::string settings;
+    std::string ship_settings;
+    /// `--audio` was given: the default for the run is not applied over it.
+    bool audio_given = false;
 };
 
 /// Consume the play flag at `argv[index]` (and its value). True when it was one.
 [[nodiscard]] bool parse_play_flag(int argc, char** argv, int& index, PlayArguments& out) noexcept;
+
+/// The defaults that depend on the rest of the command line, once it is all parsed. A PERSON's
+/// `--play` — a window, no input script — sounds on the platform's device and keeps its settings in
+/// `application`'s configuration directory; a headless or scripted run does neither unless asked,
+/// so the tests' runs and digests are what they were. `ship_settings` is a packaged game's
+/// settings.cfg (`Launch::settings_file()`), or empty.
+void finish_play_arguments(PlayArguments& out, const char* application,
+                           const std::string& ship_settings);
 
 /// Whether `--play` is on the command line, before anything else is parsed.
 [[nodiscard]] bool wants_play(int argc, char** argv) noexcept;

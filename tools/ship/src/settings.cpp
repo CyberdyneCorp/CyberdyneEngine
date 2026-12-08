@@ -145,6 +145,51 @@ bool load_settings(const fs::path& file, const Setting* table, usize count, Sett
     return true;
 }
 
+bool store_setting(const fs::path& file, const std::string& key, const std::string& value,
+                   std::string& error) {
+    std::vector<std::string> lines;
+    {
+        std::ifstream in(file, std::ios::binary);
+        for (std::string line; std::getline(in, line);) {
+            lines.push_back(line);
+        }
+    }
+    usize found = lines.size();
+    for (usize index = 0; index < lines.size(); ++index) {
+        const std::string line = trimmed(lines[index]);
+        const usize equals = line.find('=');
+        if (!line.empty() && line.front() != '#' && equals != std::string::npos &&
+            trimmed(line.substr(0, equals)) == key) {
+            found = index;
+        }
+    }
+    const std::string entry = key + " = " + value;
+    if (found == lines.size()) {
+        lines.push_back(entry);
+    } else {
+        lines[found] = entry;
+    }
+    fs::path temporary = file;
+    temporary += ".tmp";
+    {
+        std::ofstream out(temporary, std::ios::binary | std::ios::trunc);
+        for (const std::string& line : lines) {
+            out << line << '\n';
+        }
+        if (!out) {
+            error = "cannot write " + temporary.string();
+            return false;
+        }
+    }
+    std::error_code code;
+    fs::rename(temporary, file, code);
+    if (code) {
+        error = "cannot replace " + file.string() + ": " + code.message();
+        return false;
+    }
+    return true;
+}
+
 void settings_arguments(const Setting* table, usize count, Settings& settings,
                         std::vector<std::string>& out) {
     for (usize index = 0; index < count; ++index) {

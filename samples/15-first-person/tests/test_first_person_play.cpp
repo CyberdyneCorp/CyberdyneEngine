@@ -19,12 +19,20 @@
 //   the rebinding     a player's file moves jump from Space to F
 //   the magazine      thirty rounds; the thirty-first pull clicks and reloads; R reloads
 //   the respawn       a target shot down lies the game's ten seconds and the AI stands it up
+//   the settings      a rebinding and a sensitivity the player chose in one run are the next run's,
+//                     read from the settings file the first wrote (samples/play/player_settings.h)
+//   the sound         the game heard on a device's own thread (`--audio simulated`), the game
+//                     itself what it was without one
 //
 // The numbers are the game's own (game/Player.swift, the engine's `FirstPersonSettings`) and the
 // arena's (host/arena.h), not ones read off a run.
 
+#include <cy/test/fixtures.h>
 #include <cy/test/test.h>
 
+#include <cstdlib>
+#include <fstream>
+#include <sstream>
 #include <string>
 
 #include "play_report.h"
@@ -54,6 +62,7 @@ struct Played {
     std::string move;
     std::string weapon;
     std::string loop;
+    std::string audio;
 };
 
 [[nodiscard]] Played play(const char* name, const std::string& extra = {}) {
@@ -62,10 +71,22 @@ struct Played {
     out.move = line_with(out.result.output, "fps move");
     out.weapon = line_with(out.result.output, "fps weapon");
     out.loop = line_with(out.result.output, "play loop");
+    out.audio = line_with(out.result.output, "play audio");
     CY_REQUIRE(out.result.ran);
     const bool played = out.result.exit_code == 0 && !out.loop.empty();
     CY_REQUIRE_MESSAGE(played, out.result.output);
     return out;
+}
+
+[[nodiscard]] std::string settings_flag(const std::string& file) {
+    return "--settings " + cy::test::smoke::quoted(file);
+}
+
+[[nodiscard]] std::string read_file(const std::string& path) {
+    std::ifstream in(path, std::ios::binary);
+    std::ostringstream text;
+    text << in.rdbuf();
+    return text.str();
 }
 
 }  // namespace
@@ -173,4 +194,74 @@ CY_TEST_CASE("first-person play: a target shot down gets back up ten seconds lat
     CY_CHECK_EQ(number_after(target, "points"), 100.0);
     CY_CHECK_EQ(number_after(target, "fall"), 0.0);
     CY_CHECK_EQ(number_after(target, "hits"), 3.0);
+}
+
+CY_TEST_CASE("first-person play: a rebinding made in one run is the binding of the next") {
+    const cy::test::TempDir scratch("first_person_play_rebinding");
+    CY_REQUIRE(scratch.valid());
+    const std::string settings = scratch.file("play.cfg");
+    // The first run: the player's rebinding file moves jump to F, and the play host keeps it.
+    const Played first =
+        play("rebind.input", "--bindings " + cy::test::smoke::quoted(script("rebind.txt")) + " " +
+                                 settings_flag(settings));
+    CY_CHECK_EQ(number_after(first.move, "jumps"), 2.0);
+    CY_CHECK(first.audio.find(" settings=missing ") != std::string::npos);
+    CY_CHECK_GE(number_after(first.audio, "saves"), 1.0);
+    // The next: no rebinding file, only the settings. F still jumps, Space no longer does.
+    const Played next = play("rebind.input", settings_flag(settings));
+    CY_CHECK(next.audio.find(" settings=file ") != std::string::npos);
+    CY_CHECK_EQ(number_after(next.move, "jumps"), 2.0);
+}
+
+CY_TEST_CASE("first-person play: the sensitivity set in the menu is the next run's look") {
+    const cy::test::TempDir scratch("first_person_play_settings");
+    CY_REQUIRE(scratch.valid());
+    const std::string settings = scratch.file("play.cfg");
+    // The slider dragged right in the menu, then Resume: the file is written as the game resumes.
+    const Played menu = play("settings.input", settings_flag(settings));
+    CY_CHECK_EQ(number_after(menu.loop, "resumes"), 1.0);
+    CY_CHECK_GE(number_after(menu.audio, "saves"), 1.0);
+    const std::string text = read_file(settings);
+    const std::string::size_type at = text.find("look.sensitivity = ");
+    CY_REQUIRE(at != std::string::npos);
+    const double sensitivity = std::strtod(text.c_str() + at + 19, nullptr);
+    CY_CHECK_GT(sensitivity, 1.0);
+    // The next run restores it into the menu's slider, the game hears the change, and a mouse
+    // count turns the camera by the game's sensitivity times the player's.
+    const Played look = play("look.input", settings_flag(settings));
+    CY_CHECK(near(number_after(look.weapon, "yaw"), 200.0 * kRadiansPerCount * sensitivity, 1e-3));
+    // Without the file, the game's own.
+    const Played plain = play("look.input");
+    CY_CHECK(near(number_after(plain.weapon, "yaw"), 200.0 * kRadiansPerCount, 5e-4));
+}
+
+CY_TEST_CASE("first-person play: a corrupt settings file is the defaults, and the game starts") {
+    const cy::test::TempDir scratch("first_person_play_corrupt");
+    CY_REQUIRE(scratch.valid());
+    const std::string settings = scratch.file("play.cfg");
+    {
+        std::ofstream out(settings, std::ios::binary);
+        out << "cyplaysettings 1\nlook.sensitivity = fast\n";
+    }
+    const Played run = play("look.input", settings_flag(settings));
+    CY_CHECK(run.result.output.find("line 2") != std::string::npos);
+    CY_CHECK(run.audio.find(" settings=unreadable ") != std::string::npos);
+    CY_CHECK(near(number_after(run.weapon, "yaw"), 200.0 * kRadiansPerCount, 5e-4));
+    // The player's file is kept aside, and a readable one is in its place.
+    CY_CHECK(read_file(settings + ".unread").find("fast") != std::string::npos);
+    CY_CHECK(read_file(settings).find("cyplaysettings 1") != std::string::npos);
+}
+
+CY_TEST_CASE("first-person play: heard on a device's own thread, the game is what it was") {
+    // miniaudio's null device: a real device thread pulling the mix, on every host.
+    const Played heard = play("shoot.input", "--audio simulated");
+    CY_CHECK(heard.audio.find(" backend=miniaudio-simulated ") != std::string::npos);
+    CY_CHECK_GT(number_after(heard.audio, "on_device"), 0.0);
+    CY_CHECK_EQ(number_after(heard.audio, "losses"), 0.0);
+    // The game's own result, sound or no sound: the same shot hits the same target.
+    const Played silent = play("shoot.input");
+    CY_CHECK(silent.audio.find(" backend=null ") != std::string::npos);
+    CY_CHECK_EQ(number_after(silent.audio, "on_device"), 0.0);
+    CY_CHECK_EQ(heard.weapon, silent.weapon);
+    CY_CHECK_EQ(heard.move, silent.move);
 }

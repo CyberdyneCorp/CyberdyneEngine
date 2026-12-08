@@ -316,6 +316,9 @@ public:
     [[nodiscard]] std::string_view text(WidgetId widget) const noexcept;
     /// A slider's or progress bar's value, clamped to its range; a toggle's or checkbox's 0 or 1.
     [[nodiscard]] Status set_value(WidgetId widget, f32 value) noexcept;
+    /// `set_value`, announced as a player's change would be: a `Changed` event with the value the
+    /// widget took. What restores a saved setting into a menu whose owner applies it on `Changed`.
+    [[nodiscard]] Status change_value(WidgetId widget, f32 value) noexcept;
     [[nodiscard]] f32 value(WidgetId widget) const noexcept;
     [[nodiscard]] Status set_range(WidgetId widget, f32 minimum, f32 maximum, f32 step) noexcept;
     [[nodiscard]] Status set_checked(WidgetId widget, bool checked) noexcept;

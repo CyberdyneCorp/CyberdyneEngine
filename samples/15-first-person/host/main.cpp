@@ -69,6 +69,8 @@ struct ContentPaths {
     const char* module_manifest = CY_FIRST_PERSON_MODULE_MANIFEST;
     /// Null: the renderer's own default, the source tree.
     const char* content_root = nullptr;
+    /// A packaged game's settings.cfg, whose display a played run keeps in step; empty otherwise.
+    std::string ship_settings;
 };
 
 [[nodiscard]] ContentPaths& paths() noexcept {
@@ -83,6 +85,7 @@ void use_installation(cy::ship::Launch& launch) noexcept {
     out.module_manifest = launch.content(out.module_manifest, "module.toml");
     if (launch.packaged()) {
         out.content_root = launch.content("", ".");
+        out.ship_settings = launch.settings_file().string();
     }
 }
 
@@ -539,6 +542,7 @@ struct PlayFlags {
     } else if (out.net.joining()) {
         out.play.options.title = "CyberEngine — first person, joined (Esc: pause)";
     }
+    cy::play::finish_play_arguments(out.play, "CyberdyneFPS", paths().ship_settings);
     return out.net.valid();
 }
 
@@ -611,6 +615,7 @@ void print_played(FpsHost& host) noexcept {
     options.module_library = paths().module_library;
     options.module_manifest = paths().module_manifest;
     options.scripted_devices = false;
+    options.audio_device = play.audio_device();
 #    if defined(CY_FIRST_PERSON_RENDER)
     options.illumination = play.device() != nullptr && flags.render.gi;
 #    else

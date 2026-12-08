@@ -8,6 +8,8 @@
 #include <cy/platform/sdl3_event_injector.h>
 #include <cy/platform/sdl3_input_source.h>
 #include <cy/platform/sdl3_platform.h>
+#include <cy/servers/audio/server.h>
+#include <cy/ship/settings.h>
 
 #include <algorithm>
 #include <chrono>
@@ -81,8 +83,38 @@ rhi::Device* PlayHost::device() noexcept {
                                                                    : nullptr;
 }
 
+void PlayHost::read_settings(PlayOptions& options) noexcept {
+    if (options.settings == nullptr) {
+        return;
+    }
+    SettingsLoad load = load_settings(options.settings);
+    settings_ = std::move(load.settings);
+    settings_source_ = load.source;
+    report_.settings_source = load.source;
+    if (!load.reason.empty()) {
+        std::fprintf(stderr, "play: settings: %s: %s; the defaults are used\n", options.settings,
+                     load.reason.c_str());
+    }
+    // A display named on the command line wins over the saved one.
+    if (!options.window_given && settings_.window_width != 0U && settings_.window_height != 0U) {
+        options.window_width = static_cast<i32>(settings_.window_width);
+        options.window_height = static_cast<i32>(settings_.window_height);
+    }
+    // And is what the menu's restore shows and the file keeps.
+    if (options.fullscreen_given) {
+        settings_.fullscreen = options.fullscreen;
+    } else {
+        options.fullscreen = settings_.fullscreen;
+    }
+}
+
 Status PlayHost::open(const PlayOptions& options) noexcept {
     options_ = options;
+    read_settings(options_);
+    if (options_.audio != AudioMode::Off) {
+        audio_ = std::make_unique<PlayAudio>(
+            PlayAudio::platform_device(*allocator_, options_.audio == AudioMode::Simulated));
+    }
     ClockSettings settings;
     settings.fixed = options.fixed_clock;
     clock_ = FixedStepClock(settings);
@@ -107,9 +139,9 @@ Status PlayHost::open(const PlayOptions& options) noexcept {
     platform.display_up = true;
     WindowDescription window;
     window.title = options.title;
-    window.size = Extent{options.window_width, options.window_height};
+    window.size = Extent{options_.window_width, options_.window_height};
     window.flags = WindowFlags::Resizable;
-    window.mode = options.fullscreen ? WindowMode::Fullscreen : WindowMode::Windowed;
+    window.mode = options_.fullscreen ? WindowMode::Fullscreen : WindowMode::Windowed;
     window.vsync = options.vsync ? VSyncMode::Enabled : VSyncMode::Disabled;
     const Expected<WindowId, Error> made = platform.display.create_window(window);
     if (!made) {
@@ -153,6 +185,16 @@ Status PlayHost::attach(PlayGame& game) noexcept {
             return assigned;
         }
     }
+    // The saved rebinding first, then a rebinding file over it.
+    if (options_.settings != nullptr) {
+        if (const std::string why = restore_bindings(input, 0, settings_); !why.empty()) {
+            std::fprintf(stderr, "play: settings: %s\n", why.c_str());
+        }
+        ui_->track_settings(&settings_);
+    }
+    if (Status mixed = attach_audio(game); !mixed) {
+        return mixed;
+    }
     if (options_.bindings != nullptr) {
         const BindingsResult rebound = apply_bindings_file(input, 0, options_.bindings);
         if (!rebound.error.empty()) {
@@ -162,6 +204,74 @@ Status PlayHost::attach(PlayGame& game) noexcept {
         std::fprintf(stderr, "play: %u binding(s) from %s\n", rebound.applied, options_.bindings);
     }
     return ok();
+}
+
+Status PlayHost::attach_audio(PlayGame& game) noexcept {
+    audio::AudioServer* server = game.audio_server();
+    // Only where there is a device or a player's volumes: a headless run with neither mixes as a
+    // scripted one does.
+    if (server == nullptr || (audio_ == nullptr && options_.settings == nullptr)) {
+        return ok();
+    }
+    if (Status attached = mix_.attach(*server, game.audio_adapter()); !attached) {
+        return attached;
+    }
+    mix_.apply(settings_);
+    return ok();
+}
+
+void PlayHost::apply_settings(u32 changed) noexcept {
+    if (changed == kNoChange) {
+        return;
+    }
+    settings_dirty_ = true;
+    if ((changed & kVolumeChanged) != 0U) {
+        mix_.apply(settings_);
+    }
+    // The window as it is: a restore that names the mode it opened in changes nothing.
+    if ((changed & kDisplayChanged) != 0U && settings_.fullscreen != options_.fullscreen) {
+        options_.fullscreen = settings_.fullscreen;
+        (void)platform_->display.set_window_mode(platform_->window, settings_.fullscreen
+                                                                        ? WindowMode::Fullscreen
+                                                                        : WindowMode::Windowed);
+    }
+}
+
+void PlayHost::write_settings() noexcept {
+    if (options_.settings == nullptr) {
+        return;
+    }
+    if (game_ != nullptr) {
+        if (const std::string why = capture_bindings(game_->input(), 0, settings_); !why.empty()) {
+            std::fprintf(stderr, "play: settings: %s\n", why.c_str());
+        }
+    }
+    if (!settings_.fullscreen) {
+        const Vec2 size = viewport();
+        settings_.window_width = static_cast<u32>(size.x);
+        settings_.window_height = static_cast<u32>(size.y);
+    }
+    if (const std::string why = save_settings(options_.settings, settings_, settings_source_);
+        !why.empty()) {
+        std::fprintf(stderr, "play: settings: %s: %s\n", options_.settings, why.c_str());
+        return;
+    }
+    settings_source_ = SettingsSource::File;
+    settings_dirty_ = false;
+    ++report_.settings_saves;
+    if (options_.ship_settings == nullptr) {
+        return;
+    }
+    // A packaged game's display flags come from settings.cfg ahead of everything else: the
+    // player's choice is written there too, or the next launch would undo it.
+    const std::string size =
+        std::to_string(settings_.window_width) + "x" + std::to_string(settings_.window_height);
+    std::string error;
+    if (!ship::store_setting(options_.ship_settings, "window", size, error) ||
+        !ship::store_setting(options_.ship_settings, "fullscreen",
+                             settings_.fullscreen ? "on" : "off", error)) {
+        std::fprintf(stderr, "play: settings: %s\n", error.c_str());
+    }
 }
 
 void PlayHost::assign_gamepads() noexcept {
@@ -304,6 +414,7 @@ void PlayHost::record_time(f64 frame_ms, f64 work_ms) noexcept {
 Status PlayHost::frame() noexcept {
     Platform& platform = *platform_;
     const auto started = std::chrono::steady_clock::now();
+    const bool was_paused = pause_.paused();
     ScriptTarget target;
     target.inject = &platform.inject;
     target.native_window = platform.display.native_window_id(platform.window);
@@ -324,6 +435,9 @@ Status PlayHost::frame() noexcept {
     const f64 wall =
         last_ == 0 ? clock_.settings().step_seconds : static_cast<f64>(now - last_) / 1.0e9;
     last_ = now;
+    if (audio_ != nullptr) {
+        audio_->pump(wall);
+    }
     const StepPlan plan = clock_.advance(wall, pause_.paused());
     if (Status simulated = simulate(plan, now); !simulated) {
         return simulated;
@@ -338,9 +452,14 @@ Status PlayHost::frame() noexcept {
         return framed;
     }
     const UiRequests requests = ui_->take_requests();
+    apply_settings(requests.settings);
     if (requests.resume && pause_.paused()) {
         pause_.resume();
         ++report_.resumes;
+    }
+    // The menu closed on a change: kept now, not only at the end, which a crash would not reach.
+    if (was_paused && !pause_.paused() && settings_dirty_) {
+        write_settings();
     }
     if (requests.quit) {
         report_.quit_by_menu = true;
@@ -365,6 +484,10 @@ Expected<PlayReport, Error> PlayHost::run() noexcept {
     }
     HostLoopOptions loop;
     loop.frame_limit = options_.frame_limit;
+    // The device starts now: the game's sounds have their buses (`attach`).
+    if (audio_ != nullptr) {
+        audio_->release();
+    }
     const HostLoopResult ran = run_host_loop(platform_->process, loop, [this] {
         if (failure_) {
             failure_ = frame();
@@ -373,6 +496,10 @@ Expected<PlayReport, Error> PlayHost::run() noexcept {
             platform_->process.request_exit(1);
         }
     });
+    write_settings();
+    if (audio_ != nullptr) {
+        report_.audio = audio_->report();
+    }
     if (!failure_) {
         return make_unexpected(failure_.error());
     }
@@ -416,6 +543,8 @@ void PlayHost::close() noexcept {
         platform.process.shutdown();
     }
     platform_.reset();
+    // Last: a game host's mixer borrows it, and is gone by now.
+    audio_.reset();
     open_ = false;
 }
 

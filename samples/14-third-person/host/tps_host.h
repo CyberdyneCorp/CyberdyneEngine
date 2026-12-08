@@ -114,6 +114,10 @@ struct HostOptions {
     /// The cooked ambience bed (issue #87), streamed as the track "ambience.hillside". Null, or a
     /// file that is not there, and the game falls back to its in-memory wind loop.
     const char* ambience = nullptr;
+    /// The output device a played run sounds on (samples/play's `PlayAudio`), borrowed; it must
+    /// outlive the host. Null, the default, is the host's own null backend, driven a tick's frames
+    /// at a time: what every scripted and headless run mixes into.
+    cy::audio::AudioBackend* audio_device = nullptr;
 };
 
 /// One frame's time, as a real-time loop hands it over. The scripted run's is one step.
@@ -206,6 +210,11 @@ public:
     /// The rest of the frame: the camera, the behaviours' `onUpdate`, the pose, the GI, the mix.
     [[nodiscard]] cy::Status update(const FrameStep& step) noexcept;
     [[nodiscard]] cy::input::InputServer& input() noexcept { return input_; }
+    /// The mixer and the ABI's audio service, which the play host routes through its buses.
+    [[nodiscard]] cy::audio::AudioServer* audio_server() noexcept { return &audio_; }
+    [[nodiscard]] cy::game_backend::AudioAdapter* audio_adapter() noexcept {
+        return &audio_adapter_;
+    }
     [[nodiscard]] CyInputPointer pointer() noexcept;
     void set_pointer_over_ui(bool over) noexcept;
     void ui_event(const CyUiEvent& event) noexcept;

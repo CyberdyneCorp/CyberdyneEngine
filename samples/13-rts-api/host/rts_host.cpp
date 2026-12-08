@@ -385,8 +385,12 @@ cy::Status RtsHost::ui_frame() noexcept {
         return routed;
     }
     input_adapter_.set_pointer_focus(0, pointer_in_window_, ui_adapter_->pointer_over());
-    ui_adapter_->drain_events(
-        [this](const CyUiEvent& event) noexcept { (void)runtime_.ui_event(event); });
+    ui_adapter_->drain_events([this](const CyUiEvent& event) noexcept {
+        (void)runtime_.ui_event(event);
+        if (ui_observer_) {
+            ui_observer_(event);
+        }
+    });
     return cy::ok();
 }
 
@@ -791,7 +795,9 @@ cy::Status RtsHost::start_audio() noexcept {
     device.requested.sample_rate = kSampleRate;
     device.requested.layout = cy::audio::ChannelLayout::Stereo;
     device.requested.buffer_frames = kBlockFrames;
-    if (cy::Status ready = audio_device_.initialize(device); !ready) {
+    cy::audio::AudioBackend& output =
+        options_.audio_device != nullptr ? *options_.audio_device : audio_device_;
+    if (cy::Status ready = output.initialize(device); !ready) {
         return ready;
     }
     cy::audio::AudioServerConfig config;
@@ -802,7 +808,7 @@ cy::Status RtsHost::start_audio() noexcept {
     if (cy::Status configured = audio_.configure(config); !configured) {
         return configured;
     }
-    if (cy::Status ready = audio_.initialize_with(audio_device_); !ready) {
+    if (cy::Status ready = audio_.initialize_with(output); !ready) {
         return ready;
     }
     if (cy::Status made = make_click(click_samples_, kSampleRate); !made) {
@@ -1006,7 +1012,10 @@ cy::Status RtsHost::run_stages(cy::ecs::Stage first, cy::ecs::Stage last) noexce
 void RtsHost::update_audio() noexcept {
     audio_adapter_.update(kStep);
     audio_.update(kStep);
-    (void)audio_device_.advance(mix_scratch_.data(), kFramesPerTick);
+    // A device pulls the mix on its own thread; the null backend is driven a tick at a time.
+    if (options_.audio_device == nullptr) {
+        (void)audio_device_.advance(mix_scratch_.data(), kFramesPerTick);
+    }
 }
 
 void RtsHost::shutdown() noexcept {

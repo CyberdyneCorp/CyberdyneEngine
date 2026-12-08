@@ -12,6 +12,11 @@
 //       --input <file>             a written hand instead of yours (input_script.h)
 //       --frames <n>               end after this many frames
 //       --headless                 no window and no device: SDL's events alone (the tests)
+//       --settings <file>          the player's settings (samples/play/player_settings.h); a
+//                                  person's --play keeps them in the user's configuration directory
+//       --audio <device|simulated|off>  the output device (samples/play/play_audio.h); a person's
+//                                  --play sounds on the platform's, a headless or scripted one on
+//                                  none
 //
 // WHAT THIS FILE IS, AND WHAT IT IS NOT. It is the loop a desktop game has: the platform's window
 // and its events (`Sdl3DisplayServer`), the platform's keyboard and mouse feeding the engine's
@@ -37,6 +42,8 @@
 
 #include <string>
 
+#include "play_audio.h"
+#include "player_settings.h"
 #include "replay.h"
 #if defined(CY_RTS_API_MAP)
 #    include "map_render.h"
@@ -63,6 +70,12 @@ struct PlayOptions {
     /// End after this many frames; zero runs until the game quits, the window closes, the script
     /// says `quit`, or a replay has run all its ticks.
     cy::u64 frames = 0;
+    /// The output device the host mixes into (`HostOptions::audio_device`), started once the
+    /// session has routed the game's sounds through its buses; null is the host's own null backend.
+    cy::play::PlayAudio* audio = nullptr;
+    /// The player's settings file: the volumes and the rebindings, read at the start and written
+    /// when the game resumes after a change and when the session ends. Null keeps nothing.
+    const char* settings = nullptr;
 #if defined(CY_RTS_API_MAP)
     /// The frame: its extent is the window's first size. The map it is drawn on.
     MapRenderOptions render;
@@ -91,6 +104,10 @@ struct PlayReport {
     cy::f64 present_ms = 0.0;
     cy::u32 outlined = 0;
     cy::u32 validation_errors = 0;
+    /// The sound, and where the player's settings came from and how often they were written.
+    cy::play::PlayAudioReport audio;
+    cy::play::SettingsSource settings_source = cy::play::SettingsSource::Missing;
+    cy::u32 settings_saves = 0;
 };
 
 /// Run `host` — started with `HostOptions::skirmish` and `platform_input` — as a person's session.

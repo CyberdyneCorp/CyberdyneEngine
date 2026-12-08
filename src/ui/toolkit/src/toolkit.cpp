@@ -1203,6 +1203,14 @@ Status Toolkit::set_value(WidgetId widget_id, f32 value) noexcept {
     return update_parts(*widget);
 }
 
+Status Toolkit::change_value(WidgetId widget_id, f32 value) noexcept {
+    if (Status set = set_value(widget_id, value); !set) {
+        return set;
+    }
+    push_event(WidgetEventKind::Changed, *record(widget_id));
+    return ok();
+}
+
 f32 Toolkit::value(WidgetId widget_id) const noexcept {
     const Widget* widget = record(widget_id);
     if (widget == nullptr) {

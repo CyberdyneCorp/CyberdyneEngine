@@ -11,7 +11,9 @@ presentation by implementing one interface.
 just play-fps                                  the arena in a 1280x720 window
 just play-tps --window 1920x1080               the hillside, larger
 just play-fps --fullscreen --no-vsync          borderless at the desktop's size, uncapped
-just play-fps --bindings my-keys.txt           a player's rebinding (below)
+just play-fps --bindings my-keys.txt           a player's rebinding (below), kept from then on
+just play-fps --audio simulated                miniaudio's null device in place of the sound card
+just play-fps --settings my.cfg                the player's settings from another file
 cy_sample_first-person --play --headless ...   SDL's dummy video driver: no display, no device
 just capture-play-fps / capture-play-tps       the films and stills in docs/design/
 ```
@@ -25,6 +27,8 @@ just capture-play-fps / capture-play-tps       the films and stills in docs/desi
 | the loop | `run_host_loop`, the engine's one frame `while`; fixed sixty-hertz ticks, a frame's interpolation (play_clock.h) | what a tick and a frame do |
 | the pause | Esc, a pad's Start, the window losing the focus (pause.h); the simulation stops, the mouse is released | what the paused game shows — its menu |
 | the interface | CyberUI's store, text and toolkit, and the ABI's `UiAdapter` the game binds (play_ui.h) | every element and widget in it: HUD and menu are Swift |
+| the sound | the platform's output device through miniaudio, the null backend standing in when it is missing or lost; music and effects buses (play_audio.h) | its sounds and its own buses |
+| the player's settings | the look, the volumes, the display and the rebindings, kept in the user's configuration directory (player_settings.h) | applying the look settings its menu hands it |
 | the picture | a Vulkan device, the window's swapchain, the game's picture scaled into it, the interface over it (presenter.h) | the picture: the game's own renderer draws it, on this device |
 
 It decides **nothing** about the game. `PlayGame` (play_host.h) is five calls — `input()`,
@@ -78,10 +82,23 @@ player.crouch     gamepad/north
 A line naming an action the game did not declare, or a control the input layer has no path for,
 refuses the whole file and names the line.
 
+## The sound and the settings
+
+A person's `--play` is heard on the platform's output device and keeps what the player chose in
+`play.cfg` in the game's configuration directory; a headless or scripted run does neither unless
+`--audio` or `--settings` asks. The device, its fallback and recovery, the buses, the file's format
+and its atomic save are `docs/guides/playing-a-game.md`'s section 6. The menus' contract grows from
+two widget ids to eight: `play-sensitivity`, `play-invert`, `play-volume-master`,
+`play-volume-music`, `play-volume-sfx` and `play-fullscreen` are noted as they change and restored
+at start.
+
 ## The tests
 
 | Suite | What |
 |---|---|
+| `unit.play_audio` | the output device: held until the first frame, a loss, the null backend's wall-clock mix, the backoff, a recovery, a device at another rate refused; the buses |
+| `integration.play_settings` | the settings file: its round trip, every kind of corrupt line, an older and a newer version, a save cut short, the unreadable file set aside, the widgets, a rebinding carried into a fresh input server |
+| `integration.play_audio_device` | a tone on the effects bus reaching miniaudio's null device's own thread, at the player's volume |
 | `unit.play_host` | the clock (a fast display, a hitch, a pause, a fixed clock), the pause and the focus, the rebinding file, the input script |
 | `integration.play_host_without_vulkan` | the host linked as a `CY_RENDERER_VULKAN=OFF` build links it, against `presenter_unavailable.cpp`, in every build: the presenter refuses to start and names `--no-draw`, and a headless window opens and closes |
 | `integration.sdl3_injector` | a key, the mouse and a virtual pad pushed through SDL's queue arrive as a person's would |
@@ -94,5 +111,7 @@ refuses the whole file and names the line.
   host makes a Vulkan surface only, and its presentation was run on Linux with an RTX 5060. A build
   without the Vulkan renderer compiles `presenter_unavailable.cpp` in place of `presenter.cpp`: its
   presenter refuses to start, and a game is played with `--no-draw`.
-- **No sound device.** The samples mix into the null audio backend, as their scripted runs do.
-- **The menu's settings live as long as the run.** Nothing saves a sensitivity or a rebinding.
+- **No rebinding screen.** A rebinding is a `--bindings` file; once applied it is kept with the
+  settings. The pause menus have no control for it.
+- **Device audio ran on Linux.** PipeWire's PulseAudio server on this host, and miniaudio's null
+  device in CI; CoreAudio and WASAPI are miniaudio's, compiled on macOS and Windows and not played.

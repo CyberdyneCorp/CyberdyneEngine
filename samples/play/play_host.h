@@ -48,9 +48,19 @@
 #include <vector>
 
 #include "pause.h"
+#include "play_audio.h"
 #include "play_clock.h"
 #include "play_ui.h"
+#include "player_settings.h"
 #include "presenter.h"
+
+namespace cy::audio {
+class AudioServer;
+}  // namespace cy::audio
+
+namespace cy::game_backend {
+class AudioAdapter;
+}  // namespace cy::game_backend
 
 namespace cy::play {
 
@@ -78,6 +88,10 @@ public:
 
     /// The input server the platform's devices feed.
     [[nodiscard]] virtual input::InputServer& input() noexcept = 0;
+    /// The game's mixer and its audio service, when it has them: the play host routes the game's
+    /// sounds through its music and effects buses and sets their volumes (play_audio.h).
+    [[nodiscard]] virtual audio::AudioServer* audio_server() noexcept { return nullptr; }
+    [[nodiscard]] virtual game_backend::AudioAdapter* audio_adapter() noexcept { return nullptr; }
     /// One fixed step. `now` is the platform's clock, which SDL stamps the events with.
     [[nodiscard]] virtual Status tick(Nanoseconds now) noexcept = 0;
     /// A paused frame's input, resolved again at the tick the game stopped on: the cursor the
@@ -111,8 +125,20 @@ struct PlayOptions {
     u64 frame_limit = 0;
     /// Platform events at given frames (input_script.h).
     const char* input_script = nullptr;
-    /// A player's rebinding (bindings_file.h), applied to input user 0.
+    /// A player's rebinding (bindings_file.h), applied to input user 0 over the saved ones.
     const char* bindings = nullptr;
+    /// The output device (play_audio.h). `Off` leaves the game host on its own null backend.
+    AudioMode audio = AudioMode::Off;
+    /// The player's settings file (player_settings.h): read at `open`, written when the player
+    /// resumes after changing something and when the run ends. Null keeps nothing.
+    const char* settings = nullptr;
+    /// A packaged game's settings.cfg (tools/ship/), whose `window` and `fullscreen` are flags
+    /// ahead of the player's: kept in step with the display the player chose. Null otherwise.
+    const char* ship_settings = nullptr;
+    /// The window's size and full screen were given on the command line, so a saved display does
+    /// not replace them.
+    bool window_given = false;
+    bool fullscreen_given = false;
     /// Every `capture_every`-th presented frame handed to `on_capture`.
     u32 capture_every = 0;
     /// Frames at the start not counted in the frame-time statistics.
@@ -154,6 +180,11 @@ struct PlayReport {
     u64 validation_errors = 0;
     u32 window_width = 0;
     u32 window_height = 0;
+    /// The sound: its backend, what the device pulled, losses and recoveries.
+    PlayAudioReport audio;
+    /// Where the player's settings came from at start, and how often they were written.
+    SettingsSource settings_source = SettingsSource::Missing;
+    u32 settings_saves = 0;
 };
 
 class PlayHost {
@@ -170,6 +201,11 @@ public:
     [[nodiscard]] PlayUi& ui() noexcept { return *ui_; }
     /// The device a game's renderer draws with; null when not drawing.
     [[nodiscard]] rhi::Device* device() noexcept;
+    /// The output device a game host mixes into (`HostOptions::audio_device`); null with
+    /// `AudioMode::Off`, which leaves the game host on its own null backend.
+    [[nodiscard]] audio::AudioBackend* audio_device() noexcept { return audio_.get(); }
+    /// The player's settings as they stand.
+    [[nodiscard]] const PlayerSettings& settings() const noexcept { return settings_; }
     /// Feed `game`'s input server from the platform, and read its rebinding.
     [[nodiscard]] Status attach(PlayGame& game) noexcept;
     /// Run until the window closes, the game's menu quits, the script ends the run, the frame
@@ -196,9 +232,21 @@ private:
     [[nodiscard]] Status present_frame(f64& waited_ms) noexcept;
     void record_time(f64 frame_ms, f64 work_ms) noexcept;
     [[nodiscard]] Vec2 viewport() const noexcept;
+    void read_settings(PlayOptions& options) noexcept;
+    [[nodiscard]] Status attach_audio(PlayGame& game) noexcept;
+    /// What the menu's settings widgets changed, applied: the volumes, the display.
+    void apply_settings(u32 changed) noexcept;
+    /// The bindings and the window's size taken, and the file written.
+    void write_settings() noexcept;
 
     Allocator* allocator_;
     PlayOptions options_;
+    std::unique_ptr<PlayAudio> audio_;
+    PlayMix mix_;
+    PlayerSettings settings_;
+    SettingsSource settings_source_ = SettingsSource::Missing;
+    /// The settings changed since they were last written.
+    bool settings_dirty_ = false;
     std::unique_ptr<Platform> platform_;
     std::unique_ptr<PlayUi> ui_;
     PlayGame* game_ = nullptr;

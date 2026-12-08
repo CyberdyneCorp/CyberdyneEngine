@@ -54,6 +54,13 @@ struct Settings {
 [[nodiscard]] bool load_settings(const std::filesystem::path& file, const Setting* table,
                                  usize count, Settings& out, std::string& error);
 
+/// Set `key` to `value` in the settings file at `file`, keeping every other line and comment: the
+/// last line naming the key is replaced, or one is appended. Written beside it and renamed over it,
+/// so a crash leaves the old file or the new one. What a game's own menu calls when the player
+/// changes a setting this file holds (samples/play: the window's size and full screen).
+[[nodiscard]] bool store_setting(const std::filesystem::path& file, const std::string& key,
+                                 const std::string& value, std::string& error);
+
 /// The flags the settings translate to, in table order. Unusable values become warnings.
 void settings_arguments(const Setting* table, usize count, Settings& settings,
                         std::vector<std::string>& out);

@@ -5,12 +5,16 @@
 // and the ABI's `UiAdapter` over them, which the game host binds so the Swift game builds its HUD
 // and its pause menu through ABI 1.6 and 1.12.
 //
-// THE PLAY HOST READS TWO WIDGETS, BY NAME, AND NOTHING ELSE. A click on a widget whose author id
-// is `play-resume` resumes a paused game, and one on `play-quit` ends the run (CyberdyneKit's
-// `PauseMenu` names its buttons so). Every event still goes to its owner first — the game hears its
-// own buttons — and the host only notes the two names as they pass. That is the whole contract
-// between a game's menu and the host that runs it: no component, no callback, no ABI entry, and a
-// game with no menu loses nothing.
+// THE PLAY HOST READS WIDGETS BY NAME, AND NOTHING ELSE. A click on a widget whose author id is
+// `play-resume` resumes a paused game, and one on `play-quit` ends the run (CyberdyneKit's
+// `PauseMenu` names its buttons so). A change to one of the settings widgets player_settings.h
+// names — the look's sensitivity and inverted Y, the three volumes, full screen — is noted into the
+// player's settings, which the host applies and saves; and at start the saved values are put back
+// into those widgets as changes (`Toolkit::change_value`), so the game hears them exactly as it
+// hears a player's. Every event still goes to its owner first — the game hears its own widgets —
+// and the host only notes the names as they pass. That is the whole contract between a game's menu
+// and the host that runs it: no component, no callback, no ABI entry, and a game with no menu loses
+// nothing.
 //
 // One frame, from the game host's frame update, before the behaviours' `onUpdate`:
 //
@@ -34,6 +38,8 @@
 #include <functional>
 #include <memory>
 
+#include "player_settings.h"
+
 namespace cy::play {
 
 /// The pointer as the frame routes it: window pixels, and the CY_INPUT_BUTTON_* edges since the
@@ -48,6 +54,8 @@ struct UiPointer {
 struct UiRequests {
     bool resume = false;
     bool quit = false;
+    /// What the settings widgets changed: `SettingChange` bits.
+    u32 settings = kNoChange;
 };
 
 class PlayUi {
@@ -75,6 +83,9 @@ public:
     [[nodiscard]] UiRequests take_requests() noexcept;
     /// Whether the pointer is over an element: CY_INPUT_POINTER_OVER_UI.
     [[nodiscard]] bool pointer_over() const noexcept;
+    /// Note the settings widgets' changes into `settings` (borrowed; null stops), and put its
+    /// values into those widgets as soon as the game's menu has made them.
+    void track_settings(PlayerSettings* settings) noexcept;
 
     [[nodiscard]] ui::ElementStore& store() noexcept { return store_; }
     [[nodiscard]] ui::TextPainter& text() noexcept { return text_; }
@@ -88,6 +99,8 @@ private:
 
     [[nodiscard]] Status start_text() noexcept;
     void note(const CyUiEvent& event) noexcept;
+    /// The saved settings into the menu's widgets, once they exist.
+    void restore() noexcept;
 
     Allocator* allocator_;
     std::unique_ptr<Backend> backend_;
@@ -101,6 +114,9 @@ private:
     ui::ScaleSettings settings_;
     Vec2 viewport_{1280.0F, 720.0F};
     UiRequests requests_;
+    PlayerSettings* player_ = nullptr;
+    /// Frames left to wait for the menu's widgets; zero once restored or given up on.
+    u32 restore_frames_ = 0;
     Name resume_;
     Name quit_;
 };

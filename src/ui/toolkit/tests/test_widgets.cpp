@@ -207,6 +207,31 @@ CY_TEST_CASE("ui_toolkit: a slider places its thumb and fill at its value, insid
     CY_CHECK_NEAR(kit.rect(kit.toolkit.part(*slider, "slider-thumb")).right(), root.right(), 0.01F);
 }
 
+CY_TEST_CASE("ui_toolkit: change_value sets a value and announces it; set_value does not") {
+    Kit kit;
+    CY_REQUIRE(kit.started);
+    WidgetDesc desc;
+    desc.kind = WidgetKind::Slider;
+    desc.id = "volume";
+    desc.minimum = 0.0F;
+    desc.maximum = 1.0F;
+    auto slider = kit.toolkit.create(kNoElement, desc);
+    const WidgetId box = kit.make(kNoElement, WidgetKind::Checkbox, "invert", "Invert");
+    CY_REQUIRE(slider.has_value());
+    CY_REQUIRE(kit.toolkit.set_value(*slider, 0.25F).has_value());
+    CY_CHECK_EQ(kit.count_events(WidgetEventKind::Changed), 0U);
+    // Announced as a player's change: the value it took, clamped, carried by the event.
+    CY_REQUIRE(kit.toolkit.change_value(*slider, 4.0F).has_value());
+    CY_CHECK_EQ(kit.toolkit.value(*slider), 1.0F);
+    CY_REQUIRE_EQ(kit.count_events(WidgetEventKind::Changed, *slider), 1U);
+    CY_CHECK_EQ(kit.toolkit.events()[0].value, 1.0F);
+    CY_CHECK(kit.toolkit.events()[0].id == Name::intern("volume"));
+    CY_REQUIRE(kit.toolkit.change_value(box, 1.0F).has_value());
+    CY_CHECK(kit.toolkit.checked(box));
+    CY_CHECK_EQ(kit.count_events(WidgetEventKind::Changed, box), 1U);
+    CY_CHECK_FALSE(kit.toolkit.change_value(kNoElement, 1.0F).has_value());
+}
+
 CY_TEST_CASE("ui_toolkit: a progress bar fills its fraction, and an empty one draws no fill") {
     Kit kit;
     CY_REQUIRE(kit.started);
