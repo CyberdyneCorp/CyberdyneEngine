@@ -2079,6 +2079,10 @@ jobs:
       - name: The tree the build job built, at this commit
         run: just ci-build-tree-unpack
       # The matrix rows this shard's criteria build or read, where a `ledger-row` job built them.
+      # The image's crash reporter turns the suites' deliberate crashes into other processes' load,
+      # which fails every quiet-host criterion; just/ci.just has the measurement.
+      - name: The runner's crash reporter and package timers, stopped
+        run: just ci-quiet-runner
       - name: The ledger rows this shard needs, as the ledger-row jobs built them
         env:
           GH_TOKEN: ${{ github.token }}
@@ -2182,6 +2186,9 @@ jobs:
         run: just ci-build-tree-fetch build-tree-${{ matrix.label }}
       - name: The tree the build job built, at this commit
         run: just ci-build-tree-unpack
+      - name: The runner's crash reporter and package timers, stopped
+        if: runner.os == 'Linux'
+        run: just ci-quiet-runner
       - name: The exit criteria pinned to this system, evaluated once each
         run: just roadmap-milestone m11d5 --ci --shard ${{ matrix.platform }}/12 --shard-record ledger-shards/shard-${{ matrix.platform }}.json
       - if: always()

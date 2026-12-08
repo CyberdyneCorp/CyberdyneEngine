@@ -108,6 +108,36 @@ ci-free-disk:
         df -h /mnt
     fi
 
+# THE HOSTED IMAGE'S CRASH REPORTER, STOPPED BEFORE A QUIET-HOST CRITERION RUNS. `m0:test`,
+# `m1:four-profiles` and `m11d5:renderer-options-off-is-clean` failed nightly run 47981195151 with
+# "host too busy: other processes used 2.36 to 2.96 of 4 cores". Sampled a second at a time on the
+# same runner image while `just test-quiet-host -- just test-all` ran (probe run 48100607207), the
+# other processes were Ubuntu's `apport`: every test that crashes a child on purpose — a runtime
+# killed under the editor, a death test, a crash artefact — makes the kernel pipe a core dump to
+# apport, which ran niced at up to five instances and three cores at once, outside the suite's
+# session, and so counted against the host. Nothing here reads what apport writes. Pointing the
+# kernel's core pattern at a command that exits at once keeps every crash a crash, as the suites
+# require, and keeps the image's reporter from turning each one into seconds of someone else's
+# load. The image's unattended-upgrade timers go too: they are the same kind of background agent
+# and held `apt-get` for nine minutes in that probe's first run. The wrapper's limits are not
+# touched; this removes load the job never asked for.
+#
+# Stop the hosted image's crash reporter and package timers. Usage: just ci-quiet-runner
+ci-quiet-runner:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if [ "${GITHUB_ACTIONS:-}" != "true" ]; then
+        echo "ci-quiet-runner: refusing outside a GitHub-hosted runner (GITHUB_ACTIONS is not 'true'): it reconfigures the machine" >&2
+        exit 2
+    fi
+    for unit in apport.service apport-forward.socket apt-daily.timer apt-daily-upgrade.timer \
+                unattended-upgrades.service; do
+        sudo systemctl stop "${unit}" 2>/dev/null || true
+        sudo systemctl disable "${unit}" 2>/dev/null || true
+    done
+    sudo sysctl -q -w kernel.core_pattern='|/bin/false'
+    echo "==> quiet       core pattern: $(cat /proc/sys/kernel/core_pattern); apport and the apt timers stopped"
+
 # THE JOBS THAT TEST A BUILD USE THAT BUILD. Until October 2026 the `test` legs restored the build
 # job's tree from the actions cache and then rebuilt all of it: a fresh checkout stamps every source
 # file with the checkout's time, which is later than every object in a tree built earlier, so Ninja

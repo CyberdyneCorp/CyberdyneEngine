@@ -757,6 +757,11 @@ BUILDS = re.compile(
     r"|\bmatrix\.py build\b")
 
 
+#: The ledger's quiet-host criteria fail on a hosted runner whose crash reporter is live: apport
+#: took up to three of four cores outside the suite's session (probe run 48100607207).
+QUIET_RUNNER = "just ci-quiet-runner"
+
+
 def _maybe_linux(body: list[str]) -> bool:
     """Whether a job may run on Linux, the one system `ci-free-disk` frees: an `ubuntu-*` runner,
     or a runner a matrix chooses."""
@@ -785,6 +790,12 @@ def free_disk_before_build(root: pathlib.Path, workflows: list[pathlib.Path]) ->
                 problems.append(f"{path.name}:{line} job '{job}' runs `{culprit}` on a hosted "
                                 f"runner without `{FREE_DISK}` before it, so a runner image that "
                                 "starts with less free disk fails the job part way through")
+            ledger = _first(steps, lambda step: "just roadmap-milestone" in step)
+            quieted = _first(steps, lambda step: QUIET_RUNNER in step)
+            if ledger >= 0 and not 0 <= quieted < ledger:
+                problems.append(f"{path.name}:{line} job '{job}' runs the ledger on a hosted "
+                                f"runner without `{QUIET_RUNNER}` before it, so the image's crash "
+                                "reporter fails every quiet-host criterion as `host too busy`")
     return problems
 
 
@@ -1447,6 +1458,8 @@ def selftest(root: pathlib.Path) -> int:
              "a hosted job that compiles a tree on an unfreed disk"),
             (hosted + "      - run: just roadmap-milestone m11d5 --ci --shard 1/12\n" + free,
              "a ledger shard that frees the disk only after the ledger ran"),
+            (hosted + free + "      - run: just roadmap-milestone m11d5 --ci --shard 1/12\n",
+             "a ledger shard on a runner whose crash reporter is live"),
             (hosted + "      - run: python3 tools/roadmap/matrix.py build dev-default\n",
              "a matrix row built on an unfreed disk"),
             (hosted.replace("ubuntu-24.04", "${{ matrix.os }}")
@@ -1462,7 +1475,9 @@ def selftest(root: pathlib.Path) -> int:
         light = (hosted + "      - run: just quality-specs\n"
                  "      - run: just test-determinism --compare-legs --digests d\n"
                  "      - run: just roadmap-merge m11d5 --ci --shards 12 --records r\n")
-        freed_first = hosted + free + "      - run: just test-all --profile release\n"
+        freed_first = (hosted + free + "      - run: just test-all --profile release\n"
+                       "      - run: just ci-quiet-runner\n"
+                       "      - run: just roadmap-milestone m11d5 --ci --shard 1/12\n")
         self_hosted = ("  window:\n    runs-on: [self-hosted, linux, x11]\n    steps:\n"
                        "      - run: just run-editor-window\n")
         windows = hosted.replace("ubuntu-24.04", "windows-2022") + "      - run: just test-all\n"
