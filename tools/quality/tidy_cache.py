@@ -17,8 +17,15 @@ key made of everything the answer is a function of, and skips a file whose key i
     can therefore never be answered from it;
   * the file, and its compile-database entry: the flags, the include paths, the working directory;
   * the linter's `--version`, the compiler's `--version` (its headers are the system headers every
-    file includes), and the runner image's version when there is one;
+    file includes);
   * the `.clang-tidy` files, which are in the tree and so already in its id.
+
+NOT THE RUNNER IMAGE. The key carried `ImageOS` and `ImageVersion` until December 2026, and GitHub
+rolls a new image out across its fleet over days, so the `quality` job and a ledger shard of the same
+run could land on two image versions. The shard then found nothing recorded and linted everything:
+`m0:lint` ran out of its 1800 s in nightly run 41858296638 for a lint that takes 22 s with the cache.
+An image version names the whole image, not the two programs whose output a lint is a function of,
+and both of those are already in the key by their own `--version`.
 
 ONLY A PASS IS RECORDED. A file with findings is linted every time, so a red lint is red in every job
 that runs it; what the cache can save is the time of re-confirming a green one. It is off unless the
@@ -86,7 +93,6 @@ def prepare(cache: Path, database: Path, linter: str) -> int:
         "tree": tree,
         "linter": _output(linter, "--version"),
         "compiler": _output(compiler, "--version"),
-        "image": os.environ.get("ImageOS", "") + " " + os.environ.get("ImageVersion", ""),
     }
     if not parts["linter"]:
         print("tidy-cache: the linter does not answer --version; linting every file",
