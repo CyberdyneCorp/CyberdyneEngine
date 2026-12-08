@@ -40,7 +40,7 @@ using cy::u8;
 
 void to_hex(const cy::net::crypto::Key& key, char (&out)[65]) noexcept {
     constexpr char kDigits[] = "0123456789abcdef";
-    for (u32 index = 0; index < 32; ++index) {
+    for (cy::usize index = 0; index < 32; ++index) {
         out[index * 2U] = kDigits[key.bytes[index] >> 4U];
         out[(index * 2U) + 1U] = kDigits[key.bytes[index] & 0x0FU];
     }
@@ -64,7 +64,7 @@ void to_hex(const cy::net::crypto::Key& key, char (&out)[65]) noexcept {
     if (text.size() < 64) {
         return false;
     }
-    for (u32 index = 0; index < 32; ++index) {
+    for (cy::usize index = 0; index < 32; ++index) {
         const int high = nibble(text[index * 2U]);
         const int low = nibble(text[(index * 2U) + 1U]);
         if (high < 0 || low < 0) {
