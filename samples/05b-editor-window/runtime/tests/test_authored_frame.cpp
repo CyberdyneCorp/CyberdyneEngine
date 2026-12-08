@@ -1585,6 +1585,28 @@ CY_TEST_CASE("authored native frame draws the animation preview the engine posed
     if (native == nullptr) {
         return;
     }
+    // ONLY VULKAN HAS DRAWN SKINNED PIPELINES (issue #76), and AuthoredFrame says so: on Metal the
+    // frame declares no skinned preview and refuses one rather than drawing nothing. This suite
+    // reached that branch only once hosted macOS runners exposed a usable Metal device (macos-15);
+    // on macos-14 `native_frame_device` found none and the case returned above.
+    if (kNativeBackend != rhi::BackendKind::Vulkan) {
+        {
+            AuthoredFrame frame(allocator(), *native);
+            CY_REQUIRE(frame.initialize(kAnimationShotWidth, kAnimationShotHeight, CY_TEST_PROJECT,
+                                        /*temporal=*/false));
+            CY_CHECK_FALSE(frame.skinned_preview_supported());
+            editor::AnimationPreview preview(allocator());
+            CY_REQUIRE(preview.initialize());
+            preview_at(preview, animation_graph(), 3, 0.0F);
+            SkinnedPreview drawn = drawn_preview(preview);
+            const Status refused = frame.set_skinned_preview(&drawn);
+            CY_CHECK_FALSE(refused);
+            CY_CHECK_EQ(refused.error().code, ErrorCode::Unsupported);
+            CY_CHECK_EQ(frame.skinned_draws(), 0U);
+        }
+        rhi::destroy_device(allocator(), native);
+        return;
+    }
     {
         AuthoredFrame frame(allocator(), *native);
         // No temporal accumulation: a frame is then a function of the pose alone, so drawing one
