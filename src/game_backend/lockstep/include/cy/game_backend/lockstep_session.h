@@ -117,12 +117,13 @@ struct LockstepUnitState {
 enum class LockstepStateLevel : u8 { World = 0, Subsystem = 1, Entity = 4, Component = 5 };
 
 /// What `describe_state` walks the session's state into: nested nodes and their integer leaves.
-/// Implemented by whoever needs the state as a tree — the online match's hierarchical hash — so this
-/// module names no hashing or networking type.
+/// Implemented by whoever needs the state as a tree — the online match's hierarchical hash — so
+/// this module names no hashing or networking type.
 class LockstepStateVisitor {
 public:
     virtual ~LockstepStateVisitor() = default;
-    [[nodiscard]] virtual Status begin(LockstepStateLevel level, u64 id, const char* name) noexcept = 0;
+    [[nodiscard]] virtual Status begin(LockstepStateLevel level, u64 id,
+                                       const char* name) noexcept = 0;
     [[nodiscard]] virtual Status field(u64 id, const char* name, i64 value) noexcept = 0;
     [[nodiscard]] virtual Status end() noexcept = 0;
 };
@@ -256,8 +257,8 @@ private:
     [[nodiscard]] u64 fold_combat_world(u64 fold) const noexcept;
     // The state as a tree, in lockstep_state.cpp.
     [[nodiscard]] Status describe_unit(LockstepStateVisitor& visitor, u32 unit) const noexcept;
-    [[nodiscard]] Status describe_combatant(LockstepStateVisitor& visitor,
-                                            const Combatant& fighter) const noexcept;
+    [[nodiscard]] static Status describe_combatant(LockstepStateVisitor& visitor,
+                                                   const Combatant& fighter) noexcept;
     [[nodiscard]] Status describe_structures(LockstepStateVisitor& visitor) const noexcept;
     [[nodiscard]] Status describe_projectiles(LockstepStateVisitor& visitor) const noexcept;
 

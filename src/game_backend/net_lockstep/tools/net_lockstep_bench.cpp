@@ -2,8 +2,8 @@
 // cy_net_lockstep_bench — what an online lockstep battle costs on the wire and in latency.
 // Issue #82, online lockstep.
 //
-// The battle of online_battle.h — the RTS's fixed-point session, every peer on the RTS host's path —
-// played for a minute on the seeded simulated network, at several round trips, 5 % loss and 3 %
+// The battle of online_battle.h — the RTS's fixed-point session, every peer on the RTS host's path
+// — played for a minute on the seeded simulated network, at several round trips, 5 % loss and 3 %
 // reordering, as a 1v1 and a 2v2. One CSV line a run:
 //
 //   peers, round trip, loss, ticks, the seconds those ticks took (a minute is in step with real
@@ -60,9 +60,8 @@ bool run(const Run& spec) {
     const double tick_ms = 1000.0 / static_cast<double>(host.settings().tick_rate);
     std::printf("%u,%u,%u,%llu,%.2f,%u,%u,%.1f,%.1f,%.0f,%.0f,%llu,%llu,%d\n", spec.peers,
                 2U * spec.latency_ms, conditions.loss_percent,
-                static_cast<unsigned long long>(kTicks), seconds,
-                host.counters().longest_block_ms, host.input_delay(),
-                client.mean_command_latency_ticks() * tick_ms,
+                static_cast<unsigned long long>(kTicks), seconds, host.counters().longest_block_ms,
+                host.input_delay(), client.mean_command_latency_ticks() * tick_ms,
                 static_cast<double>(client.worst_command_latency_ticks()) * tick_ms,
                 static_cast<double>(host.bytes_in() + host.bytes_out()) / seconds,
                 static_cast<double>(client.bytes_in() + client.bytes_out()) / seconds,

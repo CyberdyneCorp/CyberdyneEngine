@@ -182,6 +182,47 @@ CY_TEST_CASE("replay: PauseSession does not advance the frame and RemoveParticip
     CY_CHECK_EQ(after->late, 0U);
 }
 
+CY_TEST_CASE("replay: one participant blocking a frame is expelled alone, and recorded") {
+    // Issue #82's online relay waits on the participant blocking the next tick, and on no other: a
+    // participant merely waiting for that tick like everyone else is not late.
+    RecordLog log(allocator(), manifest());
+    LockstepConfiguration configuration;
+    configuration.late_policy = LatePolicy::RemoveParticipant;
+    LockstepSession session(allocator(), log, configuration);
+    CY_REQUIRE(session.add_participant(kAlice).has_value());
+    CY_REQUIRE(session.add_participant(kBob).has_value());
+    CY_REQUIRE(session.add_participant(kCarol).has_value());
+    CY_REQUIRE(session.expel(kCarol, 20, Epoch{}).has_value());
+    CY_CHECK_EQ(session.participant_count(), 2U);
+    CY_CHECK_EQ(session.late_decisions(), 1U);
+    CY_REQUIRE_EQ(count_kind(log, RecordKind::ExternalResult), 1U);
+    CY_CHECK_EQ(log.at(0).subject, cy::replay::late_decision_source(kCarol));
+    CY_CHECK_EQ(log.at(0).tick, 20U);
+    CY_CHECK_EQ(log.at(0).value, static_cast<cy::u64>(LatePolicy::RemoveParticipant));
+    // The frame then closes on the two left, nobody else late.
+    session.arrived(kAlice, 20);
+    session.arrived(kBob, 20);
+    auto frame = session.close_frame(20, Epoch{});
+    CY_REQUIRE(frame.has_value());
+    CY_CHECK_EQ(frame->participants, 2U);
+    CY_CHECK_EQ(frame->late, 0U);
+    CY_CHECK_FALSE(session.expel(kCarol, 21, Epoch{}).has_value());
+
+    // Substituting an agent keeps the participant in; pausing is not a decision to expel.
+    RecordLog agent_log(allocator(), manifest());
+    configuration.late_policy = LatePolicy::SubstituteAgent;
+    LockstepSession agent(allocator(), agent_log, configuration);
+    CY_REQUIRE(agent.add_participant(kAlice).has_value());
+    CY_REQUIRE(agent.expel(kAlice, 5, Epoch{}).has_value());
+    CY_CHECK_EQ(agent.participant_count(), 1U);
+    RecordLog pause_log(allocator(), manifest());
+    configuration.late_policy = LatePolicy::PauseSession;
+    LockstepSession paused(allocator(), pause_log, configuration);
+    CY_REQUIRE(paused.add_participant(kAlice).has_value());
+    CY_CHECK_FALSE(paused.expel(kAlice, 5, Epoch{}).has_value());
+    CY_CHECK_EQ(pause_log.size(), 0U);
+}
+
 CY_TEST_CASE("replay: a hash exchange detects divergence rather than enduring it") {
     RecordLog log(allocator(), manifest());
     LockstepConfiguration configuration;

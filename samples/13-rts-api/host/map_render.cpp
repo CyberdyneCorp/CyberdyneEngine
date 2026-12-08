@@ -2310,11 +2310,10 @@ cy::Status MapRenderer::frame(RtsHost& host, const PresentTarget* present) noexc
         state.match_frame = state.frame;
     }
     const u64 since_match = state.frame - state.match_frame;
-    const bool video =
-        !state.options.video_directory.empty() &&
-        (state.options.video_from_match
-             ? state.match_frame != 0 && since_match >= state.next_video_frame
-             : state.frame % every == 0U);
+    const bool video = !state.options.video_directory.empty() &&
+                       (state.options.video_from_match
+                            ? state.match_frame != 0 && since_match >= state.next_video_frame
+                            : state.frame % every == 0U);
     rendering::assembly::AssemblyReport assembled{};
     if (Status rendered = state.render(still || video, assembled); !rendered) {
         return rendered;
@@ -2347,8 +2346,7 @@ cy::Status MapRenderer::frame(RtsHost& host, const PresentTarget* present) noexc
         char name[64];
         // A frame the pacer did not draw is skipped, and the next drawn takes its number: the
         // video keeps the match's time.
-        const u64 number =
-            state.options.video_from_match ? since_match / every : state.frame;
+        const u64 number = state.options.video_from_match ? since_match / every : state.frame;
         state.next_video_frame = ((since_match / every) + 1U) * every;
         (void)std::snprintf(name, sizeof(name), "/frame-%04llu.png",
                             static_cast<unsigned long long>(number));

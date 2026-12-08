@@ -92,9 +92,10 @@ public:
                                                       u64 ticks) const noexcept;
 
 private:
-
     navigation::NavMesh arena_;
     BattleSpec spec_;
+    /// Every peer's simulation, in the network's order: the harness owns them.
+    std::vector<BattlePeer*> peers_;
     std::unique_ptr<net_harness::MatchNetwork> net_;
 };
 

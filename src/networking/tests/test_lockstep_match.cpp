@@ -13,6 +13,7 @@
 
 #include <cstdio>
 #include <cstring>
+#include <vector>
 
 #include <cy/test/test.h>
 
@@ -35,6 +36,11 @@ using cy::net::SlotKind;
 namespace {
 
 constexpr u32 kBodies = 12;
+
+/// A command byte read as the signed velocity it carries.
+[[nodiscard]] i64 signed_byte(u8 byte) noexcept {
+    return byte < 128U ? static_cast<i64>(byte) : static_cast<i64>(byte) - 256;
+}
 constexpr i64 kBound = 4000;
 
 /// Bodies on a square, each owned by a slot; a command sets one body's velocity.
@@ -42,8 +48,8 @@ class Drift final : public MatchSimulation {
 public:
     explicit Drift(u32 peer) noexcept : peer_(peer) {
         for (u32 index = 0; index < kBodies; ++index) {
-            bodies_[index] = Body{static_cast<i64>(index) * 300, static_cast<i64>(index) * 170, 0,
-                                  0};
+            bodies_[index] =
+                Body{static_cast<i64>(index) * 300, static_cast<i64>(index) * 170, 0, 0};
         }
     }
 
@@ -63,8 +69,8 @@ public:
         if (command.bytes[0] % slots_ != command.slot) {
             return;
         }
-        body.vx = static_cast<cy::i8>(command.bytes[1]);
-        body.vz = static_cast<cy::i8>(command.bytes[2]);
+        body.vx = signed_byte(command.bytes[1]);
+        body.vz = signed_byte(command.bytes[2]);
         ++applied_;
     }
 
@@ -112,9 +118,8 @@ public:
             if (cy::Status begun = tree.begin(HashLevel::Component, 1, "motion"); !begun) {
                 return begun;
             }
-            for (const auto& [id, name, value] :
-                 {Leaf{1, "x", body.x}, Leaf{2, "z", body.z}, Leaf{3, "vx", body.vx},
-                  Leaf{4, "vz", body.vz}}) {
+            for (const auto& [id, name, value] : {Leaf{1, "x", body.x}, Leaf{2, "z", body.z},
+                                                  Leaf{3, "vx", body.vx}, Leaf{4, "vz", body.vz}}) {
                 if (cy::Status leaf = tree.field(id, name, value); !leaf) {
                     return leaf;
                 }
@@ -145,9 +150,10 @@ public:
         }
         last_play_ = next;
         const u64 draw = cy::determinism::fold_hash(next, slot + 11U);
-        const auto body = static_cast<u8>(((draw % 3U) * slots_ + slot) % kBodies);
-        const u8 bytes[3] = {body, static_cast<u8>(static_cast<cy::i8>((draw >> 8U) % 9U) - 4),
-                             static_cast<u8>(static_cast<cy::i8>((draw >> 16U) % 9U) - 4)};
+        const auto body = static_cast<u8>((((draw % 3U) * slots_) + slot) % kBodies);
+        // Velocities from -4 to 4, as the bytes of their two's complement.
+        const u8 bytes[3] = {body, static_cast<u8>(((draw >> 8U) % 9U) + 252U),
+                             static_cast<u8>(((draw >> 16U) % 9U) + 252U)};
         if (match.submit({bytes, 3}).has_value()) {
             ++submitted_;
         }
@@ -176,12 +182,24 @@ private:
     u64 last_play_ = ~0ULL;
 };
 
+/// The drifts the factory made, by peer: the harness owns them, a case reads them.
+std::vector<Drift*>& made_drifts() {
+    static std::vector<Drift*> made;
+    return made;
+}
+
 std::unique_ptr<MatchSimulation> make_drift(u32 peer) {
-    return std::make_unique<Drift>(peer);
+    auto made = std::make_unique<Drift>(peer);
+    if (made_drifts().size() <= peer) {
+        made_drifts().resize(peer + 1U);
+    }
+    made_drifts()[peer] = made.get();
+    return made;
 }
 
 Drift& drift(MatchNetwork& net, u32 peer) {
-    return static_cast<Drift&>(*net.peer(peer).simulation);
+    (void)net;
+    return *made_drifts()[peer];
 }
 
 [[nodiscard]] MatchSettings settings_for(u32 slots) noexcept {
@@ -227,9 +245,11 @@ void open_match(MatchNetwork& net, u32 slots, const MatchSettings& settings) {
 
 }  // namespace
 
-// --- The lobby ------------------------------------------------------------------------------------
+// --- The lobby
+// ------------------------------------------------------------------------------------
 
-CY_TEST_CASE("lockstep match: a lobby fills, readies and starts every peer with the same settings") {
+CY_TEST_CASE(
+    "lockstep match: a lobby fills, readies and starts every peer with the same settings") {
     MatchNetwork net(41, make_drift);
     net.add_host(settings_for(2));
     net.add_client();
@@ -284,7 +304,8 @@ CY_TEST_CASE("lockstep match: a full lobby, another build and a running match re
     CY_CHECK_EQ(net.peer(2).match->end_reason(), MatchEnd::Incompatible);
 }
 
-// --- In step --------------------------------------------------------------------------------------
+// --- In step
+// --------------------------------------------------------------------------------------
 
 namespace {
 
@@ -316,7 +337,7 @@ void in_step_at_150(u32 slots, u64 seed) {
     CY_CHECK_EQ(net.peer(0).match->counters().commands_refused, 0U);
     CY_CHECK_EQ(net.peer(0).match->counters().drops, 0U);
     CY_CHECK_LE(net.peer(0).match->log().size(), submitted);
-    CY_CHECK_GE(net.peer(0).match->log().size() + (4U * slots), submitted);
+    CY_CHECK_GE(net.peer(0).match->log().size() + (static_cast<cy::usize>(4) * slots), submitted);
     CY_CHECK_EQ(offline_digest(*net.peer(0).match, kTicks, slots), digest);
     CY_CHECK_FALSE(net.peer(0).match->desync().detected);
     CY_CHECK_GT(net.peer(0).match->counters().hashes_compared, 100U);
@@ -344,7 +365,8 @@ CY_TEST_CASE("lockstep match: four peers at 150 ms with loss stay in step for a 
     in_step_at_150(4, 44);
 }
 
-// --- The descent ----------------------------------------------------------------------------------
+// --- The descent
+// ----------------------------------------------------------------------------------
 
 CY_TEST_CASE("lockstep match: an injected divergence is detected and narrowed to its field") {
     MatchNetwork net(45, make_drift);
@@ -458,7 +480,8 @@ CY_TEST_CASE("lockstep match: the descent over the wire names what localise() na
     CY_CHECK_EQ(decision.remote_value - decision.local_value, 1);
 }
 
-// --- Drops and returns ----------------------------------------------------------------------------
+// --- Drops and returns
+// ----------------------------------------------------------------------------
 
 CY_TEST_CASE("lockstep match: a silent peer stalls the others for no more than the drop bound") {
     MatchNetwork net(46, make_drift);
@@ -540,7 +563,8 @@ CY_TEST_CASE("lockstep match: under the AI policy the host plays a dropped slot"
     CY_CHECK(found);
 }
 
-// --- The pause and the delay ----------------------------------------------------------------------
+// --- The pause and the delay
+// ----------------------------------------------------------------------
 
 CY_TEST_CASE("lockstep match: a pause stops every peer at one tick and a resume goes on") {
     MatchNetwork net(49, make_drift);
@@ -591,7 +615,8 @@ CY_TEST_CASE("lockstep match: the turn delay follows a round trip that grows and
     CY_CHECK_EQ(offline_digest(*net.peer(0).match, 3200, 2), net.peer(0).simulation->digest());
 }
 
-// --- Refusals -------------------------------------------------------------------------------------
+// --- Refusals
+// -------------------------------------------------------------------------------------
 
 namespace {
 
@@ -629,22 +654,30 @@ CY_TEST_CASE("lockstep match: malformed messages are counted and change nothing"
     net.run_until(120, 10'000);
     LockstepMatch& host = *net.peer(0).match;
     cy::net::SecureTransport& client = net.peer(1).endpoint->transport;
-    // A turn that goes backwards, a truncated hash, an unknown type, an empty message.
+    // A truncated turn, a truncated hash, an unknown type; a turn declaring a tick a day away,
+    // which would let one client fill the host's queue; a hash for a tick that is no exchange,
+    // which could only evict real rounds.
     const u8 backwards[] = {3, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0};
     const u8 truncated[] = {4, 1, 2, 3};
     const u8 unknown[] = {99};
+    const u8 far[] = {3, 0, 0, 0, 0, 0, 0x10, 0, 0,  // through: 2^52
+                      0, 0, 0, 0, 0, 0, 0, 0,        // frames acknowledged: 0
+                      0, 0, 0, 0,                    // events acknowledged: 0
+                      0, 0};                         // no commands
+    const u8 stray_hash[] = {4, 7, 0, 0, 0, 0, 0, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8};
     const cy::net::PeerId server = net.peer(1).match->host_peer();
     for (const cy::Span<const u8> bytes :
          {cy::Span<const u8>{backwards}, cy::Span<const u8>{truncated},
-          cy::Span<const u8>{unknown}}) {
-        CY_REQUIRE(client.send(server, cy::net::match_channel::kControl,
-                               cy::net::DeliveryMode::ReliableOrdered, bytes)
+          cy::Span<const u8>{unknown}, cy::Span<const u8>{far}, cy::Span<const u8>{stray_hash}}) {
+        CY_REQUIRE(client
+                       .send(server, cy::net::match_channel::kControl,
+                             cy::net::DeliveryMode::ReliableOrdered, bytes)
                        .has_value());
     }
     const cy::usize log_before = host.log().size();
     net.stop_at = 400;
     net.run_until(400, 10'000);
-    CY_CHECK_EQ(host.counters().messages_malformed, 3U);
+    CY_CHECK_EQ(host.counters().messages_malformed, 5U);
     CY_CHECK_GE(host.log().size(), log_before);
     CY_CHECK_EQ(net.peer(0).simulation->digest(), net.peer(1).simulation->digest());
 }

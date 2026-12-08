@@ -31,7 +31,6 @@ using cy::game_backend::LockstepOrderPayload;
 using cy::game_backend::OnlineLockstep;
 using cy::game_backend::online_battle::Battle;
 using cy::game_backend::online_battle::match_settings;
-using cy::net::MatchPhase;
 
 namespace {
 

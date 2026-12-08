@@ -48,14 +48,17 @@ if(CY_BUILD_TESTS)
         # integration: the wire, the dealing, the descent, the AI seat and the ABI, over short runs.
         # determinism: battles as long as battles are — a minute on two and four peers, a drop and
         # a replay — whose cost is the battle's length, which is that tier's definition.
-        foreach(suite IN ITEMS "integration;test_online_lockstep" "determinism;test_online_battle")
-            list(GET suite 0 kind)
-            list(GET suite 1 source)
-            cy_add_test(
-                NAME game_backend_net_lockstep
-                KIND ${kind}
-                SOURCES "${dir}/tests/${source}.cpp" "${dir}/tools/online_battle.cpp"
-                DEPENDENCIES cy::game-backend-net-lockstep cy::navigation)
+        cy_add_test(
+            NAME game_backend_net_lockstep
+            KIND integration
+            SOURCES "${dir}/tests/test_online_lockstep.cpp" "${dir}/tools/online_battle.cpp"
+            DEPENDENCIES cy::game-backend-net-lockstep cy::navigation)
+        cy_add_test(
+            NAME game_backend_net_lockstep
+            KIND determinism
+            SOURCES "${dir}/tests/test_online_battle.cpp" "${dir}/tools/online_battle.cpp"
+            DEPENDENCIES cy::game-backend-net-lockstep cy::navigation)
+        foreach(kind integration determinism)
             target_include_directories(cy_test_${kind}_game_backend_net_lockstep
                                        PRIVATE "${dir}/tools" "${CMAKE_SOURCE_DIR}/src/networking/tools")
         endforeach()

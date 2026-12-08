@@ -526,6 +526,9 @@ private:
     /// One frame; with `advance` false, one the game asked to hold — input, the camera, the
     /// interface and the game's frame update, and no fixed step.
     [[nodiscard]] cy::Status run_frame(cy::u32 ticks) noexcept;
+    /// The lockstep session's half of a fixed tick: a replay's orders or the match's, the tick,
+    /// and the match's hash.
+    [[nodiscard]] cy::Status lockstep_tick() noexcept;
     /// The frame's half after its fixed step: the pointer, the camera, the interface, the game's
     /// frame update, the GI and the sound.
     [[nodiscard]] cy::Status present_frame(bool advance) noexcept;

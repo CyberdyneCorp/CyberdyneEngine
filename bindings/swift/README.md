@@ -458,6 +458,15 @@ sample, and an `AudioStream` stops, seeks, ramps its volume and reports its `Str
 has ended). `AudioStreamTests.swift` drives each through `FakeEngine`. `samples/14-third-person`'s
 `Ambience.swift` streams the hillside bed and falls back to its in-memory loop when the host has none.
 
+## Online lockstep (ABI 1.19)
+
+`NetMatch` is the online match a host runs or joined (`--host`, `--join` in samples/13-rts-api):
+`status` (nil offline), `slots()`, `setReady`, `start`, `pause`, `desync` (nil while the peers
+agree), `owner(of:)` and `leave`. A game gives its orders as offline, with `Lockstep.order`. Online
+the engine sends each order to the host, every peer runs it a turn delay later, and an order for
+another slot's unit throws `.permissionDenied`. `NetMatchTests` covers the facade over
+`FakeEngine`; [the guide](../../docs/guides/online-rts.md) has the rest.
+
 ## What is thinner than `swift-scripting` asks for
 
 Recorded here rather than only in a report, because these are the places a reader will look:

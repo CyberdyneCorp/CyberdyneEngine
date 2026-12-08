@@ -38,9 +38,11 @@ void put(u8* out, u64 value, u32 bytes) noexcept {
 
 }  // namespace
 
-// --- The order on the wire ------------------------------------------------------------------------
+// --- The order on the wire
+// ------------------------------------------------------------------------
 
-u32 encode_order(const LockstepOrderPayload& order, u8 (&out)[net::kMaxMatchCommandBytes]) noexcept {
+u32 encode_order(const LockstepOrderPayload& order,
+                 u8 (&out)[net::kMaxMatchCommandBytes]) noexcept {
     out[0] = static_cast<u8>(order.kind);
     put(out + 1, order.group, 4);
     put(out + 5, static_cast<u64>(order.target_x), 8);
@@ -59,7 +61,8 @@ bool decode_order(Span<const u8> bytes, LockstepOrderPayload& out) noexcept {
     return true;
 }
 
-// --- The tree -------------------------------------------------------------------------------------
+// --- The tree
+// -------------------------------------------------------------------------------------
 
 Status StateTreeWriter::begin(LockstepStateLevel level, u64 id, const char* name) noexcept {
     return tree_->begin(static_cast<determinism::HashLevel>(level), id, name);
@@ -73,7 +76,8 @@ Status StateTreeWriter::end() noexcept {
     return tree_->end();
 }
 
-// --- Dealing the units ----------------------------------------------------------------------------
+// --- Dealing the units
+// ----------------------------------------------------------------------------
 
 OnlineLockstep::OnlineLockstep(Allocator& allocator, LockstepSession& session,
                                net::LockstepMatch& match) noexcept
@@ -86,32 +90,46 @@ u8 OnlineLockstep::team_of(u8 slot) const noexcept {
     return match_->settings().slots[slot].team;
 }
 
+namespace {
+
+/// The slots that play `team`, in slot order. Open seats count: a joiner fills them.
+[[nodiscard]] u32 team_slots(const net::MatchSettings& settings, u32 team,
+                             u8 (&out)[net::kMaxMatchSlots]) noexcept {
+    u32 count = 0;
+    for (u32 slot = 0; slot < settings.slot_count; ++slot) {
+        const net::SlotKind kind = settings.slots[slot].kind;
+        const bool plays = kind == net::SlotKind::Human || kind == net::SlotKind::Ai ||
+                           kind == net::SlotKind::Open;
+        if (plays && settings.slots[slot].team == team) {
+            out[count++] = static_cast<u8>(slot);
+        }
+    }
+    return count;
+}
+
+}  // namespace
+
+u8 OnlineLockstep::deal_unit(u32 unit, u32 (&dealt)[256]) const noexcept {
+    const auto fighter = session_->combatant(unit);
+    if (!fighter || !fighter->armed) {
+        return net::kNoSlot;
+    }
+    u8 slots[net::kMaxMatchSlots] = {};
+    const u32 count = team_slots(match_->settings(), fighter->team, slots);
+    if (count == 0) {
+        return net::kNoSlot;
+    }
+    // A team's units are dealt to its slots in enlistment order, one each in turn.
+    const u32 team = fighter->team & 0xFFU;
+    return slots[dealt[team]++ % count];
+}
+
 Status OnlineLockstep::deal() noexcept {
-    const net::MatchSettings& settings = match_->settings();
     unit_owner_.clear();
     group_owner_.clear();
-    // Each team's slots, in slot order, and how many of the team's units each has been dealt.
     u32 dealt[256] = {};
     for (u32 unit = 0; unit < session_->units(); ++unit) {
-        u8 owner = net::kNoSlot;
-        const auto fighter = session_->combatant(unit);
-        if (fighter && fighter->armed) {
-            u8 team_slots[net::kMaxMatchSlots] = {};
-            u32 count = 0;
-            for (u32 slot = 0; slot < settings.slot_count; ++slot) {
-                const net::SlotKind kind = settings.slots[slot].kind;
-                const bool plays = kind == net::SlotKind::Human || kind == net::SlotKind::Ai ||
-                                   kind == net::SlotKind::Open;
-                if (plays && settings.slots[slot].team == fighter->team) {
-                    team_slots[count++] = static_cast<u8>(slot);
-                }
-            }
-            const u32 team = fighter->team & 0xFFU;
-            if (count != 0) {
-                owner = team_slots[dealt[team] % count];
-                ++dealt[team];
-            }
-        }
+        const u8 owner = deal_unit(unit, dealt);
         if (Status pushed = unit_owner_.push_back(owner); !pushed) {
             return pushed;
         }
@@ -148,7 +166,8 @@ bool OnlineLockstep::host_filter(void* self, u8 slot, Span<const u8> command) no
     return online != nullptr && decode_order(command, order) && online->may_order(slot, order);
 }
 
-// --- Orders ---------------------------------------------------------------------------------------
+// --- Orders
+// ---------------------------------------------------------------------------------------
 
 CyResult OnlineLockstep::order(const LockstepOrderPayload& order) noexcept {
     if (!dealt_) {
@@ -157,8 +176,8 @@ CyResult OnlineLockstep::order(const LockstepOrderPayload& order) noexcept {
     const u8 owner = owner_of_group(order.group);
     u8 bytes[net::kMaxMatchCommandBytes] = {};
     const u32 size = encode_order(order, bytes);
-    Status submitted = fail(ErrorCode::PermissionDenied,
-                            "online lockstep: that unit is another slot's to order");
+    Status submitted =
+        fail(ErrorCode::PermissionDenied, "online lockstep: that unit is another slot's to order");
     if (owner == match_->local_slot()) {
         submitted = match_->submit({bytes, size});
     } else if (owner != net::kNoSlot && match_->role() == net::MatchRole::Host &&
@@ -175,7 +194,8 @@ CyResult OnlineLockstep::order(const LockstepOrderPayload& order) noexcept {
     return CY_RESULT_OK;
 }
 
-// --- One tick -------------------------------------------------------------------------------------
+// --- One tick
+// -------------------------------------------------------------------------------------
 
 u32 OnlineLockstep::ticks_due() const noexcept {
     return match_->ticks_to_run(session_->tick());
@@ -215,7 +235,8 @@ Status OnlineLockstep::after_tick() noexcept {
     return match_->publish_hash(tick);
 }
 
-// --- ABI 1.19 -------------------------------------------------------------------------------------
+// --- ABI 1.19
+// -------------------------------------------------------------------------------------
 
 CyResult OnlineLockstep::status(CyNetMatchStatus& out) const noexcept {
     const net::LockstepMatch& match = *match_;
@@ -252,11 +273,10 @@ CyResult OnlineLockstep::slot(u32 index, CyNetMatchSlot& out) const noexcept {
     const net::MatchSlot& slot = match_->slot(index);
     out.kind = static_cast<u32>(slot.kind);
     out.team = slot.team;
-    out.flags = (slot.ready ? CY_NET_SLOT_READY : 0U) |
-                (slot.connected ? CY_NET_SLOT_CONNECTED : 0U) |
-                (slot.dropped ? CY_NET_SLOT_DROPPED : 0U) |
-                (slot.ai ? CY_NET_SLOT_PLAYED_BY_HOST : 0U) |
-                (index == match_->local_slot() ? CY_NET_SLOT_LOCAL : 0U);
+    out.flags =
+        (slot.ready ? CY_NET_SLOT_READY : 0U) | (slot.connected ? CY_NET_SLOT_CONNECTED : 0U) |
+        (slot.dropped ? CY_NET_SLOT_DROPPED : 0U) | (slot.ai ? CY_NET_SLOT_PLAYED_BY_HOST : 0U) |
+        (index == match_->local_slot() ? CY_NET_SLOT_LOCAL : 0U);
     out.round_trip_ms = slot.round_trip_ms;
     std::snprintf(out.name, sizeof(out.name), "%s", slot.name);
     return CY_RESULT_OK;

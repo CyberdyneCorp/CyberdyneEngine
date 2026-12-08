@@ -86,7 +86,8 @@ struct MatchScreen {
     /// The banner for a running match, or nil when it has nothing to say.
     static func banner(_ match: NetMatch.Status, _ slots: [NetMatch.Slot]) -> String? {
         if let report = try? NetMatch.desync {
-            let what = report.narrowed
+            let what =
+                report.narrowed
                 ? "unit \(report.entity) \(report.componentName).\(report.fieldName)" : "the state"
             return "Desync at tick \(report.tick): \(what)"
         }

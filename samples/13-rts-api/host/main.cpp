@@ -507,7 +507,8 @@ int main(int process_argc, char** process_argv) {
     // `--replay` — the recorded orders in place of anyone's. `--host` and `--join` are online.
     const bool networked = online.role != sample::rts::OnlineOptions::Role::None;
     if (networked && (!play.play || play.replay != nullptr)) {
-        std::fprintf(stderr, "rts-api: --host and --join play a skirmish: with --play, no --replay\n");
+        std::fprintf(stderr,
+                     "rts-api: --host and --join play a skirmish: with --play, no --replay\n");
         return 2;
     }
     sample::rts::ReplayLog replay_log;

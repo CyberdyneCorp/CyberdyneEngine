@@ -231,8 +231,8 @@ private:
         peers_.emplace_back();
         MatchPeer& peer = peers_.back();
         peer.endpoint = std::make_unique<SecureEndpoint>(allocator(), network_, host, secure);
-        peer.match = std::make_unique<cy::net::LockstepMatch>(allocator(),
-                                                              peer.endpoint->transport, config);
+        peer.match =
+            std::make_unique<cy::net::LockstepMatch>(allocator(), peer.endpoint->transport, config);
         peer.simulation = factory_(index);
         peer.last_tick_us = now_us_;
         return index;
@@ -274,7 +274,7 @@ private:
         finish_tick(peer);
     }
 
-    void finish_tick(MatchPeer& peer) noexcept {
+    void finish_tick(MatchPeer& peer) const noexcept {
         peer.longest_gap_us = std::max(peer.longest_gap_us, now_us_ - peer.last_tick_us);
         peer.last_tick_us = now_us_;
         peer.ticks_seen.push_back(peer.simulation->digest());
@@ -288,8 +288,8 @@ private:
         cy::net::crypto::SeededEntropy(301), cy::net::crypto::SeededEntropy(302),
         cy::net::crypto::SeededEntropy(303), cy::net::crypto::SeededEntropy(304),
         cy::net::crypto::SeededEntropy(305), cy::net::crypto::SeededEntropy(306)};
-    const char* names_[kNames] = {"match-host", "match-1", "match-2", "match-3", "match-4",
-                                  "match-5"};
+    const char* names_[kNames] = {"match-host", "match-1", "match-2",
+                                  "match-3",    "match-4", "match-5"};
     std::vector<MatchPeer> peers_;
     cy::u64 now_us_ = 1'000'000;
     bool opened_ = true;

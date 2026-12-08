@@ -170,8 +170,7 @@ CY_TEST_CASE("rts online: a joiner that quits is dropped, and under --drop-ai re
     CY_TEST_INFO(host);
     CY_CHECK_EQ(number_after(host, "ticks="), 1700.0);
     CY_CHECK_EQ(number_after(host, "drops="), 1.0);
-    CY_CHECK_EQ(word_after(line_with(match.join.output, "rts play     "), "ended="),
-                "'script");
+    CY_CHECK_EQ(word_after(line_with(match.join.output, "rts play     "), "ended="), "'script");
     // The host's opponent took red's army over and ordered it, every order for red's slot.
     const std::string skirmish = line_with(match.host.output, "rts skirmish ");
     CY_CHECK_GT(number_after(skirmish, "opponent="), 0.0);
