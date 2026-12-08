@@ -9,7 +9,9 @@ a stand-in linter whose verdict each case chooses:
   * a file with findings is never remembered, so the next run lints it again;
   * a dirty working tree — an edit, or an untracked file — reads and writes nothing;
   * a different compile-database entry for the same file is a different key;
-  * a different commit is a different key.
+  * a different commit is a different key;
+  * a different linter is a different key, and a different runner image is NOT — two jobs of one run
+    on two image versions must share what the first one linted.
 
 Run through `just quality-gates-selftest`.
 """
@@ -17,6 +19,7 @@ Run through `just quality-gates-selftest`.
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -43,17 +46,19 @@ def git(repository: Path, *arguments: str) -> None:
     subprocess.run(["git", *arguments], cwd=repository, check=True, capture_output=True)
 
 
-def tool(repository: Path, *arguments: str) -> subprocess.CompletedProcess:
+def tool(repository: Path, *arguments: str,
+         image: str = "20261201.1") -> subprocess.CompletedProcess:
+    environment = {**os.environ, "ImageOS": "ubuntu24", "ImageVersion": image}
     return subprocess.run([sys.executable, str(CACHE_TOOL), *arguments], cwd=repository,
-                          capture_output=True, text=True, check=False)
+                          capture_output=True, text=True, check=False, env=environment)
 
 
-def linter(directory: Path, verdict: int) -> Path:
+def linter(directory: Path, verdict: int, version: str = "1.0") -> Path:
     """A stand-in clang-tidy: answers --version, and otherwise logs the file and exits `verdict`."""
-    path = directory / f"tidy-{verdict}"
+    path = directory / f"tidy-{verdict}-{version}"
     path.write_text(
         "#!/bin/sh\n"
-        'if [ "$1" = "--version" ]; then echo "stand-in tidy 1.0"; exit 0; fi\n'
+        f'if [ "$1" = "--version" ]; then echo "stand-in tidy {version}"; exit 0; fi\n'
         f'echo "$@" >> "{directory}/linted"\n'
         f"exit {verdict}\n", encoding="utf-8")
     path.chmod(0o755)
@@ -107,6 +112,13 @@ def main() -> int:
         _, code = run(red)
         check("and remembered: the same file at the same commit is not asked again",
               code == 0 and linted(tools) == before)
+        other_image = tool(repository, "prepare", str(cache), str(database), str(red),
+                           image="20261208.2").stdout.strip()
+        check("another runner image is the SAME key: the quality job's passes reach a shard on "
+              "a newer image", other_image == key, f"{other_image} != {key}")
+        other_linter = tool(repository, "prepare", str(cache), str(database),
+                            str(linter(tools, 1, "2.0"))).stdout.strip()
+        check("another linter version is another key", bool(other_linter) and other_linter != key)
 
         entries("-O0")
         git(repository, "commit", "-q", "-am", "flags")  # the database is tracked here, by design

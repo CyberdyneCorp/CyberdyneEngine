@@ -348,18 +348,23 @@ build-editor-toolchain:
     cd "{{root}}"
     version="$(just _editor-toolchain)"
     echo "==> toolchain   ${version}, from rust-toolchain.toml"
+    # A FAILED INSTALL IS RETRIED TOO, not only one that installed and does not run. A hosted image
+    # whose own toolchain already carries a component can refuse the install outright (rustup's
+    # "detected conflict" on clippy's binaries), and under `set -e` that ended the recipe on the
+    # first attempt. Removing the half-installed toolchain and installing again is the remedy for
+    # both.
     for attempt in 1 2 3; do
-        rustup toolchain install "${version}" --profile minimal --component rustfmt --component clippy
-        if rustup run "${version}" rustc --version >/dev/null 2>&1 &&
+        if rustup toolchain install "${version}" --profile minimal --component rustfmt --component clippy &&
+           rustup run "${version}" rustc --version >/dev/null 2>&1 &&
            rustup run "${version}" cargo --version >/dev/null 2>&1; then
             break
         fi
         if [ "${attempt}" = 3 ]; then
-            echo "build-editor-toolchain: ${version} is installed but rustc or cargo does not run, three times" >&2
+            echo "build-editor-toolchain: ${version} did not install with rustc and cargo running, three times" >&2
             exit 1
         fi
-        echo "==> toolchain   ${version} does not run (attempt ${attempt}); removing it and installing again" >&2
-        rustup toolchain uninstall "${version}"
+        echo "==> toolchain   ${version} did not install or does not run (attempt ${attempt}); removing it and installing again" >&2
+        rustup toolchain uninstall "${version}" || true
     done
     rustup default "${version}"
     cargo --version

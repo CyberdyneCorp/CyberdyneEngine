@@ -81,6 +81,13 @@ def _matrix_rows(entry) -> set[str]:
     return rows
 
 
+def matrix_rows(entries) -> set[str]:
+    """The matrix rows any of `entries` builds or reads: what a shard needs from tools/roadmap/
+    matrix.py, and so which rows a nightly job built beforehand can hand it (just/ci.just,
+    `ci-ledger-rows-unpack`)."""
+    return {row for entry in entries for row in _matrix_rows(entry)}
+
+
 def trees_of(entry, root: Path, matrix_root: Path) -> set[Path]:
     """The trees this entry builds or reads, under `root` or `matrix_root`; a name may be a glob.
 

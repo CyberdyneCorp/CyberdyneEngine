@@ -123,8 +123,11 @@ Not a gate: a memo for `just quality-lint`, on only when `CY_TIDY_CACHE` names a
 four-core hosted runner the lint takes 44 minutes, and the nightly ledger's `m0:lint` has 1800 s; the
 `quality` job of the same run has just linted the same commit. So with the variable set, each file
 clang-tidy **passes** is recorded under a key of the tree (`HEAD^{tree}`, and only when the working
-tree is clean — no edit and no untracked file), the file's compile-database entry, and the linter's,
-the compiler's and the runner image's versions; a file already recorded is not linted again. A dirty
-tree reads and writes nothing, so a mutation of the tree is always linted; a file with findings is
-never recorded, so a red lint is red in every job. `test_tidy_cache.py`, run by `just
-quality-gates-selftest`, holds those four refusals against a real repository and a stand-in linter.
+tree is clean — no edit and no untracked file), the file's compile-database entry, and the linter's
+and the compiler's versions; a file already recorded is not linted again. Not the runner image's
+version: GitHub rolls images out over days, so two jobs of one run can land on two of them, and a
+key carrying the image made the ledger's shard lint everything (nightly run 41858296638, `m0:lint`
+past its 1800 s). A dirty tree reads and writes nothing, so a mutation of the tree is always linted;
+a file with findings is never recorded, so a red lint is red in every job. `test_tidy_cache.py`, run
+by `just quality-gates-selftest`, holds those refusals against a real repository and a stand-in
+linter, and holds that another image version is the same key and another linter version is not.

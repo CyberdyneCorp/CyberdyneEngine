@@ -180,6 +180,10 @@ def command_milestone(arguments: argparse.Namespace) -> int:
     whole = plan
     if shard is not None:
         plan = shard_module.narrow(plan, shard)
+    if arguments.matrix_rows:
+        for row in sorted(reclaim_module.matrix_rows(plan.entries)):
+            print(row)
+        return OK_EXIT
     if arguments.list:
         if shard is not None and not arguments.json:
             print(f"shard {shard}: {len(plan.entries)} of {len(whole.entries)} criteria")
@@ -687,6 +691,9 @@ def _parser() -> argparse.ArgumentParser:
     milestone.add_argument("--shard-record", dest="record_to", type=Path,
                            default=None, metavar="FILE",
                            help="with --shard, write the shard's record for `merge` to FILE")
+    milestone.add_argument("--matrix-rows", action="store_true",
+                           help="print the tools/roadmap/matrix.py rows the criteria (of --shard, "
+                                "when given) build or read, one per line, and run nothing")
     milestone.set_defaults(handler=command_milestone)
 
     merge = subcommands.add_parser("merge", help="one verdict from every shard's record")

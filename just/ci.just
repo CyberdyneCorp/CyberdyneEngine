@@ -108,6 +108,36 @@ ci-free-disk:
         df -h /mnt
     fi
 
+# THE HOSTED IMAGE'S CRASH REPORTER, STOPPED BEFORE A QUIET-HOST CRITERION RUNS. `m0:test`,
+# `m1:four-profiles` and `m11d5:renderer-options-off-is-clean` failed nightly run 47981195151 with
+# "host too busy: other processes used 2.36 to 2.96 of 4 cores". Sampled a second at a time on the
+# same runner image while `just test-quiet-host -- just test-all` ran (probe run 48100607207), the
+# other processes were Ubuntu's `apport`: every test that crashes a child on purpose — a runtime
+# killed under the editor, a death test, a crash artefact — makes the kernel pipe a core dump to
+# apport, which ran niced at up to five instances and three cores at once, outside the suite's
+# session, and so counted against the host. Nothing here reads what apport writes. Pointing the
+# kernel's core pattern at a command that exits at once keeps every crash a crash, as the suites
+# require, and keeps the image's reporter from turning each one into seconds of someone else's
+# load. The image's unattended-upgrade timers go too: they are the same kind of background agent
+# and held `apt-get` for nine minutes in that probe's first run. The wrapper's limits are not
+# touched; this removes load the job never asked for.
+#
+# Stop the hosted image's crash reporter and package timers. Usage: just ci-quiet-runner
+ci-quiet-runner:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if [ "${GITHUB_ACTIONS:-}" != "true" ]; then
+        echo "ci-quiet-runner: refusing outside a GitHub-hosted runner (GITHUB_ACTIONS is not 'true'): it reconfigures the machine" >&2
+        exit 2
+    fi
+    for unit in apport.service apport-forward.socket apt-daily.timer apt-daily-upgrade.timer \
+                unattended-upgrades.service; do
+        sudo systemctl stop "${unit}" 2>/dev/null || true
+        sudo systemctl disable "${unit}" 2>/dev/null || true
+    done
+    sudo sysctl -q -w kernel.core_pattern='|/bin/false'
+    echo "==> quiet       core pattern: $(cat /proc/sys/kernel/core_pattern); apport and the apt timers stopped"
+
 # THE JOBS THAT TEST A BUILD USE THAT BUILD. Until October 2026 the `test` legs restored the build
 # job's tree from the actions cache and then rebuilt all of it: a fresh checkout stamps every source
 # file with the checkout's time, which is later than every object in a tree built earlier, so Ninja
@@ -292,7 +322,61 @@ ci-build-tree-unpack *args:
         exit 1
     fi
     git ls-files -z | xargs -0 touch -c -t 200001010000
+    # THE TREE IS ON DISK WHEN THIS STEP ENDS, not in the page cache. Twenty-odd gigabytes written by
+    # `tar` are still being written back for minutes afterwards, and the next step on a ledger shard
+    # is `m0:test`, whose quiet-host wrapper waits for I/O pressure to fall before it starts the
+    # suite — inside the criterion's own 1800 s. `sync` makes the writeback this step's time.
+    if command -v sync >/dev/null 2>&1; then
+        sync
+    fi
     echo "==> unpacked    ${tree} at $(git rev-parse --short HEAD); tracked sources dated before its outputs"
+
+# THE LEDGER'S PROFILE ROWS ARE BUILT BESIDE THE SHARDS, NOT INSIDE ONE. `m1:four-profiles` builds
+# the four `<profile>-default` rows of tools/roadmap/matrix.py and tests each, and on a four-core
+# hosted runner that one criterion took 12 922 s of shard 1's 330 minutes in nightly run 47981195151
+# with half its rows still to test; it cannot be split across shards because it is one criterion.
+# So the nightly `ledger-row` jobs build each row on a runner of its own, at the same time, with the
+# same command the criterion runs (`matrix.py build <row>`) and pack it the way `build` packs
+# build/dev. A shard whose criteria build or read a row unpacks it here first; the criterion then
+# runs its whole body unchanged, and CMake and Ninja find the row up to date — the trust the shards
+# already give the build job's tree. A row with no artefact in this run (its job failed, or the
+# fetch did) is left for the criterion to build, so a missing artefact costs time and never a verdict.
+#
+# Build one matrix row and the editor in it, as `four-profiles` does, and pack it. Usage: just ci-ledger-row-pack <row>
+ci-ledger-row-pack row:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd "{{root}}"
+    tree="$(python3 tools/roadmap/matrix.py path "{{row}}")"
+    profile="$(python3 tools/roadmap/matrix.py profile "{{row}}")"
+    python3 tools/roadmap/matrix.py build "{{row}}"
+    CY_BUILD_DIR="${tree}" just build-editor --profile "${profile}"
+    CY_BUILD_DIR="${tree}" just ci-build-tree-pack
+
+# Unpack the prebuilt matrix rows a ledger shard needs. Usage: just ci-ledger-rows-unpack <milestone> <i/n>
+ci-ledger-rows-unpack milestone shard:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd "{{root}}"
+    needed="$(python3 tools/roadmap/roadmap.py milestone {{milestone}} --shard {{shard}} --matrix-rows)"
+    if [ -z "${needed}" ]; then
+        echo "==> rows        shard {{shard}} builds and reads no matrix row"
+        exit 0
+    fi
+    published="$(gh api "repos/${GITHUB_REPOSITORY:?runs inside a workflow}/actions/runs/${GITHUB_RUN_ID:?runs inside a workflow}/artifacts" \
+        --paginate -q '.artifacts[].name')"
+    for row in ${needed}; do
+        if ! grep -qx "ledger-row-${row}" <<< "${published}"; then
+            echo "==> rows        ${row}: no ledger-row-${row} artefact in this run; the criteria build it"
+            continue
+        fi
+        if ! just ci-build-tree-fetch "ledger-row-${row}"; then
+            rm -f build-tree.tar.zst build-tree.tar.zst.digest
+            echo "==> rows        ${row}: the artefact did not arrive; the criteria build it" >&2
+            continue
+        fi
+        CY_BUILD_DIR="$(python3 tools/roadmap/matrix.py path "${row}")" just ci-build-tree-unpack
+    done
 
 # The two recipes' shared refusals: the tree must lie inside the repository, where `tar` stores the
 # same relative path on every host, and the compressor must exist.
