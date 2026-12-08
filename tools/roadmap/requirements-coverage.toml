@@ -7132,7 +7132,7 @@ row = "replay-and-rollback"
 requirement = "Lockstep frames"
 evidence = "test:unit.replay_core"
 case = "replay: a late participant is handled by policy and the decision is recorded"
-note = "A missed deadline is resolved by the declared policy and the decision enters the record so replay reproduces it. Companion cases change the input delay at a tick every peer computes identically, and detect divergence at the next hash exchange."
+note = "A missed deadline is resolved by the declared policy and the decision enters the record so replay reproduces it. Companion cases change the input delay at a tick every peer computes identically, and detect divergence at the next hash exchange. 'replay: one participant blocking a frame is expelled alone, and recorded' is the online relay's single-participant decision (`expel`, `add-online-rts-lockstep`), which `integration.networking_lockstep`'s 'a silent peer stalls the others for no more than the drop bound' drives over a network."
 
 [[coverage]]
 row = "replay-and-rollback"
@@ -9418,3 +9418,20 @@ requirement = "Online play through the ABI"
 evidence = "test:integration.game_backend_netplay"
 case = "netplay ABI: a game hosts, a game joins, and the two play through the table"
 note = "ABI 1.19 (`add-online-play-prediction`): two ends, each its own world, physics and `NetplayAdapter` on the simulated network, driven only through the table: `world_register_component`, `net_replicate`, `net_host`, `net_join`, `net_status`, `net_players`, `net_submit`, `net_hitscan` (the client's own shot, and PERMISSION_DENIED for another's), `net_input` and the server's lag-compensated `net_hitscan` at the same distance, `world_add_component` replicated to the client's entity for the host, `net_send` and `net_events`, `net_leave`. `netplay ABI: a client stepping another capsule is refused as another component set` is the refusal. `unit.abi`'s `test_game_network.cpp` holds the phases, argument checks, `struct_size` both ways, the resimulation drop and UNAVAILABLE unbound, `test_layout.cpp` the 1.19 layouts; CyberdyneKit's `NetworkTests` the Swift face. Mutations m10 and m11."
+
+# --- add-online-rts-lockstep (ABI 1.20) -----------------------------------------------------------
+
+[[coverage]]
+row = "networking-and-replication"
+requirement = "Online lockstep match"
+evidence = "test:determinism.game_backend_net_lockstep"
+case = "online lockstep: a 2v2 at 150 ms with loss fights the same battle on four peers"
+note = "The RTS's fixed-point battle on four peers over `SecureTransport` on the simulated network (75 ms each way, 10 ms jitter, 5 % loss, 3 % reordering) for 3 600 ticks: every peer's digest equal, equal to an offline session fed the host's command log, units fallen on both sides; the 1v1 is its neighbour, and 'a dropped peer stalls the battle no longer than the bound' and 'a match's replay from the session's own log ends in its digest' the drop and the replay. `integration.game_backend_net_lockstep` narrows one point of health on one peer to `unit 7 / combat / health` with both values and refuses a forged order at the host; `integration.networking_lockstep` holds the protocol over a toy simulation — the lobby and its refusals, the match at its tick rate (a minute in 59.5 to 62 s), every submitted command run, the turn delay following the round trip, the descent against `determinism::localise()`, the host as the diverged minority, drops, a rejoin, the AI seat, the pause, a host that leaves, malformed input; `integration.rts_api_online` plays two processes over the loopback. Proved red by mutation (`openspec/changes/add-online-rts-lockstep/evidence/falsification.txt`)."
+
+[[coverage]]
+row = "native-abi"
+requirement = "Online lockstep through the ABI"
+evidence = "test:unit.abi"
+case = "net match: what a person asks for is a frame's, never a fixed step's"
+note = "ABI 1.20 (`add-online-rts-lockstep`): `net_match_*` over `cy::abi::game::NetMatchBackend`. `test_game_net_match.cpp` holds UNAVAILABLE offline, the phase rule, `struct_size` both ways and every entry's routing; `test_layout.cpp` the 1.19 layouts; `integration.game_backend_net_lockstep`'s 'ABI 1.20 reads the match through the bound backend' the real backend over a running match and 'units are dealt to their slots and another slot's order refused' `lockstep_order`'s PERMISSION_DENIED; CyberdyneKit's `NetMatchTests` the Swift face, `status` nil offline. samples/13-rts-api plays online through it (`integration.rts_api_online`)."
+

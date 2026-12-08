@@ -471,6 +471,15 @@ host; `Network.input(of:)`, what the host applied for a player; `Network.send` a
 through `FakeEngine`; `samples/15-first-person`'s `Online.swift` plays a deathmatch with it.
 [The guide](../../docs/guides/online-play.md).
 
+## Online lockstep (ABI 1.20)
+
+`NetMatch` is the online match a host runs or joined (`--host`, `--join` in samples/13-rts-api):
+`status` (nil offline), `slots()`, `setReady`, `start`, `pause`, `desync` (nil while the peers
+agree), `owner(of:)` and `leave`. A game gives its orders as offline, with `Lockstep.order`. Online
+the engine sends each order to the host, every peer runs it a turn delay later, and an order for
+another slot's unit throws `.permissionDenied`. `NetMatchTests` covers the facade over
+`FakeEngine`; [the guide](../../docs/guides/online-rts.md) has the rest.
+
 ## What is thinner than `swift-scripting` asks for
 
 Recorded here rather than only in a report, because these are the places a reader will look:

@@ -97,7 +97,7 @@ indicator of size, not of effort: `denoising` has 6 requirements and is harder t
 | [`project-and-plugins`](../../openspec/specs/project-and-plugins/spec.md) | 11 | S | W |  |  |  |  |  |  |  |  |  |  |  |  |  | **C** |  |  |  |  |  |  | M11.b |
 | [`build-and-packaging`](../../openspec/specs/build-and-packaging/spec.md) | 19 |  |  |  |  |  |  |  | W |  |  |  |  |  |  |  |  |  | **C** |  |  |  |  | M11.d |
 | **7 — Systems and process** |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |
-| [`networking-and-replication`](../../openspec/specs/networking-and-replication/spec.md) | 26 |  |  |  |  |  |  |  |  |  |  |  |  | W |  | **C** |  |  |  |  |  |  |  | M11.a |
+| [`networking-and-replication`](../../openspec/specs/networking-and-replication/spec.md) | 27 |  |  |  |  |  |  |  |  |  |  |  |  | W |  | **C** |  |  |  |  |  |  |  | M11.a |
 | [`xr-support`](../../openspec/specs/xr-support/spec.md) | 8 |  |  |  | ◇ |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | **C** | M13 |
 | [`build-system-and-platforms`](../../openspec/specs/build-system-and-platforms/spec.md) | 13 | S |  |  |  | W |  |  |  |  |  |  |  |  |  |  |  |  |  |  | **C** |  |  | M11.e |
 | [`developer-workflow-and-just`](../../openspec/specs/developer-workflow-and-just/spec.md) | 17 | S |  |  |  |  |  |  | W |  |  |  |  |  |  |  |  |  | **C** |  |  |  |  | M11.d |
