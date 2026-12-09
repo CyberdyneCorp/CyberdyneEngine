@@ -470,6 +470,8 @@ Status CharacterController::restore(const Transform& transform, Vec3 velocity,
     state_.velocity = velocity;
     state_.ground = ground;
     state_.platform_velocity = Vec3{};
+    carried_velocity_ = Vec3{};
+    inherited_vertical_ = 0.0f;
     had_ground_ = false;
     if (!body_.is_null()) {
         return server_->set_body_transform(body_, transform, TeleportMode::Teleport);

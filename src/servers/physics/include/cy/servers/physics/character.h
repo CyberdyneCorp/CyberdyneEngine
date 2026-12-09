@@ -196,8 +196,9 @@ public:
     /// Put the controller back in a state it reported — a client reconciling its prediction with
     /// the server's. Unlike `teleport`, which lands a character in the air at rest, this keeps
     /// the velocity and the ground the state names, so the next `move()` from here is the move the
-    /// server made from the same state. The platform's carry is dropped: it is re-measured from
-    /// the ground body on the next step.
+    /// server made from the same state. Every platform carry is dropped, as `teleport` drops it:
+    /// the ground's velocity is re-measured from the ground body on the next step, and what a
+    /// platform the character left was still lending it is not part of a reported state.
     [[nodiscard]] Status restore(const Transform& transform, Vec3 velocity,
                                  GroundState ground) noexcept;
 

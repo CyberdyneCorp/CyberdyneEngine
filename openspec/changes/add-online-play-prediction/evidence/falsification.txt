@@ -113,3 +113,13 @@ note:   found in CI, not by design: the debug profile's unit.editor_bridge faile
         descriptor some other part of the process had opened in the meantime, and the case after
         it lost its editor socket. The fix is Session::close_editor(), which closes once and
         forgets the number.
+
+## m15-restore-keeps-carry: CharacterController::restore() leaves the velocity a platform the character left is still lending it (the code before this fix, on the base that added that carry)
+file:   src/servers/physics/src/character.cpp
+suite:  cy_test_integration_physics_behaviour -tc=*restore drops*
+result: RED
+  src/servers/physics/tests/test_character.cpp:413: ERROR: CHECK_EQ( rider.state().transform.translation.x, fresh.state().transform.translation.x ) is NOT correct!
+    values: CHECK_EQ( 10.0167, 10 )
+  [doctest] test cases:  1 |  0 passed | 1 failed | 24 skipped
+note:   main gained carried_velocity_ / inherited_vertical_ (#162) while this change was open; teleport
+        resets them and restore did not, so a reconciled client could step differently from the server.

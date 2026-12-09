@@ -368,3 +368,47 @@ CY_TEST_CASE("a teleport moves the character and clears its velocity") {
     CY_CHECK_EQ(character.state().velocity.y, 0.0f);
     CY_CHECK_EQ(character.state().ground, GroundState::InAir);
 }
+
+CY_TEST_CASE("a restore drops the velocity a platform left behind") {
+    // `restore()` is how a client puts its predicted character back in the server's reported
+    // state, and the next `move()` must be the move the server made from that state. The report
+    // names the transform, the velocity and the ground — not what a platform the character left
+    // is still carrying — so a restore drops that carry, as `teleport` does. A character that left
+    // a moving platform and is then restored must fall exactly as a fresh one restored to the same
+    // state does.
+    const Fixture fixture;
+    const BodyHandle platform =
+        fixture.body(fixture.box(Vec3{3.0f, 0.5f, 3.0f}), MotionType::Kinematic, Vec3{0, -0.5f, 0});
+    CY_REQUIRE(
+        fixture.server->set_body_velocity(platform, Vec3{1.0f, 0.0f, 0.0f}, Vec3{}).has_value());
+    CharacterDescription description;
+    description.start = Transform::from_translation(Vec3{0.0f, 0.9f, 0.0f});
+    description.inherit_platform_velocity = InheritedVelocity::HorizontalOnly;
+    CharacterController rider(*fixture.server, fixture.world);
+    CY_REQUIRE(rider.create(description).has_value());
+    for (u32 index = 0; index < 30; ++index) {
+        CY_REQUIRE(fixture.step(index).has_value());
+        CY_REQUIRE(rider.move(kStep, CharacterInput{}).has_value());
+    }
+    CY_REQUIRE(fixture.server->destroy_body(platform).has_value());
+    CY_REQUIRE(fixture.step(30).has_value());
+    CY_REQUIRE(rider.move(kStep, CharacterInput{}).has_value());
+    CY_REQUIRE_EQ(rider.state().ground, GroundState::InAir);
+    CY_REQUIRE(rider.state().velocity.x > 0.5f);  // carrying the platform's velocity
+
+    const Transform reported = Transform::from_translation(Vec3{10.0f, 5.0f, 0.0f});
+    const Vec3 velocity{0.0f, -1.0f, 0.0f};
+    CY_REQUIRE(rider.restore(reported, velocity, GroundState::InAir).has_value());
+
+    const Fixture elsewhere;
+    CharacterController fresh(*elsewhere.server, elsewhere.world);
+    CY_REQUIRE(fresh.create(description).has_value());
+    CY_REQUIRE(fresh.restore(reported, velocity, GroundState::InAir).has_value());
+
+    CY_REQUIRE(fixture.step(31).has_value());
+    CY_REQUIRE(elsewhere.step(31).has_value());
+    CY_REQUIRE(rider.move(kStep, CharacterInput{}).has_value());
+    CY_REQUIRE(fresh.move(kStep, CharacterInput{}).has_value());
+    CY_CHECK_EQ(rider.state().velocity.x, fresh.state().velocity.x);
+    CY_CHECK_EQ(rider.state().transform.translation.x, fresh.state().transform.translation.x);
+}
