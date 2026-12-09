@@ -1,0 +1,298 @@
+Mutations that turn the rendering-architecture, rendering-forward-clustered,
+rendering-lighting-and-shadows and rendering-geometry-and-resources mapped cases red,
+Development profile, Linux, NVIDIA RTX 5060 (Vulkan). Each was applied, its shaders
+regenerated where it is shader source, its test target rebuilt, the named case run
+alone, and every touched file restored and md5-verified.
+
+== ra01_every_chunk_reextracted: src/rendering/scene/src/extract.cpp
+   requirement: Simulation-to-render snapshot
+   case: a static crowd is skipped whole and only the chunks that changed are re-read
+<      const bool filter = extracted_once_;
+>      const bool filter = false;
+KILLED    src/rendering/scene/tests/test_extract.cpp:194: ERROR: CHECK_EQ( fixture.published().changed.size(), 0U ) is NOT correct!
+          src/rendering/scene/tests/test_extract.cpp:195: ERROR: CHECK_EQ( fixture.extractor.statistics().examined, 0U ) is NOT correct!
+          src/rendering/scene/tests/test_extract.cpp:196: ERROR: CHECK_GT( fixture.extractor.statistics().chunks_skipped, 0U ) is NOT correct!
+          src/rendering/scene/tests/test_extract.cpp:197: ERROR: CHECK_EQ( fixture.extractor.statistics().chunks_visited, 0U ) is NOT correct!
+RESTORED md5 ok
+
+== ra02_each_view_prepares_again: src/servers/render/src/server.cpp
+   requirement: Frame structure
+   case: two views of one scene draw from one prepared instance set, not one each
+<          ++stats.instances_visible;
+>          ++stats.instances_visible;
+>          (void)const_cast<Scene*>(target)->gpu.mark_dirty(InstanceRange{slot, 1U});
+KILLED    src/servers/render/tests/test_server.cpp:475: ERROR: CHECK_EQ( after.dirty_slots, 0U ) is NOT correct!
+          src/servers/render/tests/test_server.cpp:476: ERROR: CHECK( scene->gpu.dirty_ranges().empty() ) is NOT correct!
+          [doctest] test cases:  1 |  0 passed | 1 failed | 124 skipped
+RESTORED md5 ok
+
+== ra03_no_stable_tie_break: src/servers/render/src/sort.cpp
+   requirement: Deterministic submission order
+   case: the sorted order does not depend on the order the draws were published in
+<      if (a.stable_id != b.stable_id) {
+<          return a.stable_id < b.stable_id;
+<      }
+KILLED    src/servers/render/tests/test_sort.cpp:112: ERROR: CHECK_EQ( forward[index].stable_id, backward[index].stable_id ) is NOT correct!
+          src/servers/render/tests/test_sort.cpp:112: ERROR: CHECK_EQ( forward[index].stable_id, backward[index].stable_id ) is NOT correct!
+          src/servers/render/tests/test_sort.cpp:112: ERROR: CHECK_EQ( forward[index].stable_id, backward[index].stable_id ) is NOT correct!
+          src/servers/render/tests/test_sort.cpp:112: ERROR: CHECK_EQ( forward[index].stable_id, backward[index].stable_id ) is NOT correct!
+RESTORED md5 ok
+
+== fc01_linear_slices: src/rendering/forward/src/cluster.cpp
+   requirement: Cluster grid
+   case: depth slices are exponential: thin near the camera, thick far away
+<      const f32 slice = (std::log2(depth) * grid.slice_scale) + grid.slice_bias;
+>      const f32 slice = (depth - grid.near_plane) * static_cast<f32>(grid.dimensions[2]) /
+>                        (grid.far_plane - grid.near_plane);
+KILLED    src/rendering/forward/tests/test_cluster.cpp:93: ERROR: CHECK_EQ( cy::rendering::cluster_slice_of(grid, 5.0F), 1U ) is NOT correct!
+          src/rendering/forward/tests/test_cluster.cpp:94: ERROR: CHECK_EQ( cy::rendering::cluster_slice_of(grid, 20.0F), 2U ) is NOT correct!
+          src/rendering/forward/tests/test_cluster.cpp:95: ERROR: CHECK_EQ( cy::rendering::cluster_slice_of(grid, 50.0F), 3U ) is NOT correct!
+          [doctest] test cases:  1 | 0 passed | 1 failed | 57 skipped
+RESTORED md5 ok
+
+== fc02_radix_ignores_the_top_of_the_key: src/rendering/forward/src/draw_list.cpp
+   requirement: Draw sorting
+   case: sorting groups the draws it promises to group
+<  constexpr u32 kRadixDigits = 20;
+>  constexpr u32 kRadixDigits = 16;
+KILLED    src/rendering/forward/tests/test_draw_list.cpp:169: ERROR: CHECK( sorted.grouped() ) is NOT correct!
+          src/rendering/forward/tests/test_draw_list.cpp:172: ERROR: CHECK_EQ( sorted.pipeline_runs, 4U ) is NOT correct!
+          src/rendering/forward/tests/test_draw_list.cpp:173: ERROR: CHECK_LT( sorted.pipeline_runs, unsorted.pipeline_runs ) is NOT correct!
+          [doctest] test cases: 1 | 0 passed | 1 failed | 57 skipped
+RESTORED md5 ok
+
+== fc03_new_instance_previous_is_identity: src/servers/render/src/server.cpp
+   requirement: Instance data
+   case: an instance created away from the origin starts with zero velocity
+<          write_previous_transform(gpu, desc.transform);
+>          write_previous_transform(gpu, Transform{});
+KILLED    src/servers/render/tests/test_server.cpp:259: ERROR: CHECK_EQ( gpu.previous_transform[index], gpu.transform[index] ) is NOT correct!
+          src/servers/render/tests/test_server.cpp:259: ERROR: CHECK_EQ( gpu.previous_transform[index], gpu.transform[index] ) is NOT correct!
+          src/servers/render/tests/test_server.cpp:259: ERROR: CHECK_EQ( gpu.previous_transform[index], gpu.transform[index] ) is NOT correct!
+          src/servers/render/tests/test_server.cpp:259: ERROR: CHECK_EQ( gpu.previous_transform[index], gpu.transform[index] ) is NOT correct!
+RESTORED md5 ok
+
+== fc04_sky_after_transparency: src/rendering/forward/src/frame.cpp
+   requirement: Pass order
+   case: a plain frame declares the specification's stages, in its order
+<      if (features.sky) {
+<          stage(FramePassKind::Sky, "sky", declare_sky(graph, state));
+<      }
+<      // 7.
+>      // 7.
+<          stage(FramePassKind::Transparent, "transparent", declare_transparent(graph, state));
+<      }
+<      state.current_color = state.shading_target;
+>          stage(FramePassKind::Transparent, "transparent", declare_transparent(graph, state));
+>      }
+>      if (features.sky) {
+>          stage(FramePassKind::Sky, "sky", declare_sky(graph, state));
+>      }
+>      state.current_color = state.shading_target;
+KILLED    src/rendering/forward/tests/test_frame.cpp:135: ERROR: CHECK_LT( position_of(frame, FramePassKind::Sky), position_of(frame, FramePassKind::Transparent) ) is NOT correct!
+          [doctest] test cases:  1 |  0 passed | 1 failed | 57 skipped
+RESTORED md5 ok
+
+== ls01_exposure_not_exponential: src/rendering/lighting/src/units.cpp
+   requirement: Physical light units
+   case: a physically-configured scene exposes without per-light tuning
+<      return 1.0F / (1.2F * std::exp2(exposure_value));
+>      return 1.0F / (1.2F * exposure_value);
+KILLED    src/rendering/lighting/tests/test_units.cpp:113: ERROR: CHECK_LT( exposed, 0.5F ) is NOT correct!
+          [doctest] test cases: 1 | 0 passed | 1 failed | 62 skipped
+RESTORED md5 ok
+
+== ls02_polygon_integral_scaled: src/rendering/lighting/src/area.cpp
+   requirement: Area light evaluation
+   case: area reference: the diffuse term matches the numeric integral to within 2%
+<          sum += edge_integral(working[index], working[(index + 1U) % clipped]);
+<      }
+<      return sum / (2.0F * math::kPi);
+>          sum += edge_integral(working[index], working[(index + 1U) % clipped]);
+>      }
+>      return sum * 1.05F / (2.0F * math::kPi);
+KILLED    src/rendering/lighting/tests/test_reference.cpp:170: ERROR: CHECK_LT( worst, 0.02F ) is NOT correct!
+          [doctest] test cases: 1 | 0 passed | 1 failed | 6 skipped
+RESTORED md5 ok
+
+== ls03_shortfall_uncounted: src/rendering/lighting/src/shadow_atlas.cpp
+   requirement: Shadow atlas allocation
+   case: an oversubscribed atlas reports the shortfall instead of corrupting a tile
+<              ++stats_.shortfall;
+<              return fail(
+>              return fail(
+KILLED    src/rendering/lighting/tests/test_shadows.cpp:131: ERROR: CHECK_EQ( atlas.statistics().shortfall, 1U ) is NOT correct!
+          [doctest] test cases: 1 | 0 passed | 1 failed | 62 skipped
+RESTORED md5 ok
+
+== ls04_splits_uniform_only: src/rendering/lighting/src/cascades.cpp
+   requirement: Directional shadow cascades
+   case: cascade splits blend the logarithmic and uniform distributions
+<          out[index] = (blend * logarithmic) + ((1.0F - blend) * uniform);
+>          out[index] = uniform + (0.0F * logarithmic * blend);
+KILLED    src/rendering/lighting/tests/test_shadows.cpp:196: ERROR: CHECK( (logarithmic[0]) == ::cy::test::within(std::pow(100.0F, 0.25F), 1e-3F) ) is NOT correct!
+          src/rendering/lighting/tests/test_shadows.cpp:201: ERROR: CHECK_LT( logarithmic[0], uniform[0] ) is NOT correct!
+          [doctest] test cases: 1 | 0 passed | 1 failed | 62 skipped
+RESTORED md5 ok
+
+== ls05_channels_ignored_at_assignment: src/rendering/lighting/src/channels.cpp
+   requirement: Light channels
+   case: channels: a character-only key light is not assigned to world geometry
+<          for (u32 index = 0; index < candidate_count; ++index) {
+<              if (!channels_intersect(candidate_channels[index], receiver_channels)) {
+<                  continue;
+<              }
+<              bool already = false;
+>          for (u32 index = 0; index < candidate_count; ++index) {
+>              bool already = false;
+KILLED    src/rendering/lighting/tests/test_many_light.cpp:57: ERROR: CHECK_EQ( on_world.assigned, 2U ) is NOT correct!
+          src/rendering/lighting/tests/test_many_light.cpp:61: ERROR: CHECK_NE( assigned[0], 0U ) is NOT correct!
+          src/rendering/lighting/tests/test_many_light.cpp:66: ERROR: CHECK_EQ( on_character.assigned, 2U ) is NOT correct!
+          [doctest] test cases: 1 | 0 passed | 1 failed | 62 skipped
+RESTORED md5 ok
+
+== ls06_bound_drops_unreported: src/rendering/lighting/src/channels.cpp
+   requirement: Light culling and limits
+   case: channels: the bound drops the same lights twice, and says which reason
+<      stats.rejected_by_bound = eligible > stats.assigned ? eligible - stats.assigned : 0U;
+>      stats.rejected_by_bound = 0U * eligible;
+KILLED    src/rendering/lighting/tests/test_many_light.cpp:90: ERROR: CHECK_EQ( stats.rejected_by_bound, 2U ) is NOT correct!
+          [doctest] test cases: 1 | 0 passed | 1 failed | 62 skipped
+RESTORED md5 ok
+
+== ls07_every_page_on_face_zero: src/rendering/shadows/src/address_space.cpp
+   requirement: Point and spot shadow projection
+   case: a point light's caster lands on its own cube face, and no other face is asked for
+<                  page.face = first_face;
+>                  page.face = 0U * first_face;
+KILLED    src/rendering/shadows/tests/test_address_space.cpp:224: ERROR: CHECK_NE( static_cast<cy::u32>(east_face), static_cast<cy::u32>(west_face) ) is NOT correct!
+          src/rendering/shadows/tests/test_address_space.cpp:225: ERROR: CHECK_EQ( east_mask & west_mask, 0U ) is NOT correct!
+          src/rendering/shadows/tests/test_address_space.cpp:241: ERROR: CHECK_EQ( all_faces, 0x3FU ) is NOT correct!
+          [doctest] test cases:  1 |  0 passed | 1 failed | 31 skipped
+RESTORED md5 ok
+
+== ls08_cookie_scroll_unwrapped: src/rendering/lighting/src/light_functions.cpp
+   requirement: Light functions and cookies
+   case: cookies: a directional cloud cookie is the same at any altitude and costs no shadow
+<      projection.scroll_uv =
+<          Vec2{wrap_unit(projection.scroll_uv.x), wrap_unit(projection.scroll_uv.y)};
+KILLED    src/rendering/lighting/tests/test_cookie_scroll.cpp:57: ERROR: CHECK_LT( clouds.scroll_uv.x, 1.0F ) is NOT correct!
+          src/rendering/lighting/tests/test_cookie_scroll.cpp:59: ERROR: CHECK_LT( clouds.scroll_uv.y, 1.0F ) is NOT correct!
+          [doctest] test cases: 1 | 0 passed | 1 failed | 6 skipped
+RESTORED md5 ok
+
+== ls09_area_specular_half_vector_is_the_normal: src/rendering/shaders/cy/light.slang
+   requirement: Area lights are lights the frame carries
+   case: (b) every lit floor pixel is the host's area shading, diffuse and specular
+<      let half = unitOr(view + polygon.direction, normal);
+>      let half = normal;
+KILLED    src/rendering/lights_gpu/tests/test_area_lights_device.cpp:305: ERROR: CHECK_EQ( agreement.outside, 0U ) is NOT correct!
+          [doctest] test cases: 1 | 0 passed | 1 failed | 4 skipped
+RESTORED md5 ok
+
+== ls10_static_light_drawn: src/rendering/assembly/src/frame_assembly.cpp
+   requirement: Light mobility reaches the frame
+   case: (d) a static light costs the frame nothing; stationary and movable are the frame's
+<          if (light.mobility == render::LightMobility::Static) {
+>          if (false) {
+KILLED    src/rendering/lights_gpu/tests/test_area_lights_device.cpp:361: ERROR: CHECK_EQ( room.run.report.static_lights, is_static ? 1U : 0U ) is NOT correct!
+          src/rendering/lights_gpu/tests/test_area_lights_device.cpp:365: ERROR: CHECK_EQ( room.run.uploaded[0].kind == rendering::kGpuLightBaked, is_static ) is NOT corr
+          src/rendering/lights_gpu/tests/test_area_lights_device.cpp:366: ERROR: CHECK_EQ( room.run.report.clusters.elements, is_static ? 0U : 1U ) is NOT correct!
+          src/rendering/lights_gpu/tests/test_area_lights_device.cpp:368: ERROR: CHECK_EQ( differing, 0U ) is NOT correct!
+RESTORED md5 ok
+
+== ls11_device_sphere_halved: src/rendering/lights_gpu/shaders/light_assignment.slang
+   requirement: Cluster lists are assigned on the device
+   case: (a) the device's lists are the host's, less the lights that miss the tile
+<              gSphere[thread.x] = float4(element.viewPosition, element.radius);
+>              gSphere[thread.x] = float4(element.viewPosition, element.radius * 0.5);
+KILLED    src/rendering/lights_gpu/tests/test_many_lights_device.cpp:282: ERROR: CHECK_EQ( missing_but_reaching, 0U ) is NOT correct!
+          src/rendering/lights_gpu/tests/test_many_lights_device.cpp:297: ERROR: CHECK_EQ( differing, 0U ) is NOT correct!
+          src/rendering/lights_gpu/tests/test_many_lights_device.cpp:298: ERROR: CHECK_EQ( hdr_differing, 0U ) is NOT correct!
+          [doctest] test cases:  1 |  0 passed | 1 failed | 10 skipped
+RESTORED md5 ok
+
+== ls12_candidate_pdf_ignored: src/rendering/lights_gpu/shaders/many_lights.slang
+   requirement: The stochastic many-light path is a device frame
+   case: (d) the stochastic estimate is unbiased against a sum over every light
+<      let weight = target / sourcePdf;
+>      let weight = target;
+KILLED    src/rendering/lights_gpu/tests/test_many_lights_device.cpp:500: ERROR: CHECK_LT( std::fabs(bias.relative), 0.01 ) is NOT correct!
+          [doctest] test cases: 1 | 0 passed | 1 failed | 10 skipped
+RESTORED md5 ok
+
+== ls13_transient_fade_linear: src/rendering/lighting/src/transient_lights.cpp
+   requirement: Lights a game spawns for a moment
+   case: transient lights: a flash fades over its life and is freed when it ends
+<      return remaining * remaining;
+<  }
+>      return remaining;
+>  }
+KILLED    src/rendering/lighting/tests/test_transient_lights.cpp:68: ERROR: CHECK( (frame[0].intensity) == ::cy::test::within(250.0F, 1e-2F) ) is NOT correct!
+          [doctest] test cases:  1 |  0 passed | 1 failed | 62 skipped
+RESTORED md5 ok
+
+== rg01_always_quantise: src/servers/render/src/mesh.cpp
+   requirement: Vertex compression
+   case: a very large mesh is not quantised, and the number says why
+<      return position_quantisation_error(bounds) <= tolerance_world_units;
+>      return position_quantisation_error(bounds) <= tolerance_world_units * 1.0e6F;
+KILLED    src/servers/render/tests/test_mesh.cpp:111: ERROR: CHECK_FALSE( should_quantise_positions(huge) ) is NOT correct!
+          src/servers/render/tests/test_mesh.cpp:118: ERROR: CHECK_FALSE( should_quantise_positions(tile) ) is NOT correct!
+          [doctest] test cases: 1 | 0 passed | 1 failed | 124 skipped
+RESTORED md5 ok
+
+== rg02_mesh_not_compared: src/servers/render/src/mesh.cpp
+   requirement: Instancing
+   case: adjacent draws sharing pipeline, material and mesh merge into one instanced batch
+<          return a.pipeline == b.pipeline && a.material == b.material && a.mesh == b.mesh &&
+>          return a.pipeline == b.pipeline && a.material == b.material &&
+KILLED    src/servers/render/tests/test_sort.cpp:148: ERROR: CHECK_EQ( *count, 2U ) is NOT correct!
+          src/servers/render/tests/test_sort.cpp:149: ERROR: CHECK_EQ( batches[0].draw_count, 20U ) is NOT correct!
+          src/servers/render/tests/test_sort.cpp:131: FATAL ERROR: test case CRASHED: SIGABRT - Abort (abnormal termination) signal
+          [doctest] test cases:  1 |  0 passed | 1 failed | 124 skipped
+RESTORED md5 ok
+
+== rg03_shadow_pass_draws_bind_pose: src/rendering/pipeline/src/frame_recorder.cpp
+   requirement: Skinning
+   case: (c) the shadow pass draws the skinned limb into the directional map
+<          if (draw.skinned()) {
+>          if (draw.skinned() && pipeline != FramePipelineKind::Shadow) {
+KILLED    src/rendering/skinning/tests/test_skinned_frame.cpp:897: ERROR: CHECK_EQ( bent.scene().recorded().skinned_draws, 3U ) is NOT correct!
+          src/rendering/skinning/tests/test_skinned_frame.cpp:908: ERROR: CHECK_GT( changed, 20U ) is NOT correct!
+          src/rendering/skinning/tests/test_skinned_frame.cpp:743: ERROR: CHECK_EQ( comparison.differing_off_edge, 0U ) is NOT correct!
+          [doctest] test cases:  1 |  0 passed | 1 failed | 6 skipped
+RESTORED md5 ok
+
+== rg04_negative_weight_inactive: src/servers/render/geometry/src/skinning.cpp
+   requirement: Blend shapes
+   case: blend shapes: only the active shapes' deltas are read
+<          if (magnitude <= threshold) {
+<              continue;
+>          if (weights_[shape] <= threshold + (0.0F * magnitude)) {
+>              continue;
+KILLED    src/servers/render/geometry/tests/test_skinning.cpp:208: ERROR: CHECK( shapes.active(1.0e-4F, cy::Span<u32>(active, 64)) == 6 ) is NOT correct!
+          [doctest] test cases:  1 |  0 passed | 1 failed | 34 skipped
+RESTORED md5 ok
+
+== rg05_ring_never_advances: src/servers/render/geometry/src/resources.cpp
+   requirement: Procedural and dynamic geometry
+   case: geometry ring: each frame writes its own slice, and the peak is remembered
+<      slice_ = frames_ == 0 ? 0 : static_cast<u32>(frame % frames_);
+>      slice_ = 0U * static_cast<u32>(frame);
+KILLED    src/servers/render/geometry/tests/test_resources.cpp:223: ERROR: CHECK( second.value() == 1000 ) is NOT correct!
+          src/servers/render/geometry/tests/test_resources.cpp:227: ERROR: CHECK( third.value() == 2000 ) is NOT correct!
+          [doctest] test cases:  1 | 0 passed | 1 failed | 34 skipped
+RESTORED md5 ok
+
+== rg06_released_without_waiting: src/servers/render/geometry/src/resources.cpp
+   requirement: Resource residency and lifetime
+   case: ledger: a resource is released only after the frames in flight complete
+<          if (entry.released_frame + frames_in_flight_ > completed_frame) {
+>          if (entry.released_frame > completed_frame) {
+KILLED    src/servers/render/geometry/tests/test_resources.cpp:35: ERROR: CHECK( ledger.retire(101) == 0 ) is NOT correct!
+          src/servers/render/geometry/tests/test_resources.cpp:36: ERROR: CHECK( ledger.live(id.value()) ) is NOT correct!
+          src/servers/render/geometry/tests/test_resources.cpp:39: ERROR: CHECK( ledger.retire(102) == 4096 ) is NOT correct!
+          [doctest] test cases:  1 |  0 passed | 1 failed | 34 skipped
+RESTORED md5 ok
+

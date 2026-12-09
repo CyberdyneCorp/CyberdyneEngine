@@ -86,6 +86,14 @@ CY_TEST_CASE("depth slices are exponential: thin near the camera, thick far away
     CY_CHECK_EQ(cy::rendering::cluster_slice_of(grid, 0.001F), 0U);
     CY_CHECK_EQ(cy::rendering::cluster_slice_of(grid, 1e9F), 3U);
 
+    // Inside the range, the slice is the formula's and not a linear split of [near, far]: with
+    // near 1, far 100 and four slices the boundaries are 1, 3.16, 10, 31.6 and 100, so these four
+    // depths land one per slice. A linear mapping puts the first three in slice 0.
+    CY_CHECK_EQ(cy::rendering::cluster_slice_of(grid, 2.0F), 0U);
+    CY_CHECK_EQ(cy::rendering::cluster_slice_of(grid, 5.0F), 1U);
+    CY_CHECK_EQ(cy::rendering::cluster_slice_of(grid, 20.0F), 2U);
+    CY_CHECK_EQ(cy::rendering::cluster_slice_of(grid, 50.0F), 3U);
+
     // The thickness test: the depth range of slice 0 is far smaller than that of the last slice.
     cy::f32 boundaries[5] = {};
     for (cy::u32 slice = 0; slice < 5; ++slice) {
