@@ -469,6 +469,11 @@ what makes 6.1 mandatory rather than advisory.
       a mutation in `evidence/falsification.txt` (shader mutations regenerate SPIR-V and run on a
       device). Every mapping whose case observed only part of its requirement is now `exempt:m11e`
       with its re-entry case: 13, 7, 5 and 5 exemptions. All four stay **Working**
+      **SWEPT, change `sweep-rendering-post-temporal`**: `temporal-rendering` and
+      `rendering-post-processing`, 25 requirements. The 14 kept mappings are each killed by a
+      mutation in `evidence/falsification.txt`. One temporal framework, post volumes, quality
+      scaling, ambient occlusion, volumetric fog and depth of field are `exempt:m11e`, each with
+      its re-entry case: 3 and 8 exemptions. Both stay **Working**
 - [ ] 6.3 **A second demotion of one row is a finding about the plan, not about the schedule.** M10's
       `design.md` §4 wrote that rule down in advance and `save-and-persistence` is what it caught. Any
       row reaching this rung having been demoted twice is re-scoped through a change against its own
