@@ -1,0 +1,41 @@
+Mutations of fix-announce-flag-exclusion-test. Each was applied to
+editor/crates/cy-editor-viewport-transport/src/announce.rs, the crate's lib tests were rebuilt
+(Linux x86_64, rustc 1.95, debug profile), each case was run on its own N times, and the file was
+restored and checked against its md5 before the next mutation.
+
+  E  the_two_flags_never_let_both_sides_proceed_on_one_slot           (every interleaving)
+  T  the_two_flags_hold_between_two_threads_started_together          (two threads, 20,000 rounds)
+
+M1  editor_may_read returns true: the editor skips its second look
+      E  red 20 of 20   "schedule [...]: the runtime is writing slot 2 while the editor is reading it"
+      T  red 20 of 20   rounds in which both sides proceeded: 9056 (first run)
+
+M2  runtime_may_write returns true: the runtime skips its second look
+      E  red 20 of 20   the same message
+      T  red 20 of 20   rounds in which both sides proceeded: 7125 (first run)
+
+M3  set_held and set_writing store with Release instead of SeqCst (loads stay SeqCst)
+      E  green 20 of 20 (expected: one thread runs every schedule sequentially consistent)
+      T  red 20 of 20, then red 50 of 50 in a second batch
+         x86 lets a load pass an earlier release store, which is the store-buffering outcome
+         that SeqCst rules out.
+
+M4  every flag access Relaxed
+      E  green 20 of 20
+      T  red 20 of 20   rounds in which both sides proceeded: 1246 (first run)
+
+The case this change replaces, at origin/main, built and run 20 times each:
+      unchanged                       green 20 of 20
+      with M3 applied                 green 20 of 20   (it never compared the two sides)
+  M1 and M2 cannot reach it at all: it re-implemented both sides inline and never called the
+  publisher's or the session's decision.
+
+The current code (announce.rs md5 5a63ad36...), both cases, 200 runs each way (24-core host, other builds running):
+      one after another                      200 runs, 0 failed,   2 s
+      eight at a time                        200 runs, 0 failed,   under 1 s
+      both threads pinned to one core        200 runs, 0 failed, 336 s
+        (taskset -c 5: every round needs a preemption, the condition #170 failed under)
+
+Commands: the harness is mutate.sh <name> <old text> <new text> <runs>. It applies the
+mutation with a literal replace, runs `cargo test --no-run`, and then runs
+`<test binary> --exact announce::tests::<case>` N times.

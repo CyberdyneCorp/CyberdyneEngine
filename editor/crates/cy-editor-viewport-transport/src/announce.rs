@@ -280,6 +280,25 @@ impl AnnouncementPage {
         let value = unsafe { (*self.state).writing.load(Ordering::SeqCst) };
         (value > 0).then(|| u32::try_from(value - 1).unwrap_or(u32::MAX))
     }
+
+    /// The runtime's second look: having declared `slot` with [`AnnouncementPage::set_writing`],
+    /// may it write there? No when the editor's claim names that slot.
+    ///
+    /// One half of the two-flag reservation; [`AnnouncementPage::editor_may_read`] is the other.
+    /// Both halves live here so that the publisher, the session and the test that proves the two
+    /// never both proceed all run the same decision.
+    #[must_use]
+    pub fn runtime_may_write(&self, slot: u32) -> bool {
+        !crate::ring::claim_names(self.held(), slot as usize)
+    }
+
+    /// The editor's second look: having published a claim on `slot` with
+    /// [`AnnouncementPage::set_held`], may it read there? No when the runtime has declared that
+    /// it is writing into that slot.
+    #[must_use]
+    pub fn editor_may_read(&self, slot: u32) -> bool {
+        self.writing() != Some(slot)
+    }
 }
 
 impl Drop for AnnouncementPage {
@@ -384,45 +403,273 @@ mod tests {
         assert!(seen > 0, "the reader saw at least one frame");
     }
 
+    /// One side of the two-flag reservation, advanced one shared-memory step at a time.
+    ///
+    /// Each step calls the real page, and the two decisions are the real
+    /// [`AnnouncementPage::runtime_may_write`] and [`AnnouncementPage::editor_may_read`], so a
+    /// schedule of steps is an interleaving of the protocol the publisher and the session run.
+    /// A side that backs off lowers its flag in the same step as its look: the earliest it could,
+    /// which is the schedule least favourable to exclusion.
+    struct Party<'a> {
+        page: &'a AnnouncementPage,
+        runtime: bool,
+        slot: u32,
+        next_step: u8,
+        inside: bool,
+        proceeded: bool,
+    }
+
+    impl<'a> Party<'a> {
+        /// The steps a party that proceeds takes: raise its flag, look at the other's, leave.
+        const STEPS: u8 = 3;
+
+        fn new(page: &'a AnnouncementPage, runtime: bool, slot: u32) -> Self {
+            Self {
+                page,
+                runtime,
+                slot,
+                next_step: 0,
+                inside: false,
+                proceeded: false,
+            }
+        }
+
+        fn finished(&self) -> bool {
+            self.next_step >= Self::STEPS
+        }
+
+        fn raise(&self) {
+            if self.runtime {
+                self.page.set_writing(Some(self.slot));
+            } else {
+                self.page.set_held(held_pack(7, self.slot));
+            }
+        }
+
+        fn lower(&self) {
+            if self.runtime {
+                self.page.set_writing(None);
+            } else {
+                self.page.set_held(0);
+            }
+        }
+
+        fn may_proceed(&self) -> bool {
+            if self.runtime {
+                self.page.runtime_may_write(self.slot)
+            } else {
+                self.page.editor_may_read(self.slot)
+            }
+        }
+
+        /// Take the next step. A party that backs off lowers its flag and is finished.
+        fn step(&mut self) {
+            match self.next_step {
+                0 => self.raise(),
+                1 if self.may_proceed() => {
+                    self.inside = true;
+                    self.proceeded = true;
+                }
+                1 => {
+                    self.lower();
+                    self.next_step = Self::STEPS;
+                    return;
+                }
+                _ => {
+                    self.inside = false;
+                    self.lower();
+                }
+            }
+            self.next_step += 1;
+        }
+    }
+
+    /// Every interleaving of two parties of [`Party::STEPS`] steps each: `true` is a runtime step.
+    fn every_interleaving() -> Vec<Vec<bool>> {
+        fn extend(
+            runtime_left: u8,
+            editor_left: u8,
+            prefix: &mut Vec<bool>,
+            out: &mut Vec<Vec<bool>>,
+        ) {
+            if runtime_left == 0 && editor_left == 0 {
+                out.push(prefix.clone());
+                return;
+            }
+            for (runtime, left) in [(true, runtime_left), (false, editor_left)] {
+                if left > 0 {
+                    prefix.push(runtime);
+                    let (r, e) = if runtime {
+                        (left - 1, editor_left)
+                    } else {
+                        (runtime_left, left - 1)
+                    };
+                    extend(r, e, prefix, out);
+                    prefix.pop();
+                }
+            }
+        }
+        let mut out = Vec::new();
+        extend(Party::STEPS, Party::STEPS, &mut Vec::new(), &mut out);
+        out
+    }
+
+    /// The outcome of one schedule: whether each side proceeded, after asserting that the two were
+    /// never inside at once and that both flags were left clear.
+    fn run_schedule(schedule: &[bool], runtime_slot: u32, editor_slot: u32) -> (bool, bool) {
+        // Two mappings of one page, as the runtime and the editor have.
+        let runtime_page = AnnouncementPage::create().expect("a page");
+        let editor_page = AnnouncementPage::from_descriptor(
+            runtime_page
+                .descriptor()
+                .try_clone_to_owned()
+                .expect("a dup"),
+        )
+        .expect("mapped");
+        let mut runtime = Party::new(&runtime_page, true, runtime_slot);
+        let mut editor = Party::new(&editor_page, false, editor_slot);
+        for &runtime_steps in schedule {
+            let party = if runtime_steps {
+                &mut runtime
+            } else {
+                &mut editor
+            };
+            if !party.finished() {
+                party.step();
+            }
+            assert!(
+                !(runtime_slot == editor_slot && runtime.inside && editor.inside),
+                "schedule {schedule:?}: the runtime is writing slot {runtime_slot} while the \
+                 editor is reading it"
+            );
+        }
+        assert!(runtime.finished() && editor.finished());
+        assert_eq!(
+            editor_page.writing(),
+            None,
+            "the runtime left nothing behind"
+        );
+        assert_eq!(runtime_page.held(), 0, "and neither did the editor");
+        (runtime.proceeded, editor.proceeded)
+    }
+
     #[test]
     fn the_two_flags_never_let_both_sides_proceed_on_one_slot() {
-        // The reservation, exhaustively over a ring's worth of slots. Each side stores its own flag
-        // and then reads the other's; the property is that "I stored and did not see yours" cannot
-        // be true on both sides at once for the same slot.
-        let runtime = std::sync::Arc::new(AnnouncementPage::create().expect("a page"));
-        let editor = std::sync::Arc::clone(&runtime);
+        // The reservation's exclusion property, over EVERY interleaving of the two sides' steps
+        // rather than over whichever ones a scheduler happens to produce. Each side raises its
+        // flag, looks at the other's, and, if it proceeded, leaves. The property: the runtime is
+        // never inside a slot the editor is inside.
+        //
+        // Executing the steps in one thread makes each schedule a sequentially consistent run,
+        // which is what `SeqCst` on every flag access guarantees the real two-process run is
+        // equivalent to. The test below this one checks that guarantee with two real threads.
+        let schedules = every_interleaving();
+        assert_eq!(
+            schedules.len(),
+            20,
+            "six steps, three per side: 6 choose 3 interleavings"
+        );
+
+        let contended = 2_u32;
+        let mut runtime_ever_proceeded = false;
+        let mut editor_ever_proceeded = false;
+        for schedule in &schedules {
+            let (runtime, editor) = run_schedule(schedule, contended, contended);
+            runtime_ever_proceeded |= runtime;
+            editor_ever_proceeded |= editor;
+            // Liveness, where it is deterministic: a side that finishes before the other starts
+            // was never contended, so both proceed. Neither may back off for nothing.
+            let sequential = schedule[..3].iter().all(|&s| s == schedule[0]);
+            if sequential {
+                assert!(runtime && editor, "schedule {schedule:?} was sequential");
+            }
+        }
+        assert!(runtime_ever_proceeded && editor_ever_proceeded);
+
+        // Different slots never contend: every schedule lets both sides proceed.
+        for schedule in &schedules {
+            assert_eq!(
+                run_schedule(schedule, contended, contended + 1),
+                (true, true),
+                "schedule {schedule:?} vetoed a claim on a different slot"
+            );
+        }
+    }
+
+    #[test]
+    fn the_two_flags_hold_between_two_threads_started_together() {
+        // The same property between two real threads, so that the memory orderings are exercised
+        // as well as the logic. Each round starts both sides together at a spin barrier; each
+        // raises its flag, looks, records whether it proceeded, and keeps its flag raised until
+        // BOTH have looked, at a second barrier. So both proceeding in one round means both were
+        // inside at once, and no round may have both. Either side backing off is fine: nothing
+        // here assumes how the threads are scheduled, so this cannot fail on a correct protocol
+        // however loaded the machine is.
+        const ROUNDS: u64 = 20_000;
+        let runtime_page = std::sync::Arc::new(AnnouncementPage::create().expect("a page"));
+        let editor_page = AnnouncementPage::from_descriptor(
+            runtime_page
+                .descriptor()
+                .try_clone_to_owned()
+                .expect("a dup"),
+        )
+        .expect("mapped");
+        let gate = std::sync::Arc::new(AtomicU64::new(0));
         let contended = 2_u32;
 
-        let writer = std::thread::spawn(move || {
-            let mut wrote_without_seeing_a_claim = 0_u64;
-            for _ in 0..50_000 {
-                runtime.set_writing(Some(contended));
-                if held_unpack(runtime.held()).1 != contended {
-                    wrote_without_seeing_a_claim += 1;
+        // Two parties, so phase `n` is passed once the gate has counted `2 * (n + 1)` arrivals.
+        let arrive = |gate: &AtomicU64, phase: u64| {
+            gate.fetch_add(1, Ordering::AcqRel);
+            let mut spins = 0_u32;
+            while gate.load(Ordering::Acquire) < 2 * (phase + 1) {
+                spins += 1;
+                if spins.is_multiple_of(1024) {
+                    std::thread::yield_now();
+                } else {
+                    std::hint::spin_loop();
                 }
-                runtime.set_writing(None);
             }
-            wrote_without_seeing_a_claim
+        };
+
+        let writer_gate = std::sync::Arc::clone(&gate);
+        let writer_page = std::sync::Arc::clone(&runtime_page);
+        let writer = std::thread::spawn(move || {
+            (0..ROUNDS)
+                .map(|round| {
+                    arrive(&writer_gate, 2 * round);
+                    writer_page.set_writing(Some(contended));
+                    let proceeded = writer_page.runtime_may_write(contended);
+                    arrive(&writer_gate, 2 * round + 1);
+                    writer_page.set_writing(None);
+                    proceeded
+                })
+                .collect::<Vec<_>>()
         });
 
-        let mut claimed_without_seeing_a_write = 0_u64;
-        for frame_id in 1..50_000_u64 {
-            editor.set_held(held_pack(frame_id, contended));
-            if editor.writing() != Some(contended) {
-                claimed_without_seeing_a_write += 1;
-            }
-            editor.set_held(0);
-        }
-        let wrote = writer.join().expect("the writer finished");
-        // Both counts being large is expected — the two threads mostly do not overlap at all. What
-        // must never happen is a single instant at which both are inside the slot, and that is what
-        // `SeqCst` on the two stores and the two loads rules out.
-        assert!(
-            wrote > 0 && claimed_without_seeing_a_write > 0,
-            "both sides ran; each does a fixed number of iterations, so neither can be starved out"
+        let editor: Vec<bool> = (0..ROUNDS)
+            .map(|round| {
+                arrive(&gate, 2 * round);
+                editor_page.set_held(held_pack(round + 1, contended));
+                let proceeded = editor_page.editor_may_read(contended);
+                arrive(&gate, 2 * round + 1);
+                editor_page.set_held(0);
+                proceeded
+            })
+            .collect();
+        let runtime = writer.join().expect("the writer finished");
+
+        let both = runtime
+            .iter()
+            .zip(&editor)
+            .filter(|(runtime, editor)| **runtime && **editor)
+            .count();
+        assert_eq!(both, 0, "rounds in which both sides proceeded on one slot");
+        assert_eq!(
+            editor_page.writing(),
+            None,
+            "the runtime left nothing behind"
         );
-        assert_eq!(editor.writing(), None, "the runtime left nothing behind");
-        assert_eq!(editor.held(), 0, "and neither did the editor");
+        assert_eq!(editor_page.held(), 0, "and neither did the editor");
     }
 
     #[test]

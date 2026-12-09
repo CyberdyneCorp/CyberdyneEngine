@@ -23,7 +23,7 @@ use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::announce::{Announcement, AnnouncementPage};
-use crate::ring::{FullRingPolicy, PREFERRED_BUFFERS, Ring, claim_names};
+use crate::ring::{FullRingPolicy, PREFERRED_BUFFERS, Ring};
 use crate::session::monotonic_nanos;
 use crate::wire::{
     FOURCC_ABGR8888, Handshake, PlaneDescription, default_socket_path, peer_closed,
@@ -430,8 +430,9 @@ fn reserve(
         }
         return Reservation::Dropped;
     };
-    page.set_writing(Some(u32::try_from(slot).expect("a slot")));
-    if claim_names(page.held(), slot) {
+    let declared = u32::try_from(slot).expect("a slot");
+    page.set_writing(Some(declared));
+    if !page.runtime_may_write(declared) {
         page.set_writing(None);
         ring.veto_frame();
         return Reservation::Dropped;
