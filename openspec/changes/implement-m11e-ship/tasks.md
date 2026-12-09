@@ -440,6 +440,13 @@ what makes 6.1 mandatory rather than advisory.
       (M11.b), `rendering-culling-and-lod` (M11.c), `build-and-packaging` (M11.d) — and an unknown
       number are not. **A row that arrives with no reason is a row that has to be finished, not
       recorded**
+      **SWEPT, change `sweep-save-audio-swift-culling`**, for four of the six:
+      `rendering-culling-and-lod` stays **Complete**: its nine mappings are each killed by a
+      mutation in `evidence/falsification.txt`. `save-and-persistence`, `audio` and
+      `swift-scripting` stay **Working**. Each of their kept mappings is mutation-proven, and every
+      mapping whose case observed only part of its requirement is now an `exempt:m11e` entry naming
+      the unbuilt clause and the case that replaces it. That leaves 8, 10 and 10 exemptions
+      respectively
 - [ ] 6.3 **A second demotion of one row is a finding about the plan, not about the schedule.** M10's
       `design.md` §4 wrote that rule down in advance and `save-and-persistence` is what it caught. Any
       row reaching this rung having been demoted twice is re-scoped through a change against its own

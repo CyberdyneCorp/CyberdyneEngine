@@ -1,0 +1,33 @@
+The device-change case before this change, run against a mutated server.
+
+Mutation (src/servers/audio/src/server.cpp, AudioServer::device_changed):
+<      backend_->stop();
+<      format_ = backend_->format();
+>      backend_->stop();
+
+The case "the device changing keeps every playing voice", as it stood on main, rebuilt and run alone:
+[doctest] assertions: 13 | 13 passed | 0 failed |
+[doctest] Status: SUCCESS!
+
+It passes: the null device kept its format, so a reinitialisation that never read the new format was
+indistinguishable from one that did. The case now moves the device to 44.1 kHz mono first, and the
+same mutation is au03 in falsification.txt.
+
+The monolithic-blob case before this change, run against a mutated writer.
+
+Mutation (src/save/src/container.cpp, encode_fragments): every scope's chunk counts and writes every
+fragment, of every scope — the monolithic blob the case is named for.
+<          count += fragment.scope == scope ? 1U : 0U;
+>          count += (fragment.scope == scope) ? 1U : 1U;
+<          if (fragment.scope != scope) {
+<              continue;
+<          }
+
+"forbidden save pattern monolithic-blob: profile, campaign and session are separate chunks", as it
+stood on main, rebuilt and run alone:
+SURVIVED  [doctest] test cases:  1 |  1 passed | 0 failed | 62 skipped
+
+It passes: the three scopes held the same value, and decoding a chunk folds its records into one
+fragment of the chunk's own scope, so a chunk carrying every scope's state read back exactly like one
+carrying its own. The case now records a different gamma per scope and requires each chunk to decode
+to its own; the same mutation is s01 in falsification.txt.

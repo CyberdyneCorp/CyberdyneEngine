@@ -7,9 +7,11 @@
 
 #include <cy/core/math/scalar.h>
 #include <cy/core/memory/system_allocator.h>
+#include <cy/core/memory/tracking_allocator.h>
 #include <cy/servers/audio/server.h>
 #include <cy/test/test.h>
 
+#include <algorithm>
 #include <cmath>
 
 using cy::f32;
@@ -697,6 +699,47 @@ CY_TEST_CASE("a clip is stopped before it is released, and its slot is reused on
     CY_CHECK_NE(clip->bits(), replacement->bits());
 }
 
+CY_TEST_CASE("a voice starting mid-mix activates a prepared slot and allocates nothing") {
+    // "No allocation in the callback": a new voice's resources are prepared on the game thread,
+    // and the callback only activates a pre-allocated slot. Every allocation the server makes goes
+    // through the allocator it was given, so counting that allocator across the blocks in which the
+    // voice starts and plays is counting what the callback allocated.
+    cy::TrackingAllocator tracked(allocator(), cy::MemoryDomain::Audio, "audio.callback");
+    NullAudioBackend backend;
+    AudioBackendConfig backend_config;
+    backend_config.requested.sample_rate = kRate;
+    backend_config.requested.layout = ChannelLayout::Stereo;
+    backend_config.requested.buffer_frames = kBlock;
+    CY_REQUIRE(static_cast<bool>(backend.initialize(backend_config)));
+    AudioServer server(tracked);
+    AudioServerConfig config;
+    config.requested = backend_config.requested;
+    config.block_frames = kBlock;
+    CY_REQUIRE(static_cast<bool>(server.configure(config)));
+    CY_REQUIRE(static_cast<bool>(server.initialize_with(backend)));
+
+    const ConstantClip source(0.5F);
+    const auto clip = server.create_clip(source.description("tone"));
+    CY_REQUIRE(static_cast<bool>(clip));
+    VoiceDescription description;
+    description.clip = *clip;
+    const auto voice = server.play(description);
+    CY_REQUIRE(static_cast<bool>(voice));
+    server.update(1.0F / 60.0F);
+
+    cy::Array<f32> output(allocator());
+    CY_REQUIRE(static_cast<bool>(output.resize(static_cast<cy::usize>(kBlock) * 4 * 2)));
+    const cy::u64 before = tracked.total_allocations();
+    CY_CHECK_EQ(backend.advance(output.data(), kBlock * 4), kBlock * 4);
+    CY_CHECK_EQ(tracked.total_allocations(), before);
+    // The voice was mixed in those blocks, so the count above covers its activation and its mix.
+    f32 peak = 0.0F;
+    for (const f32 sample : output) {
+        peak = std::fabs(sample) > peak ? std::fabs(sample) : peak;
+    }
+    CY_CHECK_GT(peak, 0.1F);
+}
+
 CY_TEST_CASE("a full voice pool is reported rather than dropping the newest sound silently") {
     Fixture fixture(2);
     const ConstantClip source(0.5F);
@@ -751,9 +794,24 @@ CY_TEST_CASE("the device changing keeps every playing voice") {
     CY_CHECK_EQ(fixture.mix(kBlock * 2), kBlock * 2);
     const cy::f64 played = fixture.server.position_of(*voice);
 
+    // The new default device runs at another rate and in another layout, and the mixer takes both
+    // on: a reinitialisation that kept the old format would mix stereo frames into a mono device.
+    AudioBackendConfig moved;
+    moved.requested.sample_rate = 44100;
+    moved.requested.layout = ChannelLayout::Mono;
+    moved.requested.buffer_frames = kBlock;
+    CY_REQUIRE(static_cast<bool>(fixture.backend.initialize(moved)));
     CY_REQUIRE(static_cast<bool>(fixture.server.device_changed()));
+    CY_CHECK_EQ(fixture.server.format().sample_rate, 44100U);
+    CY_CHECK_EQ(fixture.server.format().channels(), 1U);
     CY_CHECK(fixture.server.playing(*voice));
+
+    std::ranges::fill(fixture.output, 0.0F);
     CY_CHECK_EQ(fixture.mix(kBlock * 2), kBlock * 2);
     CY_CHECK_GT(fixture.server.position_of(*voice), played);
-    CY_CHECK_GT(fixture.peak(kBlock * 2), 0.0F);
+    f32 peak = 0.0F;
+    for (cy::u32 i = 0; i < kBlock * 2; ++i) {
+        peak = std::fabs(fixture.output[i]) > peak ? std::fabs(fixture.output[i]) : peak;
+    }
+    CY_CHECK_GT(peak, 0.0F);
 }

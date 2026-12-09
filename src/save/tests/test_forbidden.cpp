@@ -236,17 +236,22 @@ CY_TEST_CASE(
     CY_REQUIRE(archive.open(store).has_value());
     Overlay overlay(test_allocator());
     populate(overlay);
-    Settings settings;
-    settings.gamma = 2.2F;
-    for (const Scope scope : {Scope::Profile, Scope::Campaign, Scope::Session}) {
-        CY_REQUIRE(overlay.record_fragment(scope, settings_type(), &settings, 1).has_value());
+    // A different value per scope, so a chunk that carried another scope's state could not pass for
+    // its own.
+    const Scope scopes[] = {Scope::Profile, Scope::Campaign, Scope::Session};
+    const f32 gammas[] = {1.8F, 2.2F, 2.6F};
+    for (usize i = 0; i < 3; ++i) {
+        Settings settings;
+        settings.gamma = gammas[i];
+        CY_REQUIRE(overlay.record_fragment(scopes[i], settings_type(), &settings, 1).has_value());
     }
     CY_REQUIRE(archive.commit(overlay, identity()).has_value());
 
     Manifest manifest(test_allocator());
     LoadReport report;
     CY_REQUIRE(archive.read_manifest(1, manifest, report).has_value());
-    for (const Scope scope : {Scope::Profile, Scope::Campaign, Scope::Session}) {
+    for (usize i = 0; i < 3; ++i) {
+        const Scope scope = scopes[i];
         const ChunkRef* chunk = manifest.find_chunk(scope, kGlobalRegion);
         CY_REQUIRE(chunk != nullptr);
         // Each scope's chunk decodes on its own into that scope's state and nothing else — which
@@ -258,9 +263,15 @@ CY_TEST_CASE(
         Overlay alone(test_allocator());
         LoadReport decoded;
         CY_REQUIRE(decode_chunk(bytes.span(), LoadPolicy(), alone, decoded).has_value());
-        CY_CHECK_EQ(alone.fragments().size(), 1U);
+        CY_REQUIRE_EQ(alone.fragments().size(), 1U);
         CY_CHECK_EQ(alone.fragments()[0].scope, scope);
         CY_CHECK_EQ(alone.entry_count(), 0U);
+        const Span<const u8> gamma =
+            alone.fragments()[0].record.bytes(reflect::FieldId(kSettingsGamma));
+        CY_REQUIRE_EQ(gamma.size(), sizeof(f32));
+        f32 stored_gamma = 0.0F;
+        std::memcpy(&stored_gamma, gamma.data(), sizeof(stored_gamma));
+        CY_CHECK_EQ(stored_gamma, gammas[i]);
     }
 }
 
