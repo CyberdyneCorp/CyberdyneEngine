@@ -1525,6 +1525,11 @@ note = "'WHEN a material samples a field that the project does not declare THEN 
 
 # --- shader-system ----------------------------------------------------------------------------------
 #
+# SWEPT FOR M11.e, change `sweep-shader-system`, under task 6.1a's bar: each of the ten `test:`
+# mappings is killed by a mutation in that change's evidence/falsification.txt; the committed-header
+# gate keeps its negative cases; the three exemptions stand as M11.c wrote them.
+#
+#
 # NINE OF THIRTEEN. The four that are not here are the row's real open edges and each is a finding
 # rather than an omission:
 #
@@ -1555,56 +1560,56 @@ row = "shader-system"
 requirement = "Slang as the authoring language"
 evidence = "test:smoke.material_slang"
 case = "a material with no textures, no attributes and no parameters still compiles"
-note = "the requirement is Slang plus a shader standard library plus a documented material interface a surface function is written against. The case is the DEGENERATE shape of that interface — an unlit constant material, every conditional in the prelude off — compiled against the engine's own `cy.material` and the modules it imports. It is the case that would break first if the standard library or the interface moved."
+note = "the requirement is Slang plus a shader standard library plus a documented material interface a surface function is written against. The case is the DEGENERATE shape of that interface — an unlit constant material, every conditional in the prelude off — compiled against the engine's own `cy.material` and the modules it imports. It is the case that would break first if the standard library or the interface moved. Mutation-proven by change `sweep-shader-system` (sh10: the prelude importing no material interface instead of `cy.material`): the named case goes red with that deletion (evidence/falsification.txt)."
 
 [[coverage]]
 row = "shader-system"
 requirement = "Permutations and specialization"
 evidence = "test:unit.shader"
 case = "specialization multiplies pipelines and not compilations"
-note = "the requirement's order of preference has specialization constants first precisely because they create a pipeline from the same SPIR-V rather than a new compilation, and the case counts both: two variants differing only in a specialization constant share one compilation key and produce two pipelines."
+note = "the requirement's order of preference has specialization constants first precisely because they create a pipeline from the same SPIR-V rather than a new compilation, and the case counts both: two variants differing only in a specialization constant share one compilation key and produce two pipelines. Mutation-proven by change `sweep-shader-system` (sh01: every axis counted as a compilation): the named case goes red with that deletion (evidence/falsification.txt)."
 
 [[coverage]]
 row = "shader-system"
 requirement = "Reflection-driven binding"
 evidence = "test:unit.shader"
 case = "the descriptor set convention is checked, and names itself when it is broken"
-note = "the requirement fixes a four-set convention and requires the cook step to FAIL with a diagnostic naming it when a shader binds a per-frame resource in set 3. The case reflects a module that breaks the convention and requires the diagnostic to name the convention rather than the binding."
+note = "the requirement fixes a four-set convention and requires the cook step to FAIL with a diagnostic naming it when a shader binds a per-frame resource in set 3. The case reflects a module that breaks the convention and requires the diagnostic to name the convention rather than the binding. Mutation-proven by change `sweep-shader-system` (sh02: a binding outside the set convention accepted): the named case goes red with that deletion (evidence/falsification.txt)."
 
 [[coverage]]
 row = "shader-system"
 requirement = "Material shader generation"
 evidence = "test:integration.shader_pipeline"
 case = "generated source is published, attributed, and indistinguishable downstream"
-note = "this requirement owns what happens to generated source and explicitly not the authoring model: it SHALL be compiled, reflected, cached, hot-reloaded and packaged 'exactly as hand-authored shaders are'. The case publishes a generated unit through `SourceRegistry::add_generated`, checks the attribution survives for a diagnostic, and checks that nothing downstream branches on the origin."
+note = "this requirement owns what happens to generated source and explicitly not the authoring model: it SHALL be compiled, reflected, cached, hot-reloaded and packaged 'exactly as hand-authored shaders are'. The case publishes a generated unit through `SourceRegistry::add_generated`, checks the attribution survives for a diagnostic, and checks that nothing downstream branches on the origin. Mutation-proven by change `sweep-shader-system` (sh08: a generated unit recorded as a file): the named case goes red with that deletion (evidence/falsification.txt)."
 
 [[coverage]]
 row = "shader-system"
 requirement = "Shader library and caching"
 evidence = "test:unit.shader"
 case = "a hit in a remote tier is promoted into the local one"
-note = "'Libraries SHALL be stored in the tiered content-addressed cache, so a result compiled by CI or another developer is fetched rather than recompiled' — the case reads through the tiers in order and requires a remote hit to be promoted locally. The pipeline cache's own key is `the disk cache is named by device, driver and engine version` in the same suite."
+note = "'Libraries SHALL be stored in the tiered content-addressed cache, so a result compiled by CI or another developer is fetched rather than recompiled' — the case reads through the tiers in order and requires a remote hit to be promoted locally. The pipeline cache's own key is `the disk cache is named by device, driver and engine version` in the same suite. Mutation-proven by change `sweep-shader-system` (sh03: a remote hit not written back into the local tier): the named case goes red with that deletion (evidence/falsification.txt)."
 
 [[coverage]]
 row = "shader-system"
 requirement = "Global shader parameters"
 evidence = "test:unit.shader"
 case = "setting a parameter writes its bytes and moves the revision"
-note = "the requirement is one global uniform block readable by any shader with no per-material update. The case sets a named parameter, checks the bytes land at the std140 offset the block declared and that the revision moves — which is what makes 'every shader referencing it SHALL observe the new value the next frame' a fact about one buffer rather than about a broadcast."
+note = "the requirement is one global uniform block readable by any shader with no per-material update. The case sets a named parameter, checks the bytes land at the std140 offset the block declared and that the revision moves — which is what makes 'every shader referencing it SHALL observe the new value the next frame' a fact about one buffer rather than about a broadcast. Mutation-proven by change `sweep-shader-system` (sh04: setting a parameter leaving the revision where it was): the named case goes red with that deletion (evidence/falsification.txt)."
 
 [[coverage]]
 row = "shader-system"
 requirement = "Shader diagnostics"
 evidence = "test:unit.shader"
 case = "a permutation explosion is a warning with the axis breakdown"
-note = "'the build SHALL report ... permutation counts per axis', and the scenario is that an excess is flagged BEFORE compile times become a problem. The case declares axes whose product exceeds the budget and requires the warning to carry the per-axis breakdown rather than a total."
+note = "'the build SHALL report ... permutation counts per axis', and the scenario is that an excess is flagged BEFORE compile times become a problem. The case declares axes whose product exceeds the budget and requires the warning to carry the per-axis breakdown rather than a total. Mutation-proven by change `sweep-shader-system` (sh05: the warning without its per-axis breakdown): the named case goes red with that deletion (evidence/falsification.txt)."
 
 [[coverage]]
 row = "shader-system"
 requirement = "Pipeline state object management"
 evidence = "test:unit.shader"
 case = "a missing state hands back the fallback and does not build inline"
-note = "'use a generic fallback pipeline for any state not yet compiled, so a missing state causes a temporary visual approximation rather than a hitch' and 'blocking the frame to compile a pipeline state SHALL NOT occur in shipping builds'. The case asks for a state the manifest lacks and requires the fallback back immediately with the real build queued rather than run inline."
+note = "'use a generic fallback pipeline for any state not yet compiled, so a missing state causes a temporary visual approximation rather than a hitch' and 'blocking the frame to compile a pipeline state SHALL NOT occur in shipping builds'. The case asks for a state the manifest lacks and requires the fallback back immediately with the real build queued rather than run inline. Mutation-proven by change `sweep-shader-system` (sh06: a missing state built inline on the request): the named case goes red with that deletion (evidence/falsification.txt)."
 
 [[coverage]]
 row = "shader-system"
@@ -1617,7 +1622,7 @@ row = "shader-system"
 requirement = "Shader compilation service and tiered cache"
 evidence = "test:unit.shader"
 case = "every field the specification names changes the key"
-note = "the requirement enumerates what the cache key must include — the source, the material graph where applicable, the compiler version, the IR version, the target platform, the renderer profile and the feature set — 'so a compiler change invalidates derived data without invalidating authored assets'. The case varies each field in turn and requires the key to move for every one of them."
+note = "the requirement enumerates what the cache key must include — the source, the material graph where applicable, the compiler version, the IR version, the target platform, the renderer profile and the feature set — 'so a compiler change invalidates derived data without invalidating authored assets'. The case varies each field in turn and requires the key to move for every one of them. Mutation-proven by change `sweep-shader-system` (sh07: the renderer profile left out of the key): the named case goes red with that deletion (evidence/falsification.txt)."
 
 # --- rendering-post-processing, temporal-rendering, rendering-lighting-and-shadows ------------------
 #
@@ -3002,7 +3007,7 @@ row = "shader-system"
 requirement = "Compute and utility shaders"
 evidence = "test:integration.shader_pipeline"
 case = "a compute module reloads on the graphics path, and the workgroup size follows"
-note = "'compute shaders as first-class artefacts with the SAME authoring, reflection, caching, and hot-reload path' — and every other case in `test_hot_reload.cpp` reloads a VERTEX module, so a reload path that special-cased the graphics stages would have passed all of them while a dispatch went on using the old workgroup size. The case edits the probe kernel's `[numthreads(8, 4, 2)]` to 16 in x, drives the whole reload (poll, settle, rebuild), and requires the REFLECTION behind the consumer's unchanged variant id to report 16 — written for this map and proved red by pinning the reflected x to 8. The generated-kernel scenario is `integration.vfx_compiler`'s `the generated unit is self-contained` and `the generated units are structurally well formed`; the inspectability scenario is `generated source is published, attributed, and indistinguishable downstream`. NOT CLAIMED: mesh, task and ray-tracing shaders. `rhi::ShaderStage` declares Task and Mesh and `Capability::RayTracing` is now observed from the device, but no entry point of any of those stages is compiled anywhere in this tree."
+note = "'compute shaders as first-class artefacts with the SAME authoring, reflection, caching, and hot-reload path' — and every other case in `test_hot_reload.cpp` reloads a VERTEX module, so a reload path that special-cased the graphics stages would have passed all of them while a dispatch went on using the old workgroup size. The case edits the probe kernel's `[numthreads(8, 4, 2)]` to 16 in x, drives the whole reload (poll, settle, rebuild), and requires the REFLECTION behind the consumer's unchanged variant id to report 16 — written for this map and proved red by pinning the reflected x to 8. The generated-kernel scenario is `integration.vfx_compiler`'s `the generated unit is self-contained` and `the generated units are structurally well formed`; the inspectability scenario is `generated source is published, attributed, and indistinguishable downstream`. NOT CLAIMED: mesh, task and ray-tracing shaders. `rhi::ShaderStage` declares Task and Mesh and `Capability::RayTracing` is now observed from the device, but no entry point of any of those stages is compiled anywhere in this tree. Mutation-proven by change `sweep-shader-system` (sh09: a reload that skips compute modules): the named case goes red with that deletion (evidence/falsification.txt)."
 
 [[coverage]]
 row = "shader-system"

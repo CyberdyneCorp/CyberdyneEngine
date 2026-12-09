@@ -479,6 +479,9 @@ what makes 6.1 mandatory rather than advisory.
       proof of the change that added them, and the sky term keeps its criterion. Skinned geometry
       from the GPU pose world, area lights in the bake, and adaptive or hand-placed probes are
       `exempt:m11e` with their re-entry cases. The row stays **Working**
+      **SWEPT, change `sweep-shader-system`**: `shader-system`'s ten `test:` mappings are each killed
+      by a mutation in `evidence/falsification.txt`; the gate and the three M11.c exemptions stand.
+      The row stays **Working**
 - [ ] 6.3 **A second demotion of one row is a finding about the plan, not about the schedule.** M10's
       `design.md` §4 wrote that rule down in advance and `save-and-persistence` is what it caught. Any
       row reaching this rung having been demoted twice is re-scoped through a change against its own
