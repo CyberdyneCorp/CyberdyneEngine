@@ -72,3 +72,20 @@ activation through its unsupported constraints capability.
   creates `Joint` components when the selected backend supports them.
 * **Cross-platform determinism.** Not claimed and not tested; `determinism.h` says so at length and
   `validate_session()` rejects a configuration that assumes otherwise.
+* **Collision events as ECS channels and behaviour callbacks.** A step fills an `EventBuffer` of
+  `ContactEvent` records, and `events.h` describes the ECS channels and the `onCollisionEnter` /
+  `onTriggerEnter` callbacks as two projections of it. Neither projection exists yet, so
+  `tools/roadmap/requirements-coverage.toml` records "Collision events" as `exempt:m11e`.
+* **A `CharacterBody` component that moves anything.** The component is declared, but the bridge in
+  `src/physics/` only counts it as deferred. A host drives a `CharacterController` itself.
+  "Physics components" is `exempt:m11e` until a bridge system does it.
+
+## Leaving a moving platform
+
+`CharacterDescription::inherit_platform_velocity` decides what a character keeps when it leaves the
+ground body it was standing on. `HorizontalOnly`, the default, and `Inherit` carry the platform's
+horizontal velocity on every airborne step until the character lands. `Inherit` also adds the
+platform's vertical velocity once, on the step the ground is lost. `Discard` keeps nothing. The
+policy used to be written into a velocity that `move()` overwrote a few lines later, so every
+policy behaved as `Discard`. `integration.physics_behaviour`'s "leaving a moving platform applies
+the configured inherited-velocity policy" is the regression case.

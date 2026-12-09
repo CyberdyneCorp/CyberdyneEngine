@@ -1,0 +1,20 @@
+The inherited-velocity regression, proven red on the old controller. Development profile, Linux.
+
+With src/servers/physics/src/character.cpp and
+src/servers/physics/include/cy/servers/physics/character.h restored to origin/main and the new case
+kept, `cy_test_integration_physics_behaviour -tc="leaving a moving*"`:
+
+test_character.cpp: ERROR: CHECK( (inherit.velocity.x) == within(1.0f, 0.05f) ) is NOT correct!
+  values: CHECK( 0 == 1 +/- 0.05 )
+test_character.cpp: ERROR: CHECK( (horizontal.velocity.x) == within(1.0f, 0.05f) ) is NOT correct!
+  values: CHECK( 0 == 1 +/- 0.05 )
+test_character.cpp: ERROR: CHECK( (inherit.velocity.y - horizontal.velocity.y) == within(0.5f, 0.05f) ) is NOT correct!
+  values: CHECK( 0 == 0.5 +/- 0.05 )
+[doctest] Status: FAILURE!
+
+Every policy behaved as Discard. With the fix the case passes, and mutation p07 in
+falsification.txt (nothing inherited on leaving) turns it red again.
+
+The Jolt 2D plane-lock case before the striker was added: mutation p02 (Jolt's allowed degrees of
+freedom unlocked) SURVIVED, because the engine masks a direct impulse before Jolt sees it. With the
+striker the same mutation is killed (falsification.txt).

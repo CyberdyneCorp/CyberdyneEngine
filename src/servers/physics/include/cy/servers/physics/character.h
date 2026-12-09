@@ -216,6 +216,8 @@ private:
     /// Steps 3 and 4: slide the horizontal motion, retrying over a step when it is blocked low.
     Vec3 slide(Vec3 position, Vec3 motion, bool allow_step_up) noexcept;
     void update_ground(Vec3& position, f32 delta) noexcept;
+    /// Apply `inherit_platform_velocity` to the platform velocity the character is leaving.
+    void inherit_platform_velocity(Vec3 platform) noexcept;
     void push_bodies(const SweepResult& result, Vec3 direction, f32 delta) noexcept;
     /// True when a surface with this normal is standable.
     [[nodiscard]] bool is_walkable(Vec3 normal) const noexcept;
@@ -228,6 +230,11 @@ private:
     BodyHandle body_;
     /// The ground body's transform at the end of the previous step, for the platform delta.
     Transform previous_ground_transform_;
+    /// What `inherit_platform_velocity` let the character keep when it left a moving platform:
+    /// the horizontal part is carried every airborne step until it lands, and the vertical part is
+    /// added to the vertical velocity once, on the step the ground is lost.
+    Vec3 carried_velocity_{0.0f, 0.0f, 0.0f};
+    f32 inherited_vertical_ = 0.0f;
     bool had_ground_ = false;
     f32 cos_max_slope_ = 0.0f;
 };

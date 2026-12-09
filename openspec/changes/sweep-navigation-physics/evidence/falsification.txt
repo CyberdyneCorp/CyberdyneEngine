@@ -1,0 +1,325 @@
+Mutations that turn the navigation and physics mapped cases red, Development
+profile, Linux. Each was applied, its test target rebuilt, the named case run
+alone, the file restored and md5-verified.
+
+== n01_no_erosion: src/navigation/src/build.cpp
+   requirement: Navigation mesh
+   case: the agent radius erodes the walkable surface away from a hole, on either back end
+<  if (field.walkable[cell] != 0 && field.distance[cell] < radius_in_cells) {
+>  if (field.walkable[cell] != 0 && field.distance[cell] < radius_in_cells && false) {
+KILLED    [doctest] test cases:    1 |    0 passed | 1 failed | 6 skipped
+          src/navigation/tests/test_build.cpp:211: ERROR: CHECK_FALSE( on_mesh(wide_mesh, Vec3{5.5F, 0.0F, 8.0F}) ) is NOT correct!
+RESTORED md5 ok
+
+== n02_obstacle_marks_nothing: src/navigation/src/navmesh.cpp
+   requirement: Runtime mesh updates (obstacle half)
+   case: an obstacle marks a footprint without a rebuild
+<                  tile->obstacle_area[poly_index] = entry.shape.area;
+>                  tile->obstacle_area[poly_index] = static_cast<u8>(kAreaCount);
+KILLED    [doctest] test cases:   1 |   0 passed | 1 failed | 57 skipped
+          src/navigation/tests/test_navmesh.cpp:157: ERROR: CHECK_EQ( mesh.effective_area(under), kAreaNull ) is NOT correct!
+RESTORED md5 ok
+
+== n03_volume_cannot_climb: src/navigation/src/volume.cpp
+   requirement: Navigation volumes
+   case: a flying path climbs over a blocked canyon cell
+<  {0, 0, 1},  {0, 1, 0},  {1, 0, 0}};
+>  {0, 0, 1},  {0, 0, 1},  {1, 0, 0}};
+KILLED    [doctest] test cases:  1 | 0 passed | 1 failed | 57 skipped
+          src/navigation/tests/test_volume.cpp:42: ERROR: CHECK_FALSE( result.partial ) is NOT correct!
+          src/navigation/tests/test_volume.cpp:43: ERROR: CHECK_GT( points.size(), usize{3} ) is NOT correct!
+          src/navigation/tests/test_volume.cpp:48: ERROR: CHECK( climbed ) is NOT correct!
+RESTORED md5 ok
+
+== n04_unresident_region_called_complete: src/navigation/src/hierarchy.cpp
+   requirement: Navigation streaming (abstract half)
+   case: a path into unloaded content is abstract now and refined when it arrives
+<              path.complete = false;
+<              path.first_unresident = static_cast<u32>(index);
+>              path.complete = true;
+>              path.first_unresident = static_cast<u32>(index);
+KILLED    [doctest] test cases:   1 |   0 passed | 1 failed | 57 skipped
+          src/navigation/tests/test_streaming.cpp:149: ERROR: CHECK_FALSE( deferred->complete ) is NOT correct!
+RESTORED md5 ok
+
+== n05_area_cost_ignored: src/navigation/src/query.cpp
+   requirement: Pathfinding
+   case: an area mask excludes a type entirely and a cost multiplier only prefers against it
+<  const f32 multiplier = filter.costs.of(area) * target->cost;
+>  const f32 multiplier = target->cost;
+KILLED    [doctest] test cases:   1 |   0 passed | 1 failed | 57 skipped
+          src/navigation/tests/test_query.cpp:307: ERROR: CHECK_GT( reluctant.cost, through.cost ) is NOT correct!
+RESTORED md5 ok
+
+== n06_area_mask_ignored: src/navigation/src/query.cpp
+   requirement: Pathfinding
+   case: an area mask excludes a type entirely and a cost multiplier only prefers against it
+<          if ((area_bit(area) & filter.areas) == 0) {
+>          if ((area_bit(area) & filter.areas) == 0 && false) {
+KILLED    [doctest] test cases:   1 |   0 passed | 1 failed | 57 skipped
+          src/navigation/tests/test_query.cpp:296: ERROR: CHECK( blocked.partial ) is NOT correct!
+RESTORED md5 ok
+
+== n07_one_region_per_polygon: src/navigation/src/hierarchy.cpp
+   requirement: Hierarchical pathfinding
+   case: a cross-map plan runs over the region graph rather than the polygon graph
+<              if (!neighbour.valid() || neighbour.tile() != slot ||
+>              if (true || !neighbour.valid() || neighbour.tile() != slot ||
+KILLED    [doctest] test cases:   1 |   0 passed | 1 failed | 57 skipped
+          src/navigation/tests/test_hierarchy.cpp:60: ERROR: CHECK_EQ( hierarchy.live_region_count(), 8U ) is NOT correct!
+          src/navigation/tests/test_hierarchy.cpp:68: ERROR: CHECK( plan->found ) is NOT correct!
+          src/navigation/tests/test_hierarchy.cpp:69: ERROR: CHECK( plan->complete ) is NOT correct!
+RESTORED md5 ok
+
+== n08_portal_midpoints_instead_of_the_funnel: src/navigation/src/query.cpp
+   requirement: Path smoothing
+   case: A* crosses a tile boundary and the funnel pulls the path straight
+<      for (usize index = 1; index < left_side.size(); ++index) {
+<          const Vec3 candidate_left = left_side[index];
+>      for (usize index = 1; index + 1 < left_side.size(); ++index) {
+>          PathPoint midpoint;
+>          midpoint.position = (left_side[index] + right_side[index]) * 0.5f;
+>          midpoint.poly = owner[index];
+>          if (Status pushed = out.push_back(midpoint); !pushed) {
+>              return pushed;
+>          }
+>      }
+>      for (usize index = left_side.size(); index < left_side.size(); ++index) {
+>          const Vec3 candidate_left = left_side[index];
+KILLED    [doctest] test cases:   1 |   0 passed | 1 failed | 57 skipped
+          src/navigation/tests/test_query.cpp:58: ERROR: CHECK_EQ( path.size(), usize{2} ) is NOT correct!
+          src/navigation/tests/test_query.cpp:59: ERROR: CHECK( (path[1].position.x) == ::cy::test::within(14.0F, 0.001F) ) is NOT correct!
+RESTORED md5 ok
+
+== n09_field_followers_query: src/navigation/src/components.cpp
+   requirement: Flow fields
+   case: twenty thousand agents ordered to one destination are guided by one field
+<      // A field follower issues no query at all; that is the whole saving of the tier.
+<      if (agent.status == NavPathStatus::Computing || agent.status == NavPathStatus::Following ||
+<          agent.follows_field) {
+>      // A field follower issues no query at all; that is the whole saving of the tier.
+>      if (agent.status == NavPathStatus::Computing || agent.status == NavPathStatus::Following ||
+>          false) {
+KILLED    [doctest] test cases:     1 |     0 passed | 1 failed | 4 skipped
+          src/navigation/tests/test_flow_field.cpp:107: ERROR: CHECK_EQ( report.repaths_issued, 0U ) is NOT correct!
+          src/navigation/tests/test_flow_field.cpp:108: ERROR: CHECK_EQ( queue.pending(), 0U ) is NOT correct!
+RESTORED md5 ok
+
+== n10_shared_field_not_counted: src/navigation/src/flow_field.cpp
+   requirement: Flow fields
+   case: twenty thousand agents ordered to one destination are guided by one field
+<              entry->field.acquire();
+<              return &entry->field;
+<          }
+<      }
+>              return &entry->field;
+>          }
+>      }
+KILLED    [doctest] test cases:     1 |     0 passed | 1 failed | 4 skipped
+          src/navigation/tests/test_flow_field.cpp:128: ERROR: CHECK_EQ( (*shared)->users(), kAgents ) is NOT correct!
+RESTORED md5 ok
+
+== n11_field_axes_swapped: src/navigation/src/flow_field.cpp
+   requirement: Flow fields
+   case: twenty thousand agents ordered to one destination are guided by one field
+<  Vec2{static_cast<f32>(best_dx) / magnitude, static_cast<f32>(best_dz) / magnitude};
+>  Vec2{static_cast<f32>(best_dz) / magnitude, static_cast<f32>(best_dx) / magnitude};
+KILLED    [doctest] test cases:     1 |     0 passed | 1 failed | 4 skipped
+          src/navigation/tests/test_flow_field.cpp:148: ERROR: CHECK_EQ( arrived, kAgents ) is NOT correct!
+RESTORED md5 ok
+
+== n12_capability_not_gated: src/navigation/src/query.cpp
+   requirement: Off-mesh links
+   case: a link an agent lacks the capability for is not expanded
+<  if ((link->requires_capabilities & filter.capabilities) != link->requires_capabilities) {
+>  if ((link->requires_capabilities & filter.capabilities) != link->requires_capabilities && false) {
+KILLED    [doctest] test cases:   1 |   0 passed | 1 failed | 57 skipped
+          src/navigation/tests/test_query.cpp:354: ERROR: CHECK( stopped.partial ) is NOT correct!
+RESTORED md5 ok
+
+== n13_no_avoidance: src/navigation/include/cy/navigation/crowd_solver_impl.h
+   requirement: Local avoidance (exempt: the parallel half)
+   case: two agents approaching head-on steer around each other and do not interpenetrate
+<      if (rings == 0 || spokes == 0 || neighbours_.empty()) {
+>      if (true || rings == 0 || spokes == 0 || neighbours_.empty()) {
+KILLED    [doctest] test cases:   1 |   0 passed | 1 failed | 8 skipped
+          src/navigation/tests/test_crowd.cpp:103: ERROR: CHECK_GT( nearest, 0.4F ) is NOT correct!
+RESTORED md5 ok
+
+== n14_corridor_never_stale: src/navigation/src/components.cpp
+   requirement: Navigation components
+   case: a following agent repaths when the mesh version it was built against moves on
+<      const bool mesh_moved = agent.corridor_version != mesh.version();
+>      const bool mesh_moved = agent.corridor_version != mesh.version() && false;
+KILLED    [doctest] test cases:   1 |   0 passed | 1 failed | 57 skipped
+          src/navigation/tests/test_components.cpp:249: ERROR: CHECK_EQ( report.corridors_invalidated, 1U ) is NOT correct!
+          src/navigation/tests/test_components.cpp:250: ERROR: CHECK_EQ( report.repaths_issued, 1U ) is NOT correct!
+RESTORED md5 ok
+
+== n15_world_id_ignored: src/navigation/src/components.cpp
+   requirement: Multiple navigation worlds
+   case: overlapping navigation worlds route agents and obstacles only to their own mesh
+<              if (agents[row].world != navigation_world ||
+<                  agents[row].representation != NavigationRepresentation::Surface) {
+>              if ((agents[row].world != navigation_world && false) ||
+>                  agents[row].representation != NavigationRepresentation::Surface) {
+KILLED    [doctest] test cases:   1 |   0 passed | 1 failed | 57 skipped
+          src/navigation/tests/test_components.cpp:128: ERROR: CHECK_EQ( report.agents, 2U ) is NOT correct!
+          src/navigation/tests/test_components.cpp:130: ERROR: CHECK_EQ( fly_queue.pending(), 1U ) is NOT correct!
+          src/navigation/tests/test_components.cpp:132: ERROR: CHECK_EQ( world.get<NavAgent>(flyer, ids->agent)->status, NavPathStatus::Computing ) is NOT correct!
+RESTORED md5 ok
+
+== n16_tile_row_ignored: src/navigation/src/navigation2d.cpp
+   requirement: 2D navigation
+   case: tilemap path detours around a blocked cell
+<                                                  static_cast<f32>(cell.y) * cell_size_};
+>                                                  0.0F * static_cast<f32>(cell.y)};
+KILLED    [doctest] test cases:  1 |  0 passed | 1 failed | 57 skipped
+          src/navigation/tests/test_navigation2d.cpp:66: FATAL ERROR: REQUIRE( points.size() >= usize{3} ) is NOT correct!
+RESTORED md5 ok
+
+== n17_adjacency_not_drawn: src/navigation/src/debug.cpp
+   requirement: Navigation debugging
+   case: navigation debug exposes a disconnected gap behind a partial path
+<          if (!adjacent.valid() || adjacent < ref) {
+>          if (true || !adjacent.valid() || adjacent < ref) {
+KILLED    [doctest] test cases:   1 |   0 passed | 1 failed | 57 skipped
+          src/navigation/tests/test_debug.cpp:97: ERROR: CHECK_EQ( recorder.adjacencies, 48U ) is NOT correct!
+RESTORED md5 ok
+
+== p01_jolt_shape_cache_bypassed: src/backends/physics-jolt/src/jolt_server.cpp
+   requirement: Jolt as the 3D backend
+   case: one thousand identical box colliders create one Jolt shape
+<      if (const u32* existing = shape_cache_.find(key); existing != nullptr) {
+>      if (const u32* existing = shape_cache_.find(key); existing != nullptr && false) {
+KILLED    [doctest] test cases:    1 |    0 passed |    1 failed | 42 skipped
+          src/backends/physics-jolt/tests/test_jolt.cpp:1184: ERROR: CHECK_EQ( shape->bits(), first.bits() ) is NOT correct!
+          src/backends/physics-jolt/tests/test_jolt.cpp:1184: ERROR: CHECK_EQ( shape->bits(), first.bits() ) is NOT correct!
+          src/backends/physics-jolt/tests/test_jolt.cpp:1184: ERROR: CHECK_EQ( shape->bits(), first.bits() ) is NOT correct!
+RESTORED md5 ok
+
+== p02_jolt_dofs_unlocked: src/backends/physics-jolt/src/jolt_server.cpp
+   requirement: 2D physics
+   case: a 2D body cannot leave the plane, and Jolt is the one enforcing it
+<          settings.mAllowedDOFs = allowed_dofs(description.locked_axes);
+>          settings.mAllowedDOFs = allowed_dofs(0);
+KILLED    [doctest] test cases:   1 |   0 passed | 1 failed | 42 skipped
+          src/backends/physics-jolt/tests/test_jolt.cpp:1293: ERROR: CHECK( (state->transform.translation.z) == ::cy::test::within(0.0f, 1e-4f) ) is NOT correct!
+          src/backends/physics-jolt/tests/test_jolt.cpp:1294: ERROR: CHECK( (state->linear_velocity.z) == ::cy::test::within(0.0f, 1e-4f) ) is NOT correct!
+RESTORED md5 ok
+
+== p03_bridge_steps_in_frame: src/physics/src/bridge.cpp
+   requirement: Fixed-step integration
+   case: the bridge steps in the Physics stage and in no other
+<      return schedule.add(ecs::Stage::Physics, desc);
+>      return schedule.add(ecs::Stage::Frame, desc);
+KILLED    [doctest] test cases:  1 |  0 passed | 1 failed | 12 skipped
+          src/physics/tests/test_bridge.cpp:243: ERROR: CHECK_EQ( schedule.system_count(cy::ecs::Stage::Physics), 1U ) is NOT correct!
+          src/physics/tests/test_bridge.cpp:245: ERROR: CHECK_EQ( schedule.system_count(cy::ecs::Stage::Frame), 0U ) is NOT correct!
+          src/physics/tests/test_bridge.cpp:252: ERROR: CHECK_EQ( fixture.bridge->statistics().steps, 0U ) is NOT correct!
+RESTORED md5 ok
+
+== p04_one_way_filter: src/servers/physics/include/cy/servers/physics/types.h
+   requirement: Collision filtering
+   case: a filter pair collides only when BOTH masks accept the other's layer
+<      return (a.mask & b_bit) != 0U && (b.mask & a_bit) != 0U;
+>      return (a.mask & b_bit) != 0U || (b.mask & a_bit) != 0U;
+KILLED    [doctest] test cases: 1 | 0 passed | 1 failed | 49 skipped
+          src/servers/physics/tests/test_types.cpp:20: ERROR: CHECK_FALSE( accepts(a, b) ) is NOT correct!
+          src/servers/physics/tests/test_types.cpp:21: ERROR: CHECK_FALSE( accepts(b, a) ) is NOT correct!
+RESTORED md5 ok
+
+== p05_raycast_hits_self: src/backends/physics-jolt/src/jolt_server.cpp
+   requirement: Queries
+   case: a raycast excludes its own body and reports the surface it hit
+<          if (filter_->ignores(BodyHandle::from_bits(body.GetUserData()))) {
+>          if (filter_->ignores(BodyHandle::from_bits(body.GetUserData())) && false) {
+KILLED    [doctest] test cases:  1 |  0 passed | 1 failed | 42 skipped
+          src/backends/physics-jolt/tests/test_jolt.cpp:1209: ERROR: CHECK_EQ( hit->body.bits(), floor.bits() ) is NOT correct!
+          src/backends/physics-jolt/tests/test_jolt.cpp:1210: ERROR: CHECK_EQ( hit->user_data, 99U ) is NOT correct!
+          src/backends/physics-jolt/tests/test_jolt.cpp:1211: ERROR: CHECK( (hit->distance) == ::cy::test::within(2.0f, 0.05f) ) is NOT correct!
+RESTORED md5 ok
+
+== p06_platform_not_carried: src/servers/physics/src/character.cpp
+   requirement: Character controller
+   case: a character on a moving platform is carried by it
+<          state_.platform_velocity = moved / delta;
+>          state_.platform_velocity = moved * 0.0f;
+KILLED    [doctest] test cases:   1 |   0 passed | 1 failed | 23 skipped
+          src/servers/physics/tests/test_character.cpp:223: ERROR: CHECK_GT( character.state().platform_velocity.x, 0.5f ) is NOT correct!
+          src/servers/physics/tests/test_character.cpp:227: ERROR: CHECK_GT( character.state().transform.translation.x, 0.5f ) is NOT correct!
+RESTORED md5 ok
+
+== p07_leaving_carries_nothing: src/servers/physics/src/character.cpp
+   requirement: Character controller
+   case: leaving a moving platform applies the configured inherited-velocity policy
+<              inherit_platform_velocity(state_.platform_velocity);
+>              inherit_platform_velocity(Vec3{});
+KILLED    [doctest] test cases:   1 |   0 passed | 1 failed | 23 skipped
+          src/servers/physics/tests/test_character.cpp:280: ERROR: CHECK( (inherit.velocity.x) == ::cy::test::within(1.0f, 0.05f) ) is NOT correct!
+          src/servers/physics/tests/test_character.cpp:281: ERROR: CHECK( (horizontal.velocity.x) == ::cy::test::within(1.0f, 0.05f) ) is NOT correct!
+          src/servers/physics/tests/test_character.cpp:284: ERROR: CHECK( (inherit.velocity.y - horizontal.velocity.y) == ::cy::test::within(0.5f, 0.05f) ) is NOT correct!
+RESTORED md5 ok
+
+== p08_hinge_torque_uncapped: src/backends/physics-jolt/src/jolt_constraints.cpp
+   requirement: Constraints
+   case: a Jolt hinge motor respects its torque cap and angular limit
+<          target.SetTorqueLimit(source.max_force);
+>          target.SetTorqueLimit(source.max_force * 0.0f + 1.0e6F);
+KILLED    [doctest] test cases:   1 |   0 passed | 1 failed | 42 skipped
+          src/backends/physics-jolt/tests/test_jolt.cpp:606: ERROR: CHECK_GT( strong, limited * 5.0f ) is NOT correct!
+          src/backends/physics-jolt/tests/test_jolt.cpp:607: ERROR: CHECK_LT( limited, 0.1f ) is NOT correct!
+RESTORED md5 ok
+
+== p09_ragdoll_motor_unpowered: src/physics/ragdoll/src/ragdoll.cpp
+   requirement: Soft bodies and additional simulation
+   case: powered ragdoll motor tracks animation after an impulse and hit weight recovers
+<      motor.max_torque = bone.motor_torque;
+>      motor.max_torque = 0.0f * bone.motor_torque;
+KILLED    [doctest] test cases:   1 |   0 passed | 1 failed | 8 skipped
+          src/physics/tests/test_ragdoll.cpp:329: ERROR: CHECK_LT( before, 0.25f ) is NOT correct!
+          src/physics/tests/test_ragdoll.cpp:342: ERROR: CHECK_LT( recovered, displacement ) is NOT correct!
+          src/physics/tests/test_ragdoll.cpp:344: ERROR: CHECK_LT( angle_between(fixture.server->body_state(ragdoll.body(2))->transform.rotation, pose[2].rotation), 0.3f ) is NOT correct!
+RESTORED md5 ok
+
+== p10_hidden_state_in_the_integrator: src/servers/physics/reference/src/reference_server.cpp
+   requirement: Determinism
+   case: two runs of the same scene on the same binary produce identical state hashes
+<              body.linear_velocity += acceleration * delta;
+>              static u32 drift = 0;
+>              body.linear_velocity += acceleration * (delta + (static_cast<f32>(drift++) * 1e-9f));
+KILLED    [doctest] test cases:   1 |   0 passed | 1 failed | 23 skipped
+          src/servers/physics/tests/test_determinism.cpp:66: ERROR: CHECK_FALSE( divergence.diverged ) is NOT correct!
+          src/servers/physics/tests/test_determinism.cpp:70: ERROR: CHECK_EQ( first.hash_at(119), second.hash_at(119) ) is NOT correct!
+RESTORED md5 ok
+
+== p11_narrow_phase_unreported: src/backends/physics-jolt/src/jolt_server.cpp
+   requirement: Physics debugging
+   case: a dense contact scene exposes narrow-phase cost in step diagnostics
+<      found->statistics.narrow_phase_ns = phases.narrow_phase_ns;
+>      found->statistics.narrow_phase_ns = 0;
+KILLED    [doctest] test cases:   1 |   0 passed | 1 failed | 42 skipped
+          src/backends/physics-jolt/tests/test_jolt.cpp:1024: ERROR: CHECK_GT( narrow, broad ) is NOT correct!
+RESTORED md5 ok
+
+== p12_bulk_creation_partial: src/servers/physics/reference/src/reference_server.cpp
+   requirement: Heightfield and terrain collision
+   case: bulk creation is all or nothing
+<                  for (usize undo = 0; undo < index; ++undo) {
+>                  for (usize undo = 0; undo < index && false; ++undo) {
+KILLED    [doctest] test cases: 1 | 0 passed | 1 failed | 49 skipped
+          src/servers/physics/tests/test_server.cpp:276: ERROR: CHECK_FALSE( fixture.server->body_alive(out[index]) ) is NOT correct!
+          src/servers/physics/tests/test_server.cpp:276: ERROR: CHECK_FALSE( fixture.server->body_alive(out[index]) ) is NOT correct!
+RESTORED md5 ok
+
+== p13_buoyancy_torque_dropped: src/physics/buoyancy/src/driver.cpp
+   requirement: Buoyancy and water interaction
+   case: a floating physics body pitches under multi-point authoritative swell
+<      if (Status torque = physics_.add_torque(body, result->torque); !torque) {
+>      if (Status torque = physics_.add_torque(body, result->torque * 0.0f); !torque) {
+KILLED    [doctest] test cases:  1 |  0 passed | 1 failed | 1 skipped
+          src/physics/tests/test_buoyancy.cpp:196: ERROR: CHECK_GT( std::fabs(angular), 0.01f ) is NOT correct!
+          src/physics/tests/test_buoyancy.cpp:197: ERROR: CHECK_GT( angular * applied->torque.z, 0.0f ) is NOT correct!
+RESTORED md5 ok
+
+30 of 30 killed

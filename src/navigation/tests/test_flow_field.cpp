@@ -7,6 +7,8 @@
 // measuring something else. Hard rule 7 of this milestone's brief.
 
 #include <cy/core/memory/system_allocator.h>
+#include <cy/navigation/components.h>
+#include <cy/navigation/crowd.h>
 #include <cy/navigation/flow_field.h>
 #include <cy/test/test.h>
 
@@ -14,6 +16,7 @@
 
 using namespace cy;
 using namespace cy::navigation;
+using cy::navigation::testing::cpu_millis;
 
 namespace {
 
@@ -40,7 +43,149 @@ Allocator& allocator() noexcept {
     return mesh;
 }
 
+/// A square of `tiles` x `tiles` tiles, each `cells` quads a side, published into one mesh.
+[[nodiscard]] NavMesh square_mesh(u32 tiles, f32 tile_size, u32 cells) noexcept {
+    NavMesh mesh(allocator(), Name::intern("test.nav"), tile_size);
+    for (u32 z = 0; z < tiles; ++z) {
+        for (u32 x = 0; x < tiles; ++x) {
+            const TileCoord coord{static_cast<i32>(x), static_cast<i32>(z), 0};
+            CY_REQUIRE(mesh.add_tile(testing::grid_tile(allocator(), coord, tile_size, cells))
+                           .has_value());
+        }
+    }
+    return mesh;
+}
+
+/// Agent `index` of `count`, spread over a `side`-metre square in a lattice that avoids cell edges.
+[[nodiscard]] Vec3 lattice_position(u32 index, u32 count, f32 side) noexcept {
+    u32 columns = 1;
+    while (columns * columns < count) {
+        ++columns;
+    }
+    const f32 spacing = side / static_cast<f32>(columns);
+    const u32 row = index / columns;
+    return Vec3{(static_cast<f32>(index % columns) + 0.37F) * spacing, 0.0F,
+                (static_cast<f32>(row) + 0.61F) * spacing};
+}
+
 }  // namespace
+
+CY_TEST_CASE("twenty thousand agents ordered to one destination are guided by one field") {
+    // `navigation` — "Many agents, one field": "WHEN 20,000 agents are ordered to the same
+    // destination THEN one flow field SHALL guide them, rather than 20,000 individual path
+    // queries". Four halves, each of which a different deletion turns red: the agents issue no
+    // query, the cache hands every one of them the same field, the field actually carries each of
+    // them to the destination, and the one field is MEASURED to cost less than the queries it
+    // replaces would have.
+    constexpr u32 kAgents = 20000;
+    constexpr u32 kTiles = 4;
+    constexpr f32 kTileSize = 16.0F;
+    constexpr f32 kSide = static_cast<f32>(kTiles) * kTileSize;
+    NavMesh mesh = square_mesh(kTiles, kTileSize, 16);
+    const Vec3 destination{kSide - 2.5F, 0.0F, kSide - 2.5F};
+
+    // 1. Twenty thousand field-following agents ordered to one place issue no path query at all.
+    ecs::WorldConfig config;
+    config.name = "navigation.fields";
+    ecs::World world(allocator(), config);
+    CY_REQUIRE(world.initialize().has_value());
+    const Expected<NavComponents, Error> ids = NavComponents::register_all(world);
+    CY_REQUIRE(ids.has_value());
+    for (u32 index = 0; index < kAgents; ++index) {
+        const ComponentTypeId components[1] = {ids->agent};
+        const Expected<Entity, Error> entity = world.create({components, 1});
+        CY_REQUIRE(entity.has_value());
+        NavAgent agent;
+        agent.position = lattice_position(index, kAgents, kSide);
+        agent.target = destination;
+        agent.follows_field = true;
+        CY_REQUIRE(world.set(*entity, ids->agent, agent).has_value());
+    }
+    PathQueue queue(allocator(), mesh, 1);
+    NavAgentReport report;
+    CY_REQUIRE(update_agents(world, *ids, mesh, queue, 7, 30, report).has_value());
+    CY_CHECK_EQ(report.agents, kAgents);
+    CY_CHECK_EQ(report.repaths_issued, 0U);
+    CY_CHECK_EQ(queue.pending(), 0U);
+
+    // 2. Every one of them acquires the SAME field: one build, twenty thousand users.
+    FlowFieldParams field_params;
+    field_params.region = Aabb{Vec3{0.0F, -1.0F, 0.0F}, Vec3{kSide, 1.0F, kSide}};
+    field_params.cell_size = 1.0F;
+    field_params.sample_height = 2.0F;
+    FlowFieldCache cache(allocator(), field_params);
+    const f64 build_started = cpu_millis();
+    const Expected<FlowField*, Error> shared = cache.acquire(mesh, destination);
+    const f64 build_ms = cpu_millis() - build_started;
+    CY_REQUIRE(shared.has_value());
+    u32 same_field = 1;
+    for (u32 index = 1; index < kAgents; ++index) {
+        const Expected<FlowField*, Error> field = cache.acquire(mesh, destination);
+        CY_REQUIRE(field.has_value());
+        same_field += (*field == *shared) ? 1U : 0U;
+    }
+    CY_CHECK_EQ(same_field, kAgents);
+    CY_CHECK_EQ(cache.size(), 1U);
+    CY_CHECK_EQ((*shared)->users(), kAgents);
+    const FlowField& field = **shared;
+
+    // 3. The field carries every agent to the destination. Each walks the field's direction at
+    // half a cell per step, which is the whole of its guidance — no agent holds a path.
+    constexpr u32 kSteps = 280;
+    constexpr f32 kStride = 0.5F;
+    constexpr f32 kArrival = 1.5F;
+    u32 arrived = 0;
+    u64 agent_steps = 0;
+    const f64 guide_started = cpu_millis();
+    for (u32 index = 0; index < kAgents; ++index) {
+        Vec3 position = lattice_position(index, kAgents, kSide);
+        for (u32 step = 0; step < kSteps && distance(position, destination) > kArrival; ++step) {
+            position += follow_field(field, position, kStride);
+            ++agent_steps;
+        }
+        arrived += (distance(position, destination) <= kArrival) ? 1U : 0U;
+    }
+    const f64 guide_ms = cpu_millis() - guide_started;
+    CY_CHECK_EQ(arrived, kAgents);
+
+    // 4. AND IT IS CHEAPER THAN WHAT IT REPLACES, MEASURED. A sample of the individual queries the
+    // field stands in for — A* and the funnel from an agent's own start — is timed and scaled to
+    // twenty thousand. Running all twenty thousand would cost the tier's whole budget, and the
+    // sample is spread over the same lattice so it is not the short end of the distribution.
+    constexpr u32 kSampled = 64;
+    PathCorridor corridor(allocator());
+    Array<PathPoint> points(allocator());
+    u32 found = 0;
+    const f64 queries_started = cpu_millis();
+    for (u32 sample = 0; sample < kSampled; ++sample) {
+        const Vec3 start = lattice_position(sample * (kAgents / kSampled), kAgents, kSide);
+        const PathResult result =
+            find_path(mesh, start, destination, Vec3{1.0F, 2.0F, 1.0F}, PathFilter{}, corridor);
+        found += result.found ? 1U : 0U;
+        CY_REQUIRE(straighten(mesh, corridor, start, destination, points).has_value());
+    }
+    const f64 queries_ms = cpu_millis() - queries_started;
+    CY_CHECK_EQ(found, kSampled);
+    const f64 per_query_ms = queries_ms / static_cast<f64>(kSampled);
+    const f64 replaced_ms = per_query_ms * static_cast<f64>(kAgents);
+    const f64 step_ms = guide_ms / static_cast<f64>(agent_steps);
+    const f64 field_ms = build_ms + (step_ms * static_cast<f64>(kAgents));
+    CY_TEST_MESSAGE("one field for "
+                    << kAgents << " agents: build " << build_ms << " ms, " << step_ms * 1000.0
+                    << " us per agent-step of guidance; one A* + funnel " << per_query_ms
+                    << " ms, so " << kAgents << " queries ~ " << replaced_ms << " ms");
+    // THE BOUND: the field and one tick of guidance for every agent cost under a tenth of the
+    // queries it replaces. Measured on this host at about a hundredth in Development, so the
+    // threshold is a regression detector — a field that stopped being shared, or a build that
+    // became per-agent, crosses it — rather than a benchmark of the machine. It is a RATIO of two
+    // CPU times taken in the same process, so a slow host or an unoptimised build scales both.
+    CY_CHECK_LT(field_ms * 10.0, replaced_ms);
+
+    for (u32 index = 0; index < kAgents; ++index) {
+        cache.release(*shared);
+    }
+    CY_CHECK_EQ(cache.collect(), 1U);
+}
 
 CY_TEST_CASE("a field points every navigable cell toward the destination") {
     NavMesh mesh = two_tile_mesh();
