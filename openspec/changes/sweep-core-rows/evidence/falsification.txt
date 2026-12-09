@@ -1,0 +1,454 @@
+Mutations that turn the engine-architecture, core-jobs-and-concurrency,
+core-memory-and-containers, core-assets-and-io and core-platform-abstraction mapped
+cases red, Development profile, Linux. Each was
+applied, its test target rebuilt, the named case run alone, the file restored and
+md5-verified.
+
+== e01_exceptions_back_on: src/runtime/tests/CMakeLists.txt
+   requirement: C++20 as the implementation language
+   case: the engine is compiled without exceptions or RTTI, in C++20
+<              "${cy_runtime_tests_dir}/test_servers.cpp"
+<          DEPENDENCIES cy::runtime)
+>              "${cy_runtime_tests_dir}/test_servers.cpp"
+>          DEPENDENCIES cy::runtime)
+>      target_compile_options(cy_test_unit_runtime PRIVATE -fexceptions -frtti)
+KILLED    (the build refuses it)
+          src/runtime/tests/test_features.cpp:81:6: error: #error "the engine is being compiled with C++ exceptions; the -fno-exceptio
+RESTORED md5 ok
+
+== e02_failed_stage_not_unwound: src/runtime/src/runtime.cpp
+   requirement: Deterministic startup and shutdown
+   case: a stage that fails unwinds every stage entered, in reverse, and names itself
+<                  unwind();
+<                  return entered;
+>                  return entered;
+KILLED    tests/smoke/test_startup_order.cpp:71: ERROR: CHECK( has("shutdown servers display modules-core core platform\n") ) is NOT correct!
+          tests/smoke/test_startup_order.cpp:73: ERROR: CHECK( has("modules-balanced yes\n") ) is NOT correct!
+          tests/smoke/test_startup_order.cpp:74: ERROR: CHECK( has("modules-reversed yes\n") ) is NOT correct!
+          [doctest] test cases: 1 | 0 passed | 1 failed | 1 skipped
+RESTORED md5 ok
+
+== e03_tick_cap_ignored: src/core/determinism/src/clock.cpp
+   requirement: Main loop with fixed simulation and variable rendering
+   case: a slow frame is bounded and a fixed-step frame ignores the clock
+<  result.ticks = static_cast<u32>(available < cap ? available : cap);
+>  result.ticks = static_cast<u32>(available);
+KILLED    src/runtime/tests/test_simulation.cpp:507: ERROR: CHECK_EQ( ticks.ticks, 8U ) is NOT correct!
+          [doctest] test cases:  1 |  0 passed | 1 failed | 15 skipped
+RESTORED md5 ok
+
+== e04_flush_reverses_submission: src/runtime/src/frame_commands.cpp
+   requirement: Deferred command queue
+   case: frame commands are deferred to the flush point, in submission order
+<  (right.order == left.order && right.sequence < left.sequence);
+>  (right.order == left.order && right.sequence > left.sequence);
+KILLED    src/runtime/tests/test_simulation.cpp:277: ERROR: CHECK_EQ( recorder.order[index], index + 1 ) is NOT correct!
+          src/runtime/tests/test_simulation.cpp:277: ERROR: CHECK_EQ( recorder.order[index], index + 1 ) is NOT correct!
+          src/runtime/tests/test_simulation.cpp:277: ERROR: CHECK_EQ( recorder.order[index], index + 1 ) is NOT correct!
+          src/runtime/tests/test_simulation.cpp:277: ERROR: CHECK_EQ( recorder.order[index], index + 1 ) is NOT correct!
+RESTORED md5 ok
+
+== j01_second_system_admitted: src/core/jobs/src/job_system.cpp
+   requirement: Single job system owns all worker threads
+   case: only one job system owns the worker threads
+<      if (detail::current_impl() != nullptr) {
+<          return fail(ErrorCode::AlreadyExists,
+>      if (detail::current_impl() != nullptr && false) {
+>          return fail(ErrorCode::AlreadyExists,
+KILLED    src/core/jobs/tests/test_job_system.cpp:51: FATAL ERROR: REQUIRE_FALSE( refused.has_value() ) is NOT correct!
+          src/core/jobs/tests/test_job_system.cpp:43: FATAL ERROR: test case CRASHED: SIGABRT - Abort (abnormal termination) signal
+          [doctest] test cases: 1 | 0 passed | 1 failed | 17 skipped
+RESTORED md5 ok
+
+== j02_violation_not_counted: src/core/jobs/src/thread_role.cpp
+   requirement: Thread roles
+   case: a thread role violation is counted in every configuration
+<      g_violations.fetch_add(1, std::memory_order_relaxed);
+<      g_last_violation
+>      g_last_violation
+KILLED    src/core/jobs/tests/test_sync.cpp:170: ERROR: CHECK_EQ( thread_role_violations(), 1u ) is NOT correct!
+          src/core/jobs/tests/test_sync.cpp:178: ERROR: CHECK_EQ( thread_role_violations(), 1u ) is NOT correct!
+          [doctest] test cases:  1 | 0 passed | 1 failed | 38 skipped
+RESTORED md5 ok
+
+== j03_every_pair_serialised: src/core/jobs/src/schedule.cpp
+   requirement: Parallel system execution is safe by construction
+   case: independent systems run concurrently on different workers
+<  if (!systems_[other].access.conflicts_with(systems_[id].access, conflict)) {
+>  if (!systems_[other].access.conflicts_with(systems_[id].access, conflict) && false) {
+KILLED    src/core/jobs/tests/test_schedule_run.cpp:120: ERROR: CHECK_EQ( schedule.batch_count(), 1u ) is NOT correct!
+          src/core/jobs/tests/test_schedule_run.cpp:123: ERROR: CHECK_EQ( stage.peak_concurrent.load(), 2u ) is NOT correct!
+          [doctest] test cases:  1 |  0 passed | 1 failed | 5 skipped
+RESTORED md5 ok
+
+== j04_context_unnamed: src/core/jobs/src/job_system.cpp
+   requirement: Task context
+   case: a task context carries its worker, its scratch and its name
+<          context.name = record.name;
+>          context.name = nullptr;
+KILLED    src/core/jobs/tests/test_job_system.cpp:295: ERROR: CHECK( seen.named.load() ) is NOT correct!
+          [doctest] test cases: 1 | 0 passed | 1 failed | 17 skipped
+RESTORED md5 ok
+
+== j05_continuation_does_not_wait: src/core/jobs/include/cy/core/jobs/coroutine.h
+   requirement: Coroutines are the asynchronous model
+   case: a cell load reads as a sequence, and its worker is released while it waits
+<          desc.dependencies = &handle_;
+<          desc.dependency_count = 1;
+>          desc.dependencies = &handle_;
+>          desc.dependency_count = 0;
+KILLED    src/core/jobs/tests/test_coroutines.cpp:157: ERROR: CHECK( state.bytes.load() > 0 ) is NOT correct!
+          src/core/jobs/tests/test_coroutines.cpp:160: ERROR: CHECK_EQ( state.bytes_when_resumed.load(), 512u ) is NOT correct!
+          [doctest] test cases: 1 | 0 passed | 1 failed | 7 skipped
+RESTORED md5 ok
+
+== j06_read_on_a_worker_thread: src/core/jobs/src/async.cpp
+   requirement: Workers never block on I/O or the GPU
+   case: a file read is submitted asynchronously and its continuation is scheduled
+<      set_thread_role(ThreadRole::AssetIo);
+>      (void)ThreadRole::AssetIo;
+KILLED    src/core/jobs/tests/test_blocking.cpp:150: ERROR: CHECK( read.on_io_thread.load() ) is NOT correct!
+          [doctest] test cases:  1 | 0 passed | 1 failed | 7 skipped
+RESTORED md5 ok
+
+== j07_children_not_cancelled: src/core/jobs/src/cancellation.cpp
+   requirement: Cancellation
+   case: cancellation propagates to children and not to parents
+<                  child->cancel();
+>                  (void)child;
+KILLED    src/core/jobs/tests/test_cancellation.cpp:66: ERROR: CHECK( child.value().is_cancelled() ) is NOT correct!
+          src/core/jobs/tests/test_cancellation.cpp:67: ERROR: CHECK( grandchild.value().is_cancelled() ) is NOT correct!
+          [doctest] test cases: 1 | 0 passed | 1 failed | 38 skipped
+RESTORED md5 ok
+
+== j08_lowest_class_first: src/core/jobs/src/job_system.cpp
+   requirement: Priority classes, fairness, and deadlines
+   case: an urgent preparation is preferred over a speculative prefetch queued before it
+<  result.order[i] = sweep ? kPriorityCount - 1 - i : i;
+>  result.order[i] = sweep ? i : kPriorityCount - 1 - i;
+KILLED    src/core/jobs/tests/test_job_system.cpp:491: ERROR: CHECK_EQ( order.preparation_position.load(), 1u ) is NOT correct!
+          src/core/jobs/tests/test_job_system.cpp:492: ERROR: CHECK_EQ( order.prefetch_position.load(), 2u ) is NOT correct!
+          [doctest] test cases: 1 | 0 passed | 1 failed | 17 skipped
+RESTORED md5 ok
+
+== j09_deterministic_mode_ignored: src/core/jobs/src/job_system.cpp
+   requirement: Deterministic scheduling mode
+   case: a deterministic run takes its tasks in submission order
+<          // deliberately not part of the key.
+<          if (ordered.push(task, record.sequence)) {
+>          // deliberately not part of the key.
+>          if (ordered.push(task, ~record.sequence)) {
+KILLED    src/core/jobs/tests/test_determinism.cpp:113: FATAL ERROR: REQUIRE_EQ( trace.order[i], i ) is NOT correct!
+          src/core/jobs/tests/test_determinism.cpp:113: FATAL ERROR: REQUIRE_EQ( trace.order[i], i ) is NOT correct!
+          src/core/jobs/tests/test_determinism.cpp:113: FATAL ERROR: REQUIRE_EQ( trace.order[i], i ) is NOT correct!
+          src/core/jobs/tests/test_determinism.cpp:113: FATAL ERROR: REQUIRE_EQ( trace.order[i], i ) is NOT correct!
+RESTORED md5 ok
+
+== j10_partitions_follow_the_worker_count: src/core/jobs/include/cy/core/jobs/parallel.h
+   requirement: Deterministic parallel primitives
+   case: a floating-point reduction is bit-identical across runs and worker counts
+<      const u64 effective_grain = reduction_grain(count, grain);
+<      const u64 partitions = JobSystem::partition_count(count, effective_grain);
+<      const u64 chunk = (count + partitions - 1) / partitions;
+<  
+<      T partials[
+>      const u64 effective_grain = reduction_grain(count, grain * (jobs.worker_count() + 1));
+>      const u64 partitions = JobSystem::partition_count(count, effective_grain);
+>      const u64 chunk = (count + partitions - 1) / partitions;
+>  
+>      T partials[
+KILLED    src/core/jobs/tests/test_determinism.cpp:195: ERROR: CHECK_EQ( result.value(), first ) is NOT correct!
+          src/core/jobs/tests/test_determinism.cpp:195: ERROR: CHECK_EQ( result.value(), first ) is NOT correct!
+          src/core/jobs/tests/test_determinism.cpp:195: ERROR: CHECK_EQ( result.value(), first ) is NOT correct!
+          [doctest] test cases:  1 | 0 passed | 1 failed | 7 skipped
+RESTORED md5 ok
+
+== j11_shared_lock_is_exclusive: src/core/jobs/include/cy/core/jobs/sync.h
+   requirement: Synchronisation primitives
+   case: a read-write lock admits many readers or one writer
+<  return mutex_.try_lock_shared();
+>  return mutex_.try_lock();
+KILLED    src/core/jobs/tests/test_sync.cpp:57: ERROR: CHECK( lock.try_lock_shared() ) is NOT correct!
+          src/core/jobs/tests/test_sync.cpp:61: ERROR: CHECK( lock.try_lock() ) is NOT correct!
+          [doctest] test cases: 1 | 0 passed | 1 failed | 38 skipped
+RESTORED md5 ok
+
+== j12_drain_runs_nothing: src/core/jobs/src/command_queue.cpp
+   requirement: Command queue for single-threaded servers
+   case: a fire-and-forget call returns immediately and is applied at the drain
+<          execute(staging_[i]);
+<          executed_.fetch_add(1);
+>          executed_.fetch_add(1);
+KILLED    src/core/jobs/tests/test_command_queue.cpp:94: ERROR: CHECK_EQ( state.transforms.load(), 1u ) is NOT correct!
+          src/core/jobs/tests/test_command_queue.cpp:95: ERROR: CHECK_EQ( state.last_entity, 42u ) is NOT correct!
+          [doctest] test cases: 1 | 0 passed | 1 failed | 9 skipped
+RESTORED md5 ok
+
+== j13_chain_forgets_predecessor: src/core/jobs/src/job_system.cpp
+   requirement: Concurrency diagnostics
+   case: the critical path is the longest chain, not the sum of the durations
+<      entry.predecessor = predecessor;
+>      entry.predecessor = predecessor != kNoNode ? kNoNode : predecessor;
+KILLED    src/core/jobs/tests/test_diagnostics.cpp:103: FATAL ERROR: REQUIRE_EQ( path.length, 3u ) is NOT correct!
+          src/core/jobs/tests/test_diagnostics.cpp:106: ERROR: CHECK( std::string(path.entries[0].name) == "chain.first" ) is NOT correct!
+          src/core/jobs/tests/test_diagnostics.cpp:107: ERROR: CHECK( std::string(path.entries[1].name) == "chain.second" ) is NOT correct!
+          src/core/jobs/tests/test_diagnostics.cpp:108: ERROR: CHECK( std::string(path.entries[2].name) == "chain.third" ) is NOT correct!
+RESTORED md5 ok
+
+== m01_allocation_unattributed: src/core/memory/src/system_allocator.cpp
+   requirement: Allocator interface
+   case: allocation is attributable: every allocation carries a tag and a domain
+<      domain_record_allocation(domain_, size);
+<      return pointer;
+>      return pointer;
+KILLED    src/core/memory/tests/test_allocators.cpp:68: ERROR: CHECK_EQ( during.live_bytes, before.live_bytes + 4096 ) is NOT correct!
+          src/core/memory/tests/test_allocators.cpp:69: ERROR: CHECK_EQ( during.live_allocations, before.live_allocations + 1 ) is NOT correct!
+          src/core/memory/tests/test_allocators.cpp:73: ERROR: CHECK_EQ( cy::domain_stats(cy::MemoryDomain::Physics).live_bytes, before.live_bytes ) is NOT correct!
+          [doctest] test cases: 1 | 0 passed | 1 failed | 70 skipped
+RESTORED md5 ok
+
+== m02_gpu_reports_to_engine: src/core/memory/src/domain.cpp
+   requirement: Memory domains
+   case: domains are hierarchical: a child reports into its parent's aggregate
+<      MemoryDomain::Renderer,  // Gpu
+>      MemoryDomain::Engine,    // Gpu
+KILLED    src/core/memory/tests/test_allocators.cpp:85: ERROR: CHECK_EQ( cy::domain_parent(cy::MemoryDomain::Gpu), cy::MemoryDomain::Renderer ) is NOT correct!
+          src/core/memory/tests/test_allocators.cpp:98: ERROR: CHECK_EQ( cy::domain_stats_recursive(cy::MemoryDomain::Renderer).live_bytes, renderer_before + 2048 ) is NO
+          [doctest] test cases: 1 | 0 passed | 1 failed | 70 skipped
+RESTORED md5 ok
+
+== m03_oversubscription_accepted: src/core/memory/src/budget.cpp
+   requirement: Memory budget tree
+   case: over-subscription is caught at startup, naming the parent and the sum
+<          if (child_sum > entries_[parent].bytes) {
+>          if (child_sum > entries_[parent].bytes && false) {
+KILLED    src/core/memory/tests/test_budgets.cpp:18: FATAL ERROR: REQUIRE_FALSE( validated.has_value() ) is NOT correct!
+          src/core/memory/tests/test_budgets.cpp:11: FATAL ERROR: test case CRASHED: SIGABRT - Abort (abnormal termination) signal
+          [doctest] test cases: 1 | 0 passed | 1 failed | 70 skipped
+RESTORED md5 ok
+
+== m04_only_first_subscriber_told: src/core/memory/src/pressure.cpp
+   requirement: Memory pressure levels
+   case: everything trims together: one broadcast, every subscriber's declared response
+<          responder->on_pressure(next, previous);
+<          responder = following;
+>          responder->on_pressure(next, previous);
+>          responder = following != nullptr ? nullptr : following;
+KILLED    src/core/memory/tests/test_pressure.cpp:128: ERROR: CHECK_EQ( cache->last, cy::PressureLevel::Elevated ) is NOT correct!
+          src/core/memory/tests/test_pressure.cpp:130: ERROR: CHECK_EQ( cache->trims, 1u ) is NOT correct!
+          src/core/memory/tests/test_pressure.cpp:131: ERROR: CHECK_EQ( cache->held_bytes, 512u ) is NOT correct!
+          src/core/memory/tests/test_pressure.cpp:128: ERROR: CHECK_EQ( cache->last, cy::PressureLevel::Elevated ) is NOT correct!
+RESTORED md5 ok
+
+== m05_scope_ignored: src/core/memory/src/scope.cpp
+   requirement: Allocator propagation
+   case: containers allocate from the scope they were constructed in
+<      return *t_scopes.entries[t_scopes.depth - 1];
+>      return default_allocator();
+KILLED    src/core/memory/tests/test_containers.cpp:491: ERROR: CHECK( arena.owns(batches.data()) ) is NOT correct!
+          src/core/memory/tests/test_containers.cpp:492: ERROR: CHECK_EQ( &batches.allocator(), static_cast<cy::Allocator*>(&arena) ) is NOT correct!
+          [doctest] test cases: 1 | 0 passed | 1 failed | 70 skipped
+RESTORED md5 ok
+
+== m06_relocation_per_element: src/core/memory/include/cy/core/memory/array.h
+   requirement: Sequence containers
+   case: trivially relocatable types move with one memcpy, others move one at a time
+<      if constexpr (is_trivially_relocatable_v<T>) {
+<          if (count != 0) {
+<              std::memcpy(
+>      if constexpr (false && is_trivially_relocatable_v<T>) {
+>          if (count != 0) {
+>              std::memcpy(
+KILLED    src/core/memory/tests/test_containers.cpp:135: ERROR: CHECK_EQ( Relocated::moves, 0 ) is NOT correct!
+          src/core/memory/tests/test_containers.cpp:136: ERROR: CHECK_EQ( Relocated::destructions, 0 ) is NOT correct!
+          [doctest] test cases:   1 |   0 passed | 1 failed | 70 skipped
+RESTORED md5 ok
+
+== m07_seed_fixed_in_development: src/core/memory/src/hash.cpp
+   requirement: Associative containers
+   case: the hash seed is randomised in development and fixed otherwise
+<      return (seed == 0) ? kFixedSeed : seed;
+>      return (seed == 0) ? kFixedSeed : kFixedSeed;
+KILLED    src/core/memory/tests/test_containers.cpp:477: ERROR: CHECK_NE( seed, 0x9e3779b97f4a7c15ull ) is NOT correct!
+          [doctest] test cases: 1 | 0 passed | 1 failed | 70 skipped
+RESTORED md5 ok
+
+== m08_pool_storage_moves: src/core/memory/include/cy/core/memory/handle_pool.h
+   requirement: Handle pools
+   case: pointer stability: a pool grows and an existing T* stays valid
+<          if (chunk >= chunk_count_.load(std::memory_order_relaxed)) {
+<              void* block
+>          if (chunk + 1 >= chunk_count_.load(std::memory_order_relaxed)) {
+>              void* block
+KILLED    src/core/memory/tests/test_pools.cpp:42: ERROR: CHECK_EQ( pool.resolve(*first), held ) is NOT correct!
+          [doctest] test cases:   1 |   0 passed | 1 failed | 70 skipped
+RESTORED md5 ok
+
+== m09_capacity_not_the_largest: src/core/memory/src/chunk_storage.cpp
+   requirement: Chunked component storage
+   case: chunk capacity derives from the column set and is recorded
+<      layout.capacity_ = low;
+>      layout.capacity_ = low / 2;
+KILLED    src/core/memory/tests/test_pools.cpp:97: ERROR: CHECK( static_cast<cy::u64>(layout->capacity() + 1) * row_bytes > (16u * 1024u) - 64u ) is NOT correct!
+          [doctest] test cases:  1 | 0 passed | 1 failed | 70 skipped
+RESTORED md5 ok
+
+== m10_no_poison: src/core/memory/src/arena.cpp
+   requirement: Scratch and frame memory
+   case: use after reset is caught: the region carries a poison pattern
+<      std::memset(data_ + offset, kArenaPoisonByte, bytes);
+>      (void)kArenaPoisonByte;
+KILLED    src/core/memory/tests/test_lifetimes.cpp:96: ERROR: CHECK_EQ( bytes[0], cy::kArenaPoisonByte ) is NOT correct!
+          src/core/memory/tests/test_lifetimes.cpp:97: ERROR: CHECK_EQ( bytes[63], cy::kArenaPoisonByte ) is NOT correct!
+          [doctest] test cases: 1 | 0 passed | 1 failed | 70 skipped
+RESTORED md5 ok
+
+== m11_reclaims_a_live_epoch: src/core/memory/src/epoch.cpp
+   requirement: Retirement and frame epochs
+   case: one mechanism, many consumers: the asset system and the renderer share it
+<  queue_[0].epoch <= completed_)) {
+>  queue_[0].epoch <= completed_ + 1)) {
+KILLED    src/core/memory/tests/test_lifetimes.cpp:167: ERROR: CHECK_EQ( epochs.reclaim(), 2u ) is NOT correct!
+          src/core/memory/tests/test_lifetimes.cpp:168: ERROR: CHECK_EQ( renderer.count, 1 ) is NOT correct!
+          src/core/memory/tests/test_lifetimes.cpp:170: ERROR: CHECK_EQ( epochs.stats().depth, 1u ) is NOT correct!
+          [doctest] test cases: 1 | 0 passed | 1 failed | 70 skipped
+RESTORED md5 ok
+
+== m12_commit_not_recorded: src/core/memory/src/virtual_arena.cpp
+   requirement: Virtual address reservation
+   case: a cache grows without moving: pages are committed inside the reservation
+<      domain_record_allocation(domain_, bounded - committed_);
+<      committed_ = bounded;
+>      committed_ = bounded;
+KILLED    src/core/memory/tests/test_lifetimes.cpp:247: ERROR: CHECK( cy::domain_stats(cy::MemoryDomain::Streaming).live_bytes < live_before ) is NOT correct!
+          [doctest] test cases:  1 |  0 passed | 1 failed | 70 skipped
+RESTORED md5 ok
+
+== m13_last_release_keeps_it: src/core/memory/include/cy/core/memory/ownership.h
+   requirement: Reference-counted shared data
+   case: an asset is unloaded when the last Ref is released
+<          if (release_ != nullptr) {
+<              release_(
+>          if (release_ == nullptr) {
+>              release_(
+KILLED    src/core/memory/tests/test_lifetimes.cpp:287: ERROR: CHECK_EQ( Asset::live, 0 ) is NOT correct!
+          [doctest] test cases: 1 | 0 passed | 1 failed | 70 skipped
+RESTORED md5 ok
+
+== m14_violation_off_the_timeline: src/core/memory/src/diagnostics.cpp
+   requirement: Memory diagnostics
+   case: a pressure transition and a budget violation are on the timeline, not only in a counter
+<          diag::field_u64(wanted_bytes(), wanted),
+<          diag::field_u64(budget_bytes(), allowance),
+<          diag::field_u64(live_bytes(), domain_stats_recursive(which).live_bytes),
+<      };
+<      static const diag::NameId name = diag::register_name("memory.budget_violation");
+<      diag::trace_instant(
+>          diag::field_u64(wanted_bytes(), wanted),
+>          diag::field_u64(budget_bytes(), allowance),
+>          diag::field_u64(live_bytes(), domain_stats_recursive(which).live_bytes),
+>      };
+>      static const diag::NameId name = diag::register_name("memory.budget_violation");
+>      if (allowance != 0) return;
+>      diag::trace_instant(
+KILLED    src/core/memory/tests/test_diagnostics.cpp:74: ERROR: CHECK_EQ( stats.events_emitted, 3u ) is NOT correct!
+          src/core/memory/tests/test_diagnostics.cpp:75: ERROR: CHECK_EQ( stats.events_written, 3u ) is NOT correct!
+          [doctest] test cases: 1 | 0 passed | 1 failed | 4 skipped
+RESTORED md5 ok
+
+== a01_rebind_keeps_the_old_source: src/core/assets/src/identity.cpp
+   requirement: Asset identity
+   case: Scenario: Asset moved on disk
+<      records_[index].source = source;
+<      return ok();
+>      (void)source;
+>      return ok();
+KILLED    src/core/assets/tests/test_identity.cpp:57: ERROR: CHECK( found->source == path_of("art/environment/rock/stone.png") ) is NOT correct!
+          [doctest] test cases:  1 |  0 passed | 1 failed | 50 skipped
+RESTORED md5 ok
+
+== a02_header_names_the_wrong_kind: src/core/assets/src/cooked.cpp
+   requirement: Assets are cooked, not parsed at runtime
+   case: a cooked asset begins with a header naming its kind, hash and variant
+<      write_u16(header + kKindOffset, static_cast<u16>(kind));
+>      write_u16(header + kKindOffset,
+>                static_cast<u16>(kind == AssetKind::Scene ? AssetKind::Texture : kind));
+KILLED    tools/cook/tests/test_cook_path.cpp:117: ERROR: CHECK_EQ( header->kind, assets::AssetKind::Scene ) is NOT correct!
+          [doctest] test cases:  1 |  0 passed | 1 failed | 13 skipped
+RESTORED md5 ok
+
+== a03_marker_does_not_mask: src/core/assets/src/vfs.cpp
+   requirement: Virtual filesystem
+   case: Scenario: Patch overrides base content
+<          if (entry.mount->is_deleted(path)) {
+<              counters::record_mount_resolution(false);
+>          if (false && entry.mount->is_deleted(path)) {
+>              counters::record_mount_resolution(false);
+KILLED    src/core/assets/tests/test_vfs.cpp:152: ERROR: CHECK_FALSE( files.exists(path_of("art/removed.ktx2")) ) is NOT correct!
+          src/core/assets/tests/test_vfs.cpp:154: FATAL ERROR: REQUIRE_FALSE( masked.has_value() ) is NOT correct!
+          src/core/assets/tests/test_vfs.cpp:125: FATAL ERROR: test case CRASHED: SIGABRT - Abort (abnormal termination) signal
+          [doctest] test cases:  1 |  0 passed | 1 failed | 42 skipped
+RESTORED md5 ok
+
+== a04_dependencies_never_started: src/core/assets/src/asset_system.cpp
+   requirement: Asset loading
+   case: Scenario: Dependencies load with the parent
+<              Expected<u32, Error> child = self.begin_load(dependency, options, true);
+>              Expected<u32, Error> child = fail(ErrorCode::NotFound, "mutated");
+>              (void)dependency;
+KILLED    src/core/assets/tests/test_asset_system.cpp:238: ERROR: CHECK( resident.has_value() ) is NOT correct!
+          src/core/assets/tests/test_asset_system.cpp:238: ERROR: CHECK( resident.has_value() ) is NOT correct!
+          src/core/assets/tests/test_asset_system.cpp:238: ERROR: CHECK( resident.has_value() ) is NOT correct!
+          src/core/assets/tests/test_asset_system.cpp:241: ERROR: CHECK_EQ( stats.dependency_loads, 3u ) is NOT correct!
+RESTORED md5 ok
+
+== a05_only_the_base_level_lands: src/core/assets/src/streaming.cpp
+   requirement: Streaming
+   case: streaming: approaching a surface swaps a higher level in
+<                  level.bytes = std::move(read.bytes);
+<                  level.resident = true;
+>                  level.bytes = std::move(read.bytes);
+>                  level.resident = read.level == 0;
+KILLED    src/core/assets/tests/test_streaming.cpp:161: ERROR: CHECK( harness.pump_until(id_of(1), 3) == 3 ) is NOT correct!
+          src/core/assets/tests/test_streaming.cpp:164: ERROR: CHECK( bytes[0] == 3 ) is NOT correct!
+          [doctest] test cases:  1 |  0 passed | 1 failed | 7 skipped
+RESTORED md5 ok
+
+== a06_temporaries_kept: src/core/assets/src/file.cpp
+   requirement: File and directory access
+   case: Scenario: Interrupted save
+<              if (remove_file(full.c_str())) {
+>              if (false && remove_file(full.c_str())) {
+KILLED    src/core/assets/tests/test_file.cpp:99: ERROR: CHECK_EQ( discarded.value(), 1u ) is NOT correct!
+          src/core/assets/tests/test_file.cpp:100: ERROR: CHECK_FALSE( fs::exists(temporary.c_str()) ) is NOT correct!
+          [doctest] test cases:  1 | 0 passed | 1 failed | 42 skipped
+RESTORED md5 ok
+
+== a07_float_text_rounded: src/core/assets/src/serialization.cpp
+   requirement: Serialization formats
+   case: Text to binary to text preserves values and ordering
+<              return std::snprintf(out, capacity, "%.9g", static_cast<f64>(value));
+>              return std::snprintf(out, capacity, "%.3g", static_cast<f64>(value));
+KILLED    src/core/assets/tests/test_serialization.cpp:173: ERROR: CHECK_EQ( from_binary.maximum, original.maximum ) is NOT correct!
+          [doctest] test cases:  1 |  0 passed | 1 failed | 50 skipped
+RESTORED md5 ok
+
+== p01_every_key_injected_as_a_release: platform/desktop-sdl3/src/sdl3_event_injector.cpp
+   requirement: Synthetic platform input
+   case: sdl3 injector: an injected key arrives as the key a person's press of it is
+<      event.type = down ? SDL_EVENT_KEY_DOWN : SDL_EVENT_KEY_UP;
+>      event.type = SDL_EVENT_KEY_UP;
+KILLED    platform/desktop-sdl3/tests/test_event_injector.cpp:69: ERROR: CHECK_EQ( pending[pending.size() - 1].value, 1.0F ) is NOT correct!
+          platform/desktop-sdl3/tests/test_event_injector.cpp:69: ERROR: CHECK_EQ( pending[pending.size() - 1].value, 1.0F ) is NOT correct!
+          platform/desktop-sdl3/tests/test_event_injector.cpp:69: ERROR: CHECK_EQ( pending[pending.size() - 1].value, 1.0F ) is NOT correct!
+          platform/desktop-sdl3/tests/test_event_injector.cpp:69: ERROR: CHECK_EQ( pending[pending.size() - 1].value, 1.0F ) is NOT correct!
+RESTORED md5 ok
+
+== p02_mouse_hold_not_reported: samples/play/play_host.cpp
+   requirement: Relative mouse mode
+   case: first-person play drawn: every frame presented, valid, and the game unchanged
+<          report_.relative_mouse = report_.relative_mouse || hold;
+>          report_.relative_mouse = false;
+KILLED    samples/play/tests/play_render.h:58: ERROR: CHECK_EQ( number_after(loop, "relative_mouse"), 1.0 ) is NOT correct!
+          [doctest] test cases: 1 | 0 passed | 1 failed | 2 skipped
+RESTORED md5 ok

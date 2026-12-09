@@ -167,6 +167,13 @@ CY_TEST_CASE("Text to binary to text preserves values and ordering") {
 
     const std::string second = text_of(type, &from_binary);
     CY_CHECK(first == second);
+
+    // The values themselves, and not only two texts that agree with each other: a text form that
+    // rounded a float would print the same rounded text twice and pass the comparison above.
+    CY_CHECK_EQ(from_binary.maximum, original.maximum);
+    CY_CHECK_EQ(from_binary.current, original.current);
+    CY_CHECK_EQ(from_binary.last_damage, original.last_damage);
+    CY_CHECK_EQ(from_binary.icon, original.icon);
 }
 
 CY_TEST_CASE("Scenario: Meaningful version control diffs") {

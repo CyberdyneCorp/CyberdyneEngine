@@ -203,8 +203,10 @@ and this is the module's own answer.
 * **Paged subsystems reduce together** is the residency layer's scenario and is M6. `PressureMonitor`
   broadcasts the level every one of them will respond to; nothing here weighs their reductions
   against each other, and nothing should.
-* **Windows and macOS are UNVERIFIED.** `src/virtual_memory_windows.cpp` has never been compiled;
-  everything else is standard C++ or POSIX. Linux only on this machine.
+* **Windows and macOS were unverified when this module was written.** Since then ci.yml's test
+  matrix builds `src/virtual_memory_windows.cpp` on windows-x86_64 and runs `unit.memory` there and
+  on macos-arm64, so the reservation cases run on all three. The heap measurement below is still
+  Linux only.
 
 ## What another agent must do — files this module does not own
 

@@ -420,6 +420,78 @@ CY_TEST_CASE("background work still progresses under sustained high-priority loa
     CY_CHECK(fairness.last_background.load() < 400u);
 }
 
+CY_TEST_CASE("an urgent preparation is preferred over a speculative prefetch queued before it") {
+    // "Teleport beats prefetch". One worker, held inside a gate task while a Background prefetch
+    // and then a Critical preparation are queued behind it, so that both are pending at the moment
+    // it is released and the choice between them is the scheduler's alone. The fairness sweep is
+    // off: it exists to serve the lowest class periodically, and this case is about the ordinary
+    // pop. The prefetch is submitted FIRST, so a scheduler that ignored priority classes and ran
+    // in submission order would run it first and fail here.
+    JobSystemConfig config;
+    config.worker_count = 1;
+    config.fairness_quantum = 0;
+    ScopedJobSystem system(config);
+    CY_REQUIRE(system.started());
+
+    struct Order {
+        Event gate_entered;
+        Event release_gate;
+        Event both_done;
+        std::atomic<u32> next{0};
+        std::atomic<u32> prefetch_position{0};
+        std::atomic<u32> preparation_position{0};
+
+        void take(std::atomic<u32>& slot) noexcept {
+            const u32 position = next.fetch_add(1) + 1;
+            slot.store(position);
+            if (position == 2) {
+                both_done.set();
+            }
+        }
+    };
+    Order order;
+
+    JobDesc gate;
+    gate.name = "gate";
+    gate.user = &order;
+    gate.body = [](const TaskContext&, void* user) noexcept {
+        auto* state = static_cast<Order*>(user);
+        state->gate_entered.set();
+        state->release_gate.wait();
+    };
+    CY_REQUIRE(system->submit(gate).has_value());
+    order.gate_entered.wait();
+
+    JobDesc prefetch;
+    prefetch.name = "speculative prefetch";
+    prefetch.priority = Priority::Background;
+    prefetch.user = &order;
+    prefetch.body = [](const TaskContext&, void* user) noexcept {
+        auto* state = static_cast<Order*>(user);
+        state->take(state->prefetch_position);
+    };
+    CY_REQUIRE(system->submit(prefetch).has_value());
+
+    JobDesc preparation;
+    preparation.name = "teleport cell preparation";
+    preparation.priority = Priority::Critical;
+    preparation.user = &order;
+    preparation.body = [](const TaskContext&, void* user) noexcept {
+        auto* state = static_cast<Order*>(user);
+        state->take(state->preparation_position);
+    };
+    CY_REQUIRE(system->submit(preparation).has_value());
+
+    // Block rather than wait: `wait()` would let this thread run a task itself, and the case is
+    // about the order one worker chooses.
+    order.release_gate.set();
+    order.both_done.wait();
+    system->wait_for_idle();
+
+    CY_CHECK_EQ(order.preparation_position.load(), 1u);
+    CY_CHECK_EQ(order.prefetch_position.load(), 2u);
+}
+
 CY_TEST_CASE("statistics report throughput, stealing and occupancy") {
     ScopedJobSystem system(4);
     CY_REQUIRE(system.started());

@@ -4697,10 +4697,8 @@ note = "A patch mount above a base serves its own version, and a deleted-entry m
 [[coverage]]
 row = "core-assets-and-io"
 requirement = "Package format"
-evidence = "test:integration.assets_io"
-case = "Scenario: Shared chunks deduplicate"
-note = "Identical content in two packages is stored once as a content-addressed chunk. The same suite answers 'Scenario: Memory-mapped read', 'Scenario: Partial read of a large asset, through the package' and 'Scenario: Incompatible package is refused', plus 'An entry declares its dependencies' and 'The same inputs produce the same package bytes'. GAPS shared with Compression and cryptography: LZ4 is declared and not implemented, and an encrypted package is refused rather than decrypted ('An encrypted package is refused rather than read as plaintext')."
-
+evidence = "exempt:m11e"
+note = "Most of the format exists and is tested in integration.assets_io: 'Scenario: Shared chunks deduplicate', 'Scenario: Memory-mapped read', 'Scenario: Partial read of a large asset, through the package' (seekable Zstd framing), 'Scenario: Incompatible package is refused', 'An entry declares its dependencies' and 'The same inputs produce the same package bytes'; deleted-entry markers mask the base in 'Scenario: Patch overrides base content'. Unmet: the encrypted-directory and encrypted-payload flags are declared and refused on open ('An encrypted package is refused rather than read as plaintext'), and per-entry LZ4 is declared and not implemented (compression.h), so two of the three selectable methods and both encryption flags are not capabilities. Re-enter with the same replacement as Compression and cryptography: an LZ4 entry and a package written encrypted after compression that reads back with its key and is refused without it."
 [[coverage]]
 row = "core-assets-and-io"
 requirement = "Asset loading"
@@ -4718,17 +4716,14 @@ note = "A request for a finer level schedules it and swaps it in when ready, wit
 [[coverage]]
 row = "core-assets-and-io"
 requirement = "Hot reload"
-evidence = "test:integration.import_pipeline"
-case = "live: an edited source is re-cooked and the resident asset is replaced"
-note = "Editing a source re-imports it and replaces the resident asset in place. 'live: a source that stops compiling leaves the previous asset alone' is the reload-failure scenario. integration.assets_watch's 'a reload replaces the bytes inside the asset every Ref already holds' shows existing Refs preserved, and its settle cases show a half-written file is not picked up. GAP: notifying dependents (material instances, pipelines) is documented in watch.h but no case observes a dependent rebuilding."
-
+evidence = "exempt:m11e"
+note = "Reload in place is proven: integration.import_pipeline's 'live: an edited source is re-cooked and the resident asset is replaced', integration.assets_watch's 'a reload replaces the bytes inside the asset every Ref already holds' and its settle cases, and 'live: a source that stops compiling leaves the previous asset alone' for the failure scenario. Unmet: 'Reload SHALL notify dependents so derived state (GPU uploads, material instances, shader pipelines) is rebuilt' — watch.h documents the notification and nothing implements or observes it, so 'materials referencing it showing the new content' is not shown. Re-enter with a reload listener on AssetSystem and a case in which a material instance referencing an edited texture is rebuilt with the new content without a restart."
 [[coverage]]
 row = "core-assets-and-io"
 requirement = "File and directory access"
 evidence = "test:integration.assets_io"
 case = "Scenario: Interrupted save"
-note = "A save interrupted before the rename leaves the previous file intact and discards the temporary. 'An atomic write replaces the file whole and leaves no temporary', 'A file reads, writes, seeks and reports its size', 'Directories are created, enumerated in order, moved, copied and removed' and 'A file is memory-mapped where the platform allows' cover the rest of the surface."
-
+note = "A save interrupted before the rename leaves the previous file intact and discards the temporary. 'An atomic write replaces the file whole and leaves no temporary', 'A file reads, writes, seeks and reports its size', 'Directories are created, enumerated in order, moved, copied and removed' and 'A file is memory-mapped where the platform allows' cover the rest of the surface. src/core/assets/src/file.cpp implements it twice, POSIX and Win32 (`CY_ASSETS_WIN32_IO`), and the suite runs on the windows-x86_64 and macOS legs of ci.yml's test matrix as well as on Linux."
 [[coverage]]
 row = "core-assets-and-io"
 requirement = "Serialization formats"
@@ -4799,9 +4794,9 @@ note = "Cancelling a parent source cancels child tokens and not the reverse; a c
 [[coverage]]
 row = "core-jobs-and-concurrency"
 requirement = "Priority classes, fairness, and deadlines"
-evidence = "exempt:m11e"
-note = "Five priority classes exist and two scenarios are proven: `integration.jobs_system`'s 'background work still progresses under sustained high-priority load' bounds background progress under saturation, and `integration.jobs_determinism`'s 'deterministic mode ignores deadline hints' runs the same order with opposite deadlines. 'Teleport beats prefetch' has no case: nothing shows an urgent task preferred over a pending speculative one in normal mode. Re-enter with a single-worker case that queues a Background prefetch and then a Critical preparation and asserts the Critical one runs first."
-
+evidence = "test:integration.jobs_system"
+case = "an urgent preparation is preferred over a speculative prefetch queued before it"
+note = "Teleport beats prefetch: one worker is held in a gate task while a Background prefetch and then a Critical preparation are queued behind it, with the fairness sweep off; released, the worker runs the Critical one first although it was submitted second. The same suite's 'background work still progresses under sustained high-priority load' bounds background progress under saturation, and `integration.jobs_determinism`'s 'deterministic mode ignores deadline hints' runs the same order with opposite deadlines. The five classes are `Priority`'s five enumerators."
 [[coverage]]
 row = "core-jobs-and-concurrency"
 requirement = "Long-running work is chunked"
@@ -4839,10 +4834,8 @@ note = "The submission returns immediately and the owner applies it at its next 
 [[coverage]]
 row = "core-jobs-and-concurrency"
 requirement = "Double buffering across thread boundaries"
-evidence = "test:unit.jobs"
-case = "a double buffer publishes only at the swap"
-note = "A reader sees the published buffer while the writer fills the other, and the swap publishes with a generation count. This answers the stable-snapshot scenario at the primitive; the case does not show each named consumer (render transforms, event channels, input state, debug draw) adopting it."
-
+evidence = "exempt:m11e"
+note = "The primitive is proven: unit.jobs' 'a double buffer publishes only at the swap' shows a reader seeing the published buffer while the writer fills the other, with a generation count at the swap. Unmet: the requirement names four consumers — transforms consumed by rendering, event channels, input state and debug-draw command lists — and `DoubleBuffered` is used by none of them (it appears only in src/core/jobs/). Render extraction double-buffers its own snapshot (integration.render_extract's 'the buffer being written is never the buffer being read'), but through its own mechanism, and the other three have no cross-thread reader yet. Re-enter when event channels, input state and debug draw publish through a swap at a defined synchronisation point, each with a case reading the previous snapshot while the next is written."
 [[coverage]]
 row = "core-jobs-and-concurrency"
 requirement = "Frame pacing and synchronisation points"
@@ -5018,8 +5011,7 @@ row = "core-memory-and-containers"
 requirement = "Virtual address reservation"
 evidence = "test:unit.memory"
 case = "a cache grows without moving: pages are committed inside the reservation"
-note = "Pages commit inside the reservation and existing pointers stay valid; 'reservation is not consumption: reserved space is reported apart from committed' covers budgets. Only the POSIX implementation is exercised; the Windows one has never been compiled per src/core/memory/README.md."
-
+note = "Pages commit inside the reservation and existing pointers stay valid; 'reservation is not consumption: reserved space is reported apart from committed' covers budgets. Both implementations are exercised: src/core/memory/CMakeLists.txt compiles virtual_memory_windows.cpp on WIN32 and the posix one elsewhere, and unit.memory runs on the windows-x86_64 and macOS legs of ci.yml's test matrix as well as on Linux."
 [[coverage]]
 row = "core-memory-and-containers"
 requirement = "Reference-counted shared data"
@@ -5055,8 +5047,7 @@ note = "Pressure transitions and budget violations land on the shared trace. uni
 row = "core-platform-abstraction"
 requirement = "Platform services"
 evidence = "exempt:m11e"
-note = "`integration.linux_native` covers arguments, user directories, executable path, distinct monotonic and wall clocks, CPU count, memory statistics and a piped subprocess, and the stub platform runs the runtime with none of them. Missing: no case installs the crash handler and checks a report with the signal, symbolised backtrace, engine version and last frame number in the user mount. Re-enter with a child process that crashes with the handler installed and a check of the report it leaves."
-
+note = "`integration.linux_native` covers arguments, environment variables (set, read, a short buffer refused), user directories, executable path, distinct monotonic and wall clocks ('the executable path is this binary, and the clocks are two clocks'), CPU count, memory statistics and a piped subprocess, and the stub platform runs the runtime with none of them. 'Crash produces a report' is observed by `diagnostics.crash` in `gate:diagnostics-privacy` (Linux): a probe crashes with the handler installed and the report must name the signal, carry a backtrace of at least three frames, the engine version and `last_frame: 4242`, and the handler's default directory is the user mount. Unmet: no case exercises `Platform::load_library`/`library_symbol`, `locale()` or `cpu_features()` through the platform interface, and the crash check runs on Linux only. Re-enter with a platform case that loads a library and resolves a symbol, reads the locale and the CPU feature set, and the crash check registered on the macOS and Windows legs."
 [[coverage]]
 row = "core-platform-abstraction"
 requirement = "DisplayServer"
@@ -5560,47 +5551,40 @@ note = "One pattern has a check: the source-location lint, which forbids paths a
 row = "engine-architecture"
 requirement = "Layered architecture"
 evidence = "gate:layering"
-note = "`just quality-layers` checks declared target links, source-level includes, the platform/SDL rule and bare targets, and runs negative fixtures so a rule that stopped firing goes red. A lower layer including a higher one fails. `gate:project-graph` separately rejects a shipping target that reaches editor code."
-
+note = "`just quality-layers` checks declared target links, source-level includes, the platform/SDL rule and bare targets, and runs negative fixtures so a rule that stopped firing goes red: a src/core/ unit including src/scene/, src/servers/ or editor/ fails the gate. Editor absence: `gate:generated-code` runs tools/gen/tests/run_tests.py, whose `test_editor_module_is_gated_on_the_editor_option` shows an editor-layer module off and refused when CY_BUILD_EDITOR is OFF, and `gate:project-graph` rejects a shipping target that reaches editor code. No engine source is guarded by `CY_EDITOR`, which is undefined in every configuration, so nothing editor-only can be compiled into a binary."
 [[coverage]]
 row = "engine-architecture"
 requirement = "C++20 as the implementation language"
-evidence = "exempt:m11e"
-note = "The top-level CMake applies `-fno-exceptions` and `-fno-rtti` as a directory property, and the harness builds doctest without exceptions. Fallible operations return `cy::Expected`. Missing: nothing fails if those flags are dropped or a fallible API throws, because no probe asserts `__cpp_exceptions` and `__cpp_rtti` are undefined in engine translation units. Re-enter with a compile-time probe test or a layering-gate rule asserting both are off for every engine target."
-
+evidence = "test:unit.runtime"
+case = "the engine is compiled without exceptions or RTTI, in C++20"
+note = "The case's translation unit lives under src/ and inherits the top-level directory options every engine target inherits; it carries `#error` checks on `__cpp_exceptions`/`_CPPUNWIND` and `__cpp_rtti`/`_CPPRTTI`, so a build that drops `-fno-exceptions` or `-fno-rtti` (or `/EHs-c-` and `/GR-`) stops compiling, and it asserts C++20 and that a fallible call answers `cy::Expected`. Mutation proof: re-enabling exceptions on that one target breaks the build (sweep-batch-2 falsification.txt). Programmer error: `diagnostics.crash` fires `CY_ASSERT` in its `assert` mode and reports it as skipped where assertions are compiled out. The only scopes that turn exceptions back on are the third-party ones cmake/dependencies.cmake names (Slang, ONNX Runtime)."
 [[coverage]]
 row = "engine-architecture"
 requirement = "Server architecture"
-evidence = "test:unit.runtime"
-case = "an unknown backend falls back to the documented default"
-note = "Backend selection falls back to the documented default and then to a null implementation (`a slot with no backend runs the null implementation`, `a backend that fails to initialise is unavailable, and the default is still tried`), and servers tear down in reverse of bring-up. NOT CLAIMED: off-thread servers marshalling calls through a command queue, and a structural check that no server dereferences an entity or node."
-
+evidence = "exempt:m11e"
+note = "Backend selection is proven: unit.runtime's 'an unknown backend falls back to the documented default', 'a slot with no backend runs the null implementation' and 'a backend that fails to initialise is unavailable, and the default is still tried', and servers tear down in reverse of bring-up. Unmet: no server runs on its own thread, so 'Server runs off the simulation thread' (calls marshalled through a command queue and applied at a synchronisation point) has no subject; `CommandQueue` exists (integration.jobs_command_queue) and no server is built on it. Nothing checks structurally that a server never dereferences an entity or node. Re-enter with one server configurable onto its own thread through `CommandQueue`, a case that calls it from the simulation thread and observes the call applied at the drain, and a layering rule refusing ECS or scene includes under src/servers/."
 [[coverage]]
 row = "engine-architecture"
 requirement = "ECS core with a scene-graph façade"
 evidence = "gate:scene-coherence"
-note = "`integration.scene_scale` checks the façade invariants: no node duplicates component data, destroying an entity invalidates its nodes, traversal never yields a state a direct query would not, and no orphaned entity survives load and unload. Node-less bulk entities are the ECS default."
-
+note = "`integration.scene_scale` checks the façade invariants: 'a node's transform IS the entity's transform, in both directions and with no step' (no node duplicates component data), destroying an entity invalidates its nodes, traversal never yields a state a direct query would not, and no orphaned entity survives load and unload. Bulk entities: unit.scene's 'entities without nodes are fully first class and are not in the tree', and integration.ecs_scale's '100 000 entities of one component set are allocated into chunks in bulk'; rendering extracts from ECS chunks (integration.render_extract), so a node-less renderable is drawn and culled like any other."
 [[coverage]]
 row = "engine-architecture"
 requirement = "Module system"
-evidence = "gate:project-graph"
-note = "Configure-time fixtures reject a cycle, an undeclared dependency, an upward layer dependency, and a shipping target reaching editor code. Layering is enforced by the project graph, not advised. `smoke.module_order` covers registration-level ordering. NOT CLAIMED: `CY_EXTRA_MODULE_PATHS` third-party modules and a backend-registering module ahead of its server."
-
+evidence = "exempt:m11e"
+note = "Most of it is gated. `gate:project-graph` rejects a cycle, an undeclared dependency, an upward layer dependency naming both modules and layers, and a shipping target reaching editor code; `gate:generated-code`'s run_tests.py shows a disabled module excluded with its macro absent from cy_modules.h (`test_disabled_module_is_excluded`) and an out-of-tree module from CY_EXTRA_MODULE_PATHS building like an in-tree one (`test_out_of_tree_module_builds_like_an_in_tree_one`); smoke.module_order covers registration-level ordering. Unmet: 'Module registers a backend' — modules/ holds only example-null, and no module registers a server backend factory at the Servers level ahead of the server's construction. Re-enter with a module that calls `ServerRegistry::register_backend` from its Servers-level registration and a case in which the runtime then constructs that backend."
 [[coverage]]
 row = "engine-architecture"
 requirement = "Deterministic startup and shutdown"
 evidence = "test:smoke.startup_order"
-case = "startup and shutdown order is identical across 100 runs"
-note = "The startup probe runs a hundred times, and the order (and its exact reverse at shutdown) must equal the specification's sequence as text. `smoke.headless_host` covers headless startup. NOT CLAIMED: `Runtime::unwind()` exists, but no case fails a stage and observes the reverse unwind and the diagnostic naming that stage."
-
+case = "a stage that fails unwinds every stage entered, in reverse, and names itself"
+note = "The startup probe, given `--fail-servers`, registers a Servers-level module that refuses; the runtime must leave platform, core, modules-core, display and servers in exact reverse, print `startup failed in stage 'modules-servers'`, and balance its module journals. 'startup and shutdown order is identical across 100 runs' in the same suite pins the eleven-stage order as text, and `smoke.headless_host` covers headless startup."
 [[coverage]]
 row = "engine-architecture"
 requirement = "Main loop with fixed simulation and variable rendering"
 evidence = "test:integration.runtime_simulation"
 case = "a slow frame is bounded and a fixed-step frame ignores the clock"
-note = "A 400 ms frame runs at most `max_ticks_per_frame` (8) ticks and reports discarded time, and fixed-step mode runs exactly one tick per frame whatever the clock says. `a tick runs the four fixed stages and commits exactly once` and `the variable half runs the other four stages` cover stage order. NOT CLAIMED: rendering interpolatable transforms at `interpolation_alpha`."
-
+note = "A 400 ms frame runs at most `max_ticks_per_frame` (8) ticks and reports discarded time, and fixed-step mode runs exactly one tick per frame whatever the clock says. 'a tick runs the four fixed stages and commits exactly once' and 'the variable half runs the other four stages' cover stage order. Interpolation: integration.render_extract's 'both placements cross the boundary, so the frame can blend between them' carries the previous and current placement across the snapshot and resolves the pose at alpha 0.5 to the midpoint, with a teleport suppressing the blend."
 [[coverage]]
 row = "engine-architecture"
 requirement = "Deferred command queue"
@@ -5611,9 +5595,8 @@ note = "Frame commands queued mid-stage are applied at the flush point in submis
 [[coverage]]
 row = "engine-architecture"
 requirement = "Build-time feature slicing"
-evidence = "criterion:m8b:feature-options-off"
-note = "Builds the whole tree with CY_ANIMATION, CY_AI, CY_UI and CY_NAVIGATION switched off, through the matrix's `off-*` rows. `m8c:feature-options-off`, `m11d5:renderer-options-off-is-clean` and `m9:networking-option-off` extend this to other options. NOT CLAIMED: the dedicated-server scenario (render and audio servers as null implementations with no backend linked), and `CY_EDITOR`/`CY_DEVELOPMENT` exist as `CY_BUILD_EDITOR` and build profiles, not as the named options."
-
+evidence = "exempt:m11e"
+note = "Options exist and are built off: `m8b:feature-options-off` builds the tree with CY_ANIMATION, CY_AI, CY_UI and CY_NAVIGATION off, extended by `m8c:feature-options-off`, `m11d5:renderer-options-off-is-clean` and `m9:networking-option-off`; smoke.acceptance_headless_server builds a dedicated-server configuration whose declared and linked closure hold no rendering, audio or interface code. Unmet: the dedicated server has no render or audio server at all rather than null implementations preserving handle semantics, and `CY_EDITOR` is not a guard macro (the option is CY_BUILD_EDITOR). Re-enter with a dedicated-server case that creates and releases render and audio handles against null servers with no backend linked, and `CY_EDITOR` defined from CY_BUILD_EDITOR in cy_features.h."
 [[coverage]]
 row = "engine-architecture"
 requirement = "Non-goals for the initial architecture"
