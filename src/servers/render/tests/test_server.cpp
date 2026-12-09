@@ -233,6 +233,34 @@ CY_TEST_CASE("moving an instance keeps the previous transform a frame behind") {
     CY_CHECK((gpu.flags & kInstanceMoved) != 0U);
 }
 
+CY_TEST_CASE("an instance created away from the origin starts with zero velocity") {
+    // `rendering-forward-clustered` "Instance data": "WHEN an instance is newly created THEN its
+    // previous transform SHALL be initialised to its current one, producing zero velocity rather
+    // than a spurious streak". Created off the origin, rotated and scaled, so an identity or
+    // default previous transform cannot pass by coincidence.
+    Fixture fixture;
+    CY_REQUIRE(fixture.start());
+    InstanceDescription desc = fixture.instance_at(-5.0F, 1);
+    desc.transform = cy::Transform::from_translation(cy::Vec3{3.0F, 2.0F, -5.0F});
+    desc.transform.rotation = cy::Quat::from_axis_angle(cy::Vec3{0.0F, 1.0F, 0.0F}, 0.5F);
+    desc.transform.scale = cy::Vec3{2.0F, 2.0F, 2.0F};
+    auto handle = fixture.server.create_instance(fixture.scene, desc);
+    CY_REQUIRE(handle.has_value());
+
+    const Scene* scene = fixture.server.scene(fixture.scene);
+    const InstanceRecord* record = fixture.server.instance(*handle);
+    CY_REQUIRE(scene != nullptr);
+    CY_REQUIRE(record != nullptr);
+    const GpuInstance& gpu = scene->gpu.at(record->range.first);
+    CY_CHECK_NEAR(gpu.transform[3], 3.0F, 1e-6F);
+    CY_CHECK_NEAR(gpu.transform[7], 2.0F, 1e-6F);
+    CY_CHECK_NEAR(gpu.transform[11], -5.0F, 1e-6F);
+    for (cy::u32 index = 0; index < 12; ++index) {
+        CY_CHECK_EQ(gpu.previous_transform[index], gpu.transform[index]);
+    }
+    CY_CHECK((gpu.flags & kInstanceMoved) == 0U);
+}
+
 CY_TEST_CASE("destroying an instance frees its slot and clears its record") {
     Fixture fixture;
     CY_REQUIRE(fixture.start());

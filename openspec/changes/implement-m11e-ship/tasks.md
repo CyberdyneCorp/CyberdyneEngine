@@ -463,6 +463,12 @@ what makes 6.1 mandatory rather than advisory.
       mapping whose case observed only part of its requirement is now an `exempt:m11e` entry naming
       the unbuilt clause and the case that replaces it. That leaves 8, 10 and 10 exemptions
       respectively
+      **SWEPT, change `sweep-rendering-core-rows`**, the first batch of rendering rows:
+      `rendering-architecture`, `rendering-forward-clustered`, `rendering-lighting-and-shadows` and
+      `rendering-geometry-and-resources`, 56 requirements. The 26 kept mappings are each killed by
+      a mutation in `evidence/falsification.txt` (shader mutations regenerate SPIR-V and run on a
+      device). Every mapping whose case observed only part of its requirement is now `exempt:m11e`
+      with its re-entry case: 13, 7, 5 and 5 exemptions. All four stay **Working**
 - [ ] 6.3 **A second demotion of one row is a finding about the plan, not about the schedule.** M10's
       `design.md` §4 wrote that rule down in advance and `save-and-persistence` is what it caught. Any
       row reaching this rung having been demoted twice is re-scoped through a change against its own

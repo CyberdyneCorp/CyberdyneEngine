@@ -1,0 +1,22 @@
+The two cases this change strengthens or adds, shown to have let the defect through before it.
+Each run applies the mutation to the shipped source, rebuilds, runs the OLD case by name, and
+restores every file (md5-verified). SURVIVED is the expected verdict here.
+
+-- the case as it was before this change, under fc01:
+== fc01_linear_slices: src/rendering/forward/src/cluster.cpp
+   requirement: Cluster grid
+   case: depth slices are exponential: thin near the camera, thick far away
+<      const f32 slice = (std::log2(depth) * grid.slice_scale) + grid.slice_bias;
+>      const f32 slice = (depth - grid.near_plane) * static_cast<f32>(grid.dimensions[2]) /
+>                        (grid.far_plane - grid.near_plane);
+SURVIVED  [doctest] test cases: 1 | 1 passed | 0 failed | 57 skipped
+RESTORED md5 ok
+
+-- 'moving an instance keeps the previous transform a frame behind', under fc03:
+== fc03_new_instance_previous_is_identity: src/servers/render/src/server.cpp
+   requirement: Instance data
+   case: moving an instance keeps the previous transform a frame behind
+<          write_previous_transform(gpu, desc.transform);
+>          write_previous_transform(gpu, Transform{});
+SURVIVED  [doctest] test cases: 1 | 1 passed | 0 failed | 124 skipped
+RESTORED md5 ok
