@@ -83,6 +83,7 @@
 #include <memory>
 #include <vector>
 
+#include "frame_log.h"
 #include "hero_rig.h"
 #include "illumination.h"
 #include "map_format.h"
@@ -243,6 +244,9 @@ public:
     /// the hero rig; empty without an animator (`--no-behaviours`).
     [[nodiscard]] cy::Span<const cy::Mat4> hero_pose() const noexcept;
     [[nodiscard]] TpsIllumination& illumination() noexcept { return *gi_; }
+    /// The last `update`'s systems, milliseconds — the Swift game's frame, the stages, the GI and
+    /// the audio — and what the GI's distance field solved: the played frame log's columns.
+    [[nodiscard]] cy::Span<const cy::play::FrameScope> frame_scopes() noexcept;
     /// One line of where everything is, for `--trace`.
     void print_trace() const noexcept;
 
@@ -358,6 +362,9 @@ private:
     cy::Transform hero_before_ = cy::Transform::identity();
     cy::f64 interpolation_ = 0.0;
     cy::f64 frame_ms_ = 0.0;
+    /// `update`'s systems, timed: the Swift frame, the stages, the GI, the audio.
+    cy::f64 system_ms_[4] = {};
+    cy::play::FrameScope scopes_[9];
     cy::u32 events_this_frame_ = 0;
     bool started_ = false;
 };

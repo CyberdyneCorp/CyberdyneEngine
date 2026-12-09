@@ -20,6 +20,7 @@
 //                                the platform's device, a headless or scripted one on none
 //   --capture <dir>              every --capture-every <n>-th presented frame as a PNG there
 //   --validation                 the graphics API's validation layer (off when playing)
+//   --frame-log <file>           every frame's phases and the game's scopes, as CSV (frame_log.h)
 //
 // The report is one `play` line a test reads: what the loop did, what paused it, and the frame
 // times at the window's size.
@@ -40,6 +41,7 @@ struct PlayArguments {
     std::string bindings;
     std::string settings;
     std::string ship_settings;
+    std::string frame_log;
     /// `--audio` was given: the default for the run is not applied over it.
     bool audio_given = false;
 };

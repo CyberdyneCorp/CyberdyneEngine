@@ -247,7 +247,14 @@ bounded by what changed rather than by the scene. Every shortcut has an oracle i
 | the card snapshot | a copy and a grid of every card, every update | not taken when a shading backend is installed | — (only the host gather reads it) |
 | a cell's ingest | every page counted at every allocation, quadratic in the cache | counted when asked | — |
 | the device's card lookup (`CardNeighbourGrid`) | built from every card when one moved, its cells counted by a full sort | the moved cards re-listed (`update`), the bucket count held while it fits | a build at the same count, buffer for buffer |
-| a brick's solve | every placement sampled at every sample | the placements whose grid it reaches, and a far one only when its bound is below what those gave (`ClipmapSettings::cull_far_placements`) | the exhaustive solve, value for value |
+| a brick's solve | every placement sampled at every sample | the placements whose grid it reaches, then the far ones nearest first while a bound is below the brick's largest sample as it stands (`ClipmapSettings::cull_far_placements`); `ScrollReport::placements_sampled` counts them | the exhaustive solve, value for value |
+| a scroll's bricks | solved one after another on the caller's thread | every level's solved in one `parallel_for` on the field's job system (`DistanceField::set_job_system`), stored in the window's order | the serial scroll: reports, journal, slots and distances (`render_gi_pipeline`) |
+
+The far placements' cull did nothing until December 2026. It compared each bound against the
+brick's largest sample, but folded that largest with `max` from the empty brick's 1e6, so it never
+came down. A brick crossing in the third-person courtyard sampled about 44 of 53 placements a brick
+and cost the frame 10 to 25 ms. It now samples 1.7 a brick (`render_gi_pipeline`'s "a scroll solves
+the exposed slab from the placements near each brick").
 
 Measured in the beauty sample with the caches live (the guide's section 7b), the update is 0.38 to
 0.48 ms at its median in three furnished scenes. A moving object of 2.5 m or more is flushed every

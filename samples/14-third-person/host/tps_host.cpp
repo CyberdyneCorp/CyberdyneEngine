@@ -18,6 +18,7 @@
 #include <cstddef>
 #include <cstdio>
 #include <cstring>
+#include <iterator>
 #include <numbers>
 #include <utility>
 
@@ -636,7 +637,7 @@ cy::Status ThirdPersonHost::start_illumination() noexcept {
                                 : Vec3{0.5F, 0.5F, 0.5F};
         boxes.push_back(GiBox{box.centre, half, albedo, 0.5F});
     }
-    return gi_->build(boxes, content.layout.sun_travel, content.layout.sun_lux);
+    return gi_->build(boxes, content.layout.sun_travel, content.layout.sun_lux, &hero_rig_.jobs());
 }
 
 cy::Status ThirdPersonHost::load_module(const char** detail) noexcept {
@@ -737,16 +738,26 @@ cy::Status ThirdPersonHost::update(const FrameStep& step) noexcept {
     host_.game.clock.interpolation = step.interpolation;
     host_.game.clock.flags = step.paused ? (host_.game.clock.flags | CY_TIME_PAUSED)
                                          : (host_.game.clock.flags & ~CY_TIME_PAUSED);
+    auto mark = std::chrono::steady_clock::now();
+    const auto lap = [&mark](cy::f64& into) {
+        const auto now = std::chrono::steady_clock::now();
+        into = std::chrono::duration<cy::f64, std::milli>(now - mark).count();
+        mark = now;
+    };
     runtime_.frame_update(step.seconds);
+    lap(system_ms_[0]);
     if (cy::Status staged = run_stages(cy::ecs::Stage::Frame, cy::ecs::Stage::UI); !staged) {
         return staged;
     }
+    lap(system_ms_[1]);
     if (gi_->built()) {
         if (cy::Status lit = gi_->update(drawn_hero().translation, frame_ + 1U); !lit) {
             return lit;
         }
     }
+    lap(system_ms_[2]);
     update_audio(presented);
+    lap(system_ms_[3]);
     ++frame_;
     events_this_frame_ = 0;
     track();
@@ -897,6 +908,24 @@ void ThirdPersonHost::update_audio(f32 seconds) noexcept {
                              mix_scratch_.begin() + (static_cast<std::ptrdiff_t>(mixed) * 2));
     }
     peak_voices_ = std::max(peak_voices_, audio_.statistics().active_voices);
+}
+
+cy::Span<const cy::play::FrameScope> ThirdPersonHost::frame_scopes() noexcept {
+    const cy::rendering::gi::ScrollReport& scroll = gi_->last_scroll();
+    const cy::rendering::gi::GiProfile profile = gi_->system().profile();
+    const auto stage = [&profile](cy::rendering::gi::GiStage which) {
+        return profile.stage_ms[static_cast<cy::u32>(which)];
+    };
+    scopes_[0] = {"swift_ms", system_ms_[0]};
+    scopes_[1] = {"stages_ms", system_ms_[1]};
+    scopes_[2] = {"gi_host_ms", system_ms_[2]};
+    scopes_[3] = {"gi_field_ms", stage(cy::rendering::gi::GiStage::WorldTrace)};
+    scopes_[4] = {"gi_probes_ms", stage(cy::rendering::gi::GiStage::ProbeUpdate)};
+    scopes_[5] = {"gi_cards_ms", stage(cy::rendering::gi::GiStage::SurfaceCache)};
+    scopes_[6] = {"field_bricks_solved", static_cast<cy::f64>(scroll.bricks_solved)};
+    scopes_[7] = {"field_placements_sampled", static_cast<cy::f64>(scroll.placements_sampled)};
+    scopes_[8] = {"audio_ms", system_ms_[3]};
+    return {scopes_, std::size(scopes_)};
 }
 
 void ThirdPersonHost::track() noexcept {

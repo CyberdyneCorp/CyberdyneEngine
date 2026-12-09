@@ -49,9 +49,12 @@ it. Esc, or the window losing the focus, pauses: the menu sets the sensitivity, 
 and resumes or quits.
 
 Played at 1920x1080 without v-sync on the RTX 5060 (`smoke.third_person_play`'s timed run), a
-frame's work is **7.7 to 11.6 ms on average** across runs, against 16.7 ms; its 99th percentile was
-25 to 35 ms — a few frames in two hundred, not yet traced to a cause; no validation error in
-any frame.
+frame's work is **7 to 11 ms at the median, 14.0 ms at the 99th percentile and 16.0 ms at worst**
+over six runs, against 16.7 ms, with no validation error in any frame. The test holds the 99th
+percentile and the worst frame as well as the mean. Before December 2026 the 99th percentile was 27
+to 33 ms. The GI's distance field re-solved the slab it uncovered from every placement in the
+courtyard each time the hero crossed a brick ([the guide](../../docs/guides/third-person-demo.md#frame-spikes)).
+`--frame-log <file>` writes every frame's phases and the game's own timings as CSV.
 
 [Video: the hillside played](../../docs/design/videos/third-person-play.mp4), its hands a script
 pushed through the platform (`play/capture.input`).

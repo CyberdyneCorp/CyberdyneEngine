@@ -33,6 +33,7 @@
 //   running: game.tick(now) × ticks
 //   game.frame(clock)              (the interface, onUpdate, presentation)
 //   game.draw() → present()        (the picture, the interface over it)
+//   the frame's phases timed, and with `frame_log` kept with the game's scopes (frame_log.h)
 //
 // The loop is `run_host_loop` (platform/host/): the one `while` that drives frames in the engine.
 
@@ -47,6 +48,7 @@
 #include <memory>
 #include <vector>
 
+#include "frame_log.h"
 #include "pause.h"
 #include "play_audio.h"
 #include "play_clock.h"
@@ -101,6 +103,9 @@ public:
     [[nodiscard]] virtual Status frame(const FrameClock& clock) noexcept = 0;
     /// The frame drawn into the picture the presenter samples. Called only when drawing.
     [[nodiscard]] virtual Expected<PresentSource, Error> draw() noexcept = 0;
+    /// The game's own numbers for the frame just run — its systems' milliseconds, what they did —
+    /// for the frame log (frame_log.h). The names are literals; none by default.
+    [[nodiscard]] virtual Span<const FrameScope> frame_scopes() noexcept { return {}; }
 };
 
 struct PlayOptions {
@@ -143,6 +148,9 @@ struct PlayOptions {
     u32 capture_every = 0;
     /// Frames at the start not counted in the frame-time statistics.
     u32 warm_frames = 30;
+    /// Every frame's phases and the game's scopes written here as CSV at the end of the run
+    /// (frame_log.h); null writes none.
+    const char* frame_log = nullptr;
 };
 
 /// Frame times over the counted frames, milliseconds.
@@ -230,7 +238,7 @@ private:
     [[nodiscard]] Status simulate(const StepPlan& plan, Nanoseconds now) noexcept;
     /// The game's picture presented; `waited_ms` is the presenter's share, v-sync included.
     [[nodiscard]] Status present_frame(f64& waited_ms) noexcept;
-    void record_time(f64 frame_ms, f64 work_ms) noexcept;
+    void record_time(const FramePhases& phases) noexcept;
     [[nodiscard]] Vec2 viewport() const noexcept;
     void read_settings(PlayOptions& options) noexcept;
     [[nodiscard]] Status attach_audio(PlayGame& game) noexcept;
@@ -255,6 +263,7 @@ private:
     PlayReport report_;
     std::vector<f64> frame_ms_;
     std::vector<f64> work_ms_;
+    FrameLog log_;
     Nanoseconds last_ = 0;
     u64 frame_ = 0;
     u64 scanned_window_ = 0;

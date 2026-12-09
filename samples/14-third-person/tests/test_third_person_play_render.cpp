@@ -29,11 +29,18 @@ CY_TEST_CASE("third-person play drawn: every frame presented, valid, and the gam
     cy::play::test::hold_drawn_to_headless(drawn, headless, "tps hero");
 }
 
-CY_TEST_CASE("third-person play drawn: a frame's work at 1080p is under 16.7 ms") {
-    const cy::test::smoke::ProcessResult timed =
-        cy::play::test::play_drawn(CY_SAMPLE_THIRD_PERSON, script(), "--fullscreen --no-vsync");
+CY_TEST_CASE("third-person play drawn: every frame's work at 1080p is under 16.7 ms") {
+    // Every frame, not the mean: the run's 99th percentile and its worst frame, and the device's
+    // time for each frame. The hero crossing a GI brick made one frame in fifty take 25 to 35 ms
+    // while the mean held — the distance field re-solved the slab it uncovered from every placement
+    // in the courtyard (src/rendering/gi/tests/test_field.cpp has the field's own regression).
+    const std::string frame_log = std::string(CY_TEST_BINARY_DIR) + "/third-person-frames.csv";
+    const cy::test::smoke::ProcessResult timed = cy::play::test::play_drawn(
+        CY_SAMPLE_THIRD_PERSON, script(),
+        "--fullscreen --no-vsync --frame-log " + cy::test::smoke::quoted(frame_log));
     if (cy::play::test::skipped(timed)) {
         return;
     }
     cy::play::test::hold_to_budget(timed);
+    cy::play::test::hold_tail_to_budget(timed, frame_log, "device_wait_ms");
 }

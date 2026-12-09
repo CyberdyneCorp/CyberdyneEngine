@@ -87,6 +87,7 @@ endif()
 # integration.play_host_without_vulkan builds the same host against the other one.
 set(play_host_sources
     "${CMAKE_CURRENT_SOURCE_DIR}/bindings_file.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/frame_log.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/input_script.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/pause.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/play_arguments.cpp"
@@ -139,13 +140,14 @@ if(CY_BUILD_TESTS)
                            DEFINITION CY_TEST_TIMEOUT_unit)
     set(CY_TEST_BUDGET_unit "${play_unit_budget}")
     set(CY_TEST_TIMEOUT_unit "${play_unit_timeout}")
-    # The play host's arithmetic and parsing: the clock, the pause, the rebinding file and the input
-    # script. No window, no device.
+    # The play host's arithmetic and parsing: the clock, the pause, the rebinding file, the input
+    # script and the frame log. No window, no device.
     cy_add_test(
         NAME play_host
         KIND unit
         SOURCES
             "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_play_clock.cpp"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_play_frame_log.cpp"
             "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_play_input.cpp"
         DEPENDENCIES cy::sample-play)
 

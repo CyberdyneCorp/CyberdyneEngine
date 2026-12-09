@@ -1,0 +1,38 @@
+Mutations of fix-third-person-frame-spikes. Each one was applied to the tree and the named suites
+were rebuilt and run (RTX 5060, Linux, Development build). The file was then restored, checked
+against its md5, and the suites were run green again.
+
+M1  src/rendering/gi/src/distance_field.cpp, DistanceField::solve_voxels
+    The far-placement loop put back as it was before this change. The far placements are taken in
+    the order they were placed and compared against a `largest` that is folded with max over the
+    samples from the empty brick's 1e6, so it never comes down. The parallel solve is kept.
+    integration.render_gi_pipeline  FAILED  "a scroll solves the exposed slab from the placements
+                                            near each brick":
+                                            CHECK_LE(placements_sampled, bricks_solved * 3)
+                                            values: CHECK_LE(9152, 768)
+    smoke.third_person_play         FAILED  work p50=11.529 p99=17.043 worst=22.695
+                                            CHECK_LT(work_p99, 16.7)    17.043
+                                            CHECK_LT(work_worst, 16.7)  22.695
+    Even with the parallel solve, the old cull takes the tail over the budget. Without the
+    parallel solve as well (the code before this change, evidence/frame-times.txt "before"),
+    p99 is 26.6 to 33.4 ms.
+
+M2  samples/play/frame_log.cpp, append_number
+    A scope the game did not report is written as `nan` instead of an empty field.
+    unit.play_host                  FAILED  "the frame log writes a row a frame, the phases and
+                                            then the game's scopes" (the CSV differs)
+
+Restored: integration.render_gi_pipeline Passed (61 cases), unit.play_host Passed,
+smoke.third_person_play Passed.
+
+Not mutated: "a scroll solved on a job system is the scroll solved on the calling thread" is an
+equivalence check between two fields that run the same code with and without a job system. A
+mutation that broke it deterministically would have to break both paths alike. It is there to
+catch a data race or an ordering change in the parallel path. It passed on every run made for
+this change.
+
+Every other suite on the tree is unchanged by the fix: ctest unit, integration and determinism
+(412 of 412), and render plus the GI, RTS, first-person and third-person smokes (71). In the
+batch run `smoke.rts_api_map` failed once while other builds had the machine's load at 14. It
+passed alone three times out of three. It does not use a job system and gets only the cull fix,
+which takes work away from it.

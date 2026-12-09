@@ -32,6 +32,8 @@
 #include <memory>
 #include <string>
 
+#include "frame_log.h"
+
 namespace sample::rts::map {
 struct MapContent;
 }
@@ -103,6 +105,9 @@ public:
     /// Draw the frame `host` just ran.
     [[nodiscard]] cy::Status frame(ThirdPersonHost& host) noexcept;
     [[nodiscard]] const RenderReport& report() const noexcept;
+    /// The last frame's parts — the scene placed, the frame assembled, recorded, waited for on
+    /// the device, released — and the GI's device time, milliseconds: the frame log's columns.
+    [[nodiscard]] cy::Span<const cy::play::FrameScope> frame_scopes() noexcept;
     void print_report() const noexcept;
 
     /// The picture the last frame drew, sampled-ready when played: its texture and extent.
@@ -114,6 +119,7 @@ private:
     struct State;
     cy::Allocator* allocator_;
     std::unique_ptr<State> state_;
+    cy::play::FrameScope scopes_[6];
 };
 
 }  // namespace sample::tps

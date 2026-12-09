@@ -1985,7 +1985,7 @@ capture-rts-map *args:
 play-fps *args:
     @just _play 15-first-person cy_sample_first-person {{args}}
 
-# Play the third-person hillside in a window. Usage: just play-tps [--profile <p>] [--window <w>x<h>] [--fullscreen] [--no-vsync] [--bindings <file>]
+# Play the third-person hillside in a window. Usage: just play-tps [--profile <p>] [--window <w>x<h>] [--fullscreen] [--no-vsync] [--bindings <file>] [--frame-log <file>]
 play-tps *args:
     @just _play 14-third-person cy_sample_third-person {{args}}
 

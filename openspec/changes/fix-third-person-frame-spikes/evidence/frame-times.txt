@@ -1,0 +1,59 @@
+samples/14-third-person played as smoke.third_person_play's timed run plays it:
+  --play --fixed-clock --no-focus-pause --input-script play/run.input --fullscreen --no-vsync
+RTX 5060, driver 580.95.05, i9-12900K with the intel_pstate powersave governor, Linux, Development
+build. 201 frames, the first 30 warm. Statistics are over the 171 timed frames. `work` is the
+frame minus the present, which is what the budget holds. `device_wait_ms` is the renderer's wait
+for the device after submitting the frame. The renderer waits for the device every frame, so this
+wait is the frame's device time.
+
+The runs alternate, before then after, six pairs, so both binaries ran on the same machine state.
+"before" is the tree with M1 applied and no job system for the field, which is the code before this
+change. "after" is this change.
+
+work, ms              p50     p99     max
+before  run 1       10.70   33.40   36.47
+        run 2       10.14   28.05   32.94
+        run 3       10.28   27.96   33.21
+        run 4       10.24   31.48   32.64
+        run 5       10.75   30.91   34.33
+        run 6       10.67   26.62   34.51
+        pooled      10.43   32.01   36.47   (1026 frames)
+after   run 1       10.37   13.22   15.11
+        run 2       10.88   14.73   15.15
+        run 3       10.41   13.15   14.10
+        run 4       10.49   13.54   14.90
+        run 5       10.42   13.23   15.20
+        run 6       10.87   15.38   15.97
+        pooled      10.55   14.03   15.97   (1026 frames)
+
+device_wait_ms        p50     p99     max
+before  pooled       6.12    6.81    7.81
+after   pooled       6.10    6.79    6.95
+
+THE CAUSE. Every frame over 20 ms before the fix was the game's update. The draw, the device
+wait, the present, Swift, the stages and audio were flat on those frames. Within the update it
+was the GI host's world-trace stage, the distance field's scroll, on the frames where the hero
+crossed a level-0 brick (1.25 m). Those frames solved 256 bricks, or 512 when the level-1 brick
+(2.5 m) was crossed in the same frame. Each brick sampled about 44 of the 53 placements: 22 000 to
+25 000 placement samplings and 10 to 25 ms. The far-placement cull never stopped, because the bound
+it compared against started at 1e6 and only grew. After the fix the same scrolls sample 816 to 913
+placements for 512 bricks and 327 to 423 for 256 bricks.
+
+What is left on a scroll frame after the fix (pooled "after", the frames over 14.5 ms):
+gi_field_ms is 3.4 to 3.6 ms for 512 bricks on four workers and the frame's thread. The probe and
+card stages add 1 to 2 ms more than on a still frame. The device wait is unchanged at about 6 ms.
+
+THE CLOCK. The frame waits idle for the device, so the governor runs the processor slowly. In the
+same tree, a run's p50 is 7.0 to 7.3 ms when the clock is up and 10.5 to 11.5 ms when it is down.
+The tables above alternate the two binaries, and every run of both was in the slow state. That is
+the hardest case for the budget.
+
+smoke.third_person_play after the fix, 14 consecutive runs: work p99 7.8 to 13.5 ms, worst 8.1 to
+14.8 ms, device wait p99 6.0 to 7.3 ms. All passed.
+
+The other games on the same field (the cull fix only, no job system):
+  samples/15-first-person, shoot.input, 1080p, three runs: work p99 10.6 to 11.6, worst 11.0 to
+  11.7 ms.
+  samples/13-rts-api --battle --render --map frontier.cypak: frame_ms 10.72 and worst 17.93 after;
+  11.78 and 18.86 under M1. The RTS test holds the mean. Its worst frame is not a field scroll:
+  its camera barely moves, and M1 changes the worst by about 1 ms.

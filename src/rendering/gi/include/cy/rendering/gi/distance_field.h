@@ -44,6 +44,10 @@
 #include <cy/core/memory/array.h>
 #include <cy/core/memory/hash_map.h>
 
+namespace cy::jobs {
+class JobSystem;
+}
+
 namespace cy::rendering::gi {
 
 /// Voxels per brick edge. Four is the usual balance: a brick is 64 voxels, small enough that an
@@ -122,6 +126,9 @@ struct ScrollReport {
     u32 bricks_reused = 0;
     u32 bricks_freed = 0;
     u32 bricks_empty = 0;
+    /// Placements sampled at every one of a brick's samples, summed over the bricks solved: the
+    /// solve's cost. A brick in open air far from everything samples none.
+    u32 placements_sampled = 0;
 };
 
 /// One brick whose stored state changed during a `scroll_to`: solved, re-solved or found empty.
@@ -182,6 +189,11 @@ public:
                                         Array<f32>& distances) const noexcept;
 
     // --- The clipmaps ---------------------------------------------------------------------------
+
+    /// Solve the bricks a scroll exposes on `jobs`' workers, null on the calling thread. Where
+    /// they are solved changes nothing: each brick is solved from the placements alone and the
+    /// bricks are stored in the window's order either way. `jobs` must outlive the field's scrolls.
+    void set_job_system(jobs::JobSystem* jobs) noexcept { jobs_ = jobs; }
 
     /// Centre the clipmaps on `camera`, solving only newly exposed bricks.
     ///
@@ -280,12 +292,20 @@ private:
         Mat4 inverse = Mat4::identity();
         u32 dimension = 0;
         Aabb local_bounds{};
+        /// `local_bounds` a grid spacing wider: a local point inside is answered by the grid.
+        Aabb grid_bounds{};
         Aabb world_bounds{};
         Array<f32> distances;
         /// The smallest distance stored anywhere on the grid's boundary shell. See
         /// `sample_placements` for what it is for and why it is a valid bound.
         f32 boundary_min = 0.0F;
         bool live = false;
+    };
+
+    /// A placement a brick does not reach, and the least any of its answers in that brick can be.
+    struct FarPlacement {
+        f32 bound = 0.0F;
+        u32 index = 0;
     };
 
     struct Brick {
@@ -297,12 +317,13 @@ private:
 
     /// One placement's answer at `point`: the distance its grid stores, or the bound outside it.
     [[nodiscard]] static f32 sample_placement(const Placement& placement, Vec3 point) noexcept;
-    /// Whether a brick from `origin`, `extent` a side, has a sample the placement's grid answers.
-    [[nodiscard]] static bool brick_reaches(const Placement& placement, Vec3 origin,
-                                            f32 extent) noexcept;
-    /// No sample of a brick that does not reach the placement's grid is answered below this.
-    [[nodiscard]] static f32 brick_lower_bound(const Placement& placement, Vec3 origin,
-                                               f32 extent) noexcept;
+    /// Whether a brick whose box in the placement's own space is `box` has a sample the
+    /// placement's grid answers.
+    [[nodiscard]] static bool brick_reaches(const Placement& placement, const Aabb& box) noexcept;
+    /// No sample of a brick whose box in the placement's own space is `box`, and that does not
+    /// reach the placement's grid, is answered below this.
+    [[nodiscard]] static f32 brick_lower_bound(const Placement& placement,
+                                               const Aabb& box) noexcept;
 
     struct Level {
         f32 voxel_size = 0.0F;
@@ -320,9 +341,24 @@ private:
     void record_change(const Level& level, i32 bx, i32 by, i32 bz, const Brick& brick) noexcept;
     [[nodiscard]] f32 sample_placements(Vec3 point) const noexcept;
     [[nodiscard]] u32 find_placement(u64 id) const noexcept;
-    [[nodiscard]] Status solve_brick(Level& level, i32 bx, i32 by, i32 bz, Brick& brick) noexcept;
+    /// A brick of a level's window that a scroll must solve.
+    struct PendingBrick {
+        i32 brick[3] = {0, 0, 0};
+        u32 level = 0;
+    };
+    /// The brick's samples into `voxels` (`kBrickSamples` of them), from the placements that can
+    /// answer them; `far` is scratch. The placements sampled. Reads the field and nothing else, so
+    /// any number run at once.
+    [[nodiscard]] u32 solve_voxels(const Level& level, const PendingBrick& at, f32* voxels,
+                                   Array<FarPlacement>& far) const noexcept;
+    /// A brick whose least sample is at least this holds no surface and is not stored.
+    [[nodiscard]] static f32 empty_threshold(const Level& level) noexcept;
+    /// `voxels` stored as `brick`'s, or the brick freed as empty.
+    [[nodiscard]] Status store_brick(const Level& level, const f32* voxels, Brick& brick) noexcept;
     void retire_departed(Level& level, i32 half, ScrollReport& report) noexcept;
-    void visit_brick(Level& level, i32 bx, i32 by, i32 bz, ScrollReport& report) noexcept;
+    void gather_pending(u32 index, i32 half, ScrollReport& report) noexcept;
+    void solve_pending() noexcept;
+    void commit_pending(Level& level, usize begin, usize end, ScrollReport& report) noexcept;
     void free_brick(Brick& brick) noexcept;
     [[nodiscard]] f32 sample_level(const Level& level, Vec3 point) const noexcept;
     void account() noexcept;
@@ -334,6 +370,12 @@ private:
     /// brick is the same size everywhere and a per-level pool would fragment four ways.
     Array<f32> brick_pool_;
     Array<u32> free_bricks_;
+    /// A scroll's bricks to solve, every level's in level order, their samples and the placements
+    /// each sampled: kept between scrolls, so a scroll does not allocate them again.
+    Array<PendingBrick> pending_;
+    Array<f32> solved_;
+    Array<u32> solved_sampled_;
+    jobs::JobSystem* jobs_ = nullptr;
     Array<Aabb> pending_invalidations_;
     Array<FieldBrickChange> changes_;
     u64 generation_ = 0;
