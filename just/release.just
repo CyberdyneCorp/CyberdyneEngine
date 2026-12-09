@@ -24,9 +24,11 @@ release-publish *args:
 release-check:
     @python3 "{{root}}/tools/release/release.py" check
 
-# Test release versioning, reproducible archives, verification and safe publication defaults.
+# The iOS artefact checks run here too: their bundles are fabricated, so they run on any host.
+# Test release versioning, reproducible archives, verification, publication and iOS artefacts.
 release-test:
     @python3 "{{root}}/tools/release/test_release.py"
+    @python3 "{{root}}/tools/ship/test_package_ios.py"
 
 # --- Distributable games (issue #87) --------------------------------------------------------------
 #
@@ -75,3 +77,39 @@ package-test *args:
     build_dir="${CY_BUILD_DIR:-build/${profile}}"
     python3 tools/ship/test_ship_games.py --build-dir "${build_dir}" \
         --work "${build_dir}/tools/ship/ship-games" ${rest}
+
+# --- Mobile artefacts (M11.e's risk spike) --------------------------------------------------------
+#
+# `just package-ios` cross-compiles an iOS application bundle on a Mac, archives it, unpacks the
+# archive again and verifies what it holds: Info.plist names an executable that is there, and every
+# Mach-O slice is arm64 built for the platform asked for. The device archive is an unsigned .ipa,
+# because no identity is needed to produce one and a distributor re-signs it with theirs; the
+# simulator archive is the zipped .app. tools/ship/package_ios.py says what each holds.
+# .github/workflows/mobile.yml runs both recipes on a hosted runner and uploads what they make.
+
+# Cross-compile and package an iOS bundle. Usage: just package-ios [simulator|device] [empty|ship] [--out <dir>]
+package-ios target="simulator" sample="empty" *args="":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd "{{root}}"
+    python3 tools/ship/package_ios.py package --target "{{target}}" --sample "{{sample}}" \
+        --jobs "$(just _jobs)" {{args}}
+
+# Launch a packaged empty iOS sample on a simulator and check its report. Usage: just package-ios-test [<artefact.zip>]
+package-ios-test artefact="":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd "{{root}}"
+    artefact="{{artefact}}"
+    if [ -z "${artefact}" ]; then
+        artefact="$(ls -t dist/ios/CyberdyneEmpty-*-iossimulator-*.zip 2>/dev/null | head -n 1 || true)"
+    fi
+    if [ -z "${artefact}" ]; then
+        echo "package-ios-test: no simulator artefact; run 'just package-ios simulator' first" >&2
+        exit 2
+    fi
+    python3 tools/ship/package_ios.py launch --artefact "${artefact}"
+
+# Print every iOS artefact report as Markdown, and add it to a workflow run's summary when in one.
+package-ios-summary:
+    @python3 "{{root}}/tools/ship/package_ios.py" summary

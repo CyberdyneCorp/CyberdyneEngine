@@ -60,7 +60,7 @@ reference backend can integrate those forces without a backend-specific water de
 case must observe actual pitch from multi-point swell; the existing water-only case remains the
 arithmetic and displacement-band contract, not the physics integration claim.
 
-## 1. The spike, and why it has not run
+## 1. The spike, and its answer
 
 **M8.c's design opened by saying there was no spike and explaining why; this one opens by saying
 there is one and that it has not run.** That difference is the whole of this section, because the
@@ -122,6 +122,24 @@ repository**, as M3's, M5.5's, M6's, M7's, M8.b's, M9's and M10's were, because 
 prediction its own design.md had written — §4 there predicted `procedural-content-generation` would
 be the demotion and the measurement said the row's scope survives intact — and that is the standard
 this section is held to. A spike that confirms the plan is a spike that was not worth running.
+
+### 1.1 The answer (2026-12-08)
+
+**All four axes cleared for iOS on a hosted runner, so the contingency did not fire.** The
+measurement is [`spike-m11e-mobile-artefact`](../spike-m11e-mobile-artefact/evidence/hosted-runners.md):
+
+| Axis | iOS, `macos-26` | Android, `ubuntu-24.04` |
+|---|---|---|
+| Toolchain acquisition | No time: Xcode 26.6 and the iOS 26.2–26.5 simulator runtimes are preinstalled | No time: NDK 27.3, 29.0 and 30.0 are preinstalled |
+| Configure | Every dependency the iOS preset enables resolves; 8–11 min, mostly the Xcode generator's try-compile checks | Every desktop dependency resolves for `arm64-v8a`; then `cmake/modules.cmake:317` refuses `Android` |
+| Build and link | The runtime, ECS, scene, jobs, diagnostics and the iOS port link into `samples/00-empty/ios` | Not reached |
+| Artefact | An unsigned `.ipa` (133 KB) and a simulator `.app` (138 KB), each verified after unpacking. The simulator archive launches headless and reports 120 frames, a trace and exit 0 | Not reached |
+
+The prediction held, so this spike does not meet the standard the section above sets for a spike.
+It is recorded anyway. What it did find was not the toolchain. The first launch on a real
+non-desktop target failed because `IosPlatform` returned a user data directory the sandbox had not
+created. That is the kind of desktop assumption the porting surface's real-target criterion exists
+to find. Android's obstacle is the port, not the runner or the dependency set, and it stays at M13.
 
 ## 2. What this rung depends on and does not own
 

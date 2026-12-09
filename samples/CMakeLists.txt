@@ -7,8 +7,10 @@
 #
 # UIKit owns the iOS entry point and frame loop. Desktop samples carry `main()`, process drivers,
 # or host loops that do not belong in the mobile application graph. The ship sample declares the
-# dedicated iOS bundle and returns before those targets are considered.
+# dedicated iOS bundle and returns before those targets are considered. 00-empty/ios is the empty
+# project as a bundle, which is what M11.e's spike packages from a hosted runner.
 if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
+    add_subdirectory(00-empty/ios)
     add_subdirectory(11-ship)
     return()
 endif()

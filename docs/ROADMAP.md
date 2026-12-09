@@ -1746,6 +1746,20 @@ else in this rung is scoped.** One empty project, cross-compiled, packaged and r
 hosted runner. If it cannot be done, mobile is a deferral with a re-entry point and this rung is the
 distribution and record rung — a finding worth having on day one rather than at the gate.
 
+**The spike has run (2026-12-08), and mobile stays in scope.** A hosted `macos-26` runner
+cross-compiles the empty project for iOS with Xcode 26.6. It packages an unsigned device `.ipa`
+(133 KB) and a simulator `.app` (138 KB), verifies each archive after unpacking it again, and
+uploads both. It then launches the simulator archive headless on an iPhone Air with iOS 26.5. The
+app ran 120 frames, wrote its trace and exited with status 0. All four axes passed. Toolchain
+acquisition took no time because Xcode is preinstalled. Configure resolved every dependency the iOS
+preset enables. Build and link completed. The artefact is published. The first launch found a real
+port defect: the iOS user data directory did not exist, so the runtime could not create its trace.
+`.github/workflows/mobile.yml` now produces the artefact on every push to `main`, which answers the
+exit criterion *"a mobile artefact is produced by the continuous-integration matrix"*. Android was
+measured and is still deferred to M13. The NDK is on the runner and every dependency configures for
+`arm64-v8a`, but `cmake/modules.cmake` refuses the platform and no `platform/android/` exists. The
+change is [`spike-m11e-mobile-artefact`](../openspec/changes/spike-m11e-mobile-artefact/proposal.md).
+
 **The sweep starts with `navigation` and `physics`, by name.** Both report **0 of 16 requirements**
 mapped to a test, a gate or a recorded exemption, while the tests largely already exist — four
 suites each. So this is connecting evidence to requirements rather than writing subsystems: the

@@ -19,6 +19,16 @@ Expected<usize, Error> directory(NSSearchPathDirectory kind, char* buffer, usize
     if (paths.count == 0) {
         return fail(ErrorCode::Unavailable, "iOS did not provide the requested sandbox directory");
     }
+    // The engine may write only under these three directories, so each must exist when it is
+    // handed out. The sandbox creates Library/ and Library/Caches/ but not Library/Application
+    // Support/: before this, the first trace a runtime opened there failed with `Io`.
+    NSError* error = nil;
+    if (![NSFileManager.defaultManager createDirectoryAtPath:paths.firstObject
+                                 withIntermediateDirectories:YES
+                                                  attributes:nil
+                                                       error:&error]) {
+        return fail(ErrorCode::Io, "iOS could not create the requested sandbox directory");
+    }
     NSString* path = [paths.firstObject stringByAppendingString:@"/"];
     return write_to_buffer(buffer, capacity, path.UTF8String);
 }

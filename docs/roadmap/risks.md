@@ -270,6 +270,17 @@ plainer fact that this host is Linux with no Apple toolchain, Metal and D3D12 mo
 it"*. M11.d.5 runs **no spike of its own**: it inherits this answer, which is what a spike at the head
 of a rung is for.
 
+**M11.e's has run, and mobile stays in scope.** A hosted `macos-26` runner produced, verified and
+uploaded an unsigned iOS `.ipa` and a simulator `.app` of the empty project. The simulator archive
+then launched headless and reported 120 frames and a clean exit. All four axes cleared:
+toolchain acquisition, configure, build and link, and artefact. The contingency therefore did not
+fire. `.github/workflows/mobile.yml` keeps the answer running on every push to `main`. The launch
+found one porting defect, a user data directory the sandbox had not created, and the change fixed
+it. Android cleared toolchain acquisition and dependency resolution and stopped at the platform
+layer by design, so its M13 re-entry point stands.
+[`spike-m11e-mobile-artefact`](../../openspec/changes/spike-m11e-mobile-artefact/evidence/hosted-runners.md)
+holds the runs.
+
 | Rung | The spike | What it decides, and what a bad answer costs |
 |---|---|---|
 | **M11.a** | Port **one** band — the 63.0 ms substrate re-sample — to a shader and measure it before scoping the other two | If a GPU field sampler does not recover that band, the 122 ms figure is not a shader problem and **every estimate in M11.a is wrong**. The three inherited field gaps then need a different answer, and so does M11.c, whose atmosphere row is judged on the same cloud march |

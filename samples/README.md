@@ -6,7 +6,7 @@ narrative.
 
 | Sample | Milestone | What it proves |
 |---|---|---|
-| `00-empty/` | M0 | Opens a window, runs an empty loop through `Runtime::tick()`, writes a trace, exits cleanly |
+| `00-empty/` | M0 | Opens a window, runs an empty loop through `Runtime::tick()`, writes a trace, exits cleanly. [`00-empty/ios/`](00-empty/ios/README.md) is the same project as an iOS bundle, which the `mobile` workflow packages and launches on a hosted runner (M11.e's spike) |
 | `09b-animated-character/` | M8.d | Imports four Mixamo FBX exports, retargets three clips onto one rig, drives idle → walk → run → death through a compiled locomotion machine, and skins the character on the GPU — the first thing here that draws an imported mesh |
 | `11-ship/` | M11.d | One project **built, cooked, packaged, installed and launched from a single recipe** — the first packaged project here, and the first thing in this repository ever to present a frame to a **window**. It is **not a game**: `m11b:the-game-exists` is red and a packaging proof does not close it. `just run-ship` |
 | `12-beauty/` | M11.c | Photographs a committed scene through the engine's own assembled frame with three materials authored on the editor's node-graph canvas, compiled by the material compiler at capture time and bound as BC7 and BC5 blocks — the first frame here in which a **material** decided a pixel. `just capture-beauty-shot` |
