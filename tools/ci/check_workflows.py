@@ -1578,8 +1578,11 @@ def selftest(root: pathlib.Path) -> int:
                 failed += 1
                 print(f"fail {description} was accepted: {found or ['nothing']}", file=sys.stderr)
 
+        group_failed, group_cases = selftest_nightly_group(directory)
+        failed += group_failed
+
     total = (len(SELFTEST_CASES) + len(SELFTEST_LEGAL) + 5 + len(live_cases) + 2 + 3
-             + len(handoff_cases) + 1 + len(shard_cases) + 1)
+             + len(handoff_cases) + 1 + len(shard_cases) + 1 + group_cases)
     if failed:
         print(f"check-workflows selftest: {failed} of {total} cases failed", file=sys.stderr)
         return 1
@@ -1631,6 +1634,64 @@ def long_run_cancellation(root: pathlib.Path,
     return problems
 
 
+NIGHTLY_EVENTS = re.compile(r"^\s*(schedule|workflow_dispatch):", re.M)
+
+
+def nightly_concurrency_group(root: pathlib.Path,
+                              workflows: list[pathlib.Path]) -> list[str]:
+    """A scheduled run must not share a concurrency group with the pushes it waits behind.
+
+    A group holds one running and at most ONE PENDING run, and a new run replaces the pending one
+    whatever `cancel-in-progress` says. With one group for all of main, a nightly queued behind an
+    hours-long push run is dropped by the next push: dispatch 48188943897 waited 2h46m behind push
+    run 48188619150 and was cancelled, without starting a job, when a5bb1827 landed.
+
+    The rule: a workflow triggered by a push AND by a schedule or a dispatch must put
+    `github.event_name` in its concurrency group, so that the nightly queues in a group of its own.
+    """
+    problems: list[str] = []
+    for path in workflows:
+        text = path.read_text(encoding="utf-8")
+        if not re.search(r"^\s*push:\s*$", text, re.M) or not NIGHTLY_EVENTS.search(text):
+            continue
+        group = re.search(r"^concurrency:\s*\n\s+group:\s*(.+?)\s*$", text, re.M)
+        if group is None or "github.event_name" in group.group(1):
+            continue
+        problems.append(
+            f"{path.relative_to(root)}: concurrency group `{group.group(1)}` is shared by push "
+            "and scheduled runs. A group keeps one pending run, so the next push replaces a "
+            "nightly still queued behind a push run. Put `github.event_name` in the group."
+        )
+    return problems
+
+
+def selftest_nightly_group(directory: str) -> tuple[int, int]:
+    """The nightly-group rule over a shared group, a split group, and a push-only workflow."""
+    scratch = pathlib.Path(directory) / "concurrency.yml"
+    split = ("ci-${{ github.ref }}-${{ github.event_name == 'schedule' && 'nightly' "
+             "|| 'commit' }}")
+    cases = (
+        ("schedule", "ci-${{ github.ref }}", True, "a nightly sharing the pushes' group"),
+        ("workflow_dispatch", "ci-${{ github.ref }}", True,
+         "a dispatch sharing the pushes' group"),
+        ("schedule", split, False, "a nightly in a group of its own"),
+        ("pull_request", "ci-${{ github.ref }}", False, "a workflow with no nightly"),
+    )
+    failed = 0
+    for trigger, group, rejected, description in cases:
+        scratch.write_text(
+            f"on:\n  push:\n    branches: [main]\n  {trigger}:\n"
+            f"concurrency:\n  group: {group}\n  cancel-in-progress: false\n",
+            encoding="utf-8")
+        found = nightly_concurrency_group(scratch.parent, [scratch])
+        if bool(found) == rejected:
+            print(f"ok   {'rejected' if rejected else 'accepted'}: {description}")
+        else:
+            failed += 1
+            print(f"fail {description}: {found or ['nothing']}", file=sys.stderr)
+    return failed, len(cases)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -1679,12 +1740,13 @@ def main() -> int:
     swift = swift_drift(root, workflows)
     system = system_dependencies(root, workflows)
     cancellation = long_run_cancellation(root, workflows)
+    nightly_group = nightly_concurrency_group(root, workflows)
     handoff = build_tree_handoff(root, workflows)
     disk = free_disk_before_build(root, workflows)
     shards = ledger_shards(root, workflows)
 
     if (violations or uncovered or dead or drift or spec_drift or swift or system
-            or cancellation or handoff or disk or shards):
+            or cancellation or nightly_group or handoff or disk or shards):
         print("check-workflows: the workflows and the recipes disagree", file=sys.stderr)
         for violation in violations:
             print(violation.render(root), file=sys.stderr)
@@ -1707,6 +1769,9 @@ def main() -> int:
         for gap in cancellation:
             print(f"  {gap}\n      measured: 65 of this repository's first 66 runs were "
                   "cancelled, none ever succeeded.", file=sys.stderr)
+        for gap in nightly_group:
+            print(f"  {gap}\n      measured: dispatch 48188943897 was replaced while pending "
+                  "behind push run 48188619150.", file=sys.stderr)
         for gap in handoff:
             print(f"  {gap}\n      measured: run 37730586551's windows-x86_64 test leg spent 59 "
                   "of its 60 minutes rebuilding the build job's tree.", file=sys.stderr)
@@ -1723,7 +1788,8 @@ def main() -> int:
         "every one a recipe or a tool install, every permanent gate run, every closed "
         "milestone's criteria evaluated, every gate's job actually scheduled by a declared "
         "trigger and forgiven by nothing, every Linux job given the documented system "
-        "libraries, no long workflow cancelling its own runs on the trunk, the build "
+        "libraries, no long workflow cancelling its own runs on the trunk, the nightly queued "
+        "apart from the pushes, the build "
         "job's tree handed to the jobs that test it, every hosted build on a freed disk, and the "
         "ledger run in shards one job merges"
     )

@@ -120,8 +120,15 @@ permissions:
 # On main, a run now finishes. Superseded runs cost a runner and answer a question about a commit
 # that is genuinely in the history. On a pull request the original advice still holds, so branches
 # keep cancelling.
+#
+# THE NIGHTLY HAS A GROUP OF ITS OWN. A group holds one running and at most ONE PENDING run, and a
+# new run replaces the pending one whatever `cancel-in-progress` says. Sharing main's group, a
+# nightly queued behind an hours-long push run was dropped by the next push: dispatch 48188943897
+# waited 2h46m behind push run 48188619150 and was cancelled, never having started a job, when
+# a5bb1827 landed. Push runs still replace each other while pending, which is the stale commit
+# case; the nightly is never one.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.ref }}-${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 'nightly' || 'commit' }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 env:
