@@ -1,0 +1,236 @@
+Mutations that turn the rendering-global-illumination mapped cases red,
+Development profile, Linux, NVIDIA RTX 5060 (Vulkan). Each was applied, its shaders
+regenerated where it is shader source, its test target rebuilt, the named case run
+alone, and every touched file restored and md5-verified.
+
+== gi01_invalidations_never_serviced: src/rendering/gi/src/system.cpp
+   requirement: Engine-owned illumination architecture
+   case: a frame runs every subsystem and the software tier answers on this machine
+<          report.invalidations_serviced += 1;
+KILLED    src/rendering/gi/tests/test_system.cpp:76: ERROR: CHECK_GT( report.invalidations_serviced, 0U ) is NOT correct!
+          [doctest] test cases:  1 |  0 passed | 1 failed | 58 skipped
+RESTORED md5 ok
+
+== gi02_lightmap_takes_the_dynamic_bounce: src/rendering/gi/src/resolve.cpp
+   requirement: GI strategy layers
+   case: a lightmapped surface takes one bounce and not two
+<              // surface with neither takes the dynamic sources.
+<              if (surface_has_lightmap) {
+<                  return kDynamicDiffuseSources | source_bit(RadianceSource::IrradianceVolume);
+>              // surface with neither takes the dynamic sources.
+>              if (surface_has_lightmap) {
+>                  return source_bit(RadianceSource::IrradianceVolume);
+KILLED    src/rendering/gi/tests/test_policy.cpp:101: ERROR: CHECK_EQ( once.sources_used, source_bit(RadianceSource::Lightmap) ) is NOT correct!
+          [doctest] test cases: 1 | 0 passed | 1 failed | 21 skipped
+RESTORED md5 ok
+
+== gi03_ingest_touches_every_surfel: src/rendering/gi/src/scene.cpp
+   requirement: The GI scene
+   case: a cell streams in and out and touches only its own surfels
+<      last_touched_ = surfels.size();
+>      last_touched_ = surfel_count();
+KILLED    src/rendering/gi/tests/test_caches.cpp:77: ERROR: CHECK_EQ( scene.last_touched_surfels(), second.size() ) is NOT correct!
+          [doctest] test cases:  1 |  0 passed | 1 failed | 58 skipped
+RESTORED md5 ok
+
+== gi04_cache_ignores_albedo: src/rendering/gi/src/surface_cache.cpp
+   requirement: Surface cache
+   case: a traced hit is a cache lookup and the red wall bleeds
+<      const Vec3 reflected{page.albedo.x * page.direct.x, page.albedo.y * page.direct.y,
+<                           page.albedo.z * page.direct.z};
+>      const Vec3 reflected{page.direct.x, page.direct.y, page.direct.z};
+KILLED    src/rendering/gi/tests/test_caches.cpp:143: ERROR: CHECK_GT( radiance.x, radiance.y * 4.0F ) is NOT correct!
+          src/rendering/gi/tests/test_caches.cpp:144: ERROR: CHECK_GT( radiance.x, radiance.z * 4.0F ) is NOT correct!
+          [doctest] test cases:  1 | 0 passed | 1 failed | 58 skipped
+RESTORED md5 ok
+
+== gi05_field_never_reuses_a_brick: src/rendering/gi/src/distance_field.cpp
+   requirement: Distance field representation
+   case: the camera translates and only the newly exposed region is re-solved
+<      if (existing != nullptr && !existing->stale) {
+>      if (false && existing != nullptr && !existing->stale) {
+KILLED    src/rendering/gi/tests/test_field.cpp:122: ERROR: CHECK_GT( moved.bricks_reused, moved.bricks_solved * 3U ) is NOT correct!
+          [doctest] test cases: 1 | 0 passed | 1 failed | 58 skipped
+RESTORED md5 ok
+
+== gi06_probe_visibility_ignored: src/rendering/gi/src/radiance_cache.cpp
+   requirement: Radiance cache
+   case: a probe on the far side of a wall does not leak into a query
+<  f32 RadianceCache::visibility_weight(const Probe& entry, Vec3 query) const noexcept {
+>  f32 RadianceCache::visibility_weight(const Probe& entry, Vec3 query) const noexcept {
+>      if (entry.position.x == entry.position.x) {
+>          (void)query;
+>          return 1.0F;
+>      }
+KILLED    src/rendering/gi/tests/test_caches.cpp:440: ERROR: CHECK_LT( received.radiance.x, 0.01F ) is NOT correct!
+          [doctest] test cases:   1 |   0 passed | 1 failed | 58 skipped
+RESTORED md5 ok
+
+== gi07_update_budget_ignored: src/rendering/gi/src/radiance_cache.cpp
+   requirement: Probe update scheduling
+   case: probe updates are budgeted, prioritised and bounded in age
+<  context.converged ? ranked.size() : std::min<usize>(ranked.size(), context.budget);
+>  context.converged ? ranked.size() : ranked.size();
+KILLED    src/rendering/gi/tests/test_caches.cpp:461: ERROR: CHECK_EQ( first.probes_updated, 8U ) is NOT correct!
+          src/rendering/gi/tests/test_caches.cpp:463: ERROR: CHECK_EQ( first.rays, 32U ) is NOT correct!
+          src/rendering/gi/tests/test_caches.cpp:464: ERROR: CHECK_GT( first.oldest_unserviced_age, 0U ) is NOT correct!
+          [doctest] test cases: 1 | 0 passed | 1 failed | 58 skipped
+RESTORED md5 ok
+
+== gi08_change_marks_the_whole_window: src/rendering/gi/src/distance_field.cpp
+   requirement: Incremental invalidation
+   case: a door that opens invalidates what it touched and nothing else
+<          const i32 min_x = floor_div(region.min.x, level.brick_size) - 1;
+<          const i32 min_y = floor_div(region.min.y, level.brick_size) - 1;
+<          const i32 min_z = floor_div(region.min.z, level.brick_size) - 1;
+<          const i32 max_x = floor_div(region.max.x, level.brick_size) + 1;
+<          const i32 max_y = floor_div(region.max.y, level.brick_size) + 1;
+<          const i32 max_z = floor_div(region.max.z, level.brick_size) + 1;
+>          const i32 min_x = floor_div(region.min.x, level.brick_size) - 32;
+>          const i32 min_y = floor_div(region.min.y, level.brick_size) - 32;
+>          const i32 min_z = floor_div(region.min.z, level.brick_size) - 32;
+>          const i32 max_x = floor_div(region.max.x, level.brick_size) + 32;
+>          const i32 max_y = floor_div(region.max.y, level.brick_size) + 32;
+>          const i32 max_z = floor_div(region.max.z, level.brick_size) + 32;
+KILLED    src/rendering/gi/tests/test_field.cpp:144: ERROR: CHECK_LT( after.bricks_solved, window / 3U ) is NOT correct!
+          src/rendering/gi/tests/test_field.cpp:145: ERROR: CHECK_GT( after.bricks_reused, after.bricks_solved ) is NOT correct!
+          [doctest] test cases: 1 | 0 passed | 1 failed | 58 skipped
+RESTORED md5 ok
+
+== gi09_offscreen_ray_keeps_confidence: src/rendering/gi/src/tracing.cpp
+   requirement: Screen-space tracing
+   case: a ray that leaves the viewport reports no confidence at all
+<              // edge and a higher tier or cached source SHALL take over smoothly."
+<              sample.confidence = 0.0F;
+>              // edge and a higher tier or cached source SHALL take over smoothly."
+>              sample.confidence = 0.5F;
+KILLED    src/rendering/gi/tests/test_tiers.cpp:85: ERROR: CHECK_EQ( escaped.confidence, 0.0F ) is NOT correct!
+          [doctest] test cases: 1 | 0 passed | 1 failed | 58 skipped
+RESTORED md5 ok
+
+== gi10_confident_screen_hit_escalates: src/rendering/gi/src/tracing.cpp
+   requirement: Tracing tiers and selection
+   case: the cheapest tier that can answer is the one that runs
+<          if (screen.confidence >= config_.escalation_threshold) {
+>          if (screen.confidence >= config_.escalation_threshold * 4.0F) {
+KILLED    src/rendering/gi/tests/test_tiers.cpp:135: ERROR: CHECK_EQ( tracer.diagnostics().software_rays, 0U ) is NOT correct!
+          src/rendering/gi/tests/test_tiers.cpp:136: ERROR: CHECK_EQ( budget.world_rays, 64U ) is NOT correct!
+          src/rendering/gi/tests/test_tiers.cpp:141: ERROR: CHECK_EQ( tracer.diagnostics().software_rays, 1U ) is NOT correct!
+          src/rendering/gi/tests/test_tiers.cpp:142: ERROR: CHECK_EQ( tracer.diagnostics().escalations, 1U ) is NOT correct!
+RESTORED md5 ok
+
+== gi11_sources_selected_not_combined: src/rendering/gi/src/resolve.cpp
+   requirement: Sample confidence
+   case: sources are combined by confidence, not selected between
+<              result.dominant = sample.source;
+>              result.dominant = sample.source;
+>              total = sample.radiance * weight;
+>              total_weight = weight;
+KILLED    src/rendering/gi/tests/test_policy.cpp:68: ERROR: CHECK( (result.radiance.x) == ::cy::test::within(0.25F, 1e-5F) ) is NOT correct!
+          src/rendering/gi/tests/test_policy.cpp:81: ERROR: CHECK( (unchanged.radiance.x) == ::cy::test::within(0.25F, 1e-5F) ) is NOT correct!
+          [doctest] test cases: 1 | 0 passed | 1 failed | 21 skipped
+RESTORED md5 ok
+
+== gi12_bounce_ignores_albedo: src/rendering/gi/src/surface_cache.cpp
+   requirement: Dynamic diffuse global illumination
+   case: indirect diffuse is answered, and each wall tints the floor beside it
+<          page.accumulated = Vec3{page.albedo.x * incoming.x, page.albedo.y * incoming.y,
+<                                  page.albedo.z * incoming.z};
+>          page.accumulated = Vec3{incoming.x, incoming.y, incoming.z};
+KILLED    src/rendering/gi/tests/test_system.cpp:100: ERROR: CHECK_GT( blue_bias, 0.0F ) is NOT correct!
+          [doctest] test cases: 1 | 0 passed | 1 failed | 58 skipped
+RESTORED md5 ok
+
+== gi13_rough_surface_traces_rays: src/rendering/gi/src/reflections.cpp
+   requirement: Reflections share the illumination infrastructure
+   case: reflections take the same tiers and the roughness rule decides the cost
+<      if (roughness >= thresholds.cache_min_roughness) {
+>      if (roughness > 1.0F) {
+KILLED    src/rendering/gi/tests/test_system.cpp:268: ERROR: CHECK_EQ( rough_rays, 0U ) is NOT correct!
+          [doctest] test cases: 1 | 0 passed | 1 failed | 58 skipped
+RESTORED md5 ok
+
+== gi14_capture_ignores_its_texel_budget: src/rendering/gi/src/reflections.cpp
+   requirement: Reflection probes
+   case: a reflection probe is captured amortised and re-aimed by box projection
+<      u32 remaining = context.texel_budget;
+>      u32 remaining = context.texel_budget * 64U;
+KILLED    src/rendering/gi/tests/test_tiers.cpp:208: ERROR: CHECK_LE( report.texels_captured, 4U ) is NOT correct!
+          src/rendering/gi/tests/test_tiers.cpp:211: ERROR: CHECK_EQ( calls, kReflectionTexels / 4U ) is NOT correct!
+          [doctest] test cases:  1 | 0 passed | 1 failed | 58 skipped
+RESTORED md5 ok
+
+== gi14b_no_box_projection: src/rendering/gi/src/reflections.cpp
+   requirement: Reflection probes
+   case: box projection re-aims the reflection at the wall rather than at infinity
+<          if (probe.box_projection && probe.is_box) {
+>          if (false && probe.box_projection) {
+KILLED    src/rendering/gi/tests/test_tiers.cpp:274: ERROR: CHECK_NE( aimed.radiance.x, unaimed.radiance.x ) is NOT correct!
+          [doctest] test cases: 1 | 0 passed | 1 failed | 58 skipped
+RESTORED md5 ok
+
+== gi15_far_field_steps: src/rendering/gi/src/resolve.cpp
+   requirement: Far-field illumination
+   case: the far field transitions over a ramp rather than at a boundary
+<      return t * t * (3.0F - (2.0F * t));
+>      return t >= 0.5F ? 1.0F : 0.0F;
+KILLED    src/rendering/gi/tests/test_policy.cpp:158: ERROR: CHECK_LT( largest_step, 0.2F ) is NOT correct!
+          [doctest] test cases:   1 |   0 passed | 1 failed | 21 skipped
+RESTORED md5 ok
+
+== gi16_two_levers_share_an_order: src/rendering/gi/src/budget.cpp
+   requirement: GI budget and importance
+   case: every declared lever prices its ladder and reduces in a declared order
+<              schedule.reduction_order = 3;
+>              schedule.reduction_order = 4;
+KILLED    src/rendering/gi/tests/test_policy.cpp:257: ERROR: CHECK( std::ranges::adjacent_find(orders) == orders.end() ) is NOT correct!
+          [doctest] test cases:  1 |  0 passed | 1 failed | 21 skipped
+RESTORED md5 ok
+
+== gi17_volume_density_ignored: src/rendering/gi/src/gi_volume.cpp
+   requirement: GI volumes
+   case: an important interior gets more probes and more updates within one allocation
+<          settings.probe_density = lerp_toward(settings.probe_density, volume.probe_density, weight);
+>          settings.probe_density = settings.probe_density;
+KILLED    src/rendering/gi/tests/test_gi_volume_system.cpp:189: ERROR: CHECK_GT( marked.probes_around(kRight), left ) is NOT correct!
+          src/rendering/gi/tests/test_gi_volume_system.cpp:190: ERROR: CHECK_GT( placed.placement.placed_by_volume_density, 0U ) is NOT correct!
+          [doctest] test cases:    1 |    0 passed | 1 failed | 6 skipped
+RESTORED md5 ok
+
+== gi18_converged_mode_never_entered: src/rendering/gi/src/system.cpp
+   requirement: Convergence and capture
+   case: converged mode reaches a stable state and reports how far it is from one
+<      local.converged_mode = true;
+>      local.converged_mode = false;
+KILLED    src/rendering/gi/tests/test_system.cpp:224: ERROR: CHECK_EQ( tight.system.profile().probes_updated, tight.system.profile().probe_queue_depth ) is NOT correct!
+          [doctest] test cases:  1 |  0 passed | 1 failed | 58 skipped
+RESTORED md5 MISMATCH
+
+== gi19_bake_seeds_black: src/rendering/gi/src/bake.cpp
+   requirement: Offline path tracer and ground truth
+   case: a bake seeds the caches so the first frame is not black
+<                      tracer.irradiance(probes[index].position, axis, settings));
+>                      tracer.irradiance(probes[index].position, axis, settings) * 0.0F);
+KILLED    src/rendering/gi/tests/test_system.cpp:205: ERROR: CHECK_GT( cy::length(first.radiance), 0.0F ) is NOT correct!
+          [doctest] test cases:  1 |  0 passed | 1 failed | 58 skipped
+RESTORED md5 ok
+
+== gi20_dark_is_never_occluded: src/rendering/gi/src/system.cpp
+   requirement: Illumination diagnostics
+   case: why is this area dark: missing probes, invalidated, unconverged, occluded, or lit
+<  luminance(query.diffuse.radiance) < settings.dark_luminance ? DarknessCause::Occluded
+>  luminance(query.diffuse.radiance) < settings.dark_luminance ? DarknessCause::Lit
+KILLED    src/rendering/gi/tests/test_diagnostics.cpp:150: ERROR: CHECK( occluded.cause == DarknessCause::Occluded ) is NOT correct!
+          [doctest] test cases:  1 |  0 passed | 1 failed | 3 skipped
+RESTORED md5 ok
+
+== gi21_bright_emitter_never_promoted: src/rendering/gi/src/emissive.cpp
+   requirement: Emissive surfaces as illumination
+   case: a tiny bright emitter is promoted and lights the floor without fireflies
+<          group.power >= settings.promotion_power && group.area_m2 <= settings.promotion_max_area_m2;
+>          false && group.area_m2 <= settings.promotion_max_area_m2;
+KILLED    src/rendering/gi/tests/test_emissive.cpp:689: FATAL ERROR: REQUIRE_EQ( promoted.lights.size(), 1U ) is NOT correct!
+          src/rendering/gi/tests/test_emissive.cpp:717: ERROR: CHECK_LT( light.energy_error, 0.05F ) is NOT correct!
+          [doctest] test cases:   1 |   0 passed | 1 failed | 15 skipped
+RESTORED md5 ok
+

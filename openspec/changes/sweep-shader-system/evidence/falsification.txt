@@ -1,0 +1,116 @@
+Mutations that turn the shader-system mapped cases red,
+Development profile, Linux, NVIDIA RTX 5060 (Vulkan). Each was applied, its shaders
+regenerated where it is shader source, its test target rebuilt, the named case run
+alone, and every touched file restored and md5-verified.
+
+== sh01_every_axis_compiles: src/backends/shader/src/permutation.cpp
+   requirement: Permutations and specialization
+   case: specialization multiplies pipelines and not compilations
+<          if (requires_compilation(axis.kind)) {
+<              total *= axis.value_count;
+<          }
+<      }
+<      return total;
+>          total *= axis.value_count;
+>      }
+>      return total;
+KILLED    src/backends/shader/tests/test_permutation.cpp:49: ERROR: CHECK_EQ( set.compiled_variants(), u64{4} ) is NOT correct!
+          [doctest] test cases: 1 | 0 passed | 1 failed | 47 skipped
+RESTORED md5 ok
+
+== sh02_set_outside_convention_accepted: src/backends/shader/src/reflection.cpp
+   requirement: Reflection-driven binding
+   case: the descriptor set convention is checked, and names itself when it is broken
+<          if (binding.set >= kSetCount) {
+>          if (false && binding.set >= kSetCount) {
+KILLED    src/backends/shader/tests/test_reflection.cpp:233: ERROR: CHECK_EQ( diagnostics.error_count(), 2U ) is NOT correct!
+          [doctest] test cases: 1 | 0 passed | 1 failed | 47 skipped
+RESTORED md5 ok
+
+== sh03_remote_hit_not_promoted: src/backends/shader/src/cache.cpp
+   requirement: Shader library and caching
+   case: a hit in a remote tier is promoted into the local one
+<              for (usize faster = 0; faster < index; ++faster) {
+>              for (usize faster = index; faster < index; ++faster) {
+KILLED    src/backends/shader/tests/test_cache.cpp:160: ERROR: CHECK_EQ( local.size(), usize{1} ) is NOT correct!
+          src/backends/shader/tests/test_cache.cpp:166: ERROR: CHECK_EQ( cache.stats().promotions, cy::u64{1} ) is NOT correct!
+          [doctest] test cases:  1 |  0 passed | 1 failed | 47 skipped
+RESTORED md5 ok
+
+== sh04_revision_never_moves: src/backends/shader/src/globals.cpp
+   requirement: Global shader parameters
+   case: setting a parameter writes its bytes and moves the revision
+<      std::memcpy(storage_.data() + parameter->offset, data, size);
+<      ++revision_;
+>      std::memcpy(storage_.data() + parameter->offset, data, size);
+KILLED    src/backends/shader/tests/test_globals.cpp:53: ERROR: CHECK( block.revision() > before ) is NOT correct!
+          [doctest] test cases: 1 | 0 passed | 1 failed | 47 skipped
+RESTORED md5 ok
+
+== sh05_no_axis_breakdown: src/backends/shader/src/permutation.cpp
+   requirement: Shader diagnostics
+   case: a permutation explosion is a warning with the axis breakdown
+<      // values and is a preprocessor axis" is.
+<      for (const Axis& axis : axes_) {
+>      // values and is a preprocessor axis" is.
+>      for (const Axis& axis : axes_) {
+>          break;
+KILLED    src/backends/shader/tests/test_permutation.cpp:155: ERROR: CHECK_EQ( diagnostics.size(), usize{7} ) is NOT correct!
+          [doctest] test cases:  1 |  0 passed | 1 failed | 47 skipped
+RESTORED md5 ok
+
+== sh06_missing_state_built_inline: src/backends/shader/src/pipeline.cpp
+   requirement: Pipeline state object management
+   case: a missing state hands back the fallback and does not build inline
+<          state.status = PipelineStatus::Compiling;
+<      }
+<      ++stats_.fallbacks;
+>          state.status = PipelineStatus::Compiling;
+>          (void)build_at(static_cast<usize>(&state - &states_[0]));
+>      }
+>      ++stats_.fallbacks;
+KILLED    src/backends/shader/tests/test_pipeline.cpp:135: ERROR: CHECK( first.status == PipelineStatus::Compiling ) is NOT correct!
+          src/backends/shader/tests/test_pipeline.cpp:138: ERROR: CHECK_EQ( builder.calls, 0U ) is NOT correct!
+          src/backends/shader/tests/test_pipeline.cpp:139: ERROR: CHECK_EQ( cache.pending_count(), usize{1} ) is NOT correct!
+          src/backends/shader/tests/test_pipeline.cpp:143: ERROR: CHECK( *built ) is NOT correct!
+RESTORED md5 ok
+
+== sh07_profile_left_out_of_the_key: src/backends/shader/src/cache.cpp
+   requirement: Shader compilation service and tiered cache
+   case: every field the specification names changes the key
+<      builder.text("renderer.profile", view_of(inputs.renderer_profile));
+KILLED    src/backends/shader/tests/test_cache.cpp:63: ERROR: CHECK( key_of(changed) != reference ) is NOT correct!
+          [doctest] test cases:  1 |  0 passed | 1 failed | 47 skipped
+RESTORED md5 ok
+
+== sh08_generated_unit_recorded_as_a_file: src/backends/shader/src/source.cpp
+   requirement: Material shader generation
+   case: generated source is published, attributed, and indistinguishable downstream
+<          store(module_name, assets::VirtualPath{}, SourceOrigin::Generated, generator, text);
+>          store(module_name, assets::VirtualPath{}, static_cast<SourceOrigin>(0), generator, text);
+KILLED    src/backends/shader/tests/test_source.cpp:118: ERROR: CHECK( generated->origin == SourceOrigin::Generated ) is NOT correct!
+          [doctest] test cases:  1 |  0 passed | 1 failed | 14 skipped
+RESTORED md5 ok
+
+== sh09_reload_skips_compute_modules: src/backends/shader/src/hot_reload.cpp
+   requirement: Compute and utility shaders
+   case: a compute module reloads on the graphics path, and the workgroup size follows
+<          if (key == nullptr || key->module_name != module_name) {
+>          if (key == nullptr || key->module_name != module_name ||
+>              key->stage == rhi::ShaderStage::Compute) {
+KILLED    src/backends/shader/tests/test_hot_reload.cpp:397: ERROR: CHECK_EQ( result->variants_replaced, 1U ) is NOT correct!
+          src/backends/shader/tests/test_hot_reload.cpp:402: ERROR: CHECK_EQ( library.generation(id), 1U ) is NOT correct!
+          src/backends/shader/tests/test_hot_reload.cpp:406: ERROR: CHECK_EQ( after.entry_points()[0].workgroup_size[0], 16U ) is NOT correct!
+          [doctest] test cases:  1 |  0 passed | 1 failed | 14 skipped
+RESTORED md5 ok
+
+== sh10_prelude_imports_no_material_interface: src/rendering/material/src/slang_program.cpp
+   requirement: Slang as the authoring language
+   case: a material with no textures, no attributes and no parameters still compiles
+<      writer.text("\nimport cy.material;\n");
+>      writer.text("\nimport cy.no_material_interface;\n");
+KILLED    src/rendering/material/tests/test_slang_program.cpp:467: FATAL ERROR: REQUIRE( ok ) is NOT correct!
+          src/rendering/material/tests/test_slang_program.cpp:468: ERROR: CHECK_GT( words, 5U ) is NOT correct!
+          [doctest] test cases:  1 |  0 passed | 1 failed | 9 skipped
+RESTORED md5 ok
+

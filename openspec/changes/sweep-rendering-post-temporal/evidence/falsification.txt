@@ -1,0 +1,156 @@
+Mutations that turn the temporal-rendering and rendering-post-processing mapped cases red,
+Development profile, Linux, NVIDIA RTX 5060 (Vulkan). Each was applied, its shaders
+regenerated where it is shader source, its test target rebuilt, the named case run
+alone, and every touched file restored and md5-verified.
+
+== tr01_jitter_never_advanced: src/rendering/temporal/src/framework.cpp
+   requirement: Jitter
+   case: two consumers read one jitter, and neither can apply it
+<      jitter_.advance(wanted);
+>      jitter_.advance(wanted && false);
+KILLED    src/rendering/temporal/tests/test_framework.cpp:59: ERROR: CHECK( framework.jitter().enabled() ) is NOT correct!
+          src/rendering/temporal/tests/test_framework.cpp:67: ERROR: CHECK( jittered != framework.view().view_projection() ) is NOT correct!
+          [doctest] test cases: 1 | 0 passed | 1 failed | 20 skipped
+RESTORED md5 ok
+
+== tr02_histories_not_resized: src/rendering/temporal/src/framework.cpp
+   requirement: History resources
+   case: a resolution change reallocates and invalidates every history, and no consumer notices
+<      if (resized) {
+<          resize_histories();
+<      }
+KILLED    src/rendering/temporal/tests/test_framework.cpp:112: ERROR: CHECK_EQ( framework.history(colour)->width, 1280U ) is NOT correct!
+          src/rendering/temporal/tests/test_framework.cpp:113: ERROR: CHECK_EQ( framework.history(reflections)->width, 640U ) is NOT correct!
+          [doctest] test cases:  1 |  0 passed | 1 failed | 20 skipped
+RESTORED md5 ok
+
+== tr03_invalidation_keeps_history: src/rendering/temporal/src/framework.cpp
+   requirement: Invalidation events
+   case: every invalidation cause the specification names invalidates, and says which it was
+<      for (HistoryResource& resource : histories_.span()) {
+<          resource.valid = false;
+<      }
+<      invalidated_this_frame_ = true;
+>      invalidated_this_frame_ = true;
+KILLED    src/rendering/temporal/tests/test_framework.cpp:331: ERROR: CHECK_FALSE( framework.history(colour)->valid ) is NOT correct!
+          src/rendering/temporal/tests/test_framework.cpp:332: ERROR: CHECK_FALSE( framework.history(scattering)->valid ) is NOT correct!
+          src/rendering/temporal/tests/test_framework.cpp:331: ERROR: CHECK_FALSE( framework.history(colour)->valid ) is NOT correct!
+          src/rendering/temporal/tests/test_framework.cpp:332: ERROR: CHECK_FALSE( framework.history(scattering)->valid ) is NOT correct!
+RESTORED md5 ok
+
+== tr04_disocclusion_never_detected: src/rendering/temporal/src/reprojection.cpp
+   requirement: Reprojection and disocclusion
+   case: the four history states, and the one that means a consumer may accumulate
+<  difference > reference * inputs.depth_tolerance ?
+>  difference > reference * inputs.depth_tolerance * 1.0e6F ?
+KILLED    src/rendering/temporal/tests/test_motion.cpp:121: ERROR: CHECK_EQ( classify_history(inputs).state, HistoryState::Disoccluded ) is NOT correct!
+          [doctest] test cases:  1 |  0 passed | 1 failed | 20 skipped
+RESTORED md5 ok
+
+== tr05_pin_keeps_the_running_index: src/rendering/temporal/src/jitter.cpp
+   requirement: Determinism and capture
+   case: pinned, two frameworks driven identically produce identical temporal state
+<      restart_ = true;
+<      index_ = index % config_.length;
+>      restart_ = true;
+>      (void)index;
+KILLED    src/rendering/temporal/tests/test_framework.cpp:246: ERROR: CHECK_EQ( early.jitter().current().x, late.jitter().current().x ) is NOT correct!
+          src/rendering/temporal/tests/test_framework.cpp:247: ERROR: CHECK_EQ( early.jitter().current().y, late.jitter().current().y ) is NOT correct!
+          src/rendering/temporal/tests/test_framework.cpp:248: ERROR: CHECK( early.jittered_view_projection() == late.jittered_view_projection() ) is NOT correct!
+          src/rendering/temporal/tests/test_framework.cpp:246: ERROR: CHECK_EQ( early.jitter().current().x, late.jitter().current().x ) is NOT correct!
+RESTORED md5 ok
+
+== pp01_chain_built_backwards: src/rendering/post/src/chain.cpp
+   requirement: Chain order and colour space
+   case: the chain runs in the order the specification fixes, and never in another
+<      for (u32 index = 0; index < static_cast<u32>(PostStage::Count); ++index) {
+<          const auto stage = static_cast<PostStage>(index);
+>      for (u32 index = static_cast<u32>(PostStage::Count); index-- > 0;) {
+>          const auto stage = static_cast<PostStage>(index);
+KILLED    src/rendering/post/tests/test_chain.cpp:62: ERROR: CHECK_LT( cy::rendering::post_stage_step(chain[index - 1]), cy::rendering::post_stage_step(chain[index]) + 1U ) is NOT correct!
+          src/rendering/post/tests/test_chain.cpp:64: ERROR: CHECK_LT( static_cast<cy::u32>(chain[index - 1]), static_cast<cy::u32>(chain[index]) ) is NOT correct!
+          src/rendering/post/tests/test_chain.cpp:62: ERROR: CHECK_LT( cy::rendering::post_stage_step(chain[index - 1]), cy::rendering::post_stage_step(chain[index]) + 1U
+          src/rendering/post/tests/test_chain.cpp:64: ERROR: CHECK_LT( static_cast<cy::u32>(chain[index - 1]), static_cast<cy::u32>(chain[index]) ) is NOT correct!
+RESTORED md5 ok
+
+== pp02_hdr_mapped_to_sdr_white: src/rendering/post/src/tonemap.cpp
+   requirement: Tonemapping
+   case: every operator is bounded, and an HDR display gets its own range
+<                               : math::max(settings.output.peak_nits, 100.0F) / 100.0F;
+>                               : 1.0F + (0.0F * settings.output.peak_nits);
+KILLED    src/rendering/post/tests/test_exposure.cpp:208: ERROR: CHECK_GT( tonemap(blazing, hdr).x, 1.0F ) is NOT correct!
+          [doctest] test cases:  1 |  0 passed | 1 failed | 31 skipped
+RESTORED md5 ok
+
+== pp03_one_adaptation_speed: src/rendering/grading/shaders/exposure_adapt.slang
+   requirement: Exposure
+   case: auto-exposure converges within its adaptation time and follows a brightness step
+<          let speed = target > current ? limits.z : limits.w;
+>          let speed = limits.z;
+KILLED    src/rendering/grading/tests/test_grading_device.cpp:383: ERROR: CHECK_GT( std::fabs(darker.back()), std::fabs(brighter.back()) ) is NOT correct!
+          src/rendering/grading/tests/test_grading_device.cpp:384: ERROR: CHECK_LE( worst_follow, 1e-3F ) is NOT correct!
+          [doctest] test cases:   1 |   0 passed | 1 failed | 7 skipped
+RESTORED md5 ok
+
+== pp04_lookup_skipped: src/rendering/grading/shaders/graded_resolve.slang
+   requirement: Colour grading
+   case: a known LUT maps every pixel to its expected value on the device
+<          mapped = cyGradedLookup(mapped, cyGradedPush.lut.y);
+>          mapped = mapped;
+KILLED    src/rendering/grading/tests/test_grading_device.cpp:536: ERROR: CHECK_EQ( outside, 0U ) is NOT correct!
+          [doctest] test cases: 1 | 0 passed | 1 failed | 7 skipped
+RESTORED md5 ok
+
+== pp05_blur_twice_the_shutter: src/rendering/motion_blur/shaders/motion_blur_common.slang
+   requirement: Motion blur
+   case: (c) the streak follows the shutter angle and the background behind it stays sharp
+<      float2 blur = motion * cyMotionBlur.scales.x;
+>      float2 blur = motion * cyMotionBlur.scales.x * 2.0;
+KILLED    src/rendering/motion_blur/tests/test_motion_blur_device.cpp:719: ERROR: CHECK_LE( lengths[which], radius + 0.5F ) is NOT correct!
+          src/rendering/motion_blur/tests/test_motion_blur_device.cpp:744: ERROR: CHECK_LT( worst, 2e-3F ) is NOT correct!
+          src/rendering/motion_blur/tests/test_motion_blur_device.cpp:766: ERROR: CHECK_LT( disagreeing, static_cast<u32>(kPixels / 1000U) ) is NOT correct!
+          src/rendering/motion_blur/tests/test_motion_blur_device.cpp:719: ERROR: CHECK_LE( lengths[which], radius + 0.5F ) is NOT correct!
+RESTORED md5 ok
+
+== pp06_composite_moves_nothing: src/rendering/shaders/cy/bloom.slang
+   requirement: Bloom
+   case: a bright region glows onto its neighbours, falling off and centred on its source
+<      let moved = bloomPush.blend.x * (bloom - prefilter(scene.rgb));
+>      let moved = 0.0 * bloomPush.blend.x * (bloom - prefilter(scene.rgb));
+KILLED    src/rendering/pipeline/tests/test_bloom_device.cpp:509: ERROR: CHECK_GT( near, 0.5F ) is NOT correct!
+          src/rendering/pipeline/tests/test_bloom_device.cpp:510: ERROR: CHECK_GT( middle, 0.05F ) is NOT correct!
+          src/rendering/pipeline/tests/test_bloom_device.cpp:511: ERROR: CHECK_GT( near, middle ) is NOT correct!
+          src/rendering/pipeline/tests/test_bloom_device.cpp:512: ERROR: CHECK_GT( middle, far ) is NOT correct!
+RESTORED md5 ok
+
+== pp07_history_never_valid: src/rendering/upscale/src/upscale_pass.cpp
+   requirement: Temporal upscaling
+   case: (a) a still frame converges to the native frame (performance)
+<      upscale.history_valid =
+<          written_ &&
+>      upscale.history_valid =
+>          (written_ && false) &&
+KILLED    src/rendering/upscale/tests/test_upscale_device.cpp:499: ERROR: CHECK_LT( converged * 2.0, first ) is NOT correct!
+          [doctest] test cases: 1 | 0 passed | 1 failed | 8 skipped
+RESTORED md5 ok
+
+== pp08_explored_not_darkened: src/rendering/fog_of_war/shaders/fog_of_war.slang
+   requirement: Fog of war rendering
+   case: (c)(d)(e) explored greyed, unexplored hidden, enemy units by sight, smooth edges
+<      let explored = muted * style.x;
+>      let explored = muted;
+KILLED    src/rendering/fog_of_war/tests/test_fog_of_war_device.cpp:687: ERROR: CHECK_EQ( failures, 0U ) is NOT correct!
+          [doctest] test cases:  1 |  0 passed | 1 failed | 4 skipped
+RESTORED md5 ok
+
+== pp09_contour_one_level_high: src/rendering/minimap/src/topographic.cpp
+   requirement: Topographic minimap
+   case: minimap: a line on every texel a level crosses below, and nowhere else
+<      const i64 top = level_below(here, style.contour_interval);
+>      const i64 top = level_below(here, style.contour_interval) + 1;
+KILLED    src/rendering/minimap/tests/test_topographic.cpp:114: ERROR: CHECK_EQ( got != Contour::None, crossed ) is NOT correct!
+          src/rendering/minimap/tests/test_topographic.cpp:114: ERROR: CHECK_EQ( got != Contour::None, crossed ) is NOT correct!
+          src/rendering/minimap/tests/test_topographic.cpp:114: ERROR: CHECK_EQ( got != Contour::None, crossed ) is NOT correct!
+          src/rendering/minimap/tests/test_topographic.cpp:114: ERROR: CHECK_EQ( got != Contour::None, crossed ) is NOT correct!
+RESTORED md5 ok
+

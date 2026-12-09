@@ -211,6 +211,17 @@ CY_TEST_CASE("converged mode reaches a stable state and reports how far it is fr
     Room room;
     const u32 frames = room.system.advance_to_convergence(room.context(0), 0.9F, 24);
     CY_CHECK_LE(frames, 24U);
+    // "The scheduler is forced to full update rates": with the probe-update lever capped at four a
+    // frame, a converged frame still updates every queued probe, where a budgeted one updates four.
+    Room tight;
+    GiLeverSchedule capped = tight.system.budget().schedule(GiLever::ProbeUpdates);
+    for (f32& value : capped.value) {
+        value = 4.0F;
+    }
+    CY_REQUIRE(tight.system.budget().declare(GiLever::ProbeUpdates, capped).has_value());
+    (void)tight.system.advance_to_convergence(tight.context(0), 0.9F, 2);
+    CY_CHECK_GT(tight.system.profile().probe_queue_depth, 4U);
+    CY_CHECK_EQ(tight.system.profile().probes_updated, tight.system.profile().probe_queue_depth);
     CY_CHECK_GT(room.system.convergence().region_count(), 0U);
     CY_CHECK_GE(room.system.convergence().worst_convergence(), 0.0F);
 

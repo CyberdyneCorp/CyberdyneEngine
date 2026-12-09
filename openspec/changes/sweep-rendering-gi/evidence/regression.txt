@@ -1,0 +1,12 @@
+Regression proof for change sweep-rendering-gi: the convergence case BEFORE it was strengthened,
+run against gi18 (advance_to_convergence never entering converged mode). It survived, because the
+room's probe queue fits inside the default probe-update budget, so full update rates and budgeted
+ones were indistinguishable. The strengthened case caps the lever at four and is killed.
+
+== gi18_converged_mode_never_entered: src/rendering/gi/src/system.cpp
+   requirement: Convergence and capture
+   case: converged mode reaches a stable state and reports how far it is from one
+<      local.converged_mode = true;
+>      local.converged_mode = false;
+SURVIVED  [doctest] test cases:  1 |  1 passed | 0 failed | 58 skipped
+RESTORED md5 ok
