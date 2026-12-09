@@ -248,7 +248,7 @@ def stop_on_signal(signum, frame) -> None:
 def main(argv: list[str]) -> int:
     signal.signal(signal.SIGTERM, stop_on_signal)
     chosen = [m for m in MUTATIONS if not argv or m[0] in argv]
-    lines = ["Mutations that turn the temporal-rendering and rendering-post-processing mapped cases red,",
+    lines = ["Mutations that turn the rendering-global-illumination mapped cases red,",
              "Development profile, Linux, NVIDIA RTX 5060 (Vulkan). Each was applied, its shaders",
              "regenerated where it is shader source, its test target rebuilt, the named case run",
              "alone, and every touched file restored and md5-verified.", ""]
