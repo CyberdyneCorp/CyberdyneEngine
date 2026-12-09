@@ -101,3 +101,15 @@ suite:  cy_test_unit_networking_core -tc=server clock*
 result: RED
   src/networking/tests/test_interpolation.cpp:37: ERROR: CHECK_LE( clock.heard_tick(1'170'000) - before, 0.1 + 1e-9 ) is NOT correct!
   [doctest] test cases: 1 | 0 passed | 1 failed | 63 skipped
+
+## m14-session-closes-twice: the bridge suite's departing editor is closed by the case AND by ~Session (the old code)
+file:   src/runtime/editor_bridge/tests/test_bridge.cpp
+suite:  cy_test_unit_editor_bridge -tc=*goes away*
+result: RED
+  logged: the session closed a descriptor it no longer owned
+  [doctest] test cases: 1 | 0 passed | 1 failed | 15 skipped
+note:   found in CI, not by design: the debug profile's unit.editor_bridge failed twice on this
+        branch with `send() == -1` (EBADF) in the case after this one. The double close took a
+        descriptor some other part of the process had opened in the meantime, and the case after
+        it lost its editor socket. The fix is Session::close_editor(), which closes once and
+        forgets the number.
