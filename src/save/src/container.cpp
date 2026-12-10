@@ -232,6 +232,8 @@ const char* load_failure_name(LoadFailure failure) noexcept {
             return "missing-content";
         case LoadFailure::UnresolvableReference:
             return "unresolvable-reference";
+        case LoadFailure::KeyRejected:
+            return "key-rejected";
     }
     return "unknown";
 }

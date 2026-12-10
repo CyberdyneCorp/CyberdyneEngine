@@ -27,6 +27,9 @@ whole table.
 | [tracy](https://github.com/wolfpld/tracy) | 0.12.2 | BSD-3-Clause | `CY_PROFILING` is on | development builds only |
 | [zstd](https://github.com/facebook/zstd) | 1.5.7 | BSD-3-Clause | always | a shipped game |
 | [blake3](https://github.com/BLAKE3-team/BLAKE3) | 1.8.7 | CC0-1.0 | always | a shipped game |
+| [mbedtls](https://github.com/Mbed-TLS/mbedtls) | 3.6.8 | Apache-2.0 | always | a shipped game |
+| [lz4](https://github.com/lz4/lz4) | 1.10.0 | BSD-2-Clause | always | a shipped game |
+| [libdeflate](https://github.com/ebiggers/libdeflate) | 1.25 | MIT | always | a shipped game |
 | [monocypher](https://github.com/LoupVaillant/Monocypher) | 4.0.2 | BSD-2-Clause | always | a shipped game |
 | [vulkan_headers](https://github.com/KhronosGroup/Vulkan-Headers) | 1.4.304 | Apache-2.0 | `CY_RENDERER_VULKAN` is on | a shipped game |
 | [volk](https://github.com/zeux/volk) | 1.4.304 | MIT | `CY_RENDERER_VULKAN` is on | a shipped game |
@@ -126,6 +129,42 @@ regeneration needs them, and `just generate-check` is what notices.
 - **Included when**: always
 - **Linked into**: a shipped game
 - **Why integrated rather than built**: Cryptographic code is never hand-rolled, and the build graph's derivation keys need a fast tree hash. Offered under CC0-1.0, Apache-2.0 or Apache-2.0 WITH LLVM-exception and taken under CC0-1.0.
+
+### mbedtls 3.6.8
+
+- **Upstream**: https://github.com/Mbed-TLS/mbedtls
+- **Pinned at**: `82e69999f91126589a28b70dd75b69fbcabe2711` (`mbedtls-3.6.8`)
+- **Licence**: Apache-2.0
+- **Licence text**: [`LICENSE`](https://github.com/Mbed-TLS/mbedtls/blob/82e69999f91126589a28b70dd75b69fbcabe2711/LICENSE), and
+  `LICENSE` at the root of the fetched source in any configured build tree
+- **Behind**: cy::crypto in src/core/crypto/include/cy/core/crypto/crypto.h; src/core/crypto/src/crypto.cpp is the only translation unit that includes an Mbed TLS header
+- **Included when**: always
+- **Linked into**: a shipped game
+- **Why integrated rather than built**: Cryptographic code is never hand-rolled. AES-256-GCM, SHA-256, HMAC, HKDF and a seeded CTR_DRBG from the long-term-support branch of the library the dependency policy names, configured down to exactly those primitives. Offered under Apache-2.0 or GPL-2.0-or-later and taken under Apache-2.0.
+
+### lz4 1.10.0
+
+- **Upstream**: https://github.com/lz4/lz4
+- **Pinned at**: `ebb370ca83af193212df4dcbadcc5d87bc0de2f0` (`v1.10.0`)
+- **Licence**: BSD-2-Clause
+- **Licence text**: [`lib/LICENSE`](https://github.com/lz4/lz4/blob/ebb370ca83af193212df4dcbadcc5d87bc0de2f0/lib/LICENSE), and
+  `lib/LICENSE` at the root of the fetched source in any configured build tree
+- **Behind**: the engine's compression interface in src/core/assets/include/cy/core/assets/compression.h; src/core/assets/src/compression.cpp is the only translation unit that names an LZ4 symbol
+- **Included when**: always
+- **Linked into**: a shipped game
+- **Why integrated rather than built**: The fast end of per-entry package compression: decompression at memory speed for content where load time matters more than size. Only the library under lib/ is built and linked, which upstream licenses BSD-2-Clause; the command-line program (GPL-2.0) is never built.
+
+### libdeflate 1.25
+
+- **Upstream**: https://github.com/ebiggers/libdeflate
+- **Pinned at**: `c8c56a20f8f621e6a966b716b31f1dedab6a41e3` (`v1.25`)
+- **Licence**: MIT
+- **Licence text**: [`COPYING`](https://github.com/ebiggers/libdeflate/blob/c8c56a20f8f621e6a966b716b31f1dedab6a41e3/COPYING), and
+  `COPYING` at the root of the fetched source in any configured build tree
+- **Behind**: the engine's compression interface in src/core/assets/include/cy/core/assets/compression.h; src/core/assets/src/compression.cpp is the only translation unit that names a libdeflate symbol
+- **Included when**: always
+- **Linked into**: a shipped game
+- **Why integrated rather than built**: Raw DEFLATE (RFC 1951), the method every other tool reads, for content exchanged with them. A whole-buffer codec that matches the engine's block-at-a-time interface exactly; the zlib and gzip wrappers and the gzip program are configured out.
 
 ### monocypher 4.0.2
 

@@ -40,6 +40,7 @@ cy_add_module(
     SOURCES
         src/archive.cpp
         src/checkpoint.cpp
+        src/confidentiality.cpp
         src/conflict.cpp
         src/container.cpp
         src/identity.cpp
@@ -51,8 +52,8 @@ cy_add_module(
         src/storage.cpp
         src/traits.cpp
     PUBLIC_INCLUDE_DIRS "${CMAKE_CURRENT_SOURCE_DIR}/include"
-    PUBLIC_DEPENDENCIES cy::core-assets cy::core-determinism cy::core-jobs cy::core-serialize
-                        cy::core-values
+    PUBLIC_DEPENDENCIES cy::core-assets cy::core-crypto cy::core-determinism cy::core-jobs
+                        cy::core-serialize cy::core-values
     # PRIVATE: the module writes a breadcrumb at the save boundary — one of the five
     # `diagnostics-profiling-and-crash` names — and no public header of this module includes a
     # diagnostics one, so a consumer does not inherit the dependency.

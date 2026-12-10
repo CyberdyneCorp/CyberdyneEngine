@@ -1,15 +1,21 @@
-// The engine's compression interface, over the pinned zstd. Task 3.3.6.
+// The engine's compression interface, over the pinned zstd, LZ4 and libdeflate. Task 3.3.6.
 //
-// The only file in the engine that names zstd. Everything above it speaks CompressionMethod.
+// The only file in the engine that names any of the three codecs. Everything above it speaks
+// CompressionMethod. Each codec has one compress and one decompress function below, and the public
+// entry points dispatch to them; nothing else in this file knows which library is behind a method.
 
 #include <cy/core/assets/compression.h>
 
 #include <cy/core/assets/diagnostics.h>
 #include <cy/core/base/assert.h>
 
+#include <libdeflate.h>
+#include <lz4.h>
+#include <lz4hc.h>
 #include <zstd.h>
 
 #include <cstring>
+#include <utility>
 
 namespace cy::assets {
 namespace {
@@ -28,23 +34,132 @@ int zstd_level(CompressionLevel level) noexcept {
     return 3;
 }
 
-/// The one place a method that has no implementation is refused, so every entry point refuses it
-/// the same way and with the same message.
-Status require_available(CompressionMethod method) noexcept {
-    switch (method) {
-        case CompressionMethod::None:
-        case CompressionMethod::Zstd:
-            return ok();
-        case CompressionMethod::Lz4:
-            return fail(ErrorCode::Unsupported,
-                        "compression method LZ4 is declared but no LZ4 is pinned in "
-                        "deps/manifest.toml");
-        case CompressionMethod::Deflate:
-            return fail(ErrorCode::Unsupported,
-                        "compression method Deflate is declared but no zlib is pinned in "
-                        "deps/manifest.toml");
+/// libdeflate's scale runs 0 to 12: 1 is its fastest compressing level, 6 zlib's default, and 12
+/// its optimal parse.
+int deflate_level(CompressionLevel level) noexcept {
+    switch (level) {
+        case CompressionLevel::Fast:
+            return 1;
+        case CompressionLevel::Balanced:
+            return 6;
+        case CompressionLevel::Dense:
+            return 12;
     }
-    return fail(ErrorCode::InvalidArgument, "unknown compression method");
+    return 6;
+}
+
+/// LZ4 takes its sizes as `int`. Anything past its own limit is refused before the cast.
+bool fits_lz4(usize size) noexcept {
+    return size <= static_cast<usize>(LZ4_MAX_INPUT_SIZE);
+}
+
+Expected<usize, Error> compress_zstd(CompressionLevel level, const void* input, usize input_size,
+                                     void* output, usize output_capacity) noexcept {
+    const usize written =
+        ZSTD_compress(output, output_capacity, input, input_size, zstd_level(level));
+    if (ZSTD_isError(written) != 0u) {
+        // The codec's own message is not propagated: it is a third-party string, and Error carries
+        // a pointer that must outlive the call. The classification is what a caller acts on.
+        return fail(ErrorCode::BufferTooSmall, "the compressor refused the output buffer");
+    }
+    return written;
+}
+
+/// Fast and Balanced are LZ4's own block compressor; Dense is its high-compression variant at its
+/// default level, which decompresses with the same function and at the same speed.
+Expected<usize, Error> compress_lz4(CompressionLevel level, const void* input, usize input_size,
+                                    void* output, usize output_capacity) noexcept {
+    if (!fits_lz4(input_size)) {
+        return fail(ErrorCode::InvalidArgument, "the payload is larger than LZ4 compresses");
+    }
+    const int capacity = fits_lz4(output_capacity) ? static_cast<int>(output_capacity)
+                                                   : LZ4_compressBound(LZ4_MAX_INPUT_SIZE);
+    const auto* source = static_cast<const char*>(input);
+    auto* destination = static_cast<char*>(output);
+    const int size = static_cast<int>(input_size);
+    const int written =
+        level == CompressionLevel::Dense
+            ? LZ4_compress_HC(source, destination, size, capacity, LZ4HC_CLEVEL_DEFAULT)
+            : LZ4_compress_default(source, destination, size, capacity);
+    if (written <= 0 && input_size != 0) {
+        return fail(ErrorCode::BufferTooSmall, "the compressor refused the output buffer");
+    }
+    return static_cast<usize>(written);
+}
+
+Expected<usize, Error> compress_deflate(CompressionLevel level, const void* input, usize input_size,
+                                        void* output, usize output_capacity) noexcept {
+    libdeflate_compressor* compressor = libdeflate_alloc_compressor(deflate_level(level));
+    if (compressor == nullptr) {
+        return fail(ErrorCode::OutOfMemory, "the Deflate compressor could not be allocated");
+    }
+    const usize written =
+        libdeflate_deflate_compress(compressor, input, input_size, output, output_capacity);
+    libdeflate_free_compressor(compressor);
+    if (written == 0) {
+        return fail(ErrorCode::BufferTooSmall, "the compressor refused the output buffer");
+    }
+    return written;
+}
+
+Status decompress_zstd(const void* input, usize input_size, void* output,
+                       usize output_size) noexcept {
+    const usize produced = ZSTD_decompress(output, output_size, input, input_size);
+    if (ZSTD_isError(produced) != 0u) {
+        return fail(ErrorCode::Io, "the compressed payload is malformed or truncated");
+    }
+    if (produced != output_size) {
+        return fail(ErrorCode::Io, "the payload decompressed to a different size than recorded");
+    }
+    return ok();
+}
+
+Status decompress_lz4(const void* input, usize input_size, void* output,
+                      usize output_size) noexcept {
+    if (!fits_lz4(input_size) || !fits_lz4(output_size)) {
+        return fail(ErrorCode::Io, "an LZ4 payload is larger than LZ4 decompresses");
+    }
+    // The SAFE decoder: it never reads past `input_size` or writes past `output_size`, whatever
+    // the bytes say, which is the property a corrupt package needs from it.
+    const int produced =
+        LZ4_decompress_safe(static_cast<const char*>(input), static_cast<char*>(output),
+                            static_cast<int>(input_size), static_cast<int>(output_size));
+    if (produced < 0) {
+        return fail(ErrorCode::Io, "the compressed payload is malformed or truncated");
+    }
+    if (std::cmp_not_equal(produced, output_size)) {
+        return fail(ErrorCode::Io, "the payload decompressed to a different size than recorded");
+    }
+    return ok();
+}
+
+Status decompress_deflate(const void* input, usize input_size, void* output,
+                          usize output_size) noexcept {
+    libdeflate_decompressor* decompressor = libdeflate_alloc_decompressor();
+    if (decompressor == nullptr) {
+        return fail(ErrorCode::OutOfMemory, "the Deflate decompressor could not be allocated");
+    }
+    usize produced = 0;
+    const libdeflate_result result = libdeflate_deflate_decompress(decompressor, input, input_size,
+                                                                   output, output_size, &produced);
+    libdeflate_free_decompressor(decompressor);
+    if (result != LIBDEFLATE_SUCCESS) {
+        return fail(ErrorCode::Io, "the compressed payload is malformed or truncated");
+    }
+    if (produced != output_size) {
+        return fail(ErrorCode::Io, "the payload decompressed to a different size than recorded");
+    }
+    return ok();
+}
+
+Status copy_stored(const void* input, usize input_size, void* output, usize output_size) noexcept {
+    if (input_size != output_size) {
+        return fail(ErrorCode::Io, "a stored payload's size does not match its recorded size");
+    }
+    if (output_size != 0) {
+        std::memcpy(output, input, output_size);
+    }
+    return ok();
 }
 
 }  // namespace
@@ -64,7 +179,14 @@ const char* compression_method_name(CompressionMethod method) noexcept {
 }
 
 bool compression_method_available(CompressionMethod method) noexcept {
-    return method == CompressionMethod::None || method == CompressionMethod::Zstd;
+    switch (method) {
+        case CompressionMethod::None:
+        case CompressionMethod::Zstd:
+        case CompressionMethod::Lz4:
+        case CompressionMethod::Deflate:
+            return true;
+    }
+    return false;
 }
 
 usize compress_bound(CompressionMethod method, usize input_size) noexcept {
@@ -74,74 +196,69 @@ usize compress_bound(CompressionMethod method, usize input_size) noexcept {
         case CompressionMethod::Zstd:
             return ZSTD_compressBound(input_size);
         case CompressionMethod::Lz4:
+            return fits_lz4(input_size)
+                       ? static_cast<usize>(LZ4_compressBound(static_cast<int>(input_size)))
+                       : 0;
         case CompressionMethod::Deflate:
-            // No implementation, so no bound. The call that would use it refuses first.
-            return 0;
+            return libdeflate_deflate_compress_bound(nullptr, input_size);
     }
     return 0;
 }
 
 Expected<usize, Error> compress(CompressionMethod method, CompressionLevel level, const void* input,
                                 usize input_size, void* output, usize output_capacity) noexcept {
-    if (Status available = require_available(method); !available) {
-        return make_unexpected(available.error());
+    if (!compression_method_available(method)) {
+        return fail(ErrorCode::InvalidArgument, "unknown compression method");
     }
     if (input_size != 0 && input == nullptr) {
         return fail(ErrorCode::InvalidArgument, "compress was given a null input of non-zero size");
     }
 
-    if (method == CompressionMethod::None) {
-        if (output_capacity < input_size) {
-            return fail(ErrorCode::BufferTooSmall, "the stored-method output buffer is too small");
-        }
-        if (input_size != 0) {
-            std::memcpy(output, input, input_size);
-        }
-        return input_size;
+    Expected<usize, Error> written = usize{0};
+    switch (method) {
+        case CompressionMethod::None:
+            if (output_capacity < input_size) {
+                return fail(ErrorCode::BufferTooSmall,
+                            "the stored-method output buffer is too small");
+            }
+            if (input_size != 0) {
+                std::memcpy(output, input, input_size);
+            }
+            return input_size;
+        case CompressionMethod::Zstd:
+            written = compress_zstd(level, input, input_size, output, output_capacity);
+            break;
+        case CompressionMethod::Lz4:
+            written = compress_lz4(level, input, input_size, output, output_capacity);
+            break;
+        case CompressionMethod::Deflate:
+            written = compress_deflate(level, input, input_size, output, output_capacity);
+            break;
     }
-
-    const usize written =
-        ZSTD_compress(output, output_capacity, input, input_size, zstd_level(level));
-    counters::record_compression(input_size, ZSTD_isError(written) != 0u ? 0 : written);
-    if (ZSTD_isError(written) != 0u) {
-        // The codec's own message is not propagated: it is a third-party string, and Error carries
-        // a pointer that must outlive the call. The classification is what a caller acts on.
-        return fail(ErrorCode::BufferTooSmall, "the compressor refused the output buffer");
-    }
+    counters::record_compression(input_size, written ? written.value() : 0);
     return written;
 }
 
 Status decompress(CompressionMethod method, const void* input, usize input_size, void* output,
                   usize output_size) noexcept {
-    if (Status available = require_available(method); !available) {
-        return available;
+    switch (method) {
+        case CompressionMethod::None:
+            return copy_stored(input, input_size, output, output_size);
+        case CompressionMethod::Zstd:
+            return decompress_zstd(input, input_size, output, output_size);
+        case CompressionMethod::Lz4:
+            return decompress_lz4(input, input_size, output, output_size);
+        case CompressionMethod::Deflate:
+            return decompress_deflate(input, input_size, output, output_size);
     }
-
-    if (method == CompressionMethod::None) {
-        if (input_size != output_size) {
-            return fail(ErrorCode::Io, "a stored payload's size does not match its recorded size");
-        }
-        if (output_size != 0) {
-            std::memcpy(output, input, output_size);
-        }
-        return ok();
-    }
-
-    const usize produced = ZSTD_decompress(output, output_size, input, input_size);
-    if (ZSTD_isError(produced) != 0u) {
-        return fail(ErrorCode::Io, "the compressed payload is malformed or truncated");
-    }
-    if (produced != output_size) {
-        return fail(ErrorCode::Io, "the payload decompressed to a different size than recorded");
-    }
-    return ok();
+    return fail(ErrorCode::InvalidArgument, "unknown compression method");
 }
 
 Status compress_framed(CompressionMethod method, CompressionLevel level, const void* input,
                        usize input_size, u32 frame_bytes, Array<u8>& output,
                        Array<FrameIndexEntry>& index) noexcept {
-    if (Status available = require_available(method); !available) {
-        return available;
+    if (!compression_method_available(method)) {
+        return fail(ErrorCode::InvalidArgument, "unknown compression method");
     }
     if (frame_bytes == 0) {
         return fail(ErrorCode::InvalidArgument, "a frame of zero bytes would never terminate");
@@ -198,8 +315,8 @@ Status decompress_range(CompressionMethod method, Span<const FrameIndexEntry> in
     if (frames_touched != nullptr) {
         *frames_touched = 0;
     }
-    if (Status available = require_available(method); !available) {
-        return available;
+    if (!compression_method_available(method)) {
+        return fail(ErrorCode::InvalidArgument, "unknown compression method");
     }
     if (reader == nullptr) {
         return fail(ErrorCode::InvalidArgument, "decompress_range needs a frame reader");

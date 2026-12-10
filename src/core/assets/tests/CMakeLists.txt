@@ -71,6 +71,7 @@ function(cy_assets_declare_tests)
             "${cy_assets_tests_dir}/test_derived_cache.cpp"
             "${cy_assets_tests_dir}/test_file.cpp"
             "${cy_assets_tests_dir}/test_package.cpp"
+            "${cy_assets_tests_dir}/test_package_crypto.cpp"
             "${cy_assets_tests_dir}/test_vfs.cpp"
         DEPENDENCIES cy::core-assets)
 

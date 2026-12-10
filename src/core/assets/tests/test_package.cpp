@@ -534,9 +534,10 @@ CY_TEST_CASE("A package appears in the virtual filesystem, and a patch masks it"
     CY_CHECK_FALSE(files.exists(path_of("packaged/not-an-id")));
 }
 
-CY_TEST_CASE("An encrypted package is refused rather than read as plaintext") {
-    // Nothing writes an encrypted package — the flag is declared and the writer never sets it — so
-    // the flag is set by hand here, which is exactly what a hostile or a future file would do.
+CY_TEST_CASE("A package flagged encrypted is refused rather than read as plaintext") {
+    // A plaintext package with the flag set by hand, which is exactly what a hostile or a damaged
+    // file would be. Without a key it is refused for want of one; with a key it is refused because
+    // nothing in it was sealed under that key — the header tag does not open.
     const test::TempDir directory("package_encrypted");
     const std::string path = directory.file("encrypted.cypak");
     {
@@ -551,9 +552,16 @@ CY_TEST_CASE("An encrypted package is refused rather than read as plaintext") {
     file[12] = static_cast<u8>(file[12] | static_cast<u8>(PackageFlags::EncryptedPayload));
     CY_REQUIRE(fs::write_atomic(path.c_str(), file.data(), file.size()).has_value());
 
-    const auto refused = PackageReader::open(path.c_str(), options_at(1, 1));
-    CY_REQUIRE_FALSE(refused.has_value());
-    CY_CHECK(refused.error().code == cy::ErrorCode::Unsupported);
+    const auto without_key = PackageReader::open(path.c_str(), options_at(1, 1));
+    CY_REQUIRE_FALSE(without_key.has_value());
+    CY_CHECK(without_key.error().code == cy::ErrorCode::PermissionDenied);
+
+    const cy::crypto::SymmetricKey key{};
+    PackageOpenOptions keyed = options_at(1, 1);
+    keyed.key = &key;
+    const auto with_key = PackageReader::open(path.c_str(), keyed);
+    CY_REQUIRE_FALSE(with_key.has_value());
+    CY_CHECK(with_key.error().code == cy::ErrorCode::PermissionDenied);
 }
 
 CY_TEST_CASE("The same inputs produce the same package bytes") {

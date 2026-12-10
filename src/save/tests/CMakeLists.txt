@@ -80,7 +80,7 @@ function(cy_save_declare_tests)
     cy_add_test(
         NAME save_archive
         KIND integration
-        SOURCES "${tests_dir}/test_archive.cpp"
+        SOURCES "${tests_dir}/test_archive.cpp" "${tests_dir}/test_confidentiality.cpp"
         # Where "the committed inspector fixture is what its generator writes" finds it.
         DEFINITIONS "CY_SAVE_FIXTURE_DIR=\"${tests_dir}/data\""
         DEPENDENCIES cy::save)

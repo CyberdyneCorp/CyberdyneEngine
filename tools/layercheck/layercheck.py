@@ -193,12 +193,24 @@ HARFBUZZ = ("HarfBuzz", TEXT_COMPLETE_ROOT, "cy::text::TextBackend")
 MSDFGEN = ("msdfgen", TEXT_COMPLETE_ROOT, "cy::text::TextBackend")
 ICU = ("ICU", TEXT_COMPLETE_ROOT, "cy::text::TextBackend")
 
-THIRD_PARTY_DIRECTORIES = {"Jolt": JOLT, "freetype": FREETYPE, "msdfgen": MSDFGEN, "unicode": ICU}
+# M11.e (adopt-mbedtls-crypto). `thirdparty-dependencies` requires every adopted library's types to
+# stay out of engine headers outside its module. Mbed TLS is named by one translation unit,
+# src/core/crypto/src/crypto.cpp, and both codecs by the assets module's compression.cpp.
+MBEDTLS = ("Mbed TLS", "src/core/crypto/src/", "cy::crypto (<cy/core/crypto/crypto.h>)")
+LZ4 = ("lz4", "src/core/assets/src/", "cy::assets::compress (<cy/core/assets/compression.h>)")
+LIBDEFLATE = ("libdeflate", "src/core/assets/src/",
+              "cy::assets::compress (<cy/core/assets/compression.h>)")
+
+THIRD_PARTY_DIRECTORIES = {"Jolt": JOLT, "freetype": FREETYPE, "msdfgen": MSDFGEN, "unicode": ICU,
+                           "mbedtls": MBEDTLS, "psa": MBEDTLS}
 THIRD_PARTY_FILES = {
     "Jolt.h": JOLT,
     "ft2build.h": FREETYPE,
     "hb.h": HARFBUZZ,
     "hb-ot.h": HARFBUZZ,
+    "libdeflate.h": LIBDEFLATE,
+    "lz4.h": LZ4,
+    "lz4hc.h": LZ4,
     "msdfgen.h": MSDFGEN,
     "miniaudio.h": MINIAUDIO,
     "onnxruntime_c_api.h": ONNXRUNTIME,
