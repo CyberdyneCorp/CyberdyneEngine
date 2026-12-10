@@ -120,12 +120,9 @@ justification = "The C++ frontend the bindings above load. Taken from the host r
 # all. What needs it is the editor — `just build-editor`, `just build-all` and `just run-editor` —
 # and a clone that only builds the engine is a supported thing to do.
 #
-# One thing this entry does NOT yet do, and it is a defect rather than a decision: `just env-doctor`
-# reports it as "not installed" on a machine that has the toolchain, because `_doctor-host-tools`
-# in just/env.just switches on `kind` and has no `toolchain` branch to probe with `cargo --version`.
-# The declaration is still worth having without the probe — the pin check above is the half that
-# catches drift — but the branch is a one-recipe follow-up, and env-doctor's own summary still says
-# "rust, cargo — not checked yet" from M0.
+# `just env-doctor` probes it with `rustc --version` (the `toolchain` branch of `_doctor-host-tools`)
+# and reports a different version with the pin and the correction; tools/ci/test_env_doctor.py fakes
+# a mismatched rustc to keep that true.
 [[host_tool]]
 name = "rust"
 version = "1.95.0"
@@ -141,3 +138,28 @@ install_linux = "rustup toolchain install 1.95.0"
 install_macos = "rustup toolchain install 1.95.0"
 install_windows = "rustup toolchain install 1.95.0"
 justification = "The editor is a Rust application, and 1.95.0 is a hard minimum rather than a preference: the interface toolkit M5.5 selected does not compile below it. The toolchain is taken from the host because a compiler is not something a build fetches, and it is pinned rather than floating so that a compiler release is a reviewed change like every other dependency."
+
+# --- THE SWIFT TOOLCHAIN, PINNED PER ENGINE RELEASE ------------------------------------------------
+#
+# `build-system-and-platforms`, Swift toolchain integration: "The Swift toolchain version SHALL be
+# pinned per engine release and verified in CI." The pin is `swift_pin_version` in the justfile, the
+# version every `setup-swift` step installs (tools/ci/check_workflows.py holds each one to it), and
+# this entry declares it beside the other toolchain so `check_host_tool_pins` fails when the two
+# drift and `just env-doctor` reports a different swiftc with the pin and the correction. Optional
+# for the same reason Rust is: CY_SCRIPTING's ABI builds without Swift, and the Swift suites and
+# samples decline at configure time when no toolchain is present.
+[[host_tool]]
+name = "swift"
+version = "6.0.3"
+kind = "toolchain"
+package = "Swift 6.0.3"
+upstream = "https://github.com/swiftlang/swift"
+licence = "Apache-2.0 WITH Swift-exception"
+licence_file = "LICENSE.txt"
+required = false
+consumer = "justfile"
+checked_by = "just test-integration -R swift"
+install_linux = "swiftly install 6.0.3 && swiftly use 6.0.3"
+install_macos = "install Xcode 16.2, which ships Swift 6.0.3, or: swiftly install 6.0.3"
+install_windows = "winget install Swift.Toolchain --version 6.0.3"
+justification = "Game code is Swift, built by SwiftPM against the engine's C ABI. A compiler is not something the build fetches, so it is taken from the host; it is pinned because Swift 6.4's SwiftPM crashed intermittently in this build (the justfile's note on swift_pin_version), and an unpinned toolchain makes that a property of whichever machine ran the build."

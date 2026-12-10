@@ -424,6 +424,16 @@ _ctest kind *args:
     just build-engine --profile "${profile}" ${platform[@]+"${platform[@]}"}
 
     build_dir="${CY_BUILD_DIR:-build/${profile}}"
+    # A cross-compiled target builds into its own tree (build-engine), and ctest runs its binaries
+    # through the toolchain's emulator. Under qemu a case's CPU time measures the emulator, so the
+    # per-case budget takes the same factor of twenty `test-sanitize` gives an instrumented binary;
+    # the native budget is the one the target's own CI leg (linux-arm64) enforces, unchanged.
+    if [ -n "${platform[1]:-}" ] && [ -n "$(just _target-toolchain "${platform[1]}")" ]; then
+        build_dir="${CY_BUILD_DIR:-build/${profile}-${platform[1]}}"
+        if grep -q '^CY_CROSS_EMULATOR:FILEPATH=/' "${build_dir}/CMakeCache.txt" 2>/dev/null; then
+            export CY_TEST_BUDGET_SCALE="${CY_TEST_BUDGET_SCALE:-20}"
+        fi
+    fi
     ctest_args=(--test-dir "${build_dir}" --output-on-failure)
 
     # A suite that matches no test is an error everywhere except `unclassified`, which is empty

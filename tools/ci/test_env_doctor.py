@@ -45,6 +45,8 @@ SANDBOX_TOOLS = (
     "g++",
     "clang-format",
     "clang-tidy",
+    "rustc",
+    "swiftc",
 )
 
 # The install hint each host is expected to give for a missing ninja. The recipe's hint table is
@@ -206,6 +208,28 @@ def cases() -> list[Case]:
                 r"needs LLVM 22",
                 r"pip install clang-tidy==22",
                 r"env-doctor: 1 problem\(s\) — clang-tidy",
+            ),
+        ),
+        # The pinned toolchains. `build-system-and-platforms` wants a Rust mismatch "reported by the
+        # environment diagnosis ... rather than surfacing as a Cargo error", with the required
+        # version and the correction; the Swift pin is held the same way. Both are optional for the
+        # engine, so the report is advisory and the exit status stays 0.
+        Case(
+            "a rustc other than the pinned one is reported with the pin and the correction",
+            fake={"rustc": "rustc 1.80.0 (051478957 2024-07-21)"},
+            status=0,
+            expected=(
+                r"^\s+advisory\s+rust\s+1\.80\.0\s+rustc 1\.80\.0; deps/host-tools\.toml pins 1\.95\.0",
+                r"install it with: rustup toolchain install 1\.95\.0",
+            ),
+        ),
+        Case(
+            "a swiftc other than the pinned one is reported with the pin and the correction",
+            fake={"swiftc": "Swift version 5.10 (swift-5.10-RELEASE)"},
+            status=0,
+            expected=(
+                r"^\s+advisory\s+swift\s+5\.10\s+swiftc 5\.10; deps/host-tools\.toml pins 6\.0\.3",
+                r"install it with: swiftly install 6\.0\.3",
             ),
         ),
         Case(

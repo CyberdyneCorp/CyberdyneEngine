@@ -9,10 +9,16 @@
 # simulator, launches it headless and reads the report the sample prints when its runtime has ticked
 # 120 frames and shut down. Both archives and their JSON reports are uploaded.
 #
-# A SEPARATE WORKFLOW AND NOT A ci.yml JOB, because it is slow (a cold cross-compile) and touches
-# nothing the pull-request matrix tests. It runs on every push to main, by hand through
-# workflow_dispatch, and on a pull request that changes the iOS port, the samples it builds, the
-# packager or this file — the paths below.
+# A SEPARATE WORKFLOW AND NOT A ci.yml JOB, because it is slow (a cold cross-compile) and runs in
+# parallel with the whole of ci.yml rather than behind its `build` matrix.
+#
+# IT RUNS ON EVERY PULL REQUEST. Until M11.e's build-system row it ran only on pull requests that
+# touched the iOS port, its samples or the packager, so a change to src/ that broke the iOS build
+# merged green and failed on the next push to main. `build-system-and-platforms` requires the
+# cross-platform break to fail before merge (`implement-m11e-ship` task 1.5), and the iOS build
+# compiles the shared engine layers, so every change is one that can break it. Its runner minutes
+# are spent beside ci.yml's, which takes longer, so it adds no time to a pull request's verdict.
+# It also runs on every push to main and by hand through workflow_dispatch.
 
 name: mobile
 
@@ -20,17 +26,6 @@ on:
   push:
     branches: [main]
   pull_request:
-    paths:
-      - platform/ios/**
-      - samples/00-empty/ios/**
-      - samples/11-ship/ios/**
-      - samples/CMakeLists.txt
-      - cmake/toolchains/ios-*.cmake
-      - CMakePresets.json
-      - tools/ship/package_ios.py
-      - tools/ship/test_package_ios.py
-      - just/release.just
-      - .github/workflows/mobile.yml
   workflow_dispatch:
 
 permissions:

@@ -1,0 +1,116 @@
+# Falsification record for `complete-build-system-and-platforms`
+
+Written by evidence/mutate.py. Each block replaces one exact snippet, runs the check the requirement
+map names (first on the unmutated tree, which must pass), restores the file and verifies its md5. A
+mapping is proven only by a KILLED block: the check fails on the mutated tree.
+
+== x02_target_loses_its_toolchain: just/targets.toml
+   requirement: Cross-compilation and toolchains
+   check: just env-targets --selftest
+   unmutated: passes
+<  toolchain = "cmake/toolchains/linux-aarch64.cmake"
+>  (deleted)
+KILLED    exit 1
+              ok       an owner that is not a rung on the ladder is refused at load
+          
+          targets selftest: only linux-arm64 should name a toolchain file, not []
+          error: Recipe `env-targets` failed with exit code 1
+RESTORED md5 ok
+
+== x03_mobile_leg_behind_a_paths_filter: .github/workflows/mobile.yml
+   requirement: Cross-compilation and toolchains
+   check: python3 tools/ci/check_workflows.py
+   unmutated: passes
+<  pull_request:
+>  pull_request:
+    paths:
+      - platform/ios/**
+KILLED    exit 1
+          check-workflows: the workflows and the recipes disagree
+            mobile.yml: job 'ios' runs the permanent gate `just package-ios device empty` and the pull_request trigger is filtered by paths, so a pull request o
+                a command is not a job, and a job is not a run: M11.a's repair-2 and repair-3 gates.
+RESTORED md5 ok
+
+== x04_cross_job_deleted: .github/workflows/ci.yml
+   requirement: Cross-compilation and toolchains
+   check: python3 tools/ci/check_workflows.py
+   unmutated: passes
+<  run: just test-unit --profile profile --platform linux-arm64
+>  run: echo skipped
+KILLED    exit 1
+                is neither a recipe nor a tool install: `echo skipped`
+                A workflow invokes recipes. Add a recipe for this and call it.
+            gate 'cross-compile' is declared permanent but no workflow runs: `just test-unit --profile profile --platform linux-arm64`
+                `just roadmap-gates` prints the declared set.
+RESTORED md5 ok
+
+== x05_ios_dependency_table_stale: CMakePresets.json
+   requirement: implement-m11e-ship 1.4
+   check: python3 tools/deps/mobile_set.py --check
+   unmutated: passes
+<  "CY_PHYSICS": "OFF",
+        "CY_NAVIGATION"
+>  "CY_PHYSICS": "ON",
+        "CY_NAVIGATION"
+KILLED    exit 1
+          | `harfbuzz` | in the build | — |
+          | `freetype` | in the build | — |
+          | `msdfgen` | in the build | — |
+          | `icu` | in the build | — |
+RESTORED md5 ok
+
+== r01_doctor_ignores_toolchains: just/env.just
+   requirement: Rust toolchain integration
+   check: python3 tools/ci/test_env_doctor.py
+   unmutated: passes
+<  toolchain)
+>  toolchain-unprobed)
+KILLED    exit 1
+              platform SDKs   M9, M10 — mobile and console-class targets
+          
+          env-doctor: the environment satisfies M0
+          env-doctor selftest: 2 of 10 cases failed
+RESTORED md5 ok
+
+== s01_swift_pin_declared_apart: deps/host-tools.toml
+   requirement: Swift toolchain integration
+   check: just maintenance-deps-check
+   unmutated: passes
+<  name = "swift"
+version = "6.0.3"
+>  name = "swift"
+version = "6.1.0"
+KILLED    exit 1
+          
+          deps selftest: 36/37 passed
+               | swift: deps/host-tools.toml declares version `6.1.0`, which does not appear anywhere in its consumer justfile. One of the two was bumped without
+          error: Recipe `maintenance-deps-check` failed with exit code 1
+RESTORED md5 ok
+
+== e01_editor_build_configures_the_engine: just/build.just
+   requirement: Rust toolchain integration
+   check: python3 tools/ci/test_editor_isolation.py
+   unmutated: passes
+<  if [ -n "${generate}" ]; then
+>  cmake --version >/dev/null
+    if [ -n "${generate}" ]; then
+KILLED    exit 1
+            `just build-editor` exited 1
+            the editor build ran the engine's build tools:
+          cmake --version
+            no editor binary under /home/leonardo/work/cy-buildsys/build/editor was rebuilt after main.rs changed
+RESTORED md5 ok
+
+== e02_cross_target_claims_an_editor: just/targets.toml
+   requirement: Rust toolchain integration
+   check: just env-targets --selftest
+   unmutated: passes
+<  no_editor = "the editor is built natively; the Rust workspace has no cross-compilation setup. Build it on an ARM64 Linux host, where the `linux` target is native."
+>  (deleted)
+KILLED    exit 1
+          
+          targets selftest: the editor for 'linux-arm64' exited 0, expected 2 saying 'natively'
+          
+          error: Recipe `env-targets` failed with exit code 1
+RESTORED md5 ok
+

@@ -204,6 +204,12 @@ def forget_state_of_other_toolchains(scratch: pathlib.Path, stamp: pathlib.Path,
 
 
 def probe() -> int:
+    # A cross-compiling toolchain file sets this: SwiftPM here builds for the HOST, and a host-arch
+    # game module beside target-arch engine binaries is a partial artefact, not a cross build.
+    unavailable = os.environ.get("CY_SWIFT_UNAVAILABLE", "")
+    if unavailable:
+        sys.stderr.write(f"no Swift toolchain for this target: {unavailable}\n")
+        return 1
     result = swift(["swift", "--version"])
     if result.returncode != 0:
         sys.stderr.write("no Swift toolchain: `swift --version` failed.\n")

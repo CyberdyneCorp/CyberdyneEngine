@@ -108,6 +108,44 @@ ci-free-disk:
         df -h /mnt
     fi
 
+# THE ARM64 LINUX CROSS TOOLCHAIN, on an x86-64 Ubuntu 24.04 runner: the GNU cross compiler, qemu
+# user-mode emulation for running what it builds, and the arm64 development libraries SDL3 builds
+# against, from Ubuntu's ports archive (the main archive serves amd64 only, so the existing sources
+# are restricted to amd64 first). cmake/toolchains/README.md documents the same procedure for a
+# developer machine. CI only, for the same reason as `ci-free-disk`: it edits the system's package
+# sources with sudo.
+#
+# Install the ARM64 Linux cross toolchain on a hosted runner. Usage: just ci-cross-install linux-arm64
+ci-cross-install target:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if [ "${GITHUB_ACTIONS:-}" != "true" ]; then
+        echo "ci-cross-install: refusing outside a GitHub-hosted runner (GITHUB_ACTIONS is not 'true'): it edits the package sources" >&2
+        exit 2
+    fi
+    if [ "{{target}}" != "linux-arm64" ]; then
+        echo "ci-cross-install: no cross toolchain is declared for '{{target}}'" >&2
+        exit 2
+    fi
+    # The image may list the archive in either format; both are pinned to amd64.
+    sources=/etc/apt/sources.list.d/ubuntu.sources
+    if [ -f "${sources}" ] && ! grep -q '^Architectures:' "${sources}"; then
+        sudo sed -i 's/^Types: deb$/Types: deb\nArchitectures: amd64/' "${sources}"
+    fi
+    if [ -f /etc/apt/sources.list ]; then
+        sudo sed -i 's/^deb \(http\)/deb [arch=amd64] \1/' /etc/apt/sources.list
+    fi
+    printf '%s\n' 'Types: deb' 'URIs: http://ports.ubuntu.com/ubuntu-ports' \
+        'Suites: noble noble-updates noble-security' 'Components: main universe' \
+        'Architectures: arm64' 'Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg' \
+        | sudo tee /etc/apt/sources.list.d/arm64.sources > /dev/null
+    sudo dpkg --add-architecture arm64
+    sudo apt-get update
+    sudo apt-get install -y --no-install-recommends ninja-build g++-aarch64-linux-gnu \
+        qemu-user-static libx11-dev:arm64 libxext-dev:arm64 libxrandr-dev:arm64 \
+        libxcursor-dev:arm64 libxi-dev:arm64 libxfixes-dev:arm64 libxkbcommon-dev:arm64 \
+        libwayland-dev:arm64
+
 # THE HOSTED IMAGE'S CRASH REPORTER, STOPPED BEFORE A QUIET-HOST CRITERION RUNS. `m0:test`,
 # `m1:four-profiles` and `m11d5:renderer-options-off-is-clean` failed nightly run 47981195151 with
 # "host too busy: other processes used 2.36 to 2.96 of 4 cores". Sampled a second at a time on the

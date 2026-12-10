@@ -316,7 +316,8 @@ function(_cy_host_platform out)
     else()
         message(FATAL_ERROR
             "CMAKE_SYSTEM_NAME is '${CMAKE_SYSTEM_NAME}', which is not a supported platform.\n"
-            "  Supported: Linux, Windows, Darwin, iOS. Planned: Android, visionOS, Web.")
+            "  Supported: Linux, Windows, Darwin, iOS. Planned: Android (deferred to M13), "
+            "visionOS and Web (on no rung yet).")
     endif()
 endfunction()
 

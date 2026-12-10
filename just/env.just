@@ -220,7 +220,6 @@ env-doctor *args:
     # would report a problem nobody has.
     echo
     echo "  not checked yet, and why:"
-    echo "    rust, cargo     M5 — the editor workspace"
     echo "    slangc          M3 — the shader toolchain. CY_SHADER_SLANG builds Slang from source"
     echo "                    through deps/manifest.toml, so no slangc on PATH is needed"
     echo "    validation      M3 — graphics validation layers arrive with the renderer"
@@ -640,6 +639,13 @@ _doctor-host-tools platform:
     report() {
         printf '  %-9s %-13s %-12s %s\n' "$1" "$2" "$3" "$4"
     }
+    # The command whose `--version` answers for a `toolchain` entry.
+    toolchain_compiler() {
+        case "$1" in
+            rust)  echo rustc ;;
+            swift) echo swiftc ;;
+        esac
+    }
 
     declared=()
     while IFS= read -r declaration; do
@@ -703,6 +709,26 @@ _doctor-host-tools platform:
                     detail="not searched: the bindings that load it are not installed"
                 fi
                 ;;
+            toolchain)
+                # The compiler's own report of its version, compared exactly with the pin: a
+                # toolchain one release off builds different code, which is why it is pinned.
+                compiler="$(toolchain_compiler "${name}")"
+                if [ -n "${compiler}" ] && command -v "${compiler}" > /dev/null 2>&1; then
+                    found="$("${compiler}" --version 2>/dev/null \
+                        | sed -nE 's/^(rustc|.*Swift version) ([0-9]+\.[0-9]+(\.[0-9]+)?).*/\2/p' \
+                        | sed -n 1p)"
+                    found="${found:-unknown}"
+                    if [ "${found}" = "${version}" ]; then
+                        state=ok
+                        detail="${compiler}  (pinned ${version})"
+                    else
+                        state=mismatch
+                        detail="${compiler} ${found}; deps/host-tools.toml pins ${version}"
+                    fi
+                else
+                    detail="${compiler:-its compiler} is not on PATH"
+                fi
+                ;;
         esac
 
         if [ "${state}" = ok ]; then
@@ -715,7 +741,7 @@ _doctor-host-tools platform:
         else
             report advisory "${name}" "${found}" "${detail}"
         fi
-        echo "             regeneration needs it; ${gate} is what fails without it."
+        echo "             needed by: ${gate}"
         if [ -n "${fix}" ]; then
             echo "             install it with: ${fix}"
         fi

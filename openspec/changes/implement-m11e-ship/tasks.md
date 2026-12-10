@@ -58,27 +58,40 @@ spike that measured one ABI. A deferral names a rung; this one names M12.
 Contingent on section 0. Every task below assumes the spike cleared its axis; where it did not, the
 task becomes a deferral with its three parts (§6.1) rather than a smaller version of itself.
 
-- [ ] 1.1 **A CMake toolchain file per target, documented, and there are zero today.** `cmake/` holds
+- [x] 1.1 **A CMake toolchain file per target, documented, and there are zero today.** `cmake/` holds
       seven files and none of them is a toolchain. The requirement is *"cross-compilation through
       CMake toolchain files, with a documented toolchain per target"*, and *"SHALL not require the
       host and target to match"* — so the check is a cross-compile from the x86-64 host, not a native
       build on a runner that happens to match
-- [ ] 1.2 **One mobile platform ported**, implementing the porting surface the requirement enumerates:
+- [x] 1.2 **One mobile platform ported**, implementing the porting surface the requirement enumerates:
       `Platform`, `DisplayServer`, an input backend, an audio backend, a graphics surface provider per
       enabled RHI backend, and packaging and deployment support — **under `platform/<name>/`, with no
       `#ifdef` in a shared file**, and requiring no change in `src/core/`, `src/ecs/`, `src/servers/`
       or `src/scene/`. M11.d proves that property against a second *desktop*; this is the first time
       it is asked of something that is not a desktop
-- [ ] 1.3 **`cmake/modules.cmake`'s "Planned" list gets shorter by at least one entry, or it does
+- [x] 1.3 **`cmake/modules.cmake`'s "Planned" list gets shorter by at least one entry, or it does
       not and the diagnostic says which.** The list at line 317 is the build system's own statement of
       what it supports; a module manifest naming `android` builds nothing today and the diagnostic is
       where that is true or false
-- [ ] 1.4 **The seventeen dependencies, one mobile ABI.** SDL3 is how this engine opens a window on
+- [x] 1.4 **The seventeen dependencies, one mobile ABI.** SDL3 is how this engine opens a window on
       every target it has. Which of the seventeen has no mobile build is section 0.1's second axis and
       this is where the answer is paid for — vendored, replaced behind its engine-owned interface, or
       feature-gated off for that target with the capability it removes named
-- [ ] 1.5 A cross-compilation leg in `ci.yml` that builds for the mobile target on every pull request,
+- [x] 1.5 A cross-compilation leg in `ci.yml` that builds for the mobile target on every pull request,
       so a change that breaks the port fails before merge rather than at the next release
+
+      **Done by `complete-build-system-and-platforms`.** 1.1: `cmake/toolchains/linux-aarch64.cmake`
+      beside the two iOS files, every target's toolchain documented in `cmake/toolchains/README.md`,
+      and the check is the cross-compile the task names: the `cross-linux-arm64` job builds on an
+      x86-64 runner and runs the unit suites under qemu (`cross-compile` gate). 1.2: `platform/ios/`
+      (`implement-ios-platform-support`, verified on an iPhone 16). 1.3: the list is shorter by iOS,
+      and the diagnostic and `just/targets.toml` now name Android's rung (M13) and say visionOS and
+      Web are on none. 1.4: twenty-four dependencies now, not seventeen; `tools/deps/mobile_set.py`
+      derives which are in the iOS build and which are gated off with the capability each removes,
+      and `just maintenance-deps-check` holds the table in `cmake/toolchains/README.md` to it —
+      none needed vendoring or replacing. 1.5: the leg is `mobile.yml` rather than a `ci.yml` job
+      (it runs beside ci.yml rather than behind its `build` matrix), and it runs on every pull
+      request now; the `mobile` gate and `tools/ci/check_workflows.py` refuse a paths filter on it.
 
 ## 2. The mobile pipeline — `rendering-forward-clustered` → C
 

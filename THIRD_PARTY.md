@@ -63,6 +63,7 @@ regeneration needs them, and `just generate-check` is what notices.
 | [clang](https://github.com/llvm/llvm-project) | 18.1.8 | Apache-2.0 WITH LLVM-exception | python-package | `just generate-check` | `pip install --user clang==18.1.8` |
 | [libclang1-18](https://github.com/llvm/llvm-project) | 18 | Apache-2.0 WITH LLVM-exception | system-library | `just generate-check` | `sudo apt install libclang1-18` |
 | [rust 1.95.0, with rustfmt and clippy](https://github.com/rust-lang/rust) | 1.95.0 | Apache-2.0 OR MIT | toolchain | `just build-editor` | `rustup toolchain install 1.95.0` |
+| [Swift 6.0.3](https://github.com/swiftlang/swift) | 6.0.3 | Apache-2.0 WITH Swift-exception | toolchain | `just test-integration -R swift` | `swiftly install 6.0.3 && swiftly use 6.0.3` |
 
 ## Notices
 
@@ -386,6 +387,17 @@ regeneration needs them, and `just generate-check` is what notices.
 - **Install**: `rustup toolchain install 1.95.0` (Linux), `rustup toolchain install 1.95.0` (macOS),
   `rustup toolchain install 1.95.0` (Windows)
 - **Why a host prerequisite rather than a fetched dependency**: The editor is a Rust application, and 1.95.0 is a hard minimum rather than a preference: the interface toolkit M5.5 selected does not compile below it. The toolchain is taken from the host because a compiler is not something a build fetches, and it is pinned rather than floating so that a compiler release is a reviewed change like every other dependency.
+
+### Swift 6.0.3 6.0.3
+
+- **Upstream**: https://github.com/swiftlang/swift
+- **Licence**: Apache-2.0 WITH Swift-exception ([`LICENSE.txt`](https://github.com/swiftlang/swift))
+- **Kind**: toolchain, provided by the host — never fetched, never linked, never redistributed
+- **Loaded by**: `justfile`
+- **Absence is caught by**: `just test-integration -R swift`, and reported by `just env-doctor`
+- **Install**: `swiftly install 6.0.3 && swiftly use 6.0.3` (Linux), `install Xcode 16.2, which ships Swift 6.0.3, or: swiftly install 6.0.3` (macOS),
+  `winget install Swift.Toolchain --version 6.0.3` (Windows)
+- **Why a host prerequisite rather than a fetched dependency**: Game code is Swift, built by SwiftPM against the engine's C ABI. A compiler is not something the build fetches, so it is taken from the host; it is pinned because Swift 6.4's SwiftPM crashed intermittently in this build (the justfile's note on swift_pin_version), and an unpinned toolchain makes that a property of whichever machine ran the build.
 
 ## The editor's Rust crates
 

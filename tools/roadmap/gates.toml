@@ -557,6 +557,38 @@ platforms = ["linux"]
 since = "m11e"
 class = "permanent"
 
+# --- The targets that are not the host ------------------------------------------------------------
+#
+# `build-system-and-platforms` requires a cross-platform break to fail the pull request before merge,
+# and cross-compilation that does not need the host and target to match. Both mobile and ARM64 Linux
+# are built FROM a host that is not the target, so each is a gate of its own rather than a leg of
+# `build-and-test`. `tools/ci/check_workflows.py` requires every permanent gate's job to run on
+# every pull request, which is what stops the iOS leg sliding back behind a paths filter.
+
+[[gate]]
+id = "cross-compile"
+describe = "The engine cross-compiles for ARM64 Linux from an x86-64 host through cmake/toolchains/linux-aarch64.cmake, in the Profile configuration (optimised, assertions off, no Slang) and with no source change, and every unit suite it produced passes under qemu user-mode emulation — with the per-case CPU budget scaled by twenty, as under a sanitizer, because under qemu that clock measures the emulator; the native `linux-arm64` build leg enforces the unscaled budget."
+runs = ["just test-unit --profile profile --platform linux-arm64"]
+platforms = ["linux"]
+since = "m11e"
+class = "permanent"
+
+[[gate]]
+id = "mobile"
+describe = "The iOS empty project is cross-compiled on a macOS host and packaged as an unsigned device .ipa and a simulator .app, each unpacked and verified, and the simulator archive is launched on a booted simulator and its report read. Runs on every pull request (.github/workflows/mobile.yml)."
+runs = ["just package-ios device empty", "just package-ios simulator empty", "just package-ios-test"]
+platforms = ["macos"]
+since = "m11e"
+class = "permanent"
+
+[[gate]]
+id = "rust-toolchain"
+describe = "The editor's Rust toolchain is integrated, not merely present: `tools/ci/test_env_doctor.py` fakes a rustc (and a swiftc) other than the one deps/host-tools.toml pins and requires `just env-doctor` to name the pinned version and the correction rather than leave a Cargo error, and `tools/ci/test_editor_isolation.py` (run by `build-editor-check`) changes only editor code and requires the editor to rebuild with cmake and ninja replaced by failing shims and the engine tree untouched. The editor's targets are the engine's table: `just env-targets --selftest` requires `just build-editor --platform` to refuse, before Cargo runs, each target just/targets.toml says the editor does not build for."
+runs = ["just ci-check", "just build-editor-check", "just env-targets --selftest"]
+platforms = ["linux"]
+since = "m11e"
+class = "permanent"
+
 # --- Milestone gates ------------------------------------------------------------------------------
 #
 # Task 4.4.3. A milestone's exit criteria join the gate set when it closes and stay green afterwards;
