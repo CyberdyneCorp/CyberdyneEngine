@@ -85,12 +85,12 @@ so this document states the finding and moves nothing.
 | Rung | Criterion | Declared later by | Prover's verdict | What it said |
 |---|---|---|---|---|
 | M11.a | `determinism-suites` | M11.c | red against a built tree | red unmutated against the build tree build/repair-1-4 (exit 1): 0 of 3 suite(s) match ^(determinism.simulation\|integration.replay\|integration.network)$ |
-| M11.a | `roadmap-tiers` | M11.c | red in the tree | red unmutated, in the sandbox and in the repository (exit 1): audio: recorded 'working', below this milestone's exit of 'complete' |
+| M11.a | `roadmap-tiers` | M11.c | red in the tree | red unmutated, in the sandbox and in the repository (exit 1): terrain: recorded 'working', below this milestone's exit of 'complete' |
 | M11.a | `steam-audio-simulates` | M11.c | red against a built tree | red unmutated against the build tree build/repair-1-4 (exit 1): [doctest] test cases: 0 \| 0 passed \| 0 failed \| 31 skipped |
 | M11.a | `thirdparty-dependencies-at-working` | M11.c | red against a built tree | red unmutated against the build tree build/repair-1-4 (exit 1): thirdparty-dependencies: the evidence docs/roadmap/capability-matrix.md argues its Working tier from, re-checked against this tree |
 | M11.a | `world-streams` | M11.c | red against a built tree | red unmutated against the build tree build/repair-2-0 (exit 1): override: CY_BUILD_DIR=build/repair-2-0 … tiles_cooked: 49 tiles_resident: 49 evicted: 0 stitched_vertices: 0 |
 | M11.b | `ml-inference-or-a-deferral` | M11.c | red against a built tree | red unmutated against the build tree build/repair-1-4 (exit 1): no build/repair-1-4/cy_test_integration_ai — the suite integration.ai does not exist |
-| M11.b | `roadmap-tiers` | M11.c | red in the tree | red unmutated, in the sandbox and in the repository (exit 1): visual-scripting: recorded 'working', below this milestone's exit of 'complete' |
+| M11.b | `roadmap-tiers` | M11.c | red in the tree | red unmutated, in the sandbox and in the repository (exit 1): text-and-fonts: recorded 'working', below this milestone's exit of 'complete' |
 | M11.b | `the-game-drawn` | M11.c | red in the tree | red unmutated, in the sandbox and in the repository (exit 1): (no output) |
 | M11.b | `the-game-exists` | M11.c | red in the tree | red unmutated, in the sandbox and in the repository (exit 1): no game project under samples/ |
 | M11.b | `the-game-is-playable` | M11.c | red against a built tree | red unmutated against the build tree build/repair-1-4 (exit 1): no game project under samples/ |
@@ -103,44 +103,17 @@ rather than accept a claim, and each one is a piece of work the plan still expec
 
 | Capability | Planned | Recorded | Promised by |
 |---|---|---|---|
-| [`ai-system`](../../openspec/specs/ai-system/spec.md) | complete | **working** | M11.b |
-| [`animation-and-skinning`](../../openspec/specs/animation-and-skinning/spec.md) | complete | **working** | M11.b |
-| [`asset-import-pipeline`](../../openspec/specs/asset-import-pipeline/spec.md) | complete | **working** | M11.b |
-| [`audio`](../../openspec/specs/audio/spec.md) | complete | **working** | M11.a |
-| [`build-and-packaging`](../../openspec/specs/build-and-packaging/spec.md) | complete | **working** | M11.d |
 | [`build-system-and-platforms`](../../openspec/specs/build-system-and-platforms/spec.md) | working | **seed** | M4 |
 | [`camera-system`](../../openspec/specs/camera-system/spec.md) | complete | **working** | M11.b |
 | [`editor-agent-interface`](../../openspec/specs/editor-agent-interface/spec.md) | complete | **working** | M11.b |
-| [`editor-architecture`](../../openspec/specs/editor-architecture/spec.md) | complete | **working** | M11.b |
 | [`editor-documents-and-transactions`](../../openspec/specs/editor-documents-and-transactions/spec.md) | complete | **working** | M11.b |
 | [`editor-rust-application`](../../openspec/specs/editor-rust-application/spec.md) | complete | **working** | M11.b |
-| [`editor-ui-ux`](../../openspec/specs/editor-ui-ux/spec.md) | complete | **working** | M11.b |
-| [`editor-viewport-and-gizmos`](../../openspec/specs/editor-viewport-and-gizmos/spec.md) | complete | **working** | M11.b |
-| [`editor-visual-language`](../../openspec/specs/editor-visual-language/spec.md) | complete | **working** | M11.b |
-| [`environment-fields`](../../openspec/specs/environment-fields/spec.md) | complete | **working** | M11.a |
-| [`foliage`](../../openspec/specs/foliage/spec.md) | complete | **working** | M11.a |
-| [`gameplay-abilities-and-effects`](../../openspec/specs/gameplay-abilities-and-effects/spec.md) | complete | **working** | M11.b |
 | [`input-and-actions`](../../openspec/specs/input-and-actions/spec.md) | complete | **working** | M11.b |
-| [`live-editing`](../../openspec/specs/live-editing/spec.md) | complete | **working** | M11.b |
-| [`navigation`](../../openspec/specs/navigation/spec.md) | complete | **working** | M11.b |
-| [`networking-and-replication`](../../openspec/specs/networking-and-replication/spec.md) | complete | **working** | M11.a |
 | [`physics`](../../openspec/specs/physics/spec.md) | complete | **working** | M11.b |
-| [`procedural-content-generation`](../../openspec/specs/procedural-content-generation/spec.md) | complete | **working** | M11.a |
 | [`project-and-plugins`](../../openspec/specs/project-and-plugins/spec.md) | complete | **working** | M11.b |
-| [`rendering-2d`](../../openspec/specs/rendering-2d/spec.md) | complete | **working** | M11.b |
-| [`replay-and-rollback`](../../openspec/specs/replay-and-rollback/spec.md) | complete | **working** | M11.a |
-| [`save-and-persistence`](../../openspec/specs/save-and-persistence/spec.md) | complete | **working** | M11.a |
-| [`sequencing-and-cinematics`](../../openspec/specs/sequencing-and-cinematics/spec.md) | complete | **working** | M11.b |
-| [`simulation-and-determinism`](../../openspec/specs/simulation-and-determinism/spec.md) | complete | **working** | M11.a |
-| [`swift-scripting`](../../openspec/specs/swift-scripting/spec.md) | complete | **working** | M11.b |
 | [`terrain`](../../openspec/specs/terrain/spec.md) | complete | **working** | M11.a |
 | [`text-and-fonts`](../../openspec/specs/text-and-fonts/spec.md) | complete | **working** | M11.b |
 | [`thirdparty-dependencies`](../../openspec/specs/thirdparty-dependencies/spec.md) | working | **seed** | M8.b |
-| [`ui-system`](../../openspec/specs/ui-system/spec.md) | complete | **working** | M11.b |
-| [`visual-scripting`](../../openspec/specs/visual-scripting/spec.md) | complete | **working** | M11.b |
-| [`water`](../../openspec/specs/water/spec.md) | complete | **working** | M11.a |
-| [`weather-and-wind`](../../openspec/specs/weather-and-wind/spec.md) | complete | **working** | M11.a |
-| [`world-partition-and-streaming`](../../openspec/specs/world-partition-and-streaming/spec.md) | complete | **working** | M11.a |
 
 ## 4. What each milestone said it did not close
 

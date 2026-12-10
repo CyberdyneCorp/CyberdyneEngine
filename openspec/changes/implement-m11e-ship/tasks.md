@@ -47,12 +47,13 @@ pointed.
 
 ## 1. Mobile targets and cross-compilation — `build-system-and-platforms` → C
 
-**ANDROID IS DEFERRED TO M12, AND iOS IS THE MOBILE TARGET THIS RUNG SHIPS.**
+**ANDROID IS DEFERRED TO M13, AND iOS IS THE MOBILE TARGET THIS RUNG SHIPS.**
 The spike's four axes are measured for **one** mobile ABI, which is what 0.1 already says.
 Android has no platform directory, no toolchain and no cross-compilation leg, and adding a
-sixth platform is a rung's worth of work rather than a task's — so it goes to `M12 — After
+sixth platform is a rung's worth of work rather than a task's — so it goes to `M13 — After
 1.0` by name, alongside `ml-inference` and `xr-support`, rather than being left implied by a
-spike that measured one ABI. A deferral names a rung; this one names M12.
+spike that measured one ABI. A deferral names a rung; this one names M13 (M12 became The Game
+when the rung was split).
 
 
 Contingent on section 0. Every task below assumes the spike cleared its axis; where it did not, the
@@ -170,6 +171,8 @@ tier.
       package, runtime templates per platform and configuration, and the tools — build service,
       cooker, packager, shader compiler. **Names encode platform, architecture, configuration and
       version**, and every produced build carries `build-and-packaging`'s provenance record
+      - **Done by PR #155** (`add-shipping-packages`): signed, chunked, self-contained artefacts per
+        desktop target
 - [ ] 4.3 **One execution path.** *"WHEN the same build is produced from the editor and from the
       command line THEN both SHALL drive the same service, graph, and cache, and produce identical
       artefacts"* — which is a byte comparison between two artefacts, and therefore a criterion that
@@ -205,6 +208,8 @@ tier.
 - [ ] 5.3 The nightly half: sanitiser builds, longer suites, and **performance benchmarks with
       regression detection reported with the commit range**, so a regression is bisectable rather than
       merely noticed
+      - PR #161 runs the sanitisers and the ledger nightly on hosted runners; benchmark regression
+        detection with a commit range is still open (`testing-and-quality`, Performance benchmarks)
 - [ ] 5.4 The mobile leg from 1.5 joins the matrix, or the matrix records its absence as part of the
       mobile deferral rather than being quietly one leg short
 
@@ -308,7 +313,7 @@ rung's sweep does not find them unannounced. **M11.d had not closed when this wa
 `implement-m11d-desktop` tasks 7.5, 9.3, 9.4, 10.1 and 10.3 were open — so its close phase
 re-reads this list against its own ledger run, deletes what it finished, and adds what it found.
 
-- [ ] 5b.1 **The nine rows' Complete cells have no requirement map behind them.** Measured with
+- [x] 5b.1 **The nine rows' Complete cells have no requirement map behind them.** Measured with
       `just quality-requirements` at M11.d's records phase: **0 of 98** requirements mapped to a test,
       a gate or a recorded exemption across `testing-and-quality` (12), `developer-workflow-and-just`
       (15), `core-assets-and-io` (10), `core-jobs-and-concurrency` (16), `core-memory-and-containers`
@@ -347,6 +352,7 @@ re-reads this list against its own ledger run, deletes what it finished, and add
       `core-assets-and-io` 3, `core-platform-abstraction` 6), so under task 3.5's rule none is
       Complete. Their `roadmap-tiers` expectations stay until the 1.0 record names each as a
       deferral with its re-entry point
+      - **Done by PR #165** (`sweep-core-rows`): every requirement of the five rows is mapped or exempted
 - [ ] 5b.2 **`build-and-packaging` — already received, restated so the reason travels with it.**
       M11.d task 7.6 moved the Complete cell here (`m11d:build-and-packaging-moves-to-m11e` holds
       both halves of the move) and task 4.4 above receives it: downloadable content needs a SIGNED
@@ -409,12 +415,15 @@ re-reads this list against its own ledger run, deletes what it finished, and add
 **This rung is the only one on the ladder permitted to record a deferral**, and that permission is
 what makes 6.1 mandatory rather than advisory.
 
-- [ ] 6.1 **Every deferral carries three things, and one with fewer is refused**: what is unmet, read
+- [x] 6.1 **Every deferral carries three things, and one with fewer is refused**: what is unmet, read
       requirement by requirement against the tree at the gate rather than against the scope statement
       written before the work; **why** — a measurement or a decision, named, because "ran out of
       milestone" is a schedule and not a reason; and **the condition that brings it back**, a state of
       the world rather than a date. `docs/roadmap/risks.md` already carries eleven deferrals in
       exactly this form and this rung extends that table rather than starting a second list
+      - **Done by PR #164** (the register and `one_zero.py`, which refuses a deferral missing any part)
+        **and `implement-m14-breadth`** (the forty deferrals of the approved triage, re-entering at
+        M12 or M14); extending `risks.md`'s table is task 9.5
 - [x] 6.1a **`navigation` AND `physics` ARE SWEPT FIRST, AND THEY ARE NAMED HERE BECAUSE THE GAME
       STANDS ON THEM.** Both report **0 of 16 requirements** mapped to a test, a gate or a recorded
       exemption, and in both cases the tests largely already exist — `navigation`, `navigation_build`,
@@ -463,8 +472,10 @@ what makes 6.1 mandatory rather than advisory.
         channels and callbacks and the `CharacterBody` bridge. Writing the moving-platform case
         found the inherited-velocity policy overwritten in `CharacterController::move()`; it is
         fixed with a regression case. This parent task stays open until those seven are built.
+      - PR #162 swept both rows; at the sweep the two parallel-crowd requirements (local avoidance
+        and crowd simulation) were deferred to M12, so five of the seven remain to build here
 
-- [ ] 6.2 **Each row demoted by a rung above arrives with the reason that demoted it.** Six are named
+- [x] 6.2 **Each row demoted by a rung above arrives with the reason that demoted it.** Six are named
       in advance — `save-and-persistence` and `audio` (M11.a), `ml-inference` and `swift-scripting`
       (M11.b), `rendering-culling-and-lod` (M11.c), `build-and-packaging` (M11.d) — and an unknown
       number are not. **A row that arrives with no reason is a row that has to be finished, not
@@ -495,6 +506,8 @@ what makes 6.1 mandatory rather than advisory.
       **SWEPT, change `sweep-shader-system`**: `shader-system`'s ten `test:` mappings are each killed
       by a mutation in `evidence/falsification.txt`; the gate and the three M11.c exemptions stand.
       The row stays **Working**
+      - **Done by PRs #166, #171, #174 and #165** (the sweeps above), **#164** (`ml-inference` deferred
+        to M13) and **`implement-m14-breadth`** (`build-and-packaging` deferred in part to M14)
 - [ ] 6.3 **A second demotion of one row is a finding about the plan, not about the schedule.** M10's
       `design.md` §4 wrote that rule down in advance and `save-and-persistence` is what it caught. Any
       row reaching this rung having been demoted twice is re-scoped through a change against its own
@@ -526,11 +539,13 @@ what makes 6.1 mandatory rather than advisory.
       accepts a predicted display time, or the partial closure is recorded as a decision with its cost
       through a change against `xr-support`. **A seam check reporting green over a half-open seam is
       worse than no check**, and it is the only prerequisite this rung has to do anything about
-- [ ] 7.3 **`xr-support` stays deferred, and its re-entry is now a RUNG rather than a date** — **M12**,
-      prerequisites held open. *"After 1.0"* named no rung anything could act on; `M12 — After
+- [x] 7.3 **`xr-support` stays deferred, and its re-entry is now a RUNG rather than a date** — **M13**,
+      prerequisites held open. *"After 1.0"* named no rung anything could act on; `M13 — After
       1.0` carries a ledger, a gate, a floor and a change directory, which is what
       `delivery-roadmap` requires of a deferral. This is a decision restated, not a row skipped, and it is the
       one row of seventy-six that reaches 1.0 without a Complete cell
+      - **Done by PR #164** (`add-one-point-oh-record`): the deferral in `docs/roadmap/deferrals.toml`
+        re-enters at `m13`
 
 ## 8. The artefact — `samples/11-ship`, and the 1.0 record
 

@@ -17,7 +17,7 @@
 # unmutated, goes RED when the tooling breaks what it names, and still passes when
 # tools/roadmap/milestones/ is deleted. See tools/roadmap/falsify.py.
 
-# 318 proven, 370 not yet shown able to fail.
+# 324 proven, 370 not yet shown able to fail.
 
 [[proof]]
 ledger = "m0"
@@ -109,6 +109,14 @@ detail = "red under mutation of 1 file(s)"
 
 [[proof]]
 ledger = "m10"
+criterion = "demoted-rows-move-past-one-point-oh"
+digest = "4a79b587dbb172f9"
+verdict = "proven"
+mutation = "delete-lines 'capability = \"gameplay-framework\"' in docs/roadmap/deferrals.toml (declared)"
+detail = "red under mutation of 1 file(s)"
+
+[[proof]]
+ledger = "m10"
 criterion = "fields-sampled-on-a-device"
 digest = "2bedd4be17d1740d"
 verdict = "proven against a built tree"
@@ -158,7 +166,7 @@ detail = "red under mutation of 1 file(s)"
 [[proof]]
 ledger = "m10"
 criterion = "roadmap-tiers"
-digest = "5a8da82b5f2d7125"
+digest = "a2239a0147d978c4"
 verdict = "proven"
 mutation = "lower-tiers (derived)"
 detail = "red under mutation of 11 file(s)"
@@ -382,10 +390,10 @@ detail = "red under mutation of 1 file(s)"
 [[proof]]
 ledger = "m11a"
 criterion = "roadmap-tiers"
-digest = "e2e2df440c8ee672"
+digest = "c0f8005e094f1db8"
 verdict = "red in the tree"
 mutation = "-"
-detail = "red unmutated, in the sandbox and in the repository (exit 1): audio: recorded 'working', below this milestone's exit of 'complete'"
+detail = "red unmutated, in the sandbox and in the repository (exit 1): terrain: recorded 'working', below this milestone's exit of 'complete'"
 
 [[proof]]
 ledger = "m11a"
@@ -686,10 +694,10 @@ detail = "red under mutation of 1 file(s)"
 [[proof]]
 ledger = "m11b"
 criterion = "roadmap-tiers"
-digest = "80d87e3788ac56b5"
+digest = "8e25d60c2403f948"
 verdict = "red in the tree"
 mutation = "-"
-detail = "red unmutated, in the sandbox and in the repository (exit 1): visual-scripting: recorded 'working', below this milestone's exit of 'complete'"
+detail = "red unmutated, in the sandbox and in the repository (exit 1): text-and-fonts: recorded 'working', below this milestone's exit of 'complete'"
 
 [[proof]]
 ledger = "m11b"
@@ -1166,9 +1174,9 @@ detail = "red under mutation of 1 file(s), rebuilt against build/m11d-packaging-
 [[proof]]
 ledger = "m11d"
 criterion = "build-and-packaging-moves-to-m11e"
-digest = "d5c1dfcf073521b8"
+digest = "2992e9c52ca3fbbd"
 verdict = "proven"
-mutation = "delete-lines 'build-and-packaging = \"complete\"' in tools/roadmap/milestones/m11e.toml (declared)"
+mutation = "delete-lines 'capability = \"build-and-packaging\"' in docs/roadmap/deferrals.toml (declared)"
 detail = "red under mutation of 1 file(s)"
 
 [[proof]]
@@ -1614,10 +1622,10 @@ detail = "red under mutation of 1 file(s), rebuilt against build/release (exit 1
 [[proof]]
 ledger = "m11e"
 criterion = "roadmap-tiers"
-digest = "0075bc53a73ced31"
+digest = "886f084afcca96a8"
 verdict = "red in the tree"
 mutation = "-"
-detail = "red unmutated, in the sandbox and in the repository (exit 1): atmosphere-sky-and-clouds: recorded 'working', below this milestone's exit of 'complete' … virtual-shadows: recorded 'working', below this milestone's exit of 'complete'"
+detail = "red unmutated, in the sandbox and in the repository (exit 1): atmosphere-sky-and-clouds: recorded 'working', below this milestone's exit of 'complete' … thirdparty-dependencies: recorded 'seed', below this milestone's exit of 'complete'"
 
 [[proof]]
 ledger = "m11e"
@@ -1652,11 +1660,43 @@ mutation = "-"
 detail = "red unmutated, in the sandbox and in the repository (exit 1): register: 0 defect(s), 0 carrying a named test … the register names no defect: a slice that found nothing did not exercise anything"
 
 [[proof]]
+ledger = "m12"
+criterion = "roadmap-tiers"
+digest = "16a2cee09b8a4422"
+verdict = "red in the tree"
+mutation = "-"
+detail = "red unmutated, in the sandbox and in the repository (exit 1): ai-system: recorded 'working', below this milestone's exit of 'complete' … virtual-geometry: recorded 'working', below this milestone's exit of 'complete'"
+
+[[proof]]
 ledger = "m13"
 criterion = "the-three-deferrals-name-this-rung"
 digest = "f77ebb3514c4e092"
 verdict = "proven"
 mutation = "delete-lines '    \"m13\",' in tools/roadmap/record.py (declared)"
+detail = "red under mutation of 1 file(s)"
+
+[[proof]]
+ledger = "m14"
+criterion = "every-deferral-has-one-consumer"
+digest = "ea067c7db1c6f027"
+verdict = "proven"
+mutation = "delete-lines '- **`sequencing-and-cinematics`**' in openspec/changes/implement-m14-breadth/proposal.md (declared)"
+detail = "red under mutation of 1 file(s)"
+
+[[proof]]
+ledger = "m14"
+criterion = "roadmap-tiers"
+digest = "1b750bd5fc62b6ec"
+verdict = "red in the tree"
+mutation = "-"
+detail = "red unmutated, in the sandbox and in the repository (exit 1): animation-and-skinning: recorded 'working', below this milestone's exit of 'complete' … world-partition-and-streaming: recorded 'working', below this milestone's exit of 'complete'"
+
+[[proof]]
+ledger = "m14"
+criterion = "the-deferrals-name-this-rung"
+digest = "af6bae0231e277a8"
+verdict = "proven"
+mutation = "delete-lines '    \"m14\",' in tools/roadmap/record.py (declared)"
 detail = "red under mutation of 1 file(s)"
 
 [[proof]]
@@ -2021,6 +2061,14 @@ detail = "red under mutation of 1 file(s)"
 
 [[proof]]
 ledger = "m7"
+criterion = "demoted-rows-move-past-one-point-oh"
+digest = "9b3f74f47d370406"
+verdict = "proven"
+mutation = "delete-lines 'capability = \"virtual-texturing\"' in docs/roadmap/deferrals.toml (declared)"
+detail = "red under mutation of 1 file(s)"
+
+[[proof]]
+ledger = "m7"
 criterion = "four-profiles"
 digest = "9acead4583011b9e"
 verdict = "proven against a built tree"
@@ -2062,7 +2110,7 @@ detail = "red under mutation of 6 file(s)"
 [[proof]]
 ledger = "m7"
 criterion = "roadmap-tiers"
-digest = "436dcaa3c423c6a9"
+digest = "f66e907cda167622"
 verdict = "proven"
 mutation = "lower-tiers (derived)"
 detail = "red under mutation of 28 file(s)"

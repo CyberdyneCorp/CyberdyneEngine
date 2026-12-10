@@ -301,9 +301,13 @@ atmosphere-sky-and-clouds = "seed"
 rendering-architecture = "working"
 rendering-culling-and-lod = "working"
 residency = "complete"
-virtual-texturing = "complete"
+# DEMOTED AT M11.e's SWEEP, AND THE FLOOR IS WHAT THEY STILL HOLD.
+# `rendering-materials-and-shading` (M14), `virtual-texturing` (M14) carry a deferral in
+# docs/roadmap/deferrals.toml, and a Complete row cannot carry one, so both are recorded at Working
+# again. `demoted-rows-move-past-one-point-oh` holds every half of the move.
+virtual-texturing = "working"
 shader-system = "working"
-rendering-materials-and-shading = "complete"
+rendering-materials-and-shading = "working"
 editor-viewport-and-gizmos = "working"
 core-assets-and-io = "working"
 core-memory-and-containers = "working"
@@ -823,3 +827,57 @@ ci_job = "milestone-m7"
 #    serialised frame, because `ExecutionResult` carries no timestamps and the sample has no window.
 #    Timing a frame with the device's own query pool is a change to `cy::rendering::GraphExecutor`
 #    rather than to the sample, and the sample's README says so where the figure is printed.
+
+# THE DEMOTIONS M11.e's SWEEP MADE, RECORDED AS A CHECK RATHER THAN A SENTENCE. `rendering-materials-and-shading` and `virtual-texturing` were
+# recorded Complete here; the sweep deferred the shading models and every open virtual-texturing
+# requirement to M14, and a Complete row cannot carry a deferral.
+# A move has two halves and losing either loses the row: this ledger must not expect it at Complete,
+# and the rung its deferral names must.
+[[criterion]]
+id = "demoted-rows-move-past-one-point-oh"
+describe = "`rendering-materials-and-shading` and `virtual-texturing`, recorded Complete by this rung, are Working again with part of each deferred past 1.0: this ledger's `roadmap-tiers` no longer expects either at Complete, the status record holds each at Working, docs/roadmap/deferrals.toml carries a deferral for each naming its re-entry rung, and that rung's ledger expects the row at Complete. A row that changed owner in only some of those places would be a row nobody owns"
+source = "implement-m11e-ship tasks 6.1, delivery-roadmap (Deferred scope has re-entry points)"
+kind = "command"
+run = '''
+set -eo pipefail
+python3 - <<'CHECK'
+import pathlib, sys, tomllib
+sys.path.insert(0, "tools/roadmap")
+import record as record_module
+moves = {"rendering-materials-and-shading": "m14", "virtual-texturing": "m14"}
+def tiers(ledger):
+    found = {}
+    for criterion in ledger.get("criterion", []):
+        if criterion.get("kind") == "tiers":
+            found.update(criterion.get("expect_tiers", {}))
+    return found
+def ledger(rung):
+    return tomllib.loads(pathlib.Path(f"tools/roadmap/milestones/{rung}.toml").read_text(encoding="utf-8"))
+here = tiers(ledger("m7"))
+recorded = {entry.capability: entry.tier for entry in record_module.load()}
+register = tomllib.loads(pathlib.Path("docs/roadmap/deferrals.toml").read_text(encoding="utf-8"))
+deferred = {entry.get("capability"): str(entry.get("reenters_at", "")).lower()
+            for entry in register.get("deferral", [])}
+problems = []
+for row, rung in moves.items():
+    if here.get(row) == "complete":
+        problems.append(f"m7's roadmap-tiers still expects {row} at complete")
+    if recorded.get(row) != "working":
+        problems.append(f"the status record holds {row} at {recorded.get(row)}, not working")
+    if deferred.get(row) != rung:
+        problems.append(f"no deferral of {row} re-enters at {rung} (found {deferred.get(row)})")
+    elif tiers(ledger(rung)).get(row) != "complete":
+        problems.append(f"{rung}'s roadmap-tiers does not expect {row} at complete")
+for problem in problems:
+    print(f"  {problem}")
+print("demoted rows: " + ("each moved past 1.0, every half recorded" if not problems else "the move is incomplete"))
+sys.exit(1 if problems else 0)
+CHECK
+'''
+ci_job = "milestone-m7"
+
+[criterion.falsifies]
+mutate = "delete-lines"
+target = "docs/roadmap/deferrals.toml"
+token = 'capability = "virtual-texturing"'
+note = "the row's deferral loses its capability, so the Working row this ledger once recorded Complete names no re-entry rung and the move has lost its second half."

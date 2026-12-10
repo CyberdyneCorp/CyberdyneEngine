@@ -126,13 +126,13 @@ note = "The only connection between otherwise disconnected regions is an off-mes
 [[coverage]]
 row = "navigation"
 requirement = "Local avoidance"
-evidence = "exempt:m11e"
+evidence = "exempt:m12"
 note = "THE PARALLEL CLAUSE IS NOT BUILT. The avoidance itself is observed: 'two agents approaching head-on steer around each other and do not interpenetrate' in integration.navigation_crowd goes red when the solver is bypassed (n13), and companion cases isolate priority yielding, reduced-tier work, the advisory velocity-not-position boundary and a grid query that examines only the cells its radius covers; integration.movement_crowd asks the same questions of the Fixed instantiation. What 'Crowd scaling' requires and the tree does not do is run avoidance as a PARALLEL system: Crowd::step solves every agent on the calling thread, in index order, reading neighbours' velocities already updated this step, so it cannot be split across workers without changing its answer. Re-enter with a step that reads the previous step's velocities, solves agent ranges on cy::jobs workers, and a case requiring identical velocities for one, two and eight workers; the Fixed crowd's committed digest decides whether the lockstep path adopts the same order or keeps the serial one."
 
 [[coverage]]
 row = "navigation"
 requirement = "Crowd simulation"
-evidence = "exempt:m11e"
+evidence = "exempt:m12"
 note = "THE 'LARGE CROWD' SCENARIO IS NOT MET. integration.navigation_crowd's 'eight thousand agents hold their declared budget' steps eight thousand agents over a spatial grid and bounds both per-agent cost (optimised builds) and neighbour work against all-pairs growth, and companion cases cover priority at a bottleneck, deterministic replay, tiered avoidance with its documented fidelity difference, and path or field following. The scenario asks for TWENTY THOUSAND agents processed as PARALLEL systems over packed component arrays: the crowd is stepped serially on one thread (see the Local avoidance exemption), and twenty thousand agents are measured only through the flow field (integration.navigation_fields), not through avoidance. Re-enter with the parallel step that exemption names and a case stepping twenty thousand agents through it inside the declared per-agent budget."
 
 [[coverage]]
@@ -441,25 +441,25 @@ note = "`unit.shader_hot_reload` observes stable shader identity, rebuilt librar
 [[coverage]]
 row = "live-editing"
 requirement = "Module hot reload is a declared capability"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "`integration.abi_reload` covers declared reload, state migration, refusal when a live type would be dropped, and refusal for a module that did not opt in. The full quiesce/serialise/unregister/load/register/migrate/resume sequence is not observed as one lifecycle, and the editor build/reload surface currently exercises Swift development modules only. Re-enter with one case that records every phase in order while the main loop continues and names the blocking owned type on the negative path."
 
 [[coverage]]
 row = "live-editing"
 requirement = "Runtime inspection"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "The live bridge and editor expose selected runtime state and diagnostics, but no inspector enumerates every domain this requirement names — entities, components, resources, memory, tasks, GPU scene, world cells, residency, schedules and logs — through all three play transports. Re-enter when the runtime publishes those records through the common bridge, with a read-only-default test and the same query replayed against local, separate-process and remote transports."
 
 [[coverage]]
 row = "live-editing"
 requirement = "Runtime tweaking is distinct from authoring"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "The live-edit session preserves authoring data and runtime-owned fields, but the product has no complete keep-changes flow that diffs final runtime state, offers only Authoring fields, and commits selected values as one ordinary transaction. Re-enter with a play session that tweaks transform and health, keeps only transform, proves the document remained clean before promotion, and proves undo restores the authored transform."
 
 [[coverage]]
 row = "live-editing"
 requirement = "Live editing diagnostics"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "Policy announcement and structured refusals exist, but the diagnostics surface does not yet account for every pending/applied edit, instance-set mismatch, overwrite by simulation, preservation loss, reload failure, protocol version and measured latency. Re-enter with a diagnostic ledger test that produces each outcome and requires the UI and bridge resource to report the same state, reason, remedy and latency."
 
 # --- editor-architecture ---------------------------------------------------------------------------
@@ -662,7 +662,7 @@ note = "The generated inspector, mixed values, reflected fields and custom drawe
 [[coverage]]
 row = "editor-architecture"
 requirement = "Scene editing viewports"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "Navigation, selection, picking, transform gizmos, snapping and view-mode models have focused tests, and macOS IOSurface presentation exists. Box/paint and hierarchical filters, the combined gizmo, vertex snapping, 2D rulers/guides, and module/Swift component gizmos are not all implemented and observed through the window. Re-enter with interaction tests over the native viewport that cover the complete list and require one undo transaction per manipulation."
 
 [[coverage]]
@@ -680,19 +680,19 @@ note = "The Settings panel now covers category search, defaults, project/platfor
 [[coverage]]
 row = "editor-architecture"
 requirement = "Build and deployment"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "The Swift workspace exposes structured build/reload progress and navigable diagnostics without blocking editing, but the general compile/cook/package/deploy service and saved build profiles do not exist as an editor client surface. Re-enter when `build-and-packaging` exposes that service, with the same saved profile producing byte-identical CLI and editor output and a physical-device install/launch case."
 
 [[coverage]]
 row = "editor-architecture"
 requirement = "Debugging and profiling tools"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "Logs, problems, progress, SourceKit diagnostics and several renderer/compiler reports exist, but the editor lacks the required native/Swift debugger, live entity inspector, frame and memory profiler, offline cross-platform artefact readers, complete render debugger, material cost attribution and capture launcher. Re-enter with producer-backed panels that can open committed foreign-platform artefacts without a runtime and trace one frame spike and one quality drop to their named cause."
 
 [[coverage]]
 row = "editor-architecture"
 requirement = "Collaboration-friendly behaviour"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "Per-user workspace state, source fingerprints, explicit reload/keep/merge decisions and semantic three-way merge are implemented and tested. The requirement spans every scene and asset format and promises stable text ordering and no global rewrite; that repository-wide property has no gate yet. Re-enter with a canonical-format audit plus two-worktree cases proving independent scene edits merge and an externally changed open file cannot be silently overwritten."
 
 # --- editor-rust-application ----------------------------------------------------------------------
@@ -798,13 +798,13 @@ note = "Layering, unsafe, toolkit, graphics-API and headless-containment audits 
 [[coverage]]
 row = "editor-ui-ux"
 requirement = "Familiarity is a feature"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "The Unity keymap and conventional workspace are executable, but there is no first-hour usability study or permanent audit requiring every departure from convention to carry its measured justification. Re-enter with a scripted expert walkthrough, a distinct-identity visual review, and a repository check that rejects an undocumented interaction departure."
 
 [[coverage]]
 row = "editor-ui-ux"
 requirement = "Docking and workspaces"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "Named layouts, reset, persistence and broken-layout recovery have tests, but panels cannot yet move between independent native windows and monitors. Re-enter with a two-window native test that moves a tab across windows, restarts the editor, restores both monitor-relative layouts, and resets a corrupt layout without closing documents."
 
 [[coverage]]
@@ -816,13 +816,13 @@ note = "The density model also tests interface scaling, typographic hierarchy, i
 [[coverage]]
 row = "editor-ui-ux"
 requirement = "Command palette and search"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "Commands and aliases are searchable and the first-result latency is measured, but one incremental provider does not yet combine assets, entities, settings, documentation and recent items while indexing continues. Re-enter with a provider fan-out test that returns ranked partial results, shows each origin, and invokes one result of every required kind."
 
 [[coverage]]
 row = "editor-ui-ux"
 requirement = "Keyboard-first operation"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "Configurable contextual chords, conflict reporting and keyboard focus for the new panels are tested. The universal claim over every non-spatial frequent workflow has no enumerated workflow audit. Re-enter with an accessibility script that completes open, edit, save, play, build and problem-navigation flows without pointer events and fails on any unreachable enabled action."
 
 [[coverage]]
@@ -858,13 +858,13 @@ note = "The notification suite additionally proves history, dismissal, severity 
 [[coverage]]
 row = "editor-ui-ux"
 requirement = "Theming and accessibility"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "Dark/light themes, user-theme validation, scaling, semantic words and shapes, colour-blind palettes, AccessKit names and keyboard focus are tested. A native high-DPI and configurable-font-size matrix is still absent. Re-enter with physical displays at two scale factors and automated contrast, focus, font-size and non-colour-state assertions for every panel."
 
 [[coverage]]
 row = "editor-ui-ux"
 requirement = "The editor states its performance targets"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "Focused tests measure every declared interaction bound and virtualise a 100,000-asset browser, but they are not yet a required cross-platform continuous-integration job with stable percentile reporting. Re-enter with the interaction-target suite required on macOS, Windows and Linux, calibrated thresholds, retained measurements and a deliberate regression proving the job turns red."
 
 [[coverage]]
@@ -882,7 +882,7 @@ note = "Reflected metadata supplies labels, units, ranges and tooltips, and sett
 [[coverage]]
 row = "editor-ui-ux"
 requirement = "Editor-specific diagnostics"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "Shell diagnostics attribute view-model rebuilds and slow frames to named parts, while bridge and operation models expose some timings. Protocol traffic, engine-call latency and background-operation duration are not joined into one trace. Re-enter with a deliberately slow panel, service, engine call and background job, each required to appear as a separately attributable span."
 
 [[coverage]]
@@ -908,7 +908,7 @@ note = "The default composition reserves the largest region for the scene while 
 [[coverage]]
 row = "editor-visual-language"
 requirement = "Cyberdyne identity, not an engine emblem"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "The shell uses CyberEngine product vocabulary and committed artwork exists, but the four required lockups are not validated in header, splash, monochrome and desktop-icon contexts. Re-enter with rendered native-window references for every lockup and an asset audit rejecting a redesigned or competing emblem and gradients outside the logo."
 
 [[coverage]]
@@ -975,7 +975,7 @@ note = "The shared metrics also enforce non-oversized section headers, tabular n
 [[coverage]]
 row = "editor-visual-language"
 requirement = "Iconography"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "Semantic icon roles and borrowed-icon rejection exist, but the shipped interface does not yet have a complete custom vector icon set with a light/dark and scale reference sheet. Re-enter with a catalogue rendering every command, asset type and status icon at supported sizes, plus an audit for text glyphs, emoji and copied engine symbols."
 
 [[coverage]]
@@ -1011,7 +1011,7 @@ note = "The thumbnail suite proves asynchronous placeholders, caching, invalidat
 [[coverage]]
 row = "editor-visual-language"
 requirement = "Graph surfaces are restrained"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "All graph domains share one canvas and engine-declared node types, but the visual layer lacks a rendered working-zoom reference proving category, connection type and topology remain readable without colour alone. Re-enter with material, VFX, AI and script graph goldens at representative zoom plus an accessibility-tree assertion for every wire type."
 
 [[coverage]]
@@ -1043,7 +1043,7 @@ note = "The Rust editor owns view intent and transport data and its application 
 [[coverage]]
 row = "editor-viewport-and-gizmos"
 requirement = "Viewport transport"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "Local mailbox and macOS IOSurface transports carry frame identity, view state, pacing and degradation, and an encoded-frame model is measured. A production encoded remote transport with forwarded input is not connected. Re-enter with a physical remote device that navigates, picks and manipulates through the stream while frame-age and stale-state assertions remain active."
 
 [[coverage]]
@@ -1067,19 +1067,19 @@ note = "Pick requests are engine-side and frame-bound, with stable identity, ove
 [[coverage]]
 row = "editor-viewport-and-gizmos"
 requirement = "Gizmos and manipulation"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "Translate, rotate, scale and universal manipulation use drag-start state, one cancellable transaction, numeric feedback, pivots, axis locks and plugin registration. Parent and arbitrary custom spaces plus engine-produced occlusion/depth geometry are not proven in a presented frame. Re-enter with backend image and picking cases for every space and a plugin gizmo over local and shared transports."
 
 [[coverage]]
 row = "editor-viewport-and-gizmos"
 requirement = "Snapping and precision"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "Grid, angle and scale snapping, modifiers, alignment, large-coordinate arithmetic and unit-aware expressions have tests. Vertex, surface and pivot snapping are deliberately declared as runtime work and have no device path. Re-enter with engine queries for each snap target, including streamed virtual geometry far from origin, and require the same exact result after undo and redo."
 
 [[coverage]]
 row = "editor-viewport-and-gizmos"
 requirement = "View modes and debug visualisation"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "The editor list is checked against engine view-mode names, every mode explains itself and has a unique command, and unavailable modes are named rather than faked. Physics colliders are now engine-drawn physics layers over any mode (rust:cy-editor-viewport::physics_view::tests::the_layers_are_the_engines, test:integration.editor_window_physics_overlay). Lightmap density and GI probes are engine view modes (`LightmapDensity`, drawn by the forward frame; `GiProbes`, named for the probes the lightmap bake captures, which the lighting panel draws and no frame yet does). The nineteen GI views are drawn by the editor-hosted runtime in the editor's own viewport (#35: `GizmoIntent::debug_view`, `smoke.editor_authored_frame_vulkan`'s GI case). Several required engine producers remain unavailable, including virtual-geometry, virtual-texture, shadow-page, navigation, audio and streaming explanations. Re-enter when each produces a real frame and causal drill-down."
 
 [[coverage]]
@@ -2032,7 +2032,7 @@ note = "UV2 IS GENERATED AT IMPORT (`cy::import::generate_uv2` over xatlas, with
 [[coverage]]
 row = "rendering-global-illumination"
 requirement = "Irradiance volumes and light probes"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "UNMET: probes 'adaptively subdivided near geometry, or hand-placed' (the volume places a regular grid only), and a runtime that loads a baked volume (the bake writes each described volume beside the atlas, `lightmap_bake/probes.h`, and nothing reads that file into a frame). WHY: the regular grid answered the scenarios first, and the loading half waits on a runtime owner of baked content. What IS observed: 'a probe inside geometry weighs nothing, and a probe beyond a wall does not leak' in `integration.render_gi_volume` (the leak scenario), with its siblings for the CPU reference integration, colour bleeding and the update policy; `render.light_probes` for a dynamic object lit by the volume in `cy/frame.slang` on a Vulkan device; `integration.build_content`'s capture by the bake's tracer. RE-ENTRY: a placement that subdivides near geometry and accepts hand-placed probes, with a case where a thin wall's near side receives probes the regular grid misses, and a runtime case lighting a dynamic object from a loaded baked volume."
 
 [[coverage]]
@@ -2217,13 +2217,13 @@ note = "`WHEN acceleration structure memory is high THEN the report SHALL attrib
 [[coverage]]
 row = "rendering-architecture"
 requirement = "Handle-based render server"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "UNMET: twelve of the twenty object families the requirement lists have no storage. `RenderServer` stores textures, samplers, meshes, materials, lights, scenes, views and instances; skeletons, effects, probes, decals, GI volumes, lightmaps, occluders, cameras, canvases, environments and post-process settings are handle types whose creation fails with `NotImplemented` (server.h, 'WHAT IS STORED HERE AND WHAT IS NOT'). WHY: the decision recorded in server.h at M3 — each family lands with the milestone that consumes it, and those consumers (decals, probes, lightmaps, VFX) were built as their own modules that hold their state outside the server. What IS observed: `unit.render_server`'s 'a server produces a sorted draw list with no world and no device' (isolation), 'destroying a shader invalidates the materials that depend on it' (dependency invalidation) and 'a stale handle is answered no rather than aliasing what replaced it' (generations). RE-ENTRY: every listed family has a pool behind its handle, with a `unit.render_server` case creating, resolving and destroying one of each and requiring no `NotImplemented`."
 
 [[coverage]]
 row = "rendering-architecture"
 requirement = "Scene, view, and instance model"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "UNMET: view families and per-view budgets. `ViewDescription::family` is declared and read by nothing, so 'the GPU scene, shadow maps, and acceleration structures SHALL be prepared once and consumed by both' has no consumer, and no view carries a budget allocation the arbiter honours ('Secondary view is budgeted'). WHY: no stereo or capture view exists in the frame yet; XR is deferred by decision (CY_XR OFF). What IS observed: 'views are creation-ordered and there is no main view', 'a layer mask excludes an instance from a view without touching the instance' and 'a view derives its matrices and its camera-relative origin from one pose' in `unit.render_server`. RE-ENTRY: a frame with two family members that prepares shadows once (one shadow pass for both) and a scene-capture view that degrades before the main one under the arbiter."
 
 [[coverage]]
@@ -2243,7 +2243,7 @@ note = "WRITTEN FOR THIS MAP. The requirement's only scenario is \"WHEN several 
 [[coverage]]
 row = "rendering-architecture"
 requirement = "Pipelines are pluggable"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "THERE IS NO `RenderPipeline` INTERFACE IN THIS TREE. The requirement's load-bearing sentence is \"The concrete rendering pipeline SHALL be a replaceable component implementing a `RenderPipeline` interface that receives the snapshot and view list and populates the render graph\", and what exists instead is `RenderPipelineKind` — an enumeration of four names in `cy/rendering/arbiter/profiles.h` that a profile selects — with exactly one implementation behind it, `cy::rendering-forward`. Nothing can be registered, nothing can be replaced, and `Null` and `Mobile` name no code. The one sentence that IS observed is \"the documentation SHALL state their strengths rather than presenting one as strictly better\", by `profiles: every pipeline states its strengths rather than a ranking` in `unit.render_arbiter` — and recording that as the answer to this requirement would be answering \"is the pipeline replaceable?\" with \"the four names are documented\". WHAT WOULD OBSERVE IT: a second pipeline registered by a caller, receiving the same snapshot and graph builder, rendering the same scene — which is the visibility-buffer pipeline `rendering-materials-and-shading` and `virtual-geometry` both wait on."
 
 [[coverage]]
@@ -2267,7 +2267,7 @@ note = "UNMET: the precision fallback and HDR output. Nothing asks a device whet
 [[coverage]]
 row = "rendering-architecture"
 requirement = "Debug visualisation"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "UNMET: no shader renders a debug view mode. `DebugViewMode`'s eighteen modes are a per-view selection and a name table; the only modes drawn are the GI overlays in `rendering-global-illumination`. WHY: the debug draw list was built first because gameplay needed it; the view modes wait on the frame's debug pass. What IS observed: the debug-draw API — 'every shape the specification names reaches the list', 'a primitive submitted this frame is drawn in the next one' and 'submission past the capacity is dropped and counted rather than growing' in `unit.render_server`. RE-ENTRY: a `render.*` case selecting the normals, overdraw and cascade modes on one view and requiring each output to differ from the lit frame and from each other."
 
 [[coverage]]
@@ -2286,31 +2286,31 @@ note = "RE-POINTED BY MUTATION TESTING, AND THE ENTRY IT REPLACES IS DESCRIBED H
 [[coverage]]
 row = "rendering-architecture"
 requirement = "GPU scene"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "UNMET: the other producers and the single importance. Only the extract stage and virtual geometry publish into `render::GpuScene`; mesh particles (`src/vfx`), foliage (`src/foliage/src/cook.cpp` keeps its own instances), world-space UI, terrain and water do not, and render importance is read by VFX and foliage from their own fields rather than from the GPU scene record. WHY: each producer was built in its own module before a shared publication path existed. What IS observed: 'a consumer reads one flat array and cannot tell what produced a record', 'a device-side producer cannot be written from the CPU', 'releasing a producer's range removes its instances without a rebuild' and 'bounds are published with the previous frame's alongside them' in `unit.render_server`. RE-ENTRY: a frame in which mesh particles, foliage and an instanced mesh occupy one GPU scene and are culled by one dispatch, with one importance value moving texture, shadow and geometry quality together."
 
 [[coverage]]
 row = "rendering-architecture"
 requirement = "Renderer profiles"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "UNMET: 'One scene, four profiles' — no case renders a scene under each profile, and two of the pipelines the profiles select (`Mobile`, `VisibilityBuffer`) have no implementation (see 'Pipelines are pluggable'), so the Mobile profile cannot be rendered as configured. WHY: one pipeline, Forward+, is built. What IS observed: 'profiles: a device missing a capability falls back, and the diagnostic names it', 'profiles: all four are internally consistent and the arbiter accepts each' and 'profiles: a project's own profile needs no engine change' in `unit.render_arbiter`. RE-ENTRY: a `render.*` case drawing one scene under each of the four named profiles, each frame non-empty, with the documented differences in fidelity measured."
 
 [[coverage]]
 row = "rendering-architecture"
 requirement = "Renderer budget arbiter"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "UNMET: 'A configuration whose nominal state falls inside the envelope SHALL be reported at configuration time' — nothing in `src/rendering/arbiter` computes the headroom-in-deadbands of a configuration or reports one inside four (no 'envelope' in its sources), so the 'Inside the envelope' scenario has no report to observe. WHY: the envelope was measured by the sweep harness (`integration.render_arbiter_sweep`) and written into the specification after the arbiter was built. What IS observed: 'arbiter sweep: the operating point is swept too, and the envelope holds inside it', 'arbiter sweep: 71 step loads settle, none oscillates, none settles over budget', 'arbiter: pinned mode is total, and the overrun is reported rather than corrected' and 'arbiter: every controller running its own copy of the decision oscillates'. RE-ENTRY: `validate_configuration` (or the arbiter's build) reporting a finding for a configuration whose nominal total leaves fewer than four deadbands, with a case at three and at five deadbands."
 
 [[coverage]]
 row = "rendering-architecture"
 requirement = "Render features"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "UNMET: there is no render feature INTERFACE. `RenderFeature` is an enumeration in `cy/rendering/arbiter/profiles.h`, and the engine's features are branches of `ForwardFrame` selected by `FrameFeatures` flags, so 'engine features SHALL be implemented as render features using the same interface available to projects and plugins' cannot hold. WHY: the decision to build the frame first and extract the interface once a project supplies a feature. What IS observed: 'a disabled feature has no pass and no target' and 'a screen-space feature without a prepass is refused, not silently wrong' in `unit.render_forward`. RE-ENTRY: a feature registered by a caller through the same interface ambient occlusion uses, declaring its inputs, outputs, extension point, capabilities and budget category, with a case that disables it per view and finds no pass and no allocation."
 
 [[coverage]]
 row = "rendering-architecture"
 requirement = "Render pipeline configuration"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "UNMET: the configuration is not an asset. `RenderConfiguration` is a C++ struct with no reader or writer, so 'changing it SHALL NOT require code' does not hold and no file is versioned or diffed. WHY: the validation and the structural diff were built first, against the struct. What IS observed: 'configuration: an over-subscribed budget is caught at configuration time', 'configuration: the layers apply base, then the asset, then the platform' and 'configuration: a rendering change appears as a diff of the asset' in `unit.render_arbiter`. RE-ENTRY: a cooked or text configuration asset loaded into `RenderConfiguration`, with a case that round-trips it and reports an over-subscribed budget from the file alone."
 
 # --- rendering-geometry-and-resources -----------------------------------------------------------
@@ -2568,7 +2568,7 @@ note = "The requirement's four clauses, each a case. COLLIDERS: `vfx.collide.pla
 [[coverage]]
 row = "vfx-system"
 requirement = "Authoring"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "THE EDITOR'S VFX GRAPH EDITOR IS NOT BUILT, and src/vfx/README.md records it under its own deliberate limits. What exists in the editor is the NAME: `Domain::VfxGraph` is one of the sixteen entries `cy-editor-interface`'s specialised-editor table carries, mapped to the one graph canvas, because `editor-architecture` requires that enumeration to agree with its own — and `m11b:specialised-editors` checks exactly that agreement. This requirement asks for something else entirely and none of it is there: node-graph authoring PER STAGE, a library of built-in modules, user-defined reusable modules, curve and gradient editors, live preview with play, pause, step, scrub, loop and restart, per-node inspection of a sampled particle's attribute values, and the compiler's output — derived layout, per-particle size, estimated cost, IR and generated Slang — surfaced to the author. What this module owes that surface is already public and is exactly why: `CompileReport`, `AttributeLayout` and `GeneratedSource` are public API so an editor can show all five without reaching into the compiler. WHAT WOULD OBSERVE IT: Rust cases in the editor crates over a VFX graph editor that exists — the shape the `rust:` entries take for the editor's other surfaces — plus the live-update half, which is `live-editing`'s recompile-and-update path subject to this row's layout-change restart rule. At M11.e, which is the rung that owes every remaining capability Complete or an explicitly recorded deferral."
 
 [[coverage]]
@@ -2850,19 +2850,19 @@ note = "the same pyramid `rendering-culling-and-lod`'s occlusion cull reads, bui
 [[coverage]]
 row = "virtual-geometry"
 requirement = "Rasterisation paths"
-evidence = "exempt:m11e"
+evidence = "exempt:m12"
 note = "THE HARDWARE PATH IS BUILT AND IS DEFAULT WHERE IT IS USED; THE SELECTION BETWEEN THE TWO PATHS IS NOT. Until M11.c task 4.3 this note said nothing linked `cy::rendering-virtual-geometry` from `cy::rendering-forward`, and that is no longer true: `ForwardFrame` declares a `virtual geometry` stage after the depth prepass, `vg::ForwardVisibility` (`forward_visibility.h`) records one indexed-indirect draw whose instances are the visible clusters, and `vgVisHwVertex`/`vgVisHwFragment` write the SAME `(identity << 8) | triangle` word the compute rasteriser writes. `render.virtual_geometry_forward` draws one traversal through both and they agree on all 2,529 covered pixels, cluster and triangle, and `samples/07-fidelity` draws through the hardware stage by default (`FrameOptions::forward_frame = true`). The mesh-shader scenario is met by construction: nothing requires mesh shaders and the indirect-draw path is the one that runs. WHAT IS NOT BUILT, AND WHY THIS IS STILL AN EXEMPTION: the paragraph requires the architecture to permit a compute path `selected per cluster or per triangle by projected size`, and the two rasterisers in this tree are ALTERNATIVES chosen per frame by the caller — a boolean in the sample's options — with no per-cluster classification by projected triangle size, no split of the visible-cluster list between them, and no merge of two partial visibility buffers. The second scenario is a MAY, but the paragraph's routing is what makes the compute rasteriser a micro-triangle path rather than a second implementation of the same one, and a case asserting that the two paths agree answers neither. WHAT WOULD OBSERVE IT: a per-cluster route chosen from the traversal's own projected-size estimate, and a case in `render.virtual_geometry_forward` over a scene with both sub-pixel and large clusters requiring each set to be drawn by its path and the merged buffer to equal either path alone. Closing rung M11.e, with the row."
 
 [[coverage]]
 row = "virtual-geometry"
 requirement = "Visibility buffer and material resolve"
-evidence = "exempt:m11e"
+evidence = "exempt:m12"
 note = "THE VISIBILITY-BUFFER HALF IS ANSWERED; THE FORWARD+ HALF IS NOT, AND IT IS THE SHADING GAP. Built and observed: `render.virtual_geometry_gpu`'s `the visibility buffer identifies surfaces, bins them, and resolves their attributes` requires every covered pixel to identify an instance and a primitive, the pixels to be binned BY MATERIAL and each bin evaluated once, and the attributes to be reconstructed from the identified triangle by `reconstruct_surface()` rather than interpolated; `the visibility buffer resolves identically across runs` and `an exact depth tie is broken the same way on every run` make the identification a function of the scene. NOT BUILT: `Virtual geometry SHALL also function in the Forward+ pipeline, rasterising clusters into the existing depth AND COLOUR passes`, and its scenario `virtual geometry SHALL render correctly`. Since M11.c task 4.3 the clusters reach the forward frame's DEPTH (the `virtual geometry` stage writes the frame's own depth and a prepass plane hides exactly what is behind it, `render.virtual_geometry_forward`), and nothing reads the visibility target into `FrameResources::color`: no material program is evaluated for a cluster pixel anywhere in the engine. The only shaded picture of virtual geometry in the tree, `render.virtual_geometry_shaded`, is shaded on the processor by `samples/07-fidelity/shade.cpp` — the M11.c gate changed only sample code and turned `m11c:virtual-geometry-image` red — so it cannot answer this. Mapping the requirement to the device case would be a green tick over the half the row's picture most needs. WHAT WOULD OBSERVE IT: a material-resolve stage beside `cy::rendering-pipeline`'s opaque pass that evaluates the forward pipeline's own material program per bin into `FrameResources::color`, reached through `FrameSinks::passes[VirtualGeometry]` in `FrameAssembly`, and a golden case whose picture moves when a MATERIAL changes and not only when the geometry does. Closing rung M11.e: M11.d and M11.d.5 carry no renderer feature row, and a resolve written before M11.d.5 is written once for Vulkan and again for Metal and D3D12."
 
 [[coverage]]
 row = "virtual-geometry"
 requirement = "Tangent policy"
-evidence = "exempt:m11e"
+evidence = "exempt:m12"
 note = "THE POLICY IS DECLARED AND HALF OF IT CANNOT BE HONOURED. `TangentPolicy` is carried in `BuildOptions`, written into the cooked header, read back by `decode_asset`, contributes to the derivation key, and the cooker reports `tangent_bytes_saved` — so \"tangents are not stored unnecessarily, and the saving reported\" is real and is asserted in `integration.cook_path`. But there is NO TANGENT CHANNEL ANYWHERE IN THE FORMAT: `VertexEncoding` has bits for positions, normals and UVs and none for tangents, `DecodedCluster` has positions, normals, UVs and indices and no tangent array, and `tangent_bytes_saved` is computed as `policy == Stored ? 0 : 16 bytes per vertex` — which means an asset that declares `Stored` gets no tangents stored and a reported saving of zero. So the second scenario, \"WHEN an asset requires stored tangents for correctness THEN it SHALL declare so, and the cooker SHALL store them\", has nothing behind it, and a case asserting the policy round-trip would be a green tick over that. WHAT WOULD OBSERVE IT: a tangent lane in `VertexEncoding` and `DecodedCluster`, and a case cooking one mesh under both policies that requires the `Stored` asset to decode tangents and to be larger by the saving the `Derived` one reports."
 
 [[coverage]]
@@ -2875,13 +2875,13 @@ note = "the encoding is only correct if what comes back is the source within the
 [[coverage]]
 row = "virtual-geometry"
 requirement = "Geometry budget and importance"
-evidence = "exempt:m11e"
+evidence = "exempt:m12"
 note = "THE IMPORTANCE HALF IS BUILT AND TESTED; THE CONTROLLER IS NOT THERE AT ALL. `Importance` is declared with the requirement's own four values, scales the effective threshold in the direction the requirement gives (`importance scales the threshold in the direction the requirement gives`, `unit.virtual_geometry`), and is observed on a scene under load by `importance keeps detail where it is asked for` in `integration.virtual_geometry_build`; the threshold is settable per view and each view is traversed from its own settings. What does not exist is the first four paragraphs: src/rendering/virtual_geometry/ contains no reference to `cy::rendering::arbiter` of any kind — no `SubsystemController`, no `BudgetSubsystem::Geometry` registration, no measurement of its own GPU cost reported to the arbiter, no declared reserved minimum and no report of having reached it, and no pinned mode. `BudgetSubsystem::Geometry` exists in the arbiter and is registered by src/foliage/, not by this system. So \"SHALL adjust the screen-error threshold to hold the geometry allocation\" has no implementation to observe. WHAT WOULD OBSERVE IT: a `SubsystemController` over `threshold_pixels` registered against `BudgetSubsystem::Geometry`, and the sweep `render_shadow_control` already has for shadows — a load sweep asserting the allocation is held, that detail does not pump, and that the minimum is reported rather than passed through."
 
 [[coverage]]
 row = "virtual-geometry"
 requirement = "Instancing and assemblies"
-evidence = "exempt:m11e"
+evidence = "exempt:m12"
 note = "ASSEMBLIES ARE SPECIFIED AND NOT BUILT, and the module's README names this as its own re-entry point in those words: an asset referencing other assets with transforms does not exist, there is no `add_assembly` beside `GpuScene::add_asset`, and the word appears nowhere in the module outside a comment. The instancing half of the requirement IS built and tested — `instances of one asset share its hierarchy and differ only in transform` in `integration.virtual_geometry_build` requires two instances of one asset to traverse one hierarchy and one page set, and `GeometryInstance` carries a transform, a material offset, a quality bias and an importance and nothing else — but both of this requirement's scenarios are about assemblies, so mapping it to the instancing case would answer neither of them. WHAT WOULD OBSERVE IT: a cook-side expansion of a referenced part into instances of an already-registered asset, plus a case requiring a model with two hundred instances of one bolt to store the bolt's geometry once and to stream only the parts that are visible."
 
 [[coverage]]
@@ -2907,7 +2907,7 @@ note = "\"Assets SHALL declare a deformation class ... so the runtime knows whic
 [[coverage]]
 row = "virtual-geometry"
 requirement = "Aggregate and thin geometry classification"
-evidence = "exempt:m11e"
+evidence = "exempt:m12"
 note = "THE CLASS IS DECLARED AND NOTHING BRANCHES ON IT. `SurfaceClass` is carried through the cook, written into the header and read back, and the second scenario is genuinely covered — `an unsuitable surface class is reported rather than cooked silently` in `integration.virtual_geometry_build` requires a foliage asset to come back with `suitability_warning` set and a non-empty reason, and a solid one without. But the requirement's load-bearing sentence is that \"the cooker SHALL apply class-appropriate clustering and simplification policies rather than treating every triangle identically\", and build.cpp reads `options.surface` in exactly one place — the three-way comparison that sets that warning flag. No clustering parameter, no simplification constraint and no boundary rule differs between `Solid`, `Foliage`, `Hair` and `Thin`; the warning's own text says \"a class-appropriate policy\" while nothing selects one. WHAT WOULD OBSERVE IT: a policy per surface class, and a case cooking one foliage mesh under the foliage and solid policies and requiring the resulting clusters or achieved error to DIFFER — a case that would fail today against the tree as it stands."
 
 [[coverage]]
@@ -2920,7 +2920,7 @@ note = "two claims, and the case answers both from one cook. The first — \"Ena
 [[coverage]]
 row = "virtual-geometry"
 requirement = "Visualisation and diagnostics"
-evidence = "exempt:m11e"
+evidence = "exempt:m12"
 note = "ONE OF THE FOUR PARAGRAPHS IS BUILT. The profiler half is real and is read by the suites: `TraversalStatistics` carries instances tested and visible, the three instance rejection reasons, nodes visited and pruned (by frustum and by occlusion), candidates, the four cluster rejection reasons, visible clusters and triangles, fallback clusters and missing pages; `CacheStatistics` carries occupancy against budget, and the device path reports the same counters through its readback. What does not exist: not one VISUALISATION MODE — `render::DebugViewMode` enumerates eighteen beside `Off` and not one of them is this system's: `ClusterOccupancy` is the forward-clustered light grid's and `LodLevel` is the discrete chain's, and there is no clusters, hierarchy-level, triangle-density, screen-space-error, page-residency, streaming-activity, material-bin, rasterisation-path or fallback-usage view anywhere in the tree; no GPU TIME PER STAGE anywhere in the traversal or the resolve; no CAUSAL query answering why a page was streamed or why the cache is thrashing; and no PER-OBJECT INSPECTOR — `VisibleCluster::screen_error` is the one ingredient of one of its seven figures. Recording the profiler paragraph as the answer would be a green tick over three absent ones. WHAT WOULD OBSERVE IT: the modes as entries in `DebugViewMode` with a golden pair per mode in `render.virtual_geometry_gpu`, per-stage timestamps through the render graph's existing query mechanism, and an inspector keyed by instance with a case asserting its seven figures against a known scene."
 
 [[coverage]]
@@ -3072,7 +3072,7 @@ note = "UNMET: decals as GPU-scene instances. Nothing publishes a decal into `re
 [[coverage]]
 row = "rendering-lighting-and-shadows"
 requirement = "Stochastic many-light direct lighting"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "UNMET: 'ray-traced or shadow-map visibility for the selected samples'. `lights_gpu::ManyLightsPass` traces ONE SCREEN-SPACE ray against the depth buffer, so an occluder that is off screen (or behind another surface) does not shadow, and 'thousands of shadowed area lights' are shadowed only by what the view sees. WHY: hardware ray tracing is not yet in the frame (`raytracing_gpu` builds acceleration structures but the many-light pass does not query them), and a shadow map per selected light is the cost the path exists to avoid. What IS observed in `render.many_lights`, each proved red in `openspec/changes/add-many-lights-and-area-lights/evidence/falsification.txt`: (h) the same content under either path, (d) unbiased against every light, (e) bias with reuse, (f) the engine's denoiser, (g) converged noise, (i) a soft area-light shadow, (k) the arbiter's choice; 'Denoiser is required' is `unit.render_lighting`'s 'the path is off by default and refused without a denoiser'. RE-ENTRY: visibility for the selected sample traced against the scene's acceleration structure, with a case where an occluder outside the view darkens the floor under the stochastic path as it does under shadowed clustered lighting."
 
 [[coverage]]
@@ -3155,13 +3155,13 @@ note = "THE RUNTIME LOOKUP EXISTS NOW, AT STEP 12. `src/rendering/grading/`'s gr
 [[coverage]]
 row = "rendering-post-processing"
 requirement = "Ambient occlusion"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "UNMET: three clauses. Bent-normal occlusion of INDIRECT SPECULAR in a frame (the bent normal is produced, and neither `cy/frame.slang` nor the beauty shot has an indirect specular term for it to occlude, so it is `specular_occlusion()`'s host arithmetic in `unit.render_post`); ray-traced ambient occlusion through the illumination tiers (not selectable); and a half-resolution term (`resolution_scale` is not read). WHY: GTAO was built first, at full resolution, against the frame's diffuse ambient. What IS observed, each proved red by a mutation at the time: 'the horizon search on the device is the host reference's, and the cascade is the shared denoiser's' and `render.ambient_occlusion`'s (a) to (e) — contact darkening, direct light unaffected byte for byte, off is the frame before, a still term and no crawl under TAA. RE-ENTRY: an indirect specular term in the frame occluded by the bent normal, with a case where a reflection from an occluded direction is removed, and a ray-traced term selectable on a device with ray tracing."
 
 [[coverage]]
 row = "rendering-post-processing"
 requirement = "Subsurface scattering"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "NO IMPLEMENTATION AT ALL, in either direction. There is no separable Burley profile, no thickness estimate, no transmittance term and no screen-space resolve anywhere under `src/rendering/`; the only subsurface in the tree is the CLOSURE NAME the material compiler refuses to combine with an additive blend (`subsurface scattering with an additive blend mode does not cook`). Both scenarios — red bleeding at a shadow boundary, and specular preserved sharp through the diffuse blur — are questions about a pass that is not there. What would observe them: the resolve itself, with a device case measuring the diffuse response's red channel across a shadow edge and the specular's sharpness before and after."
 
 [[coverage]]
@@ -3192,7 +3192,7 @@ note = "THE CHAIN IS A DEVICE PASS NOW: `forward/bloom_chain.h` declares a prefi
 [[coverage]]
 row = "rendering-post-processing"
 requirement = "Anti-aliasing"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "TWO OF THE FOUR NAMES HAVE A PASS NOW, AND THE REQUIREMENT STILL ASKS FOR MORE THAN THEY DO. Re-read at M11.d task 10.4 against the tree after `execute-temporal-antialiasing` and M11.d section 5: TAA EXECUTES — `temporalResolve` in `cy/fullscreen.slang` reprojects the history through the velocity target, clamps it to the current 3x3 neighbourhood's min/max in scene-linear RGB and rejects it off-screen, on the sky and on an invalidated history, and `render.pipeline`'s `temporal anti-aliasing accumulates a pinned history into a picture no frame drew` and `temporal anti-aliasing is deterministic: two pinned runs draw the identical frame` run it on the device; MSAA runs through the render graph's attachment model (`unit.render_graph`'s multisample cases, `unit.render_forward`'s `MSAA adds the multisampled targets and their resolves`, and `render.msaa_multiview`'s `4x edges are smoother than 1x, through the graph's twin and resolve`). The prerequisite scenario is answered — `a temporal stage without motion vectors is enabled or refused, never ignored` — and `the temporal stage's history belongs to the framework, and the chain never owns one` is the prohibition on a second temporal implementation. STILL EXEMPT, BY NAME: the variance or YCoCg clip the requirement names (the clamp is an RGB min/max box), disocclusion RECONSTRUCTION (a rejected history falls back to the current frame and nothing reconstructs), the sharpening pass, FXAA and SMAA (`post/chain.h` places them at step 14 and nothing records either), and alpha-to-coverage (no pipeline under `src/rendering/` declares it). What would observe the rest: the variance clip and sharpening in the resolve, with a device case measuring a trail behind a moving object against a clamped reference, and an FXAA/SMAA pass with an edge case of its own."
 
 [[coverage]]
@@ -3205,7 +3205,7 @@ note = "THE SCENE IS RENDERED BELOW THE OUTPUT AND RECONSTRUCTED AT THE FRAME'S 
 [[coverage]]
 row = "rendering-post-processing"
 requirement = "Variable-rate shading"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "NOTHING IN THIS TREE SHADES AT A COARSER RATE. There is no content-adaptive mask derived from luminance variance and motion, no external mask seam for XR foveation, and and no VRS attachment or per-draw shading rate in the RHI — `Capability::VariableRateShading` is an enumerator with a name in `types.cpp` and NOTHING SETS IT and nothing asks — so the single scenario — a low-variance high-motion region shaded coarsely with the saving reported in statistics — has no subject. This is the one requirement of the row whose absence is also a HARDWARE question: the rate must be supported by the device and the specification says 'where supported', so the honest first step is the capability observation rather than the pass. What would observe it: a device capability for VRS, a mask produced from the frame's own luminance and velocity, and a statistic naming the texels saved."
 
 [[coverage]]
@@ -3464,7 +3464,7 @@ note = "the requirement's first scenario, and it is answered in `virtual-geometr
 [[coverage]]
 row = "virtual-shadows"
 requirement = "GPU-driven caster selection and rasterisation"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "NOT BUILT, and the absence is the whole requirement rather than a corner of it: nothing in this tree derives page frusta from a dirty page set, culls GPU scene instances against them, or dispatches page-batched indirect rasterisation. `src/rendering/shadows/README.md` names exactly this as the device half it does not hold. The shared pieces that would carry it do exist — `cy::rendering-hzb`, `GpuCullPass` and virtual geometry's GPU traversal, all landed at M11.c task 4.1 — so what would observe this requirement is a case shaped like `render.virtual_geometry_gpu`: dirty pages in, one indirect dispatch, and the surviving caster set compared against `cpu_reference_cull` over the same page frusta, with the draw count required to be far below the page count so `page-batched` is measured rather than asserted."
 
 [[coverage]]
@@ -3525,7 +3525,7 @@ note = "every rung of the declared chain walked in one case, in order, against o
 [[coverage]]
 row = "virtual-shadows"
 requirement = "Content-specific caster policy"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "NOT DECLARED ANYWHERE. This requirement asks five content classes to declare a shadow caster policy selected FROM THE SHADOW TEXEL FOOTPRINT, and no such declaration exists: `src/foliage/` states in `cook.h` that there is no foliage shadow path at all (it publishes `rendering::vg::GeometryInstance` and is shadowed by the same passes as anything else), its aggregate and canopy tiers are the general geometry hierarchy selected on SCREEN error rather than on shadow texels, `src/terrain/` has no separate shadow renderer to forbid and therefore nothing to check, and neither water's `SHALL NOT cast opaque shadows by default` nor the translucent staging is expressed as a policy a test could read. What would observe it is a policy table keyed by content class and resolved against `shadow_texel_world_size()`, with a case requiring a forest past a measured footprint to cast from one aggregate rather than from its leaves, and water to answer `no opaque shadow` without an authored distance anywhere in the decision."
 
 [[coverage]]
@@ -3738,7 +3738,7 @@ note = "A two-operator plan (gather then deliver) is produced through AiRuntime:
 [[coverage]]
 row = "ai-system"
 requirement = "Compiled behaviour programs"
-evidence = "exempt:m11e"
+evidence = "exempt:m12"
 note = "THE PROGRAM IS SHARED, BUT IT IS NOT COMPILED AT COOK TIME OR OPTIMISED. integration.ai_runtime 'many agents share one program and differ only in their own state block' and integration.graph_compiler 'graph_lowering: eight thousand instances over three shared programs, and teardown' answer the shared-program scenario: a flat instruction stream with parameter tables, and per-agent state of program counter, stack, timers and blackboard. compile_behaviour is called at run time by samples/08-vertical-slice and the acceptance headless server. No cooker emits a behaviour program asset, so a shipped game contains the compiler. lower_behaviour.cpp has no constant-folding, dead-branch or condition-hoisting pass, and no case asserts a compile error names the node and pin. Replacement: a cook case producing a behaviour program asset, a compiler case showing each optimiser pass shrinking a crafted graph, and a malformed-graph case whose diagnostic carries node id and pin name."
 
 [[coverage]]
@@ -3806,19 +3806,19 @@ note = "apply_tier_to_movement sets each NavAgent's strategy from its tier (indi
 [[coverage]]
 row = "ai-system"
 requirement = "Authoring"
-evidence = "exempt:m11e"
+evidence = "exempt:m12"
 note = "THERE IS NO AI GRAPH EDITOR. The behaviour graph is a cy::graph Graph built in code (tests, samples/08-vertical-slice). No editor crate registers an AI graph domain or provides node-graph authoring across the four models, a node library, user-defined subtrees, typed blackboard declaration, response-curve editing or GOAP definition. Nothing recompiles a running agent's program on edit, and the compiled program size, per-node cost and blackboard layout are not surfaced. Replacement: Rust cases in the editor crates over an AI graph editor that exists, plus a live-update case in integration.ai_runtime swapping a recompiled program under running agents and requiring state reset only where the layout changed."
 
 [[coverage]]
 row = "ai-system"
 requirement = "Gameplay API"
-evidence = "exempt:m11e"
+evidence = "exempt:m12"
 note = "AI DOES NOT YET ACT THROUGH COMMANDS OR SCRIPTS. src/ai has no command type and no Swift or C++ declarative node surface. Tasks are names a host runs, and no script-defined condition, action, consideration, GOAP action, sensor or query test exists. Gameplay-framework already gives AI a control source: unit.gameplay_core 'gameplay: an AI assists a human on the same entity' binds an ArtificialIntelligence source beside a human, and 'gameplay_interaction: the interface and an agent read the same options' shows validation without issue. Nothing in src/ai emits a command through them. Replacement: an integration case where an AI task emits a move command that the simulation validates and logs exactly as a player's, plus a Swift-declared utility action invoked only when its node is evaluated."
 
 [[coverage]]
 row = "ai-system"
 requirement = "AI debugging"
-evidence = "exempt:m11e"
+evidence = "exempt:m12"
 note = "THE DECISION HISTORY EXISTS, BUT THE DEBUGGER DOES NOT. integration.ai_runtime 'the decision history is rolling, bounded, and answers why one agent decided' covers the first scenario's data: the winning action, its score and the tick, in a bounded rolling record. There is no per-agent inspector, no in-world visualisation of perception, knowledge, paths, query candidates or reservations, and no record-and-replay of AI state for offline analysis. Replacement: a case that records a session's AI state, replays it in a fresh runtime and requires identical decision histories, plus an inspector query returning state, node, scores, plan, blackboard, knowledge and tier for one agent."
 
 # --- animation-and-skinning -----------------------------------------------------------------------
@@ -3835,7 +3835,7 @@ note = "The proven criterion builds the whole tree with CY_ANIMATION off (matrix
 [[coverage]]
 row = "animation-and-skinning"
 requirement = "Animation asset model"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "Skeleton (skeleton.h), Clip (clip.h), the compiled PoseProgram standing for the graph, retarget profiles (retarget.h) and ragdoll profiles generated from a skeleton (integration.physics_ragdoll 'a ragdoll profile derives editable shapes and limits from a finalized skeleton') exist. There is no Rig asset and no Pose database asset — src/animation/README.md lists control rig and motion matching as absent — so the seven-type model and the 'rig is optional' scenario cannot be observed. Re-enter with a case that builds one character with a skeleton and no rig and one with a compiled rig, asserts the skeleton carries no control data and the rigless instance pays zero rig evaluation, plus a pose-database asset round trip."
 
 [[coverage]]
@@ -3869,7 +3869,7 @@ note = "Tolerances are in millimetres and degrees and the CompressionReport's wo
 [[coverage]]
 row = "animation-and-skinning"
 requirement = "Clip streaming"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "Absent: src/animation/README.md records no partial residency in clip.h and no Clip::sample that can report an underrun. Re-enter with a case that streams a long clip through core-assets residency keeping only metadata and a bounded window resident, and a delayed segment that holds the last available pose and reports the underrun without blocking the frame."
 
 [[coverage]]
@@ -3923,25 +3923,25 @@ note = "RootDelta exposes translation, rotation, the distance curve and contact 
 [[coverage]]
 row = "animation-and-skinning"
 requirement = "Animation warping"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "Absent: src/animation/README.md lists motion, stride and orientation warping and distance matching as not built. Re-enter with a vault authored for 2.0 m warped onto a 2.5 m ledge landing within tolerance over a declared window, a stride-warping case at above-authored speed, and a warp over threshold reported in diagnostics."
 
 [[coverage]]
 row = "animation-and-skinning"
 requirement = "Motion matching and pose search"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "Absent: src/animation/README.md records no pose database, feature extraction or deterministic index. Re-enter with a pose database built from clips, a turning query that selects a frame from the turning clip, the same query returning the same pose twice, a continuity-bias case, and a budgeted batch deferring over-budget queries deterministically."
 
 [[coverage]]
 row = "animation-and-skinning"
 requirement = "Control rig"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "Absent as an asset: the constraint framework a rig would compile against exists in ik.h, but there is no rig graph, no rig compiler and no pre/post-process evaluation point. Re-enter with a compiled foot-placement rig run with no per-character script call, an editor-versus-runtime parity case on the same inputs, and a Simplified-tier instance that skips the rig."
 
 [[coverage]]
 row = "animation-and-skinning"
 requirement = "Constraint and IK framework"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "ik.h declares reads and writes per constraint; unit.animation covers conflict detection at setup, weight fading, two-bone IK (exact under a rotated parent since issue #92: 'ik: a two-bone chain under a rotated parent reaches its target exactly'), look-at and an aim chain ('ik: an aim chain points its last joint at the target and fades with its weight'). Issue #92 built foot placement (foot_placement.h, the pose.foot_ik node): 'foot placement: on a slope both feet stand on the ground and turn to it' lowers the hips and plants both feet to a millimetre with the soles turned to the slope, and integration.animation_system and integration.animation_ground run it through the frame system and a physics world; it is tier-gated and declares its joints by name. Still absent, so the requirement stays exempt: full-body IK solving hands, feet and head as one weighted problem, FABRIK, CCD, spline IK, spring bones, and position/rotation/scale/parent/physics constraints. Re-enter with the full-body IK case."
 
 [[coverage]]
@@ -3988,7 +3988,7 @@ note = "On the Jolt backend, a partial ragdoll keeps the root kinematic and anim
 [[coverage]]
 row = "animation-and-skinning"
 requirement = "Facial animation"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "Absent: src/animation/README.md records no blendshape, bone-driven or curve-driven facial path, no viseme model and no ML path; blend shapes exist only on the renderer side (cy::render::geometry::BlendShapeSet). Re-enter with a dialogue line producing viseme weights blended with an expression layer, and a distant character whose facial joints and blendshapes are dropped by bone LOD."
 
 [[coverage]]
@@ -4014,13 +4014,13 @@ note = "Property tracks exist (see Animation clips), but tweens are absent: src/
 [[coverage]]
 row = "animation-and-skinning"
 requirement = "Rigging and skinning authoring"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "Absent: no rigging workspace, weight painting, automatic weights, normalisation, mirroring, pruning or influence limiting exists in the editor; src/animation/README.md lists the workspace as editor work not done. Re-enter with an editor case fixing an imported shoulder weight without a DCC round trip, a side-by-side retarget preview, and documentation stating modelling and full rigging remain external."
 
 [[coverage]]
 row = "animation-and-skinning"
 requirement = "Animation diagnostics"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "The figures are reported as data — EvaluationStats, CompressionReport, PoseCacheStats, PoseWorldStats, LodDistribution, RetargetReport, ConflictReport — but nothing draws a pose debug view, graph node weights, IK targets or motion-matching scores (src/animation/README.md: 'nothing draws them'), and per-batch cost is not reported. Re-enter with a graph debug view showing node weights and the active transition, and a crowd-cost report attributing cost by tier and batch."
 
 # --- asset-import-pipeline ------------------------------------------------------------------------
@@ -4073,7 +4073,7 @@ note = "Issue #87 (`add-audio-streaming-import`). `cy::import::AudioImporter` re
 [[coverage]]
 row = "asset-import-pipeline"
 requirement = "Other importers"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "MOST OF THE LISTED IMPORTERS DO NOT EXIST. Present beyond models and textures: the primitive importer (integration.import_primitive), the heightfield importer (unit.import 'heightfield: explicit metadata produces a versioned tiled terrain asset'), and an importer registry that the editor projects (cy-editor-app 'importer_projection_preserves_names_extensions_and_option_types') and that refuses a second claim on an extension (unit.import 'importers: two importers cannot claim one extension'). The font importer arrived with issue #86 (integration.import_font 'font: a cooked Latin range lays Latin out with no runtime rasterisation'). Absent: sprite/UI image with atlas packing and nine-slice, shader-as-asset, localisation table, video and typed JSON/TOML data importers. tools/import/src/json.cpp is the glTF reader's parser, not a data-asset importer. Custom importers from Swift are not registrable. Replacement: a sprite-atlas import case requiring padded packing and one region sub-asset per source, and a case registering a project importer that then appears in the cache key, the editor's import list and dependency tracking."
 
 [[coverage]]
@@ -4171,28 +4171,28 @@ note = "Stopping a playing voice fades it over the block. 'a voice starting mid-
 [[coverage]]
 row = "audio"
 requirement = "Audio assets and streaming"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "Streaming is complete and proved red by mutation (openspec/changes/add-audio-streaming-import/evidence/falsification.txt): smoke.audio_stream_long's 'stream player: ten minutes of a looping Vorbis track hold only the ring and decoder', and integration.audio_streaming's underrun, starved-refill, seek, loop and crossfade cases; integration.audio_codecs decodes PCM WAV, FLAC, Vorbis and MP3 against references, and the three load modes are `cy::audio::AudioLoadMode`. Unmet: the requirement's Opus decoding for streamed music and its lightweight ADPCM (or similar) codec for short effects are not implemented. Re-enter with an Opus and an ADPCM decoder, each decoded against a reference in integration.audio_codecs."
 [[coverage]]
 row = "audio"
 requirement = "Spatial audio"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "Built and observed: integration.audio_mixer's 'occlusion attenuates and filters a spatialised source' is the occlusion scenario through the full mix; unit.audio_graph covers the attenuation models, cones, constant-power panning and 'a source approaching the listener rises in pitch' for Doppler. Unmet: HRTF binaural rendering does not exist ('front and back produce the same amplitude pan, which is the honest limit'), the mix renders one primary listener so split screen is not supported, and no case cross-fades a source demoted from FullAcoustic to the fallback path. Re-enter with an HRTF case that distinguishes front from back, a two-listener mix, and a demotion case whose transition is a cross-fade."
 [[coverage]]
 row = "audio"
 requirement = "Steam Audio as the spatial acoustics backend"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "unit.audio_acoustics' 'audio.parity: with the option off the refusal is nameable and the fallback stands' shows the build without CY_AUDIO_STEAM_AUDIO refuses Steam Audio as Unavailable while the fallback answers every query. Geometry occlusion, transmission and reflections through Steam Audio are not demonstrated: m11a:steam-audio-simulates is red against a built tree. Re-enter when that criterion passes with a case that a wall attenuates the direct path per its transmission."
 
 [[coverage]]
 row = "audio"
 requirement = "Asynchronous acoustic simulation"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "Built and observed: unit.audio_acoustics' 'acoustics_store: the read side never waits, and sees the last published result' (callback never blocks), 'acoustics_interpolation: a sharp change in occlusion is applied smoothly' and 'acoustics_budget: the most important sources are simulated and the rest are deferred' are the three scenarios over the double-buffered ResultStore and one simulation update. Unmet: nothing schedules that update on the job system at its own configurable rate, decoupled from the tick and the callback; `simulate_update` is a function every caller runs inline. Re-enter with a scheduled acoustics job at a configured rate and a case showing its updates run at that rate while the tick and the callback run at theirs."
 [[coverage]]
 row = "audio"
 requirement = "Acoustic geometry and materials"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "unit.audio_acoustics' 'acoustics_geometry: the static cache answers until the listener moves far enough' covers bounded, cached extraction, but its GeometryExtractor is a test double: nothing extracts from physics collision or derives an AcousticMaterial from a physics material, and AcousticMaterialRef or opt-out does not exist. Re-enter with a case that extracts a wall from physics with its derived material, and one that opts a grille proxy out."
 
 [[coverage]]
@@ -4212,7 +4212,7 @@ note = "A looping source advances its position while virtual and resumes where i
 [[coverage]]
 row = "audio"
 requirement = "Effects"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "unit.audio_acoustics covers gain, filters, limiter, gate, delay, panner, widener, the analysis tap, interpolated parameters and per-effect latency, and a custom effect is called like a built-in. Algorithmic and convolution reverb, chorus and others report effect_is_implemented() false and pass audio through, and latency is not fed into timing queries. Re-enter with a partitioned convolution reverb case and one where reported latency shifts the audio clock's heard position."
 
 [[coverage]]
@@ -4289,7 +4289,7 @@ note = "The cache directory is deleted between builds, and the next build regene
 [[coverage]]
 row = "build-and-packaging"
 requirement = "Build service"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "THE SERVICE EXISTS, AND NOTHING IS ITS CLIENT BUT A TEST AND ONE CLI. BuildService owns the graph, the cache and the workers, and speaks a structured event protocol. integration.build_service's 'the service speaks a structured protocol, and degrades to local with no workers' and 'cancelling a build preserves the artefacts already produced' answer the protocol and 'Cancellation preserves work'. Missing: file watching (tools/build/README.md lists watching source files as not here) and the editor as a client. The editor's builds are Swift workspace builds, not this service (see editor-architecture's exempt entry about the compile/cook/package service). 'Editor stays responsive' and 'CLI and editor share state' therefore have no subject. REPLACING CASE: an editor-side client of a long-lived build service process, with a cook started from the editor, progress events observed while the editor handles input, and a following CLI build reporting every node as a cache hit."
 
 [[coverage]]
@@ -4308,7 +4308,7 @@ note = "ONE STAGE HAS THE STRUCTURE, AND THE REQUIREMENT IS ABOUT ALL OF THEM. T
 [[coverage]]
 row = "build-and-packaging"
 requirement = "Distributed execution"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "NOT BUILT, AND MOVED TO M11.e ON PURPOSE. tools/build/README.md records that `BuildConfig::distributed` is read and reported, with no worker pool behind it. The degradation half is observed: integration.build_service's 'the service speaks a structured protocol, and degrades to local with no workers' answers 'No workers, no failure'. The README also records which node kinds cannot distribute (cook). m11e's downloadable-content-and-distributed-execution criterion receives the rest, per m11d:build-and-packaging-moves-to-m11e. REPLACING CASE: a second process acting as a remote worker that fetches inputs by hash and returns outputs by hash, with shader-compile nodes executed there and artefacts byte-identical to a local build."
 
 [[coverage]]
@@ -4397,7 +4397,7 @@ note = "Partly proven: generate-test (`generated-code` gate) shows a disabled fe
 [[coverage]]
 row = "build-system-and-platforms"
 requirement = "Dependency management"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "deps/manifest.toml pins every fetch (row_evidence's 'no CMake file carries a pin the dependency manifest should own') and `maintenance-deps-check` keeps THIRD_PARTY.md current. Missing: there is no `CY_USE_SYSTEM_<NAME>` option, so a distribution packager cannot exclude the vendored copies. Re-enter with the option for each dependency and a configure test that links a system package instead of the fetched one."
 
 [[coverage]]
@@ -4421,7 +4421,7 @@ note = "cmake/compilers.cmake enforces Clang 17, GCC 13, AppleClang 15 and MSVC 
 [[coverage]]
 row = "build-system-and-platforms"
 requirement = "Build performance"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "cmake/ccache.cmake wires a compiler launcher. Missing: no precompiled headers, no unity-build option, no sccache support, and no CI build-time tracking. Re-enter with the PCH and unity options, a recorded clean and incremental build time per CI run, and a single-file-change rebuild test."
 
 [[coverage]]
@@ -5448,7 +5448,7 @@ note = "Sixty-four rounds flood all four channels of a 4 KiB per-thread ring far
 [[coverage]]
 row = "diagnostics-profiling-and-crash"
 requirement = "Profiler views"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "The critical path is computed separately from total work (`integration.jobs_diagnostics`: `the critical path is the longest chain, not the sum of the durations`, with idle and busy time per worker). Missing: no profiler assembles the subsystem views (ECS, memory by domain or cell, GPU passes, residency, input latency, simulation ticks) on one timeline, and the Tracy sink is an external viewer with no test. Re-enter with a capture-reading case that presents the critical path beside total work and opens streaming, task, memory and I/O views from one capture."
 
 [[coverage]]
@@ -5512,19 +5512,19 @@ note = "The check is a gate rather than a review: `diagnostics-privacy` in tools
 [[coverage]]
 row = "diagnostics-profiling-and-crash"
 requirement = "Remote and server diagnostics"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "`src/core/diagnostics/src/bridge.cpp` exists and `integration.diagnostics_bridge` (`bridge: a warning from base becomes a classified record on the one timeline`) checks that bridged messages are classified fields. Missing: no transport carries trace, health and captures from a runtime to another machine for a tool or the editor, and no dedicated-server diagnostics surface is tested. Re-enter with a case where a headless runtime with no render, audio or UI code streams trace and health to a separate client over the shared transport."
 
 [[coverage]]
 row = "diagnostics-profiling-and-crash"
 requirement = "Capture artefacts"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "Captures are chunked and carry their own name table and identity, readable offline by `tools/trace/trace_inspect.py`. Missing: compression and an index for partial, on-demand region loading are not asserted by any citable case, and the capture/crash/reproduction links are held only in one direction, by `integration.diagnostics_reproduction`. Re-enter with a multi-minute capture opened through its index, loading one region without reading the whole file."
 
 [[coverage]]
 row = "diagnostics-profiling-and-crash"
 requirement = "Telemetry export"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "Nothing exports aggregated metrics to an external system: there is no opt-in exporter, no declared export set and no aggregates for crash rate or budget violations. Re-enter with an opt-in exporter whose declared metric set respects privacy classification, and a case showing that with export disabled nothing leaves the process."
 
 [[coverage]]
@@ -5663,7 +5663,7 @@ note = "A gameplay reader opening a visual field is refused when it is configure
 [[coverage]]
 row = "environment-fields"
 requirement = "Field diagnostics"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "unit.environment's 'the diagnostics report the producer, the extents, the memory and the sample cost' covers producer identity, resident extents per level, bytes and counted sample cost, and FieldStore::point_query answers a point. No visualisation draws a field over the world, which is what the scenario asks a developer to do. Re-enter with an editor or runtime overlay that draws a selected field over the world from these diagnostics, and a case that point-queries a dry region and shows its value, producer and contributing layer."
 
 [[coverage]]
@@ -5730,7 +5730,7 @@ note = "After a rule change removes its tree, the exception is retained and repo
 [[coverage]]
 row = "foliage"
 requirement = "Grass is generated on the GPU"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "integration.foliage_grass proves the algorithm on the CPU: 'tens of millions of blades, and the stored data describes patches', 'expansion is bounded by distance, by visibility and by a budget', and the interaction-field response. src/foliage/README.md says GrassField::expand_patch() has no .slang counterpart and has never run on a device. Re-enter with a render-tier case that expands a patch on the GPU and matches the CPU expansion."
 
 [[coverage]]
@@ -5771,7 +5771,7 @@ note = "When the allocation is exceeded, ground cover distance and density fall 
 [[coverage]]
 row = "foliage"
 requirement = "Foliage authoring"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "The data model answers the scenarios: integration.foliage_placement's 'a rule input that excludes a region is the one the diagnostic names' and generate_region() as the preview path. The editor only has Domain::Foliage in cy-editor-interface's specialised domains; no painting, species, rule or exclusion-zone panel calls these APIs. Re-enter with an editor test that edits a rule, previews the region without a cook, and shows the excluding input."
 
 [[coverage]]
@@ -5809,7 +5809,7 @@ note = "Sixty-four owners reference one set of two abilities, and per-owner `Abi
 [[coverage]]
 row = "gameplay-abilities-and-effects"
 requirement = "Attributes"
-evidence = "exempt:m11e"
+evidence = "exempt:m12"
 note = "Declarations derive replication and saving (`unit.ability_core`'s 'ability_attributes: an attribute is data with a declaration, not a dictionary entry') and hot reads are by `AttributeId`. Missing: attributes live in `AttributeStore`, a per-entity row store with heap arrays keyed by entity, not typed ECS component data iterated over archetypes, and they do not participate in the ECS state classification for snapshotting and replication. Re-enter when attribute sets are ECS components with a case that iterates health as component data and shows hashing, saving and replication following one declaration."
 
 [[coverage]]
@@ -5871,7 +5871,7 @@ note = "Streams derive from session seed, ability and activation identity: two s
 [[coverage]]
 row = "gameplay-abilities-and-effects"
 requirement = "Async ability behaviour"
-evidence = "exempt:m11e"
+evidence = "exempt:m12"
 note = "`ScriptProgram` compiles waits into a state machine with compact state, and `ActivationPipeline::cancel` takes a `CancellationCause`, but `AbilityScriptHost::wait_satisfied` always returns false and no case waits for ticks, a marker, an event or an authority response, rolls back mid-channel, or cancels by damage (src/gameplay/abilities/README.md, 'What is absent'). Re-enter with a channelled ability that waits thirty ticks, is snapshotted and restored mid-wait, and is cancelled by damage with a structured reason."
 
 [[coverage]]
@@ -5884,37 +5884,37 @@ note = "Replaying an activation with its recorded identity at the same simulatio
 [[coverage]]
 row = "gameplay-abilities-and-effects"
 requirement = "Bulk activation and evaluation"
-evidence = "exempt:m11e"
+evidence = "exempt:m12"
 note = "Mass orders are proven: `integration.ability_scale`'s 'ability_scale: many owners activate one shared ability as a loop' runs ten thousand owners through one `activate_batch` with zero allocations. Missing: no bulk effect-application path resolves an area target set once and applies to a thousand targets; only per-owner batches exist. Re-enter with an area effect over a thousand entities that resolves the set once and reports one bulk application with no per-target allocation."
 
 [[coverage]]
 row = "gameplay-abilities-and-effects"
 requirement = "Artificial intelligence integration"
-evidence = "exempt:m11e"
+evidence = "exempt:m12"
 note = "Agents and players share validation (`unit.ability_core`'s 'ability_activation: an agent and a player face the same validation'), and `PlanningMetadata` is declarable. Missing: nothing in src/ai reads planning metadata or enumerates usable abilities for an agent, and agent activations are not shown emitting the same gameplay command as a player's. Re-enter with an ai-system case that ranks abilities by declared range and magnitude and issues the chosen one as an ordinary command."
 
 [[coverage]]
 row = "gameplay-abilities-and-effects"
 requirement = "Persistence and replay"
-evidence = "exempt:m11e"
+evidence = "exempt:m12"
 note = "Attributes and effects declare a `PersistenceClass`, and identity-derived randomness makes activations reproducible, but no save writes or restores cooldowns, charges, active effects or attributes, and no replay reconstructs a session's activations from recorded commands. Re-enter with a save taken mid-fight that restores persistent cooldowns and effects exactly, and a replay that reproduces activations without recorded results."
 
 [[coverage]]
 row = "gameplay-abilities-and-effects"
 requirement = "Ability diagnostics"
-evidence = "exempt:m11e"
+evidence = "exempt:m12"
 note = "Pieces exist: `AttributeStore::explain` lists contributions and the activation timeline records tick, result and reason. Missing: no per-entity inspector of granted abilities with sources, cooldown and charge state and active effects, and no display of prediction mismatches. Re-enter with an inspector query returning those fields for one entity and a corrected prediction showing predicted and authoritative outcomes."
 
 [[coverage]]
 row = "gameplay-abilities-and-effects"
 requirement = "Ability performance"
-evidence = "exempt:m11e"
+evidence = "exempt:m12"
 note = "`integration.ability_scale` holds a 10 us budget for a hundred effects, a linearity check, and ten thousand allocation-free activations. Missing: nothing runs a hundred thousand entities with ability sets or ten thousand activations per second against simulation time, and no per-system cost report attributes ability overhead. Re-enter with that scale case reporting ability processing as a bounded fraction of the simulation tick through the per-system cost report."
 
 [[coverage]]
 row = "gameplay-abilities-and-effects"
 requirement = "Forbidden ability patterns"
-evidence = "exempt:m11e"
+evidence = "exempt:m12"
 note = "Several patterns are structurally excluded (trivially copyable effect records, tick-valued cooldowns, cues never read back, id-based attribute access), but no checker flags the listed patterns in a proposed change. Re-enter with a checker that fails a fixture allocating an effect object per application and the other listed patterns."
 
 # --- gameplay-framework ---------------------------------------------------------------------------
@@ -6035,7 +6035,7 @@ note = "Phases are hierarchical tags with allowed transitions. A system declared
 [[coverage]]
 row = "gameplay-framework"
 requirement = "Spawning"
-evidence = "exempt:m11e"
+evidence = "exempt:m12"
 note = "SpawnService (src/gameplay/play) implements exact-position, spawn-point and nearest-free policies, reservation ('two requests do not select the same point'), metadata spawn points and a one-call batch (unit.gameplay_spawn, integration.gameplay_play). Region, weighted-random, formation, navigation-reachable and authority-assigned policies are missing, and spawn_many still names each instance through an O(N^2) sibling scan rather than activating template archetype blocks. Re-enter with the eight policies and a case that spawns ten thousand units in a formation as one archetype-block activation, asserting a single allocation batch."
 
 [[coverage]]
@@ -6095,7 +6095,7 @@ note = "The owner, team, affiliation and hierarchical tag indexes are rebuilt fr
 [[coverage]]
 row = "gameplay-framework"
 requirement = "Network integration"
-evidence = "exempt:m11e"
+evidence = "exempt:m12"
 note = "unit.gameplay_core proves structural rejection before game logic ('gameplay: structural checks run before game logic, and in order') and that commands declare local-only and reliability ('gameplay: a command declares its reliability, prediction and locality'). No networked session carries gameplay commands through the transport: networking/ does not consult local_only, and session or player fragments are not replicated by their declared authority and visibility. Re-enter with a networking_session case where a client's command for an entity it does not control is rejected on receipt and reported, a local-only command is never sent, and a fragment's visibility decides which peers receive it."
 
 [[coverage]]
@@ -6114,7 +6114,7 @@ note = "The criterion runs smoke.acceptance_headless_server, a dedicated-server 
 [[coverage]]
 row = "gameplay-framework"
 requirement = "Behaviour ergonomics compile to systems"
-evidence = "exempt:m11e"
+evidence = "exempt:m12"
 note = "src/gameplay/README.md states it: 'Behaviours do not compile to systems yet.' Commands, events, tags and rules are reflected schemas, so the seam stays open, but no generator lowers a behaviour to a chunk-iterating system and no build report says which behaviours batched and why. Re-enter with a generator and a case where 100 000 entities carrying one batchable behaviour run as one system, plus a non-batchable behaviour that the build reports with its reason."
 
 [[coverage]]
@@ -6127,7 +6127,7 @@ note = "The scenario is checked to be what the specification names: 8 participan
 [[coverage]]
 row = "gameplay-framework"
 requirement = "Forbidden patterns"
-evidence = "exempt:m11e"
+evidence = "exempt:m12"
 note = "Some items are enforced: test_bypass.cpp refuses an input header on gameplay's include path and input members on GameplayContext, 'gameplay_events: a command and an event are not the same type' blocks conversion, tags compare as integers, and cy_require_headless refuses rendering, audio and interface dependencies. Per-entity heap objects, an actor base class, hierarchy-traversal updates, virtual per-object ticks, global manager singletons and per-entity control relationships have no check. Re-enter with an audit that enumerates all twelve patterns, names the check rejecting each, and proves each check fires on a fixture."
 
 [[coverage]]
@@ -6563,7 +6563,7 @@ note = "Promotion happens on acknowledgement, not on send, so the change mask is
 [[coverage]]
 row = "networking-and-replication"
 requirement = "Wire compression"
-evidence = "exempt:m11e"
+evidence = "exempt:m12"
 note = "Bit packing, quantised scalars and vectors, smallest-three quaternions, change masks, a `DictionaryIndex` encoder and baseline deltas exist, and `unit.networking_core` asserts `theoretical_bits()` and `bits_for(mask)`. Missing: no run-length encoding, no string table, and no schema tooling or editor that reports theoretical and observed bits per field while authoring. Re-enter with an RLE encoder case over a repeated entity range and a schema-report case that adds a field and reports the added bits per entity per update alongside the measured size."
 
 [[coverage]]
@@ -6597,7 +6597,7 @@ note = "Staleness raises the score until the entity is sent within its band's bo
 [[coverage]]
 row = "networking-and-replication"
 requirement = "Replication cells"
-evidence = "exempt:m11e"
+evidence = "exempt:m12"
 note = "Replication cells are aggregated from world cell ids by arithmetic (`replication cells are derived from world cells by arithmetic`), relevance is bounded to interest cells, and a move is an index update (`moving an entity between cells is an index update, not a rebuild`). Missing: no observable cell-entry or cell-leave event, and no streaming hint from the server's relevance decision to world or asset streaming. Re-enter with a case where a peer's interest gains a cell, the event is observed by a world-streaming consumer, and the hint is issued before that cell's entities are replicated."
 
 [[coverage]]
@@ -6651,7 +6651,7 @@ note = "With authentication required, a peer stays `Authenticating` and cannot s
 [[coverage]]
 row = "networking-and-replication"
 requirement = "Gameplay and scripting API"
-evidence = "exempt:m11e"
+evidence = "exempt:m12"
 note = "Since issue #82: `NetworkIdentity` is a component (`making an entity replicated changes no existing query`), and ABI 1.19's CyberdyneKit `Network` lets a Swift game declare which fields of its own components replicate and to whom, host, join, submit intent, shoot lag compensated and send events (integration.game_backend_netplay's `netplay ABI: a game hosts, a game joins, and the two play through the table`; samples/15-first-person's deathmatch). Still missing: RPCs declared in Swift with generated serialisation, direction and authority (the events carry a type and eight numbers), relevance predicates and priority contributions from Swift. Re-enter with a Swift-declared server RPC whose serialisation is generated, validated on receipt and routed."
 
 [[coverage]]
@@ -6715,7 +6715,7 @@ note = "Identity derives from seed, node name, region and slot, not from iterati
 [[coverage]]
 row = "procedural-content-generation"
 requirement = "Generation regions"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "Region size is per generator (`Graph::declare_region_size(metres, level)`), independent of world cell size, and every suite generates over a region grid. Missing: the hierarchy where macro output feeds regional generators and regional feeds local is not exercised. Every test declares level 0 and no generator consumes another's output. Re-enter with a two-level case, such as biome to forest, where the second generator reads the first's regional output and an edit at the macro level regenerates only the dependent local regions."
 
 [[coverage]]
@@ -6728,7 +6728,7 @@ note = "The invalidation ledger reports the cause and dependency path for each d
 [[coverage]]
 row = "procedural-content-generation"
 requirement = "Caching and distribution"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "`DerivationKey` hashes program, version, region, inputs, field versions, parameters and platform (`every contribution the specification names moves the derivation key`), and `RegionCache` honours it in process. Missing: `src/pcg/README.md` states nothing binds the key to `build-and-packaging`'s artefact store, so CI results are not fetchable and regions are not executed on remote workers. Re-enter with a case that stores a region through the build graph's derived-data cache from one process and fetches it from a second as a hit, without regenerating."
 
 [[coverage]]
@@ -6762,7 +6762,7 @@ note = "`RegionProvenance::why_here` names generator, region, seed, node and dec
 [[coverage]]
 row = "procedural-content-generation"
 requirement = "CPU and GPU execution"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "The compiler classifies GPU eligibility and refuses it for gameplay-deterministic generators (`the forest graph compiles, and every pass reports what it did`). `cy::pcg-gpu` dispatches one integer-only candidate and density-filter workload that agrees with the CPU reference (`integration.pcg_gpu_vulkan` / `pcg_gpu_metal`). Missing: compiled stages are not scheduled on the GPU, there is no hybrid execution, and `StageProfile::gpu_micros` is zero (`src/pcg/README.md`). Re-enter with a program whose eligible stages run on a device and whose result matches the CPU run, while a deterministic generator's stages stay on the CPU."
 
 [[coverage]]
@@ -6782,13 +6782,13 @@ note = "An unbounded propagate node is refused at compile time. `a relaxation wh
 [[coverage]]
 row = "procedural-content-generation"
 requirement = "Runtime generation"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "The budgeted entry point is incremental, cancellable and resumable (`a budgeted run in steps produces exactly what one unbudgeted run produces`, `a cancelled run keeps its place and resumes to the same world`), and refuses an incomplete world. Missing: runtime generation is not scheduled through `core-jobs-and-concurrency`, has no GPU or memory budget, and cannot be requested with a deadline through the residency layer. Re-enter with a case that requests a region against a residency deadline, runs it as tasks under declared processor and memory budgets without blocking the tick, and publishes partial results."
 
 [[coverage]]
 row = "procedural-content-generation"
 requirement = "Macro state and materialisation"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "Demotion drops a region's foliage cluster and keeps a macro summary of density and height (`a whole region becomes one foliage cluster, in one call`), and `a partial regeneration beside a DEMOTED region reproduces the full run, or refuses` checks regeneration beside a demoted region. Missing: macro state does not evolve while a region is unloaded, and materialisation is not driven by evolved macro state. Re-enter with a case that advances a demoted region's macro density over time without instantiating detail, then materialises it and requires detail consistent with the evolved state."
 
 [[coverage]]
@@ -6801,25 +6801,25 @@ note = "The save holds only exceptions, anchored by identity and position. `a ge
 [[coverage]]
 row = "procedural-content-generation"
 requirement = "Networking of generated content"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "`Program::digest()` and the generator version are what a session would compare, and the cross-leg criterion `m11a:pcg-regenerates-across-architectures` compares region digests. Missing: no session compares generator versions at connection, and there is no policy for replicating results or deltas of non-deterministic or authoritative generation (`src/pcg/README.md`). Re-enter with a handshake carrying the program digest and version, and a networking case refusing a peer whose version differs."
 
 [[coverage]]
 row = "procedural-content-generation"
 requirement = "PCG diagnostics"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "The data exists: `RegionProvenance`, `InvalidationLedger`, `ReadLedger` and `GenerationProfile` (`the profiler attributes a run to a node rather than to the graph`). Missing: per `src/pcg/README.md` nothing is drawn. There is no graph editor with live preview, no region debugger, no seed or attribute inspector, and no viewport visualisation of candidates, rejections, density, regions or dirty sets. Re-enter with an editor case that opens a generated region and shows rejected candidates with the filter that rejected them, and a profiler view that names the dominant node."
 
 [[coverage]]
 row = "procedural-content-generation"
 requirement = "PCG performance"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "`integration.pcg_scale` proves the allocation property (`a million points after one reserve allocate nothing further`, `a filter over a million points compacts in place, allocating nothing`), and regions are independently cacheable in process. Missing: the large-world benchmark is not committed (`benchmarks/` has no PCG entry), and scatter and filter run on one thread. Re-enter with the hundred-kilometre benchmark that modifies one road segment, requires only dependent regions to regenerate and the rest to hit the cache, and requires overrides to survive."
 
 [[coverage]]
 row = "procedural-content-generation"
 requirement = "Forbidden PCG patterns"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "Several patterns have compile-time refusals: identity from traversal order (`a node that mints identity from traversal order is refused, and named`), a scripted barrier is reported, and an unbudgeted runtime generator is refused. Others are covered by behaviour cases, not checks, such as saving base content or an entity per instance. Missing: a check for each of the eight patterns, notably a global sequential RNG and runtime generation bypassing task or streaming budgets. Re-enter with one refusal or lint per pattern, each with a negative fixture."
 
 # --- rendering-2d ---------------------------------------------------------------------------------
@@ -6830,13 +6830,13 @@ note = "Several patterns have compile-time refusals: identity from traversal ord
 [[coverage]]
 row = "rendering-2d"
 requirement = "2D is a distinct pipeline sharing infrastructure"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "src/rendering/2d produces sort keys, batches, tilemap chunks, shadow geometry and the SDF on the CPU, but its README records there is no 2D render pass, instanced draw or shader yet. Re-enter with a render-graph case in which a purely 2D project's graph contains no 3D passes, and a HUD composited after tonemapping over a 3D frame."
 
 [[coverage]]
 row = "rendering-2d"
 requirement = "Sprite and 2D primitives"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "unit.rendering_2d covers Sprite flip, NineSlice, Line2D's strip and width curve, and AnimatedSprite frames; TiledSprite and Polygon appear as kinds in sprite.h without cases, Mesh2D is absent, and nothing samples an atlas because no 2D pass exists. Re-enter with a device case sampling an atlas region with padding and no bleed, and Polygon2D triangulation with UVs and vertex colours."
 
 [[coverage]]
@@ -6863,7 +6863,7 @@ note = "One edit dirties one chunk. Companion cases cover sparse storage, animat
 [[coverage]]
 row = "rendering-2d"
 requirement = "2D lighting"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "unit.rendering_2d covers light gathering, layer masks and an unlit layer that examines no light ('light2d: an unlit layer costs nothing — no light is even examined'). Normal-map and specular response are absent — the lights carry what a shader would need and no shader reads it — and cookies and blend modes are not exercised. Re-enter with a device case shading a normal-mapped sprite per pixel from a nearby 2D light."
 
 [[coverage]]
@@ -6876,7 +6876,7 @@ note = "Winding decides which side of a one-sided occluder casts, so a light ins
 [[coverage]]
 row = "rendering-2d"
 requirement = "Screen-space signed distance field"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "unit.rendering_2d covers the field's sign and the oversize letting an off-screen occluder contribute ('sdf2d: the oversize lets an occluder just off screen contribute'). The SDF is not sampleable from 2D materials and is not a VFX data interface — nothing under src/vfx references it. Re-enter with a 2D VFX effect whose particles collide with occluder geometry through an SDF data interface."
 
 [[coverage]]
@@ -6889,13 +6889,13 @@ note = "Expand shows more world on an aspect change. 'camera2d: limits confine t
 [[coverage]]
 row = "rendering-2d"
 requirement = "Canvas groups and effects"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "Absent: src/rendering/2d/README.md lists canvas groups and effects as render-target work this module does not do. Re-enter with overlapping sprites in a 50 percent canvas group composited once, with the overlap not darker than the rest."
 
 [[coverage]]
 row = "rendering-2d"
 requirement = "2D in world space"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "Absent: the module README lists 2D in world space as render-target work not done. Re-enter with a 2D canvas rendered to a texture and drawn on a 3D monitor surface with correct depth and lighting."
 
 # --- rendering-forward-clustered ------------------------------------------------------------------
@@ -6952,7 +6952,7 @@ note = "ForwardFrame declares the stages and the case checks their order pairwis
 [[coverage]]
 row = "rendering-forward-clustered"
 requirement = "Shading model dispatch"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "render::ShadingModel lists all nine models and integration.material_lowering's 'material_lowering: a matched closure set costs what its shading model costs' matches a closure set to Lit, but the forward shader has only Lit and Unlit: no specialization constant selects a model and the other models' terms do not exist. Re-enter with a pipeline case showing the Lit specialisation contains no subsurface code while a subsurface material gets its own."
 
 [[coverage]]
@@ -6994,7 +6994,7 @@ note = "With metallic 1.0 the diffuse term is zero and f0 equals albedo. 'multi-
 [[coverage]]
 row = "rendering-materials-and-shading"
 requirement = "Shading models"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "integration.material_lowering's 'material_lowering: a matched closure set costs what its shading model costs' and 'generality is priced, not hidden' match closure sets to models and price the generic evaluator. Only Lit and Unlit are implemented; cy/material.slang lowers coat, subsurface, transmission and sheen to Lit terms, and there is no specialization constant. Re-enter with clearcoat (base scaled by 1 - Fc), anisotropic and Water cases evaluating each model's own terms."
 
 [[coverage]]
@@ -7144,13 +7144,13 @@ note = "Resynchronisation restores an authoritative snapshot, advances the epoch
 [[coverage]]
 row = "replay-and-rollback"
 requirement = "Server-side recording"
-evidence = "exempt:m11e"
+evidence = "exempt:m12"
 note = "SessionRecorder records a session with no renderer or audio (src/replay links neither) and the crash ring is bounded, but nothing outside src/replay attaches a SessionRecorder: no dedicated-server recording path exists, no recording cost is reported, completed chunks are not streamed to storage, and client recordings are not labelled. Re-enter with a headless server session recorded for its whole length at a bounded resident size with chunks flushed to storage and the per-tick recording cost reported."
 
 [[coverage]]
 row = "replay-and-rollback"
 requirement = "Replay privacy"
-evidence = "exempt:m11e"
+evidence = "exempt:m12"
 note = "Records carry opaque participant identifiers, but no personal-information track type, opt-in project setting or stripping operation exists in src/replay. Re-enter with a replay carrying a declared chat track, stripped, that still reconstructs to the same state hashes."
 
 [[coverage]]
@@ -7163,19 +7163,19 @@ note = "The crash ring's commands, externals and snapshot flush into an artefact
 [[coverage]]
 row = "replay-and-rollback"
 requirement = "Replay and rollback validation"
-evidence = "exempt:m11e"
+evidence = "exempt:m12"
 note = "Golden replays exist (determinism.golden_replay 'golden: the committed replay reproduces the committed state hash at every tick') and determinism.replay_fuzz fuzzes truncation and corruption of a file. Missing: selectable validation levels (none, checkpoint, periodic, every tick), fuzzing that generates random valid command streams, and fault injection of late, reordered and duplicated commands in a declared test — that adversity runs only in samples/09-multiplayer, which has no suite. Re-enter with a rollback case under injected reorder and duplication converging to the authoritative hash with no duplicated effect, and a command-stream fuzz round trip."
 
 [[coverage]]
 row = "replay-and-rollback"
 requirement = "Replay and rollback performance"
-evidence = "exempt:m11e"
+evidence = "exempt:m12"
 note = "Counts exist piecemeal (ledger reports, chunk counts, crash-ring loss), but no rollback-frequency, restore-cost or re-simulation-cost distribution, snapshot capture cost, command-log throughput or replay-storage-by-category report exists in src/replay. Re-enter with a session report giving restore and re-simulation cost as a distribution with worst case, and the recording overhead per tick."
 
 [[coverage]]
 row = "replay-and-rollback"
 requirement = "Forbidden replay patterns"
-evidence = "exempt:m11e"
+evidence = "exempt:m12"
 note = "Five of eight patterns are checked: a second intent representation (criterion m9:replay-one-record and the ReadsTheOneRecord static_assert), the save format as rollback snapshot (integration.replay_snapshot), re-invoking an external source (unit.replay_core externals cases), effects without ledger suppression (the negative control), and a renderer needed for reconstruction (the link graph). Raw device input as canonical replay, simulating backwards, and silent best-effort playback of an incompatible replay have no check. Re-enter with a lint or selftest fixture per remaining pattern that turns red when the pattern is introduced."
 
 [[coverage]]
@@ -7306,7 +7306,7 @@ note = "The same logical state saved with different regions resident encodes to 
 [[coverage]]
 row = "save-and-persistence"
 requirement = "The save journal"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "The journal and compaction are proven in integration.save_archive: 'the journal appends what changed and replays in order' and 'an append with nothing dirty writes nothing' are the cheap-capture scenario, and 'an interrupted compaction leaves the previous base and journal loadable' stops compact() at each of its writes in turn and requires the journalled change to load every time, from the old base and its journal or from the new one (the Compaction-is-safe scenario). Unmet: the requirement makes the journal 'the mechanism shared with the editor's transaction journal and crash recovery', and nothing outside src/save/ appends to it — the editor keeps its own transaction journal. Re-enter when the editor's transaction journal and crash recovery write through SaveArchive's journal, with a case that recovers an interrupted editor session from it."
 [[coverage]]
 row = "save-and-persistence"
@@ -7356,7 +7356,7 @@ note = "Integrity is complete: chunks carry BLAKE3 content hashes, the manifest 
 [[coverage]]
 row = "save-and-persistence"
 requirement = "Storage backends and the cloud boundary"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "The backend interface and the conflict rule are proven: integration.save_archive's 'a conflict is decided on meaning, not on which file was written last' writes two real save directories so the copy that must lose is newest on disk and the resolver keeps the one ahead on logical metadata, the memory and filesystem backends carry the same archive ('a filesystem archive round-trips an unloaded region'), and unit.save's conflict cases cover campaign, simulation point and content version. Unmet: the 'A server persists to a database' scenario — no server-database backend exists and the dedicated server persists nothing through a SaveBackend. Re-enter with a database-backed SaveBackend and a dedicated-server case that commits and reloads world state through it with the same save model."
 [[coverage]]
 row = "save-and-persistence"
@@ -7466,7 +7466,7 @@ note = "A system writes the ECS Parent directly, and the coherence check fails, 
 [[coverage]]
 row = "sequencing-and-cinematics"
 requirement = "Sequences orchestrate, they do not own"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "The camera half is proven: `unit.sequencing`'s 'sequence_compile: a camera is driven through the stack, never written' refuses a transform track bound to a camera, and `integration.sequencing_camera`'s 'sequence_camera: the cut blends, and no transform is ever written' blends two rigs through `CameraStack` with `pose_overridden` false throughout; `cy::sequencing` links only `cy::core`, so it cannot contain a subsystem implementation. The weather scenario is not answered: `SubsystemId::Environment` batches have no consumer bridge (only camera and gameplay bridges exist under src/sequencing/), so nothing shows a sequence driving `weather-and-wind` state. Re-enter with a sequencing-environment bridge and a case where a storm section changes the weather system's own state and no sequencing-owned environment value exists."
 
 [[coverage]]
@@ -7493,7 +7493,7 @@ note = "A hundred small advances and one large advance at 29.97 fps land on the 
 [[coverage]]
 row = "sequencing-and-cinematics"
 requirement = "Clock domains"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "The five domains are declared (`ClockDomain`) and the compile-time rule is proven: `unit.sequencing`'s 'sequence_compile: an impossible combination is rejected' fails a presentation-domain sequence with an authoritative gameplay track naming the track, and compiles it once the domain is Simulation. Missing: there is no declared mapping between sequence time and the simulation tick for the Simulation domain, and no case runs a 24 fps cinematic over a 60 Hz simulation at a different display rate. Re-enter with a simulation-domain mapping and a case that advances all three clocks together and proves each stays exact."
 
 [[coverage]]
@@ -7548,13 +7548,13 @@ note = "Only the one property the sequence touched is captured, not an object sn
 [[coverage]]
 row = "sequencing-and-cinematics"
 requirement = "Nested sequences and parameters"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "Nesting is covered: `unit.sequencing`'s 'sequence_compile: a nested sequence flattens and keeps its provenance' applies an offset and keeps the nested sequence id in the debug map, and 'a cycle in nesting is rejected at author time' refuses a cycle. Parameters are not: `ParameterDeclaration`, `CompiledParameter` and `SequencePlayer::set_parameter` exist, but no case declares a typed parameter, overrides it at play time, maps a parent's parameter onto a child's, or exercises scale/trim/loop transforms. Re-enter with a reusable explosion sequence parameterised by target and intensity, played twice with different overrides through a parent mapping."
 
 [[coverage]]
 row = "sequencing-and-cinematics"
 requirement = "Events and markers"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "Typed events with side-effect policies are proven: `integration.sequencing_playback`'s 'sequence_playback: scrubbing does not fire mission events' suppresses a confirmed-only event in Preview seeks and fires it in Runtime seeks, and 'jumping to a marker lands on the marker' resolves a named marker. Missing: waiting on a sequence marker is not available to gameplay graphs or gameplay code (no wait-on-marker API exists in src/), and no case shows animation markers, sequence markers and gameplay events coexisting with separate owners. Re-enter with a gameplay-graph wait node that resumes on a sequence marker, plus that three-kinds case."
 
 [[coverage]]
@@ -7581,13 +7581,13 @@ note = "A prepared but unplayed instance publishes its asset with a lead equal t
 [[coverage]]
 row = "sequencing-and-cinematics"
 requirement = "Streaming source"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "Cut announcement is proven: `integration.sequencing_playback`'s 'sequence_playback: a cut is announced before it happens' emits an anticipated cut about two seconds ahead and lists it in `publish_future_shots`. The rest is absent by design recorded in src/sequencing/README.md: `FutureShot` carries rig and target identities rather than world regions or camera bounds, and nothing publishes a sequence's future through the camera `StreamingSource` into world, geometry, texture, shadow or GI prefetch. Re-enter with a case where a shot cutting to a distant region in six seconds produces a residency request for that region with that deadline."
 
 [[coverage]]
 row = "sequencing-and-cinematics"
 requirement = "Playback control"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "The service and lifecycle exist: `PlaybackScope` (World, Session, LocalPlayer, EditorPreview), the ten `InstanceState`s, structured `FailureReason`s ('a missing requirement is explicit', 'an editor preview cannot drive the simulation clock'), marker jumps and reverse playback are covered in `integration.sequencing_playback`. Missing: no case shows a LocalPlayer-scoped flourish affecting one split-screen player only, and PingPong, Hold and Manual playback modes have no case. Re-enter with two LocalPlayer services over one program where only one player's camera receives the request, plus one case per playback mode."
 
 [[coverage]]
@@ -7607,61 +7607,61 @@ note = "A section-lifetime spawn is released when its section ends and a persist
 [[coverage]]
 row = "sequencing-and-cinematics"
 requirement = "Network policies"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "`NetworkPolicy` is declared on the program and adapters declare `network_safe`, which the compiler checks (`AdapterNotNetworkSafe`). Nothing replicates a sequence: there is no server-triggered identity/start/bindings/parameters message, no clock correction, and no late-join seek, as src/sequencing/README.md records. Re-enter with a networking test where a server-triggered cutscene replicates only identity, start time, bindings and parameters to clients, and a peer joining four minutes in seeks to the current time."
 
 [[coverage]]
 row = "sequencing-and-cinematics"
 requirement = "Replay and rollback"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "Events carry a `SideEffectPolicy` and seek modes honour it (Replay seeks fire nothing). Missing: no replay records semantic sequence operations, and no sequence-started-speculatively case reconciles through the `replay-and-rollback` side-effect ledger. Re-enter with a rolled-back predicted activation that started a sequence and a case proving its realised audio and cue effects are suppressed on re-simulation."
 
 [[coverage]]
 row = "sequencing-and-cinematics"
 requirement = "Persistence"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "`PersistenceClass` is declared and carried on the program; no save format writes a sequence's identity, program version, time, bindings, parameters or section state, and no compatibility policy exists, as src/sequencing/README.md records. Re-enter with a save taken mid-sequence that resumes at the same time with the same bindings, and a changed-sequence load that applies and reports its declared compatibility policy."
 
 [[coverage]]
 row = "sequencing-and-cinematics"
 requirement = "Stable identity, source form, and merging"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "Every authored object carries a `stable_id`, which is what a diff and merge would address. There is no deterministic text source form, no semantic diff and no three-way merge, as src/sequencing/README.md records. Re-enter with a text round-trip test, a diff that reports a moved section and a changed key value, and a merge where display-only track reordering is not a conflict."
 
 [[coverage]]
 row = "sequencing-and-cinematics"
 requirement = "Hot reload"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "`SequencePlayer::reload` and `ReloadPolicy` (ContinueAtEquivalentTime, Restart, KeepPrevious, Stop) are implemented in src/sequencing/src/player.cpp, but no case exercises them and nothing explains a refused continuation to the editor. Re-enter with a case that recompiles a playing sequence, continues at the equivalent time with bindings preserved, and gets a structured explanation when a structural change forbids continuation."
 
 [[coverage]]
 row = "sequencing-and-cinematics"
 requirement = "Track extension"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "Adapters declare thread safety, determinism, seekability, reversibility, network safety and editor-only, and the compiler validates them: `unit.sequencing`'s 'sequence_compile: an unsuitable track is rejected, naming the property' fails a non-deterministic adapter in a deterministic sequence. Missing: a plugin cannot register a new `TrackKind` with a source schema, compiler contribution, editor factory and migrations through `project-and-plugins`. Re-enter with a plugin-registered track type compiled, evaluated, seeked and debugged through the same infrastructure."
 
 [[coverage]]
 row = "sequencing-and-cinematics"
 requirement = "Accessibility metadata"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "`AccessibilityMetadata` (camera motion intensity, rapid luminance change, shake, subtitles required, skippable) is declared and carried on the program, but no player setting attenuates presentation and no attenuation is reported. Re-enter with a reduced-motion case that attenuates camera motion and shake while the event times and outcomes are byte-for-byte unchanged."
 
 [[coverage]]
 row = "sequencing-and-cinematics"
 requirement = "Sequence diagnostics"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "Arbitration contributions with weights are reported (`unit.sequencing` dispatch cases) and the debug map attributes segments to authored tracks and sections, but there is no inspector of active sequences and no trace emission: src/sequencing emits nothing into the shared trace for start, stop, seek, section activation, preload miss, binding failure or clock correction. Re-enter with a trace test that plays, seeks, misses a preload and fails a binding, and reads each record back from the shared trace."
 
 [[coverage]]
 row = "sequencing-and-cinematics"
 requirement = "Sequence performance and testing"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "Headless evaluation tests, seek equivalence for the Evaluate adapter, and the million-key scale cases in `integration.sequencing_playback` exist. Missing: no allocation-per-frame assertion, no per-sequence/per-track cost report, no benchmark with many concurrent instances and thousands of active tracks, no determinism test across worker counts or chaos scheduling, no network late-join/clock-correction tests, and no slow-I/O preload test. Re-enter with a registered sequencing benchmark and those test families."
 
 [[coverage]]
 row = "sequencing-and-cinematics"
 requirement = "Forbidden sequencing patterns"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "Several patterns are already compile-time refusals with a diagnostic code (camera transform written, authoritative state written by a property track, skippable without outcomes, non-deterministic adapter), and `cy::sequencing` links only `cy::core`. The others — replicating interpolated values, seek by replay from zero, accumulated render-frame deltas, timeline branching and looping — have no check. Re-enter with a checker that flags each listed pattern, including a fixture proposal that adds general branching to the timeline language."
 
 # --- serialization-and-prefabs --------------------------------------------------------------------
@@ -7893,7 +7893,7 @@ note = "One more draw per tick in one stream leaves another stream's values unch
 [[coverage]]
 row = "simulation-and-determinism"
 requirement = "Random stream inspection"
-evidence = "exempt:m11e"
+evidence = "exempt:m12"
 note = "Draws are pure functions of seed, stream, tick, entity and sample index, and replay/divergence.h keeps the seed in the capture so draws can be recomputed, but the engine has no trace mode. Nothing reports, per draw, the stream, tick, entity, sample index and value on each side of a divergence. Re-enter with a development-build draw trace and a case where two runs diverge after a random decision and the report names the stream, tick, entity, index and both values, with the trace compiled out of Shipping."
 
 [[coverage]]
@@ -7954,19 +7954,19 @@ note = "This regression was found at M2's close. Two worlds that register the sa
 [[coverage]]
 row = "simulation-and-determinism"
 requirement = "Simulation diagnostics"
-evidence = "exempt:m11e"
+evidence = "exempt:m12"
 note = "runtime::TickStats reports per-phase duration, hash cost and frame-command and structural-change counts when a diagnostic clock is supplied, and 'a tick and every stage that runs leave a breadcrumb' traces stages. Random samples drawn, deterministic sort and reduction counts, snapshot capture cost and deterministic barriers are not reported. Re-enter with those counters and a case under a strict profile that requires the profiler to name the ordering requirement that serialised work and its cost."
 
 [[coverage]]
 row = "simulation-and-determinism"
 requirement = "Simulation performance and testing"
-evidence = "exempt:m11e"
+evidence = "exempt:m12"
 note = "Same-process and cross-process hash agreement (gate state-hash), chaos-modelled ordering (integration.determinism_scale) and cross-architecture digests (determinism.cross_leg) run in CI. m9:determinism-scale's own description says the strategy-scale determinism benchmark is unwritten: nothing runs 8 participants, 100 000 units and 5 000 groups under 1, 8 and 16 real workers with randomised stealing and compares final Lockstep hashes. Re-enter with that benchmark as a CI case reporting hash cost as a fraction of tick time."
 
 [[coverage]]
 row = "simulation-and-determinism"
 requirement = "Forbidden determinism patterns"
-evidence = "exempt:m11e"
+evidence = "exempt:m12"
 note = "Several items have mechanisms: exact rational ticks with a catch-up cap, counter-based streams, no worker identity in merge keys, the write firewall, schema-driven hashing, and refusal of CrossPlatform without deterministic math. The determinism lint that would make wall-clock, ambient-random and unordered-iteration uses checkable has no falsifiability proof, and frame-rate dependence and missing tie-break declarations have no check. Re-enter with an audit naming the check for each of the ten patterns and a fixture proving each one fires."
 
 # --- swift-scripting ------------------------------------------------------------------------------
@@ -8016,7 +8016,7 @@ note = "Behaviours hold handles rather than owning references (BehaviourModelTes
 [[coverage]]
 row = "swift-scripting"
 requirement = "Concurrency rules"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "`@GameActor` exists and ConcurrencyTests show isolated state reached through await and work resuming on the game actor. Missing: no ABI entry is asynchronous, so there is no `Assets.load` await that suspends on the asset thread and resumes on the simulation thread. Re-enter with an async asset entry and a case that awaits a load and observes its continuation on the simulation thread inside the game actor."
 
 [[coverage]]
@@ -8029,7 +8029,7 @@ note = "A real Swift module ticks ten times, is reloaded as a different library 
 [[coverage]]
 row = "swift-scripting"
 requirement = "Debugging and diagnostics"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "Thrown Swift errors are caught, logged with behaviour and callback, and disable the instance (BehaviourModelTests' testAThrowingCallbackDisablesTheInstance). Missing: a Swift trap still terminates the process, no Swift stack trace is attached to engine errors, the profiler does not attribute time to named Swift systems and behaviours, and LLDB debugging is not exercised. Re-enter with a trapping behaviour that is disabled with a Swift backtrace in the editor log, and per-behaviour profiler attribution."
 
 [[coverage]]
@@ -8041,7 +8041,7 @@ note = "Only the development configuration exists: game modules build as dynamic
 [[coverage]]
 row = "swift-scripting"
 requirement = "Other languages are not precluded"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "C modules already load through the same flat ABI (`integration.abi_reload`'s 'a module loads, registers its type, and its behaviours run'), and the Swift overlay is generated from the ABI description. Missing: no second-language binding is generated from the ABI description to show it is sufficient. Re-enter with a generated Rust (or C) binding produced from the ABI description alone that loads a module without engine changes."
 
 [[coverage]]
@@ -8348,7 +8348,7 @@ note = "`maintenance-deps-check` runs `tools/deps/selftest.py`, which requires `
 [[coverage]]
 row = "ui-system"
 requirement = "Engine-owned UI system"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "WHAT EXISTS: src/ui is engine code (store, layout, .cyss, interaction, flattening, budget, accessibility, and since issue #91 stages 4 and 5 the widget toolkit, its documents and its input bridge) and links no third-party UI toolkit. CY_UI removes it and its on-screen targets (cy::ui-text, cy::ui-render, cy::ui-console, cy::ui-toolkit, cy::ui-input); criterion m8b:feature-options-off builds the tree with CY_UI off. Two first-party consumers draw from one ElementStore, one flatten() and one pass: render.ui's '(f) a strategy game's HUD and the console over the scene, against its golden image', and render.rts_api_hud's '(a) the Swift HUD flattens to the C++ HUD's primitive stream, primitive for primitive'. WHAT IS MISSING: the third consumer of the replacing case, a world-space health bar, because there is no world-space document (issue #91 stage 3). REPLACING CASE: a console, a HUD and a world-space health bar drawn in one frame, with a case requiring all three to come from one ElementStore and one flatten() call."
 
 [[coverage]]
@@ -8382,7 +8382,7 @@ note = "C++ `Description`s are diffed into the retained tree by `reconcile()`. H
 [[coverage]]
 row = "ui-system"
 requirement = "Immediate-mode API"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "NOT BUILT. src/ui/README.md lists the immediate-mode API as absent. No immediate-mode entry point exists in src/ui/include/cy/ui/, and so there is nothing to emit into the shared primitive stream or to exclude from shipping. REPLACING CASE: an immediate-mode stats window whose primitives come out of the same `flatten()` batches as a retained panel, plus a Shipping configuration that builds without the immediate-mode sources while unit.ui's retained cases still pass."
 
 [[coverage]]
@@ -8472,13 +8472,13 @@ note = "A panel flagged as an opacity group with overlapping children, faded to 
 [[coverage]]
 row = "ui-system"
 requirement = "UI materials and effects"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "NOT BUILT. src/ui/README.md lists the UI materials and effects, and the render-target capture the budget's blur-behind rung needs, as not implemented. A primitive carries a material index that batching breaks on ('ui_paint: many elements produce few batches, and the break reason is named'). Signed-distance rounded rectangles and borders exist (src/ui/render/shaders/ui.slang, held by unit.ui_render's 'ui_render: a whole-pixel box lands byte for byte and nothing outside it is touched'), and images sample an atlas page. There is no custom UI material through the material system, no gradients or shadows, no blur-behind capture scheduled in the render graph, and no video or render-target content. REPLACING CASE: a frosted panel whose blur-behind adds a capture pass and its barrier to the compiled render graph, plus a custom UI material batched with another element sharing it."
 
 [[coverage]]
 row = "ui-system"
 requirement = "World-space and surface-space UI"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "NOT BUILT. src/ui/README.md lists world-space and surface-space UI as not implemented. Nothing publishes a UI document into the GPU scene as an instance producer, and there is no render-to-texture surface or ray-mapped input. The scene side is declared: unit.scene's 'a UI document attaches at one node and its elements are not entities' covers the host node, and the budget ladder has a WorldSpaceDetail rung. REPLACING CASE: a world-space health bar attached to an entity that follows it, is culled with the GPU scene and occluded by depth, plus a Surface document sampled by a material with a hit mapped back to an element."
 
 [[coverage]]
@@ -8504,7 +8504,7 @@ note = "THE INGREDIENTS EXIST, AND THE INSPECTOR DOES NOT. The store counts meas
 [[coverage]]
 row = "ui-system"
 requirement = "Forcing functions for the UI system"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "HALF-BUILT, and the requirement says to record the gap rather than assume it covered. The developer console ships on CyberUI (src/ui/console, cy::ui-console), held by unit.ui_console's 'ui_console: the scrollback is virtualised — rows stay fixed however much is printed' and drawn by render.ui. The toolkit's text field has caret movement, selection, undo and IME composition (unit.ui_toolkit's ui_text_edit cases), and the widget gallery is a settings-style interface drawn against golden images (render.ui_toolkit (d)). samples/16-menus is a settings and input rebinding interface on the toolkit — graphics, audio and controls tabs, rebinding through the input system with its profile saved and loaded, keyboard and gamepad navigation, modal flows — held by integration.menus_sample and smoke.menus_frames; it is a sample a game copies, not an engine feature it switches on. NOT BUILT: the console's input line still appends and deletes only (it is not a toolkit text field), autocompletion, the gameplay and network debuggers, the profiler overlays, a settings interface shipped as an engine feature, and the conformance suite (no docking layouts, property grids, graph canvas or timing thresholds run by a gate). REPLACING CASE: the shipped developer console on the toolkit's text field, and a conformance suite (virtualised tree of tens of thousands of rows, docking, property grid, text editing) with timing thresholds run by a gate."
 
 [[coverage]]
@@ -8528,7 +8528,7 @@ note = "Over MCP against the engine's own replies (src/editor_backend/tests/data
 [[coverage]]
 row = "virtual-texturing"
 requirement = "Residency models"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "`ResidencyModel` has the four models and `StreamedMip is a first-class model and is not virtual` pins their classification, but nothing outside the virtual-texturing module reads a texture's model. There is no single texture handle routed by model, and the material compiler does not pick a sampling path from it. Re-enter with a material sampling one handle under each model and a case where a model change recompiles the material with no authored edit."
 
 [[coverage]]
@@ -8548,7 +8548,7 @@ note = "The lookup returns the same answer under flat and sparse tables. `a smal
 [[coverage]]
 row = "virtual-texturing"
 requirement = "Tiles and borders"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "Border sizing is arithmetic only: `a border is sized for the filtering the sampling path may use` derives it from anisotropy and refuses a thin border. No tile is cooked with replicated neighbour texels, no case samples across a tile edge to show the absence of a seam, and tile size is a description field rather than a measured, recorded decision. Re-enter with a cooked-tile border fill, a device case that filters anisotropically across a tile boundary against an unpaged reference, and a recorded tile-size measurement."
 
 [[coverage]]
@@ -8582,49 +8582,49 @@ note = "A WorldCell prediction hint goes through the residency server and reques
 [[coverage]]
 row = "virtual-texturing"
 requirement = "Runtime producers"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "The `PageProducer` interface, its declared cost and production on a worker pool exist, and test producers are driven through them (`the residency schedule becomes tiles, production, and pages the sampler can find`, `a producer that fails releases its tile instead of publishing a page`). The engine registers no producer of its own: none for cooked disk tiles, terrain composition (terrain's MaterialPageCache is separate), decals, world state or procedural. Production writes CPU staging, not the render graph. Re-enter with an engine terrain producer rendering through the render graph, cached until invalidated."
 
 [[coverage]]
 row = "virtual-texturing"
 requirement = "Runtime page invalidation and persistence"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "Invalidation and persistence classes exist: `invalidation releases the affected tiles and never the mip tail` and `a runtime page declares how it persists, and a derived one is never saved`. No SaveGame page is ever written to the world persistence overlay as a delta over the cooked base, so the terraforming scenario has no mechanism. Re-enter with a produced page delta recorded through cy::world-persistence and a save/load case restoring it."
 
 [[coverage]]
 row = "virtual-texturing"
 requirement = "Texture semantics and mip generation"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "`mip_reduction_for` maps each semantic to a reduction (`the semantic decides the cache class and the mip reduction, in one place`). The importer averages colour in the right space and can preserve alpha coverage (unit.import `texture: alpha coverage is preserved when asked for`). Nothing generates normal-map mips as renormalised vectors or height mips by a declared reduction, so the normal scenario fails. Re-enter with semantic-driven mip generation and a case that mips a normal map and requires every texel of every level to be unit length."
 
 [[coverage]]
 row = "virtual-texturing"
 requirement = "Compression and page storage"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "No cooked virtual-texture page format exists. Pages are produced into CPU staging; nothing stores pages individually block-compressed and content-addressed, uploads them compressed, or keeps a path open for GPU decompression. Re-enter with a page cooker writing content-addressed BCn pages, a case where two assets sharing a page store it once, and an upload case that never decodes to uncompressed texels."
 
 [[coverage]]
 row = "virtual-texturing"
 requirement = "UDIM and multi-layer assets"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "The address carries a layer field, but no cooker combines UDIM tile sets into one address space, and no case makes one page request bring in every layer of a surface region. Re-enter with a UDIM cook of sixteen tiles into one virtual texture sampled by ordinary coordinates, and a multi-layer case where one request makes colour and normal resident together."
 
 [[coverage]]
 row = "virtual-texturing"
 requirement = "Virtual lightmaps"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "Lightmaps are baked and sampled as ordinary textures (src/rendering/lightmaps, src/rendering/lightmap_bake), and nothing registers a lightmap as a virtual texture. Re-enter with a lightmap atlas registered through VirtualTextureSystem with a lightmap semantic, and a case where a level larger than the cache keeps only visible pages resident with the mip tail covering the rest."
 
 [[coverage]]
 row = "virtual-texturing"
 requirement = "Sampling and derivatives"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "No analytic derivative reconstruction exists for virtual sampling under the visibility buffer, the material compiler does not choose between resident and virtual paths, and there is no mip/anisotropy visualisation. Re-enter with a resolve-pass case whose reconstructed mip selection matches the forward path within a declared tolerance, one authored expression compiling to both paths, and the mip-level debug view."
 
 [[coverage]]
 row = "virtual-texturing"
 requirement = "Virtual texture diagnostics"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "`VirtualTextureStats` counts samples, fallbacks, feedback, admissions, evictions, production and page-table batches. None of the listed visualisations, no per-pixel query and no churn metric exist, and no case explains a blurry surface by desired and resident mip with a reason. Re-enter with a pixel query reporting texture, page, resident page, age, source and priority, and a churn counter that a thrash case drives up."
 
 # --- visual-scripting -----------------------------------------------------------------------------
@@ -8642,7 +8642,7 @@ note = "A material authored as a cy::graph::Graph lowers into the material compi
 [[coverage]]
 row = "visual-scripting"
 requirement = "Graphs are an authoring language"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "integration.graph_compiler's 'graph_lowering: eight thousand instances over three shared programs, and teardown' shows one immutable program over many ScriptState instances with no VM per entity. No lowering produces an ECS system over archetype chunks, and per-instance state is a ScriptState register file rather than a generated component with a declared layout. Re-enter with a case that compiles one behaviour graph to a system iterating chunks for many entities and reads its state as a generated component."
 
 [[coverage]]
@@ -8662,7 +8662,7 @@ note = "Moving and tinting a node leaves semantic_digest() unchanged while a pro
 [[coverage]]
 row = "visual-scripting"
 requirement = "Events, not tick"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "lower_script.h compiles event-driven programs with suspension points, but nothing makes events the default idiom or requires a per-tick update to be declared: no node palette or authoring default distinguishes them and no case attributes per-tick cost. Re-enter with a case that a new gameplay graph has no tick entry unless declared, and that a declared tick is reported in the graph's cost attribution."
 
 [[coverage]]
@@ -8682,13 +8682,13 @@ note = "One ScriptProgram runs on the bytecode register machine and on compile_n
 [[coverage]]
 row = "visual-scripting"
 requirement = "Function and node metadata"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "NodeTypeDesc (cybergraph.h) declares plugin, version, required capabilities, determinism and a pure flag, which the audit uses. Purity is a boolean rather than pure / reads-world / writes-world / external / asynchronous, there is no thread-safety field, and no case shows the script compiler eliminating an unused pure call or refusing a call without metadata. Re-enter with a script lowering case that drops an unused pure call and rejects an unregistered function."
 
 [[coverage]]
 row = "visual-scripting"
 requirement = "Asynchronous graphs"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "Script suspension compiles to compact persisted slots (integration.graph_compiler's 'graph_script: one shared program, separate state, and a COMPACT suspension'). No case restores a suspended graph through a snapshot or rollback, and no case revalidates a weak entity reference on resume. Re-enter with a case that snapshots a graph waiting on an animation marker, rolls back and resumes, and one that resumes after its target entity is destroyed and sees an invalid reference."
 
 [[coverage]]
@@ -8701,7 +8701,7 @@ note = "A graph claiming determinism that holds a wall-clock node fails the audi
 [[coverage]]
 row = "visual-scripting"
 requirement = "Capabilities"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "unit.cybergraph's 'cybergraph_audit: a node needing a capability the graph lacks is named, with the capability' refuses a node outside the granted set. Loading does not re-verify: parse_capabilities in src/graph/src/text.cpp grants whatever capabilities the file declares, and there is no untrusted or mod capability ceiling. Re-enter with a case that loads a mod graph claiming FileSystem and requires the load to be refused."
 
 [[coverage]]
@@ -8714,7 +8714,7 @@ note = "Two property edits on different nodes merge with no conflict and both va
 [[coverage]]
 row = "visual-scripting"
 requirement = "Hot reload and state migration"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "Nothing in src/graph publishes a new program generation to live instances or migrates ScriptState across a recompile; lower_script.h only names hot reload as the bytecode backend's purpose. Re-enter with a case that recompiles a running graph and migrates instances under each declared policy, reporting a layout change it cannot migrate rather than resetting state."
 
 [[coverage]]
@@ -8727,43 +8727,43 @@ note = "A graph written with a plugin node is reopened without it: the node is o
 [[coverage]]
 row = "visual-scripting"
 requirement = "Graph debugging"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "The script, pose and behaviour lowerings each carry a DebugMap, and unit.cybergraph's 'cybergraph: the debug map answers 'which node is this program location?'' resolves a location to node and pin. There are no breakpoints, stepping, pin watches, execution history, predicted-versus-authoritative view or per-node profiling. Re-enter with a case that breaks on a node in a natively compiled graph and reads a pin value through the map."
 
 [[coverage]]
 row = "visual-scripting"
 requirement = "Compiler-grade diagnostics"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "Diagnostics carry node, pin, detail and related node and pin (unit.cybergraph's type-mismatch and cycle cases), but no diagnostic carries the path through the graph, the expected type is not asserted, and none of the required warnings (unreachable nodes, unused outputs, per-tick evaluation, unbounded loops, expensive hot-path calls) exists. Re-enter with a case whose type error reports node, pin, expected and received types and the path, plus one warning case per listed defect."
 
 [[coverage]]
 row = "visual-scripting"
 requirement = "Graph testing"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "No given-when-then graph test format or mocked-context runner exists; integration.graph_compiler drives compiled programs through a RecordingHost, which is the production execution path but not an authoring-level test facility. Re-enter with a case that runs an authored graph's given-when-then cases headlessly against a mocked entity, tags and events through compile_script and execute."
 
 [[coverage]]
 row = "visual-scripting"
 requirement = "Interoperability"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "Script programs emit AccessDecl records, but no case schedules a graph system beside native and Swift systems by declared access in one world, or swaps a graph behaviour for a handwritten one. samples/08-vertical-slice runs compiled graphs beside native systems without asserting scheduling. Re-enter with a scheduler case ordering graph, native and Swift systems purely by declared access."
 
 [[coverage]]
 row = "visual-scripting"
 requirement = "Graph performance"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "'graph_lowering: eight thousand instances over three shared programs, and teardown' shows shared programs over 8,000 instances, and m8b's slice measures 8,000 agents, but nothing runs a hundred thousand behaviour-bearing entities, compares against a handwritten system, or attributes cost per graph and node. Re-enter with a benchmark at 100,000 entities against an equivalent native system, reporting per-node cost."
 
 [[coverage]]
 row = "visual-scripting"
 requirement = "Forbidden visual scripting patterns"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "Some patterns are checked: m8b:slice-control flags a planted per-entity virtual tick, 'cybergraph: layout is a side table and is not in the semantic digest' covers layout, and 'cybergraph: a node whose plugin is missing is PRESERVED, not dropped' covers missing plugins. Nothing checks string lookup in execution, a per-frame default, or the editor owning execution. Re-enter with a check per remaining pattern that names this requirement."
 
 [[coverage]]
 row = "visual-scripting"
 requirement = "The shared graph IR is proven against every consumer before consumers are built on it"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "The validation is recorded in openspec/changes/archive/2026-09-11-implement-m8b-systems/design.md section 1: five of seven consumers needed an escape hatch, the premise was refuted, and the plan was restated as one front end with per-consumer lowerings. integration.graph_compiler's 'graph_anchor: the reference material reaches the measured IR digest' re-tests the material consumer. The record is prose; re-enter with a criterion that fails when a consumer in the table lacks a recorded expressibility verdict."
 
 [[coverage]]
@@ -8822,7 +8822,7 @@ note = "Over a real FieldRegistry and FieldStore, water publishes depth, water d
 [[coverage]]
 row = "water"
 requirement = "Underwater rendering"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "THE PARAMETERS EXIST, AND THE PASS DOES NOT. unit.water's 'two lakes look different underwater, because the parameters are the body's' and 'crossing the surface is a fraction, not a switch' hold `underwater_state()`: per-body absorption and scattering, and a submerged fraction for a camera straddling the surface. No frame uses them. render.world_water's note records that 'this world has no underwater camera and no underwater pass', and src/water/README.md assigns the fog, caustics and audio filtering to the systems that own them. Neither scenario is rendered. REPLACING CASE: a render-kind case with a camera submerged in two bodies of different absorption, requiring the frames to differ by the bodies' Beer-Lambert ratio, and a camera on the surface whose frame shows the boundary as a band rather than a full-screen switch."
 
 [[coverage]]
@@ -8869,7 +8869,7 @@ note = "THE SEAM EXISTS AND NO CASE CALLS IT. `WaterSystem::drive_ocean_from_win
 [[coverage]]
 row = "water"
 requirement = "Water authoring"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "NOT BUILT. The editor's specialised-editor interface names a Water domain for brushes (editor/crates/cy-editor-interface/src/specialised/mod.rs), but there is no ocean configuration panel, no lake or pool authoring by bounds and level, no river spline-network editor with per-section parameters, no waterfall placement, and no viewport visualisation of level, depth, flow, shoreline or foam sources. 'Editing a river shows its flow' has no subject. REPLACING CASE: an editor case that edits a river section's width through the authoring command and requires the regenerated flow field and shoreline overlay to change in the viewport capture."
 
 [[coverage]]
@@ -8985,7 +8985,7 @@ note = "The inspector breaks a position's rain rate into the storm's contributio
 [[coverage]]
 row = "weather-and-wind"
 requirement = "Time simulation tooling"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "The runtime half exists: integration.weather_ecosystem's 'ninety days in one call is ninety days in ninety calls' shows WeatherCells::advance and Ecosystem::advance reaching the same state bit for bit, so fast-forward is the runtime model. No editor command advances the environment, and nothing rematerialises PCG detail from the advanced state. Re-enter with an editor service case that advances a region ninety days, observes snow melt and vegetation recovery, and requires procedural generation to re-cook the region from the new fields."
 
 [[coverage]]
@@ -9008,7 +9008,7 @@ note = "The one-direction rule is structural: src/world/ sits in the `scene` lay
 [[coverage]]
 row = "world-partition-and-streaming"
 requirement = "The world asset is metadata, not content"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "No world asset type exists. `PartitionConfig::signature()` is documented as the value a world asset would record, and `CellBuilder` cooks cells in memory, but there is no index-only `WorldAsset` holding partition settings, layer definitions, the cell index and global entity references, and no authoring-chunk format. Re-enter with a case that moves one prop in a multi-chunk authored world and requires only that chunk's bytes to change while the world asset stays byte-identical and sized by cells and layers, not by entity count."
 
 [[coverage]]
@@ -9021,7 +9021,7 @@ note = "Exact round trip of a position a thousand kilometres out through the cel
 [[coverage]]
 row = "world-partition-and-streaming"
 requirement = "Partitioner interface"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "`Partitioner` is an abstract interface in partition.h and `HierarchicalGrid` is the default, with `uniform_grid_config` as a one-level hierarchy (`a uniform grid is a hierarchy of one level, and overlap enumeration is ordered`) and per-level assignment (`bounds decide the level and the cell, not the pivot`). No octree partitioner exists and no case drives streaming or cooking through a project-supplied partitioner. Re-enter with a test-local Partitioner subclass that WorldStreaming, CellBuilder and cell identity accept unchanged, plus an octree implementation."
 
 [[coverage]]
@@ -9186,13 +9186,13 @@ note = "A Statistical army is promoted to Full and demoted to Aggregate with its
 [[coverage]]
 row = "world-partition-and-streaming"
 requirement = "Subsystem integration contracts"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "Three of the eleven contracts have consumers of cell lifecycle: water (`a continental river is one body whose runtime data is segmented` in integration.water_streaming), foliage and environment fields, and terrain has a cell channel and footprint arithmetic only. Rendering GPU-scene publication, physics bulk registration, navigation tile residency, GI payload ingestion, audio, networking replication cells and AI tier changes consume no cell event. Re-enter when each listed subsystem consumes `CellEventQueue`, with one case that activates a cell and observes each consumer at its declared point."
 
 [[coverage]]
 row = "world-partition-and-streaming"
 requirement = "World cooking pipeline"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "`CellBuilder` is an in-memory cook of archetype blocks, references and cost. No pipeline resolves an authoring graph, applies variants, flattens hierarchy, partitions from authoring data, content-addresses results or cooks incrementally (src/world/README.md, `No cooker and no asset loading yet`). Re-enter with a world cook over the build graph and a case where one material edit recooks only dependent cells and a cell-size change repartitions with no authoring change."
 
 [[coverage]]
@@ -9211,7 +9211,7 @@ note = "`explain()` names the requiring sources, the leading source and the prio
 [[coverage]]
 row = "world-partition-and-streaming"
 requirement = "World gameplay API"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "Gameplay reaches the world only through the low-level `WorldStreaming`, `SourceRegistry` and `LayerTable` types, which expose cell identifiers. There is no small spawn/resolve/prefetch/layer interface, no C ABI entry and no Swift overlay with awaitable prefetch. Re-enter with that facade in the ABI and Swift, plus a case that awaits a prefetch around a teleport destination without naming a cell and resolves an unloaded reference to a defined unresolved result."
 
 # --- xr-support -----------------------------------------------------------------------------------

@@ -11,6 +11,24 @@
 # The planned path of each capability through the milestone ladder is in
 # capability-matrix.md; this file records what is actually true today.
 
+# --- M11.e's sweep: four Complete rows demoted to Working, each with part of it deferred -----------
+#
+#   gameplay-framework               complete -> working  back to M8.B. Spawning, network integration,
+#                                    behaviours compiling to systems and the forbidden patterns are
+#                                    deferred to M12, whose slice is the scenario the row's spec names.
+#   diagnostics-profiling-and-crash  complete -> working  back to M9. Profiler views, remote
+#                                    diagnostics, telemetry export and capture artefacts are
+#                                    deferred to M14.
+#   rendering-materials-and-shading  complete -> working  back to M3. Shading models are deferred to
+#                                    M14 with forward-clustered's dispatch and post-processing's SSS.
+#   virtual-texturing                complete -> working  back to M6. All ten open requirements are
+#                                    deferred to M14.
+#
+# A Complete row cannot carry a deferral (`just roadmap-one-zero check`), so each returns to the tier
+# and the change that last earned it. The closed ledgers that expected them Complete record the move:
+# `m10:demoted-rows-move-past-one-point-oh` and `m7:demoted-rows-move-past-one-point-oh`. The
+# deferrals are in docs/roadmap/deferrals.toml.
+
 # --- M11.d.5's tier: one row completed, the oldest unfinished one on the ladder -------------------
 #
 #   rhi-and-render-graph  working -> complete  M3 -> M11D5. 12 of 12 requirements map
@@ -433,8 +451,9 @@ capabilities:
     milestone: M8B
     change: implement-m8b-systems
   gameplay-framework:
-    tier: complete
-    milestone: M10
+    tier: working
+    milestone: M8B
+    change: implement-m8b-systems
     change: implement-m10-worlds
   gameplay-abilities-and-effects:
     tier: working
@@ -525,8 +544,9 @@ capabilities:
     milestone: M7
     change: implement-m7-fidelity
   virtual-texturing:
-    tier: complete
-    milestone: M7
+    tier: working
+    milestone: M6
+    change: implement-m6-scale
     change: implement-m7-fidelity
   virtual-shadows:
     tier: working
@@ -545,8 +565,9 @@ capabilities:
     milestone: M3
     change: implement-m3-first-light
   rendering-materials-and-shading:
-    tier: complete
-    milestone: M7
+    tier: working
+    milestone: M3
+    change: implement-m3-first-light
     change: implement-m7-fidelity
   material-compiler:
     tier: working
@@ -685,8 +706,9 @@ capabilities:
     milestone: M11D
     change: implement-m11d-desktop
   diagnostics-profiling-and-crash:
-    tier: complete
-    milestone: M10
+    tier: working
+    milestone: M9
+    change: implement-m9-integrity
     change: implement-m10-worlds
   thirdparty-dependencies:
     tier: seed

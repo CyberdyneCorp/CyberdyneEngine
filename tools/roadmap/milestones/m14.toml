@@ -1,0 +1,174 @@
+# M14 — Breadth: the exit criteria of the rung the feature breadth 1.0 ships without re-enters at.
+#
+# WHY THIS RUNG EXISTS. M11.e's sweep read every row `just roadmap-one-zero check` named — 67 rows and
+# 364 requirements — and the owner approved a build-or-defer triage of each, lean variant included.
+# What 1.0 needs is built at M11.e; what the RTS slice exercises re-enters at M12. The rest has no
+# consumer on either rung: M12 is scoped by what its slice exercises, and M13's proposal admits
+# Android, `ml-inference` and `xr-support` by name and refuses a fourth that does not argue for
+# itself. A deferral needs a rung to name, and pointing these at M13 would contradict M13's own
+# proposal. They name this one.
+#
+# THE RULE THAT KEEPS IT FROM BEING A COLLECTOR. Every row deferred here belongs to exactly one
+# consumer group of `openspec/changes/implement-m14-breadth/proposal.md` — editor and tooling,
+# rendering breadth, world-building, character and cinematics — and `every-deferral-has-one-consumer`
+# fails naming a row that belongs to none or to two. A row arrives here with the consumer that will
+# exercise it, or not at all.
+#
+# 1.0 STILL SHIPS FROM M11.e. Nothing in M11.e, M12 or M13 waits on anything here, and a criterion in
+# this file may not be cited as a reason for any of them to remain open.
+
+schema = 1
+id = "m14"
+name = "Breadth"
+
+artefact = "every row M11.e's sweep deferred to this rung, each either Complete or deferred again by a deliberate act that names a further re-entry, grouped by the consumer that exercises it"
+
+notes = [
+    "`just roadmap-milestone m14` is this recipe, so it cannot be one of the criteria it evaluates.",
+    "1.0 SHIPS FROM M11.e, M12 PROVES IT WITH A GAME, M13 CARRIES THE THREE CAPABILITIES NAMED THERE, AND THIS RUNG IS AFTER ALL THREE. No criterion in this file may be cited as a reason for an earlier rung to remain open.",
+    "A ROW ARRIVES ONLY WITH ITS CONSUMER. The proposal's consumer groups are the list `every-deferral-has-one-consumer` reads; a deferral re-entering here without a group is refused by name.",
+]
+
+[[criterion]]
+id = "the-deferrals-name-this-rung"
+describe = "m14 is on the ladder in all four places a re-entry point is checked against: `record.MILESTONES`, a `milestone-m14` gate in gates.toml, this ledger, and its change directory. Thirty-two deferrals name it; a rung present in some of those places and absent from others is a re-entry point that `one_zero.py` refuses and a ladder M8's split broke three times in one change"
+source = "tasks 0, delivery-roadmap (A deferral names a rung, not a date)"
+kind = "command"
+run = '''
+set -eo pipefail
+python3 - <<'CHECK'
+import pathlib, sys, tomllib
+sys.path.insert(0, "tools/roadmap")
+import record as record_module
+
+ladder = list(record_module.MILESTONES)
+if "m14" not in ladder:
+    print("m14 is not on the ladder in record.MILESTONES")
+    raise SystemExit(1)
+
+gates = tomllib.loads(pathlib.Path("tools/roadmap/gates.toml").read_text(encoding="utf-8"))
+gate = [g for g in gates["gate"] if g.get("milestone") == "m14"]
+if not gate:
+    print("no milestone-m14 gate in gates.toml")
+    raise SystemExit(1)
+
+ledger = pathlib.Path("tools/roadmap/milestones/m14.toml")
+change = pathlib.Path("openspec/changes/implement-m14-breadth")
+for path in (ledger, change):
+    if not path.exists():
+        print(f"missing attachment: {path}")
+        raise SystemExit(1)
+
+print(f"m14 present in all four: ladder position {ladder.index('m14')}, "
+      f"gate {gate[0]['state']}, ledger, change directory")
+CHECK
+'''
+ci_job = "milestone-m14"
+
+# THE MUTATION IS THE ABSENCE THE CRITERION EXISTS TO CATCH, as m13's is: the gate, the ledger and the
+# change directory all stay, and the rung is no longer on the ladder every reader walks.
+[criterion.falsifies]
+mutate = "delete-lines"
+target = "tools/roadmap/record.py"
+token = '    "m14",'
+note = "one line in the ladder tuple; the tree still imports, every other attachment is still there, and the rung is simply not on the ladder any more."
+
+[[criterion]]
+id = "every-deferral-has-one-consumer"
+describe = "every deferral in docs/roadmap/deferrals.toml that re-enters at m14 names a capability listed in exactly one consumer group of the change proposal, and every capability listed there is either deferred here or recorded Complete. THIS IS WHAT MAKES THE RUNG A RUNG RATHER THAN A COLLECTOR: M13's proposal refuses a fourth capability that does not argue for itself, and this rung's argument for each of its rows is the consumer that exercises it"
+source = "tasks 0.6, delivery-roadmap (Breadth deferred past 1.0 re-enters by consumer)"
+kind = "command"
+run = '''
+set -eo pipefail
+python3 - <<'CHECK'
+import pathlib, re, sys, tomllib
+sys.path.insert(0, "tools/roadmap")
+import record as record_module
+
+proposal = pathlib.Path("openspec/changes/implement-m14-breadth/proposal.md").read_text(encoding="utf-8")
+if "## Consumers" not in proposal:
+    print("the proposal has no Consumers section")
+    raise SystemExit(1)
+section = proposal.split("## Consumers", 1)[1].split("\n## ", 1)[0]
+groups = {}
+current = None
+for line in section.splitlines():
+    if line.startswith("### "):
+        current = line[4:].strip()
+        continue
+    listed = re.match(r"- \*\*`([a-z0-9-]+)`\*\*", line)
+    if listed and current:
+        groups.setdefault(listed.group(1), []).append(current)
+
+register = tomllib.loads(pathlib.Path("docs/roadmap/deferrals.toml").read_text(encoding="utf-8"))
+deferred = sorted(entry["capability"] for entry in register.get("deferral", [])
+                  if str(entry.get("reenters_at", "")).strip().lower() == "m14")
+complete = {entry.capability for entry in record_module.load() if entry.tier == "complete"}
+problems = []
+if not deferred:
+    problems.append("no deferral re-enters at m14")
+for capability in deferred:
+    homes = groups.get(capability, [])
+    if len(homes) != 1:
+        problems.append(f"`{capability}` is deferred to m14 and listed under {len(homes)} consumer "
+                        f"group(s){': ' + ', '.join(homes) if homes else ''}")
+for capability in sorted(set(groups) - set(deferred) - complete):
+    problems.append(f"`{capability}` is listed under {groups[capability][0]} and is neither "
+                    "deferred to m14 nor Complete")
+for problem in problems:
+    print(f"  {problem}")
+print(f"{len(deferred)} deferral(s) re-enter at m14 across {len(set(g for h in groups.values() for g in h))} "
+      f"consumer group(s); {len(problems)} problem(s)")
+sys.exit(1 if problems else 0)
+CHECK
+'''
+ci_job = "milestone-m14"
+
+# A ROW WITH NO CONSUMER is the shape the criterion refuses: deleting one capability's line from the
+# proposal leaves its deferral naming this rung and no group that exercises it.
+[criterion.falsifies]
+mutate = "delete-lines"
+target = "openspec/changes/implement-m14-breadth/proposal.md"
+token = "- **`sequencing-and-cinematics`**"
+note = "the row's deferral still re-enters at m14 and no consumer group names it, which is a collector's entry and exactly what this criterion refuses."
+
+[[criterion]]
+id = "roadmap-tiers"
+describe = "the status record is at this rung's exit tiers: every row M11.e's sweep deferred here at Complete. IT FAILS UNTIL THE RUNG'S WORK WRITES THEM AND IT IS MEANT TO. A row deferred again by a change that argues for it leaves this table with that change named beside it, not lowered in silence"
+source = "tasks 1-4, delivery-roadmap"
+kind = "tiers"
+ci_job = "milestone-m14"
+
+[criterion.expect_tiers]
+animation-and-skinning = "complete"
+asset-import-pipeline = "complete"
+audio = "complete"
+build-and-packaging = "complete"
+build-system-and-platforms = "complete"
+diagnostics-profiling-and-crash = "complete"
+editor-architecture = "complete"
+editor-ui-ux = "complete"
+editor-viewport-and-gizmos = "complete"
+editor-visual-language = "complete"
+environment-fields = "complete"
+foliage = "complete"
+live-editing = "complete"
+procedural-content-generation = "complete"
+rendering-2d = "complete"
+rendering-architecture = "complete"
+rendering-forward-clustered = "complete"
+rendering-global-illumination = "complete"
+rendering-lighting-and-shadows = "complete"
+rendering-materials-and-shading = "complete"
+rendering-post-processing = "complete"
+save-and-persistence = "complete"
+sequencing-and-cinematics = "complete"
+swift-scripting = "complete"
+ui-system = "complete"
+vfx-system = "complete"
+virtual-shadows = "complete"
+virtual-texturing = "complete"
+visual-scripting = "complete"
+water = "complete"
+weather-and-wind = "complete"
+world-partition-and-streaming = "complete"

@@ -729,6 +729,12 @@ of this page should carry forward: none of the thirteen renderer modules M7 adde
 frame by anything but a test or `samples/07-fidelity`, and neither is M3's `cy_rendering_forward`.
 That is what M8.a will trip over.*
 
+**Demoted at M11.e's sweep.** `rendering-materials-and-shading` and `virtual-texturing` were
+recorded Complete here and are Working again: the sweep deferred the shading models and every open
+virtual-texturing requirement to **M14**, and a Complete row cannot carry a deferral. Their Complete
+cells moved to M14 with them, and `m7:demoted-rows-move-past-one-point-oh` holds both halves of the
+move.
+
 ---
 
 ## M8.a — Authorable
@@ -1290,6 +1296,13 @@ non-zero if it does not) and **not** for the field half: weather's `wetness` and
 declared persistent and nothing encodes them. The artefact also has **no rivers** and **no
 streaming**, both on its own README's face.
 
+**Demoted at M11.e's sweep.** `gameplay-framework` and `diagnostics-profiling-and-crash` were
+recorded Complete here and are Working again: the sweep deferred spawning, network integration,
+behaviours compiling to systems and the forbidden patterns of the first to **M12**, whose slice is
+that row's own scenario, and profiler views, remote diagnostics, telemetry export and capture
+artefacts of the second to **M14**. `m10:demoted-rows-move-past-one-point-oh` holds every half of
+the move.
+
 ---
 
 ## Reach — the 1.0 gate, and why M11 is six rungs
@@ -1331,8 +1344,9 @@ evaluate on any machine it owns.
 | **M11.d** · Desktop | 9 | 117 | `samples/11-ship` on desktop, and a native platform backend |
 | **M11.d.5** · Backends | 1 | 12 | one scene, three backends, the same picture |
 | **M11.e** · Ship | 16 | 266 | `samples/11-ship` on every target, and the 1.0 record (twelve of its rows moved here from M11.c) |
-| **M12** · The Game | 0 | 0 | a vertical slice that proves the engine by using it |
+| **M12** · The Game | 8 | 189 | a vertical slice that proves the engine by using it, and the eight rows M11.e's sweep deferred to it |
 | **M13** · After 1.0 | 2 | 17 | Android, `ml-inference` and `xr-support`, each deferred by decision |
+| **M14** · Breadth | 32 | 595 | the breadth 1.0 ships without, deferred at M11.e's sweep and grouped by consumer |
 
 **M11.d.5 was not in the split; M11.d's spike produced it.** That rung was written carrying Metal
 and D3D12, and the spike established what the plan had assumed: this project works on a Linux host
@@ -1407,6 +1421,14 @@ either closed or still red with its reason.
 before scoping the other two.** If a GPU field sampler does not recover that band, the 122 ms figure
 is not a shader problem and every estimate in this rung is wrong.
 
+**Deferred past 1.0 at M11.e's sweep.** Eleven of the twelve rows planned Complete here never
+reached it, and the approved triage deferred part or all of each: `networking-and-replication`,
+`replay-and-rollback` and `simulation-and-determinism` re-enter at **M12**, whose slice exercises
+them; `audio`, `environment-fields`, `foliage`, `procedural-content-generation`,
+`save-and-persistence`, `water`, `weather-and-wind` and `world-partition-and-streaming` re-enter at
+**M14**. Each carries a deferral in [the register](roadmap/deferrals.toml) naming what is unmet,
+why, and what brings it back, and the matrix carries its Complete cell at that rung.
+
 ---
 
 ## M11.b — Authoring
@@ -1480,6 +1502,15 @@ it — `m11b:ml-inference-or-a-deferral` — allows the row to be *exercised by 
 recorded as a deferral with a re-entry point, and M11.b produced neither. It is now a declared gap
 closing at **M13**, which is the rung that exists so a deferral has somewhere to point, and the
 matrix carries its Complete cell there.
+
+**Deferred past 1.0 at M11.e's sweep.** Fifteen of the rows planned Complete here never reached it,
+and the approved triage deferred part or all of each: `ai-system`, `gameplay-abilities-and-effects`
+and `navigation` re-enter at **M12**, whose slice exercises them; `animation-and-skinning`,
+`asset-import-pipeline`, `editor-architecture`, `editor-ui-ux`, `editor-viewport-and-gizmos`,
+`editor-visual-language`, `live-editing`, `rendering-2d`, `sequencing-and-cinematics`,
+`swift-scripting`, `ui-system` and `visual-scripting` re-enter at **M14**. Each carries a deferral
+in [the register](roadmap/deferrals.toml) naming what is unmet, why, and what brings it back, and
+the matrix carries its Complete cell at that rung.
 
 ---
 
@@ -1779,6 +1810,16 @@ lifecycle events, a parallel crowd step (two requirements), field-to-cost mappin
 channels and behaviour callbacks, and a bridge that drives `CharacterBody`. Both rows stay Working
 until those seven have cases.
 
+**Deferred past 1.0 at M11.e's sweep.** The sweep builds what 1.0 needs and defers the rest of ten
+rows this rung planned Complete: `virtual-geometry` re-enters at **M12**, whose slice exercises
+them; `build-and-packaging`, `build-system-and-platforms`, `rendering-architecture`,
+`rendering-forward-clustered`, `rendering-global-illumination`, `rendering-lighting-and-shadows`,
+`rendering-post-processing`, `vfx-system` and `virtual-shadows` re-enter at **M14**. Each carries a
+deferral in [the register](roadmap/deferrals.toml) naming what is unmet, why, and what brings it
+back, and the matrix carries its Complete cell at that rung. Its `roadmap-tiers` no longer expects
+those ten, names the deferrals beside the table, and expects the three rows whose every requirement
+maps — `project-and-plugins`, `terrain` and `text-and-fonts` — instead.
+
 ---
 
 ## M12 — The Game
@@ -1850,6 +1891,41 @@ the ladder and absent from others is exactly the failure M8's split produced thr
 change.
 
 **Change**: [`implement-m13-after-one-point-oh`](../openspec/changes/implement-m13-after-one-point-oh/proposal.md)
+
+---
+
+## M14 — Breadth
+
+*The feature breadth 1.0 ships without, re-entering by consumer.*
+
+**Entry**: M13 green. **1.0 ships from M11.e, M12 proves it with a game, M13 carries the three
+capabilities named there, and this rung is after all three.** No criterion here may be cited as a
+reason for an earlier rung to remain open.
+
+**Why this rung exists.** M11.e's sweep read every row `just roadmap-one-zero check` named — 67
+rows and 364 requirements — and the owner approved a build-or-defer triage of each. What 1.0 needs
+is built at M11.e; what the RTS slice exercises re-enters at M12. Thirty-two rows' remaining
+requirements have no consumer on either rung: M12 is scoped by what its slice exercises, and M13
+admits Android, `ml-inference` and `xr-support` by name and refuses a fourth that does not argue
+for itself. A deferral needs a rung to name, so they name this one.
+
+| Consumer | Rows |
+|---|---|
+| **Editor and tooling** | `editor-architecture`, `editor-ui-ux`, `editor-viewport-and-gizmos`, `editor-visual-language`, `live-editing`, `visual-scripting`, `vfx-system`, `build-and-packaging`, `build-system-and-platforms`, `swift-scripting`, `diagnostics-profiling-and-crash` |
+| **Rendering breadth** | `rendering-architecture`, `rendering-forward-clustered`, `rendering-lighting-and-shadows`, `rendering-materials-and-shading`, `rendering-post-processing`, `rendering-global-illumination`, `rendering-2d`, `virtual-shadows`, `virtual-texturing`, `ui-system`, `asset-import-pipeline` |
+| **World-building** | `world-partition-and-streaming`, `procedural-content-generation`, `foliage`, `water`, `weather-and-wind`, `environment-fields`, `save-and-persistence`, `audio` |
+| **Character and cinematics** | `animation-and-skinning`, `sequencing-and-cinematics` |
+
+**What this rung is not.** It is not a collector. Every row deferred here belongs to exactly one
+consumer group of its change proposal, and `m14:every-deferral-has-one-consumer` fails naming a row
+that belongs to none or to two. A row arrives with the consumer that will exercise it, or not at all.
+
+**And the ladder's end is checked rather than assumed.** M14 carries
+`tools/roadmap/milestones/m14.toml`, `milestone-m14` in `gates.toml`, its floor, and
+`openspec/changes/implement-m14-breadth/`, which `m11e:ladder-ends-here` and
+`m14:the-deferrals-name-this-rung` both read.
+
+**Change**: [`implement-m14-breadth`](../openspec/changes/implement-m14-breadth/proposal.md)
 
 ---
 
