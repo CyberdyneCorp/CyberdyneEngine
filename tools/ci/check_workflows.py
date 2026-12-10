@@ -441,6 +441,47 @@ def gate_jobs_are_live(root: pathlib.Path, workflows: list[pathlib.Path]) -> lis
     return problems
 
 
+def permanent_gates_run_on_every_pull_request(root: pathlib.Path,
+                                               workflows: list[pathlib.Path]) -> list[str]:
+    """Every job holding a permanent gate's command runs on EVERY pull request.
+
+    `gate_jobs_are_live` asks whether some trigger schedules the job; a `pull_request` trigger with a
+    `paths` filter schedules it too, on some pull requests. That is how the iOS leg stayed green on a
+    change to src/ that broke the iOS build: mobile.yml ran only when an iOS path changed. A
+    permanent gate is a merge gate, so a filter that lets a pull request skip it is refused here.
+    """
+    declaration = root / "tools" / "roadmap" / "gates.toml"
+    gates = (tomllib.loads(declaration.read_text(encoding="utf-8")).get("gate", [])
+             if declaration.exists() else [])
+    permanent = {run.strip() for gate in gates if gate.get("class") == "permanent"
+                 for run in gate.get("runs", [])}
+    problems: list[str] = []
+    for path in workflows:
+        holders: dict[str, str] = {}
+        for command in commands_in(path):
+            for segment in SEPARATORS.split(command.text):
+                if segment.strip() in permanent:
+                    holders.setdefault(command.job, segment.strip())
+        if not holders:
+            continue
+        triggers = cross_leg_audit.parse_workflow(path.read_text(encoding="utf-8")).get("on", {})
+        names = triggers if isinstance(triggers, dict) else cross_leg_audit._as_list(triggers)
+        pull_request = triggers.get("pull_request") if isinstance(triggers, dict) else None
+        filters = sorted(key for key in ("paths", "paths-ignore", "branches", "branches-ignore")
+                         if isinstance(pull_request, dict) and key in pull_request)
+        for job, gate_command in sorted(holders.items()):
+            if "pull_request" not in names:
+                problems.append(f"{path.name}: job '{job}' runs the permanent gate "
+                                f"`{gate_command}` and the workflow has no pull_request trigger, "
+                                "so a change merges without it")
+            elif filters:
+                problems.append(f"{path.name}: job '{job}' runs the permanent gate "
+                                f"`{gate_command}` and the pull_request trigger is filtered by "
+                                f"{', '.join(filters)}, so a pull request outside the filter "
+                                "merges without it")
+    return problems
+
+
 # The recipes that will not run without the pinned LLVM tooling, and so may not appear in a job that
 # has not installed it. `env-doctor` is here because it requires the pin rather than merely using it.
 NEEDS_PINNED_LLVM = ("just env-doctor", "just quality-format-check", "just quality-lint")
@@ -547,6 +588,9 @@ X86_LINUX_RUNNER = re.compile(r"ubuntu-24\.04(?!-arm)")
 BUILDS_THE_TREE = re.compile(
     r"\bjust (?:build-engine|run-|roadmap-milestone|test-(?!determinism --compare-legs))"
 )
+# A cross build for ARM64 Linux builds no Swift: its toolchain file makes the Swift probe decline,
+# because SwiftPM on this runner builds for the host (cmake/toolchains/linux-aarch64.cmake).
+CROSS_BUILD = re.compile(r"--platform[ =]linux-arm64\b")
 
 
 def swift_pinned_version(root: pathlib.Path) -> str | None:
@@ -586,7 +630,8 @@ def swift_drift(root: pathlib.Path, workflows: list[pathlib.Path]) -> list[str]:
     for path in workflows:
         for job, (line, body) in _job_blocks(path).items():
             # Comments are skipped: the prose above the next job sits in this job's block.
-            text = "\n".join(entry for entry in body if not entry.lstrip().startswith("#"))
+            text = "\n".join(entry for entry in body if not entry.lstrip().startswith("#")
+                             and not CROSS_BUILD.search(entry))
             for entry in body:
                 version = SWIFT_VERSION_KEY.match(entry)
                 if version and version.group("version") != pin:
@@ -1378,6 +1423,26 @@ def selftest(root: pathlib.Path) -> int:
                   "about the configuration and not about this file")
 
 
+        # A PERMANENT GATE RUNS ON EVERY PULL REQUEST: mobile.yml's paths filter, restored, and a
+        # workflow with no pull_request trigger at all must be refused; an unfiltered one must not.
+        every_pr_cases = (
+            ("on:\n  push:\n  pull_request:\n    paths:\n      - platform/ios/**\n", True,
+             "a permanent gate behind a pull_request paths filter"),
+            ("on:\n  push:\n", True, "a permanent gate in a workflow no pull request triggers"),
+            ("on:\n  push:\n  pull_request:\n", False,
+             "a permanent gate on an unfiltered pull_request trigger"),
+        )
+        for triggers, refused, description in every_pr_cases:
+            scratch.write_text(f"{triggers}\njobs:\n  gate:\n    runs-on: ubuntu-24.04\n"
+                               f"    steps:\n      - run: {gate}\n", encoding="utf-8")
+            found = permanent_gates_run_on_every_pull_request(root, [scratch])
+            if bool(found) == refused:
+                print(f"ok   {'rejected' if refused else 'accepted'}: {description}")
+            else:
+                failed += 1
+                print(f"fail {description} was {'accepted' if refused else 'rejected'}: "
+                      f"{found or ['nothing']}", file=sys.stderr)
+
         # --- THE BUILD-TREE HAND-OFF'S OWN NEGATIVE FIXTURES ---------------------------------------
         #
         # THE DEFECT, RESTORED in each of its shapes: a build job that hands nothing on, a test job
@@ -1735,6 +1800,7 @@ def main() -> int:
 
     uncovered = gate_coverage(root, workflows)
     dead = gate_jobs_are_live(root, workflows)
+    dead += permanent_gates_run_on_every_pull_request(root, workflows)
     drift = pin_drift(root, workflows)
     spec_drift = openspec_drift(root, workflows)
     swift = swift_drift(root, workflows)

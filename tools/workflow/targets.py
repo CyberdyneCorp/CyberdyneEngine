@@ -69,6 +69,8 @@ class Target:
     state: str
     owner: str
     requires: str
+    toolchain: str = ""
+    no_editor: str = ""
 
 
 def host_platform() -> str:
@@ -104,6 +106,8 @@ def load(path: Path = TABLE) -> list[Target]:
             state=entry["state"],
             owner=entry["owner"],
             requires=entry["requires"],
+            toolchain=entry.get("toolchain", ""),
+            no_editor=entry.get("no_editor", ""),
         )
         if target.state not in STATES:
             raise ValueError(f"{target.id}: state '{target.state}' is not one of {STATES}")
@@ -116,12 +120,28 @@ def load(path: Path = TABLE) -> list[Target]:
                 f"{target.id}: owner '{target.owner}' is not a rung on the ladder {rungs}. "
                 "A refusal that names a milestone that does not exist is worse than no refusal."
             )
+        if target.toolchain and not (REPOSITORY / target.toolchain).is_file():
+            raise ValueError(f"{target.id}: toolchain '{target.toolchain}' does not exist")
         if target.state == "buildable" and not target.hosts:
             raise ValueError(f"{target.id}: buildable on no host is not buildable")
         targets.append(target)
     if not targets:
         raise ValueError(f"{path} declares no targets; nothing could be resolved against it")
     return targets
+
+
+def editor(name: str, host: str, targets: list[Target], out=sys.stderr) -> int:
+    """Whether the editor builds for this target: 0, or a refusal naming why, BEFORE Cargo runs.
+
+    The editor is a native desktop application built by Cargo for the host; a target whose engine
+    build is real but whose editor is not (a cross-compiled or a mobile target) says so here rather
+    than leaving a partial artefact for someone to find.
+    """
+    found = next((target for target in targets if target.id == name), None)
+    if found is not None and found.no_editor:
+        print(f"the editor does not build for '{found.id}': {found.no_editor}", file=out)
+        return 2
+    return resolve(name, host, targets, out=out)[1]
 
 
 def verdict(target: Target, host: str) -> str:
@@ -197,6 +217,7 @@ def selftest() -> int:
         ("a port every host builds", "stub", 0, ""),
         ("a target that needs another host", "macos", 2, "macOS SDK is not redistributable"),
         ("a target nobody has written", "android", 2, "Android NDK"),
+        ("a cross-compiled target this host builds", "linux-arm64", 0, ""),
         ("iOS needs its supported host", "ios", 2, "Xcode 27"),
         ("a misspelling", "macoss", 3, "there is no target"),
         ("an empty request is the host", "", 0, ""),
@@ -225,7 +246,25 @@ def selftest() -> int:
     else:
         print("    ok       the three refusals say three different things")
 
+    # The editor's half of the same table: the engine builds these, the editor does not.
+    editor_cases = (("linux", 0, ""), ("stub", 0, ""), ("linux-arm64", 2, "natively"),
+                    ("ios", 2, "not a target of the editor"))
+    for requested, expected, phrase in editor_cases:
+        buffer = io.StringIO()
+        status = editor(requested, host, targets, out=buffer)
+        if status != expected or phrase not in buffer.getvalue():
+            failures.append(f"the editor for '{requested}' exited {status}, expected {expected} "
+                            f"saying {phrase!r}\n{buffer.getvalue()}")
+        else:
+            print(f"    ok       the editor for '{requested}' is {'built' if not expected else 'refused'}")
+
     # A table that declared an owner off the end of the ladder must be refused at load.
+    cross = [target.id for target in targets if target.toolchain]
+    if "linux-arm64" not in cross or any(t.toolchain for t in targets if t.id == "linux"):
+        failures.append(f"only linux-arm64 should name a toolchain file, not {cross}")
+    else:
+        print("    ok       the cross-compiled target names its toolchain file, the native one none")
+
     import tempfile
 
     with tempfile.NamedTemporaryFile("w", suffix=".toml", delete=False) as handle:
@@ -243,13 +282,13 @@ def selftest() -> int:
     if failures:
         print("\ntargets selftest: " + "\n  ".join(failures), file=sys.stderr)
         return 1
-    print(f"\ntargets selftest: {len(cases) + 2} cases passed")
+    print(f"\ntargets selftest: {len(cases) + len(editor_cases) + 3} cases passed")
     return 0
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("command", choices=("list", "resolve", "selftest"))
+    parser.add_argument("command", choices=("list", "resolve", "toolchain", "editor", "selftest"))
     parser.add_argument("name", nargs="?", default="")
     parser.add_argument("--host", default=None, help="override the detected host, for the selftest")
     arguments = parser.parse_args()
@@ -264,6 +303,18 @@ def main() -> int:
     if arguments.command == "list":
         print(render(targets, host))
         return 0
+
+    if arguments.command == "toolchain":
+        found = next((target for target in targets if target.id == arguments.name), None)
+        if found is None:
+            print(f"there is no target '{arguments.name}'.", file=sys.stderr)
+            return 3
+        if found.toolchain:
+            print(REPOSITORY / found.toolchain)
+        return 0
+
+    if arguments.command == "editor":
+        return editor(arguments.name, host, targets)
 
     resolved, status = resolve(arguments.name, host, targets)
     if resolved is not None:

@@ -533,6 +533,43 @@ jobs:
           compression-level: 0
           if-no-files-found: error
 
+  # --- ARM64 Linux, cross-compiled from an x86-64 host --------------------------------------------
+  #
+  # `build-system-and-platforms`, Cross-compilation and toolchains: "WHEN a toolchain file for ARM64
+  # Linux is supplied THEN the engine SHALL cross-compile from an x86-64 host without source changes."
+  # The `linux-arm64` leg of `build` is a NATIVE ARM64 runner, so it proves the engine builds on
+  # ARM64 and nothing about a host and target that differ. This job builds the Profile
+  # configuration on an x86-64 runner through cmake/toolchains/linux-aarch64.cmake and runs the
+  # unit suites it produced under qemu user-mode emulation (the toolchain's
+  # CMAKE_CROSSCOMPILING_EMULATOR), so an ARM64 binary that does not work fails here too. Profile
+  # rather than Shipping: the code is the same optimised, assertion-free code, and Shipping's
+  # link-time optimisation turns each of ~400 test links into a whole-program optimisation, which
+  # a four-core runner cannot afford on every pull request.
+  # cmake/toolchains/README.md documents the same procedure for a developer machine.
+  cross-linux-arm64:
+    name: cross-compile linux-arm64 from x86-64
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v5
+      - uses: extractions/setup-just@v4
+      - name: Free the runner's disk of the SDKs the image preinstalls
+        run: just ci-free-disk
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Install the ARM64 cross compiler, qemu and the arm64 window-system headers
+        run: just ci-cross-install linux-arm64
+      # The third-party trees only, as for `build`: the key carries no commit.
+      - uses: actions/cache@v5
+        with:
+          path: build/profile-linux-arm64
+          key: cy-cross-linux-arm64-${{ hashFiles('deps/manifest.toml', 'cmake/**', 'CMakeLists.txt') }}
+          restore-keys: |
+            cy-cross-linux-arm64-
+      - name: Cross-compile the Profile build and run its unit suites under emulation
+        run: just test-unit --profile profile --platform linux-arm64
+
   # --- The concurrency suites under a data-race detector, and the job system's throughput ---------
   #
   # Task 3.2.12. `core-jobs-and-concurrency` lists "a data-race detector integration (TSan)" among

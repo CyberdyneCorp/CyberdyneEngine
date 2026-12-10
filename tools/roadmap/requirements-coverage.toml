@@ -4433,8 +4433,8 @@ note = "The criterion reads every commit that touched the native and stub ports 
 [[coverage]]
 row = "build-system-and-platforms"
 requirement = "Cross-compilation and toolchains"
-evidence = "exempt:m11e"
-note = "cmake/toolchains/ holds only iOS device and simulator toolchain files, and since M11.e's spike those are a cross-compiling CI build: .github/workflows/mobile.yml builds the empty project for the iOS device and simulator from a hosted macOS runner and verifies every Mach-O slice's platform. That is a different target from the host, but not the scenario this requirement names: there is no ARM64 Linux toolchain file, and linux-arm64 in CI is a native ARM64 runner. Re-enter with a documented ARM64 Linux toolchain file and a CI or matrix leg that cross-compiles from x86-64 without source changes."
+evidence = "gate:cross-compile"
+note = "The `cross-linux-arm64` job (.github/workflows/ci.yml) runs the gate's `just test-unit --profile profile --platform linux-arm64` on an x86-64 Ubuntu runner: `just/targets.toml` names cmake/toolchains/linux-aarch64.cmake for the `linux-arm64` target, `build-engine` configures the Profile build with it into build/profile-linux-arm64, and ctest runs every unit suite it produced under qemu user-mode emulation, so an ARM64 build that compiles but does not run fails too. No source file differs from a native build. cmake/toolchains/README.md documents a toolchain per target — linux-aarch64, ios-device, ios-simulator, and the native desktops, which have none — and the `mobile` gate (.github/workflows/mobile.yml) cross-compiles and launches the iOS target on every pull request, which `tools/ci/check_workflows.py` keeps true by refusing a permanent gate behind a filtered pull_request trigger. evidence/falsification.txt of `complete-build-system-and-platforms` records the toolchain mutations that turn the gate red."
 
 [[coverage]]
 row = "build-system-and-platforms"
@@ -4451,8 +4451,8 @@ note = "CI builds and tests linux-x86_64, linux-arm64, macos-arm64 and windows-x
 [[coverage]]
 row = "build-system-and-platforms"
 requirement = "Rust toolchain integration"
-evidence = "exempt:m11e"
-note = "rust-toolchain.toml pins the toolchain, Cargo builds the editor workspace, and `m11a:build-system-at-working` requires the CMake, Cargo and Slang profile columns to agree. Missing: no case shows env-doctor reporting a mismatched rustc with the required version and correction, and none builds the editor against a prebuilt engine library without rebuilding the engine. Re-enter with an env-doctor fixture that fakes a mismatched rustc and an editor-only build test against an existing library."
+evidence = "gate:rust-toolchain"
+note = "rust-toolchain.toml pins the toolchain and deps/host-tools.toml declares the same pin; `just env-doctor` now probes rustc against it, and `tools/ci/test_env_doctor.py` fakes a rustc 1.80.0 and requires the diagnosis to name the pinned 1.95.0 and the rustup correction (scenario: a version mismatch is diagnosed, not raw). Cargo owns the workspace and the editor reaches the engine at run time, so `tools/ci/test_editor_isolation.py`, run by `build-editor-check` on three platforms, changes only editor code, rebuilds the editor with cmake and ninja replaced by failing shims, and requires an existing engine tree's Ninja log and libraries untouched (scenario: editor iteration does not rebuild the engine). The profile mapping is `m11a:build-system-at-working` and `tests/profiles.rs` (scenario: profiles map across toolchains). Editor targets are declared in the engine's table: `just/targets.toml` gives a `no_editor` reason for each target the editor does not build for (linux-arm64, ios, android), `just build-editor --platform <id>` refuses one with that reason before Cargo runs, and `just env-targets --selftest` (the quality job) requires the refusals. evidence/falsification.txt of `complete-build-system-and-platforms` records r01 (env-doctor stops probing toolchains), e01 (the editor build calls cmake) and e02 (the cross target loses its editor refusal) killed."
 
 # --- camera-system --------------------------------------------------------------------------------
 #

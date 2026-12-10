@@ -300,8 +300,9 @@ just package-ios-test         # boot an iPhone simulator, install, launch headle
 Each archive is unpacked again and verified. The bundle must be where the target installs it.
 `Info.plist` must describe an application. The named executable must be in the bundle, and every
 Mach-O slice must be arm64, iOS 17 or newer, and built for the requested platform. The workflow
-runs on every push to `main`, on `workflow_dispatch`, and on pull requests that change the iOS
-port, its samples, the packager or the workflow. It uploads the archives and their JSON reports as
+runs on every push to `main`, on `workflow_dispatch`, and on every pull request: a change to
+shared engine code can break the iOS build, so it must fail before merge (`just ci-check` refuses a
+paths filter on it). It uploads the archives and their JSON reports as
 `ios-artefacts`. On 2026-12-08 it built with Xcode 26.6 and the iOS 26.5 SDK. Each configure and
 build took 11–14 minutes, mostly configure. The `.ipa` was 133 KB and the simulator `.app` 138 KB.
 The simulator launch booted in 100 s and reported 120 frames and exit status 0. That Xcode is older
@@ -355,9 +356,13 @@ buffers; the 400-dispatch result identifies cross-emitter batching as the next m
 ## CI targets
 
 The build and test matrix covers Linux x86_64 and ARM64, macOS ARM64, and Windows x86_64; macOS
-x86_64 and Windows ARM64 are not CI targets. iOS is cross-compiled and packaged by its own workflow,
-`mobile.yml` ([iOS in continuous integration](#in-continuous-integration)); Android is not a CI
-target. Windows x86_64 is a supported CI target; see
+x86_64 and Windows ARM64 are not CI targets. Two jobs build for a target that is not their host, on
+every pull request: `cross-linux-arm64` cross-compiles ARM64 Linux from an x86-64 runner through
+`cmake/toolchains/linux-aarch64.cmake` and runs its unit suites under qemu (the `cross-compile`
+gate), and `mobile.yml` cross-compiles, packages and launches iOS
+([iOS in continuous integration](#in-continuous-integration), the `mobile` gate).
+[`cmake/toolchains/README.md`](../../cmake/toolchains/README.md) documents the toolchain for each
+target and how to run the ARM64 cross build locally. Android is not a CI target. Windows x86_64 is a supported CI target; see
 [`CONTRIBUTING.md`](../../CONTRIBUTING.md) for building from a Developer Command Prompt.
 
 ### How a CI run hands its build to its tests

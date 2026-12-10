@@ -81,6 +81,16 @@ build-engine *args:
     # result as building through this recipe.
     configure=(--preset "${profile}" -D "CMAKE_BUILD_TYPE=${config}")
     build=(--build --preset "${profile}")
+    # A cross-compiled target (just/targets.toml names its toolchain file) gets its own tree, so a
+    # cross build never reconfigures the host's: CMake refuses a toolchain change in an existing tree.
+    toolchain=""
+    if [ -z "${port}" ]; then
+        toolchain="$(just _target-toolchain "${target}")"
+    fi
+    if [ -n "${toolchain}" ]; then
+        configure+=(-D "CMAKE_TOOLCHAIN_FILE=${toolchain}")
+        export CY_BUILD_DIR="${CY_BUILD_DIR:-build/${profile}-${target}}"
+    fi
     if [ -n "${CY_BUILD_DIR:-}" ]; then
         configure+=(-B "${CY_BUILD_DIR}")
         build=(--build "${CY_BUILD_DIR}")
@@ -223,8 +233,12 @@ build-tools *args:
 # is a developer who edits `src/abi/include/cy/abi/cy_abi.h` and discovers the mismatch as a test
 # failure with no obvious cause. `cargo test -p cy-editor-sdk` fails when the committed bindings are
 # stale, so the currency check runs whether or not this flag was passed.
+#
+# `--platform <id>` asks for the editor of a target in just/targets.toml. The editor is built
+# natively for its host, so a target it cannot serve — a cross-compiled or a mobile one — is
+# refused here with the table's reason, before Cargo runs, rather than left half-built.
 
-# Build the Rust editor workspace. Usage: just build-editor [--profile <p>] [--generate] [cargo args...]
+# Build the Rust editor workspace. Usage: just build-editor [--profile <p>] [--platform <id>] [--generate] [cargo args...]
 build-editor *args:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -233,13 +247,29 @@ build-editor *args:
     just _report-overrides
 
     generate=""
+    platform=""
+    expecting=""
     cargo_args=()
     for argument in ${rest}; do
+        if [ -n "${expecting}" ]; then
+            platform="${argument}"
+            expecting=""
+            continue
+        fi
         case "${argument}" in
             --generate) generate=yes ;;
+            --platform) expecting=platform ;;
+            --platform=*) platform="${argument#*=}" ;;
             *) cargo_args+=("${argument}") ;;
         esac
     done
+    if [ -n "${expecting}" ]; then
+        echo "build-editor: --platform needs a value" >&2
+        exit 2
+    fi
+    if [ -n "${platform:-${CY_TARGET_PLATFORM:-}}" ]; then
+        just _editor-target "${platform:-${CY_TARGET_PLATFORM:-}}"
+    fi
 
     if [ -n "${generate}" ]; then
         echo "==> generate    the Rust SDK bindings from src/abi/include/cy/abi/cy_abi.h"
@@ -267,7 +297,7 @@ build-editor *args:
 # owns just/build.just and not those two, and a gate that exists in a file nobody runs is worse than
 # one that exists in the wrong file.
 #
-# Four gates, in increasing cost:
+# Five gates, in increasing cost:
 #   * the SDK generator's own selftest, which edits the live C header in memory and checks that the
 #     generator refuses what it should. It is first because it is the cheapest and because a broken
 #     generator makes every failure after it harder to read.
@@ -278,6 +308,8 @@ build-editor *args:
 #     what the other requires.
 #   * clippy with the workspace's lint table, which denies pedantic. Warnings are errors.
 #   * the tests, which include the layering, safety and profile-mapping checks.
+#   * editor isolation: an editor-only change rebuilds the editor and runs no CMake or Ninja
+#     (tools/ci/test_editor_isolation.py).
 
 # Check the editor: rustfmt, clippy and its tests. Usage: just build-editor-check [--profile <p>]
 build-editor-check *args:
@@ -313,6 +345,11 @@ build-editor-check *args:
     export RUST_TEST_THREADS="${RUST_TEST_THREADS:-$(just _jobs)}"
     cargo test --manifest-path editor/Cargo.toml --profile "${cargo_profile}" \
         --jobs "$(just _jobs)" ${rest}
+
+    # Editor-only work rebuilds the editor and nothing of the engine (build-system-and-platforms,
+    # Rust toolchain integration). Cheap here: the binary is already built by the tests above.
+    echo "==> isolation   an editor change rebuilds the editor, never the engine"
+    python3 tools/ci/test_editor_isolation.py
 
 # Format the editor's hand-written Rust in place.
 build-editor-format:
@@ -623,6 +660,26 @@ _resolve-target requested:
         exec python.exe tools/workflow/targets.py resolve '{{requested}}'
     fi
     exec python3 tools/workflow/targets.py resolve '{{requested}}'
+
+# The CMake toolchain file a target cross-compiles with, or nothing for a native target.
+_target-toolchain target:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd "{{root}}"
+    if command -v python.exe >/dev/null 2>&1; then
+        exec python.exe tools/workflow/targets.py toolchain '{{target}}'
+    fi
+    exec python3 tools/workflow/targets.py toolchain '{{target}}'
+
+# Refuse, with the table's reason, a target the editor does not build for.
+_editor-target target:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd "{{root}}"
+    if command -v python.exe >/dev/null 2>&1; then
+        exec python.exe tools/workflow/targets.py editor '{{target}}'
+    fi
+    exec python3 tools/workflow/targets.py editor '{{target}}'
 
 # Reclaim the build directories nothing is using.
 # Usage: just build-reap [--older-than <minutes>] [--keep <name>] [--in <directory>] [--apply]

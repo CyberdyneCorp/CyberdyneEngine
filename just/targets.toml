@@ -26,6 +26,13 @@
 #             `record.MILESTONES`; a refusal that names a milestone off the end of the ladder is the
 #             defect `just/release.just`'s four recipes carry today, and tools/workflow/targets.py
 #             refuses an owner that is not on the ladder.
+#   no_editor why the editor (the Rust workspace, built by Cargo for its host) does not build for
+#             this target, printed by `just build-editor --platform <id>` before Cargo runs, so a
+#             target one toolchain cannot serve is reported rather than half-built. Absent where
+#             the editor builds.
+#   toolchain the CMake toolchain file a cross-compiling target configures with, relative to the
+#             repository. Absent for a target the host compiles natively. `just build-engine
+#             --platform <id>` passes it and builds into build/<profile>-<id>.
 #   state     buildable    a host in `hosts` can build it now.
 #             needs-host   the engine supports it; this host cannot produce it.
 #             planned      no port exists yet; `owner` is the rung that writes one.
@@ -46,7 +53,7 @@ describe = "Linux desktop — x86-64 and arm64."
 hosts = ["linux"]
 state = "buildable"
 owner = "m0"
-requires = "a Linux host. Cross-compiling to Linux from macOS or Windows needs a sysroot and a cross toolchain file, and this project has declared neither."
+requires = "a Linux host. To cross-compile for 64-bit ARM from an x86-64 Linux host, use the `linux-arm64` target. Cross-compiling to Linux from macOS or Windows needs a sysroot, and this project declares none."
 
 [[target]]
 id = "macos"
@@ -66,6 +73,17 @@ state = "buildable"
 owner = "m0"
 requires = "a Windows host with the MSVC build tools. Cross-compiling with clang-cl and a copied Windows SDK is possible and is not supported here: nothing in CI exercises it, so it would be an untested path presented as a working one."
 
+[[target]]
+id = "linux-arm64"
+kind = "os"
+describe = "Linux on 64-bit ARM, cross-compiled from an x86-64 Linux host through cmake/toolchains/linux-aarch64.cmake."
+hosts = ["linux"]
+state = "buildable"
+owner = "m11e"
+toolchain = "cmake/toolchains/linux-aarch64.cmake"
+no_editor = "the editor is built natively; the Rust workspace has no cross-compilation setup. Build it on an ARM64 Linux host, where the `linux` target is native."
+requires = "an x86-64 Linux host with the GNU aarch64 cross compiler and the arm64 development libraries SDL3 builds against (cmake/toolchains/README.md). An ARM64 Linux host builds the `linux` target natively instead."
+
 # --- The mobile targets, which are M11.e's and are named rather than omitted -------------------------
 #
 # Omitting them would make `just env-targets` a list of what works, and the scenario this table
@@ -78,6 +96,7 @@ describe = "iOS 17 or newer — UIKit lifecycle, touch input, and native Metal p
 hosts = ["macos"]
 state = "buildable"
 owner = "m11e"
+no_editor = "the editor is a desktop application; iOS is a runtime target, not a target of the editor."
 requires = "a macOS host with Xcode 27 or newer. Building an installable device bundle also needs an Apple development team and matching provisioning profile."
 
 [[target]]
@@ -86,8 +105,9 @@ kind = "os"
 describe = "Android — the other mobile half."
 hosts = []
 state = "planned"
-owner = "m11e"
-requires = "the Android NDK and a CMake toolchain file from it. `build-system-and-platforms`' cross-compilation and mobile targets are M11.e's; no port exists in this tree yet."
+owner = "m13"
+no_editor = "the editor is a desktop application; Android is a runtime target, not a target of the editor."
+requires = "the Android NDK, a CMake toolchain file from it and a port under platform/android/. M11.e shipped iOS as the mobile target and deferred Android to M13 (docs/ROADMAP.md); no port exists in this tree yet."
 
 # --- The ports: implementations of the porting surface, not operating systems ------------------------
 

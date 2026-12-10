@@ -61,6 +61,7 @@ maintenance-deps-check:
     python3 tools/deps/selftest.py
     cmake -P tools/deps/test_fetch_depth.cmake
     python3 tools/deps/attribution.py --check
+    python3 tools/deps/mobile_set.py --check
 
 # Prove a disabled feature fetches, builds and links nothing. Configures twice; minutes on a cold cache.
 maintenance-deps-test *args:
