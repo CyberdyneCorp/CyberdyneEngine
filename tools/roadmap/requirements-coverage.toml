@@ -4404,7 +4404,7 @@ note = "deps/manifest.toml pins every fetch (row_evidence's 'no CMake file carri
 row = "build-system-and-platforms"
 requirement = "Swift toolchain integration"
 evidence = "exempt:m11e"
-note = "The overlay regenerates from the ABI description and CI verifies it (`swift-api` gate, `integration.swift_overlay`), and the engine links no Swift runtime (`integration.swift_no_runtime`). Missing: the Swift toolchain version is not pinned anywhere, game packages build only as development dynamic libraries with no shipping static archive, and `CY_SCRIPTING` is not the switch the Swift checks hang on (bindings/swift/README.md). Re-enter with a pinned Swift version in deps/host-tools.toml checked by env-doctor and a shipping static-archive build."
+note = "The overlay regenerates from the ABI description and CI verifies it (`swift-api` gate, `integration.swift_overlay`), and the engine links no Swift runtime (`integration.swift_no_runtime`). The Swift pin is now declared in deps/host-tools.toml (6.0.3), held to the justfile by `check_host_tool_pins`, and `just env-doctor` reports a mismatched swiftc with the pinned version and the correction (`tools/ci/test_env_doctor.py`, gate `rust-toolchain`). Missing: game packages build only as dynamic libraries — a Shipping game links its module with the Swift runtime statically (`--static-stdlib`, issue #87) but no shipping static ARCHIVE of the game package exists — and `CY_SCRIPTING` is not the switch the Swift checks hang on (bindings/swift/README.md). Re-enter with a shipping static-archive build of a game package linked by the runtime."
 
 [[coverage]]
 row = "build-system-and-platforms"
