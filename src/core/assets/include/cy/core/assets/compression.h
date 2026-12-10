@@ -6,16 +6,15 @@
 // **seekable framing so partial reads do not decompress the whole entry**, and already-compressed
 // data such as block-compressed texture blocks is not recompressed by default.
 //
-// THE CODEC IS BEHIND THIS INTERFACE AND NOWHERE ELSE. `thirdparty-dependencies` requires an
-// integrated dependency's types appear nowhere but its own adapter; zstd appears in
-// src/compression.cpp and in no header. A caller names `CompressionMethod::Zstd`, never a zstd
-// type, never a zstd constant, and never a zstd error.
+// THE CODECS ARE BEHIND THIS INTERFACE AND NOWHERE ELSE. `thirdparty-dependencies` requires an
+// integrated dependency's types appear nowhere but its own adapter; zstd, LZ4 and libdeflate appear
+// in src/compression.cpp and in no header. A caller names `CompressionMethod::Lz4`, never a codec
+// type, never a codec constant, and never a codec error.
 //
-// WHAT IS AVAILABLE AT M1. Zstd and None. The specification also names LZ4 and Deflate; neither is
-// in deps/manifest.toml, and adding a dependency is a manifest decision rather than a module's, so
-// both are declared enumerators that `compression_method_available()` reports as absent and that
-// every entry point refuses with ErrorCode::Unsupported naming the method. That is the seam: the
-// day a codec is pinned, this file gains a case and no caller changes.
+// THE METHODS. `core-assets-and-io` — "Compression and cryptography": `core/compression` SHALL
+// provide LZ4, Zstd and Deflate. All three are pinned in deps/manifest.toml: Zstd (dense, the
+// default), LZ4 (fast; decompression at memory speed) and raw Deflate (RFC 1951, the format every
+// other tool reads). `None` stores.
 //
 // FRAMING. A framed payload is a sequence of independently compressed frames of a fixed
 // UNCOMPRESSED size, plus an index of where each landed. Reading one mip level of a texture then
@@ -32,17 +31,18 @@ namespace cy::assets {
 enum class CompressionMethod : u8 {
     /// Stored. Also what an already-compressed payload uses; see `default_method_for`.
     None = 0,
+    /// Zstandard. Dense, and the default for compressible content.
     Zstd = 1,
-    /// Declared, not implemented — no LZ4 is pinned. See the note at the top of this file.
+    /// LZ4 block format. Fast to decompress; `Dense` selects its high-compression encoder.
     Lz4 = 2,
-    /// Declared, not implemented — no zlib is pinned. See the note at the top of this file.
+    /// Raw DEFLATE (RFC 1951), without the zlib or gzip wrapper.
     Deflate = 3,
 };
 
 /// The enumerator's own spelling, for a diagnostic. Never null.
 const char* compression_method_name(CompressionMethod method) noexcept;
 
-/// True when this build can actually compress and decompress with the method.
+/// True when the method is one this build compresses and decompresses: every enumerator above.
 [[nodiscard]] bool compression_method_available(CompressionMethod method) noexcept;
 
 /// The three levels the engine names, so that a call site says what it wants rather than a number

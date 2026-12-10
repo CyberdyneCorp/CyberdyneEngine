@@ -47,7 +47,7 @@ sources = [
     "deps/host-tools.toml",
 ]
 generated_by = ["src/core/assets/CMakeLists.txt"]
-digest = "ef1d063fcce99703"
+digest = "5cb55460b48b89e6"
 
 [[generated]]
 name = "cy_features.h and cy_modules.h"
@@ -68,10 +68,10 @@ digest = "dbe8d493fbf3cae0"
 [[generated]]
 name = "the fetched third-party dependencies"
 outputs = ["_deps/**", "include/glslang/**"]
-reason = "FetchContent checks out the commit deps/manifest.toml pins for each dependency, and the dependency's own CMake — in that checkout — writes its configure-time files (SDL's build config and Wayland protocols, PCH stubs, glslang's build_info.h at the top of the tree) with the options cmake/ sets. No repository file is patched into a checkout"
-sources = ["deps/manifest.toml"]
+reason = "FetchContent checks out the commit deps/manifest.toml pins for each dependency, and the dependency's own CMake — in that checkout — writes its configure-time files (SDL's build config and Wayland protocols, PCH stubs, glslang's build_info.h at the top of the tree) with the options cmake/ sets. No repository file is patched into a checkout, but one is compiled into one: Mbed TLS builds with MBEDTLS_CONFIG_FILE = deps/mbedtls/cy_mbedtls_config.h, so that directory is a source of every Mbed TLS object. The lz4-config.cmake stub cy__configure_slang writes under cy-deps/ is CMake, read by Slang's find_package, and no test includes it"
+sources = ["deps/manifest.toml", "deps/mbedtls"]
 generated_by = ["cmake/dependencies.cmake", "cmake/dependency_fetch.cmake"]
-digest = "74358dfa9799639f"
+digest = "b1c2e9eec404ee6b"
 
 # Build-tree files a build edge DOES produce, from MORE than the edge declares.
 #

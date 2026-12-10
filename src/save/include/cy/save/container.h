@@ -65,8 +65,9 @@ inline constexpr reflect::TypeId kChunkRefType{0xFFFF'FF04U};
 inline constexpr reflect::TypeId kPluginRefType{0xFFFF'FF05U};
 
 /// What a load refused to do, and why. Structured, because "incompatible build, migration failed,
-/// missing plugin, corrupt chunk, missing content, unresolvable reference" are six different
-/// problems with six different fixes and one boolean tells a player none of them.
+/// missing plugin, corrupt chunk, missing content, unresolvable reference, a key that does not open
+/// the save" are different problems with different fixes and one boolean tells a player none of
+/// them.
 enum class LoadFailure : u8 {
     None = 0,
     /// The bytes are not a save this build can parse: wrong magic, or a newer format version.
@@ -85,6 +86,9 @@ enum class LoadFailure : u8 {
     MissingContent,
     /// A persistent reference names an entity nothing can resolve.
     UnresolvableReference,
+    /// A sealed chunk is intact — its content hash matched — but the key this load was given does
+    /// not open it, or no key was given. See confidentiality.h.
+    KeyRejected,
 };
 
 const char* load_failure_name(LoadFailure failure) noexcept;

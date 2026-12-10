@@ -15,29 +15,44 @@
 namespace cy::assets {
 namespace {
 
-/// What `decompress_range` calls to reach the compressed bytes of one frame. The offsets in a frame
-/// index are relative to the chunk, so the base is added here rather than in the codec.
+/// Where `decompress_range` reaches the stored bytes of one chunk's frames: the file (mapped or
+/// not) at the chunk's base offset, or a copy of the stored chunk already in memory. The offsets in
+/// a frame index are relative to the chunk, so the base is added here rather than in the codec.
+///
+/// With `key` set, each frame is sealed: `size` ciphertext bytes followed by a tag, opened into
+/// the codec's buffer with the nonce its absolute offset names. A frame that does not open has been
+/// altered — the key itself was checked when the package was opened.
 struct ChunkFrameSource {
-    File* file;
-    const MappedFile* mapping;
-    u64 base;
-    u64* bytes_from_disk;
+    File* file = nullptr;
+    const MappedFile* mapping = nullptr;
+    Span<const u8> memory;
+    bool from_memory = false;
+    u64 base = 0;
+    u64* bytes_from_disk = nullptr;
+    const crypto::SymmetricKey* key = nullptr;
+    Array<u8> sealed;
 };
 
-Status read_frame(void* user, u64 offset, void* destination, usize size) noexcept {
-    auto* source = static_cast<ChunkFrameSource*>(user);
-    if (source->bytes_from_disk != nullptr) {
-        *source->bytes_from_disk += size;
-    }
-    if (source->mapping != nullptr && source->mapping->is_mapped()) {
-        const u64 absolute = source->base + offset;
-        if (absolute + size > source->mapping->size()) {
-            return fail(ErrorCode::OutOfRange, "a frame lies past the end of the package");
+Status fetch_stored(ChunkFrameSource& source, u64 offset, void* destination, usize size) noexcept {
+    if (source.from_memory) {
+        if (offset > source.memory.size() || size > source.memory.size() - offset) {
+            return fail(ErrorCode::OutOfRange, "a frame lies past the stored payload");
         }
-        std::memcpy(destination, source->mapping->data() + absolute, size);
+        std::memcpy(destination, source.memory.data() + offset, size);
         return ok();
     }
-    Expected<usize, Error> read = source->file->read_at(source->base + offset, destination, size);
+    if (source.bytes_from_disk != nullptr) {
+        *source.bytes_from_disk += size;
+    }
+    const u64 absolute = source.base + offset;
+    if (source.mapping != nullptr && source.mapping->is_mapped()) {
+        if (absolute + size > source.mapping->size()) {
+            return fail(ErrorCode::OutOfRange, "a frame lies past the end of the package");
+        }
+        std::memcpy(destination, source.mapping->data() + absolute, size);
+        return ok();
+    }
+    Expected<usize, Error> read = source.file->read_at(absolute, destination, size);
     if (!read) {
         return make_unexpected(read.error());
     }
@@ -47,9 +62,317 @@ Status read_frame(void* user, u64 offset, void* destination, usize size) noexcep
     return ok();
 }
 
+Status read_frame(void* user, u64 offset, void* destination, usize size) noexcept {
+    auto* source = static_cast<ChunkFrameSource*>(user);
+    if (source->key == nullptr) {
+        return fetch_stored(*source, offset, destination, size);
+    }
+    if (Status grown = source->sealed.resize(size + format::kSealBytes); !grown) {
+        return grown;
+    }
+    if (Status read = fetch_stored(*source, offset, source->sealed.data(), source->sealed.size());
+        !read) {
+        return read;
+    }
+    crypto::AeadTag tag;
+    std::memcpy(tag.bytes, source->sealed.data() + size, format::kSealBytes);
+    const crypto::AeadNonce nonce =
+        format::make_nonce(format::NonceDomain::Payload, source->base + offset);
+    if (Status opened =
+            crypto::aead_open(*source->key, nonce, {}, Span<const u8>(source->sealed.data(), size),
+                              tag, Span<u8>(static_cast<u8*>(destination), size));
+        !opened) {
+        counters::record_integrity_failure();
+        return fail(ErrorCode::Io, "a sealed payload frame does not authenticate: it was altered");
+    }
+    return ok();
+}
+
+/// Read a table of `count` fixed-size records at `offset` into `out`.
+Status read_table(File& file, u64 offset, u32 count, usize record_bytes, Array<u8>& out) noexcept {
+    if (Status grown = out.resize(static_cast<usize>(count) * record_bytes); !grown) {
+        return grown;
+    }
+    if (out.empty()) {
+        return ok();
+    }
+    Expected<usize, Error> got = file.read_at(offset, out.data(), out.size());
+    if (!got) {
+        return make_unexpected(got.error());
+    }
+    if (got.value() != out.size()) {
+        return fail(ErrorCode::Io, "the package is shorter than its tables claim");
+    }
+    return ok();
+}
+
+format::Layout parse_layout(const u8 (&header)[format::kHeaderBytes]) noexcept {
+    format::Layout layout;
+    std::memcpy(layout.header, header, format::kHeaderBytes);
+    layout.flags = format::read_u32(header + format::header::kFlags);
+    layout.payload_offset = format::read_u64(header + format::header::kPayloadOffset);
+    layout.directory_offset = format::read_u64(header + format::header::kDirectoryOffset);
+    layout.directory_count = format::read_u32(header + format::header::kDirectoryCount);
+    layout.chunk_offset = format::read_u64(header + format::header::kChunkOffset);
+    layout.chunk_count = format::read_u32(header + format::header::kChunkCount);
+    layout.frame_offset = format::read_u64(header + format::header::kFrameOffset);
+    layout.frame_count = format::read_u32(header + format::header::kFrameCount);
+    layout.dependency_offset = format::read_u64(header + format::header::kDependencyOffset);
+    layout.dependency_count = format::read_u32(header + format::header::kDependencyCount);
+    layout.manifest_offset = format::read_u64(header + format::header::kManifestOffset);
+    layout.manifest_size = format::read_u32(header + format::header::kManifestSize);
+    layout.file_size = format::read_u64(header + format::header::kFileSize);
+    return layout;
+}
+
+/// The bytes the directory occupies: its records, and its tag when it is sealed.
+u64 directory_bytes(const format::Layout& layout) noexcept {
+    const bool sealed =
+        has_flag(static_cast<PackageFlags>(layout.flags), PackageFlags::EncryptedDirectory);
+    return (static_cast<u64>(layout.directory_count) * format::kEntryBytes) +
+           (sealed ? format::kSealBytes : 0);
+}
+
+/// Every table must lie inside the file. Checked before anything is read, because a table offset
+/// taken from a corrupt header is exactly how a reader is steered out of its own buffer.
+bool tables_fit(const format::Layout& layout) noexcept {
+    const auto within = [total = layout.file_size](u64 offset, u64 bytes) noexcept {
+        return offset <= total && bytes <= total - offset;
+    };
+    return within(layout.directory_offset, directory_bytes(layout)) &&
+           within(layout.chunk_offset,
+                  static_cast<u64>(layout.chunk_count) * format::kChunkBytes) &&
+           within(layout.frame_offset,
+                  static_cast<u64>(layout.frame_count) * format::kFrameBytes) &&
+           within(layout.dependency_offset,
+                  static_cast<u64>(layout.dependency_count) * format::kDependencyBytes) &&
+           within(layout.manifest_offset, layout.manifest_size);
+}
+
+bool is_encrypted(const format::Layout& layout) noexcept {
+    const auto flags = static_cast<PackageFlags>(layout.flags);
+    return has_flag(flags, PackageFlags::EncryptedDirectory) ||
+           has_flag(flags, PackageFlags::EncryptedPayload);
+}
+
 }  // namespace
 
 PackageReader::~PackageReader() = default;
+
+Status PackageReader::read_layout(format::Layout& layout) noexcept {
+    Expected<u64, Error> file_size = file_.size();
+    if (!file_size) {
+        return make_unexpected(file_size.error());
+    }
+    if (file_size.value() < format::kHeaderBytes) {
+        return fail(ErrorCode::Io, "the file is too short to be a package");
+    }
+    u8 header[format::kHeaderBytes] = {};
+    Expected<usize, Error> read = file_.read_at(0, header, sizeof(header));
+    if (!read) {
+        return make_unexpected(read.error());
+    }
+    if (read.value() != sizeof(header) ||
+        std::memcmp(header, kPackageMagic, sizeof(kPackageMagic)) != 0) {
+        return fail(ErrorCode::InvalidArgument, "the file does not begin with the package magic");
+    }
+    if (format::read_u32(header + format::header::kFormatVersion) != kPackageFormatVersion) {
+        return fail(ErrorCode::Unsupported,
+                    "the package's container format version is not the one this engine reads");
+    }
+    layout = parse_layout(header);
+    if (layout.file_size != file_size.value()) {
+        return fail(ErrorCode::Io,
+                    "the package's recorded size does not match the file; it is truncated or "
+                    "appended to");
+    }
+    return ok();
+}
+
+Status PackageReader::unlock(const format::Layout& layout,
+                             const crypto::SymmetricKey* project_key) noexcept {
+    if (!is_encrypted(layout)) {
+        return ok();
+    }
+    if (project_key == nullptr) {
+        return fail(ErrorCode::PermissionDenied, "the package is encrypted and no key was given");
+    }
+    if (layout.file_size < format::kHeaderBytes + format::kEncryptionRecordBytes) {
+        return fail(ErrorCode::Io, "the package is too short to hold its encryption record");
+    }
+    u8 record[format::kEncryptionRecordBytes] = {};
+    Expected<usize, Error> read = file_.read_at(format::kHeaderBytes, record, sizeof(record));
+    if (!read) {
+        return make_unexpected(read.error());
+    }
+    Expected<crypto::SymmetricKey, Error> key = format::package_key(*project_key, record);
+    if (!key) {
+        return make_unexpected(key.error());
+    }
+    // The header tag: an empty message whose associated data is the header and the salt. It is
+    // what turns a wrong key — or a header somebody edited — into a refusal here, before any table
+    // offset the header carries has been trusted.
+    u8 associated[format::kHeaderBytes + format::kSaltBytes] = {};
+    format::header_associated_data(layout.header, record, associated);
+    crypto::AeadTag tag;
+    std::memcpy(tag.bytes, record + format::kSaltBytes, format::kSealBytes);
+    if (Status opened =
+            crypto::aead_open(key.value(), format::make_nonce(format::NonceDomain::Header, 0),
+                              Span<const u8>(associated), {}, tag, {});
+        !opened) {
+        return fail(ErrorCode::PermissionDenied,
+                    "the key does not open this package, or its header was altered");
+    }
+    key_ = key.value();
+    return ok();
+}
+
+Status PackageReader::read_manifest_text(const format::Layout& layout) noexcept {
+    if (layout.manifest_size == 0) {
+        return ok();
+    }
+    Array<char> text;
+    if (Status grown = text.resize(layout.manifest_size); !grown) {
+        return grown;
+    }
+    Expected<usize, Error> got = file_.read_at(layout.manifest_offset, text.data(), text.size());
+    if (!got) {
+        return make_unexpected(got.error());
+    }
+    Expected<PackageManifest, Error> manifest =
+        parse_package_manifest(std::string_view(text.data(), text.size()));
+    if (!manifest) {
+        return make_unexpected(manifest.error());
+    }
+    manifest_ = manifest.value();
+    return ok();
+}
+
+Status PackageReader::read_chunk_table(const format::Layout& layout, Array<u8>& table) noexcept {
+    if (Status read =
+            read_table(file_, layout.chunk_offset, layout.chunk_count, format::kChunkBytes, table);
+        !read) {
+        return read;
+    }
+    if (Status grown = chunks_.resize(layout.chunk_count); !grown) {
+        return grown;
+    }
+    const auto within = [total = layout.file_size](u64 offset, u64 bytes) noexcept {
+        return offset <= total && bytes <= total - offset;
+    };
+    for (u32 index = 0; index < layout.chunk_count; ++index) {
+        const u8* record = table.data() + (static_cast<usize>(index) * format::kChunkBytes);
+        PackageChunk& chunk = chunks_[index];
+        std::memcpy(chunk.hash.bytes, record, ContentHash::kByteLength);
+        chunk.offset = format::read_u64(record + 32);
+        chunk.stored_size = format::read_u64(record + 40);
+        chunk.uncompressed_size = format::read_u64(record + 48);
+        chunk.frame_bytes = format::read_u32(record + 56);
+        chunk.frame_first = format::read_u32(record + 60);
+        chunk.frame_count = format::read_u32(record + 64);
+        chunk.method = static_cast<CompressionMethod>(format::read_u8(record + 68));
+        chunk.aligned = format::read_u8(record + 69) != 0;
+        if (!within(chunk.offset, chunk.stored_size) || chunk.frame_first > layout.frame_count ||
+            chunk.frame_count > layout.frame_count - chunk.frame_first) {
+            return fail(ErrorCode::Io, "a chunk record points outside the package");
+        }
+    }
+    return ok();
+}
+
+Status PackageReader::open_directory(const format::Layout& layout, Array<u8>& table) noexcept {
+    if (!has_flag(flags_, PackageFlags::EncryptedDirectory)) {
+        return ok();
+    }
+    // The directory's tag follows its records; `tables_fit` counted it.
+    crypto::AeadTag tag;
+    const u64 tag_offset = layout.directory_offset + table.size();
+    Expected<usize, Error> got = file_.read_at(tag_offset, tag.bytes, sizeof(tag.bytes));
+    if (!got) {
+        return make_unexpected(got.error());
+    }
+    if (Status opened = crypto::aead_open(
+            key_, format::make_nonce(format::NonceDomain::Directory, layout.directory_offset), {},
+            table.span(), tag, table.span());
+        !opened) {
+        ++integrity_failures_;
+        counters::record_integrity_failure();
+        return fail(ErrorCode::Io, "the sealed directory does not authenticate: it was altered");
+    }
+    return ok();
+}
+
+Status PackageReader::read_directory(const format::Layout& layout, Array<u8>& table) noexcept {
+    if (Status read = read_table(file_, layout.directory_offset, layout.directory_count,
+                                 format::kEntryBytes, table);
+        !read) {
+        return read;
+    }
+    if (Status opened = open_directory(layout, table); !opened) {
+        return opened;
+    }
+    if (Status grown = entries_.resize(layout.directory_count); !grown) {
+        return grown;
+    }
+    for (u32 index = 0; index < layout.directory_count; ++index) {
+        const u8* record = table.data() + (static_cast<usize>(index) * format::kEntryBytes);
+        PackageEntry& entry = entries_[index];
+        entry.id = cy::AssetId(format::read_u64(record), format::read_u64(record + 8));
+        char variant[VariantKey::kCapacity + 1] = {};
+        std::memcpy(variant, record + 16, VariantKey::kCapacity);
+        Expected<VariantKey, Error> key = VariantKey::parse(variant);
+        if (!key) {
+            return make_unexpected(key.error());
+        }
+        entry.variant = key.value();
+        std::memcpy(entry.content.bytes, record + 40, ContentHash::kByteLength);
+        entry.chunk = format::read_u32(record + 72);
+        entry.uncompressed_size = format::read_u64(record + 76);
+        entry.dependency_first = format::read_u32(record + 84);
+        entry.dependency_count = format::read_u32(record + 88);
+        entry.kind = static_cast<AssetKind>(format::read_u16(record + 92));
+        entry.flags = static_cast<EntryFlags>(format::read_u8(record + 94));
+        if (entry.chunk != PackageEntry::kNoChunk && entry.chunk >= layout.chunk_count) {
+            return fail(ErrorCode::Io, "a directory entry names a chunk the package has not got");
+        }
+        if (entry.dependency_first > layout.dependency_count ||
+            entry.dependency_count > layout.dependency_count - entry.dependency_first) {
+            return fail(ErrorCode::Io, "a directory entry's dependency slice is out of range");
+        }
+    }
+    return ok();
+}
+
+Status PackageReader::read_frames_and_dependencies(const format::Layout& layout,
+                                                   Array<u8>& table) noexcept {
+    if (Status read =
+            read_table(file_, layout.frame_offset, layout.frame_count, format::kFrameBytes, table);
+        !read) {
+        return read;
+    }
+    if (Status grown = frames_.resize(layout.frame_count); !grown) {
+        return grown;
+    }
+    for (u32 index = 0; index < layout.frame_count; ++index) {
+        const u8* record = table.data() + (static_cast<usize>(index) * format::kFrameBytes);
+        frames_[index] = FrameIndexEntry{format::read_u64(record), format::read_u32(record + 8),
+                                         format::read_u32(record + 12)};
+    }
+
+    if (Status read = read_table(file_, layout.dependency_offset, layout.dependency_count,
+                                 format::kDependencyBytes, table);
+        !read) {
+        return read;
+    }
+    if (Status grown = dependencies_.resize(layout.dependency_count); !grown) {
+        return grown;
+    }
+    for (u32 index = 0; index < layout.dependency_count; ++index) {
+        const u8* record = table.data() + (static_cast<usize>(index) * format::kDependencyBytes);
+        dependencies_[index] = cy::AssetId(format::read_u64(record), format::read_u64(record + 8));
+    }
+    return ok();
+}
 
 Expected<UniquePtr<PackageReader>, Error> PackageReader::open(
     const char* native_path, const PackageOpenOptions& options) noexcept {
@@ -75,88 +398,26 @@ Expected<UniquePtr<PackageReader>, Error> PackageReader::open(
     }
     reader.file_ = std::move(file.value());
 
-    Expected<u64, Error> file_size = reader.file_.size();
-    if (!file_size) {
-        return make_unexpected(file_size.error());
-    }
-    if (file_size.value() < format::kHeaderBytes) {
-        return fail(ErrorCode::Io, "the file is too short to be a package");
-    }
-
-    u8 header[format::kHeaderBytes] = {};
-    Expected<usize, Error> read = reader.file_.read_at(0, header, sizeof(header));
-    if (!read) {
+    format::Layout layout;
+    if (Status read = reader.read_layout(layout); !read) {
         return make_unexpected(read.error());
     }
-    if (read.value() != sizeof(header) ||
-        std::memcmp(header, kPackageMagic, sizeof(kPackageMagic)) != 0) {
-        return fail(ErrorCode::InvalidArgument, "the file does not begin with the package magic");
+    reader.flags_ = static_cast<PackageFlags>(layout.flags);
+    if (Status unlocked = reader.unlock(layout, options.key); !unlocked) {
+        // An encrypted package opens only with its key; reading one as plaintext would be worse
+        // than refusing it.
+        assets_log_package_refused(native_path, unlocked.error().message);
+        return make_unexpected(unlocked.error());
     }
-
-    const u32 version = format::read_u32(header + format::header::kFormatVersion);
-    if (version != kPackageFormatVersion) {
-        return fail(ErrorCode::Unsupported,
-                    "the package's container format version is not the one this engine reads");
-    }
-    reader.flags_ = static_cast<PackageFlags>(format::read_u32(header + format::header::kFlags));
-    if (has_flag(reader.flags_, PackageFlags::EncryptedDirectory) ||
-        has_flag(reader.flags_, PackageFlags::EncryptedPayload)) {
-        // Declared in the format, refused here. See the note at the top of package.h: a decryption
-        // path with no key management would be a hole, and silently reading an encrypted package as
-        // plaintext would be worse than either.
-        assets_log_package_refused(native_path,
-                                   "the package is encrypted and this build has no key management");
-        return fail(ErrorCode::Unsupported,
-                    "the package is encrypted and this build has no key management");
-    }
-
-    const u64 directory_offset = format::read_u64(header + format::header::kDirectoryOffset);
-    const u32 directory_count = format::read_u32(header + format::header::kDirectoryCount);
-    const u64 chunk_offset = format::read_u64(header + format::header::kChunkOffset);
-    const u32 chunk_count = format::read_u32(header + format::header::kChunkCount);
-    const u64 frame_offset = format::read_u64(header + format::header::kFrameOffset);
-    const u32 frame_count = format::read_u32(header + format::header::kFrameCount);
-    const u64 dependency_offset = format::read_u64(header + format::header::kDependencyOffset);
-    const u32 dependency_count = format::read_u32(header + format::header::kDependencyCount);
-    const u64 manifest_offset = format::read_u64(header + format::header::kManifestOffset);
-    const u32 manifest_size = format::read_u32(header + format::header::kManifestSize);
-    const u64 declared_size = format::read_u64(header + format::header::kFileSize);
-
-    if (declared_size != file_size.value()) {
-        return fail(ErrorCode::Io,
-                    "the package's recorded size does not match the file; it is truncated or "
-                    "appended to");
-    }
-    // Every table must lie inside the file. Checked before anything is read, because a table offset
-    // taken from a corrupt header is exactly how a reader is steered out of its own buffer.
-    const auto within = [total = file_size.value()](u64 offset, u64 bytes) noexcept {
-        return offset <= total && bytes <= total - offset;
-    };
-    if (!within(directory_offset, static_cast<u64>(directory_count) * format::kEntryBytes) ||
-        !within(chunk_offset, static_cast<u64>(chunk_count) * format::kChunkBytes) ||
-        !within(frame_offset, static_cast<u64>(frame_count) * format::kFrameBytes) ||
-        !within(dependency_offset, static_cast<u64>(dependency_count) * format::kDependencyBytes) ||
-        !within(manifest_offset, manifest_size)) {
+    // Only now are the header's offsets trusted, and only as far as the file reaches: an encrypted
+    // header has just been authenticated, and a plaintext one is bounds-checked like any other.
+    if (!tables_fit(layout)) {
         return fail(ErrorCode::Io, "a package table extends past the end of the file");
     }
 
     // --- the manifest, and the compatibility gate ------------------------------------------------
-    if (manifest_size > 0) {
-        Array<char> manifest_text;
-        if (Status grown = manifest_text.resize(manifest_size); !grown) {
-            return make_unexpected(grown.error());
-        }
-        Expected<usize, Error> got =
-            reader.file_.read_at(manifest_offset, manifest_text.data(), manifest_size);
-        if (!got) {
-            return make_unexpected(got.error());
-        }
-        Expected<PackageManifest, Error> manifest =
-            parse_package_manifest(std::string_view(manifest_text.data(), manifest_size));
-        if (!manifest) {
-            return make_unexpected(manifest.error());
-        }
-        reader.manifest_ = manifest.value();
+    if (Status manifest = reader.read_manifest_text(layout); !manifest) {
+        return make_unexpected(manifest.error());
     }
     if (Status compatible = check_compatibility(reader.manifest_.compatibility, options.runtime);
         !compatible) {
@@ -169,123 +430,14 @@ Expected<UniquePtr<PackageReader>, Error> PackageReader::open(
 
     // --- the tables ------------------------------------------------------------------------------
     Array<u8> table;
-
-    if (chunk_count > 0) {
-        if (Status grown = table.resize(static_cast<usize>(chunk_count) * format::kChunkBytes);
-            !grown) {
-            return make_unexpected(grown.error());
-        }
-        if (Expected<usize, Error> got =
-                reader.file_.read_at(chunk_offset, table.data(), table.size());
-            !got) {
-            return make_unexpected(got.error());
-        }
-        if (Status grown = reader.chunks_.resize(chunk_count); !grown) {
-            return make_unexpected(grown.error());
-        }
-        for (u32 index = 0; index < chunk_count; ++index) {
-            const u8* record = table.data() + (static_cast<usize>(index) * format::kChunkBytes);
-            PackageChunk& chunk = reader.chunks_[index];
-            std::memcpy(chunk.hash.bytes, record, ContentHash::kByteLength);
-            chunk.offset = format::read_u64(record + 32);
-            chunk.stored_size = format::read_u64(record + 40);
-            chunk.uncompressed_size = format::read_u64(record + 48);
-            chunk.frame_bytes = format::read_u32(record + 56);
-            chunk.frame_first = format::read_u32(record + 60);
-            chunk.frame_count = format::read_u32(record + 64);
-            chunk.method = static_cast<CompressionMethod>(format::read_u8(record + 68));
-            chunk.aligned = format::read_u8(record + 69) != 0;
-            if (!within(chunk.offset, chunk.stored_size) || chunk.frame_first > frame_count ||
-                chunk.frame_count > frame_count - chunk.frame_first) {
-                return fail(ErrorCode::Io, "a chunk record points outside the package");
-            }
-        }
+    if (Status chunks = reader.read_chunk_table(layout, table); !chunks) {
+        return make_unexpected(chunks.error());
     }
-
-    if (directory_count > 0) {
-        if (Status grown = table.resize(static_cast<usize>(directory_count) * format::kEntryBytes);
-            !grown) {
-            return make_unexpected(grown.error());
-        }
-        if (Expected<usize, Error> got =
-                reader.file_.read_at(directory_offset, table.data(), table.size());
-            !got) {
-            return make_unexpected(got.error());
-        }
-        if (Status grown = reader.entries_.resize(directory_count); !grown) {
-            return make_unexpected(grown.error());
-        }
-        for (u32 index = 0; index < directory_count; ++index) {
-            const u8* record = table.data() + (static_cast<usize>(index) * format::kEntryBytes);
-            PackageEntry& entry = reader.entries_[index];
-            entry.id = cy::AssetId(format::read_u64(record), format::read_u64(record + 8));
-            char variant[VariantKey::kCapacity + 1] = {};
-            std::memcpy(variant, record + 16, VariantKey::kCapacity);
-            Expected<VariantKey, Error> key = VariantKey::parse(variant);
-            if (!key) {
-                return make_unexpected(key.error());
-            }
-            entry.variant = key.value();
-            std::memcpy(entry.content.bytes, record + 40, ContentHash::kByteLength);
-            entry.chunk = format::read_u32(record + 72);
-            entry.uncompressed_size = format::read_u64(record + 76);
-            entry.dependency_first = format::read_u32(record + 84);
-            entry.dependency_count = format::read_u32(record + 88);
-            entry.kind = static_cast<AssetKind>(format::read_u16(record + 92));
-            entry.flags = static_cast<EntryFlags>(format::read_u8(record + 94));
-            if (entry.chunk != PackageEntry::kNoChunk && entry.chunk >= chunk_count) {
-                return fail(ErrorCode::Io,
-                            "a directory entry names a chunk the package has not "
-                            "got");
-            }
-            if (entry.dependency_first > dependency_count ||
-                entry.dependency_count > dependency_count - entry.dependency_first) {
-                return fail(ErrorCode::Io, "a directory entry's dependency slice is out of range");
-            }
-        }
+    if (Status directory = reader.read_directory(layout, table); !directory) {
+        return make_unexpected(directory.error());
     }
-
-    if (frame_count > 0) {
-        if (Status grown = table.resize(static_cast<usize>(frame_count) * format::kFrameBytes);
-            !grown) {
-            return make_unexpected(grown.error());
-        }
-        if (Expected<usize, Error> got =
-                reader.file_.read_at(frame_offset, table.data(), table.size());
-            !got) {
-            return make_unexpected(got.error());
-        }
-        if (Status grown = reader.frames_.resize(frame_count); !grown) {
-            return make_unexpected(grown.error());
-        }
-        for (u32 index = 0; index < frame_count; ++index) {
-            const u8* record = table.data() + (static_cast<usize>(index) * format::kFrameBytes);
-            reader.frames_[index] =
-                FrameIndexEntry{format::read_u64(record), format::read_u32(record + 8),
-                                format::read_u32(record + 12)};
-        }
-    }
-
-    if (dependency_count > 0) {
-        if (Status grown =
-                table.resize(static_cast<usize>(dependency_count) * format::kDependencyBytes);
-            !grown) {
-            return make_unexpected(grown.error());
-        }
-        if (Expected<usize, Error> got =
-                reader.file_.read_at(dependency_offset, table.data(), table.size());
-            !got) {
-            return make_unexpected(got.error());
-        }
-        if (Status grown = reader.dependencies_.resize(dependency_count); !grown) {
-            return make_unexpected(grown.error());
-        }
-        for (u32 index = 0; index < dependency_count; ++index) {
-            const u8* record =
-                table.data() + (static_cast<usize>(index) * format::kDependencyBytes);
-            reader.dependencies_[index] =
-                cy::AssetId(format::read_u64(record), format::read_u64(record + 8));
-        }
+    if (Status rest = reader.read_frames_and_dependencies(layout, table); !rest) {
+        return make_unexpected(rest.error());
     }
 
     // The whole file, mapped once. `map_entry` then returns a view into it for an uncompressed,
@@ -361,10 +513,17 @@ Status PackageReader::read_chunk_range(const PackageChunk& chunk, u64 offset, vo
     const Span<const FrameIndexEntry> index(frames_.data() + chunk.frame_first, chunk.frame_count);
 
     u64 read_bytes = 0;
-    ChunkFrameSource source{&file_, mapping_.is_mapped() ? &mapping_ : nullptr, chunk.offset,
-                            &read_bytes};
+    ChunkFrameSource source;
+    source.file = &file_;
+    source.mapping = mapping_.is_mapped() ? &mapping_ : nullptr;
+    source.base = chunk.offset;
+    source.bytes_from_disk = &read_bytes;
+    source.key = payload_encrypted() ? &key_ : nullptr;
     Status done = decompress_range(chunk.method, index, chunk.frame_bytes, read_frame, &source,
                                    offset, destination, size, frames_touched);
+    if (!done && source.key != nullptr && done.error().code == ErrorCode::Io) {
+        ++integrity_failures_;
+    }
     bytes_read_ += read_bytes;
     counters::record_package_bytes(read_bytes);
     if (bytes_from_disk != nullptr) {
@@ -415,6 +574,9 @@ Expected<Span<const u8>, Error> PackageReader::map_entry(const PackageEntry& ent
         return fail(ErrorCode::NotFound, "the entry carries no payload in this package");
     }
     const PackageChunk& chunk = chunks_[entry.chunk];
+    if (payload_encrypted()) {
+        return fail(ErrorCode::Unsupported, "an encrypted entry cannot be mapped; it is sealed");
+    }
     if (chunk.method != CompressionMethod::None) {
         return fail(ErrorCode::Unsupported, "a compressed entry cannot be mapped; decompress it");
     }
@@ -485,6 +647,25 @@ Status PackageReader::read_chunk_stored(const PackageChunk& chunk, Array<u8>& ou
     bytes_read_ += chunk.stored_size;
     counters::record_package_bytes(chunk.stored_size);
     return ok();
+}
+
+Status PackageReader::decode_stored(const PackageChunk& chunk, Span<const u8> stored,
+                                    void* destination) const noexcept {
+    if (chunk.uncompressed_size == 0) {
+        return ok();
+    }
+    ChunkFrameSource source;
+    source.memory = stored;
+    source.from_memory = true;
+    source.base = chunk.offset;
+    source.key = payload_encrypted() ? &key_ : nullptr;
+    Status done =
+        decompress_range(chunk.method, frames_of(chunk), chunk.frame_bytes, read_frame, &source, 0,
+                         destination, static_cast<usize>(chunk.uncompressed_size), nullptr);
+    if (!done && source.key != nullptr && done.error().code == ErrorCode::Io) {
+        ++integrity_failures_;
+    }
+    return done;
 }
 
 Status PackageReader::read_chunk(const ContentHash& hash, Array<u8>& out) const noexcept {

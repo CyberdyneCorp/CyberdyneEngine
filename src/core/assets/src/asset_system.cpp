@@ -604,23 +604,12 @@ void AssetSystemImpl::process_job(const jobs::TaskContext& context, void* user) 
                    !grown) {
             outcome = grown;
         } else if (!payload.empty()) {
-            // The stored bytes are already in memory, so the "reader" the codec calls is a memcpy
-            // out of them. Reading and decompressing are still two stages: this one runs on a
-            // worker while the I/O thread has already moved on to the next request's read.
-            struct Source {
-                const Array<u8>* stored;
-            } source{&slot->stored};
-            outcome = decompress_range(
-                chunk->method, slot->package->reader().frames_of(*chunk), chunk->frame_bytes,
-                [](void* state, u64 offset, void* destination, usize size) noexcept -> Status {
-                    const Array<u8>& bytes = *static_cast<Source*>(state)->stored;
-                    if (offset + size > bytes.size()) {
-                        return fail(ErrorCode::OutOfRange, "a frame lies past the stored payload");
-                    }
-                    std::memcpy(destination, bytes.data() + offset, size);
-                    return ok();
-                },
-                &source, 0, payload.data(), payload.size(), nullptr);
+            // The stored bytes are already in memory, so the reader opens (when the package is
+            // encrypted) and decompresses them from there. Reading and decoding are still two
+            // stages: this one runs on a worker while the I/O thread has already moved on to the
+            // next request's read.
+            outcome =
+                slot->package->reader().decode_stored(*chunk, slot->stored.span(), payload.data());
         }
         kind = slot->entry->kind;
     } else {

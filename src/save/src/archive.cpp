@@ -172,16 +172,33 @@ Status SaveArchive::open(SaveBackend& backend, const ArchiveConfig& config) noex
 
 // --- Writing ------------------------------------------------------------------------------------
 
+Expected<Span<const u8>, Error> SaveArchive::stored_form(Scope scope,
+                                                         Span<const u8> payload) noexcept {
+    if (!config_.confidentiality.covers(scope)) {
+        return payload;
+    }
+    if (Status sealed = seal_chunk(config_.confidentiality.key, payload, sealed_); !sealed) {
+        return make_unexpected(sealed.error());
+    }
+    return Span<const u8>(sealed_.span());
+}
+
 Status SaveArchive::write_chunk(Span<const u8> payload, ChunkRef& out) noexcept {
-    out.hash = assets::content_hash(payload.data(), payload.size());
-    out.size = static_cast<u32>(payload.size());
+    // A confidential scope's chunk is named and verified by the hash of its SEALED bytes, so its
+    // integrity is checked exactly as a plain chunk's is, before anything is opened.
+    const Expected<Span<const u8>, Error> stored = stored_form(out.scope, payload);
+    if (!stored) {
+        return make_unexpected(stored.error());
+    }
+    out.hash = assets::content_hash(stored->data(), stored->size());
+    out.size = static_cast<u32>(stored->size());
     const KeyBuffer key = chunk_key(out.hash);
     if (backend_->exists(key.view())) {
         // Content-addressed: the bytes under that name are these bytes. This is the whole of
         // "incremental writes touch only changed chunks", and it is why generations share storage.
         return ok();
     }
-    return backend_->write(key.view(), payload);
+    return backend_->write(key.view(), *stored);
 }
 
 Status SaveArchive::verify_chunk(const ChunkRef& chunk, LoadReport& report) noexcept {
@@ -383,8 +400,12 @@ Status SaveArchive::append_journal(const Overlay& overlay) noexcept {
         if (Status encoded = encode_region(overlay, region, scratch_); !encoded) {
             return encoded;
         }
+        const Expected<Span<const u8>, Error> stored = stored_form(Scope::World, scratch_.span());
+        if (!stored) {
+            return make_unexpected(stored.error());
+        }
         const KeyBuffer key = journal_key(*active, sequence);
-        if (Status written = backend_->write(key.view(), scratch_.span()); !written) {
+        if (Status written = backend_->write(key.view(), *stored); !written) {
             return written;
         }
         ++sequence;
@@ -503,14 +524,23 @@ Status SaveArchive::load_generation(u32 generation, const LoadPolicy& policy, Ov
             report.chunk = chunk.hash;
             return read;
         }
-        if (config_.verify_on_load &&
+        // A sealed chunk is always checked against its name, whatever `verify_on_load` says, so a
+        // tag that then fails can only mean the key: altered bytes were already named above.
+        if ((config_.verify_on_load || is_sealed_chunk(bytes.span())) &&
             assets::content_hash(bytes.data(), bytes.size()) != chunk.hash) {
             report.failure = LoadFailure::CorruptChunk;
             report.detail = "a chunk's bytes do not hash to the name the manifest gave them";
             report.chunk = chunk.hash;
             return fail(ErrorCode::Io, report.detail);
         }
-        if (Status decoded = decode_chunk(bytes.span(), policy, out, report); !decoded) {
+        const Expected<Span<const u8>, Error> plain = plain_form(
+            bytes.span(),
+            "a sealed chunk is intact and the key this load was given does not open it", report);
+        if (!plain) {
+            report.chunk = chunk.hash;
+            return make_unexpected(plain.error());
+        }
+        if (Status decoded = decode_chunk(*plain, policy, out, report); !decoded) {
             return decoded;
         }
     }
@@ -536,11 +566,35 @@ Status SaveArchive::replay_journal(u32 generation, const LoadPolicy& policy, Ove
         if (Status read = backend_->read(key.view(), bytes); !read) {
             return read;
         }
-        if (Status decoded = decode_chunk(bytes.span(), policy, out, report); !decoded) {
+        // A journal entry is not named by its hash, so a tag that fails here cannot tell a
+        // different key from an altered entry, and the detail says both.
+        const Expected<Span<const u8>, Error> plain = plain_form(
+            bytes.span(),
+            "a sealed journal entry does not open: the key differs, or the entry was altered",
+            report);
+        if (!plain) {
+            return make_unexpected(plain.error());
+        }
+        if (Status decoded = decode_chunk(*plain, policy, out, report); !decoded) {
             return decoded;
         }
     }
     return ok();
+}
+
+Expected<Span<const u8>, Error> SaveArchive::plain_form(Span<const u8> stored, const char* refusal,
+                                                        LoadReport& report) noexcept {
+    if (!is_sealed_chunk(stored)) {
+        return stored;
+    }
+    if (Status opened = open_sealed_chunk(&config_.confidentiality.key, stored, opened_); !opened) {
+        const bool rejected = opened.error().code == ErrorCode::PermissionDenied;
+        report.failure = rejected ? LoadFailure::KeyRejected : LoadFailure::IncompatibleFormat;
+        report.detail =
+            rejected ? refusal : "a sealed chunk's envelope is not one this build reads";
+        return make_unexpected(opened.error());
+    }
+    return Span<const u8>(opened_.span());
 }
 
 namespace {

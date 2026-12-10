@@ -72,20 +72,124 @@ CY_TEST_CASE("The stored method copies") {
     CY_CHECK(std::memcmp(input.data(), output.data(), input.size()) == 0);
 }
 
-CY_TEST_CASE("A codec that is not pinned is refused by name") {
-    // LZ4 and Deflate are in the specification and in this enumeration; neither is in
-    // deps/manifest.toml, so every entry point refuses them rather than pretending.
-    CY_CHECK_FALSE(compression_method_available(CompressionMethod::Lz4));
-    CY_CHECK_FALSE(compression_method_available(CompressionMethod::Deflate));
-    CY_CHECK(compression_method_available(CompressionMethod::Zstd));
-    CY_CHECK(compression_method_available(CompressionMethod::None));
+namespace {
 
-    cy::Array<u8> output;
-    CY_REQUIRE(output.resize(64).has_value());
-    const auto refused = compress(CompressionMethod::Lz4, CompressionLevel::Fast, "abc", 3,
-                                  output.data(), output.size());
+/// Compress and decompress one block with a method at every level, and check the round trip.
+void check_block_round_trip(CompressionMethod method) {
+    const cy::Array<u8> input = corpus(usize{96} * 1024);
+    for (const CompressionLevel level :
+         {CompressionLevel::Fast, CompressionLevel::Balanced, CompressionLevel::Dense}) {
+        cy::Array<u8> compressed;
+        CY_REQUIRE(compressed.resize(compress_bound(method, input.size())).has_value());
+        const auto written = compress(method, level, input.data(), input.size(), compressed.data(),
+                                      compressed.size());
+        CY_REQUIRE(written.has_value());
+        CY_CHECK(written.value() < input.size() / 4);
+
+        cy::Array<u8> restored;
+        CY_REQUIRE(restored.resize(input.size()).has_value());
+        CY_REQUIRE(
+            decompress(method, compressed.data(), written.value(), restored.data(), restored.size())
+                .has_value());
+        CY_CHECK(std::memcmp(input.data(), restored.data(), input.size()) == 0);
+    }
+}
+
+/// A framed payload under a method reads back whole, and a window reads back exactly.
+void check_framed_round_trip(CompressionMethod method) {
+    const cy::Array<u8> input = corpus(usize{200} * 1024);
+    cy::Array<u8> stored;
+    cy::Array<FrameIndexEntry> index;
+    CY_REQUIRE(compress_framed(method, CompressionLevel::Balanced, input.data(), input.size(),
+                               64 * 1024, stored, index)
+                   .has_value());
+    CY_CHECK(stored.size() < input.size() / 4);
+
+    cy::Array<u8> window;
+    CY_REQUIRE(window.resize(5000).has_value());
+    CountingSource source{&stored, 0};
+    u32 frames_touched = 0;
+    CY_REQUIRE(decompress_range(method, index.span(), 64 * 1024, counting_read, &source,
+                                (64 * 1024) - 100, window.data(), window.size(), &frames_touched)
+                   .has_value());
+    CY_CHECK_EQ(frames_touched, 2u);
+    CY_CHECK(std::memcmp(input.data() + (usize{64} * 1024) - 100, window.data(), window.size()) ==
+             0);
+}
+
+/// Half a compressed block is refused rather than misread, whatever the codec.
+void check_truncation_refused(CompressionMethod method) {
+    const cy::Array<u8> input = corpus(4096);
+    cy::Array<u8> compressed;
+    CY_REQUIRE(compressed.resize(compress_bound(method, input.size())).has_value());
+    const auto written = compress(method, CompressionLevel::Balanced, input.data(), input.size(),
+                                  compressed.data(), compressed.size());
+    CY_REQUIRE(written.has_value());
+
+    cy::Array<u8> restored;
+    CY_REQUIRE(restored.resize(input.size()).has_value());
+    const auto refused = decompress(method, compressed.data(), written.value() / 2, restored.data(),
+                                    restored.size());
     CY_REQUIRE_FALSE(refused.has_value());
-    CY_CHECK(refused.error().code == cy::ErrorCode::Unsupported);
+    CY_CHECK(refused.error().code == cy::ErrorCode::Io);
+}
+
+}  // namespace
+
+CY_TEST_CASE("Every method the specification names is available") {
+    // `core-assets-and-io` — "Compression and cryptography": `core/compression` SHALL provide LZ4,
+    // Zstd and Deflate.
+    CY_CHECK(compression_method_available(CompressionMethod::None));
+    CY_CHECK(compression_method_available(CompressionMethod::Zstd));
+    CY_CHECK(compression_method_available(CompressionMethod::Lz4));
+    CY_CHECK(compression_method_available(CompressionMethod::Deflate));
+    CY_CHECK_FALSE(compression_method_available(static_cast<CompressionMethod>(9)));
+}
+
+CY_TEST_CASE("LZ4 round-trips a block at every level") {
+    check_block_round_trip(CompressionMethod::Lz4);
+}
+
+CY_TEST_CASE("Deflate round-trips a block at every level") {
+    check_block_round_trip(CompressionMethod::Deflate);
+}
+
+CY_TEST_CASE("Zstd round-trips a block at every level") {
+    check_block_round_trip(CompressionMethod::Zstd);
+}
+
+CY_TEST_CASE("LZ4 and Deflate frame a payload for partial reads") {
+    check_framed_round_trip(CompressionMethod::Lz4);
+    check_framed_round_trip(CompressionMethod::Deflate);
+}
+
+CY_TEST_CASE("A truncated LZ4 or Deflate block fails rather than misparsing") {
+    check_truncation_refused(CompressionMethod::Lz4);
+    check_truncation_refused(CompressionMethod::Deflate);
+}
+
+CY_TEST_CASE("Deflate reads a raw RFC 1951 stream another encoder wrote") {
+    // "cyberdyne cyberdyne cyberdyne", compressed by zlib (Python's, level 9, raw window -15). The
+    // engine's Deflate is the format every other tool reads, not a private variant of it.
+    constexpr u8 kStream[] = {0x4b, 0xae, 0x4c, 0x4a, 0x2d, 0x4a, 0xa9, 0xcc,
+                              0x4b, 0x55, 0x48, 0xc6, 0x64, 0x01, 0x00};
+    constexpr char kText[] = "cyberdyne cyberdyne cyberdyne";
+    char restored[sizeof(kText) - 1] = {};
+    CY_REQUIRE(
+        decompress(CompressionMethod::Deflate, kStream, sizeof(kStream), restored, sizeof(restored))
+            .has_value());
+    CY_CHECK(std::memcmp(restored, kText, sizeof(restored)) == 0);
+}
+
+CY_TEST_CASE("LZ4 reads a block in the documented block format") {
+    // A literal-only LZ4 block: token 0x50 says five literals and no match, then the literals.
+    // lz4/doc/lz4_Block_format.md; any conforming encoder may emit exactly this for "hello".
+    constexpr u8 kBlock[] = {0x50, 'h', 'e', 'l', 'l', 'o'};
+    char restored[5] = {};
+    CY_REQUIRE(
+        decompress(CompressionMethod::Lz4, kBlock, sizeof(kBlock), restored, sizeof(restored))
+            .has_value());
+    CY_CHECK(std::memcmp(restored, "hello", sizeof(restored)) == 0);
 }
 
 CY_TEST_CASE("A too-small output buffer is reported rather than overrun") {

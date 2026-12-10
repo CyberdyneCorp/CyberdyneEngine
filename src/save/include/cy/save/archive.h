@@ -45,6 +45,7 @@
 #include <cy/core/base/expected.h>
 #include <cy/core/base/types.h>
 #include <cy/core/memory/array.h>
+#include <cy/save/confidentiality.h>
 #include <cy/save/container.h>
 #include <cy/save/overlay.h>
 #include <cy/save/storage.h>
@@ -94,13 +95,18 @@ struct ArchiveConfig {
     /// Re-hash each chunk as it is read. Off, a corrupt chunk is detected by the decoder failing
     /// rather than by its hash, which is later and less precise.
     bool verify_on_load = true;
+    /// The scopes whose chunks are sealed, and the key that seals and opens them. Every chunk and
+    /// journal entry of a covered scope is written sealed (confidentiality.h); a load opens any
+    /// sealed chunk it meets with this key, whatever the scopes say now, so a save written under
+    /// one setting still loads under another as long as the key is the same.
+    Confidentiality confidentiality;
 };
 
 /// The generation store. Move-only; holds a reference to a backend it does not own.
 class SaveArchive {
 public:
     explicit SaveArchive(Allocator& allocator = current_allocator()) noexcept
-        : allocator_(&allocator), scratch_(allocator) {}
+        : allocator_(&allocator), scratch_(allocator), sealed_(allocator), opened_(allocator) {}
 
     SaveArchive(const SaveArchive&) = delete;
     SaveArchive& operator=(const SaveArchive&) = delete;
@@ -163,6 +169,15 @@ public:
 
 private:
     [[nodiscard]] Status write_chunk(Span<const u8> payload, ChunkRef& out) noexcept;
+    /// The bytes a chunk of `scope` is stored as: `payload` itself, or `payload` sealed into
+    /// `sealed_` when the scope is confidential.
+    [[nodiscard]] Expected<Span<const u8>, Error> stored_form(Scope scope,
+                                                              Span<const u8> payload) noexcept;
+    /// The bytes a stored chunk decodes from: `stored` itself, or its opened form in `opened_`. A
+    /// sealed chunk that does not open is reported as `KeyRejected` with `refusal` as the detail.
+    [[nodiscard]] Expected<Span<const u8>, Error> plain_form(Span<const u8> stored,
+                                                             const char* refusal,
+                                                             LoadReport& report) noexcept;
     [[nodiscard]] Status verify_chunk(const ChunkRef& chunk, LoadReport& report) noexcept;
     [[nodiscard]] Status write_manifest(const Manifest& manifest,
                                         assets::ContentHash& hash) noexcept;
@@ -178,6 +193,9 @@ private:
     void* observer_user_ = nullptr;
     /// One reusable buffer for the chunk being encoded. A commit is not concurrent with itself.
     Array<u8> scratch_;
+    /// The sealed form of the chunk being written, and the opened form of the one being read.
+    Array<u8> sealed_;
+    Array<u8> opened_;
 };
 
 }  // namespace cy::save
