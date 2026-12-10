@@ -192,3 +192,15 @@ KILLED    exit 1
           error: Recipe `build-engine` failed with exit code 1
 RESTORED md5 ok
 
+== regression: src/graph/src/lower_script.cpp's probe_breaks failed the Profile build under Clang
+   found by: the new `compiler-clang` job on its first run (PR #178, run 48613846950): in Profile
+   and Shipping the only call is in a discarded `if constexpr (kGraphDebuggerEnabled)` branch, and
+   clang-18 reports -Wunneeded-internal-declaration, an error under -Werror. GCC does not, which is
+   why no Linux leg had seen it.
+   check: ninja -C build/profile-clang src/graph/CMakeFiles/cy_graph.dir/src/lower_script.cpp.o
+   old:   lower_script.cpp:270:20: error: function 'probe_breaks' is not needed and will not be
+          emitted [-Werror,-Wunneeded-internal-declaration]
+   new:   [[maybe_unused]] on the declaration (it is unused there by design); the object builds,
+          and the whole clang-18 Profile tree builds and passes `just test-compiler clang`
+RED on the old source, GREEN after
+
