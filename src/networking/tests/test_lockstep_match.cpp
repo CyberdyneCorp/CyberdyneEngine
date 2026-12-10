@@ -46,7 +46,7 @@ constexpr i64 kBound = 4000;
 /// Bodies on a square, each owned by a slot; a command sets one body's velocity.
 class Drift final : public MatchSimulation {
 public:
-    explicit Drift(u32 peer) noexcept : peer_(peer) {
+    Drift() noexcept {
         for (u32 index = 0; index < kBodies; ++index) {
             bodies_[index] =
                 Body{static_cast<i64>(index) * 300, static_cast<i64>(index) * 170, 0, 0};
@@ -176,7 +176,6 @@ private:
         i64 value;
     };
 
-    u32 peer_;
     Body bodies_[kBodies];
     u64 digest_ = 0x0D21F7ULL;
     u64 last_play_ = ~0ULL;
@@ -189,7 +188,7 @@ std::vector<Drift*>& made_drifts() {
 }
 
 std::unique_ptr<MatchSimulation> make_drift(u32 peer) {
-    auto made = std::make_unique<Drift>(peer);
+    auto made = std::make_unique<Drift>();
     if (made_drifts().size() <= peer) {
         made_drifts().resize(peer + 1U);
     }
@@ -230,7 +229,7 @@ void open_match(MatchNetwork& net, u32 slots, const MatchSettings& settings) {
 
 /// The offline run: one simulation fed the host's command log, tick by tick, to `ticks`.
 [[nodiscard]] u64 offline_digest(const LockstepMatch& host, u64 ticks, u32 slots) {
-    Drift alone(99);
+    Drift alone;
     alone.slots_ = slots;
     const cy::Span<const MatchCommand> log = host.log();
     cy::usize cursor = 0;
@@ -443,8 +442,8 @@ CY_TEST_CASE("lockstep match: the descent over the wire names what localise() na
     // `probe_compare` must stop where `determinism::localise()` does.
     cy::net::RecordedStateTree left(allocator());
     cy::net::RecordedStateTree right(allocator());
-    Drift a(0);
-    Drift b(1);
+    Drift a;
+    Drift b;
     b.corrupt(9, 1);
     CY_REQUIRE(a.build(left).has_value());
     CY_REQUIRE(b.build(right).has_value());
