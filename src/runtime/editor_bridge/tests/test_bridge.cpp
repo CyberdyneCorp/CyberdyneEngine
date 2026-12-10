@@ -134,6 +134,14 @@ public:
     [[nodiscard]] EditorBridge& bridge() noexcept { return bridge_; }
     [[nodiscard]] int editor() const noexcept { return editor_; }
 
+    /// The editor goes away: its socket is closed, once, and the session forgets the number.
+    void close_editor() noexcept {
+        if (editor_ >= 0) {
+            (void)::close(editor_);
+            editor_ = -1;
+        }
+    }
+
     /// Put one or more framed messages on the wire in ONE write, from the editor's end.
     void send(std::initializer_list<const cy::Array<u8>*> payloads) const {
         cy::Array<u8> stream;
@@ -425,14 +433,27 @@ CY_TEST_CASE("every answer is a frame the editor's reader accepts") {
 }
 
 CY_TEST_CASE("an editor that goes away is noticed rather than written to for ever") {
-    Session session;
-    (void)::close(session.editor());
-    EditorRequest request;
-    for (u32 attempt = 0; attempt < 1000 && session.bridge().connected(); ++attempt) {
-        (void)session.bridge().poll(request);
+    int bystander = -1;
+    {
+        Session session;
+        session.close_editor();
+        // THE EDITOR'S DESCRIPTOR IS FREE NOW, and the next descriptor this process opens takes its
+        // number: here a bystander; in a suite, the harness's sampler thread reading /proc. Closing
+        // the editor's raw descriptor here and again in ~Session was the defect: the second close
+        // took the sampler's descriptor, whose own close then took the NEXT case's editor socket,
+        // which failed its first send with EBADF (unit.editor_bridge in the debug profile).
+        bystander = ::open("/dev/null", O_RDONLY | O_CLOEXEC);
+        CY_REQUIRE(bystander >= 0);
+        EditorRequest request;
+        for (u32 attempt = 0; attempt < 1000 && session.bridge().connected(); ++attempt) {
+            (void)session.bridge().poll(request);
+        }
+        CY_CHECK_FALSE(session.bridge().connected());
+        CY_CHECK_FALSE(session.bridge().send_pong(1));
     }
-    CY_CHECK_FALSE(session.bridge().connected());
-    CY_CHECK_FALSE(session.bridge().send_pong(1));
+    CY_CHECK_MESSAGE(::fcntl(bystander, F_GETFD) != -1,
+                     "the session closed a descriptor it no longer owned");
+    (void)::close(bystander);
 }
 
 CY_TEST_CASE(

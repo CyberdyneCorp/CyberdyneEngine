@@ -977,6 +977,144 @@ final class GeneratedLayoutTests: XCTestCase {
         XCTAssertEqual(MemoryLayout<CyAudioStreamState>.offset(of: \CyAudioStreamState.underruns), 28, "CyAudioStreamState.underruns offset")
     }
 
+    func testNetLaunchLayout() {
+        XCTAssertEqual(MemoryLayout<CyNetLaunch>.size, 112, "CyNetLaunch size")
+        XCTAssertEqual(MemoryLayout<CyNetLaunch>.alignment, 4, "CyNetLaunch alignment")
+        XCTAssertEqual(MemoryLayout<CyNetLaunch>.offset(of: \CyNetLaunch.struct_size), 0, "CyNetLaunch.struct_size offset")
+        XCTAssertEqual(MemoryLayout<CyNetLaunch>.offset(of: \CyNetLaunch.request), 4, "CyNetLaunch.request offset")
+        XCTAssertEqual(MemoryLayout<CyNetLaunch>.offset(of: \CyNetLaunch.max_players), 8, "CyNetLaunch.max_players offset")
+        XCTAssertEqual(MemoryLayout<CyNetLaunch>.offset(of: \CyNetLaunch.port), 12, "CyNetLaunch.port offset")
+        XCTAssertEqual(MemoryLayout<CyNetLaunch>.offset(of: \CyNetLaunch.reserved), 14, "CyNetLaunch.reserved offset")
+        XCTAssertEqual(MemoryLayout<CyNetLaunch>.offset(of: \CyNetLaunch.address), 16, "CyNetLaunch.address offset")
+        XCTAssertEqual(MemoryLayout<CyNetLaunch>.offset(of: \CyNetLaunch.server_key), 80, "CyNetLaunch.server_key offset")
+    }
+
+    func testNetFieldLayout() {
+        XCTAssertEqual(MemoryLayout<CyNetField>.size, 16, "CyNetField size")
+        XCTAssertEqual(MemoryLayout<CyNetField>.alignment, 8, "CyNetField alignment")
+        XCTAssertEqual(MemoryLayout<CyNetField>.offset(of: \CyNetField.struct_size), 0, "CyNetField.struct_size offset")
+        XCTAssertEqual(MemoryLayout<CyNetField>.offset(of: \CyNetField.audience), 4, "CyNetField.audience offset")
+        XCTAssertEqual(MemoryLayout<CyNetField>.offset(of: \CyNetField.name), 8, "CyNetField.name offset")
+    }
+
+    func testNetSessionDescLayout() {
+        XCTAssertEqual(MemoryLayout<CyNetSessionDesc>.size, 104, "CyNetSessionDesc size")
+        XCTAssertEqual(MemoryLayout<CyNetSessionDesc>.alignment, 8, "CyNetSessionDesc alignment")
+        XCTAssertEqual(MemoryLayout<CyNetSessionDesc>.offset(of: \CyNetSessionDesc.struct_size), 0, "CyNetSessionDesc.struct_size offset")
+        XCTAssertEqual(MemoryLayout<CyNetSessionDesc>.offset(of: \CyNetSessionDesc.max_players), 4, "CyNetSessionDesc.max_players offset")
+        XCTAssertEqual(MemoryLayout<CyNetSessionDesc>.offset(of: \CyNetSessionDesc.avatar), 8, "CyNetSessionDesc.avatar offset")
+        XCTAssertEqual(MemoryLayout<CyNetSessionDesc>.offset(of: \CyNetSessionDesc.radius), 16, "CyNetSessionDesc.radius offset")
+        XCTAssertEqual(MemoryLayout<CyNetSessionDesc>.offset(of: \CyNetSessionDesc.height), 20, "CyNetSessionDesc.height offset")
+        XCTAssertEqual(MemoryLayout<CyNetSessionDesc>.offset(of: \CyNetSessionDesc.min_height), 24, "CyNetSessionDesc.min_height offset")
+        XCTAssertEqual(MemoryLayout<CyNetSessionDesc>.offset(of: \CyNetSessionDesc.eye_below_top), 28, "CyNetSessionDesc.eye_below_top offset")
+        XCTAssertEqual(MemoryLayout<CyNetSessionDesc>.offset(of: \CyNetSessionDesc.layer), 32, "CyNetSessionDesc.layer offset")
+        XCTAssertEqual(MemoryLayout<CyNetSessionDesc>.offset(of: \CyNetSessionDesc.mask), 36, "CyNetSessionDesc.mask offset")
+        XCTAssertEqual(MemoryLayout<CyNetSessionDesc>.offset(of: \CyNetSessionDesc.interpolation_delay), 40, "CyNetSessionDesc.interpolation_delay offset")
+        XCTAssertEqual(MemoryLayout<CyNetSessionDesc>.offset(of: \CyNetSessionDesc.rewind_window), 44, "CyNetSessionDesc.rewind_window offset")
+        XCTAssertEqual(MemoryLayout<CyNetSessionDesc>.offset(of: \CyNetSessionDesc.spawns), 48, "CyNetSessionDesc.spawns offset")
+        XCTAssertEqual(MemoryLayout<CyNetSessionDesc>.offset(of: \CyNetSessionDesc.spawn_count), 56, "CyNetSessionDesc.spawn_count offset")
+        XCTAssertEqual(MemoryLayout<CyNetSessionDesc>.offset(of: \CyNetSessionDesc.port), 60, "CyNetSessionDesc.port offset")
+        XCTAssertEqual(MemoryLayout<CyNetSessionDesc>.offset(of: \CyNetSessionDesc.reserved), 62, "CyNetSessionDesc.reserved offset")
+        XCTAssertEqual(MemoryLayout<CyNetSessionDesc>.offset(of: \CyNetSessionDesc.address), 64, "CyNetSessionDesc.address offset")
+        XCTAssertEqual(MemoryLayout<CyNetSessionDesc>.offset(of: \CyNetSessionDesc.server_key), 72, "CyNetSessionDesc.server_key offset")
+    }
+
+    func testNetStatusLayout() {
+        XCTAssertEqual(MemoryLayout<CyNetStatus>.size, 120, "CyNetStatus size")
+        XCTAssertEqual(MemoryLayout<CyNetStatus>.alignment, 8, "CyNetStatus alignment")
+        XCTAssertEqual(MemoryLayout<CyNetStatus>.offset(of: \CyNetStatus.struct_size), 0, "CyNetStatus.struct_size offset")
+        XCTAssertEqual(MemoryLayout<CyNetStatus>.offset(of: \CyNetStatus.role), 4, "CyNetStatus.role offset")
+        XCTAssertEqual(MemoryLayout<CyNetStatus>.offset(of: \CyNetStatus.phase), 8, "CyNetStatus.phase offset")
+        XCTAssertEqual(MemoryLayout<CyNetStatus>.offset(of: \CyNetStatus.local_player), 12, "CyNetStatus.local_player offset")
+        XCTAssertEqual(MemoryLayout<CyNetStatus>.offset(of: \CyNetStatus.players), 16, "CyNetStatus.players offset")
+        XCTAssertEqual(MemoryLayout<CyNetStatus>.offset(of: \CyNetStatus.round_trip_ms), 20, "CyNetStatus.round_trip_ms offset")
+        XCTAssertEqual(MemoryLayout<CyNetStatus>.offset(of: \CyNetStatus.loss_per_mille), 24, "CyNetStatus.loss_per_mille offset")
+        XCTAssertEqual(MemoryLayout<CyNetStatus>.offset(of: \CyNetStatus.refusal), 28, "CyNetStatus.refusal offset")
+        XCTAssertEqual(MemoryLayout<CyNetStatus>.offset(of: \CyNetStatus.tick), 32, "CyNetStatus.tick offset")
+        XCTAssertEqual(MemoryLayout<CyNetStatus>.offset(of: \CyNetStatus.bytes_in), 40, "CyNetStatus.bytes_in offset")
+        XCTAssertEqual(MemoryLayout<CyNetStatus>.offset(of: \CyNetStatus.bytes_out), 48, "CyNetStatus.bytes_out offset")
+        XCTAssertEqual(MemoryLayout<CyNetStatus>.offset(of: \CyNetStatus.predicted), 56, "CyNetStatus.predicted offset")
+        XCTAssertEqual(MemoryLayout<CyNetStatus>.offset(of: \CyNetStatus.corrected), 64, "CyNetStatus.corrected offset")
+        XCTAssertEqual(MemoryLayout<CyNetStatus>.offset(of: \CyNetStatus.replayed), 72, "CyNetStatus.replayed offset")
+        XCTAssertEqual(MemoryLayout<CyNetStatus>.offset(of: \CyNetStatus.shots_refused), 80, "CyNetStatus.shots_refused offset")
+        XCTAssertEqual(MemoryLayout<CyNetStatus>.offset(of: \CyNetStatus.server_key), 88, "CyNetStatus.server_key offset")
+    }
+
+    func testNetPlayerInfoLayout() {
+        XCTAssertEqual(MemoryLayout<CyNetPlayerInfo>.size, 48, "CyNetPlayerInfo size")
+        XCTAssertEqual(MemoryLayout<CyNetPlayerInfo>.alignment, 8, "CyNetPlayerInfo alignment")
+        XCTAssertEqual(MemoryLayout<CyNetPlayerInfo>.offset(of: \CyNetPlayerInfo.struct_size), 0, "CyNetPlayerInfo.struct_size offset")
+        XCTAssertEqual(MemoryLayout<CyNetPlayerInfo>.offset(of: \CyNetPlayerInfo.player), 4, "CyNetPlayerInfo.player offset")
+        XCTAssertEqual(MemoryLayout<CyNetPlayerInfo>.offset(of: \CyNetPlayerInfo.flags), 8, "CyNetPlayerInfo.flags offset")
+        XCTAssertEqual(MemoryLayout<CyNetPlayerInfo>.offset(of: \CyNetPlayerInfo.reserved), 12, "CyNetPlayerInfo.reserved offset")
+        XCTAssertEqual(MemoryLayout<CyNetPlayerInfo>.offset(of: \CyNetPlayerInfo.entity), 16, "CyNetPlayerInfo.entity offset")
+        XCTAssertEqual(MemoryLayout<CyNetPlayerInfo>.offset(of: \CyNetPlayerInfo.position), 24, "CyNetPlayerInfo.position offset")
+        XCTAssertEqual(MemoryLayout<CyNetPlayerInfo>.offset(of: \CyNetPlayerInfo.yaw), 36, "CyNetPlayerInfo.yaw offset")
+        XCTAssertEqual(MemoryLayout<CyNetPlayerInfo>.offset(of: \CyNetPlayerInfo.pitch), 40, "CyNetPlayerInfo.pitch offset")
+        XCTAssertEqual(MemoryLayout<CyNetPlayerInfo>.offset(of: \CyNetPlayerInfo.height), 44, "CyNetPlayerInfo.height offset")
+    }
+
+    func testNetInputLayout() {
+        XCTAssertEqual(MemoryLayout<CyNetInput>.size, 64, "CyNetInput size")
+        XCTAssertEqual(MemoryLayout<CyNetInput>.alignment, 8, "CyNetInput alignment")
+        XCTAssertEqual(MemoryLayout<CyNetInput>.offset(of: \CyNetInput.struct_size), 0, "CyNetInput.struct_size offset")
+        XCTAssertEqual(MemoryLayout<CyNetInput>.offset(of: \CyNetInput.buttons), 4, "CyNetInput.buttons offset")
+        XCTAssertEqual(MemoryLayout<CyNetInput>.offset(of: \CyNetInput.velocity), 8, "CyNetInput.velocity offset")
+        XCTAssertEqual(MemoryLayout<CyNetInput>.offset(of: \CyNetInput.jump_speed), 16, "CyNetInput.jump_speed offset")
+        XCTAssertEqual(MemoryLayout<CyNetInput>.offset(of: \CyNetInput.height), 20, "CyNetInput.height offset")
+        XCTAssertEqual(MemoryLayout<CyNetInput>.offset(of: \CyNetInput.aim_origin), 24, "CyNetInput.aim_origin offset")
+        XCTAssertEqual(MemoryLayout<CyNetInput>.offset(of: \CyNetInput.aim_direction), 36, "CyNetInput.aim_direction offset")
+        XCTAssertEqual(MemoryLayout<CyNetInput>.offset(of: \CyNetInput.sequence), 48, "CyNetInput.sequence offset")
+        XCTAssertEqual(MemoryLayout<CyNetInput>.offset(of: \CyNetInput.reserved), 52, "CyNetInput.reserved offset")
+        XCTAssertEqual(MemoryLayout<CyNetInput>.offset(of: \CyNetInput.tick), 56, "CyNetInput.tick offset")
+    }
+
+    func testNetShotLayout() {
+        XCTAssertEqual(MemoryLayout<CyNetShot>.size, 24, "CyNetShot size")
+        XCTAssertEqual(MemoryLayout<CyNetShot>.alignment, 4, "CyNetShot alignment")
+        XCTAssertEqual(MemoryLayout<CyNetShot>.offset(of: \CyNetShot.struct_size), 0, "CyNetShot.struct_size offset")
+        XCTAssertEqual(MemoryLayout<CyNetShot>.offset(of: \CyNetShot.player), 4, "CyNetShot.player offset")
+        XCTAssertEqual(MemoryLayout<CyNetShot>.offset(of: \CyNetShot.range), 8, "CyNetShot.range offset")
+        XCTAssertEqual(MemoryLayout<CyNetShot>.offset(of: \CyNetShot.layer), 12, "CyNetShot.layer offset")
+        XCTAssertEqual(MemoryLayout<CyNetShot>.offset(of: \CyNetShot.mask), 16, "CyNetShot.mask offset")
+        XCTAssertEqual(MemoryLayout<CyNetShot>.offset(of: \CyNetShot.reserved), 20, "CyNetShot.reserved offset")
+    }
+
+    func testNetHitLayout() {
+        XCTAssertEqual(MemoryLayout<CyNetHit>.size, 56, "CyNetHit size")
+        XCTAssertEqual(MemoryLayout<CyNetHit>.alignment, 8, "CyNetHit alignment")
+        XCTAssertEqual(MemoryLayout<CyNetHit>.offset(of: \CyNetHit.struct_size), 0, "CyNetHit.struct_size offset")
+        XCTAssertEqual(MemoryLayout<CyNetHit>.offset(of: \CyNetHit.kind), 4, "CyNetHit.kind offset")
+        XCTAssertEqual(MemoryLayout<CyNetHit>.offset(of: \CyNetHit.player), 8, "CyNetHit.player offset")
+        XCTAssertEqual(MemoryLayout<CyNetHit>.offset(of: \CyNetHit.flags), 12, "CyNetHit.flags offset")
+        XCTAssertEqual(MemoryLayout<CyNetHit>.offset(of: \CyNetHit.entity), 16, "CyNetHit.entity offset")
+        XCTAssertEqual(MemoryLayout<CyNetHit>.offset(of: \CyNetHit.point), 24, "CyNetHit.point offset")
+        XCTAssertEqual(MemoryLayout<CyNetHit>.offset(of: \CyNetHit.normal), 36, "CyNetHit.normal offset")
+        XCTAssertEqual(MemoryLayout<CyNetHit>.offset(of: \CyNetHit.distance), 48, "CyNetHit.distance offset")
+        XCTAssertEqual(MemoryLayout<CyNetHit>.offset(of: \CyNetHit.reserved), 52, "CyNetHit.reserved offset")
+    }
+
+    func testNetEventLayout() {
+        XCTAssertEqual(MemoryLayout<CyNetEvent>.size, 64, "CyNetEvent size")
+        XCTAssertEqual(MemoryLayout<CyNetEvent>.alignment, 8, "CyNetEvent alignment")
+        XCTAssertEqual(MemoryLayout<CyNetEvent>.offset(of: \CyNetEvent.struct_size), 0, "CyNetEvent.struct_size offset")
+        XCTAssertEqual(MemoryLayout<CyNetEvent>.offset(of: \CyNetEvent.type), 4, "CyNetEvent.type offset")
+        XCTAssertEqual(MemoryLayout<CyNetEvent>.offset(of: \CyNetEvent.from), 8, "CyNetEvent.from offset")
+        XCTAssertEqual(MemoryLayout<CyNetEvent>.offset(of: \CyNetEvent.to), 12, "CyNetEvent.to offset")
+        XCTAssertEqual(MemoryLayout<CyNetEvent>.offset(of: \CyNetEvent.values), 16, "CyNetEvent.values offset")
+        XCTAssertEqual(MemoryLayout<CyNetEvent>.offset(of: \CyNetEvent.number), 48, "CyNetEvent.number offset")
+        XCTAssertEqual(MemoryLayout<CyNetEvent>.offset(of: \CyNetEvent.tick), 56, "CyNetEvent.tick offset")
+    }
+
+    func testNetControlLayout() {
+        XCTAssertEqual(MemoryLayout<CyNetControl>.size, 24, "CyNetControl size")
+        XCTAssertEqual(MemoryLayout<CyNetControl>.alignment, 4, "CyNetControl alignment")
+        XCTAssertEqual(MemoryLayout<CyNetControl>.offset(of: \CyNetControl.struct_size), 0, "CyNetControl.struct_size offset")
+        XCTAssertEqual(MemoryLayout<CyNetControl>.offset(of: \CyNetControl.flags), 4, "CyNetControl.flags offset")
+        XCTAssertEqual(MemoryLayout<CyNetControl>.offset(of: \CyNetControl.feet), 8, "CyNetControl.feet offset")
+        XCTAssertEqual(MemoryLayout<CyNetControl>.offset(of: \CyNetControl.reserved), 20, "CyNetControl.reserved offset")
+    }
+
     func testInterfaceHeaderLayout() {
         XCTAssertEqual(MemoryLayout<CyInterfaceHeader>.size, 16, "CyInterfaceHeader size")
         XCTAssertEqual(MemoryLayout<CyInterfaceHeader>.alignment, 4, "CyInterfaceHeader alignment")
@@ -987,7 +1125,7 @@ final class GeneratedLayoutTests: XCTestCase {
     }
 
     func testInterfaceLayout() {
-        XCTAssertEqual(MemoryLayout<CyInterface>.size, 1768, "CyInterface size")
+        XCTAssertEqual(MemoryLayout<CyInterface>.size, 1872, "CyInterface size")
         XCTAssertEqual(MemoryLayout<CyInterface>.alignment, 8, "CyInterface alignment")
         XCTAssertEqual(MemoryLayout<CyInterface>.offset(of: \CyInterface.header), 0, "CyInterface.header offset")
         XCTAssertEqual(MemoryLayout<CyInterface>.offset(of: \CyInterface.log), 16, "CyInterface.log offset")
@@ -1209,6 +1347,19 @@ final class GeneratedLayoutTests: XCTestCase {
         XCTAssertEqual(MemoryLayout<CyInterface>.offset(of: \CyInterface.audio_stream_seek), 1744, "CyInterface.audio_stream_seek offset")
         XCTAssertEqual(MemoryLayout<CyInterface>.offset(of: \CyInterface.audio_stream_set_volume), 1752, "CyInterface.audio_stream_set_volume offset")
         XCTAssertEqual(MemoryLayout<CyInterface>.offset(of: \CyInterface.audio_stream_state), 1760, "CyInterface.audio_stream_state offset")
+        XCTAssertEqual(MemoryLayout<CyInterface>.offset(of: \CyInterface.net_launch), 1768, "CyInterface.net_launch offset")
+        XCTAssertEqual(MemoryLayout<CyInterface>.offset(of: \CyInterface.net_replicate), 1776, "CyInterface.net_replicate offset")
+        XCTAssertEqual(MemoryLayout<CyInterface>.offset(of: \CyInterface.net_host), 1784, "CyInterface.net_host offset")
+        XCTAssertEqual(MemoryLayout<CyInterface>.offset(of: \CyInterface.net_join), 1792, "CyInterface.net_join offset")
+        XCTAssertEqual(MemoryLayout<CyInterface>.offset(of: \CyInterface.net_leave), 1800, "CyInterface.net_leave offset")
+        XCTAssertEqual(MemoryLayout<CyInterface>.offset(of: \CyInterface.net_status), 1808, "CyInterface.net_status offset")
+        XCTAssertEqual(MemoryLayout<CyInterface>.offset(of: \CyInterface.net_players), 1816, "CyInterface.net_players offset")
+        XCTAssertEqual(MemoryLayout<CyInterface>.offset(of: \CyInterface.net_submit), 1824, "CyInterface.net_submit offset")
+        XCTAssertEqual(MemoryLayout<CyInterface>.offset(of: \CyInterface.net_input), 1832, "CyInterface.net_input offset")
+        XCTAssertEqual(MemoryLayout<CyInterface>.offset(of: \CyInterface.net_hitscan), 1840, "CyInterface.net_hitscan offset")
+        XCTAssertEqual(MemoryLayout<CyInterface>.offset(of: \CyInterface.net_send), 1848, "CyInterface.net_send offset")
+        XCTAssertEqual(MemoryLayout<CyInterface>.offset(of: \CyInterface.net_events), 1856, "CyInterface.net_events offset")
+        XCTAssertEqual(MemoryLayout<CyInterface>.offset(of: \CyInterface.net_control), 1864, "CyInterface.net_control offset")
     }
 
     func testModuleInitLayout() {
@@ -1226,7 +1377,7 @@ final class GeneratedLayoutTests: XCTestCase {
     /// The table itself. `Interface` reads entries by name through the imported struct, so if Swift
     /// laid `CyInterface` out differently from the engine, every call would go to the wrong entry.
     func testInterfaceTableSize() {
-        XCTAssertEqual(MemoryLayout<CyInterface>.size, 1768,
+        XCTAssertEqual(MemoryLayout<CyInterface>.size, 1872,
                        "CyInterface size")
         XCTAssertEqual(Int(ABI.interfaceTableSize), MemoryLayout<CyInterface>.size,
                        "the generated table size and the imported one")
@@ -1272,8 +1423,8 @@ final class GeneratedLayoutTests: XCTestCase {
     /// this is the same claim from Swift's side, and it is what makes `ABI.entryNames` — which a
     /// diagnostic uses to say *which* entry a short table stops at — worth trusting.
     func testEntryNameCount() {
-        XCTAssertEqual(ABI.entryNames.count, 219)
+        XCTAssertEqual(ABI.entryNames.count, 232)
         XCTAssertEqual(ABI.entryNames.first, "log")
-        XCTAssertEqual(ABI.entryNames.last, "audio_stream_state")
+        XCTAssertEqual(ABI.entryNames.last, "net_control")
     }
 }

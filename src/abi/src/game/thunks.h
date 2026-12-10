@@ -274,4 +274,22 @@ CyResult lockstep_events(CyEngine engine, uint64_t first, CyLockstepEvent* out_e
 CyResult lockstep_projectiles(CyEngine engine, CyLockstepProjectile* out_projectiles,
                               uint32_t capacity, uint32_t* out_count);
 
+// --- 1.19: online play
+CyResult net_launch(CyEngine engine, CyNetLaunch* out_launch);
+CyResult net_replicate(CyEngine engine, CyWorld world, CyComponentTypeId component,
+                       const CyNetField* fields, uint32_t count);
+CyResult net_host(CyEngine engine, const CyNetSessionDesc* desc);
+CyResult net_join(CyEngine engine, const CyNetSessionDesc* desc);
+CyResult net_leave(CyEngine engine);
+CyResult net_status(CyEngine engine, CyNetStatus* out_status);
+CyResult net_players(CyEngine engine, CyNetPlayerInfo* out_players, uint32_t capacity,
+                     uint32_t* out_count);
+CyResult net_submit(CyEngine engine, const CyNetInput* input);
+CyResult net_input(CyEngine engine, CyNetPlayer player, CyNetInput* out_input);
+CyResult net_hitscan(CyEngine engine, const CyNetShot* shot, CyNetHit* out_hit);
+CyResult net_send(CyEngine engine, const CyNetEvent* event);
+CyResult net_events(CyEngine engine, uint64_t first, CyNetEvent* out_events, uint32_t capacity,
+                    uint32_t* out_count);
+CyResult net_control(CyEngine engine, CyNetPlayer player, const CyNetControl* control);
+
 }  // namespace cy::abi::game

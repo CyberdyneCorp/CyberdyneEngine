@@ -11,7 +11,7 @@ import CyberdyneKit
 
 @GameModule
 enum FirstPersonGame: GameModule {
-    static let components: [any Component.Type] = [PlayerReport.self, Health.self]
+    static let components: [any Component.Type] = [PlayerReport.self, Health.self, Fighter.self]
     static let behaviours: [any BehaviourClass.Type] = [Player.self]
     static let systems: [any SystemRegistration.Type] = []
 }

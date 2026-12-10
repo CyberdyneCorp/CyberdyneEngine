@@ -3007,6 +3007,448 @@ const _: () = assert!(
 );
 
 const _: () = assert!(
+    size_of::<ffi::CyNetLaunch>() == 112,
+    "CyNetLaunch is not 112 bytes; the ABI description and rustc disagree"
+);
+const _: () = assert!(
+    align_of::<ffi::CyNetLaunch>() == 4,
+    "CyNetLaunch is not 4-byte aligned"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyNetLaunch, struct_size) == 0,
+    "CyNetLaunch::struct_size is not at byte 0"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyNetLaunch, request) == 4,
+    "CyNetLaunch::request is not at byte 4"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyNetLaunch, max_players) == 8,
+    "CyNetLaunch::max_players is not at byte 8"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyNetLaunch, port) == 12,
+    "CyNetLaunch::port is not at byte 12"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyNetLaunch, reserved) == 14,
+    "CyNetLaunch::reserved is not at byte 14"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyNetLaunch, address) == 16,
+    "CyNetLaunch::address is not at byte 16"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyNetLaunch, server_key) == 80,
+    "CyNetLaunch::server_key is not at byte 80"
+);
+
+const _: () = assert!(
+    size_of::<ffi::CyNetField>() == 16,
+    "CyNetField is not 16 bytes; the ABI description and rustc disagree"
+);
+const _: () = assert!(
+    align_of::<ffi::CyNetField>() == 8,
+    "CyNetField is not 8-byte aligned"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyNetField, struct_size) == 0,
+    "CyNetField::struct_size is not at byte 0"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyNetField, audience) == 4,
+    "CyNetField::audience is not at byte 4"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyNetField, name) == 8,
+    "CyNetField::name is not at byte 8"
+);
+
+const _: () = assert!(
+    size_of::<ffi::CyNetSessionDesc>() == 104,
+    "CyNetSessionDesc is not 104 bytes; the ABI description and rustc disagree"
+);
+const _: () = assert!(
+    align_of::<ffi::CyNetSessionDesc>() == 8,
+    "CyNetSessionDesc is not 8-byte aligned"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyNetSessionDesc, struct_size) == 0,
+    "CyNetSessionDesc::struct_size is not at byte 0"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyNetSessionDesc, max_players) == 4,
+    "CyNetSessionDesc::max_players is not at byte 4"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyNetSessionDesc, avatar) == 8,
+    "CyNetSessionDesc::avatar is not at byte 8"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyNetSessionDesc, radius) == 16,
+    "CyNetSessionDesc::radius is not at byte 16"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyNetSessionDesc, height) == 20,
+    "CyNetSessionDesc::height is not at byte 20"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyNetSessionDesc, min_height) == 24,
+    "CyNetSessionDesc::min_height is not at byte 24"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyNetSessionDesc, eye_below_top) == 28,
+    "CyNetSessionDesc::eye_below_top is not at byte 28"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyNetSessionDesc, layer) == 32,
+    "CyNetSessionDesc::layer is not at byte 32"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyNetSessionDesc, mask) == 36,
+    "CyNetSessionDesc::mask is not at byte 36"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyNetSessionDesc, interpolation_delay) == 40,
+    "CyNetSessionDesc::interpolation_delay is not at byte 40"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyNetSessionDesc, rewind_window) == 44,
+    "CyNetSessionDesc::rewind_window is not at byte 44"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyNetSessionDesc, spawns) == 48,
+    "CyNetSessionDesc::spawns is not at byte 48"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyNetSessionDesc, spawn_count) == 56,
+    "CyNetSessionDesc::spawn_count is not at byte 56"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyNetSessionDesc, port) == 60,
+    "CyNetSessionDesc::port is not at byte 60"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyNetSessionDesc, reserved) == 62,
+    "CyNetSessionDesc::reserved is not at byte 62"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyNetSessionDesc, address) == 64,
+    "CyNetSessionDesc::address is not at byte 64"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyNetSessionDesc, server_key) == 72,
+    "CyNetSessionDesc::server_key is not at byte 72"
+);
+
+const _: () = assert!(
+    size_of::<ffi::CyNetStatus>() == 120,
+    "CyNetStatus is not 120 bytes; the ABI description and rustc disagree"
+);
+const _: () = assert!(
+    align_of::<ffi::CyNetStatus>() == 8,
+    "CyNetStatus is not 8-byte aligned"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyNetStatus, struct_size) == 0,
+    "CyNetStatus::struct_size is not at byte 0"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyNetStatus, role) == 4,
+    "CyNetStatus::role is not at byte 4"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyNetStatus, phase) == 8,
+    "CyNetStatus::phase is not at byte 8"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyNetStatus, local_player) == 12,
+    "CyNetStatus::local_player is not at byte 12"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyNetStatus, players) == 16,
+    "CyNetStatus::players is not at byte 16"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyNetStatus, round_trip_ms) == 20,
+    "CyNetStatus::round_trip_ms is not at byte 20"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyNetStatus, loss_per_mille) == 24,
+    "CyNetStatus::loss_per_mille is not at byte 24"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyNetStatus, refusal) == 28,
+    "CyNetStatus::refusal is not at byte 28"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyNetStatus, tick) == 32,
+    "CyNetStatus::tick is not at byte 32"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyNetStatus, bytes_in) == 40,
+    "CyNetStatus::bytes_in is not at byte 40"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyNetStatus, bytes_out) == 48,
+    "CyNetStatus::bytes_out is not at byte 48"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyNetStatus, predicted) == 56,
+    "CyNetStatus::predicted is not at byte 56"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyNetStatus, corrected) == 64,
+    "CyNetStatus::corrected is not at byte 64"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyNetStatus, replayed) == 72,
+    "CyNetStatus::replayed is not at byte 72"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyNetStatus, shots_refused) == 80,
+    "CyNetStatus::shots_refused is not at byte 80"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyNetStatus, server_key) == 88,
+    "CyNetStatus::server_key is not at byte 88"
+);
+
+const _: () = assert!(
+    size_of::<ffi::CyNetPlayerInfo>() == 48,
+    "CyNetPlayerInfo is not 48 bytes; the ABI description and rustc disagree"
+);
+const _: () = assert!(
+    align_of::<ffi::CyNetPlayerInfo>() == 8,
+    "CyNetPlayerInfo is not 8-byte aligned"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyNetPlayerInfo, struct_size) == 0,
+    "CyNetPlayerInfo::struct_size is not at byte 0"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyNetPlayerInfo, player) == 4,
+    "CyNetPlayerInfo::player is not at byte 4"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyNetPlayerInfo, flags) == 8,
+    "CyNetPlayerInfo::flags is not at byte 8"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyNetPlayerInfo, reserved) == 12,
+    "CyNetPlayerInfo::reserved is not at byte 12"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyNetPlayerInfo, entity) == 16,
+    "CyNetPlayerInfo::entity is not at byte 16"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyNetPlayerInfo, position) == 24,
+    "CyNetPlayerInfo::position is not at byte 24"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyNetPlayerInfo, yaw) == 36,
+    "CyNetPlayerInfo::yaw is not at byte 36"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyNetPlayerInfo, pitch) == 40,
+    "CyNetPlayerInfo::pitch is not at byte 40"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyNetPlayerInfo, height) == 44,
+    "CyNetPlayerInfo::height is not at byte 44"
+);
+
+const _: () = assert!(
+    size_of::<ffi::CyNetInput>() == 64,
+    "CyNetInput is not 64 bytes; the ABI description and rustc disagree"
+);
+const _: () = assert!(
+    align_of::<ffi::CyNetInput>() == 8,
+    "CyNetInput is not 8-byte aligned"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyNetInput, struct_size) == 0,
+    "CyNetInput::struct_size is not at byte 0"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyNetInput, buttons) == 4,
+    "CyNetInput::buttons is not at byte 4"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyNetInput, velocity) == 8,
+    "CyNetInput::velocity is not at byte 8"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyNetInput, jump_speed) == 16,
+    "CyNetInput::jump_speed is not at byte 16"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyNetInput, height) == 20,
+    "CyNetInput::height is not at byte 20"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyNetInput, aim_origin) == 24,
+    "CyNetInput::aim_origin is not at byte 24"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyNetInput, aim_direction) == 36,
+    "CyNetInput::aim_direction is not at byte 36"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyNetInput, sequence) == 48,
+    "CyNetInput::sequence is not at byte 48"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyNetInput, reserved) == 52,
+    "CyNetInput::reserved is not at byte 52"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyNetInput, tick) == 56,
+    "CyNetInput::tick is not at byte 56"
+);
+
+const _: () = assert!(
+    size_of::<ffi::CyNetShot>() == 24,
+    "CyNetShot is not 24 bytes; the ABI description and rustc disagree"
+);
+const _: () = assert!(
+    align_of::<ffi::CyNetShot>() == 4,
+    "CyNetShot is not 4-byte aligned"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyNetShot, struct_size) == 0,
+    "CyNetShot::struct_size is not at byte 0"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyNetShot, player) == 4,
+    "CyNetShot::player is not at byte 4"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyNetShot, range) == 8,
+    "CyNetShot::range is not at byte 8"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyNetShot, layer) == 12,
+    "CyNetShot::layer is not at byte 12"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyNetShot, mask) == 16,
+    "CyNetShot::mask is not at byte 16"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyNetShot, reserved) == 20,
+    "CyNetShot::reserved is not at byte 20"
+);
+
+const _: () = assert!(
+    size_of::<ffi::CyNetHit>() == 56,
+    "CyNetHit is not 56 bytes; the ABI description and rustc disagree"
+);
+const _: () = assert!(
+    align_of::<ffi::CyNetHit>() == 8,
+    "CyNetHit is not 8-byte aligned"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyNetHit, struct_size) == 0,
+    "CyNetHit::struct_size is not at byte 0"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyNetHit, kind) == 4,
+    "CyNetHit::kind is not at byte 4"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyNetHit, player) == 8,
+    "CyNetHit::player is not at byte 8"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyNetHit, flags) == 12,
+    "CyNetHit::flags is not at byte 12"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyNetHit, entity) == 16,
+    "CyNetHit::entity is not at byte 16"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyNetHit, point) == 24,
+    "CyNetHit::point is not at byte 24"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyNetHit, normal) == 36,
+    "CyNetHit::normal is not at byte 36"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyNetHit, distance) == 48,
+    "CyNetHit::distance is not at byte 48"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyNetHit, reserved) == 52,
+    "CyNetHit::reserved is not at byte 52"
+);
+
+const _: () = assert!(
+    size_of::<ffi::CyNetEvent>() == 64,
+    "CyNetEvent is not 64 bytes; the ABI description and rustc disagree"
+);
+const _: () = assert!(
+    align_of::<ffi::CyNetEvent>() == 8,
+    "CyNetEvent is not 8-byte aligned"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyNetEvent, struct_size) == 0,
+    "CyNetEvent::struct_size is not at byte 0"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyNetEvent, r#type) == 4,
+    "CyNetEvent::type is not at byte 4"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyNetEvent, from) == 8,
+    "CyNetEvent::from is not at byte 8"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyNetEvent, to) == 12,
+    "CyNetEvent::to is not at byte 12"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyNetEvent, values) == 16,
+    "CyNetEvent::values is not at byte 16"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyNetEvent, number) == 48,
+    "CyNetEvent::number is not at byte 48"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyNetEvent, tick) == 56,
+    "CyNetEvent::tick is not at byte 56"
+);
+
+const _: () = assert!(
+    size_of::<ffi::CyNetControl>() == 24,
+    "CyNetControl is not 24 bytes; the ABI description and rustc disagree"
+);
+const _: () = assert!(
+    align_of::<ffi::CyNetControl>() == 4,
+    "CyNetControl is not 4-byte aligned"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyNetControl, struct_size) == 0,
+    "CyNetControl::struct_size is not at byte 0"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyNetControl, flags) == 4,
+    "CyNetControl::flags is not at byte 4"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyNetControl, feet) == 8,
+    "CyNetControl::feet is not at byte 8"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyNetControl, reserved) == 20,
+    "CyNetControl::reserved is not at byte 20"
+);
+
+const _: () = assert!(
     size_of::<ffi::CyInterfaceHeader>() == 16,
     "CyInterfaceHeader is not 16 bytes; the ABI description and rustc disagree"
 );
@@ -3032,8 +3474,8 @@ const _: () = assert!(
 );
 
 const _: () = assert!(
-    size_of::<ffi::CyInterface>() == 1768,
-    "CyInterface is not 1768 bytes; the ABI description and rustc disagree"
+    size_of::<ffi::CyInterface>() == 1872,
+    "CyInterface is not 1872 bytes; the ABI description and rustc disagree"
 );
 const _: () = assert!(
     align_of::<ffi::CyInterface>() == 8,
@@ -3919,6 +4361,58 @@ const _: () = assert!(
     offset_of!(ffi::CyInterface, audio_stream_state) == 1760,
     "CyInterface::audio_stream_state is not at byte 1760"
 );
+const _: () = assert!(
+    offset_of!(ffi::CyInterface, net_launch) == 1768,
+    "CyInterface::net_launch is not at byte 1768"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyInterface, net_replicate) == 1776,
+    "CyInterface::net_replicate is not at byte 1776"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyInterface, net_host) == 1784,
+    "CyInterface::net_host is not at byte 1784"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyInterface, net_join) == 1792,
+    "CyInterface::net_join is not at byte 1792"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyInterface, net_leave) == 1800,
+    "CyInterface::net_leave is not at byte 1800"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyInterface, net_status) == 1808,
+    "CyInterface::net_status is not at byte 1808"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyInterface, net_players) == 1816,
+    "CyInterface::net_players is not at byte 1816"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyInterface, net_submit) == 1824,
+    "CyInterface::net_submit is not at byte 1824"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyInterface, net_input) == 1832,
+    "CyInterface::net_input is not at byte 1832"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyInterface, net_hitscan) == 1840,
+    "CyInterface::net_hitscan is not at byte 1840"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyInterface, net_send) == 1848,
+    "CyInterface::net_send is not at byte 1848"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyInterface, net_events) == 1856,
+    "CyInterface::net_events is not at byte 1856"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyInterface, net_control) == 1864,
+    "CyInterface::net_control is not at byte 1864"
+);
 
 const _: () = assert!(
     size_of::<ffi::CyModuleInit>() == 40,
@@ -3965,7 +4459,7 @@ fn the_table_has_every_entry_the_description_declares() {
     // it and be invisible to a compiler that only sees Rust.
     assert_eq!(
         (size_of::<ffi::CyInterface>() - size_of::<ffi::CyInterfaceHeader>()) / size_of::<usize>(),
-        219,
+        232,
         "CyInterface has a different number of function-pointer entries than the ABI description"
     );
 }

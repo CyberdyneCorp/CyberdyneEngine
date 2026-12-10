@@ -93,9 +93,59 @@ inline constexpr const char* kNetworkIdentityComponent = "cy.net.NetworkIdentity
     ecs::World& world) noexcept;
 
 /// Which world component each compiled schema reads. Resolved by the schema's reflected type, so a
-/// server and a client that register components in different orders still agree.
+/// server and a client that register components in different orders still agree — and, for a
+/// component registered by name with no reflected type (a `DynamicComponent`'s: a Swift game's
+/// component, the engine's own built-ins), by the schema's component name.
 [[nodiscard]] Status bind_schemas(const ecs::World& world, const SchemaSet& schemas,
                                   Array<ecs::ComponentTypeId>& out) noexcept;
+
+/// A replicable description of a component that has no generated reflection: one a game module
+/// registered through the ABI by name and field list, or one of the engine's own built-ins.
+///
+/// It builds the `reflect::TypeInfo` a schema compiles against, at run time, from the same facts
+/// the generator writes down at build time: each field's name, kind, offset and size. The type's
+/// id and each field's id are derived from the NAMES — the component's and the field's — so two
+/// processes that describe the same component agree on every number, whatever order they
+/// registered things in, and a renamed field is a different field, which for a component with no
+/// committed identity manifest is the honest answer.
+class DynamicComponent {
+public:
+    /// The largest number of fields one description holds.
+    static constexpr u32 kMaxFields = 32;
+
+    explicit DynamicComponent(const char* name, u32 size, u32 alignment) noexcept;
+
+    DynamicComponent(const DynamicComponent&) = delete;
+    DynamicComponent& operator=(const DynamicComponent&) = delete;
+
+    /// Describe one field. `count` scalars of `kind` at `offset` — a `Vec3` is three `F32`s.
+    [[nodiscard]] Status add_field(const char* name, reflect::FieldKind kind, u32 offset,
+                                   u32 size) noexcept;
+    /// One replicated field: by name, raw, sent on change to `filter`.
+    [[nodiscard]] Status replicate(const char* name, TargetFilter filter) noexcept;
+
+    [[nodiscard]] const reflect::TypeInfo& type() const noexcept { return type_; }
+    /// The schema of the fields `replicate()` named, valid while this object lives.
+    [[nodiscard]] ReplicationSchema schema() const noexcept;
+    [[nodiscard]] u32 replicated_count() const noexcept { return replicated_count_; }
+    [[nodiscard]] const char* name() const noexcept { return name_; }
+
+    /// The identifier derived from a name, as the type and its fields use it.
+    [[nodiscard]] static u32 derived_id(const char* text) noexcept;
+
+private:
+    char name_[64] = {};
+    char field_names_[kMaxFields][32] = {};
+    reflect::FieldInfo fields_[kMaxFields];
+    FieldSchema replicated_[kMaxFields];
+    u32 replicated_count_ = 0;
+    reflect::TypeInfo type_;
+};
+
+/// Chooses the local entity a spawn binds to, or returns a null entity to have one created. A
+/// client adopts its OWN avatar this way: the entity its game already moves is the one the
+/// server's state for it lands on, so there is one entity for the local player, not two.
+using AdoptFn = ecs::Entity (*)(void* user, const SpawnEvent& spawn) noexcept;
 
 /// Derive a replication schema from a reflected type's `Replicated(encoder, parameters, condition)`
 /// attributes: every field that declares one is replicated, keyed by its stable `FieldId`, and
@@ -258,6 +308,13 @@ public:
 
     [[nodiscard]] Status initialize() noexcept;
 
+    /// Who may adopt a spawn. An adopted entity is not destroyed when the server despawns it: it
+    /// loses its `NetworkIdentity` and stays the game's.
+    void set_adopt(AdoptFn adopt, void* user) noexcept {
+        adopt_ = adopt;
+        adopt_user_ = user;
+    }
+
     /// Apply one snapshot. A snapshot older than the newest applied is dropped and not
     /// acknowledged: it would overwrite newer state with older.
     [[nodiscard]] Expected<SnapshotHeader, Error> apply(Span<const u8> snapshot) noexcept;
@@ -290,6 +347,10 @@ private:
     ecs::ComponentTypeId identity_ = ecs::kInvalidComponent;
     Array<ecs::ComponentTypeId> components_;
     HashMap<u64, u64> bound_;
+    /// Network ids whose entity was adopted rather than created.
+    Array<u64> adopted_;
+    AdoptFn adopt_ = nullptr;
+    void* adopt_user_ = nullptr;
     Array<SpawnEvent> spawns_;
     Array<NetworkId> despawns_;
     SnapshotId newest_ = 0;

@@ -63,6 +63,11 @@ Status bind_schemas(const ecs::World& world, const SchemaSet& schemas,
     for (u32 index = 0; index < schemas.size(); ++index) {
         const ecs::ComponentInfo* info = world.components().find(schemas.at(index).type());
         if (info == nullptr) {
+            // A component with no reflected type of its own — registered by name, described by a
+            // `DynamicComponent` — is found by the name its schema carries.
+            info = world.components().find(schemas.at(index).component());
+        }
+        if (info == nullptr) {
             return fail(ErrorCode::NotFound,
                         "networking: a replicated schema's type is not a component of this world");
         }
@@ -71,6 +76,92 @@ Status bind_schemas(const ecs::World& world, const SchemaSet& schemas,
         }
     }
     return ok();
+}
+
+// --- Dynamic components --------------------------------------------------------------------------
+
+namespace {
+
+void copy_text(char* out, usize capacity, const char* text) noexcept {
+    usize length = 0;
+    while (text != nullptr && text[length] != '\0' && length + 1 < capacity) {
+        out[length] = text[length];
+        ++length;
+    }
+    out[length] = '\0';
+}
+
+}  // namespace
+
+u32 DynamicComponent::derived_id(const char* text) noexcept {
+    // FNV-1a, its top bit set so a derived id never collides with a generator-assigned one, which
+    // the identity manifest numbers from one upwards.
+    u32 hash = 0x811C'9DC5U;
+    for (const char* at = text; at != nullptr && *at != '\0'; ++at) {
+        hash = (hash ^ static_cast<u8>(*at)) * 0x0100'0193U;
+    }
+    return hash | 0x8000'0000U;
+}
+
+DynamicComponent::DynamicComponent(const char* name, u32 size, u32 alignment) noexcept {
+    copy_text(name_, sizeof(name_), name);
+    type_.name = name_;
+    type_.id = reflect::TypeId(derived_id(name_));
+    type_.size = size;
+    type_.alignment = alignment;
+    type_.trivially_relocatable = true;
+    type_.fields = fields_;
+    type_.field_count = 0;
+}
+
+Status DynamicComponent::add_field(const char* name, reflect::FieldKind kind, u32 offset,
+                                   u32 size) noexcept {
+    if (type_.field_count >= kMaxFields) {
+        return fail(ErrorCode::OutOfRange, "networking: too many fields in a dynamic component");
+    }
+    if (name == nullptr || name[0] == '\0' || offset + size > type_.size || size == 0) {
+        return fail(ErrorCode::InvalidArgument,
+                    "networking: a dynamic field needs a name and must fit its component");
+    }
+    const u32 index = type_.field_count;
+    copy_text(field_names_[index], sizeof(field_names_[index]), name);
+    reflect::FieldInfo& field = fields_[index];
+    field.name = field_names_[index];
+    field.id = reflect::FieldId(derived_id(field_names_[index]));
+    field.kind = kind;
+    field.offset = offset;
+    field.size = size;
+    ++type_.field_count;
+    return ok();
+}
+
+Status DynamicComponent::replicate(const char* name, TargetFilter filter) noexcept {
+    for (u32 index = 0; index < type_.field_count; ++index) {
+        if (std::strcmp(fields_[index].name, name) != 0) {
+            continue;
+        }
+        for (u32 kept = 0; kept < replicated_count_; ++kept) {
+            if (replicated_[kept].field == fields_[index].id) {
+                return ok();
+            }
+        }
+        FieldSchema schema;
+        schema.field = fields_[index].id;
+        schema.encoder = FieldEncoder::Raw;
+        schema.condition = SendCondition::OnChange;
+        schema.filter = filter;
+        replicated_[replicated_count_++] = schema;
+        return ok();
+    }
+    return fail(ErrorCode::NotFound, "networking: a replicated field the component does not have");
+}
+
+ReplicationSchema DynamicComponent::schema() const noexcept {
+    ReplicationSchema schema;
+    schema.component = name_;
+    schema.version = 1;
+    schema.fields = Span<const FieldSchema>(replicated_, replicated_count_);
+    return schema;
 }
 
 // --- Schemas from reflection ---------------------------------------------------------------------
@@ -891,6 +982,7 @@ ReplicaWorld::ReplicaWorld(Allocator& allocator, ecs::World& world,
       reader_(allocator, schemas),
       components_(allocator),
       bound_(allocator),
+      adopted_(allocator),
       spawns_(allocator),
       despawns_(allocator) {}
 
@@ -921,7 +1013,19 @@ Expected<ecs::Entity, Error> ReplicaWorld::obtain(NetworkId id) noexcept {
             known = spawn;
         }
     }
-    Expected<ecs::Entity, Error> created = world_->create();
+    Expected<ecs::Entity, Error> created = ecs::Entity{};
+    if (adopt_ != nullptr) {
+        const ecs::Entity adopted = adopt_(adopt_user_, known);
+        if (adopted.valid() && world_->is_alive(adopted) && !world_->has(adopted, identity_)) {
+            created = adopted;
+            if (Status kept = adopted_.push_back(id.value()); !kept) {
+                return make_unexpected(kept.error());
+            }
+        }
+    }
+    if (!created->valid()) {
+        created = world_->create();
+    }
     if (!created) {
         return created;
     }
@@ -973,7 +1077,21 @@ void ReplicaWorld::despawn(NetworkId id) noexcept {
     if (bits == nullptr) {
         return;
     }
-    (void)world_->destroy(unpack(*bits));
+    const ecs::Entity entity = unpack(*bits);
+    bool adopted = false;
+    for (usize index = 0; index < adopted_.size(); ++index) {
+        if (adopted_[index] == id.value()) {
+            adopted_.remove_unordered(index);
+            adopted = true;
+            break;
+        }
+    }
+    if (adopted) {
+        // The game's own entity: it stops being replicated and is otherwise left alone.
+        (void)world_->remove(entity, identity_);
+    } else {
+        (void)world_->destroy(entity);
+    }
     (void)bound_.remove(id.value());
 }
 

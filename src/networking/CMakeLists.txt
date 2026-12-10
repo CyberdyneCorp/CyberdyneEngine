@@ -47,9 +47,11 @@ cy_add_module(
         src/datagram_socket.cpp
         src/fragmentation.cpp
         src/interest.cpp
+        src/interpolation.cpp
         src/local_transport.cpp
         src/mode.cpp
         src/prediction.cpp
+        src/predictor.cpp
         src/profiler.cpp
         src/reliability.cpp
         src/replication.cpp

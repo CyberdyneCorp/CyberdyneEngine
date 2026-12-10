@@ -109,6 +109,11 @@ const physics::CharacterController* CharacterAdapter::controller(CyEntity entity
     return found == nullptr ? nullptr : found->controller;
 }
 
+physics::CharacterController* CharacterAdapter::controller(CyEntity entity) noexcept {
+    const Character* found = find(entity);
+    return found == nullptr ? nullptr : found->controller;
+}
+
 physics::BodyHandle CharacterAdapter::body_of(CyEntity entity) const noexcept {
     const Character* found = find(entity);
     return found == nullptr ? physics::BodyHandle{} : found->controller->body();

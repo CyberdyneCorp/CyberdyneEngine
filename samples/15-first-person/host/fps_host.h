@@ -64,6 +64,10 @@
 #include <memory>
 #include <vector>
 
+#if defined(CY_FIRST_PERSON_ONLINE)
+#    include <cy/game_backend/netplay_backend.h>
+#endif
+
 #include "arena.h"
 #include "bodies.h"
 #include "content.h"
@@ -72,6 +76,17 @@
 #include "targets.h"
 
 namespace sample::fps {
+
+/// What the run was started to do online: `--host` or `--join`, and how its clock runs.
+struct NetOptions {
+    /// `CY_NET_LAUNCH_*`, and the request's port, players, address and key: what `net_launch`
+    /// hands the game.
+    CyNetLaunch launch{
+        static_cast<cy::u32>(sizeof(CyNetLaunch)), CY_NET_LAUNCH_NONE, 0, 0, 0, {}, {}};
+    /// The session's clock: the frames' own (a scripted run's, one tick a frame) or the machine's
+    /// steady clock (a played run's, and any run whose peer is another process).
+    bool steady_clock = true;
+};
 
 struct HostOptions {
     const char* module_library = "";
@@ -87,7 +102,21 @@ struct HostOptions {
     /// Services an embedder binds on the ABI host before the game starts — the play host's
     /// interface (ABI 1.6 and 1.12), which the game builds its HUD and its menu through.
     std::function<void(cy::abi::Host&)> bind_services;
+    /// Online play: what the game is asked to host or join, or offline.
+    NetOptions network;
 };
+
+/// A remote player as this frame draws it: where its feet are, which way it faces, and whether it
+/// is in play.
+struct DrawnPlayer {
+    cy::u32 player = 0;
+    cy::Vec3 feet{0.0F, 0.0F, 0.0F};
+    cy::f32 yaw = 0.0F;
+    bool active = true;
+};
+
+/// The most remote players a frame draws: a full session less the local one.
+inline constexpr cy::u32 kMaxRemotePlayers = 7;
 
 /// One frame's time, as a real-time loop hands it over. The scripted run's is one step.
 struct FrameStep {
@@ -274,6 +303,28 @@ public:
     [[nodiscard]] cy::f64 last_frame_ms() const noexcept { return frame_ms_; }
     [[nodiscard]] cy::u32 behaviours() const noexcept { return runtime_.live_instances(); }
 
+    // --- Online --------------------------------------------------------------------------------
+    /// The run was started to host or join: the AI's targets stand aside, and the other players
+    /// are drawn where the session says.
+    [[nodiscard]] bool online() const noexcept {
+        return options_.network.launch.request != CY_NET_LAUNCH_NONE;
+    }
+    /// The remote players as this frame draws them, at most `kMaxRemotePlayers`.
+    [[nodiscard]] cy::u32 drawn_players(DrawnPlayer (&out)[kMaxRemotePlayers]) const noexcept;
+    /// The session's state as the game's ABI reports it, and every player's standing from the
+    /// game's replicated `Fighter`. Zeroed offline.
+    [[nodiscard]] CyNetStatus net_status() const noexcept;
+    /// The public key this end hosts under, known before the game hosts; zero offline.
+    void host_key(cy::u8 (&out)[32]) const noexcept;
+    struct Standing {
+        cy::u32 player = 0;
+        bool local = false;
+        cy::f32 health = 0.0F;
+        cy::f32 kills = 0.0F;
+        cy::f32 deaths = 0.0F;
+    };
+    [[nodiscard]] cy::u32 standings(Standing (&out)[8]) const noexcept;
+
 private:
     [[nodiscard]] cy::Status start_scene() noexcept;
     [[nodiscard]] cy::Status start_input() noexcept;
@@ -283,6 +334,9 @@ private:
     [[nodiscard]] cy::Status start_presentation() noexcept;
     [[nodiscard]] cy::Status start_targets() noexcept;
     [[nodiscard]] cy::Status load_module(const char** detail) noexcept;
+    [[nodiscard]] cy::Status start_network() noexcept;
+    /// The session's clock, microseconds: the frames' or the machine's.
+    [[nodiscard]] static cy::u64 net_clock(void* user) noexcept;
     [[nodiscard]] cy::Status fixed_tick(cy::Nanoseconds now) noexcept;
     /// What a tick moves, as it was before it: what `drawn_*` carry forward from.
     void remember_tick() noexcept;
@@ -330,6 +384,9 @@ private:
     std::unique_ptr<cy::game_backend::DecalsAdapter> decals_adapter_;
     std::unique_ptr<Targets> targets_;
     std::unique_ptr<ArenaIllumination> gi_;
+#if defined(CY_FIRST_PERSON_ONLINE)
+    std::unique_ptr<cy::game_backend::NetplayAdapter> net_;
+#endif
 
     // Content.
     /// The generated sounds, one a `Sound`, alive as long as the clips that play them.

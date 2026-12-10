@@ -57,6 +57,13 @@ enum class SessionMessage : u8 {
     Snapshot = 4,
     Ack = 5,
     Commands = 6,
+    /// An application event, server to client, on the control channel: reliable and ordered. The
+    /// RPC-style half of a game's traffic — a kill, a hit confirmed — beside the replicated state.
+    Event = 7,
+    /// A client's newest sequenced commands — its inputs — on the unreliable inputs channel, each
+    /// sent again in every message until acknowledged, so a lost datagram costs nothing and one
+    /// loss never holds up the inputs behind it.
+    Inputs = 8,
 };
 
 /// The channels a session uses. Fixed, so a server and a client cannot disagree about them.
@@ -69,6 +76,8 @@ inline constexpr ChannelId kSnapshots = 1;
 inline constexpr ChannelId kAcks = 2;
 /// Gameplay commands, client to server: reliable and ordered.
 inline constexpr ChannelId kCommands = 3;
+/// Sequenced inputs, client to server: unreliable, redundant, never retransmitted.
+inline constexpr ChannelId kInputs = 4;
 }  // namespace session_channel
 
 /// A command's payload, at most: `gameplay::kMaxCommandPayload`, so a gameplay command fits.
@@ -157,6 +166,10 @@ struct ServerPeerStats {
     u64 commands_accepted = 0;
     /// Refused for rate, timing or size. A peer with a non-zero count here is flagged.
     u64 commands_refused = 0;
+    /// Sequenced inputs heard again — the redundancy doing its work — and inputs never heard at
+    /// all, because every message carrying them was lost.
+    u64 inputs_repeated = 0;
+    u64 inputs_missed = 0;
     bool flagged = false;
 };
 
@@ -172,6 +185,16 @@ public:
 
     /// Receive, admit, run every tick that is due by `now_us`, send, flush.
     void update(u64 now_us) noexcept;
+
+    /// `update()`'s halves, for a host whose own fixed tick drives the session (a listen server in
+    /// a game loop): receive and admit without ticking, then — after any number of `step()`s —
+    /// release refused peers and flush.
+    void poll(u64 now_us) noexcept;
+    void flush(u64 now_us) noexcept;
+
+    /// Send an application event to `peer`, or to every admitted peer when `peer` is invalid.
+    /// Reliable and ordered with the session's control messages. At most `kMaxEventBytes`.
+    [[nodiscard]] Status send_event(PeerId peer, Span<const u8> bytes) noexcept;
 
     /// One fixed step, now. `update()` calls it at the tick rate; a test or a replay calls it
     /// directly.
@@ -205,7 +228,17 @@ private:
     void handle_message(PeerId peer, ChannelId channel, Span<const u8> bytes) noexcept;
     void handle_join(PeerId peer, Span<const u8> bytes) noexcept;
     void handle_commands(Slot& slot, Span<const u8> bytes) noexcept;
-    [[nodiscard]] bool admit_command(Slot& slot, const NetCommand& command) const noexcept;
+    void handle_inputs(Slot& slot, Span<const u8> bytes) noexcept;
+    /// Admit one command for `slot` and queue it. False when it was refused.
+    /// One stream of a peer's commands: the newest tick it issued one for, and how many.
+    struct IssueState {
+        u64 tick = 0;
+        u32 count = 0;
+        bool any = false;
+    };
+    bool accept_command(Slot& slot, IssueState& issued, const NetCommand& command) noexcept;
+    [[nodiscard]] bool admit_command(const IssueState& issued,
+                                     const NetCommand& command) const noexcept;
     void drop(PeerId peer) noexcept;
     void collect_due(Array<AppliedCommand>& out) noexcept;
     void run_step(Span<const AppliedCommand> due) noexcept;
@@ -254,10 +287,20 @@ enum class ClientPhase : u8 {
 
 const char* client_phase_name(ClientPhase phase) noexcept;
 
-/// What a client host presents when it joins.
+/// A snapshot was applied: the server's tick it carries, and when it was applied.
+using SnapshotFn = void (*)(void* user, u64 server_tick, u64 now_us) noexcept;
+
+/// What a client host presents when it joins, and who hears of each applied snapshot.
 struct ClientHostConfig {
     CompatibilityScope scope{};
+    SnapshotFn on_snapshot = nullptr;
+    void* on_snapshot_user = nullptr;
 };
+
+/// The largest application event, in bytes.
+inline constexpr u32 kMaxEventBytes = 1024;
+/// The most unacknowledged inputs one inputs message carries.
+inline constexpr u32 kInputRedundancy = 4;
 
 /// The client's loop — see the header comment.
 class ClientHost {
@@ -273,6 +316,19 @@ public:
 
     /// Queue a command for the server. Sent with the next `update()`.
     [[nodiscard]] Status submit(const NetCommand& command) noexcept;
+
+    /// Queue an input — a command with a `sequence` one past the last — on the unreliable inputs
+    /// channel. It is sent in every `update()` until `acknowledge_inputs()` passes it or
+    /// `kInputRedundancy` newer ones push it out.
+    [[nodiscard]] Status submit_input(u32 sequence, const NetCommand& command) noexcept;
+    /// The server has applied every input up to `sequence`: stop sending them.
+    void acknowledge_inputs(u32 sequence) noexcept;
+
+    /// The oldest application event the server sent and nobody has taken, copied to `out`. False
+    /// when there is none.
+    [[nodiscard]] bool poll_event(Array<u8>& out) noexcept;
+    /// The server's tick rate, as the join's acceptance stated it. Zero before.
+    [[nodiscard]] u32 tick_rate_hz() const noexcept { return tick_rate_hz_; }
 
     [[nodiscard]] ClientPhase phase() const noexcept { return phase_; }
     [[nodiscard]] AdmissionRejection refusal() const noexcept { return refusal_; }
@@ -292,12 +348,22 @@ private:
     void send_join() noexcept;
     void send_ack() noexcept;
     void send_commands() noexcept;
+    void send_inputs() noexcept;
 
     Transport* transport_;
     ReplicaWorld* replica_;
     ClientHostConfig config_;
     Array<NetCommand> outbox_;
     Array<u8> message_;
+    /// Unacknowledged inputs, oldest first; the first one's sequence is `inputs_first_`.
+    Array<NetCommand> inputs_;
+    u32 inputs_first_ = 0;
+    /// Events received, each as `[u32 size][bytes]`, oldest first; `event_read_` is where the next
+    /// one starts.
+    Array<u8> events_;
+    usize event_read_ = 0;
+    u32 tick_rate_hz_ = 0;
+    u64 now_us_ = 0;
     PeerId server_;
     PeerId self_;
     ClientPhase phase_ = ClientPhase::Idle;
@@ -315,5 +381,12 @@ private:
 /// Decode a `Commands` message. Refuses — rather than truncates — a count or a payload that does
 /// not fit the bytes.
 [[nodiscard]] Status decode_commands(Span<const u8> bytes, Array<NetCommand>& out) noexcept;
+
+/// Encode `inputs`, the first of them sequence `first`, as one `Inputs` message.
+[[nodiscard]] Status encode_inputs(u32 first, Span<const NetCommand> inputs,
+                                   Array<u8>& out) noexcept;
+/// Decode an `Inputs` message: its first sequence and its inputs. Refuses a malformed one.
+[[nodiscard]] Status decode_inputs(Span<const u8> bytes, u32& first,
+                                   Array<NetCommand>& out) noexcept;
 
 }  // namespace cy::net

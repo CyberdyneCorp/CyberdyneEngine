@@ -1,0 +1,125 @@
+# Falsification — online play (openspec/changes/add-online-play-prediction)
+#
+# Each mutation below was applied to the source, the named suite rebuilt and run, and the mutation
+# reverted. Every one turned its suite red; the failing assertions are copied from the run.
+# Linux x86-64, GCC 13, Development profile.
+
+## m01-proxy-ring-stride: ProxyHistory::record() addresses a slot by THIS tick's proxy count (the M9 bug, reintroduced)
+file:   src/networking/src/prediction.cpp
+suite:  cy_test_unit_networking_core -tc=*more proxies than before*
+result: RED
+  src/networking/tests/test_interpolation.cpp:193: ERROR: CHECK_EQ( rewound[0].x, static_cast<i64>(tick) ) is NOT correct!
+  src/networking/tests/test_interpolation.cpp:195: ERROR: CHECK_EQ( rewound[1].y, static_cast<i64>(tick) ) is NOT correct!
+  [doctest] test cases:  1 |  0 passed | 1 failed | 63 skipped
+
+## m02-rewind-ignores-view: the server tests every shot against the capsules as they are now, not rewound to the shooter's view
+file:   src/game_backend/netplay/src/netplay_session.cpp
+suite:  cy_test_integration_game_backend_netplay -tc=*hits on the shooter*
+result: RED
+  src/game_backend/netplay/tests/test_netplay_session.cpp:434: ERROR: CHECK_LE( worst, 1e-6 ) is NOT correct!
+  src/game_backend/netplay/tests/test_netplay_session.cpp:434: ERROR: CHECK_LE( worst, 1e-6 ) is NOT correct!
+  [doctest] test cases:    1 |    0 passed | 1 failed | 16 skipped
+
+## m03-correction-without-replay: a correction restores the server's state and does not replay the later inputs
+file:   src/networking/src/predictor.cpp
+suite:  cy_test_integration_game_backend_netplay -tc=*correction the server makes*
+result: RED
+  src/game_backend/netplay/tests/test_netplay_session.cpp:236: ERROR: CHECK_LE( worst_after, 1e-6 ) is NOT correct!
+  [doctest] test cases:    1 |    0 passed | 1 failed | 16 skipped
+
+## m04-no-interpolation-delay: a client draws remote players at the newest snapshot, with no delay and no blend
+file:   src/game_backend/netplay/src/netplay_client.cpp
+suite:  cy_test_integration_game_backend_netplay -tc=*drawn without a snap*
+result: RED
+  src/game_backend/netplay/tests/test_netplay_session.cpp:295: ERROR: CHECK_EQ( snaps, 0U ) is NOT correct!
+  src/game_backend/netplay/tests/test_netplay_session.cpp:296: ERROR: CHECK_LE( largest, per_frame * 2.0 ) is NOT correct!
+  src/game_backend/netplay/tests/test_netplay_session.cpp:297: ERROR: CHECK_LE( brisk, 12U ) is NOT correct!
+
+## m05-correction-not-blended: a correction is drawn as a snap: no blended visual offset
+file:   src/game_backend/netplay/src/netplay_client.cpp
+suite:  cy_test_integration_game_backend_netplay -tc=*correction the server makes*
+result: RED
+  src/game_backend/netplay/tests/test_netplay_session.cpp:204: ERROR: CHECK_GT( largest_correction, 0.05 ) is NOT correct!
+  src/game_backend/netplay/tests/test_netplay_session.cpp:208: ERROR: CHECK_LE( worst_drawn_step, 0.25 ) is NOT correct!
+  src/game_backend/netplay/tests/test_netplay_session.cpp:204: ERROR: CHECK_GT( largest_correction, 0.05 ) is NOT correct!
+
+## m06-inputs-not-deduplicated: the server applies every copy of a redundant input
+file:   src/networking/src/session.cpp
+suite:  cy_test_integration_networking_session -tc=*sequenced inputs*
+result: RED
+  src/networking/tests/test_session.cpp:312: ERROR: CHECK_EQ( out_of_order, 0U ) is NOT correct!
+  src/networking/tests/test_session.cpp:313: ERROR: CHECK_EQ( applied + stats->inputs_missed, kInputs ) is NOT correct!
+  src/networking/tests/test_session.cpp:316: ERROR: CHECK_GT( stats->inputs_repeated, 0U ) is NOT correct!
+
+## m07-bunched-inputs-applied-at-once: the server applies every queued input at once rather than one a tick
+file:   src/game_backend/netplay/src/netplay_server.cpp
+suite:  cy_test_integration_game_backend_netplay -tc=*arrive bunched*
+result: RED
+  src/game_backend/netplay/tests/test_netplay_session.cpp:716: ERROR: CHECK_LE( largest, (per_tick * 2.0) + 1e-4 ) is NOT correct!
+  [doctest] test cases:    1 |    0 passed | 1 failed | 17 skipped
+
+## m08-default-band-table: the session keeps the default replication bands (a moving entity every third tick)
+file:   src/game_backend/netplay/src/netplay_server.cpp
+suite:  cy_test_integration_game_backend_netplay -tc=*hits on the shooter*
+result: RED
+  src/game_backend/netplay/tests/test_netplay_session.cpp:434: ERROR: CHECK_LE( worst, 1e-6 ) is NOT correct!
+  src/game_backend/netplay/tests/test_netplay_session.cpp:434: ERROR: CHECK_LE( worst, 1e-6 ) is NOT correct!
+  [doctest] test cases:    1 |    0 passed | 1 failed | 16 skipped
+
+## m09-teleport-not-forced: a forced reconciliation is ignored: an acknowledged input's teleported state is stale
+file:   src/networking/src/predictor.cpp
+suite:  cy_test_unit_networking_core -tc=*forced reconciliation*
+result: RED
+  src/networking/tests/test_predictor.cpp:277: ERROR: CHECK( forced.verdict == ReconciliationVerdict::Correct ) is NOT correct!
+  src/networking/tests/test_predictor.cpp:279: ERROR: CHECK_EQ( toy.live.position, serve(serve(teleported, Push{10}), Push{10}).position ) is NOT correct!
+
+## m10-submit-in-any-phase: net_submit is allowed outside a fixed step
+file:   src/abi/src/game/network_thunks.cpp
+suite:  cy_test_unit_abi -tc=net:*
+result: RED
+  src/abi/tests/test_game_network.cpp:238: ERROR: CHECK_EQ( table().net_submit(&fixture.host, &input), CY_RESULT_PERMISSION_DENIED ) is NOT correct!
+  [doctest] test cases:   7 |   6 passed | 1 failed | 223 skipped
+
+## m11-capsule-not-in-scope: the capsule, tick and snapshot rate are left out of the compatibility scope
+file:   src/game_backend/netplay/src/netplay_session.cpp
+suite:  cy_test_integration_game_backend_netplay -tc=*another capsule*
+result: RED
+  src/game_backend/netplay/tests/test_netplay_backend.cpp:386: ERROR: CHECK_EQ( status_of(pair.client).phase, 4u ) is NOT correct!
+  src/game_backend/netplay/tests/test_netplay_backend.cpp:387: ERROR: CHECK_EQ( status_of(pair.client).refusal, 3u ) is NOT correct!
+  [doctest] test cases:    1 |    0 passed | 1 failed | 16 skipped
+
+## m12-jump-trusted-in-air: a jump is taken whenever the input claims one, in the air too
+file:   src/game_backend/netplay/src/netplay_avatar.cpp
+suite:  cy_test_integration_game_backend_netplay -tc=*claimed in the air*
+result: RED
+  src/game_backend/netplay/tests/test_netplay_session.cpp:676: ERROR: CHECK_LE( highest, 1.35F ) is NOT correct!
+  [doctest] test cases:   1 |   0 passed | 1 failed | 16 skipped
+
+## m13-clock-jumps: the server clock's estimate moves by its whole correction in one snapshot
+file:   src/networking/src/interpolation.cpp
+suite:  cy_test_unit_networking_core -tc=server clock*
+result: RED
+  src/networking/tests/test_interpolation.cpp:37: ERROR: CHECK_LE( clock.heard_tick(1'170'000) - before, 0.1 + 1e-9 ) is NOT correct!
+  [doctest] test cases: 1 | 0 passed | 1 failed | 63 skipped
+
+## m14-session-closes-twice: the bridge suite's departing editor is closed by the case AND by ~Session (the old code)
+file:   src/runtime/editor_bridge/tests/test_bridge.cpp
+suite:  cy_test_unit_editor_bridge -tc=*goes away*
+result: RED
+  logged: the session closed a descriptor it no longer owned
+  [doctest] test cases: 1 | 0 passed | 1 failed | 15 skipped
+note:   found in CI, not by design: the debug profile's unit.editor_bridge failed twice on this
+        branch with `send() == -1` (EBADF) in the case after this one. The double close took a
+        descriptor some other part of the process had opened in the meantime, and the case after
+        it lost its editor socket. The fix is Session::close_editor(), which closes once and
+        forgets the number.
+
+## m15-restore-keeps-carry: CharacterController::restore() leaves the velocity a platform the character left is still lending it (the code before this fix, on the base that added that carry)
+file:   src/servers/physics/src/character.cpp
+suite:  cy_test_integration_physics_behaviour -tc=*restore drops*
+result: RED
+  src/servers/physics/tests/test_character.cpp:413: ERROR: CHECK_EQ( rider.state().transform.translation.x, fresh.state().transform.translation.x ) is NOT correct!
+    values: CHECK_EQ( 10.0167, 10 )
+  [doctest] test cases:  1 |  0 passed | 1 failed | 24 skipped
+note:   main gained carried_velocity_ / inherited_vertical_ (#162) while this change was open; teleport
+        resets them and restore did not, so a reconciled client could step differently from the server.

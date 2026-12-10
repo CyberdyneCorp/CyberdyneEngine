@@ -369,7 +369,28 @@ CY_TEST_CASE("the 1.18 table appends streamed tracks after every 1.17 entry") {
     }
     CY_CHECK_EQ(offsetof(CyInterface, audio_find_track) + sizeof(void*),
                 offsetof(CyInterface, audio_stream_play));
-    CY_CHECK_EQ(offsetof(CyInterface, audio_stream_state) + sizeof(void*), sizeof(CyInterface));
+    CY_CHECK_EQ(offsetof(CyInterface, audio_stream_state) + sizeof(void*),
+                offsetof(CyInterface, net_launch));
+}
+
+CY_TEST_CASE("the 1.19 table appends online play after every 1.18 entry") {
+    const CyInterface& iface = table();
+    CY_CHECK_GE(iface.header.abi_minor, 19U);
+    CY_CHECK_EQ(iface.header.table_size, sizeof(CyInterface));
+    const bool entries[] = {
+        iface.net_launch != nullptr,  iface.net_replicate != nullptr, iface.net_host != nullptr,
+        iface.net_join != nullptr,    iface.net_leave != nullptr,     iface.net_status != nullptr,
+        iface.net_players != nullptr, iface.net_submit != nullptr,    iface.net_input != nullptr,
+        iface.net_hitscan != nullptr, iface.net_send != nullptr,      iface.net_events != nullptr,
+        iface.net_control != nullptr,
+    };
+    CY_CHECK_EQ(sizeof(entries) / sizeof(entries[0]), 13U);
+    for (const bool set : entries) {
+        CY_CHECK(set);
+    }
+    CY_CHECK_EQ(offsetof(CyInterface, net_launch) + sizeof(void*),
+                offsetof(CyInterface, net_replicate));
+    CY_CHECK_EQ(offsetof(CyInterface, net_control) + sizeof(void*), sizeof(CyInterface));
 }
 
 CY_TEST_CASE("each scheduler stage runs in the phase cy_abi.h states") {

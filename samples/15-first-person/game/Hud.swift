@@ -24,6 +24,10 @@ final class FirstPersonHud {
     private let ammo: UIElement
     private let reload: UIElement
     private let score: UIElement
+    /// Online: health, the scoreboard and the feed, and the link; built on the first match.
+    private var match: MatchLabels?
+    private var lastMatch: Match?
+    private let owner: Entity
     private var markerLeft: Float = 0
     private var shown = true
     private var last: Reading?
@@ -35,6 +39,7 @@ final class FirstPersonHud {
     private static let kill: UIColour = 0xFFE6_3B2E
 
     init(owner: Entity) throws {
+        self.owner = owner
         let root = try UI.root()
         func box(
             _ x: Float, _ y: Float, _ w: Float, _ h: Float, _ colour: UIColour
@@ -120,5 +125,65 @@ final class FirstPersonHud {
         try score.setText(
             "Hits \(Int(reading.targetHits))   Down \(Int(reading.kills))", colour: Self.white,
             scale: 2)
+    }
+
+    /// What an online match shows.
+    struct Match: Equatable {
+        var health: Float
+        var alive: Bool
+        var board: [String]
+        var feed: [String]
+        var link: String
+    }
+
+    /// The match's readings, where the host offers an interface. A label a line: the scoreboard
+    /// down the top right, the kill feed under it, health over the magazine's corner's opposite.
+    func online(_ reading: Match) throws {
+        if match == nil {
+            match = try buildMatch()
+        }
+        guard let match, reading != lastMatch else { return }
+        lastMatch = reading
+        try match.health.setText(
+            reading.alive ? "Health \(Int(reading.health))" : "DOWN  respawning",
+            colour: reading.alive && reading.health > 25 ? Self.white : Self.kill, scale: 2)
+        for (index, line) in match.board.enumerated() {
+            try line.setText(
+                index < reading.board.count ? reading.board[index] : "", colour: Self.white)
+        }
+        for (index, line) in match.feed.enumerated() {
+            try line.setText(
+                index < reading.feed.count ? reading.feed[index] : "", colour: 0xFFFF_D34D)
+        }
+        try match.link.setText(reading.link, colour: 0xC0D8_DCE4)
+    }
+
+    private func buildMatch() throws -> MatchLabels {
+        let root = try UI.root()
+        func label(_ min: Vec2, _ offsetMin: Vec2, _ offsetMax: Vec2) throws -> UIElement {
+            let element = try UI.create(.label, in: root, owner: owner)
+            try element.setLayout(
+                .anchored(min: min, max: min, offsetMin: offsetMin, offsetMax: offsetMax))
+            return element
+        }
+        let right = Vec2(x: 1, y: 0)
+        return MatchLabels(
+            health: try label(Vec2(x: 0, y: 1), Vec2(x: 24, y: -104), Vec2(x: 420, y: -60)),
+            board: try (0..<8).map { row in
+                let top = 20 + Float(row) * 24
+                return try label(right, Vec2(x: -300, y: top), Vec2(x: -24, y: top + 22))
+            },
+            feed: try (0..<4).map { row in
+                let top = 224 + Float(row) * 24
+                return try label(right, Vec2(x: -300, y: top), Vec2(x: -24, y: top + 22))
+            },
+            link: try label(Vec2(x: 0.5, y: 0), Vec2(x: -200, y: 44), Vec2(x: 200, y: 68)))
+    }
+
+    private struct MatchLabels {
+        var health: UIElement
+        var board: [UIElement]
+        var feed: [UIElement]
+        var link: UIElement
     }
 }
