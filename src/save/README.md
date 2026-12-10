@@ -104,14 +104,17 @@ estimated: a budget compared against a guess is not a budget.
   "retained in memory **as well as** on storage" is half-built. A restore therefore cannot fall back
   to storage when the memory copy has been evicted — it reports `Unavailable`, which is honest and
   is not the whole requirement.
-* **Encryption is absent, deliberately.** `save-and-persistence` requires that encryption never be
-  presented as integrity and that no bespoke cryptography be written. Chunks carry BLAKE3 content
-  hashes and the manifest carries theirs; confidentiality is an authenticated-encryption pass over
-  the same objects, and it lands with a key management story rather than before one. It also lands
-  with a **dependency**: `thirdparty-dependencies` already names **mbedTLS** (Apache 2.0) as this
-  engine's cryptography library beside BLAKE3, and adopting one "SHALL go through the OpenSpec
-  change flow recording the evaluation against these criteria". M10 added no dependency at all, so
-  this did not land here — see the audit below.
+* **Confidentiality is per scope, and it is not integrity (M11.e).** `ArchiveConfig::confidentiality`
+  names the scopes whose chunks and journal entries are sealed and the project key they are sealed
+  under (`confidentiality.h`): Zstd first, then AES-256-GCM from `cy::core-crypto` over Mbed TLS,
+  which `thirdparty-dependencies` names as this engine's cryptography library and which arrived
+  through the OpenSpec change `adopt-mbedtls-crypto`. A sealed chunk is still named, stored and
+  verified by the BLAKE3 hash of its stored bytes, and a sealed chunk is checked against that name
+  even when `verify_on_load` is off — so an altered chunk is a `CorruptChunk` naming the chunk, and
+  only a chunk whose hash matched and whose tag does not open is `KeyRejected`. The nonce is derived
+  from the chunk with HMAC rather than drawn at random, so an unchanged region seals to the same
+  bytes and an incremental save still writes only what changed; `confidentiality.h` carries the
+  argument.
 
 ## What Complete needs, audited requirement by requirement at M10's close
 
@@ -139,7 +142,7 @@ recorded at Working for the second consecutive milestone.
 | 12 | The load pipeline | **partial** | every ingredient exists, and the save-to-world step is `world::from_save_overlay` in `cy::world-persistence` since M11.e; the ORDERED pipeline the requirement lists is still assembled by the caller — `samples/06-open-world/` — and "apply persistent deltas as cells activate" is `world::CellActivation` over the world overlay that translation fills |
 | 13 | Compatibility and migration | satisfied | `tests/test_container.cpp`, migration chains and five structured refusals |
 | 14 | Plugin-owned state | **partial** | per-save inventory, not per-record ownership — see above |
-| 15 | Integrity and confidentiality | **NOT SATISFIED** | integrity is complete; **confidentiality is absent**, and closing it is a dependency decision (mbedTLS) rather than a coding task |
+| 15 | Integrity and confidentiality | **satisfied at M11.e** | integrity was complete; confidentiality is `confidentiality.h` over Mbed TLS (change `adopt-mbedtls-crypto`). `tests/test_confidentiality.cpp`: a sealed scope round-trips and leaves no plaintext in the store, a tampered sealed chunk is a `CorruptChunk` named by hash, another key is `KeyRejected` and restores nothing, an unchanged sealed region is not rewritten, journal entries are sealed, and compression precedes sealing |
 | 16 | Storage backends and the cloud boundary | **satisfied at M10** | backends were already here; `conflict.h` and its eight cases are task 6.2's half that landed |
 | 17 | Checkpoints and restore | **partial** | memory-only; "in memory **as well as** on storage" is half-built |
 | 18 | Save diagnostics and inspection | **satisfied at M11.e** | `inspect.h`: `inspect_save`, `explain_fields`, `diff_saves`, and `cy_save_inspect` / `just diagnose-save` over them; `tests/test_inspect.cpp`, seven cases over the three-generation fixture campaign `tests/inspect_fixture.h` writes, and two in `tests/test_archive.cpp` over its committed copy (`tests/data/inspect-campaign/`) |
@@ -160,6 +163,9 @@ benchmark and is still partial for want of save-as-fixture tests. Both rows are 
 **Rows 18 and 20 moved too.** Row 18 is satisfied — eleven of the twenty — and row 20 is checked;
 they close `m11a:save-inspector` and `m11a:save-forbidden-patterns-checked` in the same change. See
 the next two sections.
+
+**Row 15 moved last.** Confidentiality landed with the Mbed TLS adoption (change
+`adopt-mbedtls-crypto`), so row 15 is satisfied — twelve of the twenty.
 
 ## The save inspector (M11.e)
 

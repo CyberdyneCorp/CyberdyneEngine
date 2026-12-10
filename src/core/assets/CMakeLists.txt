@@ -15,6 +15,10 @@
 #   cy::core-reflect   public   the text and binary serialization forms describe reflected data.
 #   cy::core-diagnostics private  the counters go onto the M0 trace; no public header includes it.
 #   cy::dep::zstd      private  named by src/compression.cpp and by nothing else.
+#   cy::dep::lz4       private  named by src/compression.cpp and by nothing else.
+#   cy::dep::libdeflate private named by src/compression.cpp and by nothing else.
+#   cy::core-crypto    public   package.h names `crypto::SymmetricKey`: a package is opened or
+#                               written with a key, and the key is `core/crypto`'s type.
 #   cy::dep::blake3    private  named by src/hash.cpp and by nothing else.
 #
 # Sources are listed explicitly and never globbed: a file this list does not name is compiled by
@@ -137,7 +141,9 @@ cy_add_module(
     PRIVATE_INCLUDE_DIRS "${CMAKE_CURRENT_SOURCE_DIR}/src"
                          "${CMAKE_CURRENT_BINARY_DIR}/generated"
     PUBLIC_DEPENDENCIES cy::core-base cy::core-memory cy::core-values cy::core-jobs cy::core-reflect
-    PRIVATE_DEPENDENCIES cy::core-diagnostics cy::dep::zstd cy::dep::blake3)
+                        cy::core-crypto
+    PRIVATE_DEPENDENCIES cy::core-diagnostics cy::dep::zstd cy::dep::lz4 cy::dep::libdeflate
+                         cy::dep::blake3)
 
 # tests/ is read now and declares its suites later; see the comment at the top of it for why.
 if(CY_BUILD_TESTS)

@@ -4694,8 +4694,9 @@ note = "A patch mount above a base serves its own version, and a deleted-entry m
 [[coverage]]
 row = "core-assets-and-io"
 requirement = "Package format"
-evidence = "exempt:m11e"
-note = "Most of the format exists and is tested in integration.assets_io: 'Scenario: Shared chunks deduplicate', 'Scenario: Memory-mapped read', 'Scenario: Partial read of a large asset, through the package' (seekable Zstd framing), 'Scenario: Incompatible package is refused', 'An entry declares its dependencies' and 'The same inputs produce the same package bytes'; deleted-entry markers mask the base in 'Scenario: Patch overrides base content'. Unmet: the encrypted-directory and encrypted-payload flags are declared and refused on open ('An encrypted package is refused rather than read as plaintext'), and per-entry LZ4 is declared and not implemented (compression.h), so two of the three selectable methods and both encryption flags are not capabilities. Re-enter with the same replacement as Compression and cryptography: an LZ4 entry and a package written encrypted after compression that reads back with its key and is refused without it."
+evidence = "test:integration.assets_io"
+case = "An encrypted package reads back with its key, and is refused without it"
+note = "Closed by adopt-mbedtls-crypto. Both encryption flags are capabilities: the case writes a package with a sealed directory and payload, reads every entry back with its key, and is refused (PermissionDenied) with no key and with another key. 'Each encryption flag is a capability on its own' covers either flag alone and the directory hiding asset ids; 'Encryption is applied after compression' and 'A partial read of an encrypted entry opens only the frames it covers' cover the order and the framing; 'LZ4 and Deflate entries round-trip through a package and read partially' makes all three selectable methods real. The rest of the format was already covered: 'Scenario: Shared chunks deduplicate', 'Scenario: Memory-mapped read', 'Scenario: Partial read of a large asset, through the package', 'Scenario: Incompatible package is refused' and 'Scenario: Patch overrides base content'. Mutation proofs: openspec/changes/adopt-mbedtls-crypto/evidence/falsification.txt."
 [[coverage]]
 row = "core-assets-and-io"
 requirement = "Asset loading"
@@ -4731,8 +4732,9 @@ note = "Both forms of one reflected object round-trip, preserving values and ord
 [[coverage]]
 row = "core-assets-and-io"
 requirement = "Compression and cryptography"
-evidence = "exempt:m11e"
-note = "BLAKE3 AND ZSTD ARE HERE, BUT THE REST OF THE LIST IS NOT. unit.assets 'Scenario: Content hash' records the BLAKE3 hash of a cooked payload, and integration.assets_io 'Scenario: Tampered package' fails with an integrity error, so both scenarios are observed. Not present: compression.h declares CompressionMethod::Lz4 and Deflate as 'declared, not implemented', and hash.h states that SHA-256, HMAC, AES-GCM and a CSPRNG are absent. Package encryption is refused, not supported. Replacement: integration.assets_codec cases round-tripping LZ4 and Deflate, known-answer-vector cases for SHA-256, HMAC and AES-GCM, and a package written encrypted (after compression) that reads back with the key and is refused without it."
+evidence = "test:integration.assets_io"
+case = "Encryption is applied after compression"
+note = "Closed by adopt-mbedtls-crypto. The case is the package-encryption option the requirement names, over AES-256-GCM from cy::core-crypto (Mbed TLS), applied after compression: the stored payload is the compressed size plus one tag per frame. The primitives answer known-answer vectors in unit.crypto: 'SHA-256 answers the FIPS 180-4 examples', 'HMAC-SHA-256 answers RFC 4231', 'HKDF-SHA-256 answers RFC 5869', 'AES-256-GCM answers McGrew and Viega test case 14' and '... test case 16, both ways', with 'AES-256-GCM refuses a wrong key, an altered byte, nonce or associated data' and 'The CSPRNG fills a buffer and never repeats a key'. The codecs are in integration.assets_codec: 'LZ4 round-trips a block at every level', 'Deflate round-trips a block at every level', 'Deflate reads a raw RFC 1951 stream another encoder wrote' and 'LZ4 reads a block in the documented block format'. BLAKE3 keeps 'Scenario: Content hash' and 'Scenario: Tampered package'. The obfuscation caveat is in package.h and src/core/assets/README.md. Mutation proofs: openspec/changes/adopt-mbedtls-crypto/evidence/falsification.txt."
 
 # --- core-jobs-and-concurrency --------------------------------------------------------------------
 #
@@ -7350,8 +7352,9 @@ note = "A missing plugin is a named structured failure (`a missing plugin is nam
 [[coverage]]
 row = "save-and-persistence"
 requirement = "Integrity and confidentiality"
-evidence = "exempt:m11e"
-note = "Integrity is complete: chunks carry BLAKE3 content hashes, the manifest carries theirs, and the bespoke-crypto and invented-state forbidden-pattern cases name a corrupt chunk and invent nothing. Confidentiality is absent: no authenticated encryption after compression, pending the mbedTLS adoption decision (src/save/README.md row 15). Re-enter with an encrypted-scope round trip and a tampered ciphertext that fails as an integrity failure named by hash."
+evidence = "test:integration.save_archive"
+case = "a tampered sealed chunk fails as corruption, named by its hash"
+note = "Closed by adopt-mbedtls-crypto. Integrity was complete (BLAKE3 chunk hashes in the manifest); confidentiality is ArchiveConfig::confidentiality over AES-256-GCM from cy::core-crypto, applied after Zstd. The case alters a sealed chunk and requires CorruptChunk naming its hash, with hashing on load on and off, so encryption is never what reports integrity. 'a confidential scope round-trips sealed and leaves no plaintext in the store' is the encrypted-scope round trip; 'a sealed save opened with another key is refused, and restores nothing' gives KeyRejected and invents nothing; 'an unchanged confidential region seals to the same chunk and is not rewritten', 'a confidential journal entry is sealed and replays' and 'a sealed chunk is compressed before it is sealed' cover the rest. Mutation proofs: openspec/changes/adopt-mbedtls-crypto/evidence/falsification.txt."
 
 [[coverage]]
 row = "save-and-persistence"

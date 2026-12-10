@@ -94,10 +94,31 @@ the tests assert on both.
 | GPU upload | `AssetSystemStats::uploads_skipped` counts the stage that is skipped | M3 |
 | A native change-notification backend (inotify, ReadDirectoryChangesW, FSEvents) | `FileWatcher` polls the `VirtualFileSystem`, which is layer 0; a native backend is platform code and belongs behind the platform seam. Its callers' contract — call `poll()`, be told what changed — does not move | when someone needs the latency |
 | Reloading a **package-backed** asset | `AssetSystem::reload` refuses one by name: an entry inside a cooked package reaches its bytes through chunk framing, decompression and a dependency pass that only the load pipeline implements. Closing it means restarting that pipeline into the existing slot and swapping at `publish()` | when a cooked package is iterated on |
-| Encryption | `PackageFlags::EncryptedDirectory` / `EncryptedPayload` are defined and `open` **refuses** them | when key management exists |
-| LZ4, Deflate | `CompressionMethod` declares them; every entry point refuses them by name. Neither codec is pinned in `deps/manifest.toml`, and adding a dependency is a manifest decision | when one is pinned |
-| SHA-256, HMAC, AES-GCM, CSPRNG | `hash.h` is the shape a `core/crypto` takes; nothing at M1 signs or encrypts | M2+ |
+| ~~Encryption~~ | **Closed at M11.e.** `PackageWriter::set_encryption` seals the directory, the payload frames (after compression), or both, with AES-256-GCM; `PackageOpenOptions::key` opens them. See "Package encryption" below | M11.e |
+| ~~LZ4, Deflate~~ | **Closed at M11.e.** Both pinned in `deps/manifest.toml` (lz4 1.10.0, libdeflate 1.25) and implemented in `compression.cpp` | M11.e |
+| ~~SHA-256, HMAC, AES-GCM, CSPRNG~~ | **Closed at M11.e** by `src/core/crypto/` (`cy::core-crypto`) over Mbed TLS 3.6 | M11.e |
+| Key management | where a project keeps its package key and how a build injects it is `build-and-packaging`'s; this module takes the key it is given | when a shipped project encrypts |
 | Typed `load<T>` over a factory registry | `AssetData` is the cooked blob; a typed layer needs types, which arrive with the ECS and the renderer | M2/M3 |
+
+## Package encryption (M11.e)
+
+**A key shipped with a client is obfuscation, not security.** `core-assets-and-io` asks for that
+caveat to be documented, and it is the most important sentence here: a game that ships the key
+beside its packages has made them harder to read, not secret.
+
+`PackageWriter::set_encryption` takes a project key and seals the directory, the payload, or both,
+with AES-256-GCM from `cy::core-crypto` (Mbed TLS). An encryption record follows the header: a salt
+drawn from the CSPRNG for every write, and a tag over the header and the salt. A package's key is
+HKDF-SHA-256 of the project key over that salt, so no two packages share one, and `open` refuses a
+package — `PermissionDenied`, before any table offset is trusted — when no key is given, the key is
+wrong, or the header was altered. Payload frames are sealed one by one after compression, each with
+its tag appended and a nonce made of its absolute offset, so a partial read opens only the frames it
+needs and an altered frame fails as an integrity error (`Io`) while the rest of the package still
+reads. A sealed directory hides which assets the package holds. An encrypted entry is never
+memory-mapped, and a staged load opens frames on the worker through `PackageReader::decode_stored`.
+
+Encrypted packages are not byte-reproducible, because the salt is fresh for every write; plain
+packages still are ("The same inputs produce the same package bytes").
 
 ## One bug found and fixed here, with the regression test that pins it
 
@@ -211,13 +232,13 @@ as source files, so the refusal was the requirement unmet rather than scoped.
 | Asset identity | **satisfied** | `identity.cpp`; `unit.assets` covers the moved asset, the duplicated `.meta` and the reserved placeholder id |
 | Assets are cooked, not parsed at runtime | **satisfied** | `cooked.h` header carries magic, version, kind, content hash and variant key; `integration.assets_io` covers the version mismatch and the variant addressing |
 | Virtual filesystem | **satisfied** — closed here | five mount kinds, priority resolution, patch masking, traversal refused by `VirtualPath`. "Development file serving" was the last unimplemented row and is above |
-| Package format | **partial** | directory, chunks, manifest, dedup, seekable framing, mapping and deleted-entry markers all exist and are tested. **The two encryption flags are declared and refused on open** (`package_reader.cpp`): a package that sets them cannot be read, so "package flags SHALL support encrypted directory, encrypted payload" is a declaration rather than a capability |
+| Package format | **satisfied at M11.e** | directory, chunks, manifest, dedup, seekable framing, mapping and deleted-entry markers all exist and are tested. The two encryption flags are capabilities (`integration.assets_io`, `test_package_crypto.cpp`: a sealed package reads back with its key and is refused without it, each flag works alone, encryption follows compression), and LZ4 and Deflate are selectable per entry beside Zstd |
 | Asset loading | **satisfied** | `load`, `load_async`, `load_batch`, `preload`/`release`, `Ref<T>`, three retention policies, and the four stages on the async service and job workers; `integration.assets_loading`, 30 cases |
 | Streaming | **satisfied** | `streaming.h`: mip/LOD/audio ladders under a residency budget, a not-yet-resident level falls back to the highest resident one; `integration.assets_streaming` |
 | Hot reload | **partial** | `watch.h` fingerprints and debounces; `reload` swaps in place preserving every `Ref`, over a loose file **and over a package**. **Dependents are not notified**: the requirement's "Reload SHALL notify dependents so derived state is rebuilt" is documented in `watch.h` and implemented nowhere, so a material over an edited texture is not rebuilt (`exempt:m11e`, M11.e sweep) |
 | File and directory access | **satisfied** | read, write, seek, size, flush, mapping, directory enumeration and atomic rename-based writes, implemented twice in `file.cpp` — POSIX (`CY_ASSETS_POSIX_IO`) and Win32 (`CY_ASSETS_WIN32_IO`) — and `integration.assets_io` runs on the Linux, macOS and Windows legs of ci.yml's test matrix |
 | Serialization formats | **satisfied, within the vocabulary reflection emits** | binary and text round-trip with stable field order; `reflect::FieldKind` covers scalars, enumerations and flag sets, and a field outside that is reported by name rather than dropped. Strings, containers and nested structs are `core-type-system`'s vocabulary, not this module's omission |
-| Compression and cryptography | **UNMET IN PART, and it is the largest hole in this row** | `core/compression` promises LZ4, Zstd and Deflate: **only Zstd is implemented**, and `CompressionMethod::Lz4` and `::Deflate` are enumerators with a comment saying no codec is pinned. `core/crypto` promises SHA-256, BLAKE3, HMAC, AES-GCM and a CSPRNG: **only BLAKE3 exists** (`hash.h` says so in its own header comment). The content-hash and tampered-package scenarios pass because both run on BLAKE3; nothing else in the requirement has an implementation |
+| Compression and cryptography | **satisfied at M11.e** | LZ4, Zstd and Deflate behind `compression.h` (`integration.assets_codec`, including streams another encoder wrote); SHA-256, HMAC, HKDF, AES-256-GCM and a CSPRNG in `cy::core-crypto` over Mbed TLS, against FIPS 180-4, RFC 4231, RFC 5869 and McGrew–Viega vectors (`unit.crypto`); BLAKE3 for content hashes. Package encryption is optional, and the caveat the requirement asks for — a key shipped with a client is obfuscation, not security — is the first paragraph of `package.h`'s encryption note |
 
 **Two findings this audit produced that are not in any requirement.**
 

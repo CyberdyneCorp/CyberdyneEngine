@@ -168,6 +168,24 @@ Status PackageWriter::mark_deleted(cy::AssetId id, VariantKey variant) noexcept 
     return insert_entry(entry);
 }
 
+Status PackageWriter::set_encryption(const PackageEncryption& encryption) noexcept {
+    if (!encryption.directory && !encryption.payload) {
+        return fail(ErrorCode::InvalidArgument,
+                    "package encryption needs the directory, the payload, or both");
+    }
+    encryption_ = encryption;
+    encrypted_ = true;
+    return ok();
+}
+
+bool PackageWriter::seals_payload() const noexcept {
+    return encrypted_ && encryption_.payload;
+}
+
+bool PackageWriter::seals_directory() const noexcept {
+    return encrypted_ && encryption_.directory;
+}
+
 Status PackageWriter::write(const char* native_path) noexcept {
     CY_ASSERT(native_path != nullptr);
 
@@ -194,28 +212,28 @@ Status PackageWriter::write(const char* native_path) noexcept {
     std::ranges::sort(entries_, entry_precedes);
 
     // --- lay the file out ---------------------------------------------------------------------
-    u64 cursor = format::kHeaderBytes;
+    // An encrypted package's encryption record sits between the header and the payload, and a
+    // sealed frame carries its tag after its ciphertext, so both change where everything lands.
+    const bool sealed_payload = seals_payload();
+    const u64 frame_growth = sealed_payload ? format::kSealBytes : 0;
+    u64 cursor = format::kHeaderBytes + (encrypted_ ? format::kEncryptionRecordBytes : 0);
     const u64 payload_offset = cursor;
 
-    struct Placement {
-        u64 offset;
-        u32 frame_first;
-    };
     Array<Placement> placement;
     if (Status grown = placement.resize(chunks_.size()); !grown) {
         return grown;
     }
     u32 frame_total = 0;
     for (const u32 index : chunk_order) {
-        PendingChunk& chunk = chunks_[index];
-        if (chunk.aligned) {
+        const PendingChunk& chunk = chunks_[index];
+        if (chunk.aligned && !sealed_payload) {
             const u64 slack = cursor % format::kChunkAlignment;
             if (slack != 0) {
                 cursor += format::kChunkAlignment - slack;
             }
         }
         placement[index] = Placement{cursor, frame_total};
-        cursor += chunk.stored.size();
+        cursor += chunk.stored.size() + (frame_growth * chunk.frames.size());
         frame_total += static_cast<u32>(chunk.frames.size());
     }
 
@@ -223,6 +241,7 @@ Status PackageWriter::write(const char* native_path) noexcept {
     cursor += static_cast<u64>(chunks_.size()) * format::kChunkBytes;
     const u64 directory_offset = cursor;
     cursor += static_cast<u64>(entries_.size()) * format::kEntryBytes;
+    cursor += seals_directory() ? format::kSealBytes : 0;
     const u64 frame_offset = cursor;
     cursor += static_cast<u64>(frame_total) * format::kFrameBytes;
     const u64 dependency_offset = cursor;
@@ -246,21 +265,9 @@ Status PackageWriter::write(const char* native_path) noexcept {
     std::memset(file.data(), 0, file.size());
     u8* base = file.data();
 
-    PackageFlags flags = PackageFlags::None;
-    for (const PackageEntry& entry : entries_) {
-        if (entry.is_deleted()) {
-            flags = flags | PackageFlags::Patch;
-        }
-    }
-    for (const PendingChunk& chunk : chunks_) {
-        if (chunk.aligned) {
-            flags = flags | PackageFlags::ChunkAligned;
-        }
-    }
-
     std::memcpy(base + format::header::kMagic, kPackageMagic, sizeof(kPackageMagic));
     format::write_u32(base + format::header::kFormatVersion, kPackageFormatVersion);
-    format::write_u32(base + format::header::kFlags, static_cast<u32>(flags));
+    format::write_u32(base + format::header::kFlags, static_cast<u32>(package_flags()));
     format::write_u64(base + format::header::kPayloadOffset, payload_offset);
     format::write_u64(base + format::header::kDirectoryOffset, directory_offset);
     format::write_u32(base + format::header::kDirectoryCount, static_cast<u32>(entries_.size()));
@@ -281,26 +288,31 @@ Status PackageWriter::write(const char* native_path) noexcept {
         const u32 index = chunk_order[rank];
         const PendingChunk& chunk = chunks_[index];
         const Placement& where = placement[index];
-
-        if (!chunk.stored.empty()) {
-            std::memcpy(base + where.offset, chunk.stored.data(), chunk.stored.size());
-        }
+        const u64 stored_size = chunk.stored.size() + (frame_growth * chunk.frames.size());
 
         u8* record = base + chunk_offset + (rank * format::kChunkBytes);
         std::memcpy(record, chunk.hash.bytes, ContentHash::kByteLength);
         format::write_u64(record + 32, where.offset);
-        format::write_u64(record + 40, chunk.stored.size());
+        format::write_u64(record + 40, stored_size);
         format::write_u64(record + 48, chunk.uncompressed_size);
         format::write_u32(record + 56, chunk.frame_bytes);
         format::write_u32(record + 60, where.frame_first);
         format::write_u32(record + 64, static_cast<u32>(chunk.frames.size()));
         format::write_u8(record + 68, static_cast<u8>(chunk.method));
-        format::write_u8(record + 69, chunk.aligned ? 1u : 0u);
+        format::write_u8(record + 69, chunk.aligned && !sealed_payload ? 1u : 0u);
 
-        for (const FrameIndexEntry& frame : chunk.frames) {
-            format::write_u64(frame_cursor, frame.compressed_offset);
-            format::write_u32(frame_cursor + 8, frame.compressed_size);
-            format::write_u32(frame_cursor + 12, frame.uncompressed_size);
+        // A sealed frame is its ciphertext then its tag, so each frame starts one tag later than
+        // the one before it would have.
+        for (usize frame = 0; frame < chunk.frames.size(); ++frame) {
+            const FrameIndexEntry& entry = chunk.frames[frame];
+            const u64 stored_offset = entry.compressed_offset + (frame * frame_growth);
+            if (entry.compressed_size != 0) {
+                std::memcpy(base + where.offset + stored_offset,
+                            chunk.stored.data() + entry.compressed_offset, entry.compressed_size);
+            }
+            format::write_u64(frame_cursor, stored_offset);
+            format::write_u32(frame_cursor + 8, entry.compressed_size);
+            format::write_u32(frame_cursor + 12, entry.uncompressed_size);
             frame_cursor += format::kFrameBytes;
         }
     }
@@ -333,8 +345,102 @@ Status PackageWriter::write(const char* native_path) noexcept {
         std::memcpy(base + manifest_offset, manifest_text, manifest_size.value());
     }
 
+    if (Status sealed = seal(file, placement, directory_offset); !sealed) {
+        return sealed;
+    }
+
     // Atomic: a package half-written by an interrupted cook must not be mountable.
     return fs::write_atomic(native_path, file.data(), file.size());
+}
+
+PackageFlags PackageWriter::package_flags() const noexcept {
+    PackageFlags flags = PackageFlags::None;
+    for (const PackageEntry& entry : entries_) {
+        if (entry.is_deleted()) {
+            flags = flags | PackageFlags::Patch;
+        }
+    }
+    for (const PendingChunk& chunk : chunks_) {
+        if (chunk.aligned && !seals_payload()) {
+            flags = flags | PackageFlags::ChunkAligned;
+        }
+    }
+    if (seals_payload()) {
+        flags = flags | PackageFlags::EncryptedPayload;
+    }
+    if (seals_directory()) {
+        flags = flags | PackageFlags::EncryptedDirectory;
+    }
+    return flags;
+}
+
+Status PackageWriter::seal(Array<u8>& file, Span<const Placement> placement,
+                           u64 directory_offset) const noexcept {
+    if (!encrypted_) {
+        return ok();
+    }
+    // A fresh salt for every write, so every package is sealed under a key no other package has.
+    u8* record = file.data() + format::kHeaderBytes;
+    if (Status salted = crypto::random_bytes(Span<u8>(record, format::kSaltBytes)); !salted) {
+        return salted;
+    }
+    Expected<crypto::SymmetricKey, Error> key = format::package_key(encryption_.key, record);
+    if (!key) {
+        return make_unexpected(key.error());
+    }
+    if (Status frames = seal_frames(file, placement, key.value()); !frames) {
+        return frames;
+    }
+    if (seals_directory()) {
+        const usize bytes = entries_.size() * format::kEntryBytes;
+        const Span<u8> directory(file.data() + directory_offset, bytes);
+        crypto::AeadTag tag;
+        if (Status sealed = crypto::aead_seal(
+                key.value(), format::make_nonce(format::NonceDomain::Directory, directory_offset),
+                {}, directory, directory, tag);
+            !sealed) {
+            return sealed;
+        }
+        std::memcpy(file.data() + directory_offset + bytes, tag.bytes, format::kSealBytes);
+    }
+    // Last, over the finished header: the tag a reader checks before it trusts any of it.
+    u8 associated[format::kHeaderBytes + format::kSaltBytes] = {};
+    format::header_associated_data(file.data(), record, associated);
+    crypto::AeadTag tag;
+    if (Status sealed =
+            crypto::aead_seal(key.value(), format::make_nonce(format::NonceDomain::Header, 0),
+                              Span<const u8>(associated), {}, {}, tag);
+        !sealed) {
+        return sealed;
+    }
+    std::memcpy(record + format::kSaltBytes, tag.bytes, format::kSealBytes);
+    return ok();
+}
+
+Status PackageWriter::seal_frames(Array<u8>& file, Span<const Placement> placement,
+                                  const crypto::SymmetricKey& key) const noexcept {
+    if (!seals_payload()) {
+        return ok();
+    }
+    for (usize index = 0; index < chunks_.size(); ++index) {
+        const PendingChunk& chunk = chunks_[index];
+        for (usize frame = 0; frame < chunk.frames.size(); ++frame) {
+            const FrameIndexEntry& entry = chunk.frames[frame];
+            const u64 offset =
+                placement[index].offset + entry.compressed_offset + (frame * format::kSealBytes);
+            const Span<u8> bytes(file.data() + offset, entry.compressed_size);
+            crypto::AeadTag tag;
+            if (Status sealed =
+                    crypto::aead_seal(key, format::make_nonce(format::NonceDomain::Payload, offset),
+                                      {}, bytes, bytes, tag);
+                !sealed) {
+                return sealed;
+            }
+            std::memcpy(file.data() + offset + entry.compressed_size, tag.bytes,
+                        format::kSealBytes);
+        }
+    }
+    return ok();
 }
 
 }  // namespace cy::assets
