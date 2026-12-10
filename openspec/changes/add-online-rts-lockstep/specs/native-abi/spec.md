@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: Online lockstep through the ABI
-ABI 1.19 SHALL append `net_match_status`, `net_match_slot`, `net_match_set_ready`,
+ABI 1.20 SHALL append `net_match_status`, `net_match_slot`, `net_match_set_ready`,
 `net_match_start`, `net_match_pause`, `net_match_desync`, `net_match_unit_owner` and
 `net_match_leave`, with `CyNetMatchStatus`, `CyNetMatchSlot`, `CyNetDesyncReport`,
 `CyNetMatchRole`, `CyNetMatchPhase`, `CyNetMatchEnd` and `CyNetSlotKind`. With no match bound every

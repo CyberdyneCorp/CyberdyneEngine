@@ -32,10 +32,10 @@ decisions and hash exchange, and no transport drives it. The owner asked for onl
 - **`cy::game_backend::OnlineLockstep`** (`src/game_backend/net_lockstep`, behind `CY_NETWORKING`):
   the RTS's `LockstepSession` driven by the match — orders encoded and submitted, closed ticks
   recorded before each tick, the state described as a tree (`LockstepSession::describe_state`) and
-  published, units dealt to slots — and the backend of ABI 1.19. `LockstepAdapter::set_order_sink`
+  published, units dealt to slots — and the backend of ABI 1.20. `LockstepAdapter::set_order_sink`
   sends `lockstep_order` to it. `LockstepSession::inject_fault` takes health from one unit on one
   peer: the divergence the tests and the demonstration narrow.
-- **ABI 1.19**: `net_match_status`, `net_match_slot`, `net_match_set_ready`, `net_match_start`,
+- **ABI 1.20**: `net_match_status`, `net_match_slot`, `net_match_set_ready`, `net_match_start`,
   `net_match_pause`, `net_match_desync`, `net_match_unit_owner`, `net_match_leave`, with
   `CyNetMatchStatus`, `CyNetMatchSlot`, `CyNetDesyncReport` and four enums; the Swift overlay and
   the Rust SDK regenerated; CyberdyneKit's `NetMatch`.

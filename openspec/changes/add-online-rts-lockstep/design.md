@@ -7,7 +7,7 @@
 | `LockstepMatch`, its wire, `RecordedStateTree` and the descent | `src/networking` (layer 4) | A match is transport and protocol; it holds no simulation, so it names no game type, and the dedicated-server link graph is unchanged |
 | `LockstepSession::expel()` | `src/replay` | Deadline decisions live where `close_frame()` records them: one record type, one log |
 | `LockstepSession::describe_state()`, `inject_fault()` | `src/game_backend/lockstep` | The session's private state, walked by the session; no networking type is named (`LockstepStateVisitor`) |
-| `OnlineLockstep`, ABI 1.19's backend | `src/game_backend/net_lockstep` | Above both; a module of its own so `-D CY_NETWORKING=OFF` removes it and nothing else |
+| `OnlineLockstep`, ABI 1.20's backend | `src/game_backend/net_lockstep` | Above both; a module of its own so `-D CY_NETWORKING=OFF` removes it and nothing else |
 | `--host`, `--join`, the side, the lobby | `samples/13-rts-api` | The game decides what a player is; the engine says which units a slot may order |
 
 ## A relay, not a mesh

@@ -4,7 +4,7 @@ The RTS (`samples/13-rts-api`) is a **lockstep** game: its battle is a fixed-poi
 every machine computes bit for bit from the same orders. Playing it online therefore sends orders,
 never state. This guide covers how to play a match, how the match works — the relay, the turn
 delay, drops and returns, the pause, divergence detection — what a Swift game sees through ABI
-1.19's `NetMatch`, and what it costs on the wire.
+1.20's `NetMatch`, and what it costs on the wire.
 
 ![A 1v1 on one machine: blue's window on the left, red's on the right, at four moments](../design/images/rts-online.png)
 
@@ -147,7 +147,7 @@ A slot plays a team, and a team's armed units are dealt to the team's slots in e
 filter (`OnlineLockstep::host_filter`) refuses one that was forged past the game, and every peer
 then runs nothing of it.
 
-## The Swift API (ABI 1.19)
+## The Swift API (ABI 1.20)
 
 ```swift
 guard let match = try NetMatch.status else { return }      // nil: the game is offline

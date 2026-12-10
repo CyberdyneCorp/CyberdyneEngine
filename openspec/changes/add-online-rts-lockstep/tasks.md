@@ -17,7 +17,7 @@
 - [x] 2.2 `OnlineLockstep`: orders on the wire, dealing units to slots, feed and after_tick, the ABI backend
 - [x] 2.3 `LockstepAdapter::set_order_sink`
 
-## 3. ABI 1.19 and Swift
+## 3. ABI 1.20 and Swift
 
 - [x] 3.1 `net_match_*`, the structs and enums, the thunks; baseline, overlay and SDK regenerated
 - [x] 3.2 CyberdyneKit's `NetMatch`
@@ -30,6 +30,6 @@
 
 ## 5. Evidence
 
-- [x] 5.1 integration.networking_lockstep, integration and determinism game_backend_net_lockstep, integration.rts_api_online, unit.abi's 1.19 cases, the Swift overlay's NetMatchTests
+- [x] 5.1 integration.networking_lockstep, integration and determinism game_backend_net_lockstep, integration.rts_api_online, unit.abi's 1.20 cases, the Swift overlay's NetMatchTests
 - [x] 5.2 `cy_net_lockstep_bench`: bandwidth per peer and turn latency
 - [x] 5.3 Mutations in evidence/falsification.txt, each red
