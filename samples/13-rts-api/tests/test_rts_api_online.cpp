@@ -161,8 +161,11 @@ CY_TEST_CASE("rts online: a point of health taken on the joiner alone is found a
 
 CY_TEST_CASE("rts online: a joiner that quits is dropped, and under --drop-ai red plays on") {
     // Past the opponent's patience (tick 1500), so the army it took over has orders to be given.
+    // The host gives no order of its own: the drop lands at whatever tick the host notices the
+    // quit, so the battle after it is not the same twice, and blue's attack in online-host.input
+    // could win before tick 1500 and leave the opponent nothing to order. Blue idle, red stands.
     const Match match =
-        play("drop", "--ticks 1700 --drop-ai --input " + script("online-host.input"),
+        play("drop", "--ticks 1700 --drop-ai --input " + script("online-idle.input"),
              "--input " + script("online-quit.input"));
     CY_REQUIRE_EQ(match.host.exit_code, 0);
     CY_REQUIRE_EQ(match.join.exit_code, 0);
