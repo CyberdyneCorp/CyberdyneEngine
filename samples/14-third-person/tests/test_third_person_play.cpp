@@ -42,12 +42,14 @@ struct Played {
     std::string hero;
     std::string camera;
     std::string loop;
+    std::string audio;
 };
 
-[[nodiscard]] Played play(const char* name) {
+[[nodiscard]] Played play(const char* name, const std::string& extra = {}) {
     Played out;
     out.result = cy::play::test::play(CY_SAMPLE_THIRD_PERSON,
-                                      std::string(CY_THIRD_PERSON_PLAY_DIR) + "/" + name);
+                                      std::string(CY_THIRD_PERSON_PLAY_DIR) + "/" + name, extra);
+    out.audio = line_with(out.result.output, "play audio");
     out.hero = line_with(out.result.output, "tps hero");
     out.camera = line_with(out.result.output, "tps camera");
     out.loop = line_with(out.result.output, "play loop");
@@ -101,4 +103,19 @@ CY_TEST_CASE("third-person play: a pad orbits the camera and walks the hero") {
     const double moved = std::hypot(number_after(run.hero, "end_x") - kSpawnX,
                                     number_after(run.hero, "end_z") - kSpawnZ);
     CY_CHECK(moved > 1.0);
+}
+
+CY_TEST_CASE("third-person play: the streamed wind is heard on a device's own thread") {
+    // miniaudio's null device: a real device thread pulling the mix, on every host, with the
+    // hillside's wind (issue #87) streaming through the music bus. How much of a headless run's
+    // few milliseconds the device pulls is the scheduler's, so what it heard is not asserted here:
+    // integration.play_audio_device holds a sound reaching a device's thread through a bus.
+    const Played heard = play("run.input", "--audio simulated");
+    CY_CHECK(heard.audio.find(" backend=miniaudio-simulated ") != std::string::npos);
+    CY_CHECK_GT(number_after(heard.audio, "on_device"), 0.0);
+    CY_CHECK_EQ(number_after(heard.audio, "losses"), 0.0);
+    // The hero runs where it ran with no sound at all.
+    const Played silent = play("run.input");
+    CY_CHECK(silent.audio.find(" backend=null ") != std::string::npos);
+    CY_CHECK_EQ(heard.hero, silent.hero);
 }

@@ -548,6 +548,18 @@ Status AudioServer::set_volume(VoiceHandle handle, f32 volume) noexcept {
     return ok();
 }
 
+Status AudioServer::set_bus_volume(BusHandle bus, f32 volume) noexcept {
+    if (!buses_.alive(bus)) {
+        return fail(ErrorCode::NotFound, "no such audio bus");
+    }
+    AudioCommand command;
+    command.kind = CommandKind::SetBusVolume;
+    command.bus = bus;
+    command.scalar = volume;
+    return enqueue(command) ? ok()
+                            : fail(ErrorCode::Unavailable, "the audio command queue is full");
+}
+
 Status AudioServer::set_pitch(VoiceHandle handle, f32 pitch) noexcept {
     const u32 slot = slot_of(handle);
     if (slot == kInvalidSlot) {
@@ -803,8 +815,12 @@ void AudioServer::drain_commands() noexcept {
             apply_stream_command(command);
             continue;
         }
+        if (command.kind == CommandKind::SetBusVolume) {
+            (void)buses_.set_volume(command.bus, command.scalar);
+            continue;
+        }
         const u32 index = command.voice.index();
-        if (command.kind == CommandKind::SetBusVolume || index >= voices_.size()) {
+        if (index >= voices_.size()) {
             continue;
         }
         VoiceSlot& slot = voices_[index];

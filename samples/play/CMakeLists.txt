@@ -13,6 +13,70 @@
 # presenter is presenter_unavailable.cpp's, which refuses to start, and the host still runs a game
 # in a window with no picture (`--no-draw`), which is how the play loop is tested on a machine with
 # no device.
+# The player's side every played game shares, the RTS's `--play` too, with no window and no
+# interface in it: the settings file (player_settings.h) and the output device with its buses
+# (play_audio.h). Declared before the interface's check below, because a build without CyberUI still
+# plays the RTS headless and still keeps a player's settings.
+cy_add_module(
+    NAME cy_sample_play_settings
+    LAYER tools
+    ALIAS cy::sample-play-settings
+    TYPE STATIC
+    SOURCES
+        "${CMAKE_CURRENT_SOURCE_DIR}/player_settings.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/play_audio.cpp"
+    PUBLIC_INCLUDE_DIRS "${CMAKE_CURRENT_SOURCE_DIR}"
+    PUBLIC_DEPENDENCIES
+        cy::core-base
+        cy::core-memory
+        cy::game-backend
+        cy::servers-audio
+        cy::servers-input
+        cy::ship)
+# The platform's device through miniaudio (CY_AUDIO); without it the null backend is all there is.
+if(TARGET cy::backends-audio-miniaudio)
+    target_link_libraries(cy_sample_play_settings PRIVATE cy::backends-audio-miniaudio)
+    target_compile_definitions(cy_sample_play_settings PRIVATE CY_PLAY_DEVICE_AUDIO=1)
+endif()
+
+if(CY_BUILD_TESTS)
+    get_directory_property(play_settings_unit_budget DIRECTORY "${CMAKE_SOURCE_DIR}/tests"
+                           DEFINITION CY_TEST_BUDGET_unit)
+    get_directory_property(play_settings_unit_timeout DIRECTORY "${CMAKE_SOURCE_DIR}/tests"
+                           DEFINITION CY_TEST_TIMEOUT_unit)
+    set(CY_TEST_BUDGET_unit "${play_settings_unit_budget}")
+    set(CY_TEST_TIMEOUT_unit "${play_settings_unit_timeout}")
+    # The output device's fallback and recovery over a device that can be unplugged; the buses.
+    cy_add_test(
+        NAME play_audio
+        KIND unit
+        SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_play_audio.cpp"
+        DEPENDENCIES cy::sample-play-settings)
+
+    get_directory_property(play_settings_budget DIRECTORY "${CMAKE_SOURCE_DIR}/tests"
+                           DEFINITION CY_TEST_BUDGET_integration)
+    get_directory_property(play_settings_timeout DIRECTORY "${CMAKE_SOURCE_DIR}/tests"
+                           DEFINITION CY_TEST_TIMEOUT_integration)
+    set(CY_TEST_BUDGET_integration "${play_settings_budget}")
+    set(CY_TEST_TIMEOUT_integration "${play_settings_timeout}")
+    # The settings file on the disk: its round trip, its corrupt, older and newer files, a save cut
+    # short, an unreadable file set aside, and a rebinding carried into a fresh input server.
+    cy_add_test(
+        NAME play_settings
+        KIND integration
+        SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_player_settings.cpp"
+        DEPENDENCIES cy::sample-play-settings)
+
+    # A device's own thread pulling a game's mix: miniaudio's null device, on every host.
+    if(TARGET cy::backends-audio-miniaudio)
+        cy_add_test(
+            NAME play_audio_device
+            KIND integration
+            SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_play_audio_device.cpp"
+            DEPENDENCIES cy::sample-play-settings)
+    endif()
+endif()
+
 if(NOT TARGET cy::game-backend-ui OR NOT TARGET cy::ui-toolkit)
     message(STATUS "samples/play: CY_UI is off, and a played game's menu is the interface; the "
                    "play host is not declared.")
@@ -36,6 +100,7 @@ set(play_host_dependencies
     cy::platform-desktop-sdl3
     cy::platform-host
     cy::rhi
+    cy::sample-play-settings
     cy::servers-input
     cy::servers-text
     cy::ui

@@ -10,6 +10,8 @@ played session replays, how it is tested without a person, and what it costs.
 just play-rts                                  play
 just play-rts --record game.log                play, and keep the session's command log
 just play-rts --replay game.log                watch a recorded session
+just play-rts --audio simulated                miniaudio's null device in place of the sound card
+just play-rts --settings my.cfg                the player's settings from another file
 just capture-rts-play                          the README's images and video
 ctest -R rts_api_play                          integration.rts_api_play and smoke.rts_api_play
 ```
@@ -124,6 +126,21 @@ rts replay   source=game.log orders=76 ticks=1539 recorded_ticks=1539 digest=7a0
 
 The log holds the opponent's orders as well as the player's: a replay needs neither.
 
+## Heard, and remembered
+
+The session is heard on the platform's output device and keeps the player's settings exactly as the
+first- and third-person games do ([Playing a game](playing-a-game.md), section 6), with the same
+pieces from `samples/play`: `PlayAudio` handed to `RtsHost` as `HostOptions::audio_device` before it
+starts and released once the session has routed the game's cues through `sfx` and its streams
+through `music`; `play.cfg` in `CyberdyneRTS`'s configuration directory, read after the devices are
+adopted (the rebindings into input user 0's profile) and written when the game runs again after the
+Esc menu or P and when the session ends. The Esc menu has the three volume sliders,
+`play-volume-master`, `-music` and `-sfx`; `RtsHost::set_ui_observer` shows the session each
+interface event after the game has had it. A headless or scripted session (`--input`) uses neither
+unless `--audio` or `--settings` asks, so the committed digests and logs are untouched. `rts sound`
+in the report is the device's frames, its peak, losses and recoveries, where the settings came from
+and how often they were written.
+
 ## Testing a game nobody plays
 
 `--input <script>` (`host/input_script.h`) is a written hand: keys, pointer moves, clicks, the wheel
@@ -144,6 +161,9 @@ With `--headless` there is no window and no device — SDL's event subsystem alo
   by 2⁻³² m does not;
 - two sessions from the same hand write the same log;
 - `play/pause-menu.input`: P holds the session for as long as it says, the menu's Resume and Quit.
+- `play/settings.input` with `--settings` and `--audio simulated`: the menu's music slider clicked
+  to its middle is `audio.music = 0.5` in the file once the game resumes, read by the next session,
+  and the game's mix is pulled by a device's own thread.
 
 `smoke.rts_api_play` plays `play/skirmish.input` in a window on a device: victory, 1080p within
 16.7 ms, two resizes presented after, the outlines drawn, and a short run with no validation error.

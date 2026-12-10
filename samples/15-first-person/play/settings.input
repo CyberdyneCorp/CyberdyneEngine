@@ -1,0 +1,16 @@
+# Esc, the look's sensitivity dragged up in the pause menu, Resume: the play host writes the
+# player's settings as the game runs again (--settings), and the next run starts with them.
+10 key escape down
+11 key escape up
+20 mouse to 532 334
+22 mouse left down
+23 mouse to 545 334
+25 mouse to 560 334
+27 mouse to 575 334
+29 mouse to 590 334
+31 mouse to 605 334
+33 mouse left up
+40 mouse to 491 416
+41 mouse left down
+42 mouse left up
+60 quit

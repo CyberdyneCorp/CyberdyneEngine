@@ -61,6 +61,8 @@ struct ContentPaths {
 #else
     const char* ambience = nullptr;
 #endif
+    /// A packaged game's settings.cfg, whose display a played run keeps in step; empty otherwise.
+    std::string ship_settings;
 };
 
 [[nodiscard]] ContentPaths& paths() noexcept {
@@ -76,6 +78,9 @@ void use_installation(cy::ship::Launch& launch) noexcept {
     out.package = launch.content(out.package, "hillside.cypak");
     if (out.ambience != nullptr) {
         out.ambience = launch.content(out.ambience, "hillside_wind.cyaudio");
+    }
+    if (launch.packaged()) {
+        out.ship_settings = launch.settings_file().string();
     }
 }
 
@@ -275,6 +280,7 @@ struct PlayFlags {
     out.render = render.options;
     out.render.validation = out.play.options.validation;
 #    endif
+    cy::play::finish_play_arguments(out.play, "CyberdyneTPS", paths().ship_settings);
     return true;
 }
 
@@ -332,6 +338,10 @@ struct PlayFlags {
     options.map = &content;
     options.scripted_devices = false;
     options.fenced = true;
+    // The streamed wind (issue #87), where there is a device to hear it: a headless run streams
+    // nothing it did not stream before.
+    options.audio_device = play.audio_device();
+    options.ambience = options.audio_device != nullptr ? paths().ambience : nullptr;
 #    if defined(CY_THIRD_PERSON_RENDER)
     options.illumination = play.device() != nullptr && flags.render.gi;
 #    endif

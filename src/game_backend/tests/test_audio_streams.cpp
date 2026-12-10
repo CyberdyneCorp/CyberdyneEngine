@@ -192,3 +192,21 @@ CY_TEST_CASE("audio backend: without a stream player the stream entries answer U
     CY_CHECK_EQ(table().audio_find_track(&fixture.host, "left", &track), CY_RESULT_UNAVAILABLE);
     abi::clear_last_error();
 }
+
+CY_TEST_CASE("audio backend: a track played with no bus goes to the host's default track bus") {
+    StreamWorld fixture;
+    audio::BusDescription description;
+    description.name = Name::intern("music");
+    description.output = fixture.audio.server.buses().master();
+    const auto music = fixture.audio.server.buses().create(description);
+    CY_REQUIRE(music.has_value());
+    CY_REQUIRE(fixture.audio.server.buses().compile().has_value());
+    CY_REQUIRE(fixture.audio.server.buses().set_volume(*music, 0.5F).has_value());
+    // A cue bus that is not the music bus: a track is routed by the second argument alone.
+    fixture.audio.adapter.set_default_buses(audio::BusHandle{}, *music);
+    (void)fixture.play("left");
+    for (u32 frame = 0; frame < 10; ++frame) {
+        fixture.frame();
+    }
+    CY_CHECK_EQ(fixture.audio.output[0], 0.25F);  // the left track, through the music bus at half
+}

@@ -34,7 +34,7 @@ indicator of size, not of effort: `denoising` has 6 requirements and is harder t
 | [`ecs-core`](../../openspec/specs/ecs-core/spec.md) | 12 |  |  | W |  |  |  |  |  |  |  |  |  |  |  |  |  |  | **C** |  |  |  |  | M11.d |
 | [`scene-graph-and-nodes`](../../openspec/specs/scene-graph-and-nodes/spec.md) | 10 |  |  | W |  |  | **C** |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | M5 |
 | [`serialization-and-prefabs`](../../openspec/specs/serialization-and-prefabs/spec.md) | 23 |  |  | W |  |  |  |  |  |  | W | **C** |  |  |  |  |  |  |  |  |  |  |  | M8.b |
-| [`gameplay-framework`](../../openspec/specs/gameplay-framework/spec.md) | 38 |  |  |  |  | S |  |  |  |  | S | W |  |  | **C** |  |  |  |  |  |  |  |  | M10 |
+| [`gameplay-framework`](../../openspec/specs/gameplay-framework/spec.md) | 39 |  |  |  |  | S |  |  |  |  | S | W |  |  | **C** |  |  |  |  |  |  |  |  | M10 |
 | [`gameplay-abilities-and-effects`](../../openspec/specs/gameplay-abilities-and-effects/spec.md) | 20 |  |  |  |  |  |  |  |  |  |  | W |  |  |  |  | **C** |  |  |  |  |  |  | M11.b |
 | [`visual-scripting`](../../openspec/specs/visual-scripting/spec.md) | 22 |  |  |  |  |  |  |  |  |  |  | W |  |  |  |  | **C** |  |  |  |  |  |  | M11.b |
 | [`sequencing-and-cinematics`](../../openspec/specs/sequencing-and-cinematics/spec.md) | 31 |  |  |  |  |  |  |  |  |  |  |  | W |  |  |  | **C** |  |  |  |  |  |  | M11.b |
@@ -81,7 +81,7 @@ indicator of size, not of effort: `denoising` has 6 requirements and is harder t
 | [`ai-system`](../../openspec/specs/ai-system/spec.md) | 19 |  |  |  |  |  |  |  |  |  |  | W |  |  |  |  | **C** |  |  |  |  |  |  | M11.b |
 | [`navigation`](../../openspec/specs/navigation/spec.md) | 16 |  |  |  |  |  |  |  |  |  |  | W |  |  |  |  | **C** |  |  |  |  |  |  | M11.b |
 | [`ml-inference`](../../openspec/specs/ml-inference/spec.md) | 9 |  |  |  |  |  |  |  |  |  |  |  | S |  |  |  |  |  |  |  |  |  | **C** | M13 |
-| [`audio`](../../openspec/specs/audio/spec.md) | 19 |  |  |  |  | S |  |  |  |  |  | W |  |  |  | **C** |  |  |  |  |  |  |  | M11.a |
+| [`audio`](../../openspec/specs/audio/spec.md) | 20 |  |  |  |  | S |  |  |  |  |  | W |  |  |  | **C** |  |  |  |  |  |  |  | M11.a |
 | **6 — Content and tooling** |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |
 | [`text-and-fonts`](../../openspec/specs/text-and-fonts/spec.md) | 10 |  |  |  |  |  | S |  |  |  |  | W |  |  |  |  | **C** |  |  |  |  |  |  | M11.b |
 | [`ui-system`](../../openspec/specs/ui-system/spec.md) | 28 |  |  |  |  |  |  |  |  |  |  | W |  |  |  |  | **C** |  |  |  |  |  |  | M11.b |
@@ -229,7 +229,7 @@ for all six because every M11 row arrives at its rung already at Working or Seed
 
 | Rung | Rows | Reqs | What it is for | Closing artefact |
 |---|---:|---:|---|:-:|:-:|---|
-| **M11.a** · Foundations | 12 | 233 | the seven inherited gaps, the 122 ms frame budget, the one cross-leg digest job that answers three criteria, `save-and-persistence` re-scoped | the world demo inside a 16.7 ms budget on a device, streaming, with each gap closed or still red with its reason |
+| **M11.a** · Foundations | 12 | 234 | the seven inherited gaps, the 122 ms frame budget, the one cross-leg digest job that answers three criteria, `save-and-persistence` re-scoped | the world demo inside a 16.7 ms budget on a device, streaming, with each gap closed or still red with its reason |
 | **M11.b** · Authoring | 24 | 420 | `editor-architecture` and `live-editing` off Seed, the rest of the editor, and the gameplay rows that are authored through it | **a real sample game**, made through the editor |
 | **M11.c** · Image | 3 | 21 | planned as fifteen rows and 232 requirements, `material-compiler` and `shader-system` first; re-judged at its gate to the three rows with no exemption — `denoising`, `ray-tracing-infrastructure`, `rendering-culling-and-lod` — and the other twelve moved to M11.e | **an art-directed beauty shot**, authored through the editor M11.b finished |
 | **M11.d** · Desktop | 4 | 58 | the RHI interface settled on Vulkan and null, a native `Platform` and `DisplayServer`, the core rows the port audits — `ecs-core` Complete, the other five moved to M11.e at its gate — the build and quality gates | `samples/11-ship` on desktop |

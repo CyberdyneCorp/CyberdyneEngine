@@ -180,6 +180,10 @@ add_subdirectory(11-ship)
 # everything underneath it.
 add_subdirectory(12-beauty)
 
+# The desktop play host 14 and 15 are played under with `--play`, and the player's settings and
+# output device the RTS's `--play` shares with them: before all three, so its targets exist.
+add_subdirectory(play)
+
 # ABI 1.3's proof. samples/13-rts-api is an RTS whose every decision is Swift calling the engine
 # through the game-service entries `add-swift-game-api` appended: a camera panned by keys and the
 # screen edge, a unit picked under the pointer with a camera ray and a physics raycast, sent to a
@@ -199,9 +203,6 @@ add_subdirectory(13-rts-selection)
 # placed on the ground the physics world reports, a camera that a collision node keeps in front of
 # walls — and the engine draws it with shadows, ambient occlusion, the device GI and the temporal
 # upscaler. Declares nothing without Swift, the animation runtime or Jolt.
-# The desktop play host 14 and 15 are played under with `--play`: before them, so its target exists.
-add_subdirectory(play)
-
 add_subdirectory(14-third-person)
 
 # A first-person shooter written in Swift against ABI 1.15: a character that walks, sprints, jumps and

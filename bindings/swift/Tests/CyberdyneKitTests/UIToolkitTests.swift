@@ -559,4 +559,32 @@ final class UIToolkitTests: XCTestCase {
         XCTAssertEqual(menu.settings, PlaySettings(lookSensitivity: 2.25, invertY: true))
         vtable.destroy?(raw, vtable.user_data)
     }
+
+    func testThePauseMenuShowsTheHostsVolumesAndFullScreenWithoutTellingTheGame() throws {
+        let (vtable, raw, behaviour) = try create()
+        let music = try UI.createWidget(UIWidgetDesc(.slider, id: PauseMenu.musicVolumeId))
+        let fullscreen = try UI.createWidget(UIWidgetDesc(.checkbox, id: PauseMenu.fullscreenId))
+        var told = 0
+        var saved = PlaySettings()
+        saved.musicVolume = 0.25
+        let menu = try PauseMenu(for: behaviour, settings: saved) { _ in told += 1 }
+
+        // The host's ids, the names samples/play/player_settings.h notes.
+        let text = try XCTUnwrap(Kit.documents.last?.text)
+        for id in ["play-volume-master", "play-volume-music", "play-volume-sfx"] {
+            XCTAssertTrue(text.contains("slider #\(id) min=0 max=1"))
+        }
+        XCTAssertTrue(text.contains("checkbox #play-fullscreen "))
+        XCTAssertTrue(text.contains("value=0.25"))
+
+        // The host applies them; the menu only remembers what it shows.
+        var drag = event(CY_UI_EVENT_CHANGED, music, value: 0.5)
+        vtable.ui_event?(raw, &drag, vtable.user_data)
+        var tick = event(CY_UI_EVENT_CHANGED, fullscreen, value: 1)
+        vtable.ui_event?(raw, &tick, vtable.user_data)
+        XCTAssertEqual(menu.settings.musicVolume, 0.5)
+        XCTAssertTrue(menu.settings.fullscreen)
+        XCTAssertEqual(told, 0)
+        vtable.destroy?(raw, vtable.user_data)
+    }
 }

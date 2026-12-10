@@ -20,6 +20,14 @@
 // resumes the game and one on `play-quit` ends the run (`PauseMenu.resumeId`, `.quitId`). Nothing
 // else crosses: the look sensitivity and the inverted Y are the GAME's settings, handed to the
 // closure, and the game applies them where it applies its look — once.
+//
+// THE PLAYER'S SIDE CARD. Beside the game's card, the volumes — `play-volume-master`, `-music`,
+// `-sfx` — and full screen, `play-fullscreen`, are the HOST's: it notes their changes as they pass,
+// sets its buses and its window, and keeps them with the player's rebindings in the settings file
+// it reads at the next start (samples/play/player_settings.h). At that start it moves every one of
+// these widgets — the game's two included — to the saved value as if the player had, so the
+// closure hears the saved look settings without the game reading a file. The game's card keeps its
+// place: a script that clicks Resume clicks where it always did.
 
 import CyberdyneABI
 import CyberdyneCore
@@ -30,6 +38,14 @@ public struct PlaySettings: Equatable, Sendable {
     public var lookSensitivity: Float = 1
     /// Pushing the mouse (or the stick) forward looks down.
     public var invertY = false
+    /// The master volume, linear in 0...1. The host's to apply; here so the menu shows it.
+    public var masterVolume: Float = 1
+    /// The music bus's volume, linear in 0...1: the game's streamed tracks.
+    public var musicVolume: Float = 1
+    /// The effects bus's volume, linear in 0...1: the cues the game plays.
+    public var sfxVolume: Float = 1
+    /// The window fills the display. The host's to apply.
+    public var fullscreen = false
 
     /// The defaults.
     public init(lookSensitivity: Float = 1, invertY: Bool = false) {
@@ -47,6 +63,14 @@ public final class PauseMenu {
     public static let quitId = "play-quit"
     /// The sensitivity slider's range.
     public static let sensitivityRange: ClosedRange<Float> = 0.25...4
+    /// The id of the slider whose changes the host sets its master volume from.
+    public static let masterVolumeId = "play-volume-master"
+    /// The id of the slider whose changes the host sets its music bus from.
+    public static let musicVolumeId = "play-volume-music"
+    /// The id of the slider whose changes the host sets its effects bus from.
+    public static let sfxVolumeId = "play-volume-sfx"
+    /// The id of the checkbox whose changes the host puts its window in or out of full screen.
+    public static let fullscreenId = "play-fullscreen"
 
     /// The settings as the player last left them.
     public private(set) var settings: PlaySettings
@@ -74,6 +98,18 @@ public final class PauseMenu {
             self.settings.invertY = event.value > 0.5
             self.changed(self.settings)
         }
+        let hosts: [(String, WritableKeyPath<PlaySettings, Float>)] = [
+            (PauseMenu.masterVolumeId, \.masterVolume), (PauseMenu.musicVolumeId, \.musicVolume),
+            (PauseMenu.sfxVolumeId, \.sfxVolume),
+        ]
+        for (id, field) in hosts {
+            owner.on(.changed, of: document[id]) { [unowned self] event in
+                self.settings[keyPath: field] = event.value
+            }
+        }
+        owner.on(.changed, of: document[PauseMenu.fullscreenId]) { [unowned self] event in
+            self.settings.fullscreen = event.value > 0.5
+        }
     }
 
     /// Show the menu while `paused`, hide it otherwise.
@@ -87,6 +123,7 @@ public final class PauseMenu {
     static func text(title: String, settings: PlaySettings) -> String {
         let range = sensitivityRange
         let invert = settings.invertY ? " checked=true" : ""
+        let fullscreen = settings.fullscreen ? " checked=true" : ""
         return """
             cyui 1
             panel #play-menu anchor=[0, 0, 1, 1]
@@ -100,6 +137,15 @@ public final class PauseMenu {
                 row #play-buttons
                   button #\(resumeId) .primary text="Resume"
                   button #\(quitId) .danger text="Quit"
+              column #play-side .panel anchor=[0.5, 0.5, 0.5, 0.5] offset=[200, -92, 540, 130]
+                label .heading text="Sound and display"
+                label .caption text="Master volume"
+                slider #\(masterVolumeId) min=0 max=1 step=0.05 value=\(settings.masterVolume)
+                label .caption text="Music"
+                slider #\(musicVolumeId) min=0 max=1 step=0.05 value=\(settings.musicVolume)
+                label .caption text="Effects"
+                slider #\(sfxVolumeId) min=0 max=1 step=0.05 value=\(settings.sfxVolume)
+                checkbox #\(fullscreenId) text="Full screen"\(fullscreen)
             """
     }
 }

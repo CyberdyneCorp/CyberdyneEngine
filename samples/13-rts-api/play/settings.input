@@ -1,0 +1,11 @@
+# integration.rts_api_play: the Esc menu's music volume clicked down to its middle, then Resume:
+# the play host sets its music bus and writes the player's settings as the battle goes on.
+0   move 640 360
+10  key escape down
+11  key escape up
+20  aim ui play-volume-music
+22  press left
+24  release left
+40  aim ui resume
+42  press left
+44  release left

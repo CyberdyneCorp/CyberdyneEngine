@@ -9362,6 +9362,20 @@ case = "first-person play: a mouse count turns the camera by the camera's one se
 note = "`samples/play`'s host plays samples/15-first-person headless (SDL's dummy video driver, no device, one step a frame), its hands `play/*.input` pushed through `Sdl3EventInjector` onto SDL's queue — never into the game. 200 counts right and 50 away turn the camera 0.440 and 0.110 radians. The same suite holds the scenarios one by one: 'a shot fired with the mouse hits a target the host's ray agrees' (every shot confirmed by the host's own raycast), 'a lost focus pauses, and only the player resumes' (thirty frames with no tick, the mouse turning nothing, the keys walking only the ticks that ran), 'the pause menu's Resume resumes and fires nothing, Quit quits', and the pad, the rebinding, the magazine and the respawn; `integration.third_person_play` the third person's orbit, run, pause and pad. The scripted reports and digests were compared with main's byte for byte (`openspec/changes/add-playable-fps-tps/evidence/falsification.txt`), and `integration.first_person_sample` and `third_person_sample` still hold them. `smoke.first_person_play`'s 'a frame's work at 1080p is under 16.7 ms' is the budget, measured on an RTX 5060."
 
 [[coverage]]
+row = "gameplay-framework"
+requirement = "A played game is heard and keeps its player's settings"
+evidence = "test:integration.first_person_play"
+case = "first-person play: a rebinding made in one run is the binding of the next"
+note = "The first run's `--bindings` file moves jump to F and the play host writes `play.cfg` (`--settings`, in a scratch directory); the next run, with the settings alone, jumps twice on F. The same suite holds 'the sensitivity set in the menu is the next run's look' (the slider dragged in the pause menu, written on Resume, restored into the next run's slider through `Toolkit::change_value` and heard by the game's closure: the camera turns by the saved factor), 'a corrupt settings file is the defaults, and the game starts' (the line logged, the file set aside as `.unread`) and 'heard on a device's own thread, the game is what it was' (`--audio simulated`, miniaudio's null device). `integration.play_settings` holds the file's round trip, every refused line, the older and newer versions, a save cut short at three points; `unit.play_audio` the device's loss, null fallback, backoff and recovery over a fake device; `integration.play_audio_device` a tone reaching the device's thread at the effects bus's volume; `integration.rts_api_play` 'the menu's music volume is kept, and is the next session's'. Device audio played on Linux only (PipeWire); macOS and Windows compile miniaudio's CoreAudio and WASAPI paths and run the simulated device."
+
+[[coverage]]
+row = "audio"
+requirement = "Bus volumes change on the audio thread"
+evidence = "test:integration.audio_mixer"
+case = "a bus volume sent through the queue is the audio thread's to apply"
+note = "`AudioServer::set_bus_volume` enqueues `SetBusVolume`, which the command drain at the top of `render()` applies: the graph reads 1.0 until the next block and 0.25 after it, and the block mixes at 0.25. The play host's `PlayMix` sets its three volumes this way while a device's thread mixes."
+
+[[coverage]]
 row = "core-platform-abstraction"
 requirement = "Relative mouse mode"
 evidence = "test:smoke.first_person_play"

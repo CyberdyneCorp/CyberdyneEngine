@@ -19,6 +19,10 @@ namespace {
 /// interface font's coverage, distance-field and colour pages from here (`upload_text_atlases`).
 constexpr u16 kTextPage = 1;
 
+/// How long the saved settings wait for a game's menu to make its widgets: ten seconds at sixty
+/// frames. A game with no menu has nothing to restore them into.
+constexpr u32 kRestoreFrames = 600;
+
 }  // namespace
 
 #if defined(CY_TEXT)
@@ -107,6 +111,7 @@ Status PlayUi::frame(f32 seconds, Vec2 viewport, const UiPointer& pointer,
         !routed) {
         return routed;
     }
+    restore();
     adapter_->drain_events([&](const CyUiEvent& event) noexcept {
         note(event);
         deliver(event);
@@ -115,13 +120,39 @@ Status PlayUi::frame(f32 seconds, Vec2 viewport, const UiPointer& pointer,
 }
 
 void PlayUi::note(const CyUiEvent& event) noexcept {
+    const ui::WidgetId widget = toolkit_->widget_of(game_backend::element_of(event.element));
+    const Name id = toolkit_->id_of(widget);
+    if (event.kind == CY_UI_EVENT_CHANGED && player_ != nullptr) {
+        requests_.settings |= note_widget(id.text(), toolkit_->value(widget), *player_);
+        return;
+    }
     if (event.kind != CY_UI_EVENT_CLICK) {
         return;
     }
-    const ui::WidgetId widget = toolkit_->widget_of(game_backend::element_of(event.element));
-    const Name id = toolkit_->id_of(widget);
     requests_.resume = requests_.resume || id == resume_;
     requests_.quit = requests_.quit || id == quit_;
+}
+
+void PlayUi::track_settings(PlayerSettings* settings) noexcept {
+    player_ = settings;
+    restore_frames_ = settings != nullptr ? kRestoreFrames : 0U;
+}
+
+void PlayUi::restore() noexcept {
+    if (restore_frames_ == 0U || player_ == nullptr) {
+        return;
+    }
+    --restore_frames_;
+    const std::vector<WidgetValue> values = widget_values(*player_);
+    bool any = false;
+    for (const WidgetValue& value : values) {
+        const ui::WidgetId widget = toolkit_->find(toolkit_->root(), value.id);
+        any = any || widget.is_valid();
+        if (widget.is_valid()) {
+            (void)toolkit_->change_value(widget, value.value);
+        }
+    }
+    restore_frames_ = any ? 0U : restore_frames_;
 }
 
 Status PlayUi::settle() noexcept {

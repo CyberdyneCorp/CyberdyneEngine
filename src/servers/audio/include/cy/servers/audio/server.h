@@ -241,6 +241,11 @@ public:
 
     [[nodiscard]] BusGraph& buses() noexcept { return buses_; }
     [[nodiscard]] const BusGraph& buses() const noexcept { return buses_; }
+    /// A bus's volume changed by the audio thread, at the top of its next block: what the game
+    /// thread calls while a device's thread mixes, where `buses().set_volume` would write a value
+    /// that thread is reading. NotFound for a bus that does not exist, Unavailable when the queue
+    /// is full.
+    [[nodiscard]] Status set_bus_volume(BusHandle bus, f32 volume) noexcept;
 
     // --- Clips -----------------------------------------------------------------------------------
 

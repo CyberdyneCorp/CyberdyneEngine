@@ -123,6 +123,8 @@ CyResult AudioAdapter::describe(const CyAudioPlay& play,
         if (!server_.buses().alive(out.bus)) {
             return abi::report(CY_RESULT_NOT_FOUND, "audio_play: the bus is stale");
         }
+    } else if (server_.buses().alive(cue_bus_)) {
+        out.bus = cue_bus_;
     }
     out.volume = or_one(play.volume);
     out.pitch = or_one(play.pitch);
@@ -362,6 +364,9 @@ CyResult AudioAdapter::stream_play(const CyAudioStreamPlay& play,
     }
     audio::StreamPlayOptions options;
     options.bus = bus_of(play.bus);
+    if (play.bus == 0 && server_.buses().alive(track_bus_)) {
+        options.bus = track_bus_;
+    }
     options.volume = or_one(play.volume);
     options.fade_in_seconds = play.fade_seconds;
     options.start_seconds = play.start_seconds;

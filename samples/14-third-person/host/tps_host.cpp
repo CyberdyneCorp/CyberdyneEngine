@@ -495,7 +495,9 @@ cy::Status ThirdPersonHost::start_audio() noexcept {
     device.requested.sample_rate = kSampleRate;
     device.requested.layout = cy::audio::ChannelLayout::Stereo;
     device.requested.buffer_frames = kBlockFrames;
-    if (cy::Status ready = audio_device_.initialize(device); !ready) {
+    cy::audio::AudioBackend& output =
+        options_.audio_device != nullptr ? *options_.audio_device : audio_device_;
+    if (cy::Status ready = output.initialize(device); !ready) {
         return ready;
     }
     cy::audio::AudioServerConfig config;
@@ -505,7 +507,7 @@ cy::Status ThirdPersonHost::start_audio() noexcept {
     if (cy::Status configured = audio_.configure(config); !configured) {
         return configured;
     }
-    if (cy::Status ready = audio_.initialize_with(audio_device_); !ready) {
+    if (cy::Status ready = audio_.initialize_with(output); !ready) {
         return ready;
     }
     mix_scratch_.assign(static_cast<cy::usize>(kFramesPerTick) * 2U, 0.0F);
@@ -884,6 +886,11 @@ void ThirdPersonHost::update_audio(f32 seconds) noexcept {
         hero_rig_.jobs().wait_for_idle();
     }
     audio_.update(seconds);
+    // A device pulls the mix on its own thread; the null backend is driven a tick at a time.
+    if (options_.audio_device != nullptr) {
+        peak_voices_ = std::max(peak_voices_, audio_.statistics().active_voices);
+        return;
+    }
     const u32 mixed = audio_device_.advance(mix_scratch_.data(), kFramesPerTick);
     if (options_.mix != nullptr) {
         options_.mix->insert(options_.mix->end(), mix_scratch_.begin(),

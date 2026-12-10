@@ -595,6 +595,28 @@ CY_TEST_CASE("a bus gain applies, and per-bus levels are reported") {
     CY_CHECK_GT(fixture.server.bus_levels()[master_index].rms, 0.0F);
 }
 
+CY_TEST_CASE("a bus volume sent through the queue is the audio thread's to apply") {
+    // A device's thread reads every bus's volume while it mixes; the game thread changing one
+    // through the command queue leaves the graph alone until that thread's next block takes it.
+    Fixture fixture;
+    const ConstantClip source(1.0F);
+    const auto clip = fixture.server.create_clip(source.description("tone"));
+    CY_REQUIRE(static_cast<bool>(clip));
+    VoiceDescription description;
+    description.clip = *clip;
+    CY_REQUIRE(static_cast<bool>(fixture.server.play(description)));
+    const BusHandle master = fixture.server.buses().master();
+
+    CY_REQUIRE(static_cast<bool>(fixture.server.set_bus_volume(master, 0.25F)));
+    CY_CHECK_EQ(fixture.server.buses().description(master)->volume, 1.0F);
+    fixture.server.update(1.0F / 60.0F);
+    CY_CHECK_EQ(fixture.mix(kBlock * 2), kBlock * 2);
+    CY_CHECK_EQ(fixture.server.buses().description(master)->volume, 0.25F);
+    CY_CHECK_NEAR(fixture.peak(kBlock * 2), 0.25F, 1e-2F);
+
+    CY_CHECK_FALSE(static_cast<bool>(fixture.server.set_bus_volume(BusHandle{}, 0.5F)));
+}
+
 CY_TEST_CASE("a limiter on the master bus stops a summed mix clipping") {
     Fixture fixture;
     const ConstantClip source(1.0F);

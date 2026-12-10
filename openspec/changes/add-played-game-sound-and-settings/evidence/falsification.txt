@@ -1,0 +1,23 @@
+Mutation proofs: each change below was applied alone to the finished tree, the named target rebuilt
+(checked to compile), the suite run, and the change reverted. Linux, GCC 13, build/dev.
+
+mutation                                                  suite                              result
+PlayMix's buses made with no output (not into the master)  integration.play_audio_device      RED (peak 0)
+SetBusVolume popped but not applied by the drain           integration.audio_mixer            RED
+settings written straight over the file, no .tmp           integration.play_settings          RED (cut save destroys old)
+restore_bindings returns without loading                   integration.play_settings          RED
+PlayAudio::pump never notices a stopped device             unit.play_audio                    RED
+Toolkit::change_value pushes no Changed event              unit.ui_toolkit                    RED
+AudioAdapter ignores the default cue bus                   integration.game_backend_audio     RED
+PlayUi::restore disabled                                   integration.first_person_play      RED (yaw at 1x)
+play host writes nothing on resume                         integration.first_person_play      RED (saves=1)
+RTS session writes nothing on resume                       integration.rts_api_play           RED (saves=1)
+MiniaudioOptions::simulated ignored at context init        integration.audio_miniaudio        GREEN on this host
+
+The last is expected here: this host has a PipeWire device, so miniaudio's default backend opens
+and its thread pulls the mix too. On a runner with no sound system the unmutated case still opens
+(it may not skip), which is what the flag is for.
+
+Scripted runs: integration.first_person_sample, integration.third_person_sample and
+integration.rts_api_sample (committed digests) pass unchanged; headless/scripted --play runs
+default to --audio off and read no settings file.

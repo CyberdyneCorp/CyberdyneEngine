@@ -115,6 +115,15 @@ final class SkirmishUI {
                 WidgetNode.dialog("Paused", id: "menu-dialog") {
                     WidgetNode.column {
                         WidgetNode.label("The battle waits for you.")
+                        // The host's: it sets its buses from these and keeps them with the
+                        // player's rebindings (samples/play/player_settings.h's widget ids).
+                        for (id, title) in [
+                            ("play-volume-master", "Master volume"), ("play-volume-music", "Music"),
+                            ("play-volume-sfx", "Effects"),
+                        ] {
+                            WidgetNode.label(title)
+                            WidgetNode.slider(value: 1, in: 0...1, step: 0.05, id: id)
+                        }
                         WidgetNode.button("Resume", id: "resume") { _ in intents.resume = true }
                         WidgetNode.button("Quit", id: "quit-menu") { _ in intents.quit = true }
                     }

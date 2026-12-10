@@ -114,6 +114,13 @@ private:
                             const LaunchSpec& spec, const LaunchDirectories* directories,
                             Launch& out);
 
+/// The user directories of `application` (`LaunchSpec::application`), wherever the game runs from:
+/// a packaged installation's, which are `Launch::directories()`, and a build tree's alike — under
+/// CY_SHIP_USER_DIR when it is set, otherwise the platform's (SDL's preference path: XDG's data
+/// home on Linux, Application Support on macOS, %APPDATA% on Windows). False when the platform
+/// cannot say. What a played game keeps its player's settings under.
+[[nodiscard]] bool user_directories(const char* application, LaunchDirectories& out);
+
 /// Whether this build refuses to run outside a verified installation.
 [[nodiscard]] bool requires_installation() noexcept;
 

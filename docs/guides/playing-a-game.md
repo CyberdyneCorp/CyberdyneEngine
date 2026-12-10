@@ -134,7 +134,78 @@ resumes; a window getting its focus back stays paused with the menu up.
 The HUD is the game's too — ABI 1.6 elements under `UI.root()`: the first-person crosshair, hit
 marker, magazine and score are `game/Hud.swift`.
 
-## 6. The picture
+## 6. The sound and the player's settings
+
+![The pause menu with the player's sound and display card beside the game's own](../design/images/first-person-play-settings.png)
+
+**Heard on the platform's device.** A person's `--play` hands the game host a `cy::play::PlayAudio`
+(samples/play/play_audio.h) as its `HostOptions::audio_device`, in place of the null backend the
+host drives each tick: miniaudio opens PipeWire or PulseAudio (then ALSA) on Linux, CoreAudio on
+macOS, WASAPI on Windows, and the server's render runs on that device's thread. It starts HELD until
+the play host's first frame, so the buses are made before a thread mixes them.
+
+```
+--audio device       the platform's output (the default for a person's --play)
+--audio simulated    miniaudio's null device: a real device thread, no sound card (what CI plays)
+--audio off          the game host's own null backend (the default headless or with a script)
+```
+
+A device missing at start, or one that stops underneath the game — unplugged, its server gone — is
+not an error: the null backend stands in, driven by the wall clock so one-shots end and streams
+drain, and the device is opened again after two seconds, then four, eight, up to thirty, at the rate
+the server mixes at. `play audio` in the report counts the frames each mixed, the losses, the
+recoveries and the failed opens. Moving between outputs while one runs (a headset plugged in) is the
+platform's to do: PipeWire, PulseAudio, CoreAudio and WASAPI move the stream.
+
+**Three volumes.** `PlayMix` makes the buses `music` and `sfx` under the master (or finds the game's
+own), routes the cues a game plays with no bus through `sfx` and its streamed tracks through `music`
+(`AudioAdapter::set_default_buses`), and sets the three volumes with `AudioServer::set_bus_volume`,
+which the audio thread applies at the top of its next block — a device's thread reads every bus's
+volume while it mixes, so the game thread never writes one.
+
+**Kept between runs.** What the player chose — the look's sensitivity and inverted Y, the volumes,
+full screen and the window's size, and their rebindings — is `play.cfg` in the game's per-user
+configuration directory, the one a packaged game's `settings.cfg` lives in
+(`cy::ship::user_directories`): `$XDG_DATA_HOME/CyberdyneEngine/<game>/config/` on Linux,
+`~/Library/Application Support/CyberdyneEngine/<game>/config/` on macOS,
+`%APPDATA%\CyberdyneEngine\<game>\config\` on Windows. `--settings <file>` names another.
+
+```
+cyplaysettings 1
+look.sensitivity = 1.5
+look.invert_y = off
+audio.master = 0.8
+audio.music = 0.5
+audio.sfx = 1
+video.fullscreen = off
+video.window = 1600x900
+binding = 1 keyboard 0 keyboard/f player.jump
+```
+
+A `binding` line is one line of the input layer's own profile text (stable id, scheme, slot,
+control, action): a game that renames an action keeps the choice, one that removes it drops it. The
+file is read at start and written when the player resumes after changing something and when the run
+ends — to `play.cfg.tmp`, flushed, then renamed over it, so a crash leaves the old file or the new
+one. A file that does not read, or of an older or newer version, is never a reason not to start: the
+defaults are used, the reason is logged with its line, and the file is moved aside to
+`play.cfg.unread` at the next save rather than overwritten.
+
+**Through the menu's widgets, and nothing else.** The host notes `Changed` events on six widget ids
+— `play-sensitivity`, `play-invert`, `play-volume-master`, `play-volume-music`, `play-volume-sfx`,
+`play-fullscreen` — and at start moves each to its saved value with `Toolkit::change_value`, which
+announces the change as the player's own would: `PauseMenu`'s closure hears the saved sensitivity
+without the game reading a file, and no ABI entry is involved. `PauseMenu` shows the four host
+settings in a "Sound and display" card beside its own, whose place does not move.
+
+A packaged game's `settings.cfg` turns `window` and `fullscreen` into flags ahead of the player's;
+the play host writes the display the player chose back into it (`cy::ship::store_setting`), so the
+next launch does not undo it. A window size or `--fullscreen` on the command line wins over the
+saved one.
+
+**Headless and scripted runs are untouched**: no device and no settings file unless `--audio` or
+`--settings` asks, so their reports and digests are what they were.
+
+## 7. The picture
 
 The play host makes the Vulkan device; the game's renderer draws on it, at its own extent, and leaves
 its output sampled for the presenter:
@@ -151,7 +222,7 @@ renderer, never the game's frame. (The Vulkan device's resize destroyed the swap
 another under a handle it never returned; the presenter's next frame failed. It is rebuilt in place
 now, and `smoke.first_person_play` resizes the window twice.)
 
-## 7. Testing a played game
+## 8. Testing a played game
 
 Nothing calls the game. A test writes the hands down — `play/*.input` — and the play host pushes them
 through `Sdl3EventInjector` onto SDL's own queue, so they take the path a person's take:
@@ -172,7 +243,7 @@ every frame one tick, so the run is reproducible frame for frame. `smoke.*_play`
 in a window and hold the game to the headless run's, the frames to no validation error, and a 1080p
 frame's work to 16.7 ms.
 
-## 8. Pitfalls
+## 9. Pitfalls
 
 - **Lay out what `onUpdate` wrote before flattening.** A menu shown this frame has no rect until a
   layout runs; flattened first, it is drawn at the origin for a frame (`PlayUi::settle`).
@@ -186,9 +257,11 @@ frame's work to 16.7 ms.
 - **The toolkit's widgets belong under the screen's root.** Started with its own root, a document's
   anchors were a zero-sized parent's and the menu sat in the corner.
 
-## 9. Not built yet
+## 10. Not built yet
 
 - Metal and D3D12 compile the present shader; the play host makes a Vulkan surface only, and it ran
   on Linux with an RTX 5060.
-- No audio device: a played game mixes into the null backend.
-- The menu's settings and a rebinding last as long as the run.
+- An in-game rebinding screen: a rebinding is made with `--bindings <file>` and kept from then on.
+- The RTS's Esc menu sets the volumes; its window's size and full screen are its command line's.
+- A bus volume a game sets through the ABI (`audio_set_bus_volume`) is still written on the game
+  thread; the play host's own volumes go through the queue.

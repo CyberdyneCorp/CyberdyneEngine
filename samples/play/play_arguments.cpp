@@ -33,6 +33,7 @@ namespace {
         out.play = true;
     } else if (std::strcmp(flag, "--fullscreen") == 0) {
         options.fullscreen = true;
+        options.fullscreen_given = true;
     } else if (std::strcmp(flag, "--no-vsync") == 0) {
         options.vsync = false;
     } else if (std::strcmp(flag, "--no-draw") == 0) {
@@ -55,7 +56,12 @@ namespace {
 [[nodiscard]] bool parse_valued(const char* flag, const char* value, PlayArguments& out) noexcept {
     PlayOptions& options = out.options;
     if (std::strcmp(flag, "--window") == 0) {
+        options.window_given = true;
         return parse_extent(value, options.window_width, options.window_height);
+    }
+    if (std::strcmp(flag, "--audio") == 0) {
+        out.audio_given = true;
+        return parse_audio_mode(value, options.audio);
     }
     if (std::strcmp(flag, "--frames") == 0) {
         options.frame_limit = std::strtoull(value, nullptr, 10);
@@ -63,6 +69,8 @@ namespace {
         out.input_script = value;
     } else if (std::strcmp(flag, "--bindings") == 0) {
         out.bindings = value;
+    } else if (std::strcmp(flag, "--settings") == 0) {
+        out.settings = value;
     } else if (std::strcmp(flag, "--capture") == 0) {
         out.capture_directory = value;
         options.capture_every = options.capture_every == 0U ? 1U : options.capture_every;
@@ -88,7 +96,23 @@ bool parse_play_flag(int argc, char** argv, int& index, PlayArguments& out) noex
     // The strings the options point at live in `out`, which outlives the run.
     out.options.input_script = out.input_script.empty() ? nullptr : out.input_script.c_str();
     out.options.bindings = out.bindings.empty() ? nullptr : out.bindings.c_str();
+    out.options.settings = out.settings.empty() ? nullptr : out.settings.c_str();
     return true;
+}
+
+void finish_play_arguments(PlayArguments& out, const char* application,
+                           const std::string& ship_settings) {
+    PlayOptions& options = out.options;
+    const bool person = !options.headless && out.input_script.empty();
+    if (!out.audio_given) {
+        options.audio = person ? AudioMode::Device : AudioMode::Off;
+    }
+    if (out.settings.empty() && person) {
+        out.settings = player_settings_file(application).string();
+    }
+    options.settings = out.settings.empty() ? nullptr : out.settings.c_str();
+    out.ship_settings = ship_settings;
+    options.ship_settings = out.ship_settings.empty() ? nullptr : out.ship_settings.c_str();
 }
 
 bool wants_play(int argc, char** argv) noexcept {
@@ -121,6 +145,14 @@ void print_play_report(const PlayReport& report) noexcept {
         static_cast<unsigned long long>(report.frame.frames), report.frame.mean, report.frame.p50,
         report.frame.p99, report.frame.worst, report.work.mean, report.work.p99, report.work.worst,
         static_cast<unsigned long long>(report.validation_errors));
+    const PlayAudioReport& audio = report.audio;
+    std::printf(
+        "play audio   backend=%s on_device=%llu on_null=%llu peak=%.4f losses=%u recoveries=%u "
+        "failed_opens=%u settings=%s saves=%u\n",
+        audio.backend, static_cast<unsigned long long>(audio.device_frames),
+        static_cast<unsigned long long>(audio.null_frames), static_cast<double>(audio.device_peak),
+        audio.losses, audio.recoveries, audio.failed_opens,
+        settings_source_name(report.settings_source), report.settings_saves);
 }
 
 }  // namespace cy::play

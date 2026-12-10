@@ -24,6 +24,7 @@
 
 #include <chrono>
 #include <cmath>
+#include <string_view>
 #include <thread>
 
 using cy::f32;
@@ -191,4 +192,30 @@ CY_TEST_CASE("the mixer runs on the device's own thread and the clock advances")
     CY_CHECK_EQ(server.statistics().dropped_commands, 0U);
 
     server.shutdown();
+}
+
+CY_TEST_CASE("the simulated device opens on every host and its own thread pulls the mix") {
+    // miniaudio's null device: no sound card, but a real `ma_device` whose thread asks for buffers
+    // at the device's rate. Unlike the cases above this one may not fall back to `Unavailable`:
+    // there is nothing on the host for it to be missing, so it is the device path every CI runner
+    // exercises — what `--audio simulated` plays a game through.
+    MiniaudioBackend backend(allocator(), MiniaudioOptions{true});
+    CY_CHECK(std::string_view(backend.name()) == "miniaudio-simulated");
+    CY_REQUIRE(static_cast<bool>(backend.initialize(requested())));
+    CY_CHECK_EQ(backend.format().sample_rate, 48000U);
+    CY_CHECK_EQ(backend.format().channels(), 2U);
+    AudioServer server(allocator());
+    AudioServerConfig config;
+    config.requested = backend.format();
+    config.block_frames = 120;
+    CY_REQUIRE(static_cast<bool>(server.configure(config)));
+    CY_REQUIRE(static_cast<bool>(server.initialize_with(backend)));
+    CY_CHECK(backend.running());
+    const cy::u64 target = cy::u64{backend.format().buffer_frames} * 4U;
+    for (int attempt = 0; attempt < 300 && server.clock().frames_played < target; ++attempt) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    CY_CHECK_GE(server.clock().frames_played, target);
+    server.shutdown();
+    CY_CHECK_FALSE(backend.running());
 }

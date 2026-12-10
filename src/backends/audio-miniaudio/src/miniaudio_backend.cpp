@@ -84,7 +84,8 @@ void device_data_callback(ma_device* device, void* output, const void* input,
 
 }  // namespace
 
-MiniaudioBackend::MiniaudioBackend(Allocator& allocator) noexcept : allocator_(&allocator) {}
+MiniaudioBackend::MiniaudioBackend(Allocator& allocator, MiniaudioOptions options) noexcept
+    : allocator_(&allocator), options_(options) {}
 
 MiniaudioBackend::~MiniaudioBackend() {
     shutdown();
@@ -100,7 +101,12 @@ Status MiniaudioBackend::initialize(const AudioBackendConfig& config) noexcept {
     }
     state_ = ::new (memory) MiniaudioState();
 
-    if (ma_context_init(nullptr, 0, nullptr, &state_->context) != MA_SUCCESS) {
+    // The platform's audio systems in miniaudio's order of preference (PipeWire or PulseAudio,
+    // then ALSA, on Linux; CoreAudio; WASAPI), or only its null device when simulated.
+    const ma_backend simulated[] = {ma_backend_null};
+    const ma_backend* backends = options_.simulated ? simulated : nullptr;
+    const ma_uint32 backend_count = options_.simulated ? 1U : 0U;
+    if (ma_context_init(backends, backend_count, nullptr, &state_->context) != MA_SUCCESS) {
         shutdown();
         return fail(ErrorCode::Unavailable,
                     "miniaudio could not open an audio context: there is no usable audio system on "

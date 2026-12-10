@@ -20,6 +20,9 @@
 #include <cy/servers/audio/server.h>
 #include <cy/test/test.h>
 
+#include <algorithm>
+#include <cmath>
+
 namespace {
 
 using namespace cy;
@@ -144,6 +147,40 @@ CY_TEST_CASE("audio backend: a played voice plays, and a stop with no fade ends 
     CY_CHECK_FALSE(table().audio_voice_playing(&fixture.host, voice));
     // Idempotent: stopping what already ended is OK.
     CY_CHECK_EQ(table().audio_stop(&fixture.host, voice, 0.0F), CY_RESULT_OK);
+}
+
+CY_TEST_CASE("audio backend: a cue played with no bus goes to the host's default cue bus") {
+    AudioWorld fixture;
+    audio::BusDescription description;
+    description.name = Name::intern("Effects");
+    description.output = fixture.server.buses().master();
+    const auto effects = fixture.server.buses().create(description);
+    CY_REQUIRE(effects.has_value());
+    CY_REQUIRE(fixture.server.buses().compile().has_value());
+    CY_REQUIRE(fixture.server.buses().set_volume(*effects, 0.5F).has_value());
+    const auto peak = [&fixture]() {
+        CY_REQUIRE_EQ(fixture.device.advance(fixture.output.data(), kBlock * 4), kBlock * 4);
+        f32 loudest = 0.0F;
+        for (u32 index = 0; index < kBlock * 8; ++index) {
+            loudest = std::max(loudest, std::abs(fixture.output[index]));
+        }
+        return loudest;
+    };
+    CyAudioPlay looping{};
+    looping.flags = CY_AUDIO_PLAY_LOOP;
+    const CyAudioVoice master = fixture.play(looping);
+    fixture.server.update(1.0F / 60.0F);
+    const f32 direct = peak();
+    CY_REQUIRE(direct > 0.0F);
+    CY_REQUIRE_EQ(table().audio_stop(&fixture.host, master, 0.0F), CY_RESULT_OK);
+    fixture.settle();
+
+    // The same request, with the effects bus as the cues' default: heard at the bus's half.
+    fixture.adapter.set_default_buses(*effects, audio::BusHandle{});
+    (void)fixture.play(looping);
+    fixture.server.update(1.0F / 60.0F);
+    (void)peak();  // the first blocks ramp up from silence
+    CY_CHECK_NEAR(peak(), direct * 0.5F, 1e-5F);
 }
 
 CY_TEST_CASE("audio backend: a stale voice handle does not stop the voice that reused its slot") {

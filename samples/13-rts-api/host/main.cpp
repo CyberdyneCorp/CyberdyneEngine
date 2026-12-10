@@ -140,6 +140,8 @@ struct PlayFlags {
     const char* input = nullptr;
     const char* record = nullptr;
     const char* replay = nullptr;
+    const char* settings = nullptr;
+    const char* audio = nullptr;
     cy::u64 frames = 0;
 
     /// Consume `argv[index]` (and its value) when it is one of the play's flags.
@@ -149,7 +151,11 @@ struct PlayFlags {
         const struct {
             const char* name;
             const char** out;
-        } paths[] = {{"--input", &input}, {"--record", &record}, {"--replay", &replay}};
+        } paths[] = {{"--input", &input},
+                     {"--record", &record},
+                     {"--replay", &replay},
+                     {"--settings", &settings},
+                     {"--audio", &audio}};
         for (const auto& path : paths) {
             if (std::strcmp(flag, path.name) == 0 && valued) {
                 *path.out = argv[++index];
@@ -397,10 +403,44 @@ bool configure_play(const PlayFlags& play, sample::rts::HostOptions& options, Ma
     return true;
 }
 
+/// What a person's `--play` keeps and sounds on: a window with no written hand plays on the
+/// platform's device and keeps its settings in the user's configuration directory; a headless or
+/// scripted session does neither unless `--audio` or `--settings` asks, so the tests' sessions and
+/// digests are what they were.
+struct PlayerSide {
+    std::string settings;
+    std::unique_ptr<cy::play::PlayAudio> audio;
+
+    /// False, having said why, for an `--audio` that is not a mode.
+    [[nodiscard]] bool configure(const PlayFlags& play) {
+        const bool person = !play.headless && play.input == nullptr;
+        cy::play::AudioMode mode = person ? cy::play::AudioMode::Device : cy::play::AudioMode::Off;
+        if (play.audio != nullptr && !cy::play::parse_audio_mode(play.audio, mode)) {
+            std::fprintf(stderr, "rts-api: --audio takes device, simulated or off, not '%s'\n",
+                         play.audio);
+            return false;
+        }
+        if (mode != cy::play::AudioMode::Off) {
+            audio = std::make_unique<cy::play::PlayAudio>(
+                cy::play::PlayAudio::platform_device(cy::system_allocator(cy::MemoryDomain::Audio),
+                                                     mode == cy::play::AudioMode::Simulated));
+        }
+        if (play.settings != nullptr) {
+            settings = play.settings;
+        } else if (person) {
+            settings = cy::play::player_settings_file("CyberdyneRTS").string();
+        }
+        return true;
+    }
+};
+
 /// `--play`: the host started, the session run until it ends, and the reports.
 int play_session(RtsHost& host, const PlayFlags& flags, const MapFlags& map,
-                 const void* map_content, const sample::rts::ReplayLog* replayed) noexcept {
+                 const void* map_content, const sample::rts::ReplayLog* replayed,
+                 PlayerSide& player) noexcept {
     sample::rts::PlayOptions options;
+    options.audio = player.audio.get();
+    options.settings = player.settings.empty() ? nullptr : player.settings.c_str();
     options.window = !flags.headless;
     options.vsync = flags.vsync;
     options.input = flags.input != nullptr ? flags.input : "";
@@ -519,6 +559,12 @@ int main(int process_argc, char** process_argv) {
     }
 #endif
 
+    // The output device outlives the host, whose mixer borrows it.
+    PlayerSide player_side;
+    if (play.play && !player_side.configure(play)) {
+        return 2;
+    }
+    options.audio_device = player_side.audio.get();
     RtsHost host(cy::system_allocator(cy::MemoryDomain::World), options);
     const char* detail = "";
     if (const cy::Status started = host.start(&detail); !started) {
@@ -533,7 +579,7 @@ int main(int process_argc, char** process_argv) {
         const void* content = nullptr;
 #endif
         return play_session(host, play, map, content,
-                            options.replay != nullptr ? &replay_log : nullptr);
+                            options.replay != nullptr ? &replay_log : nullptr, player_side);
     }
 #if defined(CY_RTS_API_RENDER)
     std::unique_ptr<sample::rts::RtsRenderer> renderer;

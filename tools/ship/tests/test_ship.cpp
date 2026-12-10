@@ -6,6 +6,7 @@
 // half-finished download or a person would, and requires the check to NAME what is wrong. A check
 // that answered "corrupt" would pass half of these and help nobody.
 
+#include <cy/platform/sdl3_platform.h>
 #include <cy/ship/installation.h>
 #include <cy/ship/launch.h>
 #include <cy/ship/pack.h>
@@ -430,6 +431,23 @@ CY_TEST_CASE("a launch out of a build tree changes nothing") {
                 std::string("/build/map.cypak"));
 }
 
+CY_TEST_CASE("a game's user directories are the packaged ones from a build tree too") {
+    // What a played game keeps its player's settings under: the same directories a packaged
+    // launch uses, under CY_SHIP_USER_DIR when it is set, without an installation.
+    Scratch scratch("user");
+    cy::Sdl3Platform platform;
+    CY_REQUIRE(static_cast<bool>(platform.initialise(0, nullptr)));
+    CY_REQUIRE(static_cast<bool>(
+        platform.set_environment_variable("CY_SHIP_USER_DIR", scratch.path().string().c_str())));
+    LaunchDirectories directories;
+    const bool known = user_directories("CyberdyneTest", directories);
+    CY_REQUIRE(static_cast<bool>(platform.set_environment_variable("CY_SHIP_USER_DIR", "")));
+    CY_REQUIRE(known);
+    CY_CHECK(directories.config == scratch.path() / "CyberdyneTest" / "config");
+    CY_CHECK(directories.data == scratch.path() / "CyberdyneTest" / "data");
+    platform.shutdown();
+}
+
 CY_TEST_CASE("a packaged launch verifies, materialises, and writes and applies the settings") {
     Fixture game("launch");
     game.pack_with(development_secret_key());
@@ -462,6 +480,22 @@ CY_TEST_CASE("a packaged launch verifies, materialises, and writes and applies t
     CY_REQUIRE(start_at(game.root / "bin" / "game", 4, played, spec(), &directories, again));
     CY_CHECK_EQ(arguments_of(again), (std::vector<std::string>{"game", "--no-vsync", "--fullscreen",
                                                                "--play", "--window", "640x360"}));
+}
+
+CY_TEST_CASE("a stored setting replaces its line, keeps the rest, and is read back") {
+    Scratch scratch("store");
+    const fs::path file = scratch.path() / "config" / "settings.cfg";
+    write_file(file, "# The window.\nwindow = 1280x720\nvsync = on\nwindow = 800x600\n");
+    std::string error;
+    CY_REQUIRE(store_setting(file, "window", "1600x900", error));
+    CY_REQUIRE(store_setting(file, "fullscreen", "on", error));
+    CY_CHECK_EQ(read_file(file), std::string("# The window.\nwindow = 1280x720\nvsync = on\n"
+                                             "window = 1600x900\nfullscreen = on\n"));
+    CY_CHECK_FALSE(fs::exists(scratch.path() / "config" / "settings.cfg.tmp"));
+    Settings settings;
+    CY_REQUIRE(load_settings(file, nullptr, 0, settings, error));
+    CY_REQUIRE(settings.find("window") != nullptr);
+    CY_CHECK_EQ(*settings.find("window"), std::string("1600x900"));
 }
 
 CY_TEST_CASE("a packaged launch from a tampered installation does not start") {
