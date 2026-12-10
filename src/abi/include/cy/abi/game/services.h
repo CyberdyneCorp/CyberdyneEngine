@@ -65,6 +65,7 @@ class DecalsBackend;
 class VideoBackend;
 class UserDataBackend;
 class NetworkBackend;
+class NetMatchBackend;
 
 // --- Phases --------------------------------------------------------------------------------------
 
@@ -135,6 +136,8 @@ struct GameServices {
     UserDataBackend* user_data = nullptr;
     /// ABI 1.19: `net_*`. Null in a host that plays offline or builds without networking.
     NetworkBackend* network = nullptr;
+    /// ABI 1.20: `net_match_*`. Null in a game played offline.
+    NetMatchBackend* net_match = nullptr;
     GameClock clock;
 };
 

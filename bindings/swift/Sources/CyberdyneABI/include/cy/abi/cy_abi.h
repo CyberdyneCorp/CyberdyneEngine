@@ -78,7 +78,7 @@ extern "C" {
 /* The version this header declares. A module records it at compile time and the loader compares it
  * with what the engine exports; see `cy_module_entry` for which direction each check runs in. */
 #define CY_ABI_MAJOR 1u
-#define CY_ABI_MINOR 19u
+#define CY_ABI_MINOR 20u
 #define CY_ABI_PATCH 0u
 
 /* One comparable number, so a `#if` in a module can ask "is this at least 1.3?" without arithmetic
@@ -2358,6 +2358,122 @@ typedef struct CyNetControl {
     float feet[3];
     uint32_t reserved;
 } CyNetControl;
+/* --- 1.20: online lockstep ---------------------------------------------------------------------
+ *
+ * Issue #82's online play for a lockstep game. A host runs a MATCH: a lobby of slots (each a team,
+ * a person's or the host's AI), the turns every peer sends it, the ticks it closes and relays to
+ * everyone, the turn delay it keeps at what the slowest round trip needs, the state hashes it
+ * compares and the descent that narrows a divergence to one field, and the drops, returns and
+ * pauses it decides at a tick every peer meets (`cy::net::LockstepMatch`, cy/networking/
+ * lockstep_match.h). The host's embedder binds it with `cy::game_backend::OnlineLockstep`
+ * (src/game_backend/net_lockstep/), which also routes ABI 1.8's `lockstep_order` to the match: a
+ * game gives its orders exactly as offline, and they run, on every peer, a turn delay later.
+ *
+ * Without a match bound — a game played offline — every entry answers UNAVAILABLE, so a game reads
+ * `net_match_status` once and knows which it is. Status and reports are [N F U]; what a person
+ * asks for — ready, start, pause, leave — is [N U]. */
+
+typedef enum CyNetMatchRole {
+    CY_NET_MATCH_OFFLINE = 0,
+    CY_NET_MATCH_HOST = 1,
+    CY_NET_MATCH_CLIENT = 2
+} CyNetMatchRole;
+
+typedef enum CyNetMatchPhase {
+    CY_NET_MATCH_PHASE_IDLE = 0,
+    CY_NET_MATCH_PHASE_CONNECTING = 1, /* a client waiting for the host's welcome */
+    CY_NET_MATCH_PHASE_LOBBY = 2,      /* slots, names and ready flags; the host may start */
+    CY_NET_MATCH_PHASE_RUNNING = 3,
+    CY_NET_MATCH_PHASE_PAUSED = 4, /* a pause every peer met at one tick */
+    CY_NET_MATCH_PHASE_ENDED = 5   /* `end` says why */
+} CyNetMatchPhase;
+
+typedef enum CyNetMatchEnd {
+    CY_NET_END_NONE = 0,
+    CY_NET_END_LEFT = 1,         /* this side left */
+    CY_NET_END_HOST_LOST = 2,    /* the host went away: there is no host migration */
+    CY_NET_END_FULL = 3,         /* the lobby had no open slot */
+    CY_NET_END_INCOMPATIBLE = 4, /* another build, platform or map */
+    CY_NET_END_IN_PROGRESS = 5,  /* the match is running and this side holds no slot's token */
+    CY_NET_END_DESYNC = 6,       /* the peers diverged and the match's rule is to end */
+    CY_NET_END_DROPPED = 7,
+    CY_NET_END_PROTOCOL = 8
+} CyNetMatchEnd;
+
+typedef enum CyNetSlotKind {
+    CY_NET_SLOT_OPEN = 0,
+    CY_NET_SLOT_HUMAN = 1,
+    CY_NET_SLOT_AI = 2, /* the host's game plays it */
+    CY_NET_SLOT_CLOSED = 3
+} CyNetSlotKind;
+
+/* "No slot": a status of a side that holds none, a pause nobody asked for, an unowned unit. */
+#define CY_NET_NO_SLOT 0xFFFFFFFFu
+
+#define CY_NET_MATCH_DESYNC 0x1u    /* a divergence was detected */
+#define CY_NET_MATCH_NARROWED 0x2u  /* and narrowed (net_match_desync) */
+#define CY_NET_MATCH_CAN_START 0x4u /* the host: every seat is filled and ready */
+
+typedef struct CyNetMatchStatus {
+    uint32_t struct_size;
+    uint32_t role;  /* CyNetMatchRole */
+    uint32_t phase; /* CyNetMatchPhase */
+    uint32_t end;   /* CyNetMatchEnd */
+    uint32_t flags; /* CY_NET_MATCH_* */
+    uint32_t local_slot;
+    uint32_t local_team;
+    uint32_t slot_count;
+    uint32_t input_delay_ticks; /* a command given now runs this many ticks later, everywhere */
+    uint32_t round_trip_ms;     /* a client's to its host; the host's worst */
+    uint32_t paused_by;         /* the slot that paused, or CY_NET_NO_SLOT */
+    uint32_t tick_rate;
+    uint64_t tick;     /* the next tick this side runs */
+    uint64_t frontier; /* the first tick not yet closed */
+    uint64_t seed;
+    uint64_t bytes_in; /* what this side's transport moved, every peer's for the host */
+    uint64_t bytes_out;
+    float mean_latency_ms; /* a local command's wait from its submission to its tick */
+    float worst_latency_ms;
+} CyNetMatchStatus;
+
+#define CY_NET_SLOT_READY 0x1u
+#define CY_NET_SLOT_CONNECTED 0x2u
+#define CY_NET_SLOT_DROPPED 0x4u        /* dropped and not back */
+#define CY_NET_SLOT_PLAYED_BY_HOST 0x8u /* an AI slot, or a dropped one the host's AI took */
+#define CY_NET_SLOT_LOCAL 0x10u         /* this side's */
+
+typedef struct CyNetMatchSlot {
+    uint32_t struct_size;
+    uint32_t kind; /* CyNetSlotKind */
+    uint32_t team;
+    uint32_t flags; /* CY_NET_SLOT_* */
+    uint32_t round_trip_ms;
+    char name[24]; /* UTF-8, NUL-terminated */
+} CyNetMatchSlot;
+
+#define CY_NET_DESYNC_SHAPE 0x4u  /* the trees differ in shape: a child one side lacks */
+#define CY_NET_DESYNC_VALUES 0x8u /* the field's two values are known */
+
+/* The divergence, as far as the host's descent went: which slot's state left the majority's, at
+ * which tick, and the entity, component and field — the session's own identifiers and names. */
+typedef struct CyNetDesyncReport {
+    uint32_t struct_size;
+    uint32_t flags; /* CY_NET_MATCH_DESYNC, CY_NET_MATCH_NARROWED, CY_NET_DESYNC_* */
+    uint32_t slot;
+    uint32_t against;
+    uint64_t tick;
+    uint64_t entity;
+    uint64_t component;
+    uint64_t field;
+    int64_t diverged_value;
+    int64_t agreed_value;
+    uint64_t diverged_hash;
+    uint64_t agreed_hash;
+    uint32_t probes; /* round trips the descent took */
+    uint32_t reserved;
+    char component_name[24];
+    char field_name[24];
+} CyNetDesyncReport;
 
 /* --- The interface table -----------------------------------------------------------------------
  *
@@ -3255,6 +3371,28 @@ typedef struct CyInterface {
     /* [F] The server: teleport `player`, or set it inactive or active again. PERMISSION_DENIED on
      * a client. */
     CyResult (*net_control)(CyEngine engine, CyNetPlayer player, const CyNetControl* control);
+    /* --- 1.20: online lockstep (see CyNetMatchStatus's section) --- */
+
+    /* [N F U] Where the match is. UNAVAILABLE when no match is bound: the game is offline. */
+    CyResult (*net_match_status)(CyEngine engine, CyNetMatchStatus* out_status);
+    /* [N F U] Slot `index`. OUT_OF_RANGE past the match's slots. */
+    CyResult (*net_match_slot)(CyEngine engine, uint32_t index, CyNetMatchSlot* out_slot);
+    /* [N U] This side's ready flag in the lobby (nonzero: ready). UNAVAILABLE outside a lobby. */
+    CyResult (*net_match_set_ready)(CyEngine engine, uint32_t ready);
+    /* [N U] The host: start the match. UNAVAILABLE unless CY_NET_MATCH_CAN_START; PERMISSION_DENIED
+     * on a client. */
+    CyResult (*net_match_start)(CyEngine engine);
+    /* [N U] Ask the host to pause (nonzero) or resume. Every peer meets it at one tick, a round
+     * trip away; `paused_by` names who asked. UNAVAILABLE outside a running match. */
+    CyResult (*net_match_pause)(CyEngine engine, uint32_t paused);
+    /* [N F U] The divergence report; NOT_FOUND while there is none. */
+    CyResult (*net_match_desync)(CyEngine engine, CyNetDesyncReport* out_report);
+    /* [N F U] The slot that may order lockstep unit `unit`: an order for another slot's unit is
+     * refused PERMISSION_DENIED by `lockstep_order`. CY_NET_NO_SLOT for an unarmed unit. NOT_FOUND
+     * for a unit never enlisted. */
+    CyResult (*net_match_unit_owner)(CyEngine engine, uint32_t unit, uint32_t* out_slot);
+    /* [N U] Leave the match: goodbye to the host, or as the host to everyone. */
+    CyResult (*net_match_leave)(CyEngine engine);
 } CyInterface;
 
 /* THE ONE EXPORTED SYMBOL.
@@ -3433,6 +3571,10 @@ CY_ABI_STATIC_ASSERT(sizeof(CyNetShot) == 24, "CyNetShot is 24 bytes");
 CY_ABI_STATIC_ASSERT(sizeof(CyNetHit) == 56, "CyNetHit is 56 bytes");
 CY_ABI_STATIC_ASSERT(sizeof(CyNetEvent) == 64, "CyNetEvent is 64 bytes");
 CY_ABI_STATIC_ASSERT(sizeof(CyNetControl) == 24, "CyNetControl is 24 bytes");
+/* 1.20 */
+CY_ABI_STATIC_ASSERT(sizeof(CyNetMatchStatus) == 96, "CyNetMatchStatus is 96 bytes");
+CY_ABI_STATIC_ASSERT(sizeof(CyNetMatchSlot) == 44, "CyNetMatchSlot is 44 bytes");
+CY_ABI_STATIC_ASSERT(sizeof(CyNetDesyncReport) == 136, "CyNetDesyncReport is 136 bytes");
 
 #ifdef __cplusplus
 }

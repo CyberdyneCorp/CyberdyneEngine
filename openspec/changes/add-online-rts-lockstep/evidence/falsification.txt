@@ -1,0 +1,97 @@
+# Mutations applied to the shipped sources, each rebuilt, the targeted suite run whole, and the
+# source restored. Driver: apply -> ninja (the suite's targets) -> run the suite's binary -> restore.
+# The first failing assertions of each run are shown.
+# Host: Linux x86-64, NVIDIA RTX 5060, Development build (-O2), GCC 13.
+# Every mutation below turned its suite RED; the suites are green on the restored tree.
+#
+# M0a-M0c are defects this change found in its own code while it was being written, re-applied:
+# each regression case is red on the code before. M0d is the pacing rule's reason for its slack.
+== M0a the frame record is not told every seat has declared the first delay's ticks (the code before)
+   integration.networking_lockstep: RED
+   TEST CASE:  lockstep match: a lobby fills, readies and starts every peer with the same settings
+   src/networking/tests/test_lockstep_match.cpp:258: ERROR: CHECK_EQ( host.frames().participant_count(), 2U ) is NOT correct!
+   src/networking/tests/test_lockstep_match.cpp:259: ERROR: CHECK_EQ( host.frames().late_decisions(), 0U ) is NOT correct!
+== M0b a joiner sends the content hash of settings it has not been given yet (the code before)
+   integration.networking_lockstep: RED
+   TEST CASE:  lockstep match: a lobby fills, readies and starts every peer with the same settings
+   src/networking/tests/test_lockstep_match.cpp:241: FATAL ERROR: REQUIRE_EQ( client.phase(), MatchPhase::Lobby ) is NOT correct!
+   src/networking/tests/test_lockstep_match.cpp:242: ERROR: CHECK_EQ( client.local_slot(), 1U ) is NOT correct!
+== M0c a client stops at once when the host leaves, its closed ticks unrun (the code before)
+   integration.networking_lockstep: RED
+   TEST CASE:  lockstep match: a host that leaves leaves its clients every tick it closed
+   src/networking/tests/test_lockstep_match.cpp:415: ERROR: CHECK_EQ( net.peer(1).next, client.frontier() ) is NOT correct!
+   src/networking/tests/test_lockstep_match.cpp:416: ERROR: CHECK_GE( net.peer(1).next, net.peer(0).next ) is NOT correct!
+== M0d a peer at the delay thinks itself behind and catches up (no delay in the slack)
+   integration.networking_lockstep: RED
+   TEST CASE:  lockstep match: two peers at 150 ms with loss stay in step for a minute
+   src/networking/tests/test_lockstep_match.cpp:304: ERROR: CHECK_GE( seconds, 59.5 ) is NOT correct!
+   TEST CASE:  lockstep match: four peers at 150 ms with loss stay in step for a minute
+   src/networking/tests/test_lockstep_match.cpp:304: ERROR: CHECK_GE( seconds, 59.5 ) is NOT correct!
+== M1 a turn carries only the commands not sent before: a lost turn loses them
+   integration.networking_lockstep: RED
+   TEST CASE:  lockstep match: two peers at 150 ms with loss stay in step for a minute
+   src/networking/tests/test_lockstep_match.cpp:319: ERROR: CHECK_GE( net.peer(0).match->log().size() + (4U * slots), submitted ) is NOT correct!
+   TEST CASE:  lockstep match: four peers at 150 ms with loss stay in step for a minute
+   src/networking/tests/test_lockstep_match.cpp:319: ERROR: CHECK_GE( net.peer(0).match->log().size() + (4U * slots), submitted ) is NOT correct!
+== M2 the issue tick may go back when the delay shrinks
+   integration.networking_lockstep: RED
+   TEST CASE:  lockstep match: two peers at 150 ms with loss stay in step for a minute
+   src/networking/tests/test_lockstep_match.cpp:319: ERROR: CHECK_GE( net.peer(0).match->log().size() + (4U * slots), submitted ) is NOT correct!
+== M3 every slot is timed, not only the one the next tick waits on
+   integration.networking_lockstep: RED
+   TEST CASE:  lockstep match: two peers at 150 ms with loss stay in step for a minute
+   src/networking/tests/test_lockstep_match.cpp:299: FATAL ERROR: REQUIRE( net.all_reached(kTicks) ) is NOT correct!
+   src/networking/tests/test_lockstep_match.cpp:305: ERROR: CHECK_LE( seconds, 62.0 ) is NOT correct!
+== M4 the descent goes down into the first child, differing or not
+   integration.networking_lockstep: RED
+   TEST CASE:  lockstep match: an injected divergence is detected and narrowed to its field
+   src/networking/tests/test_lockstep_match.cpp:364: ERROR: CHECK_EQ( report.field.entity, 5U ) is NOT correct!
+   src/networking/tests/test_lockstep_match.cpp:370: ERROR: CHECK_NE( report.diverged_value, report.agreed_value ) is NOT correct!
+== M5 the host's hash is always the agreed one: no majority
+   integration.networking_lockstep: RED
+   TEST CASE:  lockstep match: when the host is the one that diverged, the majority says so
+   src/networking/tests/test_lockstep_match.cpp:395: ERROR: CHECK_EQ( report.slot, 0U ) is NOT correct!
+   src/networking/tests/test_lockstep_match.cpp:396: ERROR: CHECK_NE( report.against, 0U ) is NOT correct!
+== M6 a returning player is admitted and never given the tick it returns at
+   integration.networking_lockstep: RED
+   TEST CASE:  lockstep match: a dropped player rejoins, re-simulates and plays on in step
+   src/networking/tests/test_lockstep_match.cpp:509: ERROR: CHECK_EQ( host.counters().rejoins, 1U ) is NOT correct!
+   src/networking/tests/test_lockstep_match.cpp:510: ERROR: CHECK_FALSE( host.slot(1).dropped ) is NOT correct!
+== M7 expel records the decision and leaves the participant in
+   unit.replay_core: RED
+   TEST CASE:  replay: one participant blocking a frame is expelled alone, and recorded
+   src/replay/tests/test_lockstep.cpp:196: ERROR: CHECK_EQ( session.participant_count(), 2U ) is NOT correct!
+   src/replay/tests/test_lockstep.cpp:207: ERROR: CHECK_EQ( frame->participants, 2U ) is NOT correct!
+== M8 every unit of a team goes to the team's first slot
+   integration.game_backend_net_lockstep: RED
+   TEST CASE:  online lockstep: units are dealt to their slots and another slot's order refused
+   src/game_backend/net_lockstep/tests/test_online_lockstep.cpp:85: ERROR: CHECK_EQ( host.owner_of_unit(1), 2U ) is NOT correct!
+== M9 the host admits every command, whoever's unit it orders
+   integration.game_backend_net_lockstep: RED
+   TEST CASE:  online lockstep: units are dealt to their slots and another slot's order refused
+   src/game_backend/net_lockstep/tests/test_online_lockstep.cpp:98: ERROR: CHECK_EQ( battle.net().peer(0).match->counters().commands_refused, refused + 1U ) is NOT correct!
+== M10 the state tree leaves out a unit's health
+   integration.game_backend_net_lockstep: RED
+   TEST CASE:  online lockstep: one point of health on one peer is narrowed to that unit's health
+   src/game_backend/net_lockstep/tests/test_online_lockstep.cpp:111: FATAL ERROR: REQUIRE( report.detected ) is NOT correct!
+   src/game_backend/net_lockstep/tests/test_online_lockstep.cpp:112: FATAL ERROR: REQUIRE( report.narrowed ) is NOT correct!
+== M11 the online host records no closed tick into the session
+   integration.rts_api_online: RED
+   TEST CASE:  rts online: a 1v1 over the loopback ends in one digest, and its record replays it
+   samples/13-rts-api/tests/test_rts_api_online.cpp:121: ERROR: CHECK_EQ( number_after(host, "recorded="), number_after(host, "submitted=") + number_after(join, "submitted=") ) is NOT correct!
+== M12 the adapter records an online order into the session at once, past the match
+   integration.rts_api_online: RED
+   TEST CASE:  rts online: a 1v1 over the loopback ends in one digest, and its record replays it
+   samples/13-rts-api/tests/test_rts_api_online.cpp:116: ERROR: CHECK_GT( number_after(host, "submitted="), 0.0 ) is NOT correct!
+   samples/13-rts-api/tests/test_rts_api_online.cpp:117: ERROR: CHECK_GT( number_after(join, "submitted="), 0.0 ) is NOT correct!
+
+# A mutation that SURVIVED, and why it is not a defect: sending a returning player no reliable
+# catch-up left `a dropped player rejoins, re-simulates and plays on in step` green, because the
+# unreliable frames repeat everything the peer has not acknowledged, and a returning peer has
+# acknowledged nothing: the whole log reached it in 512-command chunks. The catch-up is the fast,
+# ordered path, not the only one. M6 above is the mutation that removes what a return needs.
+#
+# The protocol change measured rather than mutated: with turns and frames on the reliable ordered
+# channel (the first version), `lockstep match: two peers at 150 ms with loss stay in step for a
+# minute` took 62.63 s for 60 s of ticks and the four-peer case 64.80 s, both over the 62 s the case
+# allows; the unreliable redundant protocol takes 60.1 to 60.4 s (cy_net_lockstep_bench).

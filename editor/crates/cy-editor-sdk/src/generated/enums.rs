@@ -2991,6 +2991,264 @@ impl VideoUpscale {
         }
     }
 }
+/// `CyNetMatchRole`, as the ABI declares it.
+///
+/// Stored as `u32` because that is what the ABI carries it in. `from_raw` is the only
+/// way in: a value the engine sent that this SDK does not know is a `None` to be reported,
+/// never a transmute — an unknown discriminant in a Rust enum is undefined behaviour, and an
+/// engine one minor version ahead is exactly how one arrives.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
+#[repr(u32)]
+pub enum NetMatchRole {
+    /// `CY_NET_MATCH_OFFLINE` = 0.
+    Offline = 0,
+    /// `CY_NET_MATCH_HOST` = 1.
+    Host = 1,
+    /// `CY_NET_MATCH_CLIENT` = 2.
+    Client = 2,
+}
+
+impl NetMatchRole {
+    /// Every value, in declaration order. Lets a caller enumerate without a range.
+    pub const ALL: [NetMatchRole; 3] = [
+        NetMatchRole::Offline,
+        NetMatchRole::Host,
+        NetMatchRole::Client,
+    ];
+
+    /// The value the ABI carries, or `None` when this build has no name for it.
+    #[must_use]
+    pub const fn from_raw(raw: u32) -> Option<Self> {
+        match raw {
+            0 => Some(NetMatchRole::Offline),
+            1 => Some(NetMatchRole::Host),
+            2 => Some(NetMatchRole::Client),
+            _ => None,
+        }
+    }
+
+    /// The integer the ABI carries this value as.
+    #[must_use]
+    pub const fn as_raw(self) -> u32 {
+        self as u32
+    }
+
+    /// The C spelling, for diagnostics that have to be read beside the header.
+    #[must_use]
+    pub const fn c_name(self) -> &'static str {
+        match self {
+            NetMatchRole::Offline => "CY_NET_MATCH_OFFLINE",
+            NetMatchRole::Host => "CY_NET_MATCH_HOST",
+            NetMatchRole::Client => "CY_NET_MATCH_CLIENT",
+        }
+    }
+}
+/// `CyNetMatchPhase`, as the ABI declares it.
+///
+/// Stored as `u32` because that is what the ABI carries it in. `from_raw` is the only
+/// way in: a value the engine sent that this SDK does not know is a `None` to be reported,
+/// never a transmute — an unknown discriminant in a Rust enum is undefined behaviour, and an
+/// engine one minor version ahead is exactly how one arrives.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
+#[repr(u32)]
+pub enum NetMatchPhase {
+    /// `CY_NET_MATCH_PHASE_IDLE` = 0.
+    Idle = 0,
+    /// `CY_NET_MATCH_PHASE_CONNECTING` = 1.
+    Connecting = 1,
+    /// `CY_NET_MATCH_PHASE_LOBBY` = 2.
+    Lobby = 2,
+    /// `CY_NET_MATCH_PHASE_RUNNING` = 3.
+    Running = 3,
+    /// `CY_NET_MATCH_PHASE_PAUSED` = 4.
+    Paused = 4,
+    /// `CY_NET_MATCH_PHASE_ENDED` = 5.
+    Ended = 5,
+}
+
+impl NetMatchPhase {
+    /// Every value, in declaration order. Lets a caller enumerate without a range.
+    pub const ALL: [NetMatchPhase; 6] = [
+        NetMatchPhase::Idle,
+        NetMatchPhase::Connecting,
+        NetMatchPhase::Lobby,
+        NetMatchPhase::Running,
+        NetMatchPhase::Paused,
+        NetMatchPhase::Ended,
+    ];
+
+    /// The value the ABI carries, or `None` when this build has no name for it.
+    #[must_use]
+    pub const fn from_raw(raw: u32) -> Option<Self> {
+        match raw {
+            0 => Some(NetMatchPhase::Idle),
+            1 => Some(NetMatchPhase::Connecting),
+            2 => Some(NetMatchPhase::Lobby),
+            3 => Some(NetMatchPhase::Running),
+            4 => Some(NetMatchPhase::Paused),
+            5 => Some(NetMatchPhase::Ended),
+            _ => None,
+        }
+    }
+
+    /// The integer the ABI carries this value as.
+    #[must_use]
+    pub const fn as_raw(self) -> u32 {
+        self as u32
+    }
+
+    /// The C spelling, for diagnostics that have to be read beside the header.
+    #[must_use]
+    pub const fn c_name(self) -> &'static str {
+        match self {
+            NetMatchPhase::Idle => "CY_NET_MATCH_PHASE_IDLE",
+            NetMatchPhase::Connecting => "CY_NET_MATCH_PHASE_CONNECTING",
+            NetMatchPhase::Lobby => "CY_NET_MATCH_PHASE_LOBBY",
+            NetMatchPhase::Running => "CY_NET_MATCH_PHASE_RUNNING",
+            NetMatchPhase::Paused => "CY_NET_MATCH_PHASE_PAUSED",
+            NetMatchPhase::Ended => "CY_NET_MATCH_PHASE_ENDED",
+        }
+    }
+}
+/// `CyNetMatchEnd`, as the ABI declares it.
+///
+/// Stored as `u32` because that is what the ABI carries it in. `from_raw` is the only
+/// way in: a value the engine sent that this SDK does not know is a `None` to be reported,
+/// never a transmute — an unknown discriminant in a Rust enum is undefined behaviour, and an
+/// engine one minor version ahead is exactly how one arrives.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
+#[repr(u32)]
+pub enum NetMatchEnd {
+    /// `CY_NET_END_NONE` = 0.
+    None = 0,
+    /// `CY_NET_END_LEFT` = 1.
+    Left = 1,
+    /// `CY_NET_END_HOST_LOST` = 2.
+    HostLost = 2,
+    /// `CY_NET_END_FULL` = 3.
+    Full = 3,
+    /// `CY_NET_END_INCOMPATIBLE` = 4.
+    Incompatible = 4,
+    /// `CY_NET_END_IN_PROGRESS` = 5.
+    InProgress = 5,
+    /// `CY_NET_END_DESYNC` = 6.
+    Desync = 6,
+    /// `CY_NET_END_DROPPED` = 7.
+    Dropped = 7,
+    /// `CY_NET_END_PROTOCOL` = 8.
+    Protocol = 8,
+}
+
+impl NetMatchEnd {
+    /// Every value, in declaration order. Lets a caller enumerate without a range.
+    pub const ALL: [NetMatchEnd; 9] = [
+        NetMatchEnd::None,
+        NetMatchEnd::Left,
+        NetMatchEnd::HostLost,
+        NetMatchEnd::Full,
+        NetMatchEnd::Incompatible,
+        NetMatchEnd::InProgress,
+        NetMatchEnd::Desync,
+        NetMatchEnd::Dropped,
+        NetMatchEnd::Protocol,
+    ];
+
+    /// The value the ABI carries, or `None` when this build has no name for it.
+    #[must_use]
+    pub const fn from_raw(raw: u32) -> Option<Self> {
+        match raw {
+            0 => Some(NetMatchEnd::None),
+            1 => Some(NetMatchEnd::Left),
+            2 => Some(NetMatchEnd::HostLost),
+            3 => Some(NetMatchEnd::Full),
+            4 => Some(NetMatchEnd::Incompatible),
+            5 => Some(NetMatchEnd::InProgress),
+            6 => Some(NetMatchEnd::Desync),
+            7 => Some(NetMatchEnd::Dropped),
+            8 => Some(NetMatchEnd::Protocol),
+            _ => None,
+        }
+    }
+
+    /// The integer the ABI carries this value as.
+    #[must_use]
+    pub const fn as_raw(self) -> u32 {
+        self as u32
+    }
+
+    /// The C spelling, for diagnostics that have to be read beside the header.
+    #[must_use]
+    pub const fn c_name(self) -> &'static str {
+        match self {
+            NetMatchEnd::None => "CY_NET_END_NONE",
+            NetMatchEnd::Left => "CY_NET_END_LEFT",
+            NetMatchEnd::HostLost => "CY_NET_END_HOST_LOST",
+            NetMatchEnd::Full => "CY_NET_END_FULL",
+            NetMatchEnd::Incompatible => "CY_NET_END_INCOMPATIBLE",
+            NetMatchEnd::InProgress => "CY_NET_END_IN_PROGRESS",
+            NetMatchEnd::Desync => "CY_NET_END_DESYNC",
+            NetMatchEnd::Dropped => "CY_NET_END_DROPPED",
+            NetMatchEnd::Protocol => "CY_NET_END_PROTOCOL",
+        }
+    }
+}
+/// `CyNetSlotKind`, as the ABI declares it.
+///
+/// Stored as `u32` because that is what the ABI carries it in. `from_raw` is the only
+/// way in: a value the engine sent that this SDK does not know is a `None` to be reported,
+/// never a transmute — an unknown discriminant in a Rust enum is undefined behaviour, and an
+/// engine one minor version ahead is exactly how one arrives.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
+#[repr(u32)]
+pub enum NetSlotKind {
+    /// `CY_NET_SLOT_OPEN` = 0.
+    Open = 0,
+    /// `CY_NET_SLOT_HUMAN` = 1.
+    Human = 1,
+    /// `CY_NET_SLOT_AI` = 2.
+    Ai = 2,
+    /// `CY_NET_SLOT_CLOSED` = 3.
+    Closed = 3,
+}
+
+impl NetSlotKind {
+    /// Every value, in declaration order. Lets a caller enumerate without a range.
+    pub const ALL: [NetSlotKind; 4] = [
+        NetSlotKind::Open,
+        NetSlotKind::Human,
+        NetSlotKind::Ai,
+        NetSlotKind::Closed,
+    ];
+
+    /// The value the ABI carries, or `None` when this build has no name for it.
+    #[must_use]
+    pub const fn from_raw(raw: u32) -> Option<Self> {
+        match raw {
+            0 => Some(NetSlotKind::Open),
+            1 => Some(NetSlotKind::Human),
+            2 => Some(NetSlotKind::Ai),
+            3 => Some(NetSlotKind::Closed),
+            _ => None,
+        }
+    }
+
+    /// The integer the ABI carries this value as.
+    #[must_use]
+    pub const fn as_raw(self) -> u32 {
+        self as u32
+    }
+
+    /// The C spelling, for diagnostics that have to be read beside the header.
+    #[must_use]
+    pub const fn c_name(self) -> &'static str {
+        match self {
+            NetSlotKind::Open => "CY_NET_SLOT_OPEN",
+            NetSlotKind::Human => "CY_NET_SLOT_HUMAN",
+            NetSlotKind::Ai => "CY_NET_SLOT_AI",
+            NetSlotKind::Closed => "CY_NET_SLOT_CLOSED",
+        }
+    }
+}
 
 impl Status {
     /// What a caller should understand by this status.

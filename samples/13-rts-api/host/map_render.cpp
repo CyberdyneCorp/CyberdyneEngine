@@ -76,8 +76,7 @@ using map::MapContent;
 using map::MeshLibrary;
 using map::MeshPart;
 
-// --- The frame's constants
-// ------------------------------------------------------------------------
+// --- The frame's constants -----------------------------------------------------------------------
 
 /// The frame-texture slots the frame's own targets are bound at. The material textures take the
 /// low slots the device's table hands out.
@@ -197,8 +196,7 @@ void count_validation(rhi::ValidationSeverity severity, const char* message, voi
     return cy::normalize(cy::cross(axis, normal));
 }
 
-// --- The geometry
-// ---------------------------------------------------------------------------------
+// --- The geometry --------------------------------------------------------------------------------
 
 /// One drawable mesh in the frame's streams: where its vertices and its parts' indices are.
 struct DrawMesh {
@@ -330,8 +328,7 @@ void build_foliage(const MapContent& content, Streams& streams, std::vector<Foli
     }
 }
 
-// --- The figures' poses
-// -----------------------------------------------------------------------------
+// --- The figures' poses --------------------------------------------------------------------------
 
 /// What a figure the game does not animate is doing, and so which of the rig's clips it shows.
 enum class Motion : u8 { Idle = 0, Walk, Attack, Fall };
@@ -429,10 +426,16 @@ struct Heading {
 
 }  // namespace
 
-// --- The state
-// ------------------------------------------------------------------------------------
+// --- The state -----------------------------------------------------------------------------------
 
 struct MapRenderer::State {
+    /// The side the frame is drawn for: its fog, its explored ground, its enemies hidden.
+    cy::gameplay::TeamId viewer = kBlue;
+    /// `video_from_match`: the frame the match's first tick ran on, and the next frame due after
+    /// it.
+    u64 match_frame = 0;
+    u64 next_video_frame = 0;
+
     explicit State(cy::Allocator& memory) noexcept
         : allocator(&memory),
           assembly(memory),
@@ -1409,8 +1412,8 @@ struct MapRenderer::State {
         return std::atan2(there.x - at.x, there.z - at.z);
     }
 
-    /// Red's buildings where the session placed them: drawn where blue has explored, darkened as
-    /// they are damaged, and sunk and tilted once they fall.
+    /// Red's buildings where the session placed them: drawn where the viewer has explored,
+    /// darkened as they are damaged, and sunk and tilted once they fall.
     [[nodiscard]] Status place_buildings(const RtsHost& from) noexcept {
         const cy::game_backend::LockstepSession* session = from.lockstep();
         if (session == nullptr) {
@@ -1424,7 +1427,7 @@ struct MapRenderer::State {
                 Vec3 at = field_to_level(state->position);
                 at.y = ground(at.x, at.z);
                 const bool explored =
-                    !options.fog || from.fog().grid().at(kBlue, fog_raw(at.x), fog_raw(at.z)) !=
+                    !options.fog || from.fog().grid().at(viewer, fog_raw(at.x), fog_raw(at.z)) !=
                                         gfog::CellState::Unexplored;
                 const f32 left = state->max_health == 0 ? 0.0F
                                                         : static_cast<f32>(state->health) /
@@ -1448,17 +1451,17 @@ struct MapRenderer::State {
         return cy::ok();
     }
 
-    /// Whether company unit `member` is drawn: the first group is blue's own and always is; the
-    /// second is another side's, drawn only where blue sees it now. Counted for the report.
+    /// Whether company unit `member` is drawn: the viewer's own always are; another side's only
+    /// where the viewer sees it now. Counted for the report.
     [[nodiscard]] bool company_shown(const RtsHost& from, u32 member, Vec3 at) noexcept {
         cy::gameplay::TeamId owner = member < kCompanySize / 2U ? kBlue : kCompanyRival;
         if (battle) {
             owner = figure_team(kMaxWorkers + member) == 2U ? battle::kRed : kBlue;
         }
-        if (owner == kBlue) {
+        if (owner == viewer) {
             return true;
         }
-        const bool shown = !options.fog || shown_by_fog(from.fog().grid(), kBlue, owner, at);
+        const bool shown = !options.fog || shown_by_fog(from.fog().grid(), viewer, owner, at);
         ++(shown ? report.enemies_shown : report.enemies_hidden);
         return shown;
     }
@@ -1471,11 +1474,11 @@ struct MapRenderer::State {
                         kCamp[member].at.z};
         }
         const gfog::FogOfWar& grid = from.fog().grid();
-        switch (grid.sight(kBlue, from.camp(member))) {
+        switch (grid.sight(viewer, from.camp(member))) {
             case gfog::UnitSight::Visible:
                 return Vec3{kCamp[member].at.x, 0.0F, kCamp[member].at.z};
             case gfog::UnitSight::Ghost: {
-                const gfog::FogGhost* ghost = grid.ghost(kBlue, from.camp(member));
+                const gfog::FogGhost* ghost = grid.ghost(viewer, from.camp(member));
                 return Vec3{static_cast<f32>(static_cast<f64>(ghost->x_raw) / 4294967296.0), 0.0F,
                             static_cast<f32>(static_cast<f64>(ghost->z_raw) / 4294967296.0)};
             }
@@ -1485,11 +1488,11 @@ struct MapRenderer::State {
         return kParked;
     }
 
-    /// Blue's field: the host's grid as it is, every cell of the map the simulation's.
+    /// The viewer's field: the host's grid as it is, every cell of the map the simulation's.
     [[nodiscard]] Status fog_field(const RtsHost& from) noexcept {
         const gfog::FogOfWar& grid = from.fog().grid();
         if (Status written =
-                grid.write_states(kBlue, cy::Span<cy::u8>(fog_states.data(), fog_states.size()));
+                grid.write_states(viewer, cy::Span<cy::u8>(fog_states.data(), fog_states.size()));
             !written) {
             return written;
         }
@@ -1589,8 +1592,8 @@ struct MapRenderer::State {
         return ui.stage_atlas(kMinimapFogPage, bytes);
     }
 
-    /// The icons blue's minimap shows: its own units always; red's only where blue sees them now;
-    /// red's buildings where blue has explored, a ruin once fallen.
+    /// The icons the viewer's minimap shows: its own side's units always; the enemy's only where it
+    /// sees them now; red's buildings where it has explored, a ruin once fallen.
     void battle_icons(const RtsHost& from) noexcept {
         using cy::rendering::minimap::IconShape;
         using cy::rendering::minimap::MinimapIcon;
@@ -1606,7 +1609,7 @@ struct MapRenderer::State {
         for (u32 building = 0; session != nullptr && building < session->structures(); ++building) {
             const auto state = session->structure(building);
             const Vec3 at = field_to_level(state->position);
-            if (grid.at(kBlue, fog_raw(at.x), fog_raw(at.z)) == gfog::CellState::Unexplored) {
+            if (grid.at(viewer, fog_raw(at.x), fog_raw(at.z)) == gfog::CellState::Unexplored) {
                 continue;
             }
             icons.push_back(MinimapIcon{at.x, at.z, state->standing ? kRedIcon : 0x3A3530U,
@@ -1620,7 +1623,7 @@ struct MapRenderer::State {
             }
             const Vec3 at = field_to_level(state->position);
             const bool red = fighter->team == battle::kRed;
-            if (red && !shown_by_fog(grid, kBlue, battle::kRed, at)) {
+            if (fighter->team != viewer && !shown_by_fog(grid, viewer, fighter->team, at)) {
                 continue;
             }
             icons.push_back(
@@ -2049,8 +2052,7 @@ struct MapRenderer::State {
     }
 };
 
-// --- The GI's boxes
-// -------------------------------------------------------------------------------
+// --- The GI's boxes ------------------------------------------------------------------------------
 
 std::vector<FieldBox> map_gi_boxes(const MapContent& content) {
     std::vector<FieldBox> boxes;
@@ -2079,8 +2081,7 @@ std::vector<FieldBox> map_gi_boxes(const MapContent& content) {
     return boxes;
 }
 
-// --- The renderer
-// ----------------------------------------------------------------------------------
+// --- The renderer --------------------------------------------------------------------------------
 
 MapRenderer::MapRenderer(cy::Allocator& allocator) noexcept : allocator_(&allocator) {}
 
@@ -2262,6 +2263,8 @@ cy::rhi::Device* MapRenderer::device() const noexcept {
 cy::Status MapRenderer::frame(RtsHost& host, const PresentTarget* present) noexcept {
     State& state = *state_;
     state.frame = host.frames();
+    // Whose fog the frame is drawn under: blue's offline, the player's side's online.
+    state.viewer = host.viewer_team();
     if (Status prepared = state.prepare_play(host, present); !prepared) {
         return prepared;
     }
@@ -2296,8 +2299,15 @@ cy::Status MapRenderer::frame(RtsHost& host, const PresentTarget* present) noexc
         state.options.stills &&
         (state.battle ? std::ranges::find(kBattleStills, state.frame) != std::end(kBattleStills)
                       : std::ranges::find(kStills, state.frame) != std::end(kStills));
+    const u32 every = std::max<u32>(state.options.video_every, 1U);
+    if (state.options.video_from_match && state.match_frame == 0 && host.ticks() > 0U) {
+        state.match_frame = state.frame;
+    }
+    const u64 since_match = state.frame - state.match_frame;
     const bool video = !state.options.video_directory.empty() &&
-                       state.frame % std::max<u32>(state.options.video_every, 1U) == 0U;
+                       (state.options.video_from_match
+                            ? state.match_frame != 0 && since_match >= state.next_video_frame
+                            : state.frame % every == 0U);
     rendering::assembly::AssemblyReport assembled{};
     if (Status rendered = state.render(still || video, assembled); !rendered) {
         return rendered;
@@ -2328,8 +2338,12 @@ cy::Status MapRenderer::frame(RtsHost& host, const PresentTarget* present) noexc
     }
     if (video) {
         char name[64];
+        // A frame the pacer did not draw is skipped, and the next drawn takes its number: the
+        // video keeps the match's time.
+        const u64 number = state.options.video_from_match ? since_match / every : state.frame;
+        state.next_video_frame = ((since_match / every) + 1U) * every;
         (void)std::snprintf(name, sizeof(name), "/frame-%04llu.png",
-                            static_cast<unsigned long long>(state.frame));
+                            static_cast<unsigned long long>(number));
         if (Status written = state.write_png(state.options.video_directory + name); !written) {
             return written;
         }

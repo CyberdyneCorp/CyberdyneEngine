@@ -276,9 +276,13 @@ struct Battle {
 
     // --- Presentation ----------------------------------------------------------------------
 
+    /// The side whose fog the battle is played under: blue's, unless an online match made the
+    /// player red (Online.swift).
+    var viewer: UInt32 = Battle.blue
+
     private func shown(_ at: FixedVec2) throws -> Bool {
         let world = FixedVec2(x: Battle.originFixed.x + at.x, y: Battle.originFixed.y + at.y)
-        return try FogOfWar.isVisible(team: Battle.blue, at: world)
+        return try FogOfWar.isVisible(team: viewer, at: world)
     }
 
     private func kind(of unit: UInt32?) -> Kind? {

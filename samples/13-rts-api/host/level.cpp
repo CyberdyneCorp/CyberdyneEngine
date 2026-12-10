@@ -67,6 +67,9 @@ using cy::Vec3;
         all.emplace_back("skirmish.group" + std::to_string(group + 1U),
                          static_cast<Key>(static_cast<cy::u16>(Key::Num1) + group));
     }
+    // After the groups, so every action before them keeps its stable id.
+    all.emplace_back(kSkirmishReadyAction, Key::R);
+    all.emplace_back(kSkirmishStartAction, Key::Enter);
     u32 stable = 3;
     for (const auto& [name, key] : all) {
         const auto action =

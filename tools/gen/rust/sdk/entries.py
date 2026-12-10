@@ -526,6 +526,23 @@ ENTRIES: dict[str, Entry] = {
                         doc="The events received from a number on."),
     "net_control": Entry(("engine", "player", "control"), result="fallible",
                          doc="The server teleports a player or sets it inactive."),
+    # 1.20: online lockstep
+    "net_match_status": Entry(("engine", "into"), result="fallible",
+                              doc="Where the online match is: role, phase, slot, delay, traffic."),
+    "net_match_slot": Entry(("engine", "index", "into"), result="fallible",
+                            doc="One slot of the match: kind, team, flags and name."),
+    "net_match_set_ready": Entry(("engine", "ready"), result="fallible",
+                                 doc="This side's ready flag in the lobby."),
+    "net_match_start": Entry(("engine",), result="fallible",
+                             doc="The host starts the match."),
+    "net_match_pause": Entry(("engine", "paused"), result="fallible",
+                             doc="Ask the host to pause or resume the match."),
+    "net_match_desync": Entry(("engine", "into"), result="fallible",
+                              doc="The divergence report, narrowed to a field."),
+    "net_match_unit_owner": Entry(("engine", "unit", "into"), result="fallible",
+                                  doc="The slot that may order a lockstep unit."),
+    "net_match_leave": Entry(("engine",), result="fallible",
+                             doc="Leave the match."),
 }
 
 RESULT_KINDS = frozenset({"value", "fallible"})

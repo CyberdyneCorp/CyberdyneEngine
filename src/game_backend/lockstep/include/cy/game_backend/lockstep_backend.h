@@ -24,6 +24,16 @@
 
 namespace cy::game_backend {
 
+/// Where a game's orders go instead of the issuing session: an online match, which submits each one
+/// for a tick in the future and records every peer's into the session when that tick closes
+/// (online_lockstep.h). The order has been checked whole — its kind known, its group a group of the
+/// session's — before it gets here.
+class LockstepOrderSink {
+public:
+    virtual ~LockstepOrderSink() = default;
+    [[nodiscard]] virtual CyResult order(const LockstepOrderPayload& order) noexcept = 0;
+};
+
 class LockstepAdapter final : public abi::game::LockstepBackend {
 public:
     /// Over `issuer`, and `follower` when not null. Both are borrowed and outlive the adapter.
@@ -54,6 +64,10 @@ public:
 
     [[nodiscard]] u32 disagreements() const noexcept { return disagreements_; }
 
+    /// Send `lockstep_order` to `sink` instead of recording it, or record again with null. Issue
+    /// #82's online lockstep: the match decides the tick an order runs on, for every peer at once.
+    void set_order_sink(LockstepOrderSink* sink) noexcept { sink_ = sink; }
+
     /// Events the history holds, oldest first: the issuer's, numbered as it made them.
     [[nodiscard]] u32 history() const noexcept { return static_cast<u32>(history_.size()); }
 
@@ -62,6 +76,7 @@ private:
 
     LockstepSession& issuer_;
     LockstepSession* follower_ = nullptr;
+    LockstepOrderSink* sink_ = nullptr;
     /// A ring of `capacity_`: `oldest_` is the slot of the first event it holds.
     Array<LockstepEvent> history_;
     u32 capacity_ = kEventHistory;

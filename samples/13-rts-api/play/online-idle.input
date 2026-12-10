@@ -1,0 +1,3 @@
+# integration.rts_api_online: the host of the drop case, who gives no order. Blue holds, so red's
+# army is still standing at the opponent's patience (tick 1500) whatever tick the drop fell on.
+0   move 640 360

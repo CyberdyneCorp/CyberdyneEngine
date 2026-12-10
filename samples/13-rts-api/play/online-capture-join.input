@@ -1,0 +1,42 @@
+# `just capture-rts-online`: the joiner's hand, red, looking west at blue's army.
+0    move 640 360
+20   wheel -1
+# The whole army (E), and a right click on blue's lead swordsman: red attacks first.
+40   key e down
+41   key e up
+60   aim unit 2
+62   press right
+64   release right
+# The swordsmen alone, kept on Ctrl+1: a click on the first and shift-clicks on the rest.
+200  aim unit 24
+201  press left
+203  release left
+204  key shift down
+205  aim unit 25
+206  press left
+208  release left
+209  aim unit 26
+210  press left
+212  release left
+213  aim unit 27
+214  press left
+216  release left
+217  key shift up
+220  key ctrl down
+221  key 1 down
+222  key 1 up
+223  key ctrl up
+# Paused by the host: the joiner resumes it.
+520  key p down
+521  key p up
+# The army back on blue's archers, then to the barracks to defend it.
+700  key e down
+701  key e up
+710  aim unit 12
+712  press right
+714  release right
+1100 key e down
+1101 key e up
+1110 aim field 40 14
+1112 press right
+1114 release right

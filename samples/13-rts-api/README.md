@@ -315,6 +315,48 @@ keeps the caller's handle (`samples/play`'s change, #149, which found the same d
 first- and third-person games); the skirmish's run is a second regression test of it, and it is red
 on the code before that fix (`openspec/changes/add-playable-rts/evidence/`).
 
+## Playing online
+
+`--host` and `--join` make the skirmish a match between two (or four) machines
+([the guide](../../docs/guides/online-rts.md)):
+
+```
+cy_sample_rts-api --play --host --port 0 --key-file /tmp/rts.key --name Blue
+cy_sample_rts-api --play --join 127.0.0.1 --key-file /tmp/rts.key --name Red
+    --slots 4   a 2v2         --drop-ai   a dropped army is the host's opponent's
+    --ready, --start          the lobby from the command line (R and Enter in the window)
+    --record <file>           the match's log, which an offline --replay plays to its digest
+    --inject-desync <t>:<u>   a point of health off unit u at tick t, on this machine alone
+just capture-rts-online       the pictures and the video below: two windows, two hands, one match
+ctest -R 'rts_api_online|net_lockstep|networking_lockstep'
+```
+
+![Blue's window and red's, at four moments of one match: the start, the pause the host asked for, the melee, the result](../../docs/design/images/rts-online.png)
+
+[The video](../../docs/design/videos/rts-online.mp4) shows the two windows side by side.
+
+**The game is the same game.** Orders are still `Lockstep.order` from the fixed step. With a match
+bound, the engine submits each one to the host, and every machine runs it a turn delay later
+(`host/online.*`, `cy::game_backend::OnlineLockstep`). The host's frame loop changes only its
+pacing. Every frame the match takes its turn on the network and says how many fixed ticks to run:
+none while the next tick is not closed, more than one to catch up. The closed tick's orders are
+recorded into the session before the tick, and its state hash is published after it
+(`RtsHost::TickSource`).
+
+**The player is a side** (`game/Online.swift`). `NetMatch` says which slot this machine holds, and
+the engine which units that slot may order. A joiner is red: its camera starts over red's army, its
+boxes and clicks pick red's units, the map, its minimap and the battle's effects are drawn under
+red's fog, and its result is red's. A click is answered on the ground in the frame it is made, and
+the units follow when the tick comes. P pauses the match for both machines at one tick. Banners
+show a pause, a drop, a wait for the other player and a divergence. Under `--drop-ai`, red's
+opponent plays a dropped red army from the host.
+
+Measured over the loopback (`integration.rts_api_online`, `just capture-rts-online`): the two
+windows of the capture ran 2 100 ticks in 41.9 s with a 10-tick delay, at 3.4 KB/s each way, and
+both ended in digest `c0db27970c2aa2a9`. A joiner's `--record`, replayed offline, ends in the same
+digest. `--inject-desync 100:30` is reported on both machines as `entity 30, combat (3).health (5):
+129 against 130` at tick 120, after 4 probes.
+
 ## Shipping it
 
 `just package rts <linux|windows|macos|host>` packages the RTS as a self-contained artefact — the
@@ -354,6 +396,8 @@ user's directories. Its settings are `vsync`, `width` and `validation`. [`docs/g
 | `tests/test_rts_api_sample.cpp` | `integration.rts_api_sample`, declared from this directory's `CMakeLists.txt`; with the battle's digest, damage and events against its C++ twin. |
 | `game/Skirmish.swift` | `--play`: the battle a person plays — the hand read, the camera, selection, groups, orders, the opponent, the end, `SkirmishControl`. `SkirmishCamera.swift`, `SkirmishArmy.swift` (the frame's units, the field, the formation, the outcome), `SkirmishOrders.swift` (selection, groups, orders as commands), `RedOpponent.swift`, `SkirmishUI.swift` (the command bar and the toolkit's menu and result dialogs). |
 | `host/play.*` | `--play`'s loop: the window, the platform's input, frames at sixty a second, the frame drawn and presented, the written hand, the command log. |
+| `host/online.*`, `game/Online.swift` | `--host`, `--join`: the socket, the secure transport, the match and the session's driver; the player's side, the lobby and the match's banners. |
+| `tests/test_rts_api_online.cpp` | `integration.rts_api_online`: a host and a joiner as two processes over the loopback — one digest, the record replayed, a divergence named, a drop and the AI seat. |
 | `host/present_pass.*`, `shaders/present.slang` | The frame drawn onto the window's swapchain image, letterboxed (`letterbox.h`). |
 | `host/replay.*`, `host/input_script.*` | A session's command log written and replayed; the written hand's script. `play/*.input` are the tests' and the capture's hands. |
 | `tests/test_rts_api_play.cpp` | `integration.rts_api_play`: `--play --headless` — a select-and-attack and a camera scroll through SDL's queue, the log replayed to the same digest and a moved order not, two sessions writing one log, pause and the menu. |

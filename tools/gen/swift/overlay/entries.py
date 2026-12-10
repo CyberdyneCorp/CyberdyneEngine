@@ -326,6 +326,15 @@ ENTRIES: dict[str, Entry] = {
     "net_send": Entry(("engine", "event"), result="throwing"),
     "net_events": Entry(("engine", "first", "into", "capacity", "count"), result="throwing"),
     "net_control": Entry(("engine", "player", "control"), result="throwing"),
+    # 1.20: online lockstep
+    "net_match_status": Entry(("engine", "into"), result="throwing"),
+    "net_match_slot": Entry(("engine", "index", "into"), result="throwing"),
+    "net_match_set_ready": Entry(("engine", "ready"), result="throwing"),
+    "net_match_start": Entry(("engine",), result="throwing"),
+    "net_match_pause": Entry(("engine", "paused"), result="throwing"),
+    "net_match_desync": Entry(("engine", "into"), result="throwing"),
+    "net_match_unit_owner": Entry(("engine", "unit", "into"), result="throwing"),
+    "net_match_leave": Entry(("engine",), result="throwing"),
 }
 
 RESULT_KINDS = frozenset({"value", "throwing"})

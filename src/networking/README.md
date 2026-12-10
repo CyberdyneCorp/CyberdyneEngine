@@ -83,6 +83,8 @@ translation unit compiling.
 | `secure_transport.h` | **#82.** `SecureTransport`: the NK handshake with a stateless challenge, sealed packets, fragmentation, rate limiting, timeouts and named disconnect reasons |
 | `world_replication.h` | **#82.** `NetworkIdentity`, schemas from reflection, `WorldReplicator` over an `ecs::World` and `ReplicaWorld` into another, `replicated_digest()` |
 | `session.h` | **#82.** `ServerHost` and `ClientHost`, the join and its compatibility scope, the command stream and `ServerInputLog`; sequenced redundant inputs on their own unreliable channel, server-to-client events, `poll`/`flush` for a host whose own loop ticks |
+| `lockstep_match.h` | **#82, online lockstep.** `LockstepMatch`: the lobby, the relay, unreliable redundant turns and frames, the turn delay, drops, rejoins, the pause, hash rounds, the descent and the report |
+| `lockstep_tree.h` | **#82, online lockstep.** `RecordedStateTree` (a hash tree that keeps its leaves' values) and the descent split between two machines |
 | `predictor.h` | **#82, online play.** `ClientPredictor` — inputs applied at once, kept with their states, reconciled by sequence with restore and replay — and `CommandClock`, the server tick an input is labelled for |
 | `interpolation.h` | **#82, online play.** `ServerClock` (the server's tick as heard, slewed) and `SnapshotInterpolator` (frames per snapshot, blended at a delay, bounded extrapolation, teleports snapped) |
 
@@ -388,6 +390,39 @@ once the world stops, both clients' replicated digests equal the server's within
 
 [The video](../../docs/design/videos/net-session.mp4) is `cy_net_session_trace`: the server's world
 and both replicas side by side for nine seconds, and each client's mean distance from the server.
+
+## Online lockstep: a match of a lockstep game
+
+`LockstepMatch` carries a lockstep session's orders between machines over `SecureTransport`. It
+holds no simulation: a command is bytes, a hash a number, a tree one the application built. The
+RTS's fixed-point session is joined to it by `cy::game_backend::OnlineLockstep`, and
+[the online RTS guide](../../docs/guides/online-rts.md) walks a match end to end.
+
+```
+ client ── Turn{through, commands, acks}  (unreliable, repeated) ──▶ HOST closes a tick when every
+ client ◀── Frames{closed ticks, events}  (unreliable, repeated) ─── participant has declared it
+ client ── Hash{tick, root} ──▶ HOST judges by majority ── Probe{path} ──▶ the diverged peer
+ client ◀── Desync{tick, slot, entity, component, field, both values} ── HOST
+```
+
+| Piece | Behaviour | Case (`integration.networking_lockstep`) |
+|---|---|---|
+| Lobby | slots of a team each, names, ready, start; another build or content, a full lobby, a running match refused by name | `a lobby fills, readies and starts ...`, `a full lobby, another build and a running match refuse by name` |
+| In step | 2 and 4 peers at 150 ms with 5 % loss for a minute: one digest, equal to an offline run of the host's log; the match at its tick rate; every command run | `two peers ...`, `four peers at 150 ms with loss stay in step for a minute` |
+| The delay | follows a round trip that grows and shrinks; the issue tick never goes back | `the turn delay follows a round trip that grows and shrinks` |
+| Divergence | detected at the next exchange, narrowed to `body 5 / motion / x`; the host as the minority; the wire's descent equals `localise()`'s | `an injected divergence ...`, `when the host is the one that diverged ...`, `the descent over the wire names what localise() names` |
+| Drops | a silent peer stalls the others at most the deadline and a crossing; the AI seat; a rejoin that re-simulates; a host that leaves its clients every closed tick | `a silent peer ...`, `under the AI policy ...`, `a dropped player rejoins ...`, `a host that leaves ...` |
+| Pause | every peer stops at one tick and resumes | `a pause stops every peer at one tick and a resume goes on` |
+| Refusals | the host's filter; malformed messages counted and dropped whole — a turn declaring ticks past the horizon (twice the longest delay, the send intervals and a rejoin's lead), which would let one client fill the host's queue, and a hash for a tick that is no exchange, which could only evict real rounds | `the host's filter refuses ...`, `malformed messages are counted and change nothing` |
+
+**Turns and frames are unreliable.** On the reliable ordered channel the first version used, a
+lost datagram held every later turn until its retransmission, and a minute of match took 62.6 s on
+two peers and 64.8 s on four at 5 % loss. Each turn now repeats every command the host has not
+closed, and each frames message every tick and event the client has not acknowledged. The minute
+takes 60.1–60.4 s (`cy_net_lockstep_bench`, in the guide).
+
+`replay::LockstepSession::expel()` is what records a drop. The relay waits on the participant
+blocking the next tick and on no other, so it decides that participant's deadline alone.
 
 ## What is not here, said rather than implied
 

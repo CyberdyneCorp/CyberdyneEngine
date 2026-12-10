@@ -509,6 +509,29 @@ UNAVAILABLE unbound; `test_layout.cpp`: the 1.19 layouts; the table shape),
 `integration.game_backend_netplay` (`test_netplay_backend.cpp`: two ends through the table, and a
 refusal for another capsule); [the guide](../../docs/guides/online-play.md).
 
+## What ABI 1.20 adds, and why
+
+Online lockstep (`add-online-rts-lockstep`, issue #82). A lockstep game sends orders, not state,
+and up to 1.19 a Swift game had no way to know it was playing online, whose army was its own, or
+that the match had paused or diverged. Eight entries over `cy::abi::game::NetMatchBackend`,
+answered by `cy::game_backend::OnlineLockstep` (`src/game_backend/net_lockstep/`) over a
+`cy::net::LockstepMatch`. With a match bound, 1.8's `lockstep_order` is routed to the match
+(`LockstepAdapter::set_order_sink`): the order runs a turn delay later on every peer, and an order
+for another slot's unit is refused PERMISSION_DENIED.
+
+| Entries | Phases | Notes |
+|---|---|---|
+| `net_match_status` | N F U | `CyNetMatchStatus` (96 bytes): role, phase, end, flags (desync, narrowed, can start), local slot and team, slot count, the turn delay, the round trip, who paused, the tick rate, the tick and the frontier, the seed, bytes in and out, a command's mean and worst wait. UNAVAILABLE offline |
+| `net_match_slot` | N F U | `CyNetMatchSlot` (44 bytes): kind, team, flags (ready, connected, dropped, played by the host, local), round trip, name; OUT_OF_RANGE past the slots |
+| `net_match_set_ready`, `net_match_start`, `net_match_pause`, `net_match_leave` | N U | a person's requests; start is the host's (PERMISSION_DENIED on a client), UNAVAILABLE until every seat is ready |
+| `net_match_desync` | N F U | `CyNetDesyncReport` (136 bytes): the tick, the diverged slot and the one it was compared with, entity, component and field with their names, both hashes and both values, the probes; NOT_FOUND while the peers agree |
+| `net_match_unit_owner` | N F U | the slot that may order a lockstep unit; `CY_NET_NO_SLOT` for an unarmed one |
+
+Tests: `unit.abi` (`test_game_net_match.cpp`: UNAVAILABLE offline, the phase rule, `struct_size`
+both ways, every entry's routing; `test_layout.cpp`: the 1.20 layouts; the table shape),
+`integration.game_backend_net_lockstep` (the real backend over a running match). samples/13-rts-api
+plays online through it; [the guide](../../docs/guides/online-rts.md).
+
 ## Reload while the runtime is live
 
 `include/cy/abi/live_reload.h`, M5's task 1.1. `module.h` has the reload *sequence* and M4 proved

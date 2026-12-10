@@ -17,6 +17,7 @@
 #include "battle_host.h"
 #include "input_script.h"
 #include "letterbox.h"
+#include "online.h"
 #include "rts_host.h"
 
 #if defined(CY_RTS_API_MAP)
@@ -633,24 +634,36 @@ private:
         }
 #endif
         pump_audio();
-        const bool paced = options_.window && options_.input.empty();
+        const bool paced = options_.paced || (options_.window && options_.input.empty());
         const u64 due = paced ? pacer_.due() : 1U;
         if (due == 0U) {
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
             return cy::ok();
         }
+        const u64 ticks = host_.ticks();
         for (u64 index = 0; index < due && report_.ended[0] == '\0'; ++index) {
             if (cy::Status ran = host_frame(); !ran) {
                 return ran;
             }
             pacer_.ran();
         }
+        // Unpaced online, a frame that ran no tick waited on the network: give it the time.
+        if (!paced && options_.online != nullptr && host_.ticks() == ticks) {
+            std::this_thread::sleep_for(std::chrono::microseconds(500));
+        }
         return draw();
     }
 
     [[nodiscard]] cy::Status host_frame() noexcept {
         bool quit = false;
-        if (cy::Status played = hand_.play(report_.frames, host_, mapping(), quit); !played) {
+        // Online, a written hand keeps the match's time: its frames count from the frame the
+        // first tick ran on, so the lobby's wait does not move it — and a pause does, so a hand
+        // can resume what it paused.
+        if (options_.online != nullptr && match_frames_ == 0 && host_.ticks() > 0U) {
+            match_frames_ = 1;
+        }
+        const u64 clock = options_.online != nullptr ? match_frames_ : report_.frames;
+        if (cy::Status played = hand_.play(clock, host_, mapping(), quit); !played) {
             return played;
         }
         apply_resize(hand_.take_resize());
@@ -663,6 +676,7 @@ private:
             cy::Sdl3EventInjector::drain();
         }
         ++report_.frames;
+        match_frames_ += match_frames_ != 0 ? 1U : 0U;
         report_.ticks = host_.ticks();
         report_.ended = why_end(quit);
         return cy::ok();
@@ -687,6 +701,12 @@ private:
         }
         if (options_.frames != 0U && report_.frames >= options_.frames) {
             return "frames";
+        }
+        if (options_.ticks != 0U && host_.ticks() >= options_.ticks) {
+            return "ticks";
+        }
+        if (options_.online != nullptr && options_.online->ended()) {
+            return "match ended";
         }
         if (options_.frames == 0U && options_.replay != nullptr &&
             host_.ticks() >= options_.replay->ticks) {
@@ -728,6 +748,8 @@ private:
     cy::u32 restore_frames_ = 0;
     bool dirty_ = false;
     bool was_paused_ = false;
+    /// Online: frames since the match's first tick, plus one; zero before it.
+    u64 match_frames_ = 0;
     cy::Sdl3EventSystem events_;
     cy::Sdl3InputSource source_;
 #if defined(CY_RTS_API_MAP)

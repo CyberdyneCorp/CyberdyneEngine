@@ -1,7 +1,7 @@
 {
   "abi": {
     "major": 1,
-    "minor": 19,
+    "minor": 20,
     "patch": 0
   },
   "functions": [
@@ -1187,10 +1187,50 @@
         "index": 232,
         "name": "net_control",
         "type": "CyResult(*)(CyEngine, CyNetPlayer, const CyNetControl*)"
+      },
+      {
+        "index": 233,
+        "name": "net_match_status",
+        "type": "CyResult(*)(CyEngine, CyNetMatchStatus*)"
+      },
+      {
+        "index": 234,
+        "name": "net_match_slot",
+        "type": "CyResult(*)(CyEngine, uint32_t, CyNetMatchSlot*)"
+      },
+      {
+        "index": 235,
+        "name": "net_match_set_ready",
+        "type": "CyResult(*)(CyEngine, uint32_t)"
+      },
+      {
+        "index": 236,
+        "name": "net_match_start",
+        "type": "CyResult(*)(CyEngine)"
+      },
+      {
+        "index": 237,
+        "name": "net_match_pause",
+        "type": "CyResult(*)(CyEngine, uint32_t)"
+      },
+      {
+        "index": 238,
+        "name": "net_match_desync",
+        "type": "CyResult(*)(CyEngine, CyNetDesyncReport*)"
+      },
+      {
+        "index": 239,
+        "name": "net_match_unit_owner",
+        "type": "CyResult(*)(CyEngine, uint32_t, uint32_t*)"
+      },
+      {
+        "index": 240,
+        "name": "net_match_leave",
+        "type": "CyResult(*)(CyEngine)"
       }
     ],
     "name": "CyInterface",
-    "size": 1872
+    "size": 1936
   },
   "types": [
     {
@@ -7978,6 +8018,429 @@
       "size": 24
     },
     {
+      "kind": "enum",
+      "name": "CyNetMatchRole",
+      "values": [
+        {
+          "name": "CY_NET_MATCH_OFFLINE",
+          "value": 0
+        },
+        {
+          "name": "CY_NET_MATCH_HOST",
+          "value": 1
+        },
+        {
+          "name": "CY_NET_MATCH_CLIENT",
+          "value": 2
+        }
+      ]
+    },
+    {
+      "kind": "enum",
+      "name": "CyNetMatchPhase",
+      "values": [
+        {
+          "name": "CY_NET_MATCH_PHASE_IDLE",
+          "value": 0
+        },
+        {
+          "name": "CY_NET_MATCH_PHASE_CONNECTING",
+          "value": 1
+        },
+        {
+          "name": "CY_NET_MATCH_PHASE_LOBBY",
+          "value": 2
+        },
+        {
+          "name": "CY_NET_MATCH_PHASE_RUNNING",
+          "value": 3
+        },
+        {
+          "name": "CY_NET_MATCH_PHASE_PAUSED",
+          "value": 4
+        },
+        {
+          "name": "CY_NET_MATCH_PHASE_ENDED",
+          "value": 5
+        }
+      ]
+    },
+    {
+      "kind": "enum",
+      "name": "CyNetMatchEnd",
+      "values": [
+        {
+          "name": "CY_NET_END_NONE",
+          "value": 0
+        },
+        {
+          "name": "CY_NET_END_LEFT",
+          "value": 1
+        },
+        {
+          "name": "CY_NET_END_HOST_LOST",
+          "value": 2
+        },
+        {
+          "name": "CY_NET_END_FULL",
+          "value": 3
+        },
+        {
+          "name": "CY_NET_END_INCOMPATIBLE",
+          "value": 4
+        },
+        {
+          "name": "CY_NET_END_IN_PROGRESS",
+          "value": 5
+        },
+        {
+          "name": "CY_NET_END_DESYNC",
+          "value": 6
+        },
+        {
+          "name": "CY_NET_END_DROPPED",
+          "value": 7
+        },
+        {
+          "name": "CY_NET_END_PROTOCOL",
+          "value": 8
+        }
+      ]
+    },
+    {
+      "kind": "enum",
+      "name": "CyNetSlotKind",
+      "values": [
+        {
+          "name": "CY_NET_SLOT_OPEN",
+          "value": 0
+        },
+        {
+          "name": "CY_NET_SLOT_HUMAN",
+          "value": 1
+        },
+        {
+          "name": "CY_NET_SLOT_AI",
+          "value": 2
+        },
+        {
+          "name": "CY_NET_SLOT_CLOSED",
+          "value": 3
+        }
+      ]
+    },
+    {
+      "alignment": 8,
+      "kind": "struct",
+      "members": [
+        {
+          "alignment": 4,
+          "name": "struct_size",
+          "offset": 0,
+          "size": 4,
+          "type": "uint32_t"
+        },
+        {
+          "alignment": 4,
+          "name": "role",
+          "offset": 4,
+          "size": 4,
+          "type": "uint32_t"
+        },
+        {
+          "alignment": 4,
+          "name": "phase",
+          "offset": 8,
+          "size": 4,
+          "type": "uint32_t"
+        },
+        {
+          "alignment": 4,
+          "name": "end",
+          "offset": 12,
+          "size": 4,
+          "type": "uint32_t"
+        },
+        {
+          "alignment": 4,
+          "name": "flags",
+          "offset": 16,
+          "size": 4,
+          "type": "uint32_t"
+        },
+        {
+          "alignment": 4,
+          "name": "local_slot",
+          "offset": 20,
+          "size": 4,
+          "type": "uint32_t"
+        },
+        {
+          "alignment": 4,
+          "name": "local_team",
+          "offset": 24,
+          "size": 4,
+          "type": "uint32_t"
+        },
+        {
+          "alignment": 4,
+          "name": "slot_count",
+          "offset": 28,
+          "size": 4,
+          "type": "uint32_t"
+        },
+        {
+          "alignment": 4,
+          "name": "input_delay_ticks",
+          "offset": 32,
+          "size": 4,
+          "type": "uint32_t"
+        },
+        {
+          "alignment": 4,
+          "name": "round_trip_ms",
+          "offset": 36,
+          "size": 4,
+          "type": "uint32_t"
+        },
+        {
+          "alignment": 4,
+          "name": "paused_by",
+          "offset": 40,
+          "size": 4,
+          "type": "uint32_t"
+        },
+        {
+          "alignment": 4,
+          "name": "tick_rate",
+          "offset": 44,
+          "size": 4,
+          "type": "uint32_t"
+        },
+        {
+          "alignment": 8,
+          "name": "tick",
+          "offset": 48,
+          "size": 8,
+          "type": "uint64_t"
+        },
+        {
+          "alignment": 8,
+          "name": "frontier",
+          "offset": 56,
+          "size": 8,
+          "type": "uint64_t"
+        },
+        {
+          "alignment": 8,
+          "name": "seed",
+          "offset": 64,
+          "size": 8,
+          "type": "uint64_t"
+        },
+        {
+          "alignment": 8,
+          "name": "bytes_in",
+          "offset": 72,
+          "size": 8,
+          "type": "uint64_t"
+        },
+        {
+          "alignment": 8,
+          "name": "bytes_out",
+          "offset": 80,
+          "size": 8,
+          "type": "uint64_t"
+        },
+        {
+          "alignment": 4,
+          "name": "mean_latency_ms",
+          "offset": 88,
+          "size": 4,
+          "type": "float"
+        },
+        {
+          "alignment": 4,
+          "name": "worst_latency_ms",
+          "offset": 92,
+          "size": 4,
+          "type": "float"
+        }
+      ],
+      "name": "CyNetMatchStatus",
+      "size": 96
+    },
+    {
+      "alignment": 4,
+      "kind": "struct",
+      "members": [
+        {
+          "alignment": 4,
+          "name": "struct_size",
+          "offset": 0,
+          "size": 4,
+          "type": "uint32_t"
+        },
+        {
+          "alignment": 4,
+          "name": "kind",
+          "offset": 4,
+          "size": 4,
+          "type": "uint32_t"
+        },
+        {
+          "alignment": 4,
+          "name": "team",
+          "offset": 8,
+          "size": 4,
+          "type": "uint32_t"
+        },
+        {
+          "alignment": 4,
+          "name": "flags",
+          "offset": 12,
+          "size": 4,
+          "type": "uint32_t"
+        },
+        {
+          "alignment": 4,
+          "name": "round_trip_ms",
+          "offset": 16,
+          "size": 4,
+          "type": "uint32_t"
+        },
+        {
+          "alignment": 1,
+          "name": "name",
+          "offset": 20,
+          "size": 24,
+          "type": "char[24]"
+        }
+      ],
+      "name": "CyNetMatchSlot",
+      "size": 44
+    },
+    {
+      "alignment": 8,
+      "kind": "struct",
+      "members": [
+        {
+          "alignment": 4,
+          "name": "struct_size",
+          "offset": 0,
+          "size": 4,
+          "type": "uint32_t"
+        },
+        {
+          "alignment": 4,
+          "name": "flags",
+          "offset": 4,
+          "size": 4,
+          "type": "uint32_t"
+        },
+        {
+          "alignment": 4,
+          "name": "slot",
+          "offset": 8,
+          "size": 4,
+          "type": "uint32_t"
+        },
+        {
+          "alignment": 4,
+          "name": "against",
+          "offset": 12,
+          "size": 4,
+          "type": "uint32_t"
+        },
+        {
+          "alignment": 8,
+          "name": "tick",
+          "offset": 16,
+          "size": 8,
+          "type": "uint64_t"
+        },
+        {
+          "alignment": 8,
+          "name": "entity",
+          "offset": 24,
+          "size": 8,
+          "type": "uint64_t"
+        },
+        {
+          "alignment": 8,
+          "name": "component",
+          "offset": 32,
+          "size": 8,
+          "type": "uint64_t"
+        },
+        {
+          "alignment": 8,
+          "name": "field",
+          "offset": 40,
+          "size": 8,
+          "type": "uint64_t"
+        },
+        {
+          "alignment": 8,
+          "name": "diverged_value",
+          "offset": 48,
+          "size": 8,
+          "type": "int64_t"
+        },
+        {
+          "alignment": 8,
+          "name": "agreed_value",
+          "offset": 56,
+          "size": 8,
+          "type": "int64_t"
+        },
+        {
+          "alignment": 8,
+          "name": "diverged_hash",
+          "offset": 64,
+          "size": 8,
+          "type": "uint64_t"
+        },
+        {
+          "alignment": 8,
+          "name": "agreed_hash",
+          "offset": 72,
+          "size": 8,
+          "type": "uint64_t"
+        },
+        {
+          "alignment": 4,
+          "name": "probes",
+          "offset": 80,
+          "size": 4,
+          "type": "uint32_t"
+        },
+        {
+          "alignment": 4,
+          "name": "reserved",
+          "offset": 84,
+          "size": 4,
+          "type": "uint32_t"
+        },
+        {
+          "alignment": 1,
+          "name": "component_name",
+          "offset": 88,
+          "size": 24,
+          "type": "char[24]"
+        },
+        {
+          "alignment": 1,
+          "name": "field_name",
+          "offset": 112,
+          "size": 24,
+          "type": "char[24]"
+        }
+      ],
+      "name": "CyNetDesyncReport",
+      "size": 136
+    },
+    {
       "alignment": 4,
       "kind": "struct",
       "members": [
@@ -9647,10 +10110,66 @@
           "offset": 1864,
           "size": 8,
           "type": "CyResult(*)(CyEngine, CyNetPlayer, const CyNetControl*)"
+        },
+        {
+          "alignment": 8,
+          "name": "net_match_status",
+          "offset": 1872,
+          "size": 8,
+          "type": "CyResult(*)(CyEngine, CyNetMatchStatus*)"
+        },
+        {
+          "alignment": 8,
+          "name": "net_match_slot",
+          "offset": 1880,
+          "size": 8,
+          "type": "CyResult(*)(CyEngine, uint32_t, CyNetMatchSlot*)"
+        },
+        {
+          "alignment": 8,
+          "name": "net_match_set_ready",
+          "offset": 1888,
+          "size": 8,
+          "type": "CyResult(*)(CyEngine, uint32_t)"
+        },
+        {
+          "alignment": 8,
+          "name": "net_match_start",
+          "offset": 1896,
+          "size": 8,
+          "type": "CyResult(*)(CyEngine)"
+        },
+        {
+          "alignment": 8,
+          "name": "net_match_pause",
+          "offset": 1904,
+          "size": 8,
+          "type": "CyResult(*)(CyEngine, uint32_t)"
+        },
+        {
+          "alignment": 8,
+          "name": "net_match_desync",
+          "offset": 1912,
+          "size": 8,
+          "type": "CyResult(*)(CyEngine, CyNetDesyncReport*)"
+        },
+        {
+          "alignment": 8,
+          "name": "net_match_unit_owner",
+          "offset": 1920,
+          "size": 8,
+          "type": "CyResult(*)(CyEngine, uint32_t, uint32_t*)"
+        },
+        {
+          "alignment": 8,
+          "name": "net_match_leave",
+          "offset": 1928,
+          "size": 8,
+          "type": "CyResult(*)(CyEngine)"
         }
       ],
       "name": "CyInterface",
-      "size": 1872
+      "size": 1936
     },
     {
       "kind": "enum",

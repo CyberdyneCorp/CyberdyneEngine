@@ -173,6 +173,7 @@ cy_add_module(
         host/replay.cpp
         host/input_script.cpp
         host/play.cpp
+        host/online.cpp
     PRIVATE_DEFINITIONS
         "CY_RTS_API_MODULE_LIBRARY=\"${CY_RTS_API_MODULE_LIBRARY}\""
         "CY_RTS_API_MODULE_MANIFEST=\"${CY_RTS_API_MODULE_MANIFEST}\""
@@ -209,6 +210,14 @@ cy_add_module(
         # `--play`'s output device, its buses and the player's settings, shared with samples/play.
         cy::sample-play-settings)
 add_dependencies(cy_sample_rts-api cy_sample_rts-api_game)
+
+# `--host` and `--join` (issue #82, online lockstep): the skirmish played online, over the secure
+# transport, with the lockstep match. Without cy::networking (`-D CY_NETWORKING=OFF`) the host plays
+# offline only and refuses the two flags by name.
+if(TARGET cy::game-backend-net-lockstep)
+    target_link_libraries(cy_sample_rts-api PRIVATE cy::game-backend-net-lockstep)
+    target_compile_definitions(cy_sample_rts-api PRIVATE CY_RTS_API_ONLINE=1)
+endif()
 
 # ABI 1.16's battle looks like one only with the VFX runtime: its five effects are authored as the
 # first-person sample's are, with src/vfx/tests/effects.h's `StageBuilder`. Without CY_VFX the
@@ -293,6 +302,23 @@ if(CY_BUILD_TESTS)
                                PRIVATE "${CMAKE_SOURCE_DIR}/tests/smoke"
                                        "${CMAKE_CURRENT_SOURCE_DIR}/host")
     add_dependencies(cy_test_integration_rts_api_play cy_sample_rts-api)
+
+    # integration.rts_api_online: the skirmish online, a host and a joiner as two processes over
+    # the loopback, each with its own written hand (issue #82). Only where the host plays online.
+    if(TARGET cy::game-backend-net-lockstep)
+        cy_add_test(
+            NAME rts_api_online
+            KIND integration
+            SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_rts_api_online.cpp"
+            DEPENDENCIES cy::core-base
+            DEFINITIONS
+                CY_SAMPLE_RTS_API="$<TARGET_FILE:cy_sample_rts-api>"
+                CY_RTS_API_PLAY_DIR="${CMAKE_CURRENT_SOURCE_DIR}/play"
+                CY_TEST_BINARY_DIR="${CMAKE_CURRENT_BINARY_DIR}")
+        target_include_directories(cy_test_integration_rts_api_online
+                                   PRIVATE "${CMAKE_SOURCE_DIR}/tests/smoke")
+        add_dependencies(cy_test_integration_rts_api_online cy_sample_rts-api)
+    endif()
 
     # render.rts_api_hud: the Swift HUD against samples/13-rts-selection's C++ HUD, on a device.
     # It loads the game module into the test process and draws over the pipeline suites' one scene,

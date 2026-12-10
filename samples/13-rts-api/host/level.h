@@ -64,6 +64,9 @@ inline constexpr const char* kSkirmishPauseAction = "skirmish.pause";
 inline constexpr const char* kSkirmishAttackAction = "skirmish.attack";
 inline constexpr const char* kSkirmishStopAction = "skirmish.stop";
 inline constexpr const char* kSkirmishArmyAction = "skirmish.army";
+/// Online (`--host`, `--join`): the lobby's ready flag and the host's start.
+inline constexpr const char* kSkirmishReadyAction = "skirmish.ready";
+inline constexpr const char* kSkirmishStartAction = "skirmish.start";
 inline constexpr cy::u32 kSkirmishGroups = 9;
 
 /// Declare the two actions — and with `skirmish` the skirmish's keys besides — and register and

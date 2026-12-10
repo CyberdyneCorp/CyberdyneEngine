@@ -102,6 +102,11 @@ ENUM_SPECS = {
     "CyInputRebindStatus": ("InputRebindStatus", "CY_INPUT_REBIND_", "u32"),
     "CyVideoQuality": ("VideoQuality", "CY_VIDEO_QUALITY_", "u32"),
     "CyVideoUpscale": ("VideoUpscale", "CY_VIDEO_UPSCALE_", "u32"),
+    # ABI 1.20, online lockstep.
+    "CyNetMatchRole": ("NetMatchRole", "CY_NET_MATCH_", "u32"),
+    "CyNetMatchPhase": ("NetMatchPhase", "CY_NET_MATCH_PHASE_", "u32"),
+    "CyNetMatchEnd": ("NetMatchEnd", "CY_NET_END_", "u32"),
+    "CyNetSlotKind": ("NetSlotKind", "CY_NET_SLOT_", "u32"),
 }
 
 # What each `CyResult` means to a caller who has to act on it. `native-abi` requires a failure to be

@@ -11,12 +11,15 @@
 //       --replay <file>            watch a recorded session: its orders, not yours or the AI's
 //       --input <file>             a written hand instead of yours (input_script.h)
 //       --frames <n>               end after this many frames
+//       --ticks <n>                end once the session has run this many ticks
+//       --paced                    sixty frames a second even with a written hand (a capture)
 //       --headless                 no window and no device: SDL's events alone (the tests)
 //       --settings <file>          the player's settings (samples/play/player_settings.h); a
 //                                  person's --play keeps them in the user's configuration directory
 //       --audio <device|simulated|off>  the output device (samples/play/play_audio.h); a person's
 //                                  --play sounds on the platform's, a headless or scripted one on
 //                                  none
+//       --host, --join <address>   online (online.h): the match paces the frames instead
 //
 // WHAT THIS FILE IS, AND WHAT IT IS NOT. It is the loop a desktop game has: the platform's window
 // and its events (`Sdl3DisplayServer`), the platform's keyboard and mouse feeding the engine's
@@ -52,6 +55,7 @@
 namespace sample::rts {
 
 class RtsHost;
+class OnlinePlay;
 
 namespace map {
 struct MapContent;
@@ -76,6 +80,14 @@ struct PlayOptions {
     /// The player's settings file: the volumes and the rebindings, read at the start and written
     /// when the game resumes after a change and when the session ends. Null keeps nothing.
     const char* settings = nullptr;
+    /// End once the session has run this many ticks; zero never.
+    cy::u64 ticks = 0;
+    /// Sixty frames a second whatever drives the hand: a written hand's capture in real time.
+    bool paced = false;
+    /// Online: the match, which ends the session when it ends. A written hand's frames then count
+    /// from the frame the match's first tick ran on, so a script means the same moment however
+    /// long the lobby took. Borrowed.
+    const OnlinePlay* online = nullptr;
 #if defined(CY_RTS_API_MAP)
     /// The frame: its extent is the window's first size. The map it is drawn on.
     MapRenderOptions render;

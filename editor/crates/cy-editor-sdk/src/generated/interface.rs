@@ -5881,4 +5881,198 @@ impl Interface {
             None => Err(CallError::UnknownStatus(raw)),
         }
     }
+
+    /// Where the online match is: role, phase, slot, delay, traffic.
+    ///
+    /// # Safety
+    ///
+    /// The handles and pointers are the ABI's, and the ABI's rules apply unchanged: a handle must be
+    /// live, a pointer must point at what its type says for the duration of the call, and a
+    /// `CyBorrow` must be re-validated against the world's epoch before it is read. The safe API in
+    /// the crate root is what discharges these; nothing outside the SDK calls this directly.
+    pub unsafe fn net_match_status(
+        &self,
+        engine: ffi::CyEngine,
+        into: *mut ffi::CyNetMatchStatus,
+    ) -> Result<(), CallError> {
+        let entry = self
+            .table()
+            .net_match_status
+            .ok_or(CallError::Missing("net_match_status"))?;
+        let raw = unsafe { entry(engine, into) };
+        match Status::from_raw(raw) {
+            Some(Status::Ok) => Ok(()),
+            Some(status) => Err(CallError::Failed(status)),
+            None => Err(CallError::UnknownStatus(raw)),
+        }
+    }
+
+    /// One slot of the match: kind, team, flags and name.
+    ///
+    /// # Safety
+    ///
+    /// The handles and pointers are the ABI's, and the ABI's rules apply unchanged: a handle must be
+    /// live, a pointer must point at what its type says for the duration of the call, and a
+    /// `CyBorrow` must be re-validated against the world's epoch before it is read. The safe API in
+    /// the crate root is what discharges these; nothing outside the SDK calls this directly.
+    pub unsafe fn net_match_slot(
+        &self,
+        engine: ffi::CyEngine,
+        index: u32,
+        into: *mut ffi::CyNetMatchSlot,
+    ) -> Result<(), CallError> {
+        let entry = self
+            .table()
+            .net_match_slot
+            .ok_or(CallError::Missing("net_match_slot"))?;
+        let raw = unsafe { entry(engine, index, into) };
+        match Status::from_raw(raw) {
+            Some(Status::Ok) => Ok(()),
+            Some(status) => Err(CallError::Failed(status)),
+            None => Err(CallError::UnknownStatus(raw)),
+        }
+    }
+
+    /// This side's ready flag in the lobby.
+    ///
+    /// # Safety
+    ///
+    /// The handles and pointers are the ABI's, and the ABI's rules apply unchanged: a handle must be
+    /// live, a pointer must point at what its type says for the duration of the call, and a
+    /// `CyBorrow` must be re-validated against the world's epoch before it is read. The safe API in
+    /// the crate root is what discharges these; nothing outside the SDK calls this directly.
+    pub unsafe fn net_match_set_ready(
+        &self,
+        engine: ffi::CyEngine,
+        ready: u32,
+    ) -> Result<(), CallError> {
+        let entry = self
+            .table()
+            .net_match_set_ready
+            .ok_or(CallError::Missing("net_match_set_ready"))?;
+        let raw = unsafe { entry(engine, ready) };
+        match Status::from_raw(raw) {
+            Some(Status::Ok) => Ok(()),
+            Some(status) => Err(CallError::Failed(status)),
+            None => Err(CallError::UnknownStatus(raw)),
+        }
+    }
+
+    /// The host starts the match.
+    ///
+    /// # Safety
+    ///
+    /// The handles and pointers are the ABI's, and the ABI's rules apply unchanged: a handle must be
+    /// live, a pointer must point at what its type says for the duration of the call, and a
+    /// `CyBorrow` must be re-validated against the world's epoch before it is read. The safe API in
+    /// the crate root is what discharges these; nothing outside the SDK calls this directly.
+    pub unsafe fn net_match_start(&self, engine: ffi::CyEngine) -> Result<(), CallError> {
+        let entry = self
+            .table()
+            .net_match_start
+            .ok_or(CallError::Missing("net_match_start"))?;
+        let raw = unsafe { entry(engine) };
+        match Status::from_raw(raw) {
+            Some(Status::Ok) => Ok(()),
+            Some(status) => Err(CallError::Failed(status)),
+            None => Err(CallError::UnknownStatus(raw)),
+        }
+    }
+
+    /// Ask the host to pause or resume the match.
+    ///
+    /// # Safety
+    ///
+    /// The handles and pointers are the ABI's, and the ABI's rules apply unchanged: a handle must be
+    /// live, a pointer must point at what its type says for the duration of the call, and a
+    /// `CyBorrow` must be re-validated against the world's epoch before it is read. The safe API in
+    /// the crate root is what discharges these; nothing outside the SDK calls this directly.
+    pub unsafe fn net_match_pause(
+        &self,
+        engine: ffi::CyEngine,
+        paused: u32,
+    ) -> Result<(), CallError> {
+        let entry = self
+            .table()
+            .net_match_pause
+            .ok_or(CallError::Missing("net_match_pause"))?;
+        let raw = unsafe { entry(engine, paused) };
+        match Status::from_raw(raw) {
+            Some(Status::Ok) => Ok(()),
+            Some(status) => Err(CallError::Failed(status)),
+            None => Err(CallError::UnknownStatus(raw)),
+        }
+    }
+
+    /// The divergence report, narrowed to a field.
+    ///
+    /// # Safety
+    ///
+    /// The handles and pointers are the ABI's, and the ABI's rules apply unchanged: a handle must be
+    /// live, a pointer must point at what its type says for the duration of the call, and a
+    /// `CyBorrow` must be re-validated against the world's epoch before it is read. The safe API in
+    /// the crate root is what discharges these; nothing outside the SDK calls this directly.
+    pub unsafe fn net_match_desync(
+        &self,
+        engine: ffi::CyEngine,
+        into: *mut ffi::CyNetDesyncReport,
+    ) -> Result<(), CallError> {
+        let entry = self
+            .table()
+            .net_match_desync
+            .ok_or(CallError::Missing("net_match_desync"))?;
+        let raw = unsafe { entry(engine, into) };
+        match Status::from_raw(raw) {
+            Some(Status::Ok) => Ok(()),
+            Some(status) => Err(CallError::Failed(status)),
+            None => Err(CallError::UnknownStatus(raw)),
+        }
+    }
+
+    /// The slot that may order a lockstep unit.
+    ///
+    /// # Safety
+    ///
+    /// The handles and pointers are the ABI's, and the ABI's rules apply unchanged: a handle must be
+    /// live, a pointer must point at what its type says for the duration of the call, and a
+    /// `CyBorrow` must be re-validated against the world's epoch before it is read. The safe API in
+    /// the crate root is what discharges these; nothing outside the SDK calls this directly.
+    pub unsafe fn net_match_unit_owner(
+        &self,
+        engine: ffi::CyEngine,
+        unit: u32,
+        into: *mut u32,
+    ) -> Result<(), CallError> {
+        let entry = self
+            .table()
+            .net_match_unit_owner
+            .ok_or(CallError::Missing("net_match_unit_owner"))?;
+        let raw = unsafe { entry(engine, unit, into) };
+        match Status::from_raw(raw) {
+            Some(Status::Ok) => Ok(()),
+            Some(status) => Err(CallError::Failed(status)),
+            None => Err(CallError::UnknownStatus(raw)),
+        }
+    }
+
+    /// Leave the match.
+    ///
+    /// # Safety
+    ///
+    /// The handles and pointers are the ABI's, and the ABI's rules apply unchanged: a handle must be
+    /// live, a pointer must point at what its type says for the duration of the call, and a
+    /// `CyBorrow` must be re-validated against the world's epoch before it is read. The safe API in
+    /// the crate root is what discharges these; nothing outside the SDK calls this directly.
+    pub unsafe fn net_match_leave(&self, engine: ffi::CyEngine) -> Result<(), CallError> {
+        let entry = self
+            .table()
+            .net_match_leave
+            .ok_or(CallError::Missing("net_match_leave"))?;
+        let raw = unsafe { entry(engine) };
+        match Status::from_raw(raw) {
+            Some(Status::Ok) => Ok(()),
+            Some(status) => Err(CallError::Failed(status)),
+            None => Err(CallError::UnknownStatus(raw)),
+        }
+    }
 }
