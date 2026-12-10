@@ -1,9 +1,11 @@
 #include <cy/rendering/gi/distance_field.h>
 
+#include <cy/core/jobs/parallel.h>
 #include <cy/core/math/scalar.h>
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 #include <numbers>
 #include <utility>
 
@@ -17,6 +19,13 @@ namespace {
         return static_cast<u64>(static_cast<u32>(value + (1 << 20)) & 0x1FFFFFU);
     };
     return (fold(x) << 42U) | (fold(y) << 21U) | fold(z);
+}
+
+/// The asset's bounds a grid spacing wider: where a point is answered by the grid's distances.
+[[nodiscard]] Aabb answered_bounds(const Aabb& bounds, u32 dimension) noexcept {
+    const Vec3 size = bounds.size();
+    const f32 spacing = std::max({size.x, size.y, size.z}) / static_cast<f32>(dimension - 1);
+    return bounds.expanded(spacing);
 }
 
 [[nodiscard]] i32 floor_div(f32 value, f32 divisor) noexcept {
@@ -219,6 +228,7 @@ Status DistanceField::place(u64 id, const AssetDistanceField& field,
     placement.inverse = inverse.value();
     placement.dimension = field.dimension;
     placement.local_bounds = field.bounds;
+    placement.grid_bounds = answered_bounds(field.bounds, field.dimension);
     placement.world_bounds = transformed(field.bounds, transform);
     placement.distances.clear();
     if (Status appended = placement.distances.append(field.distances); !appended) {
@@ -314,9 +324,7 @@ f32 DistanceField::sample_placement(const Placement& placement, Vec3 point) noex
     {
         const Vec3 local = transform_point(placement.inverse, point);
         const Vec3 size = placement.local_bounds.size();
-        const f32 spacing =
-            std::max({size.x, size.y, size.z}) / static_cast<f32>(placement.dimension - 1);
-        if (!placement.local_bounds.expanded(spacing).contains(local)) {
+        if (!placement.grid_bounds.contains(local)) {
             // Outside the asset's own grid. The bound used here is
             //
             //     d(p) >= dist(p, bbox) + min over the grid boundary of d
@@ -374,39 +382,48 @@ namespace {
 
 /// The box the brick from `origin`, `extent` metres a side, covers in a placement's own space: its
 /// corners through the inverse transform, a millimetre wider for the rounding of each sample's.
+/// The corners are the near one and the three edges' sums, so the box is the near corner moved by
+/// each edge's negative parts to its low side and its positive parts to its high one.
 [[nodiscard]] Aabb local_box(const Mat4& inverse, Vec3 origin, f32 extent) noexcept {
-    Aabb box =
-        Aabb::from_min_max(transform_point(inverse, origin), transform_point(inverse, origin));
-    for (u32 corner = 1; corner < 8; ++corner) {
-        const Vec3 at =
-            origin + Vec3{(corner & 1U) != 0U ? extent : 0.0F, (corner & 2U) != 0U ? extent : 0.0F,
-                          (corner & 4U) != 0U ? extent : 0.0F};
-        const Vec3 local = transform_point(inverse, at);
-        box = Aabb::from_min_max(cwise_min(box.min, local), cwise_max(box.max, local));
+    const Vec3 near = transform_point(inverse, origin);
+    Vec3 low = near;
+    Vec3 high = near;
+    const Vec3 zero{0.0F, 0.0F, 0.0F};
+    for (const Vec3 edge : {transform_direction(inverse, Vec3{extent, 0.0F, 0.0F}),
+                            transform_direction(inverse, Vec3{0.0F, extent, 0.0F}),
+                            transform_direction(inverse, Vec3{0.0F, 0.0F, extent})}) {
+        low = low + cwise_min(edge, zero);
+        high = high + cwise_max(edge, zero);
     }
-    return box.expanded(1.0e-3F);
+    return Aabb::from_min_max(low, high).expanded(1.0e-3F);
+}
+
+/// The least and the largest of a brick's samples so far.
+struct SampleRange {
+    f32 least = 0.0F;
+    f32 largest = 0.0F;
+};
+
+[[nodiscard]] SampleRange sample_range(const f32* voxels) noexcept {
+    const auto [least, largest] = std::minmax_element(voxels, voxels + kBrickSamples);
+    return SampleRange{*least, *largest};
 }
 
 }  // namespace
 
-bool DistanceField::brick_reaches(const Placement& placement, Vec3 origin, f32 extent) noexcept {
+bool DistanceField::brick_reaches(const Placement& placement, const Aabb& box) noexcept {
     // The test `sample_placement` makes for one point, made for the brick's whole box: whether any
     // sample can fall inside the asset's grid and be answered by its distances.
-    const Vec3 size = placement.local_bounds.size();
-    const f32 spacing =
-        std::max({size.x, size.y, size.z}) / static_cast<f32>(placement.dimension - 1);
-    const Aabb grid = placement.local_bounds.expanded(spacing);
-    const Aabb box = local_box(placement.inverse, origin, extent);
+    const Aabb& grid = placement.grid_bounds;
     return box.min.x <= grid.max.x && box.max.x >= grid.min.x && box.min.y <= grid.max.y &&
            box.max.y >= grid.min.y && box.min.z <= grid.max.z && box.max.z >= grid.min.z;
 }
 
-f32 DistanceField::brick_lower_bound(const Placement& placement, Vec3 origin, f32 extent) noexcept {
+f32 DistanceField::brick_lower_bound(const Placement& placement, const Aabb& box) noexcept {
     // Every sample of a brick that does not reach the grid answers `distance(closest, local) +
     // boundary_min` (`sample_placement`), and its local point lies in `local_box`, so that is no
     // less than the distance between the two boxes plus the same term. Lowered by a part in a
     // thousand and a tenth of a millimetre for the rounding the per-sample arithmetic does.
-    const Aabb box = local_box(placement.inverse, origin, extent);
     const Aabb& bounds = placement.local_bounds;
     const Vec3 gap{std::max({bounds.min.x - box.max.x, box.min.x - bounds.max.x, 0.0F}),
                    std::max({bounds.min.y - box.max.y, box.min.y - bounds.max.y, 0.0F}),
@@ -415,23 +432,31 @@ f32 DistanceField::brick_lower_bound(const Placement& placement, Vec3 origin, f3
     return (bound * 0.999F) - 1.0e-4F;
 }
 
-Status DistanceField::solve_brick(Level& level, i32 bx, i32 by, i32 bz, Brick& brick) noexcept {
-    f32 voxels[kBrickSamples];
-    const Vec3 origin{static_cast<f32>(bx) * level.brick_size,
-                      static_cast<f32>(by) * level.brick_size,
-                      static_cast<f32>(bz) * level.brick_size};
+u32 DistanceField::solve_voxels(const Level& level, const PendingBrick& at, f32* voxels,
+                                Array<FarPlacement>& far) const noexcept {
+    const Vec3 origin{static_cast<f32>(at.brick[0]) * level.brick_size,
+                      static_cast<f32>(at.brick[1]) * level.brick_size,
+                      static_cast<f32>(at.brick[2]) * level.brick_size};
     // THE PLACEMENTS THAT CAN ANSWER. A brick's value at a sample is the least of every placement's
     // there, and most placements are far from most bricks. One whose grid the brick cannot reach
     // answers every sample with its outside bound, never below the bound for the box of the
-    // brick's corners in its own space; once the near placements are sampled, a far one whose bound
-    // is not below the brick's largest value so far cannot lower any sample, and is not sampled.
-    // The least of the rest is the least of all of them: the same values, from fewer evaluations.
+    // brick's corners in its own space. So the near placements are sampled, and then the far ones
+    // NEAREST FIRST: once a far one's bound is not below the brick's largest value so far, neither
+    // it nor any after it can lower a sample; and once its bound and every sample are beyond the
+    // sparsity threshold below, the brick is empty whatever the rest answer. The least of what was
+    // sampled is the least of all of them: the same values, from fewer evaluations.
+    //
+    // Until December 2026 the far ones were compared, in the order they were made, against a
+    // largest value folded with max from the empty brick's 1e6. It never came down, so every far
+    // placement was sampled: a camera stepping over a brick boundary re-solved a slab of the window
+    // from forty-four of fifty-three placements a brick, and the third-person game's frame took 10
+    // to 25 ms more (render_gi_pipeline's slab case is the regression).
     const f32 extent = level.voxel_size * static_cast<f32>(kBrickSampleEdge - 1U);
-    Array<u32> far;
-    for (f32& value : voxels) {
-        value = 1.0e6F;
-    }
+    const f32 empty_beyond = empty_threshold(level);
+    std::fill(voxels, voxels + kBrickSamples, 1.0e6F);
+    u32 sampled = 0;
     const auto sample_into = [&](const Placement& placement) {
+        sampled += 1;
         for (u32 z = 0; z < kBrickSampleEdge; ++z) {
             for (u32 y = 0; y < kBrickSampleEdge; ++y) {
                 for (u32 x = 0; x < kBrickSampleEdge; ++x) {
@@ -444,44 +469,53 @@ Status DistanceField::solve_brick(Level& level, i32 bx, i32 by, i32 bz, Brick& b
             }
         }
     };
+    far.clear();
     for (u32 index = 0; index < placements_.size(); ++index) {
         const Placement& placement = placements_[index];
         if (!placement.live) {
             continue;
         }
-        if (!settings_.cull_far_placements || brick_reaches(placement, origin, extent)) {
+        const Aabb box = local_box(placement.inverse, origin, extent);
+        if (!settings_.cull_far_placements || brick_reaches(placement, box)) {
             sample_into(placement);
         } else {
-            (void)far.push_back(index);
+            (void)far.push_back(FarPlacement{brick_lower_bound(placement, box), index});
         }
     }
-    f32 largest = -1.0e6F;
-    for (const f32 value : voxels) {
-        largest = std::max(largest, value);
-    }
-    for (const u32 index : far) {
-        const Placement& placement = placements_[index];
-        if (brick_lower_bound(placement, origin, extent) < largest) {
-            sample_into(placement);
-            for (const f32 value : voxels) {
-                largest = std::max(largest, value);
-            }
+    // A heap rather than a sort: the loop usually stops at the first or second, so taking them
+    // nearest first one at a time is all the ordering it needs. Ties go to the earlier placement.
+    const auto later = [](const FarPlacement& a, const FarPlacement& b) {
+        return a.bound > b.bound || (a.bound == b.bound && a.index > b.index);
+    };
+    std::ranges::make_heap(far.begin(), far.end(), later);
+    SampleRange range = sample_range(voxels);
+    for (FarPlacement* end = far.end(); end != far.begin(); --end) {
+        std::ranges::pop_heap(far.begin(), end, later);
+        const FarPlacement& candidate = *(end - 1);
+        const bool empty_anyway = candidate.bound >= empty_beyond && range.least >= empty_beyond;
+        if (candidate.bound >= range.largest || empty_anyway) {
+            break;
         }
+        sample_into(placements_[candidate.index]);
+        range = sample_range(voxels);
     }
-    f32 nearest = 1.0e6F;
-    for (const f32 value : voxels) {
-        nearest = std::min(nearest, value);
-    }
+    return sampled;
+}
 
+f32 DistanceField::empty_threshold(const Level& level) noexcept {
     // The sparsity rule, with the margin the far value's conservatism depends on: a brick every
     // one of whose samples is beyond a brick diagonal plus a voxel carries no information a
     // constant could not, and is not stored.
-    if (nearest >= (level.brick_size * std::numbers::sqrt3_v<f32>)+level.voxel_size) {
+    return (level.brick_size * std::numbers::sqrt3_v<f32>)+level.voxel_size;
+}
+
+Status DistanceField::store_brick(const Level& level, const f32* voxels, Brick& brick) noexcept {
+    const f32* const end = voxels + kBrickSamples;
+    if (*std::min_element(voxels, end) >= empty_threshold(level)) {
         free_brick(brick);
         brick.stale = false;
         return ok();
     }
-
     if (brick.empty || brick.slot == kEmptySlot) {
         if (!free_bricks_.empty()) {
             brick.slot = free_bricks_.back();
@@ -555,37 +589,83 @@ void DistanceField::retire_departed(Level& level, i32 half, ScrollReport& report
     }
 }
 
-/// Solve one brick of the window, or reuse it. The reuse is the scroll.
-void DistanceField::visit_brick(Level& level, i32 bx, i32 by, i32 bz,
-                                ScrollReport& report) noexcept {
-    const u64 key = brick_key(bx, by, bz);
-    Brick* existing = level.bricks.find(key);
-    if (existing != nullptr && !existing->stale) {
-        // Already solved and still valid. A rebuild would have re-solved it.
-        report.bricks_reused += 1;
-        if (existing->empty) {
-            report.bricks_empty += 1;
+/// The bricks of level `index`'s window that must be solved, missing or stale, added to
+/// `pending_`. The rest are reused — the reuse is the scroll — and counted.
+void DistanceField::gather_pending(u32 index, i32 half, ScrollReport& report) noexcept {
+    const Level& level = levels_[index];
+    for (i32 z = 0; z < half * 2; ++z) {
+        for (i32 y = 0; y < half * 2; ++y) {
+            for (i32 x = 0; x < half * 2; ++x) {
+                const PendingBrick at{{level.origin_brick[0] + x, level.origin_brick[1] + y,
+                                       level.origin_brick[2] + z},
+                                      index};
+                const Brick* existing =
+                    level.bricks.find(brick_key(at.brick[0], at.brick[1], at.brick[2]));
+                if (existing == nullptr || existing->stale) {
+                    (void)pending_.push_back(at);
+                    continue;
+                }
+                // Already solved and still valid. A rebuild would have re-solved it.
+                report.bricks_reused += 1;
+                report.bricks_empty += existing->empty ? 1U : 0U;
+            }
         }
-        return;
     }
+}
 
-    Brick brick;
-    if (existing != nullptr) {
-        brick = *existing;
-    } else {
-        brick.slot = kEmptySlot;
-        brick.empty = true;
-    }
-    if (Status solved = solve_brick(level, bx, by, bz, brick); !solved) {
+/// Every pending brick's samples, every level's in one batch, into `solved_`: on the job system's
+/// workers when the field has one, a partition of bricks each. A solve reads the placements and
+/// writes only its own brick's samples, so where it runs changes nothing it produces.
+void DistanceField::solve_pending() noexcept {
+    const usize count = pending_.size();
+    if (!solved_.resize(count * kBrickSamples) || !solved_sampled_.resize(count)) {
+        pending_
+            .clear();  // nothing solved: the window stays incomplete and the next scroll retries
         return;
     }
-    if (Expected<Brick*, Error> stored = level.bricks.insert(key, brick); !stored) {
-        return;
+    auto solve = [this](u64 begin, u64 end) noexcept {
+        Array<FarPlacement> far;
+        for (u64 index = begin; index < end; ++index) {
+            const PendingBrick& at = pending_[index];
+            solved_sampled_[index] =
+                solve_voxels(levels_[at.level], at, solved_.data() + (index * kBrickSamples), far);
+        }
+    };
+    constexpr u64 kBricksPerTask = 16;
+    if (jobs_ != nullptr && count > kBricksPerTask) {
+        auto partition = [&solve](const jobs::TaskContext& /*context*/, u64 begin,
+                                  u64 end) noexcept { solve(begin, end); };
+        if (jobs::parallel_for(*jobs_, count, kBricksPerTask, partition, "gi field bricks")) {
+            return;
+        }
     }
-    record_change(level, bx, by, bz, brick);
-    report.bricks_solved += 1;
-    if (brick.empty) {
-        report.bricks_empty += 1;
+    solve(0, count);
+}
+
+/// The solved bricks of `pending_[begin, end)`, all of `level`'s, stored in the order the window
+/// lists them, so the pool's slots are taken as a brick-by-brick solve takes them.
+void DistanceField::commit_pending(Level& level, usize begin, usize end,
+                                   ScrollReport& report) noexcept {
+    for (usize index = begin; index < end; ++index) {
+        const PendingBrick& at = pending_[index];
+        const u64 key = brick_key(at.brick[0], at.brick[1], at.brick[2]);
+        Brick brick;
+        if (const Brick* existing = level.bricks.find(key); existing != nullptr) {
+            brick = *existing;
+        } else {
+            brick.slot = kEmptySlot;
+            brick.empty = true;
+        }
+        if (!store_brick(level, solved_.data() + (index * kBrickSamples), brick)) {
+            continue;
+        }
+        if (Expected<Brick*, Error> stored = level.bricks.insert(key, brick); !stored) {
+            continue;
+        }
+        record_change(level, at.brick[0], at.brick[1], at.brick[2], brick);
+        report.bricks_solved += 1;
+        report.bricks_empty += brick.empty ? 1U : 0U;
+        report.placements_sampled += solved_sampled_[index];
     }
 }
 
@@ -610,21 +690,31 @@ ScrollReport DistanceField::scroll_to(Vec3 camera, bool full) noexcept {
         return steady_;
     }
 
-    for (Level& level : levels_) {
+    // Every level's bricks to solve, then all of them solved at once, then each level's departed
+    // bricks retired and its solved ones stored, level by level. A level's departed bricks are
+    // outside its new window and its pending ones inside, so gathering before retiring finds
+    // what retiring first would; and the pool sees the frees and the takes of a level-by-level
+    // scroll in that scroll's order, so every brick gets the slot it would.
+    pending_.clear();
+    for (u32 index = 0; index < levels_.size(); ++index) {
+        Level& level = levels_[index];
         level.origin_brick[0] = floor_div(camera.x, level.brick_size) - half;
         level.origin_brick[1] = floor_div(camera.y, level.brick_size) - half;
         level.origin_brick[2] = floor_div(camera.z, level.brick_size) - half;
         level.centred = true;
-
-        retire_departed(level, half, report);
-        for (i32 z = 0; z < half * 2; ++z) {
-            for (i32 y = 0; y < half * 2; ++y) {
-                for (i32 x = 0; x < half * 2; ++x) {
-                    visit_brick(level, level.origin_brick[0] + x, level.origin_brick[1] + y,
-                                level.origin_brick[2] + z, report);
-                }
-            }
+        gather_pending(index, half, report);
+    }
+    solve_pending();
+    usize begin = 0;
+    for (u32 index = 0; index < levels_.size(); ++index) {
+        Level& level = levels_[index];
+        usize end = begin;
+        while (end < pending_.size() && pending_[end].level == index) {
+            ++end;
         }
+        retire_departed(level, half, report);
+        commit_pending(level, begin, end, report);
+        begin = end;
     }
 
     pending_invalidations_.clear();

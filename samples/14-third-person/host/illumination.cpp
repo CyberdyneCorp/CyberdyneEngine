@@ -42,8 +42,8 @@ constexpr UnitCube kCube{};
 
 TpsIllumination::TpsIllumination(cy::Allocator& allocator) noexcept : allocator_(&allocator) {}
 
-cy::Status TpsIllumination::build(const std::vector<GiBox>& boxes, Vec3 sun_travel,
-                                  f32 sun_lux) noexcept {
+cy::Status TpsIllumination::build(const std::vector<GiBox>& boxes, Vec3 sun_travel, f32 sun_lux,
+                                  cy::jobs::JobSystem* jobs) noexcept {
     gi::IlluminationSettings settings;
     settings.field.levels = 2;
     settings.field.resolution = 64;
@@ -61,6 +61,7 @@ cy::Status TpsIllumination::build(const std::vector<GiBox>& boxes, Vec3 sun_trav
     if (cy::Status configured = system_.configure(settings); !configured) {
         return configured;
     }
+    system_.field().set_job_system(jobs);
     gi::MeshFieldSettings field;
     field.dimension = 16;
     field.margin_metres = 0.25F;
@@ -135,7 +136,7 @@ cy::Status TpsIllumination::update(Vec3 focus, cy::u64 frame) noexcept {
     context.camera = focus;
     context.lights = {lights_.data(), lights_.size()};
     context.frame = frame;
-    (void)system_.update(context);
+    scroll_ = system_.update(context).field;
     frame_ = frame;
     update_ms_ =
         std::chrono::duration<cy::f64, std::milli>(std::chrono::steady_clock::now() - started)

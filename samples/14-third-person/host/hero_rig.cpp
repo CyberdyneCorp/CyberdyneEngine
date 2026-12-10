@@ -37,6 +37,9 @@ namespace graph = cy::graph;
 constexpr cy::u64 kNamespace = 0x14A0'0000'0000'0001ULL;
 constexpr AssetId kSkeletonId{kNamespace, 1};
 constexpr AssetId kProgramId{kNamespace, 2};
+/// The process's workers: the rig's loads, the ambience's refills and the GI distance field's
+/// brick solves, which a scroll hands a slab of the window at once.
+constexpr u32 kWorkers = 4;
 
 constexpr HeroJointRow kSkeleton[kHeroJoints] = {
     {"root", animation::kInvalidJoint, Vec3{0.0F, 0.0F, 0.0F}},
@@ -584,7 +587,7 @@ Status HeroRig::cook() noexcept {
 
 Status HeroRig::load() noexcept {
     cy::jobs::JobSystemConfig config;
-    config.worker_count = 1;
+    config.worker_count = kWorkers;
     if (Status started = workers_.start(config); !started) {
         return started;
     }

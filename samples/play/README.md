@@ -92,6 +92,25 @@ two widget ids to eight: `play-sensitivity`, `play-invert`, `play-volume-master`
 `play-volume-music`, `play-volume-sfx` and `play-fullscreen` are noted as they change and restored
 at start.
 
+## The frame log
+
+`--frame-log <file>` writes one CSV row for each frame the host runs (frame_log.h). Each row has the
+frame's number, whether it is one of the warm frames the statistics leave out, its phases in
+milliseconds (input, simulate, update, draw, present, work and the whole frame), and the game's own
+numbers for that frame. A game reports those through `PlayGame::frame_scopes` and names each one.
+`HostedGame` collects them from the game's host and renderer when they have `frame_scopes()`.
+
+```
+just play-tps --frame-log frames.csv
+awk -F, 'NR > 1 && $2 == 0 && $8 > 14' frames.csv     # the slow frames, phase by phase
+```
+
+The `play frame` line's mean and 99th percentile tell you a frame was slow. A row tells you which
+part of it was slow and what the game was doing. The third-person game's 25 to 35 ms frames were
+traced this way. They were the game's update, every time the hero crossed a GI brick, and the
+distance field was re-solving the slab it uncovered from every placement
+([third-person-demo.md](../../docs/guides/third-person-demo.md#frame-spikes)).
+
 ## The tests
 
 | Suite | What |
@@ -99,11 +118,11 @@ at start.
 | `unit.play_audio` | the output device: held until the first frame, a loss, the null backend's wall-clock mix, the backoff, a recovery, a device at another rate refused; the buses |
 | `integration.play_settings` | the settings file: its round trip, every kind of corrupt line, an older and a newer version, a save cut short, the unreadable file set aside, the widgets, a rebinding carried into a fresh input server |
 | `integration.play_audio_device` | a tone on the effects bus reaching miniaudio's null device's own thread, at the player's volume |
-| `unit.play_host` | the clock (a fast display, a hitch, a pause, a fixed clock), the pause and the focus, the rebinding file, the input script |
+| `unit.play_host` | the clock (a fast display, a hitch, a pause, a fixed clock), the pause and the focus, the rebinding file, the input script, the frame log and `--frame-log` |
 | `integration.play_host_without_vulkan` | the host linked as a `CY_RENDERER_VULKAN=OFF` build links it, against `presenter_unavailable.cpp`, in every build: the presenter refuses to start and names `--no-draw`, and a headless window opens and closes |
 | `integration.sdl3_injector` | a key, the mouse and a virtual pad pushed through SDL's queue arrive as a person's would |
 | `integration.first_person_play`, `integration.third_person_play` | each sample played headless with scripted hands through the platform: the look per mouse count, the walk, the shot that hits, the pause on focus loss, the menu's Resume and Quit, the pad, the rebinding, the magazine, the respawn |
-| `smoke.first_person_play`, `smoke.third_person_play` | drawn on a device: every frame presented without a validation error, the game the headless run's, a resized window still presenting, and a 1080p frame's work under 16.7 ms |
+| `smoke.first_person_play`, `smoke.third_person_play` | drawn on a device: every frame presented without a validation error, the game the headless run's, a resized window still presenting, and a 1080p frame's work under 16.7 ms; the third-person game's 99th percentile and worst frame too, and the device's time for them from its frame log |
 
 ## What is not here
 

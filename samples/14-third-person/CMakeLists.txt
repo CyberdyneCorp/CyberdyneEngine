@@ -246,7 +246,9 @@ if(CY_BUILD_TESTS)
 
         # smoke.third_person_play: PLAYED and drawn — a window, the device, the running script —
         # every frame presented without a validation error, the game the headless play run's, and
-        # a frame's work at 1080p under 16.7 ms. Skipped where there is no display or no device.
+        # every frame's work at 1080p — its 99th percentile and its worst, and the device's time
+        # for it from the run's frame log — under 16.7 ms. Skipped where there is no display or no
+        # device.
         if(TARGET cy::sample-play)
             cy_add_test(
                 NAME third_person_play
@@ -254,7 +256,8 @@ if(CY_BUILD_TESTS)
                 SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_third_person_play_render.cpp"
                 DEFINITIONS
                     CY_SAMPLE_THIRD_PERSON="$<TARGET_FILE:cy_sample_third-person>"
-                    CY_THIRD_PERSON_PLAY_DIR="${CMAKE_CURRENT_SOURCE_DIR}/play")
+                    CY_THIRD_PERSON_PLAY_DIR="${CMAKE_CURRENT_SOURCE_DIR}/play"
+                    CY_TEST_BINARY_DIR="${CMAKE_CURRENT_BINARY_DIR}")
             target_include_directories(cy_test_smoke_third_person_play
                                        PRIVATE "${CMAKE_SOURCE_DIR}/tests/smoke"
                                                "${CMAKE_SOURCE_DIR}/samples/play/tests")

@@ -241,7 +241,12 @@ through `Sdl3EventInjector` onto SDL's own queue, so they take the path a person
 `integration.first_person_play` and `integration.third_person_play` run in CI; `--fixed-clock` makes
 every frame one tick, so the run is reproducible frame for frame. `smoke.*_play` draw the same hands
 in a window and hold the game to the headless run's, the frames to no validation error, and a 1080p
-frame's work to 16.7 ms.
+frame's work to 16.7 ms. A mean can hide a slow frame, so `smoke.third_person_play` also holds its
+99th percentile and its worst frame to the budget.
+
+`--frame-log <file>` writes a CSV row for every frame. The row has the frame's phases and the
+game's own named numbers (`PlayGame::frame_scopes`: a system's milliseconds, a count). Use it to
+find what a slow frame was doing (samples/play/README.md, "The frame log").
 
 ## 9. Pitfalls
 

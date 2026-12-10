@@ -29,6 +29,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <iterator>
 #include <vector>
 
 #include "golden.h"
@@ -280,6 +281,11 @@ struct Renderer::State {
     RenderReport report;
     f64 last_record_ms = 0.0;
     f64 last_wait_ms = 0.0;
+    /// The rest of the last frame, milliseconds: the scene placed (camera, hero, sky, rows), the
+    /// frame assembled and uploaded before it is recorded, and the graph released after.
+    f64 last_place_ms = 0.0;
+    f64 last_assemble_ms = 0.0;
+    f64 last_release_ms = 0.0;
     std::vector<u32> pixels;
     u64 frame = 0;
 
@@ -1331,6 +1337,7 @@ struct Renderer::State {
 
     [[nodiscard]] Status render_frame(bool read_back,
                                       rendering::assembly::AssemblyReport& out) noexcept {
+        const auto began_at = std::chrono::steady_clock::now();
         cy::Expected<u32, cy::Error> began = device->begin_frame();
         if (!began) {
             return cy::make_unexpected(began.error());
@@ -1413,6 +1420,7 @@ struct Renderer::State {
         }
         rendering::GraphExecutor executor(*allocator, *device);
         const auto submitted = std::chrono::steady_clock::now();
+        last_assemble_ms = std::chrono::duration<f64, std::milli>(submitted - began_at).count();
         Status executed = assembly.execute(executor, graph, out);
         const auto recorded = std::chrono::steady_clock::now();
         if (executed) {
@@ -1429,8 +1437,11 @@ struct Renderer::State {
                               mapped + (static_cast<usize>(options.width) * options.height));
             }
         }
+        const auto waited = std::chrono::steady_clock::now();
         executor.release();
-        if (Status ended = device->end_frame(); !ended && executed) {
+        Status ended = device->end_frame();
+        last_release_ms = since_ms(waited);
+        if (!ended && executed) {
             return ended;
         }
         return executed;
@@ -1570,6 +1581,7 @@ Status Renderer::frame(ThirdPersonHost& host) noexcept {
         return placed;
     }
     state.place_rows();
+    state.last_place_ms = since_ms(started);
     const bool played = state.options.device != nullptr;
     const bool still =
         !played &&
@@ -1635,6 +1647,21 @@ cy::u32 Renderer::height() const noexcept {
 const RenderReport& Renderer::report() const noexcept {
     static const RenderReport kNone{};
     return state_ == nullptr ? kNone : state_->report;
+}
+
+cy::Span<const cy::play::FrameScope> Renderer::frame_scopes() noexcept {
+    if (state_ == nullptr) {
+        return {};
+    }
+    const State& state = *state_;
+    const gi_gpu::GpuGiCost cost = state.gi.last_cost();
+    scopes_[0] = {"place_ms", state.last_place_ms};
+    scopes_[1] = {"assemble_ms", state.last_assemble_ms};
+    scopes_[2] = {"record_ms", state.last_record_ms};
+    scopes_[3] = {"device_wait_ms", state.last_wait_ms};
+    scopes_[4] = {"release_ms", state.last_release_ms};
+    scopes_[5] = {"gi_device_ms", state.options.gi && cost.any() ? cost.total_ms() : 0.0};
+    return {scopes_, std::size(scopes_)};
 }
 
 void Renderer::print_report() const noexcept {

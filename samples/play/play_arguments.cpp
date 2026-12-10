@@ -71,6 +71,8 @@ namespace {
         out.bindings = value;
     } else if (std::strcmp(flag, "--settings") == 0) {
         out.settings = value;
+    } else if (std::strcmp(flag, "--frame-log") == 0) {
+        out.frame_log = value;
     } else if (std::strcmp(flag, "--capture") == 0) {
         out.capture_directory = value;
         options.capture_every = options.capture_every == 0U ? 1U : options.capture_every;
@@ -97,6 +99,7 @@ bool parse_play_flag(int argc, char** argv, int& index, PlayArguments& out) noex
     out.options.input_script = out.input_script.empty() ? nullptr : out.input_script.c_str();
     out.options.bindings = out.bindings.empty() ? nullptr : out.bindings.c_str();
     out.options.settings = out.settings.empty() ? nullptr : out.settings.c_str();
+    out.options.frame_log = out.frame_log.empty() ? nullptr : out.frame_log.c_str();
     return true;
 }
 

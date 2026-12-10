@@ -3,12 +3,14 @@
 
 #include <cy/test/test.h>
 
+#include <cy/core/jobs/job_system.h>
 #include <cy/core/memory/system_allocator.h>
 #include <cy/rendering/gi/distance_field.h>
 
 #include "support.h"
 
 #include <cmath>
+#include <cstdio>
 
 namespace {
 
@@ -211,4 +213,109 @@ CY_TEST_CASE("a misconfigured clipmap is refused rather than silently corrected"
     settings = small_settings();
     settings.base_extent_metres = 0.0F;
     CY_CHECK_FALSE(field.configure(settings).has_value());
+}
+
+namespace {
+
+/// A courtyard as the third-person game's GI sees one: a ground slab and forty boxes of a unit
+/// cube's field, scaled and scattered over thirty metres, in two levels of 64 voxels from 20 m.
+struct Courtyard {
+    BoxField cube{Vec3{0.5F, 0.5F, 0.5F}, 0.25F, 16};
+    ClipmapSettings settings;
+
+    Courtyard() noexcept {
+        settings.levels = 2;
+        settings.resolution = 64;
+        settings.base_extent_metres = 20.0F;
+    }
+
+    void place(DistanceField& field) const {
+        CY_REQUIRE(field.configure(settings).has_value());
+        const cy::Mat4 ground = cy::Mat4::from_translation(Vec3{0.0F, -0.25F, 0.0F}) *
+                                cy::Mat4::from_scale(Vec3{30.0F, 0.5F, 32.0F});
+        CY_REQUIRE(field.place(1, cube.asset(), ground).has_value());
+        for (u32 index = 0; index < 40U; ++index) {
+            const u32 column = index % 8U;
+            const u32 row = index / 8U;
+            const f32 x = (static_cast<f32>(column) * 3.7F) - 13.0F;
+            const f32 z = (static_cast<f32>(row) * 5.9F) - 12.0F;
+            const Vec3 size{0.6F + (0.3F * static_cast<f32>(index % 3U)),
+                            0.8F + (0.5F * static_cast<f32>(index % 4U)),
+                            0.7F + (0.2F * static_cast<f32>(index % 5U))};
+            const cy::Mat4 placed =
+                cy::Mat4::from_translation(Vec3{x, size.y * 0.5F, z}) * cy::Mat4::from_scale(size);
+            CY_REQUIRE(field.place(index + 2U, cube.asset(), placed).has_value());
+        }
+    }
+};
+
+}  // namespace
+
+CY_TEST_CASE("a scroll solves the exposed slab from the placements near each brick") {
+    // THE REGRESSION FOR THE THIRD-PERSON GAME'S 25-35 MS FRAMES. The hero crossing a brick made
+    // the field solve the slab of the window it uncovered, and each brick of it sampled forty of
+    // the forty-one placements: the cull of the far ones compared each bound against a `largest`
+    // that was folded with max and so never came down from the empty brick's 1e6. A brick now
+    // samples the placements whose grid it reaches and, nearest first, the far ones that can still
+    // lower a sample — the same values (`render_gi_pipeline`'s culled-against-exhaustive case) from
+    // one or two placements a brick.
+    const Courtyard courtyard;
+    DistanceField field;
+    courtyard.place(field);
+    (void)field.scroll_to(Vec3{0.1F, 0.5F, 0.1F});
+    // One level-0 brick (1.25 m) along x, inside the same level-1 brick (2.5 m): one slab.
+    const ScrollReport crossed = field.scroll_to(Vec3{1.4F, 0.5F, 0.1F});
+    CY_REQUIRE_EQ(crossed.bricks_solved, 16U * 16U);
+    std::printf("slab: %u bricks solved from %u placement samplings\n", crossed.bricks_solved,
+                crossed.placements_sampled);
+    CY_CHECK_LE(crossed.placements_sampled, crossed.bricks_solved * 3U);
+}
+
+CY_TEST_CASE("a scroll solved on a job system is the scroll solved on the calling thread") {
+    // The bricks a scroll exposes are solved on the job system's workers when the field has one
+    // (`set_job_system`): each from the placements alone, and stored in the window's order. So the
+    // two fields must agree on every report, every brick the change journal lists — its slot
+    // included — and every distance.
+    cy::jobs::JobSystem jobs;
+    cy::jobs::JobSystemConfig config;
+    config.worker_count = 4;
+    CY_REQUIRE(jobs.start(config).has_value());
+    const Courtyard courtyard;
+    DistanceField serial;
+    DistanceField parallel;
+    courtyard.place(serial);
+    courtyard.place(parallel);
+    parallel.set_job_system(&jobs);
+    const Vec3 route[] = {Vec3{0.1F, 0.5F, 0.1F}, Vec3{1.4F, 0.5F, 0.1F}, Vec3{3.9F, 0.5F, 2.7F},
+                          Vec3{-6.2F, 1.5F, 4.4F}, Vec3{-6.2F, 1.5F, 4.4F}};
+    u32 differ = 0;
+    for (const Vec3 camera : route) {
+        const ScrollReport a = serial.scroll_to(camera);
+        const ScrollReport b = parallel.scroll_to(camera);
+        CY_CHECK_EQ(a.bricks_solved, b.bricks_solved);
+        CY_CHECK_EQ(a.bricks_reused, b.bricks_reused);
+        CY_CHECK_EQ(a.bricks_freed, b.bricks_freed);
+        CY_CHECK_EQ(a.bricks_empty, b.bricks_empty);
+        CY_CHECK_EQ(a.placements_sampled, b.placements_sampled);
+        const auto journal_a = serial.last_changes();
+        const auto journal_b = parallel.last_changes();
+        CY_REQUIRE_EQ(journal_a.size(), journal_b.size());
+        for (cy::usize index = 0; index < journal_a.size(); ++index) {
+            const cy::rendering::gi::FieldBrickChange& x = journal_a[index];
+            const cy::rendering::gi::FieldBrickChange& y = journal_b[index];
+            differ += (x.level != y.level || x.slot != y.slot || x.brick[0] != y.brick[0] ||
+                       x.brick[1] != y.brick[1] || x.brick[2] != y.brick[2])
+                          ? 1U
+                          : 0U;
+        }
+        for (u32 ix = 0; ix < 40U; ++ix) {
+            for (u32 iz = 0; iz < 40U; ++iz) {
+                const Vec3 point = camera + Vec3{-9.7F + (0.49F * static_cast<f32>(ix)), 0.3F,
+                                                 -9.7F + (0.49F * static_cast<f32>(iz))};
+                differ += serial.distance(point) != parallel.distance(point) ? 1U : 0U;
+            }
+        }
+    }
+    CY_CHECK_EQ(differ, 0U);
+    jobs.shutdown();
 }

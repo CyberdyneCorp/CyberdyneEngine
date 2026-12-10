@@ -116,7 +116,8 @@ public:
     void shutdown() noexcept;
 
     /// The job system and async service the rig loads through, which the host's streamed
-    /// ambience refills on too: a process has one job system. Valid after `load`.
+    /// ambience refills on and the GI's distance field solves on too: a process has one job
+    /// system. Valid after `load`.
     [[nodiscard]] cy::jobs::JobSystem& jobs() noexcept { return workers_; }
     [[nodiscard]] cy::jobs::AsyncService& async() noexcept { return async_; }
 

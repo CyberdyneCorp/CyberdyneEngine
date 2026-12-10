@@ -18,12 +18,17 @@
 //
 //   renderer.frame(host)             draw what the host just ran
 //   renderer.output(), width(), height()
+//   host.frame_scopes(), renderer.frame_scopes()
+//                                    OPTIONAL: the frame's own numbers, for the frame log
 //
 // This adapter is the whole of what joins them, once, for every such game: the interface's frame
 // sits between the pointer's publication and the behaviours' `onUpdate`, which is where the RTS
 // host runs its own (samples/13-rts-api, `ui_frame`) and for the same reason — a click must reach
 // its owner in the frame it happened, and the game must know whether the pointer is over the HUD
 // before it reads the pointer.
+
+#include <concepts>
+#include <vector>
 
 #include "play_host.h"
 
@@ -105,10 +110,31 @@ public:
         return source;
     }
 
+    [[nodiscard]] Span<const FrameScope> frame_scopes() noexcept override {
+        scopes_.clear();
+        append_scopes(host_);
+        append_scopes(renderer_);
+        return {scopes_.data(), scopes_.size()};
+    }
+
 private:
+    /// `source`'s scopes, when it reports any: the host's systems, the renderer's halves.
+    template <typename Source>
+    void append_scopes(Source* source) noexcept {
+        if constexpr (requires(Source& from) {
+                          { from.frame_scopes() } -> std::convertible_to<Span<const FrameScope>>;
+                      }) {
+            if (source != nullptr) {
+                const Span<const FrameScope> scopes = source->frame_scopes();
+                scopes_.insert(scopes_.end(), scopes.begin(), scopes.end());
+            }
+        }
+    }
+
     Host* host_;
     PlayUi* ui_;
     Renderer* renderer_;
+    std::vector<FrameScope> scopes_;
 };
 
 }  // namespace cy::play

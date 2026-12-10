@@ -179,6 +179,38 @@ the frame's own time between ticks, as the host draws it. Walls a metre in from 
 not drawn, keep a played hero on the map. `integration.third_person_play` and
 `smoke.third_person_play` are the suites.
 
+## Frame spikes
+
+Played at 1080p, the game averaged well inside its 16.7 ms, but a few frames in two hundred took 25
+to 35 ms. `--frame-log <file>` found them. It writes one CSV row for each frame, with the play
+host's phases and the game's own numbers: Swift's frame, the stages, the GI host and its field,
+probe and card stages, the bricks the field solved and the placements it sampled, audio, and the
+renderer's recording, device wait and GI device time.
+
+Every slow frame was the game's update, and inside it the GI's distance field. The hero had crossed
+a 1.25 m brick, the clipmaps scrolled, and the field solved the 256 bricks it uncovered, or 512 when
+the 2.5 m level crossed too. Each brick sampled about 44 of the courtyard's 53 placements. The cull
+that should have skipped the far ones compared their bounds against the brick's largest sample, and
+that largest was folded with `max` from 1e6, so no placement ever failed the comparison.
+
+The fix is in `DistanceField`. Far placements are taken nearest first and the loop stops at the
+first one that cannot lower a sample, so a brick samples 1.7 placements on average. A scroll's bricks
+are also solved on the job system the field is given (`set_job_system`; the game gives it the hero
+rig's four workers), with every level's bricks in one batch, and stored in the order a serial scroll
+stores them.
+
+| 6 runs, 1026 frames | p50 | p99 | worst | device wait p99 |
+|---|---|---|---|---|
+| before | 10.4 ms | 32.0 ms | 36.5 ms | 6.8 ms |
+| after | 10.6 ms | 14.0 ms | 16.0 ms | 6.8 ms |
+
+These runs were made with the processor's clock down: the frame waits idle for the device, and the
+powersave governor slows the processor. With the clock up the median is 7 ms. A scroll frame still
+costs 3.5 ms of field and 1 to 2 ms of probe and card work, and it is the worst frame of a run.
+`smoke.third_person_play` holds the 99th percentile and the worst frame's work, and the device wait,
+to the budget. The change's records are in
+`openspec/changes/fix-third-person-frame-spikes/evidence/`.
+
 ## Pitfalls
 
 * **A character on two coplanar floors** — the terrain flattened at zero and a floor box at zero —

@@ -403,12 +403,16 @@ Status PlayHost::present_frame(f64& waited_ms) noexcept {
     return ok();
 }
 
-void PlayHost::record_time(f64 frame_ms, f64 work_ms) noexcept {
-    if (frame_ < options_.warm_frames) {
+void PlayHost::record_time(const FramePhases& phases) noexcept {
+    const bool warm = frame_ < options_.warm_frames;
+    if (options_.frame_log != nullptr) {
+        log_.add(frame_, warm, phases, game_->frame_scopes());
+    }
+    if (warm) {
         return;
     }
-    frame_ms_.push_back(frame_ms);
-    work_ms_.push_back(work_ms);
+    frame_ms_.push_back(phases.whole);
+    work_ms_.push_back(phases.work());
 }
 
 Status PlayHost::frame() noexcept {
@@ -439,9 +443,12 @@ Status PlayHost::frame() noexcept {
         audio_->pump(wall);
     }
     const StepPlan plan = clock_.advance(wall, pause_.paused());
+    FramePhases phases;
+    phases.input = since_ms(started);
     if (Status simulated = simulate(plan, now); !simulated) {
         return simulated;
     }
+    phases.simulate = since_ms(started) - phases.input;
     FrameClock clock;
     clock.seconds = plan.frame_seconds;
     clock.interpolation = plan.interpolation;
@@ -451,6 +458,8 @@ Status PlayHost::frame() noexcept {
     if (Status framed = game_->frame(clock); !framed) {
         return framed;
     }
+    const f64 framed_at = since_ms(started);
+    phases.update = framed_at - phases.input - phases.simulate;
     const UiRequests requests = ui_->take_requests();
     apply_settings(requests.settings);
     if (requests.resume && pause_.paused()) {
@@ -465,12 +474,12 @@ Status PlayHost::frame() noexcept {
         report_.quit_by_menu = true;
         platform.process.request_exit(0);
     }
-    f64 presenting = 0.0;
-    if (Status shown = present_frame(presenting); !shown) {
+    if (Status shown = present_frame(phases.present); !shown) {
         return shown;
     }
-    const f64 whole = since_ms(started);
-    record_time(whole, whole - presenting);
+    phases.whole = since_ms(started);
+    phases.draw = phases.whole - framed_at - phases.present;
+    record_time(phases);
     ++frame_;
     if (*scripted) {
         platform.process.request_exit(0);
@@ -508,6 +517,9 @@ Expected<PlayReport, Error> PlayHost::run() noexcept {
     report_.focus_pauses = pause_.focus_pauses();
     report_.events_forwarded = platform_->source.forwarded();
     report_.events_injected = platform_->inject.pushed();
+    if (options_.frame_log != nullptr && !log_.write(options_.frame_log)) {
+        std::fprintf(stderr, "play: the frame log %s could not be written\n", options_.frame_log);
+    }
     report_.frame = summarise(frame_ms_);
     report_.work = summarise(work_ms_);
     const Vec2 size = viewport();

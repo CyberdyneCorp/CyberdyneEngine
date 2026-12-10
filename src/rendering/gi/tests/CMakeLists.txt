@@ -93,7 +93,7 @@ function(cy_render_gi_declare_tests)
             "${tests_dir}/test_system.cpp"
             "${tests_dir}/test_tiers.cpp"
             "${tests_dir}/test_window_light.cpp"
-        DEPENDENCIES cy::rendering-gi)
+        DEPENDENCIES cy::rendering-gi cy::core-jobs)
 
     cy_add_test(
         NAME render_gi_fallback
