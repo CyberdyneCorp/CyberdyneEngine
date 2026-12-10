@@ -8040,27 +8040,27 @@
       "name": "CyNetMatchPhase",
       "values": [
         {
-          "name": "CY_NET_PHASE_IDLE",
+          "name": "CY_NET_MATCH_PHASE_IDLE",
           "value": 0
         },
         {
-          "name": "CY_NET_PHASE_CONNECTING",
+          "name": "CY_NET_MATCH_PHASE_CONNECTING",
           "value": 1
         },
         {
-          "name": "CY_NET_PHASE_LOBBY",
+          "name": "CY_NET_MATCH_PHASE_LOBBY",
           "value": 2
         },
         {
-          "name": "CY_NET_PHASE_RUNNING",
+          "name": "CY_NET_MATCH_PHASE_RUNNING",
           "value": 3
         },
         {
-          "name": "CY_NET_PHASE_PAUSED",
+          "name": "CY_NET_MATCH_PHASE_PAUSED",
           "value": 4
         },
         {
-          "name": "CY_NET_PHASE_ENDED",
+          "name": "CY_NET_MATCH_PHASE_ENDED",
           "value": 5
         }
       ]

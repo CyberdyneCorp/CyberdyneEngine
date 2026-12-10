@@ -28,7 +28,7 @@ class FakeMatch final : public cy::abi::game::NetMatchBackend {
 public:
     CyResult status(CyNetMatchStatus& out) const noexcept override {
         out.role = CY_NET_MATCH_CLIENT;
-        out.phase = CY_NET_PHASE_RUNNING;
+        out.phase = CY_NET_MATCH_PHASE_RUNNING;
         out.local_slot = 1;
         out.local_team = 2;
         out.slot_count = 2;

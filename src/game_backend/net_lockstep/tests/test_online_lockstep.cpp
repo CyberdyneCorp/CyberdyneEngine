@@ -161,7 +161,7 @@ CY_TEST_CASE("online lockstep: ABI 1.20 reads the match through the bound backen
     status.struct_size = sizeof(status);
     CY_REQUIRE_EQ(iface->net_match_status(&host, &status), CY_RESULT_OK);
     CY_CHECK_EQ(status.role, CY_NET_MATCH_CLIENT);
-    CY_CHECK_EQ(status.phase, CY_NET_PHASE_RUNNING);
+    CY_CHECK_EQ(status.phase, CY_NET_MATCH_PHASE_RUNNING);
     CY_CHECK_EQ(status.local_slot, 1U);
     CY_CHECK_EQ(status.local_team, 2U);
     CY_CHECK_GE(status.tick, 200U);

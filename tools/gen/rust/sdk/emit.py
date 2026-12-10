@@ -104,7 +104,7 @@ ENUM_SPECS = {
     "CyVideoUpscale": ("VideoUpscale", "CY_VIDEO_UPSCALE_", "u32"),
     # ABI 1.20, online lockstep.
     "CyNetMatchRole": ("NetMatchRole", "CY_NET_MATCH_", "u32"),
-    "CyNetMatchPhase": ("NetMatchPhase", "CY_NET_PHASE_", "u32"),
+    "CyNetMatchPhase": ("NetMatchPhase", "CY_NET_MATCH_PHASE_", "u32"),
     "CyNetMatchEnd": ("NetMatchEnd", "CY_NET_END_", "u32"),
     "CyNetSlotKind": ("NetSlotKind", "CY_NET_SLOT_", "u32"),
 }

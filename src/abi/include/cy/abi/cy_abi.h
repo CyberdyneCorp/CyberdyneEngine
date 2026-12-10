@@ -2371,12 +2371,12 @@ typedef enum CyNetMatchRole {
 } CyNetMatchRole;
 
 typedef enum CyNetMatchPhase {
-    CY_NET_PHASE_IDLE = 0,
-    CY_NET_PHASE_CONNECTING = 1, /* a client waiting for the host's welcome */
-    CY_NET_PHASE_LOBBY = 2,      /* slots, names and ready flags; the host may start */
-    CY_NET_PHASE_RUNNING = 3,
-    CY_NET_PHASE_PAUSED = 4, /* a pause every peer met at one tick */
-    CY_NET_PHASE_ENDED = 5   /* `end` says why */
+    CY_NET_MATCH_PHASE_IDLE = 0,
+    CY_NET_MATCH_PHASE_CONNECTING = 1, /* a client waiting for the host's welcome */
+    CY_NET_MATCH_PHASE_LOBBY = 2,      /* slots, names and ready flags; the host may start */
+    CY_NET_MATCH_PHASE_RUNNING = 3,
+    CY_NET_MATCH_PHASE_PAUSED = 4, /* a pause every peer met at one tick */
+    CY_NET_MATCH_PHASE_ENDED = 5   /* `end` says why */
 } CyNetMatchPhase;
 
 typedef enum CyNetMatchEnd {

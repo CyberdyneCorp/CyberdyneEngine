@@ -3052,17 +3052,17 @@ impl NetMatchRole {
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 #[repr(u32)]
 pub enum NetMatchPhase {
-    /// `CY_NET_PHASE_IDLE` = 0.
+    /// `CY_NET_MATCH_PHASE_IDLE` = 0.
     Idle = 0,
-    /// `CY_NET_PHASE_CONNECTING` = 1.
+    /// `CY_NET_MATCH_PHASE_CONNECTING` = 1.
     Connecting = 1,
-    /// `CY_NET_PHASE_LOBBY` = 2.
+    /// `CY_NET_MATCH_PHASE_LOBBY` = 2.
     Lobby = 2,
-    /// `CY_NET_PHASE_RUNNING` = 3.
+    /// `CY_NET_MATCH_PHASE_RUNNING` = 3.
     Running = 3,
-    /// `CY_NET_PHASE_PAUSED` = 4.
+    /// `CY_NET_MATCH_PHASE_PAUSED` = 4.
     Paused = 4,
-    /// `CY_NET_PHASE_ENDED` = 5.
+    /// `CY_NET_MATCH_PHASE_ENDED` = 5.
     Ended = 5,
 }
 
@@ -3101,12 +3101,12 @@ impl NetMatchPhase {
     #[must_use]
     pub const fn c_name(self) -> &'static str {
         match self {
-            NetMatchPhase::Idle => "CY_NET_PHASE_IDLE",
-            NetMatchPhase::Connecting => "CY_NET_PHASE_CONNECTING",
-            NetMatchPhase::Lobby => "CY_NET_PHASE_LOBBY",
-            NetMatchPhase::Running => "CY_NET_PHASE_RUNNING",
-            NetMatchPhase::Paused => "CY_NET_PHASE_PAUSED",
-            NetMatchPhase::Ended => "CY_NET_PHASE_ENDED",
+            NetMatchPhase::Idle => "CY_NET_MATCH_PHASE_IDLE",
+            NetMatchPhase::Connecting => "CY_NET_MATCH_PHASE_CONNECTING",
+            NetMatchPhase::Lobby => "CY_NET_MATCH_PHASE_LOBBY",
+            NetMatchPhase::Running => "CY_NET_MATCH_PHASE_RUNNING",
+            NetMatchPhase::Paused => "CY_NET_MATCH_PHASE_PAUSED",
+            NetMatchPhase::Ended => "CY_NET_MATCH_PHASE_ENDED",
         }
     }
 }
