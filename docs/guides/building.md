@@ -365,6 +365,31 @@ gate), and `mobile.yml` cross-compiles, packages and launches iOS
 target and how to run the ARM64 cross build locally. Android is not a CI target. Windows x86_64 is a supported CI target; see
 [`CONTRIBUTING.md`](../../CONTRIBUTING.md) for building from a Developer Command Prompt.
 
+### Compilers and warnings
+
+The engine supports Clang 17+, GCC 13+ and MSVC 19.38+; `cmake/compilers.cmake` refuses an older one
+at configure time. Every build carries the strict warning set in `cy::compile-options`, and
+`CY_WARNINGS_AS_ERRORS` (on by default) turns a warning in engine code into a failed build. The
+Linux build legs use GCC; `just test-compiler gcc` and `just test-compiler clang` name the family,
+build into `build/<profile>-<family>`, refuse a tree configured with another compiler and run the
+unit set (the `compilers` gate; CI runs Clang in the `compiler-clang` job). Set `CY_CC`/`CY_CXX` to
+pick a version, e.g. `CY_CC=clang-18 CY_CXX=clang++-18 just test-compiler clang`.
+
+A dependency's warnings are suppressed in two ways, and only these:
+
+- **In its headers.** `cmake/dependencies.cmake` adds every dependency's include directories as
+  SYSTEM includes, so a warning inside its headers does not fail the build.
+- **At a macro's expansion site.** A dependency macro expanded in engine code is compiled as engine
+  code, and the system include path does not reach it. Bracket exactly that expansion with a
+  BEGIN/END pair that pushes, ignores the one warning, and pops, defined only for compilers that
+  know the warning and empty everywhere else. `CY_TEST_COUNTER_BEGIN`/`END` in
+  `tests/harness/include/cy/test/test.h` is the model. Never change the project's warning flags
+  for a dependency.
+
+`integration.warning_scope` (`tests/integration/warning_scope/`) proves both under the compiler and
+flags of the tree it is registered in: the header's own warning is silent, the bare expansion fails
+the build, the bracketed one compiles, and the bracket does not outlive the expansion.
+
 ### How a CI run hands its build to its tests
 
 Each `build` leg builds `build/dev` once and runs `just ci-build-tree-pack`, which records the

@@ -570,6 +570,38 @@ jobs:
       - name: Cross-compile the Profile build and run its unit suites under emulation
         run: just test-unit --profile profile --platform linux-arm64
 
+  # --- Clang, named --------------------------------------------------------------------------------
+  #
+  # `build-system-and-platforms`, Compiler support: Clang 17+, GCC 13+ and MSVC 19.38+. Every other
+  # Linux job builds with the image's default compiler, GCC, so until this job Clang on Linux was
+  # proven by nothing (macOS's AppleClang is a different compiler with a different standard
+  # library). This builds the Profile tree with the image's clang 18 and runs the
+  # unit set and the warning-scope fixture under it; `just test-compiler` refuses a tree CMake
+  # configured with anything else. No cache, for the reason the `profiles` job gives.
+  compiler-clang:
+    name: compiler clang
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v5
+      - uses: extractions/setup-just@v4
+      - name: Free the runner's disk of the SDKs the image preinstalls
+        run: just ci-free-disk
+      - name: Install the generator and the window-system headers SDL3 builds against
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxfixes-dev libxkbcommon-dev libwayland-dev
+      - uses: swift-actions/setup-swift@v2
+        with:
+          swift-version: '6.0.3'
+      # Named by version: setup-swift puts the Swift toolchain's own clang first on PATH, and that
+      # is the compiler Swift was built with rather than the one a developer installs.
+      - name: Build and test with Clang
+        run: just test-compiler clang --profile profile
+        env:
+          CY_CC: clang-18
+          CY_CXX: clang++-18
+
   # --- The concurrency suites under a data-race detector, and the job system's throughput ---------
   #
   # Task 3.2.12. `core-jobs-and-concurrency` lists "a data-race detector integration (TSan)" among
@@ -1639,6 +1671,14 @@ jobs:
       - name: Build profile
         if: matrix.profile == 'profile'
         run: just build-engine --profile profile
+      # The `compilers` gate's GCC half, on the tree just built: the recipe refuses it unless CMake
+      # recorded GNU, runs the unit set, and runs the warning-scope fixture under g++ and the
+      # engine's flags. The Clang half is the `compiler-clang` job.
+      - name: GCC, named
+        if: matrix.profile == 'profile'
+        run: just test-compiler gcc --profile profile
+        env:
+          CY_BUILD_DIR: build/profile
       - name: Test profile
         if: matrix.profile == 'profile'
         run: just test-all --profile profile

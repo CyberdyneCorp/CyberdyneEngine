@@ -30,8 +30,10 @@ What was missing, requirement by requirement, is in each exemption's note in
   linux-arm64` configure with it into `build/<profile>-linux-arm64`; ctest runs the ARM64 binaries
   under qemu user-mode emulation. The Swift probe declines on that toolchain, so no host-arch Swift
   module lands beside ARM64 engine binaries.
-- CI: a `cross-linux-arm64` job on an x86-64 runner builds the Shipping configuration through the
-  toolchain file and runs the unit suites under emulation (permanent gate `cross-compile`).
+- CI: a `cross-linux-arm64` job on an x86-64 runner builds the Profile configuration (Shipping's
+  code without its link-time optimisation) through the toolchain file and runs the unit suites
+  under emulation, with the per-case CPU budget scaled as under a sanitizer (permanent gate
+  `cross-compile`).
   `mobile.yml` runs on every pull request (permanent gate `mobile`), and
   `tools/ci/check_workflows.py` refuses a permanent gate whose job a pull request can skip through a
   trigger filter.

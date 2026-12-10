@@ -89,6 +89,44 @@ test-suites *args:
 test-unit *args:
     @just _ctest unit {{args}}
 
+# One named compiler family, end to end: build, the unit set, and the warning-scope fixture.
+#
+# `build-system-and-platforms`, Compiler support: the engine supports Clang 17+, GCC 13+ and MSVC
+# 19.38+. The `build` legs use each host's default compiler, which on Linux is GCC by accident of the
+# image; this names the family, builds into its own tree (build/<profile>-<family>), refuses a tree
+# that CMake configured with any other compiler, and runs `integration.warning_scope` — a
+# dependency's macro warning at its expansion site, suppressed by a bracket scoped to that
+# expansion — under that compiler and the engine's own flags. CY_CC / CY_CXX override the names.
+# Build and test with one named compiler family. Usage: just test-compiler <gcc|clang> [--profile <p>]
+test-compiler family *args:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd "{{root}}"
+    IFS=$'\t' read -r profile rest <<< "$(just _split {{args}})"
+    case "{{family}}" in
+        gcc)   cc="${CY_CC:-gcc}";   cxx="${CY_CXX:-g++}";     id="GNU" ;;
+        clang) cc="${CY_CC:-clang}"; cxx="${CY_CXX:-clang++}"; id="Clang" ;;
+        *)
+            echo "test-compiler: '{{family}}' is not a compiler family this recipe names (gcc, clang)." >&2
+            echo "  MSVC is the windows-x86_64 legs' own compiler." >&2
+            exit 2 ;;
+    esac
+    export CC="${cc}" CXX="${cxx}"
+    export CY_BUILD_DIR="${CY_BUILD_DIR:-build/${profile}-{{family}}}"
+    echo "==> compiler    {{family}}: $("${cxx}" --version | sed -n 1p)"
+    just test-unit --profile "${profile}" ${rest}
+
+    # A tree configured earlier with another compiler keeps it whatever CC says, so the family is
+    # read back from what CMake recorded rather than assumed from the environment.
+    recorded="$(sed -n 's/^set(CMAKE_CXX_COMPILER_ID "\(.*\)")$/\1/p' \
+        "${CY_BUILD_DIR}"/CMakeFiles/*/CMakeCXXCompiler.cmake | sed -n 1p)"
+    if [ "${recorded}" != "${id}" ]; then
+        echo "test-compiler: ${CY_BUILD_DIR} was configured with '${recorded}', not ${id}." >&2
+        echo "  Remove the tree or set CY_BUILD_DIR to a fresh one." >&2
+        exit 1
+    fi
+    just test-integration --profile "${profile}" -R '^integration[.]warning_scope$'
+
 # Integration tests: subsystems together, a second each. Seconds to a couple of minutes. Before pushing.
 test-integration *args:
     @just _ctest integration {{args}}

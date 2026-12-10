@@ -17,7 +17,13 @@
 - [x] 2.3 Fake a mismatched `rustc` and `swiftc` in `tools/ci/test_env_doctor.py`
 - [x] 2.4 Prove the editor builds without the engine build (`tools/ci/test_editor_isolation.py`, run by `just build-editor-check`)
 
-## 3. Proof and record
+## 3. Compilers
 
-- [ ] 3.1 Mutation proofs in `evidence/falsification.txt` for every mapping this change adds
-- [ ] 3.2 Map the answered requirements in `tools/roadmap/requirements-coverage.toml`
+- [x] 3.1 `just test-compiler <gcc|clang>`: build with the named family into its own tree, refuse a tree CMake recorded under another, run the unit set and the warning-scope fixture
+- [x] 3.2 `integration.warning_scope`: a dependency header's warning silenced as a system include; a dependency macro's warning at its expansion site failing bare, compiling inside a scoped bracket, and the bracket not outliving it — under the tree's compiler and the flags generated from `cy::compile-options`
+- [x] 3.3 The `compilers` gate: GCC on the `profiles profile` leg, Clang 18 in the `compiler-clang` job; document the suppression mechanism in docs/guides/building.md
+
+## 4. Proof and record
+
+- [ ] 4.1 Mutation proofs in `evidence/falsification.txt` for every mapping this change adds
+- [ ] 4.2 Map the answered requirements in `tools/roadmap/requirements-coverage.toml`

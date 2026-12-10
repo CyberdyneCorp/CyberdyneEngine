@@ -70,9 +70,17 @@ cy_add_module(
 
 find_package(Python3 3.9 QUIET COMPONENTS Interpreter)
 if(Python3_Interpreter_FOUND)
+    # The toolchain's binutils, not the host's: a cross-compiled server is read with its target's.
+    set(cy_headless_binutils)
+    if(CMAKE_NM)
+        list(APPEND cy_headless_binutils --nm "${CMAKE_NM}")
+    endif()
+    if(CMAKE_READELF)
+        list(APPEND cy_headless_binutils --readelf "${CMAKE_READELF}")
+    endif()
     add_custom_command(TARGET cy_headless_server POST_BUILD
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/headless_closure.py"
-                "$<TARGET_FILE:cy_headless_server>"
+                ${cy_headless_binutils} "$<TARGET_FILE:cy_headless_server>"
         COMMENT "headless server: checking the linked closure for rendering, audio and interface"
         VERBATIM)
 endif()
