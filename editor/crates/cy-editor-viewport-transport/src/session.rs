@@ -508,7 +508,7 @@ impl ViewportSession {
             // The other half of the reservation: our claim is published, so now look at what the
             // runtime says it is writing. Store-then-load on both sides, both `SeqCst`, is what
             // makes "we both proceeded" impossible rather than unlikely.
-            if self.page.writing() == Some(candidate.slot) {
+            if !self.page.editor_may_read(candidate.slot) {
                 self.counters.claim_vetoed += 1;
                 self.poll();
                 candidate = self.latest.unwrap_or(candidate);
