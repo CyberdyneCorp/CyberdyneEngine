@@ -269,8 +269,9 @@ struct RunStart {
 /// instance continues — the instruction after the probe — so either back end resumes it there.
 /// Profile and Shipping call it from a discarded `if constexpr` branch only, which Clang reports as
 /// an unneeded declaration; it is unused there by design.
-[[maybe_unused, nodiscard]] bool probe_breaks(const ScriptProgram& program, const Instruction& instruction,
-                                ScriptState& state, ScriptDebugHook* debug, u32 spent) noexcept {
+[[maybe_unused, nodiscard]] bool probe_breaks(const ScriptProgram& program,
+                                              const Instruction& instruction, ScriptState& state,
+                                              ScriptDebugHook* debug, u32 spent) noexcept {
     if (debug == nullptr || instruction.immediate >= program.probes().size()) {
         return false;
     }
