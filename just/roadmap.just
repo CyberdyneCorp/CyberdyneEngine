@@ -72,6 +72,12 @@ roadmap-merge *args:
 roadmap-gates *args:
     @cd "{{root}}" && python3 tools/roadmap/roadmap.py gates {{args}}
 
+# The 1.0 record (tools/roadmap/one_zero.py). `check` names every capability that is neither Complete
+# nor validly deferred and every requirement not answered at 1.0; `record` regenerates
+# docs/roadmap/1.0-record.md from the status record and docs/roadmap/deferrals.toml.
+roadmap-one-zero *args:
+    @cd "{{root}}" && python3 tools/roadmap/one_zero.py {{args}}
+
 # Test the roadmap tooling itself: drift detection, criteria loading, and the override rules.
 roadmap-test *args:
     @cd "{{root}}" && python3 tools/roadmap/selftest.py {{args}}

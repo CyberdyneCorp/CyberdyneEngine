@@ -1,0 +1,45 @@
+# The deferral register: what 1.0 ships without, and what brings each one back.
+#
+# READ BY tools/roadmap/one_zero.py, which `just roadmap-status` runs to refuse a malformed entry and
+# `m11e:one-point-oh-record` runs to name every capability that is neither Complete nor deferred.
+# docs/roadmap/1.0-record.md is generated from this file and docs/roadmap/status.yaml.
+#
+# ONE [[deferral]] PER CAPABILITY, and every key but `requirements` is required:
+#
+#   capability    the row in docs/roadmap/status.yaml
+#   requirements  optional: the requirement titles of that row this defers, spelled as its
+#                 specification spells them. Absent, the whole row is deferred. Every requirement
+#                 answered by `exempt:<rung>` in tools/roadmap/requirements-coverage.toml must be
+#                 named here, and its rung must be this deferral's `reenters_at`
+#   unmet         what is unmet, read requirement by requirement against the tree
+#   reason        why: a measurement or a decision, named. A schedule is refused
+#   returns_when  the condition that brings it back: a state of the world. A date is refused
+#   reenters_at   the rung it re-enters at: after M11.e, carrying a gate, a ledger and a change
+#                 directory, and not yet green
+#   owner         the specification under openspec/specs/ that owns the deferred scope
+#   recorded_at   the rung that recorded it. Only M11.e may: a rung before it demotes instead
+#
+# Each prose field needs at least 40 characters. `delivery-roadmap` (Deferred scope has re-entry
+# points; The 1.0 record is a criterion, not a document; A deferral names a rung, not a date).
+
+schema = 1
+
+[[deferral]]
+capability = "ml-inference"
+requirements = ["AI graph integration", "Gameplay API", "Inference diagnostics"]
+unmet = "No AI graph node gathers inputs, runs a session and writes the blackboard (cy::ai has no edge to cy::ml); there is no C ABI or Swift surface over inference; and diagnostics record no device time, memory, per-model budget use or call-site attribution."
+reason = "Decided by implement-m13-after-one-point-oh: the row has had no consumer since M8.c, and completing it without one is a Complete cell over an unexercised runtime, which m11b:ml-inference-or-a-deferral exists to refuse."
+returns_when = "A played project's AI wants inference: an AI graph node runs a pinned model through a session every tick and writes its answer to the blackboard, which is the consumer M13 builds."
+reenters_at = "m13"
+owner = "ml-inference"
+recorded_at = "m11e"
+
+[[deferral]]
+capability = "xr-support"
+requirements = ["Planned XR interface", "Planned XR tracking model", "Planned XR rendering features", "Comfort and safety requirements"]
+unmet = "Nothing implements XR: there is no XRSystem or OpenXR backend, no session lifecycle, reference spaces, swapchain or action input, no tracking model, no foveation, composition layers or passthrough, and no comfort or boundary API. Only the three structural prerequisites are held, by render.xr_prerequisites, and the frame-timing one only in half: the renderer takes the frame's inputs as arguments, but cy::Runtime::tick() takes no predicted display time, so a host cannot yet tell the engine when a frame will be displayed."
+reason = "Decided by implement-m13-after-one-point-oh and by xr-support's own specification, which defers XR: no XR runtime is integrated and none is available to a ledger, so the seams are held open and checked instead of the capability being built."
+returns_when = "An OpenXR runtime is integrated behind an XRSystem and a ledger can drive a session, with a case that renders one frame against a runtime-predicted display time through the held multi-view and late-latching seams."
+reenters_at = "m13"
+owner = "xr-support"
+recorded_at = "m11e"

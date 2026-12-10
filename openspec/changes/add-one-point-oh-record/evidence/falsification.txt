@@ -1,0 +1,54 @@
+Mutations of add-one-point-oh-record. Each was applied to the working tree. The 1.0 selftests then
+ran: test_requirements_all_rows, test_one_point_oh_capabilities, test_one_point_oh_requirements,
+test_one_point_oh_register and test_one_point_oh_document, all in tools/roadmap/selftest.py. The
+file was restored before the next mutation. Run with Linux x86_64 and Python 3.12. Each mutation
+below is listed with the selftest case or cases that went red.
+
+M1  one_zero._capability: a row below Complete with no deferral returns no finding
+    RED  a Working row with no deferral is NAMED, with its tier
+M2  one_zero._capability: the "no ledger criterion expects it at complete" finding removed
+    RED  a Complete row no ledger criterion expects at Complete is NAMED
+M3  one_zero._capability: the "answered by an exemption" finding removed
+    RED  a Complete row with a requirement answered by an exemption is NAMED
+M4  one_zero._requirement: an unmapped requirement returns ""
+    RED  a requirement with NO mapping is NAMED
+M5  one_zero._exemption: the at-or-before-1.0 branch removed
+    RED  an exemption parked at 1.0's own rung is NAMED
+M6  one_zero._table_problems: the required-key check removed
+    RED  a deferral MISSING ITS RE-ENTRY POINT is refused (the register raised KeyError, not
+         DeferralError)
+    RED  roadmap-status refuses a register whose deferral lost its re-entry point
+M7  one_zero._name_problems: the recorded_at == m11e check removed
+    RED  a deferral recorded by a rung below the last one is refused
+M8  one_zero.Ladder.unusable_reentry: the green-gate check removed
+    RED  a re-entry at a rung whose gate is already green is refused
+M9  one_zero._content_problems: the date check on returns_when removed
+    RED  a condition that is a date is refused
+M10 one_zero.status_problem: the document is always treated as current
+    RED  roadmap-status FAILS when the 1.0 record is stale, naming it
+M11 one_zero.missing_parts: the section check removed
+    RED  a record that lost what 1.0 is NOT is refused, naming the section
+M12 requirements.main: `rows = arguments.rows`, ignoring --all
+    RED  `--all` audits every row with a specification and passes when each is answered
+    RED  and goes RED naming the row it was not told about when one is unanswered
+
+Regression, against the old code: test_requirements_all_rows run against origin/main's
+tools/roadmap/requirements.py fails its two `--all` cases. argparse refused `--all` with exit 2,
+which is why `m11e:every-requirement-maps` could never pass.
+
+Ledger proofs, from `python3 tools/roadmap/falsify.py prove m11e --only ... --record`:
+  m11e:one-point-oh-record                     red in the tree: on the real tree it names 67 rows
+                                               and 312 requirements
+  m11e:one-point-oh-record-states-what-it-is-not
+                                               proven: rename-token '## What 1.0 is not' in
+                                               tools/roadmap/one_zero.py turns it red
+  m11e:every-deferral-carries-its-three-parts  proven: delete-lines 'reenters_at = "m13"' in
+                                               docs/roadmap/deferrals.toml turns it red (task 10.4's
+                                               adversarial case: delete a deferral's re-entry point)
+  m11e:xr-prerequisites-still-pass             proven against a built tree (build/dev):
+                                               rename-token 'cy::Runtime::tick()' in
+                                               docs/roadmap/deferrals.toml turns it red, and it is
+                                               green again once restored. Before this change the
+                                               criterion matched ^(unit.xr|integration.xr_prerequisites)$,
+                                               which registers 0 suites, so it could never pass; the
+                                               suite is render.xr_prerequisites (3 of 3 cases pass).

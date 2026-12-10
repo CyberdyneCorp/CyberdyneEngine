@@ -8,6 +8,7 @@
 | [Implementing the roadmap](roadmap/implementing.md) | How a milestone becomes OpenSpec changes, the rules every implementation change carries, and what is in flight |
 | [Risks and deferrals](roadmap/risks.md) | The register, the spike at the head of each milestone, and where deferred scope re-enters |
 | [`roadmap/status.yaml`](roadmap/status.yaml) | The authoritative per-capability status record |
+| [The 1.0 record](roadmap/1.0-record.md) | What 1.0 is and is not, generated from the status record and [the deferral register](roadmap/deferrals.toml); `just roadmap-one-zero check` names what still stands between the tree and 1.0 |
 
 **Guides**
 

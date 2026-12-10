@@ -6391,19 +6391,19 @@ note = "Over budget, the lowest-priority request is deferred and the deferral re
 [[coverage]]
 row = "ml-inference"
 requirement = "AI graph integration"
-evidence = "exempt:m11e"
+evidence = "exempt:m13"
 note = "No AI graph node runs inference. The cook-side pinning gate over an authoritative binding exists (unit.ml_cook), but cy::ai has no edge to cy::ml and no node gathers inputs, runs a session and writes to the blackboard (src/ml/README.md). Re-enter with an inference node kind and a case where a classifier writes a target and confidence to the blackboard for a later node, batched across agents, plus a CY_ML=OFF cook refusing that graph and accepting one without it."
 
 [[coverage]]
 row = "ml-inference"
 requirement = "Gameplay API"
-evidence = "exempt:m11e"
+evidence = "exempt:m13"
 note = "The C++ surface exists, and shape mismatches are named at setup (`ml.onnxruntime: a model the asset misdescribes is refused at session setup`, unit.ml's `ml.tensor: a mismatch against a specification names which kind it was`). There is no Swift or C ABI binding and no typed helpers generated from tensor specifications (src/ml/README.md). Re-enter with the ABI and Swift surface and a Swift case running the committed model without naming a backend."
 
 [[coverage]]
 row = "ml-inference"
 requirement = "Inference diagnostics"
-evidence = "exempt:m11e"
+evidence = "exempt:m13"
 note = "`SessionStats` counts invocations, wall-clock time, largest and mean batch and allocations per session, and the onnxruntime cases assert those. Device time, memory consumed, budget utilisation per model and call-site attribution are not recorded, and nothing aggregates a per-model report. Re-enter with a report naming each model and call site with its share of frame cost, and a case where two call sites are told apart."
 
 # --- native-abi -----------------------------------------------------------------------------------
@@ -9249,25 +9249,25 @@ note = "View matrices are read from a buffer at submission, so changing that buf
 [[coverage]]
 row = "xr-support"
 requirement = "Planned XR interface"
-evidence = "exempt:m11e"
+evidence = "exempt:m13"
 note = "XR is a planned capability and nothing implements it: there is no XRSystem, no OpenXR backend, and no session lifecycle, reference spaces, swapchain or action-based XR input. Only the prerequisites are held (render.xr_prerequisites). Re-enter when an OpenXR-backed XRSystem exists, with a case that drives the session through idle, ready, synchronised, visible, focused and stopping and requires simulation to pause when the session is not visible."
 
 [[coverage]]
 row = "xr-support"
 requirement = "Planned XR tracking model"
-evidence = "exempt:m11e"
+evidence = "exempt:m13"
 note = "There are no trackers, tracked poses with velocity and confidence, or tracking-origin entity in the tree; XR is planned and unimplemented. Re-enter with a tracking model and a case where a controller loses tracking, its confidence drops while its last pose holds, and recentring moves the origin so the head pose maps to the intended world position."
 
 [[coverage]]
 row = "xr-support"
 requirement = "Planned XR rendering features"
-evidence = "exempt:m11e"
+evidence = "exempt:m13"
 note = "Foveated rendering from a runtime density map, composition layers and passthrough compositing all depend on an XR runtime the engine does not have. Re-enter with an XR backend and cases where a supplied density map drives the existing VRS path and a UI panel is submitted as a composition layer at runtime resolution."
 
 [[coverage]]
 row = "xr-support"
 requirement = "Comfort and safety requirements"
-evidence = "exempt:m11e"
+evidence = "exempt:m13"
 note = "No XR frame-rate budget, locomotion comfort defaults, boundary API or cadence warning exists, because XR is unimplemented. Re-enter with an XR session and a case where frames consistently exceed the display cadence, requiring a prominent development-build report, and a boundary query answered from the runtime."
 
 [[coverage]]

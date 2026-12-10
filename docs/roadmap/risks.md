@@ -303,6 +303,11 @@ Deferred scope is neither silently dropped nor silently started. Each entry reco
 must stay open, the check that proves they are, and the milestone at which it would be reconsidered.
 Bringing any of it forward is an OpenSpec change.
 
+A capability or requirement that 1.0 ships without is recorded as data in
+[`deferrals.toml`](deferrals.toml), with what is unmet, why, the condition that brings it back and
+the rung it re-enters at. `just roadmap-one-zero check` reads that register, not this table, and
+[`1.0-record.md`](1.0-record.md) is generated from it.
+
 | Deferred | Recorded in | Seams held open | Reconsidered |
 |---|---|---|---|
 | **XR** — headsets, tracking, stereo rendering | [`xr-support`](../../openspec/specs/xr-support/spec.md) | Multi-view rendering, runtime-driven frame timing, late latching — each a check from M3 | After 1.0 |
