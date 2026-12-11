@@ -115,3 +115,20 @@ cy_add_test(
     KIND    integration
     SOURCES test_stub_frame.cpp
     DEPENDENCIES cy::runtime cy::platform-stub)
+
+# A dependency's warnings, suppressed where they belong and nowhere else (`build-system-and-platforms`,
+# Compiler support). The fixture is a set of translation units that must compile, or must fail on a
+# shadowing warning, under the compiler this tree builds with and the flags `cy::compile-options`
+# carries; a compile failure is the observation, so it cannot be a C++ test binary. The flags are
+# written from the target itself at generate time, so the test reads the flags the engine builds
+# with rather than a copy of them. See warning_scope/check.py.
+find_package(Python3 3.9 COMPONENTS Interpreter REQUIRED)
+file(GENERATE
+    OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/warning_scope_flags.txt"
+    CONTENT "$<JOIN:$<TARGET_PROPERTY:cy_compile_options,INTERFACE_COMPILE_OPTIONS>,\n>\n")
+add_test(NAME integration.warning_scope
+    COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/warning_scope/check.py"
+        --compiler "${CMAKE_CXX_COMPILER}"
+        --flags-file "${CMAKE_CURRENT_BINARY_DIR}/warning_scope_flags.txt")
+set_tests_properties(integration.warning_scope PROPERTIES
+    TIMEOUT 120 LABELS integration SKIP_RETURN_CODE 77)

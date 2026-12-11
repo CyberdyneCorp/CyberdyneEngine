@@ -582,6 +582,14 @@ since = "m11e"
 class = "permanent"
 
 [[gate]]
+id = "compilers"
+describe = "GCC and Clang, each named: `just test-compiler <family>` builds the Profile tree with that compiler, refuses a tree CMake recorded under any other, runs the unit set, and runs `integration.warning_scope` — a dependency header's own warning silenced by the system include path, a dependency macro's warning at its expansion site failing the build bare and compiling inside a BEGIN/END bracket scoped to that expansion, and the bracket not outliving it — under that compiler and the flags `cy::compile-options` carries. MSVC is the Windows legs' own compiler, and the same fixture runs in their integration set."
+runs = ["just test-compiler gcc --profile profile", "just test-compiler clang --profile profile"]
+platforms = ["linux"]
+since = "m11e"
+class = "permanent"
+
+[[gate]]
 id = "rust-toolchain"
 describe = "The editor's Rust toolchain is integrated, not merely present: `tools/ci/test_env_doctor.py` fakes a rustc (and a swiftc) other than the one deps/host-tools.toml pins and requires `just env-doctor` to name the pinned version and the correction rather than leave a Cargo error, and `tools/ci/test_editor_isolation.py` (run by `build-editor-check`) changes only editor code and requires the editor to rebuild with cmake and ninja replaced by failing shims and the engine tree untouched. The editor's targets are the engine's table: `just env-targets --selftest` requires `just build-editor --platform` to refuse, before Cargo runs, each target just/targets.toml says the editor does not build for."
 runs = ["just ci-check", "just build-editor-check", "just env-targets --selftest"]

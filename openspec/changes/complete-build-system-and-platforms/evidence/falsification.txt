@@ -114,3 +114,93 @@ KILLED    exit 1
           error: Recipe `env-targets` failed with exit code 1
 RESTORED md5 ok
 
+== c01_bracket_ignores_the_wrong_warning: tests/integration/warning_scope/warning_scope.h
+   requirement: Compiler support
+   check: cmake build/profile-gcc >/dev/null && ctest --test-dir build/profile-gcc -R '^integration[.]warning_scope$' --output-on-failure
+   unmutated: passes
+<  _Pragma("GCC diagnostic push") _Pragma("GCC diagnostic ignored \"-Wshadow\"")
+>  _Pragma("GCC diagnostic push") _Pragma("GCC diagnostic ignored \"-Wunused\"")
+KILLED    exit 8
+            community-maintained and is not actively supported by HarfBuzz developers.
+          
+          
+          Errors while running CTest
+RESTORED md5 ok
+
+== c02_bracket_never_closes: tests/integration/warning_scope/warning_scope.h
+   requirement: Compiler support
+   check: cmake build/profile-clang >/dev/null && ctest --test-dir build/profile-clang -R '^integration[.]warning_scope$' --output-on-failure
+   unmutated: passes
+<  #            define FIXTURE_ZONE_END _Pragma("clang diagnostic pop")
+>  #            define FIXTURE_ZONE_END
+KILLED    exit 8
+            community-maintained and is not actively supported by HarfBuzz developers.
+          
+          
+          Errors while running CTest
+RESTORED md5 ok
+
+== c03_project_flags_drop_shadow: cmake/compilers.cmake
+   requirement: Compiler support
+   check: cmake build/profile-gcc >/dev/null && ctest --test-dir build/profile-gcc -R '^integration[.]warning_scope$' --output-on-failure
+   unmutated: passes
+<  -Wshadow
+>  (deleted)
+KILLED    exit 8
+            community-maintained and is not actively supported by HarfBuzz developers.
+          
+          
+          Errors while running CTest
+RESTORED md5 ok
+
+== c04_clang_leg_deleted: .github/workflows/ci.yml
+   requirement: Compiler support
+   check: python3 tools/ci/check_workflows.py
+   unmutated: passes
+<  run: just test-compiler clang --profile profile
+>  run: just build-engine --profile profile
+KILLED    exit 1
+          check-workflows: the workflows and the recipes disagree
+            gate 'compilers' is declared permanent but no workflow runs: `just test-compiler clang --profile profile`
+                `just roadmap-gates` prints the declared set.
+RESTORED md5 ok
+
+== regression: tests/acceptance/headless_closure.py read a cross-compiled server with the host's nm
+   found by: the cross build in an image whose host has no binutils (the toolchain's are
+   aarch64-linux-gnu-*), failing the POST_BUILD step of cy_headless_server
+   check: the script over build/profile-linux-arm64/tests/acceptance/cy_headless_server, PATH
+   without host binutils, before and after tests/acceptance/CMakeLists.txt passed CMAKE_NM and
+   CMAKE_READELF
+          == old, PATH without host binutils
+          headless_closure: `nm` is not on PATH, so the linked closure cannot be read
+          exit 1
+          == new, toolchain binutils
+          headless_closure: cy_headless_server links no rendering, audio, interface or display code (4486 symbols read)
+          exit 0
+RED on the old script, GREEN with the toolchain's binutils
+
+== x01_toolchain_compiles_for_the_host: cmake/toolchains/linux-aarch64.cmake
+   requirement: Cross-compilation and toolchains
+   check: git config --global --add safe.directory '*' && rm -rf build/mutate-cross && CY_BUILD_DIR=build/mutate-cross just build-engine --profile profile --platform linux-arm64 --target cy_test_unit_memory && ctest --test-dir build/mutate-cross -R '^unit[.]memory$' --output-on-failure  (in the cross image)
+   unmutated: passes
+<  set(CMAKE_CXX_COMPILER "${CY_CROSS_PREFIX}g++")
+>  set(CMAKE_CXX_COMPILER "g++")
+KILLED    exit 1
+            build/mutate-cross/_deps/sdl3-src/CMakeLists.txt:4376 (SDL_PrintSummary)
+          
+          
+          error: Recipe `build-engine` failed with exit code 1
+RESTORED md5 ok
+
+== regression: src/graph/src/lower_script.cpp's probe_breaks failed the Profile build under Clang
+   found by: the new `compiler-clang` job on its first run (PR #178, run 48613846950): in Profile
+   and Shipping the only call is in a discarded `if constexpr (kGraphDebuggerEnabled)` branch, and
+   clang-18 reports -Wunneeded-internal-declaration, an error under -Werror. GCC does not, which is
+   why no Linux leg had seen it.
+   check: ninja -C build/profile-clang src/graph/CMakeFiles/cy_graph.dir/src/lower_script.cpp.o
+   old:   lower_script.cpp:270:20: error: function 'probe_breaks' is not needed and will not be
+          emitted [-Werror,-Wunneeded-internal-declaration]
+   new:   [[maybe_unused]] on the declaration (it is unused there by design); the object builds,
+          and the whole clang-18 Profile tree builds and passes `just test-compiler clang`
+RED on the old source, GREEN after
+

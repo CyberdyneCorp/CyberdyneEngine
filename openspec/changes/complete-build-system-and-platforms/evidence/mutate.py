@@ -37,8 +37,15 @@ DOCKER = ["docker", "run", "--rm", "--user", f"{os.getuid()}:{os.getgid()}", "-e
 # command narrowed to a target, so a toolchain mutation costs minutes rather than the whole engine.
 CROSS_ONE = ("git config --global --add safe.directory '*' && rm -rf build/mutate-cross && "
              "CY_BUILD_DIR=build/mutate-cross just build-engine --profile profile "
-             "--platform linux-arm64 --target cy_test_unit_core_base && "
-             "ctest --test-dir build/mutate-cross -R '^unit.core_base$' --output-on-failure")
+             "--platform linux-arm64 --target cy_test_unit_memory && "
+             "ctest --test-dir build/mutate-cross -R '^unit[.]memory$' --output-on-failure")
+
+# The warning-scope fixture under each family, in a tree configured (not built) with it: the test is
+# a Python driver, and reconfiguring first regenerates the flags file from cy::compile-options.
+def warning_scope(tree: str) -> str:
+    return (f"cmake {tree} >/dev/null && "
+            f"ctest --test-dir {tree} -R '^integration[.]warning_scope$' --output-on-failure")
+
 
 # (name, requirement, file, before, after, command, in docker)
 MUTATIONS = [
@@ -77,6 +84,25 @@ MUTATIONS = [
      'no_editor = "the editor is built natively; the Rust workspace has no cross-compilation '
      'setup. Build it on an ARM64 Linux host, where the `linux` target is native."\n', "",
      "just env-targets --selftest", False),
+    ("c01_bracket_ignores_the_wrong_warning", "Compiler support",
+     "tests/integration/warning_scope/warning_scope.h",
+     '_Pragma("GCC diagnostic push") _Pragma("GCC diagnostic ignored \\"-Wshadow\\"")',
+     '_Pragma("GCC diagnostic push") _Pragma("GCC diagnostic ignored \\"-Wunused\\"")',
+     warning_scope("build/profile-gcc"), False),
+    ("c02_bracket_never_closes", "Compiler support",
+     "tests/integration/warning_scope/warning_scope.h",
+     '#            define FIXTURE_ZONE_END _Pragma("clang diagnostic pop")',
+     '#            define FIXTURE_ZONE_END',
+     warning_scope("build/profile-clang"), False),
+    ("c03_project_flags_drop_shadow", "Compiler support",
+     "cmake/compilers.cmake",
+     "            -Wshadow\n", "",
+     warning_scope("build/profile-gcc"), False),
+    ("c04_clang_leg_deleted", "Compiler support",
+     ".github/workflows/ci.yml",
+     "        run: just test-compiler clang --profile profile\n",
+     "        run: just build-engine --profile profile\n",
+     "python3 tools/ci/check_workflows.py", False),
     ("s01_swift_pin_declared_apart", "Swift toolchain integration",
      "deps/host-tools.toml",
      'name = "swift"\nversion = "6.0.3"', 'name = "swift"\nversion = "6.1.0"',

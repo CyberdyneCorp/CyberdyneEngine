@@ -4404,7 +4404,7 @@ note = "deps/manifest.toml pins every fetch (row_evidence's 'no CMake file carri
 row = "build-system-and-platforms"
 requirement = "Swift toolchain integration"
 evidence = "exempt:m11e"
-note = "The overlay regenerates from the ABI description and CI verifies it (`swift-api` gate, `integration.swift_overlay`), and the engine links no Swift runtime (`integration.swift_no_runtime`). Missing: the Swift toolchain version is not pinned anywhere, game packages build only as development dynamic libraries with no shipping static archive, and `CY_SCRIPTING` is not the switch the Swift checks hang on (bindings/swift/README.md). Re-enter with a pinned Swift version in deps/host-tools.toml checked by env-doctor and a shipping static-archive build."
+note = "The overlay regenerates from the ABI description and CI verifies it (`swift-api` gate, `integration.swift_overlay`), and the engine links no Swift runtime (`integration.swift_no_runtime`). The Swift pin is now declared in deps/host-tools.toml (6.0.3), held to the justfile by `check_host_tool_pins`, and `just env-doctor` reports a mismatched swiftc with the pinned version and the correction (`tools/ci/test_env_doctor.py`, gate `rust-toolchain`). Missing: game packages build only as dynamic libraries — a Shipping game links its module with the Swift runtime statically (`--static-stdlib`, issue #87) but no shipping static ARCHIVE of the game package exists — and `CY_SCRIPTING` is not the switch the Swift checks hang on (bindings/swift/README.md). Re-enter with a shipping static-archive build of a game package linked by the runtime."
 
 [[coverage]]
 row = "build-system-and-platforms"
@@ -4415,8 +4415,8 @@ note = "`just generate-check` requires every generated header and the committed 
 [[coverage]]
 row = "build-system-and-platforms"
 requirement = "Compiler support"
-evidence = "exempt:m11e"
-note = "cmake/compilers.cmake enforces Clang 17, GCC 13, AppleClang 15 and MSVC 19.38 minimums at configure time, and `CY_WARNINGS_AS_ERRORS` (default ON) adds -Werror or /WX. Missing: CI legs build with the host default compiler on Linux, AppleClang on macOS and MSVC on Windows, so Clang and GCC are not both proven, and no case covers the scoped suppression of a dependency macro's warning at its expansion site. Re-enter with explicit Clang and GCC legs and a fixture that expands a warning-raising dependency macro."
+evidence = "gate:compilers"
+note = "cmake/compilers.cmake enforces Clang 17, GCC 13, AppleClang 15 and MSVC 19.38 minimums at configure time, and `CY_WARNINGS_AS_ERRORS` (default ON) adds -Werror or /WX to `cy::compile-options`, so every CI build fails on a warning in engine code (scenario: warning as error). The `compilers` gate names both Unix families: `just test-compiler gcc` on the `profiles profile` leg and `just test-compiler clang` (clang-18) on the `compiler-clang` job each build the Profile tree, refuse a tree CMake recorded under another compiler, and run the unit set; MSVC is the windows-x86_64 legs' compiler. `integration.warning_scope` (tests/integration/warning_scope/check.py), run by both and by every leg's integration set, compiles a fixture with the compiler and the flags generated from `cy::compile-options` itself: a dependency header's own shadowing warning does not fail the build because the header is a system include (scenario: third-party warnings suppressed); a dependency macro that declares a caller-named local fails the build at its expansion site, compiles inside a BEGIN/END bracket that ignores only -Wshadow and only for compilers that know it, and the engine's own shadowing a line later still fails (scenario: a dependency's macro warns where it is expanded). cy/test/test.h's CY_TEST_COUNTER_BEGIN/END is the same mechanism in production; docs/guides/building.md documents it. evidence/falsification.txt of `complete-build-system-and-platforms` records the mutations."
 
 [[coverage]]
 row = "build-system-and-platforms"

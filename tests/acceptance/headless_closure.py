@@ -13,11 +13,16 @@ declared closure can be clean while a static library's object file is pulled in 
 target names, and because that is what "linked" means. It runs as a POST_BUILD step, so a violation
 fails the build that introduced it.
 
-    python3 tests/acceptance/headless_closure.py <binary>
+    python3 tests/acceptance/headless_closure.py [--nm <nm>] [--readelf <readelf>] <binary>
+
+The build passes the toolchain's own `nm` and `readelf` (CMAKE_NM, CMAKE_READELF): a cross-compiled
+binary is read with the binutils of its target, and a host without its own binutils still works.
+Without them, the ones on PATH.
 """
 
 from __future__ import annotations
 
+import argparse
 import re
 import shutil
 import subprocess
@@ -42,10 +47,11 @@ FORBIDDEN_LIBRARIES = re.compile(
     r"lib(vulkan|SDL|X11|xcb|wayland|asound|pulse|GL|EGL)[\w.-]*\.so")
 
 
-def defined_symbols(binary: Path) -> list[str]:
-    nm = shutil.which("nm")
+def defined_symbols(binary: Path, nm: str | None) -> list[str]:
+    nm = nm or shutil.which("nm")
     if nm is None:
-        raise SystemExit("headless_closure: `nm` is not on PATH, so the linked closure cannot be read")
+        raise SystemExit("headless_closure: no `nm` was given and none is on PATH, so the linked "
+                         "closure cannot be read")
     result = subprocess.run([nm, "-C", "--defined-only", "--format=posix", str(binary)],
                             capture_output=True, text=True, check=True)
     # posix format is "<name> <type> <value> [<size>]", and a demangled name contains spaces, so
@@ -59,36 +65,38 @@ def defined_symbols(binary: Path) -> list[str]:
     return names
 
 
-def needed_libraries(binary: Path) -> list[str]:
-    readelf = shutil.which("readelf")
+def needed_libraries(binary: Path, readelf: str | None) -> list[str]:
+    readelf = readelf or shutil.which("readelf")
     if readelf is None:
         return []
     result = subprocess.run([readelf, "-d", str(binary)], capture_output=True, text=True)
     return re.findall(r"\(NEEDED\)\s+Shared library: \[([^\]]+)\]", result.stdout)
 
 
-def violations(binary: Path) -> list[str]:
+def violations(binary: Path, nm: str | None, readelf: str | None) -> list[str]:
     found: dict[str, list[str]] = {}
-    for name in defined_symbols(binary):
+    for name in defined_symbols(binary, nm):
         for pattern, what in FORBIDDEN_SYMBOLS:
             if pattern.search(name):
                 found.setdefault(what, []).append(name)
     problems = [f"{what}: {len(names)} symbol(s), e.g. {names[0]}" for what, names in found.items()]
-    problems += [f"a dynamic dependency on {library}" for library in needed_libraries(binary)
+    problems += [f"a dynamic dependency on {library}" for library in needed_libraries(binary, readelf)
                  if FORBIDDEN_LIBRARIES.search(library)]
     return problems
 
 
 def main() -> int:
-    if len(sys.argv) != 2:
-        print(__doc__, file=sys.stderr)
-        return 2
-    binary = Path(sys.argv[1])
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--nm", default=None, help="the toolchain's nm (CMAKE_NM)")
+    parser.add_argument("--readelf", default=None, help="the toolchain's readelf (CMAKE_READELF)")
+    parser.add_argument("binary", type=Path)
+    arguments = parser.parse_args()
+    binary = arguments.binary
     if not sys.platform.startswith("linux"):
         print(f"headless_closure: NOT EVALUATED on {sys.platform}: the linked-closure read is ELF "
               "only; the configure-time closure check still ran")
         return 0
-    problems = violations(binary)
+    problems = violations(binary, arguments.nm, arguments.readelf)
     if problems:
         print(f"headless_closure: {binary.name} LINKS code a dedicated server must not have:",
               file=sys.stderr)
@@ -96,7 +104,7 @@ def main() -> int:
             print(f"  {problem}", file=sys.stderr)
         return 1
     print(f"headless_closure: {binary.name} links no rendering, audio, interface or display code "
-          f"({len(defined_symbols(binary))} symbols read)")
+          f"({len(defined_symbols(binary, arguments.nm))} symbols read)")
     return 0
 
 

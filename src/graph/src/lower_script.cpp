@@ -267,8 +267,11 @@ struct RunStart {
 
 /// A probe, in a build that has the debugger: ask the hook, and on a break record where this
 /// instance continues — the instruction after the probe — so either back end resumes it there.
-[[nodiscard]] bool probe_breaks(const ScriptProgram& program, const Instruction& instruction,
-                                ScriptState& state, ScriptDebugHook* debug, u32 spent) noexcept {
+/// Profile and Shipping call it from a discarded `if constexpr` branch only, which Clang reports as
+/// an unneeded declaration; it is unused there by design.
+[[maybe_unused, nodiscard]] bool probe_breaks(const ScriptProgram& program,
+                                              const Instruction& instruction, ScriptState& state,
+                                              ScriptDebugHook* debug, u32 spent) noexcept {
     if (debug == nullptr || instruction.immediate >= program.probes().size()) {
         return false;
     }
