@@ -1,0 +1,32 @@
+Mutations of implement-m14-breadth (the M14 rung and the M11.e sweep's deferrals). Linux x86_64,
+Python 3.12. The ledger criteria were proven by `python3 tools/roadmap/falsify.py prove <ledger>
+--only <id> --record`, which applies each mutation in a sandbox copy of the tracked tree and
+requires the criterion to go red; the results are in tools/roadmap/falsifiability.toml. The
+one_zero mutations were applied to the working tree, checked, and restored before the next.
+
+Ledger criteria
+L1  m14:the-deferrals-name-this-rung
+    delete-lines '    "m14",' in tools/roadmap/record.py                    PROVEN (red)
+L2  m14:every-deferral-has-one-consumer
+    delete-lines '- **`sequencing-and-cinematics`**' in the M14 proposal      PROVEN (red)
+L3  m7:demoted-rows-move-past-one-point-oh
+    delete-lines 'capability = "virtual-texturing"' in deferrals.toml       PROVEN (red)
+L4  m10:demoted-rows-move-past-one-point-oh
+    delete-lines 'capability = "gameplay-framework"' in deferrals.toml      PROVEN (red)
+L5  m11d:build-and-packaging-moves-to-m11e (amended to accept a deferral past 1.0)
+    delete-lines 'capability = "build-and-packaging"' in deferrals.toml     PROVEN (red)
+L6  m7:roadmap-tiers, m10:roadmap-tiers (floors lowered to working)        PROVEN (derived)
+L7  m12:roadmap-tiers, m14:roadmap-tiers (new), m11e:roadmap-tiers          RED IN THE TREE
+    (exit tiers the rungs' own work writes; red by design until then)
+
+The 1.0 check (`python3 tools/roadmap/one_zero.py check`)
+O1  `"m14"` removed from record.MILESTONES
+    RED  exit 2: every deferral re-entering at m14 is refused, "`m14` is not a rung on the ladder"
+O2  `virtual-texturing` restored to `tier: complete` in status.yaml
+    RED  "`virtual-texturing`: recorded complete, yet a deferral to M14 names it"
+O3  `rendering-2d` / 2D lighting re-pointed from exempt:m14 to exempt:m12
+    RED  "`rendering-2d` / 2D lighting: exempted to M12, but its deferral re-enters at M14"
+
+Unmutated: `just roadmap-one-zero check` names 27 rows and 184 requirements, every one of them
+BUILD work of the approved triage; `just roadmap-status`, `just roadmap-debts --check`,
+`just roadmap-one-zero record --check` and `just quality-specs` pass.

@@ -68,3 +68,26 @@ mutate = "rename-token"
 target = "openspec/changes/implement-m12-the-game/design.md"
 token = "regression test"
 note = "renaming the column the register's test cells are found by leaves every defect row present and none of them carrying a test, which is exactly the state this criterion refuses."
+
+# THE ROWS M11.e's SWEEP DEFERRED HERE. Each carries a deferral in docs/roadmap/deferrals.toml naming
+# this rung, because the slice is the scenario its deferred requirements describe: the opponent's AI,
+# unit abilities, spawning in formation and networked commands, crowds at unit count, two clients on
+# one seed with their replays, and units drawn through virtual geometry. A deferral names its rung,
+# and the rung it names expects the row at Complete — the second half of every move, the half that
+# `m10:demoted-rows-move-past-one-point-oh` reads for `gameplay-framework`.
+[[criterion]]
+id = "roadmap-tiers"
+describe = "the status record is at this rung's exit tiers: every row M11.e's sweep deferred here at Complete — the rows the slice exercises together. IT FAILS UNTIL THE SLICE'S WORK WRITES THEM AND IT IS MEANT TO. A row deferred again by a change that argues for it leaves this table with that change named beside it, not lowered in silence"
+source = "tasks 1-3, delivery-roadmap (Deferred scope has re-entry points)"
+kind = "tiers"
+ci_job = "milestone-m12"
+
+[criterion.expect_tiers]
+ai-system = "complete"
+gameplay-abilities-and-effects = "complete"
+gameplay-framework = "complete"
+navigation = "complete"
+networking-and-replication = "complete"
+replay-and-rollback = "complete"
+simulation-and-determinism = "complete"
+virtual-geometry = "complete"

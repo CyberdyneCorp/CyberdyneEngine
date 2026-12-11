@@ -43,3 +43,412 @@ returns_when = "An OpenXR runtime is integrated behind an XRSystem and a ledger 
 reenters_at = "m13"
 owner = "xr-support"
 recorded_at = "m11e"
+
+# --- The M11.e sweep: every row the 1.0 gate named and the owner decided to defer ----------------
+#
+# Recorded from the approved build-or-defer triage of the 67 rows `just roadmap-one-zero check`
+# named at f0d0c568, lean variant included. Rows whose deferred requirements re-enter at M12 are the
+# ones the RTS slice exercises; everything else re-enters at M14, grouped by consumer in
+# openspec/changes/implement-m14-breadth/proposal.md. Where the lean variant put part of a row on
+# M12 and part on M14, the row names the later rung and its reason says so, because one deferral
+# names one rung.
+
+[[deferral]]
+capability = "ai-system"
+requirements = ["Compiled behaviour programs", "Authoring", "Gameplay API", "AI debugging"]
+unmet = "No cooker emits a behaviour program asset and the lowering has no optimiser passes; no AI graph editor exists; src/ai has no command type and no Swift-declared node surface, so AI never acts through the gameplay command path; there is no per-agent inspector, in-world AI visualisation or record-and-replay of AI state."
+reason = "Decided at the M11.e sweep: these four requirements have no consumer in the engine's samples. The M12 slice's computer opponent is the first AI that issues orders through the simulation, ships cooked, and needs its decisions explained when it misbehaves."
+returns_when = "The M12 slice's opponent runs a cooked behaviour program, issues its unit orders as validated gameplay commands written in Swift, and a desync or bad decision is diagnosed through a per-agent inspector."
+reenters_at = "m12"
+owner = "ai-system"
+recorded_at = "m11e"
+
+[[deferral]]
+capability = "animation-and-skinning"
+requirements = ["Animation asset model", "Clip streaming", "Animation warping", "Motion matching and pose search", "Control rig", "Constraint and IK framework", "Facial animation", "Rigging and skinning authoring", "Animation diagnostics"]
+unmet = "No Rig or pose-database asset; no partial clip residency; no motion, stride or orientation warping; no pose database or motion matching; no control rig compiler; no full-body IK, FABRIK, CCD, spline IK, spring bones or general constraints; no facial path; no rigging workspace; no pose, IK or graph-weight debug drawing."
+reason = "Decided at the M11.e sweep: the shipped samples animate through skeletons, clips, blend spaces, two-bone IK and foot placement, which are mapped. The deferred items are character-technology breadth that no sample or rung on the ladder consumes."
+returns_when = "A project ships a character whose locomotion is selected by motion matching or warped onto authored geometry, rigged and weighted in the editor, with a compiled control rig and facial animation driven by dialogue."
+reenters_at = "m14"
+owner = "animation-and-skinning"
+recorded_at = "m11e"
+
+[[deferral]]
+capability = "asset-import-pipeline"
+requirements = ["Other importers"]
+unmet = "No sprite-atlas importer with padded packing and region sub-assets, and no way for a project to register its own importer so that it appears in the cache key, the editor's import list and dependency tracking."
+reason = "Decided at the M11.e sweep: the sprite-atlas importer only has a consumer once a 2D render pass exists, and rendering-2d is deferred with it; project-registered importers have no project asking for one."
+returns_when = "A 2D render pass draws sprites from an imported atlas, or a project needs a custom importer whose outputs participate in cache keys and dependency tracking."
+reenters_at = "m14"
+owner = "asset-import-pipeline"
+recorded_at = "m11e"
+
+[[deferral]]
+capability = "audio"
+requirements = ["Audio assets and streaming", "Spatial audio", "Steam Audio as the spatial acoustics backend", "Acoustic geometry and materials", "Effects", "Asynchronous acoustic simulation"]
+unmet = "No Opus or ADPCM decoder; no HRTF front/back distinction, two-listener mix or cross-faded demotion; Steam Audio does not configure because its upstream needs PFFFT, IPP and FFTS; nothing extracts acoustic geometry from physics collision; no algorithmic or convolution reverb; and nothing schedules the acoustics update on the job system at its own rate: every caller runs `simulate_update` inline."
+reason = "Decided at the M11.e sweep: the played games mix Vorbis through miniaudio with occlusion and panning, which is mapped. HRTF and acoustic geometry are Steam Audio's scope, and Steam Audio is blocked by unpackaged upstream dependencies (thirdparty-dependencies). The scheduled acoustics job is deferred with them (lean variant), because the simulation it would schedule is what those features feed; the double-buffered result store it publishes into is mapped."
+returns_when = "Steam Audio's upstream dependencies are provided by the manifest so the backend configures, or a project needs HRTF, physics-derived occlusion, convolution reverb or an Opus/ADPCM asset."
+reenters_at = "m14"
+owner = "audio"
+recorded_at = "m11e"
+
+[[deferral]]
+capability = "build-and-packaging"
+requirements = ["Build service", "Distributed execution"]
+unmet = "Nothing but a test and one CLI is a client of BuildService (no editor build surface or saved build profiles), and BuildConfig::distributed is read and reported with no worker pool behind it."
+reason = "Decided at the M11.e sweep (tasks 4.4 and 5b.2): distributed execution needs remote workers that no CI host or ledger can provide, and the editor build client is editor-architecture's 'Build and deployment', deferred with it."
+returns_when = "A second build machine is available to a ledger and executes graph nodes for the service, and the editor drives compile, cook, package and deploy through BuildService with saved profiles."
+reenters_at = "m14"
+owner = "build-and-packaging"
+recorded_at = "m11e"
+
+[[deferral]]
+capability = "build-system-and-platforms"
+requirements = ["Dependency management", "Build performance"]
+unmet = "There is no `CY_USE_SYSTEM_<NAME>` option, so a distribution packager cannot link system packages instead of the vendored copies; the build has a ccache launcher but no precompiled headers, unity-build option or sccache support, and no CI job records clean and incremental build times."
+reason = "Decided at the M11.e sweep (lean variant): the engine builds, tests and ships on every desktop leg and iOS from the pinned manifest, and neither system-package substitution nor build acceleration changes what 1.0 ships; no packager or build-time budget asks for either."
+returns_when = "A distribution packager needs to build the engine against system packages, or clean or incremental build times become a measured bottleneck for contributors or the CI matrix."
+reenters_at = "m14"
+owner = "build-system-and-platforms"
+recorded_at = "m11e"
+
+[[deferral]]
+capability = "diagnostics-profiling-and-crash"
+requirements = ["Profiler views", "Remote and server diagnostics", "Telemetry export", "Capture artefacts"]
+unmet = "No profiler assembles the subsystem views (ECS, memory, GPU, streaming, network) over the critical path, and no transport carries traces and logs from a remote or headless server to a reader; no opt-in exporter sends aggregated metrics anywhere; and captures carry no index for loading one region of a long capture without reading the whole file."
+reason = "Decided at the M11.e sweep. The first workload that needs a live multi-subsystem view and a remote server's trace is the M12 slice (its task 2.1 measures frame cost at unit count, task 2.2 runs two clients), but telemetry export and indexed captures were deferred with them in the lean variant and have no consumer before M14. One deferral names one rung, so all four re-enter at the later one, M14; the M12 slice may build the first two sooner."
+returns_when = "A profiled workload (the M12 slice's frame cost at unit count is the first) is read from an assembled profiler view and from a remote peer's streamed traces, a shipped title opts in to exporting aggregated metrics, or a multi-minute capture has to be inspected region by region."
+reenters_at = "m14"
+owner = "diagnostics-profiling-and-crash"
+recorded_at = "m11e"
+
+[[deferral]]
+capability = "editor-architecture"
+requirements = ["Scene editing viewports", "Build and deployment", "Debugging and profiling tools", "Collaboration-friendly behaviour"]
+unmet = "No box/paint selection, hierarchical filters, combined gizmo, vertex snapping or 2D rulers in the scene viewport; no editor client of the build service or saved build profiles; no native or Swift debugger, live entity inspector or frame and memory profiler; stable text ordering and three-way merge do not cover every scene and asset format."
+reason = "Decided at the M11.e sweep: the editor authors, previews, inspects and saves scenes, which is mapped. The deferred items are large editor products in their own right with no rung on the ladder that consumes them."
+returns_when = "A team authors a project in the editor end to end: deploys it from the editor, debugs its Swift behaviours in the editor, and merges concurrent scene edits without conflicts in formats other than scenes."
+reenters_at = "m14"
+owner = "editor-architecture"
+recorded_at = "m11e"
+
+[[deferral]]
+capability = "editor-ui-ux"
+requirements = ["Familiarity is a feature", "Docking and workspaces", "Keyboard-first operation", "Theming and accessibility", "The editor states its performance targets", "Editor-specific diagnostics", "Command palette and search"]
+unmet = "No first-hour usability study; panels cannot move between native windows and monitors; no audited keyboard-only workflow list; no physical high-DPI and font-size matrix; interaction targets are not a required cross-platform CI job with percentiles; protocol, engine-call and background-operation timings are not joined into one trace; and the command palette searches commands only, with no incremental provider fan-out across assets, entities, settings, documentation and recent items."
+reason = "Decided at the M11.e sweep: each needs either human participants, physical displays or a second monitor that no ledger host has, or is measurement infrastructure over an editor whose basics are what 1.0 ships. The command palette's provider fan-out is deferred with them (lean variant); command search and its first-result latency are mapped."
+returns_when = "Usability participants, multi-monitor and high-DPI hosts are available to a ledger, or editor users report workflow, docking or performance regressions that the existing focused tests do not catch, or users need one search across assets, entities and settings."
+reenters_at = "m14"
+owner = "editor-ui-ux"
+recorded_at = "m11e"
+
+[[deferral]]
+capability = "editor-viewport-and-gizmos"
+requirements = ["Viewport transport", "View modes and debug visualisation", "Gizmos and manipulation", "Snapping and precision"]
+unmet = "No production encoded remote viewport transport with forwarded input; engine producers for virtual-geometry, virtual-texture, shadow-page, navigation, audio and streaming view modes are not drawn with causal drill-down; parent and custom gizmo spaces and engine-produced gizmo occlusion are not proven in a presented frame; vertex, surface and pivot snapping have no device path."
+reason = "Decided at the M11.e sweep: remote viewing needs a physical remote device no ledger host has, and the missing view modes belong to rows deferred with them (virtual-texturing, virtual-shadows, virtual-geometry). Gizmo spaces beyond world and local and the engine-side snap targets are deferred with them (lean variant); translate, rotate and scale manipulation and grid, angle and scale snapping are mapped."
+returns_when = "A remote device is available to a ledger and views the editor viewport with forwarded input, and the deferred rendering rows each produce a real debug view frame, or authoring needs vertex, surface or pivot snapping and parent or custom gizmo spaces."
+reenters_at = "m14"
+owner = "editor-viewport-and-gizmos"
+recorded_at = "m11e"
+
+[[deferral]]
+capability = "editor-visual-language"
+requirements = ["Cyberdyne identity, not an engine emblem", "Iconography", "Graph surfaces are restrained"]
+unmet = "The four logo lockups are not validated in header, splash, monochrome and desktop-icon contexts; there is no complete custom vector icon set with a light/dark scale sheet; no rendered working-zoom reference proves graph readability without colour."
+reason = "Decided at the M11.e sweep: these are design deliverables, not engine behaviour, and the engine ships usable without them; they need a designer's assets before any check can observe them."
+returns_when = "A designer delivers the lockups, the icon catalogue and graph references, and a rendered reference sheet for each can be compared by a check."
+reenters_at = "m14"
+owner = "editor-visual-language"
+recorded_at = "m11e"
+
+[[deferral]]
+capability = "environment-fields"
+requirements = ["Field diagnostics"]
+unmet = "No editor or runtime overlay draws a selected field over the world, and no point query shows a value with its producer and contributing layer."
+reason = "Decided at the M11.e sweep: the visual consumers of fields are weather, water and foliage authoring, all deferred; the data a visualiser needs is already reported and mapped."
+returns_when = "Weather, water or foliage authoring in the editor needs to show a field over the world to explain a result."
+reenters_at = "m14"
+owner = "environment-fields"
+recorded_at = "m11e"
+
+[[deferral]]
+capability = "foliage"
+requirements = ["Grass is generated on the GPU", "Foliage authoring"]
+unmet = "Grass expansion runs on the CPU only (no GPU generation pass), and the editor has only the Domain::Foliage name: no painting, rule editing or preview."
+reason = "Decided at the M11.e sweep: no sample or rung on the ladder renders dense grass or authors foliage, and the CPU path proves the algorithm the GPU pass would run."
+returns_when = "A project renders dense grass at frame budget through a GPU expansion pass and authors foliage in the editor with a live preview."
+reenters_at = "m14"
+owner = "foliage"
+recorded_at = "m11e"
+
+[[deferral]]
+capability = "gameplay-abilities-and-effects"
+requirements = ["Attributes", "Async ability behaviour", "Bulk activation and evaluation", "Artificial intelligence integration", "Persistence and replay", "Ability diagnostics", "Ability performance", "Forbidden ability patterns"]
+unmet = "Attributes live in a heap row store rather than columns; ability waits never resolve; no bulk effect application; AI does not read planning metadata; saves and replays carry no ability state; no per-entity ability inspector; nothing runs 100,000 entities with ability sets; no checker for the listed patterns."
+reason = "Decided at the M11.e sweep: abilities are an optional module whose first real consumer is the M12 slice, which authors unit abilities in the editor; the activation core is mapped."
+returns_when = "The M12 slice's units use abilities authored in the editor, the opponent AI chooses them from planning metadata, and a replay of a match reconstructs every activation."
+reenters_at = "m12"
+owner = "gameplay-abilities-and-effects"
+recorded_at = "m11e"
+
+[[deferral]]
+capability = "gameplay-framework"
+requirements = ["Spawning", "Network integration", "Behaviour ergonomics compile to systems", "Forbidden patterns"]
+unmet = "Region, weighted, formation, navigation-reachable and authority-assigned spawn policies are missing and spawn_many is an O(N^2) scan; no networked session carries gameplay commands by declared locality and authority; behaviours do not compile to systems; no checker flags the forbidden patterns."
+reason = "Decided at the M11.e sweep: M12's slice is defined as the scenario this row's specification requires (fog of war, economy, victory rule, units in formation, two clients), so it is the consumer that proves these four requirements."
+returns_when = "The M12 slice spawns its armies in formation as archetype-block activations, carries unit orders between two clients as gameplay commands, and its Swift behaviours compile to systems."
+reenters_at = "m12"
+owner = "gameplay-framework"
+recorded_at = "m11e"
+
+[[deferral]]
+capability = "live-editing"
+requirements = ["Runtime inspection", "Runtime tweaking is distinct from authoring", "Live editing diagnostics", "Module hot reload is a declared capability"]
+unmet = "No inspector enumerates every runtime domain (entities, components, resources, memory, tasks, GPU scene, world cells, residency, schedules, logs); no keep-changes flow commits selected runtime values as one transaction; diagnostics do not account for every pending, applied or refused edit with latency; and module hot reload's quiesce, serialise, unregister, load, register, migrate and resume sequence is not observed as one lifecycle."
+reason = "Decided at the M11.e sweep: asset and shader reload are built; module hot reload's full lifecycle is deferred with these three (lean variant), its declared reload, migration and refusal being mapped by integration.abi_reload. All four are editor features over reload paths that no rung on the ladder consumes."
+returns_when = "Users tune a running game from the editor and keep selected runtime values as an authored change, inspecting every runtime domain while they do, or a native module is rebuilt and reloaded under a running game."
+reenters_at = "m14"
+owner = "live-editing"
+recorded_at = "m11e"
+
+[[deferral]]
+capability = "navigation"
+requirements = ["Local avoidance", "Crowd simulation"]
+unmet = "Local avoidance and crowd simulation run serially: no parallel crowd step over job workers, so the 'large crowd' scenario's scale clause is not met."
+reason = "Decided at the M11.e sweep: eight thousand agents already hold their declared budget serially, and a parallel step must stay deterministic for lockstep; the M12 slice's 200 units ordered across one map is the measurement that decides its shape."
+returns_when = "The M12 slice's crowd step exceeds its frame budget, or the slice runs a parallel deterministic crowd step whose two clients agree tick for tick."
+reenters_at = "m12"
+owner = "navigation"
+recorded_at = "m11e"
+
+[[deferral]]
+capability = "networking-and-replication"
+requirements = ["Wire compression", "Replication cells", "Gameplay and scripting API"]
+unmet = "No run-length encoding, string table or per-field bit report; no observable cell-entry or cell-leave event and no streaming hint from relevance; no Swift-declared server RPC with generated serialisation and validation."
+reason = "Decided at the M11.e sweep: the online FPS and RTS games (PRs #159, #160) replicate and run lockstep without these, and the M12 slice's two-client match is where their bandwidth and API are measured."
+returns_when = "The M12 slice's online match measures replicated bandwidth per field, declares its server calls in Swift with generated serialisation, and streams relevance-driven cells to a joining peer."
+reenters_at = "m12"
+owner = "networking-and-replication"
+recorded_at = "m11e"
+
+[[deferral]]
+capability = "procedural-content-generation"
+requirements = ["Generation regions", "Caching and distribution", "CPU and GPU execution", "Runtime generation", "Macro state and materialisation", "Networking of generated content", "PCG diagnostics", "PCG performance", "Forbidden PCG patterns"]
+unmet = "Macro-to-regional-to-local generation hierarchy is not exercised; no derivation cache beyond the process; GPU execution covers one workload; no runtime generation path; macro state is partial; sessions do not compare generator versions; nothing is drawn; large-world performance is unmeasured; some forbidden patterns are unchecked."
+reason = "Decided at the M11.e sweep: no shipped sample or rung on the ladder generates content procedurally at runtime, and the deterministic core (derivation keys, budgeted runs, region digests) is mapped."
+returns_when = "A project generates its world procedurally across a region hierarchy, caches it between runs and regenerates it identically on connected peers."
+reenters_at = "m14"
+owner = "procedural-content-generation"
+recorded_at = "m11e"
+
+[[deferral]]
+capability = "rendering-2d"
+requirements = ["2D is a distinct pipeline sharing infrastructure", "Sprite and 2D primitives", "2D lighting", "Screen-space signed distance field", "Canvas groups and effects", "2D in world space"]
+unmet = "src/rendering/2d produces sort keys, batches, tilemap chunks, shadow geometry and an SDF on the CPU, but there is no 2D render pass, instanced draw or shader, so sprites, 2D lighting, the SDF, canvas groups and world-space 2D are never drawn."
+reason = "Decided at the M11.e sweep: every game on the ladder is 3D, and the CPU half of the pipeline is mapped; building the pass, shaders and materials is a pipeline's worth of work with no consumer."
+returns_when = "A 2D project draws sprites, tilemaps and 2D lights through a render-graph pass that shares the 3D frame's infrastructure."
+reenters_at = "m14"
+owner = "rendering-2d"
+recorded_at = "m11e"
+
+[[deferral]]
+capability = "rendering-architecture"
+requirements = ["Handle-based render server", "Scene, view, and instance model", "Pipelines are pluggable", "GPU scene", "Renderer profiles", "Renderer budget arbiter", "Render features", "Debug visualisation", "Render pipeline configuration"]
+unmet = "Twelve of twenty render-server object families have no storage; view families and per-view budgets have no consumer; there is no RenderPipeline or RenderFeature interface; foliage, particles, terrain, water and world-space UI do not publish into the GPU scene; no scene renders under four profiles; the arbiter reports no envelope; no shader draws a debug view mode (DebugViewMode's eighteen modes are a selection and a name table), and RenderConfiguration is a C++ struct with no asset reader or writer."
+reason = "Decided at the M11.e sweep: one forward pipeline ships, so a pluggable-pipeline and render-feature interface would be generalised from a single implementation; the remaining families and producers belong to rows that are themselves deferred. The debug view modes and the configuration asset are deferred with them (lean variant); the debug-draw list, configuration validation and its structural diff are mapped."
+returns_when = "A second complete pipeline (visibility-buffer or a separate mobile pipeline) or an XR multi-view consumer needs to plug into the renderer, and the deferred producers publish into the GPU scene, or a project needs renderer debug view modes or a rendering configuration changed without code."
+reenters_at = "m14"
+owner = "rendering-architecture"
+recorded_at = "m11e"
+
+[[deferral]]
+capability = "rendering-forward-clustered"
+requirements = ["Shading model dispatch"]
+unmet = "The forward shader implements Lit and Unlit only: SubsurfaceScattering, ClearCoat, Anisotropic, Cloth, Hair and Foliage have no specialisation-constant path."
+reason = "Decided at the M11.e sweep: the shading-model set is owned by rendering-materials-and-shading and depends on subsurface scattering in rendering-post-processing, both deferred together so the three rows re-enter as one piece of work."
+returns_when = "Content needs a coated, anisotropic, cloth, hair, foliage or subsurface material, and the forward shader dispatches the model by specialisation constant without costing Lit."
+reenters_at = "m14"
+owner = "rendering-forward-clustered"
+recorded_at = "m11e"
+
+[[deferral]]
+capability = "rendering-global-illumination"
+requirements = ["Irradiance volumes and light probes"]
+unmet = "Probe placement is a regular grid only: nothing subdivides near geometry or accepts hand-placed probes, and no runtime loads the baked volume the bake writes beside the atlas into a frame."
+reason = "Decided at the M11.e sweep (lean variant): dynamic objects are lit from the probe volume on a Vulkan device and the leak scenario is mapped; adaptive placement and runtime loading of baked volumes wait on a runtime owner of baked content that no shipped scene needs."
+returns_when = "A scene's thin walls leave regions the regular grid misses, or a shipped level lights dynamic objects from a baked probe volume loaded at runtime."
+reenters_at = "m14"
+owner = "rendering-global-illumination"
+recorded_at = "m11e"
+
+[[deferral]]
+capability = "rendering-lighting-and-shadows"
+requirements = ["Stochastic many-light direct lighting"]
+unmet = "ManyLightsPass traces one screen-space ray against the depth buffer, so off-screen or hidden occluders do not shadow the selected light samples; no ray-traced or shadow-map visibility."
+reason = "Decided at the M11.e sweep: proper visibility needs ray tracing or many-light shadow maps, which no shipped scene needs; the clustered path with shadowed lights covers every sample."
+returns_when = "A scene with hundreds of shadowed lights shows light leaking through off-screen occluders, and a ray-traced or shadow-map visibility path is selected for the sampled lights."
+reenters_at = "m14"
+owner = "rendering-lighting-and-shadows"
+recorded_at = "m11e"
+
+[[deferral]]
+capability = "rendering-materials-and-shading"
+requirements = ["Shading models"]
+unmet = "Only Lit and Unlit are implemented; ClearCoat, Anisotropic, SubsurfaceScattering, Cloth, Hair, Foliage and Water are not lowered to their own models."
+reason = "Decided at the M11.e sweep: the shipped games render with Lit and Unlit, and three of the seven models depend on subsurface scattering, which is deferred with them."
+returns_when = "Content needs a coated, anisotropic, cloth, hair, foliage, water or subsurface material, and each closure set lowers to its model at exactly that model's cost."
+reenters_at = "m14"
+owner = "rendering-materials-and-shading"
+recorded_at = "m11e"
+
+[[deferral]]
+capability = "rendering-post-processing"
+requirements = ["Ambient occlusion", "Subsurface scattering", "Variable-rate shading", "Anti-aliasing"]
+unmet = "Bent-normal occlusion of indirect specular and a ray-traced AO term are absent; there is no subsurface scattering at all (no profile, thickness, transmittance or resolve); nothing shades at a coarser rate (no VRS attachment, content-adaptive mask or XR foveation seam); and anti-aliasing runs TAA (an RGB min/max clamp) and MSAA only: no variance or YCoCg clip, disocclusion reconstruction, sharpening pass, FXAA, SMAA or alpha-to-coverage."
+reason = "Decided at the M11.e sweep: the frame has no indirect specular term for AO to occlude, SSS depends on the deferred shading models, and VRS's main consumer is XR foveation, which is deferred to M13. The anti-aliasing remainder is deferred with them (lean variant); TAA and MSAA execute on the device and are mapped."
+returns_when = "The frame gains an indirect specular term, subsurface materials ship with their shading model, or an XR or GPU-bound title needs coarse-rate shading, or content shows ghosting or aliasing that TAA's clamp and MSAA do not resolve."
+reenters_at = "m14"
+owner = "rendering-post-processing"
+recorded_at = "m11e"
+
+[[deferral]]
+capability = "replay-and-rollback"
+requirements = ["Server-side recording", "Replay privacy", "Replay and rollback validation", "Replay and rollback performance", "Forbidden replay patterns"]
+unmet = "Nothing outside src/replay attaches a SessionRecorder (no dedicated-server recording); no personal-information track or stripping; no selectable validation levels; no rollback, restore or re-simulation cost reports; three of eight forbidden patterns unchecked."
+reason = "Decided at the M11.e sweep: the online RTS records and replays (PR #159) with golden replays mapped; the remaining requirements are measured and exercised by the M12 slice's lockstep matches."
+returns_when = "The M12 slice records matches on a server, validates replays at a selectable level, and reports rollback and replay costs for its two-client sessions."
+reenters_at = "m12"
+owner = "replay-and-rollback"
+recorded_at = "m11e"
+
+[[deferral]]
+capability = "save-and-persistence"
+requirements = ["The save journal", "Storage backends and the cloud boundary"]
+unmet = "The editor's transaction journal and crash recovery do not write through SaveArchive's journal, and there is no database-backed SaveBackend used by a dedicated server."
+reason = "Decided at the M11.e sweep (with the task 6.3 re-scope): game saves are journalled and compacted already; the editor-journal unification and a server database backend have no consumer on the ladder."
+returns_when = "A dedicated server persists world state through a database-backed SaveBackend, or the editor's crash recovery is moved onto the save journal."
+reenters_at = "m14"
+owner = "save-and-persistence"
+recorded_at = "m11e"
+
+[[deferral]]
+capability = "sequencing-and-cinematics"
+requirements = ["Sequences orchestrate, they do not own", "Clock domains", "Nested sequences and parameters", "Events and markers", "Streaming source", "Playback control", "Network policies", "Replay and rollback", "Persistence", "Stable identity, source form, and merging", "Hot reload", "Track extension", "Accessibility metadata", "Sequence diagnostics", "Sequence performance and testing", "Forbidden sequencing patterns"]
+unmet = "The core compiles and plays sequences, but there is no streaming source, replicated playback, replay record, save state, text source form or merge, hot-reload case, accessibility attenuation, inspector or trace, allocation or cost reports, and several clauses of the other requirements are unobserved."
+reason = "Decided at the M11.e sweep: no sample or rung on the ladder plays a cinematic, and the compile-time rules and camera arbitration that protect the rest of the engine are mapped."
+returns_when = "A project ships an authored cinematic that is streamed, replicated to peers, saved mid-play and edited while it plays."
+reenters_at = "m14"
+owner = "sequencing-and-cinematics"
+recorded_at = "m11e"
+
+[[deferral]]
+capability = "simulation-and-determinism"
+requirements = ["Random stream inspection", "Simulation diagnostics", "Simulation performance and testing", "Forbidden determinism patterns"]
+unmet = "No random-stream trace mode; random samples, deterministic sorts and merge counts are not reported; the strategy-scale determinism suites the specification names do not exist; the forbidden-pattern lint does not cover the listed patterns."
+reason = "Decided at the M11.e sweep and by ROADMAP.md's M12 table, which names this row as what two clients with one seed exercise; state-hash agreement across processes and architectures is mapped."
+returns_when = "The M12 slice runs two clients from one seed to one result, and a forced desync is narrowed with a random-stream trace and simulation diagnostics."
+reenters_at = "m12"
+owner = "simulation-and-determinism"
+recorded_at = "m11e"
+
+[[deferral]]
+capability = "swift-scripting"
+requirements = ["Concurrency rules", "Debugging and diagnostics", "Other languages are not precluded"]
+unmet = "No ABI entry is asynchronous, so no awaited asset load resumes on the simulation thread; a Swift trap terminates the process, engine errors carry no Swift backtrace, the profiler does not attribute time to Swift systems, and LLDB debugging is not exercised; and no second-language binding is generated from the ABI description to show that the description alone is sufficient."
+reason = "Decided at the M11.e sweep: the played games call the ABI synchronously and ship without these. The M12 slice, the first gameplay written in Swift at scale (its task 1.4), is the first consumer of async loads and Swift diagnostics, but the other-language binding was deferred with them in the lean variant and has no consumer before M14. One deferral names one rung, so all three re-enter at the later one, M14; the M12 slice may build the first two sooner."
+returns_when = "Swift gameplay (the M12 slice's is the first) awaits asset loads through an async ABI entry and a trapping behaviour is disabled with a Swift backtrace instead of ending the process, or a project binds a second language from the ABI description."
+reenters_at = "m14"
+owner = "swift-scripting"
+recorded_at = "m11e"
+
+[[deferral]]
+capability = "ui-system"
+requirements = ["Engine-owned UI system", "Immediate-mode API", "UI materials and effects", "World-space and surface-space UI", "Forcing functions for the UI system"]
+unmet = "No world-space or surface-space document (so the one-store console/HUD/health-bar case cannot run); no immediate-mode API; no UI materials, effects or render-target capture; the developer console is not on the toolkit's text field and no conformance suite with timing thresholds runs."
+reason = "Decided at the M11.e sweep: the shipped HUDs, menus and console run on CyberUI and are mapped; the deferred features are new UI surfaces no shipped game uses."
+returns_when = "A game draws world-space health bars or in-world screens through CyberUI, and a conformance suite holds the toolkit's docking, tree and text-editing timings."
+reenters_at = "m14"
+owner = "ui-system"
+recorded_at = "m11e"
+
+[[deferral]]
+capability = "vfx-system"
+requirements = ["Authoring"]
+unmet = "The editor's VFX graph editor is not built: Domain::VfxGraph::node_types() is empty and opening the domain refuses, so no node library, preview, or live recompile exists."
+reason = "Decided at the M11.e sweep (task 5a.4 routed it here): the engine side compiles and runs effects authored in code and files, which is mapped; the editor front end has no engine-side catalogue to show yet."
+returns_when = "The engine declares a VFX node catalogue and the editor opens, edits and live-recompiles a VFX graph."
+reenters_at = "m14"
+owner = "vfx-system"
+recorded_at = "m11e"
+
+[[deferral]]
+capability = "virtual-geometry"
+requirements = ["Rasterisation paths", "Visibility buffer and material resolve", "Tangent policy", "Geometry budget and importance", "Instancing and assemblies", "Aggregate and thin geometry classification", "Visualisation and diagnostics"]
+unmet = "No per-cluster selection between rasterisation paths; the forward frame does not shade virtual geometry; tangent policy is half-honoured; no budget controller; no assemblies; surface class is not branched on; three of four diagnostics paragraphs are not drawn."
+reason = "Decided at the M11.e sweep and by ROADMAP.md's M12 table, which lists virtual geometry among the paths 'implemented, none pushed to RTS scale'; the slice is the workload that sizes them."
+returns_when = "The M12 slice draws its units and map at unit count through virtual geometry, shaded in the forward frame, under a budget controller."
+reenters_at = "m12"
+owner = "virtual-geometry"
+recorded_at = "m11e"
+
+[[deferral]]
+capability = "virtual-shadows"
+requirements = ["GPU-driven caster selection and rasterisation", "Content-specific caster policy"]
+unmet = "Nothing derives page frusta from dirty pages, culls GPU-scene instances against them or dispatches page-batched indirect rasterisation; no content class declares a caster policy selected from the shadow texel footprint."
+reason = "Decided at the M11.e sweep: shipped scenes render virtual shadow pages with CPU-selected casters inside budget, and the content classes the policy needs (foliage, VFX, terrain detail) are deferred themselves."
+returns_when = "A scene's caster count makes CPU caster selection exceed its budget, or deferred foliage and VFX content needs per-class shadow policies."
+reenters_at = "m14"
+owner = "virtual-shadows"
+recorded_at = "m11e"
+
+[[deferral]]
+capability = "virtual-texturing"
+requirements = ["Residency models", "Tiles and borders", "Runtime producers", "Runtime page invalidation and persistence", "Texture semantics and mip generation", "Compression and page storage", "UDIM and multi-layer assets", "Virtual lightmaps", "Sampling and derivatives", "Virtual texture diagnostics"]
+unmet = "No texture handle routed by residency model; no tiles cooked with borders; producers are test doubles; no SaveGame pages; semantic mip reduction partial; no cooked compressed page format; no UDIM cook; no virtual lightmaps; no derivative reconstruction under the visibility buffer; no VT visualisations."
+reason = "Decided at the M11.e sweep: shipped content streams mips through StreamedMip, which is not virtual; the virtual-texturing runtime core has no content that needs it."
+returns_when = "A project's texture set exceeds mip streaming's budget and is cooked into compressed virtual pages, including UDIM assets or virtual lightmaps."
+reenters_at = "m14"
+owner = "virtual-texturing"
+recorded_at = "m11e"
+
+[[deferral]]
+capability = "visual-scripting"
+requirements = ["Graphs are an authoring language", "Events, not tick", "Function and node metadata", "Asynchronous graphs", "Capabilities", "Hot reload and state migration", "Graph debugging", "Compiler-grade diagnostics", "Graph testing", "Interoperability", "Graph performance", "Forbidden visual scripting patterns", "The shared graph IR is proven against every consumer before consumers are built on it"]
+unmet = "Graphs do not lower to ECS systems; events are not the default idiom; node metadata lacks purity classes and thread safety; no snapshot restore of suspended graphs; loading does not re-verify capabilities; no hot reload; no breakpoints or stepping; no path diagnostics; no graph test format; no interoperability or 100,000-entity performance case."
+reason = "Decided at the M11.e sweep: gameplay on the ladder is written in Swift, the shared graph IR's compile path is mapped, and the editor visual-scripting changes remain open."
+returns_when = "A project's gameplay is authored as graphs that lower to systems, are debugged with breakpoints and hot-reload under running instances."
+reenters_at = "m14"
+owner = "visual-scripting"
+recorded_at = "m11e"
+
+[[deferral]]
+capability = "water"
+requirements = ["Underwater rendering", "Water authoring"]
+unmet = "Per-body underwater parameters exist but no underwater pass renders them, and there is no ocean panel, lake or pool authoring, or river spline network editor."
+reason = "Decided at the M11.e sweep: shipped scenes render water surfaces from above, which is mapped; no sample goes underwater or authors water in the editor."
+returns_when = "A project's camera goes beneath a water surface or its water bodies are authored in the editor."
+reenters_at = "m14"
+owner = "water"
+recorded_at = "m11e"
+
+[[deferral]]
+capability = "weather-and-wind"
+requirements = ["Time simulation tooling"]
+unmet = "Fast-forward is the runtime model, but no editor command previews or scrubs simulated time over weather and ecosystems."
+reason = "Decided at the M11.e sweep: the runtime fast-forward is mapped and no workflow on the ladder previews simulated seasons in the editor."
+returns_when = "Weather or ecosystem content is authored in the editor and needs to preview the result of simulated days."
+reenters_at = "m14"
+owner = "weather-and-wind"
+recorded_at = "m11e"
+
+[[deferral]]
+capability = "world-partition-and-streaming"
+requirements = ["Subsystem integration contracts", "World cooking pipeline", "World gameplay API", "Partitioner interface", "The world asset is metadata, not content"]
+unmet = "Three of eleven subsystem contracts consume cell lifecycle; no pipeline resolves an authoring graph, applies variants, flattens hierarchy, partitions and cooks incrementally; there is no spawn/resolve/prefetch/layer interface, C ABI entry or Swift overlay; and there is no index-only world asset or authoring-chunk format, and no partitioner other than the hierarchical grid is driven through streaming and cooking."
+reason = "Decided at the M11.e sweep: the open-world samples stream cooked cells through the low-level API, which is mapped; the remaining contracts and the authoring cook belong to subsystems and editor work that are themselves deferred. The world asset and a second partitioner are deferred with the authoring cook they serve (lean variant); the Partitioner interface and its default hierarchical grid are mapped."
+returns_when = "A project authors a large world in the editor, cooks it incrementally into cells, and streams it from Swift through a world API with every subsystem honouring cell lifecycle."
+reenters_at = "m14"
+owner = "world-partition-and-streaming"
+recorded_at = "m11e"

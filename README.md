@@ -225,13 +225,16 @@ every requirement is. The table groups what is in the tree now.
 | **Environment** | Physical sky and atmosphere, terrain, water, foliage, weather and wind over one field substrate; procedural generation | [`src/environment/`](src/environment/README.md) · [`src/pcg/`](src/pcg/README.md) |
 | **Simulation** | Animation with GPU skinning, drawn in the engine's frame and driven from Swift; deterministic fixed-point math and a fixed-point mover for lockstep units; AI, navigation, physics (Jolt), audio (miniaudio; WAV, Ogg Vorbis, FLAC and MP3 import, streamed music and ambience), abilities, cameras, cinematics | [`src/animation/`](src/animation/README.md) · [`src/core/detmath/`](src/core/detmath/README.md) · [`src/movement/`](src/movement/README.md) · [`src/physics/`](src/physics/README.md) |
 | **Integrity** | Deterministic simulation, replay and rollback, saves; networking with an encrypted, authenticated UDP transport, replication from the ECS world, a headless dedicated server, online play with client prediction, interpolation and lag-compensated hitscan, and online lockstep matches (the RTS played 1v1 and 2v2, a divergence narrowed to its field); a deterministic fog of war grid with shared vision and ghosts | [`src/replay/`](src/replay/) · [`src/networking/`](src/networking/README.md) · [networking guide](docs/guides/networking.md) · [online play guide](docs/guides/online-play.md) · [online RTS guide](docs/guides/online-rts.md) · [`src/save/`](src/save/) · [fog of war guide](docs/guides/fog-of-war.md) |
-| **Gameplay** | Swift behaviours and systems over a versioned C ABI, now 1.20 (game services, the interface, animation with blend spaces and foot placement, fixed-point math, GI, fog of war, lights for a moment, the widget toolkit, the first-person camera, effects and decals, combat in the lockstep path, what a game's menus need, streamed music, online play and online lockstep matches), with hot reload; visual scripting compiled by the engine, with a breakpoint debugger and reload during Play; the gameplay framework (Complete) | [`bindings/swift/`](bindings/swift/README.md) · [`src/abi/`](src/abi/README.md) · [visual scripting](docs/guides/visual-scripting.md) |
+| **Gameplay** | Swift behaviours and systems over a versioned C ABI, now 1.20 (game services, the interface, animation with blend spaces and foot placement, fixed-point math, GI, fog of war, lights for a moment, the widget toolkit, the first-person camera, effects and decals, combat in the lockstep path, what a game's menus need, streamed music, online play and online lockstep matches), with hot reload; visual scripting compiled by the engine, with a breakpoint debugger and reload during Play; the gameplay framework | [`bindings/swift/`](bindings/swift/README.md) · [`src/abi/`](src/abi/README.md) · [visual scripting](docs/guides/visual-scripting.md) |
 | **Editor** | Rust application: documents and transactions, live viewport and gizmos, FBX import; material, VFX and gameplay graphs; terrain, physics, navigation, lighting and lightmap, audio and animation tools; an MCP agent interface | [`editor/`](editor/README.md) · [`editor-agent-interface`](openspec/specs/editor-agent-interface/spec.md) |
 | **Platforms** | SDL3 desktop, a native Linux backend, headless, iOS, and a stub that shares no desktop assumption | [`platform/`](platform/README.md) |
-| **Workflow** | One `justfile`, the same recipes CI runs; diagnostics, traces and crash artefacts (Complete) | [`just/`](just/README.md) · [`diagnostics-profiling-and-crash`](openspec/specs/diagnostics-profiling-and-crash/spec.md) |
+| **Workflow** | One `justfile`, the same recipes CI runs; diagnostics, traces and crash artefacts | [`just/`](just/README.md) · [`diagnostics-profiling-and-crash`](openspec/specs/diagnostics-profiling-and-crash/spec.md) |
 
 What is not there yet is stated too: `build-system-and-platforms`, `thirdparty-dependencies` and
 `ml-inference` are at Seed, `xr-support` is deferred to M13, and there is no game — that is M12.
+Forty rows carry a [recorded deferral](docs/roadmap/deferrals.toml) past 1.0: eight re-enter at M12,
+whose RTS exercises them, and thirty-two of feature breadth at M14 (the
+[1.0 record](docs/roadmap/1.0-record.md) lists each).
 
 ---
 
@@ -509,8 +512,8 @@ view, hitscan shots, AI targets, and a shot's flash, sparks and marks through AB
 ## Roadmap
 
 The order is specified, with no dates: a date is an estimate that decays, while *after what* is a
-design consequence that does not. The ladder has **22 rungs** — it was split and extended rather
-than renumbered, so M5.5, M8.a–c, M11.a–e and M11.d.5 are insertions, and M12 and M13 follow 1.0.
+design consequence that does not. The ladder has **23 rungs** — it was split and extended rather
+than renumbered, so M5.5, M8.a–c, M11.a–e and M11.d.5 are insertions, and M12, M13 and M14 follow 1.0.
 Every rung ends in a runnable artefact whose checks stay in continuous integration afterwards.
 
 ```mermaid
@@ -537,7 +540,7 @@ flowchart TB
     end
     subgraph AF["After the engine"]
         direction LR
-        M12["M12 · The Game<br/><i>RTS in Swift</i>"] --> M13["M13 · After 1.0"]
+        M12["M12 · The Game<br/><i>RTS in Swift</i>"] --> M13["M13 · After 1.0"] --> M14["M14 · Breadth"]
     end
     F --> P --> S --> SH1 --> SH2 --> AF
 
@@ -546,7 +549,7 @@ flowchart TB
     classDef ahead fill:#1f2937,stroke:#6b7280,color:#e5e7eb
     class M0,M1,M2,M3,M4,M5,M5B,M6,M7,M8A,M8B,M8C,M9,M10,M11A,M11B,M11C,M11D,M11D5 closed
     class M11E active
-    class M12,M13 ahead
+    class M12,M13,M14 ahead
 ```
 
 Green is closed (19 rungs), amber is current, grey is ahead.
@@ -557,7 +560,7 @@ Green is closed (19 rungs), amber is current, grey is ahead.
 | **First playable** | M3 – M5.5 | A Swift character controller, edited in an editor window that survives a runtime crash and that an agent can drive |
 | **Production scale** | M6 – M8.c | A streamed world rendered at film detail, playable as a vertical slice with particles and a cinematic |
 | **Shipping** | M9 – M11.e | Four-player rollback, open worlds, a beauty shot authored in the editor, three backends, every platform — 1.0 |
-| **After the engine** | M12 – M13 | An RTS that proves the engine by using it; then Android, `ml-inference` and `xr-support` |
+| **After the engine** | M12 – M14 | An RTS that proves the engine by using it; then Android, `ml-inference` and `xr-support`; then the feature breadth 1.0 deferred, by consumer |
 
 → [**The roadmap**](docs/ROADMAP.md) · [capability matrix](docs/roadmap/capability-matrix.md) ·
 [dependencies](docs/roadmap/dependencies.md) · [risks and deferrals](docs/roadmap/risks.md) ·

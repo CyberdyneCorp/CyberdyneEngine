@@ -20,91 +20,91 @@ The `Reqs` column is the requirement count in that capability's specification. I
 indicator of size, not of effort: `denoising` has 6 requirements and is harder than
 `thirdparty-dependencies` with 9.
 
-| Capability | Reqs | M0 | M1 | M2 | M3 | M4 | M5 | M5.5 | M6 | M7 | M8.a | M8.b | M8.c | M9 | M10 | M11.a | M11.b | M11.c | M11.d | M11.d.5 | M11.e | M12 | M13 | Complete |
-|---|---:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
-| **1 — Foundations** |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |
-| [`engine-architecture`](../../openspec/specs/engine-architecture/spec.md) | 10 |  | S | W |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | **C** |  |  | M11.e |
-| [`core-type-system`](../../openspec/specs/core-type-system/spec.md) | 13 |  | W |  |  |  | **C** |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | M5 |
-| [`core-memory-and-containers`](../../openspec/specs/core-memory-and-containers/spec.md) | 16 |  | W |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | **C** |  |  | M11.e |
-| [`core-math`](../../openspec/specs/core-math/spec.md) | 10 |  | W |  | **C** |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | M3 |
-| [`core-jobs-and-concurrency`](../../openspec/specs/core-jobs-and-concurrency/spec.md) | 16 |  | W |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | **C** |  |  | M11.e |
-| [`core-assets-and-io`](../../openspec/specs/core-assets-and-io/spec.md) | 10 |  | S | W |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | **C** |  |  | M11.e |
-| [`core-platform-abstraction`](../../openspec/specs/core-platform-abstraction/spec.md) | 9 | S |  |  |  | W |  |  |  |  |  |  |  |  |  |  |  |  |  |  | **C** |  |  | M11.e |
-| **2 — World model** |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |
-| [`ecs-core`](../../openspec/specs/ecs-core/spec.md) | 12 |  |  | W |  |  |  |  |  |  |  |  |  |  |  |  |  |  | **C** |  |  |  |  | M11.d |
-| [`scene-graph-and-nodes`](../../openspec/specs/scene-graph-and-nodes/spec.md) | 10 |  |  | W |  |  | **C** |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | M5 |
-| [`serialization-and-prefabs`](../../openspec/specs/serialization-and-prefabs/spec.md) | 23 |  |  | W |  |  |  |  |  |  | W | **C** |  |  |  |  |  |  |  |  |  |  |  | M8.b |
-| [`gameplay-framework`](../../openspec/specs/gameplay-framework/spec.md) | 39 |  |  |  |  | S |  |  |  |  | S | W |  |  | **C** |  |  |  |  |  |  |  |  | M10 |
-| [`gameplay-abilities-and-effects`](../../openspec/specs/gameplay-abilities-and-effects/spec.md) | 20 |  |  |  |  |  |  |  |  |  |  | W |  |  |  |  | **C** |  |  |  |  |  |  | M11.b |
-| [`visual-scripting`](../../openspec/specs/visual-scripting/spec.md) | 22 |  |  |  |  |  |  |  |  |  |  | W |  |  |  |  | **C** |  |  |  |  |  |  | M11.b |
-| [`sequencing-and-cinematics`](../../openspec/specs/sequencing-and-cinematics/spec.md) | 31 |  |  |  |  |  |  |  |  |  |  |  | W |  |  |  | **C** |  |  |  |  |  |  | M11.b |
-| [`input-and-actions`](../../openspec/specs/input-and-actions/spec.md) | 24 |  |  |  |  | W |  |  |  |  |  |  |  |  |  |  | **C** |  |  |  |  |  |  | M11.b |
-| [`camera-system`](../../openspec/specs/camera-system/spec.md) | 30 |  |  |  |  | S |  |  |  |  |  | W |  |  |  |  | **C** |  |  |  |  |  |  | M11.b |
-| [`simulation-and-determinism`](../../openspec/specs/simulation-and-determinism/spec.md) | 21 |  |  | S |  | W |  |  |  |  |  |  |  | W |  | **C** |  |  |  |  |  |  |  | M11.a |
-| [`replay-and-rollback`](../../openspec/specs/replay-and-rollback/spec.md) | 21 |  |  |  |  |  |  |  |  |  |  |  |  | W |  | **C** |  |  |  |  |  |  |  | M11.a |
-| [`save-and-persistence`](../../openspec/specs/save-and-persistence/spec.md) | 20 |  |  |  |  |  |  |  | W |  |  |  |  |  |  | **C** |  |  |  |  |  |  |  | M11.a |
-| [`world-partition-and-streaming`](../../openspec/specs/world-partition-and-streaming/spec.md) | 32 |  |  |  |  |  |  |  | W |  |  |  |  |  |  | **C** |  |  |  |  |  |  |  | M11.a |
-| [`environment-fields`](../../openspec/specs/environment-fields/spec.md) | 12 |  |  |  |  |  |  |  |  |  |  |  |  |  | W | **C** |  |  |  |  |  |  |  | M11.a |
-| [`procedural-content-generation`](../../openspec/specs/procedural-content-generation/spec.md) | 22 |  |  |  |  |  |  |  |  |  |  |  |  |  | W | **C** |  |  |  |  |  |  |  | M11.a |
-| [`weather-and-wind`](../../openspec/specs/weather-and-wind/spec.md) | 16 |  |  |  |  |  |  |  |  |  |  |  |  |  | W | **C** |  |  |  |  |  |  |  | M11.a |
-| [`atmosphere-sky-and-clouds`](../../openspec/specs/atmosphere-sky-and-clouds/spec.md) | 14 |  |  |  |  |  |  |  |  | S |  |  |  |  | W |  |  |  |  |  | **C** |  |  | M11.e |
-| [`terrain`](../../openspec/specs/terrain/spec.md) | 15 |  |  |  |  |  |  |  |  |  |  |  |  |  | W | **C** |  |  |  |  |  |  |  | M11.a |
-| [`foliage`](../../openspec/specs/foliage/spec.md) | 13 |  |  |  |  |  |  |  |  |  |  |  |  |  | W | **C** |  |  |  |  |  |  |  | M11.a |
-| [`water`](../../openspec/specs/water/spec.md) | 17 |  |  |  |  |  |  |  |  |  |  |  |  |  | W | **C** |  |  |  |  |  |  |  | M11.a |
-| **3 — Scripting** |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |
-| [`native-abi`](../../openspec/specs/native-abi/spec.md) | 20 |  |  |  |  | W | **C** |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | M5 |
-| [`swift-scripting`](../../openspec/specs/swift-scripting/spec.md) | 13 |  |  |  |  | W |  |  |  |  |  |  |  |  |  |  | **C** |  |  |  |  |  |  | M11.b |
-| **4 — Rendering** |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |
-| [`rhi-and-render-graph`](../../openspec/specs/rhi-and-render-graph/spec.md) | 13 |  |  |  | W |  |  |  |  |  |  |  |  |  |  |  |  |  |  | **C** |  |  |  | M11.d.5 |
-| [`rendering-architecture`](../../openspec/specs/rendering-architecture/spec.md) | 16 |  |  |  | W |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | **C** |  |  | M11.e |
-| [`rendering-culling-and-lod`](../../openspec/specs/rendering-culling-and-lod/spec.md) | 9 |  |  |  | S |  |  |  | W |  |  |  |  |  |  |  |  | **C** |  |  |  |  |  | M11.c |
-| [`virtual-geometry`](../../openspec/specs/virtual-geometry/spec.md) | 26 |  |  |  |  |  |  |  |  | W |  |  |  |  |  |  |  |  |  |  | **C** |  |  | M11.e |
-| [`virtual-texturing`](../../openspec/specs/virtual-texturing/spec.md) | 16 |  |  |  |  |  |  |  | W | **C** |  |  |  |  |  |  |  |  |  |  |  |  |  | M7 |
-| [`virtual-shadows`](../../openspec/specs/virtual-shadows/spec.md) | 20 |  |  |  |  |  |  |  |  | W |  |  |  |  |  |  |  |  |  |  | **C** |  |  | M11.e |
-| [`residency`](../../openspec/specs/residency/spec.md) | 8 |  |  |  |  |  |  |  | W | **C** |  |  |  |  |  |  |  |  |  |  |  |  |  | M7 |
-| [`rendering-forward-clustered`](../../openspec/specs/rendering-forward-clustered/spec.md) | 11 |  |  |  | W |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | **C** |  |  | M11.e |
-| [`shader-system`](../../openspec/specs/shader-system/spec.md) | 14 |  |  |  | W |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | **C** |  |  | M11.e |
-| [`rendering-materials-and-shading`](../../openspec/specs/rendering-materials-and-shading/spec.md) | 9 |  |  |  | W |  |  |  |  | **C** |  |  |  |  |  |  |  |  |  |  |  |  |  | M7 |
-| [`material-compiler`](../../openspec/specs/material-compiler/spec.md) | 21 |  |  |  |  |  |  |  |  | W |  |  |  |  |  |  |  |  |  |  | **C** |  |  | M11.e |
-| [`rendering-lighting-and-shadows`](../../openspec/specs/rendering-lighting-and-shadows/spec.md) | 18 |  |  |  | S |  |  |  |  | W |  |  |  |  |  |  |  |  |  |  | **C** |  |  | M11.e |
-| [`rendering-global-illumination`](../../openspec/specs/rendering-global-illumination/spec.md) | 30 |  |  |  |  |  |  |  |  | W |  |  |  |  |  |  |  |  |  |  | **C** |  |  | M11.e |
-| [`denoising`](../../openspec/specs/denoising/spec.md) | 6 |  |  |  |  |  |  |  |  | W |  |  |  |  |  |  |  | **C** |  |  |  |  |  | M11.c |
-| [`ray-tracing-infrastructure`](../../openspec/specs/ray-tracing-infrastructure/spec.md) | 6 |  |  |  |  |  |  |  |  | W |  |  |  |  |  |  |  | **C** |  |  |  |  |  | M11.c |
-| [`rendering-post-processing`](../../openspec/specs/rendering-post-processing/spec.md) | 17 |  |  |  |  |  |  |  |  | W |  |  |  |  |  |  |  |  |  |  | **C** |  |  | M11.e |
-| [`temporal-rendering`](../../openspec/specs/temporal-rendering/spec.md) | 8 |  |  |  |  |  |  |  |  | W |  |  |  |  |  |  |  |  |  |  | **C** |  |  | M11.e |
-| [`rendering-geometry-and-resources`](../../openspec/specs/rendering-geometry-and-resources/spec.md) | 11 |  |  |  | W |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | **C** |  |  | M11.e |
-| [`rendering-2d`](../../openspec/specs/rendering-2d/spec.md) | 11 |  |  |  |  |  |  |  |  |  |  | W |  |  |  |  | **C** |  |  |  |  |  |  | M11.b |
-| [`vfx-system`](../../openspec/specs/vfx-system/spec.md) | 28 |  |  |  |  |  |  |  |  |  |  |  | S |  | W |  |  |  |  |  | **C** |  |  | M11.e |
-| **5 — Simulation** |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |
-| [`physics`](../../openspec/specs/physics/spec.md) | 17 |  |  |  |  | W |  |  |  |  | W |  |  |  |  |  | **C** |  |  |  |  |  |  | M11.b |
-| [`animation-and-skinning`](../../openspec/specs/animation-and-skinning/spec.md) | 32 |  |  |  |  |  |  |  |  |  |  | W |  |  |  |  | **C** |  |  |  |  |  |  | M11.b |
-| [`ai-system`](../../openspec/specs/ai-system/spec.md) | 19 |  |  |  |  |  |  |  |  |  |  | W |  |  |  |  | **C** |  |  |  |  |  |  | M11.b |
-| [`navigation`](../../openspec/specs/navigation/spec.md) | 16 |  |  |  |  |  |  |  |  |  |  | W |  |  |  |  | **C** |  |  |  |  |  |  | M11.b |
-| [`ml-inference`](../../openspec/specs/ml-inference/spec.md) | 9 |  |  |  |  |  |  |  |  |  |  |  | S |  |  |  |  |  |  |  |  |  | **C** | M13 |
-| [`audio`](../../openspec/specs/audio/spec.md) | 20 |  |  |  |  | S |  |  |  |  |  | W |  |  |  | **C** |  |  |  |  |  |  |  | M11.a |
-| **6 — Content and tooling** |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |
-| [`text-and-fonts`](../../openspec/specs/text-and-fonts/spec.md) | 10 |  |  |  |  |  | S |  |  |  |  | W |  |  |  |  | **C** |  |  |  |  |  |  | M11.b |
-| [`ui-system`](../../openspec/specs/ui-system/spec.md) | 28 |  |  |  |  |  |  |  |  |  |  | W |  |  |  |  | **C** |  |  |  |  |  |  | M11.b |
-| [`asset-import-pipeline`](../../openspec/specs/asset-import-pipeline/spec.md) | 15 |  |  |  |  |  | W |  |  |  | W |  |  |  |  |  | **C** |  |  |  |  |  |  | M11.b |
-| [`editor-agent-interface`](../../openspec/specs/editor-agent-interface/spec.md) | 18 |  |  |  |  |  | S | W |  |  |  |  |  |  |  |  | **C** |  |  |  |  |  |  | M11.b |
-| [`editor-architecture`](../../openspec/specs/editor-architecture/spec.md) | 13 |  |  |  |  |  | S |  |  |  |  |  |  |  |  |  | **C** |  |  |  |  |  |  | M11.b |
-| [`editor-documents-and-transactions`](../../openspec/specs/editor-documents-and-transactions/spec.md) | 12 |  |  |  |  |  | W |  |  |  | W |  |  |  |  |  | **C** |  |  |  |  |  |  | M11.b |
-| [`editor-rust-application`](../../openspec/specs/editor-rust-application/spec.md) | 16 |  |  |  |  |  | W |  |  |  |  |  |  |  |  |  | **C** |  |  |  |  |  |  | M11.b |
-| [`editor-ui-ux`](../../openspec/specs/editor-ui-ux/spec.md) | 17 |  |  |  |  |  | S | W |  |  |  |  |  |  |  |  | **C** |  |  |  |  |  |  | M11.b |
-| [`editor-viewport-and-gizmos`](../../openspec/specs/editor-viewport-and-gizmos/spec.md) | 13 |  |  |  |  |  | W |  |  |  |  |  |  |  |  |  | **C** |  |  |  |  |  |  | M11.b |
-| [`editor-visual-language`](../../openspec/specs/editor-visual-language/spec.md) | 22 |  |  |  |  |  | S | W |  |  |  |  |  |  |  |  | **C** |  |  |  |  |  |  | M11.b |
-| [`live-editing`](../../openspec/specs/live-editing/spec.md) | 11 |  |  |  |  |  | S |  |  |  |  |  |  |  |  |  | **C** |  |  |  |  |  |  | M11.b |
-| [`project-and-plugins`](../../openspec/specs/project-and-plugins/spec.md) | 11 | S | W |  |  |  |  |  |  |  |  |  |  |  |  |  | **C** |  |  |  |  |  |  | M11.b |
-| [`build-and-packaging`](../../openspec/specs/build-and-packaging/spec.md) | 19 |  |  |  |  |  |  |  | W |  |  |  |  |  |  |  |  |  | **C** |  |  |  |  | M11.d |
-| **7 — Systems and process** |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |
-| [`networking-and-replication`](../../openspec/specs/networking-and-replication/spec.md) | 27 |  |  |  |  |  |  |  |  |  |  |  |  | W |  | **C** |  |  |  |  |  |  |  | M11.a |
-| [`xr-support`](../../openspec/specs/xr-support/spec.md) | 8 |  |  |  | ◇ |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | **C** | M13 |
-| [`build-system-and-platforms`](../../openspec/specs/build-system-and-platforms/spec.md) | 13 | S |  |  |  | W |  |  |  |  |  |  |  |  |  |  |  |  |  |  | **C** |  |  | M11.e |
-| [`developer-workflow-and-just`](../../openspec/specs/developer-workflow-and-just/spec.md) | 17 | S |  |  |  |  |  |  | W |  |  |  |  |  |  |  |  |  | **C** |  |  |  |  | M11.d |
-| [`testing-and-quality`](../../openspec/specs/testing-and-quality/spec.md) | 12 | S |  |  | W |  |  |  |  |  |  |  |  |  |  |  |  |  | **C** |  |  |  |  | M11.d |
-| [`diagnostics-profiling-and-crash`](../../openspec/specs/diagnostics-profiling-and-crash/spec.md) | 18 | S |  |  |  |  | W |  |  |  |  |  |  | W | **C** |  |  |  |  |  |  |  |  | M10 |
-| [`thirdparty-dependencies`](../../openspec/specs/thirdparty-dependencies/spec.md) | 9 | S |  |  |  |  |  |  |  |  |  | W |  |  |  |  |  |  |  |  | **C** |  |  | M11.e |
-| [`delivery-roadmap`](../../openspec/specs/delivery-roadmap/spec.md) | 22 | W |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | **C** |  |  | M11.e |
+| Capability | Reqs | M0 | M1 | M2 | M3 | M4 | M5 | M5.5 | M6 | M7 | M8.a | M8.b | M8.c | M9 | M10 | M11.a | M11.b | M11.c | M11.d | M11.d.5 | M11.e | M12 | M13 | M14 | Complete |
+|---|---:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
+| **1 — Foundations** |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |
+| [`engine-architecture`](../../openspec/specs/engine-architecture/spec.md) | 10 |  | S | W |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | **C** |  |  |  | M11.e |
+| [`core-type-system`](../../openspec/specs/core-type-system/spec.md) | 13 |  | W |  |  |  | **C** |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | M5 |
+| [`core-memory-and-containers`](../../openspec/specs/core-memory-and-containers/spec.md) | 16 |  | W |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | **C** |  |  |  | M11.e |
+| [`core-math`](../../openspec/specs/core-math/spec.md) | 10 |  | W |  | **C** |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | M3 |
+| [`core-jobs-and-concurrency`](../../openspec/specs/core-jobs-and-concurrency/spec.md) | 16 |  | W |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | **C** |  |  |  | M11.e |
+| [`core-assets-and-io`](../../openspec/specs/core-assets-and-io/spec.md) | 10 |  | S | W |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | **C** |  |  |  | M11.e |
+| [`core-platform-abstraction`](../../openspec/specs/core-platform-abstraction/spec.md) | 9 | S |  |  |  | W |  |  |  |  |  |  |  |  |  |  |  |  |  |  | **C** |  |  |  | M11.e |
+| **2 — World model** |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |
+| [`ecs-core`](../../openspec/specs/ecs-core/spec.md) | 12 |  |  | W |  |  |  |  |  |  |  |  |  |  |  |  |  |  | **C** |  |  |  |  |  | M11.d |
+| [`scene-graph-and-nodes`](../../openspec/specs/scene-graph-and-nodes/spec.md) | 10 |  |  | W |  |  | **C** |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | M5 |
+| [`serialization-and-prefabs`](../../openspec/specs/serialization-and-prefabs/spec.md) | 23 |  |  | W |  |  |  |  |  |  | W | **C** |  |  |  |  |  |  |  |  |  |  |  |  | M8.b |
+| [`gameplay-framework`](../../openspec/specs/gameplay-framework/spec.md) | 39 |  |  |  |  | S |  |  |  |  | S | W |  |  |  |  |  |  |  |  |  | **C** |  |  | M12 |
+| [`gameplay-abilities-and-effects`](../../openspec/specs/gameplay-abilities-and-effects/spec.md) | 20 |  |  |  |  |  |  |  |  |  |  | W |  |  |  |  |  |  |  |  |  | **C** |  |  | M12 |
+| [`visual-scripting`](../../openspec/specs/visual-scripting/spec.md) | 22 |  |  |  |  |  |  |  |  |  |  | W |  |  |  |  |  |  |  |  |  |  |  | **C** | M14 |
+| [`sequencing-and-cinematics`](../../openspec/specs/sequencing-and-cinematics/spec.md) | 31 |  |  |  |  |  |  |  |  |  |  |  | W |  |  |  |  |  |  |  |  |  |  | **C** | M14 |
+| [`input-and-actions`](../../openspec/specs/input-and-actions/spec.md) | 24 |  |  |  |  | W |  |  |  |  |  |  |  |  |  |  | **C** |  |  |  |  |  |  |  | M11.b |
+| [`camera-system`](../../openspec/specs/camera-system/spec.md) | 30 |  |  |  |  | S |  |  |  |  |  | W |  |  |  |  | **C** |  |  |  |  |  |  |  | M11.b |
+| [`simulation-and-determinism`](../../openspec/specs/simulation-and-determinism/spec.md) | 21 |  |  | S |  | W |  |  |  |  |  |  |  | W |  |  |  |  |  |  |  | **C** |  |  | M12 |
+| [`replay-and-rollback`](../../openspec/specs/replay-and-rollback/spec.md) | 21 |  |  |  |  |  |  |  |  |  |  |  |  | W |  |  |  |  |  |  |  | **C** |  |  | M12 |
+| [`save-and-persistence`](../../openspec/specs/save-and-persistence/spec.md) | 20 |  |  |  |  |  |  |  | W |  |  |  |  |  |  |  |  |  |  |  |  |  |  | **C** | M14 |
+| [`world-partition-and-streaming`](../../openspec/specs/world-partition-and-streaming/spec.md) | 32 |  |  |  |  |  |  |  | W |  |  |  |  |  |  |  |  |  |  |  |  |  |  | **C** | M14 |
+| [`environment-fields`](../../openspec/specs/environment-fields/spec.md) | 12 |  |  |  |  |  |  |  |  |  |  |  |  |  | W |  |  |  |  |  |  |  |  | **C** | M14 |
+| [`procedural-content-generation`](../../openspec/specs/procedural-content-generation/spec.md) | 22 |  |  |  |  |  |  |  |  |  |  |  |  |  | W |  |  |  |  |  |  |  |  | **C** | M14 |
+| [`weather-and-wind`](../../openspec/specs/weather-and-wind/spec.md) | 16 |  |  |  |  |  |  |  |  |  |  |  |  |  | W |  |  |  |  |  |  |  |  | **C** | M14 |
+| [`atmosphere-sky-and-clouds`](../../openspec/specs/atmosphere-sky-and-clouds/spec.md) | 14 |  |  |  |  |  |  |  |  | S |  |  |  |  | W |  |  |  |  |  | **C** |  |  |  | M11.e |
+| [`terrain`](../../openspec/specs/terrain/spec.md) | 15 |  |  |  |  |  |  |  |  |  |  |  |  |  | W | **C** |  |  |  |  |  |  |  |  | M11.a |
+| [`foliage`](../../openspec/specs/foliage/spec.md) | 13 |  |  |  |  |  |  |  |  |  |  |  |  |  | W |  |  |  |  |  |  |  |  | **C** | M14 |
+| [`water`](../../openspec/specs/water/spec.md) | 17 |  |  |  |  |  |  |  |  |  |  |  |  |  | W |  |  |  |  |  |  |  |  | **C** | M14 |
+| **3 — Scripting** |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |
+| [`native-abi`](../../openspec/specs/native-abi/spec.md) | 20 |  |  |  |  | W | **C** |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | M5 |
+| [`swift-scripting`](../../openspec/specs/swift-scripting/spec.md) | 13 |  |  |  |  | W |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | **C** | M14 |
+| **4 — Rendering** |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |
+| [`rhi-and-render-graph`](../../openspec/specs/rhi-and-render-graph/spec.md) | 13 |  |  |  | W |  |  |  |  |  |  |  |  |  |  |  |  |  |  | **C** |  |  |  |  | M11.d.5 |
+| [`rendering-architecture`](../../openspec/specs/rendering-architecture/spec.md) | 16 |  |  |  | W |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | **C** | M14 |
+| [`rendering-culling-and-lod`](../../openspec/specs/rendering-culling-and-lod/spec.md) | 9 |  |  |  | S |  |  |  | W |  |  |  |  |  |  |  |  | **C** |  |  |  |  |  |  | M11.c |
+| [`virtual-geometry`](../../openspec/specs/virtual-geometry/spec.md) | 26 |  |  |  |  |  |  |  |  | W |  |  |  |  |  |  |  |  |  |  |  | **C** |  |  | M12 |
+| [`virtual-texturing`](../../openspec/specs/virtual-texturing/spec.md) | 16 |  |  |  |  |  |  |  | W |  |  |  |  |  |  |  |  |  |  |  |  |  |  | **C** | M14 |
+| [`virtual-shadows`](../../openspec/specs/virtual-shadows/spec.md) | 20 |  |  |  |  |  |  |  |  | W |  |  |  |  |  |  |  |  |  |  |  |  |  | **C** | M14 |
+| [`residency`](../../openspec/specs/residency/spec.md) | 8 |  |  |  |  |  |  |  | W | **C** |  |  |  |  |  |  |  |  |  |  |  |  |  |  | M7 |
+| [`rendering-forward-clustered`](../../openspec/specs/rendering-forward-clustered/spec.md) | 11 |  |  |  | W |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | **C** | M14 |
+| [`shader-system`](../../openspec/specs/shader-system/spec.md) | 14 |  |  |  | W |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | **C** |  |  |  | M11.e |
+| [`rendering-materials-and-shading`](../../openspec/specs/rendering-materials-and-shading/spec.md) | 9 |  |  |  | W |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | **C** | M14 |
+| [`material-compiler`](../../openspec/specs/material-compiler/spec.md) | 21 |  |  |  |  |  |  |  |  | W |  |  |  |  |  |  |  |  |  |  | **C** |  |  |  | M11.e |
+| [`rendering-lighting-and-shadows`](../../openspec/specs/rendering-lighting-and-shadows/spec.md) | 18 |  |  |  | S |  |  |  |  | W |  |  |  |  |  |  |  |  |  |  |  |  |  | **C** | M14 |
+| [`rendering-global-illumination`](../../openspec/specs/rendering-global-illumination/spec.md) | 30 |  |  |  |  |  |  |  |  | W |  |  |  |  |  |  |  |  |  |  |  |  |  | **C** | M14 |
+| [`denoising`](../../openspec/specs/denoising/spec.md) | 6 |  |  |  |  |  |  |  |  | W |  |  |  |  |  |  |  | **C** |  |  |  |  |  |  | M11.c |
+| [`ray-tracing-infrastructure`](../../openspec/specs/ray-tracing-infrastructure/spec.md) | 6 |  |  |  |  |  |  |  |  | W |  |  |  |  |  |  |  | **C** |  |  |  |  |  |  | M11.c |
+| [`rendering-post-processing`](../../openspec/specs/rendering-post-processing/spec.md) | 17 |  |  |  |  |  |  |  |  | W |  |  |  |  |  |  |  |  |  |  |  |  |  | **C** | M14 |
+| [`temporal-rendering`](../../openspec/specs/temporal-rendering/spec.md) | 8 |  |  |  |  |  |  |  |  | W |  |  |  |  |  |  |  |  |  |  | **C** |  |  |  | M11.e |
+| [`rendering-geometry-and-resources`](../../openspec/specs/rendering-geometry-and-resources/spec.md) | 11 |  |  |  | W |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | **C** |  |  |  | M11.e |
+| [`rendering-2d`](../../openspec/specs/rendering-2d/spec.md) | 11 |  |  |  |  |  |  |  |  |  |  | W |  |  |  |  |  |  |  |  |  |  |  | **C** | M14 |
+| [`vfx-system`](../../openspec/specs/vfx-system/spec.md) | 28 |  |  |  |  |  |  |  |  |  |  |  | S |  | W |  |  |  |  |  |  |  |  | **C** | M14 |
+| **5 — Simulation** |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |
+| [`physics`](../../openspec/specs/physics/spec.md) | 17 |  |  |  |  | W |  |  |  |  | W |  |  |  |  |  | **C** |  |  |  |  |  |  |  | M11.b |
+| [`animation-and-skinning`](../../openspec/specs/animation-and-skinning/spec.md) | 32 |  |  |  |  |  |  |  |  |  |  | W |  |  |  |  |  |  |  |  |  |  |  | **C** | M14 |
+| [`ai-system`](../../openspec/specs/ai-system/spec.md) | 19 |  |  |  |  |  |  |  |  |  |  | W |  |  |  |  |  |  |  |  |  | **C** |  |  | M12 |
+| [`navigation`](../../openspec/specs/navigation/spec.md) | 16 |  |  |  |  |  |  |  |  |  |  | W |  |  |  |  |  |  |  |  |  | **C** |  |  | M12 |
+| [`ml-inference`](../../openspec/specs/ml-inference/spec.md) | 9 |  |  |  |  |  |  |  |  |  |  |  | S |  |  |  |  |  |  |  |  |  | **C** |  | M13 |
+| [`audio`](../../openspec/specs/audio/spec.md) | 20 |  |  |  |  | S |  |  |  |  |  | W |  |  |  |  |  |  |  |  |  |  |  | **C** | M14 |
+| **6 — Content and tooling** |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |
+| [`text-and-fonts`](../../openspec/specs/text-and-fonts/spec.md) | 10 |  |  |  |  |  | S |  |  |  |  | W |  |  |  |  | **C** |  |  |  |  |  |  |  | M11.b |
+| [`ui-system`](../../openspec/specs/ui-system/spec.md) | 28 |  |  |  |  |  |  |  |  |  |  | W |  |  |  |  |  |  |  |  |  |  |  | **C** | M14 |
+| [`asset-import-pipeline`](../../openspec/specs/asset-import-pipeline/spec.md) | 15 |  |  |  |  |  | W |  |  |  | W |  |  |  |  |  |  |  |  |  |  |  |  | **C** | M14 |
+| [`editor-agent-interface`](../../openspec/specs/editor-agent-interface/spec.md) | 18 |  |  |  |  |  | S | W |  |  |  |  |  |  |  |  | **C** |  |  |  |  |  |  |  | M11.b |
+| [`editor-architecture`](../../openspec/specs/editor-architecture/spec.md) | 13 |  |  |  |  |  | S |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | **C** | M14 |
+| [`editor-documents-and-transactions`](../../openspec/specs/editor-documents-and-transactions/spec.md) | 12 |  |  |  |  |  | W |  |  |  | W |  |  |  |  |  | **C** |  |  |  |  |  |  |  | M11.b |
+| [`editor-rust-application`](../../openspec/specs/editor-rust-application/spec.md) | 16 |  |  |  |  |  | W |  |  |  |  |  |  |  |  |  | **C** |  |  |  |  |  |  |  | M11.b |
+| [`editor-ui-ux`](../../openspec/specs/editor-ui-ux/spec.md) | 17 |  |  |  |  |  | S | W |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | **C** | M14 |
+| [`editor-viewport-and-gizmos`](../../openspec/specs/editor-viewport-and-gizmos/spec.md) | 13 |  |  |  |  |  | W |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | **C** | M14 |
+| [`editor-visual-language`](../../openspec/specs/editor-visual-language/spec.md) | 22 |  |  |  |  |  | S | W |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | **C** | M14 |
+| [`live-editing`](../../openspec/specs/live-editing/spec.md) | 11 |  |  |  |  |  | S |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | **C** | M14 |
+| [`project-and-plugins`](../../openspec/specs/project-and-plugins/spec.md) | 11 | S | W |  |  |  |  |  |  |  |  |  |  |  |  |  | **C** |  |  |  |  |  |  |  | M11.b |
+| [`build-and-packaging`](../../openspec/specs/build-and-packaging/spec.md) | 19 |  |  |  |  |  |  |  | W |  |  |  |  |  |  |  |  |  |  |  |  |  |  | **C** | M14 |
+| **7 — Systems and process** |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |
+| [`networking-and-replication`](../../openspec/specs/networking-and-replication/spec.md) | 27 |  |  |  |  |  |  |  |  |  |  |  |  | W |  |  |  |  |  |  |  | **C** |  |  | M12 |
+| [`xr-support`](../../openspec/specs/xr-support/spec.md) | 8 |  |  |  | ◇ |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | **C** |  | M13 |
+| [`build-system-and-platforms`](../../openspec/specs/build-system-and-platforms/spec.md) | 13 | S |  |  |  | W |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | **C** | M14 |
+| [`developer-workflow-and-just`](../../openspec/specs/developer-workflow-and-just/spec.md) | 17 | S |  |  |  |  |  |  | W |  |  |  |  |  |  |  |  |  | **C** |  |  |  |  |  | M11.d |
+| [`testing-and-quality`](../../openspec/specs/testing-and-quality/spec.md) | 12 | S |  |  | W |  |  |  |  |  |  |  |  |  |  |  |  |  | **C** |  |  |  |  |  | M11.d |
+| [`diagnostics-profiling-and-crash`](../../openspec/specs/diagnostics-profiling-and-crash/spec.md) | 18 | S |  |  |  |  | W |  |  |  |  |  |  | W |  |  |  |  |  |  |  |  |  | **C** | M14 |
+| [`thirdparty-dependencies`](../../openspec/specs/thirdparty-dependencies/spec.md) | 9 | S |  |  |  |  |  |  |  |  |  | W |  |  |  |  |  |  |  |  | **C** |  |  |  | M11.e |
+| [`delivery-roadmap`](../../openspec/specs/delivery-roadmap/spec.md) | 22 | W |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | **C** |  |  |  | M11.e |
 
 ---
 
@@ -151,20 +151,33 @@ otherwise-complete capabilities is listed in [risks and deferrals](risks.md).
 | **M5** · Authorable | 14 | 3 | `core-type-system`, `native-abi`, `scene-graph-and-nodes` |
 | **M5.5** · Operable | 3 | 0 | — |
 | **M6** · Scale | 7 | 0 | — |
-| **M7** · Fidelity | 13 | 3 | `rendering-materials-and-shading`, `residency`, `virtual-texturing` |
+| **M7** · Fidelity | 11 | 1 | `residency` |
 | **M8.a** · Authorable | 5 | 0 | — |
 | **M8.b** · Systems | 13 | 1 | `serialization-and-prefabs` |
 | **M8.c** · Spectacle | 3 | 0 | — |
 | **M9** · Integrity | 4 | 0 | — |
-| **M10** · Worlds | 10 | 2 | `diagnostics-profiling-and-crash`, `gameplay-framework` |
-| **M11.a** · Foundations | 12 | 12 | the environment substrate and its four consumers, world streaming, determinism, replay, network, save, audio |
-| **M11.b** · Authoring | 23 | 23 | the editor, the authoring surface, and the gameplay rows authored through it |
+| **M10** · Worlds | 8 | 0 | — |
+| **M11.a** · Foundations | 1 | 1 | `terrain`; the other eleven rows planned here were deferred past 1.0 at M11.e's sweep |
+| **M11.b** · Authoring | 8 | 8 | the editor and gameplay rows that complete before 1.0; fifteen more planned here were deferred past it at M11.e's sweep |
 | **M11.c** · Image | 3 | 3 | `denoising`, `ray-tracing-infrastructure`, `rendering-culling-and-lod` |
-| **M11.d** · Desktop | 4 | 4 | `build-and-packaging`, `developer-workflow-and-just`, `ecs-core`, `testing-and-quality` |
+| **M11.d** · Desktop | 3 | 3 | `developer-workflow-and-just`, `ecs-core`, `testing-and-quality` |
 | **M11.d.5** · Backends | 1 | 1 | `rhi-and-render-graph` |
-| **M11.e** · Ship | 21 | 21 | mobile and the full matrix, the dependency set, the forward pipeline, the roadmap itself, the twelve renderer rows M11.c's re-judgement moved here, and the five core rows M11.d's full ledger moved here |
-| **M12** · The Game | 0 | 0 | — |
+| **M11.e** · Ship | 12 | 12 | mobile and the full matrix, the dependency set, the roadmap itself, the renderer rows M11.c's re-judgement moved here and the five core rows M11.d's full ledger moved here, less the ten its own sweep deferred in part |
+| **M12** · The Game | 8 | 8 | `ai-system`, `gameplay-abilities-and-effects`, `gameplay-framework`, `navigation`, `networking-and-replication`, `replay-and-rollback`, `simulation-and-determinism`, `virtual-geometry` — the rows its slice exercises, deferred here at M11.e's sweep |
 | **M13** · After 1.0 | 2 | 2 | `ml-inference` and `xr-support`, each deferred here by decision |
+| **M14** · Breadth | 32 | 32 | the breadth 1.0 ships without, deferred here at M11.e's sweep and grouped by consumer: editor and tooling, rendering breadth, world-building, character and cinematics |
+
+**M11.e's sweep moved forty Complete cells past 1.0, and the table above is the plan after it.** The
+approved build-or-defer triage of the 67 rows `just roadmap-one-zero check` named deferred part or
+all of forty rows, each recorded in [the deferral register](deferrals.toml): the eight the M12
+slice exercises re-enter at **M12**, and thirty-two with no consumer on M12 or M13 re-enter at
+**M14 · Breadth**, grouped by the consumer that exercises them in
+[`implement-m14-breadth`](../../openspec/changes/implement-m14-breadth/proposal.md). Four of the
+forty had been recorded Complete — `gameplay-framework` and `diagnostics-profiling-and-crash` at
+M10, `rendering-materials-and-shading` and `virtual-texturing` at M7 — and are Working again,
+because a Complete row cannot carry a deferral. Their Complete cells moved with them; the closed
+ledgers record each move (`m7:demoted-rows-move-past-one-point-oh`,
+`m10:demoted-rows-move-past-one-point-oh`).
 
 M5.5's load is three, and small on purpose: it is a **repair milestone**. `implement-m5b-operable`
 inserted it because M5 claimed `editor-ui-ux` at Working while closing on a script that could not
@@ -267,28 +280,29 @@ build failure rather than a discovery.
 
 <!-- BEGIN generated by `just roadmap-status` — do not edit between these markers -->
 
-As of M11D5 75 capabilities have left `—`, and 17 have reached Complete.
+As of M11D5 75 capabilities have left `—`, and 13 have reached Complete.
 
-- **Complete (17)**: `core-math`, `core-type-system`, `denoising`, `developer-workflow-and-just`,
-  `diagnostics-profiling-and-crash`, `ecs-core`, `gameplay-framework`, `native-abi`,
-  `ray-tracing-infrastructure`, `rendering-culling-and-lod`, `rendering-materials-and-shading`,
-  `residency`, `rhi-and-render-graph`, `scene-graph-and-nodes`, `serialization-and-prefabs`,
-  `testing-and-quality`, `virtual-texturing`.
-- **Working (55)**: `ai-system`, `animation-and-skinning`, `asset-import-pipeline`,
+- **Complete (13)**: `core-math`, `core-type-system`, `denoising`, `developer-workflow-and-just`,
+  `ecs-core`, `native-abi`, `ray-tracing-infrastructure`, `rendering-culling-and-lod`, `residency`,
+  `rhi-and-render-graph`, `scene-graph-and-nodes`, `serialization-and-prefabs`,
+  `testing-and-quality`.
+- **Working (59)**: `ai-system`, `animation-and-skinning`, `asset-import-pipeline`,
   `atmosphere-sky-and-clouds`, `audio`, `build-and-packaging`, `camera-system`,
   `core-assets-and-io`, `core-jobs-and-concurrency`, `core-memory-and-containers`,
-  `core-platform-abstraction`, `delivery-roadmap`, `editor-agent-interface`, `editor-architecture`,
-  `editor-documents-and-transactions`, `editor-rust-application`, `editor-ui-ux`,
-  `editor-viewport-and-gizmos`, `editor-visual-language`, `engine-architecture`,
-  `environment-fields`, `foliage`, `gameplay-abilities-and-effects`, `input-and-actions`,
-  `live-editing`, `material-compiler`, `navigation`, `networking-and-replication`, `physics`,
-  `procedural-content-generation`, `project-and-plugins`, `rendering-2d`, `rendering-architecture`,
-  `rendering-forward-clustered`, `rendering-geometry-and-resources`,
-  `rendering-global-illumination`, `rendering-lighting-and-shadows`, `rendering-post-processing`,
+  `core-platform-abstraction`, `delivery-roadmap`, `diagnostics-profiling-and-crash`,
+  `editor-agent-interface`, `editor-architecture`, `editor-documents-and-transactions`,
+  `editor-rust-application`, `editor-ui-ux`, `editor-viewport-and-gizmos`, `editor-visual-language`,
+  `engine-architecture`, `environment-fields`, `foliage`, `gameplay-abilities-and-effects`,
+  `gameplay-framework`, `input-and-actions`, `live-editing`, `material-compiler`, `navigation`,
+  `networking-and-replication`, `physics`, `procedural-content-generation`, `project-and-plugins`,
+  `rendering-2d`, `rendering-architecture`, `rendering-forward-clustered`,
+  `rendering-geometry-and-resources`, `rendering-global-illumination`,
+  `rendering-lighting-and-shadows`, `rendering-materials-and-shading`, `rendering-post-processing`,
   `replay-and-rollback`, `save-and-persistence`, `sequencing-and-cinematics`, `shader-system`,
   `simulation-and-determinism`, `swift-scripting`, `temporal-rendering`, `terrain`,
   `text-and-fonts`, `ui-system`, `vfx-system`, `virtual-geometry`, `virtual-shadows`,
-  `visual-scripting`, `water`, `weather-and-wind`, `world-partition-and-streaming`.
+  `virtual-texturing`, `visual-scripting`, `water`, `weather-and-wind`,
+  `world-partition-and-streaming`.
 - **Seed (3)**: `build-system-and-platforms`, `ml-inference`, `thirdparty-dependencies`.
 
 <!-- END generated -->

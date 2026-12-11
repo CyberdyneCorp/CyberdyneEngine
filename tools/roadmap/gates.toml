@@ -1333,6 +1333,16 @@ class = "milestone"
 milestone = "m13"
 state = "joins-on-close"
 
+[[gate]]
+id = "milestone-m14"
+describe = "M14 — Breadth: the feature breadth 1.0 ships without, re-entering by consumer rather than as a collector. Thirty-two rows each carry a deferral from M11.e's sweep naming this rung, grouped in its proposal under four consumers — editor and tooling, rendering breadth, world-building, and character and cinematics — and each reaches Complete here or is deferred again by a change that argues for it."
+runs = ["just roadmap-milestone m14"]
+platforms = ["linux", "windows", "macos"]
+since = "m14"
+class = "milestone"
+milestone = "m14"
+state = "joins-on-close"
+
 
 # --- Recorded overrides ---------------------------------------------------------------------------
 #

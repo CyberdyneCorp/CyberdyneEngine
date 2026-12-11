@@ -920,7 +920,7 @@ note = "the Shipping row loses its debug information again — the state this ru
 # losing either loses the row: this ledger must not expect it, and M11.e's must.
 [[criterion]]
 id = "build-and-packaging-moves-to-m11e"
-describe = "`build-and-packaging`'s Complete cell is M11.e's, with its reason recorded: this ledger's `roadmap-tiers` does not expect the row, M11.e's does, M11.e still carries the criterion that receives downloadable content and distributed execution, and design.md §5.1 records the decision. A row that changed owner in only one of those places would be a row nobody owns"
+describe = "`build-and-packaging`'s Complete cell is M11.e's, with its reason recorded: this ledger's `roadmap-tiers` does not expect the row, M11.e's does — or, since M11.e's sweep deferred the build service and distributed execution past 1.0, the rung that deferral names does — M11.e still carries the criterion that receives downloadable content and distributed execution, and design.md §5.1 records the decision. A row that changed owner in only one of those places would be a row nobody owns"
 source = "tasks 7.6, design.md §5.1, delivery-roadmap (A spike may resize a milestone)"
 kind = "command"
 run = '''
@@ -938,8 +938,23 @@ def tiers(ledger):
 problems = []
 if "build-and-packaging" in tiers(here):
     problems.append("m11d's roadmap-tiers still expects build-and-packaging")
+# M11.e's SWEEP DEFERRED PART OF THE ROW PAST 1.0 (the build service's editor client and distributed
+# execution), so the second half is now either M11.e expecting it at Complete or a deferral naming
+# a later rung whose ledger does.
+register = tomllib.loads(pathlib.Path("docs/roadmap/deferrals.toml").read_text(encoding="utf-8"))
+deferral = [entry for entry in register.get("deferral", [])
+            if entry.get("capability") == "build-and-packaging"]
 if tiers(there).get("build-and-packaging") != "complete":
-    problems.append("m11e's roadmap-tiers does not expect build-and-packaging at complete")
+    if not deferral:
+        problems.append("m11e's roadmap-tiers does not expect build-and-packaging at complete, "
+                        "and no deferral carries it past 1.0")
+    else:
+        rung = str(deferral[0].get("reenters_at", "")).lower()
+        later = pathlib.Path(f"tools/roadmap/milestones/{rung}.toml")
+        if not later.is_file() or tiers(tomllib.loads(later.read_text(encoding="utf-8"))).get(
+                "build-and-packaging") != "complete":
+            problems.append(f"build-and-packaging is deferred to {rung} and that rung's "
+                            "roadmap-tiers does not expect it at complete")
 ids = {criterion.get("id") for criterion in there.get("criterion", [])}
 if "downloadable-content-and-distributed-execution" not in ids:
     problems.append("m11e no longer carries the criterion that receives the moved scope")
@@ -956,9 +971,9 @@ ci_job = "milestone-m11d"
 
 [criterion.falsifies]
 mutate = "delete-lines"
-target = "tools/roadmap/milestones/m11e.toml"
-token = "build-and-packaging = \"complete\""
-note = "M11.e stops expecting the row: the cell left this rung and arrived nowhere, which is the half of a move that loses a row silently"
+target = "docs/roadmap/deferrals.toml"
+token = 'capability = "build-and-packaging"'
+note = "the deferral loses its capability, so M11.e does not expect the row and nothing carries it past 1.0: the cell left this rung and arrived nowhere, which is the half of a move that loses a row silently"
 
 # THE THREE ACCEPTANCE SCENARIOS `testing-and-quality` NAMES (task 7.2), unwritten from M0 to here.
 [[criterion]]

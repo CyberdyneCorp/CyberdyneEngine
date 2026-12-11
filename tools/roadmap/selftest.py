@@ -234,10 +234,14 @@ def test_record_rules(root: Path) -> None:
 # is the defect register. THE FLOOR RISES WHEN EITHER RUNG IS WORKED — a rung reaching its gate with
 # one criterion would be the token gesture this table exists to refuse, and whoever opens M12 or M13
 # raises the number here in the same change that writes the criteria.
+# M14 IS DECLARED WITH THREE, and each is a property of the rung rather than of its work: it is on the
+# ladder in all four places, every row deferred to it belongs to exactly one consumer group of its
+# proposal (the rule that keeps it from becoming a collector), and its exit tiers name every one of
+# those rows at Complete. The floor rises when the rung is worked, like M12's and M13's.
 MINIMUM_CRITERIA = {"m0": 10, "m1": 15, "m2": 20, "m3": 20, "m4": 20, "m5": 20, "m5b": 20,
                     "m6": 26, "m7": 32, "m8a": 26, "m8b": 40, "m8c": 40, "m9": 44, "m10": 62,
                     "m11a": 27, "m11b": 28, "m11c": 25, "m11d": 36, "m11d5": 16, "m11e": 25,
-                    "m12": 1, "m13": 1}
+                    "m12": 1, "m13": 1, "m14": 3}
 
 
 def milestone_file(root: Path, name: str, body: str) -> Path:
