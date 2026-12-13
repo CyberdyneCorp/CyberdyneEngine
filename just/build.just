@@ -201,7 +201,8 @@ build-ios target="simulator":
         *) echo "build-ios: target must be 'simulator' or 'device'" >&2; exit 2 ;;
     esac
     preset="ios-{{target}}"
-    configure=(--preset "${preset}")
+    # The explicit stress recipe reuses the device cache. Normal builds must reset that option.
+    configure=(--preset "${preset}" -D CY_IOS_RTS_STRESS=OFF)
     if [ -n "${CY_IOS_BUNDLE_IDENTIFIER:-}" ]; then
         configure+=(-D "CY_IOS_BUNDLE_IDENTIFIER=${CY_IOS_BUNDLE_IDENTIFIER}")
     fi

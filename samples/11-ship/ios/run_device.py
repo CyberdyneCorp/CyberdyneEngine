@@ -5,8 +5,10 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
+import plistlib
 import queue
 import re
 import statistics
@@ -46,6 +48,49 @@ class Device:
     model: str
     os_version: str
     udid: str
+
+
+@dataclass(frozen=True)
+class Provenance:
+    commit: str
+    dirty: bool
+    xcode: str
+    executable_sha256: str
+
+    def evidence_lines(self) -> list[str]:
+        return [
+            f"- Checkout at capture: `{self.commit}` ({'dirty' if self.dirty else 'clean'})",
+            f"- Xcode: {self.xcode}",
+            f"- App executable SHA-256: `{self.executable_sha256}`",
+        ]
+
+
+def tool_output(*command: str, cwd: Path | None = None) -> str:
+    return subprocess.run(
+        command, cwd=cwd, check=True, text=True, capture_output=True
+    ).stdout.strip()
+
+
+def capture_provenance(app: Path) -> Provenance:
+    """Identify the checkout at capture and the executable about to be installed."""
+    root = Path(__file__).resolve().parents[3]
+    commit = tool_output("git", "rev-parse", "HEAD", cwd=root)
+    dirty = bool(tool_output("git", "status", "--porcelain", "--untracked-files=normal", cwd=root))
+    xcode = " ".join(tool_output("xcodebuild", "-version").split())
+    with (app / "Info.plist").open("rb") as handle:
+        executable = plistlib.load(handle).get("CFBundleExecutable")
+    if (
+        not isinstance(executable, str)
+        or not executable
+        or Path(executable).name != executable
+        or executable in (".", "..")
+    ):
+        raise RuntimeError("Info.plist is missing a valid CFBundleExecutable")
+    sha256 = hashlib.sha256()
+    with (app / executable).open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            sha256.update(chunk)
+    return Provenance(commit, dirty, xcode, sha256.hexdigest())
 
 
 @dataclass(frozen=True)
@@ -335,7 +380,9 @@ def measure(
         stop_process(process, reader)
 
 
-def write_evidence(path: Path, screenshot: Path, device: Device, measurement: Measurement) -> None:
+def write_evidence(
+    path: Path, screenshot: Path, device: Device, measurement: Measurement, provenance: Provenance,
+) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     relative_screenshot = os.path.relpath(screenshot, path.parent)
     samples = ", ".join(f"{sample:.2f}" for sample in measurement.fps)
@@ -345,6 +392,7 @@ def write_evidence(path: Path, screenshot: Path, device: Device, measurement: Me
                 "# Physical iPhone Metal validation",
                 "",
                 f"- Captured: {datetime.now(timezone.utc).isoformat(timespec='seconds')}",
+                *provenance.evidence_lines(),
                 f"- Hardware: {device.model}",
                 f"- OS: iOS {device.os_version}",
                 f"- Backend: `{measurement.backend}`",
@@ -431,6 +479,14 @@ def self_test() -> int:
             raise AssertionError("invalid device evidence was accepted")
         except RuntimeError:
             pass
+    clean = Provenance("a" * 40, False, "Xcode 27.0 Build version TEST", "b" * 64)
+    dirty = Provenance(clean.commit, True, clean.xcode, clean.executable_sha256)
+    assert clean.evidence_lines() == [
+        f"- Checkout at capture: `{clean.commit}` (clean)",
+        "- Xcode: Xcode 27.0 Build version TEST",
+        f"- App executable SHA-256: `{clean.executable_sha256}`",
+    ]
+    assert dirty.evidence_lines()[0].endswith("(dirty)")
     print("iOS physical-device runner self-test PASS")
     return 0
 
@@ -462,6 +518,7 @@ def main() -> int:
         parser.error(f"app bundle does not exist: {args.app}")
 
     device = discover(args.device)
+    provenance = capture_provenance(args.app)
     print(f"physical device: {device.name} — {device.model}, iOS {device.os_version}")
     devicectl("device", "install", "app", "--device", args.device, str(args.app))
     measurement = measure(
@@ -475,7 +532,7 @@ def main() -> int:
         args.screenshot,
         args.log,
     )
-    write_evidence(args.evidence, args.screenshot, device, measurement)
+    write_evidence(args.evidence, args.screenshot, device, measurement, provenance)
     print(f"iOS physical-device PASS: median {statistics.median(measurement.fps):.2f} FPS")
     print(f"screenshot: {args.screenshot}")
     print(f"evidence: {args.evidence}")

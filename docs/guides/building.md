@@ -325,8 +325,12 @@ The simulator verifies packaging, UIKit lifecycle, and Metal presentation. Perfo
 must come from a physical Apple GPU. The device recipe rejects simulators and fails unless it sees
 the platform contract, a native Metal device and swapchain, internally consistent mobile-quality
 dimensions, non-zero skinning and VFX workloads with particle readback disabled, and at least eight
-FPS samples with a median of 55 FPS or better. It writes the raw log under `build/ios-device/` and
-the reviewable screenshot and evidence report into the source tree.
+FPS samples with a median of 55 FPS or better. It keeps the raw log, screenshot, and report together in a new
+`build/ios-device/compute-evidence.*` directory. The report records the Git revision and whether
+the worktree was dirty at capture, the Xcode build, and the installed executable's SHA-256.
+For release evidence, start from a clean checkout of the candidate revision, and keep all three
+files together. Reruns do not overwrite source-tree baselines. The normal recipe explicitly
+disables the RTS stress configuration and requires the single model and emitter.
 
 ### RTS capacity scene
 
@@ -346,6 +350,7 @@ CY_IOS_BUNDLE_IDENTIFIER=com.example.cyberdyne \
   just run-ios-rts-device YOUR_DEVICE_UDID
 ```
 
+New runs write an independent `build/ios-device/rts-evidence.*` directory.
 The [RTS physical-device evidence](../../openspec/changes/benchmark-ios-rts-load/evidence/physical-device.md)
 records the exact counts and raw FPS samples. The models share one five-bone animation pose while
 every copied vertex is processed by the skinning kernel. Each emitter has independent simulation
