@@ -6,6 +6,7 @@
 #include <cy/core/base/assert.h>
 #include <cy/core/math/scalar.h>
 
+#include <bit>
 #include <cmath>
 #include <cstring>
 
@@ -188,6 +189,7 @@ void AudioServer::shutdown() noexcept {
     }
     initialized_ = false;
     voices_.clear();
+    mix_snapshot_.reset();
     clips_.clear();
     listeners_.clear();
     streams_.clear();
@@ -307,7 +309,7 @@ void AudioServer::destroy_clip(ClipHandle handle) noexcept {
     // reading memory the caller is about to free.
     for (usize i = 0; i < voices_.size(); ++i) {
         VoiceSlot& voice = voices_[i];
-        if (!voice.control.live || voice.playback.clip != handle) {
+        if (!voice.control.live || voice.control.desc.clip != handle) {
             continue;
         }
         AudioCommand command;
@@ -445,17 +447,8 @@ Expected<u32, Error> AudioServer::allocate_voice(const VoiceDescription& descrip
         slot.control.pitch_scale =
             math::max(1.0F + (next_variation() * description.pitch_variation), 0.01F);
 
-        // Written BEFORE the Play command is pushed and never touched again: the queue's release
-        // store is what publishes them to the audio thread. See server.h's class comment.
-        slot.playback = VoicePlayback{};
-        slot.playback.clip = description.clip;
-        slot.playback.bus_index = bus_index;
-        slot.playback.looping = description.looping;
-        slot.playback.spatialised = description.spatialised;
-        slot.playback.one_shot = description.one_shot;
-        slot.playback.start_frame = description.start_frame;
-        slot.mix[0] = VoiceMixState{};
-        slot.mix[1] = VoiceMixState{};
+        slot.bus_index = bus_index;
+        slot.published_position.store(0, std::memory_order_relaxed);
         slot.finished.store(0, std::memory_order_relaxed);
         return static_cast<u32>(i);
     }
@@ -472,6 +465,12 @@ Expected<VoiceHandle, Error> AudioServer::play(const VoiceDescription& descripti
     AudioCommand command;
     command.kind = CommandKind::Play;
     command.voice = handle;
+    command.play_clip = description.clip;
+    command.play_bus_index = voices_[*slot].bus_index;
+    command.play_start_frame = description.start_frame;
+    command.play_looping = description.looping;
+    command.play_spatialised = description.spatialised;
+    command.play_one_shot = description.one_shot;
     if (!enqueue(command)) {
         voices_[*slot].control.live = false;
         return fail(ErrorCode::Unavailable, "the audio command queue is full");
@@ -604,7 +603,9 @@ SimulationTier AudioServer::tier_of(VoiceHandle handle) const noexcept {
 
 f64 AudioServer::position_of(VoiceHandle handle) const noexcept {
     const u32 slot = slot_of(handle);
-    return (slot == kInvalidSlot) ? 0.0 : voices_[slot].playback.position_frames;
+    return (slot == kInvalidSlot) ? 0.0
+                                  : std::bit_cast<f64>(voices_[slot].published_position.load(
+                                        std::memory_order_relaxed));
 }
 
 // --- The game-thread update
@@ -633,7 +634,7 @@ void AudioServer::update(f32 delta_seconds) noexcept {
         }
         bool referenced = false;
         for (const VoiceSlot& voice : voices_) {
-            if (voice.control.live && voice.playback.clip.index() == static_cast<u32>(i)) {
+            if (voice.control.live && voice.control.desc.clip.index() == static_cast<u32>(i)) {
                 referenced = true;
                 break;
             }
@@ -742,8 +743,7 @@ void AudioServer::assign_tiers() noexcept {
 }
 
 void AudioServer::publish_mix_state(const Listener& listener) noexcept {
-    const u32 current = published_mix_.load(std::memory_order_relaxed);
-    const u32 back = 1U - current;
+    const u32 back = mix_snapshot_.write_index();
     const f32 sample_rate = static_cast<f32>(format_.sample_rate);
 
     for (VoiceSlot& slot : voices_) {
@@ -753,9 +753,10 @@ void AudioServer::publish_mix_state(const Listener& listener) noexcept {
             continue;
         }
         const VoiceControl& control = slot.control;
+        mix.generation = slot.generation;
         mix.tier = control.tier;
         mix.audible = control.tier != SimulationTier::Virtual &&
-                      buses_.audible(buses_.handle_at(slot.playback.bus_index));
+                      buses_.audible(buses_.handle_at(slot.bus_index));
         mix.pitch = math::clamp(control.desc.pitch * control.pitch_scale, 0.01F, 8.0F);
 
         f32 gain = control.desc.volume * control.volume_scale;
@@ -792,10 +793,7 @@ void AudioServer::publish_mix_state(const Listener& listener) noexcept {
         mix.pitch = math::clamp(mix.pitch, 0.01F, 8.0F);
     }
 
-    // ONE RELEASE STORE PUBLISHES THE WHOLE FRAME'S MIX STATE. Everything written above happens
-    // before it; the acquire load in `render()` is its pair. That is the double buffering `audio`
-    // requires, and it is why the mixer never sees half of one update and half of the next.
-    published_mix_.store(back, std::memory_order_release);
+    mix_snapshot_.publish();
 }
 
 // --- The realtime mix
@@ -824,17 +822,24 @@ void AudioServer::drain_commands() noexcept {
             continue;
         }
         VoiceSlot& slot = voices_[index];
-        if (slot.generation != command.voice.generation()) {
+        if (command.kind != CommandKind::Play &&
+            (slot.playback_generation != command.voice.generation() ||
+             slot.playback.state == VoiceState::Stopped)) {
             continue;  // the slot was reused; the command is for a voice that no longer exists
         }
         VoicePlayback& playback = slot.playback;
 
         switch (command.kind) {
             case CommandKind::Play:
+                slot.playback_generation = command.voice.generation();
+                playback = VoicePlayback{};
+                playback.clip = command.play_clip;
+                playback.bus_index = command.play_bus_index;
+                playback.start_frame = command.play_start_frame;
+                playback.looping = command.play_looping;
+                playback.spatialised = command.play_spatialised;
+                playback.one_shot = command.play_one_shot;
                 playback.state = VoiceState::Playing;
-                playback.position_frames = 0.0;
-                playback.fade = 1.0F;
-                playback.previous_gains = PanGains{0.0F, 0.0F};
                 break;
             case CommandKind::Stop:
                 // A zero fade is a hard stop, which is what `destroy_clip()` sends. Anything else
@@ -859,6 +864,8 @@ void AudioServer::drain_commands() noexcept {
                 break;
             case CommandKind::Seek:
                 playback.position_frames = static_cast<f64>(math::max(command.scalar, 0.0F));
+                slot.published_position.store(std::bit_cast<u64>(playback.position_frames),
+                                              std::memory_order_relaxed);
                 break;
             case CommandKind::None:
             case CommandKind::SetVolume:
@@ -978,6 +985,8 @@ void AudioServer::mix_voice(VoiceSlot& slot, const VoiceMixState& mix, u32 block
 
     playback.previous_gains = mix.gains;
     playback.previous_pitch = mix.pitch;
+    slot.published_position.store(std::bit_cast<u64>(playback.position_frames),
+                                  std::memory_order_relaxed);
     if (playback.state == VoiceState::Stopped) {
         slot.finished.store(1, std::memory_order_release);
     }
@@ -1074,10 +1083,14 @@ void AudioServer::advance_virtual(VoiceSlot& slot, const VoiceMixState& mix,
 
     const u32 loop_end = source.effective_loop_end();
     if (playback.position_frames < static_cast<f64>(loop_end)) {
+        slot.published_position.store(std::bit_cast<u64>(playback.position_frames),
+                                      std::memory_order_relaxed);
         return;
     }
     if (!playback.looping) {
         playback.state = VoiceState::Stopped;
+        slot.published_position.store(std::bit_cast<u64>(playback.position_frames),
+                                      std::memory_order_relaxed);
         slot.finished.store(1, std::memory_order_release);
         return;
     }
@@ -1089,6 +1102,8 @@ void AudioServer::advance_virtual(VoiceSlot& slot, const VoiceMixState& mix,
             std::floor((playback.position_frames - static_cast<f64>(source.loop_start)) / span);
         playback.position_frames -= span * laps;
     }
+    slot.published_position.store(std::bit_cast<u64>(playback.position_frames),
+                                  std::memory_order_relaxed);
 }
 
 void AudioServer::mix_block(u32 block_frames, u32 channels, u32 published) noexcept {
@@ -1109,7 +1124,10 @@ void AudioServer::mix_block(u32 block_frames, u32 channels, u32 published) noexc
         if (playback.start_frame > clock + block_frames) {
             continue;
         }
-        const VoiceMixState& mix = slot.mix[published];
+        const VoiceMixState silent_mix{};
+        const VoiceMixState& snapshot = slot.mix[published];
+        const VoiceMixState& mix =
+            snapshot.generation == slot.playback_generation ? snapshot : silent_mix;
 
         // A VOICE THAT HAS JUST BEEN VIRTUALISED IS MIXED ONCE MORE, RAMPING TO SILENCE. `audio`
         // requires tier transitions to be "hysteretic and cross-faded, so a source oscillating near
@@ -1149,7 +1167,7 @@ void AudioServer::render(f32* frames, u32 frame_count, u32 channels) noexcept {
     }
 
     drain_commands();
-    const u32 published = published_mix_.load(std::memory_order_acquire);
+    const u32 published = mix_snapshot_.acquire();
 
     u32 produced = 0;
     while (produced < frame_count) {

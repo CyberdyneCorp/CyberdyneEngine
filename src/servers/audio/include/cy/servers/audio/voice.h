@@ -149,8 +149,7 @@ struct VoiceControl {
     bool live = false;
 };
 
-/// The half the AUDIO THREAD owns, plus the immutable fields the game thread writes before the
-/// `Play` command is pushed and never touches again.
+/// The half the AUDIO THREAD owns, initialized from the prepared Play command.
 struct VoicePlayback {
     // --- Immutable after `Play` is pushed. The queue's release/acquire pair publishes them.
     ClipHandle clip;
@@ -180,7 +179,7 @@ struct VoicePlayback {
     f32 filter_state[2] = {0.0F, 0.0F};
 };
 
-/// What `update()` publishes and `render()` reads, double buffered. See server.h.
+/// What `update()` publishes and `render()` retains for one callback. See server.h.
 struct VoiceMixState {
     PanGains gains{0.0F, 0.0F};
     f32 pitch = 1.0F;
@@ -188,6 +187,8 @@ struct VoiceMixState {
     f32 filter_coefficient = 0.0F;
     SimulationTier tier = SimulationTier::Simple;
     bool audible = false;
+    /// Reject a snapshot from a previous voice that occupied this slot.
+    u32 generation = 0;
 };
 
 /// The importance score `audio` requires: "distance to the listener, emitter volume and priority,

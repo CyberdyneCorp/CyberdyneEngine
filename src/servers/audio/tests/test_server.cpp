@@ -12,7 +12,9 @@
 #include <cy/test/test.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
+#include <thread>
 
 using cy::f32;
 using cy::Name;
@@ -85,6 +87,76 @@ struct Fixture {
 };
 
 }  // namespace
+
+CY_TEST_CASE("a held audio snapshot is not reused by repeated publications") {
+    cy::audio::detail::MixSnapshot snapshot;
+    cy::u32 data[cy::audio::detail::MixSnapshot::slot_count]{};
+    data[snapshot.write_index()] = 1;
+    snapshot.publish();
+    const cy::u32 callback_index = snapshot.acquire();
+
+    // Model a callback that is still reading while gameplay publishes twice. With
+    // alternating two-slot buffers, the second write overwrites callback_index.
+    data[snapshot.write_index()] = 2;
+    snapshot.publish();
+    data[snapshot.write_index()] = 3;
+    snapshot.publish();
+
+    CY_CHECK_EQ(data[callback_index], 1U);
+    const cy::u32 next_callback = snapshot.acquire();
+    CY_CHECK_EQ(data[next_callback], 3U);
+    CY_CHECK_EQ(snapshot.acquire(), next_callback);
+}
+
+CY_TEST_CASE("voice starts and mix updates can run concurrently with the null callback") {
+    Fixture fixture;
+    const ConstantClip source(0.25F, kBlock);
+    const auto clip = fixture.server.create_clip(source.description("threaded-tone"));
+    CY_REQUIRE(static_cast<bool>(clip));
+
+    VoiceDescription description;
+    description.clip = *clip;
+    description.looping = true;
+    const auto held = fixture.server.play(description);
+    CY_REQUIRE(static_cast<bool>(held));
+    fixture.server.update(0.0F);
+
+    std::atomic<bool> started{false};
+    std::atomic<bool> done{false};
+    const cy::u64 before = fixture.server.clock().frames_played;
+    std::thread callback([&] {
+        fixture.mix(kBlock * 4);
+        started.store(true, std::memory_order_release);
+        while (!done.load(std::memory_order_acquire)) {
+            fixture.mix(kBlock * 4);
+        }
+    });
+    while (!started.load(std::memory_order_acquire)) {
+        std::this_thread::yield();
+    }
+
+    VoiceDescription short_voice;
+    short_voice.clip = *clip;
+    cy::u32 starts = 0;
+    bool volume_changed = true;
+    for (cy::u32 i = 0; i < 512; ++i) {
+        volume_changed =
+            static_cast<bool>(fixture.server.set_volume(*held, i % 2U == 0U ? 0.5F : 1.0F)) &&
+            volume_changed;
+        if (fixture.server.play_one_shot(short_voice)) {
+            ++starts;
+        }
+        fixture.server.update(0.0F);
+        std::this_thread::yield();
+    }
+    done.store(true, std::memory_order_release);
+    callback.join();
+
+    CY_CHECK(volume_changed);
+    CY_CHECK_GT(starts, 0U);
+    CY_CHECK_GT(fixture.server.clock().frames_played, before);
+    CY_CHECK(std::isfinite(fixture.peak(kBlock * 4)));
+}
 
 CY_TEST_CASE("a server over the null backend reports it, and mixes silence with nothing playing") {
     Fixture fixture;
