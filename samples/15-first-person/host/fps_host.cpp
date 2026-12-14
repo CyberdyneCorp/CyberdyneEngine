@@ -775,6 +775,9 @@ void FpsHost::shutdown() noexcept {
     // rather than an adapter that no longer exists.
     host_.game = cy::abi::game::GameServices{};
     host_.bind_world(nullptr);
+    // The mixer borrows PCM from sounds_, which is destroyed before audio_. Stop and join the
+    // device callback now, while the clip buffers are still alive.
+    audio_.shutdown();
     targets_.reset();
 #if defined(CY_FIRST_PERSON_ONLINE)
     // The session goes before the characters: it removes the other players' own.
