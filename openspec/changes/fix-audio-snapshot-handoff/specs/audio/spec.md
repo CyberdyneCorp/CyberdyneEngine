@@ -1,15 +1,11 @@
 ## MODIFIED Requirements
 
 ### Requirement: Thread-safe state handoff
-Gameplay and audio threads SHALL exchange state without locks in the mixer: commands SHALL be
-enqueued to a lock-free queue consumed at the start of each callback. Voice mix state SHALL be
-published as coherent snapshots in preallocated storage. The callback SHALL retain the acquired
-snapshot throughout the callback, and updates SHALL NOT overwrite it while it can be read.
-A new voice's prepared parameters SHALL travel through the command handoff, and playback state
-SHALL be initialized and mutated only by the callback.
-
-Stopping or destroying a voice SHALL apply a short **fade-out** rather than cutting, and memory
-SHALL be reclaimed on the main thread after the audio thread has released it.
+The mixer SHALL consume a lock-free command queue at the start of each callback. It SHALL hold
+a coherent preallocated mix snapshot that gameplay cannot overwrite until the callback releases it.
+Only the callback SHALL initialize or modify playback state, using parameters carried by the Play
+command. Stopping or destroying a voice SHALL use a short fade-out. The main thread SHALL reclaim
+memory only after the callback releases it.
 
 #### Scenario: Stop during a callback
 - **WHEN** gameplay stops a sound while it is being mixed
