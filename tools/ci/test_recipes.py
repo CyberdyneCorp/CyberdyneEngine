@@ -1888,6 +1888,53 @@ def a_traced_packaged_run_checks_no_leaks(root: pathlib.Path) -> list[str]:
     return failures
 
 
+def apt_update_sets_aside_only_third_party_sources(root: pathlib.Path) -> list[str]:
+    """`just ci-apt-update` drops the image's third-party apt sources and never an Ubuntu archive.
+
+    Run 49593903674 failed every Linux job in `apt-get update`: the hosted image lists
+    packages.microsoft.com, which answered 403. The fixture is that image's layout — the archives
+    behind a `mirror+file:` list, the Microsoft source as a one-line `.list` — plus the shapes a
+    careless selection would get wrong: the ports archive the cross job adds, a deb822 third-party
+    source, a commented-out line, and a file naming both kinds of host.
+    """
+    import importlib.util
+
+    path = root / "tools" / "ci" / "apt_sources.py"
+    if not path.exists():
+        return ["tools/ci/apt_sources.py is missing, so nothing chooses the sources ci-apt-update "
+                "sets aside"]
+    spec = importlib.util.spec_from_file_location("cy_apt_sources_under_test", path)
+    apt_sources = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(apt_sources)
+
+    fixture = {
+        "ubuntu.sources": "Types: deb\nURIs: mirror+file:/etc/apt/apt-mirrors.txt\n"
+                          "Suites: noble noble-updates\nComponents: main universe\n",
+        "arm64.sources": "Types: deb\nURIs: http://ports.ubuntu.com/ubuntu-ports\n"
+                         "Suites: noble\nArchitectures: arm64\n",
+        "microsoft-prod.list": "deb [arch=amd64,arm64,armhf signed-by=/usr/share/keyrings/"
+                               "microsoft-prod.gpg] https://packages.microsoft.com/ubuntu/24.04/"
+                               "prod noble main\n",
+        "azure-cli.sources": "Types: deb\nURIs: https://packages.microsoft.com/repos/azure-cli/\n"
+                             "Suites: noble\n",
+        "mixed.list": "deb http://azure.archive.ubuntu.com/ubuntu noble main\n"
+                      "deb https://example.org/apt noble main\n",
+        "commented.list": "# deb https://example.org/apt noble main\n",
+        "notes.txt": "deb https://example.org/apt noble main\n",
+    }
+    with tempfile.TemporaryDirectory(prefix="cy-apt-sources-") as scratch:
+        directory = pathlib.Path(scratch)
+        for name, text in fixture.items():
+            (directory / name).write_text(text, encoding="utf-8")
+        chosen = sorted(path.name for path in apt_sources.third_party_files(directory))
+
+    expected = ["azure-cli.sources", "microsoft-prod.list"]
+    if chosen != expected:
+        return [f"ci-apt-update would set aside {chosen}, expected {expected}: only files naming "
+                "third-party hosts alone may go, and an Ubuntu archive never"]
+    return []
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -1957,6 +2004,9 @@ def main() -> int:
         ),
         "an authoring session names one engine for one project": (
             an_authoring_session_names_one_engine_for_one_project
+        ),
+        "apt update sets aside only third-party sources": (
+            apt_update_sets_aside_only_third_party_sources
         ),
         "a refusing recipe names a rung that exists and is open": (
             a_refusing_recipe_names_an_open_rung

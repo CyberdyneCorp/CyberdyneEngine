@@ -713,8 +713,17 @@ _doctor-host-tools platform:
                 # The compiler's own report of its version, compared exactly with the pin: a
                 # toolchain one release off builds different code, which is why it is pinned.
                 compiler="$(toolchain_compiler "${name}")"
-                if [ -n "${compiler}" ] && command -v "${compiler}" > /dev/null 2>&1; then
-                    found="$("${compiler}" --version 2>/dev/null \
+                # A compiler on PATH can still be unable to answer: a rustup shim with no toolchain
+                # for rust-toolchain.toml's pin exits non-zero. That is reported as a line of its
+                # own, never left to `set -e`, which would end the doctor with no report at all.
+                if [ -z "${compiler}" ] || ! command -v "${compiler}" > /dev/null 2>&1; then
+                    detail="${compiler:-its compiler} is not on PATH"
+                elif ! answer="$("${compiler}" --version 2>&1)"; then
+                    detail="${compiler} is on PATH but \`${compiler} --version\` failed"
+                    reason="$(printf '%s\n' "${answer}" | sed -n 1p)"
+                    [ -z "${reason}" ] || detail="${detail}: ${reason}"
+                else
+                    found="$(printf '%s\n' "${answer}" \
                         | sed -nE 's/^(rustc|.*Swift version) ([0-9]+\.[0-9]+(\.[0-9]+)?).*/\2/p' \
                         | sed -n 1p)"
                     found="${found:-unknown}"
@@ -725,8 +734,6 @@ _doctor-host-tools platform:
                         state=mismatch
                         detail="${compiler} ${found}; deps/host-tools.toml pins ${version}"
                     fi
-                else
-                    detail="${compiler:-its compiler} is not on PATH"
                 fi
                 ;;
         esac

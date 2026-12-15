@@ -262,7 +262,7 @@ jobs:
       - name: Install the window-system headers SDL3 builds against
         if: runner.os == 'Linux'
         run: |
-          sudo apt-get update
+          just ci-apt-update
           sudo apt-get install -y ninja-build libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxfixes-dev libxkbcommon-dev libwayland-dev
       - name: Install the generator
         if: runner.os == 'macOS'
@@ -367,7 +367,7 @@ jobs:
       - name: Install the window-system headers SDL3 builds against
         if: runner.os == 'Linux'
         run: |
-          sudo apt-get update
+          just ci-apt-update
           sudo apt-get install -y ninja-build patchelf strace libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxfixes-dev libxkbcommon-dev libwayland-dev
       - name: Install the generator
         if: runner.os == 'macOS'
@@ -502,7 +502,7 @@ jobs:
       - name: Install the window-system headers SDL3 builds against, and patchelf
         if: runner.os == 'Linux'
         run: |
-          sudo apt-get update
+          just ci-apt-update
           sudo apt-get install -y ninja-build patchelf libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxfixes-dev libxkbcommon-dev libwayland-dev
       - name: Install the generator
         if: runner.os == 'macOS'
@@ -589,7 +589,7 @@ jobs:
         run: just ci-free-disk
       - name: Install the generator and the window-system headers SDL3 builds against
         run: |
-          sudo apt-get update
+          just ci-apt-update
           sudo apt-get install -y ninja-build libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxfixes-dev libxkbcommon-dev libwayland-dev
       - uses: swift-actions/setup-swift@v2
         with:
@@ -640,7 +640,7 @@ jobs:
           swift-version: '6.0.3'
       - name: Install the generator and the window-system headers SDL3 builds against
         run: |
-          sudo apt-get update
+          just ci-apt-update
           sudo apt-get install -y ninja-build libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxfixes-dev libxkbcommon-dev libwayland-dev
       # ThreadSanitizer first: it is the one the specification names, and running it before the
       # slower combined pass means a race is reported early rather than after two builds.
@@ -731,7 +731,7 @@ jobs:
           swift-version: '6.0.3'
       - name: Install the generator and the window-system headers SDL3 builds against
         run: |
-          sudo apt-get update
+          just ci-apt-update
           sudo apt-get install -y ninja-build libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxfixes-dev libxkbcommon-dev libwayland-dev
       # Each sanitizer gets its own tree, which the recipe arranges; TSan cannot be combined with
       # ASan, so this is three builds rather than two.
@@ -767,7 +767,7 @@ jobs:
           swift-version: '6.0.3'
       - name: Install the generator and the window-system headers SDL3 builds against
         run: |
-          sudo apt-get update
+          just ci-apt-update
           sudo apt-get install -y ninja-build libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxfixes-dev libxkbcommon-dev libwayland-dev
       # The interpreter the build job configured the tree with, so that CMake finds the same one
       # and the unpacked tree stays current.
@@ -852,7 +852,7 @@ jobs:
           swift-version: '6.0.3'
       - name: Install the generator and the window-system headers SDL3 builds against
         run: |
-          sudo apt-get update
+          just ci-apt-update
           sudo apt-get install -y ninja-build libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxfixes-dev libxkbcommon-dev libwayland-dev
       # The interpreter the build job configured the tree with, so that CMake finds the same one
       # and the unpacked tree stays current.
@@ -945,7 +945,7 @@ jobs:
         run: just ci-free-disk
       - name: Install the generator and the window-system headers SDL3 builds against
         run: |
-          sudo apt-get update
+          just ci-apt-update
           sudo apt-get install -y ninja-build libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxfixes-dev libxkbcommon-dev libwayland-dev
       # swiftly writes its environment line to ~/.profile, which only login shells read — which is
       # why bindings/swift/tools/cy_swift_module.py sources it explicitly on every invocation rather
@@ -1101,7 +1101,7 @@ jobs:
           swift-version: '6.0.3'
       - name: Install the generator and the window-system headers SDL3 builds against
         run: |
-          sudo apt-get update
+          just ci-apt-update
           sudo apt-get install -y ninja-build libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxfixes-dev libxkbcommon-dev libwayland-dev
       # The interpreter the build job configured the tree with, so that CMake finds the same one
       # and the unpacked tree stays current.
@@ -1179,7 +1179,7 @@ jobs:
           swift-version: '6.0.3'
       - name: Install the generator and the window-system headers SDL3 builds against
         run: |
-          sudo apt-get update
+          just ci-apt-update
           sudo apt-get install -y ninja-build libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxfixes-dev libxkbcommon-dev libwayland-dev
       # The interpreter the build job configured the tree with, so that CMake finds the same one
       # and the unpacked tree stays current.
@@ -1280,7 +1280,7 @@ jobs:
           swift-version: '6.0.3'
       - name: Install the generator and the window-system headers SDL3 builds against
         run: |
-          sudo apt-get update
+          just ci-apt-update
           sudo apt-get install -y ninja-build libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxfixes-dev libxkbcommon-dev libwayland-dev
       - name: The toolchain the editor declares
         run: just build-editor-toolchain
@@ -1373,7 +1373,7 @@ jobs:
         run: pip install clang-format==22.1.8 clang-tidy==22.1.8 Pillow
       - name: Install the window-system headers
         run: |
-          sudo apt-get update
+          just ci-apt-update
           sudo apt-get install -y ninja-build libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxfixes-dev libxkbcommon-dev libwayland-dev
       # THE THIRD JOB THAT INSTALLS SWIFT, AND THE REASON IS THE LINT GATE'S INPUT.
       # `just quality-lint` runs clang-tidy against compile_commands.json, and without a Swift
@@ -1518,7 +1518,7 @@ jobs:
           swift-version: '6.0.3'
       - name: Install the generator and the window-system headers
         run: |
-          sudo apt-get update
+          just ci-apt-update
           sudo apt-get install -y ninja-build libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxfixes-dev libxkbcommon-dev libwayland-dev
       # The reflection generator parses annotated C++ with a real frontend, so this job — the one
       # that asserts generated output is current and reproducible — is the one that must have it.
@@ -1587,7 +1587,7 @@ jobs:
           swift-version: '6.0.3'
       - name: Install the generator and the window-system headers
         run: |
-          sudo apt-get update
+          just ci-apt-update
           sudo apt-get install -y ninja-build libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxfixes-dev libxkbcommon-dev libwayland-dev
       - name: Install the reflection generator's frontend
         run: |
@@ -1651,7 +1651,7 @@ jobs:
         run: just ci-free-disk
       - name: Install the generator and the window-system headers SDL3 builds against
         run: |
-          sudo apt-get update
+          just ci-apt-update
           sudo apt-get install -y ninja-build libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxfixes-dev libxkbcommon-dev libwayland-dev
       # THE SECOND JOB THAT INSTALLS SWIFT, AND M4'S GATE IS WHY. Without a toolchain,
       # bindings/swift/ and samples/04-character/ do not register their suites at all — so this job
@@ -1852,7 +1852,7 @@ jobs:
       - name: Install the window-system headers SDL3 builds against
         if: runner.os == 'Linux'
         run: |
-          sudo apt-get update
+          just ci-apt-update
           sudo apt-get install -y ninja-build libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxfixes-dev libxkbcommon-dev libwayland-dev
       - name: Install the generator
         if: runner.os == 'macOS'
@@ -2026,7 +2026,7 @@ jobs:
         run: just ci-free-disk
       - name: Install the generator, the window-system headers SDL3 builds against, and libclang
         run: |
-          sudo apt-get update
+          just ci-apt-update
           sudo apt-get install -y ninja-build libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxfixes-dev libxkbcommon-dev libwayland-dev libclang1-18 libfreetype-dev pkg-config fonts-dejavu-core
       - uses: swift-actions/setup-swift@v2
         with:
@@ -2112,7 +2112,7 @@ jobs:
       # shard of `milestone-platform` instead.
       - name: Install the generator, the window-system headers SDL3 builds against, and libclang
         run: |
-          sudo apt-get update
+          just ci-apt-update
           sudo apt-get install -y ninja-build libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxfixes-dev libxkbcommon-dev libwayland-dev libclang1-18 libfreetype-dev pkg-config fonts-dejavu-core
       - uses: swift-actions/setup-swift@v2
         with:
@@ -2240,7 +2240,7 @@ jobs:
       - name: Install the generator, the window-system headers SDL3 builds against, and lavapipe
         if: matrix.platform == 'vulkan'
         run: |
-          sudo apt-get update
+          just ci-apt-update
           sudo apt-get install -y ninja-build libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxfixes-dev libxkbcommon-dev libwayland-dev mesa-vulkan-drivers
       - if: matrix.platform == 'vulkan'
         uses: swift-actions/setup-swift@v2

@@ -89,6 +89,11 @@ DUPLICATED_TOOLS = {
     "slangc": "just build-shaders",
 }
 
+# `apt-get update` reads every source the hosted image ships, and a third-party one the image keeps
+# broken fails it for every Linux job (run 49593903674: packages.microsoft.com, 403). The recipe sets
+# those sources aside first, so a workflow updates the index through it and never directly.
+APT_UPDATE = re.compile(r"^sudo\s+apt(?:-get)?\s+update\b")
+
 RUN_KEY = re.compile(r"^(?P<indent>\s*)(?:-\s+)?run:\s*(?P<inline>.*?)\s*$")
 JOB_KEY = re.compile(r"^  (?P<name>[A-Za-z_][\w-]*):\s*$")
 BLOCK_SCALAR = re.compile(r"^[|>][+-]?\d*$")
@@ -158,6 +163,15 @@ def check_segment(
     stripped = segment.strip()
     if not stripped or stripped.startswith("#"):
         return []
+    if APT_UPDATE.match(stripped):
+        return [
+            Violation(
+                path,
+                command.line,
+                f"updates the apt index directly: `{stripped}`",
+                "Invoke just ci-apt-update, which sets the image's third-party sources aside first.",
+            )
+        ]
     if stripped.startswith(PROVISIONING):
         return []
 
@@ -1108,13 +1122,16 @@ SELFTEST_CASES = (
      "is neither a recipe nor a tool install"),
     ("- run: just build-engine && ninja -C build/dev", "runs ninja directly"),
     ("- run: just build-everything", "invokes recipe 'build-everything', which does not exist"),
+    ("- run: |\n          sudo apt-get update\n          sudo apt-get install -y ninja-build",
+     "updates the apt index directly"),
+    ("- run: sudo apt update", "updates the apt index directly"),
 )
 
 SELFTEST_LEGAL = (
     "- run: just build-all",
     "- run: just quality-editor-mcp-client",
     "- run: npm install -g @fission-ai/openspec",
-    "- run: |\n          sudo apt-get update\n          sudo apt-get install -y ninja-build",
+    "- run: |\n          just ci-apt-update\n          sudo apt-get install -y ninja-build",
 )
 
 
