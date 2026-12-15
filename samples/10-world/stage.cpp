@@ -38,6 +38,7 @@
 #include "water_surface.h"
 
 #include <algorithm>
+#include <bit>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -322,6 +323,7 @@ struct DrawState {
     rhi::GraphicsPipelineHandle pipeline;
     rhi::PipelineLayoutHandle layout;
     rhi::DescriptorSetHandle cloud_shadow;
+    rhi::DescriptorSetHandle cloud_volume;
     rhi::BufferHandle static_vertices;
     rhi::BufferHandle static_colours;
     rhi::BufferHandle static_indices;
@@ -352,7 +354,8 @@ struct DrawState {
 };
 
 /// Bind the pipeline a run is drawn with, and the sets that pipeline reads.
-void bind_run_pipeline(const PassContext& context, const DrawState& state, bool water) noexcept {
+void bind_run_pipeline(const PassContext& context, const DrawState& state, bool water,
+                       bool volume) noexcept {
     if (water) {
         const rhi::DescriptorSetHandle sets[2] = {state.cloud_shadow, state.water->set()};
         context.commands->bind_graphics_pipeline(state.water->pipeline());
@@ -361,8 +364,9 @@ void bind_run_pipeline(const PassContext& context, const DrawState& state, bool 
         return;
     }
     context.commands->bind_graphics_pipeline(state.pipeline);
-    context.commands->bind_descriptor_sets(
-        state.layout, 0, Span<const rhi::DescriptorSetHandle>(&state.cloud_shadow, 1));
+    const rhi::DescriptorSetHandle set = volume ? state.cloud_volume : state.cloud_shadow;
+    context.commands->bind_descriptor_sets(state.layout, 0,
+                                           Span<const rhi::DescriptorSetHandle>(&set, 1));
 }
 
 struct ReadbackState {
@@ -413,19 +417,22 @@ void record_draw(const PassContext& context, void* user) noexcept {
                                                  static_cast<f32>(state->width),
                                                  static_cast<f32>(state->height), 0.0F, 1.0F});
     context.commands->set_scissor(rhi::Rect2D{0, 0, state->width, state->height});
-    bind_run_pipeline(context, *state, false);
+    bind_run_pipeline(context, *state, false, false);
 
     const u64 offsets[2] = {0, 0};
     bool water_pipeline = false;
+    bool volume_bound = false;
     for (u32 index = 0; index < state->run_count; ++index) {
         const DrawRun& run = state->runs[index];
         const bool water = run.water && state->water != nullptr && state->water_bound;
         if (run.index_count == 0 || (run.water && !water)) {
             continue;
         }
-        if (water != water_pipeline) {
-            bind_run_pipeline(context, *state, water);
+        const bool volume = run.push.eye[3] > 1.5F;
+        if (water != water_pipeline || volume != volume_bound) {
+            bind_run_pipeline(context, *state, water, volume);
             water_pipeline = water;
+            volume_bound = volume;
         }
         const rhi::BufferHandle streams[2] = {
             run.dynamic ? state->dynamic_vertices : state->static_vertices,
@@ -738,6 +745,8 @@ struct Stage::Device {
     /// `shaders/world.slang`, which reads both in the fragment stage.
     rhi::DescriptorSetLayoutHandle world_set_layout;
     rhi::DescriptorSetHandle world_set;
+    rhi::DescriptorSetHandle cloud_volume_set;
+    rhi::BufferHandle cloud_volume_words;
     rhi::BufferHandle cloud_shadow_field;
     rhi::BufferHandle cloud_shadow_placement;
     /// The water pipeline, its set and the pictures it reads. Created whether or not water shading
@@ -1256,6 +1265,90 @@ Status Stage::create_cloud_shadow_binding() noexcept {
     writes[3].buffer = device_->decal_table;
     return device.update_descriptor_set(device_->world_set,
                                         Span<const rhi::DescriptorWrite>(writes, 4));
+}
+
+Status Stage::upload_cloud_volume(const World& world, const WorldVec3d& eye) noexcept {
+    // Sample the same immutable field/time as the ground shadow. The finite camera-local brick is
+    // an experimental input; the integration and self-shadowing, not the density bake, run on GPU.
+    namespace sky = cy::rendering::sky;
+    constexpr u32 kWidth = 80;
+    constexpr u32 kHeight = 40;
+    constexpr u32 kHeader = 8;
+    constexpr f64 kRadius = 28'000.0;
+    constexpr u64 kBytes = (kHeader + kWidth * kHeight * kWidth) * sizeof(u32);
+    rhi::Device& device = *device_->handle.value();
+    if (device_->cloud_volume_words.is_null()) {
+        rhi::BufferDescription description;
+        description.name = "world cloud density brick";
+        description.size = kBytes;
+        description.usage = rhi::BufferUsage::Storage;
+        description.memory = rhi::MemoryUse::Upload;
+        auto volume = device.create_buffer(description);
+        if (!volume) {
+            return make_unexpected(volume.error());
+        }
+        device_->cloud_volume_words = *volume;
+        auto set = device.allocate_descriptor_set(device_->world_set_layout, false);
+        if (!set) {
+            return make_unexpected(set.error());
+        }
+        device_->cloud_volume_set = *set;
+        // Reuse the four-slot layout without changing the terrain or water ABI. Only slot 3 is
+        // read in sky-volume mode (the terrain's separate set still holds decals in that slot).
+        rhi::DescriptorWrite writes[4] = {};
+        for (u32 i = 0; i < 4; ++i) {
+            writes[i].binding = i;
+            writes[i].kind = rhi::DescriptorKind::StorageBuffer;
+            writes[i].buffer = *volume;
+        }
+        if (Status bound =
+                device.update_descriptor_set(*set, Span<const rhi::DescriptorWrite>(writes));
+            !bound) {
+            return bound;
+        }
+    }
+    auto* words = static_cast<u32*>(device.buffer_mapped_pointer(device_->cloud_volume_words));
+    if (words == nullptr) {
+        return fail(ErrorCode::Internal, "cloud density brick is not mapped");
+    }
+    words[0] = 0;
+    const sky::SkyCompositionInputs inputs = world.reference_sky_inputs(eye);
+    if (inputs.clouds == nullptr) {
+        return ok();
+    }
+    sky::CloudField field = *inputs.clouds;
+    for (u32 i = inputs.cloud_quality.max_layers; i < field.layers.count; ++i) {
+        field.layers.layers[i].enabled = false;
+    }
+    const f32 bottom = field.layers.lowest_base();
+    const f32 top = field.layers.highest_top();
+    if (!(top > bottom)) {
+        return ok();
+    }
+    const f64 dx = 2.0 * kRadius / static_cast<f64>(kWidth - 1U);
+    const f32 dy = (top - bottom) / static_cast<f32>(kHeight - 1U);
+    words[0] = kWidth;
+    words[1] = kHeight;
+    words[2] = kHeader;
+    words[3] = std::bit_cast<u32>(bottom);
+    words[4] = std::bit_cast<u32>(top);
+    words[5] = std::bit_cast<u32>(static_cast<f32>(kRadius));
+    words[6] = std::bit_cast<u32>(static_cast<f32>(eye.y));
+    words[7] = 0;
+    for (u32 z = 0; z < kWidth; ++z) {
+        for (u32 y = 0; y < kHeight; ++y) {
+            for (u32 x = 0; x < kWidth; ++x) {
+                const Vec3 p{static_cast<f32>(eye.x - kRadius + static_cast<f64>(x) * dx),
+                             bottom + static_cast<f32>(y) * dy,
+                             static_cast<f32>(eye.z - kRadius + static_cast<f64>(z) * dx)};
+                const f32 density =
+                    sky::cloud_density(field, p, inputs.time_seconds, inputs.cloud_quality.octaves)
+                        .density;
+                words[kHeader + (z * kHeight + y) * kWidth + x] = std::bit_cast<u32>(density);
+            }
+        }
+    }
+    return ok();
 }
 
 Status Stage::upload_decals(Span<const u32> words) noexcept {
@@ -2232,6 +2325,11 @@ Status Stage::shoot(const World& world, const WorldVec3d& eye, const WorldVec3d&
     if (Status uploaded = upload_cloud_shadow(world); !uploaded) {
         return uploaded;
     }
+    if (world.options().gpu_clouds) {
+        if (Status uploaded = upload_cloud_volume(world, eye); !uploaded) {
+            return uploaded;
+        }
+    }
     out.build_ms = now_millis() - mark;
 
     mark = now_millis();
@@ -2314,7 +2412,7 @@ Status Stage::shoot(const World& world, const WorldVec3d& eye, const WorldVec3d&
         .read(terrain_fields[3], Access::ComputeStorageRead)
         .write(terrain_colours, Access::ComputeStorageWrite)
         .record(&record_visual, &terrain_visual);
-    if (!world.options().reference_clouds) {
+    if (!world.options().reference_clouds && !world.options().gpu_clouds) {
         graph.add_pass("world visual clouds", QueueKind::Graphics)
             .read(dynamic_vertices, Access::ComputeStorageRead)
             .write(dynamic_colours, Access::ComputeStorageWrite)
@@ -2433,6 +2531,7 @@ Status Stage::shoot(const World& world, const WorldVec3d& eye, const WorldVec3d&
     state.pipeline = device_->pipeline;
     state.layout = device_->layout;
     state.cloud_shadow = device_->world_set;
+    state.cloud_volume = device_->cloud_volume_set;
     state.static_vertices = device_->static_vertices;
     state.static_colours = device_->static_colours;
     state.static_indices = device_->static_indices;
@@ -2448,7 +2547,10 @@ Status Stage::shoot(const World& world, const WorldVec3d& eye, const WorldVec3d&
     state.runs[0].index_count = sky_index_count_;
     state.runs[0].dynamic = true;
     state.runs[0].push = push;
-    state.runs[0].push.eye[3] = 1.0F;
+    state.runs[0].push.eye[3] = world.options().gpu_clouds ? 2.0F : 1.0F;
+    if (world.options().gpu_clouds) {
+        write_vec3(state.runs[0].push.sun, lighting.clear_sun_colour, 0.0F);
+    }
 
     state.runs[1].first_index = 0;
     state.runs[1].index_count = terrain_indices_;
@@ -2814,7 +2916,7 @@ Status Stage::verify_cloud_agreement(const World& world, f32& worst_error,
                                ? dynamic_colours_[index]
                                : stand_in_clear_reference(direction, device_->last_visual);
         const Vec3 reference =
-            world.options().reference_clouds
+            (world.options().reference_clouds || world.options().gpu_clouds)
                 ? dynamic_colours_[index]
                 : compose_cloud_reference(direction, device_->last_visual, clear);
         const Vec3 actual = device_colours[index];
@@ -3013,6 +3115,9 @@ void Stage::close() noexcept {
         device_->water.destroy(device);
         device.destroy_buffer(device_->aerial_table);
         device.destroy_buffer(device_->decal_table);
+        if (!device_->cloud_volume_words.is_null()) {
+            device.destroy_buffer(device_->cloud_volume_words);
+        }
         if (!device_->world_set_layout.is_null()) {
             device.destroy_descriptor_set_layout(device_->world_set_layout);
         }

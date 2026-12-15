@@ -255,6 +255,7 @@ private:
     /// Upload this frame's cloud shadow field and where it sits, or say "off" when the world
     /// produces none.
     [[nodiscard]] Status upload_cloud_shadow(const World& world) noexcept;
+    [[nodiscard]] Status upload_cloud_volume(const World& world, const WorldVec3d& eye) noexcept;
     /// Pack this frame's decal table — the marker and the assembly's lists — into binding 3, or
     /// leave the empty table there when the marker is off.
     [[nodiscard]] Status upload_decals(Span<const u32> words) noexcept;

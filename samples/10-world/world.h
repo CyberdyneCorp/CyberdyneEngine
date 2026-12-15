@@ -115,6 +115,7 @@ struct WorldOptions {
     bool cloud_shadows = true;
     /// Draw the dome from the same CloudField as the ground shadow. Capture reference only.
     bool reference_clouds = false;
+    bool gpu_clouds = false;  // Sample the shared density volume in sky fragments.
     /// Whether distance is the atmosphere's: the stage integrates `sky::AerialPerspectiveTable`
     /// for its camera from this world's atmosphere and tables, the lit path attenuates every
     /// surface by it and adds the air's in-scattered light, and the dome's clear sky is that same

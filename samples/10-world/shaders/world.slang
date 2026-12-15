@@ -235,9 +235,101 @@ float3 throughAir(float3 lit, float3 world)
     return cyApplyAerialPerspective(table, lit, world - push.eye.xyz);
 }
 
+/// Binding 3 contains decals in lit draws and this camera-local density brick only in
+/// the opt-in sky draw. A zero width is the empty volume.
+float densityWord(uint3 p, uint width, uint height, uint base)
+{
+    return asfloat(cloudShadow.decals[base + (p.z * height + p.y) * width + p.x]);
+}
+
+float brickDensity(float3 point, float bottom, float top, float radius,
+                   uint width, uint height, uint base)
+{
+    let uv = float3(point.x / (2.0 * radius) + 0.5, (point.y - bottom) / (top - bottom),
+                    point.z / (2.0 * radius) + 0.5);
+    if (any(uv < 0.0) || any(uv > 1.0))
+        return 0.0;
+    let q = uv * float3(width - 1u, height - 1u, width - 1u);
+    let lo = uint3(floor(q));
+    let hi = min(lo + 1u, uint3(width - 1u, height - 1u, width - 1u));
+    let f = frac(q);
+    let a = lerp(densityWord(lo, width, height, base),
+                 densityWord(uint3(hi.x, lo.y, lo.z), width, height, base), f.x);
+    let b = lerp(densityWord(uint3(lo.x, hi.y, lo.z), width, height, base),
+                 densityWord(uint3(hi.xy, lo.z), width, height, base), f.x);
+    let c = lerp(densityWord(uint3(lo.xy, hi.z), width, height, base),
+                 densityWord(uint3(hi.x, lo.y, hi.z), width, height, base), f.x);
+    let d = lerp(densityWord(uint3(lo.x, hi.yz), width, height, base),
+                 densityWord(hi, width, height, base), f.x);
+    return lerp(lerp(a, b, f.y), lerp(c, d, f.y), f.z);
+}
+
+float3 marchCloudBrick(float3 direction, float3 clear)
+{
+    let width = cloudShadow.decals[0];
+    if (width == 0u)
+        return clear;
+    let height = cloudShadow.decals[1];
+    let base = cloudShadow.decals[2];
+    let bottom = asfloat(cloudShadow.decals[3]);
+    let top = asfloat(cloudShadow.decals[4]);
+    let radius = asfloat(cloudShadow.decals[5]);
+    let eye = float3(0.0, asfloat(cloudShadow.decals[6]), 0.0);
+    // Intersect the local altitude slab; the finite brick fades out before the radius.
+    float nearDistance = 0.0;
+    float farDistance = radius;
+    if (abs(direction.y) < 1e-5)
+    {
+        if (eye.y < bottom || eye.y > top)
+            return clear;
+    }
+    else
+    {
+        let a = (bottom - eye.y) / direction.y;
+        let b = (top - eye.y) / direction.y;
+        nearDistance = max(0.0, min(a, b));
+        farDistance = min(radius, max(a, b));
+    }
+    if (farDistance <= nearDistance)
+        return clear;
+
+    let sun = normalize(-push.light.xyz);
+    let phase = 0.46 / pow(max(1.25 - dot(direction, sun), 0.25), 1.5);
+    let step = (farDistance - nearDistance) / 40.0;
+    float transmittance = 1.0;
+    float3 scatter = 0.0;
+    for (uint i = 0u; i < 40u; ++i)
+    {
+        let distance = nearDistance + (float(i) + 0.5) * step;
+        let point = eye + direction * distance;
+        let density = brickDensity(point, bottom, top, radius, width, height, base)
+                      * (1.0 - smoothstep(0.70, 1.0, distance / radius));
+        if (density < 1e-6)
+            continue;
+        let tau = brickDensity(point + sun * 160.0, bottom, top, radius, width, height, base)
+                       * 260.0
+                  + brickDensity(point + sun * 520.0, bottom, top, radius, width, height, base)
+                       * 460.0;
+        let light = exp(-tau) * 0.75 + exp(-0.28 * tau) * 0.25;
+        let source = push.ambient.rgb * 1.7 + push.sun.rgb * (phase * light);
+        let absorbed = 1.0 - exp(-density * step);
+        scatter += lerp(source, clear, smoothstep(0.34, 1.0, distance / radius) * 0.72)
+                   * (transmittance * absorbed);
+        transmittance *= 1.0 - absorbed;
+        if (transmittance < 0.005)
+            break;
+    }
+    return clear * transmittance + scatter;
+}
+
 [shader("fragment")]
 float4 worldFragment(VertexOutput input) : SV_Target
 {
+    if (push.eye.w > 1.5)
+    {
+        let ray = normalize(input.world - push.eye.xyz);
+        return float4(tonemap(marchCloudBrick(ray, input.color)), 1.0);
+    }
     if (push.eye.w > 0.5)
     {
         // The sky dome is already scene-linear output from its device producer. Nothing is lit,

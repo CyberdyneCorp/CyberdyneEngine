@@ -109,6 +109,7 @@ struct Options {
     /// before/after pair, and the frame a byte-identity check compares against.
     bool no_cloud_shadows = false;
     bool reference_clouds = false;
+    bool gpu_clouds = false;
     /// Draw the water through the world's own lit path, as before water shading existed, instead
     /// of through `shaders/water.slang` with its reflection, refraction, foam and caustics. The
     /// before half of the committed before/after pair, and the frame a byte-identity check
@@ -273,6 +274,7 @@ private:
             cursor.flag("--headless", out.headless) ||
             cursor.flag("--no-cloud-shadows", out.no_cloud_shadows) ||
             cursor.flag("--reference-clouds", out.reference_clouds) ||
+            cursor.flag("--gpu-clouds", out.gpu_clouds) ||
             cursor.flag("--no-water-shading", out.no_water_shading) ||
             cursor.flag("--ground-marker", out.ground_marker) ||
             cursor.flag("--no-aerial-perspective", out.no_aerial_perspective) ||
@@ -868,9 +870,13 @@ struct Band {
         stage.backend_name(), stage.device_name(), options.width, options.height);
     std::printf("  terrain agreement: %u vertices, worst channel error %.8f\n",
                 terrain_values_compared, static_cast<double>(worst_terrain_error));
-    std::printf("  cloud path: %s; agreement: %u vertices, worst channel error %.8f\n",
-                options.reference_clouds ? "shared-field CPU reference" : "GPU dome",
-                cloud_values_compared, static_cast<double>(worst_cloud_error));
+    if (options.gpu_clouds) {
+        std::printf("  cloud path: shared-field GPU per-pixel march\n");
+    } else {
+        std::printf("  cloud path: %s; agreement: %u vertices, worst channel error %.8f\n",
+                    options.reference_clouds ? "shared-field CPU reference" : "GPU dome",
+                    cloud_values_compared, static_cast<double>(worst_cloud_error));
+    }
     std::printf("  foam output: %u active cells after warmup\n", active_foam_cells);
     return ok();
 }
@@ -918,6 +924,14 @@ int main(int argc, char** argv) {
         return 2;
     }
 
+    if (options.gpu_clouds &&
+        (options.reference_clouds || options.headless || options.frames.empty() ||
+         options.budget_ms > 0.0F || options.no_aerial_perspective)) {
+        std::fprintf(stderr,
+                     "--gpu-clouds needs --frames and aerial perspective, without "
+                     "--reference-clouds, --headless or --budget-ms\n");
+        return 2;
+    }
     if (options.reference_clouds &&
         (options.headless || options.frames.empty() || options.budget_ms > 0.0F)) {
         std::fprintf(stderr,
@@ -945,6 +959,7 @@ int main(int argc, char** argv) {
     // Presentation, not simulation: a headless run draws nothing that could be shadowed.
     world_options.cloud_shadows = !options.no_cloud_shadows && !options.headless;
     world_options.reference_clouds = options.reference_clouds;
+    world_options.gpu_clouds = options.gpu_clouds;
     world_options.aerial_perspective = !options.no_aerial_perspective;
 
     World world(allocator, world_options);
@@ -1007,7 +1022,7 @@ int main(int argc, char** argv) {
             // which nothing was drawn, which is the same shape as a suite that skips and is read as
             // a pass. The headless claim is the one every machine can judge and it is a separate
             // criterion.
-            if (options.reference_clouds) {
+            if (options.reference_clouds || options.gpu_clouds) {
                 return 3;  // A reference capture without a device was not evaluated.
             }
             if (options.budget_ms > 0.0F) {

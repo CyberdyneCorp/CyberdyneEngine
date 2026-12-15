@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-"""Compare the shared CloudField capture and the shipping GPU dome on the same take."""
+"""Compare both shared CloudField captures and the default GPU dome on the same take."""
 
 import argparse
 import re
@@ -25,30 +25,44 @@ def main():
     sample = str(Path(args.sample).resolve())
     with tempfile.TemporaryDirectory(prefix="cy-world-clouds-") as tmp:
         root = Path(tmp)
-        refused = subprocess.run(
-            [sample, "--reference-clouds", "--headless"],
-            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, check=False,
-        )
-        if refused.returncode != 2 or "needs --frames" not in refused.stdout:
-            raise SystemExit(refused.stdout or "headless incorrectly accepted a render-only flag")
+        for flag in ("--reference-clouds", "--gpu-clouds"):
+            refused = subprocess.run(
+                [sample, flag, "--headless"],
+                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, check=False,
+            )
+            if refused.returncode != 2 or "needs --frames" not in refused.stdout:
+                raise SystemExit(refused.stdout or f"headless incorrectly accepted {flag}")
+
         reference, ref_dir = run(sample, root, "reference", ["--reference-clouds"])
         if reference.returncode == 3 and "no graphics device answered" in reference.stdout:
             print("No device for the cloud A/B capture; not evaluated.")
             return 3
         baseline, base_dir = run(sample, root, "baseline", [])
-        for result, path_name in ((reference, "shared-field CPU reference"), (baseline, "GPU dome")):
-            if result.returncode != 0 or f"cloud path: {path_name}; agreement:" not in result.stdout:
-                raise SystemExit(result.stdout or f"{path_name}: no capture")
-        digests = [re.findall(r"authoritative take digest (0x[0-9A-F]+)", r.stdout)
-                   for r in (reference, baseline)]
-        if not digests[0] or digests[0] != digests[1]:
+        gpu, gpu_dir = run(sample, root, "gpu", ["--gpu-clouds"])
+        takes = (
+            (baseline, base_dir, "GPU dome; agreement:"),
+            (reference, ref_dir, "shared-field CPU reference; agreement:"),
+            (gpu, gpu_dir, "shared-field GPU per-pixel march"),
+        )
+        base_frames = sorted(p.name for p in base_dir.glob("frame_*.png"))
+        if len(base_frames) != 8:
+            raise SystemExit(baseline.stdout or "the baseline did not produce eight frames")
+        digests = []
+        for result, directory, path_name in takes:
+            if (result.returncode != 0 or f"cloud path: {path_name}" not in result.stdout
+                    or "RHI validation errors: 0" not in result.stdout):
+                raise SystemExit(result.stdout or f"{path_name}: no valid capture")
+            digests.append(re.findall(r"authoritative take digest (0x[0-9A-F]+)", result.stdout))
+            frames = sorted(p.name for p in directory.glob("frame_*.png"))
+            if frames != base_frames:
+                raise SystemExit(f"{path_name}: did not produce all eight corresponding frames")
+            if directory != base_dir and all(
+                (directory / f).read_bytes() == (base_dir / f).read_bytes() for f in frames
+            ):
+                raise SystemExit(f"{path_name}: did not change any captured frame")
+        if not digests[0] or any(digest != digests[0] for digest in digests):
             raise SystemExit(f"cloud presentation changed the simulation digest: {digests}")
-        names = [sorted(p.name for p in d.glob("frame_*.png")) for d in (ref_dir, base_dir)]
-        if len(names[0]) != 8 or names[0] != names[1]:
-            raise SystemExit("the two paths did not produce all eight corresponding frames")
-        if all((ref_dir / f).read_bytes() == (base_dir / f).read_bytes() for f in names[0]):
-            raise SystemExit("the reference path did not change any captured frame")
-    print("Both cloud paths drew; the reference changed the image, not the simulation.")
+    print("All three cloud paths drew; both experiments changed the image, not the simulation.")
     return 0
 
 
