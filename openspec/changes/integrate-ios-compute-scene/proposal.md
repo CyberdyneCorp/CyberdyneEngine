@@ -13,6 +13,8 @@ can participate in a presented frame or what that combined frame costs on physic
   scene without CPU particle readback.
 - Publish machine-readable workload markers, a physical-device screenshot, and FPS evidence while
   retaining the terrain-only measurement as the baseline.
+- Keep each subsequent physical run's outputs separate from the committed baselines, and identify
+  the checkout, Xcode build and installed executable in the capture report.
 
 ## Capabilities
 

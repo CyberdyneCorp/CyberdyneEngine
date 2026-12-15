@@ -5,12 +5,15 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
+import plistlib
 import queue
 import re
 import statistics
 import subprocess
+import tempfile
 import threading
 import time
 from dataclasses import dataclass
@@ -46,6 +49,62 @@ class Device:
     model: str
     os_version: str
     udid: str
+
+
+@dataclass(frozen=True)
+class Provenance:
+    commit: str
+    dirty: bool
+    xcode: str
+    executable_sha256: str
+
+    def evidence_lines(self) -> list[str]:
+        return [
+            f"- Checkout at capture: `{self.commit}` ({'dirty' if self.dirty else 'clean'})",
+            f"- Xcode: {self.xcode}",
+            f"- App executable SHA-256: `{self.executable_sha256}`",
+        ]
+
+
+def tool_output(*command: str, cwd: Path | None = None) -> str:
+    return subprocess.run(
+        command, cwd=cwd, check=True, text=True, capture_output=True
+    ).stdout.strip()
+
+
+def checkout_state(root: Path, run=tool_output) -> tuple[str, bool]:
+    """Return the checked-out commit and whether tracked or untracked sources differ from it."""
+    commit = run("git", "rev-parse", "HEAD", cwd=root)
+    dirty = bool(run("git", "status", "--porcelain", "--untracked-files=normal", cwd=root))
+    return commit, dirty
+
+
+def bundle_executable_sha256(app: Path) -> str:
+    """Hash the executable that Info.plist names, refusing any name that leaves the bundle."""
+    with (app / "Info.plist").open("rb") as handle:
+        executable = plistlib.load(handle).get("CFBundleExecutable")
+    if (
+        not isinstance(executable, str)
+        or not executable
+        or Path(executable).name != executable
+        or executable in (".", "..")
+    ):
+        raise RuntimeError("Info.plist is missing a valid CFBundleExecutable")
+    binary = app / executable
+    if not binary.is_file():
+        raise RuntimeError(f"the bundle has no executable named {executable!r}")
+    sha256 = hashlib.sha256()
+    with binary.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            sha256.update(chunk)
+    return sha256.hexdigest()
+
+
+def capture_provenance(app: Path) -> Provenance:
+    """Identify the checkout at capture and the executable about to be installed."""
+    commit, dirty = checkout_state(Path(__file__).resolve().parents[3])
+    xcode = " ".join(tool_output("xcodebuild", "-version").split())
+    return Provenance(commit, dirty, xcode, bundle_executable_sha256(app))
 
 
 @dataclass(frozen=True)
@@ -335,7 +394,9 @@ def measure(
         stop_process(process, reader)
 
 
-def write_evidence(path: Path, screenshot: Path, device: Device, measurement: Measurement) -> None:
+def write_evidence(
+    path: Path, screenshot: Path, device: Device, measurement: Measurement, provenance: Provenance,
+) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     relative_screenshot = os.path.relpath(screenshot, path.parent)
     samples = ", ".join(f"{sample:.2f}" for sample in measurement.fps)
@@ -345,6 +406,7 @@ def write_evidence(path: Path, screenshot: Path, device: Device, measurement: Me
                 "# Physical iPhone Metal validation",
                 "",
                 f"- Captured: {datetime.now(timezone.utc).isoformat(timespec='seconds')}",
+                *provenance.evidence_lines(),
                 f"- Hardware: {device.model}",
                 f"- OS: iOS {device.os_version}",
                 f"- Backend: `{measurement.backend}`",
@@ -373,6 +435,43 @@ def write_evidence(path: Path, screenshot: Path, device: Device, measurement: Me
         ),
         encoding="utf-8",
     )
+
+
+def self_test_checkout_state() -> None:
+    def git(status: str):
+        def run(*command: str, cwd: Path | None = None) -> str:
+            return "c" * 40 if command[1] == "rev-parse" else status
+        return run
+
+    assert checkout_state(Path("."), git("")) == ("c" * 40, False)
+    assert checkout_state(Path("."), git(" M engine/core.cpp")) == ("c" * 40, True)
+    assert checkout_state(Path("."), git("?? stray.txt")) == ("c" * 40, True)
+
+
+def self_test_bundle_digest() -> None:
+    payload = b"\xcf\xfa\xed\xfe candidate executable"
+    with tempfile.TemporaryDirectory() as scratch:
+        app = Path(scratch) / "Game.app"
+        app.mkdir()
+        (app / "Game").write_bytes(payload)
+        # Files a path-shaped name could reach, so only the name check can reject them.
+        (Path(scratch) / "Game").write_bytes(b"outside the bundle")
+        (app / "sub").mkdir()
+        (app / "sub" / "Game").write_bytes(b"nested in the bundle")
+
+        def name_executable(value: object) -> None:
+            plist = {} if value is None else {"CFBundleExecutable": value}
+            (app / "Info.plist").write_bytes(plistlib.dumps(plist))
+
+        name_executable("Game")
+        assert bundle_executable_sha256(app) == hashlib.sha256(payload).hexdigest()
+        for invalid in (None, "", ".", "..", "../Game", "sub/Game", 7, "Missing"):
+            name_executable(invalid)
+            try:
+                bundle_executable_sha256(app)
+                raise AssertionError(f"CFBundleExecutable {invalid!r} was accepted")
+            except RuntimeError:
+                pass
 
 
 def self_test() -> int:
@@ -431,6 +530,16 @@ def self_test() -> int:
             raise AssertionError("invalid device evidence was accepted")
         except RuntimeError:
             pass
+    clean = Provenance("a" * 40, False, "Xcode 27.0 Build version TEST", "b" * 64)
+    dirty = Provenance(clean.commit, True, clean.xcode, clean.executable_sha256)
+    assert clean.evidence_lines() == [
+        f"- Checkout at capture: `{clean.commit}` (clean)",
+        "- Xcode: Xcode 27.0 Build version TEST",
+        f"- App executable SHA-256: `{clean.executable_sha256}`",
+    ]
+    assert dirty.evidence_lines()[0].endswith("(dirty)")
+    self_test_checkout_state()
+    self_test_bundle_digest()
     print("iOS physical-device runner self-test PASS")
     return 0
 
@@ -462,6 +571,7 @@ def main() -> int:
         parser.error(f"app bundle does not exist: {args.app}")
 
     device = discover(args.device)
+    provenance = capture_provenance(args.app)
     print(f"physical device: {device.name} — {device.model}, iOS {device.os_version}")
     devicectl("device", "install", "app", "--device", args.device, str(args.app))
     measurement = measure(
@@ -475,7 +585,7 @@ def main() -> int:
         args.screenshot,
         args.log,
     )
-    write_evidence(args.evidence, args.screenshot, device, measurement)
+    write_evidence(args.evidence, args.screenshot, device, measurement, provenance)
     print(f"iOS physical-device PASS: median {statistics.median(measurement.fps):.2f} FPS")
     print(f"screenshot: {args.screenshot}")
     print(f"evidence: {args.evidence}")

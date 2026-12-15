@@ -88,15 +88,19 @@ run-ios-device device:
     : "${CY_IOS_DEVELOPMENT_TEAM:?set CY_IOS_DEVELOPMENT_TEAM to the Apple development team ID}"
     : "${CY_IOS_BUNDLE_IDENTIFIER:?set CY_IOS_BUNDLE_IDENTIFIER to the provisioned bundle ID}"
     just build-ios device
+    evidence_dir=$(mktemp -d build/ios-device/compute-evidence.XXXXXXXX)
+    echo "Physical-device evidence: ${evidence_dir}"
     python3 samples/11-ship/ios/run_device.py \
         --device "{{device}}" \
         --bundle-id "${CY_IOS_BUNDLE_IDENTIFIER}" \
         --app build/ios-device/samples/11-ship/ios/Development-iphoneos/cy_sample_ship_ios.app \
         --seconds 12 \
         --minimum-samples 8 \
-        --log build/ios-device/ios-compute-scene.log \
-        --screenshot docs/design/images/ios-compute-scene-iphone.png \
-        --evidence openspec/changes/integrate-ios-compute-scene/evidence/physical-device.md
+        --expected-skin-models 1 \
+        --expected-vfx-emitters 1 \
+        --log "${evidence_dir}/device.log" \
+        --screenshot "${evidence_dir}/screen.png" \
+        --evidence "${evidence_dir}/report.md"
 
 # Build and measure the 500-skin, 100-emitter RTS stress scene on a physical iPhone.
 # Usage: CY_IOS_DEVELOPMENT_TEAM=... CY_IOS_BUNDLE_IDENTIFIER=... just run-ios-rts-device <UDID>
@@ -111,6 +115,8 @@ run-ios-rts-device device:
         -D "CY_IOS_BUNDLE_IDENTIFIER=${CY_IOS_BUNDLE_IDENTIFIER}" \
         -D CY_IOS_RTS_STRESS=ON
     cmake --build --preset ios-device --target cy_sample_ship_ios --parallel "$(just _jobs)"
+    evidence_dir=$(mktemp -d build/ios-device/rts-evidence.XXXXXXXX)
+    echo "Physical-device evidence: ${evidence_dir}"
     python3 samples/11-ship/ios/run_device.py \
         --device "{{device}}" \
         --bundle-id "${CY_IOS_BUNDLE_IDENTIFIER}" \
@@ -120,9 +126,9 @@ run-ios-rts-device device:
         --minimum-median-fps 0 \
         --expected-skin-models 500 \
         --expected-vfx-emitters 100 \
-        --log build/ios-device/ios-rts-load.log \
-        --screenshot docs/design/images/ios-rts-load-iphone.png \
-        --evidence openspec/changes/benchmark-ios-rts-load/evidence/physical-device.md
+        --log "${evidence_dir}/device.log" \
+        --screenshot "${evidence_dir}/screen.png" \
+        --evidence "${evidence_dir}/report.md"
 
 # WHAT `run-editor` RUNS, AND WHAT IT DOES NOT.
 #

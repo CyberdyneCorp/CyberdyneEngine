@@ -284,6 +284,18 @@ the build tree:
 - **The development key in a release.** `trusted=development` on the launch line means anyone could
   have signed what the game loaded. Configure `CY_SHIP_PUBLIC_KEY` for a release.
 
+## Release candidate evidence
+
+Record the candidate commit and keep artefacts and logs together. Do not use a green simulator
+run or an earlier hardware capture to sign off a new revision.
+
+| Check | Evidence to keep | Limit |
+| --- | --- | --- |
+| Desktop package | On each supported desktop target, `just package-test --profile release` plus a manual launch of the delivered archive from a clean install outside the checkout. Record the artefact name and what was launched. | A build or headless smoke alone is not manual acceptance; note targets where a packaged game is unavailable. |
+| Hosted iOS smoke | The `ios-artefacts` archive and simulator launch report from the same revision. | Empty project, not signed physical Metal. |
+| Signed iPhone Metal | Run [the physical-device recipe](building.md#physical-device) on the candidate; retain its report, screenshot and device log. | The historical iPhone runs remain baselines. Do not publish signing credentials or raw device identifiers. |
+| Encrypted package and save | Only on a candidate that contains the implementation: open encrypted content, write a save, restart, and read the save back; record the revision and target. | Pending until tested. Neither the empty app nor the Metal scene alone exercises this. |
+
 ## What is not built yet
 
 - Notarization (credentials), an AppImage (`appimagetool`), and Windows games (no Swift on the
