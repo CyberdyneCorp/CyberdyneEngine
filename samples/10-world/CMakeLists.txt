@@ -164,3 +164,11 @@ add_test(NAME smoke.world_budget_csv
          WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
 set_tests_properties(smoke.world_budget_csv PROPERTIES
                      LABELS "smoke" TIMEOUT "${CY_WORLD_QUIET_TIMEOUT}")
+
+# The shared-field CPU capture still uses the world renderer. Missing GPU means not evaluated.
+add_test(NAME smoke.world_reference_clouds
+         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/reference_clouds_test.py"
+                 --sample "$<TARGET_FILE:cy_sample_world>"
+         WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
+set_tests_properties(smoke.world_reference_clouds PROPERTIES
+                     LABELS "smoke" TIMEOUT "${CY_WORLD_QUIET_TIMEOUT}" SKIP_RETURN_CODE 3)

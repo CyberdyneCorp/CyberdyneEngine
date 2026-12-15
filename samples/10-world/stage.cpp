@@ -1855,7 +1855,11 @@ Status Stage::build_dynamic(const World& world, const WorldVec3d& eye, StageRepo
                             static_cast<f32>(eye.z - middle.z)};
     const f32 exposure = world.lighting().exposure;
 
-    // --- THE SKY, as the dome `World::shade_sky()` filled.
+    // The reference uses the capture camera rather than the lighting integral's focus.
+    const bool reference_clouds = world.options().reference_clouds;
+    const auto reference_sky = reference_clouds ? world.reference_sky_inputs(eye)
+                                                : cy::rendering::sky::SkyCompositionInputs{};
+    const f32 sky_scale = sky_radiance_scale(exposure);
     sky_first_index_ = 0;
     for (const SkyVertex& sky : world.sky_dome()) {
         Vertex vertex;
@@ -1871,12 +1875,13 @@ Status Stage::build_dynamic(const World& world, const WorldVec3d& eye, StageRepo
         // in nits. With aerial perspective on, this is the atmosphere's clear sky in this
         // direction, which the cloud pass composes its clouds over instead of the stand-in
         // gradient; off, the cloud pass overwrites it with the gradient as it always has.
-        const f32 scale = sky_radiance_scale(exposure);
-        const Vec3 radiance =
-            world.aerial_perspective() ? device_->sky_view.sample(sky.direction) : sky.radiance;
-        if (Status pushed = dynamic_colours_.push_back(
-                Vec3{radiance.x * scale, radiance.y * scale, radiance.z * scale});
-            !pushed) {
+        Vec3 radiance = sky.radiance;
+        if (reference_clouds) {
+            radiance = cy::rendering::sky::compose_sky(reference_sky, sky.direction).radiance;
+        } else if (world.aerial_perspective()) {
+            radiance = device_->sky_view.sample(sky.direction);
+        }
+        if (Status pushed = dynamic_colours_.push_back(radiance * sky_scale); !pushed) {
             return pushed;
         }
     }
@@ -2309,10 +2314,12 @@ Status Stage::shoot(const World& world, const WorldVec3d& eye, const WorldVec3d&
         .read(terrain_fields[3], Access::ComputeStorageRead)
         .write(terrain_colours, Access::ComputeStorageWrite)
         .record(&record_visual, &terrain_visual);
-    graph.add_pass("world visual clouds", QueueKind::Graphics)
-        .read(dynamic_vertices, Access::ComputeStorageRead)
-        .write(dynamic_colours, Access::ComputeStorageWrite)
-        .record(&record_visual, &cloud_visual);
+    if (!world.options().reference_clouds) {
+        graph.add_pass("world visual clouds", QueueKind::Graphics)
+            .read(dynamic_vertices, Access::ComputeStorageRead)
+            .write(dynamic_colours, Access::ComputeStorageWrite)
+            .record(&record_visual, &cloud_visual);
+    }
     graph.add_pass("world visual foam", QueueKind::Graphics)
         .read(dynamic_vertices, Access::ComputeStorageRead)
         .read(foam_previous, Access::ComputeStorageRead)
@@ -2787,7 +2794,8 @@ Status Stage::verify_terrain_agreement(const World& world, f32& worst_error,
     return ok();
 }
 
-Status Stage::verify_cloud_agreement(const World&, f32& worst_error, u32& compared) const noexcept {
+Status Stage::verify_cloud_agreement(const World& world, f32& worst_error,
+                                     u32& compared) const noexcept {
     worst_error = 0.0F;
     compared = 0;
     if (!available_ || device_ == nullptr || !device_->handle.has_value()) {
@@ -2795,7 +2803,8 @@ Status Stage::verify_cloud_agreement(const World&, f32& worst_error, u32& compar
     }
     const auto* device_colours = static_cast<const Vec3*>(
         device_->handle.value()->buffer_mapped_pointer(device_->dynamic_colours));
-    if (device_colours == nullptr || dynamic_vertices_.size() < sky_vertices_) {
+    if (device_colours == nullptr || dynamic_vertices_.size() < sky_vertices_ ||
+        dynamic_colours_.size() < sky_vertices_) {
         return fail(ErrorCode::Internal, "cloud agreement could not read the complete sky stream");
     }
     constexpr f32 kTolerance = 0.002F;
@@ -2804,7 +2813,10 @@ Status Stage::verify_cloud_agreement(const World&, f32& worst_error, u32& compar
         const Vec3 clear = device_->last_visual.atmosphere_sky > 0.5F
                                ? dynamic_colours_[index]
                                : stand_in_clear_reference(direction, device_->last_visual);
-        const Vec3 reference = compose_cloud_reference(direction, device_->last_visual, clear);
+        const Vec3 reference =
+            world.options().reference_clouds
+                ? dynamic_colours_[index]
+                : compose_cloud_reference(direction, device_->last_visual, clear);
         const Vec3 actual = device_colours[index];
         // RELATIVE ABOVE ONE. With aerial perspective on, the clear sky is the atmosphere's
         // radiance over the exposure, and on the warm-up frame — drawn before the world's first
@@ -2818,6 +2830,9 @@ Status Stage::verify_cloud_agreement(const World&, f32& worst_error, u32& compar
         const f32 errors[3] = {error_of(actual.x, reference.x), error_of(actual.y, reference.y),
                                error_of(actual.z, reference.z)};
         for (const f32 error : errors) {
+            if (!std::isfinite(error)) {
+                return fail(ErrorCode::InvalidArgument, "the cloud colour stream is non-finite");
+            }
             worst_error = error > worst_error ? error : worst_error;
         }
     }

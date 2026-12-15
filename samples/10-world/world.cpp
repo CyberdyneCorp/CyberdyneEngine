@@ -1612,7 +1612,7 @@ Status World::advance(FrameCosts& costs) noexcept {
     return ok();
 }
 
-Status World::shade_sky(bool shade_visual_dome) noexcept {
+sky::SkyCompositionInputs World::reference_sky_inputs(const WorldVec3d& eye) const noexcept {
     sky::SkyCompositionInputs inputs;
     inputs.atmosphere = &atmosphere_;
     inputs.tables = &tables_;
@@ -1624,8 +1624,12 @@ Status World::shade_sky(bool shade_visual_dome) noexcept {
     inputs.clouds = &cloud_field_;
     inputs.cloud_quality = cloud_quality_;
     inputs.time_seconds = seconds_;
-    inputs.view = sky::planetary_view(atmosphere_, camera_focus_);
+    inputs.view = sky::planetary_view(atmosphere_, eye);
+    return inputs;
+}
 
+Status World::shade_sky(bool shade_visual_dome) noexcept {
+    const sky::SkyCompositionInputs inputs = reference_sky_inputs(camera_focus_);
     state_.thickest_cloud = 1.0F;
     if (shade_visual_dome) {
         for (SkyVertex& vertex : sky_dome_.span()) {

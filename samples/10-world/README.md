@@ -488,3 +488,24 @@ What IS gated automatically is everything underneath it: `unit.environment`,
 `integration.water_*`, `unit.foliage`, `integration.foliage_*`, `unit.weather`,
 `integration.weather_*`, `unit.pcg`, `integration.pcg_*` and `unit.sky` each test one of the parts
 this artefact composes.
+
+## Shared-field cloud capture (experimental)
+
+Use `--reference-clouds` to draw the dome from CyberSky's existing CPU march, from the
+capture eye and with the same weather, layer wind and time used by the ground shadow.
+The capture skips the stand-in cloud shader. It still interpolates between dome vertices:
+it is a reference for a future per-pixel GPU pass, not a real-time quality preset.
+
+After building the sample, run these from the repository root (a graphics device is required):
+
+```sh
+mkdir -p /tmp/cy-clouds/{baseline,reference}
+sample=build/dev/samples/10-world/cy_sample_world
+"$sample" --frames /tmp/cy-clouds/baseline --regions 4 --seconds 2 --fps 4 --seed 20260913
+"$sample" --frames /tmp/cy-clouds/reference --regions 4 --seconds 2 --fps 4 --seed 20260913 --reference-clouds
+ctest --test-dir build/dev -R 'smoke.world_reference_clouds' --output-on-failure
+```
+
+Compare the corresponding frames, not different times or cameras. The smoke check also
+requires the same authoritative digest in both modes. The reference deliberately rejects
+`--headless` and `--budget-ms` so it cannot count as a real-time GPU result.
