@@ -242,16 +242,47 @@ float densityWord(uint3 p, uint width, uint height, uint base)
     return asfloat(cloudShadow.decals[base + (p.z * height + p.y) * width + p.x]);
 }
 
-float brickDensity(float3 point, float bottom, float top, float radius,
-                   uint width, uint height, uint base)
+/// Convert world metres to the two-rate lattice sampled from the CPU's exact CloudField.
+float brickAxis(float position, float nearRadius, float farRadius, float nearCells, float halfWidth)
 {
-    let uv = float3(point.x / (2.0 * radius) + 0.5, (point.y - bottom) / (top - bottom),
-                    point.z / (2.0 * radius) + 0.5);
-    if (any(uv < 0.0) || any(uv > 1.0))
+    let metres = abs(position);
+    let cells = metres <= nearRadius
+                    ? metres * (nearCells / nearRadius)
+                    : nearCells + (metres - nearRadius) *
+                                      ((halfWidth - nearCells) / (farRadius - nearRadius));
+    return halfWidth + (position < 0.0 ? -cells : cells);
+}
+
+struct CloudBrick
+{
+    uint width;
+    uint height;
+    uint base;
+    float bottom;
+    float top;
+    float radius;
+    float eyeAltitude;
+    float planetRadius;
+    float nearRadius;
+    float nearCells;
+};
+
+float brickDensity(float3 point, CloudBrick brick)
+{
+    if (abs(point.x) > brick.radius || abs(point.z) > brick.radius ||
+        point.y < brick.bottom || point.y > brick.top)
         return 0.0;
-    let q = uv * float3(width - 1u, height - 1u, width - 1u);
+    let width = brick.width;
+    let height = brick.height;
+    let base = brick.base;
+    let halfWidth = float(width - 1u) * 0.5;
+    let limit = uint3(width - 1u, height - 1u, width - 1u);
+    let q = clamp(float3(brickAxis(point.x, brick.nearRadius, brick.radius, brick.nearCells, halfWidth),
+                         (point.y - brick.bottom) * (float(height - 1u) / (brick.top - brick.bottom)),
+                         brickAxis(point.z, brick.nearRadius, brick.radius, brick.nearCells, halfWidth)),
+                  0.0, float3(limit));
     let lo = uint3(floor(q));
-    let hi = min(lo + 1u, uint3(width - 1u, height - 1u, width - 1u));
+    let hi = min(lo + 1u, limit);
     let f = frac(q);
     let a = lerp(densityWord(lo, width, height, base),
                  densityWord(uint3(hi.x, lo.y, lo.z), width, height, base), f.x);
@@ -264,56 +295,90 @@ float brickDensity(float3 point, float bottom, float top, float radius,
     return lerp(lerp(a, b, f.y), lerp(c, d, f.y), f.z);
 }
 
+/// Stable roots in metres for an altitude shell. Factor the difference of squared radii
+/// and divide for the small root, so a reference height near the planet is not rounded away.
+float2 cloudShell(float altitude, float eyeAltitude, float planetRadius, float vertical)
+{
+    let b = (planetRadius + eyeAltitude) * vertical;
+    let c = (eyeAltitude - altitude) * (2.0 * planetRadius + eyeAltitude + altitude);
+    let discriminant = b * b - c;
+    if (discriminant < 0.0)
+        return float2(1.0, -1.0);
+    let radical = sqrt(discriminant);
+    let q = -b - (b < 0.0 ? -radical : radical);
+    let second = abs(q) > 1e-6 ? c / q : -b;
+    return float2(min(q, second), max(q, second));
+}
+
 float3 marchCloudBrick(float3 direction, float3 clear)
 {
-    let width = cloudShadow.decals[0];
-    if (width == 0u)
+    CloudBrick brick;
+    brick.width = cloudShadow.decals[0];
+    if (brick.width == 0u)
         return clear;
-    let height = cloudShadow.decals[1];
-    let base = cloudShadow.decals[2];
-    let bottom = asfloat(cloudShadow.decals[3]);
-    let top = asfloat(cloudShadow.decals[4]);
-    let radius = asfloat(cloudShadow.decals[5]);
-    let eye = float3(0.0, asfloat(cloudShadow.decals[6]), 0.0);
-    // Intersect the local altitude slab; the finite brick fades out before the radius.
+    brick.height = cloudShadow.decals[1];
+    brick.base = cloudShadow.decals[2];
+    brick.bottom = asfloat(cloudShadow.decals[3]);
+    brick.top = asfloat(cloudShadow.decals[4]);
+    brick.radius = asfloat(cloudShadow.decals[5]);
+    brick.eyeAltitude = asfloat(cloudShadow.decals[6]);
+    brick.planetRadius = asfloat(cloudShadow.decals[7]);
+    brick.nearRadius = asfloat(cloudShadow.decals[8]);
+    brick.nearCells = float(cloudShadow.decals[9]);
+
+    let ground = cloudShell(0.0, brick.eyeAltitude, brick.planetRadius, direction.y);
+    // Ground can occlude the back of the shell, not the cloud between an aircraft and the planet.
+    let groundLimit = ground.x >= 0.0 && ground.x <= ground.y ? ground.x : brick.radius;
+    let inner = cloudShell(brick.bottom, brick.eyeAltitude, brick.planetRadius, direction.y);
+    let outer = cloudShell(brick.top, brick.eyeAltitude, brick.planetRadius, direction.y);
+    if (outer.y <= 0.0)
+        return clear;
     float nearDistance = 0.0;
-    float farDistance = radius;
-    if (abs(direction.y) < 1e-5)
+    float farDistance = outer.y;
+    if (brick.eyeAltitude < brick.bottom)
+        nearDistance = max(inner.y, 0.0);
+    else if (brick.eyeAltitude > brick.top)
     {
-        if (eye.y < bottom || eye.y > top)
+        if (outer.x < 0.0)
             return clear;
+        nearDistance = outer.x;
+        if (inner.x >= 0.0 && inner.x <= inner.y)
+            farDistance = inner.x;
     }
-    else
-    {
-        let a = (bottom - eye.y) / direction.y;
-        let b = (top - eye.y) / direction.y;
-        nearDistance = max(0.0, min(a, b));
-        farDistance = min(radius, max(a, b));
-    }
+    farDistance = min(farDistance, min(groundLimit, brick.radius));
     if (farDistance <= nearDistance)
         return clear;
 
     let sun = normalize(-push.light.xyz);
     let phase = 0.46 / pow(max(1.25 - dot(direction, sun), 0.25), 1.5);
-    let step = (farDistance - nearDistance) / 40.0;
+    // Spend steps on both sides of the fine/coarse transition only if the ray sees both.
+    let split = clamp(brick.nearRadius, nearDistance, farDistance);
+    let nearCount = split >= farDistance ? 40u : (split <= nearDistance ? 0u : 26u);
+    let nearStep = (split - nearDistance) / float(max(nearCount, 1u));
+    let farStep = (farDistance - split) / float(max(40u - nearCount, 1u));
+    let eyeRadius = brick.planetRadius + brick.eyeAltitude;
     float transmittance = 1.0;
     float3 scatter = 0.0;
     for (uint i = 0u; i < 40u; ++i)
     {
-        let distance = nearDistance + (float(i) + 0.5) * step;
-        let point = eye + direction * distance;
-        let density = brickDensity(point, bottom, top, radius, width, height, base)
-                      * (1.0 - smoothstep(0.70, 1.0, distance / radius));
+        let near = i < nearCount;
+        let step = near ? nearStep : farStep;
+        let distance = near ? nearDistance + (float(i) + 0.5) * step
+                            : split + (float(i - nearCount) + 0.5) * step;
+        float3 point = direction * distance;
+        let squaredDelta = (2.0 * eyeRadius * direction.y + distance) * distance;
+        point.y = brick.eyeAltitude +
+                  squaredDelta / (sqrt(eyeRadius * eyeRadius + squaredDelta) + eyeRadius);
+        let density = brickDensity(point, brick)
+                      * (1.0 - smoothstep(0.74, 1.0, distance / brick.radius));
         if (density < 1e-6)
             continue;
-        let tau = brickDensity(point + sun * 160.0, bottom, top, radius, width, height, base)
-                       * 260.0
-                  + brickDensity(point + sun * 520.0, bottom, top, radius, width, height, base)
-                       * 460.0;
+        let tau = brickDensity(point + sun * 160.0, brick) * 260.0
+                  + brickDensity(point + sun * 520.0, brick) * 460.0;
         let light = exp(-tau) * 0.75 + exp(-0.28 * tau) * 0.25;
         let source = push.ambient.rgb * 1.7 + push.sun.rgb * (phase * light);
         let absorbed = 1.0 - exp(-density * step);
-        scatter += lerp(source, clear, smoothstep(0.34, 1.0, distance / radius) * 0.72)
+        scatter += lerp(source, clear, smoothstep(0.26, 1.0, distance / brick.radius) * 0.86)
                    * (transmittance * absorbed);
         transmittance *= 1.0 - absorbed;
         if (transmittance < 0.005)

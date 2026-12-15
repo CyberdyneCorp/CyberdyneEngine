@@ -514,7 +514,7 @@ requires the same authoritative digest in both modes. The reference deliberately
 ### Per-pixel GPU experiment
 
 `--gpu-clouds` skips the old dome cloud compute pass and marches the shared field per
-sky fragment. The CPU still samples the current `CloudField` into an 80 × 40 × 80
+sky fragment. The CPU still samples the current `CloudField` into an 81 × 40 × 81
 camera-local density brick. It uses the same weather, seed, layer winds and simulation time
 as the ground shadow; the GPU interpolates the brick, integrates transmittance, and
 estimates self-shadowing with two sun samples. The default GPU dome, CPU reference, and
@@ -526,9 +526,11 @@ build/dev/samples/10-world/cy_sample_world --frames /tmp/cy-clouds/gpu \
     --regions 4 --seconds 2 --fps 4 --seed 20260913 --gpu-clouds
 ```
 
-This is a finite, flat-altitude prototype (28 km from the camera, with a distance fade).
-It trades the dome's angular blocks for volume resampling and loses far cloud coverage;
-the CPU bake, fixed step count and approximate lighting are not a real-time quality
+The view marches a curved altitude shell up to 60 km from the camera, fading into the
+atmosphere at the edge. A two-rate horizontal grid allocates 26 of 40 intervals per side
+to the first 20 km; the distant region trades detail for coverage. The GPU divides up
+to 40 samples between the two regions, and stops at ground contact or near-opacity.
+The CPU bake and approximate lighting are still experimental, not a real-time quality
 preset. The mode needs aerial perspective and is incompatible with `--headless`,
 `--reference-clouds` and `--budget-ms`. Temporal reconstruction and marching the density
 directly on GPU are separate follow-ups.

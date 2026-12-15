@@ -1268,13 +1268,16 @@ Status Stage::create_cloud_shadow_binding() noexcept {
 }
 
 Status Stage::upload_cloud_volume(const World& world, const WorldVec3d& eye) noexcept {
-    // Sample the same immutable field/time as the ground shadow. The finite camera-local brick is
-    // an experimental input; the integration and self-shadowing, not the density bake, run on GPU.
+    // Sample the same immutable field and time as the ground shadow. A two-rate horizontal
+    // lattice preserves nearby detail while reaching the horizon without another dense volume.
     namespace sky = cy::rendering::sky;
-    constexpr u32 kWidth = 80;
+    constexpr u32 kHalfWidth = 40;
+    constexpr u32 kWidth = kHalfWidth * 2 + 1;
     constexpr u32 kHeight = 40;
-    constexpr u32 kHeader = 8;
-    constexpr f64 kRadius = 28'000.0;
+    constexpr u32 kHeader = 12;
+    constexpr u32 kNearHalfCells = 26;
+    constexpr f64 kNearRadius = 20'000.0;
+    constexpr f64 kFarRadius = 60'000.0;
     constexpr u64 kBytes = (kHeader + kWidth * kHeight * kWidth) * sizeof(u32);
     rhi::Device& device = *device_->handle.value();
     if (device_->cloud_volume_words.is_null()) {
@@ -1313,7 +1316,7 @@ Status Stage::upload_cloud_volume(const World& world, const WorldVec3d& eye) noe
     }
     words[0] = 0;
     const sky::SkyCompositionInputs inputs = world.reference_sky_inputs(eye);
-    if (inputs.clouds == nullptr) {
+    if (inputs.clouds == nullptr || inputs.atmosphere == nullptr) {
         return ok();
     }
     sky::CloudField field = *inputs.clouds;
@@ -1325,22 +1328,40 @@ Status Stage::upload_cloud_volume(const World& world, const WorldVec3d& eye) noe
     if (!(top > bottom)) {
         return ok();
     }
-    const f64 dx = 2.0 * kRadius / static_cast<f64>(kWidth - 1U);
+    const auto horizontal = [](u32 i) noexcept {
+        const i32 lattice = static_cast<i32>(i) - static_cast<i32>(kHalfWidth);
+        const u32 cells = static_cast<u32>(lattice < 0 ? -lattice : lattice);
+        const f64 metres = cells <= kNearHalfCells
+                               ? static_cast<f64>(cells) * kNearRadius / kNearHalfCells
+                               : kNearRadius + static_cast<f64>(cells - kNearHalfCells) *
+                                                   (kFarRadius - kNearRadius) /
+                                                   (kHalfWidth - kNearHalfCells);
+        return lattice < 0 ? -metres : metres;
+    };
     const f32 dy = (top - bottom) / static_cast<f32>(kHeight - 1U);
     words[0] = kWidth;
     words[1] = kHeight;
     words[2] = kHeader;
     words[3] = std::bit_cast<u32>(bottom);
     words[4] = std::bit_cast<u32>(top);
-    words[5] = std::bit_cast<u32>(static_cast<f32>(kRadius));
+    words[5] = std::bit_cast<u32>(static_cast<f32>(kFarRadius));
     words[6] = std::bit_cast<u32>(static_cast<f32>(eye.y));
-    words[7] = 0;
+    words[7] = std::bit_cast<u32>(inputs.atmosphere->planet_radius);
+    words[8] = std::bit_cast<u32>(static_cast<f32>(kNearRadius));
+    words[9] = kNearHalfCells;
+    words[10] = 0;
+    words[11] = 0;
+    f32 sample_x[kWidth];
+    f32 sample_z[kWidth];
+    for (u32 i = 0; i < kWidth; ++i) {
+        const f64 offset = horizontal(i);
+        sample_x[i] = static_cast<f32>(eye.x + offset);
+        sample_z[i] = static_cast<f32>(eye.z + offset);
+    }
     for (u32 z = 0; z < kWidth; ++z) {
         for (u32 y = 0; y < kHeight; ++y) {
             for (u32 x = 0; x < kWidth; ++x) {
-                const Vec3 p{static_cast<f32>(eye.x - kRadius + static_cast<f64>(x) * dx),
-                             bottom + static_cast<f32>(y) * dy,
-                             static_cast<f32>(eye.z - kRadius + static_cast<f64>(z) * dx)};
+                const Vec3 p{sample_x[x], bottom + static_cast<f32>(y) * dy, sample_z[z]};
                 const f32 density =
                     sky::cloud_density(field, p, inputs.time_seconds, inputs.cloud_quality.octaves)
                         .density;
