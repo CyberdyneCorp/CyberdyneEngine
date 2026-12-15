@@ -53,5 +53,6 @@ alive, and captures the presented frame. Simulator FPS is never recorded as hard
 `just run-ios-device` is the physical evidence path. It queries CoreDevice and refuses simulated or
 disconnected targets, installs the signed bundle, attaches to the application console for a bounded
 measurement window, requires the platform contract and native Metal readiness markers plus at
-least three FPS samples, and captures the physical display. The raw console remains under the build
-tree; the screenshot and generated evidence summary are reviewable source artefacts.
+least three FPS samples, and captures the physical display. Each run keeps its raw console,
+screenshot and generated evidence summary together in a fresh directory under the build tree, so a
+rerun never overwrites the reviewed baselines committed with this change.

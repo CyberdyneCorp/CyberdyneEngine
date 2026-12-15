@@ -13,6 +13,7 @@ import queue
 import re
 import statistics
 import subprocess
+import tempfile
 import threading
 import time
 from dataclasses import dataclass
@@ -71,12 +72,15 @@ def tool_output(*command: str, cwd: Path | None = None) -> str:
     ).stdout.strip()
 
 
-def capture_provenance(app: Path) -> Provenance:
-    """Identify the checkout at capture and the executable about to be installed."""
-    root = Path(__file__).resolve().parents[3]
-    commit = tool_output("git", "rev-parse", "HEAD", cwd=root)
-    dirty = bool(tool_output("git", "status", "--porcelain", "--untracked-files=normal", cwd=root))
-    xcode = " ".join(tool_output("xcodebuild", "-version").split())
+def checkout_state(root: Path, run=tool_output) -> tuple[str, bool]:
+    """Return the checked-out commit and whether tracked or untracked sources differ from it."""
+    commit = run("git", "rev-parse", "HEAD", cwd=root)
+    dirty = bool(run("git", "status", "--porcelain", "--untracked-files=normal", cwd=root))
+    return commit, dirty
+
+
+def bundle_executable_sha256(app: Path) -> str:
+    """Hash the executable that Info.plist names, refusing any name that leaves the bundle."""
     with (app / "Info.plist").open("rb") as handle:
         executable = plistlib.load(handle).get("CFBundleExecutable")
     if (
@@ -86,11 +90,21 @@ def capture_provenance(app: Path) -> Provenance:
         or executable in (".", "..")
     ):
         raise RuntimeError("Info.plist is missing a valid CFBundleExecutable")
+    binary = app / executable
+    if not binary.is_file():
+        raise RuntimeError(f"the bundle has no executable named {executable!r}")
     sha256 = hashlib.sha256()
-    with (app / executable).open("rb") as handle:
+    with binary.open("rb") as handle:
         for chunk in iter(lambda: handle.read(1024 * 1024), b""):
             sha256.update(chunk)
-    return Provenance(commit, dirty, xcode, sha256.hexdigest())
+    return sha256.hexdigest()
+
+
+def capture_provenance(app: Path) -> Provenance:
+    """Identify the checkout at capture and the executable about to be installed."""
+    commit, dirty = checkout_state(Path(__file__).resolve().parents[3])
+    xcode = " ".join(tool_output("xcodebuild", "-version").split())
+    return Provenance(commit, dirty, xcode, bundle_executable_sha256(app))
 
 
 @dataclass(frozen=True)
@@ -423,6 +437,43 @@ def write_evidence(
     )
 
 
+def self_test_checkout_state() -> None:
+    def git(status: str):
+        def run(*command: str, cwd: Path | None = None) -> str:
+            return "c" * 40 if command[1] == "rev-parse" else status
+        return run
+
+    assert checkout_state(Path("."), git("")) == ("c" * 40, False)
+    assert checkout_state(Path("."), git(" M engine/core.cpp")) == ("c" * 40, True)
+    assert checkout_state(Path("."), git("?? stray.txt")) == ("c" * 40, True)
+
+
+def self_test_bundle_digest() -> None:
+    payload = b"\xcf\xfa\xed\xfe candidate executable"
+    with tempfile.TemporaryDirectory() as scratch:
+        app = Path(scratch) / "Game.app"
+        app.mkdir()
+        (app / "Game").write_bytes(payload)
+        # Files a path-shaped name could reach, so only the name check can reject them.
+        (Path(scratch) / "Game").write_bytes(b"outside the bundle")
+        (app / "sub").mkdir()
+        (app / "sub" / "Game").write_bytes(b"nested in the bundle")
+
+        def name_executable(value: object) -> None:
+            plist = {} if value is None else {"CFBundleExecutable": value}
+            (app / "Info.plist").write_bytes(plistlib.dumps(plist))
+
+        name_executable("Game")
+        assert bundle_executable_sha256(app) == hashlib.sha256(payload).hexdigest()
+        for invalid in (None, "", ".", "..", "../Game", "sub/Game", 7, "Missing"):
+            name_executable(invalid)
+            try:
+                bundle_executable_sha256(app)
+                raise AssertionError(f"CFBundleExecutable {invalid!r} was accepted")
+            except RuntimeError:
+                pass
+
+
 def self_test() -> int:
     physical = {
         "result": {"devices": [{
@@ -487,6 +538,8 @@ def self_test() -> int:
         f"- App executable SHA-256: `{clean.executable_sha256}`",
     ]
     assert dirty.evidence_lines()[0].endswith("(dirty)")
+    self_test_checkout_state()
+    self_test_bundle_digest()
     print("iOS physical-device runner self-test PASS")
     return 0
 
