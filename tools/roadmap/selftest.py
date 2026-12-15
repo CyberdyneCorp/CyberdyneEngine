@@ -1836,8 +1836,8 @@ def test_one_point_oh_capabilities(root: Path) -> None:
           "\n".join(map(str, result.capabilities)))
 
     unevaluated = _one_zero_audit(root, fixture, evaluated=frozenset())
-    check("a Complete row no ledger criterion expects at Complete is NAMED",
-          _named(unevaluated, "`alpha`", "no ledger criterion expects it"))
+    check("a Complete row no M11.e plan criterion expects at Complete is NAMED",
+          _named(unevaluated, "`alpha`", "no ledger criterion in the M11.e plan expects it"))
 
     exempted = [requirements_module.Entry("alpha", "A one", "exempt:m13", "a note"),
                 *fixture.coverage[1:]]
@@ -1849,6 +1849,50 @@ def test_one_point_oh_capabilities(root: Path) -> None:
     result = _one_zero_audit(root, fixture, register=deferred_complete)
     check("a Complete row that a deferral also names is NAMED",
           _named(result, "`alpha`", "yet a deferral to M13 names it"))
+
+
+def _tier_ledgers(directory: Path, claims: dict[str, str]) -> Path:
+    """One `tiers` criterion per rung, expecting the given `expect_tiers` body."""
+    directory.mkdir(parents=True, exist_ok=True)
+    for rung, tiers in claims.items():
+        write(directory / f"{rung}.toml", f"""\
+schema = 1
+id = "{rung}"
+name = "{rung}"
+
+[[criterion]]
+id = "roadmap-tiers"
+describe = "evaluate the row's status"
+source = "selftest"
+kind = "tiers"
+expect_tiers = {{ {tiers} }}
+ci_job = "lint"
+""")
+    return directory
+
+
+def test_one_point_oh_evaluation_plan(root: Path) -> None:
+    """A future or not-yet-inherited tier check is not evidence for the 1.0 audit."""
+    fixture = _one_zero_fixture(root)
+    # M11.c is on the ladder and gated but not green: below M11.e, yet not inherited.
+    ladder = dataclasses.replace(fixture.ladder, milestones=("m11c", *fixture.ladder.milestones),
+                                 gated=fixture.ladder.gated | {"m11c"})
+    claims = {"m11c": 'unclosed = "complete"', "m11d": 'inherited = "complete"',
+              "m11e": 'current = "complete", partial = "working"', "m12": 'alpha = "complete"'}
+    # M12 is deliberately green in the fixture: even then it is not inherited by an older rung.
+    expected = one_zero_module.expected_complete(ladder, _tier_ledgers(root / "rungs", claims))
+    check("the 1.0 audit counts only its own and inherited Complete tier criteria",
+          expected == frozenset({"inherited", "current"}), repr(expected))
+    result = _one_zero_audit(root, fixture, evaluated=expected)
+    check("a Complete row with only a future evaluator is NAMED by the 1.0 audit",
+          _named(result, "`alpha`", "no ledger criterion in the M11.e plan expects it"),
+          "\n".join(map(str, result.capabilities)))
+
+    claims["m11e"] = 'alpha = "complete"'
+    expected = one_zero_module.expected_complete(ladder, _tier_ledgers(root / "in-plan", claims))
+    result = _one_zero_audit(root, fixture, evaluated=expected)
+    check("the same row evaluated by the M11.e ledger itself PASSES the 1.0 audit",
+          not result, "\n".join(map(str, result.capabilities + result.requirements)))
 
 
 def test_one_point_oh_requirements(root: Path) -> None:
@@ -4042,6 +4086,7 @@ def main() -> int:
         test_requirements_coverage(_area(root, "requirements-coverage"))
         test_requirements_all_rows(_area(root, "requirements-all"))
         test_one_point_oh_capabilities(_area(root, "one-zero-rows"))
+        test_one_point_oh_evaluation_plan(_area(root, "one-zero-plan"))
         test_one_point_oh_requirements(_area(root, "one-zero-requirements"))
         test_one_point_oh_register(_area(root, "one-zero-register"))
         test_one_point_oh_document(_area(root, "one-zero-document"))

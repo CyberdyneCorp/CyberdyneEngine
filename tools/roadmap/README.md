@@ -394,7 +394,7 @@ or the map is malformed.
 
 | It names | When |
 |---|---|
-| a capability | below Complete with no deferral; Complete with no ledger criterion expecting it at Complete; Complete while a deferral names it, or while an exemption answers one of its requirements |
+| a capability | below Complete with no deferral; Complete with no criterion in the M11.e evaluation plan (its own ledger plus the inherited permanent set, never a later or unclosed ledger) expecting it at Complete; Complete while a deferral names it, or while an exemption answers one of its requirements |
 | a requirement | mapped to nothing, or to evidence not in the tree; exempted to a rung at or before M11.e; exempted past it with no deferral naming it, or at a rung other than its deferral's; answered by an entry for a requirement the specification no longer asks |
 
 A deferral lives in `docs/roadmap/deferrals.toml`:

@@ -20,7 +20,7 @@ is REFUSED when the register is read, so a malformed one never reaches the check
 
 WHAT THE CHECK NAMES, and nothing here is judged from prose:
 
-  a capability   below Complete with no deferral; Complete with no ledger criterion expecting it at
+  a capability   below Complete with no deferral; Complete with no M11.e plan criterion expecting it at
                  Complete; Complete while a deferral names it; Complete while an exemption answers
                  one of its requirements — a recorded exemption is a deferral, not an answer
   a requirement  mapped to nothing; mapped to evidence that is not in the tree; exempted to a
@@ -269,10 +269,11 @@ class Audit:
         return bool(self.capabilities or self.requirements)
 
 
-def expected_complete(ledgers: list[criteria_module.Milestone]) -> frozenset[str]:
-    """Every row some ledger's `tiers` criterion expects at Complete: a tier a ledger evaluates."""
-    return frozenset(row for ledger in ledgers for criterion in ledger.criteria
-                     for row, tier in criterion.expect_tiers.items() if tier == "complete")
+def expected_complete(ladder: Ladder, directory: Path = LEDGERS) -> frozenset[str]:
+    """Every row the M11.e closing plan expects at Complete, not a later ledger's promise."""
+    plan = criteria_module.build_plan(ONE_POINT_OH, ladder.green, directory=directory)
+    return frozenset(row for entry in plan.entries
+                     for row, tier in entry.criterion.expect_tiers.items() if tier == "complete")
 
 
 def audit(entries, deferrals: tuple[Deferral, ...], rows: dict[str, list[str]],
@@ -307,8 +308,9 @@ def _capability(entry, deferral: Deferral | None, exempted: int,
         return []
     findings = []
     if entry.capability not in evaluated:
-        findings.append(Finding(name, "recorded complete, and no ledger criterion expects it at "
-                                      "complete — an unevaluated tier is a claim, not a record"))
+        findings.append(Finding(name, "recorded complete, and no ledger criterion in the M11.e plan "
+                                      "expects it at complete — an unevaluated tier is a claim, "
+                                      "not a record"))
     if deferral is not None:
         findings.append(Finding(name, f"recorded complete, yet a deferral to "
                                       f"{label(deferral.reenters_at)} names it"))
@@ -536,9 +538,9 @@ def current(path: Path = DEFERRALS):
 
 def command_check(arguments: argparse.Namespace) -> int:
     entries, rows, deferrals = current(arguments.deferrals)
-    ledgers = [criteria_module.load(name) for name in criteria_module.available()]
+    ladder = Ladder.read()
     result = audit(entries, deferrals, rows, requirements_module.coverage(),
-                   requirements_module.Resolver(), Ladder.read(), expected_complete(ledgers))
+                   requirements_module.Resolver(), ladder, expected_complete(ladder))
     return report(result, entries, deferrals)
 
 
