@@ -151,7 +151,7 @@ struct VoiceControl {
 
 /// The half the AUDIO THREAD owns, initialized from the prepared Play command.
 struct VoicePlayback {
-    // --- Immutable after `Play` is pushed. The queue's release/acquire pair publishes them.
+    // --- Copied from the `Play` command by the audio thread, and immutable until the next `Play`.
     ClipHandle clip;
     u32 bus_index = 0;
     bool looping = false;

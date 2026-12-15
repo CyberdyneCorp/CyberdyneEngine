@@ -3,6 +3,8 @@
 - [x] 1.1 Exchange preallocated mix snapshots while protecting the callback's slot.
 - [x] 1.2 Initialize audio-thread playback state from the Play command.
 - [x] 1.3 Publish playback position without sharing realtime playback state.
+- [x] 1.4 Stop the device before the first-person, third-person and RTS hosts release borrowed PCM
+      and stream rings.
 
 ## 2. Verify
 

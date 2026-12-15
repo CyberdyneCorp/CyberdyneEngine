@@ -657,6 +657,12 @@ jobs:
         run: just test-sanitize --sanitizer thread --tests ecs_scheduling
       - name: Memory errors and undefined behaviour over the ECS suites (ASan + UBSan)
         run: just test-sanitize --sanitizer address,undefined --tests ecs
+      # The mixer's two-thread handoff: a callback thread mixing while the game thread starts voices
+      # and publishes mix snapshots. The nightly found the game thread overwriting a snapshot the
+      # callback was reading and initialising playback the callback owned; this case reproduces
+      # both, and only a race detector sees them.
+      - name: Data races between the game thread and the audio callback (TSan)
+        run: just test-sanitize --sanitizer thread --tests audio_mixer
       # The throughput benchmark is a gate rather than a report: every metric it checks is
       # dimensionless — a speedup divided by the worker count, or a cost in units of a calibration
       # workload measured in the same process — precisely so that a two-core shared runner and a

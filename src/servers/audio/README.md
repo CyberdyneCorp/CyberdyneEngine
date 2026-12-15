@@ -47,10 +47,20 @@ for and keeps the mix, so a test says "mix twenty milliseconds" and reads the sa
 | **Audio thread** | each voice's playback position, filter state and fade | allocate, take a lock, touch a file, call into script |
 
 They meet in exactly two places and nowhere else: the single-producer/single-consumer
-`CommandQueue`, drained at the top of every `render()`; and the **double-buffered** mix state,
-published by `update()` with one release store and read by `render()` with one acquire load. A
-voice's immutable half — its clip, its bus, whether it loops — is written before the `Play` command is
-pushed and read only after it is popped, which is what the queue's release/acquire pair makes safe.
+`CommandQueue`, drained at the top of every `render()`; and the **triple-buffered** mix snapshot
+(`detail::MixSnapshot`), published by `update()` and retained by `render()` for the whole callback.
+The writer and the reader each own one slot and exchange the third through one atomic index, so
+gameplay can publish any number of updates while a callback is mixing without touching the slot that
+callback holds, and the callback never waits or retries. Each snapshot carries the voice generation
+it was computed for, so a recycled slot never mixes the previous voice's gains.
+
+`Play` carries a voice's startup parameters — its clip, its bus, whether it loops, its start frame —
+through the queue; only the audio thread initialises or changes `VoicePlayback`. Gameplay reads a
+voice's position from an atomic the mixer publishes, never from the playback state.
+
+A host that lends the mixer memory — clip samples, a stream player's rings — stops the server
+(`shutdown()`, which stops and joins the device) before releasing it: a device thread can be inside
+the callback after a stop command was queued.
 
 The split is structural rather than documented: a field lives in exactly one of `VoiceControl`,
 `VoicePlayback` and `VoiceMixState`, so "which thread may write this" is answered by where it is
@@ -113,7 +123,7 @@ rejection, solo, sends and a four-effect chain; play, stop, pause, seek, loop, v
 assignment, randomised variation and one-shots; sample-accurate looping and scheduled starts; block
 mixing with per-block gain ramps; five attenuation models, cones, panning, Doppler and filter-based
 occlusion; the importance score, the four tiers, their budgets, hysteresis and virtualisation; the
-audio clock; the lock-free queue and the double-buffered mix state; the diagnostics.
+audio clock; the lock-free queue and the triple-buffered mix snapshot; the diagnostics.
 
 **Since issue #87**: the cooked track format, decoding through `AudioCodecs`, streams with priming,
 underrun accounting, per-frame envelopes and flushes, rate conversion and loudness measurement.

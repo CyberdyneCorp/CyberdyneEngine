@@ -12,8 +12,11 @@ published indices does not protect the retained snapshot across two gameplay upd
 - Retain a coherent, preallocated mix snapshot throughout the callback.
 - Carry prepared Play parameters through the SPSC queue; only the callback writes playback state.
 - Keep the callback free of locks, waits, retries, and allocations.
+- Stop the device before the sample hosts release clip samples or stream rings the mixer borrows;
+  the third-person host freed its stream rings while a device thread was still mixing them.
 
 ## Impact
 
 - Affected specs: audio.
-- Affected code: the audio server, command payload, and mixer tests.
+- Affected code: the audio server, command payload, mixer tests, and the first-person,
+  third-person and RTS hosts' shutdown order.

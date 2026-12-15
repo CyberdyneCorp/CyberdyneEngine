@@ -968,6 +968,9 @@ void ThirdPersonHost::shutdown() noexcept {
     started_ = false;
     host_.game = cy::abi::game::GameServices{};
     host_.bind_world(nullptr);
+    // The mixer reads the stream player's rings until the device stops: a device thread can still
+    // be inside the callback after `destroy_stream()` queued its stop. Stop and join it first.
+    audio_.shutdown();
     // The streams before the rig: a refill runs on the rig's job system, and the player's
     // destructor needs none in flight.
     while (streams_ != nullptr && streams_->refills_in_flight() != 0) {
