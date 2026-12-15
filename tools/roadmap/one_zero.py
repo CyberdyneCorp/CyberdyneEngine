@@ -308,8 +308,9 @@ def _capability(entry, deferral: Deferral | None, exempted: int,
         return []
     findings = []
     if entry.capability not in evaluated:
-        findings.append(Finding(name, "recorded complete, and no ledger criterion in the M11.e plan expects it at "
-                                      "complete — an unevaluated tier is a claim, not a record"))
+        findings.append(Finding(name, "recorded complete, and no ledger criterion in the M11.e plan "
+                                      "expects it at complete — an unevaluated tier is a claim, "
+                                      "not a record"))
     if deferral is not None:
         findings.append(Finding(name, f"recorded complete, yet a deferral to "
                                       f"{label(deferral.reenters_at)} names it"))
