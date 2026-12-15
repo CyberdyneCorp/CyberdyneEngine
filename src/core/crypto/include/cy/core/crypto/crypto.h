@@ -21,8 +21,9 @@
 //
 // WHAT THE AEAD DOES NOT DO. It does not choose nonces. AES-GCM loses both confidentiality and
 // authenticity when a nonce repeats under one key, so the CALLER owns uniqueness, and each caller
-// documents how it keeps it (the package format and the save archive each derive a key per
-// container with `hkdf_sha256`, and number nonces within it).
+// documents how it keeps it: the package format derives a key per package with `hkdf_sha256` and
+// names each sealed region's nonce by its offset (package_format.h); the save archive derives each
+// chunk's nonce from an HMAC of the chunk under a key of its own (<cy/save/confidentiality.h>).
 
 #include <cy/core/base/expected.h>
 #include <cy/core/base/types.h>
