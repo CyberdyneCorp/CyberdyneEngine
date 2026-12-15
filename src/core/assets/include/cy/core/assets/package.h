@@ -29,10 +29,30 @@
 // which is how a patch ships only what changed and how identical content is stored once across
 // builds.
 //
-// WHAT IS NOT HERE. Cooking (M2): nothing imports, converts or parses a source asset. Encryption:
-// the flags are defined and `open` REFUSES a package that sets them, because a decryption path with
-// no key management is a hole rather than a feature. Streaming and residency (M6): the reader
-// serves a range when asked and holds no policy about what should be resident.
+// ENCRYPTION, WHEN A PACKAGE ASKS FOR IT. `core-assets-and-io` — "Package format": flags for an
+// encrypted directory and an encrypted payload, "applied after compression"; "Compression and
+// cryptography": package encryption is an option, "with the documented caveat that a key shipped
+// with a client is obfuscation, not security". THAT CAVEAT IS THE FIRST THING TO KNOW: a game that
+// ships the key beside the package has made the package harder to read, not secret. Encryption
+// here is AES-256-GCM through `cy::crypto` (Mbed TLS), and the layout is:
+//
+//   * an encryption record follows the header: a random 32-byte salt and a 16-byte tag
+//     authenticating the header and the salt. A package's key is HKDF-SHA-256(project key, salt),
+//     so no two packages share one, and a reader with the wrong key — or a reader handed an altered
+//     header — is refused at `open`, before anything else is read;
+//   * an encrypted payload seals every compressed FRAME on its own, tag appended, with a nonce
+//     made of the frame's absolute offset in the file. A partial read still opens only the frames
+//     it needs, and a frame moved within the file fails its tag;
+//   * an encrypted directory is sealed as one message, its tag following it.
+//
+// Nonces never repeat under one key because a package's key is fresh (its salt is drawn from the
+// CSPRNG for every write) and, within a package, no two sealed regions start at the same offset.
+// An encrypted chunk is never memory-mapped: there is nothing in the file a view could serve.
+//
+// WHAT IS NOT HERE. Cooking (M2): nothing imports, converts or parses a source asset. Key
+// management: where a project keeps its key, and how a build injects it, is
+// `build-and-packaging`'s; this file takes the key it is given. Streaming and residency (M6): the
+// reader serves a range when asked and holds no policy about what should be resident.
 //
 // `PackageWriter` IS PART OF THE FORMAT, NOT PART OF COOKING. A read path that nothing can produce
 // input for cannot be tested, and the container's writer is the format's other half — it takes
@@ -46,6 +66,7 @@
 #include <cy/core/assets/vfs.h>
 #include <cy/core/base/expected.h>
 #include <cy/core/base/types.h>
+#include <cy/core/crypto/crypto.h>
 #include <cy/core/memory/array.h>
 #include <cy/core/memory/ownership.h>
 
@@ -61,9 +82,9 @@ inline constexpr u32 kPackageFormatVersion = 1;
 /// Package-wide flags.
 enum class PackageFlags : u32 {
     None = 0,
-    /// The directory is encrypted. Declared, refused on open; see the note at the top of this file.
+    /// The directory is sealed with AES-256-GCM. See the note at the top of this file.
     EncryptedDirectory = 1u << 0,
-    /// The payload region is encrypted, after compression. Declared, refused on open.
+    /// Every payload frame is sealed with AES-256-GCM, after compression.
     EncryptedPayload = 1u << 1,
     /// The package carries deleted-entry markers, i.e. it is a patch.
     Patch = 1u << 2,
@@ -172,9 +193,26 @@ struct PackageOpenOptions {
     /// Check every entry's payload against its recorded hash as it is read. Off by default: it
     /// doubles the cost of a load, and it is what a shipping build turns on for untrusted content.
     bool verify_on_read = false;
+    /// The project key an encrypted package was written with. Null opens only a package that is not
+    /// encrypted; an encrypted one is then refused, as it is with a key that does not open it.
+    const crypto::SymmetricKey* key = nullptr;
+};
+
+/// How `PackageWriter` encrypts. At least one of the two flags must be set.
+struct PackageEncryption {
+    /// The project key. Each package derives its own from it; see the note at the top of this file.
+    crypto::SymmetricKey key;
+    /// Seal the directory, so a reader without the key cannot list what the package holds.
+    bool directory = true;
+    /// Seal every payload frame, after compression.
+    bool payload = true;
 };
 
 class PackageSet;
+
+namespace format {
+struct Layout;
+}  // namespace format
 
 /// A `.cypak`, opened for reading.
 class PackageReader {
@@ -187,10 +225,10 @@ public:
 
     /// Open a package from a NATIVE path.
     ///
-    /// Fails, before reading any payload, on: a bad magic or a newer format version; a declared
-    /// encryption flag; a manifest whose compatibility does not match the runtime's
-    /// (`ErrorCode::Unsupported`, naming both versions); and a directory or chunk table that does
-    /// not fit inside the file.
+    /// Fails, before reading any payload, on: a bad magic or a newer format version; an encrypted
+    /// package with no key, the wrong key, or an altered header (`ErrorCode::PermissionDenied`); a
+    /// manifest whose compatibility does not match the runtime's (`ErrorCode::Unsupported`, naming
+    /// both versions); and a directory or chunk table that does not fit inside the file.
     [[nodiscard]] static Expected<UniquePtr<PackageReader>, Error> open(
         const char* native_path, const PackageOpenOptions& options) noexcept;
 
@@ -265,16 +303,38 @@ public:
     /// The frame index of a chunk, as `decompress_range` wants it.
     [[nodiscard]] Span<const FrameIndexEntry> frames_of(const PackageChunk& chunk) const noexcept;
 
-    /// Read a chunk's payload EXACTLY AS STORED — still compressed, still framed. The blocking half
-    /// of a staged load; `decompress_range` over `frames_of` is the other half.
+    /// Read a chunk's payload EXACTLY AS STORED — still compressed, still framed, still sealed when
+    /// the package is encrypted. The blocking half of a staged load; `decode_stored` is the other.
     [[nodiscard]] Status read_chunk_stored(const PackageChunk& chunk,
                                            Array<u8>& out) const noexcept;
+
+    /// Turn what `read_chunk_stored` returned into the chunk's uncompressed bytes: open each sealed
+    /// frame when the payload is encrypted, and decompress it. `destination` holds exactly
+    /// `chunk.uncompressed_size` bytes. The CPU half of a staged load, run on a worker.
+    [[nodiscard]] Status decode_stored(const PackageChunk& chunk, Span<const u8> stored,
+                                       void* destination) const noexcept;
+
+    /// True when every payload frame is sealed, so nothing in the file is served by a mapping.
+    [[nodiscard]] bool payload_encrypted() const noexcept {
+        return has_flag(flags_, PackageFlags::EncryptedPayload);
+    }
 
     [[nodiscard]] u64 bytes_read() const noexcept { return bytes_read_; }
     [[nodiscard]] u64 integrity_failures() const noexcept { return integrity_failures_; }
 
 private:
     friend class PackageSet;
+
+    // The stages of `open`, in order. Each reads one part of the file the header described.
+    [[nodiscard]] Status read_layout(format::Layout& layout) noexcept;
+    [[nodiscard]] Status unlock(const format::Layout& layout,
+                                const crypto::SymmetricKey* project_key) noexcept;
+    [[nodiscard]] Status read_manifest_text(const format::Layout& layout) noexcept;
+    [[nodiscard]] Status read_chunk_table(const format::Layout& layout, Array<u8>& table) noexcept;
+    [[nodiscard]] Status read_directory(const format::Layout& layout, Array<u8>& table) noexcept;
+    [[nodiscard]] Status open_directory(const format::Layout& layout, Array<u8>& table) noexcept;
+    [[nodiscard]] Status read_frames_and_dependencies(const format::Layout& layout,
+                                                      Array<u8>& table) noexcept;
 
     [[nodiscard]] Status read_chunk_payload(const PackageChunk& chunk, Array<u8>& out,
                                             u64* bytes_from_disk) const noexcept;
@@ -288,6 +348,8 @@ private:
     PackageFlags flags_ = PackageFlags::None;
     PackageManifest manifest_;
     bool verify_on_read_ = false;
+    /// This package's own key, derived at `open`. Meaningful only when it is encrypted.
+    crypto::SymmetricKey key_;
 
     Array<PackageEntry> entries_;  ///< sorted by (id, variant)
     Array<PackageChunk> chunks_;   ///< sorted by hash
@@ -406,6 +468,10 @@ public:
 
     [[nodiscard]] Status set_manifest(const PackageManifest& manifest) noexcept;
 
+    /// Write the package encrypted: its directory, its payload frames (after compression), or both.
+    /// Refused when neither is asked for. Without a call, nothing is encrypted.
+    [[nodiscard]] Status set_encryption(const PackageEncryption& encryption) noexcept;
+
     /// Add an entry, storing its payload as a content-addressed chunk. A payload identical to one
     /// already added reuses that chunk and stores nothing further — the deduplication requirement,
     /// which `chunks_written()` and `bytes_deduplicated()` report on.
@@ -441,6 +507,20 @@ private:
         bool aligned = false;
     };
 
+    /// Where a chunk landed in the file, and the index of its first frame record.
+    struct Placement {
+        u64 offset;
+        u32 frame_first;
+    };
+
+    [[nodiscard]] bool seals_payload() const noexcept;
+    [[nodiscard]] bool seals_directory() const noexcept;
+    [[nodiscard]] PackageFlags package_flags() const noexcept;
+    [[nodiscard]] Status seal(Array<u8>& file, Span<const Placement> placement,
+                              u64 directory_offset) const noexcept;
+    [[nodiscard]] Status seal_frames(Array<u8>& file, Span<const Placement> placement,
+                                     const crypto::SymmetricKey& key) const noexcept;
+
     [[nodiscard]] Expected<u32, Error> intern_chunk(Span<const u8> payload,
                                                     const EntryOptions& options,
                                                     const ContentHash& hash) noexcept;
@@ -449,6 +529,8 @@ private:
     [[nodiscard]] Status insert_entry(const PackageEntry& entry) noexcept;
 
     PackageManifest manifest_;
+    PackageEncryption encryption_;
+    bool encrypted_ = false;
     Array<PackageEntry> entries_;
     Array<PendingChunk> chunks_;
     Array<cy::AssetId> dependencies_;

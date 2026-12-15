@@ -53,8 +53,10 @@ struct Harness {
     Harness(const Harness&) = delete;
     Harness& operator=(const Harness&) = delete;
 
-    void mount(const std::string& package_path, cy::i32 priority) {
+    void mount(const std::string& package_path, cy::i32 priority,
+               const cy::crypto::SymmetricKey* key = nullptr) {
         PackageOpenOptions options;
+        options.key = key;
         auto reader = PackageReader::open(package_path.c_str(), options);
         CY_REQUIRE(reader.has_value());
         auto package =
@@ -115,6 +117,46 @@ CY_TEST_CASE("An asset loads asynchronously and the payload matches") {
     CY_CHECK(progress.stage == LoadStage::Complete);
     CY_CHECK_EQ(progress.completed, 1u);
 
+    CY_REQUIRE(harness.assets.forget(request.value()).has_value());
+}
+
+CY_TEST_CASE("An encrypted package's asset loads through the staged path with its key") {
+    // The I/O thread reads the sealed frames as stored; a worker opens and decompresses them
+    // (`PackageReader::decode_stored`). The payload that arrives is the one that was written.
+    const test::TempDir directory("assets_load_encrypted");
+    const std::string path = directory.file("sealed.cypak");
+    const cy::AssetId id = mint_asset_id();
+    const cy::Array<u8> payload = corpus(150000, 4);
+    cy::crypto::SymmetricKey key;
+    key.bytes[0] = 0x42;
+    {
+        PackageWriter writer;
+        PackageManifest manifest;
+        CY_REQUIRE(manifest.set_build_id("test").has_value());
+        CY_REQUIRE(writer.set_manifest(manifest).has_value());
+        PackageEncryption encryption;
+        encryption.key = key;
+        CY_REQUIRE(writer.set_encryption(encryption).has_value());
+        PackageWriter::EntryOptions options;
+        options.method = CompressionMethod::Lz4;
+        options.method_is_explicit = true;
+        CY_REQUIRE(writer.add(id, VariantKey::any(), payload.span(), options).has_value());
+        CY_REQUIRE(writer.write(path.c_str()).has_value());
+    }
+
+    AssetSystemConfig config;
+    config.verify_content_hashes = true;
+    Harness harness(config);
+    harness.mount(path, mount_priority::kBasePackage, &key);
+
+    const auto request = harness.assets.load_async(id);
+    CY_REQUIRE(request.has_value());
+    CY_REQUIRE(harness.assets.wait(request.value()).has_value());
+    const auto asset = harness.assets.result(request.value());
+    CY_REQUIRE(asset.has_value());
+    CY_CHECK_FALSE(asset.value()->is_placeholder());
+    CY_REQUIRE_EQ(asset.value()->size(), payload.size());
+    CY_CHECK(std::memcmp(asset.value()->bytes().data(), payload.data(), payload.size()) == 0);
     CY_REQUIRE(harness.assets.forget(request.value()).has_value());
 }
 

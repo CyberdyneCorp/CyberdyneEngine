@@ -1,0 +1,116 @@
+# Mutations applied to the shipped sources, each rebuilt, the targeted suites run whole, and the
+# sources restored. Driver: apply -> ninja (the suites' targets) -> run each suite's binary -> restore.
+# The first failing assertions of each run are shown (at most three per suite).
+# Host: Linux x86-64, Development build (-O2), GCC 13, Mbed TLS 3.6.8, lz4 1.10.0, libdeflate 1.25.
+# Every mutation below turned at least one suite RED except M7a, which is recorded with its reason;
+# the suites are green on the restored tree.
+#
+# M7a survives, and is not a gap: the writer never marks a sealed chunk aligned, so the reader's
+# refusal to map an encrypted entry is reached only by a hand-made file, and the alignment check
+# after it refuses that entry anyway. M7 removes both guards and is red.
+== M1 LZ4 is reported unavailable
+   integration.assets_codec: RED
+   TEST CASE:  Every method the specification names is available
+   src/core/assets/tests/test_compression.cpp:143: ERROR: CHECK( compression_method_available(CompressionMethod::Lz4) ) is NOT correct!
+   TEST CASE:  LZ4 round-trips a block at every level
+   src/core/assets/tests/test_compression.cpp:86: FATAL ERROR: REQUIRE( written.has_value() ) is NOT correct!
+   src/core/assets/tests/test_compression.cpp:148: FATAL ERROR: test case CRASHED: SIGABRT - Abort (abnormal termination) signal
+   integration.assets_io: RED
+   TEST CASE:  An encrypted package reads back with its key, and is refused without it
+   src/core/assets/tests/test_package_crypto.cpp:92: FATAL ERROR: REQUIRE( writer.add(fast, VariantKey::any(), fast_bytes.span(), with_method(CompressionMethod::Lz4, 16 * 1024)) .has_value() ) is NOT correct!
+   src/core/assets/tests/test_package_crypto.cpp:119: FATAL ERROR: REQUIRE( entry != nullptr ) is NOT correct!
+   src/core/assets/tests/test_package_crypto.cpp:139: FATAL ERROR: test case CRASHED: SIGSEGV - Segmentation violation signal
+== M2 Deflate decodes as LZ4
+   integration.assets_codec: RED
+   TEST CASE:  Deflate round-trips a block at every level
+   src/core/assets/tests/test_compression.cpp:91: FATAL ERROR: REQUIRE( decompress(method, compressed.data(), written.value(), restored.data(), restored.size()) .has_value() ) is NOT correct!
+   src/core/assets/tests/test_compression.cpp:94: ERROR: CHECK( std::memcmp(input.data(), restored.data(), input.size()) == 0 ) is NOT correct!
+   src/core/assets/tests/test_compression.cpp:91: FATAL ERROR: REQUIRE( decompress(method, compressed.data(), written.value(), restored.data(), restored.size()) .has_value() ) is NOT correct!
+   integration.assets_io: RED
+   TEST CASE:  LZ4 and Deflate entries round-trip through a package and read partially
+   src/core/assets/tests/test_package_crypto.cpp:401: FATAL ERROR: REQUIRE( reader.value()->read_entry(*entry, payload, nullptr).has_value() ) is NOT correct!
+   src/core/assets/tests/test_package_crypto.cpp:406: FATAL ERROR: REQUIRE( reader.value() ->read_entry_range(*entry, u64{32} * 1024 * 5, window, sizeof(window), nullptr, &frames_touched) .has_value() ) is NOT correct!
+   src/core/assets/tests/test_package_crypto.cpp:410: ERROR: CHECK_EQ( frames_touched, 1u ) is NOT correct!
+== M3 SHA-256 computes SHA-224
+   unit.crypto: RED
+   TEST CASE:  SHA-256 answers the FIPS 180-4 examples
+   src/core/crypto/tests/test_crypto.cpp:68: ERROR: CHECK( equals_hex(sha256(text_bytes("abc")).bytes, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad") ) is NOT correct!
+   src/core/crypto/tests/test_crypto.cpp:70: ERROR: CHECK( equals_hex(sha256(text_bytes("")).bytes, "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855") ) is NOT correct!
+   src/core/crypto/tests/test_crypto.cpp:72: ERROR: CHECK( equals_hex( sha256(text_bytes("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq")).bytes, "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1") ) is NOT correct!
+== M4 GCM opens without checking the tag
+   unit.crypto: RED
+   TEST CASE:  AES-256-GCM answers McGrew and Viega test case 16, both ways
+   src/core/crypto/tests/test_crypto.cpp:142: FATAL ERROR: REQUIRE( aead_open(vector.key, vector.nonce, cy::Span<const u8>(vector.associated), cy::Span<const u8>(ciphertext), tag, cy::Span<u8>(opened)) .has_value() ) is NOT correct!
+   src/core/crypto/tests/test_crypto.cpp:145: ERROR: CHECK( std::memcmp(opened, vector.plaintext, sizeof(opened)) == 0 ) is NOT correct!
+   integration.assets_io: RED
+   TEST CASE:  An encrypted package reads back with its key, and is refused without it
+   src/core/assets/tests/test_package_crypto.cpp:115: FATAL ERROR: REQUIRE( reader.has_value() ) is NOT correct!
+   src/core/assets/tests/test_package_crypto.cpp:139: FATAL ERROR: test case CRASHED: SIGABRT - Abort (abnormal termination) signal
+   integration.save_archive: RED
+   TEST CASE:  a confidential scope round-trips sealed and leaves no plaintext in the store
+   src/save/tests/test_confidentiality.cpp:135: FATAL ERROR: REQUIRE( archive.load(LoadPolicy(), read, report).has_value() ) is NOT correct!
+   src/save/tests/test_confidentiality.cpp:136: ERROR: CHECK_FALSE( report.failed() ) is NOT correct!
+   src/save/tests/test_confidentiality.cpp:137: ERROR: CHECK_EQ( revives_of(read, kVillage, entity(1)), 6U ) is NOT correct!
+== M5 the package header tag is not checked
+   integration.assets_io: RED
+   TEST CASE:  A package flagged encrypted is refused rather than read as plaintext
+   src/core/assets/tests/test_package.cpp:563: FATAL ERROR: REQUIRE_FALSE( with_key.has_value() ) is NOT correct!
+   src/core/assets/tests/test_package.cpp:537: FATAL ERROR: test case CRASHED: SIGABRT - Abort (abnormal termination) signal
+== M6 a sealed frame is returned without being opened
+   integration.assets_io: RED
+   TEST CASE:  An encrypted package reads back with its key, and is refused without it
+   src/core/assets/tests/test_package_crypto.cpp:121: FATAL ERROR: REQUIRE( reader.value()->read_entry(*entry, payload, nullptr).has_value() ) is NOT correct!
+   src/core/assets/tests/test_package_crypto.cpp:123: ERROR: CHECK( std::memcmp(payload.data(), bytes->data(), bytes->size()) == 0 ) is NOT correct!
+   src/core/assets/tests/test_package_crypto.cpp:121: FATAL ERROR: REQUIRE( reader.value()->read_entry(*entry, payload, nullptr).has_value() ) is NOT correct!
+== M7 an encrypted entry may be mapped, and the writer aligns sealed chunks
+   integration.assets_io: RED
+   TEST CASE:  An encrypted entry is never memory-mapped
+   src/core/assets/tests/test_package_crypto.cpp:354: ERROR: CHECK_FALSE( has_flag(reader.value()->flags(), PackageFlags::ChunkAligned) ) is NOT correct!
+   src/core/assets/tests/test_package_crypto.cpp:358: FATAL ERROR: REQUIRE_FALSE( mapped.has_value() ) is NOT correct!
+   src/core/assets/tests/test_package_crypto.cpp:338: FATAL ERROR: test case CRASHED: SIGABRT - Abort (abnormal termination) signal
+== M7a only the reader refusal of mapping is removed (the writer still never aligns a sealed chunk)
+   integration.assets_io: green
+== M8 a sealed save chunk is named by its plaintext
+   integration.save_archive: RED
+   TEST CASE:  a confidential scope round-trips sealed and leaves no plaintext in the store
+   src/save/tests/test_confidentiality.cpp:116: FATAL ERROR: REQUIRE( archive.commit(written, identity()).has_value() ) is NOT correct!
+   src/save/tests/test_confidentiality.cpp:121: FATAL ERROR: REQUIRE( archive.read_manifest(1, manifest, reading).has_value() ) is NOT correct!
+   src/save/tests/test_confidentiality.cpp:122: FATAL ERROR: REQUIRE_EQ( manifest.chunks.size(), 3U ) is NOT correct!
+== M9 a sealed chunk is hashed on load only when verify_on_load is on
+   integration.save_archive: RED
+   TEST CASE:  a tampered sealed chunk fails as corruption, named by its hash
+   src/save/tests/test_confidentiality.cpp:196: ERROR: CHECK( second.failure == LoadFailure::CorruptChunk ) is NOT correct!
+== M10 a confidential scope is stored plain
+   integration.save_archive: RED
+   TEST CASE:  a confidential scope round-trips sealed and leaves no plaintext in the store
+   src/save/tests/test_confidentiality.cpp:126: ERROR: CHECK( is_sealed_chunk(stored.span()) ) is NOT correct!
+   src/save/tests/test_confidentiality.cpp:126: ERROR: CHECK( is_sealed_chunk(stored.span()) ) is NOT correct!
+   src/save/tests/test_confidentiality.cpp:126: ERROR: CHECK( is_sealed_chunk(stored.span()) ) is NOT correct!
+== M11 a key refusal is reported as a corrupt chunk
+   integration.save_archive: RED
+   TEST CASE:  a sealed save opened with another key is refused, and restores nothing
+   src/save/tests/test_confidentiality.cpp:215: ERROR: CHECK( report.failure == LoadFailure::KeyRejected ) is NOT correct!
+   src/save/tests/test_confidentiality.cpp:224: ERROR: CHECK( unkeyed.failure == LoadFailure::KeyRejected ) is NOT correct!
+== M12 a save chunk nonce is random rather than derived from the chunk
+   integration.save_archive: RED
+   TEST CASE:  an unchanged confidential region seals to the same chunk and is not rewritten
+   src/save/tests/test_confidentiality.cpp:246: ERROR: CHECK_EQ( second.size(), first.size() + 1 ) is NOT correct!
+   src/save/tests/test_confidentiality.cpp:253: ERROR: CHECK( one.find_chunk(Scope::World, kQuarry)->hash == two.find_chunk(Scope::World, kQuarry)->hash ) is NOT correct!
+== M13 a save chunk is sealed without compression
+   integration.save_archive: RED
+   TEST CASE:  a confidential scope round-trips sealed and leaves no plaintext in the store
+   src/save/tests/test_confidentiality.cpp:135: FATAL ERROR: REQUIRE( archive.load(LoadPolicy(), read, report).has_value() ) is NOT correct!
+   src/save/tests/test_confidentiality.cpp:136: ERROR: CHECK_FALSE( report.failed() ) is NOT correct!
+   src/save/tests/test_confidentiality.cpp:137: ERROR: CHECK_EQ( revives_of(read, kVillage, entity(1)), 6U ) is NOT correct!
+== M14 journal entries are written plain
+   integration.save_archive: RED
+   TEST CASE:  a confidential journal entry is sealed and replays
+   src/save/tests/test_confidentiality.cpp:277: ERROR: CHECK( is_sealed_chunk(entry.span()) ) is NOT correct!
+== M15 the sealed envelope authenticates only its magic, not the recorded size
+   integration.save_archive: RED
+   TEST CASE:  a sealed chunk is compressed before it is sealed
+   src/save/tests/test_confidentiality.cpp:308: ERROR: CHECK( refused.error().code == ErrorCode::PermissionDenied ) is NOT correct!
+== L1 an Mbed TLS and an lz4 header included from src/save/src/ (a probe file, then deleted)
+   tools/layercheck/layercheck.py: RED
+   src/save/src/zz_probe.cpp:1: thirdparty: includes 'mbedtls/gcm.h'. No Mbed TLS header appears outside src/core/crypto/src/
+   src/save/src/zz_probe.cpp:2: thirdparty: includes 'lz4.h'. No lz4 header appears outside src/core/assets/src/

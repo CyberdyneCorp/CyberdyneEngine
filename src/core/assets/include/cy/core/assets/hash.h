@@ -9,11 +9,8 @@
 // checked against the real one in hash.cpp, so replacing the codec is a change to that file.
 //
 // WHAT THIS FILE IS NOT. `core/crypto` in the specification also names SHA-256, HMAC, AES-GCM and a
-// CSPRNG. None of them is here: nothing at M1 encrypts, signs or authenticates, and a primitive
-// with no consumer is a primitive nobody has tested against a real use. The seam is the shape of
-// this file — an engine-owned digest type over a vetted implementation — and package encryption
-// (`PackageFlags::EncryptedPayload`) is a declared flag that mounting refuses, so the day the key
-// management exists there is one place to fill in.
+// CSPRNG. They are in <cy/core/crypto/crypto.h>, over Mbed TLS, and the package format's encryption
+// is their first consumer. BLAKE3 stays here because content addressing is what it is for.
 
 #include <cy/core/base/expected.h>
 #include <cy/core/base/types.h>

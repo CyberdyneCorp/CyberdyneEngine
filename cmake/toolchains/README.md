@@ -82,6 +82,9 @@ they produce. The iOS configure prints the same set as `dependencies linked:`.
 | `tracy` | off: `CY_PROFILING` | Tracy as a trace backend; the engine's own trace still records |
 | `zstd` | in the build | — |
 | `blake3` | in the build | — |
+| `mbedtls` | in the build | — |
+| `lz4` | in the build | — |
+| `libdeflate` | in the build | — |
 | `monocypher` | in the build | — |
 | `vulkan_headers` | off: `CY_RENDERER_VULKAN` | the Vulkan backend; iOS renders through native Metal |
 | `volk` | off: `CY_RENDERER_VULKAN` | the Vulkan backend; iOS renders through native Metal |

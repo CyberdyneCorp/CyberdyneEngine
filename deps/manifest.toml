@@ -189,6 +189,73 @@ interface = "the engine's hashing interface in src/core/, beneath derivation key
 scope = "runtime"
 justification = "Cryptographic code is never hand-rolled, and the build graph's derivation keys need a fast tree hash. Offered under CC0-1.0, Apache-2.0 or Apache-2.0 WITH LLVM-exception and taken under CC0-1.0."
 
+# --- M11.e: the rest of `core/compression` and `core/crypto` ------------------------------------
+#
+# `core-assets-and-io` — "Compression and cryptography": `core/compression` SHALL provide LZ4, Zstd
+# and Deflate, and `core/crypto` SHALL provide SHA-256, BLAKE3, HMAC, AES-GCM and a CSPRNG, "backed
+# by a vetted third-party implementation rather than hand-rolled primitives". zstd and BLAKE3 are
+# above; these three close the list. `save-and-persistence` — "Integrity and confidentiality" —
+# requires established authenticated encryption, applied after compression, for a confidential save
+# scope, and the same AES-GCM serves it. The evaluation against the dependency policy is recorded in
+# openspec/changes/adopt-mbedtls-crypto/design.md.
+#
+# Mbed TLS is built with the engine's own configuration (deps/mbedtls/cy_mbedtls_config.h), which
+# REPLACES the default one: AES-GCM, SHA-256, HMAC, HKDF and a CTR_DRBG over the operating system's
+# entropy, and no TLS, X.509, public-key or PSA code at all. Its `framework` submodule is fetched
+# because the upstream CMake project refuses to configure without it; nothing in it is built.
+# Monocypher stays what the transport and the shipping signature use: AES-GCM is not in it.
+
+[[dependency]]
+name = "mbedtls"
+version = "3.6.8"
+tag = "mbedtls-3.6.8"
+commit = "82e69999f91126589a28b70dd75b69fbcabe2711"
+repository = "https://github.com/Mbed-TLS/mbedtls"
+licence = "Apache-2.0"
+licence_file = "LICENSE"
+optional = false
+feature = ""
+system_package = false
+cmake_target = "mbedcrypto"
+source_subdir = ""
+interface = "cy::crypto in src/core/crypto/include/cy/core/crypto/crypto.h; src/core/crypto/src/crypto.cpp is the only translation unit that includes an Mbed TLS header"
+scope = "runtime"
+justification = "Cryptographic code is never hand-rolled. AES-256-GCM, SHA-256, HMAC, HKDF and a seeded CTR_DRBG from the long-term-support branch of the library the dependency policy names, configured down to exactly those primitives. Offered under Apache-2.0 or GPL-2.0-or-later and taken under Apache-2.0."
+
+[[dependency]]
+name = "lz4"
+version = "1.10.0"
+tag = "v1.10.0"
+commit = "ebb370ca83af193212df4dcbadcc5d87bc0de2f0"
+repository = "https://github.com/lz4/lz4"
+licence = "BSD-2-Clause"
+licence_file = "lib/LICENSE"
+optional = false
+feature = ""
+system_package = false
+cmake_target = "lz4_static"
+source_subdir = "build/cmake"
+interface = "the engine's compression interface in src/core/assets/include/cy/core/assets/compression.h; src/core/assets/src/compression.cpp is the only translation unit that names an LZ4 symbol"
+scope = "runtime"
+justification = "The fast end of per-entry package compression: decompression at memory speed for content where load time matters more than size. Only the library under lib/ is built and linked, which upstream licenses BSD-2-Clause; the command-line program (GPL-2.0) is never built."
+
+[[dependency]]
+name = "libdeflate"
+version = "1.25"
+tag = "v1.25"
+commit = "c8c56a20f8f621e6a966b716b31f1dedab6a41e3"
+repository = "https://github.com/ebiggers/libdeflate"
+licence = "MIT"
+licence_file = "COPYING"
+optional = false
+feature = ""
+system_package = false
+cmake_target = "libdeflate_static"
+source_subdir = ""
+interface = "the engine's compression interface in src/core/assets/include/cy/core/assets/compression.h; src/core/assets/src/compression.cpp is the only translation unit that names a libdeflate symbol"
+scope = "runtime"
+justification = "Raw DEFLATE (RFC 1951), the method every other tool reads, for content exchanged with them. A whole-buffer codec that matches the engine's block-at-a-time interface exactly; the zlib and gzip wrappers and the gzip program are configured out."
+
 # --- Issue #87: the signed shipping manifest -------------------------------------------------------
 #
 # `build-and-packaging` — "Manifest integrity and content protection": a shipping content manifest
