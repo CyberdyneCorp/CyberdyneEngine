@@ -192,8 +192,10 @@ function(cy_import_declare_tests)
     cy_add_test(
         NAME import_pipeline
         KIND integration
-        SOURCES "${tests_dir}/test_pipeline.cpp"
-        DEPENDENCIES cy::import cy::core-assets cy::core-jobs)
+        SOURCES "${tests_dir}/test_pipeline.cpp" "${tests_dir}/test_live_texture.cpp"
+        # `test_live_texture.cpp` follows an edited source through to the material instances that
+        # sample it, so it reaches the renderer's texture reloader on the null device.
+        DEPENDENCIES cy::import cy::core-assets cy::core-jobs cy::rendering-pipeline cy::rhi-null)
 endfunction()
 
 cmake_language(DEFER DIRECTORY "${CMAKE_SOURCE_DIR}" CALL cy_import_declare_tests)

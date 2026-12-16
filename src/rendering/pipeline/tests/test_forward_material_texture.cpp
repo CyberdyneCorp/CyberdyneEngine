@@ -43,6 +43,7 @@
 #include "frame_scene.h"
 
 #include "golden.h"
+#include "texture_asset_fixture.h"
 
 #include <cy/backends/rhi/backend.h>
 #include <cy/backends/rhi/null/null_device.h>
@@ -51,7 +52,9 @@
 #include <cy/core/memory/array.h>
 #include <cy/core/memory/system_allocator.h>
 #include <cy/rendering/material/material.h>
+#include <cy/rendering/material/standard.h>
 #include <cy/rendering/pipeline/material_textures.h>
+#include <cy/rendering/pipeline/texture_reload.h>
 #include <cy/servers/render/server.h>
 #include <cy/test/test.h>
 
@@ -716,6 +719,173 @@ CY_TEST_CASE("the forward path reads the cooked mip chain, not level 0 alone") {
     CY_CHECK(level_zero_energy > chain_energy * 1.5);
     CY_CHECK_EQ(fixture.validation_errors(), 0U);
 
+    textures.shutdown();
+    server.shutdown();
+}
+
+// AN EDITED TEXTURE ASSET REACHES THE MATERIALS THAT SAMPLE IT, WITHOUT A RESTART. M11.e,
+// `core-assets-and-io` — "Hot reload", scenario "Texture edited while running": "the runtime asset
+// updated in place, with materials referencing it showing the new content without a restart".
+//
+// One scene is built once and never rebuilt. Its four materials sample a texture ASSET — cooked
+// bytes in the namespace, loaded through `AssetSystem`, made resident by `TextureAssetReloader`. The
+// cooked output is then rewritten with a different picture, the watcher reports it, the asset system
+// reloads it, `apply()` rebuilds the upload and the material instances, and the SAME scene renders
+// on. Its picture is read against two references rendered by fresh scenes, one with each texture:
+// after the edit it must be the new texture's picture and not the old one's. Before the edit it must
+// be the old one's, so the reading is not one that any frame passes.
+CY_TEST_CASE("an edited texture asset reaches the materials that sample it without a restart") {
+    DeviceFixture fixture;
+    if (!fixture.has_gpu()) {
+        fixture.report_skip();
+        return;
+    }
+    rhi::Device& device = fixture.device();
+    Allocator& gpu = system_allocator(MemoryDomain::Gpu);
+    if (device.descriptor_model() != rhi::DescriptorModel::Bindless) {
+        std::fprintf(stderr,
+                     "this device is on the compatibility path and has no global texture table; "
+                     "the forward path shades material constants there\n");
+        return;
+    }
+
+    render::RenderServer server(gpu);
+    render::RenderServerConfig config;
+    config.debug_primitive_capacity = 16;
+    config.debug_label_capacity = 4;
+    CY_REQUIRE(server.configure(config).has_value());
+    CY_REQUIRE(server.initialize().has_value());
+    MaterialTextureTable textures;
+    rhi::SamplerDescription sampler;
+    sampler.name = "hot reload material texture sampler";
+    CY_REQUIRE(textures.initialize(device, gpu, sampler).has_value());
+
+    // --- Two pictures: the pattern, and the pattern with every colour channel inverted ----------
+    const auto mips = static_cast<u16>(render::full_mip_count(kExtent, kExtent));
+    Array<u8> original(gpu);
+    u8 average[4] = {0, 0, 0, 0};
+    CY_REQUIRE(build_chain(original, mips, false, average).has_value());
+    Array<u8> edited(gpu);
+    CY_REQUIRE(edited.append(original.span()).has_value());
+    for (usize index = 0; index < edited.size(); ++index) {
+        if (index % 4U != 3U) {
+            edited[index] = static_cast<u8>(255U - edited[index]);
+        }
+    }
+    Array<u8> original_cooked(gpu);
+    Array<u8> edited_cooked(gpu);
+    CY_REQUIRE(
+        cooked_rgba8_texture(kExtent, kExtent, mips, original.span(), original_cooked).has_value());
+    CY_REQUIRE(
+        cooked_rgba8_texture(kExtent, kExtent, mips, edited.span(), edited_cooked).has_value());
+
+    // --- The asset, loaded and watched, and the reloader that keeps it resident ----------------
+    TextureAssetHarness harness;
+    const cy::AssetId id = assets::mint_asset_id();
+    harness.publish(id, original_cooked.span());
+    const Ref<assets::AssetData> asset = harness.load_and_watch(id);
+    CY_REQUIRE(asset.get() != nullptr);
+    rendering::pipeline::TextureAssetReloader reloader(gpu);
+    CY_REQUIRE(reloader.start(harness.assets(), server, textures).has_value());
+    Expected<rhi::BindlessIndex, Error> tracked = reloader.track(asset);
+    CY_REQUIRE(tracked.has_value());
+
+    // --- The live scene: built once, its four materials bound to the asset ----------------------
+    MaterialTextureSlot resident[3];
+    FrameScene live(allocator());
+    CY_REQUIRE(live.build(device).has_value());
+    live.set_read_back(true);
+    usize count = textures.slots(Span<MaterialTextureSlot>(resident, 3));
+    CY_REQUIRE(live.bind_material_texture(*tracked, {resident, count}).has_value());
+    const rendering::StandardParameters ids;
+    for (const u32 material : live.material_slots()) {
+        const rendering::pipeline::MaterialTextureUse use{
+            &live.assembly().materials(), &live.material_program(), material,
+            ids.base_color_texture};
+        CY_REQUIRE(reloader.bind(id, use).has_value());
+    }
+    rendering::assembly::AssemblyReport report;
+    CY_REQUIRE(live.render(RecordMode::Callbacks, report).has_value());
+    Array<u32> before(allocator());
+    CY_REQUIRE(copy_pixels(before, live.pixels()).has_value());
+
+    // --- The edit: the cooked output rewritten, watched, reloaded, rebuilt -----------------------
+    harness.publish(id, edited_cooked.span());
+    CY_CHECK_EQ(harness.settle(), 1U);
+    Expected<u32, Error> applied = reloader.apply();
+    CY_REQUIRE(applied.has_value());
+    CY_CHECK_EQ(*applied, 1U);
+    CY_REQUIRE(reloader.outcomes().size() == 1);
+    CY_CHECK_EQ(reloader.outcomes()[0].instances_rebuilt, kMaterialCount);
+    // The frame's own set 0 mirrors the table, so it is rewritten with what is resident now.
+    count = textures.slots(Span<MaterialTextureSlot>(resident, 3));
+    CY_REQUIRE(live.set_frame_textures({resident, count}).has_value());
+    // The frame is temporally accumulated: a few frames let the history settle on the new picture,
+    // which is what somebody watching the viewport sees a moment after saving.
+    for (u32 frame = 0; frame < 8; ++frame) {
+        CY_REQUIRE(live.render(RecordMode::Callbacks, report).has_value());
+    }
+    Array<u32> after(allocator());
+    CY_REQUIRE(copy_pixels(after, live.pixels()).has_value());
+    live.release();
+
+    // --- The references: each picture uploaded on its own and drawn by a fresh scene ------------
+    render::TextureRecord description;
+    description.name = Name::intern("hot reload reference original");
+    description.format = render::TextureFormat::Rgba8Unorm;
+    description.usage_class = render::TextureUsageClass::Color;
+    description.width = kExtent;
+    description.height = kExtent;
+    description.mip_levels = mips;
+    Expected<render::TextureHandle, Error> original_reference = server.create_texture(description);
+    CY_REQUIRE(original_reference.has_value());
+    description.name = Name::intern("hot reload reference edited");
+    Expected<render::TextureHandle, Error> edited_reference = server.create_texture(description);
+    CY_REQUIRE(edited_reference.has_value());
+    const TextureUpload references[2] = {{*original_reference, original.span()},
+                                         {*edited_reference, edited.span()}};
+    CY_REQUIRE(textures.upload(server, Span<const TextureUpload>(references, 2)).has_value());
+    count = textures.slots(Span<MaterialTextureSlot>(resident, 3));
+    CY_REQUIRE(count == 3);
+    Array<u32> showing_original(allocator());
+    Array<u32> showing_edited(allocator());
+    CY_REQUIRE(render_first_frame(device, textures.slot_of(*original_reference), {resident, count},
+                                  showing_original)
+                   .has_value());
+    CY_REQUIRE(render_first_frame(device, textures.slot_of(*edited_reference), {resident, count},
+                                  showing_edited)
+                   .has_value());
+
+    save("hot-reload-before.png", before.span());
+    save("hot-reload-after.png", after.span());
+    save("hot-reload-reference-edited.png", showing_edited.span());
+    if (before.empty() || before.size() != after.size() || after.size() != showing_edited.size() ||
+        after.size() != showing_original.size()) {
+        return;
+    }
+
+    const Difference apart = compare(showing_original.span(), showing_edited.span());
+    const Difference before_to_original = compare(before.span(), showing_original.span());
+    const Difference after_to_original = compare(after.span(), showing_original.span());
+    const Difference after_to_edited = compare(after.span(), showing_edited.span());
+    std::fprintf(stderr,
+                 "hot reload: the two references differ at mean |delta| %.3f/255; before the edit "
+                 "the live scene is %.3f/255 from the original; after it %.3f/255 from the edited "
+                 "picture and %.3f/255 from the original\n",
+                 apart.mean_absolute, before_to_original.mean_absolute,
+                 after_to_edited.mean_absolute, after_to_original.mean_absolute);
+
+    // The two pictures are far apart, so being near one is a statement about which.
+    CY_CHECK(apart.mean_absolute > 5.0);
+    // Before the edit the live scene shows the original…
+    CY_CHECK(before_to_original.mean_absolute < apart.mean_absolute * 0.1);
+    // …and after it, the edited picture: near it, and as far from the original as the two
+    // pictures are from each other.
+    CY_CHECK(after_to_edited.mean_absolute < apart.mean_absolute * 0.1);
+    CY_CHECK(after_to_original.mean_absolute > apart.mean_absolute * 0.8);
+    CY_CHECK_EQ(fixture.validation_errors(), 0U);
+
+    reloader.stop();
     textures.shutdown();
     server.shutdown();
 }

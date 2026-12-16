@@ -37,12 +37,15 @@ cy_add_module(
         src/frame_recorder.cpp
         src/instance_history.cpp
         src/material_textures.cpp
+        src/texture_reload.cpp
     PUBLIC_INCLUDE_DIRS "${CMAKE_CURRENT_SOURCE_DIR}/include"
     # shaders/ holds committed SPIR-V and MSL headers; it is private because a consumer binds a
     # pipeline rather than a shader module.
     PRIVATE_INCLUDE_DIRS "${CMAKE_CURRENT_SOURCE_DIR}/shaders"
     PUBLIC_DEPENDENCIES
+        cy::core-assets
         cy::core-base
+        cy::core-diagnostics
         cy::core-math
         cy::core-memory
         cy::rendering-assembly
