@@ -1,5 +1,5 @@
 #pragma once
-// The state schema for physics' eight components. M8.a task 4.1.
+// The state schema for physics' nine components. M8.a task 4.1.
 //
 // M2's carried-forward debt, restated by `src/rendering/scene/state_schema.h` and paid here in the
 // same change that registers the components: **a component registered by name is invisible to the
@@ -40,7 +40,7 @@
 
 namespace cy::physics {
 
-/// Declare physics' eight components to `schema`.
+/// Declare physics' nine components to `schema`.
 ///
 /// Beside `ecs::declare_relationship_state()`, `scene::declare_scene_state()` and
 /// `rendering::declare_render_state()`, before `StateSchema::freeze()`. Refuses when the components

@@ -34,11 +34,16 @@ the wire, and physics a gameplay system can read in the same tick.
   `camera-pose-waiver:` sits above it. The two existing sample calls carry one.
 
 ### physics
-- **Physics components.** `PhysicsBridge` creates and moves a `CharacterController` for each
-  `CharacterBody` entity in the Physics stage and writes its `LocalTransform`.
-- **Collision events.** An ECS event channel written in the Physics stage and read in the same
-  tick's Simulation stage, and Swift `onCollisionEnter` / `onTriggerEnter` dispatched from the same
-  records through the next ABI minor.
+- **Physics components.** `PhysicsBridge` owns a `CharacterController` for each `CharacterBody`
+  entity, moves it once per fixed step in the Physics stage from the new `CharacterMotion`
+  component (intent in, velocity / ground / step-up out), and writes its `LocalTransform`.
+- **Collision events.** `cy/ecs/events.h` gives the scheduler's EventChannel access domain its
+  storage: a fixed-capacity, per-tick channel held as a world resource. The bridge sends each
+  step's `ContactEvent`s into `kCollisionChannelName` for the tick it stepped; a Simulation-stage
+  system reads them. ABI 1.21 appends `CyCollisionEvent` and `CyBehaviourVTable.collision`, and
+  `cy::game_backend::CollisionDispatch` hands the same records to both entities' behaviours; the
+  Swift overlay splits them into `onCollisionEnter` / `onTriggerEnter` and their Stay and Exit
+  siblings.
 
 ## Impact
 

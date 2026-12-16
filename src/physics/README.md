@@ -23,9 +23,9 @@ the four things it verified missing rather than assumed. This is that module.
 
 | | |
 |---|---|
-| `components.h` | `PhysicsComponents`: the eight component ids in one world, and `register_all` |
-| `bridge.h` | `PhysicsBridge`: create, sweep, step, publish, tear down — and `install` into the `Physics` stage |
-| `state_schema.h` | The eight components declared to the state hash, so a divergence in a body is a divergence in the hash |
+| `components.h` | `PhysicsComponents`: the nine component ids in one world, and `register_all` |
+| `bridge.h` | `PhysicsBridge`: create, sweep, step, publish, tear down — and `install` into the `Physics` stage; the characters and the collision channel |
+| `state_schema.h` | The nine components declared to the state hash, so a divergence in a body is a divergence in the hash |
 | `ragdoll/` | Editable skeleton-derived body/constraint profiles and full, powered, partial ragdoll simulation over `PhysicsServer` |
 | `buoyancy/` | Applies authoritative `WaterSystem` buoyancy force and torque to dynamic physics bodies |
 
@@ -46,6 +46,24 @@ For floating bodies, construct `buoyancy::Driver` with the physics server and au
 physics world's absolute origin. The driver rotates the samples into world space, queries water at
 the absolute body position, then applies the resulting force and torque through `PhysicsServer`.
 Both reference and Jolt backends integrate these forces; only dynamic bodies are accepted.
+
+## Characters and collision events
+
+An entity with a `CharacterBody` (the controller's description) gets a `CharacterController` the
+bridge owns. Each `Physics`-stage run moves every controller once, at the fixed step, from the
+entity's `CharacterMotion` — gameplay writes `desired_velocity`, `jump` and `jump_speed` — before
+the solver steps, writes the capsule's centre into `LocalTransform`, and writes `velocity`,
+`ground` and `stepped_up` back into `CharacterMotion`. `character_of(entity)` returns the controller
+for reads and `teleport`; removing the component or the entity releases it
+(`bridge_characters.cpp`).
+
+After each step the bridge sends the server's `ContactEvent`s into the world's collision channel,
+`CollisionChannel` under `kCollisionChannelName` (`cy/ecs/events.h`), for the tick it stepped. A
+system in the same tick's `Simulation` stage declares `event_read(bridge.collision_channel())` and
+reads `channel->read(clock.tick())`; `cy::game_backend::CollisionDispatch` does the same to deliver
+the records to behaviours (ABI 1.21). Each record's `user_data_a` / `user_data_b` are the two
+entities' bits. A step that produces more than `kCollisionChannelCapacity` events counts the rest in
+`BridgeStatistics::collisions_dropped`. Tests: `test_characters.cpp` in `integration.physics_bridge`.
 
 ## Read `samples/04-character`'s host before you change `bridge.cpp`
 
@@ -99,13 +117,14 @@ produces.
   `cy::gameplay::PlaySession` resolves both ends after the bodies exist
   (`src/gameplay/play/include/cy/gameplay/play/joints.h`). Remapping endpoints inside a prefab
   instance still needs a scene-level representation.
-* **The character controller.** `CharacterBody` is registered and counted the same way.
-  `cy::physics::CharacterController` holds a pointer to the server and is not chunk-storable; who
-  owns the controller object is a gameplay question this module cannot answer.
+* **Characters in a snapshot.** A controller's own state (its velocity, its platform) lives in the
+  controller, not in a component; `CharacterMotion` mirrors the velocity and ground state into the
+  state hash, but restoring a snapshot does not rewind a controller. Lockstep never rewinds; a
+  rollback path would need it.
 * **Compound colliders.** One `Collider` and one `Trigger` per entity, because a component is one per
   type per entity. Several colliders on one body needs a buffer component, and that is an authoring
   change as much as a bridge one.
-* **Reflected components.** The eight are registered with `register_builtin`, by name, with no
+* **Reflected components.** The nine are registered with `register_builtin`, by name, with no
   `reflect::TypeInfo` and no manifest identifier — which is why `state_schema.h` exists, and why
   `cy::scene::serialization::resolve_against` carries a `RigidBody` in a `.cyworld` by name rather
   than resolving it. `src/gameplay/play/src/session.cpp` reads them by name for that reason and says

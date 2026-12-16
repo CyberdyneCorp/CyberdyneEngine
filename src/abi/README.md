@@ -532,6 +532,26 @@ both ways, every entry's routing; `test_layout.cpp`: the 1.20 layouts; the table
 `integration.game_backend_net_lockstep` (the real backend over a running match). samples/13-rts-api
 plays online through it; [the guide](../../docs/guides/online-rts.md).
 
+## What ABI 1.21 adds, and why
+
+Collision callbacks (`close-m11e-input-camera-physics`). `physics` asks that a system reading the
+collision channel and a behaviour receiving `onCollisionEnter` see one contact identically in one
+tick. The physics bridge sends each step's `ContactEvent`s into the world's collision channel
+(`cy/ecs/events.h`, `kCollisionChannelName`); `cy::game_backend::CollisionDispatch`, a
+Simulation-stage system that declares a read of that channel, hands the same records to
+`BehaviourRuntime::collision`, once per entity.
+
+| Addition | Notes |
+|---|---|
+| `CyCollisionEvent` (64 bytes) | phase, `entity` (the receiver), `other`, trigger flag, point count, the first point, the normal from `other` towards `entity`, the pair's impulse |
+| `CyCollisionPhase` | ENTER, STAY, EXIT |
+| `CyBehaviourVTable.collision` | appended after `ui_event`; called in CY_PHASE_FIXED_UPDATE; null for a module compiled before 1.21 |
+
+No interface entry is added: the record arrives through the vtable. Tests: `unit.abi`
+(`test_game_collision.cpp`: delivery to the entity's instances in the fixed phase, the pre-1.21
+vtable; `test_layout.cpp`: the 1.21 layout), `integration.game_backend_collisions` (a system and two
+behaviours over the real bridge), and `CyberdyneKitTests.CollisionTests`.
+
 ## Reload while the runtime is live
 
 `include/cy/abi/live_reload.h`, M5's task 1.1. `module.h` has the reload *sequence* and M4 proved

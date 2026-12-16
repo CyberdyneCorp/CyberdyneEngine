@@ -29,7 +29,7 @@ CY_TEST_CASE("every ABI struct has the size the header declares") {
     CY_CHECK_EQ(sizeof(CyVar), 32U);
     CY_CHECK_EQ(sizeof(CyFieldDesc), 24U);
     CY_CHECK_EQ(sizeof(CyComponentTypeDesc), 32U);
-    CY_CHECK_EQ(sizeof(CyBehaviourVTable), 112U);
+    CY_CHECK_EQ(sizeof(CyBehaviourVTable), 120U);
     CY_CHECK_EQ(sizeof(CyBorrow), 16U);
     CY_CHECK_EQ(sizeof(CyServiceRequest), 40U);
     CY_CHECK_EQ(sizeof(CyServiceEvent), 40U);
@@ -64,7 +64,8 @@ CY_TEST_CASE("every ABI struct has the offsets the description generator compute
     CY_CHECK_EQ(offsetof(CyBehaviourVTable, enable), 80U);
     CY_CHECK_EQ(offsetof(CyBehaviourVTable, disable), 88U);
     CY_CHECK_EQ(offsetof(CyBehaviourVTable, exit_tree), 96U);
-    CY_CHECK_EQ(offsetof(CyBehaviourVTable, ui_event), 104U);  // appended at 1.6
+    CY_CHECK_EQ(offsetof(CyBehaviourVTable, ui_event), 104U);   // appended at 1.6
+    CY_CHECK_EQ(offsetof(CyBehaviourVTable, collision), 112U);  // appended at 1.21
 
     CY_CHECK_EQ(offsetof(CyInterfaceHeader, table_size), 12U);
     CY_CHECK_EQ(offsetof(CyModuleInit, initialize), 16U);
@@ -684,4 +685,16 @@ CY_TEST_CASE("the 1.20 structs have the offsets the description generator comput
     CY_CHECK_EQ(offsetof(CyNetDesyncReport, probes), 80U);
     CY_CHECK_EQ(offsetof(CyNetDesyncReport, component_name), 88U);
     CY_CHECK_EQ(offsetof(CyNetDesyncReport, field_name), 112U);
+}
+
+CY_TEST_CASE("the 1.21 collision event has the offsets the description generator computes") {
+    CY_CHECK_EQ(sizeof(CyCollisionEvent), 64U);
+    CY_CHECK_EQ(offsetof(CyCollisionEvent, phase), 4U);
+    CY_CHECK_EQ(offsetof(CyCollisionEvent, entity), 8U);
+    CY_CHECK_EQ(offsetof(CyCollisionEvent, other), 16U);
+    CY_CHECK_EQ(offsetof(CyCollisionEvent, trigger), 24U);
+    CY_CHECK_EQ(offsetof(CyCollisionEvent, point_count), 28U);
+    CY_CHECK_EQ(offsetof(CyCollisionEvent, point), 32U);
+    CY_CHECK_EQ(offsetof(CyCollisionEvent, normal), 44U);
+    CY_CHECK_EQ(offsetof(CyCollisionEvent, impulse), 56U);
 }

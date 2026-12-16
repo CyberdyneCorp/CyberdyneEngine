@@ -137,6 +137,9 @@ private func makeVTable(_ record: BehaviourRegistration) -> CyBehaviourVTable {
     // `mountUI` — no compile-time answer says whether a class will own one. An entity that owns no
     // element is never sent an event, so the entry costs nothing until it is used.
     vtable.ui_event = behaviourUIEvent
+    // ABI 1.21: registered only for a class that wrote a collision callback, so a contact of an
+    // entity whose behaviours take none costs no call.
+    vtable.collision = callbacks.isDisjoint(with: .collisions) ? nil : behaviourCollision
     // Retained for the life of the image. See the header comment; there is no later safe release.
     vtable.user_data = RetainedObjects.opaque(record)
     return vtable
@@ -282,6 +285,31 @@ private let behaviourUIEvent:
                 }
             } catch {
                 record.report(error, in: "onUIEvent", on: object)
+            }
+        }
+
+/// `collision`, ABI 1.21: one contact, to the callback its phase and trigger flag name, when the
+/// class wrote that callback. A throw disables the instance, as from any callback.
+private let behaviourCollision:
+    @convention(c) (CyInstance?, UnsafePointer<CyCollisionEvent>?, UnsafeMutableRawPointer?)
+        -> Void = { raw, event, userData in
+            guard let record = registration(userData), let object = instance(raw), let event,
+                let value = Collision(event.pointee)
+            else { return }
+            guard object.isEnabled else { return }
+            let (callback, name) = value.callback
+            guard record.callbacks.contains(callback) else { return }
+            do {
+                switch callback {
+                case .collisionEnter: try object.onCollisionEnter(value)
+                case .collisionStay: try object.onCollisionStay(value)
+                case .collisionExit: try object.onCollisionExit(value)
+                case .triggerEnter: try object.onTriggerEnter(value)
+                case .triggerStay: try object.onTriggerStay(value)
+                default: try object.onTriggerExit(value)
+                }
+            } catch {
+                record.report(error, in: name, on: object)
             }
         }
 

@@ -173,8 +173,8 @@ note = "THE FIELD-COST MAPPING IS NOT BUILT. Terrain and water are observed: 'do
 #
 # Swept for M11.e task 6.1a, implemented under 6.1b, and RE-READ by `sweep-navigation-physics`:
 # every `test:` entry names a case that went red when its behaviour was deleted (openspec/changes/sweep-navigation-physics/evidence/falsification.txt),
-# except where a note says the earlier record holds that proof. Two requirements are exemptions
-# because a clause of them is not built.
+# except where a note says the earlier record holds that proof. Physics components and Collision
+# events were built by `close-m11e-input-camera-physics` and are proven by that change's mutations.
 
 [[coverage]]
 row = "physics"
@@ -199,9 +199,9 @@ note = "A body locked to the XY plane is struck along -Z by a free sphere, so th
 [[coverage]]
 row = "physics"
 requirement = "Physics components"
-evidence = "exempt:m11e"
-note = "ONE COMPONENT IS DECLARED AND NOT DRIVEN. The vocabulary is observed: the state-schema case in integration.physics_bridge declares exactly the eight component families with their authored and runtime fields, integration.physics_bridge turns RigidBody and StaticBody entities with a Collider into solver bodies and writes LocalTransform back (the bridge also reads KinematicBody, Trigger and PhysicsMaterial, which no bridge case isolates), unit.physics_server covers compounds, every shape family and the triangle-mesh rejection on a dynamic body, and integration.physics_simulation creates and tears down authored Joints. CharacterBody is not driven: PhysicsBridge::sync counts an entity carrying it as `characters_deferred` and creates nothing ('a joint and a character body are counted rather than silently ignored'), and characters are moved only by hosts that own a CharacterController directly. Re-enter with a bridge system that creates a CharacterController for a CharacterBody entity, moves it from the entity's input in the Physics stage and writes LocalTransform, and a case that walks such an entity up a step."
-
+evidence = "test:integration.physics_bridge"
+case = "physics bridge: a CharacterBody entity walks up a step from its CharacterMotion"
+note = "Every component family is now driven. The case installs the bridge in the Physics stage, gives an entity a CharacterBody and a CharacterMotion, and walks it into a 0.25 m step with nothing but the Physics stage running: the bridge creates the CharacterController, moves it once per tick from CharacterMotion, writes the capsule's placement into LocalTransform (the centre rises from 0.9 to above 1.05) and reports Grounded, stepped_up and the velocity back into CharacterMotion; the controller's capsule is the body body_of() returns. Removing the move from the step (ph01), the LocalTransform write (ph02) or the CharacterMotion read (ph03) turns it red. 'a character without motion stands still, and losing its body releases the controller' holds the controller's lifetime to the component's. The rest of the vocabulary is observed as before: the state-schema case declares all nine component families, the bridge turns RigidBody and StaticBody entities with a Collider into solver bodies, unit.physics_server covers compounds, every shape family and the triangle-mesh rejection, and integration.physics_simulation creates and tears down authored Joints."
 [[coverage]]
 row = "physics"
 requirement = "Fixed-step integration"
@@ -212,9 +212,9 @@ note = "The bridge registers its step in the Physics stage and in no other, and 
 [[coverage]]
 row = "physics"
 requirement = "Collision events"
-evidence = "exempt:m11e"
-note = "THE TWO DELIVERY SURFACES ARE NOT BUILT. The event data is observed: integration.physics_jolt's 'collision events arrive with the pair, the phase and a contact point' over a real resolved contact, and unit.physics_server's enter-once/stay/exit-once sequence, ordered pairs with both bodies' user data, the trigger channel, filtered and ignored pairs, report_stay and the impulse threshold, the bounded buffer and normal flipping. What the requirement names and the tree lacks: events are not delivered as ECS event channels (cy::ecs has no event-channel facility and nothing projects the backend's EventBuffer into one), and no behaviour receives onCollisionEnter or onTriggerEnter, so 'Systems and behaviours see the same events' cannot be observed. The callbacks reach Swift only through a new ABI entry. Re-enter with an ECS channel written during the Physics stage and readable in the same tick's Simulation stage, the Swift callbacks dispatched from the same records, and a case that compares what a system and a behaviour saw for one contact in one tick."
-
+evidence = "test:integration.game_backend_collisions"
+case = "collision events: a system and a behaviour see one contact identically, in the same tick"
+note = "The requirement's scenario, end to end. The physics bridge sends each step's ContactEvents into the world's collision channel (cy/ecs/events.h, declared as a resource and an EventChannel access) for the tick it stepped; a system in the Simulation stage reads the channel, and CollisionDispatch, also a Simulation-stage system, hands the same records to a behaviour on each entity through ABI 1.21's CyBehaviourVTable.collision. A crate lands on a floor and the case compares the system's record with both behaviours' events: the same tick, the pair, the trigger flag, the point, the impulse and the normal signed for each receiver, in CY_PHASE_FIXED_UPDATE. Not sending into the channel (ph04), dispatching the next tick's records (ph05) or not flipping the normal for the a side (ph06) turns it red. integration.physics_bridge's 'a contact the Physics stage reports is read in the same tick's Simulation stage, and only then' pins the channel's tick semantics; unit.abi pins the runtime delivery and the pre-1.21 vtable; CyberdyneKitTests.CollisionTests routes a contact to onCollisionEnter / onTriggerExit and their siblings by phase and trigger. The event data itself remains observed by integration.physics_jolt and unit.physics_server's enter/stay/exit, filtering and impulse-threshold cases."
 [[coverage]]
 row = "physics"
 requirement = "Collision filtering"

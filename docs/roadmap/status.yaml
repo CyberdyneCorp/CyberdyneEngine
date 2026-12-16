@@ -622,9 +622,9 @@ capabilities:
     milestone: M10
     change: implement-m10-worlds
   physics:
-    tier: working
-    milestone: M8A
-    change: implement-m8a-authorable
+    tier: complete
+    milestone: M11E
+    change: close-m11e-input-camera-physics
   animation-and-skinning:
     tier: working
     milestone: M8B

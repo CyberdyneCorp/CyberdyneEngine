@@ -480,6 +480,16 @@ the engine sends each order to the host, every peer runs it a turn delay later, 
 another slot's unit throws `.permissionDenied`. `NetMatchTests` covers the facade over
 `FakeEngine`; [the guide](../../docs/guides/online-rts.md) has the rest.
 
+## Collisions (ABI 1.21)
+
+A behaviour that overrides `onCollisionEnter`, `onCollisionStay`, `onCollisionExit`,
+`onTriggerEnter`, `onTriggerStay` or `onTriggerExit` receives a `Collision` for each contact of its
+entity's body during the fixed step, after physics: `other` is the entity touched, `point` the
+first contact point, `normal` points from `other` towards this entity, and `impulse` is the pair's
+total. They are the same records a Simulation-stage system reads from the collision channel in the
+same tick. A class that writes none of them registers no `collision` entry, so its contacts cost no
+call. `CollisionTests` covers the routing over `FakeEngine`.
+
 ## What is thinner than `swift-scripting` asks for
 
 Recorded here rather than only in a report, because these are the places a reader will look:

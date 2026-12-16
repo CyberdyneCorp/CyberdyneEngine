@@ -35,6 +35,8 @@ CAMERA_INPUT = "tests/integration/cy_test_integration_camera_input"
 CAMERA_SCALE = "tests/integration/cy_test_integration_camera_scale"
 CAMERA_REPLAY = "tests/integration/cy_test_integration_camera_replay"
 NET_SESSION = "src/networking/cy_test_integration_networking_session"
+PHYSICS_BRIDGE = "cy_test_integration_physics_bridge"
+COLLISIONS = "cy_test_integration_game_backend_collisions"
 
 CAMERA = "src/servers/camera/src"
 
@@ -90,6 +92,33 @@ MUTATIONS = [
      "        if (track->sample_at(tick, out)) {\n            return false;",
      CAMERA_REPLAY, "camera replay: the camera is rebuilt from recorded state and mode events alone, "
                     "and an authored track directs it"),
+    # --- physics ---------------------------------------------------------------------------------
+    ("ph01_characters_never_moved", "Physics components", "src/physics/src/bridge.cpp",
+     "    move_characters(clock.delta_seconds());\n",
+     "",
+     PHYSICS_BRIDGE, "physics bridge: a CharacterBody entity walks up a step from its CharacterMotion"),
+    ("ph02_placement_not_published", "Physics components", "src/physics/src/bridge_characters.cpp",
+     "        write_placement(character.entity, state.transform);",
+     "        (void)state.transform;",
+     PHYSICS_BRIDGE, "physics bridge: a CharacterBody entity walks up a step from its CharacterMotion"),
+    ("ph03_motion_ignored", "Physics components", "src/physics/src/bridge_characters.cpp",
+     "            input.desired_velocity = motion->desired_velocity;",
+     "            (void)motion->desired_velocity;",
+     PHYSICS_BRIDGE, "physics bridge: a CharacterBody entity walks up a step from its CharacterMotion"),
+    ("ph04_contacts_not_sent", "Collision events", "src/physics/src/bridge_characters.cpp",
+     "        if (channel->send(tick, event)) {",
+     "        if (false && channel->send(tick, event)) {",
+     COLLISIONS, "collision events: a system and a behaviour see one contact identically, in the same tick"),
+    ("ph05_behaviours_read_another_tick", "Collision events",
+     "src/game_backend/src/collision_dispatch.cpp",
+     "                                                    dispatch->clock_->tick(), *dispatch->runtime_);",
+     "                                                    dispatch->clock_->tick() + 1, *dispatch->runtime_);",
+     COLLISIONS, "collision events: a system and a behaviour see one contact identically, in the same tick"),
+    ("ph06_normal_not_flipped_for_a", "Collision events",
+     "src/game_backend/src/collision_dispatch.cpp",
+     "        const f32 sign = as_a ? -1.0f : 1.0f;",
+     "        const f32 sign = 1.0f;",
+     COLLISIONS, "collision events: a system and a behaviour see one contact identically, in the same tick"),
 ]
 
 def md5(path):

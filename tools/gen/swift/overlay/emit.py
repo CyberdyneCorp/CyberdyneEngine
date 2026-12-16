@@ -119,6 +119,8 @@ ENUM_SPECS = {
     "CyNetMatchPhase": ("NetMatchPhase", "CY_NET_MATCH_PHASE_", "UInt32"),
     "CyNetMatchEnd": ("NetMatchEnd", "CY_NET_END_", "UInt32"),
     "CyNetSlotKind": ("NetSlotKind", "CY_NET_SLOT_", "UInt32"),
+    # ADDED AT ABI 1.21 with behaviours' collision callbacks.
+    "CyCollisionPhase": ("CollisionPhase", "CY_COLLISION_", "UInt32"),
 }
 
 
@@ -263,6 +265,8 @@ def enums(description: dict) -> str:
         ("CyNetMatchPhase", "/// `CyNetMatchPhase`: where an online match is."),
         ("CyNetMatchEnd", "/// `CyNetMatchEnd`: why an online match ended, or a join was refused."),
         ("CyNetSlotKind", "/// `CyNetSlotKind`: what an online match's slot holds."),
+        # ABI 1.21.
+        ("CyCollisionPhase", "/// `CyCollisionPhase`: where a contact is in its life."),
     ))
     return f"""{BANNER}
 {status}

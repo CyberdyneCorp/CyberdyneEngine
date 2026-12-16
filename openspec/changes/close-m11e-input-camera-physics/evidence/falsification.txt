@@ -142,3 +142,68 @@ RESTORED
    Same binary on one pinned core here (taskset -c 2), median of four runs each:
      old code 217.7-227.3 us, new code 146.7-153.0 us (about 32% less).
    integration.camera_scale has a timed median too, and is RUN_SERIAL for the same reason.
+
+== ph01_characters_never_moved: src/physics/src/bridge.cpp
+   requirement: Physics components
+   case: physics bridge: a CharacterBody entity walks up a step from its CharacterMotion
+<      move_characters(clock.delta_seconds());
+KILLED    [doctest] test cases:   1 |   0 passed | 1 failed | 15 skipped
+          src/physics/tests/test_characters.cpp:80: ERROR: CHECK_EQ( motion_of(fixture, walker).ground, GroundState::Grounded ) is NOT correct!
+          src/physics/tests/test_characters.cpp:98: ERROR: CHECK_EQ( fixture.bridge->statistics().characters_moved, 100U ) is NOT correct!
+          src/physics/tests/test_characters.cpp:99: ERROR: CHECK_GT( fixture.position_of(walker).x, standing_x + 2.0F ) is NOT correct!
+RESTORED md5 ok
+
+== ph02_placement_not_published: src/physics/src/bridge_characters.cpp
+   requirement: Physics components
+   case: physics bridge: a CharacterBody entity walks up a step from its CharacterMotion
+<          write_placement(character.entity, state.transform);
+>          (void)state.transform;
+KILLED    [doctest] test cases:   1 |   0 passed | 1 failed | 15 skipped
+          src/physics/tests/test_characters.cpp:99: ERROR: CHECK_GT( fixture.position_of(walker).x, standing_x + 2.0F ) is NOT correct!
+          src/physics/tests/test_characters.cpp:100: ERROR: CHECK_GT( fixture.position_of(walker).y, 0.9F + 0.15F ) is NOT correct!
+RESTORED md5 ok
+
+== ph03_motion_ignored: src/physics/src/bridge_characters.cpp
+   requirement: Physics components
+   case: physics bridge: a CharacterBody entity walks up a step from its CharacterMotion
+<              input.desired_velocity = motion->desired_velocity;
+>              (void)motion->desired_velocity;
+KILLED    [doctest] test cases:   1 |   0 passed | 1 failed | 15 skipped
+          src/physics/tests/test_characters.cpp:99: ERROR: CHECK_GT( fixture.position_of(walker).x, standing_x + 2.0F ) is NOT correct!
+          src/physics/tests/test_characters.cpp:100: ERROR: CHECK_GT( fixture.position_of(walker).y, 0.9F + 0.15F ) is NOT correct!
+          src/physics/tests/test_characters.cpp:101: ERROR: CHECK( stepped_up ) is NOT correct!
+RESTORED md5 ok
+
+== ph04_contacts_not_sent: src/physics/src/bridge_characters.cpp
+   requirement: Collision events
+   case: collision events: a system and a behaviour see one contact identically, in the same tick
+<          if (channel->send(tick, event)) {
+>          if (false && channel->send(tick, event)) {
+KILLED    [doctest] test cases:   1 |   0 passed | 1 failed | 0 skipped
+          src/game_backend/tests/test_collision_dispatch.cpp:236: FATAL ERROR: REQUIRE( view.seen ) is NOT correct!
+          src/game_backend/tests/test_collision_dispatch.cpp:237: FATAL ERROR: REQUIRE( view.record.point_count > 0U ) is NOT correct!
+          src/game_backend/tests/test_collision_dispatch.cpp:241: FATAL ERROR: REQUIRE( (crate_is_a ? view.record.user_data_b : view.record.user_data_a) == floor_id ) is NOT correct!
+RESTORED md5 ok
+
+== ph05_behaviours_read_another_tick: src/game_backend/src/collision_dispatch.cpp
+   requirement: Collision events
+   case: collision events: a system and a behaviour see one contact identically, in the same tick
+<                                                      dispatch->clock_->tick(), *dispatch->runtime_);
+>                                                      dispatch->clock_->tick() + 1, *dispatch->runtime_);
+KILLED    [doctest] test cases:   1 |   0 passed | 1 failed | 0 skipped
+          src/game_backend/tests/test_collision_dispatch.cpp:244: FATAL ERROR: REQUIRE_EQ( g_enter_count, 2U ) is NOT correct!
+          src/game_backend/tests/test_collision_dispatch.cpp:247: FATAL ERROR: REQUIRE( by_crate != nullptr ) is NOT correct!
+          src/game_backend/tests/test_collision_dispatch.cpp:248: FATAL ERROR: REQUIRE( by_floor != nullptr ) is NOT correct!
+RESTORED md5 ok
+
+== ph06_normal_not_flipped_for_a: src/game_backend/src/collision_dispatch.cpp
+   requirement: Collision events
+   case: collision events: a system and a behaviour see one contact identically, in the same tick
+<          const f32 sign = as_a ? -1.0f : 1.0f;
+>          const f32 sign = 1.0f;
+KILLED    [doctest] test cases:   1 |   0 passed | 1 failed | 0 skipped
+          src/game_backend/tests/test_collision_dispatch.cpp:270: ERROR: CHECK_EQ( event.normal[1], sign * point.normal.y ) is NOT correct!
+          src/game_backend/tests/test_collision_dispatch.cpp:274: ERROR: CHECK_GT( by_crate->event.normal[1], 0.5F ) is NOT correct!
+RESTORED md5 ok
+
+physics: 6 of 6 killed

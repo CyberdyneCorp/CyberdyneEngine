@@ -245,7 +245,33 @@ pub struct CyUiEvent {
     pub reserved: u32,
 }
 
-/// `CyBehaviourVTable` — 112 bytes, 8-byte aligned.
+/// `CyCollisionEvent` — 64 bytes, 8-byte aligned.
+#[derive(Clone, Copy, Debug)]
+#[repr(C)]
+pub struct CyCollisionEvent {
+    /// `uint32_t` at byte 0.
+    pub struct_size: u32,
+    /// `uint32_t` at byte 4.
+    pub phase: u32,
+    /// `CyEntity` at byte 8.
+    pub entity: CyEntity,
+    /// `CyEntity` at byte 16.
+    pub other: CyEntity,
+    /// `uint32_t` at byte 24.
+    pub trigger: u32,
+    /// `uint32_t` at byte 28.
+    pub point_count: u32,
+    /// `float[3]` at byte 32.
+    pub point: [f32; 3],
+    /// `float[3]` at byte 44.
+    pub normal: [f32; 3],
+    /// `float` at byte 56.
+    pub impulse: f32,
+    /// `uint32_t` at byte 60.
+    pub reserved: u32,
+}
+
+/// `CyBehaviourVTable` — 120 bytes, 8-byte aligned.
 #[derive(Clone, Copy, Debug)]
 #[repr(C)]
 pub struct CyBehaviourVTable {
@@ -284,6 +310,9 @@ pub struct CyBehaviourVTable {
     /// `void(*)(CyInstance, const CyUiEvent*, void*)` at byte 104.
     pub ui_event:
         Option<unsafe extern "C" fn(CyInstance, *const CyUiEvent, *mut ::std::ffi::c_void)>,
+    /// `void(*)(CyInstance, const CyCollisionEvent*, void*)` at byte 112.
+    pub collision:
+        Option<unsafe extern "C" fn(CyInstance, *const CyCollisionEvent, *mut ::std::ffi::c_void)>,
 }
 
 /// `CyBorrow` — 16 bytes, 8-byte aligned.

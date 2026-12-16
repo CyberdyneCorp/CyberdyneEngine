@@ -133,6 +133,26 @@ struct CharacterBody {
     ShapeHandle shape;
 };
 
+/// What a `CharacterBody` is asked to do this tick, and what its controller reported back.
+///
+/// Gameplay writes the three intent fields — from an input action, an AI decision, a network
+/// command — before the `Physics` stage; the bridge moves the entity's controller with them, at the
+/// fixed step, and writes the outcome fields and `LocalTransform`. An entity with a `CharacterBody`
+/// and no `CharacterMotion` stands still under gravity.
+struct CharacterMotion {
+    /// Metres per second, world space. See `CharacterInput::desired_velocity`.
+    Vec3 desired_velocity{0.0f, 0.0f, 0.0f};
+    /// Replace the vertical velocity with `jump_speed` this step. Gameplay clears it.
+    bool jump = false;
+    f32 jump_speed = 0.0f;
+
+    // --- Written by the bridge after each move ------------------------------------------------
+    Vec3 velocity{0.0f, 0.0f, 0.0f};
+    GroundState ground = GroundState::InAir;
+    /// True on the step the controller lifted the character onto a stair.
+    bool stepped_up = false;
+};
+
 // The stable names the ECS registers these under, and the ABI and the scene format spell. The same
 // arrangement `cy::scene` uses: a literal in one place, so a rename is a compile error at every use
 // rather than a string that silently stops matching.
@@ -144,6 +164,7 @@ inline constexpr const char* kTriggerComponentName = "cy::physics::Trigger";
 inline constexpr const char* kPhysicsMaterialComponentName = "cy::physics::PhysicsMaterial";
 inline constexpr const char* kJointComponentName = "cy::physics::Joint";
 inline constexpr const char* kCharacterBodyComponentName = "cy::physics::CharacterBody";
+inline constexpr const char* kCharacterMotionComponentName = "cy::physics::CharacterMotion";
 
 // Chunk storage is memset and relocated by memcpy. A component that stopped being trivially
 // copyable would compile everywhere and corrupt on the first archetype move, so the property is
@@ -156,6 +177,7 @@ static_assert(std::is_trivially_copyable_v<Trigger>);
 static_assert(std::is_trivially_copyable_v<PhysicsMaterial>);
 static_assert(std::is_trivially_copyable_v<Joint>);
 static_assert(std::is_trivially_copyable_v<CharacterBody>);
+static_assert(std::is_trivially_copyable_v<CharacterMotion>);
 
 /// Fill a `BodyDescription` from the components an entity carries.
 ///

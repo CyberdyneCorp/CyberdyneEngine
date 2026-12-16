@@ -18,7 +18,7 @@ editor's node-graph canvas, compiled by the material compiler and bound as BC7 a
 > an RTS written in Swift that proves the engine by using it; its [test map](#rts-showcase) already runs.
 
 [`openspec/specs/`](openspec/specs/README.md) holds **76 capabilities, 1,274 requirements and 2,878
-scenarios** — the contract the implementation must satisfy. Today 19 are Complete, 53 Working, 3
+scenarios** — the contract the implementation must satisfy. Today 20 are Complete, 52 Working, 3
 Seed and 1 not started ([`status.yaml`](docs/roadmap/status.yaml), reported by `just roadmap-status`).
 
 ---

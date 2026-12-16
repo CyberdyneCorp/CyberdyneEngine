@@ -105,7 +105,6 @@ rather than accept a claim, and each one is a piece of work the plan still expec
 |---|---|---|---|
 | [`build-system-and-platforms`](../../openspec/specs/build-system-and-platforms/spec.md) | working | **seed** | M4 |
 | [`editor-agent-interface`](../../openspec/specs/editor-agent-interface/spec.md) | complete | **working** | M11.b |
-| [`physics`](../../openspec/specs/physics/spec.md) | complete | **working** | M11.b |
 | [`terrain`](../../openspec/specs/terrain/spec.md) | complete | **working** | M11.a |
 | [`text-and-fonts`](../../openspec/specs/text-and-fonts/spec.md) | complete | **working** | M11.b |
 | [`thirdparty-dependencies`](../../openspec/specs/thirdparty-dependencies/spec.md) | working | **seed** | M8.b |

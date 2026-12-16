@@ -22,7 +22,8 @@
 //
 // Every callback. `CyBehaviourVTable` carries `create`, `destroy`, `fixed_update`, `serialize` and
 // `deserialize` (ABI 1.0), `frame_update` for `onUpdate` (1.3), and `enter_tree`, `ready`, `enable`,
-// `disable` and `exit_tree` (1.5), and `ui_event` for button actions and `onUIEvent` (1.6). The tree callbacks reach a behaviour that is attached to a scene
+// `disable` and `exit_tree` (1.5), and `ui_event` for button actions and `onUIEvent` (1.6), and `collision` for `onCollisionEnter`,
+// `onTriggerEnter` and their Stay and Exit siblings (1.21). The tree callbacks reach a behaviour that is attached to a scene
 // NODE — `cy::game_backend::ScriptSceneBridge` makes each behaviour type a scene behaviour of the
 // same name — in the tree's order, at the scene tree's pump. A behaviour created on a bare entity
 // has no tree and gets none of them. `dispatch(_:)` remains for a test that drives one by hand.
@@ -47,6 +48,22 @@ public struct CallbackSet: OptionSet, Sendable, Hashable {
     public static let migrate = CallbackSet(rawValue: 1 << 10)
     /// ABI 1.6: `onUIEvent`, an event on an interface element this behaviour's entity owns.
     public static let uiEvent = CallbackSet(rawValue: 1 << 11)
+    /// ABI 1.21: `onCollisionEnter`, a solved contact of this behaviour's entity's body began.
+    public static let collisionEnter = CallbackSet(rawValue: 1 << 12)
+    /// ABI 1.21: `onCollisionStay`, a solved contact continued this tick.
+    public static let collisionStay = CallbackSet(rawValue: 1 << 13)
+    /// ABI 1.21: `onCollisionExit`, a solved contact ended.
+    public static let collisionExit = CallbackSet(rawValue: 1 << 14)
+    /// ABI 1.21: `onTriggerEnter`, an overlap with a trigger volume began.
+    public static let triggerEnter = CallbackSet(rawValue: 1 << 15)
+    /// ABI 1.21: `onTriggerStay`, an overlap with a trigger volume continued this tick.
+    public static let triggerStay = CallbackSet(rawValue: 1 << 16)
+    /// ABI 1.21: `onTriggerExit`, an overlap with a trigger volume ended.
+    public static let triggerExit = CallbackSet(rawValue: 1 << 17)
+    /// Every collision callback: the set whose presence registers the vtable's `collision` slot.
+    public static let collisions: CallbackSet = [
+        .collisionEnter, .collisionStay, .collisionExit, .triggerEnter, .triggerStay, .triggerExit,
+    ]
 
     /// The names, for a diagnostic that has to say which callback a behaviour was disabled in.
     public var names: [String] {
@@ -55,6 +72,9 @@ public struct CallbackSet: OptionSet, Sendable, Hashable {
             (.enable, "onEnable"), (.disable, "onDisable"), (.fixedUpdate, "onFixedUpdate"),
             (.update, "onUpdate"), (.exitTree, "onExitTree"), (.destroy, "onDestroy"),
             (.afterReload, "onAfterReload"), (.migrate, "onMigrate"), (.uiEvent, "onUIEvent"),
+            (.collisionEnter, "onCollisionEnter"), (.collisionStay, "onCollisionStay"),
+            (.collisionExit, "onCollisionExit"), (.triggerEnter, "onTriggerEnter"),
+            (.triggerStay, "onTriggerStay"), (.triggerExit, "onTriggerExit"),
         ]
         return table.filter { contains($0.0) }.map(\.1)
     }
@@ -132,6 +152,71 @@ open class Behaviour {
     /// after the clicked button's own `action`, if it has one. Called during the frame, before
     /// `onUpdate`. ABI 1.6.
     open func onUIEvent(_ event: UIEvent) throws {}
+
+    // ABI 1.21: the six collision channels `physics` names, from the one record a system reading
+    // the collision channel sees in the same tick. Called during the fixed step, after physics.
+    // `Collision.other` is the entity touched; `normal` points from it towards this one.
+    open func onCollisionEnter(_ collision: Collision) throws {}
+    open func onCollisionStay(_ collision: Collision) throws {}
+    open func onCollisionExit(_ collision: Collision) throws {}
+    open func onTriggerEnter(_ collision: Collision) throws {}
+    open func onTriggerStay(_ collision: Collision) throws {}
+    open func onTriggerExit(_ collision: Collision) throws {}
+}
+
+/// One contact, as the behaviour on `entity` receives it. ABI 1.21's `CyCollisionEvent`.
+public struct Collision: Equatable, Sendable {
+    /// Whether the contact began, continued or ended this tick.
+    public var phase: CollisionPhase
+    /// True when either collider is a trigger: an overlap, not a solved contact.
+    public var isTrigger: Bool
+    /// The receiving behaviour's own entity.
+    public var entity: Entity
+    /// The entity it touched; `.null` for a body that carries none.
+    public var other: Entity
+    /// The first contact point, world space. Zero on exit.
+    public var point: Vec3
+    /// Unit, pointing from `other` towards `entity`. Zero on exit.
+    public var normal: Vec3
+    /// Newton-seconds along the normal, the pair's total.
+    public var impulse: Float
+    /// Contact points the solver reported; `point` is the first.
+    public var pointCount: Int
+
+    public init(
+        phase: CollisionPhase, isTrigger: Bool = false, entity: Entity, other: Entity,
+        point: Vec3 = Vec3(), normal: Vec3 = Vec3(), impulse: Float = 0, pointCount: Int = 0
+    ) {
+        self.phase = phase
+        self.isTrigger = isTrigger
+        self.entity = entity
+        self.other = other
+        self.point = point
+        self.normal = normal
+        self.impulse = impulse
+        self.pointCount = pointCount
+    }
+
+    /// From the ABI's spelling. An unknown phase — from a newer engine — reads as nil.
+    init?(_ raw: CyCollisionEvent) {
+        guard let phase = CollisionPhase(rawValue: raw.phase) else { return nil }
+        self.init(
+            phase: phase, isTrigger: raw.trigger != 0, entity: Entity(bits: raw.entity),
+            other: Entity(bits: raw.other), point: Vec3(raw.point), normal: Vec3(raw.normal),
+            impulse: raw.impulse, pointCount: Int(raw.point_count))
+    }
+
+    /// The callback this contact belongs to, and its name for a diagnostic.
+    var callback: (CallbackSet, String) {
+        switch (isTrigger, phase) {
+        case (false, .enter): return (.collisionEnter, "onCollisionEnter")
+        case (false, .stay): return (.collisionStay, "onCollisionStay")
+        case (false, .exit): return (.collisionExit, "onCollisionExit")
+        case (true, .enter): return (.triggerEnter, "onTriggerEnter")
+        case (true, .stay): return (.triggerStay, "onTriggerStay")
+        case (true, .exit): return (.triggerExit, "onTriggerExit")
+        }
+    }
 }
 
 /// What the `@Behaviour` macro adds to a class, and what the bridge needs to register one.

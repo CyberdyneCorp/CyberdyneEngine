@@ -265,7 +265,9 @@ CY_TEST_CASE("the bridge steps in the Physics stage and in no other") {
     CY_CHECK_LT(fixture.position_of(crate).y, 4.0F);
 }
 
-CY_TEST_CASE("a joint and a character body are counted rather than silently ignored") {
+CY_TEST_CASE(
+    "a joint is counted rather than silently ignored, and a character body gets a "
+    "controller") {
     Fixture fixture;
     CY_REQUIRE(fixture.started);
 
@@ -283,8 +285,11 @@ CY_TEST_CASE("a joint and a character body are counted rather than silently igno
 
     CY_REQUIRE(fixture.bridge->sync().has_value());
     CY_CHECK_EQ(fixture.bridge->statistics().joints_deferred, 1U);
-    CY_CHECK_EQ(fixture.bridge->statistics().characters_deferred, 1U);
-    // Neither produced a body, which is the honest answer while no backend maps constraints:
-    // `Capabilities::constraints` is false in both, and a bridge that tried would fail every world.
+    // The joint produced no constraint, which is the honest answer while the reference backend
+    // maps none: `Capabilities::constraints` is false there.
     CY_CHECK_EQ(fixture.bridge->tracked_bodies(), 0U);
+    // The character is not a tracked rigid body: it is a controller the bridge owns and moves.
+    CY_CHECK_EQ(fixture.bridge->statistics().characters_created, 1U);
+    CY_CHECK_EQ(fixture.bridge->character_count(), 1U);
+    CY_CHECK(fixture.bridge->character_of(walker) != nullptr);
 }

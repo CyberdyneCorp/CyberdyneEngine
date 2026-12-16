@@ -16,7 +16,7 @@
 //
 // It exists now. Nothing about the layouts moved: `RigidBody` is still declared at layer 2 in
 // physics' vocabulary, and this header does not restate a single field of it. What is added is the
-// eight `ComponentTypeId`s one world assigns them, which is exactly what
+// nine `ComponentTypeId`s one world assigns them, which is exactly what
 // `cy::rendering::RenderComponents` is for the renderer's three.
 //
 // ================================================================================================
@@ -53,8 +53,9 @@ struct PhysicsComponents {
     ComponentTypeId material = kInvalidComponent;
     ComponentTypeId joint = kInvalidComponent;
     ComponentTypeId character_body = kInvalidComponent;
+    ComponentTypeId character_motion = kInvalidComponent;
 
-    /// Register all eight in `world`, in this order, and return the ids.
+    /// Register all nine in `world`, in this order, and return the ids.
     ///
     /// Idempotent: `ComponentRegistry::register_builtin` returns the existing id for a name it has
     /// already seen, so a second bridge over one world binds to the same numbers rather than
@@ -65,7 +66,8 @@ struct PhysicsComponents {
         return rigid_body != kInvalidComponent && static_body != kInvalidComponent &&
                kinematic_body != kInvalidComponent && collider != kInvalidComponent &&
                trigger != kInvalidComponent && material != kInvalidComponent &&
-               joint != kInvalidComponent && character_body != kInvalidComponent;
+               joint != kInvalidComponent && character_body != kInvalidComponent &&
+               character_motion != kInvalidComponent;
     }
 
     /// Which of the three body components `entity` carries, if any.

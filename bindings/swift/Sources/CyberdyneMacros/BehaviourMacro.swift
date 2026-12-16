@@ -39,6 +39,9 @@ public struct BehaviourMacro: MemberMacro, ExtensionMacro {
         ("onEnable", ".enable"), ("onDisable", ".disable"), ("onFixedUpdate", ".fixedUpdate"),
         ("onUpdate", ".update"), ("onExitTree", ".exitTree"), ("onDestroy", ".destroy"),
         ("onAfterReload", ".afterReload"), ("onMigrate", ".migrate"), ("onUIEvent", ".uiEvent"),
+        ("onCollisionEnter", ".collisionEnter"), ("onCollisionStay", ".collisionStay"),
+        ("onCollisionExit", ".collisionExit"), ("onTriggerEnter", ".triggerEnter"),
+        ("onTriggerStay", ".triggerStay"), ("onTriggerExit", ".triggerExit"),
     ]
 
     public static func expansion(

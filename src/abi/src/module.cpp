@@ -384,6 +384,22 @@ u32 BehaviourRuntime::ui_event(const CyUiEvent& event) noexcept {
     return delivered;
 }
 
+u32 BehaviourRuntime::collision(const CyCollisionEvent& event) noexcept {
+    // A module compiled before 1.21 registered a shorter vtable and the host's copy left the entry
+    // null, so such an instance simply takes no collision events.
+    const game::PhaseScope phase(host_.game.clock, CY_PHASE_FIXED_UPDATE);
+    u32 delivered = 0;
+    for (const BehaviourInstance& live : instances_) {
+        if (live.instance == nullptr || live.entity != event.entity ||
+            live.record->vtable.collision == nullptr) {
+            continue;
+        }
+        live.record->vtable.collision(live.instance, &event, live.record->vtable.user_data);
+        ++delivered;
+    }
+    return delivered;
+}
+
 Expected<u32, Error> BehaviourRuntime::quiesce_and_save(Array<SavedInstance>& saved,
                                                         Array<u8>& blobs) noexcept {
     for (u32 slot = 0; slot < instances_.size(); ++slot) {

@@ -496,6 +496,13 @@ public enum NetSlotKind: UInt32, Sendable, CaseIterable {
     case closed = 3
 }
 
+/// `CyCollisionPhase`: where a contact is in its life.
+public enum CollisionPhase: UInt32, Sendable, CaseIterable {
+    case enter = 0
+    case stay = 1
+    case exit = 2
+}
+
 /// The error every throwing overlay call raises.
 ///
 /// `swift-scripting`: "the overlay SHALL throw a typed `CyberdyneError` carrying the status and the
