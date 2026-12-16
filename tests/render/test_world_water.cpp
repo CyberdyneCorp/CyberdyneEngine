@@ -1237,6 +1237,46 @@ CY_TEST_CASE("world water: deeper water is darker, by the absorption law") {
     CY_CHECK_EQ(scene.fixture.validation_errors(), 0U);
 }
 
+CY_TEST_CASE("world water: shallow refraction detail is confined to submerged pixels") {
+    Scene scene;
+    if (!scene.have_vulkan()) {
+        scene.fixture.report_skip();
+        return;
+    }
+    CY_REQUIRE(scene.classes != nullptr);
+    WaterScene scene_pass(scene.fixture);
+    CY_REQUIRE(scene_pass.prepare());
+    Shot base;
+    base.look.detail = 0.8F;
+    base.look.shallow_optics = false;
+    Shot filtered = base;
+    filtered.look.shallow_optics = true;
+    Picture before(scene.fixture.allocator());
+    Picture after(scene.fixture.allocator());
+    CY_REQUIRE(scene_pass.shoot(base, before));
+    CY_REQUIRE(scene_pass.shoot(filtered, after));
+    u32 shallow_changes = 0;
+    u32 dry_pixels = 0;
+    u32 dry_changes = 0;
+    for (u32 texel = 0; texel < kTexels; ++texel) {
+        if (!scene.classes->interior[texel]) {
+            continue;
+        }
+        const Ray& ray = scene.classes->rays[texel];
+        const bool changed = !same_texel(before, after, texel);
+        if (ray.seen != Seen::Water) {
+            ++dry_pixels;
+            dry_changes += changed ? 1U : 0U;
+        } else if (ray.has_bed && ray.bed.y > kLevel - 6.0F) {
+            shallow_changes += changed ? 1U : 0U;
+        }
+    }
+    CY_CHECK_GT(dry_pixels, 0U);
+    CY_CHECK_EQ(dry_changes, 0U);
+    CY_CHECK_GT(shallow_changes, 0U);
+    CY_CHECK_EQ(scene.fixture.validation_errors(), 0U);
+}
+
 CY_TEST_CASE("world water: shoreline foam is only where the column is shallow") {
     Scene scene;
     if (!scene.have_vulkan()) {

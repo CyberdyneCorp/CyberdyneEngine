@@ -143,6 +143,7 @@ Expected<WaterParams, Error> build_water_params(const water::WaterOptics& optics
     constexpr f64 kTurn = 2.0 * std::numbers::pi;
     const f32 detail = std::isfinite(look.detail) ? std::clamp(look.detail, 0.0F, 1.0F) : 0.0F;
     params.caustic[2] = detail;
+    params.optical_detail[0] = look.shallow_optics ? detail : 0.0F;
     if (std::isfinite(look.reflection_roughness)) {
         params.caustic[3] = std::clamp(look.reflection_roughness, 0.0F, 1.0F);
     }

@@ -222,6 +222,7 @@ public:
     /// shading existed, byte for byte.
     void set_water_shading(bool on) noexcept { water_shading_ = on; }
     void set_water_detail(f32 amount) noexcept { water_detail_ = amount; }
+    void set_shallow_water(bool on) noexcept { shallow_water_ = on; }
 
     /// A GROUND MARKER — an RTS move order's ring — projected onto the terrain at the world's
     /// middle, where the camera looks: a decal, ranked and clustered by the frame's assembly beside
@@ -303,6 +304,7 @@ private:
     bool available_ = false;
     bool water_shading_ = true;
     f32 water_detail_ = 0.0F;
+    bool shallow_water_ = true;
     bool ground_marker_ = false;
     u64 decal_bytes_ = 0;
     /// `set_fog` and the medium the grade file commits. See `samples/10-world/frame.cypost`.

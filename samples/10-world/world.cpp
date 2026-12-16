@@ -905,7 +905,25 @@ f32 World::generated_height(f64 x, f64 z) const noexcept {
     }
     const f32 lower = corners[0] + ((corners[1] - corners[0]) * fu);
     const f32 upper = corners[2] + ((corners[3] - corners[2]) * fu);
-    return lower + ((upper - lower) * fv);
+    const f32 original = lower + ((upper - lower) * fv);
+    if (!options_.shore_water_fixture) {
+        return original;
+    }
+    // A shallow shelf for judging transmission, rendered through the normal terrain mesh, colour
+    // and refraction depth paths. It is a labelled sample fixture, not a change to game terrain.
+    const WorldVec3d middle = centre();
+    const f32 dx = static_cast<f32>(x - middle.x);
+    const f32 dz = static_cast<f32>(z - middle.z);
+    const f32 radius = std::max(std::abs(dx), std::abs(dz));
+    if (radius >= 150.0F) {
+        return original;
+    }
+    const f32 t = clamp01((150.0F - radius) / 48.0F);
+    const f32 blend = t * t * (3.0F - (2.0F * t));
+    const f32 sandbar = 0.22F * std::sin((dx * 0.77F) + (dz * 0.24F));
+    const f32 shelf =
+        static_cast<f32>(options_.sea_level) + std::clamp((-0.13F * dx) + sandbar, -10.0F, 11.0F);
+    return original + ((shelf - original) * blend);
 }
 
 // ================================================================================================
@@ -2077,6 +2095,13 @@ void World::camera_at(u64 frame, u64 frames, WorldVec3d& eye, WorldVec3d& target
     eye.y = static_cast<f64>(floor) + 120.0 + (std::sin(t * std::numbers::pi) * 90.0);
     target =
         WorldVec3d{middle.x, static_cast<f64>(ground_height(middle.x, middle.z)) + 30.0, middle.z};
+    if (options_.shore_water_fixture) {
+        // A matched inspection shot looking down through the same real, sloping bed on both sides
+        // of the optics toggle. A slow, small dolly keeps the sandbar and waterline in view.
+        eye = WorldVec3d{middle.x + 20.0, options_.sea_level + 6.4, middle.z - 14.0 + (9.0 * t)};
+        target = WorldVec3d{middle.x + 0.2, options_.sea_level - 1.1, middle.z + 6.0};
+        return;
+    }
     if (options_.low_water_camera) {
         const f64 x = std::cos(angle);
         const f64 z = std::sin(angle);

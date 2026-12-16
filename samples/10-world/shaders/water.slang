@@ -140,6 +140,8 @@ struct WaterParams
     float4 surface;
     /// x: wave trains. y: max caustic focus. z: opt-in detail. w: planar reflection roughness.
     float4 caustic;
+    /// x: opt-in shallow transmission strength; yzw: reserved.
+    float4 opticalDetail;
     /// Per train: xy its direction of travel, z its wavenumber, w its amplitude.
     float4 trains[kCausticTrains];
     /// Per train, four to an element: its phase at this frame's time and at the world-relative
@@ -267,6 +269,38 @@ float3 worldAt(WaterParams params, float2 pixelCentre, float depth)
 int2 clampPixel(WaterParams params, int2 pixel)
 {
     return clamp(pixel, int2(0, 0), int2(params.viewport.xy) - int2(1, 1));
+}
+
+/// Filter refracted bed radiance in linear light, rejecting opaque geometry in front of the
+/// water and discontinuities in bed height. Ordinary bilinear filtering blends the bank into
+/// nearby water at exactly the angle where that contamination is most visible.
+float3 shallowBedFilter(WaterParams params, float2 projected, float waterZ, float bedY,
+                        float footprint, float3 safeRadiance)
+{
+    let centre = clamp(projected, float2(0.0), params.viewport.xy - 1.0);
+    let lo = int2(floor(centre));
+    let f = frac(centre);
+    let tolerance = clamp(0.35 + footprint, 0.35, 1.3);
+    float3 sum = 0.0;
+    float total = 0.0;
+    for (int y = 0; y < 2; ++y)
+    {
+        for (int x = 0; x < 2; ++x)
+        {
+            let p = clampPixel(params, lo + int2(x, y));
+            let d = water.refractionDepth.Load(int3(p, 0));
+            if (d <= 0.0 || d > waterZ)
+                continue;
+            let height = worldAt(params, float2(p) + 0.5, d).y;
+            if (height > params.surface.x + 0.06)
+                continue;
+            let nearBed = 1.0 - smoothstep(0.10, tolerance, abs(height - bedY));
+            let weight = (x == 0 ? 1.0 - f.x : f.x) * (y == 0 ? 1.0 - f.y : f.y) * nearBed;
+            sum += weight * untonemap(water.refraction.Load(int3(p, 0)).rgb);
+            total += weight;
+        }
+    }
+    return total > 0.01 ? sum / total : safeRadiance;
 }
 
 /// How much the surface above `xz` concentrates the sun on a bed `depth` metres below it.
@@ -422,7 +456,12 @@ float4 shadeWater<let kAir : bool, let kDetail : bool>(VertexOutput input,
     // Metres of bed one pixel covers, taken here in uniform control flow where derivatives exist.
     let footprint = max(length(ddx(straightBed.xz)), length(ddy(straightBed.xz)));
 
-    let bend = normal.xz * params.viewport.z * saturate(column * 0.5);
+    let shallow = kDetail && hasBed
+                      ? params.opticalDetail.x * (1.0 - smoothstep(2.6, 7.0, column))
+                      : 0.0;
+    let geometricBend = normal.xz * params.viewport.z * saturate(column * 0.5);
+    let rippleBend = (opticalNormal.xz - normal.xz) * (shallow * 0.26 * params.viewport.z);
+    let bend = kDetail ? geometricBend + rippleBend : geometricBend;
     int2 bentPixel = clampPixel(params, pixel + int2(round(bend)));
     float bentDepth = water.refractionDepth.Load(int3(bentPixel, 0));
     if (bentDepth > input.clip.z || (hasBed && bentDepth <= 0.0))
@@ -435,8 +474,23 @@ float4 shadeWater<let kAir : bool, let kDetail : bool>(VertexOutput input,
 
     // --- THE COLUMN: Beer-Lambert over the path, plus what the column scatters back. The same
     // arithmetic as `water::water_column_colour()`, with the body's own coefficients.
-    let transmittance = exp(-params.extinction.rgb * path);
+    float3 transmittance = exp(-params.extinction.rgb * path);
+    if (kDetail && shallow > 0.0)
+    {
+        // Clear coastal water transmits more green and red over short paths. Keep the same
+        // exponential law, return to the open-ocean coefficients with depth, and leave the
+        // incoming illumination, caustics, sky reflection and legacy mode independent.
+        let coastalExtinction = params.extinction.rgb *
+                                (1.0 - shallow * float3(0.32, 0.58, 0.05));
+        transmittance = exp(-coastalExtinction * path);
+    }
     float3 bedRadiance = untonemap(water.refraction.Load(int3(bentPixel, 0)).rgb);
+    if (kDetail && shallow > 0.0 && bentDepth > 0.0)
+    {
+        let filtered = shallowBedFilter(params, float2(pixel) + bend, input.clip.z, bed.y,
+                                        footprint, bedRadiance);
+        bedRadiance = lerp(bedRadiance, filtered, shallow);
+    }
     if (kAir && bentDepth > 0.0)
     {
         bedRadiance = bedBeforeAir(table, bedRadiance, bed);
@@ -449,7 +503,18 @@ float4 shadeWater<let kAir : bool, let kDetail : bool>(VertexOutput input,
         let sunOnBed = direct * saturate(-push.light.y);
         let share = dot(sunOnBed, 1.0) / max(dot(sunOnBed + push.ambient.rgb, 1.0), 1e-6);
         let reach = exp(-params.extinction.g * bedDepth);
-        let focus = causticFocus(params, bed.xz, bedDepth, footprint);
+        // A single caustics evaluation: widen its footprint at a shallow bed to avoid a
+        // sharp periodic comb, and retain the legacy analytic result outside the optional path.
+        float filterFootprint = footprint;
+        if (kDetail && shallow > 0.0)
+        {
+            filterFootprint = lerp(footprint, max(footprint, 0.35 + 0.16 * bedDepth), shallow);
+        }
+        float focus = causticFocus(params, bed.xz, bedDepth, filterFootprint);
+        if (kDetail && shallow > 0.0)
+        {
+            focus = 1.0 + (focus - 1.0) * (1.0 - 0.46 * shallow);
+        }
         bedRadiance *= 1.0 + params.surface.z * share * reach * (focus - 1.0);
     }
     float3 refracted =
@@ -463,6 +528,17 @@ float4 shadeWater<let kAir : bool, let kDetail : bool>(VertexOutput input,
         let forwardSun = pow(saturate(dot(toEye, push.light.xyz)), 3.0);
         let scatter = 0.18 * crest * tilt * forwardSun * params.caustic.z;
         refracted += float3(0.04, 0.53, 0.36) * direct * scatter;
+        if (params.opticalDetail.x > 0.0)
+        {
+            // A bounded, broader forward lobe on the sun-facing thin crest. Use the same
+            // cloud-shadowed light as the rest of the water and suppress it below the horizon.
+            let crestEdge = smoothstep(0.08, 0.72, input.world.y - params.surface.x);
+            let rim = smoothstep(0.015, 0.24, length(normal.xz));
+            let forward = pow(saturate(dot(toEye, push.light.xyz)), 1.7);
+            let daylight = smoothstep(0.0, 0.12, -push.light.y);
+            let transmitted = 0.31 * params.opticalDetail.x * crestEdge * rim * forward * daylight;
+            refracted += float3(0.045, 0.58, 0.40) * direct * transmitted;
+        }
     }
 
     // --- THE SURFACE: Schlick's Fresnel between the refracted column and the mirrored world.

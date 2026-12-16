@@ -63,13 +63,14 @@ struct WaterParams {
     f32 in_scatter[4] = {};
     f32 surface[4] = {};
     f32 caustic[4] = {};
+    f32 optical_detail[4] = {};
     f32 trains[kCausticTrains][4] = {};
     f32 phases[kCausticTrains] = {};
     // Per ripple: wavevector x/z, origin and time phase, dimensionless slope.
     f32 ripples[kVisualRippleTrains][4] = {};
 };
 
-static_assert(sizeof(WaterParams) == sizeof(f32) * 4 * (29 + kVisualRippleTrains),
+static_assert(sizeof(WaterParams) == sizeof(f32) * 4 * (30 + kVisualRippleTrains),
               "float4s, as the shader declares them");
 
 /// The levers of the look, as opposed to the physics — which is the body's `WaterOptics` and the
@@ -93,6 +94,8 @@ struct WaterLook {
     f32 detail = 0.0F;
     /// Artistic spread of the unresolved microfacet lobe for the opt-in planar reflection.
     f32 reflection_roughness = 0.28F;
+    /// Smooth compatible submerged samples and transmit backlight through thin crests.
+    bool shallow_optics = true;
 };
 
 /// What the frame is, for the water: its matrix, its size, the water's level and the clock.

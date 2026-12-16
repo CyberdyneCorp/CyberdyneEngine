@@ -2160,6 +2160,7 @@ Status Stage::declare_water(const World& world, cy::rendering::RenderGraph& grap
         model != nullptr ? select_caustic_trains(*model, Span<water::WaveTrain>(trains)) : 0;
     WaterLook look;
     look.detail = water_detail_;
+    look.shallow_optics = shallow_water_;
     const auto& authored = world.options().authored_ocean;
     const f32 wind = authored && !authored->weather_driven ? authored->params.wind_speed_mps
                                                            : world.state().wind_speed_mps;

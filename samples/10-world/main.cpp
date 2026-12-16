@@ -72,6 +72,8 @@ struct Options {
     bool water_detail = false;
     bool water_camera = false;
     bool no_water_trails = false;
+    bool water_shore_fixture = false;
+    bool no_shallow_optics = false;
     std::string still;
     std::string budget;
     /// Where the committed grade lives. M11.c task 3.3: a path rather than a constant, so a person
@@ -281,6 +283,8 @@ private:
             cursor.flag("--water-detail", out.water_detail) ||
             cursor.flag("--water-camera", out.water_camera) ||
             cursor.flag("--no-water-trails", out.no_water_trails) ||
+            cursor.flag("--water-shore-fixture", out.water_shore_fixture) ||
+            cursor.flag("--no-shallow-optics", out.no_shallow_optics) ||
             cursor.text("--ocean-world", out.ocean_world) ||
             cursor.flag("--ground-marker", out.ground_marker) ||
             cursor.flag("--no-aerial-perspective", out.no_aerial_perspective) ||
@@ -830,6 +834,7 @@ struct Band {
         return ok();
     }
     stage.set_water_shading(!options.no_water_shading);
+    stage.set_shallow_water(!options.no_shallow_optics);
     const auto& authored_ocean = world.options().authored_ocean;
     const f32 default_water_detail = options.water_detail ? 0.65F : 0.0F;
     stage.set_water_detail(authored_ocean ? authored_ocean->visual_ripples : default_water_detail);
@@ -973,6 +978,7 @@ int main(int argc, char** argv) {
         world_options.authored_ocean ? (world_options.authored_ocean->visual_ripples > 0.0F)
                                      : options.water_detail;
     world_options.low_water_camera = options.water_camera;
+    world_options.shore_water_fixture = options.water_shore_fixture;
     world_options.persistent_ocean_foam = !options.no_water_trails;
     world_options.seed = options.seed;
     world_options.region_edge = static_cast<i32>(options.regions);
