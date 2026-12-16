@@ -697,6 +697,8 @@ public:
             }
         }
         render_ = [command_ renderCommandEncoderWithDescriptor:pass];
+        // Metal System Trace uses the encoder label, not the command buffer debug group.
+        render_.label = debug_labels_.lastObject;
     }
 
     void end_rendering() noexcept override {
@@ -990,12 +992,20 @@ public:
 
     void begin_debug_label(const char* name) noexcept override {
         if (command_ != nil && name != nullptr) {
-            [command_ pushDebugGroup:[NSString stringWithUTF8String:name]];
+            NSString* label = [NSString stringWithUTF8String:name];
+            if (label != nil) {
+                if (debug_labels_ == nil) {
+                    debug_labels_ = [[NSMutableArray alloc] init];
+                }
+                [debug_labels_ addObject:label];
+                [command_ pushDebugGroup:label];
+            }
         }
     }
     void end_debug_label() noexcept override {
-        if (command_ != nil) {
+        if (command_ != nil && debug_labels_.count != 0) {
             [command_ popDebugGroup];
+            [debug_labels_ removeLastObject];
         }
     }
     void insert_debug_label(const char* name) noexcept override {
@@ -1111,6 +1121,7 @@ private:
     CommandBufferHandle handle_{};
     id<MTLCommandQueue> queue_ = nil;
     id<MTLCommandBuffer> command_ = nil;
+    NSMutableArray<NSString*>* debug_labels_ = nil;
     id<MTLRenderCommandEncoder> render_ = nil;
     id<MTLComputeCommandEncoder> compute_encoder_ = nil;
     id<MTLBlitCommandEncoder> blit_ = nil;

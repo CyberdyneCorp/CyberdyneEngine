@@ -497,3 +497,38 @@ What IS gated automatically is everything underneath it: `unit.environment`,
 `integration.water_*`, `unit.foliage`, `integration.foliage_*`, `unit.weather`,
 `integration.weather_*`, `unit.pcg`, `integration.pcg_*` and `unit.sky` each test one of the parts
 this artefact composes.
+
+### Measuring the two water pictures with Instruments (Metal)
+
+Use the Metal System Trace GPU timeline, not the application encoder table's
+CPU encoding duration, `stage_submit_ms`, or the whole command-buffer duration.
+The graph supplies the two native render encoder labels: `world water refraction`
+and `world water reflection`. Neither includes the final water surface draw.
+
+From the engine checkout, substitute the executable from your Metal build. Use
+fresh output paths for each run.
+
+```sh
+SAMPLE="$PWD/build/ocean/samples/10-world/cy_sample_world"
+OUT="$(mktemp -d)"
+xcrun xctrace record --template 'Metal System Trace' \
+  --output "$OUT/water.trace" --time-limit 25s --no-prompt --launch -- "$SAMPLE" \
+  --water-camera --water-detail --seconds 3 --fps 8 --width 1280 --height 720 \
+  --no-frame-files --frames "$OUT/frames"
+xcrun xctrace export --input "$OUT/water.trace" \
+  --xpath "/trace-toc/run[@number='1']/data/table[@schema='metal-gpu-intervals']" \
+  --output "$OUT/gpu.xml"
+python3 samples/10-world/metal_trace_water.py "$OUT/gpu.xml"
+```
+
+The script groups active Vertex and Fragment intervals by process, command
+buffer, encoder and pass name, then measures their union in milliseconds.
+That avoids double-counting overlapping stages or charging idle gaps to the
+pass. It includes startup encoders, fails if either pass cannot be attributed
+and does not infer a pass from its ordinal. For comparative performance runs,
+control warmup, scene, resolution and build, capture repeated runs and use
+the same selection of steady-state frames on both sides.
+
+This route is separate from the sample CSV's timestamp query columns, which
+may still be blank on Metal. Do not fill them from CPU timings or treat a zero
+timestamp as evidence of zero GPU cost.
