@@ -108,6 +108,35 @@ ci-free-disk:
         df -h /mnt
     fi
 
+# THE PACKAGE INDEX, WITHOUT THE IMAGE'S THIRD-PARTY SOURCES. Every package a workflow installs
+# comes from the Ubuntu archives. The hosted image also ships third-party apt sources, and one of
+# them broke every Linux job at once: run 49593903674 failed in `apt-get update` because
+# packages.microsoft.com answered 403 for the source the image lists, which apt reports as "no
+# longer signed". tools/ci/apt_sources.py names the files under /etc/apt/sources.list.d that point
+# only at hosts outside ubuntu.com; they are moved aside, never deleted, and the update runs with
+# its signature checks and its exit status untouched — so a failure of the Ubuntu archives still
+# fails the step. `tools/ci/check_workflows.py` refuses a bare `apt-get update` in a workflow, so
+# no step can bypass this. CI only, for the same reason as `ci-cross-install`.
+#
+# Refresh apt's index from the Ubuntu archives alone. Usage: just ci-apt-update
+ci-apt-update:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd "{{root}}"
+    if [ "${GITHUB_ACTIONS:-}" != "true" ]; then
+        echo "ci-apt-update: refusing outside a GitHub-hosted runner (GITHUB_ACTIONS is not 'true'): it edits the package sources" >&2
+        exit 2
+    fi
+    aside=/etc/apt/sources.list.d.third-party
+    third_party="$(python3 tools/ci/apt_sources.py /etc/apt/sources.list.d)"
+    while IFS= read -r source; do
+        [ -n "${source}" ] || continue
+        echo "==> set aside   ${source}"
+        sudo mkdir -p "${aside}"
+        sudo mv "${source}" "${aside}/"
+    done <<< "${third_party}"
+    sudo apt-get update
+
 # THE ARM64 LINUX CROSS TOOLCHAIN, on an x86-64 Ubuntu 24.04 runner: the GNU cross compiler, qemu
 # user-mode emulation for running what it builds, and the arm64 development libraries SDL3 builds
 # against, from Ubuntu's ports archive (the main archive serves amd64 only, so the existing sources
@@ -140,7 +169,7 @@ ci-cross-install target:
         'Architectures: arm64' 'Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg' \
         | sudo tee /etc/apt/sources.list.d/arm64.sources > /dev/null
     sudo dpkg --add-architecture arm64
-    sudo apt-get update
+    just ci-apt-update
     sudo apt-get install -y --no-install-recommends ninja-build g++-aarch64-linux-gnu \
         qemu-user-static libx11-dev:arm64 libxext-dev:arm64 libxrandr-dev:arm64 \
         libxcursor-dev:arm64 libxi-dev:arm64 libxfixes-dev:arm64 libxkbcommon-dev:arm64 \

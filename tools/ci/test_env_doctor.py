@@ -62,10 +62,14 @@ NINJA_HINT = {
 class Case:
     """One broken environment, and what the report must say about it."""
 
-    def __init__(self, name: str, *, remove=(), fake=None, status: int, expected=()) -> None:
+    def __init__(
+        self, name: str, *, remove=(), fake=None, failing=None, status: int, expected=()
+    ) -> None:
         self.name = name
         self.remove = remove
         self.fake = fake or {}
+        # Tools present on PATH whose every invocation prints the message to stderr and exits 1.
+        self.failing = failing or {}
         self.status = status
         self.expected = expected
 
@@ -75,7 +79,7 @@ def sandbox(directory: pathlib.Path, case: Case) -> pathlib.Path:
     binaries = directory / "bin"
     binaries.mkdir(parents=True)
     for tool in SANDBOX_TOOLS:
-        if tool in case.remove or tool in case.fake:
+        if tool in case.remove or tool in case.fake or tool in case.failing:
             continue
         real = shutil.which(tool)
         if real:
@@ -83,6 +87,10 @@ def sandbox(directory: pathlib.Path, case: Case) -> pathlib.Path:
     for tool, output in case.fake.items():
         script = binaries / tool
         script.write_text(f'#!/usr/bin/env bash\necho "{output}"\n', encoding="utf-8")
+        script.chmod(0o755)
+    for tool, message in case.failing.items():
+        script = binaries / tool
+        script.write_text(f'#!/usr/bin/env bash\necho "{message}" >&2\nexit 1\n', encoding="utf-8")
         script.chmod(0o755)
     return binaries
 
@@ -230,6 +238,32 @@ def cases() -> list[Case]:
             expected=(
                 r"^\s+advisory\s+swift\s+5\.10\s+swiftc 5\.10; deps/host-tools\.toml pins 6\.0\.3",
                 r"install it with: swiftly install 6\.0\.3",
+            ),
+        ),
+        # A compiler on PATH that cannot answer `--version`: the arm64 runner image ships a rustup
+        # shim with no toolchain for rust-toolchain.toml's pin. The doctor once died on it under
+        # `set -e`, after the clang lines and with no report line for rust at all.
+        Case(
+            "a rustc on PATH that cannot report its version is a report line, not a dead doctor",
+            failing={"rustc": "error: toolchain '1.95.0-aarch64-unknown-linux-gnu' is not installed"},
+            status=0,
+            expected=(
+                r"^\s+advisory\s+rust\s+-\s+rustc is on PATH but `rustc --version` failed: "
+                r"error: toolchain '1\.95\.0-aarch64-unknown-linux-gnu' is not installed",
+                r"install it with: rustup toolchain install 1\.95\.0",
+                r"^\s+\S+\s+swift\s",
+                r"env-doctor: the environment satisfies M0",
+            ),
+        ),
+        Case(
+            "a swiftc on PATH that cannot report its version is a report line, not a dead doctor",
+            failing={"swiftc": "swiftly: no toolchain selected"},
+            status=0,
+            expected=(
+                r"^\s+advisory\s+swift\s+-\s+swiftc is on PATH but `swiftc --version` failed: "
+                r"swiftly: no toolchain selected",
+                r"install it with: swiftly install 6\.0\.3",
+                r"env-doctor: the environment satisfies M0",
             ),
         ),
         Case(
