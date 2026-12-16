@@ -1283,6 +1283,13 @@ Status Stage::upload_cloud_volume(const World& world, const WorldVec3d& eye) noe
     if (device_->cloud_density.volume().is_null()) {
         cy::rendering::sky::CloudDensityDescription desc;
         desc.readback = true;  // A sample checks its output; game views need not map the brick.
+        if (world.options().cloud_showcase) {
+            desc.width = 193;
+            desc.height = 64;
+            desc.near_half_cells = 71;
+            desc.near_radius = 15'000.0F;
+            desc.anchor_to_world = true;
+        }
         if (Status made = device_->cloud_density.create(device, desc); !made) {
             return made;
         }
@@ -2530,6 +2537,12 @@ Status Stage::shoot(const World& world, const WorldVec3d& eye, const WorldVec3d&
     state.runs[0].push.eye[3] = world.options().gpu_clouds ? 2.0F : 1.0F;
     if (world.options().gpu_clouds) {
         write_vec3(state.runs[0].push.sun, lighting.clear_sun_colour, 0.0F);
+        if (world.options().cloud_showcase) {
+            const Vec3 zenith = device_->sky_view.sample({0.0F, 1.0F, 0.0F}) *
+                                sky_radiance_scale(lighting.exposure);
+            write_vec3(state.runs[0].push.ambient, zenith * 0.78F + lighting.ambient * 0.55F, 1.0F);
+            write_vec3(state.runs[0].push.sun, lighting.clear_sun_colour * 1.9F, 0.0F);
+        }
     }
 
     state.runs[1].first_index = 0;

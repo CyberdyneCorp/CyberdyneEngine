@@ -12,5 +12,6 @@
 - [x] Improve scattering, detail and directional sampling, and review same-scene examples on Metal.
 - [x] Expose the reusable engine pass and fragment shader, with a second device client independent of the demo.
 - [ ] Validate quantitative lighting agreement against the CPU reference.
+- [x] Record an opt-in 1080p bright cumulus camera move using anchored density and finer view/light integration.
 - [ ] Validate gust/drift coherence and temporal reconstruction without trailing edges.
 - [ ] Compare against Unreal with matched camera and lighting and record device timings.

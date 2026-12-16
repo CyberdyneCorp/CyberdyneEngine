@@ -88,6 +88,7 @@ CY_TEST_CASE("a game-owned cloud pass consumes authored weather without the demo
     desc.far_radius = 35'000.0F;
     desc.weather_edge_capacity = 8;
     desc.readback = true;
+    desc.anchor_to_world = true;
     auto invalid = desc;
     invalid.width = 32;
     CY_CHECK(!pass.create(*client.device, invalid).has_value());

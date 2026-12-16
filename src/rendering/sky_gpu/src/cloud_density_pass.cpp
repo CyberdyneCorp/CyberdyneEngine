@@ -284,8 +284,16 @@ Status CloudDensityPass::prepare(const CloudDensityFrame& frame) noexcept {
 
     // The first twelve words are also the output ABI consumed by worldFragment. The rest
     // is read only by buildCloudDensity; compute writes the whole density volume, not the CPU.
-    put(12, frame.eye.x);
-    put(13, frame.eye.z);
+    const f32 spacing = desc_.near_radius / static_cast<f32>(desc_.near_half_cells);
+    const auto anchor = [this, spacing](f32 position) noexcept {
+        return desc_.anchor_to_world ? std::round(position / spacing) * spacing : position;
+    };
+    const f32 center_x = anchor(frame.eye.x);
+    const f32 center_z = anchor(frame.eye.z);
+    put(10, center_x - frame.eye.x);
+    put(11, center_z - frame.eye.z);
+    put(12, center_x);
+    put(13, center_z);
     words[14] = static_cast<u32>(field.seed ^ (field.seed >> 32U));
     words[15] = frame.quality.octaves;
     words[16] = map_edge;
@@ -407,9 +415,9 @@ Expected<CloudDensityAgreement, Error> CloudDensityPass::compare(
         const u32 x = slot % desc_.width;
         const u32 y = (slot / desc_.width) % desc_.height;
         const u32 z = slot / (desc_.width * desc_.height);
-        const Vec3 p{frame.eye.x + density_lattice_axis(x, desc_),
+        const Vec3 p{std::bit_cast<f32>(parameters[12]) + density_lattice_axis(x, desc_),
                      bottom + static_cast<f32>(y) * dy,
-                     frame.eye.z + density_lattice_axis(z, desc_)};
+                     std::bit_cast<f32>(parameters[13]) + density_lattice_axis(z, desc_)};
         const f32 expected =
             cloud_density(field, p, frame.time_seconds, frame.quality.octaves).density;
         const f32 actual = std::bit_cast<f32>(words[kCloudHeader + slot]);

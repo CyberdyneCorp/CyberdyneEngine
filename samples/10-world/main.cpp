@@ -110,6 +110,7 @@ struct Options {
     bool no_cloud_shadows = false;
     bool reference_clouds = false;
     bool gpu_clouds = false;
+    bool cloud_showcase = false;
     /// Draw the water through the world's own lit path, as before water shading existed, instead
     /// of through `shaders/water.slang` with its reflection, refraction, foam and caustics. The
     /// before half of the committed before/after pair, and the frame a byte-identity check
@@ -275,6 +276,7 @@ private:
             cursor.flag("--no-cloud-shadows", out.no_cloud_shadows) ||
             cursor.flag("--reference-clouds", out.reference_clouds) ||
             cursor.flag("--gpu-clouds", out.gpu_clouds) ||
+            cursor.flag("--cloud-showcase", out.cloud_showcase) ||
             cursor.flag("--no-water-shading", out.no_water_shading) ||
             cursor.flag("--ground-marker", out.ground_marker) ||
             cursor.flag("--no-aerial-perspective", out.no_aerial_perspective) ||
@@ -935,6 +937,10 @@ int main(int argc, char** argv) {
         return 2;
     }
 
+    if (options.cloud_showcase && !options.gpu_clouds) {
+        std::fprintf(stderr, "--cloud-showcase needs --gpu-clouds\n");
+        return 2;
+    }
     if (options.gpu_clouds &&
         (options.reference_clouds || options.headless || options.frames.empty() ||
          options.budget_ms > 0.0F || options.no_aerial_perspective)) {
@@ -971,6 +977,10 @@ int main(int argc, char** argv) {
     world_options.cloud_shadows = !options.no_cloud_shadows && !options.headless;
     world_options.reference_clouds = options.reference_clouds;
     world_options.gpu_clouds = options.gpu_clouds;
+    world_options.cloud_showcase = options.cloud_showcase;
+    if (options.cloud_showcase) {
+        world_options.day_start = 0.39F;
+    }
     world_options.aerial_perspective = !options.no_aerial_perspective;
 
     World world(allocator, world_options);
@@ -1055,8 +1065,8 @@ int main(int argc, char** argv) {
     watch.begin();
 
     Take take(allocator);
-    std::printf("\n=== the take: %llu frames, one simulated day ===\n",
-                static_cast<unsigned long long>(frames));
+    std::printf("\n=== the take: %llu frames, %s ===\n", static_cast<unsigned long long>(frames),
+                options.cloud_showcase ? "real-time cumulus camera move" : "one simulated day");
     // Flushed so a reader on a pipe sees the take START, not only the whole run at exit:
     // quiet_host_test.py loads the host at exactly this line.
     std::fflush(stdout);

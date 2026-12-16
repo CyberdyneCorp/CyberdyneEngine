@@ -4,12 +4,14 @@
 
 module volumetric_cloud;
 
+import cy.noise;
+
 /// Indexed 32-bit words from the cloud-density provider. A descriptor, bindless lookup, or a
 /// synthetic fixture can implement this without the marcher knowing where the brick lives.
 ///
 /// Header: 0 width (zero means empty); 1 height; 2 first density word; 3 lower and 4 upper cloud
 /// altitude; 5 horizontal extent; 6 eye altitude; 7 planet radius; 8 fine horizontal extent;
-/// 9 fine cells per side. Extents and altitudes are float bit patterns in metres. Density words
+/// 9 fine cells per side; 10/11 eye-to-lattice horizontal offset. Extents and altitudes are float bit patterns in metres. Density words
 /// are float bit patterns in inverse metres, x-fastest, then vertical y, then world z.
 public interface ICyCloudBrickSource
 {
@@ -44,10 +46,12 @@ struct CloudBrick
     float planetRadius;
     float nearRadius;
     float nearCells;
+    float2 latticeOrigin;
 };
 
 float brickDensity<S : ICyCloudBrickSource>(S source, float3 point, CloudBrick brick)
 {
+    point.xz -= brick.latticeOrigin;
     if (abs(point.x) > brick.radius || abs(point.z) > brick.radius ||
         point.y < brick.bottom || point.y > brick.top)
         return 0.0;
@@ -103,9 +107,10 @@ float cloudPhase(float cosine, float anisotropy)
 /// direction and toSun are unit world directions. sunRadiance and ambientRadiance must already
 /// use the same exposure/radiance scale as clear. No graphics bindings or tone mapping are owned
 /// here: a game can supply its frame resources from any descriptor layout.
-public float3 cyMarchCloudBrick<S : ICyCloudBrickSource>(S source, float3 direction, float3 clear,
+public float3 cyMarchCloudBrickWithBudget<S : ICyCloudBrickSource>(S source, float3 direction, float3 clear,
                                                          float3 toSun, float3 sunRadiance,
-                                                         float3 ambientRadiance)
+                                                         float3 ambientRadiance, uint requestedSteps,
+                                                         float2 eyeHorizontal)
 {
     CloudBrick brick;
     brick.width = source.word(0u);
@@ -120,6 +125,7 @@ public float3 cyMarchCloudBrick<S : ICyCloudBrickSource>(S source, float3 direct
     brick.planetRadius = asfloat(source.word(7u));
     brick.nearRadius = asfloat(source.word(8u));
     brick.nearCells = float(source.word(9u));
+    brick.latticeOrigin = float2(asfloat(source.word(10u)), asfloat(source.word(11u)));
 
     let ground = cloudShell(0.0, brick.eyeAltitude, brick.planetRadius, direction.y);
     // Ground can occlude the back of the shell, not the cloud between an aircraft and the planet.
@@ -157,33 +163,61 @@ public float3 cyMarchCloudBrick<S : ICyCloudBrickSource>(S source, float3 direct
     let fineExit = brick.nearRadius / max(horizontal, 1e-5);
     let split = clamp(fineExit, nearDistance, farDistance);
     let skyBlendScale = 1.0 / brick.radius;
-    let nearCount = split >= farDistance ? 40u : (split <= nearDistance ? 0u : 26u);
+    let budget = clamp(requestedSteps, 40u, 112u);
+    // A small stable angular stagger prevents adjacent pixels marching in lockstep.
+    // Never seed by frame number: the same world ray may be revisited by a moving camera.
+    let firstSample = budget > 40u ? lerp(0.25, 0.75, valueNoise(direction * 1138.0 + 29.0)) : 0.5;
+    let nearCount = split >= farDistance ? budget
+                    : (split <= nearDistance ? 0u : (budget * 13u) / 20u);
     let nearStep = (split - nearDistance) / float(max(nearCount, 1u));
-    let farStep = (farDistance - split) / float(max(40u - nearCount, 1u));
+    let farStep = (farDistance - split) / float(max(budget - nearCount, 1u));
     let eyeRadius = brick.planetRadius + brick.eyeAltitude;
     float transmittance = 1.0;
     float3 scatter = 0.0;
-    for (uint i = 0u; i < 40u; ++i)
+    for (uint i = 0u; i < budget; ++i)
     {
         let near = i < nearCount;
         let step = near ? nearStep : farStep;
-        let distance = near ? nearDistance + (float(i) + 0.5) * step
-                            : split + (float(i - nearCount) + 0.5) * step;
+        let distance = near ? nearDistance + (float(i) + firstSample) * step
+                            : split + (float(i - nearCount) + firstSample) * step;
         float3 point = direction * distance;
         let squaredDelta = (2.0 * eyeRadius * direction.y + distance) * distance;
         point.y = brick.eyeAltitude +
                   squaredDelta / (sqrt(eyeRadius * eyeRadius + squaredDelta) + eyeRadius);
-        let density = brickDensity(source, point, brick)
+        float density = brickDensity(source, point, brick)
                       * (1.0 - smoothstep(0.74, 1.0, distance / brick.radius));
         if (density < 1e-6)
             continue;
+        // Render-only erosion for the high budget. The optical fringe uses world-space noise
+        // (not screen pixels or current lattice origin), so it travels with the visible volume
+        // rather than sliding with the camera. Leave the dense core and distant voxels alone.
+        if (budget > 40u && density < 0.012 && distance < 22000.0)
+        {
+            let detail = float3(point.x + eyeHorizontal.x, point.y, point.z + eyeHorizontal.y);
+            let roughness = 0.72 * valueNoise(detail / 165.0)
+                            + 0.28 * valueNoise(detail / 71.0 + 13.0);
+            let fringe = (1.0 - smoothstep(0.002, 0.012, density))
+                         * (1.0 - smoothstep(12000.0, 22000.0, distance));
+            density *= 1.0 - 0.76 * fringe * (1.0 - smoothstep(0.15, 0.78, roughness));
+        }
         // Two midpoint samples approximate optical depth over short and broad segments.
         // A broad, less-extinguished scattering term fills the core without flattening
         // the shadowed base. The density response is angle-independent; only direct light
         // receives the directional lobe.
-        let tau = brickDensity(source, point + toSun * 110.0, brick) * 220.0
-                  + brickDensity(source, point + toSun * longShadowMidpoint, brick)
-                        * longShadowWidth;
+        float tau;
+        if (budget > 40u)
+        {
+            let shortDensity = brickDensity(source, point + toSun * 55.0, brick)
+                             + brickDensity(source, point + toSun * 165.0, brick);
+            let farDensity = brickDensity(source, point + toSun * (220.0 + 0.25 * longShadowWidth), brick)
+                           + brickDensity(source, point + toSun * (220.0 + 0.75 * longShadowWidth), brick);
+            tau = shortDensity * 110.0 + farDensity * (0.5 * longShadowWidth);
+        }
+        else
+        {
+            tau = brickDensity(source, point + toSun * 110.0, brick) * 220.0
+                + brickDensity(source, point + toSun * longShadowMidpoint, brick) * longShadowWidth;
+        }
         let broad = exp(-0.24 * tau);
         let direct = 0.72 * phase * exp(-tau);
         let localFill = 0.30 * broad * (1.0 - 0.25 * exp(-220.0 * density));
@@ -197,4 +231,13 @@ public float3 cyMarchCloudBrick<S : ICyCloudBrickSource>(S source, float3 direct
             break;
     }
     return clear * transmittance + scatter;
+}
+
+/// The interactive profile retains the original 40 view steps and two light taps.
+public float3 cyMarchCloudBrick<S : ICyCloudBrickSource>(S source, float3 direction, float3 clear,
+                                                        float3 toSun, float3 sunRadiance,
+                                                        float3 ambientRadiance)
+{
+    return cyMarchCloudBrickWithBudget(source, direction, clear, toSun,
+                                     sunRadiance, ambientRadiance, 40u, float2(0.0));
 }

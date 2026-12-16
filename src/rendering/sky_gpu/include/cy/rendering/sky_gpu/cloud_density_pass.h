@@ -14,6 +14,7 @@ struct CloudDensityDescription {
     f32 near_radius = 20'000.0F;
     f32 far_radius = 60'000.0F;
     u32 weather_edge_capacity = 64;
+    bool anchor_to_world = false;  ///< Snap the fine lattice to world cells as the view moves.
     bool readback = false;  ///< Allocate optional diagnostic staging; the volume stays GPU-local.
 };
 

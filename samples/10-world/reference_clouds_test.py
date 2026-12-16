@@ -66,7 +66,13 @@ def main():
             raise SystemExit(gpu.stdout or "the GPU density pass did not verify occupied voxels")
         if not digests[0] or any(digest != digests[0] for digest in digests):
             raise SystemExit(f"cloud presentation changed the simulation digest: {digests}")
-    print("All three cloud paths drew; both experiments changed the image, not the simulation.")
+        showcase, showcase_dir = run(sample, root, "showcase", ["--gpu-clouds", "--cloud-showcase"])
+        moving_frames = sorted(showcase_dir.glob("frame_*.png"))
+        if (showcase.returncode != 0 or "real-time cumulus camera move" not in showcase.stdout
+                or "RHI validation errors: 0" not in showcase.stdout or len(moving_frames) != 8
+                or moving_frames[0].read_bytes() == moving_frames[-1].read_bytes()):
+            raise SystemExit(showcase.stdout or "the cloud showcase did not produce a moving take")
+    print("All three cloud paths drew, and the separate showcase produced a moving take.")
     return 0
 
 

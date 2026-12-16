@@ -252,9 +252,12 @@ float4 worldFragment(VertexOutput input) : SV_Target
     {
         let ray = normalize(input.world - push.eye.xyz);
         WorldCloudBrickSource clouds;
-        let clouded = cyMarchCloudBrick(clouds, ray, input.color, normalize(-push.light.xyz),
-                                       push.sun.rgb, push.ambient.rgb);
-        return float4(tonemap(clouded), 1.0);
+        let clouded = cyMarchCloudBrickWithBudget(clouds, ray, input.color,
+                                                  normalize(-push.light.xyz), push.sun.rgb,
+                                                  push.ambient.rgb,
+                                                  push.ambient.w > 0.5 ? 112u : 40u, push.eye.xz);
+        // The showcase sends linear sky to the frame resolve, not a second display curve.
+        return float4(push.ambient.w > 0.5 ? clouded : tonemap(clouded), 1.0);
     }
     if (push.eye.w > 0.5)
     {

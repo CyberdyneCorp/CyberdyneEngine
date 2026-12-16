@@ -1282,6 +1282,9 @@ Status World::configure_weather(BuildReport& report) noexcept {
 }
 
 f64 World::simulated_seconds_per_frame() const noexcept {
+    if (options_.cloud_showcase) {
+        return options_.take_fps > 0.0F ? 1.0 / static_cast<f64>(options_.take_fps) : 1.0;
+    }
     const f64 frames =
         static_cast<f64>(options_.seconds_per_day) * static_cast<f64>(options_.take_fps);
     return frames > 0.0 ? 86'400.0 / frames : 1.0;
@@ -1403,7 +1406,7 @@ Status World::configure_sky(BuildReport& report) noexcept {
     report.sky_directions_integrated = tables_.directions_integrated();
 
     celestial_model_ = sky::CelestialModel{};
-    celestial_model_.latitude_degrees = 52.0F;
+    celestial_model_.latitude_degrees = options_.cloud_showcase ? 18.0F : 52.0F;
     celestial_model_.axial_tilt_degrees = 23.44F;
 
     if (Status generated = sky::generate_stars(stars_, options_.seed ^ 0x57A'25EEDULL, 2000);
@@ -1415,7 +1418,9 @@ Status World::configure_sky(BuildReport& report) noexcept {
     // volume by another name, and `configure()` says so rather than allowing it. Forty cells of a
     // kilometre covers a world four hundred times this one's width, which is what a cloud deck
     // seen from the ground actually spans.
-    if (Status configured = cloud_map_.configure(40, 1'000.0F); !configured) {
+    if (Status configured = cloud_map_.configure(options_.cloud_showcase ? 64U : 40U,
+                                                 options_.cloud_showcase ? 1'500.0F : 1'000.0F);
+        !configured) {
         return configured;
     }
     if (Status generated = cloud_map_.generate(options_.seed ^ 0xC10'D5EULL, 0.45F, 0.3F);
@@ -1427,11 +1432,49 @@ Status World::configure_sky(BuildReport& report) noexcept {
     cloud_field_.map = &cloud_map_;
     cloud_field_.layers = cloud_layers_;
     cloud_field_.seed = options_.seed ^ 0xC10'D5EULL;
+    if (options_.cloud_showcase) {
+        // A game's artist can author just this weather map and layer, with no renderer changes.
+        // Two cloud families with independent vertical development, rather than a uniform deck.
+        for (i32 z = -32; z < 32; ++z) {
+            for (i32 x = -32; x < 32; ++x) {
+                const f32 px = (static_cast<f32>(x) + 0.5F) * 1.5F;
+                const f32 pz = (static_cast<f32>(z) + 0.5F) * 1.5F;
+                const auto cell = [px, pz](f32 cx, f32 cz, f32 sx, f32 sz) noexcept {
+                    const f32 dx = (px - cx) / sx;
+                    const f32 dz = (pz - cz) / sz;
+                    return std::exp(-0.5F * (dx * dx + dz * dz));
+                };
+                const f32 banks =
+                    std::max(cell(-4.9F, -13.0F, 2.3F, 3.3F), cell(5.6F, -16.2F, 2.7F, 3.6F));
+                const f32 coverage = 0.23F + 0.70F * banks;
+                if (Status written = cloud_map_.set(x, z, coverage, 0.88F, 0.83F); !written) {
+                    return written;
+                }
+            }
+        }
+        sky::CloudLayer towers;
+        towers.name = "sunlit cumulus";
+        towers.kind = sky::CloudLayerKind::Project;
+        towers.base_altitude = 850.0F;
+        towers.thickness = 4900.0F;
+        towers.coverage = 1.0F;
+        towers.type = 0.96F;
+        towers.density = 0.034F;
+        towers.base_scale = 3400.0F;
+        towers.detail_scale = 350.0F;
+        towers.erosion = 0.18F;
+        towers.wind = {8.0F, 0.0F, 2.0F};
+        cloud_layers_ = {};
+        if (Status layer = cloud_layers_.add(towers); !layer) {
+            return layer;
+        }
+        cloud_field_.layers = cloud_layers_;
+    }
 
     cloud_quality_ = sky::CloudQuality{};
     cloud_quality_.steps = options_.cloud_steps;
     cloud_quality_.light_steps = 4;
-    cloud_quality_.octaves = 3;
+    cloud_quality_.octaves = options_.cloud_showcase ? 4U : 3U;
     cloud_quality_.multiple_scattering = true;
 
     report.sky_tables_millis = now_millis() - began;
@@ -1557,9 +1600,11 @@ Status World::advance(FrameCosts& costs) noexcept {
     cloud_state.precipitation = drive.precipitation_mm_per_hour;
     cloud_state.temperature_celsius = drive.temperature_celsius;
     cloud_state.epoch = drive.epoch;
-    cloud_layers_ = sky::default_cloud_layers();
-    sky::drive_cloud_layers(cloud_state, cloud_layers_);
-    cloud_field_.layers = cloud_layers_;
+    if (!options_.cloud_showcase) {
+        cloud_layers_ = sky::default_cloud_layers();
+        sky::drive_cloud_layers(cloud_state, cloud_layers_);
+        cloud_field_.layers = cloud_layers_;
+    }
 
     sky::TimeOfDay time_of_day;
     time_of_day.seconds_per_day = options_.seconds_per_day;
@@ -2008,6 +2053,12 @@ void World::camera_at(u64 frame, u64 frames, WorldVec3d& eye, WorldVec3d& target
     // derived from the frame index alone, so two runs film the same shot.
     const f64 t = frames == 0 ? 0.0 : static_cast<f64>(frame) / static_cast<f64>(frames);
     const WorldVec3d middle = centre();
+    if (options_.cloud_showcase) {
+        const f64 altitude = static_cast<f64>(ground_height(middle.x, middle.z)) + 120.0;
+        eye = WorldVec3d{middle.x + (t - 0.5) * 165.0, altitude, middle.z + 70.0 - t * 130.0};
+        target = WorldVec3d{eye.x + (t - 0.5) * 340.0, eye.y + 278.0, eye.z - 1000.0};
+        return;
+    }
     const f64 extent = static_cast<f64>(extent_metres());
     const f64 angle = 0.9 + (t * 1.35);
     const f64 radius = extent * 0.60;

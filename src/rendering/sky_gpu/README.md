@@ -17,6 +17,11 @@ producer, sample executable, asset, or tone mapper is required by the device pas
    over your bound buffer. Call `cyMarchCloudBrick` with a unit view ray, clear sky in scene-linear
    light, unit vector toward the sun, and your directional and ambient radiance. The engine helper
    returns scene-linear RGB; the game owns exposure, tone mapping, depth and reflection policy.
+   A high-quality view may use `cyMarchCloudBrickWithBudget` with up to 112 steps, four shadow
+   taps and a stable horizontal camera origin for world-space fringe detail.
+
+Set `anchor_to_world` to align the near lattice to world cells as the camera moves.
+This reduces re-sampling drift, but is not a substitute for temporal cloud reconstruction.
 
 A build with no shader compiler uses the checked-in Metal and Vulkan kernels. Unsupported
 backends should stay on the game's existing fallback. Game views leave diagnostic `readback` off and the brick stays GPU-local. To compare a test

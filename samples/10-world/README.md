@@ -538,3 +538,22 @@ requires occupied samples for its seeded case, all three render paths and one si
 digest. The capture still needs aerial perspective and is incompatible with `--headless`,
 `--reference-clouds` and `--budget-ms`. Temporal cloud accumulation and a matched visual
 comparison against Unreal remain separate work.
+
+
+### Cumulus showcase
+
+Capture a camera move in real simulated seconds, with bright skies and a game-authored
+cumulus map rather than the demo's accelerated day cycle:
+
+```sh
+mkdir -p /tmp/cy-cumulus
+build/dev/samples/10-world/cy_sample_world --frames /tmp/cy-cumulus \
+    --regions 4 --seconds 2 --fps 24 --width 1920 --height 1080 --seed 20260913 \
+    --gpu-clouds --cloud-showcase
+```
+
+This optional presentation profile uses a finer world-anchored lattice, 112 integration
+steps and four shadow taps. It sends scene-linear sky radiance to the frame resolve and
+adds view-only world-space erosion for the fine fringe; ground shadows continue to
+read the shared density field. The small, fixed angular stagger reduces lockstep
+sampling, not temporal reprojection. This does not change the standard or interactive modes.
