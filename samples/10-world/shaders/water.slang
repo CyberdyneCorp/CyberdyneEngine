@@ -570,7 +570,12 @@ float4 shadeWater<let kAir : bool, let kDetail : bool>(VertexOutput input,
     if (kDetail)
     {
         let grazing = 1.0 - saturate(dot(normal, toEye));
-        let rippleOffset = (opticalNormal.xz - normal.xz) * 0.46;
+        // A grazing reflection stretches across several ripple facets. Use their
+        // band-limited slopes to break up silhouettes, leaving the bed and Fresnel alone.
+        let ripple = opticalNormal.xz - normal.xz;
+        // Limit the extra shift to 1/7 of the slope-one offset (12.4 px at 1080p).
+        let shift = ripple * (6.0 * params.caustic.w * grazing);
+        let rippleOffset = ripple * 0.46 + shift * rsqrt(1.0 + 49.0 * dot(shift, shift));
         // The horizontal projection row points right. Rotate both wave scales into the
         // camera's yaw frame so orbiting does not turn cross-view ripples into depth ripples.
         let right = normalize(push.row0.xz);
