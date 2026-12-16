@@ -24,6 +24,13 @@
                  executable.
   6. A CRASH     `--ship-crash` takes the packaged game down with SIGSEGV after its handler is
                  installed, and a report lands in the user's crash directory (POSIX hosts).
+  7. THE SWIFT RUNTIME TRAVELS WITH THE GAME, NOT THE ENGINE (`swift-scripting`'s "Swift is a
+                 consumer of the ABI"). For a game with a Swift module, the packaged engine
+                 executable links no Swift library, and every Swift library the module needs is in
+                 the archive beside it — or, for a module built with its runtime static, it needs
+                 none. On macOS the runtime is the operating system's ABI-stable one under
+                 /usr/lib/swift, and the archive carries any other. Act 3 already ran the game from
+                 a clean directory, so the module did load with what the archive carries.
 
 It reports through samples/harness/artefact.py, so a step it cannot evaluate here is not a pass.
 Exit 77 (CTest's skip) when this tree built none of the games.
@@ -147,6 +154,20 @@ def digests(text: str) -> list[tuple[str, str]]:
             for pair in DIGEST.findall(line)]
 
 
+def swift_libraries(binary: Path) -> list[str] | None:
+    """The Swift libraries `binary` loads, by the name its load commands record, or None when this
+    host has no reader for its format. ELF reads `readelf -d`'s NEEDED entries, Mach-O `otool -L`."""
+    if package.symbols.binary_format(binary) == "ELF" and shutil.which("readelf"):
+        listed = run(["readelf", "-d", binary], None, binary.parent, 60).stdout
+        needed = re.findall(r"\(NEEDED\)\s+Shared library: \[([^\]]+)\]", listed)
+    elif package.symbols.binary_format(binary) == "Mach-O" and shutil.which("otool"):
+        listed = run(["otool", "-L", binary], None, binary.parent, 60).stdout
+        needed = [line.split()[0] for line in listed.splitlines()[1:] if line.strip()]
+    else:
+        return None
+    return [name for name in needed if "libswift" in Path(name).name]
+
+
 class GameRun:
     """One game's acts, against one artefact."""
 
@@ -263,6 +284,33 @@ class GameRun:
         self.report.did(f"{self.game.name}: the settings file is written, and the game takes "
                         "every flag it becomes", ", ".join(keys))
 
+    def act_swift_runtime(self, root: Path) -> None:
+        name = f"{self.game.name}: the archive carries the Swift runtime and the engine links none"
+        if not self.game.swift:
+            return
+        executable = executable_of(root, self.game)
+        frameworks = root / "Contents" / "Frameworks" if root.suffix == ".app" else None
+        module = (frameworks or (root / "lib")) / package.MODULE
+        if not module.is_file():
+            module = root / "bin" / package.MODULE
+        engine, needed = swift_libraries(executable), swift_libraries(module)
+        if engine is None or needed is None:
+            self.report.not_evaluated(name, "no readelf or otool for this host's binary format")
+            return
+        expect(not engine, f"{self.game.name}: the packaged engine links Swift: {engine}")
+        beside = module.parent
+        missing = [library for library in needed
+                   if not library.startswith("/usr/lib/swift/")
+                   and not (beside / Path(library).name).is_file()]
+        expect(not missing, f"{self.game.name}: the module needs Swift libraries the archive does "
+               f"not carry: {missing}")
+        carried = sorted(path.name for path in beside.glob("libswift*"))
+        how = (f"carried beside the module: {', '.join(carried)}" if carried else
+               "the operating system's /usr/lib/swift" if needed else
+               "linked into the module (static runtime)")
+        self.report.did(name, f"{executable.name} links no Swift library; the module's runtime "
+                        f"is {how}")
+
     def act_listing(self, root: Path) -> None:
         installation, manifest = installation_root(root)
         text = (installation / manifest).read_text()
@@ -351,6 +399,7 @@ def act_game(game: package.Game, artefact_path: Path, build_dir: Path, report: R
         root = unpack(artefact_path, scratch / "unpacked")
         acts = GameRun(game, build_dir, artefact_path, report)
         acts.act_listing(root)
+        acts.act_swift_runtime(root)
         startup = acts.act_digests(root, scratch / "user", scratch)
         acts.act_drawn(root, scratch / "user", scratch)
         acts.act_played(root, scratch)

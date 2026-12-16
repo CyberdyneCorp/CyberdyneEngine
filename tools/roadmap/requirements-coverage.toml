@@ -7998,8 +7998,8 @@ note = "Several items have mechanisms: exact rational ticks with a catch-up cap,
 [[coverage]]
 row = "swift-scripting"
 requirement = "Swift is a consumer of the ABI, not a dependency of the core"
-evidence = "exempt:m11e"
-note = "The engine half is proven by the `swift-api` gate: `integration.swift_no_runtime` (bindings/swift/tools/check_no_swift_runtime.py) checks that the engine binaries link no Swift runtime. Missing: packaging does not bundle the Swift runtime with a game; tools/release/release.py copies the CyberdyneKit sources and nothing places runtime libraries beside a game module. Re-enter with a packaged Swift game whose archive carries the Swift runtime libraries and whose engine binaries still link none."
+evidence = "gate:build-and-test"
+note = "The gate's `just test-all` runs smoke.ship_games (tools/ship/test_ship_games.py) on the Linux x86-64 and macOS legs, which build the Swift games. For each Swift game the artefact `just package` wrote is unpacked into a clean directory and act 7 ('the archive carries the Swift runtime and the engine links none') reads the packaged engine executable's load commands (readelf NEEDED, otool -L) and requires no libswift* in them, and requires every Swift library the game module needs to be in the archive beside it (on macOS, or the operating system's ABI-stable /usr/lib/swift), or none for a module built with its runtime static; act 3 has already run the game from that clean directory with an environment holding only PATH and the user directory, to the build tree's digests, so the module loaded with what the archive carries. On Linux the rts, tps and fps archives carry libswiftCore.so and the rest beside the module (lib/, RUNPATH $ORIGIN) and the engine executables link none. Proven red by packaging without the runtime (openspec/changes/close-swift-scripting-lifetime-and-macros/evidence/falsification.txt, S5). The engine half in the build tree is integration.swift_no_runtime under gate:swift-api."
 
 [[coverage]]
 row = "swift-scripting"

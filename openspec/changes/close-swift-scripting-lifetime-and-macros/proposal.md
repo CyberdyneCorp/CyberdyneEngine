@@ -1,14 +1,16 @@
-# swift-scripting: diagnose non-representable exports, and catch a destroyed handle and an escaped view
+# swift-scripting: diagnose non-representable exports, catch a destroyed handle and an escaped view, and check a packaged game's Swift runtime
 
 ## Why
 
-Two of `swift-scripting`'s requirements were answered by an `exempt:m11e` that 1.0 cannot carry.
+Three of `swift-scripting`'s requirements were answered by an `exempt:m11e` that 1.0 cannot carry.
 `@Behaviour` refused an exported `let` but not an exported type the ABI cannot carry, so
 `@Export var target: Turret?` reached the type checker as an unsatisfied generic requirement on a
 property wrapper rather than as an explanation. And the lifetime rules had no case: nothing read a
 destroyed entity through a behaviour's handle, and `EscapeGuard` only logged a use of a chunk view
 after its iteration ended, still handing out the pointer, and did not notice a structural change in
-the middle of a system's run.
+the middle of a system's run. Packaging already placed a development module's Swift runtime beside
+it (issue #87), but nothing checked a packaged game: that the engine executable in the archive
+links no Swift library while the archive carries what the module needs.
 
 ## What changes
 
@@ -20,10 +22,14 @@ the middle of a system's run.
 - Tests: `BehaviourExportTypeTests` (MacroExpansionTests.swift), `LifetimeTests.swift`, and the
   engine half in `unit.abi` ("a destroyed entity's component is NOT_FOUND, and a borrow of it is
   stale").
+- smoke.ship_games act 7: for each Swift game's unpacked artefact, the engine executable's load
+  commands name no libswift*, and every Swift library the module needs is in the archive beside it
+  (or the operating system's /usr/lib/swift on macOS), or none for a static runtime.
 - docs/guides/swift.md: the exportable set includes `Fixed`; the new diagnostic; what an escaped
   view answers.
 - Coverage: "Declarative registration via macros" and "Memory and lifetime rules" answered by
-  `gate:swift-api`.
+  `gate:swift-api`; "Swift is a consumer of the ABI, not a dependency of the core" by
+  `gate:build-and-test` (smoke.ship_games under `just test-all`). docs/guides/shipping.md names the act.
 
 ## Impact
 
