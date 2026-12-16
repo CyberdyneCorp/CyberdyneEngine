@@ -188,6 +188,8 @@ public:
     /// dispatch. Refuses missing vertices and any channel outside the declared tolerance.
     [[nodiscard]] Status verify_terrain_agreement(const World& world, f32& worst_error,
                                                   u32& compared) const noexcept;
+    [[nodiscard]] Status verify_density_agreement(const World& world, const WorldVec3d& eye,
+                                                  f32& worst, u32& nonzero) const noexcept;
     [[nodiscard]] Status verify_cloud_agreement(const World& world, f32& worst_error,
                                                 u32& compared) const noexcept;
     [[nodiscard]] Status verify_foam_output(u32& active_cells) const noexcept;
@@ -255,6 +257,7 @@ private:
     /// Upload this frame's cloud shadow field and where it sits, or say "off" when the world
     /// produces none.
     [[nodiscard]] Status upload_cloud_shadow(const World& world) noexcept;
+    [[nodiscard]] Status create_cloud_density_pipeline() noexcept;
     [[nodiscard]] Status upload_cloud_volume(const World& world, const WorldVec3d& eye) noexcept;
     /// Pack this frame's decal table — the marker and the assembly's lists — into binding 3, or
     /// leave the empty table there when the marker is off.
@@ -272,6 +275,7 @@ private:
     [[nodiscard]] Status declare_water(const World& world, rendering::RenderGraph& graph,
                                        const Mat4& world_to_clip,
                                        Span<const rendering::ResourceId> vertex_inputs,
+                                       rendering::ResourceId cloud_volume,
                                        WaterFrame& out) noexcept;
     /// Build the assembled frame: the assembly, the pipeline layer and the image the resolve
     /// writes. M11.c task 3.1.

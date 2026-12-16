@@ -310,6 +310,16 @@ float2 cloudShell(float altitude, float eyeAltitude, float planetRadius, float v
     return float2(min(q, second), max(q, second));
 }
 
+/// Henyey-Greenstein without the common 1/(4*pi) factor: the two lobes share the demo's
+/// existing irradiance scale. Forward scattering lights the rim; a weaker back lobe keeps
+/// sunlit faces readable when the sun is behind the camera.
+float cloudPhase(float cosine, float anisotropy)
+{
+    let g2 = anisotropy * anisotropy;
+    let denominator = max(1.0 + g2 - 2.0 * anisotropy * cosine, 0.025);
+    return (1.0 - g2) / (denominator * sqrt(denominator));
+}
+
 float3 marchCloudBrick(float3 direction, float3 clear)
 {
     CloudBrick brick;
@@ -350,9 +360,14 @@ float3 marchCloudBrick(float3 direction, float3 clear)
         return clear;
 
     let sun = normalize(-push.light.xyz);
-    let phase = 0.46 / pow(max(1.25 - dot(direction, sun), 0.25), 1.5);
-    // Spend steps on both sides of the fine/coarse transition only if the ray sees both.
-    let split = clamp(brick.nearRadius, nearDistance, farDistance);
+    let sunCosine = dot(direction, sun);
+    let phase = 0.69 * cloudPhase(sunCosine, 0.48) +
+                0.21 * cloudPhase(sunCosine, -0.18);
+    // The fine region is a square in x/z, so a diagonal ray spends longer in it.
+    let horizontal = max(abs(direction.x), abs(direction.z));
+    let fineExit = brick.nearRadius / max(horizontal, 1e-5);
+    let split = clamp(fineExit, nearDistance, farDistance);
+    let skyBlendScale = 1.0 / brick.radius;
     let nearCount = split >= farDistance ? 40u : (split <= nearDistance ? 0u : 26u);
     let nearStep = (split - nearDistance) / float(max(nearCount, 1u));
     let farStep = (farDistance - split) / float(max(40u - nearCount, 1u));
@@ -373,14 +388,21 @@ float3 marchCloudBrick(float3 direction, float3 clear)
                       * (1.0 - smoothstep(0.74, 1.0, distance / brick.radius));
         if (density < 1e-6)
             continue;
-        let tau = brickDensity(point + sun * 160.0, brick) * 260.0
-                  + brickDensity(point + sun * 520.0, brick) * 460.0;
-        let light = exp(-tau) * 0.75 + exp(-0.28 * tau) * 0.25;
-        let source = push.ambient.rgb * 1.7 + push.sun.rgb * (phase * light);
-        let absorbed = 1.0 - exp(-density * step);
-        scatter += lerp(source, clear, smoothstep(0.26, 1.0, distance / brick.radius) * 0.86)
-                   * (transmittance * absorbed);
-        transmittance *= 1.0 - absorbed;
+        // Two midpoint samples approximate optical depth over short and broad segments.
+        // A broad, less-extinguished scattering term fills the core without flattening
+        // the shadowed base. The density response is angle-independent; only direct light
+        // receives the directional lobe.
+        let tau = brickDensity(point + sun * 110.0, brick) * 220.0
+                  + brickDensity(point + sun * 500.0, brick) * 560.0;
+        let broad = exp(-0.24 * tau);
+        let direct = 0.72 * phase * exp(-tau);
+        let localFill = 0.30 * broad * (1.0 - 0.25 * exp(-220.0 * density));
+        let source = push.ambient.rgb * (1.22 + 0.40 * broad)
+                     + push.sun.rgb * (direct + localFill);
+        let stepTransmission = exp(-density * step);
+        let aerialBlend = smoothstep(0.26, 1.0, distance * skyBlendScale) * 0.86;
+        scatter += lerp(source, clear, aerialBlend) * (transmittance * (1.0 - stepTransmission));
+        transmittance *= stepTransmission;
         if (transmittance < 0.005)
             break;
     }

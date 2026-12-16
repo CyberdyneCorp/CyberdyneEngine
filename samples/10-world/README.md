@@ -511,13 +511,15 @@ requires the same authoritative digest in both modes. The reference deliberately
 `--headless` and `--budget-ms` so it cannot count as a real-time GPU result.
 
 
+
 ### Per-pixel GPU experiment
 
-`--gpu-clouds` skips the old dome cloud compute pass and marches the shared field per
-sky fragment. The CPU still samples the current `CloudField` into an 81 × 40 × 81
-camera-local density brick. It uses the same weather, seed, layer winds and simulation time
-as the ground shadow; the GPU interpolates the brick, integrates transmittance, and
-estimates self-shadowing with two sun samples. The default GPU dome, CPU reference, and
+`--gpu-clouds` uses one compute dispatch to reconstruct the 129 × 56 × 129
+camera-local density volume, then marches the volume per sky fragment, including
+the sky in water reflections. The CPU uploads the weather map and layer parameters,
+not the voxels. It uses the same `CloudField` seed, coverage, advection and erosion as
+the CPU oracle and the ground shadow. The visual pass estimates self-shadowed directional
+scattering with two phase lobes and broad fill. The default dome, CPU reference and
 authoritative simulation are unchanged.
 
 ```sh
@@ -526,11 +528,11 @@ build/dev/samples/10-world/cy_sample_world --frames /tmp/cy-clouds/gpu \
     --regions 4 --seconds 2 --fps 4 --seed 20260913 --gpu-clouds
 ```
 
-The view marches a curved altitude shell up to 60 km from the camera, fading into the
-atmosphere at the edge. A two-rate horizontal grid allocates 26 of 40 intervals per side
-to the first 20 km; the distant region trades detail for coverage. The GPU divides up
-to 40 samples between the two regions, and stops at ground contact or near-opacity.
-The CPU bake and approximate lighting are still experimental, not a real-time quality
-preset. The mode needs aerial perspective and is incompatible with `--headless`,
-`--reference-clouds` and `--budget-ms`. Temporal reconstruction and marching the density
-directly on GPU are separate follow-ups.
+The view marches a curved altitude shell up to 60 km with a distance fade. The two-rate
+grid gives 44 of 64 intervals per side to the first 20 km (about 455 m per horizontal
+cell); the outer interval is coarser. The step budget follows the boundary along each ray.
+A warm-up oracle checks 8,192 GPU voxels against the CPU reconstruction. The smoke test
+requires occupied samples for its seeded case, all three render paths and one simulation
+digest. The capture still needs aerial perspective and is incompatible with `--headless`,
+`--reference-clouds` and `--budget-ms`. Temporal cloud accumulation and a matched visual
+comparison against Unreal remain separate work.

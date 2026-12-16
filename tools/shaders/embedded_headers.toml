@@ -510,6 +510,24 @@ run = [
      "kWorldEvolveFoamMsl={scratch}/evolveFoam.metal"],
 ]
 
+[[group]]
+name = "sample_world_cloud_density"
+headers = ["samples/10-world/shaders/cloud_density_spirv.h",
+           "samples/10-world/shaders/cloud_density_msl.h"]
+source = "samples/10-world/shaders/cloud_density.slang"
+compile = [
+    ["spirv", "compute", "buildCloudDensity", "cloud_density.spv"],
+    ["metal", "compute", "buildCloudDensity", "cloud_density.metal"],
+]
+run = [
+    ["{python}", "samples/10-world/shaders/embed_spirv.py",
+     "samples/10-world/shaders/cloud_density_spirv.h",
+     "kWorldCloudDensitySpirv={scratch}/cloud_density.spv"],
+    ["{python}", "samples/10-world/shaders/embed_msl.py",
+     "samples/10-world/shaders/cloud_density_msl.h",
+     "kWorldCloudDensityMsl={scratch}/cloud_density.metal"],
+]
+
 # The iOS kernel's Slang is the VFX compiler's output for the mobile effect, and the app refuses the
 # MSL at startup when that source's hash (shaders/mobile_vfx_kernel.h) differs. What this checks is
 # the other half: that the header embeds the committed .metal.

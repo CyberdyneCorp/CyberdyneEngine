@@ -60,6 +60,10 @@ def main():
                 (directory / f).read_bytes() == (base_dir / f).read_bytes() for f in frames
             ):
                 raise SystemExit(f"{path_name}: did not change any captured frame")
+        density = re.search(r"cloud density: GPU compute; CPU-oracle max error [0-9.]+,"
+                            r" ([1-9][0-9]*) occupied probes", gpu.stdout)
+        if density is None:
+            raise SystemExit(gpu.stdout or "the GPU density pass did not verify occupied voxels")
         if not digests[0] or any(digest != digests[0] for digest in digests):
             raise SystemExit(f"cloud presentation changed the simulation digest: {digests}")
     print("All three cloud paths drew; both experiments changed the image, not the simulation.")

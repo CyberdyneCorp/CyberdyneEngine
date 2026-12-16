@@ -8,6 +8,8 @@
 
 - [x] Add an opt-in per-pixel GPU march driven by a bounded density brick from the same CloudField as the shadow field.
 - [x] Extend coverage to a curved altitude shell with a two-rate density grid and compare on Metal.
-- [ ] Move density generation to the GPU and validate lighting against the CPU reference.
+- [x] Generate density on GPU and verify occupied voxels against the CPU field.
+- [x] Improve scattering, detail and directional sampling, and review same-scene examples on Metal.
+- [ ] Validate quantitative lighting agreement against the CPU reference.
 - [ ] Validate gust/drift coherence and temporal reconstruction without trailing edges.
 - [ ] Compare against Unreal with matched camera and lighting and record device timings.

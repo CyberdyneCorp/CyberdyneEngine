@@ -871,7 +871,18 @@ struct Band {
     std::printf("  terrain agreement: %u vertices, worst channel error %.8f\n",
                 terrain_values_compared, static_cast<double>(worst_terrain_error));
     if (options.gpu_clouds) {
+        f32 worst_density_error = 0.0F;
+        u32 occupied_probes = 0;
+        if (Status agreed =
+                stage.verify_density_agreement(world, eye, worst_density_error, occupied_probes);
+            !agreed) {
+            std::fprintf(stderr, "GPU density error %.9f across %u occupied probes\n",
+                         static_cast<double>(worst_density_error), occupied_probes);
+            return agreed;
+        }
         std::printf("  cloud path: shared-field GPU per-pixel march\n");
+        std::printf("  cloud density: GPU compute; CPU-oracle max error %.9f, %u occupied probes\n",
+                    static_cast<double>(worst_density_error), occupied_probes);
     } else {
         std::printf("  cloud path: %s; agreement: %u vertices, worst channel error %.8f\n",
                     options.reference_clouds ? "shared-field CPU reference" : "GPU dome",
