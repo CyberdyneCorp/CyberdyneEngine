@@ -830,7 +830,7 @@ struct Band {
     stage.set_water_shading(!options.no_water_shading);
     const auto& authored_ocean = world.options().authored_ocean;
     stage.set_water_detail(authored_ocean ? authored_ocean->visual_ripples
-                                           : (options.water_detail ? 0.65F : 0.0F));
+                                          : (options.water_detail ? 0.65F : 0.0F));
     stage.set_ground_marker(options.ground_marker);
     stage.set_fog(options.fog);
     // The plant proxies are written on the world's workers; the streams hold the same bits
@@ -967,9 +967,9 @@ int main(int argc, char** argv) {
             world_options.sea_level = (*authored)->params.sea_level;
         }
     }
-    world_options.detailed_water_geometry = world_options.authored_ocean
-                                                ? (world_options.authored_ocean->visual_ripples > 0.0F)
-                                                : options.water_detail;
+    world_options.detailed_water_geometry =
+        world_options.authored_ocean ? (world_options.authored_ocean->visual_ripples > 0.0F)
+                                     : options.water_detail;
     world_options.low_water_camera = options.water_camera;
     world_options.seed = options.seed;
     world_options.region_edge = static_cast<i32>(options.regions);

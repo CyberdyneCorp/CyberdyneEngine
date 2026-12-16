@@ -68,10 +68,10 @@
 #include <cy/terrain/system.h>
 #include <cy/terrain/tile.h>
 #include <cy/water/ocean.h>
+#include <cy/water/ocean_authoring.h>
 #include <cy/water/system.h>
 #include <cy/weather/climate.h>
 #include <cy/weather/system.h>
-#include <cy/water/ocean_authoring.h>
 #include <cy/world/cell.h>
 
 namespace cy::sample::world {
