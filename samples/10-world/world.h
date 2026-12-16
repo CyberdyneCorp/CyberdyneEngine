@@ -98,6 +98,7 @@ struct WorldOptions {
     bool shore_water_fixture = false;
     bool coastal_swash = false;
     bool coastal_spray = false;
+    f32 daylight_take_seconds = 0.0F;
     bool breaker_variation = false;
     /// Seconds of wall time one simulated day takes. The whole cycle is filmed, so this is the
     /// take's own length.

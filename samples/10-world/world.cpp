@@ -1575,7 +1575,10 @@ Status World::advance(FrameCosts& costs) noexcept {
     // sky is composed from, so it is resolved before anything reads it rather than passed into four
     // calls that could each be given a different one.
     WorldVec3d target;
-    camera_at(tick_, frames_per_day(), camera_focus_, target);
+    const u64 camera_frames = options_.daylight_take_seconds > 0.0F
+                                  ? static_cast<u64>(options_.daylight_take_seconds * options_.take_fps)
+                                  : frames_per_day();
+    camera_at(tick_, camera_frames, camera_focus_, target);
 
     // --- WEATHER FIRST, because everything below reads what it publishes.
     f64 mark = now_millis();
@@ -1752,7 +1755,9 @@ Status World::shade_sky(bool shade_visual_dome) noexcept {
     const Vec3 lit_mean = lighting.mean_sky_radiance;
     const f32 luminance = (lit_mean.x * 0.2126F) + (lit_mean.y * 0.7152F) + (lit_mean.z * 0.0722F);
     state_.mean_sky_nits = luminance;
-    lighting_.exposure = luminance > kExposureFloor ? luminance : kExposureFloor;
+    lighting_.exposure = options_.daylight_take_seconds > 0.0F
+                             ? 1780.0F
+                             : std::max(luminance, kExposureFloor);
 
     // THE THREE DIVISORS ARE ONE EXPOSURE AND TWO RATIOS, and the ratios are physical rather than
     // chosen. The sky's irradiance on a flat surface is pi times its mean radiance, so a sun of
@@ -2102,6 +2107,11 @@ void World::camera_at(u64 frame, u64 frames, WorldVec3d& eye, WorldVec3d& target
     eye.y = static_cast<f64>(floor) + 120.0 + (std::sin(t * std::numbers::pi) * 90.0);
     target =
         WorldVec3d{middle.x, static_cast<f64>(ground_height(middle.x, middle.z)) + 30.0, middle.z};
+    if (options_.daylight_take_seconds > 0.0F) {
+        eye = WorldVec3d{middle.x - 3.2, options_.sea_level + 1.65, middle.z - 9.0 + 5.0 * t};
+        target = WorldVec3d{middle.x + 0.4, options_.sea_level - 0.15, eye.z + 6.0};
+        return;
+    }
     if (options_.shore_water_fixture) {
         // A matched inspection shot looking down through the same real, sloping bed on both sides
         // of the optics toggle. A slow, small dolly keeps the sandbar and waterline in view.

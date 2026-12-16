@@ -75,6 +75,7 @@ struct Options {
     bool water_shore_fixture = false;
     bool coastal_swash = false;
     bool coastal_spray = false;
+    bool shore_daylight = false;
     bool breaker_variation = false;
     bool no_shallow_optics = false;
     std::string still;
@@ -288,6 +289,7 @@ private:
             cursor.flag("--no-water-trails", out.no_water_trails) ||
             cursor.flag("--water-shore-fixture", out.water_shore_fixture) ||
             cursor.flag("--water-coastal-swash", out.coastal_swash) ||
+            cursor.flag("--water-shore-daylight", out.shore_daylight) ||
             cursor.flag("--water-breaker-variation", out.breaker_variation) ||
             cursor.flag("--water-coastal-spray", out.coastal_spray) ||
             cursor.flag("--no-shallow-optics", out.no_shallow_optics) ||
@@ -993,6 +995,11 @@ int main(int argc, char** argv) {
     world_options.region_edge = static_cast<i32>(options.regions);
     world_options.foliage_edge = static_cast<i32>(options.regions);
     world_options.seconds_per_day = options.seconds;
+    if (options.shore_daylight && options.water_shore_fixture) {
+        world_options.daylight_take_seconds = options.seconds;
+        world_options.seconds_per_day = 86400.0F;
+        world_options.day_start = 0.5F;
+    }
     world_options.take_fps = static_cast<f32>(options.fps);
     // Presentation, not simulation: a headless run draws nothing that could be shadowed.
     world_options.cloud_shadows = !options.no_cloud_shadows && !options.headless;
