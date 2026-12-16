@@ -34,3 +34,14 @@ of any sample descriptor layout or output tone mapping.
 - **WHEN** a consumer outside the sample gives the pass its own weather map, layer and camera
 - **THEN** the GPU output SHALL agree with the sampled CPU field
 - **AND** clearing the field SHALL publish an empty volume for the next frame
+
+
+### Requirement: Scene-authored clouds in the editor
+A designer SHALL be able to create or select a single global CloudVolume from the editor,
+choose a coverage preset and save the volumetric-cloud settings with the world. A supported
+hosted viewport SHALL draw the configured sky behind existing opaque geometry.
+
+#### Scenario: Saved coverage changes the viewport
+- **WHEN** a designer chooses clear sky and then an overcast preset on the same scene volume
+- **THEN** reopening the world SHALL retain the selected preset without creating a duplicate volume
+- **AND** the hosted viewport SHALL produce a different sky without replacing the foreground

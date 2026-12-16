@@ -10,6 +10,29 @@ Arrives at M5.
 
 ---
 
+
+## Volumetric Clouds in a world
+
+In the Hierarchy, open **Create → Volumetric Clouds** and pick **Clear Sky**,
+**Few Clouds**, **Partly Cloudy**, or **Overcast**. **Create or Select** opens the
+existing actor without resetting it. A world has one global cloud volume; choosing a
+preset reuses it and returns to the preset coverage.
+
+The normal generated Inspector exposes `enabled`, `cover`, `override_coverage`,
+`coverage` (0 to 1), `quality` (`performance`, `balanced`, `cinematic`), and
+`self_shadow` (`neutral`, `soft`, `defined`). Turn on `override_coverage` to
+use the number instead of the preset default. Save the world to store the actor and
+its fields. Preset changes use the editor's existing undo transaction.
+
+When the hosted runtime is connected on Metal or Vulkan, its authored view uses the
+engine's CyberSky GPU density and volumetric marcher. The sky pass draws only where
+opaque geometry left the depth buffer clear. Disabling the actor or opening a world
+without it retains the original viewport. The viewport's clear sky is currently a
+preview gradient, and **projected cloud shadows on terrain are not yet bound here**.
+A custom game renderer can consume the same saved settings and the
+[reusable cloud API](../src/rendering/sky_gpu/README.md); the editor does not silently
+replace other renderers.
+
 ## The three decisions everything else follows from
 
 **The editor reaches the engine only through the SDK, over the C ABI.** Never by linking an engine

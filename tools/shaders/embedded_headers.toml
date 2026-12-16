@@ -528,6 +528,32 @@ run = [
      "src/rendering/sky_gpu/src/cloud_density_msl.h"],
 ]
 
+[[group]]
+name = "editor_cloud_viewport"
+headers = ["samples/05b-editor-window/runtime/shaders/cloud_vertex_spirv.h", "samples/05b-editor-window/runtime/shaders/cloud_vertex_msl.h", "samples/05b-editor-window/runtime/shaders/cloud_fragment_spirv.h", "samples/05b-editor-window/runtime/shaders/cloud_fragment_msl.h"]
+source = "samples/05b-editor-window/runtime/shaders/cloud_viewport.slang"
+include = ["src/rendering/shaders"]
+compile = [
+    ["spirv", "vertex", "cloudViewportVertex", "cloud_viewport_vertex.spv"],
+    ["metal", "vertex", "cloudViewportVertex", "cloud_viewport_vertex.metal"],
+    ["spirv", "fragment", "cloudViewportFragment", "cloud_viewport_fragment.spv"],
+    ["metal", "fragment", "cloudViewportFragment", "cloud_viewport_fragment.metal"],
+]
+run = [
+    ["{python}", "tools/shaders/embed_compute.py", "spirv", "cy::sample::editor_window",
+     "kCloudViewportVertexSpirv", "{scratch}/cloud_viewport_vertex.spv",
+     "samples/05b-editor-window/runtime/shaders/cloud_vertex_spirv.h"],
+    ["{python}", "tools/shaders/embed_compute.py", "metal", "cy::sample::editor_window",
+     "kCloudViewportVertexMsl", "{scratch}/cloud_viewport_vertex.metal",
+     "samples/05b-editor-window/runtime/shaders/cloud_vertex_msl.h"],
+    ["{python}", "tools/shaders/embed_compute.py", "spirv", "cy::sample::editor_window",
+     "kCloudViewportFragmentSpirv", "{scratch}/cloud_viewport_fragment.spv",
+     "samples/05b-editor-window/runtime/shaders/cloud_fragment_spirv.h"],
+    ["{python}", "tools/shaders/embed_compute.py", "metal", "cy::sample::editor_window",
+     "kCloudViewportFragmentMsl", "{scratch}/cloud_viewport_fragment.metal",
+     "samples/05b-editor-window/runtime/shaders/cloud_fragment_msl.h"],
+]
+
 # The iOS kernel's Slang is the VFX compiler's output for the mobile effect, and the app refuses the
 # MSL at startup when that source's hash (shaders/mobile_vfx_kernel.h) differs. What this checks is
 # the other half: that the header embeds the committed .metal.
