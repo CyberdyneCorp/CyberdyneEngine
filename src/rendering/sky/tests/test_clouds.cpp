@@ -14,8 +14,10 @@
 #include <cy/rendering/sky/clouds.h>
 #include <cy/rendering/sky/composition.h>
 #include <cy/rendering/sky/diagnostics.h>
+#include <cy/rendering/sky/horizon_filter.h>
 #include <cy/rendering/sky/profile.h>
 
+#include <array>
 #include <cmath>
 #include <cstring>
 
@@ -40,6 +42,35 @@ using namespace cy::rendering::sky;
 }
 
 }  // namespace
+
+CY_TEST_CASE("authored cloud coverage moves from open sky to a shallow overcast layer") {
+    const auto clear = cloud_cover_recipe(CloudCoverPreset::Clear);
+    const auto few = cloud_cover_recipe(CloudCoverPreset::Few);
+    const auto broken = cloud_cover_recipe(CloudCoverPreset::Broken);
+    const auto overcast = cloud_cover_recipe(CloudCoverPreset::Overcast);
+    CY_CHECK_EQ(clear.layers.count, 0U);
+    CY_CHECK(few.map_coverage < broken.map_coverage);
+    CY_CHECK(broken.map_coverage < overcast.map_coverage);
+    CY_CHECK_EQ(overcast.layers.count, 1U);
+    CY_CHECK(overcast.layers.layers[0].type < broken.layers.layers[0].type);
+}
+
+CY_TEST_CASE("weather upload preserves the map's three stored quantized channels") {
+    CloudWeatherMap map;
+    u32 words[4]{};
+    CY_CHECK(!map.pack_cells(cy::Span<u32>(words)).has_value());
+    CY_REQUIRE(map.configure(2, 1'200.0F).has_value());
+    CY_REQUIRE(map.set(0, 0, 1.0F, 0.5F, 0.0F).has_value());
+    CY_REQUIRE(map.set(1, 0, 0.0F, 1.0F, 0.5F).has_value());
+    CY_REQUIRE(map.set(0, 1, 0.5F, 0.0F, 1.0F).has_value());
+    CY_REQUIRE(map.set(1, 1, 1.0F, 1.0F, 1.0F).has_value());
+    CY_CHECK(!map.pack_cells(cy::Span<u32>(words, 3)).has_value());
+    CY_REQUIRE(map.pack_cells(cy::Span<u32>(words)).has_value());
+    CY_CHECK_EQ(words[0], 0x0080FFU);
+    CY_CHECK_EQ(words[1], 0x80FF00U);
+    CY_CHECK_EQ(words[2], 0xFF0080U);
+    CY_CHECK_EQ(words[3], 0xFFFFFFU);
+}
 
 CY_TEST_CASE("clouds: a weather map fine enough to be a volume is refused") {
     CloudWeatherMap map;
@@ -481,4 +512,32 @@ CY_TEST_CASE("clouds: the reconstruction is a pure function of seed, position an
     // a small number.
     CY_CHECK_EQ(cloud_density(field, Vec3{1234.0F, 40000.0F, 5678.0F}, 12.5, 3).density, 0.0F);
     CY_CHECK_EQ(cloud_density(field, Vec3{1234.0F, 10.0F, 5678.0F}, 12.5, 3).density, 0.0F);
+}
+
+CY_TEST_CASE("horizon filtering preserves neighbouring columns and stabilises low cameras") {
+    constexpr f32 heights[] = {0.15F, 0.05F, 0.0F, -0.05F, -0.15F};
+    const auto elevation = [&](cy::usize i) { return heights[i / 2]; };
+    const auto run = [&](f32 altitude, f32 scale) {
+        std::array<Vec3, 10> sky{};
+        for (cy::usize i = 0; i < 3; ++i) {
+            sky[2 * i] = Vec3{scale, scale, scale};
+        }
+        filter_sky_horizon(sky, 2, elevation, 6'360'000.0F, altitude);
+        return sky;
+    };
+    const auto low = run(1.0F, 1.0F);
+    const auto raised = run(2.0F, 1.0F);
+    const auto bright = run(1.0F, 4.0F);
+    CY_CHECK_EQ(low[0].y, 1.0F);
+    CY_CHECK_EQ(low[8].y, 0.0F);
+    CY_CHECK(low[4].y < 1.0F);
+    CY_CHECK(low[6].y > 0.0F);
+    CY_CHECK(low[4].y > low[6].y);
+    for (cy::usize i = 0; i < low.size(); ++i) {
+        CY_CHECK_EQ(low[i].y, raised[i].y);
+        CY_CHECK_EQ(4.0F * low[i].y, bright[i].y);
+        if (i % 2 != 0) {
+            CY_CHECK_EQ(low[i].y, 0.0F);
+        }
+    }
 }

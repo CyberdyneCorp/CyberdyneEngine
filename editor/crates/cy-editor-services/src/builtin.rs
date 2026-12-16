@@ -851,6 +851,8 @@ mod tests {
         let ui_layout = 10 + 3;
         // Any component by its schema name: add, remove and set a field, in `crate::components`.
         let components = 3;
+        // CloudVolume adds one undoable create/select command in `crate::scene_actors`.
+        let clouds = 1;
         assert_eq!(
             registry.len(),
             earlier
@@ -863,6 +865,7 @@ mod tests {
                 + illumination
                 + ui_layout
                 + components
+                + clouds
         );
         for metadata in registry.all() {
             metadata.validate().unwrap();

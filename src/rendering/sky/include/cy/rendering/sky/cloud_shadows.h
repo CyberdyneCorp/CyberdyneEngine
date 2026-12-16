@@ -94,6 +94,12 @@ inline constexpr f32 kMinimumSunElevation = 0.02F;
 /// Resolution and update rate: "Cloud shadow resolution and update rate SHALL be budget levers."
 /// Both are here, in one struct, so that the arbiter moves one object rather than reaching into the
 /// field's declaration.
+enum class CloudGroundShadowStyle : u8 { Neutral, Soft, Defined };
+
+/// Artist-facing contrast curve applied to direct-light transmission, not ambient light.
+[[nodiscard]] f32 shape_cloud_ground_shadow(f32 transmission,
+                                            CloudGroundShadowStyle style) noexcept;
+
 struct CloudShadowQuality {
     /// Metres per cell at the regional level — the one a surface actually samples.
     f32 regional_cell_metres = 128.0F;
@@ -108,6 +114,7 @@ struct CloudShadowQuality {
     /// Steps of the shadow ray through the cloud deck. The cheapest lever and the first one a
     /// budget takes.
     u32 steps = 12;
+    CloudGroundShadowStyle style = CloudGroundShadowStyle::Neutral;
 };
 
 /// Build the declaration, or refuse a quality that is asking for a shadow map.

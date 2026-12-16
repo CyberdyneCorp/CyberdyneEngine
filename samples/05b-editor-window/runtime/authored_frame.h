@@ -185,6 +185,7 @@ private:
     struct Skinned;
     struct Readback;
     struct MaterialVariant;
+    struct CloudPreview;
 
     [[nodiscard]] Status resolve_meshes(const scene::serialization::World& world) noexcept;
     [[nodiscard]] Status load_mesh(const std::string& reference) noexcept;
@@ -213,7 +214,8 @@ private:
     [[nodiscard]] Status replace_skinned_mesh(const SkinnedPreview& preview) noexcept;
     [[nodiscard]] Status append_skinned_preview(Vec3 eye) noexcept;
     [[nodiscard]] const Mesh* skinned_mesh() const noexcept;
-    [[nodiscard]] Status capture(u32 slot, const first_light::Camera& camera, bool editor_lighting,
+    [[nodiscard]] Status capture(u32 slot, const scene::serialization::World& world,
+                                 const first_light::Camera& camera, bool editor_lighting,
                                  std::optional<f32> time_seconds) noexcept;
     void record_motion_capture(Readback& motion) noexcept;
     [[nodiscard]] Status copy_motion_readback(const Readback& motion) noexcept;
@@ -256,6 +258,7 @@ private:
     u64 previous_shading_signature_ = 0;
     Vec3 previous_eye_;
 
+    std::unique_ptr<CloudPreview> cloud_preview_;
     rendering::assembly::FrameAssembly assembly_;
     rendering::SpatialIndex index_;
     rendering::RenderGraph graph_;

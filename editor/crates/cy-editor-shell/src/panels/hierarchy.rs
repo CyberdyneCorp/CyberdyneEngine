@@ -265,6 +265,23 @@ fn show_create_menu(panels: &mut Panels<'_>, ui: &mut egui::Ui) {
                 ui.close();
             }
         }
+        ui.menu_button("Volumetric Clouds", |ui| {
+            for (label, cover) in [
+                ("Create or Select", ""),
+                ("Clear Sky", "clear"),
+                ("Few Clouds", "few"),
+                ("Partly Cloudy", "broken"),
+                ("Overcast", "overcast"),
+            ] {
+                if ui.button(label).clicked() {
+                    panels.intents.push(Intent::Invoke(
+                        "scene.create-clouds".into(),
+                        Arguments::new().with("cover", Value::Text(cover.into())),
+                    ));
+                    ui.close();
+                }
+            }
+        });
         if ui.button("Camera").clicked() {
             let camera = &panels.editor.viewports.focused().state.camera;
             panels.intents.push(Intent::Invoke(

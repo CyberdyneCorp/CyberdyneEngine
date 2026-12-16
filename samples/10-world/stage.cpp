@@ -16,7 +16,9 @@
 #include <cy/rendering/pipeline/frame_bindings.h>
 #include <cy/rendering/pipeline/frame_pipelines.h>
 #include <cy/rendering/pipeline/frame_recorder.h>
+#include <cy/rendering/sky/horizon_filter.h>
 #include <cy/rendering/sky/tables.h>
+#include <cy/rendering/sky_gpu/cloud_density_pass.h>
 #include <cy/rendering/upscale/upscale_pass.h>
 #include <cy/water/shading.h>
 
@@ -43,6 +45,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <iterator>
 #include <new>
 #include <utility>
 
@@ -185,7 +188,9 @@ enum GpuMark : u32 {
     kMarkWaterBegin = 1,
     kMarkWaterEnd = 2,
     kMarkFrameEnd = 3,
-    kMarkCount = 4,
+    kMarkDensityBegin = 4,
+    kMarkDensityEnd = 5,
+    kMarkCount = 6,
     kNoMark = 0xFFFFFFFFU,
 };
 
@@ -322,6 +327,7 @@ struct DrawState {
     rhi::GraphicsPipelineHandle pipeline;
     rhi::PipelineLayoutHandle layout;
     rhi::DescriptorSetHandle cloud_shadow;
+    rhi::DescriptorSetHandle cloud_volume;
     rhi::BufferHandle static_vertices;
     rhi::BufferHandle static_colours;
     rhi::BufferHandle static_indices;
@@ -352,7 +358,8 @@ struct DrawState {
 };
 
 /// Bind the pipeline a run is drawn with, and the sets that pipeline reads.
-void bind_run_pipeline(const PassContext& context, const DrawState& state, bool water) noexcept {
+void bind_run_pipeline(const PassContext& context, const DrawState& state, bool water,
+                       bool volume) noexcept {
     if (water) {
         const rhi::DescriptorSetHandle sets[2] = {state.cloud_shadow, state.water->set()};
         context.commands->bind_graphics_pipeline(state.water->pipeline());
@@ -361,8 +368,9 @@ void bind_run_pipeline(const PassContext& context, const DrawState& state, bool 
         return;
     }
     context.commands->bind_graphics_pipeline(state.pipeline);
-    context.commands->bind_descriptor_sets(
-        state.layout, 0, Span<const rhi::DescriptorSetHandle>(&state.cloud_shadow, 1));
+    const rhi::DescriptorSetHandle set = volume ? state.cloud_volume : state.cloud_shadow;
+    context.commands->bind_descriptor_sets(state.layout, 0,
+                                           Span<const rhi::DescriptorSetHandle>(&set, 1));
 }
 
 struct ReadbackState {
@@ -413,19 +421,22 @@ void record_draw(const PassContext& context, void* user) noexcept {
                                                  static_cast<f32>(state->width),
                                                  static_cast<f32>(state->height), 0.0F, 1.0F});
     context.commands->set_scissor(rhi::Rect2D{0, 0, state->width, state->height});
-    bind_run_pipeline(context, *state, false);
+    bind_run_pipeline(context, *state, false, false);
 
     const u64 offsets[2] = {0, 0};
     bool water_pipeline = false;
+    bool volume_bound = false;
     for (u32 index = 0; index < state->run_count; ++index) {
         const DrawRun& run = state->runs[index];
         const bool water = run.water && state->water != nullptr && state->water_bound;
         if (run.index_count == 0 || (run.water && !water)) {
             continue;
         }
-        if (water != water_pipeline) {
-            bind_run_pipeline(context, *state, water);
+        const bool volume = run.push.eye[3] > 1.5F;
+        if (water != water_pipeline || volume != volume_bound) {
+            bind_run_pipeline(context, *state, water, volume);
             water_pipeline = water;
+            volume_bound = volume;
         }
         const rhi::BufferHandle streams[2] = {
             run.dynamic ? state->dynamic_vertices : state->static_vertices,
@@ -738,6 +749,9 @@ struct Stage::Device {
     /// `shaders/world.slang`, which reads both in the fragment stage.
     rhi::DescriptorSetLayoutHandle world_set_layout;
     rhi::DescriptorSetHandle world_set;
+    rhi::DescriptorSetHandle cloud_volume_set;
+    cy::rendering::sky::CloudDensityPass cloud_density;
+    bool density_oracle_pending = true;
     rhi::BufferHandle cloud_shadow_field;
     rhi::BufferHandle cloud_shadow_placement;
     /// The water pipeline, its set and the pictures it reads. Created whether or not water shading
@@ -907,8 +921,8 @@ Status Stage::create_pipeline() noexcept {
     fragment.stage = rhi::ShaderStage::Fragment;
     if (metal) {
         fragment.entry_point = "worldFragment";
-        fragment.native = Span<const u8>(reinterpret_cast<const u8*>(kWorldFragmentMsl),
-                                         sizeof(kWorldFragmentMsl) - 1);
+        fragment.native = Span<const u8>(reinterpret_cast<const u8*>(std::data(kWorldFragmentMsl)),
+                                         std::size(kWorldFragmentMsl) - 1);
         fragment.native_format = rhi::ShaderFormat::Msl;
     } else {
         fragment.entry_point = "main";
@@ -1256,6 +1270,76 @@ Status Stage::create_cloud_shadow_binding() noexcept {
     writes[3].buffer = device_->decal_table;
     return device.update_descriptor_set(device_->world_set,
                                         Span<const rhi::DescriptorWrite>(writes, 4));
+}
+
+static f32 diffuse_cloud_sky(const WorldOptions& options) noexcept {
+    if (!options.gpu_clouds || !options.authored_cloud_cover) {
+        return 0.0F;
+    }
+    const auto recipe = cy::rendering::sky::cloud_cover_recipe(options.cloud_cover);
+    const f32 coverage = options.cloud_coverage_override >= 0.0F ? options.cloud_coverage_override
+                                                                 : recipe.map_coverage;
+    return recipe.diffuse_sky * std::clamp((coverage - 0.55F) / 0.35F, 0.0F, 1.0F);
+}
+
+static Vec3 diffuse_cloud_radiance(Vec3 light, f32 amount) noexcept {
+    if (amount <= 0.0F) {
+        return light;
+    }
+    const f32 white = (light.x * 0.2126F) + (light.y * 0.7152F) + (light.z * 0.0722F);
+    return light * (1.0F - amount) + Vec3{white, white, white} * amount;
+}
+
+static cy::rendering::sky::CloudDensityFrame cloud_density_frame(const World& world,
+                                                                 const WorldVec3d& eye) noexcept {
+    const auto inputs = world.reference_sky_inputs(eye);
+    return {inputs.clouds,
+            {static_cast<f32>(eye.x), static_cast<f32>(eye.y), static_cast<f32>(eye.z)},
+            inputs.atmosphere->planet_radius,
+            inputs.time_seconds,
+            inputs.cloud_quality};
+}
+
+Status Stage::upload_cloud_volume(const World& world, const WorldVec3d& eye) noexcept {
+    rhi::Device& device = *device_->handle.value();
+    if (device_->cloud_density.volume().is_null()) {
+        auto desc =
+            cy::rendering::sky::cloud_render_profile(world.options().cloud_render_tier).volume;
+        desc.readback = true;  // A sample checks its output; game views need not map the brick.
+        if (Status made = device_->cloud_density.create(device, desc); !made) {
+            return made;
+        }
+        auto sky_set = device.allocate_descriptor_set(device_->world_set_layout, false);
+        if (!sky_set) {
+            return make_unexpected(sky_set.error());
+        }
+        device_->cloud_volume_set = *sky_set;
+        rhi::DescriptorWrite writes[4] = {};
+        for (u32 i = 0; i < 4; ++i) {
+            writes[i].binding = i;
+            writes[i].kind = rhi::DescriptorKind::StorageBuffer;
+            writes[i].buffer = device_->cloud_density.volume();
+        }
+        if (Status bound =
+                device.update_descriptor_set(*sky_set, Span<const rhi::DescriptorWrite>(writes));
+            !bound) {
+            return bound;
+        }
+    }
+    return device_->cloud_density.prepare(cloud_density_frame(world, eye));
+}
+
+Status Stage::verify_density_agreement(const World& world, const WorldVec3d& eye, f32& worst,
+                                       u32& nonzero) const noexcept {
+    const auto result = device_->cloud_density.compare(cloud_density_frame(world, eye));
+    if (!result) {
+        return make_unexpected(result.error());
+    }
+    worst = result->worst_error;
+    nonzero = result->occupied_probes;
+    return worst <= 2e-5F ? ok()
+                          : fail(ErrorCode::InvalidArgument,
+                                 "GPU cloud density disagrees with the CPU oracle");
 }
 
 Status Stage::upload_decals(Span<const u32> words) noexcept {
@@ -1855,7 +1939,12 @@ Status Stage::build_dynamic(const World& world, const WorldVec3d& eye, StageRepo
                             static_cast<f32>(eye.z - middle.z)};
     const f32 exposure = world.lighting().exposure;
 
-    // --- THE SKY, as the dome `World::shade_sky()` filled.
+    // The reference uses the capture camera rather than the lighting integral's focus.
+    const bool reference_clouds = world.options().reference_clouds;
+    const auto reference_sky = reference_clouds ? world.reference_sky_inputs(eye)
+                                                : cy::rendering::sky::SkyCompositionInputs{};
+    const f32 sky_scale = sky_radiance_scale(exposure);
+    const f32 diffuse = diffuse_cloud_sky(world.options());
     sky_first_index_ = 0;
     for (const SkyVertex& sky : world.sky_dome()) {
         Vertex vertex;
@@ -1871,14 +1960,25 @@ Status Stage::build_dynamic(const World& world, const WorldVec3d& eye, StageRepo
         // in nits. With aerial perspective on, this is the atmosphere's clear sky in this
         // direction, which the cloud pass composes its clouds over instead of the stand-in
         // gradient; off, the cloud pass overwrites it with the gradient as it always has.
-        const f32 scale = sky_radiance_scale(exposure);
-        const Vec3 radiance =
-            world.aerial_perspective() ? device_->sky_view.sample(sky.direction) : sky.radiance;
-        if (Status pushed = dynamic_colours_.push_back(
-                Vec3{radiance.x * scale, radiance.y * scale, radiance.z * scale});
+        Vec3 radiance = sky.radiance;
+        if (reference_clouds) {
+            radiance = cy::rendering::sky::compose_sky(reference_sky, sky.direction).radiance;
+        } else if (world.aerial_perspective()) {
+            radiance = device_->sky_view.sample(sky.direction);
+        }
+        if (Status pushed =
+                dynamic_colours_.push_back(diffuse_cloud_radiance(radiance, diffuse) * sky_scale);
             !pushed) {
             return pushed;
         }
+    }
+    if (filter_horizon_ && world.options().gpu_clouds && world.aerial_perspective() &&
+        !reference_clouds) {
+        const auto dome = world.sky_dome();
+        cy::rendering::sky::filter_sky_horizon(
+            dynamic_colours_.span(), world.options().sky_segments,
+            [dome](usize i) { return dome[i].direction.y; }, world.atmosphere().planet_radius,
+            static_cast<f32>(eye.y));
     }
     for (const u32 index : world.sky_indices()) {
         if (Status pushed = dynamic_indices_.push_back(index); !pushed) {
@@ -2128,12 +2228,12 @@ struct Stage::WaterFrame {
     DrawState reflection;
     WaterTargets targets;
     /// The opaque pass's reads: the three water pictures, and the fog table when there is one.
-    cy::rendering::FrameResourceRead reads[4];
+    cy::rendering::FrameResourceRead reads[5];
 };
 
 Status Stage::declare_water(const World& world, cy::rendering::RenderGraph& graph,
                             const Mat4& world_to_clip, Span<const ResourceId> vertex_inputs,
-                            WaterFrame& out) noexcept {
+                            ResourceId cloud_volume, WaterFrame& out) noexcept {
     rhi::Device& device = *device_->handle.value();
     WaterView view;
     view.world_to_clip = world_to_clip;
@@ -2191,6 +2291,9 @@ Status Stage::declare_water(const World& world, cy::rendering::RenderGraph& grap
         for (const ResourceId input : vertex_inputs) {
             builder.read(input, Access::VertexAttributeRead);
         }
+        if (cloud_volume != kInvalidResource && pass.state == &out.reflection) {
+            builder.read(cloud_volume, Access::FragmentStorageRead);
+        }
         // Both pictures are drawn with the lit path, which reads the fog table at binding 2.
         if (fog_table_ != kInvalidResource) {
             builder.read(fog_table_, Access::FragmentStorageRead);
@@ -2227,6 +2330,14 @@ Status Stage::shoot(const World& world, const WorldVec3d& eye, const WorldVec3d&
     if (Status uploaded = upload_cloud_shadow(world); !uploaded) {
         return uploaded;
     }
+    if (world.options().gpu_clouds) {
+        const f64 start_cloud = now_millis();
+        if (Status uploaded = upload_cloud_volume(world, eye); !uploaded) {
+            return uploaded;
+        }
+        out.cloud_prepare_ms = now_millis() - start_cloud;
+        out.cloud_density_workgroups = device_->cloud_density.prepared_workgroups();
+    }
     out.build_ms = now_millis() - mark;
 
     mark = now_millis();
@@ -2247,6 +2358,18 @@ Status Stage::shoot(const World& world, const WorldVec3d& eye, const WorldVec3d&
         request.extra_usage = usage;
         return graph.import_buffer(request, handle);
     };
+    ResourceId cloud_volume = kInvalidResource;
+    if (world.options().gpu_clouds) {
+        const cy::rendering::sky::CloudDensityTiming timing{
+            device_->timer, kMarkDensityBegin, kMarkDensityEnd, kMarkCount, kMarkFrameBegin};
+        cloud_volume =
+            device_->cloud_density.declare(graph, device_->density_oracle_pending, timing);
+        device_->density_oracle_pending = false;
+        if (cloud_volume == kInvalidResource) {
+            (void)device.end_frame();
+            return fail(ErrorCode::InvalidArgument, "cloud density graph declaration failed");
+        }
+    }
     const ResourceId terrain_vertices =
         import_buffer("world terrain visual input", device_->static_vertices,
                       rhi::BufferUsage::Storage | rhi::BufferUsage::Vertex);
@@ -2292,8 +2415,13 @@ Status Stage::shoot(const World& world, const WorldVec3d& eye, const WorldVec3d&
     device_->last_visual = visual;
 
     VisualPassState terrain_visual{
-        device_->visual_pipelines[0],    device_->visual_layout,  device_->visual_set, visual,
-        (terrain_vertices_ + 63U) / 64U, &out.terrain_dispatches, device_->timer};
+        device_->visual_pipelines[0],
+        device_->visual_layout,
+        device_->visual_set,
+        visual,
+        (terrain_vertices_ + 63U) / 64U,
+        &out.terrain_dispatches,
+        world.options().gpu_clouds ? rhi::QueryPoolHandle{} : device_->timer};
     VisualPassState cloud_visual{
         device_->visual_pipelines[1], device_->visual_layout, device_->visual_set,   visual,
         (sky_vertices_ + 63U) / 64U,  &out.cloud_dispatches,  rhi::QueryPoolHandle{}};
@@ -2309,10 +2437,12 @@ Status Stage::shoot(const World& world, const WorldVec3d& eye, const WorldVec3d&
         .read(terrain_fields[3], Access::ComputeStorageRead)
         .write(terrain_colours, Access::ComputeStorageWrite)
         .record(&record_visual, &terrain_visual);
-    graph.add_pass("world visual clouds", QueueKind::Graphics)
-        .read(dynamic_vertices, Access::ComputeStorageRead)
-        .write(dynamic_colours, Access::ComputeStorageWrite)
-        .record(&record_visual, &cloud_visual);
+    if (!world.options().reference_clouds && !world.options().gpu_clouds) {
+        graph.add_pass("world visual clouds", QueueKind::Graphics)
+            .read(dynamic_vertices, Access::ComputeStorageRead)
+            .write(dynamic_colours, Access::ComputeStorageWrite)
+            .record(&record_visual, &cloud_visual);
+    }
     graph.add_pass("world visual foam", QueueKind::Graphics)
         .read(dynamic_vertices, Access::ComputeStorageRead)
         .read(foam_previous, Access::ComputeStorageRead)
@@ -2426,6 +2556,7 @@ Status Stage::shoot(const World& world, const WorldVec3d& eye, const WorldVec3d&
     state.pipeline = device_->pipeline;
     state.layout = device_->layout;
     state.cloud_shadow = device_->world_set;
+    state.cloud_volume = device_->cloud_volume_set;
     state.static_vertices = device_->static_vertices;
     state.static_colours = device_->static_colours;
     state.static_indices = device_->static_indices;
@@ -2441,7 +2572,25 @@ Status Stage::shoot(const World& world, const WorldVec3d& eye, const WorldVec3d&
     state.runs[0].index_count = sky_index_count_;
     state.runs[0].dynamic = true;
     state.runs[0].push = push;
-    state.runs[0].push.eye[3] = 1.0F;
+    state.runs[0].push.eye[3] = world.options().gpu_clouds ? 2.0F : 1.0F;
+    if (world.options().gpu_clouds) {
+        const auto profile =
+            cy::rendering::sky::cloud_render_profile(world.options().cloud_render_tier);
+        state.runs[0].push.light[3] = static_cast<f32>(profile.max_view_steps);
+        const f32 self_shadow = static_cast<f32>(world.options().cloud_self_shadow);
+        Vec3 sun = lighting.clear_sun_colour;
+        Vec3 ambient = lighting.ambient;
+        if (world.options().cloud_showcase) {
+            const Vec3 zenith = device_->sky_view.sample({0.0F, 1.0F, 0.0F}) *
+                                sky_radiance_scale(lighting.exposure);
+            ambient = zenith * 0.78F + lighting.ambient * 0.55F;
+            sun = sun * 1.9F;
+        }
+        const f32 diffuse = diffuse_cloud_sky(world.options());
+        write_vec3(state.runs[0].push.ambient, diffuse_cloud_radiance(ambient, diffuse),
+                   world.options().cloud_showcase ? 1.0F : 0.0F);
+        write_vec3(state.runs[0].push.sun, sun, self_shadow);
+    }
 
     state.runs[1].first_index = 0;
     state.runs[1].index_count = terrain_indices_;
@@ -2514,8 +2663,9 @@ Status Stage::shoot(const World& world, const WorldVec3d& eye, const WorldVec3d&
     if (water_shading_) {
         water_frame.refraction = state;
         water_frame.reflection = state;
-        if (Status declared = declare_water(world, graph, world_to_clip,
-                                            Span<const ResourceId>(visual_inputs, 4), water_frame);
+        if (Status declared =
+                declare_water(world, graph, world_to_clip, Span<const ResourceId>(visual_inputs, 4),
+                              cloud_volume, water_frame);
             !declared) {
             (void)device.end_frame();
             return declared;
@@ -2547,6 +2697,9 @@ Status Stage::shoot(const World& world, const WorldVec3d& eye, const WorldVec3d&
     usize opaque_reads = water_shading_ ? 3U : 0U;
     if (fog_table_ != kInvalidResource) {
         water_frame.reads[opaque_reads++] = {fog_table_, Access::FragmentStorageRead};
+    }
+    if (cloud_volume != kInvalidResource) {
+        water_frame.reads[opaque_reads++] = {cloud_volume, Access::FragmentStorageRead};
     }
     if (opaque_reads != 0U) {
         sinks.passes[static_cast<usize>(FramePassKind::Opaque)].reads =
@@ -2687,6 +2840,14 @@ Status Stage::shoot(const World& world, const WorldVec3d& eye, const WorldVec3d&
         out.submit_ms = now_millis() - mark;
         if (frame) {
             read_gpu_time(device, device_->timer, water_shading_, out);
+            if (world.options().gpu_clouds && !device_->timer.is_null()) {
+                const auto density =
+                    gpu_interval(device, device_->timer, kMarkDensityBegin, kMarkDensityEnd);
+                if (density) {
+                    out.cloud_density_timed = true;
+                    out.cloud_density_gpu_ms = *density;
+                }
+            }
         }
         if (frame && png_path != nullptr) {
             frame = write_png(png_path);
@@ -2787,7 +2948,8 @@ Status Stage::verify_terrain_agreement(const World& world, f32& worst_error,
     return ok();
 }
 
-Status Stage::verify_cloud_agreement(const World&, f32& worst_error, u32& compared) const noexcept {
+Status Stage::verify_cloud_agreement(const World& world, f32& worst_error,
+                                     u32& compared) const noexcept {
     worst_error = 0.0F;
     compared = 0;
     if (!available_ || device_ == nullptr || !device_->handle.has_value()) {
@@ -2795,7 +2957,8 @@ Status Stage::verify_cloud_agreement(const World&, f32& worst_error, u32& compar
     }
     const auto* device_colours = static_cast<const Vec3*>(
         device_->handle.value()->buffer_mapped_pointer(device_->dynamic_colours));
-    if (device_colours == nullptr || dynamic_vertices_.size() < sky_vertices_) {
+    if (device_colours == nullptr || dynamic_vertices_.size() < sky_vertices_ ||
+        dynamic_colours_.size() < sky_vertices_) {
         return fail(ErrorCode::Internal, "cloud agreement could not read the complete sky stream");
     }
     constexpr f32 kTolerance = 0.002F;
@@ -2804,7 +2967,10 @@ Status Stage::verify_cloud_agreement(const World&, f32& worst_error, u32& compar
         const Vec3 clear = device_->last_visual.atmosphere_sky > 0.5F
                                ? dynamic_colours_[index]
                                : stand_in_clear_reference(direction, device_->last_visual);
-        const Vec3 reference = compose_cloud_reference(direction, device_->last_visual, clear);
+        const Vec3 reference =
+            (world.options().reference_clouds || world.options().gpu_clouds)
+                ? dynamic_colours_[index]
+                : compose_cloud_reference(direction, device_->last_visual, clear);
         const Vec3 actual = device_colours[index];
         // RELATIVE ABOVE ONE. With aerial perspective on, the clear sky is the atmosphere's
         // radiance over the exposure, and on the warm-up frame — drawn before the world's first
@@ -2818,6 +2984,9 @@ Status Stage::verify_cloud_agreement(const World&, f32& worst_error, u32& compar
         const f32 errors[3] = {error_of(actual.x, reference.x), error_of(actual.y, reference.y),
                                error_of(actual.z, reference.z)};
         for (const f32 error : errors) {
+            if (!std::isfinite(error)) {
+                return fail(ErrorCode::InvalidArgument, "the cloud colour stream is non-finite");
+            }
             worst_error = error > worst_error ? error : worst_error;
         }
     }
@@ -2998,6 +3167,7 @@ void Stage::close() noexcept {
         device_->water.destroy(device);
         device.destroy_buffer(device_->aerial_table);
         device.destroy_buffer(device_->decal_table);
+        device_->cloud_density.destroy();
         if (!device_->world_set_layout.is_null()) {
             device.destroy_descriptor_set_layout(device_->world_set_layout);
         }
