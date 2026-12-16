@@ -364,6 +364,8 @@ type 1 runtime "Ocean"
   field 2 float "sea_level_metres" ""
   field 3 float "wind_speed_mps" ""
   field 4 float "visual_ripples" ""
+  field 5 float "clarity" ""
+  field 6 float "scattering_scale" ""
 )";
     const std::string actor = R"(node 0 - "test" "Ocean"
   component 1
@@ -371,6 +373,8 @@ type 1 runtime "Ocean"
     field 2 2.5
     field 3 14
     field 4 0.8
+    field 5 0.5
+    field 6 2
 )";
     auto& alloc = cy::system_allocator(cy::MemoryDomain::World);
     World empty(alloc);
@@ -390,6 +394,14 @@ type 1 runtime "Ocean"
     CY_CHECK_NEAR(ocean->params.sea_level, 2.5, 1e-6);
     CY_CHECK_NEAR(ocean->params.wind_speed_mps, 14.0F, 1e-6F);
     CY_CHECK_NEAR(ocean->visual_ripples, 0.8F, 1e-6F);
+    const auto clear = cy::water::clear_sea_optics();
+    const auto material = ocean->material.optics();
+    CY_CHECK_NEAR(material.absorption.x, clear.absorption.x * 2.0F, 1e-6F);
+    CY_CHECK_NEAR(material.scattering.y, clear.scattering.y * 4.0F, 1e-6F);
+    CY_CHECK_NEAR(ocean->material.caustic_strength, 1.0F, 1e-6F);
+    const auto default_optics = cy::water::OceanMaterial{}.optics();
+    CY_CHECK_NEAR(default_optics.absorption.x, clear.absorption.x, 1e-6F);
+    CY_CHECK_NEAR(default_optics.scattering.y, clear.scattering.y, 1e-6F);
     CY_CHECK(cy::water::build_ocean_model(ocean->params, 42).has_value());
     World duplicate(alloc);
     CY_REQUIRE(read_world(prefix + actor + "node 1 - \"test\" \"Ocean\"\n  component 1\n",
@@ -398,7 +410,7 @@ type 1 runtime "Ocean"
     CY_CHECK(!cy::water::read_ocean_authoring(duplicate).has_value());
     World invalid(alloc);
     std::string invalid_actor = actor;
-    invalid_actor.replace(invalid_actor.find("0.8"), 3, "1.5");
+    invalid_actor.replace(invalid_actor.find("field 5 0.5"), 11, "field 5 0");
     CY_REQUIRE(read_world(prefix + invalid_actor, "ocean.cyworld", invalid).has_value());
     CY_CHECK(!cy::water::read_ocean_authoring(invalid).has_value());
 }

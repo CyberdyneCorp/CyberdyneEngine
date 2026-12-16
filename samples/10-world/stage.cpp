@@ -1941,7 +1941,9 @@ Status Stage::build_dynamic(const World& world, const WorldVec3d& eye, StageRepo
     water_first_vertex_ = water_base;
     water_vertices_ = static_cast<u32>(ocean.positions().size());
     water_first_index_ = static_cast<u32>(dynamic_indices_.size());
-    const water::WaterOptics optics = water::clear_sea_optics();
+    const auto& authored = world.options().authored_ocean;
+    const water::WaterOptics optics =
+        authored ? authored->material.optics() : water::clear_sea_optics();
     const Span<const Vec3> positions = ocean.positions();
     const Span<const Vec3> normals = ocean.normals();
     const Span<const f32> breaking = ocean.breaking();
@@ -2165,8 +2167,12 @@ Status Stage::declare_water(const World& world, cy::rendering::RenderGraph& grap
     const f32 wind = authored && !authored->weather_driven ? authored->params.wind_speed_mps
                                                            : world.state().wind_speed_mps;
     look.reflection_roughness = 0.21F + (0.23F * smoothstep(3.0F, 18.0F, wind));
+    const water::OceanMaterial material = authored ? authored->material : water::OceanMaterial{};
+    look.reflection_roughness =
+        std::clamp(look.reflection_roughness + material.roughness_bias, 0.0F, 1.0F);
+    look.caustic_strength = material.caustic_strength;
     Expected<WaterParams, Error> params = build_water_params(
-        water::clear_sea_optics(), look, view, Span<const water::WaveTrain>(trains, train_count));
+        material.optics(), look, view, Span<const water::WaveTrain>(trains, train_count));
     if (!params) {
         return make_unexpected(params.error());
     }

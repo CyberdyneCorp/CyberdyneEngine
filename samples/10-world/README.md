@@ -497,3 +497,20 @@ What IS gated automatically is everything underneath it: `unit.environment`,
 `integration.water_*`, `unit.foliage`, `integration.foliage_*`, `unit.weather`,
 `integration.weather_*`, `unit.pcg`, `integration.pcg_*` and `unit.sky` each test one of the parts
 this artefact composes.
+
+### Authored ocean material
+
+A newly created Ocean exposes five additional numeric fields in the Inspector. Older files
+may omit all five and retain the previous appearance. They are visual only.
+
+| Field | Default | Range | Effect |
+| --- | ---: | ---: | --- |
+| `absorption_scale` | 1 | 0–8 | Multiplies the clear sea's RGB absorption coefficients |
+| `scattering_scale` | 1 | 0–8 | Multiplies the clear sea's RGB scattering coefficients |
+| `clarity` | 1 | 0.125–8 | Divides both optical coefficients; larger values let more light through |
+| `roughness_bias` | 0 | −0.4–0.6 | Adds to wind-driven reflection roughness, clamped to 0–1 |
+| `caustic_strength` | 1 | 0–2 | Scales bed caustics; zero disables them |
+
+Load the saved `.cyworld` using `--ocean-world` and use the existing detailed-water mode
+to inspect reflection roughness. The native editor viewport does not yet render this material.
+

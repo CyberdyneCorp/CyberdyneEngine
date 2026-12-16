@@ -23,3 +23,14 @@ The world renderer SHALL filter opt-in surface ripples by pixel footprint. The a
 - **WHEN** the opt-in ocean mesh changes resolution
 - **THEN** the fine boundary vertices SHALL lie on the displaced coarse boundary
 - **AND** the authoritative water model SHALL not depend on the choice of visual resolution
+
+### Requirement: Authored ocean material
+
+An Ocean SHALL support visual-only material settings with backward-compatible defaults.
+
+#### Scenario: Material controls affect rendering without changing the ocean simulation
+
+- **WHEN** an enabled Ocean specifies absorption, scattering, clarity, roughness bias or caustic strength
+- **THEN** CyberWater SHALL reject an authored value outside its finite range
+- **AND** the world sample SHALL resolve those settings into its water material without changing waves, weather or buoyancy
+- **AND** an Ocean that omits all five settings SHALL retain the existing clear-water appearance

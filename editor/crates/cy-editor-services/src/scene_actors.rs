@@ -362,6 +362,11 @@ fn create_ocean() -> Command {
                         ("choppiness", Value::Float(0.6)),
                         ("weather_driven", Value::Bool(false)),
                         ("visual_ripples", Value::Float(0.65)),
+                        ("absorption_scale", Value::Float(1.0)),
+                        ("scattering_scale", Value::Float(1.0)),
+                        ("clarity", Value::Float(1.0)),
+                        ("roughness_bias", Value::Float(0.0)),
+                        ("caustic_strength", Value::Float(1.0)),
                     ],
                 )?;
                 Ok(node)
@@ -401,9 +406,11 @@ mod tests {
         let kind = doc.schema().type_named(OCEAN).unwrap();
         let component = kind.id;
         let level = kind.field_named("sea_level_metres").unwrap().id;
+        let clarity = kind.field_named("clarity").unwrap().id;
         let actor = cy_editor_core::Actor::human("test");
         doc.with_transaction("Set sea level", actor.clone(), |doc| {
-            doc.set_field(node, component, level, Value::Float(2.5))
+            doc.set_field(node, component, level, Value::Float(2.5))?;
+            doc.set_field(node, component, clarity, Value::Float(0.5))
         })
         .unwrap();
         let text = crate::worldfile::write_world(doc);
@@ -415,6 +422,11 @@ mod tests {
         assert_eq!(
             reopened.content().field(node, component.id, field.id),
             Some(&Value::Float(2.5))
+        );
+        let clarity = component.field_named("clarity").unwrap();
+        assert_eq!(
+            reopened.content().field(node, component.id, clarity.id),
+            Some(&Value::Float(0.5))
         );
         for _ in 0..2 {
             editor

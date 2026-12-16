@@ -8,6 +8,13 @@
 namespace cy::water {
 namespace ser = scene::serialization;
 
+WaterOptics OceanMaterial::optics() const noexcept {
+    WaterOptics result = clear_sea_optics();
+    result.absorption = result.absorption * (absorption_scale / clarity);
+    result.scattering = result.scattering * (scattering_scale / clarity);
+    return result;
+}
+
 Expected<std::optional<OceanAuthoring>, Error> read_ocean_authoring(
     const ser::World& world) noexcept {
     const ser::WorldComponent* ocean = nullptr;
@@ -83,7 +90,12 @@ Expected<std::optional<OceanAuthoring>, Error> read_ocean_authoring(
         !number("wind_direction_degrees", result.params.wind_direction_degrees, 0.0F, 360.0F) ||
         !number("fetch_km", result.params.fetch_km, 0.01F, 20000.0F) ||
         !number("choppiness", result.params.choppiness, 0.0F, 1.0F) ||
-        !number("visual_ripples", result.visual_ripples, 0.0F, 1.0F)) {
+        !number("visual_ripples", result.visual_ripples, 0.0F, 1.0F) ||
+        !number("absorption_scale", result.material.absorption_scale, 0.0F, 8.0F) ||
+        !number("scattering_scale", result.material.scattering_scale, 0.0F, 8.0F) ||
+        !number("clarity", result.material.clarity, 0.125F, 8.0F) ||
+        !number("roughness_bias", result.material.roughness_bias, -0.4F, 0.6F) ||
+        !number("caustic_strength", result.material.caustic_strength, 0.0F, 2.0F)) {
         return fail(ErrorCode::InvalidArgument,
                     "water: an Ocean setting has invalid type or range");
     }
