@@ -13,3 +13,10 @@ Establish a capture reference before tuning a real-time GPU pass against Unreal 
 
 - Affected specification: atmosphere-sky-and-clouds.
 - Affected code: world sample capture and smoke check. No imported Unreal source or assets.
+
+## Consolidated scope
+
+The reference now accompanies a reusable GPU density pass, game integration,
+editor authoring and persistence, shared lighting and an optional atmospheric
+horizon filter. See the [implementation and validation inventory](INVENTORY.md)
+for the supported consumers and limits.
