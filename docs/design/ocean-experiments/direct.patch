@@ -1,0 +1,114 @@
+--- a/samples/10-world/stage.cpp
++++ b/samples/10-world/stage.cpp
+@@ -1359,9 +1359,7 @@
+         if (!mapped) {
+             return fail(ErrorCode::Internal, "wet sand buffer is not mapped");
+         }
+-        const auto& coverage = device_->sand->coverage;
+-        std::memcpy(mapped + sizeof(placement), coverage.data(), sizeof(coverage));
+-        std::memcpy(mapped + sizeof(placement) + sizeof(coverage), device_->sand->film.data(), sizeof(coverage));
++        device_->sand->publish(mapped+sizeof(placement));
+     }
+     return upload_bytes(device, device_->cloud_shadow_placement, &placement, sizeof(placement));
+ }
+@@ -1890,7 +1888,6 @@
+         for (usize i = 0; i + 2 < indices.size(); i += 3) {
+             sand.triangle(point(indices[i]), point(indices[i + 1]), point(indices[i + 2]));
+         }
+-        sand.finish();
+     }
+ }
+
+@@ -2354,6 +2351,10 @@
+     if (Status integrated = update_aerial_perspective(world, eye, target, out); !integrated) {
+         return integrated;
+     }
++    if (device_->sand) {
++        device_->sand->prepare({world.state().seconds, world.water_time(),
++                                eye.x,eye.y,eye.z,target.x,target.y,target.z});
++    }
+     if (Status built = build_dynamic(world, eye, out); !built) {
+         return built;
+     }
+--- a/samples/10-world/wet_sand.h
++++ b/samples/10-world/wet_sand.h
+@@ -5,6 +5,7 @@
+ #include "shaders/shelf.h"
+
+ #include <array>
++#include <cstring>
+
+ namespace cy::sample::world {
+
+@@ -88,7 +89,20 @@
+ };
+ // Separate scratch and upload buffers only for the film experiment.
+ struct SwashFilm : WetSand {
+-  Field gap{}, film{};
++  Field gap{};
++  // Presentation seconds, water clock, eye xyz and target xyz. Only a held
++  // identical shot can omit both writes. The backing buffer lives with Stage.
++  using Shot = std::array<double, 8>;
++  Shot previous{};
++  bool valid = false;
++  bool dirty = true;
++  bool refresh = false;
++  const void *destination = nullptr;
++  void prepare(const Shot &shot) noexcept {
++    refresh = shot != previous;
++    dirty = dirty || !valid || refresh;
++    previous = shot;
++  }
+   static constexpr int reach = SHELF_RATE;
+   static_assert(width > 2 * reach && rows > 2 * reach);
+   // At a convex runup tip, the neighbouring columns are thinner.
+@@ -109,17 +123,37 @@
+     const float loss = (tip + taper) * (1.0F - coastal_ramp(0.14F, 0.42F, h));
+     return std::clamp(h - loss, 0.0F, h);
+   }
+-  void finish() noexcept {
++  // Each completed frame waited for the device. Write the final float32
++  // values straight into the mapped buffer. Its four-cell rim stays zero.
++  bool publish(unsigned char *mapped) noexcept {
++    if (valid && !dirty && destination == mapped)
++      return false;
++    std::memcpy(mapped, coverage.data(), sizeof(Field));
++    auto *film = mapped + sizeof(Field);
++    if (!valid || destination != mapped)
++      std::memset(film, 0, sizeof(Field));
++    if (last_seconds >= 0.0)
++      write_film(film);
++    destination = mapped;
++    valid = true;
++    dirty = false;
++    return true;
++  }
++  void write_film(unsigned char *film) const noexcept {
+     for (int z = reach; z < rows - reach; ++z)
+       for (int x = reach; x < width - reach; ++x) {
+         int i = z * width + x;
+-        film[i] = thickness(i);
++        const float value = thickness(i);
++        std::memcpy(film + i * sizeof(float), &value, sizeof(value));
+       }
+   }
+
+   template <class Bed> bool begin(double seconds, float dt, Bed bed) noexcept {
+-    if (!WetSand::begin(seconds, dt, bed))
++    const bool moved = refresh;
++    refresh = false;
++    if (!WetSand::begin(seconds, dt, bed) && !moved)
+       return false;
++    dirty = true;
+     gap.fill(-INFINITY);
+     return true;
+   }
+@@ -127,6 +161,6 @@
+     WetSand::triangle(a, b, c, &gap);
+   }
+ };
+-static_assert(sizeof(SwashFilm) ==
+-              sizeof(WetSand) + 2 * sizeof(WetSand::Field));
++static_assert(sizeof(SwashFilm) <
++              sizeof(WetSand) + sizeof(WetSand::Field) + 128);
+ } // namespace cy::sample::world

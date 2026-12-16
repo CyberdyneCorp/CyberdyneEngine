@@ -1,0 +1,72 @@
+--- a/samples/10-world/main.cpp
++++ b/samples/10-world/main.cpp
+@@ -43,6 +43,7 @@
+
+ #include "host_load.h"
+ #include "stage.h"
++#include "shot.h"
+ #include "world.h"
+
+ #include <cy/core/determinism/hash.h>
+@@ -570,6 +571,27 @@
+     WorldVec3d eye;
+     WorldVec3d target;
+     world.camera_at(frame, frames, eye, target);
++    if (options.shore_daylight && options.water_shore_fixture) {
++        const auto c=world.centre();
++        const auto sea=world.options().sea_level;
++        if (coast_test::shot("high")) {
++            eye={c.x-1.5,sea+8.0,eye.z+4.2};
++            target={c.x+0.4,sea-0.12,eye.z+1.45};
++        }
++        if (coast_test::shot("cross")) {
++            eye={c.x-5.4,sea+2.8,eye.z+4.2};
++            target={c.x+0.4,sea-0.12,eye.z+1.45};
++        }
++        if (coast_test::shot("skim")) {
++            eye.y=sea+0.24;
++            target.y=sea+0.02;
++        }
++        if (coast_test::shot("under")) {
++            eye.x=c.x+4.5;
++            eye.y=sea-0.35;
++            target={c.x+2.0,sea+0.7,eye.z+4.0};
++        }
++    }
+     char path[512];
+     std::snprintf(path, sizeof(path), "%s/frame_%04llu.png", options.frames.c_str(),
+                   static_cast<unsigned long long>(frame));
+--- /dev/null
++++ b/samples/10-world/shot.h
+@@ -0,0 +1,10 @@
++#pragma once
++#include <cstdlib>
++#include <string_view>
++namespace coast_test {
++inline bool flag(const char* key, std::string_view value="1"){
++    const auto* v=std::getenv(key);
++    return v && v==value;
++}
++inline bool shot(std::string_view name){return flag("COAST_VIEW",name);}
++}
+--- a/samples/10-world/stage.cpp
++++ b/samples/10-world/stage.cpp
+@@ -1,4 +1,5 @@
+ #include "stage.h"
++#include "shot.h"
+
+ #include "coastal_swash.h"
+ #include "wet_sand.h"
+@@ -2558,6 +2559,12 @@
+     write_vec3(push.sun, world.cloud_shadows() ? lighting.clear_sun_colour : lighting.sun_colour,
+                0.0F);
+     write_vec3(push.ambient, lighting.ambient, 0.0F);
++    // Alternate key/fill only. Sky, exposure and world time stay fixed.
++    if (wet_sand_ && coast_test::flag("COAST_COOL")) {
++        write_vec3(push.light, normalized_or(Vec3{-0.80F,-0.32F,0.5F},lighting.sun_travel),0.0F);
++        push.sun[0]*=0.42F; push.sun[1]*=0.60F; push.sun[2]*=0.82F;
++        push.ambient[0]*=0.7F; push.ambient[1]*=0.85F;
++    }
+
+     DrawState state;
+     state.pipeline = device_->pipeline;

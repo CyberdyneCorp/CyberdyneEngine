@@ -9,6 +9,7 @@
 
 #include <cy/test/test.h>
 
+#include <cy/water/contact_foam.h>
 #include <cy/water/foam.h>
 
 #include "fixtures.h"
@@ -69,6 +70,49 @@ CY_TEST_CASE("a wake persists behind a boat, drifts with the flow and decays") {
         CY_REQUIRE(field.advect(0.5F, &still, nullptr).has_value());
     }
     CY_CHECK_LT(field.total_coverage(), after_deposit * 0.01F);
+}
+
+CY_TEST_CASE("crest foam seeds are idempotent and the released pulse drifts across frame rates") {
+    FoamField thirty(test::allocator());
+    FoamField sixty(test::allocator());
+    FoamParams params;
+    params.resolution = 12;
+    params.cell_metres = 1.0F;
+    params.lifetime_seconds = 1.0F;
+    constexpr cy::world::WorldVec3d kCrest{0.5, 0.0, 0.5};
+    constexpr cy::world::WorldVec3d kDownstream{2.5, 0.0, 0.5};
+    constexpr cy::Vec3 kDrift{2.0F, 0.0F, 0.0F};
+    for (auto* field : {&thirty, &sixty}) {
+        CY_REQUIRE(field->configure(params).has_value());
+        for (cy::i32 z = -1; z <= 1; ++z) {
+            for (cy::i32 x = -1; x <= 1; ++x) {
+                field->seed_coverage(
+                    {kCrest.x + static_cast<cy::f64>(x), 0.0, kCrest.z + static_cast<cy::f64>(z)},
+                    0.8F);
+            }
+        }
+        field->seed_coverage(kCrest, 0.8F);
+        field->seed_coverage(kCrest, 0.25F);
+        field->seed_coverage({1'000'000.0, 0.0, 0.0}, 1.0F);
+        CY_CHECK_NEAR(field->sample(kCrest), 0.8F, 1e-6F);
+        CY_CHECK_NEAR(field->total_coverage(), 7.2F, 1e-5F);
+    }
+    // Stop emitting: transport the same pulse for the same elapsed real time.
+    for (cy::u32 i = 0; i < 60; ++i) {
+        CY_REQUIRE(sixty.advect_uniform(1.0F / 60.0F, kDrift).has_value());
+        if ((i % 2U) == 0U) {
+            CY_REQUIRE(thirty.advect_uniform(1.0F / 30.0F, kDrift).has_value());
+        }
+    }
+    const cy::f32 downstream = sixty.sample(kDownstream);
+    CY_CHECK_GT(downstream, sixty.sample(kCrest));
+    CY_CHECK_GT(downstream, 0.1F);
+    CY_CHECK_NEAR(thirty.sample(kDownstream), downstream, 0.012F);
+    CY_CHECK_NEAR(sixty.total_coverage(), 7.2F * 0.367879F, 0.11F);
+    CY_REQUIRE(sixty.recentre({2.0, 0.0, -2.0}).has_value());
+    CY_CHECK_NEAR(sixty.sample(kDownstream), downstream, 1e-6F);
+    CY_REQUIRE(sixty.advect_uniform(0.25F, {100.0F, 0.0F, 0.0F}).has_value());
+    CY_CHECK_NEAR(sixty.total_coverage(), 0.0F, 1e-6F);
 }
 
 CY_TEST_CASE("the foam field is bounded in memory whatever happens in it") {
@@ -157,4 +201,56 @@ CY_TEST_CASE("a source outside the grid is ignored rather than refused") {
     // A rapid at the far end of a river is not an error; it is simply not near the focus.
     CY_CHECK(field.deposit(distant, 1.0F).has_value());
     CY_CHECK_NEAR(field.total_coverage(), 0.0F, 1e-6F);
+}
+
+CY_TEST_CASE("contact stamps leave bounded and fading world-space wake and ripple foam") {
+    FoamField field(test::allocator());
+    FoamParams params;
+    params.resolution = 64;
+    params.cell_metres = 0.5F;
+    CY_REQUIRE(field.configure(params).has_value());
+    const auto bytes = field.bytes();
+
+    field.stamp_trail({-3.75, 0.0, 0.25}, {-0.75, 0.0, 0.25}, 0.8F);
+    const cy::world::WorldVec3d behind{-2.25, 0.0, 0.25};
+    const auto trail = field.sample(behind);
+    CY_CHECK_GT(trail, 0.5F);
+    field.stamp_trail({-0.75, 0.0, 0.25}, {1000.0, 0.0, 0.25}, 1.0F);
+    CY_CHECK_EQ(field.sample({4.25, 0.0, 0.25}), 0.0F);
+
+    field.stamp_ring({6.25, 0.0, 0.25}, 2.0F, 1.0F);
+    CY_CHECK_GT(field.sample({8.25, 0.0, 0.25}), 0.8F);
+    CY_CHECK_EQ(field.sample({6.25, 0.0, 0.25}), 0.0F);
+    CY_REQUIRE(field.recentre({2.0, 0.0, 0.0}).has_value());
+    CY_CHECK_EQ(field.sample(behind), trail);
+    CY_REQUIRE(field.advect_uniform(1.0F, {0.0F, 0.0F, 0.0F}).has_value());
+    CY_CHECK_GT(field.sample(behind), 0.0F);
+    CY_CHECK_LT(field.sample(behind), trail);
+    CY_CHECK_EQ(field.bytes(), bytes);
+}
+
+CY_TEST_CASE("actor contact emits impact only on dry-to-wet entry") {
+    FoamField field(test::allocator());
+    CY_REQUIRE(field.configure(FoamParams{}).has_value());
+    cy::water::ContactFoam actor;
+    using cy::water::ContactFoamKind;
+    cy::water::WaterSample water{};
+    const cy::world::WorldVec3d start{0.25, 0.0, 0.25};
+    CY_CHECK_FALSE(actor.update(field, start, water, ContactFoamKind::Craft));
+    CY_CHECK_EQ(field.total_coverage(), 0.0F);
+    water.body = {1};
+    water.column_thickness = 2.0F;
+    water.submersion = 0.2F;
+    CY_CHECK(actor.update(field, start, water, ContactFoamKind::Craft));
+    CY_CHECK_FALSE(actor.update(field, {3.25, 0.0, 0.25}, water, ContactFoamKind::Craft));
+    CY_CHECK_GT(field.sample({2.25, 0.0, 0.25}), 0.50F);
+    water.body = {2};
+    CY_CHECK_FALSE(actor.update(field, {8.25, 0.0, 0.25}, water, ContactFoamKind::Craft));
+    CY_CHECK_EQ(field.sample({6.25, 0.0, 0.25}), 0.0F);
+    water.column_thickness = 0.0F;
+    CY_CHECK_FALSE(actor.update(field, {8.25, 0.0, 0.25}, water, ContactFoamKind::Foot));
+    water.column_thickness = 2.0F;
+    CY_CHECK(actor.update(field, {8.25, 0.0, 0.25}, water, ContactFoamKind::Foot));
+    CY_CHECK_FALSE(actor.update(field, {9.25, 0.0, 0.25}, water, ContactFoamKind::Foot));
+    CY_CHECK_GT(field.sample({10.25, 0.0, 0.25}), 0.4F);
 }

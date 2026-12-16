@@ -1,0 +1,10 @@
+--- a/samples/10-world/stage.cpp
++++ b/samples/10-world/stage.cpp
+@@ -2049,7 +2049,6 @@
+     }
+     const auto water_indices = drawable_ocean_indices(positions.size(), ocean.indices());
+     if (coastal && device_->sand && !water_indices.empty()) {
+-        stitch_swash(dynamic_vertices_.data() + water_base, positions.size());
+         update_wet_sand(world, water_base, water_indices);
+     }
+     for (const u32 index : water_indices) {

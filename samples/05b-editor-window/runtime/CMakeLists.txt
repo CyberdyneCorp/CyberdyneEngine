@@ -59,6 +59,7 @@ cy_add_module(
     SOURCES
         authored_components.cpp
         authored_frame.cpp
+        ocean_preview.cpp
         gi_runtime.cpp
         graph_runtime.cpp
         layout_file.cpp
@@ -81,6 +82,7 @@ cy_add_module(
         cy::import
         cy::core-assets
         cy::sample-first-light
+        cy::sample-water-surface
         cy::scene-serialization
         cy::scene
         cy::backends-viewport

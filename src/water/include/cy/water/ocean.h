@@ -144,6 +144,16 @@ struct OceanSurfaceParams {
     /// Rings, each with twice the cell size of the one inside it. Four rings at 2 m and 16 quads
     /// reach 128 m either way for 1 089 vertices.
     u32 rings = 4;
+    /// Match the fine ring boundary to its coarser edge (quad count must be divisible by four).
+    bool stitch_ring_edges = false;
+    /// Add bounded crossing crests to the rendered mesh only. Zero preserves the model verbatim.
+    f32 visual_cross_swell = 0.0F;
+    /// The reference heading for the extra trains; fixed per shot to avoid phase jumps in gusts.
+    f32 visual_cross_swell_heading_degrees = 0.0F;
+    /// Positive adds a flat perimeter at this half-extent, beyond the stitched grids. In this
+    /// mode the lattice tracks the camera continuously and filters waves by resolution. Zero
+    /// retains the original snapped grid and full spectrum.
+    f32 visual_horizon_metres = 0.0F;
 };
 
 /// One generated patch of ocean surface: positions relative to a snapped origin near the camera,
@@ -151,8 +161,8 @@ struct OceanSurfaceParams {
 ///
 /// **Nothing here is world-scale and nothing here is stored between frames except the buffers.**
 /// `build()` overwrites them. `origin()` is the f64 world position the positions are relative to,
-/// snapped to the coarsest ring's cell so that the lattice does not swim under a moving camera —
-/// the artefact that makes a naive camera-relative ocean shimmer.
+/// snapped to the coarsest cell. By default this fixes the lattice to world grid lines. Horizon
+/// mode moves the sampling grid within that coordinate frame, keeping wave phases world anchored.
 ///
 /// WHAT THIS DOES NOT DO: publish into the GPU scene. `water` requires the surface to be "produced
 /// procedurally and published into the GPU scene, so it is culled and shaded like other geometry",
@@ -173,7 +183,7 @@ public:
     /// Regenerate the patch around a camera. `time` is the body's simulation time.
     ///
     /// The model is evaluated with `BandSelection::All`: this is the rendering path, and the
-    /// difference from what a physics query would get is exactly the declared visual-only bands.
+    /// horizon mode filters the rendered spectrum without modifying the physics model.
     [[nodiscard]] Status build(const DisplacementModel& model, const world::WorldVec3d& camera,
                                f64 time) noexcept;
 
@@ -191,7 +201,7 @@ public:
 
     /// The world position `positions()` are relative to. Snapped; see the class note.
     [[nodiscard]] const world::WorldVec3d& origin() const noexcept { return origin_; }
-    /// How far the generated surface reaches from its origin, in metres.
+    /// Half-extent around the grid centre (the camera in horizon mode), in metres.
     [[nodiscard]] f32 extent_metres() const noexcept { return extent_; }
     [[nodiscard]] usize vertex_count() const noexcept { return positions_.size(); }
     [[nodiscard]] usize triangle_count() const noexcept { return indices_.size() / 3; }
@@ -201,6 +211,7 @@ public:
 
 private:
     [[nodiscard]] Status build_indices() noexcept;
+    [[nodiscard]] Status append_horizon_indices(u32 grid_vertices) noexcept;
 
     OceanSurfaceParams params_;
     Array<Vec3> positions_;

@@ -1,0 +1,46 @@
+--- a/samples/10-world/stage.cpp
++++ b/samples/10-world/stage.cpp
+@@ -1835,7 +1835,17 @@
+
+ void write_proxies(const ProxyWrite& write, u64 begin, u64 end) noexcept {
+     for (u64 slot = begin; slot < end; ++slot) {
+-        const PlantDraw& plant = write.plants[write.chosen[slot]];
++        PlantDraw plant = write.plants[write.chosen[slot]];
++        if (slot < 5) {
++            plant.kind = PlantKind::Boulder;
++            plant.position = Vec3{write.middle_x + 4.0F, -1.4F,
++                                  write.middle_z - 12.0F + 10.0F * static_cast<f32>(slot)};
++            plant.crown_offset = {};
++            plant.height = 6.0F + static_cast<f32>(slot % 3);
++            plant.radius = 2.0F;
++            plant.crown_colour = slot % 2 == 0 ? Vec3{0.04F, 0.03F, 0.02F}
++                                               : Vec3{0.78F, 0.38F, 0.10F};
++        }
+         const Vec3 base{plant.position.x - write.middle_x, plant.position.y,
+                         plant.position.z - write.middle_z};
+         const usize offset = static_cast<usize>(slot) * kPlantVertices;
+--- a/samples/10-world/main.cpp
++++ b/samples/10-world/main.cpp
+@@ -986,7 +986,8 @@
+     world_options.seed = options.seed;
+     world_options.region_edge = static_cast<i32>(options.regions);
+     world_options.foliage_edge = static_cast<i32>(options.regions);
+-    world_options.seconds_per_day = options.seconds;
++    world_options.day_start = 0.315F;
++    world_options.seconds_per_day = 120.0F;
+     world_options.take_fps = static_cast<f32>(options.fps);
+     // Presentation, not simulation: a headless run draws nothing that could be shadowed.
+     world_options.cloud_shadows = !options.no_cloud_shadows && !options.headless;
+--- a/samples/10-world/world.cpp
++++ b/samples/10-world/world.cpp
+@@ -2099,8 +2099,8 @@
+     if (options_.shore_water_fixture) {
+         // A matched inspection shot looking down through the same real, sloping bed on both sides
+         // of the optics toggle. A slow, small dolly keeps the sandbar and waterline in view.
+-        eye = WorldVec3d{middle.x + 20.0, options_.sea_level + 6.4, middle.z - 14.0 + (9.0 * t)};
+-        target = WorldVec3d{middle.x + 0.2, options_.sea_level - 1.1, middle.z + 6.0};
++        eye = WorldVec3d{middle.x + 20.0, options_.sea_level + 2.4, middle.z - 8.0 + (12.0 * t)};
++        target = WorldVec3d{middle.x + 0.2, options_.sea_level + 0.4, middle.z + 4.0};
+         return;
+     }
+     if (options_.low_water_camera) {

@@ -1,0 +1,131 @@
+--- a/samples/10-world/shaders/water.slang
++++ b/samples/10-world/shaders/water.slang
+@@ -426,23 +426,40 @@
+ #include "swash_coverage.h"
+ #include "shelf.h"
+
+-float filmCell(uint2 p)
++float2 filmCell(uint2 p)
+ {
+     uint i = uint(SHELF_WIDTH * SHELF_ROWS) + p.y * uint(SHELF_WIDTH) + p.x;
+-    return cloudShadow.placement[1u + i / 4u][i % 4u];
+-}
+-
+-float filmAt(float2 world, float column)
++    let code = cloudShadow.placement[1u + i / 4u][i % 4u];
++    return float2(floor(code), frac(code));
++}
++
++// The old material continues beyond the cache. Fold each phase into a quarter
++// wave and approximate sine only in the border and uncached region.
++float outsideLace(float2 xz)
++{
++    let phase = float2(dot(xz,float2(2.3,3.7)),dot(xz,float2(-4.9,6.7)));
++    let t = 1.0 - 4.0 * abs(frac(phase * 0.159154943 + 0.25) - 0.5);
++    let q = t*t;
++    let curve = t*(1.5707963 + q*(-0.6459641 + q*(0.0796926 - q*0.00468175)));
++    return saturate(0.48 + dot(curve,float2(0.32,0.20)));
++}
++
++float2 filmAt(float2 world, float column)
+ {
+     float2 p = world * float(SHELF_RATE) + float2(SHELF_WIDTH, SHELF_ROWS) * 0.5;
+     float2 margin = min(p, float2(SHELF_WIDTH-1, SHELF_ROWS-1) - p);
+     float border = min(margin.x,margin.y);
+-    if (border <= float(SHELF_RATE)) return column;
++    if (border <= float(SHELF_RATE)) return float2(column,outsideLace(world));
+     uint2 cell = uint2(p);
+     float2 f = frac(p);
+-    float low = lerp(filmCell(cell),filmCell(cell+uint2(1,0)),f.x);
+-    float high = lerp(filmCell(cell+uint2(0,1)),filmCell(cell+uint2(1,1)),f.x);
+-    return lerp(column,lerp(low,high,f.y),smoothstep(float(SHELF_RATE),float(SHELF_RATE+SHELF_EDGE),border));
++    float2 low = lerp(filmCell(cell),filmCell(cell+uint2(1,0)),f.x);
++    float2 high = lerp(filmCell(cell+uint2(0,1)),filmCell(cell+uint2(1,1)),f.x);
++    let pair = lerp(low,high,f.y);
++    let h = pair.x / 32768.0;
++    let lace = saturate(pair.y * (256.0/170.0) - 0.25);
++    if (border >= float(SHELF_RATE+SHELF_EDGE)) return float2(h,lace);
++    return lerp(float2(column,outsideLace(world)),float2(h,lace),
++                smoothstep(float(SHELF_RATE),float(SHELF_RATE+SHELF_EDGE),border));
+ }
+
+ float4 shadeWater<let kAir : bool, let kDetail : bool>(VertexOutput input,
+@@ -658,12 +675,12 @@
+         coverage = swashCoverage(column, saturate(foam));
+         if (column < 0.55 && push.eye.y > params.surface.x + 0.3)
+         {
+-            let h = filmAt(input.world.xz,column);
++            let pair = filmAt(input.world.xz,column);
++            let h = pair.x;
+             let weight = (1.0 - smoothstep(0.35,0.55,column)) *
+                          smoothstep(0.3,0.9,push.eye.y - params.surface.x);
+             let thin = smoothstep(0.006,0.045,h) * (1.0-smoothstep(0.055,0.14,h));
+-            let lace = saturate(0.48 + 0.32*sin(dot(input.world.xz,float2(2.3,3.7)))
+-                                     + 0.20*sin(dot(input.world.xz,float2(-4.9,6.7))));
++            let lace = pair.y;
+             let edge = edgeResolution * thin * lace * saturate((input.color.b-1.0)*2.0 + foam);
+             foam = max(foam,weight*edge*0.42);
+             let film = swashCoverage(h,saturate(foam)) * smoothstep(0.0,0.025,column);
+--- a/samples/10-world/wet_sand.h
++++ b/samples/10-world/wet_sand.h
+@@ -5,6 +5,7 @@
+ #include "shaders/shelf.h"
+
+ #include <array>
++#include <cstdint>
+
+ namespace cy::sample::world {
+
+@@ -89,6 +90,33 @@
+ // Separate scratch and upload buffers only for the film experiment.
+ struct SwashFilm : WetSand {
+   Field gap{}, film{};
++  std::array<std::uint8_t, width * rows> grain{};
++  // Restore the contrast lost when interpolating each sine across the 25 cm
++  // cells.
++  static float gain(float frequency) noexcept {
++    const float u = frequency / float(SHELF_RATE);
++    const float sinc = std::sin(u * 0.5F) / (u * 0.5F);
++    return 3.0F * sinc * sinc / (2.0F + std::cos(u));
++  }
++  SwashFilm() noexcept {
++    const float a = 0.32F * gain(2.3F) * gain(3.7F);
++    const float b = 0.20F * gain(4.9F) * gain(6.7F);
++    for (int i = 0; i < width * rows; ++i) {
++      const float x = float(i % width - width / 2) / SHELF_RATE;
++      const float z = float(i / width - rows / 2) / SHELF_RATE;
++      const float lace = 0.48F + a * std::sin(2.3F * x + 3.7F * z) +
++                         b * std::sin(-4.9F * x + 6.7F * z);
++      // Leave headroom for both signs until after interpolation.
++      grain[i] = static_cast<std::uint8_t>(
++          std::clamp((lace + 0.25F) * 170.0F + 0.5F, 0.0F, 255.0F));
++    }
++  }
++  // Exactly representable in a float32, including the low eight fractional
++  // bits.
++  static float encode(float h, std::uint8_t g) noexcept {
++    const float code = std::min(65535.0F, std::floor(h * 32768.0F + 0.5F));
++    return code + float(g) * (1.0F / 256.0F);
++  }
+   static constexpr int reach = SHELF_RATE;
+   static_assert(width > 2 * reach && rows > 2 * reach);
+   // At a convex runup tip, the neighbouring columns are thinner.
+@@ -113,7 +141,7 @@
+     for (int z = reach; z < rows - reach; ++z)
+       for (int x = reach; x < width - reach; ++x) {
+         int i = z * width + x;
+-        film[i] = thickness(i);
++        film[i] = encode(thickness(i), grain[i]);
+       }
+   }
+
+@@ -127,6 +155,7 @@
+     WetSand::triangle(a, b, c, &gap);
+   }
+ };
+-static_assert(sizeof(SwashFilm) ==
+-              sizeof(WetSand) + 2 * sizeof(WetSand::Field));
++static_assert(sizeof(SwashFilm) == sizeof(WetSand) +
++                                       2 * sizeof(WetSand::Field) +
++                                       WetSand::width * WetSand::rows);
+ } // namespace cy::sample::world

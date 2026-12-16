@@ -4,6 +4,7 @@
 
 #include <cy/core/math/scalar.h>
 
+#include <algorithm>
 #include <cmath>
 #include <utility>
 
@@ -151,6 +152,59 @@ Status FoamField::deposit(const FoamDeposit& source, f32 seconds) noexcept {
     return ok();
 }
 
+void FoamField::stamp_trail(const world::WorldVec3d& from, const world::WorldVec3d& to,
+                            f32 coverage) noexcept {
+    const f64 dx = to.x - from.x;
+    const f64 dz = to.z - from.z;
+    const f64 distance = std::hypot(dx, dz);
+    if (!configured_ || !std::isfinite(coverage) || !std::isfinite(distance) ||
+        distance <= 0.0 || distance > 16.0 * static_cast<f64>(params_.cell_metres)) {
+        return;
+    }
+    // At most 33 writes, with no gaps wider than half a cell regardless of step size.
+    const auto steps = static_cast<u32>(
+        std::clamp(std::ceil(2.0 * distance / static_cast<f64>(params_.cell_metres)), 1.0, 32.0));
+    for (u32 i = 0; i <= steps; ++i) {
+        const f64 t = static_cast<f64>(i) / static_cast<f64>(steps);
+        seed_coverage({from.x + t * dx, 0.0, from.z + t * dz},
+                      coverage * static_cast<f32>(0.6 + 0.4 * t));
+    }
+}
+
+void FoamField::stamp_ring(const world::WorldVec3d& origin, f32 radius, f32 coverage) noexcept {
+    if (!configured_ || !std::isfinite(radius) || !std::isfinite(coverage) || radius < 0.0F ||
+        radius > 8.0F * params_.cell_metres) {
+        return;
+    }
+    // Bounded circumference and sampling at about one cell per point; sub-cell impacts
+    // collapse naturally through the max-coverage rule.
+    const auto points = static_cast<u32>(std::clamp(
+        std::ceil(6.2831853F * radius / params_.cell_metres), 1.0F, 64.0F));
+    for (u32 i = 0; i < points; ++i) {
+        const f64 angle = 6.283185307179586 * static_cast<f64>(i) / static_cast<f64>(points);
+        seed_coverage({origin.x + static_cast<f64>(radius) * std::cos(angle), origin.y,
+                       origin.z + static_cast<f64>(radius) * std::sin(angle)}, coverage);
+    }
+}
+
+void FoamField::seed_coverage(const world::WorldVec3d& position, f32 coverage) noexcept {
+    if (!configured_ || !(coverage > 0.0F)) {
+        return;
+    }
+    f32 gx = 0.0F;
+    f32 gz = 0.0F;
+    grid_of(position, gx, gz);
+    const auto side = static_cast<f32>(params_.resolution);
+    if (!(gx >= -0.5F && gx < side - 0.5F && gz >= -0.5F && gz < side - 0.5F)) {
+        return;
+    }
+    f32* value =
+        cell(static_cast<i32>(std::floor(gx + 0.5F)), static_cast<i32>(std::floor(gz + 0.5F)));
+    if (value != nullptr) {
+        *value = std::max(*value, math::saturate(coverage));
+    }
+}
+
 Status FoamField::advect(f32 seconds, VelocitySource velocity_at, void* user) noexcept {
     if (!configured_) {
         return fail(ErrorCode::Unavailable, "water: the foam field has not been configured");
@@ -184,6 +238,45 @@ Status FoamField::advect(f32 seconds, VelocitySource velocity_at, void* user) no
     for (usize index = 0; index < coverage_.size(); ++index) {
         coverage_[index] = scratch_[index];
     }
+    return ok();
+}
+
+Status FoamField::advect_uniform(f32 seconds, Vec3 velocity) noexcept {
+    if (!configured_) {
+        return fail(ErrorCode::Unavailable, "water: the foam field has not been configured");
+    }
+    if (!std::isfinite(seconds) || !std::isfinite(velocity.x) || !std::isfinite(velocity.z)) {
+        return fail(ErrorCode::InvalidArgument, "water: non-finite foam drift");
+    }
+    if (seconds <= 0.0F) {
+        return ok();
+    }
+    const auto side = static_cast<i32>(params_.resolution);
+    const f64 limit = static_cast<f64>(side);
+    const f64 scale = -static_cast<f64>(seconds) / static_cast<f64>(params_.cell_metres);
+    const f64 shift_x = std::clamp(scale * static_cast<f64>(velocity.x), -limit, limit);
+    const f64 shift_z = std::clamp(scale * static_cast<f64>(velocity.z), -limit, limit);
+    const auto x0 = static_cast<i32>(std::floor(shift_x));
+    const auto z0 = static_cast<i32>(std::floor(shift_z));
+    const auto fx = static_cast<f32>(shift_x - static_cast<f64>(x0));
+    const auto fz = static_cast<f32>(shift_z - static_cast<f64>(z0));
+    const f32 decay = std::exp(-seconds / params_.lifetime_seconds);
+    const auto read = [this](i32 x, i32 z) noexcept {
+        const f32* value = cell(x, z);
+        return value != nullptr ? *value : 0.0F;
+    };
+    usize index = 0;
+    for (i32 z = 0; z < side; ++z) {
+        const i32 from_z = z + z0;
+        for (i32 x = 0; x < side; ++x, ++index) {
+            const i32 from_x = x + x0;
+            const f32 top = math::lerp(read(from_x, from_z), read(from_x + 1, from_z), fx);
+            const f32 bottom =
+                math::lerp(read(from_x, from_z + 1), read(from_x + 1, from_z + 1), fx);
+            scratch_[index] = math::lerp(top, bottom, fz) * decay;
+        }
+    }
+    std::swap(coverage_, scratch_);
     return ok();
 }
 

@@ -229,6 +229,23 @@ Displacement evaluate_trains(Span<const WaveTrain> trains, f64 mean_level, f64 x
     return finish(sum, mean_level);
 }
 
+Displacement evaluate_filtered_trains(Span<const WaveTrain> trains, f64 mean_level, f64 x, f64 z,
+                                      f64 time, f32 footprint, f32 edge_weight) noexcept {
+    TrainAccumulator sum;
+    for (WaveTrain train : trains) {
+        // Fade between five and three samples per wavelength, before Nyquist. Weight the
+        // amplitude before summing so normals and the compression Jacobian fade together.
+        const f32 samples = train.wavelength / footprint;
+        if (samples <= 3.0F || edge_weight <= 0.0F) {
+            continue;
+        }
+        const f32 t = std::min(1.0F, (samples - 3.0F) * 0.5F);
+        train.amplitude *= edge_weight * t * t * (3.0F - 2.0F * t);
+        accumulate(sum, train, x, z, time);
+    }
+    return finish(sum, mean_level);
+}
+
 AmplitudeSplit amplitude_split(const DisplacementModel& model) noexcept {
     AmplitudeSplit split;
     for (u32 index = 0; index < model.band_count; ++index) {

@@ -1,0 +1,42 @@
+from pathlib import Path
+import xml.etree.ElementTree as ET
+from collections import defaultdict
+from statistics import median,mean
+import csv,re
+def union(group):
+ end=length=0
+ for a,b,*_ in sorted(group):
+  length+=max(0,b-max(end,a))
+  end=max(end,b)
+ return length/1e6
+def read(path):
+ root=ET.parse(path)
+ ids={e.get('id'):e for e in root.iter() if e.get('id')}
+ groups=defaultdict(list)
+ labels=set()
+ for row in root.iter('row'):
+  r=[ids[e.get('ref')] if e.get('ref') else e for e in row]
+  if 'cy_sample_world' not in r[10].get('fmt','') or r[2].text not in ('Fragment','Vertex'):continue
+  match=re.search('Render Command (\\d+)',r[6].get('fmt',''))
+  if not match:continue
+  labels.add(r[12].get('fmt',''))
+  a=int(r[0].text)
+  groups[r[15].text].append((a,a+int(r[1].text),int(match[1]),r[2].text,r[16].text))
+ assert len(groups)==122,len(groups)
+ assert labels=={''},labels
+ for n,g in enumerate(sorted(groups.values(),key=min)[22:],22):
+  assert {r[2] for r in g}=={7,9,11,13} and len(set(r[4] for r in g))==4
+  totals=[union([r for r in g if r[2]==k]) for k in (7,9,11,13)]
+  f=union([r for r in g if r[2]==11 and r[3]=='Fragment'])
+  frags=[union([r for r in g if r[2]==k and r[3]=='Fragment']) for k in (7,9,11,13)]
+  all_f=union([r for r in g if r[3]=='Fragment'])
+  yield [n,union(g),*totals,union(g)-totals[2],f,union(g)-f,union(g)-all_f,*frags]
+with open('groups.csv','w') as out:
+ w=csv.writer(out);w.writerow(['trace','ordinal0','union','7','9','11','13','outside11','fragment11','outsideFragment11','vertexOnly','f7','f9','f11','f13'])
+ for path in sorted(Path('.').glob('*/gpu.xml')):
+  name=path.parent.name
+  data=sorted(read(path),key=lambda r:r[1])
+  for row in data:w.writerow([name,*row])
+  print(name,'median/p95',round(median(r[1] for r in data),3),data[94][1])
+  print('mean top 5 minus mean other 95',*[round(mean(r[k] for r in data[95:])-mean(r[k] for r in data[:95]),3) for k in range(1,14)])
+  print('top5',*[r[0] for r in data[95:]])

@@ -45,12 +45,37 @@
 #include <cy/rendering/graph/graph.h>
 #include <cy/water/body.h>
 #include <cy/water/displacement.h>
+#include <cy/water/ocean_authoring.h>
 #include <cy/world/coordinates.h>
 
 namespace cy::sample::world {
 
+/// The push block, which is `WorldPush` in shaders/world.slang. Four explicit rows and four
+/// float4s; see that file for why the matrix is not a `float4x4`.
+struct WorldPush {
+    f32 row0[4] = {1.0F, 0.0F, 0.0F, 0.0F};
+    f32 row1[4] = {0.0F, 1.0F, 0.0F, 0.0F};
+    f32 row2[4] = {0.0F, 0.0F, 1.0F, 0.0F};
+    f32 row3[4] = {0.0F, 0.0F, 0.0F, 1.0F};
+    f32 light[4] = {0.0F, -1.0F, 0.0F, 0.0F};
+    f32 eye[4] = {0.0F, 0.0F, 0.0F, 0.0F};
+    f32 sun[4] = {1.0F, 1.0F, 1.0F, 0.0F};
+    f32 ambient[4] = {0.1F, 0.1F, 0.1F, 0.0F};
+};
+
+static_assert(sizeof(WorldPush) == 128,
+              "the push block must fit the 128-byte portability limit exactly");
+
+struct WaterVertex {
+    Vec3 position{0.0F, 0.0F, 0.0F};
+    Vec3 normal{0.0F, 1.0F, 0.0F};
+};
+static_assert(sizeof(WaterVertex) == 24);
+
 /// The most wave trains the caustics sum. `kCausticTrains` in shaders/water.slang.
 inline constexpr u32 kCausticTrains = 16;
+/// Visual spectrum only. Match `kVisualRippleTrains` in shaders/water.slang.
+inline constexpr u32 kVisualRippleTrains = 7;
 
 /// `WaterParams` in shaders/water.slang, field for field. Every member is four floats, so the
 /// layout is the same under every target's rules for a structured buffer.
@@ -61,12 +86,21 @@ struct WaterParams {
     f32 in_scatter[4] = {};
     f32 surface[4] = {};
     f32 caustic[4] = {};
+    f32 optical_detail[4] = {};
+    /// Scene-linear reflected sky; horizon.w is 1 when a valid probe is present.
+    f32 sky_horizon[4] = {};
+    f32 sky_zenith[4] = {};
+    f32 sky_ground[4] = {};
     f32 trains[kCausticTrains][4] = {};
     f32 phases[kCausticTrains] = {};
+    // Per ripple: wavevector x/z, origin and time phase, dimensionless slope.
+    f32 ripples[kVisualRippleTrains][4] = {};
+    // Fraction crossing the surface, camera depth, attenuated daylight, index of refraction.
+    f32 dive[4] = {};
 };
 
-static_assert(sizeof(WaterParams) == sizeof(f32) * 4 * 29,
-              "twenty-nine float4s, as the shader declares them");
+static_assert(sizeof(WaterParams) == sizeof(f32) * 4 * (34 + kVisualRippleTrains),
+              "float4s, as the shader declares them");
 
 /// The levers of the look, as opposed to the physics — which is the body's `WaterOptics` and the
 /// ocean's own trains.
@@ -84,6 +118,13 @@ struct WaterLook {
     /// Jacobian goes to infinity where a crest brings a ray bundle to a point; a real one is
     /// bounded by the sun's own disc.
     f32 caustic_max_focus = 4.0F;
+    /// Filtered ripples, softer reflections and a broader sun lobe. Range [0, 1]; zero keeps the
+    /// old look.
+    f32 detail = 0.0F;
+    /// Artistic spread of the unresolved microfacet lobe for the opt-in planar reflection.
+    f32 reflection_roughness = 0.28F;
+    /// Smooth compatible submerged samples and transmit backlight through thin crests.
+    bool shallow_optics = true;
 };
 
 /// What the frame is, for the water: its matrix, its size, the water's level and the clock.
@@ -99,6 +140,13 @@ struct WaterView {
     /// put each train's phase at the world-relative origin at this instant.
     cy::world::WorldVec3d centre{0.0, 0.0, 0.0};
     f64 water_time = 0.0;
+    Vec3 sky_horizon;
+    Vec3 sky_zenith;
+    Vec3 sky_ground;
+    bool has_sky_probe = false;
+    f64 camera_height = 0.0;
+    f64 camera_surface_height = 0.0;
+    bool underwater = false;
 };
 
 /// The trains that bend light the most — the largest amplitude times wavenumber squared, which is
@@ -111,6 +159,13 @@ struct WaterView {
 [[nodiscard]] Expected<WaterParams, Error> build_water_params(
     const water::WaterOptics& optics, const WaterLook& look, const WaterView& view,
     Span<const water::WaveTrain> trains) noexcept;
+
+/// Shared game and viewport mapping from actor settings to shader parameters.
+[[nodiscard]] Expected<WaterParams, Error> ocean_parameters(const water::OceanMaterial& material,
+                                                            const WaterView& view,
+                                                            const water::DisplacementModel* model,
+                                                            f32 wind, f32 detail,
+                                                            bool shallow) noexcept;
 
 /// The rows of the world-to-clip matrix that draws the world MIRRORED in the plane y = `level`,
 /// with its near plane moved onto that plane.
@@ -144,7 +199,8 @@ public:
     /// `cloud_shadow_layout` is set 0 — world.slang's own — which the water reads too.
     [[nodiscard]] Status create(rhi::Device& device,
                                 rhi::DescriptorSetLayoutHandle cloud_shadow_layout,
-                                rhi::Format scene_format, u32 width, u32 height) noexcept;
+                                rhi::Format scene_format, u32 width, u32 height,
+                                bool wet_sand = false) noexcept;
     void destroy(rhi::Device& device) noexcept;
 
     [[nodiscard]] Status upload(rhi::Device& device, const WaterParams& params) const noexcept;
@@ -158,13 +214,17 @@ public:
     [[nodiscard]] Status bind(rhi::Device& device, const rendering::GraphExecutor& executor,
                               const WaterTargets& targets) const noexcept;
 
+    void bind_pipeline(rhi::CommandBuffer& commands,
+                       rhi::DescriptorSetHandle atmosphere) const noexcept;
+
     [[nodiscard]] bool ready() const noexcept { return !pipeline_.is_null(); }
     [[nodiscard]] rhi::GraphicsPipelineHandle pipeline() const noexcept { return pipeline_; }
     [[nodiscard]] rhi::PipelineLayoutHandle layout() const noexcept { return layout_; }
     [[nodiscard]] rhi::DescriptorSetHandle set() const noexcept { return set_; }
 
 private:
-    [[nodiscard]] Status create_pipeline(rhi::Device& device, rhi::Format scene_format) noexcept;
+    [[nodiscard]] Status create_pipeline(rhi::Device& device, rhi::Format scene_format,
+                                         bool wet_sand) noexcept;
     [[nodiscard]] Status create_targets(rhi::Device& device, rhi::Format scene_format) noexcept;
 
     u32 width_ = 0;

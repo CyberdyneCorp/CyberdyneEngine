@@ -16,6 +16,7 @@
 #include <cy/test/test.h>
 #include <cy_reflect_generated_scene.h>
 
+#include "transaction_bytes.h"
 #include "world_view.h"
 
 #include <unistd.h>
@@ -89,66 +90,6 @@ struct Opened {
 };
 
 // --- the editor's codec, writing ---------------------------------------------------------------
-
-class Bytes {
-public:
-    void byte(u8 value) { CY_REQUIRE(out_.push_back(value)); }
-
-    void number(u64 value, usize width) {
-        for (usize index = 0; index < width; ++index) {
-            byte(static_cast<u8>(value >> (index * 8U)));
-        }
-    }
-
-    void identity(const ser::EditorId& value) {
-        number(value.low, 8);
-        number(value.high, 8);
-    }
-
-    void real(f32 value) {
-        u32 bits = 0;
-        std::memcpy(&bits, &value, sizeof(bits));
-        number(bits, 4);
-    }
-
-    void text(const char* value) {
-        const usize length = std::strlen(value);
-        number(length, 4);
-        for (usize index = 0; index < length; ++index) {
-            byte(static_cast<u8>(value[index]));
-        }
-    }
-
-    void vec3(f32 x, f32 y, f32 z) {
-        byte(6);
-        real(x);
-        real(y);
-        real(z);
-    }
-
-    void quat(f32 x, f32 y, f32 z, f32 w) {
-        byte(8);
-        real(x);
-        real(y);
-        real(z);
-        real(w);
-    }
-
-    void header(const ser::EditorId& document, u32 operations) {
-        number(1, 8);
-        identity(document);
-        text("an edit");
-        byte(0);
-        text("designer");
-        byte(0);
-        number(operations, 4);
-    }
-
-    [[nodiscard]] cy::Span<const u8> span() const noexcept { return out_.span(); }
-
-private:
-    cy::Array<u8> out_{allocator()};
-};
 
 /// The transaction the editor commits when a person creates an object and places it.
 [[nodiscard]] Bytes a_created_box(const ser::EditorId& document, u64 ordinal, f32 x, f32 y, f32 z) {

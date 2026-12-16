@@ -1,4 +1,5 @@
 #include "world.h"
+#include "coastal_swash.h"
 
 #include <cy/core/jobs/parallel.h>
 #include <cy/core/memory/system_allocator.h>
@@ -13,6 +14,7 @@
 
 #include <chrono>
 #include <cmath>
+#include <limits>
 #include <numbers>
 #include <utility>
 
@@ -905,7 +907,25 @@ f32 World::generated_height(f64 x, f64 z) const noexcept {
     }
     const f32 lower = corners[0] + ((corners[1] - corners[0]) * fu);
     const f32 upper = corners[2] + ((corners[3] - corners[2]) * fu);
-    return lower + ((upper - lower) * fv);
+    const f32 original = lower + ((upper - lower) * fv);
+    if (!options_.shore_water_fixture) {
+        return original;
+    }
+    // A shallow shelf for judging transmission, rendered through the normal terrain mesh, colour
+    // and refraction depth paths. It is a labelled sample fixture, not a change to game terrain.
+    const WorldVec3d middle = centre();
+    const f32 dx = static_cast<f32>(x - middle.x);
+    const f32 dz = static_cast<f32>(z - middle.z);
+    const f32 radius = std::max(std::abs(dx), std::abs(dz));
+    if (radius >= 150.0F) {
+        return original;
+    }
+    const f32 t = clamp01((150.0F - radius) / 48.0F);
+    const f32 blend = t * t * (3.0F - (2.0F * t));
+    const f32 sandbar = 0.22F * std::sin((dx * 0.77F) + (dz * 0.24F));
+    const f32 shelf =
+        static_cast<f32>(options_.sea_level) + std::clamp((-0.13F * dx) + sandbar, -10.0F, 11.0F);
+    return original + ((shelf - original) * blend);
 }
 
 // ================================================================================================
@@ -1083,6 +1103,12 @@ f64 World::bed_at(void* user, f64 x, f64 z) noexcept {
                            : static_cast<f64>(self->layout_.height_min);
 }
 
+f32 World::ocean_visual_bed_depth(f64 x, f64 z) const noexcept {
+    const terrain::SurfaceSample sample = query_.sample(x, z);
+    return sample.resolved ? static_cast<f32>(options_.sea_level - static_cast<f64>(sample.height))
+                           : std::numeric_limits<f32>::quiet_NaN();
+}
+
 Status World::configure_water(BuildReport& report) noexcept {
     water::WaterBodyDesc sea;
     sea.name = "world.sea";
@@ -1114,6 +1140,9 @@ Status World::configure_water(BuildReport& report) noexcept {
     ocean_params_.fetch_km = 240.0F;
     ocean_params_.sea_level = options_.sea_level;
     ocean_params_.choppiness = 0.6F;
+    if (options_.authored_ocean) {
+        ocean_params_ = options_.authored_ocean->params;
+    }
     water::OceanReport ocean_report;
     if (Status set = water_.set_ocean(sea_, ocean_params_, options_.seed, ocean_report); !set) {
         return set;
@@ -1126,28 +1155,31 @@ Status World::configure_water(BuildReport& report) noexcept {
 
     water_.set_bed_source(&World::bed_at, this);
 
-    // FOAM IS PERSISTENT STATE, so its grid has to exist before the first tick advects it. 256
-    // cells of two metres covers a five-hundred-metre square around the camera, which is what the
-    // shoreline this camera looks at actually spans — `water` scopes foam to regions near a
-    // streaming source and `FoamField` centres on one focus, and src/water/'s README records that
-    // one focus is a limit rather than a design for a world with two distant players.
-    // 128 cells of four metres is a five-hundred-metre square around the camera. The resolution is
-    // the one lever that matters here and it is quadratic: the advection and decay pass touches
-    // every cell every tick, and at 256 cells it was measured at 47 ms a frame — the single largest
-    // producer cost in the whole world, for a quantity visible on a few hundred metres of shore.
-    // The figure `just capture-world` writes is where that was read off.
+    // A bounded visual history. Detail reserves a 256 m square near the camera at 2 m per cell;
+    // the existing legacy configuration is retained. Uniform drift uses one offset per grid.
     water::FoamParams foam;
     foam.resolution = 128;
-    foam.cell_metres = 4.0F;
-    foam.lifetime_seconds = 9.0F;
+    foam.cell_metres = options_.detailed_water_geometry ? 2.0F : 4.0F;
+    foam.lifetime_seconds = options_.detailed_water_geometry ? 2.8F : 9.0F;
     if (Status configured = water_.foam().configure(foam); !configured) {
         return configured;
     }
 
     water::OceanSurfaceParams surface;
     surface.near_cell_metres = 3.0F;
-    surface.ring_quads = 32;
+    surface.ring_quads = kOceanRingQuads;
     surface.rings = 6;
+    if (options_.detailed_water_geometry) {
+        // Seven 33x33 grids plus a perimeter, within the stage's 8,192 vertex reservation.
+        static_assert((7 * 33 * 33) + (4 * 32) <= 8192);
+        surface.visual_horizon_metres = options_.ocean_horizon_metres;
+        surface.near_cell_metres = 1.5F;
+        surface.rings = 7;
+        surface.stitch_ring_edges = true;
+        surface.visual_cross_swell =
+            options_.authored_ocean ? options_.authored_ocean->visual_ripples : 0.65F;
+        surface.visual_cross_swell_heading_degrees = ocean_params_.wind_direction_degrees;
+    }
     if (Status configured = ocean_.configure(surface); !configured) {
         return configured;
     }
@@ -1168,6 +1200,107 @@ Status World::configure_water(BuildReport& report) noexcept {
     }
     report.fields_claimed += 4;
     return publish_shoreline();
+}
+
+Status World::update_ocean_foam(Vec3 wind, const WorldVec3d& eye) noexcept {
+    auto& field = water_.foam();
+    if (Status moved = field.recentre(eye); !moved) {
+        return moved;
+    }
+    if (options_.authored_ocean && !options_.authored_ocean->weather_driven) {
+        const f32 radians =
+            ocean_params_.wind_direction_degrees * (std::numbers::pi_v<f32> / 180.0F);
+        wind.x = std::cos(radians) * ocean_params_.wind_speed_mps;
+        wind.z = std::sin(radians) * ocean_params_.wind_speed_mps;
+    }
+    // Foam uses presentation time: a capture traverses a simulated day in seconds, but an
+    // individual trail shouldn't age by hours between adjacent rendered frames.
+    const f32 dt = 1.0F / std::max(1.0F, options_.take_fps);
+    constexpr f32 kSurfaceDrift = 0.12F;
+    const Vec3 drift{wind.x * kSurfaceDrift, 0.0F, wind.z * kSurfaceDrift};
+    if (Status advected = field.advect_uniform(dt, drift); !advected) {
+        return advected;
+    }
+    if (options_.ocean_contact_actors) {
+        auto& actors = contact_actors_;
+        const auto mid = centre();
+        const f64 elapsed = static_cast<f64>(tick_) * static_cast<f64>(dt);
+        actors.craft = {mid.x + 6.0 + (2.0 * std::min(elapsed, 4.0)), options_.sea_level,
+                        mid.z + 11.0};
+        const auto height = water_.query(actors.craft);
+        actors.craft.y = height.surface_height;
+        for (u32 i = 0; i < 2; ++i) {
+            const WorldVec3d stern{actors.craft.x - 1.55, actors.craft.y - 0.42,
+                                   actors.craft.z + (i == 0 ? -0.75 : 0.75)};
+            (void)craft_foam_[i].update(field, stern, water_.query(stern),
+                                        water::ContactFoamKind::Craft);
+        }
+        const f64 foot_x = mid.x - 2.0 + (3.0 * std::min(elapsed, 3.0));
+        actors.walker = {foot_x, static_cast<f64>(ground_height(foot_x, mid.z + 5.0)) + 0.06,
+                         mid.z + 5.0};
+        const auto foot = water_.query(actors.walker);
+        actors.splash_age += dt;
+        if (foot_foam_.update(field, actors.walker, foot, water::ContactFoamKind::Foot)) {
+            actors.splash = {actors.walker.x, foot.surface_height, actors.walker.z};
+            actors.splash_age = 0.0F;
+        }
+        actors.ready = true;
+    }
+    if (options_.ocean_interactions_fixture && options_.shore_water_fixture) {
+        // Scripted contact sources on the flooded side of the inspection shelf. Anchor
+        // them to the terrain, not the camera, so neither history nor emitters follow the eye.
+        const WorldVec3d middle = centre();
+        const f64 time = static_cast<f64>(tick_) * static_cast<f64>(dt);
+        const f64 now = std::clamp(time, 0.0, 3.0);
+        const f64 last = std::clamp(time - static_cast<f64>(dt), 0.0, 3.0);
+        const auto stern = [&](f64 at, f64 side) noexcept {
+            return WorldVec3d{middle.x + 3.0 + 3.0 * at, options_.sea_level,
+                              middle.z + 12.0 + side};
+        };
+        for (const f64 side : {-2.0, 2.0}) {
+            field.stamp_trail(stern(last, side), stern(now, side), 0.92F);
+        }
+        // Independent wader-contact and splash sources. Each ring expands for only a
+        // short interval; afterward the same persistent field advects and fades it.
+        const f64 ripple_age = time - 0.25;
+        if (ripple_age >= 0.0 && ripple_age < 1.0) {
+            field.stamp_ring({middle.x + 6.0, options_.sea_level, middle.z + 3.0},
+                             static_cast<f32>(1.0 + 4.0 * ripple_age), 0.48F);
+        }
+        const f64 splash_age = time - 1.0;
+        if (splash_age >= 0.0 && splash_age < 0.30) {
+            field.stamp_ring({middle.x + 11.0, options_.sea_level, middle.z + 5.0},
+                             static_cast<f32>(7.0 * splash_age), 1.0F);
+        }
+    }
+    const auto& origin = ocean_.origin();
+    const auto positions = ocean_.positions();
+    const auto breaking = ocean_.breaking();
+    for (usize i = 0; i < positions.size(); ++i) {
+        // Begin where the spectral horizontal map compresses and reserve full coverage for
+        // sharper crests. The renderer still breaks up the seeded mask rather than painting it.
+        const f32 intensity = clamp01((breaking[i] - 0.025F) / 0.15F);
+        if (intensity > 0.0F) {
+            const Vec3 p = positions[i];
+            const WorldVec3d source{origin.x + static_cast<f64>(p.x),
+                                    origin.y + static_cast<f64>(p.y),
+                                    origin.z + static_cast<f64>(p.z)};
+            field.seed_coverage(source, intensity);
+        }
+    }
+    return ok();
+}
+
+f32 World::ocean_foam_at(const WorldVec3d& at) const noexcept {
+    if (!options_.persistent_ocean_foam) {
+        return 0.0F;
+    }
+    const auto& field = water_.foam();
+    const auto& centre = field.centre();
+    const f64 distance = std::max(std::abs(at.x - centre.x), std::abs(at.z - centre.z));
+    // Fade toward the square footprint's outside cells so there is no hard line on the sea.
+    const f32 fade = clamp01(static_cast<f32>((124.0 - distance) / 20.0));
+    return fade > 0.0F ? field.sample(at) * fade : 0.0F;
 }
 
 Status World::publish_shoreline() noexcept {
@@ -1496,7 +1629,11 @@ Status World::advance(FrameCosts& costs) noexcept {
     // sky is composed from, so it is resolved before anything reads it rather than passed into four
     // calls that could each be given a different one.
     WorldVec3d target;
-    camera_at(tick_, frames_per_day(), camera_focus_, target);
+    const u64 camera_frames =
+        options_.daylight_take_seconds > 0.0F
+            ? static_cast<u64>(options_.daylight_take_seconds * options_.take_fps)
+            : frames_per_day();
+    camera_at(tick_, camera_frames, camera_focus_, target);
 
     // --- WEATHER FIRST, because everything below reads what it publishes.
     f64 mark = now_millis();
@@ -1523,12 +1660,14 @@ Status World::advance(FrameCosts& costs) noexcept {
     // the spectrum from a wind vector, so a gust raises every band and lengthens the peak with
     // nothing re-authored. This is the weather-to-water seam and it is one call.
     mark = now_millis();
-    if (Status driven = water_.drive_ocean_from_wind(sea_, sample.wind.authoritative()); !driven) {
-        return driven;
+    if (!options_.authored_ocean || options_.authored_ocean->weather_driven) {
+        if (Status driven = water_.drive_ocean_from_wind(sea_, sample.wind.authoritative());
+            !driven) {
+            return driven;
+        }
     }
-    // The persistent foam cache is visual frame data and is evolved by the world stage's device
-    // pass. The authoritative water clock remains on the processor because queries, saves and
-    // replay all consume it.
+    // Keep the authoritative clock separate: queries, saves and replay consume it, but the
+    // optional crest foam uses presentation time and is not part of persistent world state.
     water_.set_time(water_.time() + step);
     const water::DisplacementModel* model = water_.model_of(sea_);
     if (model == nullptr) {
@@ -1536,10 +1675,21 @@ Status World::advance(FrameCosts& costs) noexcept {
     }
     costs.water_ms = now_millis() - mark;
     mark = now_millis();
+    // The simulation advances to tick N before shoot_frame renders frame N-1. Keep the
+    // fine grid under that eye even on short takes where a step can exceed its radius.
+    WorldVec3d ocean_eye = camera_focus_;
+    if (options_.ocean_horizon_metres > 0.0F) {
+        camera_at(tick_ - 1, frames_per_day(), ocean_eye, target);
+    }
     if (Status rebuilt =
-            ocean_.build(*model, camera_focus_, water_.time(), jobs_started_ ? &jobs_ : nullptr);
+            ocean_.build(*model, ocean_eye, water_.time(), jobs_started_ ? &jobs_ : nullptr);
         !rebuilt) {
         return rebuilt;
+    }
+    if (options_.detailed_water_geometry && options_.persistent_ocean_foam) {
+        if (Status foam = update_ocean_foam(sample.wind.authoritative(), ocean_eye); !foam) {
+            return foam;
+        }
     }
     costs.ocean_ms = now_millis() - mark;
 
@@ -1644,6 +1794,7 @@ Status World::shade_sky(bool shade_visual_dome) noexcept {
     sky::SkyCompositionInputs lit = inputs;
     lit.stars = &stars_;
     const sky::SkyLighting lighting = sky::compose_sky_lighting(lit, 12);
+    lighting_.reflection_sky = lighting.gradient;
     state_.thickest_cloud = lighting.cloud_transmittance;
     lighting_.sun_travel = sky::light_travel_direction(celestial_.sun);
     lighting_.cloud_transmittance = lighting.cloud_transmittance;
@@ -1667,6 +1818,9 @@ Status World::shade_sky(bool shade_visual_dome) noexcept {
     const f32 luminance = (lit_mean.x * 0.2126F) + (lit_mean.y * 0.7152F) + (lit_mean.z * 0.0722F);
     state_.mean_sky_nits = luminance;
     lighting_.exposure = luminance > kExposureFloor ? luminance : kExposureFloor;
+    if (options_.daylight_take_seconds > 0.0F) {
+        lighting_.exposure = 1780.0F;
+    }
 
     // THE THREE DIVISORS ARE ONE EXPOSURE AND TWO RATIOS, and the ratios are physical rather than
     // chosen. The sky's irradiance on a flat surface is pi times its mean radiance, so a sun of
@@ -2016,6 +2170,26 @@ void World::camera_at(u64 frame, u64 frames, WorldVec3d& eye, WorldVec3d& target
     eye.y = static_cast<f64>(floor) + 120.0 + (std::sin(t * std::numbers::pi) * 90.0);
     target =
         WorldVec3d{middle.x, static_cast<f64>(ground_height(middle.x, middle.z)) + 30.0, middle.z};
+    if (options_.daylight_take_seconds > 0.0F) {
+        eye = WorldVec3d{middle.x - 3.2, options_.sea_level + 1.65, middle.z - 9.0 + 5.0 * t};
+        target = WorldVec3d{middle.x + 0.4, options_.sea_level - 0.15, eye.z + 6.0};
+        return;
+    }
+    if (options_.shore_water_fixture) {
+        // A matched inspection shot looking down through the same real, sloping bed on both sides
+        // of the optics toggle. A slow, small dolly keeps the sandbar and waterline in view.
+        eye = WorldVec3d{middle.x + 20.0, options_.sea_level + 6.4, middle.z - 14.0 + (9.0 * t)};
+        target = WorldVec3d{middle.x + 0.2, options_.sea_level - 1.1, middle.z + 6.0};
+        return;
+    }
+    if (options_.low_water_camera) {
+        const f64 x = std::cos(angle);
+        const f64 z = std::sin(angle);
+        eye = WorldVec3d{middle.x + (x * extent * 0.77), options_.sea_level + 6.0,
+                         middle.z + (z * extent * 0.77)};
+        target = WorldVec3d{middle.x + (x * extent * 0.31), options_.sea_level + 2.0,
+                            middle.z + (z * extent * 0.31)};
+    }
 }
 
 // ================================================================================================

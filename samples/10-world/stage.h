@@ -87,6 +87,7 @@
 #include <cy/rendering/graph/graph.h>
 #include <cy/rendering/upscale/upscale.h>
 
+#include "water_surface.h"
 #include "world.h"
 
 namespace cy::sample::world {
@@ -97,15 +98,11 @@ namespace cy::sample::world {
 /// position is exact to well under a millimetre over that — while an absolute one a hundred
 /// kilometres out would not be. It is the same argument `world::WorldPosition` makes for entities
 /// and `terrain::TerrainMesh` makes for its own tile-local positions.
-struct Vertex {
-    Vec3 position{0.0F, 0.0F, 0.0F};
-    Vec3 normal{0.0F, 1.0F, 0.0F};
-};
-
-static_assert(sizeof(Vertex) == 24, "binding 0's stride is declared as 24 in create_pipeline()");
+using Vertex = WaterVertex;
 
 /// What one frame cost and produced, measured rather than claimed.
 struct StageReport {
+    u32 shore_spray_droplets = 0;
     /// RHI validation errors seen since the device was created. Any non-zero number is a defect
     /// and the artefact prints it rather than burying it in a log.
     u32 validation_errors = 0;
@@ -121,6 +118,8 @@ struct StageReport {
     /// Whether the water was shaded through `shaders/water.slang` this frame, which is what adds
     /// the refraction and reflection passes to the graph.
     bool water_shaded = false;
+    f32 dive_depth = 0.0F;
+    f32 dive_fraction = 0.0F;
     /// Milliseconds spent turning the world's state into vertex buffers, on the processor. Part of
     /// the frame-budget curve, and separated from the world's own producers because it is this
     /// artefact's cost and not the engine's.
@@ -216,11 +215,18 @@ public:
     /// sun, 3.0 ms of it the irradiance alone. Same bits either way, for the same reason.
     void set_jobs(jobs::JobSystem* jobs) noexcept;
 
+    /// Before open(), reserve the static fixture's contact history.
+    void set_wet_sand(bool enabled) noexcept { wet_sand_ = enabled; }
+
     /// Whether the water is drawn through `shaders/water.slang` — reflection, refraction with
     /// absorption over the column, shoreline foam and caustics — or through the world's own lit
     /// path, as it was before. On by default; off is the frame this program drew before water
     /// shading existed, byte for byte.
     void set_water_shading(bool on) noexcept { water_shading_ = on; }
+    void set_underwater(bool on) noexcept { underwater_ = on; }
+    void set_water_detail(f32 amount) noexcept { water_detail_ = amount; }
+    void set_shallow_water(bool on) noexcept { shallow_water_ = on; }
+    void set_water_sky_probe(bool on) noexcept { water_sky_probe_ = on; }
 
     /// A GROUND MARKER — an RTS move order's ring — projected onto the terrain at the world's
     /// middle, where the camera looks: a decal, ranked and clustered by the frame's assembly beside
@@ -249,12 +255,13 @@ private:
     struct Device;
 
     [[nodiscard]] Status create_pipeline() noexcept;
+    [[nodiscard]] Status create_world_pipeline(bool dive) noexcept;
     /// Set 0 of the lit pipeline: the cloud shadow field's image and its placement, and the aerial
     /// perspective table.
     [[nodiscard]] Status create_cloud_shadow_binding() noexcept;
     /// Upload this frame's cloud shadow field and where it sits, or say "off" when the world
     /// produces none.
-    [[nodiscard]] Status upload_cloud_shadow(const World& world) noexcept;
+    [[nodiscard]] Status upload_cloud_shadow(const World& world, const WorldVec3d& eye) noexcept;
     /// Pack this frame's decal table — the marker and the assembly's lists — into binding 3, or
     /// leave the empty table there when the marker is off.
     [[nodiscard]] Status upload_decals(Span<const u32> words) noexcept;
@@ -268,8 +275,8 @@ private:
     /// Declare this frame's refraction and reflection passes and point the water run at
     /// `shaders/water.slang`. Only when water shading is on.
     struct WaterFrame;
-    [[nodiscard]] Status declare_water(const World& world, rendering::RenderGraph& graph,
-                                       const Mat4& world_to_clip,
+    [[nodiscard]] Status declare_water(const World& world, const WorldVec3d& eye,
+                                       rendering::RenderGraph& graph, const Mat4& world_to_clip,
                                        Span<const rendering::ResourceId> vertex_inputs,
                                        WaterFrame& out) noexcept;
     /// Build the assembled frame: the assembly, the pipeline layer and the image the resolve
@@ -280,6 +287,7 @@ private:
     /// The fog march and its table, bound at set 0 binding 2. Only with `set_fog(true)`.
     [[nodiscard]] Status create_fog(const World& world) noexcept;
     [[nodiscard]] Status write_png(const char* path) noexcept;
+    void update_wet_sand(const World& world, u32 water_base, Span<const u32> indices) noexcept;
     /// Refill geometry and CPU-authored foliage streams. Device passes replace the terrain, sky,
     /// and water colour ranges before the opaque draw consumes them.
     [[nodiscard]] Status build_dynamic(const World& world, const WorldVec3d& eye,
@@ -301,6 +309,10 @@ private:
     rendering::upscale::UpscaleMode upscale_mode_ = rendering::upscale::UpscaleMode::Quality;
     bool available_ = false;
     bool water_shading_ = true;
+    bool underwater_ = false;
+    f32 water_detail_ = 0.0F;
+    bool shallow_water_ = true;
+    bool water_sky_probe_ = true;
     bool ground_marker_ = false;
     u64 decal_bytes_ = 0;
     /// `set_fog` and the medium the grade file commits. See `samples/10-world/frame.cypost`.
@@ -322,6 +334,7 @@ private:
     u32 water_vertices_ = 0;
     u32 visual_frame_index_ = 0;
     u64 field_image_bytes_[4] = {};
+    bool wet_sand_ = false;
     u64 cloud_shadow_bytes_ = 0;
 
     /// The dynamic half's sky, stars and sea, rebuilt every frame and copied to the front of the

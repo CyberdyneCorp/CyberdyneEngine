@@ -61,7 +61,7 @@ function(cy_water_declare_tests)
             "${cy_water_tests_dir}/test_queries.cpp"
             "${cy_water_tests_dir}/test_rivers.cpp"
             "${cy_water_tests_dir}/test_shading.cpp"
-        DEPENDENCIES cy::water)
+        DEPENDENCIES cy::water cy::scene-serialization)
 
     cy_add_test(
         NAME water_foam

@@ -1,0 +1,95 @@
+// SPDX-License-Identifier: MIT
+#pragma once
+
+#include "../../10-world/water_surface.h"
+
+#include <cy/rendering/assembly/frame_assembly.h>
+#include <cy/rendering/pipeline/frame_bindings.h>
+
+#include <vector>
+
+namespace cy::sample::editor_window {
+
+/// The camera-relative mesh sections used for planar reflections, including off-screen objects.
+struct ReflectedSection {
+    Mat4 transform;
+    Vec3 albedo;
+    u32 first;
+    u32 count;
+    i32 offset;
+};
+
+class OceanPreview {
+public:
+    OceanPreview(Allocator& allocator, rhi::Device& device) noexcept;
+    ~OceanPreview();
+    OceanPreview(const OceanPreview&) = delete;
+    OceanPreview& operator=(const OceanPreview&) = delete;
+
+    [[nodiscard]] Status initialize(const rendering::assembly::AssemblyDescription& desc) noexcept;
+    void attach(rendering::assembly::FrameSinks& sinks) noexcept;
+    [[nodiscard]] Status prepare(const rendering::pipeline::FrameUpload& data,
+                                 const rendering::sky::SkyViewTable& sky,
+                                 Span<const render::LightDescription> lights,
+                                 cy::world::WorldVec3d camera) noexcept;
+
+    water::OceanAuthoring actor;
+    std::vector<ReflectedSection> sections;
+    rhi::BufferHandle positions;
+    rhi::BufferHandle indices;
+    Status recorded = ok();
+
+private:
+    struct ScenePush {
+        Vec4 rows[4];
+        Vec4 horizon;
+        Vec4 zenith;
+    };
+
+    [[nodiscard]] Status setup_atmosphere() noexcept;
+    [[nodiscard]] Status setup_pictures() noexcept;
+    enum class Picture { Sky, Snapshot, Mirror };
+    [[nodiscard]] Status make_pipeline(Picture picture,
+                                       rhi::GraphicsPipelineHandle& result) noexcept;
+    static void background(const rendering::PassContext& context, void* user) noexcept;
+    [[nodiscard]] Status prepare_mesh(const water::DisplacementModel& model,
+                                      const world::WaterView& view) noexcept;
+    [[nodiscard]] Status buffer(rhi::BufferHandle& handle, u64 bytes,
+                                rhi::BufferUsage usage) noexcept;
+    void lighting(const rendering::pipeline::FrameUpload& data,
+                  Span<const render::LightDescription> lights) noexcept;
+    void begin(const rendering::PassContext& context, rendering::ResourceId colour,
+               rendering::ResourceId depth, bool snapshot, bool clear_depth) const noexcept;
+    static rendering::PassId declare(rendering::RenderGraph& graph,
+                                     const rendering::ScreenSpaceStageInputs& inputs,
+                                     void* user) noexcept;
+    static void snapshot(const rendering::PassContext& context, void* user) noexcept;
+    static void reflect(const rendering::PassContext& context, void* user) noexcept;
+    static void draw(const rendering::PassContext& context, void* user) noexcept;
+
+    rhi::Device& device_;
+    water::OceanSurface ocean_;
+    world::WaterSurface surface_;
+    world::WaterTargets targets_;
+    world::WorldPush push_;
+    ScenePush sky_;
+    Mat4 mirrored_;
+    u32 width_ = 0;
+    u32 height_ = 0;
+    rendering::ResourceId colour_;
+    rendering::ResourceId depth_;
+    rhi::DescriptorSetLayoutHandle atmosphere_layout_;
+    rhi::DescriptorSetHandle atmosphere_;
+    rhi::DescriptorSetLayoutHandle scene_layout_;
+    rhi::DescriptorSetHandle scene_;
+    rhi::PipelineLayoutHandle layout_;
+    rhi::GraphicsPipelineHandle background_;
+    rhi::GraphicsPipelineHandle snapshot_;
+    rhi::GraphicsPipelineHandle reflection_;
+    rhi::BufferHandle neutral_;
+    rhi::BufferHandle vertices_;
+    rhi::BufferHandle colours_;
+    rhi::BufferHandle triangles_;
+};
+
+}  // namespace cy::sample::editor_window

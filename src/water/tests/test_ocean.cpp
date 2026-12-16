@@ -8,10 +8,15 @@
 
 #include <cy/test/test.h>
 
+#include <cy/scene/serialization/worldfile.h>
 #include <cy/water/ocean.h>
+#include <cy/water/ocean_authoring.h>
+
+#include <string>
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 #include "fixtures.h"
 
@@ -349,4 +354,159 @@ CY_TEST_CASE("a patch shape that cannot be built is refused") {
     CY_REQUIRE(model.has_value());
     OceanSurface fresh(test::allocator());
     CY_CHECK_FALSE(fresh.build(*model, cy::world::WorldVec3d{}, 0.0).has_value());
+}
+
+CY_TEST_CASE("authored ocean is optional and validated before gameplay consumes it") {
+    using cy::scene::serialization::read_world;
+    using cy::scene::serialization::World;
+    const std::string prefix = R"(cyworld 1
+type 1 runtime "Ocean"
+  field 1 bool "enabled" ""
+  field 2 float "sea_level_metres" ""
+  field 3 float "wind_speed_mps" ""
+  field 4 float "visual_ripples" ""
+  field 5 float "clarity" ""
+  field 6 float "scattering_scale" ""
+)";
+    const std::string actor = R"(node 0 - "test" "Ocean"
+  component 1
+    field 1 true
+    field 2 2.5
+    field 3 14
+    field 4 0.8
+    field 5 0.5
+    field 6 2
+)";
+    auto& alloc = cy::system_allocator(cy::MemoryDomain::World);
+    World empty(alloc);
+    CY_REQUIRE(read_world(prefix, "ocean.cyworld", empty).has_value());
+    const auto missing = cy::water::read_ocean_authoring(empty);
+    CY_REQUIRE(missing.has_value());
+    CY_CHECK(!missing->has_value());
+    World authored(alloc);
+    CY_REQUIRE(read_world(prefix + actor, "ocean.cyworld", authored).has_value());
+    const auto read = cy::water::read_ocean_authoring(authored);
+    CY_REQUIRE(read.has_value());
+    const auto& ocean = *read;
+    if (!ocean) {
+        CY_CHECK(ocean.has_value());
+        return;
+    }
+    CY_CHECK_NEAR(ocean->params.sea_level, 2.5, 1e-6);
+    CY_CHECK_NEAR(ocean->params.wind_speed_mps, 14.0F, 1e-6F);
+    CY_CHECK_NEAR(ocean->visual_ripples, 0.8F, 1e-6F);
+    const auto clear = cy::water::clear_sea_optics();
+    const auto material = ocean->material.optics();
+    CY_CHECK_NEAR(material.absorption.x, clear.absorption.x * 2.0F, 1e-6F);
+    CY_CHECK_NEAR(material.scattering.y, clear.scattering.y * 4.0F, 1e-6F);
+    CY_CHECK_NEAR(ocean->material.caustic_strength, 1.0F, 1e-6F);
+    const auto default_optics = cy::water::OceanMaterial{}.optics();
+    CY_CHECK_NEAR(default_optics.absorption.x, clear.absorption.x, 1e-6F);
+    CY_CHECK_NEAR(default_optics.scattering.y, clear.scattering.y, 1e-6F);
+    CY_CHECK(cy::water::build_ocean_model(ocean->params, 42).has_value());
+    World duplicate(alloc);
+    CY_REQUIRE(read_world(prefix + actor + "node 1 - \"test\" \"Ocean\"\n  component 1\n",
+                          "ocean.cyworld", duplicate)
+                   .has_value());
+    CY_CHECK(!cy::water::read_ocean_authoring(duplicate).has_value());
+    World invalid(alloc);
+    std::string invalid_actor = actor;
+    invalid_actor.replace(invalid_actor.find("field 5 0.5"), 11, "field 5 0");
+    CY_REQUIRE(read_world(prefix + invalid_actor, "ocean.cyworld", invalid).has_value());
+    CY_CHECK(!cy::water::read_ocean_authoring(invalid).has_value());
+}
+
+CY_TEST_CASE("visual cross swell is bounded, fades with mesh resolution and keeps the foam input") {
+    const auto model = cy::water::build_ocean_model(test::rough_sea(), 42);
+    CY_REQUIRE(model.has_value());
+    OceanSurface plain(test::allocator());
+    OceanSurface crossed(test::allocator());
+    OceanSurfaceParams shape;
+    shape.near_cell_metres = 1.5F;
+    shape.ring_quads = 8;
+    shape.rings = 4;
+    shape.stitch_ring_edges = true;
+    CY_REQUIRE(plain.configure(shape).has_value());
+    shape.visual_cross_swell = 1.0F;
+    shape.visual_cross_swell_heading_degrees = 20.0F;
+    CY_REQUIRE(crossed.configure(shape).has_value());
+    const cy::world::WorldVec3d camera{0.0, 0.0, 0.0};
+    CY_REQUIRE(plain.build(*model, camera, 7.0).has_value());
+    CY_REQUIRE(crossed.build(*model, camera, 7.0).has_value());
+    CY_REQUIRE(plain.vertex_count() == crossed.vertex_count());
+    CY_CHECK_EQ(plain.triangle_count(), crossed.triangle_count());
+    const auto before = plain.positions();
+    const auto after = crossed.positions();
+    cy::f32 largest = 0.0F;
+    for (cy::usize i = 0; i < before.size(); ++i) {
+        CY_CHECK_EQ(before[i].x, after[i].x);
+        CY_CHECK_EQ(before[i].z, after[i].z);
+        CY_CHECK_EQ(plain.breaking()[i], crossed.breaking()[i]);
+        largest = std::max(largest, std::abs(before[i].y - after[i].y));
+    }
+    CY_CHECK_GT(largest, 0.025F);
+    CY_CHECK_LE(largest, 0.421F);
+    CY_CHECK_EQ(before[before.size() - 1].y, after[after.size() - 1].y);
+    CY_CHECK_EQ(plain.normals()[before.size() - 1].x, crossed.normals()[after.size() - 1].x);
+    shape.visual_cross_swell = 1.01F;
+    CY_CHECK(!crossed.configure(shape).has_value());
+}
+
+CY_TEST_CASE("detailed ocean ring vertices meet at the same displaced edge") {
+    OceanSurface surface(test::allocator());
+    OceanSurfaceParams shape;
+    shape.ring_quads = 8;
+    shape.rings = 3;
+    shape.stitch_ring_edges = true;
+    shape.visual_cross_swell = 0.65F;
+    CY_REQUIRE(surface.configure(shape).has_value());
+    const auto model = cy::water::build_ocean_model(test::rough_sea(), 42);
+    CY_REQUIRE(model.has_value());
+    CY_REQUIRE(surface.build(*model, {0.0, 0.0, 0.0}, 7.0).has_value());
+    const auto mesh = surface.positions();
+    const cy::usize side = 9;
+    const cy::usize ring = side * side;
+    // North edge of the fine ring, at x=1, lies on the first coarse segment of the hole.
+    for (cy::usize layer = 0; layer < 2; ++layer) {
+        const cy::usize a = ((layer + 1) * ring) + (2 * side) + 2;
+        const auto expected = (mesh[a] + mesh[a + 1]) * 0.5F;
+        const auto actual = mesh[(layer * ring) + 1];
+        CY_CHECK_EQ(actual.x, expected.x);
+        CY_CHECK_EQ(actual.y, expected.y);
+        CY_CHECK_EQ(actual.z, expected.z);
+    }
+}
+
+CY_TEST_CASE("the ocean horizon requires a finite extent beyond stitched grids") {
+    OceanSurface surface(test::allocator());
+    OceanSurfaceParams shape;
+    shape.visual_horizon_metres = 2048.0F;
+    CY_CHECK_FALSE(surface.configure(shape).has_value());
+    shape.stitch_ring_edges = true;
+    CY_REQUIRE(surface.configure(shape).has_value());
+    shape.visual_horizon_metres = 128.0F;
+    CY_CHECK_FALSE(surface.configure(shape).has_value());
+    shape.visual_horizon_metres = std::numeric_limits<cy::f32>::infinity();
+    CY_CHECK_FALSE(surface.configure(shape).has_value());
+}
+
+CY_TEST_CASE("only resolved waves contribute to the visible displacement and compression") {
+    const cy::water::WaveTrain train{12.0F, 1.0F, 1.0F, 0.0F, 0.4F, 0.6F};
+    const cy::Span<const cy::water::WaveTrain> trains(&train, 1);
+    const auto sample = [&](cy::f32 cell, cy::f32 weight) {
+        return cy::water::evaluate_filtered_trains(trains, 10.0, 0.0, 0.0, 0.0, cell, weight);
+    };
+    const auto full = cy::water::evaluate_trains(trains, 10.0, 0.0, 0.0, 0.0);
+    CY_CHECK_EQ(sample(2.0F, 1.0F).height, full.height);
+    const auto half = sample(3.0F, 1.0F);
+    CY_CHECK_NEAR(half.offset.y, full.offset.y * 0.5F, 1e-6F);
+    CY_CHECK_NEAR(half.offset.x, full.offset.x * 0.5F, 1e-6F);
+    CY_CHECK_GT(half.breaking, 0.0F);
+    CY_CHECK_LT(half.breaking, full.breaking);
+    for (const auto& flat : {sample(4.0F, 1.0F), sample(1.5F, 0.0F)}) {
+        CY_CHECK_EQ(flat.height, 10.0);
+        CY_CHECK_EQ(flat.normal.y, 1.0F);
+        CY_CHECK_EQ(flat.offset.x, 0.0F);
+        CY_CHECK_EQ(flat.breaking, 0.0F);
+    }
 }

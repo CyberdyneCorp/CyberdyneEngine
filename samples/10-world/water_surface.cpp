@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <iterator>
 #include <numbers>
 
 namespace cy::sample::world {
@@ -21,7 +22,7 @@ constexpr f32 kMirrorDepthSlope = 0.25F;
 
 /// Binding 0's stride: stage.h's `Vertex`, a position and a normal. Restated rather than included,
 /// so that the render suite can build this file without the world the stage draws.
-constexpr u32 kVertexStride = 24;
+constexpr u32 kVertexStride = sizeof(WaterVertex);
 
 /// Enough trains for any model the ocean builds: eight bands of at most a few dozen each.
 constexpr u32 kMaxResolvedTrains = 256;
@@ -46,8 +47,9 @@ void write_row(f32 (&out)[4], Vec4 row) noexcept {
     description.name = vertex ? "water vertex" : "water fragment";
     description.stage = stage;
     if (device.capabilities().native_shader_format() == rhi::ShaderFormat::Msl) {
-        const char* source = vertex ? kWaterVertexMsl : kWaterFragmentMsl;
-        const usize bytes = vertex ? sizeof(kWaterVertexMsl) - 1 : sizeof(kWaterFragmentMsl) - 1;
+        const char* source = vertex ? std::data(kWaterVertexMsl) : std::data(kWaterFragmentMsl);
+        const usize bytes =
+            (vertex ? std::size(kWaterVertexMsl) : std::size(kWaterFragmentMsl)) - 1;
         description.entry_point = vertex ? "waterVertex" : "waterFragment";
         description.native = Span<const u8>(reinterpret_cast<const u8*>(source), bytes);
         description.native_format = rhi::ShaderFormat::Msl;
@@ -130,6 +132,14 @@ Expected<WaterParams, Error> build_water_params(const water::WaterOptics& optics
     params.in_scatter[1] = opaque.y;
     params.in_scatter[2] = opaque.z;
     params.in_scatter[3] = closure.f0;
+    if (view.underwater) {
+        const water::UnderwaterState dive =
+            water::underwater_state(optics, view.camera_surface_height, view.camera_height, 0.32F);
+        params.dive[0] = dive.submerged_fraction;
+        params.dive[1] = dive.depth_metres;
+        params.dive[2] = dive.caustic_strength;
+        params.dive[3] = optics.refractive_index;
+    }
     params.surface[0] = view.level;
     params.surface[1] = view.seconds;
     params.surface[2] = look.caustic_strength;
@@ -139,6 +149,44 @@ Expected<WaterParams, Error> build_water_params(const water::WaterOptics& optics
     params.caustic[0] = static_cast<f32>(count);
     params.caustic[1] = look.caustic_max_focus;
     constexpr f64 kTurn = 2.0 * std::numbers::pi;
+    const f32 detail = std::isfinite(look.detail) ? std::clamp(look.detail, 0.0F, 1.0F) : 0.0F;
+    params.caustic[2] = detail;
+    params.optical_detail[0] = look.shallow_optics ? detail : 0.0F;
+    if (view.has_sky_probe && detail > 0.0F) {
+        const auto put_probe = [](f32(&out)[4], Vec3 radiance) noexcept {
+            out[0] = std::max(0.0F, radiance.x);
+            out[1] = std::max(0.0F, radiance.y);
+            out[2] = std::max(0.0F, radiance.z);
+        };
+        put_probe(params.sky_horizon, view.sky_horizon);
+        put_probe(params.sky_zenith, view.sky_zenith);
+        put_probe(params.sky_ground, view.sky_ground);
+        params.sky_horizon[3] = 1.0F;
+    }
+    if (std::isfinite(look.reflection_roughness)) {
+        params.caustic[3] = std::clamp(look.reflection_roughness, 0.0F, 1.0F);
+    }
+    if (detail > 0.0F) {
+        // Crossed wave trains span about 1.2–9 m without phase-locking to the geometry.
+        // Their slope budget is separate from displacement, simulation and collisions.
+        constexpr f32 kRipples[kVisualRippleTrains][4] = {
+            {0.71F, -0.21F, 0.049F, 4.2F}, {-0.77F, 1.23F, 0.054F, 2.7F},
+            {1.83F, 1.87F, 0.066F, 0.5F},  {1.57F, -1.21F, 0.043F, 3.3F},
+            {-2.37F, 1.03F, 0.032F, 5.0F}, {2.49F, 3.24F, 0.027F, 1.9F},
+            {4.38F, -2.62F, 0.021F, 5.6F},
+        };
+        for (u32 index = 0; index < kVisualRippleTrains; ++index) {
+            const f64 x = static_cast<f64>(kRipples[index][0]);
+            const f64 z = static_cast<f64>(kRipples[index][1]);
+            const f64 omega = std::sqrt(static_cast<f64>(water::kGravity) * std::hypot(x, z));
+            const f64 phase = (view.centre.x * x) + (view.centre.z * z) -
+                              (view.water_time * omega) + static_cast<f64>(kRipples[index][3]);
+            params.ripples[index][0] = kRipples[index][0];
+            params.ripples[index][1] = kRipples[index][1];
+            params.ripples[index][2] = static_cast<f32>(std::remainder(phase, kTurn));
+            params.ripples[index][3] = kRipples[index][2];
+        }
+    }
     for (u32 index = 0; index < count; ++index) {
         const water::WaveTrain& train = trains[index];
         const f32 k = static_cast<f32>(kTurn) / train.wavelength;
@@ -159,6 +207,29 @@ Expected<WaterParams, Error> build_water_params(const water::WaterOptics& optics
     return params;
 }
 
+Expected<WaterParams, Error> ocean_parameters(const water::OceanMaterial& material,
+                                              const WaterView& view,
+                                              const water::DisplacementModel* model, f32 wind,
+                                              f32 detail, bool shallow) noexcept {
+    water::WaveTrain trains[kCausticTrains];
+    const u32 count = model ? select_caustic_trains(*model, Span<water::WaveTrain>(trains)) : 0;
+    WaterLook look;
+    look.detail = detail;
+    look.shallow_optics = shallow;
+    const f32 t = std::clamp((wind - 3.0F) / 15.0F, 0.0F, 1.0F);
+    const f32 wind_roughness = 0.21F + 0.23F * (t * t * (3.0F - 2.0F * t));
+    look.reflection_roughness = std::clamp(wind_roughness + material.roughness_bias, 0.0F, 1.0F);
+    look.caustic_strength = material.caustic_strength;
+    return build_water_params(material.optics(), look, view, {trains, count});
+}
+
+void WaterSurface::bind_pipeline(rhi::CommandBuffer& commands,
+                                 rhi::DescriptorSetHandle atmosphere) const noexcept {
+    const rhi::DescriptorSetHandle sets[] = {atmosphere, set_};
+    commands.bind_graphics_pipeline(pipeline_);
+    commands.bind_descriptor_sets(layout_, 0, {sets, 2});
+}
+
 void mirrored_rows(const Mat4& world_to_clip, f32 level, Vec4 (&rows)[4]) noexcept {
     for (usize index = 0; index < 4; ++index) {
         // The reflection y -> 2 level - y, applied before the row: the y column changes sign and
@@ -175,18 +246,20 @@ void mirrored_rows(const Mat4& world_to_clip, f32 level, Vec4 (&rows)[4]) noexce
 // --- The device half ---------------------------------------------------------------------------
 
 Status WaterSurface::create(rhi::Device& device, rhi::DescriptorSetLayoutHandle cloud_shadow_layout,
-                            rhi::Format scene_format, u32 width, u32 height) noexcept {
+                            rhi::Format scene_format, u32 width, u32 height,
+                            bool wet_sand) noexcept {
     width_ = width;
     height_ = height;
     scene_format_ = scene_format;
     cloud_shadow_layout_ = cloud_shadow_layout;
-    if (Status made = create_pipeline(device, scene_format); !made) {
+    if (Status made = create_pipeline(device, scene_format, wet_sand); !made) {
         return made;
     }
     return create_targets(device, scene_format);
 }
 
-Status WaterSurface::create_pipeline(rhi::Device& device, rhi::Format scene_format) noexcept {
+Status WaterSurface::create_pipeline(rhi::Device& device, rhi::Format scene_format,
+                                     bool wet_sand) noexcept {
     auto vertex = make_module(device, rhi::ShaderStage::Vertex, true);
     if (!vertex) {
         return make_unexpected(vertex.error());
@@ -218,7 +291,7 @@ Status WaterSurface::create_pipeline(rhi::Device& device, rhi::Format scene_form
 
     const rhi::DescriptorSetLayoutHandle sets[2] = {cloud_shadow_layout_, set_layout_};
     const rhi::PushConstantRange range{rhi::ShaderStage::Vertex | rhi::ShaderStage::Fragment, 0,
-                                       128};
+                                       sizeof(WorldPush)};
     rhi::PipelineLayoutDescription layout;
     layout.name = "world water layout";
     layout.set_layouts = Span<const rhi::DescriptorSetLayoutHandle>(sets, 2);
@@ -238,6 +311,14 @@ Status WaterSurface::create_pipeline(rhi::Device& device, rhi::Format scene_form
                                                 {2, 1, rhi::Format::Rgb32Sfloat, 0}};
     rhi::ColorAttachmentState color;
     color.format = scene_format;
+    if (wet_sand) {
+        // The main terrain pass already contains the wet albedo. The refraction pass does not.
+        color.blend_enable = true;
+        color.source_color = rhi::BlendFactor::SourceAlpha;
+        color.destination_color = rhi::BlendFactor::OneMinusSourceAlpha;
+        color.source_alpha = rhi::BlendFactor::Zero;
+        color.destination_alpha = rhi::BlendFactor::One;
+    }
     rhi::GraphicsPipelineDescription pipeline;
     pipeline.name = "world water";
     pipeline.layout = layout_;

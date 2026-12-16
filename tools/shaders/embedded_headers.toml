@@ -463,6 +463,26 @@ run = [
 ]
 
 [[group]]
+name = "sample_world_dive"
+headers = ["samples/10-world/shaders/world_dive_spirv.h",
+           "samples/10-world/shaders/world_dive_msl.h"]
+cwd = "samples/10-world/shaders"
+source = "world_dive.slang"
+include = ["../../../src/rendering/shaders"]
+compile = [
+    ["spirv", "fragment", "worldFragment", "world_dive_fragment.spv"],
+    ["metal", "fragment", "worldFragment", "world_dive_fragment.metal"],
+]
+run = [
+    ["{python}", "samples/10-world/shaders/embed_spirv.py",
+     "samples/10-world/shaders/world_dive_spirv.h",
+     "kWorldDiveFragmentSpirv={scratch}/world_dive_fragment.spv"],
+    ["{python}", "samples/10-world/shaders/embed_msl.py",
+     "samples/10-world/shaders/world_dive_msl.h",
+     "kWorldDiveFragmentMsl={scratch}/world_dive_fragment.metal"],
+]
+
+[[group]]
 name = "sample_water"
 headers = ["samples/10-world/shaders/water_spirv.h", "samples/10-world/shaders/water_msl.h"]
 cwd = "samples/10-world/shaders"
@@ -539,3 +559,36 @@ reason = "pinned to world_spirv.h at 2614fb0; its value is that it does not foll
 [[excluded]]
 header = "tests/render/water_before_aerial_perspective_spirv.h"
 reason = "pinned to water_spirv.h at 8996cc35; its value is that it does not follow water.slang"
+
+[[group]]
+name = "sample_water_scene"
+headers = ["samples/10-world/shaders/water_scene_spirv.h", "samples/10-world/shaders/water_scene_msl.h"]
+cwd = "samples/10-world/shaders"
+source = "water_scene.slang"
+include = ["../../../src/rendering/shaders"]
+compile = [
+    ["spirv", "vertex", "snapshotVertex", "snapshot_vertex.spv"],
+    ["spirv", "vertex", "mirrorVertex", "mirror_vertex.spv"],
+    ["spirv", "fragment", "oceanSkyFragment", "ocean_sky_fragment.spv"],
+    ["spirv", "fragment", "snapshotFragment", "snapshot_fragment.spv"],
+    ["spirv", "fragment", "mirrorFragment", "mirror_fragment.spv"],
+    ["metal", "vertex", "snapshotVertex", "snapshot_vertex.metal"],
+    ["metal", "vertex", "mirrorVertex", "mirror_vertex.metal"],
+    ["metal", "fragment", "oceanSkyFragment", "ocean_sky_fragment.metal"],
+    ["metal", "fragment", "snapshotFragment", "snapshot_fragment.metal"],
+    ["metal", "fragment", "mirrorFragment", "mirror_fragment.metal"],
+]
+run = [
+    ["{python}", "samples/10-world/shaders/embed_spirv.py", "samples/10-world/shaders/water_scene_spirv.h",
+     "kSnapshotVertexSpirv={scratch}/snapshot_vertex.spv",
+     "kMirrorVertexSpirv={scratch}/mirror_vertex.spv",
+     "kOceanSkyFragmentSpirv={scratch}/ocean_sky_fragment.spv",
+     "kSnapshotFragmentSpirv={scratch}/snapshot_fragment.spv",
+     "kMirrorFragmentSpirv={scratch}/mirror_fragment.spv"],
+    ["{python}", "samples/10-world/shaders/embed_msl.py", "samples/10-world/shaders/water_scene_msl.h",
+     "kSnapshotVertexMsl={scratch}/snapshot_vertex.metal",
+     "kMirrorVertexMsl={scratch}/mirror_vertex.metal",
+     "kOceanSkyFragmentMsl={scratch}/ocean_sky_fragment.metal",
+     "kSnapshotFragmentMsl={scratch}/snapshot_fragment.metal",
+     "kMirrorFragmentMsl={scratch}/mirror_fragment.metal"],
+]

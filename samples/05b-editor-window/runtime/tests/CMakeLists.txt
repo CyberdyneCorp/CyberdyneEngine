@@ -183,6 +183,46 @@ function(cy_editor_window_runtime_declare_tests)
         target_include_directories(cy_test_smoke_editor_material_metal PRIVATE "${tests_dir}/..")
     endif()
 
+    if(TARGET cy_editor_window_runtime)
+        if(APPLE)
+            set(ocean_backend cy::rhi-metal)
+        else()
+            set(ocean_backend cy::rhi-vulkan)
+        endif()
+        cy_add_test(
+            NAME editor_ocean
+            KIND smoke
+            SOURCES
+                "${tests_dir}/test_editor_ocean.cpp"
+                "${tests_dir}/../authored_components.cpp"
+                "${tests_dir}/../authored_frame.cpp"
+                "${tests_dir}/../gi_runtime.cpp"
+                "${tests_dir}/../overlay.cpp"
+                "${tests_dir}/../material_runtime.cpp"
+                "${tests_dir}/../wind_field_preview.cpp"
+                "${tests_dir}/../world_view.cpp"
+                "${CMAKE_SOURCE_DIR}/tests/render/golden.cpp"
+            DEPENDENCIES
+                cy::rendering-pipeline cy::rendering-skinning cy::import cy::core-assets cy::graph-material
+                cy::sample-first-light cy::scene-serialization cy::scene cy::editor-backend
+                cy::rendering-material-slang cy::shader cy::rendering-lightmaps cy::rendering-gi-gpu
+                cy::game-backend-illumination cy::gameplay-play
+                cy::weather
+                ${ocean_backend} cy::rhi-null
+            DEFINITIONS
+                "CY_TEST_PROJECT=\"${CMAKE_SOURCE_DIR}\""
+                # material_runtime.cpp mounts the staged shader tree whether or not Slang is built,
+                # as cy_editor_window_runtime does.
+                "CY_SHADER_STAGE_PARENT=\"${CMAKE_SOURCE_DIR}/src/rendering\"")
+        target_include_directories(cy_test_smoke_editor_ocean PRIVATE
+                                   "${tests_dir}/.." "${CMAKE_SOURCE_DIR}/tests/render")
+        if(TARGET cy::rendering-sky-gpu)
+            target_link_libraries(cy_test_smoke_editor_ocean PRIVATE cy::rendering-sky-gpu)
+        endif()
+        set_tests_properties(smoke.editor_ocean PROPERTIES
+            SKIP_REGULAR_EXPRESSION "no requested graphics device on this machine")
+    endif()
+
     # ONE WORLD, END TO END WITHOUT A DEVICE. M8.a tasks 1.1 and 1.4: open the world the editor
     # opened, apply the transactions the editor sends, and resolve a pick against the records the
     # frame produced. It is `integration` rather than `unit` because it builds a scene with 64 box
@@ -453,6 +493,16 @@ function(cy_editor_window_runtime_declare_tests)
             endif()
         endif()
     endif()
+
+    # Keep every device test using AuthoredFrame on the same surface pipeline as the host.
+    foreach(target cy_test_smoke_editor_ocean cy_test_smoke_editor_volumetric_clouds
+                   cy_test_smoke_editor_authored_frame_metal
+                   cy_test_smoke_editor_authored_frame_vulkan)
+        if(TARGET ${target})
+            target_sources(${target} PRIVATE "${tests_dir}/../ocean_preview.cpp")
+            target_link_libraries(${target} PRIVATE cy::sample-water-surface)
+        endif()
+    endforeach()
 
     foreach(target cy_test_unit_editor_window_runtime
                    cy_test_integration_editor_window_physics_overlay

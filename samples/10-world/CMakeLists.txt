@@ -64,9 +64,9 @@ cy_add_module(
         main.cpp
         world.cpp
         stage.cpp
-        water_surface.cpp
         "${CMAKE_SOURCE_DIR}/tests/render/golden.cpp"
     PRIVATE_DEPENDENCIES
+        cy::sample-water-surface
         cy::environment
         cy::foliage
         cy::host-load
@@ -83,6 +83,7 @@ cy_add_module(
         cy::rhi-null
         cy::terrain
         cy::water
+        cy::scene-serialization
         cy::weather
         cy::world)
 
@@ -133,6 +134,14 @@ if(NOT CY_BUILD_TESTS)
     return()
 endif()
 find_package(Python3 3.9 QUIET COMPONENTS Interpreter)
+if(Python3_Interpreter_FOUND AND (CY_RENDERER_METAL OR CY_RENDERER_VULKAN))
+    add_test(NAME smoke.world_water_dive
+             COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/water_dive_test.py"
+                     --sample "$<TARGET_FILE:cy_sample_world>"
+             WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
+    set_tests_properties(smoke.world_water_dive PROPERTIES LABELS "smoke" TIMEOUT 110
+                         SKIP_RETURN_CODE 3)
+endif()
 if(NOT Python3_Interpreter_FOUND OR NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
     message(STATUS "samples/10-world: smoke.world_quiet_host_* need python3 and Linux's /proc, so "
                    "they are not declared.")

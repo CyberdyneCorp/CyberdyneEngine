@@ -67,7 +67,9 @@
 #include <cy/terrain/surface.h>
 #include <cy/terrain/system.h>
 #include <cy/terrain/tile.h>
+#include <cy/water/contact_foam.h>
 #include <cy/water/ocean.h>
+#include <cy/water/ocean_authoring.h>
 #include <cy/water/system.h>
 #include <cy/weather/climate.h>
 #include <cy/weather/system.h>
@@ -76,6 +78,8 @@
 namespace cy::sample::world {
 
 using cy::world::WorldVec3d;
+
+inline constexpr f32 kFarPlane = 24'000.0F;
 
 /// How big the world is and what it is made of. Everything a caller may change.
 struct WorldOptions {
@@ -90,6 +94,18 @@ struct WorldOptions {
     /// fraction of the world falls below it and there is a shore for water to have an opinion
     /// about.
     f64 sea_level = 0.0;
+    std::optional<water::OceanAuthoring> authored_ocean;
+    bool detailed_water_geometry = false;
+    f32 ocean_horizon_metres = 0.0F;
+    bool persistent_ocean_foam = true;
+    bool ocean_interactions_fixture = false;
+    bool ocean_contact_actors = false;
+    bool low_water_camera = false;
+    bool shore_water_fixture = false;
+    bool coastal_swash = false;
+    bool coastal_spray = false;
+    f32 daylight_take_seconds = 0.0F;
+    bool breaker_variation = false;
     /// Seconds of wall time one simulated day takes. The whole cycle is filmed, so this is the
     /// take's own length.
     f32 seconds_per_day = 24.0F;
@@ -304,6 +320,8 @@ struct StarDraw {
 
 /// What the renderer is told about the light, once per frame.
 struct Lighting {
+    /// Directional radiance of the current sky in nits, for low-frequency reflections.
+    rendering::sky::SkyGradient reflection_sky;
     /// The direction light TRAVELS, which is `-sun.direction`.
     Vec3 sun_travel{0.0F, -1.0F, 0.0F};
     /// The sun's illuminance after the atmosphere AND after the clouds, normalised to a unit key
@@ -431,6 +449,20 @@ public:
     [[nodiscard]] Span<const u32> sky_indices() const noexcept { return sky_indices_.span(); }
     [[nodiscard]] Span<const StarDraw> stars() const noexcept { return star_draws_.span(); }
     [[nodiscard]] const water::OceanSurface& ocean() const noexcept { return ocean_; }
+    /// Persistent visual foam sampled at a displaced world-space surface point.
+    struct ContactActors {
+        WorldVec3d craft{};
+        WorldVec3d walker{};
+        WorldVec3d splash{};
+        f32 splash_age = 1.0F;
+        bool ready = false;
+    };
+    [[nodiscard]] const ContactActors& contact_actors() const noexcept { return contact_actors_; }
+
+    [[nodiscard]] f32 ocean_foam_at(const WorldVec3d& at) const noexcept;
+    [[nodiscard]] bool coastal_swash_enabled() const noexcept { return options_.coastal_swash; }
+    /// Resolved terrain depth, NaN when terrain is unavailable (no invented seabed).
+    [[nodiscard]] f32 ocean_visual_bed_depth(f64 x, f64 z) const noexcept;
     /// The sea's displacement model and the water's clock: what the ocean patch was built from this
     /// frame, and what the water shading derives its caustics from. Null before `build()`.
     [[nodiscard]] const water::DisplacementModel* ocean_model() const noexcept;
@@ -483,6 +515,7 @@ private:
     [[nodiscard]] Status derive_coarse_levels(i32 tiles_per_side, BuildReport& report) noexcept;
     [[nodiscard]] Status declare_fields(BuildReport& report) noexcept;
     [[nodiscard]] Status configure_water(BuildReport& report) noexcept;
+    [[nodiscard]] Status update_ocean_foam(Vec3 wind, const WorldVec3d& eye) noexcept;
     [[nodiscard]] Status configure_weather(BuildReport& report) noexcept;
     [[nodiscard]] Status place_foliage(BuildReport& report) noexcept;
     [[nodiscard]] Status configure_sky(BuildReport& report) noexcept;
@@ -624,6 +657,9 @@ private:
     /// Where the camera stands this frame. The ocean patch, the wind preparation and the sky
     /// composition are all relative to it, and it is resolved once per frame.
     WorldVec3d camera_focus_;
+    ContactActors contact_actors_;
+    water::ContactFoam craft_foam_[2];
+    water::ContactFoam foot_foam_;
     u64 tick_ = 0;
     f64 seconds_ = 0.0;
 

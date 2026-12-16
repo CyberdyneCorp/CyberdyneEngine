@@ -1,0 +1,356 @@
+--- /dev/null
++++ b/samples/10-world/shaders/shelf.h
+@@ -0,0 +1,5 @@
++#pragma once
++#define SHELF_WIDTH 48
++#define SHELF_ROWS 160
++#define SHELF_RATE 4
++#define SHELF_EDGE 6
+--- /dev/null
++++ b/samples/10-world/shaders/shelf.slang
+@@ -0,0 +1,19 @@
++#include "shelf.h"
++// Four adjacent shelf values per float4 after the placement header.
++float sandCell(uint2 cell)
++{
++    uint index = cell.y * uint(SHELF_WIDTH) + cell.x;
++    return cloudShadow.placement[1u + index / 4u][index % 4u];
++}
++
++float wetSand(float2 world)
++{
++    float2 p = world * float(SHELF_RATE) + float2(SHELF_WIDTH, SHELF_ROWS) * 0.5;
++    float2 margin = min(p, float2(SHELF_WIDTH-1, SHELF_ROWS-1) - p);
++    if (any(margin <= 0.0)) return 0.0;
++    uint2 cell = uint2(p);
++    float2 f = frac(p);
++    float low = lerp(sandCell(cell), sandCell(cell + uint2(1, 0)), f.x);
++    float high = lerp(sandCell(cell + uint2(0, 1)), sandCell(cell + uint2(1, 1)), f.x);
++    return lerp(low, high, f.y) * smoothstep(0.0, float(SHELF_EDGE), min(margin.x, margin.y));
++}
+--- a/samples/10-world/shaders/water.slang
++++ b/samples/10-world/shaders/water.slang
+@@ -424,6 +424,26 @@
+ /// of the sample's day with aerial perspective off, which is the driver's code generation and not
+ /// the arithmetic; these two copies compare 192 of 192 (`evidence/frame-identity.txt`).
+ #include "swash_coverage.h"
++#include "shelf.h"
++
++float filmCell(uint2 p)
++{
++    uint i = uint(SHELF_WIDTH * SHELF_ROWS) + p.y * uint(SHELF_WIDTH) + p.x;
++    return cloudShadow.placement[1u + i / 4u][i % 4u];
++}
++
++float filmAt(float2 world, float column)
++{
++    float2 p = world * float(SHELF_RATE) + float2(SHELF_WIDTH, SHELF_ROWS) * 0.5;
++    float2 margin = min(p, float2(SHELF_WIDTH-1, SHELF_ROWS-1) - p);
++    float border = min(margin.x,margin.y);
++    if (border <= float(SHELF_RATE)) return column;
++    uint2 cell = uint2(p);
++    float2 f = frac(p);
++    float low = lerp(filmCell(cell),filmCell(cell+uint2(1,0)),f.x);
++    float high = lerp(filmCell(cell+uint2(0,1)),filmCell(cell+uint2(1,1)),f.x);
++    return lerp(column,lerp(low,high,f.y),smoothstep(float(SHELF_RATE),float(SHELF_RATE+SHELF_EDGE),border));
++}
+
+ float4 shadeWater<let kAir : bool, let kDetail : bool>(VertexOutput input,
+                                                        CyAerialPerspectiveTable table)
+@@ -630,11 +650,25 @@
+         }
+     }
+     let baseFoam = max(shore, open);
+-    let foam = max(baseFoam, trailCoverage);
++    float foam = max(baseFoam, trailCoverage);
++    let edgeResolution = 1.0 - smoothstep(0.12,0.45,footprint);
+     float coverage = 1.0;
+     if (kDetail && push.light.w > 0.5 && hasBed && toEye.y > 0.0)
+     {
+         coverage = swashCoverage(column, saturate(foam));
++        if (column < 0.55 && push.eye.y > params.surface.x + 0.3)
++        {
++            let h = filmAt(input.world.xz,column);
++            let weight = (1.0 - smoothstep(0.35,0.55,column)) *
++                         smoothstep(0.3,0.9,push.eye.y - params.surface.x);
++            let thin = smoothstep(0.006,0.045,h) * (1.0-smoothstep(0.055,0.14,h));
++            let lace = saturate(0.48 + 0.32*sin(dot(input.world.xz,float2(2.3,3.7)))
++                                     + 0.20*sin(dot(input.world.xz,float2(-4.9,6.7))));
++            let edge = edgeResolution * thin * lace * saturate((input.color.b-1.0)*2.0 + foam);
++            foam = max(foam,weight*edge*0.42);
++            let film = swashCoverage(h,saturate(foam)) * smoothstep(0.0,0.025,column);
++            coverage = lerp(coverage,film,weight);
++        }
+     }
+     float3 foamRadiance = 0.9 * (push.ambient.rgb + direct * lambert);
+     if (kDetail)
+--- a/samples/10-world/shaders/world.slang
++++ b/samples/10-world/shaders/world.slang
+@@ -235,24 +235,7 @@
+     return cyApplyAerialPerspective(table, lit, world - push.eye.xyz);
+ }
+
+-// Four adjacent shelf values per float4 after the placement header.
+-float sandCell(uint2 cell)
+-{
+-    uint index = cell.y * 48u + cell.x;
+-    return cloudShadow.placement[1u + index / 4u][index % 4u];
+-}
+-
+-float wetSand(float2 world)
+-{
+-    float2 p = world * 4.0 + float2(24.0, 80.0);
+-    float2 margin = min(p, float2(47.0, 159.0) - p);
+-    if (any(margin <= 0.0)) return 0.0;
+-    uint2 cell = uint2(p);
+-    float2 f = frac(p);
+-    float low = lerp(sandCell(cell), sandCell(cell + uint2(1, 0)), f.x);
+-    float high = lerp(sandCell(cell + uint2(0, 1)), sandCell(cell + uint2(1, 1)), f.x);
+-    return lerp(low, high, f.y) * smoothstep(0.0, 6.0, min(margin.x, margin.y));
+-}
++#include "shelf.slang"
+
+ [shader("fragment")]
+ float4 worldFragment(VertexOutput input) : SV_Target
+--- a/samples/10-world/stage.cpp
++++ b/samples/10-world/stage.cpp
+@@ -745,7 +745,7 @@
+     rhi::DescriptorSetLayoutHandle world_set_layout;
+     rhi::DescriptorSetHandle world_set;
+     rhi::BufferHandle cloud_shadow_field;
+-    std::unique_ptr<WetSand> sand;
++    std::unique_ptr<SwashFilm> sand;
+     rhi::BufferHandle cloud_shadow_placement;
+     /// The water pipeline, its set and the pictures it reads. Created whether or not water shading
+     /// is on, so that switching it is a per-frame decision; a frame with it off never touches it.
+@@ -1206,13 +1206,13 @@
+     description.name = "world cloud shadow placement";
+     description.size = sizeof(CloudShadowPlacement);
+     if (wet_sand_) {
+-        device_->sand.reset(new (std::nothrow) WetSand);
++        device_->sand.reset(new (std::nothrow) SwashFilm);
+         if (!device_->sand) {
+             return fail(ErrorCode::OutOfMemory, "wet sand history");
+         }
+     }
+     if (device_->sand) {
+-        description.size += sizeof(WetSand::Field);
++        description.size += 2 * sizeof(WetSand::Field);
+     }
+     auto placement = device.create_buffer(description);
+     if (!placement) {
+@@ -1361,6 +1361,7 @@
+         }
+         const auto& coverage = device_->sand->coverage;
+         std::memcpy(mapped + sizeof(placement), coverage.data(), sizeof(coverage));
++        std::memcpy(mapped + sizeof(placement) + sizeof(coverage), device_->sand->film.data(), sizeof(coverage));
+     }
+     return upload_bytes(device, device_->cloud_shadow_placement, &placement, sizeof(placement));
+ }
+@@ -1889,6 +1890,7 @@
+         for (usize i = 0; i + 2 < indices.size(); i += 3) {
+             sand.triangle(point(indices[i]), point(indices[i + 1]), point(indices[i + 2]));
+         }
++        sand.finish();
+     }
+ }
+
+--- a/samples/10-world/wet_sand.h
++++ b/samples/10-world/wet_sand.h
+@@ -2,6 +2,7 @@
+ #pragma once
+
+ #include "coastal_swash.h"
++#include "shaders/shelf.h"
+
+ #include <array>
+
+@@ -10,75 +11,122 @@
+ // Static fixture coordinates relative to World::centre(). Keep the packed
+ // row stride and scale in sync with wetSand() in world.slang.
+ struct WetSand {
+-    static constexpr int width = 48;
+-    static constexpr int rows = 160;
+-    using Field = std::array<float, width * rows>;
+-    Field depth{};
+-    Field coverage{};
+-    double last_seconds = -1.0;
++  static constexpr int width = SHELF_WIDTH;
++  static constexpr int rows = SHELF_ROWS;
++  static_assert(width % 4 == 0 && rows % 2 == 0);
++  using Field = std::array<float, width * rows>;
++  Field depth{};
++  Field coverage{};
++  double last_seconds = -1.0;
+
+-    struct Point {
+-        float x, z, height, foam;
+-    };
++  struct Point {
++    float x, z, height, foam;
++  };
+
+-    template <class Bed>
+-    bool begin(double seconds, float dt, Bed bed) noexcept {
+-        if (seconds == last_seconds) {
+-            return false;  // A held draw is not a step.
++  template <class Bed> bool begin(double seconds, float dt, Bed bed) noexcept {
++    if (seconds == last_seconds) {
++      return false; // A held draw is not a step.
++    }
++    if (last_seconds < 0.0 || seconds < last_seconds) {
++      coverage.fill(0.0F);
++      for (int i = 0; i < width * rows; ++i) {
++        depth[i] = bed((i % width - width / 2) / float(SHELF_RATE),
++                       (i / width - rows / 2) / float(SHELF_RATE));
++      }
++    }
++    last_seconds = seconds;
++    for (float &value : coverage) {
++      value = std::max(0.0F, value - dt / 2.4F);
++    }
++    return true;
++  }
++
++  static Point point(float x, float z, float height, float foam) noexcept {
++    return {x * SHELF_RATE + width / 2, z * SHELF_RATE + rows / 2, height,
++            foam};
++  }
++
++  void contact(int i, float height, float foam, Field *gap = nullptr) noexcept {
++    const float column = depth[i] + height;
++    if (gap && std::isfinite(column))
++      (*gap)[i] = std::max((*gap)[i], column);
++    if (!(column > 0.0F)) {
++      return; // Includes unresolved beds.
++    }
++    const float wet = coastal_ramp(0.0F, 0.065F, column) *
++                      (0.8F + 0.2F * std::clamp(foam, 0.0F, 1.0F));
++    coverage[i] = std::max(coverage[i], wet);
++  }
++
++  // Scan only the triangle's clipped bounds. Interpolate the same surface
++  // the depth test sees, including horizontal displacement and crest gain.
++  void triangle(Point a, Point b, Point c, Field *gap = nullptr) noexcept {
++    const float left = std::max(0.0F, std::min({a.x, b.x, c.x}));
++    const float right = std::min(float(width - 1), std::max({a.x, b.x, c.x}));
++    const float top = std::max(0.0F, std::min({a.z, b.z, c.z}));
++    const float bottom = std::min(float(rows - 1), std::max({a.z, b.z, c.z}));
++    if (left > right || top > bottom) {
++      return;
++    }
++    const float bx = b.x - a.x, bz = b.z - a.z, cx = c.x - a.x, cz = c.z - a.z;
++    const float det = bx * cz - bz * cx;
++    if (std::abs(det) < 1e-6F) {
++      return;
++    }
++    for (int z = int(std::ceil(top)); z <= int(bottom); ++z) {
++      for (int x = int(std::ceil(left)); x <= int(right); ++x) {
++        const float u = ((x - a.x) * cz - (z - a.z) * cx) / det;
++        const float v = ((z - a.z) * bx - (x - a.x) * bz) / det;
++        const float w = 1 - u - v;
++        if (std::min({u, v, w}) >= -1e-5F) {
++          contact(z * width + x, w * a.height + u * b.height + v * c.height,
++                  w * a.foam + u * b.foam + v * c.foam, gap);
+         }
+-        if (last_seconds < 0.0 || seconds < last_seconds) {
+-            coverage.fill(0.0F);
+-            for (int i = 0; i < width * rows; ++i) {
+-                depth[i] = bed((i % width - width / 2) * 0.25F, (i / width - rows / 2) * 0.25F);
+-            }
+-        }
+-        last_seconds = seconds;
+-        for (float& value : coverage) {
+-            value = std::max(0.0F, value - dt / 2.4F);
+-        }
+-        return true;
++      }
+     }
++  }
++};
++// Separate scratch and upload buffers only for the film experiment.
++struct SwashFilm : WetSand {
++  Field gap{}, film{};
++  static constexpr int reach = SHELF_RATE;
++  static_assert(width > 2 * reach && rows > 2 * reach);
++  // At a convex runup tip, the neighbouring columns are thinner.
++  // Constrain the film to the signed local column. Never extend onto dry land.
++  float thickness(int i) const noexcept {
++    constexpr int r = reach, t = r * width;
++    const float h = gap[i];
++    if (!(h > 0.0F))
++      return 0.0F;
++    const float along = gap[i - t] + gap[i + t];
++    const float across = gap[i - r] + gap[i + r];
++    if (!std::isfinite(along + across))
++      return h;
++    const float mean = (along + across) * 0.25F;
++    const float slope = std::abs(depth[i + r] - depth[i - r]) * 0.5F;
++    const float taper = std::clamp(0.19F * slope, 0.0F, 0.065F);
++    const float tip = std::clamp(h - mean, 0.0F, 0.13F);
++    const float loss = (tip + taper) * (1.0F - coastal_ramp(0.14F, 0.42F, h));
++    return std::clamp(h - loss, 0.0F, h);
++  }
++  void finish() noexcept {
++    for (int z = reach; z < rows - reach; ++z)
++      for (int x = reach; x < width - reach; ++x) {
++        int i = z * width + x;
++        film[i] = thickness(i);
++      }
++  }
+
+-    static Point point(float x, float z, float height, float foam) noexcept {
+-        return {x * 4 + width / 2, z * 4 + rows / 2, height, foam};
+-    }
+-
+-    void contact(int i, float height, float foam) noexcept {
+-        const float column = depth[i] + height;
+-        if (!(column > 0.0F)) {
+-            return;  // Includes unresolved beds.
+-        }
+-        const float wet =
+-            coastal_ramp(0.0F, 0.065F, column) * (0.8F + 0.2F * std::clamp(foam, 0.0F, 1.0F));
+-        coverage[i] = std::max(coverage[i], wet);
+-    }
+-
+-    // Scan only the triangle's clipped bounds. Interpolate the same surface
+-    // the depth test sees, including horizontal displacement and crest gain.
+-    void triangle(Point a, Point b, Point c) noexcept {
+-        const float left = std::max(0.0F, std::min({a.x, b.x, c.x}));
+-        const float right = std::min(float(width - 1), std::max({a.x, b.x, c.x}));
+-        const float top = std::max(0.0F, std::min({a.z, b.z, c.z}));
+-        const float bottom = std::min(float(rows - 1), std::max({a.z, b.z, c.z}));
+-        if (left > right || top > bottom) {
+-            return;
+-        }
+-        const float bx = b.x - a.x, bz = b.z - a.z, cx = c.x - a.x, cz = c.z - a.z;
+-        const float det = bx * cz - bz * cx;
+-        if (std::abs(det) < 1e-6F) {
+-            return;
+-        }
+-        for (int z = int(std::ceil(top)); z <= int(bottom); ++z) {
+-            for (int x = int(std::ceil(left)); x <= int(right); ++x) {
+-                const float u = ((x - a.x) * cz - (z - a.z) * cx) / det;
+-                const float v = ((z - a.z) * bx - (x - a.x) * bz) / det;
+-                const float w = 1 - u - v;
+-                if (std::min({u, v, w}) >= -1e-5F) {
+-                    contact(z * width + x, w * a.height + u * b.height + v * c.height,
+-                            w * a.foam + u * b.foam + v * c.foam);
+-                }
+-            }
+-        }
+-    }
++  template <class Bed> bool begin(double seconds, float dt, Bed bed) noexcept {
++    if (!WetSand::begin(seconds, dt, bed))
++      return false;
++    gap.fill(-INFINITY);
++    return true;
++  }
++  void triangle(Point a, Point b, Point c) noexcept {
++    WetSand::triangle(a, b, c, &gap);
++  }
+ };
+-}  // namespace cy::sample::world
++static_assert(sizeof(SwashFilm) ==
++              sizeof(WetSand) + 2 * sizeof(WetSand::Field));
++} // namespace cy::sample::world

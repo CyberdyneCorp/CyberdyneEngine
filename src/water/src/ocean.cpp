@@ -4,7 +4,10 @@
 
 #include <cy/core/jobs/parallel.h>
 
+#include <algorithm>
+#include <array>
 #include <cmath>
+#include <limits>
 #include <numbers>
 
 namespace cy::water {
@@ -172,12 +175,73 @@ Status OceanSurface::configure(const OceanSurfaceParams& params) noexcept {
                     "water: an ocean patch needs a positive cell size, at least one ring and an "
                     "even, non-zero quad count per ring");
     }
+    if (params.stitch_ring_edges && (params.ring_quads % 4) != 0) {
+        return fail(ErrorCode::InvalidArgument,
+                    "water: stitched ocean rings require a multiple of four quads per side");
+    }
+    if (!std::isfinite(params.visual_cross_swell) || params.visual_cross_swell < 0.0F ||
+        params.visual_cross_swell > 1.0F ||
+        !std::isfinite(params.visual_cross_swell_heading_degrees)) {
+        return fail(ErrorCode::InvalidArgument, "water: invalid visual cross swell");
+    }
+    const u64 side = static_cast<u64>(params.ring_quads) + 1;
+    const u64 rim = params.visual_horizon_metres > 0.0F ? 4ULL * params.ring_quads : 0;
+    if (params.rings >= 32 || side > 65535 ||
+        side * side * params.rings + rim > std::numeric_limits<u32>::max()) {
+        return fail(ErrorCode::InvalidArgument, "water: ocean patch exceeds index range");
+    }
+    const f32 cell = params.near_cell_metres * static_cast<f32>(1U << (params.rings - 1U));
+    const f32 grid_extent = cell * static_cast<f32>(params.ring_quads) * 0.5F;
+    const f32 horizon = params.visual_horizon_metres;
+    if (!std::isfinite(grid_extent) || !std::isfinite(horizon) ||
+        (horizon != 0.0F && (!params.stitch_ring_edges || horizon <= grid_extent))) {
+        return fail(ErrorCode::InvalidArgument, "water: horizon must extend beyond stitched grids");
+    }
     params_ = params;
-    configured_ = true;
-    // The coarsest ring's half-extent is how far the patch reaches.
-    const f32 coarsest_cell = params.near_cell_metres * static_cast<f32>(1U << (params.rings - 1U));
-    extent_ = coarsest_cell * static_cast<f32>(params.ring_quads) * 0.5F;
-    return build_indices();
+    extent_ = std::max(grid_extent, horizon);
+    const Status built = build_indices();
+    configured_ = built.has_value();
+    return built;
+}
+
+namespace {
+
+/// Clockwise grid offsets, starting at (0,0). Each corner belongs to exactly one side.
+[[nodiscard]] u32 perimeter_offset(u32 quads, u32 i) noexcept {
+    const u32 side = quads + 1;
+    const u32 along = i % quads;
+    switch (i / quads) {
+        case 0:
+            return along;
+        case 1:
+            return quads + along * side;
+        case 2:
+            return quads * side + (quads - along);
+        default:
+            return (quads - along) * side;
+    }
+}
+
+}  // namespace
+
+Status OceanSurface::append_horizon_indices(u32 grid_vertices) noexcept {
+    const u32 q = params_.ring_quads;
+    const u32 base = grid_vertices - (q + 1) * (q + 1);
+    const u32 count = 4 * q;
+    for (u32 i = 0; i < count; ++i) {
+        const u32 next = (i + 1) % count;
+        const u32 a = base + perimeter_offset(q, i);
+        const u32 b = base + perimeter_offset(q, next);
+        const u32 c = grid_vertices + i;
+        const u32 d = grid_vertices + next;
+        // Reuse both grid endpoints. No duplicate seam or T-junction, even at the wrap.
+        for (const u32 index : {a, b, c, c, b, d}) {
+            if (Status pushed = indices_.push_back(index); !pushed) {
+                return pushed;
+            }
+        }
+    }
+    return ok();
 }
 
 Status OceanSurface::build_indices() noexcept {
@@ -210,10 +274,22 @@ Status OceanSurface::build_indices() noexcept {
             }
         }
     }
+    if (params_.visual_horizon_metres > 0.0F) {
+        return append_horizon_indices(per_ring * params_.rings);
+    }
     return ok();
 }
 
 namespace {
+
+struct CrossSwellTrain {
+    f32 wave_x = 0.0F;
+    f32 wave_z = 0.0F;
+    f32 amplitude = 0.0F;
+    f32 full_radius = 0.0F;
+    f32 fade_radius = 0.0F;
+    f64 phase = 0.0;
+};
 
 /// Everything one row of the patch needs, shared read-only by every partition of a parallel build.
 /// The three outputs are written at disjoint indices, one row per call, so partitions never touch
@@ -223,7 +299,10 @@ struct PatchRows {
     Span<const WaveTrain> trains;
     f64 mean_level = 0.0;
     world::WorldVec3d origin;
+    Vec3 grid_offset{};
+    f32 grid_extent = 0.0F;
     f64 time = 0.0;
+    std::array<CrossSwellTrain, 3> cross_swell{};
     Vec3* positions = nullptr;
     Vec3* normals = nullptr;
     f32* breaking = nullptr;
@@ -261,6 +340,117 @@ struct PatchRows {
     return ring_local(params, ring, index) == ring_local(params, ring - 1U, inner_index);
 }
 
+/// Build a small wave group at an oblique angle to the main sea. The amplitude budget comes from
+/// the authored sea's energy and is capped at 42 cm peak displacement even at full visual detail.
+/// Phases use the grid centre in world coordinates, independent of the storage origin.
+void prepare_cross_swell(const DisplacementModel& model, PatchRows& rows) noexcept {
+    if (rows.params->visual_cross_swell <= 0.0F) {
+        return;
+    }
+    f32 main_amplitude = 0.0F;
+    for (u32 band = 0; band < model.band_count; ++band) {
+        main_amplitude = std::max(main_amplitude, model.bands[band].amplitude);
+    }
+    const f32 budget = std::min(0.42F, 0.50F * main_amplitude) * rows.params->visual_cross_swell;
+    constexpr std::array<f32, 3> kWavelengths{42.0F, 26.0F, 17.0F};
+    constexpr std::array<f32, 3> kBearings{54.0F, 87.0F, -61.0F};
+    constexpr std::array<f32, 3> kWeights{0.42F, 0.36F, 0.22F};
+    constexpr std::array<f64, 3> kPhases{0.6, 2.2, 4.9};
+    constexpr f64 kTurn = 2.0 * std::numbers::pi;
+    const f64 heading = static_cast<f64>(rows.params->visual_cross_swell_heading_degrees);
+    for (usize i = 0; i < rows.cross_swell.size(); ++i) {
+        auto& train = rows.cross_swell[i];
+        f32 radius = 0.0F;
+        for (u32 ring = 0; ring < rows.params->rings; ++ring) {
+            const f32 cell = ring_cell(*rows.params, ring);
+            if (cell > kWavelengths[i] / 3.0F) {
+                break;
+            }
+            radius = cell * static_cast<f32>(rows.params->ring_quads) * 0.5F;
+        }
+        if (radius == 0.0F) {
+            continue;
+        }
+        const f64 angle = (std::remainder(heading, 360.0) + static_cast<f64>(kBearings[i])) *
+                          (std::numbers::pi / 180.0);
+        const f32 k = (2.0F * kPi) / kWavelengths[i];
+        train.wave_x = k * static_cast<f32>(std::cos(angle));
+        train.wave_z = k * static_cast<f32>(std::sin(angle));
+        train.amplitude = budget * kWeights[i];
+        train.full_radius = radius * 0.52F;
+        train.fade_radius = radius;
+        const f64 phase = (rows.origin.x * static_cast<f64>(train.wave_x)) +
+                          (rows.origin.z * static_cast<f64>(train.wave_z)) -
+                          (rows.time * static_cast<f64>(omega_of_wavelength(kWavelengths[i]))) +
+                          kPhases[i];
+        train.phase = std::remainder(phase, kTurn);
+    }
+}
+
+/// Fade every train before the mesh can undersample it. The fade is shared on both sides of a
+/// ring edge. Its derivative is included in the slope so the normals don't reveal the boundary.
+void add_cross_swell(const PatchRows& rows, f32 x, f32 z, f32& height, Vec3& normal) noexcept {
+    const f32 radius_squared = (x * x) + (z * z);
+    // Convert the length only in the small inner footprint where a train can contribute.
+    const f32 max_radius = rows.cross_swell[0].fade_radius;
+    if (rows.cross_swell[0].amplitude <= 0.0F || radius_squared >= max_radius * max_radius) {
+        return;
+    }
+    const f32 radius = std::sqrt(radius_squared);
+    f32 slope_x = 0.0F;
+    f32 slope_z = 0.0F;
+    for (const auto& train : rows.cross_swell) {
+        if (train.amplitude <= 0.0F || radius >= train.fade_radius) {
+            continue;
+        }
+        const f32 inv_width = 1.0F / (train.fade_radius - train.full_radius);
+        const f32 t = std::clamp((radius - train.full_radius) * inv_width, 0.0F, 1.0F);
+        const f32 weight = 1.0F - (t * t * (3.0F - (2.0F * t)));
+        const f64 phase = (static_cast<f64>(x) * static_cast<f64>(train.wave_x)) +
+                          (static_cast<f64>(z) * static_cast<f64>(train.wave_z)) + train.phase;
+        const f32 crest = train.amplitude * static_cast<f32>(std::cos(phase));
+        const f32 slope = -weight * train.amplitude * static_cast<f32>(std::sin(phase));
+        const f32 radial_slope =
+            radius > 0.0F ? (-6.0F * t * (1.0F - t) * inv_width * crest) / radius : 0.0F;
+        height += crest * weight;
+        slope_x += (slope * train.wave_x) + (radial_slope * x);
+        slope_z += (slope * train.wave_z) + (radial_slope * z);
+    }
+    normal = normalize(normal - Vec3{slope_x * normal.y, 0.0F, slope_z * normal.y});
+}
+
+[[nodiscard]] Displacement sample_grid(const PatchRows& rows, f32 x, f32 z) noexcept {
+    const f64 world_x = rows.origin.x + static_cast<f64>(x);
+    const f64 world_z = rows.origin.z + static_cast<f64>(z);
+    if (rows.params->visual_horizon_metres == 0.0F) {
+        return evaluate_trains(rows.trains, rows.mean_level, world_x, world_z, rows.time);
+    }
+    // Twice the radius divided by the half-grid count bounds the local cell size across
+    // each doubling. Use one continuous footprint on both sides of every shared edge.
+    const f32 radius = std::sqrt(x * x + z * z);
+    const f32 footprint = std::max(rows.params->near_cell_metres,
+                                   4.0F * radius / static_cast<f32>(rows.params->ring_quads));
+    const f32 t = std::clamp(2.0F * radius / rows.grid_extent - 1.0F, 0.0F, 1.0F);
+    const f32 weight = 1.0F - t * t * (3.0F - 2.0F * t);
+    return evaluate_filtered_trains(rows.trains, rows.mean_level, world_x, world_z, rows.time,
+                                    footprint, weight);
+}
+
+void fill_horizon(const PatchRows& rows, u32 grid_vertices) noexcept {
+    const u32 q = rows.params->ring_quads;
+    const f32 extent = rows.params->visual_horizon_metres;
+    const f32 step = 2.0F * extent / static_cast<f32>(q);
+    for (u32 i = 0; i < 4 * q; ++i) {
+        const u32 offset = perimeter_offset(q, i);
+        const f32 x = step * static_cast<f32>(offset % (q + 1)) - extent;
+        const f32 z = step * static_cast<f32>(offset / (q + 1)) - extent;
+        const u32 index = grid_vertices + i;
+        rows.positions[index] = rows.grid_offset + Vec3{x, 0.0F, z};
+        rows.normals[index] = Vec3{0.0F, 1.0F, 0.0F};
+        rows.breaking[index] = 0.0F;
+    }
+}
+
 void evaluate_rows(const PatchRows& rows, u64 begin, u64 end) noexcept {
     const OceanSurfaceParams& params = *rows.params;
     const u32 side = params.ring_quads + 1U;
@@ -275,17 +465,16 @@ void evaluate_rows(const PatchRows& rows, u64 begin, u64 end) noexcept {
                 continue;  // Copied from the ring inside, after every ring is evaluated.
             }
             const f32 local_x = ring_local(params, ring, x);
-            const f64 world_x = rows.origin.x + static_cast<f64>(local_x);
-            const f64 world_z = rows.origin.z + static_cast<f64>(local_z);
-            // THE RENDERING PATH: every band, including the declared visual-only ones. What a
-            // physics query gets differs from this by exactly those bands.
-            const Displacement displacement =
-                evaluate_trains(rows.trains, rows.mean_level, world_x, world_z, rows.time);
+            const Displacement displacement = sample_grid(rows, local_x, local_z);
             const usize index = (static_cast<usize>(row) * side) + x;
-            rows.positions[index] = Vec3{local_x + displacement.offset.x,
-                                         static_cast<f32>(displacement.height - rows.origin.y),
-                                         local_z + displacement.offset.z};
-            rows.normals[index] = displacement.normal;
+            f32 height = static_cast<f32>(displacement.height - rows.origin.y);
+            Vec3 normal = displacement.normal;
+            if (params.visual_cross_swell > 0.0F) {
+                add_cross_swell(rows, local_x, local_z, height, normal);
+            }
+            rows.positions[index] = rows.grid_offset + Vec3{local_x + displacement.offset.x, height,
+                                                            local_z + displacement.offset.z};
+            rows.normals[index] = normal;
             rows.breaking[index] = displacement.breaking;
         }
     }
@@ -319,6 +508,34 @@ void copy_inner_vertices(const PatchRows& rows) noexcept {
     }
 }
 
+/// A coarse segment has no vertex at its midpoint. Constrain the fine midpoint to the
+/// coarse segment in three dimensions, including horizontal Gerstner displacement, so the
+/// two rasterized boundaries meet instead of opening a hairline crack as the waves move.
+void stitch_ring_edges(const PatchRows& rows) noexcept {
+    const u32 quads = rows.params->ring_quads;
+    const u32 side = quads + 1U;
+    const usize per_ring = static_cast<usize>(side) * side;
+    for (u32 ring = 0; ring + 1U < rows.params->rings; ++ring) {
+        const usize base = static_cast<usize>(ring) * per_ring;
+        const usize last = static_cast<usize>(quads) * side;
+        const auto stitch = [&](usize index, usize stride) {
+            rows.positions[index] =
+                (rows.positions[index - stride] + rows.positions[index + stride]) * 0.5F;
+            rows.normals[index] =
+                (rows.normals[index - stride] + rows.normals[index + stride]) * 0.5F;
+            rows.breaking[index] =
+                (rows.breaking[index - stride] + rows.breaking[index + stride]) * 0.5F;
+        };
+        for (u32 odd = 1; odd < quads; odd += 2) {
+            const usize row = static_cast<usize>(odd) * side;
+            stitch(base + odd, 1);
+            stitch(base + last + odd, 1);
+            stitch(base + row, side);
+            stitch(base + row + quads, side);
+        }
+    }
+}
+
 }  // namespace
 
 Status OceanSurface::build(const DisplacementModel& model, const world::WorldVec3d& camera,
@@ -333,7 +550,9 @@ Status OceanSurface::build(const DisplacementModel& model, const world::WorldVec
                     "water: an ocean patch must be configured before it is built");
     }
     const u32 side = params_.ring_quads + 1U;
-    const u32 total = side * side * params_.rings;
+    const u32 grid_vertices = side * side * params_.rings;
+    const bool horizon = params_.visual_horizon_metres > 0.0F;
+    const u32 total = grid_vertices + (horizon ? 4 * params_.ring_quads : 0U);
     if (Status sized = positions_.resize(total); !sized) {
         return sized;
     }
@@ -346,7 +565,7 @@ Status OceanSurface::build(const DisplacementModel& model, const world::WorldVec
     // THE TRAINS ARE RESOLVED ONCE PER BUILD, not once per vertex. See `WaveTrain`: resolving one
     // is two hashed-stream draws, a `pow` and a `cos`/`sin` pair, and doing it for every train at
     // every one of the patch's vertices was most of the ocean's frame cost. The table is the same
-    // trains in the same order, so every vertex is bit-identical to `evaluate_displacement()`.
+    // trains in the same order. Only horizon mode attenuates them according to sample spacing.
     if (Status sized = trains_.resize(count_trains(model, BandSelection::All)); !sized) {
         return sized;
     }
@@ -354,8 +573,8 @@ Status OceanSurface::build(const DisplacementModel& model, const world::WorldVec
                                        resolve_trains(model, BandSelection::All, trains_.span()));
 
     // Snap the origin to the COARSEST ring's cell. A lattice snapped per ring would shear where two
-    // rings meet; snapped to the coarsest, every ring's vertices land on their own multiples and
-    // the patch slides under the camera in whole cells rather than swimming.
+    // rings meet. The default grid advances in whole cells. Horizon mode adds the same residual
+    // camera offset to every ring below.
     const f32 coarsest_cell = ring_cell(params_, params_.rings - 1U);
     const auto snap = [coarsest_cell](f64 value) noexcept {
         return std::floor(value / static_cast<f64>(coarsest_cell)) *
@@ -368,10 +587,19 @@ Status OceanSurface::build(const DisplacementModel& model, const world::WorldVec
     rows.trains = trains;
     rows.mean_level = model.mean_level;
     rows.origin = origin_;
+    if (horizon) {
+        // At a storage snap only the local coordinates change. Evaluate every phase at the
+        // continuous f64 grid centre, including cross swell, before converting to local floats.
+        rows.origin = world::WorldVec3d{camera.x, model.mean_level, camera.z};
+        rows.grid_offset = Vec3{static_cast<f32>(camera.x - origin_.x), 0.0F,
+                                static_cast<f32>(camera.z - origin_.z)};
+        rows.grid_extent = coarsest_cell * static_cast<f32>(params_.ring_quads) * 0.5F;
+    }
     rows.time = time;
     rows.positions = positions_.data();
     rows.normals = normals_.data();
     rows.breaking = breaking_.data();
+    prepare_cross_swell(model, rows);
     const u64 row_count = static_cast<u64>(side) * params_.rings;
     if (jobs == nullptr) {
         evaluate_rows(rows, 0, row_count);
@@ -388,6 +616,12 @@ Status OceanSurface::build(const DisplacementModel& model, const world::WorldVec
         }
     }
     copy_inner_vertices(rows);
+    if (params_.stitch_ring_edges) {
+        stitch_ring_edges(rows);
+    }
+    if (horizon) {
+        fill_horizon(rows, grid_vertices);
+    }
     return ok();
 }
 

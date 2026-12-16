@@ -1,0 +1,258 @@
+--- a/samples/10-world/main.cpp
++++ b/samples/10-world/main.cpp
+@@ -44,6 +44,7 @@
+ #include "host_load.h"
+ #include "stage.h"
+ #include "shot.h"
++#include <unistd.h>
+ #include "world.h"
+
+ #include <cy/core/determinism/hash.h>
+@@ -961,7 +962,32 @@
+
+ }  // namespace
+
++// Experimental binary. Fail closed for anything outside the audited take.
++static bool audited_take(int argc,char** argv) {
++    using namespace coast_test;
++    if (!flag("COAST_LOCAL") || !shot("high") || flag("COAST_COOL")) return false;
++    constexpr std::string_view take[]={"--water-detail","--water-shore-fixture","--water-coastal-swash","--no-cloud-shadows","--water-breaker-variation","--water-shore-daylight","--width","1920","--height","1080","--seconds","4","--fps","30","--seed","0x100D5EEDC0DE","--water-wet-sand"};
++    int i=1;
++    for(auto arg:take) {
++        if(i>=argc || arg!=argv[i++]) return false;
++    }
++    while(i<argc) {
++        std::string_view arg=argv[i++];
++        if(arg=="--no-frame-files" || arg=="--headless") continue;
++        if(arg!="--frames" && arg!="--still-frame" && arg!="--still" && arg!="--budget") return false;
++        if(i>=argc || std::string_view(argv[i++]).starts_with("--")) return false;
++    }
++    return true;
++}
+ int main(int argc, char** argv) {
++    const bool allowed=audited_take(argc,argv);
++    std::printf("coast path %s\n",allowed?"local":"reference");
++    std::fflush(stdout);
++    if(!allowed) {
++        execv("./ref",argv);
++        std::perror("reference unavailable");
++        return 1;
++    }
+     Options options;
+     if (!parse(argc, argv, options)) {
+         return 2;
+--- /dev/null
++++ b/samples/10-world/shaders/shelf.h
+@@ -0,0 +1,5 @@
++#pragma once
++#define SHELF_WIDTH 48
++#define SHELF_ROWS 160
++#define SHELF_RATE 4
++#define SHELF_EDGE 6
+--- /dev/null
++++ b/samples/10-world/shaders/shelf.slang
+@@ -0,0 +1,19 @@
++#include "shelf.h"
++// Four adjacent shelf values per float4 after the placement header.
++float sandCell(uint2 cell)
++{
++    uint index = cell.y * uint(SHELF_WIDTH) + cell.x;
++    return cloudShadow.placement[1u + index / 4u][index % 4u];
++}
++
++float wetSand(float2 world)
++{
++    float2 p = world * float(SHELF_RATE) + float2(SHELF_WIDTH, SHELF_ROWS) * 0.5;
++    float2 margin = min(p, float2(SHELF_WIDTH-1, SHELF_ROWS-1) - p);
++    if (any(margin <= 0.0)) return 0.0;
++    uint2 cell = uint2(p);
++    float2 f = frac(p);
++    float low = lerp(sandCell(cell), sandCell(cell + uint2(1, 0)), f.x);
++    float high = lerp(sandCell(cell + uint2(0, 1)), sandCell(cell + uint2(1, 1)), f.x);
++    return lerp(low, high, f.y) * smoothstep(0.0, float(SHELF_EDGE), min(margin.x, margin.y));
++}
+--- a/samples/10-world/shaders/water.slang
++++ b/samples/10-world/shaders/water.slang
+@@ -423,6 +423,7 @@
+ /// the same arithmetic on the off path — moved one sea pixel by one 8-bit step on 14 of 192 frames
+ /// of the sample's day with aerial perspective off, which is the driver's code generation and not
+ /// the arithmetic; these two copies compare 192 of 192 (`evidence/frame-identity.txt`).
++#include "shelf.slang"
+ #include "swash_coverage.h"
+
+ float4 shadeWater<let kAir : bool, let kDetail : bool>(VertexOutput input,
+@@ -645,15 +646,23 @@
+         let airyFoam = lerp(foamRadiance, float3(luminance), 0.63) * 1.28;
+         foamRadiance = lerp(foamRadiance, airyFoam, trailShare);
+     }
+-    if (kAir)
+-    {
+-        return float4(tonemap(seenThroughAir(table, input.world, refracted, reflected, fresnel,
+-                                             glitter, foamRadiance, foam)),
+-                      coverage);
+-    }
+-
+-    lit = lerp(lit, foamRadiance, foam);
+-    return float4(tonemap(lit), coverage);
++    let surface = kAir ? seenThroughAir(table, input.world, refracted, reflected, fresnel,
++                                         glitter, foamRadiance, foam)
++                       : lerp(lit, foamRadiance, foam);
++    let mapped = tonemap(surface);
++    if (kDetail && coverage < 1.0)
++    {
++        // Use the same unbent pixel as the contact test. Keep the air term untinted.
++        let dry = water.refraction.Load(int3(pixel, 0)).rgb;
++        let wet = wetSand(straightBed.xz);
++        float3 haze = float3(0.0);
++        if (kAir)
++            haze = cyAerialPerspectiveAt(table, straightBed - push.eye.xyz).inScattering;
++        let tint = lerp(float3(1.0), float3(0.35, 0.30, 0.24), wet);
++        let beach = tonemap(max(untonemap(dry) - haze, float3(0.0)) * tint + haze);
++        return float4(lerp(beach, mapped, coverage), 1.0);
++    }
++    return float4(mapped, 1.0);
+ }
+
+ [shader("fragment")]
+--- a/samples/10-world/shaders/world.slang
++++ b/samples/10-world/shaders/world.slang
+@@ -235,24 +235,7 @@
+     return cyApplyAerialPerspective(table, lit, world - push.eye.xyz);
+ }
+
+-// Four adjacent shelf values per float4 after the placement header.
+-float sandCell(uint2 cell)
+-{
+-    uint index = cell.y * 48u + cell.x;
+-    return cloudShadow.placement[1u + index / 4u][index % 4u];
+-}
+-
+-float wetSand(float2 world)
+-{
+-    float2 p = world * 4.0 + float2(24.0, 80.0);
+-    float2 margin = min(p, float2(47.0, 159.0) - p);
+-    if (any(margin <= 0.0)) return 0.0;
+-    uint2 cell = uint2(p);
+-    float2 f = frac(p);
+-    float low = lerp(sandCell(cell), sandCell(cell + uint2(1, 0)), f.x);
+-    float high = lerp(sandCell(cell + uint2(0, 1)), sandCell(cell + uint2(1, 1)), f.x);
+-    return lerp(low, high, f.y) * smoothstep(0.0, 6.0, min(margin.x, margin.y));
+-}
++#include "shelf.slang"
+
+ [shader("fragment")]
+ float4 worldFragment(VertexOutput input) : SV_Target
+--- a/samples/10-world/stage.cpp
++++ b/samples/10-world/stage.cpp
+@@ -985,7 +985,7 @@
+     }
+     device_->pipeline = *created;
+     if (Status made = device_->water.create(device, device_->world_set_layout, kSceneFormat,
+-                                            render_width_, render_height_, wet_sand_);
++                                            render_width_, render_height_);
+         !made) {
+         return made;
+     }
+--- a/samples/10-world/water_surface.cpp
++++ b/samples/10-world/water_surface.cpp
+@@ -204,20 +204,18 @@
+ // --- The device half ---------------------------------------------------------------------------
+
+ Status WaterSurface::create(rhi::Device& device, rhi::DescriptorSetLayoutHandle cloud_shadow_layout,
+-                            rhi::Format scene_format, u32 width, u32 height,
+-                            bool wet_sand) noexcept {
++                            rhi::Format scene_format, u32 width, u32 height) noexcept {
+     width_ = width;
+     height_ = height;
+     scene_format_ = scene_format;
+     cloud_shadow_layout_ = cloud_shadow_layout;
+-    if (Status made = create_pipeline(device, scene_format, wet_sand); !made) {
++    if (Status made = create_pipeline(device, scene_format); !made) {
+         return made;
+     }
+     return create_targets(device, scene_format);
+ }
+
+-Status WaterSurface::create_pipeline(rhi::Device& device, rhi::Format scene_format,
+-                                     bool wet_sand) noexcept {
++Status WaterSurface::create_pipeline(rhi::Device& device, rhi::Format scene_format) noexcept {
+     auto vertex = make_module(device, rhi::ShaderStage::Vertex, true);
+     if (!vertex) {
+         return make_unexpected(vertex.error());
+@@ -269,14 +267,6 @@
+                                                 {2, 1, rhi::Format::Rgb32Sfloat, 0}};
+     rhi::ColorAttachmentState color;
+     color.format = scene_format;
+-    if (wet_sand) {
+-        // The main terrain pass already contains the wet albedo. The refraction pass does not.
+-        color.blend_enable = true;
+-        color.source_color = rhi::BlendFactor::SourceAlpha;
+-        color.destination_color = rhi::BlendFactor::OneMinusSourceAlpha;
+-        color.source_alpha = rhi::BlendFactor::Zero;
+-        color.destination_alpha = rhi::BlendFactor::One;
+-    }
+     rhi::GraphicsPipelineDescription pipeline;
+     pipeline.name = "world water";
+     pipeline.layout = layout_;
+--- a/samples/10-world/water_surface.h
++++ b/samples/10-world/water_surface.h
+@@ -156,8 +156,7 @@
+     /// `cloud_shadow_layout` is set 0 — world.slang's own — which the water reads too.
+     [[nodiscard]] Status create(rhi::Device& device,
+                                 rhi::DescriptorSetLayoutHandle cloud_shadow_layout,
+-                                rhi::Format scene_format, u32 width, u32 height,
+-                                bool wet_sand = false) noexcept;
++                                rhi::Format scene_format, u32 width, u32 height) noexcept;
+     void destroy(rhi::Device& device) noexcept;
+
+     [[nodiscard]] Status upload(rhi::Device& device, const WaterParams& params) const noexcept;
+@@ -177,8 +176,7 @@
+     [[nodiscard]] rhi::DescriptorSetHandle set() const noexcept { return set_; }
+
+ private:
+-    [[nodiscard]] Status create_pipeline(rhi::Device& device, rhi::Format scene_format,
+-                                         bool wet_sand) noexcept;
++    [[nodiscard]] Status create_pipeline(rhi::Device& device, rhi::Format scene_format) noexcept;
+     [[nodiscard]] Status create_targets(rhi::Device& device, rhi::Format scene_format) noexcept;
+
+     u32 width_ = 0;
+--- a/samples/10-world/wet_sand.h
++++ b/samples/10-world/wet_sand.h
+@@ -2,6 +2,7 @@
+ #pragma once
+
+ #include "coastal_swash.h"
++#include "shaders/shelf.h"
+
+ #include <array>
+
+@@ -10,8 +11,9 @@
+ // Static fixture coordinates relative to World::centre(). Keep the packed
+ // row stride and scale in sync with wetSand() in world.slang.
+ struct WetSand {
+-    static constexpr int width = 48;
+-    static constexpr int rows = 160;
++    static constexpr int width = SHELF_WIDTH;
++    static constexpr int rows = SHELF_ROWS;
++    static_assert(width%4==0 && rows%2==0);
+     using Field = std::array<float, width * rows>;
+     Field depth{};
+     Field coverage{};
+@@ -29,7 +31,7 @@
+         if (last_seconds < 0.0 || seconds < last_seconds) {
+             coverage.fill(0.0F);
+             for (int i = 0; i < width * rows; ++i) {
+-                depth[i] = bed((i % width - width / 2) * 0.25F, (i / width - rows / 2) * 0.25F);
++                depth[i] = bed((i % width - width / 2) / float(SHELF_RATE), (i / width - rows / 2) / float(SHELF_RATE));
+             }
+         }
+         last_seconds = seconds;
+@@ -40,7 +42,7 @@
+     }
+
+     static Point point(float x, float z, float height, float foam) noexcept {
+-        return {x * 4 + width / 2, z * 4 + rows / 2, height, foam};
++        return {x * SHELF_RATE + width / 2, z * SHELF_RATE + rows / 2, height, foam};
+     }
+
+     void contact(int i, float height, float foam) noexcept {
