@@ -217,6 +217,9 @@ public:
     /// sun, 3.0 ms of it the irradiance alone. Same bits either way, for the same reason.
     void set_jobs(jobs::JobSystem* jobs) noexcept;
 
+    /// Before open(), reserve the static fixture's contact history.
+    void set_wet_sand(bool enabled) noexcept { wet_sand_ = enabled; }
+
     /// Whether the water is drawn through `shaders/water.slang` — reflection, refraction with
     /// absorption over the column, shoreline foam and caustics — or through the world's own lit
     /// path, as it was before. On by default; off is the frame this program drew before water
@@ -283,6 +286,7 @@ private:
     /// The fog march and its table, bound at set 0 binding 2. Only with `set_fog(true)`.
     [[nodiscard]] Status create_fog(const World& world) noexcept;
     [[nodiscard]] Status write_png(const char* path) noexcept;
+    void update_wet_sand(const World& world, u32 water_base) noexcept;
     /// Refill geometry and CPU-authored foliage streams. Device passes replace the terrain, sky,
     /// and water colour ranges before the opaque draw consumes them.
     [[nodiscard]] Status build_dynamic(const World& world, const WorldVec3d& eye,
@@ -327,6 +331,7 @@ private:
     u32 water_vertices_ = 0;
     u32 visual_frame_index_ = 0;
     u64 field_image_bytes_[4] = {};
+    bool wet_sand_ = false;
     u64 cloud_shadow_bytes_ = 0;
 
     /// The dynamic half's sky, stars and sea, rebuilt every frame and copied to the front of the

@@ -110,7 +110,7 @@ struct WorldPush
     float4 row1;
     float4 row2;
     float4 row3;
-    // xyz is the direction light TRAVELS; w is unused and keeps the block 16-byte aligned.
+    // xyz is the direction light TRAVELS; w enables wet sand for the terrain run.
     float4 light;
     // xyz is the eye in world-relative space; w selects the fragment path: 0 lit, 1 emissive.
     float4 eye;
@@ -133,7 +133,7 @@ struct WorldCloudShadow
 {
     /// `cy/field.slang`'s image of the `cloud-shadow` field at its regional level.
     StructuredBuffer<uint> field;
-    /// One element. xy: metres from the world-relative origin to the image's origin corner, the f64
+    /// Element zero, followed by optional packed sand coverage. xy: metres from the world-relative origin to the image's origin corner, the f64
     /// subtraction `environment::image_local()` makes done once on the processor. z: 1 when this
     /// frame reads the field, 0 when cloud shadows are off. w: unused.
     StructuredBuffer<float4> placement;
@@ -235,6 +235,25 @@ float3 throughAir(float3 lit, float3 world)
     return cyApplyAerialPerspective(table, lit, world - push.eye.xyz);
 }
 
+// Four adjacent shelf values per float4 after the placement header.
+float sandCell(uint2 cell)
+{
+    uint index = cell.y * 48u + cell.x;
+    return cloudShadow.placement[1u + index / 4u][index % 4u];
+}
+
+float wetSand(float2 world)
+{
+    float2 p = world * 4.0 + float2(24.0, 80.0);
+    float2 margin = min(p, float2(47.0, 159.0) - p);
+    if (any(margin <= 0.0)) return 0.0;
+    uint2 cell = uint2(p);
+    float2 f = frac(p);
+    float low = lerp(sandCell(cell), sandCell(cell + uint2(1, 0)), f.x);
+    float high = lerp(sandCell(cell + uint2(0, 1)), sandCell(cell + uint2(1, 1)), f.x);
+    return lerp(low, high, f.y) * smoothstep(0.0, 6.0, min(margin.x, margin.y));
+}
+
 [shader("fragment")]
 float4 worldFragment(VertexOutput input) : SV_Target
 {
@@ -257,6 +276,11 @@ float4 worldFragment(VertexOutput input) : SV_Target
 
     // DECALS, BEFORE THE LIGHT: on land only — see the header comment.
     float3 albedo = input.color;
+    if (push.light.w > 0.5)
+    {
+        float wet = wetSand(input.world.xz);
+        albedo *= lerp(float3(1.0), float3(0.35, 0.30, 0.24), wet);
+    }
     WorldDecalSource decals;
     if (push.sun.a <= 0.0 && cyDecalCount(decals) > 0u)
     {

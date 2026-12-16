@@ -1,6 +1,7 @@
 #include "stage.h"
 
 #include "coastal_swash.h"
+#include "wet_sand.h"
 
 #include <cy/backends/rhi/access.h>
 #include <cy/backends/rhi/backend.h>
@@ -45,6 +46,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <memory>
 #include <new>
 #include <utility>
 
@@ -742,6 +744,7 @@ struct Stage::Device {
     rhi::DescriptorSetLayoutHandle world_set_layout;
     rhi::DescriptorSetHandle world_set;
     rhi::BufferHandle cloud_shadow_field;
+    std::unique_ptr<WetSand> sand;
     rhi::BufferHandle cloud_shadow_placement;
     /// The water pipeline, its set and the pictures it reads. Created whether or not water shading
     /// is on, so that switching it is a per-frame decision; a frame with it off never touches it.
@@ -1201,6 +1204,15 @@ Status Stage::create_cloud_shadow_binding() noexcept {
 
     description.name = "world cloud shadow placement";
     description.size = sizeof(CloudShadowPlacement);
+    if (wet_sand_) {
+        device_->sand.reset(new (std::nothrow) WetSand);
+        if (!device_->sand) {
+            return fail(ErrorCode::OutOfMemory, "wet sand history");
+        }
+    }
+    if (device_->sand) {
+        description.size += sizeof(WetSand::Field);
+    }
     auto placement = device.create_buffer(description);
     if (!placement) {
         return make_unexpected(placement.error());
@@ -1339,6 +1351,15 @@ Status Stage::upload_cloud_shadow(const World& world) noexcept {
         placement.origin_x = static_cast<f32>(world.centre().x - image->origin_x);
         placement.origin_z = static_cast<f32>(world.centre().z - image->origin_z);
         placement.enabled = 1.0F;
+    }
+    if (device_->sand) {
+        auto* mapped =
+            static_cast<u8*>(device.buffer_mapped_pointer(device_->cloud_shadow_placement));
+        if (!mapped) {
+            return fail(ErrorCode::Internal, "wet sand buffer is not mapped");
+        }
+        const auto& coverage = device_->sand->coverage;
+        std::memcpy(mapped + sizeof(placement), coverage.data(), sizeof(coverage));
     }
     return upload_bytes(device, device_->cloud_shadow_placement, &placement, sizeof(placement));
 }
@@ -1851,6 +1872,26 @@ void write_proxies(const ProxyWrite& write, u64 begin, u64 end) noexcept {
 
 }  // namespace
 
+void Stage::update_wet_sand(const World& world, u32 water_base) noexcept {
+    const auto middle = world.centre();
+    auto& sand = *device_->sand;
+    const auto bed = [&](float x, float z) {
+        return world.ocean_visual_bed_depth(middle.x + static_cast<f64>(x),
+                                            middle.z + static_cast<f64>(z));
+    };
+    if (sand.begin(world.state().seconds, 1.0F / world.options().take_fps, bed)) {
+        const auto point = [&](u32 i) {
+            const auto& p = dynamic_vertices_[water_base + i].position;
+            return WetSand::point(p.x, p.z, p.y - static_cast<f32>(world.options().sea_level),
+                                  dynamic_colours_[water_base + i].z - 1.0F);
+        };
+        const auto indices = world.ocean().indices();
+        for (usize i = 0; i + 2 < indices.size(); i += 3) {
+            sand.triangle(point(indices[i]), point(indices[i + 1]), point(indices[i + 2]));
+        }
+    }
+}
+
 Status Stage::build_dynamic(const World& world, const WorldVec3d& eye, StageReport& out) noexcept {
     dynamic_vertices_.clear();
     dynamic_colours_.clear();
@@ -2006,6 +2047,9 @@ Status Stage::build_dynamic(const World& world, const WorldVec3d& eye, StageRepo
         if (Status pushed = dynamic_colours_.push_back(colour); !pushed) {
             return pushed;
         }
+    }
+    if (coastal && device_->sand) {
+        update_wet_sand(world, water_base);
     }
     for (const u32 index : ocean.indices()) {
         if (Status pushed = dynamic_indices_.push_back(water_base + index); !pushed) {
@@ -2248,6 +2292,8 @@ Status Stage::declare_water(const World& world, cy::rendering::RenderGraph& grap
 
     // THE REFRACTION: the terrain alone, from the frame's own camera.
     out.refraction.runs[0] = out.refraction.runs[1];
+    // Only shade the exposed beach. Keep the transmitted bed colour unchanged.
+    out.refraction.runs[0].push.light[3] = 0.0F;
     out.refraction.run_count = 1;
     out.refraction.color = out.targets.refraction;
     out.refraction.depth = out.targets.refraction_depth;
@@ -2537,6 +2583,7 @@ Status Stage::shoot(const World& world, const WorldVec3d& eye, const WorldVec3d&
     state.runs[1].index_count = terrain_indices_;
     state.runs[1].dynamic = false;
     state.runs[1].push = push;
+    state.runs[1].push.light[3] = device_->sand && water_detail_ > 0.0F ? 1.0F : 0.0F;
 
     state.runs[2].first_index = water_first_index_;
     state.runs[2].index_count = water_index_count_;

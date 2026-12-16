@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "../coastal_swash.h"
+#include "../wet_sand.h"
 
 #include <cassert>
 #include <limits>
@@ -31,7 +32,47 @@ static void check_foam_continuity() {
     }
 }
 
+static void check_wet_sand() {
+    using cy::sample::world::WetSand;
+    static_assert(sizeof(WetSand::Field) == 30720);
+    static_assert(sizeof(WetSand) <= 62 * 1024);
+    WetSand sand;
+    int samples = 0;
+    auto bed = [&](float x, float) {
+        ++samples;
+        return x < 0 ? std::numeric_limits<float>::quiet_NaN() : -0.05F;
+    };
+    constexpr int centre = WetSand::rows / 2 * WetSand::width + WetSand::width / 2;
+    assert(sand.begin(0, 0.1F, bed));
+    auto wave = [&](float h, float foam) {
+        sand.triangle(WetSand::point(-1, -1, h, foam), WetSand::point(0, 1, h, foam),
+                      WetSand::point(1, -1, h, foam));
+    };
+    wave(0.04F, 1);
+    assert(sand.coverage[centre] == 0);
+    wave(0.14F, 0);
+    assert(sand.coverage[centre] == 0.8F);
+    wave(0.14F, 1);
+    assert(sand.coverage[centre] == 1 && sand.coverage[centre - 1] == 0);
+    assert(sand.coverage[centre + 3] == 0);
+    assert(!sand.begin(0, 0.1F, bed));
+    assert(sand.coverage[centre] == 1);
+    for (int i = 1; i <= 25; ++i) {
+        const auto previous = sand.coverage[centre];
+        assert(sand.begin(i, 0.1F, bed));
+        wave(-0.1F, 1);
+        assert(sand.coverage[centre] <= previous);
+        if (i == 12) {
+            assert(std::abs(sand.coverage[centre] - 0.5F) < 0.001F);
+        }
+    }
+    assert(sand.coverage[centre] == 0 && samples == WetSand::width * WetSand::rows);
+    wave(0.14F, 1);
+    assert(sand.begin(0, 0.1F, bed) && sand.coverage[centre] == 0);
+}
+
 int main() {
+    check_wet_sand();
     check_breaker_variation();
     check_foam_continuity();
     const auto spray = cy::sample::world::coast_droplet(0.6F, 0.12F, 0);

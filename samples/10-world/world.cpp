@@ -1575,9 +1575,10 @@ Status World::advance(FrameCosts& costs) noexcept {
     // sky is composed from, so it is resolved before anything reads it rather than passed into four
     // calls that could each be given a different one.
     WorldVec3d target;
-    const u64 camera_frames = options_.daylight_take_seconds > 0.0F
-                                  ? static_cast<u64>(options_.daylight_take_seconds * options_.take_fps)
-                                  : frames_per_day();
+    const u64 camera_frames =
+        options_.daylight_take_seconds > 0.0F
+            ? static_cast<u64>(options_.daylight_take_seconds * options_.take_fps)
+            : frames_per_day();
     camera_at(tick_, camera_frames, camera_focus_, target);
 
     // --- WEATHER FIRST, because everything below reads what it publishes.
@@ -1755,9 +1756,10 @@ Status World::shade_sky(bool shade_visual_dome) noexcept {
     const Vec3 lit_mean = lighting.mean_sky_radiance;
     const f32 luminance = (lit_mean.x * 0.2126F) + (lit_mean.y * 0.7152F) + (lit_mean.z * 0.0722F);
     state_.mean_sky_nits = luminance;
-    lighting_.exposure = options_.daylight_take_seconds > 0.0F
-                             ? 1780.0F
-                             : std::max(luminance, kExposureFloor);
+    lighting_.exposure = luminance > kExposureFloor ? luminance : kExposureFloor;
+    if (options_.daylight_take_seconds > 0.0F) {
+        lighting_.exposure = 1780.0F;
+    }
 
     // THE THREE DIVISORS ARE ONE EXPOSURE AND TWO RATIOS, and the ratios are physical rather than
     // chosen. The sky's irradiance on a flat surface is pi times its mean radiance, so a sun of

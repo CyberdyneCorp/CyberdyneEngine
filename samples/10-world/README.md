@@ -533,3 +533,39 @@ mkdir -p before
 Use device timestamp columns only when populated. Empty GPU columns indicate
 unavailable timing. The focused regression runs with
 `c++ -std=c++20 samples/10-world/tests/check_coastal_swash.cpp -o /tmp/check-swash && /tmp/check-swash`.
+
+### Wet sand on the coastal fixture
+
+Use `--water-wet-sand` with the detailed, shaded shore fixture and coastal
+swash. The static shelf caches resolved bed samples at 25 cm spacing. Each
+drawn step rasterizes displaced water triangles into the same 48 × 160 grid.
+Positive water columns deposit moisture, with stronger coverage under foam.
+Exposed terrain darkens before lighting and recovers over at most 2.4 seconds
+of presentation time. Repeated stills do not age the grid. This visual history
+lives only for the take. Moving beds and arbitrary coastlines are outside its scope.
+
+The optional `--water-shore-daylight` fixture starts at noon, advances in real
+time, fixes sky normalization at 1780 and moves 5 m at 1.65 m above sea level.
+The default take still traverses a day. The comparison script uses this control
+on both sides, the same committed grade and seed, and 120 frames at 1920 × 1080.
+Build `cy_sample_world` at d44a5d0b (camera only, on c02aff73) and at the tip,
+or pass the tip twice to isolate the flag. Run on Metal on the M3 Pro.
+
+```sh
+python3 samples/10-world/tests/capture_wet_sand.py "$BEFORE" "$AFTER"
+python3 samples/10-world/tests/capture_wet_sand.py "$BEFORE" "$AFTER" --clip
+```
+
+The first run saves frame 53 with its manifest. The second writes PNG sequences
+(compare 53 and 80 across versions) and uses FFmpeg when installed for a
+side-by-side clip. Use the first run for timings. Each run checks the take
+digest and validation count and reports median and nearest-rank p95 for
+complete timestamp columns. The terrain draw affects whole-frame GPU time,
+so the water timer alone cannot measure this change.
+
+Budget when enabled: 61,448 bytes of CPU history including the depth cache,
+30,720 extra bytes in the existing placement buffer and per draw upload,
+four packed coverage lookups inside the footprint per terrain fragment in
+the main and mirrored views. No additional pass, texture or per-frame
+allocation. The refraction bed retains its original colour. Run the focused
+swash test above for contact, held frames, decay and reset.

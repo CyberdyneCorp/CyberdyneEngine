@@ -75,6 +75,7 @@ struct Options {
     bool water_shore_fixture = false;
     bool coastal_swash = false;
     bool coastal_spray = false;
+    bool wet_sand = false;
     bool shore_daylight = false;
     bool breaker_variation = false;
     bool no_shallow_optics = false;
@@ -289,6 +290,7 @@ private:
             cursor.flag("--no-water-trails", out.no_water_trails) ||
             cursor.flag("--water-shore-fixture", out.water_shore_fixture) ||
             cursor.flag("--water-coastal-swash", out.coastal_swash) ||
+            cursor.flag("--water-wet-sand", out.wet_sand) ||
             cursor.flag("--water-shore-daylight", out.shore_daylight) ||
             cursor.flag("--water-breaker-variation", out.breaker_variation) ||
             cursor.flag("--water-coastal-spray", out.coastal_spray) ||
@@ -834,6 +836,8 @@ struct Band {
                      options.grade.c_str(), graded.error().message);
         return graded;
     }
+    stage.set_wet_sand(options.wet_sand && options.water_shore_fixture && options.coastal_swash &&
+                       world.options().detailed_water_geometry && !options.no_water_shading);
     stage.set_upscale(options.upscaled, options.upscale_mode);
     if (Status opened = stage.open(options.width, options.height); !opened) {
         return opened;
@@ -1084,8 +1088,9 @@ int main(int argc, char** argv) {
     watch.begin();
 
     Take take(allocator);
-    std::printf("\n=== the take: %llu frames, one simulated day ===\n",
-                static_cast<unsigned long long>(frames));
+    std::printf(
+        "\n=== the take: %llu frames, %s ===\n", static_cast<unsigned long long>(frames),
+        world_options.daylight_take_seconds > 0.0F ? "real-time daylight" : "one simulated day");
     // Flushed so a reader on a pipe sees the take START, not only the whole run at exit:
     // quiet_host_test.py loads the host at exactly this line.
     std::fflush(stdout);
