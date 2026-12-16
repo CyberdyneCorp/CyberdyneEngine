@@ -55,4 +55,15 @@ bool operator==(const CommandFrame& a, const CommandFrame& b) noexcept {
     return true;
 }
 
+usize utf8_prefix(std::string_view utf8, usize capacity) noexcept {
+    if (utf8.size() <= capacity) {
+        return utf8.size();
+    }
+    usize cut = capacity;
+    while (cut > 0 && (static_cast<u8>(utf8[cut]) & 0xC0U) == 0x80U) {
+        --cut;
+    }
+    return cut;
+}
+
 }  // namespace cy::input

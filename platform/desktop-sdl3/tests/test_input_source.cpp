@@ -25,6 +25,9 @@
 #include <cy/platform/sdl3_input_source.h>
 #include <cy/test/test.h>
 
+#include <string>
+#include <string_view>
+
 using cy::u32;
 using cy::u64;
 
@@ -296,5 +299,111 @@ CY_TEST_CASE("sdl3 input: an injected wheel turns by its notches, and draining e
     CY_CHECK(SDL_HasEvents(SDL_EVENT_FIRST, SDL_EVENT_LAST));
     cy::Sdl3EventInjector::drain();
     CY_CHECK_FALSE(SDL_HasEvents(SDL_EVENT_FIRST, SDL_EVENT_LAST));
+    fixture.source.detach();
+}
+
+namespace {
+
+/// An input method's provisional text, as SDL delivers it: SDL_EVENT_TEXT_EDITING.
+void push_composition(const char* utf8, u64 timestamp) noexcept {
+    SDL_Event event{};
+    event.type = SDL_EVENT_TEXT_EDITING;
+    event.edit.timestamp = timestamp;
+    event.edit.text = utf8;
+    event.edit.start = 0;
+    event.edit.length = 0;
+    (void)SDL_PushEvent(&event);
+}
+
+/// Committed text: SDL_EVENT_TEXT_INPUT.
+void push_text(const char* utf8, u64 timestamp) noexcept {
+    SDL_Event event{};
+    event.type = SDL_EVENT_TEXT_INPUT;
+    event.text.timestamp = timestamp;
+    event.text.text = utf8;
+    (void)SDL_PushEvent(&event);
+}
+
+}  // namespace
+
+CY_TEST_CASE("sdl3 input: a composed string arrives as one text event, never from the keys") {
+    const SdlEvents sdl;
+    CY_REQUIRE(sdl.initialised);
+    Fixture fixture;
+    CY_REQUIRE(fixture.start());
+    CY_REQUIRE(fixture.source.attach(fixture.server).has_value());
+
+    // `input-and-actions` — "Composed input works": a player types "kanji" into an input method
+    // editor, which shows provisional kana and then commits two kanji. The keys the player pressed
+    // are real key events too, and they are what an implementation that reconstructed text from
+    // scancodes would turn into "kanji" — five ASCII letters, none of which the player meant.
+    push_key(SDL_SCANCODE_K, true, 100);
+    push_composition("k", 101);
+    push_key(SDL_SCANCODE_K, false, 110);
+    push_key(SDL_SCANCODE_A, true, 120);
+    push_composition("\xE3\x81\x8B", 121);  // か
+    push_key(SDL_SCANCODE_A, false, 130);
+    push_text("\xE6\xBC\xA2\xE5\xAD\x97", 200);  // 漢字
+    push_composition("", 201);
+
+    const cy::Array<cy::input::TextEvent>& text = fixture.server.text();
+    CY_REQUIRE_EQ(text.size(), 4);
+    u32 committed = 0;
+    for (const cy::input::TextEvent& event : text) {
+        if (!event.composing) {
+            ++committed;
+            CY_CHECK(event.view() == std::string_view("\xE6\xBC\xA2\xE5\xAD\x97"));
+            CY_CHECK_EQ(event.timestamp, 200);
+        }
+    }
+    CY_CHECK_EQ(committed, 1U);
+    CY_CHECK(text[0].view() == std::string_view("k"));
+    CY_CHECK(text[0].composing);
+    CY_CHECK(text[1].view() == std::string_view("\xE3\x81\x8B"));
+    // The composition ending is delivered empty, so a field clears its inline preview.
+    CY_CHECK(text[3].composing);
+    CY_CHECK_EQ(text[3].length, 0U);
+
+    // THE TWO STREAMS STAY APART. The four key transitions are device events for the action layer;
+    // not one of them became text, and no text became a device event.
+    CY_CHECK_EQ(fixture.server.pending().size(), 4);
+    for (u32 index = 0; index < fixture.server.pending().size(); ++index) {
+        CY_CHECK(fixture.server.pending()[index].device == fixture.source.keyboard());
+    }
+    CY_CHECK_EQ(fixture.source.text_events(), 4U);
+
+    fixture.source.detach();
+}
+
+CY_TEST_CASE("sdl3 input: a long commit is split at code points, in order, and nothing is lost") {
+    const SdlEvents sdl;
+    CY_REQUIRE(sdl.initialised);
+    Fixture fixture;
+    CY_REQUIRE(fixture.start());
+    CY_REQUIRE(fixture.source.attach(fixture.server).has_value());
+
+    // Thirty "é" (two bytes each) is sixty bytes: more than one `TextEvent` holds. A paste of that
+    // must arrive whole, and no event may end half way through a character.
+    std::string pasted;
+    for (u32 index = 0; index < 30; ++index) {
+        pasted += "\xC3\xA9";
+    }
+    push_text(pasted.c_str(), 300);
+    fixture.source.set_text_user(2);
+    push_text("ok", 301);
+
+    std::string joined;
+    const cy::Array<cy::input::TextEvent>& text = fixture.server.text();
+    CY_REQUIRE(text.size() >= 3);
+    for (cy::usize index = 0; index + 1 < text.size(); ++index) {
+        CY_CHECK_FALSE(text[index].composing);
+        CY_CHECK_EQ(text[index].length % 2U, 0U);
+        CY_CHECK_EQ(text[index].user, 0U);
+        joined += std::string(text[index].view());
+    }
+    CY_CHECK(joined == pasted);
+    // Text follows the host's choice of user, not a device's assignment.
+    CY_CHECK_EQ(text[text.size() - 1].user, 2U);
+
     fixture.source.detach();
 }

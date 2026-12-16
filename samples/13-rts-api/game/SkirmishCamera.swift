@@ -85,6 +85,8 @@ struct SkirmishCamera {
 
     /// Tell the engine where the eye is and where it looks.
     func show(_ camera: Camera) throws {
+        // camera-pose-waiver: the strategy rig is not reachable through the ABI yet; this pose is
+        // presentation only and never read back by the simulation.
         try camera.overridePose(pose)
     }
 

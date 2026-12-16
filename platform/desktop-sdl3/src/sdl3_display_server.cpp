@@ -548,6 +548,30 @@ Status Sdl3DisplayServer::set_window_relative_mouse(WindowId window, bool enable
     return ok();
 }
 
+Status Sdl3DisplayServer::set_window_text_input(WindowId window, bool enabled) {
+    Window* record = find(window);
+    if (record == nullptr) {
+        return no_such_window();
+    }
+    SDL_Window* sdl = as_window(record->handle);
+    if (SDL_TextInputActive(sdl) == enabled) {
+        return ok();
+    }
+    const bool changed = enabled ? SDL_StartTextInput(sdl) : SDL_StopTextInput(sdl);
+    if (!changed) {
+        return sdl_failure(ErrorCode::Unavailable);
+    }
+    return ok();
+}
+
+Expected<bool, Error> Sdl3DisplayServer::window_text_input(WindowId window) const {
+    const Window* record = find(window);
+    if (record == nullptr) {
+        return no_such_window();
+    }
+    return SDL_TextInputActive(as_window(record->handle));
+}
+
 Expected<bool, Error> Sdl3DisplayServer::window_relative_mouse(WindowId window) const {
     const Window* record = find(window);
     if (record == nullptr) {

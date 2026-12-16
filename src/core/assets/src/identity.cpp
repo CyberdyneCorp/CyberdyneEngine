@@ -78,6 +78,8 @@ const char* asset_kind_name(AssetKind kind) noexcept {
             return "binary";
         case AssetKind::Terrain:
             return "terrain";
+        case AssetKind::Input:
+            return "input";
     }
     return "unknown";
 }
@@ -86,7 +88,8 @@ Expected<AssetKind, Error> asset_kind_from_name(std::string_view name) noexcept 
     constexpr AssetKind kKinds[] = {AssetKind::Unknown,   AssetKind::Texture, AssetKind::Mesh,
                                     AssetKind::Material,  AssetKind::Shader,  AssetKind::Audio,
                                     AssetKind::Scene,     AssetKind::Prefab,  AssetKind::Font,
-                                    AssetKind::Animation, AssetKind::Binary,  AssetKind::Terrain};
+                                    AssetKind::Animation, AssetKind::Binary,  AssetKind::Terrain,
+                                    AssetKind::Input};
     for (const AssetKind kind : kKinds) {
         if (name == asset_kind_name(kind)) {
             return kind;
@@ -167,7 +170,7 @@ cy::AssetId placeholder_for(AssetKind kind) noexcept {
 }
 
 AssetKind placeholder_kind(cy::AssetId id) noexcept {
-    if (!is_placeholder(id) || id.low() > static_cast<u64>(AssetKind::Terrain)) {
+    if (!is_placeholder(id) || id.low() > static_cast<u64>(AssetKind::Input)) {
         return AssetKind::Unknown;
     }
     return static_cast<AssetKind>(id.low());

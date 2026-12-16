@@ -237,6 +237,11 @@ public:
     }
     [[nodiscard]] u32 action_count() const noexcept { return static_cast<u32>(states_.size()); }
 
+    /// How many binding evaluations this user has run, over its life: the number that shows
+    /// `input-and-actions`' "process only controls that changed or bindings that are active" is
+    /// kept. A tick with no event and nothing mid-phase adds nothing to it.
+    [[nodiscard]] u64 bindings_evaluated() const noexcept { return evaluations_; }
+
     /// Take a buffered intent, once. Returns false when there is none or it has already been taken.
     ///
     /// `input-and-actions` — "buffered intent SHALL be consumable exactly once". Consumption is a
@@ -408,6 +413,7 @@ private:
     /// binding once instead of only the ones whose controls moved. See `set_accessibility`.
     bool force_full_pass_ = true;
     u64 tick_ = 0;
+    u64 evaluations_ = 0;
     /// The last fixed step, for `ProcessorKind::Smooth`. It never scales a value — that is
     /// `Interpretation`'s job and `apply_time_step()`'s — and the name says so.
     f32 last_delta_ = 0.0F;

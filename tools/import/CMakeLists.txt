@@ -80,6 +80,7 @@ cy_add_module(
         src/heightfield.cpp
         src/image_codecs.cpp
         src/importer.cpp
+        src/input_map.cpp
         src/json.cpp
         src/live_import.cpp
         src/mesh.cpp
@@ -97,7 +98,7 @@ cy_add_module(
     PRIVATE_INCLUDE_DIRS "${CMAKE_CURRENT_SOURCE_DIR}/src"
     ${cy_import_animation_definitions}
     PUBLIC_DEPENDENCIES cy::core-assets cy::core-base cy::core-memory cy::core-values cy::core-math
-                        cy::core-jobs cy::servers-text cy::servers-audio
+                        cy::core-jobs cy::servers-text cy::servers-audio cy::servers-input
     # PRIVATE, and that is the isolation `thirdparty-dependencies` requires rather than a
     # convention: a consumer of cy::import inherits neither ufbx.h nor xatlas.h, so a translation
     # unit outside src/fbx.cpp, src/fbx_skeleton.cpp and src/unwrap.cpp cannot name one of their

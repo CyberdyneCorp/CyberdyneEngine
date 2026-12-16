@@ -11,6 +11,8 @@
 
 #include "fixture.h"
 
+#include <string_view>
+
 using namespace cy::input_test;
 using cy::u32;
 
@@ -244,4 +246,17 @@ CY_TEST_CASE("input: text is a separate stream from key actions") {
     // makes that structural.
     CY_CHECK_EQ(fixture.server.text().size(), 1);
     CY_CHECK_EQ(fixture.server.pending().size(), 0);
+}
+
+CY_TEST_CASE("input: composed text is cut only at code point boundaries") {
+    // "aé€😀" is 1 + 2 + 3 + 4 bytes. Every cut lands on a boundary at or before the capacity.
+    const std::string_view text = "a\xC3\xA9\xE2\x82\xAC\xF0\x9F\x98\x80";
+    CY_CHECK_EQ(utf8_prefix(text, 64), text.size());
+    CY_CHECK_EQ(utf8_prefix(text, 1), 1U);
+    CY_CHECK_EQ(utf8_prefix(text, 2), 1U);  // inside é
+    CY_CHECK_EQ(utf8_prefix(text, 3), 3U);
+    CY_CHECK_EQ(utf8_prefix(text, 5), 3U);  // inside €
+    CY_CHECK_EQ(utf8_prefix(text, 6), 6U);
+    CY_CHECK_EQ(utf8_prefix(text, 9), 6U);  // inside 😀
+    CY_CHECK_EQ(utf8_prefix(text, 0), 0U);
 }

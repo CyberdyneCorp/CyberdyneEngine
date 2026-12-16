@@ -141,10 +141,13 @@ CY_TEST_CASE("an input script reads every verb and refuses a line it does not kn
                           "61 pad axis leftStickY 1\n"
                           "62 pad button south down\n"
                           "55 window 1600 900\n"
+                          "70 compose ka\n"
+                          "70 compose\n"
+                          "71 text hello there\n"
                           "10 key space up\n"
                           "900 quit\n")
                    .has_value());
-    CY_CHECK_EQ(script.size(), 12U);
+    CY_CHECK_EQ(script.size(), 15U);
     // Without the platform it can still say when the run ends, and refuses to push anything.
     const auto early = script.run(9, cy::play::ScriptTarget{});
     CY_REQUIRE(early.has_value());
@@ -154,6 +157,8 @@ CY_TEST_CASE("an input script reads every verb and refuses a line it does not kn
     cy::play::InputScript bad;
     CY_CHECK_FALSE(bad.parse("10 key nosuchkey down\n").has_value());
     CY_CHECK_FALSE(bad.parse("10 dance\n").has_value());
+    // A commit of nothing is not an event; an empty composition is the input method ending one.
+    CY_CHECK_FALSE(bad.parse("10 text\n").has_value());
 
     cy::play::InputScript ends;
     CY_REQUIRE(ends.parse("5 quit\n").has_value());

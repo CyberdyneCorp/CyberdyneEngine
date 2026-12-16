@@ -9,6 +9,7 @@
 #include <cy/import/font.h>
 #include <cy/import/gltf.h>
 #include <cy/import/heightfield.h>
+#include <cy/import/input_map.h>
 #include <cy/import/model.h>
 #include <cy/import/obj.h>
 #include <cy/import/primitive.h>
@@ -842,6 +843,7 @@ HeightfieldImporter g_heightfield;
 FontImporter g_font;
 AudioImporter g_audio;
 PrimitiveImporter g_primitive;
+InputImporter g_input;
 }  // namespace
 
 Status register_builtin_importers(ImporterRegistry& registry) noexcept {
@@ -866,6 +868,11 @@ Status register_builtin_importers(ImporterRegistry& registry) noexcept {
     // extension, one derivation key. A caller that builds a registry gets `.cyprim` without asking
     // for it, which is what "a delivered feature is on by default" means for this one.
     if (Status registered = registry.register_importer(&g_primitive); !registered) {
+        return registered;
+    }
+    // M11.e: input maps. Actions, contexts and bindings are content like a mesh is, cooked by the
+    // same pipeline into the same cache — `input-and-actions`' "Input assets and cooking".
+    if (Status registered = registry.register_importer(&g_input); !registered) {
         return registered;
     }
     if (Status registered = registry.register_importer(&g_texture); !registered) {

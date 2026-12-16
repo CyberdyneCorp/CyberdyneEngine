@@ -51,6 +51,7 @@
 #include <cy/core/math/vec.h>
 #include <cy/servers/camera/camera.h>
 #include <cy/servers/camera/lens.h>
+#include <cy/servers/camera/server.h>
 #include <cy/servers/camera/smoothing.h>
 
 namespace cy::camera {
@@ -124,9 +125,10 @@ struct FirstPersonSettings {
     HeadBobSettings bob;
     RecoilSettings recoil;
     AimSettings aim;
-    /// `camera-system`'s motion reduction: scales the bob and the camera's share of the recoil
-    /// together. One reduces nothing; zero leaves neither. `CameraSettings::reduce_motion` is a
-    /// host's reason to lower it.
+    /// The design's own scale on the bob and the camera's share of the recoil, together. One
+    /// reduces nothing; zero leaves neither. The player's motion reduction is applied on top of it,
+    /// by `FirstPersonCamera::set_camera_settings`, so a design value and a player setting never
+    /// overwrite each other.
     f32 motion_scale = 1.0F;
 };
 
@@ -189,6 +191,12 @@ public:
     void set_settings(const FirstPersonSettings& settings) noexcept { settings_ = settings; }
     [[nodiscard]] const FirstPersonSettings& settings() const noexcept { return settings_; }
 
+    /// The player's camera settings, the same record `CameraServer::set_settings` takes. Motion
+    /// reduction scales the head's motion — the bob and the camera's share of the recoil — by
+    /// `motion_scale_for()`, the factor the server scales shake by, so one switch moves all three.
+    void set_camera_settings(const CameraSettings& settings) noexcept {
+        player_motion_scale_ = motion_scale_for(settings);
+    }
     /// Add a shot's kick to the recoil spring. It takes effect from the next `advance`.
     void kick(const RecoilImpulse& impulse) noexcept;
 
@@ -214,6 +222,7 @@ private:
     SmoothScalar bob_amount_;
     SmoothScalar aim_;
     Vec2 recoil_velocity_{0.0F, 0.0F};
+    f32 player_motion_scale_ = 1.0F;
 };
 
 /// The closed-form step of a damped spring at rest at zero: `x'' + 2ζω x' + ω² x = 0` from

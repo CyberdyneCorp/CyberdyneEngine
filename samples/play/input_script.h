@@ -18,6 +18,9 @@
 //     60       pad attach              a virtual gamepad, then its axes and buttons by the input
 //     61       pad axis leftStickY 1   layer's names, in the engine's convention (stick +y up)
 //     62       pad button south down
+//     70       compose か               an input method's provisional composition (empty: it ended)
+//     71       text 漢字 and more       committed text, the rest of the line, as the platform's
+//                                      text services deliver it — never made from the keys
 //     900      quit                    end the run
 //
 // A frame with several lines runs them in order. Frames are the play host's own count, so with
@@ -48,6 +51,9 @@ enum class ScriptVerb : u8 {
     PadAxis,
     PadButton,
     Window,
+    /// `text` and `compose`: the platform's text services, through `Sdl3EventInjector::text`.
+    Text,
+    Compose,
     Quit,
 };
 
@@ -59,6 +65,8 @@ struct ScriptEvent {
     bool down = false;
     f32 x = 0.0F;
     f32 y = 0.0F;
+    /// A `text` or `compose` line's UTF-8, the rest of the line after the verb.
+    std::string text;
 };
 
 /// Where the injected events go.

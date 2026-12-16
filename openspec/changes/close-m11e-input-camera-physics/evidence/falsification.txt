@@ -1,0 +1,126 @@
+Mutations that turn the input, camera and physics mapped cases red, Development
+profile, Linux. Each was applied, its test target rebuilt, the named case run
+alone, the file restored and md5-verified.
+
+== i01_text_input_ignored: platform/desktop-sdl3/src/sdl3_input_source.cpp
+   requirement: Text entry is separate
+   case: sdl3 input: a composed string arrives as one text event, never from the keys
+<              forward_text(event.text.text, false, timestamp);
+>              (void)event.text.text;
+KILLED    [doctest] test cases: 1 | 0 passed | 1 failed | 10 skipped
+          platform/desktop-sdl3/tests/test_input_source.cpp:350: FATAL ERROR: REQUIRE_EQ( text.size(), 4 ) is NOT correct!
+          platform/desktop-sdl3/tests/test_input_source.cpp:359: ERROR: CHECK_EQ( committed, 1U ) is NOT correct!
+          platform/desktop-sdl3/tests/test_input_source.cpp:329: FATAL ERROR: test case CRASHED: SIGABRT - Abort (abnormal termination) signal
+RESTORED md5 ok
+
+== i02_text_never_reaches_the_toolkit: samples/play/hosted_game.h
+   requirement: Text entry is separate
+   case: play host: typed and composed text reaches the focused field, and keys do not
+<          (void)ui_->type(host_->input().text());
+>          (void)ui_;
+KILLED    [doctest] test cases:  1 |  0 passed | 1 failed | 2 skipped
+          samples/play/tests/test_play_text.cpp:110: ERROR: CHECK_EQ( toolkit.text(*field), std::string_view("\xE6\xBC\xA2\xE5\xAD\x97 and more") ) is NOT correct!
+          samples/play/tests/test_play_text.cpp:114: ERROR: CHECK_EQ( ran->text_typed, 5U ) is NOT correct!
+RESTORED md5 ok
+
+== i03_text_cut_mid_code_point: src/servers/input/src/frame.cpp
+   requirement: Text entry is separate
+   case: input: composed text is cut only at code point boundaries
+<      while (cut > 0 && (static_cast<u8>(utf8[cut]) & 0xC0U) == 0x80U) {
+>      while (false && cut > 0 && (static_cast<u8>(utf8[cut]) & 0xC0U) == 0x80U) {
+KILLED    [doctest] test cases: 1 | 0 passed | 1 failed | 68 skipped
+          src/servers/input/tests/test_devices.cpp:256: ERROR: CHECK_EQ( utf8_prefix(text, 2), 1U ) is NOT correct!
+          src/servers/input/tests/test_devices.cpp:258: ERROR: CHECK_EQ( utf8_prefix(text, 5), 3U ) is NOT correct!
+          src/servers/input/tests/test_devices.cpp:260: ERROR: CHECK_EQ( utf8_prefix(text, 9), 6U ) is NOT correct!
+RESTORED md5 ok
+
+== i04_stable_id_from_declaration_order: tools/import/src/input_map.cpp
+   requirement: Input assets and cooking
+   case: input map: a renamed action keeps its identity, and a saved rebinding still applies
+<      action.stable_id = input::ActionStableId{id};
+>      action.stable_id = input::ActionStableId{static_cast<u32>(state.action_names.size() + 1)};
+KILLED    [doctest] test cases:  1 |  0 passed | 1 failed | 6 skipped
+          tools/import/tests/test_input_map.cpp:317: ERROR: CHECK_EQ( tables.actions[1].stable_id.value, 7U ) is NOT correct!
+          tools/import/tests/test_input_map.cpp:330: ERROR: CHECK( game.state("player.leap").just_pressed() ) is NOT correct!
+RESTORED md5 ok
+
+== i05_idle_bindings_evaluated_every_tick: src/servers/input/src/user.cpp
+   requirement: Input performance
+   case: input scale: a tick in which nothing changed evaluates nothing
+<          if (!force_full_pass_ && runtime.phase == TriggerPhase::Idle && runtime.actuation == 0.0F &&
+>          if (false && runtime.phase == TriggerPhase::Idle && runtime.actuation == 0.0F &&
+KILLED    [doctest] test cases:    1 |    0 passed | 1 failed | 2 skipped
+          src/servers/input/tests/test_scale.cpp:357: ERROR: CHECK_EQ( population.server.user(0).bindings_evaluated() - before, 0U ) is NOT correct!
+          src/servers/input/tests/test_scale.cpp:367: ERROR: CHECK_LE( touched, kContextsPerUser * kBindingsPerContext / 4U * 2U ) is NOT correct!
+RESTORED md5 ok
+
+== c01_reduce_motion_leaves_acceleration: src/servers/camera/src/server.cpp
+   requirement: Camera settings and accessibility
+   case: camera settings: motion reduction moves shake, head motion and acceleration at once
+<      input.smoothing_scale = smoothing_scale_for(settings_);
+>      input.smoothing_scale = 1.0F;
+KILLED    [doctest] test cases:  1 |  0 passed | 1 failed | 95 skipped
+          src/servers/camera/tests/test_accessibility.cpp:203: ERROR: CHECK( (calm_travel) == ::cy::test::within(10.0F * (1.0F - std::exp2(-1.0F / kMotionReductionSmoothing)), 0.05F) ) is NOT correct!
+          src/servers/camera/tests/test_accessibility.cpp:205: ERROR: CHECK_LT( calm_travel, travel ) is NOT correct!
+RESTORED md5 ok
+
+== c02_reduce_motion_leaves_head_motion: src/servers/camera/src/first_person.cpp
+   requirement: Camera settings and accessibility
+   case: camera settings: motion reduction moves shake, head motion and acceleration at once
+<  math::clamp(settings_.motion_scale, 0.0F, 1.0F) * player_motion_scale_;
+>  math::clamp(settings_.motion_scale, 0.0F, 1.0F);
+KILLED    [doctest] test cases:  1 |  0 passed | 1 failed | 95 skipped
+          src/servers/camera/tests/test_accessibility.cpp:194: ERROR: CHECK( (calm_head.bob) == ::cy::test::within(head.bob * kMotionReductionScale, head.bob * 1e-3F) ) is NOT correct!
+          src/servers/camera/tests/test_accessibility.cpp:195: ERROR: CHECK( (calm_head.recoil_pitch) == ::cy::test::within(head.recoil_pitch * kMotionReductionScale, head.recoil_pitch * 1e-2F) ) is NOT correct!
+RESTORED md5 ok
+
+== c03_auto_centre_ignored: src/servers/camera/src/server.cpp
+   requirement: Camera settings and accessibility
+   case: camera settings: auto-centre brings an orbit back behind its target
+<      input.auto_centre = settings_.auto_centre;
+>      input.auto_centre = false;
+KILLED    [doctest] test cases:   1 |   0 passed | 1 failed | 95 skipped
+          src/servers/camera/tests/test_accessibility.cpp:239: ERROR: CHECK_LT( centred_rest, 0.01F ) is NOT correct!
+RESTORED md5 ok
+
+== c04_camera_applies_sensitivity_again: src/servers/camera/src/server.cpp
+   requirement: Camera settings and accessibility
+   case: camera input: look sensitivity applies once, in the input pipeline
+<      input.intent = rig.intent;
+>      input.intent = rig.intent;
+>      input.intent.look = input.intent.look * settings_.look_sensitivity;
+KILLED    [doctest] test cases:  1 |  0 passed | 1 failed | 0 skipped
+          tests/integration/test_camera_input.cpp:169: ERROR: CHECK( (reported.turn(200.0F)) == ::cy::test::within(doubled_turn, 1e-4F) ) is NOT correct!
+RESTORED md5 ok
+
+== c05_directed_playback_ignored: src/replay/src/playback.cpp
+   requirement: Networking and replay
+   case: camera replay: the camera is rebuilt from recorded state and mode events alone, and an authored track directs it
+<          if (track->sample_at(tick, out)) {
+<              return true;
+>          if (track->sample_at(tick, out)) {
+>              return false;
+KILLED    [doctest] test cases:   1 |   0 passed | 1 failed | 0 skipped
+          tests/integration/test_camera_replay.cpp:208: ERROR: CHECK_EQ( directed_frames, directed ? 40U : 0U ) is NOT correct!
+RESTORED md5 ok
+
+10 of 10 killed
+
+Gate mutations, applied by hand to tools/layercheck/layercheck.py and run through
+tools/layercheck/selftest.py (the `layering` gate runs it), file restored from a copy:
+
+== g01_camera_pose_never_flagged: tools/layercheck/layercheck.py
+   requirement: Forbidden camera patterns
+   case: camera-pose-in-gameplay [check]
+<          if CAMERA_POSE_WAIVER in line or waived_above(lines, number - 1):
+>          if True:
+KILLED    FAIL camera-pose-in-gameplay [check] fails ... — selftest: 11/12 passed
+RESTORED
+
+== g02_waiver_in_comment_block_ignored: tools/layercheck/layercheck.py
+   requirement: Forbidden camera patterns (the waiver is what keeps an exception visible)
+   case: camera-pose-in-gameplay [check]
+<          if CAMERA_POSE_WAIVER in line or waived_above(lines, number - 1):
+>          if CAMERA_POSE_WAIVER in line:
+KILLED    FAIL camera-pose-in-gameplay — diagnostic wrongly mentions: Player.swift:6
+RESTORED

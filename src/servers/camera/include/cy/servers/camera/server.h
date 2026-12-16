@@ -120,8 +120,28 @@ struct CameraSettings {
     /// camera acceleration together — "**WHEN** motion reduction is enabled **THEN** shake, head
     /// motion, and camera acceleration SHALL all respond" — so it is one flag and not three.
     bool reduce_motion = false;
+    /// An orbiting camera drifts back behind its target whenever the player is not looking around,
+    /// rather than only when a recentre is asked for.
     bool auto_centre = false;
 };
+
+/// What motion reduction does to each of the three things the requirement names. Shake and head
+/// motion (a first-person camera's bob and its share of the recoil) are scaled by the first; every
+/// smoothing half-life a rig eases its anchor, position, orientation, distance and lens with is
+/// multiplied by the second, so the camera's acceleration is gentler. Collision's pull-in is not:
+/// it is what keeps the camera out of a wall.
+inline constexpr f32 kMotionReductionScale = 0.25F;
+inline constexpr f32 kMotionReductionSmoothing = 2.0F;
+
+/// The factor shake and head motion are scaled by under `settings`.
+[[nodiscard]] constexpr f32 motion_scale_for(const CameraSettings& settings) noexcept {
+    return settings.reduce_motion ? kMotionReductionScale : 1.0F;
+}
+
+/// The factor every rig smoothing half-life is multiplied by under `settings`.
+[[nodiscard]] constexpr f32 smoothing_scale_for(const CameraSettings& settings) noexcept {
+    return settings.reduce_motion ? kMotionReductionSmoothing : 1.0F;
+}
 
 /// What a rig is created with.
 struct RigConfig {

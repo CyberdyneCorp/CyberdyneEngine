@@ -29,6 +29,7 @@
 #include <cy/core/math/vec.h>
 #include <cy/core/memory/allocator.h>
 #include <cy/game_backend/ui_backend.h>
+#include <cy/servers/input/frame.h>
 #include <cy/servers/text/server.h>
 #include <cy/ui/store.h>
 #include <cy/ui/text/text_painter.h>
@@ -81,6 +82,15 @@ public:
     [[nodiscard]] Status settle() noexcept;
     /// What the frames since the last call asked for, and cleared.
     [[nodiscard]] UiRequests take_requests() noexcept;
+    /// The input server's text stream into the focused text field, in order: a composition shown
+    /// inline, a commit inserted. `input-and-actions` — "Text entry is separate": the text comes
+    /// from the platform's text services, never from the keys. Returns how many events a field
+    /// took; none when no text field has the focus.
+    u32 type(Span<const input::TextEvent> text) noexcept;
+    /// How many text events a field has taken, over the interface's life.
+    [[nodiscard]] u64 typed() const noexcept { return typed_; }
+    /// Whether a text field has the focus, so the host keeps the platform's text services on.
+    [[nodiscard]] bool wants_text_input() const noexcept;
     /// Whether the pointer is over an element: CY_INPUT_POINTER_OVER_UI.
     [[nodiscard]] bool pointer_over() const noexcept;
     /// Note the settings widgets' changes into `settings` (borrowed; null stops), and put its
@@ -92,6 +102,8 @@ public:
     [[nodiscard]] Vec2 viewport() const noexcept { return viewport_; }
     [[nodiscard]] const ui::ScaleSettings& scale() const noexcept { return settings_; }
     [[nodiscard]] u32 widgets() const noexcept { return toolkit_->widget_count(); }
+    /// The toolkit the game's widgets live in. For a host's own widgets and a test's.
+    [[nodiscard]] ui::Toolkit& toolkit() noexcept { return *toolkit_; }
 
 private:
     /// The complete text backend, where the build has one: the interface font's rasteriser.
@@ -114,6 +126,7 @@ private:
     ui::ScaleSettings settings_;
     Vec2 viewport_{1280.0F, 720.0F};
     UiRequests requests_;
+    u64 typed_ = 0;
     PlayerSettings* player_ = nullptr;
     /// Frames left to wait for the menu's widgets; zero once restored or given up on.
     u32 restore_frames_ = 0;

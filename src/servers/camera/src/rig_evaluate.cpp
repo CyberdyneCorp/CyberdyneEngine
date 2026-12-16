@@ -69,7 +69,8 @@ void eval_target(const RigOp& op, const RigEvaluationInput& input, RigState& sta
     if (!state.primed) {
         state.anchor.reset(anchor);
     }
-    frame.anchor = state.anchor.advance(anchor, op.target.anchor_half_life, input.delta_seconds);
+    frame.anchor = state.anchor.advance(anchor, op.target.anchor_half_life * input.smoothing_scale,
+                                        input.delta_seconds);
     frame.has_anchor = true;
 }
 
@@ -85,8 +86,13 @@ void eval_orbit(const RigOp& op, const RigEvaluationInput& input, RigState& stat
     // RECENTRE LATCHES. A tap completes the recentre; without the latch a one-frame intent would
     // move the yaw by one frame's worth of the decay and stop, which a designer would discover by
     // holding the button down and concluding the feature was "slow".
-    if (input.intent.recentre) {
+    // Auto-centre is a recentre the player never has to ask for: it runs whenever they are not
+    // looking around, and stops the moment they do.
+    const bool looking = input.intent.look.x != 0.0F || input.intent.look.y != 0.0F;
+    if (input.intent.recentre || (input.auto_centre && !looking)) {
         state.recentring = true;
+    } else if (input.auto_centre && looking) {
+        state.recentring = false;
     }
     if (state.recentring && input.sample.valid) {
         const Vec3 facing = input.sample.transform.forward();
@@ -94,7 +100,8 @@ void eval_orbit(const RigOp& op, const RigEvaluationInput& input, RigState& stat
         const f32 delta = wrap_pi(target_yaw - state.yaw_radians);
         state.yaw_radians =
             wrap_pi(state.yaw_radians +
-                    (delta * decay_fraction(params.recentre_half_life, input.delta_seconds)));
+                    (delta * decay_fraction(params.recentre_half_life * input.smoothing_scale,
+                                            input.delta_seconds)));
         if (std::fabs(delta) < 0.001F) {
             state.recentring = false;
         }
@@ -106,8 +113,8 @@ void eval_orbit(const RigOp& op, const RigEvaluationInput& input, RigState& stat
     if (!state.primed) {
         state.distance.reset(distance_target);
     }
-    const f32 distance =
-        state.distance.advance(distance_target, params.distance_half_life, input.delta_seconds);
+    const f32 distance = state.distance.advance(
+        distance_target, params.distance_half_life * input.smoothing_scale, input.delta_seconds);
 
     // ZOOM IS ONE PARAMETER. Distance and tilt follow the same normalised value through their own
     // curves, so zooming out raises and tilts the camera coherently rather than through two
@@ -157,8 +164,8 @@ void eval_follow(const RigOp& op, const RigEvaluationInput& input, RigState& sta
     if (params.dead_zone > 0.0F && length(desired - state.position.value()) <= params.dead_zone) {
         desired = state.position.value();
     }
-    frame.position =
-        state.position.advance(desired, params.position_half_life, input.delta_seconds);
+    frame.position = state.position.advance(
+        desired, params.position_half_life * input.smoothing_scale, input.delta_seconds);
 }
 
 void eval_offset(const RigOp& op, RigFrame& frame) noexcept {
@@ -190,8 +197,8 @@ void eval_look_at(const RigOp& op, const RigEvaluationInput& input, RigState& st
     if (!state.primed) {
         state.rotation.reset(desired);
     }
-    frame.rotation =
-        state.rotation.advance(desired, params.rotation_half_life, input.delta_seconds);
+    frame.rotation = state.rotation.advance(
+        desired, params.rotation_half_life * input.smoothing_scale, input.delta_seconds);
 }
 
 void eval_lens(const RigOp& op, const RigEvaluationInput& input, RigState& state,
@@ -201,7 +208,8 @@ void eval_lens(const RigOp& op, const RigEvaluationInput& input, RigState& state
     if (!state.primed) {
         state.lens_value.reset(target);
     }
-    const f32 value = state.lens_value.advance(target, params.half_life, input.delta_seconds);
+    const f32 value = state.lens_value.advance(target, params.half_life * input.smoothing_scale,
+                                               input.delta_seconds);
 
     frame.lens.kind = params.kind;
     frame.lens.projection = params.projection;

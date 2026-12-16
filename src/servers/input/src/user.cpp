@@ -966,6 +966,7 @@ u16 InputUser::advance_trigger(u32 index, f32 actuation, Nanoseconds timestamp) 
 
 void InputUser::evaluate_binding(u32 index, Nanoseconds timestamp, const DeviceRegistry& registry,
                                  EventSource source, Control changed) noexcept {
+    ++evaluations_;
     ResolvedBinding& entry = resolved_[index];
     const Binding& binding = entry.binding;
     if (binding.action >= states_.size()) {

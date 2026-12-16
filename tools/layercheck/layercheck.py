@@ -256,6 +256,27 @@ BARRIER_ROOTS = ("src/backends/rhi/", "src/backends/rhi-metal/", "src/backends/r
 # A line whose first non-space character starts a comment. Prose that names the barrier API — a
 # design note, a header comment explaining why the rule exists — is not a barrier call, and a gate
 # that reported one would be a gate people work around by not writing the comment.
+# `camera-system` — "Forbidden camera patterns": "Gameplay systems writing final camera transforms"
+# SHALL NOT appear, and "WHEN a change would let a gameplay system set the camera transform THEN it
+# SHALL be flagged against this requirement." The one verb that writes a final transform is the
+# camera server's `override_pose()` — and its ABI and Swift spellings — which the requirement allows
+# to low-level debug and custom node code. A gameplay-layer file that calls it is flagged, unless the
+# call carries a reviewed waiver on its own line or in the comment directly above it: `camera-pose-waiver: <why>`.
+# The waiver is what makes the exception visible in review rather than silent.
+CAMERA_POSE_RE = re.compile(r'\b(override_pose|camera_set_pose|overridePose|cameraSetPose)\s*\(')
+CAMERA_POSE_WAIVER = "camera-pose-waiver:"
+CAMERA_POSE_ROOTS = ("src/gameplay/", "src/ai/", "games/")
+CAMERA_POSE_SUFFIXES = SOURCE_SUFFIXES | {".swift"}
+
+
+def in_gameplay_layer(relative: str) -> bool:
+    """Gameplay code: the engine's gameplay framework and AI, and every game module — a sample's
+    `game/` directory, which is the Swift a game author writes."""
+    parts = PurePosixPath(relative).parts
+    return relative.startswith(CAMERA_POSE_ROOTS) or (
+        len(parts) > 2 and parts[0] == "samples" and parts[2] == "game")
+
+
 COMMENT_LINE_RE = re.compile(r'^[ \t]*(//|/\*|\*|#)')
 
 # Where the bare-target check applies: the engine tree, plus the top-level CMakeLists.txt. cmake/ is
@@ -473,6 +494,39 @@ def check_barriers(relative: str, text: str) -> list[Violation]:
     return violations
 
 
+def waived_above(lines: list[str], index: int) -> bool:
+    """True when the comment block directly above line `index` (0-based) carries the waiver."""
+    above = index - 1
+    while above >= 0 and COMMENT_LINE_RE.match(lines[above]):
+        if CAMERA_POSE_WAIVER in lines[above]:
+            return True
+        above -= 1
+    return False
+
+
+def check_camera_pose(relative: str, text: str) -> list[Violation]:
+    """`camera-system`'s forbidden pattern: gameplay writing a final camera transform."""
+    if not in_gameplay_layer(relative) or Path(relative).suffix not in CAMERA_POSE_SUFFIXES:
+        return []
+    violations = []
+    lines = text.splitlines()
+    for number, line in enumerate(lines, start=1):
+        if COMMENT_LINE_RE.match(line):
+            continue
+        match = CAMERA_POSE_RE.search(line)
+        if match is None:
+            continue
+        if CAMERA_POSE_WAIVER in line or waived_above(lines, number - 1):
+            continue
+        violations.append(Violation(relative, number, "camerapose",
+            f"calls '{match.group(1)}' from gameplay code. camera-system, 'Forbidden camera "
+            f"patterns': gameplay systems SHALL NOT write final camera transforms. Drive the rig "
+            f"instead — a target, intent, an impulse or a parameter — or, for a debug or custom-node "
+            f"path the requirement allows, put '{CAMERA_POSE_WAIVER} <why>' on the call's line or "
+            f"in the comment directly above it so a reviewer sees the exception."))
+    return violations
+
+
 def in_target_check_scope(relative: str) -> bool:
     return relative == "CMakeLists.txt" or relative.startswith(
         tuple(root + "/" for root in TARGET_CHECK_ROOTS))
@@ -507,6 +561,13 @@ def run(root: Path, checks: set[str]) -> tuple[list[Violation], int]:
             if "barriers" in checks:
                 violations += check_barriers(relative, text)
 
+    if "camerapose" in checks:
+        for path, relative in walk(root, names=set(), suffixes=CAMERA_POSE_SUFFIXES):
+            if not in_gameplay_layer(relative):
+                continue
+            scanned += 1
+            violations += check_camera_pose(relative, read(path))
+
     if "targets" in checks:
         for path, relative in walk(root, names={"CMakeLists.txt"}, suffixes={".cmake"}):
             scanned += 1
@@ -522,13 +583,13 @@ def main(argv: list[str]) -> int:
                         help="tree to check (default: the repository root)")
     parser.add_argument("--check", action="append",
                         choices=["includes", "sdl", "gpuapi", "thirdparty", "barriers",
-                                 "targets", "all"],
+                                 "targets", "camerapose", "all"],
                         help="run only this check; repeatable (default: all)")
     parser.add_argument("-q", "--quiet", action="store_true", help="print nothing when clean")
     args = parser.parse_args(argv)
 
     selected = set(args.check or ["all"])
-    checks = ({"includes", "sdl", "gpuapi", "thirdparty", "barriers", "targets"}
+    checks = ({"includes", "sdl", "gpuapi", "thirdparty", "barriers", "targets", "camerapose"}
               if "all" in selected
               else selected)
 

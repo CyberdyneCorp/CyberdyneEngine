@@ -480,13 +480,13 @@ capabilities:
     milestone: M8C
     change: implement-m8c-spectacle
   input-and-actions:
-    tier: working
-    milestone: M4
-    change: implement-m4-playable
+    tier: complete
+    milestone: M11E
+    change: close-m11e-input-camera-physics
   camera-system:
-    tier: working
-    milestone: M8B
-    change: implement-m8b-systems
+    tier: complete
+    milestone: M11E
+    change: close-m11e-input-camera-physics
   simulation-and-determinism:
     tier: working
     milestone: M9
