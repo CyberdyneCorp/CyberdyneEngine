@@ -421,10 +421,12 @@ float4 shadeWater<let kAir : bool, let kDetail : bool>(VertexOutput input,
     if (kDetail)
     {
         let reflectedSun = saturate(dot(opticalNormal, half));
-        let narrow = boundedWaterHighlight(reflectedSun, 0.12);
-        let wide = boundedWaterHighlight(reflectedSun, 0.31);
+        let narrow = boundedWaterHighlight(reflectedSun, 0.09);
+        let wide = boundedWaterHighlight(reflectedSun, 0.22);
         let visibleSun = smoothstep(0.0, 0.06, -push.light.y);
-        highlight = lerp(originalHighlight, (0.76 * narrow + 0.24 * wide) * visibleSun,
+        // The original sun multiplier is deliberately large. Keep the wide skirt
+        // subtle so it does not bleach the water's absorption colour off the sun path.
+        highlight = lerp(originalHighlight, (0.94 * narrow + 0.06 * wide) * visibleSun,
                          params.caustic.z);
     }
     let glitter = direct * highlight * push.sun.a;
