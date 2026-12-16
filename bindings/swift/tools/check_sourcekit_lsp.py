@@ -33,9 +33,18 @@ from pathlib import Path
 
 
 def server() -> list[str]:
+    """`sourcekit-lsp` on PATH, else beside the `swift` the build used, else through xcrun.
+
+    Beside `swift` because a toolchain an image installs may put only its driver on PATH (the
+    linux-arm64 runner's links /usr/bin/swift into a toolchain whose bin/ holds the server)."""
     found = shutil.which("sourcekit-lsp")
     if found:
         return [found]
+    driver = shutil.which("swift")
+    if driver:
+        beside = Path(driver).resolve().parent / "sourcekit-lsp"
+        if beside.is_file():
+            return [str(beside)]
     if shutil.which("xcrun"):
         located = subprocess.run(["xcrun", "--find", "sourcekit-lsp"], capture_output=True,
                                  text=True, check=False)
