@@ -1,4 +1,5 @@
 #include "world.h"
+#include "coastal_swash.h"
 
 #include <cy/core/jobs/parallel.h>
 #include <cy/core/memory/system_allocator.h>
@@ -1166,7 +1167,7 @@ Status World::configure_water(BuildReport& report) noexcept {
 
     water::OceanSurfaceParams surface;
     surface.near_cell_metres = 3.0F;
-    surface.ring_quads = 32;
+    surface.ring_quads = kOceanRingQuads;
     surface.rings = 6;
     if (options_.detailed_water_geometry) {
         // Insert one fine ring without changing the outer footprint or lattice snap. The sample

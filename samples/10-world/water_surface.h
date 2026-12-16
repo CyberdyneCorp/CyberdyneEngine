@@ -156,7 +156,8 @@ public:
     /// `cloud_shadow_layout` is set 0 — world.slang's own — which the water reads too.
     [[nodiscard]] Status create(rhi::Device& device,
                                 rhi::DescriptorSetLayoutHandle cloud_shadow_layout,
-                                rhi::Format scene_format, u32 width, u32 height) noexcept;
+                                rhi::Format scene_format, u32 width, u32 height,
+                                bool wet_sand = false) noexcept;
     void destroy(rhi::Device& device) noexcept;
 
     [[nodiscard]] Status upload(rhi::Device& device, const WaterParams& params) const noexcept;
@@ -176,7 +177,8 @@ public:
     [[nodiscard]] rhi::DescriptorSetHandle set() const noexcept { return set_; }
 
 private:
-    [[nodiscard]] Status create_pipeline(rhi::Device& device, rhi::Format scene_format) noexcept;
+    [[nodiscard]] Status create_pipeline(rhi::Device& device, rhi::Format scene_format,
+                                         bool wet_sand) noexcept;
     [[nodiscard]] Status create_targets(rhi::Device& device, rhi::Format scene_format) noexcept;
 
     u32 width_ = 0;

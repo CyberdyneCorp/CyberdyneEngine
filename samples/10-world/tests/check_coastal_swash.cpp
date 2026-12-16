@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: MIT
 #include "../coastal_swash.h"
+#include "../shaders/swash_coverage.h"
 #include "../wet_sand.h"
 
+#include <array>
 #include <cassert>
 #include <limits>
 #include <span>
@@ -98,8 +100,46 @@ static void check_render_warmup() {
     assert(sand.coverage[WetSand::rows / 2 * WetSand::width + WetSand::width / 2] == 1);
 }
 
+static void check_swash_stitch() {
+    using namespace cy::sample::world;
+    struct Point {
+        struct {
+            float y;
+        } position;
+    };
+    constexpr auto side = kOceanRingQuads + 1;
+    constexpr auto ring = side * side;
+    std::array<Point, 2 * ring> points{};
+    stitch_swash<Point>(nullptr, 0);
+    const float crest = coastal_swash(0.02F, 0.2F, 0.4F).height;
+    const float dry = coastal_swash(-0.6F, 0.2F, 0.4F).height;
+    points[0].position.y = crest;
+    points[ring - 1].position.y = crest;
+    points[side + 1].position.y = crest;
+    points[ring + 1].position.y = crest;
+    stitch_swash(points.data(), points.size());
+    for (auto i : {1U, side, ring - 2, ring - side - 1}) {
+        assert(points[i].position.y == (crest + dry) * 0.5F);
+    }
+    assert(points[0].position.y == crest);
+    assert(points[side + 1].position.y == crest);
+    assert(points[ring + 1].position.y == crest);
+}
+
+static void check_swash_coverage() {
+    using cy::sample::world::swashCoverage;
+    assert(swashCoverage(-0.0001F, 1.0F) == 0.0F);
+    assert(swashCoverage(0.0F, 1.0F) == 0.0F);
+    assert(swashCoverage(0.0001F, 1.0F) < 0.006F);
+    assert(swashCoverage(0.1F, 0.0F) == 0.5F);
+    assert(swashCoverage(0.04F, 0.8F) > swashCoverage(0.04F, 0.0F));
+    assert(swashCoverage(0.2F, 0.0F) == 1.0F);
+}
+
 int main() {
     check_render_warmup();
+    check_swash_stitch();
+    check_swash_coverage();
     check_wet_sand();
     check_breaker_variation();
     check_foam_continuity();

@@ -544,6 +544,18 @@ Exposed terrain darkens before lighting and recovers over at most 2.4 seconds
 of presentation time. Repeated stills do not age the grid. This visual history
 lives only for the take. Moving beds and arbitrary coastlines are outside its scope.
 
+With wet sand active, swash restores the fine edge midpoints to the coarse
+segments after runup and before contact history. This closes gaps without
+adding vertices. The main water draw blends over the lit beach in the
+first 20 cm of the straight (unrefracted) column. Foam reaches its full
+coverage contribution at 2 cm. Rays looking up through water and pixels
+without a bed stay opaque. This uses the existing depth read and mesh.
+Depth writes remain enabled, so this softens the visible intersection only.
+
+To isolate this change, compare f3983798 with the current build using
+`capture_wet_sand.py "$BEFORE" "$AFTER" --contour --clip`. Inspect
+`frame_0053.png` and `frame_0080.png`. Omit `--clip` for timing.
+
 The optional `--water-shore-daylight` fixture starts at noon, advances in real
 time, fixes sky normalization at 1780 and moves 5 m at 1.65 m above sea level.
 The default take still traverses a day. The comparison script uses this control

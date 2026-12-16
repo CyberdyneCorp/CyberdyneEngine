@@ -16,6 +16,28 @@ template <class Indices>
     return vertex_count == 0 ? Indices{} : indices;
 }
 
+inline constexpr std::uint32_t kOceanRingQuads = 32;
+
+// The ocean stitches fine midpoints before swash. Applying nonlinear runup
+// independently at those points opens the edge again. Only y changed.
+template <class Vertex>
+void stitch_swash(Vertex* vertices, std::size_t count) noexcept {
+    constexpr std::size_t side = kOceanRingQuads + 1;
+    constexpr std::size_t ring = side * side;
+    const auto midpoint = [vertices](std::size_t i, std::size_t step) {
+        vertices[i].position.y =
+            (vertices[i - step].position.y + vertices[i + step].position.y) * 0.5F;
+    };
+    for (std::size_t base = 0; base + 2 * ring <= count; base += ring) {
+        for (std::size_t odd = 1; odd < kOceanRingQuads; odd += 2) {
+            midpoint(base + odd, 1);
+            midpoint(base + kOceanRingQuads * side + odd, 1);
+            midpoint(base + odd * side, side);
+            midpoint(base + odd * side + kOceanRingQuads, side);
+        }
+    }
+}
+
 struct CoastalSwash {
     float height;
     float normal_scale;

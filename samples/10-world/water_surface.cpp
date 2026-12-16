@@ -204,18 +204,20 @@ void mirrored_rows(const Mat4& world_to_clip, f32 level, Vec4 (&rows)[4]) noexce
 // --- The device half ---------------------------------------------------------------------------
 
 Status WaterSurface::create(rhi::Device& device, rhi::DescriptorSetLayoutHandle cloud_shadow_layout,
-                            rhi::Format scene_format, u32 width, u32 height) noexcept {
+                            rhi::Format scene_format, u32 width, u32 height,
+                            bool wet_sand) noexcept {
     width_ = width;
     height_ = height;
     scene_format_ = scene_format;
     cloud_shadow_layout_ = cloud_shadow_layout;
-    if (Status made = create_pipeline(device, scene_format); !made) {
+    if (Status made = create_pipeline(device, scene_format, wet_sand); !made) {
         return made;
     }
     return create_targets(device, scene_format);
 }
 
-Status WaterSurface::create_pipeline(rhi::Device& device, rhi::Format scene_format) noexcept {
+Status WaterSurface::create_pipeline(rhi::Device& device, rhi::Format scene_format,
+                                     bool wet_sand) noexcept {
     auto vertex = make_module(device, rhi::ShaderStage::Vertex, true);
     if (!vertex) {
         return make_unexpected(vertex.error());
@@ -267,6 +269,14 @@ Status WaterSurface::create_pipeline(rhi::Device& device, rhi::Format scene_form
                                                 {2, 1, rhi::Format::Rgb32Sfloat, 0}};
     rhi::ColorAttachmentState color;
     color.format = scene_format;
+    if (wet_sand) {
+        // The main terrain pass already contains the wet albedo. The refraction pass does not.
+        color.blend_enable = true;
+        color.source_color = rhi::BlendFactor::SourceAlpha;
+        color.destination_color = rhi::BlendFactor::OneMinusSourceAlpha;
+        color.source_alpha = rhi::BlendFactor::Zero;
+        color.destination_alpha = rhi::BlendFactor::One;
+    }
     rhi::GraphicsPipelineDescription pipeline;
     pipeline.name = "world water";
     pipeline.layout = layout_;

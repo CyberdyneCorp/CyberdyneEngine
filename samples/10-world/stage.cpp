@@ -984,7 +984,7 @@ Status Stage::create_pipeline() noexcept {
     }
     device_->pipeline = *created;
     if (Status made = device_->water.create(device, device_->world_set_layout, kSceneFormat,
-                                            render_width_, render_height_);
+                                            render_width_, render_height_, wet_sand_);
         !made) {
         return made;
     }
@@ -2049,6 +2049,7 @@ Status Stage::build_dynamic(const World& world, const WorldVec3d& eye, StageRepo
     }
     const auto water_indices = drawable_ocean_indices(positions.size(), ocean.indices());
     if (coastal && device_->sand && !water_indices.empty()) {
+        stitch_swash(dynamic_vertices_.data() + water_base, positions.size());
         update_wet_sand(world, water_base, water_indices);
     }
     for (const u32 index : water_indices) {
@@ -2589,6 +2590,7 @@ Status Stage::shoot(const World& world, const WorldVec3d& eye, const WorldVec3d&
     state.runs[2].index_count = water_index_count_;
     state.runs[2].dynamic = true;
     state.runs[2].push = push;
+    state.runs[2].push.light[3] = state.runs[1].push.light[3];
     // The specular lobe is water's alone. See the shader.
     state.runs[2].push.sun[3] = 24.0F;
 

@@ -423,6 +423,8 @@ float boundedWaterHighlight(float normalDotHalf, float roughness)
 /// the same arithmetic on the off path — moved one sea pixel by one 8-bit step on 14 of 192 frames
 /// of the sample's day with aerial perspective off, which is the driver's code generation and not
 /// the arithmetic; these two copies compare 192 of 192 (`evidence/frame-identity.txt`).
+#include "swash_coverage.h"
+
 float4 shadeWater<let kAir : bool, let kDetail : bool>(VertexOutput input,
                                                        CyAerialPerspectiveTable table)
 {
@@ -629,6 +631,11 @@ float4 shadeWater<let kAir : bool, let kDetail : bool>(VertexOutput input,
     }
     let baseFoam = max(shore, open);
     let foam = max(baseFoam, trailCoverage);
+    float coverage = 1.0;
+    if (kDetail && push.light.w > 0.5 && hasBed && toEye.y > 0.0)
+    {
+        coverage = swashCoverage(column, saturate(foam));
+    }
     float3 foamRadiance = 0.9 * (push.ambient.rgb + direct * lambert);
     if (kDetail)
     {
@@ -642,11 +649,11 @@ float4 shadeWater<let kAir : bool, let kDetail : bool>(VertexOutput input,
     {
         return float4(tonemap(seenThroughAir(table, input.world, refracted, reflected, fresnel,
                                              glitter, foamRadiance, foam)),
-                      1.0);
+                      coverage);
     }
 
     lit = lerp(lit, foamRadiance, foam);
-    return float4(tonemap(lit), 1.0);
+    return float4(tonemap(lit), coverage);
 }
 
 [shader("fragment")]

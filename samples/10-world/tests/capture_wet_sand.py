@@ -61,10 +61,13 @@ def main():
     parser.add_argument("before", type=Path)
     parser.add_argument("after", type=Path)
     parser.add_argument("--clip", action="store_true")
+    parser.add_argument("--contour", action="store_true",
+                        help="Enable wet sand in both builds to isolate shoreline coverage")
     args = parser.parse_args()
     out = Path(tempfile.mkdtemp(prefix="wet-sand-"))
     print(out, flush=True)
-    before = capture(args.before, out / "before", [], args.clip)
+    baseline = ["--water-wet-sand"] if args.contour else []
+    before = capture(args.before, out / "before", baseline, args.clip)
     after = capture(args.after, out / "after", ["--water-wet-sand"], args.clip)
     if before != after:
         raise SystemExit("Authoritative digests differ")
