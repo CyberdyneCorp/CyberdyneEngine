@@ -103,6 +103,7 @@
 import cy.aerial_perspective;
 import cy.cloud_shadow;
 import cy.decal;
+import cy.volumetric_cloud;
 import cy.field;
 #ifdef CY_WORLD_DIVE_SHADER
 import cy.underwater;
@@ -278,6 +279,15 @@ float3 viewMedium(float3 lit, float3 point, bool emissive)
 }
 #endif
 
+/// Binding 3 contains decals in lit draws and the density brick in the opt-in sky draw.
+struct WorldCloudBrickSource : ICyCloudBrickSource
+{
+    uint word(uint index)
+    {
+        return cloudShadow.decals[index];
+    }
+};
+
 [shader("fragment")]
 float4 worldFragment(VertexOutput input) : SV_Target
 {
@@ -286,6 +296,17 @@ float4 worldFragment(VertexOutput input) : SV_Target
     if (push.ambient.w < -0.5 && input.world.y < cloudShadow.placement[2].w)
         discard;
 #endif
+    if (push.eye.w > 1.5)
+    {
+        let ray = normalize(input.world - push.eye.xyz);
+        WorldCloudBrickSource clouds;
+        let clouded = cyMarchCloudBrickWithBudget(clouds, ray, input.color,
+                                                  normalize(-push.light.xyz), push.sun.rgb,
+                                                  push.ambient.rgb,
+                                                  uint(push.light.w), push.eye.xz, uint(push.sun.w));
+        // The showcase sends linear sky to the frame resolve, not a second display curve.
+        return float4(push.ambient.w > 0.5 ? clouded : tonemap(clouded), 1.0);
+    }
     if (push.eye.w > 0.5)
     {
         // The sky dome is already scene-linear output from its device producer. Nothing is lit,

@@ -856,6 +856,8 @@ mod tests {
         // A Swift behaviour's per-entity export overrides: set and clear, in
         // `crate::behaviour_exports`.
         let behaviour_exports = 2;
+        // CloudVolume adds one undoable create/select command in `crate::scene_actors`.
+        let clouds = 1;
         assert_eq!(
             registry.len(),
             earlier
@@ -870,6 +872,7 @@ mod tests {
                 + components
                 + ocean
                 + behaviour_exports
+                + clouds
         );
         for metadata in registry.all() {
             metadata.validate().unwrap();

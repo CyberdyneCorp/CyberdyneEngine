@@ -4,16 +4,34 @@
 
 #include <cy/core/base/types.h>
 
+#include <array>
+
 namespace cy::sample::world {
 
-/// world_dive_fragment.metal, 50264 bytes.
-inline constexpr char kWorldDiveFragmentMsl[] =
+#ifndef CY_SAMPLE_WORLD_JOIN_MSL
+#    define CY_SAMPLE_WORLD_JOIN_MSL
+template <usize... Sizes>
+constexpr auto join_msl(const char (&... parts)[Sizes]) {
+    std::array<char, (Sizes + ...) - sizeof...(Sizes) + 1> output{};
+    usize at = 0;
+    const auto append = [&]<usize Size>(const char (&part)[Size]) {
+        for (usize i = 0; i + 1 < Size; ++i) {
+            output[at++] = part[i];
+        }
+    };
+    (append(parts), ...);
+    return output;
+}
+#endif
+
+/// world_dive_fragment.metal, 71289 bytes.
+inline const auto kWorldDiveFragmentMsl = join_msl(
     R"cy_msl(#include <metal_stdlib>
 #include <metal_math>
 #include <metal_texture>
 using namespace metal;
 
-#line 111 "world.slang"
+#line 112 "world.slang"
 struct WorldPush_0
 {
     float4 row0_0;
@@ -45,7 +63,7 @@ struct KernelContext_0
 };
 
 
-#line 221 "world.slang"
+#line 222 "world.slang"
 uint WorldDecalSource_word_0(uint index_0, KernelContext_0 thread* kernelContext_0)
 {
     return kernelContext_0->cloudShadow_0->decals_0[index_0];
@@ -107,7 +125,7 @@ struct CyDecalSurface_0
 };
 
 
-#line 221 "world.slang"
+#line 222 "world.slang"
 uint WorldDecalSource_word_1(uint index_3, KernelContext_0 thread* kernelContext_3)
 {
     return kernelContext_3->cloudShadow_0->decals_0[index_3];
@@ -164,7 +182,7 @@ float cyDecalDistanceFade_0(float metres_0, float start_0, float end_0)
 }
 
 
-#line 225 "world.slang"
+#line 226 "world.slang"
 float WorldDecalSource_mask_0(uint slot_0, float2 uv_0)
 {
     return 1.0;
@@ -312,7 +330,7 @@ float cyDecalShapeCoverage_0(uint shape_0, float2 uv_2, float a_0, float b_0, ui
     if(shape_0 == 3U)
     {
 
-)cy_msl"
+)cy_msl",
     R"cy_msl(        return smoothstep(b_0, b_0 + 0.11999999731779099, decalFbm_0(uv_2, a_0, seed_1)) * (1.0 - smoothstep(0.75, 1.0, _S20));
     }
     return 1.0;
@@ -616,7 +634,7 @@ uint2 cyDecalTableList_0(float3 relativePosition_1, float2 pixel_1, KernelContex
     uint _S74 = WorldDecalSource_word_1(11U, kernelContext_6);
     (&grid_3)->maxLightsPerCluster_0 = _S74;
 
-)cy_msl"
+)cy_msl",
     R"cy_msl(#line 314
     float _S75 = wordFloat_0(12U, kernelContext_6);
     (&grid_3)->sliceScale_0 = _S75;
@@ -680,24 +698,255 @@ uint2 cyDecalTableList_0(float3 relativePosition_1, float2 pixel_1, KernelContex
 }
 
 
-#line 135
-uint cyDecalCount_0(KernelContext_0 thread* kernelContext_7)
+#line 285 "world.slang"
+uint WorldCloudBrickSource_word_0(uint index_5, KernelContext_0 thread* kernelContext_7)
+{
+    return kernelContext_7->cloudShadow_0->decals_0[index_5];
+}
+
+
+#line 21 "../../../src/rendering/shaders/cy/volumetric_cloud.slang"
+float densityWord_0(uint3 p_0, uint width_0, uint height_0, uint base_0, KernelContext_0 thread* kernelContext_8)
+{
+
+#line 21
+    uint _S95 = WorldCloudBrickSource_word_0(base_0 + (p_0.z * height_0 + p_0.y) * width_0 + p_0.x, kernelContext_8);
+
+    return (as_type<float>((_S95)));
+}
+
+
+#line 37
+struct CloudBrick_0
+{
+    uint width_1;
+    uint height_1;
+    uint base_1;
+    float bottom_0;
+    float top_0;
+    float radius_0;
+    float eyeAltitude_0;
+    float planetRadius_0;
+    float nearRadius_0;
+    float nearCells_0;
+    float2 latticeOrigin_0;
+};
+
+
+#line 27
+float brickAxis_0(float position_1, float nearRadius_1, float farRadius_0, float nearCells_1, float halfWidth_0)
+{
+    float _S96 = abs(position_1);
+
+#line 29
+    float _S97;
+
+    if(_S96 <= nearRadius_1)
+    {
+
+#line 31
+        _S97 = _S96 * (nearCells_1 / nearRadius_1);
+
+#line 31
+    }
+    else
+    {
+
+#line 31
+        _S97 = nearCells_1 + (_S96 - nearRadius_1) * ((halfWidth_0 - nearCells_1) / (farRadius_0 - nearRadius_1));
+
+#line 31
+    }
+
+
+    if(position_1 < 0.0)
+    {
+
+#line 34
+        _S97 = - _S97;
+
+#line 34
+    }
+
+#line 34
+    return halfWidth_0 + _S97;
+}
+
+
+#line 52
+float brickDensity_0(float3 point_0, const CloudBrick_0 thread* brick_0, KernelContext_0 thread* kernelContext_9)
+{
+
+#line 52
+    thread float3 _S98 = point_0;
+
+    _S98.xz = point_0.xz - brick_0->latticeOrigin_0;
+
+#line 54
+    float _S99 = brick_0->radius_0;
+
+#line 54
+    bool _S100;
+    if((abs(_S98.x)) > (brick_0->radius_0))
+    {
+
+#line 55
+        _S100 = true;
+
+#line 55
+    }
+    else
+    {
+
+#line 55
+        _S100 = (abs(_S98.z)) > _S99;
+
+#line 55
+    }
+
+#line 55
+    if(_S100)
+    {
+
+#line 55
+        _S100 = true;
+
+#line 55
+    }
+    else
+    {
+
+#line 55
+        _S100 = (_S98.y) < (brick_0->bottom_0);
+
+#line 55
+    }
+    if(_S100)
+    {
+
+#line 56
+        _S100 = true;
+
+#line 56
+    }
+    else
+    {
+
+#line 56
+        _S100 = (_S98.y) > (brick_0->top_0);
+
+#line 56
+    }
+
+#line 55
+    if(_S100)
+    {
+        return 0.0;
+    }
+
+#line 57
+    uint _S101 = brick_0->width_1;
+
+#line 57
+    uint _S102 = brick_0->height_1;
+
+#line 57
+    uint _S103 = brick_0->base_1;
+
+
+
+    uint _S104 = brick_0->width_1 - 1U;
+
+#line 61
+    float _S105 = float(_S104) * 0.5;
+    uint _S106 = brick_0->height_1 - 1U;
+
+#line 62
+    uint3 _S107 = uint3(_S104, _S106, _S104);
+    float3 _S108 = clamp(float3(brickAxis_0(_S98.x, brick_0->nearRadius_0, _S99, brick_0->nearCells_0, _S105), (_S98.y - brick_0->bottom_0) * (float(_S106) / (brick_0->top_0 - brick_0->bottom_0)), brickAxis_0(_S98.z, brick_0->nearRadius_0, _S99, brick_0->nearCells_0, _S105)), float3(0.0) , float3(_S107));
+
+
+
+    uint3 _S109 = uint3(floor(_S108));
+    uint3 _S110 = min(_S109 + uint3(1U) , _S107);
+    float3 _S111 = fract(_S108);
+
+#line 69
+    float _S112 = densityWord_0(_S109, brick_0->width_1, brick_0->height_1, brick_0->base_1, kernelContext_9);
+
+    uint _S113 = _S110.x;
+
+#line 71
+    uint _S114 = _S109.y;
+
+#line 71
+    uint _S115 = _S109.z;
+
+#line 71
+    float _S116 = densityWord_0(uint3(_S113, _S114, _S115), _S101, _S102, _S103, kernelContext_9);
+
+#line 71
+    float _S117 = _S111.x;
+
+#line 70
+    float _S118 = mix(_S112, _S116, _S117);
+
+    uint _S119 = _S109.x;
+
+#line 72
+    float _S120 = densityWord_0(uint3(_S119, _S110.y, _S115), _S101, _S102, _S103, kernelContext_9);
+
+#line 72
+    float _S121 = densityWord_0(uint3(_S110.xy, _S115), _S101, _S102, _S103, kernelContext_9);
+
+#line 72
+    float _S122 = mix(_S120, _S121, _S117);
+
+    uint _S123 = _S110.z;
+
+#line 74
+    float _S124 = densityWord_0(uint3(_S109.xy, _S123), _S101, _S102, _S103, kernelContext_9);
+
+#line 74
+    float _S125 = densityWord_0(uint3(_S113, _S114, _S123), _S101, _S102, _S103, kernelContext_9);
+
+#line 74
+    float _S126 = mix(_S124, _S125, _S117);
+
+#line 74
+    float _S127 = densityWord_0(uint3(_S119, _S110.yz), _S101, _S102, _S103, kernelContext_9);
+
+#line 74
+    float _S128 = densityWord_0(_S110, _S101, _S102, _S103, kernelContext_9);
+
+
+
+    float _S129 = _S111.y;
+
+#line 78
+    return mix(mix(_S118, _S122, _S129), mix(_S126, mix(_S127, _S128, _S117), _S129), _S111.z);
+}
+
+
+#line 135 "../../../src/rendering/shaders/cy/decal.slang"
+uint cyDecalCount_0(KernelContext_0 thread* kernelContext_10)
 {
 
 #line 135
-    uint _S95 = WorldDecalSource_word_0(0U, kernelContext_7);
+    uint _S130 = WorldDecalSource_word_0(0U, kernelContext_10);
 
 #line 135
-    uint _S96;
+    uint _S131;
 
-    if(_S95 == 1129923651U)
+)cy_msl",
+    R"cy_msl(    if(_S130 == 1129923651U)
     {
 
 #line 137
-        uint _S97 = WorldDecalSource_word_0(2U, kernelContext_7);
+        uint _S132 = WorldDecalSource_word_0(2U, kernelContext_10);
 
 #line 137
-        _S96 = _S97;
+        _S131 = _S132;
 
 #line 137
     }
@@ -705,31 +954,31 @@ uint cyDecalCount_0(KernelContext_0 thread* kernelContext_7)
     {
 
 #line 137
-        _S96 = 0U;
+        _S131 = 0U;
 
 #line 137
     }
 
 #line 137
-    return _S96;
+    return _S131;
 }
 
 
 #line 341
-void cyApplyTableDecals_0(const CyDecalReceiver_0 thread* receiver_1, float2 pixel_2, CyDecalSurface_0 thread* surface_1, KernelContext_0 thread* kernelContext_8)
+void cyApplyTableDecals_0(const CyDecalReceiver_0 thread* receiver_1, float2 pixel_2, CyDecalSurface_0 thread* surface_1, KernelContext_0 thread* kernelContext_11)
 {
 
 #line 342
-    uint _S98 = cyDecalCount_0(kernelContext_8);
+    uint _S133 = cyDecalCount_0(kernelContext_11);
 
 
-    if(_S98 == 0U)
+    if(_S133 == 0U)
     {
         return;
     }
 
 #line 347
-    uint2 _S99 = cyDecalTableList_0(receiver_1->relativePosition_0, pixel_2, kernelContext_8);
+    uint2 _S134 = cyDecalTableList_0(receiver_1->relativePosition_0, pixel_2, kernelContext_11);
 
 #line 347
     uint slot_1 = 0U;
@@ -739,7 +988,7 @@ void cyApplyTableDecals_0(const CyDecalReceiver_0 thread* receiver_1, float2 pix
     {
 
 #line 350
-        if(slot_1 < (_S99.y))
+        if(slot_1 < (_S134.y))
         {
         }
         else
@@ -750,14 +999,14 @@ void cyApplyTableDecals_0(const CyDecalReceiver_0 thread* receiver_1, float2 pix
         }
 
 #line 350
-        uint _S100 = cyDecalTableListEntry_0(_S99.x + slot_1, kernelContext_8);
+        uint _S135 = cyDecalTableListEntry_0(_S134.x + slot_1, kernelContext_11);
 
 
-        if(_S100 < _S98)
+        if(_S135 < _S133)
         {
 
 #line 353
-            cyApplyDecal_0(_S100, receiver_1, surface_1, kernelContext_8);
+            cyApplyDecal_0(_S135, receiver_1, surface_1, kernelContext_11);
 
 #line 353
         }
@@ -770,6 +1019,888 @@ void cyApplyTableDecals_0(const CyDecalReceiver_0 thread* receiver_1, float2 pix
 
 #line 358
     return;
+}
+
+
+#line 285 "world.slang"
+uint WorldCloudBrickSource_word_1(uint index_6, KernelContext_0 thread* kernelContext_12)
+{
+    return kernelContext_12->cloudShadow_0->decals_0[index_6];
+}
+
+
+#line 83 "../../../src/rendering/shaders/cy/volumetric_cloud.slang"
+float2 cloudShell_0(float altitude_0, float eyeAltitude_1, float planetRadius_1, float vertical_0)
+{
+    float _S136 = (planetRadius_1 + eyeAltitude_1) * vertical_0;
+    float _S137 = (eyeAltitude_1 - altitude_0) * (2.0 * planetRadius_1 + eyeAltitude_1 + altitude_0);
+    float _S138 = _S136 * _S136 - _S137;
+    if(_S138 < 0.0)
+    {
+
+#line 89
+        return float2(1.0, -1.0);
+    }
+
+#line 90
+    float _S139 = sqrt(_S138);
+    float _S140 = - _S136;
+
+#line 91
+    float _S141;
+
+#line 91
+    if(_S136 < 0.0)
+    {
+
+#line 91
+        _S141 = - _S139;
+
+#line 91
+    }
+    else
+    {
+
+#line 91
+        _S141 = _S139;
+
+#line 91
+    }
+
+#line 91
+    float _S142 = _S140 - _S141;
+    if((abs(_S142)) > 9.99999997475242708e-07)
+    {
+
+#line 92
+        _S141 = _S137 / _S142;
+
+#line 92
+    }
+    else
+    {
+
+#line 92
+        _S141 = _S140;
+
+#line 92
+    }
+    return float2(min(_S142, _S141), max(_S142, _S141));
+}
+
+
+
+
+float cloudPhase_0(float cosine_1, float anisotropy_0)
+{
+    float _S143 = anisotropy_0 * anisotropy_0;
+    float _S144 = max(1.0 + _S143 - 2.0 * anisotropy_0 * cosine_1, 0.02500000037252903);
+    return (1.0 - _S143) / (_S144 * sqrt(_S144));
+}
+
+
+#line 115
+float3 cyMarchCloudBrickWithBudget_0(float3 direction_0, float3 clear_0, float3 toSun_0, float3 sunRadiance_0, float3 ambientRadiance_0, uint requestedSteps_0, float2 eyeHorizontal_0, uint shadowStyle_0, KernelContext_0 thread* kernelContext_13)
+{
+
+#line 121
+    thread CloudBrick_0 brick_1;
+
+#line 121
+    uint _S145 = WorldCloudBrickSource_word_1(0U, kernelContext_13);
+    (&brick_1)->width_1 = _S145;
+    if(_S145 == 0U)
+    {
+
+#line 124
+        return clear_0;
+    }
+
+#line 124
+    uint _S146 = WorldCloudBrickSource_word_1(1U, kernelContext_13);
+    (&brick_1)->height_1 = _S146;
+
+#line 125
+    uint _S147 = WorldCloudBrickSource_word_1(2U, kernelContext_13);
+    (&brick_1)->base_1 = _S147;
+
+#line 126
+    uint _S148 = WorldCloudBrickSource_word_1(3U, kernelContext_13);
+    (&brick_1)->bottom_0 = (as_type<float>((_S148)));
+
+#line 127
+    uint _S149 = WorldCloudBrickSource_word_1(4U, kernelContext_13);
+    (&brick_1)->top_0 = (as_type<float>((_S149)));
+
+#line 128
+    uint _S150 = WorldCloudBrickSource_word_1(5U, kernelContext_13);
+    (&brick_1)->radius_0 = (as_type<float>((_S150)));
+
+#line 129
+    uint _S151 = WorldCloudBrickSource_word_1(6U, kernelContext_13);
+    float _S152 = (as_type<float>((_S151)));
+
+#line 130
+    (&brick_1)->eyeAltitude_0 = _S152;
+
+#line 130
+    uint _S153 = WorldCloudBrickSource_word_1(7U, kernelContext_13);
+    float _S154 = (as_type<float>((_S153)));
+
+#line 131
+    (&brick_1)->planetRadius_0 = _S154;
+
+#line 131
+    uint _S155 = WorldCloudBrickSource_word_1(8U, kernelContext_13);
+    (&brick_1)->nearRadius_0 = (as_type<float>((_S155)));
+
+#line 132
+    uint _S156 = WorldCloudBrickSource_word_1(9U, kernelContext_13);
+    (&brick_1)->nearCells_0 = float(_S156);
+
+#line 133
+    uint _S157 = WorldCloudBrickSource_word_1(10U, kernelContext_13);
+    float _S158 = (as_type<float>((_S157)));
+
+#line 134
+    uint _S159 = WorldCloudBrickSource_word_1(11U, kernelContext_13);
+
+#line 134
+    (&brick_1)->latticeOrigin_0 = float2(_S158, (as_type<float>((_S159))));
+
+    float _S160 = direction_0.y;
+
+#line 136
+    float2 _S161 = cloudShell_0(0.0, _S152, _S154, _S160);
+
+    float _S162 = _S161.x;
+
+#line 138
+    bool _S163;
+
+#line 138
+    if(_S162 >= 0.0)
+    {
+
+#line 138
+        _S163 = _S162 <= (_S161.y);
+
+#line 138
+    }
+    else
+    {
+
+#line 138
+        _S163 = false;
+
+#line 138
+    }
+
+#line 138
+    float _S164;
+
+#line 138
+    if(_S163)
+    {
+
+#line 138
+        _S164 = _S162;
+
+#line 138
+    }
+    else
+    {
+
+#line 138
+        _S164 = (&brick_1)->radius_0;
+
+#line 138
+    }
+    float2 _S165 = cloudShell_0((&brick_1)->bottom_0, (&brick_1)->eyeAltitude_0, (&brick_1)->planetRadius_0, _S160);
+    float2 _S166 = cloudShell_0((&brick_1)->top_0, (&brick_1)->eyeAltitude_0, (&brick_1)->planetRadius_0, _S160);
+    float _S167 = _S166.y;
+
+#line 141
+    if(_S167 <= 0.0)
+    {
+
+#line 142
+        return clear_0;
+    }
+
+#line 142
+    float farDistance_0;
+
+#line 142
+    float nearDistance_0;
+
+
+    if(((&brick_1)->eyeAltitude_0) < ((&brick_1)->bottom_0))
+    {
+
+#line 146
+        float _S168 = max(_S165.y, 0.0);
+
+)cy_msl",
+    R"cy_msl(#line 146
+        farDistance_0 = _S167;
+
+#line 146
+        nearDistance_0 = _S168;
+
+#line 145
+    }
+    else
+    {
+
+#line 147
+        if(((&brick_1)->eyeAltitude_0) > ((&brick_1)->top_0))
+        {
+            float _S169 = _S166.x;
+
+#line 149
+            if(_S169 < 0.0)
+            {
+
+#line 150
+                return clear_0;
+            }
+            float _S170 = _S165.x;
+
+#line 152
+            if(_S170 >= 0.0)
+            {
+
+#line 152
+                _S163 = _S170 <= (_S165.y);
+
+#line 152
+            }
+            else
+            {
+
+#line 152
+                _S163 = false;
+
+#line 152
+            }
+
+#line 152
+            if(_S163)
+            {
+
+#line 152
+                farDistance_0 = _S170;
+
+#line 152
+            }
+            else
+            {
+
+#line 152
+                farDistance_0 = _S167;
+
+#line 152
+            }
+
+#line 152
+            nearDistance_0 = _S169;
+
+#line 147
+        }
+        else
+        {
+
+#line 147
+            farDistance_0 = _S167;
+
+#line 147
+            nearDistance_0 = 0.0;
+
+#line 147
+        }
+
+#line 145
+    }
+
+#line 155
+    float _S171 = min(farDistance_0, min(_S164, (&brick_1)->radius_0));
+    if(_S171 <= nearDistance_0)
+    {
+
+#line 157
+        return clear_0;
+    }
+    float _S172 = clamp(dot(direction_0, toSun_0), -1.0, 1.0);
+
+
+
+    float _S173 = mix(560.0, 1080.0, 1.0 - smoothstep(0.05999999865889549, 0.5, toSun_0.y));
+    float _S174 = 0.5 * _S173;
+
+#line 164
+    float _S175 = 220.0 + _S174;
+    float _S176 = 0.68999999761581421 * cloudPhase_0(_S172, 0.47999998927116394) + 0.20999999344348907 * cloudPhase_0(_S172, -0.18000000715255737);
+
+#line 170
+    float _S177 = clamp((&brick_1)->nearRadius_0 / max(max(abs(direction_0.x), abs(direction_0.z)), 0.00000999999974738), nearDistance_0, _S171);
+
+
+    float _S178 = smoothstep(0.64999997615814209, 0.98000001907348633, _S172);
+    float _S179 = 1.0 / ((&brick_1)->top_0 - (&brick_1)->bottom_0);
+    float _S180 = 1.0 / (&brick_1)->radius_0;
+    uint _S181 = clamp(requestedSteps_0, 40U, 112U);
+    bool _S182 = _S181 == 112U;
+
+
+    if(_S182)
+    {
+
+#line 180
+        _S164 = 0.15999999642372131;
+
+#line 180
+    }
+    else
+    {
+
+#line 180
+        _S164 = 0.25;
+
+#line 180
+    }
+    bool _S183 = _S181 > 40U;
+    if(_S183)
+    {
+
+#line 182
+        _S164 = mix(0.5 - _S164, 0.5 + _S164, valueNoise_0(direction_0 * float3(1138.0)  + float3(29.0) ));
+
+#line 182
+    }
+    else
+    {
+
+#line 182
+        _S164 = 0.5;
+
+#line 182
+    }
+
+#line 182
+    uint _S184;
+
+    if(_S177 >= _S171)
+    {
+
+#line 184
+        _S184 = _S181;
+
+#line 184
+    }
+    else
+    {
+
+#line 185
+        if(_S177 <= nearDistance_0)
+        {
+
+#line 185
+            _S184 = 0U;
+
+#line 185
+        }
+        else
+        {
+
+#line 185
+            _S184 = _S181 * 13U / 20U;
+
+#line 185
+        }
+
+#line 184
+    }
+
+    float _S185 = _S177 - nearDistance_0;
+
+#line 186
+    float _S186 = _S185 / float(max(_S184, 1U));
+    float _S187 = (_S171 - _S177) / float(max(_S181 - _S184, 1U));
+    float _S188 = (&brick_1)->planetRadius_0 + (&brick_1)->eyeAltitude_0;
+
+
+    if(shadowStyle_0 == 1U)
+    {
+
+#line 191
+        farDistance_0 = 0.55000001192092896;
+
+#line 191
+    }
+    else
+    {
+
+#line 192
+        if(shadowStyle_0 == 2U)
+        {
+
+#line 192
+            farDistance_0 = 1.60000002384185791;
+
+#line 192
+        }
+        else
+        {
+
+#line 192
+            farDistance_0 = 1.0;
+
+#line 192
+        }
+
+#line 191
+    }
+
+
+    float3 _S189 = float3(0.0) ;
+
+#line 194
+    uint i_0 = 0U;
+
+#line 194
+    float transmittance_0 = 1.0;
+
+#line 194
+    float3 scatter_0 = _S189;
+    for(;;)
+    {
+
+#line 195
+        if(i_0 < _S181)
+        {
+        }
+        else
+        {
+
+#line 195
+            break;
+        }
+        bool _S190 = i_0 < _S184;
+
+#line 197
+        float step_0;
+        if(_S190)
+        {
+
+#line 198
+            step_0 = _S186;
+
+#line 198
+        }
+        else
+        {
+
+#line 198
+            step_0 = _S187;
+
+#line 198
+        }
+
+#line 198
+        uint _S191;
+        if(_S190)
+        {
+
+#line 199
+            _S191 = i_0;
+
+#line 199
+        }
+        else
+        {
+
+#line 199
+            _S191 = i_0 - _S184;
+
+#line 199
+        }
+
+
+        if(_S183)
+        {
+
+#line 202
+            _S163 = (_S191 & 1U) != 0U;
+
+#line 202
+        }
+        else
+        {
+
+#line 202
+            _S163 = false;
+
+#line 202
+        }
+
+)cy_msl",
+    R"cy_msl(#line 202
+        float _S192;
+
+#line 202
+        if(_S163)
+        {
+
+#line 202
+            _S192 = 1.0 - _S164;
+
+#line 202
+        }
+        else
+        {
+
+#line 202
+            _S192 = _S164;
+
+#line 202
+        }
+
+#line 202
+        float _S193;
+        if(_S190)
+        {
+
+#line 203
+            _S193 = nearDistance_0 + (float(i_0) + _S192) * step_0;
+
+#line 203
+        }
+        else
+        {
+
+#line 203
+            _S193 = _S177 + (float(i_0 - _S184) + _S192) * step_0;
+
+#line 203
+        }
+
+#line 203
+        bool _S194;
+
+        if(_S183)
+        {
+
+#line 205
+            _S194 = !_S182;
+
+#line 205
+        }
+        else
+        {
+
+#line 205
+            _S194 = false;
+
+#line 205
+        }
+
+#line 205
+        bool _S195;
+
+#line 205
+        if(_S194)
+        {
+
+#line 205
+            _S195 = _S190;
+
+#line 205
+        }
+        else
+        {
+
+#line 205
+            _S195 = false;
+
+#line 205
+        }
+
+#line 205
+        float distance_0;
+
+#line 205
+        float step_1;
+
+#line 205
+        if(_S195)
+        {
+
+
+            float _S196 = 1.0 / float(_S184);
+            float _S197 = float(i_0) * _S196;
+            float _S198 = float(i_0 + 1U) * _S196;
+            float _S199 = _S197 * (0.62000000476837158 + 0.37999999523162842 * _S197);
+            float _S200 = _S198 * (0.62000000476837158 + 0.37999999523162842 * _S198);
+            float _S201 = (_S200 - _S199) * _S185;
+
+#line 214
+            distance_0 = nearDistance_0 + mix(_S199, _S200, _S192) * _S185;
+
+#line 214
+            step_1 = _S201;
+
+#line 205
+        }
+        else
+        {
+
+#line 205
+            distance_0 = _S193;
+
+#line 205
+            step_1 = step_0;
+
+#line 205
+        }
+
+#line 217
+        thread float3 point_1 = direction_0 * float3(distance_0) ;
+        float _S202 = (2.0 * _S188 * _S160 + distance_0) * distance_0;
+        point_1.y = (&brick_1)->eyeAltitude_0 + _S202 / (sqrt(_S188 * _S188 + _S202) + _S188);
+
+#line 219
+        thread CloudBrick_0 _S203 = brick_1;
+
+#line 219
+        float _S204 = brickDensity_0(point_1, &_S203, kernelContext_13);
+
+
+        float density_0 = _S204 * (1.0 - smoothstep(0.74000000953674316, 1.0, distance_0 / (&brick_1)->radius_0));
+        if(density_0 < 9.99999997475242708e-07)
+        {
+
+#line 224
+            i_0 = i_0 + 1U;
+
+#line 195
+            continue;
+        }
+
+#line 195
+        bool _S205;
+
+#line 228
+        if(_S181 >= 64U)
+        {
+
+#line 228
+            _S205 = density_0 < 0.01200000010430813;
+
+#line 228
+        }
+        else
+        {
+
+#line 228
+            _S205 = false;
+
+#line 228
+        }
+
+#line 228
+        bool _S206;
+
+#line 228
+        if(_S205)
+        {
+
+#line 228
+            _S206 = distance_0 < 22000.0;
+
+#line 228
+        }
+        else
+        {
+
+#line 228
+            _S206 = false;
+
+#line 228
+        }
+
+#line 228
+        float density_1;
+
+#line 228
+        float tau_0;
+
+#line 228
+        if(_S206)
+        {
+            float3 _S207 = float3(point_1.x + eyeHorizontal_0.x, point_1.y, point_1.z + eyeHorizontal_0.y);
+            float _S208 = valueNoise_0(_S207 / float3(165.0) );
+
+
+            if(_S182)
+            {
+
+#line 234
+                density_1 = 1.0 - smoothstep(71.0, 214.0, step_1);
+
+#line 234
+            }
+            else
+            {
+
+#line 234
+                density_1 = 0.0;
+
+#line 234
+            }
+            if(density_1 > 0.0)
+            {
+
+#line 235
+                tau_0 = valueNoise_0(_S207 / float3(71.0)  + float3(13.0) );
+
+#line 235
+            }
+            else
+            {
+
+#line 235
+                tau_0 = 0.5;
+
+#line 235
+            }
+
+#line 235
+            density_1 = density_0 * (1.0 - 0.75999999046325684 * ((1.0 - smoothstep(0.0020000000949949, 0.01200000010430813, density_0)) * (1.0 - smoothstep(12000.0, 22000.0, distance_0))) * (1.0 - smoothstep(0.15000000596046448, 0.77999997138977051, 0.72000002861022949 * _S208 + 0.2800000011920929 * mix(0.5, tau_0, density_1))));
+
+#line 228
+        }
+        else
+        {
+
+#line 228
+            density_1 = density_0;
+
+#line 228
+        }
+
+#line 246
+        if(_S182)
+        {
+            float3 _S209 = point_1 + toSun_0 * float3(55.0) ;
+
+#line 248
+            thread CloudBrick_0 _S210 = brick_1;
+
+#line 248
+            float _S211 = brickDensity_0(_S209, &_S210, kernelContext_13);
+            float3 _S212 = point_1 + toSun_0 * float3(165.0) ;
+
+#line 249
+            thread CloudBrick_0 _S213 = brick_1;
+
+#line 249
+            float _S214 = brickDensity_0(_S212, &_S213, kernelContext_13);
+
+#line 249
+            float _S215 = _S211 + _S214;
+            float3 _S216 = point_1 + toSun_0 * float3((220.0 + 0.25 * _S173)) ;
+
+#line 250
+            thread CloudBrick_0 _S217 = brick_1;
+
+#line 250
+            float _S218 = brickDensity_0(_S216, &_S217, kernelContext_13);
+            float3 _S219 = point_1 + toSun_0 * float3((220.0 + 0.75 * _S173)) ;
+
+#line 251
+            thread CloudBrick_0 _S220 = brick_1;
+
+#line 251
+            float _S221 = brickDensity_0(_S219, &_S220, kernelContext_13);
+
+#line 251
+            tau_0 = _S215 * 110.0 + (_S218 + _S221) * _S174;
+
+#line 246
+        }
+        else
+        {
+
+#line 256
+            float3 _S222 = point_1 + toSun_0 * float3(110.0) ;
+
+#line 256
+            thread CloudBrick_0 _S223 = brick_1;
+
+#line 256
+            float _S224 = brickDensity_0(_S222, &_S223, kernelContext_13);
+
+#line 256
+            float _S225 = _S224 * 220.0;
+            float3 _S226 = point_1 + toSun_0 * float3(_S175) ;
+
+#line 257
+            thread CloudBrick_0 _S227 = brick_1;
+
+)cy_msl",
+    R"cy_msl(#line 257
+            float _S228 = brickDensity_0(_S226, &_S227, kernelContext_13);
+
+#line 257
+            tau_0 = _S225 + _S228 * _S173;
+
+#line 246
+        }
+
+#line 259
+        float _S229 = tau_0 * farDistance_0;
+        float _S230 = exp(-0.23999999463558197 * _S229);
+        float _S231 = exp(- _S229);
+
+#line 274
+        float _S232 = exp(- density_1 * step_1);
+
+        float3 scatter_1 = scatter_0 + mix((ambientRadiance_0 * float3((1.22000002861022949 + 0.40000000596046448 * _S230))  + sunRadiance_0 * float3((0.30000001192092896 * _S230 * (1.0 - 0.25 * exp(-220.0 * density_1)))) ) * float3((1.0 - (1.0 - smoothstep(0.05999999865889549, 0.57999998331069946, (point_1.y - (&brick_1)->bottom_0) * _S179)) * (0.11999999731779099 + 0.20000000298023224 * (1.0 - _S230))))  + sunRadiance_0 * float3(((0.72000002861022949 + 0.20000000298023224 * (_S178 * _S231 * transmittance_0)) * _S176 * _S231)) , clear_0, float3((smoothstep(0.25999999046325684, 1.0, distance_0 * _S180) * 0.86000001430511475)) ) * float3((transmittance_0 * (1.0 - _S232))) ;
+        float transmittance_1 = transmittance_0 * _S232;
+        if(transmittance_1 < 0.00499999988824129)
+        {
+
+#line 278
+            transmittance_0 = transmittance_1;
+
+#line 278
+            scatter_0 = scatter_1;
+            break;
+        }
+
+#line 279
+        transmittance_0 = transmittance_1;
+
+#line 279
+        scatter_0 = scatter_1;
+
+#line 195
+        i_0 = i_0 + 1U;
+
+#line 195
+    }
+
+#line 281
+    return clear_0 * float3(transmittance_0)  + scatter_0;
+}
+
+
+#line 199 "world.slang"
+float3 tonemap_0(float3 radiance_0)
+{
+
+    return pow(saturate(radiance_0 / (float3(1.0)  + radiance_0)), float3(0.45454543828964233) );
 }
 
 
@@ -792,24 +1923,24 @@ float waterLengthPrimitive_0(float signedDepth_0)
     }
 
 #line 11
-    float _S101 = signedDepth_0 + 0.03999999910593033;
-    return _S101 * _S101 / 0.15999999642372131;
+    float _S233 = signedDepth_0 + 0.03999999910593033;
+    return _S233 * _S233 / 0.15999999642372131;
 }
 
-float cySubmergedLength_0(float3 eye_1, float3 point_0, float waterHeight_0)
+float cySubmergedLength_0(float3 eye_1, float3 point_2, float waterHeight_0)
 {
-    float _S102 = waterHeight_0 - eye_1.y;
-    float _S103 = waterHeight_0 - point_0.y;
-    float _S104 = _S103 - _S102;
+    float _S234 = waterHeight_0 - eye_1.y;
+    float _S235 = waterHeight_0 - point_2.y;
+    float _S236 = _S235 - _S234;
 
 #line 19
-    float _S105;
+    float _S237;
 
-    if((abs(_S104)) < 0.00000999999974738)
+    if((abs(_S236)) < 0.00000999999974738)
     {
 
 #line 21
-        _S105 = saturate((_S102 + 0.03999999910593033) / 0.07999999821186066);
+        _S237 = saturate((_S234 + 0.03999999910593033) / 0.07999999821186066);
 
 #line 21
     }
@@ -817,20 +1948,20 @@ float cySubmergedLength_0(float3 eye_1, float3 point_0, float waterHeight_0)
     {
 
 #line 21
-        _S105 = saturate((waterLengthPrimitive_0(_S103) - waterLengthPrimitive_0(_S102)) / _S104);
+        _S237 = saturate((waterLengthPrimitive_0(_S235) - waterLengthPrimitive_0(_S234)) / _S236);
 
 #line 21
     }
 
 
-    return length(point_0 - eye_1) * _S105;
+    return length(point_2 - eye_1) * _S237;
 }
 
 
 float3 cyThroughWater_0(float3 source_0, float3 extinction_0, float3 background_0, float metres_1)
 {
-    float3 _S106 = exp(- max(extinction_0, float3(0.0) ) * float3(max(metres_1, 0.0)) );
-    return background_0 * _S106 + (float3(1.0)  - _S106) * source_0;
+    float3 _S238 = exp(- max(extinction_0, float3(0.0) ) * float3(max(metres_1, 0.0)) );
+    return background_0 * _S238 + (float3(1.0)  - _S238) * source_0;
 }
 
 
@@ -842,49 +1973,49 @@ bool cyAerialPerspectiveEnabled_0(float4 device* table_words_0)
 
 float cyAerialSliceDepth_0(float4 shape_1, float4 planes_0, float slice_0)
 {
-    float _S107 = shape_1.z;
-    return mix(planes_0.x, planes_0.y, pow(min(slice_0 + 1.0, _S107) / _S107, max(shape_1.w, 1.0)));
+    float _S239 = shape_1.z;
+    return mix(planes_0.x, planes_0.y, pow(min(slice_0 + 1.0, _S239) / _S239, max(shape_1.w, 1.0)));
 }
 
 float3 cyAerialFetch_0(float4 device* table_words_1, float4 shape_2, uint slice_1, uint x_0, uint y_0, uint which_0)
 {
 
-    uint width_0 = uint(shape_2.x);
+    uint width_2 = uint(shape_2.x);
 
 
-    return table_words_1[5U + (slice_1 * uint(shape_2.y) * width_0 + y_0 * width_0 + x_0) * 2U + which_0].xyz;
+    return table_words_1[5U + (slice_1 * uint(shape_2.y) * width_2 + y_0 * width_2 + x_0) * 2U + which_0].xyz;
 }
 
 float3 cyAerialPlane_0(float4 device* table_words_2, float4 shape_3, uint slice_2, float2 texel_0, uint which_1)
 {
 
-    float _S108 = shape_3.x;
-    float _S109 = shape_3.y;
-    float2 clamped_0 = clamp(texel_0, float2(0.0) , float2(_S108 - 1.0, _S109 - 1.0));
-    float _S110 = clamped_0.x;
+    float _S240 = shape_3.x;
+    float _S241 = shape_3.y;
+    float2 clamped_0 = clamp(texel_0, float2(0.0) , float2(_S240 - 1.0, _S241 - 1.0));
+    float _S242 = clamped_0.x;
 
 #line 84
-    uint x0_0 = uint(_S110);
-    float _S111 = clamped_0.y;
+    uint x0_0 = uint(_S242);
+    float _S243 = clamped_0.y;
 
 #line 85
-    uint y0_0 = uint(_S111);
-    uint _S112 = min(x0_0 + 1U, uint(_S108) - 1U);
-    uint _S113 = min(y0_0 + 1U, uint(_S109) - 1U);
+    uint y0_0 = uint(_S243);
+    uint _S244 = min(x0_0 + 1U, uint(_S240) - 1U);
+    uint _S245 = min(y0_0 + 1U, uint(_S241) - 1U);
 
 
 
-    float3 _S114 = float3((_S110 - float(x0_0))) ;
+    float3 _S246 = float3((_S242 - float(x0_0))) ;
 
 
-    return mix(mix(cyAerialFetch_0(table_words_2, shape_3, slice_2, x0_0, y0_0, which_1), cyAerialFetch_0(table_words_2, shape_3, slice_2, _S112, y0_0, which_1), _S114), mix(cyAerialFetch_0(table_words_2, shape_3, slice_2, x0_0, _S113, which_1), cyAerialFetch_0(table_words_2, shape_3, slice_2, _S112, _S113, which_1), _S114), float3((_S111 - float(y0_0))) );
+    return mix(mix(cyAerialFetch_0(table_words_2, shape_3, slice_2, x0_0, y0_0, which_1), cyAerialFetch_0(table_words_2, shape_3, slice_2, _S244, y0_0, which_1), _S246), mix(cyAerialFetch_0(table_words_2, shape_3, slice_2, x0_0, _S245, which_1), cyAerialFetch_0(table_words_2, shape_3, slice_2, _S244, _S245, which_1), _S246), float3((_S243 - float(y0_0))) );
 }
 
 
 #line 42
 struct CyAerialPerspective_0
 {
-    float3 transmittance_0;
+    float3 transmittance_2;
     float3 inScattering_0;
 };
 
@@ -893,14 +2024,14 @@ struct CyAerialPerspective_0
 CyAerialPerspective_0 cyAerialPerspectiveAt_0(float4 device* table_words_3, float3 offset_0)
 {
     thread CyAerialPerspective_0 result_2;
-    float3 _S115 = float3(1.0) ;
+    float3 _S247 = float3(1.0) ;
 
 #line 102
-    (&result_2)->transmittance_0 = _S115;
-    float3 _S116 = float3(0.0) ;
+    (&result_2)->transmittance_2 = _S247;
+    float3 _S248 = float3(0.0) ;
 
 #line 103
-    (&result_2)->inScattering_0 = _S116;
+    (&result_2)->inScattering_0 = _S248;
 
     float4 forward_0 = table_words_3[int(0)];
     float4 right_0 = table_words_3[int(1)];
@@ -910,27 +2041,26 @@ CyAerialPerspective_0 cyAerialPerspectiveAt_0(float4 device* table_words_3, floa
     float depth_0 = dot(offset_0, forward_0.xyz);
 
 #line 110
-    bool _S117;
+    bool _S249;
     if((forward_0.w) < 0.5)
     {
 
 #line 111
-        _S117 = true;
+        _S249 = true;
 
 #line 111
     }
     else
     {
 
-)cy_msl"
-    R"cy_msl(#line 111
-        _S117 = depth_0 <= 0.0;
+#line 111
+        _S249 = depth_0 <= 0.0;
 
 #line 111
     }
 
 #line 111
-    if(_S117)
+    if(_S249)
     {
         return result_2;
     }
@@ -941,15 +2071,15 @@ CyAerialPerspective_0 cyAerialPerspectiveAt_0(float4 device* table_words_3, floa
 
 
 
-    float _S118 = shape_4.z;
+    float _S250 = shape_4.z;
 
 #line 122
-    uint last_0 = uint(_S118) - 1U;
+    uint last_0 = uint(_S250) - 1U;
     float first_0 = cyAerialSliceDepth_0(shape_4, planes_1, 0.0);
 
 
 
-    float _S119 = saturate(depth_0 / max(first_0, 9.99999997475242708e-07));
+    float _S251 = saturate(depth_0 / max(first_0, 9.99999997475242708e-07));
 
 #line 127
     float fraction_0;
@@ -964,25 +2094,25 @@ CyAerialPerspective_0 cyAerialPerspectiveAt_0(float4 device* table_words_3, floa
     float3 nearS_0;
     if(depth_0 > first_0)
     {
-        float _S120 = planes_1.x;
+        float _S252 = planes_1.x;
 
 
-        uint _S121 = min(uint(max(pow(saturate((depth_0 - _S120) / max(planes_1.y - _S120, 9.99999997475242708e-07)), 1.0 / max(shape_4.w, 1.0)) * _S118 - 1.0, 0.0)), last_0);
-
-#line 133
-        float3 _S122 = cyAerialPlane_0(table_words_3, shape_4, _S121, texel_1, 0U);
+        uint _S253 = min(uint(max(pow(saturate((depth_0 - _S252) / max(planes_1.y - _S252, 9.99999997475242708e-07)), 1.0 / max(shape_4.w, 1.0)) * _S250 - 1.0, 0.0)), last_0);
 
 #line 133
-        float3 _S123 = cyAerialPlane_0(table_words_3, shape_4, _S121, texel_1, 1U);
+        float3 _S254 = cyAerialPlane_0(table_words_3, shape_4, _S253, texel_1, 0U);
+
+#line 133
+        float3 _S255 = cyAerialPlane_0(table_words_3, shape_4, _S253, texel_1, 1U);
 
 
-        uint _S124 = _S121 + 1U;
+        uint _S256 = _S253 + 1U;
 
 #line 136
-        uint _S125 = min(_S124, last_0);
-        float nearEdge_0 = cyAerialSliceDepth_0(shape_4, planes_1, float(_S121));
-        float farEdge_0 = cyAerialSliceDepth_0(shape_4, planes_1, float(_S124));
-        if(_S121 == last_0)
+        uint _S257 = min(_S256, last_0);
+        float nearEdge_0 = cyAerialSliceDepth_0(shape_4, planes_1, float(_S253));
+        float farEdge_0 = cyAerialSliceDepth_0(shape_4, planes_1, float(_S256));
+        if(_S253 == last_0)
         {
 
 #line 139
@@ -1000,13 +2130,13 @@ CyAerialPerspective_0 cyAerialPerspectiveAt_0(float4 device* table_words_3, floa
         }
 
 #line 139
-        farSlice_0 = _S125;
+        farSlice_0 = _S257;
 
 #line 139
-        nearT_0 = _S122;
+        nearT_0 = _S254;
 
 #line 139
-        nearS_0 = _S123;
+        nearS_0 = _S255;
 
 #line 128
     }
@@ -1017,47 +2147,48 @@ CyAerialPerspective_0 cyAerialPerspectiveAt_0(float4 device* table_words_3, floa
         farSlice_0 = 0U;
 
 #line 128
-        nearT_0 = _S115;
+        nearT_0 = _S247;
 
 #line 128
-        fraction_0 = _S119;
+        fraction_0 = _S251;
 
-#line 128
-        nearS_0 = _S116;
+)cy_msl",
+    R"cy_msl(#line 128
+        nearS_0 = _S248;
 
 #line 128
     }
 
 #line 128
-    float3 _S126 = cyAerialPlane_0(table_words_3, shape_4, farSlice_0, texel_1, 1U);
+    float3 _S258 = cyAerialPlane_0(table_words_3, shape_4, farSlice_0, texel_1, 1U);
 
 #line 143
-    float3 _S127 = float3(fraction_0) ;
+    float3 _S259 = float3(fraction_0) ;
 
 #line 143
-    (&result_2)->transmittance_0 = mix(nearT_0, cyAerialPlane_0(table_words_3, shape_4, farSlice_0, texel_1, 0U), _S127);
-    (&result_2)->inScattering_0 = mix(nearS_0, _S126, _S127);
+    (&result_2)->transmittance_2 = mix(nearT_0, cyAerialPlane_0(table_words_3, shape_4, farSlice_0, texel_1, 0U), _S259);
+    (&result_2)->inScattering_0 = mix(nearS_0, _S258, _S259);
     return result_2;
 }
 
 
-float3 cyApplyAerialPerspective_0(float4 device* table_words_4, float3 radiance_0, float3 offset_1)
+float3 cyApplyAerialPerspective_0(float4 device* table_words_4, float3 radiance_1, float3 offset_1)
 {
 
 #line 150
-    CyAerialPerspective_0 _S128 = cyAerialPerspectiveAt_0(table_words_4, offset_1);
+    CyAerialPerspective_0 _S260 = cyAerialPerspectiveAt_0(table_words_4, offset_1);
 
 
-    return radiance_0 * _S128.transmittance_0 + _S128.inScattering_0;
+    return radiance_1 * _S260.transmittance_2 + _S260.inScattering_0;
 }
 
 
-#line 232 "world.slang"
-float3 throughAir_0(float3 lit_0, float3 world_0, KernelContext_0 thread* kernelContext_9)
+#line 233 "world.slang"
+float3 throughAir_0(float3 lit_0, float3 world_0, KernelContext_0 thread* kernelContext_14)
 {
 
-#line 232
-    float4 device* table_words_5 = kernelContext_9->cloudShadow_0->aerial_0;
+#line 233
+    float4 device* table_words_5 = kernelContext_14->cloudShadow_0->aerial_0;
 
 
 
@@ -1065,104 +2196,96 @@ float3 throughAir_0(float3 lit_0, float3 world_0, KernelContext_0 thread* kernel
     {
         return lit_0;
     }
-    return cyApplyAerialPerspective_0(table_words_5, lit_0, world_0 - kernelContext_9->push_0->eye_0.xyz);
+    return cyApplyAerialPerspective_0(table_words_5, lit_0, world_0 - kernelContext_14->push_0->eye_0.xyz);
 }
 
 
-#line 263
-float3 viewMedium_0(float3 lit_1, float3 point_1, bool emissive_0, KernelContext_0 thread* kernelContext_10)
+#line 264
+float3 viewMedium_0(float3 lit_1, float3 point_3, bool emissive_0, KernelContext_0 thread* kernelContext_15)
 {
-    if((kernelContext_10->push_0->ambient_0.w) > 0.5)
+    if((kernelContext_15->push_0->ambient_0.w) > 0.5)
     {
-        float4 _S129 = kernelContext_10->cloudShadow_0->placement_0[int(1)];
-        float4 _S130 = kernelContext_10->cloudShadow_0->placement_0[int(2)];
-        float _S131 = cySubmergedLength_0(kernelContext_10->push_0->eye_0.xyz, point_1, _S130.w);
-        if(_S131 > 0.0)
+        float4 _S261 = kernelContext_15->cloudShadow_0->placement_0[int(1)];
+        float4 _S262 = kernelContext_15->cloudShadow_0->placement_0[int(2)];
+        float _S263 = cySubmergedLength_0(kernelContext_15->push_0->eye_0.xyz, point_3, _S262.w);
+        if(_S263 > 0.0)
         {
 
 
-            return cyThroughWater_0(_S130.xyz * (kernelContext_10->push_0->ambient_0.xyz + float3(0.34999999403953552)  * (kernelContext_10->push_0->sun_0.xyz * float3(saturate(- kernelContext_10->push_0->light_0.y)) )) * float3(_S129.w) , _S129.xyz, lit_1, _S131);
+            return cyThroughWater_0(_S262.xyz * (kernelContext_15->push_0->ambient_0.xyz + float3(0.34999999403953552)  * (kernelContext_15->push_0->sun_0.xyz * float3(saturate(- kernelContext_15->push_0->light_0.y)) )) * float3(_S261.w) , _S261.xyz, lit_1, _S263);
         }
 
-#line 265
+#line 266
     }
 
-#line 265
-    float3 _S132;
+#line 266
+    float3 _S264;
 
-#line 277
+#line 278
     if(emissive_0)
     {
 
-#line 277
-        _S132 = lit_1;
+#line 278
+        _S264 = lit_1;
 
-#line 277
+#line 278
     }
     else
     {
 
-#line 277
-        float3 _S133 = throughAir_0(lit_1, point_1, kernelContext_10);
+#line 278
+        float3 _S265 = throughAir_0(lit_1, point_3, kernelContext_15);
 
-#line 277
-        _S132 = _S133;
+#line 278
+        _S264 = _S265;
 
-#line 277
+#line 278
     }
 
-#line 277
-    return _S132;
+#line 278
+    return _S264;
 }
 
 
-#line 198
-float3 tonemap_0(float3 radiance_1)
+#line 245
+float sandCell_0(uint2 cell_0, KernelContext_0 thread* kernelContext_16)
 {
-
-    return pow(saturate(radiance_1 / (float3(1.0)  + radiance_1)), float3(0.45454543828964233) );
+    uint index_7 = cell_0.y * 48U + cell_0.x;
+    return kernelContext_16->cloudShadow_0->placement_0[3U + index_7 / 4U][index_7 % 4U];
 }
 
-
-#line 244
-float sandCell_0(uint2 cell_0, KernelContext_0 thread* kernelContext_11)
+float wetSand_0(float2 world_1, KernelContext_0 thread* kernelContext_17)
 {
-    uint index_5 = cell_0.y * 48U + cell_0.x;
-    return kernelContext_11->cloudShadow_0->placement_0[3U + index_5 / 4U][index_5 % 4U];
-}
-
-float wetSand_0(float2 world_1, KernelContext_0 thread* kernelContext_12)
-{
-    float2 p_0 = world_1 * float2(4.0)  + float2(24.0, 80.0);
-    float2 margin_0 = min(p_0, float2(47.0, 159.0) - p_0);
+    float2 p_1 = world_1 * float2(4.0)  + float2(24.0, 80.0);
+    float2 margin_0 = min(p_1, float2(47.0, 159.0) - p_1);
     if(any(margin_0 <= (float2(0.0) )))
     {
 
-#line 254
+#line 255
         return 0.0;
     }
 
-#line 255
-    uint2 _S134 = uint2(p_0);
-    float2 f_0 = fract(p_0);
-
 #line 256
-    float _S135 = sandCell_0(_S134, kernelContext_12);
-
-#line 256
-    float _S136 = sandCell_0(_S134 + uint2(1U, 0U), kernelContext_12);
-    float _S137 = f_0.x;
+    uint2 _S266 = uint2(p_1);
+    float2 f_0 = fract(p_1);
 
 #line 257
-    float low_0 = mix(_S135, _S136, _S137);
+    float _S267 = sandCell_0(_S266, kernelContext_17);
 
 #line 257
-    float _S138 = sandCell_0(_S134 + uint2(0U, 1U), kernelContext_12);
+    float _S268 = sandCell_0(_S266 + uint2(1U, 0U), kernelContext_17);
+    float _S269 = f_0.x;
 
-#line 257
-    float _S139 = sandCell_0(_S134 + uint2(1U, 1U), kernelContext_12);
+#line 258
+    float low_0 = mix(_S267, _S268, _S269);
 
-    return mix(low_0, mix(_S138, _S139, _S137), f_0.y) * smoothstep(0.0, 6.0, min(margin_0.x, margin_0.y));
+#line 258
+    float _S270 = sandCell_0(_S266 + uint2(0U, 1U), kernelContext_17);
+
+#line 258
+    float _S271 = sandCell_0(_S266 + uint2(1U, 1U), kernelContext_17);
+
+    return mix(low_0, mix(_S270, _S271, _S269), f_0.y) * smoothstep(0.0, 6.0, min(margin_0.x, margin_0.y));
 }
 
 
@@ -1171,13 +2294,13 @@ bool cyFieldIsImage_0(uint device* image_words_0)
 {
 
 #line 148
-    bool _S140;
+    bool _S272;
 
     if(image_words_0[int(0)] == 1129924164U)
     {
 
 #line 150
-        _S140 = image_words_0[int(1)] == 1U;
+        _S272 = image_words_0[int(1)] == 1U;
 
 #line 150
     }
@@ -1185,13 +2308,13 @@ bool cyFieldIsImage_0(uint device* image_words_0)
     {
 
 #line 150
-        _S140 = false;
+        _S272 = false;
 
 #line 150
     }
 
 #line 150
-    return _S140;
+    return _S272;
 }
 
 
@@ -1224,8 +2347,7 @@ CyFieldHeader_0 cyFieldReadHeader_0(uint device* image_words_1)
 #line 155
     thread CyFieldHeader_0 header_0;
 
-)cy_msl"
-    R"cy_msl(    (&header_0)->components_0 = packed_0 & 255U;
+    (&header_0)->components_0 = packed_0 & 255U;
     (&header_0)->encoding_0 = (packed_0 >> 8U) & 255U;
     (&header_0)->interpolation_0 = (packed_0 >> 16U) & 255U;
     (&header_0)->rule_0 = (packed_0 >> 24U) & 255U;
@@ -1237,12 +2359,12 @@ CyFieldHeader_0 cyFieldReadHeader_0(uint device* image_words_1)
     (&header_0)->rangeMax_0 = (as_type<float>((image_words_1[int(8)])));
 
 #line 166
-    uint index_6 = 0U;
+    uint index_8 = 0U;
     for(;;)
     {
 
 #line 167
-        if(index_6 < 4U)
+        if(index_8 < 4U)
         {
         }
         else
@@ -1251,10 +2373,10 @@ CyFieldHeader_0 cyFieldReadHeader_0(uint device* image_words_1)
 #line 167
             break;
         }
-        (&header_0)->defaults_0[index_6] = (as_type<float>((image_words_1[9U + index_6])));
+        (&header_0)->defaults_0[index_8] = (as_type<float>((image_words_1[9U + index_8])));
 
 #line 167
-        index_6 = index_6 + 1U;
+        index_8 = index_8 + 1U;
 
 #line 167
     }
@@ -1279,17 +2401,17 @@ int cyFieldIfloor_0(float value_1)
 int cyFieldFloorDiv_0(int value_2, int divisor_0)
 {
     int quotient_0 = value_2 / divisor_0;
-    int _S141 = value_2 % divisor_0;
+    int _S273 = value_2 % divisor_0;
 
 #line 315
-    bool _S142;
+    bool _S274;
 
 #line 315
-    if(_S141 != int(0))
+    if(_S273 != int(0))
     {
 
 #line 315
-        _S142 = (value_2 < int(0)) != (divisor_0 < int(0));
+        _S274 = (value_2 < int(0)) != (divisor_0 < int(0));
 
 #line 315
     }
@@ -1297,20 +2419,20 @@ int cyFieldFloorDiv_0(int value_2, int divisor_0)
     {
 
 #line 315
-        _S142 = false;
+        _S274 = false;
 
 #line 315
     }
 
 #line 315
-    int _S143;
+    int _S275;
 
 #line 315
-    if(_S142)
+    if(_S274)
     {
 
 #line 315
-        _S143 = quotient_0 - int(1);
+        _S275 = quotient_0 - int(1);
 
 #line 315
     }
@@ -1318,13 +2440,13 @@ int cyFieldFloorDiv_0(int value_2, int divisor_0)
     {
 
 #line 315
-        _S143 = quotient_0;
+        _S275 = quotient_0;
 
 #line 315
     }
 
 #line 315
-    return _S143;
+    return _S275;
 }
 
 
@@ -1332,7 +2454,8 @@ int cyFieldFloorDiv_0(int value_2, int divisor_0)
 bool cyFieldFindEntry_0(uint device* image_words_2, const CyFieldHeader_0 thread* header_1, uint layer_0, int tileX_0, int tileZ_0, uint thread* payloadWords_0)
 {
 
-    *payloadWords_0 = 0U;
+)cy_msl",
+    R"cy_msl(    *payloadWords_0 = 0U;
 
 #line 283
     uint low_1 = 0U;
@@ -1355,18 +2478,18 @@ bool cyFieldFindEntry_0(uint device* image_words_2, const CyFieldHeader_0 thread
             break;
         }
         uint middle_0 = low_1 + (high_0 - low_1) / 2U;
-        uint base_0 = 16U + middle_0 * 4U;
-        uint entryLayer_0 = image_words_2[base_0];
-        int entryX_0 = (as_type<int>((image_words_2[base_0 + 1U])));
-        int entryZ_0 = (as_type<int>((image_words_2[base_0 + 2U])));
+        uint base_2 = 16U + middle_0 * 4U;
+        uint entryLayer_0 = image_words_2[base_2];
+        int entryX_0 = (as_type<int>((image_words_2[base_2 + 1U])));
+        int entryZ_0 = (as_type<int>((image_words_2[base_2 + 2U])));
 
 #line 292
-        bool _S144;
+        bool _S276;
         if(entryLayer_0 < layer_0)
         {
 
 #line 293
-            _S144 = true;
+            _S276 = true;
 
 #line 293
         }
@@ -1378,7 +2501,7 @@ bool cyFieldFindEntry_0(uint device* image_words_2, const CyFieldHeader_0 thread
             {
 
 #line 293
-                _S144 = entryZ_0 < tileZ_0;
+                _S276 = entryZ_0 < tileZ_0;
 
 #line 293
             }
@@ -1386,7 +2509,7 @@ bool cyFieldFindEntry_0(uint device* image_words_2, const CyFieldHeader_0 thread
             {
 
 #line 293
-                _S144 = false;
+                _S276 = false;
 
 #line 293
             }
@@ -1398,10 +2521,10 @@ bool cyFieldFindEntry_0(uint device* image_words_2, const CyFieldHeader_0 thread
         bool before_0;
 
 #line 293
-        bool _S145;
+        bool _S277;
 
 #line 293
-        if(_S144)
+        if(_S276)
         {
 
 #line 293
@@ -1435,7 +2558,7 @@ bool cyFieldFindEntry_0(uint device* image_words_2, const CyFieldHeader_0 thread
             {
 
 #line 294
-                _S145 = entryX_0 < tileX_0;
+                _S277 = entryX_0 < tileX_0;
 
 #line 294
             }
@@ -1443,13 +2566,13 @@ bool cyFieldFindEntry_0(uint device* image_words_2, const CyFieldHeader_0 thread
             {
 
 #line 294
-                _S145 = false;
+                _S277 = false;
 
 #line 294
             }
 
 #line 294
-            before_0 = _S145;
+            before_0 = _S277;
 
 #line 293
         }
@@ -1467,7 +2590,7 @@ bool cyFieldFindEntry_0(uint device* image_words_2, const CyFieldHeader_0 thread
         {
 
 #line 300
-            _S145 = entryZ_0 == tileZ_0;
+            _S277 = entryZ_0 == tileZ_0;
 
 #line 300
         }
@@ -1475,20 +2598,20 @@ bool cyFieldFindEntry_0(uint device* image_words_2, const CyFieldHeader_0 thread
         {
 
 #line 300
-            _S145 = false;
+            _S277 = false;
 
 #line 300
         }
 
 #line 300
-        bool _S146;
+        bool _S278;
 
 #line 300
-        if(_S145)
+        if(_S277)
         {
 
 #line 300
-            _S146 = entryX_0 == tileX_0;
+            _S278 = entryX_0 == tileX_0;
 
 #line 300
         }
@@ -1496,15 +2619,15 @@ bool cyFieldFindEntry_0(uint device* image_words_2, const CyFieldHeader_0 thread
         {
 
 #line 300
-            _S146 = false;
+            _S278 = false;
 
 #line 300
         }
 
 #line 300
-        if(_S146)
+        if(_S278)
         {
-            *payloadWords_0 = image_words_2[base_0 + 3U];
+            *payloadWords_0 = image_words_2[base_2 + 3U];
             return true;
         }
 
@@ -1531,8 +2654,7 @@ struct CyFieldLattice_0
     bool linear_0;
 };
 
-)cy_msl"
-    R"cy_msl(CyFieldLattice_0 cyFieldLattice_0(const CyFieldHeader_0 thread* header_2, float x_1, float y_1, float z_0)
+CyFieldLattice_0 cyFieldLattice_0(const CyFieldHeader_0 thread* header_2, float x_1, float y_1, float z_0)
 {
     thread CyFieldLattice_0 lattice_0;
     (&lattice_0)->i0_0 = int(0);
@@ -1541,26 +2663,26 @@ struct CyFieldLattice_0
     (&lattice_0)->fx_0 = 0.0;
     (&lattice_0)->fz_0 = 0.0;
     (&lattice_0)->fy_0 = 0.0;
-    bool _S147 = (header_2->interpolation_0) == 1U;
+    bool _S279 = (header_2->interpolation_0) == 1U;
 
 #line 368
-    (&lattice_0)->linear_0 = _S147;
-    if(_S147)
+    (&lattice_0)->linear_0 = _S279;
+    if(_S279)
     {
 
 #line 376
         float u_0 = x_1 / header_2->cellMetres_0 - 0.5;
         float w_0 = z_0 / header_2->cellMetres_0 - 0.5;
-        int _S148 = cyFieldIfloor_0(u_0);
+        int _S280 = cyFieldIfloor_0(u_0);
 
 #line 378
-        (&lattice_0)->i0_0 = _S148;
-        int _S149 = cyFieldIfloor_0(w_0);
+        (&lattice_0)->i0_0 = _S280;
+        int _S281 = cyFieldIfloor_0(w_0);
 
 #line 379
-        (&lattice_0)->k0_0 = _S149;
-        (&lattice_0)->fx_0 = u_0 - float(_S148);
-        (&lattice_0)->fz_0 = w_0 - float(_S149);
+        (&lattice_0)->k0_0 = _S281;
+        (&lattice_0)->fx_0 = u_0 - float(_S280);
+        (&lattice_0)->fz_0 = w_0 - float(_S281);
 
 #line 369
     }
@@ -1575,15 +2697,15 @@ struct CyFieldLattice_0
     }
 
 #line 389
-    float vertical_0 = (y_1 - header_2->verticalOrigin_0) / header_2->verticalMetres_0;
+    float vertical_1 = (y_1 - header_2->verticalOrigin_0) / header_2->verticalMetres_0;
 
 #line 389
-    bool _S150;
+    bool _S282;
     if((&lattice_0)->linear_0)
     {
 
 #line 390
-        _S150 = (header_2->verticalCells_0) > 1U;
+        _S282 = (header_2->verticalCells_0) > 1U;
 
 #line 390
     }
@@ -1591,20 +2713,20 @@ struct CyFieldLattice_0
     {
 
 #line 390
-        _S150 = false;
+        _S282 = false;
 
 #line 390
     }
 
 #line 390
-    if(_S150)
+    if(_S282)
     {
-        float v_1 = vertical_0 - 0.5;
-        int _S151 = cyFieldIfloor_0(v_1);
+        float v_1 = vertical_1 - 0.5;
+        int _S283 = cyFieldIfloor_0(v_1);
 
 #line 393
-        (&lattice_0)->j0_0 = _S151;
-        (&lattice_0)->fy_0 = v_1 - float(_S151);
+        (&lattice_0)->j0_0 = _S283;
+        (&lattice_0)->fy_0 = v_1 - float(_S283);
 
 #line 390
     }
@@ -1612,7 +2734,7 @@ struct CyFieldLattice_0
     {
 
 #line 398
-        (&lattice_0)->j0_0 = cyFieldIfloor_0(vertical_0);
+        (&lattice_0)->j0_0 = cyFieldIfloor_0(vertical_1);
 
 #line 390
     }
@@ -1636,7 +2758,8 @@ int cyFieldClampI32_0(int value_3, int low_2, int high_1)
     return value_3;
 }
 
-
+)cy_msl",
+    R"cy_msl(
 #line 177
 uint cyFieldEncodingStride_0(uint encoding_1)
 {
@@ -1646,13 +2769,13 @@ uint cyFieldEncodingStride_0(uint encoding_1)
     }
 
 #line 181
-    bool _S152;
+    bool _S284;
 
     if(encoding_1 == 2U)
     {
 
 #line 183
-        _S152 = true;
+        _S284 = true;
 
 #line 183
     }
@@ -1660,13 +2783,13 @@ uint cyFieldEncodingStride_0(uint encoding_1)
     {
 
 #line 183
-        _S152 = encoding_1 == 4U;
+        _S284 = encoding_1 == 4U;
 
 #line 183
     }
 
 #line 183
-    if(_S152)
+    if(_S284)
     {
         return 2U;
     }
@@ -1674,7 +2797,7 @@ uint cyFieldEncodingStride_0(uint encoding_1)
     {
 
 #line 187
-        _S152 = true;
+        _S284 = true;
 
 #line 187
     }
@@ -1682,13 +2805,13 @@ uint cyFieldEncodingStride_0(uint encoding_1)
     {
 
 #line 187
-        _S152 = encoding_1 == 3U;
+        _S284 = encoding_1 == 3U;
 
 #line 187
     }
 
 #line 187
-    if(_S152)
+    if(_S284)
     {
         return 1U;
     }
@@ -1704,8 +2827,8 @@ uint cyFieldLoadU32_0(uint device* image_words_3, uint byteOffset_0)
     {
         return image_words_3[byteOffset_0 >> 2U];
     }
-    uint _S153 = byteOffset_0 >> 2U;
-    return (image_words_3[_S153] >> shift_0) | (image_words_3[_S153 + 1U] << (32U - shift_0));
+    uint _S285 = byteOffset_0 >> 2U;
+    return (image_words_3[_S285] >> shift_0) | (image_words_3[_S285 + 1U] << (32U - shift_0));
 }
 
 
@@ -1732,20 +2855,20 @@ float4 cyFieldDecodePoint_0(uint device* image_words_6, const CyFieldHeader_0 th
     thread float4 out_0 = float4(0.0, 0.0, 0.0, 0.0);
 
 #line 233
-    uint _S154 = header_3->encoding_0;
-    uint _S155 = cyFieldEncodingStride_0(header_3->encoding_0);
+    uint _S286 = header_3->encoding_0;
+    uint _S287 = cyFieldEncodingStride_0(header_3->encoding_0);
 
 #line 234
-    float _S156 = header_3->rangeMin_0;
-    float _S157 = header_3->rangeMax_0 - header_3->rangeMin_0;
+    float _S288 = header_3->rangeMin_0;
+    float _S289 = header_3->rangeMax_0 - header_3->rangeMin_0;
 
 #line 235
-    uint index_7 = 0U;
+    uint index_9 = 0U;
     for(;;)
     {
 
 #line 236
-        if(index_7 < (header_3->components_0))
+        if(index_9 < (header_3->components_0))
         {
         }
         else
@@ -1754,13 +2877,13 @@ float4 cyFieldDecodePoint_0(uint device* image_words_6, const CyFieldHeader_0 th
 #line 236
             break;
         }
-        uint offset_2 = byteOffset_3 + index_7 * _S155;
+        uint offset_2 = byteOffset_3 + index_9 * _S287;
 
 #line 238
         float value_4;
 
 #line 249
-        if(_S154 == 0U)
+        if(_S286 == 0U)
         {
 
 #line 249
@@ -1771,22 +2894,22 @@ float4 cyFieldDecodePoint_0(uint device* image_words_6, const CyFieldHeader_0 th
         else
         {
 
-            if(_S154 == 1U)
+            if(_S286 == 1U)
             {
 
 #line 253
-                value_4 = _S156 + float(cyFieldLoadByte_0(image_words_6, offset_2)) / 255.0 * _S157;
+                value_4 = _S288 + float(cyFieldLoadByte_0(image_words_6, offset_2)) / 255.0 * _S289;
 
 #line 253
             }
             else
             {
 
-                if(_S154 == 2U)
+                if(_S286 == 2U)
                 {
 
 #line 257
-                    value_4 = _S156 + float(cyFieldLoadU16_0(image_words_6, offset_2)) / 65535.0 * _S157;
+                    value_4 = _S288 + float(cyFieldLoadU16_0(image_words_6, offset_2)) / 65535.0 * _S289;
 
 #line 257
                 }
@@ -1794,7 +2917,7 @@ float4 cyFieldDecodePoint_0(uint device* image_words_6, const CyFieldHeader_0 th
                 {
 
 #line 265
-                    if(_S154 == 3U)
+                    if(_S286 == 3U)
                     {
 
 #line 265
@@ -1821,10 +2944,10 @@ float4 cyFieldDecodePoint_0(uint device* image_words_6, const CyFieldHeader_0 th
         }
 
 #line 273
-        out_0[index_7] = value_4;
+        out_0[index_9] = value_4;
 
 #line 236
-        index_7 = index_7 + 1U;
+        index_9 = index_9 + 1U;
 
 #line 236
     }
@@ -1833,8 +2956,7 @@ float4 cyFieldDecodePoint_0(uint device* image_words_6, const CyFieldHeader_0 th
     return out_0;
 }
 
-)cy_msl"
-    R"cy_msl(
+
 #line 404
 struct CyFieldTile_0
 {
@@ -1856,19 +2978,19 @@ float4 cyFieldReadPoint_0(uint device* image_words_7, const CyFieldHeader_0 thre
     int tileZ_1 = cyFieldFloorDiv_0(gk_0, int(16));
 
 #line 421
-    uint _S158 = centre_0->payload_0;
+    uint _S290 = centre_0->payload_0;
 
 #line 421
-    int _S159 = centre_0->x_2;
+    int _S291 = centre_0->x_2;
 
 #line 421
-    bool _S160;
+    bool _S292;
 
     if(tileX_1 != (centre_0->x_2))
     {
 
 #line 423
-        _S160 = true;
+        _S292 = true;
 
 #line 423
     }
@@ -1876,7 +2998,7 @@ float4 cyFieldReadPoint_0(uint device* image_words_7, const CyFieldHeader_0 thre
     {
 
 #line 423
-        _S160 = tileZ_1 != (centre_0->z_1);
+        _S292 = tileZ_1 != (centre_0->z_1);
 
 #line 423
     }
@@ -1891,13 +3013,13 @@ float4 cyFieldReadPoint_0(uint device* image_words_7, const CyFieldHeader_0 thre
     uint payload_1;
 
 #line 423
-    if(_S160)
+    if(_S292)
     {
         thread uint found_0 = 0U;
 
 #line 425
-        bool _S161 = cyFieldFindEntry_0(image_words_7, header_4, centre_0->layer_1, tileX_1, tileZ_1, &found_0);
-        if(_S161)
+        bool _S293 = cyFieldFindEntry_0(image_words_7, header_4, centre_0->layer_1, tileX_1, tileZ_1, &found_0);
+        if(_S293)
         {
 
 #line 426
@@ -1915,13 +3037,13 @@ float4 cyFieldReadPoint_0(uint device* image_words_7, const CyFieldHeader_0 thre
         {
 
 #line 426
-            tileX_2 = _S159;
+            tileX_2 = _S291;
 
 #line 426
             tileZ_2 = centre_0->z_1;
 
 #line 426
-            payload_1 = _S158;
+            payload_1 = _S290;
 
 #line 426
         }
@@ -1938,16 +3060,17 @@ float4 cyFieldReadPoint_0(uint device* image_words_7, const CyFieldHeader_0 thre
         tileZ_2 = tileZ_1;
 
 #line 423
-        payload_1 = _S158;
+        payload_1 = _S290;
 
-#line 423
+)cy_msl",
+    R"cy_msl(#line 423
     }
 
 #line 423
-    float4 _S162 = cyFieldDecodePoint_0(image_words_7, header_4, payload_1 * 4U + (uint(j_0) * 16U * 16U + uint(cyFieldClampI32_0(gk_0 - tileZ_2 * int(16), int(0), int(15))) * 16U + uint(cyFieldClampI32_0(gi_0 - tileX_2 * int(16), int(0), int(15)))) * (cyFieldEncodingStride_0(header_4->encoding_0) * header_4->components_0));
+    float4 _S294 = cyFieldDecodePoint_0(image_words_7, header_4, payload_1 * 4U + (uint(j_0) * 16U * 16U + uint(cyFieldClampI32_0(gk_0 - tileZ_2 * int(16), int(0), int(15))) * 16U + uint(cyFieldClampI32_0(gi_0 - tileX_2 * int(16), int(0), int(15)))) * (cyFieldEncodingStride_0(header_4->encoding_0) * header_4->components_0));
 
 #line 442
-    return _S162;
+    return _S294;
 }
 
 
@@ -1960,13 +3083,13 @@ float cyFieldVerticalWeight_0(uint taps_0, uint dy_0, float fy_1)
     }
 
 #line 342
-    float _S163;
+    float _S295;
 
     if(dy_0 == 0U)
     {
 
 #line 344
-        _S163 = 1.0 - fy_1;
+        _S295 = 1.0 - fy_1;
 
 #line 344
     }
@@ -1974,13 +3097,13 @@ float cyFieldVerticalWeight_0(uint taps_0, uint dy_0, float fy_1)
     {
 
 #line 344
-        _S163 = fy_1;
+        _S295 = fy_1;
 
 #line 344
     }
 
 #line 344
-    return _S163;
+    return _S295;
 }
 
 
@@ -1988,58 +3111,58 @@ float cyFieldVerticalWeight_0(uint taps_0, uint dy_0, float fy_1)
 bool cyFieldSampleLayer_0(uint device* image_words_8, const CyFieldHeader_0 thread* header_5, uint layer_2, float x_3, float y_2, float z_2, float4 thread* result_3)
 {
 
-    float4 _S164 = float4(0.0, 0.0, 0.0, 0.0);
+    float4 _S296 = float4(0.0, 0.0, 0.0, 0.0);
 
 #line 449
-    *result_3 = _S164;
+    *result_3 = _S296;
 
     thread CyFieldTile_0 centre_1;
     (&centre_1)->layer_1 = layer_2;
-    int _S165 = cyFieldFloorDiv_0(cyFieldIfloor_0(x_3 / header_5->cellMetres_0), int(16));
+    int _S297 = cyFieldFloorDiv_0(cyFieldIfloor_0(x_3 / header_5->cellMetres_0), int(16));
 
 #line 453
-    (&centre_1)->x_2 = _S165;
-    int _S166 = cyFieldFloorDiv_0(cyFieldIfloor_0(z_2 / header_5->cellMetres_0), int(16));
+    (&centre_1)->x_2 = _S297;
+    int _S298 = cyFieldFloorDiv_0(cyFieldIfloor_0(z_2 / header_5->cellMetres_0), int(16));
 
 #line 454
-    (&centre_1)->z_1 = _S166;
+    (&centre_1)->z_1 = _S298;
     (&centre_1)->payload_0 = 0U;
     thread uint payload_2 = 0U;
 
 #line 456
-    bool _S167 = cyFieldFindEntry_0(image_words_8, header_5, layer_2, _S165, _S166, &payload_2);
-    if(!_S167)
+    bool _S299 = cyFieldFindEntry_0(image_words_8, header_5, layer_2, _S297, _S298, &payload_2);
+    if(!_S299)
     {
         return false;
     }
     (&centre_1)->payload_0 = payload_2;
 
 #line 461
-    CyFieldLattice_0 _S168 = cyFieldLattice_0(header_5, x_3, y_2, z_2);
+    CyFieldLattice_0 _S300 = cyFieldLattice_0(header_5, x_3, y_2, z_2);
 
 
-    if(!_S168.linear_0)
+    if(!_S300.linear_0)
     {
 
 #line 464
-        thread CyFieldTile_0 _S169 = centre_1;
+        thread CyFieldTile_0 _S301 = centre_1;
 
 #line 464
-        float4 _S170 = cyFieldReadPoint_0(image_words_8, header_5, &_S169, _S168.i0_0, _S168.k0_0, _S168.j0_0);
+        float4 _S302 = cyFieldReadPoint_0(image_words_8, header_5, &_S301, _S300.i0_0, _S300.k0_0, _S300.j0_0);
 
-        *result_3 = _S170;
+        *result_3 = _S302;
         return true;
     }
 
-    thread float4 accumulated_0 = _S164;
+    thread float4 accumulated_0 = _S296;
 
 #line 470
-    uint _S171;
+    uint _S303;
     if((header_5->verticalCells_0) > 1U)
     {
 
 #line 471
-        _S171 = 2U;
+        _S303 = 2U;
 
 #line 471
     }
@@ -2047,7 +3170,7 @@ bool cyFieldSampleLayer_0(uint device* image_words_8, const CyFieldHeader_0 thre
     {
 
 #line 471
-        _S171 = 1U;
+        _S303 = 1U;
 
 #line 471
     }
@@ -2060,7 +3183,7 @@ bool cyFieldSampleLayer_0(uint device* image_words_8, const CyFieldHeader_0 thre
     {
 
 #line 474
-        if(dy_1 < _S171)
+        if(dy_1 < _S303)
         {
         }
         else
@@ -2069,7 +3192,7 @@ bool cyFieldSampleLayer_0(uint device* image_words_8, const CyFieldHeader_0 thre
 #line 474
             break;
         }
-        float _S172 = cyFieldVerticalWeight_0(_S171, dy_1, _S168.fy_0);
+        float _S304 = cyFieldVerticalWeight_0(_S303, dy_1, _S300.fy_0);
 
 #line 476
         uint dz_0 = 0U;
@@ -2088,13 +3211,13 @@ bool cyFieldSampleLayer_0(uint device* image_words_8, const CyFieldHeader_0 thre
             }
 
 #line 477
-            float _S173;
+            float _S305;
 
             if(dz_0 == 0U)
             {
 
 #line 479
-                _S173 = 1.0 - _S168.fz_0;
+                _S305 = 1.0 - _S300.fz_0;
 
 #line 479
             }
@@ -2102,7 +3225,7 @@ bool cyFieldSampleLayer_0(uint device* image_words_8, const CyFieldHeader_0 thre
             {
 
 #line 479
-                _S173 = _S168.fz_0;
+                _S305 = _S300.fz_0;
 
 #line 479
             }
@@ -2130,40 +3253,39 @@ bool cyFieldSampleLayer_0(uint device* image_words_8, const CyFieldHeader_0 thre
                 {
 
 #line 482
-                    wx_0 = 1.0 - _S168.fx_0;
+                    wx_0 = 1.0 - _S300.fx_0;
 
 #line 482
                 }
                 else
                 {
 
-)cy_msl"
-    R"cy_msl(#line 482
-                    wx_0 = _S168.fx_0;
+#line 482
+                    wx_0 = _S300.fx_0;
 
 #line 482
                 }
 
-                int _S174 = _S168.i0_0 + int(dx_0);
+                int _S306 = _S300.i0_0 + int(dx_0);
 
 #line 484
-                int _S175 = _S168.k0_0 + int(dz_0);
-                int _S176 = _S168.j0_0 + int(dy_1);
+                int _S307 = _S300.k0_0 + int(dz_0);
+                int _S308 = _S300.j0_0 + int(dy_1);
 
 #line 485
-                thread CyFieldTile_0 _S177 = centre_1;
+                thread CyFieldTile_0 _S309 = centre_1;
 
 #line 485
-                float4 _S178 = cyFieldReadPoint_0(image_words_8, header_5, &_S177, _S174, _S175, _S176);
-                float _S179 = wx_0 * _S173 * _S172;
+                float4 _S310 = cyFieldReadPoint_0(image_words_8, header_5, &_S309, _S306, _S307, _S308);
+                float _S311 = wx_0 * _S305 * _S304;
 
 #line 486
-                uint index_8 = 0U;
+                uint index_10 = 0U;
                 for(;;)
                 {
 
 #line 487
-                    if(index_8 < (header_5->components_0))
+                    if(index_10 < (header_5->components_0))
                     {
                     }
                     else
@@ -2172,10 +3294,10 @@ bool cyFieldSampleLayer_0(uint device* image_words_8, const CyFieldHeader_0 thre
 #line 487
                         break;
                     }
-                    accumulated_0[index_8] = accumulated_0[index_8] + _S178[index_8] * _S179;
+                    accumulated_0[index_10] = accumulated_0[index_10] + _S310[index_10] * _S311;
 
 #line 487
-                    index_8 = index_8 + 1U;
+                    index_10 = index_10 + 1U;
 
 #line 487
                 }
@@ -2204,17 +3326,17 @@ bool cyFieldSampleLayer_0(uint device* image_words_8, const CyFieldHeader_0 thre
 }
 
 
-float4 cyFieldCombine_0(uint rule_1, float4 base_1, float4 delta_0, uint components_1)
+float4 cyFieldCombine_0(uint rule_1, float4 base_3, float4 delta_0, uint components_1)
 {
-    thread float4 out_1 = base_1;
+    thread float4 out_1 = base_3;
 
 #line 501
-    uint index_9 = 0U;
+    uint index_11 = 0U;
     for(;;)
     {
 
 #line 502
-        if(index_9 < components_1)
+        if(index_11 < components_1)
         {
         }
         else
@@ -2225,16 +3347,16 @@ float4 cyFieldCombine_0(uint rule_1, float4 base_1, float4 delta_0, uint compone
         }
 
 #line 502
-        uint _S180 = index_9;
+        uint _S312 = index_11;
 
 #line 502
-        uint _S181 = index_9;
+        uint _S313 = index_11;
 
 
 
         if(rule_1 == 0U)
         {
-            out_1[index_9] = delta_0[_S181];
+            out_1[index_11] = delta_0[_S313];
 
 #line 506
         }
@@ -2243,16 +3365,17 @@ float4 cyFieldCombine_0(uint rule_1, float4 base_1, float4 delta_0, uint compone
 
             if(rule_1 == 1U)
             {
-                out_1[index_9] = base_1[_S180] + delta_0[_S181];
+                out_1[index_11] = base_3[_S312] + delta_0[_S313];
 
-#line 510
+)cy_msl",
+    R"cy_msl(#line 510
             }
             else
             {
 
                 if(rule_1 == 2U)
                 {
-                    out_1[index_9] = base_1[_S180] * delta_0[_S181];
+                    out_1[index_11] = base_3[_S312] * delta_0[_S313];
 
 #line 514
                 }
@@ -2260,17 +3383,17 @@ float4 cyFieldCombine_0(uint rule_1, float4 base_1, float4 delta_0, uint compone
                 {
 
 #line 514
-                    float _S182;
+                    float _S314;
 
 
 
                     if(rule_1 == 3U)
                     {
-                        if((base_1[_S180]) > (delta_0[_S181]))
+                        if((base_3[_S312]) > (delta_0[_S313]))
                         {
 
 #line 520
-                            _S182 = base_1[_S180];
+                            _S314 = base_3[_S312];
 
 #line 520
                         }
@@ -2278,13 +3401,13 @@ float4 cyFieldCombine_0(uint rule_1, float4 base_1, float4 delta_0, uint compone
                         {
 
 #line 520
-                            _S182 = delta_0[_S181];
+                            _S314 = delta_0[_S313];
 
 #line 520
                         }
 
 #line 520
-                        out_1[index_9] = _S182;
+                        out_1[index_11] = _S314;
 
 #line 518
                     }
@@ -2293,11 +3416,11 @@ float4 cyFieldCombine_0(uint rule_1, float4 base_1, float4 delta_0, uint compone
 
                         if(rule_1 == 4U)
                         {
-                            if((base_1[_S180]) < (delta_0[_S181]))
+                            if((base_3[_S312]) < (delta_0[_S313]))
                             {
 
 #line 524
-                                _S182 = base_1[_S180];
+                                _S314 = base_3[_S312];
 
 #line 524
                             }
@@ -2305,13 +3428,13 @@ float4 cyFieldCombine_0(uint rule_1, float4 base_1, float4 delta_0, uint compone
                             {
 
 #line 524
-                                _S182 = delta_0[_S181];
+                                _S314 = delta_0[_S313];
 
 #line 524
                             }
 
 #line 524
-                            out_1[index_9] = _S182;
+                            out_1[index_11] = _S314;
 
 #line 522
                         }
@@ -2329,7 +3452,7 @@ float4 cyFieldCombine_0(uint rule_1, float4 base_1, float4 delta_0, uint compone
         }
 
 #line 502
-        index_9 = index_9 + 1U;
+        index_11 = index_11 + 1U;
 
 #line 502
     }
@@ -2351,10 +3474,10 @@ struct CyFieldSample_0
 CyFieldSample_0 cyFieldSample_0(uint device* image_words_9, float x_4, float y_3, float z_3)
 {
     thread CyFieldSample_0 answer_0;
-    float4 _S183 = float4(0.0, 0.0, 0.0, 0.0);
+    float4 _S315 = float4(0.0, 0.0, 0.0, 0.0);
 
 #line 537
-    (&answer_0)->value_5 = _S183;
+    (&answer_0)->value_5 = _S315;
     (&answer_0)->resolved_0 = false;
     if(!cyFieldIsImage_0(image_words_9))
     {
@@ -2362,17 +3485,17 @@ CyFieldSample_0 cyFieldSample_0(uint device* image_words_9, float x_4, float y_3
     }
 
 #line 541
-    CyFieldHeader_0 _S184 = cyFieldReadHeader_0(image_words_9);
+    CyFieldHeader_0 _S316 = cyFieldReadHeader_0(image_words_9);
 
 #line 541
-    uint index_10 = 0U;
+    uint index_12 = 0U;
 
 
     for(;;)
     {
 
 #line 544
-        if(index_10 < 4U)
+        if(index_12 < 4U)
         {
         }
         else
@@ -2381,42 +3504,42 @@ CyFieldSample_0 cyFieldSample_0(uint device* image_words_9, float x_4, float y_3
 #line 544
             break;
         }
-        (&answer_0)->value_5[index_10] = _S184.defaults_0[index_10];
+        (&answer_0)->value_5[index_12] = _S316.defaults_0[index_12];
 
 #line 544
-        index_10 = index_10 + 1U;
+        index_12 = index_12 + 1U;
 
 #line 544
     }
 
 #line 549
-    thread float4 base_2 = _S183;
-    thread float4 delta_1 = _S183;
+    thread float4 base_4 = _S315;
+    thread float4 delta_1 = _S315;
 
 #line 550
-    thread CyFieldHeader_0 _S185 = _S184;
+    thread CyFieldHeader_0 _S317 = _S316;
 
 #line 550
-    bool _S186 = cyFieldSampleLayer_0(image_words_9, &_S185, 0U, x_4, y_3, z_3, &base_2);
+    bool _S318 = cyFieldSampleLayer_0(image_words_9, &_S317, 0U, x_4, y_3, z_3, &base_4);
 
 #line 550
-    thread CyFieldHeader_0 _S187 = _S184;
+    thread CyFieldHeader_0 _S319 = _S316;
 
 #line 550
-    bool _S188 = cyFieldSampleLayer_0(image_words_9, &_S187, 1U, x_4, y_3, z_3, &delta_1);
+    bool _S320 = cyFieldSampleLayer_0(image_words_9, &_S319, 1U, x_4, y_3, z_3, &delta_1);
 
 
-    bool _S189 = !_S186;
+    bool _S321 = !_S318;
 
 #line 553
-    bool _S190;
+    bool _S322;
 
 #line 553
-    if(_S189)
+    if(_S321)
     {
 
 #line 553
-        _S190 = !_S188;
+        _S322 = !_S320;
 
 #line 553
     }
@@ -2424,29 +3547,28 @@ CyFieldSample_0 cyFieldSample_0(uint device* image_words_9, float x_4, float y_3
     {
 
 #line 553
-        _S190 = false;
+        _S322 = false;
 
 #line 553
     }
 
 #line 553
-    if(_S190)
+    if(_S322)
     {
         return answer_0;
     }
     (&answer_0)->resolved_0 = true;
-    if(_S189)
+    if(_S321)
     {
 
 #line 558
-        index_10 = 0U;
+        index_12 = 0U;
 
-)cy_msl"
-    R"cy_msl(        for(;;)
+        for(;;)
         {
 
 #line 560
-            if(index_10 < 4U)
+            if(index_12 < 4U)
             {
             }
             else
@@ -2455,10 +3577,10 @@ CyFieldSample_0 cyFieldSample_0(uint device* image_words_9, float x_4, float y_3
 #line 560
                 break;
             }
-            base_2[index_10] = _S184.defaults_0[index_10];
+            base_4[index_12] = _S316.defaults_0[index_12];
 
 #line 560
-            index_10 = index_10 + 1U;
+            index_12 = index_12 + 1U;
 
 #line 560
         }
@@ -2467,12 +3589,12 @@ CyFieldSample_0 cyFieldSample_0(uint device* image_words_9, float x_4, float y_3
     }
 
 #line 565
-    if(!_S188)
+    if(!_S320)
     {
-        (&answer_0)->value_5 = base_2;
+        (&answer_0)->value_5 = base_4;
         return answer_0;
     }
-    (&answer_0)->value_5 = cyFieldCombine_0(_S184.rule_0, base_2, delta_1, _S184.components_0);
+    (&answer_0)->value_5 = cyFieldCombine_0(_S316.rule_0, base_4, delta_1, _S316.components_0);
     return answer_0;
 }
 
@@ -2482,39 +3604,39 @@ float cyCloudShadowAtImage_0(uint device* image_words_10, float x_5, float y_4, 
 {
 
 #line 35
-    CyFieldSample_0 _S191 = cyFieldSample_0(image_words_10, x_5, y_4, z_4);
+    CyFieldSample_0 _S323 = cyFieldSample_0(image_words_10, x_5, y_4, z_4);
 
 #line 41
-    return saturate(_S191.value_5.x);
+    return saturate(_S323.value_5.x);
 }
 
 
-#line 205 "world.slang"
-float sunThroughClouds_0(float3 world_2, KernelContext_0 thread* kernelContext_13)
+#line 206 "world.slang"
+float sunThroughClouds_0(float3 world_2, KernelContext_0 thread* kernelContext_18)
 {
-    float4 placement_1 = kernelContext_13->cloudShadow_0->placement_0[int(0)];
+    float4 placement_1 = kernelContext_18->cloudShadow_0->placement_0[int(0)];
     if((placement_1.z) < 0.5)
     {
         return 1.0;
     }
 
-#line 210
-    float _S192 = cyCloudShadowAtImage_0(kernelContext_13->cloudShadow_0->field_0, world_2.x + placement_1.x, world_2.y, world_2.z + placement_1.y);
+#line 211
+    float _S324 = cyCloudShadowAtImage_0(kernelContext_18->cloudShadow_0->field_0, world_2.x + placement_1.x, world_2.y, world_2.z + placement_1.y);
 
 
 
-    return _S192;
+    return _S324;
 }
 
 
-#line 214
+#line 215
 struct pixelOutput_0
 {
     float4 output_0 [[color(0)]];
 };
 
 
-#line 214
+#line 215
 struct pixelInput_0
 {
     float3 world_3 [[user(TEXCOORD)]];
@@ -2523,205 +3645,236 @@ struct pixelInput_0
 };
 
 
-#line 282
-[[fragment]] pixelOutput_0 worldFragment(pixelInput_0 _S193 [[stage_in]], float4 clip_0 [[position]], WorldPush_0 constant* push_1 [[buffer(1)]], WorldCloudShadow_default_0 constant* cloudShadow_1 [[buffer(0)]])
+#line 292
+[[fragment]] pixelOutput_0 worldFragment(pixelInput_0 _S325 [[stage_in]], float4 clip_0 [[position]], WorldPush_0 constant* push_1 [[buffer(1)]], WorldCloudShadow_default_0 constant* cloudShadow_1 [[buffer(0)]])
 {
 
-#line 282
-    thread KernelContext_0 kernelContext_14;
+#line 292
+    thread KernelContext_0 kernelContext_19;
 
-#line 282
-    (&kernelContext_14)->push_0 = push_1;
+#line 292
+    (&kernelContext_19)->push_0 = push_1;
 
-#line 282
-    (&kernelContext_14)->cloudShadow_0 = cloudShadow_1;
+#line 292
+    (&kernelContext_19)->cloudShadow_0 = cloudShadow_1;
 
-#line 282
-    bool _S194;
+#line 292
+    bool _S326;
 
 
 
     if((push_1->ambient_0.w) < -0.5)
     {
 
-#line 286
-        _S194 = (_S193.world_3.y) < ((&kernelContext_14)->cloudShadow_0->placement_0[int(2)].w);
+#line 296
+        _S326 = (_S325.world_3.y) < ((&kernelContext_19)->cloudShadow_0->placement_0[int(2)].w);
 
-#line 286
+)cy_msl",
+    R"cy_msl(#line 296
     }
     else
     {
 
-#line 286
-        _S194 = false;
+#line 296
+        _S326 = false;
 
-#line 286
+#line 296
     }
 
-#line 286
-    if(_S194)
+#line 296
+    if(_S326)
     {
 
-#line 287
+#line 297
         discard_fragment();
 
-#line 286
+#line 296
     }
 
+#line 296
+    float3 normal_2;
 
-    if(((&kernelContext_14)->push_0->eye_0.w) > 0.5)
+
+    if(((&kernelContext_19)->push_0->eye_0.w) > 1.5)
     {
 
-#line 289
-        float3 _S195 = viewMedium_0(_S193.color_0, _S193.world_3, true, &kernelContext_14);
+#line 299
+        float3 _S327 = cyMarchCloudBrickWithBudget_0(normalize(_S325.world_3 - (&kernelContext_19)->push_0->eye_0.xyz), _S325.color_0, normalize(- (&kernelContext_19)->push_0->light_0.xyz), (&kernelContext_19)->push_0->sun_0.xyz, push_1->ambient_0.xyz, uint((&kernelContext_19)->push_0->light_0.w), (&kernelContext_19)->push_0->eye_0.xz, uint((&kernelContext_19)->push_0->sun_0.w), &kernelContext_19);
 
-#line 289
-        pixelOutput_0 _S196 = { float4(tonemap_0(_S195), 1.0) };
+#line 308
+        if((push_1->ambient_0.w) > 0.5)
+        {
 
-#line 294
-        return _S196;
+#line 308
+            normal_2 = _S327;
+
+#line 308
+        }
+        else
+        {
+
+#line 308
+            normal_2 = tonemap_0(_S327);
+
+#line 308
+        }
+
+#line 308
+        pixelOutput_0 _S328 = { float4(normal_2, 1.0) };
+
+#line 308
+        return _S328;
+    }
+    if(((&kernelContext_19)->push_0->eye_0.w) > 0.5)
+    {
+
+#line 310
+        float3 _S329 = viewMedium_0(_S325.color_0, _S325.world_3, true, &kernelContext_19);
+
+#line 310
+        pixelOutput_0 _S330 = { float4(tonemap_0(_S329), 1.0) };
+
+#line 315
+        return _S330;
     }
 
-#line 300
-    float3 normal_2 = normalize(_S193.normal_1);
-    float3 toEye_0 = normalize((&kernelContext_14)->push_0->eye_0.xyz - _S193.world_3);
-
-#line 301
-    float3 normal_3;
-    if((dot(normal_2, toEye_0)) < 0.0)
+#line 321
+    float3 normal_3 = normalize(_S325.normal_1);
+    float3 toEye_0 = normalize((&kernelContext_19)->push_0->eye_0.xyz - _S325.world_3);
+    if((dot(normal_3, toEye_0)) < 0.0)
     {
 
-#line 302
-        normal_3 = - normal_2;
+#line 323
+        normal_2 = - normal_3;
 
-#line 302
+#line 323
     }
     else
     {
 
-#line 302
-        normal_3 = normal_2;
+#line 323
+        normal_2 = normal_3;
 
-#line 302
+#line 323
     }
 
-#line 302
+#line 323
     float3 albedo_1;
 
-#line 312
-    if(((&kernelContext_14)->push_0->light_0.w) > 0.5)
+#line 333
+    if(((&kernelContext_19)->push_0->light_0.w) > 0.5)
     {
 
-#line 312
-        float _S197 = wetSand_0(_S193.world_3.xz, &kernelContext_14);
+#line 333
+        float _S331 = wetSand_0(_S325.world_3.xz, &kernelContext_19);
 
-#line 312
-        albedo_1 = _S193.color_0 * mix(float3(1.0) , float3(0.34999999403953552, 0.30000001192092896, 0.23999999463558197), float3(_S197) );
+#line 333
+        albedo_1 = _S325.color_0 * mix(float3(1.0) , float3(0.34999999403953552, 0.30000001192092896, 0.23999999463558197), float3(_S331) );
 
-#line 312
+#line 333
     }
     else
     {
 
-#line 312
-        albedo_1 = _S193.color_0;
+#line 333
+        albedo_1 = _S325.color_0;
 
-#line 312
+#line 333
     }
 
-#line 318
-    if(((&kernelContext_14)->push_0->sun_0.w) <= 0.0)
+#line 339
+    if(((&kernelContext_19)->push_0->sun_0.w) <= 0.0)
     {
 
-#line 318
-        uint _S198 = cyDecalCount_0(&kernelContext_14);
+#line 339
+        uint _S332 = cyDecalCount_0(&kernelContext_19);
 
-#line 318
-        _S194 = _S198 > 0U;
+#line 339
+        _S326 = _S332 > 0U;
 
-#line 318
+#line 339
     }
     else
     {
 
-#line 318
-        _S194 = false;
+#line 339
+        _S326 = false;
 
-#line 318
+#line 339
     }
 
-#line 318
-    if(_S194)
+#line 339
+    if(_S326)
     {
         thread CyDecalReceiver_0 receiver_2;
-        (&receiver_2)->relativePosition_0 = _S193.world_3;
-        (&receiver_2)->geometricNormal_0 = normal_3;
-        (&receiver_2)->eyeDistance_0 = length(_S193.world_3 - (&kernelContext_14)->push_0->eye_0.xyz);
+        (&receiver_2)->relativePosition_0 = _S325.world_3;
+        (&receiver_2)->geometricNormal_0 = normal_2;
+        (&receiver_2)->eyeDistance_0 = length(_S325.world_3 - (&kernelContext_19)->push_0->eye_0.xyz);
         (&receiver_2)->channels_0 = 1U;
         thread CyDecalSurface_0 decalled_0;
         (&decalled_0)->albedo_0 = albedo_1;
         (&decalled_0)->roughness_0 = 1.0;
         (&decalled_0)->metallic_0 = 0.0;
         (&decalled_0)->emission_0 = float3(0.0) ;
-        (&decalled_0)->normal_0 = normal_3;
-        float2 _S199 = clip_0.xy;
+        (&decalled_0)->normal_0 = normal_2;
+        float2 _S333 = clip_0.xy;
 
-#line 331
-        thread CyDecalReceiver_0 _S200 = receiver_2;
+#line 352
+        thread CyDecalReceiver_0 _S334 = receiver_2;
 
-#line 331
-        cyApplyTableDecals_0(&_S200, _S199, &decalled_0, &kernelContext_14);
+#line 352
+        cyApplyTableDecals_0(&_S334, _S333, &decalled_0, &kernelContext_19);
 
-#line 331
-        normal_3 = (&decalled_0)->normal_0;
+#line 352
+        normal_2 = (&decalled_0)->normal_0;
 
-#line 331
+#line 352
         albedo_1 = (&decalled_0)->albedo_0;
 
-#line 318
+#line 339
     }
 
-#line 338
-    float3 _S201 = (&kernelContext_14)->push_0->sun_0.xyz;
+#line 359
+    float3 _S335 = (&kernelContext_19)->push_0->sun_0.xyz;
 
-#line 338
-    float _S202 = sunThroughClouds_0(_S193.world_3, &kernelContext_14);
+#line 359
+    float _S336 = sunThroughClouds_0(_S325.world_3, &kernelContext_19);
 
-#line 338
-    float3 _S203 = _S201 * float3(_S202) ;
+#line 359
+    float3 _S337 = _S335 * float3(_S336) ;
 
-    float3 lit_2 = albedo_1 * (push_1->ambient_0.xyz + _S203 * float3(saturate(dot(normal_3, - (&kernelContext_14)->push_0->light_0.xyz))) );
+    float3 lit_2 = albedo_1 * (push_1->ambient_0.xyz + _S337 * float3(saturate(dot(normal_2, - (&kernelContext_19)->push_0->light_0.xyz))) );
 
-#line 340
+#line 361
     float3 lit_3;
 
-    if(((&kernelContext_14)->push_0->sun_0.w) > 0.0)
+    if(((&kernelContext_19)->push_0->sun_0.w) > 0.0)
     {
 
-#line 342
-        lit_3 = lit_2 + _S203 * float3((pow(saturate(dot(normal_3, normalize(- (&kernelContext_14)->push_0->light_0.xyz + toEye_0))), 120.0) * (&kernelContext_14)->push_0->sun_0.w)) ;
+#line 363
+        lit_3 = lit_2 + _S337 * float3((pow(saturate(dot(normal_2, normalize(- (&kernelContext_19)->push_0->light_0.xyz + toEye_0))), 120.0) * (&kernelContext_19)->push_0->sun_0.w)) ;
 
-#line 342
+#line 363
     }
     else
     {
 
-#line 342
+#line 363
         lit_3 = lit_2;
 
-#line 342
+#line 363
     }
 
-#line 342
-    float3 _S204 = viewMedium_0(lit_3, _S193.world_3, false, &kernelContext_14);
+#line 363
+    float3 _S338 = viewMedium_0(lit_3, _S325.world_3, false, &kernelContext_19);
 
-#line 342
-    pixelOutput_0 _S205 = { float4(tonemap_0(_S204), 1.0) };
+#line 363
+    pixelOutput_0 _S339 = { float4(tonemap_0(_S338), 1.0) };
 
-#line 354
-    return _S205;
+#line 375
+    return _S339;
 }
 
-)cy_msl";
+)cy_msl");
 
 }  // namespace cy::sample::world

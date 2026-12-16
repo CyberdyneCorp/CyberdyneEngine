@@ -73,6 +73,42 @@ function(cy_editor_window_runtime_declare_tests)
         target_include_directories(cy_test_integration_editor_scene_vfx PRIVATE "${tests_dir}/..")
     endif()
 
+    # The cloud preview uses checked-in Metal and SPIR-V and does not require a shader compiler.
+    if((APPLE AND CY_RENDERER_METAL) OR (LINUX AND CY_RENDERER_VULKAN))
+        if(APPLE)
+            set(cloud_test_backend cy::rhi-metal)
+        else()
+            set(cloud_test_backend cy::rhi-vulkan)
+        endif()
+        cy_add_test(
+            NAME editor_volumetric_clouds
+            KIND smoke
+            SOURCES
+                "${tests_dir}/test_editor_clouds.cpp"
+                "${tests_dir}/../authored_components.cpp"
+                "${tests_dir}/../authored_frame.cpp"
+                "${tests_dir}/../gi_runtime.cpp"
+                "${tests_dir}/../overlay.cpp"
+                "${tests_dir}/../material_runtime.cpp"
+                "${tests_dir}/../wind_field_preview.cpp"
+                "${tests_dir}/../world_view.cpp"
+                "${CMAKE_SOURCE_DIR}/tests/render/golden.cpp"
+            DEPENDENCIES
+                cy::rendering-pipeline cy::rendering-sky-gpu cy::rendering-skinning
+                cy::import cy::core-assets cy::graph-material cy::sample-first-light
+                cy::scene-serialization cy::scene cy::editor-backend cy::rendering-material-slang
+                cy::shader cy::rendering-lightmaps cy::rendering-gi-gpu
+                cy::game-backend-illumination cy::gameplay-play cy::weather
+                cy::rhi-null ${cloud_test_backend}
+            DEFINITIONS
+                "CY_TEST_PROJECT=\"${CMAKE_SOURCE_DIR}\""
+                "CY_SHADER_STAGE_PARENT=\"${CMAKE_SOURCE_DIR}/src/rendering\"")
+        target_include_directories(cy_test_smoke_editor_volumetric_clouds PRIVATE
+                                   "${tests_dir}/.." "${CMAKE_SOURCE_DIR}/tests/render")
+        set_tests_properties(smoke.editor_volumetric_clouds PROPERTIES
+            SKIP_REGULAR_EXPRESSION "no requested graphics device on this machine")
+    endif()
+
     # THE AUTHORED FRAME ON LINUX'S DEVICE TOO. Since PR #14 the hosted runtime draws every opened
     # world through `AuthoredFrame`, so the pixel assertions that prove it on Metal are the ones
     # that prove the Linux viewport. Issue #18: nothing ran them on Vulkan.
@@ -90,7 +126,7 @@ function(cy_editor_window_runtime_declare_tests)
                 "${tests_dir}/../wind_field_preview.cpp"
                 "${tests_dir}/../world_view.cpp"
             DEPENDENCIES
-                cy::rendering-pipeline cy::rendering-skinning cy::import cy::core-assets cy::graph-material
+                cy::rendering-pipeline cy::rendering-sky-gpu cy::rendering-skinning cy::import cy::core-assets cy::graph-material
                 cy::sample-first-light cy::scene-serialization cy::scene cy::editor-backend
                 cy::rendering-material-slang cy::shader cy::rendering-lightmaps cy::rendering-gi-gpu
                 cy::game-backend-illumination cy::gameplay-play
@@ -141,7 +177,7 @@ function(cy_editor_window_runtime_declare_tests)
                 "${tests_dir}/../wind_field_preview.cpp"
                 "${tests_dir}/../world_view.cpp"
             DEPENDENCIES
-                cy::rendering-pipeline cy::rendering-skinning cy::import cy::core-assets cy::graph-material
+                cy::rendering-pipeline cy::rendering-sky-gpu cy::rendering-skinning cy::import cy::core-assets cy::graph-material
                 cy::sample-first-light cy::scene-serialization cy::scene cy::editor-backend
                 cy::rendering-material-slang cy::shader cy::shader-slang cy::rendering-lightmaps cy::rendering-gi-gpu
                 cy::game-backend-illumination cy::gameplay-play

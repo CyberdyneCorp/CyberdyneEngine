@@ -109,6 +109,7 @@ struct StageReport {
     u32 validation_errors = 0;
     u32 terrain_dispatches = 0;
     u32 cloud_dispatches = 0;
+    u32 cloud_density_workgroups = 0;
     u32 foam_dispatches = 0;
     u32 sky_triangles = 0;
     u32 terrain_triangles = 0;
@@ -130,6 +131,9 @@ struct StageReport {
     /// The part of `build_ms` spent integrating the atmosphere for this camera: the clear sky the
     /// dome is drawn with and the aerial perspective volume. Zero with aerial perspective off.
     f64 aerial_ms = 0.0;
+    f64 cloud_prepare_ms = 0.0;  ///< Subset of build_ms, not an extra cost.
+    f64 cloud_density_gpu_ms = 0.0;
+    bool cloud_density_timed = false;
     /// THE DEVICE'S OWN TIME, from timestamps the frame's passes write: `gpu_ms` from the first
     /// pass to the read-back, `water_gpu_ms` across the water's refraction and reflection pictures.
     /// `gpu_measured` is false on a device without timestamp queries, where both stay zero — which
@@ -188,6 +192,8 @@ public:
     /// dispatch. Refuses missing vertices and any channel outside the declared tolerance.
     [[nodiscard]] Status verify_terrain_agreement(const World& world, f32& worst_error,
                                                   u32& compared) const noexcept;
+    [[nodiscard]] Status verify_density_agreement(const World& world, const WorldVec3d& eye,
+                                                  f32& worst, u32& nonzero) const noexcept;
     [[nodiscard]] Status verify_cloud_agreement(const World& world, f32& worst_error,
                                                 u32& compared) const noexcept;
     [[nodiscard]] Status verify_foam_output(u32& active_cells) const noexcept;
@@ -242,6 +248,8 @@ public:
     /// Off by default, and off is the frame this program drew before, byte for byte: no pass, and
     /// binding 2 is the atmosphere's table as it was.
     void set_fog(bool on) noexcept { fog_ = on; }
+    /// Smooth the clear-sky dome near the planet limb before GPU cloud composition.
+    void set_filter_horizon(bool on) noexcept { filter_horizon_ = on; }
     /// TEMPORAL UPSCALING, before `open`: the world drawn at `mode`'s render extent with the
     /// temporal framework's jitter, and reconstructed at the output extent by the frame's
     /// `Temporal` stage, `upscale::TemporalUpscalePass`. This program writes no motion vectors, so
@@ -265,6 +273,7 @@ private:
     /// Upload this frame's cloud shadow field and where it sits, or say "off" when the world
     /// produces none.
     [[nodiscard]] Status upload_cloud_shadow(const World& world, const WorldVec3d& eye) noexcept;
+    [[nodiscard]] Status upload_cloud_volume(const World& world, const WorldVec3d& eye) noexcept;
     /// Pack this frame's decal table — the marker and the assembly's lists — into binding 3, or
     /// leave the empty table there when the marker is off.
     [[nodiscard]] Status upload_decals(Span<const u32> words) noexcept;
@@ -281,6 +290,7 @@ private:
     [[nodiscard]] Status declare_water(const World& world, const WorldVec3d& eye,
                                        rendering::RenderGraph& graph, const Mat4& world_to_clip,
                                        Span<const rendering::ResourceId> vertex_inputs,
+                                       rendering::ResourceId cloud_volume,
                                        WaterFrame& out) noexcept;
     /// Build the assembled frame: the assembly, the pipeline layer and the image the resolve
     /// writes. M11.c task 3.1.
@@ -332,6 +342,7 @@ private:
     /// The extent the world is drawn at: `width_` and `height_`, or the upscaler's render extent.
     u32 render_width_ = 0;
     u32 render_height_ = 0;
+    bool filter_horizon_ = false;
     bool upscale_ = false;
     rendering::upscale::UpscaleMode upscale_mode_ = rendering::upscale::UpscaleMode::Quality;
     bool available_ = false;

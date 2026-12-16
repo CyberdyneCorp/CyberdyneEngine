@@ -125,6 +125,15 @@ struct Options {
     /// instead of per fragment through the cloud shadow field. The before half of the committed
     /// before/after pair, and the frame a byte-identity check compares against.
     bool no_cloud_shadows = false;
+    bool reference_clouds = false;
+    bool gpu_clouds = false;
+    bool filter_horizon = false;
+    bool cloud_showcase = false;
+    std::string cloud_quality = "auto";
+    std::string cloud_cover = "auto";
+    std::string cloud_coverage;
+    std::string cloud_ground_shadow = "neutral";
+    std::string cloud_self_shadow = "neutral";
     /// Draw the water through the world's own lit path, as before water shading existed, instead
     /// of through `shaders/water.slang` with its reflection, refraction, foam and caustics. The
     /// before half of the committed before/after pair, and the frame a byte-identity check
@@ -306,6 +315,15 @@ private:
             cursor.number("--budget-ms", out.budget_ms) ||
             cursor.flag("--headless", out.headless) ||
             cursor.flag("--no-cloud-shadows", out.no_cloud_shadows) ||
+            cursor.flag("--reference-clouds", out.reference_clouds) ||
+            cursor.flag("--gpu-clouds", out.gpu_clouds) ||
+            cursor.flag("--filter-horizon", out.filter_horizon) ||
+            cursor.flag("--cloud-showcase", out.cloud_showcase) ||
+            cursor.text("--cloud-quality", out.cloud_quality) ||
+            cursor.text("--cloud-cover", out.cloud_cover) ||
+            cursor.text("--cloud-coverage", out.cloud_coverage) ||
+            cursor.text("--cloud-ground-shadow", out.cloud_ground_shadow) ||
+            cursor.text("--cloud-self-shadow", out.cloud_self_shadow) ||
             cursor.flag("--no-water-shading", out.no_water_shading) ||
             cursor.flag("--water-detail", out.water_detail) ||
             cursor.flag("--water-camera", out.water_camera) ||
@@ -466,7 +484,8 @@ struct GpuCell {
                  "frame,day_fraction,sun_elevation_degrees,precipitation_mm_per_hour,weather_ms,"
                  "water_ms,ocean_ms,sky_ms,terrain_shade_ms,foliage_ms,producers_ms,"
                  "stage_build_ms,stage_submit_ms,frame_ms,field_points,field_throttled,"
-                 "plants_drawn,stars_drawn,triangles,gpu_milliseconds,water_gpu_milliseconds\n");
+                 "plants_drawn,stars_drawn,triangles,gpu_milliseconds,water_gpu_milliseconds,"
+                 "cloud_prepare_milliseconds,cloud_density_gpu_milliseconds\n");
     for (usize frame = 0; frame < costs.size(); ++frame) {
         const FrameCosts& cost = costs[frame];
         const StageReport& drawn = stage[frame];
@@ -474,7 +493,7 @@ struct GpuCell {
         std::fprintf(
             file,
             "%llu,%.6f,%.3f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%llu,%u,%u,%u,"
-            "%u,%s,%s\n",
+            "%u,%s,%s,%.4f,%s\n",
             static_cast<unsigned long long>(frame), static_cast<double>(day[frame]),
             static_cast<double>(sun_elevation[frame]), static_cast<double>(rain[frame]),
             cost.weather_ms, cost.water_ms, cost.ocean_ms, cost.sky_ms, cost.terrain_shade_ms,
@@ -484,7 +503,9 @@ struct GpuCell {
             drawn.sky_triangles + drawn.terrain_triangles + drawn.water_triangles +
                 drawn.foliage_triangles,
             gpu_cell(drawn.gpu_measured, drawn.gpu_ms).text,
-            gpu_cell(drawn.gpu_measured && drawn.water_shaded, drawn.water_gpu_ms).text);
+            gpu_cell(drawn.gpu_measured && drawn.water_shaded, drawn.water_gpu_ms).text,
+            drawn.cloud_prepare_ms,
+            gpu_cell(drawn.cloud_density_timed, drawn.cloud_density_gpu_ms).text);
     }
     (void)std::fclose(file);
     return true;
@@ -901,6 +922,7 @@ struct Band {
     }
     stage.set_wet_sand(options.wet_sand && options.water_shore_fixture &&
                        world.options().shore_surf);
+    stage.set_filter_horizon(options.filter_horizon);
     stage.set_upscale(options.upscaled, options.upscale_mode);
     stage.set_water_detail_stride(options.water_detail_stride);
     if (Status opened = stage.open(options.width, options.height); !opened) {
@@ -962,8 +984,33 @@ struct Band {
         stage.backend_name(), stage.device_name(), options.width, options.height);
     std::printf("  terrain agreement: %u vertices, worst channel error %.8f\n",
                 terrain_values_compared, static_cast<double>(worst_terrain_error));
-    std::printf("  cloud agreement: %u vertices, worst channel error %.8f\n", cloud_values_compared,
-                static_cast<double>(worst_cloud_error));
+    if (options.gpu_clouds) {
+        f32 worst_density_error = 0.0F;
+        u32 occupied_probes = 0;
+        if (Status agreed =
+                stage.verify_density_agreement(world, eye, worst_density_error, occupied_probes);
+            !agreed) {
+            std::fprintf(stderr, "GPU density error %.9f across %u occupied probes\n",
+                         static_cast<double>(worst_density_error), occupied_probes);
+            return agreed;
+        }
+        const auto profile =
+            cy::rendering::sky::cloud_render_profile(world.options().cloud_render_tier);
+        std::printf("  cloud path: shared-field GPU per-pixel march\n");
+        std::printf("  cloud profile: %u voxels, %u view steps\n", profile.voxel_count(),
+                    profile.max_view_steps);
+        std::printf("  cloud density dispatch: %u workgroups\n", warmup.cloud_density_workgroups);
+        std::printf("  cloud look: %s; ground shadow: %s; internal shadow: %s\n",
+                    options.cloud_cover.c_str(),
+                    world.cloud_shadows() ? options.cloud_ground_shadow.c_str() : "off",
+                    options.cloud_self_shadow.c_str());
+        std::printf("  cloud density: GPU compute; CPU-oracle max error %.9f, %u occupied probes\n",
+                    static_cast<double>(worst_density_error), occupied_probes);
+    } else {
+        std::printf("  cloud path: %s; agreement: %u vertices, worst channel error %.8f\n",
+                    options.reference_clouds ? "shared-field CPU reference" : "GPU dome",
+                    cloud_values_compared, static_cast<double>(worst_cloud_error));
+    }
     std::printf("  foam output: %u active cells after warmup\n", active_foam_cells);
     return ok();
 }
@@ -1029,6 +1076,9 @@ void set_take_clock(const Options& options, WorldOptions& world_options) noexcep
 }
 
 [[nodiscard]] const char* take_clock_name(const WorldOptions& world_options) noexcept {
+    if (world_options.cloud_showcase) {
+        return "real-time cumulus camera move";
+    }
     return world_options.daylight_take_seconds > 0.0F ? "real-time daylight" : "one simulated day";
 }
 
@@ -1104,6 +1154,93 @@ int main(int argc, char** argv) {
         return 2;
     }
 
+    using cy::rendering::sky::CloudRenderTier;
+    CloudRenderTier cloud_tier =
+        options.cloud_showcase ? CloudRenderTier::Cinematic : CloudRenderTier::Balanced;
+    if (options.cloud_quality != "auto") {
+        if (!options.gpu_clouds) {
+            std::fprintf(stderr, "--cloud-quality needs --gpu-clouds\n");
+            return 2;
+        }
+        if (options.cloud_quality == "performance") {
+            cloud_tier = CloudRenderTier::Performance;
+        } else if (options.cloud_quality == "balanced") {
+            cloud_tier = CloudRenderTier::Balanced;
+        } else if (options.cloud_quality == "cinematic") {
+            cloud_tier = CloudRenderTier::Cinematic;
+        } else {
+            std::fprintf(stderr, "--cloud-quality must be performance, balanced or cinematic\n");
+            return 2;
+        }
+    }
+    using cy::rendering::sky::CloudCoverPreset;
+    using cy::rendering::sky::CloudGroundShadowStyle;
+    const bool authored_cloud = options.cloud_cover != "auto" || !options.cloud_coverage.empty();
+    CloudCoverPreset cover = CloudCoverPreset::Broken;
+    if (options.cloud_cover == "clear") {
+        cover = CloudCoverPreset::Clear;
+    } else if (options.cloud_cover == "few") {
+        cover = CloudCoverPreset::Few;
+    } else if (options.cloud_cover == "overcast") {
+        cover = CloudCoverPreset::Overcast;
+    } else if (options.cloud_cover != "auto" && options.cloud_cover != "broken") {
+        std::fprintf(stderr, "--cloud-cover must be clear, few, broken or overcast\n");
+        return 2;
+    }
+    f32 coverage = -1.0F;
+    if (!options.cloud_coverage.empty() &&
+        (!read_f32(options.cloud_coverage.c_str(), coverage) || !std::isfinite(coverage) ||
+         coverage < 0.0F || coverage > 1.0F ||
+         (cover == CloudCoverPreset::Clear && coverage != 0.0F))) {
+        std::fprintf(stderr, "--cloud-coverage must be between 0 and 1 (clear only accepts 0)\n");
+        return 2;
+    }
+    const bool ground_off = options.cloud_ground_shadow == "off";
+    CloudGroundShadowStyle ground_style = CloudGroundShadowStyle::Neutral;
+    if (options.cloud_ground_shadow == "soft") {
+        ground_style = CloudGroundShadowStyle::Soft;
+    } else if (options.cloud_ground_shadow == "defined") {
+        ground_style = CloudGroundShadowStyle::Defined;
+    } else if (!ground_off && options.cloud_ground_shadow != "neutral") {
+        std::fprintf(stderr, "--cloud-ground-shadow must be off, neutral, soft or defined\n");
+        return 2;
+    }
+    u32 self_shadow = 0;
+    if (options.cloud_self_shadow == "soft") {
+        self_shadow = 1;
+    } else if (options.cloud_self_shadow == "defined") {
+        self_shadow = 2;
+    } else if (options.cloud_self_shadow != "neutral") {
+        std::fprintf(stderr, "--cloud-self-shadow must be neutral, soft or defined\n");
+        return 2;
+    }
+    if ((authored_cloud || self_shadow != 0U) && !options.gpu_clouds) {
+        std::fprintf(stderr, "authored cloud cover and self-shadow styles need --gpu-clouds\n");
+        return 2;
+    }
+    if (options.filter_horizon && !options.gpu_clouds) {
+        std::fprintf(stderr, "--filter-horizon needs --gpu-clouds\n");
+        return 2;
+    }
+    if (options.cloud_showcase && !options.gpu_clouds) {
+        std::fprintf(stderr, "--cloud-showcase needs --gpu-clouds\n");
+        return 2;
+    }
+    if (options.gpu_clouds &&
+        (options.reference_clouds || options.headless || options.frames.empty() ||
+         options.budget_ms > 0.0F || options.no_aerial_perspective)) {
+        std::fprintf(stderr,
+                     "--gpu-clouds needs --frames and aerial perspective, without "
+                     "--reference-clouds, --headless or --budget-ms\n");
+        return 2;
+    }
+    if (options.reference_clouds &&
+        (options.headless || options.frames.empty() || options.budget_ms > 0.0F)) {
+        std::fprintf(stderr,
+                     "--reference-clouds needs --frames, without --headless or --budget-ms\n");
+        return 2;
+    }
+
     // THE HOST IS JUDGED BEFORE ANY WORK, NOT JUST BEFORE THE TAKE. The check spends at least a
     // second watching an idle process; placed between the stage opening and the take, that idle
     // second let the worker threads park and the caches go cold, and frame 0 cost 19-22 ms where a
@@ -1125,7 +1262,28 @@ int main(int argc, char** argv) {
     set_take_clock(options, world_options);
     world_options.take_fps = static_cast<f32>(options.fps);
     // Presentation, not simulation: a headless run draws nothing that could be shadowed.
-    world_options.cloud_shadows = !options.no_cloud_shadows && !options.headless;
+    const bool clear = authored_cloud && (cover == CloudCoverPreset::Clear || coverage == 0.0F);
+    world_options.cloud_shadows =
+        !options.no_cloud_shadows && !options.headless && !ground_off && !clear;
+    world_options.cloud_shadow_quality.style = ground_style;
+    if (ground_style == CloudGroundShadowStyle::Soft) {
+        world_options.cloud_shadow_quality.regional_cell_metres = 384.0F;
+        world_options.cloud_shadow_quality.steps = 6;
+    } else if (ground_style == CloudGroundShadowStyle::Defined) {
+        world_options.cloud_shadow_quality.regional_cell_metres = 128.0F;
+        world_options.cloud_shadow_quality.steps = 10;
+    }
+    world_options.reference_clouds = options.reference_clouds;
+    world_options.gpu_clouds = options.gpu_clouds;
+    world_options.cloud_showcase = options.cloud_showcase;
+    world_options.authored_cloud_cover = authored_cloud;
+    world_options.cloud_cover = cover;
+    world_options.cloud_coverage_override = coverage;
+    world_options.cloud_self_shadow = self_shadow;
+    world_options.cloud_render_tier = cloud_tier;
+    if (options.cloud_showcase) {
+        world_options.day_start = 0.39F;
+    }
     world_options.aerial_perspective = !options.no_aerial_perspective;
 
     World world(allocator, world_options);
@@ -1188,6 +1346,9 @@ int main(int argc, char** argv) {
             // which nothing was drawn, which is the same shape as a suite that skips and is read as
             // a pass. The headless claim is the one every machine can judge and it is a separate
             // criterion.
+            if (options.reference_clouds || options.gpu_clouds) {
+                return 3;  // A reference capture without a device was not evaluated.
+            }
             if (options.budget_ms > 0.0F) {
                 std::fprintf(stderr,
                              "--budget-ms was given without --headless, so this run was to be "

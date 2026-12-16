@@ -158,6 +158,18 @@ struct ShadowCentroid {
 
 }  // namespace
 
+CY_TEST_CASE("shadow style preserves full sun and adjusts partial occlusion") {
+    using cy::rendering::sky::CloudGroundShadowStyle;
+    using cy::rendering::sky::shape_cloud_ground_shadow;
+    const auto soft = CloudGroundShadowStyle::Soft;
+    const auto defined = CloudGroundShadowStyle::Defined;
+    CY_CHECK_EQ(shape_cloud_ground_shadow(1.0F, soft), 1.0F);
+    CY_CHECK_EQ(shape_cloud_ground_shadow(1.0F, defined), 1.0F);
+    CY_CHECK(shape_cloud_ground_shadow(0.25F, soft) > 0.25F);
+    CY_CHECK(shape_cloud_ground_shadow(0.25F, defined) < 0.25F);
+    CY_CHECK_EQ(shape_cloud_ground_shadow(0.25F, CloudGroundShadowStyle::Neutral), 0.25F);
+}
+
 CY_TEST_CASE("cloud shadows: the field is claimed, and a second producer is refused naming both") {
     cy::environment::FieldRegistry registry(allocator());
     CloudShadowField sky;
