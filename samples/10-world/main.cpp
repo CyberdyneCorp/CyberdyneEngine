@@ -71,6 +71,7 @@ struct Options {
     std::string ocean_world;
     bool water_detail = false;
     bool water_camera = false;
+    bool no_water_trails = false;
     std::string still;
     std::string budget;
     /// Where the committed grade lives. M11.c task 3.3: a path rather than a constant, so a person
@@ -279,6 +280,7 @@ private:
             cursor.flag("--no-water-shading", out.no_water_shading) ||
             cursor.flag("--water-detail", out.water_detail) ||
             cursor.flag("--water-camera", out.water_camera) ||
+            cursor.flag("--no-water-trails", out.no_water_trails) ||
             cursor.text("--ocean-world", out.ocean_world) ||
             cursor.flag("--ground-marker", out.ground_marker) ||
             cursor.flag("--no-aerial-perspective", out.no_aerial_perspective) ||
@@ -829,8 +831,8 @@ struct Band {
     }
     stage.set_water_shading(!options.no_water_shading);
     const auto& authored_ocean = world.options().authored_ocean;
-    stage.set_water_detail(authored_ocean ? authored_ocean->visual_ripples
-                                          : (options.water_detail ? 0.65F : 0.0F));
+    const f32 default_water_detail = options.water_detail ? 0.65F : 0.0F;
+    stage.set_water_detail(authored_ocean ? authored_ocean->visual_ripples : default_water_detail);
     stage.set_ground_marker(options.ground_marker);
     stage.set_fog(options.fog);
     // The plant proxies are written on the world's workers; the streams hold the same bits
@@ -941,7 +943,7 @@ int main(int argc, char** argv) {
     if (!options.ocean_world.empty()) {
         std::ifstream file(options.ocean_world, std::ios::binary | std::ios::ate);
         const auto size = file.tellg();
-        if (!file || size < 0 || size > 16 * 1024 * 1024) {
+        if (!file || size < 0 || size > std::streamoff{16} * 1024 * 1024) {
             std::fprintf(stderr, "--ocean-world: cannot open world or it exceeds 16 MiB\n");
             return 1;
         }
@@ -971,6 +973,7 @@ int main(int argc, char** argv) {
         world_options.authored_ocean ? (world_options.authored_ocean->visual_ripples > 0.0F)
                                      : options.water_detail;
     world_options.low_water_camera = options.water_camera;
+    world_options.persistent_ocean_foam = !options.no_water_trails;
     world_options.seed = options.seed;
     world_options.region_edge = static_cast<i32>(options.regions);
     world_options.foliage_edge = static_cast<i32>(options.regions);

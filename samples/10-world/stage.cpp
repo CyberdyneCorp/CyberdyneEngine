@@ -1950,7 +1950,8 @@ Status Stage::build_dynamic(const World& world, const WorldVec3d& eye, StageRepo
     // what makes deep water darken AND shift hue with nothing authored. The column is the same for
     // every vertex, so it is evaluated once per frame rather than once per vertex.
     const bool crest_foam = water_shading_ && water_detail_ > 0.0F;
-    // The water shader decodes red in [0.02, 0.85] as breaker coverage, not an optical color.
+    // Red is the current breaker. In opt-in mode green carries the world-space foam history,
+    // sampled at the displaced position, not the rest lattice or a screen-space lookup.
     const Vec3 deep = crest_foam
                           ? Vec3{0.02F, 0.05F, 0.07F}
                           : water::water_column_colour(optics, 14.0F, Vec3{0.02F, 0.05F, 0.07F});
@@ -1967,10 +1968,16 @@ Status Stage::build_dynamic(const World& world, const WorldVec3d& eye, StageRepo
         // Gerstner map rather than from a threshold on height.
         const f32 foam = breaking.empty() ? 0.0F : breaking[index];
         const f32 white = clamp01(foam);
-        if (Status pushed = dynamic_colours_.push_back(Vec3{deep.x + ((0.85F - deep.x) * white),
-                                                            deep.y + ((0.88F - deep.y) * white),
-                                                            deep.z + ((0.92F - deep.z) * white)});
-            !pushed) {
+        Vec3 colour{deep.x + ((0.85F - deep.x) * white), deep.y + ((0.88F - deep.y) * white),
+                    deep.z + ((0.92F - deep.z) * white)};
+        if (crest_foam) {
+            const auto& origin = ocean.origin();
+            const Vec3 p = positions[index];
+            colour.y = world.ocean_foam_at({origin.x + static_cast<f64>(p.x),
+                                            origin.y + static_cast<f64>(p.y),
+                                            origin.z + static_cast<f64>(p.z)});
+        }
+        if (Status pushed = dynamic_colours_.push_back(colour); !pushed) {
             return pushed;
         }
     }
@@ -2153,6 +2160,10 @@ Status Stage::declare_water(const World& world, cy::rendering::RenderGraph& grap
         model != nullptr ? select_caustic_trains(*model, Span<water::WaveTrain>(trains)) : 0;
     WaterLook look;
     look.detail = water_detail_;
+    const auto& authored = world.options().authored_ocean;
+    const f32 wind = authored && !authored->weather_driven ? authored->params.wind_speed_mps
+                                                           : world.state().wind_speed_mps;
+    look.reflection_roughness = 0.21F + (0.23F * smoothstep(3.0F, 18.0F, wind));
     Expected<WaterParams, Error> params = build_water_params(
         water::clear_sea_optics(), look, view, Span<const water::WaveTrain>(trains, train_count));
     if (!params) {

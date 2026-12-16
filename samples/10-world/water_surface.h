@@ -91,6 +91,8 @@ struct WaterLook {
     /// Filtered ripples, softer reflections and a broader sun lobe. Range [0, 1]; zero keeps the
     /// old look.
     f32 detail = 0.0F;
+    /// Artistic spread of the unresolved microfacet lobe for the opt-in planar reflection.
+    f32 reflection_roughness = 0.28F;
 };
 
 /// What the frame is, for the water: its matrix, its size, the water's level and the clock.

@@ -1129,20 +1129,12 @@ Status World::configure_water(BuildReport& report) noexcept {
 
     water_.set_bed_source(&World::bed_at, this);
 
-    // FOAM IS PERSISTENT STATE, so its grid has to exist before the first tick advects it. 256
-    // cells of two metres covers a five-hundred-metre square around the camera, which is what the
-    // shoreline this camera looks at actually spans — `water` scopes foam to regions near a
-    // streaming source and `FoamField` centres on one focus, and src/water/'s README records that
-    // one focus is a limit rather than a design for a world with two distant players.
-    // 128 cells of four metres is a five-hundred-metre square around the camera. The resolution is
-    // the one lever that matters here and it is quadratic: the advection and decay pass touches
-    // every cell every tick, and at 256 cells it was measured at 47 ms a frame — the single largest
-    // producer cost in the whole world, for a quantity visible on a few hundred metres of shore.
-    // The figure `just capture-world` writes is where that was read off.
+    // A bounded visual history. Detail reserves a 256 m square near the camera at 2 m per cell;
+    // the existing legacy configuration is retained. Uniform drift uses one offset per grid.
     water::FoamParams foam;
     foam.resolution = 128;
-    foam.cell_metres = 4.0F;
-    foam.lifetime_seconds = 9.0F;
+    foam.cell_metres = options_.detailed_water_geometry ? 2.0F : 4.0F;
+    foam.lifetime_seconds = options_.detailed_water_geometry ? 2.8F : 9.0F;
     if (Status configured = water_.foam().configure(foam); !configured) {
         return configured;
     }
@@ -1181,6 +1173,55 @@ Status World::configure_water(BuildReport& report) noexcept {
     }
     report.fields_claimed += 4;
     return publish_shoreline();
+}
+
+Status World::update_ocean_foam(Vec3 wind) noexcept {
+    auto& field = water_.foam();
+    if (Status moved = field.recentre(camera_focus_); !moved) {
+        return moved;
+    }
+    if (options_.authored_ocean && !options_.authored_ocean->weather_driven) {
+        const f32 radians =
+            ocean_params_.wind_direction_degrees * (std::numbers::pi_v<f32> / 180.0F);
+        wind.x = std::cos(radians) * ocean_params_.wind_speed_mps;
+        wind.z = std::sin(radians) * ocean_params_.wind_speed_mps;
+    }
+    // Foam uses presentation time: a capture traverses a simulated day in seconds, but an
+    // individual trail shouldn't age by hours between adjacent rendered frames.
+    const f32 dt = 1.0F / std::max(1.0F, options_.take_fps);
+    constexpr f32 kSurfaceDrift = 0.12F;
+    const Vec3 drift{wind.x * kSurfaceDrift, 0.0F, wind.z * kSurfaceDrift};
+    if (Status advected = field.advect_uniform(dt, drift); !advected) {
+        return advected;
+    }
+    const auto& origin = ocean_.origin();
+    const auto positions = ocean_.positions();
+    const auto breaking = ocean_.breaking();
+    for (usize i = 0; i < positions.size(); ++i) {
+        // Begin where the spectral horizontal map compresses and reserve full coverage for
+        // sharper crests. The renderer still breaks up the seeded mask rather than painting it.
+        const f32 intensity = clamp01((breaking[i] - 0.025F) / 0.15F);
+        if (intensity > 0.0F) {
+            const Vec3 p = positions[i];
+            const WorldVec3d source{origin.x + static_cast<f64>(p.x),
+                                    origin.y + static_cast<f64>(p.y),
+                                    origin.z + static_cast<f64>(p.z)};
+            field.seed_coverage(source, intensity);
+        }
+    }
+    return ok();
+}
+
+f32 World::ocean_foam_at(const WorldVec3d& at) const noexcept {
+    if (!options_.persistent_ocean_foam) {
+        return 0.0F;
+    }
+    const auto& field = water_.foam();
+    const auto& centre = field.centre();
+    const f64 distance = std::max(std::abs(at.x - centre.x), std::abs(at.z - centre.z));
+    // Fade toward the square footprint's outside cells so there is no hard line on the sea.
+    const f32 fade = clamp01(static_cast<f32>((124.0 - distance) / 20.0));
+    return fade > 0.0F ? field.sample(at) * fade : 0.0F;
 }
 
 Status World::publish_shoreline() noexcept {
@@ -1542,9 +1583,8 @@ Status World::advance(FrameCosts& costs) noexcept {
             return driven;
         }
     }
-    // The persistent foam cache is visual frame data and is evolved by the world stage's device
-    // pass. The authoritative water clock remains on the processor because queries, saves and
-    // replay all consume it.
+    // Keep the authoritative clock separate: queries, saves and replay consume it, but the
+    // optional crest foam uses presentation time and is not part of persistent world state.
     water_.set_time(water_.time() + step);
     const water::DisplacementModel* model = water_.model_of(sea_);
     if (model == nullptr) {
@@ -1556,6 +1596,11 @@ Status World::advance(FrameCosts& costs) noexcept {
             ocean_.build(*model, camera_focus_, water_.time(), jobs_started_ ? &jobs_ : nullptr);
         !rebuilt) {
         return rebuilt;
+    }
+    if (options_.detailed_water_geometry && options_.persistent_ocean_foam) {
+        if (Status foam = update_ocean_foam(sample.wind.authoritative()); !foam) {
+            return foam;
+        }
     }
     costs.ocean_ms = now_millis() - mark;
 
@@ -2035,10 +2080,10 @@ void World::camera_at(u64 frame, u64 frames, WorldVec3d& eye, WorldVec3d& target
     if (options_.low_water_camera) {
         const f64 x = std::cos(angle);
         const f64 z = std::sin(angle);
-        eye = WorldVec3d{middle.x + x * extent * 0.77, options_.sea_level + 6.0,
-                         middle.z + z * extent * 0.77};
-        target = WorldVec3d{middle.x + x * extent * 0.31, options_.sea_level + 2.0,
-                            middle.z + z * extent * 0.31};
+        eye = WorldVec3d{middle.x + (x * extent * 0.77), options_.sea_level + 6.0,
+                         middle.z + (z * extent * 0.77)};
+        target = WorldVec3d{middle.x + (x * extent * 0.31), options_.sea_level + 2.0,
+                            middle.z + (z * extent * 0.31)};
     }
 }
 

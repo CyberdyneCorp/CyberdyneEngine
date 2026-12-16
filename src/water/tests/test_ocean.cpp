@@ -382,11 +382,15 @@ type 1 runtime "Ocean"
     CY_REQUIRE(read_world(prefix + actor, "ocean.cyworld", authored).has_value());
     const auto read = cy::water::read_ocean_authoring(authored);
     CY_REQUIRE(read.has_value());
-    CY_REQUIRE(read->has_value());
-    CY_CHECK_NEAR((*read)->params.sea_level, 2.5, 1e-6);
-    CY_CHECK_NEAR((*read)->params.wind_speed_mps, 14.0F, 1e-6F);
-    CY_CHECK_NEAR((*read)->visual_ripples, 0.8F, 1e-6F);
-    CY_CHECK(cy::water::build_ocean_model((*read)->params, 42).has_value());
+    const auto& ocean = *read;
+    if (!ocean) {
+        CY_CHECK(ocean.has_value());
+        return;
+    }
+    CY_CHECK_NEAR(ocean->params.sea_level, 2.5, 1e-6);
+    CY_CHECK_NEAR(ocean->params.wind_speed_mps, 14.0F, 1e-6F);
+    CY_CHECK_NEAR(ocean->visual_ripples, 0.8F, 1e-6F);
+    CY_CHECK(cy::water::build_ocean_model(ocean->params, 42).has_value());
     World duplicate(alloc);
     CY_REQUIRE(read_world(prefix + actor + "node 1 - \"test\" \"Ocean\"\n  component 1\n",
                           "ocean.cyworld", duplicate)

@@ -80,11 +80,19 @@ public:
     /// far end of a river is not an error, it is simply not near the focus.
     [[nodiscard]] Status deposit(const FoamDeposit& source, f32 seconds) noexcept;
 
+    /// Set a cell's minimum coverage from a breaker. Multiple mesh vertices in one cell reduce
+    /// to the maximum, so denser geometry or shared ring edges cannot amplify the injection.
+    void seed_coverage(const world::WorldVec3d& position, f32 coverage) noexcept;
+
     /// Advect by a velocity field and decay. `velocity_at` is the water's velocity at a position —
     /// the wave orbital velocity offshore and the river's flow in a channel — supplied as a
     /// callback so this module needs no reference to the system that answers it.
     using VelocitySource = Vec3 (*)(void* user, const world::WorldVec3d& at) noexcept;
     [[nodiscard]] Status advect(f32 seconds, VelocitySource velocity_at, void* user) noexcept;
+
+    /// Same backtrace and decay for a spatially uniform horizontal drift, amortising the
+    /// fractional offset over the whole grid. Velocity is in metres per second.
+    [[nodiscard]] Status advect_uniform(f32 seconds, Vec3 velocity) noexcept;
 
     /// Coverage in [0, 1] at a position, bilinear. Zero outside the grid.
     [[nodiscard]] f32 sample(const world::WorldVec3d& at) const noexcept;

@@ -93,6 +93,7 @@ struct WorldOptions {
     f64 sea_level = 0.0;
     std::optional<water::OceanAuthoring> authored_ocean;
     bool detailed_water_geometry = false;
+    bool persistent_ocean_foam = true;
     bool low_water_camera = false;
     /// Seconds of wall time one simulated day takes. The whole cycle is filmed, so this is the
     /// take's own length.
@@ -435,6 +436,8 @@ public:
     [[nodiscard]] Span<const u32> sky_indices() const noexcept { return sky_indices_.span(); }
     [[nodiscard]] Span<const StarDraw> stars() const noexcept { return star_draws_.span(); }
     [[nodiscard]] const water::OceanSurface& ocean() const noexcept { return ocean_; }
+    /// Persistent visual foam sampled at a displaced world-space surface point.
+    [[nodiscard]] f32 ocean_foam_at(const WorldVec3d& at) const noexcept;
     /// The sea's displacement model and the water's clock: what the ocean patch was built from this
     /// frame, and what the water shading derives its caustics from. Null before `build()`.
     [[nodiscard]] const water::DisplacementModel* ocean_model() const noexcept;
@@ -487,6 +490,7 @@ private:
     [[nodiscard]] Status derive_coarse_levels(i32 tiles_per_side, BuildReport& report) noexcept;
     [[nodiscard]] Status declare_fields(BuildReport& report) noexcept;
     [[nodiscard]] Status configure_water(BuildReport& report) noexcept;
+    [[nodiscard]] Status update_ocean_foam(Vec3 wind) noexcept;
     [[nodiscard]] Status configure_weather(BuildReport& report) noexcept;
     [[nodiscard]] Status place_foliage(BuildReport& report) noexcept;
     [[nodiscard]] Status configure_sky(BuildReport& report) noexcept;

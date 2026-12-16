@@ -71,6 +71,49 @@ CY_TEST_CASE("a wake persists behind a boat, drifts with the flow and decays") {
     CY_CHECK_LT(field.total_coverage(), after_deposit * 0.01F);
 }
 
+CY_TEST_CASE("crest foam seeds are idempotent and the released pulse drifts across frame rates") {
+    FoamField thirty(test::allocator());
+    FoamField sixty(test::allocator());
+    FoamParams params;
+    params.resolution = 12;
+    params.cell_metres = 1.0F;
+    params.lifetime_seconds = 1.0F;
+    constexpr cy::world::WorldVec3d kCrest{0.5, 0.0, 0.5};
+    constexpr cy::world::WorldVec3d kDownstream{2.5, 0.0, 0.5};
+    constexpr cy::Vec3 kDrift{2.0F, 0.0F, 0.0F};
+    for (auto* field : {&thirty, &sixty}) {
+        CY_REQUIRE(field->configure(params).has_value());
+        for (cy::i32 z = -1; z <= 1; ++z) {
+            for (cy::i32 x = -1; x <= 1; ++x) {
+                field->seed_coverage(
+                    {kCrest.x + static_cast<cy::f64>(x), 0.0, kCrest.z + static_cast<cy::f64>(z)},
+                    0.8F);
+            }
+        }
+        field->seed_coverage(kCrest, 0.8F);
+        field->seed_coverage(kCrest, 0.25F);
+        field->seed_coverage({1'000'000.0, 0.0, 0.0}, 1.0F);
+        CY_CHECK_NEAR(field->sample(kCrest), 0.8F, 1e-6F);
+        CY_CHECK_NEAR(field->total_coverage(), 7.2F, 1e-5F);
+    }
+    // Stop emitting: transport the same pulse for the same elapsed real time.
+    for (cy::u32 i = 0; i < 60; ++i) {
+        CY_REQUIRE(sixty.advect_uniform(1.0F / 60.0F, kDrift).has_value());
+        if ((i % 2U) == 0U) {
+            CY_REQUIRE(thirty.advect_uniform(1.0F / 30.0F, kDrift).has_value());
+        }
+    }
+    const cy::f32 downstream = sixty.sample(kDownstream);
+    CY_CHECK_GT(downstream, sixty.sample(kCrest));
+    CY_CHECK_GT(downstream, 0.1F);
+    CY_CHECK_NEAR(thirty.sample(kDownstream), downstream, 0.012F);
+    CY_CHECK_NEAR(sixty.total_coverage(), 7.2F * 0.367879F, 0.11F);
+    CY_REQUIRE(sixty.recentre({2.0, 0.0, -2.0}).has_value());
+    CY_CHECK_NEAR(sixty.sample(kDownstream), downstream, 1e-6F);
+    CY_REQUIRE(sixty.advect_uniform(0.25F, {100.0F, 0.0F, 0.0F}).has_value());
+    CY_CHECK_NEAR(sixty.total_coverage(), 0.0F, 1e-6F);
+}
+
 CY_TEST_CASE("the foam field is bounded in memory whatever happens in it") {
     FoamField field(test::allocator());
     FoamParams params;

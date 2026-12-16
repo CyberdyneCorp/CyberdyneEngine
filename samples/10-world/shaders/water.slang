@@ -138,7 +138,7 @@ struct WaterParams
     /// x: the water's mean level, world-relative metres. y: seconds, for the foam's breakup.
     /// z: caustic strength, zero for none. w: 1 - 1/n, how much a refracted ray bends per unit slope.
     float4 surface;
-    /// x: wave trains in use. y: max caustic focus. z: opt-in detail in [0, 1]. w: reserved.
+    /// x: wave trains. y: max caustic focus. z: opt-in detail. w: planar reflection roughness.
     float4 caustic;
     /// Per train: xy its direction of travel, z its wavenumber, w its amplitude.
     float4 trains[kCausticTrains];
@@ -329,8 +329,10 @@ float3 microWaterNormal(WaterParams params, float3 normal, float2 worldXZ)
 /// Evaluate a bounded reflection footprint instead of an integer point sample. At radius one
 /// this is bilinear; at grazing angles the wider tent softens the reflected scene without blurring
 /// the refraction or altering Fresnel. The outer tap goes to zero when the grid centre changes,
-/// so the blur does not step by a pixel as the surface moves. Nine loads at most, only in detail.
-float3 filteredWaterReflection(WaterParams params, float2 projected, float grazing)
+/// so small camera movements don't snap the base reflection to the grid. A second symmetric
+/// footprint approximates the unresolved rough lobe, with a wider spread at grazing angles.
+float3 filteredWaterReflection(WaterParams params, float2 projected, float grazing,
+                               float roughness)
 {
     let centre = clamp(projected, float2(0.0), params.viewport.xy - 1.0);
     let base = int2(floor(centre + 0.5));
@@ -350,7 +352,25 @@ float3 filteredWaterReflection(WaterParams params, float2 projected, float grazi
             total += w;
         }
     }
-    return radiance / max(total, 1e-4);
+    let nearRadiance = radiance / max(total, 1e-4);
+
+    // Fixed symmetric offsets avoid screen-space noise or per-frame shimmer. Mix in linear
+    // radiance and keep the primary footprint for resolved streaks and the bright horizon.
+    let spread = (3.0 + 39.0 * roughness) * (0.35 + 0.65 * grazing);
+    let radius = spread * (params.viewport.y / 720.0) * float2(1.08, 0.70);
+    const float2 taps[4] = {float2(0.20, 0.92), float2(-0.80, 0.55),
+                            float2(0.98, 0.15), float2(0.62, -0.70)};
+    float3 farRadiance = 0.0;
+    for (uint i = 0u; i < 4u; ++i)
+    {
+        let d = taps[i] * radius;
+        let a = clampPixel(params, int2(round(centre + d)));
+        let b = clampPixel(params, int2(round(centre - d)));
+        farRadiance += untonemap(water.reflection.Load(int3(a, 0)).rgb);
+        farRadiance += untonemap(water.reflection.Load(int3(b, 0)).rgb);
+    }
+    let blend = params.caustic.z * smoothstep(0.05, 0.43, roughness) * (0.52 + 0.43 * grazing);
+    return lerp(nearRadiance, farRadiance * 0.125, blend);
 }
 
 /// Peak-normalized GGX-shaped highlight. A bounded lobe is used here because the legacy sun
@@ -452,7 +472,7 @@ float4 shadeWater<let kAir : bool, let kDetail : bool>(VertexOutput input,
         let grazing = 1.0 - saturate(dot(normal, toEye));
         let rippleOffset = (opticalNormal.xz - normal.xz) * 0.46;
         let projected = float2(pixel) + (normal.xz + rippleOffset) * params.viewport.w;
-        reflected = filteredWaterReflection(params, projected, grazing);
+        reflected = filteredWaterReflection(params, projected, grazing, params.caustic.w);
     }
     else
     {
@@ -460,7 +480,15 @@ float4 shadeWater<let kAir : bool, let kDetail : bool>(VertexOutput input,
         reflected = untonemap(water.reflection.Load(int3(reflectedPixel, 0)).rgb);
     }
     let f0 = params.inScatter.w;
-    let fresnel = f0 + (1.0 - f0) * pow(1.0 - saturate(dot(opticalNormal, toEye)), 5.0);
+    let edge = 1.0 - saturate(dot(opticalNormal, toEye));
+    float sheen = pow(edge, 5.0);
+    if (kDetail)
+    {
+        // A planar image treats every microfacet as visible at grazing incidence. Approximate
+        // the reduction in coherent sheen on rough water without removing the Fresnel edge.
+        sheen /= 1.0 + 2.6 * params.caustic.z * params.caustic.w * edge * edge;
+    }
+    let fresnel = f0 + (1.0 - f0) * sheen;
     float3 lit = lerp(refracted, reflected, fresnel);
 
     // world.slang's glitter lobe, unchanged, so the sun's path on the sea is the one it always was.
@@ -490,12 +518,27 @@ float4 shadeWater<let kAir : bool, let kDetail : bool>(VertexOutput input,
                 foamBreakup(input.world.xz, params.surface.y);
     }
     float open = saturate((input.color.r - 0.02) / 0.83);
+    float trailCoverage = 0.0;
     if (kDetail)
     {
         // Use the actual wave-breaking mask: the noise only tears up sheets,
         // it must never create white caps in unbroken water.
         let breakup = foamBreakup(input.world.xz * 1.7 + 2.0, params.surface.y);
         let openDetail = smoothstep(0.06, 0.44, open) * (0.55 + 0.45 * breakup);
+        // Carried foam stays in the water behind a crest. Break up its edges more strongly than
+        // the freshly aerated crest; colour alone must not emit foam in an unseeded cell.
+        let wake = smoothstep(0.08, 0.65, saturate(input.color.g));
+        let pixelMetres = max(length(ddx(input.world.xz)), length(ddy(input.world.xz)));
+        if (wake > 0.0)
+        {
+            let fine = valueNoise(float3(input.world.xz * 1.9, params.surface.y * 0.04));
+            let strands = 1.0 - smoothstep(0.045, 0.19, abs(fine - 0.49));
+            let resolved = 1.0 - smoothstep(0.25, 1.2, pixelMetres);
+            let lace = lerp(0.30, strands, resolved);
+            let islands = smoothstep(0.30, 0.80, (breakup - 0.5) * 2.0);
+            let offshore = hasBed ? smoothstep(0.35, 2.3, column) : 1.0;
+            trailCoverage = params.caustic.z * wake * (0.07 + 0.88 * lace * islands) * offshore;
+        }
         open = lerp(open, openDetail, params.caustic.z);
         if (hasBed && params.extinction.w > 0.0)
         {
@@ -505,8 +548,17 @@ float4 shadeWater<let kAir : bool, let kDetail : bool>(VertexOutput input,
             shore = lerp(shore, edge * thin, params.caustic.z);
         }
     }
-    let foam = max(shore, open);
-    let foamRadiance = 0.9 * (push.ambient.rgb + direct * lambert);
+    let baseFoam = max(shore, open);
+    let foam = max(baseFoam, trailCoverage);
+    float3 foamRadiance = 0.9 * (push.ambient.rgb + direct * lambert);
+    if (kDetail)
+    {
+        // Entrained air lightens the trail as a diffuse material, not a copy of the terrain tint.
+        let trailShare = saturate((foam - baseFoam) / max(foam, 1e-4));
+        let luminance = dot(foamRadiance, float3(0.2126, 0.7152, 0.0722));
+        let airyFoam = lerp(foamRadiance, float3(luminance), 0.63) * 1.28;
+        foamRadiance = lerp(foamRadiance, airyFoam, trailShare);
+    }
     if (kAir)
     {
         return float4(tonemap(seenThroughAir(table, input.world, refracted, reflected, fresnel,

@@ -143,6 +143,9 @@ Expected<WaterParams, Error> build_water_params(const water::WaterOptics& optics
     constexpr f64 kTurn = 2.0 * std::numbers::pi;
     const f32 detail = std::isfinite(look.detail) ? std::clamp(look.detail, 0.0F, 1.0F) : 0.0F;
     params.caustic[2] = detail;
+    if (std::isfinite(look.reflection_roughness)) {
+        params.caustic[3] = std::clamp(look.reflection_roughness, 0.0F, 1.0F);
+    }
     if (detail > 0.0F) {
         // Crossed wave trains span about 1.2–9 m without phase-locking to the geometry.
         // Their slope budget is separate from displacement, simulation and collisions.
