@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 #include <cy/core/assets/cooked_mount.h>
 
 #include <cy/core/assets/package.h>
@@ -35,8 +36,7 @@ Expected<UniquePtr<CookedDirectoryMount>, Error> CookedDirectoryMount::create(
     return make_unique<CookedDirectoryMount>(current_allocator(), std::move(files.value()));
 }
 
-Expected<VirtualPath, Error> CookedDirectoryMount::file_for(
-    const VirtualPath& path) const noexcept {
+Expected<VirtualPath, Error> CookedDirectoryMount::file_for(const VirtualPath& path) noexcept {
     const std::string_view root(kPackageMountRoot);
     if (path.parent() != root) {
         return fail(ErrorCode::NotFound, "the cooked mount serves only the package root");
@@ -91,8 +91,8 @@ Status CookedDirectoryMount::enumerate(const VirtualPath& directory, bool /*recu
         *top, false,
         [](void* state, const VirtualEntry& entry) noexcept {
             auto* relayed = static_cast<Relay*>(state);
-            const std::string_view id = entry.is_directory ? std::string_view{}
-                                                           : id_of_file(entry.path->file_name());
+            const std::string_view id =
+                entry.is_directory ? std::string_view{} : id_of_file(entry.path->file_name());
             if (id.empty()) {
                 return true;  // a sidecar, a temporary file, a directory: not a cooked asset
             }

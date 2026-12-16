@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // A texture source edited in a running editor reaches the material instances that sample it. M11.e,
 // `core-assets-and-io` — "Hot reload", scenario "Texture edited while running": "WHEN a texture's
 // source file changes in the editor THEN it SHALL be re-imported and the runtime asset updated in
@@ -154,7 +155,8 @@ CY_TEST_CASE("live: an edited texture source reaches the material instances that
     rhi::DeviceDescription description;
     description.application_name = "cy_test_import_live_texture";
     rhi::BackendSelection selection{};
-    Expected<rhi::Device*, Error> device = rhi::create_device(gpu(), "null", description, selection);
+    Expected<rhi::Device*, Error> device =
+        rhi::create_device(gpu(), "null", description, selection);
     CY_REQUIRE(device.has_value());
     render::RenderServer server(gpu());
     render::RenderServerConfig server_config;
@@ -185,8 +187,7 @@ CY_TEST_CASE("live: an edited texture source reaches the material instances that
     CY_REQUIRE(reloader.start(assets, server, textures).has_value());
     CY_REQUIRE(reloader.track(*loaded).has_value());
     for (const u32 instance : {*first, *second}) {
-        CY_REQUIRE(
-            reloader.bind(id, {&materials, &program, instance, *parameter}).has_value());
+        CY_REQUIRE(reloader.bind(id, {&materials, &program, instance, *parameter}).has_value());
     }
     const rhi::BindlessIndex before = reloader.slot_of(id);
     CY_REQUIRE(before != rhi::kInvalidBindlessIndex);
@@ -217,7 +218,8 @@ CY_TEST_CASE("live: an edited texture source reaches the material instances that
     CY_REQUIRE(session.last_edits().size() == 1);
     CY_CHECK(session.last_edits()[0].outcome == LiveEditOutcome::Applied);
 
-    // The runtime asset was updated in place: the `Ref` taken before the edit decodes to new pixels.
+    // The runtime asset was updated in place: the `Ref` taken before the edit decodes to new
+    // pixels.
     const std::vector<u8> replaced = level_zero(*loaded.value());
     CY_CHECK(!replaced.empty());
     CY_CHECK(replaced != original);

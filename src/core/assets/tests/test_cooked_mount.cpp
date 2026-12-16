@@ -1,6 +1,8 @@
-// The importer's loose output, served where the asset system loads from. M11.e, `core-assets-and-io`
-// — "Hot reload": a running editor must be able to load what it just imported through the asset
-// system, and reload it there, or there is nothing resident for a reload to replace.
+// SPDX-License-Identifier: MIT
+// The importer's loose output, served where the asset system loads from. M11.e,
+// `core-assets-and-io` — "Hot reload": a running editor must be able to load what it just imported
+// through the asset system, and reload it there, or there is nothing resident for a reload to
+// replace.
 
 #include "temp_dir.h"
 
@@ -77,13 +79,14 @@ CY_TEST_CASE("the cooked mount serves an imported asset at the path the asset sy
     const auto root = VirtualPath::normalise(kPackageMountRoot);
     CY_REQUIRE(root.has_value());
     CY_REQUIRE(mount.value()
-                   ->enumerate(*root, false,
-                               [](void* user, const VirtualEntry& entry) noexcept {
-                                   static_cast<std::vector<std::string>*>(user)->emplace_back(
-                                       entry.path->view());
-                                   return true;
-                               },
-                               &listed)
+                   ->enumerate(
+                       *root, false,
+                       [](void* user, const VirtualEntry& entry) noexcept {
+                           static_cast<std::vector<std::string>*>(user)->emplace_back(
+                               entry.path->view());
+                           return true;
+                       },
+                       &listed)
                    .has_value());
     CY_REQUIRE(listed.size() == 1);
     CY_CHECK(listed.front() == served->view());
@@ -92,8 +95,9 @@ CY_TEST_CASE("the cooked mount serves an imported asset at the path the asset sy
     CY_CHECK_FALSE(CookedDirectoryMount::create(directory.file("missing").c_str()).has_value());
 }
 
-CY_TEST_CASE("an asset imported into the cooked directory loads, and reloads, through the asset "
-             "system") {
+CY_TEST_CASE(
+    "an asset imported into the cooked directory loads, and reloads, through the asset "
+    "system") {
     const test::TempDir directory("cooked_mount_load");
     const cy::AssetId id = mint_asset_id();
     publish(directory, id, "first import");

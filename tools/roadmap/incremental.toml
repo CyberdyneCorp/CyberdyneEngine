@@ -47,7 +47,7 @@ sources = [
     "deps/host-tools.toml",
 ]
 generated_by = ["src/core/assets/CMakeLists.txt"]
-digest = "5cb55460b48b89e6"
+digest = "0c25189902b5491f"
 
 [[generated]]
 name = "cy_features.h and cy_modules.h"

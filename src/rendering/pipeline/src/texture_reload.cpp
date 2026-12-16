@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 #include <cy/rendering/pipeline/texture_reload.h>
 
 #include <cy/backends/rhi/device.h>
@@ -32,7 +33,7 @@ constexpr u16 kCookedBc7 = 5;
 }
 
 [[nodiscard]] Expected<render::TextureFormat, Error> device_format(u16 cooked, bool encoded,
-                                                                  bool srgb) noexcept {
+                                                                   bool srgb) noexcept {
     if (!encoded || cooked == kCookedRgba8) {
         return srgb ? render::TextureFormat::Rgba8Srgb : render::TextureFormat::Rgba8Unorm;
     }
@@ -64,7 +65,8 @@ Expected<CookedTextureView, Error> decode_cooked_texture(Span<const u8> bytes) n
         return fail(ErrorCode::InvalidArgument, "cooked texture: shorter than its header");
     }
     if (read_u32(payload.data()) != kCookedTextureVersion) {
-        return fail(ErrorCode::Unsupported, "cooked texture: a header version this build does not read");
+        return fail(ErrorCode::Unsupported,
+                    "cooked texture: a header version this build does not read");
     }
     const auto cooked = static_cast<u16>(static_cast<u16>(payload[4]) |
                                          static_cast<u16>(static_cast<u16>(payload[5]) << 8U));
@@ -113,8 +115,7 @@ Status TextureAssetReloader::start(assets::AssetSystem& assets, render::RenderSe
         return fail(ErrorCode::InvalidArgument,
                     "the texture reloader needs an initialized material texture table");
     }
-    if (Status added = assets.add_reload_observer(&TextureAssetReloader::on_reload, this);
-        !added) {
+    if (Status added = assets.add_reload_observer(&TextureAssetReloader::on_reload, this); !added) {
         return added;
     }
     assets_ = &assets;
@@ -216,7 +217,8 @@ Expected<rhi::BindlessIndex, Error> TextureAssetReloader::track(
     if (const Tracked* existing = find(texture->id()); existing != nullptr) {
         return textures_->slot_of(existing->texture);
     }
-    Expected<render::TextureHandle, Error> resident = make_resident(texture->id(), texture->bytes());
+    Expected<render::TextureHandle, Error> resident =
+        make_resident(texture->id(), texture->bytes());
     if (!resident) {
         return make_unexpected(resident.error());
     }
@@ -291,18 +293,41 @@ Status TextureAssetReloader::rebuild(Tracked& tracked, TextureReloadOutcome& out
     return ok();
 }
 
+Status TextureAssetReloader::take_pending(Array<cy::AssetId>& out) noexcept {
+    std::lock_guard<std::mutex> guard(pending_mutex_);
+    if (Status taken = out.append(pending_.span()); !taken) {
+        return taken;
+    }
+    pending_.clear();
+    return ok();
+}
+
+TextureReloadOutcome TextureAssetReloader::reload_one(Tracked& tracked, cy::AssetId id) noexcept {
+    ++stats_.notified;
+    TextureReloadOutcome outcome;
+    outcome.id = id;
+    if (Status rebuilt = rebuild(tracked, outcome); !rebuilt) {
+        outcome.result = TextureReloadResult::Refused;
+        outcome.slot = outcome.previous_slot;
+        set_reason(outcome, rebuilt.error().message);
+        ++stats_.refused;
+        CY_LOG(reload_category(), diag::LogLevel::Warning, "texture.reload.refused");
+        return outcome;
+    }
+    outcome.result = TextureReloadResult::Applied;
+    ++stats_.applied;
+    stats_.instances_rebuilt += outcome.instances_rebuilt;
+    return outcome;
+}
+
 Expected<u32, Error> TextureAssetReloader::apply() noexcept {
     outcomes_.clear();
     if (assets_ == nullptr) {
         return fail(ErrorCode::InvalidArgument, "the texture reloader is not started");
     }
     Array<cy::AssetId> pending(*allocator_);
-    {
-        std::lock_guard<std::mutex> guard(pending_mutex_);
-        if (Status taken = pending.append(pending_.span()); !taken) {
-            return make_unexpected(taken.error());
-        }
-        pending_.clear();
+    if (Status taken = take_pending(pending); !taken) {
+        return make_unexpected(taken.error());
     }
     u32 changed = 0;
     for (const cy::AssetId id : pending) {
@@ -310,21 +335,8 @@ Expected<u32, Error> TextureAssetReloader::apply() noexcept {
         if (tracked == nullptr) {
             continue;  // Some other asset reloaded; it is not a texture this reloader keeps.
         }
-        ++stats_.notified;
-        TextureReloadOutcome outcome;
-        outcome.id = id;
-        if (Status rebuilt = rebuild(*tracked, outcome); !rebuilt) {
-            outcome.result = TextureReloadResult::Refused;
-            outcome.slot = outcome.previous_slot;
-            set_reason(outcome, rebuilt.error().message);
-            ++stats_.refused;
-            CY_LOG(reload_category(), diag::LogLevel::Warning, "texture.reload.refused");
-        } else {
-            outcome.result = TextureReloadResult::Applied;
-            ++stats_.applied;
-            stats_.instances_rebuilt += outcome.instances_rebuilt;
-            ++changed;
-        }
+        const TextureReloadOutcome outcome = reload_one(*tracked, id);
+        changed += outcome.result == TextureReloadResult::Applied ? 1U : 0U;
         if (Status recorded = outcomes_.push_back(outcome); !recorded) {
             return make_unexpected(recorded.error());
         }

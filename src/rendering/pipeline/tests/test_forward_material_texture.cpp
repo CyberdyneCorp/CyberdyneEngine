@@ -728,12 +728,12 @@ CY_TEST_CASE("the forward path reads the cooked mip chain, not level 0 alone") {
 // updated in place, with materials referencing it showing the new content without a restart".
 //
 // One scene is built once and never rebuilt. Its four materials sample a texture ASSET — cooked
-// bytes in the namespace, loaded through `AssetSystem`, made resident by `TextureAssetReloader`. The
-// cooked output is then rewritten with a different picture, the watcher reports it, the asset system
-// reloads it, `apply()` rebuilds the upload and the material instances, and the SAME scene renders
-// on. Its picture is read against two references rendered by fresh scenes, one with each texture:
-// after the edit it must be the new texture's picture and not the old one's. Before the edit it must
-// be the old one's, so the reading is not one that any frame passes.
+// bytes in the namespace, loaded through `AssetSystem`, made resident by `TextureAssetReloader`.
+// The cooked output is then rewritten with a different picture, the watcher reports it, the asset
+// system reloads it, `apply()` rebuilds the upload and the material instances, and the SAME scene
+// renders on. Its picture is read against two references rendered by fresh scenes, one with each
+// texture: after the edit it must be the new texture's picture and not the old one's. Before the
+// edit it must be the old one's, so the reading is not one that any frame passes.
 CY_TEST_CASE("an edited texture asset reaches the materials that sample it without a restart") {
     DeviceFixture fixture;
     if (!fixture.has_gpu()) {
@@ -799,9 +799,9 @@ CY_TEST_CASE("an edited texture asset reaches the materials that sample it witho
     CY_REQUIRE(live.bind_material_texture(*tracked, {resident, count}).has_value());
     const rendering::StandardParameters ids;
     for (const u32 material : live.material_slots()) {
-        const rendering::pipeline::MaterialTextureUse use{
-            &live.assembly().materials(), &live.material_program(), material,
-            ids.base_color_texture};
+        const rendering::pipeline::MaterialTextureUse use{&live.assembly().materials(),
+                                                          &live.material_program(), material,
+                                                          ids.base_color_texture};
         CY_REQUIRE(reloader.bind(id, use).has_value());
     }
     rendering::assembly::AssemblyReport report;

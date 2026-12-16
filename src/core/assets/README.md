@@ -93,7 +93,8 @@ the tests assert on both.
 | ~~Streaming, per-mip residency, renderer feedback~~ | **Closed at M7** by `streaming.h`. `AssetSystem` retention is still about *when memory goes back*; `AssetSystem::streaming()` is about what fraction of an asset is resident | M7 |
 | GPU upload | `AssetSystemStats::uploads_skipped` counts the stage that is skipped | M3 |
 | A native change-notification backend (inotify, ReadDirectoryChangesW, FSEvents) | `FileWatcher` polls the `VirtualFileSystem`, which is layer 0; a native backend is platform code and belongs behind the platform seam. Its callers' contract — call `poll()`, be told what changed — does not move | when someone needs the latency |
-| Reloading a **package-backed** asset | `AssetSystem::reload` refuses one by name: an entry inside a cooked package reaches its bytes through chunk framing, decompression and a dependency pass that only the load pipeline implements. Closing it means restarting that pipeline into the existing slot and swapping at `publish()` | when a cooked package is iterated on |
+| ~~Reloading a **package-backed** asset~~ | **Closed at M11.d** (below): the reload path restarts the load pipeline into the existing slot | M11.d |
+| ~~Loading an importer's output without packaging it~~ | **Closed at M11.e** by `CookedDirectoryMount` (`cooked_mount.h`): it serves `<dir>/<id>.cyasset` at `packaged/<id>`, read-only, so a live import reaches a running asset system | M11.e |
 | ~~Encryption~~ | **Closed at M11.e.** `PackageWriter::set_encryption` seals the directory, the payload frames (after compression), or both, with AES-256-GCM; `PackageOpenOptions::key` opens them. See "Package encryption" below | M11.e |
 | ~~LZ4, Deflate~~ | **Closed at M11.e.** Both pinned in `deps/manifest.toml` (lz4 1.10.0, libdeflate 1.25) and implemented in `compression.cpp` | M11.e |
 | ~~SHA-256, HMAC, AES-GCM, CSPRNG~~ | **Closed at M11.e** by `src/core/crypto/` (`cy::core-crypto`) over Mbed TLS 3.6 | M11.e |
@@ -119,6 +120,25 @@ memory-mapped, and a staged load opens frames on the worker through `PackageRead
 
 Encrypted packages are not byte-reproducible, because the salt is fresh for every write; plain
 packages still are ("The same inputs produce the same package bytes").
+
+## Hot reload reaches dependents, and an importer's output loads as it is (M11.e)
+
+`AssetSystem::reload` already replaced an asset's bytes in place and told every observer. What was
+missing was anyone listening, and a path from the importer to the loader:
+
+- **`CookedDirectoryMount`** (`cooked_mount.h`). The importer writes `<output>/<id>.cyasset`; the
+  asset system reads `packaged/<32 hex id>`. The mount serves the first at the second, variant-free
+  entries only and read-only, so `ImportPipeline` output loads directly and a re-import is picked up
+  by the watcher and `reload()`. Tests: `integration.assets_loading`, `test_cooked_mount.cpp`.
+- **Dependents.** `TextureAssetReloader` in `src/rendering/pipeline/` is the first consumer of the
+  observer list: a reloaded texture is decoded, uploaded into a new bindless slot, every material
+  instance bound to it is rebuilt, and the old image is released after the device is idle. A payload
+  that does not decode is refused and the old texture stays bound. See that module's README.
+- **Dependencies load as the parent's variant.** Found by build-time packaging (`tools/build/`): a
+  parent loaded for `desktop` started each dependency with a default `LoadOptions`, variant `any`,
+  which matches no `desktop` entry, so every dependency of variant-keyed content was a placeholder.
+  `integration.assets_loading` 'a platform variant's dependencies load as that variant' is the
+  regression, red on the old code.
 
 ## One bug found and fixed here, with the regression test that pins it
 
@@ -235,7 +255,7 @@ as source files, so the refusal was the requirement unmet rather than scoped.
 | Package format | **satisfied at M11.e** | directory, chunks, manifest, dedup, seekable framing, mapping and deleted-entry markers all exist and are tested. The two encryption flags are capabilities (`integration.assets_io`, `test_package_crypto.cpp`: a sealed package reads back with its key and is refused without it, each flag works alone, encryption follows compression), and LZ4 and Deflate are selectable per entry beside Zstd |
 | Asset loading | **satisfied** | `load`, `load_async`, `load_batch`, `preload`/`release`, `Ref<T>`, three retention policies, and the four stages on the async service and job workers; `integration.assets_loading`, 30 cases |
 | Streaming | **satisfied** | `streaming.h`: mip/LOD/audio ladders under a residency budget, a not-yet-resident level falls back to the highest resident one; `integration.assets_streaming` |
-| Hot reload | **partial** | `watch.h` fingerprints and debounces; `reload` swaps in place preserving every `Ref`, over a loose file **and over a package**. **Dependents are not notified**: the requirement's "Reload SHALL notify dependents so derived state is rebuilt" is documented in `watch.h` and implemented nowhere, so a material over an edited texture is not rebuilt (`exempt:m11e`, M11.e sweep) |
+| Hot reload | **satisfied at M11.e** | `watch.h` fingerprints and debounces; `reload` swaps in place preserving every `Ref`, over a loose file **and over a package**, and calls every observer added with `add_reload_observer`. Dependents rebuild from that notification: `TextureAssetReloader` (`src/rendering/pipeline/`) re-uploads a reloaded texture and rebinds every material instance naming it, and `integration.import_pipeline` 'live: an edited texture source reaches the material instances that sample it' runs the specification's scenario end to end through `CookedDirectoryMount` |
 | File and directory access | **satisfied** | read, write, seek, size, flush, mapping, directory enumeration and atomic rename-based writes, implemented twice in `file.cpp` — POSIX (`CY_ASSETS_POSIX_IO`) and Win32 (`CY_ASSETS_WIN32_IO`) — and `integration.assets_io` runs on the Linux, macOS and Windows legs of ci.yml's test matrix |
 | Serialization formats | **satisfied, within the vocabulary reflection emits** | binary and text round-trip with stable field order; `reflect::FieldKind` covers scalars, enumerations and flag sets, and a field outside that is reported by name rather than dropped. Strings, containers and nested structs are `core-type-system`'s vocabulary, not this module's omission |
 | Compression and cryptography | **satisfied at M11.e** | LZ4, Zstd and Deflate behind `compression.h` (`integration.assets_codec`, including streams another encoder wrote); SHA-256, HMAC, HKDF, AES-256-GCM and a CSPRNG in `cy::core-crypto` over Mbed TLS, against FIPS 180-4, RFC 4231, RFC 5869 and McGrew–Viega vectors (`unit.crypto`); BLAKE3 for content hashes. Package encryption is optional, and the caveat the requirement asks for — a key shipped with a client is obfuscation, not security — is the first paragraph of `package.h`'s encryption note |

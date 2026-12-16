@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 // A texture asset that reloads rebuilds what derives from it. M11.e, `core-assets-and-io` — "Hot
-// reload": "Reload SHALL notify dependents so derived state (GPU uploads, material instances, shader
-// pipelines) is rebuilt", and "re-import fails ... THEN the previously loaded asset SHALL remain in
-// use and a diagnostic SHALL be logged".
+// reload": "Reload SHALL notify dependents so derived state (GPU uploads, material instances,
+// shader pipelines) is rebuilt", and "re-import fails ... THEN the previously loaded asset SHALL
+// remain in use and a diagnostic SHALL be logged".
 //
 // These cases run on the null device, so they hold on every CI leg: the upload, the slot, the
 // material parameter rewritten, the old slot given back, and the refusal that leaves all of it
@@ -138,8 +138,9 @@ private:
 
 }  // namespace
 
-CY_TEST_CASE("a reloaded texture asset is re-uploaded and every material instance naming it is "
-             "rebuilt") {
+CY_TEST_CASE(
+    "a reloaded texture asset is re-uploaded and every material instance naming it is "
+    "rebuilt") {
     TextureAssetHarness harness;
     const cy::AssetId id = assets::mint_asset_id();
     const Array<u8> red = flat_texture(255, 0, 0);
@@ -245,8 +246,9 @@ CY_TEST_CASE("a reloaded texture that does not decode keeps the old texture boun
     CY_CHECK_EQ(scene.sampled_by(0), scene.reloader().slot_of(id));
 }
 
-CY_TEST_CASE("a cooked texture payload decodes to its format, extent and levels, and a short one "
-             "is refused") {
+CY_TEST_CASE(
+    "a cooked texture payload decodes to its format, extent and levels, and a short one "
+    "is refused") {
     const Array<u8> red = flat_texture(255, 0, 0);
     Expected<rendering::pipeline::CookedTextureView, Error> view =
         rendering::pipeline::decode_cooked_texture(red.span());
@@ -258,9 +260,9 @@ CY_TEST_CASE("a cooked texture payload decodes to its format, extent and levels,
     CY_CHECK_EQ(view->pixels.size(), usize{kExtent} * kExtent * 4U);
     CY_CHECK_EQ(view->pixels[0], u8{255});
 
-    CY_CHECK_FALSE(rendering::pipeline::decode_cooked_texture(
-                       Span<const u8>(red.data(), red.size() - 1))
-                       .has_value());
-    CY_CHECK_FALSE(rendering::pipeline::decode_cooked_texture(Span<const u8>(red.data(), 12))
-                       .has_value());
+    CY_CHECK_FALSE(
+        rendering::pipeline::decode_cooked_texture(Span<const u8>(red.data(), red.size() - 1))
+            .has_value());
+    CY_CHECK_FALSE(
+        rendering::pipeline::decode_cooked_texture(Span<const u8>(red.data(), 12)).has_value());
 }

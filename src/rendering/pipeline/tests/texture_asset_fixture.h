@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 #pragma once
 // A texture asset as a running development build has one: cooked bytes in the namespace, a loaded
 // `Ref`, and a watcher over the cooked output that turns an edit into `AssetSystem::reload`. Shared
@@ -98,7 +99,8 @@ public:
         u32 reloads = 0;
         for (u32 poll = 0; poll < 3; ++poll) {
             now_ns_ += 200'000'000;  // longer than the default settle period
-            Expected<u32, Error> seen = watcher_.poll(now_ns_, &TextureAssetHarness::on_change, this);
+            Expected<u32, Error> seen =
+                watcher_.poll(now_ns_, &TextureAssetHarness::on_change, this);
             CY_REQUIRE(seen.has_value());
             reloads += seen.has_value() ? *seen : 0U;
         }

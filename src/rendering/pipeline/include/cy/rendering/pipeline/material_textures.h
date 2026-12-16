@@ -98,8 +98,9 @@ public:
     /// The image and view are destroyed through the device's DEFERRED path, so a frame already
     /// recorded against them still reads valid memory. The SLOT is not deferred — the device hands
     /// it out again at once — so a caller that may have a frame in flight naming it waits for the
-    /// device first. `TextureAssetReloader` (texture_reload.h) is the caller that replaces a texture
-    /// while frames run, and it does exactly that. NotFound for a texture this table never uploaded.
+    /// device first. `TextureAssetReloader` (texture_reload.h) is the caller that replaces a
+    /// texture while frames run, and it does exactly that. NotFound for a texture this table never
+    /// uploaded.
     [[nodiscard]] Status release(const render::RenderServer& server,
                                  render::TextureHandle texture) noexcept;
 

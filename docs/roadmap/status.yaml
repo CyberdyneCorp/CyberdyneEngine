@@ -431,9 +431,9 @@ capabilities:
     milestone: M1
     change: implement-m1-substrate
   core-assets-and-io:
-    tier: working
-    milestone: M2
-    change: implement-m2-world
+    tier: complete
+    milestone: M11E
+    change: complete-content-pipeline
   core-platform-abstraction:
     tier: working
     milestone: M4

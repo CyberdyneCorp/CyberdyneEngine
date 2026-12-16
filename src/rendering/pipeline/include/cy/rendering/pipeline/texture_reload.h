@@ -1,6 +1,7 @@
+// SPDX-License-Identifier: MIT
 #pragma once
-// A texture asset edited while the engine runs: the derived state rebuilt, the materials that sample
-// it showing the new content. M11.e, `core-assets-and-io` — "Hot reload".
+// A texture asset edited while the engine runs: the derived state rebuilt, the materials that
+// sample it showing the new content. M11.e, `core-assets-and-io` — "Hot reload".
 //
 // ================================================================================================
 // THE HALF OF THE REQUIREMENT THAT HAD NO CONSUMER
@@ -12,10 +13,10 @@
 //
 // The first sentence is `FileWatcher` (watch.h) and `AssetSystem::reload`: the bytes behind every
 // `Ref` are replaced and registered observers are told. The second sentence names three dependents,
-// and for a TEXTURE two of them — the GPU upload and the material instances that name its slot — had
-// no observer anywhere in the tree. A reloaded texture's new bytes sat in the `AssetData` while the
-// device image a material sampled still held the old pixels, so "materials referencing it showing
-// the new content without a restart" was false for every material.
+// and for a TEXTURE two of them — the GPU upload and the material instances that name its slot —
+// had no observer anywhere in the tree. A reloaded texture's new bytes sat in the `AssetData` while
+// the device image a material sampled still held the old pixels, so "materials referencing it
+// showing the new content without a restart" was false for every material.
 //
 // This class is that observer. It keeps a texture asset resident on the device, remembers which
 // material instance parameters name it, and when the asset reloads it uploads the new pixels into a
@@ -28,9 +29,10 @@
 //
 // `AssetSystem::reload` calls its observers on whatever thread called it: an editor tick, a live
 // import session, a tool. A device upload is a submission and a wait, and rewriting a material
-// parameter while the frame loop is preparing the same table is a data race. So the observer records
-// the asset id under a lock and returns, and `apply()` — called by the frame loop at the point it
-// would prepare its materials — does the upload and the rewrite on the thread that owns them.
+// parameter while the frame loop is preparing the same table is a data race. So the observer
+// records the asset id under a lock and returns, and `apply()` — called by the frame loop at the
+// point it would prepare its materials — does the upload and the rewrite on the thread that owns
+// them.
 //
 // ================================================================================================
 // A RELOAD THAT CANNOT BE APPLIED KEEPS THE OLD TEXTURE
@@ -79,9 +81,9 @@ struct CookedTextureView {
     Span<const u8> pixels;
 };
 
-/// The version of the cooked texture payload this decoder reads: `cy::import::CookedTexture::kVersion`.
-/// The import suite checks the two agree, so a change to the writer cannot leave the runtime reading
-/// an older layout.
+/// The version of the cooked texture payload this decoder reads:
+/// `cy::import::CookedTexture::kVersion`. The import suite checks the two agree, so a change to the
+/// writer cannot leave the runtime reading an older layout.
 inline constexpr u32 kCookedTextureVersion = 1;
 
 /// Read a cooked texture payload: sixteen bytes of header (version, format, encoded, sRGB, width,
@@ -132,7 +134,8 @@ struct TextureReloadStats {
     u64 instances_rebuilt = 0;
 };
 
-/// Keeps texture assets resident on the device and rebuilds what derives from them when they reload.
+/// Keeps texture assets resident on the device and rebuilds what derives from them when they
+/// reload.
 ///
 /// `track`, `bind`, `apply` and `stop` belong to one thread — the one that owns the frame. Only the
 /// reload observer runs elsewhere, and it only queues.
@@ -154,9 +157,11 @@ public:
     /// Unregister, and give back every image this reloader made resident. Idempotent.
     void stop() noexcept;
 
-    /// Make a loaded texture asset resident and keep it: the `Ref` held here is what keeps the asset
-    /// resident, which `AssetSystem::reload` requires. Tracking an asset twice returns its slot.
-    [[nodiscard]] Expected<rhi::BindlessIndex, Error> track(const Ref<assets::AssetData>& texture) noexcept;
+    /// Make a loaded texture asset resident and keep it: the `Ref` held here is what keeps the
+    /// asset resident, which `AssetSystem::reload` requires. Tracking an asset twice returns its
+    /// slot.
+    [[nodiscard]] Expected<rhi::BindlessIndex, Error> track(
+        const Ref<assets::AssetData>& texture) noexcept;
 
     /// Point a material instance parameter at a tracked texture. Writes the current slot now, and
     /// the new one on every reload that is applied.
@@ -199,6 +204,10 @@ private:
     [[nodiscard]] Expected<u32, Error> rebind(cy::AssetId id, rhi::BindlessIndex slot) noexcept;
     /// Replace one tracked texture's image with its asset's current bytes.
     [[nodiscard]] Status rebuild(Tracked& tracked, TextureReloadOutcome& outcome) noexcept;
+    /// Move the ids the observer queued into `out`, under the queue's mutex.
+    [[nodiscard]] Status take_pending(Array<cy::AssetId>& out) noexcept;
+    /// Rebuild one tracked texture and count what happened; the outcome is Applied or Refused.
+    [[nodiscard]] TextureReloadOutcome reload_one(Tracked& tracked, cy::AssetId id) noexcept;
     void release(render::TextureHandle texture) noexcept;
 
     Allocator* allocator_ = nullptr;

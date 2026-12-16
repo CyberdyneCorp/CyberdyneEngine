@@ -4090,11 +4090,17 @@ evidence = "test:integration.import_pipeline"
 case = "pipeline: cancellation stops at the next asset and leaves the cache consistent"
 note = "A cancelled import stops at the next asset boundary, and a later run serves what had completed. 'pipeline: several assets import on the job system and report in source order' covers parallel import on the job system, and 'the report names the largest, the slowest and everything with a warning' surfaces the slowest importers. Saturation of all cores in dependency order over thousands of assets, and a progress display, are not asserted."
 
+# `openspec/changes/complete-content-pipeline` adds one requirement to this row. Map it on archive:
+#   "Packaging is a build node with a declared plan"
+#     test:integration.build_content "an edit to one level's content re-packages that level alone,
+#     and the patch carries one package" (and "packaging refuses a dependency that was never cooked,
+#     and a cook with no root").
 [[coverage]]
 row = "asset-import-pipeline"
 requirement = "Build-time cooking and packaging"
-evidence = "exempt:m11e"
-note = "A COOK PRODUCES A PACKAGE, BUT TRIMMING AND CHUNK RULES DO NOT EXIST. integration.build_content 'the cook runs as a graph node and produces a package' and integration.cook_path 'a directory of documents is read, cooked, and written into a package' produce .cypak output. unit.build_graph 'the content audit chains every file to a declared root and flags what none reaches' reports unreachable content but does not exclude it. integration.build_patch 'a build installs, and every chunk it names verifies' covers independently verifiable chunks. Missing: exclusion of unreachable assets from the package, chunking by scene, folder or manifest rule, and a pipeline manifest for shader warm-up. m11d moved build-and-packaging to M11.e. Replacement: a build_content case with two levels and an orphan asset, requiring two independently mountable per-level packages and an exclusion report naming the orphan."
+evidence = "test:integration.build_content"
+case = "packaging per level writes independently mountable packages and trims the orphan"
+note = "Closed by complete-content-pipeline. A real project of two levels, three props and an orphan prefab is cooked by the `cook` node for the desktop variant and packaged by the `package` node under the scene rule: each level's package is mounted ALONE into a fresh asset system and loads its level and both dependencies with no placeholder, while the other level and the orphan are absent (Chunked packaging); the orphan is in no package and the `cytrim 1` report lists it, kind, source path and reason (Unreferenced asset is excluded); the two recorded play sessions arrive as one merged pipeline manifest for warm-up. 'an edit to one level's content re-packages that level alone, and the patch carries one package' proves the incremental half (an unchanged rebuild is Cached, an edit to level B leaves level A's package byte-identical, and the content manifest diff carries one package) and 'folder and table rules place each asset once and record the packages each needs' the other two chunk rules. Packaging found a loader defect: dependencies loaded as variant `any`, so variant-keyed content served every dependency as a placeholder; integration.assets_loading 'a platform variant's dependencies load as that variant' is its regression. Mutation proofs: openspec/changes/complete-content-pipeline/evidence/falsification.txt."
 
 [[coverage]]
 row = "asset-import-pipeline"
@@ -4711,11 +4717,19 @@ evidence = "test:integration.assets_streaming"
 case = "streaming: approaching a surface swaps a higher level in"
 note = "A request for a finer level schedules it and swaps it in when ready, with the resident level used meanwhile ('a not-yet-resident level falls back to the highest resident one'). 'the budget evicts the least recently requested level, never a base' is the budget scenario. The ladder is format-agnostic (mips, mesh LODs and audio chunks are all declared ladders), but only generic levels are exercised."
 
+# `openspec/changes/complete-content-pipeline` adds two requirements to this row. Map them on archive:
+#   "Dependencies load as their parent's variant"
+#     test:integration.assets_loading "a platform variant's dependencies load as that variant"
+#   "An importer's output directory is loadable as it is"
+#     test:integration.assets_loading "an asset imported into the cooked directory loads, and
+#     reloads, through the asset system"
 [[coverage]]
 row = "core-assets-and-io"
 requirement = "Hot reload"
-evidence = "exempt:m11e"
-note = "Reload in place is proven: integration.import_pipeline's 'live: an edited source is re-cooked and the resident asset is replaced', integration.assets_watch's 'a reload replaces the bytes inside the asset every Ref already holds' and its settle cases, and 'live: a source that stops compiling leaves the previous asset alone' for the failure scenario. Unmet: 'Reload SHALL notify dependents so derived state (GPU uploads, material instances, shader pipelines) is rebuilt' — watch.h documents the notification and nothing implements or observes it, so 'materials referencing it showing the new content' is not shown. Re-enter with a reload listener on AssetSystem and a case in which a material instance referencing an edited texture is rebuilt with the new content without a restart."
+evidence = "test:integration.import_pipeline"
+case = "live: an edited texture source reaches the material instances that sample it"
+note = "Closed by complete-content-pipeline. The case is the texture scenario end to end: a TGA is imported into a cooked directory, served by `CookedDirectoryMount` at the path the asset system loads, bound to two material instances through `TextureAssetReloader` (the reload listener on AssetSystem's observer list), then the SOURCE is edited and `LiveImportSession` re-imports it; the resident asset is replaced in place and both material instances are rebuilt against the new texture without a restart. integration.render_pipeline 'a reloaded texture asset is re-uploaded and every material instance naming it is rebuilt' covers the dependent rebuild itself, and render.forward_material_texture 'an edited texture asset reaches the materials that sample it without a restart' shows the new texels in a rendered frame on a device. The failure scenario: 'live: a source that stops compiling leaves the previous asset alone' (re-import fails, old asset stays) and integration.render_pipeline 'a reloaded texture that does not decode keeps the old texture bound and says why' (the dependent refuses, keeps the old binding and logs texture.reload.refused). Reload in place keeps integration.assets_watch's 'a reload replaces the bytes inside the asset every Ref already holds'. Mutation proofs: openspec/changes/complete-content-pipeline/evidence/falsification.txt."
+
 [[coverage]]
 row = "core-assets-and-io"
 requirement = "File and directory access"
