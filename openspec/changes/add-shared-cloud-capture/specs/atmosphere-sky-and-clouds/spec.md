@@ -22,3 +22,15 @@ The experimental capture SHALL NOT change the default dome path or count as a bu
 - **AND** the authoritative simulation digest SHALL stay unchanged
 - **AND** the experimental draw SHALL NOT be overwritten by the default dome's cloud compute pass
 - **AND** the GPU density SHALL agree with the sampled CPU oracle within numerical tolerance
+
+
+### Requirement: Reusable volumetric cloud renderer
+A game renderer SHALL be able to construct the cloud density pass from its own CloudField,
+camera and render graph without depending on sample geometry or presentation. The shared
+fragment integration SHALL accept the caller's buffer adapter and lighting independently
+of any sample descriptor layout or output tone mapping.
+
+#### Scenario: A custom game view uses authored weather
+- **WHEN** a consumer outside the sample gives the pass its own weather map, layer and camera
+- **THEN** the GPU output SHALL agree with the sampled CPU field
+- **AND** clearing the field SHALL publish an empty volume for the next frame

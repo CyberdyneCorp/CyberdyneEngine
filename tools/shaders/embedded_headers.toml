@@ -511,21 +511,21 @@ run = [
 ]
 
 [[group]]
-name = "sample_world_cloud_density"
-headers = ["samples/10-world/shaders/cloud_density_spirv.h",
-           "samples/10-world/shaders/cloud_density_msl.h"]
-source = "samples/10-world/shaders/cloud_density.slang"
+name = "rendering_cloud_density"
+headers = ["src/rendering/sky_gpu/src/cloud_density_spirv.h",
+           "src/rendering/sky_gpu/src/cloud_density_msl.h"]
+source = "src/rendering/sky_gpu/shaders/cloud_density.slang"
 compile = [
     ["spirv", "compute", "buildCloudDensity", "cloud_density.spv"],
     ["metal", "compute", "buildCloudDensity", "cloud_density.metal"],
 ]
 run = [
-    ["{python}", "samples/10-world/shaders/embed_spirv.py",
-     "samples/10-world/shaders/cloud_density_spirv.h",
-     "kWorldCloudDensitySpirv={scratch}/cloud_density.spv"],
-    ["{python}", "samples/10-world/shaders/embed_msl.py",
-     "samples/10-world/shaders/cloud_density_msl.h",
-     "kWorldCloudDensityMsl={scratch}/cloud_density.metal"],
+    ["{python}", "tools/shaders/embed_compute.py", "spirv", "cy::rendering::sky",
+     "kCloudDensitySpirv", "{scratch}/cloud_density.spv",
+     "src/rendering/sky_gpu/src/cloud_density_spirv.h"],
+    ["{python}", "tools/shaders/embed_compute.py", "metal", "cy::rendering::sky",
+     "kCloudDensityMsl", "{scratch}/cloud_density.metal",
+     "src/rendering/sky_gpu/src/cloud_density_msl.h"],
 ]
 
 # The iOS kernel's Slang is the VFX compiler's output for the mobile effect, and the app refuses the

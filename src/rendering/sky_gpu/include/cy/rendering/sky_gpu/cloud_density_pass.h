@@ -1,0 +1,74 @@
+// SPDX-License-Identifier: MIT
+#pragma once
+
+#include <cy/backends/rhi/device.h>
+#include <cy/rendering/graph/graph.h>
+#include <cy/rendering/sky/clouds.h>
+
+namespace cy::rendering::sky {
+
+struct CloudDensityDescription {
+    u32 width = 129;  ///< Odd: the camera is the middle horizontal sample on both axes.
+    u32 height = 56;
+    u32 near_half_cells = 44;
+    f32 near_radius = 20'000.0F;
+    f32 far_radius = 60'000.0F;
+    u32 weather_edge_capacity = 64;
+    bool readback = false;  ///< Allocate optional diagnostic staging; the volume stays GPU-local.
+};
+
+struct CloudDensityFrame {
+    const CloudField* field =
+        nullptr;  ///< A null field, disabled layers or absent map clears the sky.
+    Vec3 eye{};   ///< Metres, in the coordinate frame of the weather map.
+    f32 planet_radius = 6'360'000.0F;
+    f64 time_seconds = 0.0;
+    CloudQuality quality{};
+};
+
+struct CloudDensityAgreement {
+    f32 worst_error = 0.0F;
+    u32 occupied_probes = 0;
+};
+
+/// Device half of CyberSky, independent of ECS, scene geometry and presentation. Use one instance
+/// per independent view and in-flight frame slot. Prepare after the previous use of that instance
+/// has completed, then declare once. Bind volume() and declare a FragmentStorageRead on the
+/// returned graph resource in each consumer. The device must outlive the pass.
+class CloudDensityPass {
+public:
+    CloudDensityPass() = default;
+    ~CloudDensityPass() { destroy(); }
+    CloudDensityPass(const CloudDensityPass&) = delete;
+    CloudDensityPass& operator=(const CloudDensityPass&) = delete;
+
+    [[nodiscard]] static bool supported(const rhi::Device& device) noexcept;
+    [[nodiscard]] Status create(rhi::Device& device, const CloudDensityDescription& desc) noexcept;
+    void destroy() noexcept;
+    [[nodiscard]] Status prepare(const CloudDensityFrame& frame) noexcept;
+    [[nodiscard]] ResourceId declare(RenderGraph& graph, bool capture_readback = false) noexcept;
+    [[nodiscard]] rhi::BufferHandle volume() const noexcept { return volume_; }
+    /// Diagnostic only. Match the frame passed to prepare() and call after that work is idle.
+    [[nodiscard]] Expected<CloudDensityAgreement, Error> compare(
+        const CloudDensityFrame& frame) const noexcept;
+
+private:
+    [[nodiscard]] Status create_resources() noexcept;
+    static void record(const PassContext& context, void* user) noexcept;
+    static void copy_to_host(const PassContext& context, void* user) noexcept;
+
+    rhi::Device* device_ = nullptr;
+    CloudDensityDescription desc_{};
+    bool prepared_ = false;
+    bool capturing_ = false;
+    rhi::BufferHandle parameters_;
+    rhi::BufferHandle volume_;
+    rhi::BufferHandle readback_;
+    rhi::ShaderModuleHandle shader_;
+    rhi::DescriptorSetLayoutHandle set_layout_;
+    rhi::PipelineLayoutHandle layout_;
+    rhi::ComputePipelineHandle pipeline_;
+    rhi::DescriptorSetHandle set_;
+};
+
+}  // namespace cy::rendering::sky

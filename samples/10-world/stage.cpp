@@ -17,6 +17,7 @@
 #include <cy/rendering/pipeline/frame_pipelines.h>
 #include <cy/rendering/pipeline/frame_recorder.h>
 #include <cy/rendering/sky/tables.h>
+#include <cy/rendering/sky_gpu/cloud_density_pass.h>
 #include <cy/rendering/upscale/upscale_pass.h>
 #include <cy/water/shading.h>
 
@@ -31,8 +32,6 @@
 
 #include "geometry_memory.h"
 #include "golden.h"
-#include "shaders/cloud_density_msl.h"
-#include "shaders/cloud_density_spirv.h"
 #include "shaders/world_msl.h"
 #include "shaders/world_spirv.h"
 #include "shaders/world_visual_msl.h"
@@ -40,7 +39,6 @@
 #include "water_surface.h"
 
 #include <algorithm>
-#include <bit>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -249,21 +247,6 @@ void record_visual(const PassContext& context, void* user) noexcept {
     if (state->dispatches != nullptr) {
         ++*state->dispatches;
     }
-}
-
-struct DensityPassState {
-    rhi::ComputePipelineHandle pipeline;
-    rhi::PipelineLayoutHandle layout;
-    rhi::DescriptorSetHandle set;
-    u32 groups = 0;
-};
-
-void record_cloud_density(const PassContext& context, void* user) noexcept {
-    const auto& state = *static_cast<const DensityPassState*>(user);
-    context.commands->bind_compute_pipeline(state.pipeline);
-    context.commands->bind_descriptor_sets(state.layout, 0,
-                                           Span<const rhi::DescriptorSetHandle>(&state.set, 1));
-    context.commands->dispatch(state.groups, 1, 1);
 }
 
 void write_row(f32 (&out)[4], Vec4 row) noexcept {
@@ -763,13 +746,8 @@ struct Stage::Device {
     rhi::DescriptorSetLayoutHandle world_set_layout;
     rhi::DescriptorSetHandle world_set;
     rhi::DescriptorSetHandle cloud_volume_set;
-    rhi::BufferHandle cloud_volume_words;
-    rhi::BufferHandle cloud_density_parameters;
-    rhi::ShaderModuleHandle cloud_density_shader;
-    rhi::DescriptorSetLayoutHandle cloud_density_set_layout;
-    rhi::PipelineLayoutHandle cloud_density_layout;
-    rhi::ComputePipelineHandle cloud_density_pipeline;
-    rhi::DescriptorSetHandle cloud_density_set;
+    cy::rendering::sky::CloudDensityPass cloud_density;
+    bool density_oracle_pending = true;
     rhi::BufferHandle cloud_shadow_field;
     rhi::BufferHandle cloud_shadow_placement;
     /// The water pipeline, its set and the pictures it reads. Created whether or not water shading
@@ -1290,272 +1268,55 @@ Status Stage::create_cloud_shadow_binding() noexcept {
                                         Span<const rhi::DescriptorWrite>(writes, 4));
 }
 
-namespace {
-
-constexpr u32 kCloudWidth = 129;
-constexpr u32 kCloudHeight = 56;
-constexpr u32 kCloudHeader = 12;
-constexpr u32 kCloudNearCells = 44;
-constexpr f32 kCloudNearRadius = 20'000.0F;
-constexpr f32 kCloudFarRadius = 60'000.0F;
-constexpr u32 kCloudVoxels = kCloudWidth * kCloudHeight * kCloudWidth;
-constexpr u32 kCloudLayerStart = 20;
-constexpr u32 kCloudLayerWords = 12;
-constexpr u32 kCloudWeatherStart =
-    kCloudLayerStart + cy::rendering::sky::kMaxCloudLayers * kCloudLayerWords;
-constexpr u32 kCloudMapEdgeCap = 64;  // m10 owns a 40 × 40 map.
-
-f32 density_lattice_axis(u32 i) noexcept {
-    constexpr i32 half = (kCloudWidth - 1U) / 2U;
-    const i32 lattice = static_cast<i32>(i) - half;
-    const u32 cells = static_cast<u32>(lattice < 0 ? -lattice : lattice);
-    const f32 metres = cells <= kCloudNearCells
-                           ? static_cast<f32>(cells) * (kCloudNearRadius / kCloudNearCells)
-                           : kCloudNearRadius + static_cast<f32>(cells - kCloudNearCells) *
-                                                    ((kCloudFarRadius - kCloudNearRadius) /
-                                                     static_cast<f32>(half - kCloudNearCells));
-    return lattice < 0 ? -metres : metres;
-}
-
-}  // namespace
-
-Status Stage::create_cloud_density_pipeline() noexcept {
-    rhi::Device& device = *device_->handle.value();
-    rhi::DescriptorBinding bindings[2] = {};
-    for (u32 i = 0; i < 2; ++i) {
-        bindings[i].binding = i;
-        bindings[i].kind = rhi::DescriptorKind::StorageBuffer;
-        bindings[i].count = 1;
-        bindings[i].stages = rhi::ShaderStage::Compute;
-    }
-    rhi::DescriptorSetLayoutDescription descriptor_layout;
-    descriptor_layout.name = "world cloud density descriptors";
-    descriptor_layout.bindings = Span<const rhi::DescriptorBinding>(bindings);
-    auto desc_layout = device.create_descriptor_set_layout(descriptor_layout);
-    if (!desc_layout) {
-        return make_unexpected(desc_layout.error());
-    }
-    device_->cloud_density_set_layout = *desc_layout;
-    rhi::PipelineLayoutDescription layout;
-    layout.name = "world cloud density layout";
-    layout.set_layouts =
-        Span<const rhi::DescriptorSetLayoutHandle>(&device_->cloud_density_set_layout, 1);
-    auto made_layout = device.create_pipeline_layout(layout);
-    if (!made_layout) {
-        return make_unexpected(made_layout.error());
-    }
-    device_->cloud_density_layout = *made_layout;
-
-    rhi::ShaderModuleDescription shader;
-    shader.name = "world cloud density";
-    shader.stage = rhi::ShaderStage::Compute;
-    if (device.capabilities().native_shader_format() == rhi::ShaderFormat::Msl) {
-        shader.entry_point = "buildCloudDensity";
-        shader.native = Span<const u8>(reinterpret_cast<const u8*>(kWorldCloudDensityMsl),
-                                       sizeof(kWorldCloudDensityMsl) - 1);
-        shader.native_format = rhi::ShaderFormat::Msl;
-    } else {
-        shader.entry_point = "main";
-        shader.spirv = Span<const u32>(kWorldCloudDensitySpirv);
-    }
-    auto module = device.create_shader_module(shader);
-    if (!module) {
-        return make_unexpected(module.error());
-    }
-    device_->cloud_density_shader = *module;
-
-    rhi::ComputePipelineDescription pipeline;
-    pipeline.name = shader.name;
-    pipeline.layout = *made_layout;
-    pipeline.shader = *module;
-    pipeline.workgroup_size[0] = 64;
-    auto made_pipeline = device.create_compute_pipeline(pipeline);
-    if (!made_pipeline) {
-        return make_unexpected(made_pipeline.error());
-    }
-    device_->cloud_density_pipeline = *made_pipeline;
-
-    rhi::BufferDescription buffer;
-    buffer.name = "world cloud density brick";
-    buffer.size = (kCloudHeader + kCloudVoxels) * sizeof(u32);
-    buffer.usage = rhi::BufferUsage::Storage;
-    // Host visibility is only for the sampled CPU oracle after the warm-up frame has gone idle.
-    buffer.memory = rhi::MemoryUse::Upload;
-    auto volume = device.create_buffer(buffer);
-    if (!volume) {
-        return make_unexpected(volume.error());
-    }
-    device_->cloud_volume_words = *volume;
-    buffer.name = "world cloud density parameters";
-    buffer.size = (kCloudWeatherStart + kCloudMapEdgeCap * kCloudMapEdgeCap) * sizeof(u32);
-    auto parameters = device.create_buffer(buffer);
-    if (!parameters) {
-        return make_unexpected(parameters.error());
-    }
-    device_->cloud_density_parameters = *parameters;
-
-    auto compute_set = device.allocate_descriptor_set(*desc_layout, false);
-    if (!compute_set) {
-        return make_unexpected(compute_set.error());
-    }
-    device_->cloud_density_set = *compute_set;
-    rhi::DescriptorWrite compute_writes[2] = {};
-    for (u32 i = 0; i < 2; ++i) {
-        compute_writes[i].binding = i;
-        compute_writes[i].kind = rhi::DescriptorKind::StorageBuffer;
-    }
-    compute_writes[0].buffer = *parameters;
-    compute_writes[1].buffer = *volume;
-    if (Status bound = device.update_descriptor_set(
-            *compute_set, Span<const rhi::DescriptorWrite>(compute_writes));
-        !bound) {
-        return bound;
-    }
-
-    auto sky_set = device.allocate_descriptor_set(device_->world_set_layout, false);
-    if (!sky_set) {
-        return make_unexpected(sky_set.error());
-    }
-    device_->cloud_volume_set = *sky_set;
-    // The ordinary set still binds decals at slot 3. Only the sky run binds this set,
-    // and only slot 3 is read by that shader path. Preserve the terrain and water ABI.
-    rhi::DescriptorWrite sky_writes[4] = {};
-    for (u32 i = 0; i < 4; ++i) {
-        sky_writes[i].binding = i;
-        sky_writes[i].kind = rhi::DescriptorKind::StorageBuffer;
-        sky_writes[i].buffer = *volume;
-    }
-    return device.update_descriptor_set(*sky_set, Span<const rhi::DescriptorWrite>(sky_writes));
+static cy::rendering::sky::CloudDensityFrame cloud_density_frame(const World& world,
+                                                                 const WorldVec3d& eye) noexcept {
+    const auto inputs = world.reference_sky_inputs(eye);
+    return {inputs.clouds,
+            {static_cast<f32>(eye.x), static_cast<f32>(eye.y), static_cast<f32>(eye.z)},
+            inputs.atmosphere->planet_radius,
+            inputs.time_seconds,
+            inputs.cloud_quality};
 }
 
 Status Stage::upload_cloud_volume(const World& world, const WorldVec3d& eye) noexcept {
-    namespace sky = cy::rendering::sky;
     rhi::Device& device = *device_->handle.value();
-    if (device_->cloud_density_pipeline.is_null()) {
-        if (Status made = create_cloud_density_pipeline(); !made) {
+    if (device_->cloud_density.volume().is_null()) {
+        cy::rendering::sky::CloudDensityDescription desc;
+        desc.readback = true;  // A sample checks its output; game views need not map the brick.
+        if (Status made = device_->cloud_density.create(device, desc); !made) {
             return made;
         }
-    }
-    auto* words =
-        static_cast<u32*>(device.buffer_mapped_pointer(device_->cloud_density_parameters));
-    if (words == nullptr) {
-        return fail(ErrorCode::Internal, "cloud density parameters are not mapped");
-    }
-    std::fill_n(words, kCloudHeader, 0U);
-    const sky::SkyCompositionInputs inputs = world.reference_sky_inputs(eye);
-    if (inputs.clouds == nullptr || inputs.clouds->map == nullptr ||
-        !inputs.clouds->map->configured() || inputs.atmosphere == nullptr) {
-        return ok();
-    }
-    sky::CloudField field = *inputs.clouds;
-    for (u32 i = inputs.cloud_quality.max_layers; i < field.layers.count; ++i) {
-        field.layers.layers[i].enabled = false;
-    }
-    const f32 bottom = field.layers.lowest_base();
-    const f32 top = field.layers.highest_top();
-    if (!(top > bottom)) {
-        return ok();
-    }
-    const u32 map_edge = field.map->cells_per_edge();
-    if (map_edge > kCloudMapEdgeCap) {
-        return fail(ErrorCode::InvalidArgument,
-                    "cloud weather map exceeds the sample's upload cap");
-    }
-    const f32 cell_metres = field.map->cell_metres();
-    const auto put = [words](u32 i, f32 value) noexcept { words[i] = std::bit_cast<u32>(value); };
-    words[0] = kCloudWidth;
-    words[1] = kCloudHeight;
-    words[2] = kCloudHeader;
-    put(3, bottom);
-    put(4, top);
-    put(5, kCloudFarRadius);
-    put(6, static_cast<f32>(eye.y));
-    put(7, inputs.atmosphere->planet_radius);
-    put(8, kCloudNearRadius);
-    words[9] = kCloudNearCells;
-
-    // The first twelve words are also the output ABI consumed by worldFragment. The rest
-    // is read only by buildCloudDensity; compute writes the whole density volume, not the CPU.
-    put(12, static_cast<f32>(eye.x));
-    put(13, static_cast<f32>(eye.z));
-    words[14] = static_cast<u32>(field.seed ^ (field.seed >> 32U));
-    words[15] = inputs.cloud_quality.octaves;
-    words[16] = map_edge;
-    put(17, cell_metres);
-    put(18, field.coverage_bias);
-    words[19] = field.layers.count;
-    for (u32 i = 0; i < field.layers.count; ++i) {
-        const sky::CloudLayer& layer = field.layers.layers[i];
-        const u32 at = kCloudLayerStart + i * kCloudLayerWords;
-        words[at] = layer.enabled ? 1U : 0U;
-        put(at + 1, layer.base_altitude);
-        put(at + 2, layer.thickness);
-        put(at + 3, layer.coverage);
-        put(at + 4, layer.density);
-        put(at + 5, layer.type);
-        put(at + 6, static_cast<f32>(static_cast<f64>(layer.wind.x) * inputs.time_seconds));
-        put(at + 7, static_cast<f32>(static_cast<f64>(layer.wind.z) * inputs.time_seconds));
-        put(at + 8, layer.base_scale);
-        put(at + 9, layer.detail_scale);
-        put(at + 10, layer.erosion);
-    }
-    const auto to_byte = [](f32 f) noexcept {
-        return static_cast<u32>(std::lround(std::clamp(f, 0.0F, 1.0F) * 255.0F));
-    };
-    for (u32 z = 0; z < map_edge; ++z) {
-        for (u32 x = 0; x < map_edge; ++x) {
-            // WeatherMap samples exactly these cell centres, not grid corners.
-            const auto cell = field.map->sample((static_cast<f32>(x) + 0.5F) * cell_metres,
-                                                (static_cast<f32>(z) + 0.5F) * cell_metres);
-            words[kCloudWeatherStart + z * map_edge + x] = to_byte(cell.coverage) |
-                                                           (to_byte(cell.type) << 8U) |
-                                                           (to_byte(cell.moisture) << 16U);
+        auto sky_set = device.allocate_descriptor_set(device_->world_set_layout, false);
+        if (!sky_set) {
+            return make_unexpected(sky_set.error());
+        }
+        device_->cloud_volume_set = *sky_set;
+        rhi::DescriptorWrite writes[4] = {};
+        for (u32 i = 0; i < 4; ++i) {
+            writes[i].binding = i;
+            writes[i].kind = rhi::DescriptorKind::StorageBuffer;
+            writes[i].buffer = device_->cloud_density.volume();
+        }
+        if (Status bound =
+                device.update_descriptor_set(*sky_set, Span<const rhi::DescriptorWrite>(writes));
+            !bound) {
+            return bound;
         }
     }
-    return ok();
+    return device_->cloud_density.prepare(cloud_density_frame(world, eye));
 }
 
 Status Stage::verify_density_agreement(const World& world, const WorldVec3d& eye, f32& worst,
                                        u32& nonzero) const noexcept {
-    namespace sky = cy::rendering::sky;
-    worst = 0.0F;
-    nonzero = 0;
-    const auto* words = static_cast<const u32*>(
-        device_->handle.value()->buffer_mapped_pointer(device_->cloud_volume_words));
-    const auto inputs = world.reference_sky_inputs(eye);
-    if (words == nullptr || words[0] != kCloudWidth || words[1] != kCloudHeight ||
-        words[2] != kCloudHeader || inputs.clouds == nullptr) {
-        return fail(ErrorCode::Internal, "GPU cloud density did not publish its volume header");
+    const auto result = device_->cloud_density.compare(cloud_density_frame(world, eye));
+    if (!result) {
+        return make_unexpected(result.error());
     }
-    sky::CloudField field = *inputs.clouds;
-    for (u32 i = inputs.cloud_quality.max_layers; i < field.layers.count; ++i) {
-        field.layers.layers[i].enabled = false;
-    }
-    const f32 bottom = field.layers.lowest_base();
-    const f32 dy = (field.layers.highest_top() - bottom) / static_cast<f32>(kCloudHeight - 1);
-    // A fixed stride samples across the whole lattice, including both sides of the fine transition.
-    // Checking nonzero probes keeps a no-op kernel from looking like good numerical agreement.
-    for (u32 i = 0; i < 8192; ++i) {
-        const u32 slot = (i * 7919U) % kCloudVoxels;
-        const u32 x = slot % kCloudWidth;
-        const u32 y = (slot / kCloudWidth) % kCloudHeight;
-        const u32 z = slot / (kCloudWidth * kCloudHeight);
-        const Vec3 p{static_cast<f32>(eye.x) + density_lattice_axis(x),
-                     bottom + static_cast<f32>(y) * dy,
-                     static_cast<f32>(eye.z) + density_lattice_axis(z)};
-        const f32 expected =
-            sky::cloud_density(field, p, inputs.time_seconds, inputs.cloud_quality.octaves).density;
-        const f32 actual = std::bit_cast<f32>(words[kCloudHeader + slot]);
-        if (!std::isfinite(actual) || actual < 0.0F) {
-            return fail(ErrorCode::InvalidArgument, "GPU cloud density is non-finite or negative");
-        }
-        worst = std::max(worst, std::abs(actual - expected));
-        nonzero += expected > 1e-6F ? 1U : 0U;
-    }
-    if (worst > 2e-5F) {
-        return fail(ErrorCode::InvalidArgument, "GPU cloud density disagrees with the CPU oracle");
-    }
-    return ok();
+    worst = result->worst_error;
+    nonzero = result->occupied_probes;
+    return worst <= 2e-5F ? ok()
+                          : fail(ErrorCode::InvalidArgument,
+                                 "GPU cloud density disagrees with the CPU oracle");
 }
 
 Status Stage::upload_decals(Span<const u32> words) noexcept {
@@ -2561,19 +2322,13 @@ Status Stage::shoot(const World& world, const WorldVec3d& eye, const WorldVec3d&
         return graph.import_buffer(request, handle);
     };
     ResourceId cloud_volume = kInvalidResource;
-    DensityPassState density_pass;
     if (world.options().gpu_clouds) {
-        const ResourceId parameters =
-            import_buffer("world cloud density inputs", device_->cloud_density_parameters,
-                          rhi::BufferUsage::Storage);
-        cloud_volume = import_buffer("world cloud density volume", device_->cloud_volume_words,
-                                     rhi::BufferUsage::Storage);
-        density_pass = {device_->cloud_density_pipeline, device_->cloud_density_layout,
-                        device_->cloud_density_set, (kCloudVoxels + 63U) / 64U};
-        graph.add_pass("build world cloud density", QueueKind::Graphics)
-            .read(parameters, Access::ComputeStorageRead)
-            .write(cloud_volume, Access::ComputeStorageWrite)
-            .record(&record_cloud_density, &density_pass);
+        cloud_volume = device_->cloud_density.declare(graph, device_->density_oracle_pending);
+        device_->density_oracle_pending = false;
+        if (cloud_volume == kInvalidResource) {
+            (void)device.end_frame();
+            return fail(ErrorCode::InvalidArgument, "cloud density graph declaration failed");
+        }
     }
     const ResourceId terrain_vertices =
         import_buffer("world terrain visual input", device_->static_vertices,
@@ -3344,24 +3099,7 @@ void Stage::close() noexcept {
         device_->water.destroy(device);
         device.destroy_buffer(device_->aerial_table);
         device.destroy_buffer(device_->decal_table);
-        if (!device_->cloud_density_pipeline.is_null()) {
-            device.destroy_compute_pipeline(device_->cloud_density_pipeline);
-        }
-        if (!device_->cloud_density_layout.is_null()) {
-            device.destroy_pipeline_layout(device_->cloud_density_layout);
-        }
-        if (!device_->cloud_density_shader.is_null()) {
-            device.destroy_shader_module(device_->cloud_density_shader);
-        }
-        if (!device_->cloud_density_set_layout.is_null()) {
-            device.destroy_descriptor_set_layout(device_->cloud_density_set_layout);
-        }
-        if (!device_->cloud_density_parameters.is_null()) {
-            device.destroy_buffer(device_->cloud_density_parameters);
-        }
-        if (!device_->cloud_volume_words.is_null()) {
-            device.destroy_buffer(device_->cloud_volume_words);
-        }
+        device_->cloud_density.destroy();
         if (!device_->world_set_layout.is_null()) {
             device.destroy_descriptor_set_layout(device_->world_set_layout);
         }

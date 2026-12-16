@@ -1,0 +1,200 @@
+// SPDX-License-Identifier: MIT
+// Per-pixel integration of CyberSky's packed cloud-density brick. This module owns neither the
+// density producer, descriptor bindings, camera projection nor the destination's color space.
+
+module volumetric_cloud;
+
+/// Indexed 32-bit words from the cloud-density provider. A descriptor, bindless lookup, or a
+/// synthetic fixture can implement this without the marcher knowing where the brick lives.
+///
+/// Header: 0 width (zero means empty); 1 height; 2 first density word; 3 lower and 4 upper cloud
+/// altitude; 5 horizontal extent; 6 eye altitude; 7 planet radius; 8 fine horizontal extent;
+/// 9 fine cells per side. Extents and altitudes are float bit patterns in metres. Density words
+/// are float bit patterns in inverse metres, x-fastest, then vertical y, then world z.
+public interface ICyCloudBrickSource
+{
+    uint word(uint index);
+};
+
+float densityWord<S : ICyCloudBrickSource>(S source, uint3 p, uint width, uint height, uint base)
+{
+    return asfloat(source.word(base + (p.z * height + p.y) * width + p.x));
+}
+
+/// Convert world metres to the two-rate density lattice.
+float brickAxis(float position, float nearRadius, float farRadius, float nearCells, float halfWidth)
+{
+    let metres = abs(position);
+    let cells = metres <= nearRadius
+                    ? metres * (nearCells / nearRadius)
+                    : nearCells + (metres - nearRadius) *
+                                      ((halfWidth - nearCells) / (farRadius - nearRadius));
+    return halfWidth + (position < 0.0 ? -cells : cells);
+}
+
+struct CloudBrick
+{
+    uint width;
+    uint height;
+    uint base;
+    float bottom;
+    float top;
+    float radius;
+    float eyeAltitude;
+    float planetRadius;
+    float nearRadius;
+    float nearCells;
+};
+
+float brickDensity<S : ICyCloudBrickSource>(S source, float3 point, CloudBrick brick)
+{
+    if (abs(point.x) > brick.radius || abs(point.z) > brick.radius ||
+        point.y < brick.bottom || point.y > brick.top)
+        return 0.0;
+    let width = brick.width;
+    let height = brick.height;
+    let base = brick.base;
+    let halfWidth = float(width - 1u) * 0.5;
+    let limit = uint3(width - 1u, height - 1u, width - 1u);
+    let q = clamp(float3(brickAxis(point.x, brick.nearRadius, brick.radius, brick.nearCells, halfWidth),
+                         (point.y - brick.bottom) * (float(height - 1u) / (brick.top - brick.bottom)),
+                         brickAxis(point.z, brick.nearRadius, brick.radius, brick.nearCells, halfWidth)),
+                  0.0, float3(limit));
+    let lo = uint3(floor(q));
+    let hi = min(lo + 1u, limit);
+    let f = frac(q);
+    let a = lerp(densityWord(source, lo, width, height, base),
+                 densityWord(source, uint3(hi.x, lo.y, lo.z), width, height, base), f.x);
+    let b = lerp(densityWord(source, uint3(lo.x, hi.y, lo.z), width, height, base),
+                 densityWord(source, uint3(hi.xy, lo.z), width, height, base), f.x);
+    let c = lerp(densityWord(source, uint3(lo.xy, hi.z), width, height, base),
+                 densityWord(source, uint3(hi.x, lo.y, hi.z), width, height, base), f.x);
+    let d = lerp(densityWord(source, uint3(lo.x, hi.yz), width, height, base),
+                 densityWord(source, hi, width, height, base), f.x);
+    return lerp(lerp(a, b, f.y), lerp(c, d, f.y), f.z);
+}
+
+/// Stable roots in metres for an altitude shell. Factor the difference of squared radii
+/// and divide for the small root, so a reference height near the planet is not rounded away.
+float2 cloudShell(float altitude, float eyeAltitude, float planetRadius, float vertical)
+{
+    let b = (planetRadius + eyeAltitude) * vertical;
+    let c = (eyeAltitude - altitude) * (2.0 * planetRadius + eyeAltitude + altitude);
+    let discriminant = b * b - c;
+    if (discriminant < 0.0)
+        return float2(1.0, -1.0);
+    let radical = sqrt(discriminant);
+    let q = -b - (b < 0.0 ? -radical : radical);
+    let second = abs(q) > 1e-6 ? c / q : -b;
+    return float2(min(q, second), max(q, second));
+}
+
+/// Henyey-Greenstein without the common 1/(4*pi) factor: these lobes use a fitted irradiance
+/// scale. Forward scattering lights the rim; a weaker back lobe keeps
+/// sunlit faces readable when the sun is behind the camera.
+float cloudPhase(float cosine, float anisotropy)
+{
+    let g2 = anisotropy * anisotropy;
+    let denominator = max(1.0 + g2 - 2.0 * anisotropy * cosine, 0.025);
+    return (1.0 - g2) / (denominator * sqrt(denominator));
+}
+
+/// Integrate a camera ray over the cloud shells, compositing over clear scene-linear radiance.
+/// direction and toSun are unit world directions. sunRadiance and ambientRadiance must already
+/// use the same exposure/radiance scale as clear. No graphics bindings or tone mapping are owned
+/// here: a game can supply its frame resources from any descriptor layout.
+public float3 cyMarchCloudBrick<S : ICyCloudBrickSource>(S source, float3 direction, float3 clear,
+                                                         float3 toSun, float3 sunRadiance,
+                                                         float3 ambientRadiance)
+{
+    CloudBrick brick;
+    brick.width = source.word(0u);
+    if (brick.width == 0u)
+        return clear;
+    brick.height = source.word(1u);
+    brick.base = source.word(2u);
+    brick.bottom = asfloat(source.word(3u));
+    brick.top = asfloat(source.word(4u));
+    brick.radius = asfloat(source.word(5u));
+    brick.eyeAltitude = asfloat(source.word(6u));
+    brick.planetRadius = asfloat(source.word(7u));
+    brick.nearRadius = asfloat(source.word(8u));
+    brick.nearCells = float(source.word(9u));
+
+    let ground = cloudShell(0.0, brick.eyeAltitude, brick.planetRadius, direction.y);
+    // Ground can occlude the back of the shell, not the cloud between an aircraft and the planet.
+    let groundLimit = ground.x >= 0.0 && ground.x <= ground.y ? ground.x : brick.radius;
+    let inner = cloudShell(brick.bottom, brick.eyeAltitude, brick.planetRadius, direction.y);
+    let outer = cloudShell(brick.top, brick.eyeAltitude, brick.planetRadius, direction.y);
+    if (outer.y <= 0.0)
+        return clear;
+    float nearDistance = 0.0;
+    float farDistance = outer.y;
+    if (brick.eyeAltitude < brick.bottom)
+        nearDistance = max(inner.y, 0.0);
+    else if (brick.eyeAltitude > brick.top)
+    {
+        if (outer.x < 0.0)
+            return clear;
+        nearDistance = outer.x;
+        if (inner.x >= 0.0 && inner.x <= inner.y)
+            farDistance = inner.x;
+    }
+    farDistance = min(farDistance, min(groundLimit, brick.radius));
+    if (farDistance <= nearDistance)
+        return clear;
+
+    let sunCosine = clamp(dot(direction, toSun), -1.0, 1.0);
+    // A grazing sun crosses a longer column of the layer. Extend the second midpoint segment
+    // smoothly as it approaches the horizon, retaining two density fetches per view step.
+    let grazingSun = 1.0 - smoothstep(0.06, 0.50, toSun.y);
+    let longShadowWidth = lerp(560.0, 1080.0, grazingSun);
+    let longShadowMidpoint = 220.0 + 0.5 * longShadowWidth;
+    let phase = 0.69 * cloudPhase(sunCosine, 0.48) +
+                0.21 * cloudPhase(sunCosine, -0.18);
+    // The fine region is a square in x/z, so a diagonal ray spends longer in it.
+    let horizontal = max(abs(direction.x), abs(direction.z));
+    let fineExit = brick.nearRadius / max(horizontal, 1e-5);
+    let split = clamp(fineExit, nearDistance, farDistance);
+    let skyBlendScale = 1.0 / brick.radius;
+    let nearCount = split >= farDistance ? 40u : (split <= nearDistance ? 0u : 26u);
+    let nearStep = (split - nearDistance) / float(max(nearCount, 1u));
+    let farStep = (farDistance - split) / float(max(40u - nearCount, 1u));
+    let eyeRadius = brick.planetRadius + brick.eyeAltitude;
+    float transmittance = 1.0;
+    float3 scatter = 0.0;
+    for (uint i = 0u; i < 40u; ++i)
+    {
+        let near = i < nearCount;
+        let step = near ? nearStep : farStep;
+        let distance = near ? nearDistance + (float(i) + 0.5) * step
+                            : split + (float(i - nearCount) + 0.5) * step;
+        float3 point = direction * distance;
+        let squaredDelta = (2.0 * eyeRadius * direction.y + distance) * distance;
+        point.y = brick.eyeAltitude +
+                  squaredDelta / (sqrt(eyeRadius * eyeRadius + squaredDelta) + eyeRadius);
+        let density = brickDensity(source, point, brick)
+                      * (1.0 - smoothstep(0.74, 1.0, distance / brick.radius));
+        if (density < 1e-6)
+            continue;
+        // Two midpoint samples approximate optical depth over short and broad segments.
+        // A broad, less-extinguished scattering term fills the core without flattening
+        // the shadowed base. The density response is angle-independent; only direct light
+        // receives the directional lobe.
+        let tau = brickDensity(source, point + toSun * 110.0, brick) * 220.0
+                  + brickDensity(source, point + toSun * longShadowMidpoint, brick)
+                        * longShadowWidth;
+        let broad = exp(-0.24 * tau);
+        let direct = 0.72 * phase * exp(-tau);
+        let localFill = 0.30 * broad * (1.0 - 0.25 * exp(-220.0 * density));
+        let lighting = ambientRadiance * (1.22 + 0.40 * broad)
+                       + sunRadiance * (direct + localFill);
+        let stepTransmission = exp(-density * step);
+        let aerialBlend = smoothstep(0.26, 1.0, distance * skyBlendScale) * 0.86;
+        scatter += lerp(lighting, clear, aerialBlend) * (transmittance * (1.0 - stepTransmission));
+        transmittance *= stepTransmission;
+        if (transmittance < 0.005)
+            break;
+    }
+    return clear * transmittance + scatter;
+}

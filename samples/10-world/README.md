@@ -514,6 +514,8 @@ requires the same authoritative digest in both modes. The reference deliberately
 
 ### Per-pixel GPU experiment
 
+The sample consumes the engine's [volumetric cloud API](../../src/rendering/sky_gpu/README.md),
+which owns the device pass and shader. The sample only adapts its own sky and reflection bindings.
 `--gpu-clouds` uses one compute dispatch to reconstruct the 129 × 56 × 129
 camera-local density volume, then marches the volume per sky fragment, including
 the sky in water reflections. The CPU uploads the weather map and layer parameters,
