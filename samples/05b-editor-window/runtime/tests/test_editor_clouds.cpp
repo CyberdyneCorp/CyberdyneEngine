@@ -17,7 +17,10 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
+#include <fstream>
+#include <iterator>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace {
@@ -60,6 +63,13 @@ node 1 - "test" "Foreground box"
     field 10 "content/beauty/meshes/block.cyprim"
 )";
     return world;
+}
+
+// The generated Inspector test verifies these bytes after saving and reopening the world.
+std::string reopened_world() {
+    std::ifstream input(CY_TEST_PROJECT
+                        "/samples/05b-editor-window/runtime/tests/data/cloud_volume.cyworld");
+    return {std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>()};
 }
 
 void count_errors(rhi::ValidationSeverity severity, const char* message, void* user) noexcept {
@@ -112,10 +122,11 @@ CY_TEST_CASE("the authored editor viewport renders volumetric cloud settings fro
             camera.fov_y_radians = 0.9F;
 
             std::vector<u32> prior;
-            for (const auto* const setting : {"clear", "overcast"}) {
+            for (const auto* const setting : {"clear", "overcast", "reopened"}) {
+                const bool reopened = std::string_view(setting) == "reopened";
+                const auto source = reopened ? reopened_world() : world_file(setting, true);
                 ser::World world(alloc);
-                const auto loaded =
-                    ser::read_world(world_file(setting, true), "clouds.cyworld", world);
+                const auto loaded = ser::read_world(source, "clouds.cyworld", world);
                 CY_REQUIRE(loaded.has_value());
                 if (!loaded) {
                     break;
@@ -139,7 +150,10 @@ CY_TEST_CASE("the authored editor viewport renders volumetric cloud settings fro
                         changed += prior[i] != pixels[i] ? 1U : 0U;
                     }
                     CY_CHECK(changed > width * height / 3);
-                    CY_CHECK_EQ(prior[center_pixel], pixels[center_pixel]);
+                    if (!reopened) {
+                        // Only the two synthetic worlds contain the foreground box.
+                        CY_CHECK_EQ(prior[center_pixel], pixels[center_pixel]);
+                    }
                 }
                 if (const char* output = std::getenv("CY_EDITOR_CLOUD_CAPTURE");
                     output != nullptr) {
