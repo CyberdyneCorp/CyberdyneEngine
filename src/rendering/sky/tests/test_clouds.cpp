@@ -41,6 +41,23 @@ using namespace cy::rendering::sky;
 
 }  // namespace
 
+CY_TEST_CASE("weather upload preserves the map's three stored quantized channels") {
+    CloudWeatherMap map;
+    u32 words[4]{};
+    CY_CHECK(!map.pack_cells(cy::Span<u32>(words)).has_value());
+    CY_REQUIRE(map.configure(2, 1'200.0F).has_value());
+    CY_REQUIRE(map.set(0, 0, 1.0F, 0.5F, 0.0F).has_value());
+    CY_REQUIRE(map.set(1, 0, 0.0F, 1.0F, 0.5F).has_value());
+    CY_REQUIRE(map.set(0, 1, 0.5F, 0.0F, 1.0F).has_value());
+    CY_REQUIRE(map.set(1, 1, 1.0F, 1.0F, 1.0F).has_value());
+    CY_CHECK(!map.pack_cells(cy::Span<u32>(words, 3)).has_value());
+    CY_REQUIRE(map.pack_cells(cy::Span<u32>(words)).has_value());
+    CY_CHECK_EQ(words[0], 0x0080FFU);
+    CY_CHECK_EQ(words[1], 0x80FF00U);
+    CY_CHECK_EQ(words[2], 0xFF0080U);
+    CY_CHECK_EQ(words[3], 0xFFFFFFU);
+}
+
 CY_TEST_CASE("clouds: a weather map fine enough to be a volume is refused") {
     CloudWeatherMap map;
     // The representation exists so that a world-scale cloud volume is never stored. A caller asking

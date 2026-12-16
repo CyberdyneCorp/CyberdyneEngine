@@ -111,6 +111,10 @@ public:
     /// rather than estimated.
     [[nodiscard]] u64 bytes() const noexcept;
 
+    /// Pack one word per cell into an exactly sized row-major span: coverage, type, moisture
+    /// in the low three bytes. Copies stored quantized values, without sampling or requantizing.
+    [[nodiscard]] Status pack_cells(Span<u32> destination) const noexcept;
+
     [[nodiscard]] u32 cells_per_edge() const noexcept { return cells_; }
     [[nodiscard]] f32 cell_metres() const noexcept { return cell_metres_; }
     /// Bumped by every write. What a temporal history is rejected against when nothing finer is

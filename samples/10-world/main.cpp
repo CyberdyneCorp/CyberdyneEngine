@@ -111,6 +111,7 @@ struct Options {
     bool reference_clouds = false;
     bool gpu_clouds = false;
     bool cloud_showcase = false;
+    std::string cloud_quality = "auto";
     /// Draw the water through the world's own lit path, as before water shading existed, instead
     /// of through `shaders/water.slang` with its reflection, refraction, foam and caustics. The
     /// before half of the committed before/after pair, and the frame a byte-identity check
@@ -277,6 +278,7 @@ private:
             cursor.flag("--reference-clouds", out.reference_clouds) ||
             cursor.flag("--gpu-clouds", out.gpu_clouds) ||
             cursor.flag("--cloud-showcase", out.cloud_showcase) ||
+            cursor.text("--cloud-quality", out.cloud_quality) ||
             cursor.flag("--no-water-shading", out.no_water_shading) ||
             cursor.flag("--ground-marker", out.ground_marker) ||
             cursor.flag("--no-aerial-perspective", out.no_aerial_perspective) ||
@@ -418,7 +420,8 @@ struct GpuCell {
                  "frame,day_fraction,sun_elevation_degrees,precipitation_mm_per_hour,weather_ms,"
                  "water_ms,ocean_ms,sky_ms,terrain_shade_ms,foliage_ms,producers_ms,"
                  "stage_build_ms,stage_submit_ms,frame_ms,field_points,field_throttled,"
-                 "plants_drawn,stars_drawn,triangles,gpu_milliseconds,water_gpu_milliseconds\n");
+                 "plants_drawn,stars_drawn,triangles,gpu_milliseconds,water_gpu_milliseconds,"
+                 "cloud_prepare_milliseconds,cloud_density_gpu_milliseconds\n");
     for (usize frame = 0; frame < costs.size(); ++frame) {
         const FrameCosts& cost = costs[frame];
         const StageReport& drawn = stage[frame];
@@ -426,7 +429,7 @@ struct GpuCell {
         std::fprintf(
             file,
             "%llu,%.6f,%.3f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%llu,%u,%u,%u,"
-            "%u,%s,%s\n",
+            "%u,%s,%s,%.4f,%s\n",
             static_cast<unsigned long long>(frame), static_cast<double>(day[frame]),
             static_cast<double>(sun_elevation[frame]), static_cast<double>(rain[frame]),
             cost.weather_ms, cost.water_ms, cost.ocean_ms, cost.sky_ms, cost.terrain_shade_ms,
@@ -436,7 +439,9 @@ struct GpuCell {
             drawn.sky_triangles + drawn.terrain_triangles + drawn.water_triangles +
                 drawn.foliage_triangles,
             gpu_cell(drawn.gpu_measured, drawn.gpu_ms).text,
-            gpu_cell(drawn.gpu_measured && drawn.water_shaded, drawn.water_gpu_ms).text);
+            gpu_cell(drawn.gpu_measured && drawn.water_shaded, drawn.water_gpu_ms).text,
+            drawn.cloud_prepare_ms,
+            gpu_cell(drawn.cloud_density_timed, drawn.cloud_density_gpu_ms).text);
     }
     (void)std::fclose(file);
     return true;
@@ -882,7 +887,11 @@ struct Band {
                          static_cast<double>(worst_density_error), occupied_probes);
             return agreed;
         }
+        const auto profile =
+            cy::rendering::sky::cloud_render_profile(world.options().cloud_render_tier);
         std::printf("  cloud path: shared-field GPU per-pixel march\n");
+        std::printf("  cloud profile: %u voxels, %u view steps\n", profile.voxel_count(),
+                    profile.max_view_steps);
         std::printf("  cloud density: GPU compute; CPU-oracle max error %.9f, %u occupied probes\n",
                     static_cast<double>(worst_density_error), occupied_probes);
     } else {
@@ -937,6 +946,25 @@ int main(int argc, char** argv) {
         return 2;
     }
 
+    using cy::rendering::sky::CloudRenderTier;
+    CloudRenderTier cloud_tier =
+        options.cloud_showcase ? CloudRenderTier::Cinematic : CloudRenderTier::Balanced;
+    if (options.cloud_quality != "auto") {
+        if (!options.gpu_clouds) {
+            std::fprintf(stderr, "--cloud-quality needs --gpu-clouds\n");
+            return 2;
+        }
+        if (options.cloud_quality == "performance") {
+            cloud_tier = CloudRenderTier::Performance;
+        } else if (options.cloud_quality == "balanced") {
+            cloud_tier = CloudRenderTier::Balanced;
+        } else if (options.cloud_quality == "cinematic") {
+            cloud_tier = CloudRenderTier::Cinematic;
+        } else {
+            std::fprintf(stderr, "--cloud-quality must be performance, balanced or cinematic\n");
+            return 2;
+        }
+    }
     if (options.cloud_showcase && !options.gpu_clouds) {
         std::fprintf(stderr, "--cloud-showcase needs --gpu-clouds\n");
         return 2;
@@ -978,6 +1006,7 @@ int main(int argc, char** argv) {
     world_options.reference_clouds = options.reference_clouds;
     world_options.gpu_clouds = options.gpu_clouds;
     world_options.cloud_showcase = options.cloud_showcase;
+    world_options.cloud_render_tier = cloud_tier;
     if (options.cloud_showcase) {
         world_options.day_start = 0.39F;
     }

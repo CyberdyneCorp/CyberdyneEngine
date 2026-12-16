@@ -72,7 +72,17 @@ def main():
                 or "RHI validation errors: 0" not in showcase.stdout or len(moving_frames) != 8
                 or moving_frames[0].read_bytes() == moving_frames[-1].read_bytes()):
             raise SystemExit(showcase.stdout or "the cloud showcase did not produce a moving take")
-    print("All three cloud paths drew, and the separate showcase produced a moving take.")
+        economical, econ_dir = run(sample, root, "performance",
+                                   ["--gpu-clouds", "--cloud-showcase",
+                                    "--cloud-quality", "performance"])
+        if (economical.returncode != 0 or "376360 voxels, 48 view steps" not in economical.stdout
+                or "RHI validation errors: 0" not in economical.stdout
+                or len(list(econ_dir.glob("frame_*.png"))) != 8):
+            raise SystemExit(economical.stdout or "performance profile did not capture")
+        scenario_digest = r"authoritative take digest (0x[0-9A-F]+)"
+        if re.findall(scenario_digest, showcase.stdout) != re.findall(scenario_digest, economical.stdout):
+            raise SystemExit("changing the cloud quality profile changed the simulation")
+    print("Cloud paths and both showcase quality profiles drew without changing the simulation.")
     return 0
 
 

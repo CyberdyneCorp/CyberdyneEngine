@@ -79,6 +79,14 @@ CY_TEST_CASE("a game-owned cloud pass consumes authored weather without the demo
     client.device = *device;
     client.device->set_validation_callback(&validate, &client.errors);
 
+    constexpr auto perf = sky::cloud_render_profile(sky::CloudRenderTier::Performance);
+    constexpr auto balanced = sky::cloud_render_profile(sky::CloudRenderTier::Balanced);
+    constexpr auto cinematic = sky::cloud_render_profile(sky::CloudRenderTier::Cinematic);
+    static_assert(perf.voxel_count() < balanced.voxel_count());
+    static_assert(balanced.voxel_count() < cinematic.voxel_count());
+    static_assert(perf.max_view_steps == 48U && balanced.max_view_steps == 64U &&
+                  cinematic.max_view_steps == 112U);
+
     sky::CloudDensityPass pass;
     sky::CloudDensityDescription desc;
     desc.width = 33;

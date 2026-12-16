@@ -164,9 +164,13 @@ public float3 cyMarchCloudBrickWithBudget<S : ICyCloudBrickSource>(S source, flo
     let split = clamp(fineExit, nearDistance, farDistance);
     let skyBlendScale = 1.0 / brick.radius;
     let budget = clamp(requestedSteps, 40u, 112u);
+    let capture = budget == 112u;
     // A small stable angular stagger prevents adjacent pixels marching in lockstep.
     // Never seed by frame number: the same world ray may be revisited by a moving camera.
-    let firstSample = budget > 40u ? lerp(0.25, 0.75, valueNoise(direction * 1138.0 + 29.0)) : 0.5;
+    let offset = capture ? 0.16 : 0.25;
+    let firstSample = budget > 40u
+                          ? lerp(0.5 - offset, 0.5 + offset, valueNoise(direction * 1138.0 + 29.0))
+                          : 0.5;
     let nearCount = split >= farDistance ? budget
                     : (split <= nearDistance ? 0u : (budget * 13u) / 20u);
     let nearStep = (split - nearDistance) / float(max(nearCount, 1u));
@@ -177,9 +181,25 @@ public float3 cyMarchCloudBrickWithBudget<S : ICyCloudBrickSource>(S source, flo
     for (uint i = 0u; i < budget; ++i)
     {
         let near = i < nearCount;
-        let step = near ? nearStep : farStep;
-        let distance = near ? nearDistance + (float(i) + firstSample) * step
-                            : split + (float(i - nearCount) + firstSample) * step;
+        float step = near ? nearStep : farStep;
+        let localStep = near ? i : i - nearCount;
+        // Balance the sample offsets within each pair of jittered steps. Adjacent rays still
+        // decorrelate, without shifting all samples through a steep cloud edge together.
+        let sampleOffset = budget > 40u && (localStep & 1u) != 0u ? 1.0 - firstSample : firstSample;
+        float distance = near ? nearDistance + (float(i) + sampleOffset) * step
+                            : split + (float(i - nearCount) + sampleOffset) * step;
+        if (budget > 40u && !capture && near)
+        {
+            // Spend the same game budget more densely toward the camera. Integrate with the
+            // actual unequal step width, so moving samples does not change optical thickness.
+            let inverse = 1.0 / float(nearCount);
+            let a = float(i) * inverse;
+            let b = float(i + 1u) * inverse;
+            let u = a * (0.62 + 0.38 * a);
+            let v = b * (0.62 + 0.38 * b);
+            step = (v - u) * (split - nearDistance);
+            distance = nearDistance + lerp(u, v, sampleOffset) * (split - nearDistance);
+        }
         float3 point = direction * distance;
         let squaredDelta = (2.0 * eyeRadius * direction.y + distance) * distance;
         point.y = brick.eyeAltitude +
@@ -191,11 +211,15 @@ public float3 cyMarchCloudBrickWithBudget<S : ICyCloudBrickSource>(S source, flo
         // Render-only erosion for the high budget. The optical fringe uses world-space noise
         // (not screen pixels or current lattice origin), so it travels with the visible volume
         // rather than sliding with the camera. Leave the dense core and distant voxels alone.
-        if (budget > 40u && density < 0.012 && distance < 22000.0)
+        if (budget >= 64u && density < 0.012 && distance < 22000.0)
         {
             let detail = float3(point.x + eyeHorizontal.x, point.y, point.z + eyeHorizontal.y);
-            let roughness = 0.72 * valueNoise(detail / 165.0)
-                            + 0.28 * valueNoise(detail / 71.0 + 13.0);
+            let coarse = valueNoise(detail / 165.0);
+            // Sub-step fringe detail aliases as bright speckle in the deep, oblique marches.
+            // Band-limit that octave toward its mean, keeping the larger billows unchanged.
+            let fineWeight = capture ? 1.0 - smoothstep(71.0, 214.0, step) : 0.0;
+            let fine = fineWeight > 0.0 ? valueNoise(detail / 71.0 + 13.0) : 0.5;
+            let roughness = 0.72 * coarse + 0.28 * lerp(0.5, fine, fineWeight);
             let fringe = (1.0 - smoothstep(0.002, 0.012, density))
                          * (1.0 - smoothstep(12000.0, 22000.0, distance));
             density *= 1.0 - 0.76 * fringe * (1.0 - smoothstep(0.15, 0.78, roughness));
@@ -205,7 +229,7 @@ public float3 cyMarchCloudBrickWithBudget<S : ICyCloudBrickSource>(S source, flo
         // the shadowed base. The density response is angle-independent; only direct light
         // receives the directional lobe.
         float tau;
-        if (budget > 40u)
+        if (capture)
         {
             let shortDensity = brickDensity(source, point + toSun * 55.0, brick)
                              + brickDensity(source, point + toSun * 165.0, brick);

@@ -295,6 +295,18 @@ CloudMapSample CloudWeatherMap::sample(f32 world_x, f32 world_z) const noexcept 
     return result;
 }
 
+Status CloudWeatherMap::pack_cells(Span<u32> destination) const noexcept {
+    const usize count = static_cast<usize>(cells_) * cells_;
+    if (!configured() || destination.size() != count) {
+        return fail(ErrorCode::InvalidArgument, "cloud weather upload has the wrong cell count");
+    }
+    for (usize i = 0; i < count; ++i) {
+        destination[i] = static_cast<u32>(coverage_[i]) | (static_cast<u32>(type_[i]) << 8U) |
+                         (static_cast<u32>(moisture_[i]) << 16U);
+    }
+    return ok();
+}
+
 u64 CloudWeatherMap::bytes() const noexcept {
     const auto cells = static_cast<u64>(cells_) * cells_;
     return cells * (3U + sizeof(u16));

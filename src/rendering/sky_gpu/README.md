@@ -23,6 +23,12 @@ producer, sample executable, asset, or tone mapper is required by the device pas
 Set `anchor_to_world` to align the near lattice to world cells as the camera moves.
 This reduces re-sampling drift, but is not a substitute for temporal cloud reconstruction.
 
+Use `cloud_render_profile(tier)` to set the density dimensions and the matching shader
+view-step budget together. Start with `Performance` on constrained hardware, `Balanced`
+when detail matters, and reserve `Cinematic` for captures or a separately measured
+budget. Callers own any policy for quality changes and must retire the old in-flight
+instance before switching its density volume.
+
 A build with no shader compiler uses the checked-in Metal and Vulkan kernels. Unsupported
 backends should stay on the game's existing fallback. Game views leave diagnostic `readback` off and the brick stays GPU-local. To compare a test
 frame, enable staging in the description and call `declare(graph, true)` for that frame only.

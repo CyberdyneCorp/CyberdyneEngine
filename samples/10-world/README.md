@@ -557,3 +557,29 @@ steps and four shadow taps. It sends scene-linear sky radiance to the frame reso
 adds view-only world-space erosion for the fine fringe; ground shadows continue to
 read the shared density field. The small, fixed angular stagger reduces lockstep
 sampling, not temporal reprojection. This does not change the standard or interactive modes.
+
+
+### Game quality and measurements
+
+Use `--cloud-quality performance|balanced|cinematic` with `--gpu-clouds` to choose
+a resource and view-step budget. The ordinary GPU-cloud mode defaults to balanced;
+the authored showcase defaults to cinematic. Either override keeps the same weather,
+light, the camera path and authoritative simulation.
+
+| Profile | Density lattice | Max view steps | Light samples |
+| --- | ---: | ---: | ---: |
+| Performance | 97 × 40 × 97 | 48 | 2 |
+| Balanced | 129 × 56 × 129 | 64 | 2 |
+| Cinematic | 193 × 64 × 193 | 112 | 4 |
+
+```sh
+python3 samples/10-world/benchmark_cloud_profiles.py \
+    --sample build/dev/samples/10-world/cy_sample_world --output /tmp/cloud-profiles.csv
+```
+
+The benchmark renders three rotated 48-frame runs per profile at 1080p, without writing
+frames. Its p95 and worst values are **whole-frame** times on that workload, not cloud
+rendering alone. Cloud input preparation is also reported separately, already included
+in build time. A blank cloud compute GPU time means this device did not provide usable
+timestamps; it is not zero. Performance on full game maps, physical mobile devices,
+and under camera or weather stress requires its own measurement.

@@ -44,6 +44,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <iterator>
 #include <new>
 #include <utility>
 
@@ -186,7 +187,9 @@ enum GpuMark : u32 {
     kMarkWaterBegin = 1,
     kMarkWaterEnd = 2,
     kMarkFrameEnd = 3,
-    kMarkCount = 4,
+    kMarkDensityBegin = 4,
+    kMarkDensityEnd = 5,
+    kMarkCount = 6,
     kNoMark = 0xFFFFFFFFU,
 };
 
@@ -917,8 +920,8 @@ Status Stage::create_pipeline() noexcept {
     fragment.stage = rhi::ShaderStage::Fragment;
     if (metal) {
         fragment.entry_point = "worldFragment";
-        fragment.native = Span<const u8>(reinterpret_cast<const u8*>(kWorldFragmentMsl),
-                                         sizeof(kWorldFragmentMsl) - 1);
+        fragment.native = Span<const u8>(reinterpret_cast<const u8*>(std::data(kWorldFragmentMsl)),
+                                         std::size(kWorldFragmentMsl) - 1);
         fragment.native_format = rhi::ShaderFormat::Msl;
     } else {
         fragment.entry_point = "main";
@@ -1281,15 +1284,9 @@ static cy::rendering::sky::CloudDensityFrame cloud_density_frame(const World& wo
 Status Stage::upload_cloud_volume(const World& world, const WorldVec3d& eye) noexcept {
     rhi::Device& device = *device_->handle.value();
     if (device_->cloud_density.volume().is_null()) {
-        cy::rendering::sky::CloudDensityDescription desc;
+        auto desc =
+            cy::rendering::sky::cloud_render_profile(world.options().cloud_render_tier).volume;
         desc.readback = true;  // A sample checks its output; game views need not map the brick.
-        if (world.options().cloud_showcase) {
-            desc.width = 193;
-            desc.height = 64;
-            desc.near_half_cells = 71;
-            desc.near_radius = 15'000.0F;
-            desc.anchor_to_world = true;
-        }
         if (Status made = device_->cloud_density.create(device, desc); !made) {
             return made;
         }
@@ -2304,9 +2301,11 @@ Status Stage::shoot(const World& world, const WorldVec3d& eye, const WorldVec3d&
         return uploaded;
     }
     if (world.options().gpu_clouds) {
+        const f64 start_cloud = now_millis();
         if (Status uploaded = upload_cloud_volume(world, eye); !uploaded) {
             return uploaded;
         }
+        out.cloud_prepare_ms = now_millis() - start_cloud;
     }
     out.build_ms = now_millis() - mark;
 
@@ -2330,7 +2329,10 @@ Status Stage::shoot(const World& world, const WorldVec3d& eye, const WorldVec3d&
     };
     ResourceId cloud_volume = kInvalidResource;
     if (world.options().gpu_clouds) {
-        cloud_volume = device_->cloud_density.declare(graph, device_->density_oracle_pending);
+        const cy::rendering::sky::CloudDensityTiming timing{
+            device_->timer, kMarkDensityBegin, kMarkDensityEnd, kMarkCount, kMarkFrameBegin};
+        cloud_volume =
+            device_->cloud_density.declare(graph, device_->density_oracle_pending, timing);
         device_->density_oracle_pending = false;
         if (cloud_volume == kInvalidResource) {
             (void)device.end_frame();
@@ -2382,8 +2384,13 @@ Status Stage::shoot(const World& world, const WorldVec3d& eye, const WorldVec3d&
     device_->last_visual = visual;
 
     VisualPassState terrain_visual{
-        device_->visual_pipelines[0],    device_->visual_layout,  device_->visual_set, visual,
-        (terrain_vertices_ + 63U) / 64U, &out.terrain_dispatches, device_->timer};
+        device_->visual_pipelines[0],
+        device_->visual_layout,
+        device_->visual_set,
+        visual,
+        (terrain_vertices_ + 63U) / 64U,
+        &out.terrain_dispatches,
+        world.options().gpu_clouds ? rhi::QueryPoolHandle{} : device_->timer};
     VisualPassState cloud_visual{
         device_->visual_pipelines[1], device_->visual_layout, device_->visual_set,   visual,
         (sky_vertices_ + 63U) / 64U,  &out.cloud_dispatches,  rhi::QueryPoolHandle{}};
@@ -2536,6 +2543,9 @@ Status Stage::shoot(const World& world, const WorldVec3d& eye, const WorldVec3d&
     state.runs[0].push = push;
     state.runs[0].push.eye[3] = world.options().gpu_clouds ? 2.0F : 1.0F;
     if (world.options().gpu_clouds) {
+        const auto profile =
+            cy::rendering::sky::cloud_render_profile(world.options().cloud_render_tier);
+        state.runs[0].push.light[3] = static_cast<f32>(profile.max_view_steps);
         write_vec3(state.runs[0].push.sun, lighting.clear_sun_colour, 0.0F);
         if (world.options().cloud_showcase) {
             const Vec3 zenith = device_->sky_view.sample({0.0F, 1.0F, 0.0F}) *
@@ -2793,6 +2803,14 @@ Status Stage::shoot(const World& world, const WorldVec3d& eye, const WorldVec3d&
         out.submit_ms = now_millis() - mark;
         if (frame) {
             read_gpu_time(device, device_->timer, water_shading_, out);
+            if (world.options().gpu_clouds && !device_->timer.is_null()) {
+                const auto density =
+                    gpu_interval(device, device_->timer, kMarkDensityBegin, kMarkDensityEnd);
+                if (density) {
+                    out.cloud_density_timed = true;
+                    out.cloud_density_gpu_ms = *density;
+                }
+            }
         }
         if (frame && png_path != nullptr) {
             frame = write_png(png_path);

@@ -315,18 +315,10 @@ Status CloudDensityPass::prepare(const CloudDensityFrame& frame) noexcept {
         put(at + 9, layer.detail_scale);
         put(at + 10, layer.erosion);
     }
-    const auto to_byte = [](f32 f) noexcept {
-        return static_cast<u32>(std::lround(std::clamp(f, 0.0F, 1.0F) * 255.0F));
-    };
-    for (u32 z = 0; z < map_edge; ++z) {
-        for (u32 x = 0; x < map_edge; ++x) {
-            // WeatherMap samples exactly these cell centres, not grid corners.
-            const auto cell = field.map->sample((static_cast<f32>(x) + 0.5F) * cell_metres,
-                                                (static_cast<f32>(z) + 0.5F) * cell_metres);
-            words[kCloudWeatherStart + z * map_edge + x] = to_byte(cell.coverage) |
-                                                           (to_byte(cell.type) << 8U) |
-                                                           (to_byte(cell.moisture) << 16U);
-        }
+    if (Status packed = field.map->pack_cells(
+            Span<u32>(words + kCloudWeatherStart, static_cast<usize>(map_edge) * map_edge));
+        !packed) {
+        return packed;
     }
     prepared_ = true;
     return ok();
@@ -334,11 +326,21 @@ Status CloudDensityPass::prepare(const CloudDensityFrame& frame) noexcept {
 
 void CloudDensityPass::record(const PassContext& context, void* user) noexcept {
     const auto& self = *static_cast<const CloudDensityPass*>(user);
+    if (!self.timing_.pool.is_null()) {
+        if (self.timing_.reset_count != 0U) {
+            context.commands->reset_queries(self.timing_.pool, 0, self.timing_.reset_count);
+            context.commands->write_timestamp(self.timing_.pool, self.timing_.frame_begin);
+        }
+        context.commands->write_timestamp(self.timing_.pool, self.timing_.first);
+    }
     context.commands->bind_compute_pipeline(self.pipeline_);
     context.commands->bind_descriptor_sets(self.layout_, 0,
                                            Span<const rhi::DescriptorSetHandle>(&self.set_, 1));
     const u32 voxels = self.desc_.width * self.desc_.height * self.desc_.width;
     context.commands->dispatch((voxels + 63U) / 64U, 1, 1);
+    if (!self.timing_.pool.is_null()) {
+        context.commands->write_timestamp(self.timing_.pool, self.timing_.last);
+    }
 }
 
 void CloudDensityPass::copy_to_host(const PassContext& context, void* user) noexcept {
@@ -349,10 +351,12 @@ void CloudDensityPass::copy_to_host(const PassContext& context, void* user) noex
                                   Span<const rhi::BufferCopy>(&region, 1));
 }
 
-ResourceId CloudDensityPass::declare(RenderGraph& graph, bool capture_readback) noexcept {
+ResourceId CloudDensityPass::declare(RenderGraph& graph, bool capture_readback,
+                                     CloudDensityTiming timing) noexcept {
     if (!prepared_ || (capture_readback && readback_.is_null())) {
         return kInvalidResource;
     }
+    timing_ = timing;
     BufferRequest buffer;
     buffer.name = "cloud density parameters";
     buffer.size = device_->buffer_description(parameters_)->size;

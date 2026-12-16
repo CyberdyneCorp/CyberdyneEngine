@@ -63,6 +63,7 @@
 #include <cy/rendering/sky/clouds.h>
 #include <cy/rendering/sky/composition.h>
 #include <cy/rendering/sky/tables.h>
+#include <cy/rendering/sky_gpu/cloud_density_pass.h>
 #include <cy/terrain/meshing.h>
 #include <cy/terrain/surface.h>
 #include <cy/terrain/system.h>
@@ -117,6 +118,7 @@ struct WorldOptions {
     bool reference_clouds = false;
     bool gpu_clouds = false;      // Sample the shared density volume in sky fragments.
     bool cloud_showcase = false;  // Authored bright cumulus, with a real-time camera pass.
+    rendering::sky::CloudRenderTier cloud_render_tier = rendering::sky::CloudRenderTier::Balanced;
     /// Whether distance is the atmosphere's: the stage integrates `sky::AerialPerspectiveTable`
     /// for its camera from this world's atmosphere and tables, the lit path attenuates every
     /// surface by it and adds the air's in-scattered light, and the dome's clear sky is that same
