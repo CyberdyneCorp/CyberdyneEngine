@@ -145,6 +145,17 @@ if(CY_BUILD_TESTS)
             target_sources(cy_test_integration_editor_backend_compile PRIVATE
                 "${tests_dir}/test_vfx_preview_service.cpp")
             target_link_libraries(cy_test_integration_editor_backend_compile PRIVATE cy::vfx)
+            # The three kinds of world the editor keeps apart (`editor-documents-and-transactions`,
+            # "Authoring, preview, and runtime worlds are distinct"), alive at once: the authored
+            # world edited by the editor's transaction bytes, the VFX preview a C ABI service
+            # session owns, and the play session compiled from the authored world. INTEGRATION
+            # because it simulates physics and particles.
+            cy_add_test(
+                NAME editor_worlds
+                KIND integration
+                SOURCES "${tests_dir}/test_editor_worlds.cpp"
+                DEPENDENCIES cy::editor-backend cy::vfx cy::gameplay-play cy::physics-reference
+                DEFINITIONS "CY_SOURCE_DIR=\"${CMAKE_SOURCE_DIR}\"")
         endif()
         # Issue #28: the navigation service over a fixture seam, and the composite that routes
         # material.* and navigation.* through one binding. INTEGRATION because the bakes voxelise.

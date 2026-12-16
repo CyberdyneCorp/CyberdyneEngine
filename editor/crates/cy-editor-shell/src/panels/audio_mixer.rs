@@ -166,11 +166,8 @@ impl SpecialisedTool for AudioMixerTool {
 
 fn read_mixer(project: &cy_editor_services::ProjectService) -> Option<Mixer> {
     let reference = cy_editor_services::audio::DEFAULT_MIXER;
-    if !project.source_exists(reference) {
-        return None;
-    }
     project
-        .read_source(reference)
+        .cached_source(reference)
         .ok()
         .and_then(|source| Mixer::decode(&source).ok())
 }

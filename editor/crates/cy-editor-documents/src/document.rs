@@ -460,6 +460,25 @@ impl Document {
         })
     }
 
+    /// Remove a component, recording the values it had so that undo restores them exactly.
+    pub fn remove_component(&mut self, node: NodeId, component: TypeId) -> Result<()> {
+        let before = self
+            .content
+            .node(node)
+            .ok_or_else(|| Problem::not_found("that node"))?
+            .components
+            .get(&component)
+            .ok_or_else(|| Problem::not_found("that component on that node"))?
+            .iter()
+            .map(|(field, value)| (*field, value.clone()))
+            .collect();
+        self.record(Operation::RemoveComponent {
+            node,
+            component,
+            before,
+        })
+    }
+
     /// Set a field, recording its before value from the document so that undo is exact.
     ///
     /// Reading the before value here rather than asking the caller for it is what makes a

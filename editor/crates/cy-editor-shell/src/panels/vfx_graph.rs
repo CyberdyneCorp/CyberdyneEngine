@@ -331,8 +331,7 @@ fn auto_compile(panels: &mut Panels<'_>) {
     if document.emitters.is_empty() {
         return;
     }
-    let signature =
-        document.compile_signature_with_modules(|path| panels.editor.project.read_source(path));
+    let signature = document.compile_signature_with_modules(|path| cached_text(panels, path));
     let result = signature.and_then(|signature| {
         submit_compile(
             &document,
@@ -757,7 +756,7 @@ fn validated_module_attachment(panels: &Panels<'_>) -> Result<(String, String, V
     }
     let path = panels.inputs.vfx_module_reference.clone();
     cy_editor_services::vfx_module::validate_reference(&path)?;
-    let saved = panels.editor.project.read_source(&path)?;
+    let saved = panels.editor.project.cached_source(&path)?;
     let module = VfxModule::decode_text(&saved)?;
     let emitter = panels.inputs.vfx_module_emitter;
     let document = panels
@@ -847,9 +846,8 @@ fn document_controls(panels: &mut Panels<'_>, ui: &mut egui::Ui) {
                             "no VFX document is open",
                         )
                     })?;
-                    let signature = document.compile_signature_with_modules(|path| {
-                        panels.editor.project.read_source(path)
-                    })?;
+                    let signature = document
+                        .compile_signature_with_modules(|path| cached_text(panels, path))?;
                     submit_compile(
                         &document,
                         signature,
@@ -1861,6 +1859,15 @@ impl VfxDragState {
     }
 }
 
+/// A module's or document's saved text, from the snapshot panels draw from.
+fn cached_text(panels: &Panels<'_>, path: &str) -> Result<String> {
+    panels
+        .editor
+        .project
+        .cached_source(path)
+        .map(|text| text.to_string())
+}
+
 fn saved_canvas(panels: &Panels<'_>) -> Option<SavedCanvas> {
     if panels.specialised.active_vfx_module().is_some() {
         let reference = panels.saved_vfx_module_reference?;
@@ -1870,8 +1877,8 @@ fn saved_canvas(panels: &Panels<'_>) -> Option<SavedCanvas> {
             .ok()??
             .encode_text()
             .ok()?;
-        let committed = panels.editor.project.read_source(reference).ok()?;
-        return (open == committed).then(|| SavedCanvas::Module {
+        let committed = panels.editor.project.cached_source(reference).ok()?;
+        return (open == *committed).then(|| SavedCanvas::Module {
             reference: reference.into(),
         });
     }
@@ -1883,8 +1890,8 @@ fn saved_canvas(panels: &Panels<'_>) -> Option<SavedCanvas> {
         .ok()??
         .encode_text()
         .ok()?;
-    let committed = panels.editor.project.read_source(reference).ok()?;
-    if open != committed {
+    let committed = panels.editor.project.cached_source(reference).ok()?;
+    if open != *committed {
         return None;
     }
     let emitter = panels.specialised.vfx_document()?.emitters.get(index)?;

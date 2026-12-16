@@ -1,0 +1,55 @@
+Mutation proofs for change sweep-editor-authoring, taken at base ad5c5ce6 plus this change.
+Each mutation was applied alone, the named suite rebuilt and run, and the source restored and
+touched so the next build could not reuse a mutated object.
+
+== C++  integration.editor_worlds  ("authoring, preview and runtime worlds live together and stay distinct")
+
+M1  src/gameplay/play/src/session.cpp, PlaySession::stop: skip writing simulated placements back
+    (`if (false && ser::set_transform(...))`)
+    -> RED  test_editor_worlds.cpp:380 CHECK( play.report().restored_exactly ) is NOT correct
+            1 of 121 assertions failed
+
+M2  src/editor_backend/src/material_service.cpp, preview_step: advance the preview by 0 instead of
+    the requested interval
+    -> RED  test_editor_worlds.cpp:311 REQUIRE( warmed.live > 0U )
+            test_editor_worlds.cpp:328 CHECK_GT( stepped.time, warmed.time )
+            test_editor_worlds.cpp:371 CHECK_GT( hurried.time, stepped.time )
+            3 of 121 assertions failed
+
+== Rust  cy-editor-app::forbidden_patterns
+
+R0  Red on the previous main: the unchanged audit run over ad5c5ce6's editor/crates
+    (CY_EDITOR_AUDIT_CRATES=<extracted ad5c5ce6>/editor/crates)
+    -> RED  the_editor_workspace_has_none_of_the_forbidden_patterns, 30 findings:
+            interface-thread-blocking  cy-editor-shell/src/panels/material_graph.rs:366, :778 (std::fs)
+            per-frame-polling          cy-editor-shell/src/app.rs (11 sites), panels/animation.rs,
+                                       audio_mixer.rs, script_graph.rs, ui_layout.rs, vfx_graph.rs (5)
+            raw-pointer-identity       cy-editor-agent/src/session.rs:933 (*const)
+            view-mutation              panels/animation.rs:745, panels/script_graph.rs:489
+                                       (AssetCatalogueService::new(PathBuf::new()))
+    The same audit over this change's tree: 0 findings.
+
+R1  remove the per-frame-polling scan        -> RED each_forbidden_pattern_fails_the_editor_gate
+R2  remove the provider-call scan            -> RED each_forbidden_pattern_fails_the_editor_gate
+R3  remove the view-model checks             -> RED each_forbidden_pattern_fails_the_editor_gate,
+                                                    the_spec_scenario_flags_the_inspector_calling_the_hierarchy
+R4  remove the engine-internals scan         -> RED each_forbidden_pattern_fails_the_editor_gate
+
+== Rust  cy-editor-services::a_game_author_builds_a_level
+
+R5  Document::remove_component records no values (`.take(0)`)
+    -> RED a_component_the_schema_declares_is_added_set_removed_and_each_step_undoes
+           (line 237: undone removal does not restore class "PlayerController")
+R6  set-field reads every vector lane as 0
+    -> RED a_component_the_schema_declares_is_added_set_removed_and_each_step_undoes (line 201)
+R7  add-component does not declare ScriptBehaviour on first use
+    -> RED both cases (scene.add-component refused: no such type)
+    Before this change the three commands did not exist: every invoke in the file is refused as an
+    unknown command.
+
+== Rust  cy-editor-services project file snapshot
+
+R8  ProjectFiles::revalidate keeps stale contents
+    -> RED project_files::tests::a_change_on_disk_is_seen_at_the_next_revalidation_and_not_before
+R9  ProjectService::put_source does not update the snapshot
+    -> RED project::tests::what_the_editor_writes_is_what_a_panel_reads_next_without_a_revalidation

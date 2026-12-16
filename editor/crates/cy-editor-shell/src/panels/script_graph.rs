@@ -18,8 +18,6 @@
 //! a graph Play runs reloads it there, and the panel says what the reload kept or why it was
 //! refused, on the node.
 
-use std::path::PathBuf;
-
 use cy_editor_commands::Arguments;
 use cy_editor_core::ids::NodeId;
 use cy_editor_core::value::Value;
@@ -28,12 +26,12 @@ use cy_editor_interface::shell::Shell;
 use cy_editor_interface::specialised::Session;
 use cy_editor_interface::specialised::graph::{GraphCanvas, Layout, NodeKey};
 use cy_editor_interface::specialised::script;
+use cy_editor_services::MaterialCatalogueState;
 use cy_editor_services::script_debug::{Breakpoint, DebugState, ReloadReply};
 use cy_editor_services::script_graph::{
     CompileDiagnostic, CompileReport, DEFAULT_EVENT, PlayState, ScriptGraph, Severity, graph_name,
     validate_reference,
 };
-use cy_editor_services::{AssetCatalogueService, MaterialCatalogueState};
 use cy_editor_visual::colour::Semantic;
 
 use super::graph_canvas::{self, CanvasFeedback, GraphConnection, GraphMovement, NodeMark};
@@ -246,7 +244,7 @@ fn read_graph(
     reference: &str,
 ) -> Option<(String, ScriptGraph)> {
     let project = &panels.editor.project;
-    if !project.source_exists(reference) {
+    if !project.cached_source_exists(reference) {
         ui.label(secondary(
             panels.shell,
             "There is no graph here yet. A new one answers one event; add its response from the \
@@ -261,8 +259,8 @@ fn read_graph(
         return None;
     }
     let read = project
-        .read_source(reference)
-        .and_then(|source| ScriptGraph::decode(&source).map(|graph| (source, graph)));
+        .cached_source(reference)
+        .and_then(|source| ScriptGraph::decode(&source).map(|graph| (source.to_string(), graph)));
     match read {
         Ok(read) => Some(read),
         Err(problem) => {
@@ -486,12 +484,11 @@ fn side_column(
             }
         },
     );
-    let assets = AssetCatalogueService::new(PathBuf::new());
     let mut edits = Vec::new();
     graph_canvas::graph_properties_with(
         ui,
         canvas,
-        &assets,
+        frame.assets,
         &mut frame.inputs.script.problem,
         |_, key, property, value| {
             edits.push((key, property.name.clone(), value));

@@ -129,7 +129,7 @@ fn controls(panels: &mut Panels<'_>, ui: &mut egui::Ui) {
                 }
             });
         if ui.button("Refresh").clicked()
-            && let Err(problem) = panels.editor.asset_catalogue.refresh()
+            && let Err(problem) = panels.editor.refresh_project_files()
         {
             panels
                 .editor

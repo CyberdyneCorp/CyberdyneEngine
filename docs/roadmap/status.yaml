@@ -11,6 +11,18 @@
 # The planned path of each capability through the milestone ladder is in
 # capability-matrix.md; this file records what is actually true today.
 
+# --- M11.e's editor rows: three rows completed, every requirement mapped -----------------------------
+#
+#   editor-documents-and-transactions  working -> complete  M5 -> M11E. 13 of 13 requirements map; the
+#                                      distinct-worlds requirement by integration.editor_worlds, and the
+#                                      new by-name component commands by the game-author loop test.
+#   editor-rust-application            working -> complete  M5 -> M11E. The forbidden-pattern audit
+#                                      (cy-editor-app/tests/forbidden_patterns.rs) runs in the editor
+#                                      gate with a failing fixture per pattern.
+#   project-and-plugins                working -> complete  M1 -> M11E. 11 of 11 requirements map.
+#
+# Change `sweep-editor-authoring`; mutation proofs in its evidence/falsification.txt.
+
 # --- M11.e's sweep: four Complete rows demoted to Working, each with part of it deferred -----------
 #
 #   gameplay-framework               complete -> working  back to M8.B. Spawning, network integration,
@@ -654,13 +666,13 @@ capabilities:
     milestone: M11B
     change: implement-m11b-authoring
   editor-documents-and-transactions:
-    tier: working
-    milestone: M5
-    change: implement-m5-authorable
+    tier: complete
+    milestone: M11E
+    change: sweep-editor-authoring
   editor-rust-application:
-    tier: working
-    milestone: M5
-    change: implement-m5-authorable
+    tier: complete
+    milestone: M11E
+    change: sweep-editor-authoring
   editor-ui-ux:
     tier: working
     milestone: M5B
@@ -678,9 +690,9 @@ capabilities:
     milestone: M11B
     change: implement-m11b-authoring
   project-and-plugins:
-    tier: working
-    milestone: M1
-    change: implement-m1-substrate
+    tier: complete
+    milestone: M11E
+    change: sweep-editor-authoring
   build-and-packaging:
     tier: working
     milestone: M6

@@ -106,11 +106,8 @@ rather than accept a claim, and each one is a piece of work the plan still expec
 | [`build-system-and-platforms`](../../openspec/specs/build-system-and-platforms/spec.md) | working | **seed** | M4 |
 | [`camera-system`](../../openspec/specs/camera-system/spec.md) | complete | **working** | M11.b |
 | [`editor-agent-interface`](../../openspec/specs/editor-agent-interface/spec.md) | complete | **working** | M11.b |
-| [`editor-documents-and-transactions`](../../openspec/specs/editor-documents-and-transactions/spec.md) | complete | **working** | M11.b |
-| [`editor-rust-application`](../../openspec/specs/editor-rust-application/spec.md) | complete | **working** | M11.b |
 | [`input-and-actions`](../../openspec/specs/input-and-actions/spec.md) | complete | **working** | M11.b |
 | [`physics`](../../openspec/specs/physics/spec.md) | complete | **working** | M11.b |
-| [`project-and-plugins`](../../openspec/specs/project-and-plugins/spec.md) | complete | **working** | M11.b |
 | [`terrain`](../../openspec/specs/terrain/spec.md) | complete | **working** | M11.a |
 | [`text-and-fonts`](../../openspec/specs/text-and-fonts/spec.md) | complete | **working** | M11.b |
 | [`thirdparty-dependencies`](../../openspec/specs/thirdparty-dependencies/spec.md) | working | **seed** | M8.b |
