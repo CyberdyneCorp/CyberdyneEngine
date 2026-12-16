@@ -463,6 +463,26 @@ run = [
 ]
 
 [[group]]
+name = "sample_world_dive"
+headers = ["samples/10-world/shaders/world_dive_spirv.h",
+           "samples/10-world/shaders/world_dive_msl.h"]
+cwd = "samples/10-world/shaders"
+source = "world_dive.slang"
+include = ["../../../src/rendering/shaders"]
+compile = [
+    ["spirv", "fragment", "worldFragment", "world_dive_fragment.spv"],
+    ["metal", "fragment", "worldFragment", "world_dive_fragment.metal"],
+]
+run = [
+    ["{python}", "samples/10-world/shaders/embed_spirv.py",
+     "samples/10-world/shaders/world_dive_spirv.h",
+     "kWorldDiveFragmentSpirv={scratch}/world_dive_fragment.spv"],
+    ["{python}", "samples/10-world/shaders/embed_msl.py",
+     "samples/10-world/shaders/world_dive_msl.h",
+     "kWorldDiveFragmentMsl={scratch}/world_dive_fragment.metal"],
+]
+
+[[group]]
 name = "sample_water"
 headers = ["samples/10-world/shaders/water_spirv.h", "samples/10-world/shaders/water_msl.h"]
 cwd = "samples/10-world/shaders"

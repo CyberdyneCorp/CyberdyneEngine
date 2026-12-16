@@ -6,7 +6,7 @@
 
 namespace cy::sample::world {
 
-/// world_vertex.metal, 1561 bytes.
+/// world_vertex.metal, 1586 bytes.
 inline constexpr char kWorldVertexMsl[] =
     R"cy_msl(#include <metal_stdlib>
 #include <metal_math>
@@ -32,7 +32,7 @@ struct vertexInput_0
 };
 
 
-#line 111 "world.slang"
+#line 111 "samples/10-world/shaders/world.slang"
 struct WorldPush_0
 {
     float4 row0_0;
@@ -90,14 +90,14 @@ struct VertexOutput_0
 
 )cy_msl";
 
-/// world_fragment.metal, 46085 bytes.
+/// world_fragment.metal, 46170 bytes.
 inline constexpr char kWorldFragmentMsl[] =
     R"cy_msl(#include <metal_stdlib>
 #include <metal_math>
 #include <metal_texture>
 using namespace metal;
 
-#line 111 "world.slang"
+#line 111 "samples/10-world/shaders/world.slang"
 struct WorldPush_0
 {
     float4 row0_0;
@@ -111,7 +111,7 @@ struct WorldPush_0
 };
 
 
-#line 49 "../../../src/rendering/shaders/cy/aerial_perspective.slang"
+#line 49 "src/rendering/shaders/cy/aerial_perspective.slang"
 struct WorldCloudShadow_default_0
 {
     uint device* field_0;
@@ -129,14 +129,14 @@ struct KernelContext_0
 };
 
 
-#line 221 "world.slang"
+#line 221 "samples/10-world/shaders/world.slang"
 uint WorldDecalSource_word_0(uint index_0, KernelContext_0 thread* kernelContext_0)
 {
     return kernelContext_0->cloudShadow_0->decals_0[index_0];
 }
 
 
-#line 113 "../../../src/rendering/shaders/cy/decal.slang"
+#line 113 "src/rendering/shaders/cy/decal.slang"
 float3 wordFloat3_0(uint index_1, KernelContext_0 thread* kernelContext_1)
 {
 
@@ -191,14 +191,14 @@ struct CyDecalSurface_0
 };
 
 
-#line 221 "world.slang"
+#line 221 "samples/10-world/shaders/world.slang"
 uint WorldDecalSource_word_1(uint index_3, KernelContext_0 thread* kernelContext_3)
 {
     return kernelContext_3->cloudShadow_0->decals_0[index_3];
 }
 
 
-#line 192 "../../../src/rendering/shaders/cy/decal.slang"
+#line 192 "src/rendering/shaders/cy/decal.slang"
 float cyDecalAngleFade_0(float cosine_0, float limit_0)
 {
 
@@ -248,14 +248,14 @@ float cyDecalDistanceFade_0(float metres_0, float start_0, float end_0)
 }
 
 
-#line 225 "world.slang"
+#line 225 "samples/10-world/shaders/world.slang"
 float WorldDecalSource_mask_0(uint slot_0, float2 uv_0)
 {
     return 1.0;
 }
 
 
-#line 15 "../../../src/rendering/shaders/cy/noise.slang"
+#line 15 "src/rendering/shaders/cy/noise.slang"
 uint3 hashPcg3d_0(uint3 value_0)
 {
     uint3 _S11 = value_0 * uint3(1664525U)  + uint3(1013904223U) ;
@@ -323,7 +323,7 @@ float valueNoise_0(float3 position_0)
 }
 
 
-#line 147 "../../../src/rendering/shaders/cy/decal.slang"
+#line 147 "src/rendering/shaders/cy/decal.slang"
 float decalFbm_0(float2 uv_1, float frequency_0, uint seed_0)
 {
     float _S19 = float(seed_0 % 4096U) * 1.61800003051757812;
@@ -634,7 +634,7 @@ uint cyDecalTableListEntry_0(uint index_4, KernelContext_0 thread* kernelContext
 }
 
 
-#line 10 "../../../src/rendering/shaders/cy/cluster.slang"
+#line 10 "src/rendering/shaders/cy/cluster.slang"
 struct ClusterGrid_0
 {
     uint3 dimensions_0;
@@ -673,7 +673,7 @@ uint clusterIndexOf_0(const ClusterGrid_0 thread* grid_2, uint3 coord_0)
 }
 
 
-#line 306 "../../../src/rendering/shaders/cy/decal.slang"
+#line 306 "src/rendering/shaders/cy/decal.slang"
 uint2 cyDecalTableList_0(float3 relativePosition_1, float2 pixel_1, KernelContext_0 thread* kernelContext_6)
 {
 
@@ -857,7 +857,7 @@ void cyApplyTableDecals_0(const CyDecalReceiver_0 thread* receiver_1, float2 pix
 }
 
 
-#line 198 "world.slang"
+#line 198 "samples/10-world/shaders/world.slang"
 float3 tonemap_0(float3 radiance_0)
 {
 
@@ -865,7 +865,7 @@ float3 tonemap_0(float3 radiance_0)
 }
 
 
-#line 148 "../../../src/rendering/shaders/cy/field.slang"
+#line 148 "src/rendering/shaders/cy/field.slang"
 bool cyFieldIsImage_0(uint device* image_words_0)
 {
 
@@ -2175,7 +2175,7 @@ CyFieldSample_0 cyFieldSample_0(uint device* image_words_9, float x_3, float y_2
 }
 
 
-#line 35 "../../../src/rendering/shaders/cy/cloud_shadow.slang"
+#line 35 "src/rendering/shaders/cy/cloud_shadow.slang"
 float cyCloudShadowAtImage_0(uint device* image_words_10, float x_4, float y_3, float z_4)
 {
 
@@ -2187,7 +2187,7 @@ float cyCloudShadowAtImage_0(uint device* image_words_10, float x_4, float y_3, 
 }
 
 
-#line 205 "world.slang"
+#line 205 "samples/10-world/shaders/world.slang"
 float sunThroughClouds_0(float3 world_0, KernelContext_0 thread* kernelContext_9)
 {
     float4 placement_1 = kernelContext_9->cloudShadow_0->placement_0[int(0)];
@@ -2205,7 +2205,7 @@ float sunThroughClouds_0(float3 world_0, KernelContext_0 thread* kernelContext_9
 }
 
 
-#line 58 "../../../src/rendering/shaders/cy/aerial_perspective.slang"
+#line 58 "src/rendering/shaders/cy/aerial_perspective.slang"
 bool cyAerialPerspectiveEnabled_0(float4 device* table_words_0)
 {
     return (table_words_0[int(0)].w) > 0.5;
@@ -2423,7 +2423,7 @@ float3 cyApplyAerialPerspective_0(float4 device* table_words_4, float3 radiance_
 }
 
 
-#line 232 "world.slang"
+#line 232 "samples/10-world/shaders/world.slang"
 float3 throughAir_0(float3 lit_0, float3 world_1, KernelContext_0 thread* kernelContext_10)
 {
 
