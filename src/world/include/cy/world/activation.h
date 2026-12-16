@@ -178,6 +178,12 @@ public:
 
     /// The entities this cell currently has in the ECS world.
     [[nodiscard]] Span<const ecs::Entity> entities() const noexcept { return published_.span(); }
+    /// The persistent identifier of each entity `entities()` returns, index for index. What a
+    /// gameplay reference resolves through: it names an object by identity, never by the runtime
+    /// entity, which changes every time the cell is published.
+    [[nodiscard]] Span<const PersistentId> persistent_ids() const noexcept {
+        return published_ids_.span();
+    }
     [[nodiscard]] u32 published_rows() const noexcept {
         return static_cast<u32>(published_.size());
     }
@@ -235,6 +241,8 @@ private:
     Array<StagedBlock> staged_;
     /// A flattened cache of every live block's entities. Rebuilt by `reindex()`.
     Array<ecs::Entity> published_;
+    /// Parallel to `published_`.
+    Array<PersistentId> published_ids_;
     Array<const void*> column_pointers_;
     Nanoseconds measured_ = 0;
     Nanoseconds spent_ = 0;

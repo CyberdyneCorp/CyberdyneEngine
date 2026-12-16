@@ -53,7 +53,10 @@ cy_add_module(
         src/fragments.cpp
         src/indexes.cpp
         src/interaction.cpp
+        src/lifecycle.cpp
+        src/local_players.cpp
         src/ownership.cpp
+        src/references.cpp
         src/rules.cpp
         src/tags.cpp
         src/teams.cpp
@@ -61,7 +64,7 @@ cy_add_module(
         src/validation.cpp
     PUBLIC_INCLUDE_DIRS "${CMAKE_CURRENT_SOURCE_DIR}/include"
     PUBLIC_DEPENDENCIES cy::core-base cy::core-determinism cy::core-math cy::core-memory
-                        cy::core-values cy::ecs
+                        cy::core-values cy::ecs cy::world
     PRIVATE_DEPENDENCIES cy::core-diagnostics)
 
 # M9 task 2.2. See src/core/determinism/CMakeLists.txt for the argument, and

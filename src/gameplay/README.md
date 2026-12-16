@@ -61,6 +61,9 @@ in one place, rather than a capability every system quietly has.
 | `features.h` | M8.b 3.3 | Gameplay features, their contributions, their states, and dependency-ordered activation. |
 | `indexes.h` | M8.b 3.3 | The derived indexes — by owner, team, affiliation and tag — and the digest that proves they are a cache. |
 | `diagnostics.h` | M8.b 3.2 | The entity report, the command timeline, and the rule debugger. |
+| `lifecycle.h` | M11.e | Gameplay death apart from destruction, the six despawn causes refined by a gameplay tag, `flush()` as the one point removal happens, and `unload_cell()` — a cell streaming out is a removal, never a death. |
+| `references.h` | M11.e | `GameplayReference` (a persistent identity, never an `ecs::Entity`) and `ReferenceResolver`: resolved, not resident, destroyed or unknown, from the catalogue, the published cells and the persistence overlay, without blocking. |
+| `local_players.h` | M11.e | Local players: each local human's viewport, input user index and listener slot, none shared, and none for a remote participant; `split_screen()` lays out two to four. |
 | `cook_firewall.h` | M8.c 1.3 | The **cook-time** half of the determinism firewall: a non-pinned model behind an authoritative AI node fails the cook. |
 | `firewall_arming.h` | M9 1.4b | `arm_write_firewall()` — the startup call that tells the **runtime** firewall which components are authoritative, and the report that says how much of the world it ends up guarding. |
 
@@ -187,6 +190,32 @@ asserting behaviour all call `CommandStream::validate()`. With a bool, three of 
 own copy of the rule, and the day they disagree is the day a client shows an action the server
 refuses. `tests/test_validation.cpp` ends by asserting that the interface's answer and the
 authority's are the same object.
+
+## M11.e: what closing the row added
+
+**Gameplay death is not destruction.** `Lifecycle::defeat()` runs the death observers and adds the
+declared marker component; the entity stays, as a wreck a query finds. `despawn()` carries a
+`DespawnReason`, and only `Destroyed` of an entity not already defeated is a death. A cell that
+streams out goes through `unload_cell()`, which reports its entities as `StreamedOut` and runs no
+death logic. Everything queues and is applied at `flush()`.
+
+**References are identities.** `GameplayReference` holds a `world::PersistentId` and nothing else
+(a `static_assert` in `tests/test_framework_world.cpp` says so). `ReferenceResolver` answers from
+three in-memory tables — the catalogue of cooked cells, the published `CellActivation`s (which now
+expose `persistent_ids()` beside `entities()`), and the persistence overlay's removals — so a
+destroyed object stays destroyed through a save, and an unloaded one is not resident rather than
+missing. `cy::gameplay` depends on `cy::world` for this; `cy::world` is in the same layer and is
+headless.
+
+**Local players own numbers, not devices.** `LocalPlayers` assigns each local human a viewport, an
+input user index and a listener slot, and refuses any sharing or any remote participant. The input
+server, the camera and the mixer above this module take those indices; this module stays headless.
+
+**Two checks hold the scope.** `tools/check_no_hierarchy.py` (`unit.gameplay_no_hierarchy`, with
+its selftest) refuses an Actor/Pawn/Character type, a virtual per-object tick and any polymorphic
+non-final class but the two declared host seams. `tools/check_no_abilities.py`
+(`unit.gameplay_without_abilities`) reads the symbols of a gameplay-only probe and of the same probe
+with abilities linked, and requires none of `cy::gameplay::abilities` in the first.
 
 ## Headless is a requirement, not a configuration
 
