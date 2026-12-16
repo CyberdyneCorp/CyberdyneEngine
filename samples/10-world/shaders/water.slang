@@ -621,7 +621,10 @@ float4 shadeWater<let kAir : bool, let kDetail : bool>(VertexOutput input,
             let relativeDepth = column / params.extinction.w;
             let edge = 1.0 - smoothstep(0.12, 1.12, relativeDepth);
             let thin = smoothstep(0.15, 0.85, (breakup - 0.5) * 2.0 + edge * 0.43);
-            shore = lerp(shore, edge * thin, params.caustic.z);
+            let swash = input.color.b >= 0.9999
+                ? saturate(input.color.b - 1.0) * (0.36 + 0.64 * thin)
+                : edge * thin;
+            shore = lerp(shore, swash, params.caustic.z);
         }
     }
     let baseFoam = max(shore, open);

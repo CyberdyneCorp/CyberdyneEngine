@@ -497,3 +497,11 @@ What IS gated automatically is everything underneath it: `unit.environment`,
 `integration.water_*`, `unit.foliage`, `integration.foliage_*`, `unit.weather`,
 `integration.weather_*`, `unit.pcg`, `integration.pcg_*` and `unit.sky` each test one of the parts
 this artefact composes.
+
+### Coastal swash experiment
+
+Add `--water-coastal-swash` to the detailed-water path for a presentation-only
+shoaling and swash treatment. With `--water-shore-fixture`, compare the same frame
+with the flag enabled and disabled. Resolved terrain depth drives the geometry;
+missing terrain preserves offshore behavior. Open-crest history is unchanged.
+See the [matched Metal check and limits](../../openspec/changes/add-coastal-swash/evidence/metal-shore-ab.md).

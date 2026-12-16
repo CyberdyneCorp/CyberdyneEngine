@@ -13,6 +13,7 @@
 
 #include <chrono>
 #include <cmath>
+#include <limits>
 #include <numbers>
 #include <utility>
 
@@ -1099,6 +1100,12 @@ f64 World::bed_at(void* user, f64 x, f64 z) noexcept {
     const terrain::SurfaceSample sample = self->query_.sample(x, z);
     return sample.resolved ? static_cast<f64>(sample.height)
                            : static_cast<f64>(self->layout_.height_min);
+}
+
+f32 World::ocean_visual_bed_depth(f64 x, f64 z) const noexcept {
+    const terrain::SurfaceSample sample = query_.sample(x, z);
+    return sample.resolved ? static_cast<f32>(options_.sea_level - static_cast<f64>(sample.height))
+                           : std::numeric_limits<f32>::quiet_NaN();
 }
 
 Status World::configure_water(BuildReport& report) noexcept {

@@ -96,6 +96,7 @@ struct WorldOptions {
     bool persistent_ocean_foam = true;
     bool low_water_camera = false;
     bool shore_water_fixture = false;
+    bool coastal_swash = false;
     /// Seconds of wall time one simulated day takes. The whole cycle is filmed, so this is the
     /// take's own length.
     f32 seconds_per_day = 24.0F;
@@ -439,6 +440,9 @@ public:
     [[nodiscard]] const water::OceanSurface& ocean() const noexcept { return ocean_; }
     /// Persistent visual foam sampled at a displaced world-space surface point.
     [[nodiscard]] f32 ocean_foam_at(const WorldVec3d& at) const noexcept;
+    [[nodiscard]] bool coastal_swash_enabled() const noexcept { return options_.coastal_swash; }
+    /// Resolved terrain depth, NaN when terrain is unavailable (no invented seabed).
+    [[nodiscard]] f32 ocean_visual_bed_depth(f64 x, f64 z) const noexcept;
     /// The sea's displacement model and the water's clock: what the ocean patch was built from this
     /// frame, and what the water shading derives its caustics from. Null before `build()`.
     [[nodiscard]] const water::DisplacementModel* ocean_model() const noexcept;

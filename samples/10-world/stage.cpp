@@ -1,5 +1,7 @@
 #include "stage.h"
 
+#include "coastal_swash.h"
+
 #include <cy/backends/rhi/access.h>
 #include <cy/backends/rhi/backend.h>
 #include <cy/backends/rhi/null/null_device.h>
@@ -1955,22 +1957,39 @@ Status Stage::build_dynamic(const World& world, const WorldVec3d& eye, StageRepo
     const Vec3 deep = crest_foam
                           ? Vec3{0.02F, 0.05F, 0.07F}
                           : water::water_column_colour(optics, 14.0F, Vec3{0.02F, 0.05F, 0.07F});
+    const bool coastal = crest_foam && world.coastal_swash_enabled();
     for (usize index = 0; index < positions.size(); ++index) {
+        const f32 foam = breaking.empty() ? 0.0F : breaking[index];
+        CoastalSwash shore{positions[index].y, 1.0F, 0.0F};
+        if (coastal) {
+            const auto& origin = ocean.origin();
+            shore = coastal_swash(
+                world.ocean_visual_bed_depth(origin.x + static_cast<f64>(positions[index].x),
+                                             origin.z + static_cast<f64>(positions[index].z)),
+                positions[index].y, foam);
+        }
         Vertex vertex;
         vertex.position = Vec3{static_cast<f32>(ocean.origin().x - middle.x) + positions[index].x,
-                               static_cast<f32>(ocean.origin().y) + positions[index].y,
+                               static_cast<f32>(ocean.origin().y) + shore.height,
                                static_cast<f32>(ocean.origin().z - middle.z) + positions[index].z};
-        vertex.normal = normals[index];
+        const Vec3 n = normals[index];
+        vertex.normal =
+            coastal && shore.normal_scale != 1.0F
+                ? normalized_or(Vec3{n.x * shore.normal_scale, n.y, n.z * shore.normal_scale}, n)
+                : n;
         if (Status pushed = dynamic_vertices_.push_back(vertex); !pushed) {
             return pushed;
         }
         // The foam is the surface's own breaking indicator, which comes from the Jacobian of the
         // Gerstner map rather than from a threshold on height.
-        const f32 foam = breaking.empty() ? 0.0F : breaking[index];
         const f32 white = clamp01(foam);
         Vec3 colour{deep.x + ((0.85F - deep.x) * white), deep.y + ((0.88F - deep.y) * white),
                     deep.z + ((0.92F - deep.z) * white)};
         if (crest_foam) {
+            // Blue above one tags the optional coastal path; legacy interpolation never reaches it.
+            if (coastal) {
+                colour.z = 1.0F + shore.foam;
+            }
             const auto& origin = ocean.origin();
             const Vec3 p = positions[index];
             colour.y = world.ocean_foam_at({origin.x + static_cast<f64>(p.x),

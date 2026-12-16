@@ -73,6 +73,7 @@ struct Options {
     bool water_camera = false;
     bool no_water_trails = false;
     bool water_shore_fixture = false;
+    bool coastal_swash = false;
     bool no_shallow_optics = false;
     std::string still;
     std::string budget;
@@ -284,6 +285,7 @@ private:
             cursor.flag("--water-camera", out.water_camera) ||
             cursor.flag("--no-water-trails", out.no_water_trails) ||
             cursor.flag("--water-shore-fixture", out.water_shore_fixture) ||
+            cursor.flag("--water-coastal-swash", out.coastal_swash) ||
             cursor.flag("--no-shallow-optics", out.no_shallow_optics) ||
             cursor.text("--ocean-world", out.ocean_world) ||
             cursor.flag("--ground-marker", out.ground_marker) ||
@@ -979,6 +981,7 @@ int main(int argc, char** argv) {
                                      : options.water_detail;
     world_options.low_water_camera = options.water_camera;
     world_options.shore_water_fixture = options.water_shore_fixture;
+    world_options.coastal_swash = options.coastal_swash;
     world_options.persistent_ocean_foam = !options.no_water_trails;
     world_options.seed = options.seed;
     world_options.region_edge = static_cast<i32>(options.regions);
