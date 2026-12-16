@@ -80,6 +80,15 @@ public:
     /// far end of a river is not an error, it is simply not near the focus.
     [[nodiscard]] Status deposit(const FoamDeposit& source, f32 seconds) noexcept;
 
+    /// Stamp a tapered contact trail from two successive water-contact positions. Only X/Z
+    /// matters. Long jumps are treated as teleports rather than streaks across the whole field.
+    void stamp_trail(const world::WorldVec3d& from, const world::WorldVec3d& to,
+                     f32 coverage) noexcept;
+
+    /// Stamp a surface ripple crest or the impact ring of a splash. This is presentation foam,
+    /// not vertical spray or a change to displacement. Stamp again at a larger radius to expand.
+    void stamp_ring(const world::WorldVec3d& origin, f32 radius, f32 coverage) noexcept;
+
     /// Set a cell's minimum coverage from a breaker. Multiple mesh vertices in one cell reduce
     /// to the maximum, so denser geometry or shared ring edges cannot amplify the injection.
     void seed_coverage(const world::WorldVec3d& position, f32 coverage) noexcept;

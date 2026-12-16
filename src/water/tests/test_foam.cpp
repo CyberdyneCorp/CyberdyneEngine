@@ -201,3 +201,29 @@ CY_TEST_CASE("a source outside the grid is ignored rather than refused") {
     CY_CHECK(field.deposit(distant, 1.0F).has_value());
     CY_CHECK_NEAR(field.total_coverage(), 0.0F, 1e-6F);
 }
+
+CY_TEST_CASE("contact stamps leave bounded and fading world-space wake and ripple foam") {
+    FoamField field(test::allocator());
+    FoamParams params;
+    params.resolution = 64;
+    params.cell_metres = 0.5F;
+    CY_REQUIRE(field.configure(params).has_value());
+    const auto bytes = field.bytes();
+
+    field.stamp_trail({-3.75, 0.0, 0.25}, {-0.75, 0.0, 0.25}, 0.8F);
+    const cy::world::WorldVec3d behind{-2.25, 0.0, 0.25};
+    const auto trail = field.sample(behind);
+    CY_CHECK_GT(trail, 0.5F);
+    field.stamp_trail({-0.75, 0.0, 0.25}, {1000.0, 0.0, 0.25}, 1.0F);
+    CY_CHECK_EQ(field.sample({4.25, 0.0, 0.25}), 0.0F);
+
+    field.stamp_ring({6.25, 0.0, 0.25}, 2.0F, 1.0F);
+    CY_CHECK_GT(field.sample({8.25, 0.0, 0.25}), 0.8F);
+    CY_CHECK_EQ(field.sample({6.25, 0.0, 0.25}), 0.0F);
+    CY_REQUIRE(field.recentre({2.0, 0.0, 0.0}).has_value());
+    CY_CHECK_EQ(field.sample(behind), trail);
+    CY_REQUIRE(field.advect_uniform(1.0F, {0.0F, 0.0F, 0.0F}).has_value());
+    CY_CHECK_GT(field.sample(behind), 0.0F);
+    CY_CHECK_LT(field.sample(behind), trail);
+    CY_CHECK_EQ(field.bytes(), bytes);
+}

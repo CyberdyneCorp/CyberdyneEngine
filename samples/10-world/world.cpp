@@ -1212,6 +1212,33 @@ Status World::update_ocean_foam(Vec3 wind) noexcept {
     if (Status advected = field.advect_uniform(dt, drift); !advected) {
         return advected;
     }
+    if (options_.ocean_interactions_fixture && options_.shore_water_fixture) {
+        // Scripted contact sources on the flooded side of the inspection shelf. Anchor
+        // them to the terrain, not the camera, so neither history nor emitters follow the eye.
+        const WorldVec3d middle = centre();
+        const f64 time = static_cast<f64>(tick_) * static_cast<f64>(dt);
+        const f64 now = std::clamp(time, 0.0, 3.0);
+        const f64 last = std::clamp(time - static_cast<f64>(dt), 0.0, 3.0);
+        const auto stern = [&](f64 at, f64 side) noexcept {
+            return WorldVec3d{middle.x + 3.0 + 3.0 * at, options_.sea_level,
+                              middle.z + 12.0 + side};
+        };
+        for (const f64 side : {-2.0, 2.0}) {
+            field.stamp_trail(stern(last, side), stern(now, side), 0.92F);
+        }
+        // Independent wader-contact and splash sources. Each ring expands for only a
+        // short interval; afterward the same persistent field advects and fades it.
+        const f64 ripple_age = time - 0.25;
+        if (ripple_age >= 0.0 && ripple_age < 1.0) {
+            field.stamp_ring({middle.x + 6.0, options_.sea_level, middle.z + 3.0},
+                             static_cast<f32>(1.0 + 4.0 * ripple_age), 0.48F);
+        }
+        const f64 splash_age = time - 1.0;
+        if (splash_age >= 0.0 && splash_age < 0.30) {
+            field.stamp_ring({middle.x + 11.0, options_.sea_level, middle.z + 5.0},
+                             static_cast<f32>(7.0 * splash_age), 1.0F);
+        }
+    }
     const auto& origin = ocean_.origin();
     const auto positions = ocean_.positions();
     const auto breaking = ocean_.breaking();

@@ -94,6 +94,7 @@ struct WorldOptions {
     std::optional<water::OceanAuthoring> authored_ocean;
     bool detailed_water_geometry = false;
     bool persistent_ocean_foam = true;
+    bool ocean_interactions_fixture = false;
     bool low_water_camera = false;
     bool shore_water_fixture = false;
     /// Seconds of wall time one simulated day takes. The whole cycle is filmed, so this is the

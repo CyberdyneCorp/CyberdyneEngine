@@ -497,3 +497,11 @@ What IS gated automatically is everything underneath it: `unit.environment`,
 `integration.water_*`, `unit.foliage`, `integration.foliage_*`, `unit.weather`,
 `integration.weather_*`, `unit.pcg`, `integration.pcg_*` and `unit.sky` each test one of the parts
 this artefact composes.
+
+### Inspect contact foam
+
+With `--water-detail --water-shore-fixture`, add `--ocean-interactions` to stamp scripted
+boat-stern trails, an expanding wader contact ring, and a short splash impact ring. The
+stamps feed the same world-space history advected and rendered for breaker foam. Omit
+`--ocean-interactions` for the matched baseline; the toggle never changes wave displacement
+or buoyancy. This fixture does not render a hull, a character, or airborne droplets.

@@ -152,6 +152,41 @@ Status FoamField::deposit(const FoamDeposit& source, f32 seconds) noexcept {
     return ok();
 }
 
+void FoamField::stamp_trail(const world::WorldVec3d& from, const world::WorldVec3d& to,
+                            f32 coverage) noexcept {
+    const f64 dx = to.x - from.x;
+    const f64 dz = to.z - from.z;
+    const f64 distance = std::hypot(dx, dz);
+    if (!configured_ || !std::isfinite(coverage) || !std::isfinite(distance) ||
+        distance <= 0.0 || distance > 16.0 * static_cast<f64>(params_.cell_metres)) {
+        return;
+    }
+    // At most 33 writes, with no gaps wider than half a cell regardless of step size.
+    const auto steps = static_cast<u32>(
+        std::clamp(std::ceil(2.0 * distance / static_cast<f64>(params_.cell_metres)), 1.0, 32.0));
+    for (u32 i = 0; i <= steps; ++i) {
+        const f64 t = static_cast<f64>(i) / static_cast<f64>(steps);
+        seed_coverage({from.x + t * dx, 0.0, from.z + t * dz},
+                      coverage * static_cast<f32>(0.6 + 0.4 * t));
+    }
+}
+
+void FoamField::stamp_ring(const world::WorldVec3d& origin, f32 radius, f32 coverage) noexcept {
+    if (!configured_ || !std::isfinite(radius) || !std::isfinite(coverage) || radius < 0.0F ||
+        radius > 8.0F * params_.cell_metres) {
+        return;
+    }
+    // Bounded circumference and sampling at about one cell per point; sub-cell impacts
+    // collapse naturally through the max-coverage rule.
+    const auto points = static_cast<u32>(std::clamp(
+        std::ceil(6.2831853F * radius / params_.cell_metres), 1.0F, 64.0F));
+    for (u32 i = 0; i < points; ++i) {
+        const f64 angle = 6.283185307179586 * static_cast<f64>(i) / static_cast<f64>(points);
+        seed_coverage({origin.x + static_cast<f64>(radius) * std::cos(angle), origin.y,
+                       origin.z + static_cast<f64>(radius) * std::sin(angle)}, coverage);
+    }
+}
+
 void FoamField::seed_coverage(const world::WorldVec3d& position, f32 coverage) noexcept {
     if (!configured_ || !(coverage > 0.0F)) {
         return;

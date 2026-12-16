@@ -74,6 +74,7 @@ struct Options {
     bool no_water_trails = false;
     bool water_shore_fixture = false;
     bool no_shallow_optics = false;
+    bool ocean_interactions = false;
     std::string still;
     std::string budget;
     /// Where the committed grade lives. M11.c task 3.3: a path rather than a constant, so a person
@@ -285,6 +286,7 @@ private:
             cursor.flag("--no-water-trails", out.no_water_trails) ||
             cursor.flag("--water-shore-fixture", out.water_shore_fixture) ||
             cursor.flag("--no-shallow-optics", out.no_shallow_optics) ||
+            cursor.flag("--ocean-interactions", out.ocean_interactions) ||
             cursor.text("--ocean-world", out.ocean_world) ||
             cursor.flag("--ground-marker", out.ground_marker) ||
             cursor.flag("--no-aerial-perspective", out.no_aerial_perspective) ||
@@ -980,6 +982,14 @@ int main(int argc, char** argv) {
     world_options.low_water_camera = options.water_camera;
     world_options.shore_water_fixture = options.water_shore_fixture;
     world_options.persistent_ocean_foam = !options.no_water_trails;
+    if (options.ocean_interactions &&
+        (!world_options.detailed_water_geometry || !options.water_shore_fixture ||
+         options.no_water_trails || options.no_water_shading || options.headless)) {
+        std::fprintf(stderr, "--ocean-interactions needs the rendered shore fixture, detailed "
+                             "water and water trails\n");
+        return 1;
+    }
+    world_options.ocean_interactions_fixture = options.ocean_interactions;
     world_options.seed = options.seed;
     world_options.region_edge = static_cast<i32>(options.regions);
     world_options.foliage_edge = static_cast<i32>(options.regions);
