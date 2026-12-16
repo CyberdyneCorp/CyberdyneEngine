@@ -33,6 +33,10 @@ def main():
             if refused.returncode != 2 or "needs --frames" not in refused.stdout:
                 raise SystemExit(refused.stdout or f"headless incorrectly accepted {flag}")
 
+        refused, _ = run(sample, root, "invalid-filter", ["--filter-horizon"])
+        if refused.returncode != 2 or "--filter-horizon needs --gpu-clouds" not in refused.stdout:
+            raise SystemExit(refused.stdout or "horizon filter accepted the legacy dome")
+
         reference, ref_dir = run(sample, root, "reference", ["--reference-clouds"])
         if reference.returncode == 3 and "no graphics device answered" in reference.stdout:
             print("No device for the cloud A/B capture; not evaluated.")
@@ -95,6 +99,15 @@ def main():
                 or (clear_dir / "frame_0002.png").read_bytes()
                    == (covered_dir / "frame_0002.png").read_bytes()):
             raise SystemExit("clear and overcast did not produce distinguishable captures")
+        filtered, filtered_dir = run(sample, root, "filtered",
+                                     ["--gpu-clouds", "--cloud-cover", "clear", "--filter-horizon"])
+        if (filtered.returncode != 0 or "RHI validation errors: 0" not in filtered.stdout
+                or len(list(filtered_dir.glob("frame_*.png"))) != 8
+                or re.findall(scenario_digest, filtered.stdout) != re.findall(scenario_digest, clear.stdout)):
+            raise SystemExit(filtered.stdout or "horizon filtering changed the simulation")
+        if all((filtered_dir / name).read_bytes() == (clear_dir / name).read_bytes()
+               for name in base_frames):
+            raise SystemExit("horizon filtering did not change the clear dome")
         invalid = subprocess.run(
             [sample, "--gpu-clouds", "--cloud-coverage", "1.1"],
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, check=False,

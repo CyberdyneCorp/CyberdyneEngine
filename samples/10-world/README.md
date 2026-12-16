@@ -559,6 +559,12 @@ read the shared density field. The small, fixed angular stagger reduces lockstep
 sampling, not temporal reprojection. This does not change the standard or interactive modes.
 
 
+With `--gpu-clouds`, add `--filter-horizon` to soften the atmospheric transition
+between sky and distant ground. This optional CPU filter blends adjacent dome
+rings in linear light before the clouds are drawn. It preserves the ground colour
+away from the horizon and leaves the cloud sampling budget unchanged. It does
+not address banding inside the clouds. The default and reference paths are unchanged.
+
 ### Game quality and measurements
 
 Use `--cloud-quality performance|balanced|cinematic` with `--gpu-clouds` to choose

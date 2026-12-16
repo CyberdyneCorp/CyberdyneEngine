@@ -110,6 +110,7 @@ struct Options {
     bool no_cloud_shadows = false;
     bool reference_clouds = false;
     bool gpu_clouds = false;
+    bool filter_horizon = false;
     bool cloud_showcase = false;
     std::string cloud_quality = "auto";
     std::string cloud_cover = "auto";
@@ -281,6 +282,7 @@ private:
             cursor.flag("--no-cloud-shadows", out.no_cloud_shadows) ||
             cursor.flag("--reference-clouds", out.reference_clouds) ||
             cursor.flag("--gpu-clouds", out.gpu_clouds) ||
+            cursor.flag("--filter-horizon", out.filter_horizon) ||
             cursor.flag("--cloud-showcase", out.cloud_showcase) ||
             cursor.text("--cloud-quality", out.cloud_quality) ||
             cursor.text("--cloud-cover", out.cloud_cover) ||
@@ -831,6 +833,7 @@ struct Band {
                      options.grade.c_str(), graded.error().message);
         return graded;
     }
+    stage.set_filter_horizon(options.filter_horizon);
     stage.set_upscale(options.upscaled, options.upscale_mode);
     if (Status opened = stage.open(options.width, options.height); !opened) {
         return opened;
@@ -1021,6 +1024,10 @@ int main(int argc, char** argv) {
     }
     if ((authored_cloud || self_shadow != 0U) && !options.gpu_clouds) {
         std::fprintf(stderr, "authored cloud cover and self-shadow styles need --gpu-clouds\n");
+        return 2;
+    }
+    if (options.filter_horizon && !options.gpu_clouds) {
+        std::fprintf(stderr, "--filter-horizon needs --gpu-clouds\n");
         return 2;
     }
     if (options.cloud_showcase && !options.gpu_clouds) {

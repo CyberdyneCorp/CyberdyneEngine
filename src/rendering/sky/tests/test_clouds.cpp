@@ -14,8 +14,10 @@
 #include <cy/rendering/sky/clouds.h>
 #include <cy/rendering/sky/composition.h>
 #include <cy/rendering/sky/diagnostics.h>
+#include <cy/rendering/sky/horizon_filter.h>
 #include <cy/rendering/sky/profile.h>
 
+#include <array>
 #include <cmath>
 #include <cstring>
 
@@ -510,4 +512,32 @@ CY_TEST_CASE("clouds: the reconstruction is a pure function of seed, position an
     // a small number.
     CY_CHECK_EQ(cloud_density(field, Vec3{1234.0F, 40000.0F, 5678.0F}, 12.5, 3).density, 0.0F);
     CY_CHECK_EQ(cloud_density(field, Vec3{1234.0F, 10.0F, 5678.0F}, 12.5, 3).density, 0.0F);
+}
+
+CY_TEST_CASE("horizon filtering preserves neighbouring columns and stabilises low cameras") {
+    constexpr f32 heights[] = {0.15F, 0.05F, 0.0F, -0.05F, -0.15F};
+    const auto elevation = [&](cy::usize i) { return heights[i / 2]; };
+    const auto run = [&](f32 altitude, f32 scale) {
+        std::array<Vec3, 10> sky{};
+        for (cy::usize i = 0; i < 3; ++i) {
+            sky[2 * i] = Vec3{scale, scale, scale};
+        }
+        filter_sky_horizon(sky, 2, elevation, 6'360'000.0F, altitude);
+        return sky;
+    };
+    const auto low = run(1.0F, 1.0F);
+    const auto raised = run(2.0F, 1.0F);
+    const auto bright = run(1.0F, 4.0F);
+    CY_CHECK_EQ(low[0].y, 1.0F);
+    CY_CHECK_EQ(low[8].y, 0.0F);
+    CY_CHECK(low[4].y < 1.0F);
+    CY_CHECK(low[6].y > 0.0F);
+    CY_CHECK(low[4].y > low[6].y);
+    for (cy::usize i = 0; i < low.size(); ++i) {
+        CY_CHECK_EQ(low[i].y, raised[i].y);
+        CY_CHECK_EQ(4.0F * low[i].y, bright[i].y);
+        if (i % 2 != 0) {
+            CY_CHECK_EQ(low[i].y, 0.0F);
+        }
+    }
 }

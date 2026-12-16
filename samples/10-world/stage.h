@@ -239,6 +239,8 @@ public:
     /// Off by default, and off is the frame this program drew before, byte for byte: no pass, and
     /// binding 2 is the atmosphere's table as it was.
     void set_fog(bool on) noexcept { fog_ = on; }
+    /// Smooth the clear-sky dome near the planet limb before GPU cloud composition.
+    void set_filter_horizon(bool on) noexcept { filter_horizon_ = on; }
     /// TEMPORAL UPSCALING, before `open`: the world drawn at `mode`'s render extent with the
     /// temporal framework's jitter, and reconstructed at the output extent by the frame's
     /// `Temporal` stage, `upscale::TemporalUpscalePass`. This program writes no motion vectors, so
@@ -305,6 +307,7 @@ private:
     /// The extent the world is drawn at: `width_` and `height_`, or the upscaler's render extent.
     u32 render_width_ = 0;
     u32 render_height_ = 0;
+    bool filter_horizon_ = false;
     bool upscale_ = false;
     rendering::upscale::UpscaleMode upscale_mode_ = rendering::upscale::UpscaleMode::Quality;
     bool available_ = false;

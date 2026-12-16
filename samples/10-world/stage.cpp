@@ -16,6 +16,7 @@
 #include <cy/rendering/pipeline/frame_bindings.h>
 #include <cy/rendering/pipeline/frame_pipelines.h>
 #include <cy/rendering/pipeline/frame_recorder.h>
+#include <cy/rendering/sky/horizon_filter.h>
 #include <cy/rendering/sky/tables.h>
 #include <cy/rendering/sky_gpu/cloud_density_pass.h>
 #include <cy/rendering/upscale/upscale_pass.h>
@@ -1970,6 +1971,14 @@ Status Stage::build_dynamic(const World& world, const WorldVec3d& eye, StageRepo
             !pushed) {
             return pushed;
         }
+    }
+    if (filter_horizon_ && world.options().gpu_clouds && world.aerial_perspective() &&
+        !reference_clouds) {
+        const auto dome = world.sky_dome();
+        cy::rendering::sky::filter_sky_horizon(
+            dynamic_colours_.span(), world.options().sky_segments,
+            [dome](usize i) { return dome[i].direction.y; }, world.atmosphere().planet_radius,
+            static_cast<f32>(eye.y));
     }
     for (const u32 index : world.sky_indices()) {
         if (Status pushed = dynamic_indices_.push_back(index); !pushed) {
