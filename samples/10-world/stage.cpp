@@ -1966,10 +1966,14 @@ Status Stage::build_dynamic(const World& world, const WorldVec3d& eye, StageRepo
         CoastalSwash shore{positions[index].y, 1.0F, 0.0F};
         if (coastal) {
             const auto& origin = ocean.origin();
-            shore = coastal_swash(
-                world.ocean_visual_bed_depth(origin.x + static_cast<f64>(positions[index].x),
-                                             origin.z + static_cast<f64>(positions[index].z)),
-                positions[index].y, foam);
+            const auto& p = positions[index];
+            const f64 x = origin.x + static_cast<f64>(p.x);
+            const f64 z = origin.z + static_cast<f64>(p.z);
+            const f32 depth = world.ocean_visual_bed_depth(x, z);
+            shore = world.options().breaker_variation
+                        ? varied_coastal_swash(depth, p.y, foam, static_cast<f32>(x - middle.x),
+                                               static_cast<f32>(z - middle.z))
+                        : coastal_swash(depth, p.y, foam);
         }
         Vertex vertex;
         vertex.position = Vec3{static_cast<f32>(ocean.origin().x - middle.x) + positions[index].x,

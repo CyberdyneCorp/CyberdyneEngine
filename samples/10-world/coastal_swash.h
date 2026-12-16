@@ -39,6 +39,25 @@ inline CoastalSwash coastal_swash(float depth, float wave, float breaker) noexce
     return {height, scale, foam};
 }
 
+/// Modulate incoming crests in displaced, scene-local metres. Two oblique bands
+/// move with the surface without a per-frame random seed or a second wave clock.
+inline CoastalSwash varied_coastal_swash(float depth, float wave, float breaker, float x,
+                                         float z) noexcept {
+    if (!(depth > -0.32F && depth < 2.4F && wave > 0.0F)) {
+        return coastal_swash(depth, wave, breaker);
+    }
+    const float envelope =
+        coastal_ramp(0.0F, 0.18F, wave) * (1.0F - coastal_ramp(0.55F, 2.4F, depth));
+    const float group =
+        0.63F * std::sin(0.38F * x + 0.69F * z) + 0.37F * std::sin(1.17F * x - 0.91F * z);
+    const float gain = 1.0F + 0.24F * envelope * group;
+    auto shore = coastal_swash(depth, wave * gain, breaker);
+    shore.normal_scale *= gain;
+    // Thin weak sections of the same wet band, retaining the original dry cutoff.
+    shore.foam *= 1.0F - envelope * 0.88F * (1.0F - coastal_ramp(-0.58F, 0.28F, group));
+    return shore;
+}
+
 struct CoastDroplet {
     float height;
     float radius;

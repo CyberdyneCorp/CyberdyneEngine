@@ -509,3 +509,27 @@ See the [matched Metal check and limits](../../openspec/changes/add-coastal-swas
 With detailed coastal swash enabled, `--water-coastal-spray` adds bounded
 drops above incoming shore breaks, without touching physics or the actor
 water-contact effect. See the [matched Metal check](../../openspec/changes/add-coastal-spray/proposal.md).
+
+### Uneven shoreline breaks
+
+Add `--water-breaker-variation` to detailed coastal swash to vary positive
+crests and thin the foam in weaker sections. Two crossing bands sample the
+displaced surface in scene-local metres. Gain is bounded to ±24% and fades
+out by 2.4 m depth. The cost is two sines per eligible vertex with no added
+passes or buffers. The water model and foam history stay unchanged.
+
+For a matched low coastal dolly (6.4 m above sea level), run from the repo
+root with `WORLD` pointing to the sample binary. Repeat with the extra flag
+and a different output directory. Compare frames 11 and 23 separately.
+
+```sh
+mkdir -p before
+"$WORLD" --water-detail --water-shore-fixture --water-coastal-swash \
+  --water-coastal-spray --width 1920 --height 1080 --seconds 2 --fps 30 \
+  --no-frame-files --frames before --still-frame 23 --still before/23.png \
+  --budget before/23.csv
+```
+
+Use device timestamp columns only when populated. Empty GPU columns indicate
+unavailable timing. The focused regression runs with
+`c++ -std=c++20 samples/10-world/tests/check_coastal_swash.cpp -o /tmp/check-swash && /tmp/check-swash`.
