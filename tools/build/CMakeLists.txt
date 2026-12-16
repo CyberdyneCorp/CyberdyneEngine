@@ -37,6 +37,7 @@ cy_add_module(
         src/service.cpp
         src/package.cpp
         src/patch.cpp
+        src/content_package.cpp
         src/description.cpp
         src/text.cpp
     PUBLIC_INCLUDE_DIRS "${CMAKE_CURRENT_SOURCE_DIR}/include"
@@ -62,11 +63,15 @@ cy_add_module(
         src/content_producers.cpp
         src/lightmap_producer.cpp
         src/navmesh_producer.cpp
+        src/package_producer.cpp
     PUBLIC_INCLUDE_DIRS "${CMAKE_CURRENT_SOURCE_DIR}/include"
     PUBLIC_DEPENDENCIES cy::build-graph cy::import cy::cook-pipeline
     # The lightmap producer's bake, and the navmesh producer's `.cynavmesh` codec. Layer 4 under a
     # layer-7 tool, which may link anything; the runtime never links this target.
-    PRIVATE_DEPENDENCIES cy::rendering-lightmap-bake cy::navigation)
+    PRIVATE_DEPENDENCIES cy::rendering-lightmap-bake cy::navigation
+    # The `package` producer merges collected pipeline states with the shader layer's own manifest
+    # codec, so the warm-up file it writes is the one `PipelineStateCache::warm` reads.
+                         cy::shader)
 
 # The `vfx` producer (issue #19) cooks `.cyvfxdoc` systems and discovers their `.cyvfxmodule`s.
 # It links the VFX COMPILER only — never `cy::vfx`, the runtime — and exists only where CY_VFX does.

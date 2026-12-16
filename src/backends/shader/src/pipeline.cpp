@@ -195,6 +195,20 @@ Status PipelineManifest::record(const PipelineStateKey& key,
     return entries_.push_back(entry);
 }
 
+Status PipelineManifest::merge(const PipelineManifest& other) noexcept {
+    for (const PipelineManifestEntry& entry : other.entries_) {
+        const usize index = find(entry.key);
+        if (index != entries_.size()) {
+            entries_[index].uses += entry.uses;
+            continue;
+        }
+        if (Status added = entries_.push_back(entry); !added) {
+            return added;
+        }
+    }
+    return ok();
+}
+
 void PipelineManifest::sort() noexcept {
     // Descending use count, then by key. Warming then does the states a level leans on first, and a
     // manifest cooked twice from the same session is byte-identical — the same "stable inputs only"

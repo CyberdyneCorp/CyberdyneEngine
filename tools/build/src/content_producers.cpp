@@ -5,6 +5,7 @@
 #include "animation_producer.h"
 #include "lightmap_producer.h"
 #include "navmesh_producer.h"
+#include "package_producer.h"
 
 #include <cy/build/graph.h>
 #include <cy/cook/pipeline.h>
@@ -346,6 +347,14 @@ Status add_content_producers(ProducerRegistry& registry, const ecs::World* world
     // handed, and a remote worker's binary may have registered a different set — which produces a
     // package the runtime rejects at the build-schema check, in a place nobody would look.
     if (Status added = registry.add(Producer{"cook", kCookProducerVersion, produce_cook,
+                                             /*distributable=*/false});
+        !added) {
+        return added;
+    }
+    // NOT distributable, for the cook's reason: the package format is written and read through the
+    // node's `scratch` option, a directory on THIS machine. The output is still a pure function of
+    // the cooked packages, the declared sources and the options.
+    if (Status added = registry.add(Producer{"package", kPackageProducerVersion, produce_package,
                                              /*distributable=*/false});
         !added) {
         return added;

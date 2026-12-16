@@ -211,6 +211,37 @@ CY_TEST_CASE("a manifest records uses, sorts stably and round-trips") {
     CY_CHECK_FALSE(manifest.record(hot, {}).has_value());
 }
 
+CY_TEST_CASE("two collected manifests merge into one, summing the uses of the states they share") {
+    // A cook merges the recordings of every play session into the one manifest it ships
+    // (`asset-import-pipeline` — "Build-time cooking and packaging"), so a state both sessions
+    // used is one entry, ranked by how much the two leaned on it together.
+    const cy::assets::ContentHash shared_programs[] = {program_hash("vertex"),
+                                                       program_hash("fragment")};
+    const cy::assets::ContentHash only_programs[] = {program_hash("only")};
+    const PipelineStateKey shared = derive_pipeline_state_key(base_inputs(shared_programs, 2));
+    const PipelineStateKey only = derive_pipeline_state_key(base_inputs(only_programs, 1));
+
+    PipelineManifest first(cy::current_allocator());
+    PipelineManifest second(cy::current_allocator());
+    for (u32 index = 0; index < 2; ++index) {
+        CY_REQUIRE(first.record(shared, {shared_programs, 2}).has_value());
+    }
+    for (u32 index = 0; index < 3; ++index) {
+        CY_REQUIRE(second.record(shared, {shared_programs, 2}).has_value());
+        CY_REQUIRE(second.record(only, {only_programs, 1}).has_value());
+    }
+    CY_REQUIRE(second.record(only, {only_programs, 1}).has_value());
+
+    CY_REQUIRE(first.merge(second).has_value());
+    CY_CHECK_EQ(first.size(), usize{2});
+    first.sort();
+    CY_REQUIRE(first.entry_at(0) != nullptr);
+    CY_CHECK(first.entry_at(0)->key == shared);
+    CY_CHECK_EQ(first.entry_at(0)->uses, 5U);
+    CY_CHECK(first.entry_at(1)->key == only);
+    CY_CHECK_EQ(first.entry_at(1)->uses, 4U);
+}
+
 CY_TEST_CASE("warming builds the manifest's states and reports progress") {
     const cy::assets::ContentHash first[] = {program_hash("a")};
     const cy::assets::ContentHash second[] = {program_hash("b")};

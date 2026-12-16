@@ -90,6 +90,10 @@ inline constexpr u32 kNavmeshProducerVersion = 1;
 /// compiled locomotion program out (`cy/import/animation_cook.h`). Issue #76.
 inline constexpr u32 kAnimationProducerVersion = 1;
 
+/// The `package` producer: cooked packages in; one package per chunk, the trimming report and the
+/// merged pipeline manifest out (`cy/build/content_package.h`). M11.e.
+inline constexpr u32 kPackageProducerVersion = 1;
+
 }  // namespace cy::build
 
 #endif  // CY_BUILD_CONTENT_PRODUCERS_H

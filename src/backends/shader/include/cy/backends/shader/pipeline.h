@@ -161,6 +161,11 @@ public:
     [[nodiscard]] Status record(const PipelineStateKey& key,
                                 Span<const assets::ContentHash> programs) noexcept;
 
+    /// Fold another collection into this one: a state both name keeps one entry whose use count is
+    /// the sum. What a cook does with the recordings of several play sessions, so the shipped
+    /// manifest warms first what all of them leaned on most.
+    [[nodiscard]] Status merge(const PipelineManifest& other) noexcept;
+
     [[nodiscard]] usize size() const noexcept { return entries_.size(); }
     [[nodiscard]] const PipelineManifestEntry* entry_at(usize index) const noexcept;
     [[nodiscard]] bool contains(const PipelineStateKey& key) const noexcept;
