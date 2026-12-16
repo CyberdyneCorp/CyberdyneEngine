@@ -147,6 +147,7 @@ CY_TEST_CASE("a game-owned cloud pass consumes authored weather without the demo
 
     frame.field = nullptr;
     CY_REQUIRE(pass.prepare(frame).has_value());
+    CY_CHECK_EQ(pass.prepared_workgroups(), 1U);
     CY_REQUIRE(dispatch(client, pass));
     const auto clear = pass.compare(frame);
     CY_REQUIRE(clear.has_value());

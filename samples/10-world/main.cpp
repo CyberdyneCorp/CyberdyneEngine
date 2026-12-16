@@ -112,6 +112,10 @@ struct Options {
     bool gpu_clouds = false;
     bool cloud_showcase = false;
     std::string cloud_quality = "auto";
+    std::string cloud_cover = "auto";
+    std::string cloud_coverage;
+    std::string cloud_ground_shadow = "neutral";
+    std::string cloud_self_shadow = "neutral";
     /// Draw the water through the world's own lit path, as before water shading existed, instead
     /// of through `shaders/water.slang` with its reflection, refraction, foam and caustics. The
     /// before half of the committed before/after pair, and the frame a byte-identity check
@@ -279,6 +283,10 @@ private:
             cursor.flag("--gpu-clouds", out.gpu_clouds) ||
             cursor.flag("--cloud-showcase", out.cloud_showcase) ||
             cursor.text("--cloud-quality", out.cloud_quality) ||
+            cursor.text("--cloud-cover", out.cloud_cover) ||
+            cursor.text("--cloud-coverage", out.cloud_coverage) ||
+            cursor.text("--cloud-ground-shadow", out.cloud_ground_shadow) ||
+            cursor.text("--cloud-self-shadow", out.cloud_self_shadow) ||
             cursor.flag("--no-water-shading", out.no_water_shading) ||
             cursor.flag("--ground-marker", out.ground_marker) ||
             cursor.flag("--no-aerial-perspective", out.no_aerial_perspective) ||
@@ -892,6 +900,11 @@ struct Band {
         std::printf("  cloud path: shared-field GPU per-pixel march\n");
         std::printf("  cloud profile: %u voxels, %u view steps\n", profile.voxel_count(),
                     profile.max_view_steps);
+        std::printf("  cloud density dispatch: %u workgroups\n", warmup.cloud_density_workgroups);
+        std::printf("  cloud look: %s; ground shadow: %s; internal shadow: %s\n",
+                    options.cloud_cover.c_str(),
+                    world.cloud_shadows() ? options.cloud_ground_shadow.c_str() : "off",
+                    options.cloud_self_shadow.c_str());
         std::printf("  cloud density: GPU compute; CPU-oracle max error %.9f, %u occupied probes\n",
                     static_cast<double>(worst_density_error), occupied_probes);
     } else {
@@ -965,6 +978,51 @@ int main(int argc, char** argv) {
             return 2;
         }
     }
+    using cy::rendering::sky::CloudCoverPreset;
+    using cy::rendering::sky::CloudGroundShadowStyle;
+    const bool authored_cloud = options.cloud_cover != "auto" || !options.cloud_coverage.empty();
+    CloudCoverPreset cover = CloudCoverPreset::Broken;
+    if (options.cloud_cover == "clear") {
+        cover = CloudCoverPreset::Clear;
+    } else if (options.cloud_cover == "few") {
+        cover = CloudCoverPreset::Few;
+    } else if (options.cloud_cover == "overcast") {
+        cover = CloudCoverPreset::Overcast;
+    } else if (options.cloud_cover != "auto" && options.cloud_cover != "broken") {
+        std::fprintf(stderr, "--cloud-cover must be clear, few, broken or overcast\n");
+        return 2;
+    }
+    f32 coverage = -1.0F;
+    if (!options.cloud_coverage.empty() &&
+        (!read_f32(options.cloud_coverage.c_str(), coverage) || !std::isfinite(coverage) ||
+         coverage < 0.0F || coverage > 1.0F ||
+         (cover == CloudCoverPreset::Clear && coverage != 0.0F))) {
+        std::fprintf(stderr, "--cloud-coverage must be between 0 and 1 (clear only accepts 0)\n");
+        return 2;
+    }
+    const bool ground_off = options.cloud_ground_shadow == "off";
+    CloudGroundShadowStyle ground_style = CloudGroundShadowStyle::Neutral;
+    if (options.cloud_ground_shadow == "soft") {
+        ground_style = CloudGroundShadowStyle::Soft;
+    } else if (options.cloud_ground_shadow == "defined") {
+        ground_style = CloudGroundShadowStyle::Defined;
+    } else if (!ground_off && options.cloud_ground_shadow != "neutral") {
+        std::fprintf(stderr, "--cloud-ground-shadow must be off, neutral, soft or defined\n");
+        return 2;
+    }
+    u32 self_shadow = 0;
+    if (options.cloud_self_shadow == "soft") {
+        self_shadow = 1;
+    } else if (options.cloud_self_shadow == "defined") {
+        self_shadow = 2;
+    } else if (options.cloud_self_shadow != "neutral") {
+        std::fprintf(stderr, "--cloud-self-shadow must be neutral, soft or defined\n");
+        return 2;
+    }
+    if ((authored_cloud || self_shadow != 0U) && !options.gpu_clouds) {
+        std::fprintf(stderr, "authored cloud cover and self-shadow styles need --gpu-clouds\n");
+        return 2;
+    }
     if (options.cloud_showcase && !options.gpu_clouds) {
         std::fprintf(stderr, "--cloud-showcase needs --gpu-clouds\n");
         return 2;
@@ -1002,10 +1060,24 @@ int main(int argc, char** argv) {
     world_options.seconds_per_day = options.seconds;
     world_options.take_fps = static_cast<f32>(options.fps);
     // Presentation, not simulation: a headless run draws nothing that could be shadowed.
-    world_options.cloud_shadows = !options.no_cloud_shadows && !options.headless;
+    const bool clear = authored_cloud && (cover == CloudCoverPreset::Clear || coverage == 0.0F);
+    world_options.cloud_shadows =
+        !options.no_cloud_shadows && !options.headless && !ground_off && !clear;
+    world_options.cloud_shadow_quality.style = ground_style;
+    if (ground_style == CloudGroundShadowStyle::Soft) {
+        world_options.cloud_shadow_quality.regional_cell_metres = 384.0F;
+        world_options.cloud_shadow_quality.steps = 6;
+    } else if (ground_style == CloudGroundShadowStyle::Defined) {
+        world_options.cloud_shadow_quality.regional_cell_metres = 128.0F;
+        world_options.cloud_shadow_quality.steps = 10;
+    }
     world_options.reference_clouds = options.reference_clouds;
     world_options.gpu_clouds = options.gpu_clouds;
     world_options.cloud_showcase = options.cloud_showcase;
+    world_options.authored_cloud_cover = authored_cloud;
+    world_options.cloud_cover = cover;
+    world_options.cloud_coverage_override = coverage;
+    world_options.cloud_self_shadow = self_shadow;
     world_options.cloud_render_tier = cloud_tier;
     if (options.cloud_showcase) {
         world_options.day_start = 0.39F;

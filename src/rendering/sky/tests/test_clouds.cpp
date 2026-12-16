@@ -41,6 +41,18 @@ using namespace cy::rendering::sky;
 
 }  // namespace
 
+CY_TEST_CASE("authored cloud coverage moves from open sky to a shallow overcast layer") {
+    const auto clear = cloud_cover_recipe(CloudCoverPreset::Clear);
+    const auto few = cloud_cover_recipe(CloudCoverPreset::Few);
+    const auto broken = cloud_cover_recipe(CloudCoverPreset::Broken);
+    const auto overcast = cloud_cover_recipe(CloudCoverPreset::Overcast);
+    CY_CHECK_EQ(clear.layers.count, 0U);
+    CY_CHECK(few.map_coverage < broken.map_coverage);
+    CY_CHECK(broken.map_coverage < overcast.map_coverage);
+    CY_CHECK_EQ(overcast.layers.count, 1U);
+    CY_CHECK(overcast.layers.layers[0].type < broken.layers.layers[0].type);
+}
+
 CY_TEST_CASE("weather upload preserves the map's three stored quantized channels") {
     CloudWeatherMap map;
     u32 words[4]{};

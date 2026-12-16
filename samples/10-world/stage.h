@@ -111,6 +111,7 @@ struct StageReport {
     u32 validation_errors = 0;
     u32 terrain_dispatches = 0;
     u32 cloud_dispatches = 0;
+    u32 cloud_density_workgroups = 0;
     u32 foam_dispatches = 0;
     u32 sky_triangles = 0;
     u32 terrain_triangles = 0;

@@ -428,6 +428,42 @@ CloudLayerSet default_cloud_layers() noexcept {
     return set;
 }
 
+CloudCoverRecipe cloud_cover_recipe(CloudCoverPreset preset) noexcept {
+    CloudCoverRecipe recipe;
+    if (preset == CloudCoverPreset::Clear) {
+        return recipe;
+    }
+    CloudLayer layer;
+    layer.kind = CloudLayerKind::Project;
+    layer.base_altitude = 1120.0F;
+    layer.wind = {8.0F, 0.0F, 2.0F};
+    if (preset == CloudCoverPreset::Overcast) {
+        layer.name = "stratus deck";
+        layer.thickness = 1600.0F;
+        layer.type = 0.035F;
+        layer.density = 0.027F;
+        layer.base_scale = 6700.0F;
+        layer.detail_scale = 690.0F;
+        layer.erosion = 0.11F;
+        recipe.map_coverage = 0.98F;
+        recipe.diffuse_sky = 0.96F;
+        recipe.storminess = 0.06F;
+    } else {
+        const bool scattered = preset == CloudCoverPreset::Few;
+        layer.name = "daylight cumulus";
+        layer.thickness = scattered ? 2600.0F : 3500.0F;
+        layer.type = 0.92F;
+        layer.density = scattered ? 0.037F : 0.049F;
+        layer.base_scale = scattered ? 3300.0F : 4600.0F;
+        layer.detail_scale = 365.0F;
+        layer.erosion = 0.17F;
+        recipe.map_coverage = scattered ? 0.41F : 0.57F;
+        recipe.storminess = 0.51F;
+    }
+    (void)recipe.layers.add(layer);
+    return recipe;
+}
+
 void drive_cloud_layers(const CloudWeatherState& state, CloudLayerSet& layers) noexcept {
     for (u32 index = 0; index < layers.count; ++index) {
         CloudLayer& layer = layers.layers[index];

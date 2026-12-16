@@ -29,6 +29,12 @@ when detail matters, and reserve `Cinematic` for captures or a separately measur
 budget. Callers own any policy for quality changes and must retire the old in-flight
 instance before switching its density volume.
 
+For art direction, use CyberSky's `cloud_cover_recipe` or author your own `CloudField`.
+The recipe selects layers and the map's starting coverage; it does not select a render tier.
+Use `CloudGroundShadowStyle` on the field producer for projected ground shadows and the
+optional shader shadow style (neutral, soft or defined) for contrast inside cloud volumes.
+A clear field dispatches only one workgroup to clear the volume header.
+
 A build with no shader compiler uses the checked-in Metal and Vulkan kernels. Unsupported
 backends should stay on the game's existing fallback. Game views leave diagnostic `readback` off and the brick stays GPU-local. To compare a test
 frame, enable staging in the description and call `declare(graph, true)` for that frame only.

@@ -82,7 +82,26 @@ def main():
         scenario_digest = r"authoritative take digest (0x[0-9A-F]+)"
         if re.findall(scenario_digest, showcase.stdout) != re.findall(scenario_digest, economical.stdout):
             raise SystemExit("changing the cloud quality profile changed the simulation")
-    print("Cloud paths and both showcase quality profiles drew without changing the simulation.")
+        clear, clear_dir = run(sample, root, "clear", ["--gpu-clouds", "--cloud-cover", "clear"])
+        covered, covered_dir = run(sample, root, "overcast",
+                                   ["--gpu-clouds", "--cloud-cover", "overcast"])
+        if (clear.returncode != 0 or covered.returncode != 0
+                or "cloud density dispatch: 1 workgroups" not in clear.stdout
+                or "ground shadow: off" not in clear.stdout
+                or "cloud look: overcast" not in covered.stdout):
+            raise SystemExit(clear.stdout + covered.stdout)
+        if (len(list(clear_dir.glob("frame_*.png"))) != 8
+                or len(list(covered_dir.glob("frame_*.png"))) != 8
+                or (clear_dir / "frame_0002.png").read_bytes()
+                   == (covered_dir / "frame_0002.png").read_bytes()):
+            raise SystemExit("clear and overcast did not produce distinguishable captures")
+        invalid = subprocess.run(
+            [sample, "--gpu-clouds", "--cloud-coverage", "1.1"],
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, check=False,
+        )
+        if invalid.returncode != 2 or "--cloud-coverage" not in invalid.stdout:
+            raise SystemExit("invalid coverage was accepted")
+    print("Cloud quality, moving showcase, clear-sky fast path and overcast capture passed.")
     return 0
 
 

@@ -583,3 +583,25 @@ rendering alone. Cloud input preparation is also reported separately, already in
 in build time. A blank cloud compute GPU time means this device did not provide usable
 timestamps; it is not zero. Performance on full game maps, physical mobile devices,
 and under camera or weather stress requires its own measurement.
+
+
+### Authoring cloud cover and shadows
+
+These options are independent from `--cloud-quality`:
+
+- `--cloud-cover clear|few|broken|overcast`: authored sky presets; omit it for the existing
+  weather driver (or the showcase's authored cumulus banks).
+- `--cloud-coverage 0..1`: change the weather map's mean coverage. It is an authoring
+  weight, not a screen-percentage measurement or a change to the weather simulation.
+  Zero clears the volume. The renderer then dispatches one workgroup to invalidate the
+  header instead of rebuilding the density grid.
+- `--cloud-ground-shadow off|neutral|soft|defined`: projected direct-light shadow on
+  terrain, foliage and water. Soft uses a coarser field and gentler transmission curve;
+  defined uses finer cells and stronger contrast. Off disables projection, not the
+  global attenuation already present in sky lighting.
+- `--cloud-self-shadow neutral|soft|defined`: light and dark regions *inside* the clouds.
+  Alters contrast with the same light samples and leaves opacity unchanged.
+
+For example, use `--gpu-clouds --cloud-cover overcast --cloud-ground-shadow soft --cloud-quality balanced`.
+The cover and self-shadow controls require the GPU cloud mode. Both can also be used
+with `--cloud-showcase` for a comparable camera move at constant light.

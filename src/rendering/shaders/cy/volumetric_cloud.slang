@@ -103,6 +103,11 @@ float cloudPhase(float cosine, float anisotropy)
     return (1.0 - g2) / (denominator * sqrt(denominator));
 }
 
+/// Opt-in looks for in-cloud self-shadowing. These do not read or change the shadow on terrain.
+public static const uint kCyCloudShadowNeutral = 0u;
+public static const uint kCyCloudShadowSoft = 1u;
+public static const uint kCyCloudShadowDefined = 2u;
+
 /// Integrate a camera ray over the cloud shells, compositing over clear scene-linear radiance.
 /// direction and toSun are unit world directions. sunRadiance and ambientRadiance must already
 /// use the same exposure/radiance scale as clear. No graphics bindings or tone mapping are owned
@@ -110,7 +115,8 @@ float cloudPhase(float cosine, float anisotropy)
 public float3 cyMarchCloudBrickWithBudget<S : ICyCloudBrickSource>(S source, float3 direction, float3 clear,
                                                          float3 toSun, float3 sunRadiance,
                                                          float3 ambientRadiance, uint requestedSteps,
-                                                         float2 eyeHorizontal)
+                                                         float2 eyeHorizontal,
+                                                         uint shadowStyle = kCyCloudShadowNeutral)
 {
     CloudBrick brick;
     brick.width = source.word(0u);
@@ -176,6 +182,10 @@ public float3 cyMarchCloudBrickWithBudget<S : ICyCloudBrickSource>(S source, flo
     let nearStep = (split - nearDistance) / float(max(nearCount, 1u));
     let farStep = (farDistance - split) / float(max(budget - nearCount, 1u));
     let eyeRadius = brick.planetRadius + brick.eyeAltitude;
+    // Change the contrast of existing light-ray samples, not their count or footprint.
+    // Neutral and unknown codes keep the legacy optical depth (multiplication by 1 is exact).
+    let shadowContrast = shadowStyle == kCyCloudShadowSoft ? 0.55
+                         : (shadowStyle == kCyCloudShadowDefined ? 1.60 : 1.0);
     float transmittance = 1.0;
     float3 scatter = 0.0;
     for (uint i = 0u; i < budget; ++i)
@@ -242,8 +252,9 @@ public float3 cyMarchCloudBrickWithBudget<S : ICyCloudBrickSource>(S source, flo
             tau = brickDensity(source, point + toSun * 110.0, brick) * 220.0
                 + brickDensity(source, point + toSun * longShadowMidpoint, brick) * longShadowWidth;
         }
-        let broad = exp(-0.24 * tau);
-        let direct = 0.72 * phase * exp(-tau);
+        let lightDepth = tau * shadowContrast;
+        let broad = exp(-0.24 * lightDepth);
+        let direct = 0.72 * phase * exp(-lightDepth);
         let localFill = 0.30 * broad * (1.0 - 0.25 * exp(-220.0 * density));
         let lighting = ambientRadiance * (1.22 + 0.40 * broad)
                        + sunRadiance * (direct + localFill);
@@ -260,8 +271,9 @@ public float3 cyMarchCloudBrickWithBudget<S : ICyCloudBrickSource>(S source, flo
 /// The interactive profile retains the original 40 view steps and two light taps.
 public float3 cyMarchCloudBrick<S : ICyCloudBrickSource>(S source, float3 direction, float3 clear,
                                                         float3 toSun, float3 sunRadiance,
-                                                        float3 ambientRadiance)
+                                                        float3 ambientRadiance,
+                                                        uint shadowStyle = kCyCloudShadowNeutral)
 {
     return cyMarchCloudBrickWithBudget(source, direction, clear, toSun,
-                                     sunRadiance, ambientRadiance, 40u, float2(0.0));
+                                     sunRadiance, ambientRadiance, 40u, float2(0.0), shadowStyle);
 }

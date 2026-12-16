@@ -36,6 +36,17 @@ struct ShadowLevel {
 
 }  // namespace
 
+f32 shape_cloud_ground_shadow(f32 transmission, CloudGroundShadowStyle style) noexcept {
+    const f32 t = math::saturate(transmission);
+    if (style == CloudGroundShadowStyle::Soft) {
+        return 0.18F + 0.82F * std::sqrt(t);
+    }
+    if (style == CloudGroundShadowStyle::Defined) {
+        return t * t;
+    }
+    return t;
+}
+
 Expected<environment::FieldDeclaration, Error> cloud_shadow_declaration(
     const CloudShadowQuality& quality) noexcept {
     if (quality.regional_cell_metres < kMinimumCellMetres) {
@@ -161,7 +172,7 @@ f32 CloudShadowField::shadow_at(const CloudField& clouds, Vec3 sun, f64 time_sec
         optical_depth += cloud_density(clouds, position, time_seconds, kShadowOctaves).density;
         ++samples;
     }
-    return math::saturate(std::exp(-optical_depth * step));
+    return shape_cloud_ground_shadow(std::exp(-optical_depth * step), quality_.style);
 }
 
 Expected<bool, Error> CloudShadowField::update(environment::FieldStore& store,

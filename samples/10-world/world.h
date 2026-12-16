@@ -118,6 +118,10 @@ struct WorldOptions {
     bool reference_clouds = false;
     bool gpu_clouds = false;      // Sample the shared density volume in sky fragments.
     bool cloud_showcase = false;  // Authored bright cumulus, with a real-time camera pass.
+    bool authored_cloud_cover = false;
+    rendering::sky::CloudCoverPreset cloud_cover = rendering::sky::CloudCoverPreset::Broken;
+    f32 cloud_coverage_override = -1.0F;
+    u32 cloud_self_shadow = 0;
     rendering::sky::CloudRenderTier cloud_render_tier = rendering::sky::CloudRenderTier::Balanced;
     /// Whether distance is the atmosphere's: the stage integrates `sky::AerialPerspectiveTable`
     /// for its camera from this world's atmosphere and tables, the lit path attenuates every

@@ -1423,16 +1423,32 @@ Status World::configure_sky(BuildReport& report) noexcept {
         !configured) {
         return configured;
     }
-    if (Status generated = cloud_map_.generate(options_.seed ^ 0xC10'D5EULL, 0.45F, 0.3F);
-        !generated) {
-        return generated;
+    if (!options_.authored_cloud_cover) {
+        if (Status generated = cloud_map_.generate(options_.seed ^ 0xC10'D5EULL, 0.45F, 0.3F);
+            !generated) {
+            return generated;
+        }
     }
     cloud_layers_ = sky::default_cloud_layers();
     cloud_field_ = sky::CloudField{};
     cloud_field_.map = &cloud_map_;
     cloud_field_.layers = cloud_layers_;
     cloud_field_.seed = options_.seed ^ 0xC10'D5EULL;
-    if (options_.cloud_showcase) {
+    if (options_.authored_cloud_cover) {
+        const auto recipe = sky::cloud_cover_recipe(options_.cloud_cover);
+        const f32 coverage = options_.cloud_coverage_override >= 0.0F
+                                 ? options_.cloud_coverage_override
+                                 : recipe.map_coverage;
+        cloud_layers_ = coverage > 0.0F ? recipe.layers : sky::CloudLayerSet{};
+        cloud_field_.layers = cloud_layers_;
+        if (cloud_layers_.count != 0U) {
+            if (Status generated =
+                    cloud_map_.generate(options_.seed ^ 0xC10'D5EULL, coverage, recipe.storminess);
+                !generated) {
+                return generated;
+            }
+        }
+    } else if (options_.cloud_showcase) {
         // A game's artist can author just this weather map and layer, with no renderer changes.
         // Two cloud families with independent vertical development, rather than a uniform deck.
         for (i32 z = -32; z < 32; ++z) {
@@ -1600,7 +1616,7 @@ Status World::advance(FrameCosts& costs) noexcept {
     cloud_state.precipitation = drive.precipitation_mm_per_hour;
     cloud_state.temperature_celsius = drive.temperature_celsius;
     cloud_state.epoch = drive.epoch;
-    if (!options_.cloud_showcase) {
+    if (!options_.cloud_showcase && !options_.authored_cloud_cover) {
         cloud_layers_ = sky::default_cloud_layers();
         sky::drive_cloud_layers(cloud_state, cloud_layers_);
         cloud_field_.layers = cloud_layers_;

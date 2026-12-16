@@ -1271,6 +1271,24 @@ Status Stage::create_cloud_shadow_binding() noexcept {
                                         Span<const rhi::DescriptorWrite>(writes, 4));
 }
 
+static f32 diffuse_cloud_sky(const WorldOptions& options) noexcept {
+    if (!options.gpu_clouds || !options.authored_cloud_cover) {
+        return 0.0F;
+    }
+    const auto recipe = cy::rendering::sky::cloud_cover_recipe(options.cloud_cover);
+    const f32 coverage = options.cloud_coverage_override >= 0.0F ? options.cloud_coverage_override
+                                                                 : recipe.map_coverage;
+    return recipe.diffuse_sky * std::clamp((coverage - 0.55F) / 0.35F, 0.0F, 1.0F);
+}
+
+static Vec3 diffuse_cloud_radiance(Vec3 light, f32 amount) noexcept {
+    if (amount <= 0.0F) {
+        return light;
+    }
+    const f32 white = light.x * 0.2126F + light.y * 0.7152F + light.z * 0.0722F;
+    return light * (1.0F - amount) + Vec3{white, white, white} * amount;
+}
+
 static cy::rendering::sky::CloudDensityFrame cloud_density_frame(const World& world,
                                                                  const WorldVec3d& eye) noexcept {
     const auto inputs = world.reference_sky_inputs(eye);
@@ -1925,6 +1943,7 @@ Status Stage::build_dynamic(const World& world, const WorldVec3d& eye, StageRepo
     const auto reference_sky = reference_clouds ? world.reference_sky_inputs(eye)
                                                 : cy::rendering::sky::SkyCompositionInputs{};
     const f32 sky_scale = sky_radiance_scale(exposure);
+    const f32 diffuse = diffuse_cloud_sky(world.options());
     sky_first_index_ = 0;
     for (const SkyVertex& sky : world.sky_dome()) {
         Vertex vertex;
@@ -1946,7 +1965,9 @@ Status Stage::build_dynamic(const World& world, const WorldVec3d& eye, StageRepo
         } else if (world.aerial_perspective()) {
             radiance = device_->sky_view.sample(sky.direction);
         }
-        if (Status pushed = dynamic_colours_.push_back(radiance * sky_scale); !pushed) {
+        if (Status pushed =
+                dynamic_colours_.push_back(diffuse_cloud_radiance(radiance, diffuse) * sky_scale);
+            !pushed) {
             return pushed;
         }
     }
@@ -2306,6 +2327,7 @@ Status Stage::shoot(const World& world, const WorldVec3d& eye, const WorldVec3d&
             return uploaded;
         }
         out.cloud_prepare_ms = now_millis() - start_cloud;
+        out.cloud_density_workgroups = device_->cloud_density.prepared_workgroups();
     }
     out.build_ms = now_millis() - mark;
 
@@ -2546,13 +2568,19 @@ Status Stage::shoot(const World& world, const WorldVec3d& eye, const WorldVec3d&
         const auto profile =
             cy::rendering::sky::cloud_render_profile(world.options().cloud_render_tier);
         state.runs[0].push.light[3] = static_cast<f32>(profile.max_view_steps);
-        write_vec3(state.runs[0].push.sun, lighting.clear_sun_colour, 0.0F);
+        const f32 self_shadow = static_cast<f32>(world.options().cloud_self_shadow);
+        Vec3 sun = lighting.clear_sun_colour;
+        Vec3 ambient = lighting.ambient;
         if (world.options().cloud_showcase) {
             const Vec3 zenith = device_->sky_view.sample({0.0F, 1.0F, 0.0F}) *
                                 sky_radiance_scale(lighting.exposure);
-            write_vec3(state.runs[0].push.ambient, zenith * 0.78F + lighting.ambient * 0.55F, 1.0F);
-            write_vec3(state.runs[0].push.sun, lighting.clear_sun_colour * 1.9F, 0.0F);
+            ambient = zenith * 0.78F + lighting.ambient * 0.55F;
+            sun = sun * 1.9F;
         }
+        const f32 diffuse = diffuse_cloud_sky(world.options());
+        write_vec3(state.runs[0].push.ambient, diffuse_cloud_radiance(ambient, diffuse),
+                   world.options().cloud_showcase ? 1.0F : 0.0F);
+        write_vec3(state.runs[0].push.sun, sun, self_shadow);
     }
 
     state.runs[1].first_index = 0;

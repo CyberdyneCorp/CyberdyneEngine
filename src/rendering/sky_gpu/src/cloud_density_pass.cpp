@@ -99,6 +99,7 @@ void CloudDensityPass::destroy() noexcept {
     device_ = nullptr;
     prepared_ = false;
     capturing_ = false;
+    active_voxels_ = 0;
 }
 
 Status CloudDensityPass::create_resources() noexcept {
@@ -211,6 +212,7 @@ Status CloudDensityPass::create_resources() noexcept {
 Status CloudDensityPass::prepare(const CloudDensityFrame& frame) noexcept {
     prepared_ = false;
     capturing_ = false;
+    active_voxels_ = 0;
     if (device_ == nullptr || !std::isfinite(frame.eye.x) || !std::isfinite(frame.eye.y) ||
         !std::isfinite(frame.eye.z) || !std::isfinite(frame.planet_radius) ||
         frame.planet_radius <= 0.0F || !std::isfinite(frame.time_seconds) ||
@@ -320,6 +322,7 @@ Status CloudDensityPass::prepare(const CloudDensityFrame& frame) noexcept {
         !packed) {
         return packed;
     }
+    active_voxels_ = desc_.width * desc_.height * desc_.width;
     prepared_ = true;
     return ok();
 }
@@ -336,8 +339,7 @@ void CloudDensityPass::record(const PassContext& context, void* user) noexcept {
     context.commands->bind_compute_pipeline(self.pipeline_);
     context.commands->bind_descriptor_sets(self.layout_, 0,
                                            Span<const rhi::DescriptorSetHandle>(&self.set_, 1));
-    const u32 voxels = self.desc_.width * self.desc_.height * self.desc_.width;
-    context.commands->dispatch((voxels + 63U) / 64U, 1, 1);
+    context.commands->dispatch(self.prepared_workgroups(), 1, 1);
     if (!self.timing_.pool.is_null()) {
         context.commands->write_timestamp(self.timing_.pool, self.timing_.last);
     }
