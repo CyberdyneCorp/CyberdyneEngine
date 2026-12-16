@@ -19,3 +19,12 @@
 - [ ] Bind projected cloud shadows to the editor viewport terrain.
 - [ ] Validate gust/drift coherence and temporal reconstruction without trailing edges.
 - [ ] Compare against Unreal with matched camera and lighting and record device timings.
+
+## 3. Consolidation
+
+- [x] Preserve all three published deltas and historical Metal comparisons.
+- [x] Keep rejected lab variants outside the runtime and retain timing data.
+- [x] Regenerate the shared shader consumers and validate Metal AIR and Vulkan SPIR-V.
+- [x] Exercise preset selection, quality, coverage and self-shadow through the generated Inspector and verify the reopened world fixture.
+- [x] Keep atmospheric horizon filtering optional and separate from editor preview shading.
+- [ ] Repeat the game and hosted viewport captures with the combined build on a native graphics device.

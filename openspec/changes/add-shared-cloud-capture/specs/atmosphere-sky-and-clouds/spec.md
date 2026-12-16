@@ -45,3 +45,13 @@ hosted viewport SHALL draw the configured sky behind existing opaque geometry.
 - **WHEN** a designer chooses clear sky and then an overcast preset on the same scene volume
 - **THEN** reopening the world SHALL retain the selected preset without creating a duplicate volume
 - **AND** the hosted viewport SHALL produce a different sky without replacing the foreground
+
+### Requirement: Optional horizon filtering
+A renderer using a ring-based atmosphere dome SHALL be able to filter its clear
+sky near the planet limb before cloud composition. The world sample SHALL retain
+the original dome and simulation when the option is absent.
+
+#### Scenario: A game opts into horizon smoothing
+- **WHEN** a GPU cloud capture enables the horizon filter
+- **THEN** the clear atmosphere transition SHALL be smoothed without changing the cloud budget
+- **AND** the authoritative simulation digest SHALL match the unfiltered capture
