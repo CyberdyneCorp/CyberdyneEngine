@@ -113,12 +113,13 @@ class = "permanent"
 
 [[gate]]
 id = "sanitizers"
-describe = "The job suite under ThreadSanitizer, and again under AddressSanitizer with UndefinedBehaviorSanitizer. `core-jobs-and-concurrency` requires a data-race detector, and a job system whose races are only detectable locally is a job system whose races reach a user. Leak detection is on: M1 declared the trace's pooled allocations at their allocation site, so a leak reported here is a defect rather than M0's standing false positive. M2 widened it: `ecs_scheduling` is the first suite in the engine that runs two systems over one world at once, and a race there was found by exactly this tool and closed with atomics — a regression would be a corrupted chunk under a parallel reader, which no functional test reliably catches."
+describe = "The job suite under ThreadSanitizer, and again under AddressSanitizer with UndefinedBehaviorSanitizer. `core-jobs-and-concurrency` requires a data-race detector, and a job system whose races are only detectable locally is a job system whose races reach a user. Leak detection is on: M1 declared the trace's pooled allocations at their allocation site, so a leak reported here is a defect rather than M0's standing false positive. M2 widened it: `ecs_scheduling` is the first suite in the engine that runs two systems over one world at once, and a race there was found by exactly this tool and closed with atomics — a regression would be a corrupted chunk under a parallel reader, which no functional test reliably catches. The mixer's suite runs under ThreadSanitizer too: its two-thread case is a callback mixing while the game thread starts voices and publishes snapshots, and the races it reproduces are invisible without the tool."
 runs = [
     "just test-sanitize --sanitizer thread --tests jobs",
     "just test-sanitize --sanitizer address,undefined --tests jobs",
     "just test-sanitize --sanitizer thread --tests ecs_scheduling",
     "just test-sanitize --sanitizer address,undefined --tests ecs",
+    "just test-sanitize --sanitizer thread --tests audio_mixer",
 ]
 platforms = ["linux"]
 since = "m1"

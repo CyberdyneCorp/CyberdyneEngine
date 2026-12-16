@@ -34,14 +34,11 @@
 //   * `CommandQueue` (commands.h), single-producer/single-consumer, drained at the top of every
 //     `render()` — `audio`'s "commands SHALL be enqueued to a lock-free queue consumed at the start
 //     of each callback";
-//   * the DOUBLE-BUFFERED mix state below, published by `update()` with one release store and read
-//     by `render()` with one acquire load — the requirement's "voice state SHALL be double
-//     buffered".
+//   * preallocated mix snapshots, published by `update()` and retained by `render()` for the
+//     whole callback, without a lock or retry.
 //
-// A voice's immutable half — its clip, its bus, whether it loops — is written by the game thread
-// BEFORE the `Play` command is pushed, and read by the audio thread only after it is popped. The
-// queue's release/acquire pair is what makes that safe, which is why the immutable half is
-// immutable: a later write to it would have no such pairing.
+// Play carries the prepared parameters (clip, bus, loop, start frame) through the queue.
+// Only the audio thread initializes or changes playback state once the backend starts.
 //
 // ================================================================================================
 // WHAT SEED MEANS HERE
@@ -53,7 +50,7 @@
 // looping and scheduled starts; block mixing with per-block gain ramps; distance attenuation in
 // five models, cones, constant-power stereo panning, Doppler and filter-based occlusion; the
 // importance score, the four tiers, their budgets, hysteresis and voice virtualisation; the audio
-// clock; the lock-free command queue and the double-buffered mix state; the diagnostics `audio`
+// clock; the lock-free command queue and retained mix snapshots; the diagnostics `audio`
 // requires.
 //
 // ABSENT, DELIBERATELY, AND NAMED SO NOBODY MISTAKES IT FOR MORE: decoding and streaming (the
@@ -70,6 +67,7 @@
 #include <cy/servers/audio/backend.h>
 #include <cy/servers/audio/bus.h>
 #include <cy/servers/audio/commands.h>
+#include <cy/servers/audio/detail/mix_snapshot.h>
 #include <cy/servers/audio/handles.h>
 #include <cy/servers/audio/spatial.h>
 #include <cy/servers/audio/stream.h>
@@ -343,10 +341,12 @@ private:
     struct VoiceSlot {
         VoiceControl control;
         VoicePlayback playback;
-        /// Double buffered: `update()` writes the index `render()` is not reading. See the class
-        /// comment.
-        VoiceMixState mix[2]{};
-        u32 generation = 0;
+        VoiceMixState mix[detail::MixSnapshot::slot_count]{};
+        u32 generation = 0;           // game-thread handle generation
+        u32 bus_index = 0;            // game-thread routing index
+        u32 playback_generation = 0;  // audio thread only
+        std::atomic<u64> published_position{0};
+        static_assert(std::atomic<u64>::is_always_lock_free);
         /// Set by the audio thread when a clip ran out or a fade finished; read and cleared by
         /// `update()`. `u32` rather than `bool` because a relaxed atomic on a byte and on a word
         /// cost the same and the word is what the platform actually does.
@@ -365,8 +365,11 @@ private:
         VoiceSlot(VoiceSlot&& other) noexcept
             : control(other.control),
               playback(other.playback),
-              mix{other.mix[0], other.mix[1]},
+              mix{other.mix[0], other.mix[1], other.mix[2]},
               generation(other.generation),
+              bus_index(other.bus_index),
+              playback_generation(other.playback_generation),
+              published_position(other.published_position.load(std::memory_order_relaxed)),
               finished(other.finished.load(std::memory_order_relaxed)) {}
         VoiceSlot& operator=(VoiceSlot&& other) noexcept {
             if (this != &other) {
@@ -374,7 +377,12 @@ private:
                 playback = other.playback;
                 mix[0] = other.mix[0];
                 mix[1] = other.mix[1];
+                mix[2] = other.mix[2];
                 generation = other.generation;
+                bus_index = other.bus_index;
+                playback_generation = other.playback_generation;
+                published_position.store(other.published_position.load(std::memory_order_relaxed),
+                                         std::memory_order_relaxed);
                 finished.store(other.finished.load(std::memory_order_relaxed),
                                std::memory_order_relaxed);
             }
@@ -512,9 +520,7 @@ private:
     Array<u32> ranking_;
 
     CommandQueue<kCommandCapacity> commands_;
-    /// Which of the two `VoiceMixState` buffers `render()` should read. Written by `update()` with
-    /// a release store, read by `render()` with an acquire load.
-    std::atomic<u32> published_mix_{0};
+    detail::MixSnapshot mix_snapshot_;
     std::atomic<u64> frames_played_{0};
 
     AudioStatistics statistics_;

@@ -3,7 +3,7 @@
 //
 // `audio` — "Thread-safe state handoff": "Gameplay and audio threads SHALL exchange state without
 // locks in the mixer: commands SHALL be enqueued to a lock-free queue consumed at the start of each
-// callback, and voice state SHALL be double buffered."
+// callback". Mix snapshots have their own handoff; see server.h.
 //
 // ================================================================================================
 // WHY A QUEUE AND NOT A MUTEX
@@ -87,6 +87,13 @@ struct AudioCommand {
     f32 scalar = 0.0F;
     Vec3 vector{0.0F, 0.0F, 0.0F};
     Vec3 secondary{0.0F, 0.0F, 0.0F};
+    // Prepared by gameplay, applied to the audio-owned slot by Play.
+    ClipHandle play_clip;
+    u32 play_bus_index = 0;
+    u64 play_start_frame = 0;
+    bool play_looping = false;
+    bool play_spatialised = false;
+    bool play_one_shot = false;
 };
 
 static_assert(std::is_trivially_copyable_v<AudioCommand>,

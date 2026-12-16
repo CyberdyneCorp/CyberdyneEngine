@@ -1047,6 +1047,9 @@ void RtsHost::shutdown() noexcept {
     // calls a game service gets UNAVAILABLE rather than an adapter that no longer exists.
     host_.game = cy::abi::game::GameServices{};
     host_.bind_world(nullptr);
+    // The mixer borrows PCM from click_samples_ and the battle's sounds, both destroyed before
+    // audio_. Stop and join the device callback while those buffers are still alive.
+    audio_.shutdown();
     if (gi_ != nullptr) {
         gi_->unbind(host_);
     }
