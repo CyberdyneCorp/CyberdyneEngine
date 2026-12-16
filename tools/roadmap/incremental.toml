@@ -95,7 +95,7 @@ outputs = ["bindings/swift/modules/libCyGame_g*.so"]
 reason = "bindings/swift/tools/cy_swift_module.py writes a one-target package under the build tree that depends on bindings/swift by path, copies each generation's *.swift from fixtures/reload/v1 and v2 into it, and runs `swift build` through swiftly. Traced with strace on build/m11d-selector-and-cache: SwiftPM reads bindings/swift/Package.swift and probes Package@swift-6.swift, Package@swift-6.3.swift and Package@swift-6.3.3.swift beside it; compiles every target CyberdyneKit depends on from Sources/ — the CyberdyneABI C target (shim.c, include/module.modulemap, the cy_abi.h copy), CyberdyneCore's generated overlay, CyberdyneKit and the CyberdyneMacros plugin; lists Tests/ and probes Plugins/ and a root module.modulemap; and swiftly looks for .swift-version up from the build tree to the repository root. So the whole package directory is declared, not a list of what exists today. bindings/swift/Package.resolved is NOT read — the resolution is the generated root package's, in the build tree — and swift-syntax, the toolchain and ~/.swiftpm are outside the repository"
 sources = ["bindings/swift", ".swift-version"]
 generated_by = ["bindings/swift/tools/cy_swift_module.py", "bindings/swift/Package.swift", "bindings/swift/CMakeLists.txt"]
-digest = "2fe33254127c25bc"
+digest = "c97e5f369c444b70"
 
 [[edge]]
 name = "the 04-character game module"

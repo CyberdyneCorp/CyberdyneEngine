@@ -8004,8 +8004,8 @@ note = "The gate's `just test-all` runs smoke.ship_games (tools/ship/test_ship_g
 [[coverage]]
 row = "swift-scripting"
 requirement = "CyberdyneKit package"
-evidence = "exempt:m11e"
-note = "The package is the four targets the requirement names, and `swift build` and `swift test` work with no custom toolchain: `integration.swift_package` runs `swift test` over bindings/swift/Package.swift (gate:swift-api), and `integration.swift_reload` builds a game package depending on it as a dynamic library the engine loads. Unmet: the scenario also names Xcode and VS Code with SourceKit-LSP, and neither is exercised anywhere; the suites register only where a Swift toolchain exists and run on Linux. Re-enter with an `xcodebuild` build of a game package on the macOS leg and a SourceKit-LSP check that resolves a CyberdyneKit symbol from a game source."
+evidence = "gate:build-and-test"
+note = "The package is the four targets the requirement names, and `swift build` and `swift test` work with no custom toolchain: integration.swift_package runs `swift test` over bindings/swift/Package.swift, and the reload fixture is a game package depending on it by path that the build compiles with SwiftPM. The gate's `just test-all` runs, on the legs that build Swift, the standard-tooling checks over that game package (bindings/swift/CMakeLists.txt). VS Code with SourceKit-LSP: integration.swift_sourcekit_lsp (tools/check_sourcekit_lsp.py) speaks the Language Server Protocol to `sourcekit-lsp`, as VS Code's Swift extension does, opens the game's source and asks `textDocument/definition` on the `Behaviour` its class inherits; the answer must be bindings/swift/Sources/CyberdyneKit/Behaviour.swift (red when another file is expected). Xcode: integration.swift_xcodebuild, registered on macOS hosts (a macOS host with Swift and no xcodebuild is a configure error), runs `xcodebuild -scheme CyGame_g2 build` on the same package, so Xcode's own build system resolves CyberdyneKit, its macro plugin and swift-syntax and builds the game."
 [[coverage]]
 row = "swift-scripting"
 requirement = "Generated overlay"

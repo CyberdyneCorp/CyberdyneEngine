@@ -19,6 +19,8 @@
 #   integration.swift_no_runtime     task 3.9: the engine core links no Swift runtime
 #   integration.swift_reload         a real Swift module, hot-reloaded by the engine's loader
 #   integration.swift_module_depends the SwiftPM edge names every file SwiftPM compiles (task 9.8)
+#   integration.swift_sourcekit_lsp  SourceKit-LSP resolves a game's CyberdyneKit symbol to its source
+#   integration.swift_xcodebuild     (macOS) Xcode's build system builds a game package
 #
 # --- WHY THE SUITES ARE ABSENT RATHER THAN SKIPPING WITHOUT A TOOLCHAIN ---------------------------
 #
@@ -158,6 +160,29 @@ add_custom_command(
 
 add_custom_target(cy_swift_reload_fixture ALL
                   DEPENDS "${CY_SWIFT_MODULE_G0}" "${CY_SWIFT_MODULE_G1}" "${CY_SWIFT_MODULE_G2}")
+
+# Standard tooling over a real game package (`swift-scripting`, "CyberdyneKit package"): the reload
+# fixture's generated package is a game that depends on CyberdyneKit by path, and the build above
+# has compiled it with SwiftPM. SourceKit-LSP — what VS Code's Swift extension speaks — must resolve
+# the `Behaviour` its class inherits to CyberdyneKit's source; and on macOS Xcode's own build system
+# must build the same package. The generation the manifest names last is generation 2.
+add_test(NAME integration.swift_sourcekit_lsp
+         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/check_sourcekit_lsp.py"
+                 --package "${CY_SWIFT_MODULE_WORK}" --kit "${CMAKE_CURRENT_SOURCE_DIR}")
+set_tests_properties(integration.swift_sourcekit_lsp PROPERTIES LABELS "integration" TIMEOUT 600)
+if(APPLE)
+    find_program(CY_XCODEBUILD xcodebuild)
+    if(NOT CY_XCODEBUILD)
+        message(FATAL_ERROR "Swift bindings: a macOS host with a Swift toolchain has no xcodebuild")
+    endif()
+    add_test(NAME integration.swift_xcodebuild
+             COMMAND "${CY_XCODEBUILD}" -scheme CyGame_g2 -destination "generic/platform=macOS"
+                     -derivedDataPath "${CMAKE_CURRENT_BINARY_DIR}/xcodebuild"
+                     -skipMacroValidation -skipPackagePluginValidation
+                     CODE_SIGNING_ALLOWED=NO build
+             WORKING_DIRECTORY "${CY_SWIFT_MODULE_WORK}")
+    set_tests_properties(integration.swift_xcodebuild PROPERTIES LABELS "integration" TIMEOUT 1500)
+endif()
 
 # The DEPENDS above, read back out of the graph Ninja really has: every file under Sources/ must be
 # an input of the module, or a change to it rebuilds nothing. Ninja only, because `-t inputs` is

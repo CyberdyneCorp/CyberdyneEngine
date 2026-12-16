@@ -279,7 +279,12 @@ worlds/*.cyworld        the scenes; a node's ScriptBehaviour component names the
 ```
 
 Its `Package.swift` exists so SourceKit-LSP can resolve `CyberdyneKit` for diagnostics and
-completion; the runtime generations are built separately by `cy_swift_module.py`.
+completion; the runtime generations are built separately by `cy_swift_module.py`. That a game
+package works with the standard tools is checked, not assumed: `integration.swift_sourcekit_lsp`
+asks `sourcekit-lsp` (what VS Code's Swift extension runs) for the definition of the `Behaviour` a
+game's class inherits and requires CyberdyneKit's `Behaviour.swift`, and on macOS
+`integration.swift_xcodebuild` builds the same game package with `xcodebuild` (pass
+`-skipMacroValidation`, since CyberdyneKit's macros are a package plugin).
 
 ### Running it in the editor
 
