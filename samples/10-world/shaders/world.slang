@@ -97,12 +97,16 @@
 //          kWorldVertexMsl=world_vertex.metal \
 //          kWorldFragmentMsl=world_fragment.metal
 //   clang-format -i world_spirv.h world_msl.h
+//   Repeat the fragment command for world_dive.slang and embed its single module as
+//   kWorldDiveFragmentSpirv / kWorldDiveFragmentMsl in world_dive_spirv.h / world_dive_msl.h.
 
 import cy.aerial_perspective;
 import cy.cloud_shadow;
 import cy.decal;
 import cy.field;
+#ifdef CY_WORLD_DIVE_SHADER
 import cy.underwater;
+#endif
 
 struct WorldPush
 {
@@ -236,6 +240,7 @@ float3 throughAir(float3 lit, float3 world)
     return cyApplyAerialPerspective(table, lit, world - push.eye.xyz);
 }
 
+#ifdef CY_WORLD_DIVE_SHADER
 float3 viewMedium(float3 lit, float3 point, bool emissive)
 {
     if (push.ambient.w > 0.5)
@@ -252,18 +257,25 @@ float3 viewMedium(float3 lit, float3 point, bool emissive)
     }
     return emissive ? lit : throughAir(lit, point);
 }
+#endif
 
 [shader("fragment")]
 float4 worldFragment(VertexOutput input) : SV_Target
 {
+#ifdef CY_WORLD_DIVE_SHADER
     // In a submerged view the second water lookup contains only the part above the wave plane.
     if (push.light.w > 0.5 && input.world.y < cloudShadow.placement[2].w)
         discard;
+#endif
     if (push.eye.w > 0.5)
     {
         // The sky dome is already scene-linear output from its device producer. Nothing is lit,
         // because a sky is not a surface.
+#ifdef CY_WORLD_DIVE_SHADER
         return float4(tonemap(viewMedium(input.color, input.world, true)), 1.0);
+#else
+        return float4(tonemap(input.color), 1.0);
+#endif
     }
 
     float3 normal = normalize(input.normal);
@@ -314,5 +326,9 @@ float4 worldFragment(VertexOutput input) : SV_Target
         lit += direct * spec;
     }
 
+#ifdef CY_WORLD_DIVE_SHADER
     return float4(tonemap(viewMedium(lit, input.world, false)), 1.0);
+#else
+    return float4(tonemap(throughAir(lit, input.world)), 1.0);
+#endif
 }

@@ -31,6 +31,8 @@
 
 #include "geometry_memory.h"
 #include "golden.h"
+#include "shaders/world_dive_msl.h"
+#include "shaders/world_dive_spirv.h"
 #include "shaders/world_msl.h"
 #include "shaders/world_spirv.h"
 #include "shaders/world_visual_msl.h"
@@ -715,8 +717,10 @@ struct Stage::Device {
 
     rhi::ShaderModuleHandle vertex;
     rhi::ShaderModuleHandle fragment;
+    rhi::ShaderModuleHandle dive_fragment;
     rhi::PipelineLayoutHandle layout;
     rhi::GraphicsPipelineHandle pipeline;
+    rhi::GraphicsPipelineHandle dive_pipeline;
     rhi::ShaderModuleHandle visual_shaders[3];
     rhi::DescriptorSetLayoutHandle visual_set_layout;
     rhi::PipelineLayoutHandle visual_layout;
@@ -879,6 +883,75 @@ Status Stage::open(u32 width, u32 height) noexcept {
     return create_pipeline();
 }
 
+Status Stage::create_world_pipeline(bool dive) noexcept {
+    rhi::Device& device = *device_->handle.value();
+    const bool metal = device.capabilities().native_shader_format() == rhi::ShaderFormat::Msl;
+    rhi::ShaderModuleDescription fragment;
+    fragment.name = dive ? "world dive fragment" : "world fragment";
+    fragment.stage = rhi::ShaderStage::Fragment;
+    if (metal) {
+        fragment.entry_point = "worldFragment";
+        const auto regular = Span<const char>(kWorldFragmentMsl, sizeof(kWorldFragmentMsl) - 1);
+        const auto submerged =
+            Span<const char>(kWorldDiveFragmentMsl, sizeof(kWorldDiveFragmentMsl) - 1);
+        const auto source = dive ? submerged : regular;
+        fragment.native = Span<const u8>(reinterpret_cast<const u8*>(source.data()), source.size());
+        fragment.native_format = rhi::ShaderFormat::Msl;
+    } else {
+        fragment.entry_point = "main";
+        fragment.spirv =
+            dive ? Span<const u32>(kWorldDiveFragmentSpirv) : Span<const u32>(kWorldFragmentSpirv);
+    }
+    Expected<rhi::ShaderModuleHandle, Error> fragment_module =
+        device.create_shader_module(fragment);
+    if (!fragment_module) {
+        return make_unexpected(fragment_module.error());
+    }
+
+    // TWO BINDINGS, and the split is the point: geometry that never moves is uploaded once, and the
+    // colours the environment substrate produces are uploaded every frame. Interleaving them would
+    // mean re-sending a hundred and fifty thousand terrain positions so that a snowfall can be
+    // seen.
+    const rhi::VertexBinding bindings[2] = {{0, sizeof(Vertex), rhi::VertexInputRate::PerVertex},
+                                            {1, sizeof(Vec3), rhi::VertexInputRate::PerVertex}};
+    const rhi::VertexAttribute attributes[3] = {{0, 0, rhi::Format::Rgb32Sfloat, 0},
+                                                {1, 0, rhi::Format::Rgb32Sfloat, sizeof(Vec3)},
+                                                {2, 1, rhi::Format::Rgb32Sfloat, 0}};
+
+    // THE FRAME'S SCENE COLOUR AND NOT THE SWAPCHAIN'S FORMAT. M11.c task 3.1: this pipeline now
+    // draws into `FrameResources::color`, which is linear `Rgba16Sfloat`, and the tonemapping
+    // resolve is what produces the 8-bit image. A pipeline created for `Rgba8Unorm` against an
+    // `Rgba16Sfloat` attachment is a dynamic-rendering format mismatch — a validation error at draw
+    // time from a pipeline created long before.
+    rhi::ColorAttachmentState color;
+    color.format = kSceneFormat;
+
+    rhi::GraphicsPipelineDescription pipeline;
+    pipeline.name = dive ? "world dive" : "world";
+    pipeline.layout = device_->layout;
+    pipeline.vertex_shader = device_->vertex;
+    pipeline.fragment_shader = *fragment_module;
+    pipeline.vertex_bindings = Span<const rhi::VertexBinding>(bindings, 2);
+    pipeline.vertex_attributes = Span<const rhi::VertexAttribute>(attributes, 3);
+    pipeline.color_attachments = Span<const rhi::ColorAttachmentState>(&color, 1);
+    // NO CULLING. The sky dome is seen from inside, the ocean patch's winding is the surface
+    // generator's and a plant proxy's cone is closed at neither end; the fragment stage turns the
+    // facet towards the eye instead, so nothing disappears for a reason a viewer cannot see.
+    pipeline.rasterisation.cull_mode = rhi::CullMode::None;
+    pipeline.depth_stencil.format = rhi::Format::D32Sfloat;
+    pipeline.depth_stencil.depth_test_enable = true;
+    pipeline.depth_stencil.depth_write_enable = true;
+    Expected<rhi::GraphicsPipelineHandle, Error> created =
+        device.create_graphics_pipeline(pipeline);
+    if (!created) {
+        device.destroy_shader_module(*fragment_module);
+        return make_unexpected(created.error());
+    }
+    (dive ? device_->dive_fragment : device_->fragment) = *fragment_module;
+    (dive ? device_->dive_pipeline : device_->pipeline) = *created;
+    return ok();
+}
+
 Status Stage::create_pipeline() noexcept {
     rhi::Device& device = *device_->handle.value();
 
@@ -902,26 +975,6 @@ Status Stage::create_pipeline() noexcept {
     }
     device_->vertex = *vertex_module;
 
-    rhi::ShaderModuleDescription fragment;
-    fragment.name = "world fragment";
-    fragment.stage = rhi::ShaderStage::Fragment;
-    if (metal) {
-        fragment.entry_point = "worldFragment";
-        fragment.native = Span<const u8>(reinterpret_cast<const u8*>(kWorldFragmentMsl),
-                                         sizeof(kWorldFragmentMsl) - 1);
-        fragment.native_format = rhi::ShaderFormat::Msl;
-    } else {
-        fragment.entry_point = "main";
-        fragment.spirv =
-            Span<const u32>(kWorldFragmentSpirv, sizeof(kWorldFragmentSpirv) / sizeof(u32));
-    }
-    Expected<rhi::ShaderModuleHandle, Error> fragment_module =
-        device.create_shader_module(fragment);
-    if (!fragment_module) {
-        return make_unexpected(fragment_module.error());
-    }
-    device_->fragment = *fragment_module;
-
     if (Status bound = create_cloud_shadow_binding(); !bound) {
         return bound;
     }
@@ -938,45 +991,9 @@ Status Stage::create_pipeline() noexcept {
     }
     device_->layout = *layout_handle;
 
-    // TWO BINDINGS, and the split is the point: geometry that never moves is uploaded once, and the
-    // colours the environment substrate produces are uploaded every frame. Interleaving them would
-    // mean re-sending a hundred and fifty thousand terrain positions so that a snowfall can be
-    // seen.
-    const rhi::VertexBinding bindings[2] = {{0, sizeof(Vertex), rhi::VertexInputRate::PerVertex},
-                                            {1, sizeof(Vec3), rhi::VertexInputRate::PerVertex}};
-    const rhi::VertexAttribute attributes[3] = {{0, 0, rhi::Format::Rgb32Sfloat, 0},
-                                                {1, 0, rhi::Format::Rgb32Sfloat, sizeof(Vec3)},
-                                                {2, 1, rhi::Format::Rgb32Sfloat, 0}};
-
-    // THE FRAME'S SCENE COLOUR AND NOT THE SWAPCHAIN'S FORMAT. M11.c task 3.1: this pipeline now
-    // draws into `FrameResources::color`, which is linear `Rgba16Sfloat`, and the tonemapping
-    // resolve is what produces the 8-bit image. A pipeline created for `Rgba8Unorm` against an
-    // `Rgba16Sfloat` attachment is a dynamic-rendering format mismatch — a validation error at draw
-    // time from a pipeline created long before.
-    rhi::ColorAttachmentState color;
-    color.format = kSceneFormat;
-
-    rhi::GraphicsPipelineDescription pipeline;
-    pipeline.name = "world";
-    pipeline.layout = device_->layout;
-    pipeline.vertex_shader = device_->vertex;
-    pipeline.fragment_shader = device_->fragment;
-    pipeline.vertex_bindings = Span<const rhi::VertexBinding>(bindings, 2);
-    pipeline.vertex_attributes = Span<const rhi::VertexAttribute>(attributes, 3);
-    pipeline.color_attachments = Span<const rhi::ColorAttachmentState>(&color, 1);
-    // NO CULLING. The sky dome is seen from inside, the ocean patch's winding is the surface
-    // generator's and a plant proxy's cone is closed at neither end; the fragment stage turns the
-    // facet towards the eye instead, so nothing disappears for a reason a viewer cannot see.
-    pipeline.rasterisation.cull_mode = rhi::CullMode::None;
-    pipeline.depth_stencil.format = rhi::Format::D32Sfloat;
-    pipeline.depth_stencil.depth_test_enable = true;
-    pipeline.depth_stencil.depth_write_enable = true;
-    Expected<rhi::GraphicsPipelineHandle, Error> created =
-        device.create_graphics_pipeline(pipeline);
-    if (!created) {
-        return make_unexpected(created.error());
+    if (Status made = create_world_pipeline(false); !made) {
+        return made;
     }
-    device_->pipeline = *created;
     if (Status made = device_->water.create(device, device_->world_set_layout, kSceneFormat,
                                             render_width_, render_height_);
         !made) {
@@ -2212,9 +2229,13 @@ Status Stage::declare_water(const World& world, const WorldVec3d& eye,
     out.reflection.runs[2] = out.reflection.runs[3];
     out.reflection.runs[3] = out.reflection.runs[4];
     out.reflection.run_count = 4;
+    const bool looking_out = underwater_ && view.camera_surface_height > eye.y;
+    if (looking_out) {
+        out.reflection.pipeline = device_->dive_pipeline;
+    }
     for (u32 index = 0; index < out.reflection.run_count; ++index) {
         WorldPush& push = out.reflection.runs[index].push;
-        if (underwater_ && view.camera_surface_height > eye.y) {
+        if (looking_out) {
             // The second scene copy supplies above-water sky/objects to the submerged surface.
             // It uses the original projection and masks submerged fragments instead of mirroring.
             push.light[3] = 1.0F;
@@ -2258,6 +2279,12 @@ Status Stage::shoot(const World& world, const WorldVec3d& eye, const WorldVec3d&
         return fail(ErrorCode::Unavailable, "no graphics device answered");
     }
     rhi::Device& device = *device_->handle.value();
+
+    if (underwater_ && device_->dive_pipeline.is_null()) {
+        if (Status made = create_world_pipeline(true); !made) {
+            return made;
+        }
+    }
 
     f64 mark = now_millis();
     if (Status integrated = update_aerial_perspective(world, eye, target, out); !integrated) {
@@ -2586,6 +2613,7 @@ Status Stage::shoot(const World& world, const WorldVec3d& eye, const WorldVec3d&
     }
 
     if (underwater_) {
+        state.pipeline = device_->dive_pipeline;
         // Apply the eye-to-fragment medium only to camera-visible geometry, not the water lookup
         // passes or the water surface (which integrates its own underwater paths).
         for (u32 index = 0; index < state.run_count; ++index) {
@@ -3038,6 +3066,12 @@ void Stage::close() noexcept {
             if (!shader.is_null()) {
                 device.destroy_shader_module(shader);
             }
+        }
+        if (!device_->dive_pipeline.is_null()) {
+            device.destroy_graphics_pipeline(device_->dive_pipeline);
+        }
+        if (!device_->dive_fragment.is_null()) {
+            device.destroy_shader_module(device_->dive_fragment);
         }
         device.destroy_graphics_pipeline(device_->pipeline);
         device.destroy_pipeline_layout(device_->layout);

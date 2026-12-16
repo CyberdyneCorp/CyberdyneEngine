@@ -51,10 +51,20 @@ def visible_rgb(path):
     return max(pixels) > 24 and len(set(pixels)) > 12
 
 
+def check_metal_pipeline_split():
+    """Discard must stay out of the ordinary pipeline to preserve early-depth eligibility."""
+    shaders = pathlib.Path(__file__).parent / "shaders"
+    regular = (shaders / "world_msl.h").read_text(encoding="utf-8")
+    dive = (shaders / "world_dive_msl.h").read_text(encoding="utf-8")
+    if "discard_fragment(" in regular or "discard_fragment(" not in dive:
+        raise RuntimeError("Expected discard only in the specialized world dive fragment")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--sample", required=True)
     args = parser.parse_args()
+    check_metal_pipeline_split()
     with tempfile.TemporaryDirectory(prefix="cy-world-dive-") as scratch:
         root = pathlib.Path(scratch)
         ordinary = capture(args.sample, root, "ordinary", [])

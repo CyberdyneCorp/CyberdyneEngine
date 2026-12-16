@@ -254,6 +254,7 @@ private:
     struct Device;
 
     [[nodiscard]] Status create_pipeline() noexcept;
+    [[nodiscard]] Status create_world_pipeline(bool dive) noexcept;
     /// Set 0 of the lit pipeline: the cloud shadow field's image and its placement, and the aerial
     /// perspective table.
     [[nodiscard]] Status create_cloud_shadow_binding() noexcept;
