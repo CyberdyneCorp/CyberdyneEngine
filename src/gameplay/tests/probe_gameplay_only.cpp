@@ -49,8 +49,13 @@ int main() {
     u32 used = commands.type_count() + session.participant_count() + lifecycle.pending();
 
 #ifdef CY_PROBE_WITH_ABILITIES
+    // Called through a volatile pointer, so a Shipping link's LTO can neither inline the lookup
+    // nor fold it away on an empty registry: the control must carry ability code in every
+    // configuration, or the check has nothing to tell its absence from.
     abilities::AbilityRegistry registry(memory);
-    used += registry.find(42) == abilities::kInvalidAbility ? 1U : 0U;
+    using Find = abilities::AbilityId (abilities::AbilityRegistry::*)(u32) const noexcept;
+    volatile Find find = &abilities::AbilityRegistry::find;
+    used += (registry.*find)(42) == abilities::kInvalidAbility ? 1U : 0U;
 #endif
 
     std::printf("gameplay probe: %u\n", used);

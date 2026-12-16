@@ -60,3 +60,11 @@
    src/gameplay/include/cy/gameplay/lifecycle.h
    run: python3 src/gameplay/tools/check_no_hierarchy.py
    RED exit=1 2 finding(s): src/gameplay/ offers a game-object hierarchy
+
+# REGRESSION, found by CI's `profiles release` leg: in a Shipping (LTO, -O3) build the control
+# probe's `registry.find(42)` on an empty registry was inlined and folded, so the control carried
+# no ability symbol and unit.gameplay_without_abilities refused to judge ("the control ... shows no
+# ability symbol"). Fixed by calling the lookup through a volatile member-function pointer.
+# Before (build/release, Shipping): check_no_abilities: the control .../cy_gameplay_abilities_probe
+#   shows no ability symbol, so this reader cannot see one; the gameplay-only answer would mean nothing
+# After  (build/release, Shipping): gameplay alone: 0 ability symbols; with abilities: 1
