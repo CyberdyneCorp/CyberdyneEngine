@@ -90,7 +90,10 @@ public:
     [[nodiscard]] rhi::BufferHandle volume() const noexcept { return volume_; }
     /// An empty field only dispatches the single group that clears the output header.
     [[nodiscard]] u32 prepared_workgroups() const noexcept {
-        return prepared_ ? (active_voxels_ == 0 ? 1U : (active_voxels_ + 63U) / 64U) : 0U;
+        if (!prepared_) {
+            return 0U;
+        }
+        return active_voxels_ == 0 ? 1U : (active_voxels_ + 63U) / 64U;
     }
     /// Diagnostic only. Match the frame passed to prepare() and call after that work is idle.
     [[nodiscard]] Expected<CloudDensityAgreement, Error> compare(

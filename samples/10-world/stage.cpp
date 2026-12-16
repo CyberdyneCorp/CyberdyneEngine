@@ -1285,7 +1285,7 @@ static Vec3 diffuse_cloud_radiance(Vec3 light, f32 amount) noexcept {
     if (amount <= 0.0F) {
         return light;
     }
-    const f32 white = light.x * 0.2126F + light.y * 0.7152F + light.z * 0.0722F;
+    const f32 white = (light.x * 0.2126F) + (light.y * 0.7152F) + (light.z * 0.0722F);
     return light * (1.0F - amount) + Vec3{white, white, white} * amount;
 }
 

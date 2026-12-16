@@ -15,7 +15,7 @@ constexpr u32 kCloudHeader = 12;
 constexpr u32 kCloudLayerStart = 20;
 constexpr u32 kCloudLayerWords = 12;
 constexpr u32 kCloudWeatherStart =
-    kCloudLayerStart + cy::rendering::sky::kMaxCloudLayers * kCloudLayerWords;
+    kCloudLayerStart + (cy::rendering::sky::kMaxCloudLayers * kCloudLayerWords);
 
 f32 density_lattice_axis(u32 i, const CloudDensityDescription& desc) noexcept {
     const i32 half = static_cast<i32>((desc.width - 1U) / 2U);
@@ -25,9 +25,9 @@ f32 density_lattice_axis(u32 i, const CloudDensityDescription& desc) noexcept {
         cells <= desc.near_half_cells
             ? static_cast<f32>(cells) * (desc.near_radius / static_cast<f32>(desc.near_half_cells))
             : desc.near_radius +
-                  static_cast<f32>(cells - desc.near_half_cells) *
-                      ((desc.far_radius - desc.near_radius) /
-                       static_cast<f32>(static_cast<u32>(half) - desc.near_half_cells));
+                  (static_cast<f32>(cells - desc.near_half_cells) *
+                   ((desc.far_radius - desc.near_radius) /
+                    static_cast<f32>(static_cast<u32>(half) - desc.near_half_cells)));
     return lattice < 0 ? -metres : metres;
 }
 
@@ -45,10 +45,9 @@ bool CloudDensityPass::supported(const rhi::Device& device) noexcept {
 Status CloudDensityPass::create(rhi::Device& device, const CloudDensityDescription& desc) noexcept {
     if (device_ != nullptr || desc.width < 5U || desc.width > 193U || desc.width % 2U == 0U ||
         desc.height < 2U || desc.height > 96U || desc.near_half_cells == 0U ||
-        desc.near_half_cells >= (desc.width - 1U) / 2U ||
-        !(desc.near_radius > 0.0F && desc.far_radius > desc.near_radius) ||
-        !std::isfinite(desc.far_radius) || desc.weather_edge_capacity == 0U ||
-        desc.weather_edge_capacity > 512U) {
+        desc.near_half_cells >= (desc.width - 1U) / 2U || !(desc.near_radius > 0.0F) ||
+        !(desc.far_radius > desc.near_radius) || !std::isfinite(desc.far_radius) ||
+        desc.weather_edge_capacity == 0U || desc.weather_edge_capacity > 512U) {
         return fail(ErrorCode::InvalidArgument, "invalid cloud density description");
     }
     if (!supported(device)) {
@@ -185,8 +184,9 @@ Status CloudDensityPass::create_resources() noexcept {
     buffer.name = "cloud density parameters";
     buffer.memory = rhi::MemoryUse::Upload;
     buffer.usage = rhi::BufferUsage::Storage;
-    buffer.size = (kCloudWeatherStart + desc_.weather_edge_capacity * desc_.weather_edge_capacity) *
-                  sizeof(u32);
+    buffer.size =
+        (kCloudWeatherStart + (desc_.weather_edge_capacity * desc_.weather_edge_capacity)) *
+        sizeof(u32);
     auto parameters = device.create_buffer(buffer);
     if (!parameters) {
         return make_unexpected(parameters.error());
@@ -246,17 +246,17 @@ Status CloudDensityPass::prepare(const CloudDensityFrame& frame) noexcept {
         const f64 horizontal =
             static_cast<f64>(std::max(std::abs(frame.eye.x), std::abs(frame.eye.z))) +
             static_cast<f64>(desc_.far_radius) +
-            static_cast<f64>(std::max(std::abs(layer.wind.x), std::abs(layer.wind.z))) *
-                std::abs(frame.time_seconds);
+            (static_cast<f64>(std::max(std::abs(layer.wind.x), std::abs(layer.wind.z))) *
+             std::abs(frame.time_seconds));
         const f64 altitude =
             static_cast<f64>(std::abs(layer.base_altitude)) + static_cast<f64>(layer.thickness);
-        if (!(layer.thickness > 0.0F && layer.base_scale >= 1.0F && layer.detail_scale >= 1.0F) ||
-            !std::isfinite(layer.base_scale) || !std::isfinite(layer.detail_scale) ||
-            !std::isfinite(layer.coverage) || !std::isfinite(layer.type) ||
-            !std::isfinite(layer.density) || layer.density < 0.0F ||
-            !std::isfinite(layer.erosion) ||
-            !(horizontal < 10'000'000.0 && altitude < 10'000'000.0) ||
-            !std::isfinite(layer.wind.x) || !std::isfinite(layer.wind.z)) {
+        if (!(layer.thickness > 0.0F) || !(layer.base_scale >= 1.0F) ||
+            !(layer.detail_scale >= 1.0F) || !std::isfinite(layer.base_scale) ||
+            !std::isfinite(layer.detail_scale) || !std::isfinite(layer.coverage) ||
+            !std::isfinite(layer.type) || !std::isfinite(layer.density) || layer.density < 0.0F ||
+            !std::isfinite(layer.erosion) || !(horizontal < 10'000'000.0) ||
+            !(altitude < 10'000'000.0) || !std::isfinite(layer.wind.x) ||
+            !std::isfinite(layer.wind.z)) {
             return fail(ErrorCode::InvalidArgument, "invalid authored cloud layer");
         }
     }
@@ -304,7 +304,7 @@ Status CloudDensityPass::prepare(const CloudDensityFrame& frame) noexcept {
     words[19] = field.layers.count;
     for (u32 i = 0; i < field.layers.count; ++i) {
         const CloudLayer& layer = field.layers.layers[i];
-        const u32 at = kCloudLayerStart + i * kCloudLayerWords;
+        const u32 at = kCloudLayerStart + (i * kCloudLayerWords);
         words[at] = layer.enabled ? 1U : 0U;
         put(at + 1, layer.base_altitude);
         put(at + 2, layer.thickness);
@@ -422,7 +422,7 @@ Expected<CloudDensityAgreement, Error> CloudDensityPass::compare(
         const u32 y = (slot / desc_.width) % desc_.height;
         const u32 z = slot / (desc_.width * desc_.height);
         const Vec3 p{std::bit_cast<f32>(parameters[12]) + density_lattice_axis(x, desc_),
-                     bottom + static_cast<f32>(y) * dy,
+                     bottom + (static_cast<f32>(y) * dy),
                      std::bit_cast<f32>(parameters[13]) + density_lattice_axis(z, desc_)};
         const f32 expected =
             cloud_density(field, p, frame.time_seconds, frame.quality.octaves).density;

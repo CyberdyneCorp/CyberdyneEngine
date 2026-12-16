@@ -4,9 +4,9 @@
 
 #include <cy/core/base/types.h>
 
-namespace cy::sample::world {
-
 #include <array>
+
+namespace cy::sample::world {
 
 template <usize... Sizes>
 consteval auto join_msl(const char (&... parts)[Sizes]) {

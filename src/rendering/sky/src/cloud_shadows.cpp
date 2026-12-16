@@ -39,7 +39,7 @@ struct ShadowLevel {
 f32 shape_cloud_ground_shadow(f32 transmission, CloudGroundShadowStyle style) noexcept {
     const f32 t = math::saturate(transmission);
     if (style == CloudGroundShadowStyle::Soft) {
-        return 0.18F + 0.82F * std::sqrt(t);
+        return 0.18F + (0.82F * std::sqrt(t));
     }
     if (style == CloudGroundShadowStyle::Defined) {
         return t * t;

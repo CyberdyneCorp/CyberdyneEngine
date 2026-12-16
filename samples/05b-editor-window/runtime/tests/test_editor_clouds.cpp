@@ -94,7 +94,10 @@ CY_TEST_CASE("the authored editor viewport renders volumetric cloud settings fro
     device->set_validation_callback(&count_errors, &errors);
     {
         AuthoredFrame frame(alloc, *device);
-        constexpr u32 width = 640, height = 360;
+        constexpr u32 width = 640;
+        constexpr u32 height = 360;
+        constexpr usize pixel_count = static_cast<usize>(width) * height;
+        constexpr usize center_pixel = (static_cast<usize>(width) * (height / 2U)) + (width / 2U);
         const auto initialized = frame.initialize(width, height, CY_TEST_PROJECT);
         CY_REQUIRE(initialized.has_value());
         if (!initialized) {
@@ -109,7 +112,7 @@ CY_TEST_CASE("the authored editor viewport renders volumetric cloud settings fro
             camera.fov_y_radians = 0.9F;
 
             std::vector<u32> prior;
-            for (const auto setting : {"clear", "overcast"}) {
+            for (const auto* const setting : {"clear", "overcast"}) {
                 ser::World world(alloc);
                 const auto loaded =
                     ser::read_world(world_file(setting, true), "clouds.cyworld", world);
@@ -124,8 +127,8 @@ CY_TEST_CASE("the authored editor viewport renders volumetric cloud settings fro
                     break;
                 }
                 const auto pixels = frame.pixels();
-                CY_REQUIRE(pixels.size() == width * height);
-                if (pixels.size() != width * height) {
+                CY_REQUIRE(pixels.size() == pixel_count);
+                if (pixels.size() != pixel_count) {
                     break;
                 }
                 if (prior.empty()) {
@@ -136,8 +139,7 @@ CY_TEST_CASE("the authored editor viewport renders volumetric cloud settings fro
                         changed += prior[i] != pixels[i] ? 1U : 0U;
                     }
                     CY_CHECK(changed > width * height / 3);
-                    CY_CHECK_EQ(prior[width * (height / 2U) + width / 2U],
-                                pixels[width * (height / 2U) + width / 2U]);
+                    CY_CHECK_EQ(prior[center_pixel], pixels[center_pixel]);
                 }
                 if (const char* output = std::getenv("CY_EDITOR_CLOUD_CAPTURE");
                     output != nullptr) {

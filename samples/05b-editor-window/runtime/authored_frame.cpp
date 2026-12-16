@@ -649,7 +649,13 @@ std::optional<CloudActorSettings> read_cloud_actor(const ser::World& world) {
             settings.quality = sky::CloudRenderTier::Cinematic;
         }
         const auto shade = field_reference(world, node, type, "self_shadow");
-        settings.self_shadow = shade == "soft" ? 1U : (shade == "defined" ? 2U : 0U);
+        if (shade == "soft") {
+            settings.self_shadow = 1U;
+        } else if (shade == "defined") {
+            settings.self_shadow = 2U;
+        } else {
+            settings.self_shadow = 0U;
+        }
         return settings;
     }
     return std::nullopt;

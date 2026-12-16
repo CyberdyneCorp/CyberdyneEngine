@@ -88,15 +88,17 @@ def main() -> int:
         "// SPDX-License-Identifier: MIT\n",
         "// Compiled MSL for samples/10-world. GENERATED — do not edit by hand.\n\n",
         "#include <cy/core/base/types.h>\n\n",
-        "namespace cy::sample::world {\n\n",
     ]
     modules = []
     for item in sys.argv[2:]:
         name, raw_path = item.split("=", 1)
         path = pathlib.Path(raw_path)
         modules.append((name, path, path.read_text(encoding="utf-8")))
-    if any(len(source.encode("utf-8")) > MAX_LITERAL_BYTES for _, _, source in modules):
-        lines.insert(5, "#include <array>\n\n")
+    split_modules = any(len(source.encode("utf-8")) > MAX_LITERAL_BYTES for _, _, source in modules)
+    if split_modules:
+        lines.append("#include <array>\n\n")
+    lines.append("namespace cy::sample::world {\n\n")
+    if split_modules:
         lines.append(JOIN_HELPER)
     for name, path, source in modules:
         if ")cy_msl\"" in source:

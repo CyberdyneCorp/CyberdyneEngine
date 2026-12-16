@@ -1458,11 +1458,11 @@ Status World::configure_sky(BuildReport& report) noexcept {
                 const auto cell = [px, pz](f32 cx, f32 cz, f32 sx, f32 sz) noexcept {
                     const f32 dx = (px - cx) / sx;
                     const f32 dz = (pz - cz) / sz;
-                    return std::exp(-0.5F * (dx * dx + dz * dz));
+                    return std::exp(-0.5F * ((dx * dx) + (dz * dz)));
                 };
                 const f32 banks =
                     std::max(cell(-4.9F, -13.0F, 2.3F, 3.3F), cell(5.6F, -16.2F, 2.7F, 3.6F));
-                const f32 coverage = 0.23F + 0.70F * banks;
+                const f32 coverage = 0.23F + (0.70F * banks);
                 if (Status written = cloud_map_.set(x, z, coverage, 0.88F, 0.83F); !written) {
                     return written;
                 }
@@ -2071,8 +2071,8 @@ void World::camera_at(u64 frame, u64 frames, WorldVec3d& eye, WorldVec3d& target
     const WorldVec3d middle = centre();
     if (options_.cloud_showcase) {
         const f64 altitude = static_cast<f64>(ground_height(middle.x, middle.z)) + 120.0;
-        eye = WorldVec3d{middle.x + (t - 0.5) * 165.0, altitude, middle.z + 70.0 - t * 130.0};
-        target = WorldVec3d{eye.x + (t - 0.5) * 340.0, eye.y + 278.0, eye.z - 1000.0};
+        eye = WorldVec3d{middle.x + ((t - 0.5) * 165.0), altitude, middle.z + 70.0 - (t * 130.0)};
+        target = WorldVec3d{eye.x + ((t - 0.5) * 340.0), eye.y + 278.0, eye.z - 1000.0};
         return;
     }
     const f64 extent = static_cast<f64>(extent_metres());
