@@ -20,6 +20,7 @@
 using namespace cy::import;
 using cy::u32;
 using cy::u8;
+using cy::usize;
 
 namespace {
 
@@ -264,11 +265,13 @@ CY_TEST_CASE("input map: no path is parsed at runtime, because the payload holds
     CY_CHECK_FALSE(
         cy::input::decode_input_tables(cy::Span<const u8>(bytes.data(), bytes.size() - 3), refused)
             .has_value());
+    // The same bytes with the version field (byte 4, after the magic) changed.
     cy::Array<u8> other(allocator());
+    usize index = 0;
     for (const u8 byte : bytes) {
-        CY_REQUIRE(other.push_back(byte).has_value());
+        CY_REQUIRE(other.push_back(index == 4U ? u8{99} : byte).has_value());
+        ++index;
     }
-    other[4] = 99;
     cy::input::InputTables misread(allocator());
     CY_CHECK_FALSE(
         cy::input::decode_input_tables(cy::Span<const u8>(other.data(), other.size()), misread)
