@@ -505,30 +505,44 @@ CPU encoding duration, `stage_submit_ms`, or the whole command-buffer duration.
 The graph supplies the two native render encoder labels: `world water refraction`
 and `world water reflection`. Neither includes the final water surface draw.
 
-From the engine checkout, substitute the executable from your Metal build. Use
-fresh output paths for each run.
+Name the baseline and candidate revisions in the run notes and build both with
+the same profile. Apply this metadata-only encoder-label change to **both**
+revisions for profiling when either lacks the label; an unlabeled trace is
+not a baseline. Use the same Mac/GPU, OS, input/config/seed, camera, weather,
+resolution and sample flags. Warm up and repeat the pair (alternate the run
+order). Keep the traces and report all pairs, not just the best one.
 
 ```sh
-SAMPLE="$PWD/build/ocean/samples/10-world/cy_sample_world"
+BASELINE=/absolute/path/to/baseline/cy_sample_world
+CANDIDATE=/absolute/path/to/candidate/cy_sample_world
 OUT="$(mktemp -d)"
-xcrun xctrace record --template 'Metal System Trace' \
-  --output "$OUT/water.trace" --time-limit 25s --no-prompt --launch -- "$SAMPLE" \
-  --water-camera --water-detail --seconds 3 --fps 8 --width 1280 --height 720 \
-  --no-frame-files --frames "$OUT/frames"
-xcrun xctrace export --input "$OUT/water.trace" \
-  --xpath "/trace-toc/run[@number='1']/data/table[@schema='metal-gpu-intervals']" \
-  --output "$OUT/gpu.xml"
-python3 samples/10-world/metal_trace_water.py "$OUT/gpu.xml"
+record_water() {
+  tag="$1"
+  binary="$2"
+  xcrun xctrace record --template 'Metal System Trace' \
+    --output "$OUT/$tag.trace" --time-limit 60s --no-prompt --launch -- "$binary" \
+    --water-camera --water-detail --seconds 8 --fps 8 --width 1280 --height 720 \
+    --no-frame-files --frames "$OUT/$tag-frames" &&
+  xcrun xctrace export --input "$OUT/$tag.trace" \
+    --xpath "/trace-toc/run[@number='1']/data/table[@schema='metal-gpu-intervals']" \
+    --output "$OUT/$tag.xml"
+}
+record_water baseline "$BASELINE" && record_water candidate "$CANDIDATE" &&
+  python3 samples/10-world/metal_trace_water.py "$OUT/baseline.xml" "$OUT/candidate.xml" \
+    --warmup 5 --min-samples 60 --max-regression-pct 5
 ```
 
-The script groups active Vertex and Fragment intervals by process, command
-buffer, encoder and pass name, then measures their union in milliseconds.
-That avoids double-counting overlapping stages or charging idle gaps to the
-pass. It includes startup encoders, fails if either pass cannot be attributed
-and does not infer a pass from its ordinal. For comparative performance runs,
-control warmup, scene, resolution and build, capture repeated runs and use
-the same selection of steady-state frames on both sides.
+The 5% in this example is a gate setting, not a product budget; set a
+threshold suitable for the workload and run-to-run variance before reviewing.
+The parser groups active Vertex and Fragment intervals by process, command
+buffer, encoder and pass name, then measures the union, excluding overlap and
+idle gaps. It discards the earliest encoders of each pass, reports median
+and nearest-rank p95, and rejects incomplete/mismatched pairs; inspect the
+trace to verify expected captured frames before comparing. At 64 requested
+frames plus startup and five discarded, the matched count should be 60.
+The parser cannot verify that the two binaries or configurations match.
 
-This route is separate from the sample CSV's timestamp query columns, which
-may still be blank on Metal. Do not fill them from CPU timings or treat a zero
-timestamp as evidence of zero GPU cost.
+This route does not measure the final water shading separately: that draw
+shares the main scene render encoder with non-water work. It also does not
+replace the optional in-app CSV timestamp query columns; leave them blank
+when the backend cannot measure them.
