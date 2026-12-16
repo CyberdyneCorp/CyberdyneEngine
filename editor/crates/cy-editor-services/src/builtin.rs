@@ -846,6 +846,8 @@ mod tests {
         // The UI layout editor (#29) adds ten undoable document, widget and theme edits and three
         // reads and engine requests in `crate::ui_layout_commands`: read, preview and status.
         let ui_layout = 10 + 3;
+        // CloudVolume adds one undoable create/select command in `crate::scene_actors`.
+        let clouds = 1;
         assert_eq!(
             registry.len(),
             earlier
@@ -857,6 +859,7 @@ mod tests {
                 + gi_view_modes
                 + illumination
                 + ui_layout
+                + clouds
         );
         for metadata in registry.all() {
             metadata.validate().unwrap();

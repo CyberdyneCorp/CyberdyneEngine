@@ -77,7 +77,7 @@ CY_TEST_CASE("the authored editor viewport renders volumetric cloud settings fro
     constexpr auto backend = rhi::metal::kMetalBackendName;
 #else
     (void)rhi::vulkan::register_vulkan_backend();
-    constexpr auto backend = rhi::vulkan::kVulkanBackendName;
+    constexpr auto backend = "vulkan";
 #endif
     rhi::DeviceDescription device_desc;
     device_desc.application_name = "volumetric clouds editor smoke";
