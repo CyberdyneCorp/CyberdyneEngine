@@ -119,6 +119,7 @@ CY_TEST_CASE("a plain frame declares the specification's stages, in its order") 
     CY_CHECK(declared(frame, FramePassKind::ClusterAssignment));
     CY_CHECK(declared(frame, FramePassKind::Opaque));
     CY_CHECK(declared(frame, FramePassKind::Sky));
+    CY_CHECK_FALSE(declared(frame, FramePassKind::Water));
     CY_CHECK(declared(frame, FramePassKind::Transparent));
     CY_CHECK(declared(frame, FramePassKind::PostProcess));
     CY_CHECK(declared(frame, FramePassKind::Present));
@@ -1306,4 +1307,28 @@ CY_TEST_CASE("fog of war without a producer, or multisampled without a prepass, 
     ForwardFrame single_frame(allocator());
     CY_CHECK(single_frame.build(single, description).has_value());
     CY_CHECK_EQ(producer.seen.depth, single_frame.resources().depth);
+}
+
+CY_TEST_CASE("water receives opaque colour and depth after sky and before transparency") {
+    RenderGraph graph(allocator());
+    ForwardFrame frame(allocator());
+    auto description = make_description();
+    cy::rendering::ScreenSpaceStageInputs seen;
+    description.water_stage.user = &seen;
+    description.water_stage.declare = [](RenderGraph& target,
+                                         const cy::rendering::ScreenSpaceStageInputs& inputs,
+                                         void* user) noexcept {
+        *static_cast<cy::rendering::ScreenSpaceStageInputs*>(user) = inputs;
+        auto pass = target.add_pass("water", cy::rhi::QueueKind::Graphics);
+        pass.use(inputs.target, cy::rhi::Access::ColorAttachmentReadWrite)
+            .write(inputs.depth, cy::rhi::Access::DepthStencilAttachmentWrite);
+        return pass.id();
+    };
+    CY_REQUIRE(frame.build(graph, description));
+    CY_CHECK_EQ(seen.target, frame.resources().color);
+    CY_CHECK_EQ(seen.depth, frame.resources().depth);
+    CY_CHECK_LT(position_of(frame, FramePassKind::Sky), position_of(frame, FramePassKind::Water));
+    CY_CHECK_LT(position_of(frame, FramePassKind::Water),
+                position_of(frame, FramePassKind::Transparent));
+    CY_CHECK(graph.compile(compile_options()).has_value());
 }

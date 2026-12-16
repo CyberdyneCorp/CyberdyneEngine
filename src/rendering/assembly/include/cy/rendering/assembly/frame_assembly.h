@@ -413,6 +413,8 @@ struct FrameSinks {
     /// `ui::render::UiRenderer`, created for the frame's colour format, through its `stage()`. It
     /// draws an HDR document before bloom and the tone curve. Null: no such stage. Appended.
     FrameStageDeclaration ui_hdr;
+    /// Optional composite after sky and opaque shading, before transparency.
+    FrameStageDeclaration water;
 };
 
 /// What one assembled frame did. Every number is read off a module's own report rather than

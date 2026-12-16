@@ -59,6 +59,14 @@ add_subdirectory(05-editor-session)
 # a window and an agent authoring through the same editor cannot be demonstrated by one program, and
 # pretending otherwise would repeat the mistake M5.5 exists to correct (design.md §5).
 #
+# Shared by the game sample and the native editor's authored frame.
+cy_add_module(
+    NAME cy_sample_water_surface
+    ALIAS cy::sample-water-surface
+    LAYER tools
+    SOURCES 10-world/water_surface.cpp
+    PUBLIC_DEPENDENCIES cy::water cy::rendering-graph cy::rhi)
+
 # samples/05b-editor-window opens the editor's window on a project and operates it with SYNTHESISED
 # X11 INPUT — real key presses and pointer drags through XTEST, delivered to the server rather than
 # to the application, so the editor has no idea it is not a hand on a keyboard. It therefore needs a

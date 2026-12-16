@@ -161,22 +161,6 @@ constexpr u64 kProxiesPerJob = 256;
     return std::chrono::duration<f64, std::milli>(at).count();
 }
 
-/// The push block, which is `WorldPush` in shaders/world.slang. Four explicit rows and four
-/// float4s; see that file for why the matrix is not a `float4x4`.
-struct WorldPush {
-    f32 row0[4] = {1.0F, 0.0F, 0.0F, 0.0F};
-    f32 row1[4] = {0.0F, 1.0F, 0.0F, 0.0F};
-    f32 row2[4] = {0.0F, 0.0F, 1.0F, 0.0F};
-    f32 row3[4] = {0.0F, 0.0F, 0.0F, 1.0F};
-    f32 light[4] = {0.0F, -1.0F, 0.0F, 0.0F};
-    f32 eye[4] = {0.0F, 0.0F, 0.0F, 0.0F};
-    f32 sun[4] = {1.0F, 1.0F, 1.0F, 0.0F};
-    f32 ambient[4] = {0.1F, 0.1F, 0.1F, 0.0F};
-};
-
-static_assert(sizeof(WorldPush) == 128,
-              "the push block must fit the 128-byte portability limit exactly");
-
 /// THE FRAME'S GPU TIME, from four timestamps the frame's own passes write. Slot 0 when the first
 /// pass begins, 1 and 2 around the water's two pictures, 3 when the read-back has copied. A device
 /// without timestamp queries has no pool, and every recorder below then writes nothing.
@@ -354,10 +338,7 @@ struct DrawState {
 /// Bind the pipeline a run is drawn with, and the sets that pipeline reads.
 void bind_run_pipeline(const PassContext& context, const DrawState& state, bool water) noexcept {
     if (water) {
-        const rhi::DescriptorSetHandle sets[2] = {state.cloud_shadow, state.water->set()};
-        context.commands->bind_graphics_pipeline(state.water->pipeline());
-        context.commands->bind_descriptor_sets(state.water->layout(), 0,
-                                               Span<const rhi::DescriptorSetHandle>(sets, 2));
+        state.water->bind_pipeline(*context.commands, state.cloud_shadow);
         return;
     }
     context.commands->bind_graphics_pipeline(state.pipeline);
@@ -2156,23 +2137,11 @@ Status Stage::declare_water(const World& world, cy::rendering::RenderGraph& grap
     view.seconds = static_cast<f32>(world.state().seconds);
     view.centre = world.centre();
     view.water_time = world.water_time();
-    water::WaveTrain trains[kCausticTrains];
-    const water::DisplacementModel* model = world.ocean_model();
-    const u32 train_count =
-        model != nullptr ? select_caustic_trains(*model, Span<water::WaveTrain>(trains)) : 0;
-    WaterLook look;
-    look.detail = water_detail_;
-    look.shallow_optics = shallow_water_;
     const auto& authored = world.options().authored_ocean;
     const f32 wind = authored && !authored->weather_driven ? authored->params.wind_speed_mps
                                                            : world.state().wind_speed_mps;
-    look.reflection_roughness = 0.21F + (0.23F * smoothstep(3.0F, 18.0F, wind));
     const water::OceanMaterial material = authored ? authored->material : water::OceanMaterial{};
-    look.reflection_roughness =
-        std::clamp(look.reflection_roughness + material.roughness_bias, 0.0F, 1.0F);
-    look.caustic_strength = material.caustic_strength;
-    Expected<WaterParams, Error> params = build_water_params(
-        material.optics(), look, view, Span<const water::WaveTrain>(trains, train_count));
+    auto params = ocean_parameters(material, view, world.ocean_model(), wind, water_detail_, shallow_water_);
     if (!params) {
         return make_unexpected(params.error());
     }

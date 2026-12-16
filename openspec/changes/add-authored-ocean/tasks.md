@@ -2,7 +2,7 @@
 
 - [x] Create an Ocean in the Hierarchy with undo and scene persistence.
 - [x] Read the same Ocean contract in CyberWater and consume it in a game sample.
-- [ ] Wire the ocean renderer into the native editor viewport.
+- [x] Wire the ocean renderer into the native editor viewport in [preview-authored-ocean](../preview-authored-ocean/proposal.md).
 
 ## 2. Surface and evidence
 

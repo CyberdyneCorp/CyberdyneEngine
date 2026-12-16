@@ -207,9 +207,14 @@ VertexOutput waterVertex(VertexInput input)
     return output;
 }
 
-/// world.slang's `tonemap()`, the same two lines.
+/// The sample uses encoded targets (ambient.w == 0). A linear HDR caller supplies
+/// scene units per unit radiance, leaving the final exposure to its resolve.
 float3 tonemap(float3 radiance)
 {
+    if (push.ambient.w > 0.0)
+    {
+        return min(radiance * push.ambient.w, 65504.0);
+    }
     let mapped = radiance / (1.0 + radiance);
     return pow(saturate(mapped), 1.0 / 2.2);
 }
@@ -218,6 +223,10 @@ float3 tonemap(float3 radiance)
 /// Clamped short of one, where Reinhard's inverse has its pole.
 float3 untonemap(float3 display)
 {
+    if (push.ambient.w > 0.0)
+    {
+        return display / push.ambient.w;
+    }
     let mapped = min(pow(saturate(display), 2.2), 0.999);
     return mapped / (1.0 - mapped);
 }

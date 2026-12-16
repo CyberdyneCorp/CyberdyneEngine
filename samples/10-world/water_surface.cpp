@@ -22,7 +22,7 @@ constexpr f32 kMirrorDepthSlope = 0.25F;
 
 /// Binding 0's stride: stage.h's `Vertex`, a position and a normal. Restated rather than included,
 /// so that the render suite can build this file without the world the stage draws.
-constexpr u32 kVertexStride = 24;
+constexpr u32 kVertexStride = sizeof(WaterVertex);
 
 /// Enough trains for any model the ocean builds: eight bands of at most a few dozen each.
 constexpr u32 kMaxResolvedTrains = 256;
@@ -188,6 +188,29 @@ Expected<WaterParams, Error> build_water_params(const water::WaterOptics& optics
     return params;
 }
 
+Expected<WaterParams, Error> ocean_parameters(const water::OceanMaterial& material,
+                                              const WaterView& view,
+                                              const water::DisplacementModel* model, f32 wind,
+                                              f32 detail, bool shallow) noexcept {
+    water::WaveTrain trains[kCausticTrains];
+    const u32 count = model ? select_caustic_trains(*model, Span<water::WaveTrain>(trains)) : 0;
+    WaterLook look;
+    look.detail = detail;
+    look.shallow_optics = shallow;
+    const f32 t = std::clamp((wind - 3.0F) / 15.0F, 0.0F, 1.0F);
+    const f32 wind_roughness = 0.21F + 0.23F * (t * t * (3.0F - 2.0F * t));
+    look.reflection_roughness = std::clamp(wind_roughness + material.roughness_bias, 0.0F, 1.0F);
+    look.caustic_strength = material.caustic_strength;
+    return build_water_params(material.optics(), look, view, {trains, count});
+}
+
+void WaterSurface::bind_pipeline(rhi::CommandBuffer& commands,
+                                 rhi::DescriptorSetHandle atmosphere) const noexcept {
+    const rhi::DescriptorSetHandle sets[] = {atmosphere, set_};
+    commands.bind_graphics_pipeline(pipeline_);
+    commands.bind_descriptor_sets(layout_, 0, {sets, 2});
+}
+
 void mirrored_rows(const Mat4& world_to_clip, f32 level, Vec4 (&rows)[4]) noexcept {
     for (usize index = 0; index < 4; ++index) {
         // The reflection y -> 2 level - y, applied before the row: the y column changes sign and
@@ -247,7 +270,7 @@ Status WaterSurface::create_pipeline(rhi::Device& device, rhi::Format scene_form
 
     const rhi::DescriptorSetLayoutHandle sets[2] = {cloud_shadow_layout_, set_layout_};
     const rhi::PushConstantRange range{rhi::ShaderStage::Vertex | rhi::ShaderStage::Fragment, 0,
-                                       128};
+                                       sizeof(WorldPush)};
     rhi::PipelineLayoutDescription layout;
     layout.name = "world water layout";
     layout.set_layouts = Span<const rhi::DescriptorSetLayoutHandle>(sets, 2);

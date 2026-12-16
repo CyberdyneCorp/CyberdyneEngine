@@ -24,6 +24,8 @@
 #include <cy/servers/render/sort.h>
 #include <cy/terrain/region.h>
 
+#include "ocean_preview.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -799,6 +801,59 @@ Status AuthoredFrame::initialize(u32 width, u32 height, const char* project, boo
 
     initialized_ = true;
     return ok();
+}
+
+Status AuthoredFrame::bind_scene_textures() noexcept {
+    MaterialTextureSlot resident[kMaterialTextureSlots];
+    const usize count =
+        texture_table_.slots(Span<MaterialTextureSlot>(resident, kMaterialTextureSlots));
+    if (count > kMaterialTextureSlots) {
+        return fail(ErrorCode::OutOfRange, "authored frame: too many resident material textures");
+    }
+    // THE DEVICE GI, this frame: attached when the system's mode composites it or a device view
+    // reads it, and with it two slots for its targets. The state is part of what the frame shades
+    // with, so turning it on or off cuts the temporal history as a change of lighting does.
+    const bool device_view = gi_device_mode_ != render::DebugViewMode::Off && gi_frame_ != nullptr;
+    const bool gi_composites =
+        gi_frame_ != nullptr && gi_system_ != nullptr && gi_composite_ && gi_frame_->composites();
+    const bool gi_attached =
+        gi_frame_ != nullptr && gi_system_ != nullptr && (gi_composites || device_view);
+    sign_shading(gi_composites);
+    const bool gi_overlay = gi_mode_ != render::DebugViewMode::Off && !device_view;
+    sign_shading(gi_attached);
+    if (shading_signature_ != previous_shading_signature_) {
+        history_cut_ = true;
+    }
+    const usize extra = 1U + (gi_overlay || device_view ? 1U : 0U) + (gi_attached ? 2U : 0U);
+    if (count + extra > kMaterialTextureSlots) {
+        return fail(ErrorCode::OutOfRange, "authored frame: no room for the shadow texture");
+    }
+    for (usize index = 0; index < count; ++index) {
+        const rhi::BindlessIndex slot = resident[index].slot;
+        if (slot == shadow_slot_ || ((gi_overlay || device_view) && slot == gi_overlay_slot_) ||
+            (gi_attached && (slot == gi_diffuse_slot_ || slot == gi_specular_slot_))) {
+            return fail(ErrorCode::OutOfRange,
+                        "authored frame: shadow or GI slot conflicts with a material");
+        }
+    }
+    usize bound = count;
+    resident[bound].slot = shadow_slot_;
+    resident[bound++].view = shadow_view_;
+    if (gi_overlay) {
+        resident[bound++] = gi_overlay_->slot(gi_overlay_slot_);
+        // The view is drawn afresh each frame: no history of the lit frame bleeds into it.
+        history_cut_ = true;
+    }
+    if (gi_attached) {
+        resident[bound++] = MaterialTextureSlot{gi_diffuse_slot_, gi_frame_->diffuse_view()};
+        resident[bound++] = MaterialTextureSlot{gi_specular_slot_, gi_frame_->specular_view()};
+    }
+    if (device_view) {
+        resident[bound++] = MaterialTextureSlot{gi_overlay_slot_, gi_frame_->debug_view()};
+        history_cut_ = true;
+    }
+    assembly_.set_global_illumination(gi_attached);
+    return bindings_.set_material_textures(Span<const MaterialTextureSlot>(resident, bound));
 }
 
 Status AuthoredFrame::create_materials() noexcept {
@@ -2214,6 +2269,68 @@ Status AuthoredFrame::copy_motion_readback(const Readback& motion) noexcept {
     return ok();
 }
 
+void AuthoredFrame::reflect_sections(usize row, Vec3 eye) noexcept {
+    const auto& instance = instances_[row];
+    if (instance.identity == kSkinnedIdentity) {
+        return;
+    }
+    const auto& mesh = *meshes_[instance.mesh];
+    auto transform = current_models_[row].second;
+    transform.columns[3].x -= eye.x;
+    transform.columns[3].y -= eye.y;
+    transform.columns[3].z -= eye.z;
+    for (usize i = 0; i < instance.materials.size(); ++i) {
+        const auto slot = instance.materials[i];
+        Vec3 colour;
+        const auto offset = slot * kMaterialBlockBytes + material_offsets_[0] * sizeof(f32);
+        std::memcpy(&colour, assembly_.materials().bytes().data() + offset, sizeof(Vec3));
+        for (usize channel = 0; channel < 3; ++channel) {
+            colour[channel] *= transforms_[row].tint[channel];
+        }
+        ReflectedSection section{transform, colour, mesh.first_index, mesh.index_count,
+                                 mesh.vertex_offset};
+        if (!mesh.data.sections.empty()) {
+            section.first += mesh.data.sections[i].first_index;
+            section.count = mesh.data.sections[i].index_count;
+        }
+        ocean_->sections.push_back(section);
+    }
+}
+
+Status AuthoredFrame::update_ocean(const ser::World& world, Vec3 eye) noexcept {
+    auto settings = water::read_ocean_authoring(world);
+    if (!settings) {
+        return make_unexpected(settings.error());
+    }
+    ocean_enabled_ = settings->has_value();
+    if (!ocean_enabled_) {
+        return ok();
+    }
+    if (!ocean_) {
+        auto preview = std::make_unique<OceanPreview>(*allocator_, *device_);
+        if (auto status = preview->initialize(assembly_.description()); !status) {
+            return status;
+        }
+        ocean_ = std::move(preview);
+    }
+    const auto& actor = **settings;
+    ocean_->actor = actor;
+    sign_shading(actor.params.sea_level);
+    sign_shading(actor.params.wind_speed_mps);
+    sign_shading(actor.params.wind_direction_degrees);
+    sign_shading(actor.params.choppiness);
+    sign_shading(actor.params.fetch_km);
+    sign_shading(actor.visual_ripples);
+    sign_shading(actor.material);
+    ocean_->sections.clear();
+    ocean_->positions = positions_;
+    ocean_->indices = indices_;
+    for (usize row = 0; row < current_models_.size(); ++row) {
+        reflect_sections(row, eye);
+    }
+    return ok();
+}
+
 Status AuthoredFrame::render(const ser::World& world, const first_light::Camera& camera,
                              bool editor_lighting, const vfx::SimulationWorld* preview,
                              std::optional<f32> time_seconds,
@@ -2229,13 +2346,17 @@ Status AuthoredFrame::render(const ser::World& world, const first_light::Camera&
     }
     const Vec3 eye{static_cast<f32>(camera.position[0]), static_cast<f32>(camera.position[1]),
                    static_cast<f32>(camera.position[2])};
-    field_camera_ = world::WorldVec3d{camera.position[0], camera.position[1], camera.position[2]};
+    field_camera_ =
+        cy::world::WorldVec3d{camera.position[0], camera.position[1], camera.position[2]};
     if (wind_ != nullptr && !wind_->covers(field_camera_)) {
         if (Status refreshed = ensure_wind_field(); !refreshed) {
             return refreshed;
         }
     }
     if (Status status = build_instances(world, eye, editor_lighting); !status) {
+        return status;
+    }
+    if (auto status = update_ocean(world, eye); !status) {
         return status;
     }
     for (const render::LightDescription& light : lights_) {
@@ -2267,58 +2388,7 @@ Status AuthoredFrame::render(const ser::World& world, const first_light::Camera&
             return bound;
         }
     }
-    MaterialTextureSlot resident[kMaterialTextureSlots];
-    const usize count =
-        texture_table_.slots(Span<MaterialTextureSlot>(resident, kMaterialTextureSlots));
-    if (count > kMaterialTextureSlots) {
-        return fail(ErrorCode::OutOfRange, "authored frame: too many resident material textures");
-    }
-    // THE DEVICE GI, this frame: attached when the system's mode composites it or a device view
-    // reads it, and with it two slots for its targets. The state is part of what the frame shades
-    // with, so turning it on or off cuts the temporal history as a change of lighting does.
-    const bool device_view = gi_device_mode_ != render::DebugViewMode::Off && gi_frame_ != nullptr;
-    const bool gi_composites =
-        gi_frame_ != nullptr && gi_system_ != nullptr && gi_composite_ && gi_frame_->composites();
-    const bool gi_attached =
-        gi_frame_ != nullptr && gi_system_ != nullptr && (gi_composites || device_view);
-    sign_shading(gi_composites);
-    const bool gi_overlay = gi_mode_ != render::DebugViewMode::Off && !device_view;
-    sign_shading(gi_attached);
-    if (shading_signature_ != previous_shading_signature_) {
-        history_cut_ = true;
-    }
-    const usize extra = 1U + (gi_overlay || device_view ? 1U : 0U) + (gi_attached ? 2U : 0U);
-    if (count + extra > kMaterialTextureSlots) {
-        return fail(ErrorCode::OutOfRange, "authored frame: no room for the shadow texture");
-    }
-    for (usize index = 0; index < count; ++index) {
-        const rhi::BindlessIndex slot = resident[index].slot;
-        if (slot == shadow_slot_ || ((gi_overlay || device_view) && slot == gi_overlay_slot_) ||
-            (gi_attached && (slot == gi_diffuse_slot_ || slot == gi_specular_slot_))) {
-            return fail(ErrorCode::OutOfRange,
-                        "authored frame: shadow or GI slot conflicts with a material");
-        }
-    }
-    usize bound = count;
-    resident[bound].slot = shadow_slot_;
-    resident[bound++].view = shadow_view_;
-    if (gi_overlay) {
-        resident[bound++] = gi_overlay_->slot(gi_overlay_slot_);
-        // The view is drawn afresh each frame: no history of the lit frame bleeds into it.
-        history_cut_ = true;
-    }
-    if (gi_attached) {
-        resident[bound++] = MaterialTextureSlot{gi_diffuse_slot_, gi_frame_->diffuse_view()};
-        resident[bound++] = MaterialTextureSlot{gi_specular_slot_, gi_frame_->specular_view()};
-    }
-    if (device_view) {
-        resident[bound++] = MaterialTextureSlot{gi_overlay_slot_, gi_frame_->debug_view()};
-        history_cut_ = true;
-    }
-    assembly_.set_global_illumination(gi_attached);
-    if (Status status =
-            bindings_.set_material_textures(Span<const MaterialTextureSlot>(resident, bound));
-        !status) {
+    if (auto status = bind_scene_textures(); !status) {
         return status;
     }
     Expected<u32, Error> begun = device_->begin_frame();
@@ -2604,6 +2674,9 @@ Status AuthoredFrame::capture(u32 slot, const first_light::Camera& camera, bool 
         skinned_reads = skinned_->scene.vertex_reads();
     }
     FrameSinks sinks = recorder_.sinks();
+    if (ocean_enabled_) {
+        ocean_->attach(sinks);
+    }
     sinks.surfaces = &AuthoredFrame::surfaces;
     sinks.surfaces_user = this;
     for (const FramePassKind kind : {FramePassKind::DepthPrepass, FramePassKind::Shadow,
@@ -2658,6 +2731,21 @@ Status AuthoredFrame::capture(u32 slot, const first_light::Camera& camera, bool 
     globals.exposure_stops = -16.0F;
     FrameUpload data = upload_for(assembly_, report, projection * relative_view, relative_view,
                                   transforms_.span(), globals, material_offsets_);
+    apply_lighting(data, eye, editor_lighting, shadow_light, gi_attached);
+    if (ocean_enabled_) {
+        if (auto status = ocean_->prepare(data, assembly_.sky(), lights_.span(), field_camera_);
+            !status) {
+            return status;
+        }
+    }
+    if (Status status = bindings_.upload(slot, data); !status) {
+        return status;
+    }
+    return execute_capture(report);
+}
+
+void AuthoredFrame::apply_lighting(FrameUpload& data, Vec3 eye, bool editor_lighting,
+                                   u32 shadow_light, bool gi_attached) noexcept {
     // The studio fill belongs to Editor preview only. Game renders the authored lighting without
     // silently adding a light the scene does not contain.
     if (editor_lighting) {
@@ -2712,9 +2800,9 @@ Status AuthoredFrame::capture(u32 slot, const first_light::Camera& camera, bool 
     } else if (gi_mode_ != render::DebugViewMode::Off) {
         (void)rendering::lightmaps::write_gi_debug_view(gi_mode_, gi_overlay_slot_, data.view);
     }
-    if (Status status = bindings_.upload(slot, data); !status) {
-        return status;
-    }
+}
+
+Status AuthoredFrame::execute_capture(AssemblyReport& report) noexcept {
     Readback read{assembly_.resources().output, readback_, width_, height_, 0};
     BufferRequest request;
     request.name = "editor authored capture";
@@ -2735,6 +2823,9 @@ Status AuthoredFrame::capture(u32 slot, const first_light::Camera& camera, bool 
     Status executed = assembly_.execute(executor, graph_, report);
     if (executed) {
         executed = device_->wait_idle();
+    }
+    if (executed && ocean_enabled_) {
+        executed = ocean_->recorded;
     }
     if (executed) {
         executed = copy_motion_readback(motion);

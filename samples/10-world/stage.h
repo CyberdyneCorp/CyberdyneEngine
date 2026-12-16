@@ -87,6 +87,7 @@
 #include <cy/rendering/graph/graph.h>
 #include <cy/rendering/upscale/upscale.h>
 
+#include "water_surface.h"
 #include "world.h"
 
 namespace cy::sample::world {
@@ -97,12 +98,7 @@ namespace cy::sample::world {
 /// position is exact to well under a millimetre over that — while an absolute one a hundred
 /// kilometres out would not be. It is the same argument `world::WorldPosition` makes for entities
 /// and `terrain::TerrainMesh` makes for its own tile-local positions.
-struct Vertex {
-    Vec3 position{0.0F, 0.0F, 0.0F};
-    Vec3 normal{0.0F, 1.0F, 0.0F};
-};
-
-static_assert(sizeof(Vertex) == 24, "binding 0's stride is declared as 24 in create_pipeline()");
+using Vertex = WaterVertex;
 
 /// What one frame cost and produced, measured rather than claimed.
 struct StageReport {

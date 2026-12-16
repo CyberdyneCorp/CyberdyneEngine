@@ -43,6 +43,7 @@ struct RegionSnapshot;
 
 namespace cy::sample::editor_window {
 
+class OceanPreview;
 class WindFieldPreview;
 
 /// The subset of a compiled material the authored frame's standard-material path can represent.
@@ -221,6 +222,12 @@ private:
     [[nodiscard]] Status prepare_vfx(u32 slot, const vfx::SimulationWorld* preview,
                                      const vfx::SimulationWorld* scene_vfx, Vec3 eye) noexcept;
 #endif
+    [[nodiscard]] Status update_ocean(const scene::serialization::World& world, Vec3 eye) noexcept;
+    [[nodiscard]] Status bind_scene_textures() noexcept;
+    void apply_lighting(rendering::pipeline::FrameUpload& data, Vec3 eye, bool editor_lighting,
+                        u32 shadow_light, bool gi_attached) noexcept;
+    [[nodiscard]] Status execute_capture(rendering::assembly::AssemblyReport& report) noexcept;
+    void reflect_sections(usize row, Vec3 eye) noexcept;
     void release_geometry() noexcept;
     void sign_shading(const void* data, usize size) noexcept;
     template <class T>
@@ -288,6 +295,8 @@ private:
     std::vector<std::pair<std::string, u32>> material_slots_;
     std::vector<MaterialVariant> material_variants_;
     std::unique_ptr<WindFieldPreview> wind_;
+    std::unique_ptr<OceanPreview> ocean_;
+    bool ocean_enabled_ = false;
     std::optional<std::pair<std::string, std::string>> preview_graph_;
     world::WorldVec3d field_camera_;
     rhi::BufferHandle wind_buffer_;

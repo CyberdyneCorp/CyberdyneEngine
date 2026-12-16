@@ -14,4 +14,4 @@ Ocean stores level, wind, fetch, choppiness, weather control and a visual-only r
 
 ## Risks / Trade-offs
 
-The viewport cannot yet show this ocean on its own. This is a draft foundation; native editor preview, moving-camera comparisons, device timing and underwater work remain separate acceptance gates.
+The follow-up [native editor preview](../preview-authored-ocean/design.md) covers the viewport. Moving-camera comparisons, device timing and underwater work remain separate acceptance gates.

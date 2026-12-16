@@ -45,9 +45,32 @@
 #include <cy/rendering/graph/graph.h>
 #include <cy/water/body.h>
 #include <cy/water/displacement.h>
+#include <cy/water/ocean_authoring.h>
 #include <cy/world/coordinates.h>
 
 namespace cy::sample::world {
+
+/// The push block, which is `WorldPush` in shaders/world.slang. Four explicit rows and four
+/// float4s; see that file for why the matrix is not a `float4x4`.
+struct WorldPush {
+    f32 row0[4] = {1.0F, 0.0F, 0.0F, 0.0F};
+    f32 row1[4] = {0.0F, 1.0F, 0.0F, 0.0F};
+    f32 row2[4] = {0.0F, 0.0F, 1.0F, 0.0F};
+    f32 row3[4] = {0.0F, 0.0F, 0.0F, 1.0F};
+    f32 light[4] = {0.0F, -1.0F, 0.0F, 0.0F};
+    f32 eye[4] = {0.0F, 0.0F, 0.0F, 0.0F};
+    f32 sun[4] = {1.0F, 1.0F, 1.0F, 0.0F};
+    f32 ambient[4] = {0.1F, 0.1F, 0.1F, 0.0F};
+};
+
+static_assert(sizeof(WorldPush) == 128,
+              "the push block must fit the 128-byte portability limit exactly");
+
+struct WaterVertex {
+    Vec3 position{0.0F, 0.0F, 0.0F};
+    Vec3 normal{0.0F, 1.0F, 0.0F};
+};
+static_assert(sizeof(WaterVertex) == 24);
 
 /// The most wave trains the caustics sum. `kCausticTrains` in shaders/water.slang.
 inline constexpr u32 kCausticTrains = 16;
@@ -124,6 +147,13 @@ struct WaterView {
     const water::WaterOptics& optics, const WaterLook& look, const WaterView& view,
     Span<const water::WaveTrain> trains) noexcept;
 
+/// Shared game and viewport mapping from actor settings to shader parameters.
+[[nodiscard]] Expected<WaterParams, Error> ocean_parameters(const water::OceanMaterial& material,
+                                                            const WaterView& view,
+                                                            const water::DisplacementModel* model,
+                                                            f32 wind, f32 detail,
+                                                            bool shallow) noexcept;
+
 /// The rows of the world-to-clip matrix that draws the world MIRRORED in the plane y = `level`,
 /// with its near plane moved onto that plane.
 ///
@@ -169,6 +199,9 @@ public:
     /// before the set is bound, because the graph makes the views.
     [[nodiscard]] Status bind(rhi::Device& device, const rendering::GraphExecutor& executor,
                               const WaterTargets& targets) const noexcept;
+
+    void bind_pipeline(rhi::CommandBuffer& commands,
+                       rhi::DescriptorSetHandle atmosphere) const noexcept;
 
     [[nodiscard]] bool ready() const noexcept { return !pipeline_.is_null(); }
     [[nodiscard]] rhi::GraphicsPipelineHandle pipeline() const noexcept { return pipeline_; }
