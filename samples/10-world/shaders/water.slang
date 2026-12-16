@@ -115,6 +115,7 @@ struct WorldPush
 
 /// The most wave trains the caustics sum. The stage keeps the ones that bend light the most.
 static const uint kCausticTrains = 16;
+static const uint kVisualRippleTrains = 7;
 
 /// One element. Everything the surface needs that is not per vertex, as float4s so its layout is
 /// the same on every target.
@@ -145,7 +146,7 @@ struct WaterParams
     /// origin, reduced on the processor so that no large number reaches the device.
     float4 phases[kCausticTrains / 4];
     /// Short visual gravity waves: wavevector x/z, wrapped phase and slope strength.
-    float4 ripples[3];
+    float4 ripples[kVisualRippleTrains];
 };
 
 /// Set 0: the cloud shadow field, exactly as world.slang declares it, so the water's sun is the one
@@ -312,7 +313,7 @@ float3 microWaterNormal(WaterParams params, float3 normal, float2 worldXZ)
     let footprintX = ddx(worldXZ);
     let footprintY = ddy(worldXZ);
     float2 slope = 0.0;
-    for (uint i = 0u; i < 3u; ++i)
+    for (uint i = 0u; i < kVisualRippleTrains; ++i)
     {
         let ripple = params.ripples[i];
         let radiansPerPixel = max(abs(dot(ripple.xy, footprintX)), abs(dot(ripple.xy, footprintY)));
@@ -323,6 +324,33 @@ float3 microWaterNormal(WaterParams params, float3 normal, float2 worldXZ)
     // Keep the perturbation on the face that survived the view-facing geometric normal selection.
     let facing = normal.y < 0.0 ? -1.0 : 1.0;
     return normalize(normal - float3(slope.x, 0.0, slope.y) * (facing * params.caustic.z));
+}
+
+/// Evaluate a bounded reflection footprint instead of an integer point sample. At radius one
+/// this is bilinear; at grazing angles the wider tent softens the reflected scene without blurring
+/// the refraction or altering Fresnel. The outer tap goes to zero when the grid centre changes,
+/// so the blur does not step by a pixel as the surface moves. Nine loads at most, only in detail.
+float3 filteredWaterReflection(WaterParams params, float2 projected, float grazing)
+{
+    let centre = clamp(projected, float2(0.0), params.viewport.xy - 1.0);
+    let base = int2(floor(centre + 0.5));
+    let inverseRadius = 1.0 / (1.0 + params.caustic.z * grazing * float2(0.50, 0.42));
+    let offset = centre - float2(base);
+    float3 radiance = 0.0;
+    float total = 0.0;
+    for (int y = -1; y <= 1; ++y)
+    {
+        for (int x = -1; x <= 1; ++x)
+        {
+            let delta = int2(x, y);
+            let weight = saturate(1.0 - abs(float2(delta) - offset) * inverseRadius);
+            let w = weight.x * weight.y;
+            let p = clampPixel(params, base + delta);
+            radiance += w * untonemap(water.reflection.Load(int3(p, 0)).rgb);
+            total += w;
+        }
+    }
+    return radiance / max(total, 1e-4);
 }
 
 /// Peak-normalized GGX-shaped highlight. A bounded lobe is used here because the legacy sun
@@ -353,8 +381,8 @@ float4 shadeWater<let kAir : bool, let kDetail : bool>(VertexOutput input,
         normal = -normal;
     }
 
-    // Use the geometric normal for the integer refraction/reflection texture lookups. The
-    // filtered ripples change Fresnel and the sun, not the integer sampling of the scene copies.
+    // Refraction keeps the geometric slope and its depth guard. Filtered ripples perturb the
+    // reflection gently as well as Fresnel and the sun, without modifying the water surface.
     let opticalNormal = kDetail ? microWaterNormal(params, normal, input.world.xz) : normal;
     let direct = push.sun.rgb * sunThroughClouds(input.world);
     let lambert = saturate(dot(normal, -push.light.xyz));
@@ -418,8 +446,19 @@ float4 shadeWater<let kAir : bool, let kDetail : bool>(VertexOutput input,
     }
 
     // --- THE SURFACE: Schlick's Fresnel between the refracted column and the mirrored world.
-    let reflectedPixel = clampPixel(params, pixel + int2(round(normal.xz * params.viewport.w)));
-    let reflected = untonemap(water.reflection.Load(int3(reflectedPixel, 0)).rgb);
+    float3 reflected;
+    if (kDetail)
+    {
+        let grazing = 1.0 - saturate(dot(normal, toEye));
+        let rippleOffset = (opticalNormal.xz - normal.xz) * 0.46;
+        let projected = float2(pixel) + (normal.xz + rippleOffset) * params.viewport.w;
+        reflected = filteredWaterReflection(params, projected, grazing);
+    }
+    else
+    {
+        let reflectedPixel = clampPixel(params, pixel + int2(round(normal.xz * params.viewport.w)));
+        reflected = untonemap(water.reflection.Load(int3(reflectedPixel, 0)).rgb);
+    }
     let f0 = params.inScatter.w;
     let fresnel = f0 + (1.0 - f0) * pow(1.0 - saturate(dot(opticalNormal, toEye)), 5.0);
     float3 lit = lerp(refracted, reflected, fresnel);

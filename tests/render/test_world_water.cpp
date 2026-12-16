@@ -1018,6 +1018,35 @@ struct Scene {
 
 }  // namespace
 
+CY_TEST_CASE("world water: visual ripple phase follows world position across a rebase") {
+    sample::WaterView view;
+    view.centre = {2'500'000.0, 0.0, -1'800'000.0};
+    view.water_time = 120.0;
+    const water::WaterOptics optics = water::clear_sea_optics();
+    sample::WaterLook look;
+    look.detail = 0.0F;
+    const auto legacy = sample::build_water_params(optics, look, view, {});
+    CY_REQUIRE(legacy.has_value());
+    CY_CHECK_EQ(legacy->caustic[2], 0.0F);
+    look.detail = 0.65F;
+    const auto first = sample::build_water_params(optics, look, view, {});
+    CY_REQUIRE(first.has_value());
+    view.centre.x += 32.0;
+    view.centre.z -= 48.0;
+    const auto rebased = sample::build_water_params(optics, look, view, {});
+    CY_REQUIRE(rebased.has_value());
+    for (u32 i = 0; i < sample::kVisualRippleTrains; ++i) {
+        const auto& a = first->ripples[i];
+        const auto& b = rebased->ripples[i];
+        CY_CHECK_GT(a[3], 0.0F);
+        CY_CHECK_EQ(legacy->ripples[i][3], 0.0F);
+        // Evaluate the same world point: its local offset goes from (0, 0) to (-32, +48).
+        const f32 before = std::cos(a[2]);
+        const f32 after = std::cos((-32.0F * b[0]) + (48.0F * b[1]) + b[2]);
+        CY_CHECK_LT(std::abs(before - after), 1.0e-4F);
+    }
+}
+
 CY_TEST_CASE("world water: off, the frame is the frame before water shading") {
     Scene scene;
     if (!scene.have_vulkan()) {

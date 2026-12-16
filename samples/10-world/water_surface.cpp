@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <iterator>
 #include <numbers>
 
 namespace cy::sample::world {
@@ -46,8 +47,9 @@ void write_row(f32 (&out)[4], Vec4 row) noexcept {
     description.name = vertex ? "water vertex" : "water fragment";
     description.stage = stage;
     if (device.capabilities().native_shader_format() == rhi::ShaderFormat::Msl) {
-        const char* source = vertex ? kWaterVertexMsl : kWaterFragmentMsl;
-        const usize bytes = vertex ? sizeof(kWaterVertexMsl) - 1 : sizeof(kWaterFragmentMsl) - 1;
+        const char* source = vertex ? std::data(kWaterVertexMsl) : std::data(kWaterFragmentMsl);
+        const usize bytes =
+            (vertex ? std::size(kWaterVertexMsl) : std::size(kWaterFragmentMsl)) - 1;
         description.entry_point = vertex ? "waterVertex" : "waterFragment";
         description.native = Span<const u8>(reinterpret_cast<const u8*>(source), bytes);
         description.native_format = rhi::ShaderFormat::Msl;
@@ -142,12 +144,15 @@ Expected<WaterParams, Error> build_water_params(const water::WaterOptics& optics
     const f32 detail = std::isfinite(look.detail) ? std::clamp(look.detail, 0.0F, 1.0F) : 0.0F;
     params.caustic[2] = detail;
     if (detail > 0.0F) {
-        // Short, non-axis-aligned gravity waves provide slopes without changing the ocean mesh,
-        // simulation or collision. The fragment drops each train beyond its pixel footprint.
-        constexpr f32 kRipples[3][4] = {{1.76F, 1.93F, 0.090F, 0.5F},
-                                        {-0.81F, 1.19F, 0.070F, 2.7F},
-                                        {0.75F, -0.29F, 0.052F, 4.2F}};
-        for (u32 index = 0; index < 3; ++index) {
+        // Crossed wave trains span about 1.2–9 m without phase-locking to the geometry.
+        // Their slope budget is separate from displacement, simulation and collisions.
+        constexpr f32 kRipples[kVisualRippleTrains][4] = {
+            {0.71F, -0.21F, 0.049F, 4.2F}, {-0.77F, 1.23F, 0.054F, 2.7F},
+            {1.83F, 1.87F, 0.066F, 0.5F},  {1.57F, -1.21F, 0.043F, 3.3F},
+            {-2.37F, 1.03F, 0.032F, 5.0F}, {2.49F, 3.24F, 0.027F, 1.9F},
+            {4.38F, -2.62F, 0.021F, 5.6F},
+        };
+        for (u32 index = 0; index < kVisualRippleTrains; ++index) {
             const f64 x = static_cast<f64>(kRipples[index][0]);
             const f64 z = static_cast<f64>(kRipples[index][1]);
             const f64 omega = std::sqrt(static_cast<f64>(water::kGravity) * std::hypot(x, z));

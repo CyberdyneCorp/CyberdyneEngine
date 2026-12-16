@@ -51,6 +51,8 @@ namespace cy::sample::world {
 
 /// The most wave trains the caustics sum. `kCausticTrains` in shaders/water.slang.
 inline constexpr u32 kCausticTrains = 16;
+/// Visual spectrum only. Match `kVisualRippleTrains` in shaders/water.slang.
+inline constexpr u32 kVisualRippleTrains = 7;
 
 /// `WaterParams` in shaders/water.slang, field for field. Every member is four floats, so the
 /// layout is the same under every target's rules for a structured buffer.
@@ -64,11 +66,11 @@ struct WaterParams {
     f32 trains[kCausticTrains][4] = {};
     f32 phases[kCausticTrains] = {};
     // Per ripple: wavevector x/z, origin and time phase, dimensionless slope.
-    f32 ripples[3][4] = {};
+    f32 ripples[kVisualRippleTrains][4] = {};
 };
 
-static_assert(sizeof(WaterParams) == sizeof(f32) * 4 * 32,
-              "thirty-two float4s, as the shader declares them");
+static_assert(sizeof(WaterParams) == sizeof(f32) * 4 * (29 + kVisualRippleTrains),
+              "float4s, as the shader declares them");
 
 /// The levers of the look, as opposed to the physics — which is the body's `WaterOptics` and the
 /// ocean's own trains.
@@ -86,7 +88,8 @@ struct WaterLook {
     /// Jacobian goes to infinity where a crest brings a ray bundle to a point; a real one is
     /// bounded by the sun's own disc.
     f32 caustic_max_focus = 4.0F;
-    /// Filtered surface ripples and a broader sun lobe. Range [0, 1]; zero keeps the old look.
+    /// Filtered ripples, softer reflections and a broader sun lobe. Range [0, 1]; zero keeps the
+    /// old look.
     f32 detail = 0.0F;
 };
 
