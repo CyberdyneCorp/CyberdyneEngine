@@ -505,3 +505,7 @@ boat-stern trails, an expanding wader contact ring, and a short splash impact ri
 stamps feed the same world-space history advected and rendered for breaker foam. Omit
 `--ocean-interactions` for the matched baseline; the toggle never changes wave displacement
 or buoyancy. This fixture does not render a hull, a character, or airborne droplets.
+
+Use `--ocean-contact-actors` instead of `--ocean-interactions` for the visible craft and
+walker fixture. Their contact points use the engine water query. A dry-to-wet step
+spawns a fixed six-droplet burst. The actors are scripted proxies, not player-controlled.

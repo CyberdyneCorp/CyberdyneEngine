@@ -1212,6 +1212,31 @@ Status World::update_ocean_foam(Vec3 wind) noexcept {
     if (Status advected = field.advect_uniform(dt, drift); !advected) {
         return advected;
     }
+    if (options_.ocean_contact_actors) {
+        auto& actors = contact_actors_;
+        const auto mid = centre();
+        const f64 elapsed = static_cast<f64>(tick_) * static_cast<f64>(dt);
+        actors.craft = {mid.x + 6.0 + (2.0 * std::min(elapsed, 4.0)), options_.sea_level,
+                        mid.z + 11.0};
+        const auto height = water_.query(actors.craft);
+        actors.craft.y = height.surface_height;
+        for (u32 i = 0; i < 2; ++i) {
+            const WorldVec3d stern{actors.craft.x - 1.55, actors.craft.y - 0.42,
+                                   actors.craft.z + (i == 0 ? -0.75 : 0.75)};
+            (void)craft_foam_[i].update(field, stern, water_.query(stern),
+                                        water::ContactFoamKind::Craft);
+        }
+        const f64 foot_x = mid.x - 2.0 + (3.0 * std::min(elapsed, 3.0));
+        actors.walker = {foot_x, static_cast<f64>(ground_height(foot_x, mid.z + 5.0)) + 0.06,
+                         mid.z + 5.0};
+        const auto foot = water_.query(actors.walker);
+        actors.splash_age += dt;
+        if (foot_foam_.update(field, actors.walker, foot, water::ContactFoamKind::Foot)) {
+            actors.splash = {actors.walker.x, foot.surface_height, actors.walker.z};
+            actors.splash_age = 0.0F;
+        }
+        actors.ready = true;
+    }
     if (options_.ocean_interactions_fixture && options_.shore_water_fixture) {
         // Scripted contact sources on the flooded side of the inspection shelf. Anchor
         // them to the terrain, not the camera, so neither history nor emitters follow the eye.

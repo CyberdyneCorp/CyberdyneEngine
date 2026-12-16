@@ -9,6 +9,7 @@
 
 #include <cy/test/test.h>
 
+#include <cy/water/contact_foam.h>
 #include <cy/water/foam.h>
 
 #include "fixtures.h"
@@ -226,4 +227,30 @@ CY_TEST_CASE("contact stamps leave bounded and fading world-space wake and rippl
     CY_CHECK_GT(field.sample(behind), 0.0F);
     CY_CHECK_LT(field.sample(behind), trail);
     CY_CHECK_EQ(field.bytes(), bytes);
+}
+
+CY_TEST_CASE("actor contact emits impact only on dry-to-wet entry") {
+    FoamField field(test::allocator());
+    CY_REQUIRE(field.configure(FoamParams{}).has_value());
+    cy::water::ContactFoam actor;
+    using cy::water::ContactFoamKind;
+    cy::water::WaterSample water{};
+    const cy::world::WorldVec3d start{0.25, 0.0, 0.25};
+    CY_CHECK_FALSE(actor.update(field, start, water, ContactFoamKind::Craft));
+    CY_CHECK_EQ(field.total_coverage(), 0.0F);
+    water.body = {1};
+    water.column_thickness = 2.0F;
+    water.submersion = 0.2F;
+    CY_CHECK(actor.update(field, start, water, ContactFoamKind::Craft));
+    CY_CHECK_FALSE(actor.update(field, {3.25, 0.0, 0.25}, water, ContactFoamKind::Craft));
+    CY_CHECK_GT(field.sample({2.25, 0.0, 0.25}), 0.50F);
+    water.body = {2};
+    CY_CHECK_FALSE(actor.update(field, {8.25, 0.0, 0.25}, water, ContactFoamKind::Craft));
+    CY_CHECK_EQ(field.sample({6.25, 0.0, 0.25}), 0.0F);
+    water.column_thickness = 0.0F;
+    CY_CHECK_FALSE(actor.update(field, {8.25, 0.0, 0.25}, water, ContactFoamKind::Foot));
+    water.column_thickness = 2.0F;
+    CY_CHECK(actor.update(field, {8.25, 0.0, 0.25}, water, ContactFoamKind::Foot));
+    CY_CHECK_FALSE(actor.update(field, {9.25, 0.0, 0.25}, water, ContactFoamKind::Foot));
+    CY_CHECK_GT(field.sample({10.25, 0.0, 0.25}), 0.4F);
 }

@@ -1600,12 +1600,15 @@ Status Stage::stage_world(const World& world) noexcept {
     const u64 sky_vertices = world.sky_dome().size();
     const u64 water_vertices = 8'192;
     const u64 star_vertices = static_cast<u64>(world.stars().size() + 4'096) * 3;
-    const u64 capacity = sky_vertices + water_vertices + star_vertices +
+    // Six actor boxes plus, at most, six droplet boxes, each with 36 flat-shaded vertices.
+    constexpr u64 contact_vertices = 12 * 36;
+    const u64 capacity = sky_vertices + water_vertices + star_vertices + contact_vertices +
                          (static_cast<u64>(kMaxDrawnPlants) * kPlantVertices);
     dynamic_capacity_ = static_cast<u32>(capacity);
     sky_vertices_ = static_cast<u32>(sky_vertices);
     const u64 index_capacity = static_cast<u64>(world.sky_indices().size()) + (water_vertices * 6) +
-                               star_vertices + (static_cast<u64>(kMaxDrawnPlants) * kPlantVertices);
+                               star_vertices + contact_vertices +
+                               (static_cast<u64>(kMaxDrawnPlants) * kPlantVertices);
 
     description.name = "world dynamic geometry";
     description.size = capacity * sizeof(Vertex);
@@ -1681,11 +1684,13 @@ Status Stage::stage_world(const World& world) noexcept {
     // megabytes of proxy streams: 2 to 3 ms more `stage_build` on frame 0 than on any other frame,
     // in every one of ten measured takes. Touching every page once, here, is what the warm-up
     // comment in `main.cpp` already promised.
-    if (Status reserved = dynamic_vertices_.reserve(sky_vertices + water_vertices + star_vertices);
+    if (Status reserved = dynamic_vertices_.reserve(sky_vertices + water_vertices + star_vertices +
+                                                    contact_vertices);
         !reserved) {
         return reserved;
     }
-    if (Status reserved = dynamic_colours_.reserve(sky_vertices + water_vertices + star_vertices);
+    if (Status reserved = dynamic_colours_.reserve(sky_vertices + water_vertices + star_vertices +
+                                                   contact_vertices);
         !reserved) {
         return reserved;
     }
@@ -1999,6 +2004,85 @@ Status Stage::build_dynamic(const World& world, const WorldVec3d& eye, StageRepo
     // zero-fill, a write and a copy of all eleven for nothing. The previous frame is idle before
     // `shoot()` builds this one, so no draw is still reading what is overwritten here.
     foliage_first_index_ = static_cast<u32>(dynamic_indices_.size());
+    const auto& actors = world.contact_actors();
+    if (actors.ready) {
+        const auto relative = [&](const WorldVec3d& at) {
+            return Vec3{static_cast<f32>(at.x - middle.x), static_cast<f32>(at.y),
+                        static_cast<f32>(at.z - middle.z)};
+        };
+        const auto box = [&](Vec3 c, Vec3 h, Vec3 color) noexcept -> Status {
+            const Vec3 v[] = {{c.x - h.x, c.y - h.y, c.z - h.z}, {c.x + h.x, c.y - h.y, c.z - h.z},
+                              {c.x - h.x, c.y + h.y, c.z - h.z}, {c.x + h.x, c.y + h.y, c.z - h.z},
+                              {c.x - h.x, c.y - h.y, c.z + h.z}, {c.x + h.x, c.y - h.y, c.z + h.z},
+                              {c.x - h.x, c.y + h.y, c.z + h.z}, {c.x + h.x, c.y + h.y, c.z + h.z}};
+            constexpr u32 faces[][6] = {{0, 2, 1, 1, 2, 3}, {4, 5, 6, 5, 7, 6}, {0, 4, 2, 4, 6, 2},
+                                        {1, 3, 5, 5, 3, 7}, {0, 1, 4, 1, 5, 4}, {2, 6, 3, 3, 6, 7}};
+            constexpr Vec3 face_normals[] = {{0, 0, -1}, {0, 0, 1},  {-1, 0, 0},
+                                             {1, 0, 0},  {0, -1, 0}, {0, 1, 0}};
+            for (u32 face = 0; face < 6; ++face) {
+                for (const u32 corner : faces[face]) {
+                    const u32 index = static_cast<u32>(dynamic_vertices_.size());
+                    if (Status stored =
+                            dynamic_vertices_.push_back(Vertex{v[corner], face_normals[face]});
+                        !stored) {
+                        return stored;
+                    }
+                    if (Status stored = dynamic_colours_.push_back(color); !stored) {
+                        return stored;
+                    }
+                    if (Status stored = dynamic_indices_.push_back(index); !stored) {
+                        return stored;
+                    }
+                }
+            }
+            return ok();
+        };
+        const Vec3 craft = relative(actors.craft);
+        const Vec3 foot = relative(actors.walker);
+        if (Status draw =
+                box(craft + Vec3{0, 0.32F, 0}, {1.7F, 0.34F, 0.92F}, {0.72F, 0.20F, 0.04F});
+            !draw) {
+            return draw;
+        }
+        if (Status draw =
+                box(craft + Vec3{-0.3F, 0.86F, 0}, {0.65F, 0.35F, 0.57F}, {0.95F, 0.78F, 0.35F});
+            !draw) {
+            return draw;
+        }
+        if (Status draw =
+                box(foot + Vec3{0, 1.17F, 0}, {0.22F, 0.39F, 0.31F}, {0.12F, 0.53F, 0.73F});
+            !draw) {
+            return draw;
+        }
+        if (Status draw =
+                box(foot + Vec3{0, 1.74F, 0}, {0.16F, 0.18F, 0.16F}, {0.77F, 0.50F, 0.29F});
+            !draw) {
+            return draw;
+        }
+        for (const f32 side : {-0.15F, 0.15F}) {
+            if (Status draw =
+                    box(foot + Vec3{0, 0.45F, side}, {0.12F, 0.45F, 0.11F}, {0.18F, 0.21F, 0.24F});
+                !draw) {
+                return draw;
+            }
+        }
+        // A fixed six-dot ballistic burst. No allocation or particle state grows with time.
+        const f32 age = actors.splash_age;
+        if (age < 0.42F) {
+            for (u32 i = 0; i < 6; ++i) {
+                const f32 angle = static_cast<f32>(i) * (6.2831853F / 6.0F);
+                const Vec3 offset{std::cos(angle) * 3.2F * age, age * (2.8F - 5.0F * age),
+                                  std::sin(angle) * 3.2F * age};
+                const f32 radius = 0.085F * (1.0F - age / 0.42F);
+                if (Status draw = box(relative(actors.splash) + offset, {radius, radius, radius},
+                                      {0.78F, 0.91F, 0.98F});
+                    !draw) {
+                    return draw;
+                }
+            }
+        }
+    }
+    const u32 actor_indices = static_cast<u32>(dynamic_indices_.size()) - foliage_first_index_;
     drawn_plants_.clear();
     const Span<const PlantDraw> plants = world.plants();
     for (u32 index = 0; index < plants.size() && drawn_plants_.size() < kMaxDrawnPlants; ++index) {
@@ -2048,8 +2132,8 @@ Status Stage::build_dynamic(const World& world, const WorldVec3d& eye, StageRepo
             return ran;
         }
     }
-    foliage_index_count_ = static_cast<u32>(proxy_slots);
-    out.foliage_triangles = foliage_index_count_ / 3;
+    foliage_index_count_ = actor_indices + static_cast<u32>(proxy_slots);
+    out.foliage_triangles = static_cast<u32>(proxy_slots) / 3;
 
     out.terrain_triangles = terrain_indices_ / 3;
     return ok();

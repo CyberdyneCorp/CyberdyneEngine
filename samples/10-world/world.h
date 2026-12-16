@@ -67,6 +67,7 @@
 #include <cy/terrain/surface.h>
 #include <cy/terrain/system.h>
 #include <cy/terrain/tile.h>
+#include <cy/water/contact_foam.h>
 #include <cy/water/ocean.h>
 #include <cy/water/ocean_authoring.h>
 #include <cy/water/system.h>
@@ -95,6 +96,7 @@ struct WorldOptions {
     bool detailed_water_geometry = false;
     bool persistent_ocean_foam = true;
     bool ocean_interactions_fixture = false;
+    bool ocean_contact_actors = false;
     bool low_water_camera = false;
     bool shore_water_fixture = false;
     /// Seconds of wall time one simulated day takes. The whole cycle is filmed, so this is the
@@ -439,6 +441,15 @@ public:
     [[nodiscard]] Span<const StarDraw> stars() const noexcept { return star_draws_.span(); }
     [[nodiscard]] const water::OceanSurface& ocean() const noexcept { return ocean_; }
     /// Persistent visual foam sampled at a displaced world-space surface point.
+    struct ContactActors {
+        WorldVec3d craft{};
+        WorldVec3d walker{};
+        WorldVec3d splash{};
+        f32 splash_age = 1.0F;
+        bool ready = false;
+    };
+    [[nodiscard]] const ContactActors& contact_actors() const noexcept { return contact_actors_; }
+
     [[nodiscard]] f32 ocean_foam_at(const WorldVec3d& at) const noexcept;
     /// The sea's displacement model and the water's clock: what the ocean patch was built from this
     /// frame, and what the water shading derives its caustics from. Null before `build()`.
@@ -634,6 +645,9 @@ private:
     /// Where the camera stands this frame. The ocean patch, the wind preparation and the sky
     /// composition are all relative to it, and it is resolved once per frame.
     WorldVec3d camera_focus_;
+    ContactActors contact_actors_;
+    water::ContactFoam craft_foam_[2];
+    water::ContactFoam foot_foam_;
     u64 tick_ = 0;
     f64 seconds_ = 0.0;
 
