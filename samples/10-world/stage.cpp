@@ -1872,7 +1872,7 @@ void write_proxies(const ProxyWrite& write, u64 begin, u64 end) noexcept {
 
 }  // namespace
 
-void Stage::update_wet_sand(const World& world, u32 water_base) noexcept {
+void Stage::update_wet_sand(const World& world, u32 water_base, Span<const u32> indices) noexcept {
     const auto middle = world.centre();
     auto& sand = *device_->sand;
     const auto bed = [&](float x, float z) {
@@ -1885,7 +1885,6 @@ void Stage::update_wet_sand(const World& world, u32 water_base) noexcept {
             return WetSand::point(p.x, p.z, p.y - static_cast<f32>(world.options().sea_level),
                                   dynamic_colours_[water_base + i].z - 1.0F);
         };
-        const auto indices = world.ocean().indices();
         for (usize i = 0; i + 2 < indices.size(); i += 3) {
             sand.triangle(point(indices[i]), point(indices[i + 1]), point(indices[i + 2]));
         }
@@ -2048,10 +2047,11 @@ Status Stage::build_dynamic(const World& world, const WorldVec3d& eye, StageRepo
             return pushed;
         }
     }
-    if (coastal && device_->sand) {
-        update_wet_sand(world, water_base);
+    const auto water_indices = drawable_ocean_indices(positions.size(), ocean.indices());
+    if (coastal && device_->sand && !water_indices.empty()) {
+        update_wet_sand(world, water_base, water_indices);
     }
-    for (const u32 index : ocean.indices()) {
+    for (const u32 index : water_indices) {
         if (Status pushed = dynamic_indices_.push_back(water_base + index); !pushed) {
             return pushed;
         }

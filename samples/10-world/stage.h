@@ -286,7 +286,7 @@ private:
     /// The fog march and its table, bound at set 0 binding 2. Only with `set_fog(true)`.
     [[nodiscard]] Status create_fog(const World& world) noexcept;
     [[nodiscard]] Status write_png(const char* path) noexcept;
-    void update_wet_sand(const World& world, u32 water_base) noexcept;
+    void update_wet_sand(const World& world, u32 water_base, Span<const u32> indices) noexcept;
     /// Refill geometry and CPU-authored foliage streams. Device passes replace the terrain, sky,
     /// and water colour ranges before the opaque draw consumes them.
     [[nodiscard]] Status build_dynamic(const World& world, const WorldVec3d& eye,

@@ -3,9 +3,18 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 
 namespace cy::sample::world {
+
+// The pipeline warmup draws after configure() creates ring topology but
+// before the first build() supplies vertices. Neither the CPU contact pass
+// nor the draw may consume those indices until the surface exists.
+template <class Indices>
+[[nodiscard]] Indices drawable_ocean_indices(std::size_t vertex_count, Indices indices) noexcept {
+    return vertex_count == 0 ? Indices{} : indices;
+}
 
 struct CoastalSwash {
     float height;

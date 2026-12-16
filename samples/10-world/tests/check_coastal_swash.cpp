@@ -4,6 +4,7 @@
 
 #include <cassert>
 #include <limits>
+#include <span>
 
 using cy::sample::world::coastal_swash;
 using cy::sample::world::varied_coastal_swash;
@@ -71,7 +72,34 @@ static void check_wet_sand() {
     assert(sand.begin(0, 0.1F, bed) && sand.coverage[centre] == 0);
 }
 
+static void check_render_warmup() {
+    using cy::sample::world::drawable_ocean_indices;
+    using cy::sample::world::WetSand;
+    // configure() supplies indices before build() produces the first vertex stream.
+    const unsigned topology[] = {0, 1, 2};
+    const std::span<const unsigned> indices(topology);
+    WetSand sand;
+    auto draw = [&](std::span<const WetSand::Point> stream) {
+        const auto draw_indices = drawable_ocean_indices(stream.size(), indices);
+        if (draw_indices.empty()) {
+            return;
+        }
+        const auto bed = [](float, float) { return 0.0F; };
+        const bool advanced = sand.begin(0, 1.0F / 30.0F, bed);
+        assert(advanced);
+        sand.triangle(stream[draw_indices[0]], stream[draw_indices[1]], stream[draw_indices[2]]);
+    };
+    draw({});
+    assert(sand.last_seconds < 0.0);
+    const WetSand::Point vertices[] = {WetSand::point(-1, -1, 0.1F, 1),
+                                       WetSand::point(0, 1, 0.1F, 1),
+                                       WetSand::point(1, -1, 0.1F, 1)};
+    draw(vertices);
+    assert(sand.coverage[WetSand::rows / 2 * WetSand::width + WetSand::width / 2] == 1);
+}
+
 int main() {
+    check_render_warmup();
     check_wet_sand();
     check_breaker_variation();
     check_foam_continuity();

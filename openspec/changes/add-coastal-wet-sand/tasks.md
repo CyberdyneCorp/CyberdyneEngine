@@ -1,4 +1,4 @@
 - [x] Add matched daylight control.
 - [x] Track contact and apply terrain shading.
 - [x] Test retreat, cost bounds and both entry points.
-- [ ] Verify paired Metal captures and device timings on hardware.
+- [x] Verify paired Metal captures and check timing availability on hardware (GPU timestamps unavailable).

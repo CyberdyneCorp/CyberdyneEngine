@@ -43,6 +43,12 @@ def capture(binary, folder, extra, clip):
     if (result.returncode or not digest or not (folder / "53.png").is_file()
             or not all(marker in result.stdout for marker in required)):
         raise SystemExit(f"Missing or invalid Metal take. See {log}")
+    # A headless take skips Stage::shoot, including the pre-advance warmup.
+    with budget.open() as stream:
+        frames = list(csv.DictReader(stream))
+    if ("active cells after warmup" not in result.stdout or len(frames) != 120
+            or any(int(row["triangles"]) <= 0 for row in frames)):
+        raise SystemExit(f"Missing render warmup or incomplete draw sequence. See {log}")
     if clip and len(list(folder.glob("frame_*.png"))) != 120:
         raise SystemExit(f"Incomplete sequence in {folder}")
     print(folder.name, digest[1])

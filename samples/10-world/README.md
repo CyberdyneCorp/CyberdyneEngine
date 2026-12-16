@@ -569,3 +569,16 @@ four packed coverage lookups inside the footprint per terrain fragment in
 the main and mirrored views. No additional pass, texture or per-frame
 allocation. The refraction bed retains its original colour. Run the focused
 swash test above for contact, held frames, decay and reset.
+
+[Matched Metal captures at frames 53 and 80](../../docs/design/images/ocean-wet-sand-metal-ab.png)
+show residual darkening at 53 and less at 80. Both versions retain angular
+waterline geometry. Each M3 Pro run completed 120 frames with zero RHI
+validation errors and authoritative digest `0x73CA69AA2D710384`. CPU
+`stage_build_ms` median / p95 went from 1.684 / 1.808 ms to 1.843 / 2.362 ms
+in this paired capture. GPU timestamps were unavailable. These measurements
+do not establish a gameplay budget.
+
+The warmup draw occurs after ocean configuration and before the first
+simulation step. The ring indices already exist at that point, so the
+renderer waits for positions before submitting them or sampling wet sand.
+The capture test requires the warmup report and 120 populated draw records.
