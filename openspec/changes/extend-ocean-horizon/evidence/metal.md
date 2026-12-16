@@ -1,8 +1,9 @@
 # Detailed ocean on Metal
 
-The panel compares c5ca6975 (#185) with the first annulus build. Its dark
-horizontal band prompted a correction to the reflected sky projection. The
-panel predates that correction. A fresh device check remains open.
+Final corrected reflected-sky version versus c5ca6975 (#185), with matched
+scene, camera, seed, lighting and settings. The lower camera and elevated
+orbit both use actual engine output. The sky projection correction softens
+the dark band in the elevated view without requiring an image edit.
 
 ![Matched Metal captures of the orbit and water camera](ocean-horizon-metal.png)
 
@@ -16,12 +17,12 @@ of each crossing. Weather and simulated time change every frame of this take.
 The integration test separately moves the eye 0.2 mm across both axes at fixed
 time to isolate any jump caused by recentering.
 
-| First device run | Digest in both builds | Changed pixels in still | Median CPU ocean ms, base → first pass |
+| Final device run | Digest in both builds | Changed pixels in still | Median CPU ocean ms, base → after |
 | --- | --- | ---: | ---: |
-| Elevated | 0xE6F4001508B723FB | 214,211 | 0.551 → 0.237 |
-| Low | 0x8EB483210F16164E | 450,328 | 0.551 → 0.235 |
-| Default | 0xE6F4001508B723FB | 0 | 0.326 → 0.325 |
-| Detail with shading disabled | 0xE6F4001508B723FB | 0 | 0.549 → 0.536 |
+| elevated | `0xE6F4001508B723FB` | 214,211 | 0.549 → 0.255 ms |
+| low | `0x8EB483210F16164E` | 450,796 | 0.642 → 0.324 ms |
+| legacy | `0xE6F4001508B723FB` | 0 | 0.339 → 0.350 ms |
+| unshaded | `0xE6F4001508B723FB` | 0 | 0.563 → 0.546 ms |
 
 Each of eight takes rendered 60 frames with zero RHI validation errors. The
 two compatibility still pairs matched byte for byte. Detailed views added
