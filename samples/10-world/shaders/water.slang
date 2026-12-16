@@ -364,6 +364,16 @@ float3 microWaterNormal(WaterParams params, float3 normal, float2 worldXZ)
     return normalize(normal - float3(slope.x, 0.0, slope.y) * (facing * params.caustic.z));
 }
 
+/// Preserve unit response until the offset consumes half the available pixels. Beyond that
+/// join a hyperbola with matching slope, asymptotically reaching the edge instead of dragging
+/// the last column across a wave. Only compress the component moving towards that edge.
+float2 boundedReflectionOffset(float2 pixel, float2 extent, float2 offset)
+{
+    let room = select(offset < 0.0, pixel, extent - 1.0 - pixel);
+    let t = min(1.0, 0.5 * room / max(abs(offset), 1e-5));
+    return offset * (t * (2.0 - t));
+}
+
 /// Evaluate a bounded reflection footprint instead of an integer point sample. At radius one
 /// this is bilinear; at grazing angles the wider tent softens the reflected scene without blurring
 /// the refraction or altering Fresnel. The outer tap goes to zero when the grid centre changes,
@@ -561,13 +571,22 @@ float4 shadeWater<let kAir : bool, let kDetail : bool>(VertexOutput input,
     {
         let grazing = 1.0 - saturate(dot(normal, toEye));
         let rippleOffset = (opticalNormal.xz - normal.xz) * 0.46;
-        let projected = float2(pixel) + (normal.xz + rippleOffset) * params.viewport.w;
+        // The horizontal projection row points right. Rotate both wave scales into the
+        // camera's yaw frame so orbiting does not turn cross-view ripples into depth ripples.
+        let right = normalize(push.row0.xz);
+        let slope = normal.xz + rippleOffset;
+        let offset = float2(dot(slope, right), dot(slope, float2(-right.y, right.x))) *
+                     params.viewport.w;
+        let projected = float2(pixel) + boundedReflectionOffset(float2(pixel), params.viewport.xy,
+                                                               offset);
         reflected = filteredWaterReflection(params, projected, grazing, params.caustic.w);
         if (params.probeHorizon.w > 0.5)
         {
             // Prefer resolved silhouettes close to the camera. A displaced read beyond the
             // viewport otherwise stretches its last texel into a bright or dark streak.
-            let room = min(projected, params.viewport.xy - 1.0 - projected);
+            // Confidence follows the requested ray, even when the local read was limited.
+            let requested = float2(pixel) + offset;
+            let room = min(requested, params.viewport.xy - 1.0 - requested);
             let edge = min(room.x, room.y) / params.viewport.y;
             let confidence = smoothstep(-0.025, 0.040, edge);
             let distance = length(push.eye.xyz - input.world);

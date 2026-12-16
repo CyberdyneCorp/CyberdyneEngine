@@ -20,6 +20,14 @@ with a denser near-water ring, textured foam, and bounded crest lighting without
 wave model used by physics. In an authored scene use its `visual_ripples` field. Use
 `--water-camera` to test the sea near eye level; it is a capture camera, not a gameplay setting.
 
+For detailed water, planar reflection offsets follow camera yaw. Each component softens
+after traversing half the remaining distance to its screen edge. The sky probe still
+uses the original ray for confidence. The filter keeps its nine central and eight
+outer reads. Run `python3 samples/10-world/water_reflection_test.py` with Clang to
+check the embedded Metal limiter without a GPU. For a moving shoreline comparison,
+use `--water-detail --water-shore-fixture --seconds 2 --fps 30 --width 1920 --height 1080
+--seed 20260913 --frames DIR` and inspect frames 7–9 as the sun rises.
+
 ## What this program claims
 
 M10 landed `src/environment/`, `src/pcg/`, `src/terrain/`, `src/water/`, `src/foliage/`,
