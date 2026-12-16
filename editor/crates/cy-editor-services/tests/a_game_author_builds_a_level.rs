@@ -253,7 +253,7 @@ fn a_component_the_schema_declares_is_added_set_removed_and_each_step_undoes() {
 fn a_level_built_by_commands_saves_reopens_byte_for_byte_and_plays() {
     let sandbox = Sandbox::new("level");
     new_project(&sandbox);
-    let (socket, heard, server) = runtime_double(sandbox.path());
+    let (socket, heard, server) = runtime_double();
     let mut session = Session::on(sandbox.path());
     session.editor.runtime = RuntimeSession::connect_hosted(&socket).expect("a runtime");
     session
@@ -333,17 +333,19 @@ fn a_level_built_by_commands_saves_reopens_byte_for_byte_and_plays() {
 
     drop(session);
     drop(server);
+    let _ = std::fs::remove_file(socket);
 }
 
 /// A runtime that records the world it was given and the play it was asked for.
-fn runtime_double(
-    directory: &Path,
-) -> (
+fn runtime_double() -> (
     PathBuf,
     Arc<Mutex<Vec<String>>>,
     std::thread::JoinHandle<()>,
 ) {
-    let path = directory.join("runtime.sock");
+    // Not inside the project: a socket path is limited to 104 bytes on macOS, and the sandbox's own
+    // path is already most of that.
+    let path = std::env::temp_dir().join(format!("cy-ga-{}.sock", std::process::id()));
+    let _ = std::fs::remove_file(&path);
     let listener = UnixListener::bind(&path).expect("a listening socket");
     let heard = Arc::new(Mutex::new(Vec::new()));
     let record = Arc::clone(&heard);

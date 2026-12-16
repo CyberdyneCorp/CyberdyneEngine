@@ -53,3 +53,11 @@ R8  ProjectFiles::revalidate keeps stale contents
     -> RED project_files::tests::a_change_on_disk_is_seen_at_the_next_revalidation_and_not_before
 R9  ProjectService::put_source does not update the snapshot
     -> RED project::tests::what_the_editor_writes_is_what_a_panel_reads_next_without_a_revalidation
+
+== CI finding fixed on the branch
+
+macOS `editor macos` failed a_level_built_by_commands_saves_reopens_byte_for_byte_and_plays with
+"path must be shorter than SUN_LEN": the runtime double's socket was bound inside the per-test
+project sandbox, whose path under macOS's temporary directory already exceeds 104 bytes with the
+socket name. The socket now lives directly in the temporary directory, as the other runtime-double
+suites keep theirs.
