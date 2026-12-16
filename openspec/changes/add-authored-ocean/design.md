@@ -10,7 +10,7 @@ CyberWater owns the authoritative wave model. The existing world renderer uses a
 
 ## Decisions
 
-Ocean stores level, wind, fetch, choppiness, weather control and a visual-only ripple amount. The runtime validates the asset before using it; when weather control is enabled only wind is overridden. The world sample evaluates the same authoritative geometry, and adds filtered normal perturbations in its fragment shader. The opt-in path uses seven visual wave trains with pixel-footprint filtering and a bounded reflection filter in linear radiance. Refraction and its depth guard still use the geometric slope. The legacy shader branch remains separate from the opt-in path.
+Ocean stores level, wind, fetch, choppiness, weather control and a visual-only ripple amount. The runtime validates the asset before using it; when weather control is enabled only wind is overridden. The world sample evaluates the same authoritative geometry, and adds filtered normal perturbations in its fragment shader. The opt-in path uses seven visual wave trains with pixel-footprint filtering and a bounded reflection filter in linear radiance. Refraction and its depth guard still use the geometric slope. The optional render mesh also carries a bounded, wind-relative crossing swell, independent of gameplay displacement and the breaking field. The shortest additional waves fade before the outer rings undersample them. The legacy path remains separate.
 
 ## Risks / Trade-offs
 

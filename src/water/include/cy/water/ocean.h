@@ -146,6 +146,10 @@ struct OceanSurfaceParams {
     u32 rings = 4;
     /// Match the fine ring boundary to its coarser edge (quad count must be divisible by four).
     bool stitch_ring_edges = false;
+    /// Add bounded crossing crests to the rendered mesh only. Zero preserves the model verbatim.
+    f32 visual_cross_swell = 0.0F;
+    /// The reference heading for the extra trains; fixed per shot to avoid phase jumps in gusts.
+    f32 visual_cross_swell_heading_degrees = 0.0F;
 };
 
 /// One generated patch of ocean surface: positions relative to a snapped origin near the camera,
@@ -175,7 +179,7 @@ public:
     /// Regenerate the patch around a camera. `time` is the body's simulation time.
     ///
     /// The model is evaluated with `BandSelection::All`: this is the rendering path, and the
-    /// difference from what a physics query would get is exactly the declared visual-only bands.
+    /// difference from a physics query is the visual-only bands and any optional cross swell.
     [[nodiscard]] Status build(const DisplacementModel& model, const world::WorldVec3d& camera,
                                f64 time) noexcept;
 

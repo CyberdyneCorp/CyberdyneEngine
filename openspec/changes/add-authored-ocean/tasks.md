@@ -9,6 +9,7 @@
 - [x] Add opt-in filtered ripple normals and a roughness-dependent highlight.
 - [x] Add denser near-camera geometry, foam breakup and crest light to the opt-in path.
 - [x] Broaden the visual spectrum and soften planar reflections without changing refraction.
+- [x] Break up coherent surface crests with a bounded render-only crossing swell and resolution-aware fade.
 - [x] Capture matched game-sample views and report whole-frame Metal timings.
 - [ ] Profile water-only GPU time and verify motion on representative devices.
 - [ ] Validate Vulkan, Metal and moving-camera stability.

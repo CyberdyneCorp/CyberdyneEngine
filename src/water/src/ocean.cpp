@@ -4,6 +4,8 @@
 
 #include <cy/core/jobs/parallel.h>
 
+#include <algorithm>
+#include <array>
 #include <cmath>
 #include <numbers>
 
@@ -176,6 +178,11 @@ Status OceanSurface::configure(const OceanSurfaceParams& params) noexcept {
         return fail(ErrorCode::InvalidArgument,
                     "water: stitched ocean rings require a multiple of four quads per side");
     }
+    if (!std::isfinite(params.visual_cross_swell) || params.visual_cross_swell < 0.0F ||
+        params.visual_cross_swell > 1.0F ||
+        !std::isfinite(params.visual_cross_swell_heading_degrees)) {
+        return fail(ErrorCode::InvalidArgument, "water: invalid visual cross swell");
+    }
     params_ = params;
     configured_ = true;
     // The coarsest ring's half-extent is how far the patch reaches.
@@ -219,6 +226,15 @@ Status OceanSurface::build_indices() noexcept {
 
 namespace {
 
+struct CrossSwellTrain {
+    f32 wave_x = 0.0F;
+    f32 wave_z = 0.0F;
+    f32 amplitude = 0.0F;
+    f32 full_radius = 0.0F;
+    f32 fade_radius = 0.0F;
+    f64 phase = 0.0;
+};
+
 /// Everything one row of the patch needs, shared read-only by every partition of a parallel build.
 /// The three outputs are written at disjoint indices, one row per call, so partitions never touch
 /// the same element and the result does not depend on which worker ran which row.
@@ -228,6 +244,7 @@ struct PatchRows {
     f64 mean_level = 0.0;
     world::WorldVec3d origin;
     f64 time = 0.0;
+    std::array<CrossSwellTrain, 3> cross_swell{};
     Vec3* positions = nullptr;
     Vec3* normals = nullptr;
     f32* breaking = nullptr;
@@ -265,6 +282,85 @@ struct PatchRows {
     return ring_local(params, ring, index) == ring_local(params, ring - 1U, inner_index);
 }
 
+/// Build a small wave group at an oblique angle to the main sea. The amplitude budget comes from
+/// the authored sea's energy and is capped at 42 cm peak displacement even at full visual detail.
+/// Per-train phases are based on the snapped world origin, not screen coordinates or frame index.
+void prepare_cross_swell(const DisplacementModel& model, PatchRows& rows) noexcept {
+    if (rows.params->visual_cross_swell <= 0.0F) {
+        return;
+    }
+    f32 main_amplitude = 0.0F;
+    for (u32 band = 0; band < model.band_count; ++band) {
+        main_amplitude = std::max(main_amplitude, model.bands[band].amplitude);
+    }
+    const f32 budget = std::min(0.42F, 0.50F * main_amplitude) * rows.params->visual_cross_swell;
+    constexpr std::array<f32, 3> kWavelengths{42.0F, 26.0F, 17.0F};
+    constexpr std::array<f32, 3> kBearings{54.0F, 87.0F, -61.0F};
+    constexpr std::array<f32, 3> kWeights{0.42F, 0.36F, 0.22F};
+    constexpr std::array<f64, 3> kPhases{0.6, 2.2, 4.9};
+    constexpr f64 kTurn = 2.0 * std::numbers::pi;
+    const f64 heading = static_cast<f64>(rows.params->visual_cross_swell_heading_degrees);
+    for (usize i = 0; i < rows.cross_swell.size(); ++i) {
+        auto& train = rows.cross_swell[i];
+        f32 radius = 0.0F;
+        for (u32 ring = 0; ring < rows.params->rings; ++ring) {
+            const f32 cell = ring_cell(*rows.params, ring);
+            if (cell > kWavelengths[i] / 3.0F) {
+                break;
+            }
+            radius = cell * static_cast<f32>(rows.params->ring_quads) * 0.5F;
+        }
+        if (radius == 0.0F) {
+            continue;
+        }
+        const f64 angle = (std::remainder(heading, 360.0) + static_cast<f64>(kBearings[i])) *
+                          (std::numbers::pi / 180.0);
+        const f32 k = (2.0F * kPi) / kWavelengths[i];
+        train.wave_x = k * static_cast<f32>(std::cos(angle));
+        train.wave_z = k * static_cast<f32>(std::sin(angle));
+        train.amplitude = budget * kWeights[i];
+        train.full_radius = radius * 0.52F;
+        train.fade_radius = radius;
+        const f64 phase = (rows.origin.x * static_cast<f64>(train.wave_x)) +
+                          (rows.origin.z * static_cast<f64>(train.wave_z)) -
+                          (rows.time * static_cast<f64>(omega_of_wavelength(kWavelengths[i]))) +
+                          kPhases[i];
+        train.phase = std::remainder(phase, kTurn);
+    }
+}
+
+/// Fade every train before the mesh can undersample it. The fade is shared on both sides of a
+/// ring edge. Its derivative is included in the slope so the normals don't reveal the boundary.
+void add_cross_swell(const PatchRows& rows, f32 x, f32 z, f32& height, Vec3& normal) noexcept {
+    const f32 radius_squared = (x * x) + (z * z);
+    // Convert the length only in the small inner footprint where a train can contribute.
+    const f32 max_radius = rows.cross_swell[0].fade_radius;
+    if (rows.cross_swell[0].amplitude <= 0.0F || radius_squared >= max_radius * max_radius) {
+        return;
+    }
+    const f32 radius = std::sqrt(radius_squared);
+    f32 slope_x = 0.0F;
+    f32 slope_z = 0.0F;
+    for (const auto& train : rows.cross_swell) {
+        if (train.amplitude <= 0.0F || radius >= train.fade_radius) {
+            continue;
+        }
+        const f32 inv_width = 1.0F / (train.fade_radius - train.full_radius);
+        const f32 t = std::clamp((radius - train.full_radius) * inv_width, 0.0F, 1.0F);
+        const f32 weight = 1.0F - (t * t * (3.0F - (2.0F * t)));
+        const f64 phase = (static_cast<f64>(x) * static_cast<f64>(train.wave_x)) +
+                          (static_cast<f64>(z) * static_cast<f64>(train.wave_z)) + train.phase;
+        const f32 crest = train.amplitude * static_cast<f32>(std::cos(phase));
+        const f32 slope = -weight * train.amplitude * static_cast<f32>(std::sin(phase));
+        const f32 radial_slope =
+            radius > 0.0F ? (-6.0F * t * (1.0F - t) * inv_width * crest) / radius : 0.0F;
+        height += crest * weight;
+        slope_x += (slope * train.wave_x) + (radial_slope * x);
+        slope_z += (slope * train.wave_z) + (radial_slope * z);
+    }
+    normal = normalize(normal - Vec3{slope_x * normal.y, 0.0F, slope_z * normal.y});
+}
+
 void evaluate_rows(const PatchRows& rows, u64 begin, u64 end) noexcept {
     const OceanSurfaceParams& params = *rows.params;
     const u32 side = params.ring_quads + 1U;
@@ -286,10 +382,14 @@ void evaluate_rows(const PatchRows& rows, u64 begin, u64 end) noexcept {
             const Displacement displacement =
                 evaluate_trains(rows.trains, rows.mean_level, world_x, world_z, rows.time);
             const usize index = (static_cast<usize>(row) * side) + x;
-            rows.positions[index] = Vec3{local_x + displacement.offset.x,
-                                         static_cast<f32>(displacement.height - rows.origin.y),
-                                         local_z + displacement.offset.z};
-            rows.normals[index] = displacement.normal;
+            f32 height = static_cast<f32>(displacement.height - rows.origin.y);
+            Vec3 normal = displacement.normal;
+            if (params.visual_cross_swell > 0.0F) {
+                add_cross_swell(rows, local_x, local_z, height, normal);
+            }
+            rows.positions[index] =
+                Vec3{local_x + displacement.offset.x, height, local_z + displacement.offset.z};
+            rows.normals[index] = normal;
             rows.breaking[index] = displacement.breaking;
         }
     }
@@ -404,6 +504,7 @@ Status OceanSurface::build(const DisplacementModel& model, const world::WorldVec
     rows.positions = positions_.data();
     rows.normals = normals_.data();
     rows.breaking = breaking_.data();
+    prepare_cross_swell(model, rows);
     const u64 row_count = static_cast<u64>(side) * params_.rings;
     if (jobs == nullptr) {
         evaluate_rows(rows, 0, row_count);

@@ -1157,6 +1157,9 @@ Status World::configure_water(BuildReport& report) noexcept {
         surface.near_cell_metres = 1.5F;
         surface.rings = 7;
         surface.stitch_ring_edges = true;
+        surface.visual_cross_swell =
+            options_.authored_ocean ? options_.authored_ocean->visual_ripples : 0.65F;
+        surface.visual_cross_swell_heading_degrees = ocean_params_.wind_direction_degrees;
     }
     if (Status configured = ocean_.configure(surface); !configured) {
         return configured;

@@ -399,12 +399,49 @@ type 1 runtime "Ocean"
     CY_CHECK(!cy::water::read_ocean_authoring(invalid).has_value());
 }
 
+CY_TEST_CASE("visual cross swell is bounded, fades with mesh resolution and keeps the foam input") {
+    const auto model = cy::water::build_ocean_model(test::rough_sea(), 42);
+    CY_REQUIRE(model.has_value());
+    OceanSurface plain(test::allocator());
+    OceanSurface crossed(test::allocator());
+    OceanSurfaceParams shape;
+    shape.near_cell_metres = 1.5F;
+    shape.ring_quads = 8;
+    shape.rings = 4;
+    shape.stitch_ring_edges = true;
+    CY_REQUIRE(plain.configure(shape).has_value());
+    shape.visual_cross_swell = 1.0F;
+    shape.visual_cross_swell_heading_degrees = 20.0F;
+    CY_REQUIRE(crossed.configure(shape).has_value());
+    const cy::world::WorldVec3d camera{0.0, 0.0, 0.0};
+    CY_REQUIRE(plain.build(*model, camera, 7.0).has_value());
+    CY_REQUIRE(crossed.build(*model, camera, 7.0).has_value());
+    CY_REQUIRE(plain.vertex_count() == crossed.vertex_count());
+    CY_CHECK_EQ(plain.triangle_count(), crossed.triangle_count());
+    const auto before = plain.positions();
+    const auto after = crossed.positions();
+    cy::f32 largest = 0.0F;
+    for (cy::usize i = 0; i < before.size(); ++i) {
+        CY_CHECK_EQ(before[i].x, after[i].x);
+        CY_CHECK_EQ(before[i].z, after[i].z);
+        CY_CHECK_EQ(plain.breaking()[i], crossed.breaking()[i]);
+        largest = std::max(largest, std::abs(before[i].y - after[i].y));
+    }
+    CY_CHECK_GT(largest, 0.025F);
+    CY_CHECK_LE(largest, 0.421F);
+    CY_CHECK_EQ(before[before.size() - 1].y, after[after.size() - 1].y);
+    CY_CHECK_EQ(plain.normals()[before.size() - 1].x, crossed.normals()[after.size() - 1].x);
+    shape.visual_cross_swell = 1.01F;
+    CY_CHECK(!crossed.configure(shape).has_value());
+}
+
 CY_TEST_CASE("detailed ocean ring vertices meet at the same displaced edge") {
     OceanSurface surface(test::allocator());
     OceanSurfaceParams shape;
     shape.ring_quads = 8;
     shape.rings = 3;
     shape.stitch_ring_edges = true;
+    shape.visual_cross_swell = 0.65F;
     CY_REQUIRE(surface.configure(shape).has_value());
     const auto model = cy::water::build_ocean_model(test::rough_sea(), 42);
     CY_REQUIRE(model.has_value());
