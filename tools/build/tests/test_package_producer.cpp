@@ -448,7 +448,9 @@ namespace {
 
 CY_TEST_CASE("folder and table rules place each asset once and record the packages each needs") {
     ChunkPolicy policy;
-    policy.includes = {kLevelA};
+    // push_back rather than `= {kLevelA}`: GCC 13 under ASan reports a false -Warray-bounds on a
+    // one-element initializer-list assignment of a 16-byte type.
+    policy.includes.push_back(kLevelA);
 
     policy.rule = ChunkRule::Folder;
     policy.folder_depth = 2;
@@ -490,7 +492,7 @@ CY_TEST_CASE("packaging refuses a dependency that was never cooked, and a cook w
     std::vector<CookAsset> project = rule_project();
     project[0].dependencies.push_back(kBarrel);  // named, never cooked
     ChunkPolicy policy;
-    policy.scenes = {SceneRoot{"level_a", kLevelA}};
+    policy.scenes.push_back(SceneRoot{"level_a", kLevelA});
     Expected<ChunkPlan, Error> plan = plan_chunks(project, policy);
     CY_REQUIRE_FALSE(plan.has_value());
     CY_CHECK(plan.error().code == ErrorCode::NotFound);
