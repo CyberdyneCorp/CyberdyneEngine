@@ -7,6 +7,10 @@
 using cy::sample::world::coastal_swash;
 
 int main() {
+    const auto spray = cy::sample::world::coast_droplet(0.6F, 0.12F, 0);
+    assert(spray.radius > 0.0F && spray.height > 0.1F && spray.height < 1.0F);
+    assert(cy::sample::world::coast_droplet(0.0F, 0.12F, 0).radius == 0.0F);
+    assert(cy::sample::world::coast_droplet(0.6F, 0.48F, 0).radius == 0.0F);
     const auto unresolved = coastal_swash(std::numeric_limits<float>::quiet_NaN(), 0.2F, 1.0F);
     assert(unresolved.height == 0.2F && unresolved.foam == 0.0F);
     const auto deep = coastal_swash(8.0F, 0.2F, 1.0F);

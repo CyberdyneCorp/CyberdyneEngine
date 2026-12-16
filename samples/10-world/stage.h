@@ -106,6 +106,7 @@ static_assert(sizeof(Vertex) == 24, "binding 0's stride is declared as 24 in cre
 
 /// What one frame cost and produced, measured rather than claimed.
 struct StageReport {
+    u32 shore_spray_droplets = 0;
     /// RHI validation errors seen since the device was created. Any non-zero number is a defect
     /// and the artefact prints it rather than burying it in a log.
     u32 validation_errors = 0;

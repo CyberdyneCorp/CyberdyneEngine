@@ -505,3 +505,7 @@ shoaling and swash treatment. With `--water-shore-fixture`, compare the same fra
 with the flag enabled and disabled. Resolved terrain depth drives the geometry;
 missing terrain preserves offshore behavior. Open-crest history is unchanged.
 See the [matched Metal check and limits](../../openspec/changes/add-coastal-swash/evidence/metal-shore-ab.md).
+
+With detailed coastal swash enabled, `--water-coastal-spray` adds bounded
+drops above incoming shore breaks, without touching physics or the actor
+water-contact effect. See the [matched Metal check](../../openspec/changes/add-coastal-spray/proposal.md).

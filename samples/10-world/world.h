@@ -97,6 +97,7 @@ struct WorldOptions {
     bool low_water_camera = false;
     bool shore_water_fixture = false;
     bool coastal_swash = false;
+    bool coastal_spray = false;
     /// Seconds of wall time one simulated day takes. The whole cycle is filmed, so this is the
     /// take's own length.
     f32 seconds_per_day = 24.0F;

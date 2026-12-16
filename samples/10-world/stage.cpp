@@ -148,6 +148,7 @@ constexpr f32 kFieldOfView = 0.95F;
 /// camera are drawn, the rest are not, and the number actually drawn is reported every frame rather
 /// than implied.
 constexpr u32 kMaxDrawnPlants = 7'000;
+constexpr u32 kMaxCoastDroplets = 384;
 constexpr f32 kPlantDrawMetres = 620.0F;
 
 /// Triangles in one plant proxy: eight around the crown cone and six around the three-sided trunk.
@@ -1603,11 +1604,13 @@ Status Stage::stage_world(const World& world) noexcept {
     const u64 water_vertices = 8'192;
     const u64 star_vertices = static_cast<u64>(world.stars().size() + 4'096) * 3;
     const u64 capacity = sky_vertices + water_vertices + star_vertices +
-                         (static_cast<u64>(kMaxDrawnPlants) * kPlantVertices);
+                         (static_cast<u64>(kMaxDrawnPlants) * kPlantVertices) +
+                         kMaxCoastDroplets * 3U;
     dynamic_capacity_ = static_cast<u32>(capacity);
     sky_vertices_ = static_cast<u32>(sky_vertices);
-    const u64 index_capacity = static_cast<u64>(world.sky_indices().size()) + (water_vertices * 6) +
-                               star_vertices + (static_cast<u64>(kMaxDrawnPlants) * kPlantVertices);
+    const u64 index_capacity =
+        static_cast<u64>(world.sky_indices().size()) + (water_vertices * 6) + star_vertices +
+        (static_cast<u64>(kMaxDrawnPlants) * kPlantVertices) + kMaxCoastDroplets * 3U;
 
     description.name = "world dynamic geometry";
     description.size = capacity * sizeof(Vertex);
@@ -2018,6 +2021,51 @@ Status Stage::build_dynamic(const World& world, const WorldVec3d& eye, StageRepo
     // zero-fill, a write and a copy of all eleven for nothing. The previous frame is idle before
     // `shoot()` builds this one, so no draw is still reading what is overwritten here.
     foliage_first_index_ = static_cast<u32>(dynamic_indices_.size());
+    if (coastal && world.options().coastal_spray) {
+        // Share the existing dynamic opaque draw, not the water or reflection surfaces.
+        // Free droplets are microgeometry; this is not a volumetric mist treatment.
+        u32 emitted = 0;
+        const f32 phase = static_cast<f32>(std::fmod(
+            world.state().seconds * static_cast<f64>(world.options().seconds_per_day) / 86400.0,
+            4096.0));
+        for (usize index = 0; index < positions.size() && emitted < kMaxCoastDroplets; ++index) {
+            const usize vertex_index = static_cast<usize>(water_base) + index;
+            const f32 foam = dynamic_colours_[vertex_index].z - 1.0F;
+            const Vec3 anchor = dynamic_vertices_[vertex_index].position;
+            const Vec3 to_eye = relative_eye - anchor;
+            if (dot(to_eye, to_eye) > (150.0F * 150.0F) || positions[index].y < 0.025F) {
+                continue;
+            }
+            const CoastDroplet spray = coast_droplet(foam, phase, static_cast<u32>(index));
+            if (spray.radius <= 0.0F) {
+                continue;
+            }
+            const Vec3 lateral =
+                normalized_or(Vec3{to_eye.z, 0.0F, -to_eye.x}, Vec3{1.0F, 0.0F, 0.0F});
+            const Vec3 normal = normalized_or(to_eye, Vec3{0.0F, 1.0F, 0.0F});
+            const Vec3 centre = anchor + Vec3{0.0F, spray.height, 0.0F} + lateral * spray.drift;
+            const Vec3 corners[] = {
+                centre - lateral * spray.radius,
+                centre + lateral * spray.radius,
+                centre + Vec3{0.0F, spray.radius * 1.8F, 0.0F},
+            };
+            for (const Vec3 corner : corners) {
+                const u32 next = static_cast<u32>(dynamic_vertices_.size());
+                if (Status pushed = dynamic_vertices_.push_back(Vertex{corner, normal}); !pushed) {
+                    return pushed;
+                }
+                if (Status pushed = dynamic_colours_.push_back(Vec3{0.82F, 0.88F, 0.92F});
+                    !pushed) {
+                    return pushed;
+                }
+                if (Status pushed = dynamic_indices_.push_back(next); !pushed) {
+                    return pushed;
+                }
+            }
+            ++emitted;
+        }
+        out.shore_spray_droplets = emitted;
+    }
     drawn_plants_.clear();
     const Span<const PlantDraw> plants = world.plants();
     for (u32 index = 0; index < plants.size() && drawn_plants_.size() < kMaxDrawnPlants; ++index) {
@@ -2067,7 +2115,7 @@ Status Stage::build_dynamic(const World& world, const WorldVec3d& eye, StageRepo
             return ran;
         }
     }
-    foliage_index_count_ = static_cast<u32>(proxy_slots);
+    foliage_index_count_ = static_cast<u32>(proxy_slots) + out.shore_spray_droplets * 3U;
     out.foliage_triangles = foliage_index_count_ / 3;
 
     out.terrain_triangles = terrain_indices_ / 3;
