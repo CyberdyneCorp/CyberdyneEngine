@@ -20,6 +20,33 @@ with a denser near-water ring, textured foam, and bounded crest lighting without
 wave model used by physics. In an authored scene use its `visual_ripples` field. Use
 `--water-camera` to test the sea near eye level; it is a capture camera, not a gameplay setting.
 
+With water shading and positive detail, the near grid follows the rendered eye while
+wave phases remain in world space. Waves fade as the grid loses resolution. A flat
+128-vertex perimeter joins the last displaced ring at 1,536 m and extends beyond the
+24 km camera plane. This uses 7,751 vertices in the existing water draw. The dome and
+stars draw at reverse-Z depth zero in both views. The mirrored water-plane clip still
+applies to terrain and foliage. Default water and `--no-water-shading` retain the
+previous mesh and projection.
+
+### Checking the ocean horizon on a device
+
+From the repository root, run a two-second orbit at 30 fps. Use the default seed,
+1280 × 720 and frame 15 for the image check. The check uses Pillow and measures
+the distant water and reflected horizon to the left of the island. Keep the two
+camera takes in separate directories.
+
+```sh
+mkdir -p build/horizon-frames
+build/dev/samples/10-world/cy_sample_world --ocean-world samples/10-world/ocean.cyworld \
+    --seconds 2 --fps 30 --width 1280 --height 720 --frames build/horizon-frames \
+    --still-frame 15 --still build/horizon.png
+python3 samples/10-world/horizon_capture_test.py build/horizon.png
+```
+
+Inspect frames 14–16 around the 96 m grid crossing. For the low orbit, repeat
+the capture with `--water-camera` and inspect frames 15–17. The image check is
+calibrated for the elevated camera only.
+
 ## What this program claims
 
 M10 landed `src/environment/`, `src/pcg/`, `src/terrain/`, `src/water/`, `src/foliage/`,

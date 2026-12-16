@@ -925,6 +925,19 @@ struct Band {
     return verdict.quiet;
 }
 
+void configure_water_view(const Options& options, WorldOptions& world_options) noexcept {
+    world_options.detailed_water_geometry =
+        world_options.authored_ocean ? (world_options.authored_ocean->visual_ripples > 0.0F)
+                                     : options.water_detail;
+    if (world_options.detailed_water_geometry && !options.no_water_shading) {
+        // Overscan the far plane so the frustum clips the surface even at the screen corners.
+        world_options.ocean_horizon_metres = 2.0F * kFarPlane;
+    }
+    world_options.low_water_camera = options.water_camera;
+    world_options.shore_water_fixture = options.water_shore_fixture;
+    world_options.persistent_ocean_foam = !options.no_water_trails;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -974,12 +987,7 @@ int main(int argc, char** argv) {
             world_options.sea_level = (*authored)->params.sea_level;
         }
     }
-    world_options.detailed_water_geometry =
-        world_options.authored_ocean ? (world_options.authored_ocean->visual_ripples > 0.0F)
-                                     : options.water_detail;
-    world_options.low_water_camera = options.water_camera;
-    world_options.shore_water_fixture = options.water_shore_fixture;
-    world_options.persistent_ocean_foam = !options.no_water_trails;
+    configure_water_view(options, world_options);
     world_options.seed = options.seed;
     world_options.region_edge = static_cast<i32>(options.regions);
     world_options.foliage_edge = static_cast<i32>(options.regions);

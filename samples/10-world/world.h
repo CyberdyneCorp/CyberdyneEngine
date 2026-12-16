@@ -78,6 +78,8 @@ namespace cy::sample::world {
 
 using cy::world::WorldVec3d;
 
+inline constexpr f32 kFarPlane = 24'000.0F;
+
 /// How big the world is and what it is made of. Everything a caller may change.
 struct WorldOptions {
     /// The world seed. Every draw every module below makes is a substream of it, so two runs of
@@ -93,6 +95,7 @@ struct WorldOptions {
     f64 sea_level = 0.0;
     std::optional<water::OceanAuthoring> authored_ocean;
     bool detailed_water_geometry = false;
+    f32 ocean_horizon_metres = 0.0F;
     bool persistent_ocean_foam = true;
     bool low_water_camera = false;
     bool shore_water_fixture = false;
@@ -491,7 +494,7 @@ private:
     [[nodiscard]] Status derive_coarse_levels(i32 tiles_per_side, BuildReport& report) noexcept;
     [[nodiscard]] Status declare_fields(BuildReport& report) noexcept;
     [[nodiscard]] Status configure_water(BuildReport& report) noexcept;
-    [[nodiscard]] Status update_ocean_foam(Vec3 wind) noexcept;
+    [[nodiscard]] Status update_ocean_foam(Vec3 wind, const WorldVec3d& eye) noexcept;
     [[nodiscard]] Status configure_weather(BuildReport& report) noexcept;
     [[nodiscard]] Status place_foliage(BuildReport& report) noexcept;
     [[nodiscard]] Status configure_sky(BuildReport& report) noexcept;

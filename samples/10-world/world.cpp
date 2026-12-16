@@ -1162,8 +1162,9 @@ Status World::configure_water(BuildReport& report) noexcept {
     surface.ring_quads = 32;
     surface.rings = 6;
     if (options_.detailed_water_geometry) {
-        // Insert one fine ring without changing the outer footprint or lattice snap. The sample
-        // reserves 8,192 ocean vertices, and seven 33x33 rings use 7,623 of them.
+        // Seven 33x33 grids plus a perimeter, within the stage's 8,192 vertex reservation.
+        static_assert((7 * 33 * 33) + (4 * 32) <= 8192);
+        surface.visual_horizon_metres = options_.ocean_horizon_metres;
         surface.near_cell_metres = 1.5F;
         surface.rings = 7;
         surface.stitch_ring_edges = true;
@@ -1193,9 +1194,9 @@ Status World::configure_water(BuildReport& report) noexcept {
     return publish_shoreline();
 }
 
-Status World::update_ocean_foam(Vec3 wind) noexcept {
+Status World::update_ocean_foam(Vec3 wind, const WorldVec3d& eye) noexcept {
     auto& field = water_.foam();
-    if (Status moved = field.recentre(camera_focus_); !moved) {
+    if (Status moved = field.recentre(eye); !moved) {
         return moved;
     }
     if (options_.authored_ocean && !options_.authored_ocean->weather_driven) {
@@ -1610,13 +1611,19 @@ Status World::advance(FrameCosts& costs) noexcept {
     }
     costs.water_ms = now_millis() - mark;
     mark = now_millis();
+    // The simulation advances to tick N before shoot_frame renders frame N-1. Keep the
+    // fine grid under that eye even on short takes where a step can exceed its radius.
+    WorldVec3d ocean_eye = camera_focus_;
+    if (options_.ocean_horizon_metres > 0.0F) {
+        camera_at(tick_ - 1, frames_per_day(), ocean_eye, target);
+    }
     if (Status rebuilt =
-            ocean_.build(*model, camera_focus_, water_.time(), jobs_started_ ? &jobs_ : nullptr);
+            ocean_.build(*model, ocean_eye, water_.time(), jobs_started_ ? &jobs_ : nullptr);
         !rebuilt) {
         return rebuilt;
     }
     if (options_.detailed_water_geometry && options_.persistent_ocean_foam) {
-        if (Status foam = update_ocean_foam(sample.wind.authoritative()); !foam) {
+        if (Status foam = update_ocean_foam(sample.wind.authoritative(), ocean_eye); !foam) {
             return foam;
         }
     }

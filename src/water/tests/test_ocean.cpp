@@ -16,6 +16,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 #include "fixtures.h"
 
@@ -461,5 +462,39 @@ CY_TEST_CASE("detailed ocean ring vertices meet at the same displaced edge") {
         CY_CHECK_EQ(actual.x, expected.x);
         CY_CHECK_EQ(actual.y, expected.y);
         CY_CHECK_EQ(actual.z, expected.z);
+    }
+}
+
+CY_TEST_CASE("the ocean horizon requires a finite extent beyond stitched grids") {
+    OceanSurface surface(test::allocator());
+    OceanSurfaceParams shape;
+    shape.visual_horizon_metres = 2048.0F;
+    CY_CHECK_FALSE(surface.configure(shape).has_value());
+    shape.stitch_ring_edges = true;
+    CY_REQUIRE(surface.configure(shape).has_value());
+    shape.visual_horizon_metres = 128.0F;
+    CY_CHECK_FALSE(surface.configure(shape).has_value());
+    shape.visual_horizon_metres = std::numeric_limits<cy::f32>::infinity();
+    CY_CHECK_FALSE(surface.configure(shape).has_value());
+}
+
+CY_TEST_CASE("only resolved waves contribute to the visible displacement and compression") {
+    const cy::water::WaveTrain train{12.0F, 1.0F, 1.0F, 0.0F, 0.4F, 0.6F};
+    const cy::Span<const cy::water::WaveTrain> trains(&train, 1);
+    const auto sample = [&](cy::f32 cell, cy::f32 weight) {
+        return cy::water::evaluate_filtered_trains(trains, 10.0, 0.0, 0.0, 0.0, cell, weight);
+    };
+    const auto full = cy::water::evaluate_trains(trains, 10.0, 0.0, 0.0, 0.0);
+    CY_CHECK_EQ(sample(2.0F, 1.0F).height, full.height);
+    const auto half = sample(3.0F, 1.0F);
+    CY_CHECK_NEAR(half.offset.y, full.offset.y * 0.5F, 1e-6F);
+    CY_CHECK_NEAR(half.offset.x, full.offset.x * 0.5F, 1e-6F);
+    CY_CHECK_GT(half.breaking, 0.0F);
+    CY_CHECK_LT(half.breaking, full.breaking);
+    for (const auto& flat : {sample(4.0F, 1.0F), sample(1.5F, 0.0F)}) {
+        CY_CHECK_EQ(flat.height, 10.0);
+        CY_CHECK_EQ(flat.normal.y, 1.0F);
+        CY_CHECK_EQ(flat.offset.x, 0.0F);
+        CY_CHECK_EQ(flat.breaking, 0.0F);
     }
 }

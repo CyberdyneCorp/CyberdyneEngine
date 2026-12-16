@@ -28,9 +28,9 @@
 // ================================================================================================
 //
 // The sky is a dome of real triangles at a fixed radius around the eye, drawn first and depth-tested
-// like everything else. That removes the second pipeline state a depth-write-disabled background
-// pass would need, and it costs nothing: the dome's radius is inside the far plane and every piece
-// of terrain is nearer than it. `push.eye.w` switches the fragment stage between lit and emissive,
+// like everything else. In detailed ocean views the host maps emissive depth to zero so distant
+// geometry still wins against the dome and stars, including in the reflected view.
+// `push.eye.w` switches the fragment stage between lit and emissive,
 // which is one branch over a uniform and therefore free.
 //
 // ================================================================================================

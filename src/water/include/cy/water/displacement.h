@@ -206,6 +206,12 @@ struct WaveTrain {
 [[nodiscard]] Displacement evaluate_trains(Span<const WaveTrain> trains, f64 mean_level,
                                            f64 horizontal_x, f64 horizontal_z, f64 time) noexcept;
 
+/// Rendering only. Suppress trains the local footprint cannot resolve and taper the whole
+/// displacement (including horizontal motion and breaking) by the remaining edge weight.
+[[nodiscard]] Displacement evaluate_filtered_trains(Span<const WaveTrain> trains, f64 mean_level,
+                                                    f64 x, f64 z, f64 time, f32 footprint,
+                                                    f32 edge_weight) noexcept;
+
 /// The amplitude split, reported so it is checkable. `water` — "the diagnostics SHALL report the
 /// amplitude of authoritative and visual-only bands at that location".
 struct AmplitudeSplit {

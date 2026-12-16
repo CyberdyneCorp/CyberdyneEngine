@@ -80,10 +80,8 @@ using cy::rendering::pipeline::GlobalsData;
 constexpr rhi::Format kSceneFormat = rhi::Format::Rgba16Sfloat;
 constexpr rhi::Format kOutputFormat = rhi::Format::Rgba8Unorm;
 
-/// The sky dome's radius, in metres. Inside the far plane and outside everything else, so the dome
-/// is depth-tested like any other geometry and no second pipeline state is needed for it.
+/// Physical sampling radius for the dome and atmosphere. Detailed water extends beyond it.
 constexpr f32 kSkyRadius = 9'000.0F;
-constexpr f32 kFarPlane = 24'000.0F;
 constexpr f32 kNearPlane = 1.0F;
 /// The vertical field of view, in radians. Named because three places need the same number now:
 /// the projection, the cull view and the cluster grid's slice mapping.
@@ -104,7 +102,7 @@ constexpr f32 kFieldOfView = 0.95F;
 /// COARSE ON PURPOSE, because what it stores is smooth. Across the screen it varies with the
 /// Rayleigh and Mie phase functions and with how steeply a ray climbs out of the dense air, and
 /// the sampler interpolates bilinearly; along the view it is an integral, and the sampler
-/// interpolates between slices. Nothing past the dome can be seen, so the volume ends there, and
+/// interpolates between slices. More distant water uses the final slice. As before,
 /// the default exponent puts half the slices inside the nearest quarter of that distance, where a
 /// slice is thinnest in the world and a step would be most visible on a surface.
 [[nodiscard]] cy::rendering::FroxelVolume aerial_volume() noexcept {
@@ -350,6 +348,21 @@ struct DrawState {
     u32 mark_before = kNoMark;
     u32 mark_after = kNoMark;
 };
+
+/// The dome ends before the ocean. Put both emissive runs at the reverse-Z clear plane
+/// (GreaterOrEqual lets stars cover sky). In the reflection this also removes the water-plane
+/// clip from the dome, which would leave the mirror black beyond 9 km. Terrain keeps its clip.
+void project_background(DrawState& state, const WorldOptions& options) noexcept {
+    if (options.ocean_horizon_metres == 0.0F) {
+        return;
+    }
+    for (u32 i = 0; i < state.run_count; ++i) {
+        WorldPush& push = state.runs[i].push;
+        if (push.eye[3] == 1.0F) {
+            write_row(push.row2, Vec4{0.0F, 0.0F, 0.0F, 0.0F});
+        }
+    }
+}
 
 /// Bind the pipeline a run is drawn with, and the sets that pipeline reads.
 void bind_run_pipeline(const PassContext& context, const DrawState& state, bool water) noexcept {
@@ -2539,6 +2552,8 @@ Status Stage::shoot(const World& world, const WorldVec3d& eye, const WorldVec3d&
             (void)device.end_frame();
             return declared;
         }
+        project_background(state, world.options());
+        project_background(water_frame.reflection, world.options());
         water_frame.refraction.timer = device_->timer;
         water_frame.refraction.mark_before = kMarkWaterBegin;
         water_frame.reflection.timer = device_->timer;
