@@ -497,3 +497,23 @@ What IS gated automatically is everything underneath it: `unit.environment`,
 `integration.water_*`, `unit.foliage`, `integration.foliage_*`, `unit.weather`,
 `integration.weather_*`, `unit.pcg`, `integration.pcg_*` and `unit.sky` each test one of the parts
 this artefact composes.
+
+### Shoreline dive (experimental)
+
+`--water-dive` requires `--water-shore-fixture` and shaded, rendered output. It affects only
+the presentation camera and shader. The camera goes beneath a physical bed-and-wave fixture;
+each frame logs its height relative to the sampled ocean surface and its finite crossing
+fraction. The world shader integrates the submerged part of an eye ray from the body's
+extinction and in-scattering. The underside uses a screen-space above-water scene copy and
+angle-dependent dielectric refraction/reflection; rays beyond the critical angle reflect
+instead of showing water-tinted sky.
+
+```sh
+mkdir -p /tmp/cy-water-dive
+cy_sample_world --frames /tmp/cy-water-dive --water-shore-fixture --water-dive \
+  --seconds 2 --fps 24 --regions 8 --seed 20260913 --width 1280 --height 720
+```
+
+This sample covers one ocean medium and uses a local plane near the camera for clipping; the
+visible surface still follows the displaced mesh. Screen-space lookup can miss off-screen or
+occluded objects; no underwater light shafts, bubbles or arbitrary-volume support is claimed.

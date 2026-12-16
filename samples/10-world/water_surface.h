@@ -68,9 +68,11 @@ struct WaterParams {
     f32 phases[kCausticTrains] = {};
     // Per ripple: wavevector x/z, origin and time phase, dimensionless slope.
     f32 ripples[kVisualRippleTrains][4] = {};
+    // Fraction crossing the surface, camera depth, attenuated daylight, index of refraction.
+    f32 dive[4] = {};
 };
 
-static_assert(sizeof(WaterParams) == sizeof(f32) * 4 * (30 + kVisualRippleTrains),
+static_assert(sizeof(WaterParams) == sizeof(f32) * 4 * (31 + kVisualRippleTrains),
               "float4s, as the shader declares them");
 
 /// The levers of the look, as opposed to the physics — which is the body's `WaterOptics` and the
@@ -111,6 +113,9 @@ struct WaterView {
     /// put each train's phase at the world-relative origin at this instant.
     cy::world::WorldVec3d centre{0.0, 0.0, 0.0};
     f64 water_time = 0.0;
+    f64 camera_height = 0.0;
+    f64 camera_surface_height = 0.0;
+    bool underwater = false;
 };
 
 /// The trains that bend light the most — the largest amplitude times wavenumber squared, which is

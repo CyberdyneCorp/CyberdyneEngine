@@ -102,6 +102,7 @@ import cy.aerial_perspective;
 import cy.cloud_shadow;
 import cy.decal;
 import cy.field;
+import cy.underwater;
 
 struct WorldPush
 {
@@ -235,14 +236,34 @@ float3 throughAir(float3 lit, float3 world)
     return cyApplyAerialPerspective(table, lit, world - push.eye.xyz);
 }
 
+float3 viewMedium(float3 lit, float3 point, bool emissive)
+{
+    if (push.ambient.w > 0.5)
+    {
+        let medium = cloudShadow.placement[1];
+        let water = cloudShadow.placement[2];
+        let path = cySubmergedLength(push.eye.xyz, point, water.w);
+        if (path > 0.0)
+        {
+            let daylight = push.sun.rgb * saturate(-push.light.y);
+            let source = water.rgb * (push.ambient.rgb + 0.35 * daylight) * medium.w;
+            return cyThroughWater(source, medium.xyz, lit, path);
+        }
+    }
+    return emissive ? lit : throughAir(lit, point);
+}
+
 [shader("fragment")]
 float4 worldFragment(VertexOutput input) : SV_Target
 {
+    // In a submerged view the second water lookup contains only the part above the wave plane.
+    if (push.light.w > 0.5 && input.world.y < cloudShadow.placement[2].w)
+        discard;
     if (push.eye.w > 0.5)
     {
         // The sky dome is already scene-linear output from its device producer. Nothing is lit,
         // because a sky is not a surface.
-        return float4(tonemap(input.color), 1.0);
+        return float4(tonemap(viewMedium(input.color, input.world, true)), 1.0);
     }
 
     float3 normal = normalize(input.normal);
@@ -293,5 +314,5 @@ float4 worldFragment(VertexOutput input) : SV_Target
         lit += direct * spec;
     }
 
-    return float4(tonemap(throughAir(lit, input.world)), 1.0);
+    return float4(tonemap(viewMedium(lit, input.world, false)), 1.0);
 }

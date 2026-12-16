@@ -95,6 +95,7 @@
 //   clang-format -i water_spirv.h water_msl.h
 
 import cy.aerial_perspective;
+import cy.underwater;
 import cy.cloud_shadow;
 import cy.field;
 import cy.noise;
@@ -149,6 +150,7 @@ struct WaterParams
     float4 phases[kCausticTrains / 4];
     /// Short visual gravity waves: wavevector x/z, wrapped phase and slope strength.
     float4 ripples[kVisualRippleTrains];
+    float4 dive;
 };
 
 /// Set 0: the cloud shadow field, exactly as world.slang declares it, so the water's sun is the one
@@ -646,9 +648,74 @@ float4 shadeWater<let kAir : bool, let kDetail : bool>(VertexOutput input,
     return float4(tonemap(lit), 1.0);
 }
 
+int2 submergedLookup(WaterParams params, float3 point, int2 fallback)
+{
+    let p = float4(point, 1.0);
+    let w = dot(push.row3, p);
+    if (w <= 0.001)
+        return fallback;
+    let ndc = float2(dot(push.row0, p), dot(push.row1, p)) / w;
+    let fraction = ndc * float2(0.5, -0.5) + 0.5;
+    if (any(fraction < 0.0) || any(fraction >= 1.0))
+        return fallback;
+    return clampPixel(params, int2(fraction * params.viewport.xy));
+}
+
+/// Optics of the underside; a ray outside Snell's window reflects instead of tinting the sky.
+float4 shadeSubmergedSurface(VertexOutput input, WaterParams params)
+{
+    let incoming = normalize(input.world - push.eye.xyz);
+    float3 normal = normalize(input.normal);
+    if (dot(normal, incoming) > 0.0)
+        normal = -normal;
+    let cosIn = saturate(-dot(normal, incoming));
+    let eta = params.dive.w;
+    let discriminant = 1.0 - eta * eta * (1.0 - cosIn * cosIn);
+    let pixel = int2(input.clip.xy);
+    let path = length(input.world - push.eye.xyz);
+    let probe = max(12.0, path * 2.0);
+    let direct = push.sun.rgb * sunThroughClouds(input.world) * saturate(-push.light.y);
+    let medium = params.inScatter.rgb * (push.ambient.rgb + 0.35 * direct) * params.dive.z;
+
+    let reflectedRay = reflect(incoming, normal);
+    let reflectedPixel = submergedLookup(params, input.world + reflectedRay * probe, pixel);
+    let reflectedDepth = water.refractionDepth.Load(int3(reflectedPixel, 0));
+    float3 reflected = medium;
+    if (reflectedDepth > 0.0)
+    {
+        let bed = worldAt(params, float2(reflectedPixel) + 0.5, reflectedDepth);
+        if (bed.y < input.world.y)
+        {
+            let stored = untonemap(water.refraction.Load(int3(reflectedPixel, 0)).rgb);
+            reflected = cyThroughWater(medium, params.extinction.rgb, stored, length(bed - input.world));
+        }
+    }
+
+    float3 background = reflected;
+    if (discriminant > 0.0)
+    {
+        let cosOut = sqrt(discriminant);
+        let refractedRay = eta * incoming + (eta * cosIn - cosOut) * normal;
+        let refractedPixel = submergedLookup(params, input.world + refractedRay * probe, pixel);
+        let sky = untonemap(water.reflection.Load(int3(refractedPixel, 0)).rgb);
+        let rs = (eta * cosIn - cosOut) / max(eta * cosIn + cosOut, 1e-5);
+        let rp = (cosIn - eta * cosOut) / max(cosIn + eta * cosOut, 1e-5);
+        let fresnel = saturate(0.5 * (rs * rs + rp * rp));
+        background = lerp(sky, reflected, fresnel);
+    }
+    let washed = cyThroughWater(medium, params.extinction.rgb, background, path);
+    // Fade the near-plane intersection continuously; the actual surface is still rasterized by
+    // its displaced vertices, so sky above the interface is not a flat fullscreen overlay.
+    let amount = smoothstep(0.0, 1.0, params.dive.x);
+    return float4(tonemap(lerp(background, washed, amount)), 1.0);
+}
+
 [shader("fragment")]
 float4 waterFragment(VertexOutput input) : SV_Target
 {
+    let frameParameters = water.params[0];
+    if (frameParameters.dive.y > 0.0 && input.world.y >= push.eye.y)
+        return shadeSubmergedSurface(input, frameParameters);
     // Build the buffer view in place, avoiding a Slang/Metal address-space conversion on return.
     CyAerialPerspectiveTable table;
     table.words = cloudShadow.aerial;

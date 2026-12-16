@@ -1152,14 +1152,17 @@ Status Stage::create_upscale() noexcept {
 }
 
 /// The cloud shadow placement, `WorldCloudShadow::placement` in shaders/world.slang.
+// Use the existing per-frame storage binding. Legacy and auxiliary draws only read word zero.
 struct CloudShadowPlacement {
     f32 origin_x = 0.0F;
     f32 origin_z = 0.0F;
     f32 enabled = 0.0F;
     f32 unused = 0.0F;
+    f32 water_extinction[4] = {};
+    f32 water_source_and_level[4] = {};
 };
 
-static_assert(sizeof(CloudShadowPlacement) == 16, "one float4, as the shader declares it");
+static_assert(sizeof(CloudShadowPlacement) == 48, "three float4s, as the shader declares them");
 
 /// Words in the placeholder image bound before the first frame: a field image's header and
 /// nothing else. It is never read — the placement says "off" until a frame uploads a real one.
@@ -1290,7 +1293,16 @@ Status Stage::upload_decals(Span<const u32> words) noexcept {
     return upload_bytes(device, device_->decal_table, words.data(), bytes);
 }
 
-Status Stage::upload_cloud_shadow(const World& world) noexcept {
+/// Use the same wave field that the rendered surface uses for the local camera-side test.
+[[nodiscard]] f64 surface_near_eye(const World& world, const WorldVec3d& eye) noexcept {
+    const auto* model = world.ocean_model();
+    return model != nullptr ? water::evaluate_displacement(*model, water::BandSelection::All, eye.x,
+                                                           eye.z, world.water_time())
+                                  .height
+                            : world.options().sea_level;
+}
+
+Status Stage::upload_cloud_shadow(const World& world, const WorldVec3d& eye) noexcept {
     rhi::Device& device = *device_->handle.value();
     CloudShadowPlacement placement;
     if (world.cloud_shadows()) {
@@ -1336,6 +1348,14 @@ Status Stage::upload_cloud_shadow(const World& world) noexcept {
         placement.origin_x = static_cast<f32>(world.centre().x - image->origin_x);
         placement.origin_z = static_cast<f32>(world.centre().z - image->origin_z);
         placement.enabled = 1.0F;
+    }
+    if (underwater_) {
+        const water::WaterOptics optics = water::clear_sea_optics();
+        const f64 height = surface_near_eye(world, eye);
+        const auto dive = water::underwater_state(optics, height, eye.y, 0.32F);
+        const Vec3 source = water::water_in_scatter(optics, 1.0e6F);
+        write_vec3(placement.water_extinction, dive.extinction, dive.caustic_strength);
+        write_vec3(placement.water_source_and_level, source, static_cast<f32>(height));
     }
     return upload_bytes(device, device_->cloud_shadow_placement, &placement, sizeof(placement));
 }
@@ -2142,9 +2162,9 @@ struct Stage::WaterFrame {
     cy::rendering::FrameResourceRead reads[4];
 };
 
-Status Stage::declare_water(const World& world, cy::rendering::RenderGraph& graph,
-                            const Mat4& world_to_clip, Span<const ResourceId> vertex_inputs,
-                            WaterFrame& out) noexcept {
+Status Stage::declare_water(const World& world, const WorldVec3d& eye,
+                            cy::rendering::RenderGraph& graph, const Mat4& world_to_clip,
+                            Span<const ResourceId> vertex_inputs, WaterFrame& out) noexcept {
     rhi::Device& device = *device_->handle.value();
     WaterView view;
     view.world_to_clip = world_to_clip;
@@ -2154,6 +2174,10 @@ Status Stage::declare_water(const World& world, cy::rendering::RenderGraph& grap
     view.seconds = static_cast<f32>(world.state().seconds);
     view.centre = world.centre();
     view.water_time = world.water_time();
+    view.underwater = underwater_;
+    view.camera_height = eye.y;
+    view.camera_surface_height =
+        underwater_ ? surface_near_eye(world, eye) : static_cast<f64>(view.level);
     water::WaveTrain trains[kCausticTrains];
     const water::DisplacementModel* model = world.ocean_model();
     const u32 train_count =
@@ -2190,10 +2214,16 @@ Status Stage::declare_water(const World& world, cy::rendering::RenderGraph& grap
     out.reflection.run_count = 4;
     for (u32 index = 0; index < out.reflection.run_count; ++index) {
         WorldPush& push = out.reflection.runs[index].push;
-        write_row(push.row0, rows[0]);
-        write_row(push.row1, rows[1]);
-        write_row(push.row2, rows[2]);
-        write_row(push.row3, rows[3]);
+        if (underwater_ && view.camera_surface_height > eye.y) {
+            // The second scene copy supplies above-water sky/objects to the submerged surface.
+            // It uses the original projection and masks submerged fragments instead of mirroring.
+            push.light[3] = 1.0F;
+        } else {
+            write_row(push.row0, rows[0]);
+            write_row(push.row1, rows[1]);
+            write_row(push.row2, rows[2]);
+            write_row(push.row3, rows[3]);
+        }
     }
     out.reflection.color = out.targets.reflection;
     out.reflection.depth = out.targets.reflection_depth;
@@ -2241,7 +2271,7 @@ Status Stage::shoot(const World& world, const WorldVec3d& eye, const WorldVec3d&
     if (Status uploaded = upload_dynamic(world, field_origin_x, field_origin_z); !uploaded) {
         return uploaded;
     }
-    if (Status uploaded = upload_cloud_shadow(world); !uploaded) {
+    if (Status uploaded = upload_cloud_shadow(world, eye); !uploaded) {
         return uploaded;
     }
     out.build_ms = now_millis() - mark;
@@ -2530,10 +2560,16 @@ Status Stage::shoot(const World& world, const WorldVec3d& eye, const WorldVec3d&
     // pipeline, which samples them. Off, none of this exists and the frame is the one before.
     WaterFrame water_frame;
     out.water_shaded = water_shading_;
+    if (underwater_) {
+        const auto dive = water::underwater_state(water::clear_sea_optics(),
+                                                  surface_near_eye(world, eye), eye.y, 0.32F);
+        out.dive_depth = dive.depth_metres;
+        out.dive_fraction = dive.submerged_fraction;
+    }
     if (water_shading_) {
         water_frame.refraction = state;
         water_frame.reflection = state;
-        if (Status declared = declare_water(world, graph, world_to_clip,
+        if (Status declared = declare_water(world, eye, graph, world_to_clip,
                                             Span<const ResourceId>(visual_inputs, 4), water_frame);
             !declared) {
             (void)device.end_frame();
@@ -2547,6 +2583,16 @@ Status Stage::shoot(const World& world, const WorldVec3d& eye, const WorldVec3d&
         state.water = &device_->water;
         state.water_targets = water_frame.targets;
         state.device = &device;
+    }
+
+    if (underwater_) {
+        // Apply the eye-to-fragment medium only to camera-visible geometry, not the water lookup
+        // passes or the water surface (which integrates its own underwater paths).
+        for (u32 index = 0; index < state.run_count; ++index) {
+            if (!state.runs[index].water) {
+                state.runs[index].push.ambient[3] = 1.0F;
+            }
+        }
     }
 
     ResolveState resolve;

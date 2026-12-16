@@ -121,6 +121,8 @@ struct StageReport {
     /// Whether the water was shaded through `shaders/water.slang` this frame, which is what adds
     /// the refraction and reflection passes to the graph.
     bool water_shaded = false;
+    f32 dive_depth = 0.0F;
+    f32 dive_fraction = 0.0F;
     /// Milliseconds spent turning the world's state into vertex buffers, on the processor. Part of
     /// the frame-budget curve, and separated from the world's own producers because it is this
     /// artefact's cost and not the engine's.
@@ -221,6 +223,7 @@ public:
     /// path, as it was before. On by default; off is the frame this program drew before water
     /// shading existed, byte for byte.
     void set_water_shading(bool on) noexcept { water_shading_ = on; }
+    void set_underwater(bool on) noexcept { underwater_ = on; }
     void set_water_detail(f32 amount) noexcept { water_detail_ = amount; }
     void set_shallow_water(bool on) noexcept { shallow_water_ = on; }
 
@@ -256,7 +259,7 @@ private:
     [[nodiscard]] Status create_cloud_shadow_binding() noexcept;
     /// Upload this frame's cloud shadow field and where it sits, or say "off" when the world
     /// produces none.
-    [[nodiscard]] Status upload_cloud_shadow(const World& world) noexcept;
+    [[nodiscard]] Status upload_cloud_shadow(const World& world, const WorldVec3d& eye) noexcept;
     /// Pack this frame's decal table — the marker and the assembly's lists — into binding 3, or
     /// leave the empty table there when the marker is off.
     [[nodiscard]] Status upload_decals(Span<const u32> words) noexcept;
@@ -270,8 +273,8 @@ private:
     /// Declare this frame's refraction and reflection passes and point the water run at
     /// `shaders/water.slang`. Only when water shading is on.
     struct WaterFrame;
-    [[nodiscard]] Status declare_water(const World& world, rendering::RenderGraph& graph,
-                                       const Mat4& world_to_clip,
+    [[nodiscard]] Status declare_water(const World& world, const WorldVec3d& eye,
+                                       rendering::RenderGraph& graph, const Mat4& world_to_clip,
                                        Span<const rendering::ResourceId> vertex_inputs,
                                        WaterFrame& out) noexcept;
     /// Build the assembled frame: the assembly, the pipeline layer and the image the resolve
@@ -303,6 +306,7 @@ private:
     rendering::upscale::UpscaleMode upscale_mode_ = rendering::upscale::UpscaleMode::Quality;
     bool available_ = false;
     bool water_shading_ = true;
+    bool underwater_ = false;
     f32 water_detail_ = 0.0F;
     bool shallow_water_ = true;
     bool ground_marker_ = false;

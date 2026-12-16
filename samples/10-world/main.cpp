@@ -71,6 +71,7 @@ struct Options {
     std::string ocean_world;
     bool water_detail = false;
     bool water_camera = false;
+    bool water_dive = false;
     bool no_water_trails = false;
     bool water_shore_fixture = false;
     bool no_shallow_optics = false;
@@ -282,6 +283,7 @@ private:
             cursor.flag("--no-water-shading", out.no_water_shading) ||
             cursor.flag("--water-detail", out.water_detail) ||
             cursor.flag("--water-camera", out.water_camera) ||
+            cursor.flag("--water-dive", out.water_dive) ||
             cursor.flag("--no-water-trails", out.no_water_trails) ||
             cursor.flag("--water-shore-fixture", out.water_shore_fixture) ||
             cursor.flag("--no-shallow-optics", out.no_shallow_optics) ||
@@ -553,19 +555,52 @@ void print_hour(u64 frame, const WorldState& state) {
     return ok();
 }
 
+void capture_camera(const World& world, const Options& options, u64 frame, u64 frames,
+                    WorldVec3d& eye, WorldVec3d& target) noexcept {
+    world.camera_at(frame, frames, eye, target);
+    if (!options.water_dive) {
+        return;
+    }
+    // Presentation only: the shoreline fixture keeps a real, passable bed below the camera.
+    // Do not move the authoritative world focus or feed this camera back into simulation.
+    const WorldVec3d center = world.centre();
+    const f64 t = frames > 1 ? static_cast<f64>(frame) / static_cast<f64>(frames - 1U) : 0.5;
+    // Cross in daylight in the sample's accelerated day, then hold the submerged view.
+    const f64 travel = std::min(1.0, t * 1.8);
+    const f64 p = travel * travel * (3.0 - 2.0 * travel);
+    const f64 level = world.options().sea_level;
+    eye = WorldVec3d{center.x + 41.0, level + 3.4 - 6.3 * p, center.z - 13.0 + 5.0 * t};
+    if (const auto* model = world.ocean_model(); model != nullptr) {
+        const f64 wave = water::evaluate_displacement(*model, water::BandSelection::All, eye.x,
+                                                      eye.z, world.water_time())
+                             .height;
+        eye.y += wave - level;
+    }
+    // After crossing, turn back upward so the frame includes Snell's window, not only the
+    // nearly-horizontal portion which is (correctly) totally internally reflected.
+    const f64 tilt = std::clamp((p - 0.60) / 0.28, 0.0, 1.0);
+    const f64 up = tilt * tilt * (3.0 - 2.0 * tilt);
+    target = WorldVec3d{center.x + 12.0, level - 0.3 + 29.0 * up, center.z + 8.0};
+}
+
 /// One frame's picture, and the still when this is the still's frame. Separated from the loop
 /// because "draw, and maybe draw again" is the only thing in it that can fail two ways.
 [[nodiscard]] Status shoot_frame(Stage& stage, const World& world, const Options& options,
                                  u64 frame, u64 frames, u32 still_frame, StageReport& out) {
     WorldVec3d eye;
     WorldVec3d target;
-    world.camera_at(frame, frames, eye, target);
+    capture_camera(world, options, frame, frames, eye, target);
     char path[512];
     std::snprintf(path, sizeof(path), "%s/frame_%04llu.png", options.frames.c_str(),
                   static_cast<unsigned long long>(frame));
     if (Status shot = stage.shoot(world, eye, target, options.no_frame_files ? nullptr : path, out);
         !shot) {
         return shot;
+    }
+    if (options.water_dive) {
+        std::printf("  dive frame %llu: depth %.4f m, submerged fraction %.4f\n",
+                    static_cast<unsigned long long>(frame), static_cast<double>(out.dive_depth),
+                    static_cast<double>(out.dive_fraction));
     }
     if (frame != still_frame || options.still.empty()) {
         return ok();
@@ -834,6 +869,7 @@ struct Band {
         return ok();
     }
     stage.set_water_shading(!options.no_water_shading);
+    stage.set_underwater(options.water_dive);
     stage.set_shallow_water(!options.no_shallow_optics);
     const auto& authored_ocean = world.options().authored_ocean;
     const f32 default_water_detail = options.water_detail ? 0.65F : 0.0F;
@@ -852,7 +888,7 @@ struct Band {
     const u64 frames = static_cast<u64>(options.seconds * static_cast<f32>(options.fps));
     WorldVec3d eye;
     WorldVec3d target;
-    world.camera_at(0, frames == 0 ? 1 : frames, eye, target);
+    capture_camera(world, options, 0, frames == 0 ? 1 : frames, eye, target);
     StageReport warmup;
     if (Status warmed = stage.shoot(world, eye, target, nullptr, warmup); !warmed) {
         return warmed;
@@ -977,6 +1013,12 @@ int main(int argc, char** argv) {
     world_options.detailed_water_geometry =
         world_options.authored_ocean ? (world_options.authored_ocean->visual_ripples > 0.0F)
                                      : options.water_detail;
+    if (options.water_dive && (!options.water_shore_fixture || options.no_water_shading ||
+                               options.headless || options.frames.empty())) {
+        std::fprintf(stderr,
+                     "--water-dive requires --water-shore-fixture, shaded water and --frames\n");
+        return 2;
+    }
     world_options.low_water_camera = options.water_camera;
     world_options.shore_water_fixture = options.water_shore_fixture;
     world_options.persistent_ocean_foam = !options.no_water_trails;

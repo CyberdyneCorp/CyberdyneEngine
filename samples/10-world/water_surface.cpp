@@ -132,6 +132,14 @@ Expected<WaterParams, Error> build_water_params(const water::WaterOptics& optics
     params.in_scatter[1] = opaque.y;
     params.in_scatter[2] = opaque.z;
     params.in_scatter[3] = closure.f0;
+    if (view.underwater) {
+        const water::UnderwaterState dive =
+            water::underwater_state(optics, view.camera_surface_height, view.camera_height, 0.32F);
+        params.dive[0] = dive.submerged_fraction;
+        params.dive[1] = dive.depth_metres;
+        params.dive[2] = dive.caustic_strength;
+        params.dive[3] = optics.refractive_index;
+    }
     params.surface[0] = view.level;
     params.surface[1] = view.seconds;
     params.surface[2] = look.caustic_strength;
