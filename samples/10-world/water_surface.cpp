@@ -139,6 +139,26 @@ Expected<WaterParams, Error> build_water_params(const water::WaterOptics& optics
     params.caustic[0] = static_cast<f32>(count);
     params.caustic[1] = look.caustic_max_focus;
     constexpr f64 kTurn = 2.0 * std::numbers::pi;
+    const f32 detail = std::isfinite(look.detail) ? std::clamp(look.detail, 0.0F, 1.0F) : 0.0F;
+    params.caustic[2] = detail;
+    if (detail > 0.0F) {
+        // Short, non-axis-aligned gravity waves provide slopes without changing the ocean mesh,
+        // simulation or collision. The fragment drops each train beyond its pixel footprint.
+        constexpr f32 kRipples[3][4] = {{1.76F, 1.93F, 0.090F, 0.5F},
+                                        {-0.81F, 1.19F, 0.070F, 2.7F},
+                                        {0.75F, -0.29F, 0.052F, 4.2F}};
+        for (u32 index = 0; index < 3; ++index) {
+            const f64 x = static_cast<f64>(kRipples[index][0]);
+            const f64 z = static_cast<f64>(kRipples[index][1]);
+            const f64 omega = std::sqrt(static_cast<f64>(water::kGravity) * std::hypot(x, z));
+            const f64 phase = (view.centre.x * x) + (view.centre.z * z) -
+                              (view.water_time * omega) + static_cast<f64>(kRipples[index][3]);
+            params.ripples[index][0] = kRipples[index][0];
+            params.ripples[index][1] = kRipples[index][1];
+            params.ripples[index][2] = static_cast<f32>(std::remainder(phase, kTurn));
+            params.ripples[index][3] = kRipples[index][2];
+        }
+    }
     for (u32 index = 0; index < count; ++index) {
         const water::WaveTrain& train = trains[index];
         const f32 k = static_cast<f32>(kTurn) / train.wavelength;

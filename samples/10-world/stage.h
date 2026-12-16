@@ -221,6 +221,7 @@ public:
     /// path, as it was before. On by default; off is the frame this program drew before water
     /// shading existed, byte for byte.
     void set_water_shading(bool on) noexcept { water_shading_ = on; }
+    void set_water_detail(f32 amount) noexcept { water_detail_ = amount; }
 
     /// A GROUND MARKER — an RTS move order's ring — projected onto the terrain at the world's
     /// middle, where the camera looks: a decal, ranked and clustered by the frame's assembly beside
@@ -301,6 +302,7 @@ private:
     rendering::upscale::UpscaleMode upscale_mode_ = rendering::upscale::UpscaleMode::Quality;
     bool available_ = false;
     bool water_shading_ = true;
+    f32 water_detail_ = 0.0F;
     bool ground_marker_ = false;
     u64 decal_bytes_ = 0;
     /// `set_fog` and the medium the grade file commits. See `samples/10-world/frame.cypost`.

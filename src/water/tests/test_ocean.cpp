@@ -8,7 +8,11 @@
 
 #include <cy/test/test.h>
 
+#include <cy/scene/serialization/worldfile.h>
 #include <cy/water/ocean.h>
+#include <cy/water/ocean_authoring.h>
+
+#include <string>
 
 #include <algorithm>
 #include <cmath>
@@ -349,4 +353,48 @@ CY_TEST_CASE("a patch shape that cannot be built is refused") {
     CY_REQUIRE(model.has_value());
     OceanSurface fresh(test::allocator());
     CY_CHECK_FALSE(fresh.build(*model, cy::world::WorldVec3d{}, 0.0).has_value());
+}
+
+CY_TEST_CASE("authored ocean is optional and validated before gameplay consumes it") {
+    using cy::scene::serialization::read_world;
+    using cy::scene::serialization::World;
+    const std::string prefix = R"(cyworld 1
+type 1 runtime "Ocean"
+  field 1 bool "enabled" ""
+  field 2 float "sea_level_metres" ""
+  field 3 float "wind_speed_mps" ""
+  field 4 float "visual_ripples" ""
+)";
+    const std::string actor = R"(node 0 - "test" "Ocean"
+  component 1
+    field 1 true
+    field 2 2.5
+    field 3 14
+    field 4 0.8
+)";
+    auto& alloc = cy::system_allocator(cy::MemoryDomain::World);
+    World empty(alloc);
+    CY_REQUIRE(read_world(prefix, "ocean.cyworld", empty).has_value());
+    const auto missing = cy::water::read_ocean_authoring(empty);
+    CY_REQUIRE(missing.has_value());
+    CY_CHECK(!missing->has_value());
+    World authored(alloc);
+    CY_REQUIRE(read_world(prefix + actor, "ocean.cyworld", authored).has_value());
+    const auto read = cy::water::read_ocean_authoring(authored);
+    CY_REQUIRE(read.has_value());
+    CY_REQUIRE(read->has_value());
+    CY_CHECK_NEAR((*read)->params.sea_level, 2.5, 1e-6);
+    CY_CHECK_NEAR((*read)->params.wind_speed_mps, 14.0F, 1e-6F);
+    CY_CHECK_NEAR((*read)->visual_ripples, 0.8F, 1e-6F);
+    CY_CHECK(cy::water::build_ocean_model((*read)->params, 42).has_value());
+    World duplicate(alloc);
+    CY_REQUIRE(read_world(prefix + actor + "node 1 - \"test\" \"Ocean\"\n  component 1\n",
+                          "ocean.cyworld", duplicate)
+                   .has_value());
+    CY_CHECK(!cy::water::read_ocean_authoring(duplicate).has_value());
+    World invalid(alloc);
+    std::string invalid_actor = actor;
+    invalid_actor.replace(invalid_actor.find("0.8"), 3, "1.5");
+    CY_REQUIRE(read_world(prefix + invalid_actor, "ocean.cyworld", invalid).has_value());
+    CY_CHECK(!cy::water::read_ocean_authoring(invalid).has_value());
 }

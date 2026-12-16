@@ -137,13 +137,15 @@ struct WaterParams
     /// x: the water's mean level, world-relative metres. y: seconds, for the foam's breakup.
     /// z: caustic strength, zero for none. w: 1 - 1/n, how much a refracted ray bends per unit slope.
     float4 surface;
-    /// x: wave trains in use. y: the brightest a caustic may focus to, times the unfocused light.
+    /// x: wave trains in use. y: max caustic focus. z: opt-in detail in [0, 1]. w: reserved.
     float4 caustic;
     /// Per train: xy its direction of travel, z its wavenumber, w its amplitude.
     float4 trains[kCausticTrains];
     /// Per train, four to an element: its phase at this frame's time and at the world-relative
     /// origin, reduced on the processor so that no large number reaches the device.
     float4 phases[kCausticTrains / 4];
+    /// Short visual gravity waves: wavevector x/z, wrapped phase and slope strength.
+    float4 ripples[3];
 };
 
 /// Set 0: the cloud shadow field, exactly as world.slang declares it, so the water's sun is the one
@@ -229,13 +231,6 @@ float sunThroughClouds(float3 world)
     return cyCloudShadowAtImage(image, world.x + placement.x, world.y, world.z + placement.y);
 }
 
-CyAerialPerspectiveTable aerialTable()
-{
-    CyAerialPerspectiveTable table;
-    table.words = cloudShadow.aerial;
-    return table;
-}
-
 /// The bed's radiance as it was lit, from the refraction picture's, which world.slang drew through
 /// the air over the whole line to the bed. See the header comment.
 float3 bedBeforeAir(CyAerialPerspectiveTable table, float3 stored, float3 bed)
@@ -310,13 +305,44 @@ float foamBreakup(float2 xz, float seconds)
     return 0.5 + 0.5 * saturate(coarse * 0.65 + fine * 0.35);
 }
 
+/// Ripple slopes are analytic. Fade a train before it reaches one half-cycle per pixel along
+/// either screen axis: sub-pixel waves should not turn into stripes or glint shimmer.
+float3 microWaterNormal(WaterParams params, float3 normal, float2 worldXZ)
+{
+    let footprintX = ddx(worldXZ);
+    let footprintY = ddy(worldXZ);
+    float2 slope = 0.0;
+    for (uint i = 0u; i < 3u; ++i)
+    {
+        let ripple = params.ripples[i];
+        let radiansPerPixel = max(abs(dot(ripple.xy, footprintX)), abs(dot(ripple.xy, footprintY)));
+        let keep = 1.0 - smoothstep(0.85, 2.8, radiansPerPixel);
+        let phase = dot(ripple.xy, worldXZ) + ripple.z;
+        slope += normalize(ripple.xy) * (cos(phase) * ripple.w * keep);
+    }
+    // Keep the perturbation on the face that survived the view-facing geometric normal selection.
+    let facing = normal.y < 0.0 ? -1.0 : 1.0;
+    return normalize(normal - float3(slope.x, 0.0, slope.y) * (facing * params.caustic.z));
+}
+
+/// Peak-normalized GGX-shaped highlight. A bounded lobe is used here because the legacy sun
+/// multiplier is art-directed, not a measure of the solar disc's solid angle.
+float boundedWaterHighlight(float normalDotHalf, float roughness)
+{
+    let alpha2 = roughness * roughness;
+    let denominator = 1.0 - (1.0 - alpha2) * normalDotHalf * normalDotHalf;
+    let lobe = alpha2 / max(alpha2, denominator);
+    return lobe * lobe;
+}
+
 /// The water's colour, with the air in front of it when `kAir` and exactly as it was drawn before
 /// aerial perspective when not. Two copies chosen once in the entry point, the off copy the body
 /// from before operation for operation. One body branching on the table's word as it went — with
 /// the same arithmetic on the off path — moved one sea pixel by one 8-bit step on 14 of 192 frames
 /// of the sample's day with aerial perspective off, which is the driver's code generation and not
 /// the arithmetic; these two copies compare 192 of 192 (`evidence/frame-identity.txt`).
-float4 shadeWater<let kAir : bool>(VertexOutput input, CyAerialPerspectiveTable table)
+float4 shadeWater<let kAir : bool, let kDetail : bool>(VertexOutput input,
+                                                       CyAerialPerspectiveTable table)
 {
     let params = water.params[0];
 
@@ -327,6 +353,9 @@ float4 shadeWater<let kAir : bool>(VertexOutput input, CyAerialPerspectiveTable 
         normal = -normal;
     }
 
+    // Use the geometric normal for the integer refraction/reflection texture lookups. The
+    // filtered ripples change Fresnel and the sun, not the integer sampling of the scene copies.
+    let opticalNormal = kDetail ? microWaterNormal(params, normal, input.world.xz) : normal;
     let direct = push.sun.rgb * sunThroughClouds(input.world);
     let lambert = saturate(dot(normal, -push.light.xyz));
     // The light the column scatters back towards the eye: the sky's and the sun's, as they reach the
@@ -382,12 +411,23 @@ float4 shadeWater<let kAir : bool>(VertexOutput input, CyAerialPerspectiveTable 
     let reflectedPixel = clampPixel(params, pixel + int2(round(normal.xz * params.viewport.w)));
     let reflected = untonemap(water.reflection.Load(int3(reflectedPixel, 0)).rgb);
     let f0 = params.inScatter.w;
-    let fresnel = f0 + (1.0 - f0) * pow(1.0 - saturate(dot(normal, toEye)), 5.0);
+    let fresnel = f0 + (1.0 - f0) * pow(1.0 - saturate(dot(opticalNormal, toEye)), 5.0);
     float3 lit = lerp(refracted, reflected, fresnel);
 
     // world.slang's glitter lobe, unchanged, so the sun's path on the sea is the one it always was.
     let half = normalize(-push.light.xyz + toEye);
-    let glitter = direct * pow(saturate(dot(normal, half)), 120.0) * push.sun.a;
+    let originalHighlight = pow(saturate(dot(normal, half)), 120.0);
+    float highlight = originalHighlight;
+    if (kDetail)
+    {
+        let reflectedSun = saturate(dot(opticalNormal, half));
+        let narrow = boundedWaterHighlight(reflectedSun, 0.12);
+        let wide = boundedWaterHighlight(reflectedSun, 0.31);
+        let visibleSun = smoothstep(0.0, 0.06, -push.light.y);
+        highlight = lerp(originalHighlight, (0.76 * narrow + 0.24 * wide) * visibleSun,
+                         params.caustic.z);
+    }
+    let glitter = direct * highlight * push.sun.a;
     lit += glitter;
 
     // --- FOAM: the shoreline's, from the depth of the column under this pixel, and the open sea's
@@ -415,10 +455,13 @@ float4 shadeWater<let kAir : bool>(VertexOutput input, CyAerialPerspectiveTable 
 [shader("fragment")]
 float4 waterFragment(VertexOutput input) : SV_Target
 {
-    let table = aerialTable();
+    // Build the buffer view in place, avoiding a Slang/Metal address-space conversion on return.
+    CyAerialPerspectiveTable table;
+    table.words = cloudShadow.aerial;
+    let hasDetail = water.params[0].caustic.z > 0.0;
     if (cyAerialPerspectiveEnabled(table))
     {
-        return shadeWater<true>(input, table);
+        return hasDetail ? shadeWater<true, true>(input, table) : shadeWater<true, false>(input, table);
     }
-    return shadeWater<false>(input, table);
+    return hasDetail ? shadeWater<false, true>(input, table) : shadeWater<false, false>(input, table);
 }

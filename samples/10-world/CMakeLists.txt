@@ -83,6 +83,7 @@ cy_add_module(
         cy::rhi-null
         cy::terrain
         cy::water
+        cy::scene-serialization
         cy::weather
         cy::world)
 

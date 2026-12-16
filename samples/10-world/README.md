@@ -11,6 +11,13 @@ the command line.
 
 ![the world](../../docs/design/images/m10-world.png)
 
+## Authored ocean
+
+Pass `--ocean-world samples/10-world/ocean.cyworld` to load just the Ocean actor from a scene
+authored in CyberEditor (the terrain and other sample actors are still generated). An absent
+or disabled actor preserves the procedural sea. `--water-detail` turns on visual ripples
+without changing the procedural sea; in an authored scene use its `visual_ripples` field.
+
 ## What this program claims
 
 M10 landed `src/environment/`, `src/pcg/`, `src/terrain/`, `src/water/`, `src/foliage/`,

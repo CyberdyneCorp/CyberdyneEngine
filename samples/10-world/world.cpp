@@ -1114,6 +1114,9 @@ Status World::configure_water(BuildReport& report) noexcept {
     ocean_params_.fetch_km = 240.0F;
     ocean_params_.sea_level = options_.sea_level;
     ocean_params_.choppiness = 0.6F;
+    if (options_.authored_ocean) {
+        ocean_params_ = options_.authored_ocean->params;
+    }
     water::OceanReport ocean_report;
     if (Status set = water_.set_ocean(sea_, ocean_params_, options_.seed, ocean_report); !set) {
         return set;
@@ -1523,8 +1526,11 @@ Status World::advance(FrameCosts& costs) noexcept {
     // the spectrum from a wind vector, so a gust raises every band and lengthens the peak with
     // nothing re-authored. This is the weather-to-water seam and it is one call.
     mark = now_millis();
-    if (Status driven = water_.drive_ocean_from_wind(sea_, sample.wind.authoritative()); !driven) {
-        return driven;
+    if (!options_.authored_ocean || options_.authored_ocean->weather_driven) {
+        if (Status driven = water_.drive_ocean_from_wind(sea_, sample.wind.authoritative());
+            !driven) {
+            return driven;
+        }
     }
     // The persistent foam cache is visual frame data and is evolved by the world stage's device
     // pass. The authoritative water clock remains on the processor because queries, saves and

@@ -2147,9 +2147,10 @@ Status Stage::declare_water(const World& world, cy::rendering::RenderGraph& grap
     const water::DisplacementModel* model = world.ocean_model();
     const u32 train_count =
         model != nullptr ? select_caustic_trains(*model, Span<water::WaveTrain>(trains)) : 0;
-    Expected<WaterParams, Error> params =
-        build_water_params(water::clear_sea_optics(), WaterLook{}, view,
-                           Span<const water::WaveTrain>(trains, train_count));
+    WaterLook look;
+    look.detail = water_detail_;
+    Expected<WaterParams, Error> params = build_water_params(
+        water::clear_sea_optics(), look, view, Span<const water::WaveTrain>(trains, train_count));
     if (!params) {
         return make_unexpected(params.error());
     }

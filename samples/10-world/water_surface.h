@@ -63,10 +63,12 @@ struct WaterParams {
     f32 caustic[4] = {};
     f32 trains[kCausticTrains][4] = {};
     f32 phases[kCausticTrains] = {};
+    // Per ripple: wavevector x/z, origin and time phase, dimensionless slope.
+    f32 ripples[3][4] = {};
 };
 
-static_assert(sizeof(WaterParams) == sizeof(f32) * 4 * 29,
-              "twenty-nine float4s, as the shader declares them");
+static_assert(sizeof(WaterParams) == sizeof(f32) * 4 * 32,
+              "thirty-two float4s, as the shader declares them");
 
 /// The levers of the look, as opposed to the physics — which is the body's `WaterOptics` and the
 /// ocean's own trains.
@@ -84,6 +86,8 @@ struct WaterLook {
     /// Jacobian goes to infinity where a crest brings a ray bundle to a point; a real one is
     /// bounded by the sun's own disc.
     f32 caustic_max_focus = 4.0F;
+    /// Filtered surface ripples and a broader sun lobe. Range [0, 1]; zero keeps the old look.
+    f32 detail = 0.0F;
 };
 
 /// What the frame is, for the water: its matrix, its size, the water's level and the clock.

@@ -71,6 +71,7 @@
 #include <cy/water/system.h>
 #include <cy/weather/climate.h>
 #include <cy/weather/system.h>
+#include <cy/water/ocean_authoring.h>
 #include <cy/world/cell.h>
 
 namespace cy::sample::world {
@@ -90,6 +91,7 @@ struct WorldOptions {
     /// fraction of the world falls below it and there is a shore for water to have an opinion
     /// about.
     f64 sea_level = 0.0;
+    std::optional<water::OceanAuthoring> authored_ocean;
     /// Seconds of wall time one simulated day takes. The whole cycle is filmed, so this is the
     /// take's own length.
     f32 seconds_per_day = 24.0F;

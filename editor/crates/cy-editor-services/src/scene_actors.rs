@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Camera and light creation through the same command path as the scene UI and MCP.
+//! Camera, light and ocean creation through the same command path as the scene UI and MCP.
 
 use cy_editor_commands::{
     Arguments, Command, CommandContext, EffectClass, Metadata, Outcome, ParameterSpec, Registry,
@@ -16,6 +16,7 @@ use cy_editor_viewport::gizmo::TransformBinding;
 pub fn register(registry: &mut Registry) -> Result<()> {
     registry.register(create_light())?;
     registry.register(create_camera())?;
+    registry.register(create_ocean())?;
     Ok(())
 }
 
@@ -320,12 +321,108 @@ fn create_camera() -> Command {
     )
 }
 
+const OCEAN: &str = "Ocean";
+
+fn create_ocean() -> Command {
+    let metadata = Metadata::new(
+        "scene.create-ocean",
+        "Create or Select Ocean",
+        "Scene",
+        "Creates a global ocean or selects the existing one. Adjust its settings in the Inspector.",
+        EffectClass::ReversibleMutation,
+    );
+    Command::new(metadata, |context, _| {
+        let id = active(context)?;
+        let actor = context.actor();
+        let document = context
+            .document_mut(id)
+            .ok_or_else(|| Problem::not_found("the world"))?;
+        let existing = document.schema().type_named(OCEAN).and_then(|definition| {
+            document
+                .content()
+                .nodes()
+                .find(|node| document.content().has_component(*node, definition.id))
+        });
+        let node = if let Some(node) = existing {
+            node
+        } else {
+            document.with_transaction("Create Ocean", actor, |document| {
+                let node = document.create_node(None)?;
+                document.set_name(node, "Ocean")?;
+                add_fields(
+                    document,
+                    node,
+                    OCEAN,
+                    &[
+                        ("enabled", Value::Bool(true)),
+                        ("sea_level_metres", Value::Float(0.0)),
+                        ("wind_speed_mps", Value::Float(9.5)),
+                        ("wind_direction_degrees", Value::Float(20.0)),
+                        ("fetch_km", Value::Float(240.0)),
+                        ("choppiness", Value::Float(0.6)),
+                        ("weather_driven", Value::Bool(false)),
+                        ("visual_ripples", Value::Float(0.65)),
+                    ],
+                )?;
+                Ok(node)
+            })?
+        };
+        let mut selection = Selection::new();
+        selection.add_node(node);
+        context.set_selection(selection);
+        Ok(Outcome::new("Ocean selected").with("entity", Value::Text(node.to_string())))
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use cy_editor_commands::Scope;
 
     use super::*;
     use crate::editor::Editor;
+
+    #[test]
+    fn ocean_is_a_single_undoable_actor_and_edits_survive_reopening() {
+        let mut editor = Editor::default();
+        let mut registry = Registry::new();
+        crate::builtin::register(&mut registry).unwrap();
+        let path = "worlds/ocean.cyworld";
+        editor.open_document(path).unwrap();
+        let scope = Scope::unrestricted();
+        for _ in 0..2 {
+            editor
+                .invoke(&registry, "scene.create-ocean", &scope, &Arguments::new())
+                .unwrap();
+        }
+        let node = editor.selection.get().nodes().next().unwrap();
+        let id = editor.workspace.active().unwrap();
+        let doc = editor.documents.get_mut(id).unwrap();
+        assert_eq!(doc.content().node_count(), 1);
+        let kind = doc.schema().type_named(OCEAN).unwrap();
+        let component = kind.id;
+        let level = kind.field_named("sea_level_metres").unwrap().id;
+        let actor = cy_editor_core::Actor::human("test");
+        doc.with_transaction("Set sea level", actor.clone(), |doc| {
+            doc.set_field(node, component, level, Value::Float(2.5))
+        })
+        .unwrap();
+        let text = crate::worldfile::write_world(doc);
+        let mut reopened = Document::new(path);
+        crate::worldfile::load(&text, &mut reopened, actor).unwrap();
+        let component = reopened.schema().type_named(OCEAN).unwrap();
+        let node = reopened.content().nodes().next().unwrap();
+        let field = component.field_named("sea_level_metres").unwrap();
+        assert_eq!(
+            reopened.content().field(node, component.id, field.id),
+            Some(&Value::Float(2.5))
+        );
+        for _ in 0..2 {
+            editor
+                .invoke(&registry, "edit.undo", &scope, &Arguments::new())
+                .unwrap();
+        }
+        assert_eq!(editor.documents.get(id).unwrap().content().node_count(), 0);
+    }
 
     #[test]
     fn lights_and_camera_are_selected_undoable_scene_components() {

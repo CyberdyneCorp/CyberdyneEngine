@@ -47,6 +47,7 @@
 
 #include <cy/core/determinism/hash.h>
 #include <cy/core/memory/system_allocator.h>
+#include <cy/scene/serialization/worldfile.h>
 
 #include <algorithm>
 #include <bit>
@@ -55,6 +56,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <fstream>
 #include <string>
 #include <vector>
 
@@ -66,6 +68,8 @@ using namespace cy::host_load;
 
 struct Options {
     std::string frames;
+    std::string ocean_world;
+    bool water_detail = false;
     std::string still;
     std::string budget;
     /// Where the committed grade lives. M11.c task 3.3: a path rather than a constant, so a person
@@ -272,6 +276,8 @@ private:
             cursor.flag("--headless", out.headless) ||
             cursor.flag("--no-cloud-shadows", out.no_cloud_shadows) ||
             cursor.flag("--no-water-shading", out.no_water_shading) ||
+            cursor.flag("--water-detail", out.water_detail) ||
+            cursor.text("--ocean-world", out.ocean_world) ||
             cursor.flag("--ground-marker", out.ground_marker) ||
             cursor.flag("--no-aerial-perspective", out.no_aerial_perspective) ||
             cursor.flag("--fog", out.fog) || cursor.flag("--quiet-host", out.quiet_host) ||
@@ -820,6 +826,9 @@ struct Band {
         return ok();
     }
     stage.set_water_shading(!options.no_water_shading);
+    const auto& authored_ocean = world.options().authored_ocean;
+    stage.set_water_detail(authored_ocean ? authored_ocean->visual_ripples
+                                           : (options.water_detail ? 0.65F : 0.0F));
     stage.set_ground_marker(options.ground_marker);
     stage.set_fog(options.fog);
     // The plant proxies are written on the world's workers; the streams hold the same bits
@@ -927,6 +936,35 @@ int main(int argc, char** argv) {
 
     Allocator& allocator = system_allocator(MemoryDomain::World);
     WorldOptions world_options;
+    if (!options.ocean_world.empty()) {
+        std::ifstream file(options.ocean_world, std::ios::binary | std::ios::ate);
+        const auto size = file.tellg();
+        if (!file || size < 0 || size > 16 * 1024 * 1024) {
+            std::fprintf(stderr, "--ocean-world: cannot open world or it exceeds 16 MiB\n");
+            return 1;
+        }
+        std::string text(static_cast<usize>(size), '\0');
+        file.seekg(0);
+        if (!file.read(text.data(), static_cast<std::streamsize>(size))) {
+            std::fprintf(stderr, "--ocean-world: could not read world\n");
+            return 1;
+        }
+        scene::serialization::World document(allocator);
+        const auto loaded = scene::serialization::read_world(text, options.ocean_world, document);
+        if (!loaded) {
+            std::fprintf(stderr, "--ocean-world: %s\n", loaded.error().message);
+            return 1;
+        }
+        const auto authored = water::read_ocean_authoring(document);
+        if (!authored) {
+            std::fprintf(stderr, "--ocean-world: %s\n", authored.error().message);
+            return 1;
+        }
+        world_options.authored_ocean = *authored;
+        if (*authored) {
+            world_options.sea_level = (*authored)->params.sea_level;
+        }
+    }
     world_options.seed = options.seed;
     world_options.region_edge = static_cast<i32>(options.regions);
     world_options.foliage_edge = static_cast<i32>(options.regions);
