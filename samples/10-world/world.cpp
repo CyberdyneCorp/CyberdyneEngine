@@ -1151,6 +1151,13 @@ Status World::configure_water(BuildReport& report) noexcept {
     surface.near_cell_metres = 3.0F;
     surface.ring_quads = 32;
     surface.rings = 6;
+    if (options_.detailed_water_geometry) {
+        // Insert one fine ring without changing the outer footprint or lattice snap. The sample
+        // reserves 8,192 ocean vertices, and seven 33x33 rings use 7,623 of them.
+        surface.near_cell_metres = 1.5F;
+        surface.rings = 7;
+        surface.stitch_ring_edges = true;
+    }
     if (Status configured = ocean_.configure(surface); !configured) {
         return configured;
     }
@@ -2022,6 +2029,14 @@ void World::camera_at(u64 frame, u64 frames, WorldVec3d& eye, WorldVec3d& target
     eye.y = static_cast<f64>(floor) + 120.0 + (std::sin(t * std::numbers::pi) * 90.0);
     target =
         WorldVec3d{middle.x, static_cast<f64>(ground_height(middle.x, middle.z)) + 30.0, middle.z};
+    if (options_.low_water_camera) {
+        const f64 x = std::cos(angle);
+        const f64 z = std::sin(angle);
+        eye = WorldVec3d{middle.x + x * extent * 0.77, options_.sea_level + 6.0,
+                         middle.z + z * extent * 0.77};
+        target = WorldVec3d{middle.x + x * extent * 0.31, options_.sea_level + 2.0,
+                            middle.z + z * extent * 0.31};
+    }
 }
 
 // ================================================================================================

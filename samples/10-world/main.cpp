@@ -70,6 +70,7 @@ struct Options {
     std::string frames;
     std::string ocean_world;
     bool water_detail = false;
+    bool water_camera = false;
     std::string still;
     std::string budget;
     /// Where the committed grade lives. M11.c task 3.3: a path rather than a constant, so a person
@@ -277,6 +278,7 @@ private:
             cursor.flag("--no-cloud-shadows", out.no_cloud_shadows) ||
             cursor.flag("--no-water-shading", out.no_water_shading) ||
             cursor.flag("--water-detail", out.water_detail) ||
+            cursor.flag("--water-camera", out.water_camera) ||
             cursor.text("--ocean-world", out.ocean_world) ||
             cursor.flag("--ground-marker", out.ground_marker) ||
             cursor.flag("--no-aerial-perspective", out.no_aerial_perspective) ||
@@ -965,6 +967,10 @@ int main(int argc, char** argv) {
             world_options.sea_level = (*authored)->params.sea_level;
         }
     }
+    world_options.detailed_water_geometry = world_options.authored_ocean
+                                                ? (world_options.authored_ocean->visual_ripples > 0.0F)
+                                                : options.water_detail;
+    world_options.low_water_camera = options.water_camera;
     world_options.seed = options.seed;
     world_options.region_edge = static_cast<i32>(options.regions);
     world_options.foliage_edge = static_cast<i32>(options.regions);

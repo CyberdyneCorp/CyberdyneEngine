@@ -398,3 +398,27 @@ type 1 runtime "Ocean"
     CY_REQUIRE(read_world(prefix + invalid_actor, "ocean.cyworld", invalid).has_value());
     CY_CHECK(!cy::water::read_ocean_authoring(invalid).has_value());
 }
+
+CY_TEST_CASE("detailed ocean ring vertices meet at the same displaced edge") {
+    OceanSurface surface(test::allocator());
+    OceanSurfaceParams shape;
+    shape.ring_quads = 8;
+    shape.rings = 3;
+    shape.stitch_ring_edges = true;
+    CY_REQUIRE(surface.configure(shape).has_value());
+    const auto model = cy::water::build_ocean_model(test::rough_sea(), 42);
+    CY_REQUIRE(model.has_value());
+    CY_REQUIRE(surface.build(*model, {0.0, 0.0, 0.0}, 7.0).has_value());
+    const auto mesh = surface.positions();
+    const cy::usize side = 9;
+    const cy::usize ring = side * side;
+    // North edge of the fine ring, at x=1, lies on the first coarse segment of the hole.
+    for (cy::usize layer = 0; layer < 2; ++layer) {
+        const cy::usize a = ((layer + 1) * ring) + (2 * side) + 2;
+        const auto expected = (mesh[a] + mesh[a + 1]) * 0.5F;
+        const auto actual = mesh[(layer * ring) + 1];
+        CY_CHECK_EQ(actual.x, expected.x);
+        CY_CHECK_EQ(actual.y, expected.y);
+        CY_CHECK_EQ(actual.z, expected.z);
+    }
+}

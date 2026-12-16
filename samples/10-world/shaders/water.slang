@@ -404,8 +404,18 @@ float4 shadeWater<let kAir : bool, let kDetail : bool>(VertexOutput input,
         let focus = causticFocus(params, bed.xz, bedDepth, footprint);
         bedRadiance *= 1.0 + params.surface.z * share * reach * (focus - 1.0);
     }
-    let refracted =
+    float3 refracted =
         bedRadiance * transmittance + (1.0 - transmittance) * params.inScatter.rgb * columnLight;
+    if (kDetail)
+    {
+        // An art-directed forward-scattering approximation. Confine the transmitted turquoise
+        // edge to elevated, tilted crests; do not tint a flat or unlit water column.
+        let crest = smoothstep(0.12, 0.95, input.world.y - params.surface.x);
+        let tilt = smoothstep(0.025, 0.32, length(normal.xz));
+        let forwardSun = pow(saturate(dot(toEye, push.light.xyz)), 3.0);
+        let scatter = 0.18 * crest * tilt * forwardSun * params.caustic.z;
+        refracted += float3(0.04, 0.53, 0.36) * direct * scatter;
+    }
 
     // --- THE SURFACE: Schlick's Fresnel between the refracted column and the mirrored world.
     let reflectedPixel = clampPixel(params, pixel + int2(round(normal.xz * params.viewport.w)));
@@ -433,14 +443,29 @@ float4 shadeWater<let kAir : bool, let kDetail : bool>(VertexOutput input,
     lit += glitter;
 
     // --- FOAM: the shoreline's, from the depth of the column under this pixel, and the open sea's
-    // breaking foam the device foam pass already wrote into the vertex colour.
+    // breaking foam carried in the vertex colour (the legacy path uses the device proxy).
     float shore = 0.0;
     if (params.extinction.w > 0.0 && hasBed)
     {
         shore = saturate(1.0 - column / params.extinction.w) *
                 foamBreakup(input.world.xz, params.surface.y);
     }
-    let open = saturate((input.color.r - 0.02) / 0.83);
+    float open = saturate((input.color.r - 0.02) / 0.83);
+    if (kDetail)
+    {
+        // Use the actual wave-breaking mask: the noise only tears up sheets,
+        // it must never create white caps in unbroken water.
+        let breakup = foamBreakup(input.world.xz * 1.7 + 2.0, params.surface.y);
+        let openDetail = smoothstep(0.06, 0.44, open) * (0.55 + 0.45 * breakup);
+        open = lerp(open, openDetail, params.caustic.z);
+        if (hasBed && params.extinction.w > 0.0)
+        {
+            let relativeDepth = column / params.extinction.w;
+            let edge = 1.0 - smoothstep(0.12, 1.12, relativeDepth);
+            let thin = smoothstep(0.15, 0.85, (breakup - 0.5) * 2.0 + edge * 0.43);
+            shore = lerp(shore, edge * thin, params.caustic.z);
+        }
+    }
     let foam = max(shore, open);
     let foamRadiance = 0.9 * (push.ambient.rgb + direct * lambert);
     if (kAir)

@@ -17,3 +17,9 @@ The world renderer SHALL filter opt-in surface ripples by pixel footprint. The a
 
 - **WHEN** a developer changes only the visual ripple amount
 - **THEN** the simulation and the results of authoritative water queries are unchanged
+
+#### Scenario: The fine ocean ring meets the coarse ring
+
+- **WHEN** the opt-in ocean mesh changes resolution
+- **THEN** the fine boundary vertices SHALL lie on the displaced coarse boundary
+- **AND** the authoritative water model SHALL not depend on the choice of visual resolution

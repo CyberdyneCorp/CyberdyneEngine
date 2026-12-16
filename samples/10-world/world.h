@@ -92,6 +92,8 @@ struct WorldOptions {
     /// about.
     f64 sea_level = 0.0;
     std::optional<water::OceanAuthoring> authored_ocean;
+    bool detailed_water_geometry = false;
+    bool low_water_camera = false;
     /// Seconds of wall time one simulated day takes. The whole cycle is filmed, so this is the
     /// take's own length.
     f32 seconds_per_day = 24.0F;

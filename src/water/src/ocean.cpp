@@ -172,6 +172,10 @@ Status OceanSurface::configure(const OceanSurfaceParams& params) noexcept {
                     "water: an ocean patch needs a positive cell size, at least one ring and an "
                     "even, non-zero quad count per ring");
     }
+    if (params.stitch_ring_edges && (params.ring_quads % 4) != 0) {
+        return fail(ErrorCode::InvalidArgument,
+                    "water: stitched ocean rings require a multiple of four quads per side");
+    }
     params_ = params;
     configured_ = true;
     // The coarsest ring's half-extent is how far the patch reaches.
@@ -319,6 +323,34 @@ void copy_inner_vertices(const PatchRows& rows) noexcept {
     }
 }
 
+/// A coarse segment has no vertex at its midpoint. Constrain the fine midpoint to the
+/// coarse segment in three dimensions, including horizontal Gerstner displacement, so the
+/// two rasterized boundaries meet instead of opening a hairline crack as the waves move.
+void stitch_ring_edges(const PatchRows& rows) noexcept {
+    const u32 quads = rows.params->ring_quads;
+    const u32 side = quads + 1U;
+    const usize per_ring = static_cast<usize>(side) * side;
+    for (u32 ring = 0; ring + 1U < rows.params->rings; ++ring) {
+        const usize base = static_cast<usize>(ring) * per_ring;
+        const usize last = static_cast<usize>(quads) * side;
+        const auto stitch = [&](usize index, usize stride) {
+            rows.positions[index] =
+                (rows.positions[index - stride] + rows.positions[index + stride]) * 0.5F;
+            rows.normals[index] =
+                (rows.normals[index - stride] + rows.normals[index + stride]) * 0.5F;
+            rows.breaking[index] =
+                (rows.breaking[index - stride] + rows.breaking[index + stride]) * 0.5F;
+        };
+        for (u32 odd = 1; odd < quads; odd += 2) {
+            const usize row = static_cast<usize>(odd) * side;
+            stitch(base + odd, 1);
+            stitch(base + last + odd, 1);
+            stitch(base + row, side);
+            stitch(base + row + quads, side);
+        }
+    }
+}
+
 }  // namespace
 
 Status OceanSurface::build(const DisplacementModel& model, const world::WorldVec3d& camera,
@@ -388,6 +420,9 @@ Status OceanSurface::build(const DisplacementModel& model, const world::WorldVec
         }
     }
     copy_inner_vertices(rows);
+    if (params_.stitch_ring_edges) {
+        stitch_ring_edges(rows);
+    }
     return ok();
 }
 

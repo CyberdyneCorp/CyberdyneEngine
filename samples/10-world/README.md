@@ -16,7 +16,9 @@ the command line.
 Pass `--ocean-world samples/10-world/ocean.cyworld` to load just the Ocean actor from a scene
 authored in CyberEditor (the terrain and other sample actors are still generated). An absent
 or disabled actor preserves the procedural sea. `--water-detail` turns on visual ripples
-without changing the procedural sea; in an authored scene use its `visual_ripples` field.
+with a denser near-water ring, textured foam, and bounded crest lighting without changing the
+wave model used by physics. In an authored scene use its `visual_ripples` field. Use
+`--water-camera` to test the sea near eye level; it is a capture camera, not a gameplay setting.
 
 ## What this program claims
 

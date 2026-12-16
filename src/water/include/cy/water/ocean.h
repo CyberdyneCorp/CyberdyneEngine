@@ -144,6 +144,8 @@ struct OceanSurfaceParams {
     /// Rings, each with twice the cell size of the one inside it. Four rings at 2 m and 16 quads
     /// reach 128 m either way for 1 089 vertices.
     u32 rings = 4;
+    /// Match the fine ring boundary to its coarser edge (quad count must be divisible by four).
+    bool stitch_ring_edges = false;
 };
 
 /// One generated patch of ocean surface: positions relative to a snapped origin near the camera,

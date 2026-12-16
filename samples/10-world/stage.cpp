@@ -1949,7 +1949,11 @@ Status Stage::build_dynamic(const World& world, const WorldVec3d& eye, StageRepo
     // src/water/'s Beer-Lambert absorption plus its in-scatter term over a nominal column, which is
     // what makes deep water darken AND shift hue with nothing authored. The column is the same for
     // every vertex, so it is evaluated once per frame rather than once per vertex.
-    const Vec3 deep = water::water_column_colour(optics, 14.0F, Vec3{0.02F, 0.05F, 0.07F});
+    const bool crest_foam = water_shading_ && water_detail_ > 0.0F;
+    // The water shader decodes red in [0.02, 0.85] as breaker coverage, not an optical color.
+    const Vec3 deep = crest_foam
+                          ? Vec3{0.02F, 0.05F, 0.07F}
+                          : water::water_column_colour(optics, 14.0F, Vec3{0.02F, 0.05F, 0.07F});
     for (usize index = 0; index < positions.size(); ++index) {
         Vertex vertex;
         vertex.position = Vec3{static_cast<f32>(ocean.origin().x - middle.x) + positions[index].x,
@@ -2274,7 +2278,9 @@ Status Stage::shoot(const World& world, const WorldVec3d& eye, const WorldVec3d&
     visual.terrain_count = terrain_vertices_;
     visual.sky_count = sky_vertices_;
     visual.water_start = water_first_vertex_;
-    visual.water_count = water_vertices_;
+    // The opt-in path preserves the spectral breaker's per-vertex mask instead of replacing it
+    // with the legacy periodic proxy. The legacy foam state retains its old update and layout.
+    visual.water_count = water_shading_ && water_detail_ > 0.0F ? 0U : water_vertices_;
     visual.frame_index = visual_frame_index_++;
     visual.time_seconds = static_cast<f32>(world.state().seconds);
     visual.delta_seconds = 1.0F / 60.0F;

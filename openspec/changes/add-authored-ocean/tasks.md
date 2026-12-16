@@ -7,5 +7,7 @@
 ## 2. Surface and evidence
 
 - [x] Add opt-in filtered ripple normals and a roughness-dependent highlight.
-- [ ] Capture matched game-sample views and measure the frame cost.
+- [x] Add denser near-camera geometry, foam breakup and crest light to the opt-in path.
+- [x] Capture matched game-sample views and report whole-frame Metal timings.
+- [ ] Profile water-only GPU time and verify motion on representative devices.
 - [ ] Validate Vulkan, Metal and moving-camera stability.
