@@ -168,6 +168,10 @@ public float3 cyMarchCloudBrickWithBudget<S : ICyCloudBrickSource>(S source, flo
     let horizontal = max(abs(direction.x), abs(direction.z));
     let fineExit = brick.nearRadius / max(horizontal, 1e-5);
     let split = clamp(fineExit, nearDistance, farDistance);
+    // Only modulate direct sunlight in the forward lobe. The existing light
+    // and view paths below bound the contribution to exposed cloud edges.
+    let forward = smoothstep(0.65, 0.98, sunCosine);
+    let inverseDepth = 1.0 / (brick.top - brick.bottom);
     let skyBlendScale = 1.0 / brick.radius;
     let budget = clamp(requestedSteps, 40u, 112u);
     let capture = budget == 112u;
@@ -254,10 +258,19 @@ public float3 cyMarchCloudBrickWithBudget<S : ICyCloudBrickSource>(S source, flo
         }
         let lightDepth = tau * shadowContrast;
         let broad = exp(-0.24 * lightDepth);
-        let direct = 0.72 * phase * exp(-lightDepth);
+        let sunVisibility = exp(-lightDepth);
+        // Thin, sunlit columns get a modest forward boost. Apply it inside
+        // the opacity integral so empty sky and occluded cores get no rim.
+        let rim = forward * sunVisibility * transmittance;
+        let direct = (0.72 + 0.20 * rim) * phase * sunVisibility;
+        // Reduce diffuse fill near the base, especially under a deep column.
+        // Use layer altitude so all view budgets share the same gradient.
+        let height = (point.y - brick.bottom) * inverseDepth;
+        let baseWeight = 1.0 - smoothstep(0.06, 0.58, height);
+        let fillScale = 1.0 - baseWeight * (0.12 + 0.20 * (1.0 - broad));
         let localFill = 0.30 * broad * (1.0 - 0.25 * exp(-220.0 * density));
-        let lighting = ambientRadiance * (1.22 + 0.40 * broad)
-                       + sunRadiance * (direct + localFill);
+        let diffuse = ambientRadiance * (1.22 + 0.40 * broad) + sunRadiance * localFill;
+        let lighting = diffuse * fillScale + sunRadiance * direct;
         let stepTransmission = exp(-density * step);
         let aerialBlend = smoothstep(0.26, 1.0, distance * skyBlendScale) * 0.86;
         scatter += lerp(lighting, clear, aerialBlend) * (transmittance * (1.0 - stepTransmission));

@@ -20,6 +20,12 @@ producer, sample executable, asset, or tone mapper is required by the device pas
    A high-quality view may use `cyMarchCloudBrickWithBudget` with up to 112 steps, four shadow
    taps and a stable horizontal camera origin for world-space fringe detail.
 
+Both marchers reduce diffuse fill near the bottom of the density volume, with the
+strongest reduction under optically thick clouds. Looking toward the sun increases
+direct scattering where both the sun and camera paths still transmit light. The
+opacity integral weights this contribution, so empty space adds no light. All tiers
+reuse their existing shadow samples and keep the same view extinction.
+
 Set `anchor_to_world` to align the near lattice to world cells as the camera moves.
 This reduces re-sampling drift, but is not a substitute for temporal cloud reconstruction.
 
