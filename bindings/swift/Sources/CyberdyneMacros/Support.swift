@@ -19,6 +19,7 @@ import SwiftSyntaxMacros
 enum MacroDiagnostic: String, DiagnosticMessage {
     case behaviourNeedsClass
     case behaviourExportMustBeVar
+    case behaviourExportNotRepresentable
     case componentNeedsStruct
     case componentFieldNotStorable
     case componentFieldNeedsType
@@ -39,6 +40,12 @@ enum MacroDiagnostic: String, DiagnosticMessage {
         case .behaviourExportMustBeVar:
             return "@Export applies to a var. An exported property is written by the inspector and "
                 + "restored by a hot reload, so it cannot be a let."
+        case .behaviourExportNotRepresentable:
+            return "this @Export property's type cannot cross the ABI. An exported value is shown "
+                + "in the inspector, written into the scene and carried across a hot reload as one "
+                + "engine value; the exportable types are Bool, Int, Int32, Int64, Float, Double, "
+                + "String, Vec2, Vec3, Vec4, Quat, Entity and Fixed. Keep anything else private, "
+                + "or export the value it is derived from."
         case .componentNeedsStruct:
             return "@Component applies to a struct. Components must be trivially relocatable value "
                 + "types: the ECS moves their bytes when an entity changes archetype, and moving a "

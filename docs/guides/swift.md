@@ -435,9 +435,13 @@ queries see the previous tick's step. Instances are dispatched in the runtime's 
 `@Export` is a property wrapper (`Export.swift`), not a macro: it holds the value and its
 constraint; the `@Behaviour` macro supplies the names, by emitting `exportedNames` and an
 `exportedStorage(named:)` switch. The type must conform to `Exportable`, a closed set: `Bool`,
-`Int64`, `Int32`, `Int`, `Float`, `Double`, `String`, `Vec2`, `Vec3`, `Vec4`, `Quat` and `Entity`.
-`@Export(range: 0...20)` records a `.range` constraint, held as `ClosedRange<Double>`. An exported
-`let` is a compile error: an exported property is written by the Inspector and by a reload.
+`Int64`, `Int32`, `Int`, `Float`, `Double`, `String`, `Vec2`, `Vec3`, `Vec4`, `Quat`, `Entity` and
+`Fixed`. `@Export(range: 0...20)` records a `.range` constraint, held as `ClosedRange<Double>`. An
+exported `let` is a compile error: an exported property is written by the Inspector and by a reload.
+So is an exported type outside that set (`@Export var target: Turret?`, `@Export var path: [Vec3]`):
+`@Behaviour` diagnoses it at the property, names the exportable types, and leaves it out of
+`exportedNames`. The check reads the written type annotation; a property with none is left to the
+type checker, which refuses it against `Exportable`.
 
 An exported property is what a reload carries (section 8). In the editor it is authored as a field
 of the node's `ScriptBehaviour` component, beside `class`. The editor does not yet derive those
@@ -581,8 +585,10 @@ query reads or writes, joined by archetype, so a `ChunkView` carries every colum
 the inner loop indexes `ChunkView.array(_:)` — a borrowed `UnsafeMutableBufferPointer<T>` — with no
 `CyVar` and no per-entity call. Archetypes holding a `Without<...>` component are skipped. While a
 body runs the world is iterating, so a structural call (create, destroy, add or remove a component)
-throws `.unavailable`; every view is invalidated when the body returns (`EscapeGuard` logs a later
-use). A body may run on a job worker beside non-conflicting systems: it must not touch behaviour
+throws `.unavailable`; every view is invalidated when the body returns, and a view used after
+that, or after a structural change moved chunk storage (the world's `world_epoch` differs from the
+one the view was made at, the counter `borrow_valid` compares), answers nil from `array(_:)` and
+logs an error naming the system (`EscapeGuard`). It never hands out the stale pointer. A body may run on a job worker beside non-conflicting systems: it must not touch behaviour
 state.
 
 A hot reload keeps every scheduled system where it is and runs the new image's code. A reload that

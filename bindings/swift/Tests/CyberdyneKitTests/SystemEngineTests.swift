@@ -111,6 +111,9 @@ final class SystemEngineTests: XCTestCase {
         World_.reset()
         FakeEngine.install { table in
             table.engine_world = { _ in World_.handle }
+            // The thunk reads the structural epoch to guard the views it hands the body; nothing
+            // structural happens during these runs, so it stays put.
+            table.world_epoch = { _ in 1 }
             table.world_find_component = { _, name in World_.id(String(cString: name!)) }
             table.register_system = { _, desc in
                 guard let desc = desc?.pointee else {
