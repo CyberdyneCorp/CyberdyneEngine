@@ -74,6 +74,7 @@ struct Options {
     bool no_water_trails = false;
     bool water_shore_fixture = false;
     bool no_shallow_optics = false;
+    bool no_water_sky_probe = false;
     std::string still;
     std::string budget;
     /// Where the committed grade lives. M11.c task 3.3: a path rather than a constant, so a person
@@ -285,6 +286,7 @@ private:
             cursor.flag("--no-water-trails", out.no_water_trails) ||
             cursor.flag("--water-shore-fixture", out.water_shore_fixture) ||
             cursor.flag("--no-shallow-optics", out.no_shallow_optics) ||
+            cursor.flag("--no-water-sky-probe", out.no_water_sky_probe) ||
             cursor.text("--ocean-world", out.ocean_world) ||
             cursor.flag("--ground-marker", out.ground_marker) ||
             cursor.flag("--no-aerial-perspective", out.no_aerial_perspective) ||
@@ -835,6 +837,7 @@ struct Band {
     }
     stage.set_water_shading(!options.no_water_shading);
     stage.set_shallow_water(!options.no_shallow_optics);
+    stage.set_water_sky_probe(!options.no_water_sky_probe);
     const auto& authored_ocean = world.options().authored_ocean;
     const f32 default_water_detail = options.water_detail ? 0.65F : 0.0F;
     stage.set_water_detail(authored_ocean ? authored_ocean->visual_ripples : default_water_detail);

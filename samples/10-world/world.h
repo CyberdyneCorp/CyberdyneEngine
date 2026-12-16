@@ -310,6 +310,8 @@ struct StarDraw {
 
 /// What the renderer is told about the light, once per frame.
 struct Lighting {
+    /// Directional radiance of the current sky in nits, for low-frequency reflections.
+    rendering::sky::SkyGradient reflection_sky;
     /// The direction light TRAVELS, which is `-sun.direction`.
     Vec3 sun_travel{0.0F, -1.0F, 0.0F};
     /// The sun's illuminance after the atmosphere AND after the clouds, normalised to a unit key

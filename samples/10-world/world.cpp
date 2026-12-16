@@ -1723,6 +1723,7 @@ Status World::shade_sky(bool shade_visual_dome) noexcept {
     sky::SkyCompositionInputs lit = inputs;
     lit.stars = &stars_;
     const sky::SkyLighting lighting = sky::compose_sky_lighting(lit, 12);
+    lighting_.reflection_sky = lighting.gradient;
     state_.thickest_cloud = lighting.cloud_transmittance;
     lighting_.sun_travel = sky::light_travel_direction(celestial_.sun);
     lighting_.cloud_transmittance = lighting.cloud_transmittance;

@@ -1018,6 +1018,30 @@ struct Scene {
 
 }  // namespace
 
+CY_TEST_CASE("world water: sky probe stays opt-in and is packed in scene radiance") {
+    sample::WaterView view;
+    view.sky_horizon = {0.22F, 0.35F, 0.54F};
+    view.sky_zenith = {0.11F, 0.23F, 0.60F};
+    view.sky_ground = {-0.2F, 0.07F, 0.08F};
+    const auto optics = water::clear_sea_optics();
+    sample::WaterLook look;
+    view.has_sky_probe = true;
+    const auto compatibility = sample::build_water_params(optics, look, view, {});
+    CY_REQUIRE(compatibility.has_value());
+    CY_CHECK_EQ(compatibility->sky_horizon[3], 0.0F);
+    look.detail = 0.8F;
+    const auto enabled = sample::build_water_params(optics, look, view, {});
+    CY_REQUIRE(enabled.has_value());
+    CY_CHECK_EQ(enabled->sky_horizon[3], 1.0F);
+    CY_CHECK_EQ(enabled->sky_horizon[1], view.sky_horizon.y);
+    CY_CHECK_EQ(enabled->sky_zenith[2], view.sky_zenith.z);
+    CY_CHECK_EQ(enabled->sky_ground[0], 0.0F);
+    view.has_sky_probe = false;
+    const auto disabled = sample::build_water_params(optics, look, view, {});
+    CY_REQUIRE(disabled.has_value());
+    CY_CHECK_EQ(disabled->sky_horizon[3], 0.0F);
+}
+
 CY_TEST_CASE("world water: visual ripple phase follows world position across a rebase") {
     sample::WaterView view;
     view.centre = {2'500'000.0, 0.0, -1'800'000.0};

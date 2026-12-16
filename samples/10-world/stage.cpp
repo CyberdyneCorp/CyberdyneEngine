@@ -2154,6 +2154,16 @@ Status Stage::declare_water(const World& world, cy::rendering::RenderGraph& grap
     view.seconds = static_cast<f32>(world.state().seconds);
     view.centre = world.centre();
     view.water_time = world.water_time();
+    if (water_sky_probe_ && world.aerial_perspective()) {
+        const auto& sky = world.lighting().reflection_sky;
+        const f32 scale = sky_radiance_scale(world.lighting().exposure) * sky.intensity;
+        view.sky_horizon = sky.horizon * scale;
+        view.sky_zenith = sky.zenith * scale;
+        // The sky fit's ground term is a lighting proxy, not a real reflected hillside. Keep a
+        // dim lower hemisphere instead of letting a downward normal sample a fictitious cliff.
+        view.sky_ground = sky.horizon * (scale * 0.19F);
+        view.has_sky_probe = true;
+    }
     water::WaveTrain trains[kCausticTrains];
     const water::DisplacementModel* model = world.ocean_model();
     const u32 train_count =

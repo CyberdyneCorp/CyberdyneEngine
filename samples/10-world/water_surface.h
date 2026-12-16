@@ -64,13 +64,17 @@ struct WaterParams {
     f32 surface[4] = {};
     f32 caustic[4] = {};
     f32 optical_detail[4] = {};
+    /// Scene-linear reflected sky; horizon.w is 1 when a valid probe is present.
+    f32 sky_horizon[4] = {};
+    f32 sky_zenith[4] = {};
+    f32 sky_ground[4] = {};
     f32 trains[kCausticTrains][4] = {};
     f32 phases[kCausticTrains] = {};
     // Per ripple: wavevector x/z, origin and time phase, dimensionless slope.
     f32 ripples[kVisualRippleTrains][4] = {};
 };
 
-static_assert(sizeof(WaterParams) == sizeof(f32) * 4 * (30 + kVisualRippleTrains),
+static_assert(sizeof(WaterParams) == sizeof(f32) * 4 * (33 + kVisualRippleTrains),
               "float4s, as the shader declares them");
 
 /// The levers of the look, as opposed to the physics — which is the body's `WaterOptics` and the
@@ -111,6 +115,10 @@ struct WaterView {
     /// put each train's phase at the world-relative origin at this instant.
     cy::world::WorldVec3d centre{0.0, 0.0, 0.0};
     f64 water_time = 0.0;
+    Vec3 sky_horizon;
+    Vec3 sky_zenith;
+    Vec3 sky_ground;
+    bool has_sky_probe = false;
 };
 
 /// The trains that bend light the most — the largest amplitude times wavenumber squared, which is

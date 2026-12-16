@@ -144,6 +144,17 @@ Expected<WaterParams, Error> build_water_params(const water::WaterOptics& optics
     const f32 detail = std::isfinite(look.detail) ? std::clamp(look.detail, 0.0F, 1.0F) : 0.0F;
     params.caustic[2] = detail;
     params.optical_detail[0] = look.shallow_optics ? detail : 0.0F;
+    if (view.has_sky_probe && detail > 0.0F) {
+        const auto put_probe = [](f32(&out)[4], Vec3 radiance) noexcept {
+            out[0] = std::max(0.0F, radiance.x);
+            out[1] = std::max(0.0F, radiance.y);
+            out[2] = std::max(0.0F, radiance.z);
+        };
+        put_probe(params.sky_horizon, view.sky_horizon);
+        put_probe(params.sky_zenith, view.sky_zenith);
+        put_probe(params.sky_ground, view.sky_ground);
+        params.sky_horizon[3] = 1.0F;
+    }
     if (std::isfinite(look.reflection_roughness)) {
         params.caustic[3] = std::clamp(look.reflection_roughness, 0.0F, 1.0F);
     }

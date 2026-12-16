@@ -142,6 +142,10 @@ struct WaterParams
     float4 caustic;
     /// x: opt-in shallow transmission strength; yzw: reserved.
     float4 opticalDetail;
+    /// Scene-linear directional sky radiance in the frame exposure. Horizon.w enables the probe.
+    float4 probeHorizon;
+    float4 probeZenith;
+    float4 probeGround;
     /// Per train: xy its direction of travel, z its wavenumber, w its amplitude.
     float4 trains[kCausticTrains];
     /// Per train, four to an element: its phase at this frame's time and at the world-relative
@@ -407,6 +411,16 @@ float3 filteredWaterReflection(WaterParams params, float2 projected, float grazi
     return lerp(nearRadiance, farRadiance * 0.125, blend);
 }
 
+/// A compact environment probe from the same cloud/atmosphere result as the world lighting.
+float3 oceanSkyProbe(WaterParams params, float3 reflectionDirection, float roughness)
+{
+    let y = clamp(reflectionDirection.y, -1.0, 1.0);
+    let resolvedY = lerp(y, 0.27, roughness * roughness);
+    let up = lerp(params.probeHorizon.rgb, params.probeZenith.rgb,
+                  sqrt(max(0.0, resolvedY)));
+    return lerp(up, params.probeGround.rgb, saturate(-resolvedY));
+}
+
 /// Peak-normalized GGX-shaped highlight. A bounded lobe is used here because the legacy sun
 /// multiplier is art-directed, not a measure of the solar disc's solid angle.
 float boundedWaterHighlight(float normalDotHalf, float roughness)
@@ -549,6 +563,20 @@ float4 shadeWater<let kAir : bool, let kDetail : bool>(VertexOutput input,
         let rippleOffset = (opticalNormal.xz - normal.xz) * 0.46;
         let projected = float2(pixel) + (normal.xz + rippleOffset) * params.viewport.w;
         reflected = filteredWaterReflection(params, projected, grazing, params.caustic.w);
+        if (params.probeHorizon.w > 0.5)
+        {
+            // Prefer resolved silhouettes close to the camera. A displaced read beyond the
+            // viewport otherwise stretches its last texel into a bright or dark streak.
+            let room = min(projected, params.viewport.xy - 1.0 - projected);
+            let edge = min(room.x, room.y) / params.viewport.y;
+            let confidence = smoothstep(-0.025, 0.040, edge);
+            let distance = length(push.eye.xyz - input.world);
+            let farRough = smoothstep(105.0, 620.0, distance) *
+                           smoothstep(0.05, 0.46, params.caustic.w);
+            let fallback = 1.0 - confidence * (1.0 - 0.65 * farRough);
+            let probe = oceanSkyProbe(params, reflect(-toEye, opticalNormal), params.caustic.w);
+            reflected = lerp(reflected, probe, fallback * params.caustic.z);
+        }
     }
     else
     {
