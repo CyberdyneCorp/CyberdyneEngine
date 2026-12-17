@@ -143,6 +143,28 @@ RESTORED
      old code 217.7-227.3 us, new code 146.7-153.0 us (about 32% less).
    integration.camera_scale has a timed median too, and is RUN_SERIAL for the same reason.
 
+== i_steady_bindings: src/servers/input/src/user.cpp (InputUser::note_steadiness, republish_steady)
+   requirement: Input performance (process only controls that changed or bindings that are active)
+   The end-of-tick pass republishes a steady binding's flags rather than evaluating it again.
+   Mutations, each against the input and camera suites:
+     s1 a device lifecycle change no longer forces a full pass         KILLED unit.input_actions
+        ("a button held on a controller that disconnects is released")
+     s2 a hold short of its duration counted as steady                 KILLED unit.input_actions
+        ("a hold with quiet ticks before its duration still triggers on time")
+     s3 a binding that reads the clock counted as steady               KILLED unit.input_actions
+        ("a mouse delta accumulates within the window and does not latch across ticks")
+     s4 a phase change counted as steady                               KILLED unit.input_actions,
+                                                                              integration.input_scale
+     s5 a held trigger that fires every tick republished without Triggered
+                                                                       KILLED unit.input_actions
+        ("a held key reports pressed and triggered on every quiet tick")
+     s6 the steady path disabled entirely                              SURVIVED by design: it is
+        the optimisation itself, and its effect is the timing below, not a behaviour
+   integration.input_scale, full-tilt median on one pinned core (taskset -c 2), four runs each:
+     before both input changes 217.7-227.3 us; touched list only 146.7-153.0 us;
+     touched list and steady bindings 105.6-107.8 us.
+     The Windows CI run of the touched list alone measured 424.1 us, still over the 333 us budget.
+
 == ph01_characters_never_moved: src/physics/src/bridge.cpp
    requirement: Physics components
    case: physics bridge: a CharacterBody entity walks up a step from its CharacterMotion

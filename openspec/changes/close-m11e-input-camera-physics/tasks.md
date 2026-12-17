@@ -22,4 +22,5 @@
 - [x] 4.1 Mutation proofs in `evidence/falsification.txt`.
 - [x] 4.2 Coverage entries and tiers for `input-and-actions` and `camera-system`; regenerate the record.
 - [x] 4.2a Input resolution resets only the action records written last tick, and the two timed scale suites run alone, so the input budget holds on CI runners.
+- [x] 4.2b The end-of-tick pass republishes steady bindings instead of re-evaluating them; a device lifecycle change forces a full pass.
 - [x] 4.3 Coverage entries and tier for `physics`; regenerate the record.

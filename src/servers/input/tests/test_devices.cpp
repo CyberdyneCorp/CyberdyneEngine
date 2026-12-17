@@ -70,6 +70,36 @@ CY_TEST_CASE("input: a user survives losing its device") {
     CY_CHECK_EQ(fixture.server.user(1).id(), 1);
 }
 
+CY_TEST_CASE("input: a button held on a controller that disconnects is released") {
+    // A disconnect clears the device's controls without an event. A held binding that the
+    // end-of-tick pass has found steady would go on reporting the press, so a lifecycle change
+    // makes every binding evaluate in full that tick.
+    Fixture fixture;
+    CY_REQUIRE(fixture.start());
+    const ActionId jump = fixture.declare("Jump", 1, ActionValueType::Digital);
+    // Two pads, so the user still holds a gamepad after one goes and the binding is evaluated
+    // rather than reported `DeviceUnassigned`.
+    const DeviceId pad = fixture.attach(DeviceKind::Gamepad, 0, "pad-a");
+    const DeviceId spare = fixture.attach(DeviceKind::Gamepad, 0, "pad-b");
+    CY_REQUIRE(!pad.is_null());
+    CY_REQUIRE(!spare.is_null());
+    MappingContext context(allocator());
+    CY_REQUIRE(context.add(simple(jump, gamepad_control(GamepadControl::South))).has_value());
+    CY_REQUIRE(fixture.install(std::move(context)));
+
+    fixture.press(pad, gamepad_control(GamepadControl::South), 5 * kMs);
+    for (cy::u64 tick = 1; tick < 5; ++tick) {
+        fixture.server.resolve_tick(tick, static_cast<Nanoseconds>(tick) * 17 * kMs, 1.0F / 60.0F);
+    }
+    CY_REQUIRE(fixture.server.user(0).action_state(jump).pressed());
+
+    fixture.server.devices().disconnect(pad, 90 * kMs);
+    fixture.server.resolve_tick(5, 100 * kMs, 1.0F / 60.0F);
+    const ActionState& state = fixture.server.user(0).action_state(jump);
+    CY_CHECK_FALSE(state.pressed());
+    CY_CHECK(state.just_released());
+}
+
 CY_TEST_CASE("input: a reconnecting controller returns to the same user") {
     Fixture fixture;
     CY_REQUIRE(fixture.start(2));

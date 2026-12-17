@@ -167,6 +167,11 @@ void InputServer::unassign(DeviceId device, Nanoseconds timestamp) noexcept {
 
 void InputServer::pump_device_lifecycle() noexcept {
     const Array<DeviceLifecycleEvent>& events = devices_.lifecycle_events();
+    if (!events.empty()) {
+        for (auto& user : users_) {
+            user->note_devices_changed();
+        }
+    }
     for (const auto& event : events) {
         if (event.user >= users_.size()) {
             continue;

@@ -67,6 +67,33 @@ constexpr u8 kFrameButtonFlag = 0x80U;
     return control;
 }
 
+[[nodiscard]] bool is_mouse_delta(Control control) noexcept {
+    return control.kind == DeviceKind::Mouse &&
+           (control.code == static_cast<u16>(MouseControl::MoveX) ||
+            control.code == static_cast<u16>(MouseControl::MoveY) ||
+            control.code == static_cast<u16>(MouseControl::Wheel) ||
+            control.code == static_cast<u16>(MouseControl::WheelX));
+}
+
+/// See `ResolvedBinding::reads_the_clock`.
+[[nodiscard]] bool binding_reads_the_clock(const Binding& binding) noexcept {
+    if (binding.kind == BindingKind::Sequence || binding.trigger.kind == TriggerKind::Sequence ||
+        binding.trigger.kind == TriggerKind::Pulse) {
+        return true;
+    }
+    for (u8 slot = 0; slot < binding.processor_count && slot < kMaxProcessors; ++slot) {
+        if (binding.processors[slot].kind == ProcessorKind::Smooth) {
+            return true;
+        }
+    }
+    for (u8 component = 0; component < binding.component_count; ++component) {
+        if (is_mouse_delta(binding.components[component].control)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 [[nodiscard]] bool trigger_needs_time(TriggerKind kind) noexcept {
     return kind == TriggerKind::Hold || kind == TriggerKind::Tap ||
            kind == TriggerKind::DoubleTap || kind == TriggerKind::Pulse ||
@@ -501,6 +528,7 @@ Status InputUser::build_control_index() noexcept {
     // what "process only controls that changed" means in practice.
     for (usize index = 0; index < resolved_.size(); ++index) {
         const Binding& binding = resolved_[index].binding;
+        resolved_[index].reads_the_clock = binding_reads_the_clock(binding);
         const bool is_sequence =
             binding.kind == BindingKind::Sequence || binding.trigger.kind == TriggerKind::Sequence;
         if (is_sequence) {
@@ -1010,6 +1038,9 @@ void InputUser::evaluate_binding(u32 index, Nanoseconds timestamp, const DeviceR
         }
         return;
     }
+    if (republish_steady(index, timestamp, changed)) {
+        return;
+    }
 
     Vec3 raw = gather(binding, registry);
 
@@ -1017,6 +1048,7 @@ void InputUser::evaluate_binding(u32 index, Nanoseconds timestamp, const DeviceR
     // trigger whose state is about *which* control moved rather than about the level, which is why
     // it is handled here and not inside `advance_trigger`.
     BindingRuntime& runtime = runtime_[index];
+    const TriggerPhase phase_before = runtime.phase;
     if (binding.kind == BindingKind::Sequence || binding.trigger.kind == TriggerKind::Sequence) {
         raw = Vec3{advance_sequence(index, changed, timestamp, registry), 0.0F, 0.0F};
     }
@@ -1062,12 +1094,44 @@ void InputUser::evaluate_binding(u32 index, Nanoseconds timestamp, const DeviceR
     const f32 actuation = actuation_of(value);
     const u16 flags = advance_trigger(index, actuation, timestamp);
     publish(index, flags, timestamp, source);
+    note_steadiness(index, flags, phase_before);
 
     if (trace != nullptr) {
         trace->final_value = value;
         trace->phase = runtime.phase;
         trace->outcome = outcomes_[binding.action];
     }
+}
+
+bool InputUser::republish_steady(u32 index, Nanoseconds timestamp, Control changed) noexcept {
+    BindingRuntime& runtime = runtime_[index];
+    // Not while tracing (the inspector wants every stage), and not under the two accessibility
+    // settings that make a binding read controls no event names: a latched sticky modifier, and a
+    // stick folded onto the other.
+    if (changed.is_valid() || !runtime.steady || force_full_pass_ || trace_.enabled() ||
+        accessibility_.sticky_modifiers || accessibility_.single_stick) {
+        return false;
+    }
+    if (has_flag(runtime.steady_flags, ActionFlag::Triggered)) {
+        runtime.last_trigger = timestamp;  // what `fire` records on every evaluation
+    }
+    publish(index, runtime.steady_flags, timestamp, EventSource::Physical);
+    return true;
+}
+
+void InputUser::note_steadiness(u32 index, u16 flags, TriggerPhase before) noexcept {
+    BindingRuntime& runtime = runtime_[index];
+    const ResolvedBinding& entry = resolved_[index];
+    // A hold short of its duration is waiting on the clock even though nothing else moves.
+    const bool hold_waiting =
+        entry.binding.trigger.kind == TriggerKind::Hold && !accessibility_.hold_to_toggle &&
+        (runtime.phase == TriggerPhase::Started || runtime.phase == TriggerPhase::Ongoing);
+    // Every edge a trigger reports moves its phase too, so an unchanged phase is what "nothing
+    // happened" means here. An evaluation provoked by an event may be steady as well: it has read
+    // the new level already, and what reads the clock is excluded by the two flags.
+    runtime.steady = runtime.phase == before && !entry.reads_the_clock && !hold_waiting;
+    runtime.steady_flags = static_cast<u16>(
+        flags & (static_cast<u16>(ActionFlag::Pressed) | static_cast<u16>(ActionFlag::Triggered)));
 }
 
 void InputUser::publish(u32 index, u16 flags, Nanoseconds timestamp, EventSource source) noexcept {

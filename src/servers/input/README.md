@@ -41,7 +41,12 @@ The resolution is therefore three phases and not one:
    re-evaluates only the bindings that read the control the event touched. Every rising edge
    increments `press_count`; every falling edge increments `release_count`.
 3. `finish_tick()` advances the triggers that depend on elapsed time rather than on an event — a
-   hold reaching its duration, a pulse repeating — and builds the command frame.
+   hold reaching its duration, a pulse repeating — and builds the command frame. A binding whose
+   last evaluation left its phase unchanged and that reads no clock is *steady*: re-evaluating it
+   would publish the same flags, so the pass publishes them without gathering or processing. A
+   `Sequence` or `Pulse` trigger, a `Smooth` processor or a mouse delta reads the clock, as does a
+   hold short of its duration. A device lifecycle change, a focus, setting or accessibility change,
+   or tracing forces every binding through in full.
 
 A press and a release inside one window therefore leave `press_count == 1` and `release_count == 1`
 behind, with the *level* back where it started. Both facts are true at once, and that is the point.

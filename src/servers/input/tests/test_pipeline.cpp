@@ -239,6 +239,64 @@ CY_TEST_CASE("input: a hold that completes triggers with no further event") {
     CY_CHECK_EQ(fixture.server.user(0).action_state(interact).phase, TriggerPhase::Triggered);
 }
 
+CY_TEST_CASE("input: a hold with quiet ticks before its duration still triggers on time") {
+    // The end-of-tick pass republishes a binding whose evaluation would not change, rather than
+    // evaluating it again. A hold short of its duration does not change between two quiet ticks,
+    // but it is waiting on the clock, so it must never be taken for steady.
+    Fixture fixture;
+    CY_REQUIRE(fixture.start());
+    const ActionId interact = fixture.declare("Interact", 1, ActionValueType::Digital);
+    const DeviceId keyboard = fixture.attach(DeviceKind::Keyboard);
+    Binding binding = simple(interact, key_control(Key::E), TriggerKind::Hold);
+    binding.trigger.duration_seconds = 0.5F;
+    MappingContext context(allocator());
+    CY_REQUIRE(context.add(binding).has_value());
+    CY_REQUIRE(fixture.install(std::move(context)));
+
+    fixture.press(keyboard, key_control(Key::E), 10 * kMs);
+    fixture.server.resolve_tick(1, 20 * kMs, 1.0F / 60.0F);
+    for (cy::u64 tick = 2; tick < 6; ++tick) {
+        fixture.server.resolve_tick(tick, static_cast<Nanoseconds>(tick) * 40 * kMs, 1.0F / 60.0F);
+        CY_REQUIRE_FALSE(fixture.server.user(0).action_state(interact).triggered());
+    }
+    fixture.server.resolve_tick(6, 600 * kMs, 1.0F / 60.0F);
+    CY_CHECK(fixture.server.user(0).action_state(interact).triggered());
+    // Held past its duration it is steady, and it stays pressed, and triggered once, with no event.
+    for (cy::u64 tick = 7; tick < 10; ++tick) {
+        fixture.server.resolve_tick(tick, static_cast<Nanoseconds>(tick) * 100 * kMs, 1.0F / 60.0F);
+        const ActionState& state = fixture.server.user(0).action_state(interact);
+        CY_CHECK(state.pressed());
+        CY_CHECK_FALSE(state.triggered());
+        CY_CHECK_EQ(state.phase, TriggerPhase::Triggered);
+    }
+    fixture.release(keyboard, key_control(Key::E), 1000 * kMs);
+    fixture.server.resolve_tick(10, 1010 * kMs, 1.0F / 60.0F);
+    CY_CHECK(fixture.server.user(0).action_state(interact).just_released());
+}
+
+CY_TEST_CASE("input: a held key reports pressed and triggered on every quiet tick") {
+    Fixture fixture;
+    CY_REQUIRE(fixture.start());
+    const ActionId fire = fixture.declare("Fire", 1, ActionValueType::Digital);
+    const DeviceId keyboard = fixture.attach(DeviceKind::Keyboard);
+    MappingContext context(allocator());
+    CY_REQUIRE(context.add(simple(fire, key_control(Key::F))).has_value());
+    CY_REQUIRE(fixture.install(std::move(context)));
+
+    fixture.press(keyboard, key_control(Key::F), 5 * kMs);
+    fixture.server.resolve_tick(1, 10 * kMs, 1.0F / 60.0F);
+    CY_REQUIRE(fixture.server.user(0).action_state(fire).just_pressed());
+    for (cy::u64 tick = 2; tick < 8; ++tick) {
+        fixture.server.resolve_tick(tick, static_cast<Nanoseconds>(tick) * 17 * kMs, 1.0F / 60.0F);
+        const ActionState& state = fixture.server.user(0).action_state(fire);
+        CY_CHECK(state.pressed());
+        CY_CHECK(state.triggered());
+        CY_CHECK_FALSE(state.just_pressed());
+        CY_CHECK_EQ(state.value.scalar(), 1.0F);
+        CY_CHECK_EQ(fixture.server.user(0).outcome(fire), ActionOutcome::Triggered);
+    }
+}
+
 CY_TEST_CASE("input: hold-to-toggle converts every hold with no per-action implementation") {
     Fixture fixture;
     CY_REQUIRE(fixture.start());
