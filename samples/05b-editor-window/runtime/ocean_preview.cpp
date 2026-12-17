@@ -333,6 +333,10 @@ Status OceanPreview::prepare(const pipeline::FrameUpload& data, const sky::SkyVi
     if (!params) {
         return make_unexpected(params.error());
     }
+    // Unlike the world sample's fixed centre, the preview rebases at each eye.
+    // Restore scene coordinates for the shared detailed foam field.
+    params->optical_detail[1] = static_cast<f32>(camera.x);
+    params->optical_detail[2] = static_cast<f32>(camera.z);
     auto inverse = cy::inverse(view.world_to_clip);
     if (!inverse) {
         return make_unexpected(inverse.error());

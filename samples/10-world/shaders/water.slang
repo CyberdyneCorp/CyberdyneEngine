@@ -141,7 +141,7 @@ struct WaterParams
     float4 surface;
     /// x: wave trains. y: max caustic focus. z: opt-in detail. w: planar reflection roughness.
     float4 caustic;
-    /// x: opt-in shallow transmission strength; yzw: reserved.
+    /// x: shallow transmission strength. yz: foam origin for camera-relative views.
     float4 opticalDetail;
     /// Scene-linear directional sky radiance in the frame exposure. Horizon.w enables the probe.
     float4 probeHorizon;
@@ -653,7 +653,8 @@ float4 shadeWater<let kAir : bool, let kDetail : bool>(VertexOutput input,
     // --- FOAM: the shoreline's, from the depth of the column under this pixel, and the open sea's
     // breaking foam carried in the vertex colour (the legacy path uses the device proxy).
     float shore = 0.0;
-    if (params.extinction.w > 0.0 && hasBed)
+    float filmColumn = column;
+    if (!kDetail && params.extinction.w > 0.0 && hasBed)
     {
         shore = saturate(1.0 - column / params.extinction.w) *
                 foamBreakup(input.world.xz, params.surface.y);
@@ -664,7 +665,9 @@ float4 shadeWater<let kAir : bool, let kDetail : bool>(VertexOutput input,
     {
         // Use the actual wave-breaking mask: the noise only tears up sheets,
         // it must never create white caps in unbroken water.
-        let breakup = foamBreakup(input.world.xz * 1.7 + 2.0, params.surface.y);
+        // Reuse both octaves for the shore instead of evaluating another noise pair.
+        let foamXZ = input.world.xz + params.opticalDetail.yz;
+        let breakup = foamBreakup(foamXZ * 1.7 + 2.0, params.surface.y);
         let openDetail = smoothstep(0.06, 0.44, open) * (0.55 + 0.45 * breakup);
         // Carried foam stays in the water behind a crest. Break up its edges more strongly than
         // the freshly aerated crest; colour alone must not emit foam in an unseeded cell.
@@ -681,15 +684,17 @@ float4 shadeWater<let kAir : bool, let kDetail : bool>(VertexOutput input,
             trailCoverage = params.caustic.z * wake * (0.07 + 0.88 * lace * islands) * offshore;
         }
         open = lerp(open, openDetail, params.caustic.z);
-        if (hasBed && params.extinction.w > 0.0)
+        if (hasBed && column < params.extinction.w)
         {
-            let relativeDepth = column / params.extinction.w;
-            let edge = 1.0 - smoothstep(0.12, 1.12, relativeDepth);
-            let thin = smoothstep(0.15, 0.85, (breakup - 0.5) * 2.0 + edge * 0.43);
-            let swash = input.color.b >= 0.9999
-                ? saturate(input.color.b - 1.0) * (0.36 + 0.64 * thin)
-                : edge * thin;
-            shore = lerp(shore, swash, params.caustic.z);
+            let depth = column / params.extinction.w;
+            let crest = smoothstep(0.01, 0.22, input.world.y - params.surface.x);
+            // Unresolved grain tends to its mean. Use the existing footprint of
+            // the water, since the bed derivative can cross a wall silhouette.
+            let resolved = 1.0 - smoothstep(0.12, 0.60, pixelMetres);
+            let grain = lerp(0.5, (breakup - 0.5) * 2.0, resolved);
+            filmColumn = shoreFilm(column, grain);
+            let swash = shoreFoam(depth, crest, grain, input.color.b);
+            shore = lerp((1.0 - depth) * breakup, swash, params.caustic.z);
         }
     }
     let baseFoam = max(shore, open);
@@ -697,7 +702,7 @@ float4 shadeWater<let kAir : bool, let kDetail : bool>(VertexOutput input,
     float coverage = 1.0;
     if (kDetail && push.light.w > 0.5 && hasBed && toEye.y > 0.0)
     {
-        coverage = swashCoverage(column, saturate(foam));
+        coverage = swashCoverage(filmColumn, saturate(foam));
     }
     float3 foamRadiance = 0.9 * (push.ambient.rgb + direct * lambert);
     if (kDetail)

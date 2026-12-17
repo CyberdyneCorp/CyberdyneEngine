@@ -136,7 +136,50 @@ static void check_swash_coverage() {
     assert(swashCoverage(0.2F, 0.0F) == 1.0F);
 }
 
+static void check_shore_front() {
+    using cy::sample::world::shoreFoam;
+    // A crest crossing a gap between tagged samples must still carry a front.
+    const float breaking = shoreFoam(0.09F, 1.0F, 0.8F, 1.0F);
+    assert(breaking > 0.65F);
+    assert(shoreFoam(0.09F, 0.0F, 0.8F, 1.0F) == 0.0F);
+    assert(shoreFoam(0.09F, 1.0F, 0.1F, 1.0F) < breaking * 0.2F);
+    assert(shoreFoam(0.09F, 0.0F, 0.8F, 1.7F) > 0.5F);
+    // An untagged solid intersection (editor) responds to the same depth field.
+    assert(shoreFoam(0.1F, 0.5F, 0.7F, 0.0F) > shoreFoam(0.4F, 0.5F, 0.7F, 0.0F));
+}
+
+static void check_shore_depth_continuity() {
+    using cy::sample::world::shoreFoam;
+    for (float tag : {0.0F, 0.99999F, 1.0F, 1.8F}) {
+        assert(shoreFoam(0.0F, 1.0F, 1.0F, tag) == 0.0F);
+        assert(shoreFoam(1.0F, 1.0F, 1.0F, tag) == 0.0F);
+        float previous = 0.0F;
+        for (int i = 0; i <= 1000; ++i) {
+            const float foam = shoreFoam(i * 0.001F, 0.8F, 0.6F, tag);
+            assert(foam >= 0.0F && foam <= 1.0F);
+            assert(std::abs(foam - previous) < 0.061F);
+            previous = foam;
+        }
+    }
+}
+
+static void check_shore_film() {
+    using cy::sample::world::shoreFilm;
+    assert(shoreFilm(0.03F, 0.0F) < shoreFilm(0.03F, 1.0F));
+    for (float grain : {0.0F, 0.5F, 1.0F}) {
+        assert(shoreFilm(0.0F, grain) == 0.0F);
+        assert(shoreFilm(0.2F, grain) == 0.2F);
+        for (int i = 1; i <= 210; ++i) {
+            const float h = i * 0.001F;
+            assert(shoreFilm(h, grain) > shoreFilm(h - 0.001F, grain));
+        }
+    }
+}
+
 int main() {
+    check_shore_front();
+    check_shore_depth_continuity();
+    check_shore_film();
     check_render_warmup();
     check_swash_stitch();
     check_swash_coverage();

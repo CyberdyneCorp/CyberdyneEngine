@@ -583,12 +583,23 @@ lives only for the take. Moving beds and arbitrary coastlines are outside its sc
 With wet sand active, swash restores the fine edge midpoints to the coarse
 segments after runup and before contact history. This closes gaps without
 adding vertices. The main water draw blends over the lit beach in the
-first 20 cm of the straight (unrefracted) column. Foam reaches its full
-coverage contribution at 2 cm. Rays looking up through water and pixels
+first 20 cm of the straight (unrefracted) column. Near the tip, the film
+thins between foam clusters. Foam reaches full coverage weight at 2 cm
+of effective film depth. Rays looking up through water and pixels
 without a bed stay opaque. This uses the existing depth read and mesh.
 Depth writes remain enabled, so this softens the visible intersection only.
 
-To isolate this change, compare f3983798 with the current build using
+The world sample and native editor share the detailed shore material.
+It varies foam width and density using the local crest height, the original
+depth lookup and the same two noise octaves as the open crests. The preview
+adds back the camera offset before sampling the pattern. A tagged swash
+vertex can feed a breaker into the front. Ordinary solid intersections
+use the depth response alone when the sea is calm. Wet-sand history and
+film blending still require the sample fixture. No new geometry, texture
+reads or simulation state are required. The legacy zero-detail shader
+retains its separate noise scale.
+
+Set `BEFORE` to the f3983798 sample and `AFTER` to this build, then run
 `capture_wet_sand.py "$BEFORE" "$AFTER" --contour --clip`. Inspect
 `frame_0053.png` and `frame_0080.png`. Omit `--clip` for timing.
 
