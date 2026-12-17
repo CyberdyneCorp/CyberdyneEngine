@@ -149,7 +149,7 @@ add_custom_command(
     OUTPUT "${CY_SWIFT_MODULE_G0}" "${CY_SWIFT_MODULE_G1}" "${CY_SWIFT_MODULE_G2}"
     COMMAND "${Python3_EXECUTABLE}" "${CY_SWIFT_DRIVER}"
             --work "${CY_SWIFT_MODULE_WORK}" --out "${CY_SWIFT_MODULE_DIR}"
-            --configuration "${CY_SWIFT_CONFIGURATION}"
+            --configuration "${CY_SWIFT_CONFIGURATION}" --index-store
             --generation "0=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/reload/v1"
             --generation "1=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/reload/v2"
             --generation "2=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/reload/v1"
@@ -165,10 +165,13 @@ add_custom_target(cy_swift_reload_fixture ALL
 # fixture's generated package is a game that depends on CyberdyneKit by path, and the build above
 # has compiled it with SwiftPM. SourceKit-LSP — what VS Code's Swift extension speaks — must resolve
 # the `Behaviour` its class inherits to CyberdyneKit's source; and on macOS Xcode's own build system
-# must build the same package. The generation the manifest names last is generation 2.
+# must build the same package. The generation the manifest names last is generation 2. The fixture
+# is built with `--index-store`, because SwiftPM writes no index for a release build otherwise and
+# a 6.0 server navigates from that index (the `profile` and `release` profiles build it release).
 add_test(NAME integration.swift_sourcekit_lsp
          COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/check_sourcekit_lsp.py"
-                 --package "${CY_SWIFT_MODULE_WORK}" --kit "${CMAKE_CURRENT_SOURCE_DIR}")
+                 --package "${CY_SWIFT_MODULE_WORK}" --kit "${CMAKE_CURRENT_SOURCE_DIR}"
+                 --configuration "${CY_SWIFT_CONFIGURATION}")
 set_tests_properties(integration.swift_sourcekit_lsp PROPERTIES LABELS "integration" TIMEOUT 600)
 if(APPLE)
     find_program(CY_XCODEBUILD xcodebuild)

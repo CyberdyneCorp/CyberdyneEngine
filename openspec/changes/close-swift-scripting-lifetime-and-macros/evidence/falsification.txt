@@ -34,3 +34,13 @@
    bindings/swift/tools/check_sourcekit_lsp.py run with --declared-in Sources/CyberdyneKit/Systems.swift
    RED exit=1 check_sourcekit_lsp: `Behaviour` at Counter.swift:5:27 resolved to [.../bindings/swift/Sources/CyberdyneKit/Behaviour.swift], not .../bindings/swift/Sources/CyberdyneKit/Systems.swift
    (control: --symbol GameModule --declared-in Sources/CyberdyneKit/Module.swift passes, so the check reads the answer rather than matching one path.)
+
+# REGRESSION, found by CI's `profiles profile` leg (Swift 6.0.3, fixture built `-c release`):
+#   check_sourcekit_lsp: `Behaviour` at Counter.swift:5:27 resolved to nothing
+# SwiftPM writes no index store for a release build, and a 6.0 server (no background indexing)
+# navigates only from that store. Fixed: the fixture is built with `--enable-index-store` and the
+# server is started with the build's `--configuration`. Reproduced locally with background
+# indexing switched off (.sourcekit-lsp/config.json {"backgroundIndexing": false}) on a release
+# fixture built with --index-store:
+#   --configuration release -> resolves to bindings/swift/Sources/CyberdyneKit/Behaviour.swift (rc 0)
+#   --configuration debug   -> resolved to nothing (rc 1), the CI failure

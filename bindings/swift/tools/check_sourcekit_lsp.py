@@ -11,8 +11,8 @@ the `Behaviour` a game's behaviour class inherits from, which must land in
 CyberdyneKit/Behaviour.swift. A language server that answered nothing, or answered with a generated
 interface instead of the package's source, would leave a game author without navigation.
 
-The package is the reload fixture's, which the build has already compiled with SwiftPM (an index
-store beside it): a real game package that depends on CyberdyneKit by path, as every game does. The
+The package is the reload fixture's, which the build has already compiled with SwiftPM, in the
+engine's configuration and with `--enable-index-store` (an index store beside it in either): a real game package that depends on CyberdyneKit by path, as every game does. The
 target its manifest currently names is the one opened.
 
 Fails, rather than skipping, when no `sourcekit-lsp` is found: it is registered only where a Swift
@@ -120,6 +120,8 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--symbol", default="Behaviour")
     parser.add_argument("--declared-in", default="Sources/CyberdyneKit/Behaviour.swift")
     parser.add_argument("--seconds", type=float, default=240.0)
+    parser.add_argument("--configuration", default="debug", choices=["debug", "release"],
+                        help="the configuration the package was built in, whose index is read")
     arguments = parser.parse_args(argv)
     package = arguments.package.resolve()
     expected = (arguments.kit / arguments.declared_in).resolve()
@@ -127,7 +129,7 @@ def main(argv: list[str]) -> int:
     text = source.read_text()
     line, column = position_of(text, arguments.symbol)
 
-    client = Client(server(), package)
+    client = Client([*server(), "--configuration", arguments.configuration], package)
     try:
         client.request("initialize", {"processId": os.getpid(), "rootUri": package.as_uri(),
                                       "capabilities": {}})
