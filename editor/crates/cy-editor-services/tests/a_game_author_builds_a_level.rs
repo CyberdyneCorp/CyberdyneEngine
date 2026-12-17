@@ -42,7 +42,13 @@ impl Sandbox {
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |elapsed| elapsed.as_nanos());
         let path = std::env::temp_dir()
-            .join(format!("cy-game-author-{}-{unique}", std::process::id()))
+            // The name is in the PARENT, which `Drop` removes: two sandboxes made in the same
+            // clock tick (macOS reads the clock in microseconds, and the cases run in parallel)
+            // would otherwise share it, and the first to finish would delete the other's project.
+            .join(format!(
+                "cy-game-author-{}-{name}-{unique}",
+                std::process::id()
+            ))
             .join(name);
         std::fs::create_dir_all(&path).expect("a writable temporary directory");
         Self(path)

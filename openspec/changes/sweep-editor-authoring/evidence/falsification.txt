@@ -61,3 +61,12 @@ macOS `editor macos` failed a_level_built_by_commands_saves_reopens_byte_for_byt
 project sandbox, whose path under macOS's temporary directory already exceeds 104 bytes with the
 socket name. The socket now lives directly in the temporary directory, as the other runtime-double
 suites keep theirs.
+
+macOS `editor macos` then failed the same case at "reopening and writing again changes no byte":
+the second editor opened an empty world. Both cases in the file build a sandbox whose removable
+parent was named by pid and clock only; macOS reads the clock in microseconds and the cases run in
+parallel, so both shared one parent and the components case's Drop deleted the level's project
+between its save and its reopen. Reproduced on Linux by coarsening the clock to seconds with the
+old parent name: RED 3 of 3 runs at that assertion. With the sandbox name in the parent and the
+same coarse clock: GREEN 3 of 3. a_new_project_can_be_authored.rs had the same sandbox shape and
+gets the same fix.
