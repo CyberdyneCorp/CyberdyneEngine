@@ -1,7 +1,0 @@
-# CyberdyneEngine import record. Committed beside its source.
-# The ids below survive re-import: a sub-asset keeps the id its name already had.
-import_version = 1
-importer = "texture"
-importer_version = 1
-source_hash = "46e579c6dbf04c8faa5662a5b77bde395ff37dd5f2e10405ea52568ab7447ac4"
-sub_asset."texture" = "cdeb3c35852f8264e9f7f101b8039eb3"

@@ -1,8 +1,0 @@
-# CyberdyneEngine asset sidecar. Committed beside its source; the id is assigned once and
-# never changes, so moving or renaming the source does not break a reference to it.
-meta_version = 1
-id = "cdeb3c35852f8264e9f7f101b8039eb3"
-kind = "texture"
-source = "textures/stone.tga"
-source_hash = "46e579c6dbf04c8faa5662a5b77bde395ff37dd5f2e10405ea52568ab7447ac4"
-cooked_hash = "5e28529f73eb3e9e2ed7a5086a848e381f9149815f45a970231dd34fd5d783c6"
