@@ -75,6 +75,9 @@ cy_add_test(
     KIND    integration
     SOURCES test_camera_scale.cpp
     DEPENDENCIES cy::servers-camera cy::core-memory)
+# RUN_SERIAL, because its medians are timed against the rig budget and a suite sharing the cores
+# measures the neighbour rather than the camera server.
+set_tests_properties(integration.camera_scale PROPERTIES RUN_SERIAL TRUE)
 
 # The one registry every producing module declares into. Here rather than in any one module because
 # the defect it exists for lives BETWEEN modules: `foliage` and `weather` each declared the standard

@@ -358,6 +358,8 @@ private:
                               const DeviceRegistry& registry) const noexcept;
     [[nodiscard]] Vec3 apply_modifier(const Modifier& modifier, Vec3 value) const noexcept;
     void build_command_frame() noexcept;
+    /// Record that `publish` wrote `action`'s state this tick. See `touched_`.
+    void touch(ActionId action) noexcept;
     /// True when a higher-priority active binding of the same action consumes it, so this one must
     /// not act at all. Walks `ResolvedBinding::shadow_by`.
     [[nodiscard]] bool shadowed(u32 index, u16& by) const noexcept;
@@ -377,6 +379,13 @@ private:
     /// are a separate list rather than a flag the indexed path would have to test.
     Array<u16> sequence_bindings_;
     Array<ActionOutcome> outcomes_;
+    /// The actions `publish` wrote since the last `begin_tick`, each once (`touched_mark_` guards
+    /// the list). `begin_tick` resets these and no others: an action nothing wrote still holds the
+    /// reset it was given the tick after it was last written, so walking all thousand records of a
+    /// large action set every tick would only rewrite what is already there.
+    Array<ActionId> touched_;
+    Array<u8> touched_mark_;
+    u32 touched_count_ = 0;
     /// Which frame slot each action occupies, or 0xFF. Built by `configure`.
     Array<u8> frame_slot_;
     /// Each action's buffer window in nanoseconds, copied out of the declaration by `configure` so

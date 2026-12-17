@@ -35,7 +35,8 @@ inputs precisely when the frame rate is uneven — which is when players notice.
 The resolution is therefore three phases and not one:
 
 1. `begin_tick()` clears the per-tick half of every action record — the flags and the two transition
-   counts — and keeps the level half.
+   counts — and keeps the level half. It walks only the records `publish()` wrote last tick. Every
+   other record already holds that reset, so a thousand-action set costs what was touched.
 2. `observe()` is called once per accumulated event, **in `(timestamp, sequence)` order**, and
    re-evaluates only the bindings that read the control the event touched. Every rising edge
    increments `press_count`; every falling edge increments `release_count`.
@@ -102,7 +103,8 @@ them tests of the model rather than of SDL — and it is the same path a dedicat
   three hundred ticks: zero allocations (the server's allocator and the global heap both counted),
   a tick with no change evaluates no binding (`InputUser::bindings_evaluated()`), and the median
   tick with every player in play is under 2% of a 60 Hz frame. With all sixty-four pads moving at
-  once it still allocates nothing, but that burst is printed rather than held to the budget.
+  once it still allocates nothing, but that burst is printed rather than held to the budget. The
+  suite is `RUN_SERIAL`: a timed median taken beside other suites measures them, not the server.
 * **The pose value type is declared and unfed.** `ActionValueType::Pose` and `ActionValue::rotation`
   exist so that tracked devices need no model change; no backend produces one.
 * **Windows and macOS are unverified.** The SDL3 event source is written against SDL3's own API and

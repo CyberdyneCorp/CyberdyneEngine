@@ -124,3 +124,21 @@ RESTORED
 >          if CAMERA_POSE_WAIVER in line:
 KILLED    FAIL camera-pose-in-gameplay — diagnostic wrongly mentions: Player.swift:6
 RESTORED
+
+== i_touched_list: src/servers/input/src/user.cpp (InputUser::publish)
+   requirement: Input performance (begin_tick resets only the action records publish wrote)
+   suites: unit.input_actions, unit.ui_input, integration.game_backend_input
+<      touch(action);
+>      // touch(action);
+KILLED    3 of 15 input and camera suites fail: edges and levels leak into the next tick
+RESTORED
+
+== i_scale_budget_on_ci: the regression this change answers
+   integration.input_scale, test windows-x86_64 on two CI runs of the old code, run in parallel
+   with the rest of the suite: median 411.9 us and 413.5 us against the 333 us budget (RED).
+   The cause had two parts. begin_tick and finish_tick each walked all thousand action records of
+   every user every tick. And the suite was not RUN_SERIAL, although its median is timed, so it
+   shared the runner's cores with whatever ran next to it.
+   Same binary on one pinned core here (taskset -c 2), median of four runs each:
+     old code 217.7-227.3 us, new code 146.7-153.0 us (about 32% less).
+   integration.camera_scale has a timed median too, and is RUN_SERIAL for the same reason.

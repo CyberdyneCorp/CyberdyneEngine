@@ -21,4 +21,5 @@
 ## 4. Record
 - [x] 4.1 Mutation proofs in `evidence/falsification.txt`.
 - [x] 4.2 Coverage entries and tiers for `input-and-actions` and `camera-system`; regenerate the record.
+- [x] 4.2a Input resolution resets only the action records written last tick, and the two timed scale suites run alone, so the input budget holds on CI runners.
 - [ ] 4.3 Coverage entries and tier for `physics`; regenerate the record.

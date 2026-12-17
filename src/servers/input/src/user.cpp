@@ -100,6 +100,8 @@ InputUser::InputUser(Allocator& allocator, u32 id) noexcept
       control_index_(allocator),
       sequence_bindings_(allocator),
       outcomes_(allocator),
+      touched_(allocator),
+      touched_mark_(allocator),
       frame_slot_(allocator),
       buffer_window_ns_(allocator),
       settings_(allocator),
@@ -122,6 +124,18 @@ Status InputUser::configure(const ActionRegistry& actions) noexcept {
     if (Status sized = outcomes_.resize(count); !sized) {
         return sized;
     }
+    if (Status sized = touched_.resize(count); !sized) {
+        return sized;
+    }
+    if (Status sized = touched_mark_.resize(count); !sized) {
+        return sized;
+    }
+    // Every record is reset once here, so that from now on only what `publish` writes needs it.
+    for (u32 action = 0; action < count; ++action) {
+        touched_mark_[action] = 1;
+        touched_[action] = action;
+    }
+    touched_count_ = count;
     if (Status sized = frame_slot_.resize(count); !sized) {
         return sized;
     }
@@ -1062,6 +1076,7 @@ void InputUser::publish(u32 index, u16 flags, Nanoseconds timestamp, EventSource
     ActionState& state = states_[action];
     BindingRuntime& runtime = runtime_[index];
     const bool actuated = has_flag(flags, ActionFlag::Pressed);
+    touch(action);
 
     // Transition counts accumulate for every eligible binding: a press on *any* of the action's
     // active bindings is a press of the action. This is the half design.md §5 is about — see the
@@ -1140,17 +1155,30 @@ void InputUser::classify_idle(u32 index) noexcept {
     }
 }
 
+void InputUser::touch(ActionId action) noexcept {
+    if (touched_mark_[action] == 0) {
+        touched_mark_[action] = 1;
+        touched_[touched_count_++] = action;
+    }
+}
+
 void InputUser::begin_tick(u64 tick) noexcept {
     tick_ = tick;
     trace_.begin_tick(tick);
-    for (usize action = 0; action < states_.size(); ++action) {
+    // The level half is kept; the per-tick half is cleared. `previous_value` is what makes an edge
+    // query answerable without a second record. Only the records written last tick: any other
+    // already has `previous_value == value` and its per-tick half at zero.
+    for (u32 slot = 0; slot < touched_count_; ++slot) {
+        const ActionId action = touched_[slot];
         ActionState& state = states_[action];
-        // The level half is kept; the per-tick half is cleared. `previous_value` is what makes an
-        // edge query answerable without a second record.
         state.previous_value = state.value;
         state.flags = 0;
         state.press_count = 0;
         state.release_count = 0;
+        touched_mark_[action] = 0;
+    }
+    touched_count_ = 0;
+    for (usize action = 0; action < claim_.size(); ++action) {
         claim_[action] = ClaimRecord{};
         outcomes_[action] = ActionOutcome::NoBindingInActiveContext;
     }
@@ -1214,16 +1242,23 @@ void InputUser::finish_tick(Nanoseconds now, f32 delta_seconds,
     }
     force_full_pass_ = false;
 
+    // Only an action with a buffer window can hold a buffered press, so the window — a dense array
+    // of eight-byte values — decides which of the thousand records is worth reading at all.
     for (usize action = 0; action < states_.size(); ++action) {
+        if (buffer_window_ns_[action] == 0) {
+            continue;
+        }
         ActionState& state = states_[action];
         if (!state.buffer_consumed && state.buffered_until != 0 && now > state.buffered_until) {
             state.buffer_consumed = true;
         }
-        if (trace_.enabled()) {
+    }
+    if (trace_.enabled()) {
+        for (usize action = 0; action < states_.size(); ++action) {
             if (ActionTrace* trace = trace_.action(static_cast<ActionId>(action));
                 trace != nullptr) {
                 trace->outcome = outcomes_[action];
-                trace->phase = state.phase;
+                trace->phase = states_[action].phase;
             }
         }
     }

@@ -60,6 +60,9 @@ function(cy_input_declare_tests)
         KIND integration
         SOURCES "${cy_input_tests_dir}/test_scale.cpp"
         DEPENDENCIES cy::servers-input cy::core-memory)
+    # RUN_SERIAL, because its median is timed against a frame budget and a suite sharing the cores
+    # measures the neighbour rather than the input server.
+    set_tests_properties(integration.input_scale PROPERTIES RUN_SERIAL TRUE)
 endfunction()
 
 cmake_language(DEFER DIRECTORY "${CMAKE_SOURCE_DIR}" CALL cy_input_declare_tests)
