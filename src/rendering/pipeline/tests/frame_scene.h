@@ -258,6 +258,12 @@ public:
     [[nodiscard]] const BloomRenderer& bloom() const noexcept { return bloom_; }
     [[nodiscard]] const FramePipelines& pipelines() const noexcept { return pipelines_; }
     [[nodiscard]] FrameAssembly& assembly() noexcept { return assembly_; }
+    /// The standard program every material of the scene is an instance of, and those instances'
+    /// slots in `assembly().materials()` — what a texture reloader binds a material use to.
+    [[nodiscard]] const MaterialProgram& material_program() const noexcept { return program_; }
+    [[nodiscard]] Span<const u32> material_slots() const noexcept {
+        return {material_slots_, kMaterialCount};
+    }
     /// The frame's set 0 texture table, for a hook that owns a texture the frame samples.
     [[nodiscard]] Status set_frame_textures(Span<const MaterialTextureSlot> slots) noexcept {
         return bindings_.set_material_textures(slots);

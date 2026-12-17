@@ -282,6 +282,26 @@ draws positions alone — the selection mask. `RecorderReport::skinned_draws` co
 * **Multisampled frames are refused, not mis-drawn.** `bind()` fails naming the mismatch rather than
   letting a pipeline created for one sample count meet an attachment with another.
 
+## Texture hot reload — `texture_reload.h`
+
+`TextureAssetReloader` is the reload listener the `core-assets-and-io` hot-reload requirement asks
+for: "Reload SHALL notify dependents so derived state (GPU uploads, material instances) is rebuilt".
+A caller `track`s a texture asset (decoded with `decode_cooked_texture` and made resident in the
+`MaterialTextureTable`) and `bind`s each material instance parameter that samples it. The reloader
+registers an observer on `AssetSystem`; the observer only queues the id under a mutex, because it
+runs on whichever thread reloaded. `apply()`, called once per frame on the render thread, then for
+each queued id:
+
+1. decodes the new payload and uploads it into a NEW slot — the old one stays bound meanwhile;
+2. rewrites every bound material instance to the new slot (`MaterialTable::set_texture`);
+3. waits for the device and releases the old image and slot (`MaterialTextureTable::release`).
+
+A payload that does not decode (wrong size, unknown format) is refused at step 1: nothing is
+rebound, the outcome says why, and `texture.reload.refused` is logged. Tests:
+`integration.render_pipeline` (`test_texture_reload.cpp`, null device) and
+`render.forward_material_texture` 'an edited texture asset reaches the materials that sample it
+without a restart' (the new texels in a rendered frame).
+
 ## The suites
 
 | Suite | Kind | What it proves |
@@ -289,6 +309,7 @@ draws positions alone — the selection mask. `RecorderReport::skinned_draws` co
 | `integration.render_pipeline` | integration | the sinks carry six callbacks, including temporal resolve; a frame with them records every draw while an empty `FrameSinks` records nothing; the history and upload rings turn over beyond the frames-in-flight count; with bloom in the chain every step is recorded and the post-process reads the bloomed colour, and a chain with bloom and no renderer is refused |
 | `render.pipeline` / `render.pipeline_metal` | render | Vulkan and Metal compare captured pixels, including a shaded frame against the same frame with no record callbacks, and measure temporal accumulation and determinism. Mixed backend builds register both suites; a machine without a requested backend is reported as skipped by CTest. |
 | `render.bloom` | render | bloom on Vulkan, measured on the linear HDR the composite writes: a bright block's halo falls off and is centred on it; intensity zero and a scene below the knee return the input bit for bit; the frame never gains energy and the halo gives most of the threshold's energy back; the Karis average suppresses a single-texel firefly and holds it stable under a one-texel shift; anamorphic and lens dirt; the assembled `FrameScene` with bloom at zero is texel-identical to the frame without it; and with bloom off it matches `tests/references/frame_scene_before_bloom.png`, captured before bloom existed |
+| `integration.render_pipeline` (`test_texture_reload.cpp`) | integration | a reloaded texture is re-uploaded and every material instance naming it rebuilt; an undecodable reload keeps the old binding and says why |
 | `render.forward_material_texture` | render | the same scene rendered three times on a Vulkan device — every texture slot unbound, a pattern bound as every material's base colour, and **that texture replaced by its declared average** — and the differences between the three pictures. Vulkan only, because the case needs a device with a global bindless table |
 
 Both go red when `FrameRecorder::sinks()` stops attaching callbacks — which was run, not assumed.

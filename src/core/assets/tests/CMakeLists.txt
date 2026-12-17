@@ -91,6 +91,7 @@ function(cy_assets_declare_tests)
         NAME assets_loading
         KIND integration
         SOURCES "${cy_assets_tests_dir}/test_asset_system.cpp"
+                "${cy_assets_tests_dir}/test_cooked_mount.cpp"
         DEPENDENCIES cy::core-assets cy::core-jobs cy::core-diagnostics)
 
     # The remote mount's transport, both ends over the loopback. Its own suite for the reason

@@ -120,6 +120,7 @@ cy_add_module(
         src/asset_system.cpp
         src/compression.cpp
         src/cooked.cpp
+        src/cooked_mount.cpp
         src/derivation.cpp
         src/derived_cache.cpp
         src/diagnostics.cpp

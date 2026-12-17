@@ -652,8 +652,13 @@ void AssetSystemImpl::process_job(const jobs::TaskContext& context, void* user) 
             return;
         }
         for (const cy::AssetId dependency : slot->dependencies) {
+            // The dependency is loaded as the parent's variant. A cook writes every entry under
+            // the variant it cooks for, so a desktop material's textures are desktop entries, and
+            // a default `LoadOptions` (variant `any`) would match none of them and serve each as a
+            // placeholder.
             LoadOptions options;
             options.referrer = slot->id;
+            options.variant = slot->variant;
             Expected<u32, Error> child = self.begin_load(dependency, options, true);
             if (child) {
                 dependencies.push_back(child.value());
@@ -1316,11 +1321,12 @@ Status AssetSystem::reload(cy::AssetId id, const LoadOptions& options) noexcept 
         // takes; an observer that needs the child rebuilt is told the parent changed and asks for
         // it.
         for (const cy::AssetId dependency : dependencies) {
-            if (dependency.is_nil() || self.find_slot(dependency, VariantKey{}) != nullptr) {
+            if (dependency.is_nil() || self.find_slot(dependency, options.variant) != nullptr) {
                 continue;
             }
             LoadOptions child;
             child.referrer = id;
+            child.variant = options.variant;  // as the parent's, for the load path's reason
             child.priority = options.priority;
             (void)self.begin_load(dependency, child, true);
         }

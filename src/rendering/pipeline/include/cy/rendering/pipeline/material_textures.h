@@ -86,10 +86,23 @@ public:
     void shutdown() noexcept;
 
     [[nodiscard]] bool ready() const noexcept { return device_ != nullptr; }
+    /// The device the table uploads to, or null before `initialize`.
+    [[nodiscard]] rhi::Device* device() const noexcept { return device_; }
 
     /// Upload a batch and make every image of it sampleable. One submission.
     [[nodiscard]] Status upload(const render::RenderServer& server,
                                 Span<const TextureUpload> uploads) noexcept;
+
+    /// Give one resident texture back: its slot, its view and its image.
+    ///
+    /// The image and view are destroyed through the device's DEFERRED path, so a frame already
+    /// recorded against them still reads valid memory. The SLOT is not deferred — the device hands
+    /// it out again at once — so a caller that may have a frame in flight naming it waits for the
+    /// device first. `TextureAssetReloader` (texture_reload.h) is the caller that replaces a
+    /// texture while frames run, and it does exactly that. NotFound for a texture this table never
+    /// uploaded.
+    [[nodiscard]] Status release(const render::RenderServer& server,
+                                 render::TextureHandle texture) noexcept;
 
     /// The slot a shader indexes `cyMaterialTextures[]` with, or `kInvalidBindlessIndex` for a
     /// texture this table has not uploaded.

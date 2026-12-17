@@ -347,6 +347,27 @@ void MaterialTextureTable::shutdown() noexcept {
     allocator_ = nullptr;
 }
 
+Status MaterialTextureTable::release(const render::RenderServer& server,
+                                     render::TextureHandle texture) noexcept {
+    if (device_ == nullptr) {
+        return fail(ErrorCode::InvalidArgument, "the material texture table is not initialized");
+    }
+    for (usize index = 0; index < entries_.size(); ++index) {
+        const Entry entry = entries_[index];
+        if (entry.texture != texture) {
+            continue;
+        }
+        device_->release_bindless_index(entry.slot);
+        device_->destroy_texture_view(entry.view);
+        device_->destroy_texture(entry.image);
+        const render::TextureRecord* record = server.texture(texture);
+        resident_bytes_ -= record != nullptr ? record->bytes : 0;
+        entries_.erase(index);
+        return ok();
+    }
+    return fail(ErrorCode::NotFound, "the material texture table holds no such texture");
+}
+
 rhi::BindlessIndex MaterialTextureTable::slot_of(render::TextureHandle texture) const noexcept {
     for (const Entry& entry : entries_) {
         if (entry.texture == texture) {

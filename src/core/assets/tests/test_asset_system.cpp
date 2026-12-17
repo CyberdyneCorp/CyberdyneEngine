@@ -286,6 +286,55 @@ CY_TEST_CASE("Scenario: Dependencies load with the parent") {
     CY_REQUIRE(harness.assets.forget(request.value()).has_value());
 }
 
+CY_TEST_CASE("a platform variant's dependencies load as that variant") {
+    // REGRESSION, found by M11.e's build-time packaging: a cook writes every entry under the
+    // variant it cooks for ("desktop"), and a load of a desktop material started each dependency
+    // with a DEFAULT `LoadOptions` — variant `any` — which matches no desktop entry. The material
+    // loaded and every texture it names arrived as a placeholder, so a package of variant-keyed
+    // content never loaded its dependencies at all.
+    const test::TempDir directory("assets_variant_dependencies");
+    const std::string path = directory.file("desktop.cypak");
+    const cy::AssetId material = mint_asset_id();
+    const cy::AssetId texture = mint_asset_id();
+    const auto desktop = VariantKey::parse("desktop");
+    CY_REQUIRE(desktop.has_value());
+    {
+        PackageWriter writer;
+        PackageManifest manifest;
+        CY_REQUIRE(manifest.set_build_id("test").has_value());
+        CY_REQUIRE(writer.set_manifest(manifest).has_value());
+        PackageWriter::EntryOptions material_options;
+        material_options.kind = AssetKind::Material;
+        const cy::Array<u8> material_bytes = corpus(256, 1);
+        CY_REQUIRE(writer
+                       .add(material, *desktop, material_bytes.span(), material_options,
+                            cy::Span<const cy::AssetId>(&texture, 1))
+                       .has_value());
+        PackageWriter::EntryOptions texture_options;
+        texture_options.kind = AssetKind::Texture;
+        const cy::Array<u8> texture_bytes = corpus(1024, 2);
+        CY_REQUIRE(
+            writer.add(texture, *desktop, texture_bytes.span(), texture_options).has_value());
+        CY_REQUIRE(writer.write(path.c_str()).has_value());
+    }
+
+    Harness harness;
+    harness.mount(path, mount_priority::kBasePackage);
+    LoadOptions options;
+    options.variant = *desktop;
+    const auto loaded = harness.assets.load(material, options);
+    CY_REQUIRE(loaded.has_value());
+    CY_CHECK_FALSE(loaded.value()->is_placeholder());
+
+    // The dependency is resident AS THE DESKTOP VARIANT, and nothing was served a placeholder.
+    const auto resident = harness.assets.find_resident(texture, *desktop);
+    CY_REQUIRE(resident.has_value());
+    CY_CHECK_FALSE(resident.value()->is_placeholder());
+    CY_CHECK(resident.value()->variant() == *desktop);
+    CY_CHECK_EQ(harness.assets.stats().dependency_loads, 1u);
+    CY_CHECK_EQ(harness.assets.stats().placeholders_served, 0u);
+}
+
 CY_TEST_CASE("Scenario: Cancellation") {
     // WHEN a pending load is cancelled (level unloaded before it completed)
     // THEN the request SHALL stop at the next stage boundary and release any partial results.

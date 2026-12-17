@@ -70,6 +70,7 @@ adds them by default:
 | `lightmap` | `Cook` | a `cylightmap 1` description and its upstream mesh bundles | one cooked lightmap, and the captured irradiance volumes when the node declares a second output |
 | `navmesh` | `Cook` | one saved `.cynavmesh` sidecar and a `bake-identity` option naming the world's bake | the verified navigation mesh |
 | `animation` | `Cook` | a `cyanim 1` character description and the upstream import bundles it names | the character's cooked skeleton, its clips (retargeted onto its rig where their rigs differ) and its compiled locomotion program — only with `CY_ANIMATION` |
+| `package` | `Cook` | upstream cooked `.cypak`s, the authoring documents (for source paths), an optional `cychunks 1` table and `.cypipelines` recordings | one `.cypak` per chunk, the `cytrim 1` report and the merged pipeline manifest |
 | `ui` | `Cook` | one `.cyui` document, plus every sheet it names and document it `use`s, DISCOVERED through `NodeContext::discover` | one `cyuicook 1` bundle a runtime loads through `cy::ui::BundleResolver` — only with `CY_UI` |
 
 It is a **separate target** from `cy_build_graph`, which links `cy::core-assets` and
@@ -112,6 +113,41 @@ is not the world's (`navmesh-identity`). The verified bytes are the output. The 
 sidecar's content digest, the identity option and `kNavmeshProducerVersion`, so a rebake or a
 producer version bump re-cooks, and an unchanged world is served from the store. Its cases are in
 `tests/test_navmesh_producer.cpp`, part of `integration.build_content`.
+
+### The `package` producer (M11.e)
+
+Build-time packaging for `asset-import-pipeline`'s "Build-time cooking and packaging". The decisions
+are in `include/cy/build/content_package.h`; the node is `src/package_producer.cpp`:
+
+```
+node "package:levels" cook "package" 1
+  upstream "cook:content"                   each upstream's first output is a cooked .cypak
+  source "content/levels/a.cyscene"         documents give each asset id its source path
+  source "packaging/levels.cychunks"        the explicit table, for rule "manifest"
+  source "pipelines/session.cypipelines"    pipeline states recorded in play
+  output "packages/level_a.cypak"           one per package; the file name is the package name
+  output "packages/trim.report"             the `cytrim 1` report
+  output "packages/pipelines.cypipelines"   every recording merged, for PipelineStateCache::warm
+  option "rule" "scene"                     scene | folder | manifest
+  option "scene" "level_a=<asset id>"       a root scene, and under "scene" its package
+  option "include" "<asset id>"             a root that is not a scene
+  option "variant" "desktop"
+  option "scratch" "<directory>"
+```
+
+- **Trimming** is relative to the declared roots: an asset no root reaches through declared
+  dependencies is in no package and is listed in the report with its kind, source path and reason
+  (`unreachable`, or `other-variant`). A root or dependency that was never cooked fails the node.
+- **`scene`**: each root scene's package holds its whole closure, so it mounts alone; assets shared
+  between levels are duplicated. Includes no scene reaches go to `base`.
+- **`folder`** (`depth` leading folders) and **`manifest`** (`chunk "<package>" "<prefix or id>"`,
+  first match wins): each asset is placed once, and a package lists the packages it needs in its
+  manifest's dependencies.
+- Incremental: the node's key covers its inputs, so an unchanged build is `Cached`, and an edit
+  reached by one level leaves the other level's package byte-identical — the patch carries one
+  package. It is not distributable, for the cook's reason: it stages through `scratch`.
+
+Tests: `tests/test_package_producer.cpp`, part of `integration.build_content`.
 
 ### The `animation` producer (issue #76)
 

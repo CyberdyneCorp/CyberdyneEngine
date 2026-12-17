@@ -1,0 +1,116 @@
+# Mutations applied to the shipped sources, each rebuilt, the named cases run, and the sources
+# restored (md5 verified). Driver: apply -> cmake --build (the suites' targets) -> run the binaries
+# with the cases each mutation reaches -> restore.
+# Host: Linux x86-64, Development build, GCC 13, Vulkan RTX 5060 for render.* cases.
+# Every mutation below turned at least one mapped case RED; every suite is green on the restored tree.
+#
+# Hot reload (core-assets-and-io)
+== tr1 — TextureAssetReloader::rebind rewrites no material instance (the set_texture call removed)
+  integration.render_pipeline "a reloaded texture asset is re-uploaded and every material instance naming it is rebuilt": RED
+    test_texture_reload.cpp:187 CHECK_EQ(scene.sampled_by(index), after) x3; :191 dirty_range; :192 size > 0
+  integration.render_pipeline "a reloaded texture that does not decode keeps the old texture bound and says why": RED
+    test_texture_reload.cpp:245 CHECK_EQ(scene.sampled_by(0), slot_of(id))
+  render.forward_material_texture "an edited texture asset reaches the materials that sample it without a restart": RED
+    hot reload: references 43.002/255 apart; after the edit 52.101/255 from the edited picture
+    test_forward_material_texture.cpp:884 CHECK(after_to_edited < apart * 0.1)
+
+== tr2 — TextureAssetReloader::on_reload drops the notification (nothing is queued for apply())
+  integration.render_pipeline "a reloaded texture asset is re-uploaded and every material instance naming it is rebuilt": RED
+    test_texture_reload.cpp:175 CHECK_EQ(*applied, 1U); :176 REQUIRE(outcomes().size() == 1)
+  render.forward_material_texture "an edited texture asset reaches the materials that sample it without a restart": RED
+    test_forward_material_texture.cpp:817 CHECK_EQ(*applied, 1U); :818 REQUIRE(outcomes().size() == 1)
+
+== tr3 — TextureAssetReloader::rebuild releases the old image before the new one has decoded and uploaded
+  integration.render_pipeline "a reloaded texture that does not decode keeps the old texture bound and says why": RED
+    test_texture_reload.cpp:230 CHECK_EQ(slot_of(id), before); :234 CHECK_EQ(resident(), 1)
+
+== tr4 — CookedDirectoryMount::file_for serves nothing (every path answered NotFound)
+  integration.assets_loading "the cooked mount serves an imported asset at the path the asset system loads": RED
+    test_cooked_mount.cpp:59 CHECK(contains(served)); :60 CHECK(size_of(served))
+  integration.assets_loading "an asset imported into the cooked directory loads, and reloads, through the asset system": RED
+    test_cooked_mount.cpp:117 CHECK_FALSE(is_placeholder()) — the load served a placeholder; :40/:118 payload
+  integration.import_pipeline "live: an edited texture source reaches the material instances that sample it": RED
+    test_live_texture.cpp:101 REQUIRE(decode) — the loaded asset is a placeholder, not the imported texture;
+    :186 REQUIRE(reloader.track(...)); :188 REQUIRE(reloader.bind(...))
+
+# Regression: variant-keyed dependencies (found by packaging)
+== MUTATION vd1 (regression, red on the unfixed code) src/core/assets/src/asset_system.cpp
+--- the old code: dependency loads started with a default LoadOptions (variant any):
+            LoadOptions options;
+            options.referrer = slot->id;
+            Expected<u32, Error> child = self.begin_load(dependency, options, true);
+--- result on the old code (integration.assets_loading):
+src/core/assets/tests/test_asset_system.cpp:331: FATAL ERROR: REQUIRE( resident.has_value() ) is NOT correct!
+TEST CASE: a platform variant's dependencies load as that variant
+[doctest] test cases:  1 |  0 passed | 1 failed | 19 skipped
+The packaging cases saw the same defect first: each level loaded, every dependency was a placeholder
+(placeholders_served 0 -> 2), so loads_whole(level) was false.
+
+# Build-time cooking and packaging (asset-import-pipeline)
+== pk1 — the scene closure follows no dependency; in tools/build/src/content_package.cpp
+--- replaced:
+            pending.push_back(dependency);
+--- with:
+            (void)dependency;
+--- result:
+TEST CASE:  packaging per level writes independently mountable packages and trims the orphan
+tools/build/tests/test_package_producer.cpp:325: ERROR: CHECK( level_a.loads_whole(kLevelA) ) is NOT correct!
+tools/build/tests/test_package_producer.cpp:333: ERROR: CHECK( level_b.loads_whole(kLevelB) ) is NOT correct!
+tools/build/tests/test_package_producer.cpp:344: ERROR: CHECK( trimmed.find("package \"level_a\" assets 3 ") != std::string::npos ) is NOT correct!
+tools/build/tests/test_package_producer.cpp:345: ERROR: CHECK( trimmed.find("package \"level_b\" assets 3 ") != std::string::npos ) is NOT correct!
+tools/build/tests/test_package_producer.cpp:346: ERROR: CHECK( trimmed.find("summary packaged 6 excluded 1\n") != std::string::npos ) is NOT correct!
+TEST CASE:  folder and table rules place each asset once and record the packages each needs
+tools/build/tests/test_package_producer.cpp:445: ERROR: CHECK( needed == std::vector<std::string>{"content/props", "content/shared"} ) is NOT correct!
+tools/build/tests/test_package_producer.cpp:446: FATAL ERROR: REQUIRE( folders->excluded.size() == 1 ) is NOT correct!
+tools/build/tests/test_package_producer.cpp:456: FATAL ERROR: REQUIRE( tabled->packages.size() == 2 ) is NOT correct!
+tools/build/tests/test_package_producer.cpp:457: ERROR: CHECK_EQ( tabled->package("level")->assets.size(), usize{2} ) is NOT correct!
+tools/build/tests/test_package_producer.cpp:458: ERROR: CHECK( tabled->package("level")->requires_packages == std::vector<std::string>{"common"} ) is NOT correct!
+tools/build/tests/test_package_producer.cpp:434: FATAL ERROR: test case CRASHED: SIGSEGV - Segmentation violation signal
+[doctest] test cases:   4 |   2 passed |  2 failed | 24 skipped
+
+== pk2 — unreachable assets are not recorded as excluded; in tools/build/src/content_package.cpp
+--- replaced:
+            excluded.push_back({at, ExclusionReason::Unreachable});
+--- with:
+            (void)at;
+--- result:
+TEST CASE:  packaging per level writes independently mountable packages and trims the orphan
+tools/build/tests/test_package_producer.cpp:342: ERROR: CHECK( trimmed.find("excluded " + id_text(kOrphan) + " prefab " "\"content/unused/orphan.cyprefab\" unreachable\n") != std::string::npos ) is NOT correct!
+tools/build/tests/test_package_producer.cpp:346: ERROR: CHECK( trimmed.find("summary packaged 6 excluded 1\n") != std::string::npos ) is NOT correct!
+TEST CASE:  folder and table rules place each asset once and record the packages each needs
+tools/build/tests/test_package_producer.cpp:446: FATAL ERROR: REQUIRE( folders->excluded.size() == 1 ) is NOT correct!
+tools/build/tests/test_package_producer.cpp:434: FATAL ERROR: test case CRASHED: SIGSEGV - Segmentation violation signal
+[doctest] test cases:   4 |   2 passed | 2 failed | 24 skipped
+
+== pk3 — every package is written with every cooked asset, ignoring the plan; in tools/build/src/package_producer.cpp
+--- replaced:
+    for (const usize index : package.assets) {
+--- with:
+    std::vector<usize> all(assets.size()); for (usize i = 0; i < all.size(); ++i) { all[i] = i; }
+    for (const usize index : all) {
+--- result:
+TEST CASE:  packaging per level writes independently mountable packages and trims the orphan
+tools/build/tests/test_package_producer.cpp:327: ERROR: CHECK_FALSE( level_a.loads_whole(kLevelB) ) is NOT correct!
+tools/build/tests/test_package_producer.cpp:328: ERROR: CHECK_FALSE( level_a.loads_whole(kOrphan) ) is NOT correct!
+tools/build/tests/test_package_producer.cpp:335: ERROR: CHECK_FALSE( level_b.loads_whole(kCrate) ) is NOT correct!
+tools/build/tests/test_package_producer.cpp:336: ERROR: CHECK_FALSE( level_b.loads_whole(kOrphan) ) is NOT correct!
+TEST CASE:  an edit to one level's content re-packages that level alone, and the patch carries one package
+tools/build/tests/test_package_producer.cpp:379: ERROR: CHECK( project.output(first, "package:levels", "packages/level_a.cypak") == project.output(edited, "package:levels", "packages/level_a.cypak") ) is NOT correct!
+tools/build/tests/test_package_producer.cpp:400: ERROR: CHECK_FALSE( carries_level_a ) is NOT correct!
+tools/build/tests/test_package_producer.cpp:407: ERROR: CHECK( project.output(edited, "package:levels", "packages/level_a.cypak") == project.output(orphan, "package:levels", "packages/level_a.cypak") ) is NOT correct!
+tools/build/tests/test_package_producer.cpp:409: ERROR: CHECK( project.output(edited, "package:levels", "packages/level_b.cypak") == project.output(orphan, "package:levels", "packages/level_b.cypak") ) is NOT correct!
+[doctest] test cases:   5 |   3 passed | 2 failed | 23 skipped
+
+== pk4 — PipelineManifest::merge keeps the first count instead of summing; in src/backends/shader/src/pipeline.cpp
+--- replaced:
+            entries_[index].uses += entry.uses;
+--- with:
+            (void)entry;
+--- result:
+TEST CASE:  two collected manifests merge into one, summing the uses of the states they share
+src/backends/shader/tests/test_pipeline.cpp:239: ERROR: CHECK( first.entry_at(0)->key == shared ) is NOT correct!
+src/backends/shader/tests/test_pipeline.cpp:240: ERROR: CHECK_EQ( first.entry_at(0)->uses, 5U ) is NOT correct!
+src/backends/shader/tests/test_pipeline.cpp:241: ERROR: CHECK( first.entry_at(1)->key == only ) is NOT correct!
+src/backends/shader/tests/test_pipeline.cpp:242: ERROR: CHECK_EQ( first.entry_at(1)->uses, 4U ) is NOT correct!
+[doctest] test cases:  2 |  1 passed | 1 failed | 47 skipped
+

@@ -49,13 +49,14 @@ function(cy_build_declare_tests)
     # where the importer and the cook join the graph. Integration for the same reason
     # `build_service` is — it writes a project, imports a glTF and rebuilds it. M11.e adds the
     # lightmap bake as a node over an import node's bundle; issue #28 adds the navmesh producer over a
-    # saved navigation bake.
+    # saved navigation bake; the `package` producer (M11.e) packages a cook per level and trims it.
     cy_add_test(
         NAME build_content
         KIND integration
         SOURCES "${tests_dir}/test_build_content.cpp" "${tests_dir}/test_build_lightmap.cpp"
-                "${tests_dir}/test_navmesh_producer.cpp"
-        DEPENDENCIES cy::build-graph cy::build-content cy::rendering-lightmap-bake cy::navigation)
+                "${tests_dir}/test_navmesh_producer.cpp" "${tests_dir}/test_package_producer.cpp"
+        DEPENDENCIES cy::build-graph cy::build-content cy::rendering-lightmap-bake cy::navigation
+                     cy::shader cy::core-jobs)
     # The lightmap cases read a description through the producer's own parser and bake it outside
     # the graph, as `cy_build lightmap` does: `lightmap_producer.h` is private to src/.
     target_include_directories(cy_test_integration_build_content PRIVATE "${tests_dir}/../src")
