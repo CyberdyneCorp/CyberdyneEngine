@@ -18,7 +18,6 @@
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
-#include <iterator>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -67,9 +66,24 @@ node 1 - "test" "Foreground box"
 
 // The generated Inspector test verifies these bytes after saving and reopening the world.
 std::string reopened_world() {
-    std::ifstream input(CY_TEST_PROJECT
-                        "/samples/05b-editor-window/runtime/tests/data/cloud_volume.cyworld");
-    return {std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>()};
+    constexpr auto path =
+        CY_TEST_PROJECT "/samples/05b-editor-window/runtime/tests/data/cloud_volume.cyworld";
+    std::ifstream input(path, std::ios::binary | std::ios::ate);
+    if (!input.is_open()) {
+        CY_CHECK_MESSAGE(false, "Cannot open cloud_volume.cyworld");
+        return {};
+    }
+    const std::streamoff size = input.tellg();
+    if (size <= 0) {
+        CY_CHECK_MESSAGE(false, "Empty or unreadable fixture: cloud_volume.cyworld");
+        return {};
+    }
+    std::string bytes(static_cast<std::size_t>(size), '\0');
+    if (!input.seekg(0).read(bytes.data(), size)) {
+        CY_CHECK_MESSAGE(false, "Incomplete read of cloud_volume.cyworld");
+        return {};
+    }
+    return bytes;
 }
 
 void count_errors(rhi::ValidationSeverity severity, const char* message, void* user) noexcept {
@@ -79,6 +93,16 @@ void count_errors(rhi::ValidationSeverity severity, const char* message, void* u
     }
 }
 }  // namespace
+
+CY_TEST_CASE("the saved cloud fixture reopens without a graphics device") {
+    ser::World world(system_allocator(MemoryDomain::Gpu));
+    const auto source = reopened_world();
+    if (source.empty()) {
+        return;
+    }
+    CY_REQUIRE(ser::read_world(source, "cloud_volume.cyworld", world).has_value());
+    CY_CHECK_EQ(world.nodes().size(), 1U);
+}
 
 CY_TEST_CASE("the authored editor viewport renders volumetric cloud settings from the world") {
     auto& alloc = system_allocator(MemoryDomain::Gpu);
@@ -125,6 +149,9 @@ CY_TEST_CASE("the authored editor viewport renders volumetric cloud settings fro
             for (const auto* const setting : {"clear", "overcast", "reopened"}) {
                 const bool reopened = std::string_view(setting) == "reopened";
                 const auto source = reopened ? reopened_world() : world_file(setting, true);
+                if (reopened && source.empty()) {
+                    break;
+                }
                 ser::World world(alloc);
                 const auto loaded = ser::read_world(source, "clouds.cyworld", world);
                 CY_REQUIRE(loaded.has_value());
