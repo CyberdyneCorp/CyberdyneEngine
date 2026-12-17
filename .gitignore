@@ -86,3 +86,7 @@ perf.data.old
 /cross-leg-digests/
 /ledger-shards/
 /tidy-cache/
+
+# Scratch directories the import tests create beside the working directory (removed on success;
+# a test that aborts leaves its directory behind).
+/cy_import_*_[0-9]*/
