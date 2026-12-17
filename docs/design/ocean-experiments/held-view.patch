@@ -277,7 +277,7 @@ index bf79141c..c3a805dc 100644
      write_mark(context, state->timer, state->mark_after);
  }
 
-@@ -2173,7 +2196,7 @@ Status Stage::declare_water(const World& world, cy::rendering::RenderGraph& grap
+@@ -2173,7 +2196,7 @@ Status Stage::declare_water(const World& world, cy::rendering::RenderGraph& graph
      if (Status uploaded = device_->water.upload(device, *params); !uploaded) {
          return uploaded;
      }
@@ -286,7 +286,7 @@ index bf79141c..c3a805dc 100644
 
      // THE REFRACTION: the terrain alone, from the frame's own camera.
      out.refraction.runs[0] = out.refraction.runs[1];
-@@ -2204,6 +2227,9 @@ Status Stage::declare_water(const World& world, cy::rendering::RenderGraph& grap
+@@ -2204,6 +2227,9 @@ Status Stage::declare_water(const World& world, cy::rendering::RenderGraph& graph
      } passes[2] = {{"world water refraction", &out.refraction},
                     {"world water reflection", &out.reflection}};
      for (const auto& pass : passes) {
@@ -296,7 +296,7 @@ index bf79141c..c3a805dc 100644
          auto builder = graph.add_pass(pass.name, QueueKind::Graphics);
          for (const ResourceId input : vertex_inputs) {
              builder.read(input, Access::VertexAttributeRead);
-@@ -2216,6 +2242,11 @@ Status Stage::declare_water(const World& world, cy::rendering::RenderGraph& grap
+@@ -2216,6 +2242,11 @@ Status Stage::declare_water(const World& world, cy::rendering::RenderGraph& graph
              .write(pass.state->depth, Access::DepthStencilAttachmentWrite)
              .record(&record_draw, pass.state);
      }

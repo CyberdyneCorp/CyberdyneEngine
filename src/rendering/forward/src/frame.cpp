@@ -764,7 +764,8 @@ void ForwardFrame::declare_shading(RenderGraph& graph, BuildState& state) noexce
     }
     if (state.description->water_stage.declare != nullptr) {
         if (state.multisampled) {
-            status_ = fail(ErrorCode::Unsupported, "water requires single-sample scene attachments");
+            status_ =
+                fail(ErrorCode::Unsupported, "water requires single-sample scene attachments");
             return;
         }
         declare_produced_stage(graph, state, state.description->water_stage, FramePassKind::Water,

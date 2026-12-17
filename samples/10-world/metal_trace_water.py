@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
 """Report per-encoder GPU active time from an exported Metal System Trace table."""
 
 import argparse

@@ -6,6 +6,7 @@
 
 namespace cy::water {
 
+/// Choose a continuous craft wake or spaced rings for a walking foot.
 enum class ContactFoamKind { Craft, Foot };
 
 /// One tracker per bow/stern or foot contact point. The caller supplies its ordinary water query;
