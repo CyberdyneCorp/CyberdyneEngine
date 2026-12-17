@@ -5927,8 +5927,9 @@ note = "Several patterns are structurally excluded (trivially copyable effect re
 [[coverage]]
 row = "gameplay-framework"
 requirement = "Gameplay concepts are data and services"
-evidence = "exempt:m11e"
-note = "src/gameplay/ ships no entity base class: rules are RulesAsset pieces, services are type-tagged pointers in ServiceRegistry, and roles live in ownership, control and tag tables. No case asserts the requirement's scenarios: nothing builds a character from movement, body, animation, health and control components and queries every controllable character with no type test, and no check refuses an engine Character or Pawn type. Re-enter with a gameplay_core case that composes such a character from components, finds it through a component query alone, and a static check that fails when any engine type in src/gameplay/ declares a virtual tick or is meant to be derived from."
+evidence = "test:unit.gameplay_core"
+case = "gameplay: a character is a composition, and every controllable one is a query"
+note = "Three characters are entities carrying movement, body, animation, health and control components, beside an uncontrolled one, a vehicle and a structure; the query over the five components finds exactly the three with no type test available to make, and removing a component changes the composition, not a type. The engine half is unit.gameplay_no_hierarchy (src/gameplay/tools/check_no_hierarchy.py, run with its selftest under the command-stream gate's `just test-unit -R gameplay`): no header under src/gameplay/ declares an Actor, Pawn, Character, GameObject or GameEntity type, a virtual per-object tick, or a polymorphic non-final class other than the two declared host seams (PlayDriver, LiveEditHost), and an exemption whose class is gone fails. Proven red by a header gaining such a type (openspec/changes/close-gameplay-framework-one-zero/evidence/falsification.txt, G10)."
 
 [[coverage]]
 row = "gameplay-framework"
@@ -5968,8 +5969,9 @@ note = "A server-authority, everyone-visible, save-game fragment answers replica
 [[coverage]]
 row = "gameplay-framework"
 requirement = "Participants, players, and local players"
-evidence = "exempt:m11e"
-note = "unit.gameplay_core's 'gameplay: a remote participant needs no local resource' shows that a remote participant structurally cannot hold a local-player index, and 'gameplay: participants survive a world change' keeps identity across worlds. The local player is only an index, though: no viewport, input user or audio listener is attached to it, so the split-screen scenario has nothing to observe. Respawn with the score kept is not exercised either. Re-enter with a case that creates two local players in one process, requires each to own a distinct viewport, input user and listener, and destroys and respawns one avatar with participant identity and player fragments unchanged."
+evidence = "test:unit.gameplay_core"
+case = "gameplay: two local players each own a viewport, an input user and a listener"
+note = "Two local humans in one process get the two halves of a 1920x1080 split screen, distinct input users and distinct listeners through LocalPlayers (cy/gameplay/local_players.h); a third asking for either's input user, listener or overlapping screen area is refused, and a remote participant is refused all three structurally. The resources are indices the input server, mixer and camera take, so the module stays headless. 'gameplay: a destroyed and respawned avatar leaves identity and player state alone' covers the second scenario: the avatar is despawned as a death and a new entity bound to the same control source, and the participant record, its local-player index and its SaveGame score fragment are unchanged. 'gameplay: a remote participant needs no local resource' and 'gameplay: participants survive a world change' keep their halves."
 
 [[coverage]]
 row = "gameplay-framework"
@@ -6078,14 +6080,16 @@ note = "A victory feature activates base strategy, economy and fog of war in dep
 [[coverage]]
 row = "gameplay-framework"
 requirement = "Gameplay lifecycle and death"
-evidence = "exempt:m11e"
-note = "No gameplay despawn reason exists: src/gameplay/ has no despawn-reason type, and nothing separates gameplay death from entity destruction or tags a removal as streamed out versus destroyed. Structural changes already defer to flush points (ecs-core, gate structural-deferral), which is the one clause the tree holds. Re-enter with a DespawnReason extensible by gameplay tag and a case that unloads a cell and requires its entities to leave with reason streaming while death-triggered logic does not run, plus a defeated vehicle that remains as a wreck entity."
+evidence = "test:unit.gameplay_core"
+case = "gameplay: a defeated vehicle remains as a wreck, and its death runs once"
+note = "Lifecycle (cy/gameplay/lifecycle.h): defeat() queues gameplay death; at flush() the death observer runs once and the declared marker is added, and the tank stays alive as a wreck a query over the marker finds. 'gameplay: a despawn reason is one of six causes, refined by a gameplay tag' covers the structured reason (Destroyed, StreamedOut, SessionEnded, Replaced, Scripted, Editor, each refinable by a TagId matched hierarchically) and that only Destroyed is a death. integration.gameplay_world's 'gameplay_world: a cell that unloads despawns its entities as streaming, nobody dies' covers 'Streaming is not death' on a real cooked cell published and withdrawn through world::CellActivation by unload_cell(): three departures with reason StreamedOut and no death, while a unit gameplay destroys is one. Removal and defeat are queued and applied at flush(), the defined point. Mutations G1-G4 in openspec/changes/close-gameplay-framework-one-zero/evidence/falsification.txt."
 
 [[coverage]]
 row = "gameplay-framework"
 requirement = "Gameplay references"
-evidence = "exempt:m11e"
-note = "Persistent identity exists in world/ (PersistentId, PersistentReference with Soft/LoadOnDemand/RequireLoaded policies) and save/ keys on it, but no gameplay reference type resolves to resolved, not resident, destroyed or unknown without blocking. Re-enter with a gameplay reference resolver and a case where an objective's target region unloads (resolves not-resident), is destroyed (resolves destroyed), and after a save and reload resolves to the same object."
+evidence = "test:integration.gameplay_world"
+case = "gameplay_world: a reference is not resident, destroyed, and the same after a save"
+note = "GameplayReference holds only a world::PersistentId (static_assert on its size) and ReferenceResolver answers from the cooked-cell catalogue, the published CellActivations (persistent_ids() beside entities()) and the persistence overlay, without blocking: an objective's tower resolves while its region is published, is not resident once the region unloads and resolves again when it returns; the gate is destroyed once the overlay records its removal; an identity nothing catalogues is unknown. The overlay then goes through a committed SaveArchive generation into a fresh world, and the tower resolves to the object carrying the same data while the gate stays destroyed and is never republished. Mutations G5-G7 in openspec/changes/close-gameplay-framework-one-zero/evidence/falsification.txt."
 
 [[coverage]]
 row = "gameplay-framework"
@@ -6142,8 +6146,8 @@ note = "inspect_entity reports owner, authority, team, affiliations, capabilitie
 [[coverage]]
 row = "gameplay-framework"
 requirement = "Scope and extension"
-evidence = "exempt:m11e"
-note = "Abilities are a separate target, cy_gameplay_abilities, which cy::gameplay does not link (src/gameplay/CMakeLists.txt), and visual-scripting lowers graphs. No check proves that a project which does not enable abilities carries none of their code or data, and no check flags a proposal that would make commands or validation non-compilable. Re-enter with a build check that links a gameplay-only executable and asserts no cy::gameplay::abilities symbol is in it, alongside the visual-scripting case that a gameplay graph compiles to a system with no per-entity interpreter."
+evidence = "gate:command-stream"
+note = "The gate runs `just test-unit -R gameplay`, which holds unit.gameplay_without_abilities: src/gameplay/tools/check_no_abilities.py reads the symbols of cy_gameplay_only_probe (gameplay alone) and of the same program with cy::gameplay-abilities linked, and requires none in cy::gameplay::abilities in the first and some in the second, the control that proves the reader can see one (nm on ELF and Mach-O, the MSVC linker map on Windows). Proven red by linking abilities into the gameplay-only probe (falsification.txt G11). The seam: unit.gameplay_core's 'gameplay: under CrossPlatform an undescribed payload is refused' flags a command whose payload is not described data. Graphs: integration.game_backend_graph's 'graph behaviours: one compiled program serves a hundred units, each with its state' runs one compiled program from one update system over a hundred units with no interpreter per entity; that system walks GraphBehaviours' dense instance array, and lowering a graph to a chunk-iterating system over archetypes is visual-scripting's 'Graphs are an authoring language', deferred to m14."
 
 [[coverage]]
 row = "gameplay-framework"

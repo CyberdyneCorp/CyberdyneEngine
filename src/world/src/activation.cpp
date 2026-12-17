@@ -154,6 +154,7 @@ CellActivation::CellActivation(Allocator& allocator, const CookedCell& cell) noe
       id_(cell.id),
       staged_(allocator),
       published_(allocator),
+      published_ids_(allocator),
       column_pointers_(allocator) {}
 
 CellActivation::~CellActivation() = default;
@@ -407,11 +408,18 @@ Status CellActivation::destroy_block(ecs::World& world, StagedBlock& block) noex
 
 Status CellActivation::reindex() noexcept {
     published_.clear();
+    published_ids_.clear();
     for (const StagedBlock& block : staged_.span()) {
         if (!block.live) {
             continue;
         }
         if (Status appended = published_.append(block.entities.span()); !appended) {
+            return appended;
+        }
+        // A block's ids are compacted with its rows when the overlay removes one, so the two stay
+        // parallel; `persistent_ids()` relies on that.
+        if (Status appended = published_ids_.append(block.ids.span().first(block.entities.size()));
+            !appended) {
             return appended;
         }
     }
@@ -476,6 +484,7 @@ Status CellActivation::withdraw(ecs::World& world) noexcept {
         }
     }
     published_.clear();
+    published_ids_.clear();
     // Back to Ready, not Idle: the staged data is intact, so republishing the cell — because a
     // layer switched, or because the player turned round — costs one instantiate and no decoding.
     phase_ = StagingPhase::Ready;
@@ -516,6 +525,7 @@ void CellActivation::release() noexcept {
     // destructible after the world it published into has gone.
     staged_.clear();
     published_.clear();
+    published_ids_.clear();
     column_pointers_.clear();
     staged_bytes_ = 0;
     decoded_ = 0;

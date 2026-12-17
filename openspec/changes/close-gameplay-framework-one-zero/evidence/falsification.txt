@@ -1,0 +1,70 @@
+# Mutations applied to the shipped sources, each rebuilt, run on the case it targets, and restored;
+# the tree was clean after every one. Driver: apply -> cmake --build build/dev --target <suite> -j4
+# -> run the suite binary with -tc=<case> (or the CTest/check named) -> restore.
+# Host: Linux Mint 22.1, GCC 13, Development build.
+#
+# Every mutation below turned its case RED.
+
+== G1: a cell's unload reports its entities as Destroyed rather than StreamedOut
+   src/gameplay/src/lifecycle.cpp
+   run: ./build/dev/cy_test_integration_gameplay_world -tc='gameplay_world: a cell that unloads*'
+   RED exit=1 src/gameplay/tests/test_framework_world.cpp:155: ERROR: CHECK_EQ( seen.streamed, 3U ) is NOT correct!
+
+== G2: every removal runs death logic, whatever its cause
+   src/gameplay/src/lifecycle.cpp
+   run: ./build/dev/cy_test_unit_gameplay_core -tc='gameplay: a despawn reason is one of six causes*'
+   RED exit=1 src/gameplay/tests/test_framework_structure.cpp:315: ERROR: CHECK_EQ( log.deaths, 0U ) is NOT correct!
+
+== G3: defeat destroys the entity
+   src/gameplay/src/lifecycle.cpp
+   run: ./build/dev/cy_test_unit_gameplay_core -tc='gameplay: a defeated vehicle remains*'
+   RED exit=1 src/gameplay/tests/test_framework_structure.cpp:274: ERROR: CHECK( world.is_alive(tank) ) is NOT correct!
+
+== G4: a second defeat is accepted, so death logic can run twice
+   src/gameplay/src/lifecycle.cpp
+   run: ./build/dev/cy_test_unit_gameplay_core -tc='gameplay: a defeated vehicle remains*'
+   RED exit=1 src/gameplay/tests/test_framework_structure.cpp:285: ERROR: CHECK_FALSE( lifecycle.defeat(tank, 13).has_value() ) is NOT correct!
+
+== G5: the resolver ignores the overlay's removals
+   src/gameplay/src/references.cpp
+   run: ./build/dev/cy_test_integration_gameplay_world -tc='gameplay_world: a reference is*'
+   RED exit=1 src/gameplay/tests/test_framework_world.cpp:221: ERROR: CHECK( resolver.resolve(gate, world).state == ReferenceState::Destroyed ) is NOT correct!
+
+== G6: an uncatalogued identity answers NotResident rather than Unknown
+   src/gameplay/src/references.cpp
+   run: ./build/dev/cy_test_integration_gameplay_world -tc='gameplay_world: a reference is*'
+   RED exit=1 src/gameplay/tests/test_framework_world.cpp:189: ERROR: CHECK( resolver.resolve(cut, world).state == ReferenceState::Unknown ) is NOT correct!
+
+== G7: a published cell's persistent ids are not recorded
+   src/world/src/activation.cpp
+   run: ./build/dev/cy_test_integration_gameplay_world -tc='gameplay_world: a reference is*'
+   RED exit=139 src/gameplay/tests/test_framework_world.cpp:196: FATAL ERROR: REQUIRE( resolved.state == ReferenceState::Resolved ) is NOT correct!
+
+== G8: two local players may share an input user
+   src/gameplay/src/local_players.cpp
+   run: ./build/dev/cy_test_unit_gameplay_core -tc='gameplay: two local players*'
+   RED exit=1 src/gameplay/tests/test_framework_structure.cpp:191: ERROR: CHECK_FALSE( players.add(session, third, ViewportRect{0, 1080, 960, 1}, 1, 2).has_value() ) is NOT correct!
+
+== G9: a remote participant is given local resources
+   src/gameplay/src/local_players.cpp
+   run: ./build/dev/cy_test_unit_gameplay_core -tc='gameplay: two local players*'
+   RED exit=1 src/gameplay/tests/test_framework_structure.cpp:195: ERROR: CHECK_FALSE( players.add(session, remote, ViewportRect{0, 1080, 960, 1}, 3, 3).has_value() ) is NOT correct!
+
+
+== G11: the gameplay-only probe links the ability module
+   src/gameplay/tests/CMakeLists.txt
+   run: ctest --test-dir build/dev -R unit.gameplay_without_abilities --output-on-failure
+   RED exit=8 build/dev/src/gameplay/tests/cy_gameplay_only_probe links ability code it never asked for (80 symbol(s)):
+
+== G10: a gameplay header offers a polymorphic base with a virtual tick
+   src/gameplay/include/cy/gameplay/lifecycle.h
+   run: python3 src/gameplay/tools/check_no_hierarchy.py
+   RED exit=1 2 finding(s): src/gameplay/ offers a game-object hierarchy
+
+# REGRESSION, found by CI's `profiles release` leg: in a Shipping (LTO, -O3) build the control
+# probe's `registry.find(42)` on an empty registry was inlined and folded, so the control carried
+# no ability symbol and unit.gameplay_without_abilities refused to judge ("the control ... shows no
+# ability symbol"). Fixed by calling the lookup through a volatile member-function pointer.
+# Before (build/release, Shipping): check_no_abilities: the control .../cy_gameplay_abilities_probe
+#   shows no ability symbol, so this reader cannot see one; the gameplay-only answer would mean nothing
+# After  (build/release, Shipping): gameplay alone: 0 ability symbols; with abilities: 1
