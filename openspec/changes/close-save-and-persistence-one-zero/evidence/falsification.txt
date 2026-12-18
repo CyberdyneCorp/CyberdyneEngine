@@ -1,0 +1,52 @@
+Mutation proofs for close-save-and-persistence-one-zero.
+
+Each line is one mutation applied to the tree (all else as committed). The named target was rebuilt
+and the named case run alone. RED means the case failed. Every mutation was reverted before the next.
+Run on Linux, dev profile, 2026-12-18.
+
+Consistent snapshots and background writing (integration.save_service)
+  M1  snapshot.cpp refresh_regions: the version-equality reuse branch disabled (every region copied)
+      case "a capture copies only the regions whose version moved since the last save"        RED (5 failed)
+  M2  overlay.cpp clear_dirty_committed: version comparison dropped (every dirty region cleared)
+      case "a change made while a save is written stays dirty after that save commits"         RED (4 failed)
+
+Journal defects (integration.save_archive): the old code, restored by mutation
+  M3  archive.cpp append_journal: fragment scopes not appended (the code before this change)
+      case "a journal append carries a changed scope fragment"                                 RED (3 failed)
+  M4  container.cpp apply_chunk_header: a journal entry's simulation point not applied (the old code)
+      case "a save with a journal loads at the tick of its last append"                        RED (2 failed)
+
+Plugin-owned state (unit.save, integration.save_archive)
+  M5  container.cpp write_owned_record: the record-owner record never written
+      case "a record of a plugin's type names its plugin, and a save with none keeps format 1"  RED (2 failed)
+      case "an optional plugin's state survives the plugin being disabled and re-enabled"      RED (2 failed)
+  M6  container.cpp check_plugins: preserve_absent_optional_plugins ignored
+      case "an optional plugin's state survives the plugin being disabled and re-enabled"      RED (6 failed)
+  M6b container.cpp check_plugins: a REQUIRED absent plugin preserved under the policy as well
+      case "a required plugin is refused even when the policy preserves optional ones"         RED (5 failed)
+  M7  archive.cpp build_manifest: the plugin inventory not derived from the attributions
+      case "an optional plugin's state survives the plugin being disabled and re-enabled"      RED (aborts on the inventory)
+
+The load pipeline (integration.world_save_load)
+  M8  load_pipeline.cpp load_world_index: the world overlay not filled from the save
+      case "a save loads into a large world by streaming, with deltas applied on activation"   RED (7 failed)
+  M9  load_pipeline.cpp begin_streaming: every region the save holds requested active (the sample's old approach)
+      case "a save loads into a large world by streaming, with deltas applied on activation"   RED (2 failed)
+  M10 load_pipeline.cpp begin: the world index loaded before the session is constructed
+      case "a save loads into a large world by streaming, with deltas applied on activation"   RED (9 failed)
+  M11 archive.cpp load_generation and container.cpp apply_record: LoadPolicy::scopes ignored at both layers
+      case "a save loads into a large world by streaming, with deltas applied on activation"   RED (1 failed)
+      (each layer alone is GREEN, because the other still filters: the chunk read and the decode
+      both honour the mask, and only removing both lets world chunks reach the session stage)
+
+Persistent identity (integration.gameplay_world)
+  M12 load_pipeline.cpp kSessionScopes: the campaign scope not loaded (the quest never comes back)
+      case "gameplay_world: a saved quest's reference into an unloaded region resolves on load" RED (1 failed)
+  M13 load_pipeline.cpp begin_streaming: every saved region activated on load (target never unloaded)
+      case "gameplay_world: a saved quest's reference into an unloaded region resolves on load" RED (3 failed)
+
+Save performance and testing (integration.save_fixture)
+  M14 archive.cpp append_journal: every region appended, not the dirty ones
+      case "a committed save from an older build loads, migrates, and plays for 600 ticks"     RED (122 failed)
+  M15 container.cpp apply_payload: records not carried through the migration chain
+      case "a committed save from an older build loads, migrates, and plays for 600 ticks"     RED (6 failed)

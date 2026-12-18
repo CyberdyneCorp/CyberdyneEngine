@@ -15,6 +15,9 @@
 #                       and the persistence overlay. Every case is tens of cells at most.
 #   world_persistence   the translation between the world's overlay and a save's, round-tripped
 #                       through a committed generation in an in-memory store.
+#   world_save_load     the load pipeline: a committed save loaded into a 4096-cell streaming world by
+#                       `world::SaveLoader`, the initial cells streamed with deltas applied during
+#                       activation and the far cells left alone. Sixteen thousand cooked rows.
 #   world_activation    publishes into a real `cy::ecs::World`: staged preparation across frames,
 #                       atomic publication, layer switching over twenty thousand rows, the overlay
 #                       applied during activation, and TEARDOWN MID-PREPARATION. Thousands of
@@ -82,6 +85,12 @@ function(cy_world_declare_tests)
         KIND integration
         SOURCES "${cy_world_tests_dir}/test_streaming.cpp"
         DEPENDENCIES cy::world cy::ecs cy::core-reflect)
+
+    cy_add_test(
+        NAME world_save_load
+        KIND integration
+        SOURCES "${cy_world_tests_dir}/test_save_load.cpp"
+        DEPENDENCIES cy::world-persistence cy::world cy::save cy::ecs cy::core-reflect)
 
     cy_add_test(
         NAME world_traversal

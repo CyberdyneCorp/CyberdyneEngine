@@ -197,6 +197,13 @@ public:
     /// The entities a published cell has in the ECS world. Empty for a cell that is not published.
     [[nodiscard]] Span<const ecs::Entity> entities_of(CellId cell) const noexcept;
 
+    /// A cell's activation and its cooked source, for a consumer that resolves through them — a
+    /// gameplay reference resolver catalogues the cooked cell and tracks the activation. Null for a
+    /// cell this world does not hold. The pointers stay valid until the next `add_cell()`, which
+    /// may move every cell.
+    [[nodiscard]] const CellActivation* activation_of(CellId cell) const noexcept;
+    [[nodiscard]] const CookedCell* cooked_of(CellId cell) const noexcept;
+
     /// Compute the hard dependency closure of every cell and report the ones over `limit`. Cook-
     /// time work, exposed at runtime because the editor runs the same validation.
     [[nodiscard]] Status dependency_report(u32 cell_limit, Array<DependencyReport>& out) noexcept;

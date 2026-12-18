@@ -13,6 +13,7 @@ cy_add_module(
     ALIAS cy::world-persistence
     TYPE STATIC
     SOURCES
+        src/load_pipeline.cpp
         src/save_translation.cpp
     PUBLIC_INCLUDE_DIRS "${CMAKE_CURRENT_SOURCE_DIR}/include"
     PUBLIC_DEPENDENCIES cy::world cy::ecs cy::save cy::core-reflect cy::core-serialize)

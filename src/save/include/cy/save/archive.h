@@ -123,10 +123,11 @@ public:
     [[nodiscard]] Expected<u32, Error> commit(const Overlay& overlay,
                                               const SaveIdentity& identity) noexcept;
 
-    /// Append the overlay's DIRTY regions to the active generation's journal.
+    /// Append the overlay's DIRTY regions, and each scope holding a dirty fragment, to the active
+    /// generation's journal.
     ///
-    /// Cheap and frequent: one atomic object per dirty region, no manifest, no switch. A kill
-    /// during one loses at most the entries not yet written, and never the base.
+    /// Cheap and frequent: one atomic object per dirty region or scope, no manifest, no switch. A
+    /// kill during one loses at most the entries not yet written, and never the base.
     [[nodiscard]] Status append_journal(const Overlay& overlay) noexcept;
 
     /// Fold the active generation and its journal into a new generation, then drop that journal.
@@ -179,9 +180,14 @@ private:
                                                              const char* refusal,
                                                              LoadReport& report) noexcept;
     [[nodiscard]] Status verify_chunk(const ChunkRef& chunk, LoadReport& report) noexcept;
+    /// Read, verify, open and decode one chunk of a manifest into `out`.
+    [[nodiscard]] Status load_chunk(const ChunkRef& chunk, const LoadPolicy& policy,
+                                    Array<u8>& bytes, Overlay& out, LoadReport& report) noexcept;
     [[nodiscard]] Status write_manifest(const Manifest& manifest,
                                         assets::ContentHash& hash) noexcept;
     [[nodiscard]] Status write_pointer(u32 generation, const assets::ContentHash& hash) noexcept;
+    [[nodiscard]] Status append_journal_fragments(const Overlay& overlay, u32 scopes,
+                                                  u32 generation, u32 sequence) noexcept;
     [[nodiscard]] Status replay_journal(u32 generation, const LoadPolicy& policy, Overlay& out,
                                         LoadReport& report) noexcept;
     void notify(WritePhase phase) noexcept;
