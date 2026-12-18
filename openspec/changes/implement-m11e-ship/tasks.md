@@ -506,6 +506,11 @@ what makes 6.1 mandatory rather than advisory.
       **SWEPT, change `sweep-shader-system`**: `shader-system`'s ten `test:` mappings are each killed
       by a mutation in `evidence/falsification.txt`; the gate and the three M11.c exemptions stand.
       The row stays **Working**
+      **SWEPT, change `sweep-editor-authoring`**: `editor-documents-and-transactions`,
+      `editor-rust-application` and `project-and-plugins` move to **Complete** with no exemption. The
+      distinct-worlds requirement is answered by `integration.editor_worlds`, the forbidden patterns
+      by an audit with a failing fixture per pattern, and the new by-name component commands by the
+      game-author loop test
       - **Done by PRs #166, #171, #174 and #165** (the sweeps above), **#164** (`ml-inference` deferred
         to M13) and **`implement-m14-breadth`** (`build-and-packaging` deferred in part to M14)
 - [ ] 6.3 **A second demotion of one row is a finding about the plan, not about the schedule.** M10's

@@ -17,8 +17,8 @@ use cy_editor_core::observe::Revision;
 use cy_editor_core::problem::{Problem, Result};
 use cy_editor_documents::Document;
 use cy_editor_documents::selection::Selection;
-use cy_editor_protocol::RequestId;
 use cy_editor_protocol::message::Message;
+use cy_editor_protocol::{RequestId, ServiceEventKind};
 use cy_editor_sdk::HostingMode;
 use cy_editor_viewport::picking::{
     DocumentFilter, Granularity, PickIntent, PickRequest, PickResolution, PickResponse,
@@ -678,7 +678,18 @@ impl Editor {
         );
         let outcome = registry.invoke(id, scope, self, arguments);
         self.permitted = previous;
+        // A command is the event that most often changes a project file. Re-checking the snapshot
+        // here, once per action, is what lets the panels read it every frame without going to the
+        // disk. See `crate::project_files`.
+        self.project.files().revalidate();
         outcome
+    }
+
+    /// Re-index the project after a person asked to, or after the editor regained focus and files
+    /// may have changed underneath it: the asset catalogue, and the snapshot panels draw from.
+    pub fn refresh_project_files(&mut self) -> Result<bool> {
+        self.project.files().revalidate();
+        self.asset_catalogue.refresh()
     }
 
     /// Send a viewport pick to the runtime and retain the click intent until its answer arrives.
@@ -1093,6 +1104,7 @@ impl Editor {
     /// because a frame happened.
     pub fn pump(&mut self) {
         let messages = self.runtime.pump(&mut self.notifications);
+        let operations_before = self.operations.revision();
         #[cfg(unix)]
         if self.runtime.reconnect_if_due() {
             self.mirror.runtime_restarted();
@@ -1202,6 +1214,13 @@ impl Editor {
             identities,
         );
         self.operations.retain_running();
+        // The events after which a file may have changed: a runtime request settled (a save, an
+        // author, a bake), a module reloaded, or an operation settled (a build, an import). Frames
+        // with none of them leave the project's files alone.
+        if messages.iter().any(settles_a_request) || self.operations.revision() != operations_before
+        {
+            self.project.files().revalidate();
+        }
     }
 
     fn accept_reload_message(&mut self, message: &Message) {
@@ -1625,6 +1644,18 @@ fn source_control_paths(editor: &Editor) -> Vec<std::path::PathBuf> {
 /// Not a claim that the human is trusted more than an agent — `cy_editor_commands::scope` makes that
 /// argument in full — but the observation that an editor which refused its own menu items would be
 /// refusing itself.
+/// Whether a runtime message ends something that may have written a project file.
+fn settles_a_request(message: &Message) -> bool {
+    match message {
+        Message::ServiceEvent { kind, .. } => matches!(
+            kind,
+            ServiceEventKind::Completed | ServiceEventKind::Failed | ServiceEventKind::Cancelled
+        ),
+        Message::Reloaded { .. } => true,
+        _ => false,
+    }
+}
+
 fn unrestricted() -> (String, Vec<String>) {
     ("interactive".to_string(), vec![String::new()])
 }

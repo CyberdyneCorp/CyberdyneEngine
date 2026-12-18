@@ -51,6 +51,9 @@ pub fn register(registry: &mut Registry) -> Result<()> {
     // an ordinary mesh instance. See `crate::primitives`.
     crate::primitives::register(registry)?;
     crate::scene_actors::register(registry)?;
+    // Any component the world's schema declares, added, removed and set by name. See
+    // `crate::components`.
+    crate::components::register(registry)?;
     // Importing a source asset from inside the editor, and landing it in the world. See
     // `crate::assets`.
     crate::assets::register(registry)?;
@@ -754,7 +757,7 @@ fn vfx_sources(
 }
 
 /// A node identity as this editor prints it, or `None` for an empty string.
-fn parse_node(text: &str) -> Result<Option<NodeId>> {
+pub(crate) fn parse_node(text: &str) -> Result<Option<NodeId>> {
     if text.is_empty() {
         return Ok(None);
     }
@@ -846,6 +849,8 @@ mod tests {
         // The UI layout editor (#29) adds ten undoable document, widget and theme edits and three
         // reads and engine requests in `crate::ui_layout_commands`: read, preview and status.
         let ui_layout = 10 + 3;
+        // Any component by its schema name: add, remove and set a field, in `crate::components`.
+        let components = 3;
         assert_eq!(
             registry.len(),
             earlier
@@ -857,6 +862,7 @@ mod tests {
                 + gi_view_modes
                 + illumination
                 + ui_layout
+                + components
         );
         for metadata in registry.all() {
             metadata.validate().unwrap();

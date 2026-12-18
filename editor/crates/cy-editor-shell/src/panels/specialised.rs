@@ -56,6 +56,8 @@ pub(crate) struct ToolFrame<'a> {
     pub shell: &'a Shell,
     /// The panels' persistent field and gesture state.
     pub inputs: &'a mut Inputs,
+    /// The project's indexed assets, read-only: what an asset-typed property may name.
+    pub assets: &'a cy_editor_services::AssetCatalogueService,
     /// Commands to invoke after the frame. The only way a tool changes a document.
     pub intents: Vec<Intent>,
 }
@@ -132,6 +134,7 @@ pub(super) fn show<T: SpecialisedTool>(panels: &mut Panels<'_>, ui: &mut egui::U
     let mut frame = ToolFrame {
         shell,
         inputs,
+        assets: &panels.editor.asset_catalogue,
         intents: Vec::new(),
     };
     T::body(&mut frame, session, target, ui);

@@ -1,0 +1,10 @@
+[package]
+name = "cy-editor-plugin-terrain"
+version = "0.0.0"
+edition = "2024"
+
+[package.metadata.cy]
+layer = 3
+
+[lib]
+crate-type = ["dylib"]

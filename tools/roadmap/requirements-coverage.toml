@@ -790,8 +790,8 @@ note = "the production Application and registry run deterministic command script
 [[coverage]]
 row = "editor-rust-application"
 requirement = "Forbidden editor application patterns"
-evidence = "exempt:m11e"
-note = "Layering, unsafe, toolkit, graphics-API and headless-containment audits reject the known forbidden dependencies. The specification is a repository-wide prohibition over future crates and includes blocking-I/O and duplicated-state properties no static check fully captures. Re-enter with architecture fixtures for a shell-owned service, view-model authority, UI-thread provider call and ad-hoc engine FFI, each required to fail the permanent editor gate."
+evidence = "rust:cy-editor-app::forbidden_patterns::each_forbidden_pattern_fails_the_editor_gate"
+note = "tests/forbidden_patterns.rs holds one rule per forbidden pattern the specification lists (every_specified_pattern_has_a_rule_and_a_fixture reads the bullets from spec.md), and a fixture workspace per pattern under tests/fixtures/forbidden/ — including a shell-owned service, view-model authority, a UI-thread provider call and ad-hoc engine FFI — each of which this case requires the audit to reject. the_editor_workspace_has_none_of_the_forbidden_patterns runs the same rules over the real workspace in the permanent editor gate; it failed on the previous main with 30 findings (per-frame disk reads in panels, std::fs on the UI thread, a shell-built asset catalogue, a raw-pointer operation identity), all fixed."
 
 # --- editor-ui-ux ---------------------------------------------------------------------------------
 
@@ -1139,8 +1139,15 @@ note = "the compile-time API audit enumerates the document's public mutators and
 [[coverage]]
 row = "editor-documents-and-transactions"
 requirement = "Authoring, preview, and runtime worlds are distinct"
-evidence = "exempt:m11e"
-note = "Documents and play sessions keep authored bytes separate from runtime state, but the engine does not yet expose isolated preview-world lifecycle through the editor bridge. Re-enter with authoring, preview and runtime worlds alive together, mutate each independently, and require distinct identities, schedules and persistence outcomes after preview close and play exit."
+evidence = "test:integration.editor_worlds"
+case = "authoring, preview and runtime worlds live together and stay distinct"
+note = "One process holds the authored world (edited by the editor's transaction bytes through apply_transaction), a VFX preview world owned by a C ABI service session, and the PlaySession runtime world at once. It requires three distinct objects and no authoring-only type in the runtime, independent clocks (stepping the preview moves neither the runtime's tick nor its bodies, ticking play moves neither the preview's time nor its particles), independent mutation (an authoring edit and a preview parameter reach neither other world), and after preview close and play exit the authored bytes are exactly the authoring edit with restored_exactly."
+
+[[coverage]]
+row = "editor-documents-and-transactions"
+requirement = "Components are authored by the schema's names"
+evidence = "rust:cy-editor-services::a_game_author_builds_a_level::a_level_built_by_commands_saves_reopens_byte_for_byte_and_plays"
+note = "Through the command registry alone: scene.add-component attaches ScriptBehaviour to an entity of an empty-template world that did not declare it, scene.set-field sets its class and the Transform translation from text, a deleted entity is undone and deleted again, file.save writes the component, a second editor reopens and writes identical bytes, and the hosted runtime receives exactly the saved world before play.enter. a_component_the_schema_declares_is_added_set_removed_and_each_step_undoes holds zero-valued fields, refusal of a duplicate, of a mis-shaped value and of an unknown type, and an undone removal restoring the values."
 
 [[coverage]]
 row = "editor-documents-and-transactions"

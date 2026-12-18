@@ -1,0 +1,10 @@
+[package]
+name = "cy-editor-shell"
+version = "0.0.0"
+edition = "2024"
+
+[package.metadata.cy]
+layer = 5
+
+[dependencies]
+egui = { workspace = true }

@@ -15,6 +15,7 @@ use cy_editor_interface::specialised::graph::{GraphCanvas, Layout as GraphLayout
 use cy_editor_interface::specialised::material::{
     SURFACE_STAGE, VERTEX_STAGE, canvas_interchange, load_canvas_interchange,
 };
+use cy_editor_services::ProjectService;
 use cy_editor_services::primitives::material_of;
 use cy_editor_services::{
     AssetCatalogueService, Editor, MaterialCatalogueState, MaterialDiagnosticSeverity,
@@ -52,7 +53,6 @@ pub(super) fn show(panels: &mut Panels<'_>, ui: &mut egui::Ui) {
     let geometry = panels
         .editor
         .assigned_material_geometry(panels.inputs.material_open_reference.as_deref());
-    let project_root = panels.editor.project.root().to_path_buf();
     let state = panels.editor.backend.material_catalogue_state();
     let request_state = panels.editor.backend.material_request_state().clone();
     let preview_state = panels.editor.backend.material_preview_state().clone();
@@ -84,7 +84,7 @@ pub(super) fn show(panels: &mut Panels<'_>, ui: &mut egui::Ui) {
         panels.inputs,
         canvas,
         selected_graph.as_deref(),
-        &project_root,
+        &panels.editor.project,
     );
     let available = ui.available_size();
     let mut action = None;
@@ -92,7 +92,7 @@ pub(super) fn show(panels: &mut Panels<'_>, ui: &mut egui::Ui) {
         catalogue: state,
         request: &request_state,
         preview: &preview_state,
-        project_root: &project_root,
+        project: &panels.editor.project,
     };
     ui.horizontal(|ui| {
         ui.allocate_ui_with_layout(
@@ -148,7 +148,7 @@ fn draw_material_canvas(
     intents: &mut Vec<Intent>,
     backend: PaletteBackendState<'_>,
 ) {
-    let saved_reference = saved_canvas_is_current(canvas, inputs, backend.project_root)
+    let saved_reference = saved_canvas_is_current(canvas, inputs, backend.project)
         .then(|| inputs.material_open_reference.clone())
         .flatten();
     let pending = matches!(backend.request, MaterialRequestState::Pending { .. });
@@ -240,13 +240,13 @@ fn selected_graph_control(
     inputs: &mut super::Inputs,
     canvas: &mut GraphCanvas,
     reference: Option<&str>,
-    project_root: &std::path::Path,
+    project: &ProjectService,
 ) {
     let Some(reference) = reference else { return };
     ui.horizontal(|ui| {
         ui.label(format!("Selected material: {reference}"));
         if ui.button("Open graph").clicked() {
-            match open_selected_graph(project_root, reference, canvas) {
+            match open_selected_graph(project, reference, canvas) {
                 Ok(name) => {
                     inputs.material_name = name;
                     inputs.material_open_reference = Some(reference.into());
@@ -352,7 +352,7 @@ fn selected_material_graph(editor: &Editor) -> Option<String> {
 }
 
 fn open_selected_graph(
-    root: &std::path::Path,
+    project: &ProjectService,
     reference: &str,
     canvas: &mut GraphCanvas,
 ) -> std::result::Result<String, String> {
@@ -363,7 +363,9 @@ fn open_selected_graph(
     {
         return Err("material path must stay inside the project".to_owned());
     }
-    let text = std::fs::read_to_string(root.join(source)).map_err(|error| error.to_string())?;
+    let text = project
+        .cached_source(&source.to_string_lossy().replace('\\', "/"))
+        .map_err(|problem| problem.to_string())?;
     load_canvas_interchange(&text, canvas).map_err(|problem| problem.to_string())
 }
 
@@ -471,7 +473,7 @@ fn palette(
         .collect();
     if let Some(name) = node_palette(ui, entries, !pending) {
         let at = palette_slot(canvas.nodes().count());
-        add_palette_node(canvas, inputs, intents, backend.project_root, &name, at);
+        add_palette_node(canvas, inputs, intents, backend.project, &name, at);
     }
 
     ui.with_layout(
@@ -515,7 +517,7 @@ fn material_edit_controls(
     backend: PaletteBackendState<'_>,
     assets: &AssetCatalogueService,
 ) {
-    let saved = saved_canvas_is_current(canvas, inputs, backend.project_root);
+    let saved = saved_canvas_is_current(canvas, inputs, backend.project);
     let pending = matches!(backend.request, MaterialRequestState::Pending { .. });
     let draft = RefCell::new(None);
     let draft_name = inputs.material_name.clone();
@@ -655,11 +657,11 @@ fn add_palette_node(
     canvas: &mut GraphCanvas,
     inputs: &mut super::Inputs,
     intents: &mut Vec<Intent>,
-    project_root: &std::path::Path,
+    project: &ProjectService,
     node_type: &str,
     at: GraphLayout,
 ) {
-    let saved = saved_canvas_is_current(canvas, inputs, project_root);
+    let saved = saved_canvas_is_current(canvas, inputs, project);
     if saved && let Some(reference) = inputs.material_open_reference.as_ref() {
         intents.push(Intent::Invoke(
             "material.node.add".into(),
@@ -761,7 +763,7 @@ fn move_material_node_gesture(
 fn saved_canvas_is_current(
     canvas: &GraphCanvas,
     inputs: &super::Inputs,
-    project_root: &std::path::Path,
+    project: &ProjectService,
 ) -> bool {
     if inputs.material_canvas_state == super::MaterialCanvasState::Draft {
         return false;
@@ -770,13 +772,13 @@ fn saved_canvas_is_current(
         .material_open_reference
         .as_ref()
         .is_some_and(|reference| {
-            if !project_root.join(reference).is_file() {
+            if !project.cached_source_exists(reference) {
                 return false;
             }
-            let path = project_root.join(reference).with_extension("cymatcanvas");
-            canvas_interchange(&inputs.material_name, canvas).is_ok_and(|source| {
-                std::fs::read_to_string(path).ok().as_deref() == Some(source.as_str())
-            })
+            let path = std::path::Path::new(reference).with_extension("cymatcanvas");
+            let saved = project.cached_source(&path.to_string_lossy().replace('\\', "/"));
+            canvas_interchange(&inputs.material_name, canvas)
+                .is_ok_and(|source| saved.is_ok_and(|saved| *saved == *source))
         })
 }
 
@@ -818,7 +820,7 @@ struct PaletteBackendState<'a> {
     catalogue: MaterialCatalogueState,
     request: &'a MaterialRequestState,
     preview: &'a MaterialPreviewState,
-    project_root: &'a std::path::Path,
+    project: &'a ProjectService,
 }
 
 fn material_preview_status(
@@ -1023,11 +1025,12 @@ mod tests {
         std::fs::write(root.join("materials/sway.cygraph"), "cygraph 1\n").unwrap();
         let mut intents = Vec::new();
         let at = GraphLayout { x: 12.0, y: 30.0 };
+        let project = ProjectService::new(&root);
         add_palette_node(
             &mut canvas,
             &mut inputs,
             &mut intents,
-            &root,
+            &project,
             "material.constant",
             at,
         );
@@ -1039,11 +1042,14 @@ mod tests {
         assert_eq!(canvas.nodes().count(), 0);
 
         std::fs::remove_file(root.join("materials/sway.cymatcanvas")).unwrap();
+        // Removed outside the editor: the panel learns of it at the next re-check of the
+        // project's files, which an event triggers and a frame does not.
+        project.files().revalidate();
         add_palette_node(
             &mut canvas,
             &mut inputs,
             &mut intents,
-            &root,
+            &project,
             "material.constant",
             at,
         );

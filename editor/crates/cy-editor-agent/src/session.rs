@@ -930,25 +930,25 @@ impl AgentSession {
             self.identity.session.clone(),
             self.intent.clone(),
         ));
-        let before: Vec<*const cy_editor_core::progress::Operation> = editor
+        let before: Vec<u64> = editor
             .operations
             .all()
             .iter()
-            .map(std::sync::Arc::as_ptr)
+            .map(|operation| operation.id())
             .collect();
         let outcome = editor.invoke(registry, command, &self.scope, arguments);
         editor.acting_as(previous);
 
         // Whatever this invocation started is this connection's until it settles. Compared by
-        // pointer rather than by label, because two builds of the same module have the same label
-        // and are different operations.
+        // the operation's stable identity rather than by label, because two builds of the same
+        // module have the same label and are different operations — and not by address, which an
+        // allocator hands to the next operation the moment a settled one is dropped.
         let started: Vec<_> = editor
             .operations
             .all()
             .iter()
             .filter(|operation| {
-                !before.contains(&std::sync::Arc::as_ptr(operation))
-                    && !operation.state().is_settled()
+                !before.contains(&operation.id()) && !operation.state().is_settled()
             })
             .map(std::sync::Arc::clone)
             .collect();

@@ -261,6 +261,7 @@ Two bounded discovery paths support release and roadmap checks without replacing
 | Area | Registered commands added or completed by this pass |
 |---|---|
 | Hierarchy and history | `scene.rename-entity`, `scene.reparent-entity`, `scene.create-entity`, `edit.undo`, `edit.redo` |
+| Components | `scene.add-component`, `scene.remove-component`, `scene.set-field` — any type the world's schema declares, by name; see [Authoring any component](#authoring-any-component-by-name) |
 | Settings | `settings.set-flag`, `settings.set-whole`, `settings.set-real`, `settings.set-text`, `settings.set-list`, `settings.reset` |
 | Source control | `source-control.refresh`, `source-control.history`, `source-control.checkout`, `source-control.revert`, `source-control.submit`, `source-control.lock`, `source-control.unlock` |
 | Swift Workspace | `source.write`, `source.delete`, `project.build`, `project.reload` |
@@ -739,6 +740,58 @@ for another skeleton (it is refused), a baked rig in the content cook and its pa
 from `.cy/cooked/animation/`), Play's viewport drawing the animated characters, and the skinned preview
 on Metal and D3D12, whose skinned pipelines have not run on a device; there the runtime offers no
 preview and `animation.preview.set` is refused by name.
+
+## Authoring any component by name
+
+`scene.add-component`, `scene.remove-component` and `scene.set-field`
+(`crates/cy-editor-services/src/components.rs`) work on whatever the open world's schema declares,
+so an entity can be given a component no dedicated command knows: a game's own type, a navigation
+agent, or a `ScriptBehaviour` whose `class` names a Swift `@Behaviour`. Components are named as the
+schema names them, a new one starts at each field's zero value (a quaternion at identity), and a
+field is set from text read against its declared kind — `"1, 2, -3"` for a `vec3`, `true` for a
+bool, an entity's 32-digit identity for an entity. Each is one undoable transaction, and a removal
+records the values it removed so undo restores them. `ScriptBehaviour` is declared by the world on
+first use, because the hosted runtime reads it by name from the world rather than from the type
+manifest. `tests/a_game_author_builds_a_level.rs` runs the whole loop: new project, entities,
+components, undo and redo, save, reopen byte-for-byte, and play.
+
+## Project files are read once, not every frame
+
+Panels draw every frame, and a panel that called `ProjectService::read_source` while drawing read the
+disk every frame. `ProjectService` now owns a `ProjectFiles` snapshot
+(`crates/cy-editor-services/src/project_files.rs`): `cached_source`, `cached_source_exists` and
+`cached_paths_with_extension` read a file or walk a directory once and answer from memory after that.
+The snapshot is re-checked on EVENTS — after every command `Editor::invoke` runs, after the shell
+applies a frame's intents, when a runtime request settles, a module reloads or an operation finishes,
+when the window regains focus, and from the Content Browser's Refresh — never on an idle frame. A
+re-check stats only the files already cached and re-reads the ones whose size or modification time
+moved. A write through `put_source` updates the snapshot at once. Commands keep using
+`read_source`, which always reads the disk.
+
+## The forbidden patterns, and the audit that refuses them
+
+`editor-rust-application` lists the patterns the editor must never contain.
+`crates/cy-editor-app/tests/forbidden_patterns.rs` holds one rule per pattern and runs them over the
+real workspace in the editor gate (`just build-editor-check`):
+
+| Rule | Refuses |
+|---|---|
+| `engine-internals` | ad-hoc engine FFI — `extern "C"`, `#[link]`, the generated bindings, C types, or a `libc`/`cxx`/`bindgen`/`libloading` dependency — outside the audited crates |
+| `raw-pointer-identity` | raw pointers used as identity or ownership |
+| `unsafe-outside-audited` | `unsafe` outside `cy-editor-sdk`, `cy-editor-testhost` and `cy-editor-viewport-transport` |
+| `view-model-authority` | a view model holding an authoritative document, history or selection |
+| `peer-view-model` | a view model reaching into another view model |
+| `view-mutation` | a view writing a document, or building its own service |
+| `interface-thread-blocking` | file, network or other blocking calls, or a provider call (source control, builds, imports, bakes), in the toolkit crate |
+| `per-frame-polling` | a panel reading project files directly instead of from the snapshot above |
+| `toolkit-in-interfaces` | the interface toolkit named below the view layer |
+| `rust-abi-plugin` | a plugin exporting a Rust-ABI entry point instead of the C ABI |
+
+Each rule has a fixture workspace under `tests/fixtures/forbidden/` that it must reject, and
+`every_specified_pattern_has_a_rule_and_a_fixture` reads the list from the spec so a new pattern
+cannot be added there without a rule here. Comments and `#[cfg(test)]` items are not the interface
+thread and are skipped. `CY_EDITOR_AUDIT_CRATES=<dir>` runs the same audit over another tree's
+`crates/`.
 
 ## The dependencies, and the rule they arrived under
 

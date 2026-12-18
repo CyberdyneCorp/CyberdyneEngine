@@ -44,6 +44,7 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
+use crate::project_files::ProjectFiles;
 use cy_editor_core::observe::Revision;
 use cy_editor_core::problem::{Problem, Result};
 use cy_editor_core::progress::Operation as ProgressOperation;
@@ -169,6 +170,7 @@ pub struct ProjectService {
     generation: u32,
     record: Arc<Mutex<BuildRecord>>,
     build_revision: Arc<AtomicU64>,
+    files: ProjectFiles,
 }
 
 impl Default for ProjectService {
@@ -192,6 +194,7 @@ impl ProjectService {
         let root = root.into();
         let builder = Arc::new(SwiftModuleBuilder::found_near(&root));
         Self {
+            files: ProjectFiles::new(&root),
             root,
             sources: "game".to_string(),
             module: "game".to_string(),
@@ -322,6 +325,38 @@ impl ProjectService {
         }
     }
 
+    /// A file's contents for code that draws every frame: read the first time it is asked for and
+    /// remembered until [`Self::files`] is re-checked. See [`crate::project_files`].
+    pub fn cached_source(&self, path: &str) -> Result<Arc<str>> {
+        self.resolve(path)?;
+        self.files.source(path).ok_or_else(|| {
+            Problem::new(
+                format!("read {path}"),
+                "the project holds no such text file",
+            )
+            .with_remedy("list the project's sources to see what there is")
+        })
+    }
+
+    /// Whether the project holds this file, answered from the same snapshot as
+    /// [`Self::cached_source`].
+    #[must_use]
+    pub fn cached_source_exists(&self, path: &str) -> bool {
+        self.resolve(path).is_ok() && self.files.source(path).is_some()
+    }
+
+    /// [`Self::paths_with_extension`], answered from a listing walked once per re-check.
+    #[must_use]
+    pub fn cached_paths_with_extension(&self, extension: &str) -> Vec<String> {
+        self.files.paths_with_extension(extension)
+    }
+
+    /// The snapshot behind the `cached_*` reads, for the events that re-check it.
+    #[must_use]
+    pub const fn files(&self) -> &ProjectFiles {
+        &self.files
+    }
+
     /// Put a file into a stated state: `Some` writes it, `None` removes it.
     ///
     /// One function rather than a write and a delete, because undo needs exactly this — "the file
@@ -329,6 +364,14 @@ impl ProjectService {
     /// which is where the "the file did not exist" case gets forgotten.
     pub fn put_source(&mut self, path: &str, contents: Option<&str>) -> Result<()> {
         let full = self.resolve(path)?;
+        let written = Self::write_or_remove(&full, path, contents);
+        if written.is_ok() {
+            self.files.wrote(path, contents);
+        }
+        written
+    }
+
+    fn write_or_remove(full: &Path, path: &str, contents: Option<&str>) -> Result<()> {
         match contents {
             Some(text) => {
                 if let Some(parent) = full.parent() {
@@ -336,12 +379,12 @@ impl ProjectService {
                         Problem::new(format!("create {}", parent.display()), error.to_string())
                     })?;
                 }
-                std::fs::write(&full, text).map_err(|error| {
+                std::fs::write(full, text).map_err(|error| {
                     Problem::new(format!("write {path}"), error.to_string())
                         .with_remedy("check that the project is writable")
                 })
             }
-            None if full.exists() => std::fs::remove_file(&full).map_err(|error| {
+            None if full.exists() => std::fs::remove_file(full).map_err(|error| {
                 Problem::new(format!("remove {path}"), error.to_string())
                     .with_remedy("check that the project is writable")
             }),
@@ -695,6 +738,30 @@ mod tests {
         let directory = tempdir::TempDirectory::new("cy-project");
         let service = ProjectService::new(directory.path());
         (service, directory)
+    }
+
+    #[test]
+    fn what_the_editor_writes_is_what_a_panel_reads_next_without_a_revalidation() {
+        let (mut project, _held) = project();
+        project
+            .put_source("game/audio/mixer.cymixer", Some("first"))
+            .unwrap();
+        assert_eq!(
+            &*project.cached_source("game/audio/mixer.cymixer").unwrap(),
+            "first"
+        );
+        project
+            .put_source("game/audio/mixer.cymixer", Some("second"))
+            .unwrap();
+        assert_eq!(
+            &*project.cached_source("game/audio/mixer.cymixer").unwrap(),
+            "second",
+            "a panel drawing after the editor's own save sees the save"
+        );
+        project
+            .put_source("game/audio/mixer.cymixer", None)
+            .unwrap();
+        assert!(!project.cached_source_exists("game/audio/mixer.cymixer"));
     }
 
     #[test]

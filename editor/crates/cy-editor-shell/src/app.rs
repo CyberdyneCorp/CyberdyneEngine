@@ -115,6 +115,9 @@ pub struct EditorWindow {
     asset_browser: AssetBrowserViewModel,
     source_workspace: SourceWorkspaceViewModel,
     last_auto_reload_generation: u32,
+    /// Whether the window had focus last frame. Regaining it re-checks the project's files, which
+    /// another program may have changed while a person was away.
+    had_focus: bool,
     agent: Option<cy_editor_agent::DesktopAgentHost>,
     /// Screenshots of this window requested for the agent's `editor:window` reads.
     agent_window: crate::agent_window::AgentWindow,
@@ -215,6 +218,7 @@ impl EditorWindow {
             asset_browser: AssetBrowserViewModel::new(),
             source_workspace: SourceWorkspaceViewModel::new(),
             last_auto_reload_generation: 0,
+            had_focus: true,
             agent: None,
             agent_window: crate::agent_window::AgentWindow::default(),
             drawn_panels: Vec::new(),
@@ -435,6 +439,17 @@ impl EditorWindow {
 
     /// Apply everything the frame asked for.
     fn apply(&mut self, intents: Vec<Intent>) {
+        if intents.is_empty() {
+            return;
+        }
+        self.apply_each(intents);
+        // Some intents write without going through `Editor::invoke` (a source save, a module
+        // created through the registry). Re-check the snapshot once, after all of them, so the
+        // next frame draws what they wrote.
+        self.editor.project.files().revalidate();
+    }
+
+    fn apply_each(&mut self, intents: Vec<Intent>) {
         for intent in intents {
             match intent {
                 Intent::Invoke(id, arguments) => self.invoke(&id, &arguments),
@@ -629,7 +644,7 @@ impl EditorWindow {
     fn finish_import(&mut self, completion: ExternalImportCompletion) {
         match completion.result {
             Ok(outcome) => {
-                if let Err(problem) = self.editor.asset_catalogue.refresh() {
+                if let Err(problem) = self.editor.refresh_project_files() {
                     self.editor
                         .notifications
                         .post(Notification::error(problem.what.clone(), problem));
@@ -843,11 +858,13 @@ impl EditorWindow {
             return Ok(());
         };
         let reference = reference.clone();
-        let current = if self.editor.project.source_exists(&reference) {
-            Some(self.editor.project.read_source(&reference)?)
-        } else {
-            None
-        };
+        // Every frame, so from the snapshot: a command that wrote the file re-checked it.
+        let current = self
+            .editor
+            .project
+            .cached_source(&reference)
+            .ok()
+            .map(|text| text.to_string());
         if &current == previous {
             return Ok(());
         }
@@ -889,10 +906,8 @@ impl EditorWindow {
             && self
                 .editor
                 .project
-                .read_source(&canvas_reference)
-                .ok()
-                .as_deref()
-                == Some(source)
+                .cached_source(&canvas_reference)
+                .is_ok_and(|saved| *saved == **source)
         {
             self.material_committed = Some((reference.clone(), Some(source.clone())));
             self.inputs.material_canvas_state = MaterialCanvasState::Authored;
@@ -913,9 +928,9 @@ impl EditorWindow {
         if let Ok(source) = self
             .editor
             .project
-            .read_source(&material_canvas_reference(reference))
+            .cached_source(&material_canvas_reference(reference))
         {
-            self.material_committed = Some((reference.clone(), Some(source)));
+            self.material_committed = Some((reference.clone(), Some(source.to_string())));
         }
     }
 
@@ -928,11 +943,13 @@ impl EditorWindow {
         }
         let reference = reference.clone();
         let canvas_reference = material_canvas_reference(&reference);
-        let current = if self.editor.project.source_exists(&canvas_reference) {
-            Some(self.editor.project.read_source(&canvas_reference)?)
-        } else {
-            None
-        };
+        // Every frame, so from the snapshot: a command that wrote the file re-checked it.
+        let current = self
+            .editor
+            .project
+            .cached_source(&canvas_reference)
+            .ok()
+            .map(|text| text.to_string());
         if &current == previous {
             return Ok(());
         }
@@ -983,6 +1000,19 @@ impl EditorWindow {
         Ok(())
     }
 
+    fn refresh_on_focus(&mut self, ctx: &egui::Context) {
+        let focused = ctx.input(|input| input.focused);
+        if focused
+            && !self.had_focus
+            && let Err(problem) = self.editor.refresh_project_files()
+        {
+            self.editor
+                .notifications
+                .post(Notification::error(problem.what.clone(), problem));
+        }
+        self.had_focus = focused;
+    }
+
     fn refresh_vfx_sources(&mut self) {
         self.settle_material_save();
         self.track_open_material();
@@ -1004,11 +1034,13 @@ impl EditorWindow {
             return Ok(());
         };
         let reference = reference.clone();
-        let current = if self.editor.project.source_exists(&reference) {
-            Some(self.editor.project.read_source(&reference)?)
-        } else {
-            None
-        };
+        // Every frame, so from the snapshot: a command that wrote the file re-checked it.
+        let current = self
+            .editor
+            .project
+            .cached_source(&reference)
+            .ok()
+            .map(|text| text.to_string());
         if &current == previous {
             return Ok(());
         }
@@ -1152,7 +1184,9 @@ impl EditorWindow {
                 &mut self.editor,
                 &arguments,
             )?;
-            let source = self.editor.project.read_source(reference)?;
+            // The registry was called directly, so the snapshot has not seen the module it wrote.
+            self.editor.project.files().revalidate();
+            let source = self.editor.project.cached_source(reference)?.to_string();
             let module =
                 cy_editor_interface::specialised::vfx_module::VfxModule::decode_text(&source)?;
             self.specialised.start_vfx_module(module)?;
@@ -1170,12 +1204,14 @@ impl EditorWindow {
                 return Ok(());
             };
             let reference = reference.clone();
-            if !self.editor.project.source_exists(&reference) {
+            // Discarding means "what is on disk now", so re-check before reading.
+            self.editor.project.files().revalidate();
+            if !self.editor.project.cached_source_exists(&reference) {
                 self.specialised.close_vfx_module();
                 self.vfx_module_committed = None;
                 return Ok(());
             }
-            let source = self.editor.project.read_source(&reference)?;
+            let source = self.editor.project.cached_source(&reference)?.to_string();
             let module =
                 cy_editor_interface::specialised::vfx_module::VfxModule::decode_text(&source)?;
             self.specialised.start_vfx_module(module)?;
@@ -1595,6 +1631,7 @@ impl eframe::App for EditorWindow {
 
         // 1 and 2: the editor's housekeeping, then the engine's newest frame.
         self.editor.pump();
+        self.refresh_on_focus(ctx);
         // MCP commands run after the previous frame's human intents. Refresh their saved sources
         // before rendering controls, or a stale desktop canvas could overwrite an agent edit.
         self.refresh_vfx_sources();

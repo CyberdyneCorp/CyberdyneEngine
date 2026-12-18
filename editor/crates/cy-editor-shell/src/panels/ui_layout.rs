@@ -144,7 +144,7 @@ impl SpecialisedTool for UiLayoutTool {
         let documents = project_files(panels, ".cyui");
         let themes = project_files(panels, ".cyss");
         let reference = chosen_document(panels, ui, &documents)?;
-        let source = panels.editor.project.read_source(&reference).ok()?;
+        let source = panels.editor.project.cached_source(&reference).ok()?;
         let document = match UiDocument::decode(&source) {
             Ok(document) => document,
             Err(problem) => {
@@ -211,7 +211,7 @@ impl SpecialisedTool for UiLayoutTool {
 }
 
 fn project_files(panels: &Panels<'_>, extension: &str) -> Vec<String> {
-    panels.editor.project.paths_with_extension(extension)
+    panels.editor.project.cached_paths_with_extension(extension)
 }
 
 /// The document on the canvas: the one chosen, else the first the project has. Draws the empty

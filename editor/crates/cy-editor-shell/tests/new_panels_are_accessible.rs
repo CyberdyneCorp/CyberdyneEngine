@@ -1139,6 +1139,9 @@ fn the_audio_mixer_empty_states_name_what_would_fill_them() {
         engine_audio("audio_mixer_v1.cymixer"),
     )
     .unwrap();
+    // The write stands in for `audio.mixer.create`, which runs through `Editor::invoke` and
+    // re-checks the project's files when it returns; panels draw from that snapshot.
+    harness.editor.project.files().revalidate();
     let refused = harness.frame(AUDIO, size, Vec::new());
     assert!(
         refused

@@ -99,6 +99,7 @@ impl SpecialisedTool for TerrainTool {
             shell,
             inputs,
             intents,
+            ..
         } = frame;
         let available = ui.available_size();
         ui.horizontal(|ui| {
