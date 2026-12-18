@@ -94,9 +94,11 @@ persistent foam, wet sand, cloud shadows and aerial volumes are sample-only.
 | `smoke.editor_ocean` | The editor preview on a device: enable, edit, disable, remove, reopen; `CY_EDITOR_OCEAN_CAPTURE=prefix` writes the frames |
 | `cy_sample_world --budget` | Per-frame CPU and GPU columns; `water_gpu_milliseconds` covers the two water pictures only |
 
-Cost on an RTX 5060 (Vulkan, 1920 × 1080, shore fixture frame 80 held for 120 draws, median
-device time with water shading minus without): about 1.35 ms, of which the two water pictures
-are 0.73 ms. Before the smoothed bed and the lace it was about 1.1 ms.
+Cost on an RTX 5060 (Vulkan, 1920 × 1080, shore fixture frame 80 held for 120 draws with
+`--hold 120`, device time with water shading minus `--no-water-shading`): about 1.35 to 1.45 ms,
+of which the two water pictures are 0.73 ms. Before the smoothed bed and the lace it was about
+1.1 ms. Medians move by a millisecond when another process shares the GPU; the fastest held
+frames (2.6 ms against 1.25 ms) are the steadier comparison. There is no budget gate on it yet.
 
 ## 6. What is not built yet
 
