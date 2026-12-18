@@ -535,54 +535,50 @@ What IS gated automatically is everything underneath it: `unit.environment`,
 `integration.weather_*`, `unit.pcg`, `integration.pcg_*` and `unit.sky` each test one of the parts
 this artefact composes.
 
-### Coastal swash experiment
+### Shore surf
 
-Add `--water-coastal-swash` to the detailed-water path for a presentation-only
-shoaling and swash treatment. With `--water-shore-fixture`, compare the same frame
-with the flag enabled and disabled. Resolved terrain depth drives the geometry;
-missing terrain preserves offshore behavior. Open-crest history is unchanged.
-See the [matched Metal check and limits](../../openspec/changes/add-coastal-swash/evidence/metal-shore-ab.md).
+With detailed shaded water (`--water-detail`, or an authored Ocean) the water mesh carries
+the surf wherever the terrain under it is resolved: `shore_surf.h` lays
+`cy::water::surf` over the spectral sea. The wave is the sea's root-mean-square height at the
+swell's period when the swell leads, otherwise at the wind sea's peak period. From three
+breaking depths inward it shoals (Green's law), turns its crests to the depth contours (a
+travel-time phase integrated over the smoothed bed), steepens and leans, breaks where its
+height reaches 0.78 of the depth (spilling, plunging or surging by the Iribarren number of the
+beach slope), runs on as a whitewater bore and runs up the sand as a thin swash lens that
+drains back. Sets of seven waves swell and fall, and heights vary along the shore. The bed is
+read on the shader's 1.4 m hexagon of taps, so crests do not turn at every terrain triangle,
+and a ring cell too coarse to draw the breaker keeps the spectral sea. The film at the
+waterline fades per pixel by default, so the water's edge follows the smoothed bed rather than
+the mesh. `--no-water-surf` leaves the shore to the spectral sea. Presentation only: buoyancy
+and the water queries do not see it.
 
-With detailed coastal swash enabled, `--water-coastal-spray` adds bounded
-drops above incoming shore breaks, without touching physics or the actor
-water-contact effect. See the [matched Metal check](../../openspec/changes/add-coastal-spray/proposal.md).
+`--water-coastal-spray` adds bounded drops above the whitewater, without touching physics or
+the actor water-contact effect. `--water-quality high|medium|low` evaluates every, every
+second or every fourth train of the per-pixel detail spectrum, each kept train carrying the
+slope variance of those it skips.
 
-### Uneven shoreline breaks
+![The shore fixture at frame 53 on Vulkan, before left and after right](../../docs/design/images/ocean-surf-shore-vulkan-ab.png)
 
-Add `--water-breaker-variation` to detailed coastal swash to vary positive
-crests and thin the foam in weaker sections. Two crossing bands sample the
-displaced surface in scene-local metres. Gain is bounded to ±24% and fades
-out by 2.4 m depth. The cost is two sines per eligible vertex with no added
-passes or buffers. The water model and foam history stay unchanged.
+Water cost on the RTX 5060 (Vulkan, 1920 × 1080, 120 held draws, shading on minus off, both
+builds in one session): shore frame 80 went from 2.54 ms to 5.29 / 4.73 / 3.81 ms at high,
+medium and low, and the authored open sea at frame 15 from 1.96 ms to 2.50 / 2.27 / 2.09 ms. The
+surf is laid on the job system, and the stage build's median went from 3.32 ms to 3.10 ms.
 
-For a matched low coastal dolly (6.4 m above sea level), run from the repo
-root with `WORLD` pointing to the sample binary. Repeat with the extra flag
-and a different output directory. Compare frames 11 and 23 separately.
-
-```sh
-mkdir -p before
-"$WORLD" --water-detail --water-shore-fixture --water-coastal-swash \
-  --water-coastal-spray --width 1920 --height 1080 --seconds 2 --fps 30 \
-  --no-frame-files --frames before --still-frame 23 --still before/23.png \
-  --budget before/23.csv
-```
-
-Use device timestamp columns only when populated. Empty GPU columns indicate
-unavailable timing. The focused regression is `ctest -R unit.world_coastal_swash`
-(`tests/check_coastal_swash.cpp`, no device).
+The focused regressions are `ctest -R unit.world_coastal_swash` (`tests/check_shore_surf.cpp`
+and `tests/check_coastal_swash.cpp`, no device) and `ctest -R unit.water` (`test_surf.cpp`,
+`test_ocean.cpp`).
 
 ### Wet sand on the coastal fixture
 
-Use `--water-wet-sand` with the detailed, shaded shore fixture and coastal
-swash. The static shelf caches resolved bed samples at 25 cm spacing. Each
+Use `--water-wet-sand` with the detailed, shaded shore fixture. The static shelf caches resolved bed samples at 25 cm spacing. Each
 drawn step rasterizes displaced water triangles into the same 48 × 160 grid.
 Positive water columns deposit moisture, with stronger coverage under foam.
 Exposed terrain darkens before lighting and recovers over at most 2.4 seconds
 of presentation time. Repeated stills do not age the grid. This visual history
 lives only for the take. Moving beds and arbitrary coastlines are outside its scope.
 
-With wet sand active, swash restores the fine edge midpoints to the coarse
-segments after runup and before contact history. This closes gaps without
+The surf restores the fine edge midpoints to the coarse segments in all three
+coordinates after it moves them and before contact history. This closes gaps without
 adding vertices. The main water draw blends over the lit beach in the
 first 20 cm of the straight (unrefracted) column. Near the tip, the film
 thins between foam clusters. Foam reaches full coverage weight at 2 cm
@@ -595,8 +591,8 @@ It varies foam width and density using the local crest height, the original
 depth lookup and the same two noise octaves as the open crests. The preview
 adds back the camera offset before sampling the pattern. A tagged swash
 vertex can feed a breaker into the front. Ordinary solid intersections
-use the depth response alone when the sea is calm. Wet-sand history and
-film blending still require the sample fixture. No new geometry or
+use the depth response alone when the sea is calm. Wet-sand history
+still requires the sample fixture; the film fade does not. No new geometry or
 simulation state is required. The legacy zero-detail shader retains its
 separate noise scale.
 

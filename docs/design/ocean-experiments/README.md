@@ -25,6 +25,8 @@ Start at `f9a98ef44f2599d1f3656e32a9d2ae3a13a95a27` (#207). Each row lists the c
 | Precomputed grain | ref.patch, front.patch, grain.patch |
 | Direct field upload | ref.patch, front.patch, direct.patch |
 
+These experiments predate the shore surf: their executables take the retired
+`--water-coastal-swash` and `--water-breaker-variation` flags, which the current sample refuses.
 Regenerate with `python3 tools/shaders/embedded_headers.py regenerate --group sample_world --group sample_water --slangc "$SLANGC"` using Slang 2026.9.2. Build `cy_sample_world` with the same configuration for all variants. Keep a separate executable per row. Run from the repository root with a new output directory per take.
 
 ```sh

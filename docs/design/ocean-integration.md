@@ -34,8 +34,7 @@ From the repository root after building the world sample and editor tests, set `
 ```sh
 mkdir -p "$B/ocean/frames"
 "$B/samples/10-world/cy_sample_world" --water-detail --water-shore-fixture \
-  --water-coastal-swash --water-coastal-spray --water-breaker-variation \
-  --water-shore-daylight --width 1920 --height 1080 --seconds 4 --fps 30 \
+  --water-coastal-spray --water-shore-daylight --width 1920 --height 1080 --seconds 4 --fps 30 \
   --seed 0x100D5EEDC0DE --water-wet-sand --frames "$B/ocean/frames" \
   --still-frame 80 --still "$B/ocean/shore.png" --no-frame-files
 CY_EDITOR_OCEAN_CAPTURE="$B/ocean/editor" "$B/cy_test_smoke_editor_ocean"

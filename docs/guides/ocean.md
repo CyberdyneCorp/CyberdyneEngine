@@ -7,12 +7,18 @@ tested and measured, and what is not built yet.
 ## 1. What there is
 
 - **An authored Ocean.** One global Ocean actor per world (`.cyworld`), created from the editor's
-  Hierarchy. Its fields are the wave parameters (`OceanParams`: sea level, wind, fetch, depth,
-  choppiness), five visual material fields (absorption, scattering, clarity, roughness bias,
+  Hierarchy. Its fields are the wave parameters (`OceanParams`: sea level, wind speed and
+  direction, fetch, depth, choppiness, and a swell's height, period and direction), five visual
+  material fields (absorption, scattering, clarity, roughness bias,
   caustic strength) and a visual ripple amount. Older files without the material fields keep the
   previous look. `cy::water::read_ocean_authoring` (`src/water/include/cy/water/ocean_authoring.h`)
   turns the document into an `OceanAuthoring`; the visual fields never enter `OceanParams`, so
   buoyancy and the authoritative water query do not change when an artist changes the look.
+- **The waves.** A Phillips/JONSWAP-shaped wind sea over four cascades of Gerstner trains with
+  cosine directional spreading and horizontal choppiness, plus an optional swell band. The
+  surface carries the variance the spectrum reports, so the significant height on screen is the
+  reported one. Per pixel, a seeded 48-train detail spectrum from 10 cm to twice the peak
+  wavelength adds the short waves the mesh cannot draw (section 3).
 - **The surface.** A camera-following ring mesh displaced by the spectral wave model on the jobs
   system, with an outer rim that reaches the horizon. The water pass draws it after opaque
   geometry and the sky, in HDR, before transparency and tone mapping.
@@ -21,14 +27,16 @@ tested and measured, and what is not built yet.
   where the mirrored read leaves the picture. The surface shader combines Fresnel reflection,
   RGB absorption and scattering over the refracted column, a roughness-dependent sun highlight,
   footprint-filtered short-wave normals, bed caustics and aerial perspective.
-- **Foam.** Crest foam from the instantaneous breaking measure; with `--water-detail`, the
+- **Foam.** Crest foam from the instantaneous breaking measure (the Jacobian of the Gerstner
+  map on the mesh and the detail spectrum's folding per pixel); with `--water-detail`, the
   persistent advected `water::FoamField` drawn as trails; contact foam stamped by boats, waders
   and impacts.
-- **The shore** (detailed path, world sample). Coastal swash and run-up, uneven breakers, bounded
-  spray, wet sand that darkens and dries over 2.4 s, a film that fades the water over the beach,
-  and shore foam measured on a smoothed bed (section 3).
+- **The shore** (detailed path, world sample). Waves that shoal, turn to the depth contours,
+  break, run on as whitewater bores and run up the sand as a swash sheet; bounded spray; wet sand
+  that darkens and dries over 2.4 s; a film that fades the water at the waterline; shore foam
+  measured on a smoothed bed (section 4).
 - **Underwater.** An opt-in dive fixture in the world sample (`--water-dive`).
-- **The editor preview.** The native viewport draws the authored Ocean live (section 4).
+- **The editor preview.** The native viewport draws the authored Ocean live (section 5).
 
 ## 2. Using it in a game
 
@@ -49,8 +57,63 @@ if (*authored) {                                        // an enabled Ocean acto
 `--ocean-world path/to/world.cyworld`. A custom game host must bind the water pass itself, the
 way `samples/10-world/stage.cpp` does; there is no engine-level water stage yet.
 
-## 3. The shore
+## 3. The open sea
 
+**Energy.** Each wave band is a handful of Gerstner trains. A train used to take the band's peak
+amplitude, sqrt(2 sigma^2), so a band of n trains carried n times too little variance and the
+sea stood at half its reported significant height: the calm look. Each train now carries its
+share, sqrt(2 sigma^2 n) split over n, and `unit.water` checks that four times the root of the
+trains' summed variance is within 20% of the reported height at 6, 10 and 16 m/s.
+
+**Swell.** `swell_height_metres` (0 to 15), `swell_period_seconds` (1 to 30) and
+`swell_direction_degrees` add one authoritative band a quarter either side of the swell's
+deep-water wavelength, with ten degrees of spread and the sea's choppiness. Files without the
+fields have no swell; the editor's new Ocean starts with a 0.8 m, 11 s swell.
+
+**Detail.** `water::build_detail_trains` slices the spectrum from 10 cm to twice the peak into
+48 geometric slices, one train each, carrying the slice's variance; positions are jittered by
+the golden ratio and directions drawn from a cosine spreading about the wind, so no two trains
+repeat together. `water.slang` sums their slopes per pixel, longest first, each evaluated where
+the longer ones have carried the surface (an exaggerated orbital advection that breaks the
+crossings into short-crested patches). A train the mesh already draws is skipped; one finer than
+the pixel becomes slope variance that widens the sun's glitter and the reflection's blur, so
+the far sea roughens instead of turning to a mirror or aliasing. Its folding feeds the whitecaps.
+
+**Crest glow.** Thin crests between the eye and a low sun transmit the column's colour: a
+wave-scale subsurface glow that scales with the crest's height over half the significant height.
+
+| | |
+|:---:|:---:|
+| ![Open sea from a low camera, before and after](../design/images/ocean-waves-open-low-vulkan-ab.png) | ![Open sea from above the island, before and after](../design/images/ocean-waves-open-vulkan-ab.png) |
+| Low camera, authored sea, frame 16: before left, after right | Above the island, frame 15 |
+
+## 4. The shore
+
+**Surf.** `cy::water::surf` (`src/water/include/cy/water/surf.h`) is the wave model at the beach:
+linear dispersion, Green's-law shoaling Ks = sqrt(cg0/cg), depth-limited breaking where the
+height reaches 0.78 of the depth, the Iribarren number of the beach slope for spilling,
+plunging or surging, a travel-time phase that turns crests to the depth contours, a profile that
+peaks and leans as the wave steepens and becomes a bore after the break, and Hunt's run-up for
+the swash. The world sample (`samples/10-world/shore_surf.h`) lays it over the spectral sea on
+every ocean vertex whose ring cell can draw it and whose bed is resolved: the surf fades in from
+three breaking depths, the spectral sea keeps a fifth of itself as chop in the surf zone, sets of
+seven waves swell and fall, and the swash is a thin lens that runs up to the run-up and drains.
+Whitewater goes to the vertex colour, the wet-sand history and the spray. It is on by default
+with detailed shaded water; `--no-water-surf` turns it off. The vertices are laid on the job
+system; the stage build stays at its earlier cost.
+
+![The shore fixture, frame 53: before left, after right](../design/images/ocean-surf-shore-vulkan-ab.png)
+
+The waterline fades per pixel by default: the detailed water's alpha is the film coverage over
+the first 20 cm of column, so its edge follows the smoothed bed rather than the place where the
+mesh's triangles cut the terrain's.
+
+![The default detailed shore, frame 80: the old hard edge left, the film right](../design/images/ocean-surf-default-vulkan-ab.png)
+
+[A short clip of the shore take](../design/videos/ocean-surf-shore.mp4) shows the bores and the
+swash running up and draining.
+
+**Smoothed bed.**
 The bed under the shore is the terrain's triangle mesh. A contour of constant water column is
 where the shore foam's edge and the film's fade sit, and on a faceted bed it turns at every
 triangle edge it crosses, which reads as angular foam. Within twice the foam band the detailed
@@ -82,7 +145,7 @@ Spray droplets are capped at 0.004 rad seen from the eye and lit from above.
 The flags, the matched captures and their history are in
 [`samples/10-world/README.md`](../../samples/10-world/README.md).
 
-## 4. The editor preview
+## 5. The editor preview
 
 Create an Ocean in the Hierarchy or open `samples/05b-editor-window/runtime/tests/ocean.cyworld`.
 The viewport (`runtime/ocean_preview.cpp`) builds the moving surface from the enabled actor;
@@ -93,32 +156,47 @@ persistent foam, wet sand, cloud shadows and aerial volumes are sample-only.
 
 ![The editor preview on Vulkan: the Ocean disabled, enabled and edited, and reopened](../design/images/ocean-editor-vulkan.png)
 
-## 5. Tests and measurements
+## 6. Tests and measurements
 
 | Suite | What it holds |
 |---|---|
-| `unit.water_*` (`src/water/tests`) | Spectrum, displacement, parallel ring build, foam field, authoring reader, queries |
-| `unit.world_coastal_swash` | Swash, spray, wet sand, shore film and foam curves; the smoothed bed turns a creased contour by less than a third |
+| `unit.water_*` (`src/water/tests`) | Spectrum energy, swell, detail spectrum, displacement, parallel ring build, ring cells, foam field, authoring reader, queries; the surf's dispersion, shoaling, breaking depth, breaker type, travel phase, profile and run-up |
+| `unit.world_coastal_swash` | The surf on the mesh: crests grow as the water shoals and break at the breaker index, the swash runs up and drains, coarse cells and dry sand keep the spectral sea, crests turn by less than a third of a terrain crease; spray, wet sand, shore film and foam curves |
 | `smoke.editor_ocean` | The editor preview on a device: enable, edit, disable, remove, reopen; `CY_EDITOR_OCEAN_CAPTURE=prefix` writes the frames |
 | `cy_sample_world --budget` | Per-frame CPU and GPU columns; `water_gpu_milliseconds` covers the two water pictures only |
 
-Cost on an RTX 5060 (Vulkan, 1920 × 1080, shore fixture frame 80 held for 120 draws with
-`--hold 120`, device time with water shading minus `--no-water-shading`): about 1.35 to 1.45 ms,
-of which the two water pictures are 0.73 ms. Before the smoothed bed and the lace it was about
-1.1 ms. Medians move by a millisecond when another process shares the GPU; the fastest held
-frames (2.6 ms against 1.25 ms) are the steadier comparison. There is no budget gate on it yet.
+Cost on an RTX 5060 (Vulkan, 1920 × 1080, 120 held draws with `--hold 120`, device time with
+water shading minus `--no-water-shading`, the earlier build and this one measured back to back in
+one session; the GPU ran at lower clocks that day than when the earlier 1.35 ms was recorded, so
+compare within a row):
 
-## 6. What is not built yet
+| Shot | Before | `--water-quality high` (default) | `medium` | `low` |
+|---|---|---|---|---|
+| Shore fixture, frame 80 (water fills the frame) | 2.54 ms | 5.29 ms | 4.73 ms | 3.81 ms |
+| Authored open sea, frame 15 | 1.96 ms | 2.50 ms | 2.27 ms | 2.09 ms |
+
+`medium` and `low` evaluate every second and every fourth train of the detail spectrum, each
+kept train carrying the slope variance of those it skips; `low` also draws the foam's lace at its
+mean. The surf itself is laid on the CPU across the job system: the stage build's median went
+from 3.32 ms before to 3.10 ms (2.12 ms with `--no-water-surf`). There is no budget gate on the
+water yet.
+
+## 7. What is not built yet
 
 - No engine-level water stage: a game host binds the pass itself.
 - The reflection filter is a fixed blur; there is no screen-space or traced reflection, so the
   mirrored picture shows gaps at its edges.
-- Without `--water-coastal-swash` and `--water-wet-sand` the water has no film fade, so its edge on
-  the beach is the hard intersection with the terrain mesh and still reads polygonal.
-- The swash geometry still follows the water mesh's 1.5 m cells where it meets the beach; the
-  foam has no thickness or self-shadowing, and there is no breaking-wave curl or mist.
+- The surf is a height field on the water mesh: a plunging lip leans forward but never curls
+  over into a tube, there is no mist, the foam has no thickness or self-shadowing, and spray
+  droplets are still flat facets.
+- The surf reads the beach slope as one number per world (the fixture's shelf, or 0.06), not
+  from the bed under each wave, and it does not refract around headlands beyond following the
+  depth contours; wave sets are a fixed modulation, not a wave-group simulation.
+- The detail spectrum is a sum of 48 trains per pixel, not an FFT: it does not tile, but it
+  costs per pixel what an FFT would precompute once (see the quality tiers above).
 - The underwater view is one fixture, not a general medium; no light shafts or bubbles.
 - No integrated GPU budget for the water; runtime is checked on Metal (Apple M3 Pro) and Vulkan
   (RTX 5060), not on D3D12.
-- It does not reach the look of Unreal Engine 5's Water plugin: the open sea reads calm, and
-  there is no wave-scale subsurface glow through crests.
+- Against Unreal Engine 5's Water plugin it still lacks breaking-wave curl and mist, foam with
+  volume, a Gerstner-FFT hybrid with simulated wave groups, and shoreline flow maps; the
+  reflections are blurred rather than traced.
