@@ -21,7 +21,7 @@ void filter_sky_horizon(Span<Vec3> colours, usize stride, ElevationY elevation_y
         return;
     }
     const f32 h = std::max(1.0F, altitude);
-    const f32 dip = std::sqrt(h * (2.0F * radius + h)) / (radius + h);
+    const f32 dip = std::sqrt(h * ((2.0F * radius) + h)) / (radius + h);
     for (usize column = 0; column < stride; ++column) {
         Vec3 previous = colours[column];
         for (usize i = column + stride; i + stride < colours.size(); i += stride) {
@@ -34,7 +34,7 @@ void filter_sky_horizon(Span<Vec3> colours, usize stride, ElevationY elevation_y
             const f32 delta = std::abs(y + std::max(dip, width / 16.0F));
             if (delta < width && above > 0.0F && below > 0.0F) {
                 const f32 x = delta / width;
-                const f32 weight = 0.40F * (1.0F - x * x * (3.0F - 2.0F * x));
+                const f32 weight = 0.40F * (1.0F - (x * x * (3.0F - (2.0F * x))));
                 const Vec3 linear =
                     (previous * below + colours[i + stride] * above) * (1.0F / (above + below));
                 colours[i] = centre + (linear - centre) * weight;

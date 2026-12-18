@@ -954,6 +954,148 @@ struct Band {
     return verdict.quiet;
 }
 
+using cy::rendering::sky::CloudCoverPreset;
+using cy::rendering::sky::CloudGroundShadowStyle;
+using cy::rendering::sky::CloudRenderTier;
+
+/// The cloud flags, validated together. Presentation only: none of them reaches the simulation.
+struct CloudChoices {
+    CloudRenderTier tier = CloudRenderTier::Balanced;
+    bool authored = false;
+    CloudCoverPreset cover = CloudCoverPreset::Broken;
+    f32 coverage = -1.0F;  ///< Negative: keep the preset's map coverage.
+    bool ground_off = false;
+    CloudGroundShadowStyle ground_style = CloudGroundShadowStyle::Neutral;
+    u32 self_shadow = 0;
+};
+
+[[nodiscard]] bool read_cloud_tier(const Options& options, CloudChoices& out) {
+    out.tier = options.cloud_showcase ? CloudRenderTier::Cinematic : CloudRenderTier::Balanced;
+    if (options.cloud_quality == "auto") {
+        return true;
+    }
+    if (!options.gpu_clouds) {
+        std::fprintf(stderr, "--cloud-quality needs --gpu-clouds\n");
+        return false;
+    }
+    if (options.cloud_quality == "performance") {
+        out.tier = CloudRenderTier::Performance;
+    } else if (options.cloud_quality == "balanced") {
+        out.tier = CloudRenderTier::Balanced;
+    } else if (options.cloud_quality == "cinematic") {
+        out.tier = CloudRenderTier::Cinematic;
+    } else {
+        std::fprintf(stderr, "--cloud-quality must be performance, balanced or cinematic\n");
+        return false;
+    }
+    return true;
+}
+
+[[nodiscard]] bool read_cloud_cover(const Options& options, CloudChoices& out) {
+    out.authored = options.cloud_cover != "auto" || !options.cloud_coverage.empty();
+    if (options.cloud_cover == "clear") {
+        out.cover = CloudCoverPreset::Clear;
+    } else if (options.cloud_cover == "few") {
+        out.cover = CloudCoverPreset::Few;
+    } else if (options.cloud_cover == "overcast") {
+        out.cover = CloudCoverPreset::Overcast;
+    } else if (options.cloud_cover != "auto" && options.cloud_cover != "broken") {
+        std::fprintf(stderr, "--cloud-cover must be clear, few, broken or overcast\n");
+        return false;
+    }
+    if (options.cloud_coverage.empty()) {
+        return true;
+    }
+    f32& coverage = out.coverage;
+    if (!read_f32(options.cloud_coverage.c_str(), coverage) || !std::isfinite(coverage) ||
+        coverage < 0.0F || coverage > 1.0F ||
+        (out.cover == CloudCoverPreset::Clear && coverage != 0.0F)) {
+        std::fprintf(stderr, "--cloud-coverage must be between 0 and 1 (clear only accepts 0)\n");
+        return false;
+    }
+    return true;
+}
+
+[[nodiscard]] bool read_cloud_shadows(const Options& options, CloudChoices& out) {
+    out.ground_off = options.cloud_ground_shadow == "off";
+    if (options.cloud_ground_shadow == "soft") {
+        out.ground_style = CloudGroundShadowStyle::Soft;
+    } else if (options.cloud_ground_shadow == "defined") {
+        out.ground_style = CloudGroundShadowStyle::Defined;
+    } else if (!out.ground_off && options.cloud_ground_shadow != "neutral") {
+        std::fprintf(stderr, "--cloud-ground-shadow must be off, neutral, soft or defined\n");
+        return false;
+    }
+    if (options.cloud_self_shadow == "soft") {
+        out.self_shadow = 1;
+    } else if (options.cloud_self_shadow == "defined") {
+        out.self_shadow = 2;
+    } else if (options.cloud_self_shadow != "neutral") {
+        std::fprintf(stderr, "--cloud-self-shadow must be neutral, soft or defined\n");
+        return false;
+    }
+    return true;
+}
+
+/// Refuse flag combinations that would not mean what they say, naming the one at fault.
+[[nodiscard]] bool cloud_flags_compatible(const Options& options, const CloudChoices& clouds) {
+    const char* refusal = nullptr;
+    if ((clouds.authored || clouds.self_shadow != 0U) && !options.gpu_clouds) {
+        refusal = "authored cloud cover and self-shadow styles need --gpu-clouds";
+    } else if (options.filter_horizon && !options.gpu_clouds) {
+        refusal = "--filter-horizon needs --gpu-clouds";
+    } else if (options.cloud_showcase && !options.gpu_clouds) {
+        refusal = "--cloud-showcase needs --gpu-clouds";
+    } else if (options.gpu_clouds &&
+               (options.reference_clouds || options.headless || options.frames.empty() ||
+                options.budget_ms > 0.0F || options.no_aerial_perspective)) {
+        refusal =
+            "--gpu-clouds needs --frames and aerial perspective, without "
+            "--reference-clouds, --headless or --budget-ms";
+    } else if (options.reference_clouds &&
+               (options.headless || options.frames.empty() || options.budget_ms > 0.0F)) {
+        refusal = "--reference-clouds needs --frames, without --headless or --budget-ms";
+    }
+    if (refusal != nullptr) {
+        std::fprintf(stderr, "%s\n", refusal);
+        return false;
+    }
+    return true;
+}
+
+[[nodiscard]] bool read_cloud_choices(const Options& options, CloudChoices& out) {
+    return read_cloud_tier(options, out) && read_cloud_cover(options, out) &&
+           read_cloud_shadows(options, out) && cloud_flags_compatible(options, out);
+}
+
+void apply_cloud_choices(const Options& options, const CloudChoices& clouds,
+                         WorldOptions& world_options) {
+    // Presentation, not simulation: a headless run draws nothing that could be shadowed.
+    const bool clear =
+        clouds.authored && (clouds.cover == CloudCoverPreset::Clear || clouds.coverage == 0.0F);
+    world_options.cloud_shadows =
+        !options.no_cloud_shadows && !options.headless && !clouds.ground_off && !clear;
+    world_options.cloud_shadow_quality.style = clouds.ground_style;
+    if (clouds.ground_style == CloudGroundShadowStyle::Soft) {
+        world_options.cloud_shadow_quality.regional_cell_metres = 384.0F;
+        world_options.cloud_shadow_quality.steps = 6;
+    } else if (clouds.ground_style == CloudGroundShadowStyle::Defined) {
+        world_options.cloud_shadow_quality.regional_cell_metres = 128.0F;
+        world_options.cloud_shadow_quality.steps = 10;
+    }
+    world_options.reference_clouds = options.reference_clouds;
+    world_options.gpu_clouds = options.gpu_clouds;
+    world_options.cloud_showcase = options.cloud_showcase;
+    world_options.authored_cloud_cover = clouds.authored;
+    world_options.cloud_cover = clouds.cover;
+    world_options.cloud_coverage_override = clouds.coverage;
+    world_options.cloud_self_shadow = clouds.self_shadow;
+    world_options.cloud_render_tier = clouds.tier;
+    if (options.cloud_showcase) {
+        world_options.day_start = 0.39F;
+    }
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -962,90 +1104,8 @@ int main(int argc, char** argv) {
         return 2;
     }
 
-    using cy::rendering::sky::CloudRenderTier;
-    CloudRenderTier cloud_tier =
-        options.cloud_showcase ? CloudRenderTier::Cinematic : CloudRenderTier::Balanced;
-    if (options.cloud_quality != "auto") {
-        if (!options.gpu_clouds) {
-            std::fprintf(stderr, "--cloud-quality needs --gpu-clouds\n");
-            return 2;
-        }
-        if (options.cloud_quality == "performance") {
-            cloud_tier = CloudRenderTier::Performance;
-        } else if (options.cloud_quality == "balanced") {
-            cloud_tier = CloudRenderTier::Balanced;
-        } else if (options.cloud_quality == "cinematic") {
-            cloud_tier = CloudRenderTier::Cinematic;
-        } else {
-            std::fprintf(stderr, "--cloud-quality must be performance, balanced or cinematic\n");
-            return 2;
-        }
-    }
-    using cy::rendering::sky::CloudCoverPreset;
-    using cy::rendering::sky::CloudGroundShadowStyle;
-    const bool authored_cloud = options.cloud_cover != "auto" || !options.cloud_coverage.empty();
-    CloudCoverPreset cover = CloudCoverPreset::Broken;
-    if (options.cloud_cover == "clear") {
-        cover = CloudCoverPreset::Clear;
-    } else if (options.cloud_cover == "few") {
-        cover = CloudCoverPreset::Few;
-    } else if (options.cloud_cover == "overcast") {
-        cover = CloudCoverPreset::Overcast;
-    } else if (options.cloud_cover != "auto" && options.cloud_cover != "broken") {
-        std::fprintf(stderr, "--cloud-cover must be clear, few, broken or overcast\n");
-        return 2;
-    }
-    f32 coverage = -1.0F;
-    if (!options.cloud_coverage.empty() &&
-        (!read_f32(options.cloud_coverage.c_str(), coverage) || !std::isfinite(coverage) ||
-         coverage < 0.0F || coverage > 1.0F ||
-         (cover == CloudCoverPreset::Clear && coverage != 0.0F))) {
-        std::fprintf(stderr, "--cloud-coverage must be between 0 and 1 (clear only accepts 0)\n");
-        return 2;
-    }
-    const bool ground_off = options.cloud_ground_shadow == "off";
-    CloudGroundShadowStyle ground_style = CloudGroundShadowStyle::Neutral;
-    if (options.cloud_ground_shadow == "soft") {
-        ground_style = CloudGroundShadowStyle::Soft;
-    } else if (options.cloud_ground_shadow == "defined") {
-        ground_style = CloudGroundShadowStyle::Defined;
-    } else if (!ground_off && options.cloud_ground_shadow != "neutral") {
-        std::fprintf(stderr, "--cloud-ground-shadow must be off, neutral, soft or defined\n");
-        return 2;
-    }
-    u32 self_shadow = 0;
-    if (options.cloud_self_shadow == "soft") {
-        self_shadow = 1;
-    } else if (options.cloud_self_shadow == "defined") {
-        self_shadow = 2;
-    } else if (options.cloud_self_shadow != "neutral") {
-        std::fprintf(stderr, "--cloud-self-shadow must be neutral, soft or defined\n");
-        return 2;
-    }
-    if ((authored_cloud || self_shadow != 0U) && !options.gpu_clouds) {
-        std::fprintf(stderr, "authored cloud cover and self-shadow styles need --gpu-clouds\n");
-        return 2;
-    }
-    if (options.filter_horizon && !options.gpu_clouds) {
-        std::fprintf(stderr, "--filter-horizon needs --gpu-clouds\n");
-        return 2;
-    }
-    if (options.cloud_showcase && !options.gpu_clouds) {
-        std::fprintf(stderr, "--cloud-showcase needs --gpu-clouds\n");
-        return 2;
-    }
-    if (options.gpu_clouds &&
-        (options.reference_clouds || options.headless || options.frames.empty() ||
-         options.budget_ms > 0.0F || options.no_aerial_perspective)) {
-        std::fprintf(stderr,
-                     "--gpu-clouds needs --frames and aerial perspective, without "
-                     "--reference-clouds, --headless or --budget-ms\n");
-        return 2;
-    }
-    if (options.reference_clouds &&
-        (options.headless || options.frames.empty() || options.budget_ms > 0.0F)) {
-        std::fprintf(stderr,
-                     "--reference-clouds needs --frames, without --headless or --budget-ms\n");
+    CloudChoices clouds;
+    if (!read_cloud_choices(options, clouds)) {
         return 2;
     }
 
@@ -1066,29 +1126,7 @@ int main(int argc, char** argv) {
     world_options.foliage_edge = static_cast<i32>(options.regions);
     world_options.seconds_per_day = options.seconds;
     world_options.take_fps = static_cast<f32>(options.fps);
-    // Presentation, not simulation: a headless run draws nothing that could be shadowed.
-    const bool clear = authored_cloud && (cover == CloudCoverPreset::Clear || coverage == 0.0F);
-    world_options.cloud_shadows =
-        !options.no_cloud_shadows && !options.headless && !ground_off && !clear;
-    world_options.cloud_shadow_quality.style = ground_style;
-    if (ground_style == CloudGroundShadowStyle::Soft) {
-        world_options.cloud_shadow_quality.regional_cell_metres = 384.0F;
-        world_options.cloud_shadow_quality.steps = 6;
-    } else if (ground_style == CloudGroundShadowStyle::Defined) {
-        world_options.cloud_shadow_quality.regional_cell_metres = 128.0F;
-        world_options.cloud_shadow_quality.steps = 10;
-    }
-    world_options.reference_clouds = options.reference_clouds;
-    world_options.gpu_clouds = options.gpu_clouds;
-    world_options.cloud_showcase = options.cloud_showcase;
-    world_options.authored_cloud_cover = authored_cloud;
-    world_options.cloud_cover = cover;
-    world_options.cloud_coverage_override = coverage;
-    world_options.cloud_self_shadow = self_shadow;
-    world_options.cloud_render_tier = cloud_tier;
-    if (options.cloud_showcase) {
-        world_options.day_start = 0.39F;
-    }
+    apply_cloud_choices(options, clouds, world_options);
     world_options.aerial_perspective = !options.no_aerial_perspective;
 
     World world(allocator, world_options);
