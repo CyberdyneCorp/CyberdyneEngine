@@ -90,3 +90,14 @@ perf.data.old
 # Scratch directories the import tests create beside the working directory (removed on success;
 # a test that aborts leaves its directory behind).
 /cy_import_*_[0-9]*/
+
+# Images a render test or capture writes into the working directory. A test run from the repository
+# root once left forward-material-constants.png here and it was committed by accident; tests now
+# write to CY_TEST_ARTEFACT_DIR or their build tree, and documentation images live under docs/.
+/*.png
+/*.ppm
+/*.exr
+/*.jpg
+/*.jpeg
+/*.bmp
+/*.tga

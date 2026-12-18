@@ -13,10 +13,10 @@
 #include <cy/import/mesh.h>
 #include <cy/import/model.h>
 #include <cy/import/primitive.h>
-#include <cy/import/texture.h>
 #include <cy/rendering/gi/debug_views.h>
 #include <cy/rendering/gi_gpu/gpu_frame.h>
 #include <cy/rendering/material/standard.h>
+#include <cy/rendering/pipeline/texture_reload.h>
 #include <cy/rendering/skinning/frame_skinning.h>
 #include <cy/rendering/skinning/skinned_scene.h>
 #include <cy/servers/render/geometry/skin_dispatch.h>
@@ -238,22 +238,6 @@ Expected<GraphColour, Error> graph_diffuse_colour(std::string_view source, Alloc
 }
 
 namespace {
-
-u32 read_u32(const u8* bytes) noexcept {
-    return static_cast<u32>(bytes[0]) | (static_cast<u32>(bytes[1]) << 8U) |
-           (static_cast<u32>(bytes[2]) << 16U) | (static_cast<u32>(bytes[3]) << 24U);
-}
-
-Expected<render::TextureFormat, Error> cooked_texture_format(import::TextureFormat format,
-                                                             bool encoded, bool srgb) noexcept {
-    if (format == import::TextureFormat::BC7 && encoded) {
-        return srgb ? render::TextureFormat::Bc7Srgb : render::TextureFormat::Bc7Unorm;
-    }
-    if (format == import::TextureFormat::RGBA8 && !encoded) {
-        return srgb ? render::TextureFormat::Rgba8Srgb : render::TextureFormat::Rgba8Unorm;
-    }
-    return fail(ErrorCode::Unsupported, "authored frame: cooked texture format is not sampleable");
-}
 
 const ser::WorldValue* field_value(const ser::World& world, const ser::WorldNode& node,
                                    std::string_view type_name, std::string_view field_name) {
@@ -1337,37 +1321,26 @@ Expected<rhi::BindlessIndex, Error> AuthoredFrame::texture_slot(AssetId identity
     if (Status status = assets::fs::read_whole(path.c_str(), cooked); !status) {
         return make_unexpected(status.error());
     }
-    Expected<Span<const u8>, Error> payload =
-        assets::read_cooked_payload(cooked.data(), cooked.size(), true);
-    if (!payload) {
-        return make_unexpected(payload.error());
-    }
-    if (payload->size() < 20 || read_u32(payload->data()) != import::CookedTexture::kVersion) {
-        return fail(ErrorCode::InvalidArgument, "authored frame: invalid cooked texture header");
-    }
-    const auto format = static_cast<import::TextureFormat>(static_cast<u16>((*payload)[4]) |
-                                                           (static_cast<u16>((*payload)[5]) << 8U));
-    Expected<render::TextureFormat, Error> device_format =
-        cooked_texture_format(format, (*payload)[6] != 0, (*payload)[7] != 0);
-    if (!device_format) {
-        return make_unexpected(device_format.error());
+    // The runtime's reader, not a copy of it: `decode_cooked_texture` is the one the import suite
+    // holds to the importer's writer, including its rule that an unencoded payload is RGBA8.
+    Expected<rendering::pipeline::CookedTextureView, Error> view =
+        rendering::pipeline::decode_cooked_texture(cooked.span());
+    if (!view) {
+        return make_unexpected(view.error());
     }
     render::TextureRecord record;
     record.name = Name::intern(id_text);
-    record.format = *device_format;
+    record.format = view->format;
     record.usage_class = render::TextureUsageClass::Color;
-    record.width = read_u32(payload->data() + 8);
-    record.height = read_u32(payload->data() + 12);
-    record.mip_levels = static_cast<u16>(read_u32(payload->data() + 16));
-    if (record.width == 0 || record.height == 0 || record.mip_levels == 0) {
-        return fail(ErrorCode::InvalidArgument, "authored frame: invalid cooked texture extent");
-    }
+    record.width = view->width;
+    record.height = view->height;
+    record.mip_levels = view->mip_levels;
     Expected<render::TextureHandle, Error> handle = texture_server_.create_texture(record);
     if (!handle) {
         return make_unexpected(handle.error());
     }
     const render::TextureRecord* stored = texture_server_.texture(*handle);
-    const Span<const u8> pixels(payload->data() + 20, payload->size() - 20);
+    const Span<const u8> pixels = view->pixels;
     if (stored == nullptr || stored->bytes != pixels.size()) {
         texture_server_.destroy_texture(*handle);
         return fail(ErrorCode::InvalidArgument, "authored frame: cooked texture mip size mismatch");

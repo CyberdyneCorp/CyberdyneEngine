@@ -54,6 +54,13 @@ the recipe that reports it to **fail** when the record and `openspec/specs/` dis
 - an entry names a capability with no specification — it was renamed or removed
 - a tier above `none` names no milestone or no change — a claim nobody can trace
 - a tier, a milestone id, or the file's shape is not one this tool recognises
+- a summary rendered from the record is stale: `docs/roadmap/capability-matrix.md`'s generated
+  lists, or README.md's headline counts — capabilities, requirements and scenarios counted from
+  `openspec/specs/`, and the rows at each tier counted from the record. Each stale count is named;
+  `just roadmap-status --write-lists` rewrites both in place. The README's counts stay in its prose
+  and are found by the words around them, so a README that loses one of those sentences is refused
+  rather than skipped. They used to be retyped by every pull request that moved a tier, and drifted
+  whenever two tracks merged in either order.
 
 `just roadmap-test` proves the first three by constructing them, against a temporary copy of the
 record: adding a fake capability, deleting an entry, renaming one. A gate whose failure path is

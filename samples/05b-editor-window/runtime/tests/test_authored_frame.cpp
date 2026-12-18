@@ -8,6 +8,7 @@
 #else
 #    include <cy/backends/rhi/vulkan/vulkan_backend.h>
 #endif
+#include <cy/core/assets/cooked.h>
 #include <cy/core/assets/file.h>
 #include <cy/core/memory/system_allocator.h>
 #include <cy/core/reflect/registry.h>
@@ -15,12 +16,11 @@
 #    include <cy/editor/material_service.h>
 #endif
 #include <cy/editor/terrain_service.h>
+#include <cy/import/model.h>
 #if defined(CY_EDITOR_HAS_ANIMATION)
 #    include <cy/editor/animation_preview.h>
 #endif
 #if defined(CY_EDITOR_HAS_ANIMATION) && defined(CY_EDITOR_WINDOW_TEST_PROJECT_CHARACTER)
-#    include <filesystem>
-
 #    include "play_animation_fixture.h"
 #endif
 #include <cy/scene/serialization/worldfile.h>
@@ -43,6 +43,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
 #include <fstream>
 #include <limits>
 #include <sstream>
@@ -1177,6 +1178,130 @@ CY_TEST_CASE("authored frame refuses nonfinite material animation time") {
         CY_CHECK_EQ(copies, 2U);
     }
     rhi::destroy_device(allocator(), *device);
+}
+
+// A cooked material whose base colour samples a cooked texture, in a project of its own: the block
+// primitive, the material, and the texture payload under test, all in `.cy/cooked/` as the importer
+// leaves them.
+constexpr std::string_view kTexturedBlock = R"(cyworld 1
+type 1 runtime "Transform"
+  field 1 quat "rotation" ""
+  field 2 vec3 "translation" ""
+  field 3 vec3 "scale" ""
+type 2 runtime "MeshRenderer"
+  field 4 text "mesh" ""
+  field 5 text "material" ""
+node 0 - "test" "Textured Block"
+  component 1
+    field 1 0 0 0 1
+    field 2 0 0 0
+    field 3 1 1 1
+  component 2
+    field 4 "content/beauty/meshes/block.cyprim"
+    field 5 "textured"
+)";
+
+/// The importer's texture header: version, format, encoded, sRGB, width, height, mip count.
+struct CookedTextureHeader {
+    u16 format = 3;  // `import::TextureFormat::RGBA8`
+    bool encoded = false;
+    u32 extent = 4;
+};
+
+/// What `AuthoredFrame::render` makes of a block whose material samples `pixels` under `header`.
+Status render_textured_block(const CookedTextureHeader& header, usize pixel_bytes) {
+    static u32 counter = 0;
+    const std::filesystem::path root =
+        std::filesystem::temp_directory_path() /
+        ("cy-authored-texture-" +
+         std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + "-" +
+         std::to_string(counter++));
+    std::filesystem::create_directories(root / ".cy" / "cooked");
+    std::filesystem::create_directories(root / "content" / "beauty" / "meshes");
+    std::filesystem::copy_file(
+        std::filesystem::path(CY_TEST_PROJECT) / "content/beauty/meshes/block.cyprim",
+        root / "content/beauty/meshes/block.cyprim");
+    const auto write_cooked = [&root](const char* name, assets::AssetKind kind,
+                                      const std::vector<u8>& payload) {
+        Array<u8> cooked(allocator());
+        CY_REQUIRE(assets::write_cooked_asset(kind, assets::VariantKey{},
+                                              Span<const u8>(payload.data(), payload.size()),
+                                              cooked)
+                       .has_value());
+        const std::string path = (root / ".cy" / "cooked" / name).string();
+        CY_REQUIRE(
+            assets::fs::write_atomic(path.c_str(), cooked.data(), cooked.size()).has_value());
+    };
+
+    std::vector<u8> texture;
+    put_u32(texture, 1);  // `import::CookedTexture::kVersion`
+    texture.push_back(static_cast<u8>(header.format & 0xFFU));
+    texture.push_back(static_cast<u8>(header.format >> 8U));
+    texture.push_back(header.encoded ? 1U : 0U);
+    texture.push_back(1U);  // sRGB
+    put_u32(texture, header.extent);
+    put_u32(texture, header.extent);
+    put_u32(texture, 1);
+    texture.resize(texture.size() + pixel_bytes, 0x80U);
+    const AssetId texture_id(0x7465787475726564ULL, 0x626c6f636b000001ULL);
+    char texture_name[AssetId::kTextLength + 1] = {};
+    (void)texture_id.format(texture_name);
+    write_cooked((std::string(texture_name) + ".cyasset").c_str(), assets::AssetKind::Texture,
+                 texture);
+
+    import::StandardMaterial material;
+    material.metallic = 0.0F;
+    material.base_color_texture = texture_id;
+    Array<u8> material_payload(allocator());
+    CY_REQUIRE(import::write_cooked_material(material, material_payload).has_value());
+    write_cooked("textured.cyasset", assets::AssetKind::Material,
+                 std::vector<u8>(material_payload.data(),
+                                 material_payload.data() + material_payload.size()));
+
+    reflect::TypeRegistry registry;
+    CY_REQUIRE(reflect::register_scene_types(registry));
+    ser::AuthoringSchema schema(allocator());
+    CY_REQUIRE(ser::build_authoring_schema(registry, schema));
+    ser::World world(allocator());
+    read_resolved(kTexturedBlock, schema, world);
+
+    (void)rhi::null::register_null_backend();
+    rhi::DeviceDescription description;
+    description.application_name = "editor authored cooked texture";
+    rhi::BackendSelection selection;
+    auto device = rhi::create_device(allocator(), rhi::kNullBackendName, description, selection);
+    CY_REQUIRE(device.has_value());
+    Status rendered = ok();
+    {
+        AuthoredFrame frame(allocator(), **device);
+        CY_REQUIRE(frame.initialize(64, 64, root.string().c_str(), true, true));
+        rendered = frame.render(world, camera(), true, nullptr, 0.0F);
+    }
+    rhi::destroy_device(allocator(), *device);
+    std::error_code ignored;
+    std::filesystem::remove_all(root, ignored);
+    return rendered;
+}
+
+// The authored frame reads a cooked texture with the runtime's own decoder, so it takes every
+// payload the importer writes. It used to decode the header itself and accepted only RGBA8 and
+// encoded BC7, refusing the unencoded payload the importer writes for a format it names but cannot
+// yet produce — a mobile cook's ASTC, a desktop HDR's BC6H — although that payload is RGBA8 by the
+// importer's own rule and the runtime's hot-reload path samples it.
+CY_TEST_CASE("authored frame samples every cooked texture the importer writes") {
+    constexpr usize kRgba8Bytes = usize{4} * 4U * 4U;
+    constexpr usize kOneBc7Block = 16;
+
+    CY_CHECK(render_textured_block({}, kRgba8Bytes).has_value());
+    CY_CHECK(render_textured_block({.format = 5, .encoded = true}, kOneBc7Block).has_value());
+    // Named ASTC 4x4 and BC6H, cooked without their encoders: the levels are RGBA8.
+    CY_CHECK(render_textured_block({.format = 9, .encoded = false}, kRgba8Bytes).has_value());
+    CY_CHECK(render_textured_block({.format = 8, .encoded = false}, kRgba8Bytes).has_value());
+
+    // And what it must still refuse: levels short of their header, and a block format the device
+    // has no texture format for here.
+    CY_CHECK_FALSE(render_textured_block({}, kRgba8Bytes - 1).has_value());
+    CY_CHECK_FALSE(render_textured_block({.format = 6, .encoded = true}, kOneBc7Block).has_value());
 }
 
 #if defined(CY_SHADER_SLANG) && CY_SHADER_SLANG

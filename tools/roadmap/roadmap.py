@@ -88,6 +88,12 @@ def command_status(arguments: argparse.Namespace) -> int:
                 print(f"    {line}", file=sys.stderr)
             return FAILED_EXIT
 
+    # README.md's headline counts are a view over this record and the specifications, the same way.
+    problem = _readme_problem(arguments, entries)
+    if problem:
+        print(f"roadmap-status: {problem}", file=sys.stderr)
+        return FAILED_EXIT
+
     # M11.e. The deferral register is refused here when malformed, and the 1.0 record generated
     # from it is a view over this record like the lists above — see tools/roadmap/one_zero.py.
     problem = one_zero_module.status_problem(entries, arguments.record.parent, arguments.specs,
@@ -100,6 +106,23 @@ def command_status(arguments: argparse.Namespace) -> int:
           f"{record_module.display(arguments.specs)}/ ({len(capabilities)} capabilities), "
           f"and {record_module.display(matrix)}'s lists are rendered from it")
     return OK_EXIT
+
+
+def _readme_problem(arguments: argparse.Namespace, entries) -> str | None:
+    """None when the README's headline counts are current (or were just rewritten to be)."""
+    counts = record_module.headline_counts(entries, arguments.specs)
+    readme = arguments.readme
+    if arguments.write_lists:
+        changed = record_module.write_readme(readme, counts)
+        print(f"headline: {record_module.display(readme)} "
+              f"{'rewritten from the record' if changed else 'was already current'}")
+        return None
+    stale = record_module.readme_drift(readme, counts)
+    if not stale:
+        return None
+    return (f"{record_module.display(readme)}'s headline counts do not match the record and the "
+            "specifications. Regenerate them with `just roadmap-status --write-lists`.\n    "
+            + "\n    ".join(stale))
 
 
 def _print_status(entries: tuple[record_module.Entry, ...], show_all: bool) -> None:
@@ -668,6 +691,8 @@ def _parser() -> argparse.ArgumentParser:
                         help="the status record to read (default: docs/roadmap/status.yaml)")
     status.add_argument("--specs", type=Path, default=record_module.DEFAULT_SPECS,
                         help="the specification directory to check it against")
+    status.add_argument("--readme", type=Path, default=record_module.DEFAULT_README,
+                        help="the README whose headline counts are checked (default: README.md)")
     status.set_defaults(handler=command_status)
 
     milestone = subcommands.add_parser("milestone", help="run a milestone's exit criteria")

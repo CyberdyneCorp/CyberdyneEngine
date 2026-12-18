@@ -1,0 +1,41 @@
+Falsification record: tidy-readme-counts-and-cooked-textures
+Linux, RTX 5060 (Vulkan), build/dev (Development), 2026-12-18.
+
+1. README headline counts (tools/roadmap/record.py, roadmap.py status)
+
+Harness: tools/roadmap/selftest.py test_readme_headline_counts, run alone.
+Unmutated: all four checks ok.
+
+M1  readme_drift returns [] (the comparison removed)
+    FAIL a README whose headline counts are stale fails, naming each count
+    FAIL and rewriting it from the record restores the real README exactly
+    FAIL a README that dropped a headline sentence is refused rather than skipped
+M2  a missing headline sentence is skipped (`continue` before the RecordError)
+    FAIL a README that dropped a headline sentence is refused rather than skipped
+Restored: all four ok.
+
+The gate on the real tree: adding the scenario "A summary of the record cannot drift" to
+openspec/specs/delivery-roadmap/spec.md made `just roadmap-status` exit 1 with
+    scenarios: the README says 2,878, the record and specs say 2,879
+and `just roadmap-status --write-lists` rewrote the README to 2,879, after which it passes.
+
+2. AuthoredFrame::texture_slot reads cooked textures with decode_cooked_texture
+
+Case: smoke.editor_authored_frame_vulkan
+      "authored frame samples every cooked texture the importer writes" (null device).
+New code: 72/72 assertions pass; whole suite 15/15 cases, 847/847 assertions.
+Old code (samples/05b-editor-window/runtime/authored_frame.cpp from origin/main, test unchanged):
+    test_authored_frame.cpp: ERROR: CHECK( render_textured_block({.format = 9, .encoded = false}, kRgba8Bytes).has_value() ) is NOT correct!
+    test_authored_frame.cpp: ERROR: CHECK( render_textured_block({.format = 8, .encoded = false}, kRgba8Bytes).has_value() ) is NOT correct!
+    assertions: 72 | 70 passed | 2 failed
+i.e. the old decoder refused the importer's unencoded ASTC 4x4 and BC6H payloads (RGBA8 levels by
+cy::import::CookedTexture's rule), and agreed with the new one on every other case: RGBA8 and
+encoded BC7 accepted, short levels and encoded BC5 refused.
+
+3. forward-material-constants.png
+
+`git grep forward-material-constants` on origin/main: only the save() call in
+src/rendering/pipeline/tests/test_forward_material_texture.cpp, which writes to
+CY_TEST_ARTEFACT_DIR or the test's build tree since the fix after aee3e2dc. The root copy was
+unreferenced; deleted. With the new .gitignore rule, `touch x.png` at the root is not listed by
+`git status`.
