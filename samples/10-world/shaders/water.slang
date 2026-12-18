@@ -229,13 +229,6 @@ float sunThroughClouds(float3 world)
     return cyCloudShadowAtImage(image, world.x + placement.x, world.y, world.z + placement.y);
 }
 
-CyAerialPerspectiveTable aerialTable()
-{
-    CyAerialPerspectiveTable table;
-    table.words = cloudShadow.aerial;
-    return table;
-}
-
 /// The bed's radiance as it was lit, from the refraction picture's, which world.slang drew through
 /// the air over the whole line to the bed. See the header comment.
 float3 bedBeforeAir(CyAerialPerspectiveTable table, float3 stored, float3 bed)
@@ -415,7 +408,9 @@ float4 shadeWater<let kAir : bool>(VertexOutput input, CyAerialPerspectiveTable 
 [shader("fragment")]
 float4 waterFragment(VertexOutput input) : SV_Target
 {
-    let table = aerialTable();
+    // Keep the storage address space on the buffer when Slang lowers this to Metal.
+    CyAerialPerspectiveTable table;
+    table.words = cloudShadow.aerial;
     if (cyAerialPerspectiveEnabled(table))
     {
         return shadeWater<true>(input, table);

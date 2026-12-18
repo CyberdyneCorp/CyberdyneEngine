@@ -13,6 +13,7 @@ import pathlib
 import sys
 
 SPLIT_LINES = 300
+MAX_LITERAL_BYTES = 65_536
 
 
 def chunks(source: str) -> list[str]:
@@ -31,10 +32,50 @@ def chunks(source: str) -> list[str]:
     return out
 
 
+def limit_bytes(part: str) -> list[str]:
+    data = part.encode("utf-8")
+    if len(data) <= MAX_LITERAL_BYTES:
+        return [part]
+    output = []
+    while len(data) > MAX_LITERAL_BYTES:
+        cut = data.rfind(b"\n", 0, MAX_LITERAL_BYTES) + 1
+        if not cut:
+            cut = MAX_LITERAL_BYTES
+            while data[cut] & 0xC0 == 0x80:
+                cut -= 1
+        output.append(data[:cut].decode("utf-8"))
+        data = data[cut:]
+    if data:
+        output.append(data.decode("utf-8"))
+    return output
+
+
+JOIN_HELPER = """template <usize... Sizes>
+consteval auto join_msl(const char (&... parts)[Sizes]) {
+    std::array<char, (Sizes + ...) - sizeof...(Sizes) + 1> output{};
+    usize at = 0;
+    const auto append = [&]<usize Size>(const char (&part)[Size]) {
+        for (usize i = 0; i + 1 < Size; ++i) {
+            output[at++] = part[i];
+        }
+    };
+    (append(parts), ...);
+    return output;
+}
+
+"""
+
+
 def emit_literal(name: str, source: str) -> str:
-    parts = chunks(source)
-    body = "\n    ".join(f'R"cy_msl({part})cy_msl"' for part in parts)
-    return f'inline constexpr char {name}[] =\n    {body};\n\n'
+    parts = [bounded for part in chunks(source) for bounded in limit_bytes(part)]
+    literals = [f'R"cy_msl({part})cy_msl"' for part in parts]
+    if len(source.encode("utf-8")) > MAX_LITERAL_BYTES:
+        # The C++ translation limit also applies after adjacent strings are concatenated.
+        # Pass them separately and build the byte array at compile time instead.
+        body = ",\n    ".join(literals)
+        return f"inline constexpr auto {name} = join_msl(\n    {body});\n\n"
+    body = "\n    ".join(literals)
+    return f"inline constexpr char {name}[] =\n    {body};\n\n"
 
 
 def main() -> int:
@@ -47,12 +88,19 @@ def main() -> int:
         "// SPDX-License-Identifier: MIT\n",
         "// Compiled MSL for samples/10-world. GENERATED — do not edit by hand.\n\n",
         "#include <cy/core/base/types.h>\n\n",
-        "namespace cy::sample::world {\n\n",
     ]
+    modules = []
     for item in sys.argv[2:]:
         name, raw_path = item.split("=", 1)
         path = pathlib.Path(raw_path)
-        source = path.read_text(encoding="utf-8")
+        modules.append((name, path, path.read_text(encoding="utf-8")))
+    split_modules = any(len(source.encode("utf-8")) > MAX_LITERAL_BYTES for _, _, source in modules)
+    if split_modules:
+        lines.append("#include <array>\n\n")
+    lines.append("namespace cy::sample::world {\n\n")
+    if split_modules:
+        lines.append(JOIN_HELPER)
+    for name, path, source in modules:
         if ")cy_msl\"" in source:
             raise ValueError(f"{path}: source contains the raw-string delimiter")
         lines.append(f"/// {path.name}, {len(source.encode('utf-8'))} bytes.\n")

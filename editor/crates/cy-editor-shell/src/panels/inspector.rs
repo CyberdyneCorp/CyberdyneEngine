@@ -120,7 +120,12 @@ pub(super) fn show(panels: &mut Panels<'_>, ui: &mut egui::Ui) {
     let mut edits: Vec<Edit> = Vec::new();
     let mut expansions: Vec<(String, bool)> = Vec::new();
     let mut source_to_open = None;
+    let edit_scope = (
+        panels.editor.workspace.active(),
+        panels.editor.selection.revision(),
+    );
     egui::ScrollArea::vertical()
+        .id_salt(("inspector-selection", edit_scope))
         .auto_shrink([false, false])
         .show(ui, |ui| {
             for section in panels.shell.inspector.sections() {
@@ -319,21 +324,19 @@ fn control(
         }
         Control::Number => scalar(ui, row, edits),
         Control::Text => {
-            let mut text = match &row.committed {
+            let committed = match &row.committed {
                 CommonValue::Same(Value::Text(value)) => value.clone(),
                 CommonValue::Mixed => String::new(),
                 other => display(other),
             };
-            let response = ui.add(
-                egui::TextEdit::singleline(&mut text)
-                    .desired_width(metrics_width(shell))
-                    .hint_text(if matches!(row.committed, CommonValue::Mixed) {
-                        "Mixed"
-                    } else {
-                        ""
-                    }),
-            );
-            if response.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter)) {
+            let id = ui.id().with(("inspector-text", row.component, row.field));
+            let hint = if matches!(row.committed, CommonValue::Mixed) {
+                "Mixed"
+            } else {
+                ""
+            };
+            let (_, result) = text_input(ui, id, &committed, metrics_width(shell), hint);
+            if let Some(text) = result {
                 edits.push(Edit {
                     component: row.component,
                     field: row.field,
@@ -446,6 +449,37 @@ fn as_f64(value: &CommonValue) -> Option<f64> {
     }
 }
 
+/// Keep the draft across frames without mutating the document until Enter commits it.
+fn text_input(
+    ui: &mut egui::Ui,
+    id: egui::Id,
+    committed: &str,
+    width: f32,
+    hint: &str,
+) -> (egui::Response, Option<String>) {
+    let draft = id.with("draft");
+    let was_focused = ui.memory(|memory| memory.has_focus(id));
+    let mut text = if was_focused {
+        ui.data(|data| data.get_temp::<String>(draft))
+            .unwrap_or_else(|| committed.to_owned())
+    } else {
+        committed.to_owned()
+    };
+    let response = ui.add(
+        egui::TextEdit::singleline(&mut text)
+            .id(id)
+            .desired_width(width)
+            .hint_text(hint),
+    );
+    let commit = response.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
+    if response.has_focus() {
+        ui.data_mut(|data| data.insert_temp(draft, text.clone()));
+    } else {
+        ui.data_mut(|data| data.remove::<String>(draft));
+    }
+    (response, (commit && text != committed).then_some(text))
+}
+
 /// A number back in the kind the field holds, so an edit never changes a field's type.
 #[expect(
     clippy::cast_possible_truncation,
@@ -487,5 +521,46 @@ fn rebuild_lanes(committed: &CommonValue, lanes: &[f64]) -> Value {
         CommonValue::Same(Value::Vec4(_)) => Value::Vec4([lane(0), lane(1), lane(2), lane(3)]),
         CommonValue::Same(Value::Quat(_)) => Value::Quat([lane(0), lane(1), lane(2), lane(3)]),
         _ => Value::Vec3([lane(0), lane(1), lane(2)]),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::text_input;
+
+    #[test]
+    fn inspector_text_commits_typing_across_frames() {
+        let ctx = egui::Context::default();
+        let id = egui::Id::new("test-quality");
+        let frame = |events, focus| {
+            let mut result = None;
+            let mut output = ctx.run_ui(
+                egui::RawInput {
+                    events,
+                    ..Default::default()
+                },
+                |ui| {
+                    let (response, committed) = text_input(ui, id, "", 180.0, "");
+                    if focus {
+                        response.request_focus();
+                    }
+                    result = committed;
+                },
+            );
+            output.textures_delta.clear();
+            result
+        };
+        assert_eq!(frame(vec![], true), None);
+        for chunk in ["cin", "ema", "tic"] {
+            assert_eq!(frame(vec![egui::Event::Text(chunk.into())], false), None);
+        }
+        let enter = egui::Event::Key {
+            key: egui::Key::Enter,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        };
+        assert_eq!(frame(vec![enter], false).as_deref(), Some("cinematic"));
     }
 }

@@ -80,6 +80,40 @@ The map's [battle](#strategy-battle), and playing it in a window, are under Game
 
 ---
 
+## Sky and volumetric clouds
+
+CyberSky's clouds are marched per pixel on the GPU from a density volume that one compute pass
+rebuilds each frame from the same weather map and cloud layers that cast the ground shadows, so the
+clouds overhead and their shadows on the terrain are one field. Games link the pass and shader; the
+world sample and the editor viewport are its two clients, and the editor saves a `CloudVolume`
+with the world.
+
+![The world sample's cumulus showcase at 1920x1080 on Vulkan](docs/design/images/clouds-showcase-vulkan.png)
+
+*The cumulus showcase at 1920x1080, cinematic tier, on an RTX 5060 (Vulkan): 5.7 ms of whole-frame
+GPU time, 0.27 ms of it rebuilding the density volume. The balanced tier adds about 2.8 ms over the
+default dome in the day take.*
+
+![The showcase's left cumulus before and after the lighting change, same frame and camera](docs/design/images/clouds-lighting-before-after-vulkan.png)
+
+*Lighting, same frame and camera: three multiple-scattering octaves, a powder term and sky light
+that falls off toward the base give the cumulus a lit crown over a shaded base, where the former
+single-scattering fit lit it almost evenly.*
+
+| | |
+|:---:|:---:|
+| ![Distant clouds before and after per-pixel sample offsets, matched frame](docs/design/images/clouds-banding-before-after-vulkan.png) | ![Sunrise in the world sample and broken cumulus in the editor viewport](docs/design/images/clouds-low-sun-and-editor-vulkan.png) |
+| **Banding** — the same frame and camera, 1.5x crops: one sample offset for every ray printed wood-grain bands; per-pixel offsets leave fine dither | **World and editor** — broken cover at sunrise in the day cycle, and broken cumulus in the editor viewport |
+
+Shape detail beyond the density volume, temporal reconstruction and light shafts are not built
+yet; the guide lists how it still falls short of Unreal Engine 5's volumetric clouds.
+
+→ [**Volumetric clouds guide**](docs/guides/volumetric-clouds.md) — how a frame draws them, using
+them in a game, authoring, the [measured cost of each tier](docs/guides/volumetric-clouds.md#4-quality-tiers-and-what-they-cost)
+and what is not built yet.
+
+---
+
 ## Game demos
 
 Three small games written in Swift against the C ABI, each drawn by the engine's own frame with
@@ -607,6 +641,7 @@ download and play ([shipping guide](docs/guides/shipping.md)).
 | [Slang guide](docs/guides/slang.md) | Slang, and how the engine compiles and uses its shaders |
 | [Swift guide](docs/guides/swift.md) | Swift gameplay: behaviours, components, the game services of ABI 1.3 onward, the RTS sample, the bindings and hot reload |
 | [Global illumination guide](docs/guides/global-illumination.md) | CyberGI: the host system and its device half, the tracing tiers, emissive surfaces, GI volumes, turning it on in the editor and a game, the measurements |
+| [Volumetric clouds guide](docs/guides/volumetric-clouds.md) | The density pass and the per-pixel march, using them in a game, authoring, the measured cost of each tier, what is not built yet |
 | [Lighting guide](docs/guides/lighting.md) | Authoring static lighting in the editor and baking lightmaps and irradiance volumes |
 | [Deterministic math guide](docs/guides/deterministic-math.md) | Fixed-point types, their rules and bounds, the float boundary, lockstep movement, the ABI |
 | [Visual scripting guide](docs/guides/visual-scripting.md) | Gameplay graphs: authoring, compiling, running in Play, the debugger and reload while Play runs |

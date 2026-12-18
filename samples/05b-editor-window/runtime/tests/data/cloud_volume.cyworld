@@ -1,0 +1,16 @@
+cyworld 1
+type 1 runtime "CloudVolume"
+  field 1 bool "enabled" "The authored enabled value."
+  field 2 text "cover" "The authored cover value."
+  field 3 bool "override_coverage" "The authored override_coverage value."
+  field 4 float "coverage" "The authored coverage value."
+  field 5 text "quality" "The authored quality value."
+  field 6 text "self_shadow" "The authored self_shadow value."
+node 0 - "" "Volumetric Clouds"
+  component 1
+    field 1 true
+    field 2 "overcast"
+    field 3 true
+    field 4 0.875
+    field 5 "cinematic"
+    field 6 "defined"

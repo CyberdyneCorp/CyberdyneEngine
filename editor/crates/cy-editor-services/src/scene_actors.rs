@@ -16,6 +16,7 @@ use cy_editor_viewport::gizmo::TransformBinding;
 pub fn register(registry: &mut Registry) -> Result<()> {
     registry.register(create_light())?;
     registry.register(create_camera())?;
+    registry.register(create_clouds())?;
     Ok(())
 }
 
@@ -320,12 +321,153 @@ fn create_camera() -> Command {
     )
 }
 
+const CLOUD_VOLUME: &str = "CloudVolume";
+
+fn create_clouds() -> Command {
+    let metadata = Metadata::new(
+        "scene.create-clouds",
+        "Create or Select Volumetric Clouds",
+        "Scene",
+        "Creates or selects the world's cloud volume. Choose a preset or edit coverage, quality \
+         and internal shadows in the Inspector. Settings are saved with the world.",
+        EffectClass::ReversibleMutation,
+    )
+    .with(ParameterSpec::optional(
+        "cover",
+        ValueKind::Text,
+        "clear, few, broken or overcast; omit to select without replacing an existing preset.",
+        Value::Text(String::new()),
+    ));
+    Command::new(metadata, |context, arguments| {
+        let selected = arguments.text("cover").unwrap_or_default();
+        if !matches!(selected, "" | "clear" | "few" | "broken" | "overcast") {
+            return Err(Problem::new("set cloud cover", "unknown cloud preset")
+                .with_remedy("use clear, few, broken, or overcast"));
+        }
+        let id = active(context)?;
+        let actor = context.actor();
+        let document = context
+            .document_mut(id)
+            .ok_or_else(|| Problem::not_found("the world"))?;
+        let existing = document
+            .schema()
+            .type_named(CLOUD_VOLUME)
+            .and_then(|definition| {
+                document
+                    .content()
+                    .nodes()
+                    .find(|node| document.content().has_component(*node, definition.id))
+                    .map(|node| (node, definition.id))
+            });
+        let node = if let Some((node, component)) = existing {
+            if !selected.is_empty() {
+                document.with_transaction("Set Cloud Cover", actor, |document| {
+                    let cover = field(document.schema_mut(), component, "cover", ValueKind::Text);
+                    document.set_field(node, component, cover, Value::Text(selected.into()))?;
+                    let override_coverage = field(
+                        document.schema_mut(),
+                        component,
+                        "override_coverage",
+                        ValueKind::Bool,
+                    );
+                    document.set_field(node, component, override_coverage, Value::Bool(false))
+                })?;
+            }
+            node
+        } else {
+            document.with_transaction("Create Volumetric Clouds", actor, |document| {
+                let node = document.create_node(None)?;
+                document.set_name(node, "Volumetric Clouds")?;
+                add_fields(
+                    document,
+                    node,
+                    CLOUD_VOLUME,
+                    &[
+                        ("enabled", Value::Bool(true)),
+                        (
+                            "cover",
+                            Value::Text(
+                                if selected.is_empty() {
+                                    "broken"
+                                } else {
+                                    selected
+                                }
+                                .into(),
+                            ),
+                        ),
+                        ("override_coverage", Value::Bool(false)),
+                        ("coverage", Value::Float(0.57)),
+                        ("quality", Value::Text("balanced".into())),
+                        ("self_shadow", Value::Text("neutral".into())),
+                    ],
+                )?;
+                Ok(node)
+            })?
+        };
+        let mut selection = Selection::new();
+        selection.add_node(node);
+        context.set_selection(selection);
+        Ok(
+            Outcome::new("Volumetric Clouds selected")
+                .with("entity", Value::Text(node.to_string())),
+        )
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use cy_editor_commands::Scope;
 
     use super::*;
     use crate::editor::Editor;
+
+    #[test]
+    fn cloud_volume_can_be_selected_updated_and_saved_once_per_world() {
+        let mut editor = Editor::default();
+        let mut registry = Registry::new();
+        crate::builtin::register(&mut registry).unwrap();
+        editor.open_document("worlds/clouds.cyworld").unwrap();
+        let scope = Scope::unrestricted();
+        editor
+            .invoke(
+                &registry,
+                "scene.create-clouds",
+                &scope,
+                &Arguments::new().with("cover", Value::Text("few".into())),
+            )
+            .unwrap();
+        let node = editor.selection.get().nodes().next().unwrap();
+        editor
+            .invoke(&registry, "scene.create-clouds", &scope, &Arguments::new())
+            .unwrap();
+        assert_eq!(editor.selection.get().nodes().next(), Some(node));
+        editor
+            .invoke(
+                &registry,
+                "scene.create-clouds",
+                &scope,
+                &Arguments::new().with("cover", Value::Text("overcast".into())),
+            )
+            .unwrap();
+        let document = editor
+            .documents
+            .get(editor.workspace.active().unwrap())
+            .unwrap();
+        assert_eq!(document.content().node_count(), 1);
+        let text = crate::worldfile::write_world(document);
+        let mut reopened = Document::new("worlds/clouds.cyworld");
+        crate::worldfile::load(&text, &mut reopened, cy_editor_core::Actor::human("test")).unwrap();
+        let cloud = reopened.schema().type_named(CLOUD_VOLUME).unwrap();
+        let node = reopened.content().nodes().next().unwrap();
+        let value = |name| {
+            reopened
+                .content()
+                .field(node, cloud.id, cloud.field_named(name).unwrap().id)
+        };
+        assert_eq!(value("cover"), Some(&Value::Text("overcast".into())));
+        assert_eq!(value("coverage"), Some(&Value::Float(0.57)));
+        assert_eq!(value("quality"), Some(&Value::Text("balanced".into())));
+    }
 
     #[test]
     fn lights_and_camera_are_selected_undoable_scene_components() {

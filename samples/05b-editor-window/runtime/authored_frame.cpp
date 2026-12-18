@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: MIT
 #include "authored_frame.h"
 
+#include "shaders/cloud_fragment_msl.h"
+#include "shaders/cloud_fragment_spirv.h"
+#include "shaders/cloud_vertex_msl.h"
+#include "shaders/cloud_vertex_spirv.h"
+
 #include "material_runtime.h"
 #include "wind_field_preview.h"
 
@@ -19,6 +24,7 @@
 #include <cy/rendering/material/standard.h>
 #include <cy/rendering/skinning/frame_skinning.h>
 #include <cy/rendering/skinning/skinned_scene.h>
+#include <cy/rendering/sky_gpu/cloud_density_pass.h>
 #include <cy/servers/render/geometry/skin_dispatch.h>
 #include <cy/servers/render/mesh.h>
 #include <cy/servers/render/sort.h>
@@ -588,11 +594,366 @@ Status AuthoredFrame::preview(std::string_view reference,
     return ok();
 }
 
+namespace {
+
+namespace sky = cy::rendering::sky;
+
+struct CloudActorSettings {
+    u64 seed = 0;
+    sky::CloudCoverPreset cover = sky::CloudCoverPreset::Broken;
+    sky::CloudRenderTier quality = sky::CloudRenderTier::Balanced;
+    f32 coverage = 0.57F;
+    u32 self_shadow = 0;
+};
+
+sky::CloudCoverPreset cloud_cover_named(std::string_view name) {
+    if (name == "clear") {
+        return sky::CloudCoverPreset::Clear;
+    }
+    if (name == "few") {
+        return sky::CloudCoverPreset::Few;
+    }
+    if (name == "overcast") {
+        return sky::CloudCoverPreset::Overcast;
+    }
+    return sky::CloudCoverPreset::Broken;
+}
+
+sky::CloudRenderTier cloud_tier_named(std::string_view name) {
+    if (name == "performance") {
+        return sky::CloudRenderTier::Performance;
+    }
+    if (name == "cinematic") {
+        return sky::CloudRenderTier::Cinematic;
+    }
+    return sky::CloudRenderTier::Balanced;
+}
+
+/// The marcher's self-shadow style code: 0 neutral, 1 soft, 2 defined.
+u32 cloud_self_shadow_named(std::string_view name) {
+    if (name == "soft") {
+        return 1U;
+    }
+    return name == "defined" ? 2U : 0U;
+}
+
+/// The authored coverage when the volume overrides its preset's, else the preset's own.
+f32 cloud_coverage_of(const ser::World& world, const ser::WorldNode& node, std::string_view type,
+                      sky::CloudCoverPreset cover) {
+    const f32 preset = sky::cloud_cover_recipe(cover).map_coverage;
+    if (cover == sky::CloudCoverPreset::Clear) {
+        return preset;
+    }
+    const auto* override = field_value(world, node, type, "override_coverage");
+    const auto* coverage = field_value(world, node, type, "coverage");
+    const bool overridden = override != nullptr && override->kind == ser::WorldValueKind::Bool &&
+                            override->integer != 0;
+    if (!overridden || coverage == nullptr || coverage->kind != ser::WorldValueKind::Float ||
+        !std::isfinite(coverage->lanes[0])) {
+        return preset;
+    }
+    return std::clamp(coverage->lanes[0], 0.0F, 1.0F);
+}
+
+std::optional<CloudActorSettings> read_cloud_actor(const ser::World& world) {
+    constexpr std::string_view type = "CloudVolume";
+    for (const ser::WorldNode& node : world.nodes().span()) {
+        const auto* enabled = node.live ? field_value(world, node, type, "enabled") : nullptr;
+        if (enabled == nullptr) {
+            continue;
+        }
+        // One global sky. A disabled first volume does not allow a second to take over silently.
+        if (enabled->kind != ser::WorldValueKind::Bool || enabled->integer == 0) {
+            return std::nullopt;
+        }
+        CloudActorSettings settings;
+        settings.seed = node.identity;
+        settings.cover = cloud_cover_named(field_reference(world, node, type, "cover"));
+        settings.coverage = cloud_coverage_of(world, node, type, settings.cover);
+        settings.quality = cloud_tier_named(field_reference(world, node, type, "quality"));
+        settings.self_shadow =
+            cloud_self_shadow_named(field_reference(world, node, type, "self_shadow"));
+        return settings;
+    }
+    return std::nullopt;
+}
+
+}  // namespace
+
+struct AuthoredFrame::CloudPreview {
+    struct Profile {
+        sky::CloudDensityPass density;
+        rhi::DescriptorSetHandle draw_set;
+    };
+
+    struct Push {
+        f32 forward[4]{};
+        f32 right[4]{};
+        f32 up[4]{};
+        f32 sun[4]{};
+        f32 viewport[4]{};
+    };
+    static_assert(sizeof(Push) == 80);
+
+    CloudPreview(Allocator& allocator, rhi::Device& owner) noexcept
+        : device(&owner), map(allocator) {}
+
+    ~CloudPreview() {
+        for (auto& profile : profiles) {
+            profile.density.destroy();
+        }
+        if (!pipeline.is_null()) {
+            device->destroy_graphics_pipeline(pipeline);
+        }
+        if (!layout.is_null()) {
+            device->destroy_pipeline_layout(layout);
+        }
+        if (!set_layout.is_null()) {
+            device->destroy_descriptor_set_layout(set_layout);
+        }
+        if (!vertex.is_null()) {
+            device->destroy_shader_module(vertex);
+        }
+        if (!fragment.is_null()) {
+            device->destroy_shader_module(fragment);
+        }
+    }
+
+    Status create(rhi::Format format) noexcept {
+        if (!pipeline.is_null()) {
+            return ok();
+        }
+        const bool metal = device->capabilities().native_shader_format() == rhi::ShaderFormat::Msl;
+        const auto shader = [&](rhi::ShaderStage stage, const char* entry, auto& msl, auto& spirv) {
+            rhi::ShaderModuleDescription description;
+            description.name = entry;
+            description.stage = stage;
+            description.entry_point = metal ? entry : "main";
+            if (metal) {
+                description.native_format = rhi::ShaderFormat::Msl;
+                description.native =
+                    Span<const u8>(reinterpret_cast<const u8*>(msl), sizeof(msl) - 1U);
+            } else {
+                description.spirv = Span<const u32>(spirv);
+            }
+            return device->create_shader_module(description);
+        };
+        auto vs = shader(rhi::ShaderStage::Vertex, "cloudViewportVertex", kCloudViewportVertexMsl,
+                         kCloudViewportVertexSpirv);
+        if (!vs) {
+            return make_unexpected(vs.error());
+        }
+        vertex = *vs;
+        auto fs = shader(rhi::ShaderStage::Fragment, "cloudViewportFragment",
+                         kCloudViewportFragmentMsl, kCloudViewportFragmentSpirv);
+        if (!fs) {
+            return make_unexpected(fs.error());
+        }
+        fragment = *fs;
+        rhi::DescriptorBinding volume_binding;
+        volume_binding.binding = 0;
+        volume_binding.kind = rhi::DescriptorKind::StorageBuffer;
+        volume_binding.count = 1;
+        volume_binding.stages = rhi::ShaderStage::Fragment;
+        rhi::DescriptorSetLayoutDescription set_up;
+        set_up.name = "authored cloud volume";
+        set_up.bindings = Span<const rhi::DescriptorBinding>(&volume_binding, 1);
+        auto set = device->create_descriptor_set_layout(set_up);
+        if (!set) {
+            return make_unexpected(set.error());
+        }
+        set_layout = *set;
+        const rhi::PushConstantRange range{rhi::ShaderStage::Fragment, 0, sizeof(Push)};
+        rhi::PipelineLayoutDescription layout_desc;
+        layout_desc.name = "authored sky layout";
+        layout_desc.set_layouts = Span<const rhi::DescriptorSetLayoutHandle>(&set_layout, 1);
+        layout_desc.push_constants = Span<const rhi::PushConstantRange>(&range, 1);
+        auto result = device->create_pipeline_layout(layout_desc);
+        if (!result) {
+            return make_unexpected(result.error());
+        }
+        layout = *result;
+
+        rhi::ColorAttachmentState color;
+        color.format = format;
+        rhi::GraphicsPipelineDescription draw;
+        draw.name = "authored volumetric clouds";
+        draw.layout = layout;
+        draw.vertex_shader = vertex;
+        draw.fragment_shader = fragment;
+        draw.color_attachments = Span<const rhi::ColorAttachmentState>(&color, 1);
+        draw.rasterisation.cull_mode = rhi::CullMode::None;
+        draw.depth_stencil.format = rhi::Format::D32Sfloat;
+        draw.depth_stencil.depth_test_enable = true;
+        draw.depth_stencil.depth_write_enable = false;
+        draw.depth_stencil.depth_compare = rhi::CompareOp::Equal;
+        auto made = device->create_graphics_pipeline(draw);
+        if (!made) {
+            return make_unexpected(made.error());
+        }
+        pipeline = *made;
+        return ok();
+    }
+
+    /// Regenerate the weather map only when the volume's seed, preset or coverage changed.
+    Status refresh_map(const CloudActorSettings& settings,
+                       const sky::CloudCoverRecipe& recipe) noexcept {
+        if (last_seed == settings.seed && last_cover == settings.cover &&
+            last_coverage == settings.coverage) {
+            return ok();
+        }
+        if (!map.configured()) {
+            if (Status status = map.configure(40, 1000.0F); !status) {
+                return status;
+            }
+        }
+        if (Status status = map.generate(settings.seed, settings.coverage, recipe.storminess);
+            !status) {
+            return status;
+        }
+        last_seed = settings.seed;
+        last_cover = settings.cover;
+        last_coverage = settings.coverage;
+        return ok();
+    }
+
+    /// The density pass and draw set of one quality tier, created on first use.
+    Status ensure_profile(Profile& profile, const sky::CloudRenderProfile& preset) const noexcept {
+        if (!profile.density.volume().is_null()) {
+            return ok();
+        }
+        if (Status status = profile.density.create(*device, preset.volume); !status) {
+            return status;
+        }
+        auto set = device->allocate_descriptor_set(set_layout, false);
+        if (!set) {
+            return make_unexpected(set.error());
+        }
+        profile.draw_set = *set;
+        rhi::DescriptorWrite volume;
+        volume.binding = 0;
+        volume.kind = rhi::DescriptorKind::StorageBuffer;
+        volume.buffer = profile.density.volume();
+        return device->update_descriptor_set(*set, Span<const rhi::DescriptorWrite>(&volume, 1));
+    }
+
+    /// The fragment's camera basis, sun, step budget, styles and projection.
+    void write_push(const CloudActorSettings& settings, const sky::CloudCoverRecipe& recipe,
+                    const sky::CloudRenderProfile& preset,
+                    const rendering::assembly::FrameAssembly& assembly,
+                    const first_light::Camera& camera, Vec3 eye, f32 fov, Vec3 to_sun) noexcept {
+        const Vec3 forward = normalized_or(camera.forward, Vec3{0.0F, 0.0F, -1.0F});
+        const Vec3 right = normalized_or(cross(forward, camera.up), Vec3{1.0F, 0.0F, 0.0F});
+        const Vec3 up = normalized_or(cross(right, forward), Vec3{0.0F, 1.0F, 0.0F});
+        to_sun = normalized_or(to_sun, Vec3{0.28F, 0.82F, 0.50F});
+        const f32 diffuse =
+            recipe.diffuse_sky * std::clamp((settings.coverage - 0.55F) / 0.35F, 0.0F, 1.0F);
+        const f32 tangent = std::tan(fov * 0.5F);
+        const f32 aspect =
+            static_cast<f32>(assembly.render_width()) / static_cast<f32>(assembly.render_height());
+        push = Push{{forward.x, forward.y, forward.z, static_cast<f32>(preset.max_view_steps)},
+                    {right.x, right.y, right.z, static_cast<f32>(settings.self_shadow)},
+                    {up.x, up.y, up.z, diffuse},
+                    {to_sun.x, to_sun.y, to_sun.z, 0.0F},
+                    {eye.x, eye.z, tangent * aspect, tangent}};
+    }
+
+    Status prepare(const CloudActorSettings& settings, rendering::RenderGraph& graph,
+                   const rendering::assembly::FrameAssembly& assembly,
+                   const first_light::Camera& camera, f32 time, f32 fov, Vec3 to_sun) noexcept {
+        if (Status status = create(assembly.description().color_format); !status) {
+            return status;
+        }
+        const auto recipe = sky::cloud_cover_recipe(settings.cover);
+        const bool empty = settings.coverage <= 0.0F || recipe.layers.count == 0;
+        if (!empty) {
+            if (Status status = refresh_map(settings, recipe); !status) {
+                return status;
+            }
+        }
+        auto& profile = profiles[static_cast<usize>(settings.quality)];
+        const auto preset = sky::cloud_render_profile(settings.quality);
+        if (Status status = ensure_profile(profile, preset); !status) {
+            return status;
+        }
+        sky::CloudField field;
+        field.map = &map;
+        field.layers = recipe.layers;
+        field.seed = settings.seed;
+        sky::CloudDensityFrame frame;
+        frame.field = empty ? nullptr : &field;
+        frame.eye = {static_cast<f32>(camera.position[0]), static_cast<f32>(camera.position[1]),
+                     static_cast<f32>(camera.position[2])};
+        frame.time_seconds = static_cast<f64>(time);
+        frame.quality.octaves = settings.quality == sky::CloudRenderTier::Cinematic ? 4U : 3U;
+        if (Status status = profile.density.prepare(frame); !status) {
+            return status;
+        }
+        volume_resource = profile.density.declare(graph);
+        if (volume_resource == rendering::kInvalidResource) {
+            return fail(ErrorCode::InvalidArgument,
+                        "authored cloud density graph refused its input");
+        }
+        framebuffer = &assembly;
+        binding = profile.draw_set;
+        read = {volume_resource, rhi::Access::FragmentStorageRead};
+        write_push(settings, recipe, preset, assembly, camera, frame.eye, fov, to_sun);
+        return ok();
+    }
+
+    static void record(const rendering::PassContext& context, void* user) noexcept {
+        const auto& preview = *static_cast<const CloudPreview*>(user);
+        const auto& resources = preview.framebuffer->resources();
+        const u32 width = preview.framebuffer->render_width();
+        const u32 height = preview.framebuffer->render_height();
+        rhi::RenderAttachment color;
+        color.view = context.executor->view(resources.color);
+        color.load = rhi::LoadOp::Load;
+        color.store = rhi::StoreOp::Store;
+        rhi::RenderingInfo render;
+        render.render_area = {0, 0, width, height};
+        render.color_attachments = Span<const rhi::RenderAttachment>(&color, 1);
+        render.depth_attachment.view = context.executor->view(resources.depth);
+        render.depth_attachment.load = rhi::LoadOp::Load;
+        render.depth_attachment.store = rhi::StoreOp::Store;
+        context.commands->begin_rendering(render);
+        context.commands->set_viewport(
+            {0.0F, 0.0F, static_cast<f32>(width), static_cast<f32>(height), 0.0F, 1.0F});
+        context.commands->set_scissor(render.render_area);
+        context.commands->bind_graphics_pipeline(preview.pipeline);
+        context.commands->bind_descriptor_sets(
+            preview.layout, 0, Span<const rhi::DescriptorSetHandle>(&preview.binding, 1));
+        context.commands->push_constants(
+            preview.layout, rhi::ShaderStage::Fragment, 0,
+            Span<const u8>(reinterpret_cast<const u8*>(&preview.push), sizeof(Push)));
+        context.commands->draw(3, 1, 0, 0);
+        context.commands->end_rendering();
+    }
+
+    rhi::Device* device;
+    sky::CloudWeatherMap map;
+    Profile profiles[3];
+    u64 last_seed = 0;
+    sky::CloudCoverPreset last_cover = sky::CloudCoverPreset::Clear;
+    f32 last_coverage = -1.0F;
+    rhi::ShaderModuleHandle vertex;
+    rhi::ShaderModuleHandle fragment;
+    rhi::DescriptorSetLayoutHandle set_layout;
+    rhi::PipelineLayoutHandle layout;
+    rhi::GraphicsPipelineHandle pipeline;
+    rhi::DescriptorSetHandle binding;
+    rendering::ResourceId volume_resource = rendering::kInvalidResource;
+    rendering::FrameResourceRead read;
+    const rendering::assembly::FrameAssembly* framebuffer = nullptr;
+    Push push;
+};
+
 AuthoredFrame::~AuthoredFrame() {
     (void)device_->wait_idle();
     // Detached here, while the system it mirrors into is the caller's to keep alive: a caller
     // whose system goes first detaches with `set_global_illumination(nullptr)` before.
     gi_frame_.reset();
+    cloud_preview_.reset();
     if (skinned_ != nullptr) {
         skinned_->scene.destroy();
     }
@@ -2258,6 +2619,14 @@ Status AuthoredFrame::render(const ser::World& world, const first_light::Camera&
         sign_shading(light.two_sided);
         sign_shading(light.stable_id);
     }
+    const auto clouds = read_cloud_actor(world);
+    if (clouds) {
+        sign_shading(clouds->seed);
+        sign_shading(clouds->cover);
+        sign_shading(clouds->coverage);
+        sign_shading(clouds->quality);
+        sign_shading(clouds->self_shadow);
+    }
     if (shading_signature_ != previous_shading_signature_) {
         history_cut_ = true;
     }
@@ -2340,7 +2709,7 @@ Status AuthoredFrame::render(const ser::World& world, const first_light::Camera&
     (void)scene_vfx;
 #endif
     const auto started = std::chrono::steady_clock::now();
-    Status result = capture(*begun, camera, editor_lighting, time_seconds);
+    Status result = capture(*begun, world, camera, editor_lighting, time_seconds);
     Status ended = device_->end_frame();
     last_frame_ms_ =
         std::chrono::duration<f64, std::milli>(std::chrono::steady_clock::now() - started).count();
@@ -2540,8 +2909,8 @@ first_light::Camera AuthoredFrame::framing(const first_light::Camera& fallback) 
     return camera;
 }
 
-Status AuthoredFrame::capture(u32 slot, const first_light::Camera& camera, bool editor_lighting,
-                              std::optional<f32> time_seconds) noexcept {
+Status AuthoredFrame::capture(u32 slot, const ser::World& world, const first_light::Camera& camera,
+                              bool editor_lighting, std::optional<f32> time_seconds) noexcept {
     graph_.reset();
     const Vec3 eye{static_cast<f32>(camera.position[0]), static_cast<f32>(camera.position[1]),
                    static_cast<f32>(camera.position[2])};
@@ -2640,6 +3009,35 @@ Status AuthoredFrame::capture(u32 slot, const first_light::Camera& camera, bool 
     if (opaque_read_count != 0) {
         sinks.passes[static_cast<usize>(FramePassKind::Opaque)].reads =
             Span<const FrameResourceRead>(opaque_reads, opaque_read_count);
+    }
+    if (const auto clouds = read_cloud_actor(world);
+        clouds && sky::CloudDensityPass::supported(*device_)) {
+        if (cloud_preview_ == nullptr) {
+            cloud_preview_ = std::unique_ptr<CloudPreview>(new (std::nothrow)
+                                                               CloudPreview(*allocator_, *device_));
+            if (cloud_preview_ == nullptr) {
+                return fail(ErrorCode::OutOfMemory, "cannot allocate authored clouds");
+            }
+        }
+        Vec3 to_sun = view.sun_direction;
+        for (const auto& light : lights_) {
+            if (light.kind == render::LightKind::Directional) {
+                const Mat4 transform = light.transform.to_matrix();
+                to_sun = light.transform.translation - point(transform, Vec3{0, 0, -1});
+                break;
+            }
+        }
+        const f32 seconds = time_seconds.value_or(
+            std::chrono::duration<f32>(std::chrono::steady_clock::now() - time_origin_).count());
+        if (Status prepared =
+                cloud_preview_->prepare(*clouds, graph_, assembly_, camera, seconds, fov, to_sun);
+            !prepared) {
+            cloud_preview_.reset();
+            return prepared;
+        }
+        auto& sky_pass = sinks.passes[static_cast<usize>(FramePassKind::Sky)];
+        sky_pass = FramePassCallback{&CloudPreview::record, cloud_preview_.get(), {}};
+        sky_pass.reads = Span<const FrameResourceRead>(&cloud_preview_->read, 1);
     }
     AssemblyReport report;
     if (Status status = assembly_.assemble(index_, view, sinks, graph_, report); !status) {

@@ -63,6 +63,7 @@
 #include <cy/rendering/sky/clouds.h>
 #include <cy/rendering/sky/composition.h>
 #include <cy/rendering/sky/tables.h>
+#include <cy/rendering/sky_gpu/cloud_density_pass.h>
 #include <cy/terrain/meshing.h>
 #include <cy/terrain/surface.h>
 #include <cy/terrain/system.h>
@@ -113,6 +114,15 @@ struct WorldOptions {
     /// is attenuated once, at the viewer, and the frame is the one this program drew before cloud
     /// shadows existed. Headless runs turn it off — the field is presentation, not simulation.
     bool cloud_shadows = true;
+    /// Draw the dome from the same CloudField as the ground shadow. Capture reference only.
+    bool reference_clouds = false;
+    bool gpu_clouds = false;      // Sample the shared density volume in sky fragments.
+    bool cloud_showcase = false;  // Authored bright cumulus, with a real-time camera pass.
+    bool authored_cloud_cover = false;
+    rendering::sky::CloudCoverPreset cloud_cover = rendering::sky::CloudCoverPreset::Broken;
+    f32 cloud_coverage_override = -1.0F;
+    u32 cloud_self_shadow = 0;
+    rendering::sky::CloudRenderTier cloud_render_tier = rendering::sky::CloudRenderTier::Balanced;
     /// Whether distance is the atmosphere's: the stage integrates `sky::AerialPerspectiveTable`
     /// for its camera from this world's atmosphere and tables, the lit path attenuates every
     /// surface by it and adds the air's in-scattered light, and the dome's clear sky is that same
@@ -461,6 +471,9 @@ public:
     }
     /// The unit direction TOWARD the sun this frame, in world axes.
     [[nodiscard]] Vec3 sun_direction() const noexcept { return celestial_.sun.direction; }
+    /// The full CyberSky model at the capture camera; the star draw is a separate pass.
+    [[nodiscard]] rendering::sky::SkyCompositionInputs reference_sky_inputs(
+        const WorldVec3d& eye) const noexcept;
     /// The fraction of the sun the cloud shadow field lets through at a position, through the same
     /// sampler every consumer of the field reads. One when cloud shadows are off.
     [[nodiscard]] f32 cloud_shadow_at(const WorldVec3d& at) const noexcept;
