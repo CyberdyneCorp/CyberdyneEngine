@@ -87,14 +87,20 @@ inline
     return i < 3 ? 0.8660254F : -0.8660254F;
 }
 
-// A tap on a wall or pier standing over the water, or across a silhouette (a bed point far from
-// the centre's), is not the shore's bed.
+// A tap is the shore's bed only when it continues the centre's bed: within one smoothing radius of
+// its height (no steeper than 45 degrees) and within four radii of it across. A wall or pier
+// standing over the water, its submerged face seen beside a deeper bed, or a bed point across a
+// silhouette is not averaged in; a pier's face once raised the bed of the water pixels beside it
+// and drew upright bands of foam either side of the pier.
 #ifdef __cplusplus
 inline
 #endif
-    bool shoreTapUsable(float tapHeight, float surfaceHeight, float apartMetres) {
-    return tapHeight <= surfaceHeight + 1.5F && apartMetres <= 4.0F * kShoreSmoothMetres;
+    bool shoreTapUsable(float tapHeight, float centreBedHeight, float apartMetres) {
+    float rise = tapHeight - centreBedHeight;
+    return rise <= kShoreSmoothMetres && rise >= -kShoreSmoothMetres &&
+           apartMetres <= 4.0F * kShoreSmoothMetres;
 }
+
 // FOAM LACE. Inside a hole of the lace (lace 0) a sheet keeps 30% of its foam; between holes
 // (lace 1) the filaments are denser than the smooth sheet they replace. Coverage is a fraction
 // of the pixel, so it saturates: an unbounded gain pushed the foam blend past the foam colour into

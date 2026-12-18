@@ -688,7 +688,7 @@ float smoothedShoreColumn(VertexOutput input, WaterParams params, WaterBed bed, 
         if (depth <= 0.0)
             continue;
         let point = worldAt(params, float2(p) + 0.5, depth);
-        if (!shoreTapUsable(point.y, input.world.y, length(point.xz - bed.straightBed.xz)))
+        if (!shoreTapUsable(point.y, bed.straightBed.y, length(point.xz - bed.straightBed.xz)))
             continue;
         heightSum += point.y;
         weight += 1.0;

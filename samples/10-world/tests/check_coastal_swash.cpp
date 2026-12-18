@@ -214,7 +214,7 @@ static float smoothed_bed(float x, float z) {
         const float tx = x + (kShoreSmoothMetres * shoreTapX(i));
         const float tz = z + (kShoreSmoothMetres * shoreTapZ(i));
         const float height = creased_bed(tx, tz);
-        if (shoreTapUsable(height, 0.0F, std::hypot(tx - x, tz - z))) {
+        if (shoreTapUsable(height, creased_bed(x, z), std::hypot(tx - x, tz - z))) {
             sum += height;
             weight += 1.0F;
         }
@@ -257,9 +257,14 @@ CY_TEST_CASE("coastal: shore smoothing") {
     CY_CHECK(raw > 50.0F);
     CY_CHECK(smoothed < raw / 3.0F);
     // A wall standing over the water, or a bed point across a silhouette, is never averaged in.
-    CY_CHECK(!cy::sample::world::shoreTapUsable(1.6F, 0.0F, 1.0F));
-    CY_CHECK(!cy::sample::world::shoreTapUsable(-0.5F, 0.0F, 6.0F));
-    CY_CHECK(cy::sample::world::shoreTapUsable(0.4F, 0.0F, 1.4F));
+    using cy::sample::world::shoreTapUsable;
+    CY_CHECK(!shoreTapUsable(1.6F, 0.0F, 1.0F));
+    CY_CHECK(!shoreTapUsable(-0.5F, 0.0F, 6.0F));
+    CY_CHECK(shoreTapUsable(0.4F, 0.0F, 1.4F));
+    // A pier's submerged face 30 cm under the surface, seen beside a bed 4 m down and 3 m behind
+    // it, is not that bed: averaged in, it drew upright bands of foam either side of the pier.
+    CY_CHECK(!shoreTapUsable(-0.3F, -4.0F, 3.0F));
+    CY_CHECK(!shoreTapUsable(-4.0F, -0.3F, 3.0F));
 }
 
 CY_TEST_CASE("coastal: swash, spray and unresolved beds") {

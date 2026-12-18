@@ -11,12 +11,13 @@ Detailed water SHALL use resolved depth for visual shoaling and swash only when 
 The detailed surface SHALL derive its foam front from the unrefracted column,
 crest height and resolved foam pattern. Near the foam band the column SHALL be
 measured on the bed averaged over a metre-scale disc of the refraction picture,
-rejecting taps on walls standing over the water and across silhouettes.
+rejecting taps that do not continue the centre's bed: walls, a pier's face
+beside a deeper bed, and points across silhouettes.
 
 #### Scenario: Bed creased by the terrain mesh
 - **WHEN** the shore's bed is the terrain's triangle mesh and two triangles meet at a crease
 - **THEN** no 10 cm of a constant-column contour turns by more than a third of the crease's turn
-- **AND** a tap on a wall more than 1.5 m above the surface, or more than four smoothing radii from the centre's bed point, is not averaged
+- **AND** a tap more than one smoothing radius above or below the centre's bed point, or more than four smoothing radii from it across, is not averaged
 
 #### Scenario: Foam sheet seen close
 - **WHEN** shore or crest foam is resolved by the pixel footprint

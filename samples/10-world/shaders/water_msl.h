@@ -108,7 +108,7 @@ struct VertexOutput_0
 
 )cy_msl";
 
-/// water_fragment.metal, 97769 bytes.
+/// water_fragment.metal, 97992 bytes.
 inline const auto kWaterFragmentMsl = join_msl(
     R"cy_msl(#include <metal_stdlib>
 #include <metal_math>
@@ -3310,7 +3310,7 @@ float foamLace_0(float2 xz_1, float seconds_1, float pixelMetres_0)
 }
 
 
-#line 105 "swash_coverage.h"
+#line 111 "swash_coverage.h"
 float lacedFoam_0(float foam_2, float lace_2)
 {
 
@@ -3320,11 +3320,11 @@ float lacedFoam_0(float foam_2, float lace_2)
 }
 
 
-#line 110
+#line 116
 float trailFoam_0(const VertexOutput_0 thread* _S362, WaterParams_0 device* _S363, int _S364, const WaterBed_0 thread* _S365, float _S366, float _S367)
 {
 
-#line 110
+#line 116
     WaterParams_0 device* _S368 = _S363+_S364;
 
 #line 760 "water.slang"
@@ -3483,35 +3483,56 @@ float shoreTapZ_0(int i_4)
 }
 
 
-#line 95
-bool shoreTapUsable_0(float tapHeight_0, float surfaceHeight_0, float apartMetres_0)
+#line 98
+bool shoreTapUsable_0(float tapHeight_0, float centreBedHeight_0, float apartMetres_0)
 {
 
-#line 95
+#line 99
+    float rise_0 = tapHeight_0 - centreBedHeight_0;
+
+#line 99
     bool _S377;
-    if(tapHeight_0 <= (surfaceHeight_0 + 1.5))
+    if(rise_0 <= 1.39999997615814209)
     {
 
-#line 96
-        _S377 = apartMetres_0 <= 5.59999990463256836;
+#line 100
+        _S377 = rise_0 >= -1.39999997615814209;
 
-#line 96
+#line 100
     }
     else
     {
 
-#line 96
+#line 100
         _S377 = false;
 
-#line 96
+#line 100
     }
 
-#line 96
+#line 100
+    if(_S377)
+    {
+
+#line 100
+        _S377 = apartMetres_0 <= 5.59999990463256836;
+
+#line 100
+    }
+    else
+    {
+
+#line 100
+        _S377 = false;
+
+#line 100
+    }
+
+#line 100
     return _S377;
 }
 
 
-#line 96
+#line 100
 float smoothedShoreColumn_0(const VertexOutput_0 thread* _S378, WaterParams_0 device* _S379, int _S380, const WaterBed_0 thread* _S381, float _S382, KernelContext_0 thread* kernelContext_18)
 {
 
@@ -3571,7 +3592,7 @@ float smoothedShoreColumn_0(const VertexOutput_0 thread* _S378, WaterParams_0 de
         float _S390 = _S389.y;
 
 #line 691
-        if(!shoreTapUsable_0(_S390, _S378->world_0.y, length(_S389.xz - _S384.xz)))
+        if(!shoreTapUsable_0(_S390, _S385, length(_S389.xz - _S384.xz)))
         {
 
 #line 692
@@ -3724,7 +3745,8 @@ WaterFoam_0 waterFoam_1(const VertexOutput_0 thread* _S393, WaterParams_0 device
     float _S405 = foamBreakup_0(_S402 * float2(1.70000004768371582)  + float2(2.0) , _S404);
     float _S406 = max(length(dfdx(_S401)), length(dfdy(_S401)));
 
-#line 798
+)cy_msl",
+    R"cy_msl(#line 798
     bool _S407;
 
     if(open_1 > 0.05999999865889549)
@@ -3745,8 +3767,7 @@ WaterFoam_0 waterFoam_1(const VertexOutput_0 thread* _S393, WaterParams_0 device
 #line 800
             _S407 = _S398 < (2.0 * _S397->extinction_0.w);
 
-)cy_msl",
-    R"cy_msl(#line 800
+#line 800
         }
         else
         {
@@ -4027,7 +4048,8 @@ float4 shadeWater_1(const VertexOutput_0 thread* input_1, float4 device* table_w
     if(_S439)
     {
 
-#line 892
+)cy_msl",
+    R"cy_msl(#line 892
         _S439 = (_S422.y) > 0.0;
 
 #line 892
@@ -4048,8 +4070,7 @@ float4 shadeWater_1(const VertexOutput_0 thread* input_1, float4 device* table_w
     if(_S439)
     {
 
-)cy_msl",
-    R"cy_msl(#line 892
+#line 892
         coverage_0 = swashCoverage_0(_S438.filmColumn_0, saturate(_S438.total_0));
 
 #line 892
@@ -4330,7 +4351,8 @@ float3 refractedRadiance_2(const VertexOutput_0 thread* _S465, WaterParams_0 dev
 #line 591
             bedRadiance_2 = _S476;
 
-#line 591
+)cy_msl",
+    R"cy_msl(#line 591
         }
 
 #line 579
@@ -4354,8 +4376,7 @@ float3 seenThroughAir_0(float4 device* table_words_6, float3 world_2, float3 ref
 {
     CyAerialPerspective_0 _S478 = cyAerialPerspectiveAt_0(table_words_6, world_2 - kernelContext_23->push_0->eye_0.xyz);
 
-)cy_msl",
-    R"cy_msl(#line 264
+#line 264
     float3 _S479 = float3((1.0 - fresnel_0)) ;
 
 #line 271
@@ -4634,7 +4655,8 @@ float4 shadeWater_3(const VertexOutput_0 thread* input_3, float4 device* table_w
 #line 872
     float _S534 = waterFresnel_1(_S520, int(0), _S523, _S522);
 
-#line 872
+)cy_msl",
+    R"cy_msl(#line 872
     float _S535 = sunHighlight_1(_S520, int(0), normal_8, _S523, _S522, kernelContext_26);
 
 #line 888
@@ -4657,8 +4679,7 @@ float4 shadeWater_3(const VertexOutput_0 thread* input_3, float4 device* table_w
 #line 892
         _S539 = _S529.hasBed_0;
 
-)cy_msl",
-    R"cy_msl(#line 892
+#line 892
     }
     else
     {
@@ -4937,7 +4958,8 @@ float4 shadeSubmergedSurface_0(const VertexOutput_0 thread* _S555, WaterParams_0
 #line 958
         background_1 = mix(_S582, reflected_1, float3(saturate(0.5 * (_S583 * _S583 + _S585 * _S585))) );
 
-#line 951
+)cy_msl",
+    R"cy_msl(#line 951
     }
     else
     {
@@ -4959,8 +4981,7 @@ float4 shadeSubmergedSurface_0(const VertexOutput_0 thread* _S555, WaterParams_0
 [[fragment]] pixelOutput_0 waterFragment(pixelInput_0 _S587 [[stage_in]], float4 clip_1 [[position]], WaterSurface_default_0 constant* water_1 [[buffer(1)]], WorldPush_0 constant* push_1 [[buffer(2)]], WaterCloudShadow_default_0 constant* cloudShadow_1 [[buffer(0)]])
 {
 
-)cy_msl",
-    R"cy_msl(#line 970
+#line 970
     thread KernelContext_0 kernelContext_29;
 
 #line 970
