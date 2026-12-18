@@ -9,10 +9,20 @@
 #include <cy/save/overlay.h>
 
 #include <algorithm>
+#include <atomic>
+#include <cstring>
 #include <utility>
 
 namespace cy::save {
 namespace {
+
+/// One counter for the whole process, so no two overlays ever share a lineage.
+u64 next_lineage() noexcept {
+    static std::atomic<u64> counter{0};
+    return counter.fetch_add(1, std::memory_order_relaxed) + 1;
+}
+
+usize owner_index(Span<const TypeOwner> owners, reflect::TypeId type) noexcept;
 
 /// The index at which `key` sits or would sit. The one search shape, written three times over three
 /// key types rather than once over a comparator, because a comparator template here would be longer
@@ -47,6 +57,12 @@ usize component_index(Span<const ComponentDelta> components, reflect::TypeId typ
                        [](const ComponentDelta& component, reflect::TypeId wanted) {
                            return component.type < wanted;
                        });
+}
+
+usize owner_index(Span<const TypeOwner> owners, reflect::TypeId type) noexcept {
+    return lower_bound(owners, type, [](const TypeOwner& owner, reflect::TypeId wanted) {
+        return owner.type < wanted;
+    });
 }
 
 /// Fragments sort by scope first and by type second, so one scope's fragments are contiguous.
@@ -92,6 +108,58 @@ const char* entry_kind_name(EntryKind kind) noexcept {
             return "tombstone";
     }
     return "unknown";
+}
+
+Status make_plugin_requirement(const char* name, u32 version, bool optional,
+                               PluginRequirement& out) noexcept {
+    if (name == nullptr || name[0] == '\0') {
+        return fail(ErrorCode::InvalidArgument, "a plugin needs a name");
+    }
+    out = PluginRequirement{};
+    const usize length = std::min(std::strlen(name), PluginRequirement::kNameLength);
+    std::memcpy(out.name, name, length);
+    out.name[length] = '\0';
+    out.version = version;
+    out.optional = optional;
+    return ok();
+}
+
+Overlay::Overlay(Allocator& allocator) noexcept
+    : allocator_(&allocator),
+      regions_(allocator),
+      fragments_(allocator),
+      owners_(allocator),
+      lineage_(next_lineage()) {}
+
+void Overlay::stamp_region(RegionKey region) noexcept {
+    const usize index = region_index(regions_.span(), region);
+    if (index < regions_.size() && regions_[index].key == region) {
+        regions_[index].dirty = true;
+        regions_[index].version = stamp();
+    }
+}
+
+// --- Ownership --------------------------------------------------------------------------------
+
+Status Overlay::declare_owner(reflect::TypeId type, const PluginRequirement& plugin) noexcept {
+    if (!type.valid() || plugin.name[0] == '\0') {
+        return fail(ErrorCode::InvalidArgument, "an owner declaration needs a type and a plugin");
+    }
+    const usize index = owner_index(owners_.span(), type);
+    if (index < owners_.size() && owners_[index].type == type) {
+        owners_[index].plugin = plugin;
+        return ok();
+    }
+    return insert_at(owners_, index, TypeOwner{type, plugin});
+}
+
+const PluginRequirement* Overlay::owner_of(reflect::TypeId type) const noexcept {
+    const Span<const TypeOwner> owners = owners_.span();
+    const usize index = owner_index(owners, type);
+    if (index >= owners.size() || owners[index].type != type) {
+        return nullptr;
+    }
+    return &owners[index].plugin;
 }
 
 // --- Lookup -----------------------------------------------------------------------------------
@@ -226,8 +294,7 @@ Status Overlay::record_component(RegionKey region, PersistentId id, reflect::Typ
     component.record.set_schema_version(schema_version);
 
     target.dirty = true;
-    Region* owner = &regions_[region_index(regions_.span(), region)];
-    owner->dirty = true;
+    stamp_region(region);
     return ok();
 }
 
@@ -249,7 +316,7 @@ Status Overlay::create_entity(RegionKey region, PersistentId id, AssetId templat
     target.template_asset = template_asset;
     target.owner = owner;
     target.dirty = true;
-    regions_[region_index(regions_.span(), region)].dirty = true;
+    stamp_region(region);
     return ok();
 }
 
@@ -258,8 +325,8 @@ Status Overlay::destroy_entity(RegionKey region, PersistentId id) noexcept {
     if (!entry) {
         return make_unexpected(entry.error());
     }
+    stamp_region(region);
     Region& owner = regions_[region_index(regions_.span(), region)];
-    owner.dirty = true;
 
     Entry& target = **entry;
     if (target.kind == EntryKind::Created) {
@@ -312,6 +379,7 @@ Status Overlay::record_fragment(Scope scope, reflect::TypeId type, u16 schema_ve
     fragment.record.set_type(type);
     fragment.record.set_schema_version(schema_version);
     fragment.dirty = true;
+    fragment.version = stamp();
     return ok();
 }
 
@@ -361,6 +429,30 @@ void Overlay::clear_dirty() noexcept {
     for (Fragment& fragment : fragments_) {
         fragment.dirty = false;
     }
+}
+
+usize Overlay::clear_dirty_committed(const Overlay& committed) noexcept {
+    usize cleared = 0;
+    for (Region& region : regions_) {
+        const Region* captured = committed.find_region(region.key);
+        if (captured == nullptr || captured->version != region.version || !region.dirty) {
+            continue;
+        }
+        region.dirty = false;
+        for (Entry& entry : region.entries) {
+            entry.dirty = false;
+        }
+        ++cleared;
+    }
+    for (Fragment& fragment : fragments_) {
+        const Fragment* captured = committed.find_fragment(fragment.scope, fragment.type);
+        if (captured == nullptr || captured->version != fragment.version || !fragment.dirty) {
+            continue;
+        }
+        fragment.dirty = false;
+        ++cleared;
+    }
+    return cleared;
 }
 
 // --- Residency --------------------------------------------------------------------------------
@@ -455,6 +547,15 @@ Fragment* Overlay::mutable_fragment(Scope scope, reflect::TypeId type) noexcept 
     return &fragments_[index];
 }
 
+Status Overlay::merge_owners(const Overlay& other) noexcept {
+    for (const TypeOwner& owner : other.owners_) {
+        if (Status declared = declare_owner(owner.type, owner.plugin); !declared) {
+            return declared;
+        }
+    }
+    return ok();
+}
+
 Status Overlay::merge(const Overlay& other) noexcept {
     for (const Region& region : other.regions_) {
         for (const Entry& entry : region.entries) {
@@ -488,12 +589,17 @@ Status Overlay::merge(const Overlay& other) noexcept {
         }
     }
     simulation_point_ = std::max(other.simulation_point_, simulation_point_);
-    return ok();
+    return merge_owners(other);
 }
 
 void Overlay::clear() noexcept {
     regions_.clear();
     fragments_.clear();
+    owners_.clear();
+    // A cleared overlay is a different one as far as any snapshot of it is concerned: versions
+    // issued before the clear name state that no longer exists.
+    lineage_ = next_lineage();
+    snapshot_of_ = 0;
     content_version_ = assets::ContentHash();
     simulation_point_ = 0;
 }

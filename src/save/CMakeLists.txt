@@ -48,6 +48,7 @@ cy_add_module(
         src/inspect_diff.cpp
         src/inspect_text.cpp
         src/overlay.cpp
+        src/snapshot.cpp
         src/service.cpp
         src/storage.cpp
         src/traits.cpp

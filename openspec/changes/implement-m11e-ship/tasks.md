@@ -517,6 +517,9 @@ what makes 6.1 mandatory rather than advisory.
       `design.md` §4 wrote that rule down in advance and `save-and-persistence` is what it caught. Any
       row reaching this rung having been demoted twice is re-scoped through a change against its own
       specification before it is recorded either way
+      - **`save-and-persistence`: re-scoped by `close-save-and-persistence-one-zero`**, which adds
+        scenarios to five of its requirements, builds them, and records the row at Working with its
+        M14 deferral (the save journal shared with the editor, and a server database backend)
 - [x] 6.4 **The 1.0 record is a criterion, not a document.** `m9:record-matches-plan-history` is the
       lesson: four rows' Working tier is claimed by a matrix column and evaluated by **nothing**,
       because the only `expect_tiers` entry naming any of them expects `seed` and `_check_tiers`

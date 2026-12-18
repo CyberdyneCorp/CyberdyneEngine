@@ -15,22 +15,19 @@
 // region. The engine's own asset system reaches the filesystem the same way and for the same
 // reason.
 //
-// WHAT THE CAPTURE COSTS TODAY, STATED RATHER THAN IMPLIED. The specification requires the bounded
-// main-thread cost to be achieved "by exploiting chunked storage — versioning or copy-on-write of
-// the chunks that hold persistent state — rather than by copying the world". This implementation
-// copies the OVERLAY, which is the delta and not the world: its cost is proportional to what has
-// changed since the last compaction, not to the size of the world, and the exit criterion's
-// unloaded region costs the same whether it is loaded or not. Copy-on-write over the ECS chunks is
-// the next step, and it is a change to this file alone — the archive already takes an immutable
-// snapshot and never reads the live overlay.
+// WHAT THE CAPTURE COSTS. The specification requires the bounded main-thread cost to be achieved
+// "by exploiting chunked storage — versioning or copy-on-write of the chunks that hold persistent
+// state — rather than by copying the world". The service keeps ONE snapshot for its whole life and
+// refreshes it with `Overlay::refresh_snapshot()`: every region carries a version stamped by each
+// change, and a region whose version equals the one the snapshot already holds is kept without
+// being read. The capture copies the regions that changed since the previous save and nothing
+// else, and `last_capture()` says how many that was against the budget the game set.
 //
-// WHY DIRTY FLAGS ARE NOT CLEARED HERE. A save that is captured, written and committed makes its
-// captured records clean — but changes made DURING the write are not part of it, and clearing the
-// live overlay when the write lands would silently drop them. Clearing exactly the records that
-// were captured needs the per-chunk versioning above; until then, `poll()` reports what committed
-// and the caller decides. The alternative — clearing everything on completion — is a save that
-// loses a few seconds of play with no diagnostic, which is the failure this module exists to
-// prevent.
+// WHICH DIRTY FLAGS A COMMITTED SAVE CLEARS. A save that is captured, written and committed makes
+// its captured records clean — but changes made DURING the write are not part of it, and clearing
+// the live overlay when the write lands would silently drop them. `clear_committed()` clears a
+// region or fragment only when its version still equals the one the committed snapshot holds, so a
+// change made mid-write keeps its flag and goes into the next save.
 //
 // TEARDOWN IS A TESTED PATH, NOT AN AFTERTHOUGHT. `shutdown()` waits for an in-flight write and is
 // idempotent, and the destructor calls it. M5.5's gate found this engine's first real defect in a
@@ -57,6 +54,22 @@ enum class SaveKind : u8 {
 };
 
 const char* save_kind_name(SaveKind kind) noexcept;
+
+/// The main-thread budget of one capture. A capture over budget still completes — refusing to save
+/// is worse than a slow frame — and is counted, so a game that outgrows its budget finds out.
+struct CaptureBudget {
+    /// Entries a capture may copy. Zero is unbounded.
+    u32 entries = 0;
+    /// Nanoseconds a capture may take on the calling thread. Zero is unbounded.
+    i64 nanoseconds = 0;
+};
+
+/// What the last capture did on the calling thread.
+struct CaptureReport {
+    SnapshotReport snapshot;
+    i64 nanoseconds = 0;
+    bool within_budget = true;
+};
 
 /// What one completed save did.
 struct SaveOutcome {
@@ -96,6 +109,17 @@ public:
 
     [[nodiscard]] bool is_saving() const noexcept;
 
+    /// Clear the dirty flags of what the last committed save captured and nothing changed since.
+    /// Call it after `take_outcome()` reports success; refused while a save is in flight, and when
+    /// the last save did not succeed. Returns how many regions and fragments it cleared.
+    [[nodiscard]] Expected<usize, Error> clear_committed(Overlay& live) noexcept;
+
+    void set_capture_budget(const CaptureBudget& budget) noexcept { budget_ = budget; }
+    [[nodiscard]] const CaptureBudget& capture_budget() const noexcept { return budget_; }
+    [[nodiscard]] const CaptureReport& last_capture() const noexcept { return last_capture_; }
+    /// Captures that went over the budget since the service was constructed.
+    [[nodiscard]] u64 captures_over_budget() const noexcept { return over_budget_; }
+
     /// Wait for the in-flight write. Runs other ready tasks rather than blocking a worker.
     void wait() noexcept;
 
@@ -121,9 +145,14 @@ private:
     SaveArchive* archive_ = nullptr;
     SaveIdentity identity_;
 
-    /// The immutable snapshot the background thread reads. Owned here, written only between
-    /// `begin_save` and the operation's completion.
+    /// The snapshot the background thread reads. Owned here for the service's whole life, so each
+    /// capture refreshes only what changed; written only by `begin_save`, never while a save is in
+    /// flight.
     Overlay captured_;
+    CaptureBudget budget_;
+    CaptureReport last_capture_;
+    u64 over_budget_ = 0;
+    std::atomic<bool> last_succeeded_{false};
     SaveKind kind_ = SaveKind::Checkpoint;
     jobs::JobHandle in_flight_;
     /// Written by the writing thread, read by the caller's. `outcome_pending_` is the release/

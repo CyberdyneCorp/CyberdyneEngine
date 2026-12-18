@@ -27,6 +27,9 @@
 #                   KIND determinism since M10 task 6.4; it runs as `determinism.save_kill_nine`.
 #   save_service    the background writer, and teardown while a write is in flight. It starts a job
 #                   system and an async service, forty times over in one case.
+#   save_fixture    save-as-fixture: the frozen save in data/play-campaign/, written by an older
+#                   build against an older schema, loaded, migrated and played for 600 ticks with
+#                   autosaves, compactions and reloads. Over the unit budget by what it is.
 
 set_property(GLOBAL PROPERTY CY_SAVE_TESTS_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
 
@@ -102,6 +105,14 @@ function(cy_save_declare_tests)
             SOURCES "${tests_dir}/test_kill_nine.cpp"
             DEPENDENCIES cy::save)
     endif()
+
+    cy_add_test(
+        NAME save_fixture
+        KIND integration
+        SOURCES "${tests_dir}/test_save_fixture.cpp"
+        # data/play-campaign/: frozen, read and never compared against a generator.
+        DEFINITIONS "CY_SAVE_FIXTURE_DIR=\"${tests_dir}/data\""
+        DEPENDENCIES cy::save)
 
     # cy::core-diagnostics is here for one case: "a save leaves a breadcrumb on the thread that
     # writes it" reads the breadcrumb ring back. `cy::save` links it privately, so the headers are

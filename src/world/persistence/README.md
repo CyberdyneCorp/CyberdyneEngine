@@ -3,7 +3,7 @@
 The translation between the world's persistence overlay and a save's: `cy::world-persistence`.
 
 **What belongs here**: `to_save_overlay()` and `from_save_overlay()` in `save_translation.h`, and
-nothing else. **What does not**: an encoding (src/save/ owns it), the world's overlay model
+the engine's load driver `SaveLoader` in `load_pipeline.h`. **What does not**: an encoding (src/save/ owns it), the world's overlay model
 (src/world/ owns it), and any file I/O.
 
 **Governed by**: `save-and-persistence` ("A save is the overlay, not a second model") and
@@ -51,3 +51,26 @@ saved identifier wider than 64 bits is refused rather than truncated onto a diff
   cases by name.
 * `benchmarks/save/`: the large-world save benchmark `save-and-persistence` says the engine SHALL
   maintain, measured through this translation. See `benchmarks/README.md`.
+
+## The load driver (M11.e)
+
+`SaveLoader` (`load_pipeline.h`) runs `save-and-persistence`'s load pipeline over a `SaveArchive`, a
+`WorldStreaming` and the world's `PersistenceOverlay`:
+
+| Stage | Driver | Game hook |
+|---|---|---|
+| ReadManifest, ValidateCompatibility | the active manifest and `check_compatibility`, before any chunk | |
+| LoadScopes | profile, game-instance, campaign, session and participant chunks only (`LoadPolicy::scopes`) | |
+| ConstructSession | | `construct_session(scopes)` |
+| LoadWorldIndex | world chunks and their journal, then `from_save_overlay` into the world overlay: deltas, not entities | |
+| BeginStreaming | the overlay attached to streaming | `begin_streaming(streaming)`: add the player's sources |
+| StreamInitialCells | `WorldStreaming::tick()` until a tick has nothing left to do; `CellActivation` applies each cell's deltas during activation | |
+| RestoreParticipants, Resumed | | `restore_participants(saved)` |
+
+It publishes nothing itself, so a cell no source needs is never activated whatever the save holds
+for it. A failed stage is named in `LoadSummary::stages`, carries the structured `LoadReport`, and
+leaves the world overlay empty. `saved()` is the save as loaded, including records this build cannot
+apply (a disabled optional plugin's), and is the base the next save records into with
+`dirty_cells_only`. `WorldStreaming::activation_of()` and `cooked_of()` give a gameplay reference
+resolver the streamed cells to catalogue and track. `integration.world_save_load` and
+`integration.gameplay_world` exercise it.
