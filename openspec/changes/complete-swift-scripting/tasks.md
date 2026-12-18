@@ -26,4 +26,4 @@
 
 ## 4. Record
 
-- [ ] 4.1 Coverage entries, the deferral, the 1.0 record, docs, mutation proofs
+- [x] 4.1 Coverage entries, the deferral, the 1.0 record, docs, mutation proofs

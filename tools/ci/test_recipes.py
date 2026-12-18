@@ -1999,6 +1999,60 @@ def a_traced_packaged_run_checks_no_leaks(root: pathlib.Path) -> list[str]:
     return failures
 
 
+def swift_install_reads_the_keys_swift_org_serves_compressed(root: pathlib.Path) -> list[str]:
+    """`just ci-swift-install` saves swift.org's signing keys decoded, so gpg can import them.
+
+    swift.org answers keys/all-keys.asc with `Content-Encoding: gzip`. The recipe's download saved
+    those compressed bytes, gpg imported nothing ("no valid OpenPGP data found") and every
+    linux-arm64 leg failed before building (run 50288015448). The recipe's own curl line is run
+    against a local server that answers the same way.
+    """
+    import gzip
+    import http.server
+    import threading
+
+    recipe_text = (root / "just" / "ci.just").read_text(encoding="utf-8")
+    lines = [line.strip() for line in recipe_text.splitlines()
+             if "curl" in line and "keys.asc" in line and not line.lstrip().startswith("#")]
+    if len(lines) != 1:
+        return [f"just/ci.just has {len(lines)} curl lines fetching keys.asc, expected one"]
+    armored = b"-----BEGIN PGP PUBLIC KEY BLOCK-----\n\nmQINBF0\n-----END PGP PUBLIC KEY BLOCK-----\n"
+    body = gzip.compress(armored)
+
+    class Compressed(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):  # noqa: N802 - the http.server hook name
+            self.send_response(200)
+            self.send_header("Content-Type", "text/plain; charset=UTF-8")
+            self.send_header("Content-Encoding", "gzip")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *_arguments):
+            pass
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Compressed)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        with tempfile.TemporaryDirectory(prefix="cy-swift-keys-") as scratch:
+            url = f"http://127.0.0.1:{server.server_address[1]}/keys/all-keys.asc"
+            command = re.sub(r"https://\S+all-keys\.asc", url, lines[0])
+            command = command.replace("${work}", pathlib.Path(scratch).as_posix())
+            result = subprocess.run([_bash(), "-c", command], capture_output=True, text=True,
+                                    timeout=60, check=False)
+            saved = pathlib.Path(scratch, "keys.asc")
+            data = saved.read_bytes() if saved.exists() else b""
+    finally:
+        server.shutdown()
+        server.server_close()
+    if result.returncode != 0:
+        return [f"the recipe's key download failed: {result.stderr.strip()}"]
+    if data != armored:
+        return [f"the recipe saved {data[:16]!r}..., not the armored keys: a gzip-encoded answer "
+                "must be decoded (curl --compressed)"]
+    return []
+
+
 def apt_update_sets_aside_only_third_party_sources(root: pathlib.Path) -> list[str]:
     """`just ci-apt-update` drops the image's third-party apt sources and never an Ubuntu archive.
 
@@ -2092,6 +2146,9 @@ def main() -> int:
         ),
         "Windows runs the Swift package and builds no game module": (
             windows_runs_the_swift_package_and_builds_no_game_module
+        ),
+        "ci-swift-install reads the keys swift.org serves compressed": (
+            swift_install_reads_the_keys_swift_org_serves_compressed
         ),
         "the editor is built into the build tree the override names": (
             editor_target_dir_honours_the_override
