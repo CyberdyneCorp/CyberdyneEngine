@@ -870,6 +870,13 @@ mod tests {
         for metadata in registry.all() {
             metadata.validate().unwrap();
             assert!(!metadata.description.is_empty());
+            // A wrapped string literal that loses its `\` continuation leaks the next line's
+            // indentation into the palette and tooltips.
+            assert!(
+                !metadata.description.contains("  "),
+                "{} has a run of spaces in its description",
+                metadata.id
+            );
         }
     }
 

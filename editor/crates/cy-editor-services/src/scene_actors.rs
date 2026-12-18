@@ -328,7 +328,8 @@ fn create_clouds() -> Command {
         "scene.create-clouds",
         "Create or Select Volumetric Clouds",
         "Scene",
-        "Creates or selects the world's cloud volume. Choose a preset or edit coverage, quality and          internal shadows in the Inspector. Settings are saved with the world.",
+        "Creates or selects the world's cloud volume. Choose a preset or edit coverage, quality \
+         and internal shadows in the Inspector. Settings are saved with the world.",
         EffectClass::ReversibleMutation,
     )
     .with(ParameterSpec::optional(
