@@ -91,6 +91,12 @@ std::string reopened_world() {
     return bytes;
 }
 
+double luma(u32 texel) {
+    return (0.2126 * static_cast<double>(texel & 0xFFU)) +
+           (0.7152 * static_cast<double>((texel >> 8U) & 0xFFU)) +
+           (0.0722 * static_cast<double>((texel >> 16U) & 0xFFU));
+}
+
 /// How much of the image's finest vertical detail is coherent along rows. For every pixel, take
 /// the vertical second difference of luminance with one-pixel spacing; average it over nine
 /// pixels of the row. Return the RMS of the averaged signal over the RMS of the unaveraged one.
@@ -99,16 +105,11 @@ std::string reopened_world() {
 /// error into dither that the average removes. A ratio is used so exposure, tone curve and the
 /// device's rounding scale both terms alike.
 double row_coherent_fraction(const std::vector<u32>& pixels, u32 width, u32 height) {
-    std::vector<double> luma(pixels.size());
-    for (usize i = 0; i < pixels.size(); ++i) {
-        const u32 texel = pixels[i];
-        luma[i] = (0.2126 * static_cast<double>(texel & 0xFFU)) +
-                  (0.7152 * static_cast<double>((texel >> 8U) & 0xFFU)) +
-                  (0.0722 * static_cast<double>((texel >> 16U) & 0xFFU));
-    }
+    std::vector<double> lumas(pixels.size());
+    std::ranges::transform(pixels, lumas.begin(), luma);
     constexpr u32 kRun = 9;
     const auto curvature = [&](u32 x, u32 y) {
-        const auto at = [&](u32 row) { return luma[(static_cast<usize>(row) * width) + x]; };
+        const auto at = [&](u32 row) { return lumas[(static_cast<usize>(row) * width) + x]; };
         return at(y) - (0.5 * (at(y - 1U) + at(y + 1U)));
     };
     double coherent = 0.0;
@@ -126,6 +127,34 @@ double row_coherent_fraction(const std::vector<u32>& pixels, u32 width, u32 heig
         }
     }
     return total <= 0.0 ? 0.0 : std::sqrt(coherent / total);
+}
+
+/// How deep the self-shadowing reads across a sunlit cloud: the 10th-percentile luminance of the
+/// cloud's pixels over their 90th, where a cloud pixel is one that differs from the clear sky by
+/// more than `kOpaque` luma levels. A cloud lit as if it had no depth is nearly one tone (a ratio
+/// near one); a lit crown over a base that sees less sky and less sun takes a lower ratio. Both
+/// percentiles move together under exposure, so the ratio does not depend on it.
+struct ShadingDepth {
+    double ratio = 1.0;
+    usize cloud_pixels = 0;
+};
+
+ShadingDepth shading_depth(const std::vector<u32>& cloudy, const std::vector<u32>& clear) {
+    constexpr double kOpaque = 24.0;
+    std::vector<double> cloud;
+    for (usize i = 0; i < cloudy.size(); ++i) {
+        const double value = luma(cloudy[i]);
+        if (std::abs(value - luma(clear[i])) > kOpaque) {
+            cloud.push_back(value);
+        }
+    }
+    if (cloud.size() < 16U) {
+        return {1.0, cloud.size()};
+    }
+    std::ranges::sort(cloud);
+    const double low = cloud[cloud.size() / 10U];
+    const double high = cloud[(cloud.size() * 9U) / 10U];
+    return {high <= 0.0 ? 1.0 : low / high, cloud.size()};
 }
 
 u32 distinct_green_levels(const std::vector<u32>& pixels) {
@@ -309,6 +338,72 @@ CY_TEST_CASE("distant cumulus in the editor viewport carries no row-coherent ste
             const std::string file = std::string(output) + "-banding.png";
             CY_CHECK(cy::render_test::write_png(file.c_str(), png).has_value());
         }
+    }
+    CY_CHECK_EQ(errors, 0U);
+    rhi::destroy_device(alloc, device);
+}
+
+CY_TEST_CASE("sunlit cumulus in the editor viewport is shaded through its depth") {
+    auto& alloc = system_allocator(MemoryDomain::Gpu);
+#if defined(CY_RENDERER_METAL)
+    (void)rhi::metal::register_metal_backend();
+    constexpr auto backend = rhi::metal::kMetalBackendName;
+#else
+    (void)rhi::vulkan::register_vulkan_backend();
+    constexpr auto backend = "vulkan";
+#endif
+    rhi::DeviceDescription device_desc;
+    device_desc.application_name = "volumetric clouds shading";
+    device_desc.enable_validation = true;
+    rhi::BackendSelection selection;
+    auto made = rhi::create_device(alloc, backend, device_desc, selection);
+    if (!made) {
+        std::puts("no requested graphics device on this machine");
+        return;
+    }
+    auto* device = *made;
+    u32 errors = 0;
+    device->set_validation_callback(&count_errors, &errors);
+    {
+        AuthoredFrame frame(alloc, *device);
+        constexpr u32 width = 640;
+        constexpr u32 height = 360;
+        const auto initialized = frame.initialize(width, height, CY_TEST_PROJECT);
+        CY_REQUIRE(initialized.has_value());
+        cy::sample::first_light::Camera camera;
+        camera.position[1] = 0.35;
+        camera.position[2] = 4.0;
+        // Up into the layer with the default sun high behind the camera: the crowns face it.
+        camera.forward = normalize(Vec3{0.0F, 0.30F, -1.0F});
+        camera.up = {0.0F, 1.0F, 0.0F};
+        camera.fov_y_radians = 0.9F;
+        std::vector<std::vector<u32>> images;
+        for (const auto* const cover : {"clear", "broken"}) {
+            ser::World world(alloc);
+            CY_REQUIRE(ser::read_world(world_file(cover, true, false), "clouds.cyworld", world)
+                           .has_value());
+            const auto rendered = frame.render(world, camera, true, nullptr, 18.0F);
+            CY_REQUIRE(rendered.has_value());
+            const auto pixels = frame.pixels();
+            CY_REQUIRE(pixels.size() == static_cast<usize>(width) * height);
+            images.emplace_back(pixels.begin(), pixels.end());
+            if (const char* output = std::getenv("CY_EDITOR_CLOUD_CAPTURE"); output != nullptr) {
+                cy::render_test::Image png(alloc);
+                png.width = width;
+                png.height = height;
+                CY_REQUIRE(png.texels.append(pixels).has_value());
+                const std::string file = std::string(output) + "-shading-" + cover + ".png";
+                CY_CHECK(cy::render_test::write_png(file.c_str(), png).has_value());
+            }
+        }
+        const auto depth = shading_depth(images[1], images[0]);
+        std::printf("shading depth %.4f over %zu cloud pixels\n", depth.ratio, depth.cloud_pixels);
+        // The broken sky must fill a good part of the frame, or a near-clear sky would pass.
+        CY_CHECK(depth.cloud_pixels > static_cast<usize>(width) * height / 8U);
+        // Measured on Vulkan (RTX 5060): 0.67 with the former single-scattering fit and its
+        // altitude-blind sky fill, 0.58 with scattering octaves, powder and sky light that
+        // fades toward the base.
+        CY_CHECK(depth.ratio < 0.63);
     }
     CY_CHECK_EQ(errors, 0U);
     rhi::destroy_device(alloc, device);
