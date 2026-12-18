@@ -418,236 +418,236 @@ float valueNoise_0(float3 position_1)
 }
 
 
-#line 115 "src/rendering/shaders/cy/volumetric_cloud.slang"
-float3 cyMarchCloudBrickWithBudget_0(float3 direction_0, float3 clear_0, float3 toSun_1, float3 sunRadiance_0, float3 ambientRadiance_0, uint requestedSteps_0, float2 eyeHorizontal_0, uint shadowStyle_0, KernelContext_0 thread* kernelContext_4)
+#line 127 "src/rendering/shaders/cy/volumetric_cloud.slang"
+float3 cyMarchCloudBrickWithBudget_0(float3 direction_0, float3 clear_0, float3 toSun_1, float3 sunRadiance_0, float3 ambientRadiance_0, uint requestedSteps_0, float2 eyeHorizontal_0, float rayOffset_0, uint shadowStyle_0, KernelContext_0 thread* kernelContext_4)
 {
 
-#line 121
+#line 133
     thread CloudBrick_0 brick_1;
 
-#line 121
+#line 133
     uint _S53 = CloudWordSource_word_1(0U, kernelContext_4);
     (&brick_1)->width_1 = _S53;
     if(_S53 == 0U)
     {
 
-#line 124
+#line 136
         return clear_0;
     }
 
-#line 124
+#line 136
     uint _S54 = CloudWordSource_word_1(1U, kernelContext_4);
     (&brick_1)->height_1 = _S54;
 
-#line 125
+#line 137
     uint _S55 = CloudWordSource_word_1(2U, kernelContext_4);
     (&brick_1)->base_1 = _S55;
 
-#line 126
+#line 138
     uint _S56 = CloudWordSource_word_1(3U, kernelContext_4);
     (&brick_1)->bottom_0 = (as_type<float>((_S56)));
 
-#line 127
+#line 139
     uint _S57 = CloudWordSource_word_1(4U, kernelContext_4);
     (&brick_1)->top_0 = (as_type<float>((_S57)));
 
-#line 128
+#line 140
     uint _S58 = CloudWordSource_word_1(5U, kernelContext_4);
     (&brick_1)->radius_0 = (as_type<float>((_S58)));
 
-#line 129
+#line 141
     uint _S59 = CloudWordSource_word_1(6U, kernelContext_4);
     float _S60 = (as_type<float>((_S59)));
 
-#line 130
+#line 142
     (&brick_1)->eyeAltitude_0 = _S60;
 
-#line 130
+#line 142
     uint _S61 = CloudWordSource_word_1(7U, kernelContext_4);
     float _S62 = (as_type<float>((_S61)));
 
-#line 131
+#line 143
     (&brick_1)->planetRadius_0 = _S62;
 
-#line 131
+#line 143
     uint _S63 = CloudWordSource_word_1(8U, kernelContext_4);
     (&brick_1)->nearRadius_0 = (as_type<float>((_S63)));
 
-#line 132
+#line 144
     uint _S64 = CloudWordSource_word_1(9U, kernelContext_4);
     (&brick_1)->nearCells_0 = float(_S64);
 
-#line 133
+#line 145
     uint _S65 = CloudWordSource_word_1(10U, kernelContext_4);
     float _S66 = (as_type<float>((_S65)));
 
-#line 134
+#line 146
     uint _S67 = CloudWordSource_word_1(11U, kernelContext_4);
 
-#line 134
+#line 146
     (&brick_1)->latticeOrigin_0 = float2(_S66, (as_type<float>((_S67))));
 
     float _S68 = direction_0.y;
 
-#line 136
+#line 148
     float2 _S69 = cloudShell_0(0.0, _S60, _S62, _S68);
 
     float _S70 = _S69.x;
 
-#line 138
+#line 150
     bool _S71;
 
-#line 138
+#line 150
     if(_S70 >= 0.0)
     {
 
-#line 138
+#line 150
         _S71 = _S70 <= (_S69.y);
 
-#line 138
+#line 150
     }
     else
     {
 )cy_msl"
     R"cy_msl(
-#line 138
+#line 150
         _S71 = false;
 
-#line 138
+#line 150
     }
 
-#line 138
+#line 150
     float _S72;
 
-#line 138
+#line 150
     if(_S71)
     {
 
-#line 138
+#line 150
         _S72 = _S70;
 
-#line 138
+#line 150
     }
     else
     {
 
-#line 138
+#line 150
         _S72 = (&brick_1)->radius_0;
 
-#line 138
+#line 150
     }
     float2 _S73 = cloudShell_0((&brick_1)->bottom_0, (&brick_1)->eyeAltitude_0, (&brick_1)->planetRadius_0, _S68);
     float2 _S74 = cloudShell_0((&brick_1)->top_0, (&brick_1)->eyeAltitude_0, (&brick_1)->planetRadius_0, _S68);
     float _S75 = _S74.y;
 
-#line 141
+#line 153
     if(_S75 <= 0.0)
     {
 
-#line 142
+#line 154
         return clear_0;
     }
 
-#line 142
+#line 154
     float farDistance_0;
 
-#line 142
+#line 154
     float nearDistance_0;
 
 
     if(((&brick_1)->eyeAltitude_0) < ((&brick_1)->bottom_0))
     {
 
-#line 146
+#line 158
         float _S76 = max(_S73.y, 0.0);
 
-#line 146
+#line 158
         farDistance_0 = _S75;
 
-#line 146
+#line 158
         nearDistance_0 = _S76;
 
-#line 145
+#line 157
     }
     else
     {
 
-#line 147
+#line 159
         if(((&brick_1)->eyeAltitude_0) > ((&brick_1)->top_0))
         {
             float _S77 = _S74.x;
 
-#line 149
+#line 161
             if(_S77 < 0.0)
             {
 
-#line 150
+#line 162
                 return clear_0;
             }
             float _S78 = _S73.x;
 
-#line 152
+#line 164
             if(_S78 >= 0.0)
             {
 
-#line 152
+#line 164
                 _S71 = _S78 <= (_S73.y);
 
-#line 152
+#line 164
             }
             else
             {
 
-#line 152
+#line 164
                 _S71 = false;
 
-#line 152
+#line 164
             }
 
-#line 152
+#line 164
             if(_S71)
             {
 
-#line 152
+#line 164
                 farDistance_0 = _S78;
 
-#line 152
+#line 164
             }
             else
             {
 
-#line 152
+#line 164
                 farDistance_0 = _S75;
 
-#line 152
+#line 164
             }
 
-#line 152
+#line 164
             nearDistance_0 = _S77;
 
-#line 147
+#line 159
         }
         else
         {
 
-#line 147
+#line 159
             farDistance_0 = _S75;
 
-#line 147
+#line 159
             nearDistance_0 = 0.0;
 
-#line 147
+#line 159
         }
 
-#line 145
+#line 157
     }
 
-#line 155
+#line 167
     float _S79 = min(farDistance_0, min(_S72, (&brick_1)->radius_0));
     if(_S79 <= nearDistance_0)
     {
 
-#line 157
+#line 169
         return clear_0;
     }
     float _S80 = clamp(dot(direction_0, toSun_1), -1.0, 1.0);
@@ -657,11 +657,11 @@ float3 cyMarchCloudBrickWithBudget_0(float3 direction_0, float3 clear_0, float3 
     float _S81 = mix(560.0, 1080.0, 1.0 - smoothstep(0.05999999865889549, 0.5, toSun_1.y));
     float _S82 = 0.5 * _S81;
 
-#line 164
+#line 176
     float _S83 = 220.0 + _S82;
     float _S84 = 0.68999999761581421 * cloudPhase_0(_S80, 0.47999998927116394) + 0.20999999344348907 * cloudPhase_0(_S80, -0.18000000715255737);
 
-#line 170
+#line 182
     float _S85 = clamp((&brick_1)->nearRadius_0 / max(max(abs(direction_0.x), abs(direction_0.z)), 0.00000999999974738), nearDistance_0, _S79);
 
 
@@ -672,78 +672,63 @@ float3 cyMarchCloudBrickWithBudget_0(float3 direction_0, float3 clear_0, float3 
     bool _S90 = _S89 == 112U;
 
 
-    if(_S90)
-    {
-
-#line 180
-        _S72 = 0.15999999642372131;
-
-#line 180
-    }
-    else
-    {
-
-#line 180
-        _S72 = 0.25;
-
-#line 180
-    }
     bool _S91 = _S89 > 40U;
+
+#line 192
     if(_S91)
     {
 
-#line 182
-        _S72 = mix(0.5 - _S72, 0.5 + _S72, valueNoise_0(direction_0 * float3(1138.0)  + float3(29.0) ));
+#line 192
+        _S72 = saturate(rayOffset_0);
 
-#line 182
+#line 192
     }
     else
     {
 
-#line 182
+#line 192
         _S72 = 0.5;
 
-#line 182
+#line 192
     }
 
-#line 182
+#line 192
     uint _S92;
-
     if(_S85 >= _S79)
     {
 
-#line 184
+#line 193
         _S92 = _S89;
 
-#line 184
+#line 193
     }
     else
     {
 
-#line 185
+#line 194
         if(_S85 <= nearDistance_0)
         {
 
-#line 185
+#line 194
             _S92 = 0U;
 
-#line 185
+#line 194
         }
         else
         {
 
-#line 185
+#line 194
             _S92 = _S89 * 13U / 20U;
 
-#line 185
+#line 194
         }
 
-#line 184
+#line 193
     }
 
     float _S93 = _S85 - nearDistance_0;
 
-#line 186
+#line 195
     float _S94 = _S93 / float(max(_S92, 1U));
     float _S95 = (_S79 - _S85) / float(max(_S89 - _S92, 1U));
     float _S96 = (&brick_1)->planetRadius_0 + (&brick_1)->eyeAltitude_0;
@@ -752,485 +737,431 @@ float3 cyMarchCloudBrickWithBudget_0(float3 direction_0, float3 clear_0, float3 
     if(shadowStyle_0 == 1U)
     {
 
-#line 191
+#line 200
         farDistance_0 = 0.55000001192092896;
 
-#line 191
+#line 200
     }
     else
     {
-)cy_msl"
-    R"cy_msl(
-#line 192
+
+#line 201
         if(shadowStyle_0 == 2U)
         {
 
-#line 192
+#line 201
             farDistance_0 = 1.60000002384185791;
 
-#line 192
+#line 201
         }
         else
         {
 
-#line 192
+#line 201
             farDistance_0 = 1.0;
-
-#line 192
+)cy_msl"
+    R"cy_msl(
+#line 201
         }
 
-#line 191
+#line 200
     }
 
 
     float3 _S97 = float3(0.0) ;
 
-#line 194
+#line 203
     uint i_2 = 0U;
 
-#line 194
+#line 203
     float transmittance_0 = 1.0;
 
-#line 194
+#line 203
     float3 scatter_0 = _S97;
     for(;;)
     {
 
-#line 195
+#line 204
         if(i_2 < _S89)
         {
         }
         else
         {
 
-#line 195
+#line 204
             break;
         }
         bool _S98 = i_2 < _S92;
 
-#line 197
+#line 206
         float step_0;
         if(_S98)
         {
 
-#line 198
+#line 207
             step_0 = _S94;
 
-#line 198
+#line 207
         }
         else
         {
 
-#line 198
+#line 207
             step_0 = _S95;
 
-#line 198
+#line 207
         }
 
-#line 198
-        uint _S99;
+#line 207
+        float _S99;
         if(_S98)
         {
 
-#line 199
-            _S99 = i_2;
+#line 208
+            _S99 = nearDistance_0 + (float(i_2) + _S72) * step_0;
 
-#line 199
+#line 208
         }
         else
         {
 
-#line 199
-            _S99 = i_2 - _S92;
+#line 208
+            _S99 = _S85 + (float(i_2 - _S92) + _S72) * step_0;
 
-#line 199
+#line 208
         }
-
 
         if(_S91)
         {
 
-#line 202
-            _S71 = (_S99 & 1U) != 0U;
+#line 210
+            _S71 = !_S90;
 
-#line 202
+#line 210
         }
         else
         {
 
-#line 202
+#line 210
             _S71 = false;
 
-#line 202
+#line 210
         }
 
-#line 202
-        float _S100;
+#line 210
+        bool _S100;
 
-#line 202
+#line 210
         if(_S71)
         {
 
-#line 202
-            _S100 = 1.0 - _S72;
+#line 210
+            _S100 = _S98;
 
-#line 202
+#line 210
         }
         else
         {
 
-#line 202
-            _S100 = _S72;
+#line 210
+            _S100 = false;
 
-#line 202
+#line 210
         }
 
-#line 202
-        float _S101;
-        if(_S98)
-        {
-
-#line 203
-            _S101 = nearDistance_0 + (float(i_2) + _S100) * step_0;
-
-#line 203
-        }
-        else
-        {
-
-#line 203
-            _S101 = _S85 + (float(i_2 - _S92) + _S100) * step_0;
-
-#line 203
-        }
-
-#line 203
-        bool _S102;
-
-        if(_S91)
-        {
-
-#line 205
-            _S102 = !_S90;
-
-#line 205
-        }
-        else
-        {
-
-#line 205
-            _S102 = false;
-
-#line 205
-        }
-
-#line 205
-        bool _S103;
-
-#line 205
-        if(_S102)
-        {
-
-#line 205
-            _S103 = _S98;
-
-#line 205
-        }
-        else
-        {
-
-#line 205
-            _S103 = false;
-
-#line 205
-        }
-
-#line 205
+#line 210
         float distance_0;
 
-#line 205
+#line 210
         float step_1;
 
-#line 205
-        if(_S103)
+#line 210
+        if(_S100)
         {
 
 
-            float _S104 = 1.0 / float(_S92);
-            float _S105 = float(i_2) * _S104;
-            float _S106 = float(i_2 + 1U) * _S104;
-            float _S107 = _S105 * (0.62000000476837158 + 0.37999999523162842 * _S105);
-            float _S108 = _S106 * (0.62000000476837158 + 0.37999999523162842 * _S106);
-            float _S109 = (_S108 - _S107) * _S93;
+            float _S101 = 1.0 / float(_S92);
+            float _S102 = float(i_2) * _S101;
+            float _S103 = float(i_2 + 1U) * _S101;
+            float _S104 = _S102 * (0.62000000476837158 + 0.37999999523162842 * _S102);
+            float _S105 = _S103 * (0.62000000476837158 + 0.37999999523162842 * _S103);
+            float _S106 = (_S105 - _S104) * _S93;
 
-#line 214
-            distance_0 = nearDistance_0 + mix(_S107, _S108, _S100) * _S93;
+#line 219
+            distance_0 = nearDistance_0 + mix(_S104, _S105, _S72) * _S93;
 
-#line 214
-            step_1 = _S109;
+#line 219
+            step_1 = _S106;
 
-#line 205
+#line 210
         }
         else
         {
 
-#line 205
-            distance_0 = _S101;
+#line 210
+            distance_0 = _S99;
 
-#line 205
+#line 210
             step_1 = step_0;
 
-#line 205
+#line 210
         }
 
-#line 217
+#line 222
         thread float3 point_1 = direction_0 * float3(distance_0) ;
-        float _S110 = (2.0 * _S96 * _S68 + distance_0) * distance_0;
-        point_1.y = (&brick_1)->eyeAltitude_0 + _S110 / (sqrt(_S96 * _S96 + _S110) + _S96);
+        float _S107 = (2.0 * _S96 * _S68 + distance_0) * distance_0;
+        point_1.y = (&brick_1)->eyeAltitude_0 + _S107 / (sqrt(_S96 * _S96 + _S107) + _S96);
 
-#line 219
-        thread CloudBrick_0 _S111 = brick_1;
+#line 224
+        thread CloudBrick_0 _S108 = brick_1;
 
-#line 219
-        float _S112 = brickDensity_0(point_1, &_S111, kernelContext_4);
+#line 224
+        float _S109 = brickDensity_0(point_1, &_S108, kernelContext_4);
 
 
-        float density_0 = _S112 * (1.0 - smoothstep(0.74000000953674316, 1.0, distance_0 / (&brick_1)->radius_0));
+        float density_0 = _S109 * (1.0 - smoothstep(0.74000000953674316, 1.0, distance_0 / (&brick_1)->radius_0));
         if(density_0 < 9.99999997475242708e-07)
         {
 
-#line 224
+#line 229
             i_2 = i_2 + 1U;
 
-#line 195
+#line 204
             continue;
         }
 
-#line 195
-        bool _S113;
+#line 204
+        bool _S110;
 
-#line 228
-)cy_msl"
-    R"cy_msl(        if(_S89 >= 64U)
+#line 233
+        if(_S89 >= 64U)
         {
 
-#line 228
-            _S113 = density_0 < 0.01200000010430813;
+#line 233
+            _S110 = density_0 < 0.01200000010430813;
 
-#line 228
+#line 233
         }
         else
         {
 
-#line 228
-            _S113 = false;
+#line 233
+            _S110 = false;
 
-#line 228
+#line 233
         }
 
-#line 228
-        bool _S114;
+#line 233
+        bool _S111;
 
-#line 228
-        if(_S113)
+#line 233
+        if(_S110)
         {
 
-#line 228
-            _S114 = distance_0 < 22000.0;
+#line 233
+            _S111 = distance_0 < 22000.0;
 
-#line 228
+#line 233
         }
         else
         {
 
-#line 228
-            _S114 = false;
+#line 233
+            _S111 = false;
 
-#line 228
+#line 233
         }
 
-#line 228
+#line 233
         float density_1;
 
-#line 228
+#line 233
         float tau_0;
 
-#line 228
-        if(_S114)
+#line 233
+        if(_S111)
         {
-            float3 _S115 = float3(point_1.x + eyeHorizontal_0.x, point_1.y, point_1.z + eyeHorizontal_0.y);
-            float _S116 = valueNoise_0(_S115 / float3(165.0) );
+            float3 _S112 = float3(point_1.x + eyeHorizontal_0.x, point_1.y, point_1.z + eyeHorizontal_0.y);
+            float _S113 = valueNoise_0(_S112 / float3(165.0) );
 
 
             if(_S90)
             {
 
-#line 234
+#line 239
                 density_1 = 1.0 - smoothstep(71.0, 214.0, step_1);
 
-#line 234
+#line 239
             }
             else
             {
 
-#line 234
+#line 239
                 density_1 = 0.0;
 
-#line 234
+#line 239
             }
             if(density_1 > 0.0)
             {
 
-#line 235
-                tau_0 = valueNoise_0(_S115 / float3(71.0)  + float3(13.0) );
+#line 240
+                tau_0 = valueNoise_0(_S112 / float3(71.0)  + float3(13.0) );
 
-#line 235
+#line 240
             }
             else
-            {
+)cy_msl"
+    R"cy_msl(            {
 
-#line 235
+#line 240
                 tau_0 = 0.5;
 
-#line 235
+#line 240
             }
 
-#line 235
-            density_1 = density_0 * (1.0 - 0.75999999046325684 * ((1.0 - smoothstep(0.0020000000949949, 0.01200000010430813, density_0)) * (1.0 - smoothstep(12000.0, 22000.0, distance_0))) * (1.0 - smoothstep(0.15000000596046448, 0.77999997138977051, 0.72000002861022949 * _S116 + 0.2800000011920929 * mix(0.5, tau_0, density_1))));
+#line 240
+            density_1 = density_0 * (1.0 - 0.75999999046325684 * ((1.0 - smoothstep(0.0020000000949949, 0.01200000010430813, density_0)) * (1.0 - smoothstep(12000.0, 22000.0, distance_0))) * (1.0 - smoothstep(0.15000000596046448, 0.77999997138977051, 0.72000002861022949 * _S113 + 0.2800000011920929 * mix(0.5, tau_0, density_1))));
 
-#line 228
+#line 233
         }
         else
         {
 
-#line 228
+#line 233
             density_1 = density_0;
 
-#line 228
+#line 233
         }
 
-#line 246
+#line 251
         if(_S90)
         {
-            float3 _S117 = point_1 + toSun_1 * float3(55.0) ;
+            float3 _S114 = point_1 + toSun_1 * float3(55.0) ;
 
-#line 248
+#line 253
+            thread CloudBrick_0 _S115 = brick_1;
+
+#line 253
+            float _S116 = brickDensity_0(_S114, &_S115, kernelContext_4);
+            float3 _S117 = point_1 + toSun_1 * float3(165.0) ;
+
+#line 254
             thread CloudBrick_0 _S118 = brick_1;
 
-#line 248
+#line 254
             float _S119 = brickDensity_0(_S117, &_S118, kernelContext_4);
-            float3 _S120 = point_1 + toSun_1 * float3(165.0) ;
 
-#line 249
-            thread CloudBrick_0 _S121 = brick_1;
+#line 254
+            float _S120 = _S116 + _S119;
+            float3 _S121 = point_1 + toSun_1 * float3((220.0 + 0.25 * _S81)) ;
 
-#line 249
-            float _S122 = brickDensity_0(_S120, &_S121, kernelContext_4);
+#line 255
+            thread CloudBrick_0 _S122 = brick_1;
 
-#line 249
-            float _S123 = _S119 + _S122;
-            float3 _S124 = point_1 + toSun_1 * float3((220.0 + 0.25 * _S81)) ;
+#line 255
+            float _S123 = brickDensity_0(_S121, &_S122, kernelContext_4);
+            float3 _S124 = point_1 + toSun_1 * float3((220.0 + 0.75 * _S81)) ;
 
-#line 250
+#line 256
             thread CloudBrick_0 _S125 = brick_1;
 
-#line 250
+#line 256
             float _S126 = brickDensity_0(_S124, &_S125, kernelContext_4);
-            float3 _S127 = point_1 + toSun_1 * float3((220.0 + 0.75 * _S81)) ;
+
+#line 256
+            tau_0 = _S120 * 110.0 + (_S123 + _S126) * _S82;
 
 #line 251
-            thread CloudBrick_0 _S128 = brick_1;
-
-#line 251
-            float _S129 = brickDensity_0(_S127, &_S128, kernelContext_4);
-
-#line 251
-            tau_0 = _S123 * 110.0 + (_S126 + _S129) * _S82;
-
-#line 246
         }
         else
         {
 
-#line 256
-            float3 _S130 = point_1 + toSun_1 * float3(110.0) ;
+#line 261
+            float3 _S127 = point_1 + toSun_1 * float3(110.0) ;
 
-#line 256
-            thread CloudBrick_0 _S131 = brick_1;
+#line 261
+            thread CloudBrick_0 _S128 = brick_1;
 
-#line 256
-            float _S132 = brickDensity_0(_S130, &_S131, kernelContext_4);
+#line 261
+            float _S129 = brickDensity_0(_S127, &_S128, kernelContext_4);
 
-#line 256
-            float _S133 = _S132 * 220.0;
-            float3 _S134 = point_1 + toSun_1 * float3(_S83) ;
+#line 261
+            float _S130 = _S129 * 220.0;
+            float3 _S131 = point_1 + toSun_1 * float3(_S83) ;
 
-#line 257
-            thread CloudBrick_0 _S135 = brick_1;
+#line 262
+            thread CloudBrick_0 _S132 = brick_1;
 
-#line 257
-            float _S136 = brickDensity_0(_S134, &_S135, kernelContext_4);
+#line 262
+            float _S133 = brickDensity_0(_S131, &_S132, kernelContext_4);
 
-#line 257
-            tau_0 = _S133 + _S136 * _S81;
+#line 262
+            tau_0 = _S130 + _S133 * _S81;
 
-#line 246
+#line 251
         }
 
-#line 259
-        float _S137 = tau_0 * farDistance_0;
-        float _S138 = exp(-0.23999999463558197 * _S137);
-        float _S139 = exp(- _S137);
+#line 264
+        float _S134 = tau_0 * farDistance_0;
+        float _S135 = exp(-0.23999999463558197 * _S134);
+        float _S136 = exp(- _S134);
 
-#line 274
-        float _S140 = exp(- density_1 * step_1);
+#line 279
+        float _S137 = exp(- density_1 * step_1);
 
-        float3 scatter_1 = scatter_0 + mix((ambientRadiance_0 * float3((1.22000002861022949 + 0.40000000596046448 * _S138))  + sunRadiance_0 * float3((0.30000001192092896 * _S138 * (1.0 - 0.25 * exp(-220.0 * density_1)))) ) * float3((1.0 - (1.0 - smoothstep(0.05999999865889549, 0.57999998331069946, (point_1.y - (&brick_1)->bottom_0) * _S87)) * (0.11999999731779099 + 0.20000000298023224 * (1.0 - _S138))))  + sunRadiance_0 * float3(((0.72000002861022949 + 0.20000000298023224 * (_S86 * _S139 * transmittance_0)) * _S84 * _S139)) , clear_0, float3((smoothstep(0.25999999046325684, 1.0, distance_0 * _S88) * 0.86000001430511475)) ) * float3((transmittance_0 * (1.0 - _S140))) ;
-        float transmittance_1 = transmittance_0 * _S140;
+        float3 scatter_1 = scatter_0 + mix((ambientRadiance_0 * float3((1.22000002861022949 + 0.40000000596046448 * _S135))  + sunRadiance_0 * float3((0.30000001192092896 * _S135 * (1.0 - 0.25 * exp(-220.0 * density_1)))) ) * float3((1.0 - (1.0 - smoothstep(0.05999999865889549, 0.57999998331069946, (point_1.y - (&brick_1)->bottom_0) * _S87)) * (0.11999999731779099 + 0.20000000298023224 * (1.0 - _S135))))  + sunRadiance_0 * float3(((0.72000002861022949 + 0.20000000298023224 * (_S86 * _S136 * transmittance_0)) * _S84 * _S136)) , clear_0, float3((smoothstep(0.25999999046325684, 1.0, distance_0 * _S88) * 0.86000001430511475)) ) * float3((transmittance_0 * (1.0 - _S137))) ;
+        float transmittance_1 = transmittance_0 * _S137;
         if(transmittance_1 < 0.00499999988824129)
         {
 
-#line 278
+#line 283
             transmittance_0 = transmittance_1;
 
-#line 278
+#line 283
             scatter_0 = scatter_1;
             break;
         }
 
-#line 279
+#line 284
         transmittance_0 = transmittance_1;
 
-#line 279
+#line 284
         scatter_0 = scatter_1;
 
-#line 195
+#line 204
         i_2 = i_2 + 1U;
 
-#line 195
+#line 204
     }
 
-#line 281
+#line 286
     return clear_0 * float3(transmittance_0)  + scatter_0;
 }
 
 
-#line 33 "samples/05b-editor-window/runtime/shaders/cloud_viewport.slang"
+#line 116
+float cyCloudRayOffset_0(float2 pixel_0)
+{
+    return fract(52.98291778564453125 * fract(dot(floor(pixel_0), float2(0.06711056083440781, 0.00583714991807938))));
+}
+
+
+#line 118
 struct pixelOutput_0
 {
     float4 output_0 [[color(0)]];
 };
 
 
-#line 33
+#line 118
 struct pixelInput_0
 {
     float2 corner_1 [[user(TEXCOORD)]];
 };
 
 
-#line 48
-[[fragment]] pixelOutput_0 cloudViewportFragment(pixelInput_0 _S141 [[stage_in]], float4 clip_0 [[position]], CloudViewportPush_0 constant* cloudView_1 [[buffer(1)]], CloudBinding_default_0 constant* cloudData_1 [[buffer(0)]])
+#line 48 "samples/05b-editor-window/runtime/shaders/cloud_viewport.slang"
+[[fragment]] pixelOutput_0 cloudViewportFragment(pixelInput_0 _S138 [[stage_in]], float4 clip_0 [[position]], CloudViewportPush_0 constant* cloudView_1 [[buffer(1)]], CloudBinding_default_0 constant* cloudData_1 [[buffer(0)]])
 {
 
 #line 48
@@ -1242,22 +1173,22 @@ struct pixelInput_0
 #line 48
     (&kernelContext_5)->cloudData_0 = cloudData_1;
 
-    float3 _S142 = normalize(cloudView_1->forward_0.xyz + cloudView_1->right_0.xyz * float3(_S141.corner_1.x)  * float3(cloudView_1->viewport_0.z)  + cloudView_1->up_0.xyz * float3(_S141.corner_1.y)  * float3(cloudView_1->viewport_0.w) );
+    float3 _S139 = normalize(cloudView_1->forward_0.xyz + cloudView_1->right_0.xyz * float3(_S138.corner_1.x)  * float3(cloudView_1->viewport_0.z)  + cloudView_1->up_0.xyz * float3(_S138.corner_1.y)  * float3(cloudView_1->viewport_0.w) );
 
 
 
-    float3 _S143 = mix(float3(0.57999998331069946, 0.68999999761581421, 0.80000001192092896), float3(0.09000000357627869, 0.25999999046325684, 0.61000001430511475), float3(sqrt(saturate(_S142.y))) );
+    float3 _S140 = mix(float3(0.57999998331069946, 0.68999999761581421, 0.80000001192092896), float3(0.09000000357627869, 0.25999999046325684, 0.61000001430511475), float3(sqrt(saturate(_S139.y))) );
 
-    float3 _S144 = float3(cloudView_1->up_0.w) ;
-
-#line 56
-    float3 _S145 = cyMarchCloudBrickWithBudget_0(_S142, mix(_S143, float3(dot(_S143, float3(0.2125999927520752, 0.71520000696182251, 0.07220000028610229))) , _S144), cloudView_1->toSun_0.xyz, float3(1.25, 1.13999998569488525, 1.0), mix(float3(0.20000000298023224, 0.23999999463558197, 0.31999999284744263), float3(0.23000000417232513, 0.23000000417232513, 0.23000000417232513), _S144), uint(cloudView_1->forward_0.w), cloudView_1->viewport_0.xy, uint(cloudView_1->right_0.w), &kernelContext_5);
+    float3 _S141 = float3(cloudView_1->up_0.w) ;
 
 #line 56
-    pixelOutput_0 _S146 = { float4(clamp(_S145, float3(0.0) , float3(0.99000000953674316) ) * float3(6.5536e+04) , 1.0) };
+    float3 _S142 = cyMarchCloudBrickWithBudget_0(_S139, mix(_S140, float3(dot(_S140, float3(0.2125999927520752, 0.71520000696182251, 0.07220000028610229))) , _S141), cloudView_1->toSun_0.xyz, float3(1.25, 1.13999998569488525, 1.0), mix(float3(0.20000000298023224, 0.23999999463558197, 0.31999999284744263), float3(0.23000000417232513, 0.23000000417232513, 0.23000000417232513), _S141), uint(cloudView_1->forward_0.w), cloudView_1->viewport_0.xy, cyCloudRayOffset_0(clip_0.xy), uint(cloudView_1->right_0.w), &kernelContext_5);
 
-#line 64
-    return _S146;
+#line 56
+    pixelOutput_0 _S143 = { float4(clamp(_S142, float3(0.0) , float3(0.99000000953674316) ) * float3(6.5536e+04) , 1.0) };
+
+#line 66
+    return _S143;
 }
 
 )cy_msl";
