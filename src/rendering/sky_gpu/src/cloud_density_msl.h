@@ -12,7 +12,7 @@ inline constexpr char kCloudDensityMsl[] =
 #include <metal_texture>
 using namespace metal;
 
-#line 160 "src/rendering/sky_gpu/shaders/cloud_density.slang"
+#line 165 "src/rendering/sky_gpu/shaders/cloud_density.slang"
 struct CloudDensityBuffers_default_0
 {
     uint device* parameters_0;
@@ -20,7 +20,7 @@ struct CloudDensityBuffers_default_0
 };
 
 
-#line 160
+#line 165
 struct KernelContext_0
 {
     CloudDensityBuffers_default_0 constant* density_0;
@@ -36,7 +36,7 @@ float param_0(uint i_0, KernelContext_0 thread* kernelContext_0)
 }
 
 
-#line 137
+#line 142
 float latticeAxis_0(uint i_1, uint width_0, KernelContext_0 thread* kernelContext_1)
 {
     uint _S1 = (width_0 - 1U) / 2U;
@@ -44,13 +44,13 @@ float latticeAxis_0(uint i_1, uint width_0, KernelContext_0 thread* kernelContex
     uint _S3 = uint(abs(_S2));
     uint _S4 = kernelContext_1->density_0->parameters_0[9U];
 
-#line 142
+#line 147
     float _S5 = param_0(8U, kernelContext_1);
 
-#line 142
+#line 147
     float _S6 = param_0(5U, kernelContext_1);
 
-#line 142
+#line 147
     float _S7;
 
 
@@ -58,71 +58,53 @@ float latticeAxis_0(uint i_1, uint width_0, KernelContext_0 thread* kernelContex
     if(_S3 <= _S4)
     {
 
-#line 146
+#line 151
         _S7 = float(_S3) * (_S5 / float(_S4));
 
-#line 146
+#line 151
     }
     else
     {
 
-#line 146
+#line 151
         _S7 = _S5 + float(_S3 - _S4) * ((_S6 - _S5) / float(_S1 - _S4));
 
-#line 146
+#line 151
     }
 
 
     if(_S2 < int(0))
     {
 
-#line 149
+#line 154
         _S7 = - _S7;
 
-#line 149
+#line 154
     }
 
-#line 149
+#line 154
     return _S7;
 }
 
 
-#line 78
+#line 83
 uint wrapCell_0(int cell_0, int extent_0)
 {
-    int _S8 = cell_0 % extent_0;
+    uint _S8 = uint(extent_0);
+    uint _S9 = uint(cell_0 + int(_S8 * 65536U)) % _S8;
 
-#line 80
-    int _S9;
-    if(_S8 < int(0))
-    {
-
-#line 81
-        _S9 = _S8 + extent_0;
-
-#line 81
-    }
-    else
-    {
-
-#line 81
-        _S9 = _S8;
-
-#line 81
-    }
-
-#line 81
-    return uint(_S9);
+#line 86
+    return _S9;
 }
 
 float3 weatherCell_0(int2 cell_1, int extent_1, KernelContext_0 thread* kernelContext_2)
 {
     uint _S10 = wrapCell_0(cell_1.y, extent_1);
 
-#line 86
+#line 91
     uint _S11 = _S10 * uint(extent_1);
 
-#line 86
+#line 91
     uint _S12 = wrapCell_0(cell_1.x, extent_1);
     uint _S13 = kernelContext_2->density_0->parameters_0[116U + (_S11 + _S12)];
     return float3(float(_S13 & 255U), float((_S13 >> 8U) & 255U), float((_S13 >> 16U) & 255U)) * float3(0.00392156885936856) ;
@@ -131,7 +113,7 @@ float3 weatherCell_0(int2 cell_1, int extent_1, KernelContext_0 thread* kernelCo
 float3 sampleWeather_0(float2 p_0, KernelContext_0 thread* kernelContext_3)
 {
 
-#line 91
+#line 96
     float _S14 = param_0(17U, kernelContext_3);
 
     float2 _S15 = p_0 / float2(_S14)  - float2(0.5) ;
@@ -139,20 +121,20 @@ float3 sampleWeather_0(float2 p_0, KernelContext_0 thread* kernelContext_3)
     float2 _S17 = fract(_S15);
     int _S18 = int(kernelContext_3->density_0->parameters_0[16U]);
 
-#line 96
+#line 101
     float3 _S19 = weatherCell_0(_S16, _S18, kernelContext_3);
 
-#line 96
+#line 101
     float3 _S20 = weatherCell_0(_S16 + int2(int(1), int(0)), _S18, kernelContext_3);
     float3 _S21 = float3(_S17.x) ;
 
-#line 97
+#line 102
     float3 _S22 = mix(_S19, _S20, _S21);
 
-#line 97
+#line 102
     float3 _S23 = weatherCell_0(_S16 + int2(int(0), int(1)), _S18, kernelContext_3);
 
-#line 97
+#line 102
     float3 _S24 = weatherCell_0(_S16 + int2(int(1), int(1)), _S18, kernelContext_3);
 
     return mix(_S22, mix(_S23, _S24, _S21), float3(_S17.y) );
@@ -257,8 +239,7 @@ float valueNoise_0(float3 position_0, uint seed_0)
             break;
         }
         uint3 _S36 = uint3(corner_0 & 1U, (corner_0 >> 1U) & 1U, (corner_0 >> 2U) & 1U);
-)cy_msl"
-    R"cy_msl(
+
         float3 _S37 = mix(float3(1.0)  - _S34, _S34, float3(_S36));
         float result_1 = result_0 + float((hashPcg3d_0(_S35 + _S36).x) >> 8U) * 5.9604644775390625e-08 * _S37.x * _S37.y * _S37.z;
 
@@ -276,7 +257,8 @@ float valueNoise_0(float3 position_0, uint seed_0)
 }
 
 float cloudFbm_0(float3 point_0, uint octaves_0, uint seed_1)
-{
+)cy_msl"
+    R"cy_msl({
 
 #line 56
     uint i_2 = 0U;
@@ -335,39 +317,39 @@ float cloudFbm_0(float3 point_0, uint octaves_0, uint seed_1)
 }
 
 
-#line 102
+#line 107
 float reconstruct_0(float3 p_1, KernelContext_0 thread* kernelContext_4)
 {
     uint _S40 = kernelContext_4->density_0->parameters_0[15U];
     uint _S41 = kernelContext_4->density_0->parameters_0[14U];
 
-#line 105
+#line 110
     uint i_3 = 0U;
 
-#line 105
+#line 110
     float extinction_0 = 0.0;
 
     for(;;)
     {
 
-#line 107
+#line 112
         if(i_3 < (kernelContext_4->density_0->parameters_0)[19U])
         {
         }
         else
         {
 
-#line 107
+#line 112
             break;
         }
         uint _S42 = 20U + i_3 * 12U;
         if(kernelContext_4->density_0->parameters_0[_S42] == 0U)
         {
 
-#line 111
+#line 116
             i_3 = i_3 + 1U;
 
-#line 107
+#line 112
             continue;
         }
 
@@ -375,182 +357,182 @@ float reconstruct_0(float3 p_1, KernelContext_0 thread* kernelContext_4)
 
         float _S43 = p_1.y;
 
-#line 112
+#line 117
         float _S44 = param_0(_S42 + 1U, kernelContext_4);
 
-#line 112
+#line 117
         float _S45 = _S43 - _S44;
 
-#line 112
+#line 117
         float _S46 = param_0(_S42 + 2U, kernelContext_4);
 
-#line 112
+#line 117
         float _S47 = _S45 / _S46;
 
-#line 112
+#line 117
         bool _S48;
         if(_S47 < 0.0)
         {
 
-#line 113
+#line 118
             _S48 = true;
 
-#line 113
+#line 118
         }
         else
         {
 
-#line 113
+#line 118
             _S48 = _S47 > 1.0;
 
-#line 113
+#line 118
         }
 
-#line 113
+#line 118
         if(_S48)
-        {
-
-#line 114
-            i_3 = i_3 + 1U;
-
-#line 107
-            continue;
-        }
-
-#line 115
-        float _S49 = p_1.x;
-
-#line 115
-        float _S50 = param_0(_S42 + 6U, kernelContext_4);
-
-#line 115
-        float _S51 = _S49 - _S50;
-
-#line 115
-        float _S52 = p_1.z;
-
-#line 115
-        float _S53 = param_0(_S42 + 7U, kernelContext_4);
-
-#line 115
-        float _S54 = _S52 - _S53;
-
-#line 115
-        float3 _S55 = float3(_S51, _S43, _S54);
-
-#line 115
-        float3 _S56 = sampleWeather_0(float2(_S51, _S54), kernelContext_4);
-
-        float _S57 = _S56.x;
-
-#line 117
-        float _S58 = param_0(_S42 + 3U, kernelContext_4);
-
-#line 117
-        float _S59 = _S57 * _S58;
-
-#line 117
-        float _S60 = param_0(18U, kernelContext_4);
-
-#line 117
-        float _S61 = saturate(_S59 + _S60);
-        if(_S61 <= 0.0)
         {
 
 #line 119
             i_3 = i_3 + 1U;
 
-#line 107
+#line 112
             continue;
         }
 
-#line 107
-        float _S62 = param_0(_S42 + 5U, kernelContext_4);
+#line 120
+        float _S49 = p_1.x;
 
 #line 120
+        float _S50 = param_0(_S42 + 6U, kernelContext_4);
+
+#line 120
+        float _S51 = _S49 - _S50;
+
+#line 120
+        float _S52 = p_1.z;
+
+#line 120
+        float _S53 = param_0(_S42 + 7U, kernelContext_4);
+
+#line 120
+        float _S54 = _S52 - _S53;
+
+#line 120
+        float3 _S55 = float3(_S51, _S43, _S54);
+
+#line 120
+        float3 _S56 = sampleWeather_0(float2(_S51, _S54), kernelContext_4);
+
+        float _S57 = _S56.x;
+
+#line 122
+        float _S58 = param_0(_S42 + 3U, kernelContext_4);
+
+#line 122
+        float _S59 = _S57 * _S58;
+
+#line 122
+        float _S60 = param_0(18U, kernelContext_4);
+
+#line 122
+        float _S61 = saturate(_S59 + _S60);
+        if(_S61 <= 0.0)
+        {
+
+#line 124
+            i_3 = i_3 + 1U;
+
+#line 112
+            continue;
+        }
+
+#line 112
+        float _S62 = param_0(_S42 + 5U, kernelContext_4);
+
+#line 125
         float _S63 = saturate((_S62 + _S56.y) * 0.5);
         float _S64 = remap01_0(_S47, 0.0, 0.07999999821186066) * remap01_0(_S47, 1.0, 0.87999999523162842);
         float _S65 = remap01_0(_S47, 0.0, 0.2800000011920929) * remap01_0(_S47, 1.0, 0.62000000476837158);
 
-#line 122
+#line 127
         float _S66 = param_0(_S42 + 8U, kernelContext_4);
         uint _S67 = _S41 + i_3;
         float shape_0 = remap01_0(cloudFbm_0(_S55 / float3(_S66) , min(_S40, 2U), _S67) * mix(_S64, _S65, _S63), 1.0 - _S61, 1.0);
 
-#line 124
+#line 129
         bool _S68;
         if(_S40 > 1U)
         {
 
-#line 125
+#line 130
             _S68 = shape_0 > 0.0;
 
-#line 125
+#line 130
         }
         else
         {
 
-#line 125
+#line 130
             _S68 = false;
 
-#line 125
+#line 130
         }
 
-#line 125
+#line 130
         float shape_1;
 
-#line 125
+#line 130
         if(_S68)
         {
 
-#line 125
+#line 130
             float _S69 = param_0(_S42 + 9U, kernelContext_4);
 
             float _S70 = cloudFbm_0(_S55 / float3(_S69) , _S40 - 1U, _S67 + 977U);
 
-)cy_msl"
-    R"cy_msl(#line 127
+#line 132
             float _S71 = param_0(_S42 + 10U, kernelContext_4);
 
-#line 127
+#line 132
             shape_1 = remap01_0(shape_0, _S70 * (_S71 * (1.0 - 0.60000002384185791 * _S47)), 1.0);
 
-#line 125
+#line 130
         }
         else
         {
 
-#line 125
+#line 130
             shape_1 = shape_0;
 
-#line 125
+#line 130
         }
 
-#line 125
-        float _S72 = param_0(_S42 + 4U, kernelContext_4);
+#line 130
+)cy_msl"
+    R"cy_msl(        float _S72 = param_0(_S42 + 4U, kernelContext_4);
 
-#line 125
+#line 130
         extinction_0 = extinction_0 + shape_1 * _S72 * mix(1.0, 0.25 + 1.35000002384185791 * _S47, _S63) * (0.44999998807907104 + 0.55000001192092896 * _S56.z);
 
-#line 107
+#line 112
         i_3 = i_3 + 1U;
 
-#line 107
+#line 112
     }
 
-#line 134
+#line 139
     return extinction_0;
 }
 
 
-#line 154
+#line 159
 [[kernel]] void buildCloudDensity(uint3 id_0 [[thread_position_in_grid]], CloudDensityBuffers_default_0 constant* density_1 [[buffer(0)]])
 {
 
-#line 154
+#line 159
     thread KernelContext_0 kernelContext_5;
 
-#line 154
+#line 159
     (&kernelContext_5)->density_0 = density_1;
 
     uint _S73 = id_0.x;
@@ -559,82 +541,82 @@ float reconstruct_0(float3 p_1, KernelContext_0 thread* kernelContext_4)
     if(_S73 < 12U)
     {
 
-#line 160
+#line 165
         *((&kernelContext_5)->density_0->volume_0+_S73) = (&kernelContext_5)->density_0->parameters_0[_S73];
 
-#line 159
+#line 164
     }
 
     uint _S74 = (&kernelContext_5)->density_0->parameters_0[int(0)];
     uint _S75 = (&kernelContext_5)->density_0->parameters_0[int(1)];
 
-#line 162
+#line 167
     bool _S76;
     if(_S74 == 0U)
     {
 
-#line 163
+#line 168
         _S76 = true;
 
-#line 163
+#line 168
     }
     else
     {
 
-#line 163
+#line 168
         _S76 = _S73 >= (_S74 * _S75 * _S74);
 
-#line 163
+#line 168
     }
 
-#line 163
+#line 168
     if(_S76)
     {
 
-#line 164
+#line 169
         return;
     }
 
-#line 165
+#line 170
     uint _S77 = _S73 % _S74;
     uint _S78 = _S73 / _S74;
 
-#line 166
+#line 171
     uint _S79 = _S78 % _S75;
     uint _S80 = _S73 / (_S74 * _S75);
 
-#line 167
+#line 172
     float _S81 = param_0(12U, &kernelContext_5);
 
-#line 167
+#line 172
     float _S82 = latticeAxis_0(_S77, _S74, &kernelContext_5);
     float _S83 = _S81 + _S82;
 
-#line 168
+#line 173
     float _S84 = param_0(3U, &kernelContext_5);
     float _S85 = float(_S79);
 
-#line 169
+#line 174
     float _S86 = param_0(4U, &kernelContext_5);
 
-#line 169
+#line 174
     float _S87 = param_0(3U, &kernelContext_5);
 
-#line 169
+#line 174
     float _S88 = _S84 + _S85 * ((_S86 - _S87) / float(_S75 - 1U));
 
-#line 169
+#line 174
     float _S89 = param_0(13U, &kernelContext_5);
 
-#line 169
+#line 174
     float _S90 = latticeAxis_0(_S80, _S74, &kernelContext_5);
 
     uint device* _S91 = (&kernelContext_5)->density_0->volume_0+(12U + _S73);
 
-#line 171
+#line 176
     float _S92 = reconstruct_0(float3(_S83, _S88, _S89 + _S90), &kernelContext_5);
 
-#line 171
+#line 176
     *_S91 = (as_type<uint>((_S92)));
     return;
 }

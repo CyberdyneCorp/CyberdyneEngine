@@ -75,10 +75,15 @@ float remap01(float value, float low, float high)
     return saturate((value - low) / safe);
 }
 
+/// Euclidean wrap without a signed remainder. NVIDIA's Vulkan driver evaluated a correct OpSRem
+/// as an unsigned remainder for negative cells (-61 wrapped to 35, not 19), so the weather map
+/// tiled differently from the CPU field west and south of its origin. Bias the cell to a
+/// non-negative value first: prepare() bounds |cell| below 40,000 (10,000 km over at least
+/// 250 m cells) and the map edge to at most 512, so 65,536 edges is larger and still fits an int.
 uint wrapCell(int cell, int extent)
 {
-    let wrapped = cell % extent;
-    return uint(wrapped < 0 ? wrapped + extent : wrapped);
+    let edge = uint(extent);
+    return uint(cell + int(edge * 65536u)) % edge;
 }
 
 float3 weatherCell(int2 cell, int extent)
