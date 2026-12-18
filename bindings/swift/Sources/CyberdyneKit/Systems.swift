@@ -176,38 +176,64 @@ public struct ChunkView {
     ///
     /// Returns nil rather than trapping when the chunk does not hold that component: a system whose
     /// query is right never sees nil, and one whose query is wrong gets an answer it can report.
+    ///
+    /// Also nil, with an error naming the system, when the view has escaped: used after the
+    /// iteration that produced it ended, or after a structural change moved the storage it points
+    /// into. A freed pointer is never handed out.
     public func array<T: Component>(_ type: T.Type) -> UnsafeMutableBufferPointer<T>? {
-        guardToken.check(T.componentName)
+        guard guardToken.check(T.componentName) else { return nil }
         guard let base = bases[T.componentName], strides[T.componentName] == MemoryLayout<T>.stride
         else { return nil }
         return UnsafeMutableBufferPointer(start: base.assumingMemoryBound(to: T.self), count: count)
     }
 }
 
-/// Development-build detection of a borrowed pointer that outlived its iteration.
+/// Detection of a borrowed pointer that outlived its iteration.
 ///
 /// `swift-scripting`: "development builds SHALL detect the escape at the next structural flush".
-/// This is the cheaper half of that — it detects the escape at the next USE, which is strictly
-/// earlier and needs no cooperation from the ECS. The structural-flush half needs the world's epoch
-/// on the module side, which `world_epoch` and `borrow_valid` already provide and which
-/// `ChunkSource` conformances should check.
+/// Two ways a view escapes, and both are caught at the next use, before any byte is read:
+///
+/// - its iteration ended (`invalidate()`), the cheaper half, which needs nothing from the ECS;
+/// - the world's structural epoch moved since the view was made: a flush created, destroyed or
+///   re-archetyped an entity, so chunk storage may have moved. `world_epoch` is the same counter
+///   `borrow_valid` compares a `CyBorrow` against, so this is that check applied to a whole chunk.
+///
+/// An escaped view answers nil and logs an error naming the system. Both checks are comparisons,
+/// so they hold in every configuration, not only in development builds.
 public final class EscapeGuard {
     private var live = true
     private let systemName: String
+    private let epoch: (() -> UInt64)?
+    private let epochAtStart: UInt64
 
-    public init(systemName: String) {
+    /// `epoch` reads the world's structural epoch; a source with no world (a test's arrays)
+    /// passes nil and only the end of the iteration is checked.
+    public init(systemName: String, epoch: (() -> UInt64)? = nil) {
         self.systemName = systemName
+        self.epoch = epoch
+        self.epochAtStart = epoch?() ?? 0
     }
 
     /// Called when the iteration that produced a view ends.
     public func invalidate() { live = false }
 
-    func check(_ component: String) {
-        guard !live else { return }
-        Log.error(
-            "\(systemName) used a borrowed \(component) array after its iteration ended. A "
-                + "borrowed component pointer is scoped to the callback that produced it; chunk storage "
-                + "moves when an entity changes archetype.")
+    /// True when a view guarded by this may still be read.
+    func check(_ component: String) -> Bool {
+        if !live {
+            Log.error(
+                "\(systemName) used a borrowed \(component) array after its iteration ended. A "
+                    + "borrowed component pointer is scoped to the callback that produced it; "
+                    + "chunk storage moves when an entity changes archetype.")
+            return false
+        }
+        if let epoch, epoch() != epochAtStart {
+            Log.error(
+                "\(systemName) used a borrowed \(component) array after a structural change "
+                    + "(create, destroy, add or remove) moved chunk storage. Re-query the chunk "
+                    + "instead of keeping the view.")
+            return false
+        }
+        return true
     }
 }
 
@@ -449,7 +475,8 @@ private let systemRun: @convention(c) (CyEngine?, CyWorld?, UnsafeMutableRawPoin
     _, world, userData in
     guard let world, let userData, let interface = Runtime.interface else { return }
     let record = Unmanaged<SystemRecord>.fromOpaque(userData).takeUnretainedValue()
-    let guardToken = EscapeGuard(systemName: record.name)
-    record.body(EngineChunkSource(world: World(world, interface), guardToken: guardToken))
+    let bound = World(world, interface)
+    let guardToken = EscapeGuard(systemName: record.name, epoch: { bound.epoch() })
+    record.body(EngineChunkSource(world: bound, guardToken: guardToken))
     guardToken.invalidate()
 }

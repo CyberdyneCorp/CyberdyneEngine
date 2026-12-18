@@ -1,0 +1,46 @@
+# Mutations applied to the shipped sources, each run on the case it targets and restored; the tree
+# was clean after every one. Swift cases run through `swift test` (integration.swift_package under
+# gate:swift-api); the engine half through unit.abi. Host: Linux, Swift 6.x, GCC 13, Development.
+#
+# Every mutation below turned its case RED.
+
+== S1: @Behaviour accepts any exported type
+   bindings/swift/Sources/CyberdyneMacros/BehaviourMacro.swift
+   run: swift test --build-system native --package-path bindings/swift --scratch-path build/swift-package --filter BehaviourExportTypeTests
+   RED exit=1 bindings/swift/Tests/CyberdyneMacrosTests/MacroExpansionTests.swift:209: error: BehaviourExportTypeTests.testItRefusesAnExportedTypeTheABICannotCarry : failed - Macro expansion did not produce the expected expanded source
+
+== S2: an escaped view still hands out its pointer (the guard only logs)
+   bindings/swift/Sources/CyberdyneKit/Systems.swift
+   run: swift test --build-system native --package-path bindings/swift --scratch-path build/swift-package --filter LifetimeTests
+   RED exit=1 bindings/swift/Tests/CyberdyneKitTests/LifetimeTests.swift:153: error: LifetimeTests.testAChunkViewKeptPastAStructuralFlushIsCaughtAtItsNextUse : XCTAssertNil failed: "UnsafeMutableBufferPointer(start: 0x0000562bdd18b780, count: 2)" -
+
+== S3: the guard ignores a structural change during the run
+   bindings/swift/Sources/CyberdyneKit/Systems.swift
+   run: swift test --build-system native --package-path bindings/swift --scratch-path build/swift-package --filter LifetimeTests
+   RED exit=1 bindings/swift/Tests/CyberdyneKitTests/LifetimeTests.swift:153: error: LifetimeTests.testAChunkViewKeptPastAStructuralFlushIsCaughtAtItsNextUse : XCTAssertNil failed: "UnsafeMutableBufferPointer(start: 0x00005b66af7edbf0, count: 2)" -
+
+== S4: a component read on a destroyed entity answers OK with stale bytes (engine half)
+   src/abi/src/interface.cpp
+   run: ./build/dev/cy_test_unit_abi -tc='a destroyed entity*'
+   RED exit=1 src/abi/tests/test_interface.cpp:433: ERROR: CHECK_EQ( iface.component_get_f32(world, target, probe, 1, &speed), CY_RESULT_NOT_FOUND ) is NOT correct!
+
+
+== S5: packaging stops carrying the Swift runtime beside a development module
+   tools/ship/package.py (`for library in runtime:` -> `for library in runtime[:0]:`)
+   run: ctest --test-dir build/dev -R smoke.ship_games --output-on-failure
+   RED exit=8 FAILED  rts: the module needs Swift libraries the archive does not carry: ['libswiftSwiftOnoneSupport.so', 'libswiftCore.so', 'libswift_Concurrency.so', 'libswift_StringProcessing.so', 'libswift_RegexParser.so']
+
+== S6: the definition the language server answers is not the one required
+   bindings/swift/tools/check_sourcekit_lsp.py run with --declared-in Sources/CyberdyneKit/Systems.swift
+   RED exit=1 check_sourcekit_lsp: `Behaviour` at Counter.swift:5:27 resolved to [.../bindings/swift/Sources/CyberdyneKit/Behaviour.swift], not .../bindings/swift/Sources/CyberdyneKit/Systems.swift
+   (control: --symbol GameModule --declared-in Sources/CyberdyneKit/Module.swift passes, so the check reads the answer rather than matching one path.)
+
+# REGRESSION, found by CI's `profiles profile` leg (Swift 6.0.3, fixture built `-c release`):
+#   check_sourcekit_lsp: `Behaviour` at Counter.swift:5:27 resolved to nothing
+# SwiftPM writes no index store for a release build, and a 6.0 server (no background indexing)
+# navigates only from that store. Fixed: the fixture is built with `--enable-index-store` and the
+# server is started with the build's `--configuration`. Reproduced locally with background
+# indexing switched off (.sourcekit-lsp/config.json {"backgroundIndexing": false}) on a release
+# fixture built with --index-store:
+#   --configuration release -> resolves to bindings/swift/Sources/CyberdyneKit/Behaviour.swift (rc 0)
+#   --configuration debug   -> resolved to nothing (rc 1), the CI failure

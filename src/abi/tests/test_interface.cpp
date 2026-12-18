@@ -410,6 +410,32 @@ CY_TEST_CASE("a borrowed pointer is detectably stale after a structural change")
     CY_CHECK_FALSE(iface.borrow_valid(world, CyBorrow{nullptr, 0}));
 }
 
+CY_TEST_CASE("a destroyed entity's component is NOT_FOUND, and a borrow of it is stale") {
+    // `swift-scripting`'s "Memory and lifetime rules": a handle whose target is destroyed answers
+    // nil or a status, never freed memory. This is the engine half CyberdyneKit's LifetimeTests
+    // build on: liveness reads false, a typed read is a status with the engine's message, a borrow
+    // taken before the destroy reports itself stale, and a second destroy is refused.
+    Bound bound;
+    const CyInterface& iface = table();
+    CyWorld world = iface.engine_world(&bound.host);
+    const CyComponentTypeDesc desc = probe_desc();
+    const CyComponentTypeId probe = iface.world_register_component(world, &desc);
+    const CyEntity target = iface.world_create_entity(world);
+    CY_REQUIRE_EQ(iface.world_add_component(world, target, probe, nullptr), CY_RESULT_OK);
+    const CyBorrow borrow = iface.world_borrow_component(world, target, probe);
+    const cy::u64 before = iface.world_epoch(world);
+
+    CY_REQUIRE_EQ(iface.world_destroy_entity(world, target), CY_RESULT_OK);
+    CY_CHECK_GT(iface.world_epoch(world), before);
+    CY_CHECK_FALSE(iface.world_entity_alive(world, target));
+    CY_CHECK_FALSE(iface.borrow_valid(world, borrow));
+    float speed = 7.0F;
+    CY_CHECK_EQ(iface.component_get_f32(world, target, probe, 1, &speed), CY_RESULT_NOT_FOUND);
+    CY_CHECK_EQ(speed, 7.0F);
+    CY_CHECK(iface.world_borrow_component(world, target, probe).data == nullptr);
+    CY_CHECK_NE(iface.world_destroy_entity(world, target), CY_RESULT_OK);
+}
+
 CY_TEST_CASE("an owned value is counted until it is released") {
     // `native-abi`'s "Ownership is documented and checked": development builds detect leaks of
     // returned values. The counter is what a leak check reads, and it is live in every profile.

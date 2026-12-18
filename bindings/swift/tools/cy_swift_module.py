@@ -232,7 +232,8 @@ def static_stdlib_flags(static: bool) -> list[str]:
 
 
 def build_generation(work: pathlib.Path, index: int, sources: pathlib.Path,
-                     out: pathlib.Path, configuration: str, static: bool = False) -> pathlib.Path:
+                     out: pathlib.Path, configuration: str, static: bool = False,
+                     index_store: bool = False) -> pathlib.Path:
     target = f"CyGame_g{index}"
     manifest = work / "Package.swift"
     manifest.write_text(MANIFEST.format(target=target, package=PACKAGE,
@@ -248,8 +249,11 @@ def build_generation(work: pathlib.Path, index: int, sources: pathlib.Path,
     for item in sorted(sources.glob("*.swift")):
         shutil.copy2(item, target_sources / item.name)
 
+    # `--enable-index-store` so a language server can navigate the package in either configuration:
+    # SwiftPM writes the index only for debug builds unless asked (integration.swift_sourcekit_lsp).
+    indexing = ["--enable-index-store"] if index_store else []
     result = swift(["swift", "build", "-c", configuration, "--product", target,
-                    *static_stdlib_flags(static)], cwd=work)
+                    *static_stdlib_flags(static), *indexing], cwd=work)
     if result.returncode != 0:
         sys.stderr.write(f"generation {index} did not build:\n{result.stdout}{result.stderr}")
         raise SystemExit(2)
@@ -281,6 +285,8 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--generation", action="append", default=[], metavar="N=DIR")
     parser.add_argument("--static-stdlib", action="store_true",
                         help="link the Swift runtime into the module (Linux; shipping builds)")
+    parser.add_argument("--index-store", action="store_true",
+                        help="write SwiftPM's index store in any configuration, for SourceKit-LSP")
     arguments = parser.parse_args(argv)
 
     if arguments.probe:
@@ -302,7 +308,8 @@ def main(argv: list[str]) -> int:
     for entry in arguments.generation:
         index, _, directory = entry.partition("=")
         built = build_generation(arguments.work, int(index), pathlib.Path(directory),
-                                 arguments.out, arguments.configuration, arguments.static_stdlib)
+                                 arguments.out, arguments.configuration, arguments.static_stdlib,
+                                 arguments.index_store)
         print(f"    generation {index}  {built}")
     return 0
 

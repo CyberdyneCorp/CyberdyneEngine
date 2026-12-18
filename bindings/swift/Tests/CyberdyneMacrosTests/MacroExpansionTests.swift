@@ -200,6 +200,73 @@ final class BehaviourMacroTests: XCTestCase {
     }
 }
 
+final class BehaviourExportTypeTests: XCTestCase {
+    /// `swift-scripting`: "Macros SHALL emit compile-time diagnostics for invalid usage:
+    /// non-representable exported types". A class reference and an array cannot be one engine value,
+    /// so neither is exported, each is diagnosed at its own binding, and the representable property
+    /// beside them is still exported.
+    func testItRefusesAnExportedTypeTheABICannotCarry() {
+        assertMacroExpansion(
+            """
+            @Behaviour
+            final class Turret: Behaviour {
+                @Export var target: Turret? = nil
+                @Export var waypoints: [Vec3] = []
+                @Export var range: Float = 12.0
+            }
+            """,
+            expandedSource: """
+                final class Turret: Behaviour {
+                    @Export var target: Turret? = nil
+                    @Export var waypoints: [Vec3] = []
+                    @Export var range: Float = 12.0
+
+                    public static let behaviourName: String = "Turret"
+
+                    public static let behaviourSchema: UInt32 = 1
+
+                    public static let behaviourCallbacks: CallbackSet = []
+
+                    public static let exportedNames: [String] = ["range"]
+
+                    public func exportedStorage(named name: String) -> (any ExportedStorage)? {
+                        switch name {
+                            case "range":
+                            return _range
+                        default:
+                            return nil
+                        }
+                    }
+                }
+
+                extension Turret: BehaviourClass {
+                }
+                """,
+            diagnostics: [
+                DiagnosticSpec(
+                    message: MacroDiagnostic.behaviourExportNotRepresentable.message, line: 3,
+                    column: 17),
+                DiagnosticSpec(
+                    message: MacroDiagnostic.behaviourExportNotRepresentable.message, line: 4,
+                    column: 17),
+            ],
+            macroSpecs: macros)
+    }
+
+    /// Every type `Exportable` covers is accepted, so the list cannot drift narrower than the
+    /// protocol without this failing.
+    func testEveryExportableTypeIsAccepted() {
+        for type in [
+            "Bool", "Int", "Int32", "Int64", "Float", "Double", "String", "Vec2", "Vec3",
+            "Vec4", "Quat", "Entity", "Fixed",
+        ] {
+            XCTAssertTrue(BehaviourMacro.exportable.contains(type), type)
+        }
+        XCTAssertFalse(BehaviourMacro.exportable.contains("Float?"))
+        XCTAssertFalse(BehaviourMacro.exportable.contains("[Float]"))
+    }
+}
+
 final class ComponentMacroTests: XCTestCase {
     func testItDerivesTheFieldTableFromTheStoredProperties() {
         assertMacroExpansion(

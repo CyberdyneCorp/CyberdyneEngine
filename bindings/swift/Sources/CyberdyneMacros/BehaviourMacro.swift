@@ -23,6 +23,16 @@ import SwiftSyntax
 import SwiftSyntaxMacros
 
 public struct BehaviourMacro: MemberMacro, ExtensionMacro {
+    /// The types `Export<T: Exportable>` accepts — CyberdyneKit's `Exportable` conformers, by the
+    /// name a game writes. A macro sees syntax, so this is a check of the WRITTEN type: an
+    /// annotation outside the list is refused here with the explanation, rather than reaching the
+    /// type checker as an unsatisfied generic requirement on a property wrapper. A property with no
+    /// annotation is left to the type checker, which still refuses it.
+    static let exportable: Set<String> = [
+        "Bool", "Int", "Int32", "Int64", "Float", "Double", "String", "Vec2", "Vec3", "Vec4",
+        "Quat", "Entity", "Fixed",
+    ]
+
     /// The lifecycle functions, and the `CallbackSet` member each one implies.
     static let callbacks: [(String, String)] = [
         ("onCreate", ".create"), ("onEnterTree", ".enterTree"), ("onReady", ".ready"),
@@ -117,6 +127,12 @@ public struct BehaviourMacro: MemberMacro, ExtensionMacro {
                 continue
             }
             for binding in variable.bindings {
+                if let written = binding.typeAnnotation?.type.trimmedDescription,
+                    !exportable.contains(written)
+                {
+                    context.fail(binding, .behaviourExportNotRepresentable)
+                    continue
+                }
                 if let identifier = binding.pattern.as(IdentifierPatternSyntax.self) {
                     names.append(identifier.identifier.text)
                 }
