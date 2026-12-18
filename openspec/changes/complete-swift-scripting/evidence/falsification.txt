@@ -1,0 +1,23 @@
+# Mutations applied to the shipped sources, each run on the case it targets and restored; the tree
+# was clean after every one. Host: Linux x86-64, Swift 6.3.3 (the probe cases script the banner, so
+# they do not depend on the host's toolchain), GCC 13, Development.
+#
+# Every mutation below turned its case RED.
+
+== P1: the probe ignores CY_SWIFT_PIN_ENFORCE (a drifted toolchain configures in CI)
+   bindings/swift/tools/cy_swift_module.py (`if problem and os.environ.get(...) == "1":` -> `if False:`)
+   run: python3 tools/ci/test_recipes.py
+   RED fail a Swift toolchain other than the pin fails configure in CI
+       enforced, 'Swift version 6.4.3 (swift-6.4.3-RELEASE)' probed 0, expected 3
+
+== P2: the probe builds game modules on Windows
+   bindings/swift/tools/cy_swift_module.py (`if sys.platform == "win32" and not package_only:` -> `if False:`)
+   run: python3 tools/ci/test_recipes.py
+   RED fail Windows runs the Swift package and builds no game module
+       --probe on Windows answered 0 (); game modules must be declined with the reason
+
+== P3: an arm64 job builds the tree with the image's Swift (check_workflows' own fixtures)
+   run: python3 tools/ci/check_workflows.py --selftest
+   ok   rejected: without `just ci-swift-install`
+   ok   rejected: installs Swift 6.4.3      (compnerd swift-version names another release)
+   ok   rejected: installs Swift 6.4.3      (compnerd swift-build names another release)

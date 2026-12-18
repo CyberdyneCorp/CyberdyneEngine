@@ -584,6 +584,117 @@ def swiftpm_state_from_another_toolchain_is_discarded(root: pathlib.Path) -> lis
     return failures
 
 
+def _probe_against(driver, banner: str, enforce: bool, platform: str = "linux",
+                   package_only: bool = False) -> tuple[int, str, str]:
+    """Run the driver's probe against a scripted `swift --version` banner.
+
+    Returns the exit code and what it wrote to stdout and stderr. Nothing is executed: the driver's
+    `swift` is replaced, so the case runs the same on a machine with any toolchain or none.
+    """
+    import contextlib
+    import io
+
+    real_swift, real_platform = driver.swift, driver.sys.platform
+    real_enforce = os.environ.pop("CY_SWIFT_PIN_ENFORCE", None)
+    output, errors = io.StringIO(), io.StringIO()
+    driver.swift = lambda arguments, cwd=None: subprocess.CompletedProcess(
+        arguments, 0, banner + "\nTarget: x86_64-unknown-linux-gnu\n", "")
+    driver.sys.platform = platform
+    if enforce:
+        os.environ["CY_SWIFT_PIN_ENFORCE"] = "1"
+    try:
+        with contextlib.redirect_stdout(output), contextlib.redirect_stderr(errors):
+            code = driver.probe(package_only=package_only)
+    finally:
+        driver.swift, driver.sys.platform = real_swift, real_platform
+        os.environ.pop("CY_SWIFT_PIN_ENFORCE", None)
+        if real_enforce is not None:
+            os.environ["CY_SWIFT_PIN_ENFORCE"] = real_enforce
+    return code, output.getvalue(), errors.getvalue()
+
+
+def a_swift_toolchain_other_than_the_pin_fails_configure_in_ci(root: pathlib.Path) -> list[str]:
+    """The probe every Swift build starts from refuses a toolchain other than the pinned one in CI.
+
+    The linux-arm64 legs built every game module with the runner image's Swift 6.4.3 while the
+    justfile pinned 6.0.3, on green runs (run 50234944920, `build linux-arm64`: "Swift bindings:
+    Swift version 6.4.3"), because only install steps were held to the pin. With
+    CY_SWIFT_PIN_ENFORCE=1 a different version is exit 3, which bindings/swift/CMakeLists.txt makes a
+    configure error; without it the probe warns and proceeds, as a developer's machine should.
+    """
+    driver = _load_swift_driver(root)
+    pin = driver.pinned_version()
+    failures = []
+    if pin is None:
+        return ["cy_swift_module.py reads no swift_pin_version from the justfile"]
+    banners = {
+        f"Swift version {pin} (swift-{pin}-RELEASE)": 0,
+        f"Apple Swift version {pin} (swiftlang-{pin}.1.10 clang-1600.0.30.1)": 0,
+        f"compnerd.org Swift version {pin} (swift-{pin}-RELEASE)": 0,
+        "Swift version 6.4.3 (swift-6.4.3-RELEASE)": driver.PIN_MISMATCH,
+        "Swift version 6.0 (swift-6.0-RELEASE)": driver.PIN_MISMATCH,
+    }
+    for banner, expected in banners.items():
+        code, _, log = _probe_against(driver, banner, enforce=True)
+        if code != expected:
+            failures.append(f"enforced, {banner!r} probed {code}, expected {expected} ({log.strip()})")
+        if expected and pin not in log:
+            failures.append(f"enforced, {banner!r} was refused without naming the pin: {log!r}")
+    code, output, log = _probe_against(driver, "Swift version 6.4.3 (swift-6.4.3-RELEASE)",
+                                       enforce=False)
+    if code != 0 or "warning" not in log or "6.4.3" not in output:
+        failures.append(f"unenforced, a drifted toolchain probed {code} and logged {log!r}; a "
+                        "developer machine is warned and builds")
+    cmake = (root / "bindings" / "swift" / "CMakeLists.txt").read_text(encoding="utf-8")
+    if "if(result EQUAL 3)" not in cmake or "FATAL_ERROR" not in cmake:
+        failures.append("bindings/swift/CMakeLists.txt does not make probe exit 3 a configure error")
+    workflow = (root / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    if not re.search(r"^env:\n(?:  .*\n)*?  CY_SWIFT_PIN_ENFORCE: '1'", workflow, re.MULTILINE):
+        failures.append("the CI workflow does not set CY_SWIFT_PIN_ENFORCE: '1' for every job")
+    return failures
+
+
+def windows_runs_the_swift_package_and_builds_no_game_module(root: pathlib.Path) -> list[str]:
+    """On Windows the package's tests are registered and game modules are declined, without bash.
+
+    `bash -lc` on a Windows runner may be WSL's, so the driver runs Swift directly there; and a game
+    module is a `lib<target>.so` nobody has ported to a DLL, so `--probe` declines while
+    `--probe-package` answers.
+    """
+    driver = _load_swift_driver(root)
+    pin = driver.pinned_version()
+    banner = f"compnerd.org Swift version {pin} (swift-{pin}-RELEASE)"
+    failures = []
+    code, _, _ = _probe_against(driver, banner, enforce=True, platform="win32", package_only=True)
+    if code != 0:
+        failures.append(f"--probe-package on Windows answered {code}, expected 0")
+    code, _, log = _probe_against(driver, banner, enforce=True, platform="win32")
+    if code != 1 or "Windows" not in log:
+        failures.append(f"--probe on Windows answered {code} ({log.strip()}); game modules must "
+                        "be declined with the reason")
+    code, _, _ = _probe_against(driver, banner, enforce=True, platform="linux")
+    if code != 0:
+        failures.append(f"--probe on Linux with the pinned toolchain answered {code}")
+    seen: list[list[str]] = []
+    real_run, real_platform = driver.subprocess.run, driver.sys.platform
+
+    def record(argv, **_kwargs):
+        seen.append(list(argv))
+        return subprocess.CompletedProcess(argv, 0, "", "")
+
+    driver.subprocess.run, driver.sys.platform = record, "win32"
+    try:
+        with tempfile.TemporaryDirectory() as scratch:
+            driver.SWIFTPM_LOCK = pathlib.Path(scratch) / "swiftpm.lock"
+            driver.swift(["swift", "test"])
+    finally:
+        driver.subprocess.run, driver.sys.platform = real_run, real_platform
+    if not seen or seen[0][0] != "swift" or "--build-system" not in seen[0]:
+        failures.append(f"on Windows `swift test` ran as {seen!r}; expected swift itself, with "
+                        "--build-system native, and no shell")
+    return failures
+
+
 def a_recipe_never_accepts_a_flag_it_then_ignores(root: pathlib.Path) -> list[str]:
     """A flag that is accepted and ignored is worse than one that is rejected.
 
@@ -1975,6 +2086,12 @@ def main() -> int:
         "Swift builds name the native build system": swift_builds_name_the_native_build_system,
         "SwiftPM state from another toolchain is discarded": (
             swiftpm_state_from_another_toolchain_is_discarded
+        ),
+        "a Swift toolchain other than the pin fails configure in CI": (
+            a_swift_toolchain_other_than_the_pin_fails_configure_in_ci
+        ),
+        "Windows runs the Swift package and builds no game module": (
+            windows_runs_the_swift_package_and_builds_no_game_module
         ),
         "the editor is built into the build tree the override names": (
             editor_target_dir_honours_the_override
