@@ -432,8 +432,7 @@ CY_TEST_CASE("a load that fails names its stage and applies nothing to the world
     CY_CHECK_FALSE(loader.run(request, world::LoadHooks{}).has_value());
     CY_CHECK(loader.stage() == world::LoadStage::Failed);
     const world::LoadSummary& summary = loader.summary();
-    CY_REQUIRE(summary.stage_count > 0U);
-    CY_CHECK(summary.stages[summary.stage_count - 1] == world::LoadStage::ValidateCompatibility);
+    CY_CHECK(summary.last_stage() == world::LoadStage::ValidateCompatibility);
     CY_CHECK(summary.save.failure == save::LoadFailure::IncompatibleBuild);
     CY_CHECK_EQ(summary.save.chunks_read, 0U);
     CY_CHECK_EQ(after.overlay.cell_count(), 0U);

@@ -109,6 +109,15 @@ struct LoadSummary {
     /// The stages in the order they ran. A stage that failed is the last one listed.
     LoadStage stages[static_cast<usize>(LoadStage::Failed) + 1] = {};
     u32 stage_count = 0;
+
+    /// The last stage that ran (the one that failed, on a failed load); `Idle` before any ran.
+    [[nodiscard]] LoadStage last_stage() const noexcept {
+        constexpr u32 capacity = static_cast<u32>(sizeof(stages) / sizeof(LoadStage));
+        if (stage_count == 0 || stage_count > capacity) {
+            return LoadStage::Idle;
+        }
+        return stages[stage_count - 1];
+    }
     /// The save's own report: generation, failure, chunks, migrations.
     save::LoadReport save;
     TranslationReport translated;
