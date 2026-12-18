@@ -2173,6 +2173,9 @@ MapRenderer::~MapRenderer() {
     if (state_ == nullptr) {
         return;
     }
+    if (state_->host != nullptr) {
+        state_->host->set_device_fence(nullptr, nullptr);
+    }
     // THE DEVICE GOES LAST: everything that made a resource through it releases it first.
     rhi::Device* device = state_->device;
     if (device != nullptr) {
@@ -2217,6 +2220,10 @@ cy::Status MapRenderer::start(RtsHost& host, const MapContent& content,
     State& state = *state_;
     state.options = options;
     state.host = &host;
+    // The host's frame runs while the device draws the frame before (`settle`), up to the GI's
+    // update, which writes the device caches that frame reads: there the host waits for it.
+    host.set_device_fence(
+        [](void* user) noexcept { return static_cast<MapRenderer*>(user)->settle(); }, this);
     state.terrain_copy = content.terrain;
     state.terrain = &state.terrain_copy;
     state.minimap_region = fow::MinimapRegion{content.layout.base_min_x, content.layout.base_max_x,

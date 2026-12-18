@@ -874,10 +874,12 @@ cy::Status RtsHost::frame() noexcept {
     if (online_ != nullptr) {
         ticks = online_->begin_frame();
     }
+    fence_ms_ = 0.0;
     const cy::Status ran = run_frame(ticks);
     frame_ms_ =
         std::chrono::duration<cy::f64, std::milli>(std::chrono::steady_clock::now() - started)
-            .count();
+            .count() -
+        fence_ms_;
     return ran;
 }
 
@@ -944,13 +946,6 @@ cy::Status RtsHost::present_frame(bool advance) noexcept {
     }
     add_since(parts_.swift_frame, part);
     part = std::chrono::steady_clock::now();
-    // FROM THE FOCUS: an RTS camera hangs 25 m over the field, and the GI's clipmaps follow the
-    // ground it looks at rather than the air it hangs in.
-    if (cy::Status lit = gi_->update(camera_focus(), crate_position(), frame_ + 1U); !lit) {
-        return lit;
-    }
-    add_since(parts_.gi, part);
-    part = std::chrono::steady_clock::now();
     // What a renderer would flatten: this frame's writes, laid out.
     if (ui_adapter_) {
         if (cy::Status laid = ui_layout(0.0F); !laid) {
@@ -966,7 +961,30 @@ cy::Status RtsHost::present_frame(bool advance) noexcept {
     if (advance) {
         update_audio();
     }
+    // THE GI LAST, after the device fence: its update retires what the last frame gathered on the
+    // device and writes the next gather into the device caches, so everything before it runs
+    // while the device draws that frame and nothing after it does.
+    if (cy::Status fenced = wait_for_device(); !fenced) {
+        return fenced;
+    }
+    part = std::chrono::steady_clock::now();
+    // FROM THE FOCUS: an RTS camera hangs 25 m over the field, and the GI's clipmaps follow the
+    // ground it looks at rather than the air it hangs in.
+    if (cy::Status lit = gi_->update(camera_focus(), crate_position(), frame_ + 1U); !lit) {
+        return lit;
+    }
+    add_since(parts_.gi, part);
     return cy::ok();
+}
+
+cy::Status RtsHost::wait_for_device() noexcept {
+    if (device_fence_ == nullptr) {
+        return cy::ok();
+    }
+    const auto started = std::chrono::steady_clock::now();
+    const cy::Status fenced = device_fence_(device_fence_user_);
+    add_since(fence_ms_, started);
+    return fenced;
 }
 
 void RtsHost::resolve_input() noexcept {

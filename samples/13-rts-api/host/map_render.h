@@ -191,7 +191,8 @@ public:
     /// (present_pass.h), waiting for its acquire and signalling its presentation.
     [[nodiscard]] cy::Status frame(RtsHost& host, const PresentTarget* present = nullptr) noexcept;
     /// Wait for the frame `frame` submitted, which it does not wait for itself: the host's next
-    /// step runs while the device draws. `frame` settles first anyway; a window settles before it
+    /// step runs while the device draws, up to the GI's update, which `start` makes wait here
+    /// (`RtsHost::set_device_fence`). `frame` settles first anyway; a window settles before it
     /// acquires the image the last present wrote.
     [[nodiscard]] cy::Status settle() noexcept;
     /// The device the frame is drawn on: what a window's swapchain is made with.

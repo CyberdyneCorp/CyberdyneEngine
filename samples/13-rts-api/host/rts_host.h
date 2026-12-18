@@ -505,8 +505,20 @@ public:
     [[nodiscard]] cy::ui::TextPainter& ui_text() noexcept { return text_; }
     /// The extent the interface is laid out in, in pixels.
     [[nodiscard]] static cy::Vec2 ui_viewport() noexcept;
-    /// The wall time of the last `frame`: the game's frame, its fixed tick and the GI's update.
+    /// The wall time of the last `frame`: the game's frame, its fixed tick and the GI's update,
+    /// less the time it waited at the device fence (which the renderer counts as its own wait).
     [[nodiscard]] cy::f64 last_frame_ms() const noexcept { return frame_ms_; }
+
+    /// What the host's frame calls before it first writes memory the device reads: the GI's
+    /// update retires the probes and cards the last frame gathered and submits the next ones into
+    /// the device caches' mirrors (`gi::ProbeGatherBackend`: "the frame that ran the previous
+    /// submission has completed by then"). A renderer that lets the host's frame run beside the
+    /// device's frame (`MapRenderer`) sets it to wait for that frame; with none set, nothing waits.
+    using DeviceFence = cy::Status (*)(void* user) noexcept;
+    void set_device_fence(DeviceFence fence, void* user) noexcept {
+        device_fence_ = fence;
+        device_fence_user_ = user;
+    }
     /// Where the last `frame`'s time went, milliseconds: what `--frame-log` breaks it into.
     struct FrameParts {
         /// The fixed ticks: the Swift game's fixed step and its stages, the lockstep session (the
@@ -568,6 +580,8 @@ private:
     [[nodiscard]] cy::Status present_frame(bool advance) noexcept;
     /// Its start: the pointer's edges, the animation events, the camera.
     [[nodiscard]] cy::Status begin_presentation() noexcept;
+    /// The device fence, timed apart from the frame (`set_device_fence`).
+    [[nodiscard]] cy::Status wait_for_device() noexcept;
     /// The input of the frame being run, resolved.
     void resolve_input() noexcept;
     void observe_skirmish(Observation& seen, const cy::abi::ComponentRecord* report,
@@ -692,6 +706,9 @@ private:
     bool pointer_in_window_ = true;
     cy::f64 frame_ms_ = 0.0;
     FrameParts parts_;
+    DeviceFence device_fence_ = nullptr;
+    void* device_fence_user_ = nullptr;
+    cy::f64 fence_ms_ = 0.0;
     cy::u32 events_this_frame_ = 0;
     bool started_ = false;
 };
