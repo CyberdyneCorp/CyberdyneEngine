@@ -2142,8 +2142,10 @@ cy::Status MapRenderer::start(RtsHost& host, const MapContent& content,
     if (host.battle() != nullptr) {
         // ABI 1.16: a figure for every battle unit, and the minimap over the whole map.
         state.battle = true;
-        state.lockstep_slots = kBattleSlots;
-        state.figures = kBattleFigures;
+        // The strategy-stress armies (`--stress`) enlist more units than the battle's slots.
+        const u32 enlisted = host.lockstep() != nullptr ? host.lockstep()->units() : 0U;
+        state.lockstep_slots = std::max(kBattleSlots, enlisted);
+        state.figures = kBattleFigures - kBattleSlots + state.lockstep_slots;
         const cy::Aabb whole = map::map_bounds(content);
         state.minimap_region =
             fow::MinimapRegion{whole.min.x, whole.max.x, whole.min.z, whole.max.z};
@@ -2309,6 +2311,7 @@ cy::Status MapRenderer::frame(RtsHost& host, const PresentTarget* present) noexc
                             ? state.match_frame != 0 && since_match >= state.next_video_frame
                             : state.frame % every == 0U);
     rendering::assembly::AssemblyReport assembled{};
+    const f64 prepared_ms = since_ms(started);
     if (Status rendered = state.render(still || video, assembled); !rendered) {
         return rendered;
     }
@@ -2321,7 +2324,18 @@ cy::Status MapRenderer::frame(RtsHost& host, const PresentTarget* present) noexc
         report.particles_peak = std::max(report.particles_peak, state.effect.report().particles);
     }
     report.skinned_draws = state.recorder.report().skinned_draws;
-    if (state.frame > kWarmFrames && !still && !video) {
+    const gi_gpu::GpuGiCost last_cost = state.gi.last_cost();
+    const f64 last_fog_ms = state.options.fog ? state.fog.last_device_ms() : -1.0;
+    report.last = MapFrameSample{state.frame > kWarmFrames && !still && !video,
+                                 elapsed,
+                                 prepared_ms,
+                                 state.last_record_ms,
+                                 state.last_wait_ms,
+                                 state.options.gi && last_cost.any() ? last_cost.total_ms() : 0.0,
+                                 last_fog_ms > 0.0 ? last_fog_ms : 0.0,
+                                 report.draws,
+                                 report.skinned_draws};
+    if (report.last.timed) {
         report.timed += 1;
         report.frame_ms += elapsed;
         report.present_ms += state.last_present_ms;
@@ -2329,12 +2343,8 @@ cy::Status MapRenderer::frame(RtsHost& host, const PresentTarget* present) noexc
         report.game_ms += host.last_frame_ms();
         report.record_ms += state.last_record_ms;
         report.device_wait_ms += state.last_wait_ms;
-        const gi_gpu::GpuGiCost cost = state.gi.last_cost();
-        if (state.options.gi && cost.any()) {
-            report.gi_device_ms += cost.total_ms();
-        }
-        const f64 fog_ms = state.options.fog ? state.fog.last_device_ms() : -1.0;
-        report.fog_device_ms += fog_ms > 0.0 ? fog_ms : 0.0;
+        report.gi_device_ms += report.last.gi_device_ms;
+        report.fog_device_ms += report.last.fog_device_ms;
     }
     if (video) {
         char name[64];

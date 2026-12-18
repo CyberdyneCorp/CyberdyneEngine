@@ -150,6 +150,10 @@ struct PlayFlags {
     cy::u64 frames = 0;
     cy::u64 ticks = 0;
     bool paced = false;
+    /// `--stress`: the strategy-stress armies, two hundred blue units (game/Battle.swift).
+    bool stress = false;
+    /// `--frame-log <file>`: every timed frame's costs, a line each (play.h).
+    const char* frame_log = nullptr;
 
     /// Consume `argv[index]` (and its value) when it is one of the play's flags.
     bool parse(int argc, char** argv, int& index) noexcept {
@@ -158,11 +162,8 @@ struct PlayFlags {
         const struct {
             const char* name;
             const char** out;
-        } paths[] = {{"--input", &input},
-                     {"--record", &record},
-                     {"--replay", &replay},
-                     {"--settings", &settings},
-                     {"--audio", &audio}};
+        } paths[] = {{"--input", &input},       {"--record", &record}, {"--replay", &replay},
+                     {"--settings", &settings}, {"--audio", &audio},   {"--frame-log", &frame_log}};
         for (const auto& path : paths) {
             if (std::strcmp(flag, path.name) == 0 && valued) {
                 *path.out = argv[++index];
@@ -177,9 +178,9 @@ struct PlayFlags {
             ticks = std::strtoull(argv[++index], nullptr, 10);
             return true;
         }
-        bool* const switches[] = {&play, &headless, &validation, &paced};
-        const char* const names[] = {"--play", "--headless", "--validation", "--paced"};
-        for (std::size_t which = 0; which < 4U; ++which) {
+        bool* const switches[] = {&play, &headless, &validation, &paced, &stress};
+        const char* const names[] = {"--play", "--headless", "--validation", "--paced", "--stress"};
+        for (std::size_t which = 0; which < 5U; ++which) {
             if (std::strcmp(flag, names[which]) == 0) {
                 *switches[which] = true;
                 return true;
@@ -399,6 +400,7 @@ bool configure_play(const PlayFlags& play, sample::rts::HostOptions& options, Ma
                     const char* default_map, sample::rts::ReplayLog& replay_log) noexcept {
     options.battle = true;
     options.skirmish = true;
+    options.stress = play.stress;
     options.platform_input = true;
     if (!play.headless && map.package == nullptr) {
         map.package = default_map;
@@ -460,6 +462,7 @@ int play_session(RtsHost& host, const PlayFlags& flags, const MapFlags& map,
     options.frames = flags.frames;
     options.ticks = flags.ticks;
     options.paced = flags.paced;
+    options.frame_log = flags.frame_log != nullptr ? flags.frame_log : "";
     options.online = online;
 #if defined(CY_RTS_API_MAP)
     options.render = map.options;

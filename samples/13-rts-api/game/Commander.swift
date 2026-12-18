@@ -143,8 +143,10 @@ final class Commander: Behaviour {
         if SceneTree.find(Content.battlefield) != nil {
             let playing = SceneTree.find(Content.skirmish) != nil
             var fight = Battle()
+            let stress = playing && SceneTree.find(Content.strategyStress) != nil
             try fight.create(
-                soldier: Spawn.prefab(Content.soldier), mode: playing ? .skirmish : .scripted)
+                soldier: Spawn.prefab(Content.soldier), mode: playing ? .skirmish : .scripted,
+                squads: stress ? Battle.stressSquads : Battle.squads)
             battle = fight
             minimap = .frontier
             try hud?.showWholeMap()

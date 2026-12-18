@@ -178,6 +178,9 @@ struct HostOptions {
     /// toolkit the menus are made with, and — while the game asks for a pause through
     /// `SkirmishControl` — runs frames with no fixed step in them.
     bool skirmish = false;
+    /// With `skirmish`, `--stress`: the host adds `/Level/StrategyStress`, by which the game
+    /// enlists the strategy-stress armies — two hundred blue units — instead of the battle's.
+    bool stress = false;
     /// With `skirmish`, `--replay`: every order the session runs comes from this recorded log,
     /// recorded before the tick it was given for; the host places `/Level/SkirmishReplay`, by which
     /// the game knows to give none. The host does not own it.
@@ -504,6 +507,20 @@ public:
     [[nodiscard]] static cy::Vec2 ui_viewport() noexcept;
     /// The wall time of the last `frame`: the game's frame, its fixed tick and the GI's update.
     [[nodiscard]] cy::f64 last_frame_ms() const noexcept { return frame_ms_; }
+    /// Where the last `frame`'s time went, milliseconds: what `--frame-log` breaks it into.
+    struct FrameParts {
+        /// The fixed ticks: the Swift game's fixed step and its stages, the lockstep session (the
+        /// issuer and the follower), the soldiers' nodes, the bodies and physics, the fog.
+        cy::f64 swift_fixed = 0.0;
+        cy::f64 lockstep = 0.0;
+        cy::f64 physics = 0.0;
+        cy::f64 fog = 0.0;
+        /// The frame: the Swift game's update and its stages, the GI's host half, the interface.
+        cy::f64 swift_frame = 0.0;
+        cy::f64 gi = 0.0;
+        cy::f64 ui = 0.0;
+    };
+    [[nodiscard]] const FrameParts& last_parts() const noexcept { return parts_; }
     [[nodiscard]] cy::u32 behaviours() const noexcept { return runtime_.live_instances(); }
 
 private:
@@ -674,6 +691,7 @@ private:
     cy::usize replay_cursor_ = 0;
     bool pointer_in_window_ = true;
     cy::f64 frame_ms_ = 0.0;
+    FrameParts parts_;
     cy::u32 events_this_frame_ = 0;
     bool started_ = false;
 };

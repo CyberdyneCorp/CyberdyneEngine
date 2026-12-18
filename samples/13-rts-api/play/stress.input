@@ -1,0 +1,25 @@
+# Strategy stress (`--play --stress`, smoke.rts_api_stress): the player's two hundred units
+# selected and ordered across the field, three times, while red's sixty fight them. Coordinates are
+# the view's; `aim field` looks where the game's camera shows that point of the field now.
+0    move 640 360
+# E selects the whole army: two hundred units.
+30   key e down
+31   key e up
+# All two hundred attack-move east across the field, past the pillar block, into red's line.
+60   aim field 30 40
+62   key ctrl down
+63   press right
+65   release right
+66   key ctrl up
+# The army called back north-west, on a plain move: two hundred paths again.
+420  key e down
+421  key e up
+440  aim field 18 40
+442  press right
+444  release right
+# And sent at red's barracks: an attack.
+720  key e down
+721  key e up
+740  aim field 42 16
+742  press right
+744  release right

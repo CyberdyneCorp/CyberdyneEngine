@@ -107,8 +107,28 @@ struct MapRenderOptions {
     bool minimap_upload = false;
 };
 
+/// One frame's costs: what `--frame-log` writes a line of. The processor's halves — the frame's
+/// recording and submission — and the device's, as the wall clock after the submission and the
+/// device's own timestamps for the GI and the fog.
+struct MapFrameSample {
+    /// A frame the averages count: past the warm-up, and neither a still nor a video frame.
+    bool timed = false;
+    /// The renderer's whole frame, presenting excluded: prepared — figures, fog, HUD — recorded,
+    /// submitted and waited for.
+    cy::f64 frame_ms = 0.0;
+    cy::f64 prepare_ms = 0.0;
+    cy::f64 record_ms = 0.0;
+    cy::f64 device_wait_ms = 0.0;
+    cy::f64 gi_device_ms = 0.0;
+    cy::f64 fog_device_ms = 0.0;
+    cy::u32 draws = 0;
+    cy::u32 skinned_draws = 0;
+};
+
 /// The frame's numbers, over the timed frames.
 struct MapRenderReport {
+    /// The last frame's, whether or not it was timed.
+    MapFrameSample last;
     cy::u64 frames = 0;
     cy::u64 timed = 0;
     cy::f64 frame_ms = 0.0;

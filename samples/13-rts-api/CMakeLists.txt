@@ -433,6 +433,28 @@ if(CY_BUILD_TESTS)
                                  RUN_SERIAL TRUE)
         endif()
 
+        # smoke.rts_api_stress: strategy stress — M12's two hundred units selected and ordered
+        # across the field by a written hand, every whole frame (the host's and the renderer's) at
+        # 1080p held to 16.7 ms at its 99th percentile and its worst. RUN_SERIAL for its timing.
+        if(TARGET cy_sample_rts_map)
+            cy_add_test(
+                NAME rts_api_stress
+                KIND smoke
+                SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_rts_api_stress.cpp"
+                DEPENDENCIES cy::core-base
+                DEFINITIONS
+                    CY_SAMPLE_RTS_API="$<TARGET_FILE:cy_sample_rts-api>"
+                    CY_RTS_MAP_PACKAGE="${CY_RTS_MAP_PACKAGE}"
+                    CY_RTS_API_PLAY_DIR="${CMAKE_CURRENT_SOURCE_DIR}/play"
+                    CY_TEST_BINARY_DIR="${CMAKE_CURRENT_BINARY_DIR}")
+            target_include_directories(cy_test_smoke_rts_api_stress
+                                       PRIVATE "${CMAKE_SOURCE_DIR}/tests/smoke")
+            add_dependencies(cy_test_smoke_rts_api_stress cy_sample_rts-api cy_rts_map_package)
+            set_tests_properties(smoke.rts_api_stress PROPERTIES
+                                 SKIP_REGULAR_EXPRESSION "no requested graphics device on this machine"
+                                 RUN_SERIAL TRUE)
+        endif()
+
         # smoke.rts_api_fog (ABI 1.10): the session drawn with blue's fog of war and without it,
         # the enemy camp drawn by blue's sight, and what the stage costs. A separate process, as
         # smoke.rts_api_gi is, for the same reason.

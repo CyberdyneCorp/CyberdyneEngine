@@ -507,7 +507,8 @@ cy::Status RtsHost::start_skirmish(cy::scene::Node level) noexcept {
     // `--play`: the nodes that tell the game a person plays the battle, and that a replay gives
     // its orders. After the battlefield, so a battle run has every entity it always had.
     const char* const names[] = {"Skirmish",
-                                 options_.replay != nullptr ? "SkirmishReplay" : nullptr};
+                                 options_.replay != nullptr ? "SkirmishReplay" : nullptr,
+                                 options_.stress ? "StrategyStress" : nullptr};
     for (const char* name : names) {
         if (name == nullptr) {
             continue;
@@ -849,8 +850,19 @@ cy::Status RtsHost::load_module(const char** detail) noexcept {
     return cy::ok();
 }
 
+namespace {
+
+/// Milliseconds since `start`, added to `into`: a frame's part timed where it runs.
+void add_since(cy::f64& into, std::chrono::steady_clock::time_point start) noexcept {
+    into += std::chrono::duration<cy::f64, std::milli>(std::chrono::steady_clock::now() - start)
+                .count();
+}
+
+}  // namespace
+
 cy::Status RtsHost::frame() noexcept {
     const auto started = std::chrono::steady_clock::now();
+    parts_ = FrameParts{};
     // A frame the game asked to hold (`--play`'s pause, menu and result screen) runs everything
     // but the fixed step: the session, the bodies, the animation clock and the effects stand.
     // Online, the match decides instead: no tick while the next is not closed — a pause every
@@ -922,21 +934,27 @@ cy::Status RtsHost::present_frame(bool advance) noexcept {
     if (effects) {
         battle_->begin_frame(kStep);
     }
+    auto part = std::chrono::steady_clock::now();
     runtime_.frame_update(kStep);
     if (cy::Status staged = run_stages(cy::ecs::Stage::Frame, cy::ecs::Stage::UI); !staged) {
         return staged;
     }
+    add_since(parts_.swift_frame, part);
+    part = std::chrono::steady_clock::now();
     // FROM THE FOCUS: an RTS camera hangs 25 m over the field, and the GI's clipmaps follow the
     // ground it looks at rather than the air it hangs in.
     if (cy::Status lit = gi_->update(camera_focus(), crate_position(), frame_ + 1U); !lit) {
         return lit;
     }
+    add_since(parts_.gi, part);
+    part = std::chrono::steady_clock::now();
     // What a renderer would flatten: this frame's writes, laid out.
     if (ui_adapter_) {
         if (cy::Status laid = ui_layout(0.0F); !laid) {
             return laid;
         }
     }
+    add_since(parts_.ui, part);
     if (effects) {
         if (cy::Status played = battle_->end_frame(kStep); !played) {
             return played;
@@ -961,6 +979,7 @@ cy::Status RtsHost::fixed_tick() noexcept {
     host_.game.clock.tick = tick;
     host_.game.clock.flags &= ~CY_TIME_PAUSED;
     resolve_input();
+    auto part = std::chrono::steady_clock::now();
     runtime_.fixed_update(kStep);
     if (cy::Status staged =
             run_stages(cy::ecs::Stage::PreSimulation, cy::ecs::Stage::PostSimulation);
@@ -970,6 +989,8 @@ cy::Status RtsHost::fixed_tick() noexcept {
     if (cy::Status navigated = nav_adapter_->update(kStep); !navigated) {
         return navigated;
     }
+    add_since(parts_.swift_fixed, part);
+    part = std::chrono::steady_clock::now();
     if (cy::Status ticked = lockstep_tick(); !ticked) {
         return ticked;
     }
@@ -979,6 +1000,8 @@ cy::Status RtsHost::fixed_tick() noexcept {
             return placed;
         }
     }
+    add_since(parts_.lockstep, part);
+    part = std::chrono::steady_clock::now();
     if (cy::Status followed = bodies_->sync(); !followed) {
         return followed;
     }
@@ -988,10 +1011,13 @@ cy::Status RtsHost::fixed_tick() noexcept {
     if (cy::Status stepped = physics_->step(physics_world_, step); !stepped) {
         return stepped;
     }
+    add_since(parts_.physics, part);
+    part = std::chrono::steady_clock::now();
     // The fog last: where every unit stands after this tick decides what each side sees in it.
     if (cy::Status fogged = fog_->update(tick); !fogged) {
         return fogged;
     }
+    add_since(parts_.fog, part);
     ++ticks_;
     return cy::ok();
 }
