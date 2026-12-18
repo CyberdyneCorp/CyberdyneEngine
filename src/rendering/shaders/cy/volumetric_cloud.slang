@@ -108,14 +108,26 @@ public static const uint kCyCloudShadowNeutral = 0u;
 public static const uint kCyCloudShadowSoft = 1u;
 public static const uint kCyCloudShadowDefined = 2u;
 
+/// Per-pixel position of the first view sample inside its step, in [0, 1). Interleaved gradient
+/// noise (Jimenez 2014): neighbouring pixels take well-spread offsets, so the step pattern that a
+/// shared offset prints as wood-grain bands inside distant clouds becomes fine, even dither.
+/// Pass the fragment's pixel coordinates. It is fixed per pixel and never seeded by frame number,
+/// so a still camera renders a still image.
+public float cyCloudRayOffset(float2 pixel)
+{
+    return frac(52.9829189 * frac(dot(floor(pixel), float2(0.06711056, 0.00583715))));
+}
+
 /// Integrate a camera ray over the cloud shells, compositing over clear scene-linear radiance.
 /// direction and toSun are unit world directions. sunRadiance and ambientRadiance must already
-/// use the same exposure/radiance scale as clear. No graphics bindings or tone mapping are owned
-/// here: a game can supply its frame resources from any descriptor layout.
+/// use the same exposure/radiance scale as clear. rayOffset places every view sample within its
+/// step (see cyCloudRayOffset); the 40-step interactive budget always uses the midpoint. No graphics
+/// bindings or tone mapping are owned here: a game can supply its frame resources from any
+/// descriptor layout.
 public float3 cyMarchCloudBrickWithBudget<S : ICyCloudBrickSource>(S source, float3 direction, float3 clear,
                                                          float3 toSun, float3 sunRadiance,
                                                          float3 ambientRadiance, uint requestedSteps,
-                                                         float2 eyeHorizontal,
+                                                         float2 eyeHorizontal, float rayOffset,
                                                          uint shadowStyle = kCyCloudShadowNeutral)
 {
     CloudBrick brick;
@@ -175,12 +187,9 @@ public float3 cyMarchCloudBrickWithBudget<S : ICyCloudBrickSource>(S source, flo
     let skyBlendScale = 1.0 / brick.radius;
     let budget = clamp(requestedSteps, 40u, 112u);
     let capture = budget == 112u;
-    // A small stable angular stagger prevents adjacent pixels marching in lockstep.
-    // Never seed by frame number: the same world ray may be revisited by a moving camera.
-    let offset = capture ? 0.16 : 0.25;
-    let firstSample = budget > 40u
-                          ? lerp(0.5 - offset, 0.5 + offset, valueNoise(direction * 1138.0 + 29.0))
-                          : 0.5;
+    // Every sample of a ray shares one offset within its step. Adjacent pixels must not share it:
+    // a row of rays at one elevation would otherwise cross the density lattice in lockstep.
+    let sampleOffset = budget > 40u ? saturate(rayOffset) : 0.5;
     let nearCount = split >= farDistance ? budget
                     : (split <= nearDistance ? 0u : (budget * 13u) / 20u);
     let nearStep = (split - nearDistance) / float(max(nearCount, 1u));
@@ -196,10 +205,6 @@ public float3 cyMarchCloudBrickWithBudget<S : ICyCloudBrickSource>(S source, flo
     {
         let near = i < nearCount;
         float step = near ? nearStep : farStep;
-        let localStep = near ? i : i - nearCount;
-        // Balance the sample offsets within each pair of jittered steps. Adjacent rays still
-        // decorrelate, without shifting all samples through a steep cloud edge together.
-        let sampleOffset = budget > 40u && (localStep & 1u) != 0u ? 1.0 - firstSample : firstSample;
         float distance = near ? nearDistance + (float(i) + sampleOffset) * step
                             : split + (float(i - nearCount) + sampleOffset) * step;
         if (budget > 40u && !capture && near)
@@ -288,5 +293,6 @@ public float3 cyMarchCloudBrick<S : ICyCloudBrickSource>(S source, float3 direct
                                                         uint shadowStyle = kCyCloudShadowNeutral)
 {
     return cyMarchCloudBrickWithBudget(source, direction, clear, toSun,
-                                     sunRadiance, ambientRadiance, 40u, float2(0.0), shadowStyle);
+                                     sunRadiance, ambientRadiance, 40u, float2(0.0), 0.5,
+                                     shadowStyle);
 }

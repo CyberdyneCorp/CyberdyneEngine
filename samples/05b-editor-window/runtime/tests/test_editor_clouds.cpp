@@ -15,6 +15,7 @@
 #endif
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
@@ -27,7 +28,7 @@ using namespace cy;
 namespace ser = cy::scene::serialization;
 using cy::sample::editor_window::AuthoredFrame;
 
-std::string world_file(const char* cover, bool enabled) {
+std::string world_file(const char* cover, bool enabled, bool with_box = true) {
     std::string world = R"(cyworld 1
 type 1 runtime "CloudVolume"
   field 1 bool "enabled" ""
@@ -53,7 +54,11 @@ node 0 - "test" "Volumetric Clouds"
     field 4 0.57
     field 5 "balanced"
     field 6 "neutral"
-node 1 - "test" "Foreground box"
+)";
+    if (!with_box) {
+        return world;
+    }
+    world += R"(node 1 - "test" "Foreground box"
   component 2
     field 7 0 0 0 1
     field 8 0 0 0
@@ -84,6 +89,43 @@ std::string reopened_world() {
         return {};
     }
     return bytes;
+}
+
+/// How much of the image's finest vertical detail is coherent along rows. For every pixel, take
+/// the vertical second difference of luminance with one-pixel spacing; average it over nine
+/// pixels of the row. Return the RMS of the averaged signal over the RMS of the unaveraged one.
+/// Wood-grain bands from rays that cross the density lattice in lockstep run along rows and
+/// survive the average (a ratio near one); per-pixel sample offsets turn the same integration
+/// error into dither that the average removes. A ratio is used so exposure, tone curve and the
+/// device's rounding scale both terms alike.
+double row_coherent_fraction(const std::vector<u32>& pixels, u32 width, u32 height) {
+    std::vector<double> luma(pixels.size());
+    for (usize i = 0; i < pixels.size(); ++i) {
+        const u32 texel = pixels[i];
+        luma[i] = (0.2126 * static_cast<double>(texel & 0xFFU)) +
+                  (0.7152 * static_cast<double>((texel >> 8U) & 0xFFU)) +
+                  (0.0722 * static_cast<double>((texel >> 16U) & 0xFFU));
+    }
+    constexpr u32 kRun = 9;
+    const auto curvature = [&](u32 x, u32 y) {
+        const auto at = [&](u32 row) { return luma[(static_cast<usize>(row) * width) + x]; };
+        return at(y) - (0.5 * (at(y - 1U) + at(y + 1U)));
+    };
+    double coherent = 0.0;
+    double total = 0.0;
+    for (u32 y = 1; y + 1 < height; ++y) {
+        for (u32 x = 0; x + kRun <= width; ++x) {
+            double run = 0.0;
+            for (u32 i = x; i < x + kRun; ++i) {
+                run += curvature(i, y);
+            }
+            run /= kRun;
+            const double own = curvature(x, y);
+            coherent += run * run;
+            total += own * own;
+        }
+    }
+    return total <= 0.0 ? 0.0 : std::sqrt(coherent / total);
 }
 
 void count_errors(rhi::ValidationSeverity severity, const char* message, void* user) noexcept {
@@ -192,6 +234,75 @@ CY_TEST_CASE("the authored editor viewport renders volumetric cloud settings fro
                     CY_CHECK(cy::render_test::write_png(file.c_str(), image).has_value());
                 }
             }
+        }
+    }
+    CY_CHECK_EQ(errors, 0U);
+    rhi::destroy_device(alloc, device);
+}
+
+CY_TEST_CASE("distant cumulus in the editor viewport carries no row-coherent step banding") {
+    auto& alloc = system_allocator(MemoryDomain::Gpu);
+#if defined(CY_RENDERER_METAL)
+    (void)rhi::metal::register_metal_backend();
+    constexpr auto backend = rhi::metal::kMetalBackendName;
+#else
+    (void)rhi::vulkan::register_vulkan_backend();
+    constexpr auto backend = "vulkan";
+#endif
+    rhi::DeviceDescription device_desc;
+    device_desc.application_name = "volumetric clouds banding";
+    device_desc.enable_validation = true;
+    rhi::BackendSelection selection;
+    auto made = rhi::create_device(alloc, backend, device_desc, selection);
+    if (!made) {
+        std::puts("no requested graphics device on this machine");
+        return;
+    }
+    auto* device = *made;
+    u32 errors = 0;
+    device->set_validation_callback(&count_errors, &errors);
+    {
+        AuthoredFrame frame(alloc, *device);
+        constexpr u32 width = 640;
+        constexpr u32 height = 360;
+        const auto initialized = frame.initialize(width, height, CY_TEST_PROJECT);
+        CY_REQUIRE(initialized.has_value());
+        ser::World world(alloc);
+        // Broken cumulus with the box out of view: the image is sky and cloud only.
+        CY_REQUIRE(ser::read_world(world_file("broken", true, false), "clouds.cyworld", world)
+                       .has_value());
+        cy::sample::first_light::Camera camera;
+        camera.position[1] = 0.35;
+        camera.position[2] = 4.0;
+        camera.forward = normalize(Vec3{0.0F, 0.16F, -1.0F});
+        camera.up = {0.0F, 1.0F, 0.0F};
+        camera.fov_y_radians = 0.9F;
+        const auto rendered = frame.render(world, camera, true, nullptr, 18.0F);
+        CY_REQUIRE(rendered.has_value());
+        const auto pixels = frame.pixels();
+        CY_REQUIRE(pixels.size() == static_cast<usize>(width) * height);
+        const std::vector<u32> image(pixels.begin(), pixels.end());
+        // The scene must contain cloud, or a blank sky would pass: count distinct luma levels.
+        std::vector<bool> seen(256, false);
+        u32 levels = 0;
+        for (const u32 texel : image) {
+            const u32 green = (texel >> 8U) & 0xFFU;
+            levels += seen[green] ? 0U : 1U;
+            seen[green] = true;
+        }
+        CY_CHECK(levels > 48U);
+        // Measured on Vulkan (RTX 5060): 0.72 with one offset shared by every pixel, 0.46 with
+        // per-pixel offsets.
+        const double coherent = row_coherent_fraction(image, width, height);
+        std::printf("row-coherent fraction %.4f over %u luma levels\n", coherent, levels);
+        CY_CHECK(coherent < 0.6);
+        if (const char* output = std::getenv("CY_EDITOR_CLOUD_CAPTURE"); output != nullptr) {
+            cy::render_test::Image png(alloc);
+            png.width = width;
+            png.height = height;
+            CY_REQUIRE(png.texels.append(pixels).has_value());
+            const std::string file = std::string(output) + "-banding.png";
+            CY_CHECK(cy::render_test::write_png(file.c_str(), png).has_value());
         }
     }
     CY_CHECK_EQ(errors, 0U);

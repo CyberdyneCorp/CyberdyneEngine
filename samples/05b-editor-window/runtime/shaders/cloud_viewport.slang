@@ -59,7 +59,9 @@ float4 cloudViewportFragment(CloudVertex input) : SV_Target
     CloudWordSource source;
     let clouded = cyMarchCloudBrickWithBudget(source, ray, sky, cloudView.toSun.xyz, sun,
                                               ambient, uint(cloudView.forward.w),
-                                              cloudView.viewport.xy, uint(cloudView.right.w));
+                                              cloudView.viewport.xy,
+                                              cyCloudRayOffset(input.clip.xy),
+                                              uint(cloudView.right.w));
     // AuthoredFrame's existing scene resolve uses -16 exposure stops, like lit authored geometry.
     return float4(clamp(clouded, 0.0, 0.99) * 65536.0, 1.0);
 }
