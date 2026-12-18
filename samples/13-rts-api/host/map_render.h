@@ -115,9 +115,10 @@ struct MapFrameSample {
     bool timed = false;
     /// The renderer's whole frame, presenting excluded: the wait for the frame before (what the
     /// host's frame did not cover of the device's time), then this one prepared — figures, fog,
-    /// HUD — recorded and submitted.
+    /// HUD — assembled into the frame's graph and uploaded, recorded and submitted.
     cy::f64 frame_ms = 0.0;
     cy::f64 prepare_ms = 0.0;
+    cy::f64 assemble_ms = 0.0;
     cy::f64 record_ms = 0.0;
     cy::f64 device_wait_ms = 0.0;
     cy::f64 gi_device_ms = 0.0;

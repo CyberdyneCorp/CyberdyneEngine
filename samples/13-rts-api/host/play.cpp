@@ -766,6 +766,7 @@ private:
         cost.game_ms = step_game_ms_;
         cost.render_ms = drawn.frame_ms;
         cost.prepare_ms = drawn.prepare_ms;
+        cost.assemble_ms = drawn.assemble_ms;
         cost.record_ms = drawn.record_ms;
         cost.device_wait_ms = drawn.device_wait_ms;
         cost.gi_device_ms = drawn.gi_device_ms;

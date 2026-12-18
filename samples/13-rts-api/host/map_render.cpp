@@ -583,6 +583,7 @@ struct MapRenderer::State {
     // What the report says.
     MapRenderReport report;
     f64 last_record_ms = 0.0;
+    f64 last_assemble_ms = 0.0;
     f64 last_wait_ms = 0.0;
 
     /// THE FRAME STILL ON THE DEVICE. `render` submits a frame and returns without waiting for it,
@@ -604,7 +605,7 @@ struct MapRenderer::State {
     f64 settled_gi_ms = 0.0;
     f64 settled_fog_ms = 0.0;
 
-    [[nodiscard]] Status wait_queue(rhi::QueueKind queue, u64 value) noexcept {
+    [[nodiscard]] Status wait_queue(rhi::QueueKind queue, u64 value) const noexcept {
         constexpr u64 kSettleTimeoutNs = 10'000'000'000ULL;
         return value == 0U ? cy::ok() : device->wait_timeline(queue, value, kSettleTimeoutNs);
     }
@@ -1859,6 +1860,7 @@ struct MapRenderer::State {
         if (Status settled = settle(); !settled) {
             return settled;
         }
+        const auto assembling = std::chrono::steady_clock::now();
         cy::Expected<u32, cy::Error> began = device->begin_frame();
         if (!began) {
             return cy::make_unexpected(began.error());
@@ -1948,27 +1950,17 @@ struct MapRenderer::State {
         }
         rendering::GraphExecutor executor(*allocator, *device);
         const auto submitted = std::chrono::steady_clock::now();
+        last_assemble_ms = std::chrono::duration<f64, std::milli>(submitted - assembling).count();
         Status executed = assembly.execute(executor, graph, out);
         const auto recorded = std::chrono::steady_clock::now();
         last_record_ms = std::chrono::duration<f64, std::milli>(recorded - submitted).count();
         if (executed) {
             in_flight = InFlight{};
-            std::copy(std::begin(out.execution.timeline_signalled),
-                      std::end(out.execution.timeline_signalled), std::begin(in_flight.frame));
+            std::ranges::copy(out.execution.timeline_signalled, std::begin(in_flight.frame));
             in_flight.pending = true;
         }
-        // A picture read back is waited for here: its pixels are this frame's.
         if (executed && read_back) {
-            executed = settle();
-        }
-        if (executed && read_back) {
-            const auto* mapped = static_cast<const u32*>(device->buffer_mapped_pointer(readback));
-            if (mapped == nullptr) {
-                executed = cy::fail(cy::ErrorCode::Internal, "the map readback is not mapped");
-            } else {
-                pixels.assign(mapped,
-                              mapped + (static_cast<usize>(options.width) * options.height));
-            }
+            executed = read_pixels();
         }
         executor.release();
         last_present_ms = 0.0;
@@ -1979,6 +1971,20 @@ struct MapRenderer::State {
             return ended;
         }
         return executed;
+    }
+
+    /// The frame's picture, waited for here rather than at the next frame: its pixels are this
+    /// frame's.
+    [[nodiscard]] Status read_pixels() noexcept {
+        if (Status settled = settle(); !settled) {
+            return settled;
+        }
+        const auto* mapped = static_cast<const u32*>(device->buffer_mapped_pointer(readback));
+        if (mapped == nullptr) {
+            return cy::fail(cy::ErrorCode::Internal, "the map readback is not mapped");
+        }
+        pixels.assign(mapped, mapped + (static_cast<usize>(options.width) * options.height));
+        return cy::ok();
     }
 
     /// THE FRAME, THEN THE WINDOW, in two submissions. The frame's own graph knows nothing of the
@@ -2148,6 +2154,15 @@ std::vector<FieldBox> map_gi_boxes(const MapContent& content) {
 
 // --- The renderer --------------------------------------------------------------------------------
 
+namespace {
+
+/// The units the host's lockstep session enlisted, or none.
+[[nodiscard]] u32 enlisted_units(RtsHost& host) noexcept {
+    return host.lockstep() != nullptr ? host.lockstep()->units() : 0U;
+}
+
+}  // namespace
+
 MapRenderer::MapRenderer(cy::Allocator& allocator) noexcept : allocator_(&allocator) {}
 
 cy::Status MapRenderer::settle() noexcept {
@@ -2212,8 +2227,7 @@ cy::Status MapRenderer::start(RtsHost& host, const MapContent& content,
         // ABI 1.16: a figure for every battle unit, and the minimap over the whole map.
         state.battle = true;
         // The strategy-stress armies (`--stress`) enlist more units than the battle's slots.
-        const u32 enlisted = host.lockstep() != nullptr ? host.lockstep()->units() : 0U;
-        state.lockstep_slots = std::max(kBattleSlots, enlisted);
+        state.lockstep_slots = std::max(kBattleSlots, enlisted_units(host));
         state.figures = kBattleFigures - kBattleSlots + state.lockstep_slots;
         const cy::Aabb whole = map::map_bounds(content);
         state.minimap_region =
@@ -2411,6 +2425,7 @@ cy::Status MapRenderer::frame(RtsHost& host, const PresentTarget* present) noexc
     report.last = MapFrameSample{state.frame > kWarmFrames && !still && !video,
                                  elapsed,
                                  prepared_ms,
+                                 state.last_assemble_ms,
                                  state.last_record_ms,
                                  state.last_wait_ms,
                                  still || video ? state.settled_gi_ms : gi_device_ms,

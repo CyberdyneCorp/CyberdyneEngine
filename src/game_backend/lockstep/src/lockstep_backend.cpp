@@ -291,7 +291,7 @@ Status LockstepAdapter::tick_side_by_side(jobs::JobSystem* jobs) noexcept {
     if (!submitted) {
         return make_unexpected(submitted.error());
     }
-    const Status issued = issuer_.advance(jobs);
+    Status issued = issuer_.advance(jobs);
     follower_workers_->wait(*submitted);
     if (!issued) {
         return issued;

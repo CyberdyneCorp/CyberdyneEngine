@@ -40,9 +40,10 @@ struct FrameCost {
     double gi_ms = 0.0;
     double ui_ms = 0.0;
     /// The renderer's: the wait for the frame before, then this one prepared (figures, fog, HUD),
-    /// recorded and submitted.
+    /// assembled into its graph and uploaded, recorded and submitted.
     double render_ms = 0.0;
     double prepare_ms = 0.0;
+    double assemble_ms = 0.0;
     double record_ms = 0.0;
     double device_wait_ms = 0.0;
     double gi_device_ms = 0.0;
@@ -58,9 +59,9 @@ struct FrameCost {
     if (values.empty()) {
         return 0.0;
     }
-    std::sort(values.begin(), values.end());
+    std::ranges::sort(values);
     const double rank = (p / 100.0) * static_cast<double>(values.size());
-    std::size_t index = static_cast<std::size_t>(rank);
+    auto index = static_cast<std::size_t>(rank);
     if (static_cast<double>(index) < rank) {
         ++index;
     }
@@ -111,7 +112,8 @@ struct FrameSummary {
 /// The log's header and one line a frame, comma-separated.
 inline constexpr const char* kFrameLogHeader =
     "frame,ticks,whole_ms,game_ms,swift_fixed_ms,lockstep_ms,physics_ms,fog_ms,swift_frame_ms,"
-    "gi_ms,ui_ms,render_ms,prepare_ms,record_ms,device_wait_ms,gi_device_ms,fog_device_ms,draws\n";
+    "gi_ms,ui_ms,render_ms,prepare_ms,assemble_ms,record_ms,device_wait_ms,gi_device_ms,"
+    "fog_device_ms,draws\n";
 
 /// Write `costs` to `path`. False when the file cannot be written.
 [[nodiscard]] inline bool write_frame_log(const std::string& path,
@@ -124,11 +126,12 @@ inline constexpr const char* kFrameLogHeader =
     for (const FrameCost& cost : costs) {
         std::fprintf(file,
                      "%llu,%u,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,"
-                     "%.4f,%.4f,%u\n",
+                     "%.4f,%.4f,%.4f,%u\n",
                      cost.frame, cost.ticks, cost.whole_ms(), cost.game_ms, cost.swift_fixed_ms,
                      cost.lockstep_ms, cost.physics_ms, cost.fog_ms, cost.swift_frame_ms,
-                     cost.gi_ms, cost.ui_ms, cost.render_ms, cost.prepare_ms, cost.record_ms,
-                     cost.device_wait_ms, cost.gi_device_ms, cost.fog_device_ms, cost.draws);
+                     cost.gi_ms, cost.ui_ms, cost.render_ms, cost.prepare_ms, cost.assemble_ms,
+                     cost.record_ms, cost.device_wait_ms, cost.gi_device_ms, cost.fog_device_ms,
+                     cost.draws);
     }
     return std::fclose(file) == 0;
 }
