@@ -145,6 +145,28 @@ CY_TEST_CASE("a game-owned cloud pass consumes authored weather without the demo
     CY_REQUIRE(dispatch(client, game_pass, false));
     CY_CHECK(!game_pass.compare(frame).has_value());
 
+    // A weather map whose edge is not a power of two, with distinct cells, seen from an eye that
+    // puts most of the lattice at negative cell indices. A uniform or power-of-two map cannot tell
+    // a Euclidean wrap from an unsigned remainder; this one disagrees with the CPU field if the
+    // kernel wraps -61 into 35 instead of 19, as NVIDIA's Vulkan driver did for a signed `%`.
+    sky::CloudWeatherMap uneven;
+    CY_REQUIRE(uneven.configure(5, 1000.0F).has_value());
+    for (i32 z = 0; z < 5; ++z) {
+        for (i32 x = 0; x < 5; ++x) {
+            const f32 coverage = 0.35F + (0.13F * static_cast<f32>((x * 3 + z * 7) % 5));
+            CY_REQUIRE(uneven.set(x, z, coverage, 0.4F, 0.2F * static_cast<f32>(z)).has_value());
+        }
+    }
+    field.map = &uneven;
+    frame.eye = {-21'700.0F, 140.0F, -9'400.0F};
+    CY_REQUIRE(pass.prepare(frame).has_value());
+    CY_REQUIRE(dispatch(client, pass));
+    const auto wrapped = pass.compare(frame);
+    CY_REQUIRE(wrapped.has_value());
+    CY_CHECK(wrapped->occupied_probes > 100U);
+    CY_CHECK(wrapped->worst_error < 2e-5F);
+    field.map = &map;
+
     frame.field = nullptr;
     CY_REQUIRE(pass.prepare(frame).has_value());
     CY_CHECK_EQ(pass.prepared_workgroups(), 1U);
