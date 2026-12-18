@@ -80,6 +80,29 @@ The map's [battle](#strategy-battle), and playing it in a window, are under Game
 
 ---
 
+## Ocean
+
+One authored Ocean per world: placed and tuned in the editor, read by the game through
+`cy::water::read_ocean_authoring`, displaced by the spectral wave model and shaded with
+refraction and reflection pictures, absorption and scattering, foam and caustics.
+
+![The shore fixture on Vulkan: swash foam broken into round holes along a smoothed shoreline, wet sand and the refracted bed](docs/design/images/ocean-shore-vulkan.png)
+
+*The detailed shore at 1920x1080 on an RTX 5060 (Vulkan), frame 80 of the shore take. The water
+pass costs about 1.35 ms of device time, 0.73 ms of it the two water pictures. It does not yet
+reach the look of Unreal Engine 5's Water plugin: the open sea reads calm and reflections are
+blurred.*
+
+| | |
+|:---:|:---:|
+| ![The shoreline foam before and after the smoothed bed and the foam lace](docs/design/images/ocean-shore-vulkan-ab.png) | ![The editor preview: the Ocean disabled, enabled and edited, and reopened](docs/design/images/ocean-editor-vulkan.png) |
+| **Shore foam** — before (angular, a smooth wash) and after (rounded, laced) | **Editor preview** — disabled, edited, reopened |
+
+→ [**Ocean guide**](docs/guides/ocean.md) — authoring, using it in a game, the shore, the editor
+preview, the cost and what is not built yet.
+
+---
+
 ## Game demos
 
 Three small games written in Swift against the C ABI, each drawn by the engine's own frame with

@@ -465,11 +465,12 @@ device and holds the absorption law, the reflected sky, the foam band and the ca
 **What is not built.** The shader is this sample's, as world.slang is: `material-compiler` has no
 water node, so this is not the "water surface closure in the material system" `water` asks for. The
 reflection is a planar mirror of the one sea-level body, not the illumination hierarchy the
-requirement names (screen tracing escalating to world tracing, cached radiance far away). There is
-no underwater pass, and only the surface-derived caustic tier exists. The shoreline foam is an
-instantaneous function of the column's depth; `water::FoamField`, the persistent advected field, is
-still not drawn. `water_msl.h` is generated from the same source and compiled, not run, on this
-host.
+requirement names (screen tracing escalating to world tracing, cached radiance far away), with a
+directional sky probe where the mirrored read leaves the picture. The underwater view is the opt-in
+dive fixture below, not a general pass, and only the surface-derived caustic tier exists. With
+`--water-detail`, `water::FoamField`'s persistent advected history is drawn as trail foam; the
+default path's shoreline foam is still an instantaneous function of the column's depth. The water
+shader runs on Vulkan and Metal.
 
 ## Reading order
 
@@ -567,8 +568,8 @@ mkdir -p before
 ```
 
 Use device timestamp columns only when populated. Empty GPU columns indicate
-unavailable timing. The focused regression runs with
-`c++ -std=c++20 samples/10-world/tests/check_coastal_swash.cpp -o /tmp/check-swash && /tmp/check-swash`.
+unavailable timing. The focused regression is `ctest -R unit.world_coastal_swash`
+(`tests/check_coastal_swash.cpp`, no device).
 
 ### Wet sand on the coastal fixture
 
@@ -595,9 +596,33 @@ depth lookup and the same two noise octaves as the open crests. The preview
 adds back the camera offset before sampling the pattern. A tagged swash
 vertex can feed a breaker into the front. Ordinary solid intersections
 use the depth response alone when the sea is calm. Wet-sand history and
-film blending still require the sample fixture. No new geometry, texture
-reads or simulation state are required. The legacy zero-detail shader
-retains its separate noise scale.
+film blending still require the sample fixture. No new geometry or
+simulation state is required. The legacy zero-detail shader retains its
+separate noise scale.
+
+### Shore smoothing, foam lace and spray
+
+The bed under the shore is the terrain's triangle mesh, so a contour of constant
+column, which is where the foam's edge and the film's fade sit, turns at every
+triangle edge it crosses. That was the angular look of the shoreline foam. Within
+twice the foam band, the detailed shader now measures the column on the bed
+averaged over the centre and six taps on a 1.4 m hexagon of the refraction
+picture (`smoothedShoreColumn`, constants in `shaders/swash_coverage.h`). Taps on
+a wall more than 1.5 m above the surface, or across a silhouette, are rejected.
+On a creased bed the steepest turn of a contour over 10 cm drops from 53° to 16°
+(`unit.world_coastal_swash`). Foam on crests and in the shore band is broken into
+round holes at two scales (22 cm and 75 cm) by `foamLace`, which fades each
+scale to its mean before its holes fall under about three pixels. Spray droplets
+are capped at 0.004 rad seen from the eye and lit from above, so one near the
+camera is a fleck, not a dark facet.
+
+![Shore at frame 80 on Vulkan, before left and after right](../../docs/design/images/ocean-shore-vulkan-ab.png)
+
+On the RTX 5060 (Vulkan, 1920 × 1080, frame 80 of the shore take held for 120
+draws), the whole water cost (frame with water shading minus frame without)
+went from about 1.1 ms to about 1.35 ms. The two water pictures take 0.73 ms of
+it, unchanged. Edges still follow the water mesh's 1.5 m cells where the swash
+geometry meets the beach, and the foam has no thickness or self-shadowing.
 
 Set `BEFORE` to the f3983798 sample and `AFTER` to this build, then run
 `capture_wet_sand.py "$BEFORE" "$AFTER" --contour --clip`. Inspect
