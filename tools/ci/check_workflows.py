@@ -603,6 +603,11 @@ SWIFT_VERSION_KEY = re.compile(
 # it builds with the image's (6.4.3 on linux-arm64, run 50234944920).
 ARM_LINUX_RUNNER = re.compile(r"ubuntu-24\.04-arm")
 SWIFT_INSTALL_RECIPE = "just ci-swift-install"
+# gha-setup-swift's `update-sdk-modules: true` replaces the toolchain's Windows SDK module maps
+# with swiftlang/swift main's, which name headers (SwiftUCRT.h) the pinned 6.0.3 SDK does not ship,
+# so every import of the C runtime fails ("header 'SwiftUCRT.h' not found", run 50288015448). The
+# pinned toolchain's own maps are the ones it was released with.
+SDK_MODULES_REPLACED = re.compile(r"^\s*update-sdk-modules:\s*['\"]?true", re.IGNORECASE)
 SWIFT_PIN_IN_JUSTFILE = re.compile(r"^swift_pin_version\s*:=\s*'(?P<version>[^']+)'", re.MULTILINE)
 X86_LINUX_RUNNER = re.compile(r"ubuntu-24\.04(?!-arm)")
 # A recipe that configures and builds the engine tree, and so builds the Swift game modules when a
@@ -659,6 +664,10 @@ def swift_drift(root: pathlib.Path, workflows: list[pathlib.Path]) -> list[str]:
                 if version and version.group("version") != pin:
                     problems.append(f"{path.name}: job '{job}' installs Swift "
                                     f"{version.group('version')}, but the justfile pins {pin}")
+                if SDK_MODULES_REPLACED.match(entry):
+                    problems.append(f"{path.name}: job '{job}' sets update-sdk-modules: true, which "
+                                    f"replaces Swift {pin}'s Windows SDK module maps with "
+                                    "swiftlang/swift main's")
             if (X86_LINUX_RUNNER.search(text) and BUILDS_THE_TREE.search(text)
                     and SETUP_SWIFT not in text):
                 problems.append(f"{path.name}:{line} job '{job}' builds the tree on x86_64 Linux "
@@ -1255,6 +1264,10 @@ def selftest(root: pathlib.Path) -> int:
             ("windows-2022", windows.format(version=swift_pin, build="6.4.3"),
              "installs Swift 6.4.3", True),
             ("windows-2022", windows.format(version=swift_pin, build=swift_pin), "", False),
+            ("windows-2022", windows.format(version=swift_pin, build=swift_pin)
+             + "          update-sdk-modules: true\n", "update-sdk-modules: true", True),
+            ("windows-2022", windows.format(version=swift_pin, build=swift_pin)
+             + "          update-sdk-modules: false\n", "", False),
         )
         for runner, steps, expected, rejected in other_cases:
             scratch.write_text(

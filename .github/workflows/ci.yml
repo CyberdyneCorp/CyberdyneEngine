@@ -182,6 +182,8 @@ jobs:
   #                 before any download starts). Windows runs the package's own `swift test`, so
   #                 the generated overlay's layout tests run there; it builds no game module
   #                 (cy_swift_module.py's `--probe` says why).
+  #                 update-sdk-modules stays false: true downloads swiftlang/swift main's module
+  #                 maps over the pinned SDK's, and they name SwiftUCRT.h, which 6.0.3 lacks.
   #
   # WHAT HOLDS EVERY LEG TO THE PIN: CY_SWIFT_PIN_ENFORCE, set for the whole workflow above. The
   # probe every Swift build starts from refuses any other version at configure time, so an image
@@ -252,7 +254,7 @@ jobs:
         with:
           swift-version: swift-6.0.3-release
           swift-build: 6.0.3-RELEASE
-          update-sdk-modules: true
+          update-sdk-modules: false
       - name: Install the tools the doctor requires
         run: npm install -g @fission-ai/openspec@1.14.0
       # The pinned LLVM tooling. `just env-doctor` requires it on every host — the format and lint
@@ -380,7 +382,7 @@ jobs:
         with:
           swift-version: swift-6.0.3-release
           swift-build: 6.0.3-RELEASE
-          update-sdk-modules: true
+          update-sdk-modules: false
       - name: Install the window-system headers SDL3 builds against
         if: runner.os == 'Linux'
         run: |
@@ -2283,7 +2285,7 @@ jobs:
         with:
           swift-version: swift-6.0.3-release
           swift-build: 6.0.3-RELEASE
-          update-sdk-modules: true
+          update-sdk-modules: false
       - name: Install the generator
         if: runner.os == 'macOS'
         run: brew install ninja

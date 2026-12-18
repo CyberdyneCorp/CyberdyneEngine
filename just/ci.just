@@ -207,7 +207,9 @@ ci-swift-install:
     mkdir -p "${work}"
     curl -fsSL --retry 3 -o "${work}/${name}.tar.gz" "${url}"
     curl -fsSL --retry 3 -o "${work}/${name}.tar.gz.sig" "${url}.sig"
-    curl -fsSL --retry 3 -o "${work}/keys.asc" https://www.swift.org/keys/all-keys.asc
+    # swift.org serves the key file with Content-Encoding: gzip; without --compressed curl saves the
+    # compressed bytes and gpg imports nothing ("no valid OpenPGP data found", run 50288015448).
+    curl -fsSL --compressed --retry 3 -o "${work}/keys.asc" https://www.swift.org/keys/all-keys.asc
     export GNUPGHOME="${work}/gnupg"
     mkdir -m 700 "${GNUPGHOME}"
     gpg --batch --quiet --import "${work}/keys.asc"

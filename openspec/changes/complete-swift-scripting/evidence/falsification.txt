@@ -63,3 +63,24 @@
    RED test_swift_static.cpp:60: undefined reference to `cy_module_shutdown' / `cy_module_entry'
        (the compiler driver puts link options before the object that references them, so the
        archive was scanned while nothing wanted its members)
+
+# Found by CI run 50288015448 on PR #212, each fixed at its root and each case run against the
+# code before the fix.
+
+== C1: ci-swift-install saved swift.org's keys still gzip-encoded (linux-arm64 legs: "gpg: no
+   valid OpenPGP data found"); swift.org answers all-keys.asc with Content-Encoding: gzip
+   fix: just/ci.just, `curl --compressed` for the key file
+   run: tools/ci/test_recipes.py 'ci-swift-install reads the keys swift.org serves compressed'
+        (the recipe's own curl line against a local server answering with Content-Encoding: gzip)
+   RED on the old recipe: the recipe saved b"\x1f\x8b\x08\x00..."..., not the armored keys
+   GREEN after; the real key file then imports 9 keys including EF80A866B47A981F, the signer of
+   swift-6.0.3-RELEASE-ubuntu24.04-aarch64.tar.gz.sig
+
+== C2: gha-setup-swift's update-sdk-modules: true replaced 6.0.3's Windows SDK module maps with
+   swiftlang/swift main's, which name SwiftUCRT.h (integration.swift_package on Windows: "header
+   'SwiftUCRT.h' not found", "could not build C module 'SwiftOverlayShims'")
+   fix: .github/workflows/ci.yml, update-sdk-modules: false on the three Windows installs
+   run: tools/ci/check_workflows.py swift_drift over the old ci.yml
+   RED on the old workflow: job 'build', 'test' and 'milestone-platform' set update-sdk-modules:
+       true, which replaces Swift 6.0.3's Windows SDK module maps with swiftlang/swift main's
+   selftest: ok rejected: update-sdk-modules: true; ok accepted: ... update-sdk-modules: false
