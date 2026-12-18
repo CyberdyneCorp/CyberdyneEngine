@@ -308,7 +308,74 @@ test or a capture drives the game through the door a person's input comes throug
 Measured on the RTX 5060 at 1920x1080, Development, no validation layer (`smoke.rts_api_play`, the
 whole skirmish): **the frame 10.7 ms on average** — recorded, submitted and waited for — against
 16.7 ms, the worst 24 ms; presenting it, waiting for the window's image included, 3.6 ms more. The
-skirmish ends in victory at tick 1538.
+skirmish ends in victory at tick 1538. Since the strategy stress (below), the renderer does not wait
+for the device as soon as it submits: the host's next step runs beside the device up to the GI's
+update, which waits for it there (`RtsHost::set_device_fence`), and the frame's cost holds the part
+of that wait the host's step did not cover.
+
+## Strategy stress: 200 units
+
+`--play --stress` enlists M12's armies — two hundred blue units (eighty swordsmen, a hundred archers,
+twenty catapults) and sixty red — and the written hand `play/stress.input` selects the whole army
+three times and gives it an attack-move into red's line, a move back and an attack on red's
+barracks, while the armies fight under the fog with the topographic minimap, the GI, shadows,
+ambient occlusion, the skinned soldiers and the HUD. `--frame-log <file>` writes a line for each
+frame: the host's half (the Swift game's fixed step, the lockstep ticks, physics, fog, the Swift
+frame, the GI's host half, the UI), the renderer's (its wait for the frame before, preparing,
+assembling the frame's graph, recording) and the device's timestamps (`host/frame_timing.h`).
+
+```
+cy_sample_rts-api --play --stress --map frontier.cypak --input play/stress.input \
+    --width 1920 --height 1080 --frames 1000 --frame-log frames.csv
+ctest -R rts_api_stress                                     the check, on a device
+```
+
+**The whole frame is the budget.** A player pays for the host's frame and the renderer's in the same
+16.7 ms, so `smoke.rts_api_stress` holds their sum, frame by frame, at its 99th percentile and its
+worst — not an average that one slow frame in a hundred disappears into. Presenting, which waits
+for the display, is apart, as above.
+
+Measured on the RTX 5060 at 1920x1080, Development, no validation layer, 1 000 frames, on a
+machine other builds were sharing (`openspec/changes/fix-rts-frame-budget/evidence/frame-times.txt`
+has every run):
+
+| | mean | p99 | worst |
+|---|---|---|---|
+| before | 20.6–25.3 ms | 32.6–37.2 ms | 49.9–51.4 ms |
+| after | 12.8–13.3 ms | 15.8–18.9 ms | 20.7–23.4 ms |
+
+**The check is still red on this machine.** The causes below are fixed, and the mean frame is
+13 ms, but the 99th percentile and the worst frame are still over 16.7 ms. What remains is the
+renderer's own structure, not a slow frame: the device takes about 8.8 ms a frame (the GI 4 ms
+of it), and the renderer's preparing, assembling and recording — 4 to 4.6 ms on average, more
+when another process takes the CPU — cannot run beside it. Each frame writes the skinned poses, the interface's
+atlas and the GI's uploads into one copy that the frame before is still reading, so the renderer
+waits for that frame before it starts. Frames in flight need a copy of each per frame; that is the
+next step, and the check holds the budget until it is taken.
+
+What the frame log found, each fixed at its root:
+
+* **The beacon re-solved the GI's distance field.** Putting it out or lighting it again is a
+  `MaterialChanged` invalidation, which re-solved 3 072 distance-field bricks — 31 to 57 ms in one
+  frame — although no surface moved. A material change now leaves the field alone.
+* **The render graph's transient pool grew 64 bytes at a time.** A pool reserved at exactly each new
+  peak was reallocated, the device idle, fourteen times in a run, 3 to 14 ms each; it now grows by
+  a quarter when it must grow.
+* **The processor waited for the device.** About 9 ms of every frame went by with the CPU idle; the
+  host's next step now runs while the device draws (`MapRenderer::settle`), up to the GI's update:
+  that update retires what the frame before gathered on the device and writes the next gather into
+  the device caches, so the host waits for the frame there (`RtsHost::set_device_fence`). Without
+  the fence the GI raced the device: `smoke.rts_api_map`'s golden image differed by 173 to 1 272
+  texels, a different count each run.
+* **The lockstep follower doubled the tick.** The in-process follower ran each tick after the issuer;
+  it now runs beside it on the job system the host already has
+  (`LockstepAdapter::run_follower_on`), with the same digests.
+* **The crowd scored candidates that could not win**, and took a `sincos` for each; it skips and
+  caches them now, with the same winner and the same bits.
+
+The order tick still plans two hundred A* paths on the issuer, 4 to 8 ms, because the skirmish
+addresses one group for each unit; the device's wait hides most of it, and flow fields for a group
+order are M12's (task 1.2).
 
 **Two resizes and a present after each** (`smoke.rts_api_play`): the Vulkan swapchain's resize
 keeps the caller's handle (`samples/play`'s change, #149, which found the same defect from the
@@ -402,6 +469,8 @@ user's directories. Its settings are `vsync`, `width` and `validation`. [`docs/g
 | `host/replay.*`, `host/input_script.*` | A session's command log written and replayed; the written hand's script. `play/*.input` are the tests' and the capture's hands. |
 | `tests/test_rts_api_play.cpp` | `integration.rts_api_play`: `--play --headless` — a select-and-attack and a camera scroll through SDL's queue, the log replayed to the same digest and a moved order not, two sessions writing one log, pause and the menu. |
 | `tests/test_rts_api_play_device.cpp` | `smoke.rts_api_play`: the skirmish in a window to victory at 1080p within 16.7 ms, two resizes, the outlines, no validation error. |
+| `tests/test_rts_api_stress.cpp` | `smoke.rts_api_stress`: the strategy stress — two hundred units selected and ordered three times — with the whole frame's p99 and worst within 16.7 ms at 1080p. |
+| `host/frame_timing.h` | `--frame-log`: each frame's host and renderer costs, and the whole frame's mean, p50, p99 and worst. |
 | `tests/test_rts_api_hud_device.cpp` | `render.rts_api_hud`: the Swift HUD against `samples/13-rts-selection`'s C++ HUD, as a primitive stream and on a device, and with its button against `tests/references/rts_api_hud.png`. |
 
 ## What the game calls, and in which phase

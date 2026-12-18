@@ -1,0 +1,73 @@
+== Mutation 1: a material change re-solved the distance field ==============================
+mutation: src/rendering/gi/src/system.cpp restored to origin/main (MaterialChanged asks the field)
+test: integration.render_gi_pipeline "a material change re-gathers what it lights and re-solves no field brick"
+result on the old code:
+  test_system.cpp:157: ERROR: CHECK_EQ( report.invalidated_field_bricks, 0U ) values: CHECK_EQ( 216, 0 )
+  test_system.cpp:158: ERROR: CHECK_EQ( report.field.bricks_solved, 0U ) values: CHECK_EQ( 216, 0 )
+  Status: FAILURE!
+result with the fix: 2 test cases passed (with "a light that changes invalidates its region and nothing else")
+
+== Mutation 2: the transient pool reserves exactly each new peak ==========================
+Mutation: src/rendering/graph/src/executor.cpp, bind_and_view reserves
+`plan.memory.heap_bytes` instead of `transient_reservation(pool, peak)` (the code before
+this change).
+Test: integration.render_graph_scale, "a peak that creeps up frame by frame does not
+reallocate the pool every frame".
+Result on the mutation (red):
+  test_execution.cpp:284: ERROR: CHECK_EQ( fixture.device().transient_pool_bytes(), grown )
+    values: CHECK_EQ( 270592, 327680 )
+  test_execution.cpp:289: ERROR: CHECK_EQ( fixture.device().transient_pool_bytes(), grown )
+    values: CHECK_EQ( 278784, 327680 )
+  [doctest] test cases: 1 | 0 passed | 1 failed
+Result with the fix: passes (21/21 cases in the binary).
+In the field (strategy stress, before): the 94 129 440-byte Vulkan pool was reallocated
+14 times in 1 000 frames, 64 bytes at a time (94131424 -> 94131488 -> ... -> 94132192),
+each time with vkDeviceWaitIdle and a fresh vkAllocateMemory; those frames' graph
+compile took 3.1-13.8 ms in bind_and_view alone.
+
+== Mutation 3: the side-by-side follower receives the issuer's orders too late ===========
+Mutation: src/game_backend/lockstep/src/lockstep_backend.cpp, tick_side_by_side starts the
+follower's job without the issuer's commit/receive first, and receives only after both ran
+(a follower that runs a tick from the log before the issuer committed that tick's orders).
+Test: integration.game_backend_lockstep, "lockstep: a follower ticked beside the issuer on a
+worker agrees as the serial one".
+Result on the mutation (red):
+  test_lockstep_backend.cpp:156: ERROR: CHECK_EQ( run_crossing(side_by_side, 700), 0U )
+    values: CHECK_EQ( 700, 0 )
+  test_lockstep_backend.cpp:161: ERROR: CHECK_EQ( side_by_side.follower->digest(),
+    serial.follower->digest() )  values: CHECK_EQ( 13586800654187305571, 3988202308245420566 )
+  test_lockstep_backend.cpp:162: ERROR: CHECK_EQ( side_by_side.follower->orders_executed(), 3U )
+    values: CHECK_EQ( 0, 3 )
+Result with the fix: passes (16/16 cases in the binary).
+
+== Mutation 4: the strategy stress on the code before the fixes ==========================
+Mutation: src/ and samples/ checked out at 327dc00d (the stress and its check only, none of
+the fixes), sample and test rebuilt.
+Test: smoke.rts_api_stress (RTX 5060, 1920x1080, Development, load average 7.5).
+Result on the old code (red):
+  rts frames   timed=990 mean_ms=20.645 p50_ms=19.140 p99_ms=32.641 worst_ms=49.900
+               worst_frame=151 worst_game_ms=38.077 worst_render_ms=11.823
+  test_rts_api_stress.cpp:91: ERROR: CHECK( p99 < kBudgetMs ) is NOT correct!
+    values: CHECK( 32.641 <  16.6667 )
+  test_rts_api_stress.cpp:92: ERROR: CHECK( worst < kBudgetMs ) is NOT correct!
+    values: CHECK( 49.9 <  16.6667 )
+  0% tests passed, 1 tests failed out of 1
+Frame 151 is the beacon's MaterialChanged invalidation (Mutation 1's field re-solve).
+Result with the fixes: evidence/frame-times.txt.
+
+== Mutation 5: the host's GI update runs while the device draws the frame before ==========
+Mutation: samples/13-rts-api/host/map_render.cpp without `host.set_device_fence(...)` in
+MapRenderer::start (the overlap as first written in f9d838c5: the whole host frame, GI update
+included, runs beside the device). The GI update retires the last gather and writes the next one
+into the device caches' mirrors while the frame that reads them is still running, against
+gi::ProbeGatherBackend's contract.
+Test: smoke.rts_api_map, the golden image (frame 420 at 480x270 against
+references/rts_map_420.png). The differing texels sit on the crate (the GI's movable object) and on
+a soldier, and their count changes from run to run.
+Result on the mutation (red, three runs out of three):
+  test_rts_api_map.cpp:198: ERROR: CHECK_EQ( comparison.differing, 0U ) values: CHECK_EQ( 397, 0 )
+  rts_map_420.png: 1272 texels differ, the largest by 13 at (206, 220)
+  rts_map_420.png: 173 texels differ, the largest by 8 at (189, 215)
+Control: the same binary with a settle after each submission (the serial order) passes twice.
+Result with the fence: passes five runs out of five (three with the GI update in place, two after
+it moved to the end of the host frame), and integration.rts_api_* still pass.
