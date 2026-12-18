@@ -23,11 +23,13 @@ producer, sample executable, asset, or tone mapper is required by the device pas
    samples at a different point within the step, so distant clouds show fine dither instead of
    wood-grain bands. The offset is fixed per pixel and never depends on the frame number.
 
-Both marchers reduce diffuse fill near the bottom of the density volume, with the
-strongest reduction under optically thick clouds. Looking toward the sun increases
-direct scattering where both the sun and camera paths still transmit light. The
-opacity integral weights this contribution, so empty space adds no light. All tiers
-reuse their existing shadow samples and keep the same view extinction.
+Both marchers turn the optical depth toward the sun into sunlight with three
+multiple-scattering octaves, darken thin samples with a powder term when the view looks
+away from the sun, and let sky light fall off toward the bottom of the layer, most under
+optically thick clouds. Looking toward the sun increases direct scattering where both the
+sun and camera paths still transmit light. The opacity integral weights this contribution,
+so empty space adds no light. All tiers reuse their existing shadow samples and keep the
+same view extinction.
 
 Set `anchor_to_world` to align the near lattice to world cells as the camera moves.
 This reduces re-sampling drift, but is not a substitute for temporal cloud reconstruction.

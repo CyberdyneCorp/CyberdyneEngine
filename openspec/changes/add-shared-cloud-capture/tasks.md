@@ -34,4 +34,5 @@
 - [x] Make the density kernel's weather wrap agree with the CPU field on Vulkan for map edges that are not a power of two, with a regression case in the independent density client.
 - [x] Replace the shared view-sample offset with a per-pixel offset and hold row-coherent banding below a measured limit in the editor viewport test.
 - [x] Measure whole-frame GPU time of each tier against the default dome at 1080p on Vulkan and document it.
+- [x] Light the march with multiple-scattering octaves, a view-dependent powder term and sky light that falls off toward the base, and hold the measured shading depth in the editor viewport test.
 - [ ] Temporal reconstruction of the per-pixel offsets, per-sample shape detail beyond the density brick, and light shafts.
