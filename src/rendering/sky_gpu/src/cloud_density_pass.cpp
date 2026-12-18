@@ -31,6 +31,104 @@ f32 density_lattice_axis(u32 i, const CloudDensityDescription& desc) noexcept {
     return lattice < 0 ? -metres : metres;
 }
 
+/// Whether an enabled layer's inputs are finite and keep every lattice and noise coordinate
+/// inside the signed range the reference and the kernel share.
+bool layer_in_lattice(const CloudLayer& layer, const CloudDensityFrame& frame,
+                      f32 far_radius) noexcept {
+    const f64 horizontal =
+        static_cast<f64>(std::max(std::abs(frame.eye.x), std::abs(frame.eye.z))) +
+        static_cast<f64>(far_radius) +
+        (static_cast<f64>(std::max(std::abs(layer.wind.x), std::abs(layer.wind.z))) *
+         std::abs(frame.time_seconds));
+    const f64 altitude =
+        static_cast<f64>(std::abs(layer.base_altitude)) + static_cast<f64>(layer.thickness);
+    const bool finite = std::isfinite(layer.base_scale) && std::isfinite(layer.detail_scale) &&
+                        std::isfinite(layer.coverage) && std::isfinite(layer.type) &&
+                        std::isfinite(layer.density) && std::isfinite(layer.erosion) &&
+                        std::isfinite(layer.wind.x) && std::isfinite(layer.wind.z);
+    return finite && layer.thickness > 0.0F && layer.base_scale >= 1.0F &&
+           layer.detail_scale >= 1.0F && layer.density >= 0.0F && horizontal < 10'000'000.0 &&
+           altitude < 10'000'000.0;
+}
+
+/// One layer's words, read by buildCloudDensity: enable flag, shape, drift and noise scales.
+void pack_layer(const CloudLayer& layer, f64 time_seconds, u32* out) noexcept {
+    const auto put = [out](u32 i, f32 value) noexcept { out[i] = std::bit_cast<u32>(value); };
+    out[0] = layer.enabled ? 1U : 0U;
+    put(1, layer.base_altitude);
+    put(2, layer.thickness);
+    put(3, layer.coverage);
+    put(4, layer.density);
+    put(5, layer.type);
+    put(6, static_cast<f32>(static_cast<f64>(layer.wind.x) * time_seconds));
+    put(7, static_cast<f32>(static_cast<f64>(layer.wind.z) * time_seconds));
+    put(8, layer.base_scale);
+    put(9, layer.detail_scale);
+    put(10, layer.erosion);
+}
+
+/// A frame the pass can upload: finite camera, time and planet, at most eight octaves and layers.
+bool frame_is_valid(const CloudDensityFrame& frame) noexcept {
+    const bool finite = std::isfinite(frame.eye.x) && std::isfinite(frame.eye.y) &&
+                        std::isfinite(frame.eye.z) && std::isfinite(frame.planet_radius) &&
+                        std::isfinite(frame.time_seconds);
+    const bool layers = frame.field == nullptr || frame.field->layers.count <= kMaxCloudLayers;
+    return finite && frame.planet_radius > 0.0F && frame.quality.octaves <= 8U && layers;
+}
+
+/// Keep authored inputs inside the finite signed lattice used by both reference and GPU noise.
+/// Reject malformed settings before they can become an out-of-range shader index.
+Status validate_field(const CloudField& field, const CloudDensityFrame& frame,
+                      f32 far_radius) noexcept {
+    if (!std::isfinite(field.coverage_bias)) {
+        return fail(ErrorCode::InvalidArgument, "invalid cloud coverage bias");
+    }
+    for (u32 i = 0; i < field.layers.count; ++i) {
+        const CloudLayer& layer = field.layers.layers[i];
+        if (layer.enabled && !layer_in_lattice(layer, frame, far_radius)) {
+            return fail(ErrorCode::InvalidArgument, "invalid authored cloud layer");
+        }
+    }
+    return ok();
+}
+
+/// Everything before the weather cells. The first twelve words are also the output ABI consumed
+/// by the marcher; the rest is read only by buildCloudDensity, which writes the whole volume.
+void pack_header(u32* words, const CloudDensityDescription& desc, const CloudField& field,
+                 const CloudDensityFrame& frame, f32 bottom, f32 top) noexcept {
+    const auto put = [words](u32 i, f32 value) noexcept { words[i] = std::bit_cast<u32>(value); };
+    words[0] = desc.width;
+    words[1] = desc.height;
+    words[2] = kCloudHeader;
+    put(3, bottom);
+    put(4, top);
+    put(5, desc.far_radius);
+    put(6, frame.eye.y);
+    put(7, frame.planet_radius);
+    put(8, desc.near_radius);
+    words[9] = desc.near_half_cells;
+    const f32 spacing = desc.near_radius / static_cast<f32>(desc.near_half_cells);
+    const auto anchor = [&desc, spacing](f32 position) noexcept {
+        return desc.anchor_to_world ? std::round(position / spacing) * spacing : position;
+    };
+    const f32 center_x = anchor(frame.eye.x);
+    const f32 center_z = anchor(frame.eye.z);
+    put(10, center_x - frame.eye.x);
+    put(11, center_z - frame.eye.z);
+    put(12, center_x);
+    put(13, center_z);
+    words[14] = static_cast<u32>(field.seed ^ (field.seed >> 32U));
+    words[15] = frame.quality.octaves;
+    words[16] = field.map->cells_per_edge();
+    put(17, field.map->cell_metres());
+    put(18, field.coverage_bias);
+    words[19] = field.layers.count;
+    for (u32 i = 0; i < field.layers.count; ++i) {
+        pack_layer(field.layers.layers[i], frame.time_seconds,
+                   words + kCloudLayerStart + (static_cast<usize>(i) * kCloudLayerWords));
+    }
+}
+
 }  // namespace
 
 bool CloudDensityPass::supported(const rhi::Device& device) noexcept {
@@ -213,11 +311,7 @@ Status CloudDensityPass::prepare(const CloudDensityFrame& frame) noexcept {
     prepared_ = false;
     capturing_ = false;
     active_voxels_ = 0;
-    if (device_ == nullptr || !std::isfinite(frame.eye.x) || !std::isfinite(frame.eye.y) ||
-        !std::isfinite(frame.eye.z) || !std::isfinite(frame.planet_radius) ||
-        frame.planet_radius <= 0.0F || !std::isfinite(frame.time_seconds) ||
-        frame.quality.octaves > 8U ||
-        (frame.field != nullptr && frame.field->layers.count > kMaxCloudLayers)) {
+    if (device_ == nullptr || !frame_is_valid(frame)) {
         return fail(ErrorCode::InvalidArgument, "invalid cloud density frame");
     }
     auto* words = static_cast<u32*>(device_->buffer_mapped_pointer(parameters_));
@@ -233,32 +327,8 @@ Status CloudDensityPass::prepare(const CloudDensityFrame& frame) noexcept {
     for (u32 i = frame.quality.max_layers; i < field.layers.count; ++i) {
         field.layers.layers[i].enabled = false;
     }
-    // Keep authored inputs inside the finite signed lattice used by both reference and GPU
-    // noise. Reject malformed settings before they can become an out-of-range shader index.
-    if (!std::isfinite(field.coverage_bias)) {
-        return fail(ErrorCode::InvalidArgument, "invalid cloud coverage bias");
-    }
-    for (u32 i = 0; i < field.layers.count; ++i) {
-        const CloudLayer& layer = field.layers.layers[i];
-        if (!layer.enabled) {
-            continue;
-        }
-        const f64 horizontal =
-            static_cast<f64>(std::max(std::abs(frame.eye.x), std::abs(frame.eye.z))) +
-            static_cast<f64>(desc_.far_radius) +
-            (static_cast<f64>(std::max(std::abs(layer.wind.x), std::abs(layer.wind.z))) *
-             std::abs(frame.time_seconds));
-        const f64 altitude =
-            static_cast<f64>(std::abs(layer.base_altitude)) + static_cast<f64>(layer.thickness);
-        if (!(layer.thickness > 0.0F) || !(layer.base_scale >= 1.0F) ||
-            !(layer.detail_scale >= 1.0F) || !std::isfinite(layer.base_scale) ||
-            !std::isfinite(layer.detail_scale) || !std::isfinite(layer.coverage) ||
-            !std::isfinite(layer.type) || !std::isfinite(layer.density) || layer.density < 0.0F ||
-            !std::isfinite(layer.erosion) || !(horizontal < 10'000'000.0) ||
-            !(altitude < 10'000'000.0) || !std::isfinite(layer.wind.x) ||
-            !std::isfinite(layer.wind.z)) {
-            return fail(ErrorCode::InvalidArgument, "invalid authored cloud layer");
-        }
+    if (Status valid = validate_field(field, frame, desc_.far_radius); !valid) {
+        return valid;
     }
     const f32 bottom = field.layers.lowest_base();
     const f32 top = field.layers.highest_top();
@@ -271,52 +341,7 @@ Status CloudDensityPass::prepare(const CloudDensityFrame& frame) noexcept {
         return fail(ErrorCode::InvalidArgument,
                     "cloud weather map exceeds the pass's upload capacity");
     }
-    const f32 cell_metres = field.map->cell_metres();
-    const auto put = [words](u32 i, f32 value) noexcept { words[i] = std::bit_cast<u32>(value); };
-    words[0] = desc_.width;
-    words[1] = desc_.height;
-    words[2] = kCloudHeader;
-    put(3, bottom);
-    put(4, top);
-    put(5, desc_.far_radius);
-    put(6, frame.eye.y);
-    put(7, frame.planet_radius);
-    put(8, desc_.near_radius);
-    words[9] = desc_.near_half_cells;
-
-    // The first twelve words are also the output ABI consumed by worldFragment. The rest
-    // is read only by buildCloudDensity; compute writes the whole density volume, not the CPU.
-    const f32 spacing = desc_.near_radius / static_cast<f32>(desc_.near_half_cells);
-    const auto anchor = [this, spacing](f32 position) noexcept {
-        return desc_.anchor_to_world ? std::round(position / spacing) * spacing : position;
-    };
-    const f32 center_x = anchor(frame.eye.x);
-    const f32 center_z = anchor(frame.eye.z);
-    put(10, center_x - frame.eye.x);
-    put(11, center_z - frame.eye.z);
-    put(12, center_x);
-    put(13, center_z);
-    words[14] = static_cast<u32>(field.seed ^ (field.seed >> 32U));
-    words[15] = frame.quality.octaves;
-    words[16] = map_edge;
-    put(17, cell_metres);
-    put(18, field.coverage_bias);
-    words[19] = field.layers.count;
-    for (u32 i = 0; i < field.layers.count; ++i) {
-        const CloudLayer& layer = field.layers.layers[i];
-        const u32 at = kCloudLayerStart + (i * kCloudLayerWords);
-        words[at] = layer.enabled ? 1U : 0U;
-        put(at + 1, layer.base_altitude);
-        put(at + 2, layer.thickness);
-        put(at + 3, layer.coverage);
-        put(at + 4, layer.density);
-        put(at + 5, layer.type);
-        put(at + 6, static_cast<f32>(static_cast<f64>(layer.wind.x) * frame.time_seconds));
-        put(at + 7, static_cast<f32>(static_cast<f64>(layer.wind.z) * frame.time_seconds));
-        put(at + 8, layer.base_scale);
-        put(at + 9, layer.detail_scale);
-        put(at + 10, layer.erosion);
-    }
+    pack_header(words, desc_, field, frame, bottom, top);
     if (Status packed = field.map->pack_cells(
             Span<u32>(words + kCloudWeatherStart, static_cast<usize>(map_edge) * map_edge));
         !packed) {
