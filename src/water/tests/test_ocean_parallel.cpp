@@ -17,6 +17,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 
 #include "fixtures.h"
 
@@ -113,18 +114,18 @@ CY_TEST_CASE("the horizon shares every outer grid segment and stays inside the s
     CY_CHECK_LE(surface.vertex_count(), 8192u);
     const auto indices = surface.indices();
     const auto pos = surface.positions();
-    CY_REQUIRE(indices.size() == 6 * (1024 + 6 * 768 + rim));
+    CY_REQUIRE(indices.size() == 6 * (1024 + (6 * 768) + rim));
     CY_CHECK_LE(indices.size(), 8192u * 6);
-    const auto first = indices.size() - 6 * rim;
+    const auto first = indices.size() - (std::size_t{6} * rim);
     for (cy::u32 i = 0; i < rim; ++i) {
-        const auto j = first + 6 * i;
+        const auto j = first + (std::size_t{6} * i);
         const auto a = indices[j];
         const auto b = indices[j + 1];
         const auto c = grid + i;
         const auto next = (i + 1) % rim;
         CY_REQUIRE(a < grid);
         CY_REQUIRE(b < grid);
-        CY_CHECK_EQ(b, indices[first + 6 * next]);
+        CY_CHECK_EQ(b, indices[first + (std::size_t{6} * next)]);
         CY_CHECK_EQ(indices[j + 2], c);
         CY_CHECK_EQ(indices[j + 3], c);
         CY_CHECK_EQ(indices[j + 4], b);

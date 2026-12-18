@@ -14,9 +14,9 @@ namespace cy::sample::editor_window {
 struct ReflectedSection {
     Mat4 transform;
     Vec3 albedo;
-    u32 first;
-    u32 count;
-    i32 offset;
+    u32 first = 0;
+    u32 count = 0;
+    i32 offset = 0;
 };
 
 class OceanPreview {
@@ -76,8 +76,8 @@ private:
     Mat4 mirrored_;
     u32 width_ = 0;
     u32 height_ = 0;
-    rendering::ResourceId colour_;
-    rendering::ResourceId depth_;
+    rendering::ResourceId colour_ = rendering::kInvalidResource;
+    rendering::ResourceId depth_ = rendering::kInvalidResource;
     rhi::DescriptorSetLayoutHandle atmosphere_layout_;
     rhi::DescriptorSetHandle atmosphere_;
     rhi::DescriptorSetLayoutHandle scene_layout_;

@@ -1202,6 +1202,58 @@ Status World::configure_water(BuildReport& report) noexcept {
     return publish_shoreline();
 }
 
+void World::move_contact_actors(water::FoamField& field, f32 dt) noexcept {
+    auto& actors = contact_actors_;
+    const auto mid = centre();
+    const f64 elapsed = static_cast<f64>(tick_) * static_cast<f64>(dt);
+    actors.craft = {mid.x + 6.0 + (2.0 * std::min(elapsed, 4.0)), options_.sea_level, mid.z + 11.0};
+    const auto height = water_.query(actors.craft);
+    actors.craft.y = height.surface_height;
+    for (u32 i = 0; i < 2; ++i) {
+        const WorldVec3d stern{actors.craft.x - 1.55, actors.craft.y - 0.42,
+                               actors.craft.z + (i == 0 ? -0.75 : 0.75)};
+        (void)craft_foam_[i].update(field, stern, water_.query(stern),
+                                    water::ContactFoamKind::Craft);
+    }
+    const f64 foot_x = mid.x - 2.0 + (3.0 * std::min(elapsed, 3.0));
+    actors.walker = {foot_x, static_cast<f64>(ground_height(foot_x, mid.z + 5.0)) + 0.06,
+                     mid.z + 5.0};
+    const auto foot = water_.query(actors.walker);
+    actors.splash_age += dt;
+    if (foot_foam_.update(field, actors.walker, foot, water::ContactFoamKind::Foot)) {
+        actors.splash = {actors.walker.x, foot.surface_height, actors.walker.z};
+        actors.splash_age = 0.0F;
+    }
+    actors.ready = true;
+}
+
+void World::stamp_interaction_fixture(water::FoamField& field, f32 dt) const noexcept {
+    // Scripted contact sources on the flooded side of the inspection shelf. Anchor
+    // them to the terrain, not the camera, so neither history nor emitters follow the eye.
+    const WorldVec3d middle = centre();
+    const f64 time = static_cast<f64>(tick_) * static_cast<f64>(dt);
+    const f64 now = std::clamp(time, 0.0, 3.0);
+    const f64 last = std::clamp(time - static_cast<f64>(dt), 0.0, 3.0);
+    const auto stern = [&](f64 at, f64 side) noexcept {
+        return WorldVec3d{middle.x + 3.0 + (3.0 * at), options_.sea_level, middle.z + 12.0 + side};
+    };
+    for (const f64 side : {-2.0, 2.0}) {
+        field.stamp_trail(stern(last, side), stern(now, side), 0.92F);
+    }
+    // Independent wader-contact and splash sources. Each ring expands for only a
+    // short interval; afterward the same persistent field advects and fades it.
+    const f64 ripple_age = time - 0.25;
+    if (ripple_age >= 0.0 && ripple_age < 1.0) {
+        field.stamp_ring({middle.x + 6.0, options_.sea_level, middle.z + 3.0},
+                         static_cast<f32>(1.0 + (4.0 * ripple_age)), 0.48F);
+    }
+    const f64 splash_age = time - 1.0;
+    if (splash_age >= 0.0 && splash_age < 0.30) {
+        field.stamp_ring({middle.x + 11.0, options_.sea_level, middle.z + 5.0},
+                         static_cast<f32>(7.0 * splash_age), 1.0F);
+    }
+}
+
 Status World::update_ocean_foam(Vec3 wind, const WorldVec3d& eye) noexcept {
     auto& field = water_.foam();
     if (Status moved = field.recentre(eye); !moved) {
@@ -1222,56 +1274,10 @@ Status World::update_ocean_foam(Vec3 wind, const WorldVec3d& eye) noexcept {
         return advected;
     }
     if (options_.ocean_contact_actors) {
-        auto& actors = contact_actors_;
-        const auto mid = centre();
-        const f64 elapsed = static_cast<f64>(tick_) * static_cast<f64>(dt);
-        actors.craft = {mid.x + 6.0 + (2.0 * std::min(elapsed, 4.0)), options_.sea_level,
-                        mid.z + 11.0};
-        const auto height = water_.query(actors.craft);
-        actors.craft.y = height.surface_height;
-        for (u32 i = 0; i < 2; ++i) {
-            const WorldVec3d stern{actors.craft.x - 1.55, actors.craft.y - 0.42,
-                                   actors.craft.z + (i == 0 ? -0.75 : 0.75)};
-            (void)craft_foam_[i].update(field, stern, water_.query(stern),
-                                        water::ContactFoamKind::Craft);
-        }
-        const f64 foot_x = mid.x - 2.0 + (3.0 * std::min(elapsed, 3.0));
-        actors.walker = {foot_x, static_cast<f64>(ground_height(foot_x, mid.z + 5.0)) + 0.06,
-                         mid.z + 5.0};
-        const auto foot = water_.query(actors.walker);
-        actors.splash_age += dt;
-        if (foot_foam_.update(field, actors.walker, foot, water::ContactFoamKind::Foot)) {
-            actors.splash = {actors.walker.x, foot.surface_height, actors.walker.z};
-            actors.splash_age = 0.0F;
-        }
-        actors.ready = true;
+        move_contact_actors(field, dt);
     }
     if (options_.ocean_interactions_fixture && options_.shore_water_fixture) {
-        // Scripted contact sources on the flooded side of the inspection shelf. Anchor
-        // them to the terrain, not the camera, so neither history nor emitters follow the eye.
-        const WorldVec3d middle = centre();
-        const f64 time = static_cast<f64>(tick_) * static_cast<f64>(dt);
-        const f64 now = std::clamp(time, 0.0, 3.0);
-        const f64 last = std::clamp(time - static_cast<f64>(dt), 0.0, 3.0);
-        const auto stern = [&](f64 at, f64 side) noexcept {
-            return WorldVec3d{middle.x + 3.0 + 3.0 * at, options_.sea_level,
-                              middle.z + 12.0 + side};
-        };
-        for (const f64 side : {-2.0, 2.0}) {
-            field.stamp_trail(stern(last, side), stern(now, side), 0.92F);
-        }
-        // Independent wader-contact and splash sources. Each ring expands for only a
-        // short interval; afterward the same persistent field advects and fades it.
-        const f64 ripple_age = time - 0.25;
-        if (ripple_age >= 0.0 && ripple_age < 1.0) {
-            field.stamp_ring({middle.x + 6.0, options_.sea_level, middle.z + 3.0},
-                             static_cast<f32>(1.0 + 4.0 * ripple_age), 0.48F);
-        }
-        const f64 splash_age = time - 1.0;
-        if (splash_age >= 0.0 && splash_age < 0.30) {
-            field.stamp_ring({middle.x + 11.0, options_.sea_level, middle.z + 5.0},
-                             static_cast<f32>(7.0 * splash_age), 1.0F);
-        }
+        stamp_interaction_fixture(field, dt);
     }
     const auto& origin = ocean_.origin();
     const auto positions = ocean_.positions();
@@ -2171,7 +2177,7 @@ void World::camera_at(u64 frame, u64 frames, WorldVec3d& eye, WorldVec3d& target
     target =
         WorldVec3d{middle.x, static_cast<f64>(ground_height(middle.x, middle.z)) + 30.0, middle.z};
     if (options_.daylight_take_seconds > 0.0F) {
-        eye = WorldVec3d{middle.x - 3.2, options_.sea_level + 1.65, middle.z - 9.0 + 5.0 * t};
+        eye = WorldVec3d{middle.x - 3.2, options_.sea_level + 1.65, middle.z - 9.0 + (5.0 * t)};
         target = WorldVec3d{middle.x + 0.4, options_.sea_level - 0.15, eye.z + 6.0};
         return;
     }

@@ -151,6 +151,8 @@ constexpr f32 kFieldOfView = 0.95F;
 /// than implied.
 constexpr u32 kMaxDrawnPlants = 7'000;
 constexpr u32 kMaxCoastDroplets = 384;
+/// The largest angle a spray droplet may subtend from the eye, in radians.
+constexpr f32 kMaxDropletRadians = 0.004F;
 constexpr f32 kPlantDrawMetres = 620.0F;
 
 /// Triangles in one plant proxy: eight around the crown cone and six around the three-sided trunk.
@@ -1333,6 +1335,31 @@ Status Stage::upload_decals(Span<const u32> words) noexcept {
     return authored ? authored->material : water::OceanMaterial{};
 }
 
+/// The wet-sand coverage table rides behind the placement in the same buffer.
+Status Stage::write_sand_coverage(rhi::Device& device) noexcept {
+    if (!device_->sand) {
+        return ok();
+    }
+    auto* mapped = static_cast<u8*>(device.buffer_mapped_pointer(device_->cloud_shadow_placement));
+    if (mapped == nullptr) {
+        return fail(ErrorCode::Internal, "wet sand buffer is not mapped");
+    }
+    const auto& coverage = device_->sand->coverage;
+    std::memcpy(mapped + sizeof(CloudShadowPlacement), coverage.data(), sizeof(coverage));
+    return ok();
+}
+
+/// The dive medium's extinction, in-scatter source and the surface height over the eye.
+static void write_dive_medium(const World& world, const WorldVec3d& eye,
+                              CloudShadowPlacement& placement) noexcept {
+    const water::WaterOptics optics = ocean_material(world).optics();
+    const f64 height = surface_near_eye(world, eye);
+    const auto dive = water::underwater_state(optics, height, eye.y, 0.32F);
+    const Vec3 source = water::water_in_scatter(optics, 1.0e6F);
+    write_vec3(placement.water_extinction, dive.extinction, dive.caustic_strength);
+    write_vec3(placement.water_source_and_level, source, static_cast<f32>(height));
+}
+
 Status Stage::upload_cloud_shadow(const World& world, const WorldVec3d& eye) noexcept {
     rhi::Device& device = *device_->handle.value();
     CloudShadowPlacement placement;
@@ -1380,22 +1407,11 @@ Status Stage::upload_cloud_shadow(const World& world, const WorldVec3d& eye) noe
         placement.origin_z = static_cast<f32>(world.centre().z - image->origin_z);
         placement.enabled = 1.0F;
     }
-    if (device_->sand) {
-        auto* mapped =
-            static_cast<u8*>(device.buffer_mapped_pointer(device_->cloud_shadow_placement));
-        if (!mapped) {
-            return fail(ErrorCode::Internal, "wet sand buffer is not mapped");
-        }
-        const auto& coverage = device_->sand->coverage;
-        std::memcpy(mapped + sizeof(placement), coverage.data(), sizeof(coverage));
+    if (Status written = write_sand_coverage(device); !written) {
+        return written;
     }
     if (underwater_) {
-        const water::WaterOptics optics = ocean_material(world).optics();
-        const f64 height = surface_near_eye(world, eye);
-        const auto dive = water::underwater_state(optics, height, eye.y, 0.32F);
-        const Vec3 source = water::water_in_scatter(optics, 1.0e6F);
-        write_vec3(placement.water_extinction, dive.extinction, dive.caustic_strength);
-        write_vec3(placement.water_source_and_level, source, static_cast<f32>(height));
+        write_dive_medium(world, eye, placement);
     }
     return upload_bytes(device, device_->cloud_shadow_placement, &placement, sizeof(placement));
 }
@@ -1660,16 +1676,16 @@ Status Stage::stage_world(const World& world) noexcept {
     const u64 sky_vertices = world.sky_dome().size();
     const u64 water_vertices = 8'192;
     const u64 star_vertices = static_cast<u64>(world.stars().size() + 4'096) * 3;
-    constexpr u64 contact_vertices = 12 * 36;
+    constexpr u64 contact_vertices = u64{12} * 36;
     const u64 capacity = sky_vertices + water_vertices + star_vertices +
                          (static_cast<u64>(kMaxDrawnPlants) * kPlantVertices) +
-                         kMaxCoastDroplets * 3U + contact_vertices;
+                         (static_cast<u64>(kMaxCoastDroplets) * 3U) + contact_vertices;
     dynamic_capacity_ = static_cast<u32>(capacity);
     sky_vertices_ = static_cast<u32>(sky_vertices);
     const u64 index_capacity = static_cast<u64>(world.sky_indices().size()) + (water_vertices * 6) +
                                star_vertices +
                                (static_cast<u64>(kMaxDrawnPlants) * kPlantVertices) +
-                               kMaxCoastDroplets * 3U + contact_vertices;
+                               (static_cast<u64>(kMaxCoastDroplets) * 3U) + contact_vertices;
 
     description.name = "world dynamic geometry";
     description.size = capacity * sizeof(Vertex);
@@ -1931,6 +1947,242 @@ void Stage::update_wet_sand(const World& world, u32 water_base, Span<const u32> 
     }
 }
 
+/// Per-vertex colour of the sea: red the breaking indicator over the body's deep colour; with
+/// detail on, green the world-space foam history and blue above one tagging the coastal swash.
+Vec3 Stage::ocean_vertex_colour(const World& world, Vec3 deep, f32 breaking, f32 coastal_foam,
+                                const WorldVec3d& at) const noexcept {
+    // The foam is the surface's own breaking indicator, which comes from the Jacobian of the
+    // Gerstner map rather than from a threshold on height.
+    const f32 white = clamp01(breaking);
+    Vec3 colour{deep.x + ((0.85F - deep.x) * white), deep.y + ((0.88F - deep.y) * white),
+                deep.z + ((0.92F - deep.z) * white)};
+    if (water_shading_ && water_detail_ > 0.0F) {
+        // Blue above one tags the optional coastal path; legacy interpolation never reaches it.
+        if (world.coastal_swash_enabled()) {
+            colour.z = 1.0F + coastal_foam;
+        }
+        colour.y = world.ocean_foam_at(at);
+    }
+    return colour;
+}
+
+namespace {
+
+/// The coastal swash at one ocean vertex, from the resolved bed under it.
+CoastalSwash shore_swash(const World& world, const WorldVec3d& middle, f64 x, f64 z, f32 wave,
+                         f32 breaking) noexcept {
+    const f32 depth = world.ocean_visual_bed_depth(x, z);
+    if (!world.options().breaker_variation) {
+        return coastal_swash(depth, wave, breaking);
+    }
+    return varied_coastal_swash(depth, wave, breaking, static_cast<f32>(x - middle.x),
+                                static_cast<f32>(z - middle.z));
+}
+
+/// A normal whose horizontal slope is scaled, as the swash steepens or flattens the surface.
+Vec3 scaled_slope(Vec3 n, f32 scale) noexcept {
+    if (scale == 1.0F) {
+        return n;
+    }
+    return normalized_or(Vec3{n.x * scale, n.y, n.z * scale}, n);
+}
+
+}  // namespace
+
+Status Stage::push_ocean(const World& world, const WorldVec3d& middle, StageReport& out) noexcept {
+    // --- THE OCEAN, as `water::OceanSurface::build()` generated it this frame.
+    const water::OceanSurface& ocean = world.ocean();
+    const u32 water_base = static_cast<u32>(dynamic_vertices_.size());
+    water_first_vertex_ = water_base;
+    water_vertices_ = static_cast<u32>(ocean.positions().size());
+    water_first_index_ = static_cast<u32>(dynamic_indices_.size());
+    const water::WaterOptics optics = ocean_material(world).optics();
+    const Span<const Vec3> positions = ocean.positions();
+    const Span<const Vec3> normals = ocean.normals();
+    const Span<const f32> breaking = ocean.breaking();
+    // THE WATER'S COLOUR IS THE BODY'S OWN OPTICS, not a painted blue. `water_column_colour()` is
+    // src/water/'s Beer-Lambert absorption plus its in-scatter term over a nominal column, which is
+    // what makes deep water darken AND shift hue with nothing authored. The column is the same for
+    // every vertex, so it is evaluated once per frame rather than once per vertex.
+    const bool crest_foam = water_shading_ && water_detail_ > 0.0F;
+    // Red is the current breaker. In opt-in mode green carries the world-space foam history,
+    // sampled at the displaced position, not the rest lattice or a screen-space lookup.
+    const Vec3 deep = crest_foam
+                          ? Vec3{0.02F, 0.05F, 0.07F}
+                          : water::water_column_colour(optics, 14.0F, Vec3{0.02F, 0.05F, 0.07F});
+    const bool coastal = crest_foam && world.coastal_swash_enabled();
+    const WorldVec3d& origin = ocean.origin();
+    for (usize index = 0; index < positions.size(); ++index) {
+        const f32 foam = breaking.empty() ? 0.0F : breaking[index];
+        const Vec3 p = positions[index];
+        const f64 x = origin.x + static_cast<f64>(p.x);
+        const f64 z = origin.z + static_cast<f64>(p.z);
+        const CoastalSwash shore =
+            coastal ? shore_swash(world, middle, x, z, p.y, foam) : CoastalSwash{p.y, 1.0F, 0.0F};
+        Vertex vertex;
+        vertex.position = Vec3{static_cast<f32>(origin.x - middle.x) + p.x,
+                               static_cast<f32>(origin.y) + shore.height,
+                               static_cast<f32>(origin.z - middle.z) + p.z};
+        const Vec3 n = normals[index];
+        vertex.normal = scaled_slope(n, shore.normal_scale);
+        if (Status pushed = dynamic_vertices_.push_back(vertex); !pushed) {
+            return pushed;
+        }
+        const Vec3 colour = ocean_vertex_colour(world, deep, foam, shore.foam,
+                                                {x, origin.y + static_cast<f64>(p.y), z});
+        if (Status pushed = dynamic_colours_.push_back(colour); !pushed) {
+            return pushed;
+        }
+    }
+    const auto water_indices = drawable_ocean_indices(positions.size(), ocean.indices());
+    if (coastal && device_->sand && !water_indices.empty()) {
+        stitch_swash(dynamic_vertices_.data() + water_base, positions.size());
+        update_wet_sand(world, water_base, water_indices);
+    }
+    for (const u32 index : water_indices) {
+        if (Status pushed = dynamic_indices_.push_back(water_base + index); !pushed) {
+            return pushed;
+        }
+    }
+    water_index_count_ = static_cast<u32>(dynamic_indices_.size()) - water_first_index_;
+    out.water_triangles = water_index_count_ / 3;
+    return ok();
+}
+
+Status Stage::push_triangle(const Vec3 (&corners)[3], Vec3 normal, Vec3 colour) noexcept {
+    for (const Vec3 corner : corners) {
+        const u32 next = static_cast<u32>(dynamic_vertices_.size());
+        if (Status pushed = dynamic_vertices_.push_back(Vertex{corner, normal}); !pushed) {
+            return pushed;
+        }
+        if (Status pushed = dynamic_colours_.push_back(colour); !pushed) {
+            return pushed;
+        }
+        if (Status pushed = dynamic_indices_.push_back(next); !pushed) {
+            return pushed;
+        }
+    }
+    return ok();
+}
+
+Status Stage::push_coast_spray(const World& world, Vec3 relative_eye, StageReport& out) noexcept {
+    const bool coastal = water_shading_ && water_detail_ > 0.0F && world.coastal_swash_enabled();
+    if (!coastal || !world.options().coastal_spray) {
+        return ok();
+    }
+    // Share the existing dynamic opaque draw, not the water or reflection surfaces.
+    // Free droplets are microgeometry; this is not a volumetric mist treatment.
+    const Span<const Vec3> positions = world.ocean().positions();
+    u32 emitted = 0;
+    const f32 phase = static_cast<f32>(std::fmod(
+        world.state().seconds * static_cast<f64>(world.options().seconds_per_day) / 86400.0,
+        4096.0));
+    for (usize index = 0; index < positions.size() && emitted < kMaxCoastDroplets; ++index) {
+        const usize vertex_index = static_cast<usize>(water_first_vertex_) + index;
+        const f32 foam = dynamic_colours_[vertex_index].z - 1.0F;
+        const Vec3 anchor = dynamic_vertices_[vertex_index].position;
+        const Vec3 to_eye = relative_eye - anchor;
+        if (dot(to_eye, to_eye) > (150.0F * 150.0F) || positions[index].y < 0.025F) {
+            continue;
+        }
+        const CoastDroplet spray = coast_droplet(foam, phase, static_cast<u32>(index));
+        if (spray.radius <= 0.0F) {
+            continue;
+        }
+        const Vec3 lateral = normalized_or(Vec3{to_eye.z, 0.0F, -to_eye.x}, Vec3{1.0F, 0.0F, 0.0F});
+        // A droplet is far smaller than a pixel's worth of geometry can show; cap its angular size
+        // so one near the camera is a fleck, not a dark facet. Lit from above like the foam it
+        // left: a normal facing the eye put every droplet into its own shadow against the sun.
+        const f32 radius =
+            std::min(spray.radius, kMaxDropletRadians * std::sqrt(dot(to_eye, to_eye)));
+        const Vec3 centre = anchor + Vec3{0.0F, spray.height, 0.0F} + (lateral * spray.drift);
+        const Vec3 corners[] = {
+            centre - (lateral * radius),
+            centre + (lateral * radius),
+            centre + Vec3{0.0F, radius * 1.8F, 0.0F},
+        };
+        if (Status pushed =
+                push_triangle(corners, Vec3{0.0F, 1.0F, 0.0F}, Vec3{0.90F, 0.93F, 0.95F});
+            !pushed) {
+            return pushed;
+        }
+        ++emitted;
+    }
+    out.shore_spray_droplets = emitted;
+    return ok();
+}
+
+Status Stage::push_box(Vec3 c, Vec3 h, Vec3 colour) noexcept {
+    const Vec3 v[] = {{c.x - h.x, c.y - h.y, c.z - h.z}, {c.x + h.x, c.y - h.y, c.z - h.z},
+                      {c.x - h.x, c.y + h.y, c.z - h.z}, {c.x + h.x, c.y + h.y, c.z - h.z},
+                      {c.x - h.x, c.y - h.y, c.z + h.z}, {c.x + h.x, c.y - h.y, c.z + h.z},
+                      {c.x - h.x, c.y + h.y, c.z + h.z}, {c.x + h.x, c.y + h.y, c.z + h.z}};
+    constexpr u32 faces[][6] = {{0, 2, 1, 1, 2, 3}, {4, 5, 6, 5, 7, 6}, {0, 4, 2, 4, 6, 2},
+                                {1, 3, 5, 5, 3, 7}, {0, 1, 4, 1, 5, 4}, {2, 6, 3, 3, 6, 7}};
+    constexpr Vec3 face_normals[] = {{0, 0, -1}, {0, 0, 1},  {-1, 0, 0},
+                                     {1, 0, 0},  {0, -1, 0}, {0, 1, 0}};
+    for (u32 face = 0; face < 6; ++face) {
+        const u32* corner = faces[face];
+        const Vec3 first[3] = {v[corner[0]], v[corner[1]], v[corner[2]]};
+        const Vec3 second[3] = {v[corner[3]], v[corner[4]], v[corner[5]]};
+        if (Status stored = push_triangle(first, face_normals[face], colour); !stored) {
+            return stored;
+        }
+        if (Status stored = push_triangle(second, face_normals[face], colour); !stored) {
+            return stored;
+        }
+    }
+    return ok();
+}
+
+Status Stage::push_contact_actors(const World& world, const WorldVec3d& middle) noexcept {
+    const auto& actors = world.contact_actors();
+    if (!actors.ready) {
+        return ok();
+    }
+    const auto relative = [&middle](const WorldVec3d& at) {
+        return Vec3{static_cast<f32>(at.x - middle.x), static_cast<f32>(at.y),
+                    static_cast<f32>(at.z - middle.z)};
+    };
+    const Vec3 craft = relative(actors.craft);
+    const Vec3 foot = relative(actors.walker);
+    struct Box {
+        Vec3 centre;
+        Vec3 half;
+        Vec3 colour;
+    };
+    const Box boxes[] = {
+        {craft + Vec3{0, 0.32F, 0}, {1.7F, 0.34F, 0.92F}, {0.72F, 0.20F, 0.04F}},
+        {craft + Vec3{-0.3F, 0.86F, 0}, {0.65F, 0.35F, 0.57F}, {0.95F, 0.78F, 0.35F}},
+        {foot + Vec3{0, 1.17F, 0}, {0.22F, 0.39F, 0.31F}, {0.12F, 0.53F, 0.73F}},
+        {foot + Vec3{0, 1.74F, 0}, {0.16F, 0.18F, 0.16F}, {0.77F, 0.50F, 0.29F}},
+        {foot + Vec3{0, 0.45F, -0.15F}, {0.12F, 0.45F, 0.11F}, {0.18F, 0.21F, 0.24F}},
+        {foot + Vec3{0, 0.45F, 0.15F}, {0.12F, 0.45F, 0.11F}, {0.18F, 0.21F, 0.24F}},
+    };
+    for (const Box& box : boxes) {
+        if (Status drawn = push_box(box.centre, box.half, box.colour); !drawn) {
+            return drawn;
+        }
+    }
+    // A fixed six-dot ballistic burst. No allocation or particle state grows with time.
+    const f32 age = actors.splash_age;
+    if (age >= 0.42F) {
+        return ok();
+    }
+    for (u32 i = 0; i < 6; ++i) {
+        const f32 angle = static_cast<f32>(i) * (6.2831853F / 6.0F);
+        const Vec3 offset{std::cos(angle) * 3.2F * age, age * (2.8F - (5.0F * age)),
+                          std::sin(angle) * 3.2F * age};
+        const f32 radius = 0.085F * (1.0F - (age / 0.42F));
+        if (Status drawn = push_box(relative(actors.splash) + offset, {radius, radius, radius},
+                                    {0.78F, 0.91F, 0.98F});
+            !drawn) {
+            return drawn;
+        }
+    }
+    return ok();
+}
+
 Status Stage::build_dynamic(const World& world, const WorldVec3d& eye, StageReport& out) noexcept {
     dynamic_vertices_.clear();
     dynamic_colours_.clear();
@@ -2020,85 +2272,9 @@ Status Stage::build_dynamic(const World& world, const WorldVec3d& eye, StageRepo
     }
     star_index_count_ = static_cast<u32>(dynamic_indices_.size()) - star_first_index_;
 
-    // --- THE OCEAN, as `water::OceanSurface::build()` generated it this frame.
-    const water::OceanSurface& ocean = world.ocean();
-    const u32 water_base = static_cast<u32>(dynamic_vertices_.size());
-    water_first_vertex_ = water_base;
-    water_vertices_ = static_cast<u32>(ocean.positions().size());
-    water_first_index_ = static_cast<u32>(dynamic_indices_.size());
-    const water::WaterOptics optics = ocean_material(world).optics();
-    const Span<const Vec3> positions = ocean.positions();
-    const Span<const Vec3> normals = ocean.normals();
-    const Span<const f32> breaking = ocean.breaking();
-    // THE WATER'S COLOUR IS THE BODY'S OWN OPTICS, not a painted blue. `water_column_colour()` is
-    // src/water/'s Beer-Lambert absorption plus its in-scatter term over a nominal column, which is
-    // what makes deep water darken AND shift hue with nothing authored. The column is the same for
-    // every vertex, so it is evaluated once per frame rather than once per vertex.
-    const bool crest_foam = water_shading_ && water_detail_ > 0.0F;
-    // Red is the current breaker. In opt-in mode green carries the world-space foam history,
-    // sampled at the displaced position, not the rest lattice or a screen-space lookup.
-    const Vec3 deep = crest_foam
-                          ? Vec3{0.02F, 0.05F, 0.07F}
-                          : water::water_column_colour(optics, 14.0F, Vec3{0.02F, 0.05F, 0.07F});
-    const bool coastal = crest_foam && world.coastal_swash_enabled();
-    for (usize index = 0; index < positions.size(); ++index) {
-        const f32 foam = breaking.empty() ? 0.0F : breaking[index];
-        CoastalSwash shore{positions[index].y, 1.0F, 0.0F};
-        if (coastal) {
-            const auto& origin = ocean.origin();
-            const auto& p = positions[index];
-            const f64 x = origin.x + static_cast<f64>(p.x);
-            const f64 z = origin.z + static_cast<f64>(p.z);
-            const f32 depth = world.ocean_visual_bed_depth(x, z);
-            shore = world.options().breaker_variation
-                        ? varied_coastal_swash(depth, p.y, foam, static_cast<f32>(x - middle.x),
-                                               static_cast<f32>(z - middle.z))
-                        : coastal_swash(depth, p.y, foam);
-        }
-        Vertex vertex;
-        vertex.position = Vec3{static_cast<f32>(ocean.origin().x - middle.x) + positions[index].x,
-                               static_cast<f32>(ocean.origin().y) + shore.height,
-                               static_cast<f32>(ocean.origin().z - middle.z) + positions[index].z};
-        const Vec3 n = normals[index];
-        vertex.normal =
-            coastal && shore.normal_scale != 1.0F
-                ? normalized_or(Vec3{n.x * shore.normal_scale, n.y, n.z * shore.normal_scale}, n)
-                : n;
-        if (Status pushed = dynamic_vertices_.push_back(vertex); !pushed) {
-            return pushed;
-        }
-        // The foam is the surface's own breaking indicator, which comes from the Jacobian of the
-        // Gerstner map rather than from a threshold on height.
-        const f32 white = clamp01(foam);
-        Vec3 colour{deep.x + ((0.85F - deep.x) * white), deep.y + ((0.88F - deep.y) * white),
-                    deep.z + ((0.92F - deep.z) * white)};
-        if (crest_foam) {
-            // Blue above one tags the optional coastal path; legacy interpolation never reaches it.
-            if (coastal) {
-                colour.z = 1.0F + shore.foam;
-            }
-            const auto& origin = ocean.origin();
-            const Vec3 p = positions[index];
-            colour.y = world.ocean_foam_at({origin.x + static_cast<f64>(p.x),
-                                            origin.y + static_cast<f64>(p.y),
-                                            origin.z + static_cast<f64>(p.z)});
-        }
-        if (Status pushed = dynamic_colours_.push_back(colour); !pushed) {
-            return pushed;
-        }
+    if (Status pushed = push_ocean(world, middle, out); !pushed) {
+        return pushed;
     }
-    const auto water_indices = drawable_ocean_indices(positions.size(), ocean.indices());
-    if (coastal && device_->sand && !water_indices.empty()) {
-        stitch_swash(dynamic_vertices_.data() + water_base, positions.size());
-        update_wet_sand(world, water_base, water_indices);
-    }
-    for (const u32 index : water_indices) {
-        if (Status pushed = dynamic_indices_.push_back(water_base + index); !pushed) {
-            return pushed;
-        }
-    }
-    water_index_count_ = static_cast<u32>(dynamic_indices_.size()) - water_first_index_;
-    out.water_triangles = water_index_count_ / 3;
 
     // --- THE FOLIAGE, one proxy per plant near the camera. Chosen in order first — the nearest
     // `kMaxDrawnPlants` inside the draw distance, exactly as a single loop chose them — and then
@@ -2110,128 +2286,11 @@ Status Stage::build_dynamic(const World& world, const WorldVec3d& eye, StageRepo
     // zero-fill, a write and a copy of all eleven for nothing. The previous frame is idle before
     // `shoot()` builds this one, so no draw is still reading what is overwritten here.
     foliage_first_index_ = static_cast<u32>(dynamic_indices_.size());
-    if (coastal && world.options().coastal_spray) {
-        // Share the existing dynamic opaque draw, not the water or reflection surfaces.
-        // Free droplets are microgeometry; this is not a volumetric mist treatment.
-        u32 emitted = 0;
-        const f32 phase = static_cast<f32>(std::fmod(
-            world.state().seconds * static_cast<f64>(world.options().seconds_per_day) / 86400.0,
-            4096.0));
-        for (usize index = 0; index < positions.size() && emitted < kMaxCoastDroplets; ++index) {
-            const usize vertex_index = static_cast<usize>(water_base) + index;
-            const f32 foam = dynamic_colours_[vertex_index].z - 1.0F;
-            const Vec3 anchor = dynamic_vertices_[vertex_index].position;
-            const Vec3 to_eye = relative_eye - anchor;
-            if (dot(to_eye, to_eye) > (150.0F * 150.0F) || positions[index].y < 0.025F) {
-                continue;
-            }
-            const CoastDroplet spray = coast_droplet(foam, phase, static_cast<u32>(index));
-            if (spray.radius <= 0.0F) {
-                continue;
-            }
-            const Vec3 lateral =
-                normalized_or(Vec3{to_eye.z, 0.0F, -to_eye.x}, Vec3{1.0F, 0.0F, 0.0F});
-            const Vec3 normal = normalized_or(to_eye, Vec3{0.0F, 1.0F, 0.0F});
-            const Vec3 centre = anchor + Vec3{0.0F, spray.height, 0.0F} + lateral * spray.drift;
-            const Vec3 corners[] = {
-                centre - lateral * spray.radius,
-                centre + lateral * spray.radius,
-                centre + Vec3{0.0F, spray.radius * 1.8F, 0.0F},
-            };
-            for (const Vec3 corner : corners) {
-                const u32 next = static_cast<u32>(dynamic_vertices_.size());
-                if (Status pushed = dynamic_vertices_.push_back(Vertex{corner, normal}); !pushed) {
-                    return pushed;
-                }
-                if (Status pushed = dynamic_colours_.push_back(Vec3{0.82F, 0.88F, 0.92F});
-                    !pushed) {
-                    return pushed;
-                }
-                if (Status pushed = dynamic_indices_.push_back(next); !pushed) {
-                    return pushed;
-                }
-            }
-            ++emitted;
-        }
-        out.shore_spray_droplets = emitted;
+    if (Status pushed = push_coast_spray(world, relative_eye, out); !pushed) {
+        return pushed;
     }
-    const auto& actors = world.contact_actors();
-    if (actors.ready) {
-        const auto relative = [&](const WorldVec3d& at) {
-            return Vec3{static_cast<f32>(at.x - middle.x), static_cast<f32>(at.y),
-                        static_cast<f32>(at.z - middle.z)};
-        };
-        const auto box = [&](Vec3 c, Vec3 h, Vec3 color) noexcept -> Status {
-            const Vec3 v[] = {{c.x - h.x, c.y - h.y, c.z - h.z}, {c.x + h.x, c.y - h.y, c.z - h.z},
-                              {c.x - h.x, c.y + h.y, c.z - h.z}, {c.x + h.x, c.y + h.y, c.z - h.z},
-                              {c.x - h.x, c.y - h.y, c.z + h.z}, {c.x + h.x, c.y - h.y, c.z + h.z},
-                              {c.x - h.x, c.y + h.y, c.z + h.z}, {c.x + h.x, c.y + h.y, c.z + h.z}};
-            constexpr u32 faces[][6] = {{0, 2, 1, 1, 2, 3}, {4, 5, 6, 5, 7, 6}, {0, 4, 2, 4, 6, 2},
-                                        {1, 3, 5, 5, 3, 7}, {0, 1, 4, 1, 5, 4}, {2, 6, 3, 3, 6, 7}};
-            constexpr Vec3 face_normals[] = {{0, 0, -1}, {0, 0, 1},  {-1, 0, 0},
-                                             {1, 0, 0},  {0, -1, 0}, {0, 1, 0}};
-            for (u32 face = 0; face < 6; ++face) {
-                for (const u32 corner : faces[face]) {
-                    const u32 index = static_cast<u32>(dynamic_vertices_.size());
-                    if (Status stored =
-                            dynamic_vertices_.push_back(Vertex{v[corner], face_normals[face]});
-                        !stored) {
-                        return stored;
-                    }
-                    if (Status stored = dynamic_colours_.push_back(color); !stored) {
-                        return stored;
-                    }
-                    if (Status stored = dynamic_indices_.push_back(index); !stored) {
-                        return stored;
-                    }
-                }
-            }
-            return ok();
-        };
-        const Vec3 craft = relative(actors.craft);
-        const Vec3 foot = relative(actors.walker);
-        if (Status draw =
-                box(craft + Vec3{0, 0.32F, 0}, {1.7F, 0.34F, 0.92F}, {0.72F, 0.20F, 0.04F});
-            !draw) {
-            return draw;
-        }
-        if (Status draw =
-                box(craft + Vec3{-0.3F, 0.86F, 0}, {0.65F, 0.35F, 0.57F}, {0.95F, 0.78F, 0.35F});
-            !draw) {
-            return draw;
-        }
-        if (Status draw =
-                box(foot + Vec3{0, 1.17F, 0}, {0.22F, 0.39F, 0.31F}, {0.12F, 0.53F, 0.73F});
-            !draw) {
-            return draw;
-        }
-        if (Status draw =
-                box(foot + Vec3{0, 1.74F, 0}, {0.16F, 0.18F, 0.16F}, {0.77F, 0.50F, 0.29F});
-            !draw) {
-            return draw;
-        }
-        for (const f32 side : {-0.15F, 0.15F}) {
-            if (Status draw =
-                    box(foot + Vec3{0, 0.45F, side}, {0.12F, 0.45F, 0.11F}, {0.18F, 0.21F, 0.24F});
-                !draw) {
-                return draw;
-            }
-        }
-        // A fixed six-dot ballistic burst. No allocation or particle state grows with time.
-        const f32 age = actors.splash_age;
-        if (age < 0.42F) {
-            for (u32 i = 0; i < 6; ++i) {
-                const f32 angle = static_cast<f32>(i) * (6.2831853F / 6.0F);
-                const Vec3 offset{std::cos(angle) * 3.2F * age, age * (2.8F - 5.0F * age),
-                                  std::sin(angle) * 3.2F * age};
-                const f32 radius = 0.085F * (1.0F - age / 0.42F);
-                if (Status draw = box(relative(actors.splash) + offset, {radius, radius, radius},
-                                      {0.78F, 0.91F, 0.98F});
-                    !draw) {
-                    return draw;
-                }
-            }
-        }
+    if (Status pushed = push_contact_actors(world, middle); !pushed) {
+        return pushed;
     }
     const u32 extra_indices = static_cast<u32>(dynamic_indices_.size()) - foliage_first_index_;
     drawn_plants_.clear();
@@ -2476,6 +2535,50 @@ Status Stage::declare_water(const World& world, const WorldVec3d& eye,
     return graph.status();
 }
 
+Status Stage::ensure_dive_pipeline() noexcept {
+    if (!underwater_ || !device_->dive_pipeline.is_null()) {
+        return ok();
+    }
+    return create_world_pipeline(true);
+}
+
+void Stage::report_dive(const World& world, const WorldVec3d& eye,
+                        StageReport& out) const noexcept {
+    if (!underwater_) {
+        return;
+    }
+    const auto dive = water::underwater_state(ocean_material(world).optics(),
+                                              surface_near_eye(world, eye), eye.y, 0.32F);
+    out.dive_depth = dive.depth_metres;
+    out.dive_fraction = dive.submerged_fraction;
+}
+
+namespace {
+
+/// Draw the camera's runs with the dive pipeline once the eye is under the surface.
+void apply_underwater(DrawState& state, rhi::GraphicsPipelineHandle dive_pipeline) noexcept {
+    state.pipeline = dive_pipeline;
+    // Apply the eye-to-fragment medium only to camera-visible geometry, not the water lookup
+    // passes or the water surface (which integrates its own underwater paths).
+    for (u32 index = 0; index < state.run_count; ++index) {
+        if (!state.runs[index].water) {
+            state.runs[index].push.ambient[3] = 1.0F;
+        }
+    }
+}
+
+}  // namespace
+
+u32 Stage::legacy_foam_vertices() const noexcept {
+    // The opt-in path preserves the spectral breaker's per-vertex mask instead of replacing it
+    // with the legacy periodic proxy. The legacy foam state retains its old update and layout.
+    return water_shading_ && water_detail_ > 0.0F ? 0U : water_vertices_;
+}
+
+bool Stage::wet_sand_drawn() const noexcept {
+    return device_->sand != nullptr && water_detail_ > 0.0F;
+}
+
 Status Stage::shoot(const World& world, const WorldVec3d& eye, const WorldVec3d& target,
                     const char* png_path, StageReport& out) noexcept {
     if (!available_) {
@@ -2483,10 +2586,8 @@ Status Stage::shoot(const World& world, const WorldVec3d& eye, const WorldVec3d&
     }
     rhi::Device& device = *device_->handle.value();
 
-    if (underwater_ && device_->dive_pipeline.is_null()) {
-        if (Status made = create_world_pipeline(true); !made) {
-            return made;
-        }
+    if (Status made = ensure_dive_pipeline(); !made) {
+        return made;
     }
 
     f64 mark = now_millis();
@@ -2550,9 +2651,7 @@ Status Stage::shoot(const World& world, const WorldVec3d& eye, const WorldVec3d&
     visual.terrain_count = terrain_vertices_;
     visual.sky_count = sky_vertices_;
     visual.water_start = water_first_vertex_;
-    // The opt-in path preserves the spectral breaker's per-vertex mask instead of replacing it
-    // with the legacy periodic proxy. The legacy foam state retains its old update and layout.
-    visual.water_count = water_shading_ && water_detail_ > 0.0F ? 0U : water_vertices_;
+    visual.water_count = legacy_foam_vertices();
     visual.frame_index = visual_frame_index_++;
     visual.time_seconds = static_cast<f32>(world.state().seconds);
     visual.delta_seconds = 1.0F / 60.0F;
@@ -2726,7 +2825,7 @@ Status Stage::shoot(const World& world, const WorldVec3d& eye, const WorldVec3d&
     state.runs[1].index_count = terrain_indices_;
     state.runs[1].dynamic = false;
     state.runs[1].push = push;
-    state.runs[1].push.light[3] = device_->sand && water_detail_ > 0.0F ? 1.0F : 0.0F;
+    state.runs[1].push.light[3] = wet_sand_drawn() ? 1.0F : 0.0F;
 
     state.runs[2].first_index = water_first_index_;
     state.runs[2].index_count = water_index_count_;
@@ -2792,12 +2891,7 @@ Status Stage::shoot(const World& world, const WorldVec3d& eye, const WorldVec3d&
     // pipeline, which samples them. Off, none of this exists and the frame is the one before.
     WaterFrame water_frame;
     out.water_shaded = water_shading_;
-    if (underwater_) {
-        const auto dive = water::underwater_state(ocean_material(world).optics(),
-                                                  surface_near_eye(world, eye), eye.y, 0.32F);
-        out.dive_depth = dive.depth_metres;
-        out.dive_fraction = dive.submerged_fraction;
-    }
+    report_dive(world, eye, out);
     if (water_shading_) {
         water_frame.refraction = state;
         water_frame.reflection = state;
@@ -2820,14 +2914,7 @@ Status Stage::shoot(const World& world, const WorldVec3d& eye, const WorldVec3d&
     }
 
     if (underwater_) {
-        state.pipeline = device_->dive_pipeline;
-        // Apply the eye-to-fragment medium only to camera-visible geometry, not the water lookup
-        // passes or the water surface (which integrates its own underwater paths).
-        for (u32 index = 0; index < state.run_count; ++index) {
-            if (!state.runs[index].water) {
-                state.runs[index].push.ambient[3] = 1.0F;
-            }
-        }
+        apply_underwater(state, device_->dive_pipeline);
     }
 
     ResolveState resolve;
@@ -3241,6 +3328,19 @@ Status Stage::write_png(const char* path) noexcept {
     return render_test::write_png(path, image);
 }
 
+namespace {
+/// The dive pipeline is made on the first underwater frame, so either handle may be null.
+void destroy_dive_pipeline(rhi::Device& device, rhi::GraphicsPipelineHandle pipeline,
+                           rhi::ShaderModuleHandle fragment) noexcept {
+    if (!pipeline.is_null()) {
+        device.destroy_graphics_pipeline(pipeline);
+    }
+    if (!fragment.is_null()) {
+        device.destroy_shader_module(fragment);
+    }
+}
+}  // namespace
+
 void Stage::close() noexcept {
     if (device_ == nullptr) {
         return;
@@ -3274,12 +3374,7 @@ void Stage::close() noexcept {
                 device.destroy_shader_module(shader);
             }
         }
-        if (!device_->dive_pipeline.is_null()) {
-            device.destroy_graphics_pipeline(device_->dive_pipeline);
-        }
-        if (!device_->dive_fragment.is_null()) {
-            device.destroy_shader_module(device_->dive_fragment);
-        }
+        destroy_dive_pipeline(device, device_->dive_pipeline, device_->dive_fragment);
         device.destroy_graphics_pipeline(device_->pipeline);
         device.destroy_pipeline_layout(device_->layout);
         device.destroy_shader_module(device_->vertex);

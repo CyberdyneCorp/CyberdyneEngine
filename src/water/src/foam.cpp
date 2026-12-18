@@ -166,8 +166,8 @@ void FoamField::stamp_trail(const world::WorldVec3d& from, const world::WorldVec
         std::clamp(std::ceil(2.0 * distance / static_cast<f64>(params_.cell_metres)), 1.0, 32.0));
     for (u32 i = 0; i <= steps; ++i) {
         const f64 t = static_cast<f64>(i) / static_cast<f64>(steps);
-        seed_coverage({from.x + t * dx, 0.0, from.z + t * dz},
-                      coverage * static_cast<f32>(0.6 + 0.4 * t));
+        seed_coverage({from.x + (t * dx), 0.0, from.z + (t * dz)},
+                      coverage * static_cast<f32>(0.6 + (0.4 * t)));
     }
 }
 
@@ -182,8 +182,8 @@ void FoamField::stamp_ring(const world::WorldVec3d& origin, f32 radius, f32 cove
         std::clamp(std::ceil(6.2831853F * radius / params_.cell_metres), 1.0F, 64.0F));
     for (u32 i = 0; i < points; ++i) {
         const f64 angle = 6.283185307179586 * static_cast<f64>(i) / static_cast<f64>(points);
-        seed_coverage({origin.x + static_cast<f64>(radius) * std::cos(angle), origin.y,
-                       origin.z + static_cast<f64>(radius) * std::sin(angle)},
+        seed_coverage({origin.x + (static_cast<f64>(radius) * std::cos(angle)), origin.y,
+                       origin.z + (static_cast<f64>(radius) * std::sin(angle))},
                       coverage);
     }
 }
@@ -196,7 +196,9 @@ void FoamField::seed_coverage(const world::WorldVec3d& position, f32 coverage) n
     f32 gz = 0.0F;
     grid_of(position, gx, gz);
     const auto side = static_cast<f32>(params_.resolution);
-    if (!(gx >= -0.5F && gx < side - 0.5F && gz >= -0.5F && gz < side - 0.5F)) {
+    // Written so that a NaN coordinate is outside.
+    const bool inside = gx >= -0.5F && gx < side - 0.5F && gz >= -0.5F && gz < side - 0.5F;
+    if (!inside) {
         return;
     }
     f32* value =

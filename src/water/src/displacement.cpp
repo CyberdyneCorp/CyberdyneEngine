@@ -240,7 +240,7 @@ Displacement evaluate_filtered_trains(Span<const WaveTrain> trains, f64 mean_lev
             continue;
         }
         const f32 t = std::min(1.0F, (samples - 3.0F) * 0.5F);
-        train.amplitude *= edge_weight * t * t * (3.0F - 2.0F * t);
+        train.amplitude *= edge_weight * t * t * (3.0F - (2.0F * t));
         accumulate(sum, train, x, z, time);
     }
     return finish(sum, mean_level);

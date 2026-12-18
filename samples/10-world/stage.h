@@ -292,6 +292,28 @@ private:
     /// and water colour ranges before the opaque draw consumes them.
     [[nodiscard]] Status build_dynamic(const World& world, const WorldVec3d& eye,
                                        StageReport& out) noexcept;
+    /// The sea's vertices, colours and indices; records the water draw's ranges.
+    [[nodiscard]] Status push_ocean(const World& world, const WorldVec3d& middle,
+                                    StageReport& out) noexcept;
+    [[nodiscard]] Vec3 ocean_vertex_colour(const World& world, Vec3 deep, f32 breaking,
+                                           f32 coastal_foam, const WorldVec3d& at) const noexcept;
+    /// Bounded crest droplets from the coastal swash, drawn with the dynamic opaque run.
+    [[nodiscard]] Status push_coast_spray(const World& world, Vec3 relative_eye,
+                                          StageReport& out) noexcept;
+    /// The scripted craft, wader and splash boxes of `--ocean-contact-actors`.
+    [[nodiscard]] Status push_contact_actors(const World& world, const WorldVec3d& middle) noexcept;
+    /// The dive pipeline, made on the first underwater frame.
+    [[nodiscard]] Status ensure_dive_pipeline() noexcept;
+    /// Water vertices the legacy periodic foam pass updates: none on the detailed shaded path.
+    [[nodiscard]] u32 legacy_foam_vertices() const noexcept;
+    /// Whether the terrain draw darkens the beach from the wet-sand history this frame.
+    [[nodiscard]] bool wet_sand_drawn() const noexcept;
+    /// The wet-sand coverage table behind the cloud-shadow placement, when wet sand is on.
+    [[nodiscard]] Status write_sand_coverage(rhi::Device& device) noexcept;
+    /// The eye's depth and submerged fraction for the dive demonstration's report.
+    void report_dive(const World& world, const WorldVec3d& eye, StageReport& out) const noexcept;
+    [[nodiscard]] Status push_box(Vec3 centre, Vec3 half, Vec3 colour) noexcept;
+    [[nodiscard]] Status push_triangle(const Vec3 (&corners)[3], Vec3 normal, Vec3 colour) noexcept;
     [[nodiscard]] Status upload_dynamic(const World& world, f32& field_origin_x,
                                         f32& field_origin_z) noexcept;
 

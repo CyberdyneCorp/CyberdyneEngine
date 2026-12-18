@@ -212,12 +212,13 @@ Expected<WaterParams, Error> ocean_parameters(const water::OceanMaterial& materi
                                               const water::DisplacementModel* model, f32 wind,
                                               f32 detail, bool shallow) noexcept {
     water::WaveTrain trains[kCausticTrains];
-    const u32 count = model ? select_caustic_trains(*model, Span<water::WaveTrain>(trains)) : 0;
+    const u32 count =
+        model != nullptr ? select_caustic_trains(*model, Span<water::WaveTrain>(trains)) : 0;
     WaterLook look;
     look.detail = detail;
     look.shallow_optics = shallow;
     const f32 t = std::clamp((wind - 3.0F) / 15.0F, 0.0F, 1.0F);
-    const f32 wind_roughness = 0.21F + 0.23F * (t * t * (3.0F - 2.0F * t));
+    const f32 wind_roughness = 0.21F + (0.23F * (t * t * (3.0F - (2.0F * t))));
     look.reflection_roughness = std::clamp(wind_roughness + material.roughness_bias, 0.0F, 1.0F);
     look.caustic_strength = material.caustic_strength;
     return build_water_params(material.optics(), look, view, {trains, count});

@@ -187,7 +187,7 @@ Status OceanSurface::configure(const OceanSurfaceParams& params) noexcept {
     const u64 side = static_cast<u64>(params.ring_quads) + 1;
     const u64 rim = params.visual_horizon_metres > 0.0F ? 4ULL * params.ring_quads : 0;
     if (params.rings >= 32 || side > 65535 ||
-        side * side * params.rings + rim > std::numeric_limits<u32>::max()) {
+        (side * side * params.rings) + rim > std::numeric_limits<u32>::max()) {
         return fail(ErrorCode::InvalidArgument, "water: ocean patch exceeds index range");
     }
     const f32 cell = params.near_cell_metres * static_cast<f32>(1U << (params.rings - 1U));
@@ -214,9 +214,9 @@ namespace {
         case 0:
             return along;
         case 1:
-            return quads + along * side;
+            return quads + (along * side);
         case 2:
-            return quads * side + (quads - along);
+            return (quads * side) + (quads - along);
         default:
             return (quads - along) * side;
     }
@@ -226,7 +226,7 @@ namespace {
 
 Status OceanSurface::append_horizon_indices(u32 grid_vertices) noexcept {
     const u32 q = params_.ring_quads;
-    const u32 base = grid_vertices - (q + 1) * (q + 1);
+    const u32 base = grid_vertices - ((q + 1) * (q + 1));
     const u32 count = 4 * q;
     for (u32 i = 0; i < count; ++i) {
         const u32 next = (i + 1) % count;
@@ -427,11 +427,11 @@ void add_cross_swell(const PatchRows& rows, f32 x, f32 z, f32& height, Vec3& nor
     }
     // Twice the radius divided by the half-grid count bounds the local cell size across
     // each doubling. Use one continuous footprint on both sides of every shared edge.
-    const f32 radius = std::sqrt(x * x + z * z);
+    const f32 radius = std::sqrt((x * x) + (z * z));
     const f32 footprint = std::max(rows.params->near_cell_metres,
                                    4.0F * radius / static_cast<f32>(rows.params->ring_quads));
-    const f32 t = std::clamp(2.0F * radius / rows.grid_extent - 1.0F, 0.0F, 1.0F);
-    const f32 weight = 1.0F - t * t * (3.0F - 2.0F * t);
+    const f32 t = std::clamp((2.0F * radius / rows.grid_extent) - 1.0F, 0.0F, 1.0F);
+    const f32 weight = 1.0F - (t * t * (3.0F - (2.0F * t)));
     return evaluate_filtered_trains(rows.trains, rows.mean_level, world_x, world_z, rows.time,
                                     footprint, weight);
 }
@@ -442,8 +442,10 @@ void fill_horizon(const PatchRows& rows, u32 grid_vertices) noexcept {
     const f32 step = 2.0F * extent / static_cast<f32>(q);
     for (u32 i = 0; i < 4 * q; ++i) {
         const u32 offset = perimeter_offset(q, i);
-        const f32 x = step * static_cast<f32>(offset % (q + 1)) - extent;
-        const f32 z = step * static_cast<f32>(offset / (q + 1)) - extent;
+        const u32 column = offset % (q + 1);
+        const u32 row = offset / (q + 1);
+        const f32 x = (step * static_cast<f32>(column)) - extent;
+        const f32 z = (step * static_cast<f32>(row)) - extent;
         const u32 index = grid_vertices + i;
         rows.positions[index] = rows.grid_offset + Vec3{x, 0.0F, z};
         rows.normals[index] = Vec3{0.0F, 1.0F, 0.0F};

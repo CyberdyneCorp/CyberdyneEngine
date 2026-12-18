@@ -516,6 +516,10 @@ private:
     [[nodiscard]] Status declare_fields(BuildReport& report) noexcept;
     [[nodiscard]] Status configure_water(BuildReport& report) noexcept;
     [[nodiscard]] Status update_ocean_foam(Vec3 wind, const WorldVec3d& eye) noexcept;
+    /// The scripted craft and wader of `--ocean-contact-actors`, and their foam contacts.
+    void move_contact_actors(water::FoamField& field, f32 dt) noexcept;
+    /// Terrain-anchored trail, ripple and splash stamps of `--ocean-interactions`.
+    void stamp_interaction_fixture(water::FoamField& field, f32 dt) const noexcept;
     [[nodiscard]] Status configure_weather(BuildReport& report) noexcept;
     [[nodiscard]] Status place_foliage(BuildReport& report) noexcept;
     [[nodiscard]] Status configure_sky(BuildReport& report) noexcept;

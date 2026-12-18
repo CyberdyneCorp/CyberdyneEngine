@@ -583,9 +583,9 @@ void capture_camera(const World& world, const Options& options, u64 frame, u64 f
     const f64 t = frames > 1 ? static_cast<f64>(frame) / static_cast<f64>(frames - 1U) : 0.5;
     // Cross in daylight in the sample's accelerated day, then hold the submerged view.
     const f64 travel = std::min(1.0, t * 1.8);
-    const f64 p = travel * travel * (3.0 - 2.0 * travel);
+    const f64 p = travel * travel * (3.0 - (2.0 * travel));
     const f64 level = world.options().sea_level;
-    eye = WorldVec3d{center.x + 41.0, level + 3.4 - 6.3 * p, center.z - 13.0 + 5.0 * t};
+    eye = WorldVec3d{center.x + 41.0, level + 3.4 - (6.3 * p), center.z - 13.0 + (5.0 * t)};
     if (const auto* model = world.ocean_model(); model != nullptr) {
         const f64 wave = water::evaluate_displacement(*model, water::BandSelection::All, eye.x,
                                                       eye.z, world.water_time())
@@ -595,8 +595,8 @@ void capture_camera(const World& world, const Options& options, u64 frame, u64 f
     // After crossing, turn back upward so the frame includes Snell's window, not only the
     // nearly-horizontal portion which is (correctly) totally internally reflected.
     const f64 tilt = std::clamp((p - 0.60) / 0.28, 0.0, 1.0);
-    const f64 up = tilt * tilt * (3.0 - 2.0 * tilt);
-    target = WorldVec3d{center.x + 12.0, level - 0.3 + 29.0 * up, center.z + 8.0};
+    const f64 up = tilt * tilt * (3.0 - (2.0 * tilt));
+    target = WorldVec3d{center.x + 12.0, level - 0.3 + (29.0 * up), center.z + 8.0};
 }
 
 /// One frame's picture, and the still when this is the still's frame. Separated from the loop
@@ -993,6 +993,85 @@ void configure_water_view(const Options& options, WorldOptions& world_options) n
     world_options.persistent_ocean_foam = !options.no_water_trails;
 }
 
+/// Reads the one enabled Ocean actor of `--ocean-world`, if any, into the world's options.
+/// The take's clock: one simulated day over the take, or, for the shore daylight fixture, real
+/// time from noon so the light holds still while the camera moves.
+void set_take_clock(const Options& options, WorldOptions& world_options) noexcept {
+    world_options.seconds_per_day = options.seconds;
+    if (options.shore_daylight && options.water_shore_fixture) {
+        world_options.daylight_take_seconds = options.seconds;
+        world_options.seconds_per_day = 86400.0F;
+        world_options.day_start = 0.5F;
+    }
+}
+
+[[nodiscard]] const char* take_clock_name(const WorldOptions& world_options) noexcept {
+    return world_options.daylight_take_seconds > 0.0F ? "real-time daylight" : "one simulated day";
+}
+
+[[nodiscard]] bool load_ocean_world(const std::string& path, Allocator& allocator,
+                                    WorldOptions& world_options) {
+    std::ifstream file(path, std::ios::binary | std::ios::ate);
+    const auto size = file.tellg();
+    if (!file || size < 0 || size > std::streamoff{16} * 1024 * 1024) {
+        std::fprintf(stderr, "--ocean-world: cannot open world or it exceeds 16 MiB\n");
+        return false;
+    }
+    std::string text(static_cast<usize>(size), '\0');
+    file.seekg(0);
+    if (!file.read(text.data(), static_cast<std::streamsize>(size))) {
+        std::fprintf(stderr, "--ocean-world: could not read world\n");
+        return false;
+    }
+    scene::serialization::World document(allocator);
+    const auto loaded = scene::serialization::read_world(text, path, document);
+    if (!loaded) {
+        std::fprintf(stderr, "--ocean-world: %s\n", loaded.error().message);
+        return false;
+    }
+    const auto authored = water::read_ocean_authoring(document);
+    if (!authored) {
+        std::fprintf(stderr, "--ocean-world: %s\n", authored.error().message);
+        return false;
+    }
+    world_options.authored_ocean = *authored;
+    if (*authored) {
+        world_options.sea_level = (*authored)->params.sea_level;
+    }
+    return true;
+}
+
+/// The water flags into the world's options, refusing combinations a demonstration cannot draw.
+/// Zero on success, otherwise the process exit code.
+[[nodiscard]] int configure_water(const Options& options, Allocator& allocator,
+                                  WorldOptions& world_options) {
+    if (!options.ocean_world.empty() &&
+        !load_ocean_world(options.ocean_world, allocator, world_options)) {
+        return 1;
+    }
+    configure_water_view(options, world_options);
+    if (options.water_dive && (!options.water_shore_fixture || options.no_water_shading ||
+                               options.headless || options.frames.empty())) {
+        std::fprintf(stderr,
+                     "--water-dive requires --water-shore-fixture, shaded water and --frames\n");
+        return 2;
+    }
+    world_options.coastal_swash = options.coastal_swash;
+    world_options.breaker_variation = options.breaker_variation;
+    world_options.coastal_spray = options.coastal_spray;
+    const bool contact_demo = options.ocean_interactions || options.ocean_contact_actors;
+    if (contact_demo && (!world_options.detailed_water_geometry || !options.water_shore_fixture ||
+                         options.no_water_trails || options.no_water_shading || options.headless)) {
+        std::fprintf(stderr,
+                     "Ocean contact demo needs the rendered shore fixture, detailed "
+                     "water and water trails\n");
+        return 1;
+    }
+    world_options.ocean_interactions_fixture = options.ocean_interactions;
+    world_options.ocean_contact_actors = options.ocean_contact_actors;
+    return 0;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -1013,64 +1092,13 @@ int main(int argc, char** argv) {
 
     Allocator& allocator = system_allocator(MemoryDomain::World);
     WorldOptions world_options;
-    if (!options.ocean_world.empty()) {
-        std::ifstream file(options.ocean_world, std::ios::binary | std::ios::ate);
-        const auto size = file.tellg();
-        if (!file || size < 0 || size > std::streamoff{16} * 1024 * 1024) {
-            std::fprintf(stderr, "--ocean-world: cannot open world or it exceeds 16 MiB\n");
-            return 1;
-        }
-        std::string text(static_cast<usize>(size), '\0');
-        file.seekg(0);
-        if (!file.read(text.data(), static_cast<std::streamsize>(size))) {
-            std::fprintf(stderr, "--ocean-world: could not read world\n");
-            return 1;
-        }
-        scene::serialization::World document(allocator);
-        const auto loaded = scene::serialization::read_world(text, options.ocean_world, document);
-        if (!loaded) {
-            std::fprintf(stderr, "--ocean-world: %s\n", loaded.error().message);
-            return 1;
-        }
-        const auto authored = water::read_ocean_authoring(document);
-        if (!authored) {
-            std::fprintf(stderr, "--ocean-world: %s\n", authored.error().message);
-            return 1;
-        }
-        world_options.authored_ocean = *authored;
-        if (*authored) {
-            world_options.sea_level = (*authored)->params.sea_level;
-        }
+    if (int refused = configure_water(options, allocator, world_options); refused != 0) {
+        return refused;
     }
-    configure_water_view(options, world_options);
-    if (options.water_dive && (!options.water_shore_fixture || options.no_water_shading ||
-                               options.headless || options.frames.empty())) {
-        std::fprintf(stderr,
-                     "--water-dive requires --water-shore-fixture, shaded water and --frames\n");
-        return 2;
-    }
-    world_options.coastal_swash = options.coastal_swash;
-    world_options.breaker_variation = options.breaker_variation;
-    world_options.coastal_spray = options.coastal_spray;
-    if ((options.ocean_interactions || options.ocean_contact_actors) &&
-        (!world_options.detailed_water_geometry || !options.water_shore_fixture ||
-         options.no_water_trails || options.no_water_shading || options.headless)) {
-        std::fprintf(stderr,
-                     "Ocean contact demo needs the rendered shore fixture, detailed "
-                     "water and water trails\n");
-        return 1;
-    }
-    world_options.ocean_interactions_fixture = options.ocean_interactions;
-    world_options.ocean_contact_actors = options.ocean_contact_actors;
     world_options.seed = options.seed;
     world_options.region_edge = static_cast<i32>(options.regions);
     world_options.foliage_edge = static_cast<i32>(options.regions);
-    world_options.seconds_per_day = options.seconds;
-    if (options.shore_daylight && options.water_shore_fixture) {
-        world_options.daylight_take_seconds = options.seconds;
-        world_options.seconds_per_day = 86400.0F;
-        world_options.day_start = 0.5F;
-    }
+    set_take_clock(options, world_options);
     world_options.take_fps = static_cast<f32>(options.fps);
     // Presentation, not simulation: a headless run draws nothing that could be shadowed.
     world_options.cloud_shadows = !options.no_cloud_shadows && !options.headless;
@@ -1155,9 +1183,8 @@ int main(int argc, char** argv) {
     watch.begin();
 
     Take take(allocator);
-    std::printf(
-        "\n=== the take: %llu frames, %s ===\n", static_cast<unsigned long long>(frames),
-        world_options.daylight_take_seconds > 0.0F ? "real-time daylight" : "one simulated day");
+    std::printf("\n=== the take: %llu frames, %s ===\n", static_cast<unsigned long long>(frames),
+                take_clock_name(world_options));
     // Flushed so a reader on a pipe sees the take START, not only the whole run at exit:
     // quiet_host_test.py loads the host at exactly this line.
     std::fflush(stdout);

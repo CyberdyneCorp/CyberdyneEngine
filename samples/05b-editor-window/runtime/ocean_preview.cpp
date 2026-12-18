@@ -146,12 +146,17 @@ Status OceanPreview::make_pipeline(Picture picture, rhi::GraphicsPipelineHandle&
     if (!vertex) {
         return make_unexpected(vertex.error());
     }
-    auto fragment =
-        picture == Picture::Sky
-            ? module(device_, fs, "oceanSkyFragment", kOceanSkyFragmentMsl, kOceanSkyFragmentSpirv)
-        : snapshot_pass
-            ? module(device_, fs, "snapshotFragment", kSnapshotFragmentMsl, kSnapshotFragmentSpirv)
-            : module(device_, fs, "mirrorFragment", kMirrorFragmentMsl, kMirrorFragmentSpirv);
+    auto fragment = [&] {
+        if (picture == Picture::Sky) {
+            return module(device_, fs, "oceanSkyFragment", kOceanSkyFragmentMsl,
+                          kOceanSkyFragmentSpirv);
+        }
+        if (snapshot_pass) {
+            return module(device_, fs, "snapshotFragment", kSnapshotFragmentMsl,
+                          kSnapshotFragmentSpirv);
+        }
+        return module(device_, fs, "mirrorFragment", kMirrorFragmentMsl, kMirrorFragmentSpirv);
+    }();
     if (!fragment) {
         device_.destroy_shader_module(*vertex);
         return make_unexpected(fragment.error());
@@ -271,7 +276,7 @@ Status OceanPreview::prepare_mesh(const water::DisplacementModel& model,
         vertices[i] = {ocean_.positions()[i] + offset, ocean_.normals()[i]};
         const f32 breaking =
             ocean_.breaking().empty() ? 0.0F : std::clamp(ocean_.breaking()[i], 0.0F, 1.0F);
-        colours[i] = {0.02F + 0.83F * breaking, 0, 0};
+        colours[i] = {0.02F + (0.83F * breaking), 0, 0};
     }
     std::memcpy(device_.buffer_mapped_pointer(triangles_), ocean_.indices().data(), bytes);
     return ok();
@@ -318,7 +323,7 @@ Status OceanPreview::prepare(const pipeline::FrameUpload& data, const sky::SkyVi
     f32* rows[] = {push_.row0, push_.row1, push_.row2, push_.row3};
     for (usize i = 0; i < 4; ++i) {
         for (usize j = 0; j < 4; ++j) {
-            rows[i][j] = view.world_to_clip.at(i, j) = data.view.relative_to_clip[i * 4 + j];
+            rows[i][j] = view.world_to_clip.at(i, j) = data.view.relative_to_clip[(i * 4) + j];
         }
     }
     auto model = water::build_ocean_model(actor.params, 0x10'0D'5E'ED'C0DEULL);
@@ -361,7 +366,7 @@ void OceanPreview::attach(assembly::FrameSinks& sinks) noexcept {
     sinks.water = {&declare, this};
     // A CloudVolume or other authored sky always takes priority.
     auto& sky = sinks.passes[static_cast<usize>(FramePassKind::Sky)];
-    if (!sky.record) {
+    if (sky.record == nullptr) {
         sky = FramePassCallback{&background, this};
     }
 }

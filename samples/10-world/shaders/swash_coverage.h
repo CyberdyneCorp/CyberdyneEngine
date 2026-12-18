@@ -14,8 +14,8 @@ inline
 #else
     float t = saturate(column * 5.0);
 #endif
-    float film = t * t * (3.0F - 2.0F * t);
-    return film + (1.0F - film) * foam * (t < 0.1F ? t * 10.0F : 1.0F);
+    float film = t * t * (3.0F - (2.0F * t));
+    return film + ((1.0F - film) * foam * (t < 0.1F ? t * 10.0F : 1.0F));
 }
 
 // Thin the last centimetres in gaps between foam clusters. The remap is
@@ -24,8 +24,8 @@ inline
 inline
 #endif
     float shoreFilm(float column, float grain) {
-    float tip = column < 0.2F ? 1.0F - 5.0F * column : 0.0F;
-    return column * (1.0F - 0.85F * tip * tip * (1.0F - grain));
+    float tip = column < 0.2F ? 1.0F - (5.0F * column) : 0.0F;
+    return column * (1.0F - (0.85F * tip * tip * (1.0F - grain)));
 }
 
 // The depth and foam inputs are measured at different resolutions. A crest
@@ -33,7 +33,7 @@ inline
 #ifdef __cplusplus
 inline float shoreRamp(float lo, float hi, float x) {
     const float t = std::clamp((x - lo) / (hi - lo), 0.0F, 1.0F);
-    return t * t * (3.0F - 2.0F * t);
+    return t * t * (3.0F - (2.0F * t));
 }
 inline
 #else
@@ -44,16 +44,56 @@ float shoreRamp(float lo, float hi, float x) {
     float shoreFoam(float depth, float crest, float grain, float coastalTag) {
     // Normalized by the material's foam depth. Vary the width as well as the
     // density so shallow intersections do not become a solid white outline.
-    float front = 0.035F + 0.12F * grain;
+    float front = 0.035F + (0.12F * grain);
     float wet = shoreRamp(0.0F, 0.025F, depth);
-    float edge = 1.0F - shoreRamp(front, front + 0.18F + 0.20F * crest, depth);
-    float lace = shoreRamp(0.28F, 0.76F, grain + 0.15F * crest - 0.40F * depth);
-    float source = 0.48F + 0.52F * crest;
+    float edge = 1.0F - shoreRamp(front, front + 0.18F + (0.20F * crest), depth);
+    float lace = shoreRamp(0.28F, 0.76F, grain + (0.15F * crest) - (0.40F * depth));
+    float source = 0.48F + (0.52F * crest);
     if (coastalTag >= 0.9999F) {
         float breaker = coastalTag > 1.0F ? coastalTag - 1.0F : 0.0F;
-        source = breaker + (1.0F - breaker) * 0.78F * crest;
+        source = breaker + ((1.0F - breaker) * 0.78F * crest);
     }
-    return wet * edge * source * (0.10F + 0.90F * lace);
+    return wet * edge * source * (0.10F + (0.90F * lace));
+}
+
+// SHORE SMOOTHING. The bed the water reads is the terrain's triangle mesh, so a contour of constant
+// column bends at every triangle edge it crosses. The shader averages the bed over the centre and
+// six taps on a hexagon of this radius before the foam and the film read the column.
+#ifdef __cplusplus
+inline constexpr float kShoreSmoothMetres = 1.4F;
+inline constexpr int kShoreTaps = 6;
+inline
+#else
+static const float kShoreSmoothMetres = 1.4;
+static const int kShoreTaps = 6;
+#endif
+    float shoreTapX(int i) {
+    if (i == 0) {
+        return 1.0F;
+    }
+    if (i == 3) {
+        return -1.0F;
+    }
+    return (i == 1 || i == 5) ? 0.5F : -0.5F;
+}
+
+#ifdef __cplusplus
+inline
+#endif
+    float shoreTapZ(int i) {
+    if (i == 0 || i == 3) {
+        return 0.0F;
+    }
+    return i < 3 ? 0.8660254F : -0.8660254F;
+}
+
+// A tap on a wall or pier standing over the water, or across a silhouette (a bed point far from
+// the centre's), is not the shore's bed.
+#ifdef __cplusplus
+inline
+#endif
+    bool shoreTapUsable(float tapHeight, float surfaceHeight, float apartMetres) {
+    return tapHeight <= surfaceHeight + 1.5F && apartMetres <= 4.0F * kShoreSmoothMetres;
 }
 #ifdef __cplusplus
 }  // namespace cy::sample::world

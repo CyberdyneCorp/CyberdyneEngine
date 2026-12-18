@@ -2282,7 +2282,8 @@ void AuthoredFrame::reflect_sections(usize row, Vec3 eye) noexcept {
     for (usize i = 0; i < instance.materials.size(); ++i) {
         const auto slot = instance.materials[i];
         Vec3 colour;
-        const auto offset = slot * kMaterialBlockBytes + material_offsets_[0] * sizeof(f32);
+        const auto offset =
+            (static_cast<usize>(slot) * kMaterialBlockBytes) + (material_offsets_[0] * sizeof(f32));
         std::memcpy(&colour, assembly_.materials().bytes().data() + offset, sizeof(Vec3));
         for (usize channel = 0; channel < 3; ++channel) {
             colour[channel] *= transforms_[row].tint[channel];

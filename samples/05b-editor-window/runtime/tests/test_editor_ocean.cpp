@@ -116,7 +116,7 @@ void compare(AuthoredFrame& frame, Allocator& alloc) {
     std::printf("ocean RGB changed: %zu enabled, %zu optics\n", wet, optical);
     CY_CHECK(wet > clear.size() / 4);
     CY_CHECK(optical > clear.size() / 20);
-    constexpr usize centre = (kHeight / 2) * kWidth + kWidth / 2;
+    constexpr usize centre = ((kHeight / 2) * kWidth) + (kWidth / 2);
     CY_CHECK_EQ(edited[centre], dry[centre]);  // The protruding pillar occludes the water.
     check_reopen(frame, world, types, edited);
     edit(view, 9, 0.0F, -4.0F);

@@ -173,3 +173,17 @@ add_test(NAME smoke.world_budget_csv
          WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
 set_tests_properties(smoke.world_budget_csv PROPERTIES
                      LABELS "smoke" TIMEOUT "${CY_WORLD_QUIET_TIMEOUT}")
+
+# The coastal helpers water.slang shares with the processor (`coastal_swash.h`, `wet_sand.h`,
+# `shaders/swash_coverage.h`): the swash, its foam and film, the wet-sand history and the shore
+# smoothing that keeps the foam's edge from turning at every terrain triangle. No device.
+get_directory_property(world_unit_budget DIRECTORY "${CMAKE_SOURCE_DIR}/tests"
+                       DEFINITION CY_TEST_BUDGET_unit)
+get_directory_property(world_unit_timeout DIRECTORY "${CMAKE_SOURCE_DIR}/tests"
+                       DEFINITION CY_TEST_TIMEOUT_unit)
+set(CY_TEST_BUDGET_unit "${world_unit_budget}")
+set(CY_TEST_TIMEOUT_unit "${world_unit_timeout}")
+cy_add_test(
+    NAME world_coastal_swash
+    KIND unit
+    SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_coastal_swash.cpp")
