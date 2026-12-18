@@ -503,6 +503,11 @@ public enum CollisionPhase: UInt32, Sendable, CaseIterable {
     case exit = 2
 }
 
+/// `CyExportFlags`: what an export description's constraint fields mean.
+public enum ExportFlags: UInt32, Sendable, CaseIterable {
+    case range = 1
+}
+
 /// The error every throwing overlay call raises.
 ///
 /// `swift-scripting`: "the overlay SHALL throw a typed `CyberdyneError` carrying the status and the

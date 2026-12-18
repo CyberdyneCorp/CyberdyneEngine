@@ -43,6 +43,7 @@ from __future__ import annotations
 import argparse
 import contextlib
 import getpass
+import json
 import os
 import pathlib
 import re
@@ -73,7 +74,7 @@ import PackageDescription
 let package = Package(
     name: "{target}",
     platforms: [.macOS(.v14)],
-    products: [.library(name: "{target}", type: .dynamic, targets: ["{target}"])],
+    products: [.library(name: "{target}", type: .{kind}, targets: ["{target}"])],
     dependencies: [.package(path: "{package}")],
     // A path dependency's package IDENTITY is its directory name, not the name in its manifest —
     // `bindings/swift` is identified as "swift". So the identity is substituted in rather than
@@ -317,8 +318,8 @@ def build_generation(work: pathlib.Path, index: int, sources: pathlib.Path,
                      index_store: bool = False) -> pathlib.Path:
     target = f"CyGame_g{index}"
     manifest = work / "Package.swift"
-    manifest.write_text(MANIFEST.format(target=target, package=PACKAGE,
-                                        identity=PACKAGE.name))
+    manifest.write_text(MANIFEST.format(target=target, package=PACKAGE, identity=PACKAGE.name,
+                                        kind="dynamic"))
 
     # A fresh source directory per generation, rather than one directory whose contents change:
     # SwiftPM keys its incremental state on the target name, and a target that never existed before
@@ -356,6 +357,100 @@ def build_generation(work: pathlib.Path, index: int, sources: pathlib.Path,
     return destination
 
 
+def target_info() -> dict:
+    """`swift -print-target-info`: where this toolchain keeps its runtime, read rather than guessed.
+
+    The resource path is the toolchain's own even behind a version manager's proxy `swift`, which is
+    why the link inputs below are found from it and not from the `swift` on PATH.
+    """
+    result = swift(["swift", "-print-target-info"])
+    if result.returncode != 0:
+        raise SystemExit(f"swift -print-target-info failed:\n{result.stdout}{result.stderr}")
+    return json.loads(result.stdout)
+
+
+def autolinked_libraries(archive: pathlib.Path, resource: pathlib.Path) -> list[str]:
+    """The `-l` flags the archive's Swift objects ask for (ELF has no linker-option section, so the
+    compiler records them for `swift-autolink-extract`, which is what `swiftc` itself runs)."""
+    extractor = resource.parent.parent / "bin" / "swift-autolink-extract"
+    result = run_direct([str(extractor), str(archive), "-o", "-"], None)
+    if result.returncode != 0:
+        raise SystemExit(f"swift-autolink-extract failed:\n{result.stdout}{result.stderr}")
+    return sorted({flag for flag in result.stdout.split() if flag.startswith("-l")})
+
+
+def link_flags(archive: pathlib.Path) -> list[str]:
+    """What a C or C++ link needs, besides the archive, to carry a Swift static archive.
+
+    LINUX: `swiftrt.o` is not optional. It registers the image's Swift metadata sections with the
+    runtime; without it the link succeeds and the first protocol-conformance lookup — which is
+    what `@Behaviour` registration does — finds nothing. Then the runtime's library directory and
+    the libraries the objects autolink. DARWIN: the objects carry their libraries as linker options
+    the system linker honours, so only the directories are needed.
+    """
+    info = target_info()
+    paths = info["paths"]
+    resource = pathlib.Path(paths["runtimeResourcePath"])
+    directories = [path for path in paths.get("runtimeLibraryPaths", []) if path]
+    flags = [f"-L{path}" for path in directories]
+    flags += [f"-Wl,-rpath,{path}" for path in directories]
+    if sys.platform == "darwin":
+        return flags
+    triple = info["target"]["unversionedTriple"]
+    architecture = triple.split("-", 1)[0]
+    swiftrt = resource / "linux" / architecture / "swiftrt.o"
+    if not swiftrt.exists():
+        raise SystemExit(f"{swiftrt} is not in this toolchain")
+    return [str(swiftrt), *flags, *autolinked_libraries(archive, resource)]
+
+
+def entry_undefined() -> list[str]:
+    """The module's two C entry points, named as undefined before the archive.
+
+    A linker takes a member out of an archive only for a symbol already wanted when it reaches the
+    archive, and a compiler driver puts link options before the object files that reference the
+    entry. So the response file asks for both symbols itself, and the members that define them —
+    and everything they reach — are linked wherever the file lands on the line.
+    """
+    prefix = "_" if sys.platform == "darwin" else ""
+    return [f"-Wl,-u,{prefix}{symbol}" for symbol in ("cy_module_entry", "cy_module_shutdown")]
+
+
+def build_static_archive(work: pathlib.Path, sources: pathlib.Path, out: pathlib.Path,
+                         configuration: str) -> pathlib.Path:
+    """The SHIPPING shape: one game's behaviours as a static archive, for a game executable to link
+    and bring up with `BehaviourRuntime::load_static(&cy_module_entry)` — no library opened, no
+    reload. Writes `libCyGame.a` and `libCyGame.link`, a response file (`@libCyGame.link` on a
+    compiler-driver link line) holding the archive and every other input `link_flags` names."""
+    target = "CyGame"
+    manifest = work / "Package.swift"
+    manifest.write_text(MANIFEST.format(target=target, package=PACKAGE, identity=PACKAGE.name,
+                                        kind="static"))
+    target_sources = work / "Sources" / target
+    if target_sources.exists():
+        shutil.rmtree(target_sources)
+    target_sources.mkdir(parents=True)
+    for item in sorted(sources.glob("*.swift")):
+        shutil.copy2(item, target_sources / item.name)
+
+    result = swift(["swift", "build", "-c", configuration, "--product", target], cwd=work)
+    if result.returncode != 0:
+        sys.stderr.write(f"the static archive did not build:\n{result.stdout}{result.stderr}")
+        raise SystemExit(2)
+    bin_path = swift(["swift", "build", "-c", configuration, "--show-bin-path"], cwd=work)
+    if bin_path.returncode != 0:
+        raise SystemExit(f"the static archive's binary path was not reported:\n{bin_path.stderr}")
+    built = pathlib.Path(bin_path.stdout.strip().splitlines()[-1]) / f"lib{target}.a"
+    if not built.exists():
+        raise SystemExit(f"{built} was not produced")
+    out.mkdir(parents=True, exist_ok=True)
+    archive = out / f"lib{target}.a"
+    shutil.copy2(built, archive)
+    response = out / f"lib{target}.link"
+    response.write_text("\n".join([*entry_undefined(), str(archive), *link_flags(archive)]) + "\n")
+    return archive
+
+
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description="Build a Swift game module per generation.")
     parser.add_argument("--probe", action="store_true",
@@ -369,6 +464,8 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--generation", action="append", default=[], metavar="N=DIR")
     parser.add_argument("--static-stdlib", action="store_true",
                         help="link the Swift runtime into the module (Linux; shipping builds)")
+    parser.add_argument("--static-archive", type=pathlib.Path, metavar="DIR",
+                        help="build DIR's behaviours as libCyGame.a plus its link response file")
     parser.add_argument("--index-store", action="store_true",
                         help="write SwiftPM's index store in any configuration, for SourceKit-LSP")
     arguments = parser.parse_args(argv)
@@ -383,6 +480,16 @@ def main(argv: list[str]) -> int:
         sys.stdout.write(result.stdout)
         sys.stderr.write(result.stderr)
         return result.returncode
+    if arguments.static_archive is not None:
+        if not arguments.work or not arguments.out:
+            parser.error("--static-archive needs --work and --out")
+        arguments.work.mkdir(parents=True, exist_ok=True)
+        forget_state_of_other_toolchains(arguments.work / ".build",
+                                         arguments.work / TOOLCHAIN_STAMP, toolchain_identity())
+        built = build_static_archive(arguments.work, arguments.static_archive, arguments.out,
+                                     arguments.configuration)
+        print(f"    static archive  {built}")
+        return 0
     if not arguments.work or not arguments.out or not arguments.generation:
         parser.error("--work, --out and at least one --generation are required")
 

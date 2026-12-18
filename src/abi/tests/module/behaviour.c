@@ -341,6 +341,39 @@ static void register_tick_system(CyEngine engine) {
 }
 #    endif
 
+/* --- Exported properties (ABI 1.22) ------------------------------------------------------------
+ *
+ * `health` is exported with a range, in every schema, so the engine's list, read, write and range
+ * refusal are exercised against a module that is not Swift. */
+
+static const CyExportDesc kCounterExports[] = {
+    {(uint32_t)sizeof(CyExportDesc), CY_VAR_I64, CY_EXPORT_RANGE, 0u, 0.0, 200.0, "health"},
+};
+
+static int32_t counter_get_export(CyInstance instance, uint32_t index, CyVar* out_value,
+                                  void* user_data) {
+    const Counter* self = (const Counter*)instance;
+    (void)user_data;
+    if (self == NULL || out_value == NULL || index != 0u) {
+        return CY_RESULT_INVALID_ARGUMENT;
+    }
+    memset(out_value, 0, sizeof(*out_value));
+    out_value->type = CY_VAR_I64;
+    out_value->payload.as_i64 = self->health;
+    return CY_RESULT_OK;
+}
+
+static int32_t counter_set_export(CyInstance instance, uint32_t index, const CyVar* value,
+                                  void* user_data) {
+    Counter* self = (Counter*)instance;
+    (void)user_data;
+    if (self == NULL || value == NULL || index != 0u || value->type != CY_VAR_I64) {
+        return CY_RESULT_INVALID_ARGUMENT;
+    }
+    self->health = value->payload.as_i64;
+    return CY_RESULT_OK;
+}
+
 /* --- Entry points -------------------------------------------------------------------------------
  */
 
@@ -360,6 +393,10 @@ static void module_initialize(CyEngine engine, CyInitLevel level, void* user_dat
     vtable.serialize = &counter_serialize;
     vtable.deserialize = &counter_deserialize;
     vtable.user_data = NULL;
+    vtable.export_count = (uint32_t)(sizeof(kCounterExports) / sizeof(kCounterExports[0]));
+    vtable.exports = kCounterExports;
+    vtable.get_export = &counter_get_export;
+    vtable.set_export = &counter_set_export;
     (void)g_interface->register_behaviour(engine, CY_TEST_MODULE_TYPE_NAME, &vtable);
 #    ifdef CY_TEST_MODULE_SYSTEM_STAGE
     register_tick_system(engine);

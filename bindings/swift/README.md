@@ -183,6 +183,7 @@ CMakeLists.txt              registers the checks as CTest entries; builds no Swi
 | `integration.swift_no_runtime` | no | **task 3.9** — no engine binary links or embeds Swift |
 | `integration.swift_package` | yes | `swift test`: the package's own cases |
 | `integration.swift_reload` | yes | a real Swift module, hot-reloaded by the engine's loader |
+| `integration.swift_static` | yes | the exports fixture as a static archive linked into a C++ executable, brought up with no library opened |
 
 Without a Swift toolchain the last two are **not registered**, and the configure says so. When a
 toolchain is present, both are registered. `integration.swift_package` runs the real `swift test`
@@ -490,6 +491,16 @@ total. They are the same records a Simulation-stage system reads from the collis
 same tick. A class that writes none of them registers no `collision` entry, so its contacts cost no
 call. `CollisionTests` covers the routing over `FakeEngine`.
 
+## Exported properties and the inspector (ABI 1.22)
+
+`Behaviours.register` describes each `@Export` to the engine — name, kind, `range:` — reading the
+kinds and ranges off one prototype instance built on the null entity (so `init` must not reach the
+engine), and installs `get_export` and `set_export`, which read and write one property of one
+instance by index. The engine copies the descriptions, lists them to the editor
+(`script.behaviour.exports`), and applies a `ScriptBehaviour`'s authored overrides through
+`set_export` after converting and range-checking them. `ExportDescriptionTests` covers the Swift side
+over `FakeEngine`; `fixtures/exports/` is the real module the engine-side suites load.
+
 ## What is thinner than `swift-scripting` asks for
 
 Recorded here rather than only in a report, because these are the places a reader will look:
@@ -503,11 +514,11 @@ Recorded here rather than only in a report, because these are the places a reade
   in the current table is; asset loading is the first one that will be.
 * **A trap in game code is still fatal.** A *thrown* error is caught, logged with the behaviour and
   callback that produced it, and disables the instance. A Swift trap has no catch on any platform.
-* **No shipping configuration.** `swift-scripting` asks for two: development (dynamic, hot-reloadable
-  — this one) and shipping (optionally static, whole-module and cross-module optimisation, no dynamic
-  load and no reload). The static path is untried; the `-O` half of it is exercised, because the
-  Swift configuration follows the engine's profile and `--profile release` builds the fixture at
-  `swiftc -O`.
+* **The shipping configuration is static linking, not whole-module optimisation.** A game's
+  behaviours build as a static archive (`tools/cy_swift_module.py --static-archive`) that an
+  executable links and brings up with `BehaviourRuntime::load_static` — no dynamic load, no reload
+  (`integration.swift_static`). Release builds compile at `swiftc -O`; cross-module optimisation is
+  not asked for separately.
 * **The Swift toolchain is pinned in CI, not on a developer's machine.** The justfile's
   `swift_pin_version` (6.0.3) is what every Linux CI job that builds the tree installs, and
   `tools/ci/check_workflows.py` holds the workflow to it. Before the pin, the jobs without a

@@ -1,7 +1,7 @@
 {
   "abi": {
     "major": 1,
-    "minor": 21,
+    "minor": 22,
     "patch": 0
   },
   "functions": [
@@ -1227,10 +1227,20 @@
         "index": 240,
         "name": "net_match_leave",
         "type": "CyResult(*)(CyEngine)"
+      },
+      {
+        "index": 241,
+        "name": "behaviour_export_count",
+        "type": "uint32_t(*)(CyBehaviourType)"
+      },
+      {
+        "index": 242,
+        "name": "behaviour_export",
+        "type": "CyResult(*)(CyBehaviourType, uint32_t, CyExportDesc*)"
       }
     ],
     "name": "CyInterface",
-    "size": 1936
+    "size": 1952
   },
   "types": [
     {
@@ -2066,6 +2076,73 @@
       "size": 64
     },
     {
+      "kind": "enum",
+      "name": "CyExportFlags",
+      "values": [
+        {
+          "name": "CY_EXPORT_RANGE",
+          "value": 1
+        }
+      ]
+    },
+    {
+      "alignment": 8,
+      "kind": "struct",
+      "members": [
+        {
+          "alignment": 4,
+          "name": "struct_size",
+          "offset": 0,
+          "size": 4,
+          "type": "uint32_t"
+        },
+        {
+          "alignment": 4,
+          "name": "type",
+          "offset": 4,
+          "size": 4,
+          "type": "uint32_t"
+        },
+        {
+          "alignment": 4,
+          "name": "flags",
+          "offset": 8,
+          "size": 4,
+          "type": "uint32_t"
+        },
+        {
+          "alignment": 4,
+          "name": "reserved",
+          "offset": 12,
+          "size": 4,
+          "type": "uint32_t"
+        },
+        {
+          "alignment": 8,
+          "name": "range_min",
+          "offset": 16,
+          "size": 8,
+          "type": "double"
+        },
+        {
+          "alignment": 8,
+          "name": "range_max",
+          "offset": 24,
+          "size": 8,
+          "type": "double"
+        },
+        {
+          "alignment": 8,
+          "name": "name",
+          "offset": 32,
+          "size": 8,
+          "type": "const char*"
+        }
+      ],
+      "name": "CyExportDesc",
+      "size": 40
+    },
+    {
       "alignment": 8,
       "kind": "struct",
       "members": [
@@ -2180,10 +2257,45 @@
           "offset": 112,
           "size": 8,
           "type": "void(*)(CyInstance, const CyCollisionEvent*, void*)"
+        },
+        {
+          "alignment": 4,
+          "name": "export_count",
+          "offset": 120,
+          "size": 4,
+          "type": "uint32_t"
+        },
+        {
+          "alignment": 4,
+          "name": "reserved_exports",
+          "offset": 124,
+          "size": 4,
+          "type": "uint32_t"
+        },
+        {
+          "alignment": 8,
+          "name": "exports",
+          "offset": 128,
+          "size": 8,
+          "type": "const CyExportDesc*"
+        },
+        {
+          "alignment": 8,
+          "name": "get_export",
+          "offset": 136,
+          "size": 8,
+          "type": "int32_t(*)(CyInstance, uint32_t, CyVar*, void*)"
+        },
+        {
+          "alignment": 8,
+          "name": "set_export",
+          "offset": 144,
+          "size": 8,
+          "type": "int32_t(*)(CyInstance, uint32_t, const CyVar*, void*)"
         }
       ],
       "name": "CyBehaviourVTable",
-      "size": 120
+      "size": 152
     },
     {
       "alignment": 8,
@@ -10269,10 +10381,24 @@
           "offset": 1928,
           "size": 8,
           "type": "CyResult(*)(CyEngine)"
+        },
+        {
+          "alignment": 8,
+          "name": "behaviour_export_count",
+          "offset": 1936,
+          "size": 8,
+          "type": "uint32_t(*)(CyBehaviourType)"
+        },
+        {
+          "alignment": 8,
+          "name": "behaviour_export",
+          "offset": 1944,
+          "size": 8,
+          "type": "CyResult(*)(CyBehaviourType, uint32_t, CyExportDesc*)"
         }
       ],
       "name": "CyInterface",
-      "size": 1936
+      "size": 1952
     },
     {
       "kind": "enum",

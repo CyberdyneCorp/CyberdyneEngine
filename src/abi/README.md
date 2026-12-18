@@ -552,6 +552,42 @@ No interface entry is added: the record arrives through the vtable. Tests: `unit
 vtable; `test_layout.cpp`: the 1.21 layout), `integration.game_backend_collisions` (a system and two
 behaviours over the real bridge), and `CyberdyneKitTests.CollisionTests`.
 
+## What ABI 1.22 adds, and why
+
+Exported properties and the shipping build (`complete-swift-scripting`). `swift-scripting` asks that
+the editor list a behaviour's `@Export` properties with their types and constraints, that a
+per-instance override save with the scene and load back, and that a shipping build register its
+behaviours at startup with no library loaded.
+
+| Addition | Notes |
+|---|---|
+| `CyExportDesc` (40 bytes) | name, the `CyVarType` the property crosses as, flags, range min and max |
+| `CyExportFlags` | `CY_EXPORT_RANGE`: the range fields are meaningful |
+| `CyBehaviourVTable.export_count`, `exports` | appended after `collision`; the array is COPIED by `register_behaviour`, so a module may build it for the call only, but each `name` must outlive the registration, as the type's own name does. Validated: a name, a known type, `min <= max`, and both entries below when there is any export |
+| `CyBehaviourVTable.get_export`, `set_export` | read or write export `index` of one instance. A string read is owned by the caller (`var_release`) |
+| `behaviour_export_count`, `behaviour_export` | the interface entries an embedding editor reads the descriptions through; `behaviour_export` copies by the caller's `struct_size` prefix |
+
+`BehaviourRuntime::exports`, `get_export` and `set_export` address an export BY NAME through the
+generation that created the instance. `set_export` converts first — any integer width to the
+declared integer, f32 and f64 to each other, nothing else — and checks the declared range BEFORE the
+module is called, so an out-of-range override is refused by the engine whatever the module does.
+The hosted editor applies a `ScriptBehaviour`'s authored overrides this way at Play
+(`samples/05b-editor-window/runtime/script_runtime.cpp`), replacing a hand-built state blob that had
+no range check.
+
+`BehaviourRuntime::load_static(manifest, entry, shutdown)` is the shipping configuration: the
+module is linked into the executable and brought up from its entry function with no library
+opened; `reload` refuses it (`PermissionDenied`). `cy_swift_module.py --static-archive` builds a
+Swift game as `libCyGame.a` plus `libCyGame.link`, the response file that carries the rest of the
+link (the entry symbols as undefined, `swiftrt.o` on Linux, the runtime directories and the
+libraries the objects autolink).
+
+Tests: `unit.abi` (layout, table order), `unit.abi_static` (a C module linked statically: listing,
+conversion, range refusal, the copy at registration, the pre-1.22 vtable), `integration.swift_static`
+(the Swift fixture as a static archive in a C++ executable), `integration.editor_window_behaviour_exports`
+(the inspector's listing and an override through a world save and load into Play), and
+`CyberdyneKitTests.ExportDescriptionTests`.
+
 ## Reload while the runtime is live
 
 `include/cy/abi/live_reload.h`, M5's task 1.1. `module.h` has the reload *sequence* and M4 proved

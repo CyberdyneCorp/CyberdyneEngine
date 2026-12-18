@@ -121,10 +121,12 @@ ModuleImage::ModuleImage(ModuleImage&& other) noexcept
     : handle_(other.handle_),
       entry_(other.entry_),
       shutdown_(other.shutdown_),
-      generation_(other.generation_) {
+      generation_(other.generation_),
+      linked_(other.linked_) {
     other.handle_ = nullptr;
     other.entry_ = nullptr;
     other.shutdown_ = nullptr;
+    other.linked_ = false;
 }
 
 ModuleImage& ModuleImage::operator=(ModuleImage&& other) noexcept {
@@ -133,11 +135,21 @@ ModuleImage& ModuleImage::operator=(ModuleImage&& other) noexcept {
         entry_ = other.entry_;
         shutdown_ = other.shutdown_;
         generation_ = other.generation_;
+        linked_ = other.linked_;
         other.handle_ = nullptr;
         other.entry_ = nullptr;
         other.shutdown_ = nullptr;
+        other.linked_ = false;
     }
     return *this;
+}
+
+ModuleImage ModuleImage::linked(CyModuleEntryFn entry, CyModuleShutdownFn shutdown) noexcept {
+    ModuleImage image;
+    image.entry_ = entry;
+    image.shutdown_ = shutdown;
+    image.linked_ = true;
+    return image;
 }
 
 Expected<ModuleImage, Error> ModuleImage::open(const char* path,
@@ -272,6 +284,33 @@ Expected<ReloadReport, Error> BehaviourRuntime::load(const ModuleManifest& manif
         return make_unexpected(up.error());
     }
 
+    manifest_ = &manifest;
+    ReloadReport report;
+    report.generation = host_.generation;
+    return report;
+}
+
+Expected<ReloadReport, Error> BehaviourRuntime::load_static(const ModuleManifest& manifest,
+                                                            CyModuleEntryFn entry,
+                                                            CyModuleShutdownFn shutdown) noexcept {
+    if (!images_.empty()) {
+        return fail(ErrorCode::AlreadyExists, "this runtime already has a module loaded");
+    }
+    if (entry == nullptr) {
+        return fail(ErrorCode::InvalidArgument, "a linked module names its entry function");
+    }
+    if (manifest.min_abi_major != CY_ABI_MAJOR || manifest.min_abi_minor > CY_ABI_MINOR) {
+        return fail(ErrorCode::Unsupported,
+                    "the manifest requires an ABI version this engine does not export");
+    }
+    if (Status reserved = images_.reserve(images_.size() + 1); !reserved) {
+        return make_unexpected(reserved.error());
+    }
+    (void)images_.push_back(ModuleImage::linked(entry, shutdown));
+    if (Status up = bring_up(images_.back()); !up) {
+        images_.pop_back();
+        return make_unexpected(up.error());
+    }
     manifest_ = &manifest;
     ReloadReport report;
     report.generation = host_.generation;
@@ -476,12 +515,23 @@ ReloadFailure BehaviourRuntime::restore(const Array<SavedInstance>& saved, const
     return ReloadFailure::None;
 }
 
-Expected<ReloadReport, Error> BehaviourRuntime::reload(const char* library_path) noexcept {
+Status BehaviourRuntime::reloadable() const noexcept {
     if (images_.empty() || manifest_ == nullptr) {
         return fail(ErrorCode::Unavailable, "nothing is loaded to reload");
     }
     if (!manifest_->hot_reload) {
         return fail(ErrorCode::PermissionDenied, "this module is not declared hot-reloadable");
+    }
+    if (images_.front().is_linked()) {
+        return fail(ErrorCode::PermissionDenied,
+                    "a module linked into the executable has no image to reload");
+    }
+    return ok();
+}
+
+Expected<ReloadReport, Error> BehaviourRuntime::reload(const char* library_path) noexcept {
+    if (Status allowed = reloadable(); !allowed) {
+        return make_unexpected(allowed.error());
     }
 
     ReloadReport report;

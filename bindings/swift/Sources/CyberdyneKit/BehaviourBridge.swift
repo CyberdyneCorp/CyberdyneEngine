@@ -46,15 +46,18 @@ final class BehaviourRegistration {
     /// True when the class declares `@Node` properties, which are resolved at `ready`.
     let resolvesNodes: Bool
     let make: (Entity) -> any BehaviourClass
+    /// ABI 1.22: the exported property names, in the order the engine indexes them.
+    let exportNames: [String]
 
     init(
         name: String, schema: UInt32, callbacks: CallbackSet, resolvesNodes: Bool = false,
-        make: @escaping (Entity) -> any BehaviourClass
+        exportNames: [String] = [], make: @escaping (Entity) -> any BehaviourClass
     ) {
         self.name = name
         self.schema = schema
         self.callbacks = callbacks
         self.resolvesNodes = resolvesNodes
+        self.exportNames = exportNames
         self.make = make
     }
 
@@ -84,17 +87,24 @@ public enum Behaviours {
         guard let interface = Runtime.interface, let engine = Runtime.engineHandle else {
             throw CyberdyneError.invalidHandle
         }
+        let descriptions = exportDescriptions(of: type)
         let record = BehaviourRegistration(
             name: type.behaviourName, schema: type.behaviourSchema,
             callbacks: type.behaviourCallbacks, resolvesNodes: !type.nodePaths.isEmpty,
-            make: { type.init(entity: $0) })
+            exportNames: descriptions.map(\.name), make: { type.init(entity: $0) })
         var vtable = makeVTable(record)
         // The name is RETAINED, not borrowed: the host keeps the pointer. See CStrings.swift for
-        // what the obvious `withCString` version did instead.
-        let handle = interface.registerBehaviour(
-            engine: engine,
-            name: RetainedCString.make(type.behaviourName),
-            vtable: &vtable)
+        // what the obvious `withCString` version did instead. The export descriptions are copied by
+        // the engine during the call, so they are lent for its duration only; their names are
+        // retained like the type's.
+        let handle = descriptions.map(\.desc).withUnsafeBufferPointer { buffer in
+            vtable.export_count = UInt32(buffer.count)
+            vtable.exports = buffer.isEmpty ? nil : buffer.baseAddress
+            return interface.registerBehaviour(
+                engine: engine,
+                name: RetainedCString.make(type.behaviourName),
+                vtable: &vtable)
+        }
         guard let handle else {
             throw CyberdyneError.fromLastError(.internal)
         }
@@ -106,6 +116,36 @@ public enum Behaviours {
     /// copy of the vtables at the same point.
     static func forgetRegistrations() {
         registered.removeAll()
+    }
+}
+
+// --- Exported properties (ABI 1.22) ----------------------------------------------------------------
+
+/// What the engine is told about each `@Export` of a class: its name, the `CyVarType` it crosses as
+/// and its range.
+///
+/// READ OFF A PROTOTYPE. The kind of a property and its `range:` live in the wrapper instance, not in
+/// the type, so the registrar constructs one instance on the null entity and reads them. That runs
+/// the class's stored-property initialisers and `init(entity:)` and nothing else — no `onCreate`,
+/// no engine call — so a behaviour's `init` must not reach the engine, which it never could: the
+/// entity it is handed is not yet attached to anything. The prototype is dropped at once.
+private func exportDescriptions(
+    of type: any BehaviourClass.Type
+) -> [(name: String, desc: CyExportDesc)] {
+    guard !type.exportedNames.isEmpty else { return [] }
+    let prototype = type.init(entity: Entity(bits: CY_ENTITY_NULL))
+    return type.exportedNames.compactMap { name in
+        guard let storage = prototype.exportedStorage(named: name) else { return nil }
+        var desc = CyExportDesc()
+        desc.struct_size = UInt32(MemoryLayout<CyExportDesc>.size)
+        desc.type = storage.exportedValue.type.rawValue
+        if case .range(let range) = storage.exportedConstraint {
+            desc.flags = ExportFlags.range.rawValue
+            desc.range_min = range.lowerBound
+            desc.range_max = range.upperBound
+        }
+        desc.name = RetainedCString.make(name)
+        return (name, desc)
     }
 }
 
@@ -140,6 +180,12 @@ private func makeVTable(_ record: BehaviourRegistration) -> CyBehaviourVTable {
     // ABI 1.21: registered only for a class that wrote a collision callback, so a contact of an
     // entity whose behaviours take none costs no call.
     vtable.collision = callbacks.isDisjoint(with: .collisions) ? nil : behaviourCollision
+    // ABI 1.22: the descriptions themselves are attached by `register`; the two entries exist for a
+    // class with any export.
+    if !record.exportNames.isEmpty {
+        vtable.get_export = behaviourGetExport
+        vtable.set_export = behaviourSetExport
+    }
     // Retained for the life of the image. See the header comment; there is no later safe release.
     vtable.user_data = RetainedObjects.opaque(record)
     return vtable
@@ -315,6 +361,40 @@ private let behaviourCollision:
 
 /// `serialize(self, NULL, 0, ud)` returns the byte count required and writes nothing; that is how
 /// the host sizes the blob, and it is why this builds the blob before it looks at `capacity`.
+/// The storage behind export `index` of an instance, or nil for an index the class does not have.
+private func exportedStorage(
+    _ raw: CyInstance?, _ index: UInt32, _ userData: UnsafeMutableRawPointer?
+) -> (any ExportedStorage)? {
+    guard let record = registration(userData), let object = instance(raw),
+        Int(index) < record.exportNames.count
+    else { return nil }
+    return object.exportedStorage(named: record.exportNames[Int(index)])
+}
+
+/// `get_export`, ABI 1.22: the property's current value. A string is built by the engine's
+/// `var_make_string`, and the caller releases it.
+private let behaviourGetExport:
+    @convention(c) (CyInstance?, UInt32, UnsafeMutablePointer<CyVar>?, UnsafeMutableRawPointer?)
+        -> Int32 = { raw, index, out, userData in
+            guard let out, let storage = exportedStorage(raw, index, userData),
+                let made = storage.exportedValue.makeCyVar()
+            else { return CY_RESULT_INVALID_ARGUMENT.rawValue32 }
+            out.pointee = made
+            return CY_RESULT_OK.rawValue32
+        }
+
+/// `set_export`, ABI 1.22: an authored override. The engine has already converted the value to the
+/// declared type and checked its range; a value of another kind is still refused here rather than
+/// reinterpreted.
+private let behaviourSetExport:
+    @convention(c) (CyInstance?, UInt32, UnsafePointer<CyVar>?, UnsafeMutableRawPointer?)
+        -> Int32 = { raw, index, value, userData in
+            guard let value, let storage = exportedStorage(raw, index, userData),
+                let read = Value(reading: value.pointee), storage.assign(read)
+            else { return CY_RESULT_INVALID_ARGUMENT.rawValue32 }
+            return CY_RESULT_OK.rawValue32
+        }
+
 private let behaviourSerialize:
     @convention(c) (CyInstance?, UnsafeMutablePointer<UInt8>?, UInt32, UnsafeMutableRawPointer?)
         -> UInt32 = { raw, buffer, capacity, userData in

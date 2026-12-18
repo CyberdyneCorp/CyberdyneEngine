@@ -37,6 +37,7 @@ pub mod audio_requests;
 pub mod audio_status;
 pub mod authoring;
 pub mod backend;
+pub mod behaviour_exports;
 pub mod bodies;
 pub mod builtin;
 pub mod components;

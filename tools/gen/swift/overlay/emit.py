@@ -121,6 +121,7 @@ ENUM_SPECS = {
     "CyNetSlotKind": ("NetSlotKind", "CY_NET_SLOT_", "UInt32"),
     # ADDED AT ABI 1.21 with behaviours' collision callbacks.
     "CyCollisionPhase": ("CollisionPhase", "CY_COLLISION_", "UInt32"),
+    "CyExportFlags": ("ExportFlags", "CY_EXPORT_", "UInt32"),
 }
 
 
@@ -267,6 +268,7 @@ def enums(description: dict) -> str:
         ("CyNetSlotKind", "/// `CyNetSlotKind`: what an online match's slot holds."),
         # ABI 1.21.
         ("CyCollisionPhase", "/// `CyCollisionPhase`: where a contact is in its life."),
+        ("CyExportFlags", "/// `CyExportFlags`: what an export description's constraint fields mean."),
     ))
     return f"""{BANNER}
 {status}

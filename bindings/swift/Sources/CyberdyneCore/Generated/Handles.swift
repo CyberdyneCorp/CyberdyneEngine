@@ -32,6 +32,16 @@ public struct BehaviourType: @unchecked Sendable {
     public func generation() -> UInt32 {
         interface.behaviourGeneration(type: raw)
     }
+
+    @inlinable
+    public func exportCount() -> UInt32 {
+        interface.behaviourExportCount(type: raw)
+    }
+
+    @inlinable
+    public func export(index: UInt32, into: UnsafeMutablePointer<CyExportDesc>?) throws {
+        try interface.behaviourExport(type: raw, index: index, into: into)
+    }
 }
 
 public struct Engine: @unchecked Sendable {

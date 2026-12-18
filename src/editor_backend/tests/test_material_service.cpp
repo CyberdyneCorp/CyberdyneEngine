@@ -952,11 +952,11 @@ CY_TEST_CASE("editor_backend: capabilities are discoverable and schema mismatche
     // Ten material, preview and terrain operations, the eight VFX ones, the eight `script.*`
     // (four for authoring and Play, four for the Play debugger and hot reload), and the seven
     // `animation.*` (the vocabulary, the compiler, the preview's set, get and stop, the character
-    // and the bake).
+    // and the bake), and `script.behaviour.exports` (ABI 1.22).
 #if defined(CY_EDITOR_HAS_VFX)
-    CY_CHECK_EQ(read_u32(event.payload + 4), 33U);
+    CY_CHECK_EQ(read_u32(event.payload + 4), 34U);
 #else
-    CY_CHECK_EQ(read_u32(event.payload + 4), 25U);
+    CY_CHECK_EQ(read_u32(event.payload + 4), 26U);
 #endif
 
     const CyServiceRequest too_new{sizeof(CyServiceRequest), 2, 2, "capabilities.get", nullptr, 0};

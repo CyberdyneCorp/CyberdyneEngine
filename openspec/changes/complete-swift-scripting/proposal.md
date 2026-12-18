@@ -33,12 +33,16 @@ carry.
 - **C++ runtime.** `BehaviourRuntime::exports`, `get_export` and `set_export` by name, refusing a
   value of the wrong type or outside its range. The editor runtime applies an authored override
   through `set_export` instead of forging a blob.
-- **Editor backend.** A `behaviour.*` editor service lists a named behaviour's exports and the
-  overrides a world holds for an entity; the Rust editor reads it, and `script.set-export` writes an
-  override as a field of the entity's `ScriptBehaviour`, which the world file saves and loads.
+- **Editor backend.** `script.behaviour.exports` lists a named behaviour's exports with their kinds
+  and ranges, from the hosted runtime's loaded module (or, outside Play, the project's latest
+  build). In the Rust editor, `script.set-export` and `script.clear-export` write and remove an
+  override as a field of one entity's `ScriptBehaviour`, refusing a value outside the reported
+  range; the world file saves and loads it. The inspector gains an Add Component control over
+  `scene.add-component`.
 - **A static shipping build.** `BehaviourRuntime::load_static` brings a module up from its entry
   function, with no library opened, and refuses `reload`. The driver builds a game package as a
-  static archive (`--static-archive`); a C++ test links one and runs its behaviours.
+  static archive plus a link response file (`--static-archive`); a C++ test links one and runs its
+  behaviours.
 - Coverage: "Behaviour programming model" and "Build and packaging" answered; "Generated overlay"
   joins the existing deferral for its `async` half only, which is what the "Concurrency rules"
   re-entry adds (no ABI entry is asynchronous yet).
