@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Build a Swift game module, one shared library per hot-reload generation. Task 3.7.
 
-    cy_swift_module.py --probe
+    cy_swift_module.py --probe           # can this host build Swift game modules?
+    cy_swift_module.py --probe-package   # can it run `swift test` over bindings/swift?
     cy_swift_module.py --work DIR --generation 0=<sources> --generation 1=<sources> --out DIR
     cy_swift_module.py --test            # `swift test` over bindings/swift
 
@@ -44,6 +45,7 @@ import contextlib
 import getpass
 import os
 import pathlib
+import re
 import shutil
 import signal
 import subprocess
@@ -160,12 +162,25 @@ def run_swift(command: str, cwd: pathlib.Path | None) -> subprocess.CompletedPro
     return result
 
 
+def run_direct(arguments: list[str], cwd: pathlib.Path | None) -> subprocess.CompletedProcess:
+    """Run a Swift command as itself, on Windows, where there is no login shell to source.
+
+    `bash` on a Windows runner can be WSL's `bash.exe` from System32 ahead of Git Bash, which runs the
+    command in another operating system altogether; and the Windows toolchain's installer puts
+    `swift` on the PATH every process inherits, so there is nothing for a shell to add.
+    """
+    return subprocess.run(arguments, cwd=cwd, check=False, text=True, capture_output=True)
+
+
 def swift(arguments: list[str], cwd: pathlib.Path | None = None) -> subprocess.CompletedProcess:
     """Run a Swift command through a login-shell environment that has the toolchain on PATH."""
     if arguments[:2] in (["swift", "build"], ["swift", "test"]):
         arguments = [*arguments[:2], *BUILD_SYSTEM, *arguments[2:]]
     if os.environ.get("CY_SWIFT_DISABLE_SANDBOX") == "1" and arguments[:2] == ["swift", "build"]:
         arguments = [*arguments[:2], "--disable-sandbox", *arguments[2:]]
+    if sys.platform == "win32":
+        with swiftpm_lock():
+            return run_direct(arguments, cwd)
     command = ". " + SWIFTLY_ENV + " 2>/dev/null; " + " ".join(f"'{item}'" for item in arguments)
     with swiftpm_lock():
         return run_swift(command, cwd)
@@ -203,7 +218,56 @@ def forget_state_of_other_toolchains(scratch: pathlib.Path, stamp: pathlib.Path,
     stamp.write_text(identity + "\n", encoding="utf-8")
 
 
-def probe() -> int:
+# THE PINNED TOOLCHAIN, CHECKED WHERE EVERY SWIFT BUILD STARTS.
+#
+# `swift-scripting`: "Supported Swift toolchain versions SHALL be pinned per engine release and
+# verified in CI on every supported platform", and "Toolchain drift is caught". The workflows hold
+# every install step to the justfile's `swift_pin_version` (tools/ci/check_workflows.py), but an
+# install step is not the only way a job gets a Swift: the linux-arm64 image ships its own, and
+# until this check that leg built every game module with Swift 6.4.3 while the pin said 6.0.3, on
+# green runs. So the probe — which every CMakeLists that builds Swift calls at configure time —
+# compares the toolchain it found with the pin. With CY_SWIFT_PIN_ENFORCE=1, which the CI workflow
+# sets for every job, a different version is exit code 3 and bindings/swift/CMakeLists.txt makes it
+# a configure error; on a developer machine it is a warning, as `just env-doctor` reports it.
+PIN_MISMATCH = 3
+JUSTFILE = REPOSITORY / "justfile"
+SWIFT_PIN = re.compile(r"^swift_pin_version\s*:=\s*'(?P<version>[^']+)'", re.MULTILINE)
+SWIFT_VERSION = re.compile(r"\bSwift version (?P<version>\d+\.\d+(?:\.\d+)?)")
+
+
+def pinned_version(justfile: pathlib.Path = JUSTFILE) -> str | None:
+    """The Swift version the justfile pins, or None when it names none."""
+    if not justfile.exists():
+        return None
+    match = SWIFT_PIN.search(justfile.read_text(encoding="utf-8"))
+    return match.group("version") if match else None
+
+
+def reported_version(banner: str) -> str | None:
+    """The X.Y.Z in a `swift --version` banner, from swift.org, Apple and Windows builds alike.
+
+    A two-part version (`Swift version 6.1`) is the .0 release, so it is compared as X.Y.0.
+    """
+    match = SWIFT_VERSION.search(banner)
+    if match is None:
+        return None
+    version = match.group("version")
+    return version if version.count(".") == 2 else version + ".0"
+
+
+def pin_problem(banner: str, pin: str | None) -> str | None:
+    """Why the toolchain that printed `banner` is not the pinned one, or None when it is."""
+    if pin is None:
+        return "the justfile declares no swift_pin_version"
+    version = reported_version(banner)
+    if version == pin:
+        return None
+    return (f"the Swift toolchain is {version or 'of an unrecognised version'} ({banner}), but the "
+            f"justfile pins {pin} (swift_pin_version). Install {pin}: `just env-doctor` prints "
+            f"the command for this platform")
+
+
+def probe(package_only: bool = False) -> int:
     # A cross-compiling toolchain file sets this: SwiftPM here builds for the HOST, and a host-arch
     # game module beside target-arch engine binaries is a partial artefact, not a cross build.
     unavailable = os.environ.get("CY_SWIFT_UNAVAILABLE", "")
@@ -211,11 +275,28 @@ def probe() -> int:
         sys.stderr.write(f"no Swift toolchain for this target: {unavailable}\n")
         return 1
     result = swift(["swift", "--version"])
-    if result.returncode != 0:
+    if result.returncode != 0 or not result.stdout.strip():
         sys.stderr.write("no Swift toolchain: `swift --version` failed.\n")
         sys.stderr.write(result.stderr)
         return 1
-    sys.stdout.write(result.stdout.strip().splitlines()[0] + "\n")
+    banner = result.stdout.strip().splitlines()[0]
+    problem = pin_problem(banner, pinned_version())
+    if problem and os.environ.get("CY_SWIFT_PIN_ENFORCE") == "1":
+        sys.stderr.write(f"toolchain drift: {problem}\n")
+        return PIN_MISMATCH
+    if problem:
+        sys.stderr.write(f"warning: {problem}\n")
+    # GAME MODULES ARE NOT BUILT ON WINDOWS. The package's own tests run there (`--probe-package`),
+    # which is what holds the generated overlay's layouts and the toolchain pin on that platform;
+    # a game module is a shared library this driver names `lib<target>.so` and the samples load by
+    # that name, and a Windows module build — a DLL, its import library and the loader's search
+    # path — is a port nobody has made. Declining here keeps every sample and fixture off the leg
+    # rather than registering suites that cannot pass.
+    if sys.platform == "win32" and not package_only:
+        sys.stderr.write("Swift game modules are not built on Windows; only the package's own "
+                         "tests run there (cy_swift_module.py --probe-package)\n")
+        return 1
+    sys.stdout.write(banner + "\n")
     return 0
 
 
@@ -277,7 +358,10 @@ def build_generation(work: pathlib.Path, index: int, sources: pathlib.Path,
 
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description="Build a Swift game module per generation.")
-    parser.add_argument("--probe", action="store_true", help="report the toolchain and exit")
+    parser.add_argument("--probe", action="store_true",
+                        help="report the toolchain if this host builds Swift game modules")
+    parser.add_argument("--probe-package", action="store_true",
+                        help="report the toolchain if this host can run the package's tests")
     parser.add_argument("--test", action="store_true", help="run `swift test` over the package")
     parser.add_argument("--work", type=pathlib.Path)
     parser.add_argument("--out", type=pathlib.Path)
@@ -289,8 +373,8 @@ def main(argv: list[str]) -> int:
                         help="write SwiftPM's index store in any configuration, for SourceKit-LSP")
     arguments = parser.parse_args(argv)
 
-    if arguments.probe:
-        return probe()
+    if arguments.probe or arguments.probe_package:
+        return probe(package_only=arguments.probe_package)
     if arguments.test:
         forget_state_of_other_toolchains(SCRATCH, SCRATCH.parent / f"swift-package{TOOLCHAIN_STAMP}",
                                          toolchain_identity())

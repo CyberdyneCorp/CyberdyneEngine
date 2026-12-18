@@ -156,9 +156,14 @@ put the environment line in `~/.bashrc`, not only `~/.profile`: every Swift invo
 goes through `bash -lc '. ~/.local/share/swiftly/env.sh; …'`, but a terminal or a tool that does not
 will not find `swift`. `just env-doctor` diagnoses the case. Every measurement in
 `bindings/swift/README.md` is Linux with Swift 6.3.3. Continuous integration installs the version in
-the justfile's `swift_pin_version` (6.0.3, which is also what Xcode 16.2 ships) in every Linux job
-that builds the tree, and `tools/ci/check_workflows.py` fails a workflow that installs another or
-none; a developer's own toolchain is not checked against it.
+the justfile's `swift_pin_version` (6.0.3, which is also what Xcode 16.2 ships) on every leg that
+builds Swift: setup-swift on Linux x86-64, swift.org's signed tarball through `just ci-swift-install`
+on Linux arm64, Xcode 16.2 on macOS and compnerd/gha-setup-swift on Windows.
+`tools/ci/check_workflows.py` fails a workflow that installs another version or none. The pin is
+also checked where every Swift build starts: `cy_swift_module.py --probe` compares the toolchain it
+finds with the pin, and with `CY_SWIFT_PIN_ENFORCE=1` — which the workflow sets for every job — a
+different version is a configure error. On a developer's machine, without that variable, it is a
+configure warning.
 
 Without a Swift toolchain the engine still configures and builds: `integration.swift_package`,
 `integration.swift_reload`, `samples/04-character` and `samples/13-rts-api` are not built or
@@ -1804,8 +1809,10 @@ specs; listed here so a game does not plan around them:
 * **Split-screen cameras** (`camera_active` is the primary view only), and **cooked
   `EntityTemplate` prefabs** through `spawn_*`.
 * **A shipping configuration.** Static linking and no dynamic load are specified and untried.
-* **A pinned Swift toolchain**, and verified macOS and Windows loaders: every measurement is Linux,
-  and the editor's `ScriptRuntime` looks only for `libCyGame_g<N>.so`.
+* **Windows game modules.** The pinned toolchain (`swift_pin_version` in the justfile) is installed
+  and enforced on every CI leg that builds Swift — Linux x86-64 and arm64, macOS and Windows — and the
+  package's `swift test` runs on all four, but a game module is built on Linux and macOS only; the
+  editor's `ScriptRuntime` looks only for `libCyGame_g<N>.so`.
 
 ---
 

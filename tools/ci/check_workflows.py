@@ -594,7 +594,15 @@ def openspec_drift(root: pathlib.Path, workflows: list[pathlib.Path]) -> list[st
 # job that builds the tree must have one. linux-arm64 is outside the rule because the action cannot
 # install there; the build driver's `--build-system native` is what protects it.
 SETUP_SWIFT = "swift-actions/setup-swift"
-SWIFT_VERSION_KEY = re.compile(r"^\s*swift-version:\s*['\"]?(?P<version>[^'\"\s]+)")
+# compnerd/gha-setup-swift, the Windows install, names the same version twice in swift.org's own
+# spellings: `swift-version: swift-6.0.3-release` and `swift-build: 6.0.3-RELEASE`. Both are held.
+SWIFT_VERSION_KEY = re.compile(
+    r"^\s*swift-(?:version|build):\s*['\"]?(?:swift-)?(?P<version>[^'\"\s]+?)(?:-release|-RELEASE)?['\"]?\s*$")
+# A leg whose image ships its own Swift and that setup-swift does not serve: the pinned toolchain
+# comes from swift.org through `just ci-swift-install`, and a job there that builds the tree without
+# it builds with the image's (6.4.3 on linux-arm64, run 50234944920).
+ARM_LINUX_RUNNER = re.compile(r"ubuntu-24\.04-arm")
+SWIFT_INSTALL_RECIPE = "just ci-swift-install"
 SWIFT_PIN_IN_JUSTFILE = re.compile(r"^swift_pin_version\s*:=\s*'(?P<version>[^']+)'", re.MULTILINE)
 X86_LINUX_RUNNER = re.compile(r"ubuntu-24\.04(?!-arm)")
 # A recipe that configures and builds the engine tree, and so builds the Swift game modules when a
@@ -656,6 +664,11 @@ def swift_drift(root: pathlib.Path, workflows: list[pathlib.Path]) -> list[str]:
                 problems.append(f"{path.name}:{line} job '{job}' builds the tree on x86_64 Linux "
                                 f"without installing the pinned Swift ({SETUP_SWIFT} with "
                                 f"swift-version '{pin}'), so it builds with the image's own")
+            if (ARM_LINUX_RUNNER.search(text) and BUILDS_THE_TREE.search(text)
+                    and SWIFT_INSTALL_RECIPE not in text):
+                problems.append(f"{path.name}:{line} job '{job}' builds the tree on arm64 Linux "
+                                f"without `{SWIFT_INSTALL_RECIPE}`, so it builds with the image's "
+                                f"own Swift rather than {pin}")
     return problems
 
 
@@ -1227,6 +1240,36 @@ def selftest(root: pathlib.Path) -> int:
             else:
                 failed += 1
                 print(f"fail Swift pin case {expected or 'accepted'!r}, got "
+                      f"{found or ['nothing']}", file=sys.stderr)
+
+        # The other two installs: an arm64 Linux job that builds the tree with the image's Swift,
+        # and compnerd/gha-setup-swift naming another version in either of its spellings.
+        windows = ("      - uses: compnerd/gha-setup-swift@v0.5.1\n        with:\n"
+                   "          swift-version: swift-{version}-release\n"
+                   "          swift-build: {build}-RELEASE\n")
+        other_cases = (
+            ("ubuntu-24.04-arm", "", "without `just ci-swift-install`", True),
+            ("ubuntu-24.04-arm", "      - run: just ci-swift-install\n", "", False),
+            ("windows-2022", windows.format(version="6.4.3", build=swift_pin),
+             "installs Swift 6.4.3", True),
+            ("windows-2022", windows.format(version=swift_pin, build="6.4.3"),
+             "installs Swift 6.4.3", True),
+            ("windows-2022", windows.format(version=swift_pin, build=swift_pin), "", False),
+        )
+        for runner, steps, expected, rejected in other_cases:
+            scratch.write_text(
+                f"jobs:\n  case:\n    runs-on: {runner}\n    steps:\n"
+                f"{steps}      - run: just test-unit -R ecs\n",
+                encoding="utf-8",
+            )
+            found = swift_drift(root, [scratch])
+            if rejected and any(expected in problem for problem in found):
+                print(f"ok   rejected: {expected}")
+            elif not rejected and not found:
+                print(f"ok   accepted: a {runner} job that installs the pinned Swift")
+            else:
+                failed += 1
+                print(f"fail Swift pin case {runner} {expected or 'accepted'!r}, got "
                       f"{found or ['nothing']}", file=sys.stderr)
 
         scratch.write_text(

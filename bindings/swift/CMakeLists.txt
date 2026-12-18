@@ -70,13 +70,27 @@ set_tests_properties(integration.swift_no_runtime PROPERTIES LABELS "integration
 
 # --- Everything past here needs the Swift toolchain -------------------------------------------------
 
-execute_process(COMMAND "${Python3_EXECUTABLE}" "${CY_SWIFT_DRIVER}" --probe
-                RESULT_VARIABLE swift_probe_result
-                OUTPUT_VARIABLE swift_probe_output
-                ERROR_VARIABLE swift_probe_error
-                OUTPUT_STRIP_TRAILING_WHITESPACE)
+# `--probe-package` answers whether `swift test` can run here; `--probe`, further down, whether game
+# modules can be built. They differ on Windows, where the package's tests run and no game module is
+# built (cy_swift_module.py says why). Both compare the toolchain with the justfile's pin, and exit
+# code 3 is a toolchain other than the pinned one while CY_SWIFT_PIN_ENFORCE=1 — which the CI
+# workflow sets for every job, so a leg that builds Swift with any other version fails here, at
+# configure, rather than building with it on a green run.
+function(cy_swift_probe mode out_result out_output)
+    execute_process(COMMAND "${Python3_EXECUTABLE}" "${CY_SWIFT_DRIVER}" ${mode}
+                    RESULT_VARIABLE result
+                    OUTPUT_VARIABLE output
+                    ERROR_VARIABLE error
+                    OUTPUT_STRIP_TRAILING_WHITESPACE)
+    if(result EQUAL 3)
+        message(FATAL_ERROR "Swift bindings: ${error}")
+    endif()
+    set(${out_result} "${result}" PARENT_SCOPE)
+    set(${out_output} "${output}" PARENT_SCOPE)
+endfunction()
 
-if(NOT swift_probe_result EQUAL 0)
+cy_swift_probe(--probe-package swift_package_probe_result swift_package_probe_output)
+if(NOT swift_package_probe_result EQUAL 0)
     message(STATUS
         "Swift bindings: no Swift toolchain, so integration.swift_package and "
         "integration.swift_reload are not registered.\n"
@@ -85,7 +99,7 @@ if(NOT swift_probe_result EQUAL 0)
     return()
 endif()
 
-message(STATUS "Swift bindings: ${swift_probe_output}")
+message(STATUS "Swift bindings: ${swift_package_probe_output}")
 
 # SwiftPM owns the package test environment, including XCTest discovery. A raw `swiftc` import is
 # not an equivalent probe: on macOS it can fail outside SwiftPM even when `swift test` has the SDK
@@ -98,6 +112,13 @@ add_test(NAME integration.swift_package
          COMMAND "${Python3_EXECUTABLE}" "${CY_SWIFT_DRIVER}" --test
          WORKING_DIRECTORY "${CY_SWIFT_PACKAGE}")
 set_tests_properties(integration.swift_package PROPERTIES LABELS "integration" TIMEOUT 900)
+
+cy_swift_probe(--probe swift_probe_result swift_probe_output)
+if(NOT swift_probe_result EQUAL 0)
+    message(STATUS "Swift bindings: this host builds no Swift game module, so the fixtures and "
+                   "the suites that load them are not registered")
+    return()
+endif()
 
 # --- The reload fixture: three generations of one Swift module -------------------------------------
 #
