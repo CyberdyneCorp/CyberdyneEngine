@@ -555,15 +555,17 @@ build/dev/samples/10-world/cy_sample_world --frames /tmp/cy-cumulus \
 This optional presentation profile uses a finer world-anchored lattice, 112 integration
 steps and four shadow taps. It sends scene-linear sky radiance to the frame resolve and
 adds view-only world-space erosion for the fine fringe; ground shadows continue to
-read the shared density field. The small, fixed angular stagger reduces lockstep
-sampling, not temporal reprojection. This does not change the standard or interactive modes.
+read the shared density field. Each pixel offsets its samples within the step by interleaved
+gradient noise, fixed per pixel, so rays do not cross the density lattice in lockstep; there is
+no temporal reprojection. This does not change the standard or interactive modes.
 
 
 With `--gpu-clouds`, add `--filter-horizon` to soften the atmospheric transition
 between sky and distant ground. This optional CPU filter blends adjacent dome
 rings in linear light before the clouds are drawn. It preserves the ground colour
-away from the horizon and leaves the cloud sampling budget unchanged. It does
-not address banding inside the clouds. The default and reference paths are unchanged.
+away from the horizon and leaves the cloud sampling budget unchanged. Banding inside
+the clouds is handled by the per-pixel sample offsets, not by this filter. The default
+and reference paths are unchanged.
 
 ### Game quality and measurements
 
@@ -588,7 +590,9 @@ frames. Its p95 and worst values are **whole-frame** times on that workload, not
 rendering alone. Cloud input preparation is also reported separately, already included
 in build time. A blank cloud compute GPU time means this device did not provide usable
 timestamps; it is not zero. Performance on full game maps, physical mobile devices,
-and under camera or weather stress requires its own measurement.
+and under camera or weather stress requires its own measurement. Whole-frame GPU times for
+each tier against the default dome, measured on Vulkan at 1080p, are in the
+[volumetric clouds guide](../../docs/guides/volumetric-clouds.md#4-quality-tiers-and-what-they-cost).
 
 
 ### Authoring cloud cover and shadows

@@ -27,4 +27,11 @@
 - [x] Regenerate the shared shader consumers and validate Metal AIR and Vulkan SPIR-V.
 - [x] Exercise preset selection, quality, coverage and self-shadow through the generated Inspector and verify the reopened world fixture.
 - [x] Keep atmospheric horizon filtering optional and separate from editor preview shading.
-- [ ] Repeat the game and hosted viewport captures with the combined build on a native graphics device.
+- [x] Repeat the game and hosted viewport captures with the combined build on a native graphics device (Vulkan, RTX 5060).
+
+## 4. Vulkan validation and image quality
+
+- [x] Make the density kernel's weather wrap agree with the CPU field on Vulkan for map edges that are not a power of two, with a regression case in the independent density client.
+- [x] Replace the shared view-sample offset with a per-pixel offset and hold row-coherent banding below a measured limit in the editor viewport test.
+- [x] Measure whole-frame GPU time of each tier against the default dome at 1080p on Vulkan and document it.
+- [ ] Temporal reconstruction of the per-pixel offsets, per-sample shape detail beyond the density brick, and light shafts.

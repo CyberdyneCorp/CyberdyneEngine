@@ -4,8 +4,9 @@ The stack was replayed as a single tree delta on main at
 `ad5c5ce64cddbb452c42d13d7a950352629229b5`. The common base was
 `75460f41953e804fa8a15ce99bfbbc9ae904c4aa`. Main changed none of the 57
 paths touched by the stack. The consolidation commit `53d8d84d` preserves all
-57 final blobs and modes. The counts below overlap as the later changes refine
-earlier files.
+57 final blobs and modes. The branch has since been rebased onto later main, so the
+consolidation commit has a new hash; `53d8d84d` remains the published original the commands
+below compare against. The counts below overlap as the later changes refine earlier files.
 
 | Source | Published head | Delta | Included behavior and evidence |
 | --- | --- | ---: | --- |
@@ -55,5 +56,13 @@ python3 samples/10-world/reference_clouds_test.py --sample build/dev/samples/10-
 
 The linked images are original Metal captures, not a new cross-platform comparison.
 Slang regeneration, Metal AIR compilation and SPIR-V validation do not demonstrate
-runtime behavior on Windows, Linux or mobile. No mobile budget or visual parity
-claim is made. Distant intra-cloud stripes remain an open limitation.
+runtime behavior on Windows or mobile. No mobile budget or visual parity claim is made.
+
+## Vulkan validation after the rebase
+
+On Linux with an NVIDIA GeForce RTX 5060 the three device suites above pass with zero RHI
+validation errors. That run found the density kernel's weather wrap disagreeing with the CPU
+field for any map whose edge is not a power of two (fixed, with a regression case), and it
+replaced the shared sample offset that caused distant intra-cloud stripes with per-pixel offsets.
+Captures and the measured cost of each tier are in the
+[volumetric clouds guide](../../../docs/guides/volumetric-clouds.md).
