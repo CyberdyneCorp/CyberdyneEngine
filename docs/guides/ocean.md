@@ -57,9 +57,15 @@ triangle edge it crosses, which reads as angular foam. Within twice the foam ban
 shader measures the column on the bed averaged over the centre and six taps on a 1.4 m hexagon
 of the refraction picture (`smoothedShoreColumn` in `samples/10-world/shaders/water.slang`; the
 taps and the rejection test are shared with the CPU test in `shaders/swash_coverage.h`). A tap
-on a wall more than 1.5 m above the surface, or more than four radii from the centre's bed
-point, is not averaged. Against a vertical wall the band is measured horizontally, so foam does
-not hug a pier's submerged face as a tall slab.
+is averaged only when it continues the centre's bed: within one radius (1.4 m) of its height,
+no steeper than 45°, and within four radii of it across. Walls standing over the water, a pier's
+submerged face seen beside a deeper bed, and bed points across a silhouette are left out; an
+earlier rule that only refused taps 1.5 m above the surface let a pier's face raise the bed of
+the water beside it and drew upright bands of foam either side of the pier. Against a vertical
+wall the band is measured horizontally, so foam does not hug a pier's submerged face as a tall
+slab.
+
+![Foam at a pier in the editor preview on Vulkan, the earlier tap rule left and the continuity rule right](../design/images/ocean-pier-foam-vulkan-ab.png)
 
 The foam itself is broken into round holes at two scales (22 cm and 75 cm), domain-warped so the
 lattice does not show, with each scale faded to its mean before its holes fall under about three
