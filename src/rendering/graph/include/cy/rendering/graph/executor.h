@@ -93,6 +93,18 @@ struct ExecutionResult {
     u64 plan_hash = 0;
 };
 
+/// A pool that has had to grow grows by at least a quarter of itself.
+inline constexpr u64 kTransientGrowthDivisor = 4;
+
+/// The transient pool a plan whose peak is `peak_bytes` reserves when the device's pool holds
+/// `pool_bytes`: the peak itself the first time and whenever the pool already fits it, and past
+/// it by a quarter of the pool when the pool has to grow. A backend reallocates a pool that grows
+/// — idling the device and allocating anew — so one reserved at exactly each new peak was
+/// reallocated whenever a frame's buffers grew by any amount: the 200-unit strategy stress grew a
+/// 94 MB pool by 64 bytes at a time, a dozen times in a run, each costing a frame 3 to 14 ms.
+/// Growing geometrically reallocates a handful of times over any run.
+[[nodiscard]] u64 transient_reservation(u64 pool_bytes, u64 peak_bytes) noexcept;
+
 class GraphExecutor {
 public:
     GraphExecutor(Allocator& allocator, rhi::Device& device) noexcept;
