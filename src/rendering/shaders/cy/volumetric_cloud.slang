@@ -103,6 +103,32 @@ float cloudPhase(float cosine, float anisotropy)
     return (1.0 - g2) / (denominator * sqrt(denominator));
 }
 
+/// The two fitted lobes with both eccentricities scaled by `eccentricity`: 1 is single scattering.
+float cloudOctavePhase(float cosine, float eccentricity)
+{
+    return 0.69 * cloudPhase(cosine, 0.48 * eccentricity) +
+           0.21 * cloudPhase(cosine, -0.18 * eccentricity);
+}
+
+/// Multiple scattering in octaves (Wrenninge et al. 2013, as used by Hillaire 2016): octave n
+/// carries decay^n of the energy, sees decay^n of the optical depth toward the sun and a phase
+/// whose eccentricity is scaled by decay^n. Light that has already scattered inside the cloud
+/// thus reaches deep cores that single scattering leaves dark, and is less forward-peaked.
+static const float kCloudOctaveDecay = 0.5;
+static const float kCloudDirectScale = 0.68;
+/// Beer-powder (Schneider 2015): a sample in thin cloud has gathered less in-scattered light
+/// than one deep inside, so edges and creases facing away from the sun read darker.
+static const float kCloudPowderDepth = 520.0;
+static const float kCloudPowderStrength = 0.5;
+
+float cloudOctaves(float lightDepth, float phase0, float phase1, float phase2)
+{
+    let decay2 = kCloudOctaveDecay * kCloudOctaveDecay;
+    return phase0 * exp(-lightDepth) +
+           kCloudOctaveDecay * phase1 * exp(-kCloudOctaveDecay * lightDepth) +
+           decay2 * phase2 * exp(-decay2 * lightDepth);
+}
+
 /// Opt-in looks for in-cloud self-shadowing. These do not read or change the shadow on terrain.
 public static const uint kCyCloudShadowNeutral = 0u;
 public static const uint kCyCloudShadowSoft = 1u;
@@ -174,8 +200,12 @@ public float3 cyMarchCloudBrickWithBudget<S : ICyCloudBrickSource>(S source, flo
     let grazingSun = 1.0 - smoothstep(0.06, 0.50, toSun.y);
     let longShadowWidth = lerp(560.0, 1080.0, grazingSun);
     let longShadowMidpoint = 220.0 + 0.5 * longShadowWidth;
-    let phase = 0.69 * cloudPhase(sunCosine, 0.48) +
-                0.21 * cloudPhase(sunCosine, -0.18);
+    let phase = cloudOctavePhase(sunCosine, 1.0);
+    let phase1 = cloudOctavePhase(sunCosine, kCloudOctaveDecay);
+    let phase2 = cloudOctavePhase(sunCosine, kCloudOctaveDecay * kCloudOctaveDecay);
+    // Powder darkens thin samples only when the view looks away from the sun; toward it, the
+    // forward lobe lights those same edges.
+    let powderWeight = kCloudPowderStrength * saturate(0.5 - 0.5 * sunCosine);
     // The fine region is a square in x/z, so a diagonal ray spends longer in it.
     let horizontal = max(abs(direction.x), abs(direction.z));
     let fineExit = brick.nearRadius / max(horizontal, 1e-5);
@@ -243,10 +273,8 @@ public float3 cyMarchCloudBrickWithBudget<S : ICyCloudBrickSource>(S source, flo
                          * (1.0 - smoothstep(12000.0, 22000.0, distance));
             density *= 1.0 - 0.76 * fringe * (1.0 - smoothstep(0.15, 0.78, roughness));
         }
-        // Two midpoint samples approximate optical depth over short and broad segments.
-        // A broad, less-extinguished scattering term fills the core without flattening
-        // the shadowed base. The density response is angle-independent; only direct light
-        // receives the directional lobe.
+        // Midpoint samples approximate the optical depth toward the sun over a short and a
+        // broad segment.
         float tau;
         if (capture)
         {
@@ -262,20 +290,19 @@ public float3 cyMarchCloudBrickWithBudget<S : ICyCloudBrickSource>(S source, flo
                 + brickDensity(source, point + toSun * longShadowMidpoint, brick) * longShadowWidth;
         }
         let lightDepth = tau * shadowContrast;
-        let broad = exp(-0.24 * lightDepth);
         let sunVisibility = exp(-lightDepth);
         // Thin, sunlit columns get a modest forward boost. Apply it inside
         // the opacity integral so empty sky and occluded cores get no rim.
         let rim = forward * sunVisibility * transmittance;
-        let direct = (0.72 + 0.20 * rim) * phase * sunVisibility;
-        // Reduce diffuse fill near the base, especially under a deep column.
-        // Use layer altitude so all view budgets share the same gradient.
+        let octaves = cloudOctaves(lightDepth, phase, phase1, phase2);
+        let powder = 1.0 - powderWeight * exp(-kCloudPowderDepth * density);
+        let direct = (kCloudDirectScale + 0.12 * rim) * octaves * powder;
+        // Sky light arrives from above: the base sees less of the dome than the crown. The
+        // optical depth toward the sun stands in for the cloud overhead and shades it further.
         let height = (point.y - brick.bottom) * inverseDepth;
-        let baseWeight = 1.0 - smoothstep(0.06, 0.58, height);
-        let fillScale = 1.0 - baseWeight * (0.12 + 0.20 * (1.0 - broad));
-        let localFill = 0.30 * broad * (1.0 - 0.25 * exp(-220.0 * density));
-        let diffuse = ambientRadiance * (1.22 + 0.40 * broad) + sunRadiance * localFill;
-        let lighting = diffuse * fillScale + sunRadiance * direct;
+        let skyView = lerp(0.55, 1.0, smoothstep(0.0, 0.85, height));
+        let diffuse = ambientRadiance * (1.30 * skyView * (0.55 + 0.45 * exp(-0.12 * lightDepth)));
+        let lighting = diffuse + sunRadiance * direct;
         let stepTransmission = exp(-density * step);
         let aerialBlend = smoothstep(0.26, 1.0, distance * skyBlendScale) * 0.86;
         scatter += lerp(lighting, clear, aerialBlend) * (transmittance * (1.0 - stepTransmission));
