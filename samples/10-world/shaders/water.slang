@@ -799,7 +799,7 @@ WaterFoam waterFoam<let kDetail : bool>(VertexOutput input, WaterParams params, 
     // The lace is only evaluated where foam can be: on a breaking crest or in the shore band.
     let foamPossible = open > 0.06 || (bed.hasBed && bed.column < 2.0 * params.extinction.w);
     let lace = foamPossible ? foamLace(foamXZ, params.surface.y, pixelMetres) : 0.0;
-    let openDetail = smoothstep(0.06, 0.44, open) * (0.55 + 0.45 * breakup) * (0.35 + 0.9 * lace);
+    let openDetail = lacedFoam(smoothstep(0.06, 0.44, open) * (0.55 + 0.45 * breakup), lace);
     trail = trailFoam(input, params, bed, breakup, pixelMetres);
     open = lerp(open, openDetail, params.caustic.z);
     // The smoothed column only matters near the band; the open sea keeps the straight one.
@@ -816,7 +816,7 @@ WaterFoam waterFoam<let kDetail : bool>(VertexOutput input, WaterParams params, 
         let resolved = 1.0 - smoothstep(0.12, 0.60, pixelMetres);
         let grain = lerp(0.5, (breakup - 0.5) * 2.0, resolved);
         result.filmColumn = shoreFilm(column, grain);
-        let swash = shoreFoam(depth, crest, grain, input.color.b) * (0.3 + 0.95 * lace);
+        let swash = lacedFoam(shoreFoam(depth, crest, grain, input.color.b), lace);
         shore = lerp((1.0 - depth) * breakup, swash, params.caustic.z);
     }
     result.base = max(shore, open);

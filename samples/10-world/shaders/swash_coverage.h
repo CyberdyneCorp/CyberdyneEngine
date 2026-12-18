@@ -95,6 +95,22 @@ inline
     bool shoreTapUsable(float tapHeight, float surfaceHeight, float apartMetres) {
     return tapHeight <= surfaceHeight + 1.5F && apartMetres <= 4.0F * kShoreSmoothMetres;
 }
+// FOAM LACE. Inside a hole of the lace (lace 0) a sheet keeps 30% of its foam; between holes
+// (lace 1) the filaments are denser than the smooth sheet they replace. Coverage is a fraction
+// of the pixel, so it saturates: an unbounded gain pushed the foam blend past the foam colour into
+// negative radiance at the rim of every hole over a full sheet.
+#ifdef __cplusplus
+inline
+#endif
+    float lacedFoam(float foam, float lace) {
+    float laced = foam * (0.3F + (0.95F * lace));
+#ifdef __cplusplus
+    return std::clamp(laced, 0.0F, 1.0F);
+#else
+    return saturate(laced);
+#endif
+}
+
 #ifdef __cplusplus
 }  // namespace cy::sample::world
 #endif

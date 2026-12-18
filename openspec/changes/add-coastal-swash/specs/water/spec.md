@@ -22,6 +22,7 @@ rejecting taps on walls standing over the water and across silhouettes.
 - **WHEN** shore or crest foam is resolved by the pixel footprint
 - **THEN** it is broken into round holes at two scales instead of one smooth value
 - **AND** each scale fades to its mean before its holes fall under about three pixels
+- **AND** the laced coverage stays between zero and one, so a full sheet is never blended past the foam colour
 
 #### Scenario: Moving crest between mesh samples
 - **WHEN** a crest reaches a shallow wetted point between tagged vertices

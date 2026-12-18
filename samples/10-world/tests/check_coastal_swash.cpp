@@ -168,6 +168,22 @@ CY_TEST_CASE("coastal: shore depth continuity") {
     }
 }
 
+CY_TEST_CASE("coastal: laced foam is a coverage") {
+    using cy::sample::world::lacedFoam;
+    // A full sheet between holes stays a full sheet: the water shader blends the foam colour by
+    // this amount, and above one the blend overshoots into negative radiance.
+    CY_CHECK(lacedFoam(1.0F, 1.0F) == 1.0F);
+    CY_CHECK(lacedFoam(1.0F, 0.0F) < 0.31F);
+    CY_CHECK(lacedFoam(0.0F, 1.0F) == 0.0F);
+    for (int i = 0; i <= 20; ++i) {
+        for (int j = 0; j <= 20; ++j) {
+            const float foam =
+                lacedFoam(static_cast<float>(i) * 0.05F, static_cast<float>(j) * 0.05F);
+            CY_CHECK((foam >= 0.0F && foam <= 1.0F));
+        }
+    }
+}
+
 CY_TEST_CASE("coastal: shore film") {
     using cy::sample::world::shoreFilm;
     CY_CHECK(shoreFilm(0.03F, 0.0F) < shoreFilm(0.03F, 1.0F));
