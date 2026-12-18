@@ -115,14 +115,20 @@ with the world.
 
 ![The world sample's cumulus showcase at 1920x1080 on Vulkan](docs/design/images/clouds-showcase-vulkan.png)
 
-*The cumulus showcase at 1920x1080, cinematic tier, on an RTX 5060 (Vulkan): 5.6 ms of whole-frame
-GPU time, 0.27 ms of it rebuilding the density volume. The balanced tier adds about 2.7 ms over the
+*The cumulus showcase at 1920x1080, cinematic tier, on an RTX 5060 (Vulkan): 5.7 ms of whole-frame
+GPU time, 0.27 ms of it rebuilding the density volume. The balanced tier adds about 2.8 ms over the
 default dome in the day take.*
+
+![The showcase's left cumulus before and after the lighting change, same frame and camera](docs/design/images/clouds-lighting-before-after-vulkan.png)
+
+*Lighting, same frame and camera: three multiple-scattering octaves, a powder term and sky light
+that falls off toward the base give the cumulus a lit crown over a shaded base, where the former
+single-scattering fit lit it almost evenly.*
 
 | | |
 |:---:|:---:|
-| ![Distant clouds before and after per-pixel sample offsets, matched frame](docs/design/images/clouds-banding-before-after-vulkan.png) | ![Low sun in the world sample and broken cumulus in the editor viewport](docs/design/images/clouds-low-sun-and-editor-vulkan.png) |
-| **Banding** — the same frame and camera, 1.5x crops: one sample offset for every ray printed wood-grain bands; per-pixel offsets leave fine dither | **World and editor** — low sun in the day cycle, and broken cumulus in the editor viewport |
+| ![Distant clouds before and after per-pixel sample offsets, matched frame](docs/design/images/clouds-banding-before-after-vulkan.png) | ![Sunrise in the world sample and broken cumulus in the editor viewport](docs/design/images/clouds-low-sun-and-editor-vulkan.png) |
+| **Banding** — the same frame and camera, 1.5x crops: one sample offset for every ray printed wood-grain bands; per-pixel offsets leave fine dither | **World and editor** — broken cover at sunrise in the day cycle, and broken cumulus in the editor viewport |
 
 Shape detail beyond the density volume, temporal reconstruction and light shafts are not built
 yet; the guide lists how it still falls short of Unreal Engine 5's volumetric clouds.

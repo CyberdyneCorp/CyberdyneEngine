@@ -20,11 +20,30 @@ links the same pass and shader. This guide is the route through the pieces. The 
    two-rate grid: fine cells out to `near_radius`, coarser cells to `far_radius`, anchored to world
    cells so it does not swim as the camera moves.
 4. **The march** (`src/rendering/shaders/cy/volumetric_cloud.slang`) runs per sky fragment over a
-   curved altitude shell: two-lobe phase, short and long light taps for self-shadowing, a broad
-   fill term, height-dependent ambient and aerial blending into the clear sky behind.
+   curved altitude shell: short and long light taps measure the optical depth toward the sun,
+   three multiple-scattering octaves of a two-lobe phase turn it into sunlight, a powder term
+   darkens thin edges seen away from the sun, sky light falls off toward the layer's base, and
+   aerial blending fades distant cloud into the clear sky behind.
 
 The simulation never reads the rendered clouds: changing quality, cover style or the horizon
 filter leaves the authoritative take digest unchanged, and the smoke tests check that.
+
+### Lighting
+
+Each sample's sunlight is the sum of three scattering octaves: octave *n* carries 0.5^n of the
+energy, sees 0.5^n of the optical depth toward the sun and uses the two-lobe phase with its
+eccentricity scaled by 0.5^n (Wrenninge et al. 2013, as in Hillaire 2016). Light that has
+scattered inside the cloud therefore still reaches deep cores, and is less forward-peaked than
+the first bounce. A Beer-powder term (Schneider 2015) darkens thin samples by up to half when the
+view looks away from the sun, which brings out the creases between billows. Sky light is a ramp
+over the layer's height: the base sees less of the dome than the crown, and a deep column toward
+the sun shades it further. The constants are named at the top of `volumetric_cloud.slang`.
+
+![The showcase's left cumulus before and after the lighting change, same frame and camera](../design/images/clouds-lighting-before-after-vulkan.png)
+
+`smoke.editor_volumetric_clouds` measures how deep the shading reads: the 10th-percentile
+luminance of the cloud's pixels over their 90th, in a broken sky lit from behind the camera. It
+was 0.67 under the former single-scattering fit and is 0.58 now; the test requires less than 0.63.
 
 ## 2. Use it in a game
 
@@ -60,7 +79,7 @@ bands described in section 6.
   the Inspector edits cover, coverage override, quality and self-shadow, and the settings save with
   the world. See [the editor README](../../editor/README.md).
 
-![Low sun in the world sample and broken cumulus in the editor viewport, both on Vulkan](../design/images/clouds-low-sun-and-editor-vulkan.png)
+![Sunrise with broken cover in the world sample and broken cumulus in the editor viewport, both on Vulkan](../design/images/clouds-low-sun-and-editor-vulkan.png)
 
 ## 4. Quality tiers and what they cost
 
@@ -77,11 +96,11 @@ Measured on an NVIDIA GeForce RTX 5060 with Vulkan at 1920x1080, seed 20260913, 
 
 | Take | Default dome | Performance | Balanced | Cinematic |
 | --- | ---: | ---: | ---: | ---: |
-| Day cycle, frame GPU median / p95 | 1.51 / 1.66 ms | 3.47 / 3.76 ms | 4.17 / 4.47 ms | 5.87 / 6.91 ms |
-| Cumulus showcase, frame GPU median / p95 | — | 2.65 / 2.81 ms | 3.46 / 3.56 ms | 5.58 / 5.74 ms |
-| Density compute alone, median (day / showcase) | — | 0.04 / 0.06 ms | 0.08 / 0.12 ms | 0.18 / 0.27 ms |
+| Day cycle, frame GPU median / p95 | 1.41 / 1.62 ms | 3.42 / 3.85 ms | 4.22 / 4.68 ms | 5.97 / 7.16 ms |
+| Cumulus showcase, frame GPU median / p95 | — | 2.53 / 2.81 ms | 3.41 / 3.80 ms | 5.69 / 6.13 ms |
+| Density compute alone, median (day / showcase) | — | 0.04 / 0.05 ms | 0.08 / 0.11 ms | 0.18 / 0.27 ms |
 
-The volumetric path therefore adds about 2.0, 2.7 and 4.4 ms of GPU time over the default dome in
+The volumetric path therefore adds about 2.0, 2.8 and 4.6 ms of GPU time over the default dome in
 the day take (the dome's own cloud compute is no longer dispatched, so the true difference is
 slightly larger). The march, not the density pass, is the cost: it runs once for the sky and again
 for the sky in the water reflection. Apple M3 Pro figures from the earlier Metal traces are in
@@ -103,7 +122,7 @@ build/dev/samples/10-world/cy_sample_world --frames /tmp/cy-clouds --no-frame-fi
 | Test | What it holds |
 | --- | --- |
 | `render.cloud_density_pass` | A client without the sample: GPU density against the CPU field, including a five-cell map seen from negative coordinates, and a clear field publishing an empty volume |
-| `smoke.editor_volumetric_clouds` | The editor viewport draws clear, overcast and the reopened fixture differently behind the foreground; a broken-cumulus sky keeps the row-coherent fraction of its finest vertical detail below 0.6 |
+| `smoke.editor_volumetric_clouds` | The editor viewport draws clear, overcast and the reopened fixture differently behind the foreground; a broken-cumulus sky keeps the row-coherent fraction of its finest vertical detail below 0.6, and its shading depth (10th over 90th percentile cloud luminance) below 0.63 |
 | `smoke.world_reference_clouds` | Default dome, CPU reference and GPU march on one take with one digest; the quality tiers, the showcase, clear and overcast, and the horizon filter |
 | `cargo test -p cy-editor-interface --test cloud_volume` | Creating, editing, saving and reopening the `CloudVolume` through the generated Inspector |
 
@@ -134,9 +153,11 @@ visible today:
   to the thin edges within 22 km.
 - **Temporal reconstruction.** There is no temporal accumulation: the per-pixel offsets trade the
   bands for a fixed fine dither instead of converging it away.
-- **Light shafts, multiple-scattering octaves and powder.** The lighting is a fitted two-lobe phase
-  with short/long light taps and a broad fill term; there are no crepuscular rays and no explicit
-  multiple-scattering octaves.
+- **Light shafts and a lighting reference.** Sunlight uses three multiple-scattering octaves
+  (energy, optical depth and phase eccentricity each halved per octave, after Wrenninge and
+  Hillaire) and a powder term, but the light taps reach only about 1.3 km toward the sun, the sky
+  light is a height ramp rather than an integrated ambient, and nothing has been compared with a
+  UE5 frame at a matched camera. There are no crepuscular rays.
 - **Output quantisation.** The world sample's frame resolve writes 8-bit colour without dither, so
   smooth dark-blue sky gradients show quantisation rings that the cloud pass does not cause.
 - **Editor preview.** The viewport shades the clouds over a preview gradient and does not project

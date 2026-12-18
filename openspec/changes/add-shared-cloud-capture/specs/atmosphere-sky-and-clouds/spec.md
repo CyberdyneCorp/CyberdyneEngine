@@ -44,6 +44,11 @@ of any sample descriptor layout or output tone mapping.
 - **THEN** each pixel SHALL place its samples with its own fixed offset within the step, independent of the frame number
 - **AND** a still camera SHALL render the same image on every frame
 
+#### Scenario: A sunlit cloud is shaded through its depth
+- **WHEN** a broken cumulus sky is viewed with the sun behind the camera
+- **THEN** sunlight SHALL reach each sample through several scattering octaves, each carrying less energy, seeing less optical depth and a less forward-peaked phase than the one before
+- **AND** sky light SHALL fall off toward the base of the layer, so the cloud's darker pixels are measurably darker relative to its brighter ones than under the former single-scattering fit
+
 
 ### Requirement: Scene-authored clouds in the editor
 A designer SHALL be able to create or select a single global CloudVolume from the editor,

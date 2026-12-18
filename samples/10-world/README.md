@@ -790,8 +790,9 @@ which owns the device pass and shader. The sample only adapts its own sky and re
 camera-local density volume, then marches the volume per sky fragment, including
 the sky in water reflections. The CPU uploads the weather map and layer parameters,
 not the voxels. It uses the same `CloudField` seed, coverage, advection and erosion as
-the CPU oracle and the ground shadow. The visual pass estimates self-shadowed directional
-scattering with two phase lobes and broad fill. The default dome, CPU reference and
+the CPU oracle and the ground shadow. The visual pass lights each sample with three
+multiple-scattering octaves of a two-lobe phase, a view-dependent powder term and sky light that
+falls off toward the base of the layer. The default dome, CPU reference and
 authoritative simulation are unchanged.
 
 ```sh
