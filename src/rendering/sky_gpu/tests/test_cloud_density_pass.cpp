@@ -153,7 +153,7 @@ CY_TEST_CASE("a game-owned cloud pass consumes authored weather without the demo
     CY_REQUIRE(uneven.configure(5, 1000.0F).has_value());
     for (i32 z = 0; z < 5; ++z) {
         for (i32 x = 0; x < 5; ++x) {
-            const f32 coverage = 0.35F + (0.13F * static_cast<f32>((x * 3 + z * 7) % 5));
+            const f32 coverage = 0.35F + (0.13F * static_cast<f32>(((x * 3) + (z * 7)) % 5));
             CY_REQUIRE(uneven.set(x, z, coverage, 0.4F, 0.2F * static_cast<f32>(z)).has_value());
         }
     }
