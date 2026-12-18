@@ -100,11 +100,28 @@ def specs_tree(root: Path, capabilities) -> Path:
     return specs
 
 
-def status(record: Path, specs: Path) -> subprocess.CompletedProcess:
-    return subprocess.run(
-        [sys.executable, str(ROADMAP), "status", "--record", str(record), "--specs", str(specs)],
-        capture_output=True, text=True, check=False,
-    )
+def status(record: Path, specs: Path, readme: Path | None = None) -> subprocess.CompletedProcess:
+    """`roadmap status` over a record and a specification tree.
+
+    Without `readme`, the README it checks is a copy of the real one whose headline counts are
+    rendered for `specs`, so a drift case is red for its own reason rather than because a fixture
+    specification tree is smaller than the real one.
+    """
+    command = [sys.executable, str(ROADMAP), "status", "--record", str(record), "--specs", str(specs)]
+    if readme is not None:
+        return subprocess.run([*command, "--readme", str(readme)],
+                              capture_output=True, text=True, check=False)
+    with tempfile.TemporaryDirectory(prefix="cy-roadmap-readme-") as directory:
+        fixture = Path(directory) / "README.md"
+        fixture.write_text(record_module.DEFAULT_README.read_text(encoding="utf-8"),
+                           encoding="utf-8")
+        try:
+            record_module.write_readme(fixture, record_module.headline_counts(
+                record_module.load(record), specs))
+        except record_module.RecordError:
+            pass  # a malformed record is the case under test; `status` reports it
+        return subprocess.run([*command, "--readme", str(fixture)],
+                              capture_output=True, text=True, check=False)
 
 
 def drop_entry(text: str, capability: str) -> str:
@@ -1293,6 +1310,44 @@ def test_matrix_requirement_counts(root: Path) -> None:
           counted.get("serialization-and-prefabs") == 23 and len(counted) > 60,
           f"parsed {len(counted)} row(s); serialization-and-prefabs = "
           f"{counted.get('serialization-and-prefabs')}")
+
+
+def test_readme_headline_counts(root: Path) -> None:
+    """README.md's headline counts against the record and the specifications.
+
+    They were retyped by hand in every pull request that moved a tier, and nothing read them: a
+    count that moved in one pull request and not in the README stayed wrong until someone noticed.
+    """
+    record, specs = record_module.DEFAULT_RECORD, record_module.DEFAULT_SPECS
+    real = record_module.DEFAULT_README.read_text(encoding="utf-8")
+    counts = record_module.headline_counts(record_module.load(record), specs)
+
+    result = status(record, specs, record_module.DEFAULT_README)
+    check("the README's headline counts match the record and the specifications",
+          result.returncode == 0, result.stdout + result.stderr)
+
+    # THE NEGATIVE FIXTURE: one tier count and one size count off by one, as a pull request that
+    # moved a row to Complete and archived a requirement without touching the README leaves them.
+    stale = write(root / "README.md", real.replace(
+        f"Today {counts['complete']} are Complete", f"Today {counts['complete'] + 1} are Complete"
+    ).replace(f"{counts['requirements']:,} requirements", f"{counts['requirements'] - 1:,} requirements"))
+    result = status(record, specs, stale)
+    check("a README whose headline counts are stale fails, naming each count",
+          result.returncode == GATE_EXIT and "complete: the README says" in result.stderr
+          and "requirements: the README says" in result.stderr,
+          f"exit {result.returncode}\n{result.stderr}")
+
+    check("and rewriting it from the record restores the real README exactly",
+          record_module.write_readme(stale, counts)
+          and stale.read_text(encoding="utf-8") == real)
+    result = status(record, specs, stale)
+    check("which then passes", result.returncode == 0, result.stdout + result.stderr)
+
+    gone = write(root / "gone.md", re.sub(r"Today\s+\d+\s+are\s+Complete", "Today many", real))
+    result = status(record, specs, gone)
+    check("a README that dropped a headline sentence is refused rather than skipped",
+          result.returncode == DATA_EXIT and "headline sentence" in result.stderr,
+          f"exit {result.returncode}\n{result.stderr}")
 
 
 def test_declared_gaps(root: Path) -> None:
@@ -4080,6 +4135,7 @@ def main() -> int:
         test_just_arguments(_area(root, "just-arguments"))
         test_quiet_host_bodies(_area(root, "quiet-host"))
         test_matrix_requirement_counts(_area(root, "reqs-column"))
+        test_readme_headline_counts(_area(root, "readme-headline"))
         test_falsifiability_rules(_area(root, "falsify-rules"))
         test_absent_recipe_rule(_area(root, "absent-recipe"))
         test_window_runtime_criteria_declare_a_device(_area(root, "window-runtime"))

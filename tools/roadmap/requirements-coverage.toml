@@ -5281,7 +5281,7 @@ note = "A PROCESS RULE WITH NO MECHANICAL SUBJECT. Spikes have been run first an
 row = "delivery-roadmap"
 requirement = "Implementation status is recorded in one place"
 evidence = "criterion:m11a:roadmap-record"
-note = "`just roadmap-status`, proven able to fail. It fails when docs/roadmap/status.yaml references a capability that has no specification or omits one that has, and when a tier names no change. roadmap-test's test_drift requires 'a capability with a specification and no entry fails, naming it', which is the 'Status cannot drift' scenario. test_record_rules ('a tier that names no change is rejected') is 'A tier claim is traceable'. The same pair runs as gate roadmap-status on every change."
+note = "`just roadmap-status`, proven able to fail. It fails when docs/roadmap/status.yaml references a capability that has no specification or omits one that has, and when a tier names no change. roadmap-test's test_drift requires 'a capability with a specification and no entry fails, naming it', which is the 'Status cannot drift' scenario. test_record_rules ('a tier that names no change is rejected') is 'A tier claim is traceable'. test_readme_headline_counts ('a README whose headline counts are stale fails, naming each count', and the matrix lists' check beside it) is 'A summary of the record cannot drift'. The same set runs as gate roadmap-status on every change."
 
 [[coverage]]
 row = "delivery-roadmap"

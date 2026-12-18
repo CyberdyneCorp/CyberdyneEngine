@@ -15,6 +15,7 @@ Governed by: delivery-roadmap (Implementation status is recorded in one place).
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -340,4 +341,78 @@ def write_lists(document: Path, entries: tuple[Entry, ...]) -> bool:
     start = text.index(LISTS_BEGIN)
     end = text.index(LISTS_END) + len(LISTS_END)
     document.write_text(text[:start] + expected + text[end:], encoding="utf-8")
+    return True
+
+
+# --- The README's headline counts, checked against the record ---------------------------------------
+#
+# README.md opens with how large the contract is and how much of it is done: "76 capabilities, 1,274
+# requirements and 2,878 scenarios … Today 20 are Complete, 52 Working, 3 Seed and 1 not started".
+# Every pull request that moved a tier retyped those numbers by hand, and a sentence a person retypes
+# is a sentence that goes stale silently — the same failure the lists above were rendered to end.
+# The numbers stay in prose rather than behind markers, so each one is located by the words around it,
+# and a README that no longer carries one of these sentences is refused rather than skipped.
+DEFAULT_README = REPO_ROOT / "README.md"
+
+#: Each headline sentence: a pattern whose named groups are the counts it states, in any wrapping.
+_README_SENTENCES = (
+    r"\*\*(?P<capabilities>[\d,]+)\s+capabilities,\s+(?P<requirements>[\d,]+)\s+requirements\s+and"
+    r"\s+(?P<scenarios>[\d,]+)\s+scenarios\*\*",
+    r"Today\s+(?P<complete>\d+)\s+are\s+Complete,\s+(?P<working>\d+)\s+Working,\s+(?P<seed>\d+)"
+    r"\s+Seed\s+and\s+(?P<none>\d+)\s+not\s+started",
+    r"The\s+(?P<capabilities>\d+)\s+capabilities,\s+in\s+reading\s+order",
+    r"specs/\s+\((?P<capabilities>\d+)\s+capabilities,",
+)
+
+
+def headline_counts(entries: tuple[Entry, ...], specs: Path = DEFAULT_SPECS) -> dict[str, int]:
+    """What the README's headline must say: specification sizes, and how many rows hold each tier."""
+    texts = [(specs / name / "spec.md").read_text(encoding="utf-8") for name in specified(specs)]
+    counts = {
+        "capabilities": len(texts),
+        "requirements": sum(text.count("\n### Requirement:") for text in texts),
+        "scenarios": sum(text.count("\n#### Scenario:") for text in texts),
+    }
+    counts.update({tier: sum(1 for entry in entries if entry.tier == tier) for tier in TIERS})
+    return counts
+
+
+def _render_count(stated: str, value: int) -> str:
+    """The value written the way the README writes it: thousands separated once they appear."""
+    return f"{value:,}" if "," in stated or value >= 1000 else str(value)
+
+
+def _rewritten(text: str, counts: dict[str, int], source: str) -> tuple[str, list[str]]:
+    """The README with every headline count replaced, and a line per count that was wrong."""
+    stale: list[str] = []
+    for sentence in _README_SENTENCES:
+        match = re.search(sentence, text)
+        if match is None:
+            raise RecordError(f"{source}: the headline sentence matching {sentence!r} is gone; the "
+                              "README's counts are checked against the record and may not be removed")
+        pieces, cursor = [], match.start()
+        for key, stated in match.groupdict().items():
+            wanted = _render_count(stated, counts[key])
+            if stated != wanted:
+                stale.append(f"{key}: the README says {stated}, the record and specs say {wanted}")
+            pieces.extend([text[cursor:match.start(key)], wanted])
+            cursor = match.end(key)
+        pieces.append(text[cursor:match.end()])
+        text = text[:match.start()] + "".join(pieces) + text[match.end():]
+    return text, stale
+
+
+def readme_drift(readme: Path, counts: dict[str, int]) -> list[str]:
+    """Every headline count the README states wrongly; empty when it is current."""
+    if not readme.is_file():
+        raise RecordError(f"{readme}: the README carrying the headline counts does not exist")
+    return _rewritten(readme.read_text(encoding="utf-8"), counts, display(readme))[1]
+
+
+def write_readme(readme: Path, counts: dict[str, int]) -> bool:
+    """Rewrite the README's headline counts in place. Returns True when the document changed."""
+    if not readme_drift(readme, counts):
+        return False
+    text = readme.read_text(encoding="utf-8")
+    readme.write_text(_rewritten(text, counts, display(readme))[0], encoding="utf-8")
     return True
