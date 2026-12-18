@@ -438,10 +438,15 @@ void IlluminationSystem::service_invalidations(IlluminationFrameReport& report,
         //
         // AND THE CAUSE DECIDES WHO IS ASKED. The sparse distance field is a representation of
         // WHERE SURFACES ARE; a sun that rotated moved none of them, so rebuilding its bricks would
-        // be work attributed to a change that cannot have caused it. `SkyChanged` is the one cause
-        // that skips it, and `record.field_bricks` staying zero is how
-        // "invalidating only the illumination that depends on it" is checked rather than asserted.
-        const bool geometry_may_have_moved = record.cause != InvalidationCause::SkyChanged;
+        // be work attributed to a change that cannot have caused it. Nor did a material's emission
+        // changing in place (`reclassify_cell`): its cards keep their positions and only what they
+        // emit changes. `SkyChanged` and `MaterialChanged` skip the field, and
+        // `record.field_bricks` staying zero is how "invalidating only the illumination that
+        // depends on it" is checked rather than asserted. Before `MaterialChanged` skipped it, a
+        // beacon put out re-solved every brick its light's reach touched — 3 072 bricks and some 30
+        // ms of a frame in the RTS sample — to the distances they already held.
+        const bool geometry_may_have_moved = record.cause != InvalidationCause::SkyChanged &&
+                                             record.cause != InvalidationCause::MaterialChanged;
         record.field_bricks = geometry_may_have_moved ? field_.invalidate(record.region) : 0;
         record.surface_pages = surfaces_.invalidate(record.region);
         record.probes = radiance_.invalidate(record.region);

@@ -141,6 +141,8 @@ struct DetailLevel {
 enum class InvalidationCause : u8 {
     GeometryMoved = 0,
     LightChanged,
+    /// A material's emission changed in place (`IlluminationSystem::reclassify_cell`). Like
+    /// `SkyChanged`, it moved no surface, so the distance field is not asked to re-solve anything.
     MaterialChanged,
     CellIngested,
     CellEvicted,
@@ -148,8 +150,9 @@ enum class InvalidationCause : u8 {
     /// rather than decorative: a sun that rotated changed the ILLUMINATION and moved no geometry,
     /// so the sparse distance field — which is a representation of where surfaces are — cannot have
     /// been invalidated by it. `IlluminationSystem::service_invalidations` skips the field for this
-    /// cause and for no other, which is `rendering-global-illumination`'s "invalidating only the
-    /// illumination that depends on it" as a number a report carries rather than a sentence.
+    /// cause and for `MaterialChanged`, which is `rendering-global-illumination`'s "invalidating
+    /// only the illumination that depends on it" as a number a report carries rather than a
+    /// sentence.
     SkyChanged,
     Count,
 };
