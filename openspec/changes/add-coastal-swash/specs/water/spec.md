@@ -1,10 +1,12 @@
 ## ADDED Requirements
 
-### Requirement: Opt-in shelf response
-Detailed water SHALL use resolved depth for visual shoaling and swash only when explicitly selected.
+### Requirement: Shelf response
+Detailed shaded water SHALL use resolved depth for visual shoaling and swash by default
+(`improve-ocean-waves` gives the surf model), and SHALL leave the shore to the spectral sea
+when the surf is turned off.
 
 #### Scenario: Incoming crest
-- **WHEN** a crest reaches the shelf with swash enabled
+- **WHEN** a crest reaches the shelf
 - **THEN** the run-up foam tapers at the shore without changing buoyancy
 
 ### Requirement: Shared detailed water contact

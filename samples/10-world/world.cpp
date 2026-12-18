@@ -27,6 +27,8 @@ namespace sky = cy::rendering::sky;
 /// Four metres, which is also the level-0 terrain sample spacing below — so a terrain sample stands
 /// on a raster cell corner and the interpolation is a two-by-two rather than a resample.
 constexpr f64 kRegionMetres = 64.0;
+/// The shore fixture's shelf: metres it falls per metre offshore.
+constexpr f32 kShoreFixtureSlope = 0.13F;
 constexpr f64 kCellMetres = kRegionMetres / static_cast<f64>(pcg::kRegionCells);
 
 /// The authored node names. Identity derives from them (`pcg::identity.h`), so they are literals
@@ -923,8 +925,8 @@ f32 World::generated_height(f64 x, f64 z) const noexcept {
     const f32 t = clamp01((150.0F - radius) / 48.0F);
     const f32 blend = t * t * (3.0F - (2.0F * t));
     const f32 sandbar = 0.22F * std::sin((dx * 0.77F) + (dz * 0.24F));
-    const f32 shelf =
-        static_cast<f32>(options_.sea_level) + std::clamp((-0.13F * dx) + sandbar, -10.0F, 11.0F);
+    const f32 shelf = static_cast<f32>(options_.sea_level) +
+                      std::clamp((-kShoreFixtureSlope * dx) + sandbar, -10.0F, 11.0F);
     return original + ((shelf - original) * blend);
 }
 
@@ -1994,6 +1996,15 @@ Expected<environment::FieldGpuImage, Error> World::cloud_shadow_image() const no
 
 const water::DisplacementModel* World::ocean_model() const noexcept {
     return water_.model_of(sea_);
+}
+
+const water::OceanParams& World::ocean_params() const noexcept {
+    const water::OceanParams* driven = water_.ocean_params_of(sea_);
+    return driven != nullptr ? *driven : ocean_params_;
+}
+
+f32 World::shore_slope() const noexcept {
+    return options_.shore_water_fixture ? kShoreFixtureSlope : 0.06F;
 }
 
 f64 World::water_time() const noexcept {

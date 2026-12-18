@@ -2321,6 +2321,9 @@ Status AuthoredFrame::update_ocean(const ser::World& world, Vec3 eye) noexcept {
     sign_shading(actor.params.wind_direction_degrees);
     sign_shading(actor.params.choppiness);
     sign_shading(actor.params.fetch_km);
+    sign_shading(actor.params.swell_height_metres);
+    sign_shading(actor.params.swell_period_seconds);
+    sign_shading(actor.params.swell_direction_degrees);
     sign_shading(actor.visual_ripples);
     sign_shading(actor.material);
     ocean_->sections.clear();

@@ -11,8 +11,8 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[3]
-COMMON = """--water-detail --water-shore-fixture --water-coastal-swash
---water-coastal-spray --water-breaker-variation --water-shore-daylight
+COMMON = """--water-detail --water-shore-fixture
+--water-coastal-spray --water-shore-daylight
 --width 1920 --height 1080 --seconds 4 --fps 30 --seed 0x100D5EEDC0DE""".split()
 
 

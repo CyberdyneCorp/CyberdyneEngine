@@ -13,33 +13,6 @@
 #include <limits>
 #include <span>
 
-using cy::sample::world::coastal_swash;
-using cy::sample::world::varied_coastal_swash;
-
-CY_TEST_CASE("coastal: breaker variation") {
-    const auto strong = varied_coastal_swash(0.02F, 0.2F, 0.4F, 1.5F, 0.0F);
-    const auto weak = varied_coastal_swash(0.02F, 0.2F, 0.4F, -1.5F, 0.0F);
-    CY_CHECK((strong.height > weak.height && strong.normal_scale > weak.normal_scale));
-    CY_CHECK(strong.foam > weak.foam + 0.3F);
-    for (float depth : {-0.5F, 0.02F, 2.4F, 8.0F, std::numeric_limits<float>::quiet_NaN()}) {
-        const float wave = depth == 0.02F ? -0.2F : 0.2F;
-        const auto old = coastal_swash(depth, wave, 0.4F);
-        const auto next = varied_coastal_swash(depth, wave, 0.4F, 1.5F, 0.0F);
-        CY_CHECK((old.height == next.height && old.normal_scale == next.normal_scale));
-        CY_CHECK(old.foam == next.foam);
-    }
-}
-
-CY_TEST_CASE("coastal: foam continuity") {
-    for (int i = -100; i < 100; ++i) {
-        const float z = static_cast<float>(i) * 0.15F;
-        const auto a = varied_coastal_swash(0.02F, 0.2F, 0.4F, 0.0F, z);
-        const auto b = varied_coastal_swash(0.02F, 0.2F, 0.4F, 0.0F, z + 0.001F);
-        CY_CHECK((a.foam >= 0.0F && a.foam <= 1.0F));
-        CY_CHECK((std::abs(a.height - b.height) < 0.001F && std::abs(a.foam - b.foam) < 0.01F));
-    }
-}
-
 CY_TEST_CASE("coastal: wet sand") {
     using cy::sample::world::WetSand;
     static_assert(sizeof(WetSand::Field) == 30720);
@@ -109,26 +82,29 @@ CY_TEST_CASE("coastal: swash stitch") {
     using namespace cy::sample::world;
     struct Point {
         struct {
-            float y;
+            float x, y, z;
         } position;
     };
     constexpr auto side = kOceanRingQuads + 1;
     constexpr auto ring = side * side;
     std::array<Point, std::size_t{2} * ring> points{};
     stitch_swash<Point>(nullptr, 0);
-    const float crest = coastal_swash(0.02F, 0.2F, 0.4F).height;
-    const float dry = coastal_swash(-0.6F, 0.2F, 0.4F).height;
-    points[0].position.y = crest;
-    points[ring - 1].position.y = crest;
-    points[side + 1].position.y = crest;
-    points[ring + 1].position.y = crest;
+    // A crest the surf lifted and carried forward at the corners, a dry vertex between them: the
+    // midpoints of a fine ring's edge return to the coarse edge in all three coordinates.
+    const Point crest{{0.4F, 0.9F, -0.3F}};
+    points[0] = crest;
+    points[ring - 1] = crest;
+    points[side + 1] = crest;
+    points[ring + 1] = crest;
     stitch_swash(points.data(), points.size());
     for (auto i : {1U, side, ring - 2, ring - side - 1}) {
-        CY_CHECK(points[i].position.y == (crest + dry) * 0.5F);
+        CY_CHECK(points[i].position.x == crest.position.x * 0.5F);
+        CY_CHECK(points[i].position.y == crest.position.y * 0.5F);
+        CY_CHECK(points[i].position.z == crest.position.z * 0.5F);
     }
-    CY_CHECK(points[0].position.y == crest);
-    CY_CHECK(points[side + 1].position.y == crest);
-    CY_CHECK(points[ring + 1].position.y == crest);
+    CY_CHECK(points[0].position.y == crest.position.y);
+    CY_CHECK(points[side + 1].position.y == crest.position.y);
+    CY_CHECK(points[ring + 1].position.y == crest.position.y);
 }
 
 CY_TEST_CASE("coastal: swash coverage") {
@@ -267,30 +243,9 @@ CY_TEST_CASE("coastal: shore smoothing") {
     CY_CHECK(!shoreTapUsable(-4.0F, -0.3F, 3.0F));
 }
 
-CY_TEST_CASE("coastal: swash, spray and unresolved beds") {
+CY_TEST_CASE("coastal: spray") {
     const auto spray = cy::sample::world::coast_droplet(0.6F, 0.12F, 0);
     CY_CHECK((spray.radius > 0.0F && spray.height > 0.1F && spray.height < 1.0F));
     CY_CHECK(cy::sample::world::coast_droplet(0.0F, 0.12F, 0).radius == 0.0F);
     CY_CHECK(cy::sample::world::coast_droplet(0.6F, 0.48F, 0).radius == 0.0F);
-    const auto unresolved = coastal_swash(std::numeric_limits<float>::quiet_NaN(), 0.2F, 1.0F);
-    CY_CHECK((unresolved.height == 0.2F && unresolved.foam == 0.0F));
-    const auto deep = coastal_swash(8.0F, 0.2F, 1.0F);
-    CY_CHECK((deep.height == 0.2F && deep.foam == 0.0F));
-
-    const auto shelf = coastal_swash(1.3F, 0.2F, 0.4F);
-    CY_CHECK((shelf.height > deep.height && shelf.height < 0.25F && shelf.foam == 0.0F));
-    const auto incoming = coastal_swash(0.02F, 0.2F, 0.4F);
-    const auto receding = coastal_swash(0.02F, -0.2F, 0.4F);
-    CY_CHECK((incoming.height > 0.0F && incoming.foam > receding.foam));
-    CY_CHECK(coastal_swash(-0.6F, 0.2F, 1.0F).foam == 0.0F);
-
-    // Traverse a synthetic slope; a wave can touch just above mean sea level but
-    // cannot paint a line on dry terrain, or jump at the offshore handoff.
-    CY_CHECK(coastal_swash(-0.07F, 0.2F, 0.4F).foam > 0.0F);
-    for (int i = -60; i < 450; ++i) {
-        const auto a = coastal_swash(static_cast<float>(i) * 0.01F, 0.2F, 0.4F);
-        const auto b = coastal_swash(static_cast<float>(i + 1) * 0.01F, 0.2F, 0.4F);
-        CY_CHECK((a.foam >= 0.0F && a.foam <= 1.0F));
-        CY_CHECK(std::abs(a.height - b.height) < 0.03F);
-    }
 }

@@ -45,6 +45,7 @@
 #include <cy/rendering/graph/graph.h>
 #include <cy/water/body.h>
 #include <cy/water/displacement.h>
+#include <cy/water/ocean.h>
 #include <cy/water/ocean_authoring.h>
 #include <cy/world/coordinates.h>
 
@@ -74,8 +75,9 @@ static_assert(sizeof(WaterVertex) == 24);
 
 /// The most wave trains the caustics sum. `kCausticTrains` in shaders/water.slang.
 inline constexpr u32 kCausticTrains = 16;
-/// Visual spectrum only. Match `kVisualRippleTrains` in shaders/water.slang.
-inline constexpr u32 kVisualRippleTrains = 7;
+/// The visual detail spectrum evaluated per pixel, `water::build_detail_trains()`'s trains. Match
+/// `kVisualRippleTrains` in shaders/water.slang.
+inline constexpr u32 kVisualRippleTrains = water::kDetailTrains;
 
 /// `WaterParams` in shaders/water.slang, field for field. Every member is four floats, so the
 /// layout is the same under every target's rules for a structured buffer.
@@ -93,13 +95,18 @@ struct WaterParams {
     f32 sky_ground[4] = {};
     f32 trains[kCausticTrains][4] = {};
     f32 phases[kCausticTrains] = {};
-    // Per ripple: wavevector x/z, origin and time phase, dimensionless slope.
+    // Per detail train: wavevector x/z, origin and time phase, amplitude in metres.
     f32 ripples[kVisualRippleTrains][4] = {};
     // Fraction crossing the surface, camera depth, attenuated daylight, index of refraction.
     f32 dive[4] = {};
+    // The mesh's resolution: near cell, 4 / quads per ring, horizon grid extent (zero: no fade),
+    // and the detail strength that scales the per-pixel waves.
+    f32 mesh[4] = {};
+    // The sea: significant height, choppiness, the detail spectrum's stride (the quality tier).
+    f32 sea[4] = {};
 };
 
-static_assert(sizeof(WaterParams) == sizeof(f32) * 4 * (34 + kVisualRippleTrains),
+static_assert(sizeof(WaterParams) == sizeof(f32) * 4 * (36 + kVisualRippleTrains),
               "float4s, as the shader declares them");
 
 /// The levers of the look, as opposed to the physics — which is the body's `WaterOptics` and the
@@ -147,6 +154,22 @@ struct WaterView {
     f64 camera_height = 0.0;
     f64 camera_surface_height = 0.0;
     bool underwater = false;
+    /// The sea's visual detail spectrum (`water::build_detail_trains()`); empty uses the default
+    /// `water::OceanParams` sea's. Read only with detail on.
+    Span<const water::WaveTrain> detail_trains;
+    /// The sea's significant height and choppiness, for the crest glow and the whitecaps.
+    f32 significant_height = 0.0F;
+    f32 choppiness = 0.6F;
+    /// The quality tier: every train of the detail spectrum per pixel (1), every second (2) or
+    /// every fourth (4), each kept train carrying the slope variance of those it stands for. The
+    /// fourth also draws the foam's lace at its mean.
+    u32 detail_stride = 1;
+    /// The water mesh's resolution, so the shader adds per pixel only the waves the mesh's
+    /// vertices cannot carry: the innermost cell, quads per ring side, and the horizon grid's
+    /// half-extent beyond which the mesh fades its waves out (zero: it never does).
+    f32 mesh_near_cell_metres = 1.5F;
+    u32 mesh_ring_quads = 32;
+    f32 mesh_extent_metres = 0.0F;
 };
 
 /// The trains that bend light the most — the largest amplitude times wavenumber squared, which is
@@ -160,12 +183,13 @@ struct WaterView {
     const water::WaterOptics& optics, const WaterLook& look, const WaterView& view,
     Span<const water::WaveTrain> trains) noexcept;
 
-/// Shared game and viewport mapping from actor settings to shader parameters.
+/// Shared game and viewport mapping from actor settings to shader parameters: the material's
+/// optics, the wind's roughness, and the sea's detail spectrum, height and choppiness.
 [[nodiscard]] Expected<WaterParams, Error> ocean_parameters(const water::OceanMaterial& material,
                                                             const WaterView& view,
                                                             const water::DisplacementModel* model,
-                                                            f32 wind, f32 detail,
-                                                            bool shallow) noexcept;
+                                                            const water::OceanParams& sea,
+                                                            f32 detail, bool shallow) noexcept;
 
 /// The rows of the world-to-clip matrix that draws the world MIRRORED in the plane y = `level`,
 /// with its near plane moved onto that plane.
@@ -199,8 +223,7 @@ public:
     /// `cloud_shadow_layout` is set 0 — world.slang's own — which the water reads too.
     [[nodiscard]] Status create(rhi::Device& device,
                                 rhi::DescriptorSetLayoutHandle cloud_shadow_layout,
-                                rhi::Format scene_format, u32 width, u32 height,
-                                bool wet_sand = false) noexcept;
+                                rhi::Format scene_format, u32 width, u32 height) noexcept;
     void destroy(rhi::Device& device) noexcept;
 
     [[nodiscard]] Status upload(rhi::Device& device, const WaterParams& params) const noexcept;
@@ -223,8 +246,7 @@ public:
     [[nodiscard]] rhi::DescriptorSetHandle set() const noexcept { return set_; }
 
 private:
-    [[nodiscard]] Status create_pipeline(rhi::Device& device, rhi::Format scene_format,
-                                         bool wet_sand) noexcept;
+    [[nodiscard]] Status create_pipeline(rhi::Device& device, rhi::Format scene_format) noexcept;
     [[nodiscard]] Status create_targets(rhi::Device& device, rhi::Format scene_format) noexcept;
 
     u32 width_ = 0;

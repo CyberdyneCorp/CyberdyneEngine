@@ -52,6 +52,148 @@ CY_TEST_CASE(
     CY_CHECK_GT(report.peak_wavelength_metres, 20.0F);
 }
 
+/// Four times the standard deviation of the surface's height. The surface is the sum of the
+/// model's independent trains, so its variance is the sum of theirs, a^2 / 2 each: the exact value
+/// a long sampled average converges to, without the unit suite's budget spent sampling it.
+[[nodiscard]] cy::f32 measured_significant_height(const cy::water::DisplacementModel& model,
+                                                  BandSelection selection) noexcept {
+    cy::water::WaveTrain trains[64];
+    const cy::u32 count = cy::water::resolve_trains(model, selection, {trains, 64});
+    cy::f32 variance = 0.0F;
+    for (cy::u32 index = 0; index < count; ++index) {
+        variance += 0.5F * trains[index].amplitude * trains[index].amplitude;
+    }
+    return 4.0F * std::sqrt(variance);
+}
+
+CY_TEST_CASE("the surface carries the significant height the spectrum reports") {
+    // The report's height is four standard deviations OF THE SURFACE. Each cascade's variance was
+    // once split as a peak among its trains, so four independent trains carried a quarter of it
+    // and the sea stood at half the height it reported: the calm open sea of the first captures.
+    for (const cy::f32 wind : {6.0F, 10.0F, 16.0F}) {
+        OceanParams params = test::rough_sea();
+        params.wind_speed_mps = wind;
+        OceanReport report;
+        const auto model = cy::water::build_ocean_model(params, 5, report);
+        CY_REQUIRE(model.has_value());
+        const cy::f32 measured = measured_significant_height(*model, BandSelection::All);
+        CY_CHECK_NEAR(measured / report.significant_height_metres, 1.0F, 0.2F);
+    }
+}
+
+CY_TEST_CASE("a swell is one more authoritative band, at its period's wavelength and direction") {
+    OceanParams calm = test::rough_sea();
+    calm.wind_speed_mps = 5.0F;
+    OceanReport wind_only;
+    const auto sea = cy::water::build_ocean_model(calm, 21, wind_only);
+    CY_REQUIRE(sea.has_value());
+    CY_CHECK_EQ(wind_only.swell_wavelength_metres, 0.0F);
+
+    OceanParams swell = calm;
+    swell.swell_height_metres = 1.5F;
+    swell.swell_period_seconds = 12.0F;
+    swell.swell_direction_degrees = 250.0F;
+    OceanReport report;
+    const auto model = cy::water::build_ocean_model(swell, 21, report);
+    CY_REQUIRE(model.has_value());
+    CY_CHECK_EQ(model->band_count, sea->band_count + 1);
+    CY_CHECK_EQ(report.cascades, wind_only.cascades);
+    const auto& band = model->bands[model->band_count - 1];
+    CY_CHECK_EQ(static_cast<int>(band.authority), static_cast<int>(BandAuthority::Authoritative));
+    CY_CHECK_NEAR(band.direction_degrees, 250.0F, 1e-4F);
+    // g T^2 / 2 pi at twelve seconds is 224.7 m.
+    CY_CHECK_NEAR(report.swell_wavelength_metres, 224.7F, 0.5F);
+    CY_CHECK_GT(report.significant_height_metres, wind_only.significant_height_metres);
+    CY_CHECK_NEAR(measured_significant_height(*model, BandSelection::Authoritative) /
+                      report.significant_height_metres,
+                  1.0F, 0.2F);
+    CY_CHECK_EQ(static_cast<int>(cy::water::validate_model(*model)),
+                static_cast<int>(cy::water::DisplacementProblem::None));
+
+    OceanParams negative = swell;
+    negative.swell_height_metres = -0.5F;
+    CY_CHECK(!cy::water::build_ocean_model(negative, 21).has_value());
+    OceanParams endless = swell;
+    endless.swell_period_seconds = 45.0F;
+    CY_CHECK(!cy::water::build_ocean_model(endless, 21).has_value());
+    OceanParams crowded = swell;
+    crowded.cascades = cy::water::kMaxDisplacementBands;
+    CY_CHECK(!cy::water::build_ocean_model(crowded, 21).has_value());
+}
+
+CY_TEST_CASE("the detail spectrum is the sea's own, spread about the wind, and never repeats") {
+    using cy::water::kDetailTrains;
+    using cy::water::WaveTrain;
+    const OceanParams sea = test::rough_sea();
+    WaveTrain trains[kDetailTrains];
+    CY_REQUIRE_EQ(cy::water::build_detail_trains(sea, 9, {trains, kDetailTrains}), kDetailTrains);
+    WaveTrain again[kDetailTrains];
+    CY_REQUIRE_EQ(cy::water::build_detail_trains(sea, 9, {again, kDetailTrains}), kDetailTrains);
+    WaveTrain reseeded[kDetailTrains];
+    CY_REQUIRE_EQ(cy::water::build_detail_trains(sea, 10, {reseeded, kDetailTrains}),
+                  kDetailTrains);
+    OceanReport report;
+    CY_REQUIRE(cy::water::build_ocean_model(sea, 9, report).has_value());
+
+    cy::u32 phases_moved = 0;
+    cy::f32 upwind = 0.0F;
+    cy::f32 total = 0.0F;
+    for (cy::u32 i = 0; i < kDetailTrains; ++i) {
+        // Deterministic per seed; a new seed moves the phases and nothing else.
+        CY_CHECK_EQ(trains[i].phase, again[i].phase);
+        CY_CHECK_EQ(trains[i].wavelength, reseeded[i].wavelength);
+        phases_moved += trains[i].phase != reseeded[i].phase ? 1U : 0U;
+        CY_CHECK_GT(trains[i].amplitude, 0.0F);
+        // Every train travels with the wind, none against it.
+        CY_CHECK_GE(trains[i].dir_x, -1e-4F);
+        upwind += trains[i].amplitude * trains[i].dir_x;
+        total += trains[i].amplitude;
+        if (i > 0) {
+            // Strictly increasing wavelengths, from the capillary end to twice the peak.
+            CY_CHECK_GT(trains[i].wavelength, trains[i - 1].wavelength);
+        }
+        for (cy::u32 j = 0; j < i; ++j) {
+            // Two trains repeat together only along a shared direction with commensurate
+            // wavelengths: none within two degrees of each other stands in a ratio p / q with
+            // p, q up to 6.
+            const cy::f32 alignment =
+                (trains[i].dir_x * trains[j].dir_x) + (trains[i].dir_z * trains[j].dir_z);
+            if (alignment < std::cos(2.0F * 0.0174533F)) {
+                continue;
+            }
+            const cy::f32 ratio = trains[i].wavelength / trains[j].wavelength;
+            for (cy::u32 q = 1; q <= 6; ++q) {
+                const cy::f32 p = std::round(ratio * static_cast<cy::f32>(q));
+                if (p >= 1.0F && p <= 6.0F) {
+                    CY_CHECK_GT(std::fabs((ratio * static_cast<cy::f32>(q)) - p), 2e-3F);
+                }
+            }
+        }
+    }
+    CY_CHECK_GT(phases_moved, kDetailTrains / 2);
+    CY_CHECK_GT(upwind / total, 0.5F);
+    CY_CHECK_LT(trains[0].wavelength, 0.12F);
+    CY_CHECK_GT(trains[kDetailTrains - 1].wavelength, report.peak_wavelength_metres);
+
+    // The wind raises the slopes the detail carries, amplitude times wavenumber.
+    const auto mean_square_slope = [](const WaveTrain* set) {
+        cy::f32 sum = 0.0F;
+        for (cy::u32 i = 0; i < kDetailTrains; ++i) {
+            const cy::f32 k = 6.2831853F / set[i].wavelength;
+            sum += 0.5F * set[i].amplitude * set[i].amplitude * k * k;
+        }
+        return sum;
+    };
+    OceanParams storm = sea;
+    storm.wind_speed_mps = 20.0F;
+    WaveTrain stormy[kDetailTrains];
+    CY_REQUIRE_EQ(cy::water::build_detail_trains(storm, 9, {stormy, kDetailTrains}), kDetailTrains);
+    CY_CHECK_GT(mean_square_slope(stormy), mean_square_slope(trains));
+    OceanParams dead = sea;
+    dead.wind_speed_mps = 0.0F;
+    CY_CHECK_EQ(cy::water::build_detail_trains(dead, 9, {stormy, kDetailTrains}), 0u);
+}
+
 CY_TEST_CASE("wind changes the sea, consistently for rendering and for authoritative queries") {
     OceanReport calm_report;
     OceanParams calm = test::rough_sea();
@@ -414,6 +556,57 @@ type 1 runtime "Ocean"
     invalid_actor.replace(invalid_actor.find("field 5 0.5"), 11, "field 5 0");
     CY_REQUIRE(read_world(prefix + invalid_actor, "ocean.cyworld", invalid).has_value());
     CY_CHECK(!cy::water::read_ocean_authoring(invalid).has_value());
+}
+
+CY_TEST_CASE("an authored swell reaches the model, and an out-of-range one is refused") {
+    using cy::scene::serialization::read_world;
+    using cy::scene::serialization::World;
+    const std::string prefix = R"(cyworld 1
+type 1 runtime "Ocean"
+  field 1 bool "enabled" ""
+  field 2 float "swell_height_metres" ""
+  field 3 float "swell_period_seconds" ""
+  field 4 float "swell_direction_degrees" ""
+node 0 - "test" "Ocean"
+  component 1
+    field 1 true
+)";
+    auto& alloc = cy::system_allocator(cy::MemoryDomain::World);
+    World plain(alloc);
+    CY_REQUIRE(read_world(prefix, "ocean.cyworld", plain).has_value());
+    const auto calm = cy::water::read_ocean_authoring(plain);
+    CY_REQUIRE(calm.has_value());
+    const auto& older = *calm;
+    if (!older) {
+        CY_CHECK(older.has_value());
+        return;
+    }
+    // An older actor without the swell fields keeps the wind sea alone.
+    CY_CHECK_EQ(older->params.swell_height_metres, 0.0F);
+
+    World swell(alloc);
+    CY_REQUIRE(read_world(prefix + "    field 2 1.2\n    field 3 13\n    field 4 205\n",
+                          "ocean.cyworld", swell)
+                   .has_value());
+    const auto read = cy::water::read_ocean_authoring(swell);
+    CY_REQUIRE(read.has_value());
+    const auto& authored = *read;
+    if (!authored) {
+        CY_CHECK(authored.has_value());
+        return;
+    }
+    const auto& waves = authored->params;
+    CY_CHECK_NEAR(waves.swell_height_metres, 1.2F, 1e-6F);
+    CY_CHECK_NEAR(waves.swell_period_seconds, 13.0F, 1e-6F);
+    CY_CHECK_NEAR(waves.swell_direction_degrees, 205.0F, 1e-6F);
+    OceanReport report;
+    const auto model = cy::water::build_ocean_model(waves, 42, report);
+    CY_REQUIRE(model.has_value());
+    CY_CHECK_GT(report.swell_wavelength_metres, 0.0F);
+
+    World endless(alloc);
+    CY_REQUIRE(read_world(prefix + "    field 3 45\n", "ocean.cyworld", endless).has_value());
+    CY_CHECK(!cy::water::read_ocean_authoring(endless).has_value());
 }
 
 CY_TEST_CASE("visual cross swell is bounded, fades with mesh resolution and keeps the foam input") {

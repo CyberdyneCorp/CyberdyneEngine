@@ -82,6 +82,15 @@ struct OceanParams {
     /// the breaking indicator non-zero at the top of a wave.
     f32 choppiness = 0.55F;
 
+    /// A swell raised by a distant storm, which the local wind did not make: one more
+    /// authoritative band beside the wind sea, narrow in wavelength and direction. Its significant
+    /// height in metres; zero adds no band and leaves the model exactly the wind sea's.
+    f32 swell_height_metres = 0.0F;
+    /// The swell's period, seconds. Its wavelength is the deep-water g T^2 / 2 pi.
+    f32 swell_period_seconds = 11.0F;
+    /// The swell's direction of travel, degrees, measured like the wind's.
+    f32 swell_direction_degrees = 0.0F;
+
     /// How many cascades the spectrum is split into. Four is the shape the specification's own
     /// wording implies and what an ocean shader cascade set usually carries.
     u32 cascades = 4;
@@ -112,6 +121,9 @@ struct OceanReport {
     /// The wavelength and period at the spectrum's peak.
     f32 peak_wavelength_metres = 0.0F;
     f32 peak_period_seconds = 0.0F;
+    /// The swell band's centre wavelength, zero when the sea has no swell. The significant height
+    /// above includes the swell's energy.
+    f32 swell_wavelength_metres = 0.0F;
     u32 cascades = 0;
     /// Cascades that would have been visual-only but carry enough amplitude to be felt. See the
     /// header note.
@@ -120,8 +132,9 @@ struct OceanReport {
 };
 
 /// Build the cascaded model for a set of parameters. Refuses parameters that cannot describe a sea:
-/// a non-positive wind speed, an empty or inverted wavelength range, no cascades, or more cascades
-/// than `kMaxDisplacementBands` can carry.
+/// a non-positive wind speed, an empty or inverted wavelength range, no cascades, more cascades
+/// (with the swell's band) than `kMaxDisplacementBands` can carry, or a negative swell height or a
+/// swell period outside (0, 30] seconds.
 [[nodiscard]] Expected<DisplacementModel, Error> build_ocean_model(const OceanParams& params,
                                                                    u64 seed) noexcept;
 
@@ -129,6 +142,29 @@ struct OceanReport {
 [[nodiscard]] Expected<DisplacementModel, Error> build_ocean_model(const OceanParams& params,
                                                                    u64 seed,
                                                                    OceanReport& report) noexcept;
+
+// --- The visual detail spectrum -------------------------------------------------------------
+
+/// Trains in the visual detail spectrum: forty-eight slices from 10 cm to twice the peak
+/// wavelength, four or five to an octave, one train per slice. Fewer let the two or three trains
+/// at a pixel's own scale cross-hatch the surface.
+inline constexpr u32 kDetailTrains = 48;
+/// The shortest detail wavelength, metres: the gravity-capillary end of the visible slopes.
+inline constexpr f32 kDetailShortestWavelength = 0.1F;
+
+/// The same sea's spectrum as `kDetailTrains` trains for a renderer to evaluate per pixel, where
+/// the camera-relative mesh cannot resolve waves: VISUAL ONLY, never part of a
+/// `DisplacementModel`, so neither physics nor gameplay can feel it.
+///
+/// One train per geometric wavelength slice from `kDetailShortestWavelength` to twice the peak,
+/// each carrying its slice's variance (amplitude sqrt(2 sigma^2)), so the slopes a renderer sums
+/// are the spectrum's own and rise with the wind. Slice positions are jittered by the golden ratio
+/// so no two wavelengths stand in a small rational ratio, and directions follow a cosine
+/// spreading about the wind: the summed pattern does not repeat at any distance a camera can see.
+/// Directions and phases come from the seed. Returns the number written, at
+/// most `out.size()`, or zero for parameters `build_ocean_model()` would refuse.
+[[nodiscard]] u32 build_detail_trains(const OceanParams& params, u64 seed,
+                                      Span<WaveTrain> out) noexcept;
 
 // --- The camera-relative surface ------------------------------------------------------------
 
@@ -203,6 +239,16 @@ public:
     [[nodiscard]] const world::WorldVec3d& origin() const noexcept { return origin_; }
     /// Half-extent around the grid centre (the camera in horizon mode), in metres.
     [[nodiscard]] f32 extent_metres() const noexcept { return extent_; }
+    /// The shape the patch was configured with: a renderer reads it to know which waves the
+    /// vertices resolve.
+    [[nodiscard]] const OceanSurfaceParams& params() const noexcept { return params_; }
+    /// Half-extent of the displaced rings, metres. In horizon mode the waves fade out over its
+    /// outer half; the flat perimeter beyond it carries none.
+    [[nodiscard]] f32 grid_extent_metres() const noexcept;
+    /// The cell size of the ring that holds the point (x, z), given relative to `origin()` like
+    /// the positions: the finest wave the mesh can draw there. The perimeter beyond the rings
+    /// reports the coarsest ring's cell. Zero before `configure()`.
+    [[nodiscard]] f32 cell_metres_at(f32 x, f32 z) const noexcept;
     [[nodiscard]] usize vertex_count() const noexcept { return positions_.size(); }
     [[nodiscard]] usize triangle_count() const noexcept { return indices_.size() / 3; }
     /// Bytes the patch occupies. The number a test compares between a camera at the origin and a
@@ -221,6 +267,8 @@ private:
     /// The model's trains, resolved once per `build()` rather than once per vertex.
     Array<WaveTrain> trains_;
     world::WorldVec3d origin_;
+    /// The rings' centre relative to `origin_`: the camera in horizon mode, zero otherwise.
+    Vec3 grid_offset_{};
     f32 extent_ = 0.0F;
     bool configured_ = false;
 };

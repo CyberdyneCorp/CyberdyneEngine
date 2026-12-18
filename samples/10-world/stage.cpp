@@ -1,6 +1,7 @@
 #include "stage.h"
 
 #include "coastal_swash.h"
+#include "shore_surf.h"
 #include "wet_sand.h"
 
 #include <cy/backends/rhi/access.h>
@@ -162,6 +163,8 @@ constexpr u32 kPlantVertices = (kCrownSides * 3) + (kTrunkSides * 2 * 3);
 /// Plant proxies one job writes. Each is about fifty flops of trigonometry and a square root per
 /// face; a few hundred of them amortise the task.
 constexpr u64 kProxiesPerJob = 256;
+/// Ocean vertices per surf job: a third of a ring, a few hundred bed reads.
+constexpr u64 kSurfVerticesPerJob = 384;
 
 [[nodiscard]] f64 now_millis() noexcept {
     const auto at = std::chrono::steady_clock::now().time_since_epoch();
@@ -796,6 +799,7 @@ struct Stage::Device {
 
 Stage::Stage(Allocator& allocator) noexcept
     : allocator_(&allocator),
+      shore_points_(allocator),
       dynamic_vertices_(allocator),
       dynamic_colours_(allocator),
       dynamic_indices_(allocator),
@@ -997,7 +1001,7 @@ Status Stage::create_pipeline() noexcept {
         return made;
     }
     if (Status made = device_->water.create(device, device_->world_set_layout, kSceneFormat,
-                                            render_width_, render_height_, wet_sand_);
+                                            render_width_, render_height_);
         !made) {
         return made;
     }
@@ -1968,26 +1972,63 @@ Vec3 Stage::ocean_vertex_colour(const World& world, Vec3 deep, f32 breaking, f32
 
 namespace {
 
-/// The coastal swash at one ocean vertex, from the resolved bed under it.
-CoastalSwash shore_swash(const World& world, const WorldVec3d& middle, f64 x, f64 z, f32 wave,
-                         f32 breaking) noexcept {
-    const f32 depth = world.ocean_visual_bed_depth(x, z);
-    if (!world.options().breaker_variation) {
-        return coastal_swash(depth, wave, breaking);
-    }
-    return varied_coastal_swash(depth, wave, breaking, static_cast<f32>(x - middle.x),
-                                static_cast<f32>(z - middle.z));
+/// The sea this frame's waves are built from: the world's, with the authored wind unless the
+/// weather drives it.
+water::OceanParams frame_sea(const World& world) noexcept {
+    const auto& authored = world.options().authored_ocean;
+    water::OceanParams sea = world.ocean_params();
+    sea.wind_speed_mps = authored && !authored->weather_driven ? authored->params.wind_speed_mps
+                                                               : world.state().wind_speed_mps;
+    return sea;
 }
 
-/// A normal whose horizontal slope is scaled, as the swash steepens or flattens the surface.
-Vec3 scaled_slope(Vec3 n, f32 scale) noexcept {
-    if (scale == 1.0F) {
+/// The spectral normal with the surf's slope added and the spectral slope scaled by `keep`.
+Vec3 surf_normal(Vec3 n, f32 keep, f32 slope_x, f32 slope_z) noexcept {
+    if (keep == 1.0F && slope_x == 0.0F && slope_z == 0.0F) {
         return n;
     }
-    return normalized_or(Vec3{n.x * scale, n.y, n.z * scale}, n);
+    const f32 up = std::max(n.y, 0.05F);
+    const f32 sx = (keep * n.x / up) - slope_x;
+    const f32 sz = (keep * n.z / up) - slope_z;
+    return normalized_or(Vec3{sx, 1.0F, sz}, n);
 }
 
 }  // namespace
+
+Status Stage::lay_surf(const World& world, const WorldVec3d& middle) noexcept {
+    surf_.prepare(frame_sea(world), world.shore_slope(), world.water_time());
+    const water::OceanSurface& ocean = world.ocean();
+    const Span<const Vec3> positions = ocean.positions();
+    if (Status sized = shore_points_.resize(positions.size()); !sized) {
+        return sized;
+    }
+    // Each vertex reads the bed and writes only its own point, so the rows can go to workers.
+    auto lay = [this, &world, &ocean, positions, middle](const jobs::TaskContext& /*task*/,
+                                                         u64 begin, u64 end) noexcept {
+        const auto bed = [&world](f64 x, f64 z) { return world.ocean_visual_bed_depth(x, z); };
+        const WorldVec3d& origin = ocean.origin();
+        for (u64 index = begin; index < end; ++index) {
+            const Vec3 p = positions[index];
+            ShoreSurf::Point& shore = shore_points_[index];
+            shore = ShoreSurf::Point{};
+            shore.height = p.y;
+            const f32 cell = ocean.cell_metres_at(p.x, p.z);
+            if (!surf_.resolves(cell)) {
+                continue;
+            }
+            const f64 x = origin.x + static_cast<f64>(p.x);
+            const f64 z = origin.z + static_cast<f64>(p.z);
+            const ShoreBed under = sample_shore_bed(bed, x, z, surf_.reach(), surf_.dry_height());
+            shore = surf_.at(under, p.y, static_cast<f32>(x - middle.x),
+                             static_cast<f32>(z - middle.z), cell);
+        }
+    };
+    if (jobs_ == nullptr) {
+        lay(jobs::TaskContext{}, 0, positions.size());
+        return ok();
+    }
+    return jobs::parallel_for(*jobs_, positions.size(), kSurfVerticesPerJob, lay, "world.surf");
+}
 
 Status Stage::push_ocean(const World& world, const WorldVec3d& middle, StageReport& out) noexcept {
     // --- THE OCEAN, as `water::OceanSurface::build()` generated it this frame.
@@ -2011,20 +2052,28 @@ Status Stage::push_ocean(const World& world, const WorldVec3d& middle, StageRepo
                           ? Vec3{0.02F, 0.05F, 0.07F}
                           : water::water_column_colour(optics, 14.0F, Vec3{0.02F, 0.05F, 0.07F});
     const bool coastal = crest_foam && world.coastal_swash_enabled();
+    if (coastal) {
+        if (Status laid = lay_surf(world, middle); !laid) {
+            return laid;
+        }
+    }
     const WorldVec3d& origin = ocean.origin();
     for (usize index = 0; index < positions.size(); ++index) {
         const f32 foam = breaking.empty() ? 0.0F : breaking[index];
         const Vec3 p = positions[index];
         const f64 x = origin.x + static_cast<f64>(p.x);
         const f64 z = origin.z + static_cast<f64>(p.z);
-        const CoastalSwash shore =
-            coastal ? shore_swash(world, middle, x, z, p.y, foam) : CoastalSwash{p.y, 1.0F, 0.0F};
+        const f32 local_x = static_cast<f32>(origin.x - middle.x) + p.x;
+        const f32 local_z = static_cast<f32>(origin.z - middle.z) + p.z;
+        ShoreSurf::Point shore;
+        shore.height = p.y;
+        if (coastal) {
+            shore = shore_points_[index];
+        }
         Vertex vertex;
-        vertex.position = Vec3{static_cast<f32>(origin.x - middle.x) + p.x,
-                               static_cast<f32>(origin.y) + shore.height,
-                               static_cast<f32>(origin.z - middle.z) + p.z};
-        const Vec3 n = normals[index];
-        vertex.normal = scaled_slope(n, shore.normal_scale);
+        vertex.position = Vec3{local_x + shore.forward_x, static_cast<f32>(origin.y) + shore.height,
+                               local_z + shore.forward_z};
+        vertex.normal = surf_normal(normals[index], shore.keep, shore.slope_x, shore.slope_z);
         if (Status pushed = dynamic_vertices_.push_back(vertex); !pushed) {
             return pushed;
         }
@@ -2035,9 +2084,11 @@ Status Stage::push_ocean(const World& world, const WorldVec3d& middle, StageRepo
         }
     }
     const auto water_indices = drawable_ocean_indices(positions.size(), ocean.indices());
-    if (coastal && device_->sand && !water_indices.empty()) {
+    if (coastal && !water_indices.empty()) {
         stitch_swash(dynamic_vertices_.data() + water_base, positions.size());
-        update_wet_sand(world, water_base, water_indices);
+        if (device_->sand) {
+            update_wet_sand(world, water_base, water_indices);
+        }
     }
     for (const u32 index : water_indices) {
         if (Status pushed = dynamic_indices_.push_back(water_base + index); !pushed) {
@@ -2462,12 +2513,16 @@ Status Stage::declare_water(const World& world, const WorldVec3d& eye,
     view.camera_height = eye.y;
     view.camera_surface_height =
         underwater_ ? surface_near_eye(world, eye) : static_cast<f64>(view.level);
-    const auto& authored = world.options().authored_ocean;
-    const f32 wind = authored && !authored->weather_driven ? authored->params.wind_speed_mps
-                                                           : world.state().wind_speed_mps;
+    const water::OceanParams sea = frame_sea(world);
+    const water::OceanSurface& ocean = world.ocean();
+    view.detail_stride = water_detail_stride_;
+    view.mesh_near_cell_metres = ocean.params().near_cell_metres;
+    view.mesh_ring_quads = ocean.params().ring_quads;
+    view.mesh_extent_metres =
+        ocean.params().visual_horizon_metres > 0.0F ? ocean.grid_extent_metres() : 0.0F;
     const water::OceanMaterial material = ocean_material(world);
     auto params =
-        ocean_parameters(material, view, world.ocean_model(), wind, water_detail_, shallow_water_);
+        ocean_parameters(material, view, world.ocean_model(), sea, water_detail_, shallow_water_);
     if (!params) {
         return make_unexpected(params.error());
     }

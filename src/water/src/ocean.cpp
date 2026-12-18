@@ -2,6 +2,7 @@
 
 #include <cy/water/ocean.h>
 
+#include <cy/core/determinism/random.h>
 #include <cy/core/jobs/parallel.h>
 
 #include <algorithm>
@@ -69,11 +70,63 @@ constexpr f32 kPi = std::numbers::pi_v<f32>;
     return total;
 }
 
+/// The fetch-dependent Phillips constant, JONSWAP's alpha = 0.076 chi^-0.22. A short fetch is
+/// steeper for its height, which is why a bay chops rather than swells.
+[[nodiscard]] f32 phillips_alpha(const OceanParams& params) noexcept {
+    const f32 fetch_metres = params.fetch_km * 1000.0F;
+    const f32 chi = (kGravity * fetch_metres) / (params.wind_speed_mps * params.wind_speed_mps);
+    return 0.076F * std::pow(chi, -0.22F);
+}
+
+/// The fractional part of `start + index * step`: a low-discrepancy sequence for an irrational
+/// step.
+[[nodiscard]] f32 sequence(f64 start, u32 index, f64 step) noexcept {
+    const f64 value = start + (static_cast<f64>(index) * step);
+    return static_cast<f32>(value - std::floor(value));
+}
+
+[[nodiscard]] bool has_swell(const OceanParams& params) noexcept {
+    return params.swell_height_metres > 0.0F;
+}
+
+[[nodiscard]] bool swell_is_sane(const OceanParams& params) noexcept {
+    return params.swell_height_metres >= 0.0F && params.swell_period_seconds > 0.0F &&
+           params.swell_period_seconds <= 30.0F && std::isfinite(params.swell_direction_degrees);
+}
+
 [[nodiscard]] bool params_are_sane(const OceanParams& params) noexcept {
+    const u32 bands = params.cascades + (has_swell(params) ? 1U : 0U);
     return params.wind_speed_mps > 0.0F && params.fetch_km > 0.0F && params.cascades >= 1 &&
-           params.cascades <= kMaxDisplacementBands && params.shortest_wavelength > 0.0F &&
+           bands <= kMaxDisplacementBands && params.shortest_wavelength > 0.0F &&
            params.longest_wavelength > params.shortest_wavelength &&
-           params.trains_per_cascade >= 1 && params.choppiness >= 0.0F && params.choppiness <= 1.0F;
+           params.trains_per_cascade >= 1 && params.choppiness >= 0.0F &&
+           params.choppiness <= 1.0F && swell_is_sane(params);
+}
+
+/// The peak amplitude of a band whose `trains` independent trains carry `variance` between them.
+/// A sinusoid of amplitude a carries a^2 / 2, and each train carries 1/n of the band's peak
+/// (`DisplacementBand::amplitude`), so the peak is sqrt(2 n sigma^2), not the single sinusoid's
+/// sqrt(2) sigma, which left four trains a quarter of the energy the report states.
+[[nodiscard]] f32 band_peak(f32 variance, u32 trains) noexcept {
+    return std::sqrt(2.0F * variance * static_cast<f32>(trains));
+}
+
+/// The swell: one authoritative band a quarter either side of its deep-water wavelength, ten
+/// degrees of spread and the sea's own choppiness. Its variance is (H_s / 4)^2.
+[[nodiscard]] DisplacementBand swell_band(const OceanParams& params) noexcept {
+    const f32 period = params.swell_period_seconds;
+    const f32 wavelength = (kGravity * period * period) / (2.0F * kPi);
+    DisplacementBand band;
+    band.wavelength_min = wavelength / 1.25F;
+    band.wavelength_max = wavelength * 1.25F;
+    band.direction_degrees = params.swell_direction_degrees;
+    band.spread_degrees = 10.0F;
+    band.steepness = params.choppiness;
+    band.wave_count = params.trains_per_cascade;
+    const f32 sigma = params.swell_height_metres * 0.25F;
+    band.amplitude = band_peak(sigma * sigma, band.wave_count);
+    band.authority = BandAuthority::Authoritative;
+    return band;
 }
 
 }  // namespace
@@ -81,18 +134,16 @@ constexpr f32 kPi = std::numbers::pi_v<f32>;
 Expected<DisplacementModel, Error> build_ocean_model(const OceanParams& params, u64 seed,
                                                      OceanReport& report) noexcept {
     if (!params_are_sane(params)) {
-        return fail(ErrorCode::InvalidArgument,
-                    "water: an ocean needs a positive wind speed and fetch, between one and "
-                    "kMaxDisplacementBands cascades, an increasing wavelength range, at least one "
-                    "train per cascade and a choppiness in [0, 1]");
+        return fail(
+            ErrorCode::InvalidArgument,
+            "water: an ocean needs a positive wind speed and fetch, between one and "
+            "kMaxDisplacementBands bands with the swell, an increasing wavelength range, at "
+            "least one train per cascade, a choppiness in [0, 1] and a non-negative swell "
+            "with a period in (0, 30] s");
     }
 
-    const f32 fetch_metres = params.fetch_km * 1000.0F;
-    const f32 omega_peak = peak_omega(params.wind_speed_mps, fetch_metres);
-    // Fetch-dependent Phillips constant, JONSWAP's alpha = 0.076 chi^-0.22. A short fetch is
-    // steeper for its height, which is why a bay chops rather than swells.
-    const f32 chi = (kGravity * fetch_metres) / (params.wind_speed_mps * params.wind_speed_mps);
-    const f32 alpha = 0.076F * std::pow(chi, -0.22F);
+    const f32 omega_peak = peak_omega(params.wind_speed_mps, params.fetch_km * 1000.0F);
+    const f32 alpha = phillips_alpha(params);
 
     DisplacementModel model;
     model.seed = seed;
@@ -120,9 +171,7 @@ Expected<DisplacementModel, Error> build_ocean_model(const OceanParams& params, 
         const f32 omega_low = omega_of_wavelength(band.wavelength_max);
         const f32 variance = band_variance(omega_low, omega_high, omega_peak, alpha);
         total_variance += variance;
-        // A narrow-band Gaussian surface of variance sigma^2 has the same energy as a sinusoid of
-        // amplitude sqrt(2) sigma, and that amplitude is what the trains carry.
-        band.amplitude = std::sqrt(2.0F * variance);
+        band.amplitude = band_peak(variance, band.wave_count);
 
         // A cascade is visual when the waves it CARRIES are mostly shorter than the threshold, and
         // the wavelength that stands for a geometrically-spaced band is its geometric centre — not
@@ -144,7 +193,18 @@ Expected<DisplacementModel, Error> build_ocean_model(const OceanParams& params, 
         }
     }
 
-    report.cascades = model.band_count;
+    if (has_swell(params)) {
+        const DisplacementBand swell = swell_band(params);
+        if (!model.add(swell)) {
+            return fail(ErrorCode::OutOfRange,
+                        "water: an ocean's cascades and swell exceed a displacement model");
+        }
+        const f32 sigma = params.swell_height_metres * 0.25F;
+        total_variance += sigma * sigma;
+        report.swell_wavelength_metres = std::sqrt(swell.wavelength_min * swell.wavelength_max);
+    }
+
+    report.cascades = params.cascades;
     report.significant_height_metres = 4.0F * std::sqrt(total_variance);
     report.peak_period_seconds = (2.0F * kPi) / omega_peak;
     // The deep-water wavelength of the peak period: lambda = g T^2 / 2pi.
@@ -157,6 +217,44 @@ Expected<DisplacementModel, Error> build_ocean_model(const OceanParams& params, 
 Expected<DisplacementModel, Error> build_ocean_model(const OceanParams& params, u64 seed) noexcept {
     OceanReport discarded;
     return build_ocean_model(params, seed, discarded);
+}
+
+// --- The visual detail spectrum -------------------------------------------------------------
+
+u32 build_detail_trains(const OceanParams& params, u64 seed, Span<WaveTrain> out) noexcept {
+    if (!params_are_sane(params)) {
+        return 0;
+    }
+    const f32 omega_peak = peak_omega(params.wind_speed_mps, params.fetch_km * 1000.0F);
+    const f32 alpha = phillips_alpha(params);
+    const f32 peak_wavelength = (2.0F * kPi * kGravity) / (omega_peak * omega_peak);
+    const f32 longest = std::max(2.0F * peak_wavelength, 8.0F * kDetailShortestWavelength);
+    const u32 count = std::min(kDetailTrains, static_cast<u32>(out.size()));
+    const f32 step =
+        std::log(longest / kDetailShortestWavelength) / static_cast<f32>(kDetailTrains);
+    const f32 radians = std::numbers::pi_v<f32> / 180.0F;
+    const determinism::RandomStream stream{seed, determinism::stream_id("water.surface.detail"),
+                                           determinism::StreamPurpose::Presentation};
+    for (u32 index = 0; index < count; ++index) {
+        const f32 shortest = kDetailShortestWavelength * std::exp(step * static_cast<f32>(index));
+        const f32 longest_in_slice = shortest * std::exp(step);
+        // Inside its slice at a golden-ratio fraction, so wavelengths are never in a small ratio.
+        const f32 position = 0.2F + (0.6F * sequence(0.5, index, 0.6180339887498949));
+        WaveTrain& train = out[index];
+        train.wavelength = shortest * std::exp(step * position);
+        const f32 variance = band_variance(omega_of_wavelength(longest_in_slice),
+                                           omega_of_wavelength(shortest), omega_peak, alpha);
+        train.amplitude = std::sqrt(2.0F * variance);
+        // A cosine spreading about the wind: asin(2u - 1) of a uniform u has density cos / 2.
+        const f32 spread =
+            std::asin((2.0F * stream.unit_float(determinism::SimulationPoint{}, index, 1)) - 1.0F);
+        const f32 heading = (params.wind_direction_degrees * radians) + spread;
+        train.dir_x = std::cos(heading);
+        train.dir_z = std::sin(heading);
+        train.phase = stream.unit_float(determinism::SimulationPoint{}, index, 0) * (2.0F * kPi);
+        train.steepness = params.choppiness;
+    }
+    return count;
 }
 
 // --- The camera-relative surface ------------------------------------------------------------
@@ -597,6 +695,7 @@ Status OceanSurface::build(const DisplacementModel& model, const world::WorldVec
                                 static_cast<f32>(camera.z - origin_.z)};
         rows.grid_extent = coarsest_cell * static_cast<f32>(params_.ring_quads) * 0.5F;
     }
+    grid_offset_ = rows.grid_offset;
     rows.time = time;
     rows.positions = positions_.data();
     rows.normals = normals_.data();
@@ -625,6 +724,26 @@ Status OceanSurface::build(const DisplacementModel& model, const world::WorldVec
         fill_horizon(rows, grid_vertices);
     }
     return ok();
+}
+
+f32 OceanSurface::grid_extent_metres() const noexcept {
+    if (!configured_) {
+        return 0.0F;
+    }
+    return ring_cell(params_, params_.rings - 1U) * static_cast<f32>(params_.ring_quads) * 0.5F;
+}
+
+f32 OceanSurface::cell_metres_at(f32 x, f32 z) const noexcept {
+    if (!configured_) {
+        return 0.0F;
+    }
+    const f32 reach = std::max(std::abs(x - grid_offset_.x), std::abs(z - grid_offset_.z));
+    const f32 inner = params_.near_cell_metres * static_cast<f32>(params_.ring_quads) * 0.5F;
+    u32 ring = 0;
+    while (ring + 1U < params_.rings && reach > inner * static_cast<f32>(1U << ring)) {
+        ++ring;
+    }
+    return ring_cell(params_, ring);
 }
 
 u64 OceanSurface::bytes() const noexcept {

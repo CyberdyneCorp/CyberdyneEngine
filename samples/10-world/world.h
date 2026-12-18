@@ -102,10 +102,10 @@ struct WorldOptions {
     bool ocean_contact_actors = false;
     bool low_water_camera = false;
     bool shore_water_fixture = false;
-    bool coastal_swash = false;
+    /// Shoaling, breaking and swash on the water mesh over the resolved bed (`shore_surf.h`).
+    bool shore_surf = false;
     bool coastal_spray = false;
     f32 daylight_take_seconds = 0.0F;
-    bool breaker_variation = false;
     /// Seconds of wall time one simulated day takes. The whole cycle is filmed, so this is the
     /// take's own length.
     f32 seconds_per_day = 24.0F;
@@ -460,12 +460,17 @@ public:
     [[nodiscard]] const ContactActors& contact_actors() const noexcept { return contact_actors_; }
 
     [[nodiscard]] f32 ocean_foam_at(const WorldVec3d& at) const noexcept;
-    [[nodiscard]] bool coastal_swash_enabled() const noexcept { return options_.coastal_swash; }
+    [[nodiscard]] bool coastal_swash_enabled() const noexcept { return options_.shore_surf; }
+    /// The mean slope of the beaches the surf breaks on: the shore fixture's authored shelf, or a
+    /// typical sand beach elsewhere.
+    [[nodiscard]] f32 shore_slope() const noexcept;
     /// Resolved terrain depth, NaN when terrain is unavailable (no invented seabed).
     [[nodiscard]] f32 ocean_visual_bed_depth(f64 x, f64 z) const noexcept;
     /// The sea's displacement model and the water's clock: what the ocean patch was built from this
     /// frame, and what the water shading derives its caustics from. Null before `build()`.
     [[nodiscard]] const water::DisplacementModel* ocean_model() const noexcept;
+    /// The sea's parameters as the model was last built from them, the weather's wind included.
+    [[nodiscard]] const water::OceanParams& ocean_params() const noexcept;
     [[nodiscard]] f64 water_time() const noexcept;
     /// The workers the world's per-frame producers are spread over, or null when they did not
     /// start. The stage borrows them for the plant proxies.

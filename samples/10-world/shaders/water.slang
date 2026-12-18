@@ -116,7 +116,7 @@ struct WorldPush
 
 /// The most wave trains the caustics sum. The stage keeps the ones that bend light the most.
 static const uint kCausticTrains = 16;
-static const uint kVisualRippleTrains = 7;
+static const uint kVisualRippleTrains = 48;
 
 /// One element. Everything the surface needs that is not per vertex, as float4s so its layout is
 /// the same on every target.
@@ -152,9 +152,14 @@ struct WaterParams
     /// Per train, four to an element: its phase at this frame's time and at the world-relative
     /// origin, reduced on the processor so that no large number reaches the device.
     float4 phases[kCausticTrains / 4];
-    /// Short visual gravity waves: wavevector x/z, wrapped phase and slope strength.
+    /// The sea's visual detail spectrum: wavevector x/z, wrapped phase and amplitude in metres.
     float4 ripples[kVisualRippleTrains];
     float4 dive;
+    /// The water mesh's resolution: x its innermost cell, y four over its quads per ring side,
+    /// z the horizon grid's half-extent (zero: its waves never fade), w the detail strength.
+    float4 mesh;
+    /// x: the sea's significant height. y: its choppiness.
+    float4 sea;
 };
 
 /// Set 0: the cloud shadow field, exactly as world.slang declares it, so the water's sun is the one
@@ -355,24 +360,90 @@ float foamBreakup(float2 xz, float seconds)
     return 0.5 + 0.5 * saturate(coarse * 0.65 + fine * 0.35);
 }
 
-/// Ripple slopes are analytic. Fade a train before it reaches one half-cycle per pixel along
-/// either screen axis: sub-pixel waves should not turn into stripes or glint shimmer.
-float3 microWaterNormal(WaterParams params, float3 normal, float2 worldXZ)
+/// The sea between the mesh's vertices, evaluated per pixel.
+struct SurfaceDetail
+{
+    /// The shading normal: the mesh's, with the slopes of the waves it cannot carry added.
+    float3 normal;
+    /// How strongly the resolved detail compresses the surface at its crests: Q a k cos summed,
+    /// the share of the Gerstner Jacobian's fall below one that the mesh's breaking misses.
+    float folding;
+    /// Mean-square slope of the waves too short for this pixel, which a reflection and the sun's
+    /// highlight see as roughness rather than as waves.
+    float unresolvedSlope;
+};
+
+/// How far the short detail is carried by the longer detail's orbits, in multiples of the
+/// Gerstner displacement itself. The physical carry moves a 10 cm ripple a fraction of its own
+/// length; three times it is what breaks the crossings into short-crested patches.
+static const float kOrbitCarry = 3.0;
+
+/// THE DETAIL SPECTRUM PER PIXEL. The mesh's vertices carry every wave of at least five of its
+/// cells (the CPU's `evaluate_filtered_trains` fade between three and five), and the horizon grid
+/// fades even those over the outer half of its extent. The pixel adds each detail train in the
+/// share the mesh leaves, so a wave is drawn once whether by geometry or by normal: near the eye
+/// the short slopes, toward the horizon the whole sea. A train is faded before it reaches half a
+/// cycle per pixel along either screen axis, and what is faded becomes roughness instead of
+/// vanishing, which is what makes a distant sea read rough rather than mirror-flat.
+SurfaceDetail detailSurface(WaterParams params, float3 normal, float2 worldXZ)
 {
     let footprintX = ddx(worldXZ);
     let footprintY = ddy(worldXZ);
+    let radius = length(worldXZ - push.eye.xz);
+    let meshCell = max(params.mesh.x, params.mesh.y * radius);
+    let edge = params.mesh.z > 0.0 ? 1.0 - smoothstep(0.5 * params.mesh.z, params.mesh.z, radius)
+                                   : 1.0;
     float2 slope = 0.0;
-    for (uint i = 0u; i < kVisualRippleTrains; ++i)
+    // Short waves ride the orbits of the longer ones: each train is evaluated where the longer
+    // detail before it has carried the surface, which bends a few crossing plane waves out of the
+    // regular lattice their plain sum draws.
+    float2 carried = worldXZ;
+    SurfaceDetail result;
+    result.folding = 0.0;
+    result.unresolvedSlope = 0.0;
+    // The quality tier keeps every stride-th train; each stands for the stride it skips, so its
+    // amplitude carries their summed slope variance.
+    let stride = max(uint(params.sea.z), 1u);
+    let standsFor = sqrt(float(stride));
+    for (uint n = 0u; n < kVisualRippleTrains; n += stride)
     {
-        let ripple = params.ripples[i];
-        let radiansPerPixel = max(abs(dot(ripple.xy, footprintX)), abs(dot(ripple.xy, footprintY)));
+        let i = kVisualRippleTrains - 1u - n;
+        var train = params.ripples[i];
+        train.w *= standsFor;
+        let k = length(train.xy);
+        let wavelength = 6.2831853 / max(k, 1e-4);
+        let byMesh = edge * smoothstep(3.0, 5.0, wavelength / meshCell);
+        let radiansPerPixel = max(abs(dot(train.xy, footprintX)), abs(dot(train.xy, footprintY)));
         let keep = 1.0 - smoothstep(0.85, 2.8, radiansPerPixel);
-        let phase = dot(ripple.xy, worldXZ) + ripple.z;
-        slope += normalize(ripple.xy) * (cos(phase) * ripple.w * keep);
+        // A wave too fine for the pixel roughens it whether the mesh or the detail carries it:
+        // counting only the detail's share brightened the sea where the mesh hands its waves
+        // over to the detail.
+        let carriedAmplitude = train.w * lerp(params.mesh.w, 1.0, byMesh);
+        result.unresolvedSlope +=
+            (1.0 - keep) * 0.5 * carriedAmplitude * carriedAmplitude * k * k;
+        // The mesh draws it, or the pixel cannot: either way nothing is left to add.
+        if (byMesh >= 1.0 || keep <= 0.0)
+            continue;
+        let amplitude = train.w * (1.0 - byMesh) * params.mesh.w;
+        let phase = dot(train.xy, carried) + train.z;
+        let resolved = amplitude * keep;
+        let sine = sin(phase);
+        slope -= train.xy * (resolved * sine);
+        carried -= train.xy * (kOrbitCarry * params.sea.y * amplitude * sine / max(k, 1e-4));
+        // Ripples shorter than 30 cm do not break into whitecaps.
+        if (wavelength > 0.3)
+        {
+            result.folding +=
+                params.sea.y * resolved * k * cos(phase) * smoothstep(0.3, 1.0, wavelength);
+        }
     }
     // Keep the perturbation on the face that survived the view-facing geometric normal selection.
     let facing = normal.y < 0.0 ? -1.0 : 1.0;
-    return normalize(normal - float3(slope.x, 0.0, slope.y) * (facing * params.caustic.z));
+    let up = normal * facing;
+    let meshSlope = -up.xz / max(up.y, 0.05);
+    let total = meshSlope + slope;
+    result.normal = normalize(float3(-total.x, 1.0, -total.y)) * facing;
+    return result;
 }
 
 /// Preserve unit response until the offset consumes half the available pixels. Beyond that
@@ -537,29 +608,29 @@ float causticGain<let kDetail : bool>(WaterParams params, WaterBed bed, float3 d
     return 1.0 + params.surface.z * share * reach * (focus - 1.0);
 }
 
-/// An art-directed forward-scattering approximation: the turquoise light transmitted through
-/// elevated, tilted, sun-facing crests. A flat or unlit water column is never tinted.
+/// WAVE-SCALE SUBSURFACE GLOW: sunlight scattered forward through a crest thin enough to pass it,
+/// seen against the light. The shape is the empirical one ocean renderers use (Atlas, GDC 2019):
+/// the crest's height over the sea's typical crest, times the eye looking toward the sun (to the
+/// fourth), times the face turned away from the sun (cubed, the thin back of a wave), plus a
+/// small term for the face toward the eye. Its colour is the body's own single-scattering albedo
+/// leaned to the green a thin water layer transmits, and it goes through the same cloud shadow as
+/// the sun. A flat, unlit or night sea is never tinted.
 float3 crestTransmission(VertexOutput input, WaterParams params, float3 normal, float3 toEye,
                          float3 direct)
 {
-    let height = input.world.y - params.surface.x;
-    let tilt = length(normal.xz);
-    let crest = smoothstep(0.12, 0.95, height);
-    let forwardSun = pow(saturate(dot(toEye, push.light.xyz)), 3.0);
-    let scatter = 0.18 * crest * smoothstep(0.025, 0.32, tilt) * forwardSun * params.caustic.z;
-    float3 light = float3(0.04, 0.53, 0.36) * direct * scatter;
-    if (params.opticalDetail.x > 0.0)
-    {
-        // A bounded, broader forward lobe on the sun-facing thin crest, cloud-shadowed like the
-        // rest of the water and suppressed below the horizon.
-        let crestEdge = smoothstep(0.08, 0.72, height);
-        let rim = smoothstep(0.015, 0.24, tilt);
-        let forward = pow(saturate(dot(toEye, push.light.xyz)), 1.7);
-        let daylight = smoothstep(0.0, 0.12, -push.light.y);
-        let transmitted = 0.31 * params.opticalDetail.x * crestEdge * rim * forward * daylight;
-        light += float3(0.045, 0.58, 0.40) * direct * transmitted;
-    }
-    return light;
+    let toSun = -push.light.xyz;
+    let crest = max(0.5 * params.sea.x, 0.2);
+    let height = saturate((input.world.y - params.surface.x) / crest);
+    let towardSun = pow(saturate(dot(toEye, push.light.xyz)), 4.0);
+    let awayFace = pow(saturate(0.5 - 0.5 * dot(toSun, normal)), 3.0);
+    let facing = pow(saturate(dot(toEye, normal)), 2.0);
+    let daylight = smoothstep(0.0, 0.12, toSun.y);
+    let albedo = params.inScatter.rgb / max(max(params.inScatter.r, params.inScatter.g),
+                                            max(params.inScatter.b, 1e-4));
+    let tint = lerp(float3(0.05, 0.62, 0.46), albedo, 0.35);
+    let thin = 1.0 + 0.6 * params.opticalDetail.x;
+    let glow = (2.4 * towardSun * awayFace + 0.06 * facing) * height * thin;
+    return tint * direct * (glow * daylight * params.caustic.z);
 }
 
 /// THE COLUMN: Beer-Lambert over the refracted path plus what the column scatters back. The same
@@ -599,8 +670,9 @@ float3 refractedRadiance<let kAir : bool, let kDetail : bool>(
 /// The detailed reflection: the planar picture read along the yaw-aligned slope, band-limited by
 /// the ripples, and replaced by the sky probe where the read would leave the picture.
 float3 detailedReflection(VertexOutput input, WaterParams params, int2 pixel, float3 normal,
-                          float3 opticalNormal, float3 toEye)
+                          float3 opticalNormal, float3 toEye, float unresolvedSlope)
 {
+    let roughness = min(sqrt(params.caustic.w * params.caustic.w + unresolvedSlope), 1.0);
     let grazing = 1.0 - saturate(dot(normal, toEye));
     // A grazing reflection stretches across several ripple facets. Use their band-limited slopes
     // to break up silhouettes, leaving the bed and Fresnel alone.
@@ -616,7 +688,7 @@ float3 detailedReflection(VertexOutput input, WaterParams params, int2 pixel, fl
         float2(dot(slope, right), dot(slope, float2(-right.y, right.x))) * params.viewport.w;
     let projected =
         float2(pixel) + boundedReflectionOffset(float2(pixel), params.viewport.xy, offset);
-    let reflected = filteredWaterReflection(params, projected, grazing, params.caustic.w);
+    let reflected = filteredWaterReflection(params, projected, grazing, roughness);
     if (params.probeHorizon.w <= 0.5)
     {
         return reflected;
@@ -630,9 +702,9 @@ float3 detailedReflection(VertexOutput input, WaterParams params, int2 pixel, fl
     let confidence = smoothstep(-0.025, 0.040, edge);
     let distance = length(push.eye.xyz - input.world);
     let farRough =
-        smoothstep(105.0, 620.0, distance) * smoothstep(0.05, 0.46, params.caustic.w);
+        smoothstep(105.0, 620.0, distance) * smoothstep(0.05, 0.46, roughness);
     let fallback = 1.0 - confidence * (1.0 - 0.65 * farRough);
-    let probe = oceanSkyProbe(params, reflect(-toEye, opticalNormal), params.caustic.w);
+    let probe = oceanSkyProbe(params, reflect(-toEye, opticalNormal), roughness);
     return lerp(reflected, probe, fallback * params.caustic.z);
 }
 
@@ -653,7 +725,7 @@ float waterFresnel<let kDetail : bool>(WaterParams params, float3 opticalNormal,
 /// world.slang's glitter lobe, so the sun's path on the sea is the one it always was; the detailed
 /// path replaces it with a bounded two-lobe highlight on the rippled normal.
 float sunHighlight<let kDetail : bool>(WaterParams params, float3 normal, float3 opticalNormal,
-                                       float3 toEye)
+                                       float3 toEye, float unresolvedSlope)
 {
     let half = normalize(-push.light.xyz + toEye);
     let originalHighlight = pow(saturate(dot(normal, half)), 120.0);
@@ -662,8 +734,12 @@ float sunHighlight<let kDetail : bool>(WaterParams params, float3 normal, float3
         return originalHighlight;
     }
     let reflectedSun = saturate(dot(opticalNormal, half));
-    let narrow = boundedWaterHighlight(reflectedSun, 0.09);
-    let wide = boundedWaterHighlight(reflectedSun, 0.22);
+    // Slopes too short to draw widen both lobes, conserving their energy: the glitter path that
+    // stretches to a rough horizon instead of a mirror's point of sun.
+    let narrowWidth = sqrt(0.0081 + 0.5 * unresolvedSlope);
+    let wideWidth = sqrt(0.0484 + 0.5 * unresolvedSlope);
+    let narrow = boundedWaterHighlight(reflectedSun, narrowWidth) * (0.0081 / (narrowWidth * narrowWidth));
+    let wide = boundedWaterHighlight(reflectedSun, wideWidth) * (0.0484 / (wideWidth * wideWidth));
     let visibleSun = smoothstep(0.0, 0.06, -push.light.y);
     // The original sun multiplier is deliberately large. Keep the wide skirt subtle so it does
     // not bleach the water's absorption colour off the sun path.
@@ -773,7 +849,8 @@ float trailFoam(VertexOutput input, WaterParams params, WaterBed bed, float brea
 
 /// FOAM: the shoreline's, from the depth of the column under this pixel, and the open sea's
 /// breaking foam carried in the vertex colour (the legacy path uses the device proxy).
-WaterFoam waterFoam<let kDetail : bool>(VertexOutput input, WaterParams params, WaterBed bed)
+WaterFoam waterFoam<let kDetail : bool>(VertexOutput input, WaterParams params, WaterBed bed,
+                                        float folding)
 {
     WaterFoam result;
     result.filmColumn = bed.column;
@@ -793,15 +870,26 @@ WaterFoam waterFoam<let kDetail : bool>(VertexOutput input, WaterParams params, 
     }
     // Use the actual wave-breaking mask: the noise only tears up sheets, it must never create
     // white caps in unbroken water. Both octaves are reused for the shore.
+    // Whitecaps where the mesh's crest and the pixel's detail together fold the surface: the
+    // Jacobian's fall below one, the mesh's share in the vertex colour and the detail's here.
+    open = saturate(open + max(folding - 0.12, 0.0) * smoothstep(0.02, 0.2, open + folding));
     let foamXZ = input.world.xz + params.opticalDetail.yz;
     let breakup = foamBreakup(foamXZ * 1.7 + 2.0, params.surface.y);
     let pixelMetres = max(length(ddx(input.world.xz)), length(ddy(input.world.xz)));
     // The lace is only evaluated where foam can be: on a breaking crest or in the shore band.
-    let foamPossible = open > 0.06 || (bed.hasBed && bed.column < 2.0 * params.extinction.w);
-    let lace = foamPossible ? foamLace(foamXZ, params.surface.y, pixelMetres) : 0.0;
+    // The surf's whitewater, from the breaking model on the mesh: blue above one carries it.
+    let surf = saturate(input.color.b - 1.0);
+    let foamPossible =
+        open > 0.06 || surf > 0.0 || (bed.hasBed && bed.column < 2.0 * params.extinction.w);
+    // The low tier (stride four) draws the lace at its mean instead of its holes.
+    let laceDrawn = foamPossible && params.sea.z < 4.0;
+    let lace = laceDrawn ? foamLace(foamXZ, params.surface.y, pixelMetres)
+                         : (foamPossible ? 0.5 : 0.0);
     let openDetail = lacedFoam(smoothstep(0.06, 0.44, open) * (0.55 + 0.45 * breakup), lace);
     trail = trailFoam(input, params, bed, breakup, pixelMetres);
     open = lerp(open, openDetail, params.caustic.z);
+    let surfDetail = lacedFoam(surf * (0.7 + 0.3 * breakup), lace);
+    open = max(open, lerp(surf, surfDetail, params.caustic.z));
     // The smoothed column only matters near the band; the open sea keeps the straight one.
     let column = bed.hasBed && bed.column < 2.0 * params.extinction.w
                      ? smoothedShoreColumn(input, params, bed, pixelMetres)
@@ -856,8 +944,17 @@ float4 shadeWater<let kAir : bool, let kDetail : bool>(VertexOutput input,
     {
         normal = -normal;
     }
-    // Filtered ripples perturb the reflection, Fresnel and the sun, not the water surface.
-    let opticalNormal = kDetail ? microWaterNormal(params, normal, input.world.xz) : normal;
+    // The detail spectrum perturbs the reflection, Fresnel, the sun and the glow; the mesh's own
+    // normal keeps the refraction's guard and the foam's light.
+    SurfaceDetail detail;
+    detail.normal = normal;
+    detail.folding = 0.0;
+    detail.unresolvedSlope = 0.0;
+    if (kDetail)
+    {
+        detail = detailSurface(params, normal, input.world.xz);
+    }
+    let opticalNormal = detail.normal;
     let direct = push.sun.rgb * sunThroughClouds(input.world);
     let lambert = saturate(dot(normal, -push.light.xyz));
     // The light the column scatters back towards the eye: the sky's and the sun's, as they reach the
@@ -869,14 +966,15 @@ float4 shadeWater<let kAir : bool, let kDetail : bool>(VertexOutput input,
         refractedRadiance<kAir, kDetail>(input, params, table, bed, direct, columnLight);
     if (kDetail)
     {
-        refracted += crestTransmission(input, params, normal, toEye, direct);
+        refracted += crestTransmission(input, params, opticalNormal, toEye, direct);
     }
 
     // --- THE SURFACE: Schlick's Fresnel between the refracted column and the mirrored world.
     float3 reflected;
     if (kDetail)
     {
-        reflected = detailedReflection(input, params, bed.pixel, normal, opticalNormal, toEye);
+        reflected = detailedReflection(input, params, bed.pixel, normal, opticalNormal, toEye,
+                                       detail.unresolvedSlope);
     }
     else
     {
@@ -885,11 +983,15 @@ float4 shadeWater<let kAir : bool, let kDetail : bool>(VertexOutput input,
         reflected = untonemap(water.reflection.Load(int3(reflectedPixel, 0)).rgb);
     }
     let fresnel = waterFresnel<kDetail>(params, opticalNormal, toEye);
-    let glitter = direct * sunHighlight<kDetail>(params, normal, opticalNormal, toEye) * push.sun.a;
+    let glitter = direct *
+                  sunHighlight<kDetail>(params, normal, opticalNormal, toEye, detail.unresolvedSlope) *
+                  push.sun.a;
 
-    let foam = waterFoam<kDetail>(input, params, bed);
+    let foam = waterFoam<kDetail>(input, params, bed, detail.folding);
     float coverage = 1.0;
-    if (kDetail && push.light.w > 0.5 && bed.hasBed && toEye.y > 0.0)
+    // The film thins to nothing at the waterline, per pixel: the edge follows the smoothed bed,
+    // not the mesh's triangles where they cut the terrain.
+    if (kDetail && bed.hasBed && toEye.y > 0.0)
     {
         coverage = swashCoverage(foam.filmColumn, saturate(foam.total));
     }

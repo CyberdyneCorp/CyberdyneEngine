@@ -87,6 +87,7 @@
 #include <cy/rendering/graph/graph.h>
 #include <cy/rendering/upscale/upscale.h>
 
+#include "shore_surf.h"
 #include "water_surface.h"
 #include "world.h"
 
@@ -225,6 +226,8 @@ public:
     void set_water_shading(bool on) noexcept { water_shading_ = on; }
     void set_underwater(bool on) noexcept { underwater_ = on; }
     void set_water_detail(f32 amount) noexcept { water_detail_ = amount; }
+    /// The water's quality tier as the detail spectrum's stride: 1, 2 or 4.
+    void set_water_detail_stride(u32 stride) noexcept { water_detail_stride_ = stride; }
     void set_shallow_water(bool on) noexcept { shallow_water_ = on; }
     void set_water_sky_probe(bool on) noexcept { water_sky_probe_ = on; }
 
@@ -293,6 +296,8 @@ private:
     [[nodiscard]] Status build_dynamic(const World& world, const WorldVec3d& eye,
                                        StageReport& out) noexcept;
     /// The sea's vertices, colours and indices; records the water draw's ranges.
+    /// Prepare this frame's surf and lay it on every ocean vertex, across the workers.
+    [[nodiscard]] Status lay_surf(const World& world, const WorldVec3d& middle) noexcept;
     [[nodiscard]] Status push_ocean(const World& world, const WorldVec3d& middle,
                                     StageReport& out) noexcept;
     [[nodiscard]] Vec3 ocean_vertex_colour(const World& world, Vec3 deep, f32 breaking,
@@ -333,6 +338,7 @@ private:
     bool water_shading_ = true;
     bool underwater_ = false;
     f32 water_detail_ = 0.0F;
+    u32 water_detail_stride_ = 1;
     bool shallow_water_ = true;
     bool water_sky_probe_ = true;
     bool ground_marker_ = false;
@@ -357,6 +363,10 @@ private:
     u32 visual_frame_index_ = 0;
     u64 field_image_bytes_[4] = {};
     bool wet_sand_ = false;
+    /// The shore's waves, prepared once per frame from the sea and laid over the water mesh.
+    ShoreSurf surf_;
+    /// This frame's surf at every ocean vertex, laid on the workers before the vertices are pushed.
+    Array<ShoreSurf::Point> shore_points_;
     u64 cloud_shadow_bytes_ = 0;
 
     /// The dynamic half's sky, stars and sea, rebuilt every frame and copied to the front of the

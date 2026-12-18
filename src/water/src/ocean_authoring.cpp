@@ -104,6 +104,9 @@ bool read_settings(const OceanFields& fields, OceanAuthoring& result) noexcept {
         fields.number("wind_direction_degrees", waves.wind_direction_degrees, 0.0F, 360.0F) &&
         fields.number("fetch_km", waves.fetch_km, 0.01F, 20000.0F) &&
         fields.number("choppiness", waves.choppiness, 0.0F, 1.0F) &&
+        fields.number("swell_height_metres", waves.swell_height_metres, 0.0F, 15.0F) &&
+        fields.number("swell_period_seconds", waves.swell_period_seconds, 1.0F, 30.0F) &&
+        fields.number("swell_direction_degrees", waves.swell_direction_degrees, 0.0F, 360.0F) &&
         fields.number("visual_ripples", result.visual_ripples, 0.0F, 1.0F) &&
         fields.number("absorption_scale", material.absorption_scale, 0.0F, 8.0F) &&
         fields.number("scattering_scale", material.scattering_scale, 0.0F, 8.0F) &&

@@ -61,7 +61,7 @@ def check_metal_pipeline_split():
 
 
 def check_wet_dive(binary, root, expected):
-    flags = ["--water-dive", "--water-detail", "--water-coastal-swash"]
+    flags = ["--water-dive", "--water-detail"]
     dry = capture(binary, root, "swash", flags)
     wet = capture(binary, root, "wet", [*flags, "--water-wet-sand"])
     if not dry or not wet or dry[0] != expected or wet[0] != expected:

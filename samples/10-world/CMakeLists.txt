@@ -64,6 +64,7 @@ cy_add_module(
         main.cpp
         world.cpp
         stage.cpp
+        shore_surf.cpp
         "${CMAKE_SOURCE_DIR}/tests/render/golden.cpp"
     PRIVATE_DEPENDENCIES
         cy::sample-water-surface
@@ -175,8 +176,9 @@ set_tests_properties(smoke.world_budget_csv PROPERTIES
                      LABELS "smoke" TIMEOUT "${CY_WORLD_QUIET_TIMEOUT}")
 
 # The coastal helpers water.slang shares with the processor (`coastal_swash.h`, `wet_sand.h`,
-# `shaders/swash_coverage.h`): the swash, its foam and film, the wet-sand history and the shore
-# smoothing that keeps the foam's edge from turning at every terrain triangle. No device.
+# `shaders/swash_coverage.h`) and the shore's waves on the water mesh (`shore_surf.h`): shoaling,
+# breaking, the bore and the swash, its foam and film, the wet-sand history and the shore smoothing
+# that keeps the foam's edge and the crests from turning at every terrain triangle. No device.
 get_directory_property(world_unit_budget DIRECTORY "${CMAKE_SOURCE_DIR}/tests"
                        DEFINITION CY_TEST_BUDGET_unit)
 get_directory_property(world_unit_timeout DIRECTORY "${CMAKE_SOURCE_DIR}/tests"
@@ -186,4 +188,7 @@ set(CY_TEST_TIMEOUT_unit "${world_unit_timeout}")
 cy_add_test(
     NAME world_coastal_swash
     KIND unit
-    SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_coastal_swash.cpp")
+    SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_coastal_swash.cpp"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_shore_surf.cpp"
+            "${CMAKE_CURRENT_SOURCE_DIR}/shore_surf.cpp"
+    DEPENDENCIES cy::water)

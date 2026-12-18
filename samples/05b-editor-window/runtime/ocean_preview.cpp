@@ -333,8 +333,10 @@ Status OceanPreview::prepare(const pipeline::FrameUpload& data, const sky::SkyVi
     if (auto status = prepare_mesh(*model, view); !status) {
         return status;
     }
-    auto params = ocean_parameters(actor.material, view, &*model, actor.params.wind_speed_mps,
-                                   actor.visual_ripples, true);
+    view.mesh_near_cell_metres = ocean_.params().near_cell_metres;
+    view.mesh_ring_quads = ocean_.params().ring_quads;
+    auto params =
+        ocean_parameters(actor.material, view, &*model, actor.params, actor.visual_ripples, true);
     if (!params) {
         return make_unexpected(params.error());
     }

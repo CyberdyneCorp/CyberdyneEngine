@@ -55,6 +55,7 @@ cy_add_module(
         src/shading.cpp
         src/shoreline.cpp
         src/streaming.cpp
+        src/surf.cpp
         src/system.cpp
     PUBLIC_INCLUDE_DIRS "${CMAKE_CURRENT_SOURCE_DIR}/include"
     PUBLIC_DEPENDENCIES cy::core-base cy::core-determinism cy::core-jobs cy::core-math cy::core-memory

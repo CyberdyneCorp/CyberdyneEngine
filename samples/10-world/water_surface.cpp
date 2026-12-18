@@ -33,6 +33,18 @@ constexpr u32 kMaxResolvedTrains = 256;
     return train.amplitude * k * k;
 }
 
+/// Four standard deviations of the surface the model's trains sum to, every band included.
+[[nodiscard]] f32 significant_height_of(const water::DisplacementModel& model) noexcept {
+    water::WaveTrain resolved[kMaxResolvedTrains];
+    const u32 count = water::resolve_trains(model, water::BandSelection::All,
+                                            Span<water::WaveTrain>(resolved, kMaxResolvedTrains));
+    f32 variance = 0.0F;
+    for (u32 index = 0; index < count; ++index) {
+        variance += 0.5F * resolved[index].amplitude * resolved[index].amplitude;
+    }
+    return 4.0F * std::sqrt(variance);
+}
+
 void write_row(f32 (&out)[4], Vec4 row) noexcept {
     out[0] = row.x;
     out[1] = row.y;
@@ -72,6 +84,41 @@ void write_row(f32 (&out)[4], Vec4 row) noexcept {
     description.extent = rhi::Extent3D{width, height, 1};
     description.usage = attachment | rhi::TextureUsage::Sampled;
     return device.create_texture(description);
+}
+
+/// The visual detail spectrum, its phases folded to this frame's origin and clock in f64 exactly
+/// as the caustic trains' are, and the mesh and sea numbers the shader filters it by.
+void write_detail(const WaterView& view, f32 detail, WaterParams& params) noexcept {
+    water::WaveTrain fallback[kVisualRippleTrains];
+    Span<const water::WaveTrain> trains = view.detail_trains;
+    if (trains.empty()) {
+        const u32 built =
+            water::build_detail_trains(water::OceanParams{}, 0, Span<water::WaveTrain>(fallback));
+        trains = Span<const water::WaveTrain>(fallback, built);
+    }
+    constexpr f64 kTurn = 2.0 * std::numbers::pi;
+    const u32 count = std::min(static_cast<u32>(trains.size()), kVisualRippleTrains);
+    for (u32 index = 0; index < count; ++index) {
+        const water::WaveTrain& train = trains[index];
+        const f64 k = kTurn / static_cast<f64>(train.wavelength);
+        const f64 x = k * static_cast<f64>(train.dir_x);
+        const f64 z = k * static_cast<f64>(train.dir_z);
+        const f64 omega = std::sqrt(static_cast<f64>(water::kGravity) * k);
+        const f64 phase = (view.centre.x * x) + (view.centre.z * z) - (view.water_time * omega) +
+                          static_cast<f64>(train.phase);
+        params.ripples[index][0] = static_cast<f32>(x);
+        params.ripples[index][1] = static_cast<f32>(z);
+        params.ripples[index][2] = static_cast<f32>(std::remainder(phase, kTurn));
+        params.ripples[index][3] = train.amplitude;
+    }
+    params.mesh[0] = view.mesh_near_cell_metres;
+    params.mesh[1] = 4.0F / static_cast<f32>(std::max(view.mesh_ring_quads, 1U));
+    params.mesh[2] = view.mesh_extent_metres;
+    // The default amount, 0.65, draws the spectrum's own slopes.
+    params.mesh[3] = detail / 0.65F;
+    params.sea[0] = std::max(view.significant_height, 0.0F);
+    params.sea[1] = std::clamp(view.choppiness, 0.0F, 1.0F);
+    params.sea[2] = static_cast<f32>(std::clamp(view.detail_stride, 1U, 4U));
 }
 
 }  // namespace
@@ -167,25 +214,7 @@ Expected<WaterParams, Error> build_water_params(const water::WaterOptics& optics
         params.caustic[3] = std::clamp(look.reflection_roughness, 0.0F, 1.0F);
     }
     if (detail > 0.0F) {
-        // Crossed wave trains span about 1.2–9 m without phase-locking to the geometry.
-        // Their slope budget is separate from displacement, simulation and collisions.
-        constexpr f32 kRipples[kVisualRippleTrains][4] = {
-            {0.71F, -0.21F, 0.049F, 4.2F}, {-0.77F, 1.23F, 0.054F, 2.7F},
-            {1.83F, 1.87F, 0.066F, 0.5F},  {1.57F, -1.21F, 0.043F, 3.3F},
-            {-2.37F, 1.03F, 0.032F, 5.0F}, {2.49F, 3.24F, 0.027F, 1.9F},
-            {4.38F, -2.62F, 0.021F, 5.6F},
-        };
-        for (u32 index = 0; index < kVisualRippleTrains; ++index) {
-            const f64 x = static_cast<f64>(kRipples[index][0]);
-            const f64 z = static_cast<f64>(kRipples[index][1]);
-            const f64 omega = std::sqrt(static_cast<f64>(water::kGravity) * std::hypot(x, z));
-            const f64 phase = (view.centre.x * x) + (view.centre.z * z) -
-                              (view.water_time * omega) + static_cast<f64>(kRipples[index][3]);
-            params.ripples[index][0] = kRipples[index][0];
-            params.ripples[index][1] = kRipples[index][1];
-            params.ripples[index][2] = static_cast<f32>(std::remainder(phase, kTurn));
-            params.ripples[index][3] = kRipples[index][2];
-        }
+        write_detail(view, detail, params);
     }
     for (u32 index = 0; index < count; ++index) {
         const water::WaveTrain& train = trains[index];
@@ -209,11 +238,20 @@ Expected<WaterParams, Error> build_water_params(const water::WaterOptics& optics
 
 Expected<WaterParams, Error> ocean_parameters(const water::OceanMaterial& material,
                                               const WaterView& view,
-                                              const water::DisplacementModel* model, f32 wind,
-                                              f32 detail, bool shallow) noexcept {
+                                              const water::DisplacementModel* model,
+                                              const water::OceanParams& sea, f32 detail,
+                                              bool shallow) noexcept {
     water::WaveTrain trains[kCausticTrains];
     const u32 count =
         model != nullptr ? select_caustic_trains(*model, Span<water::WaveTrain>(trains)) : 0;
+    WaterView detailed = view;
+    water::WaveTrain spectrum[kVisualRippleTrains];
+    const u32 built = water::build_detail_trains(sea, model != nullptr ? model->seed : 0,
+                                                 Span<water::WaveTrain>(spectrum));
+    detailed.detail_trains = Span<const water::WaveTrain>(spectrum, built);
+    detailed.significant_height = model != nullptr ? significant_height_of(*model) : 0.0F;
+    detailed.choppiness = sea.choppiness;
+    const f32 wind = sea.wind_speed_mps;
     WaterLook look;
     look.detail = detail;
     look.shallow_optics = shallow;
@@ -221,7 +259,7 @@ Expected<WaterParams, Error> ocean_parameters(const water::OceanMaterial& materi
     const f32 wind_roughness = 0.21F + (0.23F * (t * t * (3.0F - (2.0F * t))));
     look.reflection_roughness = std::clamp(wind_roughness + material.roughness_bias, 0.0F, 1.0F);
     look.caustic_strength = material.caustic_strength;
-    return build_water_params(material.optics(), look, view, {trains, count});
+    return build_water_params(material.optics(), look, detailed, {trains, count});
 }
 
 void WaterSurface::bind_pipeline(rhi::CommandBuffer& commands,
@@ -247,20 +285,18 @@ void mirrored_rows(const Mat4& world_to_clip, f32 level, Vec4 (&rows)[4]) noexce
 // --- The device half ---------------------------------------------------------------------------
 
 Status WaterSurface::create(rhi::Device& device, rhi::DescriptorSetLayoutHandle cloud_shadow_layout,
-                            rhi::Format scene_format, u32 width, u32 height,
-                            bool wet_sand) noexcept {
+                            rhi::Format scene_format, u32 width, u32 height) noexcept {
     width_ = width;
     height_ = height;
     scene_format_ = scene_format;
     cloud_shadow_layout_ = cloud_shadow_layout;
-    if (Status made = create_pipeline(device, scene_format, wet_sand); !made) {
+    if (Status made = create_pipeline(device, scene_format); !made) {
         return made;
     }
     return create_targets(device, scene_format);
 }
 
-Status WaterSurface::create_pipeline(rhi::Device& device, rhi::Format scene_format,
-                                     bool wet_sand) noexcept {
+Status WaterSurface::create_pipeline(rhi::Device& device, rhi::Format scene_format) noexcept {
     auto vertex = make_module(device, rhi::ShaderStage::Vertex, true);
     if (!vertex) {
         return make_unexpected(vertex.error());
@@ -312,14 +348,14 @@ Status WaterSurface::create_pipeline(rhi::Device& device, rhi::Format scene_form
                                                 {2, 1, rhi::Format::Rgb32Sfloat, 0}};
     rhi::ColorAttachmentState color;
     color.format = scene_format;
-    if (wet_sand) {
-        // The main terrain pass already contains the wet albedo. The refraction pass does not.
-        color.blend_enable = true;
-        color.source_color = rhi::BlendFactor::SourceAlpha;
-        color.destination_color = rhi::BlendFactor::OneMinusSourceAlpha;
-        color.source_alpha = rhi::BlendFactor::Zero;
-        color.destination_alpha = rhi::BlendFactor::One;
-    }
+    // The detailed water's film thins to nothing at the waterline: its alpha is the pixel's
+    // coverage, over the terrain the main pass already drew (wet albedo included). Every other
+    // fragment writes an alpha of one, which blends to exactly its own colour.
+    color.blend_enable = true;
+    color.source_color = rhi::BlendFactor::SourceAlpha;
+    color.destination_color = rhi::BlendFactor::OneMinusSourceAlpha;
+    color.source_alpha = rhi::BlendFactor::Zero;
+    color.destination_alpha = rhi::BlendFactor::One;
     rhi::GraphicsPipelineDescription pipeline;
     pipeline.name = "world water";
     pipeline.layout = layout_;

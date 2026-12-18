@@ -74,11 +74,11 @@ struct Options {
     bool water_dive = false;
     bool no_water_trails = false;
     bool water_shore_fixture = false;
-    bool coastal_swash = false;
+    /// Leave the shore to the spectral sea: no shoaling, breaking or swash on the water mesh.
+    bool no_water_surf = false;
     bool coastal_spray = false;
     bool wet_sand = false;
     bool shore_daylight = false;
-    bool breaker_variation = false;
     bool no_shallow_optics = false;
     bool no_water_sky_probe = false;
     bool ocean_interactions = false;
@@ -153,6 +153,10 @@ struct Options {
     /// TEMPORAL UPSCALING: `off`, the default and the frame drawn before, or `native`, `quality`,
     /// `balanced` or `performance`. See `Stage::set_upscale`.
     std::string upscale = "off";
+    /// The water's quality tier: `high` evaluates the whole detail spectrum per pixel, `medium`
+    /// every second train and `low` every fourth, with the foam's lace drawn at its mean.
+    std::string water_quality = "high";
+    u32 water_detail_stride = 1;
     bool upscaled = false;
     cy::rendering::upscale::UpscaleMode upscale_mode = cy::rendering::upscale::UpscaleMode::Quality;
     /// Frames the still's view is drawn again before the still is written, with the world held:
@@ -275,6 +279,20 @@ private:
     bool failed_ = false;
 };
 
+/// `--water-quality` to the detail spectrum's stride.
+[[nodiscard]] bool parse_water_quality(std::string_view tier, u32& stride) noexcept {
+    if (tier == "high") {
+        stride = 1;
+    } else if (tier == "medium") {
+        stride = 2;
+    } else if (tier == "low") {
+        stride = 4;
+    } else {
+        return false;
+    }
+    return true;
+}
+
 [[nodiscard]] bool parse(int argc, char** argv, Options& out) noexcept {
     Cursor cursor(argc, argv);
     while (cursor.advance()) {
@@ -294,10 +312,9 @@ private:
             cursor.flag("--water-dive", out.water_dive) ||
             cursor.flag("--no-water-trails", out.no_water_trails) ||
             cursor.flag("--water-shore-fixture", out.water_shore_fixture) ||
-            cursor.flag("--water-coastal-swash", out.coastal_swash) ||
+            cursor.flag("--no-water-surf", out.no_water_surf) ||
             cursor.flag("--water-wet-sand", out.wet_sand) ||
             cursor.flag("--water-shore-daylight", out.shore_daylight) ||
-            cursor.flag("--water-breaker-variation", out.breaker_variation) ||
             cursor.flag("--water-coastal-spray", out.coastal_spray) ||
             cursor.flag("--no-shallow-optics", out.no_shallow_optics) ||
             cursor.flag("--no-water-sky-probe", out.no_water_sky_probe) ||
@@ -309,6 +326,7 @@ private:
             cursor.flag("--fog", out.fog) || cursor.flag("--quiet-host", out.quiet_host) ||
             cursor.number("--quiet-wait-s", out.quiet_wait_s) ||
             cursor.text("--upscale", out.upscale) || cursor.number("--hold", out.hold) ||
+            cursor.text("--water-quality", out.water_quality) ||
             cursor.flag("--no-frame-files", out.no_frame_files);
         if (!recognised) {
             const std::string_view argument = cursor.current();
@@ -322,6 +340,10 @@ private:
                          argument.data());
             return false;
         }
+    }
+    if (!parse_water_quality(out.water_quality, out.water_detail_stride)) {
+        std::fprintf(stderr, "--water-quality is `high`, `medium` or `low`\n");
+        return false;
     }
     out.upscaled = out.upscale != "off";
     if (out.upscaled &&
@@ -877,9 +899,10 @@ struct Band {
                      options.grade.c_str(), graded.error().message);
         return graded;
     }
-    stage.set_wet_sand(options.wet_sand && options.water_shore_fixture && options.coastal_swash &&
-                       world.options().detailed_water_geometry && !options.no_water_shading);
+    stage.set_wet_sand(options.wet_sand && options.water_shore_fixture &&
+                       world.options().shore_surf);
     stage.set_upscale(options.upscaled, options.upscale_mode);
+    stage.set_water_detail_stride(options.water_detail_stride);
     if (Status opened = stage.open(options.width, options.height); !opened) {
         return opened;
     }
@@ -1056,8 +1079,9 @@ void set_take_clock(const Options& options, WorldOptions& world_options) noexcep
                      "--water-dive requires --water-shore-fixture, shaded water and --frames\n");
         return 2;
     }
-    world_options.coastal_swash = options.coastal_swash;
-    world_options.breaker_variation = options.breaker_variation;
+    // The surf is part of the detailed shaded water wherever the bed is resolved.
+    world_options.shore_surf = world_options.detailed_water_geometry && !options.no_water_shading &&
+                               !options.no_water_surf;
     world_options.coastal_spray = options.coastal_spray;
     const bool contact_demo = options.ocean_interactions || options.ocean_contact_actors;
     if (contact_demo && (!world_options.detailed_water_geometry || !options.water_shore_fixture ||

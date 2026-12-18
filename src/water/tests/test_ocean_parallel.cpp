@@ -16,6 +16,7 @@
 #include <cy/water/ocean.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 
@@ -165,4 +166,26 @@ CY_TEST_CASE("crossing a 96 m snap in two axes preserves world positions, normal
                             std::abs(right.breaking()[i] - left.breaking()[i])});
     }
     CY_CHECK_LT(largest, 0.001F);
+}
+
+CY_TEST_CASE("a point reports the cell of the ring that holds it, around the moving centre") {
+    const auto model = cy::water::build_ocean_model(test::rough_sea(), 42);
+    CY_REQUIRE(model.has_value());
+    OceanSurface surface(test::allocator());
+    CY_CHECK_EQ(surface.cell_metres_at(0.0F, 0.0F), 0.0F);
+    CY_REQUIRE(surface.configure(detailed_surface()).has_value());
+    // A camera 40 m from its 96 m snap: the rings follow the camera, not the origin, so a point
+    // under the camera is in the finest ring although it is 40 m from the origin.
+    CY_REQUIRE(surface.build(*model, {40.0, 6.0, -40.0}, 9.0).has_value());
+    const cy::world::WorldVec3d& origin = surface.origin();
+    const auto local = [&origin](double x, double z) {
+        return std::array<float, 2>{static_cast<float>(x - origin.x),
+                                    static_cast<float>(z - origin.z)};
+    };
+    const auto under = local(40.0, -40.0);
+    CY_CHECK_EQ(surface.cell_metres_at(under[0], under[1]), 1.5F);
+    const auto second = local(40.0 + 30.0, -40.0);
+    CY_CHECK_EQ(surface.cell_metres_at(second[0], second[1]), 3.0F);
+    const auto beyond = local(40.0 + 9000.0, -40.0);
+    CY_CHECK_EQ(surface.cell_metres_at(beyond[0], beyond[1]), 96.0F);
 }
