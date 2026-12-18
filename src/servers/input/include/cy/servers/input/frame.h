@@ -23,6 +23,8 @@
 #include <cy/core/base/types.h>
 #include <cy/core/math/vec.h>
 
+#include <string_view>
+
 namespace cy::input {
 
 /// How many digital actions a command frame carries. One 32-bit word per mask; a project needing
@@ -76,6 +78,16 @@ struct TextEvent {
     u8 length = 0;
     /// True while an input method editor is composing and the text is provisional.
     bool composing = false;
+
+    [[nodiscard]] std::string_view view() const noexcept { return {text, length}; }
 };
+
+/// The longest prefix of `utf8`, at most `capacity` bytes, that ends on a code point boundary.
+///
+/// What a platform source uses to cut composed text into `TextEvent`s: a cut inside a multi-byte
+/// sequence would hand a field half a character, which it would render as a replacement glyph and
+/// then fail to delete as one. A continuation byte is `10xxxxxx`, so the cut moves back until the
+/// byte after it is not one.
+[[nodiscard]] usize utf8_prefix(std::string_view utf8, usize capacity) noexcept;
 
 }  // namespace cy::input

@@ -34,6 +34,8 @@ cy_add_module(
         src/scene_bridge.cpp
         # The camera rig's batched collision and occlusion queries, answered by a physics world.
         src/camera_collision.cpp
+        # ABI 1.21: behaviours' collision callbacks, from the physics bridge's collision channel.
+        src/collision_dispatch.cpp
         # ABI 1.17: the display settings and the player's files a game's menus change.
         src/menu_backends.cpp
     PUBLIC_INCLUDE_DIRS "${CMAKE_CURRENT_SOURCE_DIR}/include"
@@ -160,6 +162,12 @@ if(CY_BUILD_TESTS)
                                "(tests/test_${service}_backend.cpp)")
             endif()
         endforeach()
+        # ABI 1.21: a system and a behaviour reading one contact, over the real physics bridge.
+        cy_add_test(
+            NAME game_backend_collisions
+            KIND integration
+            SOURCES "${tests_dir}/test_collision_dispatch.cpp"
+            DEPENDENCIES cy::game-backend cy::physics-bridge cy::physics-reference)
         # Issue #87: ABI 1.17's streamed tracks over a real stream player. Declared by name rather
         # than through the loop above, so the requirements map can find the suite it cites.
         cy_add_test(

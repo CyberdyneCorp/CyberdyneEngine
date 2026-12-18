@@ -110,6 +110,11 @@ struct ResolvedBinding {
     /// layer is the user's. Walking the chain skips the consumers that are currently suppressed,
     /// which a bool computed at rebuild could not do.
     u16 shadow_by = 0xFFFFU;
+    /// True when the binding's result can change with no event on its controls: a `Sequence` or
+    /// `Pulse` trigger, a `Smooth` processor, or a mouse-delta component (deltas are cleared at the
+    /// end of every tick). Such a binding is never republished from `BindingRuntime::steady_flags`.
+    /// Computed at `rebuild()`.
+    bool reads_the_clock = false;
 };
 
 /// The mutable half of one binding: the processor chain's state and the trigger's state machine.
@@ -132,6 +137,15 @@ struct BindingRuntime {
     Nanoseconds sequence_started = 0;
     /// `hold_to_toggle`'s latch.
     bool toggled = false;
+    /// The binding is steady: its last evaluation left the trigger's phase where it was, and it is
+    /// not waiting on the clock. Until an event touches one of its controls, evaluating it again
+    /// would publish `steady_flags` once more, so the end-of-tick pass publishes them without
+    /// gathering, processing or stepping the trigger. An event's evaluation counts too: it has
+    /// already read the new level.
+    bool steady = false;
+    /// What a steady binding publishes each tick: `Pressed` and, for a trigger that fires while it
+    /// is held, `Triggered`.
+    u16 steady_flags = 0;
 };
 
 /// One local player's whole input state.
@@ -163,6 +177,9 @@ public:
 
     void note_device_assigned(DeviceId device, DeviceKind kind) noexcept;
     void note_device_unassigned(DeviceId device) noexcept;
+    /// A device somewhere connected, disconnected or changed hands. A disconnect clears the
+    /// device's controls without an event, so every binding is evaluated in full this tick.
+    void note_devices_changed() noexcept { force_full_pass_ = true; }
     [[nodiscard]] u32 device_count() const noexcept { return device_count_; }
     [[nodiscard]] DeviceId device(u32 index) const noexcept { return devices_[index]; }
     /// The device classes this user holds, as a mask. What `ControlScheme::satisfied_by` takes and
@@ -236,6 +253,11 @@ public:
         return states_[action];
     }
     [[nodiscard]] u32 action_count() const noexcept { return static_cast<u32>(states_.size()); }
+
+    /// How many binding evaluations this user has run, over its life: the number that shows
+    /// `input-and-actions`' "process only controls that changed or bindings that are active" is
+    /// kept. A tick with no event and nothing mid-phase adds nothing to it.
+    [[nodiscard]] u64 bindings_evaluated() const noexcept { return evaluations_; }
 
     /// Take a buffered intent, once. Returns false when there is none or it has already been taken.
     ///
@@ -353,6 +375,13 @@ private:
                               const DeviceRegistry& registry) const noexcept;
     [[nodiscard]] Vec3 apply_modifier(const Modifier& modifier, Vec3 value) const noexcept;
     void build_command_frame() noexcept;
+    /// Record that `publish` wrote `action`'s state this tick. See `touched_`.
+    void touch(ActionId action) noexcept;
+    /// At the end-of-tick pass (`changed` invalid), publish a steady binding's flags again instead
+    /// of re-evaluating it. Returns false, and does nothing, when the binding must be evaluated.
+    [[nodiscard]] bool republish_steady(u32 index, Nanoseconds timestamp, Control changed) noexcept;
+    /// After a full evaluation, decide whether the binding is steady. See `BindingRuntime::steady`.
+    void note_steadiness(u32 index, u16 flags, TriggerPhase before) noexcept;
     /// True when a higher-priority active binding of the same action consumes it, so this one must
     /// not act at all. Walks `ResolvedBinding::shadow_by`.
     [[nodiscard]] bool shadowed(u32 index, u16& by) const noexcept;
@@ -372,6 +401,13 @@ private:
     /// are a separate list rather than a flag the indexed path would have to test.
     Array<u16> sequence_bindings_;
     Array<ActionOutcome> outcomes_;
+    /// The actions `publish` wrote since the last `begin_tick`, each once (`touched_mark_` guards
+    /// the list). `begin_tick` resets these and no others: an action nothing wrote still holds the
+    /// reset it was given the tick after it was last written, so walking all thousand records of a
+    /// large action set every tick would only rewrite what is already there.
+    Array<ActionId> touched_;
+    Array<u8> touched_mark_;
+    u32 touched_count_ = 0;
     /// Which frame slot each action occupies, or 0xFF. Built by `configure`.
     Array<u8> frame_slot_;
     /// Each action's buffer window in nanoseconds, copied out of the declaration by `configure` so
@@ -408,6 +444,7 @@ private:
     /// binding once instead of only the ones whose controls moved. See `set_accessibility`.
     bool force_full_pass_ = true;
     u64 tick_ = 0;
+    u64 evaluations_ = 0;
     /// The last fixed step, for `ProcessorKind::Smooth`. It never scales a value — that is
     /// `Interpretation`'s job and `apply_time_step()`'s — and the name says so.
     f32 last_delta_ = 0.0F;

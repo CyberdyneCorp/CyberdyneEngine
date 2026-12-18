@@ -33,6 +33,7 @@ function(cy_camera_declare_tests)
         NAME camera_system
         KIND unit
         SOURCES
+            "${camera_tests_dir}/test_accessibility.cpp"
             "${camera_tests_dir}/test_camera.cpp"
             "${camera_tests_dir}/test_first_person.cpp"
             "${camera_tests_dir}/test_lens.cpp"

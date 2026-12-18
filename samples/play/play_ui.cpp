@@ -165,6 +165,23 @@ UiRequests PlayUi::take_requests() noexcept {
     return taken;
 }
 
+u32 PlayUi::type(Span<const input::TextEvent> text) noexcept {
+    u32 taken = 0;
+    for (const input::TextEvent& event : text) {
+        ui::TextInput typed;
+        typed.text = event.view();
+        typed.composing = event.composing;
+        typed.composition_caret = static_cast<u32>(typed.text.size());
+        taken += toolkit_->text_input(typed) ? 1U : 0U;
+    }
+    typed_ += taken;
+    return taken;
+}
+
+bool PlayUi::wants_text_input() const noexcept {
+    return toolkit_ != nullptr && toolkit_->wants_text_input();
+}
+
 bool PlayUi::pointer_over() const noexcept {
     return adapter_ != nullptr && adapter_->pointer_over();
 }

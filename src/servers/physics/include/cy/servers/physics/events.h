@@ -125,6 +125,14 @@ private:
     u32 dropped_ = 0;
 };
 
+/// The ECS event channel the physics bridge projects each step's `ContactEvent`s into, so a system
+/// in the same tick's `Simulation` stage reads them (cy/ecs/events.h). The record IS
+/// `ContactEvent`: the channel and the behaviour callbacks read one record, and `user_data_a` /
+/// `user_data_b` are the entity bits the bridge stored in each body.
+inline constexpr const char* kCollisionChannelName = "cy::physics::Collisions";
+/// Events one tick's channel holds. A step that produces more counts the rest as dropped.
+inline constexpr u32 kCollisionChannelCapacity = 256;
+
 /// The pair identity a backend tracks between ticks to turn "touching" into enter/stay/exit.
 ///
 /// Free function rather than a member so the reference backend and the Jolt backend derive the same

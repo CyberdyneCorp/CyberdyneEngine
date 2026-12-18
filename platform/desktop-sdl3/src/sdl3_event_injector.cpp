@@ -152,6 +152,21 @@ Status Sdl3EventInjector::key(Key key, bool down) noexcept {
     return push(&event);
 }
 
+Status Sdl3EventInjector::text(std::string_view utf8, bool composing) noexcept {
+    const std::string& kept = texts_.emplace_back(utf8);
+    SDL_Event event{};
+    if (composing) {
+        event.type = SDL_EVENT_TEXT_EDITING;
+        event.edit.text = kept.c_str();
+        event.edit.start = static_cast<Sint32>(kept.size());
+        event.edit.length = 0;
+    } else {
+        event.type = SDL_EVENT_TEXT_INPUT;
+        event.text.text = kept.c_str();
+    }
+    return push(&event);
+}
+
 Status Sdl3EventInjector::mouse_motion(f32 dx, f32 dy, f32 x, f32 y) noexcept {
     SDL_Event event{};
     event.type = SDL_EVENT_MOUSE_MOTION;

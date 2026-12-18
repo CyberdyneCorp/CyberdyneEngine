@@ -177,6 +177,11 @@ struct PlayReport {
     u64 captured = 0;
     u64 events_forwarded = 0;
     u64 events_injected = 0;
+    /// Text events the platform's text services produced, and how many a focused field took.
+    u64 text_events = 0;
+    u64 text_typed = 0;
+    /// Whether the platform's text services were ever on: a text field had the focus.
+    bool text_input = false;
     bool relative_mouse = false;
     bool quit_by_menu = false;
     bool closed = false;
@@ -235,6 +240,8 @@ private:
     void scan_pause_keys() noexcept;
     void assign_gamepads() noexcept;
     void hold_mouse() noexcept;
+    /// The platform's text services on exactly while the interface has a text field focused.
+    void sync_text_input() noexcept;
     [[nodiscard]] Status simulate(const StepPlan& plan, Nanoseconds now) noexcept;
     /// The game's picture presented; `waited_ms` is the presenter's share, v-sync included.
     [[nodiscard]] Status present_frame(f64& waited_ms) noexcept;
@@ -269,6 +276,7 @@ private:
     u64 scanned_window_ = 0;
     usize scanned_ = 0;
     bool held_ = false;
+    bool typing_ = false;
     bool open_ = false;
     Status failure_ = ok();
 };

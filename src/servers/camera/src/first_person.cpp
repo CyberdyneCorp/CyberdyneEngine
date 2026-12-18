@@ -139,7 +139,7 @@ const FirstPersonPose& FirstPersonCamera::advance(const FirstPersonInput& input)
 }
 
 void FirstPersonCamera::compose() noexcept {
-    const f32 motion = math::clamp(settings_.motion_scale, 0.0F, 1.0F);
+    const f32 motion = math::clamp(settings_.motion_scale, 0.0F, 1.0F) * player_motion_scale_;
     const f32 aim = aim_.value();
     pose_.aim = aim;
 

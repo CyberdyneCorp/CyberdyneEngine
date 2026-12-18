@@ -69,7 +69,7 @@ extern "C" {
 /* The version this header declares. A module records it at compile time and the loader compares it
  * with what the engine exports; see `cy_module_entry` for which direction each check runs in. */
 #define CY_ABI_MAJOR 1u
-#define CY_ABI_MINOR 20u
+#define CY_ABI_MINOR 21u
 #define CY_ABI_PATCH 0u
 
 /* One comparable number, so a `#if` in a module can ask "is this at least 1.3?" without arithmetic
@@ -390,6 +390,38 @@ typedef struct CyUiEvent {
     uint32_t reserved;
 } CyUiEvent;
 
+/* --- 1.21: collision and trigger events -------------------------------------------------------
+ *
+ * Declared here, beside 1.6's interface events, because the behaviour vtable below takes one. The
+ * physics bridge sends each fixed step's contacts into the world's collision channel
+ * (cy/physics/bridge.h, `kCollisionChannelName`), which a system in the same tick's Simulation
+ * stage reads; the embedder dispatches the SAME records to the behaviours of both entities
+ * (cy/game_backend/collision_dispatch.h), so a system and a behaviour see one contact identically.
+ * Swift's `onCollisionEnter` / `onTriggerEnter` and their Stay and Exit siblings are this callback
+ * split by `phase` and `trigger`. */
+
+typedef enum CyCollisionPhase {
+    /* The pair began touching this tick. */
+    CY_COLLISION_ENTER = 0,
+    /* The pair was touching and still is. */
+    CY_COLLISION_STAY = 1,
+    /* The pair stopped touching this tick; `point`, `normal` and `impulse` are zero. */
+    CY_COLLISION_EXIT = 2
+} CyCollisionPhase;
+
+typedef struct CyCollisionEvent {
+    uint32_t struct_size;
+    uint32_t phase;       /* CyCollisionPhase */
+    CyEntity entity;      /* the receiver's own entity */
+    CyEntity other;       /* the entity it touched; CY_ENTITY_NULL for a body with no entity */
+    uint32_t trigger;     /* 1 when either collider is a trigger: no contact was solved */
+    uint32_t point_count; /* contact points the solver reported, of which `point` is the first */
+    float point[3];       /* world space, metres */
+    float normal[3];      /* unit, pointing from `other` towards `entity` */
+    float impulse;        /* newton-seconds, the pair's total along the normal */
+    uint32_t reserved;
+} CyCollisionEvent;
+
 /* --- Behaviours --------------------------------------------------------------------------------
  *
  * The vtable a module registers for one behaviour type. It is the module's code, called by the
@@ -462,6 +494,15 @@ typedef struct CyBehaviourVTable {
      * `event` is borrowed for the call. Null when the behaviour takes no interface events; a module
      * compiled before 1.6 has a shorter `struct_size`, so it is null for it. */
     void (*ui_event)(CyInstance self, const CyUiEvent* event, void* user_data);
+
+    /* --- Appended at 1.21: collisions --------------------------------------------------------
+     *
+     * A contact of this instance's entity's body, during CY_PHASE_FIXED_UPDATE of the tick the
+     * physics step produced it, after that tick's Physics stage. Once per record per instance on
+     * the entity, in the channel's order. `event` is borrowed for the call. Null when the behaviour
+     * takes no collision events; a module compiled before 1.21 has a shorter `struct_size`, so it
+     * is null for it. */
+    void (*collision)(CyInstance self, const CyCollisionEvent* event, void* user_data);
 } CyBehaviourVTable;
 
 /* --- Borrowed pointers -------------------------------------------------------------------------
@@ -3460,7 +3501,7 @@ CY_ABI_STATIC_ASSERT(sizeof(CyVarPayload) == 16, "CyVarPayload is 16 bytes");
 CY_ABI_STATIC_ASSERT(sizeof(CyVar) == 32, "CyVar is 32 bytes");
 CY_ABI_STATIC_ASSERT(sizeof(CyFieldDesc) == 24, "CyFieldDesc is 24 bytes");
 CY_ABI_STATIC_ASSERT(sizeof(CyComponentTypeDesc) == 32, "CyComponentTypeDesc is 32 bytes");
-CY_ABI_STATIC_ASSERT(sizeof(CyBehaviourVTable) == 112, "CyBehaviourVTable is 112 bytes");
+CY_ABI_STATIC_ASSERT(sizeof(CyBehaviourVTable) == 120, "CyBehaviourVTable is 120 bytes");
 CY_ABI_STATIC_ASSERT(sizeof(CyBorrow) == 16, "CyBorrow is 16 bytes");
 CY_ABI_STATIC_ASSERT(sizeof(CyComponentInfo) == 24, "CyComponentInfo is 24 bytes");
 CY_ABI_STATIC_ASSERT(sizeof(CyChunk) == 40, "CyChunk is 40 bytes");
@@ -3566,6 +3607,8 @@ CY_ABI_STATIC_ASSERT(sizeof(CyNetControl) == 24, "CyNetControl is 24 bytes");
 CY_ABI_STATIC_ASSERT(sizeof(CyNetMatchStatus) == 96, "CyNetMatchStatus is 96 bytes");
 CY_ABI_STATIC_ASSERT(sizeof(CyNetMatchSlot) == 44, "CyNetMatchSlot is 44 bytes");
 CY_ABI_STATIC_ASSERT(sizeof(CyNetDesyncReport) == 136, "CyNetDesyncReport is 136 bytes");
+/* 1.21 */
+CY_ABI_STATIC_ASSERT(sizeof(CyCollisionEvent) == 64, "CyCollisionEvent is 64 bytes");
 
 #ifdef __cplusplus
 }

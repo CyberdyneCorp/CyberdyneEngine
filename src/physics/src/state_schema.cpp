@@ -95,6 +95,30 @@ void declare_transform_fields(StateField* out, u32& count, u32 base, u64 first_i
     }
 }
 
+/// `CharacterMotion`: the intent gameplay wrote and the outcome the controller reported. Both
+/// halves are Authoritative — the outcome is the controller's own velocity and ground state, which
+/// carry into its next step, so two peers that disagree on it are two worlds.
+[[nodiscard]] Status declare_character_motion(determinism::StateSchema& schema,
+                                              const PhysicsComponents& components) noexcept {
+    const auto desired = static_cast<u32>(offsetof(CharacterMotion, desired_velocity));
+    const auto velocity = static_cast<u32>(offsetof(CharacterMotion, velocity));
+    const StateField motion_fields[] = {
+        f32_field("desired_velocity.x", 1, desired),
+        f32_field("desired_velocity.y", 2, desired + 4U),
+        f32_field("desired_velocity.z", 3, desired + 8U),
+        bool_field("jump", 4, offsetof(CharacterMotion, jump)),
+        f32_field("jump_speed", 5, offsetof(CharacterMotion, jump_speed)),
+        f32_field("velocity.x", 6, velocity),
+        f32_field("velocity.y", 7, velocity + 4U),
+        f32_field("velocity.z", 8, velocity + 8U),
+        StateField{"ground", 9, static_cast<u32>(offsetof(CharacterMotion, ground)), FieldKind::U8,
+                   SimulationClass::Authoritative, StateEncoding::Direct},
+        bool_field("stepped_up", 10, offsetof(CharacterMotion, stepped_up)),
+    };
+    return schema.declare(SchemaSubject{components.character_motion}, kCharacterMotionComponentName,
+                          Span<const StateField>(motion_fields, 10));
+}
+
 }  // namespace
 
 Status declare_physics_state(determinism::StateSchema& schema,
@@ -254,8 +278,13 @@ Status declare_physics_state(determinism::StateSchema& schema,
         handle_field("body", 5, offsetof(CharacterBody, body)),
         handle_field("shape", 6, offsetof(CharacterBody, shape)),
     };
-    return schema.declare(SchemaSubject{components.character_body}, kCharacterBodyComponentName,
-                          Span<const StateField>(character_fields, 6));
+    if (Status declared =
+            schema.declare(SchemaSubject{components.character_body}, kCharacterBodyComponentName,
+                           Span<const StateField>(character_fields, 6));
+        !declared) {
+        return declared;
+    }
+    return declare_character_motion(schema, components);
 }
 
 }  // namespace cy::physics

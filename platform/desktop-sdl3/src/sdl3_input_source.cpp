@@ -4,6 +4,8 @@
 
 #include <SDL3/SDL.h>
 
+#include <string_view>
+
 namespace cy {
 namespace {
 
@@ -287,6 +289,37 @@ void Sdl3InputSource::forward(input::DeviceId device, Control control, f32 value
     ++forwarded_;
 }
 
+void Sdl3InputSource::forward_text(const char* text, bool composing,
+                                   Nanoseconds timestamp) noexcept {
+    const std::string_view utf8 = text != nullptr ? std::string_view(text) : std::string_view();
+    // An empty composition is the input method saying it has nothing provisional left — the
+    // candidate window closed, or the composition was committed and a TEXT_INPUT follows. It is
+    // delivered, so a field clears its inline preview; an empty commit carries nothing and is not.
+    if (utf8.empty() && !composing) {
+        ++ignored_;
+        return;
+    }
+    usize offset = 0;
+    do {
+        input::TextEvent event;
+        event.timestamp = timestamp;
+        event.user = text_user_;
+        event.composing = composing;
+        const usize length = input::utf8_prefix(utf8.substr(offset), sizeof(event.text));
+        for (usize index = 0; index < length; ++index) {
+            event.text[index] = utf8[offset + index];
+        }
+        event.length = static_cast<u8>(length);
+        server_->submit_text(event);
+        ++text_events_;
+        offset += length;
+        // A COMMIT LONGER THAN ONE EVENT IS SPLIT, never truncated: a pasted sentence arrives
+        // whole, in order, at code point boundaries. A composition is provisional and is replaced
+        // by the next one, so only its first event's worth is shown — the field would otherwise
+        // append the tail of one preview to the head of the next.
+    } while (!composing && offset < utf8.size());
+}
+
 void Sdl3InputSource::open_gamepad(u32 instance_id, Nanoseconds timestamp) noexcept {
     if (gamepad_count_ == kMaxGamepads || !gamepad(instance_id).is_null()) {
         return;
@@ -442,8 +475,16 @@ void Sdl3InputSource::on_event(const void* sdl_event) noexcept {
             return;
         }
 
+        case SDL_EVENT_TEXT_EDITING:
+            forward_text(event.edit.text, true, timestamp);
+            return;
+
+        case SDL_EVENT_TEXT_INPUT:
+            forward_text(event.text.text, false, timestamp);
+            return;
+
         default:
-            // Window events, quit, text, everything else: not this source's. Counted so that "the
+            // Window events, quit, everything else: not this source's. Counted so that "the
             // platform produced nothing" is distinguishable from "this source ignored it".
             ++ignored_;
             return;

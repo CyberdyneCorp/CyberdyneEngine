@@ -189,6 +189,15 @@ function(cy_import_declare_tests)
         SOURCES "${tests_dir}/test_obj.cpp"
         DEPENDENCIES cy::import cy::core-assets)
 
+    # `import_input`: input maps cooked against their identity manifests, installed into an input
+    # server and played, and cached by the one key — M11.e, `input-and-actions`' "Input assets and
+    # cooking". Integration because its last case cooks a project on disk four times.
+    cy_add_test(
+        NAME import_input
+        KIND integration
+        SOURCES "${tests_dir}/test_input_map.cpp"
+        DEPENDENCIES cy::import cy::core-assets cy::servers-input)
+
     cy_add_test(
         NAME import_pipeline
         KIND integration

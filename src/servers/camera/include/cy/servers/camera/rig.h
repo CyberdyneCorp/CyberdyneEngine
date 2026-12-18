@@ -445,6 +445,11 @@ struct RigEvaluationInput {
     f32 shake_scale = 1.0F;
     f32 fov_override_radians = 0.0F;
     f32 collision_strength = 1.0F;
+    /// Multiplies every smoothing half-life but collision's: motion reduction's "camera
+    /// acceleration". One leaves the authored easing.
+    f32 smoothing_scale = 1.0F;
+    /// An orbit recentres whenever the look intent is zero. `CameraSettings::auto_centre`.
+    bool auto_centre = false;
 
     /// Where queries are published. Null when the caller does not resolve queries, in which case a
     /// `Collision` node still applies whatever results it was given and asks for nothing.

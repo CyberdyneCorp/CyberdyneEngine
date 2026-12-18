@@ -67,6 +67,33 @@ constexpr u8 kFrameButtonFlag = 0x80U;
     return control;
 }
 
+[[nodiscard]] bool is_mouse_delta(Control control) noexcept {
+    return control.kind == DeviceKind::Mouse &&
+           (control.code == static_cast<u16>(MouseControl::MoveX) ||
+            control.code == static_cast<u16>(MouseControl::MoveY) ||
+            control.code == static_cast<u16>(MouseControl::Wheel) ||
+            control.code == static_cast<u16>(MouseControl::WheelX));
+}
+
+/// See `ResolvedBinding::reads_the_clock`.
+[[nodiscard]] bool binding_reads_the_clock(const Binding& binding) noexcept {
+    if (binding.kind == BindingKind::Sequence || binding.trigger.kind == TriggerKind::Sequence ||
+        binding.trigger.kind == TriggerKind::Pulse) {
+        return true;
+    }
+    for (u8 slot = 0; slot < binding.processor_count && slot < kMaxProcessors; ++slot) {
+        if (binding.processors[slot].kind == ProcessorKind::Smooth) {
+            return true;
+        }
+    }
+    for (u8 component = 0; component < binding.component_count; ++component) {
+        if (is_mouse_delta(binding.components[component].control)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 [[nodiscard]] bool trigger_needs_time(TriggerKind kind) noexcept {
     return kind == TriggerKind::Hold || kind == TriggerKind::Tap ||
            kind == TriggerKind::DoubleTap || kind == TriggerKind::Pulse ||
@@ -100,6 +127,8 @@ InputUser::InputUser(Allocator& allocator, u32 id) noexcept
       control_index_(allocator),
       sequence_bindings_(allocator),
       outcomes_(allocator),
+      touched_(allocator),
+      touched_mark_(allocator),
       frame_slot_(allocator),
       buffer_window_ns_(allocator),
       settings_(allocator),
@@ -122,6 +151,18 @@ Status InputUser::configure(const ActionRegistry& actions) noexcept {
     if (Status sized = outcomes_.resize(count); !sized) {
         return sized;
     }
+    if (Status sized = touched_.resize(count); !sized) {
+        return sized;
+    }
+    if (Status sized = touched_mark_.resize(count); !sized) {
+        return sized;
+    }
+    // Every record is reset once here, so that from now on only what `publish` writes needs it.
+    for (u32 action = 0; action < count; ++action) {
+        touched_mark_[action] = 1;
+        touched_[action] = action;
+    }
+    touched_count_ = count;
     if (Status sized = frame_slot_.resize(count); !sized) {
         return sized;
     }
@@ -487,6 +528,7 @@ Status InputUser::build_control_index() noexcept {
     // what "process only controls that changed" means in practice.
     for (usize index = 0; index < resolved_.size(); ++index) {
         const Binding& binding = resolved_[index].binding;
+        resolved_[index].reads_the_clock = binding_reads_the_clock(binding);
         const bool is_sequence =
             binding.kind == BindingKind::Sequence || binding.trigger.kind == TriggerKind::Sequence;
         if (is_sequence) {
@@ -966,6 +1008,7 @@ u16 InputUser::advance_trigger(u32 index, f32 actuation, Nanoseconds timestamp) 
 
 void InputUser::evaluate_binding(u32 index, Nanoseconds timestamp, const DeviceRegistry& registry,
                                  EventSource source, Control changed) noexcept {
+    ++evaluations_;
     ResolvedBinding& entry = resolved_[index];
     const Binding& binding = entry.binding;
     if (binding.action >= states_.size()) {
@@ -995,6 +1038,9 @@ void InputUser::evaluate_binding(u32 index, Nanoseconds timestamp, const DeviceR
         }
         return;
     }
+    if (republish_steady(index, timestamp, changed)) {
+        return;
+    }
 
     Vec3 raw = gather(binding, registry);
 
@@ -1002,6 +1048,7 @@ void InputUser::evaluate_binding(u32 index, Nanoseconds timestamp, const DeviceR
     // trigger whose state is about *which* control moved rather than about the level, which is why
     // it is handled here and not inside `advance_trigger`.
     BindingRuntime& runtime = runtime_[index];
+    const TriggerPhase phase_before = runtime.phase;
     if (binding.kind == BindingKind::Sequence || binding.trigger.kind == TriggerKind::Sequence) {
         raw = Vec3{advance_sequence(index, changed, timestamp, registry), 0.0F, 0.0F};
     }
@@ -1047,6 +1094,7 @@ void InputUser::evaluate_binding(u32 index, Nanoseconds timestamp, const DeviceR
     const f32 actuation = actuation_of(value);
     const u16 flags = advance_trigger(index, actuation, timestamp);
     publish(index, flags, timestamp, source);
+    note_steadiness(index, flags, phase_before);
 
     if (trace != nullptr) {
         trace->final_value = value;
@@ -1055,12 +1103,44 @@ void InputUser::evaluate_binding(u32 index, Nanoseconds timestamp, const DeviceR
     }
 }
 
+bool InputUser::republish_steady(u32 index, Nanoseconds timestamp, Control changed) noexcept {
+    BindingRuntime& runtime = runtime_[index];
+    // Not while tracing (the inspector wants every stage), and not under the two accessibility
+    // settings that make a binding read controls no event names: a latched sticky modifier, and a
+    // stick folded onto the other.
+    if (changed.is_valid() || !runtime.steady || force_full_pass_ || trace_.enabled() ||
+        accessibility_.sticky_modifiers || accessibility_.single_stick) {
+        return false;
+    }
+    if (has_flag(runtime.steady_flags, ActionFlag::Triggered)) {
+        runtime.last_trigger = timestamp;  // what `fire` records on every evaluation
+    }
+    publish(index, runtime.steady_flags, timestamp, EventSource::Physical);
+    return true;
+}
+
+void InputUser::note_steadiness(u32 index, u16 flags, TriggerPhase before) noexcept {
+    BindingRuntime& runtime = runtime_[index];
+    const ResolvedBinding& entry = resolved_[index];
+    // A hold short of its duration is waiting on the clock even though nothing else moves.
+    const bool hold_waiting =
+        entry.binding.trigger.kind == TriggerKind::Hold && !accessibility_.hold_to_toggle &&
+        (runtime.phase == TriggerPhase::Started || runtime.phase == TriggerPhase::Ongoing);
+    // Every edge a trigger reports moves its phase too, so an unchanged phase is what "nothing
+    // happened" means here. An evaluation provoked by an event may be steady as well: it has read
+    // the new level already, and what reads the clock is excluded by the two flags.
+    runtime.steady = runtime.phase == before && !entry.reads_the_clock && !hold_waiting;
+    runtime.steady_flags = static_cast<u16>(
+        flags & (static_cast<u16>(ActionFlag::Pressed) | static_cast<u16>(ActionFlag::Triggered)));
+}
+
 void InputUser::publish(u32 index, u16 flags, Nanoseconds timestamp, EventSource source) noexcept {
     const ResolvedBinding& entry = resolved_[index];
     const ActionId action = entry.binding.action;
     ActionState& state = states_[action];
     BindingRuntime& runtime = runtime_[index];
     const bool actuated = has_flag(flags, ActionFlag::Pressed);
+    touch(action);
 
     // Transition counts accumulate for every eligible binding: a press on *any* of the action's
     // active bindings is a press of the action. This is the half design.md §5 is about — see the
@@ -1139,17 +1219,30 @@ void InputUser::classify_idle(u32 index) noexcept {
     }
 }
 
+void InputUser::touch(ActionId action) noexcept {
+    if (touched_mark_[action] == 0) {
+        touched_mark_[action] = 1;
+        touched_[touched_count_++] = action;
+    }
+}
+
 void InputUser::begin_tick(u64 tick) noexcept {
     tick_ = tick;
     trace_.begin_tick(tick);
-    for (usize action = 0; action < states_.size(); ++action) {
+    // The level half is kept; the per-tick half is cleared. `previous_value` is what makes an edge
+    // query answerable without a second record. Only the records written last tick: any other
+    // already has `previous_value == value` and its per-tick half at zero.
+    for (u32 slot = 0; slot < touched_count_; ++slot) {
+        const ActionId action = touched_[slot];
         ActionState& state = states_[action];
-        // The level half is kept; the per-tick half is cleared. `previous_value` is what makes an
-        // edge query answerable without a second record.
         state.previous_value = state.value;
         state.flags = 0;
         state.press_count = 0;
         state.release_count = 0;
+        touched_mark_[action] = 0;
+    }
+    touched_count_ = 0;
+    for (usize action = 0; action < claim_.size(); ++action) {
         claim_[action] = ClaimRecord{};
         outcomes_[action] = ActionOutcome::NoBindingInActiveContext;
     }
@@ -1213,16 +1306,23 @@ void InputUser::finish_tick(Nanoseconds now, f32 delta_seconds,
     }
     force_full_pass_ = false;
 
+    // Only an action with a buffer window can hold a buffered press, so the window — a dense array
+    // of eight-byte values — decides which of the thousand records is worth reading at all.
     for (usize action = 0; action < states_.size(); ++action) {
+        if (buffer_window_ns_[action] == 0) {
+            continue;
+        }
         ActionState& state = states_[action];
         if (!state.buffer_consumed && state.buffered_until != 0 && now > state.buffered_until) {
             state.buffer_consumed = true;
         }
-        if (trace_.enabled()) {
+    }
+    if (trace_.enabled()) {
+        for (usize action = 0; action < states_.size(); ++action) {
             if (ActionTrace* trace = trace_.action(static_cast<ActionId>(action));
                 trace != nullptr) {
                 trace->outcome = outcomes_[action];
-                trace->phase = state.phase;
+                trace->phase = states_[action].phase;
             }
         }
     }

@@ -21,6 +21,10 @@
 #include <cy/core/base/types.h>
 #include <cy/servers/input/types.h>
 
+#include <deque>
+#include <string>
+#include <string_view>
+
 namespace cy {
 
 /// SDL's event subsystem alone: no video, no window, no display. What a host that feeds its input
@@ -75,6 +79,12 @@ public:
     [[nodiscard]] Status gamepad_axis(input::GamepadControl axis, f32 value) noexcept;
     [[nodiscard]] Status gamepad_button(input::GamepadControl button, bool down) noexcept;
 
+    /// Text from the platform's text services, as an input method produces it: `composing` is
+    /// SDL_EVENT_TEXT_EDITING — a provisional composition, empty when it ends — and otherwise
+    /// SDL_EVENT_TEXT_INPUT, the committed text. UTF-8. The bytes are kept until the injector is
+    /// destroyed, because SDL's queue holds the event's pointer until it is drained.
+    [[nodiscard]] Status text(std::string_view utf8, bool composing) noexcept;
+
     /// Events pushed so far.
     [[nodiscard]] u64 pushed() const noexcept { return pushed_; }
 
@@ -84,6 +94,8 @@ private:
     /// SDL's `SDL_Joystick*` for the virtual pad, as void* so no SDL type reaches this header.
     void* joystick_ = nullptr;
     u32 joystick_id_ = 0;
+    /// The text events' bytes. A deque so a pushed event's pointer survives the next push.
+    std::deque<std::string> texts_;
     u64 pushed_ = 0;
 };
 

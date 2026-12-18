@@ -204,7 +204,10 @@ CY_TEST_CASE("the 1.6 table appends the interface after every 1.5 entry, and 1.7
     // 1.7 entries to the end of the table.
     CY_CHECK_EQ(offsetof(CyInterface, ui_set_focus) + sizeof(void*),
                 offsetof(CyInterface, animation_attach));
-    CY_CHECK_EQ(offsetof(CyBehaviourVTable, ui_event) + sizeof(void*), sizeof(CyBehaviourVTable));
+    // 1.21 appends `collision` straight after `ui_event`; test_game_collision.cpp holds it to the
+    // end of the vtable.
+    CY_CHECK_EQ(offsetof(CyBehaviourVTable, ui_event) + sizeof(void*),
+                offsetof(CyBehaviourVTable, collision));
 }
 
 CY_TEST_CASE(

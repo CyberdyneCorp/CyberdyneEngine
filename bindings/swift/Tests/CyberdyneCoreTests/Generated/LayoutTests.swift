@@ -109,8 +109,23 @@ final class GeneratedLayoutTests: XCTestCase {
         XCTAssertEqual(MemoryLayout<CyUiEvent>.offset(of: \CyUiEvent.reserved), 36, "CyUiEvent.reserved offset")
     }
 
+    func testCollisionEventLayout() {
+        XCTAssertEqual(MemoryLayout<CyCollisionEvent>.size, 64, "CyCollisionEvent size")
+        XCTAssertEqual(MemoryLayout<CyCollisionEvent>.alignment, 8, "CyCollisionEvent alignment")
+        XCTAssertEqual(MemoryLayout<CyCollisionEvent>.offset(of: \CyCollisionEvent.struct_size), 0, "CyCollisionEvent.struct_size offset")
+        XCTAssertEqual(MemoryLayout<CyCollisionEvent>.offset(of: \CyCollisionEvent.phase), 4, "CyCollisionEvent.phase offset")
+        XCTAssertEqual(MemoryLayout<CyCollisionEvent>.offset(of: \CyCollisionEvent.entity), 8, "CyCollisionEvent.entity offset")
+        XCTAssertEqual(MemoryLayout<CyCollisionEvent>.offset(of: \CyCollisionEvent.other), 16, "CyCollisionEvent.other offset")
+        XCTAssertEqual(MemoryLayout<CyCollisionEvent>.offset(of: \CyCollisionEvent.trigger), 24, "CyCollisionEvent.trigger offset")
+        XCTAssertEqual(MemoryLayout<CyCollisionEvent>.offset(of: \CyCollisionEvent.point_count), 28, "CyCollisionEvent.point_count offset")
+        XCTAssertEqual(MemoryLayout<CyCollisionEvent>.offset(of: \CyCollisionEvent.point), 32, "CyCollisionEvent.point offset")
+        XCTAssertEqual(MemoryLayout<CyCollisionEvent>.offset(of: \CyCollisionEvent.normal), 44, "CyCollisionEvent.normal offset")
+        XCTAssertEqual(MemoryLayout<CyCollisionEvent>.offset(of: \CyCollisionEvent.impulse), 56, "CyCollisionEvent.impulse offset")
+        XCTAssertEqual(MemoryLayout<CyCollisionEvent>.offset(of: \CyCollisionEvent.reserved), 60, "CyCollisionEvent.reserved offset")
+    }
+
     func testBehaviourVTableLayout() {
-        XCTAssertEqual(MemoryLayout<CyBehaviourVTable>.size, 112, "CyBehaviourVTable size")
+        XCTAssertEqual(MemoryLayout<CyBehaviourVTable>.size, 120, "CyBehaviourVTable size")
         XCTAssertEqual(MemoryLayout<CyBehaviourVTable>.alignment, 8, "CyBehaviourVTable alignment")
         XCTAssertEqual(MemoryLayout<CyBehaviourVTable>.offset(of: \CyBehaviourVTable.struct_size), 0, "CyBehaviourVTable.struct_size offset")
         XCTAssertEqual(MemoryLayout<CyBehaviourVTable>.offset(of: \CyBehaviourVTable.schema_version), 4, "CyBehaviourVTable.schema_version offset")
@@ -127,6 +142,7 @@ final class GeneratedLayoutTests: XCTestCase {
         XCTAssertEqual(MemoryLayout<CyBehaviourVTable>.offset(of: \CyBehaviourVTable.disable), 88, "CyBehaviourVTable.disable offset")
         XCTAssertEqual(MemoryLayout<CyBehaviourVTable>.offset(of: \CyBehaviourVTable.exit_tree), 96, "CyBehaviourVTable.exit_tree offset")
         XCTAssertEqual(MemoryLayout<CyBehaviourVTable>.offset(of: \CyBehaviourVTable.ui_event), 104, "CyBehaviourVTable.ui_event offset")
+        XCTAssertEqual(MemoryLayout<CyBehaviourVTable>.offset(of: \CyBehaviourVTable.collision), 112, "CyBehaviourVTable.collision offset")
     }
 
     func testBorrowLayout() {

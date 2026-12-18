@@ -47,11 +47,23 @@
 // policy, and `-D CY_PHYSICS=OFF` would then change what this module *is* rather than which backend
 // it was given.
 //
-// It does not create the `CharacterBody`'s controller. `cy::physics::CharacterController` holds a
-// pointer to the server and is neither trivially copyable nor safe in chunk storage — the component
-// is a description plus a handle, and who owns the controller object is a gameplay question this
-// module cannot answer. `character_body` is registered, and reported as not yet created, rather
-// than silently ignored.
+// ================================================================================================
+// CHARACTERS AND COLLISION EVENTS
+// ================================================================================================
+//
+// A `CharacterBody` gets a `CharacterController`, owned HERE rather than in the component: the
+// controller holds a pointer to the server and is neither trivially copyable nor safe in chunk
+// storage, so the component carries the description and the handles and the bridge keeps the
+// object, keyed by entity. Each `Physics`-stage run moves every controller once, at the fixed step,
+// from the entity's `CharacterMotion`, BEFORE the solver steps — so the kinematic capsule the
+// solver sees is where the character now is — writes `LocalTransform` (the capsule's centre) and
+// marks it changed, and writes the controller's outcome back into `CharacterMotion`. Controllers
+// are moved in creation order, which is the query's order on every run of the same world.
+//
+// After the step, every `ContactEvent` the server produced is sent into the world's
+// `kCollisionChannelName` event channel (cy/ecs/events.h) for the tick being stepped. A system in
+// the same tick's `Simulation` stage reads it; the behaviour callbacks are dispatched from the same
+// records (cy/game_backend/collision_dispatch.h), so a system and a behaviour see one record.
 //
 // It maps `Joint` through `PhysicsServer` when the selected backend supports constraints and the
 // component names live body handles. The reference backend keeps them deferred by capability.
@@ -62,16 +74,23 @@
 #include <cy/core/math/transform.h>
 #include <cy/core/memory/array.h>
 #include <cy/core/memory/hash_map.h>
+#include <cy/core/memory/ownership.h>
+#include <cy/ecs/events.h>
 #include <cy/ecs/system.h>
 #include <cy/ecs/world.h>
 #include <cy/physics/components.h>
 #include <cy/scene/components.h>
 #include <cy/scene/propagation.h>
 #include <cy/scene/tree.h>
+#include <cy/servers/physics/character.h>
+#include <cy/servers/physics/events.h>
 #include <cy/servers/physics/server.h>
 #include <cy/servers/physics/stepper.h>
 
 namespace cy::physics {
+
+/// The world's collision channel: each step's `ContactEvent`s, readable for that tick.
+using CollisionChannel = ecs::EventChannel<ContactEvent, kCollisionChannelCapacity>;
 
 /// What the bridge has done, for a test, a panel and a report.
 struct BridgeStatistics {
@@ -101,8 +120,17 @@ struct BridgeStatistics {
     u64 joints_created = 0;
     u64 joints_destroyed = 0;
     u64 joints_refused = 0;
-    /// `CharacterBody` components seen and not created. See the header note.
-    u64 characters_deferred = 0;
+    /// Controllers created for `CharacterBody` entities, and destroyed with the component or the
+    /// entity.
+    u64 characters_created = 0;
+    u64 characters_destroyed = 0;
+    /// `CharacterBody` descriptions the controller refused, with the reason in `last_error()`.
+    u64 characters_refused = 0;
+    /// Controller moves, one per live character per step.
+    u64 characters_moved = 0;
+    /// Contact events sent into the collision channel, and the ones a full channel dropped.
+    u64 collisions_sent = 0;
+    u64 collisions_dropped = 0;
     /// Steps run. A test asserts this against the clock's tick count, which is how "exactly once
     /// per simulation tick" is checked rather than assumed.
     u64 steps = 0;
@@ -195,8 +223,21 @@ public:
     /// components.
     [[nodiscard]] const PhysicsComponents& components() const noexcept { return components_; }
 
-    /// The body an entity's components produced, or a null handle.
+    /// The body an entity's components produced, or a null handle. For a `CharacterBody`, its
+    /// controller's kinematic body.
     [[nodiscard]] BodyHandle body_of(ecs::Entity entity) const noexcept;
+
+    /// The live controller of a `CharacterBody` entity, or null. Gameplay reads its full state
+    /// (ground normal, platform velocity) here; `teleport` is the one write it may make.
+    [[nodiscard]] CharacterController* character_of(ecs::Entity entity) noexcept;
+    [[nodiscard]] u32 character_count() const noexcept {
+        return static_cast<u32>(characters_.size());
+    }
+
+    /// The collision channel in this bridge's world, declared at construction. A reading system
+    /// declares `event_read(collision_channel())` and reads `ecs::event_channel<...>` for the
+    /// clock's tick.
+    [[nodiscard]] ecs::EventChannelId collision_channel() const noexcept { return channel_; }
 
     // --- TransformSink -------------------------------------------------------------------------
 
@@ -245,6 +286,20 @@ private:
         ComponentTypeId source = kInvalidComponent;
     };
 
+    /// One entity's controller.
+    struct Character {
+        ecs::Entity entity;
+        UniquePtr<CharacterController> controller;
+    };
+
+    [[nodiscard]] Status sync_characters() noexcept;
+    void sweep_characters() noexcept;
+    [[nodiscard]] Status create_character(ecs::Entity entity) noexcept;
+    void move_characters(f32 delta) noexcept;
+    void send_collisions(u64 tick) noexcept;
+    /// Write a world-space placement into `entity`'s `LocalTransform` and mark it changed.
+    void write_placement(ecs::Entity entity, const Transform& transform) noexcept;
+
     /// The placement a body is created at: the entity's world placement when propagation has
     /// produced one, and its authored placement otherwise.
     [[nodiscard]] Transform placement_of(ecs::Entity entity) const noexcept;
@@ -268,6 +323,13 @@ private:
     /// Scratch for the sweep, a member so a tick allocates nothing.
     Array<u32> doomed_;
     Array<ColliderDescription> colliders_;
+    Allocator* allocator_;
+    /// entity bits -> index into `characters_`.
+    HashMap<u64, u32> character_index_;
+    Array<Character> characters_;
+    Array<ecs::Entity> pending_characters_;
+    ecs::EventChannelId channel_ = ecs::kInvalidResource;
+
     /// The entities `sync()` found with a body component and no body yet, collected before anything
     /// is created. Creating inside the query's own walk would write components under the iteration
     /// that produced them.

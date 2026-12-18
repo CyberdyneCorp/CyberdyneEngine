@@ -4,23 +4,12 @@
 #include <cy/ecs/query.h>
 #include <cy/physics/bridge.h>
 
+#include "user_data.h"
+
 namespace cy::physics {
-namespace {
 
-/// The one place an entity becomes a body's `user_data`, and back.
-///
-/// `physics`' `UserData` is "64 bits the caller owns the meaning of" and the caller is this file.
-/// A second spelling of the conversion elsewhere is how a contact event ends up naming the wrong
-/// entity, so both directions live here and nothing else performs the cast.
-[[nodiscard]] constexpr UserData user_data_of(ecs::Entity entity) noexcept {
-    return static_cast<UserData>(entity.bits());
-}
-
-[[nodiscard]] constexpr ecs::Entity entity_of(UserData user_data) noexcept {
-    return ecs::Entity::from_bits(static_cast<u64>(user_data));
-}
-
-}  // namespace
+using detail::entity_of;
+using detail::user_data_of;
 
 PhysicsBridge::PhysicsBridge(Allocator& allocator, scene::SceneTree& tree,
                              const PhysicsComponents& components, PhysicsServer& server,
@@ -39,7 +28,23 @@ PhysicsBridge::PhysicsBridge(Allocator& allocator, scene::SceneTree& tree,
       shapes_(allocator),
       doomed_(allocator),
       colliders_(allocator),
-      pending_(allocator) {}
+      allocator_(&allocator),
+      character_index_(allocator),
+      characters_(allocator),
+      pending_characters_(allocator),
+      pending_(allocator) {
+    // Declared here so a reading system can name the channel before the first step. A world that
+    // refuses the declaration leaves the id invalid and the bridge sends nothing; `last_error()`
+    // says why.
+    Expected<ecs::EventChannelId, Error> channel =
+        ecs::declare_event_channel<ContactEvent, kCollisionChannelCapacity>(*world_,
+                                                                            kCollisionChannelName);
+    if (channel) {
+        channel_ = *channel;
+    } else {
+        last_error_ = make_unexpected(channel.error());
+    }
+}
 
 PhysicsBridge::~PhysicsBridge() {
     teardown();
@@ -401,30 +406,21 @@ Status PhysicsBridge::sync() noexcept {
         return joints;
     }
 
-    // Character controller ownership remains a gameplay decision rather than a chunk component.
-    statistics_.characters_deferred = 0;
-    ecs::QueryDesc desc(world_->allocator());
-    if (Status declared = desc.with(components_.character_body); !declared) {
-        return declared;
-    }
-    ecs::Query query(*world_, std::move(desc));
-    Status walked = query.for_each_chunk([&](ecs::QueryChunk& chunk) noexcept {
-        statistics_.characters_deferred += chunk.entities().size();
-    });
-    if (!walked) {
-        return walked;
-    }
-    return ok();
+    return sync_characters();
 }
 
 Status PhysicsBridge::step(const determinism::SimulationClock& clock) noexcept {
     if (torn_down_) {
         return fail(ErrorCode::Unavailable, "this physics bridge has been torn down");
     }
+    // Characters first, so the kinematic capsules the solver steps against are where the
+    // characters now are; then the solver; then its contacts, for the tick it stepped.
+    move_characters(clock.delta_seconds());
     if (Status stepped = stepper_.tick(clock, this); !stepped) {
         return stepped;
     }
     statistics_.steps = stepper_.steps();
+    send_collisions(clock.tick());
     return ok();
 }
 
@@ -473,24 +469,30 @@ Expected<ecs::SystemId, Error> PhysicsBridge::install(
     //   NodeState             `mark_transform_changed` sets the dirty bits, on the node AND its
     //                         ancestors — which is why a system running beside this one that also
     //                         marked a transform must be ordered against it
-    //   RigidBody, StaticBody, KinematicBody, Collider, Trigger, Joint
+    //   RigidBody, StaticBody, KinematicBody, Collider, Trigger, Joint, CharacterBody
     //                         the handle the server returned goes back into the component
+    //   CharacterMotion       read for the intent, written with the controller's outcome
+    //   the collision channel each step's contacts are sent into
     // READS:
     //   WorldTransform        the placement a body is created at, and the parent's frame `publish`
     //                         undoes to get back to a local placement
-    //   PhysicsMaterial, CharacterBody
-    //                         read, and counted, and not written
-    const ComponentTypeId writes[8] = {scene_.local_transform,     scene_.state,
-                                       components_.rigid_body,     components_.static_body,
-                                       components_.kinematic_body, components_.collider,
-                                       components_.trigger,        components_.joint};
+    //   PhysicsMaterial       read, and not written
+    const ComponentTypeId writes[10] = {scene_.local_transform,     scene_.state,
+                                        components_.rigid_body,     components_.static_body,
+                                        components_.kinematic_body, components_.collider,
+                                        components_.trigger,        components_.joint,
+                                        components_.character_body, components_.character_motion};
     for (const ComponentTypeId component : writes) {
         if (Status declared = desc.access.write(component); !declared) {
             return make_unexpected(declared.error());
         }
     }
-    const ComponentTypeId reads[3] = {scene_.world_transform, components_.material,
-                                      components_.character_body};
+    if (channel_ != ecs::kInvalidResource) {
+        if (Status declared = desc.access.event_write(channel_); !declared) {
+            return make_unexpected(declared.error());
+        }
+    }
+    const ComponentTypeId reads[2] = {scene_.world_transform, components_.material};
     for (const ComponentTypeId component : reads) {
         if (Status declared = desc.access.read(component); !declared) {
             return make_unexpected(declared.error());
@@ -510,6 +512,10 @@ void PhysicsBridge::publish(BodyHandle body, UserData user_data, const Transform
         ++statistics_.orphan_publications;
         return;
     }
+    write_placement(entity, transform);
+}
+
+void PhysicsBridge::write_placement(ecs::Entity entity, const Transform& transform) noexcept {
     auto* local = world_->get_mut<scene::LocalTransform>(entity, scene_.local_transform);
     if (local == nullptr) {
         // A body on an entity that is not placed in the scene. Legal — a pure-physics proxy has no
@@ -540,8 +546,11 @@ void PhysicsBridge::publish(BodyHandle body, UserData user_data, const Transform
 }
 
 BodyHandle PhysicsBridge::body_of(ecs::Entity entity) const noexcept {
-    const u32* slot = index_.find(entity.bits());
-    return slot == nullptr ? BodyHandle() : tracked_[*slot].body;
+    if (const u32* slot = index_.find(entity.bits()); slot != nullptr) {
+        return tracked_[*slot].body;
+    }
+    const u32* character = character_index_.find(entity.bits());
+    return character == nullptr ? BodyHandle() : characters_[*character].controller->body();
 }
 
 // --- Teardown ------------------------------------------------------------------------------------
@@ -559,6 +568,12 @@ void PhysicsBridge::teardown() noexcept {
     }
     tracked_joints_.clear();
     pending_joints_.clear();
+
+    // Each controller releases its own body and shape, before the bridge's shapes go.
+    statistics_.characters_destroyed += characters_.size();
+    characters_.clear();
+    character_index_.clear();
+    pending_characters_.clear();
 
     // BODIES BEFORE SHAPES. A shape destroyed while a body still references it is a use-after-free
     // in the backend, and the reference backend and Jolt would report it differently — or not at

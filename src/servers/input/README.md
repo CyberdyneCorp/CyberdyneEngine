@@ -35,12 +35,18 @@ inputs precisely when the frame rate is uneven — which is when players notice.
 The resolution is therefore three phases and not one:
 
 1. `begin_tick()` clears the per-tick half of every action record — the flags and the two transition
-   counts — and keeps the level half.
+   counts — and keeps the level half. It walks only the records `publish()` wrote last tick. Every
+   other record already holds that reset, so a thousand-action set costs what was touched.
 2. `observe()` is called once per accumulated event, **in `(timestamp, sequence)` order**, and
    re-evaluates only the bindings that read the control the event touched. Every rising edge
    increments `press_count`; every falling edge increments `release_count`.
 3. `finish_tick()` advances the triggers that depend on elapsed time rather than on an event — a
-   hold reaching its duration, a pulse repeating — and builds the command frame.
+   hold reaching its duration, a pulse repeating — and builds the command frame. A binding whose
+   last evaluation left its phase unchanged and that reads no clock is *steady*: re-evaluating it
+   would publish the same flags, so the pass publishes them without gathering or processing. A
+   `Sequence` or `Pulse` trigger, a `Smooth` processor or a mouse delta reads the clock, as does a
+   hold short of its duration. A device lifecycle change, a focus, setting or accessibility change,
+   or tracing forces every binding through in full.
 
 A press and a release inside one window therefore leave `press_count == 1` and `release_count == 1`
 behind, with the *level* back where it started. Both facts are true at once, and that is the point.
@@ -60,7 +66,8 @@ become vacuous.
 | `binding.h` | Processors (numerical), modifiers (contextual), composites, mapping contexts. |
 | `profile.h` | Player overrides and the explicit rebinding flow with its conflict policy. |
 | `scheme.h` | Control schemes, and detection with **both** a significance threshold and hysteresis. |
-| `frame.h` | The per-tick `CommandFrame`, and the text stream. |
+| `frame.h` | The per-tick `CommandFrame`, and the text stream: `TextEvent`, and `utf8_prefix()`, which cuts composed text only at code-point boundaries. |
+| `cooked.h` | The cooked input tables — actions with their stable ids, contexts, bindings — their binary encoding, and `install_input_tables()`, which declares and registers them. The authored `.cyinput` asset and its importer live in `tools/import/` (`input_map.h`). |
 | `diagnostics.h` | Why an action did not trigger, per-processor values, the event trace, the latency view. |
 | `server.h` | `InputServer`: users, contexts, the window, and `resolve_tick()`. |
 
@@ -86,18 +93,23 @@ them tests of the model rather than of SDL — and it is the same path a dedicat
 
 ## What is thinner than the tasks claim
 
-* **Input assets are not cooked.** `input-and-actions` requires actions, contexts, bindings,
-  processors and triggers to be authored as assets and cooked into these tables, participating in
-  the derived data cache and the identity manifest. M4 builds the tables in code; the runtime side
-  is complete and performs no string lookup, but nothing writes them from an asset yet.
-* **`ActionStableId` is not the identity manifest's number.** The shape is right — an opaque value
-  the declaration carries, never derived from the name — but nothing allocates it from
-  `identity/manifest.toml` yet.
+* **Input assets are cooked, and stable ids come from a manifest beside the asset.** A `.cyinput`
+  asset is imported by `tools/import`'s `InputImporter` into the tables `cooked.h` encodes, through
+  the derived data cache and the import derivation key. Stable ids are allocated by the asset's own
+  identity manifest (`<asset>-ids`, `assign_input_identities()`), read through the import resolver
+  so that assigning or renaming an action re-cooks the asset. It is a manifest per input asset, not
+  an entry in `identity/manifest.toml`, which names assets rather than the actions inside one.
 * **Interface routing is the focus-layer half only.** Focus layers, pass-through and text-entry
-  suppression are implemented; `ui-system`'s side of the boundary does not exist yet.
-* **Performance is unmeasured.** The structure meets the requirement's shape — no allocation in the
-  evaluation path, no lock, only changed controls and active bindings processed — but there is no
-  benchmark asserting the eight-user, thousand-action figure.
+  suppression are implemented here. Platform text reaches the stream from SDL's text-input and
+  text-editing events (`Sdl3InputSource`), and the shared play host feeds it to the focused text
+  field and turns the window's text services on only while one has focus.
+* **Performance is measured at the stated population, not at every load.** `integration.input_scale`
+  resolves eight users holding eight pads each, a thousand actions and 384 bindings per user for
+  three hundred ticks: zero allocations (the server's allocator and the global heap both counted),
+  a tick with no change evaluates no binding (`InputUser::bindings_evaluated()`), and the median
+  tick with every player in play is under 2% of a 60 Hz frame. With all sixty-four pads moving at
+  once it still allocates nothing, but that burst is printed rather than held to the budget. The
+  suite is `RUN_SERIAL`: a timed median taken beside other suites measures them, not the server.
 * **The pose value type is declared and unfed.** `ActionValueType::Pose` and `ActionValue::rotation`
   exist so that tracked devices need no model change; no backend produces one.
 * **Windows and macOS are unverified.** The SDL3 event source is written against SDL3's own API and

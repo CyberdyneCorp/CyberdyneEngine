@@ -286,8 +286,57 @@ const _: () = assert!(
 );
 
 const _: () = assert!(
-    size_of::<ffi::CyBehaviourVTable>() == 112,
-    "CyBehaviourVTable is not 112 bytes; the ABI description and rustc disagree"
+    size_of::<ffi::CyCollisionEvent>() == 64,
+    "CyCollisionEvent is not 64 bytes; the ABI description and rustc disagree"
+);
+const _: () = assert!(
+    align_of::<ffi::CyCollisionEvent>() == 8,
+    "CyCollisionEvent is not 8-byte aligned"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyCollisionEvent, struct_size) == 0,
+    "CyCollisionEvent::struct_size is not at byte 0"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyCollisionEvent, phase) == 4,
+    "CyCollisionEvent::phase is not at byte 4"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyCollisionEvent, entity) == 8,
+    "CyCollisionEvent::entity is not at byte 8"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyCollisionEvent, other) == 16,
+    "CyCollisionEvent::other is not at byte 16"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyCollisionEvent, trigger) == 24,
+    "CyCollisionEvent::trigger is not at byte 24"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyCollisionEvent, point_count) == 28,
+    "CyCollisionEvent::point_count is not at byte 28"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyCollisionEvent, point) == 32,
+    "CyCollisionEvent::point is not at byte 32"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyCollisionEvent, normal) == 44,
+    "CyCollisionEvent::normal is not at byte 44"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyCollisionEvent, impulse) == 56,
+    "CyCollisionEvent::impulse is not at byte 56"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyCollisionEvent, reserved) == 60,
+    "CyCollisionEvent::reserved is not at byte 60"
+);
+
+const _: () = assert!(
+    size_of::<ffi::CyBehaviourVTable>() == 120,
+    "CyBehaviourVTable is not 120 bytes; the ABI description and rustc disagree"
 );
 const _: () = assert!(
     align_of::<ffi::CyBehaviourVTable>() == 8,
@@ -352,6 +401,10 @@ const _: () = assert!(
 const _: () = assert!(
     offset_of!(ffi::CyBehaviourVTable, ui_event) == 104,
     "CyBehaviourVTable::ui_event is not at byte 104"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyBehaviourVTable, collision) == 112,
+    "CyBehaviourVTable::collision is not at byte 112"
 );
 
 const _: () = assert!(

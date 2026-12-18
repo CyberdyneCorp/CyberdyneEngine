@@ -67,6 +67,18 @@ public:
     Status set_window_relative_mouse(WindowId window, bool enabled) override;
     Expected<bool, Error> window_relative_mouse(WindowId window) const override;
 
+    /// Start or stop the platform's text input services for a window: composition, the input
+    /// method editor's candidate window, and an on-screen keyboard where the platform has one.
+    ///
+    /// `input-and-actions` — "Text entry is separate": text comes from these services as
+    /// `SDL_EVENT_TEXT_EDITING` and `SDL_EVENT_TEXT_INPUT`, which `Sdl3InputSource` turns into the
+    /// input server's text stream. A host turns them on while a text field has the focus and off
+    /// otherwise, because while they are on a platform keyboard may cover the game and an input
+    /// method may swallow the keys gameplay binds. SDL-specific, so not on `DisplayServer`: a port
+    /// with no text services has nothing to start.
+    Status set_window_text_input(WindowId window, bool enabled);
+    [[nodiscard]] Expected<bool, Error> window_text_input(WindowId window) const;
+
     /// SDL's own number for a window — what an `SDL_Event` addressed to it carries — or zero. A
     /// number rather than an SDL type, so `Sdl3EventInjector` can address a window's events with
     /// no SDL type crossing this header.

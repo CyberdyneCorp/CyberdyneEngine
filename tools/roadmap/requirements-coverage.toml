@@ -173,8 +173,8 @@ note = "THE FIELD-COST MAPPING IS NOT BUILT. Terrain and water are observed: 'do
 #
 # Swept for M11.e task 6.1a, implemented under 6.1b, and RE-READ by `sweep-navigation-physics`:
 # every `test:` entry names a case that went red when its behaviour was deleted (openspec/changes/sweep-navigation-physics/evidence/falsification.txt),
-# except where a note says the earlier record holds that proof. Two requirements are exemptions
-# because a clause of them is not built.
+# except where a note says the earlier record holds that proof. Physics components and Collision
+# events were built by `close-m11e-input-camera-physics` and are proven by that change's mutations.
 
 [[coverage]]
 row = "physics"
@@ -199,9 +199,9 @@ note = "A body locked to the XY plane is struck along -Z by a free sphere, so th
 [[coverage]]
 row = "physics"
 requirement = "Physics components"
-evidence = "exempt:m11e"
-note = "ONE COMPONENT IS DECLARED AND NOT DRIVEN. The vocabulary is observed: the state-schema case in integration.physics_bridge declares exactly the eight component families with their authored and runtime fields, integration.physics_bridge turns RigidBody and StaticBody entities with a Collider into solver bodies and writes LocalTransform back (the bridge also reads KinematicBody, Trigger and PhysicsMaterial, which no bridge case isolates), unit.physics_server covers compounds, every shape family and the triangle-mesh rejection on a dynamic body, and integration.physics_simulation creates and tears down authored Joints. CharacterBody is not driven: PhysicsBridge::sync counts an entity carrying it as `characters_deferred` and creates nothing ('a joint and a character body are counted rather than silently ignored'), and characters are moved only by hosts that own a CharacterController directly. Re-enter with a bridge system that creates a CharacterController for a CharacterBody entity, moves it from the entity's input in the Physics stage and writes LocalTransform, and a case that walks such an entity up a step."
-
+evidence = "test:integration.physics_bridge"
+case = "physics bridge: a CharacterBody entity walks up a step from its CharacterMotion"
+note = "Every component family is now driven. The case installs the bridge in the Physics stage, gives an entity a CharacterBody and a CharacterMotion, and walks it into a 0.25 m step with nothing but the Physics stage running: the bridge creates the CharacterController, moves it once per tick from CharacterMotion, writes the capsule's placement into LocalTransform (the centre rises from 0.9 to above 1.05) and reports Grounded, stepped_up and the velocity back into CharacterMotion; the controller's capsule is the body body_of() returns. Removing the move from the step (ph01), the LocalTransform write (ph02) or the CharacterMotion read (ph03) turns it red. 'a character without motion stands still, and losing its body releases the controller' holds the controller's lifetime to the component's. The rest of the vocabulary is observed as before: the state-schema case declares all nine component families, the bridge turns RigidBody and StaticBody entities with a Collider into solver bodies, unit.physics_server covers compounds, every shape family and the triangle-mesh rejection, and integration.physics_simulation creates and tears down authored Joints."
 [[coverage]]
 row = "physics"
 requirement = "Fixed-step integration"
@@ -212,9 +212,9 @@ note = "The bridge registers its step in the Physics stage and in no other, and 
 [[coverage]]
 row = "physics"
 requirement = "Collision events"
-evidence = "exempt:m11e"
-note = "THE TWO DELIVERY SURFACES ARE NOT BUILT. The event data is observed: integration.physics_jolt's 'collision events arrive with the pair, the phase and a contact point' over a real resolved contact, and unit.physics_server's enter-once/stay/exit-once sequence, ordered pairs with both bodies' user data, the trigger channel, filtered and ignored pairs, report_stay and the impulse threshold, the bounded buffer and normal flipping. What the requirement names and the tree lacks: events are not delivered as ECS event channels (cy::ecs has no event-channel facility and nothing projects the backend's EventBuffer into one), and no behaviour receives onCollisionEnter or onTriggerEnter, so 'Systems and behaviours see the same events' cannot be observed. The callbacks reach Swift only through a new ABI entry. Re-enter with an ECS channel written during the Physics stage and readable in the same tick's Simulation stage, the Swift callbacks dispatched from the same records, and a case that compares what a system and a behaviour saw for one contact in one tick."
-
+evidence = "test:integration.game_backend_collisions"
+case = "collision events: a system and a behaviour see one contact identically, in the same tick"
+note = "The requirement's scenario, end to end. The physics bridge sends each step's ContactEvents into the world's collision channel (cy/ecs/events.h, declared as a resource and an EventChannel access) for the tick it stepped; a system in the Simulation stage reads the channel, and CollisionDispatch, also a Simulation-stage system, hands the same records to a behaviour on each entity through ABI 1.21's CyBehaviourVTable.collision. A crate lands on a floor and the case compares the system's record with both behaviours' events: the same tick, the pair, the trigger flag, the point, the impulse and the normal signed for each receiver, in CY_PHASE_FIXED_UPDATE. Not sending into the channel (ph04), dispatching the next tick's records (ph05) or not flipping the normal for the a side (ph06) turns it red. integration.physics_bridge's 'a contact the Physics stage reports is read in the same tick's Simulation stage, and only then' pins the channel's tick semantics; unit.abi pins the runtime delivery and the pre-1.21 vtable; CyberdyneKitTests.CollisionTests routes a contact to onCollisionEnter / onTriggerExit and their siblings by phase and trigger. The event data itself remains observed by integration.physics_jolt and unit.physics_server's enter/stay/exit, filtering and impulse-threshold cases."
 [[coverage]]
 row = "physics"
 requirement = "Collision filtering"
@@ -4629,8 +4629,9 @@ note = "Hybrid is the RigConfig default and accepts both tick and frame evaluati
 [[coverage]]
 row = "camera-system"
 requirement = "Networking and replay"
-evidence = "exempt:m11e"
-note = "Nothing in src/servers/camera or src/camera replicates or records camera state, and no networking or replay case mentions a camera; camera transforms stay off the wire only because nothing puts them there. Re-enter with a networked session case asserting no per-frame camera transform is replicated while a spectator target or camera mode change is, and a replay case that rebuilds the camera from recorded state and mode events plus an authored camera track."
+evidence = "test:integration.camera_replay"
+case = "camera replay: the camera is rebuilt from recorded state and mode events alone, and an authored track directs it"
+note = "A replay log of command records only (movement and camera-mode commands, never a pose) rebuilds a fresh CameraServer's camera bit for bit on every tick, and a CameraDirection presentation track overrides it for the ticks it covers while reconstruction keeps running beneath. The wire half: integration.networking_session 'camera wire: a camera that moves every frame puts nothing on the wire' (identical bytes whether the client camera orbits every frame or not, no update on a tick with no gameplay change) and 'camera wire: a spectator target and a camera mode travel, and the camera follows' (a replicated CameraDirective component carries mode and spectator target, and the client camera frames the new subject)."
 
 [[coverage]]
 row = "camera-system"
@@ -4656,8 +4657,9 @@ note = "FirstPersonCamera steps the recoil spring in closed form, so the kick's 
 [[coverage]]
 row = "camera-system"
 requirement = "Camera settings and accessibility"
-evidence = "exempt:m11e"
-note = "CameraSettings in server.h carries sensitivity, inversion, field-of-view override, shake scale, collision strength, reduce_motion and auto_centre. unit.camera_system observes the field-of-view override and shake scale, but reduce_motion only scales shake (server.cpp:308), not head motion or acceleration, and auto_centre is read nowhere. No case shows look sensitivity applied once through input. Re-enter with a motion-reduction case where shake, head motion and acceleration all respond, and a sensitivity case through the input pipeline. The first-person camera covers part of it: 'motion reduction scales the bob and the camera's recoil together', and its look sensitivity is applied once as a rig parameter ('mouse look turns by the sensitivity once, clamps the pitch and honours inversion'); CameraSettings::reduce_motion does not yet drive its motion_scale."
+evidence = "test:unit.camera_system"
+case = "camera settings: motion reduction moves shake, head motion and acceleration at once"
+note = "reduce_motion scales shake and first-person head motion (bob and the camera's share of recoil, through FirstPersonCamera::set_camera_settings) by kMotionReductionScale and multiplies every rig smoothing half-life but collision's by kMotionReductionSmoothing; the case measures all three under both settings. 'camera settings: auto-centre brings an orbit back behind its target' covers auto_centre. Sensitivity applied once: integration.camera_input 'camera input: look sensitivity applies once, in the input pipeline' — a SettingScale modifier on the input binding doubles the turn exactly, and CameraSettings::look_sensitivity changes nothing."
 
 [[coverage]]
 row = "camera-system"
@@ -4669,14 +4671,15 @@ note = "The evaluation trace names each rig node and the displacement it produce
 [[coverage]]
 row = "camera-system"
 requirement = "Camera performance"
-evidence = "exempt:m11e"
-note = "Evaluation reuses buffers so a frame of shake allocates nothing (server.h), and 'collision queries from several cameras arrive as one batch' covers batching. Nothing measures rig evaluation time, per-frame allocation, or four player cameras with dozens of auxiliary views. Re-enter with a benchmark case asserting a main rig under 0.1 ms and zero allocations per frame for that population."
+evidence = "test:integration.camera_scale"
+case = "camera scale: four players and thirty-two views a frame, no allocation, main rig well under a tenth of a millisecond"
+note = "Four third-person rigs (target, orbit, offset, look-at, collision, noise) and thirty-two auxiliary follow rigs, each producing a render view every frame with collision queries batched and answered and an impulse live: zero allocations per frame through the server's TrackingAllocator and a counted global operator new over three hundred frames, the main rig's median evaluation under 0.1 ms, and the whole frame under thirty-six main-rig budgets."
 
 [[coverage]]
 row = "camera-system"
 requirement = "Forbidden camera patterns"
-evidence = "exempt:m11e"
-note = "Two patterns are mechanical: 'nothing in the camera vocabulary is polymorphic' static_asserts no virtual table, and layer 2 stops the server naming entities. Gameplay writing camera transforms is not checked: CameraServer::override_pose is public with no debug-only restriction, and no check covers a global camera singleton or frame-rate-dependent smoothing. Re-enter with a review check (lint or layering rule) that flags a gameplay-layer call to override_pose and names this requirement."
+evidence = "gate:layering"
+note = "tools/layercheck's camerapose check flags any call to override_pose, camera_set_pose or the Swift overridePose from gameplay code (src/gameplay, src/ai, games/ and every sample's game/ directory) and names this requirement; a reviewed 'camera-pose-waiver:' in the comment above the call is the only way past it, so every exception is visible in review. The fixture camera-pose-in-gameplay proves it fires and that only the waived call passes. The two existing calls (the RTS skirmish camera and the first-person eye) carry waivers. The other patterns are structural: no camera base class, no entity in a layer-2 signature, function-pointer custom nodes, half-life smoothing."
 
 # --- core-assets-and-io ---------------------------------------------------------------------------
 #
@@ -6326,8 +6329,9 @@ note = "With text entry active, WASD produces nothing and the outcome is Suppres
 [[coverage]]
 row = "input-and-actions"
 requirement = "Text entry is separate"
-evidence = "exempt:m11e"
-note = "THE STREAM SEPARATION EXISTS, BUT THE PLATFORM TEXT SERVICE DOES NOT REACH IT. unit.input_actions 'input: text is a separate stream from key actions' shows that a submitted TextEvent lands on server.text() and not on the device-event queue. The requirement's substance is that text comes from the platform's text services (composition, IME, clipboard, on-screen keyboards). platform/desktop-sdl3 forwards no SDL_EVENT_TEXT_INPUT or SDL_EVENT_TEXT_EDITING, and nothing calls SDL_StartTextInput, so the 'Composed input works' scenario has no producer. Replacement: an integration.sdl3_input case that pushes SDL text-editing and text-input events for one composed string and requires one TextEvent with the composed UTF-8 and no key-derived characters."
+evidence = "test:integration.sdl3_input"
+case = "sdl3 input: a composed string arrives as one text event, never from the keys"
+note = "SDL's text-editing and text-input events reach the input server's text stream as TextEvents and never the device-event queue: an IME composition (two provisional strings, an empty end, one commit) gives one committed TextEvent with the composed UTF-8 while the four key presses beside it produce key device events and no text. A commit longer than one event is split only at code points (unit.input_actions 'input: composed text is cut only at code point boundaries'). The play host turns the window's text services on while a text field has focus and feeds the stream to it: integration.play_host_without_vulkan 'play host: typed and composed text reaches the focused field, and keys do not'."
 
 [[coverage]]
 row = "input-and-actions"
@@ -6339,8 +6343,9 @@ note = "A virtual device injects a press without any OS event. The resulting sta
 [[coverage]]
 row = "input-and-actions"
 requirement = "Input assets and cooking"
-evidence = "exempt:m11e"
-note = "THE RUNTIME TABLES EXIST, BUT NOTHING COOKS THEM. src/servers/input/README.md ('What is thinner than the tasks claim'): actions, contexts, bindings, processors and triggers are built in code. The evaluation path does no string lookup, and cook::parse_control_path is the only path parser ('input: a control path is parsed at cook time and its inverse recovers it'). There is no input asset kind, no importer or cooker that writes the tables, and no participation in the derived data cache or identity/manifest.toml. Replacement: a cook case that turns an authored input asset (actions, a WASD composite, a processor chain) into the runtime tables with stable ids from the identity manifest and a derivation key, and requires a re-cook to change only when the asset does."
+evidence = "test:integration.import_input"
+case = "input map: cached by the one key, re-cooked when the asset or its manifest change"
+note = "A .cyinput asset (actions, a WASD composite, a processor chain, modifiers, triggers) is imported by tools/import's InputImporter into cy/servers/input/cooked.h's tables under the one derivation key and the DDC; stable ids come from the asset's identity manifest, read through the resolver so it is a recorded dependency. The case: a first import is a Miss, a second a Hit, an edited manifest Invalidated naming it, then Hit, and an edited asset a Miss. 'input map: an authored asset cooks into the tables a game plays from' installs the cooked tables and plays W+D and Space through them; 'a renamed action keeps its identity' shows the manifest's id surviving a rename with a saved rebinding still applying."
 
 [[coverage]]
 row = "input-and-actions"
@@ -6359,8 +6364,9 @@ note = "The trace keeps the raw 0.6, the dead-zone stage 0.5, the sensitivity st
 [[coverage]]
 row = "input-and-actions"
 requirement = "Input performance"
-evidence = "exempt:m11e"
-note = "THE STRUCTURE MEETS THE SHAPE, BUT NOTHING MEASURES IT. src/servers/input/README.md: 'Performance is unmeasured.' The evaluation path has no allocation (fixed processor arrays, per-binding state), takes no lock, and re-evaluates only the bindings whose controls an event touched. No case or benchmark runs 8 users, 64 devices, a thousand actions and hundreds of bindings per user, or checks frame cost or allocation count. Replacement: an integration case at the stated scale that resolves a few hundred ticks with an allocation counter and requires zero allocations and a median tick under a declared fraction of a 60 Hz frame."
+evidence = "test:integration.input_scale"
+case = "input scale: eight players at full tilt resolve with no allocation, in a sliver of a frame"
+note = "Eight users, sixty-four pads, a thousand actions, 384 bindings per user over three contexts; three hundred ticks with every player's sticks and a button moving. Zero allocations through the server's TrackingAllocator and through a counted global operator new; median tick under 333 us (2% of a 60 Hz frame) in an optimised build. 'input scale: every one of the sixty-four devices moving at once allocates nothing' holds the allocation claim under a 320-event burst, and 'a tick in which nothing changed evaluates nothing' shows only changed controls and active bindings are processed (InputUser::bindings_evaluated). No lock: the server is single-threaded by contract."
 
 [[coverage]]
 row = "input-and-actions"

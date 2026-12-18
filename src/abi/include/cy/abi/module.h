@@ -231,6 +231,12 @@ public:
     /// `cy::game_backend::UiAdapter`. Returns how many instances received it.
     u32 ui_event(const CyUiEvent& event) noexcept;
 
+    /// One collision record (ABI 1.21), delivered to every live instance on `event.entity` whose
+    /// vtable takes `collision`, in slot order, each through the vtable of the generation that
+    /// created it, in CY_PHASE_FIXED_UPDATE. `cy::game_backend::dispatch_collisions` calls it twice
+    /// per contact, once for each entity. Returns how many instances received it.
+    u32 collision(const CyCollisionEvent& event) noexcept;
+
     /// THE RELOAD. `library_path` MUST be a different file from the current one — see the header
     /// comment, item 3. Returns a report; on failure the previous generation is still live and
     /// every instance is still valid, which is `native-abi`'s "Incompatible reload" scenario.

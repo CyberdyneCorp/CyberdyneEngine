@@ -207,6 +207,7 @@ CY_TEST_CASE("Asset kinds round-trip through their names") {
     CY_CHECK(asset_kind_from_name("texture").value() == AssetKind::Texture);
     CY_CHECK(asset_kind_from_name("binary").value() == AssetKind::Binary);
     CY_CHECK(asset_kind_from_name("terrain").value() == AssetKind::Terrain);
+    CY_CHECK(asset_kind_from_name("input").value() == AssetKind::Input);
     CY_CHECK_FALSE(asset_kind_from_name("sprite").has_value());
 }
 
@@ -218,6 +219,17 @@ CY_TEST_CASE("Terrain is retained by the cooked asset envelope") {
     const auto header = read_cooked_header(cooked.data(), cooked.size());
     CY_REQUIRE(header.has_value());
     CY_CHECK(header.value().kind == AssetKind::Terrain);
+}
+
+CY_TEST_CASE("Cooked input tables are retained by the cooked asset envelope") {
+    const cy::u8 payload[] = {'C', 'Y', 'I', 'N'};
+    cy::Array<cy::u8> cooked;
+    CY_REQUIRE(
+        write_cooked_asset(AssetKind::Input, VariantKey::any(), payload, cooked).has_value());
+    const auto header = read_cooked_header(cooked.data(), cooked.size());
+    CY_REQUIRE(header.has_value());
+    CY_CHECK(header.value().kind == AssetKind::Input);
+    CY_CHECK(placeholder_kind(placeholder_for(AssetKind::Input)) == AssetKind::Input);
 }
 
 CY_TEST_CASE("Scenario: Content hash") {

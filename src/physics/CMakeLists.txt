@@ -39,6 +39,7 @@ cy_add_module(
     TYPE STATIC
     SOURCES
         src/bridge.cpp
+        src/bridge_characters.cpp
         src/components.cpp
         src/state_schema.cpp
     PUBLIC_INCLUDE_DIRS "${CMAKE_CURRENT_SOURCE_DIR}/include"

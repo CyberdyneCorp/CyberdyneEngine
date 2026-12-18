@@ -118,6 +118,30 @@ namespace {
     return false;
 }
 
+/// A `text` or `compose` line: the UTF-8 is the rest of the line after the verb and one space.
+[[nodiscard]] bool parse_text(std::string_view line, const std::vector<std::string_view>& w,
+                              ScriptEvent& event) {
+    event.frame = std::strtoull(std::string(w[0]).c_str(), nullptr, 10);
+    event.verb = w[1] == "text" ? ScriptVerb::Text : ScriptVerb::Compose;
+    const usize after = static_cast<usize>(w[1].data() - line.data()) + w[1].size();
+    std::string_view rest = line.substr(after);
+    // ONE separator is dropped and the rest is the text verbatim, leading and trailing spaces
+    // included: "7 text  and more" types " and more", which is how a script continues a word.
+    if (!rest.empty() && (rest.front() == ' ' || rest.front() == '\t')) {
+        rest.remove_prefix(1);
+    }
+    if (!rest.empty() && rest.back() == '\r') {
+        rest.remove_suffix(1);
+    }
+    event.text = std::string(rest);
+    // An empty commit is nothing; an empty composition is the input method ending one.
+    return event.verb == ScriptVerb::Compose || !event.text.empty();
+}
+
+[[nodiscard]] bool is_text_verb(const std::vector<std::string_view>& w) noexcept {
+    return w.size() >= 2 && (w[1] == "text" || w[1] == "compose");
+}
+
 }  // namespace
 
 Status InputScript::parse(std::string_view text) noexcept {
@@ -137,7 +161,8 @@ Status InputScript::parse(std::string_view text) noexcept {
             continue;
         }
         ScriptEvent event;
-        if (!parse_event(w, event)) {
+        const bool parsed = is_text_verb(w) ? parse_text(line, w, event) : parse_event(w, event);
+        if (!parsed) {
             error_ = "input script line " + std::to_string(number) + ": '" + std::string(line) +
                      "' is not an event this script knows";
             return fail(ErrorCode::InvalidArgument, error_.c_str());
@@ -195,6 +220,9 @@ Status InputScript::push(const ScriptEvent& event, const ScriptTarget& target) n
             return target.display->set_window_size(
                 static_cast<WindowId>(target.window),
                 Extent{static_cast<i32>(event.x), static_cast<i32>(event.y)});
+        case ScriptVerb::Text:
+        case ScriptVerb::Compose:
+            return inject.text(event.text, event.verb == ScriptVerb::Compose);
         case ScriptVerb::Quit:
             break;
     }

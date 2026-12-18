@@ -348,6 +348,19 @@ void PlayHost::hold_mouse() noexcept {
     }
 }
 
+void PlayHost::sync_text_input() noexcept {
+    const bool typing = ui_->wants_text_input();
+    if (typing == typing_) {
+        return;
+    }
+    // A platform with no text services refuses; the field then simply receives nothing, which is
+    // the same as a player not typing, so the refusal is not the run's failure.
+    if (platform_->display.set_window_text_input(platform_->window, typing)) {
+        typing_ = typing;
+        report_.text_input = report_.text_input || typing;
+    }
+}
+
 Vec2 PlayHost::viewport() const noexcept {
     const Expected<Extent, Error> size = platform_->display.window_size(platform_->window);
     if (!size || size->width <= 0 || size->height <= 0) {
@@ -458,6 +471,7 @@ Status PlayHost::frame() noexcept {
     if (Status framed = game_->frame(clock); !framed) {
         return framed;
     }
+    sync_text_input();
     const f64 framed_at = since_ms(started);
     phases.update = framed_at - phases.input - phases.simulate;
     const UiRequests requests = ui_->take_requests();
@@ -517,6 +531,8 @@ Expected<PlayReport, Error> PlayHost::run() noexcept {
     report_.focus_pauses = pause_.focus_pauses();
     report_.events_forwarded = platform_->source.forwarded();
     report_.events_injected = platform_->inject.pushed();
+    report_.text_events = platform_->source.text_events();
+    report_.text_typed = ui_->typed();
     if (options_.frame_log != nullptr && !log_.write(options_.frame_log)) {
         std::fprintf(stderr, "play: the frame log %s could not be written\n", options_.frame_log);
     }

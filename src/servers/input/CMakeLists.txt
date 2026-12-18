@@ -27,6 +27,7 @@ cy_add_module(
     SOURCES
         src/action.cpp
         src/binding.cpp
+        src/cooked.cpp
         src/device.cpp
         src/diagnostics.cpp
         src/event.cpp

@@ -50,6 +50,11 @@ Expected<PhysicsComponents, Error> PhysicsComponents::register_all(World& world)
         !bound) {
         return make_unexpected(bound.error());
     }
+    if (Status bound =
+            bind<CharacterMotion>(world, kCharacterMotionComponentName, ids.character_motion);
+        !bound) {
+        return make_unexpected(bound.error());
+    }
     return ids;
 }
 

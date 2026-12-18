@@ -49,6 +49,36 @@ cy_add_test(
     SOURCES test_state_hash_coverage.cpp
     DEPENDENCIES cy::runtime cy::scene cy::ecs cy::core-determinism cy::core-values)
 
+# `camera-system`'s accessibility and performance requirements, measured where they meet the
+# rest of the engine. `camera_input` wires a real input server's look action into a real camera
+# server's orbit — the input pipeline is where sensitivity is applied, and the case shows the camera
+# never applies it again — which neither layer-2 server's own suite can link. `camera_scale` is the
+# population the performance requirement names, in a binary of its own because it replaces the
+# global `operator new` to count the heap.
+cy_add_test(
+    NAME    camera_input
+    KIND    integration
+    SOURCES test_camera_input.cpp
+    DEPENDENCIES cy::servers-camera cy::servers-input)
+
+# `camera_replay`: the camera rebuilt from a replay log of commands alone, and an authored camera
+# track directing it — `camera-system`'s "Networking and replay". The networking half is
+# src/networking/tests/test_camera_wire.cpp, beside the replication fixture it uses.
+cy_add_test(
+    NAME    camera_replay
+    KIND    integration
+    SOURCES test_camera_replay.cpp
+    DEPENDENCIES cy::servers-camera cy::replay cy::gameplay)
+
+cy_add_test(
+    NAME    camera_scale
+    KIND    integration
+    SOURCES test_camera_scale.cpp
+    DEPENDENCIES cy::servers-camera cy::core-memory)
+# RUN_SERIAL, because its medians are timed against the rig budget and a suite sharing the cores
+# measures the neighbour rather than the camera server.
+set_tests_properties(integration.camera_scale PROPERTIES RUN_SERIAL TRUE)
+
 # The one registry every producing module declares into. Here rather than in any one module because
 # the defect it exists for lives BETWEEN modules: `foliage` and `weather` each declared the standard
 # `wind` field, differently, and `FieldRegistry::declare()` refuses the second in either order — so

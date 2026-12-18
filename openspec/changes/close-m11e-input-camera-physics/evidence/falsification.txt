@@ -1,0 +1,231 @@
+Mutations that turn the input, camera and physics mapped cases red, Development
+profile, Linux. Each was applied, its test target rebuilt, the named case run
+alone, the file restored and md5-verified.
+
+== i01_text_input_ignored: platform/desktop-sdl3/src/sdl3_input_source.cpp
+   requirement: Text entry is separate
+   case: sdl3 input: a composed string arrives as one text event, never from the keys
+<              forward_text(event.text.text, false, timestamp);
+>              (void)event.text.text;
+KILLED    [doctest] test cases: 1 | 0 passed | 1 failed | 10 skipped
+          platform/desktop-sdl3/tests/test_input_source.cpp:350: FATAL ERROR: REQUIRE_EQ( text.size(), 4 ) is NOT correct!
+          platform/desktop-sdl3/tests/test_input_source.cpp:359: ERROR: CHECK_EQ( committed, 1U ) is NOT correct!
+          platform/desktop-sdl3/tests/test_input_source.cpp:329: FATAL ERROR: test case CRASHED: SIGABRT - Abort (abnormal termination) signal
+RESTORED md5 ok
+
+== i02_text_never_reaches_the_toolkit: samples/play/hosted_game.h
+   requirement: Text entry is separate
+   case: play host: typed and composed text reaches the focused field, and keys do not
+<          (void)ui_->type(host_->input().text());
+>          (void)ui_;
+KILLED    [doctest] test cases:  1 |  0 passed | 1 failed | 2 skipped
+          samples/play/tests/test_play_text.cpp:110: ERROR: CHECK_EQ( toolkit.text(*field), std::string_view("\xE6\xBC\xA2\xE5\xAD\x97 and more") ) is NOT correct!
+          samples/play/tests/test_play_text.cpp:114: ERROR: CHECK_EQ( ran->text_typed, 5U ) is NOT correct!
+RESTORED md5 ok
+
+== i03_text_cut_mid_code_point: src/servers/input/src/frame.cpp
+   requirement: Text entry is separate
+   case: input: composed text is cut only at code point boundaries
+<      while (cut > 0 && (static_cast<u8>(utf8[cut]) & 0xC0U) == 0x80U) {
+>      while (false && cut > 0 && (static_cast<u8>(utf8[cut]) & 0xC0U) == 0x80U) {
+KILLED    [doctest] test cases: 1 | 0 passed | 1 failed | 68 skipped
+          src/servers/input/tests/test_devices.cpp:256: ERROR: CHECK_EQ( utf8_prefix(text, 2), 1U ) is NOT correct!
+          src/servers/input/tests/test_devices.cpp:258: ERROR: CHECK_EQ( utf8_prefix(text, 5), 3U ) is NOT correct!
+          src/servers/input/tests/test_devices.cpp:260: ERROR: CHECK_EQ( utf8_prefix(text, 9), 6U ) is NOT correct!
+RESTORED md5 ok
+
+== i04_stable_id_from_declaration_order: tools/import/src/input_map.cpp
+   requirement: Input assets and cooking
+   case: input map: a renamed action keeps its identity, and a saved rebinding still applies
+<      action.stable_id = input::ActionStableId{id};
+>      action.stable_id = input::ActionStableId{static_cast<u32>(state.action_names.size() + 1)};
+KILLED    [doctest] test cases:  1 |  0 passed | 1 failed | 6 skipped
+          tools/import/tests/test_input_map.cpp:317: ERROR: CHECK_EQ( tables.actions[1].stable_id.value, 7U ) is NOT correct!
+          tools/import/tests/test_input_map.cpp:330: ERROR: CHECK( game.state("player.leap").just_pressed() ) is NOT correct!
+RESTORED md5 ok
+
+== i05_idle_bindings_evaluated_every_tick: src/servers/input/src/user.cpp
+   requirement: Input performance
+   case: input scale: a tick in which nothing changed evaluates nothing
+<          if (!force_full_pass_ && runtime.phase == TriggerPhase::Idle && runtime.actuation == 0.0F &&
+>          if (false && runtime.phase == TriggerPhase::Idle && runtime.actuation == 0.0F &&
+KILLED    [doctest] test cases:    1 |    0 passed | 1 failed | 2 skipped
+          src/servers/input/tests/test_scale.cpp:357: ERROR: CHECK_EQ( population.server.user(0).bindings_evaluated() - before, 0U ) is NOT correct!
+          src/servers/input/tests/test_scale.cpp:367: ERROR: CHECK_LE( touched, kContextsPerUser * kBindingsPerContext / 4U * 2U ) is NOT correct!
+RESTORED md5 ok
+
+== c01_reduce_motion_leaves_acceleration: src/servers/camera/src/server.cpp
+   requirement: Camera settings and accessibility
+   case: camera settings: motion reduction moves shake, head motion and acceleration at once
+<      input.smoothing_scale = smoothing_scale_for(settings_);
+>      input.smoothing_scale = 1.0F;
+KILLED    [doctest] test cases:  1 |  0 passed | 1 failed | 95 skipped
+          src/servers/camera/tests/test_accessibility.cpp:203: ERROR: CHECK( (calm_travel) == ::cy::test::within(10.0F * (1.0F - std::exp2(-1.0F / kMotionReductionSmoothing)), 0.05F) ) is NOT correct!
+          src/servers/camera/tests/test_accessibility.cpp:205: ERROR: CHECK_LT( calm_travel, travel ) is NOT correct!
+RESTORED md5 ok
+
+== c02_reduce_motion_leaves_head_motion: src/servers/camera/src/first_person.cpp
+   requirement: Camera settings and accessibility
+   case: camera settings: motion reduction moves shake, head motion and acceleration at once
+<  math::clamp(settings_.motion_scale, 0.0F, 1.0F) * player_motion_scale_;
+>  math::clamp(settings_.motion_scale, 0.0F, 1.0F);
+KILLED    [doctest] test cases:  1 |  0 passed | 1 failed | 95 skipped
+          src/servers/camera/tests/test_accessibility.cpp:194: ERROR: CHECK( (calm_head.bob) == ::cy::test::within(head.bob * kMotionReductionScale, head.bob * 1e-3F) ) is NOT correct!
+          src/servers/camera/tests/test_accessibility.cpp:195: ERROR: CHECK( (calm_head.recoil_pitch) == ::cy::test::within(head.recoil_pitch * kMotionReductionScale, head.recoil_pitch * 1e-2F) ) is NOT correct!
+RESTORED md5 ok
+
+== c03_auto_centre_ignored: src/servers/camera/src/server.cpp
+   requirement: Camera settings and accessibility
+   case: camera settings: auto-centre brings an orbit back behind its target
+<      input.auto_centre = settings_.auto_centre;
+>      input.auto_centre = false;
+KILLED    [doctest] test cases:   1 |   0 passed | 1 failed | 95 skipped
+          src/servers/camera/tests/test_accessibility.cpp:239: ERROR: CHECK_LT( centred_rest, 0.01F ) is NOT correct!
+RESTORED md5 ok
+
+== c04_camera_applies_sensitivity_again: src/servers/camera/src/server.cpp
+   requirement: Camera settings and accessibility
+   case: camera input: look sensitivity applies once, in the input pipeline
+<      input.intent = rig.intent;
+>      input.intent = rig.intent;
+>      input.intent.look = input.intent.look * settings_.look_sensitivity;
+KILLED    [doctest] test cases:  1 |  0 passed | 1 failed | 0 skipped
+          tests/integration/test_camera_input.cpp:169: ERROR: CHECK( (reported.turn(200.0F)) == ::cy::test::within(doubled_turn, 1e-4F) ) is NOT correct!
+RESTORED md5 ok
+
+== c05_directed_playback_ignored: src/replay/src/playback.cpp
+   requirement: Networking and replay
+   case: camera replay: the camera is rebuilt from recorded state and mode events alone, and an authored track directs it
+<          if (track->sample_at(tick, out)) {
+<              return true;
+>          if (track->sample_at(tick, out)) {
+>              return false;
+KILLED    [doctest] test cases:   1 |   0 passed | 1 failed | 0 skipped
+          tests/integration/test_camera_replay.cpp:208: ERROR: CHECK_EQ( directed_frames, directed ? 40U : 0U ) is NOT correct!
+RESTORED md5 ok
+
+10 of 10 killed
+
+Gate mutations, applied by hand to tools/layercheck/layercheck.py and run through
+tools/layercheck/selftest.py (the `layering` gate runs it), file restored from a copy:
+
+== g01_camera_pose_never_flagged: tools/layercheck/layercheck.py
+   requirement: Forbidden camera patterns
+   case: camera-pose-in-gameplay [check]
+<          if CAMERA_POSE_WAIVER in line or waived_above(lines, number - 1):
+>          if True:
+KILLED    FAIL camera-pose-in-gameplay [check] fails ... — selftest: 11/12 passed
+RESTORED
+
+== g02_waiver_in_comment_block_ignored: tools/layercheck/layercheck.py
+   requirement: Forbidden camera patterns (the waiver is what keeps an exception visible)
+   case: camera-pose-in-gameplay [check]
+<          if CAMERA_POSE_WAIVER in line or waived_above(lines, number - 1):
+>          if CAMERA_POSE_WAIVER in line:
+KILLED    FAIL camera-pose-in-gameplay — diagnostic wrongly mentions: Player.swift:6
+RESTORED
+
+== i_touched_list: src/servers/input/src/user.cpp (InputUser::publish)
+   requirement: Input performance (begin_tick resets only the action records publish wrote)
+   suites: unit.input_actions, unit.ui_input, integration.game_backend_input
+<      touch(action);
+>      // touch(action);
+KILLED    3 of 15 input and camera suites fail: edges and levels leak into the next tick
+RESTORED
+
+== i_scale_budget_on_ci: the regression this change answers
+   integration.input_scale, test windows-x86_64 on two CI runs of the old code, run in parallel
+   with the rest of the suite: median 411.9 us and 413.5 us against the 333 us budget (RED).
+   The cause had two parts. begin_tick and finish_tick each walked all thousand action records of
+   every user every tick. And the suite was not RUN_SERIAL, although its median is timed, so it
+   shared the runner's cores with whatever ran next to it.
+   Same binary on one pinned core here (taskset -c 2), median of four runs each:
+     old code 217.7-227.3 us, new code 146.7-153.0 us (about 32% less).
+   integration.camera_scale has a timed median too, and is RUN_SERIAL for the same reason.
+
+== i_steady_bindings: src/servers/input/src/user.cpp (InputUser::note_steadiness, republish_steady)
+   requirement: Input performance (process only controls that changed or bindings that are active)
+   The end-of-tick pass republishes a steady binding's flags rather than evaluating it again.
+   Mutations, each against the input and camera suites:
+     s1 a device lifecycle change no longer forces a full pass         KILLED unit.input_actions
+        ("a button held on a controller that disconnects is released")
+     s2 a hold short of its duration counted as steady                 KILLED unit.input_actions
+        ("a hold with quiet ticks before its duration still triggers on time")
+     s3 a binding that reads the clock counted as steady               KILLED unit.input_actions
+        ("a mouse delta accumulates within the window and does not latch across ticks")
+     s4 a phase change counted as steady                               KILLED unit.input_actions,
+                                                                              integration.input_scale
+     s5 a held trigger that fires every tick republished without Triggered
+                                                                       KILLED unit.input_actions
+        ("a held key reports pressed and triggered on every quiet tick")
+     s6 the steady path disabled entirely                              SURVIVED by design: it is
+        the optimisation itself, and its effect is the timing below, not a behaviour
+   integration.input_scale, full-tilt median on one pinned core (taskset -c 2), four runs each:
+     before both input changes 217.7-227.3 us; touched list only 146.7-153.0 us;
+     touched list and steady bindings 105.6-107.8 us.
+     The Windows CI run of the touched list alone measured 424.1 us, still over the 333 us budget.
+
+== ph01_characters_never_moved: src/physics/src/bridge.cpp
+   requirement: Physics components
+   case: physics bridge: a CharacterBody entity walks up a step from its CharacterMotion
+<      move_characters(clock.delta_seconds());
+KILLED    [doctest] test cases:   1 |   0 passed | 1 failed | 15 skipped
+          src/physics/tests/test_characters.cpp:80: ERROR: CHECK_EQ( motion_of(fixture, walker).ground, GroundState::Grounded ) is NOT correct!
+          src/physics/tests/test_characters.cpp:98: ERROR: CHECK_EQ( fixture.bridge->statistics().characters_moved, 100U ) is NOT correct!
+          src/physics/tests/test_characters.cpp:99: ERROR: CHECK_GT( fixture.position_of(walker).x, standing_x + 2.0F ) is NOT correct!
+RESTORED md5 ok
+
+== ph02_placement_not_published: src/physics/src/bridge_characters.cpp
+   requirement: Physics components
+   case: physics bridge: a CharacterBody entity walks up a step from its CharacterMotion
+<          write_placement(character.entity, state.transform);
+>          (void)state.transform;
+KILLED    [doctest] test cases:   1 |   0 passed | 1 failed | 15 skipped
+          src/physics/tests/test_characters.cpp:99: ERROR: CHECK_GT( fixture.position_of(walker).x, standing_x + 2.0F ) is NOT correct!
+          src/physics/tests/test_characters.cpp:100: ERROR: CHECK_GT( fixture.position_of(walker).y, 0.9F + 0.15F ) is NOT correct!
+RESTORED md5 ok
+
+== ph03_motion_ignored: src/physics/src/bridge_characters.cpp
+   requirement: Physics components
+   case: physics bridge: a CharacterBody entity walks up a step from its CharacterMotion
+<              input.desired_velocity = motion->desired_velocity;
+>              (void)motion->desired_velocity;
+KILLED    [doctest] test cases:   1 |   0 passed | 1 failed | 15 skipped
+          src/physics/tests/test_characters.cpp:99: ERROR: CHECK_GT( fixture.position_of(walker).x, standing_x + 2.0F ) is NOT correct!
+          src/physics/tests/test_characters.cpp:100: ERROR: CHECK_GT( fixture.position_of(walker).y, 0.9F + 0.15F ) is NOT correct!
+          src/physics/tests/test_characters.cpp:101: ERROR: CHECK( stepped_up ) is NOT correct!
+RESTORED md5 ok
+
+== ph04_contacts_not_sent: src/physics/src/bridge_characters.cpp
+   requirement: Collision events
+   case: collision events: a system and a behaviour see one contact identically, in the same tick
+<          if (channel->send(tick, event)) {
+>          if (false && channel->send(tick, event)) {
+KILLED    [doctest] test cases:   1 |   0 passed | 1 failed | 0 skipped
+          src/game_backend/tests/test_collision_dispatch.cpp:236: FATAL ERROR: REQUIRE( view.seen ) is NOT correct!
+          src/game_backend/tests/test_collision_dispatch.cpp:237: FATAL ERROR: REQUIRE( view.record.point_count > 0U ) is NOT correct!
+          src/game_backend/tests/test_collision_dispatch.cpp:241: FATAL ERROR: REQUIRE( (crate_is_a ? view.record.user_data_b : view.record.user_data_a) == floor_id ) is NOT correct!
+RESTORED md5 ok
+
+== ph05_behaviours_read_another_tick: src/game_backend/src/collision_dispatch.cpp
+   requirement: Collision events
+   case: collision events: a system and a behaviour see one contact identically, in the same tick
+<                                                      dispatch->clock_->tick(), *dispatch->runtime_);
+>                                                      dispatch->clock_->tick() + 1, *dispatch->runtime_);
+KILLED    [doctest] test cases:   1 |   0 passed | 1 failed | 0 skipped
+          src/game_backend/tests/test_collision_dispatch.cpp:244: FATAL ERROR: REQUIRE_EQ( g_enter_count, 2U ) is NOT correct!
+          src/game_backend/tests/test_collision_dispatch.cpp:247: FATAL ERROR: REQUIRE( by_crate != nullptr ) is NOT correct!
+          src/game_backend/tests/test_collision_dispatch.cpp:248: FATAL ERROR: REQUIRE( by_floor != nullptr ) is NOT correct!
+RESTORED md5 ok
+
+== ph06_normal_not_flipped_for_a: src/game_backend/src/collision_dispatch.cpp
+   requirement: Collision events
+   case: collision events: a system and a behaviour see one contact identically, in the same tick
+<          const f32 sign = as_a ? -1.0f : 1.0f;
+>          const f32 sign = 1.0f;
+KILLED    [doctest] test cases:   1 |   0 passed | 1 failed | 0 skipped
+          src/game_backend/tests/test_collision_dispatch.cpp:270: ERROR: CHECK_EQ( event.normal[1], sign * point.normal.y ) is NOT correct!
+          src/game_backend/tests/test_collision_dispatch.cpp:274: ERROR: CHECK_GT( by_crate->event.normal[1], 0.5F ) is NOT correct!
+RESTORED md5 ok
+
+physics: 6 of 6 killed

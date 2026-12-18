@@ -87,6 +87,11 @@ public:
             return shown;
         }
         host_->set_pointer_over_ui(ui_->pointer_over());
+        // The text stream is the interface's: what the platform's text services composed since
+        // the last frame goes to the focused field, and is gone. Read once, here, so a field and
+        // anything else cannot both consume it.
+        (void)ui_->type(host_->input().text());
+        host_->input().clear_text();
         typename Host::Step step;
         step.seconds = static_cast<f32>(clock.seconds);
         step.interpolation = clock.interpolation;

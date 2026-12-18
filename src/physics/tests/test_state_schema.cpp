@@ -93,16 +93,17 @@ CY_TEST_CASE("declaring over an unregistered set is refused rather than reportin
     CY_CHECK(declared.error().code == cy::ErrorCode::InvalidArgument);
 }
 
-CY_TEST_CASE("all eight components are declared, and each names its fields") {
+CY_TEST_CASE("all nine components are declared, and each names its fields") {
     Fixture fixture;
     CY_REQUIRE(fixture.start());
-    CY_CHECK_EQ(fixture.schema.subject_count(), 8U);
+    CY_CHECK_EQ(fixture.schema.subject_count(), 9U);
 
-    const cy::ecs::ComponentTypeId all[8] = {
-        fixture.components.rigid_body,     fixture.components.static_body,
-        fixture.components.kinematic_body, fixture.components.collider,
-        fixture.components.trigger,        fixture.components.material,
-        fixture.components.joint,          fixture.components.character_body};
+    const cy::ecs::ComponentTypeId all[9] = {
+        fixture.components.rigid_body,      fixture.components.static_body,
+        fixture.components.kinematic_body,  fixture.components.collider,
+        fixture.components.trigger,         fixture.components.material,
+        fixture.components.joint,           fixture.components.character_body,
+        fixture.components.character_motion};
     for (const cy::ecs::ComponentTypeId component : all) {
         const cy::determinism::SubjectSchema* subject =
             fixture.schema.find(cy::determinism::SchemaSubject{component});

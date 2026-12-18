@@ -44,6 +44,25 @@ function(cy_input_declare_tests)
             "${cy_input_tests_dir}/test_pipeline.cpp"
             "${cy_input_tests_dir}/test_schemes.cpp"
         DEPENDENCIES cy::servers-input)
+
+    # `input_scale`: the population `input-and-actions`' "Input performance" names — eight users,
+    # sixty-four devices, a thousand actions, hundreds of bindings each — resolved for hundreds of
+    # ticks under an allocation counter and a clock. Integration rather than unit for its cost, and
+    # its own binary because it replaces the global `operator new` to count the heap.
+    get_directory_property(integration_budget DIRECTORY "${CMAKE_SOURCE_DIR}/tests"
+                           DEFINITION CY_TEST_BUDGET_integration)
+    get_directory_property(integration_timeout DIRECTORY "${CMAKE_SOURCE_DIR}/tests"
+                           DEFINITION CY_TEST_TIMEOUT_integration)
+    set(CY_TEST_BUDGET_integration "${integration_budget}")
+    set(CY_TEST_TIMEOUT_integration "${integration_timeout}")
+    cy_add_test(
+        NAME input_scale
+        KIND integration
+        SOURCES "${cy_input_tests_dir}/test_scale.cpp"
+        DEPENDENCIES cy::servers-input cy::core-memory)
+    # RUN_SERIAL, because its median is timed against a frame budget and a suite sharing the cores
+    # measures the neighbour rather than the input server.
+    set_tests_properties(integration.input_scale PROPERTIES RUN_SERIAL TRUE)
 endfunction()
 
 cmake_language(DEFER DIRECTORY "${CMAKE_SOURCE_DIR}" CALL cy_input_declare_tests)

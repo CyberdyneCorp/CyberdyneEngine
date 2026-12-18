@@ -34,6 +34,7 @@ class Case:
     must_pass: bool
     expect: tuple[str, ...] = ()    # substrings the diagnostic must contain
     checks: tuple[str, ...] = ()    # --check arguments, for kind "check"
+    absent: tuple[str, ...] = ()    # substrings the diagnostic must NOT contain
     why: str = ""
 
 
@@ -73,6 +74,12 @@ CASES = (
     Case("bare-target", "check", False, checks=("targets",),
          why="a target is declared without cy_add_module()",
          expect=("src/core/CMakeLists.txt", "targets:", "add_library", "cy_add_module")),
+    Case("camera-pose-in-gameplay", "check", False, checks=("camerapose",),
+         why="a game module and a gameplay system each write a final camera transform, and only "
+             "the waived call passes",
+         expect=("samples/99-game/game/Player.swift:4", "camerapose:", "overridePose",
+                 "src/gameplay/spectate.cpp:5", "override_pose", "Forbidden camera patterns"),
+         absent=("Player.swift:6",)),
     Case("legal", "configure", True, why="downward links only"),
     Case("legal", "check", True,
          why="downward includes, SDL under platform/, no graphics API above it, Jolt and miniaudio "
@@ -124,6 +131,9 @@ def run_case(case: Case) -> Result:
     missing = [text for text in case.expect if text not in output]
     if missing:
         return Result(case, False, f"diagnostic does not mention: {', '.join(missing)}", output)
+    present = [text for text in case.absent if text in output]
+    if present:
+        return Result(case, False, f"diagnostic wrongly mentions: {', '.join(present)}", output)
     return Result(case, True, output=output)
 
 

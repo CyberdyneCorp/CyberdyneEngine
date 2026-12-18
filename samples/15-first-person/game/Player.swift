@@ -438,6 +438,8 @@ final class Player: Behaviour {
         if ahead > 0 && !now.isPaused {
             feet = feet + state.velocity * ahead
         }
+        // camera-pose-waiver: the host's first-person rig reads this eye as its custom-node input;
+        // the simulation never reads it back.
         try camera.overridePose(Pose(position: feet + Vec3(x: 0, y: eyeHeight, z: 0)))
     }
 

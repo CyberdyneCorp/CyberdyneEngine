@@ -59,6 +59,7 @@ function(cy_networking_declare_tests)
         NAME networking_session
         KIND integration
         SOURCES
+            "${cy_networking_tests_dir}/test_camera_wire.cpp"
             "${cy_networking_tests_dir}/test_interest.cpp"
             "${cy_networking_tests_dir}/test_replication.cpp"
             "${cy_networking_tests_dir}/test_scheduler.cpp"
@@ -69,7 +70,8 @@ function(cy_networking_declare_tests)
             "${cy_networking_tests_dir}/test_transport.cpp"
             "${cy_networking_tests_dir}/test_world_replication.cpp"
             "${cy_networking_tests_dir}/../tools/net_demo.cpp"
-        DEPENDENCIES cy::networking)
+        # cy::servers-camera for test_camera_wire.cpp: a client's camera evaluated from the replica.
+        DEPENDENCIES cy::networking cy::servers-camera)
 
     cy_add_test(
         NAME networking_lockstep
@@ -84,7 +86,8 @@ function(cy_networking_declare_tests)
             "${cy_networking_tests_dir}/test_udp.cpp"
             "${cy_networking_tests_dir}/test_secure_udp.cpp"
             "${cy_networking_tests_dir}/../tools/net_demo.cpp"
-        DEPENDENCIES cy::networking)
+        # cy::servers-camera for test_camera_wire.cpp: a client's camera evaluated from the replica.
+        DEPENDENCIES cy::networking cy::servers-camera)
 endfunction()
 
 cmake_language(DEFER DIRECTORY "${CMAKE_SOURCE_DIR}" CALL cy_networking_declare_tests)

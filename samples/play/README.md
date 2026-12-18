@@ -48,7 +48,10 @@ the clock                   the frame's ticks and its interpolation
 paused:   game.drain(now)   the input resolved at the last tick: the menu's cursor moves, and
                             nothing pressed meanwhile reaches the next tick as an edge
 running:  game.tick(now) × ticks
-game.frame(clock)           the interface's frame, the behaviours' onUpdate, presentation
+game.frame(clock)           the interface's frame, the behaviours' onUpdate, presentation; the
+                            frame's text (typed or composed through an IME) goes to the focused
+                            text field, never to the game's actions
+text services               on while a text field has the focus, off otherwise (SDL_StartTextInput)
 game.draw() → present       the picture, letterboxed; the interface over it at the window's size
 ```
 
@@ -119,7 +122,7 @@ distance field was re-solving the slab it uncovered from every placement
 | `integration.play_settings` | the settings file: its round trip, every kind of corrupt line, an older and a newer version, a save cut short, the unreadable file set aside, the widgets, a rebinding carried into a fresh input server |
 | `integration.play_audio_device` | a tone on the effects bus reaching miniaudio's null device's own thread, at the player's volume |
 | `unit.play_host` | the clock (a fast display, a hitch, a pause, a fixed clock), the pause and the focus, the rebinding file, the input script, the frame log and `--frame-log` |
-| `integration.play_host_without_vulkan` | the host linked as a `CY_RENDERER_VULKAN=OFF` build links it, against `presenter_unavailable.cpp`, in every build: the presenter refuses to start and names `--no-draw`, and a headless window opens and closes |
+| `integration.play_host_without_vulkan` | the host linked as a `CY_RENDERER_VULKAN=OFF` build links it, against `presenter_unavailable.cpp`, in every build: the presenter refuses to start and names `--no-draw`, and a headless window opens and closes; and a scripted `compose`/`text` sequence reaches a focused text field as committed UTF-8 while the keys pressed meanwhile type nothing |
 | `integration.sdl3_injector` | a key, the mouse and a virtual pad pushed through SDL's queue arrive as a person's would |
 | `integration.first_person_play`, `integration.third_person_play` | each sample played headless with scripted hands through the platform: the look per mouse count, the walk, the shot that hits, the pause on focus loss, the menu's Resume and Quit, the pad, the rebinding, the magazine, the respawn |
 | `smoke.first_person_play`, `smoke.third_person_play` | drawn on a device: every frame presented without a validation error, the game the headless run's, a resized window still presenting, and a 1080p frame's work under 16.7 ms; the third-person game's 99th percentile and worst frame too, and the device's time for them from its frame log |

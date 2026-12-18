@@ -101,6 +101,15 @@ public:
     void set_pointer_mapping(const PointerMapping& mapping) noexcept { mapping_ = mapping; }
     [[nodiscard]] const PointerMapping& pointer_mapping() const noexcept { return mapping_; }
 
+    /// Which user's text stream SDL's text events go to. Text follows the interface's focus, not a
+    /// device's assignment — see `input::TextEvent` — so it is the host's to say; zero by default.
+    void set_text_user(u32 user) noexcept { text_user_ = user; }
+    [[nodiscard]] u32 text_user() const noexcept { return text_user_; }
+
+    /// How many `input::TextEvent`s this source has submitted: composed text from the platform's
+    /// text services (`SDL_EVENT_TEXT_EDITING`, `SDL_EVENT_TEXT_INPUT`), never from key events.
+    [[nodiscard]] u64 text_events() const noexcept { return text_events_; }
+
     /// The device this source created for SDL's joystick instance id, or a null id.
     [[nodiscard]] input::DeviceId gamepad(u32 instance_id) const noexcept;
 
@@ -132,6 +141,9 @@ private:
     void close_gamepad(u32 instance_id, Nanoseconds timestamp) noexcept;
     void forward(input::DeviceId device, input::Control control, f32 value,
                  Nanoseconds timestamp) noexcept;
+    /// One SDL text event onto the server's text stream. `input-and-actions` — "Text entry is
+    /// separate": the platform's text services compose it, and nothing here reads a key to make it.
+    void forward_text(const char* text, bool composing, Nanoseconds timestamp) noexcept;
 
     input::InputServer* server_ = nullptr;
     input::DeviceId keyboard_;
@@ -139,7 +151,9 @@ private:
     GamepadSlot gamepads_[kMaxGamepads];
     PointerMapping mapping_;
     u32 gamepad_count_ = 0;
+    u32 text_user_ = 0;
     u64 forwarded_ = 0;
+    u64 text_events_ = 0;
     u64 ignored_ = 0;
 };
 

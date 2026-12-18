@@ -58,6 +58,9 @@ enum class AssetKind : u16 {
     Binary = 10,
     /// A versioned, tiled terrain heightfield source.
     Terrain = 11,
+    /// Cooked input tables: actions, contexts, bindings, processors and triggers
+    /// (`cy/servers/input/cooked.h`), from a `.cyinput` source.
+    Input = 12,
 };
 
 /// The enumerator's own spelling, for a diagnostic and for the sidecar's text form. Never null.

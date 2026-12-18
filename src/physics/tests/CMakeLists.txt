@@ -63,6 +63,7 @@ function(cy_physics_bridge_declare_tests)
         KIND integration
         SOURCES
             "${tests_dir}/test_bridge.cpp"
+            "${tests_dir}/test_characters.cpp"
             "${tests_dir}/test_state_schema.cpp"
         DEPENDENCIES cy::physics-bridge cy::physics-reference)
 

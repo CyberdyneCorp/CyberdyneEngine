@@ -1,7 +1,7 @@
 {
   "abi": {
     "major": 1,
-    "minor": 20,
+    "minor": 21,
     "patch": 0
   },
   "functions": [
@@ -1970,6 +1970,102 @@
       "size": 40
     },
     {
+      "kind": "enum",
+      "name": "CyCollisionPhase",
+      "values": [
+        {
+          "name": "CY_COLLISION_ENTER",
+          "value": 0
+        },
+        {
+          "name": "CY_COLLISION_STAY",
+          "value": 1
+        },
+        {
+          "name": "CY_COLLISION_EXIT",
+          "value": 2
+        }
+      ]
+    },
+    {
+      "alignment": 8,
+      "kind": "struct",
+      "members": [
+        {
+          "alignment": 4,
+          "name": "struct_size",
+          "offset": 0,
+          "size": 4,
+          "type": "uint32_t"
+        },
+        {
+          "alignment": 4,
+          "name": "phase",
+          "offset": 4,
+          "size": 4,
+          "type": "uint32_t"
+        },
+        {
+          "alignment": 8,
+          "name": "entity",
+          "offset": 8,
+          "size": 8,
+          "type": "CyEntity"
+        },
+        {
+          "alignment": 8,
+          "name": "other",
+          "offset": 16,
+          "size": 8,
+          "type": "CyEntity"
+        },
+        {
+          "alignment": 4,
+          "name": "trigger",
+          "offset": 24,
+          "size": 4,
+          "type": "uint32_t"
+        },
+        {
+          "alignment": 4,
+          "name": "point_count",
+          "offset": 28,
+          "size": 4,
+          "type": "uint32_t"
+        },
+        {
+          "alignment": 4,
+          "name": "point",
+          "offset": 32,
+          "size": 12,
+          "type": "float[3]"
+        },
+        {
+          "alignment": 4,
+          "name": "normal",
+          "offset": 44,
+          "size": 12,
+          "type": "float[3]"
+        },
+        {
+          "alignment": 4,
+          "name": "impulse",
+          "offset": 56,
+          "size": 4,
+          "type": "float"
+        },
+        {
+          "alignment": 4,
+          "name": "reserved",
+          "offset": 60,
+          "size": 4,
+          "type": "uint32_t"
+        }
+      ],
+      "name": "CyCollisionEvent",
+      "size": 64
+    },
+    {
       "alignment": 8,
       "kind": "struct",
       "members": [
@@ -2077,10 +2173,17 @@
           "offset": 104,
           "size": 8,
           "type": "void(*)(CyInstance, const CyUiEvent*, void*)"
+        },
+        {
+          "alignment": 8,
+          "name": "collision",
+          "offset": 112,
+          "size": 8,
+          "type": "void(*)(CyInstance, const CyCollisionEvent*, void*)"
         }
       ],
       "name": "CyBehaviourVTable",
-      "size": 112
+      "size": 120
     },
     {
       "alignment": 8,

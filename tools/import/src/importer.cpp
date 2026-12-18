@@ -254,6 +254,9 @@ assets::AssetKind sub_asset_kind_from_name(std::string_view name) noexcept {
     if (prefix == "terrain" || name == "terrain") {
         return assets::AssetKind::Terrain;
     }
+    if (prefix == "input" || name == "input") {
+        return assets::AssetKind::Input;
+    }
     return name == "prefab" ? assets::AssetKind::Prefab : assets::AssetKind::Unknown;
 }
 

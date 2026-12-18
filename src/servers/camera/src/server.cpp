@@ -20,7 +20,6 @@ constexpr u32 kPoolChunk = 32;
 /// `camera-system` requires motion reduction to affect shake, head motion and camera acceleration
 /// together; at Seed shake is the only one of the three this module produces, so it is the only one
 /// scaled — and the constant is named rather than inlined so the other two join it here.
-constexpr f32 kMotionReductionScale = 0.25F;
 
 [[nodiscard]] constexpr u64 mix(u64 value) noexcept {
     u64 result = value;
@@ -304,8 +303,9 @@ Status CameraServer::evaluate_resolved(Rig& rig, const RigProgram& compiled, Rig
 
     // EVERY PLAYER SETTING THIS MODULE APPLIES IS READ HERE, ONCE. See the class comment: a rig
     // node that multiplied by a sensitivity again would be the duplication the requirement forbids.
-    input.shake_scale =
-        settings_.shake_scale * (settings_.reduce_motion ? kMotionReductionScale : 1.0F);
+    input.shake_scale = settings_.shake_scale * motion_scale_for(settings_);
+    input.smoothing_scale = smoothing_scale_for(settings_);
+    input.auto_centre = settings_.auto_centre;
     input.fov_override_radians = settings_.field_of_view_override_radians;
     input.collision_strength = settings_.collision_strength;
     input.impulses = impulses_for(rig.evaluated.pose.translation);
