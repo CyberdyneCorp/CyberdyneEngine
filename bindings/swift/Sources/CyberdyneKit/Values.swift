@@ -162,6 +162,35 @@ extension Value {
         }
     }
 
+    /// Build a `CyVar` for this value that THE CALLER OWNS: a string or byte payload is allocated
+    /// by the engine and must be released with `var_release` exactly once. For a value handed back
+    /// across the ABI (`get_export`), where the receiver releases it. Nil when no engine is bound.
+    func makeCyVar() -> CyVar? {
+        switch self {
+        case .string, .bytes:
+            guard let interface = Runtime.interface, let engine = Runtime.engineHandle else {
+                return nil
+            }
+            if case .string(let text) = self {
+                return text.withCString { pointer in
+                    interface.varMakeString(
+                        engine: engine, utf8: pointer, length: UInt64(text.utf8.count))
+                }
+            }
+            guard case .bytes(let data) = self else { return nil }
+            var empty: UInt8 = 0
+            return withUnsafeBytes(of: &empty) { fallback in
+                data.withUnsafeBytes { raw in
+                    interface.varMakeBytes(
+                        engine: engine, data: raw.baseAddress ?? fallback.baseAddress!,
+                        size: UInt64(raw.count))
+                }
+            }
+        default:
+            return inlineCyVar
+        }
+    }
+
     /// The cases whose payload fits in the sixteen inline bytes, which is every case but the two
     /// the engine has to allocate for. No ownership, nothing to release.
     var inlineCyVar: CyVar {

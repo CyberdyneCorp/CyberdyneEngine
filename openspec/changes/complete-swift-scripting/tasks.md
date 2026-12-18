@@ -12,17 +12,17 @@
 
 ## 2. Exports in the editor (ABI 1.22)
 
-- [ ] 2.1 `CyExportDesc`, the vtable entries and the interface entries; generators and the ABI gate
-- [ ] 2.2 CyberdyneKit fills the descriptions and the get/set thunks
-- [ ] 2.3 `BehaviourRuntime::exports`, `get_export`, `set_export`; `unit.abi` cases
-- [ ] 2.4 The editor runtime applies authored overrides through `set_export`
-- [ ] 2.5 The `behaviour.*` editor service and its integration case over a Swift module: list, override, save, load
-- [ ] 2.6 The Rust editor: `script.exports`, `script.set-export`, the inspector's Add Component control
+- [x] 2.1 `CyExportDesc`, the vtable entries and the interface entries; generators and the ABI gate
+- [x] 2.2 CyberdyneKit fills the descriptions and the get/set thunks
+- [x] 2.3 `BehaviourRuntime::exports`, `get_export`, `set_export`; `unit.abi` cases
+- [x] 2.4 The editor runtime applies authored overrides through `set_export`
+- [x] 2.5 `script.behaviour.exports` and `integration.editor_window_behaviour_exports` over a Swift module: list, override, save, load, Play
+- [x] 2.6 The Rust editor: `script.set-export`, `script.clear-export`, the inspector's Add Component control
 
 ## 3. A static shipping build
 
-- [ ] 3.1 `BehaviourRuntime::load_static`; `reload` refused for a static image
-- [ ] 3.2 The driver's `--static-archive`; a C++ test linking a Swift archive and running its behaviours
+- [x] 3.1 `BehaviourRuntime::load_static`; `reload` refused for a static image
+- [x] 3.2 The driver's `--static-archive`; a C++ test linking a Swift archive and running its behaviours
 
 ## 4. Record
 

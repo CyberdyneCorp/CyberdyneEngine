@@ -69,7 +69,7 @@ extern "C" {
 /* The version this header declares. A module records it at compile time and the loader compares it
  * with what the engine exports; see `cy_module_entry` for which direction each check runs in. */
 #define CY_ABI_MAJOR 1u
-#define CY_ABI_MINOR 21u
+#define CY_ABI_MINOR 22u
 #define CY_ABI_PATCH 0u
 
 /* One comparable number, so a `#if` in a module can ask "is this at least 1.3?" without arithmetic
@@ -422,6 +422,31 @@ typedef struct CyCollisionEvent {
     uint32_t reserved;
 } CyCollisionEvent;
 
+/* --- 1.22: exported properties -----------------------------------------------------------------
+ *
+ * `swift-scripting`: an `@Export` property "SHALL appear in the editor inspector with its type and
+ * constraints, be serialized with the scene, and be settable per instance". Up to 1.21 nothing
+ * outside the module could see one: hot reload carried exports inside the module's own state blob,
+ * and the editor's runtime applied an authored override by writing that private blob format. A
+ * behaviour now DESCRIBES its exports when it registers — `CyBehaviourVTable.exports` — and reads
+ * and writes one by index through `get_export` and `set_export`. An embedding editor reads the
+ * descriptions back through `behaviour_export_count` and `behaviour_export`.
+ *
+ * `type` is the `CyVarType` the property crosses as: every integer is CY_VAR_I64, as CyberdyneKit
+ * sends it. `range_min` / `range_max` are inclusive and meaningful only when CY_EXPORT_RANGE is
+ * set; the engine refuses a value outside them before the module is called. */
+typedef enum CyExportFlags { CY_EXPORT_RANGE = 1 } CyExportFlags;
+
+typedef struct CyExportDesc {
+    uint32_t struct_size; /* sizeof(CyExportDesc) as the writer compiled it */
+    uint32_t type;        /* CyVarType */
+    uint32_t flags;       /* CyExportFlags */
+    uint32_t reserved;    /* explicit padding; zero */
+    double range_min;     /* inclusive lower bound, with CY_EXPORT_RANGE */
+    double range_max;     /* inclusive upper bound, with CY_EXPORT_RANGE */
+    const char* name;     /* must outlive the registration */
+} CyExportDesc;
+
 /* --- Behaviours --------------------------------------------------------------------------------
  *
  * The vtable a module registers for one behaviour type. It is the module's code, called by the
@@ -503,6 +528,20 @@ typedef struct CyBehaviourVTable {
      * takes no collision events; a module compiled before 1.21 has a shorter `struct_size`, so it
      * is null for it. */
     void (*collision)(CyInstance self, const CyCollisionEvent* event, void* user_data);
+
+    /* --- Appended at 1.22: exported properties -----------------------------------------------
+     *
+     * `exports` describes `export_count` properties, in declaration order; `register_behaviour`
+     * COPIES the array, so a module may build it on its stack, but each `name` must outlive the
+     * registration. `get_export` writes property `index` into `out_value` — a string the module
+     * built with `var_make_string` is the caller's to release — and `set_export` assigns it,
+     * returning a CyResult: INVALID_ARGUMENT for a value of another kind. Both are null, and the
+     * count zero, for a behaviour with no exports and for a module compiled before 1.22. */
+    uint32_t export_count;
+    uint32_t reserved_exports; /* explicit padding; zero */
+    const CyExportDesc* exports;
+    int32_t (*get_export)(CyInstance self, uint32_t index, CyVar* out_value, void* user_data);
+    int32_t (*set_export)(CyInstance self, uint32_t index, const CyVar* value, void* user_data);
 } CyBehaviourVTable;
 
 /* --- Borrowed pointers -------------------------------------------------------------------------
@@ -3425,6 +3464,15 @@ typedef struct CyInterface {
     CyResult (*net_match_unit_owner)(CyEngine engine, uint32_t unit, uint32_t* out_slot);
     /* [N U] Leave the match: goodbye to the host, or as the host to everyone. */
     CyResult (*net_match_leave)(CyEngine engine);
+
+    /* --- 1.22: exported properties (see CyExportDesc's section) --- */
+
+    /* [N F U] How many exports `type` declares; zero for a null type. */
+    uint32_t (*behaviour_export_count)(CyBehaviourType type);
+    /* [N F U] Describe export `index`. The caller sets `out_desc->struct_size` and the engine
+     * writes only that prefix. `name` is borrowed and lives as long as the registration.
+     * OUT_OF_RANGE past the count; INVALID_ARGUMENT for a null type or output. */
+    CyResult (*behaviour_export)(CyBehaviourType type, uint32_t index, CyExportDesc* out_desc);
 } CyInterface;
 
 /* THE ONE EXPORTED SYMBOL.
@@ -3501,7 +3549,7 @@ CY_ABI_STATIC_ASSERT(sizeof(CyVarPayload) == 16, "CyVarPayload is 16 bytes");
 CY_ABI_STATIC_ASSERT(sizeof(CyVar) == 32, "CyVar is 32 bytes");
 CY_ABI_STATIC_ASSERT(sizeof(CyFieldDesc) == 24, "CyFieldDesc is 24 bytes");
 CY_ABI_STATIC_ASSERT(sizeof(CyComponentTypeDesc) == 32, "CyComponentTypeDesc is 32 bytes");
-CY_ABI_STATIC_ASSERT(sizeof(CyBehaviourVTable) == 120, "CyBehaviourVTable is 120 bytes");
+CY_ABI_STATIC_ASSERT(sizeof(CyBehaviourVTable) == 152, "CyBehaviourVTable is 152 bytes");
 CY_ABI_STATIC_ASSERT(sizeof(CyBorrow) == 16, "CyBorrow is 16 bytes");
 CY_ABI_STATIC_ASSERT(sizeof(CyComponentInfo) == 24, "CyComponentInfo is 24 bytes");
 CY_ABI_STATIC_ASSERT(sizeof(CyChunk) == 40, "CyChunk is 40 bytes");
@@ -3609,6 +3657,8 @@ CY_ABI_STATIC_ASSERT(sizeof(CyNetMatchSlot) == 44, "CyNetMatchSlot is 44 bytes")
 CY_ABI_STATIC_ASSERT(sizeof(CyNetDesyncReport) == 136, "CyNetDesyncReport is 136 bytes");
 /* 1.21 */
 CY_ABI_STATIC_ASSERT(sizeof(CyCollisionEvent) == 64, "CyCollisionEvent is 64 bytes");
+/* 1.22 */
+CY_ABI_STATIC_ASSERT(sizeof(CyExportDesc) == 40, "CyExportDesc is 40 bytes");
 
 #ifdef __cplusplus
 }

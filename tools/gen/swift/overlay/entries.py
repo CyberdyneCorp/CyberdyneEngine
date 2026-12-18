@@ -335,6 +335,9 @@ ENTRIES: dict[str, Entry] = {
     "net_match_desync": Entry(("engine", "into"), result="throwing"),
     "net_match_unit_owner": Entry(("engine", "unit", "into"), result="throwing"),
     "net_match_leave": Entry(("engine",), result="throwing"),
+    # 1.22: exported properties
+    "behaviour_export_count": Entry(("type",)),
+    "behaviour_export": Entry(("type", "index", "into"), result="throwing"),
 }
 
 RESULT_KINDS = frozenset({"value", "throwing"})

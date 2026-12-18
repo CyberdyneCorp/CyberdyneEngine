@@ -59,10 +59,13 @@ CyCollisionEvent hit(CyEntity self, CyEntity other) noexcept {
 
 }  // namespace
 
-CY_TEST_CASE("the 1.21 vtable appends collision after every 1.6 entry, and ends there") {
+CY_TEST_CASE(
+    "the 1.21 vtable appends collision after every 1.6 entry, and 1.22's exports after it") {
     CY_CHECK_EQ(offsetof(CyBehaviourVTable, ui_event) + sizeof(void*),
                 offsetof(CyBehaviourVTable, collision));
-    CY_CHECK_EQ(offsetof(CyBehaviourVTable, collision) + sizeof(void*), sizeof(CyBehaviourVTable));
+    CY_CHECK_EQ(offsetof(CyBehaviourVTable, collision) + sizeof(void*),
+                offsetof(CyBehaviourVTable, export_count));
+    CY_CHECK_EQ(offsetof(CyBehaviourVTable, set_export) + sizeof(void*), sizeof(CyBehaviourVTable));
 }
 
 CY_TEST_CASE("a collision reaches the behaviours on its own entity, in the fixed-update phase") {

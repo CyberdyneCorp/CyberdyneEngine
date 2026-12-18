@@ -9,7 +9,6 @@
 #include <cy/abi/var.h>
 #include <cy/scene/node.h>
 
-#include <bit>
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
@@ -27,86 +26,52 @@ struct ScriptedNode {
     const ser::WorldNode* authored;
 };
 
-void append_word(std::vector<u8>& bytes, u32 value) {
-    for (u32 shift = 0; shift < 32; shift += 8) {
-        bytes.push_back(static_cast<u8>(value >> shift));
+/// The node's `ScriptBehaviour` component and its declaration, or nulls.
+struct ScriptComponent {
+    const ser::WorldTypeDecl* type = nullptr;
+    const ser::WorldComponent* component = nullptr;
+};
+
+ScriptComponent script_component(const ser::World& world, const ser::WorldNode& node) {
+    for (const ser::WorldTypeDecl& type : world.types()) {
+        if (world.text(type.name) == "ScriptBehaviour") {
+            return ScriptComponent{&type, node.find(type.file_type)};
+        }
     }
+    return {};
 }
 
-void append_integer(std::vector<u8>& bytes, u64 value) {
-    for (u32 shift = 0; shift < 64; shift += 8) {
-        bytes.push_back(static_cast<u8>(value >> shift));
-    }
-}
-
-bool append_export(std::vector<u8>& bytes, const ser::World& world,
-                   const ser::WorldFieldDecl& field, const ser::WorldValue& value) {
-    const std::string_view name = world.text(field.name);
-    if (name == "class" || name.empty() || name.size() > UINT32_MAX) {
-        return false;
-    }
-    u32 kind = CY_VAR_NIL;
-    std::vector<u8> payload;
+/// An authored override as the `CyVar` it crosses as; false for a kind no export has. Text is
+/// BORROWED from the world, which outlives the call it is passed to.
+bool authored_value(const ser::World& world, const ser::WorldValue& value, CyVar& out) {
+    out = CyVar{};
     switch (value.kind) {
         case ser::WorldValueKind::Bool:
-            kind = CY_VAR_BOOL;
-            payload.push_back(value.integer != 0 ? 1 : 0);
-            break;
+            out.type = CY_VAR_BOOL;
+            out.payload.as_bool = value.integer != 0;
+            return true;
         case ser::WorldValueKind::Int:
-            kind = CY_VAR_I64;
-            append_integer(payload, static_cast<u64>(value.integer));
-            break;
+            out.type = CY_VAR_I64;
+            out.payload.as_i64 = value.integer;
+            return true;
         case ser::WorldValueKind::Float:
-            kind = CY_VAR_F32;
-            append_word(payload, std::bit_cast<u32>(value.lanes[0]));
-            break;
+            out.type = CY_VAR_F32;
+            out.payload.as_f32 = value.lanes[0];
+            return true;
         case ser::WorldValueKind::Double:
-            kind = CY_VAR_F64;
-            append_integer(payload, std::bit_cast<u64>(value.real));
-            break;
+            out.type = CY_VAR_F64;
+            out.payload.as_f64 = value.real;
+            return true;
         case ser::WorldValueKind::Text: {
-            kind = CY_VAR_STRING;
             const Span<const u8> text = world.blob(value);
-            append_word(payload, static_cast<u32>(text.size()));
-            payload.insert(payload.end(), text.begin(), text.end());
-            break;
+            out.type = CY_VAR_STRING;
+            out.length = text.size();
+            out.payload.as_bytes = text.data();
+            return true;
         }
         default:
             return false;
     }
-    append_word(bytes, static_cast<u32>(name.size()));
-    bytes.insert(bytes.end(), name.begin(), name.end());
-    append_word(bytes, kind);
-    bytes.insert(bytes.end(), payload.begin(), payload.end());
-    return true;
-}
-
-std::vector<u8> authored_exports(const ser::World& world, const ser::WorldNode& node, u32 schema) {
-    std::vector<u8> bytes;
-    append_word(bytes, 0x54535943);  // CYST, the Swift state-blob magic.
-    append_word(bytes, schema);
-    append_word(bytes, 0);
-    u32 count = 0;
-    for (const ser::WorldTypeDecl& type : world.types()) {
-        if (world.text(type.name) != "ScriptBehaviour") {
-            continue;
-        }
-        const ser::WorldComponent* component = node.find(type.file_type);
-        if (component == nullptr) {
-            break;
-        }
-        for (const ser::WorldFieldDecl& field : type.fields()) {
-            const ser::WorldField* held = component->find(field.file_field);
-            if (held != nullptr && append_export(bytes, world, field, held->value)) {
-                ++count;
-            }
-        }
-        break;
-    }
-    for (u32 index = 0; index < 4; ++index) {
-        bytes[8 + index] = static_cast<u8>(count >> (index * 8));
-    }
-    return count == 0 ? std::vector<u8>{} : bytes;
 }
 
 std::string script_type(const ser::World& world, const ser::WorldNode& node) {
@@ -195,7 +160,8 @@ ScriptRuntime::ScriptRuntime(Allocator& allocator, const char* project,
     : allocator_(&allocator),
       project_(project == nullptr ? "" : project),
       module_path_(module_path == nullptr ? "" : module_path),
-      host_(allocator) {}
+      host_(allocator),
+      catalogue_host_(allocator) {}
 
 Status ScriptRuntime::start(gameplay::PlaySession& play, const ser::World& authored) noexcept {
     stop();
@@ -212,7 +178,10 @@ Status ScriptRuntime::start(gameplay::PlaySession& play, const ser::World& autho
     if (nodes.empty()) {
         return ok();
     }
-    const std::string library = module_path_.empty() ? latest_module(project_) : module_path_;
+    const std::string library = module_library();
+    // The describing runtime holds the same image; Play's host is the one that initialises it now.
+    catalogue_.reset();
+    catalogue_library_.clear();
     if (library.empty()) {
         return fail(ErrorCode::Unavailable,
                     "scene scripts need a built Swift module; run project.build first");
@@ -251,36 +220,107 @@ Status ScriptRuntime::start(gameplay::PlaySession& play, const ser::World& autho
     }
     active_library_ = library;
     for (const ScriptedNode& node : nodes) {
-        const ecs::Entity entity = play.entity_for(node.identity);
-        if (!entity.valid()) {
+        if (Status attached = attach(play, node.identity, node.type, *node.authored); !attached) {
             stop();
-            return fail(ErrorCode::NotFound, "scripted scene node has no Play entity");
+            return attached;
         }
-        if (Expected<u32, Error> created = runtime_->create(node.type.c_str(), entity.bits());
-            !created) {
-            stop();
-            return make_unexpected(created.error());
-        } else {
-            const abi::BehaviourInstance* instance = runtime_->instance(*created);
-            if (instance == nullptr || instance->record == nullptr) {
-                stop();
-                return fail(ErrorCode::Internal, "the created script instance was lost");
-            }
-            const CyBehaviourVTable& callbacks = instance->record->vtable;
-            const std::vector<u8> exports =
-                authored_exports(authored, *node.authored, callbacks.schema_version);
-            if (!exports.empty() && callbacks.deserialize != nullptr &&
-                callbacks.deserialize(instance->instance, exports.data(),
-                                      static_cast<u32>(exports.size()), callbacks.schema_version,
-                                      callbacks.user_data) != CY_RESULT_OK) {
-                stop();
-                return fail(ErrorCode::InvalidArgument,
-                            "the authored ScriptBehaviour exports could not be applied");
-            }
-        }
-        identities_.push_back(node.identity);
     }
     return ok();
+}
+
+// One scripted node's instance, created on its Play entity and given its authored overrides.
+Status ScriptRuntime::attach(gameplay::PlaySession& play, u64 identity, const std::string& type,
+                             const ser::WorldNode& authored) noexcept {
+    const ecs::Entity entity = play.entity_for(identity);
+    if (!entity.valid()) {
+        return fail(ErrorCode::NotFound, "scripted scene node has no Play entity");
+    }
+    Expected<u32, Error> created = runtime_->create(type.c_str(), entity.bits());
+    if (!created) {
+        return make_unexpected(created.error());
+    }
+    if (Status applied = apply_overrides(*created, authored); !applied) {
+        return applied;
+    }
+    slots_.push_back(*created);
+    identities_.push_back(identity);
+    return ok();
+}
+
+std::string ScriptRuntime::module_library() const {
+    return module_path_.empty() ? latest_module(project_) : module_path_;
+}
+
+// Every field of the node's ScriptBehaviour but `class` is an override of the export it is named
+// for, applied through the engine's export path: converted to the declared kind and checked
+// against the declared range BEFORE the instance sees it, so a stale or hand-edited world is
+// refused by name rather than half-applied. A field the behaviour no longer exports is refused the
+// same way, which is how a renamed property surfaces instead of silently reverting.
+Status ScriptRuntime::apply_overrides(u32 slot, const ser::WorldNode& node) noexcept {
+    refused_override_.clear();
+    const ScriptComponent script = script_component(*authored_, node);
+    if (script.component == nullptr) {
+        return ok();
+    }
+    for (const ser::WorldFieldDecl& field : script.type->fields()) {
+        const std::string name(authored_->text(field.name));
+        const ser::WorldField* held = script.component->find(field.file_field);
+        if (held == nullptr || name == "class" || name.empty()) {
+            continue;
+        }
+        CyVar value{};
+        if (!authored_value(*authored_, held->value, value)) {
+            refused_override_ = name;
+            return fail(ErrorCode::InvalidArgument,
+                        "a ScriptBehaviour override is of a kind no export has");
+        }
+        if (Status set = runtime_->set_export(slot, name.c_str(), value); !set) {
+            refused_override_ = name;
+            return set;
+        }
+    }
+    return ok();
+}
+
+Expected<Span<const CyExportDesc>, Error> ScriptRuntime::exports(std::string_view name) noexcept {
+    const std::string type(name);
+    if (runtime_) {
+        return runtime_->exports(type.c_str());
+    }
+    const std::string library = module_library();
+    if (library.empty()) {
+        return fail(ErrorCode::Unavailable, "no Swift module is built; run project.build first");
+    }
+    if (!catalogue_ || catalogue_library_ != library) {
+        catalogue_.reset();
+        catalogue_library_.clear();
+        Expected<UniquePtr<abi::BehaviourRuntime>, Error> made =
+            make_unique<abi::BehaviourRuntime>(*allocator_, *allocator_, catalogue_host_);
+        if (!made) {
+            return make_unexpected(made.error());
+        }
+        abi::ModuleManifest manifest;
+        manifest.name = "editor-project";
+        manifest.entry_symbol = "cy_module_entry";
+        manifest.min_abi_major = CY_ABI_MAJOR;
+        manifest.min_abi_minor = 0;
+        if (Expected<abi::ReloadReport, Error> loaded = (*made)->load(manifest, library.c_str());
+            !loaded) {
+            return make_unexpected(loaded.error());
+        }
+        catalogue_ = std::move(*made);
+        catalogue_library_ = library;
+    }
+    return catalogue_->exports(type.c_str());
+}
+
+Expected<CyVar, Error> ScriptRuntime::read_export(u64 identity, const char* name) noexcept {
+    for (usize index = 0; index < identities_.size() && runtime_; ++index) {
+        if (identities_[index] == identity) {
+            return runtime_->get_export(slots_[index], name);
+        }
+    }
+    return fail(ErrorCode::NotFound, "no scripted node with that identity is playing");
 }
 
 void ScriptRuntime::bind_illumination(abi::game::IlluminationBackend* illumination) noexcept {
@@ -292,6 +332,7 @@ void ScriptRuntime::bind_illumination(abi::game::IlluminationBackend* illuminati
 
 void ScriptRuntime::stop() noexcept {
     identities_.clear();
+    slots_.clear();
     active_library_.clear();
     runtime_.reset();
     host_.bind_world(nullptr);

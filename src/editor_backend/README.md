@@ -66,6 +66,13 @@ The first vertical slice supports:
   `MaterialService::set_scripts`, and are refused with `script.play.unavailable` otherwise.
   `tests/data/script_*` holds the wire the Rust editor's suites read and write.
 
+- `script.behaviour.exports` — a Swift behaviour's `@Export` properties for the inspector: name, the
+  `CyVarType` each crosses as, and its range (ABI 1.22's `CyExportDesc`;
+  `include/cy/editor/behaviour_service.h` gives the wire). Served from the host's
+  `cy::editor::BehaviourCatalogue` once it calls `MaterialService::set_behaviours` — the hosted
+  runtime's `ScriptRuntime`, which describes from the running generation during Play and otherwise
+  from the project's latest built module — and refused with `script.behaviour.unavailable` before.
+
 - `animation.catalogue.get`, `animation.compile`, `animation.preview.set`, `animation.preview.get`,
   `animation.preview.stop`, `animation.character.set` and `animation.bake` — the animation panel's
   (#29; `include/cy/editor/animation_service.h` gives the payloads). The catalogue is the material catalogue's schema 3 over `cy::graph::pose`'s

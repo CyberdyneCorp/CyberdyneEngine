@@ -543,6 +543,11 @@ ENTRIES: dict[str, Entry] = {
                                   doc="The slot that may order a lockstep unit."),
     "net_match_leave": Entry(("engine",), result="fallible",
                              doc="Leave the match."),
+    # 1.22: exported properties
+    "behaviour_export_count": Entry(("behaviour",),
+                                    doc="How many exported properties a behaviour type declares."),
+    "behaviour_export": Entry(("behaviour", "index", "into"), result="fallible",
+                              doc="Describe one exported property: name, type and range."),
 }
 
 RESULT_KINDS = frozenset({"value", "fallible"})

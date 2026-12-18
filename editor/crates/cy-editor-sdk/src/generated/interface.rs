@@ -6075,4 +6075,49 @@ impl Interface {
             None => Err(CallError::UnknownStatus(raw)),
         }
     }
+
+    /// How many exported properties a behaviour type declares.
+    ///
+    /// # Safety
+    ///
+    /// The handles and pointers are the ABI's, and the ABI's rules apply unchanged: a handle must be
+    /// live, a pointer must point at what its type says for the duration of the call, and a
+    /// `CyBorrow` must be re-validated against the world's epoch before it is read. The safe API in
+    /// the crate root is what discharges these; nothing outside the SDK calls this directly.
+    pub unsafe fn behaviour_export_count(
+        &self,
+        behaviour: ffi::CyBehaviourType,
+    ) -> Result<u32, CallError> {
+        let entry = self
+            .table()
+            .behaviour_export_count
+            .ok_or(CallError::Missing("behaviour_export_count"))?;
+        Ok(unsafe { entry(behaviour) })
+    }
+
+    /// Describe one exported property: name, type and range.
+    ///
+    /// # Safety
+    ///
+    /// The handles and pointers are the ABI's, and the ABI's rules apply unchanged: a handle must be
+    /// live, a pointer must point at what its type says for the duration of the call, and a
+    /// `CyBorrow` must be re-validated against the world's epoch before it is read. The safe API in
+    /// the crate root is what discharges these; nothing outside the SDK calls this directly.
+    pub unsafe fn behaviour_export(
+        &self,
+        behaviour: ffi::CyBehaviourType,
+        index: u32,
+        into: *mut ffi::CyExportDesc,
+    ) -> Result<(), CallError> {
+        let entry = self
+            .table()
+            .behaviour_export
+            .ok_or(CallError::Missing("behaviour_export"))?;
+        let raw = unsafe { entry(behaviour, index, into) };
+        match Status::from_raw(raw) {
+            Some(Status::Ok) => Ok(()),
+            Some(status) => Err(CallError::Failed(status)),
+            None => Err(CallError::UnknownStatus(raw)),
+        }
+    }
 }

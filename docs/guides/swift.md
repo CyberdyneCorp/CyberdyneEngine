@@ -259,6 +259,19 @@ An older SwiftPM refuses a newer one's state outright (6.0.3 reads 6.4's `worksp
 "unknown 'WorkspaceStateStorage' version '7'"), which is what a restored CI cache or a changed local
 toolchain would otherwise hit. The first build after a change of toolchain rebuilds swift-syntax.
 
+### A static shipping build
+
+`cy_swift_module.py --static-archive DIR --work W --out O` builds DIR's behaviours as `O/libCyGame.a`
+and writes `O/libCyGame.link`, a response file for the game executable's link line
+(`target_link_options(game PRIVATE "@O/libCyGame.link")`). It names `cy_module_entry` and
+`cy_module_shutdown` as undefined so the archive's members are linked wherever the file lands, then
+the archive, and on Linux `swiftrt.o` — without it the link succeeds and the first registration
+crashes, because the image's Swift metadata is never registered — the runtime's directories and
+the libraries the objects autolink. The executable brings the module up at startup with
+`BehaviourRuntime::load_static(manifest, &cy_module_entry, &cy_module_shutdown)`: no library is
+opened and no path is searched, and `reload` is refused. `integration.swift_static` is that build,
+over the same fixture the editor loads as a shared library.
+
 ### A project from the editor's template
 
 ```sh
@@ -453,16 +466,22 @@ So is an exported type outside that set (`@Export var target: Turret?`, `@Export
 `exportedNames`. The check reads the written type annotation; a property with none is left to the
 type checker, which refuses it against `Exportable`.
 
-An exported property is what a reload carries (section 8). In the editor it is authored as a field
-of the node's `ScriptBehaviour` component, beside `class`. The editor does not yet derive those
-fields from the Swift declaration: `samples/05b-editor-window/README.md` says to "declare a matching
-field on its authored `ScriptBehaviour` component with the same name and value kind as the Swift
-`@Export` property", as `spinning-cube.cyworld` declares `degreesPerSecond`. On Play,
-`authored_exports` in `script_runtime.cpp` writes those fields into a state blob and hands it to the
-instance's `deserialize`, so the authored value lands in the property. It handles `Bool`, `Int`
-(sent as `i64`, so the Swift side is `Int64`, `Int` or `Int32`), `Float` (`f32`), `Double` (`f64`)
-and text; vector fields are not applied yet. Editing the value in the Inspector writes the world;
-save it and press Play again to apply it.
+An exported property is what a reload carries (section 8). The engine is told about each one when
+the class registers (ABI 1.22): its name, the kind it crosses the ABI as (`f32`, `f64`, `bool`,
+`string`, a vector, and `i64` for every integer) and its `range:`. The registrar reads the kinds and
+ranges off one prototype instance built on the null entity, so a behaviour's `init` must not reach
+the engine — it never could, since that entity is attached to nothing.
+
+The editor lists them: `script.behaviour.exports` answers with each export's name, kind and range,
+read from the project's built module even when Play is not running. An override is authored on one
+entity with `script.set-export` (entity, export, the kind and range the listing reported, value),
+which refuses a value outside the range and stores the override as a field of that entity's
+`ScriptBehaviour`, beside `class`; `script.clear-export` takes it away again. The other entities
+running the same behaviour keep its defaults. Because the override is a field of the world, it
+saves with the scene and loads back with it. On Play, `script_runtime.cpp` applies each field
+through `BehaviourRuntime::set_export`: converted to the declared kind, checked against the range,
+then written to that instance — an out-of-range or misspelled override is refused by name and Play
+does not start, rather than the instance running with half its overrides.
 
 `@Node("path")` declares a node reference, resolved by the engine at `onReady` (ABI 1.5): before
 the bridge calls `onReady` it resolves every `@Node` the class declares through `node_find`, relative
@@ -1808,7 +1827,6 @@ specs; listed here so a game does not plan around them:
   either — a Swift `FixedQuat` is storage.
 * **Split-screen cameras** (`camera_active` is the primary view only), and **cooked
   `EntityTemplate` prefabs** through `spawn_*`.
-* **A shipping configuration.** Static linking and no dynamic load are specified and untried.
 * **Windows game modules.** The pinned toolchain (`swift_pin_version` in the justfile) is installed
   and enforced on every CI leg that builds Swift — Linux x86-64 and arm64, macOS and Windows — and the
   package's `swift test` runs on all four, but a game module is built on Linux and macOS only; the
