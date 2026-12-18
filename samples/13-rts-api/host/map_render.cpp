@@ -39,6 +39,7 @@
 #include <cmath>
 #include <cstdio>
 #include <numbers>
+#include <utility>
 #include <vector>
 
 #include "fog.h"
@@ -583,6 +584,53 @@ struct MapRenderer::State {
     MapRenderReport report;
     f64 last_record_ms = 0.0;
     f64 last_wait_ms = 0.0;
+
+    /// THE FRAME STILL ON THE DEVICE. `render` submits a frame and returns without waiting for it,
+    /// so the host's next simulation step runs on the CPU while the GPU draws: waiting at once
+    /// serialised the two, and the 200-unit strategy stress spent ~9 ms of every frame idle in that
+    /// wait. `settle` waits for it before anything the frame wrote is touched again — at the top of
+    /// the next `frame`, and before a window acquires the image the present wrote.
+    struct InFlight {
+        u64 frame[rhi::kQueueKindCount] = {};
+        u64 present = 0;
+        bool pending = false;
+    };
+    InFlight in_flight;
+    /// Waited in `settle` since `frame` last took them: for the frame's own work, and for the
+    /// present pass behind it (the compositor's time, never the frame's).
+    f64 settled_wait_ms = 0.0;
+    f64 settled_present_ms = 0.0;
+    /// The settled frame's device costs, read once its timestamps are written.
+    f64 settled_gi_ms = 0.0;
+    f64 settled_fog_ms = 0.0;
+
+    [[nodiscard]] Status wait_queue(rhi::QueueKind queue, u64 value) noexcept {
+        constexpr u64 kSettleTimeoutNs = 10'000'000'000ULL;
+        return value == 0U ? cy::ok() : device->wait_timeline(queue, value, kSettleTimeoutNs);
+    }
+
+    [[nodiscard]] Status settle() noexcept {
+        if (!in_flight.pending) {
+            return cy::ok();
+        }
+        in_flight.pending = false;
+        const auto started = std::chrono::steady_clock::now();
+        Status waited = cy::ok();
+        for (u32 queue = 0; queue < rhi::kQueueKindCount && waited; ++queue) {
+            waited = wait_queue(static_cast<rhi::QueueKind>(queue), in_flight.frame[queue]);
+        }
+        settled_wait_ms += since_ms(started);
+        const auto presented = std::chrono::steady_clock::now();
+        if (waited) {
+            waited = wait_queue(rhi::QueueKind::Graphics, in_flight.present);
+        }
+        settled_present_ms += since_ms(presented);
+        const gi_gpu::GpuGiCost cost = gi.last_cost();
+        settled_gi_ms = options.gi && cost.any() ? cost.total_ms() : 0.0;
+        const f64 fog_ms = options.fog ? fog.last_device_ms() : -1.0;
+        settled_fog_ms = fog_ms > 0.0 ? fog_ms : 0.0;
+        return waited;
+    }
     std::vector<u32> pixels;
     u64 frame = 0;
 
@@ -1808,6 +1856,9 @@ struct MapRenderer::State {
     }
 
     [[nodiscard]] Status render(bool read_back, rendering::assembly::AssemblyReport& out) noexcept {
+        if (Status settled = settle(); !settled) {
+            return settled;
+        }
         cy::Expected<u32, cy::Error> began = device->begin_frame();
         if (!began) {
             return cy::make_unexpected(began.error());
@@ -1899,11 +1950,17 @@ struct MapRenderer::State {
         const auto submitted = std::chrono::steady_clock::now();
         Status executed = assembly.execute(executor, graph, out);
         const auto recorded = std::chrono::steady_clock::now();
-        if (executed) {
-            executed = device->wait_idle();
-        }
         last_record_ms = std::chrono::duration<f64, std::milli>(recorded - submitted).count();
-        last_wait_ms = since_ms(recorded);
+        if (executed) {
+            in_flight = InFlight{};
+            std::copy(std::begin(out.execution.timeline_signalled),
+                      std::end(out.execution.timeline_signalled), std::begin(in_flight.frame));
+            in_flight.pending = true;
+        }
+        // A picture read back is waited for here: its pixels are this frame's.
+        if (executed && read_back) {
+            executed = settle();
+        }
         if (executed && read_back) {
             const auto* mapped = static_cast<const u32*>(device->buffer_mapped_pointer(readback));
             if (mapped == nullptr) {
@@ -1927,9 +1984,10 @@ struct MapRenderer::State {
     /// THE FRAME, THEN THE WINDOW, in two submissions. The frame's own graph knows nothing of the
     /// swapchain, so its cost — what `smoke.rts_api_play` holds to 16.7 ms — is the frame's alone;
     /// waiting for the presentation engine to hand an image back (which a compositor under load can
-    /// hold for seconds) is this graph's, timed apart as `last_present_ms`. Its one pass draws the
-    /// output onto the acquired image, letterboxed, waiting for the acquire and signalling the
-    /// present (`ExecuteOptions`).
+    /// hold for seconds) is this graph's, timed apart: its recording as `last_present_ms`, its
+    /// device time by `settle` as `settled_present_ms`. Its one pass draws the output onto the
+    /// acquired image, letterboxed, waiting for the acquire and signalling the present
+    /// (`ExecuteOptions`).
     [[nodiscard]] Status present_onto_window() noexcept {
         const auto started = std::chrono::steady_clock::now();
         present_graph.reset();
@@ -1957,7 +2015,14 @@ struct MapRenderer::State {
         rendering::GraphExecutor executor(*allocator, *device);
         const auto executed =
             executor.execute(present_graph, rendering::CompileOptions{}, execute_options);
-        Status done = executed ? device->wait_idle() : cy::make_unexpected(executed.error());
+        Status done = cy::ok();
+        if (executed) {
+            in_flight.present =
+                executed->timeline_signalled[static_cast<u32>(rhi::QueueKind::Graphics)];
+            in_flight.pending = true;
+        } else {
+            done = cy::make_unexpected(executed.error());
+        }
         executor.release();
         last_present_ms = since_ms(started);
         report.presented += done ? 1U : 0U;
@@ -2084,6 +2149,10 @@ std::vector<FieldBox> map_gi_boxes(const MapContent& content) {
 // --- The renderer --------------------------------------------------------------------------------
 
 MapRenderer::MapRenderer(cy::Allocator& allocator) noexcept : allocator_(&allocator) {}
+
+cy::Status MapRenderer::settle() noexcept {
+    return state_ == nullptr || state_->device == nullptr ? cy::ok() : state_->settle();
+}
 
 MapRenderer::~MapRenderer() {
     if (state_ == nullptr) {
@@ -2264,6 +2333,15 @@ cy::rhi::Device* MapRenderer::device() const noexcept {
 
 cy::Status MapRenderer::frame(RtsHost& host, const PresentTarget* present) noexcept {
     State& state = *state_;
+    // The previous frame finishes on the device before anything it read is written again. The wait
+    // is this frame's cost: the time the simulation step did not cover.
+    if (Status settled = state.settle(); !settled) {
+        return settled;
+    }
+    const f64 waited_ms = std::exchange(state.settled_wait_ms, 0.0);
+    const f64 present_waited_ms = std::exchange(state.settled_present_ms, 0.0);
+    const f64 gi_device_ms = state.settled_gi_ms;
+    const f64 fog_device_ms = state.settled_fog_ms;
     state.frame = host.frames();
     // Whose fog the frame is drawn under: blue's offline, the player's side's online.
     state.viewer = host.viewer_team();
@@ -2315,8 +2393,12 @@ cy::Status MapRenderer::frame(RtsHost& host, const PresentTarget* present) noexc
     if (Status rendered = state.render(still || video, assembled); !rendered) {
         return rendered;
     }
-    // The frame's own cost: presenting it to a window is timed apart (`present_onto_window`).
-    const f64 elapsed = since_ms(started) - state.last_present_ms;
+    // The frame's own cost: presenting it to a window is timed apart (`present_onto_window`). A
+    // frame read back waited inside `render`, which `since_ms` already holds.
+    state.last_wait_ms = waited_ms + std::exchange(state.settled_wait_ms, 0.0);
+    const f64 present_ms =
+        state.last_present_ms + present_waited_ms + std::exchange(state.settled_present_ms, 0.0);
+    const f64 elapsed = since_ms(started) + waited_ms - present_ms + present_waited_ms;
     MapRenderReport& report = state.report;
     report.frames = state.frame;
     report.draws = state.recorder.report().draws();
@@ -2324,21 +2406,21 @@ cy::Status MapRenderer::frame(RtsHost& host, const PresentTarget* present) noexc
         report.particles_peak = std::max(report.particles_peak, state.effect.report().particles);
     }
     report.skinned_draws = state.recorder.report().skinned_draws;
-    const gi_gpu::GpuGiCost last_cost = state.gi.last_cost();
-    const f64 last_fog_ms = state.options.fog ? state.fog.last_device_ms() : -1.0;
+    // The device costs are the settled frame's: this one's timestamps are not written yet, unless
+    // it was read back.
     report.last = MapFrameSample{state.frame > kWarmFrames && !still && !video,
                                  elapsed,
                                  prepared_ms,
                                  state.last_record_ms,
                                  state.last_wait_ms,
-                                 state.options.gi && last_cost.any() ? last_cost.total_ms() : 0.0,
-                                 last_fog_ms > 0.0 ? last_fog_ms : 0.0,
+                                 still || video ? state.settled_gi_ms : gi_device_ms,
+                                 still || video ? state.settled_fog_ms : fog_device_ms,
                                  report.draws,
                                  report.skinned_draws};
     if (report.last.timed) {
         report.timed += 1;
         report.frame_ms += elapsed;
-        report.present_ms += state.last_present_ms;
+        report.present_ms += present_ms;
         report.worst_ms = std::max(report.worst_ms, elapsed);
         report.game_ms += host.last_frame_ms();
         report.record_ms += state.last_record_ms;

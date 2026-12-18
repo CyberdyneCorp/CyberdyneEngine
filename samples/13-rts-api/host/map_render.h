@@ -113,8 +113,9 @@ struct MapRenderOptions {
 struct MapFrameSample {
     /// A frame the averages count: past the warm-up, and neither a still nor a video frame.
     bool timed = false;
-    /// The renderer's whole frame, presenting excluded: prepared — figures, fog, HUD — recorded,
-    /// submitted and waited for.
+    /// The renderer's whole frame, presenting excluded: the wait for the frame before (what the
+    /// host's frame did not cover of the device's time), then this one prepared — figures, fog,
+    /// HUD — recorded and submitted.
     cy::f64 frame_ms = 0.0;
     cy::f64 prepare_ms = 0.0;
     cy::f64 record_ms = 0.0;
@@ -188,6 +189,10 @@ public:
     /// Draw the frame `host` just ran; with `present`, onto that swapchain image too, letterboxed
     /// (present_pass.h), waiting for its acquire and signalling its presentation.
     [[nodiscard]] cy::Status frame(RtsHost& host, const PresentTarget* present = nullptr) noexcept;
+    /// Wait for the frame `frame` submitted, which it does not wait for itself: the host's next
+    /// step runs while the device draws. `frame` settles first anyway; a window settles before it
+    /// acquires the image the last present wrote.
+    [[nodiscard]] cy::Status settle() noexcept;
     /// The device the frame is drawn on: what a window's swapchain is made with.
     [[nodiscard]] cy::rhi::Device* device() const noexcept;
     [[nodiscard]] const MapRenderReport& report() const noexcept;

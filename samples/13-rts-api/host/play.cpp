@@ -319,6 +319,10 @@ public:
                 return rebuilt;
             }
         }
+        // The acquire semaphore is free again once the last present pass ran on the device.
+        if (cy::Status settled = renderer.settle(); !settled) {
+            return settled;
+        }
         auto index = device_->acquire_next_image(swapchain_, acquired_, 1'000'000'000ULL);
         if (!index) {
             stale_ = true;

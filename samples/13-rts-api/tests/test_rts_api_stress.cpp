@@ -8,9 +8,9 @@
 //                          the armies fight under blue's fog, with the topographic minimap, the
 //                          GI, shadows, ambient occlusion, the skinned soldiers and the HUD
 //   every frame holds 60   the WHOLE frame — the host's (the lockstep ticks, the Swift game, the
-//                          GI's host half) and the renderer's (prepared, recorded, submitted and
-//                          waited for) — has its 99th percentile AND its worst within 16.7 ms
-//                          (frame_timing.h)
+//                          GI's host half) and the renderer's (the wait for the frame before,
+//                          then this one prepared, recorded and submitted) — has its 99th
+//                          percentile AND its worst within 16.7 ms (frame_timing.h)
 //
 // The frame log (`--frame-log`) is written beside the test's binary for whoever investigates a
 // failure: a line a frame, the game's and the renderer's halves and the device's timestamps.

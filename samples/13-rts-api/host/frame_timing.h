@@ -5,10 +5,11 @@
 //
 // A FRAME IS THE GAME'S AND THE RENDERER'S. The host's frame — its fixed tick (the lockstep
 // session, the soldiers' nodes, the bodies, physics, the fog), the Swift game's update and the GI's
-// host half — runs first, then the renderer prepares, records, submits and waits for the device. A
-// game at sixty frames a second pays both in 16.7 ms, so the WHOLE frame is their sum, and the
-// budget is held by its 99th percentile and its worst, not by an average that a slow frame in a
-// hundred disappears into.
+// host half — runs while the device draws the frame before; then the renderer waits for that
+// frame, prepares, records and submits its own. A game at sixty frames a second pays both in
+// 16.7 ms, so the WHOLE frame is their sum — the wall time of the step, with the device's time
+// in it as far as the host's frame did not cover it — and the budget is held by its 99th
+// percentile and its worst, not by an average that a slow frame in a hundred disappears into.
 // Presenting, which waits for the display, is apart, as `smoke.rts_api_play` has always kept it.
 //
 // Header-only, with no engine type, so the smoke test that reads a log parses it with the same
@@ -38,7 +39,8 @@ struct FrameCost {
     double swift_frame_ms = 0.0;
     double gi_ms = 0.0;
     double ui_ms = 0.0;
-    /// The renderer's: prepared (figures, fog, HUD), recorded, submitted and waited for.
+    /// The renderer's: the wait for the frame before, then this one prepared (figures, fog, HUD),
+    /// recorded and submitted.
     double render_ms = 0.0;
     double prepare_ms = 0.0;
     double record_ms = 0.0;
