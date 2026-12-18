@@ -606,13 +606,59 @@ struct CloudActorSettings {
     u32 self_shadow = 0;
 };
 
+sky::CloudCoverPreset cloud_cover_named(std::string_view name) {
+    if (name == "clear") {
+        return sky::CloudCoverPreset::Clear;
+    }
+    if (name == "few") {
+        return sky::CloudCoverPreset::Few;
+    }
+    if (name == "overcast") {
+        return sky::CloudCoverPreset::Overcast;
+    }
+    return sky::CloudCoverPreset::Broken;
+}
+
+sky::CloudRenderTier cloud_tier_named(std::string_view name) {
+    if (name == "performance") {
+        return sky::CloudRenderTier::Performance;
+    }
+    if (name == "cinematic") {
+        return sky::CloudRenderTier::Cinematic;
+    }
+    return sky::CloudRenderTier::Balanced;
+}
+
+/// The marcher's self-shadow style code: 0 neutral, 1 soft, 2 defined.
+u32 cloud_self_shadow_named(std::string_view name) {
+    if (name == "soft") {
+        return 1U;
+    }
+    return name == "defined" ? 2U : 0U;
+}
+
+/// The authored coverage when the volume overrides its preset's, else the preset's own.
+f32 cloud_coverage_of(const ser::World& world, const ser::WorldNode& node, std::string_view type,
+                      sky::CloudCoverPreset cover) {
+    const f32 preset = sky::cloud_cover_recipe(cover).map_coverage;
+    if (cover == sky::CloudCoverPreset::Clear) {
+        return preset;
+    }
+    const auto* override = field_value(world, node, type, "override_coverage");
+    const auto* coverage = field_value(world, node, type, "coverage");
+    const bool overridden = override != nullptr && override->kind == ser::WorldValueKind::Bool &&
+                            override->integer != 0;
+    if (!overridden || coverage == nullptr || coverage->kind != ser::WorldValueKind::Float ||
+        !std::isfinite(coverage->lanes[0])) {
+        return preset;
+    }
+    return std::clamp(coverage->lanes[0], 0.0F, 1.0F);
+}
+
 std::optional<CloudActorSettings> read_cloud_actor(const ser::World& world) {
+    constexpr std::string_view type = "CloudVolume";
     for (const ser::WorldNode& node : world.nodes().span()) {
-        if (!node.live) {
-            continue;
-        }
-        constexpr std::string_view type = "CloudVolume";
-        const auto* enabled = field_value(world, node, type, "enabled");
+        const auto* enabled = node.live ? field_value(world, node, type, "enabled") : nullptr;
         if (enabled == nullptr) {
             continue;
         }
@@ -622,40 +668,11 @@ std::optional<CloudActorSettings> read_cloud_actor(const ser::World& world) {
         }
         CloudActorSettings settings;
         settings.seed = node.identity;
-        const auto cover = field_reference(world, node, type, "cover");
-        if (cover == "clear") {
-            settings.cover = sky::CloudCoverPreset::Clear;
-        }
-        if (cover == "few") {
-            settings.cover = sky::CloudCoverPreset::Few;
-        }
-        if (cover == "overcast") {
-            settings.cover = sky::CloudCoverPreset::Overcast;
-        }
-        settings.coverage = sky::cloud_cover_recipe(settings.cover).map_coverage;
-        const auto* override = field_value(world, node, type, "override_coverage");
-        const auto* coverage = field_value(world, node, type, "coverage");
-        if (settings.cover != sky::CloudCoverPreset::Clear && override != nullptr &&
-            override->kind == ser::WorldValueKind::Bool && override->integer != 0 &&
-            coverage != nullptr && coverage->kind == ser::WorldValueKind::Float &&
-            std::isfinite(coverage->lanes[0])) {
-            settings.coverage = std::clamp(coverage->lanes[0], 0.0F, 1.0F);
-        }
-        const auto tier = field_reference(world, node, type, "quality");
-        if (tier == "performance") {
-            settings.quality = sky::CloudRenderTier::Performance;
-        }
-        if (tier == "cinematic") {
-            settings.quality = sky::CloudRenderTier::Cinematic;
-        }
-        const auto shade = field_reference(world, node, type, "self_shadow");
-        if (shade == "soft") {
-            settings.self_shadow = 1U;
-        } else if (shade == "defined") {
-            settings.self_shadow = 2U;
-        } else {
-            settings.self_shadow = 0U;
-        }
+        settings.cover = cloud_cover_named(field_reference(world, node, type, "cover"));
+        settings.coverage = cloud_coverage_of(world, node, type, settings.cover);
+        settings.quality = cloud_tier_named(field_reference(world, node, type, "quality"));
+        settings.self_shadow =
+            cloud_self_shadow_named(field_reference(world, node, type, "self_shadow"));
         return settings;
     }
     return std::nullopt;
@@ -778,6 +795,69 @@ struct AuthoredFrame::CloudPreview {
         return ok();
     }
 
+    /// Regenerate the weather map only when the volume's seed, preset or coverage changed.
+    Status refresh_map(const CloudActorSettings& settings,
+                       const sky::CloudCoverRecipe& recipe) noexcept {
+        if (last_seed == settings.seed && last_cover == settings.cover &&
+            last_coverage == settings.coverage) {
+            return ok();
+        }
+        if (!map.configured()) {
+            if (Status status = map.configure(40, 1000.0F); !status) {
+                return status;
+            }
+        }
+        if (Status status = map.generate(settings.seed, settings.coverage, recipe.storminess);
+            !status) {
+            return status;
+        }
+        last_seed = settings.seed;
+        last_cover = settings.cover;
+        last_coverage = settings.coverage;
+        return ok();
+    }
+
+    /// The density pass and draw set of one quality tier, created on first use.
+    Status ensure_profile(Profile& profile, const sky::CloudRenderProfile& preset) const noexcept {
+        if (!profile.density.volume().is_null()) {
+            return ok();
+        }
+        if (Status status = profile.density.create(*device, preset.volume); !status) {
+            return status;
+        }
+        auto set = device->allocate_descriptor_set(set_layout, false);
+        if (!set) {
+            return make_unexpected(set.error());
+        }
+        profile.draw_set = *set;
+        rhi::DescriptorWrite volume;
+        volume.binding = 0;
+        volume.kind = rhi::DescriptorKind::StorageBuffer;
+        volume.buffer = profile.density.volume();
+        return device->update_descriptor_set(*set, Span<const rhi::DescriptorWrite>(&volume, 1));
+    }
+
+    /// The fragment's camera basis, sun, step budget, styles and projection.
+    void write_push(const CloudActorSettings& settings, const sky::CloudCoverRecipe& recipe,
+                    const sky::CloudRenderProfile& preset,
+                    const rendering::assembly::FrameAssembly& assembly,
+                    const first_light::Camera& camera, Vec3 eye, f32 fov, Vec3 to_sun) noexcept {
+        const Vec3 forward = normalized_or(camera.forward, Vec3{0.0F, 0.0F, -1.0F});
+        const Vec3 right = normalized_or(cross(forward, camera.up), Vec3{1.0F, 0.0F, 0.0F});
+        const Vec3 up = normalized_or(cross(right, forward), Vec3{0.0F, 1.0F, 0.0F});
+        to_sun = normalized_or(to_sun, Vec3{0.28F, 0.82F, 0.50F});
+        const f32 diffuse =
+            recipe.diffuse_sky * std::clamp((settings.coverage - 0.55F) / 0.35F, 0.0F, 1.0F);
+        const f32 tangent = std::tan(fov * 0.5F);
+        const f32 aspect =
+            static_cast<f32>(assembly.render_width()) / static_cast<f32>(assembly.render_height());
+        push = Push{{forward.x, forward.y, forward.z, static_cast<f32>(preset.max_view_steps)},
+                    {right.x, right.y, right.z, static_cast<f32>(settings.self_shadow)},
+                    {up.x, up.y, up.z, diffuse},
+                    {to_sun.x, to_sun.y, to_sun.z, 0.0F},
+                    {eye.x, eye.z, tangent * aspect, tangent}};
+    }
+
     Status prepare(const CloudActorSettings& settings, rendering::RenderGraph& graph,
                    const rendering::assembly::FrameAssembly& assembly,
                    const first_light::Camera& camera, f32 time, f32 fov, Vec3 to_sun) noexcept {
@@ -786,41 +866,15 @@ struct AuthoredFrame::CloudPreview {
         }
         const auto recipe = sky::cloud_cover_recipe(settings.cover);
         const bool empty = settings.coverage <= 0.0F || recipe.layers.count == 0;
-        if (!empty && (last_seed != settings.seed || last_cover != settings.cover ||
-                       last_coverage != settings.coverage)) {
-            if (!map.configured()) {
-                if (Status status = map.configure(40, 1000.0F); !status) {
-                    return status;
-                }
-            }
-            if (Status status = map.generate(settings.seed, settings.coverage, recipe.storminess);
-                !status) {
+        if (!empty) {
+            if (Status status = refresh_map(settings, recipe); !status) {
                 return status;
             }
-            last_seed = settings.seed;
-            last_cover = settings.cover;
-            last_coverage = settings.coverage;
         }
         auto& profile = profiles[static_cast<usize>(settings.quality)];
         const auto preset = sky::cloud_render_profile(settings.quality);
-        if (profile.density.volume().is_null()) {
-            if (Status status = profile.density.create(*device, preset.volume); !status) {
-                return status;
-            }
-            auto set = device->allocate_descriptor_set(set_layout, false);
-            if (!set) {
-                return make_unexpected(set.error());
-            }
-            profile.draw_set = *set;
-            rhi::DescriptorWrite volume;
-            volume.binding = 0;
-            volume.kind = rhi::DescriptorKind::StorageBuffer;
-            volume.buffer = profile.density.volume();
-            if (Status status = device->update_descriptor_set(
-                    *set, Span<const rhi::DescriptorWrite>(&volume, 1));
-                !status) {
-                return status;
-            }
+        if (Status status = ensure_profile(profile, preset); !status) {
+            return status;
         }
         sky::CloudField field;
         field.map = &map;
@@ -843,20 +897,7 @@ struct AuthoredFrame::CloudPreview {
         framebuffer = &assembly;
         binding = profile.draw_set;
         read = {volume_resource, rhi::Access::FragmentStorageRead};
-        const Vec3 forward = normalized_or(camera.forward, Vec3{0.0F, 0.0F, -1.0F});
-        const Vec3 right = normalized_or(cross(forward, camera.up), Vec3{1.0F, 0.0F, 0.0F});
-        const Vec3 up = normalized_or(cross(right, forward), Vec3{0.0F, 1.0F, 0.0F});
-        to_sun = normalized_or(to_sun, Vec3{0.28F, 0.82F, 0.50F});
-        const f32 diffuse =
-            recipe.diffuse_sky * std::clamp((settings.coverage - 0.55F) / 0.35F, 0.0F, 1.0F);
-        const f32 tangent = std::tan(fov * 0.5F);
-        const f32 aspect =
-            static_cast<f32>(assembly.render_width()) / static_cast<f32>(assembly.render_height());
-        push = Push{{forward.x, forward.y, forward.z, static_cast<f32>(preset.max_view_steps)},
-                    {right.x, right.y, right.z, static_cast<f32>(settings.self_shadow)},
-                    {up.x, up.y, up.z, diffuse},
-                    {to_sun.x, to_sun.y, to_sun.z, 0.0F},
-                    {frame.eye.x, frame.eye.z, tangent * aspect, tangent}};
+        write_push(settings, recipe, preset, assembly, camera, frame.eye, fov, to_sun);
         return ok();
     }
 

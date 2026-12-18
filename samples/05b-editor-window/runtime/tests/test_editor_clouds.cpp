@@ -128,6 +128,17 @@ double row_coherent_fraction(const std::vector<u32>& pixels, u32 width, u32 heig
     return total <= 0.0 ? 0.0 : std::sqrt(coherent / total);
 }
 
+u32 distinct_green_levels(const std::vector<u32>& pixels) {
+    std::vector<bool> seen(256, false);
+    u32 levels = 0;
+    for (const u32 texel : pixels) {
+        const u32 green = (texel >> 8U) & 0xFFU;
+        levels += seen[green] ? 0U : 1U;
+        seen[green] = true;
+    }
+    return levels;
+}
+
 void count_errors(rhi::ValidationSeverity severity, const char* message, void* user) noexcept {
     if (severity == rhi::ValidationSeverity::Error) {
         ++*static_cast<u32*>(user);
@@ -282,14 +293,8 @@ CY_TEST_CASE("distant cumulus in the editor viewport carries no row-coherent ste
         const auto pixels = frame.pixels();
         CY_REQUIRE(pixels.size() == static_cast<usize>(width) * height);
         const std::vector<u32> image(pixels.begin(), pixels.end());
-        // The scene must contain cloud, or a blank sky would pass: count distinct luma levels.
-        std::vector<bool> seen(256, false);
-        u32 levels = 0;
-        for (const u32 texel : image) {
-            const u32 green = (texel >> 8U) & 0xFFU;
-            levels += seen[green] ? 0U : 1U;
-            seen[green] = true;
-        }
+        // The scene must contain cloud, or a blank sky would pass.
+        const u32 levels = distinct_green_levels(image);
         CY_CHECK(levels > 48U);
         // Measured on Vulkan (RTX 5060): 0.72 with one offset shared by every pixel, 0.46 with
         // per-pixel offsets.
