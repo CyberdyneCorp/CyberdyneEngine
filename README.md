@@ -89,7 +89,7 @@ refraction and reflection pictures, absorption and scattering, foam and caustics
 ![The shore fixture on Vulkan: swash foam broken into round holes along a smoothed shoreline, wet sand and the refracted bed](docs/design/images/ocean-shore-vulkan.png)
 
 *The detailed shore at 1920x1080 on an RTX 5060 (Vulkan), frame 80 of the shore take. The water
-pass costs about 1.35 ms of device time, 0.73 ms of it the two water pictures. It does not yet
+pass costs about 1.4 ms of device time, 0.73 ms of it the two water pictures. It does not yet
 reach the look of Unreal Engine 5's Water plugin: the open sea reads calm and reflections are
 blurred.*
 
