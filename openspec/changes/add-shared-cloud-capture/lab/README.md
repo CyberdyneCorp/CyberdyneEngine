@@ -76,7 +76,14 @@ the isolated final CPU filter took 7.709–8.125 µs median and 9.333–9.958 µ
 across three warm-buffer runs of 1,000 calls after 100 warmups on 6,384 vertices
 (arm64 Development -O2). This excludes copies, table generation, rendering and uploads.
 
-## Distant cloud bands remain unresolved
+## Distant cloud bands (resolved by per-pixel offsets)
+
+The stripes this section measured came from samples that every ray placed at the same point
+within its step. The marcher now takes a per-pixel offset (`cyCloudRayOffset`, interleaved
+gradient noise). On Vulkan (RTX 5060) the row-coherent fraction of the finest vertical detail in
+the 1080p showcase frame 24 fell from 0.86 to 0.48, and `smoke.editor_volumetric_clouds` holds a
+broken-cumulus viewport below 0.6 (0.72 before, 0.46 after). The record below is the original
+analysis.
 
 The CPU probe used the #183 shader at 29c71bc2. Use the same four-region 1080p
 showcase at day fraction 0.32 plus simulated time, frame 24, eye (128, 234.142, 133)

@@ -18,7 +18,10 @@ producer, sample executable, asset, or tone mapper is required by the device pas
    light, unit vector toward the sun, and your directional and ambient radiance. The engine helper
    returns scene-linear RGB; the game owns exposure, tone mapping, depth and reflection policy.
    A high-quality view may use `cyMarchCloudBrickWithBudget` with up to 112 steps, four shadow
-   taps and a stable horizontal camera origin for world-space fringe detail.
+   taps and a stable horizontal camera origin for world-space fringe detail. Give it
+   `cyCloudRayOffset(pixel)` from the fragment's pixel coordinates: each pixel then places its
+   samples at a different point within the step, so distant clouds show fine dither instead of
+   wood-grain bands. The offset is fixed per pixel and never depends on the frame number.
 
 Both marchers reduce diffuse fill near the bottom of the density volume, with the
 strongest reduction under optically thick clouds. Looking toward the sun increases
@@ -48,6 +51,9 @@ The device must outlive every pass; release the pass after GPU work is idle. Thi
 renderer integration, not an automatic change to existing scenes.
 
 `render.cloud_density_pass` uses an independently authored map and camera without the world
-sample. The world demo exercises the full fragment path and water reflections. Temporal cloud
+sample, including a weather map whose edge is not a power of two seen from negative coordinates.
+The world demo exercises the full fragment path and water reflections. The
+[volumetric clouds guide](../../../docs/guides/volumetric-clouds.md) has the measured cost of each
+tier on Vulkan and the remaining gaps. Temporal cloud
 reprojection, authored scene tooling and native runtime verification beyond the tested backends
 are separate milestones.

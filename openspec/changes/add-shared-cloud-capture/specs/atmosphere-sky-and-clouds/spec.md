@@ -35,6 +35,15 @@ of any sample descriptor layout or output tone mapping.
 - **THEN** the GPU output SHALL agree with the sampled CPU field
 - **AND** clearing the field SHALL publish an empty volume for the next frame
 
+#### Scenario: The weather map wraps the same way on every backend
+- **WHEN** the map's edge is not a power of two and the lattice reaches negative cell indices
+- **THEN** the GPU density SHALL still agree with the sampled CPU field
+
+#### Scenario: Distant clouds show no step banding
+- **WHEN** a view marches more than the interactive step budget
+- **THEN** each pixel SHALL place its samples with its own fixed offset within the step, independent of the frame number
+- **AND** a still camera SHALL render the same image on every frame
+
 
 ### Requirement: Scene-authored clouds in the editor
 A designer SHALL be able to create or select a single global CloudVolume from the editor,
