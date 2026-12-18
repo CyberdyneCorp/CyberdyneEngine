@@ -274,7 +274,10 @@ Status LockstepSession::execute(const gameplay::Command& command) noexcept {
     return ok();
 }
 
-Status LockstepSession::advance(jobs::JobSystem* jobs) noexcept {
+Status LockstepSession::commit() noexcept {
+    if (committed_) {
+        return ok();
+    }
     if (Status begun = start(); !begun) {
         return begun;
     }
@@ -284,6 +287,15 @@ Status LockstepSession::advance(jobs::JobSystem* jobs) noexcept {
     context.commands = &commands_;
     context.at = determinism::SimulationPoint{determinism::Epoch{0}, tick_};
     commands_.commit(context, tick_);
+    committed_ = true;
+    return ok();
+}
+
+Status LockstepSession::advance(jobs::JobSystem* jobs) noexcept {
+    if (Status committed = commit(); !committed) {
+        return committed;
+    }
+    committed_ = false;
     events_.clear();
     for (u32 index = 0; index < commands_.committed_count(); ++index) {
         if (Status executed = execute(commands_.committed(index)); !executed) {

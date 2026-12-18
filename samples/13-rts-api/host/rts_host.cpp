@@ -316,6 +316,9 @@ cy::Status RtsHost::start_lockstep() noexcept {
     }
     lockstep_adapter_ =
         std::make_unique<cy::game_backend::LockstepAdapter>(*company_, company_follower_.get());
+    // The follower checks the issuer as another machine would, so it runs as one: beside the
+    // issuer, on the worker the rig was loaded on, rather than after it on this thread.
+    lockstep_adapter_->run_follower_on(&worker_rig_.workers());
     return cy::ok();
 }
 
