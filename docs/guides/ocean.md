@@ -73,6 +73,8 @@ pixels (`foamLace`). It is evaluated only where foam can be: a breaking crest or
 The laced amount is a coverage and saturates (`lacedFoam`, shared with the CPU test): unclamped,
 the denser filaments pushed a full sheet's blend past the foam colour into negative radiance,
 which showed as black and coloured rims around the holes when the swash film was off.
+
+![Shore frame 80 on Vulkan without the swash film, before and after the coverage saturates](../design/images/ocean-foam-rim-vulkan-ab.png)
 Spray droplets are capped at 0.004 rad seen from the eye and lit from above.
 
 ![Shore at frame 80 on Vulkan, before left and after right](../design/images/ocean-shore-vulkan-ab.png)
