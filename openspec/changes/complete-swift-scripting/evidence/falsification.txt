@@ -99,3 +99,14 @@
         match' (a tampered vcruntime map refuses the whole install and leaves both maps unchanged)
    mutation: swift_windows_sdk.py writing each map as it is fetched (write inside the first loop)
    RED: a refused install still overwrote one of the SDK's maps
+
+# Found by CI run 50392159306's successor on PR #212, once C3 let the Windows package compile.
+
+== C4: CyberdyneKit assumed CyInitLevel's raw type is UInt32; under MSVC a C enum's underlying type
+   is int, so Module.swift:142 and :149 did not compile on Windows ("cannot convert value of type
+   'Int32' to expected argument type 'UInt32'")
+   fix: Module.swift converts the level with UInt32(exactly:), which accepts either signedness
+   regression test: integration.swift_package on the Windows `test` leg, the case this change
+   registers there. Clang picks the enum's underlying type by target triple, so no Linux flag
+   reproduces it (`-Xcc -fms-compatibility` builds the old code cleanly).
+   RED on the old code: run for 59e0ab67, `test windows-x86_64`, integration.swift_package
