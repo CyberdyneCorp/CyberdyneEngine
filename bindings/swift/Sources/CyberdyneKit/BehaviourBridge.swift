@@ -470,7 +470,8 @@ private func restore(
 }
 
 extension CyResult {
-    /// `CyBehaviourVTable.deserialize` returns `int32_t`, and `CyResult`'s raw type is unsigned.
+    /// `CyBehaviourVTable.deserialize` returns `int32_t`, and `CyResult`'s raw type is the C enum's
+    /// underlying type: `UInt32` on Linux and macOS, `Int32` under MSVC. Every value is non-negative.
     /// Named rather than open-coded at three call sites so the conversion is stated once.
     var rawValue32: Int32 { Int32(bitPattern: UInt32(rawValue)) }
 }
