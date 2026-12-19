@@ -1,0 +1,35 @@
+cyworld 1
+type 1 runtime "Transform"
+  field 1 quat "rotation" ""
+  field 2 vec3 "translation" ""
+  field 3 vec3 "scale" ""
+type 2 runtime "MeshRenderer"
+  field 4 text "mesh" ""
+  field 5 vec3 "tint" ""
+type 3 runtime "Ocean"
+  field 6 bool "enabled" ""
+  field 7 float "clarity" ""
+  field 8 float "scattering_scale" ""
+  field 9 float "sea_level_metres" ""
+node 0 - "test" "Seabed"
+  component 1
+    field 1 0 0 0 1
+    field 2 0 -2 0
+    field 3 1 1 1
+  component 2
+    field 4 "content/beauty/meshes/ground.cyprim"
+    field 5 1 0.8 0.45
+node 1 - "test" "Pier"
+  component 1
+    field 1 0 0 0 1
+    field 2 0 -2 0
+    field 3 1.5 1.2 1.5
+  component 2
+    field 4 "content/beauty/meshes/pillar.cyprim"
+    field 5 1 0.55 0.22
+node 2 - "test" "Ocean"
+  component 3
+    field 6 true
+    field 7 1
+    field 8 1
+    field 9 0

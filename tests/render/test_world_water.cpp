@@ -1018,6 +1018,59 @@ struct Scene {
 
 }  // namespace
 
+CY_TEST_CASE("world water: sky probe stays opt-in and is packed in scene radiance") {
+    sample::WaterView view;
+    view.sky_horizon = {0.22F, 0.35F, 0.54F};
+    view.sky_zenith = {0.11F, 0.23F, 0.60F};
+    view.sky_ground = {-0.2F, 0.07F, 0.08F};
+    const auto optics = water::clear_sea_optics();
+    sample::WaterLook look;
+    view.has_sky_probe = true;
+    const auto compatibility = sample::build_water_params(optics, look, view, {});
+    CY_REQUIRE(compatibility.has_value());
+    CY_CHECK_EQ(compatibility->sky_horizon[3], 0.0F);
+    look.detail = 0.8F;
+    const auto enabled = sample::build_water_params(optics, look, view, {});
+    CY_REQUIRE(enabled.has_value());
+    CY_CHECK_EQ(enabled->sky_horizon[3], 1.0F);
+    CY_CHECK_EQ(enabled->sky_horizon[1], view.sky_horizon.y);
+    CY_CHECK_EQ(enabled->sky_zenith[2], view.sky_zenith.z);
+    CY_CHECK_EQ(enabled->sky_ground[0], 0.0F);
+    view.has_sky_probe = false;
+    const auto disabled = sample::build_water_params(optics, look, view, {});
+    CY_REQUIRE(disabled.has_value());
+    CY_CHECK_EQ(disabled->sky_horizon[3], 0.0F);
+}
+
+CY_TEST_CASE("world water: visual ripple phase follows world position across a rebase") {
+    sample::WaterView view;
+    view.centre = {2'500'000.0, 0.0, -1'800'000.0};
+    view.water_time = 120.0;
+    const water::WaterOptics optics = water::clear_sea_optics();
+    sample::WaterLook look;
+    look.detail = 0.0F;
+    const auto legacy = sample::build_water_params(optics, look, view, {});
+    CY_REQUIRE(legacy.has_value());
+    CY_CHECK_EQ(legacy->caustic[2], 0.0F);
+    look.detail = 0.65F;
+    const auto first = sample::build_water_params(optics, look, view, {});
+    CY_REQUIRE(first.has_value());
+    view.centre.x += 32.0;
+    view.centre.z -= 48.0;
+    const auto rebased = sample::build_water_params(optics, look, view, {});
+    CY_REQUIRE(rebased.has_value());
+    for (u32 i = 0; i < sample::kVisualRippleTrains; ++i) {
+        const auto& a = first->ripples[i];
+        const auto& b = rebased->ripples[i];
+        CY_CHECK_GT(a[3], 0.0F);
+        CY_CHECK_EQ(legacy->ripples[i][3], 0.0F);
+        // Evaluate the same world point: its local offset goes from (0, 0) to (-32, +48).
+        const f32 before = std::cos(a[2]);
+        const f32 after = std::cos((-32.0F * b[0]) + (48.0F * b[1]) + b[2]);
+        CY_CHECK_LT(std::abs(before - after), 1.0e-4F);
+    }
+}
+
 CY_TEST_CASE("world water: off, the frame is the frame before water shading") {
     Scene scene;
     if (!scene.have_vulkan()) {
@@ -1205,6 +1258,46 @@ CY_TEST_CASE("world water: deeper water is darker, by the absorption law") {
     CY_CHECK_GE(populated, 6U);
     CY_CHECK_EQ(darker, populated - 1);
     CY_CHECK_EQ(bluer, populated - 1);
+    CY_CHECK_EQ(scene.fixture.validation_errors(), 0U);
+}
+
+CY_TEST_CASE("world water: shallow refraction detail is confined to submerged pixels") {
+    Scene scene;
+    if (!scene.have_vulkan()) {
+        scene.fixture.report_skip();
+        return;
+    }
+    CY_REQUIRE(scene.classes != nullptr);
+    WaterScene scene_pass(scene.fixture);
+    CY_REQUIRE(scene_pass.prepare());
+    Shot base;
+    base.look.detail = 0.8F;
+    base.look.shallow_optics = false;
+    Shot filtered = base;
+    filtered.look.shallow_optics = true;
+    Picture before(scene.fixture.allocator());
+    Picture after(scene.fixture.allocator());
+    CY_REQUIRE(scene_pass.shoot(base, before));
+    CY_REQUIRE(scene_pass.shoot(filtered, after));
+    u32 shallow_changes = 0;
+    u32 dry_pixels = 0;
+    u32 dry_changes = 0;
+    for (u32 texel = 0; texel < kTexels; ++texel) {
+        if (!scene.classes->interior[texel]) {
+            continue;
+        }
+        const Ray& ray = scene.classes->rays[texel];
+        const bool changed = !same_texel(before, after, texel);
+        if (ray.seen != Seen::Water) {
+            ++dry_pixels;
+            dry_changes += changed ? 1U : 0U;
+        } else if (ray.has_bed && ray.bed.y > kLevel - 6.0F) {
+            shallow_changes += changed ? 1U : 0U;
+        }
+    }
+    CY_CHECK_GT(dry_pixels, 0U);
+    CY_CHECK_EQ(dry_changes, 0U);
+    CY_CHECK_GT(shallow_changes, 0U);
     CY_CHECK_EQ(scene.fixture.validation_errors(), 0U);
 }
 

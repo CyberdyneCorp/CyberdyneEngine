@@ -64,9 +64,10 @@ cy_add_module(
         main.cpp
         world.cpp
         stage.cpp
-        water_surface.cpp
+        shore_surf.cpp
         "${CMAKE_SOURCE_DIR}/tests/render/golden.cpp"
     PRIVATE_DEPENDENCIES
+        cy::sample-water-surface
         cy::environment
         cy::foliage
         cy::host-load
@@ -83,6 +84,7 @@ cy_add_module(
         cy::rhi-null
         cy::terrain
         cy::water
+        cy::scene-serialization
         cy::weather
         cy::world)
 
@@ -133,6 +135,14 @@ if(NOT CY_BUILD_TESTS)
     return()
 endif()
 find_package(Python3 3.9 QUIET COMPONENTS Interpreter)
+if(Python3_Interpreter_FOUND AND (CY_RENDERER_METAL OR CY_RENDERER_VULKAN))
+    add_test(NAME smoke.world_water_dive
+             COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/water_dive_test.py"
+                     --sample "$<TARGET_FILE:cy_sample_world>"
+             WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
+    set_tests_properties(smoke.world_water_dive PROPERTIES LABELS "smoke" TIMEOUT 110
+                         SKIP_RETURN_CODE 3)
+endif()
 if(NOT Python3_Interpreter_FOUND OR NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
     message(STATUS "samples/10-world: smoke.world_quiet_host_* need python3 and Linux's /proc, so "
                    "they are not declared.")
@@ -164,3 +174,21 @@ add_test(NAME smoke.world_budget_csv
          WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
 set_tests_properties(smoke.world_budget_csv PROPERTIES
                      LABELS "smoke" TIMEOUT "${CY_WORLD_QUIET_TIMEOUT}")
+
+# The coastal helpers water.slang shares with the processor (`coastal_swash.h`, `wet_sand.h`,
+# `shaders/swash_coverage.h`) and the shore's waves on the water mesh (`shore_surf.h`): shoaling,
+# breaking, the bore and the swash, its foam and film, the wet-sand history and the shore smoothing
+# that keeps the foam's edge and the crests from turning at every terrain triangle. No device.
+get_directory_property(world_unit_budget DIRECTORY "${CMAKE_SOURCE_DIR}/tests"
+                       DEFINITION CY_TEST_BUDGET_unit)
+get_directory_property(world_unit_timeout DIRECTORY "${CMAKE_SOURCE_DIR}/tests"
+                       DEFINITION CY_TEST_TIMEOUT_unit)
+set(CY_TEST_BUDGET_unit "${world_unit_budget}")
+set(CY_TEST_TIMEOUT_unit "${world_unit_timeout}")
+cy_add_test(
+    NAME world_coastal_swash
+    KIND unit
+    SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_coastal_swash.cpp"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_shore_surf.cpp"
+            "${CMAKE_CURRENT_SOURCE_DIR}/shore_surf.cpp"
+    DEPENDENCIES cy::water)

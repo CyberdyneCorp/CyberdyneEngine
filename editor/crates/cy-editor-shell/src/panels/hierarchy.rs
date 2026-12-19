@@ -265,6 +265,13 @@ fn show_create_menu(panels: &mut Panels<'_>, ui: &mut egui::Ui) {
                 ui.close();
             }
         }
+        if ui.button("Ocean").clicked() {
+            panels.intents.push(Intent::Invoke(
+                "scene.create-ocean".into(),
+                Arguments::new(),
+            ));
+            ui.close();
+        }
         if ui.button("Camera").clicked() {
             let camera = &panels.editor.viewports.focused().state.camera;
             panels.intents.push(Intent::Invoke(

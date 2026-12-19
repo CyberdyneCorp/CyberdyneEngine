@@ -11,6 +11,51 @@ the command line.
 
 ![the world](../../docs/design/images/m10-world.png)
 
+## Authored ocean
+
+See the [integration map](../../docs/design/ocean-integration.md) for the native editor workflow, historical captures and opt-in profiling experiments.
+
+Pass `--ocean-world samples/10-world/ocean.cyworld` to load just the Ocean actor from a scene
+authored in CyberEditor (the terrain and other sample actors are still generated). An absent
+or disabled actor preserves the procedural sea. `--water-detail` turns on visual ripples
+with a denser near-water ring, textured foam, and bounded crest lighting without changing the
+wave model used by physics. In an authored scene use its `visual_ripples` field. Use
+`--water-camera` to test the sea near eye level; it is a capture camera, not a gameplay setting.
+
+For detailed water, planar reflection offsets follow camera yaw. Each component softens
+after traversing half the remaining distance to its screen edge. The sky probe still
+uses the original ray for confidence. The filter keeps its nine central and eight
+outer reads. Run `python3 samples/10-world/water_reflection_test.py` with Clang to
+check the embedded Metal limiter without a GPU. For a moving shoreline comparison,
+use `--water-detail --water-shore-fixture --seconds 2 --fps 30 --width 1920 --height 1080
+--seed 20260913 --frames DIR` and inspect frames 7–9 as the sun rises.
+With water shading and positive detail, the near grid follows the rendered eye while
+wave phases remain in world space. Waves fade as the grid loses resolution. A flat
+128-vertex perimeter joins the last displaced ring at 1,536 m and extends beyond the
+24 km camera plane. This uses 7,751 vertices in the existing water draw. The dome and
+stars draw at reverse-Z depth zero in both views. The mirrored water-plane clip still
+applies to terrain and foliage. Default water and `--no-water-shading` retain the
+previous mesh and projection.
+
+### Checking the ocean horizon on a device
+
+From the repository root, run a two-second orbit at 30 fps. Use the default seed,
+1280 × 720 and frame 15 for the image check. The check uses Pillow and measures
+the distant water and reflected horizon to the left of the island. Keep the two
+camera takes in separate directories.
+
+```sh
+mkdir -p build/horizon-frames
+build/dev/samples/10-world/cy_sample_world --ocean-world samples/10-world/ocean.cyworld \
+    --seconds 2 --fps 30 --width 1280 --height 720 --frames build/horizon-frames \
+    --still-frame 15 --still build/horizon.png
+python3 samples/10-world/horizon_capture_test.py build/horizon.png
+```
+
+Inspect frames 14–16 around the 96 m grid crossing. For the low orbit, repeat
+the capture with `--water-camera` and inspect frames 15–17. The image check is
+calibrated for the elevated camera only.
+
 ## What this program claims
 
 M10 landed `src/environment/`, `src/pcg/`, `src/terrain/`, `src/water/`, `src/foliage/`,
@@ -420,11 +465,12 @@ device and holds the absorption law, the reflected sky, the foam band and the ca
 **What is not built.** The shader is this sample's, as world.slang is: `material-compiler` has no
 water node, so this is not the "water surface closure in the material system" `water` asks for. The
 reflection is a planar mirror of the one sea-level body, not the illumination hierarchy the
-requirement names (screen tracing escalating to world tracing, cached radiance far away). There is
-no underwater pass, and only the surface-derived caustic tier exists. The shoreline foam is an
-instantaneous function of the column's depth; `water::FoamField`, the persistent advected field, is
-still not drawn. `water_msl.h` is generated from the same source and compiled, not run, on this
-host.
+requirement names (screen tracing escalating to world tracing, cached radiance far away), with a
+directional sky probe where the mirrored read leaves the picture. The underwater view is the opt-in
+dive fixture below, not a general pass, and only the surface-derived caustic tier exists. With
+`--water-detail`, `water::FoamField`'s persistent advected history is drawn as trail foam; the
+default path's shoreline foam is still an instantaneous function of the column's depth. The water
+shader runs on Vulkan and Metal.
 
 ## Reading order
 
@@ -488,3 +534,227 @@ What IS gated automatically is everything underneath it: `unit.environment`,
 `integration.water_*`, `unit.foliage`, `integration.foliage_*`, `unit.weather`,
 `integration.weather_*`, `unit.pcg`, `integration.pcg_*` and `unit.sky` each test one of the parts
 this artefact composes.
+
+### Shore surf
+
+With detailed shaded water (`--water-detail`, or an authored Ocean) the water mesh carries
+the surf wherever the terrain under it is resolved: `shore_surf.h` lays
+`cy::water::surf` over the spectral sea. The wave is the sea's root-mean-square height at the
+swell's period when the swell leads, otherwise at the wind sea's peak period. From three
+breaking depths inward it shoals (Green's law), turns its crests to the depth contours (a
+travel-time phase integrated over the smoothed bed), steepens and leans, breaks where its
+height reaches 0.78 of the depth (spilling, plunging or surging by the Iribarren number of the
+beach slope), runs on as a whitewater bore and runs up the sand as a thin swash lens that
+drains back. Sets of seven waves swell and fall, and heights vary along the shore. The bed is
+read on the shader's 1.4 m hexagon of taps, so crests do not turn at every terrain triangle,
+and a ring cell too coarse to draw the breaker keeps the spectral sea. The film at the
+waterline fades per pixel by default, so the water's edge follows the smoothed bed rather than
+the mesh. `--no-water-surf` leaves the shore to the spectral sea. Presentation only: buoyancy
+and the water queries do not see it.
+
+`--water-coastal-spray` adds bounded drops above the whitewater, without touching physics or
+the actor water-contact effect. `--water-quality high|medium|low` evaluates every, every
+second or every fourth train of the per-pixel detail spectrum, each kept train carrying the
+slope variance of those it skips.
+
+![The shore fixture at frame 53 on Vulkan, before left and after right](../../docs/design/images/ocean-surf-shore-vulkan-ab.png)
+
+Water cost on the RTX 5060 (Vulkan, 1920 × 1080, 120 held draws, shading on minus off, both
+builds in one session): shore frame 80 went from 2.54 ms to 5.29 / 4.73 / 3.81 ms at high,
+medium and low, and the authored open sea at frame 15 from 1.96 ms to 2.50 / 2.27 / 2.09 ms. The
+surf is laid on the job system, and the stage build's median went from 3.32 ms to 3.10 ms.
+
+The focused regressions are `ctest -R unit.world_coastal_swash` (`tests/check_shore_surf.cpp`
+and `tests/check_coastal_swash.cpp`, no device) and `ctest -R unit.water` (`test_surf.cpp`,
+`test_ocean.cpp`).
+
+### Wet sand on the coastal fixture
+
+Use `--water-wet-sand` with the detailed, shaded shore fixture. The static shelf caches resolved bed samples at 25 cm spacing. Each
+drawn step rasterizes displaced water triangles into the same 48 × 160 grid.
+Positive water columns deposit moisture, with stronger coverage under foam.
+Exposed terrain darkens before lighting and recovers over at most 2.4 seconds
+of presentation time. Repeated stills do not age the grid. This visual history
+lives only for the take. Moving beds and arbitrary coastlines are outside its scope.
+
+The surf restores the fine edge midpoints to the coarse segments in all three
+coordinates after it moves them and before contact history. This closes gaps without
+adding vertices. The main water draw blends over the lit beach in the
+first 20 cm of the straight (unrefracted) column. Near the tip, the film
+thins between foam clusters. Foam reaches full coverage weight at 2 cm
+of effective film depth. Rays looking up through water and pixels
+without a bed stay opaque. This uses the existing depth read and mesh.
+Depth writes remain enabled, so this softens the visible intersection only.
+
+The world sample and native editor share the detailed shore material.
+It varies foam width and density using the local crest height, the original
+depth lookup and the same two noise octaves as the open crests. The preview
+adds back the camera offset before sampling the pattern. A tagged swash
+vertex can feed a breaker into the front. Ordinary solid intersections
+use the depth response alone when the sea is calm. Wet-sand history
+still requires the sample fixture; the film fade does not. No new geometry or
+simulation state is required. The legacy zero-detail shader retains its
+separate noise scale.
+
+### Shore smoothing, foam lace and spray
+
+The bed under the shore is the terrain's triangle mesh, so a contour of constant
+column, which is where the foam's edge and the film's fade sit, turns at every
+triangle edge it crosses. That was the angular look of the shoreline foam. Within
+twice the foam band, the detailed shader now measures the column on the bed
+averaged over the centre and six taps on a 1.4 m hexagon of the refraction
+picture (`smoothedShoreColumn`, constants in `shaders/swash_coverage.h`). A tap is
+averaged only within 1.4 m of the centre's bed height and 5.6 m of it across, so
+walls, a pier's submerged face beside a deeper bed and silhouettes are rejected.
+On a creased bed the steepest turn of a contour over 10 cm drops from 53° to 16°
+(`unit.world_coastal_swash`). Foam on crests and in the shore band is broken into
+round holes at two scales (22 cm and 75 cm) by `foamLace`, which fades each
+scale to its mean before its holes fall under about three pixels. Spray droplets
+are capped at 0.004 rad seen from the eye and lit from above, so one near the
+camera is a fleck, not a dark facet.
+
+![Shore at frame 80 on Vulkan, before left and after right](../../docs/design/images/ocean-shore-vulkan-ab.png)
+
+On the RTX 5060 (Vulkan, 1920 × 1080, frame 80 of the shore take held for 120
+draws), the whole water cost (frame with water shading minus frame without)
+went from about 1.1 ms to about 1.35 ms. The two water pictures take 0.73 ms of
+it, unchanged. Edges still follow the water mesh's 1.5 m cells where the swash
+geometry meets the beach, and the foam has no thickness or self-shadowing.
+
+Set `BEFORE` to the f3983798 sample and `AFTER` to this build, then run
+`capture_wet_sand.py "$BEFORE" "$AFTER" --contour --clip`. Inspect
+`frame_0053.png` and `frame_0080.png`. Omit `--clip` for timing.
+
+The optional `--water-shore-daylight` fixture starts at noon, advances in real
+time, fixes sky normalization at 1780 and moves 5 m at 1.65 m above sea level.
+The default take still traverses a day. The comparison script uses this control
+on both sides, the same committed grade and seed, and 120 frames at 1920 × 1080.
+Build `cy_sample_world` at d44a5d0b (camera only, on c02aff73) and at the tip,
+or pass the tip twice to isolate the flag. Run on Metal on the M3 Pro.
+
+```sh
+python3 samples/10-world/tests/capture_wet_sand.py "$BEFORE" "$AFTER"
+python3 samples/10-world/tests/capture_wet_sand.py "$BEFORE" "$AFTER" --clip
+```
+
+The first run saves frame 53 with its manifest. The second writes PNG sequences
+(compare 53 and 80 across versions) and uses FFmpeg when installed for a
+side-by-side clip. Use the first run for timings. Each run checks the take
+digest and validation count and reports median and nearest-rank p95 for
+complete timestamp columns. The terrain draw affects whole-frame GPU time,
+so the water timer alone cannot measure this change.
+
+Budget when enabled: 61,448 bytes of CPU history including the depth cache,
+30,720 extra bytes in the existing placement buffer and per draw upload,
+four packed coverage lookups inside the footprint per terrain fragment in
+the main and mirrored views. No additional pass, texture or per-frame
+allocation. The refraction bed retains its original colour. Run the focused
+swash test above for contact, held frames, decay and reset.
+
+[Matched Metal captures at frames 53 and 80](../../docs/design/images/ocean-wet-sand-metal-ab.png)
+show residual darkening at 53 and less at 80. Both versions retain angular
+waterline geometry. Each M3 Pro run completed 120 frames with zero RHI
+validation errors and authoritative digest `0x73CA69AA2D710384`. CPU
+`stage_build_ms` median / p95 went from 1.684 / 1.808 ms to 1.843 / 2.362 ms
+in this paired capture. GPU timestamps were unavailable. These measurements
+do not establish a gameplay budget.
+
+The warmup draw occurs after ocean configuration and before the first
+simulation step. The ring indices already exist at that point, so the
+renderer waits for positions before submitting them or sampling wet sand.
+The capture test requires the warmup report and 120 populated draw records.
+### Authored ocean material
+
+A newly created Ocean exposes five additional numeric fields in the Inspector. Older files
+may omit all five and retain the previous appearance. They are visual only.
+
+| Field | Default | Range | Effect |
+| --- | ---: | ---: | --- |
+| `absorption_scale` | 1 | 0–8 | Multiplies the clear sea's RGB absorption coefficients |
+| `scattering_scale` | 1 | 0–8 | Multiplies the clear sea's RGB scattering coefficients |
+| `clarity` | 1 | 0.125–8 | Divides both optical coefficients; larger values let more light through |
+| `roughness_bias` | 0 | −0.4–0.6 | Adds to wind-driven reflection roughness, clamped to 0–1 |
+| `caustic_strength` | 1 | 0–2 | Scales bed caustics; zero disables them |
+
+Load the saved `.cyworld` using `--ocean-world` and use the existing detailed-water mode
+to inspect reflection roughness. The [native viewport](../../openspec/changes/preview-authored-ocean/README.md) previews the authored ocean. The scripted shoreline and dive fixtures below run in the world sample.
+
+### Inspect contact foam
+
+With `--water-detail --water-shore-fixture`, add `--ocean-interactions` to stamp scripted
+boat-stern trails, an expanding wader contact ring, and a short splash impact ring. The
+stamps feed the same world-space history advected and rendered for breaker foam. Omit
+`--ocean-interactions` for the matched baseline; the toggle never changes wave displacement
+or buoyancy. This fixture does not render a hull, a character, or airborne droplets.
+
+Use `--ocean-contact-actors` instead of `--ocean-interactions` for the visible craft and
+walker fixture. Their contact points use the engine water query. A dry-to-wet step
+spawns a fixed six-droplet burst. The actors are scripted proxies, not player-controlled.
+
+### Shoreline dive (experimental)
+
+`--water-dive` requires `--water-shore-fixture` and shaded, rendered output. It affects only
+the presentation camera and shader. The camera goes beneath a physical bed-and-wave fixture;
+each frame logs its height relative to the sampled ocean surface and its finite crossing
+fraction. The world shader integrates the submerged part of an eye ray from the body's
+extinction and in-scattering. The underside uses a screen-space above-water scene copy and
+angle-dependent dielectric refraction/reflection; rays beyond the critical angle reflect
+instead of showing water-tinted sky.
+
+```sh
+mkdir -p /tmp/cy-water-dive
+cy_sample_world --frames /tmp/cy-water-dive --water-shore-fixture --water-dive \
+  --seconds 2 --fps 24 --regions 8 --seed 20260913 --width 1280 --height 720
+```
+
+This sample covers one ocean medium and uses a local plane near the camera for clipping; the
+visible surface still follows the displaced mesh. Screen-space lookup can miss off-screen or
+occluded objects; no underwater light shafts, bubbles or arbitrary-volume support is claimed.
+### Measuring the two water pictures with Instruments (Metal)
+
+Use the Metal System Trace GPU timeline, not the application encoder table's
+CPU encoding duration, `stage_submit_ms`, or the whole command-buffer duration.
+For profiling builds apply [the optional backend patch](../../docs/design/ocean-experiments/metal-encoder-labels.patch) before compiling. It exposes the graph labels `world water refraction`
+and `world water reflection`. Neither includes the final water surface draw.
+
+Name the baseline and candidate revisions in the run notes and build both with
+the same profile. Apply this metadata-only encoder-label change to **both**
+revisions for profiling when either lacks the label; an unlabeled trace is
+not a baseline. Use the same Mac/GPU, OS, input/config/seed, camera, weather,
+resolution and sample flags. Warm up and repeat the pair (alternate the run
+order). Keep the traces and report all pairs, not just the best one.
+
+```sh
+BASELINE=/absolute/path/to/baseline/cy_sample_world
+CANDIDATE=/absolute/path/to/candidate/cy_sample_world
+OUT="$(mktemp -d)"
+record_water() {
+  tag="$1"
+  binary="$2"
+  xcrun xctrace record --template 'Metal System Trace' \
+    --output "$OUT/$tag.trace" --time-limit 60s --no-prompt --launch -- "$binary" \
+    --water-camera --water-detail --seconds 8 --fps 8 --width 1280 --height 720 \
+    --no-frame-files --frames "$OUT/$tag-frames" &&
+  xcrun xctrace export --input "$OUT/$tag.trace" \
+    --xpath "/trace-toc/run[@number='1']/data/table[@schema='metal-gpu-intervals']" \
+    --output "$OUT/$tag.xml"
+}
+record_water baseline "$BASELINE" && record_water candidate "$CANDIDATE" &&
+  python3 samples/10-world/metal_trace_water.py "$OUT/baseline.xml" "$OUT/candidate.xml" \
+    --warmup 5 --min-samples 60 --max-regression-pct 5
+```
+
+The 5% in this example is a gate setting, not a product budget; set a
+threshold suitable for the workload and run-to-run variance before reviewing.
+The parser groups active Vertex and Fragment intervals by process, command
+buffer, encoder and pass name, then measures the union, excluding overlap and
+idle gaps. It discards the earliest encoders of each pass, reports median
+and nearest-rank p95, and rejects incomplete/mismatched pairs; inspect the
+trace to verify expected captured frames before comparing. At 64 requested
+frames plus startup and five discarded, the matched count should be 60.
+The parser cannot verify that the two binaries or configurations match.
+
+This route does not measure the final water shading separately: that draw
+shares the main scene render encoder with non-water work. It also does not
+replace the optional in-app CSV timestamp query columns; leave them blank
+when the backend cannot measure them.

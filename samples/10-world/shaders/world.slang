@@ -28,9 +28,9 @@
 // ================================================================================================
 //
 // The sky is a dome of real triangles at a fixed radius around the eye, drawn first and depth-tested
-// like everything else. That removes the second pipeline state a depth-write-disabled background
-// pass would need, and it costs nothing: the dome's radius is inside the far plane and every piece
-// of terrain is nearer than it. `push.eye.w` switches the fragment stage between lit and emissive,
+// like everything else. In detailed ocean views the host maps emissive depth to zero so distant
+// geometry still wins against the dome and stars, including in the reflected view.
+// `push.eye.w` switches the fragment stage between lit and emissive,
 // which is one branch over a uniform and therefore free.
 //
 // ================================================================================================
@@ -97,11 +97,16 @@
 //          kWorldVertexMsl=world_vertex.metal \
 //          kWorldFragmentMsl=world_fragment.metal
 //   clang-format -i world_spirv.h world_msl.h
+//   Repeat the fragment command for world_dive.slang and embed its single module as
+//   kWorldDiveFragmentSpirv / kWorldDiveFragmentMsl in world_dive_spirv.h / world_dive_msl.h.
 
 import cy.aerial_perspective;
 import cy.cloud_shadow;
 import cy.decal;
 import cy.field;
+#ifdef CY_WORLD_DIVE_SHADER
+import cy.underwater;
+#endif
 
 struct WorldPush
 {
@@ -110,7 +115,7 @@ struct WorldPush
     float4 row1;
     float4 row2;
     float4 row3;
-    // xyz is the direction light TRAVELS; w is unused and keeps the block 16-byte aligned.
+    // xyz is the direction light TRAVELS; w enables wet sand for the terrain run.
     float4 light;
     // xyz is the eye in world-relative space; w selects the fragment path: 0 lit, 1 emissive.
     float4 eye;
@@ -118,7 +123,7 @@ struct WorldPush
     // exposure; a is the specular strength, which is non-zero only for water.
     float4 sun;
     // rgb is the ambient term, which is the sky's own mean radiance divided by the same exposure;
-    // a is unused.
+    // a selects eye-ray extinction (+1), the outward dive clip (-1), or neither (0).
     float4 ambient;
 };
 
@@ -133,7 +138,7 @@ struct WorldCloudShadow
 {
     /// `cy/field.slang`'s image of the `cloud-shadow` field at its regional level.
     StructuredBuffer<uint> field;
-    /// One element. xy: metres from the world-relative origin to the image's origin corner, the f64
+    /// Element zero, followed by optional packed sand coverage. xy: metres from the world-relative origin to the image's origin corner, the f64
     /// subtraction `environment::image_local()` makes done once on the processor. z: 1 when this
     /// frame reads the field, 0 when cloud shadows are off. w: unused.
     StructuredBuffer<float4> placement;
@@ -235,14 +240,61 @@ float3 throughAir(float3 lit, float3 world)
     return cyApplyAerialPerspective(table, lit, world - push.eye.xyz);
 }
 
+// Four adjacent shelf values per float4 after the placement header.
+float sandCell(uint2 cell)
+{
+    uint index = cell.y * 48u + cell.x;
+    return cloudShadow.placement[3u + index / 4u][index % 4u];
+}
+
+float wetSand(float2 world)
+{
+    float2 p = world * 4.0 + float2(24.0, 80.0);
+    float2 margin = min(p, float2(47.0, 159.0) - p);
+    if (any(margin <= 0.0)) return 0.0;
+    uint2 cell = uint2(p);
+    float2 f = frac(p);
+    float low = lerp(sandCell(cell), sandCell(cell + uint2(1, 0)), f.x);
+    float high = lerp(sandCell(cell + uint2(0, 1)), sandCell(cell + uint2(1, 1)), f.x);
+    return lerp(low, high, f.y) * smoothstep(0.0, 6.0, min(margin.x, margin.y));
+}
+
+#ifdef CY_WORLD_DIVE_SHADER
+float3 viewMedium(float3 lit, float3 point, bool emissive)
+{
+    if (push.ambient.w > 0.5)
+    {
+        let medium = cloudShadow.placement[1];
+        let water = cloudShadow.placement[2];
+        let path = cySubmergedLength(push.eye.xyz, point, water.w);
+        if (path > 0.0)
+        {
+            let daylight = push.sun.rgb * saturate(-push.light.y);
+            let source = water.rgb * (push.ambient.rgb + 0.35 * daylight) * medium.w;
+            return cyThroughWater(source, medium.xyz, lit, path);
+        }
+    }
+    return emissive ? lit : throughAir(lit, point);
+}
+#endif
+
 [shader("fragment")]
 float4 worldFragment(VertexOutput input) : SV_Target
 {
+#ifdef CY_WORLD_DIVE_SHADER
+    // In a submerged view the second water lookup contains only the part above the wave plane.
+    if (push.ambient.w < -0.5 && input.world.y < cloudShadow.placement[2].w)
+        discard;
+#endif
     if (push.eye.w > 0.5)
     {
         // The sky dome is already scene-linear output from its device producer. Nothing is lit,
         // because a sky is not a surface.
+#ifdef CY_WORLD_DIVE_SHADER
+        return float4(tonemap(viewMedium(input.color, input.world, true)), 1.0);
+#else
         return float4(tonemap(input.color), 1.0);
+#endif
     }
 
     float3 normal = normalize(input.normal);
@@ -257,6 +309,11 @@ float4 worldFragment(VertexOutput input) : SV_Target
 
     // DECALS, BEFORE THE LIGHT: on land only — see the header comment.
     float3 albedo = input.color;
+    if (push.light.w > 0.5)
+    {
+        float wet = wetSand(input.world.xz);
+        albedo *= lerp(float3(1.0), float3(0.35, 0.30, 0.24), wet);
+    }
     WorldDecalSource decals;
     if (push.sun.a <= 0.0 && cyDecalCount(decals) > 0u)
     {
@@ -293,5 +350,9 @@ float4 worldFragment(VertexOutput input) : SV_Target
         lit += direct * spec;
     }
 
+#ifdef CY_WORLD_DIVE_SHADER
+    return float4(tonemap(viewMedium(lit, input.world, false)), 1.0);
+#else
     return float4(tonemap(throughAir(lit, input.world)), 1.0);
+#endif
 }

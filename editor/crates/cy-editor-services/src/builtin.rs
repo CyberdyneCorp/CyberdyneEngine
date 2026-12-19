@@ -851,6 +851,7 @@ mod tests {
         let ui_layout = 10 + 3;
         // Any component by its schema name: add, remove and set a field, in `crate::components`.
         let components = 3;
+        let ocean = 1; // Global ocean create/select in scene_actors.
         assert_eq!(
             registry.len(),
             earlier
@@ -863,6 +864,7 @@ mod tests {
                 + illumination
                 + ui_layout
                 + components
+                + ocean
         );
         for metadata in registry.all() {
             metadata.validate().unwrap();

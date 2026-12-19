@@ -49,15 +49,18 @@ cy_add_module(
         src/displacement.cpp
         src/foam.cpp
         src/ocean.cpp
+        src/ocean_authoring.cpp
         src/query.cpp
         src/river.cpp
         src/shading.cpp
         src/shoreline.cpp
         src/streaming.cpp
+        src/surf.cpp
         src/system.cpp
     PUBLIC_INCLUDE_DIRS "${CMAKE_CURRENT_SOURCE_DIR}/include"
     PUBLIC_DEPENDENCIES cy::core-base cy::core-determinism cy::core-jobs cy::core-math cy::core-memory
-                        cy::environment cy::world)
+                        cy::environment cy::world
+    PRIVATE_DEPENDENCIES cy::scene-serialization)
 
 # THE OCEAN PATCH IS EXACT IN BITS, so multiply and add stay separate on every target, as they do in
 # cy_pcg. `evaluate_rows` inlines the wave trains that `evaluate_displacement()` evaluates out of

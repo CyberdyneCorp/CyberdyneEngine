@@ -1,0 +1,119 @@
+--- a/samples/10-world/shaders/water.slang
++++ b/samples/10-world/shaders/water.slang
+@@ -423,8 +423,6 @@
+ /// the same arithmetic on the off path — moved one sea pixel by one 8-bit step on 14 of 192 frames
+ /// of the sample's day with aerial perspective off, which is the driver's code generation and not
+ /// the arithmetic; these two copies compare 192 of 192 (`evidence/frame-identity.txt`).
+-#include "swash_coverage.h"
+-
+ float4 shadeWater<let kAir : bool, let kDetail : bool>(VertexOutput input,
+                                                        CyAerialPerspectiveTable table)
+ {
+@@ -631,11 +629,6 @@
+     }
+     let baseFoam = max(shore, open);
+     let foam = max(baseFoam, trailCoverage);
+-    float coverage = 1.0;
+-    if (kDetail && push.light.w > 0.5 && hasBed && toEye.y > 0.0)
+-    {
+-        coverage = swashCoverage(column, saturate(foam));
+-    }
+     float3 foamRadiance = 0.9 * (push.ambient.rgb + direct * lambert);
+     if (kDetail)
+     {
+@@ -649,11 +642,11 @@
+     {
+         return float4(tonemap(seenThroughAir(table, input.world, refracted, reflected, fresnel,
+                                              glitter, foamRadiance, foam)),
+-                      coverage);
++                      1.0);
+     }
+
+     lit = lerp(lit, foamRadiance, foam);
+-    return float4(tonemap(lit), coverage);
++    return float4(tonemap(lit), 1.0);
+ }
+
+ [shader("fragment")]
+--- a/samples/10-world/stage.cpp
++++ b/samples/10-world/stage.cpp
+@@ -984,7 +984,7 @@
+     }
+     device_->pipeline = *created;
+     if (Status made = device_->water.create(device, device_->world_set_layout, kSceneFormat,
+-                                            render_width_, render_height_, wet_sand_);
++                                            render_width_, render_height_);
+         !made) {
+         return made;
+     }
+@@ -2590,7 +2590,6 @@
+     state.runs[2].index_count = water_index_count_;
+     state.runs[2].dynamic = true;
+     state.runs[2].push = push;
+-    state.runs[2].push.light[3] = state.runs[1].push.light[3];
+     // The specular lobe is water's alone. See the shader.
+     state.runs[2].push.sun[3] = 24.0F;
+
+--- a/samples/10-world/water_surface.cpp
++++ b/samples/10-world/water_surface.cpp
+@@ -204,20 +204,18 @@
+ // --- The device half ---------------------------------------------------------------------------
+
+ Status WaterSurface::create(rhi::Device& device, rhi::DescriptorSetLayoutHandle cloud_shadow_layout,
+-                            rhi::Format scene_format, u32 width, u32 height,
+-                            bool wet_sand) noexcept {
++                            rhi::Format scene_format, u32 width, u32 height) noexcept {
+     width_ = width;
+     height_ = height;
+     scene_format_ = scene_format;
+     cloud_shadow_layout_ = cloud_shadow_layout;
+-    if (Status made = create_pipeline(device, scene_format, wet_sand); !made) {
++    if (Status made = create_pipeline(device, scene_format); !made) {
+         return made;
+     }
+     return create_targets(device, scene_format);
+ }
+
+-Status WaterSurface::create_pipeline(rhi::Device& device, rhi::Format scene_format,
+-                                     bool wet_sand) noexcept {
++Status WaterSurface::create_pipeline(rhi::Device& device, rhi::Format scene_format) noexcept {
+     auto vertex = make_module(device, rhi::ShaderStage::Vertex, true);
+     if (!vertex) {
+         return make_unexpected(vertex.error());
+@@ -269,14 +267,6 @@
+                                                 {2, 1, rhi::Format::Rgb32Sfloat, 0}};
+     rhi::ColorAttachmentState color;
+     color.format = scene_format;
+-    if (wet_sand) {
+-        // The main terrain pass already contains the wet albedo. The refraction pass does not.
+-        color.blend_enable = true;
+-        color.source_color = rhi::BlendFactor::SourceAlpha;
+-        color.destination_color = rhi::BlendFactor::OneMinusSourceAlpha;
+-        color.source_alpha = rhi::BlendFactor::Zero;
+-        color.destination_alpha = rhi::BlendFactor::One;
+-    }
+     rhi::GraphicsPipelineDescription pipeline;
+     pipeline.name = "world water";
+     pipeline.layout = layout_;
+--- a/samples/10-world/water_surface.h
++++ b/samples/10-world/water_surface.h
+@@ -156,8 +156,7 @@
+     /// `cloud_shadow_layout` is set 0 — world.slang's own — which the water reads too.
+     [[nodiscard]] Status create(rhi::Device& device,
+                                 rhi::DescriptorSetLayoutHandle cloud_shadow_layout,
+-                                rhi::Format scene_format, u32 width, u32 height,
+-                                bool wet_sand = false) noexcept;
++                                rhi::Format scene_format, u32 width, u32 height) noexcept;
+     void destroy(rhi::Device& device) noexcept;
+
+     [[nodiscard]] Status upload(rhi::Device& device, const WaterParams& params) const noexcept;
+@@ -177,8 +176,7 @@
+     [[nodiscard]] rhi::DescriptorSetHandle set() const noexcept { return set_; }
+
+ private:
+-    [[nodiscard]] Status create_pipeline(rhi::Device& device, rhi::Format scene_format,
+-                                         bool wet_sand) noexcept;
++    [[nodiscard]] Status create_pipeline(rhi::Device& device, rhi::Format scene_format) noexcept;
+     [[nodiscard]] Status create_targets(rhi::Device& device, rhi::Format scene_format) noexcept;
+
+     u32 width_ = 0;

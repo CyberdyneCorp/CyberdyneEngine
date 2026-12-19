@@ -545,6 +545,8 @@ const char* frame_pass_kind_name(FramePassKind kind) noexcept {
             return "fog of war";
         case FramePassKind::ManyLights:
             return "many lights";
+        case FramePassKind::Water:
+            return "water";
         case FramePassKind::UiHdr:
             return "ui hdr";
         case FramePassKind::Count:
@@ -759,6 +761,15 @@ void ForwardFrame::declare_shading(RenderGraph& graph, BuildState& state) noexce
     stage(FramePassKind::Opaque, "opaque", declare_opaque(graph, state));
     if (features.sky) {
         stage(FramePassKind::Sky, "sky", declare_sky(graph, state));
+    }
+    if (state.description->water_stage.declare != nullptr) {
+        if (state.multisampled) {
+            status_ =
+                fail(ErrorCode::Unsupported, "water requires single-sample scene attachments");
+            return;
+        }
+        declare_produced_stage(graph, state, state.description->water_stage, FramePassKind::Water,
+                               "water", state.shading_target);
     }
     // 7.
     if (features.screen_space_reflections) {

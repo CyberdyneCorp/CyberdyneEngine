@@ -238,6 +238,7 @@ enum class FramePassKind : u8 {
     /// `FrameSinks::ui_hdr`); with none the stage does not exist and the frame is the frame it
     /// was. APPENDED, as `FogOfWar` is.
     UiHdr,
+    Water,
     Count,
 };
 
@@ -541,6 +542,8 @@ struct FrameDescription {
     /// created for `color_format` — handed the colour the chain has reached after motion blur as
     /// `target`, which it draws over before bloom. Null: no stage, and no pass. Appended.
     FrameStageDeclaration ui_hdr_stage;
+    /// Optional single-sample water composite. Target and depth are the live attachments.
+    FrameStageDeclaration water_stage;
 };
 
 /// Declares one view's frame into a graph.

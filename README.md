@@ -80,6 +80,31 @@ The map's [battle](#strategy-battle), and playing it in a window, are under Game
 
 ---
 
+## Ocean
+
+One authored Ocean per world: placed and tuned in the editor (wind, fetch, choppiness and a
+swell), read by the game through `cy::water::read_ocean_authoring`, displaced by a multi-scale
+spectral wave model with a per-pixel detail spectrum, and shaded with refraction and reflection
+pictures, absorption and scattering, crest glow, foam and caustics. At the shore the waves
+shoal, break, run on as whitewater bores and run up the beach as a swash sheet that drains back.
+
+![Surf on the shore fixture on Vulkan: a whitewater bore arriving and the swash sheet over the sand](docs/design/images/ocean-shore-vulkan.png)
+
+*The shore fixture at 1920x1080 on an RTX 5060 (Vulkan), frame 53 of the shore take, with the
+[clip](docs/design/videos/ocean-surf-shore.mp4). The water costs 2.1 to 5.3 ms of device time
+depending on the shot and the quality tier (the guide has the table). It does not yet reach
+Unreal Engine 5's Water plugin: no curling lip or mist, and reflections are blurred.*
+
+| | |
+|:---:|:---:|
+| ![The open sea from a low camera, before and after](docs/design/images/ocean-waves-open-low-vulkan-ab.png) | ![The shore, before and after the surf](docs/design/images/ocean-surf-shore-vulkan-ab.png) |
+| **Open sea** — before (half the spectrum's energy, seven ripples) and after | **Shore** — before (a run-up tag) and after (shoaling, bore and swash) |
+
+→ [**Ocean guide**](docs/guides/ocean.md) — authoring, using it in a game, the shore, the editor
+preview, the cost and what is not built yet.
+
+---
+
 ## Game demos
 
 Three small games written in Swift against the C ABI, each drawn by the engine's own frame with

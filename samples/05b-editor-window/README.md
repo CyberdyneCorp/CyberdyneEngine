@@ -24,6 +24,22 @@ those handles into the frame and publishes exactly those handles to the editor, 
 hit-tests what it was sent. Until M7 the viewport showed a magenta test pattern from a fixture in
 the editor's own Cargo workspace.
 
+## Previewing an authored Ocean
+
+Create an Ocean in the Hierarchy or open the [pier scene](runtime/tests/ocean.cyworld).
+The native viewport builds the moving CyberWater surface from the enabled actor.
+Changing clarity, scattering, sea level or wind updates the surface and resets temporal
+history. Disabling or removing the Ocean skips the water stage.
+
+The single-sample viewport snapshots colour and depth after opaque geometry and sky,
+then draws water in HDR before transparency and tone mapping. Planar reflections use
+clipped rigid geometry with ambient-lit base colours and a sky approximation. The editor
+uses authored wind and instantaneous breaking. Game weather, persistent foam, cloud
+shadows and aerial volumes are outside this preview.
+
+See the [matched Metal captures](../../openspec/changes/preview-authored-ocean/evidence/README.md)
+and the `smoke.editor_ocean` device test.
+
 ## Authoring an empty scene with an FBX
 
 Open or create a `.cyworld` in the editor. Drop an FBX from Finder or the file manager into the

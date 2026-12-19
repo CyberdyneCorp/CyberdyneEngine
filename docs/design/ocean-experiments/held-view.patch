@@ -1,0 +1,736 @@
+diff --git a/samples/10-world/README.md b/samples/10-world/README.md
+index 8ad762ba..488e6899 100644
+--- a/samples/10-world/README.md
++++ b/samples/10-world/README.md
+@@ -546,3 +546,40 @@ ### Measuring the two water pictures with Instruments (Metal)
+ shares the main scene render encoder with non-water work. It also does not
+ replace the optional in-app CSV timestamp query columns; leave them blank
+ when the backend cannot measure them.
++
++### Held-view Metal experiment (1080p)
++
++From the repo root on a Mac with Metal and Instruments, run
++`python3 samples/10-world/metal_water_ab.py /absolute/path/to/cy_sample_world`.
++Keep the printed directory with the traces, XML, logs, PNGs and pair reports.
++Use the same idle Mac throughout. The runner uses one binary, the default world
++seed and committed grade, water camera/detail, four frames over one simulated
++day and a hold on zero-based frame 1. It records normal, reuse, split and
++split-with-reuse, then reverses that order. It drops startup, two original
++shots and 17 held redraws, measures 59 more redraws and the still, and checks
++that both subsequent moving shots render reflections again. Each run must report zero RHI validation errors. Reuse and repeats must
++match RGB exactly within each encoder layout. The report flags any RGB
++difference caused by splitting and prints the changed pixel count and peak
++channel delta. The startup shot precedes the first world update, so both star
++and plant lists are empty. Only that shot may omit the after-water encoder.
++Every measured split shot requires all three main encoders.
++
++Resume by appending `--resume /path/to/capture-root`. Repeat the option to
++combine disjoint folders from the same build and fixture. Missing runs go in
++the first root. Existing XML takes priority over re-exporting a trace.
++Omit the binary to replay without launching the sample. Incomplete folders
++and duplicate runs are rejected. Use a fresh directory when changing builds.
++
++* `--reuse-held-reflection` samples the last completed full-size reflection
++  only during the hold and its still. Refraction and its depth stay live.
++  An absent reflection encoder is checked explicitly and has no timing sample.
++  This experiment cannot establish a gain for a moving camera.
++* `--split-water` preserves draw order and reloads stored colour and depth at
++  both boundaries. Only `world water surface` isolates the water draw. Its
++  active time includes attachment work. Compare the split main union against
++  unsplit `opaque` for net encoder overhead, separately for each reuse setting.
++* Read the unsplit reuse delta on the pictures + main union first. Each union
++  merges active Vertex and Fragment intervals within one command buffer before
++  computing median and nearest-rank p95. These scopes exclude other GPU work,
++  CPU time and idle gaps. They cannot measure frame duration or GPU total.
++  This revision has no underwater pass. Underwater timing is unavailable.
+diff --git a/samples/10-world/main.cpp b/samples/10-world/main.cpp
+index 12e2690f..fb4af541 100644
+--- a/samples/10-world/main.cpp
++++ b/samples/10-world/main.cpp
+@@ -69,6 +69,8 @@ using namespace cy::host_load;
+ struct Options {
+     std::string frames;
+     std::string ocean_world;
++    bool split_water = false;
++    bool reuse_reflection = false;
+     bool water_detail = false;
+     bool water_camera = false;
+     bool no_water_trails = false;
+@@ -280,6 +282,8 @@ class Cursor {
+             cursor.flag("--headless", out.headless) ||
+             cursor.flag("--no-cloud-shadows", out.no_cloud_shadows) ||
+             cursor.flag("--no-water-shading", out.no_water_shading) ||
++            cursor.flag("--split-water", out.split_water) ||
++            cursor.flag("--reuse-held-reflection", out.reuse_reflection) ||
+             cursor.flag("--water-detail", out.water_detail) ||
+             cursor.flag("--water-camera", out.water_camera) ||
+             cursor.flag("--no-water-trails", out.no_water_trails) ||
+@@ -570,12 +574,15 @@ void print_hour(u64 frame, const WorldState& state) {
+     if (frame != still_frame || options.still.empty()) {
+         return ok();
+     }
++    // The preceding shot completed with this exact world, camera and target.
++    stage.set_reuse_reflection(options.reuse_reflection && options.hold > 0);
+     if (Status held = hold_still(stage, world, eye, target, options.hold); !held) {
+         return held;
+     }
+     if (Status shot = stage.shoot(world, eye, target, options.still.c_str(), out); !shot) {
+         return shot;
+     }
++    stage.set_reuse_reflection(false);
+     // THE STILL IS PUBLISHED WITH THE FRAME'S OWN STAGE LIST BESIDE IT. M11.c task 3.2, and
+     // `rendering-post-processing`'s new requirement in as many words: "a published capture SHALL be
+     // accompanied by that stage list, and where a caption states that a stage ran, the statement
+@@ -833,6 +840,7 @@ struct Band {
+     if (!stage.available()) {
+         return ok();
+     }
++    stage.set_split_water(options.split_water);
+     stage.set_water_shading(!options.no_water_shading);
+     stage.set_shallow_water(!options.no_shallow_optics);
+     const auto& authored_ocean = world.options().authored_ocean;
+diff --git a/samples/10-world/metal_trace_water.py b/samples/10-world/metal_trace_water.py
+index ac1ca715..ac80d019 100644
+--- a/samples/10-world/metal_trace_water.py
++++ b/samples/10-world/metal_trace_water.py
+@@ -11,10 +11,11 @@
+
+
+ NAMES = ("world water refraction", "world water reflection")
+-LABEL = re.compile(r":(world water (?:refraction|reflection))(?:\s|$)")
++SPLIT = ("world water before", "world water surface", "world water after")
++LABEL = re.compile(r":(opaque|world water (?:refraction|reflection|before|surface|after))(?:\s|$)")
+
+
+-def summarize(path, warmup, min_samples):
++def read_passes(path):
+     root = ET.parse(path).getroot()
+     objects = {element.get("id"): element for element in root.iter() if element.get("id")}
+
+@@ -46,24 +47,76 @@ def value(row, mnemonic, formatted=False):
+             continue
+         passes[(*keys, match[1])].append((start, start + duration))
+
+-    by_name = collections.defaultdict(list)
+-    for (*_, name), intervals in passes.items():
+-        # Union active vertex/fragment ranges: do not count overlap twice or include idle gaps.
+-        ordered = sorted(intervals)
+-        start, end = ordered[0]
+-        total = 0
+-        for begin, finish in ordered[1:]:
+-            if begin > end:
+-                total += end - start
+-                start, end = begin, finish
+-            else:
+-                start, end = min(start, begin), max(end, finish)
+-        by_name[name].append((ordered[0][0], (total + end - start) / 1e6))
+-    if any(not by_name[name] for name in NAMES):
+-        raise ValueError("no attributable GPU encoder intervals for one or both water passes")
++    return passes
++
++
++def active_ms(intervals):
++    ordered = sorted(intervals)
++    start, end = ordered[0]
++    total = 0
++    for begin, finish in ordered[1:]:
++        if begin > end:
++            total += end - start
++            start, end = begin, finish
++        else:
++            end = max(end, finish)
++    return (total + end - start) / 1e6
++
++
++# Startup, frames 0 and 1, then the hold and still, then frames 2 and 3.
++PREFIX = 3
++TAIL = 2
++
++
++def validate_buffer(group, index, split, reuse):
++    # open_stage shoots once before World::advance populates stars and plants.
++    # Both later runs have zero indices then, so record_draw never switches back.
++    main = SPLIT if split else ("opaque",)
++    if split and index == 0 and SPLIT[-1] not in group:
++        main = SPLIT[:-1]
++    expected = (*main, NAMES[0]) if reuse else (*main, *NAMES)
++    if set(group) != set(expected):
++        raise ValueError(f"buffer {index}: expected {expected}, got {tuple(group)}")
++    return main
++
++
++def held_samples(passes, split, reuse, warmup, count):
++    # Sample 10 submits the pictures and opaque draw together. Reject partial captures.
++    buffers = collections.defaultdict(dict)
++    for (process, buffer, encoder, name), intervals in passes.items():
++        group = buffers[process, buffer]
++        if name in group:
++            raise ValueError(f"duplicate {name} encoder in buffer {buffer}")
++        group[name] = intervals
++    total = warmup + count + TAIL
++    if len(buffers) != total or len({p for p, _ in buffers}) != 1:
++        raise ValueError(f"expected one process and {total} command buffers, got {len(buffers)}")
++    samples = collections.defaultdict(list)
++    ordered = sorted(buffers.values(), key=lambda g: min(min(v) for v in g.values()))
++    for index, group in enumerate(ordered):
++        held = PREFIX <= index < total - TAIL
++        main = validate_buffer(group, index, split, reuse and held)
++        if index < warmup or not held:
++            continue
++        for name, intervals in group.items():
++            samples[name].append(active_ms(intervals))
++        samples["main union"].append(active_ms([i for name in main for i in group[name]]))
++        samples["pictures + main union"].append(active_ms([i for v in group.values() for i in v]))
++    return samples
++
++
++def summarize(path, warmup, min_samples, held=None):
++    passes = read_passes(path)
++    if held:
++        samples = held_samples(passes, "split" in held, "reuse" in held, warmup, min_samples)
++    else:
++        by_name = collections.defaultdict(list)
++        for (*_, name), intervals in passes.items():
++            by_name[name].append((min(intervals)[0], active_ms(intervals)))
++        samples = {name: [v for _, v in sorted(by_name[name])[warmup:]] for name in NAMES}
+     results = {}
+-    for name in NAMES:
+-        values = sorted(value for _, value in sorted(by_name[name])[warmup:])
++    for name, values in samples.items():
++        values.sort()
+         if len(values) < min_samples:
+             raise ValueError(f"{name}: need {min_samples} encoders after discarding "
+                              f"{warmup}, found {len(values)}")
+diff --git a/samples/10-world/stage.cpp b/samples/10-world/stage.cpp
+index bf79141c..c3a805dc 100644
+--- a/samples/10-world/stage.cpp
++++ b/samples/10-world/stage.cpp
+@@ -343,6 +343,7 @@ struct DrawState {
+     const WaterSurface* water = nullptr;
+     WaterTargets water_targets;
+     rhi::Device* device = nullptr;
++    bool split_water = false;
+     Status water_bound = ok();
+     /// Timestamps written before the pass begins rendering and after it ends. Only the water's
+     /// two pictures write any.
+@@ -374,6 +375,26 @@ struct ReadbackState {
+     rhi::QueryPoolHandle timer;
+ };
+
++void begin_world_draw(const PassContext& context, const DrawState& state,
++                      const rhi::RenderingInfo& info, const char* label) noexcept {
++    if (label != nullptr) {
++        context.commands->begin_debug_label(label);
++    }
++    context.commands->begin_rendering(info);
++    // The viewport's y runs down the image and clip space's up, so a jitter up is a negative y.
++    context.commands->set_viewport(rhi::Viewport{state.jitter.x, -state.jitter.y,
++                                                 static_cast<f32>(state.width),
++                                                 static_cast<f32>(state.height), 0.0F, 1.0F});
++    context.commands->set_scissor(rhi::Rect2D{0, 0, state.width, state.height});
++}
++
++void end_world_draw(const PassContext& context, bool labelled) noexcept {
++    context.commands->end_rendering();
++    if (labelled) {
++        context.commands->end_debug_label();
++    }
++}
++
+ void record_draw(const PassContext& context, void* user) noexcept {
+     auto* state = static_cast<DrawState*>(user);
+     // BEFORE ANYTHING IS BOUND: a set written after it is bound invalidates what was recorded.
+@@ -407,12 +428,7 @@ void record_draw(const PassContext& context, void* user) noexcept {
+     info.depth_attachment.clear = rhi::reversed_z_depth_clear();
+
+     write_mark(context, state->timer, state->mark_before);
+-    context.commands->begin_rendering(info);
+-    // The viewport's y runs down the image and clip space's up, so a jitter up is a negative y.
+-    context.commands->set_viewport(rhi::Viewport{state->jitter.x, -state->jitter.y,
+-                                                 static_cast<f32>(state->width),
+-                                                 static_cast<f32>(state->height), 0.0F, 1.0F});
+-    context.commands->set_scissor(rhi::Rect2D{0, 0, state->width, state->height});
++    begin_world_draw(context, *state, info, state->split_water ? "world water before" : nullptr);
+     bind_run_pipeline(context, *state, false);
+
+     const u64 offsets[2] = {0, 0};
+@@ -424,6 +440,13 @@ void record_draw(const PassContext& context, void* user) noexcept {
+             continue;
+         }
+         if (water != water_pipeline) {
++            if (state->split_water) {
++                end_world_draw(context, true);
++                color.load = rhi::LoadOp::Load;
++                info.depth_attachment.load = rhi::LoadOp::Load;
++                begin_world_draw(context, *state, info,
++                                 water ? "world water surface" : "world water after");
++            }
+             bind_run_pipeline(context, *state, water);
+             water_pipeline = water;
+         }
+@@ -440,7 +463,7 @@ void record_draw(const PassContext& context, void* user) noexcept {
+             Span<const u8>(reinterpret_cast<const u8*>(&run.push), sizeof(WorldPush)));
+         context.commands->draw_indexed(run.index_count, 1, run.first_index, run.vertex_offset, 0);
+     }
+-    context.commands->end_rendering();
++    end_world_draw(context, state->split_water);
+     write_mark(context, state->timer, state->mark_after);
+ }
+
+@@ -2173,7 +2196,7 @@ Status Stage::declare_water(const World& world, cy::rendering::RenderGraph& graph
+     if (Status uploaded = device_->water.upload(device, *params); !uploaded) {
+         return uploaded;
+     }
+-    out.targets = device_->water.import(graph);
++    out.targets = device_->water.import(graph, reuse_reflection_);
+
+     // THE REFRACTION: the terrain alone, from the frame's own camera.
+     out.refraction.runs[0] = out.refraction.runs[1];
+@@ -2204,6 +2227,9 @@ Status Stage::declare_water(const World& world, cy::rendering::RenderGraph& graph
+     } passes[2] = {{"world water refraction", &out.refraction},
+                    {"world water reflection", &out.reflection}};
+     for (const auto& pass : passes) {
++        if (reuse_reflection_ && pass.state == &out.reflection) {
++            continue;
++        }
+         auto builder = graph.add_pass(pass.name, QueueKind::Graphics);
+         for (const ResourceId input : vertex_inputs) {
+             builder.read(input, Access::VertexAttributeRead);
+@@ -2216,6 +2242,11 @@ Status Stage::declare_water(const World& world, cy::rendering::RenderGraph& graph
+             .write(pass.state->depth, Access::DepthStencilAttachmentWrite)
+             .record(&record_draw, pass.state);
+     }
++    out.refraction.timer = device_->timer;
++    out.refraction.mark_before = kMarkWaterBegin;
++    out.reflection.timer = device_->timer;
++    DrawState& last_picture = reuse_reflection_ ? out.refraction : out.reflection;
++    last_picture.mark_after = kMarkWaterEnd;
+     out.reads[0] = {out.targets.refraction, Access::FragmentSampledRead};
+     out.reads[1] = {out.targets.refraction_depth, Access::FragmentSampledRead};
+     out.reads[2] = {out.targets.reflection, Access::FragmentSampledRead};
+@@ -2539,10 +2570,7 @@ Status Stage::shoot(const World& world, const WorldVec3d& eye, const WorldVec3d&
+             (void)device.end_frame();
+             return declared;
+         }
+-        water_frame.refraction.timer = device_->timer;
+-        water_frame.refraction.mark_before = kMarkWaterBegin;
+-        water_frame.reflection.timer = device_->timer;
+-        water_frame.reflection.mark_after = kMarkWaterEnd;
++        state.split_water = split_water_;
+         state.runs[2].water = true;
+         state.water = &device_->water;
+         state.water_targets = water_frame.targets;
+diff --git a/samples/10-world/stage.h b/samples/10-world/stage.h
+index ecaff2ec..7014f27a 100644
+--- a/samples/10-world/stage.h
++++ b/samples/10-world/stage.h
+@@ -220,6 +220,8 @@ class Stage {
+     /// absorption over the column, shoreline foam and caustics — or through the world's own lit
+     /// path, as it was before. On by default; off is the frame this program drew before water
+     /// shading existed, byte for byte.
++    void set_split_water(bool on) noexcept { split_water_ = on; }
++    void set_reuse_reflection(bool on) noexcept { reuse_reflection_ = on; }
+     void set_water_shading(bool on) noexcept { water_shading_ = on; }
+     void set_water_detail(f32 amount) noexcept { water_detail_ = amount; }
+     void set_shallow_water(bool on) noexcept { shallow_water_ = on; }
+@@ -302,6 +304,8 @@ class Stage {
+     bool upscale_ = false;
+     rendering::upscale::UpscaleMode upscale_mode_ = rendering::upscale::UpscaleMode::Quality;
+     bool available_ = false;
++    bool split_water_ = false;
++    bool reuse_reflection_ = false;
+     bool water_shading_ = true;
+     f32 water_detail_ = 0.0F;
+     bool shallow_water_ = true;
+diff --git a/samples/10-world/water_surface.cpp b/samples/10-world/water_surface.cpp
+index 0a80f3b5..2e8fcf0c 100644
+--- a/samples/10-world/water_surface.cpp
++++ b/samples/10-world/water_surface.cpp
+@@ -377,22 +377,26 @@ Status WaterSurface::upload(rhi::Device& device, const WaterParams& params) cons
+     return ok();
+ }
+
+-WaterTargets WaterSurface::import(rendering::RenderGraph& graph) const noexcept {
+-    const auto import_one = [&graph, this](const char* name, rhi::TextureHandle handle,
+-                                           rhi::Format format) noexcept {
++WaterTargets WaterSurface::import(rendering::RenderGraph& graph,
++                                  bool reuse_reflection) const noexcept {
++    const auto import_one = [&graph, this](
++                                const char* name, rhi::TextureHandle handle, rhi::Format format,
++                                rhi::ImageUse initial = rhi::ImageUse::Undefined) noexcept {
+         rendering::TextureRequest request;
+         request.name = name;
+         request.format = format;
+         request.width = width_;
+         request.height = height_;
+         request.extra_usage = rhi::TextureUsage::Sampled;
+-        return graph.import_texture(request, handle, rhi::ImageUse::Undefined);
++        return graph.import_texture(request, handle, initial);
+     };
+     WaterTargets targets;
+     targets.refraction = import_one("world water refraction", refraction_, scene_format_);
+     targets.refraction_depth =
+         import_one("world water refraction depth", refraction_depth_, rhi::Format::D32Sfloat);
+-    targets.reflection = import_one("world water reflection", reflection_, scene_format_);
++    targets.reflection =
++        import_one("world water reflection", reflection_, scene_format_,
++                   reuse_reflection ? rhi::ImageUse::SampledRead : rhi::ImageUse::Undefined);
+     targets.reflection_depth =
+         import_one("world water reflection depth", reflection_depth_, rhi::Format::D32Sfloat);
+     return targets;
+diff --git a/samples/10-world/water_surface.h b/samples/10-world/water_surface.h
+index d74facf9..a2ccbf02 100644
+--- a/samples/10-world/water_surface.h
++++ b/samples/10-world/water_surface.h
+@@ -163,7 +163,8 @@ class WaterSurface {
+
+     /// Import this frame's four targets. Imported as `Undefined`: every pass that writes one
+     /// clears it.
+-    [[nodiscard]] WaterTargets import(rendering::RenderGraph& graph) const noexcept;
++    [[nodiscard]] WaterTargets import(rendering::RenderGraph& graph,
++                                      bool reuse_reflection) const noexcept;
+
+     /// Write this frame's views of the three sampled targets into set 1. Called while recording,
+     /// before the set is bound, because the graph makes the views.
+--- /dev/null
++++ b/openspec/changes/profile-ocean-metal/.openspec.yaml
+@@ -0,0 +1,2 @@
++schema: spec-driven
++created: 2026-12-16
+--- /dev/null
++++ b/openspec/changes/profile-ocean-metal/design.md
+@@ -0,0 +1 @@
++Split around the water run with colour and depth load/store. Compare interval unions against a labelled unsplit control. Reuse only the previous completed reflection during a frozen hold. Keep refraction live for shallow optics.
+--- /dev/null
++++ b/openspec/changes/profile-ocean-metal/evidence/README.md
+@@ -0,0 +1,33 @@
++# Metal System Trace on Apple M3 Pro
++
++Sample 10, 1920×1080, 0.35 stops, pinned jitter, default seed, water camera
++and detail enabled. Capture frame 1 in a four-frame day, held for 76 redraws.
++The take digest was `0xE6EE67D8E469C33E`. The two orders used the same local
++binary built against the #198 Metal library. See the sample README for the
++runner and exclusions. Each cell shows median / nearest-rank p95 in ms over
++60 command buffers. Order 0 ran normal, reuse, split, split with reuse.
++Order 1 ran in reverse.
++
++| Active GPU scope | Order 0 | Order 1 |
++| --- | ---: | ---: |
++| Refraction, normal | 0.5832 / 0.9084 | 0.5725 / 0.6335 |
++| Reflection, normal | 0.6842 / 0.7403 | 0.6825 / 0.7486 |
++| Surface, split diagnostic | 1.1170 / 1.1325 | 1.1158 / 1.1248 |
++| Main, normal | 1.6846 / 1.9860 | 1.6714 / 2.6836 |
++| Main union, split | 1.8707 / 2.0239 | 1.8539 / 1.9092 |
++| Pictures + main union, normal | 2.9625 / 3.6730 | 2.9386 / 4.1628 |
++| Pictures + main union, reuse | 2.2655 / 2.6458 | 2.2668 / 3.6895 |
++
++Splitting added 0.1861 and 0.1825 ms to the main median. The surface figure
++includes attachment work. Splitting preserved draw order and loaded colour
++and depth, but changed six of 2,073,600 pixels by at most 3/255 per channel.
++The cause of the difference is unverified. Keep this diagnostic opt-in.
++
++Normal and reuse PNGs were byte-identical across both orders. The reuse delta
++covers only the union of active Vertex/Fragment intervals for the pictures and
++main encoder on a frozen view. No frame-time, total GPU, moving-camera or
++underwater result follows from this measurement.
++
++| Normal | Held reflection reuse | Split diagnostic |
++| --- | --- | --- |
++| ![Normal](normal.png) | ![Reuse](reuse.png) | ![Split](split.png) |
+--- /dev/null
++++ b/openspec/changes/profile-ocean-metal/evidence/pair-0.txt
+@@ -0,0 +1,27 @@
++normal world water refraction: n=60 median=0.5832 p95=0.9084 ms
++normal world water reflection: n=60 median=0.6842 p95=0.7403 ms
++normal opaque: n=60 median=1.6846 p95=1.9860 ms
++normal main union: n=60 median=1.6846 p95=1.9860 ms
++normal pictures + main union: n=60 median=2.9625 p95=3.6730 ms
++reuse world water refraction: n=60 median=0.5749 p95=0.9189 ms
++reuse opaque: n=60 median=1.6909 p95=1.7537 ms
++reuse main union: n=60 median=1.6909 p95=1.7537 ms
++reuse pictures + main union: n=60 median=2.2655 p95=2.6458 ms
++split world water refraction: n=60 median=0.5845 p95=0.9303 ms
++split world water reflection: n=60 median=0.6883 p95=0.7431 ms
++split world water before: n=60 median=0.6038 p95=0.6765 ms
++split world water surface: n=60 median=1.1170 p95=1.1325 ms
++split world water after: n=60 median=0.1473 p95=0.1812 ms
++split main union: n=60 median=1.8707 p95=2.0239 ms
++split pictures + main union: n=60 median=3.1548 p95=3.5331 ms
++split-reuse world water refraction: n=60 median=0.5830 p95=1.0105 ms
++split-reuse world water before: n=60 median=0.5969 p95=0.6595 ms
++split-reuse world water surface: n=60 median=1.1139 p95=1.1220 ms
++split-reuse world water after: n=60 median=0.1590 p95=0.1827 ms
++split-reuse main union: n=60 median=1.8734 p95=1.9446 ms
++split-reuse pictures + main union: n=60 median=2.4612 p95=2.8868 ms
++split minus normal (main union): median=+0.1861 p95=+0.0379 ms
++split-reuse minus reuse (main union): median=+0.1825 p95=+0.1909 ms
++reuse minus normal (pictures + main union): median=-0.6970 p95=-1.0271 ms
++split-reuse minus split (pictures + main union): median=-0.6936 p95=-0.6463 ms
++split vs unsplit: 6 changed pixels, peak 3/255
+--- /dev/null
++++ b/openspec/changes/profile-ocean-metal/evidence/pair-1.txt
+@@ -0,0 +1,27 @@
++split-reuse world water refraction: n=60 median=0.5819 p95=0.6258 ms
++split-reuse world water before: n=60 median=0.5966 p95=0.6995 ms
++split-reuse world water surface: n=60 median=1.1126 p95=1.1472 ms
++split-reuse world water after: n=60 median=0.1646 p95=0.2137 ms
++split-reuse main union: n=60 median=1.8766 p95=2.5927 ms
++split-reuse pictures + main union: n=60 median=2.4619 p95=3.1752 ms
++split world water refraction: n=60 median=0.5786 p95=0.6338 ms
++split world water reflection: n=60 median=0.6840 p95=0.7301 ms
++split world water before: n=60 median=0.5927 p95=0.6448 ms
++split world water surface: n=60 median=1.1158 p95=1.1248 ms
++split world water after: n=60 median=0.1461 p95=0.1669 ms
++split main union: n=60 median=1.8539 p95=1.9092 ms
++split pictures + main union: n=60 median=3.1241 p95=3.4156 ms
++reuse world water refraction: n=60 median=0.5742 p95=0.6343 ms
++reuse opaque: n=60 median=1.6898 p95=3.1210 ms
++reuse main union: n=60 median=1.6898 p95=3.1210 ms
++reuse pictures + main union: n=60 median=2.2668 p95=3.6895 ms
++normal world water refraction: n=60 median=0.5725 p95=0.6335 ms
++normal world water reflection: n=60 median=0.6825 p95=0.7486 ms
++normal opaque: n=60 median=1.6714 p95=2.6836 ms
++normal main union: n=60 median=1.6714 p95=2.6836 ms
++normal pictures + main union: n=60 median=2.9386 p95=4.1628 ms
++split minus normal (main union): median=+0.1825 p95=-0.7744 ms
++split-reuse minus reuse (main union): median=+0.1868 p95=-0.5282 ms
++reuse minus normal (pictures + main union): median=-0.6718 p95=-0.4733 ms
++split-reuse minus split (pictures + main union): median=-0.6622 p95=-0.2404 ms
++split vs unsplit: 6 changed pixels, peak 3/255
+--- /dev/null
++++ b/openspec/changes/profile-ocean-metal/proposal.md
+@@ -0,0 +1,6 @@
++## Why
++The main encoder includes unrelated geometry. We need matched GPU evidence before changing defaults.
++## What Changes
++Add optional encoder isolation and held-view reflection reuse to sample 10.
++## Impact
++Only sample 10 and its Metal trace analysis change.
+--- /dev/null
++++ b/openspec/changes/profile-ocean-metal/specs/water/spec.md
+@@ -0,0 +1,9 @@
++## ADDED Requirements
++### Requirement: Opt-in ocean profiling
++The world sample SHALL keep normal rendering unchanged by default and restrict experimental reflection reuse to repeated shots of a held view.
++#### Scenario: Frozen camera
++- **WHEN** reuse is enabled after a successful shot of the same held world
++- **THEN** the sample retains its full-resolution reflection and renders fresh refraction
++#### Scenario: Isolated surface
++- **WHEN** profiling splits the main encoder
++- **THEN** only the surface draw receives the surface label and both attachments are preserved across boundaries
+--- /dev/null
++++ b/openspec/changes/profile-ocean-metal/tasks.md
+@@ -0,0 +1,3 @@
++## 1. Experiment
++- [x] 1.1 Build the opt-in variants and test the trace parser
++- [x] 1.2 Capture native 1080p runs and compare PNGs and encoder unions
+--- /dev/null
++++ b/samples/10-world/metal_water_ab.py
+@@ -0,0 +1,137 @@
++"""Record matched Metal System Trace runs from the repository root."""
++
++import argparse
++from pathlib import Path
++import subprocess
++import tempfile
++import zlib
++
++from metal_trace_water import PREFIX, summarize
++
++
++FLAGS = {"normal": [], "reuse": ["--reuse-held-reflection"],
++         "split": ["--split-water"], "split-reuse": ["--split-water", "--reuse-held-reflection"]}
++WARMUP = 20
++COUNT = 60
++
++
++def capture(binary, folder, mode):
++    folder.mkdir(exist_ok=True)
++    trace = folder / "run.trace"
++    log = folder / "stdout.txt"
++    still = folder / "still.png"
++    # Exclude the two moving frames after the still from timing, verify refresh on both.
++    subprocess.run([
++        "xcrun", "xctrace", "record", "--template", "Metal System Trace",
++        "--output", trace, "--target-stdout", log, "--time-limit", "120s", "--no-prompt",
++        "--launch", "--", binary, "--water-camera", "--water-detail",
++        "--grade", Path(__file__).resolve().with_name("frame.cypost"),
++        "--seconds", "1", "--fps", "4", "--still-frame", "1", "--width", "1920", "--height", "1080",
++        "--no-frame-files", "--frames", folder / "frames", "--still", still,
++        "--hold", str(WARMUP + COUNT - PREFIX - 1), *FLAGS[mode]], check=True)
++
++
++def read_rgb(path):
++    """Sample 10 writes non-interlaced, filter-zero RGB8 PNGs."""
++    data = path.read_bytes()
++    if data[:8] != b"\x89PNG\r\n\x1a\n" or data[16:29] != bytes.fromhex("00000780000004380802000000"):
++        raise ValueError(f"expected 1920x1080 RGB8 PNG in {path}")
++    packed = bytearray()
++    offset = 8
++    while offset < len(data):
++        size = int.from_bytes(data[offset:offset + 4], "big")
++        if data[offset + 4:offset + 8] == b"IDAT":
++            packed.extend(data[offset + 8:offset + 8 + size])
++        offset += size + 12
++    raw = zlib.decompress(packed)
++    stride = 1920 * 3 + 1
++    if len(raw) != stride * 1080 or any(raw[::stride]):
++        raise ValueError(f"unexpected PNG size or filter in {path}")
++    return b"".join(raw[i + 1:i + stride] for i in range(0, len(raw), stride))
++
++
++def pixel_delta(a, b):
++    if len(a) != len(b):
++        raise ValueError("RGB sizes differ")
++    changed = {i // 3 for i, (x, y) in enumerate(zip(a, b)) if x != y}
++    peak = max((abs(a[3*i+c] - b[3*i+c]) for i in changed for c in range(3)), default=0)
++    return len(changed), peak
++
++
++def record(binary, folder, mode):
++    trace = folder / "run.trace"
++    xml = folder / "gpu.xml"
++    if not xml.exists() and not trace.exists():
++        if binary is None or (folder.exists() and any(folder.iterdir())):
++            raise RuntimeError(f"missing trace or XML in {folder}")
++        capture(binary, folder, mode)
++    log = (folder / "stdout.txt").read_text()
++    required = ("RHI validation errors: 0", "held for 76 frames, drawn at 1920x1080",
++                "backend: metal", "exposure 0.35 stops, jitter pinned")
++    if not all(token in log for token in required):
++        raise RuntimeError(f"unexpected fixture or failed validation in {folder}")
++    image = read_rgb(folder / "still.png")
++    if not xml.exists():
++        temporary = folder / "export.xml"
++        subprocess.run([
++            "xcrun", "xctrace", "export", "--input", trace, "--xpath",
++            "/trace-toc/run[@number='1']/data/table[@schema='metal-gpu-intervals']",
++            "--output", temporary], check=True)
++        temporary.rename(xml)
++    return summarize(xml, WARMUP, COUNT, held=mode), image
++
++
++def run_folder(roots, name):
++    matches = [root / name for root in roots if (root / name).exists()]
++    if len(matches) > 1:
++        raise ValueError(f"ambiguous capture {name}: {matches}")
++    return matches[0] if matches else roots[0] / name
++
++
++def report(results, output):
++    for mode, rows in results.items():
++        for label, (count, median, p95) in rows.items():
++            print(f"{mode} {label}: n={count} median={median:.4f} p95={p95:.4f} ms", file=output)
++    for a, b, metric in [
++            ("normal", "split", "main union"), ("reuse", "split-reuse", "main union"),
++            ("normal", "reuse", "pictures + main union"),
++            ("split", "split-reuse", "pictures + main union")]:
++        _, med, tail = results[a][metric]
++        _, other, other_tail = results[b][metric]
++        print(f"{b} minus {a} ({metric}): median={other-med:+.4f} p95={other_tail-tail:+.4f} ms",
++              file=output)
++
++
++def main():
++    parser = argparse.ArgumentParser(description=__doc__)
++    parser.add_argument("binary", type=Path, nargs="?", help="omit for replay only")
++    parser.add_argument("--resume", type=Path, action="append", help="existing capture root(s)")
++    args = parser.parse_args()
++    if not args.binary and not args.resume:
++        parser.error("supply a binary or --resume")
++    binary = args.binary.resolve(strict=True) if args.binary else None
++    roots = [p.resolve(strict=True) for p in args.resume or []]
++    if not roots:
++        roots = [Path(tempfile.mkdtemp(prefix="water-ab-")).resolve()]
++    print(*roots, flush=True)
++    references = {}
++    for index, order in enumerate((list(FLAGS), list(reversed(FLAGS)))):
++        results = {}
++        for mode in order:
++            folder = run_folder(roots, f"{index}-{mode}")
++            results[mode], image = record(binary, folder, mode)
++            split = "split" in mode
++            if references.setdefault(split, image) != image:
++                raise RuntimeError(f"reuse or repeat changed RGB in {folder}")
++        path = roots[0] / f"pair-{index}.txt"
++        with path.open("w") as output:
++            report(results, output)
++            changed, peak = pixel_delta(references[False], references[True])
++            print(f"split vs unsplit: {changed} changed pixels, peak {peak}/255", file=output)
++        print(path.read_text(), flush=True)
++    if changed:
++        print("WARNING: split is diagnostic only. RGB differs from unsplit.")
++
++
++if __name__ == "__main__":
++    main()
+--- /dev/null
++++ b/samples/10-world/test_metal_trace_water.py
+@@ -0,0 +1,67 @@
++import tempfile
++import unittest
++from pathlib import Path
++from unittest.mock import patch
++
++from metal_water_ab import pixel_delta, record, run_folder
++
++from metal_trace_water import NAMES, SPLIT, active_ms, held_samples
++
++
++class WaterTraceTest(unittest.TestCase):
++    def test_overlaps_and_gaps(self):
++        self.assertEqual(active_ms([(8, 10), (0, 4), (3, 6), (1, 2)]), 8 / 1e6)
++
++    def test_startup_only_may_omit_after(self):
++        passes = {("world", i, j, name): [(i * 100 + j, i * 100 + j + 10)]
++                  for i in range(6) for j, name in enumerate((*SPLIT, *NAMES))}
++        del passes["world", 0, 2, SPLIT[2]]
++        self.assertEqual(held_samples(passes, True, False, 3, 1)[SPLIT[1]], [10 / 1e6])
++        for key in passes:
++            with self.subTest(missing=key), self.assertRaises(ValueError):
++                incomplete = passes.copy()
++                del incomplete[key]
++                held_samples(incomplete, True, False, 3, 1)
++
++    def test_pixel_delta_counts_pixels_not_channels(self):
++        self.assertEqual(pixel_delta(bytes(6), bytes([0, 0, 0, 1, 3, 1])), (1, 3))
++
++    def test_replay_never_records_or_overwrites(self):
++        with tempfile.TemporaryDirectory() as directory, patch("metal_water_ab.subprocess.run") as run:
++            roots = [Path(directory) / name for name in ("a", "b")]
++            folder = roots[1] / "0-normal"
++            folder.mkdir(parents=True)
++            self.assertEqual(run_folder(roots, folder.name), folder)
++            with self.assertRaises(RuntimeError):
++                record(None, folder, "normal")
++            (folder / "gpu.xml").touch()
++            (folder / "stdout.txt").write_text("bad fixture")
++            with self.assertRaises(RuntimeError):
++                record(Path("unused"), folder, "normal")
++            run.assert_not_called()
++            (roots[0] / folder.name).mkdir(parents=True)
++            with self.assertRaises(ValueError):
++                run_folder(roots, folder.name)
++
++    def test_split_reuse(self):
++        passes = {}
++        for index in range(6):
++            for encoder, name in enumerate((*SPLIT, *NAMES)):
++                if index == 3 and name == NAMES[1]:
++                    continue
++                start = index * 100 + encoder
++                passes["world", index, encoder, name] = [(start, start + 10)]
++        rows = held_samples(passes, True, True, 3, 1)
++        self.assertEqual(rows[SPLIT[1]], [10 / 1e6])
++        self.assertEqual(rows["main union"], [12 / 1e6])
++        self.assertEqual(rows["pictures + main union"], [13 / 1e6])
++        self.assertNotIn(NAMES[1], rows)
++        with self.assertRaises(ValueError):
++            held_samples(passes, True, False, 3, 1)
++        del passes["world", 3, 1, SPLIT[1]]
++        with self.assertRaises(ValueError):
++            held_samples(passes, True, True, 3, 1)
++
++
++if __name__ == "__main__":
++    unittest.main()

@@ -10,6 +10,17 @@ Arrives at M5.
 
 ---
 
+## Authoring an ocean
+
+In the Hierarchy, choose **Create → Ocean**. The command selects the existing ocean if this
+scene already has one. The Inspector owns sea level, wind, fetch, choppiness, whether weather
+drives the wind, and visual ripple amount. Save the scene normally as a `.cyworld`. Gameplay
+consumers can read it through `cy::water::read_ocean_authoring`; the world sample accepts it via
+`--ocean-world <scene.cyworld>`.
+
+The [native viewport](../samples/05b-editor-window/README.md#previewing-an-authored-ocean) previews the enabled ocean and its optical controls. Play hosts and custom
+renderers must bind the engine water pass separately.
+
 ## The three decisions everything else follows from
 
 **The editor reaches the engine only through the SDK, over the C ABI.** Never by linking an engine

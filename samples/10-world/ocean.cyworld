@@ -1,0 +1,20 @@
+cyworld 1
+type 1 runtime "Ocean"
+  field 1 bool "enabled" ""
+  field 2 float "sea_level_metres" ""
+  field 3 float "wind_speed_mps" ""
+  field 4 float "wind_direction_degrees" ""
+  field 5 float "fetch_km" ""
+  field 6 float "choppiness" ""
+  field 7 bool "weather_driven" ""
+  field 8 float "visual_ripples" ""
+node 0 - "designer" "Ocean"
+  component 1
+    field 1 true
+    field 2 0
+    field 3 9.5
+    field 4 20
+    field 5 240
+    field 6 0.6
+    field 7 true
+    field 8 0.65
