@@ -607,6 +607,11 @@ SWIFT_INSTALL_RECIPE = "just ci-swift-install"
 # with swiftlang/swift main's, which name headers (SwiftUCRT.h) the pinned 6.0.3 SDK does not ship,
 # so every import of the C runtime fails ("header 'SwiftUCRT.h' not found", run 50288015448). The
 # pinned toolchain's own maps are the ones it was released with.
+# And the one map 6.0.3 needs for the image's Windows SDK 10.0.26100, from a pinned commit
+# (tools/ci/swift_windows_sdk.py): a job that installs Swift on Windows without it cannot import
+# the C runtime.
+WINDOWS_SWIFT_INSTALL = "compnerd/gha-setup-swift"
+WINDOWS_SDK_RECIPE = "just ci-swift-windows-sdk"
 SDK_MODULES_REPLACED = re.compile(r"^\s*update-sdk-modules:\s*['\"]?true", re.IGNORECASE)
 SWIFT_PIN_IN_JUSTFILE = re.compile(r"^swift_pin_version\s*:=\s*'(?P<version>[^']+)'", re.MULTILINE)
 X86_LINUX_RUNNER = re.compile(r"ubuntu-24\.04(?!-arm)")
@@ -673,6 +678,10 @@ def swift_drift(root: pathlib.Path, workflows: list[pathlib.Path]) -> list[str]:
                 problems.append(f"{path.name}:{line} job '{job}' builds the tree on x86_64 Linux "
                                 f"without installing the pinned Swift ({SETUP_SWIFT} with "
                                 f"swift-version '{pin}'), so it builds with the image's own")
+            if WINDOWS_SWIFT_INSTALL in text and WINDOWS_SDK_RECIPE not in text:
+                problems.append(f"{path.name}:{line} job '{job}' installs Swift on Windows without "
+                                f"`{WINDOWS_SDK_RECIPE}`, so Swift {pin} cannot import the C "
+                                "runtime against Windows SDK 10.0.26100")
             if (ARM_LINUX_RUNNER.search(text) and BUILDS_THE_TREE.search(text)
                     and SWIFT_INSTALL_RECIPE not in text):
                 problems.append(f"{path.name}:{line} job '{job}' builds the tree on arm64 Linux "
@@ -1255,7 +1264,11 @@ def selftest(root: pathlib.Path) -> int:
         # and compnerd/gha-setup-swift naming another version in either of its spellings.
         windows = ("      - uses: compnerd/gha-setup-swift@v0.5.1\n        with:\n"
                    "          swift-version: swift-{version}-release\n"
-                   "          swift-build: {build}-RELEASE\n")
+                   "          swift-build: {build}-RELEASE\n"
+                   "      - run: just ci-swift-windows-sdk\n")
+        windows_bare = ("      - uses: compnerd/gha-setup-swift@v0.5.1\n        with:\n"
+                        "          swift-version: swift-{version}-release\n"
+                        "          swift-build: {build}-RELEASE\n")
         other_cases = (
             ("ubuntu-24.04-arm", "", "without `just ci-swift-install`", True),
             ("ubuntu-24.04-arm", "      - run: just ci-swift-install\n", "", False),
@@ -1264,6 +1277,8 @@ def selftest(root: pathlib.Path) -> int:
             ("windows-2022", windows.format(version=swift_pin, build="6.4.3"),
              "installs Swift 6.4.3", True),
             ("windows-2022", windows.format(version=swift_pin, build=swift_pin), "", False),
+            ("windows-2022", windows_bare.format(version=swift_pin, build=swift_pin),
+             "without `just ci-swift-windows-sdk`", True),
             ("windows-2022", windows.format(version=swift_pin, build=swift_pin)
              + "          update-sdk-modules: true\n", "update-sdk-modules: true", True),
             ("windows-2022", windows.format(version=swift_pin, build=swift_pin)

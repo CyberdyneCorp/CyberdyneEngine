@@ -158,7 +158,10 @@ will not find `swift`. `just env-doctor` diagnoses the case. Every measurement i
 `bindings/swift/README.md` is Linux with Swift 6.3.3. Continuous integration installs the version in
 the justfile's `swift_pin_version` (6.0.3, which is also what Xcode 16.2 ships) on every leg that
 builds Swift: setup-swift on Linux x86-64, swift.org's signed tarball through `just ci-swift-install`
-on Linux arm64, Xcode 16.2 on macOS and compnerd/gha-setup-swift on Windows.
+on Linux arm64, Xcode 16.2 on macOS and compnerd/gha-setup-swift on Windows. On Windows,
+`just ci-swift-windows-sdk` then replaces 6.0.3's `ucrt` and `vcruntime` module maps with those
+of a pinned swiftlang/swift commit (checked by SHA-256), because 6.0.3's own cannot import the C
+runtime from Windows SDK 10.0.26100 (`tools/ci/swift_windows_sdk.py` explains the choice).
 `tools/ci/check_workflows.py` fails a workflow that installs another version or none. The pin is
 also checked where every Swift build starts: `cy_swift_module.py --probe` compares the toolchain it
 finds with the pin, and with `CY_SWIFT_PIN_ENFORCE=1` — which the workflow sets for every job — a
