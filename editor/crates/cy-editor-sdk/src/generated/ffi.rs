@@ -271,7 +271,27 @@ pub struct CyCollisionEvent {
     pub reserved: u32,
 }
 
-/// `CyBehaviourVTable` — 120 bytes, 8-byte aligned.
+/// `CyExportDesc` — 40 bytes, 8-byte aligned.
+#[derive(Clone, Copy, Debug)]
+#[repr(C)]
+pub struct CyExportDesc {
+    /// `uint32_t` at byte 0.
+    pub struct_size: u32,
+    /// `uint32_t` at byte 4.
+    pub r#type: u32,
+    /// `uint32_t` at byte 8.
+    pub flags: u32,
+    /// `uint32_t` at byte 12.
+    pub reserved: u32,
+    /// `double` at byte 16.
+    pub range_min: f64,
+    /// `double` at byte 24.
+    pub range_max: f64,
+    /// `const char*` at byte 32.
+    pub name: *const ::std::ffi::c_char,
+}
+
+/// `CyBehaviourVTable` — 152 bytes, 8-byte aligned.
 #[derive(Clone, Copy, Debug)]
 #[repr(C)]
 pub struct CyBehaviourVTable {
@@ -313,6 +333,18 @@ pub struct CyBehaviourVTable {
     /// `void(*)(CyInstance, const CyCollisionEvent*, void*)` at byte 112.
     pub collision:
         Option<unsafe extern "C" fn(CyInstance, *const CyCollisionEvent, *mut ::std::ffi::c_void)>,
+    /// `uint32_t` at byte 120.
+    pub export_count: u32,
+    /// `uint32_t` at byte 124.
+    pub reserved_exports: u32,
+    /// `const CyExportDesc*` at byte 128.
+    pub exports: *const CyExportDesc,
+    /// `int32_t(*)(CyInstance, uint32_t, CyVar*, void*)` at byte 136.
+    pub get_export:
+        Option<unsafe extern "C" fn(CyInstance, u32, *mut CyVar, *mut ::std::ffi::c_void) -> i32>,
+    /// `int32_t(*)(CyInstance, uint32_t, const CyVar*, void*)` at byte 144.
+    pub set_export:
+        Option<unsafe extern "C" fn(CyInstance, u32, *const CyVar, *mut ::std::ffi::c_void) -> i32>,
 }
 
 /// `CyBorrow` — 16 bytes, 8-byte aligned.
@@ -2147,7 +2179,7 @@ pub struct CyInterfaceHeader {
     pub table_size: u32,
 }
 
-/// `CyInterface` — 1936 bytes, 8-byte aligned.
+/// `CyInterface` — 1952 bytes, 8-byte aligned.
 #[derive(Clone, Copy, Debug)]
 #[repr(C)]
 pub struct CyInterface {
@@ -2887,6 +2919,11 @@ pub struct CyInterface {
     pub net_match_unit_owner: Option<unsafe extern "C" fn(CyEngine, u32, *mut u32) -> i32>,
     /// `CyResult(*)(CyEngine)` at byte 1928.
     pub net_match_leave: Option<unsafe extern "C" fn(CyEngine) -> i32>,
+    /// `uint32_t(*)(CyBehaviourType)` at byte 1936.
+    pub behaviour_export_count: Option<unsafe extern "C" fn(CyBehaviourType) -> u32>,
+    /// `CyResult(*)(CyBehaviourType, uint32_t, CyExportDesc*)` at byte 1944.
+    pub behaviour_export:
+        Option<unsafe extern "C" fn(CyBehaviourType, u32, *mut CyExportDesc) -> i32>,
 }
 
 /// `CyModuleInit` — 40 bytes, 8-byte aligned.
@@ -3169,5 +3206,7 @@ impl CyInterface {
         net_match_desync: None,
         net_match_unit_owner: None,
         net_match_leave: None,
+        behaviour_export_count: None,
+        behaviour_export: None,
     };
 }

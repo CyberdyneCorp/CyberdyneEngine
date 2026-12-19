@@ -134,10 +134,18 @@ struct SystemRecord {
 /// `min(vtable->struct_size, sizeof(CyBehaviourVTable))` bytes over a zeroed struct, so a module
 /// compiled against a longer vtable than this engine knows loses only the entries this engine could
 /// not have called, and a module compiled against a shorter one leaves the rest null.
+///
+/// ABI 1.22: the export descriptions are COPIED into `exports`, because the module may build them
+/// on its stack, and `vtable.exports` is pointed at that copy. A description of a size other than
+/// this build's is copied by prefix, like the vtable. Names stay borrowed (the rule the header
+/// states), which the reload model makes free: a retired image is never unloaded.
 struct CyBehaviourType_T {
+    explicit CyBehaviourType_T(cy::Allocator& allocator) noexcept : exports(allocator) {}
+
     const char* name = "";
     CyBehaviourVTable vtable{};
     cy::u32 generation = 0;
+    cy::Array<CyExportDesc> exports;
 };
 
 /// The object `CyWorld` addresses: an ECS world, the module-registered types in it, and the

@@ -1258,4 +1258,14 @@ public struct Interface: @unchecked Sendable {
     public func netMatchLeave(engine: CyEngine) throws {
         try check(table.pointee.net_match_leave(engine))
     }
+
+    @inlinable
+    public func behaviourExportCount(type: CyBehaviourType) -> UInt32 {
+        table.pointee.behaviour_export_count(type)
+    }
+
+    @inlinable
+    public func behaviourExport(type: CyBehaviourType, index: UInt32, into: UnsafeMutablePointer<CyExportDesc>?) throws {
+        try check(table.pointee.behaviour_export(type, index, into))
+    }
 }

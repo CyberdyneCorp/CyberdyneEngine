@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Build a Swift game module, one shared library per hot-reload generation. Task 3.7.
 
-    cy_swift_module.py --probe
+    cy_swift_module.py --probe           # can this host build Swift game modules?
+    cy_swift_module.py --probe-package   # can it run `swift test` over bindings/swift?
     cy_swift_module.py --work DIR --generation 0=<sources> --generation 1=<sources> --out DIR
     cy_swift_module.py --test            # `swift test` over bindings/swift
 
@@ -42,8 +43,10 @@ from __future__ import annotations
 import argparse
 import contextlib
 import getpass
+import json
 import os
 import pathlib
+import re
 import shutil
 import signal
 import subprocess
@@ -71,7 +74,7 @@ import PackageDescription
 let package = Package(
     name: "{target}",
     platforms: [.macOS(.v14)],
-    products: [.library(name: "{target}", type: .dynamic, targets: ["{target}"])],
+    products: [.library(name: "{target}", type: .{kind}, targets: ["{target}"])],
     dependencies: [.package(path: "{package}")],
     // A path dependency's package IDENTITY is its directory name, not the name in its manifest —
     // `bindings/swift` is identified as "swift". So the identity is substituted in rather than
@@ -160,12 +163,25 @@ def run_swift(command: str, cwd: pathlib.Path | None) -> subprocess.CompletedPro
     return result
 
 
+def run_direct(arguments: list[str], cwd: pathlib.Path | None) -> subprocess.CompletedProcess:
+    """Run a Swift command as itself, on Windows, where there is no login shell to source.
+
+    `bash` on a Windows runner can be WSL's `bash.exe` from System32 ahead of Git Bash, which runs the
+    command in another operating system altogether; and the Windows toolchain's installer puts
+    `swift` on the PATH every process inherits, so there is nothing for a shell to add.
+    """
+    return subprocess.run(arguments, cwd=cwd, check=False, text=True, capture_output=True)
+
+
 def swift(arguments: list[str], cwd: pathlib.Path | None = None) -> subprocess.CompletedProcess:
     """Run a Swift command through a login-shell environment that has the toolchain on PATH."""
     if arguments[:2] in (["swift", "build"], ["swift", "test"]):
         arguments = [*arguments[:2], *BUILD_SYSTEM, *arguments[2:]]
     if os.environ.get("CY_SWIFT_DISABLE_SANDBOX") == "1" and arguments[:2] == ["swift", "build"]:
         arguments = [*arguments[:2], "--disable-sandbox", *arguments[2:]]
+    if sys.platform == "win32":
+        with swiftpm_lock():
+            return run_direct(arguments, cwd)
     command = ". " + SWIFTLY_ENV + " 2>/dev/null; " + " ".join(f"'{item}'" for item in arguments)
     with swiftpm_lock():
         return run_swift(command, cwd)
@@ -203,7 +219,56 @@ def forget_state_of_other_toolchains(scratch: pathlib.Path, stamp: pathlib.Path,
     stamp.write_text(identity + "\n", encoding="utf-8")
 
 
-def probe() -> int:
+# THE PINNED TOOLCHAIN, CHECKED WHERE EVERY SWIFT BUILD STARTS.
+#
+# `swift-scripting`: "Supported Swift toolchain versions SHALL be pinned per engine release and
+# verified in CI on every supported platform", and "Toolchain drift is caught". The workflows hold
+# every install step to the justfile's `swift_pin_version` (tools/ci/check_workflows.py), but an
+# install step is not the only way a job gets a Swift: the linux-arm64 image ships its own, and
+# until this check that leg built every game module with Swift 6.4.3 while the pin said 6.0.3, on
+# green runs. So the probe — which every CMakeLists that builds Swift calls at configure time —
+# compares the toolchain it found with the pin. With CY_SWIFT_PIN_ENFORCE=1, which the CI workflow
+# sets for every job, a different version is exit code 3 and bindings/swift/CMakeLists.txt makes it
+# a configure error; on a developer machine it is a warning, as `just env-doctor` reports it.
+PIN_MISMATCH = 3
+JUSTFILE = REPOSITORY / "justfile"
+SWIFT_PIN = re.compile(r"^swift_pin_version\s*:=\s*'(?P<version>[^']+)'", re.MULTILINE)
+SWIFT_VERSION = re.compile(r"\bSwift version (?P<version>\d+\.\d+(?:\.\d+)?)")
+
+
+def pinned_version(justfile: pathlib.Path = JUSTFILE) -> str | None:
+    """The Swift version the justfile pins, or None when it names none."""
+    if not justfile.exists():
+        return None
+    match = SWIFT_PIN.search(justfile.read_text(encoding="utf-8"))
+    return match.group("version") if match else None
+
+
+def reported_version(banner: str) -> str | None:
+    """The X.Y.Z in a `swift --version` banner, from swift.org, Apple and Windows builds alike.
+
+    A two-part version (`Swift version 6.1`) is the .0 release, so it is compared as X.Y.0.
+    """
+    match = SWIFT_VERSION.search(banner)
+    if match is None:
+        return None
+    version = match.group("version")
+    return version if version.count(".") == 2 else version + ".0"
+
+
+def pin_problem(banner: str, pin: str | None) -> str | None:
+    """Why the toolchain that printed `banner` is not the pinned one, or None when it is."""
+    if pin is None:
+        return "the justfile declares no swift_pin_version"
+    version = reported_version(banner)
+    if version == pin:
+        return None
+    return (f"the Swift toolchain is {version or 'of an unrecognised version'} ({banner}), but the "
+            f"justfile pins {pin} (swift_pin_version). Install {pin}: `just env-doctor` prints "
+            f"the command for this platform")
+
+
+def probe(package_only: bool = False) -> int:
     # A cross-compiling toolchain file sets this: SwiftPM here builds for the HOST, and a host-arch
     # game module beside target-arch engine binaries is a partial artefact, not a cross build.
     unavailable = os.environ.get("CY_SWIFT_UNAVAILABLE", "")
@@ -211,11 +276,28 @@ def probe() -> int:
         sys.stderr.write(f"no Swift toolchain for this target: {unavailable}\n")
         return 1
     result = swift(["swift", "--version"])
-    if result.returncode != 0:
+    if result.returncode != 0 or not result.stdout.strip():
         sys.stderr.write("no Swift toolchain: `swift --version` failed.\n")
         sys.stderr.write(result.stderr)
         return 1
-    sys.stdout.write(result.stdout.strip().splitlines()[0] + "\n")
+    banner = result.stdout.strip().splitlines()[0]
+    problem = pin_problem(banner, pinned_version())
+    if problem and os.environ.get("CY_SWIFT_PIN_ENFORCE") == "1":
+        sys.stderr.write(f"toolchain drift: {problem}\n")
+        return PIN_MISMATCH
+    if problem:
+        sys.stderr.write(f"warning: {problem}\n")
+    # GAME MODULES ARE NOT BUILT ON WINDOWS. The package's own tests run there (`--probe-package`),
+    # which is what holds the generated overlay's layouts and the toolchain pin on that platform;
+    # a game module is a shared library this driver names `lib<target>.so` and the samples load by
+    # that name, and a Windows module build — a DLL, its import library and the loader's search
+    # path — is a port nobody has made. Declining here keeps every sample and fixture off the leg
+    # rather than registering suites that cannot pass.
+    if sys.platform == "win32" and not package_only:
+        sys.stderr.write("Swift game modules are not built on Windows; only the package's own "
+                         "tests run there (cy_swift_module.py --probe-package)\n")
+        return 1
+    sys.stdout.write(banner + "\n")
     return 0
 
 
@@ -236,8 +318,8 @@ def build_generation(work: pathlib.Path, index: int, sources: pathlib.Path,
                      index_store: bool = False) -> pathlib.Path:
     target = f"CyGame_g{index}"
     manifest = work / "Package.swift"
-    manifest.write_text(MANIFEST.format(target=target, package=PACKAGE,
-                                        identity=PACKAGE.name))
+    manifest.write_text(MANIFEST.format(target=target, package=PACKAGE, identity=PACKAGE.name,
+                                        kind="dynamic"))
 
     # A fresh source directory per generation, rather than one directory whose contents change:
     # SwiftPM keys its incremental state on the target name, and a target that never existed before
@@ -275,9 +357,106 @@ def build_generation(work: pathlib.Path, index: int, sources: pathlib.Path,
     return destination
 
 
+def target_info() -> dict:
+    """`swift -print-target-info`: where this toolchain keeps its runtime, read rather than guessed.
+
+    The resource path is the toolchain's own even behind a version manager's proxy `swift`, which is
+    why the link inputs below are found from it and not from the `swift` on PATH.
+    """
+    result = swift(["swift", "-print-target-info"])
+    if result.returncode != 0:
+        raise SystemExit(f"swift -print-target-info failed:\n{result.stdout}{result.stderr}")
+    return json.loads(result.stdout)
+
+
+def autolinked_libraries(archive: pathlib.Path, resource: pathlib.Path) -> list[str]:
+    """The `-l` flags the archive's Swift objects ask for (ELF has no linker-option section, so the
+    compiler records them for `swift-autolink-extract`, which is what `swiftc` itself runs)."""
+    extractor = resource.parent.parent / "bin" / "swift-autolink-extract"
+    result = run_direct([str(extractor), str(archive), "-o", "-"], None)
+    if result.returncode != 0:
+        raise SystemExit(f"swift-autolink-extract failed:\n{result.stdout}{result.stderr}")
+    return sorted({flag for flag in result.stdout.split() if flag.startswith("-l")})
+
+
+def link_flags(archive: pathlib.Path) -> list[str]:
+    """What a C or C++ link needs, besides the archive, to carry a Swift static archive.
+
+    LINUX: `swiftrt.o` is not optional. It registers the image's Swift metadata sections with the
+    runtime; without it the link succeeds and the first protocol-conformance lookup — which is
+    what `@Behaviour` registration does — finds nothing. Then the runtime's library directory and
+    the libraries the objects autolink. DARWIN: the objects carry their libraries as linker options
+    the system linker honours, so only the directories are needed.
+    """
+    info = target_info()
+    paths = info["paths"]
+    resource = pathlib.Path(paths["runtimeResourcePath"])
+    directories = [path for path in paths.get("runtimeLibraryPaths", []) if path]
+    flags = [f"-L{path}" for path in directories]
+    flags += [f"-Wl,-rpath,{path}" for path in directories]
+    if sys.platform == "darwin":
+        return flags
+    triple = info["target"]["unversionedTriple"]
+    architecture = triple.split("-", 1)[0]
+    swiftrt = resource / "linux" / architecture / "swiftrt.o"
+    if not swiftrt.exists():
+        raise SystemExit(f"{swiftrt} is not in this toolchain")
+    return [str(swiftrt), *flags, *autolinked_libraries(archive, resource)]
+
+
+def entry_undefined() -> list[str]:
+    """The module's two C entry points, named as undefined before the archive.
+
+    A linker takes a member out of an archive only for a symbol already wanted when it reaches the
+    archive, and a compiler driver puts link options before the object files that reference the
+    entry. So the response file asks for both symbols itself, and the members that define them —
+    and everything they reach — are linked wherever the file lands on the line.
+    """
+    prefix = "_" if sys.platform == "darwin" else ""
+    return [f"-Wl,-u,{prefix}{symbol}" for symbol in ("cy_module_entry", "cy_module_shutdown")]
+
+
+def build_static_archive(work: pathlib.Path, sources: pathlib.Path, out: pathlib.Path,
+                         configuration: str) -> pathlib.Path:
+    """The SHIPPING shape: one game's behaviours as a static archive, for a game executable to link
+    and bring up with `BehaviourRuntime::load_static(&cy_module_entry)` — no library opened, no
+    reload. Writes `libCyGame.a` and `libCyGame.link`, a response file (`@libCyGame.link` on a
+    compiler-driver link line) holding the archive and every other input `link_flags` names."""
+    target = "CyGame"
+    manifest = work / "Package.swift"
+    manifest.write_text(MANIFEST.format(target=target, package=PACKAGE, identity=PACKAGE.name,
+                                        kind="static"))
+    target_sources = work / "Sources" / target
+    if target_sources.exists():
+        shutil.rmtree(target_sources)
+    target_sources.mkdir(parents=True)
+    for item in sorted(sources.glob("*.swift")):
+        shutil.copy2(item, target_sources / item.name)
+
+    result = swift(["swift", "build", "-c", configuration, "--product", target], cwd=work)
+    if result.returncode != 0:
+        sys.stderr.write(f"the static archive did not build:\n{result.stdout}{result.stderr}")
+        raise SystemExit(2)
+    bin_path = swift(["swift", "build", "-c", configuration, "--show-bin-path"], cwd=work)
+    if bin_path.returncode != 0:
+        raise SystemExit(f"the static archive's binary path was not reported:\n{bin_path.stderr}")
+    built = pathlib.Path(bin_path.stdout.strip().splitlines()[-1]) / f"lib{target}.a"
+    if not built.exists():
+        raise SystemExit(f"{built} was not produced")
+    out.mkdir(parents=True, exist_ok=True)
+    archive = out / f"lib{target}.a"
+    shutil.copy2(built, archive)
+    response = out / f"lib{target}.link"
+    response.write_text("\n".join([*entry_undefined(), str(archive), *link_flags(archive)]) + "\n")
+    return archive
+
+
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description="Build a Swift game module per generation.")
-    parser.add_argument("--probe", action="store_true", help="report the toolchain and exit")
+    parser.add_argument("--probe", action="store_true",
+                        help="report the toolchain if this host builds Swift game modules")
+    parser.add_argument("--probe-package", action="store_true",
+                        help="report the toolchain if this host can run the package's tests")
     parser.add_argument("--test", action="store_true", help="run `swift test` over the package")
     parser.add_argument("--work", type=pathlib.Path)
     parser.add_argument("--out", type=pathlib.Path)
@@ -285,12 +464,14 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--generation", action="append", default=[], metavar="N=DIR")
     parser.add_argument("--static-stdlib", action="store_true",
                         help="link the Swift runtime into the module (Linux; shipping builds)")
+    parser.add_argument("--static-archive", type=pathlib.Path, metavar="DIR",
+                        help="build DIR's behaviours as libCyGame.a plus its link response file")
     parser.add_argument("--index-store", action="store_true",
                         help="write SwiftPM's index store in any configuration, for SourceKit-LSP")
     arguments = parser.parse_args(argv)
 
-    if arguments.probe:
-        return probe()
+    if arguments.probe or arguments.probe_package:
+        return probe(package_only=arguments.probe_package)
     if arguments.test:
         forget_state_of_other_toolchains(SCRATCH, SCRATCH.parent / f"swift-package{TOOLCHAIN_STAMP}",
                                          toolchain_identity())
@@ -299,6 +480,16 @@ def main(argv: list[str]) -> int:
         sys.stdout.write(result.stdout)
         sys.stderr.write(result.stderr)
         return result.returncode
+    if arguments.static_archive is not None:
+        if not arguments.work or not arguments.out:
+            parser.error("--static-archive needs --work and --out")
+        arguments.work.mkdir(parents=True, exist_ok=True)
+        forget_state_of_other_toolchains(arguments.work / ".build",
+                                         arguments.work / TOOLCHAIN_STAMP, toolchain_identity())
+        built = build_static_archive(arguments.work, arguments.static_archive, arguments.out,
+                                     arguments.configuration)
+        print(f"    static archive  {built}")
+        return 0
     if not arguments.work or not arguments.out or not arguments.generation:
         parser.error("--work, --out and at least one --generation are required")
 

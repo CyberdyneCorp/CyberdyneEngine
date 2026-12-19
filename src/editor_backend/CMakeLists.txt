@@ -7,6 +7,7 @@ cy_add_module(
         src/animation_service.cpp
         src/audio_authoring.cpp
         src/audio_service.cpp
+        src/behaviour_service.cpp
         src/composite_service.cpp
         src/illumination_preview.cpp
         src/illumination_service.cpp

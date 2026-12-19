@@ -291,6 +291,26 @@ function(cy_editor_window_runtime_declare_tests)
                          cy_swift_illumination_fixture)
     endif()
 
+    # ABI 1.22 in the hosted editor: the inspector lists a Swift behaviour's exports, and an
+    # override authored on one node survives a world save and load into that node's instance in
+    # Play. It runs bindings/swift's exports fixture, so it is declared where that is built.
+    get_property(exports_module GLOBAL PROPERTY CY_SWIFT_EXPORTS_MODULE)
+    if(exports_module AND TARGET cy_swift_exports_fixture)
+        cy_add_test(
+            NAME editor_window_behaviour_exports
+            KIND integration
+            SOURCES
+                "${tests_dir}/test_behaviour_exports.cpp"
+                "${tests_dir}/../script_runtime.cpp"
+            DEPENDENCIES cy::editor-backend cy::abi cy::gameplay-play cy::physics-reference
+                         cy::scene-serialization cy::scene cy::game-backend
+            DEFINITIONS "CY_SWIFT_EXPORTS_MODULE=\"${exports_module}\"")
+        target_include_directories(cy_test_integration_editor_window_behaviour_exports PRIVATE
+                                   "${tests_dir}/..")
+        add_dependencies(cy_test_integration_editor_window_behaviour_exports
+                         cy_swift_exports_fixture)
+    endif()
+
     target_include_directories(cy_test_integration_editor_window_navigation PRIVATE
                                "${tests_dir}/.."
                                "${CMAKE_SOURCE_DIR}/src/editor_backend/tests"
@@ -352,7 +372,7 @@ function(cy_editor_window_runtime_declare_tests)
                 SOURCES "${tests_dir}/test_script_runtime.cpp"
                         "${tests_dir}/../script_runtime.cpp"
                 DEPENDENCIES cy::abi cy::gameplay-play cy::physics-reference
-                             cy::scene-serialization cy::scene cy::game-backend
+                             cy::scene-serialization cy::scene cy::game-backend cy::editor-backend
                 DEFINITIONS "CY_SPIN_MODULE=\"${spin_module}\"")
             if(CY_VFX)
                 target_sources(cy_test_smoke_editor_script_runtime PRIVATE

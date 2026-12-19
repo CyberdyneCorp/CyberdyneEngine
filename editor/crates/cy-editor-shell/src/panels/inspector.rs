@@ -28,6 +28,7 @@
 //! vector field and a handle in the viewport are the same hue because they are the same call, not
 //! because two tables agree.
 
+use cy_editor_commands::Arguments;
 use cy_editor_core::value::Value;
 use cy_editor_documents::selection::CommonValue;
 use cy_editor_interface::inspector::{Control, InspectorRow, InspectorSection, lanes};
@@ -81,6 +82,7 @@ pub(super) fn show(panels: &mut Panels<'_>, ui: &mut egui::Ui) {
     // the generated form, as the material sync action is: they invoke the lighting commands and
     // replace no generated row.
     super::lighting::inspector_rows(panels, ui);
+    add_component_row(panels, ui);
 
     if panels.shell.inspector.catalogue().is_none() {
         nothing_here(
@@ -141,6 +143,46 @@ pub(super) fn show(panels: &mut Panels<'_>, ui: &mut egui::Ui) {
     apply(panels, edits);
     if let Some(class) = source_to_open {
         panels.intents.push(Intent::OpenBehaviourSource(class));
+    }
+}
+
+/// Add Component: the components the one selected entity could be given, through the same
+/// `scene.add-component` command the palette and an agent run. Offered beside the generated form, as
+/// the lighting rows are; it replaces no generated row.
+fn add_component_row(panels: &mut Panels<'_>, ui: &mut egui::Ui) {
+    let mut nodes = panels.editor.selection.get().nodes();
+    let (Some(node), None) = (nodes.next(), nodes.next()) else {
+        return;
+    };
+    let Some(document) = panels
+        .editor
+        .workspace
+        .active()
+        .and_then(|active| panels.editor.documents.get(active))
+    else {
+        return;
+    };
+    let addable = cy_editor_services::components::addable_components(document, node);
+    if addable.is_empty() {
+        return;
+    }
+    let mut chosen = None;
+    egui::ComboBox::from_id_salt(("inspector-add-component", node))
+        .selected_text("Add Component")
+        .show_ui(ui, |ui| {
+            for name in &addable {
+                if ui.selectable_label(false, name).clicked() {
+                    chosen = Some(name.clone());
+                }
+            }
+        });
+    if let Some(component) = chosen {
+        panels.intents.push(Intent::Invoke(
+            "scene.add-component".into(),
+            Arguments::new()
+                .with("entity", Value::Text(node.to_string()))
+                .with("component", Value::Text(component)),
+        ));
     }
 }
 

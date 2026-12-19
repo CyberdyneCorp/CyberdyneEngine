@@ -4,6 +4,7 @@
 
 #include <cy/editor/animation_service.h>
 #include <cy/editor/audio_service.h>
+#include <cy/editor/behaviour_service.h>
 #include <cy/editor/script_service.h>
 #include <cy/graph/material/canvas.h>
 #include <cy/graph/material/lower_material.h>
@@ -1113,6 +1114,14 @@ CyResult dispatch_script(CyServiceSession_T& session, std::string_view operation
     return refusal.refused() ? failed(session, refusal.code, refusal.detail) : CY_RESULT_OK;
 }
 
+CyResult dispatch_behaviour(CyServiceSession_T& session, std::string_view operation,
+                            cy::editor::BehaviourCatalogue* catalogue) noexcept {
+    const cy::editor::BehaviourRefusal refusal = cy::editor::answer_behaviour(
+        catalogue, operation, {session.request_payload.data(), session.request_payload.size()},
+        session.event_payload);
+    return refusal.refused() ? failed(session, refusal.code, refusal.detail) : CY_RESULT_OK;
+}
+
 CyResult dispatch_animation(CyServiceSession_T& session, std::string_view operation,
                             cy::editor::AnimationPreviewRuntime* preview,
                             cy::editor::AnimationBakeRuntime* baker) noexcept {
@@ -1140,7 +1149,7 @@ CyResult capabilities(CyServiceSession_T& session,
     if (!put_u32(session.event_payload, 1) ||
         !put_u32(session.event_payload,
                  static_cast<u32>(std::size(operations) + (authoring_runtime != nullptr ? 1 : 0) +
-                                  vfx_operations + cy::editor::kScriptOperations.size() +
+                                  vfx_operations + cy::editor::kScriptOperations.size() + 1 +
                                   cy::editor::kAnimationOperations.size()))) {
         return CY_RESULT_OUT_OF_MEMORY;
     }
@@ -1155,6 +1164,11 @@ CyResult capabilities(CyServiceSession_T& session,
         if (!put_text(session.event_payload, operation)) {
             return CY_RESULT_OUT_OF_MEMORY;
         }
+    }
+    // A Swift behaviour's exports (ABI 1.22). Always listed, refused by name until a host binds its
+    // module, as the Play operations are.
+    if (!put_text(session.event_payload, "script.behaviour.exports")) {
+        return CY_RESULT_OUT_OF_MEMORY;
     }
     // The animation panel's (#29). Always served: the catalogue and the compiler need no host, and
     // the preview refuses by name until a host binds its character.
@@ -1400,6 +1414,8 @@ CyResult MaterialService::poll(CyServiceSession session, CyServiceEvent& out_eve
         result = dispatch_preview(*session, operation, preview_runtime_);
     } else if (!session->cancelled && operation.starts_with("audio.")) {
         result = dispatch_audio(*session, operation, audio_);
+    } else if (!session->cancelled && operation.starts_with("script.behaviour.")) {
+        result = dispatch_behaviour(*session, operation, behaviours_);
     } else if (!session->cancelled && operation.starts_with("script.")) {
         result = dispatch_script(*session, operation, scripts_);
     } else if (!session->cancelled && operation.starts_with("animation.")) {

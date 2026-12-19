@@ -772,6 +772,31 @@ static uint32_t abi_behaviour_generation(CyBehaviourType type) {
     return (type != nullptr) ? type->generation : 0;
 }
 
+// --- 1.22: exported properties -------------------------------------------------------------------
+
+static uint32_t abi_behaviour_export_count(CyBehaviourType type) {
+    return (type != nullptr) ? static_cast<uint32_t>(type->exports.size()) : 0;
+}
+
+static CyResult abi_behaviour_export(CyBehaviourType type, uint32_t index, CyExportDesc* out_desc) {
+    if (type == nullptr || out_desc == nullptr) {
+        return cy::abi::report(CY_RESULT_INVALID_ARGUMENT,
+                               "a behaviour type and out_desc are required");
+    }
+    if (index >= type->exports.size()) {
+        return cy::abi::report(CY_RESULT_OUT_OF_RANGE, "the behaviour declares fewer exports");
+    }
+    // The prefix both sides agree on, as `world_component_info` writes; zero means "the size I
+    // know".
+    const cy::usize wanted = (out_desc->struct_size == 0)
+                                 ? sizeof(CyExportDesc)
+                                 : static_cast<cy::usize>(out_desc->struct_size);
+    std::memcpy(static_cast<void*>(out_desc), static_cast<const void*>(&type->exports[index]),
+                wanted < sizeof(CyExportDesc) ? wanted : sizeof(CyExportDesc));
+    cy::abi::clear_last_error();
+    return CY_RESULT_OK;
+}
+
 // --- 1.1: describing a world the caller did not build --------------------------------------------
 
 static uint32_t abi_world_component_count(CyWorld world_handle) {
@@ -1299,6 +1324,9 @@ const CyInterface kInterface = {
     &cy::abi::game::net_match_desync,
     &cy::abi::game::net_match_unit_owner,
     &cy::abi::game::net_match_leave,
+    // 1.22: exported properties
+    &abi_behaviour_export_count,
+    &abi_behaviour_export,
 };
 
 }  // namespace
@@ -1317,9 +1345,9 @@ extern "C" const CyInterface* cy_get_interface(uint32_t requested_major, uint32_
     // so the message names them rather than saying "version mismatch".
     if (requested_minor > CY_ABI_MINOR) {
         // The sentence names the minor, so bumping CY_ABI_MINOR without it is a compile error.
-        static_assert(CY_ABI_MINOR == 21U, "update the version in the message below");
+        static_assert(CY_ABI_MINOR == 22U, "update the version in the message below");
         (void)cy::abi::report(CY_RESULT_VERSION_MISMATCH,
-                              "this engine exports ABI 1.21 and the module requires a later minor");
+                              "this engine exports ABI 1.22 and the module requires a later minor");
         return nullptr;
     }
     // A MINOR THE ENGINE HAS PASSED IS THE "newer engine, older module" CASE, and it is the one the

@@ -261,7 +261,7 @@ Two bounded discovery paths support release and roadmap checks without replacing
 | Area | Registered commands added or completed by this pass |
 |---|---|
 | Hierarchy and history | `scene.rename-entity`, `scene.reparent-entity`, `scene.create-entity`, `edit.undo`, `edit.redo` |
-| Components | `scene.add-component`, `scene.remove-component`, `scene.set-field` — any type the world's schema declares, by name; see [Authoring any component](#authoring-any-component-by-name) |
+| Components | `scene.add-component`, `scene.remove-component`, `scene.set-field` — any type the world's schema declares, by name; `script.set-export`, `script.clear-export` — a Swift behaviour's per-entity export overrides; see [Authoring any component](#authoring-any-component-by-name) |
 | Settings | `settings.set-flag`, `settings.set-whole`, `settings.set-real`, `settings.set-text`, `settings.set-list`, `settings.reset` |
 | Source control | `source-control.refresh`, `source-control.history`, `source-control.checkout`, `source-control.revert`, `source-control.submit`, `source-control.lock`, `source-control.unlock` |
 | Swift Workspace | `source.write`, `source.delete`, `project.build`, `project.reload` |
@@ -753,7 +753,16 @@ bool, an entity's 32-digit identity for an entity. Each is one undoable transact
 records the values it removed so undo restores them. `ScriptBehaviour` is declared by the world on
 first use, because the hosted runtime reads it by name from the world rather than from the type
 manifest. `tests/a_game_author_builds_a_level.rs` runs the whole loop: new project, entities,
-components, undo and redo, save, reopen byte-for-byte, and play.
+components, undo and redo, save, reopen byte-for-byte, and play. The inspector's Add Component list
+(`components::addable_components`) offers the schema's types the selected entity lacks, plus
+`ScriptBehaviour` before the world declares it, and runs the same command.
+
+A Swift behaviour's `@Export` properties are overridden per entity with `script.set-export` and
+`script.clear-export` (`crates/cy-editor-services/src/behaviour_exports.rs`). The engine lists each
+export's name, kind and range through `script.behaviour.exports`; the command takes that kind and
+range, refuses a value outside the range, and stores the override as a field of that entity's
+`ScriptBehaviour` — declared on first use, absent on every entity that keeps the default — so it
+saves and reloads with the world, and Play applies it to that entity's instance only.
 
 ## Project files are read once, not every frame
 

@@ -54,6 +54,7 @@ pub fn register(registry: &mut Registry) -> Result<()> {
     // Any component the world's schema declares, added, removed and set by name. See
     // `crate::components`.
     crate::components::register(registry)?;
+    crate::behaviour_exports::register(registry)?;
     // Importing a source asset from inside the editor, and landing it in the world. See
     // `crate::assets`.
     crate::assets::register(registry)?;
@@ -851,6 +852,9 @@ mod tests {
         let ui_layout = 10 + 3;
         // Any component by its schema name: add, remove and set a field, in `crate::components`.
         let components = 3;
+        // A Swift behaviour's per-entity export overrides: set and clear, in
+        // `crate::behaviour_exports`.
+        let behaviour_exports = 2;
         assert_eq!(
             registry.len(),
             earlier
@@ -863,6 +867,7 @@ mod tests {
                 + illumination
                 + ui_layout
                 + components
+                + behaviour_exports
         );
         for metadata in registry.all() {
             metadata.validate().unwrap();

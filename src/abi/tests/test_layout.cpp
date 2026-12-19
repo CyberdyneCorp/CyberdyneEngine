@@ -29,7 +29,7 @@ CY_TEST_CASE("every ABI struct has the size the header declares") {
     CY_CHECK_EQ(sizeof(CyVar), 32U);
     CY_CHECK_EQ(sizeof(CyFieldDesc), 24U);
     CY_CHECK_EQ(sizeof(CyComponentTypeDesc), 32U);
-    CY_CHECK_EQ(sizeof(CyBehaviourVTable), 120U);
+    CY_CHECK_EQ(sizeof(CyBehaviourVTable), 152U);
     CY_CHECK_EQ(sizeof(CyBorrow), 16U);
     CY_CHECK_EQ(sizeof(CyServiceRequest), 40U);
     CY_CHECK_EQ(sizeof(CyServiceEvent), 40U);
@@ -697,4 +697,19 @@ CY_TEST_CASE("the 1.21 collision event has the offsets the description generator
     CY_CHECK_EQ(offsetof(CyCollisionEvent, point), 32U);
     CY_CHECK_EQ(offsetof(CyCollisionEvent, normal), 44U);
     CY_CHECK_EQ(offsetof(CyCollisionEvent, impulse), 56U);
+}
+
+CY_TEST_CASE(
+    "the 1.22 export description and vtable entries have the offsets the description "
+    "generator computes") {
+    CY_CHECK_EQ(sizeof(CyExportDesc), 40U);
+    CY_CHECK_EQ(offsetof(CyExportDesc, type), 4U);
+    CY_CHECK_EQ(offsetof(CyExportDesc, flags), 8U);
+    CY_CHECK_EQ(offsetof(CyExportDesc, range_min), 16U);
+    CY_CHECK_EQ(offsetof(CyExportDesc, range_max), 24U);
+    CY_CHECK_EQ(offsetof(CyExportDesc, name), 32U);
+    CY_CHECK_EQ(offsetof(CyBehaviourVTable, export_count), 120U);
+    CY_CHECK_EQ(offsetof(CyBehaviourVTable, exports), 128U);
+    CY_CHECK_EQ(offsetof(CyBehaviourVTable, get_export), 136U);
+    CY_CHECK_EQ(offsetof(CyBehaviourVTable, set_export), 144U);
 }

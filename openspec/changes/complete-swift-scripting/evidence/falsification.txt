@@ -1,0 +1,112 @@
+# Mutations applied to the shipped sources, each run on the case it targets and restored; the tree
+# was clean after every one. Host: Linux x86-64, Swift 6.3.3 (the probe cases script the banner, so
+# they do not depend on the host's toolchain), GCC 13, Development.
+#
+# Every mutation below turned its case RED.
+
+== P1: the probe ignores CY_SWIFT_PIN_ENFORCE (a drifted toolchain configures in CI)
+   bindings/swift/tools/cy_swift_module.py (`if problem and os.environ.get(...) == "1":` -> `if False:`)
+   run: python3 tools/ci/test_recipes.py
+   RED fail a Swift toolchain other than the pin fails configure in CI
+       enforced, 'Swift version 6.4.3 (swift-6.4.3-RELEASE)' probed 0, expected 3
+
+== P2: the probe builds game modules on Windows
+   bindings/swift/tools/cy_swift_module.py (`if sys.platform == "win32" and not package_only:` -> `if False:`)
+   run: python3 tools/ci/test_recipes.py
+   RED fail Windows runs the Swift package and builds no game module
+       --probe on Windows answered 0 (); game modules must be declined with the reason
+
+== P3: an arm64 job builds the tree with the image's Swift (check_workflows' own fixtures)
+   run: python3 tools/ci/check_workflows.py --selftest
+   ok   rejected: without `just ci-swift-install`
+   ok   rejected: installs Swift 6.4.3      (compnerd swift-version names another release)
+   ok   rejected: installs Swift 6.4.3      (compnerd swift-build names another release)
+
+== E1: the engine does not enforce an export's declared range
+   src/abi/src/exports.cpp `within_range` (`if ((desc.flags & CY_EXPORT_RANGE) == 0U)` -> `if (true)`)
+   run: unit.abi_static, integration.editor_window_behaviour_exports
+   RED test_exports_static.cpp:160: REQUIRE_FALSE( above.has_value() ) is NOT correct!
+   RED test_behaviour_exports.cpp:265: REQUIRE_FALSE( started.has_value() ) is NOT correct!
+       (the old editor path, a forged state blob handed to `deserialize`, had no range check at all:
+       this is the case that held it)
+
+== E2: Play does not apply the authored ScriptBehaviour overrides
+   samples/05b-editor-window/runtime/script_runtime.cpp `apply_overrides` returns before the loop
+   run: integration.editor_window_behaviour_exports
+   RED test_behaviour_exports.cpp:234: CHECK_EQ( read(scripts, overridden, "jumpVelocity").payload.as_f32, 12.5F ) is NOT correct!
+   RED test_behaviour_exports.cpp:235: CHECK_EQ( read(scripts, overridden, "lives").payload.as_i64, 5 ) is NOT correct!
+   RED test_behaviour_exports.cpp:236: CHECK_EQ( read_text(scripts, overridden, "title"), "veteran" ) is NOT correct!
+
+== E3: CyberdyneKit describes no range
+   bindings/swift/Sources/CyberdyneKit/BehaviourBridge.swift (`desc.flags = ExportFlags.range.rawValue` -> `desc.flags = 0`)
+   run: swift test --filter ExportDescriptionTests
+   RED ExportDescriptionTests.swift:82: testEachExportIsDescribedWithItsKindAndRange : XCTAssertEqual failed: ("0") is not equal to ("1")
+
+== E4: the editor command does not check the range the engine reported
+   editor/crates/cy-editor-services/src/behaviour_exports.rs `within_range` (`||` -> `&&`)
+   run: cargo test -p cy-editor-services --test a_game_author_builds_a_level
+   RED an_export_override_is_per_entity_range_checked_saved_reopened_and_undone ... FAILED
+       (a_game_author_builds_a_level.rs:332: "a value outside the declared range is refused")
+
+== S1: the static archive's link drops swiftrt.o
+   build/dev/bindings/swift/exports/static/libCyGame.link without its swiftrt.o line, the test
+   executable relinked by hand from the same objects
+   run: the relinked integration.swift_static
+   RED test_swift_static.cpp:57: FATAL ERROR: test case CRASHED: SIGSEGV - Segmentation violation signal
+       ("Bad pointer dereference": the image's Swift metadata was never registered, so the
+       registration's first conformance lookup read garbage. The link itself succeeds, which is
+       why `link_flags` names the file and does not leave it to the reader.)
+
+== S2: the static archive's entry symbols are not named undefined
+   tools/cy_swift_module.py without `entry_undefined()` in the response file (the first version)
+   run: building integration.swift_static
+   RED test_swift_static.cpp:60: undefined reference to `cy_module_shutdown' / `cy_module_entry'
+       (the compiler driver puts link options before the object that references them, so the
+       archive was scanned while nothing wanted its members)
+
+# Found by CI run 50288015448 on PR #212, each fixed at its root and each case run against the
+# code before the fix.
+
+== C1: ci-swift-install saved swift.org's keys still gzip-encoded (linux-arm64 legs: "gpg: no
+   valid OpenPGP data found"); swift.org answers all-keys.asc with Content-Encoding: gzip
+   fix: just/ci.just, `curl --compressed` for the key file
+   run: tools/ci/test_recipes.py 'ci-swift-install reads the keys swift.org serves compressed'
+        (the recipe's own curl line against a local server answering with Content-Encoding: gzip)
+   RED on the old recipe: the recipe saved b"\x1f\x8b\x08\x00..."..., not the armored keys
+   GREEN after; the real key file then imports 9 keys including EF80A866B47A981F, the signer of
+   swift-6.0.3-RELEASE-ubuntu24.04-aarch64.tar.gz.sig
+
+== C2: gha-setup-swift's update-sdk-modules: true replaced 6.0.3's Windows SDK module maps with
+   swiftlang/swift main's, which name SwiftUCRT.h (integration.swift_package on Windows: "header
+   'SwiftUCRT.h' not found", "could not build C module 'SwiftOverlayShims'")
+   fix: .github/workflows/ci.yml, update-sdk-modules: false on the three Windows installs
+   run: tools/ci/check_workflows.py swift_drift over the old ci.yml
+   RED on the old workflow: job 'build', 'test' and 'milestone-platform' set update-sdk-modules:
+       true, which replaces Swift 6.0.3's Windows SDK module maps with swiftlang/swift main's
+   selftest: ok rejected: update-sdk-modules: true; ok accepted: ... update-sdk-modules: false
+
+# Found by CI run 50392159306 on PR #212 (after C2 cleared the SwiftUCRT.h error).
+
+== C3: Swift 6.0.3's ucrt.modulemap against the image's Windows SDK 10.0.26100: "cyclic dependency
+   in module 'ucrt': ucrt -> _Builtin_intrinsics -> ucrt" (integration.swift_package, Windows)
+   fix: tools/ci/swift_windows_sdk.py installs swiftlang/swift 4596a04f6a's ucrt and vcruntime maps
+        (the SDK-26100 fix, before the maps named SwiftUCRT.h), each pinned by SHA-256, through
+        `just ci-swift-windows-sdk` after every Windows Swift install
+   run: tools/ci/check_workflows.py swift_drift over the workflow before the fix
+   RED: job 'build', 'test' and 'milestone-platform' install Swift on Windows without
+        `just ci-swift-windows-sdk`
+   run: tools/ci/test_recipes.py 'the Windows SDK module maps are installed only when their hashes
+        match' (a tampered vcruntime map refuses the whole install and leaves both maps unchanged)
+   mutation: swift_windows_sdk.py writing each map as it is fetched (write inside the first loop)
+   RED: a refused install still overwrote one of the SDK's maps
+
+# Found by CI run 50392159306's successor on PR #212, once C3 let the Windows package compile.
+
+== C4: CyberdyneKit assumed CyInitLevel's raw type is UInt32; under MSVC a C enum's underlying type
+   is int, so Module.swift:142 and :149 did not compile on Windows ("cannot convert value of type
+   'Int32' to expected argument type 'UInt32'")
+   fix: Module.swift converts the level with UInt32(exactly:), which accepts either signedness
+   regression test: integration.swift_package on the Windows `test` leg, the case this change
+   registers there. Clang picks the enum's underlying type by target triple, so no Linux flag
+   reproduces it (`-Xcc -fms-compatibility` builds the old code cleanly).
+   RED on the old code: run for 59e0ab67, `test windows-x86_64`, integration.swift_package

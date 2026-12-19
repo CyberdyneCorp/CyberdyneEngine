@@ -117,7 +117,16 @@ public:
     [[nodiscard]] static Expected<ModuleImage, Error> open(const char* path,
                                                            const char* entry_symbol) noexcept;
 
+    /// An image that is part of the executable: a shipping build linked the module's static archive
+    /// and names its entry function directly, so there is no library to open, no symbol to look up
+    /// and nothing that could ever be unloaded. `swift-scripting`'s "Shipping build has no dynamic
+    /// module load".
+    [[nodiscard]] static ModuleImage linked(CyModuleEntryFn entry,
+                                            CyModuleShutdownFn shutdown) noexcept;
+
     [[nodiscard]] bool is_open() const noexcept { return handle_ != nullptr; }
+    /// True for an image `linked` made: the module is the executable's own code.
+    [[nodiscard]] bool is_linked() const noexcept { return linked_; }
     [[nodiscard]] CyModuleEntryFn entry() const noexcept { return entry_; }
     [[nodiscard]] CyModuleShutdownFn shutdown() const noexcept { return shutdown_; }
     [[nodiscard]] u32 generation() const noexcept { return generation_; }
@@ -133,6 +142,7 @@ private:
     CyModuleEntryFn entry_ = nullptr;
     CyModuleShutdownFn shutdown_ = nullptr;
     u32 generation_ = 0;
+    bool linked_ = false;
 };
 
 /// A live behaviour instance, and the generation whose code created it.
@@ -205,6 +215,30 @@ public:
     [[nodiscard]] Expected<ReloadReport, Error> load(const ModuleManifest& manifest,
                                                      const char* library_path) noexcept;
 
+    /// Bring up a module LINKED INTO THIS EXECUTABLE, from its entry function: the shipping
+    /// configuration. Registration happens here, at startup, exactly as `load` performs it, but no
+    /// library is opened and no symbol is looked up. Such a module cannot be reloaded: `reload`
+    /// refuses with PermissionDenied whatever the manifest says, because there is no second image
+    /// to load and the code is the executable's own.
+    [[nodiscard]] Expected<ReloadReport, Error> load_static(
+        const ModuleManifest& manifest, CyModuleEntryFn entry,
+        CyModuleShutdownFn shutdown = nullptr) noexcept;
+
+    /// ABI 1.22: the exports the current generation's behaviour type `type_name` declares, in
+    /// declaration order — each one's name, `CyVarType` and range constraint. Empty for a type
+    /// with none; NotFound for a type the generation did not register.
+    [[nodiscard]] Expected<Span<const CyExportDesc>, Error> exports(const char* type_name) noexcept;
+
+    /// Read export `name` of the instance in `slot`, through the vtable of the generation that
+    /// created it. A string value is the caller's to release with `var_release`.
+    [[nodiscard]] Expected<CyVar, Error> get_export(u32 slot, const char* name) const noexcept;
+
+    /// Assign export `name` of the instance in `slot`: an authored per-instance override. The value
+    /// is converted to the declared type where nothing is lost — any integer width to an integer
+    /// export, f32 and f64 to each other — and refused with InvalidArgument when it is another
+    /// kind, and with OutOfRange outside a declared range, before the module is called.
+    [[nodiscard]] Status set_export(u32 slot, const char* name, const CyVar& value) noexcept;
+
     /// Create an instance of a registered behaviour type. The instance remembers this generation.
     [[nodiscard]] Expected<u32, Error> create(const char* type_name, CyEntity entity) noexcept;
 
@@ -250,6 +284,8 @@ public:
     [[nodiscard]] u32 images() const noexcept { return static_cast<u32>(images_.size()); }
 
 private:
+    /// Whether `reload` may run at all: something loaded, declared hot-reloadable, not linked in.
+    [[nodiscard]] Status reloadable() const noexcept;
     struct SavedInstance {
         u32 slot = 0;
         u32 schema = 0;

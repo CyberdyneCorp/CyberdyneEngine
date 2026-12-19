@@ -2153,6 +2153,8 @@ int main(int argc, char** argv) {
         editor::IlluminationService illumination_service(allocator, &gi_source);
         editor_service.set_audio(audio.authoring());
         editor_service.set_scripts(&graphs);
+        // A Swift behaviour's exports for the inspector, from the project's built module (1.22).
+        editor_service.set_behaviours(&scripts);
 #if defined(CY_EDITOR_HAS_ANIMATION)
         // The animation panel's character (#29). Previewed only where a world is drawn, and only on
         // a frame with skinned pipelines; elsewhere `animation.preview.set` is refused by name.

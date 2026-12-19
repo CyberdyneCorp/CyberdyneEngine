@@ -3301,6 +3301,46 @@ impl CollisionPhase {
         }
     }
 }
+/// `CyExportFlags`, as the ABI declares it.
+///
+/// Stored as `u32` because that is what the ABI carries it in. `from_raw` is the only
+/// way in: a value the engine sent that this SDK does not know is a `None` to be reported,
+/// never a transmute — an unknown discriminant in a Rust enum is undefined behaviour, and an
+/// engine one minor version ahead is exactly how one arrives.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
+#[repr(u32)]
+pub enum ExportFlags {
+    /// `CY_EXPORT_RANGE` = 1.
+    Range = 1,
+}
+
+impl ExportFlags {
+    /// Every value, in declaration order. Lets a caller enumerate without a range.
+    pub const ALL: [ExportFlags; 1] = [ExportFlags::Range];
+
+    /// The value the ABI carries, or `None` when this build has no name for it.
+    #[must_use]
+    pub const fn from_raw(raw: u32) -> Option<Self> {
+        match raw {
+            1 => Some(ExportFlags::Range),
+            _ => None,
+        }
+    }
+
+    /// The integer the ABI carries this value as.
+    #[must_use]
+    pub const fn as_raw(self) -> u32 {
+        self as u32
+    }
+
+    /// The C spelling, for diagnostics that have to be read beside the header.
+    #[must_use]
+    pub const fn c_name(self) -> &'static str {
+        match self {
+            ExportFlags::Range => "CY_EXPORT_RANGE",
+        }
+    }
+}
 
 impl Status {
     /// What a caller should understand by this status.

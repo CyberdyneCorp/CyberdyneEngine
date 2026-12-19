@@ -175,6 +175,72 @@ ci-cross-install target:
         libxcursor-dev:arm64 libxi-dev:arm64 libxfixes-dev:arm64 libxkbcommon-dev:arm64 \
         libwayland-dev:arm64
 
+# THE PINNED SWIFT ON A LINUX LEG swift-actions/setup-swift DOES NOT SERVE. The linux-arm64 image
+# ships its own Swift, and until this recipe that leg built every game module with it — 6.4.3 while
+# the justfile pinned 6.0.3 (run 50234944920). This installs `swift_pin_version` from swift.org's
+# release tarball for the runner's distribution and architecture, verifies the tarball's signature
+# against swift.org's published keys before unpacking it, and puts it first on the PATH of every
+# later step. cy_swift_module.py's probe then holds the build to that version
+# (CY_SWIFT_PIN_ENFORCE). CI only: it installs packages with sudo.
+#
+# Install the pinned Swift toolchain from swift.org on a hosted Linux runner. Usage: just ci-swift-install
+ci-swift-install:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if [ "${GITHUB_ACTIONS:-}" != "true" ]; then
+        echo "ci-swift-install: refusing outside a GitHub-hosted runner (GITHUB_ACTIONS is not 'true'): it installs system packages" >&2
+        exit 2
+    fi
+    version="{{swift_pin_version}}"
+    case "$(uname -m)" in
+        aarch64) platform="ubuntu2404-aarch64"; suffix="ubuntu24.04-aarch64" ;;
+        x86_64) platform="ubuntu2404"; suffix="ubuntu24.04" ;;
+        *) echo "ci-swift-install: no swift.org toolchain is declared for $(uname -m)" >&2; exit 2 ;;
+    esac
+    # The packages swift.org lists for Ubuntu 24.04, less those every hosted image already has.
+    just ci-apt-update
+    sudo apt-get install -y --no-install-recommends binutils gnupg2 libc6-dev         libcurl4-openssl-dev libedit2 libgcc-13-dev libncurses-dev libpython3-dev libsqlite3-0         libstdc++-13-dev libxml2-dev libz3-dev pkg-config tzdata unzip zlib1g-dev
+    name="swift-${version}-RELEASE-${suffix}"
+    url="https://download.swift.org/swift-${version}-release/${platform}/swift-${version}-RELEASE/${name}.tar.gz"
+    work="${RUNNER_TEMP:-/tmp}/swift-install"
+    rm -rf "${work}"
+    mkdir -p "${work}"
+    curl -fsSL --retry 3 -o "${work}/${name}.tar.gz" "${url}"
+    curl -fsSL --retry 3 -o "${work}/${name}.tar.gz.sig" "${url}.sig"
+    # swift.org serves the key file with Content-Encoding: gzip; without --compressed curl saves the
+    # compressed bytes and gpg imports nothing ("no valid OpenPGP data found", run 50288015448).
+    curl -fsSL --compressed --retry 3 -o "${work}/keys.asc" https://www.swift.org/keys/all-keys.asc
+    export GNUPGHOME="${work}/gnupg"
+    mkdir -m 700 "${GNUPGHOME}"
+    gpg --batch --quiet --import "${work}/keys.asc"
+    gpg --batch --verify "${work}/${name}.tar.gz.sig" "${work}/${name}.tar.gz"
+    prefix="${RUNNER_TOOL_CACHE:-${HOME}/.local}/swift-${version}"
+    rm -rf "${prefix}"
+    mkdir -p "${prefix}"
+    tar -xzf "${work}/${name}.tar.gz" -C "${prefix}" --strip-components=1
+    echo "${prefix}/usr/bin" >> "${GITHUB_PATH}"
+    "${prefix}/usr/bin/swift" --version
+
+# THE WINDOWS SDK MODULE MAP THE PINNED SWIFT NEEDS ON windows-2022. Swift 6.0.3's ucrt.modulemap
+# predates Windows SDK 10.0.26100 and importing the C runtime cycles through clang's intrinsics;
+# tools/ci/swift_windows_sdk.py says why the fixed map comes from a pinned swiftlang/swift commit
+# rather than from gha-setup-swift's `update-sdk-modules`. Run after the Swift install, which
+# exports SDKROOT. CI only: it rewrites a file inside the installed toolchain.
+#
+# Install the pinned ucrt.modulemap into the Swift Windows SDK. Usage: just ci-swift-windows-sdk
+ci-swift-windows-sdk:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd "{{root}}"
+    if [ "${GITHUB_ACTIONS:-}" != "true" ]; then
+        echo "ci-swift-windows-sdk: refusing outside a GitHub-hosted runner (GITHUB_ACTIONS is not 'true'): it rewrites the installed toolchain" >&2
+        exit 2
+    fi
+    if command -v python.exe >/dev/null 2>&1; then
+        exec python.exe tools/ci/swift_windows_sdk.py
+    fi
+    exec python3 tools/ci/swift_windows_sdk.py
+
 # THE HOSTED IMAGE'S CRASH REPORTER, STOPPED BEFORE A QUIET-HOST CRITERION RUNS. `m0:test`,
 # `m1:four-profiles` and `m11d5:renderer-options-off-is-clean` failed nightly run 47981195151 with
 # "host too busy: other processes used 2.36 to 2.96 of 4 cores". Sampled a second at a time on the

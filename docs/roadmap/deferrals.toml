@@ -355,8 +355,8 @@ recorded_at = "m11e"
 
 [[deferral]]
 capability = "swift-scripting"
-requirements = ["Concurrency rules", "Debugging and diagnostics", "Other languages are not precluded"]
-unmet = "No ABI entry is asynchronous, so no awaited asset load resumes on the simulation thread; a Swift trap terminates the process, engine errors carry no Swift backtrace, the profiler does not attribute time to Swift systems, and LLDB debugging is not exercised; and no second-language binding is generated from the ABI description to show that the description alone is sufficient."
+requirements = ["Generated overlay", "Concurrency rules", "Debugging and diagnostics", "Other languages are not precluded"]
+unmet = "No ABI entry is asynchronous, so no awaited asset load resumes on the simulation thread and the overlay generator, which wraps an asynchronous entry in a Swift `async` function, has none to wrap; a Swift trap terminates the process, engine errors carry no Swift backtrace, the profiler does not attribute time to Swift systems, and LLDB debugging is not exercised; and no second-language binding is generated from the ABI description to show that the description alone is sufficient."
 reason = "Decided at the M11.e sweep: the played games call the ABI synchronously and ship without these. The M12 slice, the first gameplay written in Swift at scale (its task 1.4), is the first consumer of async loads and Swift diagnostics, but the other-language binding was deferred with them in the lean variant and has no consumer before M14. One deferral names one rung, so all three re-enter at the later one, M14; the M12 slice may build the first two sooner."
 returns_when = "Swift gameplay (the M12 slice's is the first) awaits asset loads through an async ABI entry and a trapping behaviour is disabled with a Swift backtrace instead of ending the process, or a project binds a second language from the ABI description."
 reenters_at = "m14"

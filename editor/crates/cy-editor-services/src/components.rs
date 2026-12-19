@@ -222,6 +222,30 @@ fn declare_engine_contract(schema: &mut DocumentSchema, name: &str) {
     }
 }
 
+/// The components `scene.add-component` would give `node`, sorted by name: every type the document's
+/// schema declares that the node lacks, and each engine-contract component (`ScriptBehaviour`) the
+/// schema does not declare yet — adding one declares it. Authoring-only types are the editor's own
+/// bookkeeping and are not offered. This is the inspector's Add Component list.
+#[must_use]
+pub fn addable_components(document: &cy_editor_documents::Document, node: NodeId) -> Vec<String> {
+    let schema = document.schema();
+    let mut names: Vec<String> = schema
+        .types()
+        .filter(|definition| !definition.authoring_only)
+        .filter(|definition| !document.content().has_component(node, definition.id))
+        .map(|definition| definition.name.clone())
+        .collect();
+    names.extend(
+        ENGINE_CONTRACT
+            .iter()
+            .map(|(name, _)| *name)
+            .filter(|name| schema.type_named(name).is_none())
+            .map(str::to_string),
+    );
+    names.sort_unstable();
+    names
+}
+
 /// The document, entity and component name every command here starts from.
 struct Target {
     document: DocumentId,
