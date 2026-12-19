@@ -184,6 +184,8 @@ jobs:
   #                 (cy_swift_module.py's `--probe` says why).
   #                 update-sdk-modules stays false: true downloads swiftlang/swift main's module
   #                 maps over the pinned SDK's, and they name SwiftUCRT.h, which 6.0.3 lacks.
+  #                 `just ci-swift-windows-sdk` installs the one map 6.0.3 needs for the image's
+  #                 Windows SDK 10.0.26100, from a pinned swiftlang/swift commit.
   #
   # WHAT HOLDS EVERY LEG TO THE PIN: CY_SWIFT_PIN_ENFORCE, set for the whole workflow above. The
   # probe every Swift build starts from refuses any other version at configure time, so an image
@@ -255,6 +257,9 @@ jobs:
           swift-version: swift-6.0.3-release
           swift-build: 6.0.3-RELEASE
           update-sdk-modules: false
+      - name: Install the Windows SDK module map the pinned Swift needs
+        if: matrix.swift == 'windows'
+        run: just ci-swift-windows-sdk
       - name: Install the tools the doctor requires
         run: npm install -g @fission-ai/openspec@1.14.0
       # The pinned LLVM tooling. `just env-doctor` requires it on every host — the format and lint
@@ -383,6 +388,9 @@ jobs:
           swift-version: swift-6.0.3-release
           swift-build: 6.0.3-RELEASE
           update-sdk-modules: false
+      - name: Install the Windows SDK module map the pinned Swift needs
+        if: matrix.swift == 'windows'
+        run: just ci-swift-windows-sdk
       - name: Install the window-system headers SDL3 builds against
         if: runner.os == 'Linux'
         run: |
@@ -2286,6 +2294,9 @@ jobs:
           swift-version: swift-6.0.3-release
           swift-build: 6.0.3-RELEASE
           update-sdk-modules: false
+      - name: Install the Windows SDK module map the pinned Swift needs
+        if: matrix.platform == 'windows'
+        run: just ci-swift-windows-sdk
       - name: Install the generator
         if: runner.os == 'macOS'
         run: brew install ninja

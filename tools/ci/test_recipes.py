@@ -2053,6 +2053,60 @@ def swift_install_reads_the_keys_swift_org_serves_compressed(root: pathlib.Path)
     return []
 
 
+def the_windows_sdk_module_maps_are_installed_only_when_their_hashes_match(
+        root: pathlib.Path) -> list[str]:
+    """`just ci-swift-windows-sdk` replaces Swift 6.0.3's C runtime maps only with the pinned ones.
+
+    On windows-2022 (Windows SDK 10.0.26100) Swift 6.0.3's own ucrt map makes importing the C
+    runtime cycle through clang's intrinsics (run 50392159306), so the runner installs swiftlang/swift
+    4596a04f6a's ucrt and vcruntime maps. The case holds the installer to its contract: the maps
+    named by the pinned commit and hashes are written, one source with other content refuses the
+    whole install and leaves the SDK as it was, and a directory that is not a Swift SDK is refused.
+    """
+    import hashlib
+    import importlib.util
+
+    path = root / "tools" / "ci" / "swift_windows_sdk.py"
+    spec = importlib.util.spec_from_file_location("cy_swift_windows_sdk_under_test", path)
+    installer = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(installer)
+    failures = []
+    if installer.REVISION not in installer.BASE:
+        failures.append(f"the download location {installer.BASE} does not name the pinned revision")
+    if set(installer.PINNED) != {"ucrt.modulemap", "vcruntime.modulemap"}:
+        failures.append(f"the installer pins {sorted(installer.PINNED)}; the ucrt and vcruntime "
+                        "maps are only coherent as a pair")
+    contents = {"ucrt.modulemap": b"module _malloc [system] {\n  header \"malloc.h\"\n}\n",
+                "vcruntime.modulemap": b"module vcruntime [system] {\n  header \"limits.h\"\n}\n"}
+    pinned = {name: hashlib.sha256(data).hexdigest() for name, data in contents.items()}
+    with tempfile.TemporaryDirectory(prefix="cy-swift-sdk-") as scratch:
+        directory = pathlib.Path(scratch)
+        share = directory / "sdk" / "usr" / "share"
+        share.mkdir(parents=True)
+        good, bad = directory / "good", directory / "bad"
+        good.mkdir()
+        bad.mkdir()
+        for name, data in contents.items():
+            (share / name).write_bytes(b"the toolchain's own map\n")
+            (good / name).write_bytes(data)
+            (bad / name).write_bytes(data)
+        (bad / "vcruntime.modulemap").write_bytes(contents["vcruntime.modulemap"] + b"// tampered\n")
+
+        problem = installer.install(directory / "sdk", bad.as_uri() + "/", pinned)
+        if problem is None or "SHA-256" not in problem:
+            failures.append(f"a source with other content was accepted ({problem!r})")
+        if any((share / name).read_bytes() != b"the toolchain's own map\n" for name in contents):
+            failures.append("a refused install still overwrote one of the SDK's maps")
+        problem = installer.install(directory / "sdk", good.as_uri() + "/", pinned)
+        if problem is not None or any((share / name).read_bytes() != data
+                                      for name, data in contents.items()):
+            failures.append(f"the pinned maps were not installed ({problem!r})")
+        problem = installer.install(directory, good.as_uri() + "/", pinned)
+        if problem is None:
+            failures.append("a directory without usr/share/ucrt.modulemap was taken for an SDK")
+    return failures
+
+
 def apt_update_sets_aside_only_third_party_sources(root: pathlib.Path) -> list[str]:
     """`just ci-apt-update` drops the image's third-party apt sources and never an Ubuntu archive.
 
@@ -2149,6 +2203,9 @@ def main() -> int:
         ),
         "ci-swift-install reads the keys swift.org serves compressed": (
             swift_install_reads_the_keys_swift_org_serves_compressed
+        ),
+        "the Windows SDK module maps are installed only when their hashes match": (
+            the_windows_sdk_module_maps_are_installed_only_when_their_hashes_match
         ),
         "the editor is built into the build tree the override names": (
             editor_target_dir_honours_the_override

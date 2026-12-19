@@ -84,3 +84,18 @@
    RED on the old workflow: job 'build', 'test' and 'milestone-platform' set update-sdk-modules:
        true, which replaces Swift 6.0.3's Windows SDK module maps with swiftlang/swift main's
    selftest: ok rejected: update-sdk-modules: true; ok accepted: ... update-sdk-modules: false
+
+# Found by CI run 50392159306 on PR #212 (after C2 cleared the SwiftUCRT.h error).
+
+== C3: Swift 6.0.3's ucrt.modulemap against the image's Windows SDK 10.0.26100: "cyclic dependency
+   in module 'ucrt': ucrt -> _Builtin_intrinsics -> ucrt" (integration.swift_package, Windows)
+   fix: tools/ci/swift_windows_sdk.py installs swiftlang/swift 4596a04f6a's ucrt and vcruntime maps
+        (the SDK-26100 fix, before the maps named SwiftUCRT.h), each pinned by SHA-256, through
+        `just ci-swift-windows-sdk` after every Windows Swift install
+   run: tools/ci/check_workflows.py swift_drift over the workflow before the fix
+   RED: job 'build', 'test' and 'milestone-platform' install Swift on Windows without
+        `just ci-swift-windows-sdk`
+   run: tools/ci/test_recipes.py 'the Windows SDK module maps are installed only when their hashes
+        match' (a tampered vcruntime map refuses the whole install and leaves both maps unchanged)
+   mutation: swift_windows_sdk.py writing each map as it is fetched (write inside the first loop)
+   RED: a refused install still overwrote one of the SDK's maps

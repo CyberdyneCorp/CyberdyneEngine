@@ -221,6 +221,26 @@ ci-swift-install:
     echo "${prefix}/usr/bin" >> "${GITHUB_PATH}"
     "${prefix}/usr/bin/swift" --version
 
+# THE WINDOWS SDK MODULE MAP THE PINNED SWIFT NEEDS ON windows-2022. Swift 6.0.3's ucrt.modulemap
+# predates Windows SDK 10.0.26100 and importing the C runtime cycles through clang's intrinsics;
+# tools/ci/swift_windows_sdk.py says why the fixed map comes from a pinned swiftlang/swift commit
+# rather than from gha-setup-swift's `update-sdk-modules`. Run after the Swift install, which
+# exports SDKROOT. CI only: it rewrites a file inside the installed toolchain.
+#
+# Install the pinned ucrt.modulemap into the Swift Windows SDK. Usage: just ci-swift-windows-sdk
+ci-swift-windows-sdk:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd "{{root}}"
+    if [ "${GITHUB_ACTIONS:-}" != "true" ]; then
+        echo "ci-swift-windows-sdk: refusing outside a GitHub-hosted runner (GITHUB_ACTIONS is not 'true'): it rewrites the installed toolchain" >&2
+        exit 2
+    fi
+    if command -v python.exe >/dev/null 2>&1; then
+        exec python.exe tools/ci/swift_windows_sdk.py
+    fi
+    exec python3 tools/ci/swift_windows_sdk.py
+
 # THE HOSTED IMAGE'S CRASH REPORTER, STOPPED BEFORE A QUIET-HOST CRITERION RUNS. `m0:test`,
 # `m1:four-profiles` and `m11d5:renderer-options-off-is-clean` failed nightly run 47981195151 with
 # "host too busy: other processes used 2.36 to 2.96 of 4 cores". Sampled a second at a time on the
