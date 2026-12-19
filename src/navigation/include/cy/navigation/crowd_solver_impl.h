@@ -30,6 +30,7 @@ BasicCrowd<Policy>::BasicCrowd(Allocator& allocator, Scalar cell_size) noexcept
       cell_keys_(allocator),
       neighbours_(allocator),
       neighbour_distance_(allocator),
+      neighbour_terms_(allocator),
       cell_size_(cell_size > Policy::zero() ? cell_size : Policy::default_cell_size()) {}
 
 template <class Policy>
@@ -247,7 +248,15 @@ void BasicCrowd<Policy>::consider_cell(CrowdAgentId id, const GridCell& cell, u3
 template <class Policy>
 Policy::Scalar BasicCrowd<Policy>::time_to_collision(Vec relative_position, Vec relative_velocity,
                                                      Scalar radius) noexcept {
-    const Wide c = Policy::length_squared(relative_position) - Policy::square(radius);
+    return time_to_collision_from(
+        Policy::length_squared(relative_position) - Policy::square(radius), relative_position,
+        relative_velocity);
+}
+
+template <class Policy>
+Policy::Scalar BasicCrowd<Policy>::time_to_collision_from(Wide gap_squared, Vec relative_position,
+                                                          Vec relative_velocity) noexcept {
+    const Wide c = gap_squared;
     if (c < Policy::wide_zero()) {
         return Policy::zero();  // already overlapping
     }
@@ -286,11 +295,10 @@ Policy::Vec BasicCrowd<Policy>::separation(const Agent& self) const noexcept {
     return push * self.params.separation_weight * self.params.max_speed;
 }
 
-/// When `candidate` first collides with any neighbour, under the reciprocal assumption.
+/// Each neighbour's terms that no candidate changes, in `neighbours_`' order.
 template <class Policy>
-Policy::Scalar BasicCrowd<Policy>::soonest_collision(const Agent& self,
-                                                     Vec candidate) const noexcept {
-    Scalar soonest = Policy::infinity();
+Status BasicCrowd<Policy>::prepare_neighbour_terms(const Agent& self) noexcept {
+    neighbour_terms_.clear();
     for (const u32 neighbour : neighbours_.span()) {
         const Agent& other = agents_[neighbour];
         const Scalar share = Policy::responsibility(self.params.priority, other.params.priority);
@@ -298,10 +306,8 @@ Policy::Scalar BasicCrowd<Policy>::soonest_collision(const Agent& self,
         // expects the neighbour to take the rest, so the velocity it must test against the obstacle
         // is not the candidate itself but the one the pair would present between them:
         // (v' - (1 - share) * v) / share, minus the neighbour's. With an even share that is the
-        // textbook `2v' - v - vOther`.
-        const Vec reciprocal =
-            (candidate - (self.velocity * (Policy::one() - share))) * (Policy::one() / share);
-        const Vec relative_velocity = reciprocal - other.velocity;
+        // textbook `2v' - v - vOther`. `kept` and `inverse_share` are its two candidate-free parts.
+        //
         // THE SIDE BIAS. Without it, a perfectly head-on pair never resolves, and the failure is
         // not a rounding artefact: two agents on one line, with equal radii and opposite
         // velocities, present the solver with a scoring function exactly symmetric about that
@@ -314,8 +320,26 @@ Policy::Scalar BasicCrowd<Policy>::soonest_collision(const Agent& self,
         // a radius, so it changes nothing about a pair that is not head-on.
         Vec towards = Policy::flatten(other.position - self.position);
         towards += Policy::perpendicular(towards) * Policy::side_bias();
+        const Scalar radius = self.params.radius + other.params.radius;
+        const NeighbourTerms terms{self.velocity * (Policy::one() - share), Policy::one() / share,
+                                   other.velocity, towards,
+                                   Policy::length_squared(towards) - Policy::square(radius)};
+        if (Status pushed = neighbour_terms_.push_back(terms); !pushed) {
+            return pushed;
+        }
+    }
+    return ok();
+}
+
+/// When `candidate` first collides with any neighbour, under the reciprocal assumption.
+template <class Policy>
+Policy::Scalar BasicCrowd<Policy>::soonest_collision(Vec candidate) const noexcept {
+    Scalar soonest = Policy::infinity();
+    for (const NeighbourTerms& terms : neighbour_terms_.span()) {
+        const Vec reciprocal = (candidate - terms.kept) * terms.inverse_share;
+        const Vec relative_velocity = reciprocal - terms.other_velocity;
         const Scalar when =
-            time_to_collision(towards, relative_velocity, self.params.radius + other.params.radius);
+            time_to_collision_from(terms.gap_squared, terms.towards, relative_velocity);
         soonest = Policy::lesser(soonest, when);
     }
     return soonest;
@@ -333,6 +357,10 @@ Policy::Vec BasicCrowd<Policy>::solve(const Agent& self, Scalar dt, CrowdReport&
     if (rings == 0 || spokes == 0 || neighbours_.empty()) {
         return Policy::clamp_speed(pushed, max_speed);
     }
+    if (!prepare_neighbour_terms(self)) {
+        // Out of memory for six neighbours' scratch: steer as an agent with no candidates does.
+        return Policy::clamp_speed(pushed, max_speed);
+    }
 
     // The candidate set: the preferred velocity, then a polar lattice around it. Scored on
     // (deviation from preferred) + (penalty for colliding soon), the standard sampled-RVO
@@ -346,10 +374,16 @@ Policy::Vec BasicCrowd<Policy>::solve(const Agent& self, Scalar dt, CrowdReport&
             const Vec candidate = (ring == 0) ? Policy::clamp_speed(pushed, max_speed)
                                               : Policy::lattice(spoke, count, magnitude);
             ++report.candidates_scored;
-            const Scalar soonest = soonest_collision(self, candidate);
-
             const Vec deviation = candidate - pushed;
             Scalar score = Policy::sqrt(Policy::length_squared(deviation));
+            // The collision penalty is never negative, so a candidate whose deviation alone does
+            // not beat the best score cannot be chosen (`<`, below, is strict): it is not scored
+            // against the neighbours at all. The same winner, so the same bits — and an agent whose
+            // preferred velocity is clear prunes every lattice candidate it is further from.
+            if (!(score < best_score)) {
+                continue;
+            }
+            const Scalar soonest = soonest_collision(candidate);
             if (soonest < self.params.time_horizon) {
                 // A hyperbola rather than a step: a candidate that collides in a moment is much
                 // worse than one that collides near the horizon, and a step would make the solver

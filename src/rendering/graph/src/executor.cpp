@@ -11,6 +11,7 @@
 #include <cy/core/jobs/job_system.h>
 #include <cy/core/jobs/parallel.h>
 
+#include <algorithm>
 #include <atomic>
 #include <utility>
 
@@ -212,9 +213,17 @@ Status GraphExecutor::realise_resources(RenderGraph& graph) noexcept {
     return ok();
 }
 
+u64 transient_reservation(u64 pool_bytes, u64 peak_bytes) noexcept {
+    if (pool_bytes == 0 || peak_bytes <= pool_bytes) {
+        return peak_bytes;
+    }
+    return std::max(peak_bytes, pool_bytes + (pool_bytes / kTransientGrowthDivisor));
+}
+
 Status GraphExecutor::bind_and_view(RenderGraph& graph, const CompiledGraph& plan) noexcept {
-    if (Status reserved =
-            device_->reserve_transient_memory(plan.memory.heap_bytes, plan.memory.pool_class);
+    const u64 reservation =
+        transient_reservation(device_->transient_pool_bytes(), plan.memory.heap_bytes);
+    if (Status reserved = device_->reserve_transient_memory(reservation, plan.memory.pool_class);
         !reserved) {
         return reserved;
     }

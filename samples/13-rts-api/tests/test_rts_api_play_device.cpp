@@ -3,9 +3,10 @@
 // pushed through SDL's queue, drawn at 1920 by 1080 and presented to the window's swapchain.
 //
 //   the game is played     the hand's session ends in victory: both of red's buildings fall
-//   the frame holds 60     the frame — recorded, submitted and waited for — averages under 16.7 ms
-//                          at 1920 by 1080 with the GI, the fog, shadows, ambient occlusion, the
-//                          skinned soldiers, the particles, the selection outlines and the HUD
+//   the frame holds 60     the frame — prepared, recorded and submitted, with the device's time the
+//                          host's next step did not cover — averages under 16.7 ms at 1920 by
+//                          1080 with the GI, the fog, shadows, ambient occlusion, the skinned
+//                          soldiers, the particles, the selection outlines and the HUD
 //   it is presented        every frame but those a resize interrupts reaches the window, through
 //                          two resizes: the swapchain is rebuilt each time and the next frame
 //                          presented — a Vulkan swapchain could be resized only once before #149

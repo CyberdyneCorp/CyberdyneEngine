@@ -319,6 +319,10 @@ public:
                 return rebuilt;
             }
         }
+        // The acquire semaphore is free again once the last present pass ran on the device.
+        if (cy::Status settled = renderer.settle(); !settled) {
+            return settled;
+        }
         auto index = device_->acquire_next_image(swapchain_, acquired_, 1'000'000'000ULL);
         if (!index) {
             stale_ = true;
@@ -668,9 +672,20 @@ private:
         }
         apply_resize(hand_.take_resize());
         restore();
+        const u64 ticks_before = host_.ticks();
         if (cy::Status ran = host_.frame(); !ran) {
             return ran;
         }
+        step_game_ms_ += host_.last_frame_ms();
+        const RtsHost::FrameParts& parts = host_.last_parts();
+        step_.swift_fixed_ms += parts.swift_fixed;
+        step_.lockstep_ms += parts.lockstep;
+        step_.physics_ms += parts.physics;
+        step_.fog_ms += parts.fog;
+        step_.swift_frame_ms += parts.swift_frame;
+        step_.gi_ms += parts.gi;
+        step_.ui_ms += parts.ui;
+        step_ticks_ += static_cast<u32>(host_.ticks() - ticks_before);
         apply_settings();
         if (!options_.window) {
             cy::Sdl3EventInjector::drain();
@@ -730,10 +745,53 @@ private:
             report_.present_ms = frame.present_ms / timed;
             report_.outlined = frame.outlined;
             report_.validation_errors = frame.validation_errors;
+            note_frame(frame.last);
         }
 #endif
+        step_game_ms_ = 0.0;
+        step_ticks_ = 0;
+        step_ = FrameCost{};
         return cy::ok();
     }
+
+#if defined(CY_RTS_API_MAP)
+    /// This step's whole frame: the host frames it ran and the frame the renderer drew after them.
+    void note_frame(const MapFrameSample& drawn) {
+        if (!drawn.timed) {
+            return;
+        }
+        FrameCost cost = step_;
+        cost.frame = report_.frames;
+        cost.ticks = step_ticks_;
+        cost.game_ms = step_game_ms_;
+        cost.render_ms = drawn.frame_ms;
+        cost.prepare_ms = drawn.prepare_ms;
+        cost.assemble_ms = drawn.assemble_ms;
+        cost.record_ms = drawn.record_ms;
+        cost.device_wait_ms = drawn.device_wait_ms;
+        cost.gi_device_ms = drawn.gi_device_ms;
+        cost.fog_device_ms = drawn.fog_device_ms;
+        cost.draws = drawn.draws;
+        costs_.push_back(cost);
+    }
+#endif
+
+public:
+    /// The whole frames' summary, and the log when one was asked for.
+    [[nodiscard]] cy::Status write_costs() {
+        report_.whole = summarise(costs_);
+        if (options_.frame_log.empty() || write_frame_log(options_.frame_log, costs_)) {
+            return cy::ok();
+        }
+        return cy::fail(cy::ErrorCode::Io, "--frame-log could not be written");
+    }
+
+private:
+    std::vector<FrameCost> costs_;
+    cy::f64 step_game_ms_ = 0.0;
+    u32 step_ticks_ = 0;
+    /// This step's host parts so far.
+    FrameCost step_;
 
     RtsHost& host_;
     const PlayOptions& options_;
@@ -771,6 +829,9 @@ cy::Status run_play(RtsHost& host, const PlayOptions& options, PlayReport& repor
     if (!ran) {
         return ran;
     }
+    if (cy::Status written = session.write_costs(); !written) {
+        return written;
+    }
     if (options.record.empty() || host.lockstep() == nullptr) {
         return cy::ok();
     }
@@ -792,6 +853,12 @@ void print_play_report(const PlayReport& report) noexcept {
         static_cast<unsigned long long>(report.injected), report.missed_aims, report.ended,
         report.frame_ms, report.worst_ms, report.present_ms, report.outlined,
         report.validation_errors);
+    const FrameSummary& whole = report.whole;
+    std::printf(
+        "rts frames   timed=%zu mean_ms=%.3f p50_ms=%.3f p99_ms=%.3f worst_ms=%.3f "
+        "worst_frame=%llu worst_game_ms=%.3f worst_render_ms=%.3f\n",
+        whole.frames, whole.mean_ms, whole.p50_ms, whole.p99_ms, whole.worst_ms, whole.worst_frame,
+        whole.worst_game_ms, whole.worst_render_ms);
     const cy::play::PlayAudioReport& audio = report.audio;
     std::printf(
         "rts sound    backend=%s on_device=%llu on_null=%llu peak=%.4f losses=%u recoveries=%u "

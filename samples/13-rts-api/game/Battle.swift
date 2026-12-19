@@ -77,6 +77,16 @@ struct Battle {
         Squad(kind: .redSword, group: 3, count: 8, x: 30 * 4, z: 5 * 4, perRow: 4, spacing: 9),
         Squad(kind: .redArcher, group: 4, count: 8, x: 37 * 4, z: 10 * 4, perRow: 4, spacing: 9),
     ]
+    /// The strategy-stress armies (`--play --stress`, M12's "200 units selected and ordered"):
+    /// two hundred blue units — swordsmen, archers and catapults — west of the field's pillar
+    /// block, and sixty of red's before its buildings. A skirmish only: no C++ twin fights it.
+    static let stressSquads: [Squad] = [
+        Squad(kind: .blueSword, group: 0, count: 80, x: 12 * 4, z: 3 * 4, perRow: 6, spacing: 9),
+        Squad(kind: .blueArcher, group: 1, count: 100, x: 6, z: 2 * 4, perRow: 5, spacing: 9),
+        Squad(kind: .catapult, group: 2, count: 20, x: 12 * 4, z: 35 * 4, perRow: 5, spacing: 12),
+        Squad(kind: .redSword, group: 3, count: 30, x: 34 * 4, z: 26 * 4, perRow: 5, spacing: 9),
+        Squad(kind: .redArcher, group: 4, count: 30, x: 33 * 4, z: 2 * 4, perRow: 3, spacing: 9),
+    ]
     static let buildings: [Building] = [
         Building(x: 44 * 4, z: 4 * 4, radius: 10, health: 400, armour: 3),
         Building(x: 42 * 4, z: 16 * 4, radius: 12, health: 400, armour: 4),
@@ -182,9 +192,11 @@ struct Battle {
 
     /// `onCreate`: a soldier spawned for every unit — the node the fog of war places its vision
     /// by — enlisted, armed and given its side's sight; then red's buildings.
-    mutating func create(soldier prefab: Prefab, mode: Mode = .scripted) throws {
+    mutating func create(
+        soldier prefab: Prefab, mode: Mode = .scripted, squads: [Squad] = Battle.squads
+    ) throws {
         self.mode = mode
-        for squad in Battle.squads {
+        for squad in squads {
             for index in 0..<squad.count {
                 let at = Battle.spawn(squad, index)
                 let soldier = try prefab.instantiate(

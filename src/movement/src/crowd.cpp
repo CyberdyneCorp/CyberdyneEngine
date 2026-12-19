@@ -8,6 +8,7 @@
 #include <cy/movement/mover.h>
 #include <cy/navigation/crowd_solver_impl.h>
 
+#include <array>
 #include <initializer_list>
 
 namespace cy::navigation {
@@ -44,10 +45,40 @@ FixedVec2 FixedCrowdPolicy::clamp_speed(FixedVec2 v, Fixed max_speed) noexcept {
     return detmath::clamp_length(v, max_speed);
 }
 
-FixedVec2 FixedCrowdPolicy::lattice(u32 spoke, u32 count, Fixed magnitude) noexcept {
-    // spoke / count of a turn, truncated to the 2^-32 turn: exact for every power-of-two count.
+namespace {
+
+/// spoke / count of a turn, truncated to the 2^-32 turn: exact for every power-of-two count.
+[[nodiscard]] detmath::SinCos lattice_direction(u32 spoke, u32 count) noexcept {
     const auto turn = static_cast<u32>((static_cast<u64>(spoke) << 32U) / count);
-    const detmath::SinCos direction = detmath::sincos(detmath::Angle::from_raw(turn));
+    return detmath::sincos(detmath::Angle::from_raw(turn));
+}
+
+/// The lattice's directions for the counts the tiers use (`kCrowdCandidateSpokes`), computed once:
+/// a crowd step asks for them for every candidate of every agent, and `sincos` of the same binary
+/// angle is the same pair every time.
+template <u32 kCount>
+[[nodiscard]] const detmath::SinCos* lattice_table() noexcept {
+    static const auto table = [] {
+        std::array<detmath::SinCos, kCount> directions{};
+        for (u32 spoke = 0; spoke < kCount; ++spoke) {
+            directions[spoke] = lattice_direction(spoke, kCount);
+        }
+        return directions;
+    }();
+    return table.data();
+}
+
+}  // namespace
+
+FixedVec2 FixedCrowdPolicy::lattice(u32 spoke, u32 count, Fixed magnitude) noexcept {
+    detmath::SinCos direction;
+    if (count == 8U) {
+        direction = lattice_table<8>()[spoke];
+    } else if (count == 4U) {
+        direction = lattice_table<4>()[spoke];
+    } else {
+        direction = lattice_direction(spoke, count);
+    }
     return FixedVec2{direction.cos * magnitude, direction.sin * magnitude};
 }
 

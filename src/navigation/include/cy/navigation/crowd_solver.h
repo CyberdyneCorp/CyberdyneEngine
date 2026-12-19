@@ -121,11 +121,28 @@ protected:
     void gather_neighbours(CrowdAgentId id, u32 wanted, CrowdReport& report) noexcept;
     void consider_cell(CrowdAgentId id, const GridCell& cell, u32 wanted,
                        CrowdReport& report) noexcept;
+    /// What `soonest_collision` needs of one neighbour that no candidate changes: the reciprocal
+    /// assumption's share and the part of the agent's own velocity it keeps, the neighbour's
+    /// velocity, the biased vector to it, and the squared gap `time_to_collision` starts from.
+    /// Computed once per neighbour per solve rather than once per candidate — the same operations
+    /// on the same values, so the same bits, a twenty-fifth of the work.
+    struct NeighbourTerms {
+        Vec kept;
+        Scalar inverse_share;
+        Vec other_velocity;
+        Vec towards;
+        Wide gap_squared;
+    };
+
     [[nodiscard]] Vec solve(const Agent& self, Scalar dt, CrowdReport& report) noexcept;
     [[nodiscard]] Vec separation(const Agent& self) const noexcept;
-    [[nodiscard]] Scalar soonest_collision(const Agent& self, Vec candidate) const noexcept;
+    [[nodiscard]] Status prepare_neighbour_terms(const Agent& self) noexcept;
+    [[nodiscard]] Scalar soonest_collision(Vec candidate) const noexcept;
     [[nodiscard]] static Scalar time_to_collision(Vec relative_position, Vec relative_velocity,
                                                   Scalar radius) noexcept;
+    /// `time_to_collision` past its first line: `gap_squared` is |relative_position|^2 - radius^2.
+    [[nodiscard]] static Scalar time_to_collision_from(Wide gap_squared, Vec relative_position,
+                                                       Vec relative_velocity) noexcept;
 
     Array<Agent> agents_;
     Array<GridCell> cells_;
@@ -137,6 +154,8 @@ protected:
     /// (distance, id) so the solver's input does not depend on the grid's iteration order.
     Array<u32> neighbours_;
     Array<Wide> neighbour_distance_;
+    /// Scratch, reused every solve: `neighbours_`' candidate-independent terms, in the same order.
+    Array<NeighbourTerms> neighbour_terms_;
     Scalar cell_size_;
     u32 live_ = 0;
 };

@@ -1,0 +1,43 @@
+smoke.rts_api_stress / `--play --stress`: two hundred blue units and sixty red, the whole army
+selected and ordered three times (play/stress.input), 1 000 frames at 1920x1080, Development, no
+validation layer, RTX 5060 (Vulkan), i9-12900K. Whole frame = the host's frame + the renderer's
+(its wait for the frame before, preparing, assembling, recording, submitting); presenting apart.
+Budget: p99 and worst under 16.7 ms. All numbers in milliseconds.
+
+The machine was shared with other builds and device tests throughout. Every "after" run below
+was started only once the 1-minute load was under 3 and no other cy_sample_* or cy_test_*
+process was running (the device was otherwise idle: Xorg, the desktop and a browser).
+
+== Before (327dc00d: the stress and its check, none of the fixes) ===========================
+                                   mean     p99      worst    worst frame
+  run 1 (load 7.5)                 20.645   32.641   49.900   151 (the beacon's GI re-solve)
+  every run before the fixes       mean 20.6-25.3, p99 32.6-37.2, worst 49.9-51.4
+  smoke.rts_api_stress: red (p99 and worst).
+
+== After (this change, final code: fence before the GI update, GI last in the host frame) ====
+  run      load(1m)  mean     p50      p99      worst    worst frame  game / render
+  g        0.87      13.258   13.139   17.662   23.444   852          3.969 / 19.476
+  h        1.03      12.806   12.926   15.810   20.701   510          3.394 / 17.306
+  i        0.71      13.262   13.045   18.884   22.760   352          5.638 / 17.122
+  j        0.63      13.272   12.999   18.723   22.467   652          3.726 / 18.741
+  k        0.45      13.175   12.954   18.124   22.533   300          8.534 / 13.999
+  smoke.rts_api_stress: still red (p99 and worst), every run.
+
+  Means over the frames of runs g-k:
+    host frame 3.5-3.8 (lockstep 1.1-1.3)    renderer: prepare 1.0-1.2, assemble 1.7-1.9,
+    record 1.2-1.4, device wait 5.0-5.4      GI on the device 4.0-4.2
+
+Earlier, in a quieter state of the same machine and before the fence (so with the GI race of
+Mutation 5 still in), four runs measured mean 11.0-12.0, p99 13.0-14.5 and worst 13.8-17.1; three
+of the four passed the check. Under another process's device tests the same code measured p99
+20.1-22.7 and worst 22.6-24.5.
+
+== What the after-runs' frame logs show =====================================================
+  The device works about 8.8 ms a frame (host frame + device wait; the GI is 4 ms of it). The
+  renderer's preparing, assembling and recording, 4.0-4.6 ms on average, runs while the device is
+  idle, because the poses, the interface's atlas staging and the GI's mirrors have one copy that
+  the frame before is still reading. So the mean is about 8.8 + 4.3 = 13 ms. The tail is that
+  mean plus bursts in which every CPU stage takes two to three times its usual time at once,
+  and the order ticks (lockstep up to 8 ms), most of which the device wait absorbs.
+  The causes this change fixes no longer appear: no frame re-solves the GI's field, the transient
+  pool is not reallocated after warm-up, and the follower adds nothing to the issuer's tick.

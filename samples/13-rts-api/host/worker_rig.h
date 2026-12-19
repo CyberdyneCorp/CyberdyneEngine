@@ -62,6 +62,11 @@ public:
     [[nodiscard]] cy::u32 records() const noexcept { return records_; }
     [[nodiscard]] const cy::animation::AnimationLibraryStats& stats() const noexcept;
 
+    /// The process's one job system (`core-jobs-and-concurrency`), which loads the rig and then
+    /// runs the lockstep follower's tick beside the issuer's (`LockstepAdapter::run_follower_on`).
+    /// Started by `load`.
+    [[nodiscard]] cy::jobs::JobSystem& workers() noexcept { return workers_; }
+
     void shutdown() noexcept;
 
 private:

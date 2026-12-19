@@ -10,6 +10,7 @@
 #include <cy/abi/errors.h>
 #include <cy/abi/game/services.h>
 #include <cy/abi/host.h>
+#include <cy/core/jobs/job_system.h>
 #include <cy/core/memory/system_allocator.h>
 #include <cy/game_backend/lockstep_backend.h>
 #include <cy/test/test.h>
@@ -137,6 +138,30 @@ CY_TEST_CASE("lockstep: two peers driven by orders through the ABI agree on ever
     CY_CHECK_EQ(status.kernel_version, table().detmath_kernel_version());
     // The session passed the Lockstep profile check with its three authoritative subsystems.
     CY_CHECK_EQ(peers.issuer->admitted_subsystems(), 3U);
+}
+
+CY_TEST_CASE("lockstep: a follower ticked beside the issuer on a worker agrees as the serial one") {
+    // `run_follower_on`: the follower's tick is a job while the issuer's runs here. The sessions
+    // share only the log the issuer committed before either ran, so every tick's hash, the digest
+    // and the comparison are the serial adapter's.
+    Peers serial(LockstepConfig{});
+    CY_CHECK_EQ(run_crossing(serial, 700), 0U);
+
+    jobs::JobSystem workers;
+    jobs::JobSystemConfig config;
+    config.worker_count = 1;
+    CY_REQUIRE(workers.start(config).has_value());
+    Peers side_by_side(LockstepConfig{});
+    side_by_side.adapter->run_follower_on(&workers);
+    CY_CHECK_EQ(run_crossing(side_by_side, 700), 0U);
+    const jobs::JobSystemStats stats = workers.stats();
+    workers.shutdown();
+
+    CY_CHECK_EQ(side_by_side.issuer->digest(), serial.issuer->digest());
+    CY_CHECK_EQ(side_by_side.follower->digest(), serial.follower->digest());
+    CY_CHECK_EQ(side_by_side.follower->orders_executed(), 3U);
+    // One job a tick: the follower's.
+    CY_CHECK_EQ(stats.tasks_executed, 700U);
 }
 
 CY_TEST_CASE("lockstep: a follower that misses one order diverges, and the adapter counts it") {

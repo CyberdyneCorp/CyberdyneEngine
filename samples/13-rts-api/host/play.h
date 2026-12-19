@@ -13,6 +13,8 @@
 //       --frames <n>               end after this many frames
 //       --ticks <n>                end once the session has run this many ticks
 //       --paced                    sixty frames a second even with a written hand (a capture)
+//       --stress                   the strategy-stress armies: two hundred blue units
+//       --frame-log <file>         every timed frame's costs, the game's and the renderer's
 //       --headless                 no window and no device: SDL's events alone (the tests)
 //       --settings <file>          the player's settings (samples/play/player_settings.h); a
 //                                  person's --play keeps them in the user's configuration directory
@@ -45,6 +47,7 @@
 
 #include <string>
 
+#include "frame_timing.h"
 #include "play_audio.h"
 #include "player_settings.h"
 #include "replay.h"
@@ -84,6 +87,9 @@ struct PlayOptions {
     cy::u64 ticks = 0;
     /// Sixty frames a second whatever drives the hand: a written hand's capture in real time.
     bool paced = false;
+    /// `--frame-log`: every timed frame's costs written here when the session ends
+    /// (frame_timing.h); empty writes none. The summary is reported either way.
+    std::string frame_log;
     /// Online: the match, which ends the session when it ends. A written hand's frames then count
     /// from the frame the match's first tick ran on, so a script means the same moment however
     /// long the lobby took. Borrowed.
@@ -114,6 +120,8 @@ struct PlayReport {
     cy::f64 worst_ms = 0.0;
     /// Presenting it: waiting for the window's image, drawing onto it, handing it back.
     cy::f64 present_ms = 0.0;
+    /// The whole frame — the host's and the renderer's — over the timed frames (frame_timing.h).
+    FrameSummary whole;
     cy::u32 outlined = 0;
     cy::u32 validation_errors = 0;
     /// The sound, and where the player's settings came from and how often they were written.

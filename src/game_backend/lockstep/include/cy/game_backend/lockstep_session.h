@@ -168,6 +168,10 @@ public:
     [[nodiscard]] Status record(const LockstepOrderPayload& order) noexcept;
     /// Every other peer: record what `log` holds for the next tick to run, from `cursor` on.
     [[nodiscard]] Status receive(const gameplay::CommandLog& log, u32& cursor) noexcept;
+    /// The first half of `advance`: commit the commands recorded for the next tick into `log()`,
+    /// which is what a follower receives, without running the tick. `advance` commits first when
+    /// this was not called; calling it twice for one tick commits once.
+    [[nodiscard]] Status commit() noexcept;
     /// Run the next tick. With `jobs`, the mover's passes run on workers, with the same bits.
     [[nodiscard]] Status advance(jobs::JobSystem* jobs = nullptr) noexcept;
 
@@ -293,6 +297,8 @@ private:
 
     bool loaded_ = false;
     bool started_ = false;
+    /// `commit` ran for the next tick and `advance` has not run it yet.
+    bool committed_ = false;
     u64 tick_ = 0;
     u64 world_hash_ = 0;
     u64 state_hash_ = 0;

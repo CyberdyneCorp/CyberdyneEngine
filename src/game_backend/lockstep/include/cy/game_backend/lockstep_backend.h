@@ -62,6 +62,13 @@ public:
     /// and their state hashes are compared.
     [[nodiscard]] Status tick(jobs::JobSystem* jobs = nullptr) noexcept;
 
+    /// Run the follower's tick as a job on `workers` while the issuer's runs on the caller, or
+    /// both on the caller again with null. The follower stands in for another machine, so a host
+    /// that runs one in process pays for the simulation twice; side by side, a tick costs the
+    /// wall time of one. The two sessions share nothing but the issuer's committed log, which the
+    /// follower receives before either runs; the bits, and the comparison, are the same.
+    void run_follower_on(jobs::JobSystem* workers) noexcept { follower_workers_ = workers; }
+
     [[nodiscard]] u32 disagreements() const noexcept { return disagreements_; }
 
     /// Send `lockstep_order` to `sink` instead of recording it, or record again with null. Issue
@@ -73,10 +80,12 @@ public:
 
 private:
     [[nodiscard]] Status keep(Span<const LockstepEvent> made) noexcept;
+    [[nodiscard]] Status tick_side_by_side(jobs::JobSystem* jobs) noexcept;
 
     LockstepSession& issuer_;
     LockstepSession* follower_ = nullptr;
     LockstepOrderSink* sink_ = nullptr;
+    jobs::JobSystem* follower_workers_ = nullptr;
     /// A ring of `capacity_`: `oldest_` is the slot of the first event it holds.
     Array<LockstepEvent> history_;
     u32 capacity_ = kEventHistory;

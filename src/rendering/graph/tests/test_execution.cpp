@@ -244,6 +244,51 @@ CY_TEST_CASE("a transient is bound inside the pool the plan reserved") {
     executor.release();
 }
 
+CY_TEST_CASE("the transient pool reserves the plan's peak, and a quarter more when it must grow") {
+    using cy::rendering::transient_reservation;
+    CY_CHECK_EQ(transient_reservation(0, 1000), 1000U);
+    CY_CHECK_EQ(transient_reservation(1000, 400), 400U);
+    CY_CHECK_EQ(transient_reservation(1000, 1000), 1000U);
+    CY_CHECK_EQ(transient_reservation(1000, 1001), 1250U);
+    CY_CHECK_EQ(transient_reservation(1000, 4000), 4000U);
+}
+
+CY_TEST_CASE("a peak that creeps up frame by frame does not reallocate the pool every frame") {
+    // The strategy stress's frames grew their transients by 64 bytes at a time, and the pool was
+    // reallocated — the device idled, 94 MB allocated anew — at every step.
+    NullFixture fixture;
+    CY_REQUIRE(fixture.ok());
+    CY_REQUIRE(fixture.device().begin_frame().has_value());
+    const auto peak_of = [&](cy::u32 size) -> cy::u64 {
+        RenderGraph graph(fixture.allocator());
+        const ResourceId image = graph.create_texture(storage_image("growing", size));
+        const ResourceId out =
+            graph.import_buffer(storage_buffer("result"), cy::rhi::BufferHandle::from_slot(0, 1));
+        graph.add_pass("write", cy::rhi::QueueKind::Graphics)
+            .write(image, Access::ComputeStorageWrite);
+        graph.add_pass("copy out", cy::rhi::QueueKind::Graphics)
+            .read(image, Access::TransferRead)
+            .write(out, Access::TransferWrite);
+        GraphExecutor executor(fixture.allocator(), fixture.device());
+        cy::Expected<CompiledGraph, cy::Error> plan =
+            executor.compile_only(graph, cy::rendering::CompileOptions{});
+        executor.release();
+        return plan.has_value() ? plan->memory.heap_bytes : 0U;
+    };
+    const cy::u64 first = peak_of(256);
+    CY_REQUIRE(first > 0U);
+    CY_CHECK_EQ(fixture.device().transient_pool_bytes(), first);
+    const cy::u64 grown = first + (first / cy::rendering::kTransientGrowthDivisor);
+    const cy::u64 second = peak_of(260);
+    CY_CHECK(second > first);
+    CY_CHECK_EQ(fixture.device().transient_pool_bytes(), grown);
+    // Still inside the grown pool: kept, not reallocated.
+    const cy::u64 third = peak_of(264);
+    CY_CHECK(third > second);
+    CY_CHECK(third <= grown);
+    CY_CHECK_EQ(fixture.device().transient_pool_bytes(), grown);
+}
+
 CY_TEST_CASE("the plan dumps as readable text and as a Graphviz digraph") {
     // `rhi-and-render-graph` requires the graph to be able to dump "passes, resources, lifetimes,
     // barriers, aliasing decisions" as text or a Graphviz diagram.

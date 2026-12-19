@@ -3,6 +3,7 @@
 
 #include <cy/abi/errors.h>
 #include <cy/core/detmath/version.h>
+#include <cy/core/jobs/job_system.h>
 #include <cy/core/memory/system_allocator.h>
 #include <cy/game_backend/lockstep_backend.h>
 
@@ -259,7 +260,56 @@ Status LockstepAdapter::keep(Span<const LockstepEvent> made) noexcept {
     return ok();
 }
 
+namespace {
+
+/// The follower's tick, as a job: its result comes back through here.
+struct FollowerTick {
+    LockstepSession* follower = nullptr;
+    jobs::JobSystem* jobs = nullptr;
+    Status result = ok();
+
+    static void run(const jobs::TaskContext& /*context*/, void* user) noexcept {
+        auto* tick = static_cast<FollowerTick*>(user);
+        tick->result = tick->follower->advance(tick->jobs);
+    }
+};
+
+}  // namespace
+
+Status LockstepAdapter::tick_side_by_side(jobs::JobSystem* jobs) noexcept {
+    // The issuer's commands for this tick reach its log when it commits them, so it commits first
+    // and the follower receives them before either session runs.
+    if (Status committed = issuer_.commit(); !committed) {
+        return committed;
+    }
+    if (Status received = follower_->receive(issuer_.log(), follower_cursor_); !received) {
+        return received;
+    }
+    FollowerTick follower{follower_, jobs};
+    const Expected<jobs::JobHandle, Error> submitted =
+        follower_workers_->submit(&FollowerTick::run, &follower, "lockstep follower");
+    if (!submitted) {
+        return make_unexpected(submitted.error());
+    }
+    Status issued = issuer_.advance(jobs);
+    follower_workers_->wait(*submitted);
+    if (!issued) {
+        return issued;
+    }
+    if (!follower.result) {
+        return follower.result;
+    }
+    if (Status kept = keep(issuer_.events()); !kept) {
+        return kept;
+    }
+    disagreements_ += follower_->state_hash() == issuer_.state_hash() ? 0U : 1U;
+    return ok();
+}
+
 Status LockstepAdapter::tick(jobs::JobSystem* jobs) noexcept {
+    if (follower_ != nullptr && follower_workers_ != nullptr) {
+        return tick_side_by_side(jobs);
+    }
     if (Status advanced = issuer_.advance(jobs); !advanced) {
         return advanced;
     }

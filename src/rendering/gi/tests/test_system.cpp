@@ -141,6 +141,23 @@ CY_TEST_CASE("a light that changes invalidates its region and nothing else") {
     CY_CHECK_GT(report.invalidated_field_bricks, 0U);
 }
 
+CY_TEST_CASE("a material change re-gathers what it lights and re-solves no field brick") {
+    // An emission changed in place moved no surface: the distance field, which is where surfaces
+    // are, keeps every brick. Before `MaterialChanged` skipped the field, the RTS sample's beacon
+    // going out re-solved 3 072 bricks to the distances they already held, some 30 ms of a frame.
+    Room room;
+    room.run(8);
+    room.system.scene().invalidate(
+        cy::Aabb::from_center_extents(Vec3{-2.0F, 1.0F, -2.0F}, Vec3{1.5F, 1.5F, 1.5F}),
+        InvalidationCause::MaterialChanged, 1, 8);
+    const IlluminationFrameReport report = room.system.update(room.context(8));
+
+    CY_CHECK_EQ(report.invalidations_serviced, 1U);
+    CY_CHECK_GT(report.invalidated_surface_pages, 0U);
+    CY_CHECK_EQ(report.invalidated_field_bricks, 0U);
+    CY_CHECK_EQ(report.field.bricks_solved, 0U);
+}
+
 CY_TEST_CASE("a bake seeds the caches so the first frame is not black") {
     Room seeded;
     Room unseeded;

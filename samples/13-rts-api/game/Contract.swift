@@ -42,6 +42,9 @@ enum Content {
     /// (Skirmish.swift), and the one it adds when it replays a recorded game's orders instead.
     static let skirmish = "/Level/Skirmish"
     static let skirmishReplay = "/Level/SkirmishReplay"
+    /// `--play --stress`: the node the host adds beside the skirmish for the strategy-stress
+    /// armies (`Battle.stressSquads`): two hundred blue units for the player to select and order.
+    static let strategyStress = "/Level/StrategyStress"
     static let soldier = "units/soldier"
     /// The battle's effects (ABI 1.15) and cues, as host/battle_effects.h and host/battle_host.h
     /// register them.

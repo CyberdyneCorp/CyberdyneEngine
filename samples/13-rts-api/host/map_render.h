@@ -107,8 +107,30 @@ struct MapRenderOptions {
     bool minimap_upload = false;
 };
 
+/// One frame's costs: what `--frame-log` writes a line of. The processor's halves — the frame's
+/// recording and submission — and the device's, as the wall clock after the submission and the
+/// device's own timestamps for the GI and the fog.
+struct MapFrameSample {
+    /// A frame the averages count: past the warm-up, and neither a still nor a video frame.
+    bool timed = false;
+    /// The renderer's whole frame, presenting excluded: the wait for the frame before (what the
+    /// host's frame did not cover of the device's time), then this one prepared — figures, fog,
+    /// HUD — assembled into the frame's graph and uploaded, recorded and submitted.
+    cy::f64 frame_ms = 0.0;
+    cy::f64 prepare_ms = 0.0;
+    cy::f64 assemble_ms = 0.0;
+    cy::f64 record_ms = 0.0;
+    cy::f64 device_wait_ms = 0.0;
+    cy::f64 gi_device_ms = 0.0;
+    cy::f64 fog_device_ms = 0.0;
+    cy::u32 draws = 0;
+    cy::u32 skinned_draws = 0;
+};
+
 /// The frame's numbers, over the timed frames.
 struct MapRenderReport {
+    /// The last frame's, whether or not it was timed.
+    MapFrameSample last;
     cy::u64 frames = 0;
     cy::u64 timed = 0;
     cy::f64 frame_ms = 0.0;
@@ -168,6 +190,11 @@ public:
     /// Draw the frame `host` just ran; with `present`, onto that swapchain image too, letterboxed
     /// (present_pass.h), waiting for its acquire and signalling its presentation.
     [[nodiscard]] cy::Status frame(RtsHost& host, const PresentTarget* present = nullptr) noexcept;
+    /// Wait for the frame `frame` submitted, which it does not wait for itself: the host's next
+    /// step runs while the device draws, up to the GI's update, which `start` makes wait here
+    /// (`RtsHost::set_device_fence`). `frame` settles first anyway; a window settles before it
+    /// acquires the image the last present wrote.
+    [[nodiscard]] cy::Status settle() noexcept;
     /// The device the frame is drawn on: what a window's swapchain is made with.
     [[nodiscard]] cy::rhi::Device* device() const noexcept;
     [[nodiscard]] const MapRenderReport& report() const noexcept;
