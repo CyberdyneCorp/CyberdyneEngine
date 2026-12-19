@@ -59,6 +59,42 @@
 
 namespace cy::save {
 
+/// A plugin, as a save names it: what a load asks a plugin inventory about, and what a record's
+/// owning module is attributed to. `optional` is the plugin's own declaration that a game runs
+/// without it, which is what lets a load preserve its state rather than refuse the save.
+struct PluginRequirement {
+    static constexpr usize kNameLength = 47;
+    /// NUL-terminated, so the diagnostic can name it without allocating.
+    char name[kNameLength + 1] = {};
+    u32 version = 0;
+    bool optional = false;
+};
+
+/// Fill a requirement from a name, truncating at `kNameLength`. Refuses an empty name.
+[[nodiscard]] Status make_plugin_requirement(const char* name, u32 version, bool optional,
+                                             PluginRequirement& out) noexcept;
+
+/// The module that owns one record type. `save-and-persistence` — "Plugin-owned state": "saved
+/// records SHALL identify the owning module or plugin of the types they contain".
+struct TypeOwner {
+    reflect::TypeId type;
+    PluginRequirement plugin;
+};
+
+/// What `Overlay::refresh_snapshot()` did on the calling thread. The budgeted numbers.
+struct SnapshotReport {
+    /// Regions whose version moved since the last refresh, copied whole.
+    u32 regions_copied = 0;
+    /// Regions whose version did not move, kept from the previous snapshot without being read.
+    u32 regions_reused = 0;
+    /// Regions the snapshot held that the overlay no longer does.
+    u32 regions_dropped = 0;
+    u32 entries_copied = 0;
+    u32 fragments_copied = 0;
+    /// True when the snapshot was rebuilt from nothing: its first refresh, or a different overlay.
+    bool rebuilt = false;
+};
+
 /// What an entry says about its entity. Persistent: written into chunks, so an enumerator is added
 /// at the end and never renumbered.
 enum class EntryKind : u8 {
@@ -102,11 +138,19 @@ struct Entry {
     explicit Entry(Allocator& allocator) noexcept : components(allocator) {}
 };
 
+/// Versions are drawn from one clock per overlay and stamped on whatever a mutation touched, so a
+/// snapshot can tell a region it already holds from one that changed by comparing two integers.
+/// Zero is never issued.
+using Version = u64;
+
 /// One region's persistent state, held whether or not the region is loaded.
 struct Region {
     RegionKey key;
     Residency residency = Residency::Unloaded;
     bool dirty = true;
+    /// Stamped by every change to the region's persistent state. Not by residency, and not by
+    /// clearing dirty flags: neither changes what a save of the region contains.
+    Version version = 0;
     /// Sorted by `PersistentId`.
     Array<Entry> entries;
 
@@ -120,6 +164,8 @@ struct Fragment {
     reflect::TypeId type;
     u16 schema_version = 0;
     bool dirty = true;
+    /// Stamped by every change to the fragment, from the same clock as `Region::version`.
+    Version version = 0;
     serialize::ValueRecord record;
 
     explicit Fragment(Allocator& allocator) noexcept : record(allocator) {}
@@ -128,8 +174,7 @@ struct Fragment {
 /// The overlay. Move-only, like every owning structure in this engine.
 class Overlay {
 public:
-    explicit Overlay(Allocator& allocator = current_allocator()) noexcept
-        : allocator_(&allocator), regions_(allocator), fragments_(allocator) {}
+    explicit Overlay(Allocator& allocator = current_allocator()) noexcept;
 
     Overlay(const Overlay&) = delete;
     Overlay& operator=(const Overlay&) = delete;
@@ -174,6 +219,19 @@ public:
     [[nodiscard]] Status record_fragment(Scope scope, reflect::TypeId type, u16 schema_version,
                                          const serialize::ValueRecord& record) noexcept;
 
+    // --- Ownership ------------------------------------------------------------------------------
+
+    /// Attribute every record of `type` to `plugin`. A type belongs to one module, so a second
+    /// declaration replaces the first. The attribution is written beside each record of the type
+    /// and read back with it, so a build without the plugin carries the attribution through a load
+    /// and a save untouched (`Plugin-owned state`).
+    [[nodiscard]] Status declare_owner(reflect::TypeId type,
+                                       const PluginRequirement& plugin) noexcept;
+    /// The module that owns `type`, or null when no plugin does (the game's own types).
+    [[nodiscard]] const PluginRequirement* owner_of(reflect::TypeId type) const noexcept;
+    /// Sorted by `TypeId`.
+    [[nodiscard]] Span<const TypeOwner> owners() const noexcept { return owners_.span(); }
+
     // --- Reading --------------------------------------------------------------------------------
 
     [[nodiscard]] const Region* find_region(RegionKey region) const noexcept;
@@ -201,6 +259,28 @@ public:
     /// Mark everything clean. Called once a save has been durably committed, and not before: a
     /// crash between the capture and the commit must leave the changes dirty.
     void clear_dirty() noexcept;
+
+    /// Mark clean exactly what `committed` captured and nothing that changed since: each region and
+    /// fragment whose version still equals the one in `committed`, the snapshot of this overlay a
+    /// save just made durable. A change made while that save was being written keeps its flag, so
+    /// the next save carries it. Returns how many regions and fragments were cleared.
+    usize clear_dirty_committed(const Overlay& committed) noexcept;
+
+    // --- Versioned snapshots --------------------------------------------------------------------
+
+    /// Make `snapshot` hold exactly this overlay's persistent state, copying only what changed.
+    ///
+    /// `save-and-persistence` — "Consistent snapshots and background writing": the main-thread
+    /// cost of the capture SHALL be bounded and budgeted, "achieved by exploiting chunked storage —
+    /// versioning or copy-on-write of the chunks that hold persistent state — rather than by
+    /// copying the world". The chunk here is the region, the unit a save writes: a region whose
+    /// version equals the one `snapshot` already holds is kept without being read, and only a
+    /// region whose version moved is copied. The first refresh of a snapshot, or a refresh from a
+    /// different overlay, copies everything and says so (`SnapshotReport::rebuilt`).
+    ///
+    /// `snapshot` must not be mutated by anyone else between refreshes; `SaveService` owns its
+    /// snapshot for exactly that reason.
+    [[nodiscard]] Status refresh_snapshot(Overlay& snapshot, SnapshotReport& report) const noexcept;
 
     // --- Residency ------------------------------------------------------------------------------
 
@@ -246,6 +326,16 @@ public:
     void clear() noexcept;
 
 private:
+    [[nodiscard]] Version stamp() noexcept { return ++clock_; }
+    void stamp_region(RegionKey region) noexcept;
+    [[nodiscard]] Status copy_region_from(const Region& source, usize index, bool replace) noexcept;
+    [[nodiscard]] Status copy_fragment_from(const Fragment& source, usize index,
+                                            bool replace) noexcept;
+    [[nodiscard]] Status merge_owners(const Overlay& other) noexcept;
+    [[nodiscard]] Status refresh_regions(Overlay& snapshot, SnapshotReport& report) const noexcept;
+    [[nodiscard]] Status refresh_fragments(Overlay& snapshot,
+                                           SnapshotReport& report) const noexcept;
+
     [[nodiscard]] Expected<Region*, Error> region_for(RegionKey region) noexcept;
     [[nodiscard]] Expected<Entry*, Error> entry_for(RegionKey region, PersistentId id) noexcept;
     [[nodiscard]] Fragment* mutable_fragment(Scope scope, reflect::TypeId type) noexcept;
@@ -255,6 +345,15 @@ private:
     Array<Region> regions_;
     /// Sorted by (scope, type).
     Array<Fragment> fragments_;
+    /// Sorted by type.
+    Array<TypeOwner> owners_;
+    /// Which overlay this is, for a snapshot to tell its source from another: drawn from a
+    /// process-wide counter at construction and again by `clear()`, so versions of two different
+    /// overlays, or of one overlay before and after a clear, are never compared.
+    u64 lineage_ = 0;
+    /// The lineage of the overlay this one is a snapshot of. Zero when it is not one.
+    u64 snapshot_of_ = 0;
+    Version clock_ = 0;
     assets::ContentHash content_version_;
     u64 simulation_point_ = 0;
 };

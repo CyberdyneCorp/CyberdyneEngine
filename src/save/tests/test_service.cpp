@@ -33,6 +33,18 @@ void record_health(Overlay& overlay, RegionKey region, PersistentId id, u32 revi
     CY_REQUIRE(overlay.record_component(region, id, health_type(), &health, 1).has_value());
 }
 
+u32 revives_in(const Overlay& overlay, RegionKey region, PersistentId id) noexcept {
+    const ComponentDelta* delta =
+        overlay.find_component(region, id, reflect::TypeId(kHealthTypeId));
+    u32 value = 0xFFFF'FFFFU;
+    if (delta != nullptr) {
+        const Span<const u8> bytes = delta->record.bytes(reflect::FieldId(kHealthRevives));
+        (void)serialize::decode_scalar(serialize::WireType::U32, bytes.data(),
+                                       static_cast<u32>(bytes.size()), &value);
+    }
+    return value;
+}
+
 /// A world of `regions` regions with `per_region` entities each. Big enough that the background
 /// write is genuinely still running when the teardown cases pull the floor out.
 void populate(Overlay& overlay, u32 regions, u32 per_region) {
@@ -130,6 +142,111 @@ CY_TEST_CASE("the simulation is not paused: the overlay is writable while a save
     // The save holds what was captured, not what was written after it. A save that picked up half
     // of the changes made during it would not correspond to any one commit boundary.
     CY_CHECK_EQ(outcome->entries, 128U);
+    service.shutdown();
+}
+
+CY_TEST_CASE("a capture copies only the regions whose version moved since the last save") {
+    // "Consistent snapshots and background writing": the bounded main-thread cost comes from
+    // versioning the chunks that hold persistent state, not from copying the world. 4096 regions of
+    // eight entries are saved once; then sixteen of them change, and the next capture copies those
+    // sixteen and reads none of the other 4080 — within a budget that a whole-overlay copy would
+    // break by a factor of two hundred.
+    constexpr u32 kRegions = 4096;
+    constexpr u32 kPerRegion = 8;
+    constexpr u32 kTouched = 16;
+    Harness harness;
+    SaveService service(test_allocator());
+    CY_REQUIRE(service.start(harness.jobs, harness.async, harness.archive, identity()).has_value());
+    service.set_capture_budget(CaptureBudget{kTouched * kPerRegion, 0});
+
+    Overlay live(test_allocator());
+    populate(live, kRegions, kPerRegion);
+    CY_REQUIRE(service.begin_save(live, SaveKind::Checkpoint).has_value());
+    service.wait();
+    CY_REQUIRE(service.take_outcome().has_value());
+    // The first capture has nothing to reuse and says so; it is over the budget, and counted.
+    CY_CHECK(service.last_capture().snapshot.rebuilt);
+    CY_CHECK_EQ(service.last_capture().snapshot.regions_copied, kRegions);
+    CY_CHECK_FALSE(service.last_capture().within_budget);
+    CY_CHECK_EQ(service.captures_over_budget(), 1U);
+    CY_REQUIRE(service.clear_committed(live).has_value());
+    CY_CHECK_EQ(live.dirty_region_count(), 0U);
+
+    for (u32 region = 0; region < kTouched; ++region) {
+        record_health(live, RegionKey(0x0A00'0000'0000'0001ULL + (static_cast<u64>(region) * 200U)),
+                      entity((static_cast<u64>(region * 200U) << 20U) + 1U), 900U + region);
+    }
+    CY_REQUIRE(service.begin_save(live, SaveKind::Checkpoint).has_value());
+    const CaptureReport capture = service.last_capture();
+    CY_CHECK_FALSE(capture.snapshot.rebuilt);
+    CY_CHECK_EQ(capture.snapshot.regions_copied, kTouched);
+    CY_CHECK_EQ(capture.snapshot.regions_reused, kRegions - kTouched);
+    CY_CHECK_EQ(capture.snapshot.entries_copied, kTouched * kPerRegion);
+    CY_CHECK(capture.within_budget);
+    CY_CHECK_EQ(service.captures_over_budget(), 1U);
+    service.wait();
+    const Expected<SaveOutcome, Error> outcome = service.take_outcome();
+    CY_REQUIRE(outcome.has_value());
+    CY_CHECK(outcome->succeeded);
+
+    // What was written is the whole state, not only what was copied this time.
+    Overlay read(test_allocator());
+    LoadPolicy policy;
+    LoadReport report;
+    CY_REQUIRE(harness.archive.load(policy, read, report).has_value());
+    CY_CHECK_EQ(read.entry_count(), static_cast<usize>(kRegions) * kPerRegion);
+    CY_CHECK_EQ(
+        revives_in(read, RegionKey(0x0A00'0000'0000'0001ULL + 200U), entity((200ULL << 20U) + 1U)),
+        901U);
+    service.shutdown();
+}
+
+CY_TEST_CASE("a change made while a save is written stays dirty after that save commits") {
+    // Clearing every flag when the write lands would drop this change with no diagnostic; clearing
+    // none would write everything again forever. Only what the committed snapshot holds, at the
+    // version it holds it, is clean afterwards.
+    constexpr RegionKey kQuiet{0x0A00'0000'0000'0002ULL};
+    Harness harness;
+    SaveService service(test_allocator());
+    CY_REQUIRE(service.start(harness.jobs, harness.async, harness.archive, identity()).has_value());
+
+    Overlay live(test_allocator());
+    record_health(live, kFirstRegion, entity(1), 1);
+    record_health(live, kQuiet, entity(2), 2);
+    CY_REQUIRE(service.begin_save(live, SaveKind::Checkpoint).has_value());
+    // Refused while the write is still in flight: the snapshot is the background thread's.
+    if (service.is_saving()) {
+        CY_CHECK_FALSE(service.clear_committed(live).has_value());
+    }
+    record_health(live, kFirstRegion, entity(1), 7);
+    service.wait();
+    CY_REQUIRE(service.take_outcome().has_value());
+
+    const Expected<usize, Error> cleared = service.clear_committed(live);
+    CY_REQUIRE(cleared.has_value());
+    CY_CHECK_EQ(*cleared, 1U);
+    CY_CHECK_EQ(live.dirty_region_count(), 1U);
+    const Region* changed = live.find_region(kFirstRegion);
+    CY_REQUIRE(changed != nullptr);
+    CY_CHECK(changed->dirty);
+    const Region* quiet = live.find_region(kQuiet);
+    CY_REQUIRE(quiet != nullptr);
+    CY_CHECK_FALSE(quiet->dirty);
+
+    // The journal that follows carries exactly the change made mid-write, and it loads.
+    CY_REQUIRE(service.begin_save(live, SaveKind::Journal).has_value());
+    service.wait();
+    const Expected<SaveOutcome, Error> appended = service.take_outcome();
+    CY_REQUIRE(appended.has_value());
+    CY_CHECK(appended->succeeded);
+    CY_REQUIRE(service.clear_committed(live).has_value());
+    CY_CHECK_EQ(live.dirty_region_count(), 0U);
+
+    Overlay read(test_allocator());
+    LoadPolicy policy;
+    LoadReport report;
+    CY_REQUIRE(harness.archive.load(policy, read, report).has_value());
+    CY_CHECK_EQ(revives_in(read, kFirstRegion, entity(1)), 7U);
     service.shutdown();
 }
 

@@ -98,10 +98,18 @@ Status SaveService::begin_save(const Overlay& live, SaveKind kind) noexcept {
     in_flight_ = jobs::JobHandle();
 
     const i64 began = monotonic_nanoseconds();
-    if (Status cloned = live.clone_into(captured_); !cloned) {
-        return cloned;
+    CaptureReport capture;
+    if (Status refreshed = live.refresh_snapshot(captured_, capture.snapshot); !refreshed) {
+        return refreshed;
     }
-    last_capture_ns_ = monotonic_nanoseconds() - began;
+    capture.nanoseconds = monotonic_nanoseconds() - began;
+    capture.within_budget =
+        (budget_.entries == 0 || capture.snapshot.entries_copied <= budget_.entries) &&
+        (budget_.nanoseconds == 0 || capture.nanoseconds <= budget_.nanoseconds);
+    over_budget_ += capture.within_budget ? 0U : 1U;
+    last_capture_ = capture;
+    last_capture_ns_ = capture.nanoseconds;
+    last_succeeded_.store(false, std::memory_order_relaxed);
 
     kind_ = kind;
     outcome_ = SaveOutcome{};
@@ -163,6 +171,7 @@ void SaveService::perform_write() noexcept {
         }
     }
 
+    last_succeeded_.store(outcome_.succeeded, std::memory_order_release);
     if (outcome_.succeeded) {
         completed_.fetch_add(1, std::memory_order_relaxed);
     } else {
@@ -170,6 +179,16 @@ void SaveService::perform_write() noexcept {
     }
     // Published last: a reader that sees the flag sees everything written before it.
     outcome_pending_.store(true, std::memory_order_release);
+}
+
+Expected<usize, Error> SaveService::clear_committed(Overlay& live) noexcept {
+    if (is_saving()) {
+        return fail(ErrorCode::Unavailable, "a save is still in flight");
+    }
+    if (!last_succeeded_.load(std::memory_order_acquire)) {
+        return fail(ErrorCode::Unavailable, "the last save did not commit");
+    }
+    return live.clear_dirty_committed(captured_);
 }
 
 Expected<SaveOutcome, Error> SaveService::take_outcome() noexcept {

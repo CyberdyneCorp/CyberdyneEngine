@@ -117,6 +117,16 @@ Span<const ecs::Entity> WorldStreaming::entities_of(CellId cell) const noexcept 
     return (runtime == nullptr) ? Span<const ecs::Entity>{} : runtime->activation.entities();
 }
 
+const CellActivation* WorldStreaming::activation_of(CellId cell) const noexcept {
+    const CellRuntime* runtime = find_cell(cell);
+    return (runtime == nullptr) ? nullptr : &runtime->activation;
+}
+
+const CookedCell* WorldStreaming::cooked_of(CellId cell) const noexcept {
+    const CellRuntime* runtime = find_cell(cell);
+    return (runtime == nullptr) ? nullptr : &runtime->cooked;
+}
+
 Status WorldStreaming::request(CellId cell, ChannelMask channels, bool activate) noexcept {
     return deferred_.push_back(DeferredRequest{cell, channels, activate});
 }
