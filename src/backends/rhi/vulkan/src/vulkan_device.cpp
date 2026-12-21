@@ -4,6 +4,7 @@
 // Vulkan entry point, so a pipeline refused in continuous integration is refused here for the same
 // reason and with the same message.
 
+#include <cy/backends/rhi/named_record.h>
 #include <cy/backends/rhi/pipeline_cache_file.h>
 #include <cy/core/memory/domain.h>
 #include <cy/core/memory/pressure.h>
@@ -282,7 +283,6 @@ Expected<BufferHandle, Error> VulkanDevice::create_buffer(const BufferDescriptio
     VulkanBuffer buffer;
     buffer.desc = desc;
     buffer.name.assign(desc.name);
-    buffer.desc.name = buffer.name.text;
     buffer.category = category_for(desc.memory);
     buffer.bytes = desc.size;
 
@@ -292,7 +292,7 @@ Expected<BufferHandle, Error> VulkanDevice::create_buffer(const BufferDescriptio
         "vmaCreateBuffer");
     buffer.mapped = allocated.pMappedData;
 
-    Expected<BufferHandle, Error> handle = buffers_.create(buffer);
+    Expected<BufferHandle, Error> handle = create_named_record(buffers_, buffer);
     if (!handle) {
         vmaDestroyBuffer(vma_, buffer.buffer, buffer.allocation);
         return handle;
@@ -349,7 +349,6 @@ Expected<TextureHandle, Error> VulkanDevice::create_texture(const TextureDescrip
     VulkanTexture texture;
     texture.desc = desc;
     texture.name.assign(desc.name);
-    texture.desc.name = texture.name.text;
     texture.category = category_for(desc.memory);
     texture.bytes = texture_byte_size(desc);
 
@@ -357,7 +356,7 @@ Expected<TextureHandle, Error> VulkanDevice::create_texture(const TextureDescrip
         vmaCreateImage(vma_, &info, &allocation, &texture.image, &texture.allocation, nullptr),
         "vmaCreateImage");
 
-    Expected<TextureHandle, Error> handle = textures_.create(texture);
+    Expected<TextureHandle, Error> handle = create_named_record(textures_, texture);
     if (!handle) {
         vmaDestroyImage(vma_, texture.image, texture.allocation);
         return handle;
@@ -598,14 +597,13 @@ Expected<TextureHandle, Error> VulkanDevice::create_transient_texture(
     VulkanTexture texture;
     texture.desc = desc;
     texture.name.assign(desc.name);
-    texture.desc.name = texture.name.text;
     texture.transient = true;
     texture.bound = false;
     texture.category = GpuMemoryCategory::Transient;
     texture.bytes = texture_byte_size(desc);
     CY_VK_TRY(vkCreateImage(device_, &info, nullptr, &texture.image), "vkCreateImage (transient)");
 
-    Expected<TextureHandle, Error> handle = textures_.create(texture);
+    Expected<TextureHandle, Error> handle = create_named_record(textures_, texture);
     if (!handle) {
         vkDestroyImage(device_, texture.image, nullptr);
         return handle;
@@ -633,7 +631,6 @@ Expected<BufferHandle, Error> VulkanDevice::create_transient_buffer(const Buffer
     VulkanBuffer buffer;
     buffer.desc = desc;
     buffer.name.assign(desc.name);
-    buffer.desc.name = buffer.name.text;
     buffer.transient = true;
     buffer.bound = false;
     buffer.category = GpuMemoryCategory::Transient;
@@ -641,7 +638,7 @@ Expected<BufferHandle, Error> VulkanDevice::create_transient_buffer(const Buffer
     CY_VK_TRY(vkCreateBuffer(device_, &info, nullptr, &buffer.buffer),
               "vkCreateBuffer (transient)");
 
-    Expected<BufferHandle, Error> handle = buffers_.create(buffer);
+    Expected<BufferHandle, Error> handle = create_named_record(buffers_, buffer);
     if (!handle) {
         vkDestroyBuffer(device_, buffer.buffer, nullptr);
         return handle;

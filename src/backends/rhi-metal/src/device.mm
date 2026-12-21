@@ -34,6 +34,7 @@
 #include <cy/backends/rhi-metal/backend.h>
 #include <cy/backends/rhi-metal/mapping.h>
 #include <cy/backends/rhi/device.h>
+#include <cy/backends/rhi/named_record.h>
 #include <cy/backends/rhi/validation.h>
 #include <cy/core/memory/allocator.h>
 #include <cy/core/memory/domain.h>
@@ -1361,11 +1362,10 @@ public:
         MetalBuffer buffer;
         buffer.name.assign(desc.name);
         buffer.desc = desc;
-        buffer.desc.name = buffer.name.text;
         buffer.buffer = native;
         buffer.bytes = desc.size;
         native.label = [NSString stringWithUTF8String:buffer.name.text];
-        Expected<BufferHandle, Error> handle = buffers_.create(buffer);
+        Expected<BufferHandle, Error> handle = create_named_record(buffers_, buffer);
         if (handle) {
             buffers_.resolve(*handle)->desc.name = buffers_.resolve(*handle)->name.text;
             charge(desc.memory, desc.size);
@@ -1416,12 +1416,11 @@ public:
         MetalTexture texture;
         texture.name.assign(desc.name);
         texture.desc = desc;
-        texture.desc.name = texture.name.text;
         texture.texture = native;
         texture.bytes = static_cast<u64>(native.allocatedSize);
         texture.memoryless = memoryless;
         native.label = [NSString stringWithUTF8String:texture.name.text];
-        Expected<TextureHandle, Error> handle = textures_.create(texture);
+        Expected<TextureHandle, Error> handle = create_named_record(textures_, texture);
         if (handle) {
             textures_.resolve(*handle)->desc.name = textures_.resolve(*handle)->name.text;
             if (!memoryless) {
@@ -1492,10 +1491,9 @@ public:
         MetalTextureView view;
         view.name.assign(desc.name);
         view.desc = desc;
-        view.desc.name = view.name.text;
         view.texture = native;
         native.label = [NSString stringWithUTF8String:view.name.text];
-        Expected<TextureViewHandle, Error> handle = views_.create(view);
+        Expected<TextureViewHandle, Error> handle = create_named_record(views_, view);
         if (handle) {
             views_.resolve(*handle)->desc.name = views_.resolve(*handle)->name.text;
         }
@@ -1649,7 +1647,6 @@ public:
         MetalTexture texture;
         texture.name.assign(desc.name);
         texture.desc = desc;
-        texture.desc.name = texture.name.text;
         texture.transient = true;
         texture.bound = false;
         texture.memoryless = has_usage(desc.usage, TextureUsage::TransientAttachment);
@@ -1665,7 +1662,7 @@ public:
             }
             texture.bound = true;
         }
-        Expected<TextureHandle, Error> handle = textures_.create(texture);
+        Expected<TextureHandle, Error> handle = create_named_record(textures_, texture);
         if (!handle) {
             return handle;
         }
@@ -1685,11 +1682,10 @@ public:
         MetalBuffer buffer;
         buffer.name.assign(desc.name);
         buffer.desc = desc;
-        buffer.desc.name = buffer.name.text;
         buffer.bytes = desc.size;
         buffer.transient = true;
         buffer.bound = false;
-        Expected<BufferHandle, Error> handle = buffers_.create(buffer);
+        Expected<BufferHandle, Error> handle = create_named_record(buffers_, buffer);
         if (!handle) {
             return handle;
         }
@@ -2787,23 +2783,21 @@ public:
 
         MetalTexture texture;
         texture.name.assign(desc.name);
-        texture.desc.name = texture.name.text;
         texture.desc.format = format;
         texture.desc.extent = {desc.extent.width, desc.extent.height, 1};
         texture.desc.usage = TextureUsage::ColorAttachment | TextureUsage::TransferSource |
                              TextureUsage::Sampled;
         texture.bound = false;
-        Expected<TextureHandle, Error> texture_handle = textures_.create(texture);
+        Expected<TextureHandle, Error> texture_handle = create_named_record(textures_, texture);
         if (!texture_handle) {
             return make_unexpected(texture_handle.error());
         }
         MetalTextureView view;
         view.name.assign(desc.name);
-        view.desc.name = view.name.text;
         view.desc.texture = *texture_handle;
         view.desc.dimension = TextureDimension::Texture2D;
         view.desc.format = format;
-        Expected<TextureViewHandle, Error> view_handle = views_.create(view);
+        Expected<TextureViewHandle, Error> view_handle = create_named_record(views_, view);
         if (!view_handle) {
             (void)textures_.destroy(*texture_handle);
             return make_unexpected(view_handle.error());

@@ -22,6 +22,8 @@ namespace cy::rhi::null {
 /// The descriptions callers pass carry a `const char*` that this module does not own and that may
 /// not outlive the create call. Every stored description therefore points at one of these, which is
 /// why `buffer_description()` can hand a caller a pointer that stays valid for the resource's life.
+/// The pointer is set on the copy in the pool, by `create_named_record()`: a record copied in with
+/// it already set would point at the stack record it was copied from.
 struct StoredName {
     char text[64] = {};
 

@@ -9,6 +9,7 @@
 #include "null_internal.h"
 
 #include <cy/backends/rhi/backend.h>
+#include <cy/backends/rhi/named_record.h>
 #include <cy/backends/rhi/pipeline_cache_file.h>
 #include <cy/core/base/assert.h>
 #include <cy/core/memory/domain.h>
@@ -317,7 +318,6 @@ Expected<BufferHandle, Error> NullDevice::create_buffer(const BufferDescription&
     NullBuffer buffer;
     buffer.desc = desc;
     buffer.name.assign(desc.name);
-    buffer.desc.name = buffer.name.text;
     buffer.category = category_for(desc.memory);
 
     // A host-visible buffer gets real storage, so that a caller writing through
@@ -332,7 +332,7 @@ Expected<BufferHandle, Error> NullDevice::create_buffer(const BufferDescription&
         buffer.storage_bytes = desc.size;
     }
 
-    Expected<BufferHandle, Error> handle = buffers_.create(buffer);
+    Expected<BufferHandle, Error> handle = create_named_record(buffers_, buffer);
     if (!handle) {
         if (buffer.storage != nullptr) {
             allocator_->deallocate(buffer.storage, buffer.storage_bytes, kNullAlignment);
@@ -406,11 +406,10 @@ Expected<TextureHandle, Error> NullDevice::create_texture(const TextureDescripti
     NullTexture texture;
     texture.desc = desc;
     texture.name.assign(desc.name);
-    texture.desc.name = texture.name.text;
     texture.byte_size = align_to(texture_byte_size(desc), kNullAlignment);
     texture.category = category_for(desc.memory);
 
-    Expected<TextureHandle, Error> handle = textures_.create(texture);
+    Expected<TextureHandle, Error> handle = create_named_record(textures_, texture);
     if (handle) {
         charge(texture.category, texture.byte_size);
     }
@@ -469,9 +468,8 @@ Expected<TextureViewHandle, Error> NullDevice::create_texture_view(
     NullTextureView view;
     view.desc = desc;
     view.name.assign(desc.name);
-    view.desc.name = view.name.text;
     view.resolved = resolve_range(desc.range, texture->desc.mip_levels, texture->desc.array_layers);
-    return views_.create(view);
+    return create_named_record(views_, view);
 }
 
 void NullDevice::destroy_texture_view(TextureViewHandle handle) noexcept {
@@ -494,8 +492,7 @@ Expected<SamplerHandle, Error> NullDevice::create_sampler(const SamplerDescripti
     NullSampler sampler;
     sampler.desc = desc;
     sampler.name.assign(desc.name);
-    sampler.desc.name = sampler.name.text;
-    return samplers_.create(sampler);
+    return create_named_record(samplers_, sampler);
 }
 
 void NullDevice::destroy_sampler(SamplerHandle handle) noexcept {
@@ -546,13 +543,12 @@ Expected<TextureHandle, Error> NullDevice::create_transient_texture(
     NullTexture texture;
     texture.desc = desc;
     texture.name.assign(desc.name);
-    texture.desc.name = texture.name.text;
     texture.byte_size = align_to(texture_byte_size(desc), kNullAlignment);
     texture.transient = true;
     texture.bound = false;  // unbound until the graph places it — the ordering gotcha 6j names
     texture.category = GpuMemoryCategory::Transient;
 
-    Expected<TextureHandle, Error> handle = textures_.create(texture);
+    Expected<TextureHandle, Error> handle = create_named_record(textures_, texture);
     if (!handle) {
         return handle;
     }
@@ -572,12 +568,11 @@ Expected<BufferHandle, Error> NullDevice::create_transient_buffer(const BufferDe
     NullBuffer buffer;
     buffer.desc = desc;
     buffer.name.assign(desc.name);
-    buffer.desc.name = buffer.name.text;
     buffer.transient = true;
     buffer.bound = false;
     buffer.category = GpuMemoryCategory::Transient;
 
-    Expected<BufferHandle, Error> handle = buffers_.create(buffer);
+    Expected<BufferHandle, Error> handle = create_named_record(buffers_, buffer);
     if (!handle) {
         return handle;
     }
@@ -1193,11 +1188,10 @@ Expected<SwapchainHandle, Error> NullDevice::create_swapchain(const SwapchainDes
         NullTexture texture;
         texture.desc = image;
         texture.name.assign(image.name);
-        texture.desc.name = texture.name.text;
         texture.byte_size = align_to(texture_byte_size(image), kNullAlignment);
         texture.owned_by_swapchain = true;
 
-        Expected<TextureHandle, Error> handle = textures_.create(texture);
+        Expected<TextureHandle, Error> handle = create_named_record(textures_, texture);
         if (!handle) {
             return make_unexpected(handle.error());
         }
@@ -1210,9 +1204,8 @@ Expected<SwapchainHandle, Error> NullDevice::create_swapchain(const SwapchainDes
         view.desc.texture = *handle;
         view.desc.format = swapchain.info.format;
         view.name.assign(view.desc.name);
-        view.desc.name = view.name.text;
         view.resolved = SubresourceRange{0, 1, 0, 1};
-        Expected<TextureViewHandle, Error> view_handle = views_.create(view);
+        Expected<TextureViewHandle, Error> view_handle = create_named_record(views_, view);
         if (!view_handle) {
             return make_unexpected(view_handle.error());
         }

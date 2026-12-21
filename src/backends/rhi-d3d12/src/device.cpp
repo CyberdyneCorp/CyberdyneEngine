@@ -4,6 +4,7 @@
 #include "d3d12_internal.h"
 
 #include <cy/backends/rhi-d3d12/backend.h>
+#include <cy/backends/rhi/named_record.h>
 #include <cy/backends/rhi/pipeline_cache_file.h>
 #include <cy/backends/rhi/validation.h>
 #include <cy/core/memory/domain.h>
@@ -877,7 +878,6 @@ Expected<BufferHandle, Error> D3D12Device::create_buffer(const BufferDescription
     D3D12Buffer buffer;
     buffer.desc = desc;
     buffer.name.assign(desc.name);
-    buffer.desc.name = buffer.name.text;
     // A CBV exposes a 256-byte-aligned range. The backing resource must cover that full range even
     // when the engine's logical constant block is smaller (first-light is 176 bytes).
     const u64 allocation_bytes =
@@ -901,7 +901,7 @@ Expected<BufferHandle, Error> D3D12Device::create_buffer(const BufferDescription
             return fail(ErrorCode::Unavailable, "D3D12 could not map a host-visible buffer");
         }
     }
-    Expected<BufferHandle, Error> handle = buffers_.create(std::move(buffer));
+    Expected<BufferHandle, Error> handle = create_named_record(buffers_, std::move(buffer));
     if (handle) {
         charge(memory_category(desc.memory), allocation_bytes);
     }
@@ -947,7 +947,6 @@ Expected<TextureHandle, Error> D3D12Device::create_texture(const TextureDescript
     D3D12Texture texture;
     texture.desc = desc;
     texture.name.assign(desc.name);
-    texture.desc.name = texture.name.text;
     const D3D12_RESOURCE_DESC native = native_texture_desc(desc);
     const D3D12_RESOURCE_ALLOCATION_INFO allocation =
         device_->GetResourceAllocationInfo(0, 1, &native);
@@ -969,7 +968,7 @@ Expected<TextureHandle, Error> D3D12Device::create_texture(const TextureDescript
         return fail(ErrorCode::OutOfMemory, "D3D12 could not create a texture");
     }
     texture.bytes = allocation.SizeInBytes;
-    Expected<TextureHandle, Error> handle = textures_.create(std::move(texture));
+    Expected<TextureHandle, Error> handle = create_named_record(textures_, std::move(texture));
     if (handle) {
         charge(memory_category(desc.memory), allocation.SizeInBytes);
     }
@@ -1086,10 +1085,9 @@ Expected<TextureHandle, Error> D3D12Device::create_transient_texture(
     D3D12Texture texture;
     texture.desc = desc;
     texture.name.assign(desc.name);
-    texture.desc.name = texture.name.text;
     texture.transient = true;
     texture.bound = false;
-    Expected<TextureHandle, Error> handle = textures_.create(std::move(texture));
+    Expected<TextureHandle, Error> handle = create_named_record(textures_, std::move(texture));
     if (handle && !transient_textures_.push_back(*handle)) {
         (void)textures_.destroy(*handle);
         return fail(ErrorCode::OutOfMemory, "D3D12 could not remember a transient texture");
@@ -1105,10 +1103,9 @@ Expected<BufferHandle, Error> D3D12Device::create_transient_buffer(const BufferD
     D3D12Buffer buffer;
     buffer.desc = desc;
     buffer.name.assign(desc.name);
-    buffer.desc.name = buffer.name.text;
     buffer.transient = true;
     buffer.bound = false;
-    Expected<BufferHandle, Error> handle = buffers_.create(std::move(buffer));
+    Expected<BufferHandle, Error> handle = create_named_record(buffers_, std::move(buffer));
     if (handle && !transient_buffers_.push_back(*handle)) {
         (void)buffers_.destroy(*handle);
         return fail(ErrorCode::OutOfMemory, "D3D12 could not remember a transient buffer");
@@ -2200,12 +2197,12 @@ Expected<SwapchainHandle, Error> D3D12Device::create_swapchain(const SwapchainDe
         texture.desc.extent = {desc.extent.width, desc.extent.height, 1};
         texture.desc.usage = TextureUsage::ColorAttachment;
         texture.name.assign(texture.desc.name);
-        texture.desc.name = texture.name.text;
         texture.swapchain_owned = true;
         if (FAILED(swapchain.swapchain->GetBuffer(index, IID_PPV_ARGS(&texture.resource)))) {
             return fail(ErrorCode::Unavailable, "DXGI could not expose a swapchain image");
         }
-        Expected<TextureHandle, Error> texture_handle = textures_.create(std::move(texture));
+        Expected<TextureHandle, Error> texture_handle =
+            create_named_record(textures_, std::move(texture));
         if (!texture_handle) {
             return make_unexpected(texture_handle.error());
         }
@@ -2276,12 +2273,12 @@ Status D3D12Device::resize_swapchain(SwapchainHandle handle, Extent2D extent) {
         texture.desc.extent = {extent.width, extent.height, 1};
         texture.desc.usage = TextureUsage::ColorAttachment;
         texture.name.assign(texture.desc.name);
-        texture.desc.name = texture.name.text;
         texture.swapchain_owned = true;
         if (FAILED(swapchain->swapchain->GetBuffer(index, IID_PPV_ARGS(&texture.resource)))) {
             return fail(ErrorCode::Unavailable, "DXGI could not expose a resized swapchain image");
         }
-        Expected<TextureHandle, Error> texture_handle = textures_.create(std::move(texture));
+        Expected<TextureHandle, Error> texture_handle =
+            create_named_record(textures_, std::move(texture));
         if (!texture_handle) {
             return make_unexpected(texture_handle.error());
         }
