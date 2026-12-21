@@ -11,7 +11,7 @@ import SwiftSyntaxMacros
 import SwiftSyntaxMacrosTestSupport
 import XCTest
 
-@testable import CyberdyneMacros
+@testable import CyberdyneMacroExpansions
 
 // `MacroSpec` rather than a bare type, because two of these are ExtensionMacros: the conformance a
 // macro adds comes from its DECLARATION (`@attached(extension, conformances: ...)`), which lives in

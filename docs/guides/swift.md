@@ -89,7 +89,8 @@ flowchart TD
 | `CyberdyneABI` | the generator | `cy_abi.h`, copied verbatim with a "GENERATED COPY" banner, and a module map. Its one C source compiles the header as C on every build. |
 | `CyberdyneCore` | the generator | `Generated/ABI.swift`, `Enums.swift`, `Math.swift`, `Interface.swift`, `Handles.swift` |
 | `CyberdyneKit` | by hand | the ergonomic layer, one file per concern under `Sources/CyberdyneKit/` |
-| `CyberdyneMacros` | by hand | the macro plugin; `swift-syntax` pinned `exact: "603.0.2"` in `Package.swift` |
+| `CyberdyneMacros` | by hand | the macro plugin's `@main`; `swift-syntax` pinned `exact: "603.0.2"` in `Package.swift` |
+| `CyberdyneMacroExpansions` | by hand | the four macros themselves, a library so the macro tests can link them without the plugin's `main`, which collides with the test runner's on Windows |
 
 A game writes `import CyberdyneKit` and nothing else: `Exports.swift` re-exports the other two
 (`@_exported import CyberdyneABI`, `@_exported import CyberdyneCore`).

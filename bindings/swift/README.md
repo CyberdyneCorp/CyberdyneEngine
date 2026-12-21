@@ -13,7 +13,8 @@ loads as a module. Nothing in the engine links Swift; everything crosses `src/ab
 | `CyberdyneABI` | **the generator** | The C ABI header, copied verbatim, plus a module map. Its one C source compiles that header *as C* on every build. |
 | `CyberdyneCore` | **the generator** | The overlay: `Status`, `VarType`, `InitLevel`, `Vec2`–`Quat`, `Interface`, and the `Engine`/`World`/`BehaviourType` handle wrappers. |
 | `CyberdyneKit` | by hand | `Behaviour`, `@Export`, the blob, the module entry point, components, systems, `@GameActor`, logging. |
-| `CyberdyneMacros` | by hand | The compiler plugin behind `@Behaviour`, `@Component`, `@System` and `@GameModule`. |
+| `CyberdyneMacros` | by hand | The compiler plugin behind `@Behaviour`, `@Component`, `@System` and `@GameModule`: only its `@main`. |
+| `CyberdyneMacroExpansions` | by hand | The four macros the plugin serves. `CyberdyneMacrosTests` depends on this library, not on the plugin. A test bundle that linked the plugin would also link its `main`, and on Windows that collides with the bundle's own. |
 
 `CyberdyneCore` is generated for the reason `design.md` §2 gives and `core-type-system` gave first:
 *a declaration that can drift from the thing it describes will.* Hand-writing the overlay would
@@ -166,7 +167,8 @@ Package.swift               the manifest; swift-syntax is its one dependency, pi
 Sources/CyberdyneABI/       generated: the C header and its module map
 Sources/CyberdyneCore/      generated: the overlay
 Sources/CyberdyneKit/       hand-written: the ergonomic layer
-Sources/CyberdyneMacros/    hand-written: the macro plugin
+Sources/CyberdyneMacros/    hand-written: the macro plugin's entry point
+Sources/CyberdyneMacroExpansions/  hand-written: the macros it serves
 Tests/                      161 cases; CyberdyneCoreTests/Generated/ is generated too
 fixtures/reload/            two generations of one module, for the reload suite
 tests/                      the C++ side of the reload suite
