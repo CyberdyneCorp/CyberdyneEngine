@@ -71,10 +71,12 @@ from wherever it is unpacked.
 
 ### Windows
 
-The Windows leg of continuous integration has no Swift toolchain (`swift-actions/setup-swift` fails
-on the runner's Node runtime — the note above the `build` matrix in `.github/workflows/ci.yml`), so
-on Windows only `samples/11-ship`'s card is packaged. The recipe packages a Windows game the moment
-the tree has its Swift module.
+The Windows legs of continuous integration install the pinned Swift (compnerd/gha-setup-swift — the
+note above the `build` matrix in `.github/workflows/ci.yml`) and run the CyberdyneKit package's own
+`swift test` there, but no Swift game module is built on Windows: a module is a shared library the
+driver names `lib<target>.so`, and a DLL build with its loader search path is not ported
+(`bindings/swift/tools/cy_swift_module.py --probe` declines). So on Windows only `samples/11-ship`'s
+card is packaged. The recipe packages a Windows game the moment the tree has its Swift module.
 
 ### macOS, codesign and notarization
 

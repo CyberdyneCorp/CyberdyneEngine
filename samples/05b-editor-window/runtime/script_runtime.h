@@ -7,6 +7,7 @@
 #include <cy/abi/host.h>
 #include <cy/abi/module.h>
 #include <cy/core/memory/ownership.h>
+#include <cy/editor/behaviour_service.h>
 #include <cy/gameplay/play/session.h>
 #include <cy/scene/serialization/worldfile.h>
 
@@ -19,8 +20,9 @@ namespace cy::sample::editor_window {
 class SceneVfxRuntime;
 #endif
 
-/// Runs project Swift behaviours on authored nodes while the hosted Play session is active.
-class ScriptRuntime : private abi::VfxEffectBackend {
+/// Runs project Swift behaviours on authored nodes while the hosted Play session is active, and
+/// describes their exports to the inspector (`script.behaviour.exports`) whether or not it is.
+class ScriptRuntime : private abi::VfxEffectBackend, public editor::BehaviourCatalogue {
 public:
     ScriptRuntime(Allocator& allocator, const char* project,
                   const char* module_path = nullptr) noexcept;
@@ -37,6 +39,15 @@ public:
     [[nodiscard]] Expected<abi::ReloadReport, Error> reload(const char* library) noexcept;
     [[nodiscard]] bool active() const noexcept { return static_cast<bool>(runtime_); }
     [[nodiscard]] u32 count() const noexcept { return static_cast<u32>(identities_.size()); }
+    /// ABI 1.22: the exports of `name`. During Play, from the running generation; otherwise from
+    /// the project's latest built module, loaded on its own host for describing only and
+    /// replaced when a newer build appears. Unavailable when nothing is built.
+    [[nodiscard]] Expected<Span<const CyExportDesc>, Error> exports(
+        std::string_view name) noexcept override;
+    /// The ScriptBehaviour field the last refused `start` could not apply, or empty.
+    [[nodiscard]] const std::string& refused_override() const noexcept { return refused_override_; }
+    /// The live instance on the authored node `identity`, for reading an export during Play.
+    [[nodiscard]] Expected<CyVar, Error> read_export(u64 identity, const char* name) noexcept;
 #if defined(CY_EDITOR_WINDOW_HAS_VFX)
     void bind_scene_vfx(SceneVfxRuntime* runtime) noexcept { scene_vfx_ = runtime; }
 #endif
@@ -60,6 +71,11 @@ private:
     [[nodiscard]] CyResult get(CyEntity entity, const char* emitter, const char* parameter,
                                CyVar& out_value) noexcept override;
     [[nodiscard]] u64 scene_node(CyEntity entity) const noexcept;
+    [[nodiscard]] std::string module_library() const;
+    [[nodiscard]] Status attach(gameplay::PlaySession& play, u64 identity, const std::string& type,
+                                const scene::serialization::WorldNode& authored) noexcept;
+    [[nodiscard]] Status apply_overrides(u32 slot,
+                                         const scene::serialization::WorldNode& node) noexcept;
     Allocator* allocator_;
     std::string project_;
     std::string module_path_;
@@ -69,6 +85,13 @@ private:
     UniquePtr<abi::BehaviourRuntime> runtime_;
     abi::ModuleManifest manifest_;
     std::vector<u64> identities_;
+    std::vector<u32> slots_;
+    // The describing-only runtime `exports` loads outside Play. Dropped before Play loads the
+    // module, so the image is never initialised by two hosts at once.
+    abi::Host catalogue_host_;
+    UniquePtr<abi::BehaviourRuntime> catalogue_;
+    std::string catalogue_library_;
+    std::string refused_override_;
     gameplay::PlaySession* play_ = nullptr;
     const scene::serialization::World* authored_ = nullptr;
     abi::game::AudioBackend* audio_ = nullptr;

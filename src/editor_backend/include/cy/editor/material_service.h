@@ -16,6 +16,7 @@ namespace cy::editor {
 class TerrainPreview;
 class AudioAuthoring;
 class ScriptPlayRuntime;
+class BehaviourCatalogue;
 class AnimationPreviewRuntime;
 class AnimationBakeRuntime;
 
@@ -105,6 +106,9 @@ public:
     /// `script.catalogue.get` and `script.compile` need no host. `play` is borrowed; null refuses
     /// the two Play operations with `script.play.unavailable`.
     void set_scripts(ScriptPlayRuntime* play) noexcept { scripts_ = play; }
+    /// Serve `script.behaviour.exports` from the host's Swift module (behaviour_service.h).
+    /// `catalogue` is borrowed; null refuses with `script.behaviour.unavailable`.
+    void set_behaviours(BehaviourCatalogue* catalogue) noexcept { behaviours_ = catalogue; }
 
     /// Serve `animation.preview.*` from the host's preview character (animation_service.h).
     /// `animation.catalogue.get` and `animation.compile` need no host. `preview` is borrowed; null
@@ -120,6 +124,7 @@ private:
     MaterialAuthoringRuntime* authoring_runtime_;
     AudioAuthoring* audio_ = nullptr;
     ScriptPlayRuntime* scripts_ = nullptr;
+    BehaviourCatalogue* behaviours_ = nullptr;
     AnimationPreviewRuntime* animation_ = nullptr;
     AnimationBakeRuntime* animation_baker_ = nullptr;
 };

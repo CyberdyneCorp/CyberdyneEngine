@@ -77,6 +77,16 @@ cy_abi_test_module(cy_abi_test_module_system_b CY_TEST_MODULE_SCHEMA=1
 cy_abi_test_module(cy_abi_test_module_system_moved CY_TEST_MODULE_SCHEMA=1
                    CY_TEST_MODULE_SYSTEM_STAGE=CY_STAGE_FRAME CY_TEST_MODULE_SYSTEM_STEP=1000)
 
+# ABI 1.22's shipping shape: the same module as a STATIC archive, linked into a test executable that
+# names `cy_module_entry` directly — no library is opened (`BehaviourRuntime::load_static`).
+cy_add_module(
+    NAME cy_abi_test_module_static
+    LAYER tools
+    TYPE STATIC
+    SOURCES module/behaviour.c
+    PRIVATE_INCLUDE_DIRS "${CMAKE_CURRENT_SOURCE_DIR}/../include"
+    PRIVATE_DEFINITIONS CY_TEST_MODULE_SCHEMA=1)
+
 function(cy_abi_declare_tests)
     get_property(tests_dir GLOBAL PROPERTY CY_ABI_TESTS_DIR)
 
@@ -118,6 +128,14 @@ function(cy_abi_declare_tests)
             ${game_sources}
         # ABI 1.8's `detmath_*` entries are held to the kernel's own functions.
         DEPENDENCIES cy::abi cy::core-detmath)
+
+    # ABI 1.22: exports listed, read and written by name, and a module linked into the executable
+    # brought up with no dynamic load. `unit` because nothing here opens a library.
+    cy_add_test(
+        NAME abi_static
+        KIND unit
+        SOURCES "${tests_dir}/test_exports_static.cpp"
+        DEPENDENCIES cy::abi cy_abi_test_module_static)
 
     # The module paths are compiled in rather than searched for at run time: a test that guessed a
     # path would pass on the machine it was written on and skip everywhere else, and a reload suite

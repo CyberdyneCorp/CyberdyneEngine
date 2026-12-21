@@ -410,7 +410,18 @@ CY_TEST_CASE("the 1.20 table appends the online match after every 1.19 entry") {
     }
     CY_CHECK_EQ(offsetof(CyInterface, net_match_status) + sizeof(void*),
                 offsetof(CyInterface, net_match_slot));
-    CY_CHECK_EQ(offsetof(CyInterface, net_match_leave) + sizeof(void*), sizeof(CyInterface));
+    CY_CHECK_EQ(offsetof(CyInterface, net_match_leave) + sizeof(void*),
+                offsetof(CyInterface, behaviour_export_count));
+}
+
+CY_TEST_CASE("the 1.22 table appends the export descriptions after every 1.20 entry, and ends") {
+    const CyInterface& iface = table();
+    CY_CHECK_GE(iface.header.abi_minor, 22U);
+    CY_CHECK(iface.behaviour_export_count != nullptr);
+    CY_CHECK(iface.behaviour_export != nullptr);
+    CY_CHECK_EQ(offsetof(CyInterface, behaviour_export_count) + sizeof(void*),
+                offsetof(CyInterface, behaviour_export));
+    CY_CHECK_EQ(offsetof(CyInterface, behaviour_export) + sizeof(void*), sizeof(CyInterface));
 }
 
 CY_TEST_CASE("each scheduler stage runs in the phase cy_abi.h states") {

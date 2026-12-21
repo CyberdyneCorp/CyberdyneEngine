@@ -31,6 +31,7 @@ cy_add_module(
     TYPE STATIC
     SOURCES
         src/errors.cpp
+        src/exports.cpp
         src/host.cpp
         src/interface.cpp
         src/live_reload.cpp

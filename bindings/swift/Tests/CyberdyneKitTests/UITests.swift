@@ -213,8 +213,10 @@ final class UITests: XCTestCase {
             Fake.made,
             [
                 Fake.Made(
-                    parent: Fake.root, kind: CY_UI_PANEL.rawValue, name: "selection", owner: 9),
-                Fake.Made(parent: panel.raw, kind: CY_UI_LABEL.rawValue, name: nil, owner: 0),
+                    parent: Fake.root, kind: UInt32(CY_UI_PANEL.rawValue), name: "selection",
+                    owner: 9),
+                Fake.Made(
+                    parent: panel.raw, kind: UInt32(CY_UI_LABEL.rawValue), name: nil, owner: 0),
             ])
         XCTAssertEqual(label.raw, Fake.handle(1))
     }
@@ -224,8 +226,8 @@ final class UITests: XCTestCase {
         try element.setLayout(UILayout())
         let zero = try XCTUnwrap(Fake.layouts[element.raw])
         XCTAssertEqual(zero.struct_size, UInt32(MemoryLayout<CyUiLayout>.size))
-        XCTAssertEqual(zero.model, CY_UI_LAYOUT_FLEX.rawValue)
-        XCTAssertEqual(zero.align, CY_UI_ALIGN_STRETCH.rawValue)
+        XCTAssertEqual(zero.model, UInt32(CY_UI_LAYOUT_FLEX.rawValue))
+        XCTAssertEqual(zero.align, UInt32(CY_UI_ALIGN_STRETCH.rawValue))
         XCTAssertEqual(zero.flags, 0)
         XCTAssertEqual(zero.preferred.0, 0, "a nil width is the content's: zero")
         XCTAssertEqual(zero.maximum.1, 0, "a nil maximum is unbounded: zero")
@@ -239,7 +241,7 @@ final class UITests: XCTestCase {
         ).laying(.absolute)
         try element.setLayout(map)
         var sent = try XCTUnwrap(Fake.layouts[element.raw])
-        XCTAssertEqual(sent.model, CY_UI_LAYOUT_ABSOLUTE.rawValue)
+        XCTAssertEqual(sent.model, UInt32(CY_UI_LAYOUT_ABSOLUTE.rawValue))
         XCTAssertEqual(sent.anchor_min.0, 1)
         XCTAssertEqual(sent.offset_min.1, -80)
         XCTAssertEqual(sent.offset_max.0, -6)
@@ -251,8 +253,8 @@ final class UITests: XCTestCase {
         column.wrap = true
         try element.setLayout(column)
         sent = try XCTUnwrap(Fake.layouts[element.raw])
-        XCTAssertEqual(sent.direction, CY_UI_DIRECTION_COLUMN.rawValue)
-        XCTAssertEqual(sent.align, CY_UI_ALIGN_CENTRE.rawValue)
+        XCTAssertEqual(sent.direction, UInt32(CY_UI_DIRECTION_COLUMN.rawValue))
+        XCTAssertEqual(sent.align, UInt32(CY_UI_ALIGN_CENTRE.rawValue))
         XCTAssertEqual(sent.gap, 6)
         XCTAssertEqual(sent.padding.0, 5)
         XCTAssertEqual(sent.padding.1, 3)
@@ -289,9 +291,9 @@ final class UITests: XCTestCase {
         try element.setProgress(0.64)
         XCTAssertEqual(Fake.progress[element.raw], 0.64)
         try element.setShown(false)
-        XCTAssertEqual(Fake.visibility[element.raw], CY_UI_COLLAPSED.rawValue)
+        XCTAssertEqual(Fake.visibility[element.raw], UInt32(CY_UI_COLLAPSED.rawValue))
         try element.setVisibility(.hidden)
-        XCTAssertEqual(Fake.visibility[element.raw], CY_UI_HIDDEN.rawValue)
+        XCTAssertEqual(Fake.visibility[element.raw], UInt32(CY_UI_HIDDEN.rawValue))
         try element.setOpacity(0.5)
         XCTAssertEqual(Fake.opacity[element.raw], 0.5)
     }
@@ -373,7 +375,7 @@ final class UITests: XCTestCase {
         XCTAssertTrue(Fake.made.allSatisfy { $0.owner == 0 }, "UI.mount owns nothing")
         // Only what was said is written: no visibility for a shown row, collapsed for a hidden one.
         XCTAssertNil(Fake.visibility[tree["row0"].raw])
-        XCTAssertEqual(Fake.visibility[tree["row1"].raw], CY_UI_COLLAPSED.rawValue)
+        XCTAssertEqual(Fake.visibility[tree["row1"].raw], UInt32(CY_UI_COLLAPSED.rawValue))
         XCTAssertEqual(Fake.texts[tree["title"].raw]?.0, "Selected: 2 units")
         XCTAssertEqual(Fake.progress[Fake.handle(4)], 0.5)
         XCTAssertEqual(Fake.opacity[tree["portrait"].raw], 0.5)
@@ -406,7 +408,7 @@ final class UITests: XCTestCase {
     private func event(_ kind: CyUiEventKind, _ element: UIElement, owner: CyEntity) -> CyUiEvent {
         var event = CyUiEvent()
         event.struct_size = UInt32(MemoryLayout<CyUiEvent>.size)
-        event.kind = kind.rawValue
+        event.kind = UInt32(kind.rawValue)
         event.element = element.raw
         event.owner = owner
         event.position = (120, 110)

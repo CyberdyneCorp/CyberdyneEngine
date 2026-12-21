@@ -2,7 +2,7 @@
 //
 // CyberdyneKit — the Swift package a game depends on. `swift-scripting`.
 //
-// FOUR TARGETS, AND THE SPLIT IS THE SPECIFICATION'S:
+// FOUR TARGETS, AND THE SPLIT IS THE SPECIFICATION'S (the macros are two, for the linker's sake):
 //
 //   CyberdyneABI     a C target exposing the ABI header. Its contents are GENERATED — the header is
 //                    copied out of src/abi/ by tools/gen/swift/overlay_gen.py so that this package
@@ -16,7 +16,11 @@
 //                    declaration that can drift from the thing it describes will.
 //   CyberdyneKit     the hand-written ergonomic layer. Behaviours, exports, serialization, the
 //                    module entry, systems, concurrency.
-//   CyberdyneMacros  the compiler plugin behind @Behaviour, @Component, @System and @GameModule.
+//   CyberdyneMacros  the compiler plugin behind @Behaviour, @Component, @System and @GameModule:
+//                    its `@main` and a forwarding type per macro. The expansions are the
+//                    CyberdyneMacroExpansions library, which is what CyberdyneMacrosTests depends
+//                    on. A test bundle that depended on the plugin would link its `main` too, and
+//                    on Windows that collides with the bundle's own.
 //
 // SWIFT 6 LANGUAGE MODE IS DELIBERATE, NOT A DEFAULT WE INHERITED. `swift-scripting` requires that
 // "Swift code [that] mutates engine state from a detached task without game-actor isolation" be a
@@ -55,7 +59,12 @@ let package = Package(
     targets: [
         .target(name: "CyberdyneABI"),
         .target(name: "CyberdyneCore", dependencies: ["CyberdyneABI"]),
+        .target(name: "CyberdyneMacroExpansions", dependencies: [
+            .product(name: "SwiftSyntaxMacros", package: "swift-syntax"),
+        ]),
         .macro(name: "CyberdyneMacros", dependencies: [
+            "CyberdyneMacroExpansions",
+            .product(name: "SwiftSyntax", package: "swift-syntax"),
             .product(name: "SwiftSyntaxMacros", package: "swift-syntax"),
             .product(name: "SwiftCompilerPlugin", package: "swift-syntax"),
         ]),
@@ -63,7 +72,7 @@ let package = Package(
         .testTarget(name: "CyberdyneCoreTests", dependencies: ["CyberdyneCore"]),
         .testTarget(name: "CyberdyneKitTests", dependencies: ["CyberdyneKit"]),
         .testTarget(name: "CyberdyneMacrosTests", dependencies: [
-            "CyberdyneMacros",
+            "CyberdyneMacroExpansions",
             .product(name: "SwiftSyntaxMacroExpansion", package: "swift-syntax"),
             .product(name: "SwiftSyntaxMacrosTestSupport", package: "swift-syntax"),
         ]),

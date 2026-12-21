@@ -343,6 +343,54 @@ void CyEngine_T::abandon_generation() noexcept {
     }
 }
 
+namespace {
+
+/// Copy a module's export descriptions into the record and point the record's vtable at the copy.
+/// A description is copied by the prefix both sides agree on, as the vtable is, and refused when
+/// it is unnamed, untyped or carries a range that is not one.
+cy::Status adopt_exports(cy::abi::BehaviourRecord& record) noexcept {
+    CyBehaviourVTable& vtable = record.vtable;
+    record.exports.clear();
+    const cy::u32 count = vtable.export_count;
+    const CyExportDesc* source = vtable.exports;
+    vtable.exports = nullptr;
+    if (count == 0) {
+        return cy::ok();
+    }
+    if (source == nullptr || vtable.get_export == nullptr || vtable.set_export == nullptr) {
+        vtable.export_count = 0;
+        return cy::fail(cy::ErrorCode::InvalidArgument,
+                        "a behaviour that declares exports passes them with get_export and "
+                        "set_export");
+    }
+    if (cy::Status reserved = record.exports.resize(count); !reserved) {
+        vtable.export_count = 0;
+        return reserved;
+    }
+    for (cy::u32 index = 0; index < count; ++index) {
+        const CyExportDesc& given = source[index];
+        CyExportDesc& kept = record.exports[index];
+        kept = CyExportDesc{};
+        const auto copied = given.struct_size < sizeof(CyExportDesc)
+                                ? static_cast<cy::usize>(given.struct_size)
+                                : sizeof(CyExportDesc);
+        std::memcpy(static_cast<void*>(&kept), static_cast<const void*>(&given), copied);
+        kept.struct_size = sizeof(CyExportDesc);
+        const bool ranged = (kept.flags & CY_EXPORT_RANGE) != 0U;
+        if (kept.name == nullptr || kept.name[0] == '\0' || kept.type == CY_VAR_NIL ||
+            (ranged && !(kept.range_min <= kept.range_max))) {
+            record.exports.clear();
+            vtable.export_count = 0;
+            return cy::fail(cy::ErrorCode::InvalidArgument,
+                            "an export description needs a name, a type and an ordered range");
+        }
+    }
+    vtable.exports = record.exports.data();
+    return cy::ok();
+}
+
+}  // namespace
+
 cy::Expected<cy::abi::BehaviourRecord*, cy::Error> CyEngine_T::register_behaviour(
     const char* name, const CyBehaviourVTable& vtable) noexcept {
     if (name == nullptr || name[0] == '\0') {
@@ -368,13 +416,22 @@ cy::Expected<cy::abi::BehaviourRecord*, cy::Error> CyEngine_T::register_behaviou
         std::memcpy(static_cast<void*>(&existing->vtable), static_cast<const void*>(&vtable),
                     copied);
         existing->vtable.struct_size = static_cast<cy::u32>(copied);
+        if (cy::Status adopted = adopt_exports(*existing); !adopted) {
+            return cy::make_unexpected(adopted.error());
+        }
         return existing;
     }
 
     cy::Expected<cy::UniquePtr<cy::abi::BehaviourRecord>, cy::Error> allocated =
-        cy::make_unique<cy::abi::BehaviourRecord>(allocator);
+        cy::make_unique<cy::abi::BehaviourRecord>(allocator, allocator);
     if (!allocated) {
         return cy::make_unexpected(allocated.error());
+    }
+    cy::abi::BehaviourRecord& fresh = *allocated.value();
+    std::memcpy(static_cast<void*>(&fresh.vtable), static_cast<const void*>(&vtable), copied);
+    fresh.vtable.struct_size = static_cast<cy::u32>(copied);
+    if (cy::Status adopted = adopt_exports(fresh); !adopted) {
+        return cy::make_unexpected(adopted.error());
     }
     if (cy::Status reserved = behaviours.reserve(behaviours.size() + 1); !reserved) {
         return cy::make_unexpected(reserved.error());
@@ -383,8 +440,6 @@ cy::Expected<cy::abi::BehaviourRecord*, cy::Error> CyEngine_T::register_behaviou
     cy::abi::BehaviourRecord* record = allocated.value().release();
     record->name = name;
     record->generation = generation;
-    std::memcpy(static_cast<void*>(&record->vtable), static_cast<const void*>(&vtable), copied);
-    record->vtable.struct_size = static_cast<cy::u32>(copied);
     // The reserve above already succeeded, so this cannot fail; ignoring it here rather than
     // branching keeps the record's ownership in one place.
     (void)behaviours.push_back(record);

@@ -75,7 +75,8 @@ CPP_GLOB = "src/*/include/cy/**/*.h"
 ABI_HEADER = "src/abi/include/cy/abi/cy_abi.h"
 
 #: The Swift overlay. `swift-scripting`'s public surface, the third of the three the requirement names.
-SWIFT_ROOTS = ("bindings/swift/Sources/CyberdyneKit", "bindings/swift/Sources/CyberdyneMacros")
+SWIFT_ROOTS = ("bindings/swift/Sources/CyberdyneKit", "bindings/swift/Sources/CyberdyneMacros",
+               "bindings/swift/Sources/CyberdyneMacroExpansions")
 
 #: Generated code is checked where it is generated, not where it lands: `just generate-check` already
 #: fails when these drift from their generator, and a doc comment hand-added here would be erased by

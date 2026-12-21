@@ -584,6 +584,117 @@ def swiftpm_state_from_another_toolchain_is_discarded(root: pathlib.Path) -> lis
     return failures
 
 
+def _probe_against(driver, banner: str, enforce: bool, platform: str = "linux",
+                   package_only: bool = False) -> tuple[int, str, str]:
+    """Run the driver's probe against a scripted `swift --version` banner.
+
+    Returns the exit code and what it wrote to stdout and stderr. Nothing is executed: the driver's
+    `swift` is replaced, so the case runs the same on a machine with any toolchain or none.
+    """
+    import contextlib
+    import io
+
+    real_swift, real_platform = driver.swift, driver.sys.platform
+    real_enforce = os.environ.pop("CY_SWIFT_PIN_ENFORCE", None)
+    output, errors = io.StringIO(), io.StringIO()
+    driver.swift = lambda arguments, cwd=None: subprocess.CompletedProcess(
+        arguments, 0, banner + "\nTarget: x86_64-unknown-linux-gnu\n", "")
+    driver.sys.platform = platform
+    if enforce:
+        os.environ["CY_SWIFT_PIN_ENFORCE"] = "1"
+    try:
+        with contextlib.redirect_stdout(output), contextlib.redirect_stderr(errors):
+            code = driver.probe(package_only=package_only)
+    finally:
+        driver.swift, driver.sys.platform = real_swift, real_platform
+        os.environ.pop("CY_SWIFT_PIN_ENFORCE", None)
+        if real_enforce is not None:
+            os.environ["CY_SWIFT_PIN_ENFORCE"] = real_enforce
+    return code, output.getvalue(), errors.getvalue()
+
+
+def a_swift_toolchain_other_than_the_pin_fails_configure_in_ci(root: pathlib.Path) -> list[str]:
+    """The probe every Swift build starts from refuses a toolchain other than the pinned one in CI.
+
+    The linux-arm64 legs built every game module with the runner image's Swift 6.4.3 while the
+    justfile pinned 6.0.3, on green runs (run 50234944920, `build linux-arm64`: "Swift bindings:
+    Swift version 6.4.3"), because only install steps were held to the pin. With
+    CY_SWIFT_PIN_ENFORCE=1 a different version is exit 3, which bindings/swift/CMakeLists.txt makes a
+    configure error; without it the probe warns and proceeds, as a developer's machine should.
+    """
+    driver = _load_swift_driver(root)
+    pin = driver.pinned_version()
+    failures = []
+    if pin is None:
+        return ["cy_swift_module.py reads no swift_pin_version from the justfile"]
+    banners = {
+        f"Swift version {pin} (swift-{pin}-RELEASE)": 0,
+        f"Apple Swift version {pin} (swiftlang-{pin}.1.10 clang-1600.0.30.1)": 0,
+        f"compnerd.org Swift version {pin} (swift-{pin}-RELEASE)": 0,
+        "Swift version 6.4.3 (swift-6.4.3-RELEASE)": driver.PIN_MISMATCH,
+        "Swift version 6.0 (swift-6.0-RELEASE)": driver.PIN_MISMATCH,
+    }
+    for banner, expected in banners.items():
+        code, _, log = _probe_against(driver, banner, enforce=True)
+        if code != expected:
+            failures.append(f"enforced, {banner!r} probed {code}, expected {expected} ({log.strip()})")
+        if expected and pin not in log:
+            failures.append(f"enforced, {banner!r} was refused without naming the pin: {log!r}")
+    code, output, log = _probe_against(driver, "Swift version 6.4.3 (swift-6.4.3-RELEASE)",
+                                       enforce=False)
+    if code != 0 or "warning" not in log or "6.4.3" not in output:
+        failures.append(f"unenforced, a drifted toolchain probed {code} and logged {log!r}; a "
+                        "developer machine is warned and builds")
+    cmake = (root / "bindings" / "swift" / "CMakeLists.txt").read_text(encoding="utf-8")
+    if "if(result EQUAL 3)" not in cmake or "FATAL_ERROR" not in cmake:
+        failures.append("bindings/swift/CMakeLists.txt does not make probe exit 3 a configure error")
+    workflow = (root / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    if not re.search(r"^env:\n(?:  .*\n)*?  CY_SWIFT_PIN_ENFORCE: '1'", workflow, re.MULTILINE):
+        failures.append("the CI workflow does not set CY_SWIFT_PIN_ENFORCE: '1' for every job")
+    return failures
+
+
+def windows_runs_the_swift_package_and_builds_no_game_module(root: pathlib.Path) -> list[str]:
+    """On Windows the package's tests are registered and game modules are declined, without bash.
+
+    `bash -lc` on a Windows runner may be WSL's, so the driver runs Swift directly there; and a game
+    module is a `lib<target>.so` nobody has ported to a DLL, so `--probe` declines while
+    `--probe-package` answers.
+    """
+    driver = _load_swift_driver(root)
+    pin = driver.pinned_version()
+    banner = f"compnerd.org Swift version {pin} (swift-{pin}-RELEASE)"
+    failures = []
+    code, _, _ = _probe_against(driver, banner, enforce=True, platform="win32", package_only=True)
+    if code != 0:
+        failures.append(f"--probe-package on Windows answered {code}, expected 0")
+    code, _, log = _probe_against(driver, banner, enforce=True, platform="win32")
+    if code != 1 or "Windows" not in log:
+        failures.append(f"--probe on Windows answered {code} ({log.strip()}); game modules must "
+                        "be declined with the reason")
+    code, _, _ = _probe_against(driver, banner, enforce=True, platform="linux")
+    if code != 0:
+        failures.append(f"--probe on Linux with the pinned toolchain answered {code}")
+    seen: list[list[str]] = []
+    real_run, real_platform = driver.subprocess.run, driver.sys.platform
+
+    def record(argv, **_kwargs):
+        seen.append(list(argv))
+        return subprocess.CompletedProcess(argv, 0, "", "")
+
+    driver.subprocess.run, driver.sys.platform = record, "win32"
+    try:
+        with tempfile.TemporaryDirectory() as scratch:
+            driver.SWIFTPM_LOCK = pathlib.Path(scratch) / "swiftpm.lock"
+            driver.swift(["swift", "test"])
+    finally:
+        driver.subprocess.run, driver.sys.platform = real_run, real_platform
+    if not seen or seen[0][0] != "swift" or "--build-system" not in seen[0]:
+        failures.append(f"on Windows `swift test` ran as {seen!r}; expected swift itself, with "
+                        "--build-system native, and no shell")
+    return failures
+
+
 def a_recipe_never_accepts_a_flag_it_then_ignores(root: pathlib.Path) -> list[str]:
     """A flag that is accepted and ignored is worse than one that is rejected.
 
@@ -1888,6 +1999,114 @@ def a_traced_packaged_run_checks_no_leaks(root: pathlib.Path) -> list[str]:
     return failures
 
 
+def swift_install_reads_the_keys_swift_org_serves_compressed(root: pathlib.Path) -> list[str]:
+    """`just ci-swift-install` saves swift.org's signing keys decoded, so gpg can import them.
+
+    swift.org answers keys/all-keys.asc with `Content-Encoding: gzip`. The recipe's download saved
+    those compressed bytes, gpg imported nothing ("no valid OpenPGP data found") and every
+    linux-arm64 leg failed before building (run 50288015448). The recipe's own curl line is run
+    against a local server that answers the same way.
+    """
+    import gzip
+    import http.server
+    import threading
+
+    recipe_text = (root / "just" / "ci.just").read_text(encoding="utf-8")
+    lines = [line.strip() for line in recipe_text.splitlines()
+             if "curl" in line and "keys.asc" in line and not line.lstrip().startswith("#")]
+    if len(lines) != 1:
+        return [f"just/ci.just has {len(lines)} curl lines fetching keys.asc, expected one"]
+    armored = b"-----BEGIN PGP PUBLIC KEY BLOCK-----\n\nmQINBF0\n-----END PGP PUBLIC KEY BLOCK-----\n"
+    body = gzip.compress(armored)
+
+    class Compressed(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):  # noqa: N802 - the http.server hook name
+            self.send_response(200)
+            self.send_header("Content-Type", "text/plain; charset=UTF-8")
+            self.send_header("Content-Encoding", "gzip")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *_arguments):
+            pass
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Compressed)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        with tempfile.TemporaryDirectory(prefix="cy-swift-keys-") as scratch:
+            url = f"http://127.0.0.1:{server.server_address[1]}/keys/all-keys.asc"
+            command = re.sub(r"https://\S+all-keys\.asc", url, lines[0])
+            command = command.replace("${work}", pathlib.Path(scratch).as_posix())
+            result = subprocess.run([_bash(), "-c", command], capture_output=True, text=True,
+                                    timeout=60, check=False)
+            saved = pathlib.Path(scratch, "keys.asc")
+            data = saved.read_bytes() if saved.exists() else b""
+    finally:
+        server.shutdown()
+        server.server_close()
+    if result.returncode != 0:
+        return [f"the recipe's key download failed: {result.stderr.strip()}"]
+    if data != armored:
+        return [f"the recipe saved {data[:16]!r}..., not the armored keys: a gzip-encoded answer "
+                "must be decoded (curl --compressed)"]
+    return []
+
+
+def the_windows_sdk_module_maps_are_installed_only_when_their_hashes_match(
+        root: pathlib.Path) -> list[str]:
+    """`just ci-swift-windows-sdk` replaces Swift 6.0.3's C runtime maps only with the pinned ones.
+
+    On windows-2022 (Windows SDK 10.0.26100) Swift 6.0.3's own ucrt map makes importing the C
+    runtime cycle through clang's intrinsics (run 50392159306), so the runner installs swiftlang/swift
+    4596a04f6a's ucrt and vcruntime maps. The case holds the installer to its contract: the maps
+    named by the pinned commit and hashes are written, one source with other content refuses the
+    whole install and leaves the SDK as it was, and a directory that is not a Swift SDK is refused.
+    """
+    import hashlib
+    import importlib.util
+
+    path = root / "tools" / "ci" / "swift_windows_sdk.py"
+    spec = importlib.util.spec_from_file_location("cy_swift_windows_sdk_under_test", path)
+    installer = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(installer)
+    failures = []
+    if installer.REVISION not in installer.BASE:
+        failures.append(f"the download location {installer.BASE} does not name the pinned revision")
+    if set(installer.PINNED) != {"ucrt.modulemap", "vcruntime.modulemap"}:
+        failures.append(f"the installer pins {sorted(installer.PINNED)}; the ucrt and vcruntime "
+                        "maps are only coherent as a pair")
+    contents = {"ucrt.modulemap": b"module _malloc [system] {\n  header \"malloc.h\"\n}\n",
+                "vcruntime.modulemap": b"module vcruntime [system] {\n  header \"limits.h\"\n}\n"}
+    pinned = {name: hashlib.sha256(data).hexdigest() for name, data in contents.items()}
+    with tempfile.TemporaryDirectory(prefix="cy-swift-sdk-") as scratch:
+        directory = pathlib.Path(scratch)
+        share = directory / "sdk" / "usr" / "share"
+        share.mkdir(parents=True)
+        good, bad = directory / "good", directory / "bad"
+        good.mkdir()
+        bad.mkdir()
+        for name, data in contents.items():
+            (share / name).write_bytes(b"the toolchain's own map\n")
+            (good / name).write_bytes(data)
+            (bad / name).write_bytes(data)
+        (bad / "vcruntime.modulemap").write_bytes(contents["vcruntime.modulemap"] + b"// tampered\n")
+
+        problem = installer.install(directory / "sdk", bad.as_uri() + "/", pinned)
+        if problem is None or "SHA-256" not in problem:
+            failures.append(f"a source with other content was accepted ({problem!r})")
+        if any((share / name).read_bytes() != b"the toolchain's own map\n" for name in contents):
+            failures.append("a refused install still overwrote one of the SDK's maps")
+        problem = installer.install(directory / "sdk", good.as_uri() + "/", pinned)
+        if problem is not None or any((share / name).read_bytes() != data
+                                      for name, data in contents.items()):
+            failures.append(f"the pinned maps were not installed ({problem!r})")
+        problem = installer.install(directory, good.as_uri() + "/", pinned)
+        if problem is None:
+            failures.append("a directory without usr/share/ucrt.modulemap was taken for an SDK")
+    return failures
+
+
 def apt_update_sets_aside_only_third_party_sources(root: pathlib.Path) -> list[str]:
     """`just ci-apt-update` drops the image's third-party apt sources and never an Ubuntu archive.
 
@@ -1975,6 +2194,18 @@ def main() -> int:
         "Swift builds name the native build system": swift_builds_name_the_native_build_system,
         "SwiftPM state from another toolchain is discarded": (
             swiftpm_state_from_another_toolchain_is_discarded
+        ),
+        "a Swift toolchain other than the pin fails configure in CI": (
+            a_swift_toolchain_other_than_the_pin_fails_configure_in_ci
+        ),
+        "Windows runs the Swift package and builds no game module": (
+            windows_runs_the_swift_package_and_builds_no_game_module
+        ),
+        "ci-swift-install reads the keys swift.org serves compressed": (
+            swift_install_reads_the_keys_swift_org_serves_compressed
+        ),
+        "the Windows SDK module maps are installed only when their hashes match": (
+            the_windows_sdk_module_maps_are_installed_only_when_their_hashes_match
         ),
         "the editor is built into the build tree the override names": (
             editor_target_dir_honours_the_override

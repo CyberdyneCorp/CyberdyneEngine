@@ -135,6 +135,14 @@ env:
   # The engine's default working profile. Every recipe takes --profile; CI states it once here so
   # that a job cannot silently test a configuration nobody builds.
   CY_PROFILE: dev
+  # The Swift toolchain pin, held where every Swift build starts: bindings/swift/tools/
+  # cy_swift_module.py's probe, which every CMakeLists that builds Swift calls at configure time,
+  # refuses a toolchain other than the justfile's `swift_pin_version` when this is set, and
+  # bindings/swift/CMakeLists.txt makes that a configure error. `swift-scripting`: the pinned
+  # toolchain is "verified in CI on every supported platform", and drift fails CI. Set for every job
+  # so that a leg whose image ships another Swift cannot build with it on a green run, which the
+  # linux-arm64 legs did with 6.4.3 until this was set.
+  CY_SWIFT_PIN_ENFORCE: '1'
 
 jobs:
   # --- The three-platform, two-architecture build ------------------------------------------------
@@ -158,31 +166,30 @@ jobs:
   # artefact, and it was installed on exactly one job. Making it hard across the matrix means every
   # leg can install a toolchain, and two of the four do not.
   #
-  # THE ANSWER IS: HARD WHERE A TOOLCHAIN EXISTS, OPTIONAL WHERE ONE DOES NOT, AND THE MATRIX SAYS
-  # WHICH IS WHICH. The `swift` column below is that statement, one value per leg:
+  # THE ANSWER IS: HARD ON EVERY LEG, AND THE MATRIX SAYS HOW EACH ONE GETS THE PINNED TOOLCHAIN.
+  # The `swift` column below is that statement, one value per leg:
   #
-  #   action        the leg installs a toolchain through swift-actions/setup-swift. macOS is here
-  #                 too now — Package.swift declares `swift-tools-version: 6.0` for the strict-
-  #                 concurrency mode `swift-scripting` requires, and the Xcode preinstalled on
-  #                 macos-13 (Swift 5.9) and macos-14 (Swift 5.10) both refuse it. Installing
-  #                 Swift 6 explicitly is now the honest state.
-  #   none          no toolchain is obtainable on this leg today. The Swift suites and the M4
-  #                 sample are NOT REGISTERED there — bindings/swift/CMakeLists.txt declines rather
-  #                 than registering suites that skip — so the leg still builds and still runs every
-  #                 other suite, and the absence is visible as a shorter test list rather than as a
-  #                 green tick over nothing.
+  #   action        the leg installs a toolchain through swift-actions/setup-swift (Linux x86_64)
+  #                 or selects Xcode 16.2, which ships Swift 6.0.3 (macOS). Package.swift declares
+  #                 `swift-tools-version: 6.0` for the strict-concurrency mode `swift-scripting`
+  #                 requires, and the Xcode preinstalled on older images refuses it.
+  #   swiftorg      `just ci-swift-install`: swift.org's release tarball for the pin, signature
+  #                 verified, first on PATH. linux-arm64, where setup-swift does not serve and the
+  #                 image's own Swift (6.4.3 in run 50234944920) is what the leg built with before.
+  #   windows       compnerd/gha-setup-swift, a composite action (no Node runtime), installing the
+  #                 swift.org Windows toolchain for the pin. swift-actions/setup-swift@v2 crashes on
+  #                 the Node 24 runtime GitHub Actions forces on Node-20 actions (verify() throws
+  #                 before any download starts). Windows runs the package's own `swift test`, so
+  #                 the generated overlay's layout tests run there; it builds no game module
+  #                 (cy_swift_module.py's `--probe` says why).
+  #                 update-sdk-modules stays false: true downloads swiftlang/swift main's module
+  #                 maps over the pinned SDK's, and they name SwiftUCRT.h, which 6.0.3 lacks.
+  #                 `just ci-swift-windows-sdk` installs the one map 6.0.3 needs for the image's
+  #                 Windows SDK 10.0.26100, from a pinned swiftlang/swift commit.
   #
-  # WHY THE TWO `none` LEGS ARE none:
-  #
-  #   linux-arm64    swift-actions/setup-swift resolves its toolchains from the Swift.org release
-  #                  index, and this project has not verified that it selects an aarch64 Ubuntu
-  #                  build on an `ubuntu-24.04-arm` runner. Swift.org DOES publish aarch64 Ubuntu
-  #                  toolchains, so this is the leg that can be closed next, by installing swiftly
-  #                  directly rather than through the action. Unverified from this machine: it is a
-  #                  runner-image property and cannot be measured locally.
-  #   windows-x86_64 swift-actions/setup-swift@v2 fails on the Node 24 runtime GitHub Actions now
-  #                  forces on Node-20 actions. The Windows preset does not require Swift, so the
-  #                  build and test legs continue without it.
+  # WHAT HOLDS EVERY LEG TO THE PIN: CY_SWIFT_PIN_ENFORCE, set for the whole workflow above. The
+  # probe every Swift build starts from refuses any other version at configure time, so an image
+  # that ships a different Swift fails the job instead of building with it.
   #
   # The `playable` job below keeps its own explicit toolchain install; it judges the Swift artefact
   # independently of the platform matrix.
@@ -200,18 +207,14 @@ jobs:
       matrix:
         include:
           - { label: linux-x86_64, os: ubuntu-24.04, swift: action }
-          - { label: linux-arm64, os: ubuntu-24.04-arm, swift: none }
+          - { label: linux-arm64, os: ubuntu-24.04-arm, swift: swiftorg }
           # macos-15, not macos-14: from 2026-11-09 GitHub refuses the macos-14 label ("The
           # configuration 'macos-14-arm64-us-default' is not supported"), which cancelled every
           # macOS job at start and with them every nightly — the jobs that need `build` were skipped.
           - { label: macos-arm64, os: macos-15, swift: action }
-          # Windows: swift-actions/setup-swift@v2 crashes on the Node 24 runtime GitHub Actions now
-          # forces on Node-20 actions (verify() throws before any download starts), so this leg
-          # cannot install Swift the same way linux-x86_64 does. Nothing this project builds on
-          # Windows needs Swift — CY_SHADER_SLANG and CY_SHADER_DXIL are off in the Windows preset
-          # and the Swift-package suites are gated on the toolchain being present — so `swift: none`
-          # is the honest state rather than a workaround.
-          - { label: windows-x86_64, os: windows-2022, msvc: x64, swift: none }
+          # Windows: compnerd/gha-setup-swift, because swift-actions/setup-swift@v2 crashes on the
+          # Node 24 runtime (the note above the matrix). The package's `swift test` runs here.
+          - { label: windows-x86_64, os: windows-2022, msvc: x64, swift: windows }
     steps:
       - uses: actions/checkout@v5
       - uses: extractions/setup-just@v4
@@ -245,6 +248,18 @@ jobs:
         uses: maxim-lobanov/setup-xcode@v1
         with:
           xcode-version: '16.2'
+      - name: Install the pinned Swift from swift.org
+        if: matrix.swift == 'swiftorg'
+        run: just ci-swift-install
+      - if: matrix.swift == 'windows'
+        uses: compnerd/gha-setup-swift@v0.5.1
+        with:
+          swift-version: swift-6.0.3-release
+          swift-build: 6.0.3-RELEASE
+          update-sdk-modules: false
+      - name: Install the Windows SDK module map the pinned Swift needs
+        if: matrix.swift == 'windows'
+        run: just ci-swift-windows-sdk
       - name: Install the tools the doctor requires
         run: npm install -g @fission-ai/openspec@1.14.0
       # The pinned LLVM tooling. `just env-doctor` requires it on every host — the format and lint
@@ -323,10 +338,10 @@ jobs:
       matrix:
         include:
           - { label: linux-x86_64, os: ubuntu-24.04, swift: action }
-          - { label: linux-arm64, os: ubuntu-24.04-arm, swift: none }
+          - { label: linux-arm64, os: ubuntu-24.04-arm, swift: swiftorg }
           - { label: macos-arm64, os: macos-15, swift: action }
-          # `swift: none` on Windows — the twin comment on the `build` matrix has the reasoning.
-          - { label: windows-x86_64, os: windows-2022, msvc: x64, swift: none }
+          # The twin comment on the `build` matrix says how each leg gets the pinned Swift.
+          - { label: windows-x86_64, os: windows-2022, msvc: x64, swift: windows }
     env:
       # The machine-readable results `testing-and-quality` requires of a continuous integration run.
       # The recipe already knows how to produce them; the job only says where to put them.
@@ -364,6 +379,18 @@ jobs:
         uses: maxim-lobanov/setup-xcode@v1
         with:
           xcode-version: '16.2'
+      - name: Install the pinned Swift from swift.org
+        if: matrix.swift == 'swiftorg'
+        run: just ci-swift-install
+      - if: matrix.swift == 'windows'
+        uses: compnerd/gha-setup-swift@v0.5.1
+        with:
+          swift-version: swift-6.0.3-release
+          swift-build: 6.0.3-RELEASE
+          update-sdk-modules: false
+      - name: Install the Windows SDK module map the pinned Swift needs
+        if: matrix.swift == 'windows'
+        run: just ci-swift-windows-sdk
       - name: Install the window-system headers SDL3 builds against
         if: runner.os == 'Linux'
         run: |
@@ -1832,6 +1859,10 @@ jobs:
         uses: swift-actions/setup-swift@v2
         with:
           swift-version: '6.0.3'
+      # The image's own Swift is not the pin (the note above the `build` matrix).
+      - name: Install the pinned Swift from swift.org
+        if: matrix.label == 'linux-arm64'
+        run: just ci-swift-install
       # The publisher is independent of the aggregate four-platform build job: `test-determinism`
       # builds the tree it executes. Depending on the whole build matrix would skip every digest
       # when one unrelated platform leg fails, leaving two healthy architectures unobserved.
@@ -2255,6 +2286,17 @@ jobs:
         uses: maxim-lobanov/setup-xcode@v1
         with:
           xcode-version: '16.2'
+      # The Swift the Windows `build` leg configured its tree with, which registered the package's
+      # `swift test`.
+      - if: matrix.platform == 'windows'
+        uses: compnerd/gha-setup-swift@v0.5.1
+        with:
+          swift-version: swift-6.0.3-release
+          swift-build: 6.0.3-RELEASE
+          update-sdk-modules: false
+      - name: Install the Windows SDK module map the pinned Swift needs
+        if: matrix.platform == 'windows'
+        run: just ci-swift-windows-sdk
       - name: Install the generator
         if: runner.os == 'macOS'
         run: brew install ninja

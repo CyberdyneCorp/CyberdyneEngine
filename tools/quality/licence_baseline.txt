@@ -26,12 +26,12 @@ bindings/swift/Sources/CyberdyneKit/Runtime.swift
 bindings/swift/Sources/CyberdyneKit/Serialization.swift
 bindings/swift/Sources/CyberdyneKit/Systems.swift
 bindings/swift/Sources/CyberdyneKit/Values.swift
-bindings/swift/Sources/CyberdyneMacros/BehaviourMacro.swift
-bindings/swift/Sources/CyberdyneMacros/ComponentMacro.swift
-bindings/swift/Sources/CyberdyneMacros/GameModuleMacro.swift
+bindings/swift/Sources/CyberdyneMacroExpansions/BehaviourMacro.swift
+bindings/swift/Sources/CyberdyneMacroExpansions/ComponentMacro.swift
+bindings/swift/Sources/CyberdyneMacroExpansions/GameModuleMacro.swift
 bindings/swift/Sources/CyberdyneMacros/Plugin.swift
-bindings/swift/Sources/CyberdyneMacros/Support.swift
-bindings/swift/Sources/CyberdyneMacros/SystemMacro.swift
+bindings/swift/Sources/CyberdyneMacroExpansions/Support.swift
+bindings/swift/Sources/CyberdyneMacroExpansions/SystemMacro.swift
 bindings/swift/Tests/CyberdyneKitTests/BehaviourModelTests.swift
 bindings/swift/Tests/CyberdyneKitTests/ConcurrencyTests.swift
 bindings/swift/Tests/CyberdyneKitTests/SerializationTests.swift

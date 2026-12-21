@@ -89,7 +89,8 @@ flowchart TD
 | `CyberdyneABI` | the generator | `cy_abi.h`, copied verbatim with a "GENERATED COPY" banner, and a module map. Its one C source compiles the header as C on every build. |
 | `CyberdyneCore` | the generator | `Generated/ABI.swift`, `Enums.swift`, `Math.swift`, `Interface.swift`, `Handles.swift` |
 | `CyberdyneKit` | by hand | the ergonomic layer, one file per concern under `Sources/CyberdyneKit/` |
-| `CyberdyneMacros` | by hand | the macro plugin; `swift-syntax` pinned `exact: "603.0.2"` in `Package.swift` |
+| `CyberdyneMacros` | by hand | the macro plugin's `@main`; `swift-syntax` pinned `exact: "603.0.2"` in `Package.swift` |
+| `CyberdyneMacroExpansions` | by hand | the four macros themselves, a library so the macro tests can link them without the plugin's `main`, which collides with the test runner's on Windows |
 
 A game writes `import CyberdyneKit` and nothing else: `Exports.swift` re-exports the other two
 (`@_exported import CyberdyneABI`, `@_exported import CyberdyneCore`).
@@ -156,9 +157,17 @@ put the environment line in `~/.bashrc`, not only `~/.profile`: every Swift invo
 goes through `bash -lc '. ~/.local/share/swiftly/env.sh; …'`, but a terminal or a tool that does not
 will not find `swift`. `just env-doctor` diagnoses the case. Every measurement in
 `bindings/swift/README.md` is Linux with Swift 6.3.3. Continuous integration installs the version in
-the justfile's `swift_pin_version` (6.0.3, which is also what Xcode 16.2 ships) in every Linux job
-that builds the tree, and `tools/ci/check_workflows.py` fails a workflow that installs another or
-none; a developer's own toolchain is not checked against it.
+the justfile's `swift_pin_version` (6.0.3, which is also what Xcode 16.2 ships) on every leg that
+builds Swift: setup-swift on Linux x86-64, swift.org's signed tarball through `just ci-swift-install`
+on Linux arm64, Xcode 16.2 on macOS and compnerd/gha-setup-swift on Windows. On Windows,
+`just ci-swift-windows-sdk` then replaces 6.0.3's `ucrt` and `vcruntime` module maps with those
+of a pinned swiftlang/swift commit (checked by SHA-256), because 6.0.3's own cannot import the C
+runtime from Windows SDK 10.0.26100 (`tools/ci/swift_windows_sdk.py` explains the choice).
+`tools/ci/check_workflows.py` fails a workflow that installs another version or none. The pin is
+also checked where every Swift build starts: `cy_swift_module.py --probe` compares the toolchain it
+finds with the pin, and with `CY_SWIFT_PIN_ENFORCE=1` — which the workflow sets for every job — a
+different version is a configure error. On a developer's machine, without that variable, it is a
+configure warning.
 
 Without a Swift toolchain the engine still configures and builds: `integration.swift_package`,
 `integration.swift_reload`, `samples/04-character` and `samples/13-rts-api` are not built or
@@ -253,6 +262,19 @@ SwiftPM's scratch directory is stamped with the `swift --version` line of the to
 An older SwiftPM refuses a newer one's state outright (6.0.3 reads 6.4's `workspace-state.json` as
 "unknown 'WorkspaceStateStorage' version '7'"), which is what a restored CI cache or a changed local
 toolchain would otherwise hit. The first build after a change of toolchain rebuilds swift-syntax.
+
+### A static shipping build
+
+`cy_swift_module.py --static-archive DIR --work W --out O` builds DIR's behaviours as `O/libCyGame.a`
+and writes `O/libCyGame.link`, a response file for the game executable's link line
+(`target_link_options(game PRIVATE "@O/libCyGame.link")`). It names `cy_module_entry` and
+`cy_module_shutdown` as undefined so the archive's members are linked wherever the file lands, then
+the archive, and on Linux `swiftrt.o` — without it the link succeeds and the first registration
+crashes, because the image's Swift metadata is never registered — the runtime's directories and
+the libraries the objects autolink. The executable brings the module up at startup with
+`BehaviourRuntime::load_static(manifest, &cy_module_entry, &cy_module_shutdown)`: no library is
+opened and no path is searched, and `reload` is refused. `integration.swift_static` is that build,
+over the same fixture the editor loads as a shared library.
 
 ### A project from the editor's template
 
@@ -448,16 +470,22 @@ So is an exported type outside that set (`@Export var target: Turret?`, `@Export
 `exportedNames`. The check reads the written type annotation; a property with none is left to the
 type checker, which refuses it against `Exportable`.
 
-An exported property is what a reload carries (section 8). In the editor it is authored as a field
-of the node's `ScriptBehaviour` component, beside `class`. The editor does not yet derive those
-fields from the Swift declaration: `samples/05b-editor-window/README.md` says to "declare a matching
-field on its authored `ScriptBehaviour` component with the same name and value kind as the Swift
-`@Export` property", as `spinning-cube.cyworld` declares `degreesPerSecond`. On Play,
-`authored_exports` in `script_runtime.cpp` writes those fields into a state blob and hands it to the
-instance's `deserialize`, so the authored value lands in the property. It handles `Bool`, `Int`
-(sent as `i64`, so the Swift side is `Int64`, `Int` or `Int32`), `Float` (`f32`), `Double` (`f64`)
-and text; vector fields are not applied yet. Editing the value in the Inspector writes the world;
-save it and press Play again to apply it.
+An exported property is what a reload carries (section 8). The engine is told about each one when
+the class registers (ABI 1.22): its name, the kind it crosses the ABI as (`f32`, `f64`, `bool`,
+`string`, a vector, and `i64` for every integer) and its `range:`. The registrar reads the kinds and
+ranges off one prototype instance built on the null entity, so a behaviour's `init` must not reach
+the engine — it never could, since that entity is attached to nothing.
+
+The editor lists them: `script.behaviour.exports` answers with each export's name, kind and range,
+read from the project's built module even when Play is not running. An override is authored on one
+entity with `script.set-export` (entity, export, the kind and range the listing reported, value),
+which refuses a value outside the range and stores the override as a field of that entity's
+`ScriptBehaviour`, beside `class`; `script.clear-export` takes it away again. The other entities
+running the same behaviour keep its defaults. Because the override is a field of the world, it
+saves with the scene and loads back with it. On Play, `script_runtime.cpp` applies each field
+through `BehaviourRuntime::set_export`: converted to the declared kind, checked against the range,
+then written to that instance — an out-of-range or misspelled override is refused by name and Play
+does not start, rather than the instance running with half its overrides.
 
 `@Node("path")` declares a node reference, resolved by the engine at `onReady` (ABI 1.5): before
 the bridge calls `onReady` it resolves every `@Node` the class declares through `node_find`, relative
@@ -1803,9 +1831,10 @@ specs; listed here so a game does not plan around them:
   either — a Swift `FixedQuat` is storage.
 * **Split-screen cameras** (`camera_active` is the primary view only), and **cooked
   `EntityTemplate` prefabs** through `spawn_*`.
-* **A shipping configuration.** Static linking and no dynamic load are specified and untried.
-* **A pinned Swift toolchain**, and verified macOS and Windows loaders: every measurement is Linux,
-  and the editor's `ScriptRuntime` looks only for `libCyGame_g<N>.so`.
+* **Windows game modules.** The pinned toolchain (`swift_pin_version` in the justfile) is installed
+  and enforced on every CI leg that builds Swift — Linux x86-64 and arm64, macOS and Windows — and the
+  package's `swift test` runs on all four, but a game module is built on Linux and macOS only; the
+  editor's `ScriptRuntime` looks only for `libCyGame_g<N>.so`.
 
 ---
 

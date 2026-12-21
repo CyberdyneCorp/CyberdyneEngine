@@ -63,20 +63,37 @@ set_tests_properties(integration.swift_overlay_gen PROPERTIES LABELS "integratio
 # Registered unconditionally, and deliberately so. It is a statement about the ENGINE's binaries, so
 # it must hold on a machine with no Swift toolchain — indeed it is most interesting there, because
 # that is the configuration in which nobody would notice a Swift dependency until a user did.
+# One executable is exempt by name besides the game modules: integration.swift_static IS a shipping
+# game — a Swift game's static archive linked into the executable that runs it, which is where the
+# runtime belongs in that configuration. The engine libraries it links are inspected as ever.
 add_test(NAME integration.swift_no_runtime
          COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/check_no_swift_runtime.py"
-                 --build-dir "${CMAKE_BINARY_DIR}")
+                 --build-dir "${CMAKE_BINARY_DIR}" --allow "cy_test_integration_swift_static")
 set_tests_properties(integration.swift_no_runtime PROPERTIES LABELS "integration" TIMEOUT 300)
 
 # --- Everything past here needs the Swift toolchain -------------------------------------------------
 
-execute_process(COMMAND "${Python3_EXECUTABLE}" "${CY_SWIFT_DRIVER}" --probe
-                RESULT_VARIABLE swift_probe_result
-                OUTPUT_VARIABLE swift_probe_output
-                ERROR_VARIABLE swift_probe_error
-                OUTPUT_STRIP_TRAILING_WHITESPACE)
+# `--probe-package` answers whether `swift test` can run here; `--probe`, further down, whether game
+# modules can be built. They differ on Windows, where the package's tests run and no game module is
+# built (cy_swift_module.py says why). Both compare the toolchain with the justfile's pin, and exit
+# code 3 is a toolchain other than the pinned one while CY_SWIFT_PIN_ENFORCE=1 — which the CI
+# workflow sets for every job, so a leg that builds Swift with any other version fails here, at
+# configure, rather than building with it on a green run.
+function(cy_swift_probe mode out_result out_output)
+    execute_process(COMMAND "${Python3_EXECUTABLE}" "${CY_SWIFT_DRIVER}" ${mode}
+                    RESULT_VARIABLE result
+                    OUTPUT_VARIABLE output
+                    ERROR_VARIABLE error
+                    OUTPUT_STRIP_TRAILING_WHITESPACE)
+    if(result EQUAL 3)
+        message(FATAL_ERROR "Swift bindings: ${error}")
+    endif()
+    set(${out_result} "${result}" PARENT_SCOPE)
+    set(${out_output} "${output}" PARENT_SCOPE)
+endfunction()
 
-if(NOT swift_probe_result EQUAL 0)
+cy_swift_probe(--probe-package swift_package_probe_result swift_package_probe_output)
+if(NOT swift_package_probe_result EQUAL 0)
     message(STATUS
         "Swift bindings: no Swift toolchain, so integration.swift_package and "
         "integration.swift_reload are not registered.\n"
@@ -85,7 +102,7 @@ if(NOT swift_probe_result EQUAL 0)
     return()
 endif()
 
-message(STATUS "Swift bindings: ${swift_probe_output}")
+message(STATUS "Swift bindings: ${swift_package_probe_output}")
 
 # SwiftPM owns the package test environment, including XCTest discovery. A raw `swiftc` import is
 # not an equivalent probe: on macOS it can fail outside SwiftPM even when `swift test` has the SDK
@@ -98,6 +115,13 @@ add_test(NAME integration.swift_package
          COMMAND "${Python3_EXECUTABLE}" "${CY_SWIFT_DRIVER}" --test
          WORKING_DIRECTORY "${CY_SWIFT_PACKAGE}")
 set_tests_properties(integration.swift_package PROPERTIES LABELS "integration" TIMEOUT 900)
+
+cy_swift_probe(--probe swift_probe_result swift_probe_output)
+if(NOT swift_probe_result EQUAL 0)
+    message(STATUS "Swift bindings: this host builds no Swift game module, so the fixtures and "
+                   "the suites that load them are not registered")
+    return()
+endif()
 
 # --- The reload fixture: three generations of one Swift module -------------------------------------
 #
@@ -261,4 +285,55 @@ if(CY_BUILD_TESTS)
     # The editor-hosted runtime's Play binds ABI 1.9 over the GI its viewport is lit by;
     # `integration.editor_window_play_illumination` runs this same module there.
     set_property(GLOBAL PROPERTY CY_SWIFT_ILLUMINATION_MODULE "${CY_SWIFT_ILLUMINATION_MODULE}")
+
+    # ABI 1.22, ONE GAME TWO WAYS. fixtures/exports/ built as the shared library the editor's Play
+    # loads (integration.editor_window_behaviour_exports lists its exports and applies an authored
+    # override), and as the STATIC ARCHIVE a shipping game links: integration.swift_static links
+    # `libCyGame.a` into its executable through the driver's response file and brings the module up
+    # with `BehaviourRuntime::load_static` — no library opened. Linux and macOS, where the driver
+    # builds modules at all.
+    set(CY_SWIFT_EXPORTS_DIR "${CMAKE_CURRENT_BINARY_DIR}/exports")
+    set(CY_SWIFT_EXPORTS_MODULE "${CY_SWIFT_EXPORTS_DIR}/libCyGame_g0.so")
+    set(CY_SWIFT_EXPORTS_ARCHIVE "${CY_SWIFT_EXPORTS_DIR}/static/libCyGame.a")
+    set(CY_SWIFT_EXPORTS_LINK "${CY_SWIFT_EXPORTS_DIR}/static/libCyGame.link")
+    file(GLOB CY_SWIFT_EXPORTS_SOURCES CONFIGURE_DEPENDS
+         "${CMAKE_CURRENT_SOURCE_DIR}/fixtures/exports/*.swift")
+    add_custom_command(
+        OUTPUT "${CY_SWIFT_EXPORTS_MODULE}"
+        COMMAND "${Python3_EXECUTABLE}" "${CY_SWIFT_DRIVER}"
+                --work "${CMAKE_CURRENT_BINARY_DIR}/exports-build"
+                --out "${CY_SWIFT_EXPORTS_DIR}"
+                --configuration "${CY_SWIFT_CONFIGURATION}"
+                --generation "0=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/exports"
+        DEPENDS "${CY_SWIFT_DRIVER}" "${CMAKE_CURRENT_SOURCE_DIR}/Package.swift"
+                ${CY_SWIFT_EXPORTS_SOURCES} ${CY_SWIFT_PACKAGE_SOURCES}
+        COMMENT "Building the Swift exports fixture"
+        VERBATIM)
+    add_custom_target(cy_swift_exports_fixture ALL DEPENDS "${CY_SWIFT_EXPORTS_MODULE}")
+    set_property(GLOBAL PROPERTY CY_SWIFT_EXPORTS_MODULE "${CY_SWIFT_EXPORTS_MODULE}")
+
+    add_custom_command(
+        OUTPUT "${CY_SWIFT_EXPORTS_ARCHIVE}" "${CY_SWIFT_EXPORTS_LINK}"
+        COMMAND "${Python3_EXECUTABLE}" "${CY_SWIFT_DRIVER}"
+                --work "${CMAKE_CURRENT_BINARY_DIR}/exports-static-build"
+                --out "${CY_SWIFT_EXPORTS_DIR}/static"
+                --configuration "${CY_SWIFT_CONFIGURATION}"
+                --static-archive "${CMAKE_CURRENT_SOURCE_DIR}/fixtures/exports"
+        DEPENDS "${CY_SWIFT_DRIVER}" "${CMAKE_CURRENT_SOURCE_DIR}/Package.swift"
+                ${CY_SWIFT_EXPORTS_SOURCES} ${CY_SWIFT_PACKAGE_SOURCES}
+        COMMENT "Building the Swift exports fixture as a static archive"
+        VERBATIM)
+    add_custom_target(cy_swift_exports_archive ALL
+                      DEPENDS "${CY_SWIFT_EXPORTS_ARCHIVE}" "${CY_SWIFT_EXPORTS_LINK}")
+    cy_add_test(
+        NAME swift_static
+        KIND integration
+        SOURCES tests/test_swift_static.cpp
+        DEPENDENCIES cy::abi cy::ecs)
+    add_dependencies(cy_test_integration_swift_static cy_swift_exports_archive)
+    # The response file names the archive and every runtime input the link needs (see
+    # `link_flags` in tools/cy_swift_module.py); LINK_DEPENDS relinks when either changes.
+    target_link_options(cy_test_integration_swift_static PRIVATE "@${CY_SWIFT_EXPORTS_LINK}")
+    set_property(TARGET cy_test_integration_swift_static APPEND PROPERTY
+                 LINK_DEPENDS "${CY_SWIFT_EXPORTS_ARCHIVE}" "${CY_SWIFT_EXPORTS_LINK}")
 endif()

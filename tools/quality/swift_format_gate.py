@@ -55,6 +55,7 @@ REPOSITORY = Path(__file__).resolve().parents[2]
 ROOTS = (
     "bindings/swift/Sources/CyberdyneKit",
     "bindings/swift/Sources/CyberdyneMacros",
+    "bindings/swift/Sources/CyberdyneMacroExpansions",
     "bindings/swift/Tests",
     "bindings/swift/fixtures",
     "samples/04-character/game",
