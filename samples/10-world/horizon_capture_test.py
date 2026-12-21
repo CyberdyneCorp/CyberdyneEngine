@@ -10,8 +10,8 @@ from pathlib import Path
 from PIL import Image, ImageStat
 
 
-def check_horizon(still: Path) -> None:
-    """Sample the open water left of the island, away from foliage and shoreline."""
+def measure_horizon(still: Path) -> tuple[float, float, float]:
+    """Sky, distant water and the darkest row at the horizon, left of the island."""
     with Image.open(still) as image:
         if image.size != (1280, 720):
             raise ValueError("expected the 1280x720 elevated ocean still")
@@ -25,6 +25,12 @@ def check_horizon(still: Path) -> None:
     sky = mean(290, 298)
     sea = mean(328, 357)
     rim = min(mean(y, y + 1) for y in range(299, 312))
+    return sky, sea, rim
+
+
+def check_horizon(still: Path) -> None:
+    """Sample the open water left of the island, away from foliage and shoreline."""
+    sky, sea, rim = measure_horizon(still)
     print(f"sky {sky:.1f}, distant water {sea:.1f}, minimum at horizon {rim:.1f}")
     if sky - sea > 20:
         raise ValueError("distant water missing beyond the displaced patch")

@@ -195,6 +195,14 @@ cy_add_test(
             "${CMAKE_CURRENT_SOURCE_DIR}/shore_surf.cpp"
     DEPENDENCIES cy::water)
 
+# The sky run's push modes: the GPU-cloud dome is background like the plain one, and the
+# showcase's linear sky does not share the dive's push lane. No device.
+cy_add_test(
+    NAME world_sky_run
+    KIND unit
+    SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_sky_run.cpp"
+    DEPENDENCIES cy::core-base)
+
 # The shared-field CPU capture still uses the world renderer. Missing GPU means not evaluated.
 add_test(NAME smoke.world_reference_clouds
          COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/reference_clouds_test.py"

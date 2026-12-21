@@ -24,14 +24,14 @@ constexpr auto join_msl(const char (&... parts)[Sizes]) {
 }
 #endif
 
-/// world_dive_fragment.metal, 71073 bytes.
+/// world_dive_fragment.metal, 71171 bytes.
 inline const auto kWorldDiveFragmentMsl = join_msl(
     R"cy_msl(#include <metal_stdlib>
 #include <metal_math>
 #include <metal_texture>
 using namespace metal;
 
-#line 112 "world.slang"
+#line 113 "world.slang"
 struct WorldPush_0
 {
     float4 row0_0;
@@ -63,7 +63,7 @@ struct KernelContext_0
 };
 
 
-#line 222 "world.slang"
+#line 223 "world.slang"
 uint WorldDecalSource_word_0(uint index_0, KernelContext_0 thread* kernelContext_0)
 {
     return kernelContext_0->cloudShadow_0->decals_0[index_0];
@@ -125,7 +125,7 @@ struct CyDecalSurface_0
 };
 
 
-#line 222 "world.slang"
+#line 223 "world.slang"
 uint WorldDecalSource_word_1(uint index_3, KernelContext_0 thread* kernelContext_3)
 {
     return kernelContext_3->cloudShadow_0->decals_0[index_3];
@@ -182,7 +182,7 @@ float cyDecalDistanceFade_0(float metres_0, float start_0, float end_0)
 }
 
 
-#line 226 "world.slang"
+#line 227 "world.slang"
 float WorldDecalSource_mask_0(uint slot_0, float2 uv_0)
 {
     return 1.0;
@@ -698,7 +698,7 @@ uint2 cyDecalTableList_0(float3 relativePosition_1, float2 pixel_1, KernelContex
 }
 
 
-#line 285 "world.slang"
+#line 286 "world.slang"
 uint WorldCloudBrickSource_word_0(uint index_5, KernelContext_0 thread* kernelContext_7)
 {
     return kernelContext_7->cloudShadow_0->decals_0[index_5];
@@ -1022,7 +1022,7 @@ void cyApplyTableDecals_0(const CyDecalReceiver_0 thread* receiver_1, float2 pix
 }
 
 
-#line 285 "world.slang"
+#line 286 "world.slang"
 uint WorldCloudBrickSource_word_1(uint index_6, KernelContext_0 thread* kernelContext_12)
 {
     return kernelContext_12->cloudShadow_0->decals_0[index_6];
@@ -1844,22 +1844,14 @@ float cyCloudRayOffset_0(float2 pixel_3)
 }
 
 
-#line 199 "world.slang"
-float3 tonemap_0(float3 radiance_0)
-{
-
-)cy_msl",
-    R"cy_msl(    return pow(saturate(radiance_0 / (float3(1.0)  + radiance_0)), float3(0.45454543828964233) );
-}
-
-
 #line 7 "../../../src/rendering/shaders/cy/underwater.slang"
 float waterLengthPrimitive_0(float signedDepth_0)
 {
     if(signedDepth_0 <= -0.03999999910593033)
     {
 
-#line 9
+)cy_msl",
+    R"cy_msl(#line 9
         return 0.0;
     }
 
@@ -2120,22 +2112,22 @@ CyAerialPerspective_0 cyAerialPerspectiveAt_0(float4 device* table_words_3, floa
 }
 
 
-float3 cyApplyAerialPerspective_0(float4 device* table_words_4, float3 radiance_1, float3 offset_1)
+float3 cyApplyAerialPerspective_0(float4 device* table_words_4, float3 radiance_0, float3 offset_1)
 {
 
 #line 150
     CyAerialPerspective_0 _S258 = cyAerialPerspectiveAt_0(table_words_4, offset_1);
 
 
-    return radiance_1 * _S258.transmittance_2 + _S258.inScattering_0;
+    return radiance_0 * _S258.transmittance_2 + _S258.inScattering_0;
 }
 
 
-#line 233 "world.slang"
+#line 234 "world.slang"
 float3 throughAir_0(float3 lit_0, float3 world_0, KernelContext_0 thread* kernelContext_14)
 {
 
-#line 233
+#line 234
     float4 device* table_words_5 = kernelContext_14->cloudShadow_0->aerial_0;
 
 
@@ -2148,7 +2140,7 @@ float3 throughAir_0(float3 lit_0, float3 world_0, KernelContext_0 thread* kernel
 }
 
 
-#line 264
+#line 265
 float3 viewMedium_0(float3 lit_1, float3 point_3, bool emissive_0, KernelContext_0 thread* kernelContext_15)
 {
     if((kernelContext_15->push_0->ambient_0.w) > 0.5)
@@ -2159,44 +2151,52 @@ float3 viewMedium_0(float3 lit_1, float3 point_3, bool emissive_0, KernelContext
         if(_S261 > 0.0)
         {
 
+
 )cy_msl",
-    R"cy_msl(
-            return cyThroughWater_0(_S260.xyz * (kernelContext_15->push_0->ambient_0.xyz + float3(0.34999999403953552)  * (kernelContext_15->push_0->sun_0.xyz * float3(saturate(- kernelContext_15->push_0->light_0.y)) )) * float3(_S259.w) , _S259.xyz, lit_1, _S261);
+    R"cy_msl(            return cyThroughWater_0(_S260.xyz * (kernelContext_15->push_0->ambient_0.xyz + float3(0.34999999403953552)  * (kernelContext_15->push_0->sun_0.xyz * float3(saturate(- kernelContext_15->push_0->light_0.y)) )) * float3(_S259.w) , _S259.xyz, lit_1, _S261);
         }
 
-#line 266
+#line 267
     }
 
-#line 266
+#line 267
     float3 _S262;
 
-#line 278
+#line 279
     if(emissive_0)
     {
 
-#line 278
+#line 279
         _S262 = lit_1;
 
-#line 278
+#line 279
     }
     else
     {
 
-#line 278
+#line 279
         float3 _S263 = throughAir_0(lit_1, point_3, kernelContext_15);
 
-#line 278
+#line 279
         _S262 = _S263;
 
-#line 278
+#line 279
     }
 
-#line 278
+#line 279
     return _S262;
 }
 
 
-#line 245
+#line 200
+float3 tonemap_0(float3 radiance_1)
+{
+
+    return pow(saturate(radiance_1 / (float3(1.0)  + radiance_1)), float3(0.45454543828964233) );
+}
+
+
+#line 246
 float sandCell_0(uint2 cell_0, KernelContext_0 thread* kernelContext_16)
 {
     uint index_7 = cell_0.y * 48U + cell_0.x;
@@ -2210,28 +2210,28 @@ float wetSand_0(float2 world_1, KernelContext_0 thread* kernelContext_17)
     if(any(margin_0 <= (float2(0.0) )))
     {
 
-#line 255
+#line 256
         return 0.0;
     }
 
-#line 256
+#line 257
     uint2 _S264 = uint2(p_1);
     float2 f_0 = fract(p_1);
 
-#line 257
+#line 258
     float _S265 = sandCell_0(_S264, kernelContext_17);
 
-#line 257
+#line 258
     float _S266 = sandCell_0(_S264 + uint2(1U, 0U), kernelContext_17);
     float _S267 = f_0.x;
 
-#line 258
+#line 259
     float low_0 = mix(_S265, _S266, _S267);
 
-#line 258
+#line 259
     float _S268 = sandCell_0(_S264 + uint2(0U, 1U), kernelContext_17);
 
-#line 258
+#line 259
     float _S269 = sandCell_0(_S264 + uint2(1U, 1U), kernelContext_17);
 
     return mix(low_0, mix(_S268, _S269, _S267), f_0.y) * smoothstep(0.0, 6.0, min(margin_0.x, margin_0.y));
@@ -2456,14 +2456,14 @@ bool cyFieldFindEntry_0(uint device* image_words_2, const CyFieldHeader_0 thread
             else
             {
 
-#line 293
+)cy_msl",
+    R"cy_msl(#line 293
                 _S274 = false;
 
 #line 293
             }
 
-)cy_msl",
-    R"cy_msl(#line 293
+#line 293
         }
 
 #line 293
@@ -2758,7 +2758,8 @@ uint cyFieldEncodingStride_0(uint encoding_1)
 #line 187
     }
 
-#line 187
+)cy_msl",
+    R"cy_msl(#line 187
     if(_S282)
     {
         return 1U;
@@ -2766,8 +2767,7 @@ uint cyFieldEncodingStride_0(uint encoding_1)
     return 4U;
 }
 
-)cy_msl",
-    R"cy_msl(
+
 #line 218
 uint cyFieldLoadU32_0(uint device* image_words_3, uint byteOffset_0)
 {
@@ -3061,15 +3061,15 @@ bool cyFieldSampleLayer_0(uint device* image_words_8, const CyFieldHeader_0 thre
 
     float4 _S294 = float4(0.0, 0.0, 0.0, 0.0);
 
-#line 449
+)cy_msl",
+    R"cy_msl(#line 449
     *result_3 = _S294;
 
     thread CyFieldTile_0 centre_1;
     (&centre_1)->layer_1 = layer_2;
     int _S295 = cyFieldFloorDiv_0(cyFieldIfloor_0(x_3 / header_5->cellMetres_0), int(16));
 
-)cy_msl",
-    R"cy_msl(#line 453
+#line 453
     (&centre_1)->x_2 = _S295;
     int _S296 = cyFieldFloorDiv_0(cyFieldIfloor_0(z_2 / header_5->cellMetres_0), int(16));
 
@@ -3367,11 +3367,11 @@ float4 cyFieldCombine_0(uint rule_1, float4 base_3, float4 delta_0, uint compone
                             if((base_3[_S310]) < (delta_0[_S311]))
                             {
 
-#line 524
-                                _S312 = base_3[_S310];
-
 )cy_msl",
     R"cy_msl(#line 524
+                                _S312 = base_3[_S310];
+
+#line 524
                             }
                             else
                             {
@@ -3560,7 +3560,7 @@ float cyCloudShadowAtImage_0(uint device* image_words_10, float x_5, float y_4, 
 }
 
 
-#line 206 "world.slang"
+#line 207 "world.slang"
 float sunThroughClouds_0(float3 world_2, KernelContext_0 thread* kernelContext_18)
 {
     float4 placement_1 = kernelContext_18->cloudShadow_0->placement_0[int(0)];
@@ -3569,7 +3569,7 @@ float sunThroughClouds_0(float3 world_2, KernelContext_0 thread* kernelContext_1
         return 1.0;
     }
 
-#line 211
+#line 212
     float _S322 = cyCloudShadowAtImage_0(kernelContext_18->cloudShadow_0->field_0, world_2.x + placement_1.x, world_2.y, world_2.z + placement_1.y);
 
 
@@ -3578,14 +3578,14 @@ float sunThroughClouds_0(float3 world_2, KernelContext_0 thread* kernelContext_1
 }
 
 
-#line 215
+#line 216
 struct pixelOutput_0
 {
     float4 output_0 [[color(0)]];
 };
 
 
-#line 215
+#line 216
 struct pixelInput_0
 {
     float3 world_3 [[user(TEXCOORD)]];
@@ -3594,20 +3594,20 @@ struct pixelInput_0
 };
 
 
-#line 292
+#line 293
 [[fragment]] pixelOutput_0 worldFragment(pixelInput_0 _S323 [[stage_in]], float4 clip_0 [[position]], WorldPush_0 constant* push_1 [[buffer(1)]], WorldCloudShadow_default_0 constant* cloudShadow_1 [[buffer(0)]])
 {
 
-#line 292
+#line 293
     thread KernelContext_0 kernelContext_19;
 
-#line 292
+#line 293
     (&kernelContext_19)->push_0 = push_1;
 
-#line 292
+#line 293
     (&kernelContext_19)->cloudShadow_0 = cloudShadow_1;
 
-#line 292
+#line 293
     bool _S324;
 
 
@@ -3615,144 +3615,147 @@ struct pixelInput_0
     if((push_1->ambient_0.w) < -0.5)
     {
 
-#line 296
+#line 297
         _S324 = (_S323.world_3.y) < ((&kernelContext_19)->cloudShadow_0->placement_0[int(2)].w);
 
-#line 296
+#line 297
     }
     else
     {
 
-#line 296
+#line 297
         _S324 = false;
 
-#line 296
+#line 297
     }
 
-#line 296
+#line 297
     if(_S324)
     {
 
-#line 297
+#line 298
         discard_fragment();
 
-#line 296
+#line 297
     }
 
-#line 296
+#line 297
     float3 normal_2;
 
 
     if(((&kernelContext_19)->push_0->eye_0.w) > 1.5)
     {
 
-#line 299
+#line 300
         float3 _S325 = cyMarchCloudBrickWithBudget_0(normalize(_S323.world_3 - (&kernelContext_19)->push_0->eye_0.xyz), _S323.color_0, normalize(- (&kernelContext_19)->push_0->light_0.xyz), (&kernelContext_19)->push_0->sun_0.xyz, push_1->ambient_0.xyz, uint((&kernelContext_19)->push_0->light_0.w), (&kernelContext_19)->push_0->eye_0.xz, cyCloudRayOffset_0(clip_0.xy), uint((&kernelContext_19)->push_0->sun_0.w), &kernelContext_19);
 
-#line 309
-        if((push_1->ambient_0.w) > 0.5)
+#line 300
+        float3 _S326 = viewMedium_0(_S325, _S323.world_3, true, &kernelContext_19);
+
+#line 315
+        if(((&kernelContext_19)->push_0->eye_0.w) > 2.5)
         {
 
-#line 309
-            normal_2 = _S325;
+#line 315
+            normal_2 = _S326;
 
-#line 309
+#line 315
         }
         else
         {
 
-#line 309
-            normal_2 = tonemap_0(_S325);
+#line 315
+            normal_2 = tonemap_0(_S326);
 
-#line 309
+#line 315
         }
 
-#line 309
-        pixelOutput_0 _S326 = { float4(normal_2, 1.0) };
+)cy_msl",
+    R"cy_msl(#line 315
+        pixelOutput_0 _S327 = { float4(normal_2, 1.0) };
 
-#line 309
-        return _S326;
+#line 315
+        return _S327;
     }
     if(((&kernelContext_19)->push_0->eye_0.w) > 0.5)
     {
 
-)cy_msl",
-    R"cy_msl(#line 311
-        float3 _S327 = viewMedium_0(_S323.color_0, _S323.world_3, true, &kernelContext_19);
+#line 317
+        float3 _S328 = viewMedium_0(_S323.color_0, _S323.world_3, true, &kernelContext_19);
 
-#line 311
-        pixelOutput_0 _S328 = { float4(tonemap_0(_S327), 1.0) };
-
-#line 316
-        return _S328;
-    }
+#line 317
+        pixelOutput_0 _S329 = { float4(tonemap_0(_S328), 1.0) };
 
 #line 322
+        return _S329;
+    }
+
+#line 328
     float3 normal_3 = normalize(_S323.normal_1);
     float3 toEye_0 = normalize((&kernelContext_19)->push_0->eye_0.xyz - _S323.world_3);
     if((dot(normal_3, toEye_0)) < 0.0)
     {
 
-#line 324
+#line 330
         normal_2 = - normal_3;
 
-#line 324
+#line 330
     }
     else
     {
 
-#line 324
+#line 330
         normal_2 = normal_3;
 
-#line 324
+#line 330
     }
 
-#line 324
+#line 330
     float3 albedo_1;
 
-#line 334
+#line 340
     if(((&kernelContext_19)->push_0->light_0.w) > 0.5)
     {
 
-#line 334
-        float _S329 = wetSand_0(_S323.world_3.xz, &kernelContext_19);
+#line 340
+        float _S330 = wetSand_0(_S323.world_3.xz, &kernelContext_19);
 
-#line 334
-        albedo_1 = _S323.color_0 * mix(float3(1.0) , float3(0.34999999403953552, 0.30000001192092896, 0.23999999463558197), float3(_S329) );
+#line 340
+        albedo_1 = _S323.color_0 * mix(float3(1.0) , float3(0.34999999403953552, 0.30000001192092896, 0.23999999463558197), float3(_S330) );
 
-#line 334
+#line 340
     }
     else
     {
 
-#line 334
+#line 340
         albedo_1 = _S323.color_0;
 
-#line 334
+#line 340
     }
 
-#line 340
+#line 346
     if(((&kernelContext_19)->push_0->sun_0.w) <= 0.0)
     {
 
-#line 340
-        uint _S330 = cyDecalCount_0(&kernelContext_19);
+#line 346
+        uint _S331 = cyDecalCount_0(&kernelContext_19);
 
-#line 340
-        _S324 = _S330 > 0U;
+#line 346
+        _S324 = _S331 > 0U;
 
-#line 340
+#line 346
     }
     else
     {
 
-#line 340
+#line 346
         _S324 = false;
 
-#line 340
+#line 346
     }
 
-#line 340
+#line 346
     if(_S324)
     {
         thread CyDecalReceiver_0 receiver_2;
@@ -3766,62 +3769,62 @@ struct pixelInput_0
         (&decalled_0)->metallic_0 = 0.0;
         (&decalled_0)->emission_0 = float3(0.0) ;
         (&decalled_0)->normal_0 = normal_2;
-        float2 _S331 = clip_0.xy;
+        float2 _S332 = clip_0.xy;
 
-#line 353
-        thread CyDecalReceiver_0 _S332 = receiver_2;
+#line 359
+        thread CyDecalReceiver_0 _S333 = receiver_2;
 
-#line 353
-        cyApplyTableDecals_0(&_S332, _S331, &decalled_0, &kernelContext_19);
+#line 359
+        cyApplyTableDecals_0(&_S333, _S332, &decalled_0, &kernelContext_19);
 
-#line 353
+#line 359
         normal_2 = (&decalled_0)->normal_0;
 
-#line 353
+#line 359
         albedo_1 = (&decalled_0)->albedo_0;
 
-#line 340
+#line 346
     }
 
-#line 360
-    float3 _S333 = (&kernelContext_19)->push_0->sun_0.xyz;
+#line 366
+    float3 _S334 = (&kernelContext_19)->push_0->sun_0.xyz;
 
-#line 360
-    float _S334 = sunThroughClouds_0(_S323.world_3, &kernelContext_19);
+#line 366
+    float _S335 = sunThroughClouds_0(_S323.world_3, &kernelContext_19);
 
-#line 360
-    float3 _S335 = _S333 * float3(_S334) ;
+#line 366
+    float3 _S336 = _S334 * float3(_S335) ;
 
-    float3 lit_2 = albedo_1 * (push_1->ambient_0.xyz + _S335 * float3(saturate(dot(normal_2, - (&kernelContext_19)->push_0->light_0.xyz))) );
+    float3 lit_2 = albedo_1 * (push_1->ambient_0.xyz + _S336 * float3(saturate(dot(normal_2, - (&kernelContext_19)->push_0->light_0.xyz))) );
 
-#line 362
+#line 368
     float3 lit_3;
 
     if(((&kernelContext_19)->push_0->sun_0.w) > 0.0)
     {
 
-#line 364
-        lit_3 = lit_2 + _S335 * float3((pow(saturate(dot(normal_2, normalize(- (&kernelContext_19)->push_0->light_0.xyz + toEye_0))), 120.0) * (&kernelContext_19)->push_0->sun_0.w)) ;
+#line 370
+        lit_3 = lit_2 + _S336 * float3((pow(saturate(dot(normal_2, normalize(- (&kernelContext_19)->push_0->light_0.xyz + toEye_0))), 120.0) * (&kernelContext_19)->push_0->sun_0.w)) ;
 
-#line 364
+#line 370
     }
     else
     {
 
-#line 364
+#line 370
         lit_3 = lit_2;
 
-#line 364
+#line 370
     }
 
-#line 364
-    float3 _S336 = viewMedium_0(lit_3, _S323.world_3, false, &kernelContext_19);
+#line 370
+    float3 _S337 = viewMedium_0(lit_3, _S323.world_3, false, &kernelContext_19);
 
-#line 364
-    pixelOutput_0 _S337 = { float4(tonemap_0(_S336), 1.0) };
+#line 370
+    pixelOutput_0 _S338 = { float4(tonemap_0(_S337), 1.0) };
 
-#line 376
-    return _S337;
+#line 382
+    return _S338;
 }
 
 )cy_msl");

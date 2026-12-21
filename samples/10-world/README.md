@@ -810,6 +810,19 @@ digest. The capture still needs aerial perspective and is incompatible with `--h
 `--reference-clouds` and `--budget-ms`. Temporal cloud accumulation and a matched visual
 comparison against Unreal remain separate work.
 
+The clouds combine with the detailed ocean (`--ocean-world`, `--water-detail`, the shore
+fixture and `--water-dive`). Like the plain dome, the marched dome is drawn at the reverse-Z
+clear plane in those views, so the sea reaches the true horizon beyond the dome's radius, and
+under the dive the clouded sky crosses the water medium (the sky run's set carries the real
+placement and aerial table beside the density brick). The run modes are in `sky_run.h`;
+`unit.world_sky_run` checks them, `smoke.world_reference_clouds` requires the authored
+ocean's horizon to stay in place when `--gpu-clouds` is added, and `smoke.world_water_dive`
+repeats the dive under clouds. On the RTX 5060 (Vulkan, 1920 × 1080, whole-frame GPU median over
+2 × 40 frames) the authored open sea costs 2.42 ms with the plain dome and 5.04 ms with
+balanced clouds, which are marched for the sky and again for its reflection.
+
+![The authored open sea with balanced clouds on Vulkan, frame 15: the marched dome at its own depth (left) and at the clear plane (right)](../../docs/design/images/clouds-ocean-horizon-vulkan-ab.png)
+
 
 ### Cumulus showcase
 

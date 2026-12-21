@@ -2,6 +2,7 @@
 
 #include "coastal_swash.h"
 #include "shore_surf.h"
+#include "sky_run.h"
 #include "wet_sand.h"
 
 #include <cy/backends/rhi/access.h>
@@ -351,7 +352,8 @@ struct DrawState {
     u32 mark_after = kNoMark;
 };
 
-/// The dome ends before the ocean. Put both emissive runs at the reverse-Z clear plane
+/// The dome ends before the ocean. Put every background run, the dome with or without clouds and
+/// the stars, at the reverse-Z clear plane
 /// (GreaterOrEqual lets stars cover sky). In the reflection this also removes the water-plane
 /// clip from the dome, which would leave the mirror black beyond 9 km. Terrain keeps its clip.
 void project_background(DrawState& state, const WorldOptions& options) noexcept {
@@ -360,7 +362,7 @@ void project_background(DrawState& state, const WorldOptions& options) noexcept 
     }
     for (u32 i = 0; i < state.run_count; ++i) {
         WorldPush& push = state.runs[i].push;
-        if (push.eye[3] == 1.0F) {
+        if (is_background_run(push.eye[3])) {
             write_row(push.row2, Vec4{0.0F, 0.0F, 0.0F, 0.0F});
         }
     }
@@ -438,7 +440,7 @@ void record_draw(const PassContext& context, void* user) noexcept {
         if (run.index_count == 0 || (run.water && !water)) {
             continue;
         }
-        const bool volume = run.push.eye[3] > 1.5F;
+        const bool volume = marches_clouds(run.push.eye[3]);
         if (water != water_pipeline || volume != volume_bound) {
             bind_run_pipeline(context, *state, water, volume);
             water_pipeline = water;
@@ -1350,11 +1352,18 @@ Status Stage::upload_cloud_volume(const World& world, const WorldVec3d& eye) noe
             return make_unexpected(sky_set.error());
         }
         device_->cloud_volume_set = *sky_set;
+        // The marched sky reads the brick at binding 3. The placement and the aerial table are
+        // the lit set's, because the dive shader's medium reads the water's height and optics
+        // from the placement on every run; the brick there gave the clouded sky garbage medium
+        // under --water-dive. The shadow field, which grows, is never read by the sky run.
         rhi::DescriptorWrite writes[4] = {};
+        const rhi::BufferHandle buffers[4] = {
+            device_->cloud_density.volume(), device_->cloud_shadow_placement, device_->aerial_table,
+            device_->cloud_density.volume()};
         for (u32 i = 0; i < 4; ++i) {
             writes[i].binding = i;
             writes[i].kind = rhi::DescriptorKind::StorageBuffer;
-            writes[i].buffer = device_->cloud_density.volume();
+            writes[i].buffer = buffers[i];
         }
         if (Status bound =
                 device.update_descriptor_set(*sky_set, Span<const rhi::DescriptorWrite>(writes));
@@ -3007,7 +3016,8 @@ Status Stage::shoot(const World& world, const WorldVec3d& eye, const WorldVec3d&
     state.runs[0].index_count = sky_index_count_;
     state.runs[0].dynamic = true;
     state.runs[0].push = push;
-    state.runs[0].push.eye[3] = world.options().gpu_clouds ? 2.0F : 1.0F;
+    state.runs[0].push.eye[3] =
+        sky_run_mode(world.options().gpu_clouds, world.options().cloud_showcase);
     if (world.options().gpu_clouds) {
         const auto profile =
             cy::rendering::sky::cloud_render_profile(world.options().cloud_render_tier);
@@ -3022,8 +3032,7 @@ Status Stage::shoot(const World& world, const WorldVec3d& eye, const WorldVec3d&
             sun = sun * 1.9F;
         }
         const f32 diffuse = diffuse_cloud_sky(world.options());
-        write_vec3(state.runs[0].push.ambient, diffuse_cloud_radiance(ambient, diffuse),
-                   world.options().cloud_showcase ? 1.0F : 0.0F);
+        write_vec3(state.runs[0].push.ambient, diffuse_cloud_radiance(ambient, diffuse), 0.0F);
         write_vec3(state.runs[0].push.sun, sun, self_shadow);
     }
 
@@ -3045,7 +3054,7 @@ Status Stage::shoot(const World& world, const WorldVec3d& eye, const WorldVec3d&
     state.runs[3].index_count = star_index_count_;
     state.runs[3].dynamic = true;
     state.runs[3].push = push;
-    state.runs[3].push.eye[3] = 1.0F;
+    state.runs[3].push.eye[3] = kRunEmissive;
 
     state.runs[4].first_index = foliage_first_index_;
     state.runs[4].index_count = foliage_index_count_;

@@ -28,10 +28,11 @@
 // ================================================================================================
 //
 // The sky is a dome of real triangles at a fixed radius around the eye, drawn first and depth-tested
-// like everything else. In detailed ocean views the host maps emissive depth to zero so distant
-// geometry still wins against the dome and stars, including in the reflected view.
-// `push.eye.w` switches the fragment stage between lit and emissive,
-// which is one branch over a uniform and therefore free.
+// like everything else. In detailed ocean views the host maps background depth to zero so distant
+// geometry still wins against the dome, clouded or not, and the stars, including in the reflected
+// view. `push.eye.w` switches the fragment stage between lit (0), emissive (1) and the dome marched
+// through the GPU clouds (2, or 3 sent linear); the values are `sky_run.h`'s. Each is one branch
+// over a uniform and therefore free.
 //
 // ================================================================================================
 // CLOUD SHADOWS ATTENUATE THE SUN AND NOTHING ELSE
@@ -300,13 +301,18 @@ float4 worldFragment(VertexOutput input) : SV_Target
     {
         let ray = normalize(input.world - push.eye.xyz);
         WorldCloudBrickSource clouds;
-        let clouded = cyMarchCloudBrickWithBudget(clouds, ray, input.color,
+        var clouded = cyMarchCloudBrickWithBudget(clouds, ray, input.color,
                                                   normalize(-push.light.xyz), push.sun.rgb,
                                                   push.ambient.rgb,
                                                   uint(push.light.w), push.eye.xz,
                                                   cyCloudRayOffset(input.clip.xy), uint(push.sun.w));
-        // The showcase sends linear sky to the frame resolve, not a second display curve.
-        return float4(push.ambient.w > 0.5 ? clouded : tonemap(clouded), 1.0);
+#ifdef CY_WORLD_DIVE_SHADER
+        // Seen from under the surface, the clouded sky crosses the water like the plain dome.
+        clouded = viewMedium(clouded, input.world, true);
+#endif
+        // Mode 3 (`kRunLinearCloudSky` in sky_run.h) is the showcase, which sends linear sky to
+        // the frame resolve rather than a second display curve. `push.ambient.w` is the dive's.
+        return float4(push.eye.w > 2.5 ? clouded : tonemap(clouded), 1.0);
     }
     if (push.eye.w > 0.5)
     {

@@ -4,8 +4,12 @@
 import argparse
 import re
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from horizon_capture_test import measure_horizon  # noqa: E402
 
 
 def run(sample, root, name, extra):
@@ -16,6 +20,35 @@ def run(sample, root, name, extra):
          "--fps", "4", "--width", "320", "--height", "180", "--seed", "20260913", *extra],
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, check=False,
     ), frames
+
+
+def ocean_horizon(sample, root, name, extra):
+    """The documented 1280x720 authored-ocean still (frame 15), measured at the horizon."""
+    frames = root / name
+    frames.mkdir()
+    still = root / f"{name}.png"
+    result = subprocess.run(
+        [sample, "--ocean-world", "samples/10-world/ocean.cyworld", "--seconds", "2",
+         "--fps", "30", "--width", "1280", "--height", "720", "--frames", str(frames),
+         "--no-frame-files", "--still-frame", "15", "--still", str(still), *extra],
+        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, check=False,
+    )
+    if result.returncode != 0 or "RHI validation errors: 0" not in result.stdout:
+        raise SystemExit(result.stdout or f"{name}: the ocean still did not capture")
+    return measure_horizon(still)
+
+
+def check_ocean_under_clouds(sample, root):
+    """The marched dome is background like the plain one: the sea reaches the same horizon.
+
+    A cloud dome left at its own depth hid the sea beyond its radius, which moved the horizon's
+    dark reflected row down and brightened the row where it used to be by about 13 levels.
+    """
+    _, plain_sea, plain_rim = ocean_horizon(sample, root, "ocean-dome", [])
+    _, cloud_sea, cloud_rim = ocean_horizon(sample, root, "ocean-clouds", ["--gpu-clouds"])
+    if abs(cloud_rim - plain_rim) > 4 or abs(cloud_sea - plain_sea) > 4:
+        raise SystemExit(f"the cloud dome moved the ocean horizon: rim {plain_rim:.1f} -> "
+                         f"{cloud_rim:.1f}, distant water {plain_sea:.1f} -> {cloud_sea:.1f}")
 
 
 def main():
@@ -114,7 +147,9 @@ def main():
         )
         if invalid.returncode != 2 or "--cloud-coverage" not in invalid.stdout:
             raise SystemExit("invalid coverage was accepted")
-    print("Cloud quality, moving showcase, clear-sky fast path and overcast capture passed.")
+        check_ocean_under_clouds(sample, root)
+    print("Cloud quality, moving showcase, clear-sky fast path, overcast capture and the ocean "
+          "horizon under clouds passed.")
     return 0
 
 
