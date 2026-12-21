@@ -203,6 +203,11 @@ cy_add_test(
     SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_sky_run.cpp"
     DEPENDENCIES cy::core-base)
 
+# The horizon measurement smoke.world_reference_clouds imports: standard library only. No device.
+add_test(NAME unit.world_horizon_png
+         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_horizon_png.py")
+set_tests_properties(unit.world_horizon_png PROPERTIES LABELS "unit" TIMEOUT 30)
+
 # The shared-field CPU capture still uses the world renderer. Missing GPU means not evaluated.
 add_test(NAME smoke.world_reference_clouds
          COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/reference_clouds_test.py"
