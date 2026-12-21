@@ -182,10 +182,10 @@ final class PhysicsTests: XCTestCase {
 
     func testTheShapesCrossTheBoundaryAsDeclared() {
         let sphere = Physics.Shape.sphere(radius: 2).raw
-        XCTAssertEqual(sphere.kind, CY_SHAPE_SPHERE.rawValue)
+        XCTAssertEqual(sphere.kind, UInt32(CY_SHAPE_SPHERE.rawValue))
         XCTAssertEqual(sphere.radius, 2)
         let box = Physics.Shape.box(halfExtents: Vec3(x: 1, y: 2, z: 3)).raw
-        XCTAssertEqual(box.kind, CY_SHAPE_BOX.rawValue)
+        XCTAssertEqual(box.kind, UInt32(CY_SHAPE_BOX.rawValue))
         XCTAssertEqual(box.half_extents.1, 2)
     }
 

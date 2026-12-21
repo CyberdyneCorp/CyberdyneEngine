@@ -89,7 +89,7 @@ final class LightsTests: XCTestCase {
                 nits: 4000, twoSided: true, lifetime: 2))
         XCTAssertEqual(light.handle, kLive)
         XCTAssertEqual(Seen.spawned.struct_size, UInt32(MemoryLayout<CyLightDesc>.size))
-        XCTAssertEqual(Seen.spawned.kind, CY_LIGHT_RECT.rawValue)
+        XCTAssertEqual(Seen.spawned.kind, UInt32(CY_LIGHT_RECT.rawValue))
         XCTAssertEqual(Seen.spawned.pose.position.1, 2.5)
         XCTAssertEqual(Seen.spawned.size.0, 1.2)
         XCTAssertEqual(Seen.spawned.size.1, 0.4)
@@ -120,7 +120,7 @@ final class LightsTests: XCTestCase {
             (.tube(pose: Pose(), length: 1, diameter: 0.05, nits: 10), CY_LIGHT_TUBE),
         ]
         for (description, kind) in kinds {
-            XCTAssertEqual(description.raw.kind, kind.rawValue)
+            XCTAssertEqual(description.raw.kind, UInt32(kind.rawValue))
             XCTAssertEqual(Light.Description(description.raw), description)
         }
         // A tube's length is its width, its diameter its height.

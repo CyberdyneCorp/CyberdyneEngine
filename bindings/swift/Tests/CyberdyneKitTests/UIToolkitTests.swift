@@ -286,7 +286,7 @@ final class UIToolkitTests: XCTestCase {
         XCTAssertEqual(quality.raw, Kit.handle(0))
         let first = Kit.made[0]
         XCTAssertEqual(first.structSize, UInt32(MemoryLayout<CyUiWidgetDesc>.size))
-        XCTAssertEqual(first.kind, CY_UI_WIDGET_DROPDOWN.rawValue)
+        XCTAssertEqual(first.kind, UInt32(CY_UI_WIDGET_DROPDOWN.rawValue))
         XCTAssertEqual(first.id, "quality")
         XCTAssertNil(first.text, "an absent string crosses as null")
         XCTAssertEqual(first.items, ["Low", "High"])
@@ -334,23 +334,23 @@ final class UIToolkitTests: XCTestCase {
         try badge.animate(.pop(from: 0.5, duration: 0.4))
         var raw = try XCTUnwrap(Kit.animations[badge.raw])
         XCTAssertEqual(raw.struct_size, UInt32(MemoryLayout<CyUiAnimation>.size))
-        XCTAssertEqual(raw.property, CY_UI_ANIMATE_SCALE.rawValue)
+        XCTAssertEqual(raw.property, UInt32(CY_UI_ANIMATE_SCALE.rawValue))
         XCTAssertEqual(raw.from, 0.5)
         XCTAssertEqual(raw.to, 1)
-        XCTAssertEqual(raw.easing, CY_UI_EASING_BACK.rawValue)
+        XCTAssertEqual(raw.easing, UInt32(CY_UI_EASING_BACK.rawValue))
         XCTAssertEqual(raw.flags, 0, "decorative by default")
 
         var press = UIAnimation.background(from: 0xFF20_2020, to: 0xFF40_4040, duration: 0.1)
         press.stateFeedback = true
         try badge.animate(press)
         raw = try XCTUnwrap(Kit.animations[badge.raw])
-        XCTAssertEqual(raw.property, CY_UI_ANIMATE_BACKGROUND.rawValue)
+        XCTAssertEqual(raw.property, UInt32(CY_UI_ANIMATE_BACKGROUND.rawValue))
         XCTAssertEqual(raw.from_colour, 0xFF20_2020)
         XCTAssertEqual(raw.to_colour, 0xFF40_4040)
         XCTAssertEqual(raw.flags, CY_UI_ANIMATION_STATE_FEEDBACK)
         XCTAssertEqual(UIAnimation.slideX(from: -40).raw.from, -40)
         XCTAssertEqual(
-            UIAnimation.fade(from: 1, to: 0).raw.property, CY_UI_ANIMATE_OPACITY.rawValue)
+            UIAnimation.fade(from: 1, to: 0).raw.property, UInt32(CY_UI_ANIMATE_OPACITY.rawValue))
     }
 
     func testADocumentCrossesAsItsBytesOrItsPathAndIsSearchedFromItsRoot() throws {
@@ -387,7 +387,8 @@ final class UIToolkitTests: XCTestCase {
         XCTAssertTrue(try UI.navigate(.navigateDown))
         XCTAssertFalse(try UI.navigate(.cancel))
         XCTAssertEqual(
-            Kit.actions, [CY_UI_ACTION_NAVIGATE_DOWN.rawValue, CY_UI_ACTION_CANCEL.rawValue])
+            Kit.actions,
+            [UInt32(CY_UI_ACTION_NAVIGATE_DOWN.rawValue), UInt32(CY_UI_ACTION_CANCEL.rawValue)])
     }
 
     func testWithNoEngineEveryCallThrowsUnavailable() {
@@ -414,7 +415,7 @@ final class UIToolkitTests: XCTestCase {
     ) -> CyUiEvent {
         var event = CyUiEvent()
         event.struct_size = UInt32(MemoryLayout<CyUiEvent>.size)
-        event.kind = kind.rawValue
+        event.kind = UInt32(kind.rawValue)
         event.element = widget.raw
         event.owner = 7
         event.position = (value, 0)
@@ -439,7 +440,8 @@ final class UIToolkitTests: XCTestCase {
         XCTAssertEqual(Kit.values[tree["subtitles"].raw], 1)
         XCTAssertEqual(Kit.selected[tree["quality"].raw], 1)
         XCTAssertEqual(Kit.texts[tree["name"].raw], "Ada")
-        XCTAssertEqual(Kit.animations[tree["play"].raw]?.property, CY_UI_ANIMATE_SCALE.rawValue)
+        XCTAssertEqual(
+            Kit.animations[tree["play"].raw]?.property, UInt32(CY_UI_ANIMATE_SCALE.rawValue))
         XCTAssertEqual(try tree.refresh(), 0, "nothing changed since the first push")
         vtable.destroy?(raw, vtable.user_data)
     }
