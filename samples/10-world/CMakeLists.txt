@@ -176,9 +176,10 @@ set_tests_properties(smoke.world_budget_csv PROPERTIES
                      LABELS "smoke" TIMEOUT "${CY_WORLD_QUIET_TIMEOUT}")
 
 # The coastal helpers water.slang shares with the processor (`coastal_swash.h`, `wet_sand.h`,
-# `shaders/swash_coverage.h`) and the shore's waves on the water mesh (`shore_surf.h`): shoaling,
-# breaking, the bore and the swash, its foam and film, the wet-sand history and the shore smoothing
-# that keeps the foam's edge and the crests from turning at every terrain triangle. No device.
+# `shaders/swash_coverage.slang`) and the shore's waves on the water mesh (`shore_surf.h`):
+# shoaling, breaking, the bore and the swash, its foam and film, the wet-sand history and the shore
+# smoothing that keeps the foam's edge and the crests from turning at every terrain triangle. No
+# device.
 get_directory_property(world_unit_budget DIRECTORY "${CMAKE_SOURCE_DIR}/tests"
                        DEFINITION CY_TEST_BUDGET_unit)
 get_directory_property(world_unit_timeout DIRECTORY "${CMAKE_SOURCE_DIR}/tests"

@@ -28,7 +28,7 @@
 #include <cy/water/ocean.h>
 #include <cy/water/surf.h>
 
-#include "shaders/swash_coverage.h"
+#include "shaders/swash_coverage.slang"
 
 #include <cmath>
 #include <limits>
@@ -46,7 +46,7 @@ struct ShoreBed {
 };
 
 /// Read the bed around (x, z) on the centre and the hexagon of taps water.slang smooths the
-/// shore's foam with (`shaders/swash_coverage.h`). `bed(x, z)` returns the depth below still
+/// shore's foam with (`shaders/swash_coverage.slang`). `bed(x, z)` returns the depth below still
 /// water, NaN where unresolved. A centre deeper than `deep` metres, or standing more than `dry`
 /// metres above still water, is returned unsmoothed: offshore and inland need one read, not
 /// seven. A tap that does not continue the centre's bed (a wall, an

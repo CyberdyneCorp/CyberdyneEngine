@@ -300,8 +300,13 @@ shader-set: modules=... entry_points=... artefacts=... comparisons=... disagreem
 | `target_refusals` | one target refused an entry point another compiled — a portability finding | 0 under `--strict` |
 
 `--strict` turns a nonzero `target_refusals` into a red exit. `smoke.shader_targets` runs the same
-measurement over `src/rendering/` on every smoke run. See
+measurement over `src/rendering/` and `samples/` on every smoke run. See
 [`tools/shaders/README.md`](../../tools/shaders/README.md).
+
+The engine's front end resolves `.slang` sources only. A sample whose shader `#include`s a header
+it shares with C++ names that file `*.slang` (the C++ side includes it all the same, as
+`samples/10-world/shaders/swash_coverage.slang` does); a `.h` include compiles under a hand-run
+`slangc -I` and for no target through `just build-shaders`.
 
 The recipe needs a profile with Slang in it: under Profile or Shipping it stops with
 `build-shaders: ... was not built.` and tells you to use `--profile dev`.

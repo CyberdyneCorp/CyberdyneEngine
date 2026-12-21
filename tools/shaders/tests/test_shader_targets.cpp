@@ -3,9 +3,9 @@
 // `m11c:every-shader-reaches-every-target`.
 //
 // `just build-shaders --strict src samples` asks this of the whole tree and is a ledger criterion;
-// this suite asks it of `src/rendering/` on every `just test-smoke`, so the question is answered by
-// the build that breaks it rather than by the next ledger run. It exists because of the two defects
-// that run found:
+// this suite asks it of `src/rendering/` and `samples/` on every `just test-smoke`, so the question
+// is answered by the build that breaks it rather than by the next ledger run. It exists because of
+// the two defects that run found, and a third (the samples cases at the end):
 //
 //   * FOUR VERTEX STAGES THAT ONE TARGET REFUSED. `fullscreenVertex`, `cyParticleVertex`,
 //     `cyStripVertex` and `vgVisHwVertex` took `SV_VulkanVertexID` (and the last one
@@ -48,16 +48,21 @@ namespace {
 /// applied to each quarter.
 constexpr u32 kShards = 4;
 
-void compile_shard(u32 shard) {
+/// The samples' shaders, in three shards for the same budget reason (about 23 s of CPU together).
+/// They are compiled beside `src/rendering/shaders`, the module tree their imports name, which puts
+/// that tree's own entry points in this set a second time; the sample set alone would fail every
+/// import.
+constexpr u32 kSampleShards = 3;
+
+void compile_shard(Span<const std::string_view> roots, u32 shard, u32 shards) {
     std::error_code moved;
     std::filesystem::current_path(CY_SOURCE_DIR, moved);
     CY_REQUIRE_FALSE(moved);
 
-    const std::string_view roots[] = {"src/rendering"};
     shadertool::Options options;
-    options.roots = Span<const std::string_view>(roots, 1);
+    options.roots = roots;
     options.shard = shard;
-    options.shards = kShards;
+    options.shards = shards;
 
     auto report =
         shadertool::build_shader_set(system_allocator(MemoryDomain::Assets), options, stdout);
@@ -77,20 +82,46 @@ void compile_shard(u32 shard) {
     CY_CHECK_EQ(report->target_refusals, 0U);
 }
 
+void compile_rendering_shard(u32 shard) {
+    const std::string_view roots[] = {"src/rendering"};
+    compile_shard(Span<const std::string_view>(roots, 1), shard, kShards);
+}
+
+void compile_sample_shard(u32 shard) {
+    const std::string_view roots[] = {"src/rendering/shaders", "samples"};
+    compile_shard(Span<const std::string_view>(roots, 2), shard, kSampleShards);
+}
+
 }  // namespace
 
 CY_TEST_CASE("every entry point under src/rendering compiles for every target: first quarter") {
-    compile_shard(0);
+    compile_rendering_shard(0);
 }
 
 CY_TEST_CASE("every entry point under src/rendering compiles for every target: second quarter") {
-    compile_shard(1);
+    compile_rendering_shard(1);
 }
 
 CY_TEST_CASE("every entry point under src/rendering compiles for every target: third quarter") {
-    compile_shard(2);
+    compile_rendering_shard(2);
 }
 
 CY_TEST_CASE("every entry point under src/rendering compiles for every target: last quarter") {
-    compile_shard(3);
+    compile_rendering_shard(3);
+}
+
+// Regression: the ocean's `water.slang` included a shared CPU/GPU header with a `.h` extension,
+// which the engine's Slang front end does not resolve (it reaches `.slang` modules only), so both
+// of its entry points compiled for no target. Only the nightly ledger ran `build-shaders` over
+// `samples/`, and it went red two nights running; these cases ask it on every smoke run.
+CY_TEST_CASE("every entry point under samples compiles for every target: first third") {
+    compile_sample_shard(0);
+}
+
+CY_TEST_CASE("every entry point under samples compiles for every target: second third") {
+    compile_sample_shard(1);
+}
+
+CY_TEST_CASE("every entry point under samples compiles for every target: last third") {
+    compile_sample_shard(2);
 }

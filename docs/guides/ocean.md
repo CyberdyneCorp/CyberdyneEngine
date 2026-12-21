@@ -119,7 +119,7 @@ where the shore foam's edge and the film's fade sit, and on a faceted bed it tur
 triangle edge it crosses, which reads as angular foam. Within twice the foam band the detailed
 shader measures the column on the bed averaged over the centre and six taps on a 1.4 m hexagon
 of the refraction picture (`smoothedShoreColumn` in `samples/10-world/shaders/water.slang`; the
-taps and the rejection test are shared with the CPU test in `shaders/swash_coverage.h`). A tap
+taps and the rejection test are shared with the CPU test in `shaders/swash_coverage.slang`). A tap
 is averaged only when it continues the centre's bed: within one radius (1.4 m) of its height,
 no steeper than 45°, and within four radii of it across. Walls standing over the water, a pier's
 submerged face seen beside a deeper bed, and bed points across a silhouette are left out; an
