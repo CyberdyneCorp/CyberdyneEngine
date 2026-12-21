@@ -17,6 +17,7 @@
 // path streaming itself takes; nothing is staged by hand.
 
 #include <cy/core/memory/system_allocator.h>
+#include <cy/core/reflect/attributes.h>
 #include <cy/core/reflect/type_info.h>
 #include <cy/ecs/world.h>
 #include <cy/gameplay/lifecycle.h>
@@ -28,7 +29,11 @@
 #include <cy/world/cell.h>
 #include <cy/world/layers.h>
 #include <cy/world/overlay.h>
+#include <cy/world/persistence/load_pipeline.h>
 #include <cy/world/persistence/save_translation.h>
+#include <cy/world/streaming.h>
+
+#include <cstddef>
 
 namespace {
 
@@ -250,4 +255,214 @@ CY_TEST_CASE("gameplay_world: a reference is not resident, destroyed, and the sa
     CY_CHECK(after.resolve(gate, fresh).state == ReferenceState::Destroyed);
     CY_CHECK(after.resolve(GameplayReference{world::PersistentId{100}}, fresh).state ==
              ReferenceState::NotResident);
+}
+
+// --- Persistent identity through a save ---------------------------------------------------------
+//
+// `save-and-persistence` — "Persistent identity": "a reference whose target is not resident SHALL
+// remain valid and resolve to a defined unresolved state", and "WHEN a quest refers to an entity
+// in an unloaded region THEN the reference SHALL be preserved and resolvable when that region
+// loads". The reference here is not held by the test: it is a field of a campaign-scope quest
+// record, written into a save, and read back out of the save the engine's load driver loaded.
+
+namespace {
+
+constexpr i32 kQuestCells = 16;
+constexpr i32 kQuestRegion = 12;
+
+/// A quest: the object it points at, and a second one the player destroyed before saving.
+struct Quest {
+    u64 target = 0;
+    u64 destroyed = 0;
+    u64 cut = 0;
+};
+
+const reflect::TypeInfo& quest_type() noexcept {
+    static const auto field = [](const char* name, u32 id, u32 offset) {
+        reflect::FieldInfo info;
+        info.name = name;
+        info.id = reflect::FieldId(id);
+        info.kind = reflect::FieldKind::U64;
+        info.offset = offset;
+        info.size = sizeof(u64);
+        info.attributes.declared = reflect::AttributeKind::Persistence;
+        info.attributes.persistence = reflect::PersistenceKind::PersistentState;
+        return info;
+    };
+    static const reflect::FieldInfo fields[] = {
+        field("target", 1, static_cast<u32>(offsetof(Quest, target))),
+        field("destroyed", 2, static_cast<u32>(offsetof(Quest, destroyed))),
+        field("cut", 3, static_cast<u32>(offsetof(Quest, cut))),
+    };
+    static reflect::TypeInfo info;
+    info.name = "cy::gameplay::test::Quest";
+    info.id = reflect::TypeId(9852);
+    info.size = static_cast<u32>(sizeof(Quest));
+    info.alignment = static_cast<u32>(alignof(Quest));
+    info.trivially_relocatable = true;
+    info.fields = fields;
+    info.field_count = 3;
+    return info;
+}
+
+world::PartitionConfig quest_grid() noexcept {
+    return world::uniform_grid_config(100.0f);
+}
+
+world::WorldPosition quest_cell_centre(i32 x) noexcept {
+    return world::from_absolute(quest_grid(), world::WorldVec3d{(x * 100.0) + 50.0, 50.0, 50.0}, 0);
+}
+
+/// A row of sixteen cells of three markers each, streamed the way play streams them.
+struct QuestWorld {
+    ecs::World ecs{memory()};
+    ecs::ComponentTypeId marker = ecs::kInvalidComponent;
+    world::HierarchicalGrid grid{quest_grid()};
+    world::WorldStreaming streaming{memory(), grid, ecs};
+    world::PersistenceOverlay overlay{memory()};
+
+    QuestWorld() {
+        CY_REQUIRE(ecs.initialize().has_value());
+        marker = *ecs.components().register_reflected(marker_type());
+        for (i32 x = 0; x < kQuestCells; ++x) {
+            const world::CellCoord coord{x, 0, 0, 0};
+            world::CellBuilder builder(memory(), grid.id_of(coord), coord);
+            const ecs::ComponentTypeId components[] = {marker};
+            for (u32 row = 0; row < 3; ++row) {
+                const u64 id = (static_cast<u64>(x) * 100U) + row + 1U;
+                const Marker value{static_cast<u32>(id), 100U + row};
+                const void* values[] = {&value};
+                const u32 sizes[] = {static_cast<u32>(sizeof(Marker))};
+                CY_REQUIRE(builder
+                               .add_entity(world::PersistentId{id}, world::kDefaultLayer,
+                                           components, values, sizes)
+                               .has_value());
+            }
+            world::CellPayload payload;
+            payload.channel = world::Channel::Geometry;
+            payload.size_bytes = 512;
+            CY_REQUIRE(builder.add_payload(payload).has_value());
+            CY_REQUIRE(streaming.add_cell(builder.finish()).has_value());
+        }
+    }
+
+    [[nodiscard]] world::CellId cell(i32 x) const noexcept {
+        return grid.id_of(world::CellCoord{x, 0, 0, 0});
+    }
+
+    [[nodiscard]] world::SaveTranslation translation() const noexcept {
+        world::SaveTranslation out;
+        out.components = &ecs.components();
+        return out;
+    }
+};
+
+world::StreamingBudget quest_budget() noexcept {
+    world::StreamingBudget out;
+    out.io_bytes_per_tick = 1ULL << 30;
+    out.entity_memory_bytes = 1ULL << 30;
+    out.activation_time_per_tick = 1'000'000'000;
+    return out;
+}
+
+Status stream_from_start(void* user, world::WorldStreaming& streaming) noexcept {
+    world::StreamingSource player;
+    player.position = quest_cell_centre(0);
+    player.radius = 150.0f;
+    player.activates = true;
+    player.klass = world::RequestClass::Gameplay;
+    Expected<world::SourceId, Error> added = streaming.sources().add(player);
+    if (!added) {
+        return make_unexpected(added.error());
+    }
+    *static_cast<world::SourceId*>(user) = *added;
+    return ok();
+}
+
+}  // namespace
+
+CY_TEST_CASE("gameplay_world: a saved quest's reference into an unloaded region resolves on load") {
+    const world::PersistentId tower{(static_cast<u64>(kQuestRegion) * 100U) + 2U};
+    const world::PersistentId gate{(static_cast<u64>(kQuestRegion) * 100U) + 3U};
+    const world::PersistentId cut{999'999};
+
+    // The session that saved: the gate is destroyed, the quest points at the tower.
+    save::MemoryBackend store(memory());
+    save::SaveArchive archive(memory());
+    CY_REQUIRE(archive.open(store).has_value());
+    {
+        QuestWorld before;
+        CY_REQUIRE(before.overlay.record_removed(before.cell(kQuestRegion), gate).has_value());
+        save::Overlay saved(memory());
+        CY_REQUIRE(world::to_save_overlay(before.overlay, before.translation(), saved).has_value());
+        const Quest quest{tower.value, gate.value, cut.value};
+        CY_REQUIRE(
+            saved.record_fragment(save::Scope::Campaign, quest_type(), &quest, 1).has_value());
+        save::SaveIdentity identity;
+        identity.build_id = "gameplay-quest-test";
+        CY_REQUIRE(archive.commit(saved, identity).has_value());
+    }
+
+    // A fresh process: content cooked again with unchanged partition settings, the save loaded by
+    // the engine's driver, the player at the start of the row — twelve cells from the tower.
+    QuestWorld after;
+    world::SourceId player = world::kInvalidSource;
+    world::LoadRequest request;
+    request.archive = &archive;
+    request.translation = after.translation();
+    request.streaming = &after.streaming;
+    request.overlay = &after.overlay;
+    request.budget = quest_budget();
+    world::LoadHooks hooks;
+    hooks.user = &player;
+    hooks.begin_streaming = stream_from_start;
+    world::SaveLoader loader(memory());
+    CY_REQUIRE(loader.run(request, hooks).has_value());
+    CY_REQUIRE(after.streaming.state_of(after.cell(kQuestRegion)) != world::CellState::Activated);
+
+    // The quest comes back out of the save, not out of this test.
+    const save::Fragment* saved_quest =
+        loader.saved().find_fragment(save::Scope::Campaign, quest_type().id);
+    CY_REQUIRE(saved_quest != nullptr);
+    reflect::FieldIndex fields;
+    CY_REQUIRE(fields.build(quest_type()).has_value());
+    Quest quest;
+    CY_REQUIRE(serialize::record_to_object(saved_quest->record, fields, &quest).has_value());
+    const GameplayReference target{world::PersistentId{quest.target}};
+    const GameplayReference destroyed{world::PersistentId{quest.destroyed}};
+    const GameplayReference unknown{world::PersistentId{quest.cut}};
+
+    ReferenceResolver resolver(memory());
+    for (i32 x = 0; x < kQuestCells; ++x) {
+        CY_REQUIRE(resolver.catalogue(*after.streaming.cooked_of(after.cell(x))).has_value());
+        CY_REQUIRE(resolver.track(*after.streaming.activation_of(after.cell(x))).has_value());
+    }
+    resolver.set_overlay(&after.overlay);
+
+    // Region unloaded: preserved, valid, and not resident — not unknown, not a fault.
+    const Resolution waiting = resolver.resolve(target, after.ecs);
+    CY_CHECK(waiting.state == ReferenceState::NotResident);
+    CY_CHECK(waiting.cell == after.cell(kQuestRegion));
+    CY_CHECK_FALSE(waiting.entity.valid());
+    CY_CHECK(resolver.resolve(destroyed, after.ecs).state == ReferenceState::Destroyed);
+    CY_CHECK(resolver.resolve(unknown, after.ecs).state == ReferenceState::Unknown);
+
+    // The player walks there. The same streaming path loads the region, and the reference resolves
+    // to the same object it named when it was saved.
+    CY_REQUIRE(after.streaming.sources()
+                   .move_to(player, quest_cell_centre(kQuestRegion), Vec3{})
+                   .has_value());
+    for (u32 tick = 0; tick < 8; ++tick) {
+        CY_REQUIRE(after.streaming.tick(quest_budget()).has_value());
+    }
+    CY_REQUIRE(after.streaming.state_of(after.cell(kQuestRegion)) == world::CellState::Activated);
+    const Resolution arrived = resolver.resolve(target, after.ecs);
+    CY_REQUIRE(arrived.state == ReferenceState::Resolved);
+    const Marker* object = marker_of(after.ecs, arrived.entity, after.marker);
+    CY_REQUIRE(object != nullptr);
+    CY_CHECK_EQ(static_cast<u64>(object->kind), tower.value);
+    CY_CHECK_EQ(object->strength, 101U);
+    // The destroyed gate was never published in the region that loaded.
+    CY_CHECK(resolver.resolve(destroyed, after.ecs).state == ReferenceState::Destroyed);
+    CY_CHECK_EQ(after.streaming.entities_of(after.cell(kQuestRegion)).size(), 2U);
 }

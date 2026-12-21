@@ -249,7 +249,7 @@ namespace {
 /// the sequence the header documents rather than as bookkeeping.
 Status build_manifest(const Overlay& overlay, const SaveIdentity& identity, u32 generation,
                       Manifest& out) noexcept {
-    out.format_version = kSaveFormatVersion;
+    out.format_version = kBaseFormatVersion;
     out.generation = generation;
     const usize build_length = std::strlen(identity.build_id);
     const usize copied =
@@ -265,7 +265,31 @@ Status build_manifest(const Overlay& overlay, const SaveIdentity& identity, u32 
     out.content_version =
         identity.content_version.is_zero() ? overlay.content_version() : identity.content_version;
     out.plugin_version = identity.plugin_version;
+    // The plugin inventory is what the records say about themselves: every plugin an attributed
+    // type belongs to, so a load can name an absent one before it reads a chunk.
+    for (const TypeOwner& owner : overlay.owners()) {
+        if (Status required =
+                out.require_plugin(owner.plugin.name, owner.plugin.version, owner.plugin.optional);
+            !required) {
+            return required;
+        }
+    }
     return ok();
+}
+
+/// The simulation point a journal entry records: the overlay's own. Zero is not written, which is
+/// what an overlay that was never told its tick says.
+u64 journal_point(const Overlay& overlay) noexcept {
+    return overlay.simulation_point();
+}
+
+/// The scopes holding at least one dirty fragment, as `scope_bit`s.
+u32 dirty_fragment_scopes(const Overlay& overlay) noexcept {
+    u32 scopes = 0;
+    for (const Fragment& fragment : overlay.fragments()) {
+        scopes |= fragment.dirty ? scope_bit(fragment.scope) : 0U;
+    }
+    return scopes;
 }
 
 }  // namespace
@@ -379,7 +403,10 @@ Status SaveArchive::append_journal(const Overlay& overlay) noexcept {
     if (Status listed = overlay.dirty_regions(dirty); !listed) {
         return listed;
     }
-    if (dirty.empty()) {
+    // Scope fragments are persistent change too — a settings change, a quest's progress — and a
+    // journal that appended regions only would report a save that dropped them.
+    const u32 fragment_scopes = dirty_fragment_scopes(overlay);
+    if (dirty.empty() && fragment_scopes == 0) {
         return ok();
     }
 
@@ -397,7 +424,8 @@ Status SaveArchive::append_journal(const Overlay& overlay) noexcept {
     u32 sequence = static_cast<u32>(existing.size());
 
     for (const RegionKey& region : dirty) {
-        if (Status encoded = encode_region(overlay, region, scratch_); !encoded) {
+        if (Status encoded = encode_region(overlay, region, scratch_, journal_point(overlay));
+            !encoded) {
             return encoded;
         }
         const Expected<Span<const u8>, Error> stored = stored_form(Scope::World, scratch_.span());
@@ -405,6 +433,30 @@ Status SaveArchive::append_journal(const Overlay& overlay) noexcept {
             return make_unexpected(stored.error());
         }
         const KeyBuffer key = journal_key(*active, sequence);
+        if (Status written = backend_->write(key.view(), *stored); !written) {
+            return written;
+        }
+        ++sequence;
+    }
+    return append_journal_fragments(overlay, fragment_scopes, *active, sequence);
+}
+
+Status SaveArchive::append_journal_fragments(const Overlay& overlay, u32 scopes, u32 generation,
+                                             u32 sequence) noexcept {
+    for (u8 value = 0; value < static_cast<u8>(Scope::Count); ++value) {
+        const auto scope = static_cast<Scope>(value);
+        if ((scopes & scope_bit(scope)) == 0) {
+            continue;
+        }
+        if (Status encoded = encode_fragments(overlay, scope, scratch_, journal_point(overlay));
+            !encoded) {
+            return encoded;
+        }
+        const Expected<Span<const u8>, Error> stored = stored_form(scope, scratch_.span());
+        if (!stored) {
+            return make_unexpected(stored.error());
+        }
+        const KeyBuffer key = journal_key(generation, sequence);
         if (Status written = backend_->write(key.view(), *stored); !written) {
             return written;
         }
@@ -500,6 +552,34 @@ Status SaveArchive::read_manifest(u32 generation, Manifest& out, LoadReport& rep
     return decode_manifest(bytes.span(), out, report);
 }
 
+Status SaveArchive::load_chunk(const ChunkRef& chunk, const LoadPolicy& policy, Array<u8>& bytes,
+                               Overlay& out, LoadReport& report) noexcept {
+    const KeyBuffer key = chunk_key(chunk.hash);
+    if (Status read = backend_->read(key.view(), bytes); !read) {
+        report.failure = LoadFailure::MissingChunk;
+        report.detail = "a chunk the manifest names is not in the store";
+        report.chunk = chunk.hash;
+        return read;
+    }
+    // A sealed chunk is always checked against its name, whatever `verify_on_load` says, so a tag
+    // that then fails can only mean the key: altered bytes were already named above.
+    if ((config_.verify_on_load || is_sealed_chunk(bytes.span())) &&
+        assets::content_hash(bytes.data(), bytes.size()) != chunk.hash) {
+        report.failure = LoadFailure::CorruptChunk;
+        report.detail = "a chunk's bytes do not hash to the name the manifest gave them";
+        report.chunk = chunk.hash;
+        return fail(ErrorCode::Io, report.detail);
+    }
+    const Expected<Span<const u8>, Error> plain = plain_form(
+        bytes.span(), "a sealed chunk is intact and the key this load was given does not open it",
+        report);
+    if (!plain) {
+        report.chunk = chunk.hash;
+        return make_unexpected(plain.error());
+    }
+    return decode_chunk(*plain, policy, out, report);
+}
+
 Status SaveArchive::load_generation(u32 generation, const LoadPolicy& policy, Overlay& out,
                                     LoadReport& report) noexcept {
     if (!is_open()) {
@@ -517,34 +597,19 @@ Status SaveArchive::load_generation(u32 generation, const LoadPolicy& policy, Ov
 
     Array<u8> bytes(*allocator_);
     for (const ChunkRef& chunk : manifest.chunks) {
-        const KeyBuffer key = chunk_key(chunk.hash);
-        if (Status read = backend_->read(key.view(), bytes); !read) {
-            report.failure = LoadFailure::MissingChunk;
-            report.detail = "a chunk the manifest names is not in the store";
-            report.chunk = chunk.hash;
-            return read;
+        // A scope this load does not ask for is not read at all, not read and discarded.
+        if ((policy.scopes & scope_bit(chunk.scope)) == 0) {
+            continue;
         }
-        // A sealed chunk is always checked against its name, whatever `verify_on_load` says, so a
-        // tag that then fails can only mean the key: altered bytes were already named above.
-        if ((config_.verify_on_load || is_sealed_chunk(bytes.span())) &&
-            assets::content_hash(bytes.data(), bytes.size()) != chunk.hash) {
-            report.failure = LoadFailure::CorruptChunk;
-            report.detail = "a chunk's bytes do not hash to the name the manifest gave them";
-            report.chunk = chunk.hash;
-            return fail(ErrorCode::Io, report.detail);
-        }
-        const Expected<Span<const u8>, Error> plain = plain_form(
-            bytes.span(),
-            "a sealed chunk is intact and the key this load was given does not open it", report);
-        if (!plain) {
-            report.chunk = chunk.hash;
-            return make_unexpected(plain.error());
-        }
-        if (Status decoded = decode_chunk(*plain, policy, out, report); !decoded) {
-            return decoded;
+        if (Status loaded = load_chunk(chunk, policy, bytes, out, report); !loaded) {
+            return loaded;
         }
     }
-    return replay_journal(generation, policy, out, report);
+    if (Status replayed = replay_journal(generation, policy, out, report); !replayed) {
+        return replayed;
+    }
+    report.generation = generation;
+    return ok();
 }
 
 Status SaveArchive::replay_journal(u32 generation, const LoadPolicy& policy, Overlay& out,
@@ -634,6 +699,7 @@ Status SaveArchive::load(const LoadPolicy& policy, Overlay& out, LoadReport& rep
         last = load_generation(candidate, policy, out, attempt);
         report = attempt;
         if (last) {
+            report.generation = candidate;
             return ok();
         }
         // A load that fails hands back NOTHING rather than the chunks it had applied before the one

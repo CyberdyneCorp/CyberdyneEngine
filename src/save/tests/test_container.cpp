@@ -311,6 +311,83 @@ CY_TEST_CASE("a missing plugin is named, and is not reported as corruption") {
                 std::string_view("missing-plugin"));
 }
 
+CY_TEST_CASE("a record of a plugin's type names its plugin, and a save with none keeps format 1") {
+    // "Saved records SHALL identify the owning module or plugin of the types they contain."
+    PluginRequirement weather;
+    CY_REQUIRE(make_plugin_requirement("weather", 3, true, weather).has_value());
+    serialize::ValueRecord storm(test_allocator());
+    storm.set_type(reflect::TypeId(7777));
+    storm.set_schema_version(4);
+    const u64 payload = 0x5701'2000ULL;
+    CY_REQUIRE(
+        storm.set_scalar(reflect::FieldId(11), serialize::WireType::U64, &payload, sizeof(payload))
+            .has_value());
+
+    Overlay plain(test_allocator());
+    Health health;
+    health.revives = 2;
+    CY_REQUIRE(plain.record_component(kVillage, entity(1), health_type(), &health, 1).has_value());
+    Array<u8> before(test_allocator());
+    CY_REQUIRE(encode_region(plain, kVillage, before).has_value());
+
+    Overlay owned(test_allocator());
+    CY_REQUIRE(owned.record_component(kVillage, entity(1), health_type(), &health, 1).has_value());
+    CY_REQUIRE(
+        owned.record_component(kVillage, entity(2), reflect::TypeId(7777), 4, storm).has_value());
+    CY_REQUIRE(owned.declare_owner(reflect::TypeId(7777), weather).has_value());
+    // An owner declared for a type nobody records changes nothing about the bytes of this region.
+    Array<u8> plain_with_owner(test_allocator());
+    CY_REQUIRE(plain.declare_owner(reflect::TypeId(7777), weather).has_value());
+    CY_REQUIRE(encode_region(plain, kVillage, plain_with_owner).has_value());
+    CY_REQUIRE_EQ(plain_with_owner.size(), before.size());
+    CY_CHECK_EQ(std::memcmp(plain_with_owner.data(), before.data(), before.size()), 0);
+
+    Array<u8> bytes(test_allocator());
+    CY_REQUIRE(encode_region(owned, kVillage, bytes).has_value());
+    LoadPolicy policy;
+    LoadReport report;
+    Overlay read(test_allocator());
+    CY_REQUIRE(decode_chunk(bytes.span(), policy, read, report).has_value());
+    CY_CHECK_EQ(report.records_attributed, 1U);
+    const PluginRequirement* owner = read.owner_of(reflect::TypeId(7777));
+    CY_REQUIRE(owner != nullptr);
+    if (owner != nullptr) {
+        CY_CHECK_EQ(std::string_view(owner->name), std::string_view("weather"));
+        CY_CHECK_EQ(owner->version, 3U);
+        CY_CHECK(owner->optional);
+    }
+    // The game's own type belongs to no plugin, and stays that way through the round trip.
+    CY_CHECK(read.owner_of(reflect::TypeId(kHealthTypeId)) == nullptr);
+    CY_CHECK(read.find_component(kVillage, entity(2), reflect::TypeId(7777)) != nullptr);
+}
+
+CY_TEST_CASE("a required plugin is refused even when the policy preserves optional ones") {
+    Manifest manifest(test_allocator());
+    CY_REQUIRE(manifest.require_plugin("weather", 3, true).has_value());
+    CY_REQUIRE(manifest.require_plugin("factions", 2, false).has_value());
+    LoadPolicy policy;
+    policy.plugin_present = no_plugins_installed;
+    policy.preserve_absent_optional_plugins = true;
+    LoadReport report;
+    CY_CHECK_FALSE(check_compatibility(manifest, policy, report).has_value());
+    CY_CHECK_EQ(report.failure, LoadFailure::MissingPlugin);
+    CY_CHECK_EQ(std::string_view(report.subject), std::string_view("factions"));
+    CY_CHECK_EQ(report.subject_version, 2U);
+    CY_CHECK_EQ(report.plugins_preserved, 1U);
+
+    // The optional one alone loads, and is counted as preserved rather than ignored.
+    Manifest optional_only(test_allocator());
+    CY_REQUIRE(optional_only.require_plugin("weather", 3, true).has_value());
+    LoadReport accepted;
+    CY_CHECK(check_compatibility(optional_only, policy, accepted).has_value());
+    CY_CHECK_EQ(accepted.plugins_preserved, 1U);
+    // Without the policy, optional or not, an absent plugin is refused by name.
+    policy.preserve_absent_optional_plugins = false;
+    LoadReport refused;
+    CY_CHECK_FALSE(check_compatibility(optional_only, policy, refused).has_value());
+    CY_CHECK_EQ(refused.failure, LoadFailure::MissingPlugin);
+}
+
 CY_TEST_CASE("a save from a newer format is refused rather than reinterpreted") {
     Manifest manifest(test_allocator());
     manifest.format_version = kSaveFormatVersion + 1;

@@ -263,6 +263,196 @@ CY_TEST_CASE("an append with nothing dirty writes nothing") {
     CY_CHECK_EQ(store.writes(), before);
 }
 
+CY_TEST_CASE("a journal append carries a changed scope fragment") {
+    // REGRESSION. A journal save appended dirty REGIONS only, so a settings change or a quest's
+    // progress — scope fragments — recorded between two checkpoints reported success and was not in
+    // the save. A game autosaving by journal lost every fragment change until the next checkpoint.
+    MemoryBackend store(test_allocator());
+    SaveArchive archive(test_allocator());
+    CY_REQUIRE(archive.open(store).has_value());
+
+    Overlay overlay(test_allocator());
+    populate(overlay);
+    Settings settings;
+    settings.language = 1;
+    CY_REQUIRE(overlay.record_fragment(Scope::Profile, settings_type(), &settings, 1).has_value());
+    CY_REQUIRE(archive.commit(overlay, identity()).has_value());
+    overlay.clear_dirty();
+
+    settings.language = 4;
+    CY_REQUIRE(overlay.record_fragment(Scope::Profile, settings_type(), &settings, 1).has_value());
+    const u32 before = store.writes();
+    CY_REQUIRE(archive.append_journal(overlay).has_value());
+    // One object: the profile scope's fragments. No region changed.
+    CY_CHECK_EQ(store.writes(), before + 1U);
+
+    const auto language_of = [](const Overlay& read) {
+        const Fragment* fragment =
+            read.find_fragment(Scope::Profile, reflect::TypeId(kSettingsTypeId));
+        u32 value = 0xFFFF'FFFFU;
+        if (fragment != nullptr) {
+            const Span<const u8> bytes =
+                fragment->record.bytes(reflect::FieldId(kSettingsLanguage));
+            (void)serialize::decode_scalar(serialize::WireType::U32, bytes.data(),
+                                           static_cast<u32>(bytes.size()), &value);
+        }
+        return value;
+    };
+    Overlay read(test_allocator());
+    LoadPolicy policy;
+    LoadReport report;
+    CY_REQUIRE(archive.load(policy, read, report).has_value());
+    CY_CHECK_EQ(language_of(read), 4U);
+    CY_CHECK_EQ(revives_of(read, kVillage, entity(1)), 3U);
+
+    // And compaction folds it into the next base like any journalled change.
+    CY_REQUIRE(archive.compact(identity()).has_value());
+    Overlay compacted(test_allocator());
+    LoadReport compacted_report;
+    CY_REQUIRE(archive.load(policy, compacted, compacted_report).has_value());
+    CY_CHECK_EQ(language_of(compacted), 4U);
+}
+
+namespace {
+
+/// The plugin inventory of a build: `weather` is installed or it is not.
+bool weather_installed(void* user, const PluginRequirement& plugin) noexcept {
+    const bool installed = *static_cast<const bool*>(user);
+    return installed || std::string_view(plugin.name) != std::string_view("weather");
+}
+
+constexpr reflect::TypeId kStormType{7777};
+constexpr reflect::TypeId kForecastType{7778};
+constexpr reflect::FieldId kStormPayload{11};
+
+void record_storm(Overlay& overlay, u64 payload) {
+    serialize::ValueRecord storm(test_allocator());
+    storm.set_type(kStormType);
+    storm.set_schema_version(4);
+    CY_REQUIRE(storm.set_scalar(kStormPayload, serialize::WireType::U64, &payload, sizeof(payload))
+                   .has_value());
+    CY_REQUIRE(overlay.record_component(kVillage, entity(3), kStormType, 4, storm).has_value());
+    serialize::ValueRecord forecast(test_allocator());
+    forecast.set_type(kForecastType);
+    forecast.set_schema_version(1);
+    CY_REQUIRE(
+        forecast.set_scalar(kStormPayload, serialize::WireType::U64, &payload, sizeof(payload))
+            .has_value());
+    CY_REQUIRE(overlay.record_fragment(Scope::Session, kForecastType, 1, forecast).has_value());
+}
+
+u64 storm_of(const Overlay& overlay) noexcept {
+    const ComponentDelta* delta = overlay.find_component(kVillage, entity(3), kStormType);
+    u64 value = 0;
+    if (delta != nullptr) {
+        const Span<const u8> bytes = delta->record.bytes(kStormPayload);
+        (void)serialize::decode_scalar(serialize::WireType::U64, bytes.data(),
+                                       static_cast<u32>(bytes.size()), &value);
+    }
+    return value;
+}
+
+}  // namespace
+
+CY_TEST_CASE("an optional plugin's state survives the plugin being disabled and re-enabled") {
+    // "Plugin-owned state" — "Optional state survives": an optional plugin is disabled and later
+    // re-enabled, and its preserved state is restored because policy allowed preservation. The save
+    // in the middle is written by the build WITHOUT the plugin, from the overlay it loaded.
+    MemoryBackend store(test_allocator());
+    SaveArchive archive(test_allocator());
+    CY_REQUIRE(archive.open(store).has_value());
+
+    PluginRequirement weather;
+    CY_REQUIRE(make_plugin_requirement("weather", 3, true, weather).has_value());
+    Overlay with_plugin(test_allocator());
+    populate(with_plugin);
+    record_storm(with_plugin, 0x5702'0042ULL);
+    CY_REQUIRE(with_plugin.declare_owner(kStormType, weather).has_value());
+    CY_REQUIRE(with_plugin.declare_owner(kForecastType, weather).has_value());
+    CY_REQUIRE(archive.commit(with_plugin, identity()).has_value());
+
+    // The manifest's inventory comes from the records themselves.
+    Manifest manifest(test_allocator());
+    LoadReport manifest_report;
+    CY_REQUIRE(archive.read_manifest(1, manifest, manifest_report).has_value());
+    CY_REQUIRE_EQ(manifest.plugins.size(), 1U);
+    CY_CHECK_EQ(std::string_view(manifest.plugins[0].name), std::string_view("weather"));
+    CY_CHECK_EQ(manifest.plugins[0].version, 3U);
+    CY_CHECK(manifest.plugins[0].optional);
+
+    // The build without the plugin, policy refusing: named, and nothing restored.
+    bool installed = false;
+    LoadPolicy without;
+    without.plugin_present = weather_installed;
+    without.plugin_user = &installed;
+    Overlay refused(test_allocator());
+    LoadReport refused_report;
+    CY_CHECK_FALSE(archive.load(without, refused, refused_report).has_value());
+    CY_CHECK_EQ(refused_report.failure, LoadFailure::MissingPlugin);
+    CY_CHECK_EQ(std::string_view(refused_report.subject), std::string_view("weather"));
+    CY_CHECK_EQ(refused_report.subject_version, 3U);
+    CY_CHECK_EQ(refused.entry_count(), 0U);
+
+    // The build without the plugin, policy preserving: it loads, plays and saves again.
+    without.preserve_absent_optional_plugins = true;
+    Overlay disabled(test_allocator());
+    LoadReport disabled_report;
+    CY_REQUIRE(archive.load(without, disabled, disabled_report).has_value());
+    CY_CHECK_EQ(disabled_report.plugins_preserved, 1U);
+    CY_CHECK_EQ(disabled_report.records_attributed, 2U);
+    record_health(disabled, kVillage, entity(1), 99);
+    CY_REQUIRE(archive.commit(disabled, identity()).has_value());
+
+    // Re-enabled: the plugin's state is what it was, still attributed to it, and the play made
+    // without it is there too.
+    installed = true;
+    LoadPolicy with;
+    with.plugin_present = weather_installed;
+    with.plugin_user = &installed;
+    Overlay enabled(test_allocator());
+    LoadReport enabled_report;
+    CY_REQUIRE(archive.load(with, enabled, enabled_report).has_value());
+    CY_CHECK_EQ(enabled_report.generation, 2U);
+    CY_CHECK_EQ(enabled_report.plugins_preserved, 0U);
+    CY_CHECK_EQ(storm_of(enabled), 0x5702'0042ULL);
+    CY_CHECK(enabled.find_fragment(Scope::Session, kForecastType) != nullptr);
+    const PluginRequirement* owner = enabled.owner_of(kStormType);
+    CY_REQUIRE(owner != nullptr);
+    if (owner != nullptr) {
+        CY_CHECK_EQ(std::string_view(owner->name), std::string_view("weather"));
+    }
+    CY_CHECK(enabled.owner_of(kForecastType) != nullptr);
+    CY_CHECK_EQ(revives_of(enabled, kVillage, entity(1)), 99U);
+}
+
+CY_TEST_CASE("a save with a journal loads at the tick of its last append") {
+    // REGRESSION. A journal entry did not say when it was taken, so a load replaying it — and the
+    // base a compaction folded it into — reported the CHECKPOINT's simulation point: a game that
+    // autosaved by journal for ten minutes resumed with its clock ten minutes behind its state.
+    MemoryBackend store(test_allocator());
+    SaveArchive archive(test_allocator());
+    CY_REQUIRE(archive.open(store).has_value());
+    Overlay overlay(test_allocator());
+    populate(overlay);
+    CY_REQUIRE(archive.commit(overlay, identity()).has_value());
+    overlay.clear_dirty();
+
+    record_health(overlay, kVillage, entity(1), 70);
+    overlay.set_simulation_point(1600);
+    CY_REQUIRE(archive.append_journal(overlay).has_value());
+
+    Overlay read(test_allocator());
+    LoadPolicy policy;
+    LoadReport report;
+    CY_REQUIRE(archive.load(policy, read, report).has_value());
+    CY_CHECK_EQ(read.simulation_point(), 1600U);
+    CY_REQUIRE(archive.compact(identity()).has_value());
+    Manifest manifest(test_allocator());
+    LoadReport manifest_report;
+    CY_REQUIRE(archive.read_manifest(2, manifest, manifest_report).has_value());
+    CY_CHECK_EQ(manifest.simulation_point, 1600U);
+}
+
 CY_TEST_CASE("compaction folds the journal into a new base and drops it") {
     MemoryBackend store(test_allocator());
     SaveArchive archive(test_allocator());

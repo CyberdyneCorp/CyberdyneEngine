@@ -50,7 +50,13 @@ namespace cy::save {
 /// "Save format version and type schema versions SHALL be independent: a container change and a
 /// gameplay type change are different events and SHALL NOT share one number." A record's schema
 /// version is the other one, and it lives on the record.
-inline constexpr u16 kSaveFormatVersion = 1;
+inline constexpr u16 kSaveFormatVersion = 2;
+
+/// The format a chunk or manifest is WRITTEN at when it uses nothing added after the first. A
+/// chunk carries the lowest version that can read it, so a save that attributes no record to a
+/// plugin is byte-identical to what the first format wrote, and a content-addressed store keeps
+/// recognising it. Version 2 adds the record-owner record (`kRecordOwnerType`).
+inline constexpr u16 kBaseFormatVersion = 1;
 
 /// Chunk tags, in the spelling `serialize::chunk_tag` reads back out of a hex dump.
 inline constexpr u32 kManifestChunkTag = serialize::chunk_tag('M', 'F', 'S', 'T');
@@ -63,6 +69,8 @@ inline constexpr reflect::TypeId kEntryHeaderType{0xFFFF'FF02U};
 inline constexpr reflect::TypeId kManifestHeaderType{0xFFFF'FF03U};
 inline constexpr reflect::TypeId kChunkRefType{0xFFFF'FF04U};
 inline constexpr reflect::TypeId kPluginRefType{0xFFFF'FF05U};
+/// Format 2: precedes a payload record and names the plugin that owns its type.
+inline constexpr reflect::TypeId kRecordOwnerType{0xFFFF'FF06U};
 
 /// What a load refused to do, and why. Structured, because "incompatible build, migration failed,
 /// missing plugin, corrupt chunk, missing content, unresolvable reference, a key that does not open
@@ -132,19 +140,18 @@ struct LoadReport {
     u32 records_unknown = 0;
     u32 fields_preserved = 0;
     u32 entries_applied = 0;
+    /// Payload records a chunk attributed to a plugin.
+    u32 records_attributed = 0;
+    /// Optional plugins the save requires that were absent, whose state the policy let this load
+    /// carry through opaquely rather than refuse.
+    u32 plugins_preserved = 0;
+    /// The generation that loaded. Zero until one has.
+    u32 generation = 0;
     /// Generations tried before one loaded. Non-zero means the newest failed verification and an
     /// earlier one was used, which is a fallback the player should be told about.
     u32 generations_skipped = 0;
 
     [[nodiscard]] bool failed() const noexcept { return failure != LoadFailure::None; }
-};
-
-/// A plugin whose types the save contains, and the version it was written against.
-struct PluginRequirement {
-    static constexpr usize kNameLength = 47;
-    /// NUL-terminated, so the diagnostic can name it without allocating.
-    char name[kNameLength + 1] = {};
-    u32 version = 0;
 };
 
 /// One chunk, as the manifest records it.
@@ -162,7 +169,7 @@ struct Manifest {
     explicit Manifest(Allocator& allocator = current_allocator()) noexcept
         : chunks(allocator), plugins(allocator) {}
 
-    u16 format_version = kSaveFormatVersion;
+    u16 format_version = kBaseFormatVersion;
     u32 generation = 0;
 
     /// The build that wrote it, as a NUL-terminated string. Compared per the project's policy.
@@ -201,7 +208,8 @@ struct Manifest {
     Array<PluginRequirement> plugins;
 
     [[nodiscard]] Status add_chunk(const ChunkRef& chunk) noexcept;
-    [[nodiscard]] Status require_plugin(const char* name, u32 version) noexcept;
+    [[nodiscard]] Status require_plugin(const char* name, u32 version,
+                                        bool optional = false) noexcept;
     [[nodiscard]] const ChunkRef* find_chunk(Scope scope, RegionKey region) const noexcept;
     [[nodiscard]] u64 total_chunk_bytes() const noexcept;
     /// The bytes this scope's chunks occupy. The inspector's "size by scope".
@@ -225,17 +233,32 @@ struct LoadPolicy {
     /// Asked once per plugin the manifest requires. Null means every plugin is considered present.
     PluginPresence plugin_present = nullptr;
     void* plugin_user = nullptr;
+    /// Load a save whose OPTIONAL plugin is absent, carrying that plugin's records through
+    /// untouched — still attributed to it — so that a later save keeps them and re-enabling the
+    /// plugin restores them. Off, an absent plugin is a `MissingPlugin` refusal whether or not it
+    /// is optional; a required plugin is refused either way.
+    bool preserve_absent_optional_plugins = false;
+    /// `scope_bit(...)` of every scope this load decodes. Chunks and journal entries of any other
+    /// scope are skipped without being applied, which is how a load pipeline reads the profile and
+    /// session scopes before the world index. All scopes by default.
+    u32 scopes = (1U << static_cast<u32>(Scope::Count)) - 1U;
 };
 
 // --- Encoding -----------------------------------------------------------------------------------
 
 /// Encode one region's entries as a chunk payload. Empty regions produce a chunk with no entries
 /// rather than nothing, so that "this region has no delta" is a statement the save makes.
-[[nodiscard]] Status encode_region(const Overlay& overlay, RegionKey region,
-                                   Array<u8>& out) noexcept;
+///
+/// `journal_point` is non-zero only for a journal entry: the simulation point the append was taken
+/// at, written into the chunk header so a load replaying the journal reports the tick of the last
+/// change it applied. A checkpoint's chunks never carry it, because an unchanged region must encode
+/// to the same bytes in every generation for the content-addressed store to recognise it.
+[[nodiscard]] Status encode_region(const Overlay& overlay, RegionKey region, Array<u8>& out,
+                                   u64 journal_point = 0) noexcept;
 
 /// Encode one scope's fragments as a chunk payload.
-[[nodiscard]] Status encode_fragments(const Overlay& overlay, Scope scope, Array<u8>& out) noexcept;
+[[nodiscard]] Status encode_fragments(const Overlay& overlay, Scope scope, Array<u8>& out,
+                                      u64 journal_point = 0) noexcept;
 
 /// Decode a chunk of either kind into `out`, layering it over whatever `out` already holds.
 ///

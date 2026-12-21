@@ -276,6 +276,14 @@ void PersistenceOverlay::clear_dirty() noexcept {
     std::ranges::for_each(cells_.span(), [](CellOverlay& entry) { entry.dirty = false; });
 }
 
+void PersistenceOverlay::clear() noexcept {
+    cells_.clear();
+    values_.clear();
+    layer_states_.clear();
+    variables_.clear();
+    content_version_ = 0;
+}
+
 Span<const u8> PersistenceOverlay::override_bytes(const ComponentOverride& change) const noexcept {
     if (static_cast<usize>(change.first) + change.size > values_.size()) {
         return {};

@@ -7312,8 +7312,9 @@ note = "What a save captures follows from the reflected declaration, with no han
 [[coverage]]
 row = "save-and-persistence"
 requirement = "Persistent identity"
-evidence = "exempt:m11e"
-note = "Saved records key on `PersistentId`, `RegionKey` and type/field identifiers, and the static runtime-identity check in tools/save/check_forbidden.py refuses identities built from indices or pointers. `LoadFailure::UnresolvableReference` is produced by nothing, and nothing in src/save/ resolves a reference into an unloaded region (src/save/README.md row 4). Re-enter with a case that saves a reference into an unloaded region and resolves it when the region loads."
+evidence = "test:integration.gameplay_world"
+case = "gameplay_world: a saved quest's reference into an unloaded region resolves on load"
+note = "Closed by close-save-and-persistence-one-zero. A campaign-scope quest record holding a persistent reference is committed, and loaded into a freshly cooked world (unchanged partition settings) through world::SaveLoader with the player twelve cells from the target. The reference read back out of the save resolves NotResident naming the target's region, a destroyed one Destroyed and a cut one Unknown; when the player's source moves there the same streaming path activates the region and the reference resolves to the same object, carrying its cooked data. Saved records key on PersistentId, RegionKey and type/field identifiers, and tools/save/check_forbidden.py refuses identities built from indices or pointers. Mutation proofs: openspec/changes/close-save-and-persistence-one-zero/evidence/falsification.txt (M12, M13)."
 
 [[coverage]]
 row = "save-and-persistence"
@@ -7327,7 +7328,7 @@ row = "save-and-persistence"
 requirement = "Dirty tracking"
 evidence = "test:unit.save"
 case = "a save inspects dirty records rather than the world"
-note = "A save visits only dirty records. `a change survives its region unloading` covers dirty state surviving streaming, and integration.save_archive's `the size of the world does not set the cost of an autosave` asserts a write count proportional to the change. SaveService does not clear the flags it captured, which the README records; the requirement does not ask for clearing."
+note = "A save visits only dirty records. `a change survives its region unloading` covers dirty state surviving streaming, and integration.save_archive's `the size of the world does not set the cost of an autosave` asserts a write count proportional to the change. Since close-save-and-persistence-one-zero, SaveService::clear_committed() clears exactly what a committed save captured, by version."
 
 [[coverage]]
 row = "save-and-persistence"
@@ -7344,8 +7345,9 @@ note = "The journal and compaction are proven in integration.save_archive: 'the 
 [[coverage]]
 row = "save-and-persistence"
 requirement = "Consistent snapshots and background writing"
-evidence = "exempt:m11e"
-note = "Behaviour is tested: integration.save_service's `a save is captured on the calling thread and written on another` and `the simulation is not paused: the overlay is writable while a save is in flight`. The mechanism the requirement names is not built: capture copies the overlay rather than versioning or copy-on-writing persistent chunks, and no case bounds main-thread capture cost against a budget (src/save/README.md row 9). Re-enter with chunk versioning in service.cpp and a budgeted capture-cost case."
+evidence = "test:integration.save_service"
+case = "a capture copies only the regions whose version moved since the last save"
+note = "Closed by close-save-and-persistence-one-zero. Every region and fragment carries a Version stamped by each change to its persistent state; SaveService keeps one snapshot and refreshes it with Overlay::refresh_snapshot(). Over 4096 regions, the capture after sixteen changes copies sixteen regions (128 entries) and reuses 4080 unread, within a CaptureBudget the whole-overlay copy breaks, and the committed save still holds the whole state. 'a change made while a save is written stays dirty after that save commits' clears only what the snapshot captured at its version. The behaviour cases stand: 'a save is captured on the calling thread and written on another' and 'the simulation is not paused: the overlay is writable while a save is in flight'. Mutation proofs: evidence/falsification.txt (M1, M2)."
 
 [[coverage]]
 row = "save-and-persistence"
@@ -7364,8 +7366,9 @@ note = "A real SIGKILL at each of the five commit phases leaves a whole loadable
 [[coverage]]
 row = "save-and-persistence"
 requirement = "The load pipeline"
-evidence = "exempt:m11e"
-note = "The pieces exist: manifest and compatibility checks in unit.save, `world::from_save_overlay` in cy::world-persistence, and overlay application during activation (`the overlay is applied during activation, so a destroyed building never exists`). The ordered pipeline is assembled by samples/06-open-world, not an engine API (src/save/README.md row 12). Re-enter with an engine load driver and a case that loads a save into a large world, streams initial cells with deltas applied, and never instantiates the whole world."
+evidence = "test:integration.world_save_load"
+case = "a save loads into a large world by streaming, with deltas applied on activation"
+note = "Closed by close-save-and-persistence-one-zero. world::SaveLoader (cy::world-persistence) runs the stages in the specification's order and records them: manifest and compatibility before any chunk, the non-world scopes (LoadPolicy::scopes) before construct_session, the world index into the world overlay as deltas, the game's streaming sources, WorldStreaming until the initial cells settle, then restore_participants. Over a 64x64-cell world of 16 384 objects, at most nine cells activate, the destroyed row next to the player is never published and the damaged one comes in damaged, and the cell sixty cells away is not activated until the source moves there, when streaming applies its deltas on activation. 'a load that fails names its stage and applies nothing to the world' covers the refusal. Mutation proofs: evidence/falsification.txt (M8 to M11)."
 
 [[coverage]]
 row = "save-and-persistence"
@@ -7377,8 +7380,9 @@ note = "Older-schema records migrate through the registered chain on load. Struc
 [[coverage]]
 row = "save-and-persistence"
 requirement = "Plugin-owned state"
-evidence = "exempt:m11e"
-note = "A missing plugin is a named structured failure (`a missing plugin is named, and is not reported as corruption`), and an unknown record type is preserved opaquely (`a record of a type this build does not know is carried through, not stripped`). Ownership is a per-save plugin inventory, not per record, pending the project-and-plugins module registry (src/save/README.md row 14). Re-enter with per-record module attribution and a disable/re-enable round trip of one plugin's state."
+evidence = "test:integration.save_archive"
+case = "an optional plugin's state survives the plugin being disabled and re-enabled"
+note = "Closed by close-save-and-persistence-one-zero. Overlay::declare_owner() attributes a type to a PluginRequirement (name, version, optional); container format 2 writes a record-owner record before each attributed record, and the manifest's plugin inventory is derived from them. The case commits with the weather plugin, is refused by name and version without it, loads under preserve_absent_optional_plugins with its records carried through and attributed, commits again from that build, and restores the plugin's state and attribution once re-enabled. unit.save adds 'a record of a plugin's type names its plugin, and a save with none keeps format 1' and 'a required plugin is refused even when the policy preserves optional ones'; 'a missing plugin is named, and is not reported as corruption' stands. Mutation proofs: evidence/falsification.txt (M5 to M7)."
 
 [[coverage]]
 row = "save-and-persistence"
@@ -7408,8 +7412,9 @@ note = "The criterion runs unit.save's `a save is inspected*` and `a semantic di
 [[coverage]]
 row = "save-and-persistence"
 requirement = "Save performance and testing"
-evidence = "exempt:m11e"
-note = "Most of it exists: m11a:save-benchmark (proven) runs the 1 048 576-object autosave benchmark against its baseline with cost scaling by changes. Transactional (`a failure at any write step leaves the previous save loadable`), fuzz (determinism.save_fuzz) and migration cases are in. Save-as-fixture tests, which load a save and run for a period checking migrations and performance, do not exist (src/save/README.md row 19). Re-enter with such a test over a committed fixture save."
+evidence = "test:integration.save_fixture"
+case = "a committed save from an older build loads, migrates, and plays for 600 ticks"
+note = "Closed by close-save-and-persistence-one-zero. src/save/tests/data/play-campaign/ is a frozen save written by an 11.4.0 build with Health at schema 1 (a base and a journal entry); it is never regenerated to pass. The case loads it through the migration chain (every record migrated, no failure), plays 600 ticks, appends a journal every ten ticks (each writing exactly the dirty regions and no more bytes than their chunks), compacts every two hundred and reloads the whole save against the played state. The rest of the requirement stands: m11a:save-benchmark (1 048 576 objects, cost scaling with changes), 'a failure at any write step leaves the previous save loadable', determinism.save_fuzz and the migration cases. Telemetry is a SHOULD. Mutation proofs: evidence/falsification.txt (M14, M15)."
 
 [[coverage]]
 row = "save-and-persistence"

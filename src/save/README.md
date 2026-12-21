@@ -12,7 +12,8 @@ main thread and writes in the background.
 **What does not belong here**: a second serialisation path, any knowledge of the ECS or of a node,
 and the partitioner. See `CMakeLists.txt` for each exclusion and its reason.
 
-**Governed by**: `save-and-persistence`. Reached Working at M6.
+**Governed by**: `save-and-persistence`. Reached Working at M6; every requirement answered or
+deferred to M14 at M11.e.
 
 ## The three sentences the module is built around
 
@@ -48,7 +49,7 @@ real `SIGKILL` against a real directory.
 | `container.h` | The manifest, the chunk encoding, migration on the way in, and the structured load failures. |
 | `storage.h` | The backend interface, and the one promise every backend makes: `write` is atomic per key. |
 | `archive.h` | Generations, the five-phase commit, the journal, compaction and retention. |
-| `service.h` | The bounded capture on the calling thread, and the write on the async thread. |
+| `service.h` | The versioned capture on the calling thread, its budget, the write on the async thread, and clearing exactly what committed. |
 | `checkpoint.h` | In-memory checkpoints, the memory budget, and the epoch a restore advances. |
 | `inspect.h` | The save inspector and the semantic diff: what is in a save, why each field is there, why it would not be restored, and what changed between two — read through the loader, never beside it. |
 | `conflict.h` | Which of a local and a remote copy of one save to keep, decided on logical metadata — and a type with no timestamp in it, so it cannot be decided on anything else. |
@@ -83,22 +84,35 @@ estimated: a budget compared against a guess is not a budget.
 
 ## What is not finished, and is written down rather than implied
 
-* **The capture copies the overlay, not the world.** The specification asks for the bounded
-  main-thread cost to come from versioning or copy-on-write of the chunks that hold persistent
-  state. Copying the delta is bounded by what changed rather than by world size, which is the
-  property the exit criterion needs; copy-on-write is a change to `service.cpp` alone.
-* **Dirty flags are not cleared by the service.** Clearing exactly the records that were captured
-  needs that same per-chunk versioning. Until then `take_outcome()` reports what committed and the
-  caller decides, because clearing everything on completion would silently drop changes made during
-  the write.
+* **The capture copies what changed, by version (M11.e).** Every region and fragment carries a
+  `Version` stamped by each change to its persistent state. `SaveService` keeps one snapshot for its
+  life and refreshes it with `Overlay::refresh_snapshot()`, which copies a region only when its
+  version moved and keeps the rest without reading them. `last_capture()` reports regions copied
+  and reused against the `CaptureBudget` the game set. The chunk is the region, the unit a save
+  encodes; copy-on-write of the ECS chunks themselves is not needed for the capture to be bounded by
+  what changed, because the overlay already is the delta.
+* **Dirty flags are cleared by version.** `SaveService::clear_committed()` clears a region or
+  fragment only when its version still equals the one the committed snapshot holds, so a change
+  made while the save was written keeps its flag and goes into the next save.
 * **An `Overlay` entry costs about 3 KB resident.** Measured by `benchmarks/save/` at M11.e: a
   fixture with every one of 1 048 576 objects holding one two-field record reached 3.2 GB for the
   pair of worlds, so the benchmark carries saved state for one object in sixteen instead. Each entry
   owns its own component array and each component its own value record, and each of those is a
   separate allocation; a store for a world where most objects have changed needs pooled storage.
-* **Plugin ownership is declared per save, not per record.** The manifest carries the plugin
-  inventory and a load names the missing one; attributing an individual record to its owning module
-  needs the module registry that arrives with `project-and-plugins`.
+* **Plugin ownership is per record (M11.e).** `Overlay::declare_owner()` attributes a type to a
+  `PluginRequirement` (name, version, optional). Container format 2 writes a record-owner record
+  before every attributed record, and a chunk is written at the lowest format that reads it, so a
+  save with no plugin keeps its format-1 bytes. The manifest's plugin inventory is derived from the
+  attributions. `LoadPolicy::preserve_absent_optional_plugins` loads a save whose optional plugin is
+  absent; its records are carried through, still attributed, so a save written by that build keeps
+  them and re-enabling the plugin restores them. The world-side translation still leaves an unknown
+  type out of the world overlay, which is why `world::SaveLoader` keeps the loaded save overlay as
+  the base the next save records into.
+* **The journal carries fragments and its tick (M11.e).** An append writes each dirty region and
+  each scope holding a dirty fragment, and every journal entry records the simulation point it was
+  taken at, so a load (and a compaction) reports the tick of the last change it replayed. Both were
+  defects: fragment changes between checkpoints were dropped, and a journalled save loaded at its
+  checkpoint's tick.
 * **Checkpoints are memory-only.** `CheckpointStore` retains and restores; writing a checkpoint
   through to the archive as well is `SaveService`'s existing path and the two are not yet joined, so
   "retained in memory **as well as** on storage" is half-built. A restore therefore cannot fall back
@@ -126,27 +140,33 @@ requirement by requirement against this tree finds six more that no amount of fi
 would have covered** — which is the finding rather than the excuse, and it is why the row is
 recorded at Working for the second consecutive milestone.
 
+**At M11.e (change `close-save-and-persistence-one-zero`)** every row below is satisfied except 8
+and 16, whose unmet halves (the editor's journal written through this one, and a database-backed
+server backend) are deferred to M14 in `docs/roadmap/deferrals.toml`. A row carrying a deferral
+cannot be Complete, so the capability stays at Working with that deferral, which is what 1.0
+accepts. Row 17's storage half of checkpoints is a MAY and stays memory-only.
+
 | # | Requirement | State | Evidence |
 |---|---|---|---|
 | 1 | A save is the overlay, not a second model | **satisfied at M11.e** | `Overlay` is the one structure, and `cy::world-persistence` (`src/world/persistence/`) is the one translation from `world::PersistenceOverlay` into it — above this module, linking `cy::save`, and descriptor-driven from the ECS component registry. `samples/06-open-world` calls it and keeps no copy; `unit.world_persistence` round-trips a world overlay through a committed generation and compares |
 | 2 | Persistence scopes | satisfied | `identity.h`; `tests/test_overlay.cpp` |
 | 3 | Persistence traits | satisfied | `traits.h`; `tests/test_traits.cpp`, seven cases including the table that "cannot drift apart" |
-| 4 | Persistent identity | **partial** | identities are stable and never derived; `LoadFailure::UnresolvableReference` is declared, **produced by nothing**, and the scenario "references into unloaded regions" has no test — nothing in this module resolves a reference |
+| 4 | Persistent identity | **satisfied at M11.e** | identities are stable and never derived; `integration.gameplay_world`'s "a saved quest's reference into an unloaded region resolves on load" saves a campaign-scope quest holding a reference, loads it through `world::SaveLoader` with the region unloaded (not resident, naming the region), and resolves it to the same object when the region streams in |
 | 5 | Entity deltas and tombstones | satisfied | `tests/test_overlay.cpp`, five cases |
-| 6 | Dirty tracking | **partial** | the model tracks and survives unloading; `SaveService` does not clear the flags it captured — see above |
+| 6 | Dirty tracking | **satisfied at M11.e** | the model tracks and survives unloading; `SaveService::clear_committed()` clears exactly what a committed save captured, by version |
 | 7 | Saving an unloaded world | satisfied | "residency does not change what a save contains, byte for byte" |
 | 8 | The save journal | satisfied | `tests/test_archive.cpp`, append, replay and compaction |
-| 9 | Consistent snapshots and background writing | **partial** | the behaviour holds and is tested; the MECHANISM the specification names — versioning or copy-on-write of the chunks — is not what `service.cpp` does |
+| 9 | Consistent snapshots and background writing | **satisfied at M11.e** | region versions and `refresh_snapshot()`: a capture copies only moved regions within a `CaptureBudget` (`integration.save_service`) |
 | 10 | Save container and manifest | satisfied | `tests/test_container.cpp` |
 | 11 | Atomic writes and generations | satisfied | `tests/test_kill_nine.cpp`, a real `SIGKILL` at each of the five phases |
-| 12 | The load pipeline | **partial** | every ingredient exists, and the save-to-world step is `world::from_save_overlay` in `cy::world-persistence` since M11.e; the ORDERED pipeline the requirement lists is still assembled by the caller — `samples/06-open-world/` — and "apply persistent deltas as cells activate" is `world::CellActivation` over the world overlay that translation fills |
+| 12 | The load pipeline | **satisfied at M11.e** | `world::SaveLoader` in `cy::world-persistence` runs the ordered stages; `integration.world_save_load` loads a 4096-cell world, streams the initial cells with deltas applied during activation, and leaves the far cells to streaming |
 | 13 | Compatibility and migration | satisfied | `tests/test_container.cpp`, migration chains and five structured refusals |
-| 14 | Plugin-owned state | **partial** | per-save inventory, not per-record ownership — see above |
+| 14 | Plugin-owned state | **satisfied at M11.e** | per-record attribution (format 2) and an optional plugin's state surviving disable and re-enable (`integration.save_archive`) |
 | 15 | Integrity and confidentiality | **satisfied at M11.e** | integrity was complete; confidentiality is `confidentiality.h` over Mbed TLS (change `adopt-mbedtls-crypto`). `tests/test_confidentiality.cpp`: a sealed scope round-trips and leaves no plaintext in the store, a tampered sealed chunk is a `CorruptChunk` named by hash, another key is `KeyRejected` and restores nothing, an unchanged sealed region is not rewritten, journal entries are sealed, and compression precedes sealing |
 | 16 | Storage backends and the cloud boundary | **satisfied at M10** | backends were already here; `conflict.h` and its eight cases are task 6.2's half that landed |
 | 17 | Checkpoints and restore | **partial** | memory-only; "in memory **as well as** on storage" is half-built |
 | 18 | Save diagnostics and inspection | **satisfied at M11.e** | `inspect.h`: `inspect_save`, `explain_fields`, `diff_saves`, and `cy_save_inspect` / `just diagnose-save` over them; `tests/test_inspect.cpp`, seven cases over the three-generation fixture campaign `tests/inspect_fixture.h` writes, and two in `tests/test_archive.cpp` over its committed copy (`tests/data/inspect-campaign/`) |
-| 19 | Save performance and testing | **partial** | transactional, fuzz and migration testing are all here; the **large-world save benchmark** is `benchmarks/save/` since M11.e — one autosave over 1 048 576 persistent objects and over 65 536, the same 20 480 dirty records in each, thresholds in `benchmarks/baseline.json` and `m11a:save-benchmark` requiring the two within 1.5x — and there are still no save-as-fixture tests |
+| 19 | Save performance and testing | **satisfied at M11.e** | transactional, fuzz, migration, the large-world benchmark (`benchmarks/save/`), and save-as-fixture: `integration.save_fixture` loads the frozen `tests/data/play-campaign/` (an 11.4.0 build, schema 1), migrates it and plays 600 ticks with autosaves, compactions and reloads |
 | 20 | Forbidden save patterns | **checked at M11.e** | `tools/save/check_forbidden.py`: a static check over save code for seven of the ten, a `forbidden save pattern <id>:` case in `tests/test_forbidden.cpp` for nine; `tools/save/check_forbidden_test.py` plants each static pattern in a copy of the tree and requires it reported |
 
 **Nine of the twenty are satisfied. Three are outright unmet — 15, 18 and 20 — and eight more are

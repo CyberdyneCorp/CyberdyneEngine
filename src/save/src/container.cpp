@@ -19,6 +19,8 @@ constexpr reflect::FieldId kFormatVersion{1};
 constexpr reflect::FieldId kRegion{2};
 constexpr reflect::FieldId kScope{3};
 constexpr reflect::FieldId kEntryCount{4};
+/// Journal entries only, and optional: the simulation point the append was taken at.
+constexpr reflect::FieldId kJournalPoint{5};
 }  // namespace chunk_field
 
 namespace entry_field {
@@ -58,9 +60,12 @@ constexpr reflect::FieldId kSize{4};
 constexpr reflect::FieldId kEntryCount{5};
 }  // namespace chunk_ref_field
 
+/// Shared by the manifest's plugin requirement and, from format 2, a chunk's record-owner record.
 namespace plugin_field {
 constexpr reflect::FieldId kName{1};
 constexpr reflect::FieldId kVersion{2};
+/// Written only when set, so a required plugin encodes as it did before the flag existed.
+constexpr reflect::FieldId kOptional{3};
 }  // namespace plugin_field
 
 // --- Scalars in and out of a record --------------------------------------------------------------
@@ -207,7 +212,7 @@ Status note_failure(Status status, LoadReport& report, const char* detail) noexc
 /// no schema version a migration chain would advance.
 bool is_reserved(reflect::TypeId type) noexcept {
     return type == kChunkHeaderType || type == kEntryHeaderType || type == kManifestHeaderType ||
-           type == kChunkRefType || type == kPluginRefType;
+           type == kChunkRefType || type == kPluginRefType || type == kRecordOwnerType;
 }
 
 }  // namespace
@@ -267,15 +272,20 @@ Status Manifest::add_chunk(const ChunkRef& chunk) noexcept {
     return ok();
 }
 
-Status Manifest::require_plugin(const char* name, u32 version) noexcept {
-    if (name == nullptr || name[0] == '\0') {
-        return fail(ErrorCode::InvalidArgument, "a plugin requirement needs a name");
-    }
+Status Manifest::require_plugin(const char* name, u32 version, bool optional) noexcept {
     PluginRequirement plugin;
-    plugin.version = version;
-    const usize length = std::strlen(name);
-    copy_text(plugin.name, PluginRequirement::kNameLength,
-              Span<const u8>(reinterpret_cast<const u8*>(name), length));
+    if (Status made = make_plugin_requirement(name, version, optional, plugin); !made) {
+        return made;
+    }
+    for (PluginRequirement& existing : plugins) {
+        if (std::strcmp(existing.name, plugin.name) == 0) {
+            // One requirement per plugin: the newest version any record was written against, and
+            // optional only while every declaration of it says so.
+            existing.version = existing.version > version ? existing.version : version;
+            existing.optional = existing.optional && optional;
+            return ok();
+        }
+    }
     return plugins.push_back(plugin);
 }
 
@@ -311,11 +321,23 @@ u64 Manifest::chunk_bytes_in(Scope scope) const noexcept {
 
 namespace {
 
+struct ChunkHeader {
+    RegionKey region;
+    Scope scope = Scope::World;
+    u32 entry_count = 0;
+    u16 format_version = kBaseFormatVersion;
+    u64 journal_point = 0;
+};
+
 Status write_chunk_header(serialize::TaggedWriter& writer, serialize::ValueRecord& scratch,
-                          RegionKey region, Scope scope, u32 entry_count) noexcept {
+                          const ChunkHeader& header) noexcept {
+    const RegionKey region = header.region;
+    const Scope scope = header.scope;
+    const u32 entry_count = header.entry_count;
+    const u16 format_version = header.format_version;
     scratch.clear();
     scratch.set_type(kChunkHeaderType);
-    if (Status set = set_u16(scratch, chunk_field::kFormatVersion, kSaveFormatVersion); !set) {
+    if (Status set = set_u16(scratch, chunk_field::kFormatVersion, format_version); !set) {
         return set;
     }
     if (Status set = set_u64(scratch, chunk_field::kRegion, region.value()); !set) {
@@ -326,6 +348,11 @@ Status write_chunk_header(serialize::TaggedWriter& writer, serialize::ValueRecor
     }
     if (Status set = set_u32(scratch, chunk_field::kEntryCount, entry_count); !set) {
         return set;
+    }
+    if (header.journal_point != 0) {
+        if (Status set = set_u64(scratch, chunk_field::kJournalPoint, header.journal_point); !set) {
+            return set;
+        }
     }
     return writer.write_record(scratch);
 }
@@ -360,9 +387,78 @@ Status write_entry_header(serialize::TaggedWriter& writer, serialize::ValueRecor
     return writer.write_record(scratch);
 }
 
+Status set_plugin_fields(serialize::ValueRecord& record, const PluginRequirement& plugin) noexcept {
+    if (Status set = record.set(plugin_field::kName, serialize::WireType::Bytes, plugin.name,
+                                static_cast<u32>(std::strlen(plugin.name)));
+        !set) {
+        return set;
+    }
+    if (Status set = set_u32(record, plugin_field::kVersion, plugin.version); !set) {
+        return set;
+    }
+    return plugin.optional ? set_u8(record, plugin_field::kOptional, 1) : ok();
+}
+
+Status read_plugin_fields(const serialize::ValueRecord& record, PluginRequirement& out) noexcept {
+    const Expected<u32, Error> version = get_u32(record, plugin_field::kVersion);
+    if (!version) {
+        return fail(ErrorCode::InvalidArgument, "a plugin requirement is missing its version");
+    }
+    out = PluginRequirement{};
+    out.version = *version;
+    copy_text(out.name, PluginRequirement::kNameLength, record.bytes(plugin_field::kName));
+    if (out.name[0] == '\0') {
+        return fail(ErrorCode::InvalidArgument, "a plugin requirement is missing its name");
+    }
+    const Expected<u8, Error> optional = get_u8(record, plugin_field::kOptional);
+    out.optional = optional && *optional != 0;
+    return ok();
+}
+
+/// A payload record, preceded by the record naming its owning plugin when one owns its type.
+Status write_owned_record(serialize::TaggedWriter& writer, serialize::ValueRecord& scratch,
+                          const Overlay& overlay, const serialize::ValueRecord& record) noexcept {
+    if (const PluginRequirement* owner = overlay.owner_of(record.type()); owner != nullptr) {
+        scratch.clear();
+        scratch.set_type(kRecordOwnerType);
+        if (Status set = set_plugin_fields(scratch, *owner); !set) {
+            return set;
+        }
+        if (Status written = writer.write_record(scratch); !written) {
+            return written;
+        }
+    }
+    return writer.write_record(record);
+}
+
+/// The format a chunk is written at: the base one unless one of its records is attributed.
+u16 region_format(const Overlay& overlay, const Region* region) noexcept {
+    if (region == nullptr || overlay.owners().empty()) {
+        return kBaseFormatVersion;
+    }
+    for (const Entry& entry : region->entries) {
+        for (const ComponentDelta& component : entry.components) {
+            if (overlay.owner_of(component.type) != nullptr) {
+                return kSaveFormatVersion;
+            }
+        }
+    }
+    return kBaseFormatVersion;
+}
+
+u16 fragments_format(const Overlay& overlay, Scope scope) noexcept {
+    for (const Fragment& fragment : overlay.fragments()) {
+        if (fragment.scope == scope && overlay.owner_of(fragment.type) != nullptr) {
+            return kSaveFormatVersion;
+        }
+    }
+    return kBaseFormatVersion;
+}
+
 }  // namespace
 
-Status encode_region(const Overlay& overlay, RegionKey region, Array<u8>& out) noexcept {
+Status encode_region(const Overlay& overlay, RegionKey region, Array<u8>& out,
+                     u64 journal_point) noexcept {
     out.clear();
     const Region* found = overlay.find_region(region);
     const u32 entry_count = found == nullptr ? 0U : static_cast<u32>(found->entries.size());
@@ -372,8 +468,9 @@ Status encode_region(const Overlay& overlay, RegionKey region, Array<u8>& out) n
         return began;
     }
     serialize::ValueRecord scratch(overlay.allocator());
-    if (Status header = write_chunk_header(writer, scratch, region, Scope::World, entry_count);
-        !header) {
+    const ChunkHeader chunk{region, Scope::World, entry_count, region_format(overlay, found),
+                            journal_point};
+    if (Status header = write_chunk_header(writer, scratch, chunk); !header) {
         return header;
     }
     if (found != nullptr) {
@@ -382,7 +479,8 @@ Status encode_region(const Overlay& overlay, RegionKey region, Array<u8>& out) n
                 return written;
             }
             for (const ComponentDelta& component : entry.components) {
-                if (Status written = writer.write_record(component.record); !written) {
+                if (Status written = write_owned_record(writer, scratch, overlay, component.record);
+                    !written) {
                     return written;
                 }
             }
@@ -391,7 +489,8 @@ Status encode_region(const Overlay& overlay, RegionKey region, Array<u8>& out) n
     return end_one_chunk(writer);
 }
 
-Status encode_fragments(const Overlay& overlay, Scope scope, Array<u8>& out) noexcept {
+Status encode_fragments(const Overlay& overlay, Scope scope, Array<u8>& out,
+                        u64 journal_point) noexcept {
     out.clear();
     u32 count = 0;
     for (const Fragment& fragment : overlay.fragments()) {
@@ -403,14 +502,17 @@ Status encode_fragments(const Overlay& overlay, Scope scope, Array<u8>& out) noe
         return began;
     }
     serialize::ValueRecord scratch(overlay.allocator());
-    if (Status header = write_chunk_header(writer, scratch, kGlobalRegion, scope, count); !header) {
+    const ChunkHeader chunk{kGlobalRegion, scope, count, fragments_format(overlay, scope),
+                            journal_point};
+    if (Status header = write_chunk_header(writer, scratch, chunk); !header) {
         return header;
     }
     for (const Fragment& fragment : overlay.fragments()) {
         if (fragment.scope != scope) {
             continue;
         }
-        if (Status written = writer.write_record(fragment.record); !written) {
+        if (Status written = write_owned_record(writer, scratch, overlay, fragment.record);
+            !written) {
             return written;
         }
     }
@@ -430,9 +532,14 @@ struct ChunkCursor {
     PersistentId entry;
     bool have_entry = false;
     bool fragments = false;
+    /// False when the chunk's scope is outside `LoadPolicy::scopes`: its records are read past.
+    bool selected = true;
+    /// The plugin a record-owner record named, waiting for the payload record it precedes.
+    PluginRequirement owner;
+    bool have_owner = false;
 };
 
-Status apply_chunk_header(const serialize::ValueRecord& record, ChunkCursor& cursor,
+Status apply_chunk_header(const serialize::ValueRecord& record, ChunkCursor& cursor, Overlay& out,
                           LoadReport& report) noexcept {
     const Expected<u16, Error> version = get_u16(record, chunk_field::kFormatVersion);
     if (!version) {
@@ -458,6 +565,27 @@ Status apply_chunk_header(const serialize::ValueRecord& record, ChunkCursor& cur
     }
     cursor.region = RegionKey(*region);
     cursor.scope = static_cast<Scope>(*scope);
+    // A journal entry says when it was taken; replaying it moves the save's moment forward to it.
+    if (const Expected<u64, Error> point = get_u64(record, chunk_field::kJournalPoint);
+        point && *point > out.simulation_point()) {
+        out.set_simulation_point(*point);
+    }
+    return ok();
+}
+
+Status apply_record_owner(const serialize::ValueRecord& record, ChunkCursor& cursor,
+                          LoadReport& report) noexcept {
+    if (cursor.have_owner) {
+        report.failure = LoadFailure::CorruptChunk;
+        report.detail = "two record owners name one record";
+        return fail(ErrorCode::InvalidArgument, report.detail);
+    }
+    if (Status read = read_plugin_fields(record, cursor.owner); !read) {
+        report.failure = LoadFailure::CorruptChunk;
+        report.detail = "a record owner is malformed";
+        return read;
+    }
+    cursor.have_owner = true;
     return ok();
 }
 
@@ -497,8 +625,8 @@ Status apply_entry_header(const serialize::ValueRecord& record, ChunkCursor& cur
 }
 
 /// Carry one payload record up to its type's current schema version, then hand it to the overlay.
-Status apply_payload(serialize::ValueRecord& record, const LoadPolicy& policy,
-                     const ChunkCursor& cursor, Overlay& out, LoadReport& report) noexcept {
+Status apply_payload(serialize::ValueRecord& record, const LoadPolicy& policy, ChunkCursor& cursor,
+                     Overlay& out, LoadReport& report) noexcept {
     const bool declared = policy.schemas != nullptr && policy.schemas->declares(record.type());
     if (!declared) {
         ++report.records_unknown;
@@ -516,13 +644,20 @@ Status apply_payload(serialize::ValueRecord& record, const LoadPolicy& policy,
         report.records_migrated += record.schema_version() != written_at ? 1U : 0U;
     }
 
-    if (cursor.fragments) {
-        return out.record_fragment(cursor.scope, record.type(), record.schema_version(), record);
-    }
-    if (!cursor.have_entry) {
+    if (!cursor.fragments && !cursor.have_entry) {
         report.failure = LoadFailure::CorruptChunk;
         report.detail = "a component record appears before any entry header";
         return fail(ErrorCode::InvalidArgument, report.detail);
+    }
+    if (cursor.have_owner) {
+        cursor.have_owner = false;
+        ++report.records_attributed;
+        if (Status attributed = out.declare_owner(record.type(), cursor.owner); !attributed) {
+            return attributed;
+        }
+    }
+    if (cursor.fragments) {
+        return out.record_fragment(cursor.scope, record.type(), record.schema_version(), record);
     }
     return out.record_component(cursor.region, cursor.entry, record.type(), record.schema_version(),
                                 record);
@@ -535,13 +670,21 @@ Status apply_record(serialize::ValueRecord& record, const LoadPolicy& policy, Ch
                     Overlay& out, LoadReport& report, bool& header_read) noexcept {
     if (record.type() == kChunkHeaderType) {
         header_read = true;
-        return note_failure(apply_chunk_header(record, cursor, report), report,
-                            "a chunk header is malformed");
+        Status header = note_failure(apply_chunk_header(record, cursor, out, report), report,
+                                     "a chunk header is malformed");
+        cursor.selected = (policy.scopes & (1U << static_cast<u32>(cursor.scope))) != 0;
+        return header;
     }
     if (!header_read) {
         report.failure = LoadFailure::CorruptChunk;
         report.detail = "a chunk does not open with its header";
         return fail(ErrorCode::InvalidArgument, report.detail);
+    }
+    if (!cursor.selected) {
+        return ok();
+    }
+    if (record.type() == kRecordOwnerType) {
+        return apply_record_owner(record, cursor, report);
     }
     if (record.type() == kEntryHeaderType) {
         return note_failure(apply_entry_header(record, cursor, out, report), report,
@@ -600,6 +743,11 @@ Status decode_chunk(Span<const u8> payload, const LoadPolicy& policy, Overlay& o
     if (!header_read) {
         report.failure = LoadFailure::CorruptChunk;
         report.detail = "a chunk is empty";
+        return fail(ErrorCode::InvalidArgument, report.detail);
+    }
+    if (cursor.have_owner) {
+        report.failure = LoadFailure::CorruptChunk;
+        report.detail = "a chunk ends with a record owner and no record";
         return fail(ErrorCode::InvalidArgument, report.detail);
     }
     ++report.chunks_read;
@@ -668,12 +816,7 @@ Status encode_manifest(const Manifest& manifest, Array<u8>& out) noexcept {
     for (const PluginRequirement& plugin : manifest.plugins) {
         record.clear();
         record.set_type(kPluginRefType);
-        if (Status set = record.set(plugin_field::kName, serialize::WireType::Bytes, plugin.name,
-                                    static_cast<u32>(std::strlen(plugin.name)));
-            !set) {
-            return set;
-        }
-        if (Status set = set_u32(record, plugin_field::kVersion, plugin.version); !set) {
+        if (Status set = set_plugin_fields(record, plugin); !set) {
             return set;
         }
         if (Status written = writer.write_record(record); !written) {
@@ -740,13 +883,10 @@ Status read_chunk_ref(const serialize::ValueRecord& record, Manifest& out) noexc
 }
 
 Status read_plugin_ref(const serialize::ValueRecord& record, Manifest& out) noexcept {
-    const Expected<u32, Error> version = get_u32(record, plugin_field::kVersion);
-    if (!version) {
-        return fail(ErrorCode::InvalidArgument, "a plugin requirement is missing its version");
-    }
     PluginRequirement plugin;
-    plugin.version = *version;
-    copy_text(plugin.name, PluginRequirement::kNameLength, record.bytes(plugin_field::kName));
+    if (Status read = read_plugin_fields(record, plugin); !read) {
+        return read;
+    }
     return out.plugins.push_back(plugin);
 }
 
@@ -856,6 +996,12 @@ Status check_plugins(const Manifest& manifest, const LoadPolicy& policy,
     }
     for (const PluginRequirement& plugin : manifest.plugins) {
         if (policy.plugin_present(policy.plugin_user, plugin)) {
+            continue;
+        }
+        if (plugin.optional && policy.preserve_absent_optional_plugins) {
+            // Its records load as records of types this build does not declare, and are carried
+            // through untouched with their owner beside them.
+            ++report.plugins_preserved;
             continue;
         }
         report.failure = LoadFailure::MissingPlugin;

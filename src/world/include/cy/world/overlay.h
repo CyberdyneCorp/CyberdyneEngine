@@ -190,6 +190,10 @@ public:
     /// refuse rather than drop them — src/world/persistence/.
     [[nodiscard]] usize variable_count() const noexcept { return variables_.size(); }
 
+    /// Forget everything: what a load does before it fills the overlay from a save, so a world that
+    /// played before the load keeps none of that play.
+    void clear() noexcept;
+
 private:
     [[nodiscard]] Expected<CellOverlay*, Error> entry_for(CellId cell) noexcept;
 
