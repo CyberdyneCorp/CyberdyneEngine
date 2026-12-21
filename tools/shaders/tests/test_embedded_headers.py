@@ -98,6 +98,11 @@ class Sandbox:
 
 
 class WorldMslHeaderTest(unittest.TestCase):
+    def test_water_fragment_uses_a_single_metal_pointer_address_space(self) -> None:
+        header = HERE.parents[2] / "samples/10-world/shaders/water_msl.h"
+        fragment = header.read_text(encoding="utf-8").split("kWaterFragmentMsl", 1)[1]
+        self.assertNotRegex(fragment, r"\bthread\s+float4\s+device\s*\*")
+
     def test_large_msl_literal_keeps_standard_include_at_global_scope(self) -> None:
         root = HERE.parents[2]
         generator = root / "samples/10-world/shaders/embed_msl.py"
