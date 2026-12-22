@@ -125,6 +125,10 @@ A single-slot mailbox stays at about one producer interval, and says how many fr
 
 ### What the payload costs
 
+The shared and encoded cases are compared as five short alternating rounds, and each case keeps its
+fastest round. A host that stalls for a second or two then slows some rounds of both, not the whole
+of one, and cannot pass for a slower transport. A transport that is slower is slower in every round.
+
 Measured in two Cargo profiles, because this is the one number that moves between them — the copy
 and the encode are real work, and an unoptimised build is doing them at `opt-level = 0`.
 
