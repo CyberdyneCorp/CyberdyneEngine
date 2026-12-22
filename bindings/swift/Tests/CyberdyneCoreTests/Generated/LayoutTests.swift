@@ -124,8 +124,20 @@ final class GeneratedLayoutTests: XCTestCase {
         XCTAssertEqual(MemoryLayout<CyCollisionEvent>.offset(of: \CyCollisionEvent.reserved), 60, "CyCollisionEvent.reserved offset")
     }
 
+    func testExportDescLayout() {
+        XCTAssertEqual(MemoryLayout<CyExportDesc>.size, 40, "CyExportDesc size")
+        XCTAssertEqual(MemoryLayout<CyExportDesc>.alignment, 8, "CyExportDesc alignment")
+        XCTAssertEqual(MemoryLayout<CyExportDesc>.offset(of: \CyExportDesc.struct_size), 0, "CyExportDesc.struct_size offset")
+        XCTAssertEqual(MemoryLayout<CyExportDesc>.offset(of: \CyExportDesc.type), 4, "CyExportDesc.type offset")
+        XCTAssertEqual(MemoryLayout<CyExportDesc>.offset(of: \CyExportDesc.flags), 8, "CyExportDesc.flags offset")
+        XCTAssertEqual(MemoryLayout<CyExportDesc>.offset(of: \CyExportDesc.reserved), 12, "CyExportDesc.reserved offset")
+        XCTAssertEqual(MemoryLayout<CyExportDesc>.offset(of: \CyExportDesc.range_min), 16, "CyExportDesc.range_min offset")
+        XCTAssertEqual(MemoryLayout<CyExportDesc>.offset(of: \CyExportDesc.range_max), 24, "CyExportDesc.range_max offset")
+        XCTAssertEqual(MemoryLayout<CyExportDesc>.offset(of: \CyExportDesc.name), 32, "CyExportDesc.name offset")
+    }
+
     func testBehaviourVTableLayout() {
-        XCTAssertEqual(MemoryLayout<CyBehaviourVTable>.size, 120, "CyBehaviourVTable size")
+        XCTAssertEqual(MemoryLayout<CyBehaviourVTable>.size, 152, "CyBehaviourVTable size")
         XCTAssertEqual(MemoryLayout<CyBehaviourVTable>.alignment, 8, "CyBehaviourVTable alignment")
         XCTAssertEqual(MemoryLayout<CyBehaviourVTable>.offset(of: \CyBehaviourVTable.struct_size), 0, "CyBehaviourVTable.struct_size offset")
         XCTAssertEqual(MemoryLayout<CyBehaviourVTable>.offset(of: \CyBehaviourVTable.schema_version), 4, "CyBehaviourVTable.schema_version offset")
@@ -143,6 +155,11 @@ final class GeneratedLayoutTests: XCTestCase {
         XCTAssertEqual(MemoryLayout<CyBehaviourVTable>.offset(of: \CyBehaviourVTable.exit_tree), 96, "CyBehaviourVTable.exit_tree offset")
         XCTAssertEqual(MemoryLayout<CyBehaviourVTable>.offset(of: \CyBehaviourVTable.ui_event), 104, "CyBehaviourVTable.ui_event offset")
         XCTAssertEqual(MemoryLayout<CyBehaviourVTable>.offset(of: \CyBehaviourVTable.collision), 112, "CyBehaviourVTable.collision offset")
+        XCTAssertEqual(MemoryLayout<CyBehaviourVTable>.offset(of: \CyBehaviourVTable.export_count), 120, "CyBehaviourVTable.export_count offset")
+        XCTAssertEqual(MemoryLayout<CyBehaviourVTable>.offset(of: \CyBehaviourVTable.reserved_exports), 124, "CyBehaviourVTable.reserved_exports offset")
+        XCTAssertEqual(MemoryLayout<CyBehaviourVTable>.offset(of: \CyBehaviourVTable.exports), 128, "CyBehaviourVTable.exports offset")
+        XCTAssertEqual(MemoryLayout<CyBehaviourVTable>.offset(of: \CyBehaviourVTable.get_export), 136, "CyBehaviourVTable.get_export offset")
+        XCTAssertEqual(MemoryLayout<CyBehaviourVTable>.offset(of: \CyBehaviourVTable.set_export), 144, "CyBehaviourVTable.set_export offset")
     }
 
     func testBorrowLayout() {
@@ -1197,7 +1214,7 @@ final class GeneratedLayoutTests: XCTestCase {
     }
 
     func testInterfaceLayout() {
-        XCTAssertEqual(MemoryLayout<CyInterface>.size, 1936, "CyInterface size")
+        XCTAssertEqual(MemoryLayout<CyInterface>.size, 1952, "CyInterface size")
         XCTAssertEqual(MemoryLayout<CyInterface>.alignment, 8, "CyInterface alignment")
         XCTAssertEqual(MemoryLayout<CyInterface>.offset(of: \CyInterface.header), 0, "CyInterface.header offset")
         XCTAssertEqual(MemoryLayout<CyInterface>.offset(of: \CyInterface.log), 16, "CyInterface.log offset")
@@ -1440,6 +1457,8 @@ final class GeneratedLayoutTests: XCTestCase {
         XCTAssertEqual(MemoryLayout<CyInterface>.offset(of: \CyInterface.net_match_desync), 1912, "CyInterface.net_match_desync offset")
         XCTAssertEqual(MemoryLayout<CyInterface>.offset(of: \CyInterface.net_match_unit_owner), 1920, "CyInterface.net_match_unit_owner offset")
         XCTAssertEqual(MemoryLayout<CyInterface>.offset(of: \CyInterface.net_match_leave), 1928, "CyInterface.net_match_leave offset")
+        XCTAssertEqual(MemoryLayout<CyInterface>.offset(of: \CyInterface.behaviour_export_count), 1936, "CyInterface.behaviour_export_count offset")
+        XCTAssertEqual(MemoryLayout<CyInterface>.offset(of: \CyInterface.behaviour_export), 1944, "CyInterface.behaviour_export offset")
     }
 
     func testModuleInitLayout() {
@@ -1457,7 +1476,7 @@ final class GeneratedLayoutTests: XCTestCase {
     /// The table itself. `Interface` reads entries by name through the imported struct, so if Swift
     /// laid `CyInterface` out differently from the engine, every call would go to the wrong entry.
     func testInterfaceTableSize() {
-        XCTAssertEqual(MemoryLayout<CyInterface>.size, 1936,
+        XCTAssertEqual(MemoryLayout<CyInterface>.size, 1952,
                        "CyInterface size")
         XCTAssertEqual(Int(ABI.interfaceTableSize), MemoryLayout<CyInterface>.size,
                        "the generated table size and the imported one")
@@ -1503,8 +1522,8 @@ final class GeneratedLayoutTests: XCTestCase {
     /// this is the same claim from Swift's side, and it is what makes `ABI.entryNames` — which a
     /// diagnostic uses to say *which* entry a short table stops at — worth trusting.
     func testEntryNameCount() {
-        XCTAssertEqual(ABI.entryNames.count, 240)
+        XCTAssertEqual(ABI.entryNames.count, 242)
         XCTAssertEqual(ABI.entryNames.first, "log")
-        XCTAssertEqual(ABI.entryNames.last, "net_match_leave")
+        XCTAssertEqual(ABI.entryNames.last, "behaviour_export")
     }
 }

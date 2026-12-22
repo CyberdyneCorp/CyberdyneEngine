@@ -73,7 +73,7 @@ final class CollisionTests: XCTestCase {
     private func contact(_ phase: CyCollisionPhase, trigger: Bool = false) -> CyCollisionEvent {
         var event = CyCollisionEvent()
         event.struct_size = UInt32(MemoryLayout<CyCollisionEvent>.size)
-        event.phase = phase.rawValue
+        event.phase = UInt32(phase.rawValue)
         event.entity = 7
         event.other = 9
         event.trigger = trigger ? 1 : 0

@@ -335,8 +335,45 @@ const _: () = assert!(
 );
 
 const _: () = assert!(
-    size_of::<ffi::CyBehaviourVTable>() == 120,
-    "CyBehaviourVTable is not 120 bytes; the ABI description and rustc disagree"
+    size_of::<ffi::CyExportDesc>() == 40,
+    "CyExportDesc is not 40 bytes; the ABI description and rustc disagree"
+);
+const _: () = assert!(
+    align_of::<ffi::CyExportDesc>() == 8,
+    "CyExportDesc is not 8-byte aligned"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyExportDesc, struct_size) == 0,
+    "CyExportDesc::struct_size is not at byte 0"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyExportDesc, r#type) == 4,
+    "CyExportDesc::type is not at byte 4"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyExportDesc, flags) == 8,
+    "CyExportDesc::flags is not at byte 8"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyExportDesc, reserved) == 12,
+    "CyExportDesc::reserved is not at byte 12"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyExportDesc, range_min) == 16,
+    "CyExportDesc::range_min is not at byte 16"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyExportDesc, range_max) == 24,
+    "CyExportDesc::range_max is not at byte 24"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyExportDesc, name) == 32,
+    "CyExportDesc::name is not at byte 32"
+);
+
+const _: () = assert!(
+    size_of::<ffi::CyBehaviourVTable>() == 152,
+    "CyBehaviourVTable is not 152 bytes; the ABI description and rustc disagree"
 );
 const _: () = assert!(
     align_of::<ffi::CyBehaviourVTable>() == 8,
@@ -405,6 +442,26 @@ const _: () = assert!(
 const _: () = assert!(
     offset_of!(ffi::CyBehaviourVTable, collision) == 112,
     "CyBehaviourVTable::collision is not at byte 112"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyBehaviourVTable, export_count) == 120,
+    "CyBehaviourVTable::export_count is not at byte 120"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyBehaviourVTable, reserved_exports) == 124,
+    "CyBehaviourVTable::reserved_exports is not at byte 124"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyBehaviourVTable, exports) == 128,
+    "CyBehaviourVTable::exports is not at byte 128"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyBehaviourVTable, get_export) == 136,
+    "CyBehaviourVTable::get_export is not at byte 136"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyBehaviourVTable, set_export) == 144,
+    "CyBehaviourVTable::set_export is not at byte 144"
 );
 
 const _: () = assert!(
@@ -3718,8 +3775,8 @@ const _: () = assert!(
 );
 
 const _: () = assert!(
-    size_of::<ffi::CyInterface>() == 1936,
-    "CyInterface is not 1936 bytes; the ABI description and rustc disagree"
+    size_of::<ffi::CyInterface>() == 1952,
+    "CyInterface is not 1952 bytes; the ABI description and rustc disagree"
 );
 const _: () = assert!(
     align_of::<ffi::CyInterface>() == 8,
@@ -4689,6 +4746,14 @@ const _: () = assert!(
     offset_of!(ffi::CyInterface, net_match_leave) == 1928,
     "CyInterface::net_match_leave is not at byte 1928"
 );
+const _: () = assert!(
+    offset_of!(ffi::CyInterface, behaviour_export_count) == 1936,
+    "CyInterface::behaviour_export_count is not at byte 1936"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyInterface, behaviour_export) == 1944,
+    "CyInterface::behaviour_export is not at byte 1944"
+);
 
 const _: () = assert!(
     size_of::<ffi::CyModuleInit>() == 40,
@@ -4735,7 +4800,7 @@ fn the_table_has_every_entry_the_description_declares() {
     // it and be invisible to a compiler that only sees Rust.
     assert_eq!(
         (size_of::<ffi::CyInterface>() - size_of::<ffi::CyInterfaceHeader>()) / size_of::<usize>(),
-        240,
+        242,
         "CyInterface has a different number of function-pointer entries than the ABI description"
     );
 }

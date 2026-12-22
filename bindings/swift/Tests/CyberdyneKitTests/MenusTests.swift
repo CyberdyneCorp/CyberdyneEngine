@@ -53,7 +53,7 @@ final class MenusTests: XCTestCase {
         Seen.video = CyVideoSettings()
         Seen.video.width = 1920
         Seen.video.height = 1080
-        Seen.video.quality = CY_VIDEO_QUALITY_HIGH.rawValue
+        Seen.video.quality = UInt32(CY_VIDEO_QUALITY_HIGH.rawValue)
         Seen.files = [:]
         Seen.tooltip = ""
         FakeEngine.install { table in
@@ -65,9 +65,9 @@ final class MenusTests: XCTestCase {
                 guard let out,
                     out.pointee.struct_size == UInt32(MemoryLayout<CyInputRebind>.size)
                 else { return FakeEngine.fail(CY_RESULT_INVALID_ARGUMENT, "a struct size") }
-                out.pointee.status = CY_INPUT_REBIND_APPLIED.rawValue
+                out.pointee.status = UInt32(CY_INPUT_REBIND_APPLIED.rawValue)
                 out.pointee.action = 4
-                out.pointee.scheme = CY_INPUT_SCHEME_GAMEPAD.rawValue
+                out.pointee.scheme = UInt32(CY_INPUT_SCHEME_GAMEPAD.rawValue)
                 writeFixedString("gamepad/north", into: &out.pointee.control)
                 writeFixedString("Game.Interact", into: &out.pointee.conflict)
                 return CY_RESULT_OK
@@ -157,8 +157,8 @@ final class MenusTests: XCTestCase {
         try InputAction(raw: 4).rebind(scheme: .gamepad, slot: 0, conflict: .reject, user: 1)
         XCTAssertEqual(Seen.rebound.0, 1)
         XCTAssertEqual(Seen.rebound.1, 4)
-        XCTAssertEqual(Seen.rebound.2, CY_INPUT_SCHEME_GAMEPAD.rawValue)
-        XCTAssertEqual(Seen.rebound.4, CY_INPUT_CONFLICT_REJECT.rawValue)
+        XCTAssertEqual(Seen.rebound.2, UInt32(CY_INPUT_SCHEME_GAMEPAD.rawValue))
+        XCTAssertEqual(Seen.rebound.4, UInt32(CY_INPUT_CONFLICT_REJECT.rawValue))
         let state = try Rebinding.poll()
         XCTAssertEqual(state.status, .applied)
         XCTAssertEqual(state.scheme, .gamepad)
@@ -197,8 +197,8 @@ final class MenusTests: XCTestCase {
         settings.fullscreen = true
         try Video.apply(settings)
         XCTAssertEqual(Seen.video.width, 1280)
-        XCTAssertEqual(Seen.video.quality, CY_VIDEO_QUALITY_LOW.rawValue)
-        XCTAssertEqual(Seen.video.upscale, CY_VIDEO_UPSCALE_PERFORMANCE.rawValue)
+        XCTAssertEqual(Seen.video.quality, UInt32(CY_VIDEO_QUALITY_LOW.rawValue))
+        XCTAssertEqual(Seen.video.upscale, UInt32(CY_VIDEO_UPSCALE_PERFORMANCE.rawValue))
         XCTAssertEqual(Seen.video.flags & CY_VIDEO_FULLSCREEN, CY_VIDEO_FULLSCREEN)
         XCTAssertEqual(Seen.video.struct_size, UInt32(MemoryLayout<CyVideoSettings>.size))
         let modes = try Video.modes

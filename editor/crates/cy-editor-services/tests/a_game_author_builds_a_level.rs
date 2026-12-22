@@ -158,6 +158,15 @@ fn a_component_the_schema_declares_is_added_set_removed_and_each_step_undoes() {
         .open_document(WORLD)
         .expect("the world opens");
     let player = session.create("Player");
+    // The inspector's Add Component list: what the schema declares and the entity lacks, and the
+    // engine-contract behaviour component the template's world does not declare yet.
+    let node = NodeId::from_u128(u128::from_str_radix(&player, 16).expect("an identity"));
+    let addable = cy_editor_services::components::addable_components(session.document(), node);
+    assert!(
+        addable.contains(&"ScriptBehaviour".to_string()),
+        "{addable:?}"
+    );
+    assert!(!addable.contains(&"Transform".to_string()), "{addable:?}");
 
     // ADD: a behaviour, which the template's world did not declare until now.
     session.ok(
@@ -253,6 +262,155 @@ fn a_component_the_schema_declares_is_added_set_removed_and_each_step_undoes() {
         )
         .expect_err("a component the schema does not declare is refused");
     assert!(refused.to_string().contains("Transform"), "{refused}");
+}
+
+/// Two entities running the same behaviour, `Jumper`.
+fn two_jumpers(session: &mut Session) -> (String, String) {
+    let hero = session.create("Hero");
+    let extra = session.create("Extra");
+    for entity in [&hero, &extra] {
+        session.ok(
+            "scene.add-component",
+            &[("entity", entity), ("component", "ScriptBehaviour")],
+        );
+        session.ok(
+            "scene.set-field",
+            &[
+                ("entity", entity),
+                ("component", "ScriptBehaviour"),
+                ("field", "class"),
+                ("value", "Jumper"),
+            ],
+        );
+    }
+    (hero, extra)
+}
+
+/// A second editor opening the saved world finds the overrides on the entity they were authored on.
+fn reopened_with_overrides(sandbox: &Sandbox, hero: &str, extra: &str) {
+    let text = std::fs::read_to_string(sandbox.path().join(WORLD)).expect("the saved world");
+    assert!(text.contains("\"lives\""), "{text}");
+    let mut second = Session::on(sandbox.path());
+    second
+        .editor
+        .open_document(WORLD)
+        .expect("the world reopens");
+    assert_eq!(
+        second.field(hero, "ScriptBehaviour", "lives"),
+        Some(Value::Int(7))
+    );
+    assert_eq!(
+        second.field(hero, "ScriptBehaviour", "jumpVelocity"),
+        Some(Value::Float(12.5))
+    );
+    assert_eq!(second.field(extra, "ScriptBehaviour", "lives"), None);
+}
+
+#[test]
+fn an_export_override_is_per_entity_range_checked_saved_reopened_and_undone() {
+    let sandbox = Sandbox::new("exports");
+    new_project(&sandbox);
+    let mut session = Session::on(sandbox.path());
+    session
+        .editor
+        .open_document(WORLD)
+        .expect("the world opens");
+    let (hero, extra) = two_jumpers(&mut session);
+
+    // OVERRIDE on one entity, with the kind and range `script.behaviour.exports` reported.
+    let lives = [
+        ("entity", hero.as_str()),
+        ("export", "lives"),
+        ("kind", "i64"),
+        ("range", "1..9"),
+    ];
+    let refused = session
+        .run(
+            "script.set-export",
+            &[&lives[..], &[("value", "12")]].concat(),
+        )
+        .expect_err("a value outside the declared range is refused");
+    assert!(refused.to_string().contains("1..9"), "{refused}");
+    assert_eq!(session.field(&hero, "ScriptBehaviour", "lives"), None);
+    session.ok(
+        "script.set-export",
+        &[&lives[..], &[("value", "5")]].concat(),
+    );
+    session.ok(
+        "script.set-export",
+        &[
+            ("entity", &hero),
+            ("export", "jumpVelocity"),
+            ("kind", "f32"),
+            ("range", "0..20"),
+            ("value", "12.5"),
+        ],
+    );
+    assert_eq!(
+        session.field(&hero, "ScriptBehaviour", "lives"),
+        Some(Value::Int(5))
+    );
+    assert_eq!(
+        session.field(&hero, "ScriptBehaviour", "jumpVelocity"),
+        Some(Value::Float(12.5))
+    );
+    assert_eq!(
+        session.field(&extra, "ScriptBehaviour", "lives"),
+        None,
+        "the other instance keeps the behaviour's default"
+    );
+    assert_eq!(
+        session.field(&hero, "ScriptBehaviour", "class"),
+        Some(Value::Text("Jumper".into())),
+        "adding an override keeps the component's other fields"
+    );
+    // A second write sets the field in place; another kind for the same export is refused.
+    session.ok(
+        "script.set-export",
+        &[&lives[..], &[("value", "7")]].concat(),
+    );
+    let refused = session
+        .run(
+            "script.set-export",
+            &[
+                ("entity", &extra),
+                ("export", "lives"),
+                ("kind", "string"),
+                ("value", "many"),
+            ],
+        )
+        .expect_err("an export stored as one kind is not overridden as another");
+    assert!(refused.to_string().contains("Int"), "{refused}");
+
+    // SAVE AND REOPEN: the overrides are the world's.
+    session.ok("file.save", &[]);
+    reopened_with_overrides(&sandbox, &hero, &extra);
+
+    // CLEAR, and undo puts the override back exactly.
+    session.ok(
+        "script.clear-export",
+        &[("entity", &hero), ("export", "lives")],
+    );
+    assert_eq!(session.field(&hero, "ScriptBehaviour", "lives"), None);
+    session.ok("edit.undo", &[]);
+    assert_eq!(
+        session.field(&hero, "ScriptBehaviour", "lives"),
+        Some(Value::Int(7))
+    );
+    // Undoing the first override of an export takes the field off the component again.
+    session.ok("edit.undo", &[]);
+    session.ok("edit.undo", &[]);
+    assert_eq!(
+        session.field(&hero, "ScriptBehaviour", "lives"),
+        Some(Value::Int(5))
+    );
+    session.ok("edit.undo", &[]);
+    assert_eq!(
+        session.field(&hero, "ScriptBehaviour", "jumpVelocity"),
+        None
+    );
+    session.ok("edit.undo", &[]);
+    assert_eq!(session.field(&hero, "ScriptBehaviour", "lives"), None);
 }
 
 #[test]

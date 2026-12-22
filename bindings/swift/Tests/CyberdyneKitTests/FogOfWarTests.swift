@@ -59,17 +59,20 @@ final class FogOfWarTests: XCTestCase {
                 let x = position.pointee.x >> 32
                 out.pointee =
                     x < 10
-                    ? CY_FOG_CELL_VISIBLE.rawValue
-                    : (x < 20 ? CY_FOG_CELL_EXPLORED.rawValue : CY_FOG_CELL_UNEXPLORED.rawValue)
+                    ? UInt32(CY_FOG_CELL_VISIBLE.rawValue)
+                    : (x < 20
+                        ? UInt32(CY_FOG_CELL_EXPLORED.rawValue)
+                        : UInt32(CY_FOG_CELL_UNEXPLORED.rawValue))
                 return CY_RESULT_OK
             }
             table.fog_sight = { _, team, entity, out in
                 Seen.sight = (team, entity)
                 out?.pointee =
                     entity == kKeep
-                    ? CY_FOG_SIGHT_GHOST.rawValue
+                    ? UInt32(CY_FOG_SIGHT_GHOST.rawValue)
                     : (entity == kScout
-                        ? CY_FOG_SIGHT_VISIBLE.rawValue : CY_FOG_SIGHT_HIDDEN.rawValue)
+                        ? UInt32(CY_FOG_SIGHT_VISIBLE.rawValue)
+                        : UInt32(CY_FOG_SIGHT_HIDDEN.rawValue))
                 return CY_RESULT_OK
             }
             table.fog_status = { _, out in

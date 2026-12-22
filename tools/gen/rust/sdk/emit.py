@@ -109,6 +109,7 @@ ENUM_SPECS = {
     "CyNetSlotKind": ("NetSlotKind", "CY_NET_SLOT_", "u32"),
     # ABI 1.21, behaviours' collision callbacks.
     "CyCollisionPhase": ("CollisionPhase", "CY_COLLISION_", "u32"),
+    "CyExportFlags": ("ExportFlags", "CY_EXPORT_", "u32"),
 }
 
 # What each `CyResult` means to a caller who has to act on it. `native-abi` requires a failure to be

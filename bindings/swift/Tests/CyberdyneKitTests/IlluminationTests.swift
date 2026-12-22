@@ -40,9 +40,9 @@ final class IlluminationTests: XCTestCase {
         FakeEngine.install { table in
             table.gi_get_settings = { _, out in
                 guard let out else { return FakeEngine.fail(CY_RESULT_INVALID_ARGUMENT, "no out") }
-                out.pointee.mode = CY_GI_MODE_HYBRID.rawValue
-                out.pointee.quality = CY_GI_QUALITY_EPIC.rawValue
-                out.pointee.tier = CY_GI_TIER_SOFTWARE_ONLY.rawValue
+                out.pointee.mode = UInt32(CY_GI_MODE_HYBRID.rawValue)
+                out.pointee.quality = UInt32(CY_GI_QUALITY_EPIC.rawValue)
+                out.pointee.tier = UInt32(CY_GI_TIER_SOFTWARE_ONLY.rawValue)
                 out.pointee.flags = 0
                 out.pointee.budget_ms = 1.5
                 return CY_RESULT_OK
@@ -88,7 +88,7 @@ final class IlluminationTests: XCTestCase {
                 return CY_RESULT_OK
             }
             table.gi_object_class = { _, _, out in
-                out?.pointee = CY_GI_CLASS_SLOW_DYNAMIC.rawValue
+                out?.pointee = UInt32(CY_GI_CLASS_SLOW_DYNAMIC.rawValue)
                 return CY_RESULT_OK
             }
             table.gi_emission_set = { _, entity, material, mode in
@@ -104,12 +104,12 @@ final class IlluminationTests: XCTestCase {
                 out.pointee.radiance = (0.25, 0.5, 0.75)
                 out.pointee.luminance = 0.48
                 out.pointee.confidence = 0.9
-                out.pointee.source = CY_GI_SOURCE_RADIANCE_CACHE.rawValue
+                out.pointee.source = UInt32(CY_GI_SOURCE_RADIANCE_CACHE.rawValue)
                 out.pointee.flags = normal == nil ? CY_GI_SAMPLE_OMNIDIRECTIONAL : 0
                 return CY_RESULT_OK
             }
             table.gi_status = { _, out in
-                out?.pointee.world_tier = CY_GI_SOURCE_HARDWARE_TRACE.rawValue
+                out?.pointee.world_tier = UInt32(CY_GI_SOURCE_HARDWARE_TRACE.rawValue)
                 out?.pointee.convergence = 0.75
                 out?.pointee.volumes = 2
                 out?.pointee.promoted_lights = 3
@@ -139,8 +139,8 @@ final class IlluminationTests: XCTestCase {
         options.budgetMilliseconds = 2
         try Illumination.apply(options)
         XCTAssertEqual(Seen.settings.struct_size, UInt32(MemoryLayout<CyGiSettings>.size))
-        XCTAssertEqual(Seen.settings.quality, CY_GI_QUALITY_HIGH.rawValue)
-        XCTAssertEqual(Seen.settings.mode, CY_GI_MODE_DYNAMIC.rawValue)
+        XCTAssertEqual(Seen.settings.quality, UInt32(CY_GI_QUALITY_HIGH.rawValue))
+        XCTAssertEqual(Seen.settings.mode, UInt32(CY_GI_MODE_DYNAMIC.rawValue))
         XCTAssertEqual(Seen.settings.flags, CY_GI_HARDWARE_RAY_TRACING)
         XCTAssertEqual(Seen.settings.budget_ms, 2)
 
@@ -163,7 +163,7 @@ final class IlluminationTests: XCTestCase {
         XCTAssertEqual(
             Seen.volume.sets,
             CY_GI_VOLUME_SETS_QUALITY | CY_GI_VOLUME_SETS_UPDATE_RATE | CY_GI_VOLUME_SETS_FAR_FIELD)
-        XCTAssertEqual(Seen.volume.quality, CY_GI_QUALITY_EPIC.rawValue)
+        XCTAssertEqual(Seen.volume.quality, UInt32(CY_GI_QUALITY_EPIC.rawValue))
         XCTAssertEqual(Seen.volume.update_rate, 2)
         XCTAssertEqual(Seen.volume.far_field_metres, 25)
         XCTAssertEqual(Seen.volume.probe_density, 0)  // not named, not set
@@ -184,7 +184,7 @@ final class IlluminationTests: XCTestCase {
             Seen.volume.sets,
             CY_GI_VOLUME_SETS_DIFFUSE_INTENSITY | CY_GI_VOLUME_SETS_SPECULAR_INTENSITY
                 | CY_GI_VOLUME_SETS_TIER | CY_GI_VOLUME_SETS_PROBE_DENSITY)
-        XCTAssertEqual(Seen.volume.tier, CY_GI_TIER_WORLD_ONLY.rawValue)
+        XCTAssertEqual(Seen.volume.tier, UInt32(CY_GI_TIER_WORLD_ONLY.rawValue))
         try volume.remove()
         XCTAssertEqual(Seen.destroyed, 7)
         XCTAssertThrowsError(try GIVolume(handle: 8).remove())
@@ -197,22 +197,22 @@ final class IlluminationTests: XCTestCase {
     func testClassesAndEmissionReachTheirEntries() throws {
         try Illumination.setClass(.fastDynamic, of: Entity(bits: kTorch))
         XCTAssertEqual(Seen.klass.0, kTorch)
-        XCTAssertEqual(Seen.klass.1, CY_GI_CLASS_FAST_DYNAMIC.rawValue)
+        XCTAssertEqual(Seen.klass.1, UInt32(CY_GI_CLASS_FAST_DYNAMIC.rawValue))
         try Illumination.setClass(.automatic, of: Entity(bits: kTorch))
-        XCTAssertEqual(Seen.klass.1, CY_GI_CLASS_AUTOMATIC.rawValue)
+        XCTAssertEqual(Seen.klass.1, UInt32(CY_GI_CLASS_AUTOMATIC.rawValue))
         XCTAssertEqual(try Illumination.illuminationClass(of: Entity(bits: kTorch)), .slowDynamic)
         XCTAssertThrowsError(try Illumination.setClass(.static, of: Entity(bits: kStranger)))
 
         try Illumination.setEmission(.off, of: Entity(bits: kTorch))
         XCTAssertEqual(Seen.emission.0, kTorch)
         XCTAssertEqual(Seen.emission.1, 0)
-        XCTAssertEqual(Seen.emission.2, CY_GI_EMISSION_OFF.rawValue)
+        XCTAssertEqual(Seen.emission.2, UInt32(CY_GI_EMISSION_OFF.rawValue))
 
         // A material crosses as CY_NAME_HASH of its name: FNV-1a, 64 bits.
         try Illumination.setEmission(.promote, ofMaterial: "neon")
         XCTAssertEqual(Seen.emission.0, 0)
         XCTAssertEqual(Seen.emission.1, AnimationName.hash("neon"))
-        XCTAssertEqual(Seen.emission.2, CY_GI_EMISSION_PROMOTE.rawValue)
+        XCTAssertEqual(Seen.emission.2, UInt32(CY_GI_EMISSION_PROMOTE.rawValue))
         try Illumination.setEmission(.cacheOnly, ofMaterial: "neon", on: Entity(bits: kTorch))
         XCTAssertEqual(Seen.emission.0, kTorch)
     }

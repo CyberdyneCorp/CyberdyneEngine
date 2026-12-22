@@ -136,16 +136,23 @@ public enum ModuleBootstrap {
     fileprivate static func runShutdown(_ level: InitLevel) { finalizer?(level) }
 }
 
+/// `CyInitLevel`'s raw type is the C enum's underlying type, which is `UInt32` on Linux and macOS and
+/// `Int32` under MSVC, so the level is converted exactly rather than assumed unsigned.
+private func initLevel(_ level: CyInitLevel) -> InitLevel? {
+    guard let raw = UInt32(exactly: level.rawValue) else { return nil }
+    return InitLevel(rawValue: raw)
+}
+
 private let moduleInitialize:
     @convention(c) (CyEngine?, CyInitLevel, UnsafeMutableRawPointer?)
         -> Void = { _, level, _ in
-            guard let level = InitLevel(rawValue: level.rawValue) else { return }
+            guard let level = initLevel(level) else { return }
             ModuleBootstrap.runInitialize(level)
         }
 
 private let moduleShutdown:
     @convention(c) (CyEngine?, CyInitLevel, UnsafeMutableRawPointer?)
         -> Void = { _, level, _ in
-            guard let level = InitLevel(rawValue: level.rawValue) else { return }
+            guard let level = initLevel(level) else { return }
             ModuleBootstrap.runShutdown(level)
         }

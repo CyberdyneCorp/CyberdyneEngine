@@ -14,12 +14,12 @@
 /// aborting engine startup.
 public enum ABI {
     public static let major: UInt32 = 1
-    public static let minor: UInt32 = 21
+    public static let minor: UInt32 = 22
     public static let patch: UInt32 = 0
 
     /// `sizeof(CyInterface)` as this overlay was generated. The engine may export a larger table —
     /// that is what append-only growth looks like from here — and may never export a smaller one.
-    public static let interfaceTableSize: UInt32 = 1936
+    public static let interfaceTableSize: UInt32 = 1952
 
     /// The entries this overlay knows, in the table's order. Written down so that a diagnostic can
     /// say *which* entry a mismatched table stops at rather than only that the sizes differ.
@@ -264,5 +264,7 @@ public enum ABI {
         "net_match_desync",
         "net_match_unit_owner",
         "net_match_leave",
+        "behaviour_export_count",
+        "behaviour_export",
     ]
 }

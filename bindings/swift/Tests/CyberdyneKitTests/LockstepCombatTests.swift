@@ -130,7 +130,7 @@ final class LockstepCombatTests: XCTestCase {
         XCTAssertEqual(Seen.armedUnit, 5)
         XCTAssertEqual(Seen.arms.struct_size, UInt32(MemoryLayout<CyLockstepCombatDesc>.size))
         XCTAssertEqual(Seen.arms.team, 2)
-        XCTAssertEqual(Seen.arms.weapon, CY_LOCKSTEP_WEAPON_RANGED.rawValue)
+        XCTAssertEqual(Seen.arms.weapon, UInt32(CY_LOCKSTEP_WEAPON_RANGED.rawValue))
         XCTAssertEqual(Seen.arms.cooldown, 150)
         XCTAssertEqual(Seen.arms.range, 20 << 32)
         XCTAssertEqual(Seen.arms.splash, (5 << 32) / 2)
