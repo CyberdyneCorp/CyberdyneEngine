@@ -165,6 +165,69 @@ CY_TEST_CASE("a mapped buffer has storage, and a device-local one does not") {
     CY_CHECK(device.buffer_mapped_pointer(*device_local) == nullptr);
 }
 
+// Regression: each create built its record on the stack, pointed the record's description at the
+// record's own name buffer, and copied the record into the pool, so the stored description named
+// the dead stack record. AddressSanitizer reported a stack-use-after-return in the render graph's
+// texture views; without it, the second create of a kind overwrote the first one's name. Creating
+// two of each kind from one call site, from a name buffer the caller then scribbles over, catches
+// both.
+CY_TEST_CASE("a stored description names its own copy of the name, not the create call's stack") {
+    Fixture fixture;
+    CY_REQUIRE(fixture.ok());
+    Device& device = fixture.device();
+
+    const auto texture_named = [&device](const char* name, bool transient) {
+        char caller_owned[32] = {};
+        std::strncpy(caller_owned, name, sizeof(caller_owned) - 1);
+        cy::rhi::TextureDescription desc = target(caller_owned);
+        cy::Expected<cy::rhi::TextureHandle, cy::Error> handle =
+            transient ? device.create_transient_texture(desc) : device.create_texture(desc);
+        std::memset(caller_owned, 'x', sizeof(caller_owned) - 1);
+        return handle;
+    };
+    const auto buffer_named = [&device](const char* name, bool transient) {
+        char caller_owned[32] = {};
+        std::strncpy(caller_owned, name, sizeof(caller_owned) - 1);
+        cy::rhi::BufferDescription desc;
+        desc.name = caller_owned;
+        desc.size = 256;
+        desc.usage = cy::rhi::BufferUsage::Vertex;
+        cy::Expected<cy::rhi::BufferHandle, cy::Error> handle =
+            transient ? device.create_transient_buffer(desc) : device.create_buffer(desc);
+        std::memset(caller_owned, 'x', sizeof(caller_owned) - 1);
+        return handle;
+    };
+    const auto texture_name = [&device](cy::rhi::TextureHandle handle) {
+        const cy::rhi::TextureDescription* desc = device.texture_description(handle);
+        return desc != nullptr && desc->name != nullptr ? desc->name : "";
+    };
+    const auto buffer_name = [&device](cy::rhi::BufferHandle handle) {
+        const cy::rhi::BufferDescription* desc = device.buffer_description(handle);
+        return desc != nullptr && desc->name != nullptr ? desc->name : "";
+    };
+
+    for (const bool transient : {false, true}) {
+        CY_TEST_INFO("transient: " << transient);
+        cy::Expected<cy::rhi::TextureHandle, cy::Error> first_texture =
+            texture_named("first texture", transient);
+        cy::Expected<cy::rhi::TextureHandle, cy::Error> second_texture =
+            texture_named("second texture", transient);
+        cy::Expected<cy::rhi::BufferHandle, cy::Error> first_buffer =
+            buffer_named("first buffer", transient);
+        cy::Expected<cy::rhi::BufferHandle, cy::Error> second_buffer =
+            buffer_named("second buffer", transient);
+        CY_REQUIRE(first_texture.has_value());
+        CY_REQUIRE(second_texture.has_value());
+        CY_REQUIRE(first_buffer.has_value());
+        CY_REQUIRE(second_buffer.has_value());
+
+        CY_CHECK_EQ(std::strcmp(texture_name(*first_texture), "first texture"), 0);
+        CY_CHECK_EQ(std::strcmp(texture_name(*second_texture), "second texture"), 0);
+        CY_CHECK_EQ(std::strcmp(buffer_name(*first_buffer), "first buffer"), 0);
+        CY_CHECK_EQ(std::strcmp(buffer_name(*second_buffer), "second buffer"), 0);
+    }
+}
+
 CY_TEST_CASE("frames pace, and a frame slot's command buffers are recycled") {
     Fixture fixture;
     CY_REQUIRE(fixture.ok());

@@ -26,6 +26,7 @@
 // rebuilt while the frame before it still traverses it needs per-frame instance staging, and that
 // arrives with the frame composite (issue #35 stage 4).
 
+#include <cy/backends/rhi/named_record.h>
 #include <cy/core/base/assert.h>
 
 #include <algorithm>
@@ -170,7 +171,6 @@ Expected<AccelerationStructureHandle, Error> VulkanDevice::create_acceleration_s
     VulkanAccelerationStructure record;
     record.desc = desc;
     record.name.assign(desc.name);
-    record.desc.name = record.name.text;
     record.structure_bytes = sizes.accelerationStructureSize;
     record.scratch_bytes = std::max(sizes.buildScratchSize, sizes.updateScratchSize);
 
@@ -180,7 +180,6 @@ Expected<AccelerationStructureHandle, Error> VulkanDevice::create_acceleration_s
     storage.desc.size = record.structure_bytes;
     storage.desc.memory = MemoryUse::DeviceLocal;
     storage.name.assign(desc.name);
-    storage.desc.name = storage.name.text;
     storage.bytes = record.structure_bytes;
     storage.category = GpuMemoryCategory::Persistent;
     Expected<VkBuffer, Error> made =
@@ -192,7 +191,7 @@ Expected<AccelerationStructureHandle, Error> VulkanDevice::create_acceleration_s
         return make_unexpected(made.error());
     }
     storage.buffer = *made;
-    Expected<BufferHandle, Error> storage_handle = buffers_.create(storage);
+    Expected<BufferHandle, Error> storage_handle = create_named_record(buffers_, storage);
     if (!storage_handle) {
         vmaDestroyBuffer(vma_, storage.buffer, storage.allocation);
         return make_unexpected(storage_handle.error());
@@ -262,7 +261,8 @@ Expected<AccelerationStructureHandle, Error> VulkanDevice::create_acceleration_s
     structure_address.accelerationStructure = record.structure;
     record.address = vkGetAccelerationStructureDeviceAddressKHR(device_, &structure_address);
 
-    Expected<AccelerationStructureHandle, Error> handle = acceleration_structures_.create(record);
+    Expected<AccelerationStructureHandle, Error> handle =
+        create_named_record(acceleration_structures_, record);
     if (!handle) {
         return abandon(handle.error());
     }

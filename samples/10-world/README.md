@@ -603,7 +603,7 @@ column, which is where the foam's edge and the film's fade sit, turns at every
 triangle edge it crosses. That was the angular look of the shoreline foam. Within
 twice the foam band, the detailed shader now measures the column on the bed
 averaged over the centre and six taps on a 1.4 m hexagon of the refraction
-picture (`smoothedShoreColumn`, constants in `shaders/swash_coverage.h`). A tap is
+picture (`smoothedShoreColumn`, constants in `shaders/swash_coverage.slang`). A tap is
 averaged only within 1.4 m of the centre's bed height and 5.6 m of it across, so
 walls, a pier's submerged face beside a deeper bed and silhouettes are rejected.
 On a creased bed the steepest turn of a contour over 10 cm drops from 53° to 16°

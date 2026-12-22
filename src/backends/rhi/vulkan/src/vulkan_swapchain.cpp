@@ -12,6 +12,8 @@
 
 #include "vulkan_device.h"
 
+#include <cy/backends/rhi/named_record.h>
+
 namespace cy::rhi::vulkan {
 namespace {
 
@@ -179,11 +181,10 @@ Status VulkanDevice::build_swapchain(const SwapchainDescription& desc, VkSwapcha
         texture.desc.usage = TextureUsage::ColorAttachment | TextureUsage::TransferDestination |
                              TextureUsage::TransferSource;
         texture.name.assign("swapchain image");
-        texture.desc.name = texture.name.text;
         texture.image = images[index];
         texture.owned_by_swapchain = true;
 
-        Expected<TextureHandle, Error> texture_handle = textures_.create(texture);
+        Expected<TextureHandle, Error> texture_handle = create_named_record(textures_, texture);
         if (!texture_handle) {
             return make_unexpected(texture_handle.error());
         }

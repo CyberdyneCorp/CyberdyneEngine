@@ -3,7 +3,7 @@
 #include <cy/test/test.h>
 
 #include "../coastal_swash.h"
-#include "../shaders/swash_coverage.h"
+#include "../shaders/swash_coverage.slang"
 #include "../wet_sand.h"
 
 #include <algorithm>

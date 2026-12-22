@@ -108,7 +108,7 @@ struct VertexOutput_0
 
 )cy_msl";
 
-/// water_fragment.metal, 102138 bytes.
+/// water_fragment.metal, 102154 bytes.
 inline const auto kWaterFragmentMsl = join_msl(
     R"cy_msl(#include <metal_stdlib>
 #include <metal_math>
@@ -3421,7 +3421,7 @@ float foamLace_0(float2 xz_1, float seconds_1, float pixelMetres_0)
 }
 
 
-#line 111 "swash_coverage.h"
+#line 111 "swash_coverage.slang"
 float lacedFoam_0(float foam_2, float lace_2)
 {
 
@@ -3473,7 +3473,7 @@ float trailFoam_0(const VertexOutput_0 thread* _S390, WaterParams_0 device* _S39
 }
 
 
-#line 70 "swash_coverage.h"
+#line 70 "swash_coverage.slang"
 float shoreTapX_0(int i_2)
 {
 
@@ -3735,7 +3735,7 @@ float smoothedShoreColumn_0(const VertexOutput_0 thread* _S406, WaterParams_0 de
 }
 
 
-#line 26 "swash_coverage.h"
+#line 26 "swash_coverage.slang"
 float shoreFilm_0(float column_1, float grain_0)
 {
 
@@ -4073,7 +4073,7 @@ WaterFoam_0 waterFoam_1(const VertexOutput_0 thread* _S421, WaterParams_0 device
 }
 
 
-#line 11 "swash_coverage.h"
+#line 11 "swash_coverage.slang"
 float swashCoverage_0(float column_2, float foam_3)
 {
 

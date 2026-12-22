@@ -523,7 +523,7 @@ float boundedWaterHighlight(float normalDotHalf, float roughness)
     return lobe * lobe;
 }
 
-#include "swash_coverage.h"
+#include "swash_coverage.slang"
 
 /// What lies under one water pixel: the bed straight behind it, which the shoreline and the foam
 /// are measured against, and the bed the wave's slope bends the ray to.
@@ -746,11 +746,11 @@ float sunHighlight<let kDetail : bool>(WaterParams params, float3 normal, float3
     return lerp(originalHighlight, (0.94 * narrow + 0.06 * wide) * visibleSun, params.caustic.z);
 }
 
-/// The column under a shore pixel, measured on the bed averaged over a disc of
-/// `kShoreSmoothMetres` (swash_coverage.h). The bed the refraction picture holds is the terrain's
-/// triangle mesh, so a contour of constant column — the foam's edge and the film's fade — bends at
-/// every triangle edge it crosses: the angular sections of the shoreline. Averaging the bed over a
-/// metre-scale disc spreads each bend over the foam's own scale.
+/// The column under a shore pixel, measured on the bed averaged over a disc of `kShoreSmoothMetres`
+/// (swash_coverage.slang). The bed the refraction picture holds is the terrain's triangle mesh, so
+/// a contour of constant column — the foam's edge and the film's fade — bends at every triangle
+/// edge it crosses: the angular sections of the shoreline. Averaging the bed over a metre-scale
+/// disc spreads each bend over the foam's own scale.
 float smoothedShoreColumn(VertexOutput input, WaterParams params, WaterBed bed, float pixelMetres)
 {
     let radius = clamp(kShoreSmoothMetres / max(pixelMetres, 1e-3), 1.0, 24.0);

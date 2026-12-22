@@ -62,6 +62,22 @@ void operator delete(void* memory, std::size_t /*size*/) noexcept {
 void operator delete[](void* memory, std::size_t /*size*/) noexcept {
     std::free(memory);
 }
+// The nothrow forms are replaced too. Left to the runtime, they allocate through its own
+// operator new while the plain operator delete[] above frees with std::free: the engine's
+// `new (std::nothrow) T[n]` (the handle generation tables) then pairs a sanitizer's operator new[]
+// with free, which AddressSanitizer reports as an alloc-dealloc mismatch.
+void* operator new(std::size_t size, const std::nothrow_t& /*tag*/) noexcept {
+    return ::operator new(size);
+}
+void* operator new[](std::size_t size, const std::nothrow_t& /*tag*/) noexcept {
+    return ::operator new(size);
+}
+void operator delete(void* memory, const std::nothrow_t& /*tag*/) noexcept {
+    std::free(memory);
+}
+void operator delete[](void* memory, const std::nothrow_t& /*tag*/) noexcept {
+    std::free(memory);
+}
 
 namespace {
 
