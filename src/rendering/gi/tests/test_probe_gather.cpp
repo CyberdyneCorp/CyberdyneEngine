@@ -287,7 +287,7 @@ CY_TEST_CASE("a probe a frame still on the device gathers is not gathered again 
     for (u64 frame = 1; frame <= laps; ++frame) {
         update.frame = frame;
         (void)cache.update(update);
-        const std::vector<u32> submitted = backend.newest();
+        const std::vector<u32>& submitted = backend.newest();
         CY_REQUIRE_EQ(submitted.size(), static_cast<cy::usize>(update.budget));
         for (const u32 probe : submitted) {
             CY_CHECK(std::ranges::find(previous, probe) == previous.end());
