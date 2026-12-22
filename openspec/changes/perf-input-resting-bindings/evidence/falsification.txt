@@ -1,0 +1,78 @@
+Mutations of the resting-binding rule, `dev` profile, Linux. Each was
+applied, integration.input_resting and unit.input_actions rebuilt and run, the
+file restored and md5-verified. KILLED: a suite went red.
+
+== r01_second_binding_skipped: src/servers/input/src/user.cpp
+   the only-binding condition dropped: a binding of an action with two bindings is skipped too
+<      return runtime.steady_flags == 0 && resolved_[index].sole_binding_of_action &&
+>      return runtime.steady_flags == 0 &&
+KILLED
+   cy_test_integration_input_resting: [doctest] test cases:   6 |   4 passed | 2 failed | 0 skipped
+   cy_test_unit_input_actions: [doctest] test cases:  72 |  72 passed | 0 failed | 0 skipped
+     cy_test_integration_input_resting: src/servers/input/tests/test_resting_bindings.cpp:351: ERROR: CHECK_EQ( lockstep.digest, kRecordedLockstepDigest ) is NOT correct!
+     cy_test_integration_input_resting: src/servers/input/tests/test_resting_bindings.cpp:497: ERROR: CHECK_EQ( evaluated, 30U * 4U ) is NOT correct!
+RESTORED md5 ok
+
+== r02_held_binding_skipped: src/servers/input/src/user.cpp
+   the nothing-to-republish condition dropped: a steady binding still pressed or triggered is skipped, so its level is not published
+<      return runtime.steady_flags == 0 && resolved_[index].sole_binding_of_action &&
+>      return resolved_[index].sole_binding_of_action &&
+KILLED
+   cy_test_integration_input_resting: [doctest] test cases:   6 |   4 passed | 2 failed | 0 skipped
+   cy_test_unit_input_actions: [doctest] test cases:  72 |  67 passed |  5 failed | 0 skipped
+     cy_test_integration_input_resting: src/servers/input/tests/test_resting_bindings.cpp:345: ERROR: CHECK_EQ( mismatches, 0U ) is NOT correct!
+     cy_test_integration_input_resting: src/servers/input/tests/test_resting_bindings.cpp:351: ERROR: CHECK_EQ( lockstep.digest, kRecordedLockstepDigest ) is NOT correct!
+     cy_test_integration_input_resting: src/servers/input/tests/test_resting_bindings.cpp:388: ERROR: CHECK_EQ( mismatches, 0U ) is NOT correct!
+     cy_test_integration_input_resting: src/servers/input/tests/test_resting_bindings.cpp:391: ERROR: CHECK_EQ( lockstep.digest, kRecordedRebindingDigest ) is NOT correct!
+RESTORED md5 ok
+
+== r03_unsteady_binding_skipped: src/servers/input/src/user.cpp
+   the steadiness condition dropped: an unactuated binding whose phase still has to settle (Completed to Idle, a hold's Cancelled) is skipped
+<      return runtime.steady_flags == 0 && resolved_[index].sole_binding_of_action &&
+<             may_reuse_steady(runtime);
+>      return runtime.actuation == 0.0F && resolved_[index].sole_binding_of_action &&
+>             !force_full_pass_;
+KILLED
+   cy_test_integration_input_resting: [doctest] test cases:   6 |   3 passed | 3 failed | 0 skipped
+   cy_test_unit_input_actions: [doctest] test cases:  72 |  71 passed | 1 failed | 0 skipped
+     cy_test_integration_input_resting: src/servers/input/tests/test_resting_bindings.cpp:345: ERROR: CHECK_EQ( mismatches, 0U ) is NOT correct!
+     cy_test_integration_input_resting: src/servers/input/tests/test_resting_bindings.cpp:351: ERROR: CHECK_EQ( lockstep.digest, kRecordedLockstepDigest ) is NOT correct!
+     cy_test_integration_input_resting: src/servers/input/tests/test_resting_bindings.cpp:497: ERROR: CHECK_EQ( evaluated, 30U * 4U ) is NOT correct!
+     cy_test_integration_input_resting: src/servers/input/tests/test_resting_bindings.cpp:519: ERROR: CHECK_EQ( trace->binding, world.server.user(0).action_state(tap).binding ) is NOT correct!
+RESTORED md5 ok
+
+== r04_waiting_hold_skipped: src/servers/input/src/user.cpp
+   a hold short of its duration taken for resting, so it reaches its duration only on an event
+<      const BindingRuntime& runtime = runtime_[index];
+<      // A level trigger, idle and not actuated: only an event can move it.
+>      const BindingRuntime& runtime = runtime_[index];
+>      if (resolved_[index].binding.trigger.kind == TriggerKind::Hold &&
+>          runtime.phase == TriggerPhase::Ongoing) {
+>          return true;
+>      }
+>      // A level trigger, idle and not actuated: only an event can move it.
+KILLED
+   cy_test_integration_input_resting: [doctest] test cases:   6 |   3 passed | 3 failed | 0 skipped
+   cy_test_unit_input_actions: [doctest] test cases:  72 |  70 passed | 2 failed | 0 skipped
+     cy_test_integration_input_resting: src/servers/input/tests/test_resting_bindings.cpp:345: ERROR: CHECK_EQ( mismatches, 0U ) is NOT correct!
+     cy_test_integration_input_resting: src/servers/input/tests/test_resting_bindings.cpp:351: ERROR: CHECK_EQ( lockstep.digest, kRecordedLockstepDigest ) is NOT correct!
+     cy_test_integration_input_resting: src/servers/input/tests/test_resting_bindings.cpp:388: ERROR: CHECK_EQ( mismatches, 0U ) is NOT correct!
+     cy_test_integration_input_resting: src/servers/input/tests/test_resting_bindings.cpp:391: ERROR: CHECK_EQ( lockstep.digest, kRecordedRebindingDigest ) is NOT correct!
+RESTORED md5 ok
+
+== r05_skip_while_tracing: src/servers/input/src/user.cpp
+   the skip taken while the inspector traces, so a skipped binding leaves no trace stages
+<      return runtime.steady && !force_full_pass_ && !trace_.enabled() &&
+>      return runtime.steady && !force_full_pass_ &&
+KILLED
+   cy_test_integration_input_resting: [doctest] test cases:   6 |   5 passed | 1 failed | 0 skipped
+   cy_test_unit_input_actions: [doctest] test cases:  72 |  72 passed | 0 failed | 0 skipped
+     cy_test_integration_input_resting: src/servers/input/tests/test_resting_bindings.cpp:519: ERROR: CHECK_EQ( trace->binding, world.server.user(0).action_state(tap).binding ) is NOT correct!
+RESTORED md5 ok
+
+== unmutated
+GREEN
+   cy_test_integration_input_resting: [doctest] test cases:   6 |   6 passed | 0 failed | 0 skipped
+   cy_test_unit_input_actions: [doctest] test cases:  72 |  72 passed | 0 failed | 0 skipped
+
+5 of 5 killed

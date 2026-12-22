@@ -45,8 +45,16 @@ The resolution is therefore three phases and not one:
    last evaluation left its phase unchanged and that reads no clock is *steady*: re-evaluating it
    would publish the same flags, so the pass publishes them without gathering or processing. A
    `Sequence` or `Pulse` trigger, a `Smooth` processor or a mouse delta reads the clock, as does a
-   hold short of its duration. A device lifecycle change, a focus, setting or accessibility change,
-   or tracing forces every binding through in full.
+   hold short of its duration. A steady binding with nothing to publish — not pressed, not
+   triggered — that is the only binding of its action is *at rest* and is not visited at all, only
+   explained (`classify_idle()`): its evaluation would rewrite the record with what it already
+   holds. That is where a time-based trigger goes once it is let go (a hold not held, a tap that
+   finished or was cancelled, a completed hold), so an idle `Hold` or `Tap` costs no more than an
+   idle `Down`. A second binding of the same action keeps both evaluated, because which of the two
+   the record ends a tick with depends on which was published. A device lifecycle change, a focus,
+   setting or accessibility change, or tracing forces every binding through in full.
+   `integration.input_resting` drives a skipping server and a full-pass reference in lockstep and
+   compares every record after every tick, and against a digest recorded before the rule existed.
 
 A press and a release inside one window therefore leave `press_count == 1` and `release_count == 1`
 behind, with the *level* back where it started. Both facts are true at once, and that is the point.

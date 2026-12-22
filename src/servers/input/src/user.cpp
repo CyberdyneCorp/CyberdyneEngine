@@ -131,6 +131,9 @@ InputUser::InputUser(Allocator& allocator, u32 id) noexcept
       touched_mark_(allocator),
       frame_slot_(allocator),
       buffer_window_ns_(allocator),
+      bindings_per_action_(allocator),
+      frame_actions_(allocator),
+      buffered_actions_(allocator),
       settings_(allocator),
       states_named_(allocator),
       profile_(allocator),
@@ -169,6 +172,9 @@ Status InputUser::configure(const ActionRegistry& actions) noexcept {
     if (Status sized = buffer_window_ns_.resize(count); !sized) {
         return sized;
     }
+    if (Status sized = bindings_per_action_.resize(count); !sized) {
+        return sized;
+    }
 
     // Command-frame slots, assigned in declaration order. A digital action takes a bit in the three
     // masks; everything else takes an axis. Both are capped, and an action that does not fit is
@@ -195,9 +201,32 @@ Status InputUser::configure(const ActionRegistry& actions) noexcept {
         }
     }
     frame_axis_count_ = axes;
+    if (Status listed = list_sparse_actions(); !listed) {
+        return listed;
+    }
     frame_out_ = CommandFrame{};
     frame_out_.user = id_;
     frame_out_.axis_count = axes;
+    return ok();
+}
+
+Status InputUser::list_sparse_actions() noexcept {
+    // The few actions the end of every tick reads, listed once so that it does not walk all of
+    // them: a project declares hundreds of actions, and at most forty are in the command frame.
+    frame_actions_.clear();
+    buffered_actions_.clear();
+    for (u32 action = 0; action < frame_slot_.size(); ++action) {
+        if (frame_slot_[action] != kNoFrameSlot) {
+            if (Status pushed = frame_actions_.push_back(action); !pushed) {
+                return pushed;
+            }
+        }
+        if (buffer_window_ns_[action] != 0) {
+            if (Status pushed = buffered_actions_.push_back(action); !pushed) {
+                return pushed;
+            }
+        }
+    }
     return ok();
 }
 
@@ -557,9 +586,22 @@ Status InputUser::build_control_index() noexcept {
     return ok();
 }
 
+void InputUser::mark_sole_bindings() noexcept {
+    std::ranges::fill(bindings_per_action_, u16{0});
+    for (const ResolvedBinding& entry : resolved_) {
+        if (entry.binding.action < bindings_per_action_.size()) {
+            ++bindings_per_action_[entry.binding.action];
+        }
+    }
+    for (ResolvedBinding& entry : resolved_) {
+        entry.sole_binding_of_action = entry.binding.action < bindings_per_action_.size() &&
+                                       bindings_per_action_[entry.binding.action] == 1U;
+    }
+}
+
 Status InputUser::rebuild(const ActionRegistry& actions, const MappingContext* const* contexts,
                           u32 context_capacity) noexcept {
-    // FIVE PASSES, IN THIS ORDER, EACH ONE A FUNCTION. Written inline this was a 56-point function,
+    // SIX PASSES, IN THIS ORDER, EACH ONE A FUNCTION. Written inline this was a 56-point function,
     // and the passes are genuinely independent — the reader who wants to know how an override is
     // addressed should not have to scroll past the shadow chain to find out.
     resolved_.clear();
@@ -579,6 +621,7 @@ Status InputUser::rebuild(const ActionRegistry& actions, const MappingContext* c
     }
     apply_overrides(actions);
     compute_shadow_chain();
+    mark_sole_bindings();
     if (Status indexed = build_control_index(); !indexed) {
         return indexed;
     }
@@ -1103,13 +1146,17 @@ void InputUser::evaluate_binding(u32 index, Nanoseconds timestamp, const DeviceR
     }
 }
 
-bool InputUser::republish_steady(u32 index, Nanoseconds timestamp, Control changed) noexcept {
-    BindingRuntime& runtime = runtime_[index];
+bool InputUser::may_reuse_steady(const BindingRuntime& runtime) const noexcept {
     // Not while tracing (the inspector wants every stage), and not under the two accessibility
     // settings that make a binding read controls no event names: a latched sticky modifier, and a
     // stick folded onto the other.
-    if (changed.is_valid() || !runtime.steady || force_full_pass_ || trace_.enabled() ||
-        accessibility_.sticky_modifiers || accessibility_.single_stick) {
+    return runtime.steady && !force_full_pass_ && !trace_.enabled() &&
+           !accessibility_.sticky_modifiers && !accessibility_.single_stick;
+}
+
+bool InputUser::republish_steady(u32 index, Nanoseconds timestamp, Control changed) noexcept {
+    BindingRuntime& runtime = runtime_[index];
+    if (changed.is_valid() || !may_reuse_steady(runtime)) {
         return false;
     }
     if (has_flag(runtime.steady_flags, ActionFlag::Triggered)) {
@@ -1242,10 +1289,10 @@ void InputUser::begin_tick(u64 tick) noexcept {
         touched_mark_[action] = 0;
     }
     touched_count_ = 0;
-    for (usize action = 0; action < claim_.size(); ++action) {
-        claim_[action] = ClaimRecord{};
-        outcomes_[action] = ActionOutcome::NoBindingInActiveContext;
-    }
+    // Every claim and every outcome starts the tick empty: two dense fills, not one indexed store
+    // per action.
+    std::ranges::fill(claim_, ClaimRecord{});
+    std::ranges::fill(outcomes_, ActionOutcome::NoBindingInActiveContext);
 }
 
 void InputUser::observe(const DeviceEvent& event, const DeviceRegistry& registry) noexcept {
@@ -1283,35 +1330,50 @@ void InputUser::observe(const DeviceEvent& event, const DeviceRegistry& registry
     }
 }
 
+bool InputUser::rests(u32 index) const noexcept {
+    if (force_full_pass_) {
+        return false;
+    }
+    const BindingRuntime& runtime = runtime_[index];
+    // A level trigger, idle and not actuated: only an event can move it.
+    if (runtime.phase == TriggerPhase::Idle && runtime.actuation == 0.0F &&
+        !trigger_needs_time(resolved_[index].binding.trigger.kind)) {
+        return true;
+    }
+    // A steady binding with nothing to republish — not pressed, not triggered — and the only one
+    // of its action. This is where a time-based trigger at rest goes: a hold not held, a tap that
+    // finished or was cancelled, a hold that completed. Their kinds read the clock only while
+    // actuated (a hold waiting for its duration is never steady, see `note_steadiness`) or on an
+    // event, so evaluating one here would publish no flags and rewrite the action record with the
+    // value and phase it already holds. Being the action's only binding is what makes that true:
+    // the record was last written by this binding, and no other binding's publication this tick
+    // could have arbitrated differently with it.
+    return runtime.steady_flags == 0 && resolved_[index].sole_binding_of_action &&
+           may_reuse_steady(runtime);
+}
+
 void InputUser::finish_tick(Nanoseconds now, f32 delta_seconds,
                             const DeviceRegistry& registry) noexcept {
     last_delta_ = delta_seconds;
     // The time-dependent half. A hold reaches its duration and a pulse repeats with no event to
-    // provoke them, so every binding that is either mid-phase or has a time-based trigger is
-    // re-evaluated at the tick's own timestamp. A binding that is idle with a level-based trigger
-    // is skipped, which is `input-and-actions`' "process only controls that changed or bindings
-    // that are active".
+    // provoke them, so a binding is re-evaluated at the tick's own timestamp unless `rests()` shows
+    // the evaluation could change nothing, which is `input-and-actions`' "process only controls
+    // that changed or bindings that are active".
     for (usize index = 0; index < resolved_.size(); ++index) {
-        const BindingRuntime& runtime = runtime_[index];
-        const TriggerKind kind = resolved_[index].binding.trigger.kind;
-        if (!force_full_pass_ && runtime.phase == TriggerPhase::Idle && runtime.actuation == 0.0F &&
-            !trigger_needs_time(kind)) {
+        const auto binding = static_cast<u32>(index);
+        if (rests(binding)) {
             // Skipped, but still explained. An action nobody touched this tick has a reason it
             // produced nothing, and the inspector is opened precisely on the ticks where nothing
             // happened.
-            classify_idle(static_cast<u32>(index));
+            classify_idle(binding);
             continue;
         }
-        evaluate_binding(static_cast<u32>(index), now, registry, EventSource::Physical, Control{});
+        evaluate_binding(binding, now, registry, EventSource::Physical, Control{});
     }
     force_full_pass_ = false;
 
-    // Only an action with a buffer window can hold a buffered press, so the window — a dense array
-    // of eight-byte values — decides which of the thousand records is worth reading at all.
-    for (usize action = 0; action < states_.size(); ++action) {
-        if (buffer_window_ns_[action] == 0) {
-            continue;
-        }
+    // Only an action with a buffer window can hold a buffered press, and `configure` listed them.
+    for (const ActionId action : buffered_actions_) {
         ActionState& state = states_[action];
         if (!state.buffer_consumed && state.buffered_until != 0 && now > state.buffered_until) {
             state.buffer_consumed = true;
@@ -1353,11 +1415,8 @@ void InputUser::build_command_frame() noexcept {
     frame_out_.tick = tick_;
     frame_out_.user = id_;
     frame_out_.axis_count = frame_axis_count_;
-    for (usize action = 0; action < states_.size(); ++action) {
+    for (const ActionId action : frame_actions_) {
         const u8 slot = frame_slot_[action];
-        if (slot == kNoFrameSlot) {
-            continue;
-        }
         const ActionState& state = states_[action];
         if ((slot & kFrameButtonFlag) != 0) {
             const u32 bit = 1U << static_cast<u32>(slot & 0x1FU);

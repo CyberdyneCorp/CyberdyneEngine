@@ -55,6 +55,16 @@ function(cy_input_declare_tests)
                            DEFINITION CY_TEST_TIMEOUT_integration)
     set(CY_TEST_BUDGET_integration "${integration_budget}")
     set(CY_TEST_TIMEOUT_integration "${integration_timeout}")
+    # `input_resting`: the end-of-tick pass skips resting bindings, checked by driving a skipping
+    # server and a full-pass reference in lockstep for over a thousand ticks and comparing every
+    # action record. Integration for its cost: two servers resolved for that long are a few
+    # milliseconds, past a unit case's budget.
+    cy_add_test(
+        NAME input_resting
+        KIND integration
+        SOURCES "${cy_input_tests_dir}/test_resting_bindings.cpp"
+        DEPENDENCIES cy::servers-input)
+
     cy_add_test(
         NAME input_scale
         KIND integration
