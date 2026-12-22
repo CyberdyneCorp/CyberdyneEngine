@@ -55,6 +55,13 @@ struct ExecuteOptions {
     /// semaphore is signalled by the last.
     rhi::SemaphoreHandle wait_acquire;
     rhi::SemaphoreHandle signal_present;
+    /// FRAMES IN FLIGHT: wait, ON THE DEVICE, for everything submitted before this graph — every
+    /// queue's timeline as it stands when the graph is submitted. A frame built while the one
+    /// before it still draws may then reuse the images and the history that frame wrote: the two
+    /// overlap on the processor and never on the device. What the PROCESSOR writes is not covered
+    /// by it and needs a copy a frame slot. Off by default: a caller that waited for its last
+    /// frame has nothing left to wait for.
+    bool wait_previous_submissions = false;
     /// Record independent passes into secondary command buffers on job workers, joined before
     /// submission. Off by default, because a graph test must not need a running job system and
     /// because sequential recording is the reference the parallel path is compared against.

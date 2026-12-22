@@ -119,25 +119,26 @@ struct TestMesh {
     return count;
 }
 
-/// Declare, compile and execute one frame of `scene` on the null device.
+/// Declare, compile and execute one frame of `scene` on the null device. Inside the device's frame,
+/// where the scene's copy of the poses is that frame's slot's.
 [[nodiscard]] Status run_frame(rhi::Device& device, SkinnedScene& scene, u64 frame) noexcept {
-    rendering::RenderGraph graph(allocator());
-    if (Status declared = scene.declare(graph, frame); !declared) {
-        return declared;
-    }
-    if (graph.pass_count() == 0) {
-        return ok();
-    }
     Expected<u32, Error> began = device.begin_frame();
     if (!began.has_value()) {
         return make_unexpected(began.error());
     }
-    // An imported buffer's write is a culling root, so the pass survives with no draw reading it.
-    rendering::GraphExecutor executor(allocator(), device);
-    auto executed =
-        executor.execute(graph, rendering::CompileOptions{}, rendering::ExecuteOptions{});
-    if (!executed.has_value()) {
-        return make_unexpected(executed.error());
+    rendering::RenderGraph graph(allocator());
+    if (Status declared = scene.declare(graph, frame); !declared) {
+        return declared;
+    }
+    if (graph.pass_count() != 0) {
+        // An imported buffer's write is a culling root, so the pass survives with no draw reading
+        // it.
+        rendering::GraphExecutor executor(allocator(), device);
+        auto executed =
+            executor.execute(graph, rendering::CompileOptions{}, rendering::ExecuteOptions{});
+        if (!executed.has_value()) {
+            return make_unexpected(executed.error());
+        }
     }
     if (Status idle = device.wait_idle(); !idle) {
         return idle;
@@ -363,4 +364,51 @@ CY_TEST_CASE("skinned scene: what it refuses, by name") {
     CY_CHECK_FALSE(scene.upload_poses(Span<const Mat4>(world.data(), 8), 4, 8).has_value());
     CY_CHECK_FALSE(
         scene.upload_poses(Span<const Mat4>(world.data(), world.size()), 30, 8).has_value());
+}
+
+CY_TEST_CASE("skinned scene: the pose a frame in flight reads is not written by the next") {
+    // The host poses frame N + 1 while the device skins frame N from its own slot's copy. Each copy
+    // is brought up to date from every upload since that slot was last declared, not the last one.
+    NullFixture fixture;
+    CY_REQUIRE(fixture.ok());
+    CY_REQUIRE_EQ(fixture.device().frames_in_flight(), 2U);
+    SkinnedScene scene(allocator());
+    CY_REQUIRE(scene.create(fixture.device(), sized()).has_value());
+    const TestMesh mesh(8, 1);
+    const auto added = scene.add_mesh(mesh.description(InfluenceCount::Four, 4));
+    CY_REQUIRE(added.has_value());
+    const auto instance = scene.add_instance(*added);
+    CY_REQUIRE(instance.has_value());
+    CY_REQUIRE(scene.set_pose(*instance, 0).has_value());
+
+    const auto placed = [](f32 at) { return Mat4::from_translation(Vec3{at, 0.0F, 0.0F}); };
+    const auto packed = [&](f32 at) { return render::geometry::pack_bone_matrix(placed(at)); };
+    std::vector<Mat4> world(4, placed(1.0F));
+    const auto upload = [&](u32 first, u32 count) {
+        return scene.upload_poses(Span<const Mat4>(world.data(), world.size()), first, count)
+            .has_value();
+    };
+    CY_REQUIRE(upload(0, 4));
+    CY_REQUIRE(run_frame(fixture.device(), scene, 1).has_value());
+    const Span<const GpuBoneMatrix> first = scene.device_pose_buffer();
+    CY_CHECK(identical(first[0], packed(1.0F)));
+
+    // Matrix 0 moves for frame 2, matrix 3 for frame 3: frame 1's copy keeps what it was given
+    // until its slot comes round, and then takes both.
+    world[0] = placed(2.0F);
+    CY_REQUIRE(upload(0, 1));
+    CY_CHECK(identical(first[0], packed(1.0F)));
+    CY_REQUIRE(run_frame(fixture.device(), scene, 2).has_value());
+    const Span<const GpuBoneMatrix> second = scene.device_pose_buffer();
+    CY_CHECK(second.data() != first.data());
+    CY_CHECK(identical(second[0], packed(2.0F)));
+    CY_CHECK(identical(second[1], packed(1.0F)));
+    CY_CHECK(identical(first[0], packed(1.0F)));
+    world[3] = placed(3.0F);
+    CY_REQUIRE(upload(3, 1));
+    CY_REQUIRE(run_frame(fixture.device(), scene, 3).has_value());
+    CY_CHECK(scene.device_pose_buffer().data() == first.data());
+    CY_CHECK(identical(first[0], packed(2.0F)));
+    CY_CHECK(identical(first[3], packed(3.0F)));
+    CY_CHECK(identical(second[3], packed(1.0F)));
 }

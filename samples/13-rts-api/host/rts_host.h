@@ -510,10 +510,11 @@ public:
     [[nodiscard]] cy::f64 last_frame_ms() const noexcept { return frame_ms_; }
 
     /// What the host's frame calls before it first writes memory the device reads: the GI's
-    /// update retires the probes and cards the last frame gathered and submits the next ones into
-    /// the device caches' mirrors (`gi::ProbeGatherBackend`: "the frame that ran the previous
-    /// submission has completed by then"). A renderer that lets the host's frame run beside the
-    /// device's frame (`MapRenderer`) sets it to wait for that frame; with none set, nothing waits.
+    /// update retires the probes and cards an earlier frame gathered and submits the next ones
+    /// (`gi::ProbeGatherBackend`: the frame that ran the submission it retires has completed by
+    /// then). A renderer that lets the host's frame run beside the device's (`MapRenderer`) sets it
+    /// to wait for that frame — with `frames_ahead` one, the frame before last; with none set,
+    /// nothing waits.
     using DeviceFence = cy::Status (*)(void* user) noexcept;
     void set_device_fence(DeviceFence fence, void* user) noexcept {
         device_fence_ = fence;

@@ -126,6 +126,7 @@ Status GpuRadianceCache::create(Allocator& allocator, rhi::Device& device, GpuGi
     scene_ = &scene;
     desc_ = desc;
     hardware_pipelines_ = device.capabilities().has(rhi::Capability::RayTracing);
+    writes_.create(device, scene.desc_.frames_ahead > 0);
     Status made = create_layouts();
     if (made) {
         made = create_pipelines();
@@ -357,7 +358,9 @@ Status GpuRadianceCache::create_buffers() noexcept {
         // Host-visible, so a batch zeroes it in place before it is recorded.
         {"gi tier counters", static_cast<u64>(kCounterCount) * 4U, output,
          rhi::MemoryUse::HostVisibleDeviceLocal},
-        {"gi probe results host", desc_.max_selection * kResultVec4s * kVec4, host,
+        // A part an update still in flight, as the card results' readback has.
+        {"gi probe results host",
+         desc_.max_selection * kResultVec4s * kVec4 * (scene_->desc_.frames_ahead + 1U), host,
          rhi::MemoryUse::Readback},
         {"gi probe samples host", desc_.max_queries * kVec4, host, rhi::MemoryUse::Readback},
         {"gi tier results host", desc_.max_tier_rays * kTierResultVec4s * kVec4, host,
@@ -371,17 +374,22 @@ Status GpuRadianceCache::create_buffers() noexcept {
         description.size = requests[index].size;
         description.usage = requests[index].usage;
         description.memory = requests[index].memory;
+        const bool host_written = requests[index].memory == rhi::MemoryUse::HostVisibleDeviceLocal;
+        if (host_written && writes_.staged()) {
+            description.usage = description.usage | rhi::BufferUsage::TransferDestination;
+        }
         Expected<rhi::BufferHandle, Error> buffer = device_->create_buffer(description);
         if (!buffer.has_value()) {
             return make_unexpected(buffer.error());
         }
         buffers_[index] = *buffer;
         sizes_[index] = requests[index].size;
-        if (requests[index].memory == rhi::MemoryUse::HostVisibleDeviceLocal) {
-            if (void* pointer = device_->buffer_mapped_pointer(*buffer); pointer != nullptr) {
-                // The layout reads "no probe" until it is written; everything else reads zero.
-                std::memset(pointer, index == kLayout ? 0xFF : 0,
-                            static_cast<usize>(requests[index].size));
+        if (host_written) {
+            // The layout reads "no probe" until it is written; everything else reads zero.
+            if (Status served = writes_.add(index, requests[index].name, *buffer,
+                                            requests[index].size, index == kLayout ? 0xFF : 0);
+                !served) {
+                return served;
             }
         }
     }
@@ -473,8 +481,13 @@ void GpuRadianceCache::destroy() noexcept {
     hardware_set_ = {};
     revisions_.clear();
     seen_.clear();
-    handles_.clear();
-    submitted_revisions_.clear();
+    for (InFlight& entry : in_flight_) {
+        entry.handles.clear();
+        entry.revisions.clear();
+        entry.declared = false;
+    }
+    current_ = 0;
+    writes_.destroy();
     layout_valid_ = false;
     hardware_pipelines_ = false;
     device_ = nullptr;
@@ -501,12 +514,24 @@ gi::RadianceSource GpuRadianceCache::world_tier() const noexcept {
 }
 
 void* GpuRadianceCache::mapped(Binding binding) const noexcept {
-    return device_ == nullptr ? nullptr : device_->buffer_mapped_pointer(buffers_[binding]);
+    if (device_ == nullptr) {
+        return nullptr;
+    }
+    void* host = writes_.data(binding);
+    return host != nullptr ? host : device_->buffer_mapped_pointer(buffers_[binding]);
+}
+
+Status GpuRadianceCache::declare_writes(RenderGraph& graph) noexcept {
+    if (Status scene = scene_->declare_writes(graph); !scene) {
+        return scene;
+    }
+    return writes_.declare(graph);
 }
 
 void GpuRadianceCache::write_constants() noexcept {
     if (void* target = mapped(kConstants); target != nullptr) {
         std::memcpy(target, constants_, sizeof(constants_));
+        writes_.wrote(kConstants, 0, sizeof(constants_));
     }
 }
 
@@ -553,6 +578,7 @@ void GpuRadianceCache::write_layout(const gi::RadianceCache& cache) noexcept {
                           wrap(cell[0], edge);
         layout[(probe.level * cells) + index] = handle;
     }
+    writes_.wrote(kLayout, 0, static_cast<u64>(cells) * settings.levels * sizeof(u32));
     constants_[kWordGather + 2] = settings.levels;
     constants_[kWordGather + 3] = settings.half_extent_probes;
     constants_[kWordLayout + 0] = bits(settings.base_spacing_metres);
@@ -574,6 +600,11 @@ void GpuRadianceCache::upload_payload(const gi::RadianceCache& cache, u32 handle
     const Span<const f32> payload = cache.probe_payload(handle);
     std::memcpy(payloads + (static_cast<usize>(handle) * stride), payload.data(),
                 static_cast<usize>(stride) * sizeof(f32));
+    // From the last update to the last axis distance: the placement before them did not move.
+    writes_.wrote(kProbes, ((static_cast<u64>(handle) * kProbeVec4s * 4U) + 4U) * sizeof(f32),
+                  10U * sizeof(f32));
+    writes_.wrote(kPayloads, static_cast<u64>(handle) * stride * sizeof(f32),
+                  static_cast<u64>(stride) * sizeof(f32));
     updated_[handle] = probe.last_update_frame;
 }
 
@@ -635,6 +666,7 @@ Status GpuRadianceCache::mirror(const gi::RadianceCache& cache) noexcept {
         }
         record[14] = 0.0F;
         record[15] = 0.0F;
+        writes_.wrote(kProbes, static_cast<u64>(handle) * kProbeVec4s * kVec4, kProbeVec4s * kVec4);
         upload_payload(cache, handle, records, payloads, stride);
         revisions_[handle] = probe.revision;
         seen_[handle] = 1;
@@ -678,9 +710,11 @@ u32 GpuRadianceCache::submit(const gi::RadianceCache& cache, Span<const u32> sel
                              const gi::ProbeUpdateContext& context) noexcept {
     submission_ = GpuProbeSubmission{};
     submission_.frame = context.frame;
-    handles_.clear();
-    submitted_revisions_.clear();
-    declared_ = false;
+    InFlight& flight = in_flight_[current_];
+    flight.handles.clear();
+    flight.revisions.clear();
+    flight.frame = context.frame;
+    flight.declared = false;
     error_ = Error{};
     if (device_ == nullptr || scene_ == nullptr || field_ == nullptr) {
         error_ = Error{ErrorCode::InvalidArgument,
@@ -734,6 +768,7 @@ u32 GpuRadianceCache::submit(const gi::RadianceCache& cache, Span<const u32> sel
         entry[6] = unit.z;
         entry[7] = 0.0F;
     }
+    writes_.wrote(kDirections, 0, static_cast<u64>(rays) * 2U * kVec4);
 
     // A PREFIX when the device was sized for fewer probes than the budget: the selection is in
     // priority order — starved probes first — so what is dropped is the least urgent work.
@@ -743,14 +778,15 @@ u32 GpuRadianceCache::submit(const gi::RadianceCache& cache, Span<const u32> sel
     for (u32 index = 0; index < accepted; ++index) {
         const u32 handle = selected[index];
         list[index] = handle;
-        if (!handles_.push_back(handle) ||
-            !submitted_revisions_.push_back(probes[handle].revision)) {
+        if (!flight.handles.push_back(handle) ||
+            !flight.revisions.push_back(probes[handle].revision)) {
             error_ = Error{ErrorCode::OutOfMemory, "the submission list could not grow"};
-            handles_.clear();
-            submitted_revisions_.clear();
+            flight.handles.clear();
+            flight.revisions.clear();
             return 0;
         }
     }
+    writes_.wrote(kSelection, 0, static_cast<u64>(accepted) * sizeof(u32));
     constants_[kWordCounts + 2] = rays;
     constants_[kWordCounts + 3] = accepted;
     constants_[kWordGather + 0] = bits(context.max_ray_distance_metres);
@@ -820,6 +856,9 @@ Status GpuRadianceCache::declare(RenderGraph& graph) noexcept {
                     "nothing was submitted; a gather over an empty selection would report success "
                     "and write nothing");
     }
+    if (Status written = declare_writes(graph); !written) {
+        return written;
+    }
     const bool hardware = submission_.tier == gi::RadianceSource::HardwareTrace;
     const auto frame = static_cast<u32>(submission_.frame & 0xFFFFFFFFULL);
     // One workgroup per probe: its lanes are the probe's rays.
@@ -834,43 +873,59 @@ Status GpuRadianceCache::declare(RenderGraph& graph) noexcept {
         .write(import(graph, kPayloads), Access::ComputeStorageReadWrite)
         .write(import(graph, kResults), Access::ComputeStorageWrite)
         .record(&record_dispatch, &gather_);
-    results_copy_ = Copy{this, kResults, kResultsHost,
-                         static_cast<u64>(submission_.probes) * kResultVec4s * kVec4};
+    results_copy_ =
+        Copy{this, kResults, kResultsHost,
+             static_cast<u64>(submission_.probes) * kResultVec4s * kVec4, results_offset()};
     declare_copy(graph, results_copy_, "gi probe results readback");
     if (Status status = graph.status(); !status) {
         return status;
     }
-    declared_ = true;
+    in_flight_[current_].declared = true;
     return ok();
 }
 
+u32 GpuRadianceCache::frames_ahead() const noexcept {
+    return scene_ == nullptr ? 0U : scene_->desc_.frames_ahead;
+}
+
+u64 GpuRadianceCache::results_offset() const noexcept {
+    return static_cast<u64>(current_) * desc_.max_selection * kResultVec4s * kVec4;
+}
+
 u32 GpuRadianceCache::retire(gi::RadianceCache& cache) noexcept {
-    if (device_ == nullptr || handles_.empty()) {
+    if (device_ == nullptr) {
         return 0;
     }
-    if (!declared_) {
+    current_ = (current_ + 1U) % (scene_->desc_.frames_ahead + 1U);
+    InFlight& flight = in_flight_[current_];
+    if (flight.handles.empty()) {
+        return 0;
+    }
+    if (!flight.declared) {
         // Submitted and never declared: nothing ran, so nothing comes back.
-        handles_.clear();
-        submitted_revisions_.clear();
+        flight.handles.clear();
+        flight.revisions.clear();
         return 0;
     }
     const auto* results = static_cast<const f32*>(mapped(kResultsHost));
     if (results == nullptr) {
         return 0;
     }
+    constexpr u64 kFloatBytes = sizeof(f32);
+    results += results_offset() / kFloatBytes;
     const u32 stride = gi::encoding_traits(cache.settings().encoding).floats_per_probe;
     u32 written = 0;
-    for (usize index = 0; index < handles_.size(); ++index) {
+    for (usize index = 0; index < flight.handles.size(); ++index) {
         const f32* record = results + (index * kResultVec4s * 4U);
         gi::ProbeGatherResult result;
-        result.probe = handles_[index];
-        result.revision = submitted_revisions_[index];
+        result.probe = flight.handles[index];
+        result.revision = flight.revisions[index];
         result.payload = Span<const f32>(record, stride);
         for (u32 axis = 0; axis < 6; ++axis) {
             result.axis_distance[axis] = record[48 + axis];
         }
         result.error = record[54];
-        result.frame = submission_.frame;
+        result.frame = flight.frame;
         if (cache.apply(result)) {
             // The device holds this payload already: the gather wrote it in place.
             if (result.probe < updated_.size()) {
@@ -879,9 +934,9 @@ u32 GpuRadianceCache::retire(gi::RadianceCache& cache) noexcept {
             written += 1;
         }
     }
-    handles_.clear();
-    submitted_revisions_.clear();
-    declared_ = false;
+    flight.handles.clear();
+    flight.revisions.clear();
+    flight.declared = false;
     return written;
 }
 
@@ -907,6 +962,7 @@ Status GpuRadianceCache::set_queries(Span<const GpuProbeQuery> queries) noexcept
         entry[6] = queries[index].normal.z;
         entry[7] = 0.0F;
     }
+    writes_.wrote(kQueries, 0, queries.size() * kQueryVec4s * kVec4);
     query_count_ = static_cast<u32>(queries.size());
     return ok();
 }
@@ -916,6 +972,9 @@ Status GpuRadianceCache::declare_sample(RenderGraph& graph, u64 frame) noexcept 
         return fail(ErrorCode::InvalidArgument,
                     "a query needs a created cache, an uploaded probe set and a batch from "
                     "set_queries()");
+    }
+    if (Status written = declare_writes(graph); !written) {
+        return written;
     }
     sample_ = Recording{
         this, kSample,
@@ -984,7 +1043,7 @@ void GpuRadianceCache::record_dispatch(const PassContext& context, void* user) n
 
 void GpuRadianceCache::record_copy(const PassContext& context, void* user) noexcept {
     const auto* copy = static_cast<const Copy*>(user);
-    const rhi::BufferCopy region{0, 0, copy->bytes};
+    const rhi::BufferCopy region{0, copy->destination_offset, copy->bytes};
     context.commands->copy_buffer(copy->self->buffers_[copy->source],
                                   copy->self->buffers_[copy->destination],
                                   Span<const rhi::BufferCopy>(&region, 1));
@@ -1038,6 +1097,8 @@ Status GpuTierTracer::set_view(const gi::ScreenView* view) noexcept {
         colour[(pixel * 4U) + 2] = view->colour[pixel].z;
         colour[(pixel * 4U) + 3] = 0.0F;
     }
+    cache.writes_.wrote(GpuRadianceCache::kScreenDepth, 0, pixels * sizeof(f32));
+    cache.writes_.wrote(GpuRadianceCache::kScreenColour, 0, pixels * kVec4);
     constants[kWordScreen + 0] = view->width;
     constants[kWordScreen + 1] = view->height;
     constants[kWordScreen + 2] = view->max_steps;
@@ -1110,6 +1171,7 @@ Status GpuTierTracer::set_rays(Span<const GpuTierRay> rays) noexcept {
         entry[6] = rays[index].direction.z;
         entry[7] = 0.0F;
     }
+    cache.writes_.wrote(GpuRadianceCache::kTierRays, 0, rays.size() * kTierRayVec4s * kVec4);
     ray_count_ = static_cast<u32>(rays.size());
     cache.constants_[kWordBudget + 2] = ray_count_;
     cache.write_constants();
@@ -1133,6 +1195,10 @@ Status GpuTierTracer::declare(RenderGraph& graph, GpuTierMode mode) noexcept {
 
     // The counters start each batch at zero, written in place like every other host input.
     std::memset(cache.mapped(C::kCounters), 0, static_cast<usize>(kCounterCount) * sizeof(u32));
+    cache.writes_.wrote(C::kCounters, 0, static_cast<u64>(kCounterCount) * sizeof(u32));
+    if (Status written = cache.declare_writes(graph); !written) {
+        return written;
+    }
     const ResourceId counters = cache.import(graph, C::kCounters);
     const ResourceId hzb = cache.import(graph, C::kScreenHzb);
     if (screen_ && accelerated && hzb_dirty_) {

@@ -480,10 +480,11 @@ frame's own area shading (a rect within 1%, a disc 2%, a sphere and a tube 5%).
 - **The card gather through the radiance cache.** The card gather traces the field and reads the
   cards directly — the surface-cache radiosity of stage 2 — rather than the device radiance cache
   stage 3 added beside it; joining the two is the composite's work, with the resolve.
-- **Frames in flight for the caches.** The resolve's constants are a ring of
-  `rhi::kMaxFramesInFlight` and its descriptor sets are per frame, but the scene's, the cards' and
-  the probes' buffers are written in place, which is right for a frame that drains before the next
-  update — the beauty shot's and every suite's — and not yet for a pipelined one.
+- **Frames in flight for the hardware tier.** A host that runs ahead of the device says by how much
+  (`GpuGiSceneDescription::frames_ahead`): what it writes into the scene, the cards and the probes
+  is then staged and copied in the frame that reads it (`host_writes.h`), and an update retires the
+  submission of `frames_ahead + 1` updates ago. `raytracing_gpu`'s structures are still written in
+  place, so `GpuGiFrame::create` refuses `hardware` with it.
 - **The frame's shadow cascade.** The shadow map is a `gi::ShadowMap` depth array the host provides
   (captured from the field, or assigned from a renderer's pass); binding the cascade is stage 4.
 - **Measured card and gather costs in the beauty shot's budget.** `GpuGiFrame` feeds the budget

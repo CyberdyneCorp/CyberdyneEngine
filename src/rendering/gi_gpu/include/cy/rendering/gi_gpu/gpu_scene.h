@@ -44,6 +44,7 @@
 #include <cy/rendering/gi/distance_field.h>
 #include <cy/rendering/gi/lighting.h>
 #include <cy/rendering/gi/surface_cache.h>
+#include <cy/rendering/gi_gpu/host_writes.h>
 #include <cy/rendering/graph/graph.h>
 
 namespace cy::rendering::gi_gpu {
@@ -72,6 +73,10 @@ struct GpuGiSceneDescription {
     u32 max_selection = 1024;
     /// The most rays one `declare_trace` batch may carry.
     u32 max_rays = 4096;
+    /// Frames the host updates ahead of the device's completed ones. Zero — the frame that ran the
+    /// last submission has completed by the next update — writes the buffers in place. One or more
+    /// stages every write (host_writes.h) and folds each submission back that many updates later.
+    u32 frames_ahead = 0;
 };
 
 /// What one `upload_field` wrote.
@@ -187,6 +192,10 @@ public:
     // --- A trace batch against the uploaded field -----------------------------------------------
 
     [[nodiscard]] Status set_rays(Span<const GpuTraceRay> rays) noexcept;
+    /// Apply what the uploads above staged, before the first pass of `graph` that reads it. Every
+    /// `declare` of this module does it first; a pass outside it that binds `field_binding()` on a
+    /// scene with `frames_ahead` calls it itself. Nothing on a scene that writes in place.
+    [[nodiscard]] Status declare_writes(RenderGraph& graph) noexcept;
     /// Declare the batch `set_rays` wrote and the copy of its hits to the host.
     [[nodiscard]] Status declare_trace(RenderGraph& graph) noexcept;
     /// After the frame's fence. `out` is at most the batch.
@@ -251,11 +260,13 @@ private:
         Binding source = kHits;
         Binding destination = kHitsReadback;
         u64 bytes = 0;
+        u64 destination_offset = 0;
     };
 
     [[nodiscard]] Status create_pipelines() noexcept;
     [[nodiscard]] Status create_buffers() noexcept;
     [[nodiscard]] Status write_descriptors() noexcept;
+    /// Where the host writes or reads `binding`: its staged shadow, or the mapped buffer.
     [[nodiscard]] void* mapped(Binding binding) const noexcept;
     void write_constants() noexcept;
     void apply_brick(const gi::DistanceField& field, const gi::FieldBrickChange& change,
@@ -286,6 +297,7 @@ private:
     u32 field_window_ = 0;
     /// The revision of each card as last written, and whether it was live and where: a change of
     /// either of the last two is what rebuilds the grid.
+    HostWrites writes_;
     Array<u32> card_revisions_;
     Array<Vec3> card_positions_;
     /// The pages whose position or liveness the last `upload_cards` found moved.

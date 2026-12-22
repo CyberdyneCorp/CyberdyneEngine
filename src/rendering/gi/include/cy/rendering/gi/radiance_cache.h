@@ -114,6 +114,14 @@ struct Probe {
     /// a result for a probe invalidated while its gather was in flight is dropped rather than
     /// undoing the invalidation. The same contract as `SurfacePage::revision`.
     u32 revision = 0;
+    /// The updates until a backend answers the submission of `in_flight_revision`; zero when none
+    /// is in flight. A change to the probe since makes that answer one that will be dropped, so the
+    /// probe is not in flight any more. Only a backend with `frames_ahead` leaves it non-zero.
+    u32 in_flight = 0;
+    u32 in_flight_revision = 0;
+    [[nodiscard]] bool awaits_backend() const noexcept {
+        return in_flight != 0 && in_flight_revision == revision;
+    }
     /// What the GI volumes resolved to at this probe when it was placed (gi_volume.h). Neutral —
     /// one, one, `Automatic` — where no volume reaches, which is every probe of a scene with none.
     f32 update_rate = 1.0F;
@@ -233,7 +241,8 @@ struct TracedCacheSamples {
 /// Asynchronous by construction. `submit` takes this update's selection; the work runs when the
 /// caller executes its frame; `retire` hands the results back through `RadianceCache::apply` at the
 /// start of the next update, so the caller's contract is that the frame that ran the previous
-/// submission has completed by then.
+/// submission has completed by then — or, of a backend with `frames_ahead`, the frame that many
+/// before it.
 class ProbeGatherBackend {
 public:
     ProbeGatherBackend() = default;
@@ -251,7 +260,14 @@ public:
                                      const ProbeUpdateContext& context) noexcept = 0;
 
     /// Hand the results of the last submission to `cache.apply()`. Returns how many it handed.
+    /// Called once an update.
     virtual u32 retire(RadianceCache& cache) noexcept = 0;
+
+    /// How many updates LATER THAN THE NEXT ONE a submission is retired: zero when the frame that
+    /// ran it has completed by the next update, one when the host updates again while the device
+    /// still runs it, as a host with frames in flight does. `retire` then answers the submission of
+    /// `frames_ahead + 1` updates ago, and the caller's contract is that THAT frame has completed.
+    [[nodiscard]] virtual u32 frames_ahead() const noexcept { return 0; }
 };
 
 /// World-space probes storing incoming radiance.

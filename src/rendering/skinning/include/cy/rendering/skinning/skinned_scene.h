@@ -39,10 +39,10 @@
 //
 // Blend shapes: the scene's dispatches name none. A mesh with active shapes is a `SkinPass`.
 //
-// Frames in flight: the same contract `SkinPass` states. The pose buffer is host-visible and the
-// output is double buffered by frame PARITY, not by frame in flight, so a caller that submits a
-// second frame before the first has completed must keep a scene per frame in flight. The suites
-// drain each frame.
+// ORDER THE DEVICE'S FRAMES. The pose buffer has a copy a frame slot, so the host may pose the next
+// frame while the device skins the last. The OUTPUT is double buffered by frame parity, not by
+// frame in flight: a caller with frames in flight submits each graph with
+// `ExecuteOptions::wait_previous_submissions`, so that two frames never skin at once.
 //
 // No dependency on `cy::animation`: the renderer layer builds with `CY_ANIMATION=OFF`, so the pose
 // arrives as the world's matrix span and dirty range rather than as a `PoseWorld`:
@@ -160,8 +160,9 @@ public:
     [[nodiscard]] Status remove_instance(SkinnedInstance instance) noexcept;
     [[nodiscard]] bool live(SkinnedInstance instance) const noexcept;
 
-    /// Write the pose world's changed range — `matrices[first, first + count)` — into the device
-    /// pose buffer at the same indices. Nothing outside the range is touched. `count` zero writes
+    /// Take the pose world's changed range — `matrices[first, first + count)` — for the device
+    /// pose buffer at the same indices; the next `declare` brings its frame slot's copy up to date.
+    /// Nothing outside the range is touched. `count` zero writes
     /// nothing, which is a frame in which nothing was published.
     [[nodiscard]] Status upload_poses(Span<const Mat4> matrices, u32 first, u32 count) noexcept;
 
@@ -172,7 +173,8 @@ public:
 
     /// Declare the pass that skins every instance with a pose, writing the half of each window
     /// `frame_index`'s parity selects. Nothing is declared when no instance has a pose, which is
-    /// what leaves a frame with no skinned instance the frame it was.
+    /// what leaves a frame with no skinned instance the frame it was. With frames in flight, call
+    /// it between `begin_frame` and `end_frame`: it writes that frame slot's copy of the poses.
     [[nodiscard]] Status declare(RenderGraph& graph, u64 frame_index) noexcept;
 
     /// The output resources the last `declare` created, for every pass that draws from them to
@@ -192,8 +194,11 @@ public:
     [[nodiscard]] Expected<Span<const Vec3>, Error> read_back_positions() const noexcept;
     [[nodiscard]] Expected<Span<const render::PackedNormalTangent>, Error> read_back_frames()
         const noexcept;
-    /// The device pose buffer as the dispatch reads it, for a test that checks what the upload did.
+    /// The pose buffer as the next `declare` hands it to the device, for a test that checks what
+    /// the upload did.
     [[nodiscard]] Span<const render::geometry::GpuBoneMatrix> pose_buffer() const noexcept;
+    /// The copy the last `declare`'s dispatch reads.
+    [[nodiscard]] Span<const render::geometry::GpuBoneMatrix> device_pose_buffer() const noexcept;
 
     [[nodiscard]] const SkinnedSceneStats& stats() const noexcept { return stats_; }
 
@@ -225,8 +230,9 @@ private:
     };
 
     struct Buffers {
-        rhi::BufferHandle bones;
-        rhi::BufferHandle bone_dual_quaternions;
+        /// One a frame slot: the host poses the next frame while the device skins the last.
+        rhi::BufferHandle bones[rhi::kMaxFramesInFlight];
+        rhi::BufferHandle bone_dual_quaternions[rhi::kMaxFramesInFlight];
         rhi::BufferHandle blend_shape_deltas;
         rhi::BufferHandle active_blend_shapes;
         rhi::BufferHandle in_positions;
@@ -241,6 +247,9 @@ private:
     [[nodiscard]] Status create_buffers() noexcept;
     [[nodiscard]] Expected<u32, Error> take_output_window(u32 vertices) noexcept;
     [[nodiscard]] const Instance* instance_of(SkinnedInstance instance) const noexcept;
+    [[nodiscard]] Status create_descriptor_sets() noexcept;
+    /// Bring the device frame's own copy of the poses up to date.
+    [[nodiscard]] Status flush_poses(u32 slot) noexcept;
     [[nodiscard]] Status prepare_dispatches(u64 frame_index) noexcept;
     static void record_skin(const PassContext& context, void* user) noexcept;
     static void record_readback(const PassContext& context, void* user) noexcept;
@@ -248,7 +257,19 @@ private:
     rhi::Device* device_ = nullptr;
     SkinnedSceneDescription desc_{};
     detail::SkinPipeline pipeline_;
-    rhi::DescriptorSetHandle descriptor_set_;
+    rhi::DescriptorSetHandle descriptor_sets_[rhi::kMaxFramesInFlight];
+    /// The pose buffer as the host last wrote it, and what of it each slot's copy still lacks: the
+    /// matrices published since the slot was last declared, not the last upload's alone.
+    struct Stale {
+        u32 first = 0;
+        u32 end = 0;
+    };
+    Array<render::geometry::GpuBoneMatrix> bones_;
+    Array<render::geometry::GpuBoneDualQuaternion> duals_;
+    Stale stale_[rhi::kMaxFramesInFlight];
+    u32 slot_count_ = 0;
+    /// The slot the last `declare` skinned from.
+    u32 slot_ = 0;
     Buffers buffers_{};
     Array<Mesh> meshes_;
     Array<Instance> instances_;

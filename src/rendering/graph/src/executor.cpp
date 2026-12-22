@@ -398,6 +398,28 @@ bool GraphExecutor::records_multiview() const noexcept {
     return device_->capabilities().has(rhi::Capability::Multiview);
 }
 
+namespace {
+
+/// Every submit of the graph waits, not the first alone: a submit on another queue need not depend
+/// on the first, and would run beside the previous frame.
+[[nodiscard]] Status wait_for_previous(const u64 (&previous)[rhi::kQueueKindCount],
+                                       Array<rhi::TimelineWait>& waits) noexcept {
+    for (u32 queue = 0; queue < rhi::kQueueKindCount; ++queue) {
+        if (previous[queue] == 0) {
+            continue;
+        }
+        rhi::TimelineWait wait;
+        wait.queue = static_cast<rhi::QueueKind>(queue);
+        wait.value = previous[queue];
+        if (Status pushed = waits.push_back(wait); !pushed) {
+            return pushed;
+        }
+    }
+    return ok();
+}
+
+}  // namespace
+
 Status GraphExecutor::record_and_submit(RenderGraph& graph, CompiledGraph& plan,
                                         const ExecuteOptions& options,
                                         ExecutionResult& result) noexcept {
@@ -411,6 +433,13 @@ Status GraphExecutor::record_and_submit(RenderGraph& graph, CompiledGraph& plan,
     rhi::BarrierRecorder& barriers = device_->barrier_recorder(barrier_key);
 
     Array<rhi::CommandBufferHandle> secondaries(*allocator_);
+
+    // Read before this graph submits anything, so none of its own submits is among them.
+    u64 previous[rhi::kQueueKindCount] = {};
+    for (u32 queue = 0; options.wait_previous_submissions && queue < rhi::kQueueKindCount;
+         ++queue) {
+        previous[queue] = device_->timeline_value(static_cast<rhi::QueueKind>(queue));
+    }
 
     for (usize submit_index = 0; submit_index < plan.submits.size(); ++submit_index) {
         Submit& submit = plan.submits[submit_index];
@@ -559,6 +588,9 @@ Status GraphExecutor::record_and_submit(RenderGraph& graph, CompiledGraph& plan,
         info.command_buffers = Span<const rhi::CommandBufferHandle>(&*primary, 1);
 
         Array<rhi::TimelineWait> waits(*allocator_);
+        if (Status waited = wait_for_previous(previous, waits); !waited) {
+            return waited;
+        }
         for (const SemaphoreWait& wait : submit.waits) {
             // The plan counts a queue's signals from 1 each frame; the device's timeline is
             // monotonic for the device's life. Translate through the submit that produced it.
@@ -652,6 +684,8 @@ Expected<ExecutionResult, Error> GraphExecutor::execute(RenderGraph& graph,
         compile_options.queue_available[static_cast<u32>(rhi::QueueKind::Graphics)] = true;
     }
 
+    compile_options.follows_previous_submissions =
+        compile_options.follows_previous_submissions || options.wait_previous_submissions;
     Expected<CompiledGraph, Error> plan = compile_only(graph, compile_options);
     if (!plan) {
         return make_unexpected(plan.error());

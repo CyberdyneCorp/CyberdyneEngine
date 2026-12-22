@@ -146,6 +146,7 @@ public:
     [[nodiscard]] u32 submit(const gi::RadianceCache& cache, Span<const u32> selected,
                              const gi::ProbeUpdateContext& context) noexcept override;
     u32 retire(gi::RadianceCache& cache) noexcept override;
+    [[nodiscard]] u32 frames_ahead() const noexcept override;
 
     /// Declare the gather and the copy of its results to the host. Call once after each `submit`
     /// that accepted probes; a submission never declared is dropped at `retire`.
@@ -232,6 +233,7 @@ private:
         Binding source = kResults;
         Binding destination = kResultsHost;
         u64 bytes = 0;
+        u64 destination_offset = 0;
     };
 
     [[nodiscard]] Status create_layouts() noexcept;
@@ -239,7 +241,12 @@ private:
     [[nodiscard]] Status create_buffers() noexcept;
     [[nodiscard]] Status write_descriptors() noexcept;
     [[nodiscard]] Status write_hardware_descriptors() noexcept;
+    /// Where the host writes or reads `binding`: its staged shadow, or the mapped buffer.
     [[nodiscard]] void* mapped(Binding binding) const noexcept;
+    /// Apply what the host staged for this cache and its scene, before a pass that reads either.
+    [[nodiscard]] Status declare_writes(RenderGraph& graph) noexcept;
+    /// Where the current submission's results land in the host copy, in bytes.
+    [[nodiscard]] u64 results_offset() const noexcept;
     void write_constants() noexcept;
     void write_sky(const gi::SkyTerm& sky) noexcept;
     [[nodiscard]] Status mirror(const gi::RadianceCache& cache) noexcept;
@@ -276,6 +283,7 @@ private:
     bool hardware_pipelines_ = false;
     rhi::BufferHandle buffers_[kBufferCount];
     u64 sizes_[kBufferCount] = {};
+    /// One pool: `set_timing` is a measurement's, whose caller waits for each batch it times.
     rhi::QueryPoolHandle timer_;
     bool timing_ = false;
     bool timed_ = false;
@@ -296,10 +304,17 @@ private:
     i32 centres_[kMaxProbeLevels][3] = {};
     bool layout_valid_ = false;
 
+    HostWrites writes_;
     GpuProbeSubmission submission_{};
-    Array<u32> handles_;
-    Array<u32> submitted_revisions_;
-    bool declared_ = false;
+    /// One submission until it is retired, turned over by `retire` as `GpuSurfaceShading`'s are.
+    struct InFlight {
+        Array<u32> handles;
+        Array<u32> revisions;
+        u64 frame = 0;
+        bool declared = false;
+    };
+    InFlight in_flight_[rhi::kMaxFramesInFlight];
+    u32 current_ = 0;
     u32 query_count_ = 0;
     Error error_{};
 

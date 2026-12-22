@@ -381,6 +381,7 @@ Status SurfaceCache::select(Span<const SurfacePage> pages, const SurfaceUpdateCo
         entry.starved = age_of(page) >= context.max_age_frames;
         entry.priority = priority_of(page, frame);
         entry.handle = handle;
+        entry.in_flight = page.awaits_backend();
         if (Status pushed = ranked.push_back(entry); !pushed) {
             return pushed;
         }
@@ -434,6 +435,8 @@ SurfaceUpdateReport SurfaceCache::service(const SurfaceUpdateContext& context, b
         for (usize index = 0; index < report.pages_updated; ++index) {
             error_total += pages_[selected[index]].error;
         }
+        detail::note_in_flight(pages_, selected.span().subspan(0, report.pages_updated),
+                               backend_->frames_ahead());
         report.mean_error =
             report.pages_updated == 0 ? 0.0F : error_total / static_cast<f32>(report.pages_updated);
         diagnostics_.last_update = report;

@@ -595,8 +595,12 @@ public:
     /// The executor acquires its command buffer from the device's current frame, and the frame
     /// boundary is the host's loop's rather than a renderer's: `src/runtime/` owns the `while
     /// (running)` and this module must not open a second one.
-    [[nodiscard]] Status execute(GraphExecutor& executor, RenderGraph& graph,
-                                 AssemblyReport& out) noexcept;
+    ///
+    /// A host with frames in flight passes `ExecuteOptions::wait_previous_submissions`: the
+    /// histories, the output and the transients are one copy each, so the device's frames keep
+    /// their order while the host's run ahead of them.
+    [[nodiscard]] Status execute(GraphExecutor& executor, RenderGraph& graph, AssemblyReport& out,
+                                 const ExecuteOptions& options = {}) noexcept;
 
     // --- What the caller's record callbacks read ------------------------------------------
     //

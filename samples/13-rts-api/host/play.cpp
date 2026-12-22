@@ -271,11 +271,13 @@ public:
             return cy::make_unexpected(made.error());
         }
         swapchain_ = *made;
-        auto acquired = device.create_semaphore();
-        if (!acquired) {
-            return cy::make_unexpected(acquired.error());
+        for (cy::rhi::SemaphoreHandle& semaphore : acquired_) {
+            auto made_semaphore = device.create_semaphore();
+            if (!made_semaphore) {
+                return cy::make_unexpected(made_semaphore.error());
+            }
+            semaphore = *made_semaphore;
         }
-        acquired_ = *acquired;
         window_size_ = *size;
         return ensure_present_semaphores();
     }
@@ -319,22 +321,25 @@ public:
                 return rebuilt;
             }
         }
-        // The acquire semaphore is free again once the last present pass ran on the device.
-        if (cy::Status settled = renderer.settle(); !settled) {
+        // An acquire semaphore is free again once the present pass that waited on it ran on the
+        // device: one a frame the renderer keeps in flight, and the oldest of those has settled.
+        if (cy::Status settled = renderer.settle_oldest(); !settled) {
             return settled;
         }
-        auto index = device_->acquire_next_image(swapchain_, acquired_, 1'000'000'000ULL);
+        const cy::rhi::SemaphoreHandle acquired = acquired_[next_acquire_];
+        auto index = device_->acquire_next_image(swapchain_, acquired, 1'000'000'000ULL);
         if (!index) {
             stale_ = true;
             return renderer.frame(host);
         }
+        next_acquire_ = (next_acquire_ + 1U) % MapRenderer::kFramesInFlight;
         const cy::rhi::SwapchainInfo info = device_->swapchain_info(swapchain_);
         PresentTarget target;
         target.image = device_->swapchain_texture(swapchain_, *index);
         target.format = info.format;
         target.width = info.extent.width;
         target.height = info.extent.height;
-        target.acquired = acquired_;
+        target.acquired = acquired;
         target.presented = presented_[*index];
         if (cy::Status drawn = renderer.frame(host, &target); !drawn) {
             return drawn;
@@ -356,8 +361,11 @@ public:
                 device_->destroy_semaphore(semaphore);
             }
             presented_.clear();
-            if (!acquired_.is_null()) {
-                device_->destroy_semaphore(acquired_);
+            for (cy::rhi::SemaphoreHandle& semaphore : acquired_) {
+                if (!semaphore.is_null()) {
+                    device_->destroy_semaphore(semaphore);
+                }
+                semaphore = {};
             }
             if (!swapchain_.is_null()) {
                 device_->destroy_swapchain(swapchain_);
@@ -413,7 +421,8 @@ private:
     bool has_surface_ = false;
     cy::rhi::Device* device_ = nullptr;
     cy::rhi::SwapchainHandle swapchain_;
-    cy::rhi::SemaphoreHandle acquired_;
+    cy::rhi::SemaphoreHandle acquired_[MapRenderer::kFramesInFlight];
+    u32 next_acquire_ = 0;
     std::vector<cy::rhi::SemaphoreHandle> presented_;
     cy::Extent window_size_{};
     bool vsync_ = true;

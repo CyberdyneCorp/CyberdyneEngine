@@ -456,3 +456,39 @@ CY_TEST_CASE("one buffer imported once orders a structure's build before the tra
     CY_REQUIRE(unordered.has_value());
     CY_CHECK(unordered->submits[0].passes[1].pre.empty());
 }
+
+CY_TEST_CASE("a graph that follows unfinished submissions chains every first use to its wait") {
+    // FRAMES IN FLIGHT. The previous frame may still be writing an imported history, and the
+    // transients share its heap. The submit waits for that frame at every stage; a first barrier
+    // whose source stage is NONE does not chain to the wait, so its layout transition — a write —
+    // may run before the wait is over.
+    const auto first_barrier = [](bool follows, bool transient) {
+        RenderGraph graph(cy::system_allocator(cy::MemoryDomain::Renderer));
+        const ResourceId out = graph.import_texture(
+            storage_image("out"), cy::rhi::TextureHandle::from_slot(0, 1), ImageUse::Undefined);
+        const ResourceId scratch = graph.create_texture(storage_image("scratch"));
+        graph.add_pass("fill", cy::rhi::QueueKind::Graphics)
+            .write(scratch, Access::ComputeStorageWrite);
+        graph.add_pass("resolve", cy::rhi::QueueKind::Graphics)
+            .read(scratch, Access::ComputeStorageRead)
+            .write(out, Access::ComputeStorageWrite);
+        cy::rendering::CompileOptions options = single_queue_options();
+        options.follows_previous_submissions = follows;
+        cy::Expected<CompiledGraph, cy::Error> plan = graph.compile(options);
+        CY_REQUIRE(plan.has_value());
+        const cy::rhi::ImageBarrier* barrier =
+            cy::rendering::test::find_image_barrier(*plan, transient ? scratch : out);
+        CY_REQUIRE(barrier != nullptr);
+        return *barrier;
+    };
+    for (const bool transient : {false, true}) {
+        const cy::rhi::ImageBarrier alone = first_barrier(false, transient);
+        CY_CHECK_EQ(alone.src_stage, Stage::None);
+        const cy::rhi::ImageBarrier follows = first_barrier(true, transient);
+        CY_CHECK_EQ(follows.src_stage, Stage::AllCommands);
+        // An execution dependency: the wait already made the previous frame's writes visible.
+        CY_CHECK_EQ(follows.src_access, AccessFlags::None);
+        CY_CHECK_EQ(follows.old_use, ImageUse::Undefined);
+        CY_CHECK_EQ(follows.dst_stage, alone.dst_stage);
+    }
+}

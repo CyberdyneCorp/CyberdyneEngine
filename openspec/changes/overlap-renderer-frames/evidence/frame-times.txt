@@ -1,0 +1,46 @@
+Before and after: overlapping the renderer's frames
+===================================================
+i9-12900K, RTX 5060 (Vulkan), 1920x1080, Development, no validation layer unless stated.
+"before" is main at 4414b241, built and run beside "after" on the same machine.
+
+1. The 200-unit strategy stress, in a window (smoke.rts_api_stress, 990 timed frames)
+   The whole frame: the host's frame and the renderer's, presenting apart.
+
+             mean     p99      worst
+   before    13.221   17.811   21.220
+   before    13.339   17.833   21.417
+   before    13.397   18.410   23.287
+   after      8.937   14.970   22.837
+   after      8.499   12.617   17.281
+   after      8.955   14.312   19.882
+   after      8.943   14.822   18.515
+   after      8.835   13.221   19.640
+   after      8.605   14.249   18.271
+   after, taskset -c 0-15 (the performance cores)
+              8.837   12.542   15.264
+              8.864   13.364   15.498
+
+   p99 holds 16.7 ms in every run after, and in none before. The worst frame holds it on the
+   performance cores and not otherwise, so the check is still red when the scheduler is left to
+   place the thread.
+
+   Mean parts        game   prepare  assemble  record  device wait
+   before            3.78   1.16     1.85      1.30    5.30
+   after             3.80   1.13     1.88      1.31    0.83
+
+2. Throughput, no window and no presentation (--battle --render, 1 200 frames, wall clock)
+   The window's compositor holds both builds to 60 Hz, so only this shows frames a second.
+
+   before    19.93 s   19.92 s     frame 14.66, 14.74 ms
+   after     10.98 s   10.97 s     frame  7.34,  7.34 ms
+
+3. Correctness
+   Validation layer, the stress above: 0 errors.
+   Digests: stress e9a1ab840f9e8821 and battle 310fcf0defc657b8, both unchanged.
+   Repeat runs write bit-identical stills (four of the battle, four of the map).
+   NO RACE: the same build made to wait for every frame (settle_oldest settling both) writes the
+   same eight stills, bit for bit. The frames' overlap changes nothing in the picture.
+   Against before, the battle's stills differ by at most 4/255 on a channel (mean 0.0007). The
+   GI's results reach the host's schedulers one update later.
+   tests/references/rts_map_420.png was regenerated for that: 403 of 129 600 texels differ by
+   more than 2, the largest by 12.

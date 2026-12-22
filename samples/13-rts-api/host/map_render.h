@@ -179,6 +179,9 @@ public:
     explicit MapRenderer(cy::Allocator& allocator) noexcept;
     ~MapRenderer();
 
+    /// Frames submitted and not waited for: the host builds one while the device draws the other.
+    static constexpr cy::u32 kFramesInFlight = 2;
+
     MapRenderer(const MapRenderer&) = delete;
     MapRenderer& operator=(const MapRenderer&) = delete;
 
@@ -190,11 +193,11 @@ public:
     /// Draw the frame `host` just ran; with `present`, onto that swapchain image too, letterboxed
     /// (present_pass.h), waiting for its acquire and signalling its presentation.
     [[nodiscard]] cy::Status frame(RtsHost& host, const PresentTarget* present = nullptr) noexcept;
-    /// Wait for the frame `frame` submitted, which it does not wait for itself: the host's next
-    /// step runs while the device draws, up to the GI's update, which `start` makes wait here
-    /// (`RtsHost::set_device_fence`). `frame` settles first anyway; a window settles before it
-    /// acquires the image the last present wrote.
-    [[nodiscard]] cy::Status settle() noexcept;
+    /// Wait for the frame BEFORE the last one `frame` submitted; the last may still be drawing.
+    /// `frame` waits for neither when it returns. The host's GI update waits here (`start` sets it
+    /// as the `RtsHost::set_device_fence`), and so does a window, before it reuses the acquire
+    /// semaphore that frame waited on.
+    [[nodiscard]] cy::Status settle_oldest() noexcept;
     /// The device the frame is drawn on: what a window's swapchain is made with.
     [[nodiscard]] cy::rhi::Device* device() const noexcept;
     [[nodiscard]] const MapRenderReport& report() const noexcept;

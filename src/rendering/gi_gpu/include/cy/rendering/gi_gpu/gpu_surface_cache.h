@@ -71,6 +71,7 @@ public:
     [[nodiscard]] u32 submit(Span<const gi::SurfacePage> pages, Span<const u32> selected,
                              const gi::SurfaceUpdateContext& context) noexcept override;
     u32 retire(Span<gi::SurfacePage> pages) noexcept override;
+    [[nodiscard]] u32 frames_ahead() const noexcept override;
 
     /// Declare the shade, the commit and the copy of the results to the host. Call once after each
     /// `submit` that accepted pages; a submission never declared is dropped at `retire`.
@@ -83,16 +84,27 @@ public:
     [[nodiscard]] const Error& last_error() const noexcept { return error_; }
 
 private:
+    /// Where the current submission's results land in the readback, in bytes.
+    [[nodiscard]] u64 results_offset() const noexcept;
+
     GpuGiScene* scene_ = nullptr;
     const gi::DistanceField* field_ = nullptr;
     const gi::ShadowMap* shadow_map_ = nullptr;
     f32 lookup_radius_ = 0.5F;
 
     GpuSurfaceSubmission submission_{};
-    /// The handle and revision of each submitted page, in selection order.
-    Array<u32> handles_;
-    Array<u32> revisions_;
-    bool declared_ = false;
+    /// One submission until it is retired: the handle and revision of each page, in selection
+    /// order, and which part of the readback its results land in.
+    struct InFlight {
+        Array<u32> handles;
+        Array<u32> revisions;
+        u64 frame = 0;
+        bool declared = false;
+    };
+    /// Turned over by `retire`, once an update: the entry it lands on is the one submitted
+    /// `frames_ahead + 1` updates ago, which `submit` then reuses.
+    InFlight in_flight_[rhi::kMaxFramesInFlight];
+    u32 current_ = 0;
     Error error_{};
 
     GpuGiScene::Recording shade_{};

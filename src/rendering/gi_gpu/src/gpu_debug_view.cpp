@@ -505,6 +505,9 @@ Status GpuGiDebugView::declare(RenderGraph& graph) noexcept {
         return fail(ErrorCode::InvalidArgument,
                     "the GI views read the resolve's targets; import them into this frame first");
     }
+    if (Status written = resolve_->cache_->declare_writes(graph); !written) {
+        return written;
+    }
     const ResourceId suspects =
         import_buffer(graph, buffers_[kSuspectFlags], sizes_[kSuspectFlags], "gi debug suspects");
     const ResourceId exposure =

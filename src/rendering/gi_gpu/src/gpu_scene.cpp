@@ -124,9 +124,14 @@ Status GpuGiScene::create(Allocator& allocator, rhi::Device& device,
                     "kMaxFieldLevels and max_cards at most kMaxCards; the buffers are sized once "
                     "and cannot grow");
     }
+    if (desc.frames_ahead >= rhi::kMaxFramesInFlight) {
+        return fail(ErrorCode::InvalidArgument,
+                    "GpuGiSceneDescription: a host is at most kMaxFramesInFlight - 1 frames ahead");
+    }
     allocator_ = &allocator;
     device_ = &device;
     desc_ = desc;
+    writes_.create(device, desc.frames_ahead > 0);
     if (Status created = create_pipelines(); !created) {
         destroy();
         return created;
@@ -298,7 +303,10 @@ Status GpuGiScene::create_buffers() noexcept {
         {"gi rays", desc_.max_rays * kRayVec4s * kVec4, storage,
          rhi::MemoryUse::HostVisibleDeviceLocal},
         {"gi hits", desc_.max_rays * kHitVec4s * kVec4, output, rhi::MemoryUse::DeviceLocal},
-        {"gi card results readback", desc_.max_selection * kResultVec4s * kVec4, host,
+        // A part an update still in flight: the host folds one back while the device writes
+        // another.
+        {"gi card results readback",
+         desc_.max_selection * kResultVec4s * kVec4 * (desc_.frames_ahead + 1U), host,
          rhi::MemoryUse::Readback},
         {"gi hits readback", desc_.max_rays * kHitVec4s * kVec4, host, rhi::MemoryUse::Readback},
     };
@@ -308,6 +316,10 @@ Status GpuGiScene::create_buffers() noexcept {
         description.size = requests[index].size;
         description.usage = requests[index].usage;
         description.memory = requests[index].memory;
+        const bool host_written = requests[index].memory == rhi::MemoryUse::HostVisibleDeviceLocal;
+        if (host_written && writes_.staged()) {
+            description.usage = description.usage | rhi::BufferUsage::TransferDestination;
+        }
         Expected<rhi::BufferHandle, Error> buffer = device_->create_buffer(description);
         if (!buffer.has_value()) {
             return make_unexpected(buffer.error());
@@ -316,10 +328,11 @@ Status GpuGiScene::create_buffers() noexcept {
         sizes_[index] = requests[index].size;
         // Zeroed, so a card that was never written reads as not live and not valid, and a page
         // table that was never written reads as nothing rather than as slot zero.
-        if (requests[index].memory == rhi::MemoryUse::HostVisibleDeviceLocal) {
-            if (void* pointer = device_->buffer_mapped_pointer(*buffer); pointer != nullptr) {
-                std::memset(pointer, index == kPageTable ? 0xFF : 0,
-                            static_cast<usize>(requests[index].size));
+        if (host_written) {
+            if (Status served = writes_.add(index, requests[index].name, *buffer,
+                                            requests[index].size, index == kPageTable ? 0xFF : 0);
+                !served) {
+                return served;
             }
         }
     }
@@ -348,6 +361,7 @@ void GpuGiScene::destroy() noexcept {
     if (device_ == nullptr) {
         return;
     }
+    writes_.destroy();
     for (rhi::BufferHandle& buffer : buffers_) {
         if (buffer) {
             device_->destroy_buffer(buffer);
@@ -381,12 +395,21 @@ void GpuGiScene::destroy() noexcept {
 }
 
 void* GpuGiScene::mapped(Binding binding) const noexcept {
-    return device_ == nullptr ? nullptr : device_->buffer_mapped_pointer(buffers_[binding]);
+    if (device_ == nullptr) {
+        return nullptr;
+    }
+    void* host = writes_.data(binding);
+    return host != nullptr ? host : device_->buffer_mapped_pointer(buffers_[binding]);
+}
+
+Status GpuGiScene::declare_writes(RenderGraph& graph) noexcept {
+    return writes_.declare(graph);
 }
 
 void GpuGiScene::write_constants() noexcept {
     if (void* target = mapped(kConstants); target != nullptr) {
         std::memcpy(target, constants_, sizeof(constants_));
+        writes_.wrote(kConstants, 0, sizeof(constants_));
     }
 }
 
@@ -424,7 +447,9 @@ void GpuGiScene::apply_brick(const gi::DistanceField& field, const gi::FieldBric
         (((wrap(change.brick[2]) * field_window_) + wrap(change.brick[1])) * field_window_) +
         wrap(change.brick[0]);
     auto* table = static_cast<u32*>(mapped(kPageTable));
-    table[(change.level * cells) + cell] = change.slot;
+    const u64 entry = (static_cast<u64>(change.level) * cells) + cell;
+    table[entry] = change.slot;
+    writes_.wrote(kPageTable, entry * sizeof(u32), sizeof(u32));
     report.table_entries += 1;
     report.bytes += sizeof(u32);
     if (change.slot == gi::kEmptyBrick) {
@@ -435,6 +460,8 @@ void GpuGiScene::apply_brick(const gi::DistanceField& field, const gi::FieldBric
     std::memcpy(pool + (static_cast<usize>(change.slot) * gi::kBrickSamples),
                 source.data() + (static_cast<usize>(change.slot) * gi::kBrickSamples),
                 gi::kBrickSamples * sizeof(f32));
+    writes_.wrote(kBricks, static_cast<u64>(change.slot) * gi::kBrickSamples * sizeof(f32),
+                  gi::kBrickSamples * sizeof(f32));
     report.bricks_uploaded += 1;
     report.bytes += gi::kBrickSamples * sizeof(f32);
 }
@@ -476,6 +503,7 @@ Expected<FieldUploadReport, Error> GpuGiScene::upload_field(
     if (report.full) {
         auto* table = static_cast<u32*>(mapped(kPageTable));
         std::memset(table, 0xFF, static_cast<usize>(sizes_[kPageTable]));
+        writes_.wrote(kPageTable, 0, sizes_[kPageTable]);
         field.visit_bricks(
             [&](const gi::FieldBrickChange& change) { apply_brick(field, change, report); });
     } else {
@@ -537,6 +565,8 @@ Expected<CardUploadReport, Error> GpuGiScene::upload_cards(Span<const gi::Surfac
         put(cards, card + 8U, page.albedo, page.live ? 1.0F : 0.0F);
         put(cards, card + 12U, page.emission, 0.0F);
         write_state(state, handle, page);
+        writes_.wrote(kCards, card * 4U, kCardVec4s * kVec4);
+        writes_.wrote(kCardState, handle * kStateVec4s * kVec4, kStateVec4s * kVec4);
 
         const u8 live = page.live ? 1U : 0U;
         if (live != card_live_[handle] ||
@@ -573,6 +603,8 @@ Expected<CardUploadReport, Error> GpuGiScene::upload_cards(Span<const gi::Surfac
             put(items, static_cast<u64>(entry) * 4U, grid_.positions()[entry],
                 static_cast<f32>(grid_.handles()[entry]));
         }
+        writes_.wrote(kGridRanges, 0, grid_.ranges().size() * 4U);
+        writes_.wrote(kGridItems, 0, grid_.handles().size() * kVec4);
         report.grid_rebuilt = true;
         report.bytes += (grid_.ranges().size() * 4U) + (grid_.handles().size() * kVec4);
         constants_[kGrid + 0] = grid_.bucket_count();
@@ -596,6 +628,7 @@ Status GpuGiScene::upload_card_radiance(Span<const gi::SurfacePage> pages) noexc
     for (u32 handle = 0; handle < pages.size(); ++handle) {
         write_state(state, handle, pages[handle]);
     }
+    writes_.wrote(kCardState, 0, pages.size() * kStateVec4s * kVec4);
     return ok();
 }
 
@@ -617,6 +650,7 @@ Status GpuGiScene::upload_lights(Span<const gi::GiLight> lights) noexcept {
         // A promoted emitter's card; zeros, as before emitters existed, for every other light.
         put(target, base + 12U, light.emitter_normal, light.emitter_area);
     }
+    writes_.wrote(kLights, 0, lights.size() * kLightVec4s * kVec4);
     constants_[kCounts + 2] = static_cast<u32>(lights.size());
     write_constants();
     return ok();
@@ -637,6 +671,7 @@ Status GpuGiScene::upload_shadow_map(const gi::ShadowMap* map) noexcept {
                     "the shadow map is larger than the device GI scene was created for");
     }
     std::memcpy(mapped(kShadowDepths), map->depths().data(), map->depths().size() * sizeof(f32));
+    writes_.wrote(kShadowDepths, 0, map->depths().size() * sizeof(f32));
     put(constants_, kShadowCentre, settings.centre, bits(settings.half_extent_metres));
     put(constants_, kShadowDir, map->direction(), bits(settings.depth_range_metres));
     put(constants_, kShadowRight, map->right(), settings.resolution);
@@ -692,7 +727,7 @@ void GpuGiScene::record_dispatch(const PassContext& context, void* user) noexcep
 
 void GpuGiScene::record_copy(const PassContext& context, void* user) noexcept {
     const auto* copy = static_cast<const Copy*>(user);
-    const rhi::BufferCopy region{0, 0, copy->bytes};
+    const rhi::BufferCopy region{0, copy->destination_offset, copy->bytes};
     context.commands->copy_buffer(copy->self->buffers_[copy->source],
                                   copy->self->buffers_[copy->destination],
                                   Span<const rhi::BufferCopy>(&region, 1));
@@ -714,6 +749,7 @@ Status GpuGiScene::set_rays(Span<const GpuTraceRay> rays) noexcept {
         put(target, base + 0U, rays[index].origin, rays[index].max_distance);
         put(target, base + 4U, rays[index].direction, rays[index].t_min);
     }
+    writes_.wrote(kRays, 0, rays.size() * kRayVec4s * kVec4);
     ray_count_ = static_cast<u32>(rays.size());
     return ok();
 }
@@ -722,6 +758,9 @@ Status GpuGiScene::declare_trace(RenderGraph& graph) noexcept {
     if (device_ == nullptr || ray_count_ == 0 || !field_uploaded_) {
         return fail(ErrorCode::InvalidArgument,
                     "a trace needs a created scene, an uploaded field and a batch from set_rays()");
+    }
+    if (Status written = declare_writes(graph); !written) {
+        return written;
     }
     const ResourceId constants = import(graph, kConstants);
     const ResourceId table = import(graph, kPageTable);

@@ -66,6 +66,7 @@
 #include <cy/rendering/gi/distance_field.h>
 #include <cy/rendering/gi/screen_resolve.h>
 #include <cy/rendering/gi_gpu/gpu_radiance_cache.h>
+#include <cy/rendering/graph/frame_timestamps.h>
 #include <cy/rendering/graph/graph.h>
 
 namespace cy::rendering::gi_gpu {
@@ -421,9 +422,8 @@ private:
     rhi::TextureViewHandle diffuse_view_;
     rhi::TextureHandle specular_;
     rhi::TextureViewHandle specular_view_;
-    rhi::QueryPoolHandle timer_;
+    FrameTimestamps timer_;
     bool timing_ = false;
-    bool timed_ = false;
 
     /// The constant words: 64 uint4, the layout gi_resolve_common.slang states.
     u32 words_[256] = {};
