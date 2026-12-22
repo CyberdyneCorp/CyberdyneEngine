@@ -6366,7 +6366,7 @@ row = "input-and-actions"
 requirement = "Input performance"
 evidence = "test:integration.input_scale"
 case = "input scale: eight players at full tilt resolve with no allocation, in a sliver of a frame"
-note = "Eight users, sixty-four pads, a thousand actions, 384 bindings per user over three contexts; three hundred ticks with every player's sticks and a button moving. Zero allocations through the server's TrackingAllocator and through a counted global operator new; median tick under 333 us (2% of a 60 Hz frame) in an optimised build. 'input scale: every one of the sixty-four devices moving at once allocates nothing' holds the allocation claim under a 320-event burst, and 'a tick in which nothing changed evaluates nothing' shows only changed controls and active bindings are processed (InputUser::bindings_evaluated). No lock: the server is single-threaded by contract."
+note = "Eight users, sixty-four pads, a thousand actions, 384 bindings per user over three contexts; twelve rounds of thirty-two ticks with every player's sticks and a button moving. Zero allocations through the server's TrackingAllocator and through a counted global operator new, in every build; the fastest round's median tick under 333 us (2% of a 60 Hz frame), asserted in profile and release, the builds without CY_DEVELOPMENT, and printed but not asserted in debug and dev. 'input scale: every one of the sixty-four devices moving at once allocates nothing' holds the allocation claim under a 320-event burst, and 'a tick in which nothing changed evaluates nothing' shows only changed controls and active bindings are processed (InputUser::bindings_evaluated). No lock: the server is single-threaded by contract."
 
 [[coverage]]
 row = "input-and-actions"
