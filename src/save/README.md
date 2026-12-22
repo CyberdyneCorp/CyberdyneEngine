@@ -227,13 +227,15 @@ or including a `<cy/save/...>` header, comments and literals blanked. **Runtime*
 property of what a save does: the `forbidden save pattern <id>:` cases in `tests/test_forbidden.cpp`,
 which the checker runs by id and requires to be selected and to pass. Without `--binary` the checker
 fails rather than reporting the static half as the whole. `just diagnose-save-patterns` runs both.
+The static half and the checker's selftest also run on every build, as `unit.save_forbidden_patterns`
+and `integration.save_forbidden_patterns_selftest`.
 
 | id | static | runtime |
 |---|---|---|
 | raw-memory | a save sink given `sizeof` a class or an address cast to bytes | no native image or unsaved field value in the chunk |
 | runtime-identity | a `PersistentId` built from an index, slot, row or pointer; save code including the ECS or holding `uintptr_t` | — |
 | derived-saved | a save record built for a purpose other than `Persistence` | no derived or transient value in any committed chunk |
-| whole-world-resident | save code other than the overlay and the inspector reading residency | nothing resident and everything resident commit identical chunks |
+| whole-world-resident | save code other than the overlay (`overlay.cpp`, `snapshot.cpp`) and the inspector reading residency | nothing resident and everything resident commit identical chunks |
 | destructive-in-place | a file opened for writing rather than `fs::write_atomic` | a commit, a journal append and a compaction replace no object but the pointer |
 | monolithic-blob | — | profile, campaign and session each decode alone from their own chunk |
 | cooked-migration | save code including the package or cook writers, or calling a package migration | other cooked content is refused and the store is left byte-identical |

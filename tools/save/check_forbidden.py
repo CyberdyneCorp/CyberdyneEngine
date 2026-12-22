@@ -232,9 +232,11 @@ def check_derived_saved(sources: list[Source]) -> list[Finding]:
 
 
 RESIDENCY_READ = re.compile(r"\b(residency_of|resident_region_count)\s*\(|\.\s*residency\b")
-# Files allowed to read residency: the overlay that stores it and the inspector that reports it.
-RESIDENCY_READERS = ("src/save/src/overlay.cpp", "src/save/src/inspect.cpp",
-                     "src/save/src/inspect_text.cpp", "src/save/include/cy/save/overlay.h")
+# Files allowed to read residency: the overlay that stores it (overlay.cpp, and snapshot.cpp, where
+# the overlay copies its regions, flag included, into a snapshot) and the inspector that reports it.
+RESIDENCY_READERS = ("src/save/src/overlay.cpp", "src/save/src/snapshot.cpp",
+                     "src/save/src/inspect.cpp", "src/save/src/inspect_text.cpp",
+                     "src/save/include/cy/save/overlay.h")
 
 
 def check_whole_world(sources: list[Source]) -> list[Finding]:
