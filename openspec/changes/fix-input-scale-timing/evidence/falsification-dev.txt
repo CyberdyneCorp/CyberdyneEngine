@@ -1,0 +1,56 @@
+Mutations of integration.input_scale's full-tilt case, `dev` profile,
+Linux. Each was applied, the suite rebuilt, the case run alone
+5 times, the file restored and md5-verified. KILLED: red in every run;
+GREEN: green in every run, because the build does not assert that claim.
+
+== t01_allocation_per_tick: src/servers/input/src/server.cpp
+   one heap allocation per resolution
+   case: input scale: eight players at full tilt resolve with no allocation, in a sliver of a frame
+<      ++resolutions_;
+>      ++resolutions_;
+>      {
+>          static int* volatile sink = nullptr;
+>          sink = new int(0);
+>          delete sink;
+>      }
+KILLED  red in 5 of 5 runs (expected KILLED)
+          input scale: 8 users, 64 devices, 1000 actions, 384 bindings per user, 40 events a tick: median 117.6 us (fastest of 12 rounds; slowest round 135.7 us), worst 162.9 us
+            src/servers/input/tests/test_scale.cpp:360: ERROR: CHECK_EQ( played.heap, 0ULL ) is NOT correct!
+          input scale: 8 users, 64 devices, 1000 actions, 384 bindings per user, 40 events a tick: median 113.0 us (fastest of 12 rounds; slowest round 125.0 us), worst 153.8 us
+            src/servers/input/tests/test_scale.cpp:360: ERROR: CHECK_EQ( played.heap, 0ULL ) is NOT correct!
+          input scale: 8 users, 64 devices, 1000 actions, 384 bindings per user, 40 events a tick: median 106.2 us (fastest of 12 rounds; slowest round 137.9 us), worst 215.0 us
+            src/servers/input/tests/test_scale.cpp:360: ERROR: CHECK_EQ( played.heap, 0ULL ) is NOT correct!
+          input scale: 8 users, 64 devices, 1000 actions, 384 bindings per user, 40 events a tick: median 105.5 us (fastest of 12 rounds; slowest round 123.8 us), worst 143.5 us
+            src/servers/input/tests/test_scale.cpp:360: ERROR: CHECK_EQ( played.heap, 0ULL ) is NOT correct!
+          input scale: 8 users, 64 devices, 1000 actions, 384 bindings per user, 40 events a tick: median 105.9 us (fastest of 12 rounds; slowest round 119.8 us), worst 144.4 us
+            src/servers/input/tests/test_scale.cpp:360: ERROR: CHECK_EQ( played.heap, 0ULL ) is NOT correct!
+RESTORED md5 ok
+
+== t02_tick_far_over_budget: src/servers/input/src/server.cpp
+   every resolution held for 400 us more, past the 333 us budget in every round
+   case: input scale: eight players at full tilt resolve with no allocation, in a sliver of a frame
+<      ++resolutions_;
+>      ++resolutions_;
+>      {
+>          const auto until =
+>              std::chrono::steady_clock::now() + std::chrono::microseconds(400);
+>          while (std::chrono::steady_clock::now() < until) {
+>          }
+>      }
+GREEN  red in 0 of 5 runs (expected GREEN)
+          input scale: 8 users, 64 devices, 1000 actions, 384 bindings per user, 40 events a tick: median 504.2 us (fastest of 12 rounds; slowest round 531.4 us), worst 555.3 us
+          input scale: 8 users, 64 devices, 1000 actions, 384 bindings per user, 40 events a tick: median 504.0 us (fastest of 12 rounds; slowest round 525.8 us), worst 557.0 us
+          input scale: 8 users, 64 devices, 1000 actions, 384 bindings per user, 40 events a tick: median 501.8 us (fastest of 12 rounds; slowest round 530.3 us), worst 633.1 us
+          input scale: 8 users, 64 devices, 1000 actions, 384 bindings per user, 40 events a tick: median 500.2 us (fastest of 12 rounds; slowest round 521.0 us), worst 544.2 us
+          input scale: 8 users, 64 devices, 1000 actions, 384 bindings per user, 40 events a tick: median 505.3 us (fastest of 12 rounds; slowest round 534.0 us), worst 553.7 us
+RESTORED md5 ok
+
+== unmutated
+GREEN in 5 of 5 runs
+          input scale: 8 users, 64 devices, 1000 actions, 384 bindings per user, 40 events a tick: median 104.1 us (fastest of 12 rounds; slowest round 209.1 us), worst 281.3 us
+          input scale: 8 users, 64 devices, 1000 actions, 384 bindings per user, 40 events a tick: median 103.5 us (fastest of 12 rounds; slowest round 144.4 us), worst 206.8 us
+          input scale: 8 users, 64 devices, 1000 actions, 384 bindings per user, 40 events a tick: median 104.3 us (fastest of 12 rounds; slowest round 135.1 us), worst 152.9 us
+          input scale: 8 users, 64 devices, 1000 actions, 384 bindings per user, 40 events a tick: median 106.2 us (fastest of 12 rounds; slowest round 120.0 us), worst 151.9 us
+          input scale: 8 users, 64 devices, 1000 actions, 384 bindings per user, 40 events a tick: median 105.6 us (fastest of 12 rounds; slowest round 116.1 us), worst 146.6 us
+
+2 of 2 as expected

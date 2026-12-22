@@ -107,12 +107,15 @@ them tests of the model rather than of SDL — and it is the same path a dedicat
   resolves eight users holding eight pads each, a thousand actions and 384 bindings per user for
   twelve rounds of thirty-two ticks: zero allocations (the server's allocator and the global heap
   both counted), a tick with no change evaluates no binding (`InputUser::bindings_evaluated()`), and
-  the median tick with every player in play is under 2% of a 60 Hz frame. With all sixty-four pads
-  moving at once it still allocates nothing, but that burst is printed rather than held to the
-  budget. The suite is `RUN_SERIAL`: a timed median taken beside other suites measures them, not the
-  server. The budget holds the fastest round's median, not one median over every tick: a hosted
-  runner that ran slow for a stretch of the run took a single median to 371 us, and the fastest
-  round still fails when the code is slower, because every round is.
+  the median tick with every player in play is under 2% of a 60 Hz frame in `profile` and `release`
+  builds. `debug` and `dev` print that figure without asserting it, because their assertions are
+  part of what they measure (about 335 us on the hosted Windows runner in `dev`); they still fail on
+  any allocation. With all sixty-four pads moving at once it still allocates nothing, but that burst
+  is printed rather than held to the budget. The suite is `RUN_SERIAL`: a timed median taken beside
+  other suites measures them, not the server. The budget holds the fastest round's median, not one
+  median over every tick: a hosted runner that ran slow for a stretch of the run took a single
+  median to 371 us, and the fastest round still fails when the code is slower, because every round
+  is.
 * **The pose value type is declared and unfed.** `ActionValueType::Pose` and `ActionValue::rotation`
   exist so that tracked devices need no model change; no backend produces one.
 * **Windows and macOS are unverified.** The SDL3 event source is written against SDL3's own API and

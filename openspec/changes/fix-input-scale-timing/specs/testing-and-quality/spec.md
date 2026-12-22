@@ -17,3 +17,22 @@ host noise.
 #### Scenario: The code gets slower
 - **WHEN** a change makes every timed operation cost more than the budget
 - **THEN** every round SHALL exceed it and the case SHALL fail
+
+### Requirement: An absolute timing budget is asserted in the build it is claimed for
+A test that holds a figure to an absolute timing budget SHALL state which build the budget is
+claimed for, and SHALL assert it only in that build. A budget that is a claim about a shipped game
+SHALL be asserted in the shipping-optimised profiles, `profile` and `release`, where `CY_DEVELOPMENT`
+and its assertions are compiled out. In every other build the test SHALL still run, SHALL still
+assert every structural claim beside the figure (allocation counts, evaluation counts), and SHALL
+print the figure and whether it was asserted. The budget SHALL NOT be raised so that it also holds
+in a build it was not claimed for.
+
+#### Scenario: The development profile is slower than the claim
+- **WHEN** `integration.input_scale` runs in `dev`, whose assertions put a full-tilt tick at about
+  335 us on the hosted Windows runner against the 333 us budget
+- **THEN** the case SHALL print the figure and that the budget was reported only, SHALL still fail
+  on any allocation, and SHALL NOT fail on the figure
+
+#### Scenario: The shipping-optimised build gets slower
+- **WHEN** a change makes a full-tilt tick exceed 333 us in `profile` or `release`
+- **THEN** `integration.input_scale` SHALL fail there

@@ -1,0 +1,85 @@
+Mutations of integration.input_scale's full-tilt case, `profile` profile,
+Linux. Each was applied, the suite rebuilt, the case run alone
+5 times, the file restored and md5-verified. KILLED: red in every run;
+GREEN: green in every run, because the build does not assert that claim.
+
+== t01_allocation_per_tick: src/servers/input/src/server.cpp
+   one heap allocation per resolution
+   case: input scale: eight players at full tilt resolve with no allocation, in a sliver of a frame
+<      ++resolutions_;
+>      ++resolutions_;
+>      {
+>          static int* volatile sink = nullptr;
+>          sink = new int(0);
+>          delete sink;
+>      }
+KILLED  red in 5 of 5 runs (expected KILLED)
+          input scale: 8 users, 64 devices, 1000 actions, 384 bindings per user, 40 events a tick: median 106.0 us (fastest of 12 rounds; slowest round 129.8 us), worst 151.9 us
+            src/servers/input/tests/test_scale.cpp:360: ERROR: CHECK_EQ( played.heap, 0ULL ) is NOT correct!
+          input scale: 8 users, 64 devices, 1000 actions, 384 bindings per user, 40 events a tick: median 104.5 us (fastest of 12 rounds; slowest round 152.9 us), worst 207.3 us
+            src/servers/input/tests/test_scale.cpp:360: ERROR: CHECK_EQ( played.heap, 0ULL ) is NOT correct!
+          input scale: 8 users, 64 devices, 1000 actions, 384 bindings per user, 40 events a tick: median 96.9 us (fastest of 12 rounds; slowest round 112.3 us), worst 180.5 us
+            src/servers/input/tests/test_scale.cpp:360: ERROR: CHECK_EQ( played.heap, 0ULL ) is NOT correct!
+          input scale: 8 users, 64 devices, 1000 actions, 384 bindings per user, 40 events a tick: median 100.3 us (fastest of 12 rounds; slowest round 112.2 us), worst 129.5 us
+            src/servers/input/tests/test_scale.cpp:360: ERROR: CHECK_EQ( played.heap, 0ULL ) is NOT correct!
+          input scale: 8 users, 64 devices, 1000 actions, 384 bindings per user, 40 events a tick: median 102.7 us (fastest of 12 rounds; slowest round 109.0 us), worst 127.4 us
+            src/servers/input/tests/test_scale.cpp:360: ERROR: CHECK_EQ( played.heap, 0ULL ) is NOT correct!
+RESTORED md5 ok
+
+== t02_tick_far_over_budget: src/servers/input/src/server.cpp
+   every resolution held for 400 us more, past the 333 us budget in every round
+   case: input scale: eight players at full tilt resolve with no allocation, in a sliver of a frame
+<      ++resolutions_;
+>      ++resolutions_;
+>      {
+>          const auto until =
+>              std::chrono::steady_clock::now() + std::chrono::microseconds(400);
+>          while (std::chrono::steady_clock::now() < until) {
+>          }
+>      }
+KILLED  red in 5 of 5 runs (expected KILLED)
+          input scale: 8 users, 64 devices, 1000 actions, 384 bindings per user, 40 events a tick: median 493.3 us (fastest of 12 rounds; slowest round 525.1 us), worst 562.1 us
+            src/servers/input/tests/test_scale.cpp:367: ERROR: CHECK_LT( played.median_us, kMedianBudgetUs * cy::test::kSanitizedAllowance ) is NOT correct!
+          input scale: 8 users, 64 devices, 1000 actions, 384 bindings per user, 40 events a tick: median 493.2 us (fastest of 12 rounds; slowest round 503.4 us), worst 615.1 us
+            src/servers/input/tests/test_scale.cpp:367: ERROR: CHECK_LT( played.median_us, kMedianBudgetUs * cy::test::kSanitizedAllowance ) is NOT correct!
+          input scale: 8 users, 64 devices, 1000 actions, 384 bindings per user, 40 events a tick: median 499.0 us (fastest of 12 rounds; slowest round 504.1 us), worst 535.9 us
+            src/servers/input/tests/test_scale.cpp:367: ERROR: CHECK_LT( played.median_us, kMedianBudgetUs * cy::test::kSanitizedAllowance ) is NOT correct!
+          input scale: 8 users, 64 devices, 1000 actions, 384 bindings per user, 40 events a tick: median 494.1 us (fastest of 12 rounds; slowest round 518.4 us), worst 588.6 us
+            src/servers/input/tests/test_scale.cpp:367: ERROR: CHECK_LT( played.median_us, kMedianBudgetUs * cy::test::kSanitizedAllowance ) is NOT correct!
+          input scale: 8 users, 64 devices, 1000 actions, 384 bindings per user, 40 events a tick: median 499.9 us (fastest of 12 rounds; slowest round 508.9 us), worst 523.8 us
+            src/servers/input/tests/test_scale.cpp:367: ERROR: CHECK_LT( played.median_us, kMedianBudgetUs * cy::test::kSanitizedAllowance ) is NOT correct!
+RESTORED md5 ok
+
+== t03_tick_just_over_budget: src/servers/input/src/server.cpp
+   every resolution held for 250 us more: at least 90 + 250 = 340 us in profile on this host, just past the budget, so the fastest round is over it too
+   case: input scale: eight players at full tilt resolve with no allocation, in a sliver of a frame
+<      ++resolutions_;
+>      ++resolutions_;
+>      {
+>          const auto until =
+>              std::chrono::steady_clock::now() + std::chrono::microseconds(250);
+>          while (std::chrono::steady_clock::now() < until) {
+>          }
+>      }
+KILLED  red in 5 of 5 runs (expected KILLED)
+          input scale: 8 users, 64 devices, 1000 actions, 384 bindings per user, 40 events a tick: median 341.3 us (fastest of 12 rounds; slowest round 360.9 us), worst 477.8 us
+            src/servers/input/tests/test_scale.cpp:367: ERROR: CHECK_LT( played.median_us, kMedianBudgetUs * cy::test::kSanitizedAllowance ) is NOT correct!
+          input scale: 8 users, 64 devices, 1000 actions, 384 bindings per user, 40 events a tick: median 342.5 us (fastest of 12 rounds; slowest round 350.9 us), worst 393.2 us
+            src/servers/input/tests/test_scale.cpp:367: ERROR: CHECK_LT( played.median_us, kMedianBudgetUs * cy::test::kSanitizedAllowance ) is NOT correct!
+          input scale: 8 users, 64 devices, 1000 actions, 384 bindings per user, 40 events a tick: median 343.3 us (fastest of 12 rounds; slowest round 350.5 us), worst 368.3 us
+            src/servers/input/tests/test_scale.cpp:367: ERROR: CHECK_LT( played.median_us, kMedianBudgetUs * cy::test::kSanitizedAllowance ) is NOT correct!
+          input scale: 8 users, 64 devices, 1000 actions, 384 bindings per user, 40 events a tick: median 346.9 us (fastest of 12 rounds; slowest round 360.1 us), worst 418.9 us
+            src/servers/input/tests/test_scale.cpp:367: ERROR: CHECK_LT( played.median_us, kMedianBudgetUs * cy::test::kSanitizedAllowance ) is NOT correct!
+          input scale: 8 users, 64 devices, 1000 actions, 384 bindings per user, 40 events a tick: median 342.0 us (fastest of 12 rounds; slowest round 349.0 us), worst 361.4 us
+            src/servers/input/tests/test_scale.cpp:367: ERROR: CHECK_LT( played.median_us, kMedianBudgetUs * cy::test::kSanitizedAllowance ) is NOT correct!
+RESTORED md5 ok
+
+== unmutated
+GREEN in 5 of 5 runs
+          input scale: 8 users, 64 devices, 1000 actions, 384 bindings per user, 40 events a tick: median 97.1 us (fastest of 12 rounds; slowest round 120.1 us), worst 139.4 us
+          input scale: 8 users, 64 devices, 1000 actions, 384 bindings per user, 40 events a tick: median 94.3 us (fastest of 12 rounds; slowest round 125.7 us), worst 160.6 us
+          input scale: 8 users, 64 devices, 1000 actions, 384 bindings per user, 40 events a tick: median 93.1 us (fastest of 12 rounds; slowest round 102.5 us), worst 129.5 us
+          input scale: 8 users, 64 devices, 1000 actions, 384 bindings per user, 40 events a tick: median 99.6 us (fastest of 12 rounds; slowest round 109.8 us), worst 145.4 us
+          input scale: 8 users, 64 devices, 1000 actions, 384 bindings per user, 40 events a tick: median 95.2 us (fastest of 12 rounds; slowest round 120.2 us), worst 151.4 us
+
+3 of 3 as expected

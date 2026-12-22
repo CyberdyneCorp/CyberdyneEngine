@@ -7,11 +7,17 @@ medians. A best-of measurement must still fail when the code gets slower or allo
 mutation below slows or allocates in the resolve path (replacing one exact snippet, which must occur
 once), rebuilds the suite in `build/dev`, runs the full-tilt case alone RUNS times, restores the file
 and verifies its md5. A mutation is KILLED only when every run fails; one green run is SURVIVED and
-makes the driver exit non-zero. Output: falsification.txt beside this file.
+makes the driver exit non-zero.
+
+The frame budget is asserted in `profile` and `release` only (the builds without CY_DEVELOPMENT),
+so the timing mutations are proved in `profile`, the default. `--profile dev` proves the other half
+of that scope: an allocation still turns the case red in `dev`, while a tick held past the budget
+leaves it green, because `dev` reports the time and does not assert it. Output:
+falsification-<profile>.txt beside this file.
 
 Run after building the suite:
-    just build-engine --target cy_test_integration_input_scale
-    python3 openspec/changes/fix-input-scale-timing/evidence/mutate.py [name...]
+    just build-engine --profile profile --target cy_test_integration_input_scale
+    python3 openspec/changes/fix-input-scale-timing/evidence/mutate.py [--profile dev] [name...]
 """
 import hashlib
 import os
@@ -22,8 +28,9 @@ import sys
 
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parents[3]
-OUT = HERE / "falsification.txt"
-BUILD = ROOT / "build/dev"
+PROFILE = "profile"
+OUT = HERE / "falsification-profile.txt"
+BUILD = ROOT / "build/profile"
 TARGET = "cy_test_integration_input_scale"
 CASE = "input scale: eight players at full tilt resolve with no allocation, in a sliver of a frame"
 RUNS = 5
@@ -43,13 +50,17 @@ def spin(microseconds):
             "    }\n")
 
 
-# (name, what it injects, file, before, after)
+# (name, what it injects, file, before, after, expected verdict per profile)
+#
+# KILLED: every run red. GREEN: every run green — the mutation is outside what that build asserts.
+# A profile missing from the map does not run the mutation.
 #
 # Not here: reverting a single optimisation of the resolve path (tasks 4.2a and 4.2b of
 # close-m11e-input-camera-physics, or a full pass every tick). Each costs about 1.5x, 150 to 165 us
-# on this host against an idle 103 us, far under the absolute 333 us budget whichever median is
-# taken. The budget is a claim about a frame, not a ratio, and this change does not alter what it
-# can see; what holds those optimisations is the suite's evaluation counter, which is not timed.
+# on this host against an idle 103 us in dev (profile is about 95 us), far under the absolute 333 us
+# budget whichever median is taken. The budget is a claim about a frame, not a ratio, and this
+# change does not alter what it can see; what holds those optimisations is the suite's evaluation
+# counter, which is not timed.
 MUTATIONS = [
     ("t01_allocation_per_tick",
      "one heap allocation per resolution",
@@ -60,18 +71,21 @@ MUTATIONS = [
      "        static int* volatile sink = nullptr;\n"
      "        sink = new int(0);\n"
      "        delete sink;\n"
-     "    }\n"),
+     "    }\n",
+     {"profile": "KILLED", "dev": "KILLED"}),
     ("t02_tick_far_over_budget",
      "every resolution held for 400 us more, past the 333 us budget in every round",
      SERVER,
      "    ++resolutions_;\n",
-     spin(400)),
+     spin(400),
+     {"profile": "KILLED", "dev": "GREEN"}),
     ("t03_tick_just_over_budget",
-     "every resolution held for 240 us more: about 103 + 240 = 343 us on this host idle, just past "
-     "the budget, so the fastest round is over it too",
+     "every resolution held for 250 us more: at least 90 + 250 = 340 us in profile on this host, "
+     "just past the budget, so the fastest round is over it too",
      SERVER,
      "    ++resolutions_;\n",
-     spin(240)),
+     spin(250),
+     {"profile": "KILLED"}),
 ]
 
 
@@ -107,7 +121,8 @@ def write_snippet(out, marker, snippet):
 
 
 def run_one(env, mutation, out):
-    name, what, relative, before, after = mutation
+    name, what, relative, before, after, expected = mutation
+    expect = expected[PROFILE]
     path = ROOT / relative
     source = path.read_text(encoding="utf-8")
     if source.count(before) != 1:
@@ -135,8 +150,11 @@ def run_one(env, mutation, out):
         sys.stderr.write(log[-3000:])
         verdict = "SURVIVED"
     else:
-        verdict = "KILLED" if reds == RUNS else "SURVIVED"
-        out.write(f"{verdict}  red in {reds} of {RUNS} runs\n")
+        if expect == "KILLED":
+            verdict = "KILLED" if reds == RUNS else "SURVIVED"
+        else:
+            verdict = "GREEN" if reds == 0 else "UNEXPECTEDLY RED"
+        out.write(f"{verdict}  red in {reds} of {RUNS} runs (expected {expect})\n")
         for _, summary, failed, figure in results:
             out.write(f"          {figure}\n")
             for line in failed[:2]:
@@ -145,7 +163,7 @@ def run_one(env, mutation, out):
     out.flush()
     if not restored:
         raise SystemExit(f"{name}: {relative} did not restore")
-    return verdict
+    return verdict == expect
 
 
 def unmutated(env, out):
@@ -162,23 +180,37 @@ def unmutated(env, out):
     return greens == RUNS
 
 
+def select_profile(argv):
+    """Strip `--profile <p>` from argv and point the driver at that build tree."""
+    global PROFILE, OUT, BUILD
+    if "--profile" in argv:
+        at = argv.index("--profile")
+        PROFILE = argv[at + 1]
+        del argv[at:at + 2]
+    OUT = HERE / f"falsification-{PROFILE}.txt"
+    BUILD = ROOT / "build" / PROFILE
+    return argv
+
+
 def main(argv):
+    argv = select_profile(list(argv))
     env = dict(os.environ)
     env.setdefault("CY_JOBS", "4")
-    chosen = [m for m in MUTATIONS if not argv or m[0] in argv]
-    survived = []
+    chosen = [m for m in MUTATIONS if (not argv or m[0] in argv) and PROFILE in m[5]]
+    wrong = []
     with OUT.open("w", encoding="utf-8") as out:
-        out.write("Mutations that turn integration.input_scale's full-tilt case red, Development\n"
-                  "profile, Linux. Each was applied, the suite rebuilt, the case run alone\n"
-                  f"{RUNS} times, the file restored and md5-verified.\n\n")
+        out.write(f"Mutations of integration.input_scale's full-tilt case, `{PROFILE}` profile,\n"
+                  "Linux. Each was applied, the suite rebuilt, the case run alone\n"
+                  f"{RUNS} times, the file restored and md5-verified. KILLED: red in every run;\n"
+                  "GREEN: green in every run, because the build does not assert that claim.\n\n")
         for mutation in chosen:
-            if run_one(env, mutation, out) != "KILLED":
-                survived.append(mutation[0])
+            if not run_one(env, mutation, out):
+                wrong.append(mutation[0])
             print(f"{mutation[0]}: done", flush=True)
         clean = unmutated(env, out)
-        out.write(f"{len(chosen) - len(survived)} of {len(chosen)} killed\n")
-    if survived or not clean:
-        print("SURVIVED: " + ", ".join(survived) if survived else "unmutated case red")
+        out.write(f"{len(chosen) - len(wrong)} of {len(chosen)} as expected\n")
+    if wrong or not clean:
+        print("NOT AS EXPECTED: " + ", ".join(wrong) if wrong else "unmutated case red")
         return 1
     return 0
 

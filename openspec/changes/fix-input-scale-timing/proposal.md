@@ -1,4 +1,4 @@
-# Proposal: integration.input_scale's frame budget is the fastest round's median
+# Proposal: integration.input_scale's frame budget is the fastest round's median, asserted where it is claimed
 
 ## Why
 
@@ -14,6 +14,12 @@ The same case reproduces it locally on a loaded host: with another tree compilin
 machine, the case failed 5 times in 200 runs, with medians from 127 to 420 us. The same binary
 measures about 100 us on the same machine idle.
 
+The fastest-round measurement then showed what was left: on the hosted Windows runner in the `dev`
+profile (MSVC, assertions on) a full-tilt tick costs about 335 us in every one of the twelve rounds
+(CI job 157347552415: fastest round 334.5 us, slowest 351.2 us). That is not noise, it is the cost
+of the code in a build with assertions. The 333 us figure is a claim about a shipped game, and the
+case asserted it in `dev`, which is not that build.
+
 ## What Changes
 
 - `measure()` times twelve rounds of thirty-two ticks, one median a round, and the figure the budget
@@ -25,9 +31,18 @@ measures about 100 us on the same machine idle.
 - The printed line adds the slowest round's median, so a noisy host shows in a failure's log.
 - The allocation counters cover every timed tick, as before. The 333 us budget, the sanitizer
   allowance and the population are unchanged.
+- The 333 us budget is asserted in `profile` and `release`, the builds without `CY_DEVELOPMENT`
+  (cmake/profiles.cmake's existing switch for assertions), which CI's `profiles` job runs. `debug`
+  and `dev` still run the case, still fail on any allocation, and print the figure with a line saying
+  the budget was reported only. Before this change it was gated on `CY_UNOPTIMISED`, so `dev` was
+  held to it.
+- Making the tick itself cheaper, so that `dev` has margin too, is a separate engine change with its
+  own proof that trigger behaviour is unchanged.
 
 ## Impact
 
-- `testing-and-quality`: Test taxonomy. A timed figure held to an absolute budget is the fastest of
-  short rounds.
+- `testing-and-quality`: a timed figure held to an absolute budget is the fastest of short rounds,
+  and is asserted only in the build the budget is claimed for.
+- `input-and-actions`: Input performance gains a scenario that states the 333 us figure and the
+  builds it is measured in.
 - Tests only. No engine code changes.
