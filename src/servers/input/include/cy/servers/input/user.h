@@ -115,6 +115,11 @@ struct ResolvedBinding {
     /// end of every tick). Such a binding is never republished from `BindingRuntime::steady_flags`.
     /// Computed at `rebuild()`.
     bool reads_the_clock = false;
+    /// True when no other binding in the table drives the same action. Only such a binding is
+    /// skipped at rest by the end-of-tick pass (`InputUser::rests()`): with a second binding, the
+    /// action record a tick ends with depends on which of the two was published last, so skipping
+    /// one would change it. Computed at `rebuild()`.
+    bool sole_binding_of_action = false;
 };
 
 /// The mutable half of one binding: the processor chain's state and the trigger's state machine.
@@ -355,7 +360,7 @@ private:
     /// answer on a tick where nothing happened — which is every tick a developer opens the
     /// inspector on.
     void classify_idle(u32 index) noexcept;
-    // `rebuild()`'s five passes, one function each. They are genuinely independent of one another
+    // `rebuild()`'s six passes, one function each. They are genuinely independent of one another
     // and each is readable on its own, which the 56-point function they were extracted from was
     // not.
     void order_contexts(u32* order) const noexcept;
@@ -366,6 +371,8 @@ private:
     /// `index`: the binding's ordinal in an override's slot.
     [[nodiscard]] u32 ordinal_of(u32 index) const noexcept;
     void compute_shadow_chain() noexcept;
+    /// `ResolvedBinding::sole_binding_of_action`, for the whole table.
+    void mark_sole_bindings() noexcept;
     [[nodiscard]] Status build_control_index() noexcept;
     /// The trigger state machine for one binding. Returns the flags to fold into the action.
     u16 advance_trigger(u32 index, f32 actuation, Nanoseconds timestamp) noexcept;
@@ -375,6 +382,8 @@ private:
                               const DeviceRegistry& registry) const noexcept;
     [[nodiscard]] Vec3 apply_modifier(const Modifier& modifier, Vec3 value) const noexcept;
     void build_command_frame() noexcept;
+    /// Fill `frame_actions_` and `buffered_actions_` from the slots and windows `configure` set.
+    [[nodiscard]] Status list_sparse_actions() noexcept;
     /// Record that `publish` wrote `action`'s state this tick. See `touched_`.
     void touch(ActionId action) noexcept;
     /// At the end-of-tick pass (`changed` invalid), publish a steady binding's flags again instead
@@ -382,6 +391,13 @@ private:
     [[nodiscard]] bool republish_steady(u32 index, Nanoseconds timestamp, Control changed) noexcept;
     /// After a full evaluation, decide whether the binding is steady. See `BindingRuntime::steady`.
     void note_steadiness(u32 index, u16 flags, TriggerPhase before) noexcept;
+    /// Whether a steady binding may be republished from `steady_flags` instead of evaluated: not
+    /// in a full pass, not while tracing, and not under the accessibility settings that make a
+    /// binding read controls no event names.
+    [[nodiscard]] bool may_reuse_steady(const BindingRuntime& runtime) const noexcept;
+    /// True when the end-of-tick pass can leave binding `index` alone because evaluating it would
+    /// change nothing the action reports. See the definition for the two cases.
+    [[nodiscard]] bool rests(u32 index) const noexcept;
     /// True when a higher-priority active binding of the same action consumes it, so this one must
     /// not act at all. Walks `ResolvedBinding::shadow_by`.
     [[nodiscard]] bool shadowed(u32 index, u16& by) const noexcept;
@@ -413,6 +429,13 @@ private:
     /// Each action's buffer window in nanoseconds, copied out of the declaration by `configure` so
     /// that the publish path does not hold a pointer back into the registry.
     Array<Nanoseconds> buffer_window_ns_;
+    /// How many bindings of the resolved table drive each action: `mark_sole_bindings()`'s
+    /// scratch, sized by `configure` so that a rebuild counts without allocating.
+    Array<u16> bindings_per_action_;
+    /// The actions with a command-frame slot, and those with a buffer window, in declaration
+    /// order. Built by `configure`; the end of a tick reads these rather than every action.
+    Array<ActionId> frame_actions_;
+    Array<ActionId> buffered_actions_;
     Array<NamedFloat> settings_;
     Array<NamedFloat> states_named_;
 
