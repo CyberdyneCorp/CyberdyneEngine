@@ -125,3 +125,22 @@ function(cy_save_declare_tests)
 endfunction()
 
 cmake_language(DEFER DIRECTORY "${CMAKE_SOURCE_DIR}" CALL cy_save_declare_tests)
+
+# The ten forbidden save patterns, static half (`tools/save/check_forbidden.py --static-only`), and
+# the checker's own selftest, which plants each pattern in a copy of the tree. Before these ran on
+# every build only M11.a's ledger criterion ran them, nightly, and a file split out of the overlay
+# (snapshot.cpp, copying the residency flag) left the static check red on main for a night. The
+# check reads files and compiles nothing, so `unit`; the selftest copies the save sources once per
+# plant, which is seconds rather than milliseconds, so `integration`.
+find_package(Python3 3.9 QUIET COMPONENTS Interpreter)
+if(Python3_Interpreter_FOUND)
+    add_test(NAME unit.save_forbidden_patterns
+             COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/save/check_forbidden.py"
+                     --static-only)
+    add_test(NAME integration.save_forbidden_patterns_selftest
+             COMMAND "${Python3_EXECUTABLE}"
+                     "${CMAKE_SOURCE_DIR}/tools/save/check_forbidden_test.py")
+    set_tests_properties(unit.save_forbidden_patterns PROPERTIES LABELS "unit" TIMEOUT 60)
+    set_tests_properties(integration.save_forbidden_patterns_selftest
+                         PROPERTIES LABELS "integration" TIMEOUT 120)
+endif()
