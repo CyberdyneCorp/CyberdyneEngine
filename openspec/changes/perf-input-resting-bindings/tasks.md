@@ -14,7 +14,7 @@
 
 - [x] 3.1 `integration.input_resting`: lockstep against a full-pass reference, a digest recorded from main, a rebinding mid-hold, stated hold and tap ticks, the quiet-tick evaluation count, tracing.
 - [x] 3.2 Mutations in `evidence/mutate.py`, output in `evidence/falsification.txt`: each condition of the rule removed turns a suite red.
-- [x] 3.3 Before and after timings, Linux dev and release, in `evidence/timings.md`; the Windows figure in the pull request.
+- [x] 3.3 Before and after timings, Linux dev and release, in `evidence/timings.md`, with the hosted Windows figures and why they are not a comparison.
 
 ## 4. Docs
 

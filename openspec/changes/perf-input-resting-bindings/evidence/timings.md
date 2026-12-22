@@ -17,6 +17,7 @@ republished from `steady_flags` and half were idle and unactuated. After: 481 83
 answered by `rests()` without evaluating, and the republished share falls to 364 698 — the held
 buttons, whose level has to be published every tick.
 
-The hosted Windows runner (MSVC, dev) measured 334.5 us for the same case with the fastest-round
-measurement before this change (CI job 157347552415). Its figure after this change is in the pull
-request.
+The hosted Windows runner (MSVC, dev, fastest-round measurement) printed 251.3 us before this
+change (CI job 157924015402) and 133.5 us after it, in separate jobs. Those two figures do not
+measure the change: hosted machines differ, and the unchanged code has also measured 334.5 us
+(job 157347552415) there. The Linux figures above, taken alternately on one machine, do.
