@@ -254,6 +254,30 @@ fn measure(case: &Case) -> Measurement {
     }
 }
 
+/// How many times each of two compared cases is measured, alternating.
+const ROUNDS: usize = 5;
+
+/// Frames per round: half a second at 60 Hz, long enough to include two of the consumer's stalls.
+const ROUND_FRAMES: u32 = 30;
+
+/// Measure two cases in alternating rounds and keep each one's fastest round, by median age.
+fn fastest_alternating_rounds(first: &Case, second: &Case) -> (Measurement, Measurement) {
+    let mut fastest = (measure(first), measure(second));
+    for _ in 1..ROUNDS {
+        fastest.0 = faster(fastest.0, measure(first));
+        fastest.1 = faster(fastest.1, measure(second));
+    }
+    fastest
+}
+
+/// The measurement with the lower median. A round that consumed nothing never wins: its percentile
+/// is zero because it measured nothing, not because it was fast.
+fn faster(best: Measurement, next: Measurement) -> Measurement {
+    let next_wins = !next.samples.is_empty()
+        && (best.samples.is_empty() || next.percentile(0.5) < best.percentile(0.5));
+    if next_wins { next } else { best }
+}
+
 /// Read every framed frame the probe writes until the stream ends.
 fn read_all(stream: &mut impl Read, sink: &Sink, transferred: &AtomicU64) {
     loop {
@@ -298,6 +322,23 @@ fn consume(case: &Case, sink: &Sink, finished: &AtomicBool) -> Vec<u64> {
         }
     }
     samples
+}
+
+#[test]
+fn the_fastest_round_wins_and_an_empty_one_never_does() {
+    let round = |samples: &[u64]| Measurement {
+        label: "round",
+        discipline: Discipline::Mailbox,
+        samples: samples.to_vec(),
+        transferred_bytes: 0,
+        superseded: 0,
+    };
+    let (quiet, busy, empty) = ([8_000, 9_000, 10_000], [60_000, 66_000, 70_000], []);
+
+    assert_eq!(faster(round(&busy), round(&quiet)).samples, quiet);
+    assert_eq!(faster(round(&quiet), round(&busy)).samples, quiet);
+    assert_eq!(faster(round(&quiet), round(&empty)).samples, quiet);
+    assert_eq!(faster(round(&empty), round(&busy)).samples, busy);
 }
 
 #[test]
@@ -363,22 +404,30 @@ fn an_encoded_frame_costs_a_millisecond_and_an_uncompressed_one_costs_a_hundred(
     // an order of magnitude higher, which is the difference between a drag that feels attached to
     // the cursor and one that does not. The third case is here so that number exists rather than
     // being guessed at the next time somebody proposes shipping raw pixels.
-    let shared = measure(&Case {
-        label: "shared texture (no copy)",
-        discipline: Discipline::Mailbox,
-        frames: 90,
-        produce_micros: 16_667,
-        consume_micros: 20_000,
-        payload_bytes: 0,
-    });
-    let encoded = measure(&Case {
-        label: "encoded stream (64 KB)",
-        discipline: Discipline::Mailbox,
-        frames: 90,
-        produce_micros: 16_667,
-        consume_micros: 20_000,
-        payload_bytes: 64 * 1024,
-    });
+    //
+    // The two compared cases run as short alternating rounds, and the fastest round of each is
+    // compared. One run of each, back to back, read a busy host as a slow transport: a hosted runner
+    // that was descheduled during the encoded run alone reported 66 ms against 16 ms. Contention only
+    // ever adds age, so the fastest round is the one nearest the transport's own cost, while a
+    // transport that really became slower is slower in every round.
+    let (shared, encoded) = fastest_alternating_rounds(
+        &Case {
+            label: "shared texture (no copy)",
+            discipline: Discipline::Mailbox,
+            frames: ROUND_FRAMES,
+            produce_micros: 16_667,
+            consume_micros: 20_000,
+            payload_bytes: 0,
+        },
+        &Case {
+            label: "encoded stream (64 KB)",
+            discipline: Discipline::Mailbox,
+            frames: ROUND_FRAMES,
+            produce_micros: 16_667,
+            consume_micros: 20_000,
+            payload_bytes: 64 * 1024,
+        },
+    );
     // A full uncompressed 1080p frame at 60 Hz: half a gigabyte a second across the boundary.
     let uncompressed = measure(&Case {
         label: "uncompressed 1080p (8.3 MB)",
