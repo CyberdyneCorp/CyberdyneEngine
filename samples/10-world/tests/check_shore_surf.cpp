@@ -131,8 +131,10 @@ CY_TEST_CASE("shore surf: the swash sheet runs up and drains over the beach") {
     const double period = static_cast<double>(cy::water::surf_wave_of(sea, kSlope).period_seconds);
     float highest = 0.0F;
     float lowest = 1.0F;
-    for (int step = 0; step < 32; ++step) {
-        surf.prepare(sea, kSlope, period * static_cast<double>(step) / 32.0);
+    // Eight phases of one period: each prepare() rebuilds the phase table, and thirty-two of them
+    // held the case within a factor of two of its 1 ms unit budget, and over it on a slower runner.
+    for (int step = 0; step < 8; ++step) {
+        surf.prepare(sea, kSlope, period * static_cast<double>(step) / 8.0);
         // Ten centimetres above still water on the sand.
         const auto sand = surf.at(beach_at(-0.1F), 0.2F, 0.0F, 0.0F, kCell);
         highest = std::max(highest, sand.height);

@@ -134,13 +134,25 @@ CY_TEST_CASE("coastal: shore depth continuity") {
     for (float tag : {0.0F, 0.99999F, 1.0F, 1.8F}) {
         CY_CHECK(shoreFoam(0.0F, 1.0F, 1.0F, tag) == 0.0F);
         CY_CHECK(shoreFoam(1.0F, 1.0F, 1.0F, tag) == 0.0F);
+        // Judged once per tag rather than once per sample: two thousand doctest assertions a tag
+        // cost the case most of its 1 ms unit budget, and over it on a slower runner.
         float previous = 0.0F;
+        float lowest = 0.0F;
+        float highest = 0.0F;
+        float steepest = 0.0F;
+        bool finite = true;
         for (int i = 0; i <= 1000; ++i) {
             const float foam = shoreFoam(static_cast<float>(i) * 0.001F, 0.8F, 0.6F, tag);
-            CY_CHECK((foam >= 0.0F && foam <= 1.0F));
-            CY_CHECK(std::abs(foam - previous) < 0.061F);
+            finite = finite && std::isfinite(foam);
+            lowest = std::min(lowest, foam);
+            highest = std::max(highest, foam);
+            steepest = std::max(steepest, std::abs(foam - previous));
             previous = foam;
         }
+        CY_CHECK(finite);
+        CY_CHECK(lowest >= 0.0F);
+        CY_CHECK(highest <= 1.0F);
+        CY_CHECK(steepest < 0.061F);
     }
 }
 

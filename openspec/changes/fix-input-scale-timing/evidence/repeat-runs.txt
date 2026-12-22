@@ -1,0 +1,25 @@
+fix-input-scale-timing — repeat runs of integration.input_scale (Linux, GCC 13, Development, 24
+hardware threads). "main" is the suite built from main (one median over 300 consecutive ticks);
+"this change" is the fastest of twelve rounds' medians. Figures are the full-tilt case's printed
+median in us; a fail is a red run of the binary. "Alternated" runs the two binaries one after the
+other, run for run, so both see the same load.
+
+| condition                                                    | binary      | runs | fails | min | p50 | p95 | max |
+|--------------------------------------------------------------|-------------|------|-------|-----|-----|-----|-----|
+| another worktree's build running (load 15-25), back to back  | main        | 200  | 5     | 127 | 289 | 322 | 420 |
+|                                                              | this change | 200  | 0     | 100 | 107 | 216 | 247 |
+| same, alternated                                             | main        | 200  | 1     | 106 | 189 | 308 | 346 |
+|                                                              | this change | 200  | 0     | 102 | 130 | 292 | 313 |
+| pinned to one core shared with a busy loop, alternated       | main        | 200  | 0     | 104 | 108 | 166 | 222 |
+|                                                              | this change | 200  | 0     | 101 | 104 | 129 | 213 |
+| 22 busy loops on 24 threads plus the build, alternated (x2)  | main        | 200  | 2     | 186 | 310 | 317 | 377 |
+|                                                              | this change | 200  | 0     | 180 | 305 | 312 | 328 |
+
+Reading it:
+* Pinned to a shared core, the scheduler takes whole time slices, which the per-round median
+  already discards; neither binary fails.
+* A busy host slows the code itself (shared cores, a lower clock): the same binary measures about
+  103 us idle and about 300 us with every hardware thread busy. Main fails where its one median
+  falls on a slow stretch; the fastest round does not, but under full saturation it is still 300 to
+  328 us, close to the 333 us budget, because no round is quiet. That is the cost of the code on a
+  saturated host, not noise, and the budget is not raised for it.
