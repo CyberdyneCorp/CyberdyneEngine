@@ -613,7 +613,7 @@ fn link_disconnect_controls(
     for link in links {
         ui.horizontal(|ui| {
             ui.label(format!(
-                "{}:{} → {}:{}",
+                "{}:{} ➡ {}:{}",
                 link.from.ordinal(),
                 link.from_pin,
                 link.to.ordinal(),

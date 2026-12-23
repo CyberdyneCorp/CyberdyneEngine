@@ -36,6 +36,10 @@ use crate::terrain_heightmap::{CookedHeightmap, HEIGHTMAP, HeightmapReference, c
 pub const TERRAIN_EVALUATE_OPERATION: &str = "terrain.evaluate";
 /// The request format this editor writes. Format 1 carried brush strokes only.
 pub const TERRAIN_REQUEST_FORMAT: u32 = 2;
+/// The format written while a stroke is being drawn, which adds [`IN_PROGRESS`].
+pub const TERRAIN_LIVE_REQUEST_FORMAT: u32 = 3;
+/// The enabled byte of a stroke the document does not hold yet.
+const IN_PROGRESS: u8 = 2;
 /// The reply format it reads.
 pub const TERRAIN_REPLY_FORMAT: u32 = 1;
 /// The operation that gives the engine a cooked heightmap, and its format.
@@ -54,24 +58,53 @@ const SERVICE_SCHEMA_VERSION: u32 = 1;
 /// is refused rather than skipped, because skipping it would show ground the document does not
 /// describe.
 pub fn evaluation_request(document: &Document, terrain: NodeId) -> Option<Result<Vec<u8>>> {
-    let stack = TerrainStack::read(document, terrain)?;
-    Some(encode_request(terrain, &stack))
+    request_with(document, terrain, None)
 }
 
-fn encode_request(terrain: NodeId, stack: &TerrainStack) -> Result<Vec<u8>> {
+/// [`evaluation_request`] with the stroke being drawn on top of the stack, so the author sees the
+/// ground change under the brush. The document holds no part of it.
+pub(crate) fn request_with(
+    document: &Document,
+    terrain: NodeId,
+    live: Option<&LiveStroke>,
+) -> Option<Result<Vec<u8>>> {
+    let stack = TerrainStack::read(document, terrain)?;
+    let live = live.filter(|live| live.terrain == terrain);
+    Some(encode_request(terrain, &stack, live))
+}
+
+/// A brush gesture in progress.
+#[derive(Clone, PartialEq, Debug)]
+pub struct LiveStroke {
+    /// The terrain root under the brush.
+    pub terrain: NodeId,
+    /// The tool, one of [`TOOLS`].
+    pub tool: String,
+    /// The layer a paint stroke paints.
+    pub layer: Option<NodeId>,
+    /// What has been drawn so far.
+    pub stroke: Stroke,
+}
+
+fn encode_request(
+    terrain: NodeId,
+    stack: &TerrainStack,
+    live: Option<&LiveStroke>,
+) -> Result<Vec<u8>> {
     let mut writer = Writer::new();
-    writer.u32(TERRAIN_REQUEST_FORMAT);
+    writer.u32(if live.is_some() {
+        TERRAIN_LIVE_REQUEST_FORMAT
+    } else {
+        TERRAIN_REQUEST_FORMAT
+    });
     writer.u128(terrain.as_u128());
     // A recorded size outside the engine's range is sent as recorded, and the engine refuses it.
     writer.u32(u32::try_from(stack.size.tiles).unwrap_or(u32::MAX));
     writer.f32(stack.size.extent);
     writer.f32(TERRAIN_BASE_HEIGHT);
-    writer.u32(count(stack.modifiers.len()));
+    writer.u32(count(stack.modifiers.len() + usize::from(live.is_some())));
     for modifier in &stack.modifiers {
-        let layer = modifier
-            .layer
-            .and_then(|layer| stack.layers.iter().position(|known| known.id == layer))
-            .map_or(0, |order| u8::try_from(order + 1).unwrap_or(u8::MAX));
+        let layer = layer_order(stack, modifier.layer);
         let (kind, body) = encode_modifier(modifier)?;
         writer.u128(modifier.id.as_u128());
         writer.u8(kind);
@@ -81,7 +114,33 @@ fn encode_request(terrain: NodeId, stack: &TerrainStack) -> Result<Vec<u8>> {
             writer.u8(byte);
         }
     }
+    if let Some(live) = live {
+        writer.u128(0);
+        writer.u8(0);
+        writer.u8(IN_PROGRESS);
+        writer.u8(layer_order(stack, live.layer));
+        encode_stroke(&mut writer, brush_op(&live.tool)?, &live.stroke);
+    }
     Ok(writer.finish())
+}
+
+/// A layer as the wire names it: its place in the stack from 1, or 0 for the unpainted base.
+fn layer_order(stack: &TerrainStack, layer: Option<NodeId>) -> u8 {
+    layer
+        .and_then(|layer| stack.layers.iter().position(|known| known.id == layer))
+        .map_or(0, |order| u8::try_from(order + 1).unwrap_or(u8::MAX))
+}
+
+fn brush_op(tool: &str) -> Result<usize> {
+    TOOLS
+        .iter()
+        .position(|known| *known == tool)
+        .ok_or_else(|| {
+            Problem::new(
+                "send the terrain to the engine",
+                format!("{tool:?} is not a terrain brush"),
+            )
+        })
 }
 
 fn count(length: usize) -> u32 {
@@ -353,6 +412,8 @@ pub struct TerrainEngine {
     /// The heightmaps the engine said it holds.
     held: Vec<[u8; 32]>,
     unsupplied: Option<Unsupplied>,
+    /// The stroke being drawn, evaluated on top of the document's stack.
+    live: Option<LiveStroke>,
 }
 
 impl TerrainEngine {
@@ -360,6 +421,17 @@ impl TerrainEngine {
     #[must_use]
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Show `stroke` on top of the document's stack, or only the stack again with `None`.
+    pub fn draw(&mut self, stroke: Option<LiveStroke>) {
+        self.live = stroke;
+    }
+
+    /// The stroke being drawn.
+    #[must_use]
+    pub const fn drawing(&self) -> Option<&LiveStroke> {
+        self.live.as_ref()
     }
 
     /// Give the engine the heightmap the edited stack stands on, unless it holds it already.

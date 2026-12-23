@@ -812,14 +812,15 @@ impl Editor {
             .cloned()
     }
 
-    /// The `terrain.evaluate` request for the edited terrain's current stack.
+    /// The `terrain.evaluate` request for the edited terrain's current stack, with the stroke being
+    /// drawn on top of it.
     #[must_use]
     pub fn edited_terrain_request(
         &self,
     ) -> Option<(NodeId, cy_editor_core::problem::Result<Vec<u8>>)> {
         let terrain = self.edited_terrain()?;
         let document = self.documents.get(self.workspace.active()?)?;
-        crate::terrain_engine::evaluation_request(document, terrain)
+        crate::terrain_engine::request_with(document, terrain, self.terrain.drawing())
             .map(|request| (terrain, request))
     }
 

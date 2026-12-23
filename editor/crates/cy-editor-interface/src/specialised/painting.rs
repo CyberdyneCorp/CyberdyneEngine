@@ -107,6 +107,12 @@ impl PaintingSurface {
         self.active.is_some()
     }
 
+    /// The gesture in progress, for whoever shows it before it is recorded.
+    #[must_use]
+    pub const fn active(&self) -> Option<&Stroke> {
+        self.active.as_ref()
+    }
+
     /// Samples in the in-progress gesture, for transient overlay drawing only.
     pub fn active_samples(&self) -> impl Iterator<Item = Sample> + '_ {
         self.active

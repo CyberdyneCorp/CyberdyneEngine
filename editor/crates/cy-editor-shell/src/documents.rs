@@ -53,7 +53,7 @@ fn draw_tab(
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
                     let label = if tab.dirty {
-                        format!("{} ●", tab.label)
+                        format!("{} ⏺", tab.label)
                     } else {
                         tab.label.clone()
                     };
@@ -125,11 +125,11 @@ mod tests {
             active: true,
         };
         let visible = if tab.dirty {
-            format!("{} ●", tab.label)
+            format!("{} ⏺", tab.label)
         } else {
             tab.label.clone()
         };
-        assert!(visible.contains('●'));
+        assert!(visible.contains('⏺'));
         assert!(visible.contains("city.cyworld"));
     }
 }

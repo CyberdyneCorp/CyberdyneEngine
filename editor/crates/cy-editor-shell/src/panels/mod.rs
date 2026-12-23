@@ -46,6 +46,7 @@ mod source_control;
 pub mod specialised;
 mod terrain;
 mod terrain_author;
+mod terrain_viewport;
 // The shared timeline for the animation, sequencer and audio-cue editors #29 adds: the animation
 // editor draws a clip and its events on it.
 mod timeline;
@@ -292,6 +293,8 @@ pub struct Inputs {
     pub terrain_layer_material: String,
     /// The terrain's size, generator and heightmap forms.
     pub terrain_author: terrain_author::AuthorInputs,
+    /// The terrain brush in the viewport.
+    pub terrain_brush: terrain_viewport::ViewportBrush,
     /// Most recent painting-surface refusal.
     pub terrain_problem: Option<String>,
     /// The kind the physics panel's Add joint button adds.
@@ -427,6 +430,7 @@ impl Default for Inputs {
             terrain_layer_name: String::new(),
             terrain_layer_material: String::new(),
             terrain_author: terrain_author::AuthorInputs::default(),
+            terrain_brush: terrain_viewport::ViewportBrush::default(),
             terrain_problem: None,
             physics_new_kind: "hinge".into(),
             physics_new_target: None,

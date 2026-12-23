@@ -786,7 +786,7 @@ fn side_column(
     for wire in wires {
         if ui
             .small_button(format!(
-                "Unwire {}.{} → {}.{}",
+                "Unwire {}.{} ➡ {}.{}",
                 wire.from.ordinal(),
                 wire.from_pin,
                 wire.to.ordinal(),
@@ -1121,7 +1121,7 @@ fn parameter_rows(frame: &mut ToolFrame<'_>, ui: &mut egui::Ui, target: &Target)
         let target_line = if state.target == NO_STATE {
             String::new()
         } else {
-            format!(" → {}", state.target_name)
+            format!(" ➡ {}", state.target_name)
         };
         ui.label(secondary(
             frame.shell,
@@ -1214,7 +1214,7 @@ fn compile_rows(
                     ui.label(secondary(
                         frame.shell,
                         format!(
-                            "node {}: {} → {} when {} · blend {} s · priority {} · {}",
+                            "node {}: {} ➡ {} when {} · blend {} s · priority {} · {}",
                             transition.node,
                             name(transition.from),
                             name(transition.to),

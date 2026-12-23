@@ -1,0 +1,472 @@
+// SPDX-License-Identifier: MIT
+//! The terrain brush in the 3D view, driven by a pointer over the engine's committed surface.
+//!
+//! The interaction model and the ray against the ground have suites of their own. What is checked
+//! here is the assembly: the toggle command reaches the pointer, a drag lands on the evaluated
+//! ground, the engine is shown the stroke while the document is not, and one drag is one undo step.
+
+use cy_editor_commands::{Arguments, Registry, Scope};
+use cy_editor_core::Actor;
+use cy_editor_core::brush::Stroke;
+use cy_editor_core::ids::NodeId;
+use cy_editor_core::value::Value;
+use cy_editor_interface::SpecialisedEditors;
+use cy_editor_interface::panels::{PanelKey, PanelTitles};
+use cy_editor_interface::shell::Shell;
+use cy_editor_interface::thumbnails::Thumbnails;
+use cy_editor_protocol::{Message, ServiceEventKind, Session, read_frame, write_frame};
+use cy_editor_services::Editor;
+use cy_editor_services::runtime::RuntimeSession;
+use cy_editor_services::terrain::TerrainStack;
+use cy_editor_services::terrain_surface::{Holes, SurfaceHit, TerrainSurface};
+use cy_editor_shell::panels::{Inputs, Intent, Panels};
+use cy_editor_shell::viewport_link::ViewportLink;
+use cy_editor_viewmodels::{
+    AssetBrowserViewModel, DiffViewModel, HierarchyViewModel, HistoryViewModel, MergeViewModel,
+    SettingsViewModel, SourceControlViewModel, SourceWorkspaceViewModel,
+};
+use cy_editor_viewport::math::{Quat, Vec3};
+use egui_dock::TabViewer;
+
+const GROUND: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/tests/fixtures/terrain-tools.reply"
+);
+const WINDOW: egui::Vec2 = egui::vec2(1600.0, 900.0);
+/// The middle of the window, and a point a hand's width from it. Both look down at the ground.
+const MIDDLE: egui::Pos2 = egui::pos2(800.0, 450.0);
+const BESIDE: egui::Pos2 = egui::pos2(960.0, 480.0);
+
+struct Harness {
+    editor: Editor,
+    registry: Registry,
+    scope: Scope,
+    shell: Shell,
+    specialised: SpecialisedEditors,
+    hierarchy: HierarchyViewModel,
+    history: HistoryViewModel,
+    settings: SettingsViewModel,
+    source_control: SourceControlViewModel,
+    asset_browser: AssetBrowserViewModel,
+    source_workspace: SourceWorkspaceViewModel,
+    diff: DiffViewModel,
+    merge: MergeViewModel,
+    thumbnails: Thumbnails,
+    titles: PanelTitles,
+    link: ViewportLink,
+    inputs: Inputs,
+    ctx: egui::Context,
+    engine: (std::io::PipeReader, std::io::PipeWriter),
+}
+
+impl Harness {
+    /// A terrain with one material layer, evaluated by the engine, under a camera 60 m up that
+    /// looks down at its middle, with the brush switched on in the viewport.
+    fn new() -> Self {
+        let mut registry = Registry::new();
+        cy_editor_services::builtin::register(&mut registry).expect("the built-in commands");
+        let shell = Shell::new(&registry).expect("a shell");
+        let (editor_reader, runtime_writer) = std::io::pipe().expect("a pipe");
+        let (runtime_reader, editor_writer) = std::io::pipe().expect("a pipe");
+        let mut harness = Self {
+            editor: Editor::new(Actor::human("designer")),
+            registry,
+            scope: Scope::unrestricted(),
+            shell,
+            specialised: SpecialisedEditors::new().expect("specialised editors"),
+            hierarchy: HierarchyViewModel::new(),
+            history: HistoryViewModel::new(),
+            settings: SettingsViewModel::new(),
+            source_control: SourceControlViewModel::new(),
+            asset_browser: AssetBrowserViewModel::new(),
+            source_workspace: SourceWorkspaceViewModel::new(),
+            diff: DiffViewModel::new(),
+            merge: MergeViewModel::new(),
+            thumbnails: Thumbnails::new(16),
+            titles: PanelTitles::new(),
+            link: ViewportLink::idle(),
+            inputs: Inputs::default(),
+            ctx: egui::Context::default(),
+            engine: (runtime_reader, runtime_writer),
+        };
+        harness
+            .editor
+            .open_document("worlds/terrain.cyworld")
+            .expect("a world");
+        harness.invoke("terrain.create", &Arguments::new());
+        let terrain = harness.terrain().to_string();
+        harness.invoke(
+            "terrain.layer.add",
+            &Arguments::new()
+                .with("terrain", Value::Text(terrain))
+                .with("name", Value::Text("Rock".into()))
+                .with("material", Value::Text("materials/rock.cymat".into())),
+        );
+        harness.editor.runtime = RuntimeSession::over(Session::over(editor_reader, editor_writer));
+        harness.answer();
+        let camera = &mut harness.editor.viewports.focused_mut().state.camera;
+        camera.position = Vec3::new(64.0, 60.0, 124.0);
+        camera.rotation = Quat::from_axis_angle(Vec3::X, -std::f32::consts::FRAC_PI_4);
+        harness.invoke("viewport.toggle-terrain-brush", &Arguments::new());
+        harness.frame(vec![moved(MIDDLE)]);
+        harness.frame(Vec::new());
+        harness
+    }
+
+    fn invoke(&mut self, id: &str, arguments: &Arguments) {
+        self.editor
+            .invoke(&self.registry, id, &self.scope, arguments)
+            .unwrap_or_else(|problem| panic!("{id}: {problem}"));
+    }
+
+    fn terrain(&self) -> NodeId {
+        self.editor.edited_terrain().expect("a terrain")
+    }
+
+    fn stack(&self) -> TerrainStack {
+        let document = self.editor.workspace.active().expect("a world");
+        let document = self.editor.documents.get(document).expect("a world");
+        TerrainStack::read(document, self.terrain()).expect("a terrain")
+    }
+
+    /// The request the editor would send now.
+    fn request(&self) -> Vec<u8> {
+        self.editor
+            .edited_terrain_request()
+            .expect("a terrain")
+            .1
+            .expect("a request")
+    }
+
+    /// Answer the evaluation the editor sends next with the committed ground, and return it.
+    fn answer(&mut self) -> Vec<u8> {
+        self.editor.pump();
+        let (request, sent) = loop {
+            let frame = read_frame(&mut self.engine.0)
+                .expect("a frame")
+                .expect("a frame");
+            if let Message::ServiceRequest {
+                request,
+                operation,
+                payload,
+                ..
+            } = Message::decode(&frame).expect("a message")
+                && operation == "terrain.evaluate"
+            {
+                break (request, payload);
+            }
+        };
+        let reply = Message::ServiceEvent {
+            request,
+            kind: ServiceEventKind::Completed,
+            schema_version: 1,
+            payload: std::fs::read(GROUND).expect("the engine reply is committed"),
+        };
+        write_frame(&mut self.engine.1, &reply.encode()).expect("the reply is written");
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while self.editor.terrain.pending() && std::time::Instant::now() < deadline {
+            self.editor.pump();
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        assert!(self.editor.terrain.evaluation().is_some(), "it arrives");
+        sent
+    }
+
+    /// Where a window position meets the ground, by the surface's own suite's rules.
+    fn ground(&self, position: egui::Pos2) -> Option<SurfaceHit> {
+        let document = self.editor.workspace.active()?;
+        let surface = TerrainSurface::new(
+            self.editor.documents.get(document)?,
+            self.terrain(),
+            self.editor.terrain.evaluation()?,
+        )?;
+        let view = self.editor.viewports.focused().interaction_view();
+        // The panel centres the picture in the window, inside the same margin on every side.
+        let corner =
+            (WINDOW - egui::vec2(points(view.viewport.width), points(view.viewport.height))) * 0.5;
+        let pixel = position - corner;
+        surface.hit(view.ray_through_pixel(pixel.x, pixel.y), Holes::Open)
+    }
+
+    fn frame(&mut self, events: Vec<egui::Event>) -> Vec<Intent> {
+        self.focused_frame(events, true)
+    }
+
+    fn focused_frame(&mut self, events: Vec<egui::Event>, focused: bool) -> Vec<Intent> {
+        let raw = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, WINDOW)),
+            events,
+            focused,
+            ..Default::default()
+        };
+        let mut intents = Vec::new();
+        let ctx = self.ctx.clone();
+        let mut output = ctx.run_ui(raw, |ui| {
+            egui::CentralPanel::default().show(ui, |ui| {
+                let mut panels = Panels {
+                    editor: &mut self.editor,
+                    registry: &self.registry,
+                    scope: &self.scope,
+                    shell: &mut self.shell,
+                    specialised: &mut self.specialised,
+                    saved_vfx_document_reference: None,
+                    saved_vfx_module_reference: None,
+                    hierarchy: &mut self.hierarchy,
+                    history: &mut self.history,
+                    settings: &mut self.settings,
+                    source_control: &mut self.source_control,
+                    asset_browser: &mut self.asset_browser,
+                    source_workspace: &mut self.source_workspace,
+                    agent: None,
+                    diff: &mut self.diff,
+                    merge: &mut self.merge,
+                    thumbnails: &mut self.thumbnails,
+                    link: &mut self.link,
+                    titles: &self.titles,
+                    inputs: &mut self.inputs,
+                    intents: &mut intents,
+                    tab_rects: Vec::new(),
+                    panel_rects: Vec::new(),
+                };
+                let mut key = PanelKey::new("viewport").expect("the viewport panel");
+                panels.ui(ui, &mut key);
+            });
+        });
+        output.textures_delta.clear();
+        intents
+    }
+
+    /// Press, cross and release, and what the panel asked for over the whole gesture.
+    fn drag(&mut self, from: egui::Pos2, to: egui::Pos2) -> Vec<Intent> {
+        let mut intents = self.frame(vec![moved(from)]);
+        for events in [
+            vec![button(from, true)],
+            vec![moved(to)],
+            vec![button(to, false)],
+        ] {
+            intents.extend(self.frame(events));
+        }
+        intents
+    }
+
+    /// Apply the one `terrain.stroke.commit` among `intents`, as the window does after the frame.
+    fn commit(&mut self, intents: Vec<Intent>) -> Arguments {
+        let [Intent::Invoke(command, arguments)]: [Intent; 1] =
+            intents.try_into().expect("one drag is one command")
+        else {
+            panic!("a stroke is a command");
+        };
+        assert_eq!(command, "terrain.stroke.commit");
+        self.invoke(&command, &arguments);
+        arguments
+    }
+}
+
+fn points(pixels: u32) -> f32 {
+    f32::from(u16::try_from(pixels).expect("a window's size"))
+}
+
+fn moved(position: egui::Pos2) -> egui::Event {
+    egui::Event::PointerMoved(position)
+}
+
+fn button(position: egui::Pos2, pressed: bool) -> egui::Event {
+    egui::Event::PointerButton {
+        pos: position,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: egui::Modifiers::NONE,
+    }
+}
+
+fn drawn(arguments: &Arguments) -> Stroke {
+    match arguments.get("stroke") {
+        Some(Value::Bytes(bytes)) => Stroke::decode(bytes).expect("a stroke"),
+        other => panic!("expected a stroke, got {other:?}"),
+    }
+}
+
+#[test]
+fn one_drag_on_the_ground_is_one_stroke_where_the_cursor_was_and_one_undo() {
+    let mut harness = Harness::new();
+    let (before, from, to) = (
+        harness.request(),
+        harness.ground(MIDDLE).expect("ground under the middle"),
+        harness.ground(BESIDE).expect("ground beside it"),
+    );
+    let intents = harness.drag(MIDDLE, BESIDE);
+    assert!(
+        harness.stack().modifiers.is_empty(),
+        "nothing is recorded early"
+    );
+    let stroke = drawn(&harness.commit(intents));
+
+    let (first, last) = (stroke.samples[0], stroke.samples[stroke.samples.len() - 1]);
+    for (sample, hit) in [(first, from), (last, to)] {
+        assert!(
+            (sample.x - hit.x).abs() < 0.003 && (sample.y - hit.z).abs() < 0.003,
+            "{sample:?} is not where the cursor met the ground, {hit:?}"
+        );
+    }
+    assert!(stroke.samples.len() > 3, "a fast drag leaves a trail");
+
+    assert_eq!(harness.stack().modifiers.len(), 1);
+    assert_ne!(harness.request(), before);
+    harness.invoke("edit.undo", &Arguments::new());
+    assert_eq!(
+        harness.request(),
+        before,
+        "one undo takes the whole drag back"
+    );
+}
+
+#[test]
+fn the_engine_is_shown_the_stroke_while_the_document_is_not() {
+    let mut harness = Harness::new();
+    let resting = harness.request();
+    harness.frame(vec![button(MIDDLE, true)]);
+    let live = harness.answer();
+    assert_eq!(live[0], 3, "a live stroke travels in request format 3");
+    assert!(live.len() > resting.len());
+    assert!(harness.stack().modifiers.is_empty());
+    harness.frame(vec![moved(BESIDE)]);
+    assert!(harness.answer().len() > live.len(), "the stroke grows");
+
+    // Escape puts the ground back and records nothing, and the release after it is nobody's.
+    let escape = egui::Event::Key {
+        key: egui::Key::Escape,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: egui::Modifiers::NONE,
+    };
+    assert!(harness.frame(vec![escape]).is_empty());
+    assert_eq!(harness.request(), resting);
+    assert!(harness.frame(vec![button(BESIDE, false)]).is_empty());
+}
+
+#[test]
+fn every_tool_strokes_and_only_paint_names_a_layer() {
+    let mut harness = Harness::new();
+    let layer = harness.stack().layers[0].id.to_string();
+    for tool in cy_editor_services::terrain::TOOLS {
+        harness.inputs.terrain_tool = tool.into();
+        let intents = harness.drag(MIDDLE, BESIDE);
+        let arguments = harness.commit(intents);
+        assert_eq!(arguments.text("tool"), Some(tool));
+        assert_eq!(
+            arguments.text("layer"),
+            (tool == "paint").then_some(layer.as_str())
+        );
+    }
+    assert_eq!(harness.stack().modifiers.len(), 6);
+}
+
+#[test]
+fn a_press_on_the_sky_strokes_nothing_even_if_it_is_dragged_onto_the_ground() {
+    let mut harness = Harness::new();
+    let camera = &mut harness.editor.viewports.focused_mut().state.camera;
+    camera.position = Vec3::new(64.0, 20.0, 200.0);
+    camera.rotation = Quat::from_axis_angle(Vec3::X, -0.1);
+    let (sky, ground) = (egui::pos2(800.0, 120.0), egui::pos2(800.0, 560.0));
+    harness.frame(vec![moved(sky)]);
+    assert!(harness.ground(sky).is_none() && harness.ground(ground).is_some());
+    assert!(harness.drag(sky, ground).is_empty());
+    // Off the ground and back is still one stroke.
+    let mut intents = harness.frame(vec![moved(ground)]);
+    for events in [
+        vec![button(ground, true)],
+        vec![moved(sky)],
+        vec![moved(ground + egui::vec2(120.0, 0.0))],
+        vec![button(ground, false)],
+    ] {
+        intents.extend(harness.frame(events));
+    }
+    harness.commit(intents);
+}
+
+#[test]
+fn a_stroke_across_a_hole_does_not_break() {
+    let mut harness = Harness::new();
+    let evaluation = harness.editor.terrain.evaluation().expect("a surface");
+    let quads = evaluation.edge - 1;
+    let hole = evaluation.holes.iter().position(|cut| *cut != 0);
+    let hole = u32::try_from(hole.expect("the fixture has a hole cut in it")).unwrap();
+    let across = |quad: u32| (points(quad) + 0.5) / points(quads) * evaluation.extent;
+    let (x, z) = (across(hole % quads), across(hole / quads));
+
+    // Straight above it, with the hole in the middle of the picture.
+    let camera = &mut harness.editor.viewports.focused_mut().state.camera;
+    camera.position = Vec3::new(x, 40.0, z);
+    camera.rotation = Quat::from_axis_angle(Vec3::X, -std::f32::consts::FRAC_PI_2);
+    let (from, to) = (
+        MIDDLE - egui::vec2(300.0, 0.0),
+        MIDDLE + egui::vec2(300.0, 0.0),
+    );
+    harness.frame(vec![moved(from)]);
+    assert!(
+        harness.ground(MIDDLE).is_none(),
+        "the ray goes through the hole"
+    );
+    let mut intents = harness.frame(vec![button(from, true)]);
+    for at in [from, MIDDLE, to] {
+        intents.extend(harness.frame(vec![moved(at)]));
+    }
+    intents.extend(harness.frame(vec![button(to, false)]));
+    let stroke = drawn(&harness.commit(intents));
+    for pair in stroke.samples.windows(2) {
+        let gap = (pair[1].x - pair[0].x).hypot(pair[1].y - pair[0].y) * 128.0;
+        assert!(gap < stroke.brush.radius * 0.6, "a gap of {gap} m");
+    }
+}
+
+#[test]
+fn losing_the_window_keeps_what_was_drawn_once() {
+    let mut harness = Harness::new();
+    harness.frame(vec![button(MIDDLE, true)]);
+    harness.frame(vec![moved(BESIDE)]);
+    let intents = harness.focused_frame(vec![egui::Event::WindowFocused(false)], false);
+    harness.commit(intents);
+    assert!(harness.editor.terrain.drawing().is_none());
+    assert!(harness.frame(vec![button(BESIDE, false)]).is_empty());
+    assert_eq!(harness.stack().modifiers.len(), 1);
+}
+
+#[test]
+fn a_control_floating_over_the_picture_is_not_ground() {
+    let mut harness = Harness::new();
+    // The Editor/Game switch in the top-left corner, with ground behind it.
+    let control = egui::pos2(45.0, 28.0);
+    harness.editor.viewports.focused_mut().state.camera.rotation =
+        Quat::from_axis_angle(Vec3::X, -std::f32::consts::FRAC_PI_2);
+    harness.editor.viewports.focused_mut().state.camera.position = Vec3::new(64.0, 40.0, 64.0);
+    harness.frame(vec![moved(control)]);
+    assert!(harness.ground(control).is_some());
+    assert!(
+        harness
+            .drag(control, control + egui::vec2(2.0, 0.0))
+            .is_empty()
+    );
+}
+
+#[test]
+fn the_camera_still_turns_and_putting_the_brush_down_stops_it_stroking() {
+    let mut harness = Harness::new();
+    let camera = |harness: &Harness| harness.editor.viewports.focused().state.camera.position;
+    let before = camera(&harness);
+    let middle = |position, pressed| egui::Event::PointerButton {
+        pos: position,
+        button: egui::PointerButton::Middle,
+        pressed,
+        modifiers: egui::Modifiers::NONE,
+    };
+    harness.frame(vec![middle(MIDDLE, true)]);
+    harness.frame(vec![moved(BESIDE)]);
+    harness.frame(vec![middle(BESIDE, false)]);
+    assert_ne!(camera(&harness), before);
+    assert!(harness.stack().modifiers.is_empty());
+
+    harness.invoke("viewport.toggle-terrain-brush", &Arguments::new());
+    assert!(harness.drag(MIDDLE, BESIDE).is_empty());
+    assert!(harness.stack().modifiers.is_empty());
+}

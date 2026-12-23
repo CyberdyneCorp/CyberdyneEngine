@@ -507,6 +507,19 @@ note = "the twenty-one extension points, the eight lifecycle phases, resolution 
 #   terrain "Imported heightmap modifiers"
 #     test:integration.terrain_authoring, case "an imported heightmap replaces the ground beneath it and its samples land exactly"
 
+# `openspec/changes/sculpt-terrain-in-viewport` adds four requirements to editor-viewport-and-gizmos
+# and one to `terrain`. Map them on archive:
+#   editor-viewport-and-gizmos "Terrain is brushed in the viewport"
+#     rust:cy-editor-shell::one_drag_on_the_ground_is_one_stroke_where_the_cursor_was_and_one_undo
+#   editor-viewport-and-gizmos "The terrain brush shows its reach"
+#     rust:cy-editor-services::the_ground_behind_a_hill_is_not_seen
+#   editor-viewport-and-gizmos "The terrain brush yields to other viewport input"
+#     rust:cy-editor-viewport::a_gizmo_handle_and_navigation_keep_working_with_a_brush_armed
+#   editor-viewport-and-gizmos "An interrupted terrain stroke ends"
+#     rust:cy-editor-shell::losing_the_window_keeps_what_was_drawn_once
+#   terrain "A stroke in progress is evaluated and not recorded"
+#     test:integration.editor_backend_terrain, case "terrain.evaluate: a stroke in progress shows its ground and marks nothing stale"
+
 # `openspec/changes/add-editor-lighting-tools` (#29, Lighting, on #68's single bake pipeline) adds one
 # requirement to this row, two to rendering-global-illumination and one to
 # editor-viewport-and-gizmos. On archive, map them to:

@@ -13,7 +13,7 @@ use cy_editor_core::value::Value;
 use cy_editor_interface::Domain;
 use cy_editor_interface::shell::Shell;
 use cy_editor_interface::specialised::Session;
-use cy_editor_interface::specialised::painting::{PaintingSurface, Sample};
+use cy_editor_interface::specialised::painting::{PaintingSurface, Sample, Stroke};
 use cy_editor_services::terrain::{TOOLS, TerrainStack};
 use cy_editor_services::terrain_engine::{StaleRegion, TerrainEvaluation};
 use cy_editor_visual::colour::{Semantic, Surface};
@@ -80,6 +80,7 @@ impl SpecialisedTool for TerrainTool {
             return None;
         };
         keep_selected_layer(panels.inputs, &stack);
+        panels.inputs.terrain_brush.switched_on = panels.editor.viewports.terrain_brush();
         let view = engine_view(panels, ui.ctx(), terrain);
         Some((terrain, stack, view))
     }
@@ -136,7 +137,7 @@ impl SpecialisedTool for TerrainTool {
 }
 
 /// Keep the paint layer on one the stack still has, defaulting to its first.
-fn keep_selected_layer(inputs: &mut Inputs, stack: &TerrainStack) {
+pub(super) fn keep_selected_layer(inputs: &mut Inputs, stack: &TerrainStack) {
     if inputs
         .terrain_layer
         .is_some_and(|selected| !stack.layers.iter().any(|layer| layer.id == selected))
@@ -164,6 +165,21 @@ fn controls(
             ui.selectable_value(&mut inputs.terrain_tool, tool.into(), label);
         }
     });
+
+    let mut in_viewport = inputs.terrain_brush.switched_on;
+    if ui
+        .checkbox(&mut in_viewport, "Use in the viewport (B)")
+        .on_hover_text(
+            "Drag on the ground in the 3D view. Gizmo handles come first, the camera's other buttons \
+             keep working, and Ctrl or Shift still selects.",
+        )
+        .changed()
+    {
+        intents.push(Intent::Invoke(
+            "viewport.toggle-terrain-brush".into(),
+            Arguments::new(),
+        ));
+    }
 
     let mut brush = surface.brush();
     brush_row(ui, "Radius", &mut brush.radius, 0.1..=10_000.0);
@@ -223,11 +239,11 @@ fn controls(
                 ));
             }
             terrain_author::modifier_name(ui, &mut inputs.terrain_author, modifier);
-            if ui.add_enabled(index > 0, egui::Button::new("↑")).clicked() {
+            if ui.add_enabled(index > 0, egui::Button::new("⬆")).clicked() {
                 intents.push(move_modifier(modifier.id, index - 1));
             }
             if ui
-                .add_enabled(index + 1 < stack.modifiers.len(), egui::Button::new("↓"))
+                .add_enabled(index + 1 < stack.modifiers.len(), egui::Button::new("⬇"))
                 .clicked()
             {
                 intents.push(move_modifier(modifier.id, index + 1));
@@ -332,27 +348,9 @@ fn paint_field(
             let _ = surface.sample(sample(rect, position));
         }
         match surface.finish() {
-            Ok(stroke) if inputs.terrain_author.placing => {
-                inputs.terrain_author.place(&stroke.samples);
-                inputs.terrain_problem = None;
-            }
-            Ok(_stroke) if inputs.terrain_tool == "paint" && inputs.terrain_layer.is_none() => {
-                inputs.terrain_problem = Some("Paint requires a material layer.".into());
-            }
             Ok(stroke) => {
-                let mut arguments = Arguments::new()
-                    .with("terrain", Value::Text(terrain.to_string()))
-                    .with("tool", Value::Text(inputs.terrain_tool.clone()))
-                    .with("stroke", Value::Bytes(stroke.encode()));
-                // Only paint names a layer: `terrain.stroke.commit` refuses a layer on a sculpt or
-                // hole stroke, and the panel keeps a layer selected whenever the stack has one.
-                if inputs.terrain_tool == "paint"
-                    && let Some(layer) = inputs.terrain_layer
-                {
-                    arguments = arguments.with("layer", Value::Text(layer.to_string()));
-                }
-                intents.push(Intent::Invoke("terrain.stroke.commit".into(), arguments));
-                inputs.terrain_problem = None;
+                let brush = StrokeTool::chosen(inputs);
+                complete(inputs, terrain, &brush, &stroke, intents);
             }
             Err(problem) => inputs.terrain_problem = Some(problem.to_string()),
         }
@@ -375,8 +373,68 @@ fn paint_field(
     }
 }
 
+/// What a gesture does to the ground, wherever it is drawn.
+#[derive(Clone, PartialEq, Debug)]
+pub(super) struct StrokeTool {
+    /// One of [`TOOLS`].
+    pub(super) tool: String,
+    /// The layer it paints. Only paint names one: `terrain.stroke.commit` refuses a layer on a
+    /// sculpt or hole stroke, and the panel keeps a layer selected whenever the stack has one.
+    pub(super) layer: Option<NodeId>,
+}
+
+impl StrokeTool {
+    /// The tool and layer the panel has selected.
+    pub(super) fn chosen(inputs: &Inputs) -> Self {
+        let tool = inputs.terrain_tool.clone();
+        let layer = inputs.terrain_layer.filter(|_| tool == "paint");
+        Self { tool, layer }
+    }
+
+    /// Why this cannot stroke, when it cannot.
+    pub(super) fn refusal(&self) -> Option<&'static str> {
+        (self.tool == "paint" && self.layer.is_none()).then_some("Paint requires a material layer.")
+    }
+}
+
+/// Record a finished gesture: one `terrain.stroke.commit`, or the place of the generator being
+/// placed. The panel's field and the viewport both end here.
+pub(super) fn complete(
+    inputs: &mut Inputs,
+    terrain: NodeId,
+    brush: &StrokeTool,
+    stroke: &Stroke,
+    intents: &mut Vec<Intent>,
+) {
+    inputs.terrain_problem = None;
+    if inputs.terrain_author.placing {
+        inputs.terrain_author.place(&stroke.samples);
+        return;
+    }
+    if let Some(refusal) = brush.refusal() {
+        inputs.terrain_problem = Some(refusal.into());
+        return;
+    }
+    let mut arguments = Arguments::new()
+        .with("terrain", Value::Text(terrain.to_string()))
+        .with("tool", Value::Text(brush.tool.clone()))
+        .with("stroke", Value::Bytes(stroke.encode()));
+    if let Some(layer) = brush.layer {
+        arguments = arguments.with("layer", Value::Text(layer.to_string()));
+    }
+    intents.push(Intent::Invoke("terrain.stroke.commit".into(), arguments));
+}
+
 /// The panel's words for [`TOOLS`], in its order.
 const TOOL_LABELS: [&str; 6] = ["Raise", "Lower", "Smooth", "Flatten", "Paint", "Hole"];
+
+/// The panel's word for one tool.
+pub(super) fn tool_label(tool: &str) -> &'static str {
+    TOOLS
+        .iter()
+        .position(|known| *known == tool)
+        .map_or("Terrain", |at| TOOL_LABELS[at])
+}
 
 /// What the engine made of the edited terrain, ready to draw.
 pub(crate) struct EngineView {

@@ -275,6 +275,31 @@ impl ViewState {
         }
     }
 
+    /// The pixel a world position is drawn at, or `None` when it is not in front of the camera. The
+    /// inverse of [`Self::ray_through_pixel`], for chrome that has to sit on the world.
+    #[must_use]
+    pub fn pixel_of(&self, point: Vec3) -> Option<(f32, f32)> {
+        let local = self
+            .camera
+            .rotation
+            .inverse()
+            .rotate(point - self.camera.position);
+        let depth = -local.z;
+        if depth < self.near.max(1e-4) {
+            return None;
+        }
+        let half_height = match self.projection {
+            Projection::Perspective { fov_y } => (fov_y * 0.5).tan() * depth,
+            Projection::Orthographic { height } => height * 0.5,
+        };
+        let ndc_x = local.x / (half_height * self.viewport.aspect());
+        let ndc_y = local.y / half_height;
+        Some((
+            pixels(self.viewport.x) + (ndc_x + 1.0) * 0.5 * pixels(self.viewport.width.max(1)),
+            pixels(self.viewport.y) + (1.0 - ndc_y) * 0.5 * pixels(self.viewport.height.max(1)),
+        ))
+    }
+
     /// The normalised device coordinates of a pixel: −1 to 1, y up.
     fn normalized_device(&self, pixel_x: f32, pixel_y: f32) -> (f32, f32) {
         let width = pixels(self.viewport.width.max(1));

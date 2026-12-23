@@ -57,7 +57,7 @@ pub(super) fn node_palette(
     egui::ScrollArea::vertical().show(ui, |ui| {
         for entry in entries {
             if ui
-                .add_enabled(enabled, egui::Button::new(format!("＋ {}", entry.label)))
+                .add_enabled(enabled, egui::Button::new(format!("+ {}", entry.label)))
                 .on_hover_text(&entry.hover)
                 .clicked()
             {

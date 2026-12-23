@@ -46,7 +46,7 @@ use cy_editor_visual::colour::{Semantic, Surface};
 use cy_editor_visual::density::TextRole;
 use cy_editor_visual::orientation::OrientationWidget as WidgetAppearance;
 
-use super::{Panels, numeric, secondary};
+use super::{Panels, numeric, secondary, terrain_viewport};
 use crate::theme;
 
 /// The widget's screen size in points.
@@ -139,6 +139,7 @@ pub(super) fn show(panels: &mut Panels<'_>, ui: &mut egui::Ui) {
     };
 
     if game_view {
+        terrain_viewport::finish(panels);
         let state = &mut panels.editor.viewports.focused_mut().state;
         state.viewport = ViewportRect {
             x: 0,
@@ -154,6 +155,7 @@ pub(super) fn show(panels: &mut Panels<'_>, ui: &mut egui::Ui) {
             egui::Sense::click_and_drag(),
         );
         drive(panels, ui, rect, &response);
+        terrain_viewport::draw(panels, ui, rect, &response);
         overlays(panels, ui, rect, drawn);
     }
     view_switch(panels, ui, rect);
@@ -211,6 +213,8 @@ fn view_switch(panels: &mut Panels<'_>, ui: &mut egui::Ui, rect: egui::Rect) {
 /// Feed the frame's pointer and keys to the viewport's own interaction model, and act on what it says.
 fn drive(panels: &mut Panels<'_>, ui: &mut egui::Ui, rect: egui::Rect, response: &egui::Response) {
     let events = panels.inputs.viewport.events(ui, rect, response);
+    let armed = terrain_viewport::armed(panels);
+    panels.inputs.interaction.arm_brush(armed);
     // The gizmo the runtime drew into the frame now on screen, so that a press grabs the handle the
     // user is looking at. See `published_gizmo`.
     panels
@@ -275,8 +279,11 @@ fn drive(panels: &mut Panels<'_>, ui: &mut egui::Ui, rect: egui::Rect, response:
         outcomes.push(panels.inputs.interaction.handle(&mut context, event));
     }
     for outcome in outcomes {
-        report(outcome, panels.editor, panels.inputs, panels.intents);
+        if let Some(outcome) = terrain_viewport::take(panels, outcome) {
+            report(outcome, panels.editor, panels.inputs, panels.intents);
+        }
     }
+    terrain_viewport::keep(panels, ui.ctx());
 }
 
 /// The gizmo geometry the runtime published with the frame now on screen.
@@ -344,7 +351,12 @@ fn report(
         | Outcome::DragBegan(_)
         | Outcome::DragAdvanced(_)
         | Outcome::DragFinished { .. }
-        | Outcome::DragCancelled => {}
+        | Outcome::DragCancelled
+        // The terrain brush took these before they got here.
+        | Outcome::BrushBegan { .. }
+        | Outcome::BrushMoved { .. }
+        | Outcome::BrushEnded
+        | Outcome::BrushCancelled => {}
     }
 }
 
@@ -452,6 +464,9 @@ fn state_of_the_view(panels: &mut Panels<'_>, ui: &mut egui::Ui) {
     ];
     if viewport.snap.modes.grid {
         line.push(format!("Snap {:.2} m", viewport.snap.grid));
+    }
+    if terrain_viewport::armed(panels) {
+        line.push(terrain_viewport::label(panels));
     }
     // One line, not two. The overlays enabled in this corner — projection, render mode, show
     // flags, debug visualisation — are exactly the things this line reports the *value* of, and a

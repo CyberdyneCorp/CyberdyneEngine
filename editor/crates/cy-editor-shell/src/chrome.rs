@@ -339,7 +339,7 @@ pub fn toolbar(
         let paused = editor.viewports.focused().play == cy_editor_viewport::play::PlayState::Paused;
         if playing
             && ui
-                .button(if paused { "▶ Resume" } else { "Ⅱ Pause" })
+                .button(if paused { "▶ Resume" } else { "⏸ Pause" })
                 .clicked()
         {
             intents.push(Intent::Invoke(

@@ -859,6 +859,8 @@ mod tests {
         let behaviour_exports = 2;
         // CloudVolume adds one undoable create/select command in `crate::scene_actors`.
         let clouds = 1;
+        // The switch that hands the viewport's left drag to the terrain brush.
+        let terrain_brush = 1;
         assert_eq!(
             registry.len(),
             earlier
@@ -874,6 +876,7 @@ mod tests {
                 + ocean
                 + behaviour_exports
                 + clouds
+                + terrain_brush
         );
         for metadata in registry.all() {
             metadata.validate().unwrap();

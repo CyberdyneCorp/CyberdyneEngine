@@ -948,6 +948,12 @@ impl SpecialisedEditors {
         })
     }
 
+    /// The one painting surface, for the viewport to stroke without opening an editor in the region.
+    /// It is the surface [`Self::open`] hands the terrain editor.
+    pub const fn painting_mut(&mut self) -> &mut PaintingSurface {
+        &mut self.painting
+    }
+
     /// Close whatever is open, emptying the region.
     pub fn close(&mut self) {
         self.active = None;

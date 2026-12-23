@@ -521,7 +521,7 @@ fn side_column(
         for wire in wires {
             if ui
                 .small_button(format!(
-                    "Unwire {}.{} → {}.{}",
+                    "Unwire {}.{} ➡ {}.{}",
                     wire.from.ordinal(),
                     wire.from_pin,
                     wire.to.ordinal(),

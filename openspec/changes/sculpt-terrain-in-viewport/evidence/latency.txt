@@ -1,0 +1,25 @@
+Time from a stroke to the picture, measured in the real editor window.
+
+Machine: Core i9-12900K, RTX 5060, Vulkan. Load average was 5 to 12 from other
+builds on the machine during the runs, so these are not best-case figures.
+Build: engine `dev` preset, editor `development` profile. Engine frame 1280x720.
+Window: 1600x950 in a nested X server (Xephyr), driven with XTEST. Nesting adds a copy to every frame.
+
+press to picture  time from the synthesised press until an 80x60 pixel region around the cursor
+                  differs from the frames before it by more than their own noise. 24 presses.
+orbit to picture  the same for one step of a camera orbit, which evaluates no terrain. 16 steps.
+updates           evaluations completed per second during a 3 s drag with about 120 pointer moves a second.
+round trip, evaluate, upload
+                  temporary timers around the editor's request and its answer, the engine's
+                  evaluation, and the hosted frame taking the new mesh. Medians. Not in the code.
+
+terrain        press to picture (ms)     orbit (ms)   updates/s   round trip   evaluate   upload
+               median   p90    max       median                   (ms)         (ms)       (ms)
+ 128 m,  2     166      183    212        79           30.6         33          2.1        2.6
+ 512 m,  8     212      374    556       186            7.7        109         30.7       13.7
+1024 m, 16     850     1001   1113       186            2.7        452        233        117
+
+At 128 m the engine's own work is about 5 ms. The rest is waiting: the stroke is sent on the editor's
+next frame, the engine answers on its next loop, and the picture comes back through the viewport's
+transport. At 512 m and above, evaluating and meshing the whole terrain dominates, because every update
+evaluates all of it and not only what the brush touched.

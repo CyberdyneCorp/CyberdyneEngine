@@ -506,6 +506,22 @@ engine's `cy::terrain` module and shows what the engine answers.
   region. The status line gives the triangle and hole counts. Without a runtime it says that strokes
   are recorded and will be evaluated when the engine connects. The hosted runtime draws the same
   meshed surface in the viewport at the terrain root.
+- **The same tools work in the 3D viewport.** `viewport.toggle-terrain-brush` (B, or "Use in the
+  viewport" in the panel) hands a plain left drag to the panel's current tool, brush and layer.
+  `terrain_surface` tests the cursor's ray against the heights and holes the engine evaluated, so a
+  stroke lands on the ground as drawn, on slopes too. A ring follows the ground: the outer line is the
+  radius and the inner one is where the falloff starts. Release records the same
+  `terrain.stroke.commit` as the panel, one undo step per drag. Escape abandons the stroke. Losing
+  the window's focus records what was drawn.
+- **The brush yields.** A gizmo handle comes first, bound camera gestures keep working, and Ctrl or Shift
+  still selects. The one exception is a navigation preset that orbits on the plain left button: the
+  brush takes that button while it is armed.
+- **The ground follows the drag.** While a stroke is drawn, the request is format 3: the document's
+  stack plus the stroke in progress, which the engine evaluates and does not record or mark stale. On
+  a 128 m terrain the picture was measured updating about 30 times a second, with 166 ms at the median
+  from the press to the first change on screen. Larger terrains are slower: about 8 updates a second
+  at 512 m. The method and all the numbers are in
+  `openspec/changes/sculpt-terrain-in-viewport/evidence/latency.txt`.
 - **The size is authored.** `terrain.resize` sets the extent in metres and the engine tiles along
   each edge (1 to 16, 64 quads each). A terrain that records no size is 128 m over 2 tiles. Strokes,
   craters and roads keep their place as a fraction of the terrain; radii and heights stay in metres.
@@ -552,13 +568,18 @@ The viewport shades the terrain from its painted layers with the surface functio
 gives it. Unpainted ground is grey. `smoke.editor_terrain_layers` checks it, and writes both pictures
 and the pass's cost when `CY_TERRAIN_LAYERS_SHOT` names a directory.
 
+The [viewport brush](../docs/design/images/editor-terrain-viewport-sculpt.png) is the real editor
+window during a drag, with the engine's frame under the ring.
+
 What is not built yet:
 - The viewport draws one terrain's painted layers, up to 15, on Vulkan only. On another device, or
   with the terrain's root rotated or scaled, it draws the terrain plain and says why on the runtime's
   error stream.
 - A hole can be undone but cannot be filled with an eraser stroke.
 - Noise and erosion cover the whole terrain, and a road has one height along its length.
-- Sculpting happens on the panel's top-down field, not in the 3D viewport.
+- The viewport brush needs the engine's evaluation of the terrain, so it does nothing without a
+  runtime. The panel's field still records strokes.
+- The brush ring is drawn over the picture. Hills hide it, but other objects do not.
 
 ## The audio tools
 
