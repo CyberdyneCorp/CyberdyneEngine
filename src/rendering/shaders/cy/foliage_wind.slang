@@ -16,6 +16,7 @@ public static const uint kCyWindBranch = 2u;
 public static const uint kCyWindLeaf = 4u;
 
 static const float kCyWindTwoPi = 6.283185307179586;
+/// Of the plant and not of the wind's speed: see src/foliage/src/wind.cpp.
 static const float4 kCyWindFrequency = float4(0.27, 0.81, 2.3, 5.1);
 static const float4 kCyWindAmplitude = float4(1.0, 0.42, 0.16, 0.07);
 
@@ -26,6 +27,7 @@ public struct CyWindState
     public float3 wind;
     /// The cluster's phase, in turns.
     public float phase;
+    /// May be wrapped at `cy::foliage::kWindPeriodSeconds`.
     public float seconds;
 };
 
@@ -71,8 +73,7 @@ public float3 cyWindDisplacement(CyWindState state, CyWindResponse response, CyW
                                : (at.height > 0.0 ? pow(at.height, 1.0 + float(term) * 0.75) : 0.0);
         let radial = term == 0u ? 1.0 : 0.35 + 0.65 * at.radial;
         let phase = (state.phase + at.instancePhase + at.phase * float(term + 1u)) * kCyWindTwoPi;
-        let wave = sin(state.seconds * kCyWindFrequency[term] * kCyWindTwoPi * (1.0 + speed * 0.05) +
-                       phase);
+        let wave = sin(state.seconds * kCyWindFrequency[term] * kCyWindTwoPi + phase);
         magnitude += amplitude * kCyWindAmplitude[term] * reach * radial * wave;
     }
     // A bending plant shortens.
