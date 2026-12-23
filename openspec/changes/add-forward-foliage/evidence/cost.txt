@@ -18,8 +18,11 @@ dense, 2271 plants (a test level, not committed)
   record                                 0.98   2.30    3.93    0.48   1.00    1.35
 
 The hillside is inside the 16.7 ms budget. The dense level is not: its 99th percentile is 21.9 ms.
-The device's share is inside it; what is over is the processor preparing a draw a plant, a material
-and a pass, which instancing would remove (tasks 5.2).
+The device's share is inside it; what is over is the processor. Timers put in afterwards (2 runs, not
+committed) say where: `InstanceHistory::advance`, which reads its rows back out of mapped device
+memory, takes 0.61 ms of the hillside's median frame and 1.17 ms of the dense level's, against 0.14
+with the kit's merged trees. Culling, listing and sorting the draws take 0.10 and 0.17 ms, and
+recording them 0.15 and 0.26 (tasks 5.2).
 
 smoke.third_person_play holds the hillside's 99th percentile and worst frame to 16.7 ms. On this
 machine, shared with other builds, it passed 5 of 9 runs. The failures' worst frames were 16.75 to

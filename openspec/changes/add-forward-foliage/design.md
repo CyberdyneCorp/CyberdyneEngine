@@ -37,5 +37,5 @@ the wood is simplified. The far level is a few cards of the whole plant.
 ## What the trees cost elsewhere
 
 Each plant is an instance and a draw a material, so that each has its own level and its own sway;
-the kit's plants were merged by 32 m squares. That is the processor's extra time in
-`evidence/cost.txt`. Instancing is the next step if a game needs a denser forest than this one.
+the kit's plants were merged by 32 m squares. More instances and more draws are the processor's extra
+time in `evidence/cost.txt`, which says how it divides.
