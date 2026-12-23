@@ -105,16 +105,17 @@ which the host prints and never acts on.
 | **the camera** | a third-person rig on the camera server — target, orbit, shoulder offset, **collision**, lens (`host/tps_host.cpp`) — whose batched collision and occlusion queries `cy::game_backend::CameraCollisionResolver` answers against the physics world every frame: a sphere swept from the hero's head toward where the rig wants the camera, the hero's own capsule passed through |
 | **the sound** | the audio server with a listener at the camera, six clips synthesised at start-up (`host/sounds.h`), and a stream player on the hero rig's job system streaming the cooked ambience as the track `ambience.hillside` (`--ambience <file>` names another; a build with `CY_AUDIO` off cooks none and the game plays its loop) |
 | **the trees** | fir trees, broadleaves, bushes and ferns derived from CC0 models ([`content/vegetation`](../../content/vegetation/README.md)), cooked by `cy_plant_cook` into `hillside.cyplants` and drawn through [`cy::rendering-foliage-surface`](../../src/rendering/foliage_surface/README.md): leaves cut out and lit through, three levels with a dithered cross-fade, and a breeze. The level's scatter says where they stand. `--no-plants` draws the kit's stylised ones instead |
-| **the frame** | `host/render.h`: the cooked hillside shaded from photographed layers, its foliage and kit, the courtyard's masonry with its relief, the engine's volumetric clouds, the hero skinned on the device, the sun's 4096-texel shadow map round the hero, ambient occlusion, the device GI over the courtyard's boxes, **grass** expanded on the device where the level is painted with it (`host/grass.h`, [the guide](../../docs/guides/third-person-demo.md#grass)), and the **temporal upscaler** at Quality — the scene at 1286x724 reconstructed to 1920x1080 |
+| **the frame** | `host/render.h`: the cooked hillside shaded from photographed layers, its foliage and kit, the courtyard's masonry with its relief, the engine's volumetric clouds, the hero skinned on the device, the sun's 3072-texel shadow map round the hero, ambient occlusion, the device GI over the courtyard's boxes, **grass** expanded on the device where the level is painted with it (`host/grass.h`, [the guide](../../docs/guides/third-person-demo.md#grass)), and the **temporal upscaler** at Quality — the scene at 1286x724 reconstructed to 1920x1080 |
 
 ## The frame budget, measured
 
 On the RTX 5060 at 1920x1080, Development, no validation layer (`smoke.third_person_render`'s timed
-run): **a frame 8.0 ms at the median and 14.3 ms at the 99th percentile** — recorded, submitted and
-waited for — against a budget of **16.7 ms** (sixty frames a second); the device's part about 6.5 ms,
-of which the GI 2.6 ms. Single frames reached 24 to 31 ms on a machine building other trees. The game's own frame — the hero, the camera, and the GI's host update,
-which is most of it — is about 1 ms. Natively at 1920x1080 with temporal antialiasing instead of the
-upscaler the frame is 12.6 ms. The guide has the frame with each feature off.
+run): **a frame 10.8 ms at the median and 18.0 ms at the 99th percentile** — updated, recorded,
+submitted and waited for — on a machine building other trees, against a budget of **16.7 ms** (sixty
+frames a second). The device's part is about 9.0 ms. **The 99th percentile is over the budget** in four runs of
+six, nearly all of it on the grassy hillside. Without the trees and the grass it is 7.6 and 12.2 ms. The
+[guide](../../docs/guides/third-person-demo.md#measured) has what each feature costs there, and what
+the slowest frames were.
 
 ## What the tests check
 

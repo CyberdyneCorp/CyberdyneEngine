@@ -23,11 +23,18 @@ retargeter to a game, and doing so found four places where the engine could not.
 - **The level** is drawn with the photographed layers of `cy::rendering-layered-surface`, and its walls
   and paving with photographed masonry. `.cymap` textures may carry normals and data.
 - **The sky** is the engine's volumetric clouds over a clear day (`samples/14-third-person/host/clouds.h`).
+- **The sky's integrals hold while the eye climbs a few metres.** They were rebuilt on one thread, 9 ms,
+  each time a camera rose half a metre, in every game that draws the engine's sky.
+- **The GI holds a turned box turned.** The hero no longer goes black at the ramp's foot.
+- **Grass beside the eye is held under it**, so a camera brought down on the hill sees the hero and
+  not three blades.
+- **`--frame-log` covers the scripted run**, with the device's time and the thread's running and queued
+  time beside each frame's.
 
 ## Impact
 
-- Specs: `animation-and-skinning`, `asset-import-pipeline`, `rendering-materials-and-shading`.
-- Code: `src/animation/`, `tools/import/`, `src/rendering/shaders/cy/frame.slang` and its embedded
+- Specs: `atmosphere-sky-and-clouds`, `animation-and-skinning`, `foliage`, `asset-import-pipeline`, `rendering-materials-and-shading`.
+- Code: `src/foliage/`, `src/rendering/sky/`, `src/rendering/assembly/`, `src/animation/`, `tools/import/`, `src/rendering/shaders/cy/frame.slang` and its embedded
   headers, `samples/13-rts-api/map/`, `samples/14-third-person/`.
 - The map format's version goes from 1 to 2: a package cooked before is cooked again by the build.
 - `third_person_0880.png` and the demo's digest change, because the hero, its motions and the scene do.

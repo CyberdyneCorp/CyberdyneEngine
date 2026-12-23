@@ -10,3 +10,4 @@
 - [x] 8. Mutations of each new behaviour (`evidence/falsification.txt`)
 - [x] 9. Frame cost (`evidence/cost.txt`), golden, pictures and guides
 - [x] 10. The sky's integrals kept while the eye climbs a few metres; every drawn frame logged with `--frame-log`
+- [x] 11. The hero, sky, trees and grass in one scene: its light, shadow map and cost (`evidence/combined-cost.txt`)

@@ -46,11 +46,13 @@ volume draw the banded dome.
 
 ## The sun's shadow
 
-The map is 4096 texels over 52 m, 13 mm each, filtered at the Ultra profile, and moves by whole texels.
-At 2048 the edge beside the stairs was ragged. The relief in the stone changes shading only, never a
+The map is 3072 texels over 52 m, 17 mm each, filtered at the Ultra profile, and moves by whole texels.
+At 2048 the edge beside the stairs was ragged. 4096 looked the same as 3072 on the stairs, under the
+trees and on the grass, and with the plants to draw cost the hillside 0.8 ms more. The relief in the stone changes shading only, never a
 silhouette.
 
 ## Not done
 
 The clouds do not shadow the ground, and the GI's sky is still one constant radiance rather than this
-sky's. Trees and grass are other changes' work. The hero does not lean into turns.
+sky's. The hero does not lean into turns. With the trees and the grass the 99th percentile is over
+16.7 ms (`evidence/combined-cost.txt`).

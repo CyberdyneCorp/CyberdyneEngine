@@ -182,7 +182,9 @@ past 38 degrees or under the pond. Every frame the processor picks the patches i
 first, and a compute pass turns them into blades that two indirect draws put in the frame's own
 passes, so they take the sun's shadows, the GI, ambient occlusion and fog. The hero lays the grass
 flat where it treads, and it stands up again over twelve seconds. The blades sway to
-`cy/foliage_wind.slang`. They cast no shadow: a blade is narrower than the shadow map's texel.
+`cy/foliage_wind.slang`. They cast no shadow: a blade is narrower than the shadow map's texel. Within
+three and a half metres of the eye a blade is held under it (`foliage::grass_height_by_eye`), or a
+camera orbited down to the ground would see three blades and no hero.
 
 `--grass off|low|medium|high`, `high` by default. A device that cannot expand grass draws none, and
 the report's `tps render grass` line says why.
@@ -194,33 +196,17 @@ scripted run, with the trees, on a machine busy with other builds:
 
 | Tier | Reach | Blades drawn, mean / most | Ceiling | Expand | Prepass | Opaque | Whole device wait |
 |---|---|---|---|---|---|---|---|
-| off | — | 0 | — | — | — | — | 8.6 ms |
-| low | 30 m | 11,247 / 37,380 | 80,000 | 0.02 ms | 0.02 ms | 0.05 ms | 8.9 ms |
-| medium | 48 m | 67,915 / 148,558 | 200,000 | 0.05 ms | 0.10 ms | 0.14 ms | 9.9 ms |
-| high | 70 m | 229,244 / 370,432 | 400,000 | 0.08 ms | 0.34 ms | 0.38 ms | 10.1 ms |
+| off | — | 0 | — | — | — | — | 8.3 ms |
+| low | 30 m | 11,247 / 37,380 | 80,000 | 0.02 ms | 0.02 ms | 0.06 ms | 8.4 ms |
+| medium | 48 m | 67,915 / 148,558 | 200,000 | 0.04 ms | 0.08 ms | 0.14 ms | 8.5 ms |
+| high | 70 m | 229,243 / 370,432 | 400,000 | 0.08 ms | 0.25 ms | 0.31 ms | 9.0 ms |
 
-The device's whole wait grows by more than the grass's own three passes, because the GI and the
-other screen passes resolve a busier picture: the GI alone goes from 3.1 to 3.4 ms at `high`.
-Planning costs the processor 0.3 to 0.9 ms. `high`
+Medians of three runs each. The GI goes from 2.2 to 2.4 ms with it, because it resolves a busier picture.
+Planning costs the processor 0.3 to 0.8 ms. `high`
 meets its ceiling in 193 of the 1183 timed frames, on the hill, where the farthest patches are left
 out.
 
-The trees and the grass together, PLAYED (`play/run.input`, full screen at 1920x1080, no vsync, fixed
-clock, `--no-plants` and `--grass off` as the switches). Without the trees the kit's stylised ones
-stand in their place. Each figure is the median of ten runs, the four taken in turn, with other builds
-holding the machine at a load average of 12 to 20:
-
-| Played run | p50 | p99 | Worst |
-|---|---|---|---|
-| neither | 10.7 ms | 13.1 ms | 14.7 ms |
-| trees only | 11.1 ms | 14.2 ms | 15.5 ms |
-| grass only | 11.5 ms | 13.7 ms | 14.6 ms |
-| both | 13.1 ms | 16.5 ms | 19.2 ms |
-
-With both, six of the ten runs had a frame over 16.7 ms; the lightest run's worst was 14.2 ms. The
-same happened in two runs of ten with neither, two with the grass alone and three with the trees
-alone. The load moves these figures more than the drawing does: `neither` has
-had a median between 7.9 and 10.7 ms on one day.
+[Measured](#measured) has the trees and the grass together, and what they cost on the hillside.
 
 ## Testing a game like this
 
@@ -236,31 +222,32 @@ had a median between 7.9 and 10.7 ms on one day.
 ## Measured
 
 RTX 5060, 1920x1080, Development, no validation layer, the 1200-frame run, a frame's wall time from
-its recording to its readback (the device's work included) over the frames that write no image. The
-demo before this hero, sky and ground, and after, five runs each in turn, the medians of the runs:
+its update to its readback (the device's work included) over the frames that write no image. Six runs
+of each in turn, the medians of the runs, on a machine building other trees (load 10 to 18 on 24
+threads):
 
 | Run | p50 | p99 | worst | waiting for the device |
 |---|---|---|---|---|
-| before | 7.9 ms | 16.4 ms | 31 ms | 6.2 ms |
-| after | 8.0 ms | 14.3 ms | 30 ms | 6.5 ms |
+| the demo before | 8.0 ms | 17.6 ms | 38 ms | 6.4 ms |
+| the hero, sky and stone, no trees or grass | 7.6 ms | 12.2 ms | 20 ms | 6.3 ms |
+| everything | 10.8 ms | 18.0 ms | 45 ms | 9.0 ms |
 
-Of the 16.7 ms budget the median frame leaves 8.7 ms and the 99th percentile 2.4 ms. The worst is over
-it in both, with the machine building other trees (load 11 to 24 on 24 threads). With one feature
-changed, the medians of three runs:
+**With everything the 99th percentile does not hold 16.7 ms.** Two runs of the six did, at 15.1 and
+15.8 ms. Four frames in five of those over it are on the grassy hillside, where the device alone takes
+11.6 ms. The largest costs there, in device time:
 
-| Frame | p50 | waiting for the device | of which the GI |
-|---|---|---|---|
-| everything, the upscaler at Quality (1286x724) | 7.8 ms | 6.6 ms | 2.5 ms |
-| the upscaler at Performance (960x540) | 5.9 ms | 5.0 ms | 1.6 ms |
-| native, temporal antialiasing (1920x1080) | 12.6 ms | 10.7 ms | 4.7 ms |
-| no GI | 6.2 ms | 4.6 ms | — |
-| no ambient occlusion | 6.0 ms | 5.3 ms | 2.5 ms |
-| no shadows | 7.1 ms | 6.2 ms | 2.5 ms |
+| Feature | Hillside |
+|---|---|
+| the GI | 3.6 ms |
+| the trees and plants, their shadows included | 3.6 ms |
+| the grass, with what it adds to the other passes | 2.5 ms |
+| the sun's shadow map | 2.4 ms |
+| ambient occlusion | 1.4 ms |
+| the clouds | 0.1 ms |
 
-Differences under about a millisecond are not resolved. Every run, with its load, is in the change's
-`evidence/cost.txt`. `smoke.third_person_render` holds the frame to the budget on every run. The
-GI's host update — card shading and the probe gather's selection — is most of the game's own
-millisecond: with `--no-gi` the host's frame is 0.1 ms.
+`--upscale performance` saves 2.5 ms there and `--grass medium` 0.7. All but the GI's row were taken
+with a 4096-texel shadow map; the map is now 3072, which saves 0.8 ms and looks the same. Every run,
+with its load, is in `openspec/changes/add-third-person-character/evidence/combined-cost.txt`.
 
 ## Playing it
 
@@ -306,8 +293,29 @@ costs 3.5 ms of field and 1 to 2 ms of probe and card work, and it is the worst 
 to the budget. The change's records are in
 `openspec/changes/fix-third-person-frame-spikes/evidence/`.
 
+### The scripted run's worst frames
+
+`--frame-log` works on the `--render` run too, and writes the device's own time and, on Linux, how long
+the frame's thread ran and how long it was ready but not running. That tells the engine from the
+machine. The run's frames of 30 ms and more were four things:
+
+* **The sky, integrated again as the eye climbed.** The irradiance and the view table were rebuilt on
+  one thread, 9 ms, each time the camera rose half a metre, on the same frames of every run. They now
+  hold until the eye has moved four metres (`sky::same_sky_place`), and are built on the workers.
+* **The device's clock after a still.** While a PNG is written the device idles, and the next few
+  frames take it four to six times as long. All 31 such frames in twelve runs were within 12 frames of
+  a still. Playing writes none.
+* **The processor's clock.** Under the powersave governor the thread is running, and everything on it
+  takes four times as long.
+* **Other processes**, where the thread was queued: 8 of the 35 frames over 25 ms.
+
 ## Pitfalls
 
+* **A turned box held upright.** The GI once held the ramp as the upright box round it, and the hero
+  went black over its foot: to the GI it stood inside a stone. `GiBox` keeps its turn
+  (`integration.third_person_light`).
+* **Adaptive screen probes over grass.** The GI adds one where depth breaks inside a tile, and over
+  grass that is every tile: a third of its time there, for a picture no different. The demo adds none.
 * **A character on two coplanar floors** — the terrain flattened at zero and a floor box at zero —
   stands on whichever the sweep met first. The courtyard's floor collider is a centimetre higher, so
   the game hears stone there.
@@ -323,7 +331,7 @@ to the budget. The change's records are in
 
 ## Not built yet
 
-No mouse look and no window: the sample draws offscreen. No stair, arch or railing mesh in the kit.
+No stair, arch or railing mesh in the kit.
 The clouds cast no shadow on the ground, and the
 GI's sky is one constant radiance. The hero does not lean into a turn. The grass has no flowers, seed
 heads or clumps of other species, and beyond its reach the hillside is a bare texture. Root motion is not used: the clips are in place and the game moves the

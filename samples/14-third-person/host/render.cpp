@@ -82,7 +82,9 @@ constexpr u32 kGiDiffuseSlot = kFirstFrameTextureSlot;
 constexpr u32 kGiSpecularSlot = 119;
 constexpr u32 kOcclusionSlot = 120;
 constexpr u32 kShadowSlot = 121;
-constexpr u32 kShadowExtent = 4096;
+/// Texels a side: 17 mm each. 4096 looks no different here, and drawing the plants into it costs
+/// the hillside about 0.8 ms more.
+constexpr u32 kShadowExtent = 3072;
 /// The sun's map: a square this many metres round the hero, so the shadows near the camera are
 /// sharp; what is further off is lit by the GI.
 constexpr f32 kShadowRadius = 26.0F;

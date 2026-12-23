@@ -219,8 +219,8 @@ three levels of detail and a breeze.
 ![The run: on the stairs, a jump on the platform, the camera pulled in by the north wall, down the ramp, a jump onto the hill, and the view back down](docs/design/images/third-person-run.png)
 
 *The run at 1920x1080: the stairs, a jump on the platform, the camera pulled in by the north wall,
-down the ramp, a jump onto the hill and the view back down. 8.0 ms a frame at the median on an RTX 5060
-(Vulkan), within the 16.7 ms `smoke.third_person_render` asserts.
+down the ramp, a jump onto the hill and the view back down. 10.8 ms a frame at the median on an RTX 5060
+(Vulkan), within the 16.7 ms `smoke.third_person_render` asserts of the average.
 [Watch the run](docs/design/videos/third-person.mp4), with the game's own sound.*
 
 | | | |
@@ -232,8 +232,8 @@ down the ramp, a jump onto the hill and the view back down. 8.0 ms a frame at th
 
 *Grass, off and at `high`: up to 370,000 blades a frame, generated on the GPU where the level is
 painted with grass or meadow, swaying in the wind and lying down where the hero treads. Its passes
-take 0.8 ms at 1080p on an RTX 5060, and the whole frame's device time rises by about 1.4 ms.
-The other pictures of this sample here were taken before it had grass.*
+take 0.6 ms at 1080p on an RTX 5060, and the whole frame's device time rises by 0.7 ms on average
+and 2.5 ms on the hill.*
 
 → [**Third-person demo guide**](docs/guides/third-person-demo.md) · [`content/third-person/`](content/third-person/README.md) · [audio import and streaming guide](docs/guides/audio-streaming.md)
 
