@@ -281,8 +281,8 @@ CY_TEST_CASE("layered surface: a turning normal never steps the projection") {
 CY_TEST_CASE("layered surface: one repeat along is not the same ground") {
     test::RegionFixture fixture(2);
     // One layer everywhere, so only the texture's own repeat is measured.
-    fixture.images[0] =
-        test::make_image(16, false, [](u32, u32, u32 channel) -> u8 { return channel; });
+    fixture.images[0] = test::make_image(
+        16, false, [](u32, u32, u32 channel) -> u8 { return static_cast<u8>(channel); });
     fixture.images[1] = test::make_image(
         16, false, [](u32, u32, u32 channel) -> u8 { return channel == 0U ? 255U : 0U; });
     fixture.views[0] = fixture.images[0].view();
