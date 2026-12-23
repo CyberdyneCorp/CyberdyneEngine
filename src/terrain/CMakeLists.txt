@@ -64,6 +64,7 @@ cy_add_module(
     SOURCES
         src/collision.cpp
         src/deform.cpp
+        src/heightmap.cpp
         src/material.cpp
         src/meshing.cpp
         src/region.cpp

@@ -6,17 +6,24 @@
 
 #include <cy/abi/cy_abi.h>
 #include <cy/abi/host.h>
+#include <cy/core/assets/cooked.h>
 #include <cy/core/memory/system_allocator.h>
 #include <cy/editor/material_service.h>
 #include <cy/editor/terrain_service.h>
 #include <cy/test/test.h>
 
+#if defined(CY_EDITOR_TEST_HAS_IMPORT)
+#    include <cy/import/heightfield.h>
+#endif
+
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
 #include <iterator>
+#include <limits>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -162,11 +169,12 @@ public:
     Session(const Session&) = delete;
     Session& operator=(const Session&) = delete;
 
-    CyServiceEvent submit(const std::vector<cy::u8>& payload) {
+    CyServiceEvent submit(const std::vector<cy::u8>& payload,
+                          const char* operation = "terrain.evaluate") {
         const CyServiceRequest submitted{sizeof(CyServiceRequest),
                                          1,
                                          ++request_,
-                                         "terrain.evaluate",
+                                         operation,
                                          payload.data(),
                                          payload.size()};
         CY_REQUIRE_EQ(api_->service_submit(&host_, session_, &submitted), CY_RESULT_OK);
@@ -181,6 +189,18 @@ public:
         const CyServiceEvent event = submit(request(strokes));
         CY_REQUIRE_EQ(event.kind, static_cast<cy::u32>(CY_SERVICE_EVENT_COMPLETED));
         return decode(event);
+    }
+
+    /// The refusal's message, or an empty string when the request was accepted.
+    std::string refusal(const std::vector<cy::u8>& payload,
+                        const char* operation = "terrain.evaluate") {
+        const CyServiceEvent event = submit(payload, operation);
+        if (event.kind != static_cast<cy::u32>(CY_SERVICE_EVENT_FAILED)) {
+            return {};
+        }
+        const cy::u32 code = read_u32(event.payload + 4);
+        const cy::u8* detail = event.payload + 8 + code;
+        return {reinterpret_cast<const char*>(detail + 4), read_u32(detail)};
     }
 
     [[nodiscard]] CyServiceSession raw() const noexcept { return session_; }
@@ -386,6 +406,388 @@ CY_TEST_CASE("terrain.evaluate: a malformed request is refused by name and chang
     CY_CHECK_EQ(next.generation, first.generation + 1);
     CY_CHECK(next.heights == first.heights);
 }
+
+// --- Request format 2: the generator modifiers, the terrain's size, and imported heightmaps -------
+
+namespace {
+
+/// One format-2 modifier: its kind and the bytes after the common fields.
+struct Record {
+    cy::u64 id;
+    cy::u8 kind;
+    std::vector<cy::u8> body;
+    cy::u8 layer = 0;
+    bool enabled = true;
+};
+
+struct Size {
+    cy::u32 tiles = 2;
+    float extent = 128.0F;
+};
+
+std::vector<cy::u8> records(const std::vector<Record>& modifiers, Size size = {}) {
+    std::vector<cy::u8> out;
+    put_u32(out, 2);
+    put_u64(out, 0x29);
+    put_u64(out, 0);
+    put_u32(out, size.tiles);
+    put_f32(out, size.extent);
+    put_f32(out, 0.0F);
+    put_u32(out, static_cast<cy::u32>(modifiers.size()));
+    for (const Record& modifier : modifiers) {
+        put_u64(out, modifier.id);
+        put_u64(out, 0);
+        out.push_back(modifier.kind);
+        out.push_back(modifier.enabled ? 1 : 0);
+        out.push_back(modifier.layer);
+        out.insert(out.end(), modifier.body.begin(), modifier.body.end());
+    }
+    return out;
+}
+
+Record brush(cy::u64 id, const Stroke& stroke) {
+    Record out{id, 0, {static_cast<cy::u8>(stroke.op)}, stroke.layer};
+    put_f32(out.body, stroke.radius);
+    put_f32(out.body, stroke.strength);
+    put_f32(out.body, stroke.falloff);
+    put_u32(out.body, static_cast<cy::u32>(stroke.dabs.size()));
+    for (const Dab& dab : stroke.dabs) {
+        put_f32(out.body, dab.x);
+        put_f32(out.body, dab.z);
+        put_f32(out.body, dab.pressure);
+    }
+    return out;
+}
+
+Record noise(cy::u64 id, cy::u64 seed, float amplitude = 6.0F, float period = 32.0F,
+             cy::u32 octaves = 3) {
+    Record out{id, 1, {}};
+    put_u64(out.body, seed);
+    put_f32(out.body, amplitude);
+    put_f32(out.body, period);
+    put_u32(out.body, octaves);
+    return out;
+}
+
+Record erosion(cy::u64 id, float strength, cy::u32 passes) {
+    Record out{id, 2, {}};
+    put_f32(out.body, strength);
+    put_u32(out.body, passes);
+    return out;
+}
+
+Record crater(cy::u64 id, float x, float z, float radius, float amplitude) {
+    Record out{id, 3, {}};
+    for (const float value : {x, z, radius, amplitude}) {
+        put_f32(out.body, value);
+    }
+    return out;
+}
+
+struct Height {
+    bool stated = false;
+    float metres = 0.0F;
+};
+
+Record road(cy::u64 id, float width, Height height, const std::vector<std::array<float, 2>>& points,
+            cy::u8 layer = 0) {
+    Record out{id, 4, {}, layer};
+    put_f32(out.body, width);
+    out.body.push_back(height.stated ? 1 : 0);
+    put_f32(out.body, height.metres);
+    put_u32(out.body, static_cast<cy::u32>(points.size()));
+    for (const std::array<float, 2>& point : points) {
+        put_f32(out.body, point[0]);
+        put_f32(out.body, point[1]);
+    }
+    return out;
+}
+
+Reply evaluate(Session& session, const std::vector<Record>& modifiers, Size size = {}) {
+    const CyServiceEvent event = session.submit(records(modifiers, size));
+    CY_REQUIRE_EQ(event.kind, static_cast<cy::u32>(CY_SERVICE_EVENT_COMPLETED));
+    return decode(event);
+}
+
+/// A stored height in metres: the region quantises [-512, 1536].
+float metres(const Reply& reply, cy::u32 x, cy::u32 z) {
+    return -512.0F + (static_cast<float>(reply.height(x, z)) / 65535.0F * 2048.0F);
+}
+
+double roughness(const Reply& reply) {
+    double total = 0.0;
+    for (cy::u32 z = 0; z < reply.edge; ++z) {
+        for (cy::u32 x = 0; x + 1 < reply.edge; ++x) {
+            const double step = static_cast<double>(reply.height(x + 1, z)) - reply.height(x, z);
+            total += step * step;
+        }
+    }
+    return total;
+}
+
+/// The cooked terrain asset for a grid of `edge` samples over [-100, 156] metres, wrapped as the
+/// importer wraps it.
+std::vector<cy::u8> cooked_heightmap(cy::u32 edge, cy::u16 step,
+                                     cy::assets::AssetKind kind = cy::assets::AssetKind::Terrain) {
+    std::vector<cy::u8> payload;
+    const cy::u32 tiles = (edge - 1) / 64;
+    for (const cy::u32 value : {1U, edge, edge, 64U, tiles, tiles}) {
+        put_u32(payload, value);
+    }
+    put_f32(payload, 2.0F);
+    put_f32(payload, -100.0F);
+    put_f32(payload, 156.0F);
+    put_u32(payload, 0);
+    for (cy::u32 z = 0; z < edge; ++z) {
+        for (cy::u32 x = 0; x < edge; ++x) {
+            const auto value = static_cast<cy::u16>(((x * 3) + z) * step);
+            payload.push_back(static_cast<cy::u8>(value & 0xFFU));
+            payload.push_back(static_cast<cy::u8>(value >> 8U));
+        }
+    }
+    cy::Array<cy::u8> asset(allocator());
+    CY_REQUIRE(cy::assets::write_cooked_asset(
+                   kind, cy::assets::VariantKey{},
+                   cy::Span<const cy::u8>(payload.data(), payload.size()), asset)
+                   .has_value());
+    return {asset.begin(), asset.end()};
+}
+
+std::vector<cy::u8> put_request(const std::vector<cy::u8>& asset) {
+    std::vector<cy::u8> out;
+    put_u32(out, 1);
+    out.insert(out.end(), asset.begin(), asset.end());
+    return out;
+}
+
+/// The content hash the cooked header records, which is how a stack names the grid.
+std::vector<cy::u8> content_of(const std::vector<cy::u8>& asset) {
+    const auto header = cy::assets::read_cooked_header(asset.data(), asset.size());
+    CY_REQUIRE(header.has_value());
+    const cy::assets::ContentHash& hash = header.value().content;
+    return {std::begin(hash.bytes), std::end(hash.bytes)};
+}
+
+Record heightmap(cy::u64 id, const std::vector<cy::u8>& asset) {
+    return Record{id, 5, content_of(asset)};
+}
+
+}  // namespace
+
+CY_TEST_CASE("terrain.evaluate: format 2 evaluates a brush stack to format 1's bytes") {
+    Session session;
+    const std::vector<Stroke> strokes{stroke(1, kRaise), stroke(2, kSmooth), stroke(3, kPaint),
+                                      stroke(4, kFlatten), stroke(5, kHole)};
+    std::vector<Record> modifiers;
+    for (const Stroke& each : strokes) {
+        modifiers.push_back(brush(each.id, each));
+    }
+    std::vector<cy::u8> old = request(strokes);
+    std::vector<cy::u8> now = records(modifiers);
+    // The same base height, which the two builders do not share.
+    std::copy_n(old.begin() + 28, 4, now.begin() + 28);
+    const Reply first = decode(session.submit(old));
+    const Reply second = decode(session.submit(now));
+    CY_CHECK(first.heights == second.heights);
+    CY_CHECK(first.texels == second.texels);
+    CY_CHECK(first.holes == second.holes);
+}
+
+CY_TEST_CASE("terrain.evaluate: noise raises relief and erosion wears it down") {
+    Session session;
+    const Reply hills = evaluate(session, {noise(1, 7)});
+    CY_CHECK_GT(roughness(hills), 0.0);
+    // Three octaves of six metres reach at most 6 + 3 + 1.5 metres from the base.
+    for (cy::u32 at = 0; at < hills.edge; ++at) {
+        CY_REQUIRE(std::fabs(metres(hills, at, at)) <= 10.6F);
+    }
+    const Reply worn = evaluate(session, {noise(1, 7), erosion(2, 1.0F, 16)});
+    CY_CHECK_LT(roughness(worn), roughness(hills) * 0.8);
+    // The terrain's own edge is worn like its middle: the surface continues past it.
+    CY_CHECK_LT(std::fabs(metres(worn, 0, 40) - metres(hills, 0, 40)), 2.0F);
+
+    // A seed is which hills, and they stay put when a modifier is slipped in beneath them.
+    CY_CHECK(evaluate(session, {noise(1, 8)}).heights != hills.heights);
+    const Record flat = crater(9, 0.5F, 0.5F, 1.0F, 0.0F);
+    CY_CHECK(evaluate(session, {flat, noise(1, 7)}).heights == hills.heights);
+}
+
+CY_TEST_CASE("terrain.evaluate: a crater digs and a mound rises inside its radius only") {
+    Session session;
+    const Reply dug = evaluate(session, {crater(1, 0.25F, 0.5F, 10.0F, -5.0F)});
+    CY_CHECK_NEAR(metres(dug, 32, 64), -5.0F, 0.05F);
+    CY_CHECK_NEAR(metres(dug, 43, 64), 0.0F, 0.05F);
+    CY_REQUIRE_EQ(dug.stale.size(), 0U);
+    const Reply raised = evaluate(session, {crater(1, 0.25F, 0.5F, 10.0F, 5.0F)});
+    CY_CHECK_NEAR(metres(raised, 32, 64), 5.0F, 0.05F);
+    CY_REQUIRE_EQ(raised.stale.size(), 4U);
+    CY_CHECK_NEAR(raised.stale[0], 22.0F, 0.001F);
+    CY_CHECK_NEAR(raised.stale[3], 74.0F, 0.001F);
+}
+
+CY_TEST_CASE("terrain.evaluate: a road levels its corridor and writes its layer") {
+    Session session;
+    const std::vector<std::array<float, 2>> path{{0.25F, 0.5F}, {0.75F, 0.5F}};
+    const Reply stated = evaluate(session, {road(1, 8.0F, {true, 12.0F}, path, 3)});
+    CY_CHECK_NEAR(metres(stated, 64, 64), 12.0F, 0.05F);
+    CY_CHECK_NEAR(metres(stated, 64, 70), 0.0F, 0.05F);
+    const auto layer = [](const Reply& reply, cy::u32 x, cy::u32 z) {
+        return reply.texels[((static_cast<std::size_t>(z) * (reply.edge - 1)) + x) * 8];
+    };
+    CY_CHECK_EQ(layer(stated, 64, 64), 3);
+    CY_CHECK_EQ(layer(stated, 64, 80), 0);
+
+    // Without a stated height it levels to the ground under its first point, which the crater
+    // beneath it lowered.
+    const Record pit = crater(1, 0.25F, 0.5F, 20.0F, -8.0F);
+    const Reply grounded = evaluate(session, {pit, road(2, 8.0F, {}, path)});
+    CY_CHECK_NEAR(metres(grounded, 90, 64), -8.0F, 0.1F);
+}
+
+CY_TEST_CASE("terrain.evaluate: the terrain's size is the request's") {
+    Session session;
+    const Record mound = crater(1, 0.5F, 0.5F, 10.0F, 5.0F);
+    const Reply small = evaluate(session, {mound});
+    CY_CHECK_EQ(small.edge, 129U);
+    const Reply large = evaluate(session, {mound}, {4, 512.0F});
+    CY_CHECK_EQ(large.edge, 257U);
+    CY_CHECK_NEAR(metres(large, 128, 128), 5.0F, 0.05F);  // still the middle
+    // Everything moved, so navigation is stale everywhere.
+    CY_REQUIRE_EQ(large.stale.size(), 4U);
+    CY_CHECK_EQ(large.stale[0], 0.0F);
+    CY_CHECK_EQ(large.stale[3], 512.0F);
+
+    CY_CHECK(session.refusal(records({}, {17, 128.0F})).find("sixteen") != std::string::npos);
+    CY_CHECK(session.refusal(records({}, {2, 0.0F})).find("extent") != std::string::npos);
+}
+
+CY_TEST_CASE("terrain.evaluate: a stack stands on an imported heightmap it names by content") {
+    Session session;
+    const std::vector<cy::u8> asset = cooked_heightmap(129, 100);
+    const Record ground = heightmap(1, asset);
+    CY_CHECK(session.refusal(records({ground}, {2, 256.0F})).find("does not hold") !=
+             std::string::npos);
+
+    const CyServiceEvent held = session.submit(put_request(asset), "terrain.heightmap.put");
+    CY_REQUIRE_EQ(held.kind, static_cast<cy::u32>(CY_SERVICE_EVENT_COMPLETED));
+    CY_REQUIRE_EQ(held.payload_size, 40U);
+    CY_CHECK_EQ(read_u32(held.payload + 4), 1U);
+    CY_CHECK(std::vector<cy::u8>(held.payload + 8, held.payload + 40) == content_of(asset));
+
+    const Reply reply = evaluate(session, {ground}, {2, 256.0F});
+    for (const std::array<cy::u32, 2> at : {std::array<cy::u32, 2>{0, 0}, {5, 9}, {128, 128}}) {
+        const float stored = static_cast<float>(((at[0] * 3) + at[1]) * 100) / 65535.0F;
+        CY_CHECK_NEAR(metres(reply, at[0], at[1]), -100.0F + (stored * 256.0F), 0.04F);
+    }
+    // A stroke stacks on it, and a stack without it is flat again.
+    const Reply stroked = evaluate(session, {ground, crater(2, 0.5F, 0.5F, 20.0F, 7.0F)},
+                                   {2, 256.0F});
+    CY_CHECK_NEAR(metres(stroked, 64, 64) - metres(reply, 64, 64), 7.0F, 0.08F);
+    CY_CHECK_NEAR(metres(evaluate(session, {}, {2, 256.0F}), 64, 64), 0.0F, 0.05F);
+}
+
+CY_TEST_CASE("terrain.heightmap.put: a damaged or foreign asset is refused and none is dropped") {
+    Session session;
+    const char* put = "terrain.heightmap.put";
+    const std::vector<cy::u8> asset = cooked_heightmap(65, 3);
+    CY_CHECK(session.refusal(put_request(asset), put).empty());
+    std::vector<cy::u8> corrupt = asset;
+    corrupt.pop_back();
+    corrupt.push_back(0x7F);  // the last sample's high byte is zero
+    CY_CHECK(session.refusal(put_request(corrupt), put).find("recorded hash") !=
+             std::string::npos);
+    CY_CHECK(session.refusal(put_request({1, 2, 3}), put).find("shorter") != std::string::npos);
+    CY_CHECK(session.refusal({9, 0, 0, 0}, put).find("format") != std::string::npos);
+    const std::vector<cy::u8> texture =
+        cooked_heightmap(65, 3, cy::assets::AssetKind::Texture);
+    CY_CHECK(session.refusal(put_request(texture), put).find("not a terrain") !=
+             std::string::npos);
+    CY_CHECK_EQ(evaluate(session, {heightmap(1, asset)}, {1, 128.0F}).edge, 65U);
+
+    // The session holds eight and drops the oldest, saying which it holds.
+    for (cy::u16 step = 10; step < 18; ++step) {
+        CY_REQUIRE(session.refusal(put_request(cooked_heightmap(65, step)), put).empty());
+    }
+    const CyServiceEvent held =
+        session.submit(put_request(cooked_heightmap(65, 10)), "terrain.heightmap.put");
+    CY_REQUIRE_EQ(held.kind, static_cast<cy::u32>(CY_SERVICE_EVENT_COMPLETED));
+    CY_CHECK_EQ(read_u32(held.payload + 4), 8U);
+    const std::vector<cy::u8> newest(held.payload + 8 + (7 * 32), held.payload + 8 + (8 * 32));
+    CY_CHECK(newest == content_of(cooked_heightmap(65, 10)));
+    CY_CHECK_FALSE(session.refusal(records({heightmap(1, asset)}, {1, 128.0F})).empty());
+}
+
+CY_TEST_CASE("terrain.evaluate: a generator record outside its limits is refused by name") {
+    Session session;
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+    const std::vector<std::array<float, 2>> path{{0.1F, 0.1F}, {0.9F, 0.9F}};
+    const std::vector<std::array<float, 2>> still{{0.5F, 0.5F}, {0.5F, 0.5F}};
+    const std::vector<std::array<float, 2>> endless(257, {0.5F, 0.5F});
+    struct Case {
+        Record record;
+        const char* names;
+    };
+    const std::vector<Case> cases{
+        {noise(1, 0, nan), "noise"},
+        {noise(1, 0, 6.0F, 0.0F), "noise"},
+        {noise(1, 0, 6.0F, 32.0F, 13), "noise"},
+        {erosion(1, 1.5F, 4), "erosion"},
+        {erosion(1, 1.0F, 65), "erosion"},
+        {crater(1, 1.2F, 0.5F, 5.0F, 1.0F), "crater"},
+        {crater(1, 0.5F, 0.5F, 0.0F, 1.0F), "crater"},
+        {road(1, 0.0F, {}, path), "road"},
+        {road(1, 4.0F, {true, 5000.0F}, path), "road"},
+        {road(1, 4.0F, {}, {{0.5F, 0.5F}}), "road"},
+        {road(1, 4.0F, {}, still), "one place"},
+        {road(1, 4.0F, {}, endless), "road"},
+        {Record{1, 6, {}}, "unknown kind"},
+        {Record{1, 5, {1, 2, 3}}, "heightmap"},
+    };
+    for (const Case& each : cases) {
+        const std::string said = session.refusal(records({each.record}));
+        CY_TEST_MESSAGE(said);
+        CY_CHECK(said.find(each.names) != std::string::npos);
+    }
+}
+
+#if defined(CY_EDITOR_TEST_HAS_IMPORT)
+CY_TEST_CASE("terrain.heightmap.put: what the heightfield importer cooks is what is evaluated") {
+    using namespace cy::import;
+    std::vector<cy::u8> samples(static_cast<std::size_t>(65) * 65 * 2, 0);
+    samples[2] = 0xFF;  // the second sample is the range's top
+    samples[3] = 0xFF;
+    ImportOptions options;
+    const OptionsSchema schema = heightfield_options();
+    const auto set = [&](const char* name, OptionValue value) {
+        CY_REQUIRE(options.set(schema, name, value).has_value());
+    };
+    set("resolution-x", OptionValue::of_int(65));
+    set("resolution-z", OptionValue::of_int(65));
+    set("sample-format", OptionValue::of_enumeration("u16-le"));
+    set("sample-metres", OptionValue::of_float(2.0));
+    set("height-min-metres", OptionValue::of_float(-20.0));
+    set("height-max-metres", OptionValue::of_float(80.0));
+    ImportRequest source;
+    source.source = cy::assets::VirtualPath::normalise("terrain/island.r16").value();
+    source.bytes = cy::Span<const cy::u8>(samples.data(), samples.size());
+    source.options = &options;
+    ImportResult result;
+    HeightfieldImporter importer;
+    CY_REQUIRE(importer.import(source, result).has_value());
+    CY_REQUIRE_EQ(result.assets().size(), 1U);
+    cy::Array<cy::u8> cooked(allocator());
+    CY_REQUIRE(cy::assets::write_cooked_asset(result.assets()[0].kind, cy::assets::VariantKey{},
+                                              result.assets()[0].payload.span(), cooked)
+                   .has_value());
+    const std::vector<cy::u8> asset(cooked.begin(), cooked.end());
+
+    Session session;
+    CY_REQUIRE(session.refusal(put_request(asset), "terrain.heightmap.put").empty());
+    const Reply reply = evaluate(session, {heightmap(1, asset)}, {1, 128.0F});
+    CY_CHECK_NEAR(metres(reply, 0, 0), -20.0F, 0.04F);
+    CY_CHECK_NEAR(metres(reply, 1, 0), 80.0F, 0.04F);
+}
+#endif
 
 namespace {
 

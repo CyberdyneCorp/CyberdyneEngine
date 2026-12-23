@@ -14,18 +14,38 @@
 // rebaked. They are the navmesh's one stale flag: the navigation service reports a bake stale while
 // they exist and its committed bake clears them (`clear_stale_navigation`).
 //
-// REQUEST (schema 1), little-endian:
-//   u32 format = 1, u128 terrain, u32 tiles, f32 extent, f32 base_height, u32 modifier_count, then
-//   per modifier: u128 identity, u8 op (raise, lower, smooth, flatten, paint, hole), u8 enabled,
-//   u8 layer (0 is the base; the editor's first layer is 1), f32 radius (metres), f32 strength,
-//   f32 falloff, u32 dab_count, and per dab f32 x, f32 z (normalised over the extent), f32
-//   pressure.
+// TERRAIN.EVALUATE REQUEST (schema 1), little-endian:
+//   u32 format = 2, u128 terrain, u32 tiles, f32 extent, f32 base_height, u32 modifier_count, then
+//   per modifier: u128 identity, u8 kind, u8 enabled, u8 layer (0 is the base; the editor's first
+//   layer is 1), and the kind's own record. Positions are normalised over the extent; every length
+//   is in metres.
+//     0 brush      u8 op (raise, lower, smooth, flatten, paint, hole), f32 radius, f32 strength,
+//                  f32 falloff, u32 dab_count, dab_count x (f32 x, f32 z, f32 pressure)
+//     1 noise      u64 seed (0 keys it by its place in the stack), f32 amplitude, f32 period,
+//                  u32 octaves
+//     2 erosion    f32 strength, u32 passes
+//     3 crater     f32 x, f32 z, f32 radius, f32 amplitude (negative digs, positive mounds)
+//     4 road       f32 width, u8 has_height, f32 height (ignored, and zero, without has_height: the
+//                  road then levels to the ground under its first point), u32 point_count,
+//                  point_count x (f32 x, f32 z)
+//     5 heightmap  u8 content[32]: the content hash of a grid `terrain.heightmap.put` delivered
+//   Noise, erosion and a heightmap cover the whole terrain.
+//   FORMAT 1 is still read: the kind byte is absent and the op stands in its place, so every
+//   modifier is a brush.
 // REPLY:
 //   u32 format = 1, u64 generation, u32 edge, f32 extent, f32 height_min, f32 height_max,
 //   u32 rendered_triangles, u32 rendered_hole_quads, u32 collision_holes, u32 stale_count,
 //   stale_count x (f32 min_x, f32 min_z, f32 max_x, f32 max_z) in metres, edge*edge u16 heights,
 //   (edge-1)^2 x (u8 layer[4], u8 weight[4]) texels, (edge-1)^2 u8 holes; rows run along x.
+//
+// TERRAIN.HEIGHTMAP.PUT delivers one imported grid, once, so that a stack which stands on it costs
+// a hash per evaluation rather than its samples. REQUEST: u32 format = 1, then the cooked terrain
+// asset exactly as the importer wrote it (`cy::assets` header and payload); its recorded content
+// hash is verified. REPLY: u32 format = 1, u32 count, count x u8 content[32]: every grid the
+// session now holds, oldest first. It holds `kMaxTerrainHeightmaps` and drops the oldest. An
+// evaluation naming a grid the session does not hold is refused.
 
+#include <cy/core/assets/hash.h>
 #include <cy/core/base/expected.h>
 #include <cy/core/memory/array.h>
 #include <cy/terrain/collision.h>
@@ -33,12 +53,21 @@
 
 namespace cy::editor {
 
-/// The request and reply format `terrain.evaluate` speaks.
-inline constexpr u32 kTerrainEvaluateFormat = 1;
+/// The request format the editor sends; format 1, brushes only, is read as well.
+inline constexpr u32 kTerrainRequestFormat = 2;
+inline constexpr u32 kTerrainReplyFormat = 1;
+inline constexpr u32 kTerrainHeightmapFormat = 1;
 /// The most modifiers one request may carry.
 inline constexpr u32 kMaxTerrainModifiers = 4096;
-/// The most brush dabs one request may carry, summed over every stroke.
+/// The most brush dabs one stroke may carry. The frame limit bounds their sum.
 inline constexpr u32 kMaxTerrainDabs = 1U << 20U;
+/// The most points one road may have, noise octaves, and erosion passes. Each bounds what one
+/// record can make the engine compute; the passes also keep the halo within a tile.
+inline constexpr u32 kMaxTerrainRoadPoints = 256;
+inline constexpr u32 kMaxTerrainOctaves = 12;
+inline constexpr u32 kMaxTerrainErosionPasses = 64;
+/// The imported grids one session holds.
+inline constexpr usize kMaxTerrainHeightmaps = 8;
 
 /// One session's terrain preview: the last evaluated region and the navigation it made stale.
 class TerrainPreview {
@@ -51,6 +80,10 @@ public:
     /// Decode, evaluate and encode one `terrain.evaluate`. On a refusal nothing changes and the
     /// error names the problem.
     [[nodiscard]] Status evaluate(Span<const u8> request, Array<u8>& reply) noexcept;
+
+    /// Keep one imported grid for later evaluations and answer with every grid held. Delivering one
+    /// the session already holds makes it the newest.
+    [[nodiscard]] Status put_heightmap(Span<const u8> request, Array<u8>& reply) noexcept;
 
     /// The last evaluated region, or null before the first. For the viewport host.
     [[nodiscard]] const terrain::RegionSnapshot* snapshot() const noexcept {
@@ -75,13 +108,26 @@ private:
         terrain::TerrainBounds reach;
     };
 
+    struct Heightmap {
+        assets::ContentHash content;
+        Array<u8> payload;
+
+        explicit Heightmap(Allocator& allocator) noexcept : payload(allocator) {}
+    };
+
     [[nodiscard]] Status mark_changes(Span<const Seen> current) noexcept;
+    [[nodiscard]] Status mark_all() noexcept;
+    [[nodiscard]] const Heightmap* find_heightmap(
+        const assets::ContentHash& content) const noexcept;
+    [[nodiscard]] Status attach_heightmap(terrain::ModifierStack& stack, u32 index,
+                                          const assets::ContentHash& content) const noexcept;
 
     Allocator* allocator_;
     terrain::RegionDescription region_;
     terrain::RegionSnapshot snapshot_;
     terrain::TerrainNavigation navigation_;
     Array<Seen> seen_;
+    Array<Heightmap> heightmaps_;  ///< oldest first
     u64 terrain_low_ = 0;
     u64 terrain_high_ = 0;
     u64 generation_ = 0;

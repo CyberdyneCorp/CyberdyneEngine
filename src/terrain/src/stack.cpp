@@ -34,6 +34,30 @@ namespace {
     return {seed, determinism::substream(root, index), determinism::StreamPurpose::Authoritative};
 }
 
+/// The stream a noise modifier draws from: its own seed when it carries one, so its hills stay put
+/// when the stack around it is reordered, and its position otherwise.
+[[nodiscard]] determinism::RandomStream noise_stream(u64 seed, const Modifier& modifier,
+                                                     u32 index) noexcept {
+    if (modifier.seed == 0) {
+        return modifier_stream(seed, static_cast<u64>(index) + 1);
+    }
+    const determinism::StreamId root = determinism::stream_id("terrain.stack.noise.seeded");
+    return {seed, determinism::substream(root, modifier.seed),
+            determinism::StreamPurpose::Authoritative};
+}
+
+/// How many passes over its neighbours a modifier runs. Zero for one whose effect at a position is
+/// a function of that position alone, which therefore needs no halo.
+[[nodiscard]] u32 neighbourhood_passes(const Modifier& modifier) noexcept {
+    if (modifier.kind == ModifierKind::Erosion) {
+        return modifier.iterations;
+    }
+    if (modifier.kind == ModifierKind::Brush && modifier.brush == BrushOp::Smooth) {
+        return (modifier.iterations == 0) ? kBrushSmoothPasses : modifier.iterations;
+    }
+    return 0;
+}
+
 [[nodiscard]] f32 lattice(const determinism::RandomStream& stream, i64 x, i64 z,
                           u64 octave) noexcept {
     const u64 packed = (static_cast<u64>(static_cast<u32>(static_cast<i32>(x))) << 32U) |
@@ -128,6 +152,8 @@ const char* modifier_kind_name(ModifierKind kind) noexcept {
             return "hole";
         case ModifierKind::Brush:
             return "brush";
+        case ModifierKind::Heightmap:
+            return "heightmap";
     }
     return "unknown";
 }
@@ -172,6 +198,7 @@ ModifierStack::ModifierStack(Allocator& allocator, const TileLayout& layout, u64
       points_(allocator),
       samples_(allocator),
       dabs_(allocator),
+      grids_(allocator),
       decorations_(allocator) {}
 
 Expected<u32, Error> ModifierStack::add(const Modifier& modifier) noexcept {
@@ -237,6 +264,7 @@ Status ModifierStack::edit(u32 index, const Modifier& modifier) noexcept {
     updated.stamp_edge = modifiers_[index].stamp_edge;
     updated.first_dab = modifiers_[index].first_dab;
     updated.dab_count = modifiers_[index].dab_count;
+    updated.heightmap = modifiers_[index].heightmap;
     modifiers_[index] = updated;
     return ok();
 }
@@ -301,6 +329,21 @@ Status ModifierStack::add_brush(u32 index, Span<const BrushPoint> dabs) noexcept
     return ok();
 }
 
+Status ModifierStack::add_heightmap(u32 index, const HeightmapView& grid, u64 content) noexcept {
+    if (index >= modifiers_.size()) {
+        return fail(ErrorCode::OutOfRange, "terrain: no such modifier");
+    }
+    if (modifiers_[index].kind != ModifierKind::Heightmap || grid.edge < 2) {
+        return fail(ErrorCode::InvalidArgument,
+                    "terrain: a height grid belongs to a heightmap modifier and has samples");
+    }
+    if (Status pushed = grids_.push_back(Grid{grid, content}); !pushed) {
+        return pushed;
+    }
+    modifiers_[index].heightmap = static_cast<u32>(grids_.size());
+    return ok();
+}
+
 f32 ModifierStack::brush_weight(const Modifier& modifier, f64 x, f64 z) const noexcept {
     if (modifier.kind != ModifierKind::Brush || !modifier_reach(modifier).contains(x, z)) {
         return 0.0F;
@@ -342,27 +385,30 @@ bool ModifierStack::suppresses_foliage(u8 layer) const noexcept {
 // -----------------------------------------------------------------------------------
 
 u32 ModifierStack::halo_samples(const TileCoord& coord) const noexcept {
-    // The declared halo, in samples, and it is the MAXIMUM over the enabled modifiers rather than
-    // the sum: each is evaluated over the same padded grid, so the widest one decides.
-    const f32 spacing = layout_.sample_metres(coord.level);
+    // A pass reads one sample in every direction, and a later modifier's passes read what an
+    // earlier one's left, so K passes in total need K samples: the SUM over the stack. A smaller
+    // halo produces a tile whose interior depends on where the tile boundary is — a seam, and the
+    // local form of the spike's second condition.
+    //
+    // Only the modifiers that can reach this tile count, or a hundred smoothing strokes scattered
+    // over a region would charge every tile for all of them. The cap bounds the grid; passes past
+    // it reach the tile's edge only through more than `kTileQuads` successive averages, whose
+    // weight there is below a stored height's precision for any stack of a few hundred passes.
+    u32 total = 0;
+    for (const Modifier& modifier : modifiers_.span()) {
+        total += modifier.enabled ? std::min(neighbourhood_passes(modifier), kTileQuads) : 0U;
+        total = std::min(total, kTileQuads);
+    }
+    const TerrainBounds area = tile_bounds(layout_, coord)
+                                   .expanded(static_cast<f64>(total) *
+                                             static_cast<f64>(layout_.sample_metres(coord.level)));
     u32 pad = 0;
     for (const Modifier& modifier : modifiers_.span()) {
-        if (!modifier.enabled) {
-            continue;
+        if (modifier.enabled && modifier_reach(modifier).overlaps(area)) {
+            pad = std::min(pad + std::min(neighbourhood_passes(modifier), kTileQuads), kTileQuads);
         }
-        u32 wanted = static_cast<u32>(std::ceil(modifier.radius / spacing));
-        if (modifier.kind == ModifierKind::Erosion ||
-            (modifier.kind == ModifierKind::Brush && modifier.brush == BrushOp::Smooth)) {
-            // An erosion or smoothing pass reads one sample in every direction, so K passes need K
-            // samples of halo to be exact. A halo smaller than this produces a tile whose interior
-            // depends on where the tile boundary is — a seam, and the local form of the spike's
-            // second condition.
-            wanted = (modifier.kind == ModifierKind::Brush) ? wanted + modifier.iterations
-                                                            : std::max(wanted, modifier.iterations);
-        }
-        pad = (wanted > pad) ? wanted : pad;
     }
-    return (pad > kTileQuads) ? kTileQuads : pad;
+    return pad;
 }
 
 Expected<ModifierStack::Padded, Error> ModifierStack::generate(Allocator& allocator,
@@ -410,7 +456,7 @@ f32 ModifierStack::contribution(const Modifier& modifier, u32 index, f64 x, f64 
     }
     switch (modifier.kind) {
         case ModifierKind::Noise: {
-            const determinism::RandomStream stream = modifier_stream(seed_, index + 1);
+            const determinism::RandomStream stream = noise_stream(seed_, modifier, index);
             f32 total = 0.0F;
             f64 period = static_cast<f64>(modifier.period);
             f32 amplitude = modifier.amplitude;
@@ -497,6 +543,14 @@ f32 ModifierStack::contribution(const Modifier& modifier, u32 index, f64 x, f64 
             }
             return current;
         }
+        case ModifierKind::Heightmap: {
+            if (modifier.heightmap == 0 || !(modifier.period > 0.0F)) {
+                return current;
+            }
+            const auto span = static_cast<f64>(modifier.period);
+            return grids_[modifier.heightmap - 1].view.sample((x - layout_.origin_x) / span,
+                                                              (z - layout_.origin_z) / span);
+        }
         case ModifierKind::Erosion:
         case ModifierKind::Hole:
             // Handled in `apply()`: one reads a neighbourhood and the other writes no height.
@@ -519,19 +573,29 @@ f64 ModifierStack::sample_z(const TileCoord& coord, const Padded& grid, u32 j) c
            (static_cast<f64>((static_cast<i64>(coord.z) * kTileQuads) + sample) * spacing);
 }
 
-void ModifierStack::smooth_brush(const Modifier& modifier, const TileCoord& coord,
-                                 Padded& grid) const noexcept {
-    // JACOBI rather than the erosion pass's in-place sweep: every sample of a pass reads the
-    // previous pass's neighbours, so a pass reaches exactly one sample and the declared halo of
-    // radius-plus-passes is sufficient. Two rows of originals are all a pass needs to keep.
+f32 ModifierStack::diffusion_weight(const Modifier& modifier, f64 x, f64 z) const noexcept {
+    const f32 strength = clamp_f32(modifier.amplitude, 0.0F, 1.0F);
+    if (modifier.kind == ModifierKind::Brush) {
+        return strength * brush_weight(modifier, x, z);
+    }
+    return modifier_reach(modifier).contains(x, z) ? strength : 0.0F;
+}
+
+void ModifierStack::diffuse(const Modifier& modifier, const TileCoord& coord,
+                            Padded& grid) const noexcept {
+    // Every declared pass, to completion of the declared program rather than to a budget — the
+    // spike's third condition — and JACOBI rather than an in-place sweep: every sample of a pass
+    // reads the previous pass's neighbours, so a pass reaches exactly one sample. A sweep that read
+    // its own output would carry a value the whole length of the scan, and two tiles scanning from
+    // different origins would disagree on the edge they share. Two rows of originals are all a pass
+    // needs to keep.
     constexpr u32 kMaxEdge = kTileVerts + (2 * kTileQuads);
     if (grid.edge < 3 || grid.edge > kMaxEdge) {
         return;
     }
     f32 above[kMaxEdge];
     f32 row[kMaxEdge];
-    const f32 strength = clamp_f32(modifier.amplitude, 0.0F, 1.0F);
-    const u32 passes = (modifier.iterations == 0) ? kBrushSmoothPasses : modifier.iterations;
+    const u32 passes = neighbourhood_passes(modifier);
     for (u32 pass = 0; pass < passes; ++pass) {
         for (u32 i = 0; i < grid.edge; ++i) {
             above[i] = grid.at(i, 0);
@@ -542,7 +606,7 @@ void ModifierStack::smooth_brush(const Modifier& modifier, const TileCoord& coor
             }
             const f64 z = sample_z(coord, grid, j);
             for (u32 i = 1; i + 1 < grid.edge; ++i) {
-                const f32 weight = strength * brush_weight(modifier, sample_x(coord, grid, i), z);
+                const f32 weight = diffusion_weight(modifier, sample_x(coord, grid, i), z);
                 if (weight <= 0.0F) {
                     continue;
                 }
@@ -558,50 +622,21 @@ void ModifierStack::smooth_brush(const Modifier& modifier, const TileCoord& coor
 
 void ModifierStack::apply(const Modifier& modifier, u32 index, const TileCoord& coord,
                           Padded& grid) const noexcept {
-    if (modifier.kind == ModifierKind::Hole) {
-        return;  // A hole changes no height. `evaluate()` marks the quads.
-    }
-    if (modifier.kind == ModifierKind::Brush) {
-        if (modifier.brush == BrushOp::Smooth) {
-            smooth_brush(modifier, coord, grid);
-            return;
-        }
-        if (modifier.brush == BrushOp::Paint || modifier.brush == BrushOp::Hole) {
-            return;  // Neither changes a height; `write_brush_material()` writes them.
-        }
-    }
-
-    const f64 spacing = layout_.tile_size(coord.level) / static_cast<f64>(kTileQuads);
-    if (modifier.kind == ModifierKind::Erosion) {
-        // Every declared iteration, to convergence of the declared program rather than to a
-        // budget — the spike's third condition. Each pass shrinks the usable region by one sample,
-        // which is exactly what the declared halo pays for.
-        for (u32 pass = 0; pass < modifier.iterations; ++pass) {
-            for (u32 j = 1; j + 1 < grid.edge; ++j) {
-                for (u32 i = 1; i + 1 < grid.edge; ++i) {
-                    const f32 centre = grid.at(i, j);
-                    const f32 average = (grid.at(i - 1, j) + grid.at(i + 1, j) + grid.at(i, j - 1) +
-                                         grid.at(i, j + 1)) *
-                                        0.25F;
-                    grid.at(i, j) =
-                        centre + ((average - centre) * clamp_f32(modifier.amplitude, 0.0F, 1.0F));
-                }
-            }
-        }
+    if (neighbourhood_passes(modifier) > 0) {
+        diffuse(modifier, coord, grid);
         return;
     }
-
+    // Neither a hole nor a painted layer changes a height; `write_material()` writes them.
+    const bool brush_material = modifier.kind == ModifierKind::Brush &&
+                                (modifier.brush == BrushOp::Paint || modifier.brush == BrushOp::Hole);
+    if (modifier.kind == ModifierKind::Hole || brush_material) {
+        return;
+    }
     for (u32 j = 0; j < grid.edge; ++j) {
+        const f64 z = sample_z(coord, grid, j);
         for (u32 i = 0; i < grid.edge; ++i) {
-            const i64 sample_i = static_cast<i64>(i) - static_cast<i64>(grid.pad);
-            const i64 sample_j = static_cast<i64>(j) - static_cast<i64>(grid.pad);
-            const f64 x =
-                layout_.origin_x +
-                (static_cast<f64>((static_cast<i64>(coord.x) * kTileQuads) + sample_i) * spacing);
-            const f64 z =
-                layout_.origin_z +
-                (static_cast<f64>((static_cast<i64>(coord.z) * kTileQuads) + sample_j) * spacing);
-            grid.at(i, j) = contribution(modifier, index, x, z, grid.at(i, j));
+            grid.at(i, j) =
+                contribution(modifier, index, sample_x(coord, grid, i), z, grid.at(i, j));
         }
     }
 }
@@ -673,8 +708,13 @@ Expected<TerrainTile, Error> ModifierStack::evaluate(Allocator& allocator,
     }
     Padded grid = std::move(generated.value());
 
+    const TerrainBounds padded = tile_bounds(layout_, coord)
+                                     .expanded(static_cast<f64>(pad) *
+                                               static_cast<f64>(layout_.sample_metres(coord.level)));
     for (u32 index = 0; index < modifiers_.size(); ++index) {
-        if (!modifiers_[index].enabled) {
+        // Nothing writes a height outside its reach, so a modifier elsewhere costs this tile
+        // nothing.
+        if (!modifiers_[index].enabled || !modifier_reach(modifiers_[index]).overlaps(padded)) {
             continue;
         }
         apply(modifiers_[index], index, coord, grid);
@@ -711,11 +751,17 @@ u64 ModifierStack::derivation_key(const TileCoord& coord) const noexcept {
     key = hash_combine(key, static_cast<u64>(std::bit_cast<u32>(generator_.base_height)));
     // In stack ORDER, and only the enabled ones: reordering changes the key, and so does disabling
     // one, because both change what the tile is.
-    for (const Modifier& modifier : modifiers_.span()) {
+    for (u32 index = 0; index < modifiers_.size(); ++index) {
+        const Modifier& modifier = modifiers_[index];
         if (!modifier.enabled) {
             continue;
         }
         key = hash_combine(key, static_cast<u64>(modifier.kind));
+        if (modifier.kind == ModifierKind::Noise) {
+            // What the noise is drawn from: see `noise_stream()`.
+            key = hash_combine(key, modifier.seed);
+            key = hash_combine(key, (modifier.seed == 0) ? index : 0U);
+        }
         key = hash_combine(key, static_cast<u64>(std::bit_cast<u32>(modifier.amplitude)));
         key = hash_combine(key, static_cast<u64>(std::bit_cast<u32>(modifier.period)));
         key = hash_combine(key, static_cast<u64>(std::bit_cast<u32>(modifier.height)));
@@ -738,6 +784,9 @@ u64 ModifierStack::derivation_key(const TileCoord& coord) const noexcept {
             key = hash_combine(key, static_cast<u64>(std::bit_cast<u64>(at.x)));
             key = hash_combine(key, static_cast<u64>(std::bit_cast<u64>(at.z)));
             key = hash_combine(key, static_cast<u64>(std::bit_cast<u32>(at.pressure)));
+        }
+        if (modifier.heightmap != 0) {
+            key = hash_combine(key, grids_[modifier.heightmap - 1].content);
         }
         for (usize sample = 0;
              sample < static_cast<usize>(modifier.stamp_edge) * modifier.stamp_edge; ++sample) {

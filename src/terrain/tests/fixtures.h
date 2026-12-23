@@ -16,6 +16,9 @@
 #include <cy/terrain/tile.h>
 #include <cy/world/coordinates.h>
 
+#include <bit>
+#include <vector>
+
 namespace cy::terrain::test {
 
 [[nodiscard]] inline Allocator& allocator() noexcept {
@@ -44,6 +47,34 @@ namespace cy::terrain::test {
     config.levels = 3;
     config.level_ratio = 4;
     return config;
+}
+
+/// A cooked heightfield payload over [-64, 192] metres, as `tools/import` writes one.
+template <typename Sample>
+[[nodiscard]] inline std::vector<u8> heightmap_payload(u32 edge, f32 sample_metres,
+                                                       Sample&& sample) {
+    std::vector<u8> out;
+    const auto put = [&out](u32 value) {
+        for (u32 byte = 0; byte < 4; ++byte) {
+            out.push_back(static_cast<u8>(value >> (byte * 8U)));
+        }
+    };
+    const u32 tiles = (edge - 1) / kTileQuads;
+    for (const u32 value : {1U, edge, edge, kTileQuads, tiles, tiles}) {
+        put(value);
+    }
+    put(std::bit_cast<u32>(sample_metres));
+    put(std::bit_cast<u32>(-64.0F));
+    put(std::bit_cast<u32>(192.0F));
+    put(0);
+    for (u32 j = 0; j < edge; ++j) {
+        for (u32 i = 0; i < edge; ++i) {
+            const u16 value = sample(i, j);
+            out.push_back(static_cast<u8>(value & 0xFFU));
+            out.push_back(static_cast<u8>(value >> 8U));
+        }
+    }
+    return out;
 }
 
 /// A tile whose height is a declared function of the world position, so a test can state the
