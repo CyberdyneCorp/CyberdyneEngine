@@ -6,6 +6,7 @@
 // declaration cannot.
 
 #include <cy/rendering/graph/executor.h>
+#include <cy/rendering/graph/pass_clock.h>
 
 #include <cy/core/base/assert.h>
 #include <cy/core/jobs/job_system.h>
@@ -517,6 +518,12 @@ Status GraphExecutor::record_and_submit(RenderGraph& graph, CompiledGraph& plan,
             result.secondary_command_buffers += static_cast<u32>(secondaries.size());
         }
 
+        PassClock* const clock = options.pass_clock != nullptr && options.pass_clock->created()
+                                     ? options.pass_clock
+                                     : nullptr;
+        if (clock != nullptr && submit_index == 0) {
+            clock->begin(*device_->command_buffer(*primary));
+        }
         for (usize index = 0; index < submit.passes.size(); ++index) {
             ScheduledPass& scheduled = submit.passes[index];
 
@@ -564,6 +571,9 @@ Status GraphExecutor::record_and_submit(RenderGraph& graph, CompiledGraph& plan,
             if (options.debug_labels) {
                 commands->end_debug_label();
             }
+            if (clock != nullptr) {
+                clock->passed(*commands, graph.pass_name(scheduled.pass));
+            }
             ++result.passes_recorded;
         }
 
@@ -577,6 +587,10 @@ Status GraphExecutor::record_and_submit(RenderGraph& graph, CompiledGraph& plan,
             result.barriers += static_cast<u32>(submit.release.count());
             result.queue_ownership_transfers +=
                 static_cast<u32>(submit.release.images.size() + submit.release.buffers.size());
+        }
+
+        if (clock != nullptr && submit_index + 1 == plan.submits.size()) {
+            clock->end(*device_->command_buffer(*primary));
         }
 
         if (Status ended = device_->end_command_buffer(*primary); !ended) {

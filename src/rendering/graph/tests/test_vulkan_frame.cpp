@@ -16,6 +16,8 @@
 // reports which backend was selected and why, so "the Vulkan suite passed" and "the Vulkan suite
 // found no Vulkan" are never confusable.
 
+#include <cstring>
+
 #include <cy/test/test.h>
 
 #include <cy/backends/rhi/backend.h>
@@ -26,6 +28,7 @@
 #include <cy/core/memory/system_allocator.h>
 #include <cy/rendering/graph/executor.h>
 #include <cy/rendering/graph/graph.h>
+#include <cy/rendering/graph/pass_clock.h>
 #include <cy/rendering/graph/visualise.h>
 
 #include <cstdio>
@@ -272,8 +275,13 @@ CY_TEST_CASE("a frame through the graph moves real bytes and trips no validation
     graph.add_pass("host", QueueKind::Graphics).read(readback_id, Access::HostRead).side_effect();
     CY_REQUIRE(graph.status().has_value());
 
+    // Timed as well, which must change none of what follows.
+    cy::rendering::PassClock clock;
+    clock.create(device, 0);
+    cy::rendering::ExecuteOptions options;
+    options.pass_clock = &clock;
     cy::Expected<cy::rendering::ExecutionResult, cy::Error> result =
-        executor.execute(graph, cy::rendering::CompileOptions{}, cy::rendering::ExecuteOptions{});
+        executor.execute(graph, cy::rendering::CompileOptions{}, options);
     CY_REQUIRE(result.has_value());
     CY_CHECK_EQ(result->passes_recorded, kLayers + 2);
     CY_CHECK_GT(result->barriers, 0U);
@@ -305,12 +313,27 @@ CY_TEST_CASE("a frame through the graph moves real bytes and trips no validation
     }
     CY_CHECK_EQ(wrong, 0U);
 
+    // Every pass by name, in the order it was recorded.
+    if (clock.created()) {
+        cy::rendering::PassCost times[cy::rendering::PassClock::kMostPasses];
+        CY_REQUIRE_EQ(clock.read(times), kLayers + 2);
+        CY_CHECK_EQ(std::strcmp(times[0].name, "upload layer"), 0);
+        CY_CHECK_EQ(std::strcmp(times[kLayers].name, "download"), 0);
+        CY_CHECK_EQ(std::strcmp(times[kLayers + 1].name, "host"), 0);
+        cy::f64 sum = 0.0;
+        for (cy::u32 pass = 0; pass < kLayers + 2; ++pass) {
+            sum += times[pass].milliseconds;
+        }
+        CY_CHECK_GT(sum, 0.0);
+    }
+
     // AND NO VALIDATION ERROR. With synchronisation validation on, a missing barrier between the
     // two queues would be SYNC-HAZARD-WRITE-RACING-WRITE here.
     CY_CHECK_EQ(device.statistics().validation_errors, 0U);
     CY_CHECK_EQ(device.statistics().validation_warnings, 0U);
 
     executor.release();
+    clock.destroy();
     device.destroy_buffer(*upload);
     device.destroy_buffer(*readback);
 }
