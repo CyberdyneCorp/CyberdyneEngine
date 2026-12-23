@@ -223,8 +223,40 @@ void on_surface(Words& words, MapSource& out) {
         words.fail("a surface is given to a layer that has no image");
         return;
     }
+    if (!layer.normal_path.empty()) {
+        words.fail("a layer is given its relief twice");
+        return;
+    }
     layer.normal_path = words[2];
     layer.data_path = words[3];
+}
+
+void on_art(Words& words, MapSource& out) {
+    words.expect(7);
+    const u64 index = words.integer(1);
+    const f32 metres = words.number(2);
+    const f32 strength = words.number(3);
+    if (words.error() != nullptr) {
+        return;
+    }
+    if (!layer_known(out, index)) {
+        words.fail("an art's layer is not declared");
+        return;
+    }
+    if (metres <= 0.0F || strength < 0.0F || strength > 1.0F) {
+        words.fail("an art's repeat must be above zero and its strength from 0 to 1");
+        return;
+    }
+    SourceLayer& layer = out.layers[index];
+    if (!layer.normal_path.empty()) {
+        words.fail("a layer is given its relief twice");
+        return;
+    }
+    layer.art_metres = metres;
+    layer.art_strength = strength;
+    layer.art_path = words[4];
+    layer.normal_path = words[5];
+    layer.data_path = words[6];
 }
 
 void on_slope_layer(Words& words, MapSource& out) {
@@ -544,6 +576,7 @@ constexpr Statement kStatements[] = {
     {"texture", &on_texture},
     {"layer", &on_layer},
     {"surface", &on_surface},
+    {"art", &on_art},
     {"slope-layer", &on_slope_layer},
     {"shore-layer", &on_shore_layer},
     {"noise", &on_noise},

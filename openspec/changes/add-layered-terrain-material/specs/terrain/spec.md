@@ -25,6 +25,14 @@ Where layers meet, height SHALL decide which shows, in proportion to a declared 
 layer of no weight SHALL NOT show. Steep ground SHALL be textured from its side, and the repeat of a
 layer's texture SHALL be broken up unless the layer declares a pattern that must be kept.
 
+A layer textured from a photograph SHALL keep the mean colour the layer declares and the photograph's
+variation in hue about it.
+
+#### Scenario: Photographed grass
+- **WHEN** a layer is given photographed colour, normal, roughness, occlusion and height
+- **THEN** its mean colour SHALL be the layer's own, its texels SHALL differ in hue and not only in
+  brightness, and its normals SHALL lean away from ground its height says is rising
+
 #### Scenario: Gravel meets grass
 - **WHEN** two layers have equal weight and one stands higher at a point
 - **THEN** the higher SHALL cover the lower there

@@ -33,6 +33,12 @@ struct SourceLayer {
     /// Its image's companion maps, or empty: relative to the content root, as a texture's path is.
     std::string normal_path;
     std::string data_path;
+    /// A photographed set for the layers' textures, or empty: its colour, its repeat in metres and
+    /// how much of its variation shows. Its companions are the two paths above. The bake does not
+    /// read it.
+    std::string art_path;
+    f32 art_metres = 2.0F;
+    f32 art_strength = 1.0F;
 };
 
 /// One step of the terrain stack, in world metres. Converted to the region's own metres, and to a

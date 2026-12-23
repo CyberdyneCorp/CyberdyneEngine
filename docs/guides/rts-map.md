@@ -89,9 +89,8 @@ roads, a renderer that drops the skinned draws, an assembly that integrates the 
 
 ## 5. Pitfalls
 
-* **Most layers have no art.** Grass, dirt, sand, meadow and the ploughed field are textures the cook
-  computes, so close grass is soft; stone is cut blocks, which reads as paving on a hillside. A
-  `surface` statement gives a layer real relief (`content/rts/README.md`).
+* **The low tier and the baked fallback have less.** `baked` draws the cook's one image, which does not
+  read the photographed `art`; `low` has its colour without its normal maps.
 * **The forest is merged.** Plants are baked into one mesh a 32 m square, species and tint bucket;
   a renderer that wants wind, promotion or per-instance culling reads `FoliageData::plants` instead.
 * **The water is opaque.** The standard material has no opacity term, so the lake is a dark, glossy

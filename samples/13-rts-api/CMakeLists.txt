@@ -48,6 +48,8 @@ if(TARGET cy::import AND TARGET cy::foliage AND TARGET cy::terrain)
 
     set(CY_RTS_MAP_SOURCE "${CMAKE_SOURCE_DIR}/content/rts/frontier.cymap")
     set(CY_RTS_MAP_PACKAGE "${CMAKE_CURRENT_BINARY_DIR}/frontier.cypak")
+    file(GLOB CY_RTS_GROUND_TEXTURES CONFIGURE_DEPENDS
+         "${CMAKE_SOURCE_DIR}/content/terrain/textures/*.png")
     add_custom_command(
         OUTPUT "${CY_RTS_MAP_PACKAGE}"
         COMMAND cy_rts_map_cook --source "${CY_RTS_MAP_SOURCE}"
@@ -56,10 +58,7 @@ if(TARGET cy::import AND TARGET cy::foliage AND TARGET cy::terrain)
                 "${CMAKE_SOURCE_DIR}/content/beauty/textures/stone_albedo.png"
                 "${CMAKE_SOURCE_DIR}/content/beauty/textures/gravel_albedo.png"
                 "${CMAKE_SOURCE_DIR}/content/beauty/textures/copper_albedo.png"
-                "${CMAKE_SOURCE_DIR}/content/beauty/textures/stone_normal.png"
-                "${CMAKE_SOURCE_DIR}/content/beauty/textures/stone_data.png"
-                "${CMAKE_SOURCE_DIR}/content/beauty/textures/gravel_normal.png"
-                "${CMAKE_SOURCE_DIR}/content/beauty/textures/gravel_data.png"
+                ${CY_RTS_GROUND_TEXTURES}
         COMMENT "Cooking the RTS test map (content/rts/frontier.cymap)"
         VERBATIM)
     add_custom_target(cy_rts_map_package ALL DEPENDS "${CY_RTS_MAP_PACKAGE}")

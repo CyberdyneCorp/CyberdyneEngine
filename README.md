@@ -73,8 +73,9 @@ recording to readback on an RTX 5060 (Vulkan), within the 16.7 ms budget `smoke.
 
 ![The same frame with the ground from one baked image, left, and from its textured layers, right](docs/design/images/rts-map-ground.png)
 
-*The ground before and after its [layered material](docs/guides/rts-map.md#3-draw-it), fog off: the
-gravel gains grain and its repeat fades, for 0.4 ms of device time. Grass gains little: its texture is a computed stand-in.*
+*The ground before and after its [layered material](docs/guides/rts-map.md#3-draw-it), fog off:
+photographed grass, dirt, gravel, sand and rock ([CC0, Poly Haven](content/terrain/textures/PROVENANCE.md)),
+blended by height, for 0.4 ms of device time.*
 
 | | |
 |:---:|:---:|

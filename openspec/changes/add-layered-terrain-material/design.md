@@ -88,7 +88,7 @@ RGBA8 with mips. A layer is two textures.
 | 512 x 512 | 2.7 MiB | 18.7 MiB |
 | 1024 x 1024 | 10.7 MiB | 74.7 MiB |
 
-The map cooks two layers at 256 (the content images' size) and five at 512: 14.7 MiB. The layer map
+The map cooks seven layers at 512: 18.7 MiB. The layer map
 is 2 MiB at 512 x 512 (0.25 m a texel over 128 m). **Budget: 24 MiB for the region.**
 1024 textures need block compression (BC7 and BC5 take a quarter), which the cook does not do yet.
 
@@ -124,19 +124,23 @@ the same declaration, and it stands in until there is art. Its repeat is four le
 detail: at two, the coarsest noise is four values and the ground shows a grid the tiling break cannot
 hide. At four a faint repeat is still visible in open grass seen from above.
 
-## Missing content
+## Photographed ground
 
-`content/beauty/textures` holds stone, gravel and copper at 256 x 256, each with albedo, normal and
-data. The map needs, for **grass, dirt, sand, meadow and ploughed field**, each tileable, ideally
-1024 x 1024:
+`content/terrain/textures` holds seven sets at 512 x 512, from Poly Haven under CC0 1.0: grass, dirt,
+rock, sand, gravel, meadow and field. A `.cymap` names a set with `art`.
 
-- albedo, without baked light;
-- normal, tangent space, +Y up;
-- roughness and ambient occlusion;
-- height.
+**The colour is the layer's, the variation the photograph's.** Each channel is divided by its mean and
+multiplied by the colour the layer declares. The ground's mean is then the bake's by construction,
+which the agreement between the two requires, and the photograph's hues survive; carrying only its
+brightness, as an image layer does, would make grass shades of one green.
 
-Stone and gravel also need a height: their cavity channel stands in for one, and stone's is a wall of
-cut blocks, which reads as paving on a cliff.
+**The bake does not read the art.** The fallback and its golden image are unchanged.
+
+**512, not 1024.** A layer costs 2.7 MB as RGBA8 with mips, what the computed layers cost already. 1024
+would be four times that, and waits for block compression in the cook.
+
+**A field keeps its furrows.** No photographed set had furrows at the map's scale, so the cook ploughs
+the photographed soil: the slope is added to its normals and the crest to its height.
 
 ## Known gaps
 

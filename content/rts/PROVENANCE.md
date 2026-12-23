@@ -9,14 +9,14 @@
 
 ## Licence
 
-**The same licence as the rest of this repository** — see [`LICENSE`](../../LICENSE). Nothing here is
-a third-party asset, nothing was downloaded, and nothing is derived from anything outside this tree.
-`THIRD_PARTY.md` therefore lists none of it.
+**The same licence as the rest of this repository** — see [`LICENSE`](../../LICENSE). Nothing in
+this directory is a third-party asset. The cooked package does hold some: the ground textures of
+[`content/terrain/textures`](../terrain/textures/PROVENANCE.md), CC0 1.0.
 
 ## What the cooked map is made of
 
 Everything the cooked package holds is a pure function of `frontier.cymap`, the code that cooks it
-and seven images already in this tree:
+and the images it names, all in this tree:
 
 - **The terrain, its painting and the forest** are computed by the engine (`cy::terrain`,
   `cy::foliage`) from the source's seed and statements.
@@ -25,9 +25,9 @@ and seven images already in this tree:
 - **The textures** are `content/beauty/textures/stone_albedo.png`, `gravel_albedo.png` and
   `copper_albedo.png`, the project's own generated images
   ([their record](../beauty/textures/PROVENANCE.md)), and the terrain's albedo, which the cook bakes.
-- **The terrain's layer textures** are computed by the cook: rock and gravel from the stone and gravel
-  images and their `_normal.png` and `_data.png` companions, and the other five from the noise and
-  furrows their `layer` statements declare.
+- **The terrain's layer textures** are photographs, from Poly Haven under CC0 1.0
+  ([their record](../terrain/textures/PROVENANCE.md)), carried on to the colour each `layer` declares;
+  the field's furrows are the cook's.
 
 ## How to check it
 

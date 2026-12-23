@@ -25,7 +25,9 @@
 //   the
 //                                 layer map where the terrain puts them, and the mean colour of
 //                                 each layer's ground, evaluated from the layers, is the bake's;
-//                                 a fifth layer at a point is reported with its place
+//                                 a fifth layer at a point is reported with its place; every
+//                                 layer's normals slope the way its height does, and a layer's
+//                                 photographed art keeps its hues and leaves the bake alone
 //   refusals                      a damaged payload, an asset loaded as the wrong kind, a newer
 //                                 format, a truncated payload and a malformed source each fail and
 //                                 say why
@@ -271,10 +273,8 @@ CY_TEST_CASE("samples/13-rts-api map: the layers are the ground the bake painted
     CY_REQUIRE_EQ(set.textures.size(), static_cast<std::size_t>(14U));
     CY_CHECK_EQ(set.indices.width, 512U);
     for (std::size_t index = 0; index < set.textures.size(); ++index) {
-        // Rock and gravel are content images; the cook computes the others.
-        const bool image = index / 2U == 2U || index / 2U == 4U;
-        CY_CHECK_EQ(set.textures[index].width, image ? 256U : 512U);
-        CY_CHECK_EQ(set.textures[index].mips, image ? 9U : 10U);
+        CY_CHECK_EQ(set.textures[index].width, 512U);
+        CY_CHECK_EQ(set.textures[index].mips, 10U);
         // Colour is encoded and a surface is not: read the wrong way a normal map is a slope.
         CY_CHECK_EQ(set.textures[index].srgb, index % 2U == 0U);
     }
@@ -385,6 +385,110 @@ CY_TEST_CASE("samples/13-rts-api map: the layers are the ground the bake painted
                     set.layers[layer].name.c_str(), mean.count, static_cast<double>(worst));
         CY_CHECK_LT(worst, 0.03F);
     }
+}
+
+CY_TEST_CASE("samples/13-rts-api map: a layer's normals slope the way its height does") {
+    MapContent map;
+    LoadReport load;
+    std::string detail;
+    CY_REQUIRE(load_map(cy::system_allocator(cy::MemoryDomain::Assets), CY_RTS_MAP_PACKAGE, map,
+                        load, detail)
+                   .has_value());
+    const LayerSet& set = map.layers;
+    for (std::size_t layer = 0; layer < set.layers.size(); ++layer) {
+        const TextureData& colour = set.textures[layer * 2U];
+        const TextureData& surface = set.textures[(layer * 2U) + 1U];
+        const u32 edge = colour.width;
+        const auto height = [&](u32 x, u32 y) {
+            const std::size_t texel = (static_cast<std::size_t>(y % edge) * edge) + (x % edge);
+            return static_cast<f64>(colour.pixels[(texel * 4U) + 3U]);
+        };
+        // The slope along each axis against the normal's lean on it. A normal leans away from
+        // rising ground, so both sums are negative; a flipped channel or an inverted height is not.
+        f64 across = 0.0;
+        f64 down = 0.0;
+        for (u32 y = 0; y < edge; ++y) {
+            for (u32 x = 0; x < edge; ++x) {
+                const std::size_t texel = ((static_cast<std::size_t>(y) * edge) + x) * 4U;
+                across += (height(x + 1U, y) - height(x + edge - 1U, y)) *
+                          (static_cast<f64>(surface.pixels[texel]) - 127.5);
+                down += (height(x, y + 1U) - height(x, y + edge - 1U)) *
+                        (static_cast<f64>(surface.pixels[texel + 1U]) - 127.5);
+            }
+        }
+        std::printf("rts map layer %s relief across=%.0f down=%.0f\n",
+                    set.layers[layer].name.c_str(), across, down);
+        CY_CHECK_LT(across, 0.0);
+        CY_CHECK_LT(down, 0.0);
+    }
+}
+
+CY_TEST_CASE("samples/13-rts-api map: art keeps a photograph's hues, and the bake does not move") {
+    MapSource source;
+    u32 line = 0;
+    const std::vector<u8> text = file_bytes(CY_RTS_MAP_SOURCE);
+    CY_REQUIRE(parse_map_source(std::string(text.begin(), text.end()), source, line).has_value());
+    std::vector<Image> images(source.textures.size());
+    std::string detail;
+    for (std::size_t index = 0; index < images.size(); ++index) {
+        CY_REQUIRE(
+            decode_image(std::string(CY_RTS_MAP_CONTENT_ROOT) + "/" + source.textures[index].path,
+                         images[index], detail)
+                .has_value());
+    }
+    std::vector<LayerBake> with_art;
+    CY_REQUIRE(resolve_layers(source, images, with_art).has_value());
+    MapSource plain = source;
+    for (SourceLayer& layer : plain.layers) {
+        layer.art_path.clear();
+        layer.normal_path.clear();
+        layer.data_path.clear();
+    }
+    std::vector<LayerBake> without;
+    CY_REQUIRE(resolve_layers(plain, images, without).has_value());
+    for (std::size_t layer = 0; layer < with_art.size(); ++layer) {
+        const auto index = static_cast<u32>(layer);
+        const Vec3 a = layer_colour(with_art[layer], index, 3.7F, 9.1F, 5U);
+        const Vec3 b = layer_colour(without[layer], index, 3.7F, 9.1F, 5U);
+        CY_CHECK_EQ(a.x, b.x);
+        CY_CHECK_EQ(a.y, b.y);
+        CY_CHECK_EQ(a.z, b.z);
+    }
+
+    // The spread of red over green across grass: nothing but shades of one colour without art.
+    const auto spread = [&](const MapSource& from) {
+        MapContent content;
+        content.terrain.edge = 65;
+        content.terrain.heights.assign(static_cast<std::size_t>(65U) * 65U, 0);
+        content.terrain.texel_layers.assign(static_cast<std::size_t>(64U) * 64U * 4U, 0);
+        content.terrain.texel_weights.assign(content.terrain.texel_layers.size(), 0);
+        for (std::size_t texel = 0; texel < content.terrain.texel_weights.size(); texel += 4) {
+            content.terrain.texel_weights[texel] = 255;
+        }
+        DroppedLayers dropped;
+        CY_REQUIRE(cook_layers(from, images, CY_RTS_MAP_CONTENT_ROOT, LayerEdges{64, 64}, content,
+                               dropped, detail)
+                       .has_value());
+        const TextureData& grass = content.layers.textures[0];
+        CY_CHECK_EQ(grass.width, 64U);
+        const std::size_t texels = static_cast<std::size_t>(grass.width) * grass.height;
+        f64 least = 1.0e9;
+        f64 most = 0.0;
+        for (std::size_t texel = 0; texel < texels; ++texel) {
+            const u8* pixel = grass.pixels.data() + (texel * 4U);
+            const f64 ratio = static_cast<f64>(pixel[0]) / std::max<f64>(pixel[1], 1.0);
+            least = std::min(least, ratio);
+            most = std::max(most, ratio);
+        }
+        return most - least;
+    };
+    // Both are cooked at the 64 texels asked for, the photograph's 512 averaged down.
+    const f64 computed = spread(plain);
+    const f64 photographed = spread(source);
+    std::printf("rts map grass red over green: computed %.3f photographed %.3f\n", computed,
+                photographed);
+    CY_CHECK_LT(computed, 0.05);
+    CY_CHECK_GT(photographed, 4.0 * computed);
 }
 
 CY_TEST_CASE("samples/13-rts-api map: a fifth layer at a point is reported with its place") {
@@ -766,6 +870,11 @@ CY_TEST_CASE("samples/13-rts-api map: a malformed source fails at its line") {
         {"map \"x\"\nlayer 0 a 1 1 1 noise 1 0\nsurface 1 n.png d.png\n", 3,
          "layer is not declared"},
         {"map \"x\"\nlayer 0 a 1 1 1 noise 1 0\nsurface 0 n.png d.png\n", 3, "has no image"},
+        {"map \"x\"\nart 0 2 1 c.png n.png d.png\n", 2, "layer is not declared"},
+        {"map \"x\"\nlayer 0 a 1 1 1 noise 1 0\nart 0 0 1 c.png n.png d.png\n", 3, "above zero"},
+        {"map \"x\"\nlayer 0 a 1 1 1 noise 1 0\nart 0 2 1 c.png n.png d.png\n"
+         "art 0 2 1 c.png n.png d.png\n",
+         4, "relief twice"},
     };
     for (const Case& item : cases) {
         MapSource source;

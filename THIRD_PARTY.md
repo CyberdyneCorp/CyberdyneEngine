@@ -952,8 +952,8 @@ expression its author published.
 much as to code it links, and M11.c is the rung that first made the project ship any.
 
 Everything under `content/` is **the project's own**, licensed as the rest of this repository is
-([`LICENSE`](LICENSE)). Nothing in it is a third-party asset and nothing in it is derived from one,
-which is why no entry appears above for any of it.
+([`LICENSE`](LICENSE)), **except the ground textures in `content/terrain/textures/`**, which are
+third-party work under CC0 1.0.
 
 | what | where | provenance |
 |---|---|---|
@@ -961,7 +961,8 @@ which is why no entry appears above for any of it.
 | Three material graphs | `content/beauty/materials/` | authored on the editor's own node-graph canvas by `cy-author-material`; the `.cygraph` is written by the engine |
 | Six primitive sources | `content/beauty/meshes/` | six-line `.cyprim` files; the geometry is `cy::import::build_primitive_mesh`'s |
 | One scene | `content/beauty/shot.cyshot` | the camera, the sun, the grade and thirty-one placements |
-| The RTS test map's source | `content/rts/frontier.cymap` | written by hand in this repository; cooked by `cy_rts_map_cook` into a package whose terrain, painting and forest the engine computes from it, whose meshes `samples/13-rts-api/map/map_meshes.cpp` builds from primitives, and whose textures are the three `content/beauty` albedo images and a baked terrain albedo — [the record](content/rts/PROVENANCE.md) |
+| Twenty-one PNG ground textures | `content/terrain/textures/` | **third-party, CC0 1.0**: seven [Poly Haven](https://polyhaven.com) texture sets, resized and packed by `tools/content/make_ground_textures.py` from originals pinned by digest — [the record](content/terrain/textures/PROVENANCE.md) |
+| The RTS test map's source | `content/rts/frontier.cymap` | written by hand in this repository; cooked by `cy_rts_map_cook` into a package whose terrain, painting and forest the engine computes from it, whose meshes `samples/13-rts-api/map/map_meshes.cpp` builds from primitives, and whose textures are the three `content/beauty` albedo images, the ground textures above and a baked terrain albedo — [the record](content/rts/PROVENANCE.md) |
 | The third-person demo's level | `content/third-person/hillside.cymap` | written by hand in this repository; cooked by `cy_rts_map_cook` like the RTS test map, its meshes the same kit's, its textures the same three `content/beauty` images and a baked terrain albedo; the demo's hero and its sounds are built at run time by `samples/14-third-person` from primitives and a fixed sequence — [the record](content/third-person/PROVENANCE.md) |
 | Audio fixtures, a music loop and an ambience bed | `content/audio/` | synthesised from integer arithmetic and fixed seeds by `tools/content/make_audio.py` and encoded with ffmpeg: three encodings of the audio suites' reference signal (FLAC, Ogg Vorbis, MP3), the RTS theme and the third-person demo's streamed wind (issue #87) — [the record](content/audio/PROVENANCE.md) |
 
