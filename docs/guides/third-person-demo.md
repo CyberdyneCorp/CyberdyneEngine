@@ -236,21 +236,29 @@ had a median between 7.9 and 10.7 ms on one day.
 ## Measured
 
 RTX 5060, 1920x1080, Development, no validation layer, the 1200-frame run, a frame's wall time from
-its recording to its readback (the device's work included) averaged over the frames that write no
-image:
+its recording to its readback (the device's work included) over the frames that write no image. The
+demo before this hero, sky and ground, and after, five runs each in turn, the medians of the runs:
 
-| Frame | ms | of which the GI on the device |
-|---|---|---|
-| everything, the upscaler at Quality (1286x724) | 8.3 | 2.6 |
-| the upscaler at Performance (960x540) | 6.8 | 1.7 |
-| native, temporal antialiasing (1920x1080) | 13.0 | 4.8 |
-| no GI | 5.3 | — |
-| no ambient occlusion | 7.1 | 2.6 |
-| no shadows | 8.9 | 2.6 |
+| Run | p50 | p99 | worst | waiting for the device |
+|---|---|---|---|---|
+| before | 7.9 ms | 16.4 ms | 31 ms | 6.2 ms |
+| after | 8.0 ms | 14.3 ms | 30 ms | 6.5 ms |
 
-Measured while the machine was building other trees, so a run moves by about a millisecond (7.5 to
-8.8 ms for the first row) and smaller differences are not resolved: the clouds and the photographed
-ground cost less than that, and "no shadows" is no slower than the first row; the budget, 16.7 ms, is held by `smoke.third_person_render` on every run. The
+Of the 16.7 ms budget the median frame leaves 8.7 ms and the 99th percentile 2.4 ms. The worst is over
+it in both, with the machine building other trees (load 11 to 24 on 24 threads). With one feature
+changed, the medians of three runs:
+
+| Frame | p50 | waiting for the device | of which the GI |
+|---|---|---|---|
+| everything, the upscaler at Quality (1286x724) | 7.8 ms | 6.6 ms | 2.5 ms |
+| the upscaler at Performance (960x540) | 5.9 ms | 5.0 ms | 1.6 ms |
+| native, temporal antialiasing (1920x1080) | 12.6 ms | 10.7 ms | 4.7 ms |
+| no GI | 6.2 ms | 4.6 ms | — |
+| no ambient occlusion | 6.0 ms | 5.3 ms | 2.5 ms |
+| no shadows | 7.1 ms | 6.2 ms | 2.5 ms |
+
+Differences under about a millisecond are not resolved. Every run, with its load, is in the change's
+`evidence/cost.txt`. `smoke.third_person_render` holds the frame to the budget on every run. The
 GI's host update — card shading and the probe gather's selection — is most of the game's own
 millisecond: with `--no-gi` the host's frame is 0.1 ms.
 

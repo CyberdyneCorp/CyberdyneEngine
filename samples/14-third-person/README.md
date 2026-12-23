@@ -105,19 +105,16 @@ which the host prints and never acts on.
 | **the camera** | a third-person rig on the camera server — target, orbit, shoulder offset, **collision**, lens (`host/tps_host.cpp`) — whose batched collision and occlusion queries `cy::game_backend::CameraCollisionResolver` answers against the physics world every frame: a sphere swept from the hero's head toward where the rig wants the camera, the hero's own capsule passed through |
 | **the sound** | the audio server with a listener at the camera, six clips synthesised at start-up (`host/sounds.h`), and a stream player on the hero rig's job system streaming the cooked ambience as the track `ambience.hillside` (`--ambience <file>` names another; a build with `CY_AUDIO` off cooks none and the game plays its loop) |
 | **the trees** | fir trees, broadleaves, bushes and ferns derived from CC0 models ([`content/vegetation`](../../content/vegetation/README.md)), cooked by `cy_plant_cook` into `hillside.cyplants` and drawn through [`cy::rendering-foliage-surface`](../../src/rendering/foliage_surface/README.md): leaves cut out and lit through, three levels with a dithered cross-fade, and a breeze. The level's scatter says where they stand. `--no-plants` draws the kit's stylised ones instead |
-| **the frame** | `host/render.h`: the cooked hillside shaded from photographed layers, its foliage and kit, the courtyard's masonry with its relief, the engine's volumetric clouds, the hero skinned on the device, the sun's 2048-texel shadow map round the hero, ambient occlusion, the device GI over the courtyard's boxes, **grass** expanded on the device where the level is painted with it (`host/grass.h`, [the guide](../../docs/guides/third-person-demo.md#grass)), and the **temporal upscaler** at Quality — the scene at 1286x724 reconstructed to 1920x1080 |
+| **the frame** | `host/render.h`: the cooked hillside shaded from photographed layers, its foliage and kit, the courtyard's masonry with its relief, the engine's volumetric clouds, the hero skinned on the device, the sun's 4096-texel shadow map round the hero, ambient occlusion, the device GI over the courtyard's boxes, **grass** expanded on the device where the level is painted with it (`host/grass.h`, [the guide](../../docs/guides/third-person-demo.md#grass)), and the **temporal upscaler** at Quality — the scene at 1286x724 reconstructed to 1920x1080 |
 
 ## The frame budget, measured
 
 On the RTX 5060 at 1920x1080, Development, no validation layer (`smoke.third_person_render`'s timed
-run): **a frame 11.7 ms on average**, on a machine shared with other work — recorded, submitted and
-waited for — against a budget of **16.7 ms** (sixty frames a second); the wait for the device about
-9.5 ms, of which the GI 3.1 ms. The game's own frame — the hero, the camera, and the GI's host
-update, which is most of it — is about 1 ms. Side by side with the kit's trees the plants add about
-1 ms to the device's time and 1 ms to the processor's
-([the measurements](../../openspec/changes/add-forward-foliage/evidence/cost.txt)). Natively at
-1920x1080 with temporal antialiasing instead of the upscaler the frame is about 20 ms, over the
-budget. The guide has the frame with each feature off, measured before the plants.
+run): **a frame 8.0 ms at the median and 14.3 ms at the 99th percentile** — recorded, submitted and
+waited for — against a budget of **16.7 ms** (sixty frames a second); the device's part about 6.5 ms,
+of which the GI 2.6 ms. Single frames reached 24 to 31 ms on a machine building other trees. The game's own frame — the hero, the camera, and the GI's host update,
+which is most of it — is about 1 ms. Natively at 1920x1080 with temporal antialiasing instead of the
+upscaler the frame is 12.6 ms. The guide has the frame with each feature off.
 
 ## What the tests check
 
@@ -174,7 +171,6 @@ layer, at 1920x1080 without — and holds the drawn run's gameplay to the headle
 * The run is the library's jog with a little of its walk; the sprint it also has is not used. The hero
   does not lean into a turn.
 * The clouds cast no shadow, and the GI's sky is one constant radiance rather than the sky drawn.
-  Clouds that cross the top of the frame smear a little where the volume is coarse.
 * The scripted run has no mouse: its camera turns with the arrow keys. `--play` is the mouse, the
   pad, the window and the pause menu; `--render` still draws offscreen and writes images.
 * No sound device when played: the mix goes to the null backend, as the scripted run's does unless
