@@ -241,6 +241,27 @@ CY_TEST_CASE("density falls with distance, and the blades left are wider") {
     CY_CHECK_EQ(before, 0.0F);
 }
 
+CY_TEST_CASE("a camera down in the grass sees over the blades beside it") {
+    // REGRESSION. An eye 40 cm up in grass as tall saw a few blades a metre wide across the view.
+    for (u32 centimetre = 0; centimetre <= 75; ++centimetre) {
+        const f32 distance = static_cast<f32>(centimetre) * 0.01F;
+        CY_REQUIRE(grass_height_by_eye(0.45F, 0.40F, distance) < 0.30F);
+        CY_REQUIRE(grass_height_by_eye(0.45F, -0.2F, distance) < 0.05F);
+    }
+    // It is only ever shorter, never gone, and grows back without a step.
+    f32 before = grass_height_by_eye(0.45F, 0.40F, 0.0F);
+    for (u32 centimetre = 1; centimetre <= 400; ++centimetre) {
+        const f32 height = grass_height_by_eye(0.45F, 0.40F, static_cast<f32>(centimetre) * 0.01F);
+        CY_REQUIRE(height > 0.0F);
+        CY_REQUIRE(height >= before);
+        CY_REQUIRE(height - before < 0.01F);
+        before = height;
+    }
+    CY_CHECK_EQ(before, 0.45F);
+    // An eye that already sees over the grass changes nothing.
+    CY_CHECK_EQ(grass_height_by_eye(0.45F, 1.6F, 0.1F), 0.45F);
+}
+
 CY_TEST_CASE("the plan is nearest first and never passes the ceiling") {
     GrassField field(test::allocator());
     CY_REQUIRE(meadow(field).has_value());

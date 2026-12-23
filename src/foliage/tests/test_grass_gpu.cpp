@@ -555,7 +555,8 @@ CY_TEST_CASE("(a) the compute pass expands the blades the CPU statement does") {
     run.see_everything();
     run.slope = 0.2F;
     // Off the origin and off every patch's corner, so a rebase that lost precision would show.
-    const Vec3 eye{1203.37F, 41.2F, -877.61F};
+    // Low enough that the blades beside it are held under it.
+    const Vec3 eye{1203.37F, 39.5F, -877.61F};
     run.look_from(eye);
     CY_REQUIRE(run.plant(1190.0, 39.0, -890.0, 26, 120));
     CY_REQUIRE(run.interaction().recentre({1203.0, 39.0, -878.0}).has_value());

@@ -164,6 +164,11 @@ struct GrassPresence {
 [[nodiscard]] GrassPresence grass_presence(const GrassBudget& budget, f32 rank,
                                            f32 distance) noexcept;
 
+/// A blade's height once the eye is near it: within a stride its tip stays below the eye, which is
+/// `eye_above` metres over its root, and by three and a half metres it has its own. A camera
+/// brought down into a meadow would otherwise see a few blades a metre wide and nothing past them.
+[[nodiscard]] f32 grass_height_by_eye(f32 height, f32 eye_above, f32 distance) noexcept;
+
 /// One patch a view expands.
 struct GrassPlanEntry {
     /// Index into the field's patches.

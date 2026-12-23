@@ -37,3 +37,6 @@ src/rendering/sky/include/cy/rendering/sky/sky_light.h
   the reused distance eight times longer                              integration.render_sky_light           the irradiance within 0.1%, the table within 0.6%
 samples/14-third-person/host/illumination.cpp
   the ramp held as the upright box round it, as before                integration.third_person_light         the distance at knee height over the ramp
+src/foliage/src/grass.cpp
+  a blade beside the eye keeps its whole height, as before            integration.foliage_grass              the tip above the eye
+                                                                      render.foliage_grass_gpu (a)           the device's blades against the host's

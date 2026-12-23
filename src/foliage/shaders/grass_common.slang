@@ -133,3 +133,16 @@ public float2 grassPresence(float4 falloff, float rank, float distance)
     return float2(saturate((share + fade - rank) / fade),
                   min(1.0 / sqrt(share), kGrassMaxWidening));
 }
+
+static const float kGrassEyeShare = 0.6;
+static const float kGrassLeastHeight = 0.02;
+static const float kGrassEyeNear = 0.75;
+static const float kGrassEyeFar = 3.5;
+
+/// `cy::foliage::grass_height_by_eye`.
+public float grassHeightByEye(float height, float eyeAbove, float distance)
+{
+    let lowered = min(height, max(eyeAbove * kGrassEyeShare, kGrassLeastHeight));
+    let clear = saturate((distance - kGrassEyeNear) / (kGrassEyeFar - kGrassEyeNear));
+    return lowered + (height - lowered) * clear;
+}

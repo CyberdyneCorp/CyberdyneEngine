@@ -196,8 +196,9 @@ void cyGrassExpand(uint3 group : SV_GroupID, uint lane : SV_GroupIndex)
     let distance = length(root.xz);
     let presence = grassPresence(grassFrame[0].falloff,
                                  (float(index) + 0.5) / float(patch.ranked), distance);
-    let height = (patch.shape.z + (bladeDraw(patch.key, index, 2u) * 2.0 - 1.0) * patch.shape.w) *
-                 presence.x;
+    let grown = (patch.shape.z + (bladeDraw(patch.key, index, 2u) * 2.0 - 1.0) * patch.shape.w) *
+                presence.x;
+    let height = grassHeightByEye(grown, -root.y, distance);
     if (presence.x <= 0.0 || !bladeInView(root, height))
     {
         grassBlades[chunk.place + lane] = (GrassBladeData)0;

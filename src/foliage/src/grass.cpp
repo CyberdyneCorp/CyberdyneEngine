@@ -51,6 +51,12 @@ namespace {
 constexpr f32 kGrassEdgeShare = 0.2F;
 constexpr f32 kGrassFadeShare = 0.25F;
 constexpr f32 kGrassMaxWidening = 3.0F;
+/// `grass_height_by_eye`: the share of the eye's height a near tip reaches, the least a blade is,
+/// and the distances the limit holds to and is gone by.
+constexpr f32 kGrassEyeShare = 0.6F;
+constexpr f32 kGrassLeastHeightMetres = 0.02F;
+constexpr f32 kGrassEyeNearMetres = 0.75F;
+constexpr f32 kGrassEyeFarMetres = 3.5F;
 
 /// The patch's origin is quantised against its CLUSTER, exactly as an instance is, so a patch and
 /// the trees around it are addressed in one coordinate system.
@@ -115,6 +121,14 @@ GrassPresence grass_presence(const GrassBudget& budget, f32 rank, f32 distance) 
     presence.width_scale =
         share > 0.0F ? math::min(1.0F / std::sqrt(share), kGrassMaxWidening) : kGrassMaxWidening;
     return presence;
+}
+
+f32 grass_height_by_eye(f32 height, f32 eye_above, f32 distance) noexcept {
+    const f32 lowered =
+        math::min(height, math::max(eye_above * kGrassEyeShare, kGrassLeastHeightMetres));
+    const f32 clear = math::clamp(
+        (distance - kGrassEyeNearMetres) / (kGrassEyeFarMetres - kGrassEyeNearMetres), 0.0F, 1.0F);
+    return lowered + ((height - lowered) * clear);
 }
 
 namespace {
@@ -380,12 +394,14 @@ Expected<GrassReport, Error> GrassField::expand(const GrassBudget& budget, const
         for (u32 index = 0; index < entry.blades; ++index) {
             GrassBlade blade = derive_blade(source.patch, origin, draws, index);
             const f32 rank = (static_cast<f32>(index) + 0.5F) / static_cast<f32>(entry.ranked);
-            const GrassPresence presence = grass_presence(
-                budget, rank, static_cast<f32>(planar_distance(view.eye, blade.position)));
+            const auto distance = static_cast<f32>(planar_distance(view.eye, blade.position));
+            const GrassPresence presence = grass_presence(budget, rank, distance);
             if (presence.height_scale <= 0.0F) {
                 continue;
             }
-            blade.height_metres *= presence.height_scale;
+            blade.height_metres =
+                grass_height_by_eye(blade.height_metres * presence.height_scale,
+                                    static_cast<f32>(view.eye.y - blade.position.y), distance);
             blade.width_scale = presence.width_scale;
             apply_interaction(interaction, blade);
             if (Status pushed = out.push_back(blade); !pushed) {
