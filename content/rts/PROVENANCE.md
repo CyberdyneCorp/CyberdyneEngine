@@ -16,7 +16,7 @@ a third-party asset, nothing was downloaded, and nothing is derived from anythin
 ## What the cooked map is made of
 
 Everything the cooked package holds is a pure function of `frontier.cymap`, the code that cooks it
-and three images already in this tree:
+and seven images already in this tree:
 
 - **The terrain, its painting and the forest** are computed by the engine (`cy::terrain`,
   `cy::foliage`) from the source's seed and statements.
@@ -25,6 +25,9 @@ and three images already in this tree:
 - **The textures** are `content/beauty/textures/stone_albedo.png`, `gravel_albedo.png` and
   `copper_albedo.png`, the project's own generated images
   ([their record](../beauty/textures/PROVENANCE.md)), and the terrain's albedo, which the cook bakes.
+- **The terrain's layer textures** are computed by the cook: rock and gravel from the stone and gravel
+  images and their `_normal.png` and `_data.png` companions, and the other five from the noise and
+  furrows their `layer` statements declare.
 
 ## How to check it
 

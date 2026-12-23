@@ -21,6 +21,8 @@ if(TARGET cy::import AND TARGET cy::foliage AND TARGET cy::terrain)
             map/map_format.cpp
             map/map_source.cpp
             map/map_meshes.cpp
+            map/map_ground.cpp
+            map/map_layers.cpp
             map/map_cook.cpp
             map/map_load.cpp
             map/map_minimap.cpp
@@ -33,6 +35,7 @@ if(TARGET cy::import AND TARGET cy::foliage AND TARGET cy::terrain)
             cy::environment
             cy::foliage
             cy::import
+            cy::rendering-layered-surface
             cy::world)
     target_include_directories(cy_sample_rts_map PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/map")
 
@@ -53,6 +56,10 @@ if(TARGET cy::import AND TARGET cy::foliage AND TARGET cy::terrain)
                 "${CMAKE_SOURCE_DIR}/content/beauty/textures/stone_albedo.png"
                 "${CMAKE_SOURCE_DIR}/content/beauty/textures/gravel_albedo.png"
                 "${CMAKE_SOURCE_DIR}/content/beauty/textures/copper_albedo.png"
+                "${CMAKE_SOURCE_DIR}/content/beauty/textures/stone_normal.png"
+                "${CMAKE_SOURCE_DIR}/content/beauty/textures/stone_data.png"
+                "${CMAKE_SOURCE_DIR}/content/beauty/textures/gravel_normal.png"
+                "${CMAKE_SOURCE_DIR}/content/beauty/textures/gravel_data.png"
         COMMENT "Cooking the RTS test map (content/rts/frontier.cymap)"
         VERBATIM)
     add_custom_target(cy_rts_map_package ALL DEPENDS "${CY_RTS_MAP_PACKAGE}")
@@ -70,7 +77,8 @@ if(TARGET cy::import AND TARGET cy::foliage AND TARGET cy::terrain)
             SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_rts_map.cpp"
                     "${CMAKE_SOURCE_DIR}/tests/render/golden.cpp"
             DEPENDENCIES cy_sample_rts_map cy::core-base cy::core-memory cy::gameplay-fog
-                         cy::rendering-minimap cy::rendering-fog-of-war cy::game-backend-lockstep
+                         cy::rendering-layered-surface cy::rendering-minimap
+                         cy::rendering-fog-of-war cy::game-backend-lockstep
             DEFINITIONS
                 CY_RTS_MAP_SOURCE="${CY_RTS_MAP_SOURCE}"
                 CY_RTS_MAP_CONTENT_ROOT="${CMAKE_SOURCE_DIR}"

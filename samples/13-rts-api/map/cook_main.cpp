@@ -53,6 +53,7 @@ int main(int argc, char** argv) {
         "albedo=%u meshes=%u placements=%u foliage=%u clusters=%u foliage_bytes=%llu "
         "candidates=%u rejected_weight=%u rejected_spacing=%u rejected_exclusion=%u on_roads=%u "
         "worker_vertices=%u package_bytes=%llu digest=%016llx terrain_ms=%.1f bake_ms=%.1f "
+        "layers_ms=%.1f "
         "foliage_ms=%.1f total_ms=%.1f\n",
         report.modifiers, report.terrain_edge, report.ground_triangles, report.painted_texels,
         report.albedo_edge, report.meshes, report.placements, report.foliage,
@@ -61,6 +62,15 @@ int main(int argc, char** argv) {
         report.foliage_rejected_exclusion, report.foliage_on_roads, report.worker_vertices,
         static_cast<unsigned long long>(report.package_bytes),
         static_cast<unsigned long long>(sample::rts::map::content_digest(content)),
-        report.terrain_ms, report.bake_ms, report.foliage_ms, report.total_ms);
+        report.terrain_ms, report.bake_ms, report.layers_ms, report.foliage_ms, report.total_ms);
+    // FOUR LAYERS A TEXEL IS A BOUND, and content past it is named rather than dropped quietly.
+    if (const sample::rts::map::DroppedLayers& dropped = report.dropped; dropped.texels > 0) {
+        std::printf(
+            "rts map cook: %u layer map texels blend more than four layers; the heaviest loss is "
+            "layer '%s', weight %.3f, at (%.1f, %.1f)\n",
+            dropped.texels, content.layers.layers[dropped.layer].name.c_str(),
+            static_cast<double>(dropped.weight), static_cast<double>(dropped.x),
+            static_cast<double>(dropped.z));
+    }
     return 0;
 }

@@ -208,6 +208,25 @@ void on_layer(Words& words, MapSource& out) {
     return layer < out.layers.size();
 }
 
+void on_surface(Words& words, MapSource& out) {
+    words.expect(4);
+    const u64 index = words.integer(1);
+    if (words.error() != nullptr) {
+        return;
+    }
+    if (!layer_known(out, index)) {
+        words.fail("a surface's layer is not declared");
+        return;
+    }
+    SourceLayer& layer = out.layers[index];
+    if (layer.detail == "noise" || layer.detail == "rows") {
+        words.fail("a surface is given to a layer that has no image");
+        return;
+    }
+    layer.normal_path = words[2];
+    layer.data_path = words[3];
+}
+
 void on_slope_layer(Words& words, MapSource& out) {
     words.expect(4);
     const u64 layer = words.integer(1);
@@ -524,6 +543,7 @@ constexpr Statement kStatements[] = {
     {"company", &on_company},
     {"texture", &on_texture},
     {"layer", &on_layer},
+    {"surface", &on_surface},
     {"slope-layer", &on_slope_layer},
     {"shore-layer", &on_shore_layer},
     {"noise", &on_noise},

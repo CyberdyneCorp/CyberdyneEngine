@@ -1,0 +1,153 @@
+// SPDX-License-Identifier: MIT
+#pragma once
+// A ground of many layers, at most four at a pixel: the table a shader reads it from, and the
+// processor's own evaluation of it.
+//
+// `terrain` — "Terrain material layers" and "Material frequency separation". The shader half is
+// `cy/layered_surface.slang`, function for function and in this file's order; its header states the
+// table's words, what a pixel costs and why. `render.layered_surface` runs both over the same
+// bytes.
+//
+// It is named for what it shades and not for terrain because `terrain` forbids a terrain-specific
+// renderer: this is a surface function any mesh with a region-local position can use, and it links
+// nothing of `cy::terrain`.
+//
+// WHY THE PROCESSOR EVALUATES IT AT ALL. It is the reference the device is held to, and it is how a
+// cook, a test or a tool asks what a point of ground looks like without a device.
+
+#include <cy/core/base/expected.h>
+#include <cy/core/base/types.h>
+#include <cy/core/math/vec.h>
+#include <cy/core/memory/array.h>
+
+namespace cy::rendering::layered {
+
+inline constexpr u32 kLayerTableMagic = 0x534C'5943U;  // "CYLS"
+inline constexpr u32 kLayerTableVersion = 1;
+inline constexpr u32 kLayerTableHeaderWords = 16;
+inline constexpr u32 kLayerRecordWords = 8;
+/// The most layers one region may declare, and the most one pixel samples.
+inline constexpr u32 kMaxRegionLayers = 16;
+inline constexpr u32 kLayersPerPixel = 4;
+
+/// What a quality tier switches off.
+inline constexpr u32 kLayerNormalMaps = 1U << 0U;
+inline constexpr u32 kLayerTilingBreak = 1U << 1U;
+inline constexpr u32 kLayerSideProjection = 1U << 2U;
+inline constexpr u32 kLayerAllFeatures =
+    kLayerNormalMaps | kLayerTilingBreak | kLayerSideProjection;
+
+/// A layer whose texture has a direction, such as furrows: the tiling break leaves it alone.
+inline constexpr u32 kLayerKeepsPattern = 1U << 0U;
+
+/// One layer of a region.
+struct SurfaceLayer {
+    /// Slots of the texture table: colour with height in alpha, and normal, roughness, occlusion.
+    u32 colour_height_slot = 0;
+    u32 normal_roughness_slot = 0;
+    /// Metres one repeat of the textures covers.
+    f32 metres = 2.0F;
+    f32 normal_strength = 1.0F;
+    Vec3 tint{1.0F, 1.0F, 1.0F};
+    u32 flags = 0;
+};
+
+/// A region: its layer map and how its layers combine.
+struct SurfaceRegion {
+    /// Slots of the two layer-map textures, `Rgba8Unorm` and unfiltered: indices, and weights.
+    u32 index_slot = 0;
+    u32 weight_slot = 0;
+    /// Texels along an edge of both maps, and metres along an edge of the square they cover.
+    u32 map_edge = 0;
+    f32 metres = 0.0F;
+    /// How strongly height decides where two layers meet. Zero is a linear blend.
+    f32 height_sharpness = 6.0F;
+    u32 features = kLayerAllFeatures;
+    /// The size of the patches the tiling break shifts, and the two broad variations. The periods
+    /// share no common multiple with one another, for `FrequencyStack`'s reason.
+    f32 tiling_break_metres = 23.0F;
+    f32 macro_metres = 61.0F;
+    f32 macro_amplitude = 0.10F;
+    f32 meso_metres = 17.0F;
+    f32 meso_amplitude = 0.06F;
+};
+
+/// Write the table `cy/layered_surface.slang` reads. Refuses a region with no layers, more than
+/// `kMaxRegionLayers`, a layer map under two texels, or a size or period that is not positive and
+/// finite.
+[[nodiscard]] Status pack_layer_table(const SurfaceRegion& region, Span<const SurfaceLayer> layers,
+                                      Array<u32>& out) noexcept;
+
+/// True when `words` is a table this version packed, whole.
+[[nodiscard]] bool layer_table_valid(Span<const u32> words) noexcept;
+
+/// Where the processor's evaluation reads textures: `ICyLayerSource`'s two reads.
+class LayerTextures {
+public:
+    LayerTextures() = default;
+    LayerTextures(const LayerTextures&) = delete;
+    LayerTextures& operator=(const LayerTextures&) = delete;
+    virtual ~LayerTextures() = default;
+
+    [[nodiscard]] virtual Vec4 map_texel(u32 slot, u32 x, u32 y) const noexcept = 0;
+    [[nodiscard]] virtual Vec4 sample_grad(u32 slot, Vec2 uv, Vec2 ddx,
+                                           Vec2 ddy) const noexcept = 0;
+};
+
+/// One RGBA8 texture with its mip chain, level 0 first and tightly packed. Non-owning.
+struct TexelImage {
+    Span<const u8> pixels;
+    u32 width = 0;
+    u32 height = 0;
+    u32 mips = 0;
+    bool srgb = false;
+};
+
+/// `LayerTextures` over images in memory: wrapping, trilinear, isotropic. Slot is the index.
+class ImageLayerTextures final : public LayerTextures {
+public:
+    explicit ImageLayerTextures(Span<const TexelImage> images) noexcept : images_(images) {}
+
+    [[nodiscard]] Vec4 map_texel(u32 slot, u32 x, u32 y) const noexcept override;
+    [[nodiscard]] Vec4 sample_grad(u32 slot, Vec2 uv, Vec2 ddx, Vec2 ddy) const noexcept override;
+
+private:
+    Span<const TexelImage> images_;
+};
+
+/// The point to shade: metres from the region's corner, y up, and its screen derivatives.
+struct SurfaceReceiver {
+    Vec3 position;
+    Vec3 normal{0.0F, 1.0F, 0.0F};
+    Vec3 position_ddx;
+    Vec3 position_ddy;
+};
+
+struct LayeredSurface {
+    Vec3 albedo;
+    f32 roughness = 1.0F;
+    f32 occlusion = 1.0F;
+    Vec3 normal;
+};
+
+/// The planes a point is projected onto: 0 reads (z, y), 1 reads (x, z), 2 reads (x, y).
+struct SurfaceProjection {
+    u32 axis[2] = {1, 1};
+    f32 weight[2] = {1.0F, 0.0F};
+};
+
+/// Each region layer's weight at a point, before the bound.
+void layer_weights(Span<const u32> table, const LayerTextures& textures, Vec2 position,
+                   f32 (&weights)[kMaxRegionLayers]) noexcept;
+
+/// Keep the four strongest, summing to one, with no step where the fourth and fifth change places.
+void bound_weights(f32 (&weights)[kMaxRegionLayers]) noexcept;
+
+[[nodiscard]] SurfaceProjection project_surface(Vec3 normal, bool sides) noexcept;
+
+/// The surface at a point. `table` must be valid (`layer_table_valid`).
+[[nodiscard]] LayeredSurface evaluate_layered_surface(Span<const u32> table,
+                                                      const LayerTextures& textures,
+                                                      const SurfaceReceiver& receiver) noexcept;
+
+}  // namespace cy::rendering::layered

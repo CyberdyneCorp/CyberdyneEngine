@@ -1,0 +1,132 @@
+# Design
+
+## The choice: evaluate the layers in the pixel stage, and sample only the pixel's own
+
+Three ways to texture a layered terrain were considered.
+
+| approach | for | against |
+|---|---|---|
+| **Layers evaluated per pixel** (chosen) | detail to the texture's own resolution; no cache, no page faults; works on every backend with the bindings the frame has | cost is paid each frame, and grows with the layers a pixel blends |
+| Runtime virtual texture pages | evaluated once a page, then one fetch; what `terrain` ultimately asks for | needs `virtual-texturing`, deferred to M14 |
+| A larger bake | no shader work | 1 cm a texel over 128 m is 164 million texels, 625 MiB before mips; still no relief on a cliff |
+
+The virtual-texture path keeps everything here. The function a page producer evaluates is this one,
+with the page's texel as the receiver.
+
+## Where it goes in the frame
+
+The hook already exists and no change to `src/rendering/assembly` is needed:
+
+- `FramePipelines::create_vertex_variant(kind, vertex, layout, fragment)` takes a fragment that
+  replaces the standard one, and `DrawPipelineFn` selects it for the terrain's draws, with set 3
+  free for the layer table. The editor's scene materials are drawn this way.
+- `cyShadeForward(Surface, CyForwardVertex)` in `cy/frame.slang` lights a surface the caller
+  resolved, so shadows, global illumination, ambient occlusion and decals apply unchanged. The
+  layered fragment evaluates the surface, sets `input.normal` and calls it.
+
+What is missing is a gradient sample of the bindless table on both paths (`cy/material.slang` for
+Vulkan, `cyFrameGlobals` for Metal). It changes committed generated headers, so it belongs with the
+wiring.
+
+**A slot is dynamically uniform.** Slang's Metal target refuses `NonUniformResourceIndex`, so a
+texture may not be chosen by the texel's layer. The sampling loop runs over the region's layers and
+skips those the pixel has not: the slot depends on the loop counter alone.
+
+## Decisions
+
+**Four layers, continuously.** A bilinear read of the layer map can name sixteen layers. The four
+strongest are kept and the fifth's weight is taken off each, so a layer leaves the set at weight
+zero and no line is drawn where the set changes.
+
+**Weights are filtered per layer, not per channel.** Neighbouring texels hold different layers in the
+same channel, so hardware filtering of an index map is meaningless. The map is read with four point
+fetches and blended by layer.
+
+**Height decides by an exponential.** A layer's claim is `weight * 2^(sharpness * height)`. It is
+continuous at weight zero, has no threshold to alias, is the linear blend at sharpness zero, and
+tends to it in the distance as mips average the heights away.
+
+**Two planes, not three.** Projection takes the normal's two largest axes with weights that reach
+zero at 1/sqrt(3), where the second and third change places. Ground flatter than about 35 degrees
+costs one plane. Near a cube corner, where all three axes are equal, the choice of planes can still
+change visibly; terrain rarely has one.
+
+**The tiling break shifts patches.** A slow noise divides the ground into patches, each reads the
+texture at its own hashed offset, and they cross-fade. About three fifths of the ground is inside one patch and costs one tap; the rest costs two. A layer whose
+pattern has a direction (furrows) opts out.
+
+**Detail that repeats is texture; detail that does not is noise.** Macro and meso variation are two
+value-noise octaves on the albedo at 61 m and 17 m. The region's own layer map is the material
+distribution above that.
+
+## Cost
+
+Not measured: nothing draws with it yet. **Expected, from counting samples:** eight point fetches
+and two filtered samples a layer a plane. A flat pixel of one layer takes 2 filtered samples, a
+typical blend of two layers 4 to 8, and the worst case — four layers, two planes, mid cross-fade —
+32. The estimate for the RTS overview at 1080p on the RTX 5060 is **0.5 to 0.9 ms** over the baked
+path.
+
+**How it will be measured:** GPU timestamps round the opaque pass, the baked and the layered path
+alternating in one run from the same camera, 1920 x 1080, on an idle machine; the overview and a
+close camera facing a slope; medians and 99th percentiles in `evidence/`. **Budget: 1.0 ms at the
+high tier.** Over it, the tiling break goes from two taps to a stochastic one before any layer does.
+
+## Memory
+
+RGBA8 with mips. A layer is two textures.
+
+| | a layer | seven layers |
+|---|---|---|
+| 256 x 256 | 0.67 MiB | 4.7 MiB |
+| 512 x 512 | 2.7 MiB | 18.7 MiB |
+| 1024 x 1024 | 10.7 MiB | 74.7 MiB |
+
+The map cooks two layers at 256 (the content images' size) and five at 512: 14.7 MiB. The layer map
+is 2 MiB at 512 x 512 (0.25 m a texel over 128 m). **Budget: 24 MiB for the region.**
+1024 textures need block compression (BC7 and BC5 take a quarter), which the cook does not do yet.
+
+## Tiers
+
+| tier | features | most filtered samples a pixel |
+|---|---|---|
+| high | normal maps, tiling break, side projection | 32 |
+| medium | normal maps, side projection | 16 |
+| low | none: planar layers and height blending | 8 |
+| fallback | the baked albedo, as today | 1 |
+
+The fallback is what a device without a bindless table gets, and what a package cooked before this
+change draws with; the renderer reports which path it took and why.
+
+## The data
+
+The cook's two outputs for the ground read one function, `GroundWeights`, so the layer map and the
+bake agree about every road and shore. The bake's arithmetic is unchanged and its bytes are the same
+(`evidence/baked-path.txt`).
+
+A layer with a content image keeps the bake's colour and takes its relief from the image's normal and
+data maps. A layer declared `noise` or `rows` has no image; the cook computes a periodic texture from
+the same declaration, and it stands in until there is art. Its repeat is four lengths of the declared
+detail: at two, the coarsest noise is four values and the ground shows a grid the tiling break cannot
+hide. At four a faint repeat is still visible in open grass seen from above.
+
+## Missing content
+
+`content/beauty/textures` holds stone, gravel and copper at 256 x 256, each with albedo, normal and
+data. The map needs, for **grass, dirt, sand, meadow and ploughed field**, each tileable, ideally
+1024 x 1024:
+
+- albedo, without baked light;
+- normal, tangent space, +Y up;
+- roughness and ambient occlusion;
+- height.
+
+Stone and gravel also need a height: their cavity channel stands in for one, and stone's is a wall of
+cut blocks, which reads as paving on a cliff.
+
+## Known gaps
+
+- The bake darkens the lake bed by 0.6 and the layers do not. The water shades its own bed.
+- Averaging normals into a mip does not raise the roughness, so distant relief can sparkle.
+- Texture filtering on a device is the device's: the comparison with the processor covers this
+  module's arithmetic and not the sampler.

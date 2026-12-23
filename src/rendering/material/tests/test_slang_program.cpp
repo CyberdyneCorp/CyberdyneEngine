@@ -550,6 +550,53 @@ CY_TEST_CASE("the emitter's output WITHOUT the prelude does not compile, and nam
     print_diagnostics(diagnostics);
 }
 
+CY_TEST_CASE("the layered surface compiles against the standard library") {
+    // Its answers are `render.layered_surface`'s, on a device. This is the same module refused by
+    // any build with a front end when it does not parse, on a machine with no GPU.
+    CY_REQUIRE(shader::slang::slang_available());
+    StandardLibrary library;
+    SlangHandle slang;
+    static constexpr const char* kProbe = R"(
+import cy.layered_surface;
+
+[[vk::binding(0, 3)]] StructuredBuffer<uint> cyLayerProbeTable;
+[[vk::binding(1, 3)]] RWStructuredBuffer<float> cyLayerProbeOut;
+
+struct ProbeSource : ICyLayerSource
+{
+    uint word(uint index) { return cyLayerProbeTable[index]; }
+    float4 mapTexel(uint slot, uint2 texel) { return float4(texel, slot, 1.0) / 255.0; }
+    float4 sampleGrad(uint slot, float2 uv, float2 ddx, float2 ddy)
+    {
+        return float4(uv, ddx.x + ddy.y, float(slot));
+    }
+};
+
+[shader("compute")]
+[numthreads(1, 1, 1)]
+void cyMaterialProbe(uint3 thread : SV_DispatchThreadID)
+{
+    ProbeSource source;
+    CyLayerReceiver receiver;
+    receiver.position = float3(thread);
+    receiver.normal = float3(0.0, 1.0, 0.0);
+    receiver.positionDdx = float3(0.01, 0.0, 0.0);
+    receiver.positionDdy = float3(0.0, 0.0, 0.01);
+    const CyLayeredSurface surface = cyLayeredSurface(source, receiver);
+    cyLayerProbeOut[thread.x] =
+        surface.albedo.x + surface.roughness + surface.occlusion + surface.normal.y;
+}
+)";
+    shader::DiagnosticLog diagnostics(current_allocator());
+    u32 words = 0;
+    const bool ok = compiles(library, slang, "layered_surface.probe", kProbe, diagnostics, words);
+    if (!ok) {
+        print_diagnostics(diagnostics);
+    }
+    CY_CHECK(ok);
+    CY_CHECK_GT(words, 0u);
+}
+
 CY_TEST_CASE(
     "the environment field sampler and its consumers compile against the standard library") {
     // THE ONLY PLACE IN THE TREE THAT COMPILES THE STAGED STANDARD LIBRARY THROUGH THE ENGINE'S OWN

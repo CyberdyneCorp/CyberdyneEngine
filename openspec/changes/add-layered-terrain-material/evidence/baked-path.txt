@@ -1,0 +1,15 @@
+# The baked path, before and after this change.
+#
+# Before: the cook built from main (d14894d5). After: this branch's. Same source tree content, except
+# that content/rts/frontier.cymap gains its two `surface` statements.
+
+package        before 7 207 068 bytes, 10 assets        after 12 792 385 bytes, 27 assets
+loaded bytes   before 25 376 625                        after 42 854 754
+
+Each asset is compressed on its own, so an unchanged asset's bytes appear unchanged in the package.
+The old package was cut into 4096-byte blocks and each looked for in the new one: 1749 of 1759 are
+there whole. The other ten are the package's header, its directory, and eight blocks that straddle
+two assets, each of which is found as two pieces. No byte of an old asset's payload is missing: the
+baked albedo, the terrain, the meshes, the foliage and the content textures are as they were.
+
+smoke.rts_api_map, which draws the map on the device against its golden image, passes unchanged.

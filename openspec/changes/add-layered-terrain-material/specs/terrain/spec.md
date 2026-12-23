@@ -1,0 +1,54 @@
+## ADDED Requirements
+
+### Requirement: Terrain layers are evaluated with a bounded cost where virtual texturing is unavailable
+Where terrain is shaded from conventional tiled textures, the surface at a pixel SHALL be composed
+from at most four layers however many its region declares, and only those layers' textures SHALL be
+sampled. The composition SHALL be continuous where the set of layers changes. It SHALL return a
+surface for the frame to light and SHALL NOT itself read a light.
+
+#### Scenario: A region with many layers
+- **WHEN** a region declares twelve layers and another declares four
+- **THEN** a pixel of either SHALL sample no more layer textures than a pixel of the other
+
+#### Scenario: The set of layers changes
+- **WHEN** a layer's weight rises past another's across a surface and replaces it in the set
+- **THEN** neither layer's contribution SHALL step at the point where it does
+
+#### Scenario: The device and the reference agree
+- **WHEN** the same layer table, textures and points are evaluated by the shader and by the
+  processor's reference
+- **THEN** their colours, roughness, occlusion and normals SHALL agree to within 0.0001
+
+### Requirement: Terrain layers carry relief
+A terrain layer SHALL be able to carry a normal, roughness, occlusion and height beside its colour.
+Where layers meet, height SHALL decide which shows, in proportion to a declared sharpness, and a
+layer of no weight SHALL NOT show. Steep ground SHALL be textured from its side, and the repeat of a
+layer's texture SHALL be broken up unless the layer declares a pattern that must be kept.
+
+#### Scenario: Gravel meets grass
+- **WHEN** two layers have equal weight and one stands higher at a point
+- **THEN** the higher SHALL cover the lower there
+
+#### Scenario: A cliff
+- **WHEN** a near-vertical face is shaded
+- **THEN** its texture SHALL vary up the face rather than being stretched along it
+
+#### Scenario: A field of furrows
+- **WHEN** a layer declares that its pattern is kept
+- **THEN** its texture SHALL repeat unshifted, and other layers' SHALL NOT
+
+### Requirement: Cooked terrain carries its layers beside its baked colour
+A cook that bakes a terrain's layers into one image SHALL also be able to emit the layers themselves
+— a map of each texel's four strongest layers and their weights, and each layer's textures — from the
+same evaluation of the painting, so that both describe the same ground. Where more than four layers
+blend at a texel, the cook SHALL report how many texels are affected and the heaviest loss with its
+layer and location.
+
+#### Scenario: The two agree
+- **WHEN** a map is cooked
+- **THEN** the mean colour of the ground each layer leads on SHALL be the same from the layers as from
+  the bake, to within 0.03 in linear light
+
+#### Scenario: Five layers at a point
+- **WHEN** an author paints five layers at one texel
+- **THEN** the cook SHALL name the layer it dropped, its weight and where it was

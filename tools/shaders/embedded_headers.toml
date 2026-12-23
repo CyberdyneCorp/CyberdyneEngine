@@ -344,6 +344,21 @@ run = [
 ]
 
 [[group]]
+name = "layered_surface_test_layer_probe"
+headers = ["src/rendering/layered_surface/tests/shaders/layer_probe_spirv.h"]
+cwd = "src/rendering/layered_surface/tests/shaders"
+source = "layer_probe.slang"
+include = ["../../../shaders"]
+compile = [["spirv", "compute", "evaluateLayers", "layer_probe.spv"]]
+spirv_args = ["-fvk-use-entrypoint-name"]
+run = [
+    ["{python}", "tests/render/shaders/embed_spirv.py",
+     "--source", "../../../src/rendering/layered_surface/tests/shaders/layer_probe.slang",
+     "src/rendering/layered_surface/tests/shaders/layer_probe_spirv.h",
+     "kLayerProbeSpirv={scratch}/layer_probe.spv"],
+]
+
+[[group]]
 name = "render_test_field_probe"
 headers = ["tests/render/shaders/field_probe_spirv.h"]
 cwd = "tests/render/shaders"

@@ -9,6 +9,8 @@
 //               `terrain::evaluate_region`, the call the editor's terrain tools preview with
 //   bake        the texels' painted layers, the slope's rock and the shore's sand into one sRGB
 //               image, its detail from content/beauty's stone and gravel and from value noise
+//   layers      the same painting as a layer map and two textures a layer (map_layers.h), for a
+//               renderer that shades the ground from its layers rather than from the bake
 //   foliage     `foliage::generate_region` over the map's clusters, on a `TerrainQuery` over the
 //               cooked tiles, with the source's species, rules and exclusions
 //   kit         every building, resource and plant mesh, and the skinned worker (map_meshes.h)
@@ -23,6 +25,7 @@
 #include <vector>
 
 #include "map_format.h"
+#include "map_layers.h"
 
 namespace sample::rts::map {
 
@@ -33,6 +36,7 @@ struct CookReport {
     u32 ground_triangles = 0;
     u32 painted_texels = 0;
     u32 albedo_edge = 0;
+    DroppedLayers dropped;
     u32 meshes = 0;
     u32 placements = 0;
     u32 foliage = 0;
@@ -49,6 +53,7 @@ struct CookReport {
     u64 package_bytes = 0;
     f64 terrain_ms = 0.0;
     f64 bake_ms = 0.0;
+    f64 layers_ms = 0.0;
     f64 foliage_ms = 0.0;
     f64 total_ms = 0.0;
 };
@@ -63,6 +68,10 @@ struct CookRequest {
     std::string package;
     /// The baked albedo's edge, in texels. A power of two.
     u32 albedo_edge = 2048;
+    /// The layer map's edge, in texels. A power of two.
+    u32 layer_map_edge = 512;
+    /// The edge of a layer texture the cook computes, in texels. A power of two.
+    u32 layer_texture_edge = 512;
 };
 
 /// Cook `request.source`. `out` is the content the package holds, as the loader will read it back.
