@@ -80,6 +80,7 @@ pub mod source_language;
 pub mod source_workspace;
 pub mod terrain;
 pub mod terrain_engine;
+pub mod terrain_evaluation;
 pub mod terrain_generators;
 pub mod terrain_heightmap;
 pub mod terrain_surface;

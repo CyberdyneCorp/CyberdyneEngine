@@ -211,6 +211,10 @@ private:
     [[nodiscard]] Expected<u32, Error> cooked_material_slot(const std::string& reference) noexcept;
     [[nodiscard]] Expected<rhi::BindlessIndex, Error> texture_slot(AssetId identity) noexcept;
     [[nodiscard]] Status upload_geometry() noexcept;
+    /// Copy the tiles made since the generation on screen over a terrain mesh of the same size.
+    [[nodiscard]] Status patch_terrain(Mesh& mesh, const terrain::RegionSnapshot& snapshot,
+                                       f32 metres, u64 generation) noexcept;
+    void map_terrain_layers(const terrain::RegionSnapshot& snapshot, f32 metres) noexcept;
     [[nodiscard]] Status create_materials() noexcept;
     [[nodiscard]] Status create_material_variant_layout() noexcept;
     [[nodiscard]] Status prepare_graph_variant(u32 slot, std::string_view source) noexcept;

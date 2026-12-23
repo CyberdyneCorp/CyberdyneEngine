@@ -83,10 +83,6 @@ private:
     usize offset_ = 0;
 };
 
-Status put_u8(Array<u8>& out, u8 value) noexcept {
-    return out.push_back(value);
-}
-
 Status put_u32(Array<u8>& out, u32 value) noexcept {
     for (usize byte = 0; byte < 4; ++byte) {
         if (Status pushed = out.push_back(static_cast<u8>((value >> (byte * 8)) & 0xFFU));
@@ -178,6 +174,8 @@ struct Decoded {
 /// What the request says before its modifiers.
 struct Header {
     u32 format = 0;
+    /// The generation the caller holds, from format 4 on. Zero for none.
+    u64 held = 0;
     u64 low = 0;
     u64 high = 0;
     terrain::RegionDescription region;
@@ -187,7 +185,10 @@ struct Header {
 
 [[nodiscard]] Status read_header(Reader& reader, Header& out) noexcept {
     if (!reader.u32_(out.format) || out.format == 0 || out.format > kTerrainRequestFormat) {
-        return refuse("terrain.evaluate: the request format is not 1, 2 or 3");
+        return refuse("terrain.evaluate: the request format is not 1, 2, 3 or 4");
+    }
+    if (out.format >= 4 && !reader.u64_(out.held)) {
+        return refuse("terrain.evaluate: the request header is truncated");
     }
     if (!reader.u64_(out.low) || !reader.u64_(out.high) || !reader.u32_(out.region.tiles) ||
         !reader.f32_(out.region.extent) || !reader.f32_(out.base) || !reader.u32_(out.count)) {
@@ -408,14 +409,10 @@ struct Header {
     return read;
 }
 
-/// The ground under a modifier's first position, as the modifiers beneath it leave it.
-[[nodiscard]] Expected<f32, Error> ground_under(Allocator& allocator, const ModifierStack& stack,
-                                                const terrain::RegionDescription& region,
-                                                const Decoded& decoded) noexcept {
-    const terrain::TerrainPoint at =
-        decoded.dabs.empty() ? decoded.points[0]
-                             : terrain::TerrainPoint{decoded.dabs[0].x, decoded.dabs[0].z};
-    return terrain::region_height_at(allocator, stack, region, at.x, at.z);
+/// Where a modifier that levels to the ground reads it.
+[[nodiscard]] terrain::TerrainPoint first_position(const Decoded& decoded) noexcept {
+    return decoded.dabs.empty() ? decoded.points[0]
+                                : terrain::TerrainPoint{decoded.dabs[0].x, decoded.dabs[0].z};
 }
 
 /// Append one decoded modifier with the points it owns. Returns its index.
@@ -443,15 +440,58 @@ struct Header {
     return key;
 }
 
-[[nodiscard]] Status encode(const terrain::RegionSnapshot& snapshot,
-                            const terrain::RegionDescription& region,
-                            Span<const TerrainBounds> stale, u64 generation,
-                            Array<u8>& out) noexcept {
+static_assert(sizeof(terrain::MaterialTexel) == 2U * terrain::kMaxTexelLayers,
+              "a texel travels as its layers and then its weights");
+
+/// A square of the region's lattice: `quads` quads along each edge from a first quad, with the
+/// samples around them.
+struct Window {
+    u32 x = 0;
+    u32 z = 0;
+    u32 quads = 0;
+
+    [[nodiscard]] usize bytes() const noexcept {
+        const usize samples = static_cast<usize>(quads) + 1;
+        const usize per_quad = sizeof(terrain::MaterialTexel) + sizeof(u8);
+        return (samples * samples * sizeof(u16)) + (static_cast<usize>(quads) * quads * per_quad);
+    }
+};
+
+/// Append a window's heights, texels and holes.
+[[nodiscard]] Status put_window(const terrain::RegionSnapshot& snapshot, const Window& window,
+                                Array<u8>& out) noexcept {
+    const usize edge = snapshot.edge;
+    const usize quads = edge - 1;
+    usize at = out.size();
+    if (Status sized = out.resize(at + window.bytes()); !sized) {
+        return sized;
+    }
+    u8* bytes = out.data();
+    for (usize z = window.z; z <= static_cast<usize>(window.z) + window.quads; ++z) {
+        const u16* row = snapshot.heights.data() + (z * edge) + window.x;
+        for (usize x = 0; x <= window.quads; ++x) {
+            bytes[at++] = static_cast<u8>(row[x] & 0xFFU);
+            bytes[at++] = static_cast<u8>(row[x] >> 8U);
+        }
+    }
+    const usize texel_bytes = window.quads * sizeof(terrain::MaterialTexel);
+    for (usize z = window.z; z < static_cast<usize>(window.z) + window.quads; ++z) {
+        std::memcpy(bytes + at, snapshot.texels.data() + (z * quads) + window.x, texel_bytes);
+        at += texel_bytes;
+    }
+    for (usize z = window.z; z < static_cast<usize>(window.z) + window.quads; ++z) {
+        std::memcpy(bytes + at, snapshot.holes.data() + (z * quads) + window.x, window.quads);
+        at += window.quads;
+    }
+    return ok();
+}
+
+/// The fields every reply has between its generation and its lattice.
+[[nodiscard]] Status put_summary(const terrain::RegionSnapshot& snapshot,
+                                 const terrain::RegionDescription& region,
+                                 Span<const TerrainBounds> stale, Array<u8>& out) noexcept {
     const terrain::TileLayout layout = terrain::region_layout(region);
-    out.clear();
-    Status status = put_u32(out, kTerrainReplyFormat);
-    status = status ? put_u64(out, generation) : status;
-    status = status ? put_u32(out, snapshot.edge) : status;
+    Status status = put_u32(out, snapshot.edge);
     status = status ? put_f32(out, region.extent) : status;
     status = status ? put_f32(out, layout.height_min) : status;
     status = status ? put_f32(out, layout.height_max) : status;
@@ -465,16 +505,54 @@ struct Header {
         status = status ? put_f32(out, static_cast<f32>(bounds.max_x)) : status;
         status = status ? put_f32(out, static_cast<f32>(bounds.max_z)) : status;
     }
-    for (const u16 height : snapshot.heights.span()) {
-        status = status ? put_u8(out, static_cast<u8>(height & 0xFFU)) : status;
-        status = status ? put_u8(out, static_cast<u8>(height >> 8U)) : status;
-    }
-    for (const terrain::MaterialTexel& texel : snapshot.texels.span()) {
-        status = status ? out.append({texel.layer, terrain::kMaxTexelLayers}) : status;
-        status = status ? out.append({texel.weight, terrain::kMaxTexelLayers}) : status;
-    }
-    status = status ? out.append(snapshot.holes.span()) : status;
     return status;
+}
+
+/// The whole region.
+[[nodiscard]] Status encode_whole(const terrain::RegionSnapshot& snapshot,
+                                  const terrain::RegionDescription& region,
+                                  Span<const TerrainBounds> stale, Array<u8>& out) noexcept {
+    Status status = put_u32(out, kTerrainReplyFormat);
+    status = status ? put_u64(out, snapshot.revision) : status;
+    status = status ? put_summary(snapshot, region, stale, out) : status;
+    return status ? put_window(snapshot, Window{0, 0, snapshot.edge - 1}, out) : status;
+}
+
+/// The tiles made since the generation the caller holds.
+[[nodiscard]] Status encode_tiles(const terrain::RegionSnapshot& snapshot,
+                                  const terrain::RegionDescription& region,
+                                  Span<const TerrainBounds> stale, u64 held, u32 changed,
+                                  Array<u8>& out) noexcept {
+    Status status = put_u32(out, kTerrainTilesReplyFormat);
+    status = status ? put_u64(out, snapshot.revision) : status;
+    status = status ? put_u64(out, held) : status;
+    status = status ? put_summary(snapshot, region, stale, out) : status;
+    status = status ? put_u32(out, changed) : status;
+    for (u32 slot = 0; slot < snapshot.tiles.size() && status; ++slot) {
+        if (snapshot.tiles[slot].revision <= held) {
+            continue;
+        }
+        const Window window{(slot % region.tiles) * terrain::kTileQuads,
+                            (slot / region.tiles) * terrain::kTileQuads, terrain::kTileQuads};
+        status = put_u32(out, slot);
+        status = status ? put_window(snapshot, window, out) : status;
+    }
+    return status;
+}
+
+[[nodiscard]] Status encode(const terrain::RegionSnapshot& snapshot,
+                            const terrain::RegionDescription& region,
+                            Span<const TerrainBounds> stale, u64 held, Array<u8>& out) noexcept {
+    out.clear();
+    u32 changed = 0;
+    for (const terrain::RegionTile& tile : snapshot.tiles.span()) {
+        changed += (tile.revision > held) ? 1U : 0U;
+    }
+    // A terrain of another size, or another terrain, has had every tile made again.
+    if (held == 0 || held >= snapshot.revision || changed == snapshot.tiles.size()) {
+        return encode_whole(snapshot, region, stale, out);
+    }
+    return encode_tiles(snapshot, region, stale, held, changed, out);
 }
 
 }  // namespace
@@ -484,6 +562,7 @@ TerrainPreview::TerrainPreview(Allocator& allocator) noexcept
       snapshot_(allocator),
       navigation_(allocator),
       seen_(allocator),
+      grounds_(allocator),
       heightmaps_(allocator) {}
 
 const TerrainPreview::Heightmap* TerrainPreview::find_heightmap(
@@ -565,6 +644,38 @@ Status TerrainPreview::attach_heightmap(ModifierStack& stack, u32 index,
         return make_unexpected(grid.error());
     }
     return stack.add_heightmap(index, grid.value(), content_key(content));
+}
+
+Expected<f32, Error> TerrainPreview::ground_under(const ModifierStack& stack,
+                                                  const terrain::RegionDescription& region,
+                                                  const terrain::TerrainPoint& at,
+                                                  Array<Ground>& current) const noexcept {
+    const terrain::RegionSample sample = terrain::nearest_sample(region, at.x, at.z);
+    const Expected<u64, Error> key = stack.evaluation_key(*allocator_, sample.tile);
+    if (!key) {
+        return make_unexpected(key.error());
+    }
+    Ground ground{key.value(), sample.i, sample.j, 0.0F};
+    bool known = false;
+    for (const Ground& held : grounds_.span()) {
+        if (held.key == ground.key && held.i == ground.i && held.j == ground.j) {
+            ground.height = held.height;
+            known = true;
+            break;
+        }
+    }
+    if (!known) {
+        const Expected<f32, Error> height =
+            terrain::region_height_at(*allocator_, stack, region, at.x, at.z);
+        if (!height) {
+            return height;
+        }
+        ground.height = height.value();
+    }
+    if (Status pushed = current.push_back(ground); !pushed) {
+        return make_unexpected(pushed.error());
+    }
+    return ground.height;
 }
 
 Status TerrainPreview::mark_all() noexcept {
@@ -651,6 +762,7 @@ Status TerrainPreview::evaluate(Span<const u8> request, Array<u8>& reply) noexce
     stack.set_generator(generator);
 
     Array<Seen> current(*allocator_);
+    Array<Ground> grounds(*allocator_);
     for (u32 index = 0; index < header.count; ++index) {
         const usize first_byte = reader.offset();
         Decoded decoded(*allocator_);
@@ -660,7 +772,8 @@ Status TerrainPreview::evaluate(Span<const u8> request, Array<u8>& reply) noexce
             return read;
         }
         if (decoded.levels_to_ground) {
-            const Expected<f32, Error> target = ground_under(*allocator_, stack, region, decoded);
+            const Expected<f32, Error> target =
+                ground_under(stack, region, first_position(decoded), grounds);
             if (!target) {
                 return make_unexpected(target.error());
             }
@@ -694,10 +807,8 @@ Status TerrainPreview::evaluate(Span<const u8> request, Array<u8>& reply) noexce
         return refuse("terrain.evaluate: bytes follow the last modifier");
     }
 
-    Expected<terrain::RegionSnapshot, Error> snapshot =
-        terrain::evaluate_region(*allocator_, stack, region);
-    if (!snapshot) {
-        return make_unexpected(snapshot.error());
+    if (Status updated = terrain::update_region(*allocator_, stack, region, snapshot_); !updated) {
+        return updated;
     }
 
     const bool same_terrain =
@@ -712,12 +823,11 @@ Status TerrainPreview::evaluate(Span<const u8> request, Array<u8>& reply) noexce
         return marked;
     }
     seen_ = std::move(current);
-    snapshot_ = std::move(snapshot.value());
+    grounds_ = std::move(grounds);
     terrain_low_ = header.low;
     terrain_high_ = header.high;
     has_snapshot_ = true;
-    ++generation_;
-    return encode(snapshot_, region_, navigation_.dirty(), generation_, reply);
+    return encode(snapshot_, region_, navigation_.dirty(), header.held, reply);
 }
 
 }  // namespace cy::editor

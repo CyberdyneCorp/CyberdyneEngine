@@ -33,6 +33,7 @@
 #include "ocean_preview.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -393,6 +394,17 @@ bool only_translates(const Mat4& matrix) noexcept {
     return buffer;
 }
 
+/// One vertex of the normal stream.
+using PackedNormal = std::array<u16, 4>;
+
+PackedNormal packed_normal(const import::MeshData& data, usize vertex) noexcept {
+    const Vec3 normal = data.normals.empty() ? Vec3{0, 1, 0} : data.normals[vertex];
+    const Vec3 tangent = data.tangents.empty() ? Vec3{1, 0, 0} : data.tangents[vertex].xyz();
+    PackedNormal packed;
+    pack_normal_stream(normal, tangent, packed.data());
+    return packed;
+}
+
 Vec3 point(const Mat4& matrix, Vec3 model) noexcept {
     return (matrix * Vec4{model.x, model.y, model.z, 1.0F}).xyz();
 }
@@ -448,6 +460,9 @@ struct AuthoredFrame::Mesh {
     u32 first_index = 0;
     u32 index_count = 0;
     i32 vertex_offset = 0;
+    /// Indices the buffer keeps room for, when that is more than there are: a terrain gains
+    /// triangles as holes are filled, and must not move the meshes after it.
+    usize index_room = 0;
 };
 
 struct AuthoredFrame::Instance {
@@ -1877,8 +1892,14 @@ Status AuthoredFrame::set_terrain(const terrain::RegionSnapshot* snapshot, f32 m
     if (found != meshes_.end() && generation == terrain_generation_) {
         return ok();
     }
+    cooked_looks_.clear();
+    if (found != meshes_.end() && (*found)->data.positions.size() == snapshot->positions.size() &&
+        generation > terrain_generation_) {
+        return patch_terrain(**found, *snapshot, metres, generation);
+    }
     auto mesh = std::make_unique<Mesh>();
     mesh->reference = std::string(kTerrainMesh);
+    mesh->index_room = snapshot->holes.size() * 6U;
     if (Status copied = mesh->data.positions.append(snapshot->positions.span()); !copied) {
         return copied;
     }
@@ -1897,14 +1918,67 @@ Status AuthoredFrame::set_terrain(const terrain::RegionSnapshot* snapshot, f32 m
     } else {
         meshes_.push_back(std::move(mesh));
     }
-    if (Status mapped = terrain_ground_->set_region(*snapshot, metres); !mapped) {
-        // The terrain still draws, without its layers: `update_terrain_ground` says so.
-        std::fprintf(stderr, "editor terrain layer map: %s\n", mapped.error().message);
-    }
-    cooked_looks_.clear();
+    map_terrain_layers(*snapshot, metres);
     terrain_generation_ = generation;
     history_cut_ = true;
     return upload_geometry();
+}
+
+void AuthoredFrame::map_terrain_layers(const terrain::RegionSnapshot& snapshot,
+                                       f32 metres) noexcept {
+    if (Status mapped = terrain_ground_->set_region(snapshot, metres); !mapped) {
+        // The terrain still draws, without its layers: `update_terrain_ground` says so.
+        std::fprintf(stderr, "editor terrain layer map: %s\n", mapped.error().message);
+    }
+}
+
+Status AuthoredFrame::patch_terrain(Mesh& mesh, const terrain::RegionSnapshot& snapshot, f32 metres,
+                                    u64 generation) noexcept {
+    // The buffers are written in place, so no frame may still be reading them.
+    (void)device_->wait_idle();
+    const auto first_vertex = static_cast<usize>(mesh.vertex_offset);
+    auto* positions = static_cast<Vec3*>(device_->buffer_mapped_pointer(positions_)) + first_vertex;
+    auto* normals =
+        static_cast<PackedNormal*>(device_->buffer_mapped_pointer(normals_)) + first_vertex;
+    f32 low = snapshot.tiles[0].low;
+    f32 high = snapshot.tiles[0].high;
+    for (usize slot = 0; slot < snapshot.tiles.size(); ++slot) {
+        const terrain::RegionTile& tile = snapshot.tiles[slot];
+        low = std::min(low, tile.low);
+        high = std::max(high, tile.high);
+        if (tile.revision <= terrain_generation_) {
+            continue;
+        }
+        const usize first = slot * terrain::kRegionTileVertices;
+        constexpr usize kBytes = terrain::kRegionTileVertices * sizeof(Vec3);
+        std::memcpy(mesh.data.positions.data() + first, snapshot.positions.data() + first, kBytes);
+        std::memcpy(mesh.data.normals.data() + first, snapshot.normals.data() + first, kBytes);
+        std::memcpy(positions + first, snapshot.positions.data() + first, kBytes);
+        for (usize vertex = first; vertex < first + terrain::kRegionTileVertices; ++vertex) {
+            normals[vertex] = packed_normal(mesh.data, vertex);
+        }
+    }
+    if (snapshot.index_revision > terrain_generation_) {
+        mesh.data.indices.clear();
+        if (Status copied = mesh.data.indices.append(snapshot.indices.span()); !copied) {
+            return copied;
+        }
+        mesh.index_count = static_cast<u32>(mesh.data.indices.size());
+        auto* indices = static_cast<u32*>(device_->buffer_mapped_pointer(indices_));
+        std::memcpy(indices + mesh.first_index, mesh.data.indices.data(),
+                    mesh.data.indices.size() * sizeof(u32));
+    }
+    // The tiles are in rows from the terrain's minimum corner to its maximum.
+    const Vec3 corner = snapshot.positions[0];
+    const Vec3 opposite = snapshot.positions[snapshot.positions.size() - 1];
+    mesh.bounds.min = Vec3{corner.x, low, corner.z};
+    mesh.bounds.max = Vec3{opposite.x, high, opposite.z};
+    if (snapshot.texel_revision > terrain_generation_ || !terrain_ground_->covers(metres)) {
+        map_terrain_layers(snapshot, metres);
+    }
+    terrain_generation_ = generation;
+    history_cut_ = true;
+    return ok();
 }
 
 void AuthoredFrame::set_terrain_tier(rendering::layered::GroundTier tier) noexcept {
@@ -2348,13 +2422,7 @@ Status AuthoredFrame::upload_geometry() noexcept {
             if (Status status = positions.push_back(p.z); !status) {
                 return status;
             }
-            const Vec3 normal =
-                mesh->data.normals.empty() ? Vec3{0, 1, 0} : mesh->data.normals[vertex];
-            const Vec3 tangent =
-                mesh->data.tangents.empty() ? Vec3{1, 0, 0} : mesh->data.tangents[vertex].xyz();
-            u16 packed[4];
-            pack_normal_stream(normal, tangent, packed);
-            for (u16 lane : packed) {
+            for (u16 lane : packed_normal(mesh->data, vertex)) {
                 if (Status status = normals.push_back(lane); !status) {
                     return status;
                 }
@@ -2369,6 +2437,12 @@ Status AuthoredFrame::upload_geometry() noexcept {
         }
         for (u32 index : mesh->data.indices) {
             if (Status status = indices.push_back(index); !status) {
+                return status;
+            }
+        }
+        if (mesh->index_room > mesh->data.indices.size()) {
+            const usize room = indices.size() + mesh->index_room - mesh->data.indices.size();
+            if (Status status = indices.resize(room); !status) {
                 return status;
             }
         }

@@ -61,6 +61,10 @@ public:
     /// Take the region's texels as the layer map, over `metres` along an edge. Waits for the
     /// device, because the map before it is released.
     [[nodiscard]] Status set_region(const terrain::RegionSnapshot& snapshot, f32 metres) noexcept;
+    /// Whether a layer map over `metres` along an edge is on the device.
+    [[nodiscard]] bool covers(f32 metres) const noexcept {
+        return map_edge_ != 0 && metres_ == metres;
+    }
     /// The layers for the next frames, the base first. Does nothing when they have not changed,
     /// and waits for the device otherwise. False when the ground cannot be drawn from its layers.
     [[nodiscard]] bool set_layers(Span<const GroundLook> looks) noexcept;

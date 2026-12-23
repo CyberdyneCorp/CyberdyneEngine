@@ -345,12 +345,19 @@ Status ModifierStack::add_heightmap(u32 index, const HeightmapView& grid, u64 co
 }
 
 f32 ModifierStack::brush_weight(const Modifier& modifier, f64 x, f64 z) const noexcept {
+    return brush_weight(modifier, dabs_of(modifier), x, z);
+}
+
+Span<const BrushPoint> ModifierStack::dabs_of(const Modifier& modifier) const noexcept {
+    return dabs_.span().subspan(modifier.first_dab, modifier.dab_count);
+}
+
+f32 ModifierStack::brush_weight(const Modifier& modifier, Span<const BrushPoint> dabs, f64 x,
+                                f64 z) noexcept {
     if (modifier.kind != ModifierKind::Brush || !modifier_reach(modifier).contains(x, z)) {
         return 0.0F;
     }
     f32 best = 0.0F;
-    const Span<const BrushPoint> dabs =
-        dabs_.span().subspan(modifier.first_dab, modifier.dab_count);
     for (const BrushPoint& dab : dabs) {
         const f64 dx = x - dab.x;
         const f64 dz = z - dab.z;
@@ -448,8 +455,8 @@ Expected<ModifierStack::Padded, Error> ModifierStack::generate(Allocator& alloca
     return grid;
 }
 
-f32 ModifierStack::contribution(const Modifier& modifier, u32 index, f64 x, f64 z,
-                                f32 current) const noexcept {
+f32 ModifierStack::contribution(const Modifier& modifier, u32 index, Span<const BrushPoint> dabs,
+                                f64 x, f64 z, f32 current) const noexcept {
     const TerrainBounds reach = modifier_reach(modifier);
     if (!reach.contains(x, z)) {
         return current;
@@ -528,7 +535,7 @@ f32 ModifierStack::contribution(const Modifier& modifier, u32 index, f64 x, f64 
         }
         case ModifierKind::Brush: {
             const f32 weight =
-                clamp_f32(modifier.amplitude, 0.0F, 1.0F) * brush_weight(modifier, x, z);
+                clamp_f32(modifier.amplitude, 0.0F, 1.0F) * brush_weight(modifier, dabs, x, z);
             switch (modifier.brush) {
                 case BrushOp::Raise:
                     return current + (kBrushReliefMetres * weight);
@@ -573,16 +580,17 @@ f64 ModifierStack::sample_z(const TileCoord& coord, const Padded& grid, u32 j) c
            (static_cast<f64>((static_cast<i64>(coord.z) * kTileQuads) + sample) * spacing);
 }
 
-f32 ModifierStack::diffusion_weight(const Modifier& modifier, f64 x, f64 z) const noexcept {
+f32 ModifierStack::diffusion_weight(const Modifier& modifier, Span<const BrushPoint> dabs, f64 x,
+                                    f64 z) noexcept {
     const f32 strength = clamp_f32(modifier.amplitude, 0.0F, 1.0F);
     if (modifier.kind == ModifierKind::Brush) {
-        return strength * brush_weight(modifier, x, z);
+        return strength * brush_weight(modifier, dabs, x, z);
     }
     return modifier_reach(modifier).contains(x, z) ? strength : 0.0F;
 }
 
-void ModifierStack::diffuse(const Modifier& modifier, const TileCoord& coord,
-                            Padded& grid) const noexcept {
+void ModifierStack::diffuse(const Modifier& modifier, Span<const BrushPoint> dabs,
+                            const TileCoord& coord, Padded& grid) const noexcept {
     // Every declared pass, to completion of the declared program rather than to a budget — the
     // spike's third condition — and JACOBI rather than an in-place sweep: every sample of a pass
     // reads the previous pass's neighbours, so a pass reaches exactly one sample. A sweep that read
@@ -606,7 +614,7 @@ void ModifierStack::diffuse(const Modifier& modifier, const TileCoord& coord,
             }
             const f64 z = sample_z(coord, grid, j);
             for (u32 i = 1; i + 1 < grid.edge; ++i) {
-                const f32 weight = diffusion_weight(modifier, sample_x(coord, grid, i), z);
+                const f32 weight = diffusion_weight(modifier, dabs, sample_x(coord, grid, i), z);
                 if (weight <= 0.0F) {
                     continue;
                 }
@@ -620,10 +628,10 @@ void ModifierStack::diffuse(const Modifier& modifier, const TileCoord& coord,
     }
 }
 
-void ModifierStack::apply(const Modifier& modifier, u32 index, const TileCoord& coord,
-                          Padded& grid) const noexcept {
+void ModifierStack::apply(const Modifier& modifier, u32 index, Span<const BrushPoint> dabs,
+                          const TileCoord& coord, Padded& grid) const noexcept {
     if (neighbourhood_passes(modifier) > 0) {
-        diffuse(modifier, coord, grid);
+        diffuse(modifier, dabs, coord, grid);
         return;
     }
     // Neither a hole nor a painted layer changes a height; `write_material()` writes them.
@@ -637,18 +645,18 @@ void ModifierStack::apply(const Modifier& modifier, u32 index, const TileCoord& 
         const f64 z = sample_z(coord, grid, j);
         for (u32 i = 0; i < grid.edge; ++i) {
             grid.at(i, j) =
-                contribution(modifier, index, sample_x(coord, grid, i), z, grid.at(i, j));
+                contribution(modifier, index, dabs, sample_x(coord, grid, i), z, grid.at(i, j));
         }
     }
 }
 
-void ModifierStack::write_brush_material(const Modifier& modifier, const TileCoord& coord,
-                                         TerrainTile& tile) const noexcept {
+void ModifierStack::write_brush_material(const Modifier& modifier, Span<const BrushPoint> dabs,
+                                         const TileCoord& coord, TerrainTile& tile) const noexcept {
     const f32 strength = clamp_f32(modifier.amplitude, 0.0F, 1.0F);
     for (u32 j = 0; j < kTileTexels; ++j) {
         for (u32 i = 0; i < kTileTexels; ++i) {
             const TerrainPoint at = sample_position(layout_, coord, i, j);
-            const f32 weight = brush_weight(modifier, at.x, at.z);
+            const f32 weight = brush_weight(modifier, dabs, at.x, at.z);
             if (weight <= 0.0F) {
                 continue;
             }
@@ -661,11 +669,11 @@ void ModifierStack::write_brush_material(const Modifier& modifier, const TileCoo
     }
 }
 
-void ModifierStack::write_material(const Modifier& modifier, const TileCoord& coord,
-                                   TerrainTile& tile) const noexcept {
+void ModifierStack::write_material(const Modifier& modifier, Span<const BrushPoint> dabs,
+                                   const TileCoord& coord, TerrainTile& tile) const noexcept {
     if (modifier.kind == ModifierKind::Brush) {
         if (modifier.brush == BrushOp::Paint || modifier.brush == BrushOp::Hole) {
-            write_brush_material(modifier, coord, tile);
+            write_brush_material(modifier, dabs, coord, tile);
         }
         return;
     }
@@ -700,6 +708,50 @@ void ModifierStack::write_material(const Modifier& modifier, const TileCoord& co
     }
 }
 
+TerrainBounds ModifierStack::read_area(const TileCoord& coord, u32 pad) const noexcept {
+    return tile_bounds(layout_, coord)
+        .expanded(static_cast<f64>(pad + 1) * static_cast<f64>(layout_.sample_metres(coord.level)));
+}
+
+bool ModifierStack::touches(const Modifier& modifier, const TerrainBounds& area) const noexcept {
+    if (modifier.kind != ModifierKind::RoadSpline && modifier.kind != ModifierKind::RiverCarve) {
+        return modifier_reach(modifier).overlaps(area);
+    }
+    // A corridor's material is written over its width, whatever radius was declared for its height.
+    const f64 half_width = static_cast<f64>(modifier.period) * 0.5;
+    return modifier.bounds.expanded(std::max(static_cast<f64>(modifier.radius), half_width))
+        .overlaps(area);
+}
+
+Expected<ModifierStack::Reaching, Error> ModifierStack::reaching(
+    Allocator& allocator, const TerrainBounds& area) const noexcept {
+    Reaching out(allocator);
+    for (u32 index = 0; index < modifiers_.size(); ++index) {
+        const Modifier& modifier = modifiers_[index];
+        if (!modifier.enabled || !touches(modifier, area)) {
+            continue;
+        }
+        ReachingModifier entry{index, static_cast<u32>(out.dabs.size()), 0};
+        const TerrainBounds near = area.expanded(static_cast<f64>(modifier.radius));
+        for (const BrushPoint& dab : dabs_of(modifier)) {
+            if (!near.contains(dab.x, dab.z)) {
+                continue;
+            }
+            if (Status pushed = out.dabs.push_back(dab); !pushed) {
+                return make_unexpected(pushed.error());
+            }
+            ++entry.dab_count;
+        }
+        if (modifier.kind == ModifierKind::Brush && entry.dab_count == 0) {
+            continue;
+        }
+        if (Status pushed = out.modifiers.push_back(entry); !pushed) {
+            return make_unexpected(pushed.error());
+        }
+    }
+    return out;
+}
+
 Expected<TerrainTile, Error> ModifierStack::evaluate(Allocator& allocator,
                                                      const TileCoord& coord) const noexcept {
     const u32 pad = halo_samples(coord);
@@ -708,17 +760,15 @@ Expected<TerrainTile, Error> ModifierStack::evaluate(Allocator& allocator,
         return make_unexpected(generated.error());
     }
     Padded grid = std::move(generated.value());
-
-    const TerrainBounds padded =
-        tile_bounds(layout_, coord)
-            .expanded(static_cast<f64>(pad) * static_cast<f64>(layout_.sample_metres(coord.level)));
-    for (u32 index = 0; index < modifiers_.size(); ++index) {
-        // Nothing writes a height outside its reach, so a modifier elsewhere costs this tile
-        // nothing.
-        if (!modifiers_[index].enabled || !modifier_reach(modifiers_[index]).overlaps(padded)) {
-            continue;
-        }
-        apply(modifiers_[index], index, coord, grid);
+    // Nothing writes outside its reach, so a modifier elsewhere costs this tile nothing, and
+    // neither do the dabs of a long stroke that fell elsewhere.
+    const Expected<Reaching, Error> found = reaching(allocator, read_area(coord, pad));
+    if (!found) {
+        return make_unexpected(found.error());
+    }
+    const Reaching& near = found.value();
+    for (const ReachingModifier& entry : near.modifiers.span()) {
+        apply(modifiers_[entry.index], entry.index, near.dabs_of(entry), coord, grid);
     }
 
     Expected<TerrainTile, Error> made =
@@ -732,24 +782,96 @@ Expected<TerrainTile, Error> ModifierStack::evaluate(Allocator& allocator,
             tile.set_stored(i, j, quantise_height(layout_, grid.at(i + pad, j + pad)));
         }
     }
-    for (const Modifier& modifier : modifiers_.span()) {
-        if (modifier.enabled) {
-            write_material(modifier, coord, tile);
-        }
+    for (const ReachingModifier& entry : near.modifiers.span()) {
+        write_material(modifiers_[entry.index], near.dabs_of(entry), coord, tile);
     }
     tile.refresh_extent(layout_);
     tile.derivation_key = derivation_key(coord);
     return tile;
 }
 
-u64 ModifierStack::derivation_key(const TileCoord& coord) const noexcept {
+// --- Keys
+// -----------------------------------------------------------------------------------------
+
+namespace {
+
+[[nodiscard]] u64 hash_f32(u64 key, f32 value) noexcept {
+    return hash_combine(key, static_cast<u64>(std::bit_cast<u32>(value)));
+}
+
+[[nodiscard]] u64 hash_f64(u64 key, f64 value) noexcept {
+    return hash_combine(key, std::bit_cast<u64>(value));
+}
+
+/// The numbers a modifier evaluates with, and its place where that decides what it draws.
+[[nodiscard]] u64 hash_numbers(u64 key, const Modifier& modifier, u32 index) noexcept {
+    key = hash_combine(key, static_cast<u64>(modifier.kind));
+    if (modifier.kind == ModifierKind::Noise) {
+        // What the noise is drawn from: see `noise_stream()`.
+        key = hash_combine(key, modifier.seed);
+        key = hash_combine(key, (modifier.seed == 0) ? index : 0U);
+    }
+    key = hash_f32(key, modifier.amplitude);
+    key = hash_f32(key, modifier.period);
+    key = hash_f32(key, modifier.height);
+    key = hash_f32(key, modifier.radius);
+    key = hash_combine(key, modifier.iterations);
+    return hash_combine(key, modifier.layer);
+}
+
+[[nodiscard]] u64 hash_bounds(u64 key, const TerrainBounds& bounds) noexcept {
+    key = hash_f64(key, bounds.min_x);
+    key = hash_f64(key, bounds.min_z);
+    key = hash_f64(key, bounds.max_x);
+    return hash_f64(key, bounds.max_z);
+}
+
+[[nodiscard]] u64 hash_brush(u64 key, const Modifier& modifier,
+                             Span<const BrushPoint> dabs) noexcept {
+    key = hash_combine(key, static_cast<u64>(modifier.brush));
+    key = hash_f32(key, modifier.falloff);
+    for (const BrushPoint& at : dabs) {
+        key = hash_f64(key, at.x);
+        key = hash_f64(key, at.z);
+        key = hash_f32(key, at.pressure);
+    }
+    return key;
+}
+
+}  // namespace
+
+u64 ModifierStack::hash_ground(const TileCoord& coord) const noexcept {
     u64 key = hash_integer(layout_.signature(), kTerrainHashSeed);
     key = hash_combine(key, tile_id_of(layout_, coord).value);
     key = hash_combine(key, seed_);
-    key = hash_combine(key, static_cast<u64>(std::bit_cast<u32>(generator_.period)));
-    key = hash_combine(key, static_cast<u64>(std::bit_cast<u32>(generator_.amplitude)));
+    key = hash_f32(key, generator_.period);
+    key = hash_f32(key, generator_.amplitude);
     key = hash_combine(key, generator_.octaves);
-    key = hash_combine(key, static_cast<u64>(std::bit_cast<u32>(generator_.base_height)));
+    return hash_f32(key, generator_.base_height);
+}
+
+u64 ModifierStack::hash_points(u64 key, const Modifier& modifier) const noexcept {
+    for (const TerrainPoint& at :
+         points_.span().subspan(modifier.first_point, modifier.point_count)) {
+        key = hash_f64(key, at.x);
+        key = hash_f64(key, at.z);
+    }
+    return key;
+}
+
+u64 ModifierStack::hash_grids(u64 key, const Modifier& modifier) const noexcept {
+    if (modifier.heightmap != 0) {
+        key = hash_combine(key, grids_[modifier.heightmap - 1].content);
+    }
+    const usize samples = static_cast<usize>(modifier.stamp_edge) * modifier.stamp_edge;
+    for (const f32 sample : samples_.span().subspan(modifier.first_sample, samples)) {
+        key = hash_f32(key, sample);
+    }
+    return key;
+}
+
+u64 ModifierStack::derivation_key(const TileCoord& coord) const noexcept {
+    u64 key = hash_ground(coord);
     // In stack ORDER, and only the enabled ones: reordering changes the key, and so does disabling
     // one, because both change what the tile is.
     for (u32 index = 0; index < modifiers_.size(); ++index) {
@@ -757,44 +879,33 @@ u64 ModifierStack::derivation_key(const TileCoord& coord) const noexcept {
         if (!modifier.enabled) {
             continue;
         }
-        key = hash_combine(key, static_cast<u64>(modifier.kind));
-        if (modifier.kind == ModifierKind::Noise) {
-            // What the noise is drawn from: see `noise_stream()`.
-            key = hash_combine(key, modifier.seed);
-            key = hash_combine(key, (modifier.seed == 0) ? index : 0U);
+        key = hash_numbers(key, modifier, index);
+        key = hash_bounds(key, modifier.bounds);
+        key = hash_points(key, modifier);
+        key = hash_brush(key, modifier, dabs_of(modifier));
+        key = hash_grids(key, modifier);
+    }
+    return key;
+}
+
+Expected<u64, Error> ModifierStack::evaluation_key(Allocator& allocator,
+                                                   const TileCoord& coord) const noexcept {
+    const u32 pad = halo_samples(coord);
+    const Expected<Reaching, Error> found = reaching(allocator, read_area(coord, pad));
+    if (!found) {
+        return make_unexpected(found.error());
+    }
+    u64 key = hash_combine(hash_ground(coord), pad);
+    for (const ReachingModifier& entry : found.value().modifiers.span()) {
+        const Modifier& modifier = modifiers_[entry.index];
+        key = hash_numbers(key, modifier, entry.index);
+        // A stroke's bounds follow from its dabs, and grow with dabs this tile never reads.
+        if (modifier.kind != ModifierKind::Brush) {
+            key = hash_bounds(key, modifier.bounds);
         }
-        key = hash_combine(key, static_cast<u64>(std::bit_cast<u32>(modifier.amplitude)));
-        key = hash_combine(key, static_cast<u64>(std::bit_cast<u32>(modifier.period)));
-        key = hash_combine(key, static_cast<u64>(std::bit_cast<u32>(modifier.height)));
-        key = hash_combine(key, static_cast<u64>(std::bit_cast<u32>(modifier.radius)));
-        key = hash_combine(key, modifier.iterations);
-        key = hash_combine(key, modifier.layer);
-        key = hash_combine(key, static_cast<u64>(std::bit_cast<u64>(modifier.bounds.min_x)));
-        key = hash_combine(key, static_cast<u64>(std::bit_cast<u64>(modifier.bounds.min_z)));
-        key = hash_combine(key, static_cast<u64>(std::bit_cast<u64>(modifier.bounds.max_x)));
-        key = hash_combine(key, static_cast<u64>(std::bit_cast<u64>(modifier.bounds.max_z)));
-        for (usize point = 0; point < modifier.point_count; ++point) {
-            const TerrainPoint& at = points_[modifier.first_point + point];
-            key = hash_combine(key, static_cast<u64>(std::bit_cast<u64>(at.x)));
-            key = hash_combine(key, static_cast<u64>(std::bit_cast<u64>(at.z)));
-        }
-        key = hash_combine(key, static_cast<u64>(modifier.brush));
-        key = hash_combine(key, static_cast<u64>(std::bit_cast<u32>(modifier.falloff)));
-        for (usize dab = 0; dab < modifier.dab_count; ++dab) {
-            const BrushPoint& at = dabs_[modifier.first_dab + dab];
-            key = hash_combine(key, static_cast<u64>(std::bit_cast<u64>(at.x)));
-            key = hash_combine(key, static_cast<u64>(std::bit_cast<u64>(at.z)));
-            key = hash_combine(key, static_cast<u64>(std::bit_cast<u32>(at.pressure)));
-        }
-        if (modifier.heightmap != 0) {
-            key = hash_combine(key, grids_[modifier.heightmap - 1].content);
-        }
-        for (usize sample = 0;
-             sample < static_cast<usize>(modifier.stamp_edge) * modifier.stamp_edge; ++sample) {
-            key = hash_combine(
-                key,
-                static_cast<u64>(std::bit_cast<u32>(samples_[modifier.first_sample + sample])));
-        }
+        key = hash_points(key, modifier);
+        key = hash_brush(key, modifier, found.value().dabs_of(entry));
+        key = hash_grids(key, modifier);
     }
     return key;
 }

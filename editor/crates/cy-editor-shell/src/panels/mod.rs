@@ -309,8 +309,8 @@ pub struct Inputs {
     )>,
     /// The engine's refusal of the current terrain stack, mirrored for the diagnostics area.
     pub terrain_engine_problem: Option<String>,
-    /// The engine's surface image, keyed by terrain and evaluation generation.
-    pub terrain_surface: Option<((cy_editor_core::ids::NodeId, u64), egui::TextureHandle)>,
+    /// The engine's surface image.
+    pub terrain_surface: Option<terrain::SurfaceTexture>,
     /// The lighting editor's staged edits and the last bake's result.
     pub lighting: lighting::LightingInputs,
     /// The audio mixer's selection and fields.

@@ -258,6 +258,12 @@ impl<'bytes> Reader<'bytes> {
         Ok(self.take(length)?.to_vec())
     }
 
+    /// `count` bytes with no length before them, borrowed: for a payload whose size its own header
+    /// states and which is too large to read one value at a time.
+    pub fn raw(&mut self, count: usize) -> Result<&'bytes [u8]> {
+        self.take(count)
+    }
+
     /// A length-prefixed UTF-8 string.
     pub fn text(&mut self) -> Result<String> {
         let bytes = self.bytes()?;

@@ -66,7 +66,10 @@ function(cy_terrain_declare_tests)
     cy_add_test(
         NAME terrain_authoring
         KIND integration
-        SOURCES "${cy_terrain_tests_dir}/test_stack.cpp" "${cy_terrain_tests_dir}/test_brush.cpp"
+        SOURCES
+            "${cy_terrain_tests_dir}/test_brush.cpp"
+            "${cy_terrain_tests_dir}/test_region_update.cpp"
+            "${cy_terrain_tests_dir}/test_stack.cpp"
         DEPENDENCIES cy::terrain)
 
     cy_add_test(

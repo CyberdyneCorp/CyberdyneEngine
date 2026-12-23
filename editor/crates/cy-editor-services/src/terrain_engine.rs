@@ -30,6 +30,7 @@ use cy_editor_protocol::{Message, RequestId, ServiceEventKind};
 
 use crate::runtime::RuntimeSession;
 use crate::terrain::{TOOLS, TerrainModifier, TerrainStack};
+pub use crate::terrain_evaluation::{StaleRegion, TERRAIN_REPLY_FORMAT, TerrainEvaluation};
 use crate::terrain_heightmap::{CookedHeightmap, HEIGHTMAP, HeightmapReference, cooked_path};
 
 /// The service operation and the format of its request and reply.
@@ -38,10 +39,11 @@ pub const TERRAIN_EVALUATE_OPERATION: &str = "terrain.evaluate";
 pub const TERRAIN_REQUEST_FORMAT: u32 = 2;
 /// The format written while a stroke is being drawn, which adds [`IN_PROGRESS`].
 pub const TERRAIN_LIVE_REQUEST_FORMAT: u32 = 3;
+/// The format either is sent in once there is an evaluation to change: the generation held follows
+/// the format, and the engine answers with the tiles that changed since.
+pub const TERRAIN_CHANGES_REQUEST_FORMAT: u32 = 4;
 /// The enabled byte of a stroke the document does not hold yet.
 const IN_PROGRESS: u8 = 2;
-/// The reply format it reads.
-pub const TERRAIN_REPLY_FORMAT: u32 = 1;
 /// The operation that gives the engine a cooked heightmap, and its format.
 pub const TERRAIN_HEIGHTMAP_OPERATION: &str = "terrain.heightmap.put";
 /// See [`TERRAIN_HEIGHTMAP_OPERATION`].
@@ -84,6 +86,17 @@ pub struct LiveStroke {
     pub layer: Option<NodeId>,
     /// What has been drawn so far.
     pub stroke: Stroke,
+}
+
+/// `stack`, asking for what changed since `held` instead of for everything.
+fn since(stack: &[u8], held: u64) -> Vec<u8> {
+    let (_, modifiers) = stack.split_at(size_of::<u32>());
+    let mut writer = Writer::new();
+    writer.u32(TERRAIN_CHANGES_REQUEST_FORMAT);
+    writer.u64(held);
+    let mut request = writer.finish();
+    request.extend_from_slice(modifiers);
+    request
 }
 
 fn encode_request(
@@ -230,166 +243,6 @@ fn encode_stroke(writer: &mut Writer, op: usize, stroke: &Stroke) {
     }
 }
 
-/// One region of the terrain whose navigation the engine flagged stale, in metres.
-#[derive(Clone, Copy, PartialEq, Debug)]
-pub struct StaleRegion {
-    /// Minimum corner along x.
-    pub min_x: f32,
-    /// Minimum corner along z.
-    pub min_z: f32,
-    /// Maximum corner along x.
-    pub max_x: f32,
-    /// Maximum corner along z.
-    pub max_z: f32,
-}
-
-/// What the engine evaluated for the edited terrain.
-#[derive(Clone, PartialEq, Debug)]
-pub struct TerrainEvaluation {
-    /// Increments with every evaluation the engine session made.
-    pub generation: u64,
-    /// Samples along each edge.
-    pub edge: u32,
-    /// Metres along each edge.
-    pub extent: f32,
-    /// The range stored heights are quantised over.
-    pub height_min: f32,
-    /// See `height_min`.
-    pub height_max: f32,
-    /// Triangles the engine's meshing emitted for rendering.
-    pub rendered_triangles: u32,
-    /// Quads rendering left open because they are holes.
-    pub rendered_hole_quads: u32,
-    /// Collision samples the engine marked as holes.
-    pub collision_holes: u32,
-    /// Regions whose navigation is stale until it is rebaked.
-    pub stale: Vec<StaleRegion>,
-    /// `edge * edge` stored heights, rows along x.
-    pub heights: Vec<u16>,
-    /// `(edge - 1)^2` texels: four layers then four weights.
-    pub texels: Vec<[u8; 8]>,
-    /// `(edge - 1)^2` flags: one where the surface is cut away.
-    pub holes: Vec<u8>,
-}
-
-impl TerrainEvaluation {
-    /// Decode the engine's reply, refusing a truncated or inconsistent one.
-    pub fn decode(bytes: &[u8]) -> Result<Self> {
-        let mut reader = Reader::new(bytes);
-        let format = reader.u32()?;
-        if format != TERRAIN_REPLY_FORMAT {
-            return Err(Problem::new(
-                "read the engine's terrain",
-                format!("reply format {format} is unsupported"),
-            ));
-        }
-        let generation = reader.u64()?;
-        let edge = reader.u32()?;
-        if !(2..=1025).contains(&edge) {
-            return Err(Problem::new(
-                "read the engine's terrain",
-                format!("an edge of {edge} samples is outside what the engine evaluates"),
-            ));
-        }
-        let extent = reader.f32()?;
-        let height_min = reader.f32()?;
-        let height_max = reader.f32()?;
-        let rendered_triangles = reader.u32()?;
-        let rendered_hole_quads = reader.u32()?;
-        let collision_holes = reader.u32()?;
-        let stale_count = reader.u32()? as usize;
-        if stale_count > 4096 {
-            return Err(Problem::new(
-                "read the engine's terrain",
-                "the stale navigation list is unbounded",
-            ));
-        }
-        let mut stale = Vec::with_capacity(stale_count);
-        for _ in 0..stale_count {
-            stale.push(StaleRegion {
-                min_x: reader.f32()?,
-                min_z: reader.f32()?,
-                max_x: reader.f32()?,
-                max_z: reader.f32()?,
-            });
-        }
-        let samples = (edge as usize) * (edge as usize);
-        let quads = ((edge - 1) as usize) * ((edge - 1) as usize);
-        let mut heights = Vec::with_capacity(samples);
-        for _ in 0..samples {
-            heights.push(u16::from(reader.u8()?) | (u16::from(reader.u8()?) << 8));
-        }
-        let mut texels = Vec::with_capacity(quads);
-        for _ in 0..quads {
-            let mut texel = [0_u8; 8];
-            for byte in &mut texel {
-                *byte = reader.u8()?;
-            }
-            texels.push(texel);
-        }
-        let mut holes = Vec::with_capacity(quads);
-        for _ in 0..quads {
-            holes.push(reader.u8()?);
-        }
-        if !reader.is_empty() {
-            return Err(Problem::new(
-                "read the engine's terrain",
-                format!("{} trailing bytes remain", reader.remaining()),
-            ));
-        }
-        Ok(Self {
-            generation,
-            edge,
-            extent,
-            height_min,
-            height_max,
-            rendered_triangles,
-            rendered_hole_quads,
-            collision_holes,
-            stale,
-            heights,
-            texels,
-            holes,
-        })
-    }
-
-    /// The height at a sample, in metres.
-    #[must_use]
-    pub fn height(&self, x: u32, z: u32) -> f32 {
-        let stored = self.heights[(z as usize) * (self.edge as usize) + x as usize];
-        self.height_min + (f32::from(stored) / 65535.0) * (self.height_max - self.height_min)
-    }
-
-    /// FNV-1a over the stored heights: equal digests are byte-identical heights for any agent
-    /// that compares two evaluations without receiving the lattice.
-    #[must_use]
-    pub fn heights_digest(&self) -> u64 {
-        fnv(self.heights.iter().flat_map(|height| height.to_le_bytes()))
-    }
-
-    /// FNV-1a over the texels and holes.
-    #[must_use]
-    pub fn weights_digest(&self) -> u64 {
-        fnv(self
-            .texels
-            .iter()
-            .flat_map(|texel| texel.iter().copied())
-            .chain(self.holes.iter().copied()))
-    }
-
-    /// Quads cut away.
-    #[must_use]
-    pub fn hole_count(&self) -> usize {
-        self.holes.iter().filter(|hole| **hole != 0).count()
-    }
-}
-
-fn fnv(bytes: impl Iterator<Item = u8>) -> u64 {
-    bytes.fold(0xCBF2_9CE4_8422_2325_u64, |hash, byte| {
-        (hash ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01B3)
-    })
-}
-
 /// A cooked heightmap that could not be given to the engine, and the file as it was then. It is
 /// tried again when the file changes, which importing the source again does.
 #[derive(Clone, PartialEq, Eq)]
@@ -406,6 +259,11 @@ pub struct TerrainEngine {
     sent: Option<Vec<u8>>,
     terrain: Option<NodeId>,
     evaluation: Option<TerrainEvaluation>,
+    /// The generation of `evaluation` in the connected engine's own count, or `None` when another
+    /// session made it.
+    held_generation: Option<u64>,
+    /// Counts the answers taken, over every session.
+    revision: u64,
     problem: Option<String>,
     /// The heightmap in flight, when the request is a `terrain.heightmap.put`.
     supplying: Option<Unsupplied>,
@@ -497,6 +355,7 @@ impl TerrainEngine {
         if !runtime.is_connected() {
             self.request = None;
             self.sent = None;
+            self.held_generation = None;
             self.supplying = None;
             self.held.clear();
             self.unsupplied = None;
@@ -513,11 +372,13 @@ impl TerrainEngine {
         if self.request.is_some() || self.sent.as_deref() == Some(payload.as_slice()) {
             return None;
         }
-        match runtime.service_request(
-            SERVICE_SCHEMA_VERSION,
-            TERRAIN_EVALUATE_OPERATION,
-            payload.clone(),
-        ) {
+        if self.terrain != Some(terrain) {
+            self.held_generation = None;
+        }
+        let request = self
+            .held_generation
+            .map_or_else(|| payload.clone(), |held| since(&payload, held));
+        match runtime.service_request(SERVICE_SCHEMA_VERSION, TERRAIN_EVALUATE_OPERATION, request) {
             Ok(request) => {
                 self.request = Some(request);
                 self.sent = Some(payload);
@@ -551,7 +412,7 @@ impl TerrainEngine {
         let result = match kind {
             ServiceEventKind::Accepted | ServiceEventKind::Progress => return None,
             ServiceEventKind::Completed if *schema_version == SERVICE_SCHEMA_VERSION => {
-                TerrainEvaluation::decode(payload)
+                self.take_evaluation(payload)
             }
             ServiceEventKind::Completed => Err(Problem::new(
                 "read the engine's terrain",
@@ -565,8 +426,7 @@ impl TerrainEngine {
         };
         self.request = None;
         match result {
-            Ok(evaluation) => {
-                self.evaluation = Some(evaluation);
+            Ok(()) => {
                 self.problem = None;
                 None
             }
@@ -576,6 +436,20 @@ impl TerrainEngine {
                 Some(problem)
             }
         }
+    }
+
+    /// Take an evaluation: all of it, or the tiles that changed in the one held.
+    fn take_evaluation(&mut self, payload: &[u8]) -> Result<()> {
+        // An answer that cannot be read leaves nothing for the next one to change.
+        self.held_generation = None;
+        let revision = self.revision + 1;
+        let evaluation = TerrainEvaluation::take(self.evaluation.as_mut(), payload, revision)?;
+        if let Some(whole) = evaluation {
+            self.evaluation = Some(whole);
+        }
+        self.revision = revision;
+        self.held_generation = self.evaluation.as_ref().map(|held| held.generation);
+        Ok(())
     }
 
     /// Take the engine's answer to a heightmap it was given.
@@ -816,28 +690,6 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn an_engine_reply_decodes_to_its_lattice_holes_and_stale_regions() {
-        let evaluation =
-            TerrainEvaluation::decode(&reply(3, &[[1.0, 2.0, 3.0, 4.0]], 16384, &[1])).unwrap();
-        assert_eq!(evaluation.generation, 3);
-        assert_eq!(evaluation.edge, 3);
-        assert_eq!(evaluation.heights.len(), 9);
-        assert_eq!(evaluation.texels.len(), 4);
-        assert_eq!(evaluation.hole_count(), 1);
-        assert_eq!(evaluation.collision_holes, 7);
-        assert_eq!(
-            evaluation.stale,
-            [StaleRegion {
-                min_x: 1.0,
-                min_z: 2.0,
-                max_x: 3.0,
-                max_z: 4.0
-            }]
-        );
-        assert!((evaluation.height(0, 0) - (-512.0 + 2048.0 * 16384.0 / 65535.0)).abs() < 1e-3);
-    }
-
-    #[test]
     fn a_navigation_rebake_clears_the_stale_regions_status_reports() {
         let mut engine = TerrainEngine::new();
         engine.navigation_rebaked();
@@ -862,26 +714,6 @@ pub(crate) mod tests {
             engine.evaluation().is_some(),
             "only the stale flag is consumed"
         );
-    }
-
-    #[test]
-    fn a_truncated_or_padded_reply_is_refused() {
-        let bytes = reply(3, &[], 0, &[]);
-        assert!(TerrainEvaluation::decode(&bytes[..bytes.len() - 1]).is_err());
-        let mut padded = bytes;
-        padded.push(0);
-        assert!(TerrainEvaluation::decode(&padded).is_err());
-    }
-
-    #[test]
-    fn digests_distinguish_heights_and_weights_separately() {
-        let base = TerrainEvaluation::decode(&reply(3, &[], 100, &[])).unwrap();
-        let raised = TerrainEvaluation::decode(&reply(3, &[], 101, &[])).unwrap();
-        let holed = TerrainEvaluation::decode(&reply(3, &[], 100, &[2])).unwrap();
-        assert_ne!(base.heights_digest(), raised.heights_digest());
-        assert_eq!(base.weights_digest(), raised.weights_digest());
-        assert_eq!(base.heights_digest(), holed.heights_digest());
-        assert_ne!(base.weights_digest(), holed.weights_digest());
     }
 
     #[test]
@@ -920,18 +752,22 @@ pub(crate) mod tests {
             other => panic!("expected a terrain request, got {other:?}"),
         };
 
+        let (one, two) = (vec![2, 0, 0, 0, 1], vec![2, 0, 0, 0, 2]);
         assert!(
             engine
-                .maintain(&runtime, Some((terrain, Ok(vec![1]))))
+                .maintain(&runtime, Some((terrain, Ok(one.clone()))))
                 .is_none()
         );
         let (first, payload) = sent(&mut runtime_reader);
-        assert_eq!(payload, [1]);
+        assert_eq!(
+            payload, one,
+            "nothing is held yet, so everything is asked for"
+        );
         assert!(engine.pending());
         // A newer stack waits for the answer rather than queueing a second evaluation.
         assert!(
             engine
-                .maintain(&runtime, Some((terrain, Ok(vec![2]))))
+                .maintain(&runtime, Some((terrain, Ok(two.clone()))))
                 .is_none()
         );
         assert!(
@@ -945,22 +781,26 @@ pub(crate) mod tests {
                 .is_none()
         );
         assert!(!engine.pending());
-        assert!(engine.is_current(Some(&[1])));
-        assert!(!engine.is_current(Some(&[2])));
+        assert!(engine.is_current(Some(&one)));
+        assert!(!engine.is_current(Some(&two)));
         // The same stack again is not resent; the changed one now is.
         assert!(
             engine
-                .maintain(&runtime, Some((terrain, Ok(vec![1]))))
+                .maintain(&runtime, Some((terrain, Ok(one.clone()))))
                 .is_none()
         );
         assert!(!engine.pending());
         assert!(
             engine
-                .maintain(&runtime, Some((terrain, Ok(vec![2]))))
+                .maintain(&runtime, Some((terrain, Ok(two.clone()))))
                 .is_none()
         );
         let (second, payload) = sent(&mut runtime_reader);
-        assert_eq!(payload, [2]);
+        assert_eq!(
+            payload,
+            [4, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 2],
+            "the same stack, and the generation its answer may change"
+        );
 
         // A refusal is kept for the panel and the stale evaluation stays visible.
         let mut failure = Writer::new();

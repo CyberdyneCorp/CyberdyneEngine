@@ -645,6 +645,200 @@ CY_TEST_CASE("terrain.evaluate: a stroke in progress shows its ground and marks 
     CY_CHECK(session.refusal(crater_live).find("in progress") != std::string::npos);
 }
 
+namespace {
+
+/// `payload` as a format 4 request from a caller holding `held`.
+std::vector<cy::u8> holding(const std::vector<cy::u8>& payload, cy::u64 held) {
+    std::vector<cy::u8> out;
+    put_u32(out, 4);
+    put_u64(out, held);
+    out.insert(out.end(), payload.begin() + 4, payload.end());
+    return out;
+}
+
+/// The caller of format 4: the evaluation it holds, changed by each reply it takes.
+struct Holder {
+    Reply held;
+    cy::u32 tiles_sent = 0;
+    std::size_t bytes = 0;
+
+    void take(const CyServiceEvent& event) {
+        CY_REQUIRE_EQ(event.kind, static_cast<cy::u32>(CY_SERVICE_EVENT_COMPLETED));
+        bytes = event.payload_size;
+        if (read_u32(event.payload) == 1U) {
+            held = decode(event);
+            tiles_sent = (held.edge / 64) * (held.edge / 64);
+            return;
+        }
+        const cy::u8* at = event.payload;
+        CY_REQUIRE_EQ(read_u32(at), 2U);
+        CY_REQUIRE_EQ(read_u32(at + 12), static_cast<cy::u32>(held.generation));
+        CY_REQUIRE_EQ(read_u32(at + 20), held.edge);
+        held.generation = read_u32(at + 4);
+        held.triangles = read_u32(at + 36);
+        held.hole_quads = read_u32(at + 40);
+        held.collision_holes = read_u32(at + 44);
+        const cy::u32 stale = read_u32(at + 48);
+        at += 52;
+        held.stale.clear();
+        for (cy::u32 index = 0; index < stale * 4; ++index, at += 4) {
+            held.stale.push_back(read_f32(at));
+        }
+        tiles_sent = read_u32(at);
+        at += 4;
+        for (cy::u32 index = 0; index < tiles_sent; ++index) {
+            at = write_tile(at);
+        }
+        CY_REQUIRE(at == event.payload + event.payload_size);
+    }
+
+private:
+    const cy::u8* write_tile(const cy::u8* at) {
+        const std::size_t quads = held.edge - 1;
+        const cy::u32 slot = read_u32(at);
+        at += 4;
+        const std::size_t x = (slot % (quads / 64)) * 64;
+        const std::size_t z = (slot / (quads / 64)) * 64;
+        for (std::size_t row = z; row <= z + 64; ++row, at += 130) {
+            std::copy_n(at, 130,
+                        held.heights.begin() + static_cast<long>(((row * held.edge) + x) * 2));
+        }
+        for (std::size_t row = z; row < z + 64; ++row, at += 512) {
+            std::copy_n(at, 512, held.texels.begin() + static_cast<long>(((row * quads) + x) * 8));
+        }
+        for (std::size_t row = z; row < z + 64; ++row, at += 64) {
+            std::copy_n(at, 64, held.holes.begin() + static_cast<long>((row * quads) + x));
+        }
+        return at;
+    }
+};
+
+void check_same_lattice(const Reply& held, const Reply& whole) {
+    CY_CHECK_EQ(held.edge, whole.edge);
+    CY_CHECK_EQ(held.triangles, whole.triangles);
+    CY_CHECK_EQ(held.hole_quads, whole.hole_quads);
+    CY_CHECK_EQ(held.collision_holes, whole.collision_holes);
+    CY_CHECK(held.heights == whole.heights);
+    CY_CHECK(held.texels == whole.texels);
+    CY_CHECK(held.holes == whole.holes);
+}
+
+/// A position or a number in [0, 1), the same on every host.
+class Dice {
+public:
+    explicit Dice(cy::u32 seed) : state_(seed) {}
+    cy::u32 below(cy::u32 bound) {
+        state_ = (state_ * 1664525U) + 1013904223U;
+        return (state_ >> 8U) % bound;
+    }
+    float unit() { return static_cast<float>(below(1000)) / 1000.0F; }
+
+private:
+    cy::u32 state_;
+};
+
+Record random_record(Dice& dice, cy::u64 id) {
+    const cy::u32 kind = dice.below(12);
+    if (kind == 0) {
+        return noise(id, dice.below(2), 4.0F, 24.0F, 1);
+    }
+    if (kind == 1) {
+        return erosion(id, 0.5F, 1 + dice.below(4));
+    }
+    if (kind == 2) {
+        return crater(id, dice.unit(), dice.unit(), 6.0F + (dice.unit() * 20.0F), -5.0F);
+    }
+    if (kind == 3) {
+        // Levelled to the ground under its first point, as a flatten is.
+        return road(id, 6.0F, {}, {{dice.unit(), dice.unit()}, {dice.unit(), dice.unit()}}, 1);
+    }
+    Stroke drawn = stroke(id, static_cast<Op>(dice.below(6)));
+    drawn.radius = 3.0F + (dice.unit() * 12.0F);
+    drawn.dabs = {{dice.unit(), dice.unit(), 1.0F}, {dice.unit(), dice.unit(), 0.5F}};
+    return brush(id, drawn);
+}
+
+/// Random edits to one stack. Every reply the caller takes must leave it holding what a session
+/// that has seen nothing answers in full; some replies it never sees.
+void random_requests(cy::u32 seed) {
+    Dice dice(seed);
+    Session session;
+    Holder holder;
+    std::vector<Record> stack;
+    cy::u32 whole_replies = 0;
+    constexpr cy::u32 kRequests = 24;
+    for (cy::u32 step = 0; step < kRequests; ++step) {
+        CY_TEST_INFO(seed << ": request " << step);
+        const cy::u32 what = dice.below(6);
+        if (stack.empty() || what < 3) {
+            stack.insert(stack.begin() + dice.below(static_cast<cy::u32>(stack.size()) + 1),
+                         random_record(dice, step + 1));
+        } else if (what == 3) {
+            stack.erase(stack.begin() + dice.below(static_cast<cy::u32>(stack.size())));
+        } else if (what == 4) {
+            Record& toggled = stack[dice.below(static_cast<cy::u32>(stack.size()))];
+            toggled.enabled = !toggled.enabled;
+        } else {
+            std::rotate(stack.begin(), stack.begin() + 1, stack.end());
+        }
+        const std::vector<cy::u8> payload = records(stack, {3, 192.0F});
+        const CyServiceEvent event = session.submit(holding(payload, holder.held.generation));
+        if (dice.below(5) == 0) {
+            continue;
+        }
+        holder.take(event);
+        whole_replies += (holder.tiles_sent == 9U) ? 1U : 0U;
+        Session fresh;
+        check_same_lattice(holder.held, decode(fresh.submit(payload)));
+    }
+    CY_CHECK_LT(whole_replies, kRequests / 2);
+}
+
+}  // namespace
+
+CY_TEST_CASE("terrain.evaluate: format 4's changed tiles leave the caller the whole answer") {
+    random_requests(1);
+}
+
+CY_TEST_CASE("terrain.evaluate: format 4's changed tiles, from a second run of edits") {
+    random_requests(2);
+}
+
+CY_TEST_CASE("terrain.evaluate: format 4 answers whole to a caller holding nothing of use") {
+    Session session;
+    Holder holder;
+    const Record hill = brush(1, stroke(1, kRaise));
+    const std::vector<cy::u8> small = records({hill}, {3, 192.0F});
+    holder.take(session.submit(holding(small, 0)));
+    CY_CHECK_EQ(holder.tiles_sent, 9U);
+    const std::size_t whole = holder.bytes;
+
+    // The same stack again changes nothing, and one dab more changes its own tiles.
+    holder.take(session.submit(holding(small, holder.held.generation)));
+    CY_CHECK_EQ(holder.tiles_sent, 0U);
+    Stroke dab = stroke(2, kPaint);
+    dab.dabs = {{0.9F, 0.9F, 1.0F}};
+    holder.take(session.submit(
+        holding(records({hill, brush(2, dab)}, {3, 192.0F}), holder.held.generation)));
+    CY_CHECK_EQ(holder.tiles_sent, 1U);
+    CY_CHECK_LT(holder.bytes, whole / 8);
+
+    // A generation this session never reached, another size and another terrain.
+    holder.take(session.submit(holding(small, 1000)));
+    CY_CHECK_EQ(holder.tiles_sent, 9U);
+    holder.take(session.submit(holding(records({hill}, {3, 256.0F}), holder.held.generation)));
+    CY_CHECK_EQ(holder.tiles_sent, 9U);
+    std::vector<cy::u8> other = records({hill}, {3, 256.0F});
+    other[4] ^= 0xFFU;
+    holder.take(session.submit(holding(other, holder.held.generation)));
+    CY_CHECK_EQ(holder.tiles_sent, 9U);
+
+    // The formats before it are always answered whole.
+    CY_CHECK_EQ(read_u32(session.submit(other).payload), 1U);
+    CY_CHECK(session.refusal({4, 0, 0, 0, 1, 0}).find("header is truncated") != std::string::npos);
+    CY_CHECK(session.refusal({5, 0, 0, 0}).find("request format") != std::string::npos);
+}
+
 CY_TEST_CASE("terrain.evaluate: noise raises relief and erosion wears it down") {
     Session session;
     const Reply hills = evaluate(session, {noise(1, 7)});

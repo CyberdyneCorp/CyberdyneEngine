@@ -15,7 +15,7 @@ use cy_editor_interface::shell::Shell;
 use cy_editor_interface::specialised::Session;
 use cy_editor_interface::specialised::painting::{PaintingSurface, Sample, Stroke};
 use cy_editor_services::terrain::{TOOLS, TerrainStack};
-use cy_editor_services::terrain_engine::{StaleRegion, TerrainEvaluation};
+use cy_editor_services::terrain_evaluation::{StaleRegion, TILE_QUADS, TerrainEvaluation};
 use cy_editor_visual::colour::{Semantic, Surface};
 
 use super::specialised::{SpecialisedTool, ToolDiagnostic, ToolFrame};
@@ -474,25 +474,73 @@ fn engine_view(panels: &mut Panels<'_>, ctx: &egui::Context, terrain: NodeId) ->
             extent: 1.0,
         };
     };
-    let key = (terrain, evaluation.generation);
-    let texture = match &panels.inputs.terrain_surface {
-        Some((cached, texture)) if *cached == key => texture.clone(),
-        _ => {
-            let texture = ctx.load_texture(
-                "terrain-engine-surface",
-                surface_image(evaluation),
-                egui::TextureOptions::NEAREST,
-            );
-            panels.inputs.terrain_surface = Some((key, texture.clone()));
-            texture
-        }
-    };
+    let texture = surface_texture(&mut panels.inputs.terrain_surface, ctx, terrain, evaluation);
     EngineView {
         texture: Some(texture),
         summary,
         role,
         stale: evaluation.stale.clone(),
         extent: evaluation.extent,
+    }
+}
+
+/// The panel's picture of the engine's surface, and the evaluation it shows.
+pub struct SurfaceTexture {
+    terrain: NodeId,
+    revision: u64,
+    texture: egui::TextureHandle,
+}
+
+/// The surface as a texture, drawing again only the tiles that changed since it was last asked for.
+fn surface_texture(
+    kept: &mut Option<SurfaceTexture>,
+    ctx: &egui::Context,
+    terrain: NodeId,
+    evaluation: &TerrainEvaluation,
+) -> egui::TextureHandle {
+    let quads = evaluation.quads();
+    let usable = kept
+        .take()
+        .filter(|kept| kept.terrain == terrain && kept.texture.size() == [quads, quads]);
+    let mut surface = usable.unwrap_or_else(|| SurfaceTexture {
+        terrain,
+        revision: evaluation.revision,
+        texture: ctx.load_texture(
+            "terrain-engine-surface",
+            surface_image(evaluation),
+            egui::TextureOptions::NEAREST,
+        ),
+    });
+    for tile in evaluation.changed_since(surface.revision) {
+        let square = changed_square(evaluation, tile);
+        surface.texture.set_partial(
+            square.corner,
+            square_image(evaluation, &square),
+            egui::TextureOptions::NEAREST,
+        );
+    }
+    surface.revision = evaluation.revision;
+    let texture = surface.texture.clone();
+    *kept = Some(surface);
+    texture
+}
+
+/// Pixels of the surface's picture.
+#[derive(Debug, PartialEq, Eq)]
+struct Square {
+    corner: [usize; 2],
+    size: [usize; 2],
+}
+
+/// The pixels a changed tile changes: its own quads, and the line before them along each axis, whose
+/// slope is measured to the tile's first samples.
+fn changed_square(evaluation: &TerrainEvaluation, tile: usize) -> Square {
+    let (x, z) = evaluation.tile_corner(tile);
+    let corner = [x.saturating_sub(1), z.saturating_sub(1)];
+    let end = |first: usize| (first + TILE_QUADS).min(evaluation.quads());
+    Square {
+        corner,
+        size: [end(x) - corner[0], end(z) - corner[1]],
     }
 }
 
@@ -517,7 +565,7 @@ pub(crate) fn engine_summary(
             )
         };
     };
-    let holes = evaluation.hole_count();
+    let holes = evaluation.rendered_hole_quads;
     let mut summary = format!(
         "Engine surface {}: {} triangles, {holes} holes cut from rendering and collision",
         evaluation.generation, evaluation.rendered_triangles
@@ -546,57 +594,67 @@ const LAYER_TINTS: [[u8; 3]; 4] = [
     [127, 163, 90],
 ];
 
-/// The engine's lattice as an image, one pixel per quad, rows along x: a hillshade lit from the
-/// north-west, tinted by each texel's painted layers, and transparent where a hole is cut so the
-/// field's sunken well shows through.
+/// The engine's lattice as an image, one pixel per quad, rows along x.
+pub(crate) fn surface_image(evaluation: &TerrainEvaluation) -> egui::ColorImage {
+    let quads = evaluation.quads();
+    square_image(
+        evaluation,
+        &Square {
+            corner: [0, 0],
+            size: [quads, quads],
+        },
+    )
+}
+
+fn square_image(evaluation: &TerrainEvaluation, square: &Square) -> egui::ColorImage {
+    let ([left, top], [width, height]) = (square.corner, square.size);
+    let mut pixels = Vec::with_capacity(width * height);
+    for z in top..top + height {
+        pixels.extend((left..left + width).map(|x| quad_colour(evaluation, x, z)));
+    }
+    egui::ColorImage::new(square.size, pixels)
+}
+
+/// One quad's pixel: a hillshade lit from the north-west, tinted by its texel's painted layers, and
+/// transparent where a hole is cut so the field's sunken well shows through.
 #[expect(
     clippy::cast_precision_loss,
     clippy::cast_possible_truncation,
     clippy::cast_sign_loss,
     reason = "pixel arithmetic over a lattice of at most 1025 samples, clamped to 0..=255"
 )]
-pub(crate) fn surface_image(evaluation: &TerrainEvaluation) -> egui::ColorImage {
-    let quads = (evaluation.edge - 1) as usize;
+fn quad_colour(evaluation: &TerrainEvaluation, x: usize, z: usize) -> egui::Color32 {
+    let quads = evaluation.quads();
+    let at = z * quads + x;
+    if evaluation.holes[at] != 0 {
+        return egui::Color32::TRANSPARENT;
+    }
     let spacing = evaluation.extent / quads as f32;
-    let mut pixels = Vec::with_capacity(quads * quads);
-    for z in 0..quads {
-        for x in 0..quads {
-            let at = z * quads + x;
-            if evaluation.holes[at] != 0 {
-                pixels.push(egui::Color32::TRANSPARENT);
-                continue;
-            }
-            let (x32, z32) = (x as u32, z as u32);
-            let dx = evaluation.height(x32 + 1, z32) - evaluation.height(x32, z32);
-            let dz = evaluation.height(x32, z32 + 1) - evaluation.height(x32, z32);
-            let normal = [-dx / spacing, 1.0, -dz / spacing];
-            let length = (normal[0] * normal[0] + 1.0 + normal[2] * normal[2]).sqrt();
-            let light = [-0.5_f32, 0.707, -0.5];
-            let lit = ((normal[0] * light[0] + normal[1] * light[1] + normal[2] * light[2])
-                / length)
-                .clamp(0.0, 1.0);
-            let grey = 70.0 + 150.0 * lit;
-            let mut colour = [grey; 3];
-            let texel = evaluation.texels[at];
-            for slot in 0..4 {
-                let (layer, weight) = (texel[slot], f32::from(texel[4 + slot]) / 255.0);
-                if layer == 0 || weight == 0.0 {
-                    continue;
-                }
-                let tint = LAYER_TINTS[usize::from(layer - 1) % LAYER_TINTS.len()];
-                for channel in 0..3 {
-                    let tinted = f32::from(tint[channel]) * (grey / 220.0) * 1.3;
-                    colour[channel] += (tinted - colour[channel]) * weight * 0.7;
-                }
-            }
-            pixels.push(egui::Color32::from_rgb(
-                colour[0].clamp(0.0, 255.0) as u8,
-                colour[1].clamp(0.0, 255.0) as u8,
-                colour[2].clamp(0.0, 255.0) as u8,
-            ));
+    let (x32, z32) = (x as u32, z as u32);
+    let here = evaluation.height(x32, z32);
+    let dx = evaluation.height(x32 + 1, z32) - here;
+    let dz = evaluation.height(x32, z32 + 1) - here;
+    let normal = [-dx / spacing, 1.0, -dz / spacing];
+    let length = (normal[0] * normal[0] + 1.0 + normal[2] * normal[2]).sqrt();
+    let light = [-0.5_f32, 0.707, -0.5];
+    let lit = ((normal[0] * light[0] + normal[1] * light[1] + normal[2] * light[2]) / length)
+        .clamp(0.0, 1.0);
+    let grey = 70.0 + 150.0 * lit;
+    let mut colour = [grey; 3];
+    let texel = evaluation.texels[at];
+    for slot in 0..4 {
+        let (layer, weight) = (texel[slot], f32::from(texel[4 + slot]) / 255.0);
+        if layer == 0 || weight == 0.0 {
+            continue;
+        }
+        let tint = LAYER_TINTS[usize::from(layer - 1) % LAYER_TINTS.len()];
+        for channel in 0..3 {
+            let tinted = f32::from(tint[channel]) * (grey / 220.0) * 1.3;
+            colour[channel] += (tinted - colour[channel]) * weight * 0.7;
         }
     }
-    egui::ColorImage::new([quads, quads], pixels)
+    let [red, green, blue] = colour.map(|channel| channel.clamp(0.0, 255.0) as u8);
+    egui::Color32::from_rgb(red, green, blue)
 }
 
 /// A thin outline around each region whose navigation is stale.
@@ -670,7 +728,70 @@ mod tests {
             heights: vec![16384; 9],
             texels,
             holes,
+            revision: 1,
+            tile_revisions: vec![1],
         }
+    }
+
+    /// Two tiles along each edge, with ground that slopes everywhere and a painted, holed corner.
+    fn two_tiles() -> TerrainEvaluation {
+        let mut ground = evaluation(vec![0; 128 * 128], vec![[0; 8]; 128 * 128], 0);
+        ground.edge = 129;
+        ground.heights = (0..129_u16 * 129).map(|at| at.wrapping_mul(37)).collect();
+        ground.texels[70 * 128 + 70] = [1, 0, 0, 0, 200, 0, 0, 0];
+        ground.holes[90 * 128 + 90] = 1;
+        ground.tile_revisions = vec![1; 4];
+        ground
+    }
+
+    #[test]
+    fn redrawing_the_changed_tiles_gives_the_picture_drawn_whole() {
+        let mut ground = two_tiles();
+        let mut picture = surface_image(&ground);
+        // The last tile's samples, its first row and column shared with the tiles before it.
+        for z in 64..129 {
+            for x in 64..129 {
+                ground.heights[z * 129 + x] ^= 0x1F0;
+            }
+        }
+        ground.holes[64 * 128 + 64] = 1;
+        ground.tile_revisions[3] = 2;
+        for tile in ground.changed_since(1) {
+            let square = changed_square(&ground, tile);
+            let patch = square_image(&ground, &square);
+            for (row, pixels) in patch.pixels.chunks_exact(square.size[0]).enumerate() {
+                let start = (square.corner[1] + row) * 128 + square.corner[0];
+                picture.pixels[start..start + pixels.len()].copy_from_slice(pixels);
+            }
+        }
+        assert_eq!(picture, surface_image(&ground));
+    }
+
+    #[test]
+    fn a_changed_tile_redraws_its_quads_and_the_line_before_them() {
+        let ground = two_tiles();
+        let square = |corner, size| Square { corner, size };
+        assert_eq!(changed_square(&ground, 0), square([0, 0], [64, 64]));
+        assert_eq!(changed_square(&ground, 3), square([63, 63], [65, 65]));
+    }
+
+    #[test]
+    fn the_surface_texture_is_kept_and_replaced_only_for_another_terrain_or_size() {
+        let ctx = egui::Context::default();
+        let (here, there) = (NodeId::from_u128(1), NodeId::from_u128(2));
+        let mut ground = two_tiles();
+        let mut kept = None;
+        let first = surface_texture(&mut kept, &ctx, here, &ground).id();
+        ground.revision = 2;
+        ground.tile_revisions[1] = 2;
+        assert_eq!(surface_texture(&mut kept, &ctx, here, &ground).id(), first);
+        assert_eq!(kept.as_ref().map(|kept| kept.revision), Some(2));
+        let other = surface_texture(&mut kept, &ctx, there, &ground).id();
+        assert_ne!(other, first);
+        let small = evaluation(vec![0; 4], vec![[0; 8]; 4], 0);
+        let resized = surface_texture(&mut kept, &ctx, there, &small);
+        assert_ne!(resized.id(), other);
+        assert_eq!(resized.size(), [2, 2]);
     }
 
     #[test]
