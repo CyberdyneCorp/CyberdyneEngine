@@ -95,7 +95,8 @@ GrassGroundSample TerrainGrassGround::at(f64 x, f64 z) const noexcept {
     const terrain::SurfaceSample sample = query_->sample(x, z);
     GrassGroundSample ground;
     ground.height = sample.height;
-    ground.surface = sample.resolved && !sample.hole;
+    // A hole does not resolve.
+    ground.surface = sample.resolved;
     ground.cover = sample.layer < 64 && ((layers_ >> sample.layer) & 1U) != 0U ? 1.0F : 0.0F;
     return ground;
 }

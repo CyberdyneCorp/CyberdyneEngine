@@ -13,6 +13,7 @@
 #include <cstring>
 #include <string>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 #include "frame_scene.h"
@@ -36,7 +37,7 @@ namespace {
 constexpr u32 kPixels = kWidth * kHeight;
 constexpr u32 kGroundSlot = 100;
 constexpr u32 kShadowSlot = 101;
-constexpr u32 kTexels = 4;
+constexpr u32 kTexels = 32;
 constexpr f64 kFloorTop = -1.775;
 
 #define CY_GRASS_DEVICE(fixture)                                          \
@@ -69,7 +70,7 @@ struct Pair {
 
 struct GrassOptions {
     bool grass = true;
-    /// Fill the shadow map with an occluder nearer the sun than anything.
+    /// Put an occluder nearer the sun than anything over the half of the floor left of the eye.
     bool shadowed = false;
 };
 
@@ -271,9 +272,10 @@ private:
         u32 values[kTexels * kTexels * 2U];
         // Depth is reversed, so a stored two is an occluder in front of every receiver and a stored
         // minus one is none.
-        const f32 stored = options_.shadowed ? 2.0F : -1.0F;
         for (u32 texel = 0; texel < kTexels * kTexels; ++texel) {
             values[texel] = 0xFF2030D0U;  // red ground, linear
+            const bool left = texel % kTexels < kTexels / 2U;
+            const f32 stored = options_.shadowed && left ? 2.0F : -1.0F;
             std::memcpy(&values[(kTexels * kTexels) + texel], &stored, sizeof(stored));
         }
         std::memcpy(device_->buffer_mapped_pointer(texels_), values, sizeof(values));
@@ -337,6 +339,8 @@ private:
                 sun = static_cast<u32>(index);
             }
         }
+        // Across the map runs the world's x, ten metres either side of the eye.
+        upload.view.shadow_to_clip[0] = 0.1F;
         upload.view.shadow_to_clip[15] = 1.0F;
         upload.view.shadow_control[0] = kShadowSlot;
         upload.view.shadow_control[1] = sun;
@@ -418,6 +422,22 @@ struct Colour {
         }
     }
     return grown;
+}
+
+/// The pixels left and right of the test occluder's edge, which falls down the middle of the
+/// picture; a strip about it is left out.
+[[nodiscard]] std::pair<std::vector<u32>, std::vector<u32>> halves_of(
+    const std::vector<u32>& pixels) {
+    std::pair<std::vector<u32>, std::vector<u32>> halves;
+    for (const u32 pixel : pixels) {
+        const u32 column = pixel % kWidth;
+        if (column < kWidth * 2U / 5U) {
+            halves.first.push_back(pixel);
+        } else if (column > kWidth * 3U / 5U) {
+            halves.second.push_back(pixel);
+        }
+    }
+    return halves;
 }
 
 [[nodiscard]] Colour mean(const std::vector<u32>& image, const std::vector<u32>& which) {
@@ -794,10 +814,23 @@ CY_TEST_CASE("(g) blades take the sun's shadow the ground they stand on takes") 
         CY_REQUIRE(run->render());
     }
     save("grass_shadowed.png", shadowed.pixels);
-    const std::vector<u32> grown = grown_pixels(lit, bare);
-    const Colour sunlit = mean(lit.pixels, grown);
-    const Colour dark = mean(shadowed.pixels, grown);
-    CY_CHECK_LT(dark.sum(), sunlit.sum() * 0.75);
+    const auto [left, right] = halves_of(grown_pixels(lit, bare));
+    CY_CHECK_LT(mean(shadowed.pixels, left).sum(), mean(lit.pixels, left).sum() * 0.75);
+    CY_CHECK_GT(mean(shadowed.pixels, right).sum(), mean(lit.pixels, right).sum() * 0.98);
+
+    // Light through a blade is the sun's too: none of it in the shade, some of it out of it. The
+    // sun is high here, so the blades are made to pass more than any would.
+    GrassRun opaque(fixture.device(), GrassOptions{true, true});
+    GrassRun clear(fixture.device(), GrassOptions{true, true});
+    opaque.input.look.transmission = 0.0F;
+    clear.input.look.transmission = 6.0F;
+    for (GrassRun* run : {&opaque, &clear}) {
+        CY_REQUIRE(run->ready());
+        CY_REQUIRE(run->plant_floor(200));
+        CY_REQUIRE(run->render());
+    }
+    CY_CHECK_LT(mean(clear.pixels, left).sum(), mean(opaque.pixels, left).sum() * 1.002);
+    CY_CHECK_GT(mean(clear.pixels, right).sum(), mean(opaque.pixels, right).sum() * 1.02);
     CY_CHECK_EQ(fixture.validation_errors(), 0U);
 }
 

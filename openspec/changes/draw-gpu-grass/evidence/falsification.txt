@@ -1,0 +1,189 @@
+# Mutations applied to the shipped sources one at a time, each rebuilt (the shaders' SPIR-V regenerated
+# for a shader mutation), run and restored; the md5 of the source and of the committed SPIR-V verified
+# identical after each restore. Development, Vulkan on an RTX 5060.
+#
+#   expand-*, blade-*, light-*, no-*   render.foliage_grass_gpu
+#   plan-*, falloff-*, cover-*         integration.foliage_grass
+#
+# At first no test caught blade-lit-elsewhere, light-through-in-shade, plan-unordered or
+# plan-short-reach: the shadow test's map was uniform and nothing looked at the light through a blade
+# in shade, and the plan test's ordering tolerance was a patch wide and it never looked at the reach.
+# The tests were tightened and those four are the runs after. At most six reports of each are kept.
+
+== expand-wrong-draw: src/foliage/shaders/grass_expand.slang: 'bladeDraw(patch.key, index, 2u) * 2.0' -> 'bladeDraw(patch.key, index, 3u) * 2.0'
+exit 1 (RED)
+src/foliage/tests/test_grass_gpu.cpp:589: ERROR: CHECK_EQ( different, 0U ) is NOT correct!
+  values: CHECK_EQ( 36168, 0 )
+src/foliage/tests/test_grass_gpu.cpp:530: ERROR: over budget: '(a) the compute pass expands the blades the CPU statement does' spent 7141.272 ms of CPU (7141271815 ns) against a budget of 6551.128 ms (6551127777 ns), in 7419.129 ms of wall clock. The taxonomy in `testing-and-quality` places a test this expensive in the next suite up — move it, or make it cheaper. The clock is the case's own CPU time, which counts SECONDS rather than cycles: on a host whose governor idles at 800 MHz, M7's gate measured the same case at five times its boosted-clock figure, so an IDLE machine is this instrument's worst case. Check the margin with CY_TEST_BUDGET_SCALE=0.5 before believing a regression. The CPU budget is enforced on every host; the stall ceiling here is not enforced: not on a quiet host: no CY_QUIET_HOST marker in the environment: this run was not started by cy_quiet_host.
+src/foliage/tests/test_grass_gpu.cpp:623: ERROR: CHECK_LE( std::fabs(static_cast<f64>(blades.size()) - static_cast<f64>(visible)), 4.0 ) is NOT correct!
+  values: CHECK_LE( 7, 4 )
+src/foliage/tests/test_grass_gpu.cpp:595: ERROR: over budget: '(b) a blade outside the view is not drawn, and none inside it is missing' spent 6817.725 ms of CPU (6817724619 ns) against a budget of 5000.000 ms (5000000000 ns), in 7702.715 ms of wall clock. The taxonomy in `testing-and-quality` places a test this expensive in the next suite up — move it, or make it cheaper. The clock is the case's own CPU time, which counts SECONDS rather than cycles: on a host whose governor idles at 800 MHz, M7's gate measured the same case at five times its boosted-clock figure, so an IDLE machine is this instrument's worst case. Check the margin with CY_TEST_BUDGET_SCALE=0.5 before believing a regression. The CPU budget is enforced on every host; the stall ceiling here is not enforced: not on a quiet host: no CY_QUIET_HOST marker in the environment: this run was not started by cy_quiet_host.
+restored identical
+
+== expand-no-frustum: src/foliage/shaders/grass_expand.slang: 'dot(edge.xyz, root) + edge.w < -height' -> 'dot(edge.xyz, root) + edge.w < -1.0e6'
+exit 1 (RED)
+src/foliage/tests/test_grass_gpu.cpp:623: ERROR: CHECK_LE( std::fabs(static_cast<f64>(blades.size()) - static_cast<f64>(visible)), 4.0 ) is NOT correct!
+  values: CHECK_LE( 1612, 4 )
+restored identical
+
+== expand-near-split: src/foliage/shaders/grass_common.slang: 'return length(root.xz) < falloff.w;' -> 'return length(root.xz) < falloff.w * 1.5;'
+exit 1 (RED)
+src/foliage/tests/test_grass_gpu.cpp:636: ERROR: CHECK_EQ( run.grass().device_report().far_blades, far ) is NOT correct!
+  values: CHECK_EQ( 521, 5421 )
+src/foliage/tests/test_grass_gpu.cpp:637: ERROR: CHECK_EQ( run.grass().device_report().near_blades, blades.size() - far ) is NOT correct!
+  values: CHECK_EQ( 10438, 5538 )
+src/foliage/tests/test_grass_gpu.cpp:595: ERROR: over budget: '(b) a blade outside the view is not drawn, and none inside it is missing' spent 5450.215 ms of CPU (5450215084 ns) against a budget of 5000.000 ms (5000000000 ns), in 5994.111 ms of wall clock. The taxonomy in `testing-and-quality` places a test this expensive in the next suite up — move it, or make it cheaper. The clock is the case's own CPU time, which counts SECONDS rather than cycles: on a host whose governor idles at 800 MHz, M7's gate measured the same case at five times its boosted-clock figure, so an IDLE machine is this instrument's worst case. Check the margin with CY_TEST_BUDGET_SCALE=0.5 before believing a regression. The CPU budget is enforced on every host; the stall ceiling here is not enforced: not on a quiet host: no CY_QUIET_HOST marker in the environment: this run was not started by cy_quiet_host.
+src/foliage/tests/test_grass_gpu.cpp:689: ERROR: over budget: '(d) grass is drawn, with no hole where the two passes disagree on depth' spent 6546.450 ms of CPU (6546449729 ns) on the fastest of 2 runs (the first spent 6546.450 ms; see CY_TEST_BUDGET_REPEATS) against a budget of 5000.000 ms (5000000000 ns), in 7884.502 ms of wall clock. The taxonomy in `testing-and-quality` places a test this expensive in the next suite up — move it, or make it cheaper. The clock is the case's own CPU time, which counts SECONDS rather than cycles: on a host whose governor idles at 800 MHz, M7's gate measured the same case at five times its boosted-clock figure, so an IDLE machine is this instrument's worst case. Check the margin with CY_TEST_BUDGET_SCALE=0.5 before believing a regression. The CPU budget is enforced on every host; the stall ceiling here is not enforced: not on a quiet host: no CY_QUIET_HOST marker in the environment: this run was not started by cy_quiet_host.
+restored identical
+
+== expand-order-by-counter: src/foliage/shaders/grass_expand.slang: 'near ? kNearBlades : kFarBlades], 1u);' -> 'kNearBlades], 1u, place);'
+exit 1 (RED)
+src/foliage/tests/test_grass_gpu.cpp:570: ERROR: CHECK_LE( std::fabs(static_cast<f64>(blades.size()) - static_cast<f64>(expected.size())), 4.0 ) is NOT correct!
+  values: CHECK_LE( 1943, 4 )
+src/foliage/tests/test_grass_gpu.cpp:588: ERROR: CHECK_LE( unmatched, 4U ) is NOT correct!
+  values: CHECK_LE( 101, 4 )
+src/foliage/tests/test_grass_gpu.cpp:623: ERROR: CHECK_LE( std::fabs(static_cast<f64>(blades.size()) - static_cast<f64>(visible)), 4.0 ) is NOT correct!
+  values: CHECK_LE( 715, 4 )
+restored identical
+
+== expand-no-trail: src/foliage/shaders/grass_expand.slang: 'var flatten = trailAt(at);' -> 'var flatten = 0.0;'
+exit 1 (RED)
+src/foliage/tests/test_grass_gpu.cpp:589: ERROR: CHECK_EQ( different, 0U ) is NOT correct!
+  values: CHECK_EQ( 1905, 0 )
+restored identical
+
+== blade-no-motion: src/foliage/shaders/grass_blade.slang: 'bladeCurve(blade, t, settings.anchor.w)' -> 'bladeCurve(blade, t, settings.anchor.z)'
+exit 1 (RED)
+src/foliage/tests/test_grass_gpu.cpp:748: ERROR: CHECK_GT( moving(), 5'000U ) is NOT correct!
+  values: CHECK_GT( 273, 5000 )
+restored identical
+
+== blade-not-flattened: src/foliage/shaders/grass_blade.slang: '1.35), 1.48, blade.flatten)' -> '1.35), 1.48, 0.0)'
+exit 1 (RED)
+src/foliage/tests/test_grass_gpu.cpp:782: ERROR: CHECK_GT( down.front() / kWidth, (up.front() / kWidth) + 4U ) is NOT correct!
+  values: CHECK_GT( 165, 169 )
+restored identical
+
+== blade-lit-elsewhere: src/foliage/shaders/grass_blade.slang: 'lit.relativePosition = input.relativePosition;' -> 'lit.relativePosition = input.relativePosition + float3(40.0, 0.0, 0.0);'
+exit 1 (RED)
+src/foliage/tests/test_grass_gpu.cpp:811: ERROR: CHECK_LT( mean(shadowed.pixels, left).sum(), mean(lit.pixels, left).sum() * 0.75 ) is NOT correct!
+  values: CHECK_LT( 430.373, 322.999 )
+restored identical
+
+== blade-own-colour-far: src/foliage/shaders/grass_blade.slang: 'height * (1.0 - input.along.z * input.along.z)' -> 'height'
+exit 1 (RED)
+src/foliage/tests/test_grass_gpu.cpp:828: ERROR: CHECK_LT( far, near * 0.85 ) is NOT correct!
+  values: CHECK_LT( 1.07581, 0.919158 )
+restored identical
+
+== no-opaque-pass: src/foliage/src/grass_renderer.cpp: '{rendering::FramePassKind::DepthPrepass, rendering::FramePassKind::Opaque}' -> '{rendering::FramePassKind::DepthPrepass, rendering::FramePassKind::DepthPrepass}'
+exit 1 (RED)
+src/foliage/tests/test_grass_gpu.cpp:595: ERROR: CHECK_EQ( fixture.validation_errors(), 0U ) is NOT correct!
+  values: CHECK_EQ( 2, 0 )
+src/foliage/tests/test_grass_gpu.cpp:641: ERROR: CHECK_EQ( fixture.validation_errors(), 0U ) is NOT correct!
+  values: CHECK_EQ( 8, 0 )
+src/foliage/tests/test_grass_gpu.cpp:659: ERROR: CHECK_EQ( fixture.validation_errors(), 0U ) is NOT correct!
+  values: CHECK_EQ( 10, 0 )
+restored identical
+
+== no-compute-check: src/foliage/src/grass_renderer.cpp: 'if (!capabilities.has(rhi::Capability::ComputeShaders))' -> 'if (false && !capabilities.has(rhi::Capability::ComputeShaders))'
+exit 1 (RED)
+src/foliage/tests/test_grass_gpu.cpp:873: ERROR: CHECK_EQ( static_cast<u32>(refused.tier), static_cast<u32>(GrassTier::Off) ) is NOT correct!
+  values: CHECK_EQ( 3, 0 )
+src/foliage/tests/test_grass_gpu.cpp:874: ERROR: CHECK( refused.reason != nullptr ) is NOT correct!
+  values: CHECK( nullptr != nullptr )
+restored identical
+
+== plan-no-ceiling: src/foliage/src/grass.cpp: 'const u32 allowed = math::min(wanted, remaining);' -> 'const u32 allowed = wanted;'
+exit 1 (RED)
+src/foliage/tests/test_grass.cpp:167: ERROR: CHECK_LE( capped_report.value().blades_expanded, 5000u ) is NOT correct!
+  values: CHECK_LE( 51200, 5000 )
+src/foliage/tests/test_grass.cpp:168: ERROR: CHECK_GT( capped_report.value().patches_over_budget, 0u ) is NOT correct!
+  values: CHECK_GT( 0, 0 )
+src/foliage/tests/test_grass.cpp:174: ERROR: CHECK_LT( furthest_expanded, 32.0 ) is NOT correct!
+  values: CHECK_LT( 64.0003, 32 )
+restored identical
+
+== plan-unordered: src/foliage/src/grass.cpp: 'patch.distance * scale' -> 'patch.distance * 0.0F * scale'
+exit 1 (RED)
+src/foliage/tests/test_grass_cover.cpp:261: FATAL ERROR: REQUIRE( distance > last - 0.02 ) is NOT correct!
+  values: REQUIRE( 30.6022 >  30.6801 )
+src/foliage/tests/test_grass_cover.cpp:261: FATAL ERROR: REQUIRE( distance > last - 0.02 ) is NOT correct!
+  values: REQUIRE( 30.5368 >  30.5822 )
+src/foliage/tests/test_grass_cover.cpp:261: FATAL ERROR: REQUIRE( distance > last - 0.02 ) is NOT correct!
+  values: REQUIRE( 30.5041 >  30.5168 )
+restored identical
+
+== plan-short-reach: src/foliage/src/grass.cpp: 'const f64 limit = reach + (half * kSquareReach);' -> 'const f64 limit = reach * 0.8;'
+exit 1 (RED)
+src/foliage/tests/test_grass_cover.cpp:273: ERROR: CHECK_GT( std::hypot(edge.x + 0.5 - 32.0, edge.z + 0.5 - 32.0), 29.0 ) is NOT correct!
+  values: CHECK_GT( 23.9268, 29 )
+restored identical
+
+== falloff-pops: src/foliage/src/grass.cpp: 'const f32 fade = share * kGrassFadeShare;' -> 'const f32 fade = share * 1.0e-6F;'
+exit 1 (RED)
+src/foliage/tests/test_grass_cover.cpp:237: FATAL ERROR: REQUIRE( before - height < 0.03F ) is NOT correct!
+  values: REQUIRE( 1 <  0.03 )
+restored identical
+
+== falloff-not-widened: src/foliage/src/grass.cpp: 'math::min(1.0F / std::sqrt(share), kGrassMaxWidening)' -> '1.0F'
+exit 1 (RED)
+src/foliage/tests/test_grass_cover.cpp:227: ERROR: CHECK_GT( far_width, 1.5F ) is NOT correct!
+  values: CHECK_GT( 1, 1.5 )
+restored identical
+
+== cover-on-roads: src/foliage/src/grass_cover.cpp: 'cell.cover < rules.min_cover' -> 'cell.cover < -1.0F'
+exit 1 (RED)
+src/foliage/tests/test_grass_cover.cpp:126: ERROR: CHECK_GE( refused, 8U * 64U ) is NOT correct!
+  values: CHECK_GE( 0, 512 )
+src/foliage/tests/test_grass_cover.cpp:129: ERROR: CHECK_GT( grow(Kind::Road).report.uncovered, 0U ) is NOT correct!
+  values: CHECK_GT( 0, 0 )
+src/foliage/tests/test_grass_cover.cpp:167: ERROR: CHECK_GT( report->uncovered, 1500U ) is NOT correct!
+  values: CHECK_GT( 0, 1500 )
+restored identical
+
+== cover-under-water: src/foliage/src/grass_cover.cpp: 'cell.lowest < rules.water_level + rules.shore_metres' -> 'cell.lowest < -1.0e6F'
+exit 1 (RED)
+src/foliage/tests/test_grass_cover.cpp:121: ERROR: CHECK_EQ( grown.inside, 0U ) is NOT correct!
+  values: CHECK_EQ( 12288, 0 )
+src/foliage/tests/test_grass_cover.cpp:126: ERROR: CHECK_GE( refused, 8U * 64U ) is NOT correct!
+  values: CHECK_GE( 128, 512 )
+src/foliage/tests/test_grass_cover.cpp:131: ERROR: CHECK_GT( grow(Kind::Lake).report.under_water, 0U ) is NOT correct!
+  values: CHECK_GT( 0, 0 )
+restored identical
+
+== cover-on-cliffs: src/foliage/src/grass_cover.cpp: 'slope_degrees >= rules.max_slope_degrees ?' -> 'slope_degrees >= 91.0F ?'
+exit 1 (RED)
+src/foliage/tests/test_grass_cover.cpp:126: ERROR: CHECK_GE( refused, 8U * 64U ) is NOT correct!
+  values: CHECK_GE( 0, 512 )
+src/foliage/tests/test_grass_cover.cpp:132: ERROR: CHECK_GT( grow(Kind::Cliff).report.too_steep, 0U ) is NOT correct!
+  values: CHECK_GT( 0, 0 )
+restored identical
+
+== cover-layers-alike: src/foliage/src/grass_cover.cpp: 'determinism::substream(cell_stream, layer).value' -> 'determinism::substream(cell_stream, 0).value'
+exit 1 (RED)
+src/foliage/tests/test_grass_cover.cpp:190: ERROR: CHECK_NE( field.patch(0).seed, field.patch(1).seed ) is NOT correct!
+  values: CHECK_NE( 8591205446038365067, 8591205446038365067 )
+restored identical
+
+== cover-ignores-holes: src/foliage/src/grass_cover.cpp: 'ground.surface = sample.resolved;' -> 'ground.surface = true;'
+exit 1 (RED)
+src/foliage/tests/test_grass_cover.cpp:168: ERROR: CHECK_GT( report->without_surface, 0U ) is NOT correct!
+  values: CHECK_GT( 0, 0 )
+restored identical
+
+== cover-any-layer: src/foliage/src/grass_cover.cpp: '((layers_ >> sample.layer) & 1U) != 0U' -> 'layers_ != 0U'
+exit 1 (RED)
+src/foliage/tests/test_grass_cover.cpp:167: ERROR: CHECK_GT( report->uncovered, 1500U ) is NOT correct!
+  values: CHECK_GT( 0, 1500 )
+src/foliage/tests/test_grass_cover.cpp:173: FATAL ERROR: REQUIRE_EQ( sample.layer, kMeadow ) is NOT correct!
+  values: REQUIRE_EQ( 1, 3 )
+src/foliage/tests/test_grass_cover.cpp:173: FATAL ERROR: REQUIRE_EQ( sample.layer, kMeadow ) is NOT correct!
+  values: REQUIRE_EQ( 1, 3 )
+restored identical
+
+== light-through-in-shade: src/foliage/shaders/grass_blade.slang: '    return visible;' -> '    return 1.0;'
+exit 1 (RED)
+src/foliage/tests/test_grass_gpu.cpp:832: ERROR: CHECK_LT( mean(clear.pixels, left).sum(), mean(opaque.pixels, left).sum() * 1.002 ) is NOT correct!
+  values: CHECK_LT( 277.495, 274.198 )
+restored identical

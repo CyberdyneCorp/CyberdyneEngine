@@ -257,9 +257,18 @@ CY_TEST_CASE("the plan is nearest first and never passes the ceiling") {
     for (const GrassPlanEntry& entry : plan) {
         const cy::world::WorldVec3d at = field.patch_origin(entry.patch);
         const f64 distance = std::hypot(at.x + 0.5 - 32.0, at.z + 0.5 - 32.0);
-        CY_REQUIRE(distance > last - 0.8);
+        // To a ring of the ordering, and the millimetre a corner is stored to.
+        CY_REQUIRE(distance > last - 0.02);
         last = distance;
         total += entry.blades;
     }
     CY_CHECK_EQ(total, report->blades_expanded);
+
+    // With room for all, the plan reaches the whole distance.
+    budget.max_blades = 10'000'000;
+    plan.clear();
+    CY_REQUIRE(field.plan(budget, middle(), plan).has_value());
+    CY_REQUIRE_FALSE(plan.empty());
+    const cy::world::WorldVec3d edge = field.patch_origin(plan[plan.size() - 1].patch);
+    CY_CHECK_GT(std::hypot(edge.x + 0.5 - 32.0, edge.z + 0.5 - 32.0), 29.0);
 }
