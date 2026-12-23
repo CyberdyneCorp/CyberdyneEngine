@@ -582,9 +582,9 @@ Status cook_map(const CookRequest& request, MapContent& out, CookReport& report,
     }
     for (const u32 edge :
          {request.albedo_edge, request.layer_map_edge, request.layer_texture_edge}) {
-        if (edge < 64 || edge > kMaxTextureEdge || (edge & (edge - 1U)) != 0) {
+        if (edge < 16 || edge > kMaxTextureEdge || (edge & (edge - 1U)) != 0) {
             return cy::fail(cy::ErrorCode::InvalidArgument,
-                            "a cooked image's edge must be a power of two from 64 to 4096");
+                            "a cooked image's edge must be a power of two from 16 to 4096");
         }
     }
 

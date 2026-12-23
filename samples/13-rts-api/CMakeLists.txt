@@ -89,6 +89,7 @@ if(TARGET cy::import AND TARGET cy::foliage AND TARGET cy::terrain)
                          cy::rendering-fog-of-war cy::game-backend-lockstep
             DEFINITIONS
                 CY_RTS_MAP_SOURCE="${CY_RTS_MAP_SOURCE}"
+                CY_RTS_SMALL_MAP_SOURCE="${CMAKE_CURRENT_SOURCE_DIR}/tests/small_map/small.cymap"
                 CY_RTS_MAP_CONTENT_ROOT="${CMAKE_SOURCE_DIR}"
                 CY_RTS_MAP_PACKAGE="${CY_RTS_MAP_PACKAGE}"
                 CY_TEST_BINARY_DIR="${CMAKE_CURRENT_BINARY_DIR}")

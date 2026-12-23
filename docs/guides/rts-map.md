@@ -62,8 +62,7 @@ device time (`opaque_device_ms=`).
 
 ![The same frame with the ground from the baked image, left, and from its layers, right](../design/images/rts-map-ground.png)
 
-At 1920x1080 on the RTX 5060, `high` costs 0.36 ms more than `baked` in the 200-unit stress and
-0.45 ms more in the overview.
+At 1920x1080 on the RTX 5060, `high` costs 0.41 ms more than `baked` in the 200-unit stress.
 
 A host of its own needs five things: the package loaded first (`load_map`), the map's buildings
 handed to the GI as boxes before the GI is built (`map_gi_boxes`, `HostOptions::extra_gi_boxes`),
@@ -83,7 +82,7 @@ level than the texture has. Its cells of offset and turned texture hide the repe
 
 | Suite | What it decides |
 |---|---|
-| `integration.rts_map` | two cooks write byte-identical packages; the package loads back by id to the content cooked, digest for digest; the level flat, hills and a lake, painted layers and roads, buildings on the ground, a forest kept off the level and the roads, the skinned worker; damaged, mistyped, newer and truncated assets and malformed sources refused with their reasons |
+| `integration.rts_map` | two cooks of a small map with every kind of statement and layer (`tests/small_map/`) write byte-identical packages, and one loads back by id to the content cooked, digest for digest; a second cook of the map itself, in another process, matches the build's package; a layer's textures match a digest every machine must reach; the level flat, hills and a lake, painted layers and roads, buildings on the ground, a forest kept off the level and the roads, the skinned worker; damaged, mistyped, newer and truncated assets and malformed sources refused with their reasons |
 | `integration.rts_map` (fog) | the fog grid a run on the map builds covers the cooked terrain and the level; a unit of another side far from blue's sight, or off the grid, is not drawn |
 | `smoke.rts_api_map` | the session on the map: its gameplay report the headless run's on the same map (the lockstep digest included) and every fog decision the run's without a map; the fog grid the map's 128 m and the company's second group withheld; 420 frames drawn with skinned draws and no validation error, frame 420 against `tests/references/rts_map_420.png`, and a 1080p frame within 16.7 ms |
 | `smoke.rts_api_map` (ground) | every tier drawn as asked with no validation error and the same gameplay report; the default tier's frame 420 against `tests/references/rts_map_420_layered.png` |

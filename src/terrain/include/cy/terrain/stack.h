@@ -269,10 +269,12 @@ private:
     /// A padded height grid: the tile plus one sample for every neighbourhood pass that reaches it.
     struct Padded {
         Array<f32> heights;
+        /// What `diffuse` weighs each sample by, kept from its first pass for the rest.
+        Array<f32> weights;
         u32 edge = 0;
         u32 pad = 0;
 
-        explicit Padded(Allocator& allocator) noexcept : heights(allocator) {}
+        explicit Padded(Allocator& allocator) noexcept : heights(allocator), weights(allocator) {}
 
         [[nodiscard]] f32& at(u32 i, u32 j) noexcept { return heights[(j * edge) + i]; }
         [[nodiscard]] f32 at(u32 i, u32 j) const noexcept { return heights[(j * edge) + i]; }

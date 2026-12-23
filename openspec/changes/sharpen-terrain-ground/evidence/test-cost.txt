@@ -1,0 +1,21 @@
+integration.rts_map, CPU ms of each case, fastest of five runs, debug profile (unoptimised), RTX 5060 host at load 11.
+The budget is 1000 ms; half of it is the aim. Before: two cooks of the real map, 2.7 s in the OPTIMISED profile.
+
+430.680 a second cook of the map is what the build's package holds
+317.954 two cooks of a source are byte-identical and load back
+277.604 the layers are the ground the bake painted
+235.728 art keeps a photograph's hues, and the bake does not move
+224.583 the minimap's contours lie where the map's heights cross
+222.737 the minimap is blue's fog over the map, black where unseen
+219.921 a layer's normals slope the way its height does
+193.102 the build's package is a map, read by id
+183.463 the fog of war's grid covers the whole map
+179.691 the battle stands on the company's field, its map whole
+176.438 a unit of another side far from blue's sight is not drawn
+167.228 the layers' blocks are what the decoded textures were
+116.078 a fifth layer at a point is reported with its place
+115.398 damaged, mistyped, newer and truncated assets are refused
+42.097 a layer's textures are the same bytes on every machine
+0.065 a malformed source fails at its line
+
+CY_TEST_BUDGET_SCALE=0.5: 16 of 16 pass.

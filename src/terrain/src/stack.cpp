@@ -604,6 +604,9 @@ void ModifierStack::diffuse(const Modifier& modifier, Span<const BrushPoint> dab
     f32 above[kMaxEdge];
     f32 row[kMaxEdge];
     const u32 passes = neighbourhood_passes(modifier);
+    // A sample weighs the same in every pass. Without the memory to keep it, it is worked out
+    // again.
+    const bool keeps = grid.weights.resize(grid.heights.size()).has_value();
     for (u32 pass = 0; pass < passes; ++pass) {
         for (u32 i = 0; i < grid.edge; ++i) {
             above[i] = grid.at(i, 0);
@@ -614,7 +617,14 @@ void ModifierStack::diffuse(const Modifier& modifier, Span<const BrushPoint> dab
             }
             const f64 z = sample_z(coord, grid, j);
             for (u32 i = 1; i + 1 < grid.edge; ++i) {
-                const f32 weight = diffusion_weight(modifier, dabs, sample_x(coord, grid, i), z);
+                const usize sample = (static_cast<usize>(j) * grid.edge) + i;
+                const f32 weight =
+                    keeps && pass > 0
+                        ? grid.weights[sample]
+                        : diffusion_weight(modifier, dabs, sample_x(coord, grid, i), z);
+                if (keeps) {
+                    grid.weights[sample] = weight;
+                }
                 if (weight <= 0.0F) {
                     continue;
                 }

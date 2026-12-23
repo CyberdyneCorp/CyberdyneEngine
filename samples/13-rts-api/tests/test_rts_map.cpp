@@ -2,9 +2,11 @@
 // integration.rts_map — the RTS test map of samples/13-rts-api: its source cooks, its package loads
 // through the asset system, and what loads is the map the source describes.
 //
-//   the cook is a pure function   two cooks of content/rts/frontier.cymap write byte-identical
-//                                 packages, and the package loads back to the content it was
-//                                 cooked from, digest for digest
+//   the cook is a pure function   two cooks of tests/small_map/small.cymap, which has every kind of
+//                                 statement and layer, write byte-identical packages, and one loads
+//                                 back to the content it was cooked from, digest for digest; and a
+//                                 cook of content/rts/frontier.cymap here is what the build's own
+//                                 process cooked, all but the parts its smaller images change
 //   the build's package           the package the build cooked (`cy_rts_map_cook`) mounts, every
 //                                 asset is served by id by `AssetSystem`, and it holds a map: the
 //                                 level square flat at zero, hills and a lake round it, painted
@@ -44,7 +46,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
-#include <memory>
+#include <sstream>
 #include <string>
 #include <utility>
 #include <vector>
@@ -90,32 +92,36 @@ namespace layered = cy::rendering::layered;
     return std::string(CY_TEST_BINARY_DIR) + "/" + name;
 }
 
-[[nodiscard]] CookRequest small_cook(const char* package) {
+[[nodiscard]] std::string refusal(const cy::Status& status) {
+    return status.has_value() ? std::string{} : std::string(status.error().message);
+}
+
+[[nodiscard]] std::string read_text(const std::string& path) {
+    const std::vector<u8> bytes = file_bytes(path);
+    return {bytes.begin(), bytes.end()};
+}
+
+/// A cook of `source` with a 256-texel albedo and 64-texel layers.
+[[nodiscard]] CookRequest quick_cook(const std::string& source, const char* package) {
     CookRequest request;
-    request.source = CY_RTS_MAP_SOURCE;
+    request.source = source;
     request.content_root = CY_RTS_MAP_CONTENT_ROOT;
-    request.package = binary(package);
+    request.package = package == nullptr ? std::string{} : binary(package);
     request.albedo_edge = 256;
     request.layer_map_edge = 64;
     request.layer_texture_edge = 64;
     return request;
 }
 
-/// The map cooked small, once: a cook reads every photograph, which is most of a case's time.
-struct FirstCook {
-    MapContent content;
+/// The cook, its refusal printed.
+[[nodiscard]] bool cooks(const CookRequest& request, MapContent& out) {
     CookReport report;
     std::string detail;
-    cy::Status cooked = cy::ok();
-};
-[[nodiscard]] const FirstCook& first_cook() {
-    static const std::unique_ptr<FirstCook> held = [] {
-        auto made = std::make_unique<FirstCook>();
-        made->cooked =
-            cook_map(small_cook("rts-map-a.cypak"), made->content, made->report, made->detail);
-        return made;
-    }();
-    return *held;
+    const cy::Status cooked = cook_map(request, out, report, detail);
+    if (!cooked.has_value()) {
+        std::fprintf(stderr, "%s (%s)\n", refusal(cooked).c_str(), detail.c_str());
+    }
+    return cooked.has_value();
 }
 
 /// The cooked bytes of one asset, wrapped as the cook wraps them, from a payload.
@@ -127,31 +133,25 @@ struct FirstCook {
     return {cooked.begin(), cooked.end()};
 }
 
-[[nodiscard]] std::string refusal(const cy::Status& status) {
-    return status.has_value() ? std::string{} : std::string(status.error().message);
-}
-
 }  // namespace
 
-CY_TEST_CASE("samples/13-rts-api map: two cooks of the source are byte-identical and load back") {
-    const FirstCook& cook = first_cook();
-    if (!cook.cooked.has_value()) {
-        std::fprintf(stderr, "%s (%s)\n", refusal(cook.cooked).c_str(), cook.detail.c_str());
-    }
-    CY_REQUIRE(cook.cooked.has_value());
-    const MapContent& first = cook.content;
+CY_TEST_CASE("samples/13-rts-api map: two cooks of a source are byte-identical and load back") {
+    // A small map with every kind of statement and layer in it. The next case has the real one.
+    MapContent first;
     MapContent second;
-    CookReport report;
-    std::string detail;
-    CY_REQUIRE(cook_map(small_cook("rts-map-b.cypak"), second, report, detail).has_value());
+    CY_REQUIRE(cooks(quick_cook(CY_RTS_SMALL_MAP_SOURCE, "rts-map-a.cypak"), first));
+    CY_REQUIRE(cooks(quick_cook(CY_RTS_SMALL_MAP_SOURCE, "rts-map-b.cypak"), second));
     const std::vector<u8> a = file_bytes(binary("rts-map-a.cypak"));
     const std::vector<u8> b = file_bytes(binary("rts-map-b.cypak"));
     CY_REQUIRE(a.size() > static_cast<std::size_t>(100000U));
     CY_CHECK(a == b);
     CY_CHECK_EQ(content_digest(first), content_digest(second));
+    CY_CHECK_GT(first.foliage.plants.size(), static_cast<std::size_t>(10U));
+    CY_CHECK_EQ(first.layers.layers.size(), static_cast<std::size_t>(4U));
 
     MapContent loaded;
     LoadReport load;
+    std::string detail;
     const cy::Status read = load_map(cy::system_allocator(cy::MemoryDomain::Assets),
                                      binary("rts-map-a.cypak"), loaded, load, detail);
     if (!read.has_value()) {
@@ -161,8 +161,55 @@ CY_TEST_CASE("samples/13-rts-api map: two cooks of the source are byte-identical
     CY_CHECK_EQ(load.assets, 10U + static_cast<u32>(first.layout.textures.size() +
                                                     first.layers.textures.size()));
     CY_CHECK_EQ(load.digest, content_digest(first));
-    std::printf("rts map cook digest=%016llx bytes=%zu foliage=%u\n",
-                static_cast<unsigned long long>(load.digest), a.size(), report.foliage);
+}
+
+CY_TEST_CASE("samples/13-rts-api map: a second cook of the map is what the build's package holds") {
+    // Cooked in this process, against what another process cooked. How a layer looks is taken out
+    // of the source, its photographs and its images: only the layers' textures and the albedo read
+    // that, and those are left out of the comparison, being of the sizes asked for. The small map's
+    // cooks answer for them.
+    std::istringstream text(read_text(CY_RTS_MAP_SOURCE));
+    std::string plain;
+    for (std::string line; std::getline(text, line);) {
+        if (line.starts_with("art ")) {
+            continue;
+        }
+        for (const std::string image : {" stone ", " gravel "}) {
+            const std::size_t at = line.starts_with("layer ") ? line.rfind(image) : line.npos;
+            if (at != line.npos && at > line.find('.')) {
+                line.replace(at, image.size(), " noise ");
+            }
+        }
+        plain += line + "\n";
+    }
+    const std::string source = binary("frontier-plain.cymap");
+    std::FILE* file = std::fopen(source.c_str(), "wb");
+    CY_REQUIRE(file != nullptr);
+    const bool written = std::fwrite(plain.data(), 1, plain.size(), file) == plain.size();
+    const bool closed = std::fclose(file) == 0;
+    CY_REQUIRE(written);
+    CY_REQUIRE(closed);
+
+    MapContent cooked;
+    CookRequest request = quick_cook(source, nullptr);
+    request.albedo_edge = 16;
+    request.layer_map_edge = 16;
+    request.layer_texture_edge = 16;
+    CY_REQUIRE(cooks(request, cooked));
+    MapContent package;
+    LoadReport load;
+    std::string detail;
+    CY_REQUIRE(load_map(cy::system_allocator(cy::MemoryDomain::Assets), CY_RTS_MAP_PACKAGE, package,
+                        load, detail, LayerTexels::Blocks)
+                   .has_value());
+    for (MapContent* content : {&cooked, &package}) {
+        content->albedo = TextureData{};
+        content->layers = LayerSet{};
+    }
+    CY_REQUIRE(package.foliage.plants.size() > 100U);
+    CY_CHECK_EQ(content_digest(cooked), content_digest(package));
+    std::printf("rts map cook digest=%016llx foliage=%zu\n",
+                static_cast<unsigned long long>(load.digest), cooked.foliage.plants.size());
 }
 
 CY_TEST_CASE("samples/13-rts-api map: the build's package is a map, read by id") {
@@ -170,7 +217,7 @@ CY_TEST_CASE("samples/13-rts-api map: the build's package is a map, read by id")
     LoadReport load;
     std::string detail;
     const cy::Status read = load_map(cy::system_allocator(cy::MemoryDomain::Assets),
-                                     CY_RTS_MAP_PACKAGE, map, load, detail);
+                                     CY_RTS_MAP_PACKAGE, map, load, detail, LayerTexels::Blocks);
     if (!read.has_value()) {
         std::fprintf(stderr, "%s (%s)\n", refusal(read).c_str(), detail.c_str());
     }
@@ -285,9 +332,9 @@ CY_TEST_CASE("samples/13-rts-api map: the layers are the ground the bake painted
     LoadReport load;
     std::string detail;
     CY_REQUIRE(load_map(cy::system_allocator(cy::MemoryDomain::Assets), CY_RTS_MAP_PACKAGE, map,
-                        load, detail)
+                        load, detail, LayerTexels::Blocks)
                    .has_value());
-    const LayerSet& set = map.layers;
+    LayerSet& set = map.layers;
     CY_REQUIRE_EQ(set.layers.size(), static_cast<std::size_t>(7U));
     CY_REQUIRE_EQ(set.textures.size(), std::size_t{7U} * kTexturesPerLayer);
     CY_CHECK_EQ(set.indices.width, 512U);
@@ -296,7 +343,7 @@ CY_TEST_CASE("samples/13-rts-api map: the layers are the ground the bake painted
         const bool data = index % kTexturesPerLayer == 2U;
         CY_CHECK_EQ(set.textures[index].width, data ? 512U : 1024U);
         CY_CHECK_EQ(set.textures[index].mips, data ? 10U : 11U);
-        CY_CHECK(set.textures[index].format == PixelFormat::Rgba8);
+        CY_CHECK(set.textures[index].format != PixelFormat::Rgba8);
         // Colour is encoded and the rest is not: read the wrong way a normal map is a slope.
         CY_CHECK_EQ(set.textures[index].srgb, index % kTexturesPerLayer == 0U);
     }
@@ -344,6 +391,8 @@ CY_TEST_CASE("samples/13-rts-api map: the layers are the ground the bake painted
 
     // THE SAME GROUND AS THE BAKE: over the ground each layer leads on, the mean colour evaluated
     // from the layers is the baked image's. Where the light and dark patches fall is each path's.
+    // Sampled a metre apart, no texture is read above its 16-texel level: the largest are left out.
+    CY_REQUIRE(uncompress_layers(3, set).has_value());
     std::vector<layered::TexelImage> images;
     const auto view = [](const TextureData& texture) {
         return layered::TexelImage{cy::Span<const u8>(texture.pixels.data(), texture.pixels.size()),
@@ -415,12 +464,12 @@ CY_TEST_CASE("samples/13-rts-api map: the layers' blocks are what the decoded te
     LoadReport decoded_report;
     MapContent kept;
     MapContent decoded;
+    CY_REQUIRE(cooks(quick_cook(CY_RTS_SMALL_MAP_SOURCE, "rts-map-blocks.cypak"), kept));
+    const std::string package = binary("rts-map-blocks.cypak");
     cy::Allocator& allocator = cy::system_allocator(cy::MemoryDomain::Assets);
     CY_REQUIRE(
-        load_map(allocator, CY_RTS_MAP_PACKAGE, kept, kept_report, detail, LayerTexels::Blocks)
-            .has_value());
-    CY_REQUIRE(
-        load_map(allocator, CY_RTS_MAP_PACKAGE, decoded, decoded_report, detail).has_value());
+        load_map(allocator, package, kept, kept_report, detail, LayerTexels::Blocks).has_value());
+    CY_REQUIRE(load_map(allocator, package, decoded, decoded_report, detail).has_value());
     // One map, however its ground is sampled: online play compares these.
     CY_CHECK_EQ(kept_report.digest, decoded_report.digest);
 
@@ -458,10 +507,8 @@ CY_TEST_CASE("samples/13-rts-api map: a layer's textures are the same bytes on e
     // another would refuse to play against.
     MapSource source;
     u32 line = 0;
-    const std::vector<u8> text = file_bytes(CY_RTS_MAP_SOURCE);
+    const std::vector<u8> text = file_bytes(CY_RTS_SMALL_MAP_SOURCE);
     CY_REQUIRE(parse_map_source(std::string(text.begin(), text.end()), source, line).has_value());
-    // Two are enough to go through all of it, and cost a third of the time.
-    source.layers.resize(2);
     std::vector<Image> images(source.textures.size());
     MapContent content;
     content.terrain.edge = 65;
@@ -486,7 +533,7 @@ CY_TEST_CASE("samples/13-rts-api map: a layer's textures are the same bytes on e
         }
     }
     std::printf("rts map layer textures digest=%016llx\n", static_cast<unsigned long long>(digest));
-    CY_CHECK_EQ(digest, 0x0081'4E1B'79EC'DFEBU);
+    CY_CHECK_EQ(digest, 0x2B19'E763'4B23'95C4U);
 }
 
 CY_TEST_CASE("samples/13-rts-api map: a layer's normals slope the way its height does") {
@@ -494,8 +541,10 @@ CY_TEST_CASE("samples/13-rts-api map: a layer's normals slope the way its height
     LoadReport load;
     std::string detail;
     CY_REQUIRE(load_map(cy::system_allocator(cy::MemoryDomain::Assets), CY_RTS_MAP_PACKAGE, map,
-                        load, detail)
+                        load, detail, LayerTexels::Blocks)
                    .has_value());
+    // The relief is as plain at a quarter of the size, for a sixteenth of the decoding.
+    CY_REQUIRE(uncompress_layers(2, map.layers).has_value());
     const LayerSet& set = map.layers;
     for (std::size_t layer = 0; layer < set.layers.size(); ++layer) {
         // Both at the data's size, which is the normal's second level.
@@ -642,7 +691,7 @@ CY_TEST_CASE("samples/13-rts-api map: the fog of war's grid covers the whole map
     LoadReport load;
     std::string detail;
     CY_REQUIRE(load_map(cy::system_allocator(cy::MemoryDomain::Assets), CY_RTS_MAP_PACKAGE, map,
-                        load, detail)
+                        load, detail, LayerTexels::Blocks)
                    .has_value());
     const TerrainData& terrain = map.terrain;
     CY_REQUIRE(terrain.edge >= 2U);
@@ -681,7 +730,7 @@ CY_TEST_CASE("samples/13-rts-api map: a unit of another side far from blue's sig
     LoadReport load;
     std::string detail;
     CY_REQUIRE(load_map(cy::system_allocator(cy::MemoryDomain::Assets), CY_RTS_MAP_PACKAGE, map,
-                        load, detail)
+                        load, detail, LayerTexels::Blocks)
                    .has_value());
     namespace gfog = cy::gameplay::fog;
     constexpr cy::gameplay::TeamId kBlue = 1;
@@ -714,7 +763,7 @@ CY_TEST_CASE("samples/13-rts-api map: the battle stands on the company's field, 
     LoadReport load;
     std::string detail;
     CY_REQUIRE(load_map(cy::system_allocator(cy::MemoryDomain::Assets), CY_RTS_MAP_PACKAGE, map,
-                        load, detail)
+                        load, detail, LayerTexels::Blocks)
                    .has_value());
     // host/battle.h places the field and sizes a headless battle's fog by these numbers, and
     // game/Battle.swift and game/Contract.swift state them again: they are the map's.
@@ -768,7 +817,7 @@ CY_TEST_CASE("samples/13-rts-api map: the minimap's contours lie where the map's
     LoadReport load;
     std::string detail;
     CY_REQUIRE(load_map(cy::system_allocator(cy::MemoryDomain::Assets), CY_RTS_MAP_PACKAGE, map,
-                        load, detail)
+                        load, detail, LayerTexels::Blocks)
                    .has_value());
     const mm::MinimapRegion region = whole_map(map);
     const MinimapBake bake = minimap_bake(map, region, kMinimapTexels);
@@ -856,7 +905,7 @@ CY_TEST_CASE("samples/13-rts-api map: the minimap is blue's fog over the map, bl
     LoadReport load;
     std::string detail;
     CY_REQUIRE(load_map(cy::system_allocator(cy::MemoryDomain::Assets), CY_RTS_MAP_PACKAGE, map,
-                        load, detail)
+                        load, detail, LayerTexels::Blocks)
                    .has_value());
     const mm::MinimapRegion region = whole_map(map);
     const MinimapBake bake = minimap_bake(map, region, kMinimapTexels);
@@ -910,8 +959,8 @@ CY_TEST_CASE("samples/13-rts-api map: the minimap is blue's fog over the map, bl
 }
 
 CY_TEST_CASE("samples/13-rts-api map: damaged, mistyped, newer and truncated assets are refused") {
-    CY_REQUIRE(first_cook().cooked.has_value());
-    const MapContent& content = first_cook().content;
+    MapContent content;
+    CY_REQUIRE(cooks(quick_cook(CY_RTS_SMALL_MAP_SOURCE, nullptr), content));
     std::vector<u8> layout_payload;
     encode_layout(content.layout, layout_payload);
     const std::vector<u8> cooked = wrap(cy::assets::AssetKind::Binary, layout_payload);

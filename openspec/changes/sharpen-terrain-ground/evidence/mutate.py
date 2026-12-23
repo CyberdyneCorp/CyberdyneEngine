@@ -21,6 +21,8 @@ PIPELINE = "src/rendering/pipeline/src/frame_pipelines.cpp"
 DECODE = "tools/import/src/block_decode.cpp"
 ENCODE = "tools/import/src/block_encode.cpp"
 MAP = "samples/13-rts-api/map/"
+STACK = "src/terrain/src/stack.cpp"
+CODECS = "tools/import/src/image_codecs.cpp"
 EDITOR = "samples/05b-editor-window/runtime/terrain_ground.cpp"
 
 UNIT = "cy_test_unit_rendering_layered_surface"
@@ -28,6 +30,7 @@ TIERS = "cy_test_integration_rendering_layered_ground"
 IMPORT = "cy_test_unit_import"
 THREADED = "cy_test_integration_import_pipeline"
 COOKED = "samples/13-rts-api/cy_test_integration_rts_map"
+TERRAIN = "cy_test_unit_terrain"
 VIEWPORT = "cy_test_smoke_editor_terrain_layers"
 
 MUTATIONS = [
@@ -59,6 +62,18 @@ MUTATIONS = [
     ("a device without the blocks is sent the largest level", EDITOR,
      "std::max(plane.width, plane.height) > kLargestUncompressed",
      "std::max(plane.width, plane.height) > 64U * kLargestUncompressed", VIEWPORT),
+    ("a smoothing pass reads another sample's weight", STACK,
+     "? grid.weights[sample]", "? grid.weights[sample - 1U]", TERRAIN),
+    ("a cook's plants depend on the run", MAP + "map_cook.cpp",
+     "layout.seed = source.seed;",
+     "layout.seed = source.seed; source.seed += static_cast<u64>(started.time_since_epoch().count());",
+     COOKED),
+    ("the first row's average filter ignores its left", CODECS,
+     "const u32 sum = static_cast<u32>(row[index - step]) + above[index];",
+     "const u32 sum = static_cast<u32>(above[index]);", IMPORT),
+    ("the fourth filter prefers the pixel above", CODECS,
+     "return from_left <= std::min(from_up, from_up_left) ? left : other;",
+     "return from_left < std::min(from_up, from_up_left) ? left : other;", IMPORT),
 ]
 
 

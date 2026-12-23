@@ -20,7 +20,7 @@ what the repository should take for this.
 
 The frame binds its own sampler where the texture table's would be. Changing that sampler for everybody would
 move the goldens of scenes with no ground, so it is an option of `PipelineSetup` that defaults to what it was.
-`ground_anisotropy` turns it on at High only: it is most of what High now costs over Medium.
+`ground_anisotropy` turns it on at High only. Eight samples cost no more than four in the 200-unit stress.
 
 The editor's tier can change while its pipelines stand, so the editor asks for High's.
 
@@ -41,6 +41,13 @@ A layer that declares a pattern (furrows, paving) is not turned or offset.
 Online play compares the packages' digests. The cook's layer textures use no `pow`, `sin` or fused
 multiply-add: `map/map_math.h` has the sRGB curve and the sine it needs, and the two libraries are compiled
 with contraction off. Two tests hold digests of the results.
+
+The two cooks compared byte for byte are of a small map with every kind of statement and layer: larger images
+had made two cooks of the real one cost more than the test's CPU budget. The real map is cooked once more, with
+its layers' looks taken out, and its terrain, meshes, plants, placements and content textures compared with the
+package another process cooked. Every case now fits in half its budget in an unoptimised build
+(`evidence/test-cost.txt`). Part of that is the cook's own: a smoothing stroke keeps its weights between passes,
+which made the map's terrain, and a smoothing stroke in the editor, cheaper with the same heights.
 
 The map's other parts still use the C library's functions, as they did: its meshes, and the baked albedo's
 slope and rows.
