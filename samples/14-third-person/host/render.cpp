@@ -15,6 +15,7 @@
 #include <cy/rendering/foliage_surface/level_fade.h>
 #include <cy/rendering/gi_gpu/gpu_frame.h>
 #include <cy/rendering/graph/executor.h>
+#include <cy/rendering/graph/frame_timestamps.h>
 #include <cy/rendering/layered_ground/layered_ground.h>
 #include <cy/rendering/lighting/soft_shadows.h>
 #include <cy/rendering/material/standard.h>
@@ -40,12 +41,12 @@
 #include "clouds.h"
 #include "golden.h"
 #include "grass.h"
-#include "hero_mesh.h"
 #include "hero_rig.h"
 #include "level.h"
 #include "map_format.h"
 #include "map_layers.h"
 #include "plant_set.h"
+#include "thread_time.h"
 #include "tps_host.h"
 
 namespace sample::tps {
@@ -366,8 +367,14 @@ struct Renderer::State {
     f32 sun_lux = 26000.0F;
 
     RenderReport report;
-    /// Every timed frame's milliseconds.
+    /// Every timed frame's milliseconds, the game's part and the draw's.
     std::vector<f64> frame_times;
+    /// The device's clock where the frame begins and where it ends.
+    rendering::FrameTimestamps device_clock;
+    f64 last_device_ms = 0.0;
+    /// The recording thread's own time in the last frame (thread_time.h).
+    ThreadTime last_thread;
+    f64 last_frame_ms = 0.0;
     f64 last_record_ms = 0.0;
     f64 last_wait_ms = 0.0;
     /// The rest of the last frame, milliseconds: the scene placed (camera, hero, sky, rows), the
@@ -1900,6 +1907,18 @@ struct Renderer::State {
             cy::Span<const rhi::BufferTextureCopy>(&region, 1));
     }
 
+    static void stamp_start(const rendering::PassContext& context, void* user) noexcept {
+        const auto* self = static_cast<const State*>(user);
+        self->device_clock.reset(*context.commands);
+        self->device_clock.stamp(*context.commands, 0);
+    }
+
+    static void stamp_end(const rendering::PassContext& context, void* user) noexcept {
+        auto* self = static_cast<State*>(user);
+        self->device_clock.stamp(*context.commands, 1);
+        self->device_clock.complete();
+    }
+
     [[nodiscard]] Status render_frame(bool read_back,
                                       rendering::assembly::AssemblyReport& out) noexcept {
         const auto began_at = std::chrono::steady_clock::now();
@@ -1914,6 +1933,12 @@ struct Renderer::State {
                                                         static_cast<f64>(ground_corner.y)));
         }
         graph.reset();
+        if (device_clock.created()) {
+            device_clock.advance();
+            graph.add_pass("third-person clock starts", rhi::QueueKind::Graphics)
+                .side_effect()
+                .record(&State::stamp_start, this);
+        }
         rendering::assembly::AssemblyView frame_view;
         frame_view.fov_y_radians = fov;
         frame_view.view = view;
@@ -1989,6 +2014,12 @@ struct Renderer::State {
                 .read(capture.output, rhi::Access::FragmentSampledRead)
                 .side_effect();
         }
+        if (device_clock.created()) {
+            graph.add_pass("third-person clock stops", rhi::QueueKind::Graphics)
+                .read(capture.output, rhi::Access::FragmentSampledRead)
+                .side_effect()
+                .record(&State::stamp_end, this);
+        }
         rendering::GraphExecutor executor(*allocator, *device);
         const auto submitted = std::chrono::steady_clock::now();
         last_assemble_ms = std::chrono::duration<f64, std::milli>(submitted - began_at).count();
@@ -1999,6 +2030,10 @@ struct Renderer::State {
         }
         last_record_ms = std::chrono::duration<f64, std::milli>(recorded - submitted).count();
         last_wait_ms = since_ms(recorded);
+        u64 stamps[2] = {};
+        if (executed && device_clock.read(stamps)) {
+            last_device_ms = static_cast<f64>(stamps[1] - stamps[0]) * 1e-6;
+        }
         if (executed && read_back) {
             const auto* mapped = static_cast<const u32*>(device->buffer_mapped_pointer(readback));
             if (mapped == nullptr) {
@@ -2043,6 +2078,7 @@ Renderer::~Renderer() {
     if (device != nullptr) {
         (void)device->wait_idle();
         State& state = *state_;
+        state.device_clock.destroy();
         state.clouds.reset();
         state.ground.destroy();
         state.upscaler.destroy();
@@ -2101,6 +2137,7 @@ Status Renderer::start(ThirdPersonHost& host, const map::MapContent& content,
     if (Status made = state.create_frame(static_cast<u32>(materials)); !made) {
         return made;
     }
+    state.device_clock.create(*state.device, "third-person frame", 2, 0);
     if (Status made = state.create_clouds(); !made) {
         return made;
     }
@@ -2174,6 +2211,7 @@ Status Renderer::frame(ThirdPersonHost& host) noexcept {
     State& state = *state_;
     state.frame = host.frames();
     const auto started = std::chrono::steady_clock::now();
+    const ThreadTime thread_before = thread_time();
     state.set_camera(host);
     if (Status placed = state.place_hero(host); !placed) {
         return placed;
@@ -2195,6 +2233,10 @@ Status Renderer::frame(ThirdPersonHost& host) noexcept {
         return rendered;
     }
     const f64 elapsed = since_ms(started);
+    const ThreadTime thread_after = thread_time();
+    state.last_thread = {thread_after.ran_ms - thread_before.ran_ms,
+                         thread_after.queued_ms - thread_before.queued_ms};
+    state.last_frame_ms = elapsed;
     RenderReport& report = state.report;
     report.frames = state.frame;
     report.draws = state.recorder.report().draws();
@@ -2202,8 +2244,8 @@ Status Renderer::frame(ThirdPersonHost& host) noexcept {
     if (state.frame > kWarmFrames && !still && !video) {
         report.timed += 1;
         report.frame_ms += elapsed;
-        report.worst_ms = std::max(report.worst_ms, elapsed);
-        state.frame_times.push_back(elapsed);
+        state.frame_times.push_back(elapsed + host.last_frame_ms());
+        report.worst_ms = std::max(report.worst_ms, state.frame_times.back());
         report.game_ms += host.last_frame_ms();
         report.record_ms += state.last_record_ms;
         report.device_wait_ms += state.last_wait_ms;
@@ -2252,6 +2294,10 @@ const RenderReport& Renderer::report() const noexcept {
     return state_ == nullptr ? kNone : state_->report;
 }
 
+f64 Renderer::last_frame_ms() const noexcept {
+    return state_ == nullptr ? 0.0 : state_->last_frame_ms;
+}
+
 cy::Span<const cy::play::FrameScope> Renderer::frame_scopes() noexcept {
     if (state_ == nullptr) {
         return {};
@@ -2264,6 +2310,9 @@ cy::Span<const cy::play::FrameScope> Renderer::frame_scopes() noexcept {
     scopes_[3] = {"device_wait_ms", state.last_wait_ms};
     scopes_[4] = {"release_ms", state.last_release_ms};
     scopes_[5] = {"gi_device_ms", state.options.gi && cost.any() ? cost.total_ms() : 0.0};
+    scopes_[6] = {"device_ms", state.last_device_ms};
+    scopes_[7] = {"thread_ran_ms", state.last_thread.ran_ms};
+    scopes_[8] = {"thread_queued_ms", state.last_thread.queued_ms};
     return {scopes_, std::size(scopes_)};
 }
 

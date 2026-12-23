@@ -120,6 +120,8 @@ public:
     /// The last frame's parts — the scene placed, the frame assembled, recorded, waited for on
     /// the device, released — and the GI's device time, milliseconds: the frame log's columns.
     [[nodiscard]] cy::Span<const cy::play::FrameScope> frame_scopes() noexcept;
+    /// The last frame's milliseconds, from placing the scene to the device's end of it.
+    [[nodiscard]] cy::f64 last_frame_ms() const noexcept;
     void print_report() const noexcept;
 
     /// The picture the last frame drew, sampled-ready when played: its texture and extent.
@@ -131,7 +133,7 @@ private:
     struct State;
     cy::Allocator* allocator_;
     std::unique_ptr<State> state_;
-    cy::play::FrameScope scopes_[6];
+    cy::play::FrameScope scopes_[9];
 };
 
 }  // namespace sample::tps

@@ -13,6 +13,8 @@
 //                                                  `--no-upscale`, `--no-validation` as controls
 //   --map <hillside.cypak>                         the cooked level; the build's by default
 //   --frames <n>                                   stop early
+//   --frame-log <file>                             with --render: every frame's times and the
+//                                                  game's scopes, as CSV (samples/play/frame_log.h)
 //   --trace <n>                                    every nth frame, where the capsule, the camera
 //                                                  and the feet are: a developer's view of the run
 //
@@ -99,6 +101,8 @@ struct Arguments {
     const char* audio = nullptr;
     const char* ambience = paths().ambience;
     cy::u64 trace = 0;
+    /// Where every drawn frame's times go, as CSV (samples/play/frame_log.h).
+    const char* frame_log = nullptr;
 #if defined(CY_THIRD_PERSON_RENDER)
     sample::tps::RenderOptions options;
 #endif
@@ -180,6 +184,8 @@ struct Arguments {
             out.render = argv[++index];
         } else if (std::strcmp(flag, "--trace") == 0 && valued) {
             out.trace = std::strtoull(argv[++index], nullptr, 10);
+        } else if (std::strcmp(flag, "--frame-log") == 0 && valued) {
+            out.frame_log = argv[++index];
         } else if (std::strcmp(flag, "--audio") == 0 && valued) {
             out.audio = argv[++index];
         } else if (std::strcmp(flag, "--ambience") == 0 && valued) {
@@ -191,6 +197,25 @@ struct Arguments {
     }
     return out;
 }
+
+#if defined(CY_THIRD_PERSON_RENDER) && defined(CY_THIRD_PERSON_PLAY)
+/// The drawn run's `--frame-log`: the play host's columns, the game's part as `update` and the
+/// renderer's as `draw`.
+void log_frame(cy::play::FrameLog& log, cy::u64 frame, ThirdPersonHost& host,
+               sample::tps::Renderer& renderer) {
+    cy::play::FramePhases phases;
+    phases.update = host.last_frame_ms();
+    phases.draw = renderer.last_frame_ms();
+    phases.whole = phases.update + phases.draw;
+    std::vector<cy::play::FrameScope> scopes;
+    for (const cy::Span<const cy::play::FrameScope> part :
+         {host.frame_scopes(), renderer.frame_scopes()}) {
+        scopes.insert(scopes.end(), part.begin(), part.end());
+    }
+    log.add(frame, false, phases,
+            cy::Span<const cy::play::FrameScope>(scopes.data(), scopes.size()));
+}
+#endif
 
 /// A 16-bit stereo WAV of `mix` at 48 kHz.
 [[nodiscard]] bool write_wav(const char* path, const std::vector<float>& mix) noexcept {
@@ -515,6 +540,9 @@ int main(int process_argc, char** process_argv) {
     }
 #endif
 
+#if defined(CY_THIRD_PERSON_RENDER) && defined(CY_THIRD_PERSON_PLAY)
+    cy::play::FrameLog frame_log;
+#endif
     sample::tps::Player player(*host);
     for (cy::u64 frame = 0; frame < arguments.frames; ++frame) {
         if (cy::Status injected = player.before_frame(frame); !injected) {
@@ -537,6 +565,11 @@ int main(int process_argc, char** process_argv) {
                              static_cast<unsigned long long>(frame), drawn.error().message);
                 return 1;
             }
+#    if defined(CY_THIRD_PERSON_PLAY)
+            if (arguments.frame_log != nullptr) {
+                log_frame(frame_log, frame, *host, *renderer);
+            }
+#    endif
         }
 #endif
     }
@@ -545,6 +578,12 @@ int main(int process_argc, char** process_argv) {
     if (renderer != nullptr) {
         renderer->print_report();
     }
+#    if defined(CY_THIRD_PERSON_PLAY)
+    if (arguments.frame_log != nullptr && !frame_log.write(arguments.frame_log)) {
+        std::fprintf(stderr, "cy_sample_third-person: could not write %s\n", arguments.frame_log);
+        return 1;
+    }
+#    endif
 #endif
     if (arguments.audio != nullptr) {
         if (!write_wav(arguments.audio, mix)) {

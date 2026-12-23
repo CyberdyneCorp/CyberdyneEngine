@@ -231,6 +231,7 @@ if(CY_RENDERER_VULKAN)
                    host/clouds.cpp
                    host/grass.cpp
                    host/render.cpp
+                   host/thread_time.cpp
                    "${CMAKE_SOURCE_DIR}/tests/render/golden.cpp")
     target_link_libraries(cy_sample_third-person PRIVATE
                           cy_sample_plants cy::rendering-foliage-surface
