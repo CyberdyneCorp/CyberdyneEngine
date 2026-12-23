@@ -125,9 +125,10 @@ A single-slot mailbox stays at about one producer interval, and says how many fr
 
 ### What the payload costs
 
-The shared and encoded cases are compared as five short alternating rounds, and each case keeps its
-fastest round. A host that stalls for a second or two then slows some rounds of both, not the whole
-of one, and cannot pass for a slower transport. A transport that is slower is slower in every round.
+The shared and encoded cases run as five short alternating rounds, and the test compares the youngest
+frame of each: an encoded one may be at most one 60 Hz frame older. A busy host only adds age, and to
+some frames more than others, so a median on a starved runner is the host's. A transport that costs
+more makes every frame older, the youngest included. Here the youngest are 0.1 ms and 0.6 ms.
 
 Measured in two Cargo profiles, because this is the one number that moves between them — the copy
 and the encode are real work, and an unoptimised build is doing them at `opt-level = 0`.
