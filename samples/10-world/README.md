@@ -134,10 +134,13 @@ per-pixel spherical-shell march, and foliage wind response remains CPU work. The
 `rendering::assembly` and resolved by `rendering::pipeline` through exposure, tone mapping, and
 output encoding; the emitted manifest records those stages.
 
-There is also no STREAMING: the whole world is resident, every terrain tile is meshed at level 0,
-and `MeshReport::stitched_vertices` is reported precisely so that a reader can see it is zero. The
-streaming binder `src/terrain/`'s README records as its largest gap is still missing, and this
-artefact does not stand in for it.
+**The terrain is drawn at the level each tile needs.** Every tile is meshed at full detail, and
+`terrain::DetailMesh` lays the coarser levels over them. Each frame picks the coarsest tiles within
+a pixel of the full surface (`--terrain-error-pixels`) and culls them three times: for the camera,
+for the water's refraction and for its reflection. `terrain:` in the take's summary counts them.
+
+There is still no STREAMING: the whole world is resident. The streaming binder `src/terrain/`'s
+README records as its largest gap is missing, and this artefact does not stand in for it.
 
 **And there are no RIVERS.** M10 tasks.md 7.1 asks for "terrain with rivers and an ocean"; this world
 has an ocean, a fjord coastline and no river. `cy::water`'s `RiverNetwork` is built and tested —
@@ -510,6 +513,7 @@ in the order the dependencies force. `stage.h`/`stage.cpp` are the renderer and 
 | `--regions <n>` | regions per side. 24 is the 24x24 grid M10's spike measured on |
 | `--still-frame <n>` | which frame the still is taken from |
 | `--upscale <mode>` | `native`, `quality`, `balanced` or `performance`: the world drawn at the mode's render extent with the temporal framework's jitter as the viewport's offset, and reconstructed by `upscale::TemporalUpscalePass` at the frame's `Temporal` stage. No motion vectors, so it reprojects by the camera. `off`, the default, is the frame before, byte for byte |
+| `--terrain-error-pixels <n>` | how far from its full-detail surface a terrain tile may be drawn. 1 is the default; 0 draws every tile in view at full detail, the picture to compare with |
 | `--hold <n>` | draw the still's view `n` more times with the world held before the still is written, and print the median device time of those frames |
 | `--no-frame-files` | draw every frame of the take without writing its PNG |
 

@@ -315,6 +315,8 @@ struct DrawRun {
     /// water shading on.
     bool water = false;
     WorldPush push;
+    /// Drawn as these ranges instead of the one above, with the same bindings and push block.
+    Span<const IndexRange> parts;
 };
 
 struct DrawState {
@@ -437,7 +439,7 @@ void record_draw(const PassContext& context, void* user) noexcept {
     for (u32 index = 0; index < state->run_count; ++index) {
         const DrawRun& run = state->runs[index];
         const bool water = run.water && state->water != nullptr && state->water_bound;
-        if (run.index_count == 0 || (run.water && !water)) {
+        if ((run.index_count == 0 && run.parts.empty()) || (run.water && !water)) {
             continue;
         }
         const bool volume = marches_clouds(run.push.eye[3]);
@@ -457,7 +459,14 @@ void record_draw(const PassContext& context, void* user) noexcept {
             water ? state->water->layout() : state->layout,
             rhi::ShaderStage::Vertex | rhi::ShaderStage::Fragment, 0,
             Span<const u8>(reinterpret_cast<const u8*>(&run.push), sizeof(WorldPush)));
-        context.commands->draw_indexed(run.index_count, 1, run.first_index, run.vertex_offset, 0);
+        for (const IndexRange& part : run.parts) {
+            context.commands->draw_indexed(part.index_count, 1, part.first_index,
+                                           part.vertex_offset, 0);
+        }
+        if (run.parts.empty()) {
+            context.commands->draw_indexed(run.index_count, 1, run.first_index, run.vertex_offset,
+                                           0);
+        }
     }
     context.commands->end_rendering();
     write_mark(context, state->timer, state->mark_after);
@@ -815,6 +824,11 @@ struct Stage::Device {
 
 Stage::Stage(Allocator& allocator) noexcept
     : allocator_(&allocator),
+      terrain_detail_(allocator),
+      terrain_selection_(allocator),
+      terrain_picks_(allocator),
+      terrain_seen_(allocator),
+      terrain_mirrored_(allocator),
       shore_points_(allocator),
       dynamic_vertices_(allocator),
       dynamic_colours_(allocator),
@@ -1690,6 +1704,116 @@ Status Stage::create_visual_pipelines() noexcept {
                                         Span<const rhi::DescriptorWrite>(writes, 10));
 }
 
+namespace {
+
+/// Where a patch stands in the terrain's rows of tiles.
+[[nodiscard]] u32 tile_of(const World& world, const TerrainPatch& patch, u32 side) noexcept {
+    const auto along = [&world](f64 metres) {
+        return static_cast<u32>(
+            std::lround(metres / static_cast<f64>(world.terrain_tile_metres())));
+    };
+    return (along(patch.origin.z) * side) + along(patch.origin.x);
+}
+
+[[nodiscard]] u32 tiles_per_side(const World& world) noexcept {
+    return static_cast<u32>(
+        std::lround(std::sqrt(static_cast<f64>(world.terrain_patches().size()))));
+}
+
+}  // namespace
+
+/// The terrain's vertices, its full-detail tiles in rows and the coarser levels' after them, and
+/// the triangle lists all of them are drawn with.
+Status Stage::lay_terrain(const World& world, const WorldVec3d& middle, Array<Vertex>& vertices,
+                          Array<u32>& indices) noexcept {
+    const u32 side = tiles_per_side(world);
+    Array<Vec3> positions(*allocator_);
+    Array<Vec3> normals(*allocator_);
+    const usize count = world.terrain_patches().size() * terrain::kDetailTileVertices;
+    Status done = positions.resize(count);
+    done = done ? normals.resize(count) : done;
+    if (!done) {
+        return done;
+    }
+    for (const TerrainPatch& patch : world.terrain_patches()) {
+        const usize first = usize{tile_of(world, patch, side)} * terrain::kDetailTileVertices;
+        if (patch.mesh.positions.size() != terrain::kDetailTileVertices || first >= count) {
+            return fail(ErrorCode::InvalidArgument, "the terrain's tiles are not a square of rows");
+        }
+        for (usize index = 0; index < patch.mesh.positions.size(); ++index) {
+            const Vec3& local = patch.mesh.positions[index];
+            // WORLD-RELATIVE, not absolute: the mesh's positions are relative to its tile's corner
+            // and the corner is absolute, so the two are composed in f64 and the result is offset
+            // by the world's centre before it becomes an f32.
+            positions[first + index] = Vec3{
+                static_cast<f32>(patch.origin.x + static_cast<f64>(local.x) - middle.x), local.y,
+                static_cast<f32>(patch.origin.z + static_cast<f64>(local.z) - middle.z)};
+            normals[first + index] = patch.mesh.normals[index];
+        }
+    }
+    done = terrain_detail_.build({side, side, positions.span(), normals.span(), {}});
+    done = done ? positions.append(terrain_detail_.positions()) : done;
+    done = done ? normals.append(terrain_detail_.normals()) : done;
+    done = done ? vertices.resize(positions.size()) : done;
+    for (u32 pattern = 0; done && pattern < terrain::kEdgePatterns; ++pattern) {
+        done = terrain::append_edge_pattern(pattern, indices);
+    }
+    if (!done) {
+        return done;
+    }
+    for (usize index = 0; index < vertices.size(); ++index) {
+        vertices[index].position = positions[index];
+        vertices[index].normal = normals[index];
+    }
+    terrain_selection_.reset();
+    return ok();
+}
+
+/// Keep the chosen tiles a view sees. With `mirror`, the view is the water's reflection: the
+/// camera's own, looking at the terrain mirrored in that level.
+Status Stage::cull_terrain(const cy::Frustum& frustum, const f32* mirror,
+                           Array<IndexRange>& out) const noexcept {
+    out.clear();
+    for (const terrain::DetailPick& pick : terrain_picks_) {
+        const terrain::DetailNode& node = terrain_detail_.nodes()[pick.node];
+        // A quad wider than the box: the upscaler moves the picture by part of a pixel.
+        const Vec3 reach{node.quad_metres, node.quad_metres, node.quad_metres};
+        cy::Aabb box{node.bounds.min - reach, node.bounds.max + reach};
+        if (mirror != nullptr) {
+            const f32 low = (2.0F * *mirror) - box.max.y;
+            box.max.y = (2.0F * *mirror) - box.min.y;
+            box.min.y = low;
+        }
+        if (!frustum.intersects(box)) {
+            continue;
+        }
+        const IndexRange range{pick.coarser_edges * terrain::kPatternIndices,
+                               terrain::kPatternIndices,
+                               static_cast<i32>(pick.node * terrain::kDetailTileVertices)};
+        if (Status kept = out.push_back(range); !kept) {
+            return kept;
+        }
+    }
+    return ok();
+}
+
+/// This frame's tiles for the camera, and the ones its own view draws.
+Status Stage::choose_terrain(Vec3 eye, const cy::Frustum& frustum, StageReport& out) noexcept {
+    const terrain::DetailView view{eye, terrain::pixels_per_radian(render_height_, kFieldOfView)};
+    if (Status picked =
+            terrain_selection_.select(terrain_detail_, view, terrain_policy_, terrain_picks_);
+        !picked) {
+        return picked;
+    }
+    if (Status culled = cull_terrain(frustum, nullptr, terrain_seen_); !culled) {
+        return culled;
+    }
+    out.terrain_tiles = static_cast<u32>(terrain_picks_.size());
+    out.terrain_tiles_drawn = static_cast<u32>(terrain_seen_.size());
+    out.terrain_triangles = out.terrain_tiles_drawn * (terrain::kPatternIndices / 3);
+    return ok();
+}
+
 Status Stage::stage_world(const World& world) noexcept {
     if (!available_) {
         return fail(ErrorCode::Unavailable, "no graphics device answered");
@@ -1699,30 +1823,10 @@ Status Stage::stage_world(const World& world) noexcept {
 
     Array<Vertex> vertices(*allocator_);
     Array<u32> indices(*allocator_);
-    for (const TerrainPatch& patch : world.terrain_patches()) {
-        const u32 base = static_cast<u32>(vertices.size());
-        for (usize index = 0; index < patch.mesh.positions.size(); ++index) {
-            const Vec3& local = patch.mesh.positions[index];
-            Vertex vertex;
-            // WORLD-RELATIVE, not absolute: the mesh's positions are relative to its tile's corner
-            // and the corner is absolute, so the two are composed in f64 and the result is offset
-            // by the world's centre before it becomes an f32.
-            vertex.position = Vec3{
-                static_cast<f32>(patch.origin.x + static_cast<f64>(local.x) - middle.x), local.y,
-                static_cast<f32>(patch.origin.z + static_cast<f64>(local.z) - middle.z)};
-            vertex.normal = patch.mesh.normals[index];
-            if (Status pushed = vertices.push_back(vertex); !pushed) {
-                return pushed;
-            }
-        }
-        for (const u32 index : patch.mesh.indices.span()) {
-            if (Status pushed = indices.push_back(base + index); !pushed) {
-                return pushed;
-            }
-        }
+    if (Status laid = lay_terrain(world, middle, vertices, indices); !laid) {
+        return laid;
     }
     terrain_vertices_ = static_cast<u32>(vertices.size());
-    terrain_indices_ = static_cast<u32>(indices.size());
     if (Status sized = terrain_colours_.resize(vertices.size()); !sized) {
         return sized;
     }
@@ -2506,7 +2610,6 @@ Status Stage::build_dynamic(const World& world, const WorldVec3d& eye, StageRepo
     foliage_index_count_ = extra_indices + static_cast<u32>(proxy_slots);
     out.foliage_triangles = static_cast<u32>(proxy_slots) / 3;
 
-    out.terrain_triangles = terrain_indices_ / 3;
     return ok();
 }
 
@@ -2661,6 +2764,13 @@ Status Stage::declare_water(const World& world, const WorldVec3d& eye,
     if (looking_out) {
         out.reflection.pipeline = device_->dive_pipeline;
     }
+    const cy::Frustum frustum = cy::Frustum::from_view_projection(world_to_clip);
+    if (Status culled =
+            cull_terrain(frustum, looking_out ? nullptr : &view.level, terrain_mirrored_);
+        !culled) {
+        return culled;
+    }
+    out.reflection.runs[1].parts = terrain_mirrored_.span();
     for (u32 index = 0; index < out.reflection.run_count; ++index) {
         WorldPush& push = out.reflection.runs[index].push;
         if (looking_out) {
@@ -3036,8 +3146,11 @@ Status Stage::shoot(const World& world, const WorldVec3d& eye, const WorldVec3d&
         write_vec3(state.runs[0].push.sun, sun, self_shadow);
     }
 
-    state.runs[1].first_index = 0;
-    state.runs[1].index_count = terrain_indices_;
+    if (Status chosen = choose_terrain(relative_eye, view.cull.frustum, out); !chosen) {
+        (void)device.end_frame();
+        return chosen;
+    }
+    state.runs[1].parts = terrain_seen_.span();
     state.runs[1].dynamic = false;
     state.runs[1].push = push;
     state.runs[1].push.light[3] = wet_sand_drawn() ? 1.0F : 0.0F;
@@ -3117,6 +3230,8 @@ Status Stage::shoot(const World& world, const WorldVec3d& eye, const WorldVec3d&
             (void)device.end_frame();
             return declared;
         }
+        out.terrain_tiles_in_pictures =
+            static_cast<u32>(terrain_seen_.size() + terrain_mirrored_.size());
         project_background(state, world.options());
         project_background(water_frame.reflection, world.options());
         water_frame.refraction.timer = device_->timer;
@@ -3366,27 +3481,44 @@ Status Stage::verify_terrain_agreement(const World& world, f32& worst_error,
                     "terrain agreement could not map the device colour stream");
     }
     constexpr f32 kTolerance = 0.0008F;
-    u32 cursor = 0;
+    const u32 side = tiles_per_side(world);
+    Array<Vec3> reference(*allocator_);
+    if (Status sized =
+            reference.resize(world.terrain_patches().size() * terrain::kDetailTileVertices);
+        !sized) {
+        return sized;
+    }
     for (const TerrainPatch& patch : world.terrain_patches()) {
-        if (patch.colours.size() != patch.mesh.positions.size()) {
+        if (patch.colours.size() != terrain::kDetailTileVertices) {
             return fail(ErrorCode::InvalidArgument,
                         "terrain reference did not shade every staged vertex");
         }
-        for (const Vec3& reference : patch.colours.span()) {
-            if (cursor >= terrain_vertices_) {
-                return fail(ErrorCode::OutOfRange,
-                            "terrain reference contains more vertices than the device stream");
+        std::ranges::copy(
+            patch.colours.span(),
+            reference.data() + (usize{tile_of(world, patch, side)} * terrain::kDetailTileVertices));
+    }
+    const auto compare = [&](u32 vertex, const Vec3& expected) {
+        const Vec3 actual = device_colours[vertex];
+        worst_error = std::max({worst_error, std::abs(actual.x - expected.x),
+                                std::abs(actual.y - expected.y), std::abs(actual.z - expected.z)});
+        ++compared;
+    };
+    for (u32 vertex = 0; vertex < reference.size(); ++vertex) {
+        compare(vertex, reference[vertex]);
+    }
+    // A coarser tile's vertices stand on full-detail ones, and are shaded alike.
+    for (u32 node = terrain_detail_.level_zero_count(); node < terrain_detail_.nodes().size();
+         ++node) {
+        for (u32 at = 0; at < terrain::kDetailTileVertices; ++at) {
+            const u32 vertex = (node * terrain::kDetailTileVertices) + at;
+            if (!terrain_detail_.nodes()[node].whole) {
+                ++compared;  // Never drawn.
+                continue;
             }
-            const Vec3 actual = device_colours[cursor++];
-            const f32 errors[3] = {std::abs(actual.x - reference.x),
-                                   std::abs(actual.y - reference.y),
-                                   std::abs(actual.z - reference.z)};
-            for (const f32 error : errors) {
-                worst_error = error > worst_error ? error : worst_error;
-            }
+            compare(vertex, reference[terrain_detail_.source_vertex(node, at % terrain::kTileVerts,
+                                                                    at / terrain::kTileVerts)]);
         }
     }
-    compared = cursor;
     if (compared == 0 || compared != terrain_vertices_) {
         return fail(ErrorCode::InvalidArgument,
                     "terrain agreement did not compare the complete device stream");

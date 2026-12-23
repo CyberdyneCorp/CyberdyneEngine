@@ -348,6 +348,10 @@ bool is_terrain_root(const ser::World& world, const ser::WorldNode& node) noexce
     return field_value(world, node, "TerrainAuthoring", "source") != nullptr;
 }
 
+[[nodiscard]] f32 field_of_view(const first_light::Camera& camera) noexcept {
+    return camera.fov_y_radians > 0.0F ? camera.fov_y_radians : 0.9F;
+}
+
 /// Whether a matrix moves a mesh and does nothing else to it.
 bool only_translates(const Mat4& matrix) noexcept {
     const Vec3 origin = point(matrix, Vec3{});
@@ -462,8 +466,10 @@ struct AuthoredFrame::Mesh {
     u32 index_count = 0;
     i32 vertex_offset = 0;
     /// Indices the buffer keeps room for, when that is more than there are: a terrain gains
-    /// triangles as holes are filled, and must not move the meshes after it.
+    /// triangle lists as holes are cut, and must not move the meshes after it.
     usize index_room = 0;
+    /// The vertices of a terrain's full-detail tiles, which come before the coarser ones'.
+    usize terrain_vertices = 0;
 };
 
 struct AuthoredFrame::Instance {
@@ -529,7 +535,8 @@ AuthoredFrame::AuthoredFrame(Allocator& allocator, rhi::Device& device) noexcept
       transforms_(allocator),
       lights_(allocator),
       pixels_(allocator),
-      motion_texels_(allocator) {
+      motion_texels_(allocator),
+      terrain_detail_(allocator) {
 }
 
 Status AuthoredFrame::create_material_variant_layout() noexcept {
@@ -1880,6 +1887,15 @@ Status AuthoredFrame::resolve_meshes(const ser::World& world) noexcept {
     return ok();
 }
 
+namespace {
+
+/// Room for eight more open tiles' triangle lists than there are.
+usize terrain_index_room(const import::MeshData& mesh) noexcept {
+    return mesh.indices.size() + (usize{8} * terrain::kPatternIndices);
+}
+
+}  // namespace
+
 Status AuthoredFrame::set_terrain(const terrain::RegionSnapshot* snapshot, f32 metres,
                                   u64 generation) noexcept {
     const auto found = std::ranges::find_if(
@@ -1897,22 +1913,17 @@ Status AuthoredFrame::set_terrain(const terrain::RegionSnapshot* snapshot, f32 m
         return ok();
     }
     cooked_looks_.clear();
-    if (found != meshes_.end() && (*found)->data.positions.size() == snapshot->positions.size() &&
+    if (found != meshes_.end() && (*found)->terrain_vertices == snapshot->positions.size() &&
         generation > terrain_generation_) {
         return patch_terrain(**found, *snapshot, metres, generation);
     }
     auto mesh = std::make_unique<Mesh>();
     mesh->reference = std::string(kTerrainMesh);
-    mesh->index_room = snapshot->holes.size() * 6U;
-    if (Status copied = mesh->data.positions.append(snapshot->positions.span()); !copied) {
-        return copied;
+    mesh->terrain_vertices = snapshot->positions.size();
+    if (Status built = terrain_detail_.build(*snapshot, mesh->data); !built) {
+        return built;
     }
-    if (Status copied = mesh->data.normals.append(snapshot->normals.span()); !copied) {
-        return copied;
-    }
-    if (Status copied = mesh->data.indices.append(snapshot->indices.span()); !copied) {
-        return copied;
-    }
+    mesh->index_room = terrain_index_room(mesh->data);
     if (Status status = mesh->data.validate(); !status) {
         return status;
     }
@@ -1946,27 +1957,30 @@ Status AuthoredFrame::patch_terrain(Mesh& mesh, const terrain::RegionSnapshot& s
         static_cast<PackedNormal*>(device_->buffer_mapped_pointer(normals_)) + first_vertex;
     f32 low = snapshot.tiles[0].low;
     f32 high = snapshot.tiles[0].high;
+    std::vector<u32> changed;
     for (usize slot = 0; slot < snapshot.tiles.size(); ++slot) {
         const terrain::RegionTile& tile = snapshot.tiles[slot];
         low = std::min(low, tile.low);
         high = std::max(high, tile.high);
-        if (tile.revision <= terrain_generation_) {
-            continue;
+        if (tile.revision > terrain_generation_) {
+            changed.push_back(static_cast<u32>(slot));
         }
-        const usize first = slot * terrain::kRegionTileVertices;
-        constexpr usize kBytes = terrain::kRegionTileVertices * sizeof(Vec3);
-        std::memcpy(mesh.data.positions.data() + first, snapshot.positions.data() + first, kBytes);
-        std::memcpy(mesh.data.normals.data() + first, snapshot.normals.data() + first, kBytes);
-        std::memcpy(positions + first, snapshot.positions.data() + first, kBytes);
-        for (usize vertex = first; vertex < first + terrain::kRegionTileVertices; ++vertex) {
+    }
+    std::vector<u32> written;
+    if (Status updated =
+            terrain_detail_.update(snapshot, {changed.data(), changed.size()}, mesh.data, written);
+        !updated) {
+        return updated;
+    }
+    for (const u32 first : written) {
+        std::memcpy(positions + first, mesh.data.positions.data() + first,
+                    terrain::kDetailTileVertices * sizeof(Vec3));
+        for (usize vertex = first; vertex < first + terrain::kDetailTileVertices; ++vertex) {
             normals[vertex] = packed_normal(mesh.data, vertex);
         }
     }
-    if (snapshot.index_revision > terrain_generation_) {
-        mesh.data.indices.clear();
-        if (Status copied = mesh.data.indices.append(snapshot.indices.span()); !copied) {
-            return copied;
-        }
+    const bool outgrown = mesh.data.indices.size() > mesh.index_room;
+    if (!outgrown && snapshot.index_revision > terrain_generation_) {
         mesh.index_count = static_cast<u32>(mesh.data.indices.size());
         auto* indices = static_cast<u32*>(device_->buffer_mapped_pointer(indices_));
         std::memcpy(indices + mesh.first_index, mesh.data.indices.data(),
@@ -1982,6 +1996,10 @@ Status AuthoredFrame::patch_terrain(Mesh& mesh, const terrain::RegionSnapshot& s
     }
     terrain_generation_ = generation;
     history_cut_ = true;
+    if (outgrown) {
+        mesh.index_room = terrain_index_room(mesh.data);
+        return upload_geometry();
+    }
     return ok();
 }
 
@@ -2662,8 +2680,11 @@ Status AuthoredFrame::append_instance(const ser::World& world, const ser::WorldN
     if (!instance.receives_shadow) {
         entry.flags &= ~kSpatialReceivesShadow;
     }
-    if (Expected<u32, Error> inserted = index_.insert(entry); !inserted) {
-        return make_unexpected(inserted.error());
+    // A terrain goes in tile by tile once the camera is known: `place_terrain`.
+    if (reference != kTerrainMesh) {
+        if (Expected<u32, Error> inserted = index_.insert(entry); !inserted) {
+            return make_unexpected(inserted.error());
+        }
     }
     if (reference == kTerrainMesh && !terrain_place_) {
         terrain_place_ = TerrainPlace{static_cast<usize>(&node - world.nodes().data()),
@@ -2686,6 +2707,67 @@ Status AuthoredFrame::append_instance(const ser::World& world, const ser::WorldN
         sign_shading(transformed.tint[channel]);
     }
     return transforms_.push_back(transformed);
+}
+
+Status AuthoredFrame::place_terrain(Vec3 eye, f32 pixels_per_radian) noexcept {
+    terrain_patches_.clear();
+    patch_of_slot_.clear();
+    std::vector<TerrainPatch> chosen;
+    usize placement = 0;
+    for (usize row = 0; row < instances_.size(); ++row) {
+        const Instance& placed = instances_[row];
+        if (meshes_[placed.mesh]->reference != kTerrainMesh) {
+            continue;
+        }
+        const Mat4& matrix = current_models_[row].second;
+        if (Status status =
+                terrain_detail_.select(placement, matrix, eye, pixels_per_radian, chosen);
+            !status) {
+            return status;
+        }
+        ++placement;
+        for (const TerrainPatch& patch : chosen) {
+            SpatialEntry entry;
+            entry.bounds = transformed_bounds(patch.bounds, matrix);
+            // One object drawn in parts, as a mesh's sections are: the draws share an identity and
+            // differ in their surface.
+            entry.stable_id = placed.identity;
+            entry.gpu_slot = static_cast<u32>(row);
+            entry.radius = radius_of(entry.bounds);
+            entry.flags &= ~((placed.casts_shadow ? 0U : u32{kSpatialCastsShadow}) |
+                             (placed.receives_shadow ? 0U : u32{kSpatialReceivesShadow}));
+            Expected<u32, Error> slot = index_.insert(entry);
+            if (!slot) {
+                return make_unexpected(slot.error());
+            }
+            terrain_patches_.push_back(patch);
+            patch_of_slot_.resize(std::max<usize>(patch_of_slot_.size(), usize{*slot} + 1), 0U);
+            patch_of_slot_[*slot] = static_cast<u32>(terrain_patches_.size());
+        }
+    }
+    return ok();
+}
+
+const TerrainPatch* AuthoredFrame::patch_at(u32 slot) const noexcept {
+    const u32 held = slot < patch_of_slot_.size() ? patch_of_slot_[slot] : 0U;
+    return held != 0 ? &terrain_patches_[held - 1U] : nullptr;
+}
+
+void AuthoredFrame::count_terrain() noexcept {
+    terrain_drawn_ = {};
+    terrain_drawn_.tiles = static_cast<u32>(terrain_patches_.size());
+    const auto is_terrain = [this](const render::DrawItem& item) {
+        return meshes_[instances_[item.instance_slot].mesh]->reference == kTerrainMesh;
+    };
+    for (const render::DrawItem& item : assembly_.layer(render::SortLayer::Opaque)) {
+        if (is_terrain(item)) {
+            ++terrain_drawn_.seen;
+            terrain_drawn_.triangles += terrain_patches_[item.surface].index_count / 3U;
+        }
+    }
+    for (const render::DrawItem& item : assembly_.unseen_casters()) {
+        terrain_drawn_.shadow_only += is_terrain(item) ? 1U : 0U;
+    }
 }
 
 void AuthoredFrame::sign_shading(const void* data, usize size) noexcept {
@@ -2729,13 +2811,15 @@ Span<const DrawSurface> AuthoredFrame::surfaces(const VisibleInstance& instance,
         return {};
     }
     const Instance& placed = frame.instances_[instance.gpu_slot];
+    const TerrainPatch* patch = frame.patch_at(instance.slot);
     surfaces.resize(placed.materials.size());
     for (usize section = 0; section < surfaces.size(); ++section) {
         DrawSurface& surface = surfaces[section];
         surface = DrawSurface{};
         surface.mesh = placed.mesh + 1U;
         surface.material = placed.materials[section];
-        surface.surface = static_cast<u32>(section);
+        surface.surface = patch != nullptr ? static_cast<u32>(patch - frame.terrain_patches_.data())
+                                           : static_cast<u32>(section);
         surface.blend = render::BlendMode::Opaque;
     }
     return {surfaces.data(), surfaces.size()};
@@ -2765,6 +2849,13 @@ bool AuthoredFrame::geometry(const render::DrawItem& item, const GpuDrawInstance
     out.first_index = mesh.first_index;
     out.index_count = mesh.index_count;
     out.vertex_offset = mesh.vertex_offset;
+    if (mesh.reference == kTerrainMesh) {
+        const TerrainPatch& patch = frame.terrain_patches_[item.surface];
+        out.first_index += patch.first_index;
+        out.index_count = patch.index_count;
+        out.vertex_offset += static_cast<i32>(patch.vertex_offset);
+        return true;
+    }
     if (!mesh.data.sections.empty()) {
         if (item.surface >= mesh.data.sections.size()) {
             return false;
@@ -2899,7 +2990,21 @@ void AuthoredFrame::reflect_sections(usize row, Vec3 eye) noexcept {
             section.first += mesh.data.sections[i].first_index;
             section.count = mesh.data.sections[i].index_count;
         }
-        ocean_->sections.push_back(section);
+        if (mesh.reference != kTerrainMesh) {
+            ocean_->sections.push_back(section);
+            continue;
+        }
+        for (u32 held = 0; held < index_.slot_count(); ++held) {
+            const TerrainPatch* patch = patch_at(held);
+            if (patch == nullptr || index_.entry(held).gpu_slot != row) {
+                continue;
+            }
+            ReflectedSection part = section;
+            part.first += patch->first_index;
+            part.count = patch->index_count;
+            part.offset += static_cast<i32>(patch->vertex_offset);
+            ocean_->sections.push_back(part);
+        }
     }
 }
 
@@ -2963,6 +3068,11 @@ Status AuthoredFrame::render(const ser::World& world, const first_light::Camera&
         }
     }
     if (Status status = build_instances(world, eye, editor_lighting); !status) {
+        return status;
+    }
+    if (Status status =
+            place_terrain(eye, terrain::pixels_per_radian(height_, field_of_view(camera)));
+        !status) {
         return status;
     }
     update_terrain_ground(world);
@@ -3243,7 +3353,7 @@ Status AuthoredFrame::capture(u32 slot, const ser::World& world, const first_lig
     const Vec3 forward = camera.forward;
     const Mat4 view_matrix = look_at(eye, eye + forward, camera.up);
     const Mat4 relative_view = look_at(Vec3{}, forward, camera.up);
-    const f32 fov = camera.fov_y_radians > 0.0F ? camera.fov_y_radians : 0.9F;
+    const f32 fov = field_of_view(camera);
     const f32 near_plane = camera.near_plane > 0.0F ? camera.near_plane : 0.1F;
     const Mat4 projection = perspective_reversed_z(
         fov, static_cast<f32>(width_) / static_cast<f32>(height_), near_plane, 10000.0F);
@@ -3375,10 +3485,21 @@ Status AuthoredFrame::capture(u32 slot, const ser::World& world, const first_lig
         sky_pass = FramePassCallback{&CloudPreview::record, cloud_preview_.get(), {}};
         sky_pass.reads = Span<const FrameResourceRead>(&cloud_preview_->read, 1);
     }
+    // A hill or a wall outside the picture still throws its shadow into it.
+    ShadowCullView casters;
+    if (shadow_light < lights_.size() && !instances_.empty()) {
+        const ShadowFit fit = fit_shadow(shadow_light);
+        casters.shadow_frustum = Frustum::from_view_projection(fit.to_clip);
+        casters.camera_frustum = view.cull.frustum;
+        casters.light_direction = fit.direction;
+        casters.sweep_distance = fit.radius * 4.0F;
+        view.shadow_casters = &casters;
+    }
     AssemblyReport report;
     if (Status status = assembly_.assemble(index_, view, sinks, graph_, report); !status) {
         return status;
     }
+    count_terrain();
     GlobalsData globals;
     const auto now = std::chrono::steady_clock::now();
     globals.time_seconds =
@@ -3405,6 +3526,30 @@ Status AuthoredFrame::capture(u32 slot, const ser::World& world, const first_lig
     return execute_capture(report);
 }
 
+AuthoredFrame::ShadowFit AuthoredFrame::fit_shadow(u32 shadow_light) const noexcept {
+    Aabb bounds = Aabb::empty();
+    for (const Instance& instance : instances_) {
+        bounds.min = Vec3{std::min(bounds.min.x, instance.bounds.min.x),
+                          std::min(bounds.min.y, instance.bounds.min.y),
+                          std::min(bounds.min.z, instance.bounds.min.z)};
+        bounds.max = Vec3{std::max(bounds.max.x, instance.bounds.max.x),
+                          std::max(bounds.max.y, instance.bounds.max.y),
+                          std::max(bounds.max.z, instance.bounds.max.z)};
+    }
+    const Vec3 center = (bounds.min + bounds.max) * 0.5F;
+    const Vec3 size = bounds.max - bounds.min;
+    const f32 radius = std::max({size.x, size.y, size.z, 1.0F}) * 0.85F;
+    const Mat4 light_transform = lights_[shadow_light].transform.to_matrix();
+    const Vec3 direction = normalize(point(light_transform, Vec3{0.0F, 0.0F, -1.0F}) -
+                                     lights_[shadow_light].transform.translation);
+    const Vec3 up =
+        std::fabs(direction.y) > 0.95F ? Vec3{0.0F, 0.0F, 1.0F} : Vec3{0.0F, 1.0F, 0.0F};
+    const Mat4 shadow_view = look_at(center - direction * (radius * 2.0F), center, up);
+    const Mat4 shadow_projection =
+        orthographic_reversed_z(-radius, radius, -radius, radius, 0.1F, radius * 4.0F);
+    return {shadow_projection * shadow_view, direction, radius};
+}
+
 void AuthoredFrame::apply_lighting(FrameUpload& data, Vec3 eye, bool editor_lighting,
                                    u32 shadow_light, bool gi_attached) noexcept {
     // The studio fill belongs to Editor preview only. Game renders the authored lighting without
@@ -3418,27 +3563,7 @@ void AuthoredFrame::apply_lighting(FrameUpload& data, Vec3 eye, bool editor_ligh
         data.view.material_textures[0] = base_color_texture_offset_;
     }
     if (shadow_light < lights_.size() && !instances_.empty()) {
-        Aabb bounds = Aabb::empty();
-        for (const Instance& instance : instances_) {
-            bounds.min = Vec3{std::min(bounds.min.x, instance.bounds.min.x),
-                              std::min(bounds.min.y, instance.bounds.min.y),
-                              std::min(bounds.min.z, instance.bounds.min.z)};
-            bounds.max = Vec3{std::max(bounds.max.x, instance.bounds.max.x),
-                              std::max(bounds.max.y, instance.bounds.max.y),
-                              std::max(bounds.max.z, instance.bounds.max.z)};
-        }
-        const Vec3 center = (bounds.min + bounds.max) * 0.5F;
-        const Vec3 size = bounds.max - bounds.min;
-        const f32 radius = std::max({size.x, size.y, size.z, 1.0F}) * 0.85F;
-        const Mat4 light_transform = lights_[shadow_light].transform.to_matrix();
-        const Vec3 direction = normalize(point(light_transform, Vec3{0.0F, 0.0F, -1.0F}) -
-                                         lights_[shadow_light].transform.translation);
-        const Vec3 up =
-            std::fabs(direction.y) > 0.95F ? Vec3{0.0F, 0.0F, 1.0F} : Vec3{0.0F, 1.0F, 0.0F};
-        const Mat4 shadow_view = look_at(center - direction * (radius * 2.0F), center, up);
-        const Mat4 shadow_projection =
-            orthographic_reversed_z(-radius, radius, -radius, radius, 0.1F, radius * 4.0F);
-        const Mat4 shadow_to_clip = shadow_projection * shadow_view * Mat4::from_translation(eye);
+        const Mat4 shadow_to_clip = fit_shadow(shadow_light).to_clip * Mat4::from_translation(eye);
         for (u32 row = 0; row < 4; ++row) {
             for (u32 column = 0; column < 4; ++column) {
                 data.view.shadow_to_clip[(row * 4U) + column] = shadow_to_clip.at(row, column);

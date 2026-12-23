@@ -88,6 +88,7 @@ function(cy_editor_window_runtime_declare_tests)
                 "${tests_dir}/../authored_components.cpp"
                 "${tests_dir}/../authored_frame.cpp"
                 "${tests_dir}/../ground_materials.cpp"
+                "${tests_dir}/../terrain_detail.cpp"
                 "${tests_dir}/../terrain_ground.cpp"
                 "${tests_dir}/../gi_runtime.cpp"
                 "${tests_dir}/../overlay.cpp"
@@ -125,6 +126,7 @@ function(cy_editor_window_runtime_declare_tests)
                 "${tests_dir}/../authored_components.cpp"
                 "${tests_dir}/../authored_frame.cpp"
                 "${tests_dir}/../ground_materials.cpp"
+                "${tests_dir}/../terrain_detail.cpp"
                 "${tests_dir}/../terrain_ground.cpp"
                 "${tests_dir}/../gi_runtime.cpp"
                 "${tests_dir}/../overlay.cpp"
@@ -183,6 +185,7 @@ function(cy_editor_window_runtime_declare_tests)
                 "${tests_dir}/../authored_components.cpp"
                 "${tests_dir}/../authored_frame.cpp"
                 "${tests_dir}/../ground_materials.cpp"
+                "${tests_dir}/../terrain_detail.cpp"
                 "${tests_dir}/../terrain_ground.cpp"
                 "${tests_dir}/../gi_runtime.cpp"
                 "${tests_dir}/../overlay.cpp"
@@ -205,6 +208,37 @@ function(cy_editor_window_runtime_declare_tests)
                                    "${tests_dir}/.." "${CMAKE_SOURCE_DIR}/tests/render")
         set_tests_properties(smoke.editor_terrain_layers PROPERTIES
             SKIP_REGULAR_EXPRESSION "no Vulkan device on this machine")
+        cy_add_test(
+            NAME editor_terrain_detail
+            KIND smoke
+            SOURCES
+                "${tests_dir}/test_terrain_detail.cpp"
+                "${tests_dir}/../authored_components.cpp"
+                "${tests_dir}/../authored_frame.cpp"
+                "${tests_dir}/../ground_materials.cpp"
+                "${tests_dir}/../terrain_detail.cpp"
+                "${tests_dir}/../terrain_ground.cpp"
+                "${tests_dir}/../gi_runtime.cpp"
+                "${tests_dir}/../overlay.cpp"
+                "${tests_dir}/../material_runtime.cpp"
+                "${tests_dir}/../wind_field_preview.cpp"
+                "${tests_dir}/../world_view.cpp"
+                "${CMAKE_SOURCE_DIR}/tests/render/golden.cpp"
+            DEPENDENCIES
+                cy::rendering-layered-ground cy::rendering-layered-surface cy::terrain
+                cy::rendering-pipeline cy::rendering-sky-gpu cy::rendering-skinning cy::import
+                cy::core-assets cy::graph-material cy::sample-first-light cy::scene-serialization
+                cy::scene cy::editor-backend cy::rendering-material-slang cy::shader
+                cy::rendering-lightmaps cy::rendering-gi-gpu cy::game-backend-illumination
+                cy::gameplay-play cy::weather cy::rhi-vulkan cy::rhi-null
+            DEFINITIONS
+                "CY_TEST_PROJECT=\"${CMAKE_SOURCE_DIR}\""
+                "CY_EDITOR_ENGINE_ROOT=\"${CMAKE_SOURCE_DIR}\""
+                "CY_SHADER_STAGE_PARENT=\"${CMAKE_SOURCE_DIR}/src/rendering\"")
+        target_include_directories(cy_test_smoke_editor_terrain_detail PRIVATE
+                                   "${tests_dir}/.." "${CMAKE_SOURCE_DIR}/tests/render")
+        set_tests_properties(smoke.editor_terrain_detail PROPERTIES
+            SKIP_REGULAR_EXPRESSION "no Vulkan device on this machine")
     endif()
 
     if(APPLE AND CY_RENDERER_METAL AND CY_SHADER_SLANG)
@@ -216,6 +250,7 @@ function(cy_editor_window_runtime_declare_tests)
                 "${tests_dir}/../authored_components.cpp"
                 "${tests_dir}/../authored_frame.cpp"
                 "${tests_dir}/../ground_materials.cpp"
+                "${tests_dir}/../terrain_detail.cpp"
                 "${tests_dir}/../terrain_ground.cpp"
                 "${tests_dir}/../gi_runtime.cpp"
                 "${tests_dir}/../overlay.cpp"
@@ -281,6 +316,7 @@ function(cy_editor_window_runtime_declare_tests)
                 "${tests_dir}/../authored_components.cpp"
                 "${tests_dir}/../authored_frame.cpp"
                 "${tests_dir}/../ground_materials.cpp"
+                "${tests_dir}/../terrain_detail.cpp"
                 "${tests_dir}/../terrain_ground.cpp"
                 "${tests_dir}/../gi_runtime.cpp"
                 "${tests_dir}/../overlay.cpp"
@@ -604,6 +640,7 @@ function(cy_editor_window_runtime_declare_tests)
 
     # Keep every device test using AuthoredFrame on the same surface pipeline as the host.
     foreach(target cy_test_smoke_editor_ocean cy_test_smoke_editor_terrain_layers
+                   cy_test_smoke_editor_terrain_detail
                    cy_test_smoke_editor_volumetric_clouds
                    cy_test_smoke_editor_authored_frame_metal
                    cy_test_smoke_editor_authored_frame_vulkan)

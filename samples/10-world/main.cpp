@@ -165,6 +165,9 @@ struct Options {
     /// The water's quality tier: `high` evaluates the whole detail spectrum per pixel, `medium`
     /// every second train and `low` every fourth, with the foam's lace drawn at its mean.
     std::string water_quality = "high";
+    /// How far from its full-detail surface a terrain tile may be drawn, in pixels. Zero draws
+    /// every tile in view at full detail, which is what a picture is compared with.
+    f32 terrain_error_pixels = 1.0F;
     u32 water_detail_stride = 1;
     bool upscaled = false;
     cy::rendering::upscale::UpscaleMode upscale_mode = cy::rendering::upscale::UpscaleMode::Quality;
@@ -313,6 +316,7 @@ private:
             cursor.number("--regions", out.regions) || cursor.number("--seed", out.seed) ||
             cursor.number("--seconds", out.seconds) ||
             cursor.number("--budget-ms", out.budget_ms) ||
+            cursor.number("--terrain-error-pixels", out.terrain_error_pixels) ||
             cursor.flag("--headless", out.headless) ||
             cursor.flag("--no-cloud-shadows", out.no_cloud_shadows) ||
             cursor.flag("--reference-clouds", out.reference_clouds) ||
@@ -750,6 +754,26 @@ void print_device_time(const Take& take) {
     }
 }
 
+/// How much of the terrain the frames' own views drew.
+void print_terrain(const Take& take) {
+    u64 tiles = 0;
+    u64 drawn = 0;
+    u32 most = 0;
+    u64 pictures = 0;
+    for (const StageReport& frame : take.drawn.span()) {
+        tiles += frame.terrain_tiles;
+        drawn += frame.terrain_tiles_drawn;
+        pictures += frame.terrain_tiles_in_pictures;
+        most = std::max(most, frame.terrain_triangles);
+    }
+    const auto count = static_cast<f64>(std::max<usize>(take.drawn.size(), 1));
+    std::printf(
+        "  terrain: %.0f of %.0f tiles in view and %.0f in the water's pictures, mean; "
+        "%u triangles in view at most\n",
+        static_cast<f64>(drawn) / count, static_cast<f64>(tiles) / count,
+        static_cast<f64>(pictures) / count, most);
+}
+
 /// The three numbers a reader wants from the curve, and where the worst frame was.
 void print_budget(const Take& take) {
     f64 worst = 0.0;
@@ -772,6 +796,7 @@ void print_budget(const Take& take) {
                 mean, worst, static_cast<unsigned long long>(worst_frame),
                 take.sun.empty() ? 0.0 : static_cast<double>(take.sun[worst_frame]));
     print_device_time(take);
+    print_terrain(take);
     // A BUDGET HELD BY DROPPING WORK IS NOT A BUDGET HELD, so the one lever in this world that
     // actually throttles says so on its own line rather than only in a column. Weather defers a
     // field publication whose lattice would exceed the tick's allowance, and a frame that published
@@ -938,6 +963,12 @@ struct Band {
     const auto& authored_ocean = world.options().authored_ocean;
     const f32 default_water_detail = options.water_detail ? 0.65F : 0.0F;
     stage.set_water_detail(authored_ocean ? authored_ocean->visual_ripples : default_water_detail);
+    cy::terrain::DetailPolicy detail;
+    detail.max_error_pixels = options.terrain_error_pixels;
+    if (options.terrain_error_pixels <= 0.0F) {
+        detail.max_quad_pixels = 1.0e-6F;
+    }
+    stage.set_terrain_detail(detail);
     stage.set_ground_marker(options.ground_marker);
     stage.set_fog(options.fog);
     // The plant proxies are written on the world's workers; the streams hold the same bits

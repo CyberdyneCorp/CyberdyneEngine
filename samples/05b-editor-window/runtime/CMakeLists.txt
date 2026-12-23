@@ -74,6 +74,7 @@ cy_add_module(
         script_runtime.cpp
         service_queue.cpp
         ground_materials.cpp
+        terrain_detail.cpp
         terrain_ground.cpp
         wind_field_preview.cpp
         world_view.cpp

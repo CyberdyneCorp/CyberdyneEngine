@@ -17,6 +17,7 @@ and `test_producer.cpp` holds the refusal a second producer of `soil` gets.
 | `include/cy/terrain/material.h` | The bounded texel and the overflow report, the four frequency bands, the rules that read environment fields, painting, and the runtime virtual-texture page producer |
 | `include/cy/terrain/deform.h` | The three deformation classes, the two delta channels, the overlay round trip and the bounded replication message |
 | `include/cy/terrain/meshing.h` | `mesh_tile()`: the grid, the level stitch, the holes, the fallback path and the cache key |
+| `include/cy/terrain/detail.h` | The tiles to draw for a camera: the hierarchy over a lattice, each coarse tile's measured error, the choice by pixels, and the sixteen index lists that join two levels |
 | `include/cy/terrain/collision.h` | The collision heightfield physics takes, and the navigation surface derived from it with declared cost mappings |
 | `include/cy/terrain/stack.h` | The non-destructive modifier stack, its derivation key, its declared halo and the cook that flattens it; the editor's brush modifier (raise, lower, smooth, flatten, paint, hole); an imported heightmap as a modifier |
 | `include/cy/terrain/heightmap.h` | `read_heightmap()`: a cooked height grid as a borrowed view a stack can stand on, refused unless it is square and a whole number of tiles |
@@ -84,6 +85,7 @@ module for one to be.
 
 ## What is NOT here, and what M10's later rows owe
 
+- **Every tile is resident.** `detail.h` chooses which level of a tile is drawn, not which is loaded.
 - **No streaming binder.** `world::Channel::Terrain` exists and `cell_tile_footprint()` is the
   arithmetic a cooker and a streamer both need, but nothing yet pages terrain tiles through
   `residency::ResidencyServer` the way `environment::FieldStreaming` pages field tiles.
@@ -98,6 +100,27 @@ module for one to be.
   heightfield payload, while `ModifierStack::flatten()` produces runtime tiles into a store.
   Serialising evaluated tiles into a cell's `Terrain` channel is still
   `save-and-persistence`'s encoding.
+
+## Which tiles are drawn
+
+`DetailMesh` builds the hierarchy over the full-detail tiles a renderer already holds. A coarse
+tile is the same samples decimated, so how far it is from the full-detail surface is measured, not
+assumed. `DetailSelection` picks, for one camera, the coarsest tiles within
+`DetailPolicy::max_error_pixels` of it, one pixel by default. A level therefore changes while the
+difference is too small to see, and there is no morph.
+
+Neighbouring picks are one level apart at most, and the finer draws only the vertices the coarser
+has along their shared edge. That needs sixteen index lists for the whole terrain and moves no
+vertex. A tile with a hole has its own triangles and never meets a coarser one.
+
+The pick covers the terrain, seen or not. Each view culls it for itself, so a hill behind the camera
+casts the shadow of what would be drawn there. Collision, navigation, queries and the brush read
+level 0 and never come here.
+
+`integration.terrain_detail` welds the drawn triangles by the bits of their positions and counts the
+edges left open, and measures in pixels how far the surface moves along a flight. The editor's
+viewport and [`samples/10-world`](../../samples/10-world/README.md) draw this way; the RTS map, 128 m
+across, does not.
 
 ## The editor's brushes
 

@@ -85,6 +85,12 @@ function(cy_terrain_declare_tests)
         DEPENDENCIES cy::terrain cy::navigation)
 
     cy_add_test(
+        NAME terrain_detail
+        KIND integration
+        SOURCES "${cy_terrain_tests_dir}/test_detail.cpp"
+        DEPENDENCIES cy::terrain)
+
+    cy_add_test(
         NAME terrain_cook
         KIND integration
         SOURCES "${cy_terrain_tests_dir}/test_cook.cpp"

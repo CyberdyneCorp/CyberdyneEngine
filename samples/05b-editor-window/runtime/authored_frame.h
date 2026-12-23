@@ -21,6 +21,7 @@
 
 #include "gi_runtime.h"
 #include "scene.h"
+#include "terrain_detail.h"
 #include "terrain_ground.h"
 #include "world_view.h"
 
@@ -93,6 +94,16 @@ struct SkinnedPreview {
     Vec3 position;
 };
 
+/// What the last frame drew the terrain as.
+struct TerrainDrawn {
+    /// Tiles covering the terrain, at every level.
+    u32 tiles = 0;
+    /// Those the camera sees, their triangles, and the ones only the shadow map needs.
+    u32 seen = 0;
+    u64 triangles = 0;
+    u32 shadow_only = 0;
+};
+
 class AuthoredFrame {
 public:
     AuthoredFrame(Allocator& allocator, rhi::Device& device) noexcept;
@@ -113,6 +124,11 @@ public:
     /// like. `terrain_layers()` says when it is not, and why.
     [[nodiscard]] Status set_terrain(const terrain::RegionSnapshot* snapshot, f32 metres,
                                      u64 generation) noexcept;
+    /// How far a drawn terrain tile may be from the full-detail surface.
+    void set_terrain_detail(const terrain::DetailPolicy& policy) noexcept {
+        terrain_detail_.set_policy(policy);
+    }
+    [[nodiscard]] const TerrainDrawn& terrain_drawn() const noexcept { return terrain_drawn_; }
     /// How the next frames shade the terrain's layers. A picture setting; `High` by default.
     void set_terrain_tier(rendering::layered::GroundTier tier) noexcept;
     /// What the last frame drew the terrain with.
@@ -221,6 +237,11 @@ private:
     /// Copy the tiles made since the generation on screen over a terrain mesh of the same size.
     [[nodiscard]] Status patch_terrain(Mesh& mesh, const terrain::RegionSnapshot& snapshot,
                                        f32 metres, u64 generation) noexcept;
+    /// Choose each terrain's tiles for this camera and put them in the spatial index.
+    [[nodiscard]] Status place_terrain(Vec3 eye, f32 pixels_per_radian) noexcept;
+    void count_terrain() noexcept;
+    /// The tile of the terrain a spatial slot holds, or null.
+    [[nodiscard]] const TerrainPatch* patch_at(u32 slot) const noexcept;
     void map_terrain_layers(const terrain::RegionSnapshot& snapshot, f32 metres) noexcept;
     [[nodiscard]] Status create_materials() noexcept;
     [[nodiscard]] Status create_material_variant_layout() noexcept;
@@ -251,6 +272,13 @@ private:
     [[nodiscard]] Status bind_scene_textures() noexcept;
     void apply_lighting(rendering::pipeline::FrameUpload& data, Vec3 eye, bool editor_lighting,
                         u32 shadow_light, bool gi_attached) noexcept;
+    /// The one shadow view, fitted to everything the frame holds.
+    struct ShadowFit {
+        Mat4 to_clip;
+        Vec3 direction;
+        f32 radius = 0.0F;
+    };
+    [[nodiscard]] ShadowFit fit_shadow(u32 shadow_light) const noexcept;
     [[nodiscard]] Status execute_capture(rendering::assembly::AssemblyReport& report) noexcept;
     /// Settle how this frame draws the terrain, from the document's layers.
     void update_terrain_ground(const scene::serialization::World& world) noexcept;
@@ -329,6 +357,12 @@ private:
         bool own_material = false;
     };
     std::unique_ptr<TerrainGround> terrain_ground_;
+    TerrainDetail terrain_detail_;
+    /// This frame's terrain tiles, over every terrain in the scene, and which of them each spatial
+    /// slot holds, plus one.
+    std::vector<TerrainPatch> terrain_patches_;
+    std::vector<u32> patch_of_slot_;
+    TerrainDrawn terrain_drawn_;
     std::optional<TerrainPlace> terrain_place_;
     bool terrain_layered_ = false;
     std::vector<std::pair<std::string, std::optional<GroundLook>>> cooked_looks_;

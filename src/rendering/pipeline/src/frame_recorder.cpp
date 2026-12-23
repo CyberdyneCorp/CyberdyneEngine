@@ -98,10 +98,10 @@ struct LayerRange {
     u32 count = 0;
 };
 
-[[nodiscard]] LayerRange layer_range(const FrameAssembly& assembly,
-                                     render::SortLayer layer) noexcept {
+/// Where a slice of the assembly's draw list is in it.
+[[nodiscard]] LayerRange range_of(const FrameAssembly& assembly,
+                                  Span<const render::DrawItem> slice) noexcept {
     const DrawList& list = assembly.draws();
-    const Span<const render::DrawItem> slice = assembly.layer(layer);
     LayerRange range;
     if (slice.empty() || list.items.empty()) {
         return range;
@@ -332,12 +332,11 @@ void bind_skinned_streams(rhi::CommandBuffer& commands, const GeometrySource& ge
     return true;
 }
 
-/// One geometry pass: bind the state, walk the layer, draw what has geometry.
-void draw_layer(FrameRecorder& recorder, const PassContext& context, FramePipelineKind pipeline,
-                render::SortLayer layer, u32& counter) noexcept {
-    FrameAssembly& assembly = *recorder.assembly();
+/// One geometry pass: bind the state, walk the draws, draw what has geometry.
+void draw_items(FrameRecorder& recorder, const PassContext& context, FramePipelineKind pipeline,
+                Span<const render::DrawItem> items, u32& counter) noexcept {
     const GeometrySource& geometry = recorder.geometry();
-    const LayerRange range = layer_range(assembly, layer);
+    const LayerRange range = range_of(*recorder.assembly(), items);
     if (range.count == 0) {
         return;
     }
@@ -454,6 +453,11 @@ void draw_layer(FrameRecorder& recorder, const PassContext& context, FramePipeli
     }
 }
 
+void draw_layer(FrameRecorder& recorder, const PassContext& context, FramePipelineKind pipeline,
+                render::SortLayer layer, u32& counter) noexcept {
+    draw_items(recorder, context, pipeline, recorder.assembly()->layer(layer), counter);
+}
+
 // --- The callbacks -------------------------------------------------------------------------
 
 /// Stage 1. The transfer `ForwardFrame` declared and nobody recorded.
@@ -542,6 +546,8 @@ void record_shadow(const PassContext& context, void* user) noexcept {
                     FramePipelineKind::Shadow);
     u32 draws = 0;
     draw_layer(recorder, context, FramePipelineKind::Shadow, render::SortLayer::Opaque, draws);
+    draw_items(recorder, context, FramePipelineKind::Shadow, recorder.assembly()->unseen_casters(),
+               draws);
     context.commands->end_rendering();
     ++recorder.mutable_report().passes;
 }
