@@ -43,8 +43,7 @@ InstanceHistory::InstanceHistory(Allocator& allocator) noexcept
     : rows_(allocator), ids_(allocator) {}
 
 Status InstanceHistory::advance(Span<const InstanceTransform> current, Span<const u64> ids,
-                                Vec3 camera_motion, bool cut,
-                                Span<InstanceTransform> previous) noexcept {
+                                Vec3 camera_motion, bool cut, RowSink previous) noexcept {
     if (previous.size() != current.size()) {
         return fail(ErrorCode::InvalidArgument,
                     "instance history: the previous rows must be as many as the current ones");
@@ -60,17 +59,18 @@ Status InstanceHistory::advance(Span<const InstanceTransform> current, Span<cons
     for (usize slot = 0; slot < current.size(); ++slot) {
         const bool known = !cut && slot < kept.size() && same_instance(kept_ids, ids, slot);
         if (!known) {
-            previous[slot] = current[slot];
+            previous.write(slot, current[slot]);
             ++report_.new_rows;
             continue;
         }
-        previous[slot] = rebase_previous_row(kept[slot], camera_motion);
+        InstanceTransform before = rebase_previous_row(kept[slot], camera_motion);
         // Tint and the unused word travel with the current row: only the placement is history.
-        std::memcpy(previous[slot].tint, current[slot].tint, sizeof(previous[slot].tint));
+        std::memcpy(before.tint, current[slot].tint, sizeof(before.tint));
+        previous.write(slot, before);
         // Its previous placement is not its current one. Under a still camera that is exactly the
         // objects that moved in the world; under a moving one the rebase rounds, and a still object
         // may count.
-        if (!same_placement(previous[slot], current[slot])) {
+        if (!same_placement(before, current[slot])) {
             ++report_.moved;
         }
     }

@@ -9,6 +9,11 @@
 // THE FRAME'S OWN SHADERS ARE UNTOUCHED: these are pipelines a draw selects
 // (`FrameRecorder::set_draw_pipeline`), so an opaque draw costs what it did.
 //
+// A DRAW IS A RUN OF PLANTS. The record is at the push constant plus the instance, and its index goes
+// on to the fragment stage, so plants that share a mesh and a material are one call
+// (`DrawPipelineSelection::instanced`). Everything that differs between them — the placement, the
+// tint, the phase, the fade — is read through that record.
+//
 // THE STREAMS are the frame's four with two of them read differently, which `pack_place` in
 // foliage_surface.h writes:
 //
@@ -126,13 +131,16 @@ struct FoliageVertex
     float3 normal : TEXCOORD1;
     float2 uv : TEXCOORD2;
     float openness : TEXCOORD3;
+    nointerpolation uint drawIndex : TEXCOORD4;
 };
 
 [shader("vertex")]
 FoliageVertex cyFoliageForwardVertex(float3 modelPosition : POSITION, float4 packed : NORMAL,
-                                     float2 uv : TEXCOORD0, float2 place : TEXCOORD1)
+                                     float2 uv : TEXCOORD0, float2 place : TEXCOORD1,
+                                     uint instanceId : SV_InstanceID)
 {
-    let draw = cyFrameView.drawInstances[cyDraw.drawIndex];
+    let index = cyDraw.drawIndex + instanceId;
+    let draw = cyFrameView.drawInstances[index];
     let placed = placedVertex(draw, modelPosition, packed, place);
     FoliageVertex output;
     output.relative = placed.relative;
@@ -140,6 +148,7 @@ FoliageVertex cyFoliageForwardVertex(float3 modelPosition : POSITION, float4 pac
     output.normal = rotateToRelative(cyFrameView.instances[draw.instanceSlot],
                                      decodeOctahedral(packed.xy));
     output.uv = uv;
+    output.drawIndex = index;
     output.openness = packed.z;
     return output;
 }
@@ -152,13 +161,16 @@ struct FoliageDepthVertex
     float2 uv : TEXCOORD2;
     float4 currentClip : TEXCOORD3;
     float4 previousClip : TEXCOORD4;
+    nointerpolation uint drawIndex : TEXCOORD5;
 };
 
 [shader("vertex")]
 FoliageDepthVertex cyFoliageDepthVertex(float3 modelPosition : POSITION, float4 packed : NORMAL,
-                                        float2 uv : TEXCOORD0, float2 place : TEXCOORD1)
+                                        float2 uv : TEXCOORD0, float2 place : TEXCOORD1,
+                                     uint instanceId : SV_InstanceID)
 {
-    let draw = cyFrameView.drawInstances[cyDraw.drawIndex];
+    let index = cyDraw.drawIndex + instanceId;
+    let draw = cyFrameView.drawInstances[index];
     let placed = placedVertex(draw, modelPosition, packed, place);
     FoliageDepthVertex output;
     output.relative = placed.relative;
@@ -166,6 +178,7 @@ FoliageDepthVertex cyFoliageDepthVertex(float3 modelPosition : POSITION, float4 
     output.normal = rotateToRelative(cyFrameView.instances[draw.instanceSlot],
                                      decodeOctahedral(packed.xy));
     output.uv = uv;
+    output.drawIndex = index;
     output.currentClip = output.position;
     let point = float4(placed.previousRelative, 1.0);
     output.previousClip = float4(dot(cyFrame.previousRelativeToClipRow0, point),
@@ -179,17 +192,21 @@ struct FoliageShadowVertex
 {
     float4 position : SV_Position;
     float2 uv : TEXCOORD0;
+    nointerpolation uint drawIndex : TEXCOORD1;
 };
 
 [shader("vertex")]
 FoliageShadowVertex cyFoliageShadowVertex(float3 modelPosition : POSITION, float4 packed : NORMAL,
-                                          float2 uv : TEXCOORD0, float2 place : TEXCOORD1)
+                                          float2 uv : TEXCOORD0, float2 place : TEXCOORD1,
+                                     uint instanceId : SV_InstanceID)
 {
-    let draw = cyFrameView.drawInstances[cyDraw.drawIndex];
+    let index = cyDraw.drawIndex + instanceId;
+    let draw = cyFrameView.drawInstances[index];
     let placed = placedVertex(draw, modelPosition, packed, place);
     FoliageShadowVertex output;
     output.position = transformToShadowClip(placed.relative);
     output.uv = uv;
+    output.drawIndex = index;
     return output;
 }
 
@@ -271,7 +288,7 @@ float3 reliefNormal(float3 normal, float3 relative, float2 uv, float2 slope)
 [shader("fragment")]
 float cyFoliageShadowFragment(FoliageShadowVertex input) : SV_Target
 {
-    let draw = cyFrameView.drawInstances[cyDraw.drawIndex];
+    let draw = cyFrameView.drawInstances[input.drawIndex];
     if (cutOut(draw.material, draw.parameterOffset, input.uv, input.position.xy))
     {
         discard;
@@ -282,7 +299,7 @@ float cyFoliageShadowFragment(FoliageShadowVertex input) : SV_Target
 [shader("fragment")]
 CyDepthOutput cyFoliageDepthFragment(FoliageDepthVertex input, bool front : SV_IsFrontFace)
 {
-    let draw = cyFrameView.drawInstances[cyDraw.drawIndex];
+    let draw = cyFrameView.drawInstances[input.drawIndex];
     let plane = leafPlane(input.relative);
     if (cutOut(draw.material, draw.parameterOffset, input.uv, input.position.xy))
     {
@@ -353,7 +370,7 @@ float3 transmitted(float3 albedo, float3 transmission, float3 normal, float3 rel
 [shader("fragment")]
 float4 cyFoliageForwardFragment(FoliageVertex input, bool front : SV_IsFrontFace) : SV_Target
 {
-    let draw = cyFrameView.drawInstances[cyDraw.drawIndex];
+    let draw = cyFrameView.drawInstances[input.drawIndex];
     let material = draw.material;
     var normal = facingNormal(normalize(input.normal), leafPlane(input.relative), front);
     var openness = input.openness;
@@ -390,7 +407,7 @@ float4 cyFoliageForwardFragment(FoliageVertex input, bool front : SV_IsFrontFace
     lit.relativePosition = input.relative;
     lit.normal = normal;
     lit.uv = input.uv;
-    lit.drawIndex = cyDraw.drawIndex;
+    lit.drawIndex = input.drawIndex;
     lit.lightmapUv = float2(0.0);
     return cyShadeForward(surface, lit);
 }

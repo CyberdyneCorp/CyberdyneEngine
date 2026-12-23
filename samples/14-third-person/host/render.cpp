@@ -221,6 +221,9 @@ struct DrawMesh {
     /// where each begins, with the end after the last. Empty for anything that is not a plant.
     std::vector<u32> level_parts;
     std::vector<cy::render::MeshLod> chain;
+    /// A plant's first draw identity, one for each of its parts. The draws of one part of one shape
+    /// are then neighbours in the sorted list, and the recorder draws them instanced.
+    u32 first_identity = 0;
 
     [[nodiscard]] bool plant() const noexcept { return !chain.empty(); }
 };
@@ -314,6 +317,8 @@ struct Renderer::State {
     HillsideGrass grass;
 
     std::vector<DrawMesh> meshes;
+    /// Past every index into `meshes`, which is every other draw's identity.
+    u32 next_plant_identity = 0x4000U;
     std::vector<Instance> instances;
     std::vector<pipeline::InstanceTransform> rows;
     rhi::BufferHandle positions;
@@ -948,7 +953,7 @@ struct Renderer::State {
         for (u32 part = first; part < end; ++part) {
             rendering::DrawSurface surface;
             surface.material = material_slots[mesh.parts[part].material];
-            surface.mesh = instance.mesh;
+            surface.mesh = mesh.plant() ? mesh.first_identity + part : instance.mesh;
             surface.surface = part;
             surface.parameter_offset = fade;
             surface.blend = mesh.parts[part].translucent ? cy::render::BlendMode::Translucent
@@ -1088,9 +1093,9 @@ struct Renderer::State {
     }
 
     /// One shape of a species, all its levels one mesh.
-    [[nodiscard]] static DrawMesh plant_mesh(Streams& streams, const plants::Species& species,
-                                             const plants::Shape& shape, u32 first_material,
-                                             i32 vertex_offset) {
+    [[nodiscard]] DrawMesh plant_mesh(Streams& streams, const plants::Species& species,
+                                      const plants::Shape& shape, u32 first_material,
+                                      i32 vertex_offset) {
         DrawMesh mesh;
         mesh.vertex_offset = vertex_offset;
         mesh.low = Vec3{1e9F, 1e9F, 1e9F};
@@ -1119,6 +1124,8 @@ struct Renderer::State {
             }
         }
         mesh.level_parts.push_back(static_cast<u32>(mesh.parts.size()));
+        mesh.first_identity = next_plant_identity;
+        next_plant_identity += static_cast<u32>(mesh.parts.size());
         return mesh;
     }
 

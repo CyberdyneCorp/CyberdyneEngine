@@ -1,0 +1,21 @@
+The opaque pass keeps a fragment whose depth EQUALS the prepass's, and the two passes have a vertex
+shader each. The grass lost pixels to two pipelines rounding one vertex differently. Do the plants?
+
+NO, on an RTX 5060 with Vulkan. Two counts, both with wind, and both shown to see a disagreement:
+
+1. render.foliage_surface (i): three overlapping cards from 48 places at 48 times, every other frame
+   instanced. A hole is a pixel with the prepass's motion and the opaque target's clear value.
+2. The third-person demo played at 1080p with the opaque target cleared to magenta (a build that is
+   not committed), 20 frames ten apart as the camera follows the run. A hole is a magenta pixel.
+
+  forward vertex stage                    1. holes of 3,143,003 pixels     2. magenta pixels a frame
+  as committed                            0                                0 in every frame
+  its depth raised one unit in the last   1,235,265                        176,857 to 231,372
+  its x raised one unit in the last       0                                1,701 to 3,632
+
+The played run's first frame is not counted: its camera starts under the courtyard's floor.
+
+The shadow pass has a camera of its own and nothing is compared with it for equality.
+
+Nothing guarantees this on another driver: the positions carry no Invariant decoration. Case (i) runs
+wherever the render tests do, and is what would say so.

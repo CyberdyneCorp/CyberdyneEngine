@@ -152,6 +152,20 @@ CY_TEST_CASE("adjacent draws sharing pipeline, material and mesh merge into one 
     CY_CHECK_EQ(batches[1].mesh, 6U);
 }
 
+CY_TEST_CASE("draws merge whatever their depth, and never across a surface or a layer") {
+    const DrawItem near = draw(SortLayer::Opaque, 3, 4, 5, 1.0F, 1);
+    const DrawItem far = draw(SortLayer::Opaque, 3, 4, 5, 90.0F, 2);
+    CY_REQUIRE(near.key != far.key);
+    CY_CHECK(draws_can_merge(near, far));
+    DrawItem other = far;
+    other.surface = near.surface + 1U;
+    CY_CHECK_FALSE(draws_can_merge(near, other));
+    CY_CHECK_FALSE(draws_can_merge(near, draw(SortLayer::Opaque, 2, 4, 5, 1.0F, 3)));
+    CY_CHECK_FALSE(draws_can_merge(near, draw(SortLayer::Opaque, 3, 5, 5, 1.0F, 3)));
+    CY_CHECK_FALSE(draws_can_merge(near, draw(SortLayer::Opaque, 3, 4, 6, 1.0F, 3)));
+    CY_CHECK_FALSE(draws_can_merge(near, draw(SortLayer::Transparent, 3, 4, 5, 1.0F, 3)));
+}
+
 CY_TEST_CASE("an empty draw list produces no batches and no error") {
     cy::Array<InstancedBatch> batches(allocator());
     const auto count = build_instanced_batches(cy::Span<const DrawItem>(), batches);

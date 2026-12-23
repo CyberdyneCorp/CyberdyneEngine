@@ -302,6 +302,7 @@ bool FoliageSurface::select(FramePipelineKind kind, bool two_sided,
             out.layout = layout_;
             out.material_set = sets_[slot_];
             out.vertex_streams = pipeline::kForwardPassStreamCount;
+            out.instanced = true;
             return true;
         }
     }
