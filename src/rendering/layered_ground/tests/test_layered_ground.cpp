@@ -1,19 +1,19 @@
 // SPDX-License-Identifier: MIT
-// integration.rts_layered_ground — the map's ground drawn from its layers: which tier a device
+// integration.rendering_layered_ground — a ground drawn from its layers: which tier a device
 // draws, what the shader is told about the eye, and that a frame still on the device keeps what it
 // was told.
 //
 // On the null device, which holds buffers and descriptor sets as handles over plain memory: what is
-// decided here is who writes which one. The picture is smoke.rts_api_map's.
+// decided here is who writes which one. The picture is smoke.rts_api_map's and
+// smoke.editor_terrain_layers'.
 
 #include <cy/backends/rhi/null/null_device.h>
 #include <cy/core/memory/system_allocator.h>
+#include <cy/rendering/layered_ground/layered_ground.h>
 #include <cy/rendering/layered_surface/layered_surface.h>
 #include <cy/test/test.h>
 
 #include <cmath>
-
-#include "layered_ground.h"
 
 namespace {
 
@@ -22,8 +22,8 @@ namespace pipeline = cy::rendering::pipeline;
 namespace rhi = cy::rhi;
 using cy::u32;
 using cy::Vec3;
-using sample::rts::choose_ground;
-using sample::rts::GroundTier;
+using layered::choose_ground;
+using layered::GroundTier;
 
 /// A null device, the frame's pipelines on it and a table of one layer.
 class Fixture {
@@ -77,18 +77,18 @@ CY_TEST_CASE("layered ground: a tier's name reads back, and an unknown one chang
     for (const GroundTier tier :
          {GroundTier::Baked, GroundTier::Low, GroundTier::Medium, GroundTier::High}) {
         GroundTier read = tier == GroundTier::Baked ? GroundTier::High : GroundTier::Baked;
-        CY_CHECK(sample::rts::parse_ground_tier(sample::rts::ground_tier_name(tier), read));
+        CY_CHECK(layered::parse_ground_tier(layered::ground_tier_name(tier), read));
         CY_CHECK(read == tier);
     }
     GroundTier kept = GroundTier::Medium;
-    CY_CHECK(!sample::rts::parse_ground_tier("ultra", kept));
+    CY_CHECK(!layered::parse_ground_tier("ultra", kept));
     CY_CHECK(kept == GroundTier::Medium);
 }
 
 CY_TEST_CASE("layered ground: each tier up adds features and drops none") {
-    const u32 low = sample::rts::ground_tier_features(GroundTier::Low);
-    const u32 medium = sample::rts::ground_tier_features(GroundTier::Medium);
-    const u32 high = sample::rts::ground_tier_features(GroundTier::High);
+    const u32 low = layered::ground_tier_features(GroundTier::Low);
+    const u32 medium = layered::ground_tier_features(GroundTier::Medium);
+    const u32 high = layered::ground_tier_features(GroundTier::High);
     CY_CHECK_EQ(low, 0U);
     CY_CHECK_EQ(medium, layered::kLayerNormalMaps | layered::kLayerSideProjection);
     CY_CHECK_EQ(high, layered::kLayerAllFeatures);
@@ -96,37 +96,37 @@ CY_TEST_CASE("layered ground: each tier up adds features and drops none") {
 }
 
 CY_TEST_CASE("layered ground: a device that cannot draw the layers draws the bake, and says why") {
-    const sample::rts::GroundChoice drawn = choose_ground(GroundTier::High, 18, 18, 4);
+    const layered::GroundChoice drawn = choose_ground(GroundTier::High, 18, 18, 4);
     CY_CHECK(drawn.tier == GroundTier::High);
     CY_CHECK(drawn.reason == nullptr);
 
-    const sample::rts::GroundChoice full = choose_ground(GroundTier::High, 18, 17, 4);
+    const layered::GroundChoice full = choose_ground(GroundTier::High, 18, 17, 4);
     CY_CHECK(full.tier == GroundTier::Baked);
     CY_CHECK(full.reason != nullptr);
-    const sample::rts::GroundChoice sets = choose_ground(GroundTier::Low, 18, 100, 3);
+    const layered::GroundChoice sets = choose_ground(GroundTier::Low, 18, 100, 3);
     CY_CHECK(sets.tier == GroundTier::Baked);
     CY_CHECK(sets.reason != nullptr);
 
     // Asked for, the bake is not a fallback.
-    const sample::rts::GroundChoice asked = choose_ground(GroundTier::Baked, 18, 0, 0);
+    const layered::GroundChoice asked = choose_ground(GroundTier::Baked, 18, 0, 0);
     CY_CHECK(asked.tier == GroundTier::Baked);
     CY_CHECK(asked.reason == nullptr);
 }
 
 CY_TEST_CASE("layered ground: the eye from the corner is subtracted in double precision") {
-    const Vec3 near = sample::rts::eye_from_corner(Vec3{16.5F, 20.0F, -3.25F}, -48.0, -48.0);
+    const Vec3 near = layered::eye_from_corner(Vec3{16.5F, 20.0F, -3.25F}, -48.0, -48.0);
     CY_CHECK_EQ(near.x, 64.5F);
     CY_CHECK_EQ(near.y, 20.0F);
     CY_CHECK_EQ(near.z, 44.75F);
     // A corner no float holds: 2^24 + 1. Narrowed first it is 2^24, and the ground slides a metre.
-    const Vec3 far = sample::rts::eye_from_corner(Vec3{16777220.0F, 0.0F, 0.0F}, 16777217.0, 0.0);
+    const Vec3 far = layered::eye_from_corner(Vec3{16777220.0F, 0.0F, 0.0F}, 16777217.0, 0.0);
     CY_CHECK_EQ(far.x, 3.0F);
 }
 
 CY_TEST_CASE("layered ground: the frame still on the device keeps the place it was given") {
     Fixture fixture;
     CY_REQUIRE(fixture.build());
-    sample::rts::LayeredGround ground;
+    layered::LayeredGround ground;
     CY_REQUIRE(ground.create(fixture.device(), fixture.pipelines(), fixture.table()).has_value());
 
     rhi::DescriptorSetHandle sets[rhi::kMaxFramesInFlight];
@@ -152,9 +152,30 @@ CY_TEST_CASE("layered ground: the frame still on the device keeps the place it w
 CY_TEST_CASE("layered ground: a table that is not one is refused") {
     Fixture fixture;
     CY_REQUIRE(fixture.build());
-    sample::rts::LayeredGround ground;
+    layered::LayeredGround ground;
     const u32 words[2] = {0U, 0U};
     CY_CHECK(!ground.create(fixture.device(), fixture.pipelines(), cy::Span<const u32>(words))
                   .has_value());
     CY_CHECK(!ground.ready());
+}
+
+CY_TEST_CASE("layered ground: a new table replaces the old, and a bad one leaves it") {
+    Fixture fixture;
+    CY_REQUIRE(fixture.build());
+    layered::LayeredGround ground;
+    CY_CHECK(!ground.set_table(fixture.table()).has_value());
+    CY_REQUIRE(ground.create(fixture.device(), fixture.pipelines(), fixture.table()).has_value());
+
+    // From one layer to the most a region has: the buffer is made for it.
+    layered::SurfaceRegion region;
+    region.map_edge = 4;
+    region.metres = 16.0F;
+    const layered::SurfaceLayer layers[layered::kMaxRegionLayers];
+    cy::Array<u32> full(cy::system_allocator(cy::MemoryDomain::Gpu));
+    CY_REQUIRE(
+        layered::pack_layer_table(region, cy::Span<const layered::SurfaceLayer>(layers), full)
+            .has_value());
+    CY_CHECK(ground.set_table(full.span()).has_value());
+    CY_CHECK(!ground.set_table(full.span().subspan(0, 3)).has_value());
+    CY_CHECK(ground.ready());
 }

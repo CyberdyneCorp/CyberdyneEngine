@@ -45,19 +45,21 @@
 #include <cy/core/base/expected.h>
 #include <cy/core/base/types.h>
 #include <cy/core/memory/allocator.h>
+#include <cy/rendering/layered_ground/layered_ground.h>
 
 #include <memory>
 #include <string>
 #include <vector>
 
 #include "illumination.h"
-#include "layered_ground.h"
 
 namespace cy::rhi {
 class Device;
 }
 
 namespace sample::rts {
+
+using cy::rendering::layered::GroundTier;
 
 class RtsHost;
 struct PresentTarget;
