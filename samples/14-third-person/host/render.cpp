@@ -15,6 +15,7 @@
 #include <cy/rendering/foliage_surface/level_fade.h>
 #include <cy/rendering/gi_gpu/gpu_frame.h>
 #include <cy/rendering/graph/executor.h>
+#include <cy/rendering/layered_ground/layered_ground.h>
 #include <cy/rendering/lighting/soft_shadows.h>
 #include <cy/rendering/material/standard.h>
 #include <cy/rendering/occlusion/occlusion_pass.h>
@@ -36,12 +37,14 @@
 #include <vector>
 
 #include "breeze.h"
+#include "clouds.h"
 #include "golden.h"
 #include "grass.h"
 #include "hero_mesh.h"
 #include "hero_rig.h"
 #include "level.h"
 #include "map_format.h"
+#include "map_layers.h"
 #include "plant_set.h"
 #include "tps_host.h"
 
@@ -55,6 +58,7 @@ namespace upscale = cy::rendering::upscale;
 namespace foliage = cy::rendering::foliage;
 namespace rhi = cy::rhi;
 namespace map = sample::rts::map;
+namespace layered = cy::rendering::layered;
 using cy::Aabb;
 using cy::f32;
 using cy::f64;
@@ -72,7 +76,8 @@ using cy::Vec4;
 
 /// The frame-texture slots the frame's own targets are bound at; the material textures take the
 /// low slots the device's table hands out.
-constexpr u32 kGiDiffuseSlot = 118;
+constexpr u32 kFirstFrameTextureSlot = 118;
+constexpr u32 kGiDiffuseSlot = kFirstFrameTextureSlot;
 constexpr u32 kGiSpecularSlot = 119;
 constexpr u32 kOcclusionSlot = 120;
 constexpr u32 kShadowSlot = 121;
@@ -94,6 +99,8 @@ constexpr u64 kWarmFrames = 10;
 /// of elevation each glowing with its own colour — the frame's materials carry one emission each —
 /// from the haze below the horizon to the zenith's blue, and the sun's disc.
 constexpr u32 kSkyBands = 64;
+/// The hero's visor, nits where its picture is white: bright beside a sunlit wall, not a lamp.
+constexpr f32 kVisorGlow = 4500.0F;
 constexpr u32 kSkySegments = 48;
 constexpr f32 kSkyRadius = 320.0F;
 constexpr f32 kSkyLowest = -0.3F;
@@ -330,6 +337,11 @@ struct Renderer::State {
     cy::Array<cy::render::LightDescription> lights;
 
     u32 hero = 0;
+    /// The engine's clouds over a clear day; null on a device that cannot fill their volume, which
+    /// draws a dome of bands instead.
+    std::unique_ptr<CloudSky> clouds;
+    layered::LayeredGround ground;
+    Vec2 ground_corner;
     u32 sky = 0;
     Vec3 hero_feet{0.0F, 0.0F, 0.0F};
     /// The sky's materials: one a band, then the sun's.
@@ -338,6 +350,9 @@ struct Renderer::State {
     u32 first_plant_material[std::size(kPlantKinds)] = {};
     i32 hero_uv_base = 0;
     std::vector<Mat4> pose;
+    HeroLook hero_look;
+    /// The hero's own material, as an index into `material_slots`.
+    u32 hero_material = 0;
 
     Mat4 view = Mat4::identity();
     Mat4 relative_view = Mat4::identity();
@@ -541,6 +556,14 @@ struct Renderer::State {
             sources.push_back(source);
         }
         sources.push_back(level_image(content.albedo));
+        const usize first_layer = sources.size();
+        if (options.layered_ground) {
+            for (const map::TextureData& texture : content.layers.textures) {
+                sources.push_back(level_image(texture));
+            }
+            sources.push_back(level_image(content.layers.indices));
+            sources.push_back(level_image(content.layers.weights));
+        }
         std::vector<pipeline::TextureUpload> uploads;
         std::vector<cy::render::TextureHandle> handles;
         for (const SourceImage& texture : sources) {
@@ -571,6 +594,44 @@ struct Renderer::State {
         resident.resize(textures.resident());
         (void)textures.slots(
             cy::Span<pipeline::MaterialTextureSlot>(resident.data(), resident.size()));
+        const std::vector<u32> layer_slots(
+            slot_of_texture.begin() + static_cast<std::ptrdiff_t>(first_layer),
+            slot_of_texture.end());
+        slot_of_texture.resize(first_layer);
+        return create_ground(content.layers, layer_slots);
+    }
+
+    /// The terrain shaded from its layers' photographs rather than the albedo the cook baked, as
+    /// the RTS map's is. `slots` are the layers'
+    /// textures, then the layer map's indices and weights. A device that cannot bind the ground's
+    /// set keeps the bake.
+    [[nodiscard]] Status create_ground(const map::LayerSet& layers,
+                                       const std::vector<u32>& slots) noexcept {
+        if (slots.empty()) {
+            return cy::ok();
+        }
+        const layered::GroundChoice choice = layered::choose_ground(
+            layered::GroundTier::High, static_cast<u32>(slots.size()),
+            kFirstFrameTextureSlot - std::min(slots.front(), kFirstFrameTextureSlot),
+            device->capabilities().limits().max_bound_descriptor_sets);
+        if (choice.tier == layered::GroundTier::Baked) {
+            std::fprintf(stderr, "tps ground: drawn baked: %s\n", choice.reason);
+            return cy::ok();
+        }
+        map::LayerSlots placed;
+        placed.first_texture = slots.front();
+        placed.indices = slots[slots.size() - 2U];
+        placed.weights = slots.back();
+        cy::Array<u32> table(*allocator);
+        if (Status packed =
+                map::pack_layers(layers, placed, layered::ground_tier_features(choice.tier), table);
+            !packed) {
+            return packed;
+        }
+        ground_corner = Vec2{layers.origin_x, layers.origin_z};
+        if (Status made = ground.create(*device, pipelines, table.span()); !made) {
+            return made;
+        }
         return cy::ok();
     }
 
@@ -605,6 +666,16 @@ struct Renderer::State {
         return table.set_texture(program, slot, ids.base_color_texture, texture);
     }
 
+    /// A material's normals, and its occlusion, roughness and metalness.
+    [[nodiscard]] Status set_relief(u32 slot, u32 normal, u32 data) noexcept {
+        const rendering::StandardParameters ids;
+        rendering::MaterialTable& table = assembly.materials();
+        if (Status set = table.set_texture(program, slot, ids.normal_texture, normal); !set) {
+            return set;
+        }
+        return table.set_texture(program, slot, ids.orm_texture, data);
+    }
+
     [[nodiscard]] Status create_materials(const map::MapContent& content,
                                           const std::vector<u32>& slot_of_texture) noexcept {
         if (Status described = rendering::describe_standard_material(
@@ -629,6 +700,16 @@ struct Renderer::State {
             return cy::fail(cy::ErrorCode::NotFound, "the standard material has no texture slot");
         }
         material_texture_offsets[0] = texture->offset / 4U;
+        const rendering::ParameterId maps[] = {ids.normal_texture, ids.orm_texture,
+                                               ids.emission_texture};
+        for (u32 word = 0; word < std::size(maps); ++word) {
+            const rendering::MaterialParameter* parameter = program.find(maps[word]);
+            if (parameter == nullptr) {
+                return cy::fail(cy::ErrorCode::NotFound,
+                                "the standard material lacks a texture the level has");
+            }
+            material_texture_offsets[word + 1U] = parameter->offset / 4U;
+        }
 
         rendering::MaterialTable& table = assembly.materials();
         const auto texture_slot = [&](u32 which) -> u32 {
@@ -651,9 +732,16 @@ struct Renderer::State {
             if (Status set = set_material(*slot, material, texture_slot(material.texture)); !set) {
                 return set;
             }
+            if (Status set =
+                    set_relief(*slot, texture_slot(material.normal), texture_slot(material.data));
+                !set) {
+                return set;
+            }
         }
-        if (Status set = create_sky_materials(); !set) {
-            return set;
+        if (!clouds) {
+            if (Status set = create_sky_materials(); !set) {
+                return set;
+            }
         }
         const cy::Span<const u32> images(slot_of_texture.data() + content.textures.size(),
                                          plant_set.images.size());
@@ -730,7 +818,6 @@ struct Renderer::State {
             !made) {
             return made;
         }
-        recorder.set_draw_pipeline(&State::draw_pipeline, this);
         return cy::ok();
     }
 
@@ -1089,6 +1176,11 @@ struct Renderer::State {
             if (!material) {
                 return cy::make_unexpected(material.error());
             }
+            const cy::Expected<u32, cy::Error> sides =
+                piece.sides[0] == '\0' ? material : material_named(piece.sides);
+            if (!sides) {
+                return cy::make_unexpected(sides.error());
+            }
             const Mat4 place =
                 Mat4::from_translation(piece.centre) *
                 Mat4::from_quat(cy::Quat::from_axis_angle(Vec3{0.0F, 0.0F, 1.0F}, piece.roll));
@@ -1096,9 +1188,9 @@ struct Renderer::State {
             mesh.vertex_offset = static_cast<i32>(streams.positions.size());
             mesh.low = Vec3{1e9F, 1e9F, 1e9F};
             mesh.high = Vec3{-1e9F, -1e9F, -1e9F};
-            const u32 first_index = static_cast<u32>(streams.indices.size());
             const Vec3 h = piece.half;
-            // Each face: its normal, and its two in-plane axes with their half lengths.
+            // Each face: its normal, and its two in-plane axes with their half lengths. The top and
+            // bottom first: a piece may be built of one stone and floored with another.
             const struct {
                 Vec3 normal;
                 Vec3 u;
@@ -1107,13 +1199,15 @@ struct Renderer::State {
                 f32 hv{};
                 f32 hn{};
             } faces[] = {
-                {Vec3{1, 0, 0}, Vec3{0, 0, -1}, Vec3{0, 1, 0}, h.z, h.y, h.x},
-                {Vec3{-1, 0, 0}, Vec3{0, 0, 1}, Vec3{0, 1, 0}, h.z, h.y, h.x},
                 {Vec3{0, 1, 0}, Vec3{1, 0, 0}, Vec3{0, 0, -1}, h.x, h.z, h.y},
                 {Vec3{0, -1, 0}, Vec3{1, 0, 0}, Vec3{0, 0, 1}, h.x, h.z, h.y},
+                {Vec3{1, 0, 0}, Vec3{0, 0, -1}, Vec3{0, 1, 0}, h.z, h.y, h.x},
+                {Vec3{-1, 0, 0}, Vec3{0, 0, 1}, Vec3{0, 1, 0}, h.z, h.y, h.x},
                 {Vec3{0, 0, 1}, Vec3{1, 0, 0}, Vec3{0, 1, 0}, h.x, h.y, h.z},
                 {Vec3{0, 0, -1}, Vec3{-1, 0, 0}, Vec3{0, 1, 0}, h.x, h.y, h.z},
             };
+            const auto first_index = static_cast<u32>(streams.indices.size());
+            constexpr u32 kLevelIndices = 12;  // The two level faces' triangles.
             u32 local = 0;
             for (const auto& face : faces) {
                 const Vec3 normal = apply_direction(place, face.normal);
@@ -1133,9 +1227,11 @@ struct Renderer::State {
                                                                local + 2U, local + 3U});
                 local += 4U;
             }
-            mesh.parts.push_back(DrawPart{first_index,
-                                          static_cast<u32>(streams.indices.size()) - first_index,
-                                          *material, false});
+            mesh.parts.push_back(DrawPart{first_index, kLevelIndices, *material, false});
+            mesh.parts.push_back(
+                DrawPart{first_index + kLevelIndices,
+                         static_cast<u32>(streams.indices.size()) - first_index - kLevelIndices,
+                         *sides, false});
             meshes.push_back(std::move(mesh));
             if (Status placed = add_instance(static_cast<u32>(meshes.size() - 1U), Mat4::identity(),
                                              Vec3{1.0F, 1.0F, 1.0F});
@@ -1146,55 +1242,120 @@ struct Renderer::State {
         return cy::ok();
     }
 
+    /// The hero's pictures made resident, and its material: the one surface in the level whose
+    /// normal, roughness, metalness and glow are painted rather than one number each.
+    [[nodiscard]] Status create_hero_material() noexcept {
+        constexpr const char* kNames[kHeroPictures] = {"hero albedo", "hero normal", "hero orm",
+                                                       "hero emission"};
+        std::vector<pipeline::TextureUpload> uploads;
+        for (u32 which = 0; which < kHeroPictures; ++which) {
+            const map::TextureData& picture = hero_look.pictures[which];
+            cy::render::TextureRecord record;
+            record.name = cy::Name::intern(kNames[which]);
+            record.format = picture.srgb ? cy::render::TextureFormat::Rgba8Srgb
+                                         : cy::render::TextureFormat::Rgba8Unorm;
+            record.usage_class = cy::render::TextureUsageClass::Color;
+            record.width = picture.width;
+            record.height = picture.height;
+            record.mip_levels = static_cast<u8>(picture.mips);
+            cy::Expected<cy::render::TextureHandle, cy::Error> handle =
+                server.create_texture(record);
+            if (!handle) {
+                return cy::make_unexpected(handle.error());
+            }
+            uploads.push_back(pipeline::TextureUpload{
+                *handle, cy::Span<const u8>(picture.pixels.data(), picture.pixels.size())});
+        }
+        if (Status uploaded = textures.upload(
+                server, cy::Span<const pipeline::TextureUpload>(uploads.data(), uploads.size()));
+            !uploaded) {
+            return uploaded;
+        }
+        resident.resize(textures.resident());
+        (void)textures.slots(
+            cy::Span<pipeline::MaterialTextureSlot>(resident.data(), resident.size()));
+
+        cy::Expected<u32, cy::Error> slot = assembly.materials().allocate();
+        if (!slot) {
+            return cy::make_unexpected(slot.error());
+        }
+        hero_material = static_cast<u32>(material_slots.size());
+        material_slots.push_back(*slot);
+        material_translucent.push_back(false);
+        // The pictures hold the numbers; the factors leave them as they are.
+        map::MapMaterial armour;
+        armour.base_colour = Vec3{1.0F, 1.0F, 1.0F};
+        armour.roughness = 1.0F;
+        armour.metallic = 1.0F;
+        armour.emission = Vec3{kVisorGlow, kVisorGlow, kVisorGlow};
+        if (Status set = set_material(*slot, armour, textures.slot_of(uploads[kAlbedo].texture));
+            !set) {
+            return set;
+        }
+        return set_hero_maps(*slot, uploads);
+    }
+
+    /// The maps besides the base colour.
+    [[nodiscard]] Status set_hero_maps(u32 slot,
+                                       const std::vector<pipeline::TextureUpload>& pictures) {
+        const rendering::StandardParameters ids;
+        const std::pair<rendering::ParameterId, HeroPicture> maps[] = {
+            {ids.normal_texture, kNormal},
+            {ids.orm_texture, kOrm},
+            {ids.emission_texture, kEmission}};
+        for (const auto& [id, picture] : maps) {
+            if (Status set = assembly.materials().set_texture(
+                    program, slot, id, textures.slot_of(pictures[picture].texture));
+                !set) {
+                return set;
+            }
+        }
+        return cy::ok();
+    }
+
     /// The hero: its UVs and indices in the frame's streams, its positions and frames the skinning
     /// pass's own.
     [[nodiscard]] Status add_hero(Streams& streams) noexcept {
-        const HeroMesh mesh = build_hero_mesh();
+        const HeroMesh& mesh = hero_look.mesh;
         hero_uv_base = static_cast<i32>(streams.positions.size());
-        for (usize vertex = 0; vertex < mesh.positions.size(); ++vertex) {
-            streams.vertex(mesh.positions[vertex], mesh.normals[vertex], mesh.uvs[vertex]);
+        std::vector<Vec3> bind;
+        std::vector<cy::render::PackedNormalTangent> frames;
+        std::vector<cy::render::geometry::GpuSkinInfluence> influences;
+        for (const HeroVertex& vertex : mesh.vertices) {
+            streams.vertex(vertex.position, vertex.normal, vertex.uv);
+            bind.push_back(vertex.position);
+            frames.push_back(
+                cy::render::pack_normal_tangent(vertex.normal, any_tangent(vertex.normal), 1.0F));
+            influences.push_back(
+                cy::render::geometry::skin_influence(vertex.joints, vertex.weights));
         }
-        const auto index_base = static_cast<u32>(streams.indices.size());
+        const auto first_index = static_cast<u32>(streams.indices.size());
         streams.indices.insert(streams.indices.end(), mesh.indices.begin(), mesh.indices.end());
         DrawMesh figure;
-        for (const HeroPart& part : mesh.parts) {
-            const cy::Expected<u32, cy::Error> material = material_named(part.material.c_str());
-            if (!material) {
-                return cy::make_unexpected(material.error());
-            }
-            figure.parts.push_back(
-                DrawPart{part.first_index + index_base, part.index_count, *material, false});
-        }
+        figure.parts.push_back(
+            DrawPart{first_index, static_cast<u32>(mesh.indices.size()), hero_material, false});
         // A posed hero stays inside this box round its feet.
         figure.low = Vec3{-1.0F, -0.5F, -1.0F};
         figure.high = Vec3{1.0F, 2.3F, 1.0F};
         meshes.push_back(figure);
 
+        const auto vertices = static_cast<u32>(mesh.vertices.size());
         rendering::skinning::SkinnedSceneDescription description;
-        description.max_mesh_vertices = static_cast<u32>(mesh.positions.size());
-        description.max_instance_vertices = static_cast<u32>(mesh.positions.size());
-        description.max_pose_matrices = kHeroJoints * 2U;
+        description.max_mesh_vertices = vertices;
+        description.max_instance_vertices = vertices;
+        description.max_pose_matrices = mesh.joint_count * 2U;
         description.max_meshes = 1;
         description.max_instances = 1;
         if (Status made = skins.create(*device, description); !made) {
             return made;
         }
-        std::vector<cy::render::PackedNormalTangent> frames;
-        std::vector<cy::render::geometry::GpuSkinInfluence> influences;
-        for (usize vertex = 0; vertex < mesh.positions.size(); ++vertex) {
-            frames.push_back(cy::render::pack_normal_tangent(
-                mesh.normals[vertex], any_tangent(mesh.normals[vertex]), 1.0F));
-            const u8 bones[4] = {mesh.joints[vertex], 0, 0, 0};
-            const u8 weights[4] = {255, 0, 0, 0};
-            influences.push_back(cy::render::geometry::skin_influence(bones, weights));
-        }
         rendering::skinning::SkinnedMeshDescription skinned;
-        skinned.positions = cy::Span<const Vec3>(mesh.positions.data(), mesh.positions.size());
+        skinned.positions = cy::Span<const Vec3>(bind.data(), bind.size());
         skinned.frames =
             cy::Span<const cy::render::PackedNormalTangent>(frames.data(), frames.size());
         skinned.influences = cy::Span<const cy::render::geometry::GpuSkinInfluence>(
             influences.data(), influences.size());
-        skinned.bone_count = kHeroJoints;
+        skinned.bone_count = mesh.joint_count;
         cy::Expected<rendering::skinning::SkinnedMeshId, cy::Error> added = skins.add_mesh(skinned);
         if (!added) {
             return cy::make_unexpected(added.error());
@@ -1211,7 +1372,7 @@ struct Renderer::State {
             return cy::make_unexpected(instance.error());
         }
         instances.back().skinned = *instance;
-        pose.assign(kHeroJoints, Mat4::identity());
+        pose.assign(mesh.joint_count, Mat4::identity());
         return cy::ok();
     }
 
@@ -1245,8 +1406,10 @@ struct Renderer::State {
         if (Status built = add_pieces(streams); !built) {
             return built;
         }
-        if (Status built = add_sky(streams); !built) {
-            return built;
+        if (!clouds) {
+            if (Status built = add_sky(streams); !built) {
+                return built;
+            }
         }
         if (Status built = add_hero(streams); !built) {
             return built;
@@ -1294,6 +1457,7 @@ struct Renderer::State {
         source.geometry = &State::geometry;
         source.user = this;
         recorder.set_geometry(source);
+        recorder.set_draw_pipeline(&State::draw_pipeline, this);
         return cy::ok();
     }
 
@@ -1385,11 +1549,19 @@ struct Renderer::State {
         return {instance.surfaces.data(), instance.surfaces.size()};
     }
 
-    /// A plant's pipeline, and the frame's own for everything else.
+    /// The layered ground's pipeline for the terrain — the first instance placed — a plant's for a
+    /// plant, and the frame's own for everything else.
     static bool draw_pipeline(pipeline::FramePipelineKind kind, const cy::render::DrawItem& item,
                               const rendering::GpuDrawInstance& draw, void* user,
                               pipeline::DrawPipelineSelection& out) noexcept {
         const auto* self = static_cast<const State*>(user);
+        if (draw.instance_slot == 0U) {
+            if (kind != pipeline::FramePipelineKind::Opaque || !self->ground.ready()) {
+                return false;
+            }
+            self->ground.select(out);
+            return true;
+        }
         const DrawMesh& mesh = self->meshes[self->instances[draw.instance_slot].mesh];
         return mesh.plant() && self->plant_surface.select(kind, mesh.parts[item.surface].leaf, out);
     }
@@ -1480,6 +1652,9 @@ struct Renderer::State {
 
     /// The sky round the eye: it has no parallax, whatever the camera does.
     [[nodiscard]] Status place_sky() noexcept {
+        if (clouds) {
+            return cy::ok();
+        }
         Instance& dome = instances[sky];
         dome.world = Mat4::from_translation(eye) *
                      Mat4::from_scale(Vec3{kSkyRadius, kSkyRadius, kSkyRadius});
@@ -1499,11 +1674,11 @@ struct Renderer::State {
             return moved;
         }
         const cy::Span<const Mat4> published = from.hero_pose();
-        if (published.size() >= kHeroJoints) {
-            std::copy(published.begin(), published.begin() + kHeroJoints, pose.begin());
+        if (published.size() == pose.size()) {
+            std::ranges::copy(published, pose.begin());
         }
-        if (Status uploaded =
-                skins.upload_poses(cy::Span<const Mat4>(pose.data(), pose.size()), 0, kHeroJoints);
+        if (Status uploaded = skins.upload_poses(cy::Span<const Mat4>(pose.data(), pose.size()), 0,
+                                                 static_cast<u32>(pose.size()));
             !uploaded) {
             return uploaded;
         }
@@ -1543,6 +1718,28 @@ struct Renderer::State {
         }
     }
 
+    [[nodiscard]] Status create_clouds() noexcept {
+        if (!options.clouds || !CloudSky::supported(*device)) {
+            return cy::ok();
+        }
+        clouds = std::make_unique<CloudSky>(*allocator);
+        return clouds->create(*device, assembly.description().color_format);
+    }
+
+    [[nodiscard]] Status declare_clouds(rendering::assembly::FrameSinks& sinks) noexcept {
+        if (!clouds) {
+            return cy::ok();
+        }
+        SkyView from;
+        from.eye = eye;
+        from.forward = forward;
+        from.to_sun = cy::normalize(sun_travel * -1.0F);
+        from.fov_y = fov;
+        from.aspect = static_cast<f32>(options.width) / static_cast<f32>(options.height);
+        from.seconds = static_cast<f64>(frame) / 60.0;
+        return clouds->declare(graph, assembly, from, sinks);
+    }
+
     [[nodiscard]] Status before_assemble(rendering::assembly::AssemblyView& assembly_view,
                                          rendering::assembly::FrameSinks& sinks) noexcept {
         if (Status declared = skins.declare(graph, frame); !declared) {
@@ -1580,6 +1777,9 @@ struct Renderer::State {
         }
         sinks.passes[static_cast<usize>(rendering::FramePassKind::Opaque)].reads =
             cy::Span<const rendering::FrameResourceRead>(opaque_reads.data(), opaque_reads.size());
+        if (Status declared = declare_clouds(sinks); !declared) {
+            return declared;
+        }
         if (options.ambient_occlusion) {
             rendering::occlusion::GtaoView gtao;
             gtao.projection = projection;
@@ -1698,6 +1898,10 @@ struct Renderer::State {
         }
         const u32 slot = *began;
         place_wind(slot);
+        if (ground.ready()) {
+            ground.place(slot, layered::eye_from_corner(eye, static_cast<f64>(ground_corner.x),
+                                                        static_cast<f64>(ground_corner.y)));
+        }
         graph.reset();
         rendering::assembly::AssemblyView frame_view;
         frame_view.fov_y_radians = fov;
@@ -1828,6 +2032,8 @@ Renderer::~Renderer() {
     if (device != nullptr) {
         (void)device->wait_idle();
         State& state = *state_;
+        state.clouds.reset();
+        state.ground.destroy();
         state.upscaler.destroy();
         state.grass.destroy();
         state.gi.destroy();
@@ -1877,11 +2083,14 @@ Status Renderer::start(ThirdPersonHost& host, const map::MapContent& content,
             return loaded;
         }
     }
-    usize materials = content.layout.materials.size() + kSkyBands + 1U;
+    usize materials = content.layout.materials.size() + kSkyBands + 2U;
     for (const plants::Species& species : state.plant_set.species) {
         materials += species.materials.size();
     }
     if (Status made = state.create_frame(static_cast<u32>(materials)); !made) {
+        return made;
+    }
+    if (Status made = state.create_clouds(); !made) {
         return made;
     }
     std::vector<u32> slot_of_texture;
@@ -1889,6 +2098,12 @@ Status Renderer::start(ThirdPersonHost& host, const map::MapContent& content,
         return made;
     }
     if (Status made = state.create_materials(content, slot_of_texture); !made) {
+        return made;
+    }
+    if (Status loaded = host.load_hero_look(state.hero_look); !loaded) {
+        return loaded;
+    }
+    if (Status made = state.create_hero_material(); !made) {
         return made;
     }
     if (Status made = state.create_geometry(content); !made) {

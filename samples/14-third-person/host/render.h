@@ -64,6 +64,10 @@ struct RenderOptions {
     bool shadows = true;
     /// The hillside's grass (grass.h). A device that cannot draw it draws none and says why.
     cy::foliage::GrassTier grass = cy::foliage::GrassTier::High;
+    /// The engine's volumetric clouds. Off, and on a device that cannot run them, a painted dome.
+    bool clouds = true;
+    /// The ground shaded from its layers' photographs. Off, the albedo the cook baked from them.
+    bool layered_ground = true;
     /// The temporal upscaler and its mode. Off draws at the output extent with temporal
     /// antialiasing, the frame before it.
     bool upscale = true;

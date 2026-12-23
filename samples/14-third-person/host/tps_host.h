@@ -99,6 +99,8 @@ struct HostOptions {
     bool behaviours = true;
     /// The cooked level: its terrain and placements become colliders, and the GI's boxes.
     const sample::rts::map::MapContent* map = nullptr;
+    /// The hero's cooked package (hero/hero_set.h).
+    const char* hero = "";
     /// Build the GI (a renderer lights its frame with it). Headless runs leave it out.
     bool illumination = false;
     /// Write every frame's mix here, interleaved stereo at 48 kHz, when not null.
@@ -243,6 +245,10 @@ public:
     /// The hero's skinning matrices as the animation system last published them, one a joint of
     /// the hero rig; empty without an animator (`--no-behaviours`).
     [[nodiscard]] cy::Span<const cy::Mat4> hero_pose() const noexcept;
+    /// The hero's mesh and pictures, for a renderer.
+    [[nodiscard]] cy::Status load_hero_look(HeroLook& out) noexcept {
+        return hero_rig_.load_look(out);
+    }
     [[nodiscard]] TpsIllumination& illumination() noexcept { return *gi_; }
     /// The last `update`'s systems, milliseconds — the Swift game's frame, the stages, the GI and
     /// the audio — and what the GI's distance field solved: the played frame log's columns.
@@ -344,8 +350,7 @@ private:
     bool presented_ = false;
 
     // What the report reads across the run.
-    cy::Mat4 first_pose_[kHeroJoints] = {};
-    bool first_pose_taken_ = false;
+    std::vector<cy::Mat4> first_pose_;
     cy::f32 departure_ = 0.0F;
     cy::f32 deepest_pelvis_ = 0.0F;
     cy::u32 placed_frames_ = 0;

@@ -622,6 +622,32 @@ run = [
      "samples/05b-editor-window/runtime/shaders/cloud_fragment_msl.h"],
 ]
 
+[[group]]
+name = "sample_third_person_sky"
+headers = ["samples/14-third-person/shaders/sky_vertex_spirv.h", "samples/14-third-person/shaders/sky_vertex_msl.h", "samples/14-third-person/shaders/sky_fragment_spirv.h", "samples/14-third-person/shaders/sky_fragment_msl.h"]
+source = "samples/14-third-person/shaders/hillside_sky.slang"
+include = ["src/rendering/shaders"]
+compile = [
+    ["spirv", "vertex", "hillsideSkyVertex", "vertex.spv"],
+    ["spirv", "fragment", "hillsideSkyFragment", "fragment.spv"],
+    ["metal", "vertex", "hillsideSkyVertex", "vertex.metal"],
+    ["metal", "fragment", "hillsideSkyFragment", "fragment.metal"],
+]
+run = [
+    ["{python}", "tools/shaders/embed_compute.py", "spirv", "cy::sample::hillside",
+     "kHillsideSkyVertexSpirv", "{scratch}/vertex.spv",
+     "samples/14-third-person/shaders/sky_vertex_spirv.h"],
+    ["{python}", "tools/shaders/embed_compute.py", "metal", "cy::sample::hillside",
+     "kHillsideSkyVertexMsl", "{scratch}/vertex.metal",
+     "samples/14-third-person/shaders/sky_vertex_msl.h"],
+    ["{python}", "tools/shaders/embed_compute.py", "spirv", "cy::sample::hillside",
+     "kHillsideSkyFragmentSpirv", "{scratch}/fragment.spv",
+     "samples/14-third-person/shaders/sky_fragment_spirv.h"],
+    ["{python}", "tools/shaders/embed_compute.py", "metal", "cy::sample::hillside",
+     "kHillsideSkyFragmentMsl", "{scratch}/fragment.metal",
+     "samples/14-third-person/shaders/sky_fragment_msl.h"],
+]
+
 # The iOS kernel's Slang is the VFX compiler's output for the mobile effect, and the app refuses the
 # MSL at startup when that source's hash (shaders/mobile_vfx_kernel.h) differs. What this checks is
 # the other half: that the header embeds the committed .metal.

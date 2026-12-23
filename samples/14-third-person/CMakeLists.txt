@@ -44,14 +44,15 @@ message(STATUS "samples/14-third-person: ${third_person_swift_output}")
 # content images it names.
 set(CY_THIRD_PERSON_SOURCE "${CMAKE_SOURCE_DIR}/content/third-person/hillside.cymap")
 set(CY_THIRD_PERSON_PACKAGE "${CMAKE_CURRENT_BINARY_DIR}/hillside.cypak")
+file(GLOB CY_THIRD_PERSON_TEXTURES CONFIGURE_DEPENDS
+     "${CMAKE_SOURCE_DIR}/content/terrain/textures/*.png")
 add_custom_command(
     OUTPUT "${CY_THIRD_PERSON_PACKAGE}"
     COMMAND cy_rts_map_cook --source "${CY_THIRD_PERSON_SOURCE}"
             --content-root "${CMAKE_SOURCE_DIR}" --out "${CY_THIRD_PERSON_PACKAGE}"
     DEPENDS cy_rts_map_cook "${CY_THIRD_PERSON_SOURCE}"
-            "${CMAKE_SOURCE_DIR}/content/beauty/textures/stone_albedo.png"
-            "${CMAKE_SOURCE_DIR}/content/beauty/textures/gravel_albedo.png"
             "${CMAKE_SOURCE_DIR}/content/beauty/textures/copper_albedo.png"
+            ${CY_THIRD_PERSON_TEXTURES}
     COMMENT "Cooking the third-person level (content/third-person/hillside.cymap)"
     VERBATIM)
 add_custom_target(cy_third_person_package ALL DEPENDS "${CY_THIRD_PERSON_PACKAGE}")
@@ -82,6 +83,41 @@ add_custom_command(
     COMMENT "Cooking the third-person plants (content/vegetation)"
     VERBATIM)
 add_custom_target(cy_third_person_plants ALL DEPENDS "${CY_THIRD_PERSON_PLANTS}")
+
+# THE HERO: content/third-person/hero's character and motions, imported, retargeted and packed by the
+# engine's own importer and animation cook. The runtime links neither.
+set(CY_THIRD_PERSON_HERO_SOURCE "${CMAKE_SOURCE_DIR}/content/third-person/hero")
+set(CY_THIRD_PERSON_HERO "${CMAKE_CURRENT_BINARY_DIR}/hero.cypak")
+cy_add_module(
+    NAME cy_sample_hero
+    LAYER tools
+    SOURCES hero/hero_set.cpp
+    PUBLIC_INCLUDE_DIRS "${CMAKE_CURRENT_SOURCE_DIR}/hero"
+    PUBLIC_DEPENDENCIES cy::core-base cy::core-math cy::core-values cy_sample_rts_map)
+cy_add_module(
+    NAME cy_sample_hero_motion
+    LAYER tools
+    SOURCES hero/hero_motion.cpp
+    PUBLIC_DEPENDENCIES cy::animation cy::graph cy_sample_hero)
+cy_add_module(
+    NAME cy_hero_cook
+    LAYER tools
+    TYPE EXECUTABLE
+    SOURCES hero/cook_hero.cpp
+    PRIVATE_DEPENDENCIES cy_sample_hero_motion cy::animation-assets cy::core-assets cy::import)
+add_custom_command(
+    OUTPUT "${CY_THIRD_PERSON_HERO}"
+    COMMAND cy_hero_cook --source "${CY_THIRD_PERSON_HERO_SOURCE}" --out "${CY_THIRD_PERSON_HERO}"
+    DEPENDS cy_hero_cook
+            "${CY_THIRD_PERSON_HERO_SOURCE}/soldier.glb"
+            "${CY_THIRD_PERSON_HERO_SOURCE}/motions.glb"
+            "${CY_THIRD_PERSON_HERO_SOURCE}/soldier_albedo.png"
+            "${CY_THIRD_PERSON_HERO_SOURCE}/soldier_normal.png"
+            "${CY_THIRD_PERSON_HERO_SOURCE}/soldier_orm.png"
+            "${CY_THIRD_PERSON_HERO_SOURCE}/soldier_emission.png"
+    COMMENT "Cooking the third-person hero (content/third-person/hero)"
+    VERBATIM)
+add_custom_target(cy_third_person_hero ALL DEPENDS "${CY_THIRD_PERSON_HERO}")
 
 # ISSUE #87: the hillside's wind, streamed. content/audio/ambience/hillside_wind.ogg is cooked by
 # cy_audio_cook into a bare cooked track the host streams from disk — its Vorbis bitstream kept, its
@@ -147,7 +183,6 @@ cy_add_module(
         host/level.cpp
         host/script.cpp
         host/hero_rig.cpp
-        host/hero_mesh.cpp
         host/sounds.cpp
         host/illumination.cpp
     PRIVATE_DEFINITIONS
@@ -155,6 +190,7 @@ cy_add_module(
         "CY_THIRD_PERSON_MODULE_MANIFEST=\"${CY_THIRD_PERSON_MODULE_MANIFEST}\""
         "CY_THIRD_PERSON_PACKAGE=\"${CY_THIRD_PERSON_PACKAGE}\""
         "CY_THIRD_PERSON_PLANTS=\"${CY_THIRD_PERSON_PLANTS}\""
+        "CY_THIRD_PERSON_HERO=\"${CY_THIRD_PERSON_HERO}\""
     PRIVATE_DEPENDENCIES
         cy::abi
         cy::animation
@@ -174,12 +210,13 @@ cy_add_module(
         cy::servers-input
         cy::servers-physics
         cy::audio-streaming
+        cy_sample_hero
         cy_sample_rts_map
         # The launch: a packaged game's installation verified before it starts (tools/ship/).
         cy::ship
         ${cy_third_person_ambience_dependencies})
 add_dependencies(cy_sample_third-person cy_sample_third-person_game cy_third_person_package
-                 cy_third_person_plants)
+                 cy_third_person_plants cy_third_person_hero)
 # The played game's pad bindings (samples/play/play_bindings.h), header-only.
 target_include_directories(cy_sample_third-person PRIVATE "${CMAKE_SOURCE_DIR}/samples/play")
 if(cy_third_person_ambience_definitions)
@@ -191,16 +228,19 @@ endif()
 # renderer; without it the host is the headless one and refuses `--render` by name.
 if(CY_RENDERER_VULKAN)
     target_sources(cy_sample_third-person PRIVATE
+                   host/clouds.cpp
                    host/grass.cpp
                    host/render.cpp
                    "${CMAKE_SOURCE_DIR}/tests/render/golden.cpp")
     target_link_libraries(cy_sample_third-person PRIVATE
                           cy_sample_plants cy::rendering-foliage-surface
                           cy::foliage cy::foliage-grass
-                          cy::rendering-gi-gpu cy::rendering-pipeline cy::rendering-skinning
+                          cy::rendering-gi-gpu cy::rendering-layered-ground
+                          cy::rendering-pipeline cy::rendering-skinning
                           cy::rendering-occlusion cy::rendering-lighting cy::rendering-material
-                          cy::rendering-upscale cy::rhi cy::rhi-null cy::rhi-vulkan)
-    target_include_directories(cy_sample_third-person PRIVATE "${CMAKE_SOURCE_DIR}/tests/render")
+                          cy::rendering-sky-gpu cy::rendering-upscale cy::rhi cy::rhi-null cy::rhi-vulkan)
+    target_include_directories(cy_sample_third-person PRIVATE "${CMAKE_SOURCE_DIR}/tests/render"
+                               "${CMAKE_CURRENT_SOURCE_DIR}")
     target_compile_definitions(cy_sample_third-person PRIVATE CY_THIRD_PERSON_RENDER=1)
 endif()
 
@@ -241,6 +281,20 @@ if(CY_BUILD_TESTS)
     target_include_directories(cy_test_integration_third_person_plants
                                PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/host")
     add_dependencies(cy_test_integration_third_person_plants cy_third_person_plants)
+
+    # integration.third_person_hero: the cooked hero, loaded the way the host loads it — the mesh and
+    # its bounds, footfalls, and each pose the game asks for, its planted feet held to the ground.
+    cy_add_test(
+        NAME third_person_hero
+        KIND integration
+        SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_third_person_hero.cpp"
+                "${CMAKE_CURRENT_SOURCE_DIR}/host/hero_rig.cpp"
+        DEPENDENCIES cy::animation cy::animation-assets cy::core-assets cy::core-jobs
+                     cy_sample_hero_motion
+        DEFINITIONS CY_THIRD_PERSON_HERO="${CY_THIRD_PERSON_HERO}")
+    target_include_directories(cy_test_integration_third_person_hero
+                               PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/host")
+    add_dependencies(cy_test_integration_third_person_hero cy_third_person_hero)
 
     # integration.third_person_play: the game PLAYED under the desktop play host, headless — SDL's
     # dummy video driver, no device — its hands scripts pushed through the platform (play/).

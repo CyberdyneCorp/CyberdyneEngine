@@ -571,8 +571,8 @@ cy::Status ThirdPersonHost::start_streams() noexcept {
 }
 
 cy::Status ThirdPersonHost::start_animation() noexcept {
-    // THE RIG ARRIVES THROUGH THE ASSET SYSTEM: cooked into a memory mount and loaded back by id.
-    if (cy::Status loaded = hero_rig_.load(); !loaded) {
+    // THE RIG ARRIVES THROUGH THE ASSET SYSTEM: its package mounted, and each record read by id.
+    if (cy::Status loaded = hero_rig_.load(options_.hero); !loaded) {
         return loaded;
     }
     if (cy::Status configured = animation_clock_.configure(cy::determinism::ClockConfig{});
@@ -939,11 +939,10 @@ void ThirdPersonHost::track() noexcept {
     const cy::Span<const cy::Mat4> pose = hero_pose();
     if (!pose.empty()) {
         fold(digest_, pose.data(), pose.size() * sizeof(cy::Mat4));
-        if (!first_pose_taken_ && pose.size() >= kHeroJoints) {
-            std::copy(pose.begin(), pose.begin() + kHeroJoints, first_pose_);
-            first_pose_taken_ = true;
+        if (first_pose_.empty()) {
+            first_pose_.assign(pose.begin(), pose.end());
         }
-        for (cy::usize joint = 0; joint < pose.size() && joint < kHeroJoints; ++joint) {
+        for (cy::usize joint = 0; joint < pose.size(); ++joint) {
             for (u32 column = 0; column < 4U; ++column) {
                 const cy::Vec4 delta =
                     pose[joint].columns[column] - first_pose_[joint].columns[column];

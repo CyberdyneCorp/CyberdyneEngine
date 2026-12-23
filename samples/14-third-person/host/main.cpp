@@ -9,6 +9,7 @@
 //                                                  `--width`, `--height`, `--upscale <mode>`,
 //                                                  `--grass off|low|medium|high`, and
 //                                                  `--no-gi`, `--no-ao`, `--no-shadows`,
+//                                                  `--no-clouds`, `--baked-ground`,
 //                                                  `--no-upscale`, `--no-validation` as controls
 //   --map <hillside.cypak>                         the cooked level; the build's by default
 //   --frames <n>                                   stop early
@@ -51,12 +52,14 @@ using sample::tps::ThirdPersonHost;
     return static_cast<double>(value);
 }
 
-/// Where the game's module, its manifest, the level and the ambience are: the build tree's paths,
-/// or a packaged installation's, which main() sets from the launch before anything reads them.
+/// Where the game's module, its manifest, the level, the hero and the ambience are: the build
+/// tree's paths, or a packaged installation's, which main() sets from the launch before anything
+/// reads them.
 struct ContentPaths {
     const char* module_library = CY_THIRD_PERSON_MODULE_LIBRARY;
     const char* module_manifest = CY_THIRD_PERSON_MODULE_MANIFEST;
     const char* package = CY_THIRD_PERSON_PACKAGE;
+    const char* hero = CY_THIRD_PERSON_HERO;
 #if defined(CY_THIRD_PERSON_AMBIENCE)
     const char* ambience = CY_THIRD_PERSON_AMBIENCE;
 #else
@@ -79,6 +82,7 @@ void use_installation(cy::ship::Launch& launch) noexcept {
     out.module_manifest = launch.content(out.module_manifest, "module.toml");
     out.package = launch.content(out.package, "hillside.cypak");
     out.plants = launch.content(out.plants, "hillside.cyplants");
+    out.hero = launch.content(out.hero, "hero.cypak");
     if (out.ambience != nullptr) {
         out.ambience = launch.content(out.ambience, "hillside_wind.cyaudio");
     }
@@ -129,6 +133,10 @@ struct Arguments {
             std::fprintf(stderr, "--grass is `off`, `low`, `medium` or `high`\n");
             return false;
         }
+    } else if (std::strcmp(flag, "--no-clouds") == 0) {
+        options.clouds = false;
+    } else if (std::strcmp(flag, "--baked-ground") == 0) {
+        options.layered_ground = false;
     } else if (std::strcmp(flag, "--no-gi") == 0) {
         options.gi = false;
     } else if (std::strcmp(flag, "--no-ao") == 0) {
@@ -350,6 +358,7 @@ struct PlayFlags {
     options.module_library = paths().module_library;
     options.module_manifest = paths().module_manifest;
     options.map = &content;
+    options.hero = paths().hero;
     options.scripted_devices = false;
     options.fenced = true;
     // The streamed wind (issue #87), where there is a device to hear it: a headless run streams
@@ -477,6 +486,7 @@ int main(int process_argc, char** process_argv) {
     options.module_manifest = paths().module_manifest;
     options.behaviours = arguments.behaviours;
     options.map = &content;
+    options.hero = paths().hero;
     options.illumination = arguments.render != nullptr;
     options.mix = arguments.audio != nullptr ? &mix : nullptr;
     options.ambience = arguments.ambience;
