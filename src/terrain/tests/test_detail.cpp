@@ -247,6 +247,51 @@ CY_TEST_CASE("the drawn tiles leave no crack between levels") {
     CY_CHECK(drawn.triangles.size() < ground.positions.size() * 6);
 }
 
+/// Flat but for the last tile of the first quarter, so that one tile alone needs full detail.
+[[nodiscard]] Ground flat_ground(bool bumpy) {
+    Ground ground(8, 8);
+    for (usize at = 0; at < ground.positions.size(); ++at) {
+        const usize inside = at % kDetailTileVertices;
+        const bool rim = inside % kTileVerts == 0 || inside % kTileVerts == kTileQuads ||
+                         inside / kTileVerts == 0 || inside / kTileVerts == kTileQuads;
+        const bool bump = bumpy && !rim && at / kDetailTileVertices == 27 && inside % 2 == 1;
+        ground.positions[at].y = bump ? 5.0F : 0.0F;
+    }
+    return ground;
+}
+
+/// By error alone, so flat ground is drawn as coarse as it can be.
+constexpr DetailPolicy kErrorOnly{1.0F, 0.0F, 0.0F};
+constexpr DetailView kAbove{Vec3{250.0F, 40.0F, 250.0F}, 400.0F};
+
+CY_TEST_CASE("one detailed tile in flat ground brings its neighbours within a level of it") {
+    const Ground ground = flat_ground(true);
+    const DetailMesh mesh = built(ground);
+    const cy::Array<DetailPick> picks = picked(mesh, kAbove, kErrorOnly);
+    u32 coarsest = 0;
+    bool full = false;
+    for (const DetailPick& pick : picks.span()) {
+        coarsest = std::max<u32>(coarsest, mesh.nodes()[pick.node].coord.level);
+        full = full || pick.node == 27;
+    }
+    CY_CHECK(full);
+    CY_CHECK(coarsest >= 2);
+    CY_CHECK_EQ(open_edges(ground, draw(ground, mesh, picks.span())), 0U);
+}
+
+CY_TEST_CASE("a tile with a hole never meets a coarser one") {
+    Ground ground = flat_ground(false);
+    ground.cut(230, 230);
+    const DetailMesh mesh = built(ground);
+    const cy::Array<DetailPick> picks = picked(mesh, kAbove, kErrorOnly);
+    const bool full =
+        std::ranges::any_of(picks.span(), [](const DetailPick& pick) { return pick.node == 27; });
+    CY_CHECK(full);
+    CY_CHECK(picks.size() < 64U);
+    // The hole's own rim, and nothing around the tile.
+    CY_CHECK_EQ(open_edges(ground, draw(ground, mesh, picks.span())), 4U);
+}
+
 CY_TEST_CASE("a terrain that is not a power of two wide is covered once and has no crack") {
     const Ground ground(3, 2);
     const DetailMesh mesh = built(ground);
