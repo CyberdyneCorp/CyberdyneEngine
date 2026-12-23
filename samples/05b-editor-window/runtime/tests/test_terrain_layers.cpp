@@ -178,9 +178,9 @@ public:
         }
         frame_ = std::make_unique<AuthoredFrame>(allocator(), *device_);
         CY_REQUIRE(frame_->initialize(width, height, CY_TEST_PROJECT, false));
-        camera_.position[0] = kMiddle;
-        camera_.position[1] = kEyeHeight;
-        camera_.position[2] = kMiddle;
+        camera_.position[0] = static_cast<f64>(kMiddle);
+        camera_.position[1] = static_cast<f64>(kEyeHeight);
+        camera_.position[2] = static_cast<f64>(kMiddle);
         camera_.forward = Vec3{0.0F, -1.0F, 0.0F};
         camera_.up = Vec3{0.0F, 0.0F, -1.0F};
         camera_.fov_y_radians = kFov;
