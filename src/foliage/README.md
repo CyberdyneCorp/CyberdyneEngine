@@ -194,12 +194,14 @@ the guarantee today is terrain's, not this module's.
 
 ### Declared gaps
 
-* **No `.slang` module.** `evaluate_response()` (wind) and `GrassField::expand_patch()` are the CPU
-  statements of algorithms a shader runs, written and measured here for the reason
+* **Grass has no `.slang` module.** `GrassField::expand_patch()` is the CPU statement of an
+  algorithm a shader runs, written and measured here for the reason
   `environment::sample_field_image()` exists — an algorithm that lives only in a shader is an
-  algorithm nothing measures. Neither has been executed on a device, and no shader in the stdlib
-  imports them. `environment-fields` left the same gap for the GPU field sampler; it is owed by
-  whichever renderer-facing row first evaluates foliage deformation in a shader.
+  algorithm nothing measures. It has not been executed on a device.
+* **The wind on the device is one vector a frame.** `evaluate_response()` runs in a vertex stage as
+  `cy/foliage_wind.slang`, drawn by `src/rendering/foliage_surface/` and held to this one by
+  `render.foliage_surface`. Its caller supplies the wind: `environment-fields`' GPU sampler is still
+  owed, so nothing reads `ClusterWind` there yet.
 * **PCG owns the cache.** There is no derivation-key cache and no dirty set here, by design (§2).
   Task 4.3 is where `Provenance` is consumed.
 * **No `BudgetSubsystem::Foliage`.** Foliage declares a priced composite ladder under

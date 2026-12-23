@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 #pragma once
 // Plants drawn by the forward frame: a cut-out, two-sided surface that the wind moves and light
 // comes through (shaders/foliage_surface.slang). The renderer owns the frame, the geometry and the

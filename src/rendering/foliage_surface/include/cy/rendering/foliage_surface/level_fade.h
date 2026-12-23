@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 #pragma once
 // Which of a plant's levels are drawn, and how one hands over to the next.
 //

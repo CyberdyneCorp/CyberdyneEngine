@@ -10,8 +10,9 @@
 ## Licence
 
 **The same licence as the rest of this repository** — see [`LICENSE`](../../LICENSE). Nothing here is
-a third-party asset, nothing was downloaded, and nothing is derived from anything outside this tree.
-`THIRD_PARTY.md` therefore lists none of it.
+a third-party asset. The demo also draws the trees, bushes and ferns of
+[`content/vegetation`](../vegetation/PROVENANCE.md), which are, under CC0 1.0; they are cooked into a
+file of their own beside the level.
 
 ## What the cooked level is made of
 

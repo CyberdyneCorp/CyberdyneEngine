@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // level_fade.cpp — see level_fade.h.
 
 #include <cy/core/math/scalar.h>

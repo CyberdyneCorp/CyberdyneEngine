@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // coverage_mips.cpp — see coverage_mips.h.
 
 #include <cy/rendering/foliage_surface/coverage_mips.h>

@@ -19,13 +19,15 @@
 //   (c) light comes through a leaf with the sun behind it, and through none that is opaque;
 //   (d) in still air the frame is the same bytes at every time and nothing has moved; in wind the
 //       card moves, and its motion vectors are the displacement `cy::foliage` computes;
-//   (e) the two levels of a cross-fade keep complementary pixels.
+//   (e) the two levels of a cross-fade keep complementary pixels;
+//   (f) needles thinner than a pixel keep their share of it, and do not fuse into a flake.
 
 #include "device.h"
 #include "frame_scene.h"
 
 #include <cy/core/memory/system_allocator.h>
 #include <cy/foliage/wind.h>
+#include <cy/rendering/foliage_surface/coverage_mips.h>
 #include <cy/rendering/foliage_surface/foliage_surface.h>
 #include <cy/rendering/foliage_surface/level_fade.h>
 #include <cy/rendering/graph/executor.h>
@@ -58,6 +60,9 @@ constexpr u32 kBackFace = 5;
 constexpr f32 kHalf = 0.8F;
 constexpr Vec3 kCard{0.0F, 0.0F, -4.0F};
 constexpr u32 kTextureEdge = 64;
+/// The needles': several texels to a pixel, so one is thinner than the pixel that sees it.
+constexpr u32 kNeedleEdge = 512;
+constexpr u32 kNeedlePitch = 8;
 constexpr f32 kHoleRadius = 0.3F;
 constexpr u32 kShadowExtent = 256;
 constexpr u32 kShadowSlot = 63;
@@ -65,6 +70,9 @@ constexpr u32 kShadowSlot = 63;
 Allocator& allocator() noexcept {
     return system_allocator(MemoryDomain::Renderer);
 }
+
+/// What the card's texture is: white, with this in the alpha.
+enum class Leaf : u8 { Hole, Needles };
 
 struct Card {
     bool drawn = true;
@@ -108,7 +116,7 @@ struct Copy {
 
 class PlantScene {
 public:
-    explicit PlantScene(render_test::DeviceFixture& fixture)
+    explicit PlantScene(render_test::DeviceFixture& fixture, Leaf leaf = Leaf::Hole)
         : device_(&fixture.device()),
           scene_(allocator()),
           server_(system_allocator(MemoryDomain::Gpu)) {
@@ -126,7 +134,7 @@ public:
             return;
         }
         scene_.set_read_back(true);
-        ready_ = create_texture() && create_targets() && create_surface();
+        ready_ = create_texture(leaf) && create_targets() && create_surface();
         // The scene's first frame has no frame before it, with a cut or without one.
         Frame first;
         ready_ = ready_ && render(Card{}, plants::WindFrame{}, first);
@@ -336,7 +344,16 @@ private:
         return ok();
     }
 
-    [[nodiscard]] bool create_texture() {
+    [[nodiscard]] static bool solid(Leaf leaf, u32 x, u32 y) noexcept {
+        if (leaf == Leaf::Needles) {
+            return x % kNeedlePitch < kNeedlePitch / 4U;
+        }
+        const f32 dx = ((static_cast<f32>(x) + 0.5F) / kTextureEdge) - 0.5F;
+        const f32 dy = ((static_cast<f32>(y) + 0.5F) / kTextureEdge) - 0.5F;
+        return std::hypot(dx, dy) >= kHoleRadius;
+    }
+
+    [[nodiscard]] bool create_texture(Leaf leaf) {
         render::RenderServerConfig config;
         config.debug_primitive_capacity = 16;
         config.debug_label_capacity = 4;
@@ -346,22 +363,25 @@ private:
             !textures_.initialize(*device_, system_allocator(MemoryDomain::Gpu), sampler)) {
             return false;
         }
-        std::vector<u8> texels(static_cast<usize>(kTextureEdge) * kTextureEdge * 4U, 255U);
-        for (u32 y = 0; y < kTextureEdge; ++y) {
-            for (u32 x = 0; x < kTextureEdge; ++x) {
-                const f32 dx = ((static_cast<f32>(x) + 0.5F) / kTextureEdge) - 0.5F;
-                const f32 dy = ((static_cast<f32>(y) + 0.5F) / kTextureEdge) - 0.5F;
-                if (std::hypot(dx, dy) < kHoleRadius) {
-                    texels[(((static_cast<usize>(y) * kTextureEdge) + x) * 4U) + 3U] = 0U;
-                }
+        const u32 edge = leaf == Leaf::Needles ? kNeedleEdge : kTextureEdge;
+        std::vector<u8> texels(static_cast<usize>(edge) * edge * 4U, 255U);
+        for (u32 y = 0; y < edge; ++y) {
+            for (u32 x = 0; x < edge; ++x) {
+                texels[(((static_cast<usize>(y) * edge) + x) * 4U) + 3U] =
+                    solid(leaf, x, y) ? 255U : 0U;
             }
+        }
+        if (leaf == Leaf::Needles) {
+            texels = plants::build_coverage_mips({texels.data(), texels.size()}, edge, edge, 0.5F,
+                                                 false);
         }
         render::TextureRecord record;
         record.format = render::TextureFormat::Rgba8Unorm;
         record.usage_class = render::TextureUsageClass::Data;
-        record.width = kTextureEdge;
-        record.height = kTextureEdge;
-        record.mip_levels = 1;
+        record.width = edge;
+        record.height = edge;
+        record.mip_levels =
+            static_cast<u8>(leaf == Leaf::Needles ? plants::mip_count(edge, edge) : 1U);
         record.name = Name::intern("plant test leaf");
         const auto texture = server_.create_texture(record);
         if (!texture) {
@@ -740,5 +760,34 @@ CY_TEST_CASE("(e) the two levels of a cross-fade share the card's pixels between
     CY_CHECK_EQ(neither, usize{0});
     const f32 share = static_cast<f32>(kept_arriving) / static_cast<f32>(card_texels);
     CY_CHECK_LE(std::fabs(share - 0.3F), 0.03F);
+    CY_CHECK_EQ(fixture.device.validation_errors(), 0U);
+}
+
+CY_TEST_CASE("(f) needles thinner than a pixel keep their share of the card") {
+    Fixture fixture;
+    if (fixture.skip()) {
+        return;
+    }
+    PlantScene scene(fixture.device, Leaf::Needles);
+    CY_REQUIRE(scene.ready());
+    Frame none;
+    Frame whole;
+    Card card;
+    card.drawn = false;
+    CY_REQUIRE(scene.render(card, kStill, none));
+    card.drawn = true;
+    CY_REQUIRE(scene.render(card, kStill, whole));
+    card.cutoff = 0.5F;
+    // Averaged over the jitter, as the temporal pass does.
+    constexpr u32 kFrames = 8;
+    f32 kept = 0.0F;
+    for (u32 frame = 0; frame < kFrames; ++frame) {
+        Frame needles;
+        CY_REQUIRE(scene.render(card, kStill, needles));
+        kept += static_cast<f32>(differing(needles.pixels, none.pixels)) /
+                static_cast<f32>(differing(whole.pixels, none.pixels)) / kFrames;
+    }
+    CY_TEST_MESSAGE("needles cover ", kept, " of the card");
+    CY_CHECK_LE(std::fabs(kept - 0.25F), 0.08F);
     CY_CHECK_EQ(fixture.device.validation_errors(), 0U);
 }

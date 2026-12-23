@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 #pragma once
 // A cut-out texture's mip chain. An averaged alpha loses its extremes, so a leaf that covers half
 // its texels at level 0 covers a tenth of them at level 5 and the tree goes bald with distance.

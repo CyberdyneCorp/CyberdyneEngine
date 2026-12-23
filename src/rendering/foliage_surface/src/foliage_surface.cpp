@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // foliage_surface.cpp — see foliage_surface.h.
 
 #include <cy/core/math/scalar.h>

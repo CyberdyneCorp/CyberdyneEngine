@@ -61,6 +61,7 @@ struct ContentPaths {
 #else
     const char* ambience = nullptr;
 #endif
+    const char* plants = CY_THIRD_PERSON_PLANTS;
     /// A packaged game's settings.cfg, whose display a played run keeps in step; empty otherwise.
     std::string ship_settings;
 };
@@ -76,6 +77,7 @@ void use_installation(cy::ship::Launch& launch) noexcept {
     out.module_library = launch.library(out.module_library, "libCyGame_g0.so");
     out.module_manifest = launch.content(out.module_manifest, "module.toml");
     out.package = launch.content(out.package, "hillside.cypak");
+    out.plants = launch.content(out.plants, "hillside.cyplants");
     if (out.ambience != nullptr) {
         out.ambience = launch.content(out.ambience, "hillside_wind.cyaudio");
     }
@@ -129,6 +131,8 @@ struct Arguments {
         options.shadows = false;
     } else if (std::strcmp(flag, "--no-validation") == 0) {
         options.validation = false;
+    } else if (std::strcmp(flag, "--no-plants") == 0) {
+        options.plants.clear();
     } else if (std::strcmp(flag, "--stills") == 0 && valued) {
         options.stills_every = static_cast<cy::u32>(std::strtoul(argv[++index], nullptr, 10));
     } else {
@@ -146,6 +150,9 @@ struct Arguments {
 
 [[nodiscard]] Arguments parse(int argc, char** argv) noexcept {
     Arguments out;
+#if defined(CY_THIRD_PERSON_RENDER)
+    out.options.plants = paths().plants;
+#endif
     for (int index = 1; index < argc; ++index) {
         const char* flag = argv[index];
         const bool valued = index + 1 < argc;
@@ -261,6 +268,7 @@ struct PlayFlags {
     Arguments render;
 #    if defined(CY_THIRD_PERSON_RENDER)
     render.options.validation = false;
+    render.options.plants = paths().plants;
 #    endif
     for (int index = 1; index < argc; ++index) {
         if (cy::play::parse_play_flag(argc, argv, index, out.play)) {

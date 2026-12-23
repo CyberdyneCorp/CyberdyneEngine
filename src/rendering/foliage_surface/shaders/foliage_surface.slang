@@ -195,10 +195,23 @@ FoliageShadowVertex cyFoliageShadowVertex(float3 modelPosition : POSITION, float
 
 // --- The surface ---------------------------------------------------------------------------------
 
+/// The share of a pixel a leaf's alpha is averaged over.
+static const float kAlphaFootprint = 0.3;
+
 /// One number a pixel, evenly spread over [0, 1): what a cross-fade compares its progress with.
 float fadeNoise(float2 pixel)
 {
     return frac(52.9829189 * frac(dot(floor(pixel), float2(0.06711056, 0.00583715))));
+}
+
+/// The leaf's alpha, from a sharper mip than its colour's. Where a pixel spans several texels a
+/// needle is thinner than the pixel, and cutting the average turns a spray of them into a solid
+/// flake. A sample finer than the pixel lands on a needle or between two, and the jittered frames
+/// the temporal pass averages make a spray the sky shows through.
+float leafAlpha(uint slot, float2 uv)
+{
+    return cyMaterialSampleTextureGrad(slot, uv, ddx(uv) * kAlphaFootprint,
+                                       ddy(uv) * kAlphaFootprint).a;
 }
 
 /// Whether a texel is cut out: outside the leaf, or given to the other level of a cross-fade. THE
@@ -208,7 +221,7 @@ bool cutOut(uint material, uint fadeWord, float2 uv, float2 pixel)
     let cutoff = asfloat(materialWord(material, FRAME.cutoffWord));
     let slot = materialWord(material, cyFrame.materialTextures.x);
     // Sampled whatever the cutoff, because a derivative may not sit under a varying branch.
-    let alpha = slot == kCyNoMaterialTexture ? 1.0 : cyMaterialSampleTexture(slot, uv).a;
+    let alpha = slot == kCyNoMaterialTexture ? 1.0 : leafAlpha(slot, uv);
     if (cutoff > 0.0 && alpha < cutoff)
     {
         return true;
@@ -366,7 +379,7 @@ float4 cyFoliageForwardFragment(FoliageVertex input, bool front : SV_IsFrontFace
     surface.metallic = 0.0;
     surface.occlusion = openness;
     // THE CROWN SHADES ITSELF past the reach of any shadow map, so a far tree keeps its depth.
-    surface.albedo *= lerp(0.5, 1.0, openness);
+    surface.albedo *= lerp(0.6, 1.0, openness);
     let through = float3(asfloat(materialWord(material, FRAME.transmissionWord)),
                          asfloat(materialWord(material, FRAME.transmissionWord + 1u)),
                          asfloat(materialWord(material, FRAME.transmissionWord + 2u)));

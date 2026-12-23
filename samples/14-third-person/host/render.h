@@ -50,6 +50,8 @@ struct RenderOptions {
     cy::u32 video_every = 1;
     /// A still every `stills_every` frames besides the listed ones; zero for the listed ones only.
     cy::u32 stills_every = 0;
+    /// The cooked trees and bushes (plants/plant_set.h). Empty draws the map kit's stylised ones.
+    std::string plants;
     cy::u32 width = 1920;
     cy::u32 height = 1080;
     /// The frame's features. Each off is that feature's control.
