@@ -23,14 +23,16 @@ can have now, and nothing implements it.
 - `.cymap` gains `surface <layer> <normal> <data>`, and the cook reports where content blends more
   than four layers.
 
-- The RTS map's ground is drawn with it (`samples/13-rts-api/host/layered_ground.h`), at a tier
+- The RTS map's ground is drawn with it (`src/rendering/layered_ground/`), at a tier
   chosen by `--ground`, with the baked albedo as the fallback. `high` is the default.
+- The editor's viewport draws the edited terrain's painted layers with the same module.
 
-Left for later: the editor's viewport (task 4.8) and textures for the layers that have none (4.9).
+Left for later: textures for the layers that have none (4.9).
 
 ## Impact
 
-- Specs: `terrain` (three added requirements).
-- Code: `src/rendering/layered_surface/`, `src/rendering/shaders/cy/layered_surface.slang`,
+- Specs: `terrain` (five added requirements).
+- Code: `src/rendering/layered_surface/`, `src/rendering/layered_ground/`,
+  `samples/05b-editor-window/runtime/terrain_ground.*`, `src/rendering/shaders/cy/layered_surface.slang`,
   `samples/13-rts-api/map/`, `content/rts/frontier.cymap`.
 - The cooked map grows from 7.2 to 12.8 MB, and loading it reads 17.5 MB more.

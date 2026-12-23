@@ -543,9 +543,19 @@ through it, as the hosted runtime's Vulkan frame draws what the engine meshed. I
 `CY_TERRAIN_VIEWPORT_SHOT=<file>.png build/dev/cy_test_smoke_editor_authored_frame_vulkan
 --test-case='authored native frame draws the terrain*'`.
 
+The viewport shades the terrain from its painted layers with the surface function games use
+(`cy/layered_surface.slang`), so a stroke shows there after the next evaluation:
+[without the layers](../docs/design/images/editor-terrain-layers-before.png) and
+[with them](../docs/design/images/editor-terrain-layers-after.png), from one camera. A layer's
+`material` decides its look: a project image (`*_albedo.png` brings its `*_normal.png` and
+`*_data.png`), a material graph's or a cooked material's colour, or, with none, the tint the panel
+gives it. Unpainted ground is grey. `smoke.editor_terrain_layers` checks it, and writes both pictures
+and the pass's cost when `CY_TERRAIN_LAYERS_SHOT` names a directory.
+
 What is not built yet:
-- Painted layers show in the panel but not in the viewport, because the engine's terrain surface
-  material is not yet bound on a device (`src/terrain/README.md`, "No shader").
+- The viewport draws one terrain's painted layers, up to 15, on Vulkan only. On another device, or
+  with the terrain's root rotated or scaled, it draws the terrain plain and says why on the runtime's
+  error stream.
 - A hole can be undone but cannot be filled with an eraser stroke.
 - Noise and erosion cover the whole terrain, and a road has one height along its length.
 - Sculpting happens on the panel's top-down field, not in the 3D viewport.

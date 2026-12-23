@@ -485,7 +485,7 @@ void check_editor_terrain(AuthoredFrame& frame) {
     view.fov_y_radians = 0.9F;
     view.near_plane = 0.1F;
 
-    CY_REQUIRE(frame.set_terrain(nullptr, 0));
+    CY_REQUIRE(frame.set_terrain(nullptr, 0.0F, 0));
     CY_REQUIRE(frame.render(world, view));
     Array<u32> blank(allocator());
     CY_REQUIRE(blank.append(frame.pixels()));
@@ -494,7 +494,8 @@ void check_editor_terrain(AuthoredFrame& frame) {
     Array<u8> reply(allocator());
     const std::vector<u8> raised = terrain_request(false);
     CY_REQUIRE(preview.evaluate({raised.data(), raised.size()}, reply));
-    CY_REQUIRE(frame.set_terrain(preview.snapshot(), preview.generation()));
+    CY_REQUIRE(
+        frame.set_terrain(preview.snapshot(), preview.region().extent, preview.generation()));
     CY_REQUIRE(frame.render(world, view));
     CY_CHECK(differing_pixels(blank.span(), frame.pixels()) > 1000);
     Array<render::GpuInstance> instances(allocator());
@@ -509,12 +510,13 @@ void check_editor_terrain(AuthoredFrame& frame) {
     const std::vector<u8> holed = terrain_request(true);
     CY_REQUIRE(preview.evaluate({holed.data(), holed.size()}, reply));
     CY_REQUIRE(preview.snapshot()->rendered_hole_quads > 0U);
-    CY_REQUIRE(frame.set_terrain(preview.snapshot(), preview.generation()));
+    CY_REQUIRE(
+        frame.set_terrain(preview.snapshot(), preview.region().extent, preview.generation()));
     CY_REQUIRE(frame.render(world, view));
     CY_CHECK(differing_pixels(solid.span(), frame.pixels()) > 100);
     write_terrain_shot(frame);
 
-    CY_REQUIRE(frame.set_terrain(nullptr, 0));
+    CY_REQUIRE(frame.set_terrain(nullptr, 0.0F, 0));
     CY_REQUIRE(frame.render(world, view));
     CY_CHECK(differing_pixels(blank.span(), frame.pixels()) < 16);
 }

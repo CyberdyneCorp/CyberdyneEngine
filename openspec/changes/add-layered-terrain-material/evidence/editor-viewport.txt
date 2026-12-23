@@ -1,0 +1,44 @@
+The editor's viewport drawing painted layers (task 4.8). RTX 5060, Vulkan, Development, validation on
+with no error reported. 2026-12-23. Another build was running on the machine at times, which device
+time does not show and a frame's wall time would, so only device time is given.
+
+COST: the opaque pass between two timestamps, 1920x1080, a 64 m terrain of 2x2 tiles with three
+painted layers filling about two thirds of the frame. Five runs of 60 frames a tier. Milliseconds.
+CY_TERRAIN_LAYERS_SHOT=<dir> cy_test_smoke_editor_terrain_layers -tc="*photograph*"
+
+          median, range over the runs     worst frame of all 300
+baked     0.223-0.224                     0.289     the terrain's own material, as before this change
+low       0.622-0.627                     0.680
+medium    0.626-0.634                     0.691
+high      0.642-0.648                     0.715     what the viewport draws
+
+high over baked: +0.42 ms. The same runs write docs/design/images/editor-terrain-layers-before.png
+(baked) and -after.png (high), scaled to 1280x720.
+
+MUTATIONS, each made alone, the suite rebuilt and run, smoke.editor_terrain_layers red for every one:
+
+the terrain keeps its own pipeline
+    CHECK( apart(ground(pixels, 24.0F, kMiddle), base) > 10.0F )
+the layers are taken in file order
+    CHECK( apart(stone_first, ground(view.draw({{1, kStone}, {0, ""}}), kMiddle, kMiddle)) > 10.0F )
+the ground is placed without its corner
+    CHECK( !is_teal(ground(moved, 24.0F, 32.0F)) )
+a rotated or scaled terrain is not refused
+    CHECK( !is_teal(ground(scaled, kMiddle, kMiddle)) )
+a new layer map does not rebuild the table
+    CHECK( is_teal(ground(holed, kMiddle + 6.0F, kMiddle)) )
+the map covers one tile
+    CHECK( apart(ground(pixels, 24.0F, kMiddle), base) > 10.0F )
+the weights are not uploaded
+    CHECK( apart(mixed, ground(painted, 24.0F, 40.0F, 3.0F)) > 5.0F )
+more than sixteen layers are packed
+    CHECK( apart(ground(pixels, 24.0F, kMiddle), base) > 10.0F )
+a missing image costs the ground its layers
+    CHECK( view.frame().terrain_layers().tier == GroundTier::High )
+an unassigned layer has no tint
+    CHECK( apart(ground(pixels, 24.0F, kMiddle), base) > 10.0F )
+
+"The weights are not uploaded" passed at first. The half-strength stroke was added for it.
+
+THE MOVE of LayeredGround out of the RTS sample: smoke.rts_api_map, its three golden stills unchanged,
+smoke.rts_api_play, smoke.rts_api_gi, smoke.rts_api_fog and integration.rts_map pass.

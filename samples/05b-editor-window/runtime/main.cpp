@@ -1545,9 +1545,10 @@ void draw_frame_overlays(Host& host, const Canvas& canvas) noexcept {
 #endif
         const editor::TerrainPreview* terrain =
             editor::MaterialService::terrain_preview(host.material_session);
-        if (Status drawn =
-                host.authored_frame->set_terrain(terrain != nullptr ? terrain->snapshot() : nullptr,
-                                                 terrain != nullptr ? terrain->generation() : 0);
+        if (Status drawn = host.authored_frame->set_terrain(
+                terrain != nullptr ? terrain->snapshot() : nullptr,
+                terrain != nullptr ? terrain->region().extent : 0.0F,
+                terrain != nullptr ? terrain->generation() : 0);
             !drawn) {
             report("editor terrain", drawn.error());
             return false;
