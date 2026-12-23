@@ -81,7 +81,7 @@ constexpr u32 kGiDiffuseSlot = kFirstFrameTextureSlot;
 constexpr u32 kGiSpecularSlot = 119;
 constexpr u32 kOcclusionSlot = 120;
 constexpr u32 kShadowSlot = 121;
-constexpr u32 kShadowExtent = 2048;
+constexpr u32 kShadowExtent = 4096;
 /// The sun's map: a square this many metres round the hero, so the shadows near the camera are
 /// sharp; what is further off is lit by the GI.
 constexpr f32 kShadowRadius = 26.0F;
@@ -366,6 +366,8 @@ struct Renderer::State {
     f32 sun_lux = 26000.0F;
 
     RenderReport report;
+    /// Every timed frame's milliseconds.
+    std::vector<f64> frame_times;
     f64 last_record_ms = 0.0;
     f64 last_wait_ms = 0.0;
     /// The rest of the last frame, milliseconds: the scene placed (camera, hero, sky, rows), the
@@ -1622,7 +1624,16 @@ struct Renderer::State {
         // THE SUN'S MAP follows the hero: an orthographic box round it, camera-relative as the
         // frame's rows are.
         const Vec3 travel = cy::normalize(sun_travel);
-        const Vec3 centre = from.drawn_hero().translation - eye;
+        // It moves a whole texel at a time, or every shadow's edge would crawl as the hero walks.
+        const Vec3 stands = from.drawn_hero().translation;
+        const Vec3 across = cy::normalize(cy::cross(travel, Vec3{0.0F, 1.0F, 0.0F}));
+        const Vec3 along = cy::cross(across, travel);
+        constexpr f32 kTexel = kShadowRadius * 2.0F / static_cast<f32>(kShadowExtent);
+        const auto past_texel = [&](Vec3 axis) {
+            const f32 texels = cy::dot(stands, axis) / kTexel;
+            return axis * ((texels - std::floor(texels)) * kTexel);
+        };
+        const Vec3 centre = stands - past_texel(across) - past_texel(along) - eye;
         const Vec3 light_eye = centre - (travel * (kShadowRadius * 2.5F));
         const Mat4 light_view = cy::look_at(light_eye, centre, Vec3{0.0F, 1.0F, 0.0F});
         const Mat4 light_projection =
@@ -1848,7 +1859,7 @@ struct Renderer::State {
             upload.view.shadow_control[2] = kShadowExtent;
             upload.view.shadow_control[3] = 1U;
             rendering::SoftShadowSettings soft;
-            soft.quality = rendering::ShadowQuality::High;
+            soft.quality = rendering::ShadowQuality::Ultra;
             soft.max_radius_texels = 6.0F;
             rendering::DirectionalShadowFootprint footprint;
             footprint.depth_range_metres = (kShadowRadius * 5.0F) - 0.5F;
@@ -2192,6 +2203,7 @@ Status Renderer::frame(ThirdPersonHost& host) noexcept {
         report.timed += 1;
         report.frame_ms += elapsed;
         report.worst_ms = std::max(report.worst_ms, elapsed);
+        state.frame_times.push_back(elapsed);
         report.game_ms += host.last_frame_ms();
         report.record_ms += state.last_record_ms;
         report.device_wait_ms += state.last_wait_ms;
@@ -2255,6 +2267,19 @@ cy::Span<const cy::play::FrameScope> Renderer::frame_scopes() noexcept {
     return {scopes_, std::size(scopes_)};
 }
 
+namespace {
+/// The time that `share` of the frames took no longer than.
+[[nodiscard]] f64 share_of(std::vector<f64> times, f64 share) noexcept {
+    if (times.empty()) {
+        return 0.0;
+    }
+    const auto at =
+        times.begin() + static_cast<std::ptrdiff_t>(share * static_cast<f64>(times.size() - 1U));
+    std::ranges::nth_element(times, at);
+    return *at;
+}
+}  // namespace
+
 void Renderer::print_report() const noexcept {
     if (state_ == nullptr) {
         return;
@@ -2264,12 +2289,14 @@ void Renderer::print_report() const noexcept {
     const f64 timed = static_cast<f64>(std::max<u64>(report.timed, 1));
     std::printf(
         "tps render width=%u height=%u render_width=%u render_height=%u frames=%llu timed=%llu "
-        "frame_ms=%.3f worst_ms=%.3f game_ms=%.3f record_ms=%.3f device_wait_ms=%.3f "
+        "frame_ms=%.3f p50_ms=%.3f p99_ms=%.3f worst_ms=%.3f game_ms=%.3f record_ms=%.3f "
+        "device_wait_ms=%.3f "
         "gi_device_ms=%.3f draws=%u skinned_draws=%u instances=%u triangles=%u plants=%u "
         "stills=%u validation_errors=%u gi=%d ao=%d shadows=%d upscale=%s\n",
         options.width, options.height, report.render_width, report.render_height,
         static_cast<unsigned long long>(report.frames),
-        static_cast<unsigned long long>(report.timed), report.frame_ms / timed, report.worst_ms,
+        static_cast<unsigned long long>(report.timed), report.frame_ms / timed,
+        share_of(state_->frame_times, 0.50), share_of(state_->frame_times, 0.99), report.worst_ms,
         report.game_ms / timed, report.record_ms / timed, report.device_wait_ms / timed,
         report.gi_device_ms / timed, report.draws, report.skinned_draws, report.instances,
         report.triangles, report.plants, report.stills, report.validation_errors,

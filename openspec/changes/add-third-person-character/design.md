@@ -12,12 +12,16 @@ cook, and writes a package the game loads as it would any other.
 
 The game sets the capsule's speed and the clips follow. A planted foot's speed in each clip is measured
 as the median over its planted samples. The walk is retimed until that is the game's 1.8 m/s. The jog
-is placed in the blend space at 0.9 of its own measured speed, so at the game's 5.5 m/s the space plays
-it a little fast. `integration.third_person_hero` holds both feet under 6% of the speed;
+is placed in the blend space at 0.9 of its own measured speed, because legs blended between two strides
+reach a little less far than the mean of the two. `integration.third_person_hero` holds both feet under 6% of the speed;
 they are at 2.2% walking and 3.9% running.
 
 The landing is a second blend: a crouch when standing, and the locomotion space itself at 2.2 m/s and
 above. A crouch played at a run drags both feet.
+
+A jump is blended the same way. The library's own holds the arms straight out and tucks the knees, on
+its own mannequin as on this one: the hands are 1.31 m apart. A leap cut from the jog's flight brings
+them to 0.61 m and the feet 1.17 m apart, and a jump on the spot is part of each.
 
 ## Normals without tangents
 
@@ -33,8 +37,18 @@ its texture instead, and the map's cook refuses a colour above one.
 
 ## The sky's cost
 
-The cloud volume is the engine's Performance profile. `--no-clouds` and any device that cannot fill the
+The march is the Balanced profile's 64 steps, the fewest that are dithered and eroded, through the
+Cinematic profile's volume. The Performance profile drew streaks, and both smaller volumes drew boxes:
+the clouds seen over a valley's walls are ten kilometres off, where their cells are 340 m or wider.
+Drawing the fine cells in to 7 km was worse, because the coarse ones then begin inside the view.
+`--no-clouds` and any device that cannot fill the
 volume draw the banded dome.
+
+## The sun's shadow
+
+The map is 4096 texels over 52 m, 13 mm each, filtered at the Ultra profile, and moves by whole texels.
+At 2048 the edge beside the stairs was ragged. The relief in the stone changes shading only, never a
+silhouette.
 
 ## Not done
 

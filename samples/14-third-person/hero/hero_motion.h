@@ -55,7 +55,8 @@ struct HeroMotion {
 [[nodiscard]] const char* hero_clip_name(HeroClip clip) noexcept;
 
 /// Four states the game picks with `Animator.play`: `locomotion`, a blend space over `speed` with
-/// the strides synchronised by their footfalls; `jump`, `fall` and `land`. Locomotion and the
+/// the strides synchronised by their footfalls; `jump` and `fall`, a hop on the spot blended to a
+/// leap over the same `speed`; and `land`. Locomotion and the
 /// landing go through foot placement, faded by the parameter `feet`.
 [[nodiscard]] cy::Expected<cy::graph::pose::PoseProgram, cy::Error> compile_hero_program(
     cy::Allocator& allocator, const HeroMotion& motion) noexcept;

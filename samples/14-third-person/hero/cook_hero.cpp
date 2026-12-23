@@ -179,14 +179,27 @@ void quantise(const import::SkinInfluence& from, HeroVertex& to) noexcept {
 // --- The motions ---------------------------------------------------------------------------------
 
 struct Part {
-    const char* source;
-    bool looping;
-    bool strides;
+    const char* source = nullptr;
+    bool looping = false;
+    bool strides = false;
+    /// The part of the clip that is wanted, as shares of its length, and the seconds it is to take.
+    /// Zero seconds is the whole clip at its own pace.
+    f32 from = 0.0F;
+    f32 to = 1.0F;
+    f32 seconds = 0.0F;
 };
-/// Which of the library's clips plays which part, in `HeroClip`'s order.
+/// Which of the library's clips plays which part, in `HeroClip`'s order. A jump from a run is the
+/// jog's own flight, slowed to the jump's: off the right foot with the left knee through, then
+/// reaching for the ground with the left.
 constexpr Part kParts[kHeroClips] = {
-    {"Idle_Loop", true, false},   {"Walk_Loop", true, true},  {"Jog_Fwd_Loop", true, true},
-    {"Jump_Start", false, false}, {"Jump_Loop", true, false}, {"Jump_Land", false, false},
+    {"Idle_Loop", true, false},
+    {"Walk_Loop", true, true},
+    {"Jog_Fwd_Loop", true, true},
+    {"Jump_Start", false, false},
+    {"Jump_Loop", true, false},
+    {"Jump_Land", false, false},
+    {"Jog_Fwd_Loop", false, false, 0.74F, 0.90F, 0.55F},
+    {"Jog_Fwd_Loop", false, false, 0.90F, 0.98F, 0.60F},
 };
 
 /// The pace the library's walk is brought to, metres a second: the game's (game/Hero.swift). Its
@@ -209,6 +222,92 @@ constexpr f32 kJogPlace = 0.9F;
     clip.set_duration(clip.duration() / rate);
     return clip.adopt_compressed(Span<const animation::TrackDesc>(tracks.data(), tracks.size()),
                                  Span<const animation::PackedKey>(keys.data(), keys.size()));
+}
+
+/// How finely a cut clip is sampled.
+constexpr u32 kCutFrames = 24;
+
+/// `clip` over `part`'s share of it: a pose a frame, one after the other.
+[[nodiscard]] Status sample_part(const animation::Skeleton& skeleton, const Part& part,
+                                 const animation::Clip& clip, cy::Array<cy::Transform>& out) {
+    const usize joints = skeleton.joint_count();
+    if (Status sized = out.resize(joints * (kCutFrames + 1U)); !sized) {
+        return sized;
+    }
+    animation::ClipCursor cursor(memory());
+    animation::SampleStats stats;
+    const auto mask = animation::JointMask::all(skeleton.joint_count());
+    for (u32 frame = 0; frame <= kCutFrames; ++frame) {
+        const f32 along = static_cast<f32>(frame) / static_cast<f32>(kCutFrames);
+        const Span<cy::Transform> pose = out.span().subspan(joints * frame, joints);
+        skeleton.reference_pose(pose);
+        if (Status posed = clip.sample_unwrapped(
+                clip.duration() * (part.from + ((part.to - part.from) * along)), mask, cursor, pose,
+                stats);
+            !posed) {
+            return posed;
+        }
+    }
+    return cy::ok();
+}
+
+/// One track of a cut clip: `value` of each frame's pose of `joint`.
+template <typename Value>
+[[nodiscard]] Status add_track(animation::Clip& clip, animation::TrackKind kind, cy::u16 joint,
+                               f32 seconds, const Value& value) {
+    const cy::Expected<u32, cy::Error> track =
+        clip.add_joint_track(kind, joint, animation::Interpolation::Linear);
+    if (!track) {
+        return cy::make_unexpected(track.error());
+    }
+    for (u32 frame = 0; frame <= kCutFrames; ++frame) {
+        const f32 time = seconds * static_cast<f32>(frame) / static_cast<f32>(kCutFrames);
+        if (Status kept = clip.add_key(*track, time, value(frame)); !kept) {
+            return kept;
+        }
+    }
+    return cy::ok();
+}
+
+/// `part` of `clip`, the seconds it asks for long.
+[[nodiscard]] Status cut(const animation::Skeleton& skeleton, const Part& part,
+                         animation::Clip& clip) {
+    cy::Array<cy::Transform> poses(memory());
+    if (Status sampled = sample_part(skeleton, part, clip, poses); !sampled) {
+        return sampled;
+    }
+    const cy::u16 joints = skeleton.joint_count();
+    animation::Clip made(memory());
+    made.set_name(clip.name());
+    made.set_duration(part.seconds);
+    for (cy::u16 joint = 0; joint < joints; ++joint) {
+        const auto pose = [&](u32 frame) -> const cy::Transform& {
+            return poses[(usize{joints} * frame) + joint];
+        };
+        const auto place = [&](u32 frame) {
+            const cy::Vec3 at = pose(frame).translation;
+            return cy::Vec4{at.x, at.y, at.z, 0.0F};
+        };
+        const auto turn = [&](u32 frame) {
+            const cy::Quat by = pose(frame).rotation;
+            return cy::Vec4{by.x, by.y, by.z, by.w};
+        };
+        if (Status added =
+                add_track(made, animation::TrackKind::Translation, joint, part.seconds, place);
+            !added) {
+            return added;
+        }
+        if (Status added =
+                add_track(made, animation::TrackKind::Rotation, joint, part.seconds, turn);
+            !added) {
+            return added;
+        }
+    }
+    if (Status compressed = made.compress(animation::CompressionSettings{}); !compressed) {
+        return compressed;
+    }
+    clip = std::move(made);
+    return cy::ok();
 }
 
 /// Mark where the feet land, for the blend space to keep step by and for the game to hear. A
@@ -241,6 +340,11 @@ constexpr f32 kJogPlace = 0.9F;
     cy::Array<Name> joints(memory());
     if (Status read = animation::decode_clip(cooked.span(), clip, joints); !read) {
         return read;
+    }
+    if (kParts[which].seconds > 0.0F) {
+        if (Status made = cut(skeleton, kParts[which], clip); !made) {
+            return made;
+        }
     }
     // Standing still has no footfall: its markers only give the space something to keep step with.
     Stride stride;

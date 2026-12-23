@@ -25,10 +25,10 @@ inline constexpr cy::AssetId kHeroProgramAsset{kHeroNamespace, 2};
 inline constexpr cy::AssetId kHeroMeshAsset{kHeroNamespace, 3};
 
 /// The clips, in the order their ids and the pose program's samples take.
-enum HeroClip : cy::u32 { kIdle = 0, kWalk, kJog, kJump, kFall, kLand, kHeroClips };
+enum HeroClip : cy::u32 { kIdle = 0, kWalk, kJog, kJump, kFall, kLand, kLeap, kReach, kHeroClips };
 inline constexpr cy::AssetId kHeroClipAssets[kHeroClips] = {
-    {kHeroNamespace, 10}, {kHeroNamespace, 11}, {kHeroNamespace, 12},
-    {kHeroNamespace, 13}, {kHeroNamespace, 14}, {kHeroNamespace, 15}};
+    {kHeroNamespace, 10}, {kHeroNamespace, 11}, {kHeroNamespace, 12}, {kHeroNamespace, 13},
+    {kHeroNamespace, 14}, {kHeroNamespace, 15}, {kHeroNamespace, 16}, {kHeroNamespace, 17}};
 
 /// The material's pictures: base colour and emission in sRGB; the normal map; occlusion, roughness
 /// and metalness in one.

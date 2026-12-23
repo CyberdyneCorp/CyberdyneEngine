@@ -28,7 +28,15 @@ using namespace cy::sample::hillside;  // NOLINT(google-build-using-namespace) â
 
 /// A fair day's cumulus, blown slowly east. The seed is the sky the demo's pictures show.
 constexpr cy::u64 kSeed = 14;
-constexpr sky::CloudRenderTier kTier = sky::CloudRenderTier::Performance;
+constexpr sky::CloudRenderTier kTier = sky::CloudRenderTier::Balanced;
+/// The finest volume under the balanced march: a valley's walls leave only the low clouds in view,
+/// which are ten kilometres off, and the balanced volume's cells are 340 m wide there â€” boxes.
+[[nodiscard]] sky::CloudDensityDescription cloud_volume() noexcept {
+    sky::CloudDensityDescription volume =
+        sky::cloud_render_profile(sky::CloudRenderTier::Cinematic).volume;
+    volume.near_radius = 13'000.0F;
+    return volume;
+}
 /// The disc a little larger than the sun's half degree: at the frame's resolution the true one is
 /// four pixels wide.
 constexpr f32 kDiscRadians = 0.012F;
@@ -176,7 +184,7 @@ Status CloudSky::create(rhi::Device& device, rhi::Format color) noexcept {
     field_.map = &map_;
     field_.layers = recipe.layers;
     field_.seed = kSeed;
-    if (Status made = density_.create(device, sky::cloud_render_profile(kTier).volume); !made) {
+    if (Status made = density_.create(device, cloud_volume()); !made) {
         return made;
     }
     if (Status made = create_shaders(); !made) {

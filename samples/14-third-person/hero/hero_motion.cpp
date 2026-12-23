@@ -34,6 +34,11 @@ constexpr f32 kSamplesPerSecond = 240.0F;
 constexpr f32 kPlanted = 0.015F;
 /// Metres a second from which a landing is all stride.
 constexpr f32 kLandingInStride = 2.2F;
+/// Where the jump on the spot sits in the space of jumps, and the leap: the speed the game gives an
+/// airborne hero stops at its walk's. The library's jump holds the arms straight out, so at a
+/// standstill part of the leap is already in it.
+constexpr f32 kHopPlace = -4.0F;
+constexpr f32 kLeapPlace = 1.8F;
 
 /// One foot over one cycle.
 struct FootTrack {
@@ -198,7 +203,7 @@ public:
         node(key, "pose.clip");
         property(key, "clip", literal_name(hero_clip_name(which)));
         property(key, "duration", literal_number(duration));
-        property(key, "loop", literal_bool(which != kJump && which != kLand));
+        property(key, "loop", literal_bool(which <= kJog || which == kFall));
         property(key, "time_parameter", literal_name(clock));
     }
     /// Foot placement on both legs over pose `input`, faded by `feet`, into `state`.
@@ -221,6 +226,15 @@ public:
         property(key, "pole", literal_vec3(Vec3{0.0F, 0.0F, -1.0F}));
         property(key, "smoothing", literal_number(0.06F));
         connect(input, key, "a");
+    }
+    /// A jump on the spot and one from a stride, over `speed`.
+    void airborne(graph::NodeKey key, graph::NodeKey hop, graph::NodeKey leap) noexcept {
+        node(key, "pose.blend1d");
+        property(key, "x_parameter", literal_name("speed"));
+        connect(hop, key, "s0");
+        property(key, "s0", literal_vec2(kHopPlace, 0.0F));
+        connect(leap, key, "s1");
+        property(key, "s1", literal_vec2(kLeapPlace, 0.0F));
     }
     void state(graph::NodeKey key, const char* name, graph::NodeKey input) noexcept {
         node(key, "pose.state");
@@ -263,9 +277,13 @@ private:
     // Ascending state keys, so locomotion — the lowest — is the entry state.
     author.state(10, "locomotion", 110);
     author.clip(200, kJump, motion.durations[kJump]);
-    author.state(20, "jump", 200);
+    author.clip(201, kLeap, motion.durations[kLeap]);
+    author.airborne(202, 200, 201);
+    author.state(20, "jump", 202);
     author.clip(210, kFall, motion.durations[kFall]);
-    author.state(30, "fall", 210);
+    author.clip(211, kReach, motion.durations[kReach]);
+    author.airborne(212, 210, 211);
+    author.state(30, "fall", 212);
     // A LANDING ON THE MOVE stays in its stride: a crouch held over ground still going by would
     // skid on both feet. Standing, the whole crouch; at a walk, a dip of it.
     author.clip(220, kLand, motion.durations[kLand]);
@@ -284,7 +302,8 @@ private:
 
 const char* hero_clip_name(HeroClip clip) noexcept {
     constexpr const char* kNames[kHeroClips] = {"hero_idle", "hero_walk", "hero_jog",
-                                                "hero_jump", "hero_fall", "hero_land"};
+                                                "hero_jump", "hero_fall", "hero_land",
+                                                "hero_leap", "hero_reach"};
     return kNames[clip];
 }
 

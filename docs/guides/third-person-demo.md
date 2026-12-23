@@ -89,7 +89,12 @@ its `pole` is the direction the knees bend (−Z here: the hero faces −Z), `an
 skeleton's, and `max_pelvis_drop` is 0.2 m: on a stair a walk's trailing foot can be three treads
 below, and hips that dropped to reach it would climb squatting.
 
-**Landing is a blend too.** A crouch is right for a hero who lands standing. Played at a run it drags
+**Jumping is a blend by speed.** The library's jump is a hop with the arms held straight out, right for
+nobody at a run. The cook cuts two more clips from the jog — its flight, off the right foot, and the
+reach for the ground with the left — slows them to the jump's length, and the `jump` and `fall` states
+blend from the hop to them over `speed`.
+
+**So is landing.** A crouch is right for a hero who lands standing. Played at a run it drags
 both feet, so the `land` state blends from the crouch to the locomotion space by speed.
 
 Two things a host must do for the feet to land:
@@ -149,7 +154,9 @@ skinned draws. What this frame adds:
 * **A sky** (`host/clouds.h`). The engine fills a volume of cloud density on the device
   (`sky::CloudDensityPass`) and gives the march through it (`cy.volumetric_cloud`). The game's half is
   `shaders/hillside_sky.slang`, drawn in the frame's sky pass where the depth is still clear: a clear
-  day's gradient and the sun, with the clouds over them. `--no-clouds`, and a device that cannot fill
+  day's gradient and the sun, with the clouds over them. Over a valley the clouds in view are low
+  and ten kilometres off, so the volume is the finest profile's: the others' cells are 340 m wide
+  and more, and show as boxes. The march is the balanced one. `--no-clouds`, and a device that cannot fill
   the volume, draw a dome of bands instead.
 * **A ground of photographs.** The terrain is shaded from its layers
   ([`cy::rendering-layered-ground`](../../src/rendering/layered_ground/README.md), the RTS map's) by a
@@ -298,6 +305,8 @@ to the budget. The change's records are in
   the game hears stone there.
 * **A placement on the scripted path** is an obstacle the script does not steer round: the log pile
   once stood across the ramp's foot and the hero ran in place against it for a second.
+* **A shadow map that follows the hero** moves a whole texel at a time (`set_camera`). Moved by less,
+  every edge crawls while the hero walks.
 * **A material colour above one** reflects more than it receives, and the GI then feeds its own cache
   until the picture is blue noise. The map's cook refuses one; brighten the texture instead.
 * **Golden images and the device GI**: a GI frame is the same twice only if its screen probes' slots

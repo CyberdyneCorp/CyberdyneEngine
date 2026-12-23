@@ -48,7 +48,6 @@ SETS = {
     "gravel": "gravelly_sand",
     "meadow": "forrest_ground_01",
     "field": "farm_soil",
-    "flagstone": "stone_tiles_02",
     "paving": "stone_floor",
     "masonry": "stone_brick_wall_001",
 }

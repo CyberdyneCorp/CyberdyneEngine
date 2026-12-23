@@ -19,7 +19,10 @@ tools/import/src/fbx_skeleton.cpp
   the DEF- prefix kept                                                integration.import_fbx_skeleton        five joint names
 samples/14-third-person/hero/hero_motion.cpp
   the landing always crouched                                         integration.third_person_hero          the hips' height at a walk and a run
+  the jump always the hop                                             integration.third_person_hero          the hands' and feet's spread
+  a jump on the spot nearly all hop                                   integration.third_person_hero          the hands' spread at a standstill
 samples/14-third-person/hero/cook_hero.cpp
+  the leap cut from another part of the jog                           integration.third_person_hero          the hands' and feet's spread
   the walk not retimed                                                integration.third_person_hero          the walk slides under 6%
 samples/13-rts-api/map/
   a normal's green left as the photograph set has it                  integration.rts_map                    the cooked normal's bytes

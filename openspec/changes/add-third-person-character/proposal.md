@@ -31,4 +31,4 @@ retargeter to a game, and doing so found four places where the engine could not.
   headers, `samples/13-rts-api/map/`, `samples/14-third-person/`.
 - The map format's version goes from 1 to 2: a package cooked before is cooked again by the build.
 - `third_person_0880.png` and the demo's digest change, because the hero, its motions and the scene do.
-- The repository gains 12.6 MB of images and models.
+- The repository gains 11.7 MB of images and models.

@@ -134,7 +134,7 @@ every line of C++ runs and nothing moves, sounds or collides.
 
 `integration.third_person_hero` reads the cooked hero as the host does: the figure stands 1.8 m tall
 with every vertex's weights summing to one, planted feet slide under 6% of the walk's and the run's
-speed, a landing in stride does not crouch, and damaged records are refused.
+speed, a jump from a stride is a leap with the arms down, a landing in stride does not crouch, and damaged records are refused.
 
 `integration.third_person_play` plays the game headless with hands written down in `play/*.input`
 and pushed through the platform: a mouse count orbits the camera by the director's 0.0025 radians,
@@ -171,8 +171,8 @@ layer, at 1920x1080 without — and holds the drawn run's gameplay to the headle
   engine's wind field. Their textures are uncompressed, 46 MB beside a 12 MB level.
 * The level's pieces are boxes, and the ramp a turned one: there is no stair mesh, arch mesh or
   railing in the RTS kit, and the GI holds the ramp as the box round it.
-* The hero's clips are the free edition of its library: one jog and no sprint, so the run is the jog
-  played a little fast, and no lean into a turn.
+* The run is the library's jog with a little of its walk; the sprint it also has is not used. The hero
+  does not lean into a turn.
 * The clouds cast no shadow, and the GI's sky is one constant radiance rather than the sky drawn.
   Clouds that cross the top of the frame smear a little where the volume is coarse.
 * The scripted run has no mouse: its camera turns with the arrow keys. `--play` is the mouse, the

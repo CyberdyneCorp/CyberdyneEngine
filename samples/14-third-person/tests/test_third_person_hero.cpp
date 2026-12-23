@@ -177,6 +177,39 @@ CY_TEST_CASE("the cooked hero: a standing landing crouches, a running one keeps 
     CY_CHECK_GT(lowest_hips(kRunSpeed), stood - 0.2F);
 }
 
+CY_TEST_CASE("the cooked hero: a jump from a stride is a leap, not a hop with the arms held out") {
+    HeroRig hero(cy::system_allocator(cy::MemoryDomain::Assets));
+    load(hero);
+    struct Shape {
+        /// How far the hands are from side to side, and one foot in front of the other.
+        f32 arms = 0.0F;
+        f32 legs = 0.0F;
+    };
+    const auto middle_of = [&](const char* state, f32 speed) {
+        Posed posed(hero.rig());
+        posed.set("speed", speed);
+        posed.play(state);
+        for (u32 tick = 0; tick < 24; ++tick) {
+            posed.step();
+        }
+        return Shape{std::fabs(posed.at("hand.L").x - posed.at("hand.R").x),
+                     posed.at("foot.R").z - posed.at("foot.L").z};
+    };
+    for (const char* state : {"jump", "fall"}) {
+        // Below any speed the game gives, the library's own jump and nothing else.
+        const Shape hop = middle_of(state, -10.0F);
+        const Shape standing = middle_of(state, 0.0F);
+        const Shape moving = middle_of(state, kWalkSpeed);
+        std::printf("%s: hop arms %.2f, standing arms %.2f legs %.2f, moving arms %.2f legs %.2f\n",
+                    state, static_cast<double>(hop.arms), static_cast<double>(standing.arms),
+                    static_cast<double>(standing.legs), static_cast<double>(moving.arms),
+                    static_cast<double>(moving.legs));
+        CY_CHECK_LT(standing.arms, hop.arms * 0.8F);
+        CY_CHECK_LT(moving.arms, hop.arms * 0.5F);
+        CY_CHECK_GT(moving.legs, 0.5F);
+    }
+}
+
 CY_TEST_CASE("the cooked hero: a mesh record that is damaged is refused") {
     sample::tps::HeroMesh mesh;
     mesh.joint_count = 2;
