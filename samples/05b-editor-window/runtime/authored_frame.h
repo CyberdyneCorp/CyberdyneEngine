@@ -117,6 +117,8 @@ public:
     void set_terrain_tier(rendering::layered::GroundTier tier) noexcept;
     /// What the last frame drew the terrain with.
     [[nodiscard]] rendering::layered::GroundChoice terrain_layers() const noexcept;
+    /// How many terrain layers' textures have been sent to the device.
+    [[nodiscard]] u32 terrain_texture_uploads() const noexcept;
     [[nodiscard]] Status preview(std::string_view reference,
                                  std::string_view canonical_graph) noexcept;
     /// Draw `preview` from the next frame on, posed by its matrices; null draws none. Refused on a
@@ -249,7 +251,7 @@ private:
     void update_terrain_ground(const scene::serialization::World& world) noexcept;
     [[nodiscard]] std::vector<GroundLook> terrain_looks(const scene::serialization::World& world,
                                                         usize root) noexcept;
-    [[nodiscard]] GroundLook terrain_look(const std::string& material, u32 order) noexcept;
+    [[nodiscard]] GroundLook terrain_look(const std::string& material, Vec3 unassigned) noexcept;
     /// Null when a cooked or graph material cannot be read as a colour.
     [[nodiscard]] std::optional<GroundLook> cooked_look(const std::string& reference) noexcept;
     [[nodiscard]] std::optional<GroundLook> graph_look(const std::string& reference) noexcept;

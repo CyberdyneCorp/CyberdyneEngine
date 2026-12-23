@@ -10,6 +10,7 @@
 // opaque pass costs at 1920 x 1080.
 
 #include "authored_frame.h"
+#include "ground_materials.h"
 
 #include <cy/backends/rhi/null/null_device.h>
 #include <cy/backends/rhi/vulkan/vulkan_backend.h>
@@ -66,7 +67,8 @@ struct TerrainNode {
     f32 scale = 1.0F;
 };
 
-std::string document(const std::vector<LayerNode>& layers, const TerrainNode& at) {
+std::string document(const std::vector<LayerNode>& layers, const TerrainNode& at,
+                     const std::string& unpainted) {
     std::string text = R"(cyworld 1
 type 1 runtime "Transform"
   field 1 quat "rotation" ""
@@ -74,6 +76,7 @@ type 1 runtime "Transform"
   field 3 vec3 "scale" ""
 type 2 runtime "TerrainAuthoring"
   field 4 text "source" ""
+  field 7 text "ground" ""
 type 3 runtime "TerrainMaterialLayer"
   field 5 text "material" ""
   field 6 int "order" ""
@@ -87,6 +90,10 @@ node 0 - "test" "Terrain"
     text += R"(  component 2
     field 4 ""
 )";
+    // A document made before terrains had one does not have the field.
+    if (!unpainted.empty()) {
+        text += "    field 7 \"" + unpainted + "\"\n";
+    }
     for (usize index = 0; index < layers.size(); ++index) {
         const std::string number = std::to_string(index);
         text += "node " + std::to_string(index + 1) + R"( 0 "test" "Layer)" + number + "\"\n";
@@ -217,9 +224,10 @@ public:
                                        preview_.generation()));
     }
 
-    std::vector<u32> draw(const std::vector<LayerNode>& layers, const TerrainNode& at = {}) {
+    std::vector<u32> draw(const std::vector<LayerNode>& layers, const TerrainNode& at = {},
+                          const std::string& unpainted = {}) {
         ser::World world(allocator());
-        const std::string text = document(layers, at);
+        const std::string text = document(layers, at, unpainted);
         CY_REQUIRE(ser::read_world(text, "worlds/terrain.cyworld", world).has_value());
         CY_REQUIRE(ser::resolve_against(world, schema_));
         CY_REQUIRE(frame_->render(world, camera_, true, nullptr, 0.0F));
@@ -389,6 +397,61 @@ void check_materials(Viewport& view) {
     }
 }
 
+// The shipped grounds draw from the engine's own content, each in its own colour, for a layer and
+// for the unpainted ground alike.
+void check_shipped_grounds(Viewport& view) {
+    view.evaluate({{.tool = Tool::Paint, .layer = 1, .radius = 10.0F}});
+    const std::vector<u32> tinted = view.draw({{0, ""}});
+    const auto painted = [&](const char* name) {
+        return ground(view.draw({{0, name}}), kMiddle, kMiddle, 4.0F);
+    };
+    const Colour grass = painted("engine:ground/grass");
+    CY_CHECK(grass.g > grass.r + 5.0F);
+    CY_CHECK(grass.r > grass.b + 5.0F);
+    const Colour sand = painted("engine:ground/sand");
+    CY_CHECK(sand.r - sand.g > grass.r - grass.g + 10.0F);
+    CY_CHECK(sand.r > grass.r + 20.0F);
+    CY_CHECK(painted("engine:ground/field").r < sand.r - 20.0F);
+
+    const Colour bare = ground(view.draw({{0, ""}}, {}, "engine:ground/grass"), 24.0F, 40.0F, 1.5F);
+    CY_CHECK(bare.g > bare.r + 5.0F);
+    CY_CHECK(apart(bare, ground(tinted, 24.0F, 40.0F, 1.5F)) > 10.0F);
+    // One this installation does not ship is a tint and never black.
+    CY_CHECK_EQ(differing(view.draw({{0, "engine:ground/lava"}}), tinted), 0U);
+    CY_CHECK_EQ(differing(view.draw({{0, ""}}, {}, "engine:ground/lava"), tinted), 0U);
+}
+
+// A stroke sends the layer map. The layers' textures are on the device from the first one.
+void check_painting_uploads_no_layer(Viewport& view) {
+    const std::vector<LayerNode> layers = {{0, "engine:ground/grass"}, {1, "engine:ground/rock"}};
+    view.evaluate({});
+    (void)view.draw(layers, {}, "engine:ground/dirt");
+    const u32 before = view.frame().terrain_texture_uploads();
+    std::vector<Stroke> strokes;
+    for (const f32 x : {20.0F, 28.0F, 36.0F, 44.0F}) {
+        strokes.push_back({.tool = Tool::Paint, .layer = 1, .x = x});
+        view.evaluate(strokes);
+        (void)view.draw(layers, {}, "engine:ground/dirt");
+    }
+    CY_CHECK_EQ(view.frame().terrain_texture_uploads(), before);
+    CY_CHECK_GE(before, 3U);
+}
+
+// A packaged runtime finds the content above itself, and the repeat and pattern are the list's.
+void check_shipped_list() {
+    const GroundMaterials found =
+        GroundMaterials::above(std::string(CY_TEST_PROJECT) + "/samples/05b-editor-window/runtime");
+    CY_CHECK_EQ(found.root(), std::string(CY_TEST_PROJECT));
+    const GroundMaterial* field = found.named("engine:ground/field");
+    CY_REQUIRE(field != nullptr);
+    CY_CHECK(field->keeps_pattern);
+    CY_CHECK_EQ(field->metres, 2.4F);
+    CY_REQUIRE(found.named("engine:ground/grass") != nullptr);
+    CY_CHECK(!found.named("engine:ground/grass")->keeps_pattern);
+    CY_CHECK(found.named("grass") == nullptr);
+    CY_CHECK(GroundMaterials::above("/nowhere/at/all").root().empty());
+}
+
 // What cannot be drawn in layers draws plain and says why.
 void check_fallback(Viewport& view) {
     view.evaluate({{.tool = Tool::Paint, .layer = 1, .radius = 10.0F}});
@@ -430,6 +493,10 @@ void check_too_many_layers(Viewport& view) {
 }  // namespace
 
 // Two cases, each with one device: starting one is most of what a check would cost.
+CY_TEST_CASE("terrain layers: the shipped grounds are found from inside the installation") {
+    check_shipped_list();
+}
+
 CY_TEST_CASE("terrain layers: the viewport draws the paint where the terrain has it") {
     Viewport view;
     if (!view.usable()) {
@@ -448,6 +515,8 @@ CY_TEST_CASE("terrain layers: a layer looks as the document says, or says why it
     }
     check_order(view);
     check_materials(view);
+    check_shipped_grounds(view);
+    check_painting_uploads_no_layer(view);
     check_fallback(view);
     check_too_many_layers(view);
 }
@@ -487,13 +556,13 @@ CY_TEST_CASE("terrain layers: photograph and time the viewport") {
     }
     view.evaluate(strokes);
     const std::vector<LayerNode> layers = {
-        {0, ""}, {1, kStone}, {2, "content/beauty/textures/gravel_albedo.png"}};
+        {0, "engine:ground/meadow"}, {1, "engine:ground/rock"}, {2, "engine:ground/dirt"}};
     for (const GroundTier tier :
          {GroundTier::Baked, GroundTier::Low, GroundTier::Medium, GroundTier::High}) {
         view.frame().set_terrain_tier(tier);
         std::vector<f64> costs;
         for (u32 index = 0; index < 60; ++index) {
-            (void)view.draw(layers);
+            (void)view.draw(layers, {}, "engine:ground/grass");
             costs.push_back(view.frame().opaque_device_ms());
         }
         std::ranges::sort(costs);

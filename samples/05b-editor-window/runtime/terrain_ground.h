@@ -40,6 +40,12 @@ struct GroundLook {
     std::string image;
     /// A resident colour texture, when `image` is empty.
     rhi::BindlessIndex texture = rhi::kInvalidBindlessIndex;
+    /// `colour` is what the image averages to, and not what it is multiplied by.
+    bool colour_is_average = false;
+    /// Metres one repeat of the texture covers.
+    f32 metres = 3.0F;
+    /// The texture has a direction, which the ground must not vary.
+    bool keeps_pattern = false;
 };
 
 /// The colour of a layer whose material says none: `order` counts from zero. The same tints the
@@ -76,6 +82,9 @@ public:
     /// Draw the terrain's own material until the next `set_layers`, for a reason of the caller's.
     void refuse(const char* reason) noexcept;
 
+    /// How many layers' textures have been sent to the device. Painting sends none.
+    [[nodiscard]] u32 texture_uploads() const noexcept { return texture_uploads_; }
+
     void place(u32 slot, Vec3 eye_from_corner) noexcept { ground_.place(slot, eye_from_corner); }
     void select(rendering::pipeline::DrawPipelineSelection& out) const noexcept {
         ground_.select(out);
@@ -87,6 +96,8 @@ private:
     /// Two textures of one layer: colour with height, and normal, roughness and occlusion.
     struct LayerTextures {
         std::string image;
+        /// The image's mean colour, linear.
+        Vec3 mean;
         render::TextureHandle colour_height;
         render::TextureHandle surface;
     };
@@ -98,6 +109,8 @@ private:
                                                                 u32 edge_y, bool srgb,
                                                                 bool mips) noexcept;
     [[nodiscard]] Status build(Span<const GroundLook> looks) noexcept;
+    /// Say once that a layer's image cannot be drawn. A stroke builds the layers again each time.
+    void report_image(const std::string& image, const char* why) noexcept;
     [[nodiscard]] Expected<rendering::layered::SurfaceLayer, Error> layer_of(
         const GroundLook& look) noexcept;
     void release(render::TextureHandle& texture) noexcept;
@@ -113,6 +126,8 @@ private:
     rendering::layered::GroundTier wanted_ = rendering::layered::GroundTier::High;
     rendering::layered::GroundChoice drawn_;
     std::vector<LayerTextures> layer_textures_;
+    std::vector<std::string> reported_images_;
+    u32 texture_uploads_ = 0;
     render::TextureHandle indices_;
     render::TextureHandle weights_;
     u32 map_edge_ = 0;

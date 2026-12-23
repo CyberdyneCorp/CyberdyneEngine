@@ -491,6 +491,15 @@ The terrain panel sculpts (Raise, Lower, Smooth, Flatten), paints material layer
 each with a radius, strength and falloff. The editor computes no terrain. It sends the stack to the
 engine's `cy::terrain` module and shows what the engine answers.
 
+- **The engine's grounds are ready to use.** The panel has a button with a preview for grass, dirt, rock,
+  sand, gravel, meadow and ploughed field. It adds that layer, or selects it if the terrain has it. A new
+  terrain starts as grass, and "Unpainted ground" changes that (`terrain.ground.set`). A layer records
+  `engine:ground/<name>`, which is not a file of the project: `cy_editor_services::ground_materials`
+  finds `content/terrain/textures/materials.txt` above the editor's program, then above its current
+  directory, or where `CY_ENGINE_CONTENT_ROOT` says. The hosted runtime looks above its own program, then
+  in the source tree it was built from. A packaged editor has to carry that directory.
+- **A missing image is reported.** The panel names each layer whose image is not there or cannot be read,
+  and the ground is drawn in the layer's tint until it is.
 - **One gesture is one transaction.** A drag across the brush field is one `terrain.stroke.commit`,
   which adds one modifier child under the terrain root. Undo removes it. Modifiers can be disabled
   and reordered, and every one is kept.
@@ -502,7 +511,7 @@ engine's `cy::terrain` module and shows what the engine answers.
   terrain_service.h`. Undo needs no inverse on the wire: the document restores the stack, and the
   same stack evaluates to the same bytes.
 - **The panel draws the engine's answer.** The brush field shows the engine's surface: shaded
-  heights, tinted painted layers, holes see-through, and a thin warning outline around each stale
+  heights, painted layers in their colours, holes see-through, and a thin warning outline around each stale
   region. The status line gives the triangle and hole counts. Without a runtime it says that strokes
   are recorded and will be evaluated when the engine connects. The hosted runtime draws the same
   meshed surface in the viewport at the terrain root.
@@ -567,10 +576,14 @@ The viewport shades the terrain from its painted layers with the surface functio
 (`cy/layered_surface.slang`), so a stroke shows there after the next evaluation:
 [without the layers](../docs/design/images/editor-terrain-layers-before.png) and
 [with them](../docs/design/images/editor-terrain-layers-after.png), from one camera. A layer's
-`material` decides its look: a project image (`*_albedo.png` brings its `*_normal.png` and
+`material` decides its look: a shipped ground, a project image (`*_albedo.png` brings its `*_normal.png` and
 `*_data.png`), a material graph's or a cooked material's colour, or, with none, the tint the panel
-gives it. Unpainted ground is grey. `smoke.editor_terrain_layers` checks it, and writes both pictures
+gives it. Unpainted ground is the terrain's `ground`, or grey without one. Painting sends the layer map
+and never the layers' textures. `smoke.editor_terrain_layers` checks it, and writes both pictures
 and the pass's cost when `CY_TERRAIN_LAYERS_SHOT` names a directory.
+
+[Rock and dirt painted on grass](../docs/design/images/editor-terrain-grounds.png) is the real editor
+window, with the programs, the shipped grounds and the project all outside the repository.
 
 The [viewport brush](../docs/design/images/editor-terrain-viewport-sculpt.png) is the real editor
 window during a drag, with the engine's frame under the ring.

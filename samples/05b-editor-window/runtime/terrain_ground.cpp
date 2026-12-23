@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 #include "terrain_ground.h"
 
+#include "ground_materials.h"
+
 #include <cy/core/assets/file.h>
 #include <cy/core/memory/array.h>
 #include <cy/core/memory/hash.h>
@@ -19,10 +21,8 @@ namespace {
 namespace layered = rendering::layered;
 
 constexpr std::string_view kAlbedoSuffix = "_albedo.png";
-/// Metres a repeat of a layer's texture covers.
-constexpr f32 kLayerMetres = 3.0F;
 /// The relief of a layer that is only a colour: this content set's, its brightness as a grain.
-constexpr const char* kGrainImage = CY_EDITOR_GROUND_CONTENT "/gravel_albedo.png";
+constexpr const char* kGrainImage = "/content/beauty/textures/gravel_albedo.png";
 /// How much of the grain's brightness a plain colour takes. All of it hides the colour.
 constexpr f32 kGrainContrast = 0.5F;
 /// The grain is stored at half brightness, which leaves its highlights room; the tint doubles it.
@@ -57,6 +57,21 @@ constexpr f32 kGrainScale = 0.5F;
 [[nodiscard]] f32 luminance(const u8* rgb) noexcept {
     const Vec3 linear = from_srgb(rgb[0], rgb[1], rgb[2]);
     return (0.2126F * linear.x) + (0.7152F * linear.y) + (0.0722F * linear.z);
+}
+
+/// The mean of an RGBA image's colour, linear.
+[[nodiscard]] Vec3 mean_colour(Span<const u8> rgba) noexcept {
+    f64 totals[3] = {};
+    for (usize at = 0; at < rgba.size(); at += 4U) {
+        const Vec3 linear = from_srgb(rgba[at], rgba[at + 1U], rgba[at + 2U]);
+        totals[0] += static_cast<f64>(linear.x);
+        totals[1] += static_cast<f64>(linear.y);
+        totals[2] += static_cast<f64>(linear.z);
+    }
+    const usize count = rgba.size() / 4U;
+    const f64 texels = std::max(static_cast<f64>(count), 1.0);
+    return Vec3{static_cast<f32>(totals[0] / texels), static_cast<f32>(totals[1] / texels),
+                static_cast<f32>(totals[2] / texels)};
 }
 
 /// Replace a colour image with its brightness about its own mean, for a tint to colour.
@@ -148,13 +163,15 @@ struct LayerTexels {
     const f32 colour[3] = {look.colour.x, look.colour.y, look.colour.z};
     seed = hash_combine(seed, hash_bytes(colour, sizeof(colour)));
     seed = hash_combine(seed, hash_bytes(look.image.data(), look.image.size()));
+    seed = hash_combine(seed, hash_bytes(&look.metres, sizeof(look.metres)));
+    seed = hash_combine(seed, (look.keeps_pattern ? 1U : 0U) | (look.colour_is_average ? 2U : 0U));
     return hash_combine(seed, hash_bytes(&look.texture, sizeof(look.texture)));
 }
 
 }  // namespace
 
 Vec3 unassigned_layer_colour(u32 order) noexcept {
-    // LAYER_TINTS in editor/crates/cy-editor-shell/src/panels/terrain.rs.
+    // LAYER_TINTS in editor/crates/cy-editor-shell/src/panels/terrain_ground.rs.
     const Vec3 tints[] = {from_srgb(58, 157, 143), from_srgb(139, 127, 209),
                           from_srgb(192, 105, 78), from_srgb(127, 163, 90)};
     return tints[order % std::size(tints)];
@@ -294,7 +311,8 @@ Expected<const TerrainGround::LayerTextures*, Error> TerrainGround::textures_of(
         return &*known;
     }
     LayerTexels texels(*allocator_);
-    Status read = read_texels(*allocator_, grain ? std::string(kGrainImage) : image, texels);
+    Status read = read_texels(
+        *allocator_, grain ? GroundMaterials::installed().root() + kGrainImage : image, texels);
     if (read && grain) {
         make_grain(Span<u8>(texels.colour_height.data(), texels.colour_height.size()));
     } else if (grain) {
@@ -307,6 +325,7 @@ Expected<const TerrainGround::LayerTextures*, Error> TerrainGround::textures_of(
     }
     LayerTextures made;
     made.image = image;
+    made.mean = mean_colour(texels.colour_height.span());
     Expected<render::TextureHandle, Error> colour =
         upload("terrain layer colour", texels.colour_height.span(), texels.width, texels.height,
                true, true);
@@ -322,6 +341,7 @@ Expected<const TerrainGround::LayerTextures*, Error> TerrainGround::textures_of(
     }
     made.surface = *surface;
     layer_textures_.push_back(std::move(made));
+    ++texture_uploads_;
     return &layer_textures_.back();
 }
 
@@ -332,16 +352,31 @@ Expected<layered::SurfaceLayer, Error> TerrainGround::layer_of(const GroundLook&
         return make_unexpected(held.error());
     }
     layered::SurfaceLayer layer;
-    layer.metres = kLayerMetres;
+    layer.metres = look.metres;
+    layer.flags = look.keeps_pattern ? layered::kLayerKeepsPattern : 0U;
     layer.colour_height_slot = textures_->slot_of((*held)->colour_height);
     layer.normal_roughness_slot = textures_->slot_of((*held)->surface);
     layer.tint = look.colour;
+    if (look.colour_is_average) {
+        const Vec3 mean = (*held)->mean;
+        layer.tint = Vec3{look.colour.x / std::max(mean.x, 1.0e-4F),
+                          look.colour.y / std::max(mean.y, 1.0e-4F),
+                          look.colour.z / std::max(mean.z, 1.0e-4F)};
+    }
     if (look.image.empty() && look.texture != rhi::kInvalidBindlessIndex) {
         layer.colour_height_slot = look.texture;
     } else if (look.image.empty()) {
         layer.tint = look.colour * (1.0F / kGrainScale);
     }
     return layer;
+}
+
+void TerrainGround::report_image(const std::string& image, const char* why) noexcept {
+    if (std::ranges::find(reported_images_, image) != reported_images_.end()) {
+        return;
+    }
+    std::fprintf(stderr, "editor terrain layer '%s': %s\n", image.c_str(), why);
+    reported_images_.push_back(image);
 }
 
 Status TerrainGround::build(Span<const GroundLook> looks) noexcept {
@@ -352,8 +387,7 @@ Status TerrainGround::build(Span<const GroundLook> looks) noexcept {
         if (!layer && !looks[index].image.empty()) {
             // A file that is missing or is not an image costs that layer its texture, not the
             // ground its layers.
-            std::fprintf(stderr, "editor terrain layer '%s': %s\n", looks[index].image.c_str(),
-                         layer.error().message);
+            report_image(looks[index].image, layer.error().message);
             GroundLook plain;
             plain.colour = index == 0 ? base_layer_colour()
                                       : unassigned_layer_colour(static_cast<u32>(index) - 1U);

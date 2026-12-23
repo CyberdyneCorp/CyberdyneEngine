@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "authored_frame.h"
 
+#include "ground_materials.h"
 #include "shaders/cloud_fragment_msl.h"
 #include "shaders/cloud_fragment_spirv.h"
 #include "shaders/cloud_vertex_msl.h"
@@ -1992,6 +1993,10 @@ rendering::layered::GroundChoice AuthoredFrame::terrain_layers() const noexcept 
                                       : rendering::layered::GroundChoice{};
 }
 
+u32 AuthoredFrame::terrain_texture_uploads() const noexcept {
+    return terrain_ground_ != nullptr ? terrain_ground_->texture_uploads() : 0;
+}
+
 std::optional<GroundLook> AuthoredFrame::cooked_look(const std::string& reference) noexcept {
     const auto known = std::ranges::find_if(
         cooked_looks_, [&](const auto& entry) { return entry.first == reference; });
@@ -2031,9 +2036,20 @@ std::optional<GroundLook> AuthoredFrame::graph_look(const std::string& reference
     return look;
 }
 
-GroundLook AuthoredFrame::terrain_look(const std::string& material, u32 order) noexcept {
+GroundLook AuthoredFrame::terrain_look(const std::string& material, Vec3 unassigned) noexcept {
     GroundLook look;
-    look.colour = unassigned_layer_colour(order);
+    look.colour = unassigned;
+    if (names_shipped_ground(material)) {
+        const GroundMaterials& shipped = GroundMaterials::installed();
+        const GroundMaterial* named = shipped.named(material);
+        look.colour = named != nullptr ? named->colour : unassigned;
+        look.colour_is_average = named != nullptr;
+        // One this installation does not have is reported as an image that is not there.
+        look.image = named != nullptr ? shipped.albedo(*named) : material;
+        look.metres = named != nullptr ? named->metres : look.metres;
+        look.keeps_pattern = named != nullptr && named->keeps_pattern;
+        return look;
+    }
     if (material.ends_with(".png")) {
         look.colour = Vec3{1.0F, 1.0F, 1.0F};
         look.image = project_ + "/" + material;
@@ -2070,9 +2086,11 @@ std::vector<GroundLook> AuthoredFrame::terrain_looks(const ser::World& world, us
                std::tie(b.order, b.identity.high, b.identity.low);
     });
     std::vector<GroundLook> looks(1);
-    looks[0].colour = base_layer_colour();
+    looks[0] =
+        terrain_look(field_reference(world, world.nodes()[root], "TerrainAuthoring", "ground"),
+                     base_layer_colour());
     for (u32 index = 0; index < layers.size(); ++index) {
-        looks.push_back(terrain_look(layers[index].material, index));
+        looks.push_back(terrain_look(layers[index].material, unassigned_layer_colour(index)));
     }
     return looks;
 }

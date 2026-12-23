@@ -29,6 +29,8 @@ included, redistribution allowed, no credit required. They are credited here all
 | `_normal` | tangent-space normal, linear; green rises with the row, as `content/beauty`'s does. The originals' rises up the picture, so it is negated |
 | `_data` | R roughness, G ambient occlusion, B metalness (none), A height |
 
+`materials.txt` is the engine's own: the list the editor reads, with each ground's colour, repeat and name.
+
 ## How to check it
 
 `originals.json` holds the SHA-256 of every original. The script refuses one that does not match, and

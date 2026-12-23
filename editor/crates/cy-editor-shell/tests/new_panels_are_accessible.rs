@@ -4,6 +4,7 @@
 use cy_editor_commands::{Registry, Scope};
 use cy_editor_core::Actor;
 use cy_editor_core::codec::Writer;
+use cy_editor_core::value::Value;
 use cy_editor_interface::SpecialisedEditors;
 use cy_editor_interface::panels::{PanelKey, PanelTitles};
 use cy_editor_interface::shell::{Shell, panel_title};
@@ -557,7 +558,8 @@ fn the_terrain_tool_draws_in_the_specialised_frame_with_undo_over_its_transactio
     );
     assert!(matches!(
         created.intents.as_slice(),
-        [Intent::Invoke(command, _)] if command == "terrain.create"
+        [Intent::Invoke(command, arguments)] if command == "terrain.create"
+            && arguments.text("ground") == Some("engine:ground/grass")
     ));
 
     let mut harness = terrain_harness();
@@ -582,6 +584,79 @@ fn the_terrain_tool_draws_in_the_specialised_frame_with_undo_over_its_transactio
         ),
         "the header's Undo is the history's undo: {:?}",
         undone.intents
+    );
+}
+
+#[test]
+fn a_shipped_ground_is_one_click_to_add_and_the_next_to_paint_with() {
+    let size = egui::vec2(900.0, 600.0);
+    let run = |harness: &mut Harness, frame: &FrameEvidence| {
+        for intent in &frame.intents {
+            let Intent::Invoke(command, arguments) = intent else {
+                panic!("{intent:?}")
+            };
+            harness
+                .registry
+                .invoke(command, &harness.scope, &mut harness.editor, arguments)
+                .unwrap_or_else(|problem| panic!("{command}: {problem}"));
+        }
+    };
+    let layers = |harness: &Harness| {
+        let document = harness.editor.workspace.active().unwrap();
+        let terrain = harness.editor.selection.get().nodes().next().unwrap();
+        cy_editor_services::terrain::TerrainStack::read(
+            harness.editor.documents.get(document).unwrap(),
+            terrain,
+        )
+        .unwrap()
+        .layers
+    };
+
+    let mut harness = terrain_harness();
+    for label in ["Grass", "Sand"] {
+        let before = harness.frame("editor-terrain", size, Vec::new());
+        let clicked = harness.frame("editor-terrain", size, vec![click_named(&before, label)]);
+        assert_eq!(clicked.intents.len(), 1, "{:?}", clicked.intents);
+        run(&mut harness, &clicked);
+    }
+    let after = harness.frame("editor-terrain", size, Vec::new());
+    let made = layers(&harness);
+    let materials: Vec<&str> = made.iter().map(|layer| layer.material.as_str()).collect();
+    assert_eq!(materials, ["engine:ground/grass", "engine:ground/sand"]);
+    assert_eq!(harness.inputs.terrain_layer, Some(made[1].id));
+
+    // The terrain has grass already: the button goes back to it and records nothing.
+    let again = harness.frame("editor-terrain", size, vec![click_named(&after, "Grass")]);
+    assert!(again.intents.is_empty(), "{:?}", again.intents);
+    assert_eq!(harness.inputs.terrain_layer, Some(made[0].id));
+}
+
+#[test]
+fn a_layer_whose_image_is_missing_is_named_in_the_diagnostics_area() {
+    let size = egui::vec2(900.0, 600.0);
+    let mut harness = terrain_harness();
+    let terrain = harness.editor.selection.get().nodes().next().unwrap();
+    harness
+        .registry
+        .invoke(
+            "terrain.layer.add",
+            &harness.scope,
+            &mut harness.editor,
+            &cy_editor_commands::Arguments::new()
+                .with("terrain", Value::Text(terrain.to_string()))
+                .with("name", Value::Text("Mud".into()))
+                .with("material", Value::Text("textures/mud_albedo.png".into())),
+        )
+        .unwrap();
+    let shown = harness.frame("editor-terrain", size, Vec::new());
+    assert!(
+        shown
+            .labels
+            .iter()
+            .any(|label| label.starts_with("Layer Mud: ")
+                && label.ends_with("mud_albedo.png is missing")),
+        "{:?}",
+        shown.labels
     );
 }
 

@@ -1,0 +1,47 @@
+noticed   the photograph's own colour is drawn
+            terrain layers: a layer looks as the document says, or says why it does not
+
+noticed   the unpainted ground's material is ignored
+            terrain layers: a layer looks as the document says, or says why it does not
+
+noticed   a layer's textures are sent again for every stroke
+            terrain layers: a layer looks as the document says, or says why it does not
+
+noticed   content is looked for only where the search starts
+            terrain layers: the shipped grounds are found from inside the installation
+
+noticed   furrows are varied like any ground
+            terrain layers: the shipped grounds are found from inside the installation
+
+noticed   an unknown shipped ground is recorded
+            ground_materials::tests::an_unknown_shipped_ground_is_refused_with_the_ones_there_are
+            terrain::tests::a_shipped_ground_is_one_undo_step_on_a_terrain_with_or_without_the_field
+            terrain::tests::a_shipped_ground_that_does_not_exist_is_refused_and_records_nothing
+
+noticed   a missing companion image is not noticed
+            ground_materials::tests::a_packaged_editor_finds_its_own_copy_and_names_the_image_it_lacks
+
+noticed   setting the ground of an earlier terrain loses its size
+            terrain::tests::a_shipped_ground_is_one_undo_step_on_a_terrain_with_or_without_the_field
+
+noticed   the panel draws the photograph's own colour
+            panels::terrain_ground::tests::shipped_layers_have_their_images_colours_and_others_keep_the_tints
+
+noticed   the average is of the stored bytes
+            panels::terrain_ground::tests::an_average_is_of_light_and_not_of_bytes
+            panels::terrain_ground::tests::shipped_layers_have_their_images_colours_and_others_keep_the_tints
+
+noticed   a missing image is not reported
+            a_layer_whose_image_is_missing_is_named_in_the_diagnostics_area
+
+noticed   a ground without its normals is drawn as if it had no image
+            panels::terrain_ground::tests::a_ground_without_its_normals_is_reported_and_keeps_its_colour
+
+noticed   the panel keeps the picture when a ground changes colour
+            panels::terrain::tests::flat_ground_is_the_colour_of_what_it_is_painted_with
+
+noticed   the unpainted ground stays grey in the panel
+            panels::terrain::tests::flat_ground_is_the_colour_of_what_it_is_painted_with
+
+noticed   a new layer is not the one painted with
+            a_shipped_ground_is_one_click_to_add_and_the_next_to_paint_with

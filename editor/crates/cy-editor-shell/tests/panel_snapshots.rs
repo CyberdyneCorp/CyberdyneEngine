@@ -374,6 +374,8 @@ fn terrain_desk() -> Desk {
 fn terrain_panel_snapshots() {
     let mut desk = terrain_desk();
     snapshot(&mut desk, "editor-terrain", "editor-terrain-panel.png");
+    // As in `terrain_tools_snapshots`: the next picture's context has none of this one's textures.
+    drop(std::mem::take(&mut desk.inputs.terrain_ground));
     desk.inputs.terrain_problem = Some("Paint requires a material layer.".into());
     snapshot(
         &mut desk,
@@ -727,6 +729,7 @@ fn terrain_tools_snapshots() {
     // Each snapshot draws in a context of its own, which does not know the texture the panel
     // uploaded into the last one; a window keeps one context and never drops its cache.
     desk.inputs.terrain_surface = None;
+    drop(std::mem::take(&mut desk.inputs.terrain_ground));
     desk.inputs.terrain_tool = "paint".into();
     let paint = snapshot(&mut desk, "editor-terrain", "editor-terrain-paint.png");
     for pixels in [tools, paint].into_iter().flatten() {

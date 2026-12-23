@@ -46,6 +46,7 @@ mod source_control;
 pub mod specialised;
 mod terrain;
 mod terrain_author;
+mod terrain_ground;
 mod terrain_viewport;
 // The shared timeline for the animation, sequencer and audio-cue editors #29 adds: the animation
 // editor draws a clip and its events on it.
@@ -293,6 +294,8 @@ pub struct Inputs {
     pub terrain_layer_material: String,
     /// The terrain's size, generator and heightmap forms.
     pub terrain_author: terrain_author::AuthorInputs,
+    /// The terrain's ground materials: the picker's choices and the images read for them.
+    pub terrain_ground: terrain_ground::GroundInputs,
     /// The terrain brush in the viewport.
     pub terrain_brush: terrain_viewport::ViewportBrush,
     /// Most recent painting-surface refusal.
@@ -430,6 +433,7 @@ impl Default for Inputs {
             terrain_layer_name: String::new(),
             terrain_layer_material: String::new(),
             terrain_author: terrain_author::AuthorInputs::default(),
+            terrain_ground: terrain_ground::GroundInputs::default(),
             terrain_brush: terrain_viewport::ViewportBrush::default(),
             terrain_problem: None,
             physics_new_kind: "hinge".into(),

@@ -73,6 +73,7 @@ cy_add_module(
         scene_audio.cpp
         script_runtime.cpp
         service_queue.cpp
+        ground_materials.cpp
         terrain_ground.cpp
         wind_field_preview.cpp
         world_view.cpp
@@ -134,7 +135,7 @@ endif()
 target_compile_definitions(
     cy_editor_window_runtime PRIVATE
     CY_SHADER_STAGE_PARENT="${CMAKE_SOURCE_DIR}/src/rendering"
-    CY_EDITOR_GROUND_CONTENT="${CMAKE_SOURCE_DIR}/content/beauty/textures")
+    CY_EDITOR_ENGINE_ROOT="${CMAKE_SOURCE_DIR}")
 if(APPLE AND CY_SHADER_SLANG)
     target_link_libraries(cy_editor_window_runtime PRIVATE cy::shader-slang)
     target_compile_definitions(cy_editor_window_runtime PRIVATE CY_SHADER_SLANG=1
