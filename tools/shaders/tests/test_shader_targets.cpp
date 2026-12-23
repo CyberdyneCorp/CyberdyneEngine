@@ -38,15 +38,14 @@ using namespace cy;
 
 namespace {
 
-/// FOUR SHARDS, ONE CASE EACH. The whole set was about 190 compilations, and as one case it spent
-/// 30.09 s of CPU on a hosted linux-x86_64 runner against the smoke budget of 30 s, so it was split
-/// into thirds of the MODULES. The set has grown since — 89 entry points at #123, against 63 at the
-/// split — and modules carry unequal numbers of them, so the last third held 33 and spent 31.26 s
-/// on a hosted linux-x86_64 runner (PR #125's `test linux-x86_64`). The shards are now every fourth
-/// ENTRY POINT, which differ by at most one. Each shard loads every module — imports resolve as in
-/// a whole run — so the four cases together are exactly the whole set, with every check below
-/// applied to each quarter.
-constexpr u32 kShards = 4;
+/// EIGHT SHARDS, ONE CASE EACH, because the smoke budget is 30 s of CPU a case and the set grows
+/// with the renderer. It was one case, then thirds of the modules, then quarters of the ENTRY
+/// POINTS, which differ by at most one; at 115 entry points a quarter held 29 and spent 32.34 s on
+/// a hosted linux-x86_64 runner (PR #224's `test linux-x86_64`). An eighth holds 15 at most. When
+/// one nears thirty again, split again rather than raise the budget. Each shard loads every module
+/// — imports resolve as in a whole run — so the cases together are exactly the whole set, with
+/// every check below applied to each.
+constexpr u32 kShards = 8;
 
 /// The samples' shaders, in three shards for the same budget reason (about 23 s of CPU together).
 /// They are compiled beside `src/rendering/shaders`, the module tree their imports name, which puts
@@ -94,20 +93,36 @@ void compile_sample_shard(u32 shard) {
 
 }  // namespace
 
-CY_TEST_CASE("every entry point under src/rendering compiles for every target: first quarter") {
+CY_TEST_CASE("every entry point under src/rendering compiles for every target: first eighth") {
     compile_rendering_shard(0);
 }
 
-CY_TEST_CASE("every entry point under src/rendering compiles for every target: second quarter") {
+CY_TEST_CASE("every entry point under src/rendering compiles for every target: second eighth") {
     compile_rendering_shard(1);
 }
 
-CY_TEST_CASE("every entry point under src/rendering compiles for every target: third quarter") {
+CY_TEST_CASE("every entry point under src/rendering compiles for every target: third eighth") {
     compile_rendering_shard(2);
 }
 
-CY_TEST_CASE("every entry point under src/rendering compiles for every target: last quarter") {
+CY_TEST_CASE("every entry point under src/rendering compiles for every target: fourth eighth") {
     compile_rendering_shard(3);
+}
+
+CY_TEST_CASE("every entry point under src/rendering compiles for every target: fifth eighth") {
+    compile_rendering_shard(4);
+}
+
+CY_TEST_CASE("every entry point under src/rendering compiles for every target: sixth eighth") {
+    compile_rendering_shard(5);
+}
+
+CY_TEST_CASE("every entry point under src/rendering compiles for every target: seventh eighth") {
+    compile_rendering_shard(6);
+}
+
+CY_TEST_CASE("every entry point under src/rendering compiles for every target: last eighth") {
+    compile_rendering_shard(7);
 }
 
 // Regression: the ocean's `water.slang` included a shared CPU/GPU header with a `.h` extension,
