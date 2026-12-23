@@ -33,6 +33,14 @@ The runtime draws a layer it has no image for in the tint it always used, never 
 the same files itself and reports them in the panel's diagnostics, because the runtime has no message for
 it. The two processes can therefore disagree when they are installed apart.
 
+## Nothing is read on the interface thread
+
+`cy_editor_services::ground_images` reads, decodes and checks the files on a thread of its own. The panel
+asks by reference and is answered from memory. Until an image arrives its button shows a square of the
+listed colour, a project image's layer keeps its tint, and nothing is called missing. The files are checked
+again, on the same thread, after a command, a settled runtime request or the window regaining focus, which
+are the events that re-check the project's other files. No frame checks them.
+
 ## Painting stays cheap
 
 The runtime keeps a layer's textures by image and a stroke changes only the layer map.

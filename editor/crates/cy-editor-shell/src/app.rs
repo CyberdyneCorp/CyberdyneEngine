@@ -446,7 +446,7 @@ impl EditorWindow {
         // Some intents write without going through `Editor::invoke` (a source save, a module
         // created through the registry). Re-check the snapshot once, after all of them, so the
         // next frame draws what they wrote.
-        self.editor.project.files().revalidate();
+        self.editor.recheck_files();
     }
 
     fn apply_each(&mut self, intents: Vec<Intent>) {

@@ -14,6 +14,7 @@
 - [x] 3.1 `terrain.create` with a ground, `terrain.ground.set`, and a refusal that lists the names.
 - [x] 3.2 Preview buttons, the unpainted ground's picker, and the panel's surface in the grounds' colours.
 - [x] 3.3 Missing and unreadable images reported by layer.
+- [x] 3.4 Images read and checked off the interface thread, with a placeholder until they arrive.
 
 ## 4. Records
 

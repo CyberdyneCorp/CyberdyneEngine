@@ -312,10 +312,16 @@ fn snapshot(desk: &mut Desk, panel: &str, name: &str) -> Option<Vec<u8>> {
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     let ctx = egui::Context::default();
     let mut gpu = Gpu::new(desk.size);
-    // Two frames: the first lays out and measures, the second draws what a settled window shows.
+    // Two frames: the first lays out, measures and asks for images, the second draws what a settled
+    // window shows.
     let mut first = desk.frame(&ctx, panel);
     gpu.textures(&first.textures_delta);
     first.textures_delta.clear();
+    let start = std::time::Instant::now();
+    while desk.editor.ground_images.is_reading() {
+        assert!(start.elapsed().as_secs() < 30, "still reading");
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
     let mut output = desk.frame(&ctx, panel);
     gpu.textures(&output.textures_delta);
     output.textures_delta.clear();

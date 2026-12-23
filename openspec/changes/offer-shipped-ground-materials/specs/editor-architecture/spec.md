@@ -26,8 +26,13 @@ project's, and SHALL read the same list.
 
 ### Requirement: Missing ground images are reported
 The terrain panel SHALL name each layer whose image is missing or cannot be read. The layer SHALL be
-drawn in its tint.
+drawn in its tint. Images SHALL be read and checked off the interface thread.
 
 #### Scenario: An image is deleted and put back
 - **WHEN** a layer's image is removed and later restored
 - **THEN** the panel SHALL report it by the layer's name, and stop reporting it
+
+#### Scenario: An image has not been read yet
+- **WHEN** the panel is drawn before a ground's image has arrived
+- **THEN** it SHALL show a placeholder without waiting, SHALL NOT report the image as missing, and SHALL
+  show the image once it arrives

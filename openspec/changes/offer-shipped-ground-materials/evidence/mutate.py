@@ -24,6 +24,7 @@ PANELS = "editor/crates/cy-editor-shell/src/panels/"
 
 VIEWPORT = "cy_test_smoke_editor_terrain_layers"
 COMMANDS = ["-p", "cy-editor-services", "--lib", "ground"]
+IMAGES = SERVICES + "ground_images.rs"
 PANEL = ["-p", "cy-editor-shell", "--lib", "panels::terrain"]
 ACCESS = ["-p", "cy-editor-shell", "--test", "new_panels_are_accessible"]
 
@@ -45,16 +46,27 @@ MUTATIONS = [
     ("setting the ground of an earlier terrain loses its size", SERVICES + "terrain.rs",
      ".filter(|(field, _)| wanted.iter().all(|(known, _)| known != *field))",
      ".filter(|(field, _)| wanted.iter().any(|(known, _)| known == *field))", COMMANDS),
-    ("the panel draws the photograph's own colour", PANELS + "terrain_ground.rs",
-     "            recolour(&mut decoded, wanted);\n", "            let _ = (&mut decoded, wanted);\n", PANEL),
-    ("the average is of the stored bytes", PANELS + "terrain_ground.rs",
-     ".map(|(value, count)| egui::ecolor::linear_f32_from_gamma_u8(value) * count as f32)",
-     ".map(|(value, count)| f32::from(value) / 255.0 * count as f32)", PANEL),
+    ("the panel draws the photograph's own colour", IMAGES,
+     "        recolour(&mut decoded, wanted);\n", "        let _ = (&mut decoded, wanted);\n", COMMANDS),
+    ("the average is of the stored bytes", IMAGES,
+     ".map(|(value, count)| to_light(value) * count as f32)",
+     ".map(|(value, count)| f32::from(value) / 255.0 * count as f32)", COMMANDS),
     ("a missing image is not reported", PANELS + "terrain_ground.rs",
      'self.problems.push(format!("{user}: {problem}"));', "let _ = (user, problem);", ACCESS),
-    ("a ground without its normals is drawn as if it had no image", PANELS + "terrain_ground.rs",
-     "        if !path.is_file() {\n",
-     "        if !path.is_file() || shipped_ground.is_some_and(|g| shipped.missing_image(g).is_some()) {\n",
+    ("a ground without its normals is drawn as if it had no image", IMAGES,
+     "                picture: Some(picture),\n",
+     "                picture: Some(picture).filter(|_| shipped.is_none_or(|g| materials.missing_image(g).is_none())),\n",
+     COMMANDS),
+    ("an image that changed is not read again", IMAGES,
+     ".filter(|(known, _)| *known == stamp)", ".filter(|_| stamp.length > 0)", COMMANDS),
+    ("a command does not have the images checked again", SERVICES + "editor.rs",
+     "        self.ground_images.recheck();\n", "", COMMANDS),
+    ("an image on its way is reported as missing", PANELS + "terrain_ground.rs",
+     "        let Some(look) = images.look(material) else {\n",
+     "        let Some(look) = images.look(material) else {\n"
+     '            self.problems.push(format!("{user}: is missing"));\n', PANEL),
+    ("the placeholder is kept once the image has arrived", PANELS + "terrain_ground.rs",
+     ".filter(|(shown, _)| *shown == version)", ".filter(|(shown, _)| *shown == version || shown.is_none())",
      PANEL),
     ("the panel keeps the picture when a ground changes colour", PANELS + "terrain.rs",
      " && kept.palette == palette", "", PANEL),

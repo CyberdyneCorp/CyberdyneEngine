@@ -3,18 +3,17 @@
 //! the unpainted ground, the colours the panel's surface is drawn in, and the images that are missing.
 
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
 
 use cy_editor_commands::Arguments;
 use cy_editor_core::ids::NodeId;
 use cy_editor_core::value::Value;
-use cy_editor_services::ground_materials::{GroundMaterial, GroundMaterials};
+use cy_editor_services::ground_images::GroundImages;
+use cy_editor_services::ground_materials::GroundMaterial;
 use cy_editor_services::terrain::TerrainStack;
 
 use super::Intent;
 
-/// Pixels along a preview's edge, and points it is drawn at.
-const PREVIEW_PIXELS: u32 = 64;
+/// Points along a preview's edge.
 const PREVIEW_POINTS: f32 = 28.0;
 
 /// The ground a new terrain starts with, when this installation ships it.
@@ -29,97 +28,23 @@ const LAYER_TINTS: [[u8; 3]; 4] = [
     [127, 163, 90],
 ];
 
-/// The picker's unsent choices and the images read so far.
+/// The picker's unsent choices and the previews on the GPU.
+#[derive(Default)]
 pub struct GroundInputs {
-    /// The unpainted ground the next terrain is created with.
-    new_ground: String,
+    /// The unpainted ground chosen for the next terrain; [`FIRST_GROUND`] until one is.
+    new_ground: Option<String>,
     /// A layer just asked for, selected for painting when the document has it.
     wanted_layer: Option<String>,
-    /// Images by file. One that is not there is not kept, so putting it back is noticed.
-    swatches: BTreeMap<PathBuf, std::result::Result<Swatch, String>>,
+    /// Previews by reference, with the version of the picture each shows. None is the placeholder.
+    textures: BTreeMap<String, (Option<u64>, egui::TextureHandle)>,
     /// What is wrong with the edited terrain's images, one line each.
     pub(super) problems: Vec<String>,
 }
 
-impl Default for GroundInputs {
-    fn default() -> Self {
-        let grass = GroundMaterials::installed().named(FIRST_GROUND);
-        Self {
-            new_ground: grass.map(GroundMaterial::reference).unwrap_or_default(),
-            wanted_layer: None,
-            swatches: BTreeMap::new(),
-            problems: Vec::new(),
-        }
-    }
-}
-
-/// One image, as the panel shows it.
-struct Swatch {
-    preview: egui::ColorImage,
-    /// Loaded when the preview is first drawn.
-    texture: Option<egui::TextureHandle>,
-    colour: [u8; 3],
-}
-
-impl Swatch {
-    /// Read an image, moved to average `wanted` where the ground it is drawn on is.
-    fn read(path: &Path, wanted: Option<[f32; 3]>) -> std::result::Result<Self, String> {
-        let bytes = std::fs::read(path).map_err(|error| error.to_string())?;
-        let mut decoded = image::load_from_memory(&bytes)
-            .map_err(|error| error.to_string())?
-            .to_rgb8();
-        if let Some(wanted) = wanted {
-            recolour(&mut decoded, wanted);
-        }
-        let small = image::imageops::thumbnail(&decoded, PREVIEW_PIXELS, PREVIEW_PIXELS);
-        let size = [small.width() as usize, small.height() as usize];
-        Ok(Self {
-            preview: egui::ColorImage::from_rgb(size, small.as_raw()),
-            texture: None,
-            colour: average(decoded.as_raw()),
-        })
-    }
-}
-
-/// Scale each channel's light so that the image averages `wanted`.
-fn recolour(image: &mut [u8], wanted: [f32; 3]) {
-    let mean = average(image).map(egui::ecolor::linear_f32_from_gamma_u8);
-    let tables: [Vec<u8>; 3] = std::array::from_fn(|channel| {
-        let scale = wanted[channel] / mean[channel].max(1.0e-4);
-        (0_u8..=255)
-            .map(|value| {
-                let light = egui::ecolor::linear_f32_from_gamma_u8(value) * scale;
-                egui::ecolor::gamma_u8_from_linear_f32(light)
-            })
-            .collect()
-    });
-    for pixel in image.chunks_exact_mut(3) {
-        for (value, table) in pixel.iter_mut().zip(&tables) {
-            *value = table[usize::from(*value)];
-        }
-    }
-}
-
-/// The colour an sRGB image is from far away: the mean of the light, not of the stored bytes.
-#[expect(
-    clippy::cast_precision_loss,
-    reason = "a pixel count, of which a mean needs a few digits"
-)]
-fn average(rgb: &[u8]) -> [u8; 3] {
-    let mut counts = [[0_u32; 256]; 3];
-    for pixel in rgb.chunks_exact(3) {
-        for (channel, value) in pixel.iter().enumerate() {
-            counts[channel][usize::from(*value)] += 1;
-        }
-    }
-    let pixels = (rgb.len() / 3).max(1) as f32;
-    counts.map(|channel| {
-        let light: f32 = (0_u8..=255)
-            .zip(channel)
-            .map(|(value, count)| egui::ecolor::linear_f32_from_gamma_u8(value) * count as f32)
-            .sum();
-        egui::ecolor::gamma_u8_from_linear_f32(light / pixels)
-    })
+/// The colour the list gives a material, which its image averages to.
+fn listed(material: &GroundMaterial) -> egui::Color32 {
+    let [r, g, b] = material.colour;
+    egui::Rgba::from_rgb(r, g, b).into()
 }
 
 /// One ground's colour in the panel's surface.
@@ -166,138 +91,100 @@ impl GroundInputs {
         Some(layer.id)
     }
 
-    /// Read the colours `stack` is drawn in, and note every image of it that is missing.
-    pub(super) fn palette(&mut self, stack: &TerrainStack, project: &Path) -> Palette {
-        self.palette_from(stack, project, GroundMaterials::installed())
-    }
-
-    fn palette_from(
-        &mut self,
-        stack: &TerrainStack,
-        project: &Path,
-        shipped: &GroundMaterials,
-    ) -> Palette {
+    /// The colours `stack` is drawn in, noting what is wrong with its images. An image still being
+    /// read is not a problem: its ground has the listed colour, or a tint, until it arrives.
+    pub(super) fn palette(&mut self, stack: &TerrainStack, images: &GroundImages) -> Palette {
         self.problems.clear();
-        let base = self.colour_of("Unpainted ground", &stack.ground, shipped, project);
+        let base = self.colour_of("Unpainted ground", &stack.ground, images);
         let layers = stack
             .layers
             .iter()
             .enumerate()
             .map(|(at, layer)| {
                 let user = format!("Layer {}", layer.name);
-                self.colour_of(&user, &layer.material, shipped, project)
+                self.colour_of(&user, &layer.material, images)
                     .map_or_else(|| tint(at), |colour| GroundColour { colour, cover: 1.0 })
             })
             .collect();
         Palette { base, layers }
     }
 
-    fn colour_of(
-        &mut self,
-        user: &str,
-        material: &str,
-        shipped: &GroundMaterials,
-        project: &Path,
-    ) -> Option<[f32; 3]> {
-        let found = self.find(material, shipped, project);
-        // Without its normals or its data a ground still has its colour, here and in the viewport.
-        let problem = match &found {
-            Err(problem) => Some(problem.clone()),
-            Ok(_) => shipped
-                .named(material)
-                .and_then(|ground| shipped.missing_image(ground))
-                .map(|path| format!("{} is missing", path.display())),
+    fn colour_of(&mut self, user: &str, material: &str, images: &GroundImages) -> Option<[f32; 3]> {
+        let Some(look) = images.look(material) else {
+            let [r, g, b, _] = listed(images.materials().named(material)?).to_array();
+            return Some([r, g, b].map(f32::from));
         };
-        if let Some(problem) = problem {
+        if let Some(problem) = look.problem {
             self.problems.push(format!("{user}: {problem}"));
         }
-        found.ok()?.map(|colour| colour.map(f32::from))
+        look.picture.map(|picture| picture.colour.map(f32::from))
     }
 
-    /// The average colour of a material's image; none for a material that is not an image.
-    fn find(
-        &mut self,
-        material: &str,
-        shipped: &GroundMaterials,
-        project: &Path,
-    ) -> std::result::Result<Option<[u8; 3]>, String> {
-        shipped
-            .check(material)
-            .map_err(|problem| problem.to_string())?;
-        let shipped_ground = shipped.named(material);
-        let path = if let Some(ground) = shipped_ground {
-            shipped.albedo(ground)
-        } else if Path::new(material)
-            .extension()
-            .is_some_and(|extension| extension == "png")
-        {
-            project.join(material)
-        } else {
-            return Ok(None);
-        };
-        if !path.is_file() {
-            self.swatches.remove(&path);
-            return Err(format!("{} is missing", path.display()));
-        }
-        match self.swatch(&path, shipped_ground.map(|ground| ground.colour)) {
-            Ok(swatch) => Ok(Some(swatch.colour)),
-            Err(problem) => Err(format!("{}: {problem}", path.display())),
-        }
-    }
-
-    fn swatch(
-        &mut self,
-        path: &Path,
-        wanted: Option<[f32; 3]>,
-    ) -> &mut std::result::Result<Swatch, String> {
-        self.swatches
-            .entry(path.to_path_buf())
-            .or_insert_with(|| Swatch::read(path, wanted))
-    }
-
-    /// The preview of a shipped material, when its image can be read.
+    /// The preview of a shipped material: a square of its colour until its image has been read, and
+    /// none when it cannot be.
     fn preview(
         &mut self,
         ctx: &egui::Context,
+        images: &GroundImages,
         material: &GroundMaterial,
     ) -> Option<egui::TextureHandle> {
-        let path = GroundMaterials::installed().albedo(material);
-        let swatch = self.swatch(&path, Some(material.colour)).as_mut().ok()?;
-        let texture = swatch.texture.get_or_insert_with(|| {
-            ctx.load_texture(
-                path.display().to_string(),
-                swatch.preview.clone(),
-                egui::TextureOptions::LINEAR,
-            )
-        });
-        Some(texture.clone())
+        let reference = material.reference();
+        let picture = match images.look(&reference) {
+            Some(look) => Some(look.picture?),
+            None => None,
+        };
+        let version = picture.as_ref().map(|picture| picture.version);
+        if let Some((_, texture)) = self
+            .textures
+            .get(&reference)
+            .filter(|(shown, _)| *shown == version)
+        {
+            return Some(texture.clone());
+        }
+        let pixels = picture.map_or_else(
+            || egui::ColorImage::filled([1, 1], listed(material)),
+            |picture| egui::ColorImage::from_rgb(picture.size, &picture.preview),
+        );
+        let texture = ctx.load_texture(&reference, pixels, egui::TextureOptions::LINEAR);
+        self.textures.insert(reference, (version, texture.clone()));
+        Some(texture)
+    }
+
+    /// The ground of the next terrain.
+    fn next_ground(&self, images: &GroundImages) -> String {
+        self.new_ground.clone().unwrap_or_else(|| {
+            let first = images.materials().named(FIRST_GROUND);
+            first.map(GroundMaterial::reference).unwrap_or_default()
+        })
     }
 
     /// The arguments of `terrain.create` with the ground chosen beside its button.
-    pub(super) fn create_arguments(&self) -> Arguments {
-        if self.new_ground.is_empty() {
+    pub(super) fn create_arguments(&self, images: &GroundImages) -> Arguments {
+        let ground = self.next_ground(images);
+        if ground.is_empty() {
             return Arguments::new();
         }
-        Arguments::new().with("ground", Value::Text(self.new_ground.clone()))
+        Arguments::new().with("ground", Value::Text(ground))
     }
 
-    /// What the ground of the next terrain is.
-    pub(super) fn choose_new_ground(&mut self, ui: &mut egui::Ui) {
-        let mut chosen = self.new_ground.clone();
-        self.ground_picker(ui, "New terrain's ground", &mut chosen);
-        self.new_ground = chosen;
+    /// Choose the ground of the next terrain.
+    pub(super) fn choose_new_ground(&mut self, ui: &mut egui::Ui, images: &GroundImages) {
+        let mut chosen = self.next_ground(images);
+        self.ground_picker(ui, images, "New terrain's ground", &mut chosen);
+        self.new_ground = Some(chosen);
     }
 
     /// What the edited terrain shows where nothing is painted.
     pub(super) fn choose_ground(
         &mut self,
         ui: &mut egui::Ui,
+        images: &GroundImages,
         terrain: NodeId,
         recorded: &str,
         intents: &mut Vec<Intent>,
     ) {
         let mut chosen = recorded.to_string();
-        self.ground_picker(ui, "Unpainted ground", &mut chosen);
+        self.ground_picker(ui, images, "Unpainted ground", &mut chosen);
         if chosen != recorded {
             intents.push(Intent::Invoke(
                 "terrain.ground.set".into(),
@@ -308,8 +195,14 @@ impl GroundInputs {
         }
     }
 
-    fn ground_picker(&mut self, ui: &mut egui::Ui, label: &str, chosen: &mut String) {
-        let shipped = GroundMaterials::installed();
+    fn ground_picker(
+        &mut self,
+        ui: &mut egui::Ui,
+        images: &GroundImages,
+        label: &str,
+        chosen: &mut String,
+    ) {
+        let shipped = images.materials();
         let shown = match shipped.named(chosen) {
             Some(material) => material.label.clone(),
             None if chosen.is_empty() => "Plain grey".into(),
@@ -322,7 +215,7 @@ impl GroundInputs {
                 ui.selectable_value(chosen, String::new(), "Plain grey");
                 for material in shipped.materials() {
                     ui.horizontal(|ui| {
-                        if let Some(texture) = self.preview(ui.ctx(), material) {
+                        if let Some(texture) = self.preview(ui.ctx(), images, material) {
                             ui.add(sized(&texture));
                         }
                         ui.selectable_value(chosen, material.reference(), &material.label);
@@ -340,11 +233,12 @@ impl GroundInputs {
     pub(super) fn material_buttons(
         &mut self,
         ui: &mut egui::Ui,
+        images: &GroundImages,
         terrain: NodeId,
         stack: &TerrainStack,
         intents: &mut Vec<Intent>,
     ) -> Option<NodeId> {
-        let shipped = GroundMaterials::installed();
+        let shipped = images.materials();
         let mut selected = None;
         ui.horizontal_wrapped(|ui| {
             for material in shipped.materials() {
@@ -361,7 +255,7 @@ impl GroundInputs {
                         material.metres
                     ),
                 };
-                let button = match self.preview(ui.ctx(), material) {
+                let button = match self.preview(ui.ctx(), images, material) {
                     Some(texture) => egui::Button::image_and_text(sized(&texture), &material.label),
                     None => egui::Button::new(&material.label),
                 };
@@ -410,81 +304,72 @@ mod tests {
         }
     }
 
-    #[test]
-    fn an_average_is_of_light_and_not_of_bytes() {
-        // Half black and half white is half the light, which is stored as 188 and not 127.
-        assert_eq!(average(&[0, 0, 0, 255, 255, 255]), [188, 188, 188]);
-        assert_eq!(average(&[90, 120, 40, 90, 120, 40]), [90, 120, 40]);
+    fn settle(images: &GroundImages) {
+        let start = std::time::Instant::now();
+        while images.is_reading() {
+            assert!(start.elapsed().as_secs() < 30, "still reading");
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
     }
 
     #[test]
     fn shipped_layers_have_their_images_colours_and_others_keep_the_tints() {
+        let images = GroundImages::new("/nowhere");
         let mut inputs = GroundInputs::default();
-        let palette = inputs.palette(
-            &stack(&[
-                "engine:ground/grass",
-                "materials/a.cymat",
-                "engine:ground/sand",
-            ]),
-            Path::new("/nowhere"),
-        );
-        assert_eq!(inputs.problems, Vec::<String>::new());
-        let [grass, plain, sand] = palette.layers[..] else {
-            panic!("{palette:?}")
-        };
-        assert!(
-            sand.colour[0] > sand.colour[2] && sand.colour[0] > grass.colour[0],
-            "{sand:?}"
-        );
-        assert!((grass.cover, sand.cover) == (1.0, 1.0));
-        // The list's linear 0.30 0.42 0.17, as the viewport draws it.
-        for (shown, wanted) in grass.colour.into_iter().zip([149.0, 173.0, 115.0]) {
-            assert!((shown - wanted).abs() <= 3.0, "{grass:?}");
+        let mine = stack(&[
+            "engine:ground/grass",
+            "materials/a.cymat",
+            "engine:ground/sand",
+        ]);
+        let waiting = inputs.palette(&mine, &images);
+        settle(&images);
+        // The list's linear 0.30 0.42 0.17, as the viewport draws it, before the image and after.
+        for palette in [waiting, inputs.palette(&mine, &images)] {
+            assert_eq!(inputs.problems, Vec::<String>::new());
+            let [grass, plain, sand] = palette.layers[..] else {
+                panic!("{palette:?}")
+            };
+            assert!(
+                sand.colour[0] > sand.colour[2] && sand.colour[0] > grass.colour[0],
+                "{sand:?}"
+            );
+            assert!((grass.cover, sand.cover) == (1.0, 1.0));
+            for (shown, wanted) in grass.colour.into_iter().zip([149.0, 173.0, 115.0]) {
+                assert!((shown - wanted).abs() <= 3.0, "{grass:?}");
+            }
+            assert_eq!(plain, tint(1));
+            assert_eq!(palette.base, None);
         }
-        assert_eq!(plain, tint(1));
-        assert_eq!(palette.base, None);
     }
 
     #[test]
-    fn a_missing_image_is_reported_by_layer_and_noticed_when_it_is_put_back() {
-        let project = std::env::temp_dir().join(format!("cy-swatch-{}", std::process::id()));
-        std::fs::create_dir_all(&project).unwrap();
+    fn an_image_is_missing_only_once_it_was_looked_for() {
+        let images = GroundImages::new("/nowhere");
         let mut inputs = GroundInputs::default();
         let mine = stack(&["mud.png", "engine:ground/lava"]);
-        let palette = inputs.palette(&mine, &project);
-        assert_eq!(palette.layers, [tint(0), tint(1)]);
+        assert_eq!(inputs.palette(&mine, &images).layers, [tint(0), tint(1)]);
+        assert_eq!(inputs.problems, Vec::<String>::new());
+        settle(&images);
+        assert_eq!(inputs.palette(&mine, &images).layers, [tint(0), tint(1)]);
         assert_eq!(inputs.problems.len(), 2, "{:?}", inputs.problems);
         assert!(inputs.problems[0].starts_with("Layer L1: "));
         assert!(inputs.problems[0].ends_with("mud.png is missing"));
         assert!(inputs.problems[1].contains("engine:ground/lava"));
-
-        let shipped = GroundMaterials::installed();
-        let grass = shipped.named(FIRST_GROUND).unwrap();
-        std::fs::copy(shipped.albedo(grass), project.join("mud.png")).unwrap();
-        let found = inputs.palette(&mine, &project);
-        std::fs::remove_dir_all(&project).unwrap();
-        assert_eq!(inputs.problems.len(), 1, "{:?}", inputs.problems);
-        assert_ne!(found.layers[0], tint(0));
     }
 
     #[test]
-    fn a_ground_without_its_normals_is_reported_and_keeps_its_colour() {
-        let package = std::env::temp_dir().join(format!("cy-package-{}", std::process::id()));
-        let folder = package.join("content/terrain/textures");
-        std::fs::create_dir_all(&folder).unwrap();
-        let shipped = GroundMaterials::installed();
-        let whole = shipped.albedo(shipped.named(FIRST_GROUND).unwrap());
-        for file in ["materials.txt", "grass_albedo.png", "grass_data.png"] {
-            std::fs::copy(whole.with_file_name(file), folder.join(file)).unwrap();
-        }
-        let lacking = GroundMaterials::above(&package).unwrap();
+    fn a_preview_is_a_square_of_the_colour_until_the_image_arrives() {
+        let images = GroundImages::new("/nowhere");
+        let ctx = egui::Context::default();
         let mut inputs = GroundInputs::default();
-        let palette = inputs.palette_from(&stack(&[FIRST_GROUND]), &package, &lacking);
-        std::fs::remove_dir_all(&package).unwrap();
-        assert_eq!(inputs.problems.len(), 1, "{:?}", inputs.problems);
-        assert!(inputs.problems[0].ends_with("grass_normal.png is missing"));
-        assert!(palette.layers[0].colour[1] > palette.layers[0].colour[2]);
-        assert_ne!(palette.layers[0], tint(0));
+        let grass = images.materials().named(FIRST_GROUND).unwrap();
+        let placeholder = inputs.preview(&ctx, &images, grass).unwrap();
+        assert_eq!(placeholder.size(), [1, 1]);
+        settle(&images);
+        let read = inputs.preview(&ctx, &images, grass).unwrap();
+        assert_eq!(read.size(), [64, 64]);
+        let kept = inputs.preview(&ctx, &images, grass).unwrap();
+        assert_eq!(kept.id(), read.id(), "uploaded once");
     }
 
     #[test]

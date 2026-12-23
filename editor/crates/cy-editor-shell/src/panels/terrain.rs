@@ -14,6 +14,7 @@ use cy_editor_interface::Domain;
 use cy_editor_interface::shell::Shell;
 use cy_editor_interface::specialised::Session;
 use cy_editor_interface::specialised::painting::{PaintingSurface, Sample, Stroke};
+use cy_editor_services::ground_images::GroundImages;
 use cy_editor_services::terrain::{TOOLS, TerrainStack};
 use cy_editor_services::terrain_evaluation::{StaleRegion, TILE_QUADS, TerrainEvaluation};
 use cy_editor_visual::colour::{Semantic, Surface};
@@ -75,19 +76,22 @@ impl SpecialisedTool for TerrainTool {
                 "Create a terrain authoring root, then sculpt or paint it with stable modifiers.",
             ));
             let ground = &mut panels.inputs.terrain_ground;
-            ground.choose_new_ground(ui);
+            let images = &panels.editor.ground_images;
+            redraw_while_reading(ui.ctx(), images);
+            ground.choose_new_ground(ui, images);
             if ui.button("Create terrain").clicked() {
                 panels.intents.push(Intent::Invoke(
                     "terrain.create".into(),
-                    ground.create_arguments(),
+                    ground.create_arguments(images),
                 ));
             }
             return None;
         };
         keep_selected_layer(panels.inputs, &stack);
         panels.inputs.terrain_brush.switched_on = panels.editor.viewports.terrain_brush();
-        let project = panels.editor.project.root();
-        let palette = panels.inputs.terrain_ground.palette(&stack, project);
+        let images = &panels.editor.ground_images;
+        redraw_while_reading(ui.ctx(), images);
+        let palette = panels.inputs.terrain_ground.palette(&stack, images);
         let view = engine_view(panels, ui.ctx(), terrain, palette);
         Some((terrain, stack, view))
     }
@@ -114,6 +118,7 @@ impl SpecialisedTool for TerrainTool {
         let ToolFrame {
             shell,
             inputs,
+            grounds,
             intents,
             ..
         } = frame;
@@ -126,7 +131,15 @@ impl SpecialisedTool for TerrainTool {
                     egui::ScrollArea::vertical()
                         .id_salt("terrain-controls")
                         .show(ui, |ui| {
-                            controls(inputs, shell, ui, terrain, &stack, surface, intents);
+                            controls(
+                                inputs,
+                                shell,
+                                ui,
+                                grounds,
+                                (terrain, &stack),
+                                surface,
+                                intents,
+                            );
                         });
                 },
             );
@@ -142,6 +155,13 @@ impl SpecialisedTool for TerrainTool {
                 },
             );
         });
+    }
+}
+
+/// Draw again soon while a ground's image is on its way, so that it replaces its placeholder.
+fn redraw_while_reading(ctx: &egui::Context, images: &GroundImages) {
+    if images.is_reading() {
+        ctx.request_repaint_after(std::time::Duration::from_millis(50));
     }
 }
 
@@ -165,8 +185,8 @@ fn controls(
     inputs: &mut Inputs,
     shell: &Shell,
     ui: &mut egui::Ui,
-    terrain: NodeId,
-    stack: &TerrainStack,
+    images: &GroundImages,
+    (terrain, stack): (NodeId, &TerrainStack),
     surface: &mut PaintingSurface,
     intents: &mut Vec<Intent>,
 ) {
@@ -214,10 +234,10 @@ fn controls(
             }
         });
     let ground = &mut inputs.terrain_ground;
-    if let Some(layer) = ground.material_buttons(ui, terrain, stack, intents) {
+    if let Some(layer) = ground.material_buttons(ui, images, terrain, stack, intents) {
         inputs.terrain_layer = Some(layer);
     }
-    ground.choose_ground(ui, terrain, &stack.ground, intents);
+    ground.choose_ground(ui, images, terrain, &stack.ground, intents);
     ui.label(secondary(shell, "Or a layer with this project's material:"));
     ui.add(egui::TextEdit::singleline(&mut inputs.terrain_layer_name).hint_text("Layer name"));
     ui.add(

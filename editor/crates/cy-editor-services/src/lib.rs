@@ -44,6 +44,7 @@ pub mod components;
 pub mod documents;
 pub mod editor;
 pub mod gizmo;
+pub mod ground_images;
 pub mod ground_materials;
 pub mod illumination;
 pub mod illumination_requests;

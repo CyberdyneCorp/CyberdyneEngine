@@ -648,6 +648,18 @@ fn a_layer_whose_image_is_missing_is_named_in_the_diagnostics_area() {
                 .with("material", Value::Text("textures/mud_albedo.png".into())),
         )
         .unwrap();
+    let missing = |shown: &FrameEvidence| {
+        let mut rows = shown.labels.iter();
+        rows.any(|label| label.starts_with("Layer Mud: "))
+    };
+    // The first frame asks for the image and does not wait to hear that there is none.
+    let asked = harness.frame("editor-terrain", size, Vec::new());
+    assert!(!missing(&asked), "{:?}", asked.labels);
+    let start = std::time::Instant::now();
+    while harness.editor.ground_images.is_reading() {
+        assert!(start.elapsed().as_secs() < 30, "still reading");
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
     let shown = harness.frame("editor-terrain", size, Vec::new());
     assert!(
         shown

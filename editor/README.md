@@ -500,6 +500,8 @@ engine's `cy::terrain` module and shows what the engine answers.
   in the source tree it was built from. A packaged editor has to carry that directory.
 - **A missing image is reported.** The panel names each layer whose image is not there or cannot be read,
   and the ground is drawn in the layer's tint until it is.
+  `cy_editor_services::ground_images` reads and checks the files on a thread of its own, so a button shows
+  a square of the ground's colour until its preview arrives.
 - **One gesture is one transaction.** A drag across the brush field is one `terrain.stroke.commit`,
   which adds one modifier child under the terrain root. Undo removes it. Modifiers can be disabled
   and reordered, and every one is kept.
