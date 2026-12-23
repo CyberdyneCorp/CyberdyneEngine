@@ -34,7 +34,14 @@ an opaque draw costs what it did.
 4. Each frame: `place(slot, wind)`, then record. `samples/14-third-person/host/render.cpp` does all
    of it.
 
+5. Give each part of each shape its own `DrawSurface::mesh`. The draws that share it are then
+   neighbours in the sorted list, and the recorder draws them with one call.
+
 ## Decisions
+
+* **A draw is a run of plants.** The shader reads its record at the push constant plus the instance
+  (`DrawPipelineSelection::instanced`), and everything a plant has of its own is in that record or
+  its instance row, so a run is the same picture as its draws. `openspec/changes/instance-foliage/`.
 
 * **The opaque pass does not cut out.** It tests depth `EQUAL` against the prepass, which did.
 * **A leaf's alpha is read from a sharper mip than its colour**, `kAlphaFootprint` of a pixel. A
@@ -49,7 +56,8 @@ an opaque draw costs what it did.
 `render.foliage_surface` draws a card through the engine's frame on a Vulkan device, validation on:
 the cut-out agrees between screen and shadow map, the back is shaded as the leaf turned round, light
 comes through, motion vectors are the displacement `cy::foliage` computes, the two levels of a fade
-are complementary, and needles thinner than a pixel keep their share. The same suite holds the wind
+are complementary, needles thinner than a pixel keep their share, and a crowd drawn instanced is
+the crowd drawn one plant at a time. The same suite holds the wind
 module to `evaluate_response`. `unit.rendering_foliage_surface` covers the mips and the level choice.
 Mutations: `openspec/changes/add-forward-foliage/evidence/falsification.txt`.
 
@@ -58,7 +66,7 @@ Mutations: `openspec/changes/add-forward-foliage/evidence/falsification.txt`.
 * Drawn with Vulkan only. The Metal compile is checked and nothing has drawn with it.
 * One wind for the whole frame: `WindFrame` is a vector the caller supplies, not a sample of the
   `wind` field a cluster. Trees on two sides of a gust sway together.
-* Every plant is a draw a material a pass. There is no instancing and no aggregate representation:
-  a distant forest is many cards, not one object.
+* No aggregate representation: a distant forest is many cards, not one object. Plants are culled and
+  given their levels one at a time, not by `cy::foliage`'s clusters.
 * The shadow pass draws the opaque list, so a plant off screen casts only as far as the cull is
   widened, and a plant outside the shadow map is still submitted to it.

@@ -143,6 +143,12 @@ struct DrawPipelineSelection {
     /// forward: position, normal, UV). Non-zero binds that many FORWARD streams, whatever the pass:
     /// a graph vertex program reads normal or UV and evaluates its own previous position.
     u8 vertex_streams = 0;
+    /// The pipeline's vertex stage reads the draw record at `drawIndex + SV_InstanceID` and hands
+    /// that index to its fragment stage, so a run of draws may be recorded as one instanced draw.
+    /// The recorder merges neighbours whose keys, materials and geometry are the same and asks for
+    /// a pipeline once a run: SETTING THIS PROMISES the draws of one material, mesh and surface all
+    /// select it. False, the default, is one call a draw.
+    bool instanced = false;
 };
 
 /// Return false to use the frame's standard pipeline. A true result must fill non-null pipeline
@@ -204,6 +210,9 @@ struct RecorderReport {
     /// Draws recorded through the weapon view's pipelines, over every geometry pass but the shadow
     /// one — counted once per pass that drew them. Zero in a frame with no weapon view. Appended.
     u32 viewmodel_draws = 0;
+    /// Rigid world draw calls recorded, over every geometry pass. The draw counts above count
+    /// instances, so this is lower than them by what instancing saved. Appended.
+    u32 draw_calls = 0;
 
     [[nodiscard]] u32 draws() const noexcept { return opaque_draws + transparent_draws; }
 };
@@ -228,6 +237,10 @@ public:
         draw_pipeline_ = select;
         draw_pipeline_user_ = user;
     }
+    /// Whether draws whose pipeline is `instanced` are merged. On by default; off records the same
+    /// picture one call a draw, which is what a test and a measurement compare with.
+    void set_instancing(bool on) noexcept { instancing_ = on; }
+    [[nodiscard]] bool instancing() const noexcept { return instancing_; }
     void set_shadow_targets(ResourceId color, ResourceId depth, u32 extent) noexcept {
         shadow_color_ = color;
         shadow_depth_ = depth;
@@ -284,6 +297,7 @@ private:
     GeometrySource geometry_;
     DrawPipelineFn draw_pipeline_ = nullptr;
     void* draw_pipeline_user_ = nullptr;
+    bool instancing_ = true;
     BloomRenderer* bloom_ = nullptr;
     ResourceId shadow_color_ = kInvalidResource;
     ResourceId shadow_depth_ = kInvalidResource;

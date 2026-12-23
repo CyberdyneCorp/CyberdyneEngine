@@ -59,6 +59,23 @@ struct InstanceHistoryReport {
     u32 new_rows = 0;
 };
 
+/// Rows that can be written and not read.
+///
+/// `FrameBindings` hands `InstanceHistory` the ring itself, which is mapped device memory: writes
+/// to it are combined and fast, and a read of it goes over the bus. Comparing a row after writing
+/// it there took 0.6 ms a frame for a thousand instances. A type with no way to read keeps that
+/// from coming back.
+class RowSink {
+public:
+    explicit RowSink(Span<InstanceTransform> rows) noexcept : rows_(rows) {}
+
+    [[nodiscard]] usize size() const noexcept { return rows_.size(); }
+    void write(usize slot, const InstanceTransform& row) noexcept { rows_[slot] = row; }
+
+private:
+    Span<InstanceTransform> rows_;
+};
+
 /// The rows one frame uploaded, kept for the next.
 ///
 /// NOT THREAD-SAFE and one per view, like `FrameBindings`, which owns one.
@@ -79,8 +96,7 @@ public:
     /// cut has no previous frame worth reprojecting, and the temporal framework rejects history for
     /// the frame anyway, so every previous row is its current one.
     [[nodiscard]] Status advance(Span<const InstanceTransform> current, Span<const u64> ids,
-                                 Vec3 camera_motion, bool cut,
-                                 Span<InstanceTransform> previous) noexcept;
+                                 Vec3 camera_motion, bool cut, RowSink previous) noexcept;
 
     /// Forget everything. The next frame's every row is new.
     void reset() noexcept;

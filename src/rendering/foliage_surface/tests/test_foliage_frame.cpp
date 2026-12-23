@@ -55,6 +55,9 @@ namespace {
 
 constexpr u32 kPixels = kWidth * kHeight;
 constexpr u32 kPlant = 1;
+/// The boxes that share the plant's material, so their draws and its are neighbours in the list.
+constexpr u32 kCrowd[3] = {kPlant, kPlant + pipeline_test::kMaterialCount,
+                           kPlant + (2U * pipeline_test::kMaterialCount)};
 /// The cube's faces in `CubeMesh`'s order: the fifth looks along +z, at the camera.
 constexpr u32 kFrontFace = 4;
 constexpr u32 kBackFace = 5;
@@ -117,8 +120,11 @@ struct Copy {
 
 class PlantScene {
 public:
-    explicit PlantScene(render_test::DeviceFixture& fixture, Leaf leaf = Leaf::Hole)
-        : device_(&fixture.device()),
+    /// `crowd` is three plants rather than one, no two alike: see `crowd_row`.
+    explicit PlantScene(render_test::DeviceFixture& fixture, Leaf leaf = Leaf::Hole,
+                        bool crowd = false)
+        : crowd_(crowd),
+          device_(&fixture.device()),
           scene_(allocator()),
           server_(system_allocator(MemoryDomain::Gpu)) {
         FrameSceneHooks hooks;
@@ -165,6 +171,7 @@ public:
 
     [[nodiscard]] bool ready() const noexcept { return ready_; }
     [[nodiscard]] const FrameScene& scene() const noexcept { return scene_; }
+    void set_instancing(bool on) noexcept { scene_.recorder().set_instancing(on); }
 
     [[nodiscard]] bool render(const Card& card, const plants::WindFrame& wind, Frame& out) {
         card_ = card;
@@ -198,7 +205,7 @@ public:
 private:
     static void place_box(u32 which, Vec3& centre, f32& half, void* user) noexcept {
         const auto& self = *static_cast<PlantScene*>(user);
-        if (which == kPlant) {
+        if (self.plant_at(which) != 3U) {
             centre = self.centre_of(kFrontFace);
             half = kHalf;
         } else {
@@ -211,9 +218,37 @@ private:
         return Vec3{kCard.x, kCard.y, kCard.z + (face == kFrontFace ? -kHalf : kHalf)};
     }
 
+    /// Which plant of the crowd `slot` is, or 3 for a slot that is no plant in this frame.
+    [[nodiscard]] u32 plant_at(u32 slot) const noexcept {
+        const auto* found = std::ranges::find(kCrowd, slot);
+        const auto which = static_cast<u32>(found - std::begin(kCrowd));
+        return which == 0U || crowd_ ? which : 3U;
+    }
+
+    /// Everything a plant has of its own: its place, one behind the other so they overlap, its
+    /// tint and its phase. Its fade is `before_upload`'s.
+    void crowd_row(u32 which, rendering::pipeline::InstanceTransform& row) const noexcept {
+        const f32 step = static_cast<f32>(which);
+        const Vec3 centre = centre_of(card_.face);
+        row.row0[3] = centre.x + ((step - 1.0F) * kHalf * (crowd_ ? 1.2F : 0.0F));
+        row.row1[3] = centre.y;
+        row.row2[3] = centre.z - (step * 0.4F);
+        if (!crowd_) {
+            row.tint[3] = 0.0F;
+            return;
+        }
+        for (u32 column = 0; column < 3U; ++column) {
+            row.row0[column] = column == 0U ? 2.0F * kHalf : 0.0F;
+            row.row1[column] = column == 1U ? 2.0F * kHalf : 0.0F;
+            row.row2[column] = column == 2U ? 2.0F * kHalf : 0.0F;
+            row.tint[column] = column == which ? 1.0F : 0.3F;
+        }
+        row.tint[3] = step * 1.7F;
+    }
+
     static bool geometry(u32 which, rendering::pipeline::DrawGeometry& out, void* user) noexcept {
         const auto& self = *static_cast<PlantScene*>(user);
-        if (which != kPlant) {
+        if (self.plant_at(which) == 3U) {
             return false;
         }
         out.indices = self.scene_.index_buffer();
@@ -227,7 +262,7 @@ private:
                          const rendering::GpuDrawInstance& instance, void* user,
                          rendering::pipeline::DrawPipelineSelection& out) noexcept {
         const auto& self = *static_cast<PlantScene*>(user);
-        return instance.instance_slot == kPlant &&
+        return self.plant_at(instance.instance_slot) != 3U &&
                self.surface_.select(kind, self.card_.two_sided, out);
     }
 
@@ -281,16 +316,24 @@ private:
         upload.lights = Span<const rendering::GpuLight>(self.lights_.data(), self.lights_.size());
         self.instances_.assign(upload.instances.begin(), upload.instances.end());
         // The box the drawn face belongs to, so either face lies in the card's plane.
-        self.instances_[kPlant].row0[3] = centre_of(self.card_.face).x;
-        self.instances_[kPlant].row1[3] = centre_of(self.card_.face).y;
-        self.instances_[kPlant].row2[3] = centre_of(self.card_.face).z;
-        self.instances_[kPlant].tint[3] = 0.0F;
+        for (u32 which = 0; which < (self.crowd_ ? 3U : 1U); ++which) {
+            self.crowd_row(which, self.instances_[kCrowd[which]]);
+        }
         upload.instances = Span<const rendering::pipeline::InstanceTransform>(
             self.instances_.data(), self.instances_.size());
         self.draws_.assign(upload.draws.begin(), upload.draws.end());
         for (rendering::GpuDrawInstance& draw : self.draws_) {
-            draw.parameter_offset =
-                draw.instance_slot == kPlant ? self.card_.fade : draw.parameter_offset;
+            const u32 which = self.plant_at(draw.instance_slot);
+            if (which < 3U) {
+                draw.parameter_offset = self.card_.fade;
+            }
+            // In a crowd the second stands in the first one's shadow and receives none, and the
+            // last is half way through a cross-fade.
+            if (which == 1U) {
+                draw.flags &= ~static_cast<u32>(render::kInstanceReceivesShadow);
+            } else if (which == 2U) {
+                draw.parameter_offset = plants::pack_fade(0.5F, true);
+            }
         }
         upload.draws =
             Span<const rendering::GpuDrawInstance>(self.draws_.data(), self.draws_.size());
@@ -457,6 +500,7 @@ public:
     static constexpr f32 kStiffness = 0.25F;
 
 private:
+    bool crowd_ = false;
     rhi::Device* device_ = nullptr;
     FrameScene scene_;
     render::RenderServer server_;
@@ -810,4 +854,41 @@ CY_TEST_CASE("(g) needles thinner than a pixel keep their share of the card") {
     CY_TEST_MESSAGE("needles cover ", kept, " of the card");
     CY_CHECK_LE(std::fabs(kept - 0.25F), 0.08F);
     CY_CHECK_EQ(fixture.device.validation_errors(), 0U);
+}
+
+CY_TEST_CASE("(h) a crowd drawn instanced is the crowd drawn one plant at a time") {
+    Card card;
+    card.cutoff = 0.5F;
+    card.cut = false;
+    // On a device of its own each way, for (d)'s reason. Two frames, so the second one's motion is
+    // the wind's.
+    rendering::pipeline::RecorderReport recorded[2];
+    const auto draw = [&](bool instanced, Frame& out) {
+        Fixture fixture;
+        if (fixture.skip()) {
+            return false;
+        }
+        PlantScene scene(fixture.device, Leaf::Hole, true);
+        CY_REQUIRE(scene.ready());
+        scene.set_instancing(instanced);
+        CY_REQUIRE(scene.render(card, air(8.0F, 1.0F), out));
+        CY_REQUIRE(scene.render(card, air(8.0F, 1.3F), out));
+        CY_CHECK_GT(furthest(scene.scene(), out), 0.0F);
+        CY_CHECK_EQ(fixture.device.validation_errors(), 0U);
+        recorded[instanced ? 1U : 0U] = scene.scene().recorded();
+        return true;
+    };
+    Frame apart;
+    Frame together;
+    if (!draw(false, apart) || !draw(true, together)) {
+        return;
+    }
+    // The depth, shadow and opaque passes each draw the three plants in one call.
+    CY_CHECK_EQ(recorded[0].draw_calls - recorded[1].draw_calls, 6U);
+    CY_CHECK_EQ(recorded[1].opaque_draws, recorded[0].opaque_draws);
+    CY_CHECK_EQ(recorded[1].prepass_draws, recorded[0].prepass_draws);
+    CY_CHECK(std::ranges::equal(together.shadow, apart.shadow));
+    CY_CHECK(together.pixels == apart.pixels);
+    CY_CHECK(std::ranges::equal(together.velocity, apart.velocity,
+                                [](Vec2 a, Vec2 b) { return a.x == b.x && a.y == b.y; }));
 }
