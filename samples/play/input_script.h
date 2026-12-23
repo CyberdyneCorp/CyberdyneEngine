@@ -23,6 +23,10 @@
 //                                      text services deliver it — never made from the keys
 //     900      quit                    end the run
 //
+// A script is the run's only hand: the play host reads no other key, pointer, text or gamepad while
+// one plays, so a mouse nudged at the desktop changes nothing
+// (`Sdl3InputSource::read_script_only`).
+//
 // A frame with several lines runs them in order. Frames are the play host's own count, so with
 // a fixed clock a script is reproducible frame for frame.
 

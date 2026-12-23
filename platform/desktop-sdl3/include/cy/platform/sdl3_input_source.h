@@ -101,6 +101,12 @@ public:
     void set_pointer_mapping(const PointerMapping& mapping) noexcept { mapping_ = mapping; }
     [[nodiscard]] const PointerMapping& pointer_mapping() const noexcept { return mapping_; }
 
+    /// Read the script's events alone: what `Sdl3EventInjector` pushes, and virtual gamepads. A
+    /// scripted run on a desktop still has a real mouse, held in relative mode, and a nudge of it
+    /// turned the camera of a run that had to repeat. Set before `attach`, which opens the gamepads
+    /// already plugged in.
+    void read_script_only(bool only) noexcept { script_only_ = only; }
+
     /// Which user's text stream SDL's text events go to. Text follows the interface's focus, not a
     /// device's assignment — see `input::TextEvent` — so it is the host's to say; zero by default.
     void set_text_user(u32 user) noexcept { text_user_ = user; }
@@ -120,6 +126,9 @@ public:
     /// How many SDL events were seen and deliberately not forwarded: key repeats, and every event
     /// class this source does not translate.
     [[nodiscard]] u64 ignored() const noexcept { return ignored_; }
+
+    /// How many device events `read_script_only` turned away.
+    [[nodiscard]] u64 turned_away() const noexcept { return turned_away_; }
 
     /// SDL's `SDL_EventFilter`, reached through a file-local trampoline that has SDL's own
     /// signature — this header may not name `SDL_Event`, so the trampoline lives in the .cpp and
@@ -155,6 +164,8 @@ private:
     u64 forwarded_ = 0;
     u64 text_events_ = 0;
     u64 ignored_ = 0;
+    u64 turned_away_ = 0;
+    bool script_only_ = false;
 };
 
 }  // namespace cy

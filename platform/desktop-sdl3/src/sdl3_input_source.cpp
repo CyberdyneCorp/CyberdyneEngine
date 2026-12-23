@@ -1,5 +1,6 @@
 // The SDL3 input event source. Task 4.1.1. See sdl3_input_source.h for why this is an event watch.
 
+#include <cy/platform/sdl3_event_injector.h>
 #include <cy/platform/sdl3_input_source.h>
 
 #include <SDL3/SDL.h>
@@ -174,6 +175,13 @@ using input::MouseControl;
     return axis == SDL_GAMEPAD_AXIS_LEFTY || axis == SDL_GAMEPAD_AXIS_RIGHTY;
 }
 
+/// A key, a pointer or a text event: what a script pushes itself. A script's gamepad is a virtual
+/// device whose events SDL makes at the pump, so a gamepad is told by its device instead.
+[[nodiscard]] bool is_hand_event(u32 type) noexcept {
+    return (type >= SDL_EVENT_KEY_DOWN && type <= SDL_EVENT_TEXT_INPUT) ||
+           (type >= SDL_EVENT_MOUSE_MOTION && type <= SDL_EVENT_MOUSE_WHEEL);
+}
+
 /// The trampoline. SDL takes a plain function pointer with its own signature, and
 /// sdl3_input_source.h may not name `SDL_Event` — so the type-correct function is here and it
 /// forwards to the class. Casting the member's `void*` signature to `SDL_EventFilter` instead would
@@ -324,6 +332,9 @@ void Sdl3InputSource::open_gamepad(u32 instance_id, Nanoseconds timestamp) noexc
     if (gamepad_count_ == kMaxGamepads || !gamepad(instance_id).is_null()) {
         return;
     }
+    if (script_only_ && !SDL_IsJoystickVirtual(static_cast<SDL_JoystickID>(instance_id))) {
+        return;
+    }
     SDL_Gamepad* handle = SDL_OpenGamepad(static_cast<SDL_JoystickID>(instance_id));
     if (handle == nullptr) {
         return;
@@ -371,6 +382,11 @@ void Sdl3InputSource::on_event(const void* sdl_event) noexcept {
     // SDL3 stamps every event in nanoseconds, at the moment it was observed. Carried through
     // unchanged — `input-and-actions` requires the observation time, not the processing time.
     const auto timestamp = static_cast<Nanoseconds>(event.common.timestamp);
+
+    if (script_only_ && is_hand_event(event.type) && !Sdl3EventInjector::pushing()) {
+        ++turned_away_;
+        return;
+    }
 
     switch (event.type) {
         case SDL_EVENT_KEY_DOWN:

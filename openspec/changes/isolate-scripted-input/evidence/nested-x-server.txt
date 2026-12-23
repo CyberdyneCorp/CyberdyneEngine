@@ -1,0 +1,17 @@
+# samples/14-third-person played in a window of a nested X server (Xephyr), with play/run.input:
+#   --play --fixed-clock --no-focus-pause --window 1280x720 --no-draw
+# "motion" is XTEST relative motion sent to that server without pause while the script plays.
+
+before, no motion   end_x=-7.800 end_z=8.985 facing=1.569  forwarded=8
+before, no motion   end_x=-7.800 end_z=8.985 facing=1.569  forwarded=8
+before, motion      end_x=-8.084 end_z=2.670 facing=0.693  forwarded=616
+before, motion      end_x=-8.460 end_z=3.054 facing=0.828  forwarded=508
+before, motion      end_x=-8.410 end_z=3.001 facing=0.813  forwarded=536
+after,  no motion   end_x=-7.800 end_z=8.985 facing=1.569  forwarded=8  turned_away=0
+after,  motion      end_x=-7.800 end_z=8.985 facing=1.569  forwarded=8  turned_away=125
+after,  motion      end_x=-7.800 end_z=8.985 facing=1.569  forwarded=8  turned_away=117
+after,  motion      end_x=-7.800 end_z=8.985 facing=1.569  forwarded=8  turned_away=145
+
+# Mutations, each restored afterwards.
+play_host.cpp   read_script_only(false)          integration.play_host_without_vulkan RED: moved 147, not 120
+sdl3_input_source.cpp   the filter never taken   integration.sdl3_injector RED: 5 events pending, not 0

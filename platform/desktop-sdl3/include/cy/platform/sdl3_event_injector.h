@@ -48,7 +48,12 @@ private:
 
 class Sdl3EventInjector {
 public:
+    /// Whose hand the events pass for: a script's, or a person's, for a test that needs somebody at
+    /// the mouse during a scripted run.
+    enum class Hand : u8 { Script, Person };
+
     Sdl3EventInjector() = default;
+    explicit Sdl3EventInjector(Hand hand) noexcept : hand_(hand) {}
     ~Sdl3EventInjector();
 
     Sdl3EventInjector(const Sdl3EventInjector&) = delete;
@@ -85,6 +90,10 @@ public:
     /// destroyed, because SDL's queue holds the event's pointer until it is drained.
     [[nodiscard]] Status text(std::string_view utf8, bool composing) noexcept;
 
+    /// True while a script's event is being pushed on this thread. SDL calls its event watches
+    /// inside the push, so a watch can tell a script's event from a device's by asking.
+    [[nodiscard]] static bool pushing() noexcept;
+
     /// Events pushed so far.
     [[nodiscard]] u64 pushed() const noexcept { return pushed_; }
 
@@ -97,6 +106,7 @@ private:
     /// The text events' bytes. A deque so a pushed event's pointer survives the next push.
     std::deque<std::string> texts_;
     u64 pushed_ = 0;
+    Hand hand_ = Hand::Script;
 };
 
 }  // namespace cy
