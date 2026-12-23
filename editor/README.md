@@ -516,8 +516,11 @@ engine's `cy::terrain` module and shows what the engine answers.
 - **The brush yields.** A gizmo handle comes first, bound camera gestures keep working, and Ctrl or Shift
   still selects. The one exception is a navigation preset that orbits on the plain left button: the
   brush takes that button while it is armed.
-- **The ground follows the drag.** While a stroke is drawn, the request is format 3: the document's
-  stack plus the stroke in progress, which the engine evaluates and does not record or mark stale. @@NUMBERS@@
+- **The ground follows the drag.** While a stroke is drawn, the request holds the document's stack
+  plus the stroke in progress, which the engine evaluates and does not record or mark stale.
+  At 1024 m a drag updates about 37 times a second, against 5 when every update was the whole
+  terrain. `openspec/changes/update-changed-terrain-tiles/evidence/latency.txt` has the figures and the
+  machine load they were taken under.
 - **Only what changed moves.** The engine evaluates and answers with the tiles a change reaches, and the
   editor writes them over the evaluation it holds (`crate::terrain_evaluation`). The panel's picture and
   the viewport's mesh are replaced by tile too. Noise and erosion reach every tile, so changing one is a

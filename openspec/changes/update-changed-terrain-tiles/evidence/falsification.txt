@@ -1,0 +1,123 @@
+noticed   a tile does not see a change in its halo
+            a smooth carries a neighbour's change into the tile beside it
+            raise and lower change only the stroke's footprint, in their own direction
+            removing a stroke restores the region's heights, weights and holes byte for byte
+
+noticed   a brush ignores the dabs that only reach a tile by their radius
+            a dab evaluates the tiles it reaches, and a drawn stroke those of its new dabs
+            a long stroke raises each tile by its strongest dab, near the tile or not
+            an updated region is a whole evaluation's bytes: random edits, fourth seed
+            an updated region is a whole evaluation's bytes: random edits, second seed
+            an updated region is a whole evaluation's bytes: random edits, sixth seed
+            changing any one number of a modifier changes the ground it makes
+            only a changed hole changes a region's triangles, and only paint its texels
+            raise and lower change only the stroke's footprint, in their own direction
+            removing a stroke restores the region's heights, weights and holes byte for byte
+
+noticed   noise keyed by its place in the stack does not notice moving
+            a seeded noise modifier keeps its hills when the stack around it changes
+            raise and lower change only the stroke's footprint, in their own direction
+            removing a stroke restores the region's heights, weights and holes byte for byte
+            unseeded noise is drawn again when something beneath it moves it
+
+noticed   a dab's pressure is not part of the key
+            changing any one number of a modifier changes the ground it makes
+            raise and lower change only the stroke's footprint, in their own direction
+            removing a stroke restores the region's heights, weights and holes byte for byte
+
+noticed   the layer painted is not part of the key
+            changing any one number of a modifier changes the ground it makes
+            raise and lower change only the stroke's footprint, in their own direction
+            removing a stroke restores the region's heights, weights and holes byte for byte
+
+noticed   a corridor's material is lost past its declared radius
+            a corridor writes its material into a tile only its width reaches
+            raise and lower change only the stroke's footprint, in their own direction
+            removing a stroke restores the region's heights, weights and holes byte for byte
+
+noticed   a filled hole keeps the triangles it had
+            an updated region is a whole evaluation's bytes: random edits, fifth seed
+            an updated region is a whole evaluation's bytes: random edits, first seed
+            an updated region is a whole evaluation's bytes: random edits, fourth seed
+            an updated region is a whole evaluation's bytes: random edits, second seed
+            an updated region is a whole evaluation's bytes: random edits, sixth seed
+            an updated region is a whole evaluation's bytes: random edits, third seed
+            only a changed hole changes a region's triangles, and only paint its texels
+            raise and lower change only the stroke's footprint, in their own direction
+            removing a stroke restores the region's heights, weights and holes byte for byte
+
+noticed   the tiles after a changed one keep their old first triangle
+            an updated region is a whole evaluation's bytes: random edits, fifth seed
+            an updated region is a whole evaluation's bytes: random edits, first seed
+            an updated region is a whole evaluation's bytes: random edits, fourth seed
+            an updated region is a whole evaluation's bytes: random edits, second seed
+            an updated region is a whole evaluation's bytes: random edits, sixth seed
+            an updated region is a whole evaluation's bytes: random edits, third seed
+            only a changed hole changes a region's triangles, and only paint its texels
+            raise and lower change only the stroke's footprint, in their own direction
+            removing a stroke restores the region's heights, weights and holes byte for byte
+
+noticed   every tile is evaluated every time
+            a dab evaluates the tiles it reaches, and a drawn stroke those of its new dabs
+            an updated region is a whole evaluation's bytes: random edits, fifth seed
+            an updated region is a whole evaluation's bytes: random edits, first seed
+            an updated region is a whole evaluation's bytes: random edits, fourth seed
+            an updated region is a whole evaluation's bytes: random edits, second seed
+            an updated region is a whole evaluation's bytes: random edits, sixth seed
+            an updated region is a whole evaluation's bytes: random edits, third seed
+            raise and lower change only the stroke's footprint, in their own direction
+            removing a stroke restores the region's heights, weights and holes byte for byte
+
+noticed   a caller that missed a reply is sent the last change only
+            terrain.evaluate: format 4's changed tiles leave the caller the whole answer
+            terrain.evaluate: the stack without a stroke answers the earlier bytes exactly
+
+noticed   a generation from another session is believed
+            terrain.evaluate: a generator record outside its limits is refused by name
+            terrain.evaluate: format 4 answers whole to a caller holding nothing of use
+            terrain.evaluate: the stack without a stroke answers the earlier bytes exactly
+
+noticed   a flatten keeps the height it first levelled to
+            terrain.evaluate: a flatten levels again when the ground under it changes
+            terrain.evaluate: a generator record outside its limits is refused by name
+            terrain.evaluate: the stack without a stroke answers the earlier bytes exactly
+
+noticed   the viewport keeps the old triangles when a hole moves
+            authored native frame draws the terrain the engine evaluated for the editor
+
+noticed   the viewport keeps the old normals
+            authored native frame draws the terrain the engine evaluated for the editor
+
+noticed   the viewport keeps the old bounds
+            authored native frame draws the terrain the engine evaluated for the editor
+
+noticed   the viewport keeps the old paint
+            terrain layers: a layer looks as the document says, or says why it does not
+            terrain layers: the viewport draws the paint where the terrain has it
+
+noticed   a painted tile does not say its texels changed
+            only a changed hole changes a region's triangles, and only paint its texels
+            raise and lower change only the stroke's footprint, in their own direction
+            removing a stroke restores the region's heights, weights and holes byte for byte
+
+noticed   raising the ground sends its layer map again
+            only a changed hole changes a region's triangles, and only paint its texels
+            raise and lower change only the stroke's footprint, in their own direction
+            removing a stroke restores the region's heights, weights and holes byte for byte
+
+noticed   a change to some other generation is applied
+            terrain_evaluation::tests::a_change_that_does_not_fit_what_is_held_is_refused_and_changes_nothing
+
+noticed   a changed tile lands a row out
+            terrain_evaluation::tests::changed_tiles_are_written_over_the_evaluation_held_and_nothing_else_is
+
+noticed   a refused reply leaves its generation to be changed
+            terrain_engine::tests::changes_are_asked_for_only_of_the_session_and_answer_that_are_held
+
+noticed   a new session is asked to change the last one's evaluation
+            terrain_engine::tests::changes_are_asked_for_only_of_the_session_and_answer_that_are_held
+
+noticed   the panel leaves the line before a changed tile as it was
+            panels::terrain::tests::a_changed_tile_redraws_its_quads_and_the_line_before_them
+            panels::terrain::tests::redrawing_the_changed_tiles_gives_the_picture_drawn_whole
+
