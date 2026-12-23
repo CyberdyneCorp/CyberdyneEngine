@@ -27,6 +27,7 @@ struct GrassGroundSample {
     bool surface = false;
 };
 
+/// The ground grass is laid over, as the project describes it. Read at start-up, not a frame.
 class GrassGround {
 public:
     GrassGround() = default;
@@ -50,6 +51,7 @@ private:
     u64 layers_;
 };
 
+/// How dense and tall the grass is, and the ground it is refused.
 struct GrassCoverRules {
     /// Four patches a cell.
     static constexpr u16 kMaxDensity = 1020;
@@ -77,6 +79,7 @@ struct GrassCoverRules {
     }
 };
 
+/// What `cover_ground` laid, and why it left the rest bare.
 struct GrassCoverReport {
     u32 cells = 0;
     /// Cells grass grows on, and the patches laid on them.

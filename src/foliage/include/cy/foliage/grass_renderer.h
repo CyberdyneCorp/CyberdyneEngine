@@ -36,12 +36,14 @@ namespace cy::foliage {
 
 // --- Tiers ---------------------------------------------------------------------------------------
 
+/// How much grass a frame can afford; the setting a game offers its player.
 enum class GrassTier : u8 { Off = 0, Low, Medium, High };
 
 [[nodiscard]] const char* grass_tier_name(GrassTier tier) noexcept;
 /// False, leaving `out` alone, for a name no tier has.
 [[nodiscard]] bool parse_grass_tier(const char* name, GrassTier& out) noexcept;
 
+/// What a tier stands for.
 struct GrassTierSettings {
     /// The renderer's budget: the foliage ladder scales its distance and density.
     GrassBudget budget;
@@ -51,6 +53,7 @@ struct GrassTierSettings {
     f32 min_pixels = 0.8F;
 };
 
+/// The budget and detail a tier is measured at; a start to adjust from.
 [[nodiscard]] GrassTierSettings grass_tier_settings(GrassTier tier) noexcept;
 
 /// The tier a device with these capabilities can draw, and why it is not the one asked for (null
@@ -59,11 +62,13 @@ struct GrassChoice {
     GrassTier tier = GrassTier::Off;
     const char* reason = nullptr;
 };
+/// The tier to run: `wanted`, or Off with the reason on a device that cannot draw grass.
 [[nodiscard]] GrassChoice choose_grass(GrassTier wanted,
                                        const rhi::DeviceCapabilities& capabilities) noexcept;
 
 // --- The renderer --------------------------------------------------------------------------------
 
+/// What the renderer reserves when it is created.
 struct GrassRendererDescription {
     /// The blade buffer's capacity. `prepare` clamps the budget's ceiling to it.
     u32 max_blades = 300'000;
@@ -84,6 +89,7 @@ struct GrassGroundTexture {
     f32 metres = 1.0F;
 };
 
+/// The blades' size and colour.
 struct GrassLook {
     f32 width_metres = 0.014F;
     /// Linear albedo of a tip, and how far a blade tends to it from the ground's colour.
@@ -93,6 +99,7 @@ struct GrassLook {
     f32 transmission = 0.7F;
 };
 
+/// What one frame's grass is made from.
 struct GrassFrameInput {
     const GrassField* field = nullptr;
     /// May be null.
@@ -131,6 +138,7 @@ struct GpuGrassBlade {
 };
 static_assert(sizeof(GpuGrassBlade) == 32);
 
+/// Expands a `GrassField` on the device and draws it in a forward frame. One a frame loop.
 class GrassRenderer {
 public:
     explicit GrassRenderer(Allocator& allocator) noexcept : plan_(allocator) {}
