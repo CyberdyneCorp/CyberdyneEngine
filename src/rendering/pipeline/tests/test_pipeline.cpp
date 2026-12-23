@@ -171,6 +171,18 @@ CY_TEST_CASE("compiled material vertex shaders can use every scene geometry pass
         frame.create_vertex_variant(FramePipelineKind::Depth, *vertex, frame.layout(), *fragment));
     CY_CHECK_FALSE(
         frame.create_vertex_variant(FramePipelineKind::Shadow, *vertex, frame.layout(), *fragment));
+    // A surface variant is the one that may: it says what the pass keeps, and which sides it has.
+    for (FramePipelineKind kind :
+         {FramePipelineKind::Depth, FramePipelineKind::Opaque, FramePipelineKind::Shadow}) {
+        auto variant = frame.create_surface_variant(kind, *vertex, frame.layout(), *fragment,
+                                                    rhi::CullMode::None);
+        CY_REQUIRE(variant.has_value());
+        fixture.device().destroy_graphics_pipeline(*variant);
+        CY_CHECK_FALSE(
+            frame.create_surface_variant(kind, *vertex, frame.layout(), {}, rhi::CullMode::None));
+    }
+    CY_CHECK_FALSE(frame.create_surface_variant(FramePipelineKind::Transparent, *vertex,
+                                                frame.layout(), *fragment, rhi::CullMode::None));
     fixture.device().destroy_shader_module(*fragment);
     fixture.device().destroy_shader_module(*vertex);
 }
