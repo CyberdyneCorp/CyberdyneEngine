@@ -818,7 +818,8 @@ mod tests {
         // `lighting.cancel-lightmap-bake` in `crate::lightmaps`.
         // The physics tools add seven physics debug layers and hide-all in `crate::viewports`, and
         // the three joint commands in `crate::joints`.
-        // Terrain tools add the agent's brush, `terrain.brush.apply`, and `terrain.status`.
+        // Terrain tools add the agent's brush, `terrain.brush.apply`, and `terrain.status`; then
+        // the resize, four generators and their one edit, and the heightmap import.
         // The audio tools add thirteen undoable mixer, cue and source commands and eight reads
         // and engine requests in `crate::audio_commands`.
         // The lighting tools add the GI probe debug view (thirty-nine viewport controls), the
@@ -829,7 +830,7 @@ mod tests {
         let mut registry = Registry::new();
         register(&mut registry).unwrap();
         let earlier =
-            8 + 38 + 3 + 7 + 2 + 1 + 3 + 6 + 7 + 2 + 6 + 5 + 2 + 5 + 7 + 2 + 8 + 3 + 2 + 2;
+            8 + 38 + 3 + 7 + 2 + 1 + 3 + 6 + 7 + 2 + 6 + 5 + 2 + 5 + 7 + 2 + 8 + 3 + 2 + 2 + 7;
         let audio = 13 + 8;
         let navigation = 18;
         let lighting = 1 + 4 + 1;

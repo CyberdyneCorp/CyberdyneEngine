@@ -568,6 +568,25 @@ std::vector<cy::u8> content_of(const std::vector<cy::u8>& asset) {
     return {std::begin(hash.bytes), std::end(hash.bytes)};
 }
 
+std::vector<cy::u8> read_fixture(const std::string& path) {
+    std::ifstream input(path, std::ios::binary);
+    CY_REQUIRE(input.good());
+    return {std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>()};
+}
+
+/// Hold a committed reply to `reply`, or rewrite it with `CY_TERRAIN_FIXTURE=write`.
+void hold_fixture(const std::string& path, const std::vector<cy::u8>& reply) {
+    const char* mode = std::getenv("CY_TERRAIN_FIXTURE");
+    if (mode == nullptr || std::string_view(mode) != "write") {
+        CY_CHECK(read_fixture(path) == reply);
+        return;
+    }
+    std::ofstream output(path, std::ios::binary);
+    output.write(reinterpret_cast<const char*>(reply.data()),
+                 static_cast<std::streamsize>(reply.size()));
+    CY_REQUIRE(output.good());
+}
+
 Record heightmap(cy::u64 id, const std::vector<cy::u8>& asset) {
     return Record{id, 5, content_of(asset)};
 }
@@ -780,6 +799,10 @@ CY_TEST_CASE("terrain.heightmap.put: what the heightfield importer cooks is what
                                               result.assets()[0].payload.span(), cooked)
                    .has_value());
     const std::vector<cy::u8> asset(cooked.begin(), cooked.end());
+    // The editor reads this file's headers too; its test reads the committed copy.
+    hold_fixture(std::string(CY_SOURCE_DIR) +
+                     "/editor/crates/cy-editor-services/tests/fixtures/terrain-heightmap.cyasset",
+                 asset);
 
     Session session;
     CY_REQUIRE(session.refusal(put_request(asset), "terrain.heightmap.put").empty());
@@ -788,16 +811,6 @@ CY_TEST_CASE("terrain.heightmap.put: what the heightfield importer cooks is what
     CY_CHECK_NEAR(metres(reply, 1, 0), 80.0F, 0.04F);
 }
 #endif
-
-namespace {
-
-std::vector<cy::u8> read_fixture(const std::string& path) {
-    std::ifstream input(path, std::ios::binary);
-    CY_REQUIRE(input.good());
-    return {std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>()};
-}
-
-}  // namespace
 
 // The editor's panel snapshots draw this reply: the engine's answer to the requests the editor
 // sends for its scripted strokes (`cy-editor-shell/tests/panel_snapshots.rs`, which checks the
@@ -816,13 +829,22 @@ CY_TEST_CASE("terrain.evaluate: the committed panel fixture is what the engine a
     const Reply decoded = decode(after);
     CY_CHECK_EQ(decoded.stale.size(), 4U);  // the last stroke, a hole, made its reach stale
     CY_CHECK_GT(decoded.hole_quads, 0U);
-    const char* mode = std::getenv("CY_TERRAIN_FIXTURE");
-    if (mode != nullptr && std::string_view(mode) == "write") {
-        std::ofstream output(directory + "terrain-tools.reply", std::ios::binary);
-        output.write(reinterpret_cast<const char*>(reply.data()),
-                     static_cast<std::streamsize>(reply.size()));
-        CY_REQUIRE(output.good());
-        return;
-    }
-    CY_CHECK(read_fixture(directory + "terrain-tools.reply") == reply);
+    hold_fixture(directory + "terrain-tools.reply", reply);
+}
+
+// The same for a terrain made by the generator modifiers, which also holds the editor's encoding of
+// each record to what the engine reads.
+CY_TEST_CASE("terrain.evaluate: the committed generator fixture is what the engine answers") {
+    const std::string directory =
+        std::string(CY_SOURCE_DIR) + "/editor/crates/cy-editor-shell/tests/fixtures/";
+    Session session;
+    const CyServiceEvent event =
+        session.submit(read_fixture(directory + "terrain-generators.request"));
+    CY_REQUIRE_EQ(event.kind, static_cast<cy::u32>(CY_SERVICE_EVENT_COMPLETED));
+    const Reply decoded = decode(event);
+    CY_CHECK_EQ(decoded.edge, 129U);
+    CY_CHECK_GT(metres(decoded, 96, 92) - metres(decoded, 36, 38), 15.0F);  // mound above crater
+    CY_CHECK_NEAR(metres(decoded, 22, 78), 2.0F, 0.1F);                     // on the road
+    hold_fixture(directory + "terrain-generators.reply",
+                 std::vector<cy::u8>(event.payload, event.payload + event.payload_size));
 }

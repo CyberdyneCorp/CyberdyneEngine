@@ -3488,7 +3488,7 @@ fn terrain_brushes_are_evaluated_by_the_engine_and_undo_over_mcp() {
         .expect("terrain.create selects its root");
     let (request, before_stroke) = next_terrain_request(&frames);
     let mut header = Reader::new(&before_stroke);
-    assert_eq!(header.u32().unwrap(), 1, "format");
+    assert_eq!(header.u32().unwrap(), 2, "format");
     assert_eq!(header.u128().unwrap(), terrain.as_u128());
     answer_terrain(
         &mut editor,
@@ -3507,9 +3507,10 @@ fn terrain_brushes_are_evaluated_by_the_engine_and_undo_over_mcp() {
     let mut body = Reader::new(&stroked[4 + 16 + 12..]);
     assert_eq!(body.u32().unwrap(), 1, "one modifier");
     let _identity = body.u128().unwrap();
-    assert_eq!(body.u8().unwrap(), 0, "raise");
+    assert_eq!(body.u8().unwrap(), 0, "a brush stroke");
     assert_eq!(body.u8().unwrap(), 1, "enabled");
     assert_eq!(body.u8().unwrap(), 0, "a sculpt names no layer");
+    assert_eq!(body.u8().unwrap(), 0, "raise");
     assert!((body.f32().unwrap() - 8.0).abs() < f32::EPSILON);
     answer_terrain(
         &mut editor,
@@ -3612,6 +3613,78 @@ fn terrain_brushes_are_evaluated_by_the_engine_and_undo_over_mcp() {
 }
 
 /// Paint names its layer by order, and a sculpt or hole stroke naming one is refused.
+/// The terrain panel's size, generator and heightmap forms over the wire: the same commands, one
+/// undo each, and refusals an agent can read.
+#[test]
+fn terrain_size_and_generators_are_undoable_mcp_peers_of_the_panels_forms() {
+    use cy_editor_services::terrain::TerrainStack;
+
+    let mut editor = Editor::new(Actor::human("designer"));
+    editor.open_document("worlds/terrain.cyworld").unwrap();
+    let (failed, text) = call_tool(&mut editor, 2, "terrain.create", &[]);
+    assert!(!failed, "{text}");
+    let root = editor.edited_terrain().unwrap();
+    let id = root.to_string();
+    let terrain = ("terrain", id.as_str());
+    let stack = |editor: &Editor| {
+        let document = editor.workspace.active().unwrap();
+        TerrainStack::read(editor.documents.get(document).unwrap(), root).unwrap()
+    };
+    let calls: [(&str, &[(&str, &str)]); 5] = [
+        (
+            "terrain.resize",
+            &[terrain, ("extent", "512"), ("tiles", "8")],
+        ),
+        ("terrain.noise.add", &[terrain, ("amplitude", "9.5")]),
+        ("terrain.erosion.add", &[terrain, ("passes", "4")]),
+        ("terrain.crater.add", &[terrain, ("at", "0.4 0.6")]),
+        ("terrain.road.add", &[terrain, ("points", "0 0.5; 1 0.5")]),
+    ];
+    for (id, (name, arguments)) in (3..).zip(calls) {
+        let before = stack(&editor);
+        let (failed, text) = call_tool(&mut editor, id, name, arguments);
+        assert!(!failed, "{name}: {text}");
+        let after = stack(&editor);
+        assert_ne!(after, before, "{name}");
+        assert!(!call_tool(&mut editor, id + 20, "edit.undo", &[]).0);
+        assert_eq!(stack(&editor), before, "undo of {name}");
+        assert!(!call_tool(&mut editor, id + 40, "edit.redo", &[]).0);
+        assert_eq!(stack(&editor), after, "redo of {name}");
+    }
+    let authored = stack(&editor);
+    assert_eq!((authored.size.extent, authored.size.tiles), (512.0, 8));
+    let kinds: Vec<&str> = authored.modifiers.iter().map(|m| m.kind.as_str()).collect();
+    assert_eq!(kinds, ["noise", "erosion", "crater", "road"]);
+
+    let noise = authored.modifiers[0].id.to_string();
+    let edit = |value| {
+        [
+            ("modifier", noise.as_str()),
+            ("parameter", "octaves"),
+            ("value", value),
+        ]
+    };
+    let (failed, text) = call_tool(&mut editor, 60, "terrain.modifier.set", &edit("7"));
+    assert!(!failed, "{text}");
+    assert_eq!(stack(&editor).modifiers[0].numbers.iterations, 7);
+    let (failed, text) = call_tool(&mut editor, 61, "terrain.modifier.set", &edit("40"));
+    assert!(failed && text.contains("from 1 to 12"), "{text}");
+    let grid = [
+        terrain,
+        ("source", "terrain/island.r16"),
+        ("resolution", "500"),
+        ("sample-format", "u16-le"),
+        ("sample-metres", "1"),
+        ("height-min", "0"),
+        ("height-max", "100"),
+    ];
+    let (failed, text) = call_tool(&mut editor, 62, "terrain.heightmap.import", &grid);
+    assert!(
+        failed && text.contains("whole number of terrain tiles"),
+        "{text}"
+    );
+}
+
 #[test]
 fn terrain_paint_over_mcp_requires_a_layer_and_a_hole_refuses_one() {
     let mut editor = Editor::new(Actor::human("designer"));
@@ -3661,13 +3734,14 @@ fn terrain_paint_over_mcp_requires_a_layer_and_a_hole_refuses_one() {
     let mut body = cy_editor_core::codec::Reader::new(&request[4 + 16 + 12..]);
     assert_eq!(body.u32().unwrap(), 1);
     let _identity = body.u128().unwrap();
-    assert_eq!(body.u8().unwrap(), 4, "paint");
+    assert_eq!(body.u8().unwrap(), 0, "a brush stroke");
     assert_eq!(body.u8().unwrap(), 1, "enabled");
     assert_eq!(
         body.u8().unwrap(),
         1,
         "the first layer is layer 1; 0 is the base"
     );
+    assert_eq!(body.u8().unwrap(), 4, "paint");
 }
 
 // --- Navigation authoring (issue #28) -------------------------------------------------------------

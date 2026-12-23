@@ -2269,3 +2269,172 @@ fn a_zero_duration_transition_is_refused_on_that_transition() {
         )
     );
 }
+
+/// The terrain panel tall enough for every form, its forms opened by clicking their headers.
+const FORMS: egui::Vec2 = egui::vec2(900.0, 1400.0);
+
+fn open_form(harness: &mut Harness, header: &str) -> FrameEvidence {
+    let closed = harness.frame("editor-terrain", FORMS, Vec::new());
+    harness.frame("editor-terrain", FORMS, vec![click_named(&closed, header)]);
+    // The header animates open; the click test needs where its contents settle.
+    for _ in 0..30 {
+        harness.frame("editor-terrain", FORMS, Vec::new());
+    }
+    harness.frame("editor-terrain", FORMS, Vec::new())
+}
+
+/// Send the frame's one command through the registry, as the shell does.
+fn invoke_one(
+    harness: &mut Harness,
+    evidence: &FrameEvidence,
+) -> (String, cy_editor_commands::Arguments) {
+    let [Intent::Invoke(command, arguments)] = evidence.intents.as_slice() else {
+        panic!("one command: {:?}", evidence.intents);
+    };
+    harness
+        .registry
+        .invoke(command, &harness.scope, &mut harness.editor, arguments)
+        .unwrap_or_else(|problem| panic!("{command}: {problem}"));
+    (command.clone(), arguments.clone())
+}
+
+fn terrain_stack(harness: &Harness) -> cy_editor_services::terrain::TerrainStack {
+    let document = harness.editor.workspace.active().unwrap();
+    cy_editor_services::terrain::TerrainStack::read(
+        harness.editor.documents.get(document).unwrap(),
+        harness.editor.edited_terrain().unwrap(),
+    )
+    .unwrap()
+}
+
+#[test]
+fn every_generator_is_added_from_the_panels_form() {
+    let mut harness = terrain_harness();
+    open_form(&mut harness, "Add generator");
+    for (label, command, position) in [
+        ("Noise", "terrain.noise.add", None),
+        ("Erosion", "terrain.erosion.add", None),
+        ("Crater", "terrain.crater.add", Some("at")),
+        ("Road", "terrain.road.add", Some("points")),
+    ] {
+        let form = harness.frame("editor-terrain", FORMS, Vec::new());
+        harness.frame("editor-terrain", FORMS, vec![click_named(&form, label)]);
+        if position.is_some() {
+            // The position comes from a gesture on the surface, which is then not a stroke.
+            let form = harness.frame("editor-terrain", FORMS, Vec::new());
+            let place = vec![click_named(&form, "Place on the surface")];
+            harness.frame("editor-terrain", FORMS, place);
+            assert!(harness.inputs.terrain_author.placing);
+            assert!(drag_across_the_brush_field(&mut harness, FORMS).is_empty());
+            assert!(!harness.inputs.terrain_author.placing);
+        }
+        let form = harness.frame("editor-terrain", FORMS, Vec::new());
+        let add = vec![click_named(&form, &format!("Add {label}"))];
+        let added = harness.frame("editor-terrain", FORMS, add);
+        let (invoked, arguments) = invoke_one(&mut harness, &added);
+        assert_eq!(invoked, command);
+        if let Some(position) = position {
+            assert!(arguments.text(position).unwrap().contains("0.5"));
+        }
+    }
+    let kinds: Vec<String> = terrain_stack(&harness)
+        .modifiers
+        .into_iter()
+        .map(|modifier| modifier.kind)
+        .collect();
+    assert_eq!(kinds, ["noise", "erosion", "crater", "road"]);
+}
+
+/// Drag a named value sideways, one frame per step, and return each frame's intents.
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "AccessKit reports bounds in f64 points; egui takes f32"
+)]
+fn drag_the_value_beside(harness: &mut Harness, label: &str) -> Vec<Vec<Intent>> {
+    let form = harness.frame("editor-terrain", FORMS, Vec::new());
+    let (_, bounds) = form
+        .bounds
+        .iter()
+        .find(|(drawn, _)| drawn == label)
+        .unwrap_or_else(|| panic!("no {label:?} in {:?}", form.labels));
+    let at = |step: f32| {
+        egui::pos2(
+            bounds.x1 as f32 + 16.0 + step,
+            f64::midpoint(bounds.y0, bounds.y1) as f32,
+        )
+    };
+    [
+        pointer(at(0.0), Some(true)),
+        pointer(at(20.0), None),
+        pointer(at(40.0), None),
+        pointer(at(40.0), Some(false)),
+        Vec::new(),
+    ]
+    .into_iter()
+    .map(|events| harness.frame("editor-terrain", FORMS, events).intents)
+    .collect()
+}
+
+#[test]
+fn dragging_a_modifiers_parameter_is_one_command_when_the_drag_ends() {
+    let mut harness = terrain_harness();
+    let terrain = harness.editor.edited_terrain().unwrap().to_string();
+    let arguments = cy_editor_commands::Arguments::new()
+        .with("terrain", cy_editor_core::value::Value::Text(terrain))
+        .with("at", cy_editor_core::value::Value::Text("0.5 0.5".into()));
+    harness
+        .registry
+        .invoke(
+            "terrain.crater.add",
+            &harness.scope,
+            &mut harness.editor,
+            &arguments,
+        )
+        .expect("a crater");
+    let before = terrain_stack(&harness).modifiers[0].numbers.size;
+    let closed = harness.frame("editor-terrain", FORMS, Vec::new());
+    assert!(!closed.labels.iter().any(|label| label == "Amplitude"));
+    let open = vec![click_named(&closed, "Crater")];
+    harness.frame("editor-terrain", FORMS, open);
+
+    // The brush's own "Radius" is above the crater's, so drag the amplitude.
+    let frames = drag_the_value_beside(&mut harness, "Amplitude");
+    let sent: Vec<&Intent> = frames.iter().flatten().collect();
+    let [Intent::Invoke(command, arguments)] = sent.as_slice() else {
+        panic!("one drag is one command: {sent:?}");
+    };
+    assert!(frames[..3].iter().all(Vec::is_empty), "not before it ends");
+    assert_eq!(command, "terrain.modifier.set");
+    assert_eq!(arguments.text("parameter"), Some("amplitude"));
+    harness
+        .registry
+        .invoke(command, &harness.scope, &mut harness.editor, arguments)
+        .expect("the dragged value is accepted");
+    let numbers = &terrain_stack(&harness).modifiers[0].numbers;
+    assert!(numbers.amplitude > -4.0, "{numbers:?}");
+    assert!((numbers.size - before).abs() < f32::EPSILON);
+}
+
+#[test]
+fn the_terrain_is_resized_from_the_panel_and_a_heightmap_needs_a_source() {
+    let mut harness = terrain_harness();
+    let form = open_form(&mut harness, "Terrain size");
+    let unchanged = vec![click_named(&form, "Resize terrain")];
+    let unchanged = harness.frame("editor-terrain", FORMS, unchanged);
+    assert!(unchanged.intents.is_empty(), "nothing to resize to");
+    let dragged = drag_the_value_beside(&mut harness, "Extent");
+    assert!(
+        dragged.iter().all(Vec::is_empty),
+        "a size is applied, not dragged"
+    );
+    let form = harness.frame("editor-terrain", FORMS, Vec::new());
+    let resize = vec![click_named(&form, "Resize terrain")];
+    let resized = harness.frame("editor-terrain", FORMS, resize);
+    assert_eq!(invoke_one(&mut harness, &resized).0, "terrain.resize");
+    assert!(terrain_stack(&harness).size.extent > 128.0);
+
+    let form = open_form(&mut harness, "Import heightmap");
+    let import = vec![click_named(&form, "Import and size terrain")];
+    let nothing = harness.frame("editor-terrain", FORMS, import);
+    assert!(nothing.intents.is_empty(), "no source was named");
+}

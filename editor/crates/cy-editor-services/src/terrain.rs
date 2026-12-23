@@ -22,56 +22,61 @@ use cy_editor_documents::operation::Operation;
 use cy_editor_documents::schema::DocumentSchema;
 use cy_editor_documents::selection::Selection;
 
+use crate::terrain_generators::{Numbers, read_numbers};
+use crate::terrain_heightmap::{HEIGHTMAP, HeightmapReference, reference};
+
 /// Component names are persisted and form the editor/compiler join keys.
-const TERRAIN: &str = "TerrainAuthoring";
+pub(crate) const TERRAIN: &str = "TerrainAuthoring";
 const LAYER: &str = "TerrainMaterialLayer";
-const MODIFIER: &str = "TerrainModifier";
+pub(crate) const MODIFIER: &str = "TerrainModifier";
 
 /// Register the terrain authoring commands used by UI, scripts, tests, and agents alike.
 pub fn register(registry: &mut Registry) -> Result<()> {
     registry.register(create())?;
+    registry.register(resize())?;
     registry.register(add_layer())?;
     registry.register(commit_stroke())?;
     registry.register(apply_brush())?;
     registry.register(set_modifier_enabled())?;
     registry.register(move_modifier())?;
     registry.register(status())?;
-    Ok(())
+    crate::terrain_generators::register(registry)?;
+    crate::terrain_heightmap::register(registry)
 }
 
 #[derive(Clone, Copy)]
-struct TerrainBinding {
-    component: TypeId,
-    source: FieldId,
+pub(crate) struct TerrainBinding {
+    pub(crate) component: TypeId,
+    pub(crate) source: FieldId,
 }
 
 #[derive(Clone, Copy)]
-struct LayerBinding {
-    component: TypeId,
-    material: FieldId,
-    order: FieldId,
+pub(crate) struct LayerBinding {
+    pub(crate) component: TypeId,
+    pub(crate) material: FieldId,
+    pub(crate) order: FieldId,
 }
 
 #[derive(Clone, Copy)]
-struct ModifierBinding {
-    component: TypeId,
-    kind: FieldId,
-    order: FieldId,
-    enabled: FieldId,
-    layer: FieldId,
-    brush: FieldId,
-    stroke: FieldId,
+pub(crate) struct ModifierBinding {
+    pub(crate) component: TypeId,
+    pub(crate) kind: FieldId,
+    pub(crate) order: FieldId,
+    pub(crate) enabled: FieldId,
+    pub(crate) layer: FieldId,
+    pub(crate) brush: FieldId,
+    pub(crate) stroke: FieldId,
 }
 
 #[derive(Clone, Copy)]
-struct Bindings {
-    terrain: TerrainBinding,
-    layer: LayerBinding,
-    modifier: ModifierBinding,
+pub(crate) struct Bindings {
+    pub(crate) terrain: TerrainBinding,
+    pub(crate) layer: LayerBinding,
+    pub(crate) modifier: ModifierBinding,
 }
 
 impl Bindings {
-    fn declare(schema: &mut DocumentSchema) -> Self {
+    pub(crate) fn declare(schema: &mut DocumentSchema) -> Self {
         let terrain = component(schema, TERRAIN, false);
         let source = field(
             schema,
@@ -154,7 +159,7 @@ impl Bindings {
         }
     }
 
-    fn find(schema: &DocumentSchema) -> Option<Self> {
+    pub(crate) fn find(schema: &DocumentSchema) -> Option<Self> {
         let terrain = schema.type_named(TERRAIN)?;
         let layer = schema.type_named(LAYER)?;
         let modifier = schema.type_named(MODIFIER)?;
@@ -188,7 +193,7 @@ fn component(schema: &mut DocumentSchema, name: &str, authoring_only: bool) -> T
     schema.declare_type(name, authoring_only)
 }
 
-fn field(
+pub(crate) fn field(
     schema: &mut DocumentSchema,
     component: TypeId,
     name: &str,
@@ -215,11 +220,14 @@ fn create() -> Command {
             "Creates a terrain authoring root for an optional heightmap source as one undoable transaction.",
             EffectClass::ReversibleMutation,
         )
-        .with(ParameterSpec::optional("source", ValueKind::Text, "Project-relative heightmap source asset.", Value::Text(String::new()))),
+        .with(ParameterSpec::optional("source", ValueKind::Text, "Project-relative heightmap source asset. terrain.heightmap.import cooks one and sets this.", Value::Text(String::new())))
+        .with(ParameterSpec::optional("extent", ValueKind::Float, EXTENT_DESCRIPTION, Value::Float(TerrainSize::default().extent)))
+        .with(ParameterSpec::optional("tiles", ValueKind::Int, TILES_DESCRIPTION, Value::Int(TerrainSize::default().tiles))),
         |context, arguments| {
             let document_id = active(context)?;
             let actor = context.actor();
             let source = arguments.text("source").unwrap_or_default().trim().to_string();
+            let size = TerrainSize::argued(arguments)?;
             let document = context.document_mut(document_id).ok_or_else(|| Problem::not_found("the active document"))?;
             let bindings = Bindings::declare(document.schema_mut());
             let node = document.with_transaction("Create terrain", actor, |document| {
@@ -230,6 +238,7 @@ fn create() -> Command {
                     bindings.terrain.component,
                     vec![(bindings.terrain.source, Value::Text(String::new()))],
                 )?;
+                size.record(document, node)?;
                 if !source.is_empty() {
                     document.record(Operation::SetAssetReference {
                         node,
@@ -245,6 +254,189 @@ fn create() -> Command {
             selection.add_node(node);
             context.set_selection(selection);
             Ok(Outcome::new("Created terrain").with("terrain", Value::Text(node.to_string())))
+        },
+    )
+}
+
+const EXTENT_DESCRIPTION: &str =
+    "Metres along each edge of the square terrain, more than 0 and at most 65536.";
+const TILES_DESCRIPTION: &str = "Engine tiles along each edge, from 1 to 16. A tile is 64 quads, so 2 tiles over 128 metres is one metre between samples.";
+
+/// The most tiles along an edge the engine evaluates in one request.
+pub const MAX_TILES: i64 = 16;
+/// The most metres along an edge the engine evaluates.
+pub const MAX_EXTENT: f32 = 65536.0;
+
+/// How large a terrain is and how finely the engine samples it.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct TerrainSize {
+    /// Metres along each edge. The painting surface's zero-to-one coordinates span this.
+    pub extent: f32,
+    /// Engine tiles along each edge, 64 quads each.
+    pub tiles: i64,
+}
+
+impl Default for TerrainSize {
+    /// What a terrain that records no size has: every terrain made before the size was authored.
+    fn default() -> Self {
+        Self {
+            extent: 128.0,
+            tiles: 2,
+        }
+    }
+}
+
+impl TerrainSize {
+    /// A size the engine evaluates, or a refusal naming the limit.
+    pub fn checked(extent: f32, tiles: i64) -> Result<Self> {
+        if !(extent > 0.0 && extent <= MAX_EXTENT) {
+            return Err(Problem::new(
+                "size a terrain",
+                format!("an extent of {extent} metres is out of range"),
+            )
+            .with_remedy("give more than 0 and at most 65536 metres"));
+        }
+        if !(1..=MAX_TILES).contains(&tiles) {
+            return Err(Problem::new(
+                "size a terrain",
+                format!("{tiles} tiles along an edge is out of range"),
+            )
+            .with_remedy("give 1 to 16 tiles; a larger terrain needs a larger extent"));
+        }
+        Ok(Self { extent, tiles })
+    }
+
+    fn argued(arguments: &cy_editor_commands::Arguments) -> Result<Self> {
+        let defaults = Self::default();
+        Self::checked(
+            match arguments.get("extent") {
+                Some(Value::Float(extent)) => *extent,
+                _ => defaults.extent,
+            },
+            match arguments.get("tiles") {
+                Some(Value::Int(tiles)) => *tiles,
+                _ => defaults.tiles,
+            },
+        )
+    }
+
+    fn read(document: &Document, terrain: NodeId) -> Self {
+        let defaults = Self::default();
+        Self {
+            extent: match named_field(document, terrain, TERRAIN, "extent") {
+                Some(Value::Float(extent)) => *extent,
+                _ => defaults.extent,
+            },
+            tiles: match named_field(document, terrain, TERRAIN, "tiles") {
+                Some(Value::Int(tiles)) => *tiles,
+                _ => defaults.tiles,
+            },
+        }
+    }
+
+    /// Record the size on the terrain root, inside the caller's transaction.
+    pub(crate) fn record(self, document: &mut Document, terrain: NodeId) -> Result<()> {
+        let component = component(document.schema_mut(), TERRAIN, false);
+        let schema = document.schema_mut();
+        let extent = field(
+            schema,
+            component,
+            "extent",
+            ValueKind::Float,
+            EXTENT_DESCRIPTION,
+        );
+        let tiles = field(
+            schema,
+            component,
+            "tiles",
+            ValueKind::Int,
+            TILES_DESCRIPTION,
+        );
+        let wanted = [
+            (extent, Value::Float(self.extent)),
+            (tiles, Value::Int(self.tiles)),
+        ];
+        let recorded = |(field, _): &(FieldId, Value)| {
+            document
+                .content()
+                .field(terrain, component, *field)
+                .is_some()
+        };
+        if wanted.iter().all(recorded) {
+            for (field, value) in wanted {
+                document.set_field(terrain, component, field, value)?;
+            }
+            return Ok(());
+        }
+        // A terrain made before its size was authored has neither field, and a field is set only
+        // where one is, so the component is written again with them.
+        let mut values: Vec<(FieldId, Value)> = document
+            .content()
+            .node(terrain)
+            .and_then(|node| node.components.get(&component))
+            .ok_or_else(|| Problem::not_found("that terrain"))?
+            .iter()
+            .filter(|(field, _)| wanted.iter().all(|(known, _)| known != *field))
+            .map(|(field, value)| (*field, value.clone()))
+            .collect();
+        values.extend(wanted);
+        document.remove_component(terrain, component)?;
+        document.add_component(terrain, component, values)
+    }
+}
+
+/// A persisted field looked up by name, for the fields a document may predate.
+pub(crate) fn named_field<'a>(
+    document: &'a Document,
+    node: NodeId,
+    component: &str,
+    name: &str,
+) -> Option<&'a Value> {
+    let definition = document.schema().type_named(component)?;
+    let field = definition.field_named(name)?.id;
+    document.content().field(node, definition.id, field)
+}
+
+fn resize() -> Command {
+    Command::new(
+        Metadata::new(
+            "terrain.resize",
+            "Resize Terrain",
+            "Terrain",
+            "Sets a terrain's extent in metres and its tile count as one undoable transaction. Strokes, roads and craters keep their place as a fraction of the terrain, so they spread with it; radii, widths and heights stay in metres. An imported heightmap stretches to the new extent.",
+            EffectClass::ReversibleMutation,
+        )
+        .with(required_text(
+            "terrain",
+            "Stable identity of the terrain root.",
+        ))
+        .with(ParameterSpec::required(
+            "extent",
+            ValueKind::Float,
+            EXTENT_DESCRIPTION,
+        ))
+        .with(ParameterSpec::required(
+            "tiles",
+            ValueKind::Int,
+            TILES_DESCRIPTION,
+        )),
+        |context, arguments| {
+            let document_id = active(context)?;
+            let terrain = node_argument(arguments, "terrain")?;
+            let size = TerrainSize::argued(arguments)?;
+            let actor = context.actor();
+            let document = context
+                .document_mut(document_id)
+                .ok_or_else(|| Problem::not_found("the active document"))?;
+            let bindings = Bindings::declare(document.schema_mut());
+            require_terrain(document, terrain, bindings)?;
+            document.with_transaction("Resize terrain", actor, |document| {
+                size.record(document, terrain)
+            })?;
+            Ok(Outcome::new(format!(
+                "Resized terrain to {} metres and {} tiles along each edge",
+                size.extent, size.tiles
+            )))
         },
     )
 }
@@ -370,7 +562,7 @@ fn apply_brush() -> Command {
 }
 
 /// Parse `"x y [pressure]; ..."` into validated samples.
-fn parse_points(text: &str) -> Result<Vec<Sample>> {
+pub(crate) fn parse_points(text: &str) -> Result<Vec<Sample>> {
     let refuse = |detail: &str| {
         Problem::new("read terrain brush points", detail.to_string()).with_remedy(
             "write points as \"x y\" or \"x y pressure\" separated by semicolons, each from 0 to 1",
@@ -422,32 +614,24 @@ fn commit(
     require_terrain(document, terrain, bindings)?;
     let layer = validate_layer(document, bindings, terrain, tool, layer_text)?;
     let order = count_children_with(document, terrain, bindings.modifier.component);
-    let brush = stroke.brush;
     let modifier = document.with_transaction(
         format!("Terrain {} stroke", tool_label(tool)),
         actor,
         |document| {
-            let modifier = document.create_node(Some(terrain))?;
-            document.set_name(modifier, format!("{} stroke", tool_label(tool)))?;
-            document.add_component(
-                modifier,
-                bindings.modifier.component,
-                vec![
-                    (bindings.modifier.kind, Value::Text(tool.to_string())),
-                    (bindings.modifier.order, Value::Int(index_value(order)?)),
-                    (bindings.modifier.enabled, Value::Bool(true)),
-                    (
-                        bindings.modifier.layer,
-                        Value::Text(layer.map_or_else(String::new, |id| id.to_string())),
-                    ),
-                    (
-                        bindings.modifier.brush,
-                        Value::Vec4([brush.radius, brush.strength, brush.falloff, brush.spacing]),
-                    ),
-                    (bindings.modifier.stroke, Value::Bytes(bytes)),
-                ],
-            )?;
-            Ok(modifier)
+            add_modifier(
+                document,
+                bindings,
+                terrain,
+                order,
+                NewModifier {
+                    kind: tool,
+                    name: format!("{} stroke", tool_label(tool)),
+                    layer,
+                    brush: stroke.brush,
+                    stroke: bytes,
+                    extra: Vec::new(),
+                },
+            )
         },
     )?;
     Ok(
@@ -455,6 +639,48 @@ fn commit(
             .with("modifier", Value::Text(modifier.to_string()))
             .with("samples", Value::Int(index_value(stroke.samples.len())?)),
     )
+}
+
+/// One modifier about to join a stack.
+pub(crate) struct NewModifier<'a> {
+    pub(crate) kind: &'a str,
+    pub(crate) name: String,
+    pub(crate) layer: Option<NodeId>,
+    pub(crate) brush: Brush,
+    pub(crate) stroke: Vec<u8>,
+    /// The fields only some kinds record.
+    pub(crate) extra: Vec<(FieldId, Value)>,
+}
+
+/// Record a modifier child, inside the caller's transaction.
+pub(crate) fn add_modifier(
+    document: &mut Document,
+    bindings: Bindings,
+    terrain: NodeId,
+    order: usize,
+    new: NewModifier<'_>,
+) -> Result<NodeId> {
+    let fields = bindings.modifier;
+    let brush = new.brush;
+    let node = document.create_node(Some(terrain))?;
+    document.set_name(node, new.name)?;
+    let mut values = vec![
+        (fields.kind, Value::Text(new.kind.to_string())),
+        (fields.order, Value::Int(index_value(order)?)),
+        (fields.enabled, Value::Bool(true)),
+        (
+            fields.layer,
+            Value::Text(new.layer.map_or_else(String::new, |id| id.to_string())),
+        ),
+        (
+            fields.brush,
+            Value::Vec4([brush.radius, brush.strength, brush.falloff, brush.spacing]),
+        ),
+        (fields.stroke, Value::Bytes(new.stroke)),
+    ];
+    values.extend(new.extra);
+    document.add_component(node, fields.component, values)?;
+    Ok(node)
 }
 
 fn status() -> Command {
@@ -565,17 +791,29 @@ fn move_modifier() -> Command {
     )
 }
 
-fn required_text(name: &'static str, description: &'static str) -> ParameterSpec {
+pub(crate) fn required_text(name: &'static str, description: &'static str) -> ParameterSpec {
     ParameterSpec::required(name, ValueKind::Text, description)
 }
 
-fn active(context: &dyn CommandContext) -> Result<cy_editor_core::ids::DocumentId> {
+pub(crate) fn optional_text(name: &'static str, description: &'static str) -> ParameterSpec {
+    ParameterSpec::optional(
+        name,
+        ValueKind::Text,
+        description,
+        Value::Text(String::new()),
+    )
+}
+
+pub(crate) fn active(context: &dyn CommandContext) -> Result<cy_editor_core::ids::DocumentId> {
     context
         .active_document()
         .ok_or_else(|| Problem::new("edit terrain", "no document is open"))
 }
 
-fn node_argument(arguments: &cy_editor_commands::Arguments, name: &str) -> Result<NodeId> {
+pub(crate) fn node_argument(
+    arguments: &cy_editor_commands::Arguments,
+    name: &str,
+) -> Result<NodeId> {
     parse_node(arguments.text(name).unwrap_or_default())?
         .ok_or_else(|| Problem::new("edit terrain", format!("no {name} identity was given")))
 }
@@ -625,11 +863,11 @@ fn tool_label(tool: &str) -> &str {
     }
 }
 
-fn require_terrain(document: &Document, node: NodeId, bindings: Bindings) -> Result<()> {
+pub(crate) fn require_terrain(document: &Document, node: NodeId, bindings: Bindings) -> Result<()> {
     require_component(document, node, bindings.terrain.component, "terrain root")
 }
 
-fn require_component(
+pub(crate) fn require_component(
     document: &Document,
     node: NodeId,
     component: TypeId,
@@ -661,22 +899,37 @@ fn validate_layer(
             "sculpt and hole tools do not take a material layer",
         ));
     }
-    let layer = parse_node(text)?
-        .ok_or_else(|| Problem::new("commit a paint stroke", "paint requires a material layer"))?;
+    require_layer(document, bindings, terrain, text)?.map_or_else(
+        || {
+            Err(Problem::new(
+                "commit a paint stroke",
+                "paint requires a material layer",
+            ))
+        },
+        |layer| Ok(Some(layer)),
+    )
+}
+
+/// The layer `text` names, checked to be this terrain's; `None` when it names none.
+pub(crate) fn require_layer(
+    document: &Document,
+    bindings: Bindings,
+    terrain: NodeId,
+    text: &str,
+) -> Result<Option<NodeId>> {
+    let Some(layer) = parse_node(text)? else {
+        return Ok(None);
+    };
     require_component(
         document,
         layer,
         bindings.layer.component,
         "terrain material layer",
     )?;
-    if document
-        .content()
-        .node(layer)
-        .and_then(|state| state.parent)
-        != Some(terrain)
-    {
+    let parent = document.content().node(layer).and_then(|node| node.parent);
+    if parent != Some(terrain) {
         return Err(Problem::new(
-            "commit a paint stroke",
+            "use a terrain material layer",
             "the material layer belongs to another terrain",
         )
         .with_remedy("use a layer whose stable identity is a child of this terrain"));
@@ -684,7 +937,7 @@ fn validate_layer(
     Ok(Some(layer))
 }
 
-fn count_children_with(document: &Document, parent: NodeId, component: TypeId) -> usize {
+pub(crate) fn count_children_with(document: &Document, parent: NodeId, component: TypeId) -> usize {
     document.content().node(parent).map_or(0, |node| {
         node.children
             .iter()
@@ -693,7 +946,7 @@ fn count_children_with(document: &Document, parent: NodeId, component: TypeId) -
     })
 }
 
-fn modifier_ids(document: &Document, parent: NodeId, bindings: Bindings) -> Vec<NodeId> {
+pub(crate) fn modifier_ids(document: &Document, parent: NodeId, bindings: Bindings) -> Vec<NodeId> {
     let mut modifiers: Vec<(i64, NodeId)> = document
         .content()
         .node(parent)
@@ -715,7 +968,7 @@ fn modifier_ids(document: &Document, parent: NodeId, bindings: Bindings) -> Vec<
     modifiers.into_iter().map(|(_, node)| node).collect()
 }
 
-fn index_value(value: usize) -> Result<i64> {
+pub(crate) fn index_value(value: usize) -> Result<i64> {
     i64::try_from(value).map_err(|_| {
         Problem::new(
             "record terrain authoring order",
@@ -727,6 +980,8 @@ fn index_value(value: usize) -> Result<i64> {
 /// Read-only terrain state used by the panel without becoming a second source of truth.
 #[derive(Clone, PartialEq, Debug, Default)]
 pub struct TerrainStack {
+    /// How large the terrain is.
+    pub size: TerrainSize,
     /// Stable ordered material layers.
     pub layers: Vec<TerrainLayer>,
     /// Stable ordered non-destructive modifiers.
@@ -744,8 +999,8 @@ pub struct TerrainLayer {
     pub material: String,
 }
 
-/// One persisted sculpt or paint modifier.
-#[derive(Clone, PartialEq, Eq, Debug)]
+/// One persisted modifier: a stroke, a generator or an imported heightmap.
+#[derive(Clone, PartialEq, Debug)]
 pub struct TerrainModifier {
     /// Stable node identity used by commands and history.
     pub id: NodeId,
@@ -759,8 +1014,13 @@ pub struct TerrainModifier {
     pub sample_count: usize,
     /// The painted material layer, for paint.
     pub layer: Option<NodeId>,
-    /// The versioned stroke payload, as the surface encoded it.
+    /// The versioned stroke payload, as the surface encoded it. A crater's centre and a road's
+    /// points are its samples; empty for a modifier that stands nowhere in particular.
     pub stroke: Vec<u8>,
+    /// The numbers a generator takes.
+    pub numbers: Numbers,
+    /// The grid a heightmap modifier names.
+    pub heightmap: Option<HeightmapReference>,
 }
 
 impl TerrainStack {
@@ -774,81 +1034,16 @@ impl TerrainStack {
         {
             return None;
         }
-        let children = &document.content().node(terrain)?.children;
         let mut layers = Vec::new();
         let mut modifiers = Vec::new();
-        for child in children {
-            let state = document.content().node(*child)?;
-            if let (Some(Value::Text(material)), Some(Value::Int(order))) = (
-                document
-                    .content()
-                    .field(*child, bindings.layer.component, bindings.layer.material),
-                document
-                    .content()
-                    .field(*child, bindings.layer.component, bindings.layer.order),
-            ) {
-                layers.push((
-                    *order,
-                    TerrainLayer {
-                        id: *child,
-                        name: state.name.clone(),
-                        material: material.clone(),
-                    },
-                ));
-            }
-            if let (
-                Some(Value::Text(kind)),
-                Some(Value::Int(order)),
-                Some(Value::Bool(enabled)),
-                Some(Value::Bytes(bytes)),
-            ) = (
-                document.content().field(
-                    *child,
-                    bindings.modifier.component,
-                    bindings.modifier.kind,
-                ),
-                document.content().field(
-                    *child,
-                    bindings.modifier.component,
-                    bindings.modifier.order,
-                ),
-                document.content().field(
-                    *child,
-                    bindings.modifier.component,
-                    bindings.modifier.enabled,
-                ),
-                document.content().field(
-                    *child,
-                    bindings.modifier.component,
-                    bindings.modifier.stroke,
-                ),
-            ) {
-                let sample_count = Stroke::decode(bytes).map_or(0, |stroke| stroke.samples.len());
-                let layer = match document.content().field(
-                    *child,
-                    bindings.modifier.component,
-                    bindings.modifier.layer,
-                ) {
-                    Some(Value::Text(text)) => parse_node(text).ok().flatten(),
-                    _ => None,
-                };
-                modifiers.push((
-                    *order,
-                    TerrainModifier {
-                        id: *child,
-                        name: state.name.clone(),
-                        kind: kind.clone(),
-                        enabled: *enabled,
-                        sample_count,
-                        layer,
-                        stroke: bytes.clone(),
-                    },
-                ));
-            }
+        for child in &document.content().node(terrain)?.children {
+            layers.extend(read_layer(document, bindings, *child));
+            modifiers.extend(read_modifier(document, bindings, *child));
         }
         layers.sort_by_key(|(order, layer)| (*order, layer.id));
         modifiers.sort_by_key(|(order, modifier)| (*order, modifier.id));
         Some(Self {
+            size: TerrainSize::read(document, terrain),
             layers: layers.into_iter().map(|(_, layer)| layer).collect(),
             modifiers: modifiers
                 .into_iter()
@@ -856,6 +1051,82 @@ impl TerrainStack {
                 .collect(),
         })
     }
+
+    /// The grid the engine needs before it can evaluate this stack.
+    #[must_use]
+    pub fn heightmap(&self) -> Option<&HeightmapReference> {
+        self.modifiers
+            .iter()
+            .find_map(|modifier| modifier.heightmap.as_ref())
+    }
+}
+
+fn read_layer(
+    document: &Document,
+    bindings: Bindings,
+    node: NodeId,
+) -> Option<(i64, TerrainLayer)> {
+    let value = |field| {
+        document
+            .content()
+            .field(node, bindings.layer.component, field)
+    };
+    let (Some(Value::Text(material)), Some(Value::Int(order))) =
+        (value(bindings.layer.material), value(bindings.layer.order))
+    else {
+        return None;
+    };
+    Some((
+        *order,
+        TerrainLayer {
+            id: node,
+            name: document.content().node(node)?.name.clone(),
+            material: material.clone(),
+        },
+    ))
+}
+
+fn read_modifier(
+    document: &Document,
+    bindings: Bindings,
+    node: NodeId,
+) -> Option<(i64, TerrainModifier)> {
+    let fields = bindings.modifier;
+    let value = |field| document.content().field(node, fields.component, field);
+    let (
+        Some(Value::Text(kind)),
+        Some(Value::Int(order)),
+        Some(Value::Bool(enabled)),
+        Some(Value::Bytes(stroke)),
+    ) = (
+        value(fields.kind),
+        value(fields.order),
+        value(fields.enabled),
+        value(fields.stroke),
+    )
+    else {
+        return None;
+    };
+    let layer = match value(fields.layer) {
+        Some(Value::Text(text)) => parse_node(text).ok().flatten(),
+        _ => None,
+    };
+    Some((
+        *order,
+        TerrainModifier {
+            id: node,
+            name: document.content().node(node)?.name.clone(),
+            kind: kind.clone(),
+            enabled: *enabled,
+            sample_count: Stroke::decode(stroke).map_or(0, |stroke| stroke.samples.len()),
+            layer,
+            stroke: stroke.clone(),
+            numbers: read_numbers(document, node),
+            heightmap: (kind == HEIGHTMAP)
+                .then(|| reference(document, node))
+                .flatten(),
+        },
+    ))
 }
 
 #[cfg(test)]
@@ -1274,9 +1545,10 @@ mod tests {
         let mut ops = Vec::new();
         for _ in 0..2 {
             let _id = reader.u128().unwrap();
-            let op = reader.u8().unwrap();
+            assert_eq!(reader.u8().unwrap(), 0, "a brush record");
             let enabled = reader.u8().unwrap();
             let _layer = reader.u8().unwrap();
+            let op = reader.u8().unwrap();
             for _ in 0..3 {
                 reader.f32().unwrap();
             }

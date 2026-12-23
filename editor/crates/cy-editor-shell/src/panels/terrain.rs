@@ -19,7 +19,7 @@ use cy_editor_services::terrain_engine::{StaleRegion, TerrainEvaluation};
 use cy_editor_visual::colour::{Semantic, Surface};
 
 use super::specialised::{SpecialisedTool, ToolDiagnostic, ToolFrame};
-use super::{Inputs, Intent, Panels, heading, nothing_here, secondary, status};
+use super::{Inputs, Intent, Panels, heading, nothing_here, secondary, status, terrain_author};
 use crate::theme;
 
 /// The terrain editor, drawn in the specialised-editor frame.
@@ -30,10 +30,17 @@ impl SpecialisedTool for TerrainTool {
     const TITLE: &'static str = "Terrain";
     const COMMANDS: &'static [&'static str] = &[
         "terrain.create",
+        "terrain.resize",
+        "terrain.heightmap.import",
         "terrain.layer.add",
         "terrain.stroke.commit",
         "terrain.modifier.set-enabled",
         "terrain.modifier.move",
+        "terrain.noise.add",
+        "terrain.erosion.add",
+        "terrain.crater.add",
+        "terrain.road.add",
+        "terrain.modifier.set",
         "terrain.status",
     ];
 
@@ -107,7 +114,11 @@ impl SpecialisedTool for TerrainTool {
                 egui::vec2(250.0_f32.min(available.x * 0.42), available.y),
                 egui::Layout::top_down(egui::Align::Min),
                 |ui| {
-                    controls(inputs, shell, ui, terrain, &stack, surface, intents);
+                    egui::ScrollArea::vertical()
+                        .id_salt("terrain-controls")
+                        .show(ui, |ui| {
+                            controls(inputs, shell, ui, terrain, &stack, surface, intents);
+                        });
                 },
             );
             ui.separator();
@@ -146,6 +157,7 @@ fn controls(
     surface: &mut PaintingSurface,
     intents: &mut Vec<Intent>,
 ) {
+    terrain_author::ground(ui, &mut inputs.terrain_author, terrain, stack, intents);
     ui.heading("Brush");
     ui.horizontal_wrapped(|ui| {
         for (tool, label) in TOOLS.into_iter().zip(TOOL_LABELS) {
@@ -191,35 +203,38 @@ fn controls(
         ));
     }
 
+    terrain_author::add_generator(
+        ui,
+        &mut inputs.terrain_author,
+        terrain,
+        inputs.terrain_layer,
+        intents,
+    );
     heading(ui, shell, "Modifier stack");
-    egui::ScrollArea::vertical().show(ui, |ui| {
-        for (index, modifier) in stack.modifiers.iter().enumerate() {
-            ui.horizontal(|ui| {
-                let mut enabled = modifier.enabled;
-                if ui.checkbox(&mut enabled, "").changed() {
-                    intents.push(Intent::Invoke(
-                        "terrain.modifier.set-enabled".into(),
-                        Arguments::new()
-                            .with("modifier", Value::Text(modifier.id.to_string()))
-                            .with("enabled", Value::Bool(enabled)),
-                    ));
-                }
-                ui.label(&modifier.name).on_hover_text(format!(
-                    "{} · {} samples · {}",
-                    modifier.kind, modifier.sample_count, modifier.id
+    for (index, modifier) in stack.modifiers.iter().enumerate() {
+        ui.horizontal(|ui| {
+            let mut enabled = modifier.enabled;
+            if ui.checkbox(&mut enabled, "").changed() {
+                intents.push(Intent::Invoke(
+                    "terrain.modifier.set-enabled".into(),
+                    Arguments::new()
+                        .with("modifier", Value::Text(modifier.id.to_string()))
+                        .with("enabled", Value::Bool(enabled)),
                 ));
-                if ui.add_enabled(index > 0, egui::Button::new("↑")).clicked() {
-                    intents.push(move_modifier(modifier.id, index - 1));
-                }
-                if ui
-                    .add_enabled(index + 1 < stack.modifiers.len(), egui::Button::new("↓"))
-                    .clicked()
-                {
-                    intents.push(move_modifier(modifier.id, index + 1));
-                }
-            });
-        }
-    });
+            }
+            terrain_author::modifier_name(ui, &mut inputs.terrain_author, modifier);
+            if ui.add_enabled(index > 0, egui::Button::new("↑")).clicked() {
+                intents.push(move_modifier(modifier.id, index - 1));
+            }
+            if ui
+                .add_enabled(index + 1 < stack.modifiers.len(), egui::Button::new("↓"))
+                .clicked()
+            {
+                intents.push(move_modifier(modifier.id, index + 1));
+            }
+        });
+        terrain_author::modifier_parameters(ui, &mut inputs.terrain_author, modifier, intents);
+    }
 }
 
 fn brush_row(
@@ -317,6 +332,10 @@ fn paint_field(
             let _ = surface.sample(sample(rect, position));
         }
         match surface.finish() {
+            Ok(stroke) if inputs.terrain_author.placing => {
+                inputs.terrain_author.place(&stroke.samples);
+                inputs.terrain_problem = None;
+            }
             Ok(_stroke) if inputs.terrain_tool == "paint" && inputs.terrain_layer.is_none() => {
                 inputs.terrain_problem = Some("Paint requires a material layer.".into());
             }
@@ -434,7 +453,7 @@ pub(crate) fn engine_summary(
             )
         } else {
             (
-                "No engine attached. Strokes are recorded; the engine evaluates them when it connects."
+                "No engine attached. Modifiers are recorded; the engine evaluates them when it connects."
                     .into(),
                 Semantic::SecondaryText,
             )
