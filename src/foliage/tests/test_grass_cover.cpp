@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Grass laid over the ground's painted layers, and the plan a view makes of it: `foliage`'s "Grass
 // is generated on the GPU" up to the point where a device takes over.
 

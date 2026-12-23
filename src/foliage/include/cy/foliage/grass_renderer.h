@@ -1,4 +1,5 @@
 #pragma once
+// SPDX-License-Identifier: MIT
 // Grass generated and drawn on the GPU, in the engine's forward frame.
 //
 // `foliage` — "Grass is generated on the GPU". The CPU holds patch descriptions and, each frame,

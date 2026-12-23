@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Grass on the device: the compute pass's blades against `GrassField::expand`'s, and the blades in
 // the engine's own forward frame, drawn over `pipeline_test::FrameScene`'s floor.
 

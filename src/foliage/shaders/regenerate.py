@@ -31,6 +31,7 @@ ENTRIES = (
     ("grass_blade.slang", "cyGrassForwardFragment", "fragment", "kGrassForwardFragmentSpirv"),
 )
 PREAMBLE = """#pragma once
+// SPDX-License-Identifier: MIT
 // Compiled SPIR-V for the grass renderer. GENERATED — do not edit by hand.
 //
 // Written by src/foliage/shaders/regenerate.py from the .slang files beside it.

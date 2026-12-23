@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // The grass expansion pass and the blade draws. See grass_renderer.h.
 
 #include <cy/foliage/grass_renderer.h>

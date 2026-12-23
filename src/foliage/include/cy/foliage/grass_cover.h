@@ -1,4 +1,5 @@
 #pragma once
+// SPDX-License-Identifier: MIT
 // Where ground cover grows: `GrassPatch` descriptions laid over a region from what the ground is.
 //
 // `foliage` stores ground cover as patches. This is what writes them from the ground's painted

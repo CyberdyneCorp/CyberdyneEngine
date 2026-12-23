@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Patches from the ground's painted layers. See grass_cover.h.
 
 #include <cy/foliage/grass_cover.h>
