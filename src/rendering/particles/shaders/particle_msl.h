@@ -157,7 +157,7 @@ struct KernelContext_0
 };
 
 
-#line 427
+#line 438
 float4 transformToClip_0(float3 relative_0, KernelContext_0 thread* kernelContext_0)
 {
     float4 _S1 = float4(relative_0, 1.0);
@@ -165,7 +165,7 @@ float4 transformToClip_0(float3 relative_0, KernelContext_0 thread* kernelContex
 }
 
 
-#line 430
+#line 441
 struct cyParticleVertex_Result_0
 {
     float4 position_0 [[position]];

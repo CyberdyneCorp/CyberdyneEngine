@@ -1,0 +1,287 @@
+# Mutations applied to the shipped sources one at a time, each rebuilt (the probe's SPIR-V regenerated
+# for a shader mutation, with the pinned Slang 2026.9.2), run and restored; the md5 of the source and
+# of the committed SPIR-V verified identical after each restore. Development, Vulkan on an RTX 5060.
+#
+#   shader-*     render.layered_surface: the mutated shader against the unmutated reference
+#   reference-*  unit.rendering_layered_surface
+#   cook-*, ground-*   integration.rts_map, against a package the mutated cook wrote
+#
+# At most six reports of each are kept.
+
+== shader-fifth-weight-kept: src/rendering/shaders/cy/layered_surface.slang: 'weights[index] = max(weights[index] - fifth, 0.0);' -> 'weights[index] = max(weights[index] - 0.0, 0.0);'
+exit 1 (RED)
+src/rendering/layered_surface/tests/test_layered_surface_device.cpp:333: MESSAGE: features 7: worst difference 0.12399, albedo range 0.861987
+src/rendering/layered_surface/tests/test_layered_surface_device.cpp:336: ERROR: CHECK_LE( agreement.worst, kTolerance ) is NOT correct!
+values: CHECK_LE( 0.12399, 0.0001 )
+src/rendering/layered_surface/tests/test_layered_surface_device.cpp:333: MESSAGE: features 5: worst difference 0.165608, albedo range 0.824395
+values: CHECK_LE( 0.165608, 0.0001 )
+src/rendering/layered_surface/tests/test_layered_surface_device.cpp:333: MESSAGE: features 0: worst difference 0.185873, albedo range 0.831893
+restored identical
+
+== shader-planes-swapped: src/rendering/shaders/cy/layered_surface.slang: 'axis == 0u ? value.zy :' -> 'axis == 0u ? value.yz :'
+exit 1 (RED)
+src/rendering/layered_surface/tests/test_layered_surface_device.cpp:333: MESSAGE: features 7: worst difference 0.677731, albedo range 0.870113
+src/rendering/layered_surface/tests/test_layered_surface_device.cpp:336: ERROR: CHECK_LE( agreement.worst, kTolerance ) is NOT correct!
+values: CHECK_LE( 0.677731, 0.0001 )
+src/rendering/layered_surface/tests/test_layered_surface_device.cpp:333: MESSAGE: features 5: worst difference 0.742952, albedo range 0.824729
+values: CHECK_LE( 0.742952, 0.0001 )
+src/rendering/layered_surface/tests/test_layered_surface_device.cpp:333: MESSAGE: features 0: worst difference 2.98023e-07, albedo range 0.836703
+restored identical
+
+== shader-height-ignored: src/rendering/shaders/cy/layered_surface.slang: 'exp2(sharpness * colourHeight.a)' -> 'exp2(sharpness * 0.0)'
+exit 1 (RED)
+src/rendering/layered_surface/tests/test_layered_surface_device.cpp:333: MESSAGE: features 7: worst difference 0.352445, albedo range 0.768757
+src/rendering/layered_surface/tests/test_layered_surface_device.cpp:336: ERROR: CHECK_LE( agreement.worst, kTolerance ) is NOT correct!
+values: CHECK_LE( 0.352445, 0.0001 )
+src/rendering/layered_surface/tests/test_layered_surface_device.cpp:333: MESSAGE: features 5: worst difference 0.305749, albedo range 0.797399
+values: CHECK_LE( 0.305749, 0.0001 )
+src/rendering/layered_surface/tests/test_layered_surface_device.cpp:333: MESSAGE: features 0: worst difference 0.322026, albedo range 0.802551
+restored identical
+
+== shader-gradients-unscaled: src/rendering/shaders/cy/layered_surface.slang: 'cyLayerPlane(receiver.positionDdx, axis) * repeats' -> 'cyLayerPlane(receiver.positionDdx, axis)'
+exit 1 (RED)
+src/rendering/layered_surface/tests/test_layered_surface_device.cpp:333: MESSAGE: features 7: worst difference 0.397549, albedo range 0.847864
+src/rendering/layered_surface/tests/test_layered_surface_device.cpp:336: ERROR: CHECK_LE( agreement.worst, kTolerance ) is NOT correct!
+values: CHECK_LE( 0.397549, 0.0001 )
+src/rendering/layered_surface/tests/test_layered_surface_device.cpp:333: MESSAGE: features 5: worst difference 0.360661, albedo range 0.798336
+values: CHECK_LE( 0.360661, 0.0001 )
+src/rendering/layered_surface/tests/test_layered_surface_device.cpp:333: MESSAGE: features 0: worst difference 0.392175, albedo range 0.823067
+restored identical
+
+== shader-normal-uphill: src/rendering/shaders/cy/layered_surface.slang: 'normalize(receiver.normal - along)' -> 'normalize(receiver.normal + along)'
+exit 1 (RED)
+src/rendering/layered_surface/tests/test_layered_surface_device.cpp:333: MESSAGE: features 7: worst difference 0.544911, albedo range 0.870113
+src/rendering/layered_surface/tests/test_layered_surface_device.cpp:336: ERROR: CHECK_LE( agreement.worst, kTolerance ) is NOT correct!
+values: CHECK_LE( 0.544911, 0.0001 )
+src/rendering/layered_surface/tests/test_layered_surface_device.cpp:333: MESSAGE: features 5: worst difference 0.517959, albedo range 0.824729
+values: CHECK_LE( 0.517959, 0.0001 )
+src/rendering/layered_surface/tests/test_layered_surface_device.cpp:333: MESSAGE: features 0: worst difference 2.98023e-07, albedo range 0.836703
+restored identical
+
+== shader-patch-hash-by-layer-dropped: src/rendering/shaders/cy/layered_surface.slang: 'uint3(patch, layer, 0x4C59u)' -> 'uint3(patch, 0u, 0x4C59u)'
+exit 1 (RED)
+src/rendering/layered_surface/tests/test_layered_surface_device.cpp:333: MESSAGE: features 7: worst difference 0.741462, albedo range 0.842784
+src/rendering/layered_surface/tests/test_layered_surface_device.cpp:336: ERROR: CHECK_LE( agreement.worst, kTolerance ) is NOT correct!
+values: CHECK_LE( 0.741462, 0.0001 )
+src/rendering/layered_surface/tests/test_layered_surface_device.cpp:333: MESSAGE: features 5: worst difference 2.98023e-07, albedo range 0.824729
+src/rendering/layered_surface/tests/test_layered_surface_device.cpp:333: MESSAGE: features 0: worst difference 2.98023e-07, albedo range 0.836703
+restored identical
+
+== reference-no-bound: src/rendering/layered_surface/src/layered_surface.cpp: 'std::max(weight - strongest[kLayersPerPixel], 0.0F)' -> 'std::max(weight, 0.0F)'
+exit 1 (RED)
+src/rendering/layered_surface/tests/test_layered_surface.cpp:165: ERROR: CHECK_EQ( most[1], 8U ) is NOT correct!
+values: CHECK_EQ( 10, 8 )
+src/rendering/layered_surface/tests/test_layered_surface.cpp:187: ERROR: CHECK_LE( held, kLayersPerPixel ) is NOT correct!
+values: CHECK_LE( 5, 4 )
+restored identical
+
+== reference-bound-without-subtraction: src/rendering/layered_surface/src/layered_surface.cpp: 'std::max(weight - strongest[kLayersPerPixel], 0.0F)' -> '(weight > strongest[kLayersPerPixel] ? weight : 0.0F)'
+exit 1 (RED)
+src/rendering/layered_surface/tests/test_layered_surface.cpp:189: ERROR: CHECK_LT( largest, 0.01F ) is NOT correct!
+values: CHECK_LT( 0.100899, 0.01 )
+restored identical
+
+== reference-blend-by-channel: src/rendering/layered_surface/src/layered_surface.cpp: 'weights[layer] += channel_of(shares, channel) * area;' -> 'weights[channel] += channel_of(shares, channel) * area;'
+exit 1 (RED)
+src/rendering/layered_surface/tests/test_layered_surface.cpp:203: ERROR: CHECK( (surface.albedo.x) == ::cy::test::within(0.3F, 1.0e-5F) ) is NOT correct!
+values: CHECK( 0.7 == 0.3 +/- 1e-05 )
+src/rendering/layered_surface/tests/test_layered_surface.cpp:204: ERROR: CHECK( (surface.albedo.y) == ::cy::test::within(0.7F, 1.0e-5F) ) is NOT correct!
+values: CHECK( 0.3 == 0.7 +/- 1e-05 )
+values: CHECK( 0.58 == 0.3 +/- 1e-05 )
+values: CHECK( 0.42 == 0.7 +/- 1e-05 )
+restored identical
+
+== reference-height-ignored: src/rendering/layered_surface/src/layered_surface.cpp: 'std::exp2(sharpness * sample.colour_height.w)' -> 'std::exp2(sharpness * 0.0F)'
+exit 1 (RED)
+src/rendering/layered_surface/tests/test_layered_surface.cpp:217: ERROR: CHECK_GT( evaluate_layered_surface(sharp.span(), FlatTextures(1.0F, 0.0F), middle).albedo.x, 0.97F ) is NOT correct!
+values: CHECK_GT( 0.5, 0.97 )
+src/rendering/layered_surface/tests/test_layered_surface.cpp:219: ERROR: CHECK_GT( evaluate_layered_surface(sharp.span(), FlatTextures(0.0F, 1.0F), middle).albedo.y, 0.97F ) is NOT correct!
+restored identical
+
+== reference-no-side-plane: src/rendering/layered_surface/src/layered_surface.cpp: 'if (!sides) {' -> 'if (!sides || normal.x < 9.0F) {'
+exit 1 (RED)
+src/rendering/layered_surface/tests/test_layered_surface.cpp:233: ERROR: CHECK_EQ( wall.axis[0], 0U ) is NOT correct!
+values: CHECK_EQ( 1, 0 )
+src/rendering/layered_surface/tests/test_layered_surface.cpp:236: ERROR: CHECK( (slope.weight[0]) == ::cy::test::within(0.5F, 1.0e-4F) ) is NOT correct!
+values: CHECK( 1 == 0.5 +/- 0.0001 )
+src/rendering/layered_surface/tests/test_layered_surface.cpp:237: ERROR: CHECK( (slope.weight[1]) == ::cy::test::within(0.5F, 1.0e-4F) ) is NOT correct!
+values: CHECK( 0 == 0.5 +/- 0.0001 )
+restored identical
+
+== reference-projection-steps: src/rendering/layered_surface/src/layered_surface.cpp: 'saturate((size[axis] - kProjectionFloor) / (1.0F - kProjectionFloor))' -> '(size[axis] > kProjectionFloor ? 1.0F : 0.0F)'
+exit 1 (RED)
+src/rendering/layered_surface/tests/test_layered_surface.cpp:277: ERROR: CHECK_LT( largest, 0.02F ) is NOT correct!
+values: CHECK_LT( 0.5, 0.02 )
+restored identical
+
+== reference-pattern-flag-ignored: src/rendering/layered_surface/src/layered_surface.cpp: '(table[at.record + 7U] & kLayerKeepsPattern) == 0U' -> 'true'
+exit 1 (RED)
+src/rendering/layered_surface/tests/test_layered_surface.cpp:309: ERROR: CHECK_LT( repeat_error(kLayerTilingBreak, kLayerKeepsPattern), 1.0e-3F ) is NOT correct!
+values: CHECK_LT( 0.827708, 0.001 )
+restored identical
+
+== reference-normal-uphill: src/rendering/layered_surface/src/layered_surface.cpp: 'receiver.normal - along)' -> 'receiver.normal + along)'
+exit 1 (RED)
+src/rendering/layered_surface/tests/test_layered_surface.cpp:324: ERROR: CHECK_LT( normal(Vec3{0.0F, 1.0F, 0.0F}).x, -0.3F ) is NOT correct!
+values: CHECK_LT( 0.4, -0.3 )
+src/rendering/layered_surface/tests/test_layered_surface.cpp:325: ERROR: CHECK_LT( normal(Vec3{0.0F, 0.0F, 1.0F}).x, -0.3F ) is NOT correct!
+src/rendering/layered_surface/tests/test_layered_surface.cpp:326: ERROR: CHECK_LT( normal(Vec3{1.0F, 0.0F, 0.0F}).z, -0.3F ) is NOT correct!
+restored identical
+
+== cook-fifth-not-reported: samples/13-rts-api/map/map_layers.cpp: 'dropped.texels += fifth >= kSmallestWeight ? 1U : 0U;' -> 'dropped.texels += 0U;'
+exit 1 (RED)
+samples/13-rts-api/tests/test_rts_map.cpp:412: ERROR: CHECK_GT( dropped.texels, 0U ) is NOT correct!
+values: CHECK_GT( 0, 0 )
+restored identical
+
+== cook-weights-not-whole: samples/13-rts-api/map/map_layers.cpp: '255U - given' -> '254U - given'
+exit 1 (RED)
+samples/13-rts-api/tests/test_rts_map.cpp:283: FATAL ERROR: REQUIRE_EQ( weight[0] + weight[1] + weight[2] + weight[3], 255 ) is NOT correct!
+values: REQUIRE_EQ( 254, 255 )
+restored identical
+
+== cook-noise-off-centre: samples/13-rts-api/map/map_layers.cpp: 'value += shift;' -> 'value += (shift * 0.0F) + 0.1F;'
+exit 1 (RED)
+samples/13-rts-api/tests/test_rts_map.cpp:384: ERROR: CHECK_LT( worst, 0.03F ) is NOT correct!
+values: CHECK_LT( 0.0346144, 0.03 )
+values: CHECK_LT( 0.030492, 0.03 )
+values: CHECK_LT( 0.0315125, 0.03 )
+values: CHECK_LT( 0.0409834, 0.03 )
+values: CHECK_LT( 0.0442374, 0.03 )
+restored identical
+
+== cook-surface-encoded-as-colour: samples/13-rts-api/map/map_layers.cpp: 'field.surface, false' -> 'field.surface, true'
+exit 1 (RED)
+samples/13-rts-api/tests/test_rts_map.cpp:279: ERROR: CHECK_EQ( set.textures[index].srgb, index % 2U == 0U ) is NOT correct!
+values: CHECK_EQ( true, false )
+restored identical
+
+== ground-slope-rock-dropped: samples/13-rts-api/map/map_ground.cpp: 'weights_[source_->slope_layer] += steep;' -> 'weights_[0] += steep;'
+exit 1 (RED)
+samples/13-rts-api/tests/test_rts_map.cpp:319: ERROR: CHECK_EQ( steep_rock, steep ) is NOT correct!
+values: CHECK_EQ( 0, 116 )
+samples/13-rts-api/tests/test_rts_map.cpp:379: FATAL ERROR: REQUIRE( mean.count > 10U ) is NOT correct!
+values: REQUIRE( 0 >  10 )
+samples/13-rts-api/tests/test_rts_map.cpp:384: ERROR: CHECK_LT( worst, 0.03F ) is NOT correct!
+values: CHECK_LT( nan, 0.03 )
+restored identical
+
+== ground-shore-sand-dropped: samples/13-rts-api/map/map_ground.cpp: 'weights_[source_->shore_layer] += shore' -> 'weights_[0] += shore'
+exit 1 (RED)
+samples/13-rts-api/tests/test_rts_map.cpp:321: ERROR: CHECK_EQ( shore_sand, shore ) is NOT correct!
+values: CHECK_EQ( 0, 216 )
+samples/13-rts-api/tests/test_rts_map.cpp:379: FATAL ERROR: REQUIRE( mean.count > 10U ) is NOT correct!
+values: REQUIRE( 0 >  10 )
+samples/13-rts-api/tests/test_rts_map.cpp:384: ERROR: CHECK_LT( worst, 0.03F ) is NOT correct!
+values: CHECK_LT( nan, 0.03 )
+restored identical
+
+DRAWING WITH IT (tasks 4.1 to 4.6). Each mutation built, its suite run, the file restored.
+
+every-set-reads-the-first-place was GREEN at first: every still was the player's, whose camera does
+not move, so another frame's place was the same place. The orbit's golden was added for it.
+
+== one-place-for-every-frame: samples/13-rts-api/host/layered_ground.cpp: 'slot_ = slot % rhi::kMaxFramesInFlight;' -> 'slot_ = slot * 0U;'
+integration.rts_layered_ground: exit 1 (RED)
+samples/13-rts-api/tests/test_layered_ground.cpp:142: ERROR: CHECK( !(sets[before] == sets[slot]) ) is NOT correct!
+  values: CHECK( false )
+samples/13-rts-api/tests/test_layered_ground.cpp:142: ERROR: CHECK( !(sets[before] == sets[slot]) ) is NOT correct!
+  values: CHECK( false )
+samples/13-rts-api/tests/test_layered_ground.cpp:142: ERROR: CHECK( !(sets[before] == sets[slot]) ) is NOT correct!
+restored identical
+
+== every-set-reads-the-first-place: samples/13-rts-api/host/layered_ground.cpp: 'writes[1].buffer = places_[slot];' -> 'writes[1].buffer = places_[0];'
+smoke.rts_api_map: exit 1 (RED)
+rts_map_420.png: 0 texels differ, the largest by 0 at (0, 0)
+rts_map_420_layered.png: 0 texels differ, the largest by 1 at (294, 89)
+rts_map_orbit_250_layered.png: 640 texels differ, the largest by 6 at (29, 219)
+samples/13-rts-api/tests/test_rts_api_map.cpp:161: ERROR: CHECK_EQ( comparison.differing, 0U ) is NOT correct!
+  values: CHECK_EQ( 640, 0 )
+restored identical
+
+== corner-added: samples/13-rts-api/host/layered_ground.cpp: 'static_cast<f64>(eye.x) - corner_x' -> 'static_cast<f64>(eye.x) + corner_x'
+integration.rts_layered_ground: exit 1 (RED)
+samples/13-rts-api/tests/test_layered_ground.cpp:117: ERROR: CHECK_EQ( near.x, 64.5F ) is NOT correct!
+  values: CHECK_EQ( -31.5, 64.5 )
+samples/13-rts-api/tests/test_layered_ground.cpp:122: ERROR: CHECK_EQ( far.x, 3.0F ) is NOT correct!
+  values: CHECK_EQ( 3.35544e+07, 3 )
+restored identical
+
+== corner-narrowed-first: samples/13-rts-api/host/layered_ground.cpp: 'static_cast<f64>(eye.x) - corner_x' -> 'eye.x - static_cast<f32>(corner_x)'
+integration.rts_layered_ground: exit 1 (RED)
+samples/13-rts-api/tests/test_layered_ground.cpp:122: ERROR: CHECK_EQ( far.x, 3.0F ) is NOT correct!
+  values: CHECK_EQ( 4, 3 )
+restored identical
+
+== medium-tier-draws-high: samples/13-rts-api/host/layered_ground.cpp: 'return layered::kLayerNormalMaps | layered::kLayerSideProjection;' -> 'return layered::kLayerAllFeatures;'
+integration.rts_layered_ground: exit 1 (RED)
+samples/13-rts-api/tests/test_layered_ground.cpp:92: ERROR: CHECK_EQ( medium, layered::kLayerNormalMaps | layered::kLayerSideProjection ) is NOT correct!
+  values: CHECK_EQ( 7, 5 )
+restored identical
+
+== full-table-not-refused: samples/13-rts-api/host/layered_ground.cpp: 'if (needed > free_slots) {' -> 'if (false && needed > free_slots) {'
+integration.rts_layered_ground: exit 1 (RED)
+samples/13-rts-api/tests/test_layered_ground.cpp:103: ERROR: CHECK( full.tier == GroundTier::Baked ) is NOT correct!
+  values: CHECK( 3 == 0 )
+samples/13-rts-api/tests/test_layered_ground.cpp:104: ERROR: CHECK( full.reason != nullptr ) is NOT correct!
+  values: CHECK( nullptr != nullptr )
+restored identical
+
+== variant-never-selected: samples/13-rts-api/host/map_render.cpp: 'if (kind != pipeline::FramePipelineKind::Opaque || draw.instance_slot' -> 'if (kind == pipeline::FramePipelineKind::Opaque || draw.instance_slot'
+smoke.rts_api_map: exit 1 (RED)
+rts_map_420.png: 0 texels differ, the largest by 0 at (0, 0)
+rts_map_420_layered.png: 43369 texels differ, the largest by 255 at (185, 223)
+samples/13-rts-api/tests/test_rts_api_map.cpp:257: ERROR: CHECK_EQ( number_after(render, "validation_errors="), 0.0 ) is NOT correct!
+  values: CHECK_EQ( 840, 0 )
+samples/13-rts-api/tests/test_rts_api_map.cpp:158: ERROR: CHECK_EQ( comparison.differing, 0U ) is NOT correct!
+restored identical
+
+== variant-on-every-draw: samples/13-rts-api/host/map_render.cpp: '|| draw.instance_slot != kTerrainInstance) {' -> '|| draw.instance_slot > 0xFFFFFFU) {'
+smoke.rts_api_map: exit 1 (RED)
+rts_map_420.png: 0 texels differ, the largest by 0 at (0, 0)
+rts_map_420_layered.png: 7468 texels differ, the largest by 123 at (193, 235)
+samples/13-rts-api/tests/test_rts_api_map.cpp:158: ERROR: CHECK_EQ( comparison.differing, 0U ) is NOT correct!
+  values: CHECK_EQ( 7468, 0 )
+restored identical
+
+== place-never-written: samples/13-rts-api/host/map_render.cpp: 'layered.place(slot, eye_from_corner(eye, ground_corner_x, ground_corner_z));' -> '(void)slot;'
+smoke.rts_api_map: exit 1 (RED)
+rts_map_420.png: 0 texels differ, the largest by 0 at (0, 0)
+rts_map_420_layered.png: 35646 texels differ, the largest by 95 at (185, 212)
+samples/13-rts-api/tests/test_rts_api_map.cpp:158: ERROR: CHECK_EQ( comparison.differing, 0U ) is NOT correct!
+  values: CHECK_EQ( 35646, 0 )
+restored identical
+
+== indices-and-weights-swapped: samples/13-rts-api/host/map_render.cpp: 'placed.indices = slots[slots.size() - 2U];' -> 'placed.indices = slots[slots.size() - 1U];'
+smoke.rts_api_map: exit 1 (RED)
+rts_map_420.png: 0 texels differ, the largest by 0 at (0, 0)
+rts_map_420_layered.png: 14698 texels differ, the largest by 102 at (239, 207)
+samples/13-rts-api/tests/test_rts_api_map.cpp:158: ERROR: CHECK_EQ( comparison.differing, 0U ) is NOT correct!
+  values: CHECK_EQ( 14698, 0 )
+restored identical
+
+== opaque-never-timed: samples/13-rts-api/host/map_render.cpp: 'self->opaque_timer.complete();' -> ''
+smoke.rts_api_map: exit 1 (RED)
+rts_map_420.png: 0 texels differ, the largest by 0 at (0, 0)
+rts_map_420_layered.png: 0 texels differ, the largest by 0 at (0, 0)
+samples/13-rts-api/tests/test_rts_api_map.cpp:258: ERROR: CHECK_GT( number_after(render, "opaque_device_ms="), 0.0 ) is NOT correct!
+  values: CHECK_GT( 0, 0 )
+samples/13-rts-api/tests/test_rts_api_map.cpp:258: ERROR: CHECK_GT( number_after(render, "opaque_device_ms="), 0.0 ) is NOT correct!
+restored identical
+
+== default-tier-baked: samples/13-rts-api/host/map_render.h: 'GroundTier ground = GroundTier::High;' -> 'GroundTier ground = GroundTier::Baked;'
+smoke.rts_api_map: exit 1 (RED)
+rts_map_420.png: 0 texels differ, the largest by 0 at (0, 0)
+rts_map_420_layered.png: 35566 texels differ, the largest by 49 at (247, 196)
+samples/13-rts-api/tests/test_rts_api_map.cpp:256: ERROR: CHECK_NE( render.find(" ground=" + name + " "), std::string::npos ) is NOT correct!
+  values: CHECK_NE( 18446744073709551615, 18446744073709551615 )
+samples/13-rts-api/tests/test_rts_api_map.cpp:158: ERROR: CHECK_EQ( comparison.differing, 0U ) is NOT correct!
+restored identical
+
+== layer-normal-not-lit: samples/13-rts-api/shaders/layered_ground.slang: 'lit.normal = layered.normal;' -> ''
+smoke.rts_api_map: exit 1 (RED)
+rts_map_420.png: 0 texels differ, the largest by 0 at (0, 0)
+rts_map_420_layered.png: 217 texels differ, the largest by 5 at (240, 260)
+samples/13-rts-api/tests/test_rts_api_map.cpp:158: ERROR: CHECK_EQ( comparison.differing, 0U ) is NOT correct!
+  values: CHECK_EQ( 217, 0 )
+restored identical

@@ -21,6 +21,8 @@ if(TARGET cy::import AND TARGET cy::foliage AND TARGET cy::terrain)
             map/map_format.cpp
             map/map_source.cpp
             map/map_meshes.cpp
+            map/map_ground.cpp
+            map/map_layers.cpp
             map/map_cook.cpp
             map/map_load.cpp
             map/map_minimap.cpp
@@ -33,6 +35,7 @@ if(TARGET cy::import AND TARGET cy::foliage AND TARGET cy::terrain)
             cy::environment
             cy::foliage
             cy::import
+            cy::rendering-layered-surface
             cy::world)
     target_include_directories(cy_sample_rts_map PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/map")
 
@@ -53,6 +56,10 @@ if(TARGET cy::import AND TARGET cy::foliage AND TARGET cy::terrain)
                 "${CMAKE_SOURCE_DIR}/content/beauty/textures/stone_albedo.png"
                 "${CMAKE_SOURCE_DIR}/content/beauty/textures/gravel_albedo.png"
                 "${CMAKE_SOURCE_DIR}/content/beauty/textures/copper_albedo.png"
+                "${CMAKE_SOURCE_DIR}/content/beauty/textures/stone_normal.png"
+                "${CMAKE_SOURCE_DIR}/content/beauty/textures/stone_data.png"
+                "${CMAKE_SOURCE_DIR}/content/beauty/textures/gravel_normal.png"
+                "${CMAKE_SOURCE_DIR}/content/beauty/textures/gravel_data.png"
         COMMENT "Cooking the RTS test map (content/rts/frontier.cymap)"
         VERBATIM)
     add_custom_target(cy_rts_map_package ALL DEPENDS "${CY_RTS_MAP_PACKAGE}")
@@ -70,7 +77,8 @@ if(TARGET cy::import AND TARGET cy::foliage AND TARGET cy::terrain)
             SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_rts_map.cpp"
                     "${CMAKE_SOURCE_DIR}/tests/render/golden.cpp"
             DEPENDENCIES cy_sample_rts_map cy::core-base cy::core-memory cy::gameplay-fog
-                         cy::rendering-minimap cy::rendering-fog-of-war cy::game-backend-lockstep
+                         cy::rendering-layered-surface cy::rendering-minimap
+                         cy::rendering-fog-of-war cy::game-backend-lockstep
             DEFINITIONS
                 CY_RTS_MAP_SOURCE="${CY_RTS_MAP_SOURCE}"
                 CY_RTS_MAP_CONTENT_ROOT="${CMAKE_SOURCE_DIR}"
@@ -252,10 +260,12 @@ if(CY_RENDERER_VULKAN)
     # `--map <package>`: the session drawn on the RTS test map, which needs the map's loader.
     if(TARGET cy_sample_rts_map)
         # `--play`'s window draws the map too, and presents it with host/present_pass.*.
-        target_sources(cy_sample_rts-api PRIVATE host/map_render.cpp host/present_pass.cpp)
+        target_sources(cy_sample_rts-api PRIVATE host/map_render.cpp host/present_pass.cpp
+                                                 host/layered_ground.cpp)
         target_link_libraries(cy_sample_rts-api PRIVATE
                               cy_sample_rts_map cy::rendering-skinning cy::rendering-occlusion
                               cy::rendering-lighting cy::rendering-material cy::rendering-minimap
+                              cy::rendering-layered-surface
                               cy::ui-render)
         target_compile_definitions(cy_sample_rts-api PRIVATE CY_RTS_API_MAP=1
                                    "CY_RTS_API_MAP_PACKAGE=\"${CY_RTS_MAP_PACKAGE}\"")
@@ -389,6 +399,16 @@ if(CY_BUILD_TESTS)
         # RUN_SERIAL, because the last of its three runs is timed and nothing should share the
         # device with it.
         if(TARGET cy_sample_rts_map)
+            cy_add_test(
+                NAME rts_layered_ground
+                KIND integration
+                SOURCES
+                    "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_layered_ground.cpp"
+                    "${CMAKE_CURRENT_SOURCE_DIR}/host/layered_ground.cpp"
+                DEPENDENCIES cy::core-memory cy::rendering-layered-surface cy::rendering-pipeline
+                             cy::rhi-null)
+            target_include_directories(cy_test_integration_rts_layered_ground
+                                       PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/host")
             cy_add_test(
                 NAME rts_api_map
                 KIND smoke

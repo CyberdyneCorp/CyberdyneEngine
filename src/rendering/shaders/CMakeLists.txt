@@ -27,6 +27,7 @@ set(CY_SHADER_STDLIB_MODULES
     cy/fullscreen.slang
     cy/globals.slang
     cy/frame.slang
+    cy/layered_surface.slang
     cy/light.slang
     cy/material.slang
     cy/noise.slang

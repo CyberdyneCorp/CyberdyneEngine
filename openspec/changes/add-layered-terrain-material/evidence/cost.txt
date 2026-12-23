@@ -1,0 +1,45 @@
+What the layered ground costs, RTX 5060, Vulkan, 1920x1080, Development, validation off unless said.
+Machine idle (load 0.7 to 1.0, nothing building). 2026-12-23.
+
+"main" is the binary built from main at f3ec86d4's renderer with this change's cook, before any of
+the drawing was written. Every other row is this change's binary with --ground <tier>.
+
+THE 200-UNIT STRESS: --play --stress --map frontier.cypak --input play/stress.input --width 1920
+--height 1080 --frames 1000 --frame-log <csv>. Five rounds, each round one run of every row in turn.
+Medians of the five runs' figures, and their range. Milliseconds.
+
+        whole frame mean     p99                    worst                  opaque pass mean / p99
+main    8.54 (8.43-8.66)   12.97 (12.26-14.02)   17.07 (15.74-17.44)   not timed on main
+baked   8.51 (8.49-8.78)   13.19 (12.59-14.52)   17.16 (16.32-23.48)   0.726 / 0.890
+low     8.88 (8.76-8.96)   13.15 (12.73-14.23)   16.45 (15.15-18.85)   1.043 / 1.220
+medium  8.92 (8.75-8.97)   13.16 (12.46-14.06)   18.88 (15.48-19.19)   1.044 / 1.214
+high    8.85 (8.74-9.01)   13.35 (12.42-14.51)   15.94 (13.86-16.66)   1.082 / 1.254
+
+high over baked: opaque pass +0.356 ms, whole frame +0.34 ms. Budget 1.0 ms: met.
+
+The worst frame is over 16.7 ms on main too, in most runs: smoke.rts_api_stress's known failure. The
+ranges overlap and the order of the rows is not the order of their work, so these runs show neither
+an improvement nor a regression in the worst frame.
+
+All 25 runs: digest=e9a1ab840f9e8821 follower=e9a1ab840f9e8821, validation_errors=0.
+
+FOUR MORE ROUNDS of main and high alone, later the same night:
+
+        whole frame mean           p99                            worst
+main    8.37 8.21 8.93 8.69    14.37 13.98 15.95 16.25    17.28 21.42 19.20 19.54
+high    8.88 8.40 8.95 9.09    14.78 12.80 14.46 16.86    19.48 16.24 17.61 18.61
+
+One run of high had its p99 over 16.7 ms too; main's highest was 16.25. smoke.rts_api_stress itself
+failed on its worst frame (18.37 ms) and on nothing else.
+
+FIXED CAMERAS: --render --no-fog --no-hud --no-validation, three runs each, opaque pass mean.
+
+                            baked                 high                  difference
+player's camera         0.781 0.781 0.784     1.196 1.199 1.200     +0.42
+--view overview         0.775 0.778 0.778     1.224 1.224 1.224     +0.45
+close to a slope        0.512 0.511 0.511     0.672 0.674 0.672     +0.16   (low 0.65, medium 0.65)
+
+The slope camera stood at (45, 5, -12) looking at (60, 5.5, -8), moving 4 m along z in 420 frames.
+It was a temporary edit of the overview camera and is not in the tree. Trees cover much of it.
+
+NOT MEASURED: four layers on two planes over the whole screen, and any device but this one.

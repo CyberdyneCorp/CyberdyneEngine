@@ -71,6 +71,11 @@ blue's fog of war over the whole map (black where blue never looked, grey where 
 the game's HUD and minimap, with shadows, ambient occlusion and the GI. 12.1–13.0 ms a frame from
 recording to readback on an RTX 5060 (Vulkan), within the 16.7 ms budget `smoke.rts_api_map` asserts.*
 
+![The same frame with the ground from one baked image, left, and from its textured layers, right](docs/design/images/rts-map-ground.png)
+
+*The ground before and after its [layered material](docs/guides/rts-map.md#3-draw-it), fog off: the
+gravel gains grain and its repeat fades, for 0.4 ms of device time. Grass gains little: its texture is a computed stand-in.*
+
 | | |
 |:---:|:---:|
 | ![The same frame with no features, with shadows, with AO and GI, and with fog and HUD](docs/design/images/rts-map-features.png) | ![The overview camera over the level, with the fog of war and the HUD](docs/design/images/rts-map-overview.png) |

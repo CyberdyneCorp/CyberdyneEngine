@@ -52,7 +52,8 @@ run = [["{python}", "src/rendering/lights_gpu/shaders/regenerate.py", "--slangc"
 
 [[group]]
 name = "rts_present"
-headers = ["samples/13-rts-api/host/present_spirv.h", "samples/13-rts-api/host/present_msl.h"]
+headers = ["samples/13-rts-api/host/present_spirv.h", "samples/13-rts-api/host/present_msl.h",
+           "samples/13-rts-api/host/layered_ground_spirv.h"]
 run = [["{python}", "samples/13-rts-api/shaders/regenerate.py", "--slangc", "{slangc}",
         "--clang-format", "{clang_format}"]]
 
@@ -341,6 +342,21 @@ run = [
     ["{python}", "tests/render/shaders/embed_spirv.py", "--source", "conventions.slang",
      "tests/render/shaders/conventions_spirv.h", "kConventionVertexSpirv={scratch}/cv.spv",
      "kConventionFragmentSpirv={scratch}/cf.spv"],
+]
+
+[[group]]
+name = "layered_surface_test_layer_probe"
+headers = ["src/rendering/layered_surface/tests/shaders/layer_probe_spirv.h"]
+cwd = "src/rendering/layered_surface/tests/shaders"
+source = "layer_probe.slang"
+include = ["../../../shaders"]
+compile = [["spirv", "compute", "evaluateLayers", "layer_probe.spv"]]
+spirv_args = ["-fvk-use-entrypoint-name"]
+run = [
+    ["{python}", "tests/render/shaders/embed_spirv.py",
+     "--source", "../../../src/rendering/layered_surface/tests/shaders/layer_probe.slang",
+     "src/rendering/layered_surface/tests/shaders/layer_probe_spirv.h",
+     "kLayerProbeSpirv={scratch}/layer_probe.spv"],
 ]
 
 [[group]]

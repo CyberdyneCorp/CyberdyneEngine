@@ -30,6 +30,9 @@ struct SourceLayer {
     std::string detail = "noise";
     f32 metres = 2.0F;
     f32 contrast = 0.3F;
+    /// Its image's companion maps, or empty: relative to the content root, as a texture's path is.
+    std::string normal_path;
+    std::string data_path;
 };
 
 /// One step of the terrain stack, in world metres. Converted to the region's own metres, and to a

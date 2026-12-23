@@ -576,6 +576,12 @@ public:
     [[nodiscard]] Expected<rhi::GraphicsPipelineHandle, Error> create_vertex_variant(
         FramePipelineKind kind, rhi::ShaderModuleHandle vertex, rhi::PipelineLayoutHandle layout,
         rhi::ShaderModuleHandle fragment = {}) const noexcept;
+    /// The standard rigid vertex stage of the opaque and transparent passes: what a variant that
+    /// replaces only the fragment hands `create_vertex_variant`. The depth prepass's positions are
+    /// this stage's, which the opaque pass's EQUAL test relies on.
+    [[nodiscard]] rhi::ShaderModuleHandle forward_vertex() const noexcept {
+        return forward_vertex_;
+    }
     [[nodiscard]] rhi::SamplerHandle linear_clamp() const noexcept { return sampler_; }
     /// The sampler bound at (set 0, binding 2) — `cy/material.slang`'s `cyMaterialSampler`.
     ///

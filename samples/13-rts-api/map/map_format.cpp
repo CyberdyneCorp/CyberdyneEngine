@@ -410,6 +410,20 @@ void encode_texture(const TextureData& texture, std::vector<u8>& out) {
     out.insert(out.end(), texture.pixels.begin(), texture.pixels.end());
 }
 
+void encode_layers(const LayerSet& layers, std::vector<u8>& out) {
+    Writer writer(out);
+    writer.header(kLayersMagic);
+    writer.put(layers.origin_x);
+    writer.put(layers.origin_z);
+    writer.put(layers.metres);
+    writer.put(static_cast<u32>(layers.layers.size()));
+    for (const LayerSurface& layer : layers.layers) {
+        writer.text(layer.name);
+        writer.put(layer.metres);
+        writer.put(static_cast<u8>(layer.keeps_pattern ? 1U : 0U));
+    }
+}
+
 void encode_foliage(const std::vector<FoliageSpecies>& species,
                     const std::vector<CookedCluster>& clusters, std::vector<u8>& out) {
     Writer writer(out);
@@ -602,6 +616,26 @@ Status decode_texture(cy::Span<const u8> bytes, TextureData& out) {
     return reader.finish();
 }
 
+Status decode_layers(cy::Span<const u8> bytes, LayerSet& out) {
+    Reader reader(bytes);
+    reader.header(kLayersMagic);
+    out.origin_x = reader.get<f32>();
+    out.origin_z = reader.get<f32>();
+    out.metres = reader.get<f32>();
+    out.layers.resize(reader.count(kMaxSurfaceLayers));
+    bool sized = std::isfinite(out.metres) && out.metres > 0.0F;
+    for (LayerSurface& layer : out.layers) {
+        layer.name = reader.text();
+        layer.metres = reader.get<f32>();
+        layer.keeps_pattern = reader.get<u8>() != 0;
+        sized = sized && std::isfinite(layer.metres) && layer.metres > 0.0F;
+    }
+    if (!sized || out.layers.empty()) {
+        reader.fail("a layer set has no layers, or a size that is not in metres");
+    }
+    return reader.finish();
+}
+
 Status decode_foliage(cy::Span<const u8> bytes, FoliageData& out) {
     Reader reader(bytes);
     reader.header(kFoliageMagic);
@@ -700,6 +734,16 @@ u64 content_digest(const MapContent& content) noexcept {
         digest.value(plant.scale);
     }
     for (const TextureData& texture : content.textures) {
+        digest.array(texture.pixels);
+    }
+    for (const LayerSurface& layer : content.layers.layers) {
+        digest.text(layer.name);
+        digest.value(layer.metres);
+        digest.value(layer.keeps_pattern);
+    }
+    digest.array(content.layers.indices.pixels);
+    digest.array(content.layers.weights.pixels);
+    for (const TextureData& texture : content.layers.textures) {
         digest.array(texture.pixels);
     }
     return digest.result();

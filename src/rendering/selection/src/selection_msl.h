@@ -26,7 +26,7 @@ struct CyInstanceTransform_0
 };
 
 
-#line 443
+#line 454
 float3 transformToRelative_0(const CyInstanceTransform_0 thread* instance_0, float3 modelPosition_0)
 {
     float4 _S1 = float4(modelPosition_0, 1.0);
@@ -145,7 +145,7 @@ struct CyFrameViewSet_default_0
 };
 
 
-#line 417
+#line 428
 struct CyDrawPush_0
 {
     uint drawIndex_0;
@@ -160,7 +160,7 @@ struct KernelContext_0
 };
 
 
-#line 427 "src/rendering/shaders/cy/frame.slang"
+#line 438 "src/rendering/shaders/cy/frame.slang"
 float4 transformToClip_0(float3 relative_0, KernelContext_0 thread* kernelContext_0)
 {
     float4 _S2 = float4(relative_0, 1.0);
@@ -168,14 +168,14 @@ float4 transformToClip_0(float3 relative_0, KernelContext_0 thread* kernelContex
 }
 
 
-#line 430
+#line 441
 struct cyOutlineMaskVertex_Result_0
 {
     float4 position_0 [[position]];
 };
 
 
-#line 430
+#line 441
 struct vertexInput_0
 {
     float3 modelPosition_1 [[attribute(0)]];
@@ -240,7 +240,7 @@ struct pixelOutput_0
 };
 
 
-#line 417 "src/rendering/shaders/cy/frame.slang"
+#line 428 "src/rendering/shaders/cy/frame.slang"
 struct CyDrawPush_0
 {
     uint drawIndex_0;

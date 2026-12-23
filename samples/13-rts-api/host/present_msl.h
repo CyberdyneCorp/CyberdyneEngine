@@ -1,6 +1,6 @@
 #pragma once
 // SPDX-License-Identifier: MIT
-// Compiled MSL for samples/13-rts-api's present pass. GENERATED — do not edit by hand.
+// Compiled MSL for samples/13-rts-api. GENERATED — do not edit by hand.
 //
 // Written by samples/13-rts-api/shaders/regenerate.py from present.slang.
 

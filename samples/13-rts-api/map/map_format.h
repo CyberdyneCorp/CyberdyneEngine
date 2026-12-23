@@ -4,7 +4,7 @@
 // map_format.h — the RTS test map as it is cooked and loaded: its assets, their payloads, and the
 // data a loaded map hands a host and a renderer.
 //
-// ONE PACKAGE, EIGHT KINDS OF ASSET. The cook (map_cook.h) writes a `.cypak`; the loader
+// ONE PACKAGE, NINE KINDS OF ASSET. The cook (map_cook.h) writes a `.cypak`; the loader
 // (map_load.h) mounts it and reads every asset back BY ID through `cy::assets::AssetSystem`. Each
 // payload is wrapped in the engine's cooked-asset header (`cy/core/assets/cooked.h`) and then
 // starts with its own magic and version, so the loader refuses a wrong kind, a newer version and a
@@ -20,6 +20,13 @@
 //   worker     Mesh     the skinned worker: eight joints, one rigid influence a vertex
 //   foliage    Binary   `foliage::generate_region()`'s clusters, sixteen-byte instances as the
 //                       engine stores them, decoded on load through `ClusterBounds`
+//   layers     Binary   the terrain's layers as textured surfaces: how far each repeats, and that
+//   its
+//                       pattern may not be broken up. Beside it, two Textures — which four layers
+//                       each texel of the ground holds, and their weights — and two Textures a
+//                       layer, colour with height and normal with roughness and occlusion. What
+//                       `cy/layered_surface.slang` shades the ground from; `albedo` is the same
+//                       ground baked, for a renderer that does not
 //   stone, gravel, copper   Texture   content/beauty's three albedo images, with mips
 //
 // Everything is little-endian and every count is bounded before it is trusted.
@@ -57,9 +64,15 @@ inline constexpr cy::AssetId kAlbedoAsset{kMapNamespace, 4};
 inline constexpr cy::AssetId kPropsAsset{kMapNamespace, 5};
 inline constexpr cy::AssetId kWorkerAsset{kMapNamespace, 6};
 inline constexpr cy::AssetId kFoliageAsset{kMapNamespace, 7};
+inline constexpr cy::AssetId kLayersAsset{kMapNamespace, 8};
+inline constexpr cy::AssetId kLayerIndicesAsset{kMapNamespace, 9};
+inline constexpr cy::AssetId kLayerWeightsAsset{kMapNamespace, 10};
 /// Content textures take ids from here up, in the order the source declares them.
 inline constexpr u64 kFirstContentTexture = 16;
 inline constexpr u32 kMaxContentTextures = 8;
+/// The layers' textures take ids from here up, two a layer: colour and height, then surface.
+inline constexpr u64 kFirstLayerTexture = 32;
+inline constexpr u32 kMaxSurfaceLayers = 16;
 
 /// Each payload's own magic, after the cooked-asset header.
 inline constexpr u32 kLayoutMagic = 0x5941'4C4DU;   // "MLAY"
@@ -68,6 +81,7 @@ inline constexpr u32 kMeshMagic = 0x4853'454DU;     // "MESH"
 inline constexpr u32 kSkinMagic = 0x4E49'4B53U;     // "SKIN"
 inline constexpr u32 kTextureMagic = 0x5845'544DU;  // "MTEX"
 inline constexpr u32 kFoliageMagic = 0x4C4F'464DU;  // "MFOL"
+inline constexpr u32 kLayersMagic = 0x5259'4C4DU;   // "MLYR"
 /// One version for every payload: the map's format moves as one.
 inline constexpr u32 kFormatVersion = 1;
 
@@ -204,6 +218,29 @@ struct TextureData {
     std::vector<u8> pixels;
 };
 
+/// One terrain layer as a textured surface.
+struct LayerSurface {
+    std::string name;
+    /// Metres one repeat of its textures covers.
+    f32 metres = 2.0F;
+    /// Its pattern has a direction, as furrows do, so the repeat is left alone.
+    bool keeps_pattern = false;
+};
+
+/// The ground as layers: the square the layer map covers, the map, and each layer's textures.
+struct LayerSet {
+    f32 origin_x = 0.0F;
+    f32 origin_z = 0.0F;
+    f32 metres = 0.0F;
+    std::vector<LayerSurface> layers;
+    /// Four layer indices a texel and their weights over 255. One level: neither filters.
+    TextureData indices;
+    TextureData weights;
+    /// Two a layer: sRGB colour with a height in alpha, then linear normal x and y, roughness and
+    /// occlusion. The normal's x and y are minus the height's slope along u and along v.
+    std::vector<TextureData> textures;
+};
+
 /// One foliage instance, decoded from its cluster's record.
 struct FoliagePlant {
     /// Index into `FoliageData::species`.
@@ -293,6 +330,7 @@ struct MapContent {
     SkinnedMesh worker;
     FoliageData foliage;
     std::vector<TextureData> textures;
+    LayerSet layers;
 };
 
 // --- Payloads ------------------------------------------------------------------------------------
@@ -305,6 +343,8 @@ void encode_terrain(const TerrainData& terrain, std::vector<u8>& out);
 void encode_meshes(const MeshLibrary& library, std::vector<u8>& out);
 void encode_skinned(const SkinnedMesh& mesh, std::vector<u8>& out);
 void encode_texture(const TextureData& texture, std::vector<u8>& out);
+/// The set's own numbers and its layers; its textures are assets of their own.
+void encode_layers(const LayerSet& layers, std::vector<u8>& out);
 void encode_foliage(const std::vector<FoliageSpecies>& species,
                     const std::vector<CookedCluster>& clusters, std::vector<u8>& out);
 
@@ -313,6 +353,7 @@ void encode_foliage(const std::vector<FoliageSpecies>& species,
 [[nodiscard]] cy::Status decode_meshes(cy::Span<const u8> bytes, MeshLibrary& out);
 [[nodiscard]] cy::Status decode_skinned(cy::Span<const u8> bytes, SkinnedMesh& out);
 [[nodiscard]] cy::Status decode_texture(cy::Span<const u8> bytes, TextureData& out);
+[[nodiscard]] cy::Status decode_layers(cy::Span<const u8> bytes, LayerSet& out);
 [[nodiscard]] cy::Status decode_foliage(cy::Span<const u8> bytes, FoliageData& out);
 
 /// The ground the map spans on the plane, in world metres: the cooked terrain's square and the

@@ -90,9 +90,10 @@ module for one to be.
   `TerrainStore::note_wanted()` is the seam the streamer reports through, and `explain()` already
   distinguishes a budget refusal from a distance.
 - **No signed distance field**, and therefore no runtime excavation — see decision 6.
-- **No shader.** `cy::terrain-cook` authors the surface material as a graph and compiles it; binding
+- **No page producer on a device.** `cy::terrain-cook` authors the surface material as a graph and compiles it; binding
   the produced virtual-texture pages on a device belongs to the renderer-facing work that first
-  samples them.
+  samples them. The tiled path for a device without virtual texturing is
+  [`cy/layered_surface.slang`](../rendering/layered_surface/README.md), which the RTS map's ground is drawn with.
 - **No streamed cell-tile format on disk.** The import pipeline now has a versioned source
   heightfield payload, while `ModifierStack::flatten()` produces runtime tiles into a store.
   Serialising evaluated tiles into a cell's `Terrain` channel is still

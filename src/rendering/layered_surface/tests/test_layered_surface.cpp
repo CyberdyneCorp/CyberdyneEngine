@@ -1,0 +1,333 @@
+// SPDX-License-Identifier: MIT
+// unit.rendering_layered_surface — the table's words, and what the surface function promises:
+//
+//   four layers a pixel     a region of twelve layers makes the fetches a region of four does
+//   no line at the bound    the set of four changes without a step in any weight
+//   filtered per layer      two texels holding a layer in different channels still blend it whole
+//   height decides          where two layers meet the higher shows, and one at weight zero never
+//   slopes do not stretch   a wall reads its texture up the wall; a normal's sweep has no step
+//   the repeat is broken    one repeat along is not the same ground, except where a layer asks
+//   a normal map tilts      away from the way the height rises, on every plane
+//
+// The device's half of the same function is `render.layered_surface`.
+
+#include <cy/test/test.h>
+
+#include <bit>
+#include <cmath>
+#include <numbers>
+
+#include "region_fixture.h"
+
+namespace {
+
+using namespace cy::rendering::layered;
+using cy::f32;
+using cy::u32;
+using cy::u8;
+using cy::Vec2;
+using cy::Vec3;
+using cy::Vec4;
+
+/// Counts filtered reads, which are what a pixel pays for.
+class CountingTextures final : public LayerTextures {
+public:
+    explicit CountingTextures(const LayerTextures& inner) noexcept : inner_(&inner) {}
+    [[nodiscard]] Vec4 map_texel(u32 slot, u32 x, u32 y) const noexcept override {
+        return inner_->map_texel(slot, x, y);
+    }
+    [[nodiscard]] Vec4 sample_grad(u32 slot, Vec2 uv, Vec2 ddx, Vec2 ddy) const noexcept override {
+        ++samples;
+        return inner_->sample_grad(slot, uv, ddx, ddy);
+    }
+    mutable u32 samples = 0;
+
+private:
+    const LayerTextures* inner_;
+};
+
+/// Every texture one flat colour a slot, the layer map one pair of texels wide: layer 0 red and
+/// layer 1 green, half each, at the heights given, with flat normals.
+class FlatTextures final : public LayerTextures {
+public:
+    FlatTextures(f32 red_height, f32 green_height) noexcept {
+        for (u32 texel = 0; texel < 2U; ++texel) {
+            indices[texel] = Vec4{0.0F, 1.0F / 255.0F, 0.0F, 0.0F};
+            shares[texel] = Vec4{0.5F, 0.5F, 0.0F, 0.0F};
+        }
+        colours[2] = Vec4{1.0F, 0.0F, 0.0F, red_height};
+        colours[3] = Vec4{0.5F, 0.5F, 0.4F, 1.0F};
+        colours[4] = Vec4{0.0F, 1.0F, 0.0F, green_height};
+        colours[5] = Vec4{0.5F, 0.5F, 0.8F, 1.0F};
+    }
+    [[nodiscard]] Vec4 map_texel(u32 slot, u32 x, u32 /*y*/) const noexcept override {
+        return slot == 0U ? indices[x] : shares[x];
+    }
+    [[nodiscard]] Vec4 sample_grad(u32 slot, Vec2 /*uv*/, Vec2 /*ddx*/,
+                                   Vec2 /*ddy*/) const noexcept override {
+        return colours[slot];
+    }
+    Vec4 indices[2]{};
+    Vec4 shares[2]{};
+    Vec4 colours[6]{};
+};
+
+/// Two layers over 2 m, every feature off, no broad variation: the blend alone.
+[[nodiscard]] cy::Array<u32> two_layer_table(f32 sharpness, u32 features) {
+    SurfaceRegion region;
+    region.weight_slot = 1;
+    region.map_edge = 2;
+    region.metres = 2.0F;
+    region.height_sharpness = sharpness;
+    region.features = features;
+    region.macro_amplitude = 0.0F;
+    region.meso_amplitude = 0.0F;
+    SurfaceLayer layers[2];
+    layers[0].colour_height_slot = 2;
+    layers[0].normal_roughness_slot = 3;
+    layers[1].colour_height_slot = 4;
+    layers[1].normal_roughness_slot = 5;
+    cy::Array<u32> table(cy::system_allocator(cy::MemoryDomain::Renderer));
+    CY_REQUIRE(pack_layer_table(region, layers, table).has_value());
+    return table;
+}
+
+[[nodiscard]] SurfaceReceiver receiver_at(Vec3 position, Vec3 normal = Vec3{0.0F, 1.0F, 0.0F}) {
+    SurfaceReceiver receiver;
+    receiver.position = position;
+    receiver.normal = normal;
+    return receiver;
+}
+
+[[nodiscard]] f32 difference(Vec3 a, Vec3 b) {
+    return std::fabs(a.x - b.x) + std::fabs(a.y - b.y) + std::fabs(a.z - b.z);
+}
+
+}  // namespace
+
+CY_TEST_CASE("layered surface: the table's words are where the shader reads them") {
+    test::RegionFixture fixture(3);
+    CY_REQUIRE(fixture.pack().has_value());
+    const cy::Span<const u32> words = fixture.table.span();
+    CY_REQUIRE_EQ(words.size(), cy::usize{16U + (3U * 8U)});
+    CY_CHECK_EQ(words[0], 0x534C5943U);
+    CY_CHECK_EQ(words[2], 3U);
+    CY_CHECK_EQ(words[4], 16U);
+    CY_CHECK_EQ(words[6], 1U);
+    CY_CHECK_EQ(words[7], 16U);
+    CY_CHECK_EQ(std::bit_cast<f32>(words[8]), 32.0F);
+    CY_CHECK_EQ(words[10], kLayerAllFeatures);
+    // Layer 1's record: its slots, its repeats a metre and its flag.
+    CY_CHECK_EQ(words[24], 4U);
+    CY_CHECK_EQ(words[25], 5U);
+    CY_CHECK_EQ(std::bit_cast<f32>(words[26]), 1.0F / 2.2F);
+    CY_CHECK_EQ(words[31], kLayerKeepsPattern);
+    CY_CHECK(layer_table_valid(words));
+    CY_CHECK_FALSE(layer_table_valid(words.subspan(0, words.size() - 1U)));
+}
+
+CY_TEST_CASE("layered surface: a region that cannot be drawn is refused") {
+    cy::Array<u32> table(cy::system_allocator(cy::MemoryDomain::Renderer));
+    const test::RegionFixture good(2);
+    const cy::Span<const SurfaceLayer> layers(good.layers.data(), good.layers.size());
+    CY_CHECK_FALSE(
+        pack_layer_table(good.region, cy::Span<const SurfaceLayer>(), table).has_value());
+    const SurfaceLayer many[kMaxRegionLayers + 1U];
+    CY_CHECK_FALSE(pack_layer_table(good.region, many, table).has_value());
+    SurfaceRegion region = good.region;
+    region.map_edge = 1;
+    CY_CHECK_FALSE(pack_layer_table(region, layers, table).has_value());
+    region = good.region;
+    region.meso_metres = 0.0F;
+    CY_CHECK_FALSE(pack_layer_table(region, layers, table).has_value());
+    SurfaceLayer flat[1];
+    flat[0].metres = 0.0F;
+    CY_CHECK_FALSE(pack_layer_table(good.region, flat, table).has_value());
+}
+
+CY_TEST_CASE("layered surface: twelve layers in a region cost a pixel what four do") {
+    u32 most[2] = {};
+    const u32 regions[2] = {4U, 12U};
+    for (u32 which = 0; which < 2U; ++which) {
+        test::RegionFixture fixture(regions[which]);
+        fixture.region.features = 0;
+        CY_REQUIRE(fixture.pack().has_value());
+        const ImageLayerTextures images = fixture.textures();
+        for (u32 step = 0; step < 24U; ++step) {
+            const CountingTextures counted(images);
+            const f32 at = 1.0F + (static_cast<f32>(step) * 1.27F);
+            (void)evaluate_layered_surface(fixture.table.span(), counted,
+                                           receiver_at(Vec3{at, 0.0F, 31.0F - at}));
+            most[which] = std::max(most[which], counted.samples);
+        }
+    }
+    // Four layers of two textures each, with the tiling break and the side planes off.
+    CY_CHECK_EQ(most[0], 8U);
+    CY_CHECK_EQ(most[1], 8U);
+}
+
+CY_TEST_CASE("layered surface: the four strongest change without a step") {
+    // Layer 4 rises through layer 3: the set of four changes where they are level.
+    f32 before[kMaxRegionLayers] = {};
+    f32 largest = 0.0F;
+    for (u32 step = 0; step <= 200U; ++step) {
+        const f32 rising = 0.2F * (static_cast<f32>(step) / 200.0F);
+        f32 weights[kMaxRegionLayers] = {0.4F, 0.3F, 0.2F, 0.1F, rising};
+        bound_weights(weights);
+        f32 total = 0.0F;
+        u32 held = 0;
+        for (u32 layer = 0; layer < kMaxRegionLayers; ++layer) {
+            total += weights[layer];
+            held += weights[layer] > 0.0F ? 1U : 0U;
+            if (step > 0U) {
+                largest = std::max(largest, std::fabs(weights[layer] - before[layer]));
+            }
+            before[layer] = weights[layer];
+        }
+        CY_CHECK_NEAR(total, 1.0F, 1.0e-5F);
+        CY_CHECK_LE(held, kLayersPerPixel);
+    }
+    CY_CHECK_LT(largest, 0.01F);
+}
+
+CY_TEST_CASE("layered surface: a layer held in different channels is still one layer") {
+    const cy::Array<u32> table = two_layer_table(0.0F, 0);
+    FlatTextures textures(0.0F, 0.0F);
+    // Layer 1 is the left texel's first channel and the right texel's second.
+    textures.indices[0] = Vec4{1.0F / 255.0F, 0.0F, 0.0F, 0.0F};
+    textures.shares[0] = Vec4{0.7F, 0.3F, 0.0F, 0.0F};
+    textures.indices[1] = Vec4{0.0F, 1.0F / 255.0F, 0.0F, 0.0F};
+    textures.shares[1] = Vec4{0.3F, 0.7F, 0.0F, 0.0F};
+    for (const f32 x : {0.5F, 0.8F, 1.0F, 1.5F}) {
+        const LayeredSurface surface =
+            evaluate_layered_surface(table.span(), textures, receiver_at(Vec3{x, 0.0F, 1.0F}));
+        CY_CHECK_NEAR(surface.albedo.x, 0.3F, 1.0e-5F);
+        CY_CHECK_NEAR(surface.albedo.y, 0.7F, 1.0e-5F);
+    }
+}
+
+CY_TEST_CASE("layered surface: height decides which of two layers shows") {
+    const SurfaceReceiver middle = receiver_at(Vec3{1.0F, 0.0F, 1.0F});
+    // No sharpness: half each, whatever the heights.
+    const LayeredSurface linear =
+        evaluate_layered_surface(two_layer_table(0.0F, 0).span(), FlatTextures(1.0F, 0.0F), middle);
+    CY_CHECK_NEAR(linear.albedo.x, 0.5F, 1.0e-5F);
+    CY_CHECK_NEAR(linear.roughness, 0.6F, 1.0e-5F);
+    // The higher layer covers the lower, each way round.
+    const cy::Array<u32> sharp = two_layer_table(6.0F, 0);
+    CY_CHECK_GT(evaluate_layered_surface(sharp.span(), FlatTextures(1.0F, 0.0F), middle).albedo.x,
+                0.97F);
+    CY_CHECK_GT(evaluate_layered_surface(sharp.span(), FlatTextures(0.0F, 1.0F), middle).albedo.y,
+                0.97F);
+    // A layer the map gives no weight does not show, however high it stands.
+    FlatTextures absent(0.0F, 1.0F);
+    absent.shares[0] = Vec4{1.0F, 0.0F, 0.0F, 0.0F};
+    absent.shares[1] = absent.shares[0];
+    CY_CHECK_EQ(evaluate_layered_surface(sharp.span(), absent, middle).albedo.y, 0.0F);
+}
+
+CY_TEST_CASE("layered surface: steep ground is projected from its side") {
+    const SurfaceProjection flat = project_surface(cy::normalize(Vec3{0.3F, 1.0F, 0.1F}), true);
+    CY_CHECK_EQ(flat.axis[0], 1U);
+    CY_CHECK_EQ(flat.weight[1], 0.0F);
+    const SurfaceProjection wall = project_surface(Vec3{1.0F, 0.0F, 0.0F}, true);
+    CY_CHECK_EQ(wall.axis[0], 0U);
+    CY_CHECK_EQ(wall.weight[0], 1.0F);
+    const SurfaceProjection slope = project_surface(cy::normalize(Vec3{0.0F, 1.0F, 1.0F}), true);
+    CY_CHECK_NEAR(slope.weight[0], 0.5F, 1.0e-4F);
+    CY_CHECK_NEAR(slope.weight[1], 0.5F, 1.0e-4F);
+
+    // Up a wall the ground changes; from above alone it is one stretched texel.
+    test::RegionFixture fixture(2);
+    const Vec3 facing{1.0F, 0.0F, 0.0F};
+    f32 moved[2] = {};
+    const u32 features[2] = {0U, kLayerSideProjection};
+    for (u32 which = 0; which < 2U; ++which) {
+        fixture.region.features = features[which];
+        CY_REQUIRE(fixture.pack().has_value());
+        const ImageLayerTextures images = fixture.textures();
+        const auto albedo = [&](f32 height) {
+            return evaluate_layered_surface(fixture.table.span(), images,
+                                            receiver_at(Vec3{9.0F, height, 9.0F}, facing))
+                .albedo;
+        };
+        moved[which] = difference(albedo(0.2F), albedo(0.9F));
+    }
+    CY_CHECK_EQ(moved[0], 0.0F);
+    CY_CHECK_GT(moved[1], 0.02F);
+}
+
+CY_TEST_CASE("layered surface: a turning normal never steps the projection") {
+    f32 before[3] = {};
+    f32 largest = 0.0F;
+    for (u32 step = 0; step <= 2000U; ++step) {
+        const f32 angle = static_cast<f32>(step) * (std::numbers::pi_v<f32> / 2000.0F);
+        // A path that passes near no corner of the cube, where three planes meet.
+        const Vec3 normal = cy::normalize(Vec3{std::cos(angle), std::sin(angle), 0.35F});
+        const SurfaceProjection at = project_surface(normal, true);
+        f32 shares[3] = {};
+        shares[at.axis[0]] += at.weight[0];
+        shares[at.axis[1]] += at.weight[1];
+        for (u32 axis = 0; axis < 3U; ++axis) {
+            if (step > 0U) {
+                largest = std::max(largest, std::fabs(shares[axis] - before[axis]));
+            }
+            before[axis] = shares[axis];
+        }
+    }
+    CY_CHECK_LT(largest, 0.02F);
+}
+
+CY_TEST_CASE("layered surface: one repeat along is not the same ground") {
+    test::RegionFixture fixture(2);
+    // One layer everywhere, so only the texture's own repeat is measured.
+    fixture.images[0] = test::make_image(
+        16, false, [](u32, u32, u32 channel) -> u8 { return static_cast<u8>(channel); });
+    fixture.images[1] = test::make_image(
+        16, false, [](u32, u32, u32 channel) -> u8 { return channel == 0U ? 255U : 0U; });
+    fixture.views[0] = fixture.images[0].view();
+    fixture.views[1] = fixture.images[1].view();
+    fixture.region.macro_amplitude = 0.0F;
+    fixture.region.meso_amplitude = 0.0F;
+    const auto repeat_error = [&](u32 features, u32 flags) {
+        fixture.region.features = features;
+        fixture.layers[0].flags = flags;
+        CY_REQUIRE(fixture.pack().has_value());
+        const ImageLayerTextures images = fixture.textures();
+        const f32 repeat = fixture.layers[0].metres * 8.0F;
+        f32 total = 0.0F;
+        for (u32 step = 0; step < 40U; ++step) {
+            const Vec3 at{1.0F + (static_cast<f32>(step) * 0.31F), 0.0F, 5.0F};
+            const Vec3 along = at + Vec3{repeat, 0.0F, 0.0F};
+            total += difference(
+                evaluate_layered_surface(fixture.table.span(), images, receiver_at(at)).albedo,
+                evaluate_layered_surface(fixture.table.span(), images, receiver_at(along)).albedo);
+        }
+        return total / 40.0F;
+    };
+    CY_CHECK_LT(repeat_error(0, 0), 1.0e-3F);
+    CY_CHECK_GT(repeat_error(kLayerTilingBreak, 0), 0.05F);
+    CY_CHECK_LT(repeat_error(kLayerTilingBreak, kLayerKeepsPattern), 1.0e-3F);
+}
+
+CY_TEST_CASE("layered surface: a normal map tilts the normal downhill on every plane") {
+    FlatTextures textures(0.0F, 0.0F);
+    // The height rises along u: red under a half, which is minus its slope.
+    textures.colours[3] = Vec4{0.3F, 0.5F, 0.4F, 1.0F};
+    textures.colours[5] = textures.colours[3];
+    const cy::Array<u32> table = two_layer_table(0.0F, kLayerNormalMaps | kLayerSideProjection);
+    const auto normal = [&](Vec3 facing) {
+        return evaluate_layered_surface(table.span(), textures,
+                                        receiver_at(Vec3{1.0F, 0.0F, 1.0F}, facing))
+            .normal;
+    };
+    // u is x on the ground and on a wall facing z, and z on a wall facing x.
+    CY_CHECK_LT(normal(Vec3{0.0F, 1.0F, 0.0F}).x, -0.3F);
+    CY_CHECK_LT(normal(Vec3{0.0F, 0.0F, 1.0F}).x, -0.3F);
+    CY_CHECK_LT(normal(Vec3{1.0F, 0.0F, 0.0F}).z, -0.3F);
+    CY_CHECK_NEAR(cy::length(normal(Vec3{0.0F, 1.0F, 0.0F})), 1.0F, 1.0e-5F);
+    // And with normal maps off, the surface's own normal is returned untouched.
+    const LayeredSurface plain = evaluate_layered_surface(two_layer_table(0.0F, 0).span(), textures,
+                                                          receiver_at(Vec3{1.0F, 0.0F, 1.0F}));
+    CY_CHECK_EQ(plain.normal.y, 1.0F);
+}

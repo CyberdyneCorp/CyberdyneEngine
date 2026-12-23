@@ -21,6 +21,7 @@ may not appear above the backends.
 | `cy/light.slang` | punctual light evaluation in physical units, camera-relative |
 | `cy/cluster.slang` | the cluster grid and its exponential depth slicing |
 | `cy/decal.slang` | projected box decals applied to a surface BEFORE it is lit — the angle and distance fades, the authored shapes, the surface-gradient normal tilt — over any `ICyDecalSource`, from the table `decals::pack_decal_table` writes |
+| `cy/layered_surface.slang` | a ground of many layers as a surface: at most four at a pixel, height blending, side projection, a tiling break and normals, over any `ICyLayerSource`, from the table `layered::pack_layer_table` writes |
 | `cy/shadow.slang` | shadow sampling, with the sample count as a specialization constant, and percentage-closer soft shadows — blocker search, directional penumbra, variable filter — over any `IShadowDepthSource` |
 | `cy/material.slang` | the material interface: one method, returning a `Surface` |
 | `cy/tonemap.slang` | Reinhard and the ACES filmic approximation, with exposure separated |

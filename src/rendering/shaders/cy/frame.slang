@@ -411,6 +411,17 @@ public float4 cyMaterialSampleTextureLevel(uint bindlessIndex, float2 uv, float 
 {
     return cyFrameGlobals.textures[bindlessIndex].SampleLevel(cyFrameGlobals.sampler, uv, level);
 }
+
+public float4 cyMaterialSampleTextureGrad(uint bindlessIndex, float2 uv, float2 uvDdx, float2 uvDdy)
+{
+    return cyFrameGlobals.textures[bindlessIndex].SampleGrad(cyFrameGlobals.sampler, uv, uvDdx,
+                                                             uvDdy);
+}
+
+public float4 cyMaterialLoadTexture(uint bindlessIndex, uint2 texel)
+{
+    return cyFrameGlobals.textures[bindlessIndex].Load(int3(int2(texel), 0));
+}
 #endif
 
 /// The one push constant: which draw is being recorded.

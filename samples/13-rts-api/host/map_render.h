@@ -51,6 +51,7 @@
 #include <vector>
 
 #include "illumination.h"
+#include "layered_ground.h"
 
 namespace cy::rhi {
 class Device;
@@ -93,6 +94,9 @@ struct MapRenderOptions {
     bool hud = true;
     bool ambient_occlusion = true;
     bool shadows = true;
+    /// How the ground is shaded (`--ground`). The report's `ground` is the tier it was drawn at,
+    /// which is `Baked` where the device cannot draw the one asked for.
+    GroundTier ground = GroundTier::High;
     /// The graphics API's validation layer, which every other run of this sample keeps on. Off is
     /// for measuring what the frame costs, which the layer's own checks would be part of.
     bool validation = true;
@@ -123,6 +127,7 @@ struct MapFrameSample {
     cy::f64 device_wait_ms = 0.0;
     cy::f64 gi_device_ms = 0.0;
     cy::f64 fog_device_ms = 0.0;
+    cy::f64 opaque_device_ms = 0.0;
     cy::u32 draws = 0;
     cy::u32 skinned_draws = 0;
 };
@@ -143,12 +148,14 @@ struct MapRenderReport {
     cy::f64 device_wait_ms = 0.0;
     cy::f64 gi_device_ms = 0.0;
     cy::f64 fog_device_ms = 0.0;
+    cy::f64 opaque_device_ms = 0.0;
     cy::u32 draws = 0;
     cy::u32 skinned_draws = 0;
     cy::u32 instances = 0;
     cy::u32 triangles = 0;
     cy::u32 plants = 0;
     cy::u32 stills = 0;
+    GroundTier ground = GroundTier::Baked;
     cy::u32 validation_errors = 0;
     /// On the last frame: figures of another side drawn because blue sees them, and withheld
     /// because it does not (the camp's raiders and the company's second group).

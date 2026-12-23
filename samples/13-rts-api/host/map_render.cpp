@@ -17,6 +17,7 @@
 #include <cy/rendering/fog_of_war/minimap.h>
 #include <cy/rendering/gi_gpu/gpu_frame.h>
 #include <cy/rendering/graph/executor.h>
+#include <cy/rendering/graph/frame_timestamps.h>
 #include <cy/rendering/lighting/soft_shadows.h>
 #include <cy/rendering/material/standard.h>
 #include <cy/rendering/minimap/topographic.h>
@@ -45,7 +46,9 @@
 #include "fog.h"
 #include "golden.h"
 #include "illumination.h"
+#include "layered_ground.h"
 #include "map_format.h"
+#include "map_layers.h"
 #include "map_minimap.h"
 #include "present_pass.h"
 #include "rts_host.h"
@@ -81,10 +84,13 @@ using map::MeshPart;
 
 /// The frame-texture slots the frame's own targets are bound at. The material textures take the
 /// low slots the device's table hands out.
-constexpr u32 kGiDiffuseSlot = 118;
+constexpr u32 kFirstFrameTextureSlot = 118;
+constexpr u32 kGiDiffuseSlot = kFirstFrameTextureSlot;
 constexpr u32 kGiSpecularSlot = 119;
 constexpr u32 kOcclusionSlot = 120;
 constexpr u32 kShadowSlot = 121;
+/// The first instance placed, and the only one `LayeredGround` shades.
+constexpr u32 kTerrainInstance = 0;
 constexpr u32 kShadowExtent = 2048;
 constexpr f32 kNear = 0.25F;
 constexpr f32 kFar = 400.0F;
@@ -482,6 +488,10 @@ struct MapRenderer::State {
     pipeline::FrameRecorder recorder;
     cy::render::RenderServer server;
     pipeline::MaterialTextureTable textures;
+    LayeredGround layered;
+    /// The opaque pass, timed on the device: the pass the ground is shaded in.
+    rendering::FrameTimestamps opaque_timer;
+    rendering::FramePassCallback opaque_pass;
     rendering::skinning::SkinnedScene skins;
     FigurePoser poser;
     rendering::occlusion::AmbientOcclusionPass occlusion;
@@ -566,6 +576,9 @@ struct MapRenderer::State {
     Mat4 relative_view = Mat4::identity();
     Mat4 projection = Mat4::identity();
     Vec3 eye{0.0F, 0.0F, 0.0F};
+    /// Where the layer map's square starts, metres.
+    f64 ground_corner_x = 0.0;
+    f64 ground_corner_z = 0.0;
     Vec3 forward{0.0F, 0.0F, -1.0F};
     Vec3 focus{16.0F, 0.0F, 16.0F};
     f32 fov = 0.9F;
@@ -608,6 +621,7 @@ struct MapRenderer::State {
     /// The newest completed frame's device costs.
     f64 settled_gi_ms = 0.0;
     f64 settled_fog_ms = 0.0;
+    f64 settled_opaque_ms = 0.0;
 
     [[nodiscard]] Status wait_queue(rhi::QueueKind queue, u64 value) const noexcept {
         constexpr u64 kSettleTimeoutNs = 10'000'000'000ULL;
@@ -646,6 +660,9 @@ struct MapRenderer::State {
         settled_gi_ms = options.gi && cost.any() ? cost.total_ms() : 0.0;
         const f64 fog_ms = options.fog ? fog.last_device_ms() : -1.0;
         settled_fog_ms = fog_ms > 0.0 ? fog_ms : 0.0;
+        u64 stamps[2] = {};
+        const bool timed = opaque_timer.read(cy::Span<u64>(stamps)) && stamps[1] >= stamps[0];
+        settled_opaque_ms = timed ? static_cast<f64>(stamps[1] - stamps[0]) / 1.0e6 : 0.0;
     }
     std::vector<u32> pixels;
     u64 frame = 0;
@@ -774,6 +791,8 @@ struct MapRenderer::State {
             sources.push_back(&texture);
         }
         sources.push_back(&content.albedo);
+        const auto first_layer = sources.size();
+        append_layer_textures(content.layers, sources);
         std::vector<pipeline::TextureUpload> uploads;
         std::vector<cy::render::TextureHandle> handles;
         for (const map::TextureData* texture : sources) {
@@ -805,7 +824,104 @@ struct MapRenderer::State {
         resident.resize(textures.resident());
         (void)textures.slots(
             cy::Span<pipeline::MaterialTextureSlot>(resident.data(), resident.size()));
+        create_ground(content.layers, cy::Span<const u32>(slot_of_texture.data() + first_layer,
+                                                          slot_of_texture.size() - first_layer));
         return cy::ok();
+    }
+
+    /// Settle the tier the ground is drawn at, and for a layered one add what it reads: the layers'
+    /// textures in their own order, then the layer map's indices and weights.
+    void append_layer_textures(const map::LayerSet& layers,
+                               std::vector<const map::TextureData*>& sources) {
+        const auto needed = static_cast<u32>(layers.textures.size()) + 2U;
+        const auto taken = static_cast<u32>(sources.size());
+        const u32 room = kFirstFrameTextureSlot - std::min(taken, kFirstFrameTextureSlot);
+        const GroundChoice choice =
+            choose_ground(options.ground, needed, room,
+                          device->capabilities().limits().max_bound_descriptor_sets);
+        note_ground(choice);
+        if (choice.tier == GroundTier::Baked) {
+            return;
+        }
+        for (const map::TextureData& texture : layers.textures) {
+            sources.push_back(&texture);
+        }
+        sources.push_back(&layers.indices);
+        sources.push_back(&layers.weights);
+    }
+
+    void note_ground(const GroundChoice& choice) noexcept {
+        report.ground = choice.tier;
+        if (choice.reason != nullptr) {
+            std::fprintf(stderr, "rts map ground: drawn baked rather than %s: %s\n",
+                         ground_tier_name(options.ground), choice.reason);
+        }
+    }
+
+    /// `slots` are `append_layer_textures`' own, in its order. A ground that cannot be made leaves
+    /// the baked one, which is always there, and says why.
+    void create_ground(const map::LayerSet& layers, cy::Span<const u32> slots) noexcept {
+        if (report.ground == GroundTier::Baked) {
+            return;
+        }
+        for (usize at = 1; at < slots.size(); ++at) {
+            if (slots[at] != slots[0] + at) {
+                note_ground({GroundTier::Baked, "the layers' textures are not in adjacent slots"});
+                return;
+            }
+        }
+        map::LayerSlots placed;
+        placed.first_texture = slots[0];
+        placed.indices = slots[slots.size() - 2U];
+        placed.weights = slots[slots.size() - 1U];
+        cy::Array<u32> table(*allocator);
+        Status made = map::pack_layers(layers, placed, ground_tier_features(report.ground), table);
+        if (made) {
+            made = layered.create(*device, pipelines, table.span());
+        }
+        if (!made) {
+            note_ground({GroundTier::Baked, made.error().message});
+            return;
+        }
+        ground_corner_x = static_cast<f64>(layers.origin_x);
+        ground_corner_z = static_cast<f64>(layers.origin_z);
+        recorder.set_draw_pipeline(&State::select_pipeline, this);
+    }
+
+    /// The ground's draw in the opaque pass is the layered variant's; every other draw, and the
+    /// ground's depth and shadow, are the frame's own.
+    static bool select_pipeline(pipeline::FramePipelineKind kind, const cy::render::DrawItem& item,
+                                const rendering::GpuDrawInstance& draw, void* user,
+                                pipeline::DrawPipelineSelection& out) noexcept {
+        (void)item;
+        if (kind != pipeline::FramePipelineKind::Opaque || draw.instance_slot != kTerrainInstance) {
+            return false;
+        }
+        static_cast<const State*>(user)->layered.select(out);
+        return true;
+    }
+
+    /// The opaque pass between two timestamps. The queries are reset here because the pass opens
+    /// its rendering scope inside `opaque_pass`, and a reset is not allowed within one.
+    static void record_opaque(const rendering::PassContext& pass, void* user) noexcept {
+        auto* self = static_cast<State*>(user);
+        self->opaque_timer.reset(*pass.commands);
+        self->opaque_timer.stamp(*pass.commands, 0);
+        self->opaque_pass.record(pass, self->opaque_pass.user);
+        self->opaque_timer.stamp(*pass.commands, 1);
+        self->opaque_timer.complete();
+    }
+
+    void time_opaque(rendering::assembly::FrameSinks& sinks) noexcept {
+        rendering::FramePassCallback& pass =
+            sinks.passes[static_cast<usize>(rendering::FramePassKind::Opaque)];
+        if (!opaque_timer.created() || pass.record == nullptr) {
+            return;
+        }
+        opaque_timer.advance();
+        opaque_pass = pass;
+        pass.record = &State::record_opaque;
+        pass.user = this;
     }
 
     [[nodiscard]] Status set_material(u32 slot, Vec3 colour, f32 roughness, f32 metallic,
@@ -1917,6 +2033,10 @@ struct MapRenderer::State {
         if (Status hooked = before_assemble(frame_view, sinks); !hooked) {
             return hooked;
         }
+        time_opaque(sinks);
+        if (layered.ready()) {
+            layered.place(slot, eye_from_corner(eye, ground_corner_x, ground_corner_z));
+        }
         if (Status assembled = assembly.assemble(index, frame_view, sinks, graph, out);
             !assembled) {
             return assembled;
@@ -2206,6 +2326,8 @@ MapRenderer::~MapRenderer() {
         state.fog.destroy();
         state.occlusion.destroy();
         state.skins.destroy();
+        state.opaque_timer.destroy();
+        state.layered.destroy();
         state.textures.shutdown();
         state.bindings.shutdown();
         state.pipelines.shutdown();
@@ -2266,6 +2388,7 @@ cy::Status MapRenderer::start(RtsHost& host, const MapContent& content,
     if (Status made = state.create_frame(materials); !made) {
         return made;
     }
+    state.opaque_timer.create(*state.device, "rts opaque timestamps", 2, State::kFramesAhead);
     std::vector<u32> slot_of_texture;
     if (Status made = state.create_textures(content, slot_of_texture); !made) {
         return made;
@@ -2454,6 +2577,7 @@ cy::Status MapRenderer::frame(RtsHost& host, const PresentTarget* present) noexc
                                  state.last_wait_ms,
                                  state.settled_gi_ms,
                                  state.settled_fog_ms,
+                                 state.settled_opaque_ms,
                                  report.draws,
                                  report.skinned_draws};
     if (report.last.timed) {
@@ -2466,6 +2590,7 @@ cy::Status MapRenderer::frame(RtsHost& host, const PresentTarget* present) noexc
         report.device_wait_ms += state.last_wait_ms;
         report.gi_device_ms += report.last.gi_device_ms;
         report.fog_device_ms += report.last.fog_device_ms;
+        report.opaque_device_ms += report.last.opaque_device_ms;
     }
     if (video) {
         char name[64];
@@ -2509,7 +2634,8 @@ void MapRenderer::print_report() const noexcept {
         "game_ms=%.3f record_ms=%.3f device_wait_ms=%.3f gi_device_ms=%.3f fog_device_ms=%.4f "
         "draws=%u skinned_draws=%u "
         "instances=%u triangles=%u plants=%u stills=%u validation_errors=%u enemies_shown=%u "
-        "enemies_hidden=%u gi=%d fog=%d hud=%d ao=%d shadows=%d\n",
+        "enemies_hidden=%u gi=%d fog=%d hud=%d ao=%d shadows=%d ground=%s "
+        "opaque_device_ms=%.3f\n",
         state_->options.width, state_->options.height,
         static_cast<unsigned long long>(report.frames),
         static_cast<unsigned long long>(report.timed), report.frame_ms / timed, report.worst_ms,
@@ -2518,7 +2644,8 @@ void MapRenderer::print_report() const noexcept {
         report.skinned_draws, report.instances, report.triangles, report.plants, report.stills,
         report.validation_errors, report.enemies_shown, report.enemies_hidden,
         state_->options.gi ? 1 : 0, state_->options.fog ? 1 : 0, state_->options.hud ? 1 : 0,
-        state_->options.ambient_occlusion ? 1 : 0, state_->options.shadows ? 1 : 0);
+        state_->options.ambient_occlusion ? 1 : 0, state_->options.shadows ? 1 : 0,
+        ground_tier_name(report.ground), report.opaque_device_ms / timed);
     if (state_->battle) {
         const f64 composed = static_cast<f64>(std::max<u64>(report.minimap_composed, 1));
         std::printf(

@@ -10,6 +10,7 @@
 #include <cy/core/jobs/async.h>
 #include <cy/core/jobs/job_system.h>
 
+#include <algorithm>
 #include <chrono>
 #include <vector>
 
@@ -24,6 +25,27 @@ struct Expectation {
     AssetKind kind;
     Status (*decode)(cy::Span<const u8> payload, cy::AssetId id, MapContent& out);
 };
+
+/// Decode a texture into place `index` of a list, growing the list to hold it.
+[[nodiscard]] Status decode_indexed(cy::Span<const u8> payload, u64 index,
+                                    std::vector<TextureData>& list) {
+    if (list.size() <= index) {
+        list.resize(index + 1);
+    }
+    return decode_texture(payload, list[index]);
+}
+
+/// The layer map is two images of one square, and every index in it names a layer.
+[[nodiscard]] bool layer_map_consistent(const LayerSet& layers) noexcept {
+    const TextureData& indices = layers.indices;
+    const TextureData& weights = layers.weights;
+    if (indices.width < 2 || indices.width != indices.height || weights.width != indices.width ||
+        weights.height != indices.height || indices.srgb || weights.srgb) {
+        return false;
+    }
+    return std::ranges::all_of(indices.pixels,
+                               [&](u8 layer) { return layer < layers.layers.size(); });
+}
 
 [[nodiscard]] Expectation expectation_of(cy::AssetId id) noexcept {
     if (id == kLayoutAsset) {
@@ -61,14 +83,27 @@ struct Expectation {
                     return decode_foliage(p, o.foliage);
                 }};
     }
+    if (id == kLayersAsset) {
+        return {AssetKind::Binary, [](cy::Span<const u8> p, cy::AssetId, MapContent& o) {
+                    return decode_layers(p, o.layers);
+                }};
+    }
+    if (id == kLayerIndicesAsset || id == kLayerWeightsAsset) {
+        return {AssetKind::Texture, [](cy::Span<const u8> p, cy::AssetId at, MapContent& o) {
+                    return decode_texture(
+                        p, at == kLayerIndicesAsset ? o.layers.indices : o.layers.weights);
+                }};
+    }
+    if (id.high() == kMapNamespace && id.low() >= kFirstLayerTexture &&
+        id.low() < kFirstLayerTexture + (cy::u64{kMaxSurfaceLayers} * 2U)) {
+        return {AssetKind::Texture, [](cy::Span<const u8> p, cy::AssetId at, MapContent& o) {
+                    return decode_indexed(p, at.low() - kFirstLayerTexture, o.layers.textures);
+                }};
+    }
     if (id.high() == kMapNamespace && id.low() >= kFirstContentTexture &&
         id.low() < kFirstContentTexture + kMaxContentTextures) {
         return {AssetKind::Texture, [](cy::Span<const u8> p, cy::AssetId at, MapContent& o) {
-                    const auto index = static_cast<std::size_t>(at.low() - kFirstContentTexture);
-                    if (o.textures.size() <= index) {
-                        o.textures.resize(index + 1);
-                    }
-                    return decode_texture(p, o.textures[index]);
+                    return decode_indexed(p, at.low() - kFirstContentTexture, o.textures);
                 }};
     }
     return {AssetKind::Unknown, nullptr};
@@ -188,8 +223,9 @@ Status load_map(cy::Allocator& allocator, const std::string& package, MapContent
         return up;
     }
     // THE LAYOUT FIRST: it says how many content textures the package holds.
-    const cy::AssetId fixed[] = {kLayoutAsset, kTerrainAsset, kGroundAsset, kAlbedoAsset,
-                                 kPropsAsset,  kWorkerAsset,  kFoliageAsset};
+    const cy::AssetId fixed[] = {kLayoutAsset,       kTerrainAsset,     kGroundAsset,  kAlbedoAsset,
+                                 kPropsAsset,        kWorkerAsset,      kFoliageAsset, kLayersAsset,
+                                 kLayerIndicesAsset, kLayerWeightsAsset};
     for (const cy::AssetId id : fixed) {
         if (Status loaded = load_one(services.assets(), id, out, report); !loaded) {
             detail = "asset " + std::to_string(id.low());
@@ -202,6 +238,17 @@ Status load_map(cy::Allocator& allocator, const std::string& package, MapContent
             detail = "texture " + out.layout.textures[index];
             return loaded;
         }
+    }
+    for (std::size_t index = 0; index < out.layers.layers.size() * 2U; ++index) {
+        const cy::AssetId id{kMapNamespace, kFirstLayerTexture + index};
+        if (Status loaded = load_one(services.assets(), id, out, report); !loaded) {
+            detail = "layer " + out.layers.layers[index / 2U].name;
+            return loaded;
+        }
+    }
+    if (!layer_map_consistent(out.layers)) {
+        return cy::fail(cy::ErrorCode::InvalidArgument,
+                        "the package's layer map disagrees with its layers");
     }
     if (out.textures.size() != out.layout.textures.size()) {
         return cy::fail(cy::ErrorCode::InvalidArgument,

@@ -1,0 +1,330 @@
+// SPDX-License-Identifier: MIT
+// map_layers.cpp — the terrain's layers as textures. See map_layers.h.
+
+#include "map_layers.h"
+
+#include <cy/import/image_codecs.h>
+#include <cy/rendering/layered_surface/layered_surface.h>
+
+#include <algorithm>
+#include <cmath>
+
+namespace sample::rts::map {
+namespace {
+
+using cy::Status;
+using cy::usize;
+using cy::Vec4;
+namespace layered = cy::rendering::layered;
+
+static_assert(kMaxSurfaceLayers == layered::kMaxRegionLayers);
+
+/// How many lengths of its declared detail one repeat of a computed layer covers. At two, the
+/// coarsest octave is four values and the eye finds the grid whatever the tiling break does.
+constexpr u32 kDetailsPerRepeat = 4;
+/// The depth, in metres, a computed height's zero to one spans.
+constexpr f32 kNoiseRelief = 0.05F;
+constexpr f32 kRowsRelief = 0.12F;
+
+/// One layer over one repeat, before it is encoded. Row-major, `width * height` each.
+struct LayerField {
+    u32 width = 0;
+    u32 height = 0;
+    std::vector<Vec4> colour_height;
+    std::vector<Vec4> surface;
+};
+
+[[nodiscard]] Vec3 scaled(Vec3 colour, f32 factor) noexcept {
+    return Vec3{colour.x * factor, colour.y * factor, colour.z * factor};
+}
+
+/// Seven octaves of periodic noise in [0, 1], from the length of the layer's detail down.
+[[nodiscard]] f32 periodic_fractal(f32 u, f32 v, u32 seed) noexcept {
+    f32 total = 0.0F;
+    f32 reach = 0.0F;
+    f32 weight = 1.0F;
+    for (u32 octave = 0; octave < 7U; ++octave) {
+        total += weight * periodic_noise(u, v, kDetailsPerRepeat << octave, seed + octave);
+        reach += weight;
+        weight *= 0.55F;
+    }
+    return total / reach;
+}
+
+/// A normal's x and y as stored, from the slope of a height in metres.
+[[nodiscard]] Vec2 encode_normal(f32 along_u, f32 along_v) noexcept {
+    const f32 scale = 0.5F / std::sqrt((along_u * along_u) + (along_v * along_v) + 1.0F);
+    return Vec2{0.5F - (along_u * scale), 0.5F - (along_v * scale)};
+}
+
+/// Fill the surface from the field's own heights: the slope as the normal, hollows occluded.
+void surface_from_height(LayerField& field, f32 metres, f32 relief) {
+    const auto height_at = [&](u32 x, u32 y) {
+        return field
+            .colour_height[(static_cast<usize>(y % field.height) * field.width) + (x % field.width)]
+            .w;
+    };
+    const f32 per_u = relief * static_cast<f32>(field.width) / (2.0F * metres);
+    const f32 per_v = relief * static_cast<f32>(field.height) / (2.0F * metres);
+    field.surface.clear();
+    for (u32 y = 0; y < field.height; ++y) {
+        for (u32 x = 0; x < field.width; ++x) {
+            const f32 along_u = height_at(x + 1U, y) - height_at(x + field.width - 1U, y);
+            const f32 along_v = height_at(x, y + 1U) - height_at(x, y + field.height - 1U);
+            const Vec2 normal = encode_normal(along_u * per_u, along_v * per_v);
+            const f32 h = height_at(x, y);
+            field.surface.push_back(
+                Vec4{normal.x, normal.y, 0.95F - (0.1F * h), 0.75F + (0.25F * h)});
+        }
+    }
+}
+
+/// One repeat of noise whose mean is exactly a half. The coarsest octave has sixteen lattice
+/// values, so without this a layer's ground would be lighter or darker than the colour it declares.
+[[nodiscard]] std::vector<f32> centred_noise(u32 edge, u32 seed) {
+    std::vector<f32> noise;
+    f64 total = 0.0;
+    for (u32 texel = 0; texel < edge * edge; ++texel) {
+        const u32 column = texel % edge;
+        const u32 row = texel / edge;
+        const f32 u = (static_cast<f32>(column) + 0.5F) / static_cast<f32>(edge);
+        const f32 v = (static_cast<f32>(row) + 0.5F) / static_cast<f32>(edge);
+        noise.push_back(periodic_fractal(u, v, seed));
+        total += static_cast<f64>(noise.back());
+    }
+    const auto shift = static_cast<f32>(0.5 - (total / static_cast<f64>(noise.size())));
+    for (f32& value : noise) {
+        value += shift;
+    }
+    return noise;
+}
+
+/// A `noise` or `rows` layer: its declared detail, made to repeat.
+[[nodiscard]] LayerField computed_field(const LayerBake& layer, u32 edge, u32 seed) {
+    LayerField field;
+    field.width = edge;
+    field.height = edge;
+    const std::vector<f32> centred = centred_noise(edge, seed);
+    for (u32 texel = 0; texel < edge * edge; ++texel) {
+        const f32 noise = centred[texel];
+        f32 height = noise;
+        f32 factor = 1.0F + (layer.contrast * 2.0F * (noise - 0.5F));
+        if (layer.rows) {
+            const f32 u = (static_cast<f32>(texel % edge) + 0.5F) / static_cast<f32>(edge);
+            const f32 furrow = std::sin(u * static_cast<f32>(kDetailsPerRepeat) * 6.2831853F);
+            height = 0.5F + (0.4F * furrow) + (0.2F * (noise - 0.5F));
+            factor = 1.0F + (layer.contrast * 0.5F * furrow) + (0.15F * (noise - 0.5F));
+        }
+        const Vec3 colour = scaled(layer.colour, factor);
+        field.colour_height.push_back(
+            Vec4{colour.x, colour.y, colour.z, std::clamp(height, 0.0F, 1.0F)});
+    }
+    surface_from_height(field, layer.metres * static_cast<f32>(kDetailsPerRepeat),
+                        layer.rows ? kRowsRelief : kNoiseRelief);
+    return field;
+}
+
+/// A layer with a content image: the bake's colour, texel for texel, its brightness as the height.
+[[nodiscard]] LayerField image_field(const LayerBake& layer) {
+    const Image& image = *layer.texture;
+    LayerField field;
+    field.width = image.width;
+    field.height = image.height;
+    for (const Vec3& texel : image.linear) {
+        const f32 relative = luminance(texel) / image.mean_luminance;
+        const Vec3 colour = scaled(layer.colour, 1.0F + (layer.contrast * (relative - 1.0F)));
+        field.colour_height.push_back(
+            Vec4{colour.x, colour.y, colour.z, std::clamp(relative * 0.5F, 0.0F, 1.0F)});
+    }
+    surface_from_height(field, layer.metres, kNoiseRelief);
+    return field;
+}
+
+[[nodiscard]] Status decode_companion(const std::string& path, const LayerField& field,
+                                      u32 channels, cy::import::ImageData& out,
+                                      std::string& detail) {
+    detail = path;
+    std::vector<u8> bytes;
+    if (Status read = read_file(path, bytes); !read) {
+        return read;
+    }
+    cy::Expected<cy::import::ImageData, cy::Error> decoded =
+        cy::import::decode_png(cy::Span<const u8>(bytes.data(), bytes.size()));
+    if (!decoded) {
+        return cy::make_unexpected(decoded.error());
+    }
+    if (decoded->channels < channels || decoded->width != field.width ||
+        decoded->height != field.height) {
+        return cy::fail(cy::ErrorCode::Unsupported,
+                        "a layer's surface map is not the size and channels its colour needs");
+    }
+    out = std::move(*decoded);
+    detail.clear();
+    return cy::ok();
+}
+
+/// Replace an image layer's surface with its companion maps: content/beauty's normal (green up the
+/// rows, which is this set's own convention) and data (roughness, occlusion, metalness, cavity).
+/// The cavity is the nearest thing to a height those images record.
+[[nodiscard]] Status read_companions(const SourceLayer& layer, const std::string& content_root,
+                                     LayerField& field, std::string& detail) {
+    cy::import::ImageData normal;
+    cy::import::ImageData data;
+    if (Status read =
+            decode_companion(content_root + "/" + layer.normal_path, field, 3, normal, detail);
+        !read) {
+        return read;
+    }
+    if (Status read =
+            decode_companion(content_root + "/" + layer.data_path, field, 4, data, detail);
+        !read) {
+        return read;
+    }
+    const auto unit = [](u8 value) { return static_cast<f32>(value) / 255.0F; };
+    for (usize texel = 0; texel < field.surface.size(); ++texel) {
+        const u8* n = normal.pixels.data() + (texel * normal.channels);
+        const u8* d = data.pixels.data() + (texel * data.channels);
+        field.surface[texel] = Vec4{unit(n[0]), unit(n[1]), unit(d[0]), unit(d[1])};
+        field.colour_height[texel].w = unit(d[3]);
+    }
+    return cy::ok();
+}
+
+// --- The layer map -------------------------------------------------------------------------------
+
+/// The least weight eight bits hold: a layer below it was never going to show.
+constexpr f32 kSmallestWeight = 0.5F / 255.0F;
+
+struct MapTexel {
+    u8 layer[4] = {};
+    u8 weight[4] = {};
+};
+
+/// The four strongest layers, strongest first, their weights rounded to sum to exactly 255. What
+/// rounding leaves goes to the strongest, where it is the smallest change. `fifth` and
+/// `fifth_layer` are the strongest layer left out.
+[[nodiscard]] MapTexel strongest_four(const std::vector<f32>& weights, f32& fifth,
+                                      u32& fifth_layer) noexcept {
+    MapTexel texel;
+    f32 held[4] = {};
+    fifth = 0.0F;
+    for (usize layer = 0; layer < weights.size(); ++layer) {
+        f32 weight = weights[layer];
+        auto index = static_cast<u8>(layer);
+        for (u32 rank = 0; rank < 4U; ++rank) {
+            if (weight > held[rank]) {
+                std::swap(weight, held[rank]);
+                std::swap(index, texel.layer[rank]);
+            }
+        }
+        if (weight > fifth) {
+            fifth = weight;
+            fifth_layer = index;
+        }
+    }
+    const f32 total = held[0] + held[1] + held[2] + held[3];
+    u32 given = 0;
+    for (u32 rank = 1; rank < 4U; ++rank) {
+        texel.weight[rank] = static_cast<u8>(std::lround(held[rank] / total * 255.0F));
+        given += texel.weight[rank];
+    }
+    texel.weight[0] = static_cast<u8>(255U - given);
+    return texel;
+}
+
+void cook_layer_map(const MapSource& source, const TerrainData& terrain, u32 edge, LayerSet& out,
+                    DroppedLayers& dropped) {
+    GroundWeights ground(source, terrain);
+    const f32 texel_metres = source.size / static_cast<f32>(edge);
+    for (TextureData* map : {&out.indices, &out.weights}) {
+        map->width = edge;
+        map->height = edge;
+        map->mips = 1;
+        map->srgb = false;
+    }
+    for (u32 v = 0; v < edge; ++v) {
+        for (u32 u = 0; u < edge; ++u) {
+            const f32 x = source.origin_x + ((static_cast<f32>(u) + 0.5F) * texel_metres);
+            const f32 z = source.origin_z + ((static_cast<f32>(v) + 0.5F) * texel_metres);
+            f32 fifth = 0.0F;
+            u32 fifth_layer = 0;
+            const MapTexel texel = strongest_four(ground.at(x, z), fifth, fifth_layer);
+            dropped.texels += fifth >= kSmallestWeight ? 1U : 0U;
+            if (fifth >= kSmallestWeight && fifth > dropped.weight) {
+                dropped.weight = fifth;
+                dropped.layer = fifth_layer;
+                dropped.x = x;
+                dropped.z = z;
+            }
+            out.indices.pixels.insert(out.indices.pixels.end(), texel.layer, texel.layer + 4);
+            out.weights.pixels.insert(out.weights.pixels.end(), texel.weight, texel.weight + 4);
+        }
+    }
+}
+
+}  // namespace
+
+Status cook_layers(const MapSource& source, const std::vector<Image>& images,
+                   const std::string& content_root, const LayerEdges& edges, MapContent& out,
+                   DroppedLayers& dropped, std::string& detail) {
+    if (source.layers.size() > kMaxSurfaceLayers) {
+        return cy::fail(cy::ErrorCode::InvalidArgument, "a map has more than sixteen layers");
+    }
+    std::vector<LayerBake> bakes;
+    if (Status resolved = resolve_layers(source, images, bakes); !resolved) {
+        return resolved;
+    }
+    LayerSet& set = out.layers;
+    set = LayerSet{};
+    dropped = DroppedLayers{};
+    set.origin_x = source.origin_x;
+    set.origin_z = source.origin_z;
+    set.metres = source.size;
+    for (usize index = 0; index < bakes.size(); ++index) {
+        const LayerBake& bake = bakes[index];
+        const SourceLayer& layer = source.layers[index];
+        const bool computed = bake.texture == nullptr;
+        LayerField field =
+            computed
+                ? computed_field(bake, edges.computed,
+                                 static_cast<u32>(source.seed) + (static_cast<u32>(index) * 17U))
+                : image_field(bake);
+        if (!layer.normal_path.empty()) {
+            if (Status read = read_companions(layer, content_root, field, detail); !read) {
+                return read;
+            }
+        }
+        LayerSurface surface;
+        surface.name = layer.name;
+        surface.metres = computed ? bake.metres * static_cast<f32>(kDetailsPerRepeat) : bake.metres;
+        surface.keeps_pattern = bake.rows;
+        set.layers.push_back(surface);
+        set.textures.push_back(encode_mips(field.width, field.height, field.colour_height, true));
+        set.textures.push_back(encode_mips(field.width, field.height, field.surface, false));
+    }
+    cook_layer_map(source, out.terrain, edges.map, set, dropped);
+    return cy::ok();
+}
+
+Status pack_layers(const LayerSet& layers, const LayerSlots& slots, u32 features,
+                   cy::Array<u32>& out) noexcept {
+    layered::SurfaceRegion region;
+    region.index_slot = slots.indices;
+    region.weight_slot = slots.weights;
+    region.map_edge = layers.indices.width;
+    region.metres = layers.metres;
+    region.features = features;
+    layered::SurfaceLayer packed[kMaxSurfaceLayers];
+    const auto count = static_cast<u32>(std::min<usize>(layers.layers.size(), kMaxSurfaceLayers));
+    for (u32 index = 0; index < count; ++index) {
+        const LayerSurface& layer = layers.layers[index];
+        packed[index].colour_height_slot = slots.first_texture + (index * 2U);
+        packed[index].normal_roughness_slot = slots.first_texture + (index * 2U) + 1U;
+        packed[index].metres = layer.metres;
+        packed[index].flags = layer.keeps_pattern ? layered::kLayerKeepsPattern : 0U;
+    }
+    return layered::pack_layer_table(region, cy::Span<const layered::SurfaceLayer>(packed, count),
+                                     out);
+}
+
+}  // namespace sample::rts::map

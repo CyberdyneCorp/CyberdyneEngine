@@ -48,6 +48,7 @@ struct FrameCost {
     double device_wait_ms = 0.0;
     double gi_device_ms = 0.0;
     double fog_device_ms = 0.0;
+    double opaque_device_ms = 0.0;
     unsigned draws = 0;
 
     [[nodiscard]] double whole_ms() const noexcept { return game_ms + render_ms; }
@@ -113,7 +114,7 @@ struct FrameSummary {
 inline constexpr const char* kFrameLogHeader =
     "frame,ticks,whole_ms,game_ms,swift_fixed_ms,lockstep_ms,physics_ms,fog_ms,swift_frame_ms,"
     "gi_ms,ui_ms,render_ms,prepare_ms,assemble_ms,record_ms,device_wait_ms,gi_device_ms,"
-    "fog_device_ms,draws\n";
+    "fog_device_ms,draws,opaque_device_ms\n";
 
 /// Write `costs` to `path`. False when the file cannot be written.
 [[nodiscard]] inline bool write_frame_log(const std::string& path,
@@ -126,12 +127,12 @@ inline constexpr const char* kFrameLogHeader =
     for (const FrameCost& cost : costs) {
         std::fprintf(file,
                      "%llu,%u,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,"
-                     "%.4f,%.4f,%.4f,%u\n",
+                     "%.4f,%.4f,%.4f,%u,%.4f\n",
                      cost.frame, cost.ticks, cost.whole_ms(), cost.game_ms, cost.swift_fixed_ms,
                      cost.lockstep_ms, cost.physics_ms, cost.fog_ms, cost.swift_frame_ms,
                      cost.gi_ms, cost.ui_ms, cost.render_ms, cost.prepare_ms, cost.assemble_ms,
                      cost.record_ms, cost.device_wait_ms, cost.gi_device_ms, cost.fog_device_ms,
-                     cost.draws);
+                     cost.draws, cost.opaque_device_ms);
     }
     return std::fclose(file) == 0;
 }

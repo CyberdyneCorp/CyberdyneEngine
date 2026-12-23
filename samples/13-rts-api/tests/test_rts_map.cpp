@@ -21,12 +21,18 @@
 //                                 war, the ground a worker sees drawn as baked, what it saw grey,
 //                                 and the rest black
 //                                 (docs/design/images/rts-topographic-minimap.png is the bake)
+//   the ground's layers           a road's dirt, rock on steep ground and sand at the shore lead
+//   the
+//                                 layer map where the terrain puts them, and the mean colour of
+//                                 each layer's ground, evaluated from the layers, is the bake's;
+//                                 a fifth layer at a point is reported with its place
 //   refusals                      a damaged payload, an asset loaded as the wrong kind, a newer
 //                                 format, a truncated payload and a malformed source each fail and
 //                                 say why
 //
-// The albedo of the cooks this test runs itself is 256 texels a side: the claims are about the
-// cook's determinism and the package's round trip, which the size of one texture does not change.
+// The albedo of the cooks this test runs itself is 256 texels a side and its layers 64: the
+// claims are about the cook's determinism and the package's round trip, which the size of one
+// texture does not change.
 
 #include <cy/core/assets/cooked.h>
 #include <cy/core/memory/system_allocator.h>
@@ -41,11 +47,13 @@
 #include <vector>
 
 #include <cy/rendering/fog_of_war/visibility_field.h>
+#include <cy/rendering/layered_surface/layered_surface.h>
 
 #include "battle.h"
 #include "fog_grid.h"
 #include "golden.h"
 #include "map_cook.h"
+#include "map_layers.h"
 #include "map_load.h"
 #include "map_minimap.h"
 #include "map_source.h"
@@ -53,6 +61,7 @@
 namespace {
 
 using namespace sample::rts::map;
+namespace layered = cy::rendering::layered;
 
 [[nodiscard]] std::vector<u8> file_bytes(const std::string& path) {
     std::vector<u8> out;
@@ -83,6 +92,8 @@ using namespace sample::rts::map;
     request.content_root = CY_RTS_MAP_CONTENT_ROOT;
     request.package = package == nullptr ? std::string{} : binary(package);
     request.albedo_edge = 256;
+    request.layer_map_edge = 64;
+    request.layer_texture_edge = 64;
     return request;
 }
 
@@ -126,7 +137,8 @@ CY_TEST_CASE("samples/13-rts-api map: two cooks of the source are byte-identical
         std::fprintf(stderr, "%s (%s)\n", refusal(read).c_str(), detail.c_str());
     }
     CY_REQUIRE(read.has_value());
-    CY_CHECK_EQ(load.assets, 7U + static_cast<u32>(first.layout.textures.size()));
+    CY_CHECK_EQ(load.assets, 10U + static_cast<u32>(first.layout.textures.size() +
+                                                    first.layers.textures.size()));
     CY_CHECK_EQ(load.digest, content_digest(first));
     std::printf("rts map cook digest=%016llx bytes=%zu foliage=%u\n",
                 static_cast<unsigned long long>(load.digest), a.size(), report.foliage);
@@ -245,6 +257,170 @@ CY_TEST_CASE("samples/13-rts-api map: the build's package is a map, read by id")
         load.assets, static_cast<unsigned long long>(load.bytes), load.load_ms,
         foliage.plants.size(), layout.placements.size(), map.ground.indices.size() / 3U,
         static_cast<unsigned long long>(load.digest));
+}
+
+CY_TEST_CASE("samples/13-rts-api map: the layers are the ground the bake painted") {
+    MapContent map;
+    LoadReport load;
+    std::string detail;
+    CY_REQUIRE(load_map(cy::system_allocator(cy::MemoryDomain::Assets), CY_RTS_MAP_PACKAGE, map,
+                        load, detail)
+                   .has_value());
+    const LayerSet& set = map.layers;
+    CY_REQUIRE_EQ(set.layers.size(), static_cast<std::size_t>(7U));
+    CY_REQUIRE_EQ(set.textures.size(), static_cast<std::size_t>(14U));
+    CY_CHECK_EQ(set.indices.width, 512U);
+    for (std::size_t index = 0; index < set.textures.size(); ++index) {
+        // Rock and gravel are content images; the cook computes the others.
+        const bool image = index / 2U == 2U || index / 2U == 4U;
+        CY_CHECK_EQ(set.textures[index].width, image ? 256U : 512U);
+        CY_CHECK_EQ(set.textures[index].mips, image ? 9U : 10U);
+        // Colour is encoded and a surface is not: read the wrong way a normal map is a slope.
+        CY_CHECK_EQ(set.textures[index].srgb, index % 2U == 0U);
+    }
+    for (std::size_t texel = 0; texel < set.weights.pixels.size(); texel += 4) {
+        const u8* weight = set.weights.pixels.data() + texel;
+        CY_REQUIRE_EQ(weight[0] + weight[1] + weight[2] + weight[3], 255);
+    }
+
+    // The strongest layer where the map puts one: a road's dirt, rock on the steepest ground and
+    // sand at the water's edge.
+    const TerrainData& terrain = map.terrain;
+    const auto strongest = [&](f32 x, f32 z) {
+        const f32 scale = static_cast<f32>(set.indices.width) / set.metres;
+        const auto u = static_cast<u32>((x - set.origin_x) * scale);
+        const auto v = static_cast<u32>((z - set.origin_z) * scale);
+        return static_cast<u32>(
+            set.indices.pixels[((static_cast<std::size_t>(v) * set.indices.width) + u) * 4U]);
+    };
+    CY_CHECK_EQ(strongest(44.0F, 12.0F), 1U);
+    u32 steep = 0;
+    u32 steep_rock = 0;
+    u32 shore = 0;
+    u32 shore_sand = 0;
+    for (u32 j = 2; j < 126U; ++j) {
+        for (u32 i = 2; i < 126U; ++i) {
+            const f32 x = terrain.origin_x + static_cast<f32>(i);
+            const f32 z = terrain.origin_z + static_cast<f32>(j);
+            const f32 dx = terrain.height_at(x + 1.0F, z) - terrain.height_at(x - 1.0F, z);
+            const f32 dz = terrain.height_at(x, z + 1.0F) - terrain.height_at(x, z - 1.0F);
+            const f32 h = terrain.height_at(x, z);
+            const f32 rise = std::sqrt((dx * dx) + (dz * dz)) * 0.5F;
+            if (rise > 0.9F) {
+                steep += 1;
+                steep_rock += strongest(x, z) == 2U ? 1U : 0U;
+            } else if (rise < 0.4F && std::fabs(h - map.layout.water_level) < 0.1F) {
+                shore += 1;
+                shore_sand += strongest(x, z) == 3U ? 1U : 0U;
+            }
+        }
+    }
+    CY_CHECK_GT(steep, 20U);
+    CY_CHECK_EQ(steep_rock, steep);
+    CY_CHECK_GT(shore, 20U);
+    CY_CHECK_EQ(shore_sand, shore);
+
+    // THE SAME GROUND AS THE BAKE: over the ground each layer leads on, the mean colour evaluated
+    // from the layers is the baked image's. Where the light and dark patches fall is each path's.
+    std::vector<layered::TexelImage> images;
+    const auto view = [](const TextureData& texture) {
+        return layered::TexelImage{cy::Span<const u8>(texture.pixels.data(), texture.pixels.size()),
+                                   texture.width, texture.height, texture.mips, texture.srgb};
+    };
+    images.push_back(view(set.indices));
+    images.push_back(view(set.weights));
+    for (const TextureData& texture : set.textures) {
+        images.push_back(view(texture));
+    }
+    images.push_back(view(map.albedo));
+    const auto albedo_slot = static_cast<u32>(images.size() - 1U);
+    const layered::ImageLayerTextures textures(
+        cy::Span<const layered::TexelImage>(images.data(), images.size()));
+    cy::Array<u32> table(cy::system_allocator(cy::MemoryDomain::Assets));
+    CY_REQUIRE(
+        pack_layers(set, LayerSlots{0, 1, 2}, layered::kLayerAllFeatures, table).has_value());
+    CY_CHECK(layered::layer_table_valid(table.span()));
+    // Each path has a broad variation of its own; the bake's is put on both, and the table's off.
+    table[13] = 0;
+    table[15] = 0;
+    const auto seed = static_cast<u32>(map.layout.seed);
+    struct Mean {
+        Vec3 layers{};
+        Vec3 bake{};
+        u32 count = 0;
+    };
+    std::vector<Mean> means(set.layers.size());
+    const auto metres = static_cast<u32>(set.metres);
+    for (u32 at = 0; at < metres * metres; ++at) {
+        const u32 column = at % metres;
+        const u32 row = at / metres;
+        layered::SurfaceReceiver receiver;
+        receiver.position =
+            Vec3{static_cast<f32>(column) + 0.5F, 0.0F, static_cast<f32>(row) + 0.5F};
+        receiver.position_ddx = Vec3{1.0F, 0.0F, 0.0F};
+        receiver.position_ddy = Vec3{0.0F, 0.0F, 1.0F};
+        const f32 x = set.origin_x + receiver.position.x;
+        const f32 z = set.origin_z + receiver.position.z;
+        // Under the lake the bake darkens the bed, which the layers do not.
+        if (terrain.height_at(x, z) < map.layout.water_level) {
+            continue;
+        }
+        const f32 broad = 0.9F + (0.2F * value_noise(x, z, 24.0F, seed + 7U));
+        const Vec2 uv{receiver.position.x / set.metres, receiver.position.z / set.metres};
+        const cy::Vec4 baked = textures.sample_grad(albedo_slot, uv, Vec2{1.0F / set.metres, 0.0F},
+                                                    Vec2{0.0F, 1.0F / set.metres});
+        const layered::LayeredSurface surface =
+            layered::evaluate_layered_surface(table.span(), textures, receiver);
+        Mean& mean = means[strongest(x, z)];
+        mean.layers = mean.layers + (surface.albedo * broad);
+        mean.bake = mean.bake + Vec3{baked.x, baked.y, baked.z};
+        mean.count += 1;
+    }
+    for (std::size_t layer = 0; layer < means.size(); ++layer) {
+        const Mean& mean = means[layer];
+        CY_REQUIRE(mean.count > 10U);
+        const Vec3 apart = (mean.layers - mean.bake) * (1.0F / static_cast<f32>(mean.count));
+        const f32 worst = std::max({std::fabs(apart.x), std::fabs(apart.y), std::fabs(apart.z)});
+        std::printf("rts map layer %s: %u m2, mean colour %.4f from the bake's\n",
+                    set.layers[layer].name.c_str(), mean.count, static_cast<double>(worst));
+        CY_CHECK_LT(worst, 0.03F);
+    }
+}
+
+CY_TEST_CASE("samples/13-rts-api map: a fifth layer at a point is reported with its place") {
+    MapSource source;
+    source.size = 64.0F;
+    source.slope_from = 90.0F;
+    source.layers.resize(5);
+    MapContent content;
+    TerrainData& terrain = content.terrain;
+    terrain.edge = 65;
+    terrain.heights.assign(static_cast<std::size_t>(65U) * 65U, 0);
+    terrain.texel_layers.assign(static_cast<std::size_t>(64U) * 64U * 4U, 0);
+    terrain.texel_weights.assign(terrain.texel_layers.size(), 0);
+    for (std::size_t texel = 0; texel < terrain.texel_weights.size(); texel += 4) {
+        terrain.texel_weights[texel] = 255;
+    }
+    // Quad (32, 32) holds layers 1 to 4, and every quad round it layer 0.
+    const std::size_t middle = ((std::size_t{32} * 64U) + 32U) * 4U;
+    for (u32 slot = 0; slot < 4U; ++slot) {
+        terrain.texel_layers[middle + slot] = static_cast<u8>(slot + 1U);
+        terrain.texel_weights[middle + slot] = static_cast<u8>(90U - (slot * 20U));
+    }
+    DroppedLayers dropped;
+    std::string detail;
+    CY_REQUIRE(
+        cook_layers(source, {}, "", LayerEdges{128, 64}, content, dropped, detail).has_value());
+    CY_CHECK_GT(dropped.texels, 0U);
+    CY_CHECK_GT(dropped.weight, 0.05F);
+    CY_CHECK_LT(std::fabs(dropped.x - 32.5F), 2.0F);
+    CY_CHECK_LT(std::fabs(dropped.z - 32.5F), 2.0F);
+
+    // And a ground of four layers or fewer drops nothing.
+    terrain.texel_weights[middle + 3U] = 0;
+    CY_REQUIRE(
+        cook_layers(source, {}, "", LayerEdges{128, 64}, content, dropped, detail).has_value());
+    CY_CHECK_EQ(dropped.texels, 0U);
 }
 
 CY_TEST_CASE("samples/13-rts-api map: the fog of war's grid covers the whole map") {
@@ -561,6 +737,16 @@ CY_TEST_CASE("samples/13-rts-api map: damaged, mistyped, newer and truncated ass
     const std::string truncated = refusal(
         decode_asset(kLayoutAsset, cy::Span<const u8>(cut_cooked.data(), cut_cooked.size()), out));
     CY_CHECK_NE(truncated.find("truncated"), std::string::npos);
+
+    // A layer that repeats every zero metres would divide the ground by it.
+    LayerSet flat = content.layers;
+    flat.layers[0].metres = 0.0F;
+    std::vector<u8> flat_payload;
+    encode_layers(flat, flat_payload);
+    const std::vector<u8> flat_cooked = wrap(cy::assets::AssetKind::Binary, flat_payload);
+    const std::string sizeless = refusal(decode_asset(
+        kLayersAsset, cy::Span<const u8>(flat_cooked.data(), flat_cooked.size()), out));
+    CY_CHECK_NE(sizeless.find("metres"), std::string::npos);
 }
 
 CY_TEST_CASE("samples/13-rts-api map: a malformed source fails at its line") {
@@ -577,6 +763,9 @@ CY_TEST_CASE("samples/13-rts-api map: a malformed source fails at its line") {
         {"map \"x\"\nlayer 0 grass 0.3 0.4 0.2 noise 3 0.3\nmound 1 2 zero 4\n", 3, "number"},
         {"map \"x\"\nlayer 0 a 1 1 1 noise 1 0\nmaterial m 1 1 1 0.5 0 texture none\n", 3,
          "texture that is not declared"},
+        {"map \"x\"\nlayer 0 a 1 1 1 noise 1 0\nsurface 1 n.png d.png\n", 3,
+         "layer is not declared"},
+        {"map \"x\"\nlayer 0 a 1 1 1 noise 1 0\nsurface 0 n.png d.png\n", 3, "has no image"},
     };
     for (const Case& item : cases) {
         MapSource source;

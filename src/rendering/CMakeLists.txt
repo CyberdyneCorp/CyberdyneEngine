@@ -209,6 +209,11 @@ add_subdirectory(light_probes)
 # it is lit. It joins cy::rendering-lighting and cy::rendering-pipeline, so it is read after both.
 add_subdirectory(decals)
 
+# A GROUND OF MANY LAYERS. `terrain`'s bounded layers as a surface function: the table
+# `cy/layered_surface.slang` reads and the processor's reference for it. No device, no pipeline and
+# nothing of cy::terrain, so a cook links it as easily as a renderer does.
+add_subdirectory(layered_surface)
+
 # EXPOSURE AND COLOUR GRADING ON THE DEVICE. `rendering-post-processing`'s steps 6, 10, 11 and 12:
 # the luminance histogram and its adaptation as compute dispatches, and the graded resolve — exposure,
 # the tone curve and one lookup into a baked grading table — as the frame's post-process callback.
