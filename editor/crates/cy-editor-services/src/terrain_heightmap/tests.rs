@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU8, Ordering};
 

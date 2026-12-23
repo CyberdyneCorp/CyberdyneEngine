@@ -483,6 +483,20 @@ engine's `cy::terrain` module and shows what the engine answers.
   region. The status line gives the triangle and hole counts. Without a runtime it says that strokes
   are recorded and will be evaluated when the engine connects. The hosted runtime draws the same
   meshed surface in the viewport at the terrain root.
+- **The size is authored.** `terrain.resize` sets the extent in metres and the engine tiles along
+  each edge (1 to 16, 64 quads each). A terrain that records no size is 128 m over 2 tiles. Strokes,
+  craters and roads keep their place as a fraction of the terrain; radii and heights stay in metres.
+- **Generators join the same stack.** `terrain.noise.add`, `terrain.erosion.add`,
+  `terrain.crater.add` (a mound when the amplitude is positive) and `terrain.road.add` each add one
+  modifier. "Place on the surface" takes a crater's centre or a road's points from a gesture.
+  Clicking a generator's name in the stack opens its parameters. `terrain.modifier.set` changes one,
+  once per drag. `terrain_generators::GENERATORS` is the one table of parameters and limits.
+- **A heightmap is the ground beneath the stack.** `terrain.heightmap.import` takes a square `.r16`
+  or `.raw` grid and its resolution, sample format, spacing and height range, all required because a
+  raw grid states none of them. Each edge must be 64 samples per tile plus one. It sizes the terrain
+  to the grid, and importing again keeps every other modifier. The editor gives the engine the
+  cooked file once per connection (`terrain.heightmap.put`). If the file is missing or changed, the
+  panel says to import it again.
 - **Navigation is flagged, not rebaked.** The engine marks the reach of every modifier that is
   added, removed or changed. The region stays stale until navigation is rebaked, which is #28's
   job.
@@ -492,7 +506,8 @@ engine's `cy::terrain` module and shows what the engine answers.
   answer, with digests of its heights and weights.
 
 The [sculpted, painted and holed terrain](../docs/design/images/editor-terrain-tools.png) and the
-[paint tool](../docs/design/images/editor-terrain-paint.png) show a reply the engine produced.
+[paint tool](../docs/design/images/editor-terrain-paint.png) show a reply the engine produced, and so
+does a [terrain made by generators](../docs/design/images/editor-terrain-generators.png).
 `crates/cy-editor-shell/tests/fixtures/` holds the engine's reply to the requests the editor sends
 for the scripted strokes. `panel_snapshots.rs` checks the requests on every run, and
 `integration.editor_backend_terrain` checks the reply. To regenerate them, run
@@ -509,7 +524,8 @@ What is not built yet:
 - Painted layers show in the panel but not in the viewport, because the engine's terrain surface
   material is not yet bound on a device (`src/terrain/README.md`, "No shader").
 - A hole can be undone but cannot be filled with an eraser stroke.
-- The terrain's extent is fixed at 128 m by two engine tiles (`terrain_engine::TERRAIN_EXTENT_METRES`).
+- Noise and erosion cover the whole terrain, and a road has one height along its length.
+- Sculpting happens on the panel's top-down field, not in the 3D viewport.
 
 ## The audio tools
 

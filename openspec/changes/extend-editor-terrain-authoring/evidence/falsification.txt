@@ -1,0 +1,186 @@
+Mutations that turn the terrain authoring tests red. Rust in the development
+profile, C++ in build/dev. Each mutation was applied, its tests rebuilt and run, the file
+restored and md5-verified. Listed under each: the tests or test cases that failed.
+
+== f01_erosion_sweeps_in_place: src/terrain/src/stack.cpp
+<   (row[i - 1] + row[i + 1] + above[i] +
+>   (grid.at(i - 1, j) + row[i + 1] + grid.at(i, j - 1) + (0.0F * above[i]) +
+FAILED  two adjacent tiles agree on their shared edge under erosion, once and stacked
+[doctest] test cases:   24 |   23 passed | 1 failed | 0 skipped
+RESTORED md5 ok
+
+== f02_erosion_ignores_its_bounds: src/terrain/src/stack.cpp
+<   return modifier_reach(modifier).contains(x, z) ? strength : 0.0F;
+>   return strength + (0.0F * static_cast<f32>(x + z));
+FAILED  erosion changes nothing outside its bounds and declared radius
+[doctest] test cases:   24 |   23 passed | 1 failed | 0 skipped
+RESTORED md5 ok
+
+== f03_halo_is_the_widest_modifier: src/terrain/src/stack.cpp
+<   pad = std::min(pad + std::min(neighbourhood_passes(modifier), kTileQuads), kTileQuads);
+>   pad = std::max(pad, std::min(neighbourhood_passes(modifier), kTileQuads));
+FAILED  two adjacent tiles agree on their shared edge under erosion, once and stacked
+[doctest] test cases:   24 |   23 passed | 1 failed | 0 skipped
+RESTORED md5 ok
+
+== f04_noise_key_forgets_its_place: src/terrain/src/stack.cpp
+<   key = hash_combine(key, (modifier.seed == 0) ? index : 0U);
+FAILED  a seeded noise modifier keeps its hills when the stack around it changes
+[doctest] test cases:   24 |   23 passed | 1 failed | 0 skipped
+RESTORED md5 ok
+
+== f05_resize_clears_stale_navigation: src/editor_backend/src/terrain_service.cpp
+<   same_size ? mark_changes(current.span()) : mark_all()
+>   same_size ? mark_changes(current.span()) : (navigation_.clear_dirty(), ok())
+FAILED  terrain.evaluate: the terrain's size is the request's
+[doctest] test cases:   12 |   11 passed | 1 failed | 6 skipped
+RESTORED md5 ok
+
+== c01_noise_ignores_its_seed: src/terrain/src/stack.cpp
+<   if (modifier.seed == 0) {
+>   if (modifier.seed == 0 || index < 1000) {
+FAILED  a seeded noise modifier keeps its hills when the stack around it changes
+[doctest] test cases:   24 |   23 passed | 1 failed | 0 skipped
+RESTORED md5 ok
+
+== c02_heightmap_rows_and_columns_swapped: src/terrain/src/heightmap.cpp
+<   const f64 x = std::clamp(u, 0.0, 1.0) * last;
+<   const f64 z = std::clamp(v, 0.0, 1.0) * last;
+>   const f64 x = std::clamp(v, 0.0, 1.0) * last;
+>   const f64 z = std::clamp(u, 0.0, 1.0) * last;
+FAILED  an imported heightmap replaces the ground beneath it and its samples land exactly
+[doctest] test cases:   24 |   23 passed | 1 failed | 0 skipped
+RESTORED md5 ok
+
+== c03_heightmap_need_not_be_square: src/terrain/src/heightmap.cpp
+<   if (out.edge != rows) {
+>   if (out.edge != rows && rows == 0) {
+FAILED  a heightmap that is not a square of whole tiles is refused
+[doctest] test cases:   24 |   23 passed | 1 failed | 0 skipped
+RESTORED md5 ok
+
+== c04_road_ignores_its_stated_height: src/editor_backend/src/terrain_service.cpp
+<   if (!within(modifier.period, 0.1F, 1000.0F) || has_height > 1 ||
+>   has_height = 0;
+>   if (!within(modifier.period, 0.1F, 1000.0F) || has_height > 1 ||
+FAILED  terrain.evaluate: a road levels its corridor and writes its layer
+FAILED  terrain.evaluate: the committed generator fixture is what the engine answers
+[doctest] test cases:   18 |   16 passed | 2 failed | 0 skipped
+RESTORED md5 ok
+
+== c05_unknown_heightmap_evaluated_without_it: src/editor_backend/src/terrain_service.cpp
+<   return refuse("terrain.evaluate: the session does not hold the heightmap the stack names");
+>   return ok();
+FAILED  terrain.evaluate: a stack stands on an imported heightmap it names by content
+FAILED  terrain.heightmap.put: a damaged or foreign asset is refused and none is dropped
+[doctest] test cases:   18 |   16 passed | 2 failed | 0 skipped
+RESTORED md5 ok
+
+== r01_size_not_sent: editor/crates/cy-editor-services/src/terrain_engine.rs
+<   writer.f32(stack.size.extent);
+>   writer.f32(128.0);
+FAILED  terrain_generators::tests::a_terrain_is_resized_undoably_and_one_without_a_size_keeps_the_old_default
+test result: FAILED. 8 passed; 1 failed; 0 ignored; 0 measured; 321 filtered out; finished in 0.01s
+RESTORED md5 ok
+
+== r02_old_document_has_no_size: editor/crates/cy-editor-services/src/terrain.rs
+<   extent: 128.0,
+<   tiles: 2,
+>   extent: 256.0,
+>   tiles: 2,
+FAILED  terrain_generators::tests::a_terrain_is_resized_undoably_and_one_without_a_size_keeps_the_old_default
+test result: FAILED. 8 passed; 1 failed; 0 ignored; 0 measured; 321 filtered out; finished in 0.01s
+RESTORED md5 ok
+
+== r03_noise_fields_swapped_on_the_wire: editor/crates/cy-editor-services/src/terrain_engine.rs
+<   writer.f32(numbers.amplitude);
+<   writer.f32(numbers.size);
+<   writer.u32(iterations);
+<   1
+>   writer.f32(numbers.size);
+>   writer.f32(numbers.amplitude);
+>   writer.u32(iterations);
+>   1
+FAILED  terrain_generators::tests::the_wire_records_are_the_ones_the_engine_reads
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 329 filtered out; finished in 0.00s
+RESTORED md5 ok
+
+== r04_ranges_unchecked: editor/crates/cy-editor-services/src/terrain_generators.rs
+<   if within {
+>   if within || true {
+FAILED  terrain_generators::tests::a_value_the_engine_would_refuse_is_refused_before_anything_is_recorded
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 329 filtered out; finished in 0.00s
+RESTORED md5 ok
+
+== r05_seed_left_at_zero: editor/crates/cy-editor-services/src/terrain_generators.rs
+<   if seeded && numbers.seed == 0 {
+>   if false && seeded && numbers.seed == 0 {
+FAILED  terrain_generators::tests::an_unchosen_seed_is_picked_once_and_kept
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 329 filtered out; finished in 0.00s
+RESTORED md5 ok
+
+== r06_import_on_top_of_the_stack: editor/crates/cy-editor-services/src/terrain_heightmap.rs
+<   0,
+<   NewModifier {
+>   modifiers.len() + 1,
+>   NewModifier {
+FAILED  terrain_heightmap::tests::an_import_lies_beneath_the_stack_and_sizes_the_terrain_in_one_transaction
+FAILED  terrain_heightmap::tests::importing_again_replaces_the_grid_and_keeps_the_modifiers
+test result: FAILED. 5 passed; 2 failed; 0 ignored; 0 measured; 323 filtered out; finished in 0.10s
+RESTORED md5 ok
+
+== r07_import_leaves_the_size: editor/crates/cy-editor-services/src/terrain_heightmap.rs
+<   size.record(document, terrain)?;
+FAILED  terrain_heightmap::tests::an_import_lies_beneath_the_stack_and_sizes_the_terrain_in_one_transaction
+test result: FAILED. 6 passed; 1 failed; 0 ignored; 0 measured; 323 filtered out; finished in 0.10s
+RESTORED md5 ok
+
+== r08_changed_cooked_file_sent: editor/crates/cy-editor-services/src/terrain_engine.rs
+<   if CookedHeightmap::read(&bytes)?.content != wanted.content {
+>   if false {
+FAILED  terrain_heightmap::tests::a_missing_or_changed_cooked_file_is_explained_and_importing_again_recovers
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 329 filtered out; finished in 0.05s
+RESTORED md5 ok
+
+== r09_stack_sent_before_its_heightmap: editor/crates/cy-editor-services/src/editor.rs
+<   let wanted = ready.then(|| self.edited_terrain_request()).flatten();
+>   let wanted = self.edited_terrain_request().filter(|_| ready || true);
+FAILED  terrain_heightmap::tests::a_missing_or_changed_cooked_file_is_explained_and_importing_again_recovers
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 329 filtered out; finished in 0.00s
+RESTORED md5 ok
+
+== r10_new_connection_assumed_to_hold_the_grid: editor/crates/cy-editor-services/src/terrain_engine.rs
+<   self.held.clear();
+FAILED  terrain_heightmap::tests::the_engine_is_given_the_grid_once_before_the_stack_that_names_it
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 329 filtered out; finished in 0.06s
+RESTORED md5 ok
+
+== r11_refused_grid_sent_every_frame: editor/crates/cy-editor-services/src/terrain_engine.rs
+<   self.unsupplied = supplied;
+>   let _ = supplied;
+FAILED  terrain_heightmap::tests::a_grid_the_engine_refuses_is_not_sent_again_until_its_file_changes
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 329 filtered out; finished in 0.01s
+RESTORED md5 ok
+
+== r12_drag_sends_every_frame: editor/crates/cy-editor-shell/src/panels/terrain_author.rs
+<   let ended = response.drag_stopped() || response.lost_focus();
+>   let ended = true;
+FAILED  dragging_a_modifiers_parameter_is_one_command_when_the_drag_ends
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 35 filtered out; finished in 0.04s
+RESTORED md5 ok
+
+== r13_placing_gesture_is_a_stroke: editor/crates/cy-editor-shell/src/panels/terrain.rs
+<   Ok(stroke) if inputs.terrain_author.placing => {
+>   Ok(stroke) if inputs.terrain_author.placing && false => {
+FAILED  every_generator_is_added_from_the_panels_form
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 35 filtered out; finished in 0.09s
+RESTORED md5 ok
+
+== r14_edit_is_not_recorded: editor/crates/cy-editor-services/src/terrain_generators.rs
+<   for (field, value) in changes {
+>   for (field, value) in changes.into_iter().take(0) {
+FAILED  terrain_size_and_generators_are_undoable_mcp_peers_of_the_panels_forms
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 58 filtered out; finished in 0.02s
+RESTORED md5 ok
+
+24 of 24 mutations killed.

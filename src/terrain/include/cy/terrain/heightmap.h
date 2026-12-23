@@ -14,8 +14,9 @@
 
 namespace cy::terrain {
 
-/// The cooked payload version this build reads, and the bytes before its samples.
+/// The cooked payload version this build reads.
 inline constexpr u32 kHeightmapVersion = 1;
+/// The bytes of a cooked payload before its samples.
 inline constexpr usize kHeightmapHeaderBytes = 40;
 
 /// A cooked height grid, borrowed: the payload must outlive it.

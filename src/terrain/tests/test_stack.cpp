@@ -464,6 +464,7 @@ CY_TEST_CASE("a heightmap that is not a square of whole tiles is refused") {
     CY_CHECK(refused({good.begin(), good.begin() + 20}));
     const auto patched = [&good](cy::usize at, cy::u8 value) {
         std::vector<cy::u8> bytes;
+        bytes.reserve(good.size());
         for (cy::usize index = 0; index < good.size(); ++index) {
             bytes.push_back(index == at ? value : good[index]);
         }

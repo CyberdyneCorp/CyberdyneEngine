@@ -627,8 +627,9 @@ void ModifierStack::apply(const Modifier& modifier, u32 index, const TileCoord& 
         return;
     }
     // Neither a hole nor a painted layer changes a height; `write_material()` writes them.
-    const bool brush_material = modifier.kind == ModifierKind::Brush &&
-                                (modifier.brush == BrushOp::Paint || modifier.brush == BrushOp::Hole);
+    const bool brush_material =
+        modifier.kind == ModifierKind::Brush &&
+        (modifier.brush == BrushOp::Paint || modifier.brush == BrushOp::Hole);
     if (modifier.kind == ModifierKind::Hole || brush_material) {
         return;
     }
@@ -708,9 +709,9 @@ Expected<TerrainTile, Error> ModifierStack::evaluate(Allocator& allocator,
     }
     Padded grid = std::move(generated.value());
 
-    const TerrainBounds padded = tile_bounds(layout_, coord)
-                                     .expanded(static_cast<f64>(pad) *
-                                               static_cast<f64>(layout_.sample_metres(coord.level)));
+    const TerrainBounds padded =
+        tile_bounds(layout_, coord)
+            .expanded(static_cast<f64>(pad) * static_cast<f64>(layout_.sample_metres(coord.level)));
     for (u32 index = 0; index < modifiers_.size(); ++index) {
         // Nothing writes a height outside its reach, so a modifier elsewhere costs this tile
         // nothing.

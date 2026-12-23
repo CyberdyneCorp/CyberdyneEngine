@@ -188,7 +188,8 @@ struct Header {
         !reader.f32_(out.region.extent) || !reader.f32_(out.base) || !reader.u32_(out.count)) {
         return refuse("terrain.evaluate: the request header is truncated");
     }
-    out.region.terrain = static_cast<u32>(out.low ^ (out.low >> 32U) ^ out.high ^ (out.high >> 32U));
+    out.region.terrain =
+        static_cast<u32>(out.low ^ (out.low >> 32U) ^ out.high ^ (out.high >> 32U));
     if (Status valid = terrain::validate_region(out.region); !valid) {
         return valid;
     }
@@ -254,7 +255,8 @@ struct Header {
     }
     if (!relief(modifier.amplitude) || !within(modifier.period, 0.1F, 65536.0F) ||
         modifier.iterations == 0 || modifier.iterations > kMaxTerrainOctaves) {
-        return refuse("terrain.evaluate: a noise amplitude, period or octave count is out of range");
+        return refuse(
+            "terrain.evaluate: a noise amplitude, period or octave count is out of range");
     }
     modifier.kind = ModifierKind::Noise;
     modifier.bounds = whole_terrain(extent);
@@ -291,8 +293,8 @@ struct Header {
     const f64 centre_z = static_cast<f64>(z) * extent;
     const auto reach = static_cast<f64>(radius);
     modifier.kind = ModifierKind::Crater;
-    modifier.bounds = TerrainBounds{centre_x - reach, centre_z - reach, centre_x + reach,
-                                    centre_z + reach};
+    modifier.bounds =
+        TerrainBounds{centre_x - reach, centre_z - reach, centre_x + reach, centre_z + reach};
     return ok();
 }
 
@@ -327,8 +329,8 @@ struct Header {
     Modifier& modifier = out.modifier;
     u8 has_height = 0;
     u32 count = 0;
-    if (!reader.f32_(modifier.period) || !reader.u8_(has_height) ||
-        !reader.f32_(modifier.height) || !reader.u32_(count)) {
+    if (!reader.f32_(modifier.period) || !reader.u8_(has_height) || !reader.f32_(modifier.height) ||
+        !reader.u32_(count)) {
         return refuse("terrain.evaluate: a road is truncated");
     }
     if (!within(modifier.period, 0.1F, 1000.0F) || has_height > 1 ||
@@ -469,7 +471,10 @@ struct Header {
 }  // namespace
 
 TerrainPreview::TerrainPreview(Allocator& allocator) noexcept
-    : allocator_(&allocator), snapshot_(allocator), navigation_(allocator), seen_(allocator),
+    : allocator_(&allocator),
+      snapshot_(allocator),
+      navigation_(allocator),
+      seen_(allocator),
       heightmaps_(allocator) {}
 
 const TerrainPreview::Heightmap* TerrainPreview::find_heightmap(
@@ -514,8 +519,8 @@ Status TerrainPreview::put_heightmap(Span<const u8> request, Array<u8>& reply) n
     }
 
     Array<Heightmap> kept(*allocator_);
-    const bool full = find_heightmap(added.content) == nullptr &&
-                      heightmaps_.size() >= kMaxTerrainHeightmaps;
+    const bool full =
+        find_heightmap(added.content) == nullptr && heightmaps_.size() >= kMaxTerrainHeightmaps;
     for (usize index = full ? 1 : 0; index < heightmaps_.size(); ++index) {
         if (heightmaps_[index].content == added.content) {
             continue;
@@ -533,8 +538,8 @@ Status TerrainPreview::put_heightmap(Span<const u8> request, Array<u8>& reply) n
     Status status = put_u32(reply, kTerrainHeightmapFormat);
     status = status ? put_u32(reply, static_cast<u32>(heightmaps_.size())) : status;
     for (const Heightmap& held : heightmaps_.span()) {
-        status = status ? reply.append({held.content.bytes, assets::ContentHash::kByteLength})
-                        : status;
+        status =
+            status ? reply.append({held.content.bytes, assets::ContentHash::kByteLength}) : status;
     }
     return status;
 }
@@ -662,8 +667,7 @@ Status TerrainPreview::evaluate(Span<const u8> request, Array<u8>& reply) noexce
                 return attached;
             }
         }
-        const Span<const u8> content =
-            request.subspan(first_byte, reader.offset() - first_byte);
+        const Span<const u8> content = request.subspan(first_byte, reader.offset() - first_byte);
         // The position and the height levelled to are part of what the modifier does, so a move or
         // a change beneath a flatten or a road marks its reach as well.
         const u64 content_digest = digest(content, 0xCBF29CE484222325ULL ^ index) ^

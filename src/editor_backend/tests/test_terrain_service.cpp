@@ -171,12 +171,8 @@ public:
 
     CyServiceEvent submit(const std::vector<cy::u8>& payload,
                           const char* operation = "terrain.evaluate") {
-        const CyServiceRequest submitted{sizeof(CyServiceRequest),
-                                         1,
-                                         ++request_,
-                                         operation,
-                                         payload.data(),
-                                         payload.size()};
+        const CyServiceRequest submitted{
+            sizeof(CyServiceRequest), 1, ++request_, operation, payload.data(), payload.size()};
         CY_REQUIRE_EQ(api_->service_submit(&host_, session_, &submitted), CY_RESULT_OK);
         CyServiceEvent event{};
         bool present = false;
@@ -407,7 +403,8 @@ CY_TEST_CASE("terrain.evaluate: a malformed request is refused by name and chang
     CY_CHECK(next.heights == first.heights);
 }
 
-// --- Request format 2: the generator modifiers, the terrain's size, and imported heightmaps -------
+// --- Request format 2: the generator modifiers, the terrain's size, and imported heightmaps
+// -------
 
 namespace {
 
@@ -598,6 +595,7 @@ CY_TEST_CASE("terrain.evaluate: format 2 evaluates a brush stack to format 1's b
     const std::vector<Stroke> strokes{stroke(1, kRaise), stroke(2, kSmooth), stroke(3, kPaint),
                                       stroke(4, kFlatten), stroke(5, kHole)};
     std::vector<Record> modifiers;
+    modifiers.reserve(strokes.size());
     for (const Stroke& each : strokes) {
         modifiers.push_back(brush(each.id, each));
     }
@@ -699,8 +697,8 @@ CY_TEST_CASE("terrain.evaluate: a stack stands on an imported heightmap it names
         CY_CHECK_NEAR(metres(reply, at[0], at[1]), -100.0F + (stored * 256.0F), 0.04F);
     }
     // A stroke stacks on it, and a stack without it is flat again.
-    const Reply stroked = evaluate(session, {ground, crater(2, 0.5F, 0.5F, 20.0F, 7.0F)},
-                                   {2, 256.0F});
+    const Reply stroked =
+        evaluate(session, {ground, crater(2, 0.5F, 0.5F, 20.0F, 7.0F)}, {2, 256.0F});
     CY_CHECK_NEAR(metres(stroked, 64, 64) - metres(reply, 64, 64), 7.0F, 0.08F);
     CY_CHECK_NEAR(metres(evaluate(session, {}, {2, 256.0F}), 64, 64), 0.0F, 0.05F);
 }
@@ -713,14 +711,11 @@ CY_TEST_CASE("terrain.heightmap.put: a damaged or foreign asset is refused and n
     std::vector<cy::u8> corrupt = asset;
     corrupt.pop_back();
     corrupt.push_back(0x7F);  // the last sample's high byte is zero
-    CY_CHECK(session.refusal(put_request(corrupt), put).find("recorded hash") !=
-             std::string::npos);
+    CY_CHECK(session.refusal(put_request(corrupt), put).find("recorded hash") != std::string::npos);
     CY_CHECK(session.refusal(put_request({1, 2, 3}), put).find("shorter") != std::string::npos);
     CY_CHECK(session.refusal({9, 0, 0, 0}, put).find("format") != std::string::npos);
-    const std::vector<cy::u8> texture =
-        cooked_heightmap(65, 3, cy::assets::AssetKind::Texture);
-    CY_CHECK(session.refusal(put_request(texture), put).find("not a terrain") !=
-             std::string::npos);
+    const std::vector<cy::u8> texture = cooked_heightmap(65, 3, cy::assets::AssetKind::Texture);
+    CY_CHECK(session.refusal(put_request(texture), put).find("not a terrain") != std::string::npos);
     CY_CHECK_EQ(evaluate(session, {heightmap(1, asset)}, {1, 128.0F}).edge, 65U);
 
     // The session holds eight and drops the oldest, saying which it holds.
@@ -731,8 +726,8 @@ CY_TEST_CASE("terrain.heightmap.put: a damaged or foreign asset is refused and n
         session.submit(put_request(cooked_heightmap(65, 10)), "terrain.heightmap.put");
     CY_REQUIRE_EQ(held.kind, static_cast<cy::u32>(CY_SERVICE_EVENT_COMPLETED));
     CY_CHECK_EQ(read_u32(held.payload + 4), 8U);
-    const std::vector<cy::u8> newest(held.payload + 8 + (7 * 32), held.payload + 8 + (8 * 32));
-    CY_CHECK(newest == content_of(cooked_heightmap(65, 10)));
+    const std::vector<cy::u8> newest(held.payload + 232, held.payload + 264);
+    CY_CHECK(newest == content_of(cooked_heightmap(65, 10)));  // the eighth hash
     CY_CHECK_FALSE(session.refusal(records({heightmap(1, asset)}, {1, 128.0F})).empty());
 }
 

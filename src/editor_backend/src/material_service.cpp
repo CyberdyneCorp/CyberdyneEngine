@@ -1138,8 +1138,7 @@ CyResult capabilities(CyServiceSession_T& session,
         "capabilities.get", "material.catalogue.get",   "material.validate",
         "material.compile", "material.author",          "preview.create",
         "preview.destroy",  "preview.parameter.update", "preview.reload",
-        "terrain.evaluate",
-        "terrain.heightmap.put",
+        "terrain.evaluate", "terrain.heightmap.put",
     };
 #if defined(CY_EDITOR_HAS_VFX)
     constexpr u32 vfx_operations = 8;

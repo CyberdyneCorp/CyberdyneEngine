@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 use cy_editor_commands::Scope;
 use cy_editor_core::Actor;
 use cy_editor_core::codec::Reader;

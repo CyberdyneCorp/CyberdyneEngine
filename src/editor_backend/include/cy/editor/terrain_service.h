@@ -55,16 +55,20 @@ namespace cy::editor {
 
 /// The request format the editor sends; format 1, brushes only, is read as well.
 inline constexpr u32 kTerrainRequestFormat = 2;
+/// The format of every `terrain.evaluate` reply, whichever format asked.
 inline constexpr u32 kTerrainReplyFormat = 1;
+/// The format of a `terrain.heightmap.put` request and its reply.
 inline constexpr u32 kTerrainHeightmapFormat = 1;
 /// The most modifiers one request may carry.
 inline constexpr u32 kMaxTerrainModifiers = 4096;
 /// The most brush dabs one stroke may carry. The frame limit bounds their sum.
 inline constexpr u32 kMaxTerrainDabs = 1U << 20U;
-/// The most points one road may have, noise octaves, and erosion passes. Each bounds what one
-/// record can make the engine compute; the passes also keep the halo within a tile.
+/// The most points one road may have. This and the two limits below bound what one record can make
+/// the engine compute.
 inline constexpr u32 kMaxTerrainRoadPoints = 256;
+/// The most octaves one noise may sum.
 inline constexpr u32 kMaxTerrainOctaves = 12;
+/// The most passes one erosion may run, which also keeps its halo within a tile.
 inline constexpr u32 kMaxTerrainErosionPasses = 64;
 /// The imported grids one session holds.
 inline constexpr usize kMaxTerrainHeightmaps = 8;
