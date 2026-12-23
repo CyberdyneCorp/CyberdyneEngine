@@ -160,20 +160,38 @@ the report's `tps render grass` line says why.
 ![The same ground at off, low, medium and high](../design/images/third-person-grass-tiers.png)
 
 RTX 5060, 1920x1080 (the scene at 1286x724), Development, no validation layer, averaged over the
-scripted run:
+scripted run, with the trees, on a machine busy with other builds:
 
 | Tier | Reach | Blades drawn, mean / most | Ceiling | Expand | Prepass | Opaque | Whole device wait |
 |---|---|---|---|---|---|---|---|
-| off | — | 0 | — | — | — | — | 6.2 ms |
-| low | 30 m | 11,247 / 37,380 | 80,000 | 0.02 ms | 0.02 ms | 0.05 ms | 6.6 ms |
-| medium | 48 m | 67,915 / 148,558 | 200,000 | 0.04 ms | 0.08 ms | 0.12 ms | 7.0 ms |
-| high | 70 m | 229,244 / 370,432 | 400,000 | 0.08 ms | 0.25 ms | 0.29 ms | 7.4 ms |
+| off | — | 0 | — | — | — | — | 8.6 ms |
+| low | 30 m | 11,247 / 37,380 | 80,000 | 0.02 ms | 0.02 ms | 0.05 ms | 8.9 ms |
+| medium | 48 m | 67,915 / 148,558 | 200,000 | 0.05 ms | 0.10 ms | 0.14 ms | 9.9 ms |
+| high | 70 m | 229,244 / 370,432 | 400,000 | 0.08 ms | 0.34 ms | 0.38 ms | 10.1 ms |
 
 The device's whole wait grows by more than the grass's own three passes, because the GI and the
-other screen passes resolve a busier picture: the GI alone goes from 2.7 to 3.3 ms at `high`.
-Planning costs the processor 0.3 to 0.8 ms with its clock up, and more on a busy machine. `high`
+other screen passes resolve a busier picture: the GI alone goes from 3.1 to 3.4 ms at `high`.
+Planning costs the processor 0.3 to 0.9 ms. `high`
 meets its ceiling in 193 of the 1183 timed frames, on the hill, where the farthest patches are left
 out.
+
+The trees and the grass together, PLAYED (`play/run.input`, full screen at 1920x1080, no vsync, fixed
+clock, `--no-plants` and `--grass off` as the switches). Without the trees the kit's stylised ones
+stand in their place. Each figure is the median of ten runs, the four taken in turn; other builds had
+the machine at a load average of 9 to 66, which is most of the spread:
+
+| Played run | p50 | p99 | Worst |
+|---|---|---|---|
+| neither | 7.9 ms | 10.5 ms | 11.4 ms |
+| trees only | 9.5 ms | 14.4 ms | 15.1 ms |
+| grass only | 9.7 ms | 12.0 ms | 14.6 ms |
+| both | 11.2 ms | 16.0 ms | 18.3 ms |
+
+With both, six of the ten runs had a frame over 16.7 ms; the lightest run's worst was 12.2 ms. The same
+happened in two runs of ten with neither.
+
+The upscaler leaves a few black specks in near grass while the camera turns, about a hundred pixels
+of the 1080p still at the end of the run. Drawn with `--no-upscale` the same still has none.
 
 ## Testing a game like this
 

@@ -35,6 +35,7 @@
 #include <iterator>
 #include <vector>
 
+#include "breeze.h"
 #include "golden.h"
 #include "grass.h"
 #include "hero_mesh.h"
@@ -125,11 +126,6 @@ constexpr f32 kWoodRoughness = 0.90F;
 constexpr f32 kLevelCoverage[] = {0.45F, 0.11F};
 /// The width of a cross-fade as a share of its threshold: a metre or two of the hero's walk.
 constexpr f32 kLevelFadeBand = 0.18F;
-/// The breeze over the hillside, metres a second, and how much of it comes and goes in gusts.
-constexpr Vec3 kBreeze{2.3F, 0.0F, 1.4F};
-constexpr f32 kGust = 0.35F;
-constexpr f32 kGustSeconds = 9.0F;
-constexpr f32 kFrameSeconds = 1.0F / 60.0F;
 /// The set the instance table and the draw list are sized for.
 constexpr u32 kMaxInstances = 4096;
 constexpr u32 kMaxDraws = 16384;
@@ -1404,9 +1400,9 @@ struct Renderer::State {
             return;
         }
         foliage::WindFrame wind;
-        wind.seconds = static_cast<f32>(frame) * kFrameSeconds;
-        const f32 gust = std::sin(wind.seconds * 6.2831853F / kGustSeconds);
-        wind.wind = kBreeze * (1.0F + (kGust * gust));
+        const Breeze breeze = breeze_at(frame);
+        wind.seconds = breeze.seconds;
+        wind.wind = breeze.wind;
         plant_surface.place(slot, wind);
     }
 

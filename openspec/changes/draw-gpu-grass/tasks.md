@@ -18,6 +18,7 @@
 
 - [x] 3.1 `cover_ground`, with the cells refused counted by reason
 - [x] 3.2 The third-person hillside, trodden by its hero
+- [x] 3.3 One steady breeze for the sample's trees and grass, held steady over an hour of play
 
 ## 4. Evidence
 

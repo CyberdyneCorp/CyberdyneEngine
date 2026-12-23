@@ -236,8 +236,10 @@ if(CY_BUILD_TESTS)
         NAME third_person_plants
         KIND integration
         SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_third_person_plants.cpp"
-        DEPENDENCIES cy_sample_plants cy::rendering-foliage-surface
+        DEPENDENCIES cy_sample_plants cy::rendering-foliage-surface cy::foliage
         DEFINITIONS CY_THIRD_PERSON_PLANTS="${CY_THIRD_PERSON_PLANTS}")
+    target_include_directories(cy_test_integration_third_person_plants
+                               PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/host")
     add_dependencies(cy_test_integration_third_person_plants cy_third_person_plants)
 
     # integration.third_person_play: the game PLAYED under the desktop play host, headless — SDL's

@@ -12,6 +12,7 @@
 #include <string>
 #include <vector>
 
+#include "breeze.h"
 #include "level.h"
 #include "map_format.h"
 
@@ -27,8 +28,6 @@ using cy::u8;
 using cy::Vec3;
 
 constexpr f32 kTick = 1.0F / 60.0F;
-/// A breeze across the hill, metres a second.
-constexpr Vec3 kWind{3.4F, 0.0F, 1.6F};
 /// How far from a building's walls the first blade stands.
 constexpr f32 kClearance = 0.2F;
 
@@ -167,7 +166,6 @@ cy::Status HillsideGrass::start(cy::rhi::Device& device,
     input_.ground.corner_x = bounds.min_x;
     input_.ground.corner_z = bounds.min_z;
     input_.ground.metres = content.layout.size;
-    input_.wind = kWind;
     foliage::GrassRendererDescription description;
     description.max_blades = input_.tier.budget.max_blades;
     return renderer_.create(device, pipelines, description);
@@ -225,7 +223,9 @@ cy::Status HillsideGrass::prepare(cy::rendering::RenderGraph& graph, u32 slot,
             static_cast<f64>(frustum.planes[plane].d) - (static_cast<f64>(normal.x) * cull.eye.x) -
             (static_cast<f64>(normal.y) * cull.eye.y) - (static_cast<f64>(normal.z) * cull.eye.z);
     }
-    input_.time_seconds = static_cast<f32>(view.frame) * kTick;
+    const Breeze breeze = breeze_at(view.frame);
+    input_.wind = breeze.wind;
+    input_.time_seconds = breeze.seconds;
     input_.previous_time_seconds = input_.time_seconds - kTick;
     input_.pixel_at_one_metre =
         2.0F * std::tan(view.fov_y_radians * 0.5F) / static_cast<f32>(view.render_height);

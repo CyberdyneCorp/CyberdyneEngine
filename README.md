@@ -230,7 +230,7 @@ down the ramp, a jump onto the hill and the view back down. 11.7 ms a frame on a
 
 *Grass, off and at `high`: up to 370,000 blades a frame, generated on the GPU where the level is
 painted with grass or meadow, swaying in the wind and lying down where the hero treads. Its passes
-take 0.6 ms at 1080p on an RTX 5060, and the whole frame's device time rises by about 1.2 ms.
+take 0.8 ms at 1080p on an RTX 5060, and the whole frame's device time rises by about 1.4 ms.
 The other pictures of this sample here were taken before it had grass.*
 
 → [**Third-person demo guide**](docs/guides/third-person-demo.md) · [`content/third-person/`](content/third-person/README.md) · [audio import and streaming guide](docs/guides/audio-streaming.md)

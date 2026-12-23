@@ -28,6 +28,16 @@ At 26 m round the hero the shadow map's texel is 2.5 cm and a blade is about 1.4
 shadow would be noise that flickers with the wind, for a third draw of every blade. Blades RECEIVE
 the sun's shadows, and their roots are darkened to give a meadow depth.
 
+## One breeze for the trees and the grass
+
+The third-person sample's trees and grass read `host/breeze.h`, so they lean one way and keep one
+clock. The breeze is steady. The shared response sways at `seconds` times a rate that grows with the
+wind's speed, so a speed that varies in time sweeps the phase by more the longer the game runs: with
+the gusts the trees had, a leaf moved seven times as fast after ten minutes as at the start.
+`integration.third_person_plants` holds it to the same speed after an hour. Letting a wind vary in
+time needs the phase accumulated by its caller, which is a change to `evaluate_response` and its
+shader together, and is not made here.
+
 ## Alternatives
 
 - **Mesh shaders**: fewer passes, and not every device the renderer supports has them.
