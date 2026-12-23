@@ -352,6 +352,8 @@ void encode_layout(const MapLayout& layout, std::vector<u8>& out) {
         writer.put(material.metallic);
         writer.vec3(material.emission);
         writer.put(material.texture);
+        writer.put(material.normal);
+        writer.put(material.data);
         writer.put(static_cast<u8>(material.blend));
     }
     writer.put(static_cast<u32>(layout.placements.size()));
@@ -481,9 +483,14 @@ Status decode_layout(cy::Span<const u8> bytes, MapLayout& out) {
         material.metallic = reader.get<f32>();
         material.emission = reader.vec3();
         material.texture = reader.get<u32>();
+        material.normal = reader.get<u32>();
+        material.data = reader.get<u32>();
         material.blend = reader.get<u8>() == 0 ? Blend::Opaque : Blend::Transparent;
-        if (material.texture != kNoTexture && material.texture != kAlbedoTexture &&
-            material.texture >= out.textures.size()) {
+        const auto missing = [&](u32 texture) {
+            return texture != kNoTexture && texture >= out.textures.size();
+        };
+        if ((material.texture != kAlbedoTexture && missing(material.texture)) ||
+            missing(material.normal) || missing(material.data)) {
             reader.fail("a material names a texture the map does not have");
         }
     }

@@ -181,12 +181,33 @@ void on_company(Words& words, MapSource& out) {
 }
 
 void on_texture(Words& words, MapSource& out) {
-    words.expect(3);
-    if (out.textures.size() >= kMaxContentTextures) {
+    // A name and its colour, or those and its normals and data.
+    const bool relief = words.size() == 5;
+    if (!relief) {
+        words.expect(3);
+        if (words.error() != nullptr) {
+            return;
+        }
+    }
+    if (out.textures.size() + (relief ? 3U : 1U) > kMaxContentTextures) {
         words.fail("too many textures");
         return;
     }
-    out.textures.push_back(SourceTexture{words[1], words[2]});
+    out.textures.push_back(SourceTexture{words[1], words[2], TextureUse::Colour});
+    if (relief) {
+        out.textures.push_back(SourceTexture{words[1] + " normal", words[3], TextureUse::Normal});
+        out.textures.push_back(SourceTexture{words[1] + " data", words[4], TextureUse::Data});
+    }
+}
+
+/// The index of the texture `name`, or `kNoTexture`.
+[[nodiscard]] u32 texture_named(const MapSource& source, const std::string& name) noexcept {
+    for (std::size_t index = 0; index < source.textures.size(); ++index) {
+        if (source.textures[index].name == name) {
+            return static_cast<u32>(index);
+        }
+    }
+    return kNoTexture;
 }
 
 void on_layer(Words& words, MapSource& out) {
@@ -395,21 +416,21 @@ void on_material(Words& words, MapSource& out) {
     MapMaterial material;
     material.name = words[1];
     material.base_colour = words.vec3(2);
+    if (words.error() == nullptr &&
+        std::max({material.base_colour.x, material.base_colour.y, material.base_colour.z}) > 1.0F) {
+        // It would reflect more than it receives, and global illumination would never settle.
+        words.fail("a material's colour is above one");
+        return;
+    }
     material.roughness = words.number(5);
     material.metallic = words.number(6);
     std::size_t at = 7;
     while (at < words.size()) {
         if (words[at] == "texture" && at + 1 < words.size()) {
             const std::string& name = words[at + 1];
-            material.texture = kNoTexture;
-            if (name == "albedo") {
-                material.texture = kAlbedoTexture;
-            }
-            for (std::size_t index = 0; index < out.textures.size(); ++index) {
-                if (out.textures[index].name == name) {
-                    material.texture = static_cast<u32>(index);
-                }
-            }
+            material.texture = name == "albedo" ? kAlbedoTexture : texture_named(out, name);
+            material.normal = texture_named(out, name + " normal");
+            material.data = texture_named(out, name + " data");
             if (material.texture == kNoTexture) {
                 words.fail("a material names a texture that is not declared");
             }

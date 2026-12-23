@@ -1,6 +1,7 @@
 # `content/terrain/textures/` — licence and provenance
 
-Ground textures for terrain layers, photographed: grass, dirt, rock, sand, gravel, meadow and field.
+Photographed textures for terrain layers — grass, dirt, rock, sand, gravel, meadow, field and
+flagstone — and two for built stone, paving and masonry.
 
 ## Licence
 
@@ -18,6 +19,9 @@ included, redistribution allowed, no credit required. They are credited here all
 | `gravel_*.png` | [`gravelly_sand`](https://polyhaven.com/a/gravelly_sand) |
 | `meadow_*.png` | [`forrest_ground_01`](https://polyhaven.com/a/forrest_ground_01) |
 | `field_*.png` | [`farm_soil`](https://polyhaven.com/a/farm_soil) |
+| `flagstone_*.png` | [`stone_tiles_02`](https://polyhaven.com/a/stone_tiles_02) |
+| `paving_*.png` | [`stone_floor`](https://polyhaven.com/a/stone_floor) |
+| `masonry_*.png` | [`stone_brick_wall_001`](https://polyhaven.com/a/stone_brick_wall_001) |
 
 ## What the files are
 
@@ -25,7 +29,7 @@ included, redistribution allowed, no credit required. They are credited here all
 
 | suffix | what it holds |
 |---|---|
-| `_albedo` | base colour, sRGB; patches broader than about a tenth of the picture are evened out, because they are what shows as a repeat |
+| `_albedo` | base colour, sRGB; patches broader than about a tenth of the picture are evened out, because they are what shows as a repeat; paving and masonry are also graded from dark brown to a pale stone |
 | `_normal` | tangent-space normal, linear; green rises with the row, as `content/beauty`'s does. The originals' rises up the picture, so it is negated |
 | `_data` | R roughness, G ambient occlusion, B metalness (none), A height |
 

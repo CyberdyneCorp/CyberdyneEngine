@@ -39,7 +39,7 @@ EDGE = 512
 #: Texels. The blur `evened` divides out.
 EVEN_SIGMA = 24.0
 
-#: The layer each asset is for.
+#: The layer each asset is for; `paving` and `masonry` are for built stone.
 SETS = {
     "grass": "leafy_grass",
     "dirt": "brown_mud_dry",
@@ -48,7 +48,14 @@ SETS = {
     "gravel": "gravelly_sand",
     "meadow": "forrest_ground_01",
     "field": "farm_soil",
+    "flagstone": "stone_tiles_02",
+    "paving": "stone_floor",
+    "masonry": "stone_brick_wall_001",
 }
+
+#: Linear means the built stones are graded to: both were photographed dark and brown, and a
+#: material's own colour cannot lift them, since above one it would reflect more than it receives.
+MEANS = {"paving": (0.30, 0.275, 0.235), "masonry": (0.27, 0.245, 0.21)}
 
 
 def halve(pixels: np.ndarray) -> np.ndarray:
@@ -98,8 +105,17 @@ def evened(pixels: np.ndarray) -> np.ndarray:
     return np.clip(result * mean / result.mean(axis=(0, 1), keepdims=True), 0.0, 1.0)
 
 
-def prepare(paths: dict[str, Path]) -> dict[str, np.ndarray]:
-    albedo = to_srgb(evened(halve(to_linear(load(paths["diff"], "RGB")))))
+def graded(colour: np.ndarray, mean: tuple[float, float, float] | None) -> np.ndarray:
+    """The colour brought to `mean`, its brightest texels rolled off below one."""
+    if mean is None:
+        return colour
+    lifted = colour * np.array(mean) / colour.mean(axis=(0, 1))
+    return np.where(lifted < 0.5, lifted, 0.5 + 0.4 * (1.0 - np.exp((0.5 - lifted) / 0.4)))
+
+
+def prepare(name: str, paths: dict[str, Path]) -> dict[str, np.ndarray]:
+    colour = evened(halve(to_linear(load(paths["diff"], "RGB"))))
+    albedo = to_srgb(graded(colour, MEANS.get(name)))
     normal = halve(load(paths["nor_gl"], "RGB") * 2.0 - 1.0)
     # The original's green rises up the picture. The cook's rises with the row, down it.
     normal[..., 1] = -normal[..., 1]
@@ -154,7 +170,7 @@ def main() -> int:
     stale = []
     for name, asset in SETS.items():
         paths = originals(asset, options.originals, options.fetch, digests)
-        for kind, pixels in prepare(paths).items():
+        for kind, pixels in prepare(name, paths).items():
             target = OUT / f"{name}_{kind}.png"
             if options.check:
                 if not same(target, pixels):

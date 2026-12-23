@@ -100,10 +100,18 @@ struct SourcePlacement {
     std::string tag;
 };
 
+/// What a content image holds, and so how it is cooked.
+enum class TextureUse : u8 {
+    Colour,  ///< sRGB
+    Normal,  ///< a tangent-space normal, its green rising with the row
+    Data,    ///< R roughness, G ambient occlusion, B metalness
+};
+
 struct SourceTexture {
     std::string name;
     /// Relative to the content root the cook is given.
     std::string path;
+    TextureUse use = TextureUse::Colour;
 };
 
 /// A parsed `.cymap`.

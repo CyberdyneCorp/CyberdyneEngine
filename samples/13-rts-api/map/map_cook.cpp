@@ -630,13 +630,7 @@ Status cook_map(const CookRequest& request, MapContent& out, CookReport& report,
         if (Status decoded = decode_image(path, images[index], detail); !decoded) {
             return decoded;
         }
-        std::vector<cy::Vec4> opaque;
-        opaque.reserve(images[index].linear.size());
-        for (const Vec3& texel : images[index].linear) {
-            opaque.push_back(cy::Vec4{texel.x, texel.y, texel.z, 1.0F});
-        }
-        out.textures.push_back(
-            encode_mips(images[index].width, images[index].height, opaque, true));
+        out.textures.push_back(content_texture(images[index], source.textures[index].use));
     }
 
     phase = std::chrono::steady_clock::now();

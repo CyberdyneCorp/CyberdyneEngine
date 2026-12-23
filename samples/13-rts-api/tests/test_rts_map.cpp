@@ -853,6 +853,49 @@ CY_TEST_CASE("samples/13-rts-api map: damaged, mistyped, newer and truncated ass
     CY_CHECK_NE(sizeless.find("metres"), std::string::npos);
 }
 
+CY_TEST_CASE("samples/13-rts-api map: a texture's relief reaches the materials drawn in it") {
+    MapSource source;
+    u32 line = 0;
+    CY_REQUIRE(parse_map_source("map \"x\"\nlayer 0 a 1 1 1 noise 1 0\ntexture plain p.png\n"
+                                "texture stone c.png n.png d.png\n"
+                                "material wall 1 1 1 1 0 texture stone\n"
+                                "material flat 1 1 1 1 0 texture plain\n",
+                                source, line)
+                   .has_value());
+    CY_REQUIRE_EQ(source.textures.size(), std::size_t{4});
+    CY_CHECK_EQ(source.materials[0].texture, 1U);
+    CY_CHECK_EQ(source.materials[0].normal, 2U);
+    CY_CHECK_EQ(source.materials[0].data, 3U);
+    CY_CHECK_EQ(source.materials[1].texture, 0U);
+    CY_CHECK_EQ(source.materials[1].normal, kNoTexture);
+    CY_CHECK_EQ(source.materials[1].data, kNoTexture);
+
+    // One texel of bytes 51, 102, 204, as `decode_image` hands it on: read as sRGB.
+    const auto linear = [](u32 byte) {
+        const f32 value = static_cast<f32>(byte) / 255.0F;
+        return value <= 0.04045F ? value / 12.92F : std::pow((value + 0.055F) / 1.055F, 2.4F);
+    };
+    Image image;
+    image.width = 1;
+    image.height = 1;
+    image.linear = {Vec3{linear(51), linear(102), linear(204)}};
+    const auto bytes = [&](TextureUse use) { return content_texture(image, use).pixels; };
+    CY_CHECK((bytes(TextureUse::Colour) == std::vector<u8>{51, 102, 204, 255}));
+    CY_CHECK((bytes(TextureUse::Normal) == std::vector<u8>{51, 153, 204, 255}));
+    CY_CHECK((bytes(TextureUse::Data) == std::vector<u8>{102, 51, 204, 255}));
+    CY_CHECK(content_texture(image, TextureUse::Colour).srgb);
+    CY_CHECK_FALSE(content_texture(image, TextureUse::Data).srgb);
+
+    // A layout naming a normal the package lacks is refused.
+    MapLayout layout;
+    layout.materials.resize(1);
+    layout.materials[0].normal = 0;
+    std::vector<u8> payload;
+    encode_layout(layout, payload);
+    MapLayout out;
+    CY_CHECK_FALSE(decode_layout(cy::Span<const u8>(payload.data(), payload.size()), out));
+}
+
 CY_TEST_CASE("samples/13-rts-api map: a malformed source fails at its line") {
     struct Case {
         const char* text;
@@ -867,6 +910,8 @@ CY_TEST_CASE("samples/13-rts-api map: a malformed source fails at its line") {
         {"map \"x\"\nlayer 0 grass 0.3 0.4 0.2 noise 3 0.3\nmound 1 2 zero 4\n", 3, "number"},
         {"map \"x\"\nlayer 0 a 1 1 1 noise 1 0\nmaterial m 1 1 1 0.5 0 texture none\n", 3,
          "texture that is not declared"},
+        {"map \"x\"\nlayer 0 a 1 1 1 noise 1 0\nmaterial m 1 1.5 1 0.5 0\n", 3, "above one"},
+        {"map \"x\"\ntexture a c.png n.png\n", 2, ""},
         {"map \"x\"\nlayer 0 a 1 1 1 noise 1 0\nsurface 1 n.png d.png\n", 3,
          "layer is not declared"},
         {"map \"x\"\nlayer 0 a 1 1 1 noise 1 0\nsurface 0 n.png d.png\n", 3, "has no image"},

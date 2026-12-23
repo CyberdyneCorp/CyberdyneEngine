@@ -263,6 +263,27 @@ TextureData encode_mips(u32 width, u32 height, const std::vector<Vec4>& linear, 
     return texture;
 }
 
+TextureData content_texture(const Image& image, TextureUse use) {
+    std::vector<Vec4> texels;
+    texels.reserve(image.linear.size());
+    // `decode_image` read the bytes as sRGB. A normal and a roughness are the bytes themselves.
+    const auto byte = [](f32 linear) { return static_cast<f32>(to_srgb(linear)) / 255.0F; };
+    for (const Vec3& texel : image.linear) {
+        switch (use) {
+            case TextureUse::Colour:
+                texels.push_back(Vec4{texel.x, texel.y, texel.z, 1.0F});
+                break;
+            case TextureUse::Normal:
+                texels.push_back(Vec4{byte(texel.x), 1.0F - byte(texel.y), byte(texel.z), 1.0F});
+                break;
+            case TextureUse::Data:
+                texels.push_back(Vec4{byte(texel.y), byte(texel.x), byte(texel.z), 1.0F});
+                break;
+        }
+    }
+    return encode_mips(image.width, image.height, texels, use == TextureUse::Colour);
+}
+
 Status resolve_layers(const MapSource& source, const std::vector<Image>& images,
                       std::vector<LayerBake>& out) {
     out.clear();

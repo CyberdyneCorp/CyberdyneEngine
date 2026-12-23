@@ -83,7 +83,7 @@ inline constexpr u32 kTextureMagic = 0x5845'544DU;  // "MTEX"
 inline constexpr u32 kFoliageMagic = 0x4C4F'464DU;  // "MFOL"
 inline constexpr u32 kLayersMagic = 0x5259'4C4DU;   // "MLYR"
 /// One version for every payload: the map's format moves as one.
-inline constexpr u32 kFormatVersion = 1;
+inline constexpr u32 kFormatVersion = 2;
 
 /// Bounds on what a payload may declare, so a corrupt count is refused rather than allocated.
 inline constexpr u32 kMaxMaterials = 64;
@@ -116,6 +116,10 @@ struct MapMaterial {
     Vec3 emission{0.0F, 0.0F, 0.0F};
     /// A content texture index, `kAlbedoTexture`, or `kNoTexture`.
     u32 texture = kNoTexture;
+    /// The texture's relief, content texture indices too: a tangent-space normal whose green rises
+    /// against the row, and glTF's occlusion, roughness and metalness, which scale the factors.
+    u32 normal = kNoTexture;
+    u32 data = kNoTexture;
     Blend blend = Blend::Opaque;
 };
 
