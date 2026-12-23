@@ -87,6 +87,8 @@ struct Card {
     u32 fade = 0;
     /// No history: each frame is its own, so two of them compare. Motion needs the frame before.
     bool cut = true;
+    /// Where the plants stand from the eye, beyond `kCard`: a camera moved the other way.
+    Vec3 shift{0.0F, 0.0F, 0.0F};
     /// Which way the sun travels.
     Vec3 sun{-0.28F, -0.30F, -0.90F};
 };
@@ -95,6 +97,8 @@ struct Frame {
     std::vector<u32> pixels;
     std::vector<Vec2> velocity;
     std::vector<f32> shadow;
+    /// The opaque pass's own output, before the resolve: four half floats a pixel.
+    std::vector<u64> radiance;
 };
 
 struct Copy {
@@ -102,6 +106,7 @@ struct Copy {
     rhi::BufferHandle buffer;
     u32 width = 0;
     u32 height = 0;
+    u32 texel_bytes = 4;
 };
 
 [[nodiscard]] f32 half_to_float(u16 half) noexcept {
@@ -160,7 +165,8 @@ public:
                 device_->destroy_texture(texture);
             }
         }
-        for (const rhi::BufferHandle buffer : {velocity_buffer_, shadow_buffer_}) {
+        for (const rhi::BufferHandle buffer :
+             {velocity_buffer_, shadow_buffer_, radiance_buffer_}) {
             if (!buffer.is_null()) {
                 device_->destroy_buffer(buffer);
             }
@@ -199,6 +205,9 @@ public:
         const auto* texels =
             static_cast<const f32*>(device_->buffer_mapped_pointer(shadow_buffer_));
         out.shadow.assign(texels, texels + (static_cast<usize>(kShadowExtent) * kShadowExtent));
+        const auto* radiance =
+            static_cast<const u64*>(device_->buffer_mapped_pointer(radiance_buffer_));
+        out.radiance.assign(radiance, radiance + kPixels);
         return true;
     }
 
@@ -230,9 +239,9 @@ private:
     void crowd_row(u32 which, rendering::pipeline::InstanceTransform& row) const noexcept {
         const f32 step = static_cast<f32>(which);
         const Vec3 centre = centre_of(card_.face);
-        row.row0[3] = centre.x + ((step - 1.0F) * kHalf * (crowd_ ? 1.2F : 0.0F));
-        row.row1[3] = centre.y;
-        row.row2[3] = centre.z - (step * 0.4F);
+        row.row0[3] = centre.x + card_.shift.x + ((step - 1.0F) * kHalf * (crowd_ ? 1.2F : 0.0F));
+        row.row1[3] = centre.y + card_.shift.y;
+        row.row2[3] = centre.z + card_.shift.z - (step * 0.4F);
         if (!crowd_) {
             row.tint[3] = 0.0F;
             return;
@@ -365,7 +374,7 @@ private:
     static void declare_copy(rendering::RenderGraph& graph, Copy& copy, const char* name) {
         rendering::BufferRequest request;
         request.name = name;
-        request.size = u64{copy.width} * copy.height * 4U;
+        request.size = u64{copy.width} * copy.height * copy.texel_bytes;
         request.extra_usage = rhi::BufferUsage::TransferDestination;
         const rendering::ResourceId destination = graph.import_buffer(request, copy.buffer);
         graph.add_pass(name, rhi::QueueKind::Graphics)
@@ -385,6 +394,8 @@ private:
         self.shadow_copy_ =
             Copy{self.shadow_resource_, self.shadow_buffer_, kShadowExtent, kShadowExtent};
         declare_copy(graph, self.shadow_copy_, "plant shadow capture");
+        self.radiance_copy_ = Copy{resources.color, self.radiance_buffer_, kWidth, kHeight, 8};
+        declare_copy(graph, self.radiance_copy_, "plant radiance capture");
         return ok();
     }
 
@@ -479,6 +490,7 @@ private:
         };
         if (!readback(kPixels, velocity_buffer_) ||
             !readback(u64{kShadowExtent} * kShadowExtent, shadow_buffer_) ||
+            !readback(u64{kPixels} * 2U, radiance_buffer_) ||
             !target(rhi::Format::R32Sfloat,
                     rhi::TextureUsage::ColorAttachment | rhi::TextureUsage::Sampled |
                         rhi::TextureUsage::TransferSource,
@@ -510,6 +522,7 @@ private:
     rendering::pipeline::MaterialTextureSlot leaf_;
     rhi::BufferHandle velocity_buffer_;
     rhi::BufferHandle shadow_buffer_;
+    rhi::BufferHandle radiance_buffer_;
     rhi::TextureHandle shadow_color_;
     rhi::TextureHandle shadow_depth_;
     rhi::TextureViewHandle shadow_view_;
@@ -517,6 +530,7 @@ private:
     rendering::FrameResourceRead reads_[1] = {};
     Copy velocity_copy_;
     Copy shadow_copy_;
+    Copy radiance_copy_;
     std::vector<rendering::GpuLight> lights_;
     std::vector<rendering::pipeline::InstanceTransform> instances_;
     std::vector<rendering::GpuDrawInstance> draws_;
@@ -778,6 +792,11 @@ CY_TEST_CASE("(e) in wind the motion vectors are the displacement, and in still 
     CY_TEST_MESSAGE("motion near the top ", measured, ", the displacement's ", expected * u);
     CY_CHECK_GT(std::fabs(expected) * kWidth, 3.0F);
     CY_CHECK_LE(std::fabs(measured - (expected * u)), std::fabs(expected) * 0.03F);
+
+    // A gust alone moves it: last frame's plant stood in last frame's wind, whatever the time.
+    Frame gust;
+    CY_REQUIRE(scene.render(card, air(3.0F, 1.3F), gust));
+    CY_CHECK_GT(furthest(scene.scene(), gust) * kWidth, 1.0F);
     CY_CHECK_EQ(fixture.device.validation_errors(), 0U);
 }
 
@@ -891,4 +910,45 @@ CY_TEST_CASE("(h) a crowd drawn instanced is the crowd drawn one plant at a time
     CY_CHECK(together.pixels == apart.pixels);
     CY_CHECK(std::ranges::equal(together.velocity, apart.velocity,
                                 [](Vec2 a, Vec2 b) { return a.x == b.x && a.y == b.y; }));
+}
+
+CY_TEST_CASE("(i) a camera moving past plants never sees a hole where the two passes disagree") {
+    // The opaque pass keeps what is as deep as the prepass wrote. A pipeline that rounded a vertex
+    // its own way would leave the frame's clear colour in the prepass's own pixels.
+    u32 holes = 0;
+    u32 seen = 0;
+    u32 clear_pixels = 0;
+    Fixture fixture;
+    if (fixture.skip()) {
+        return;
+    }
+    PlantScene scene(fixture.device, Leaf::Hole, true);
+    CY_REQUIRE(scene.ready());
+    Card card;
+    card.cutoff = 0.5F;
+    for (u32 step = 0; step < 48U; ++step) {
+        // Close, and from many places: whether two pipelines round alike depends on where it is.
+        const f32 along = static_cast<f32>(step);
+        card.shift =
+            Vec3{(0.0137F * along) - 0.3F, 0.2F - (0.0091F * along), 0.5F + (0.031F * along)};
+        scene.set_instancing(step % 2U == 0U);
+        Frame frame;
+        CY_REQUIRE(scene.render(card, air(6.0F, 3.0F + (0.31F * along)), frame));
+        // The corner is sky: the clear value of both targets. A plant has motion of its own.
+        const u64 clear = frame.radiance[0];
+        const Vec2 still = frame.velocity[0];
+        for (usize pixel = 0; pixel < kPixels; ++pixel) {
+            const Vec2 velocity = frame.velocity[pixel];
+            const bool drawn = velocity.x != still.x || velocity.y != still.y;
+            const bool shaded = frame.radiance[pixel] != clear;
+            seen += drawn ? 1U : 0U;
+            holes += drawn && !shaded ? 1U : 0U;
+            clear_pixels += shaded ? 0U : 1U;
+        }
+    }
+    CY_TEST_MESSAGE(holes, " holes in ", seen, " pixels of plants, and ", clear_pixels, " of sky");
+    CY_CHECK_GT(seen, 500'000U);
+    CY_CHECK_GT(clear_pixels, 100'000U);
+    CY_CHECK_EQ(holes, 0U);
+    CY_CHECK_EQ(fixture.device.validation_errors(), 0U);
 }
