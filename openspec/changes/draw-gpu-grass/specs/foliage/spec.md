@@ -33,3 +33,34 @@ grass it SHALL draw none, SHALL NOT fail the frame, and SHALL report why.
 #### Scenario: A device without compute shaders
 - **WHEN** grass is asked for on a device with no compute shaders
 - **THEN** the tier SHALL be off, with the reason, and the rest of the frame SHALL be drawn
+
+## MODIFIED Requirements
+
+### Requirement: Wind response
+Foliage SHALL deform in response to the **wind field** (see `environment-fields`), with response
+detail scaled by distance and importance.
+
+Near foliage SHALL support **hierarchical response** — trunk, branch, twig, and leaf motion at
+different amplitudes and frequencies — and distant foliage SHALL receive a simple sway.
+
+Wind response SHALL be evaluated on the GPU as part of geometry processing, and SHALL NOT require
+per-instance CPU work.
+
+Wind response SHALL be consistent with other consumers of the wind field, so trees, particles, and
+water agree.
+
+The wind's speed and direction SHALL set how far a plant bends and which way, and SHALL NOT change how
+fast it sways, so that a wind that varies leaves the sway's phase continuous however long the world
+has run. Motion vectors SHALL use the previous frame's wind and time.
+
+#### Scenario: A gusting wind after ten minutes
+- **WHEN** the wind's speed has been varying for ten minutes
+- **THEN** a plant SHALL sway at the rate it swayed at in the first seconds
+
+#### Scenario: A gust crosses a forest
+- **WHEN** a gust moves across a treeline
+- **THEN** the response SHALL travel with it, because all instances sample the same field
+
+#### Scenario: Distant foliage costs less
+- **WHEN** foliage is far away
+- **THEN** it SHALL receive simplified wind response rather than full hierarchical deformation
