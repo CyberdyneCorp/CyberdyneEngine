@@ -378,7 +378,7 @@ bool only_translates(const Mat4& matrix) noexcept {
     description.name = name;
     description.size = std::max<u64>(bytes, 16);
     description.usage = usage;
-    description.memory = rhi::MemoryUse::Upload;
+    description.memory = rhi::MemoryUse::HostVisibleDeviceLocal;
     Expected<rhi::BufferHandle, Error> buffer = device.create_buffer(description);
     if (!buffer) {
         return buffer;

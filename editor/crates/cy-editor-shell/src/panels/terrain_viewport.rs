@@ -117,7 +117,7 @@ fn begin(panels: &mut Panels<'_>, x: f32, y: f32) {
     if let Err(problem) = panels
         .specialised
         .painting_mut()
-        .begin(sample(hit.x, hit.z))
+        .begin(sample(hit.x, hit.z), surface.extent())
     {
         panels.inputs.terrain_problem = Some(problem.to_string());
         return;
@@ -241,7 +241,9 @@ fn aimed(editor: &Editor, x: f32, y: f32, holes: Holes) -> Option<(SurfaceHit, f
 /// How far apart a trail's samples are, as a fraction of the terrain: near enough that a fast drag
 /// leaves a groove rather than a row of dimples, and never nearer than the brush's own spacing.
 fn trail_step(brush: Brush, extent: f32) -> f32 {
-    (brush.radius * 0.25 / extent).max(brush.spacing).max(1e-4)
+    (brush.radius * 0.25 / extent)
+        .max(brush.step(extent))
+        .max(1e-4)
 }
 
 /// The samples from the last place the brush touched to this one.
@@ -367,7 +369,7 @@ mod tests {
     fn a_fast_drag_leaves_a_continuous_trail() {
         let brush = Brush {
             radius: 4.0,
-            spacing: 0.001,
+            spacing: 0.01,
             ..Brush::default()
         };
         let step = trail_step(brush, 128.0);
@@ -381,12 +383,12 @@ mod tests {
         assert_eq!(points.last(), Some(&(0.9, 0.5)));
         // The brush's own spacing is a floor, and standing still is one sample for it to refuse.
         let wide = Brush {
-            spacing: 0.4,
+            spacing: 1.0,
             ..brush
         };
         assert_eq!(
             trail((0.1, 0.5), (0.9, 0.5), trail_step(wide, 128.0)).count(),
-            2
+            25
         );
         assert_eq!(trail((0.3, 0.3), (0.3, 0.3), step).count(), 1);
     }

@@ -16,7 +16,7 @@ pub struct Brush {
     pub strength: f32,
     /// Edge softness in the inclusive range zero to one.
     pub falloff: f32,
-    /// Minimum normalised distance between samples.
+    /// Least distance between samples, as a fraction of the radius.
     pub spacing: f32,
 }
 
@@ -26,12 +26,19 @@ impl Default for Brush {
             radius: 8.0,
             strength: 0.5,
             falloff: 0.5,
-            spacing: 0.01,
+            spacing: 0.16,
         }
     }
 }
 
 impl Brush {
+    /// The least distance between samples in normalised coordinates, on a surface `extent` units
+    /// across. It follows the brush and not the surface, or a large terrain would be dotted.
+    #[must_use]
+    pub fn step(self, extent: f32) -> f32 {
+        self.spacing * self.radius / extent.max(f32::EPSILON)
+    }
+
     /// Refuse values which could create an unbounded or non-replayable stroke.
     pub fn validate(self) -> Result<()> {
         if !self.radius.is_finite() || !(0.01..=10_000.0).contains(&self.radius) {

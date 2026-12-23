@@ -510,7 +510,8 @@ void check_terrain_changes(AuthoredFrame& frame) {
     editor::TerrainPreview preview(allocator());
     Array<u8> reply(allocator());
     const auto draw = [&](Array<u32>& pixels) {
-        CY_REQUIRE(frame.set_terrain(preview.snapshot(), preview.generation()));
+        CY_REQUIRE(
+            frame.set_terrain(preview.snapshot(), preview.region().extent, preview.generation()));
         // One turn of the temporal jitter, so that every draw starts and ends on the same one.
         for (u32 turn = 0; turn < rendering::JitterConfig{}.length; ++turn) {
             CY_REQUIRE(frame.render(world, view));
@@ -529,7 +530,7 @@ void check_terrain_changes(AuthoredFrame& frame) {
         Array<u32> changed(allocator());
         Array<u32> whole(allocator());
         const render::GpuInstance after = draw(changed);
-        CY_REQUIRE(frame.set_terrain(nullptr, 0));
+        CY_REQUIRE(frame.set_terrain(nullptr, 0.0F, 0));
         const render::GpuInstance fresh = draw(whole);
         CY_CHECK_EQ(differing_pixels(changed.span(), whole.span()), 0U);
         CY_CHECK_EQ(after.bounds_radius, fresh.bounds_radius);

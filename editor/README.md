@@ -517,11 +517,12 @@ engine's `cy::terrain` module and shows what the engine answers.
   still selects. The one exception is a navigation preset that orbits on the plain left button: the
   brush takes that button while it is armed.
 - **The ground follows the drag.** While a stroke is drawn, the request is format 3: the document's
-  stack plus the stroke in progress, which the engine evaluates and does not record or mark stale. On
-  a 128 m terrain the picture was measured updating about 30 times a second, with 166 ms at the median
-  from the press to the first change on screen. Larger terrains are slower: about 8 updates a second
-  at 512 m. The method and all the numbers are in
-  `openspec/changes/sculpt-terrain-in-viewport/evidence/latency.txt`.
+  stack plus the stroke in progress, which the engine evaluates and does not record or mark stale. @@NUMBERS@@
+- **Only what changed moves.** The engine evaluates and answers with the tiles a change reaches, and the
+  editor writes them over the evaluation it holds (`crate::terrain_evaluation`). The panel's picture and
+  the viewport's mesh are replaced by tile too. Noise and erosion reach every tile, so changing one is a
+  whole evaluation.
+- **Spacing is a fraction of the radius,** so a stroke is as smooth on a large terrain as on a small one.
 - **The size is authored.** `terrain.resize` sets the extent in metres and the engine tiles along
   each edge (1 to 16, 64 quads each). A terrain that records no size is 128 m over 2 tiles. Strokes,
   craters and roads keep their place as a fraction of the terrain; radii and heights stay in metres.

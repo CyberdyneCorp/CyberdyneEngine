@@ -717,6 +717,23 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn changes_are_asked_for_only_of_the_session_and_answer_that_are_held() {
+        let mut engine = TerrainEngine::new();
+        engine.take_evaluation(&reply(3, &[], 7, &[])).unwrap();
+        assert_eq!(engine.held_generation, Some(3));
+        // An answer that cannot be read may have been the one the next would change.
+        assert!(engine.take_evaluation(&[9]).is_err());
+        assert_eq!(engine.held_generation, None);
+        assert!(engine.evaluation().is_some(), "what is drawn stays");
+        engine.take_evaluation(&reply(3, &[], 7, &[])).unwrap();
+        assert_eq!(engine.evaluation().unwrap().revision, 2);
+        // Another connection counts its generations from one again.
+        engine.maintain(&RuntimeSession::default(), None);
+        assert_eq!(engine.held_generation, None);
+        assert!(engine.evaluation().is_some());
+    }
+
+    #[test]
     fn an_engine_failure_names_its_code() {
         let mut writer = Writer::new();
         writer.u32(1);

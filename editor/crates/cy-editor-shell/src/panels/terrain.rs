@@ -129,7 +129,8 @@ impl SpecialisedTool for TerrainTool {
                 egui::vec2(ui.available_width(), available.y),
                 egui::Layout::top_down(egui::Align::Min),
                 |ui| {
-                    paint_field(inputs, shell, ui, terrain, surface, &view, intents);
+                    let target = (terrain, stack.size.extent);
+                    paint_field(inputs, shell, ui, target, surface, &view, intents);
                 },
             );
         });
@@ -287,7 +288,7 @@ fn paint_field(
     inputs: &mut Inputs,
     shell: &Shell,
     ui: &mut egui::Ui,
-    terrain: NodeId,
+    (terrain, extent): (NodeId, f32),
     surface: &mut PaintingSurface,
     view: &EngineView,
     intents: &mut Vec<Intent>,
@@ -334,7 +335,7 @@ fn paint_field(
     }
     if response.drag_started()
         && let Some(position) = response.interact_pointer_pos()
-        && let Err(problem) = surface.begin(sample(rect, position))
+        && let Err(problem) = surface.begin(sample(rect, position), extent)
     {
         inputs.terrain_problem = Some(problem.to_string());
     }
