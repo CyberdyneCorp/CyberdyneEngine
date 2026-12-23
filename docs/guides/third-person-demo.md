@@ -177,18 +177,20 @@ out.
 
 The trees and the grass together, PLAYED (`play/run.input`, full screen at 1920x1080, no vsync, fixed
 clock, `--no-plants` and `--grass off` as the switches). Without the trees the kit's stylised ones
-stand in their place. Each figure is the median of ten runs, the four taken in turn; other builds had
-the machine at a load average of 9 to 66, which is most of the spread:
+stand in their place. Each figure is the median of ten runs, the four taken in turn, with other builds
+holding the machine at a load average of 12 to 20:
 
 | Played run | p50 | p99 | Worst |
 |---|---|---|---|
-| neither | 7.9 ms | 10.5 ms | 11.4 ms |
-| trees only | 9.5 ms | 14.4 ms | 15.1 ms |
-| grass only | 9.7 ms | 12.0 ms | 14.6 ms |
-| both | 11.2 ms | 16.0 ms | 18.3 ms |
+| neither | 10.7 ms | 13.1 ms | 14.7 ms |
+| trees only | 11.1 ms | 14.2 ms | 15.5 ms |
+| grass only | 11.5 ms | 13.7 ms | 14.6 ms |
+| both | 13.1 ms | 16.5 ms | 19.2 ms |
 
-With both, six of the ten runs had a frame over 16.7 ms; the lightest run's worst was 12.2 ms. The same
-happened in two runs of ten with neither.
+With both, six of the ten runs had a frame over 16.7 ms; the lightest run's worst was 14.2 ms. The
+same happened in two runs of ten with neither, two with the grass alone and three with the trees
+alone. The load moves these figures more than the drawing does: `neither` has
+had a median between 7.9 and 10.7 ms on one day.
 
 ## Testing a game like this
 
