@@ -1,5 +1,6 @@
 // BC7, BC5 and BC4 encoding. M11.c task 6.1b. See block_encode.h.
 
+#include <cy/core/jobs/parallel.h>
 #include <cy/import/block_encode.h>
 
 #include <cmath>
@@ -369,39 +370,102 @@ void gather(Span<const u8> level, u32 width, u32 height, u32 channels, u32 block
     }
 }
 
-[[nodiscard]] Status encode_level(Span<const u8> level, u32 width, u32 height, u32 channels,
-                                  TextureFormat format, Array<u8>& out) noexcept {
-    const u32 blocks_wide = (width + 3U) / 4U;
-    const u32 blocks_high = (height + 3U) / 4U;
-    for (u32 block_y = 0; block_y < blocks_high; ++block_y) {
-        for (u32 block_x = 0; block_x < blocks_wide; ++block_x) {
-            u8 rgba[64];
-            gather(level, width, height, channels, block_x, block_y, rgba);
-            u8 encoded[16] = {};
-            usize produced = 0;
-            if (format == TextureFormat::BC7) {
-                encode_bc7_block(rgba, encoded);
-                produced = 16;
-            } else {
-                u8 red[16];
-                for (u32 texel = 0; texel < 16; ++texel) {
-                    red[texel] = rgba[static_cast<usize>(texel) * 4U];
-                }
-                encode_bc4_block(red, encoded);
-                produced = 8;
-                if (format == TextureFormat::BC5) {
-                    u8 green[16];
-                    for (u32 texel = 0; texel < 16; ++texel) {
-                        green[texel] = rgba[(texel * 4U) + 1U];
-                    }
-                    encode_bc4_block(green, encoded + 8);
-                    produced = 16;
-                }
-            }
-            if (Status appended = out.append(Span<const u8>(encoded, produced)); !appended) {
-                return appended;
-            }
+/// Rows of blocks one job encodes: about two milliseconds of a 1024-texel image.
+constexpr u64 kRowsPerJob = 4;
+
+/// The sizes a chain declares.
+struct ChainShape {
+    u32 width = 0;
+    u32 height = 0;
+    u32 mip_count = 0;
+    u32 channels = 0;
+};
+
+[[nodiscard]] u32 block_bytes(TextureFormat format) noexcept {
+    return format == TextureFormat::BC4 ? 8U : 16U;
+}
+
+/// One block of a level into `out`, `block_bytes` long.
+void encode_block(const u8 rgba[64], TextureFormat format, u8* out) noexcept {
+    if (format == TextureFormat::BC7) {
+        encode_bc7_block(rgba, out);
+        return;
+    }
+    const u32 channels = format == TextureFormat::BC5 ? 2U : 1U;
+    for (u32 channel = 0; channel < channels; ++channel) {
+        u8 values[16];
+        for (u32 texel = 0; texel < 16; ++texel) {
+            values[texel] = rgba[(static_cast<usize>(texel) * 4U) + channel];
         }
+        encode_bc4_block(values, out + (static_cast<usize>(channel) * 8U));
+    }
+}
+
+/// One level of a chain and where its blocks go.
+struct LevelWork {
+    Span<const u8> texels;
+    u32 width = 0;
+    u32 height = 0;
+    u32 channels = 0;
+    TextureFormat format = TextureFormat::BC7;
+    u8* out = nullptr;
+
+    [[nodiscard]] u32 rows() const noexcept { return (height + 3U) / 4U; }
+    [[nodiscard]] u32 columns() const noexcept { return (width + 3U) / 4U; }
+
+    /// A row of blocks reads its own texels and writes its own bytes, so rows run in any order.
+    void encode_row(u32 row) const noexcept {
+        const u32 wide = columns();
+        u8* to = out + (static_cast<usize>(row) * wide * block_bytes(format));
+        for (u32 column = 0; column < wide; ++column) {
+            u8 rgba[64];
+            gather(texels, width, height, channels, column, row, rgba);
+            encode_block(rgba, format, to);
+            to += block_bytes(format);
+        }
+    }
+};
+
+/// `encode_mip_chain`, each level's rows by `run`: a callable over a `LevelWork`.
+template <class Run>
+[[nodiscard]] Status encode_levels(Span<const u8> levels, const ChainShape& chain,
+                                   TextureFormat format, Array<u8>& out, Run&& run) noexcept {
+    if (!can_encode(format)) {
+        return fail(
+            ErrorCode::Unsupported,
+            "this build encodes BC7, BC5 and BC4; BC6H and ASTC are named by "
+            "`select_format` and produced by nobody, which is why the cooked header records "
+            "`encoded = false` for them rather than claiming otherwise");
+    }
+    if (chain.channels == 0 || chain.channels > 4) {
+        return fail(ErrorCode::InvalidArgument, "an image with an impossible channel count");
+    }
+    usize cursor = 0;
+    LevelWork work;
+    work.width = chain.width;
+    work.height = chain.height;
+    work.channels = chain.channels;
+    work.format = format;
+    for (u32 level = 0; level < chain.mip_count; ++level) {
+        const usize level_bytes = static_cast<usize>(work.width) * work.height * work.channels;
+        if (cursor + level_bytes > levels.size()) {
+            return fail(ErrorCode::InvalidArgument,
+                        "a mip chain shorter than the levels its header declares");
+        }
+        work.texels = Span<const u8>(levels.data() + cursor, level_bytes);
+        const usize at = out.size();
+        if (Status grown = out.resize(
+                at + (static_cast<usize>(work.rows()) * work.columns() * block_bytes(format)));
+            !grown) {
+            return grown;
+        }
+        work.out = out.data() + at;
+        if (Status ran = run(work); !ran) {
+            return ran;
+        }
+        cursor += level_bytes;
+        work.width = work.width > 1U ? work.width / 2U : 1U;
+        work.height = work.height > 1U ? work.height / 2U : 1U;
     }
     return ok();
 }
@@ -415,36 +479,28 @@ bool can_encode(TextureFormat format) noexcept {
 
 Status encode_mip_chain(Span<const u8> levels, u32 width, u32 height, u32 mip_count, u32 channels,
                         TextureFormat format, Array<u8>& out) noexcept {
-    if (!can_encode(format)) {
-        return fail(
-            ErrorCode::Unsupported,
-            "this build encodes BC7, BC5 and BC4; BC6H and ASTC are named by "
-            "`select_format` and produced by nobody, which is why the cooked header records "
-            "`encoded = false` for them rather than claiming otherwise");
-    }
-    if (channels == 0 || channels > 4) {
-        return fail(ErrorCode::InvalidArgument, "an image with an impossible channel count");
-    }
+    return encode_levels(levels, {width, height, mip_count, channels}, format, out,
+                         [](const LevelWork& work) noexcept {
+                             for (u32 row = 0; row < work.rows(); ++row) {
+                                 work.encode_row(row);
+                             }
+                             return ok();
+                         });
+}
 
-    usize cursor = 0;
-    u32 level_width = width;
-    u32 level_height = height;
-    for (u32 level = 0; level < mip_count; ++level) {
-        const usize level_bytes = static_cast<usize>(level_width) * level_height * channels;
-        if (cursor + level_bytes > levels.size()) {
-            return fail(ErrorCode::InvalidArgument,
-                        "a mip chain shorter than the levels its header declares");
-        }
-        if (Status encoded = encode_level(Span<const u8>(levels.data() + cursor, level_bytes),
-                                          level_width, level_height, channels, format, out);
-            !encoded) {
-            return encoded;
-        }
-        cursor += level_bytes;
-        level_width = level_width > 1U ? level_width / 2U : 1U;
-        level_height = level_height > 1U ? level_height / 2U : 1U;
-    }
-    return ok();
+Status encode_mip_chain(jobs::JobSystem& workers, Span<const u8> levels, u32 width, u32 height,
+                        u32 mip_count, u32 channels, TextureFormat format,
+                        Array<u8>& out) noexcept {
+    return encode_levels(
+        levels, {width, height, mip_count, channels}, format, out,
+        [&workers](const LevelWork& work) noexcept {
+            auto rows = [&work](const jobs::TaskContext&, u64 begin, u64 end) noexcept {
+                for (u64 row = begin; row < end; ++row) {
+                    work.encode_row(static_cast<u32>(row));
+                }
+            };
+            return jobs::parallel_for(workers, work.rows(), kRowsPerJob, rows, "encode blocks");
+        });
 }
 
 }  // namespace cy::import

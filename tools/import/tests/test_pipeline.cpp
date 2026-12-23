@@ -13,6 +13,7 @@
 #include <cy/core/memory/allocator.h>
 
 #include <cy/core/jobs/job_system.h>
+#include <cy/import/block_encode.h>
 #include <cy/import/gltf.h>
 #include <cy/import/live_import.h>
 #include <cy/import/mesh.h>
@@ -633,6 +634,30 @@ CY_TEST_CASE("pipeline: several assets import on the job system and report in so
         CY_CHECK(std::string_view(pipeline.report().rows()[index].source) == expected);
     }
     CY_CHECK(pipeline.report().total_errors() == 0);
+}
+
+CY_TEST_CASE("encoder: rows of blocks encoded by workers are the bytes one thread writes") {
+    constexpr u32 kEdge = 64;
+    cy::Array<u8> levels;
+    u32 mips = 0;
+    for (u32 size = kEdge; size > 0U; size /= 2U, ++mips) {
+        for (u32 texel = 0; texel < size * size * 4U; ++texel) {
+            CY_REQUIRE(levels.push_back(static_cast<u8>((texel * 2654435761U) >> 24U)));
+        }
+    }
+    cy::jobs::JobSystem workers;
+    cy::jobs::JobSystemConfig configuration;
+    configuration.worker_count = 3;
+    CY_REQUIRE(workers.start(configuration));
+    for (const TextureFormat format : {TextureFormat::BC7, TextureFormat::BC5}) {
+        cy::Array<u8> alone;
+        cy::Array<u8> shared;
+        CY_REQUIRE(encode_mip_chain(levels.span(), kEdge, kEdge, mips, 4, format, alone));
+        CY_REQUIRE(encode_mip_chain(workers, levels.span(), kEdge, kEdge, mips, 4, format, shared));
+        CY_REQUIRE_EQ(alone.size(), shared.size());
+        CY_CHECK_EQ(std::memcmp(alone.data(), shared.data(), alone.size()), 0);
+    }
+    workers.shutdown();
 }
 
 CY_TEST_CASE("pipeline: cancellation stops at the next asset and leaves the cache consistent") {

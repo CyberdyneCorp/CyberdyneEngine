@@ -84,6 +84,7 @@ cy_add_module(
         cy::weather
         cy::import
         cy::core-assets
+        cy::core-jobs
         cy::sample-first-light
         cy::sample-water-surface
         cy::scene-serialization

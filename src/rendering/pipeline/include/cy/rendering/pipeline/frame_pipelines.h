@@ -505,6 +505,10 @@ struct PipelineSetup {
     /// forms. A draw carrying `render::kInstanceViewmodel` binds them. Off, the default, creates
     /// nothing a frame before the weapon view did not create. Appended.
     bool viewmodel = false;
+    /// The most samples along a slant a material texture is read with, clamped to the device's.
+    /// This and not the texture table's own sampler: the frame binds its own over that one. One,
+    /// the default, reads what every frame before this did.
+    f32 material_anisotropy = 1.0F;
 };
 
 /// Which pipeline a pass binds.
@@ -598,7 +602,7 @@ public:
 
 private:
     [[nodiscard]] Status create_modules(rhi::Device& device) noexcept;
-    [[nodiscard]] Status create_layouts(rhi::Device& device) noexcept;
+    [[nodiscard]] Status create_layouts(rhi::Device& device, f32 material_anisotropy) noexcept;
     [[nodiscard]] Status create_pipelines(rhi::Device& device, const PipelineSetup& setup) noexcept;
     [[nodiscard]] Status create_geometry_pipeline(rhi::Device& device, const PipelineSetup& setup,
                                                   FramePipelineKind kind) noexcept;

@@ -3,6 +3,8 @@
 
 #include "map_load.h"
 
+#include "map_blocks.h"
+
 #include <cy/core/assets/asset_system.h>
 #include <cy/core/assets/cooked.h>
 #include <cy/core/assets/package.h>
@@ -40,7 +42,8 @@ struct Expectation {
     const TextureData& indices = layers.indices;
     const TextureData& weights = layers.weights;
     if (indices.width < 2 || indices.width != indices.height || weights.width != indices.width ||
-        weights.height != indices.height || indices.srgb || weights.srgb) {
+        weights.height != indices.height || indices.srgb || weights.srgb ||
+        indices.format != PixelFormat::Rgba8 || weights.format != PixelFormat::Rgba8) {
         return false;
     }
     return std::ranges::all_of(indices.pixels,
@@ -95,7 +98,7 @@ struct Expectation {
                 }};
     }
     if (id.high() == kMapNamespace && id.low() >= kFirstLayerTexture &&
-        id.low() < kFirstLayerTexture + (cy::u64{kMaxSurfaceLayers} * 2U)) {
+        id.low() < kFirstLayerTexture + (cy::u64{kMaxSurfaceLayers} * kTexturesPerLayer)) {
         return {AssetKind::Texture, [](cy::Span<const u8> p, cy::AssetId at, MapContent& o) {
                     return decode_indexed(p, at.low() - kFirstLayerTexture, o.layers.textures);
                 }};
@@ -213,7 +216,7 @@ Status decode_asset(cy::AssetId id, cy::Span<const u8> cooked, MapContent& out) 
 }
 
 Status load_map(cy::Allocator& allocator, const std::string& package, MapContent& out,
-                LoadReport& report, std::string& detail) {
+                LoadReport& report, std::string& detail, LayerTexels texels) {
     const auto started = std::chrono::steady_clock::now();
     out = MapContent{};
     report = LoadReport{};
@@ -239,10 +242,10 @@ Status load_map(cy::Allocator& allocator, const std::string& package, MapContent
             return loaded;
         }
     }
-    for (std::size_t index = 0; index < out.layers.layers.size() * 2U; ++index) {
+    for (std::size_t index = 0; index < out.layers.layers.size() * kTexturesPerLayer; ++index) {
         const cy::AssetId id{kMapNamespace, kFirstLayerTexture + index};
         if (Status loaded = load_one(services.assets(), id, out, report); !loaded) {
-            detail = "layer " + out.layers.layers[index / 2U].name;
+            detail = "layer " + out.layers.layers[index / kTexturesPerLayer].name;
             return loaded;
         }
     }
@@ -254,7 +257,14 @@ Status load_map(cy::Allocator& allocator, const std::string& package, MapContent
         return cy::fail(cy::ErrorCode::InvalidArgument,
                         "the package's textures disagree with its layout");
     }
+    // The cooked bytes' digest, whatever this machine then samples them as.
     report.digest = content_digest(out);
+    if (texels == LayerTexels::Rgba8) {
+        if (Status decoded = uncompress_layers(0, out.layers); !decoded) {
+            detail = "the layers' textures";
+            return decoded;
+        }
+    }
     report.load_ms =
         std::chrono::duration<f64, std::milli>(std::chrono::steady_clock::now() - started).count();
     return cy::ok();

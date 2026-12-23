@@ -135,10 +135,10 @@ terrain is the engine's modifier stack evaluated by `terrain::evaluate_region`, 
 terrain tools preview with — noise, hills, the carved lake, the flattened level and company field,
 roads, and brush strokes that raise, smooth and paint — its painted layers baked with the slope's
 rock and the shore's sand into one 2048-texel albedo, and written again as layers — a map of each
-texel's four strongest and two textures a layer; the forest is `foliage::generate_region` over
+texel's four strongest and three block-compressed textures a layer (colour BC7, normal BC5, and roughness, occlusion and height BC7); the forest is `foliage::generate_region` over
 a `TerrainQuery` of the cooked tiles, with the source's species, rules and exclusion zones; every
 building, resource and plant, and the skinned worker on the worker rig's eight joints, is built from
-primitives at cook time (`map/map_meshes.cpp`). The package is 27 assets in the cooked-asset
+primitives at cook time (`map/map_meshes.cpp`). The package is 34 assets in the cooked-asset
 envelope under fixed ids (`map/map_format.h`), and the host reads it back BY ID through
 `AssetSystem` (`map/map_load.h`), each payload checked against its header's kind and content hash.
 `content/rts/README.md` is the source's reference.
@@ -163,7 +163,7 @@ depth and shadow are the frame's own. `--ground` is the tier:
 
 | tier | what a pixel gets | opaque pass over the bake, 1920x1080 |
 |---|---|---|
-| `high` (default) | normal maps, slopes textured from the side, the repeat broken up | +0.36 to +0.45 ms |
+| `high` (default) | normal maps, slopes textured from the side, the repeat broken up, eight samples along a slant | +0.36 to +0.45 ms |
 | `medium` | normal maps, slopes textured from the side | +0.32 ms |
 | `low` | the four layers blended by height, planar | +0.32 ms |
 | `baked` | the 2048-texel albedo, 6.25 cm a texel | — |
@@ -172,8 +172,9 @@ The report's `ground=` is the tier drawn and `opaque_device_ms=` the pass's devi
 that binds fewer than four descriptor sets, or a frame whose texture table has no room for the
 layers, draws `baked` and says why on the error stream. The eye's place on the ground is written
 every frame, into a buffer of that frame's own slot, because the frame before may still be drawing.
-Grass, dirt, sand, meadow and the ploughed field have no art yet: the cook computes stand-ins, so
-grass gains little, and the one stone texture is cut blocks, which reads as paving on a hillside.
+The layers' textures are kept as blocks on the device, and decoded to half-size RGBA8 on one without
+them; `--uncompressed-ground` takes that path, and `rts map ground texels=` reports which was taken.
+`--look x,y,z,x,y,z` renders from a fixed eye towards a target.
 
 **The map does not touch the game.** `smoke.rts_api_map` holds every line of the gameplay report
 to the run with no picture — the lockstep company's digest `a61e5414c179f54a` included — save the GI's

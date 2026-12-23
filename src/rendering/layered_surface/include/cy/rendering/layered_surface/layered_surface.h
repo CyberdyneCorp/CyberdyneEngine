@@ -23,9 +23,9 @@
 namespace cy::rendering::layered {
 
 inline constexpr u32 kLayerTableMagic = 0x534C'5943U;  // "CYLS"
-inline constexpr u32 kLayerTableVersion = 1;
+inline constexpr u32 kLayerTableVersion = 2;
 inline constexpr u32 kLayerTableHeaderWords = 16;
-inline constexpr u32 kLayerRecordWords = 8;
+inline constexpr u32 kLayerRecordWords = 9;
 /// The most layers one region may declare, and the most one pixel samples.
 inline constexpr u32 kMaxRegionLayers = 16;
 inline constexpr u32 kLayersPerPixel = 4;
@@ -42,9 +42,11 @@ inline constexpr u32 kLayerKeepsPattern = 1U << 0U;
 
 /// One layer of a region.
 struct SurfaceLayer {
-    /// Slots of the texture table: colour with height in alpha, and normal, roughness, occlusion.
-    u32 colour_height_slot = 0;
-    u32 normal_roughness_slot = 0;
+    /// Slots of the texture table: colour; a tangent normal's x and y; and roughness, occlusion
+    /// and height.
+    u32 colour_slot = 0;
+    u32 normal_slot = 0;
+    u32 data_slot = 0;
     /// Metres one repeat of the textures covers.
     f32 metres = 2.0F;
     f32 normal_strength = 1.0F;
@@ -63,9 +65,11 @@ struct SurfaceRegion {
     /// How strongly height decides where two layers meet. Zero is a linear blend.
     f32 height_sharpness = 6.0F;
     u32 features = kLayerAllFeatures;
-    /// The size of the patches the tiling break shifts, and the two broad variations. The periods
-    /// share no common multiple with one another, for `FrequencyStack`'s reason.
-    f32 tiling_break_metres = 23.0F;
+    /// How many repeats of a layer's textures lie between the centres of two cells of the tiling
+    /// break. Smaller hides the repeat better and cuts what the texture draws into smaller pieces.
+    f32 tiling_break_repeats = 0.75F;
+    /// The two broad variations. The periods share no common multiple, for `FrequencyStack`'s
+    /// reason.
     f32 macro_metres = 61.0F;
     f32 macro_amplitude = 0.10F;
     f32 meso_metres = 17.0F;

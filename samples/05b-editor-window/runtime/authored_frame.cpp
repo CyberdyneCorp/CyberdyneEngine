@@ -1061,6 +1061,9 @@ Status AuthoredFrame::initialize(u32 width, u32 height, const char* project, boo
     }
 
     PipelineSetup setup;
+    // The terrain's tier may change while the pipelines stand, so they are made for the dearest.
+    setup.material_anisotropy =
+        rendering::layered::ground_anisotropy(rendering::layered::GroundTier::High);
     setup.color_format = description.color_format;
     setup.depth_format = description.depth_format;
     setup.output_format = kOutputFormat;
@@ -1995,6 +1998,16 @@ rendering::layered::GroundChoice AuthoredFrame::terrain_layers() const noexcept 
 
 u32 AuthoredFrame::terrain_texture_uploads() const noexcept {
     return terrain_ground_ != nullptr ? terrain_ground_->texture_uploads() : 0;
+}
+
+u64 AuthoredFrame::terrain_texture_bytes() const noexcept {
+    return terrain_ground_ != nullptr ? terrain_ground_->texture_bytes() : 0;
+}
+
+void AuthoredFrame::set_terrain_uncompressed(bool uncompressed) noexcept {
+    if (terrain_ground_ != nullptr) {
+        terrain_ground_->set_uncompressed(uncompressed);
+    }
 }
 
 std::optional<GroundLook> AuthoredFrame::cooked_look(const std::string& reference) noexcept {

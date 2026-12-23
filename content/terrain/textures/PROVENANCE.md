@@ -21,12 +21,12 @@ included, redistribution allowed, no credit required. They are credited here all
 
 ## What the files are
 
-512 x 512 PNGs, tileable, made from the 1K JPEG originals:
+Tileable PNGs made from the 1K JPEG originals. Colour and normal are 1024 x 1024, `_data` is 512 x 512:
 
 | suffix | what it holds |
 |---|---|
-| `_albedo` | base colour, sRGB; patches broader than about a tenth of the picture are evened out, because they are what shows as a repeat |
-| `_normal` | tangent-space normal, linear; green rises with the row, as `content/beauty`'s does. The originals' rises up the picture, so it is negated |
+| `_albedo` | base colour, sRGB; patches broader than about a tenth of the picture are evened out, because they are what shows as a repeat; seven bits a channel, to keep the file small |
+| `_normal` | tangent-space normal, linear; green rises with the row, as `content/beauty`'s does. The originals' rises up the picture, so it is negated. Seven bits in x and y; z is not stored (blue is 255) and is recovered from them |
 | `_data` | R roughness, G ambient occlusion, B metalness (none), A height |
 
 `materials.txt` is the engine's own: the list the editor reads, with each ground's colour, repeat and name.

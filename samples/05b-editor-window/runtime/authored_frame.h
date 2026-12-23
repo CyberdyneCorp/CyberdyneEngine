@@ -119,6 +119,11 @@ public:
     [[nodiscard]] rendering::layered::GroundChoice terrain_layers() const noexcept;
     /// How many terrain layers' textures have been sent to the device.
     [[nodiscard]] u32 terrain_texture_uploads() const noexcept;
+    /// The device memory those textures take, all their levels.
+    [[nodiscard]] u64 terrain_texture_bytes() const noexcept;
+    /// Send terrain layers as a device without block compression takes them. Before the first is
+    /// drawn: one already sent stays as it is.
+    void set_terrain_uncompressed(bool uncompressed) noexcept;
     [[nodiscard]] Status preview(std::string_view reference,
                                  std::string_view canonical_graph) noexcept;
     /// Draw `preview` from the next frame on, posed by its matrices; null draws none. Refused on a

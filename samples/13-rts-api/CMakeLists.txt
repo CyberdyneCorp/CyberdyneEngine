@@ -18,6 +18,7 @@ if(TARGET cy::import AND TARGET cy::foliage AND TARGET cy::terrain)
         NAME cy_sample_rts_map
         LAYER tools
         SOURCES
+            map/map_blocks.cpp
             map/map_format.cpp
             map/map_source.cpp
             map/map_meshes.cpp
@@ -38,6 +39,14 @@ if(TARGET cy::import AND TARGET cy::foliage AND TARGET cy::terrain)
             cy::rendering-layered-surface
             cy::world)
     target_include_directories(cy_sample_rts_map PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/map")
+
+    # The layers' textures are the same bytes on every machine that cooks them (map/map_math.h),
+    # which a compiler that fuses a multiply and an add would undo.
+    if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(cy_sample_rts_map PRIVATE -ffp-contract=off)
+    elseif(MSVC)
+        target_compile_options(cy_sample_rts_map PRIVATE /fp:precise)
+    endif()
 
     cy_add_module(
         NAME cy_rts_map_cook

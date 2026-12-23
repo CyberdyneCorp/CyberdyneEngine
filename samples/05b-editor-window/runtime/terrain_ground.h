@@ -18,6 +18,7 @@
 
 #include <cy/backends/rhi/device.h>
 #include <cy/core/base/expected.h>
+#include <cy/core/jobs/job_system.h>
 #include <cy/core/math/vec.h>
 #include <cy/core/memory/allocator.h>
 #include <cy/rendering/layered_ground/layered_ground.h>
@@ -84,6 +85,10 @@ public:
 
     /// How many layers' textures have been sent to the device. Painting sends none.
     [[nodiscard]] u32 texture_uploads() const noexcept { return texture_uploads_; }
+    /// The bytes of every layer texture on the device, all their levels.
+    [[nodiscard]] u64 texture_bytes() const noexcept { return texture_bytes_; }
+    /// Send layers as a device that samples no BC5 or BC7 takes them, from the next one read.
+    void set_uncompressed(bool uncompressed) noexcept { uncompressed_ = uncompressed; }
 
     void place(u32 slot, Vec3 eye_from_corner) noexcept { ground_.place(slot, eye_from_corner); }
     void select(rendering::pipeline::DrawPipelineSelection& out) const noexcept {
@@ -93,21 +98,29 @@ public:
     [[nodiscard]] u64 signature() const noexcept { return signature_; }
 
 private:
-    /// Two textures of one layer: colour with height, and normal, roughness and occlusion.
+    /// One layer's textures: colour, normal, and roughness with occlusion and height.
     struct LayerTextures {
         std::string image;
         /// The image's mean colour, linear.
         Vec3 mean;
-        render::TextureHandle colour_height;
-        render::TextureHandle surface;
+        render::TextureHandle colour;
+        render::TextureHandle normal;
+        render::TextureHandle data;
     };
 
     [[nodiscard]] Expected<const LayerTextures*, Error> textures_of(const std::string& image,
                                                                     bool grain) noexcept;
-    [[nodiscard]] Expected<render::TextureHandle, Error> upload(const char* name,
-                                                                Span<const u8> rgba, u32 edge_x,
-                                                                u32 edge_y, bool srgb,
-                                                                bool mips) noexcept;
+    /// One image as the device takes it: its bytes, level zero first.
+    struct Pixels {
+        const char* name = "";
+        Span<const u8> bytes;
+        u32 width = 0;
+        u32 height = 0;
+        u32 mips = 1;
+        render::TextureFormat format = render::TextureFormat::Rgba8Unorm;
+    };
+    [[nodiscard]] Expected<render::TextureHandle, Error> upload(const Pixels& pixels) noexcept;
+    void release(LayerTextures& layer) noexcept;
     [[nodiscard]] Status build(Span<const GroundLook> looks) noexcept;
     /// Say once that a layer's image cannot be drawn. A stroke builds the layers again each time.
     void report_image(const std::string& image, const char* why) noexcept;
@@ -127,7 +140,11 @@ private:
     rendering::layered::GroundChoice drawn_;
     std::vector<LayerTextures> layer_textures_;
     std::vector<std::string> reported_images_;
+    /// Reads and compresses a layer's images. Started by the first that has any.
+    jobs::JobSystem workers_;
     u32 texture_uploads_ = 0;
+    u64 texture_bytes_ = 0;
+    bool uncompressed_ = false;
     render::TextureHandle indices_;
     render::TextureHandle weights_;
     u32 map_edge_ = 0;

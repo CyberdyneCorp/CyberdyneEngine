@@ -13,6 +13,7 @@ namespace cy::rendering::layered {
 namespace {
 
 constexpr f32 kProjectionFloor = std::numbers::inv_sqrt3_v<f32>;
+constexpr f32 kCellBand = 0.25F;
 
 // --- cy/noise.slang ------------------------------------------------------------------------------
 
@@ -67,11 +68,6 @@ struct Hash3 {
     return std::clamp(value, 0.0F, 1.0F);
 }
 
-[[nodiscard]] f32 smoothstep(f32 from, f32 to, f32 value) noexcept {
-    const f32 t = saturate((value - from) / (to - from));
-    return t * t * (3.0F - (2.0F * t));
-}
-
 [[nodiscard]] f32 channel_of(Vec4 value, u32 channel) noexcept {
     const f32 channels[4] = {value.x, value.y, value.z, value.w};
     return channels[channel];
@@ -95,9 +91,18 @@ struct Hash3 {
 
 // --- One layer -----------------------------------------------------------------------------------
 
+[[nodiscard]] Vec2 slope_of(Vec4 normal, f32 strength) noexcept {
+    const f32 x = (normal.x * 2.0F) - 1.0F;
+    const f32 y = (normal.y * 2.0F) - 1.0F;
+    const f32 z = std::sqrt(std::max(1.0F - ((x * x) + (y * y)), 0.01F));
+    return Vec2{-x / z * strength, -y / z * strength};
+}
+
 struct Tap {
-    Vec4 colour_height;
-    Vec4 normal_roughness;
+    Vec3 colour;
+    /// Roughness, occlusion, height.
+    Vec3 data;
+    Vec2 slope;
 };
 
 /// Where a layer is read: its record's word, the texture coordinate and its gradients.
@@ -108,51 +113,88 @@ struct TapCoordinate {
     Vec2 ddy;
 };
 
+[[nodiscard]] Vec3 colour_of(Vec4 texel) noexcept {
+    return Vec3{texel.x, texel.y, texel.z};
+}
+
+[[nodiscard]] Vec2 turned(Vec2 value, Vec2 turn) noexcept {
+    return Vec2{(value.x * turn.x) - (value.y * turn.y), (value.x * turn.y) + (value.y * turn.x)};
+}
+
 [[nodiscard]] Tap fetch(Span<const u32> table, const LayerTextures& textures,
-                        const TapCoordinate& at, Vec2 offset) noexcept {
-    const Vec2 uv = at.uv + offset;
-    return Tap{textures.sample_grad(table[at.record], uv, at.ddx, at.ddy),
-               textures.sample_grad(table[at.record + 1U], uv, at.ddx, at.ddy)};
+                        const TapCoordinate& at, Vec2 offset, Vec2 turn) noexcept {
+    const Vec2 uv = turned(at.uv, turn) + offset;
+    const Vec2 ddx = turned(at.ddx, turn);
+    const Vec2 ddy = turned(at.ddy, turn);
+    Tap tap;
+    tap.colour = colour_of(textures.sample_grad(table[at.record], uv, ddx, ddy));
+    tap.data = colour_of(textures.sample_grad(table[at.record + 2U], uv, ddx, ddy));
+    if ((table[10] & kLayerNormalMaps) != 0U) {
+        const Vec4 normal = textures.sample_grad(table[at.record + 1U], uv, ddx, ddy);
+        tap.slope =
+            turned(slope_of(normal, table_float(table, at.record + 4U)), Vec2{turn.x, -turn.y});
+    }
+    return tap;
 }
 
-[[nodiscard]] Vec2 patch_offset(u32 patch, u32 layer) noexcept {
-    const Hash3 hash = hash_pcg3d(Hash3{patch, layer, 0x4C59U});
-    return Vec2{unit(hash.x), unit(hash.y)};
+struct Cell {
+    i32 x = 0;
+    i32 y = 0;
+    f32 weight = 0.0F;
+};
+
+void cells_round(Vec2 at, Cell (&cells)[3]) noexcept {
+    const Vec2 skewed{at.x - (at.y * std::numbers::inv_sqrt3_v<f32>),
+                      at.y * 2.0F * std::numbers::inv_sqrt3_v<f32>};
+    const auto x = static_cast<i32>(std::floor(skewed.x));
+    const auto y = static_cast<i32>(std::floor(skewed.y));
+    const Vec2 within{skewed.x - std::floor(skewed.x), skewed.y - std::floor(skewed.y)};
+    const f32 rest = 1.0F - within.x - within.y;
+    const bool upper = rest < 0.0F;
+    cells[0] = upper ? Cell{x + 1, y + 1, -rest} : Cell{x, y, rest};
+    cells[1] = Cell{x + 1, y, upper ? 1.0F - within.y : within.x};
+    cells[2] = Cell{x, y + 1, upper ? 1.0F - within.x : within.y};
+    const f32 reach = std::max({cells[0].weight, cells[1].weight, cells[2].weight}) - kCellBand;
+    f32 total = 0.0F;
+    for (Cell& cell : cells) {
+        cell.weight = std::max(cell.weight - reach, 0.0F);
+        total += cell.weight;
+    }
+    for (Cell& cell : cells) {
+        cell.weight /= total;
+    }
 }
 
-[[nodiscard]] Tap sample_layer(Span<const u32> table, const LayerTextures& textures, u32 layer,
-                               const TapCoordinate& at, f32 patch) noexcept {
+[[nodiscard]] Tap sample_layer(Span<const u32> table, const LayerTextures& textures,
+                               const TapCoordinate& at, u32 lane) noexcept {
     const bool breaks =
-        (table[10] & kLayerTilingBreak) != 0U && (table[at.record + 7U] & kLayerKeepsPattern) == 0U;
+        (table[10] & kLayerTilingBreak) != 0U && (table[at.record + 8U] & kLayerKeepsPattern) == 0U;
     if (!breaks) {
-        return fetch(table, textures, at, Vec2{});
+        return fetch(table, textures, at, Vec2{}, Vec2{1.0F, 0.0F});
     }
-    const f32 here = std::floor(patch);
-    const f32 fade = smoothstep(0.3F, 0.7F, patch - here);
-    const auto index = static_cast<u32>(here);
-    if (fade <= 0.0F) {
-        return fetch(table, textures, at, patch_offset(index, layer));
+    Cell cells[3];
+    cells_round(at.uv * (1.0F / table_float(table, 11)), cells);
+    Tap mixed;
+    f32 total = 0.0F;
+    for (const Cell& cell : cells) {
+        if (cell.weight <= 0.0F) {
+            continue;
+        }
+        const Hash3 hash = hash_pcg3d(
+            Hash3{static_cast<u32>(cell.x + 1024), static_cast<u32>(cell.y + 1024), lane});
+        const f32 tangent = (unit(hash.z) * 2.0F) - 1.0F;
+        const f32 sign = (hash.x & 1U) == 0U ? 1.0F : -1.0F;
+        const f32 scale = sign / (1.0F + (tangent * tangent));
+        const Tap tap = fetch(table, textures, at, Vec2{unit(hash.x), unit(hash.y)},
+                              Vec2{(1.0F - (tangent * tangent)) * scale, 2.0F * tangent * scale});
+        const f32 claim = cell.weight * std::exp2(table_float(table, 9) * tap.data.z);
+        mixed.colour = mixed.colour + (tap.colour * claim);
+        mixed.data = mixed.data + (tap.data * claim);
+        mixed.slope = mixed.slope + (tap.slope * claim);
+        total += claim;
     }
-    const Tap next = fetch(table, textures, at, patch_offset(index + 1U, layer));
-    if (fade >= 1.0F) {
-        return next;
-    }
-    const Tap own = fetch(table, textures, at, patch_offset(index, layer));
-    return Tap{own.colour_height + ((next.colour_height - own.colour_height) * fade),
-               own.normal_roughness + ((next.normal_roughness - own.normal_roughness) * fade)};
-}
-
-[[nodiscard]] f32 patch_at(Vec2 plane, f32 period, u32 axis) noexcept {
-    return value_noise(
-               Vec3{plane.x / period, plane.y / period, (static_cast<f32>(axis) * 7.0F) + 0.5F}) *
-           8.0F;
-}
-
-[[nodiscard]] Vec2 slope_of(f32 red, f32 green, f32 strength) noexcept {
-    const f32 x = (red * 2.0F) - 1.0F;
-    const f32 y = (green * 2.0F) - 1.0F;
-    const f32 z = std::sqrt(std::max(1.0F - ((x * x) + (y * y)), 0.01F));
-    return Vec2{-x / z * strength, -y / z * strength};
+    const f32 share = 1.0F / total;
+    return Tap{mixed.colour * share, mixed.data * share, mixed.slope * share};
 }
 
 [[nodiscard]] f32 broad_variation(Span<const u32> table, Vec2 plane) noexcept {
@@ -166,19 +208,16 @@ struct TapCoordinate {
 
 /// What one layer contributes at the receiver, before heights decide its share.
 struct LayerSample {
-    Vec4 colour_height;
-    f32 roughness = 0.0F;
-    f32 occlusion = 0.0F;
+    Vec3 colour;
+    Vec3 data;
     Vec3 slope;
 };
 
 [[nodiscard]] LayerSample project_layer(Span<const u32> table, const LayerTextures& textures,
                                         u32 layer, const SurfaceReceiver& receiver,
-                                        const SurfaceProjection& projection,
-                                        const f32 (&patches)[2]) noexcept {
+                                        const SurfaceProjection& projection) noexcept {
     const u32 record = table[4] + (layer * table[3]);
-    const f32 repeats = table_float(table, record + 2U);
-    const f32 strength = table_float(table, record + 3U);
+    const f32 repeats = table_float(table, record + 3U);
     LayerSample out;
     for (u32 side = 0; side < 2U; ++side) {
         const f32 share = projection.weight[side];
@@ -189,12 +228,10 @@ struct LayerSample {
         const TapCoordinate at{record, plane_of(receiver.position, axis) * repeats,
                                plane_of(receiver.position_ddx, axis) * repeats,
                                plane_of(receiver.position_ddy, axis) * repeats};
-        const Tap tap = sample_layer(table, textures, layer, at, patches[side]);
-        const Vec4 surface = tap.normal_roughness;
-        out.colour_height = out.colour_height + (tap.colour_height * share);
-        out.roughness += surface.z * share;
-        out.occlusion += surface.w * share;
-        out.slope = out.slope + (unplane(slope_of(surface.x, surface.y, strength), axis) * share);
+        const Tap tap = sample_layer(table, textures, at, (layer * 3U) + axis);
+        out.colour = out.colour + (tap.colour * share);
+        out.data = out.data + (tap.data * share);
+        out.slope = out.slope + (unplane(tap.slope, axis) * share);
     }
     return out;
 }
@@ -291,14 +328,6 @@ LayeredSurface evaluate_layered_surface(Span<const u32> table, const LayerTextur
     const f32 sharpness = table_float(table, 9);
     const SurfaceProjection projection =
         project_surface(receiver.normal, (features & kLayerSideProjection) != 0U);
-    f32 patches[2] = {};
-    for (u32 side = 0; side < 2U; ++side) {
-        if ((features & kLayerTilingBreak) != 0U && projection.weight[side] > 0.0F) {
-            const u32 axis = projection.axis[side];
-            patches[side] =
-                patch_at(plane_of(receiver.position, axis), table_float(table, 11), axis);
-        }
-    }
 
     Vec3 albedo;
     f32 roughness = 0.0F;
@@ -309,16 +338,14 @@ LayeredSurface evaluate_layered_surface(Span<const u32> table, const LayerTextur
         if (weights[layer] <= 0.0F) {
             continue;
         }
-        const LayerSample sample =
-            project_layer(table, textures, layer, receiver, projection, patches);
-        const f32 claim = weights[layer] * std::exp2(sharpness * sample.colour_height.w);
+        const LayerSample sample = project_layer(table, textures, layer, receiver, projection);
+        const f32 claim = weights[layer] * std::exp2(sharpness * sample.data.z);
         const u32 record = table[4] + (layer * table[3]);
-        const Vec3 tint{table_float(table, record + 4U), table_float(table, record + 5U),
-                        table_float(table, record + 6U)};
-        const Vec3 colour{sample.colour_height.x, sample.colour_height.y, sample.colour_height.z};
-        albedo = albedo + (cwise_mul(colour, tint) * claim);
-        roughness += sample.roughness * claim;
-        occlusion += sample.occlusion * claim;
+        const Vec3 tint{table_float(table, record + 5U), table_float(table, record + 6U),
+                        table_float(table, record + 7U)};
+        albedo = albedo + (cwise_mul(sample.colour, tint) * claim);
+        roughness += sample.data.x * claim;
+        occlusion += sample.data.y * claim;
         slope = slope + (sample.slope * claim);
         total += claim;
     }

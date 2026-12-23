@@ -45,14 +45,18 @@
 // ================================================================================================
 //
 // `build-and-packaging` requires a cook to be deterministic — the same source produces the same
-// bytes, twice, from empty. Nothing below is threaded, nothing reads a clock, nothing depends on
-// iteration order over a container, and every arithmetic step is integer or f32 with no fused
-// contraction that a different -march could reassociate into a different block.
+// bytes, twice, from empty. Threading only shares out whole rows of blocks, nothing reads a clock,
+// nothing depends on iteration order over a container, and every arithmetic step is integer or f32
+// with no fused contraction that a different -march could reassociate into a different block.
 
 #include <cy/core/base/expected.h>
 #include <cy/core/base/types.h>
 #include <cy/core/memory/array.h>
 #include <cy/import/texture.h>
+
+namespace cy::jobs {
+class JobSystem;
+}  // namespace cy::jobs
 
 namespace cy::import {
 
@@ -78,6 +82,12 @@ void encode_bc4_block(const u8 values[16], u8 out[8]) noexcept;
 /// Refuses a format this build cannot encode, by name.
 [[nodiscard]] Status encode_mip_chain(Span<const u8> levels, u32 width, u32 height, u32 mip_count,
                                       u32 channels, TextureFormat format, Array<u8>& out) noexcept;
+
+/// The same bytes, with rows of blocks encoded on `workers`. For a caller that somebody waits for:
+/// a cook runs one asset a job already.
+[[nodiscard]] Status encode_mip_chain(jobs::JobSystem& workers, Span<const u8> levels, u32 width,
+                                      u32 height, u32 mip_count, u32 channels, TextureFormat format,
+                                      Array<u8>& out) noexcept;
 
 }  // namespace cy::import
 

@@ -3,6 +3,8 @@
 
 #include "map_ground.h"
 
+#include "map_math.h"
+
 #include <cy/import/image_codecs.h>
 
 #include <algorithm>
@@ -53,8 +55,7 @@ using cy::Vec4;
 }
 
 [[nodiscard]] f32 to_linear(u8 encoded) noexcept {
-    const f32 c = static_cast<f32>(encoded) / 255.0F;
-    return c <= 0.04045F ? c / 12.92F : std::pow((c + 0.055F) / 1.055F, 2.4F);
+    return portable_to_linear(static_cast<f32>(encoded) / 255.0F);
 }
 
 /// The texel weights of quad (qi, qj), spread into one weight a layer.
@@ -80,8 +81,7 @@ void quad_weights(const TerrainData& terrain, u32 qi, u32 qj, std::vector<f32>& 
 }
 
 [[nodiscard]] u8 exact_srgb(f32 linear) noexcept {
-    const f32 c = std::clamp(linear, 0.0F, 1.0F);
-    const f32 encoded = c <= 0.0031308F ? c * 12.92F : (1.055F * std::pow(c, 1.0F / 2.4F)) - 0.055F;
+    const f32 encoded = portable_to_srgb(std::clamp(linear, 0.0F, 1.0F));
     return static_cast<u8>(std::lround(std::clamp(encoded, 0.0F, 1.0F) * 255.0F));
 }
 

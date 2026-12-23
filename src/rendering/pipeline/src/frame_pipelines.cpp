@@ -7,6 +7,7 @@
 
 #include <cy/core/math/vec.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <iterator>
@@ -294,7 +295,7 @@ Status FramePipelines::create_modules(rhi::Device& device) noexcept {
     return ok();
 }
 
-Status FramePipelines::create_layouts(rhi::Device& device) noexcept {
+Status FramePipelines::create_layouts(rhi::Device& device, f32 material_anisotropy) noexcept {
     // SET 0 CARRIES BOTH, which is M11.c task 3.7's last mile — see frame_pipelines.h. The array
     // is PARTIALLY BOUND because a material texture table has holes in it by construction: a frame
     // names the slots it made resident and no others, and a slot nothing wrote is a descriptor no
@@ -395,6 +396,8 @@ Status FramePipelines::create_layouts(rhi::Device& device) noexcept {
     material.address_v = rhi::AddressMode::Repeat;
     material.address_w = rhi::AddressMode::Repeat;
     material.mipmap_mode = rhi::MipmapMode::Linear;
+    material.max_anisotropy =
+        std::min(material_anisotropy, device.capabilities().limits().max_sampler_anisotropy);
     Expected<rhi::SamplerHandle, Error> material_made = device.create_sampler(material);
     if (!material_made.has_value()) {
         return make_unexpected(material_made.error());
@@ -747,7 +750,7 @@ Status FramePipelines::initialize(rhi::Device& device, const PipelineSetup& setu
         shutdown();
         return made;
     }
-    if (Status made = create_layouts(device); !made) {
+    if (Status made = create_layouts(device, setup.material_anisotropy); !made) {
         shutdown();
         return made;
     }

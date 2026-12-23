@@ -55,10 +55,12 @@ public:
             indices[texel] = Vec4{0.0F, 1.0F / 255.0F, 0.0F, 0.0F};
             shares[texel] = Vec4{0.5F, 0.5F, 0.0F, 0.0F};
         }
-        colours[2] = Vec4{1.0F, 0.0F, 0.0F, red_height};
-        colours[3] = Vec4{0.5F, 0.5F, 0.4F, 1.0F};
-        colours[4] = Vec4{0.0F, 1.0F, 0.0F, green_height};
-        colours[5] = Vec4{0.5F, 0.5F, 0.8F, 1.0F};
+        colours[2] = Vec4{1.0F, 0.0F, 0.0F, 1.0F};
+        colours[3] = Vec4{0.5F, 0.5F, 0.0F, 1.0F};
+        colours[4] = Vec4{0.4F, 1.0F, red_height, 1.0F};
+        colours[5] = Vec4{0.0F, 1.0F, 0.0F, 1.0F};
+        colours[6] = colours[3];
+        colours[7] = Vec4{0.8F, 1.0F, green_height, 1.0F};
     }
     [[nodiscard]] Vec4 map_texel(u32 slot, u32 x, u32 /*y*/) const noexcept override {
         return slot == 0U ? indices[x] : shares[x];
@@ -69,7 +71,35 @@ public:
     }
     Vec4 indices[2]{};
     Vec4 shares[2]{};
-    Vec4 colours[6]{};
+    Vec4 colours[8]{};
+};
+
+/// One layer whose texture is a smooth relief: the height as its colour, and that height's own
+/// slope as its normal. What is drawn can then be asked whether its normals are its own relief's.
+class ReliefTextures final : public LayerTextures {
+public:
+    [[nodiscard]] Vec4 map_texel(u32 slot, u32 /*x*/, u32 /*y*/) const noexcept override {
+        return slot == 0U ? Vec4{} : Vec4{1.0F, 0.0F, 0.0F, 0.0F};
+    }
+    [[nodiscard]] Vec4 sample_grad(u32 slot, Vec2 uv, Vec2 /*ddx*/,
+                                   Vec2 /*ddy*/) const noexcept override {
+        constexpr f32 kTurn = 2.0F * std::numbers::pi_v<f32>;
+        if (slot == 2U) {
+            const f32 height =
+                0.5F + (kDepth * (std::sin(uv.x * kTurn) + (0.5F * std::sin(uv.y * kTurn))));
+            return Vec4{height, height, height, 1.0F};
+        }
+        if (slot == 3U) {
+            const f32 along_u = kDepth * kTurn * std::cos(uv.x * kTurn);
+            const f32 along_v = kDepth * kTurn * 0.5F * std::cos(uv.y * kTurn);
+            const f32 scale = 0.5F / std::sqrt(1.0F + (along_u * along_u) + (along_v * along_v));
+            return Vec4{0.5F - (along_u * scale), 0.5F - (along_v * scale), 0.0F, 1.0F};
+        }
+        return Vec4{0.5F, 1.0F, 0.5F, 1.0F};
+    }
+
+private:
+    static constexpr f32 kDepth = 0.05F;
 };
 
 /// Two layers over 2 m, every feature off, no broad variation: the blend alone.
@@ -83,10 +113,11 @@ public:
     region.macro_amplitude = 0.0F;
     region.meso_amplitude = 0.0F;
     SurfaceLayer layers[2];
-    layers[0].colour_height_slot = 2;
-    layers[0].normal_roughness_slot = 3;
-    layers[1].colour_height_slot = 4;
-    layers[1].normal_roughness_slot = 5;
+    for (u32 layer = 0; layer < 2U; ++layer) {
+        layers[layer].colour_slot = 2U + (layer * 3U);
+        layers[layer].normal_slot = 3U + (layer * 3U);
+        layers[layer].data_slot = 4U + (layer * 3U);
+    }
     cy::Array<u32> table(cy::system_allocator(cy::MemoryDomain::Renderer));
     CY_REQUIRE(pack_layer_table(region, layers, table).has_value());
     return table;
@@ -109,7 +140,7 @@ CY_TEST_CASE("layered surface: the table's words are where the shader reads them
     test::RegionFixture fixture(3);
     CY_REQUIRE(fixture.pack().has_value());
     const cy::Span<const u32> words = fixture.table.span();
-    CY_REQUIRE_EQ(words.size(), cy::usize{16U + (3U * 8U)});
+    CY_REQUIRE_EQ(words.size(), cy::usize{16U + (3U * 9U)});
     CY_CHECK_EQ(words[0], 0x534C5943U);
     CY_CHECK_EQ(words[2], 3U);
     CY_CHECK_EQ(words[4], 16U);
@@ -118,10 +149,11 @@ CY_TEST_CASE("layered surface: the table's words are where the shader reads them
     CY_CHECK_EQ(std::bit_cast<f32>(words[8]), 32.0F);
     CY_CHECK_EQ(words[10], kLayerAllFeatures);
     // Layer 1's record: its slots, its repeats a metre and its flag.
-    CY_CHECK_EQ(words[24], 4U);
     CY_CHECK_EQ(words[25], 5U);
-    CY_CHECK_EQ(std::bit_cast<f32>(words[26]), 1.0F / 2.2F);
-    CY_CHECK_EQ(words[31], kLayerKeepsPattern);
+    CY_CHECK_EQ(words[26], 6U);
+    CY_CHECK_EQ(words[27], 7U);
+    CY_CHECK_EQ(std::bit_cast<f32>(words[28]), 1.0F / 2.2F);
+    CY_CHECK_EQ(words[33], kLayerKeepsPattern);
     CY_CHECK(layer_table_valid(words));
     CY_CHECK_FALSE(layer_table_valid(words.subspan(0, words.size() - 1U)));
 }
@@ -139,6 +171,9 @@ CY_TEST_CASE("layered surface: a region that cannot be drawn is refused") {
     CY_CHECK_FALSE(pack_layer_table(region, layers, table).has_value());
     region = good.region;
     region.meso_metres = 0.0F;
+    CY_CHECK_FALSE(pack_layer_table(region, layers, table).has_value());
+    region = good.region;
+    region.tiling_break_repeats = 0.0F;
     CY_CHECK_FALSE(pack_layer_table(region, layers, table).has_value());
     SurfaceLayer flat[1];
     flat[0].metres = 0.0F;
@@ -161,7 +196,7 @@ CY_TEST_CASE("layered surface: twelve layers in a region cost a pixel what four 
             most[which] = std::max(most[which], counted.samples);
         }
     }
-    // Four layers of two textures each, with the tiling break and the side planes off.
+    // Four layers' colour and data, with normal maps, the tiling break and the side planes off.
     CY_CHECK_EQ(most[0], 8U);
     CY_CHECK_EQ(most[1], 8U);
 }
@@ -310,11 +345,92 @@ CY_TEST_CASE("layered surface: one repeat along is not the same ground") {
     CY_CHECK_LT(repeat_error(kLayerTilingBreak, kLayerKeepsPattern), 1.0e-3F);
 }
 
+CY_TEST_CASE("layered surface: the ground the repeat is broken into keeps its own normals") {
+    // Each cell turns the texture, so a normal that did not turn back would lean the wrong way.
+    SurfaceRegion region;
+    region.weight_slot = 1;
+    region.map_edge = 2;
+    region.metres = 64.0F;
+    region.features = kLayerNormalMaps | kLayerTilingBreak;
+    region.macro_amplitude = 0.0F;
+    region.meso_amplitude = 0.0F;
+    SurfaceLayer layers[1];
+    layers[0].colour_slot = 2;
+    layers[0].normal_slot = 3;
+    layers[0].data_slot = 4;
+    layers[0].metres = 4.0F;
+    cy::Array<u32> table(cy::system_allocator(cy::MemoryDomain::Renderer));
+    CY_REQUIRE(pack_layer_table(region, layers, table).has_value());
+    const ReliefTextures relief;
+    // Inside a cell each texture is read once; in a band the cross-fade has a slope of its own.
+    constexpr f32 kStep = 0.01F;
+    u32 inside = 0;
+    f32 worst = 0.0F;
+    for (u32 step = 0; step < 80U; ++step) {
+        const f32 x = 2.0F + (static_cast<f32>((step * 37U) % 81U) * 0.7F);
+        const f32 z = 2.0F + (static_cast<f32>((step * 17U) % 79U) * 0.7F);
+        const CountingTextures counted(relief);
+        const auto at = [&](f32 along_x, f32 along_z) {
+            return evaluate_layered_surface(table.span(), counted,
+                                            receiver_at(Vec3{x + along_x, 0.0F, z + along_z}));
+        };
+        const Vec3 normal = at(0.0F, 0.0F).normal;
+        const f32 scale = layers[0].metres / (2.0F * kStep);
+        const f32 along_x = (at(kStep, 0.0F).albedo.x - at(-kStep, 0.0F).albedo.x) * scale;
+        const f32 along_z = (at(0.0F, kStep).albedo.x - at(0.0F, -kStep).albedo.x) * scale;
+        if (counted.samples != 5U * 3U) {
+            continue;
+        }
+        ++inside;
+        worst = std::max({worst, std::fabs((-normal.x / normal.y) - along_x),
+                          std::fabs((-normal.z / normal.y) - along_z)});
+    }
+    // The steepest slope is 0.31, so a turn left in would be ten times over.
+    CY_TEST_MESSAGE("inside a cell: ", inside, " of 80, worst slope error ", worst);
+    CY_CHECK_GT(inside, 30U);
+    CY_CHECK_LT(worst, 0.03F);
+}
+
+CY_TEST_CASE("layered surface: the ground has no edge where two cells meet") {
+    SurfaceRegion region;
+    region.weight_slot = 1;
+    region.map_edge = 2;
+    region.metres = 64.0F;
+    region.features = kLayerNormalMaps | kLayerTilingBreak;
+    SurfaceLayer layers[1];
+    layers[0].colour_slot = 2;
+    layers[0].normal_slot = 3;
+    layers[0].data_slot = 4;
+    layers[0].metres = 4.0F;
+    cy::Array<u32> table(cy::system_allocator(cy::MemoryDomain::Renderer));
+    CY_REQUIRE(pack_layer_table(region, layers, table).has_value());
+    const ReliefTextures relief;
+    f32 largest = 0.0F;
+    u32 blended = 0;
+    Vec3 before;
+    for (u32 step = 0; step < 900U; ++step) {
+        const f32 along = static_cast<f32>(step) * 0.01F;
+        const CountingTextures counted(relief);
+        const Vec3 albedo =
+            evaluate_layered_surface(table.span(), counted,
+                                     receiver_at(Vec3{3.0F + along, 0.0F, 5.0F + (along * 0.41F)}))
+                .albedo;
+        largest = step > 0U ? std::max(largest, difference(albedo, before)) : 0.0F;
+        blended += counted.samples > 3U ? 1U : 0U;
+        before = albedo;
+    }
+    // A centimetre of this relief moves the three channels by up to 0.003, and the cross-fade by a
+    // little more; a cell that ended at an edge would step by up to 0.45.
+    CY_TEST_MESSAGE("largest step ", largest, ", blended ", blended, " of 900");
+    CY_CHECK_GT(blended, 100U);
+    CY_CHECK_LT(largest, 0.02F);
+}
+
 CY_TEST_CASE("layered surface: a normal map tilts the normal downhill on every plane") {
     FlatTextures textures(0.0F, 0.0F);
     // The height rises along u: red under a half, which is minus its slope.
-    textures.colours[3] = Vec4{0.3F, 0.5F, 0.4F, 1.0F};
-    textures.colours[5] = textures.colours[3];
+    textures.colours[3] = Vec4{0.3F, 0.5F, 0.0F, 1.0F};
+    textures.colours[6] = textures.colours[3];
     const cy::Array<u32> table = two_layer_table(0.0F, kLayerNormalMaps | kLayerSideProjection);
     const auto normal = [&](Vec3 facing) {
         return evaluate_layered_surface(table.span(), textures,

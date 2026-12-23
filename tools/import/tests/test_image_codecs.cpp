@@ -15,6 +15,7 @@
 //     because the whole point of that flag is that a cache entry cannot claim a compression that
 //     did not happen.
 
+#include <cy/import/block_decode.h>
 #include <cy/import/block_encode.h>
 #include <cy/import/image_codecs.h>
 #include <cy/import/texture.h>
@@ -27,6 +28,7 @@
 
 using namespace cy::import;
 using cy::Array;
+using cy::Span;
 using cy::u32;
 using cy::u64;
 using cy::u8;
@@ -545,4 +547,124 @@ CY_TEST_CASE(
     CY_REQUIRE(levels.resize(static_cast<usize>(16U) * 16U * 4U));
     Array<u8> out;
     CY_CHECK(!encode_mip_chain(levels.span(), 16, 16, 1, 4, TextureFormat::ASTC_4x4, out));
+}
+
+// --- The decoder ---------------------------------------------------------------------------------
+
+namespace {
+
+/// An RGBA8 chain with detail on every texel, `edge` a power of two.
+void make_chain(u32 edge, Array<u8>& out, u32& mips) {
+    mips = 0;
+    for (u32 size = edge; size > 0U; size /= 2U, ++mips) {
+        for (u32 texel = 0; texel < size * size; ++texel) {
+            const u32 x = texel % size;
+            const u32 y = texel / size;
+            for (u32 channel = 0; channel < 4U; ++channel) {
+                CY_REQUIRE(out.push_back(
+                    static_cast<u8>(((x * (7U + channel)) ^ (y * 13U)) + (channel * 40U) + mips)));
+            }
+        }
+    }
+}
+
+[[nodiscard]] u64 fnv(Span<const u8> bytes) noexcept {
+    u64 digest = 0xCBF2'9CE4'8422'2325U;
+    for (const u8 byte : bytes) {
+        digest = (digest ^ byte) * 0x0000'0100'0000'01B3U;
+    }
+    return digest;
+}
+
+}  // namespace
+
+CY_TEST_CASE("decoder: it reads a block the way this suite's own decoders do") {
+    // The suite's decoders were written from the format's tables, apart from the loader's.
+    u32 state = 0x1234'5678U;
+    const auto next = [&state] {
+        state = (state * 1'664'525U) + 1'013'904'223U;
+        return static_cast<u8>(state >> 24U);
+    };
+    for (u32 trial = 0; trial < 64U; ++trial) {
+        u8 block[16];
+        for (u8& byte : block) {
+            byte = next();
+        }
+        block[0] = static_cast<u8>((block[0] & 0x80U) | 0x40U);  // Mode 6.
+        u8 expected[64];
+        u8 found[64];
+        CY_REQUIRE(decode_bc7_mode6(block, expected));
+        CY_REQUIRE(decode_bc7_block(block, found));
+        CY_CHECK_EQ(std::memcmp(expected, found, sizeof(found)), 0);
+
+        // Both of BC4's modes: the first end above the second, and not.
+        block[trial % 2U] = 200;
+        block[(trial + 1U) % 2U] = 40;
+        u8 expected_values[16];
+        u8 found_values[16];
+        decode_bc4(block, expected_values);
+        decode_bc4_block(block, found_values);
+        CY_CHECK_EQ(std::memcmp(expected_values, found_values, sizeof(found_values)), 0);
+    }
+    // Any other mode is refused, not misread.
+    u8 mode_five[16] = {0x20U};
+    u8 texels[64];
+    CY_CHECK(!decode_bc7_block(mode_five, texels));
+}
+
+CY_TEST_CASE("decoder: a chain comes back level for level, from any level down") {
+    Array<u8> levels;
+    u32 mips = 0;
+    make_chain(16, levels, mips);
+    for (const TextureFormat format : {TextureFormat::BC7, TextureFormat::BC5}) {
+        Array<u8> blocks;
+        CY_REQUIRE(encode_mip_chain(levels.span(), 16, 16, mips, 4, format, blocks));
+        Array<u8> whole;
+        CY_REQUIRE(decode_mip_chain(blocks.span(), 16, 16, mips, 0, format, whole));
+        CY_REQUIRE_EQ(whole.size(), levels.size());
+        // Each channel the format has is its own, whatever the block costs it.
+        const u32 channels = format == TextureFormat::BC5 ? 2U : 4U;
+        // The chain is close to noise, which mode 6's one line fits worst.
+        const u32 worst = format == TextureFormat::BC5 ? 5U : 20U;
+        for (u32 channel = 0; channel < channels; ++channel) {
+            u32 apart = 0;
+            for (usize at = channel; at < levels.size(); at += 4U) {
+                apart += static_cast<u32>(
+                    std::abs(static_cast<int>(levels[at]) - static_cast<int>(whole[at])));
+            }
+            CY_TEST_MESSAGE("mean |delta| of channel ", channel, " = ",
+                            apart * 4U / static_cast<u32>(levels.size()));
+            CY_CHECK_LT(apart * 4U, static_cast<u32>(levels.size()) * worst);
+        }
+        constexpr usize kFirstLevel = usize{16} * 16U * 4U;
+        Array<u8> lower;
+        CY_REQUIRE(decode_mip_chain(blocks.span(), 16, 16, mips, 1, format, lower));
+        CY_REQUIRE_EQ(lower.size() + kFirstLevel, whole.size());
+        CY_CHECK_EQ(std::memcmp(lower.data(), whole.data() + kFirstLevel, lower.size()), 0);
+        // One byte short is a chain cut off, and the levels before it are no excuse.
+        Array<u8> none;
+        CY_CHECK(!decode_mip_chain(Span<const u8>(blocks.data(), blocks.size() - 1U), 16, 16, mips,
+                                   0, format, none));
+    }
+    // BC5 has two channels: the third and fourth are the same everywhere.
+    Array<u8> blocks;
+    CY_REQUIRE(encode_mip_chain(levels.span(), 16, 16, 1, 4, TextureFormat::BC5, blocks));
+    Array<u8> texels;
+    CY_REQUIRE(decode_mip_chain(blocks.span(), 16, 16, 1, 0, TextureFormat::BC5, texels));
+    CY_CHECK_EQ(texels[2], 0U);
+    CY_CHECK_EQ(texels[3], 255U);
+    CY_CHECK(!decode_mip_chain(blocks.span(), 16, 16, 1, 0, TextureFormat::ASTC_4x4, texels));
+}
+
+CY_TEST_CASE("encoder: the blocks are the same bytes on every machine") {
+    // A digest and not a second run: two runs on one machine agree whatever its compiler fused.
+    Array<u8> levels;
+    u32 mips = 0;
+    make_chain(16, levels, mips);
+    Array<u8> colour;
+    CY_REQUIRE(encode_mip_chain(levels.span(), 16, 16, mips, 4, TextureFormat::BC7, colour));
+    CY_CHECK_EQ(fnv(colour.span()), 0xC1F4'CDB3'0107'D07FU);
+    Array<u8> normal;
+    CY_REQUIRE(encode_mip_chain(levels.span(), 16, 16, mips, 4, TextureFormat::BC5, normal));
+    CY_CHECK_EQ(fnv(normal.span()), 0x288D'88DA'9FAE'0F97U);
 }

@@ -421,6 +421,72 @@ void check_shipped_grounds(Viewport& view) {
     CY_CHECK_EQ(differing(view.draw({{0, ""}}, {}, "engine:ground/lava"), tinted), 0U);
 }
 
+/// The mean step between a pixel and the one beside it, over the middle third of the picture.
+f32 detail(const std::vector<u32>& pixels) {
+    f32 total = 0.0F;
+    f32 count = 0.0F;
+    for (u32 y = kHeight / 3U; y < kHeight * 2U / 3U; ++y) {
+        for (u32 x = kWidth / 3U; x < kWidth * 2U / 3U; ++x) {
+            const usize at = (static_cast<usize>(y) * kWidth) + x;
+            const auto green = [&](usize index) {
+                return static_cast<f32>((pixels[index] >> 8U) & 0xFFU);
+            };
+            total += std::fabs(green(at) - green(at + 1U));
+            count += 1.0F;
+        }
+    }
+    return total / count;
+}
+
+// Ground is seen at a slant, where one sample a pixel reads a level that has averaged it away.
+void check_slanted_detail(Viewport& view) {
+    view.evaluate({});
+    const first_light::Camera before = view.camera();
+    first_light::Camera& camera = view.camera();
+    camera.position[1] = 1.5;
+    camera.forward = normalize(Vec3{0.0F, -0.45F, -1.0F});
+    camera.up = Vec3{0.0F, 1.0F, 0.0F};
+    const f32 found = detail(view.draw({{0, ""}}, {}, "engine:ground/gravel"));
+    std::fprintf(stderr, "terrain layers slanted detail %.3f\n", static_cast<f64>(found));
+    CY_CHECK(found > 1.5F);
+    camera = before;
+}
+
+/// A display byte as the light that made it: out of sRGB, then out of the resolve's curve, which is
+/// Reinhard's with a white of four.
+f32 light(f32 byte) {
+    const f32 value = byte / 255.0F;
+    const f32 shown =
+        value <= 0.04045F ? value / 12.92F : std::pow((value + 0.055F) / 1.055F, 2.4F);
+    const f32 half = (1.0F - shown) * 0.5F;
+    return 16.0F * (std::sqrt((half * half) + (shown / 16.0F)) - half);
+}
+
+// The viewport is darker than the panel, which shows the colour itself, and that is its light: each
+// channel is scaled alike on every ground, bright or dark. A colour encoded or decoded once too
+// often is scaled by how bright it is.
+void check_ground_is_only_lit(Viewport& view) {
+    view.evaluate({});
+    f32 least[3] = {1.0e9F, 1.0e9F, 1.0e9F};
+    f32 most[3] = {};
+    for (const char* name : {"engine:ground/grass", "engine:ground/rock", "engine:ground/sand",
+                             "engine:ground/field"}) {
+        const Colour seen = ground(view.draw({{0, ""}}, {}, name), kMiddle, kMiddle, 12.0F);
+        const Vec3 made = GroundMaterials::installed().named(name)->colour;
+        const f32 factors[3] = {light(seen.r) / made.x, light(seen.g) / made.y,
+                                light(seen.b) / made.z};
+        for (u32 channel = 0; channel < 3; ++channel) {
+            least[channel] = std::min(least[channel], factors[channel]);
+            most[channel] = std::max(most[channel], factors[channel]);
+        }
+    }
+    for (u32 channel = 0; channel < 3; ++channel) {
+        std::fprintf(stderr, "terrain layers light of channel %u: %.3f to %.3f\n", channel,
+                     static_cast<f64>(least[channel]), static_cast<f64>(most[channel]));
+        CY_CHECK(most[channel] < least[channel] * 1.25F);
+    }
+}
+
 // A stroke sends the layer map. The layers' textures are on the device from the first one.
 void check_painting_uploads_no_layer(Viewport& view) {
     const std::vector<LayerNode> layers = {{0, "engine:ground/grass"}, {1, "engine:ground/rock"}};
@@ -516,9 +582,42 @@ CY_TEST_CASE("terrain layers: a layer looks as the document says, or says why it
     check_order(view);
     check_materials(view);
     check_shipped_grounds(view);
+    check_slanted_detail(view);
+    check_ground_is_only_lit(view);
     check_painting_uploads_no_layer(view);
     check_fallback(view);
     check_too_many_layers(view);
+}
+
+CY_TEST_CASE("terrain layers: a device without block compression draws the same ground") {
+    std::vector<u32> drawn[2];
+    u64 bytes[2] = {};
+    for (const bool uncompressed : {false, true}) {
+        Viewport view;
+        if (!view.usable()) {
+            return;
+        }
+        view.frame().set_terrain_uncompressed(uncompressed);
+        view.evaluate({});
+        drawn[uncompressed ? 1 : 0] = view.draw({{0, ""}}, {}, "engine:ground/rock");
+        CY_CHECK(view.frame().terrain_layers().tier == GroundTier::High);
+        bytes[uncompressed ? 1 : 0] = view.frame().terrain_texture_bytes();
+    }
+    f64 total = 0.0;
+    for (usize index = 0; index < drawn[0].size(); ++index) {
+        for (u32 shift = 0; shift < 24U; shift += 8U) {
+            total += std::abs(static_cast<int>((drawn[0][index] >> shift) & 0xFFU) -
+                              static_cast<int>((drawn[1][index] >> shift) & 0xFFU));
+        }
+    }
+    const f64 mean = total / (3.0 * static_cast<f64>(drawn[0].size()));
+    std::fprintf(stderr, "terrain layers fallback differs %.3f of 255, bytes %llu and %llu\n", mean,
+                 static_cast<unsigned long long>(bytes[0]),
+                 static_cast<unsigned long long>(bytes[1]));
+    CY_CHECK(mean > 0.0);
+    CY_CHECK(mean < 1.5);
+    // Whole, it would be four times the blocks: the largest level of a large image is left out.
+    CY_CHECK_LT(bytes[1], bytes[0] * 2U);
 }
 
 // The guide's pictures and the cost: not a check, so only when asked.
