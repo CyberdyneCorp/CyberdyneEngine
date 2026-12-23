@@ -6,7 +6,8 @@
 //   just run-sample third-person --no-behaviours   the negative control: the same host, no game
 //   cy_sample_third-person --render <dir>          the run drawn at 1920x1080 (render.h):
 //                                                  stills, `--video <dir>`, `--audio <file.wav>`,
-//                                                  `--width`, `--height`, `--upscale <mode>`, and
+//                                                  `--width`, `--height`, `--upscale <mode>`,
+//                                                  `--grass off|low|medium|high`, and
 //                                                  `--no-gi`, `--no-ao`, `--no-shadows`,
 //                                                  `--no-upscale`, `--no-validation` as controls
 //   --map <hillside.cypak>                         the cooked level; the build's by default
@@ -123,6 +124,11 @@ struct Arguments {
         }
     } else if (std::strcmp(flag, "--no-upscale") == 0) {
         options.upscale = false;
+    } else if (std::strcmp(flag, "--grass") == 0 && valued) {
+        if (!cy::foliage::parse_grass_tier(argv[++index], options.grass)) {
+            std::fprintf(stderr, "--grass is `off`, `low`, `medium` or `high`\n");
+            return false;
+        }
     } else if (std::strcmp(flag, "--no-gi") == 0) {
         options.gi = false;
     } else if (std::strcmp(flag, "--no-ao") == 0) {

@@ -2,7 +2,7 @@
 # exception rather than the rule. M10 section 2 (task 2.4), and `foliage` reaching Working.
 #
 # ================================================================================================
-# TWO TARGETS, AND THE LINE BETWEEN THEM IS THE RENDERER
+# THREE TARGETS, AND THE LINE BETWEEN THEM IS THE RENDERER
 # ================================================================================================
 #
 # cy::foliage is the runtime and query side: species declarations, the sixteen-byte instance and its
@@ -69,6 +69,7 @@ cy_add_module(
         src/diagnostics.cpp
         src/exceptions.cpp
         src/grass.cpp
+        src/grass_cover.cpp
         src/instance.cpp
         src/interaction.cpp
         src/placement.cpp
@@ -90,6 +91,19 @@ cy_add_module(
     PUBLIC_INCLUDE_DIRS "${CMAKE_CURRENT_SOURCE_DIR}/include"
     PUBLIC_DEPENDENCIES cy::core-base cy::core-math cy::core-memory cy::foliage
                         cy::rendering-arbiter cy::rendering-virtual-geometry)
+
+# cy::foliage-grass is the one part of the module with a device in it: the compute pass that expands
+# patch descriptions into blades and the two draws that put them in the forward frame. It is a target
+# of its own so that cy::foliage stays what a server links and cy::foliage-render what a cook does.
+cy_add_module(
+    NAME cy_foliage_grass
+    LAYER rendering
+    ALIAS cy::foliage-grass
+    TYPE STATIC
+    SOURCES src/grass_renderer.cpp
+    PUBLIC_INCLUDE_DIRS "${CMAKE_CURRENT_SOURCE_DIR}/include"
+    PUBLIC_DEPENDENCIES cy::core-base cy::core-math cy::core-memory cy::foliage
+                        cy::rendering-forward cy::rendering-graph cy::rendering-pipeline cy::rhi)
 
 if(CY_BUILD_TESTS AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/CMakeLists.txt")
     add_subdirectory(tests)

@@ -17,6 +17,9 @@
 #                       and a meadow small enough to fit in a millisecond would be a meadow whose
 #                       storage ratio proves nothing. The taxonomy's own instruction — "a test this
 #                       expensive in the next suite up" — applied rather than argued with.
+#                       With it, where ground cover grows: patches from a terrain's painted layers.
+#   foliage_grass_gpu   render: the compute expansion against the CPU's blades, and those blades in
+#                       the engine's own forward frame.
 #   foliage_placement   integration, because it drives a REAL `terrain::TerrainStore` over sixteen
 #                       cooked tiles and generates nine regions several times over to compare a
 #                       partial regeneration against a full one. That comparison is the M10 spike's
@@ -75,7 +78,8 @@ function(cy_foliage_declare_tests)
         NAME foliage_grass
         KIND integration
         SOURCES "${cy_foliage_tests_dir}/test_grass.cpp"
-        DEPENDENCIES cy::foliage)
+                "${cy_foliage_tests_dir}/test_grass_cover.cpp"
+        DEPENDENCIES cy::foliage cy::terrain)
 
     cy_add_test(
         NAME foliage_placement
@@ -100,6 +104,32 @@ function(cy_foliage_declare_tests)
         KIND integration
         SOURCES "${cy_foliage_tests_dir}/test_streaming.cpp"
         DEPENDENCIES cy::foliage cy::world)
+
+    # Declared only with the backend that runs it, for the reason tests/render/CMakeLists.txt gives:
+    # a suite that always skips is one whose failure nobody would notice.
+    if(NOT CY_RENDERER_VULKAN)
+        return()
+    endif()
+    foreach(setting IN ITEMS BUDGET TIMEOUT)
+        get_directory_property(value DIRECTORY "${CMAKE_SOURCE_DIR}/tests"
+                               DEFINITION CY_TEST_${setting}_render)
+        set(CY_TEST_${setting}_render "${value}")
+    endforeach()
+    set(pipeline_tests "${CMAKE_SOURCE_DIR}/src/rendering/pipeline/tests")
+    cy_add_test(
+        NAME foliage_grass_gpu
+        KIND render
+        SOURCES "${cy_foliage_tests_dir}/test_grass_gpu.cpp"
+                "${pipeline_tests}/frame_scene.cpp"
+                "${CMAKE_SOURCE_DIR}/tests/render/golden.cpp"
+        DEPENDENCIES cy::foliage-grass cy::rendering-graph cy::rendering-particles
+                     cy::rendering-pipeline cy::rhi cy::rhi-null cy::rhi-vulkan
+                     cy::servers-render-geometry)
+    target_include_directories(cy_test_render_foliage_grass_gpu
+                               PRIVATE "${pipeline_tests}" "${CMAKE_SOURCE_DIR}/tests/render"
+                                       "${CMAKE_SOURCE_DIR}/src/rendering/skinning/tests")
+    target_compile_definitions(cy_test_render_foliage_grass_gpu
+                               PRIVATE CY_TEST_BINARY_DIR="${CMAKE_CURRENT_BINARY_DIR}")
 endfunction()
 
 cmake_language(DEFER DIRECTORY "${CMAKE_SOURCE_DIR}" CALL cy_foliage_declare_tests)

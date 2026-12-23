@@ -226,6 +226,13 @@ down the ramp, a jump onto the hill and the view back down. 11.7 ms a frame on a
 | ![The stairs with no features, with shadows, with AO and GI, and with the upscaler](docs/design/images/third-person-features.png) | ![The camera pulled in by the north wall](docs/design/images/third-person-wall.png) | ![Down the ramp towards the hill](docs/design/images/third-person-ramp.png) |
 | **Feature by feature** — none, shadows, AO and GI, then the upscaler | **Camera collision** — the rig pulled in by a wall | **Slopes** — down the ramp, feet on the ground |
 
+![The hillside without grass, and with it](docs/design/images/third-person-grass.png)
+
+*Grass, off and at `high`: up to 370,000 blades a frame, generated on the GPU where the level is
+painted with grass or meadow, swaying in the wind and lying down where the hero treads. Its passes
+take 0.6 ms at 1080p on an RTX 5060, and the whole frame's device time rises by about 1.2 ms.
+The other pictures of this sample here were taken before it had grass.*
+
 → [**Third-person demo guide**](docs/guides/third-person-demo.md) · [`content/third-person/`](content/third-person/README.md) · [audio import and streaming guide](docs/guides/audio-streaming.md)
 
 ---

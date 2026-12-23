@@ -22,13 +22,18 @@
 // WHY THE EXPANSION IS WRITTEN ON THE CPU
 // ================================================================================================
 //
-// For the reason `environment::sample_field_image()` is: this is the algorithm a compute shader
-// runs, and an algorithm that exists only in a shader is an algorithm nothing measures. Determinism
+// For the reason `environment::sample_field_image()` is: this is the algorithm the compute shader
+// runs (`shaders/grass_expand.slang`, dispatched by grass_renderer.h), and an algorithm that exists
+// only in a shader is an algorithm nothing measures. `render.foliage_grass_gpu` holds the shader's
+// blades to these ones. Determinism
 // is the property that matters — a blade's position, height, lean and phase must be the same on
 // every machine and in every frame, because a trail flattened into the interaction field has to
 // land on the same blades — so the derivation is `determinism::RandomStream`, substream by patch
 // and draw by blade index, which is the same derivation instance identity uses and for the same
-// reason. **The `.slang` module is NOT in this milestone**; see README.md.
+// reason.
+//
+// Which patches a view needs, and how many blades of each, is `plan()`: the CPU expansion and the
+// compute pass both start from it, so the ceiling and the report are one statement.
 //
 // ================================================================================================
 // A PATCH IS NOT A CLUSTER
@@ -109,6 +114,12 @@ struct GrassBlade {
     f32 phase = 0.0F;
     /// The flattening the interaction field applies here, 0..1.
     f32 flatten = 0.0F;
+    /// How far the interaction field pushes the blade over, in metres on the plane.
+    f32 push_x = 0.0F;
+    f32 push_z = 0.0F;
+    /// Multiplier on the blade's width: what the survivors of the density falloff gain, so thinned
+    /// grass covers the ground it covered before.
+    f32 width_scale = 1.0F;
 };
 
 /// The levers the budget moves, and the visibility the expansion respects. `foliage` — "Blades
@@ -126,10 +137,41 @@ struct GrassBudget {
     /// A patch is skipped entirely when its expanded count would fall below this. Expanding four
     /// blades costs a draw's worth of overhead for four blades.
     u32 min_blades_per_patch = 4;
+    /// Beyond this, density falls with distance and the blades that remain widen. Zero for no
+    /// falloff: every blade of every visible patch.
+    f32 full_density_metres = 0.0F;
+    /// The share of a patch's blades the falloff leaves standing at a distance, before the last of
+    /// them go at `distance_metres`.
+    f32 min_density = 0.08F;
 
     [[nodiscard]] bool is_valid() const noexcept {
-        return distance_metres > 0.0F && density_scale >= 0.0F && max_blades > 0;
+        return distance_metres > 0.0F && density_scale >= 0.0F && max_blades > 0 &&
+               full_density_metres >= 0.0F && min_density >= 0.0F && min_density <= 1.0F;
     }
+};
+
+/// The share of a patch's blades that stand at `distance`, 0..1. One where there is no falloff.
+[[nodiscard]] f32 grass_density_at(const GrassBudget& budget, f32 distance) noexcept;
+
+/// How much of itself a blade is at a distance: zero height is a blade the falloff removed.
+struct GrassPresence {
+    f32 height_scale = 1.0F;
+    f32 width_scale = 1.0F;
+};
+
+/// The falloff for one blade. `rank` is its place in its patch, 0..1: the last blades go first,
+/// each shrinking to nothing before it does, so none of them pops.
+[[nodiscard]] GrassPresence grass_presence(const GrassBudget& budget, f32 rank,
+                                           f32 distance) noexcept;
+
+/// One patch a view expands.
+struct GrassPlanEntry {
+    /// Index into the field's patches.
+    u32 patch = 0;
+    /// Blades to expand, from the first.
+    u32 blades = 0;
+    /// The blade count a rank is measured over: the patch's own at the budget's density.
+    u32 ranked = 0;
 };
 
 /// What one expansion cost and what it gave up.
@@ -177,6 +219,18 @@ public:
     /// Drop every patch of one cluster. Ground cover is evicted with the cluster it belongs to.
     [[nodiscard]] u32 evict(ClusterId cluster) noexcept;
 
+    [[nodiscard]] const GrassPatch& patch(u32 index) const noexcept {
+        return patches_[index].patch;
+    }
+    /// The world position of a patch's low corner; y is zero.
+    [[nodiscard]] world::WorldVec3d patch_origin(u32 index) const noexcept;
+
+    /// Which patches this view expands and how many blades of each, nearest first. The ceiling is
+    /// applied here, so no expansion of `out` writes more than `budget.max_blades`;
+    /// `GrassReport::blades_expanded` is that sum.
+    [[nodiscard]] Expected<GrassReport, Error> plan(const GrassBudget& budget, const CullView& view,
+                                                    Array<GrassPlanEntry>& out) const noexcept;
+
     /// Expand the visible patches into `out`.
     ///
     /// `interaction` may be null. When it is not, each blade's `flatten` is sampled from it — which
@@ -209,5 +263,9 @@ private:
 /// determinism`'s "consuming randomness in one does not shift another's sequence", used rather than
 /// hoped for.
 inline constexpr const char* kGrassStream = "foliage.grass";
+
+/// What every draw of a patch's blades shares: `RandomStream::key` of the stream the patch expands
+/// in. The compute pass folds each blade's index into it.
+[[nodiscard]] u64 grass_draw_key(const GrassPatch& patch) noexcept;
 
 }  // namespace cy::foliage

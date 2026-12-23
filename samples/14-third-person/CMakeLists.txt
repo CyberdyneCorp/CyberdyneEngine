@@ -191,10 +191,12 @@ endif()
 # renderer; without it the host is the headless one and refuses `--render` by name.
 if(CY_RENDERER_VULKAN)
     target_sources(cy_sample_third-person PRIVATE
+                   host/grass.cpp
                    host/render.cpp
                    "${CMAKE_SOURCE_DIR}/tests/render/golden.cpp")
     target_link_libraries(cy_sample_third-person PRIVATE
                           cy_sample_plants cy::rendering-foliage-surface
+                          cy::foliage cy::foliage-grass
                           cy::rendering-gi-gpu cy::rendering-pipeline cy::rendering-skinning
                           cy::rendering-occlusion cy::rendering-lighting cy::rendering-material
                           cy::rendering-upscale cy::rhi cy::rhi-null cy::rhi-vulkan)

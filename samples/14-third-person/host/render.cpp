@@ -36,6 +36,7 @@
 #include <vector>
 
 #include "golden.h"
+#include "grass.h"
 #include "hero_mesh.h"
 #include "hero_rig.h"
 #include "level.h"
@@ -268,6 +269,7 @@ struct Renderer::State {
           program(memory),
           server(cy::system_allocator(cy::MemoryDomain::Gpu)),
           skins(memory),
+          grass(memory),
           lights(memory) {}
 
     struct Instance {
@@ -305,6 +307,7 @@ struct Renderer::State {
     rendering::occlusion::AmbientOcclusionPass occlusion;
     gi_gpu::GpuGiFrame gi;
     upscale::TemporalUpscalePass upscaler;
+    HillsideGrass grass;
 
     std::vector<DrawMesh> meshes;
     std::vector<Instance> instances;
@@ -332,6 +335,7 @@ struct Renderer::State {
 
     u32 hero = 0;
     u32 sky = 0;
+    Vec3 hero_feet{0.0F, 0.0F, 0.0F};
     /// The sky's materials: one a band, then the sun's.
     u32 first_sky_material = 0;
     /// Each of `kPlantKinds`' first material, as an index into `material_slots`.
@@ -346,7 +350,7 @@ struct Renderer::State {
     Vec3 forward{0.0F, 0.0F, -1.0F};
     f32 fov = 1.08F;
     Mat4 shadow_to_clip = Mat4::identity();
-    rendering::FrameResourceRead opaque_reads[1];
+    std::vector<rendering::FrameResourceRead> opaque_reads;
     Vec3 sun_travel{-0.45F, -0.68F, -0.58F};
     f32 sun_lux = 26000.0F;
 
@@ -1491,6 +1495,7 @@ struct Renderer::State {
     [[nodiscard]] Status place_hero(const ThirdPersonHost& from) noexcept {
         Instance& figure = instances[hero];
         figure.world = from.drawn_hero().to_matrix();
+        hero_feet = from.drawn_hero().translation;
         const DrawMesh& mesh = meshes[figure.mesh];
         if (Status moved =
                 index.update(figure.index_slot, transform_box(figure.world, mesh.low, mesh.high));
@@ -1509,11 +1514,45 @@ struct Renderer::State {
         return skins.set_pose(figure.skinned, 0);
     }
 
+    /// The grass's expansion before the frame, and its blades read by the two passes that draw
+    /// them.
+    [[nodiscard]] Status declare_grass(rendering::assembly::FrameSinks& sinks) noexcept {
+        if (!grass.on()) {
+            return cy::ok();
+        }
+        GrassView grown;
+        grown.eye = eye;
+        grown.relative_to_clip = projection * relative_view;
+        grown.fov_y_radians = fov;
+        grown.render_height = render.height;
+        grown.frame = frame;
+        grown.hero_feet = hero_feet;
+        if (Status prepared = grass.prepare(graph, device->frame_slot(), grown); !prepared) {
+            return prepared;
+        }
+        const cy::Span<const rendering::FrameResourceRead> reads = grass.renderer().reads();
+        sinks.passes[static_cast<usize>(rendering::FramePassKind::DepthPrepass)].reads = reads;
+        opaque_reads.insert(opaque_reads.end(), reads.begin(), reads.end());
+        return cy::ok();
+    }
+
+    /// The grass is lit as the ground it stands on: by the record of any draw of the terrain's.
+    void light_grass_as_ground() noexcept {
+        const auto draws = assembly.draws().instances.span();
+        for (u32 draw = 0; draw < draws.size() && grass.on(); ++draw) {
+            if (draws[draw].instance_slot == 0U) {
+                grass.renderer().set_receiver(draw);
+                return;
+            }
+        }
+    }
+
     [[nodiscard]] Status before_assemble(rendering::assembly::AssemblyView& assembly_view,
                                          rendering::assembly::FrameSinks& sinks) noexcept {
         if (Status declared = skins.declare(graph, frame); !declared) {
             return declared;
         }
+        opaque_reads.clear();
         const cy::Span<const rendering::ResourceId> reads = skins.vertex_reads();
         for (const rendering::FramePassKind kind :
              {rendering::FramePassKind::DepthPrepass, rendering::FramePassKind::Shadow,
@@ -1537,11 +1576,14 @@ struct Renderer::State {
             const auto shadow = static_cast<usize>(rendering::FramePassKind::Shadow);
             sinks.passes[shadow] = recorder.sinks().passes[shadow];
             sinks.passes[shadow].vertex_reads = reads;
-            opaque_reads[0] = rendering::FrameResourceRead{assembly_view.shadow_color,
-                                                           rhi::Access::FragmentSampledRead};
-            sinks.passes[static_cast<usize>(rendering::FramePassKind::Opaque)].reads =
-                cy::Span<const rendering::FrameResourceRead>(opaque_reads, 1);
+            opaque_reads.push_back(rendering::FrameResourceRead{assembly_view.shadow_color,
+                                                                rhi::Access::FragmentSampledRead});
         }
+        if (Status grown = declare_grass(sinks); !grown) {
+            return grown;
+        }
+        sinks.passes[static_cast<usize>(rendering::FramePassKind::Opaque)].reads =
+            cy::Span<const rendering::FrameResourceRead>(opaque_reads.data(), opaque_reads.size());
         if (options.ambient_occlusion) {
             rendering::occlusion::GtaoView gtao;
             gtao.projection = projection;
@@ -1697,6 +1739,7 @@ struct Renderer::State {
             !assembled) {
             return assembled;
         }
+        light_grass_as_ground();
         pipeline::GlobalsData globals;
         globals.exposure_stops = kExposureStops;
         pipeline::FrameUpload upload = pipeline::upload_for(
@@ -1790,6 +1833,7 @@ Renderer::~Renderer() {
         (void)device->wait_idle();
         State& state = *state_;
         state.upscaler.destroy();
+        state.grass.destroy();
         state.gi.destroy();
         state.occlusion.destroy();
         state.skins.destroy();
@@ -1856,6 +1900,16 @@ Status Renderer::start(ThirdPersonHost& host, const map::MapContent& content,
     }
     if (Status made = state.create_targets(); !made) {
         return made;
+    }
+    if (Status made = state.grass.start(*state.device, state.pipelines, content,
+                                        slot_of_texture.back(), options.grass);
+        !made) {
+        return made;
+    }
+    if (state.grass.on()) {
+        if (Status added = state.grass.renderer().extend(state.recorder); !added) {
+            return added;
+        }
     }
     if (Status sized = state.lights.resize(1); !sized) {
         return sized;
@@ -1930,6 +1984,7 @@ Status Renderer::frame(ThirdPersonHost& host) noexcept {
         report.game_ms += host.last_frame_ms();
         report.record_ms += state.last_record_ms;
         report.device_wait_ms += state.last_wait_ms;
+        state.grass.count();
         const gi_gpu::GpuGiCost cost = state.gi.last_cost();
         if (state.options.gi && cost.any()) {
             report.gi_device_ms += cost.total_ms();
@@ -2009,6 +2064,7 @@ void Renderer::print_report() const noexcept {
         report.triangles, report.plants, report.stills, report.validation_errors,
         options.gi ? 1 : 0, options.ambient_occlusion ? 1 : 0, options.shadows ? 1 : 0,
         options.upscale ? upscale::upscale_mode_name(options.upscale_mode) : "off");
+    state_->grass.print();
 }
 
 }  // namespace sample::tps

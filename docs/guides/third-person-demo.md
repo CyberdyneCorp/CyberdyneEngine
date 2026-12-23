@@ -141,6 +141,40 @@ skinned draws. What this frame adds:
 * **The sun's map round the hero**, 52 m across, rather than round what the camera looks at: the
   shadows that matter in a third-person view are the ones at the character's feet.
 
+## Grass
+
+![The hill and the view back down, without grass and with it](../design/images/third-person-grass.png)
+
+The hillside's grass is generated on the device. `host/grass.cpp` lays patches once, at start-up
+(`foliage::cover_ground`): one square metre each, where the cooked layer map is painted with grass or
+meadow. None is laid on the road, the rock, the sand or the courtyard, under a building, on a slope
+past 38 degrees or under the pond. Every frame the processor picks the patches in view, nearest
+first, and a compute pass turns them into blades that two indirect draws put in the frame's own
+passes, so they take the sun's shadows, the GI, ambient occlusion and fog. The hero lays the grass
+flat where it treads, and it stands up again over twelve seconds. The blades sway to
+`cy/foliage_wind.slang`. They cast no shadow: a blade is narrower than the shadow map's texel.
+
+`--grass off|low|medium|high`, `high` by default. A device that cannot expand grass draws none, and
+the report's `tps render grass` line says why.
+
+![The same ground at off, low, medium and high](../design/images/third-person-grass-tiers.png)
+
+RTX 5060, 1920x1080 (the scene at 1286x724), Development, no validation layer, averaged over the
+scripted run:
+
+| Tier | Reach | Blades drawn, mean / most | Ceiling | Expand | Prepass | Opaque | Whole device wait |
+|---|---|---|---|---|---|---|---|
+| off | — | 0 | — | — | — | — | 6.2 ms |
+| low | 30 m | 11,247 / 37,380 | 80,000 | 0.02 ms | 0.02 ms | 0.05 ms | 6.6 ms |
+| medium | 48 m | 67,915 / 148,558 | 200,000 | 0.04 ms | 0.08 ms | 0.12 ms | 7.0 ms |
+| high | 70 m | 229,244 / 370,432 | 400,000 | 0.08 ms | 0.25 ms | 0.29 ms | 7.4 ms |
+
+The device's whole wait grows by more than the grass's own three passes, because the GI and the
+other screen passes resolve a busier picture: the GI alone goes from 2.7 to 3.3 ms at `high`.
+Planning costs the processor 0.3 to 0.8 ms with its clock up, and more on a busy machine. `high`
+meets its ceiling in 193 of the 1183 timed frames, on the hill, where the farthest patches are left
+out.
+
 ## Testing a game like this
 
 * **A digest.** The host folds every frame's hero placement, camera position and skinning matrices
@@ -234,5 +268,6 @@ to the budget. The change's records are in
 ## Not built yet
 
 No mouse look and no window: the sample draws offscreen. No stair, arch or railing mesh in the kit.
-The hero is skinned rigidly. Root motion is not used: the clips are in place and the game moves the
+The hero is skinned rigidly. The grass has no flowers, seed heads or clumps of other
+species, and beyond its reach the hillside is a bare texture. Root motion is not used: the clips are in place and the game moves the
 capsule. Metal and D3D12 compile the frame's shaders and have not run it.

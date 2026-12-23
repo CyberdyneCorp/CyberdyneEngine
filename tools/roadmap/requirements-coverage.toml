@@ -5781,7 +5781,7 @@ note = "After a rule change removes its tree, the exception is retained and repo
 row = "foliage"
 requirement = "Grass is generated on the GPU"
 evidence = "exempt:m14"
-note = "integration.foliage_grass proves the algorithm on the CPU: 'tens of millions of blades, and the stored data describes patches', 'expansion is bounded by distance, by visibility and by a budget', and the interaction-field response. src/foliage/README.md says GrassField::expand_patch() has no .slang counterpart and has never run on a device. Re-enter with a render-tier case that expands a patch on the GPU and matches the CPU expansion."
+note = "render.foliage_grass_gpu expands patches on a device and matches the CPU expansion blade for blade, culls, holds the ceiling and draws them with motion vectors, shadows and the interaction field; integration.foliage_grass proves the plan and the storage. Two clauses are open: density and distance are not reduced through the renderer budget arbiter (a tier and a ceiling hold them), and the wind is one velocity for the view, not the field sampled at the blade. Re-enter with a case where the arbiter's grant thins the grass and one where two blades in different wind bend differently."
 
 [[coverage]]
 row = "foliage"

@@ -13,13 +13,16 @@
 // the sun's 2048-texel shadow map with the percentage-closer soft filter, ambient occlusion
 // (`occlusion::AmbientOcclusionPass`) and the device GI over the level's `IlluminationSystem`
 // (`gi_gpu::GpuGiFrame`), and drawn below the output and reconstructed by the temporal upscaler
-// (`upscale::TemporalUpscalePass`, Quality by default).
+// (`upscale::TemporalUpscalePass`, Quality by default). The grass is the compute pass's
+// (`foliage::GrassRenderer`, grass.h): it takes the shadows, the occlusion and the GI, and casts
+// none.
 //
 // The camera is the game's: the rig the Swift camera director frames, pulled in by its collision
 // node. The shadow map follows the hero.
 //
 // What it prints: one line with the frame's wall time over the timed frames — recorded, submitted
-// and waited for — the worst frame, the halves, the GI's device time, and what the frame drew. It
+// and waited for — the worst frame, the halves, the GI's device time, and what the frame drew, and
+// one line for the grass: its tier, or why there is none, its blades and its device time. It
 // writes the stills listed in render.cpp (`third-person-<frame>.png`), and every frame to
 // `--video <dir>` when asked.
 
@@ -27,6 +30,7 @@
 #include <cy/core/base/expected.h>
 #include <cy/core/base/types.h>
 #include <cy/core/memory/allocator.h>
+#include <cy/foliage/grass_renderer.h>
 #include <cy/rendering/upscale/upscale.h>
 
 #include <memory>
@@ -58,6 +62,8 @@ struct RenderOptions {
     bool gi = true;
     bool ambient_occlusion = true;
     bool shadows = true;
+    /// The hillside's grass (grass.h). A device that cannot draw it draws none and says why.
+    cy::foliage::GrassTier grass = cy::foliage::GrassTier::High;
     /// The temporal upscaler and its mode. Off draws at the output extent with temporal
     /// antialiasing, the frame before it.
     bool upscale = true;

@@ -16,6 +16,8 @@
 //                                     its digest included
 //   it ran 1200 ticks and drew them   the seven stills, draws from the skinning pass, the forest,
 //                                     the upscaler at its render extent, no validation error
+//   the hillside has its grass        generated on the device, under its ceiling; and none, said
+//                                     so, when it is asked for off
 //   the golden image                  frame 880 at 480x270 — the hero running down the ramp —
 //                                     against `references/third_person_0880.png`, every texel
 //   the frame budget                  at 1080p on this machine's device, a frame — recorded,
@@ -117,6 +119,20 @@ CY_TEST_CASE("samples/14-third-person: the run drawn, its golden and its budget"
     CY_CHECK_LT(number_after(render, "render_width="), 480.0);
     CY_CHECK_NE(render.find("upscale=quality"), std::string::npos);
 
+    // THE GRASS, on the device and under its ceiling, and off when asked.
+    const std::string grass = line_with(drawn.output, "tps render grass ");
+    std::fprintf(stderr, "%s\n", grass.c_str());
+    CY_CHECK_NE(grass.find("tier=high path=compute"), std::string::npos);
+    CY_CHECK_GT(number_after(grass, " blades="), 10'000.0);
+    CY_CHECK_LE(number_after(grass, "most_blades="), number_after(grass, "ceiling="));
+    const cy::test::smoke::ProcessResult bare =
+        run("--render " + cy::test::smoke::quoted(directory + "/bare") +
+            " --width 480 --height 270 --frames 60 --grass off");
+    const std::string none = line_with(bare.output, "tps render grass ");
+    CY_CHECK_EQ(bare.exit_code, 0);
+    CY_CHECK_NE(none.find("tier=off path=none"), std::string::npos);
+    CY_CHECK_EQ(number_after(none, " blades="), 0.0);
+
     // THE GOLDEN IMAGE.
     cy::Allocator& allocator = cy::system_allocator(cy::MemoryDomain::Renderer);
     cy::render_test::Image still(allocator);
@@ -148,7 +164,8 @@ CY_TEST_CASE("samples/14-third-person: the run drawn, its golden and its budget"
     const cy::test::smoke::ProcessResult timed =
         run("--render " + cy::test::smoke::quoted(directory) + " --no-validation");
     const std::string cost = line_with(timed.output, "tps render ");
-    std::fprintf(stderr, "%s\n", cost.c_str());
+    std::fprintf(stderr, "%s\n%s\n", cost.c_str(),
+                 line_with(timed.output, "tps render grass ").c_str());
     CY_REQUIRE_EQ(timed.exit_code, 0);
     CY_CHECK_EQ(number_after(cost, "width="), 1920.0);
     CY_CHECK_GT(number_after(cost, "timed="), 1000.0);

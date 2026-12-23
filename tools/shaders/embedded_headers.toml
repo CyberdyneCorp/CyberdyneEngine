@@ -33,6 +33,12 @@ run = [["{python}", "src/rendering/fog_of_war/shaders/regenerate.py", "--slangc"
         "--clang-format", "{clang_format}"]]
 
 [[group]]
+name = "foliage_grass"
+headers = ["src/foliage/src/grass_spirv.h"]
+run = [["{python}", "src/foliage/shaders/regenerate.py", "--slangc", "{slangc}",
+        "--clang-format", "{clang_format}"]]
+
+[[group]]
 name = "frame"
 headers = ["src/rendering/pipeline/shaders/frame_spirv.h", "src/rendering/pipeline/shaders/frame_msl.h"]
 run = [["{python}", "src/rendering/pipeline/shaders/regenerate.py", "--slangc", "{slangc}",
