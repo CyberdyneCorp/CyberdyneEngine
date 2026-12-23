@@ -187,3 +187,15 @@ exit 1 (RED)
 src/foliage/tests/test_grass_gpu.cpp:832: ERROR: CHECK_LT( mean(clear.pixels, left).sum(), mean(opaque.pixels, left).sum() * 1.002 ) is NOT correct!
   values: CHECK_LT( 277.495, 274.198 )
 restored identical
+
+== position-not-invariant: src/foliage/shaders/regenerate.py: 'return hold_position(data) if stage == "vertex" else data' -> 'return data'
+exit 1 (RED)
+src/foliage/tests/test_grass_gpu.cpp:772: ERROR: CHECK_EQ( holes, 0U ) is NOT correct!
+  values: CHECK_EQ( 101, 0 )
+restored identical
+
+== blade-last-wind: src/foliage/shaders/grass_blade.slang: 'settings.wind.zw' -> 'settings.wind.xy'
+exit 1 (RED)
+src/foliage/tests/test_grass_gpu.cpp:810: ERROR: CHECK_GT( moving(), 5'000U ) is NOT correct!
+  values: CHECK_GT( 205, 5000 )
+restored identical
