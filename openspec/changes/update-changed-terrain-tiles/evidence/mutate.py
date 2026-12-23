@@ -28,33 +28,34 @@ PANEL = "editor/crates/cy-editor-shell/src/panels/terrain.rs"
 TERRAIN = "cy_test_integration_terrain_authoring"
 SERVICE = "cy_test_integration_editor_backend_terrain"
 VIEWPORT = "cy_test_smoke_editor_authored_frame_vulkan"
+LAYERS = "cy_test_smoke_editor_terrain_layers"
 SERVICES = ["-p", "cy-editor-services", "--lib", "terrain_e"]
 SHELL = ["-p", "cy-editor-shell", "--lib", "panels::terrain"]
 
 # A suite that hangs under a mutation has failed: on the unmutated code each takes seconds.
 TIMEOUT = 300
 
+# Not here: leaving the halo's width out of the key. Every halo is wide enough for the passes that
+# read it, so two widths give a tile the same bytes and no test could tell. It is in the key as a
+# precaution.
 MUTATIONS = [
     ("a tile does not see a change in its halo", STACK,
      "    const Expected<Reaching, Error> found = reaching(allocator, read_area(coord, pad));\n"
      "    if (!found) {\n        return make_unexpected(found.error());\n    }\n    u64 key",
      "    const Expected<Reaching, Error> found = reaching(allocator, tile_bounds(layout_, coord));\n"
      "    if (!found) {\n        return make_unexpected(found.error());\n    }\n    u64 key", TERRAIN),
-    ("the halo's own size is not part of the key", STACK,
-     "hash_combine(hash_ground(coord), pad)", "hash_combine(hash_ground(coord), 0U)", TERRAIN),
     ("a brush ignores the dabs that only reach a tile by their radius", STACK,
      "area.expanded(static_cast<f64>(modifier.radius))", "area.expanded(0.0)", TERRAIN),
     ("noise keyed by its place in the stack does not notice moving", STACK,
-     "(modifier.seed == 0) ? index : 0U", "0U", TERRAIN),
+     "(modifier.seed == 0) ? index : 0U", "(modifier.seed == 0) ? index * 0U : 0U", TERRAIN),
     ("a dab's pressure is not part of the key", STACK,
      "        key = hash_f32(key, at.pressure);\n", "", TERRAIN),
     ("the layer painted is not part of the key", STACK,
      "return hash_combine(key, modifier.layer);", "return key;", TERRAIN),
     ("a corridor's material is lost past its declared radius", STACK,
-     "std::max(static_cast<f64>(modifier.radius), half_width)", "static_cast<f64>(modifier.radius)",
-     TERRAIN),
+     "std::max(static_cast<f64>(modifier.radius), half_width)", "std::max(static_cast<f64>(modifier.radius), half_width * 0.0)", TERRAIN),
     ("a filled hole keeps the triangles it had", REGION,
-     "if (std::ranges::all_of(remade, same)) {", "if (snapshot.revision != 0) {", TERRAIN),
+     "if (std::ranges::all_of(remade, same)) {", "if (std::ranges::all_of(remade, same) || snapshot.revision != 0) {", TERRAIN),
     ("the tiles after a changed one keep their old first triangle", REGION,
      "        tile.first_index = indices;\n",
      "        tile.first_index = (out.revision > 1) ? tile.first_index : indices;\n", TERRAIN),
@@ -72,9 +73,17 @@ MUTATIONS = [
      "if (snapshot.index_revision > terrain_generation_) {",
      "if (snapshot.index_revision > terrain_generation_ && mesh.index_count == 0) {", VIEWPORT),
     ("the viewport keeps the old normals", FRAME,
-     "            normals[vertex] = packed_normal(mesh.data, vertex);\n", "", VIEWPORT),
+     "            normals[vertex] = packed_normal(mesh.data, vertex);\n",
+     "            (void)normals;\n", VIEWPORT),
     ("the viewport keeps the old bounds", FRAME,
-     "    mesh.bounds.max = Vec3{opposite.x, high, opposite.z};\n", "", VIEWPORT),
+     "Vec3{opposite.x, high, opposite.z}", "Vec3{opposite.x, mesh.bounds.max.y, opposite.z}", VIEWPORT),
+    ("the viewport keeps the old paint", FRAME,
+     "if (snapshot.texel_revision > terrain_generation_ || !terrain_ground_->covers(metres)) {",
+     "if (!terrain_ground_->covers(metres)) {", LAYERS),
+    ("a painted tile does not say its texels changed", REGION,
+     "if (repainted || tile.revision == 0) {", "if ((repainted && false) || tile.revision == 0) {", TERRAIN),
+    ("raising the ground sends its layer map again", REGION,
+     "if (repainted || tile.revision == 0) {", "if (repainted || true) {", TERRAIN),
     ("a change to some other generation is applied", EVALUATION,
      "let same = base == self.generation\n            &&", "let same = base <= u64::MAX\n            &&",
      SERVICES),

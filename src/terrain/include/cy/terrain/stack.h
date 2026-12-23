@@ -299,7 +299,7 @@ private:
     /// Everything a tile with this halo reads, and one sample more, so that no rounding of a
     /// position decides whether a modifier counts.
     [[nodiscard]] TerrainBounds read_area(const TileCoord& coord, u32 pad) const noexcept;
-    [[nodiscard]] bool touches(const Modifier& modifier, const TerrainBounds& area) const noexcept;
+    [[nodiscard]] static bool touches(const Modifier& modifier, const TerrainBounds& area) noexcept;
     [[nodiscard]] Expected<Reaching, Error> reaching(Allocator& allocator,
                                                      const TerrainBounds& area) const noexcept;
     [[nodiscard]] Span<const BrushPoint> dabs_of(const Modifier& modifier) const noexcept;

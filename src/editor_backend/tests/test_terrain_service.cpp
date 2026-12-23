@@ -779,7 +779,7 @@ void random_requests(cy::u32 seed) {
             Record& toggled = stack[dice.below(static_cast<cy::u32>(stack.size()))];
             toggled.enabled = !toggled.enabled;
         } else {
-            std::rotate(stack.begin(), stack.begin() + 1, stack.end());
+            std::ranges::rotate(stack, stack.begin() + 1);
         }
         const std::vector<cy::u8> payload = records(stack, {3, 192.0F});
         const CyServiceEvent event = session.submit(holding(payload, holder.held.generation));
@@ -795,6 +795,20 @@ void random_requests(cy::u32 seed) {
 }
 
 }  // namespace
+
+CY_TEST_CASE("terrain.evaluate: a flatten levels again when the ground under it changes") {
+    Stroke mound = stroke(1, kRaise);
+    mound.dabs = {{0.5F, 0.5F, 1.0F}};
+    Stroke level = stroke(2, kFlatten);
+    level.dabs = {{0.5F, 0.5F, 1.0F}, {0.6F, 0.5F, 1.0F}};
+    Session session;
+    const Reply high = session.evaluate({mound, level});
+    mound.strength = 0.2F;
+    const Reply low = session.evaluate({mound, level});
+    Session fresh;
+    check_same_lattice(low, fresh.evaluate({mound, level}));
+    CY_CHECK(low.heights != high.heights);
+}
 
 CY_TEST_CASE("terrain.evaluate: format 4's changed tiles leave the caller the whole answer") {
     random_requests(1);

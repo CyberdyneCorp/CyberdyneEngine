@@ -492,8 +492,21 @@ std::vector<u8> moved_dab(float x, float z) {
     return request;
 }
 
+/// `terrain_request` with its raise at a quarter of the strength, so that the highest ground falls.
+std::vector<u8> gentler_raise() {
+    std::vector<u8> request = terrain_request(false);
+    const float strength = 0.25F;
+    const std::size_t at = request.size() - 24;
+    float was = 0.0F;
+    std::memcpy(&was, request.data() + at, sizeof(was));
+    CY_REQUIRE_EQ(was, 1.0F);
+    std::memcpy(request.data() + at, &strength, sizeof(strength));
+    return request;
+}
+
 // A terrain drawn by copying the changed tiles over the last one is the terrain drawn from
-// scratch: its pixels and its bounds, with a hole cut, moved, filled in and the region resized.
+// scratch: its pixels and its bounds, with a hole cut, moved and filled in, the ground lowered
+// and the region resized.
 void check_terrain_changes(AuthoredFrame& frame) {
     ser::World world(allocator());
     CY_REQUIRE(ser::read_world(kTerrainRoot, "worlds/terrain.cyworld", world).has_value());
@@ -502,7 +515,8 @@ void check_terrain_changes(AuthoredFrame& frame) {
     const float extent = 48.0F;
     std::memcpy(stretched.data() + 24, &extent, sizeof(extent));
     std::vector<std::vector<u8>> requests{terrain_request(false), terrain_request(true),
-                                          moved_dab(0.3F, 0.6F), terrain_request(false), stretched};
+                                          moved_dab(0.3F, 0.6F),  terrain_request(false),
+                                          gentler_raise(),        stretched};
     // Two tiles along each edge, of which an edit changes some.
     for (std::vector<u8>& request : requests) {
         request[20] = 2;

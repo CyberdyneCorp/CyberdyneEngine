@@ -14,6 +14,7 @@
 ## 3. Viewport
 
 - [x] 3.1 Changed tiles copied into the drawn buffers, compared pixel for pixel with a full upload.
+- [x] 3.2 The layer map sent only when a texel changed.
 
 ## 4. Records
 

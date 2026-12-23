@@ -440,7 +440,7 @@ struct Header {
     return key;
 }
 
-static_assert(sizeof(terrain::MaterialTexel) == 2U * terrain::kMaxTexelLayers,
+static_assert(sizeof(terrain::MaterialTexel) == usize{2} * terrain::kMaxTexelLayers,
               "a texel travels as its layers and then its weights");
 
 /// A square of the region's lattice: `quads` quads along each edge from a first quad, with the

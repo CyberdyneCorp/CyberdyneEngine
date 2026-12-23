@@ -326,7 +326,10 @@ fn the_engine_is_shown_the_stroke_while_the_document_is_not() {
     let resting = harness.request();
     harness.frame(vec![button(MIDDLE, true)]);
     let live = harness.answer();
-    assert_eq!(live[0], 3, "a live stroke travels in request format 3");
+    assert_eq!(
+        live[0], 4,
+        "a live stroke asks only for what it changed, in request format 4"
+    );
     assert!(live.len() > resting.len());
     assert!(harness.stack().modifiers.is_empty());
     harness.frame(vec![moved(BESIDE)]);

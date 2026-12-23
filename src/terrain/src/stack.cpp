@@ -713,7 +713,7 @@ TerrainBounds ModifierStack::read_area(const TileCoord& coord, u32 pad) const no
         .expanded(static_cast<f64>(pad + 1) * static_cast<f64>(layout_.sample_metres(coord.level)));
 }
 
-bool ModifierStack::touches(const Modifier& modifier, const TerrainBounds& area) const noexcept {
+bool ModifierStack::touches(const Modifier& modifier, const TerrainBounds& area) noexcept {
     if (modifier.kind != ModifierKind::RoadSpline && modifier.kind != ModifierKind::RiverCarve) {
         return modifier_reach(modifier).overlaps(area);
     }

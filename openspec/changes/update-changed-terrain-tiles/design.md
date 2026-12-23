@@ -39,11 +39,16 @@ vertices. Triangles depend on holes alone. They are rewritten when a hole change
 terrain with none, so nothing after them moves. The copy waits for the device to finish its frame, as the
 full upload did.
 
+The layer map the ground is shaded from is two textures over the whole terrain. The texture table
+replaces textures and does not write into them, so the map is sent whole, but only when a texel changed.
+Raising, lowering, smoothing and flattening never send it.
+
 The buffers are written by the host and read by every draw. In system memory a 1024 m terrain costs most
 of its frame in bus traffic, so they ask for device memory the host can write. The allocator falls back
 where a device has none.
 
 ## Not done
 
+- Painting sends the whole layer map, 8 MB at 1024 m.
 - A stroke is evaluated from its first dab each time, so a very long stroke over one tile grows slower.
 - The terrain is one instance, so the viewport draws every tile whether or not the camera sees it.

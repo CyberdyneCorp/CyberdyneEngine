@@ -167,11 +167,34 @@ struct Authored {
     out.modifier.period = dice.between_f32(8.0, 48.0);
     out.modifier.iterations = 1 + dice.below(2);
     // Half of them keyed by their place in the stack, which any edit beneath them changes.
-    out.modifier.seed = dice.below(2) * 11U;
+    out.modifier.seed = cy::u64{11} * dice.below(2);
     return out;
 }
 
 using Document = std::vector<Authored>;
+
+/// Another value for one of a modifier's numbers, or for one of its points.
+void change_a_number(Dice& dice, Authored& authored) {
+    Modifier& modifier = authored.modifier;
+    const cy::u32 which = dice.below(8);
+    if (which == 0) {
+        modifier.radius *= 0.75F;
+    } else if (which == 1) {
+        modifier.height += 3.0F;
+    } else if (which == 2) {
+        modifier.layer = static_cast<cy::u8>(1 + (modifier.layer % 5));
+    } else if (which == 3) {
+        modifier.falloff = 1.0F - modifier.falloff;
+    } else if (which == 4) {
+        modifier.iterations = 1 + (modifier.iterations % 8);
+    } else if (which == 5 && !authored.dabs.empty()) {
+        authored.dabs[dice.below(static_cast<cy::u32>(authored.dabs.size()))].pressure *= 0.5F;
+    } else if (which == 6 && !authored.dabs.empty()) {
+        authored.dabs.front() = dab_near(dice, authored.dabs.front());
+    } else {
+        modifier.amplitude *= 0.5F;
+    }
+}
 
 /// One thing an author does. The last two are a stroke being drawn and being abandoned.
 void edit(Dice& dice, Document& document) {
@@ -191,7 +214,7 @@ void edit(Dice& dice, Document& document) {
     } else if (what == 7) {
         std::iter_swap(at, document.begin() + static_cast<std::ptrdiff_t>(dice.below(count)));
     } else if (what == 8) {
-        at->modifier.amplitude *= 0.5F;
+        change_a_number(dice, *at);
     } else if (what < 11 && !document.back().dabs.empty()) {
         document.back().dabs.push_back(dab_near(dice, document.back().dabs.back()));
     } else {
@@ -345,6 +368,118 @@ CY_TEST_CASE("a dab evaluates the tiles it reaches, and a drawn stroke those of 
     check_same(snapshot, evaluate(drawn));
 }
 
+// The random edits cannot be trusted to change each number while it matters, so each is changed
+// here alone. A number missing from a tile's key leaves the tile as it was.
+CY_TEST_CASE("changing any one number of a modifier changes the ground it makes") {
+    const auto check = [](const char* what, const Document& before, const auto& change) {
+        CY_TEST_INFO(what);
+        RegionSnapshot snapshot(test::allocator());
+        (void)update(snapshot, before);
+        Document after = before;
+        change(after.back());
+        const RegionSnapshot whole = evaluate(after);
+        // The change is one the ground shows, or the comparison below would prove nothing.
+        const bool unmoved = same_bytes(snapshot.heights, whole.heights) &&
+                             same_bytes(snapshot.texels, whole.texels);
+        CY_CHECK_FALSE(unmoved);
+        (void)update(snapshot, after);
+        check_same(snapshot, whole);
+    };
+    const auto one = [](BrushOp op) {
+        Authored out = stroke(op, {{60.0, 90.0, 1.0F}, {70.0, 96.0, 0.8F}}, 9.0F);
+        out.modifier.amplitude = 0.7F;
+        out.modifier.falloff = 0.5F;
+        out.modifier.height = 14.0F;
+        out.modifier.layer = 2;
+        return out;
+    };
+    const Document raise{one(BrushOp::Raise)};
+    check("operation", raise, [](Authored& a) { a.modifier.brush = BrushOp::Lower; });
+    check("strength", raise, [](Authored& a) { a.modifier.amplitude = 0.6F; });
+    check("radius", raise, [](Authored& a) { a.modifier.radius = 8.0F; });
+    check("falloff", raise, [](Authored& a) { a.modifier.falloff = 0.9F; });
+    check("pressure", raise, [](Authored& a) { a.dabs[0].pressure = 0.5F; });
+    check("dab", raise, [](Authored& a) { a.dabs[0].x = 58.0; });
+    check("layer", {one(BrushOp::Paint)}, [](Authored& a) { a.modifier.layer = 3; });
+    check("level", {one(BrushOp::Flatten)}, [](Authored& a) { a.modifier.height = 20.0F; });
+    check("passes", {one(BrushOp::Raise), one(BrushOp::Smooth)},
+          [](Authored& a) { a.modifier.iterations = 1; });
+
+    Authored road;
+    road.modifier.kind = ModifierKind::RoadSpline;
+    road.modifier.period = 12.0F;
+    road.modifier.height = 16.0F;
+    road.modifier.layer = 3;
+    road.modifier.bounds = TerrainBounds{20.0, 30.0, 150.0, 40.0};
+    road.points = {{20.0, 30.0}, {150.0, 40.0}};
+    check("road level", {road}, [](Authored& a) { a.modifier.height = 12.0F; });
+    check("road width", {road}, [](Authored& a) { a.modifier.period = 20.0F; });
+    check("road layer", {road}, [](Authored& a) { a.modifier.layer = 4; });
+    check("road point", {road}, [](Authored& a) { a.points[1].z = 34.0; });
+
+    Authored stamp;
+    stamp.modifier.kind = ModifierKind::Sculpt;
+    stamp.modifier.amplitude = 6.0F;
+    stamp.modifier.bounds = around(64.0, 64.0, 12.0);
+    stamp.stamp = {1.0F, 0.5F, -0.5F, 0.25F};
+    check("stamp", {stamp}, [](Authored& a) { a.stamp[2] = 0.5F; });
+    check("stamp bounds", {stamp}, [](Authored& a) { a.modifier.bounds.max_x += 6.0; });
+
+    Authored noise;
+    noise.modifier.kind = ModifierKind::Noise;
+    noise.modifier.bounds = everywhere();
+    noise.modifier.amplitude = 4.0F;
+    noise.modifier.period = 24.0F;
+    noise.modifier.seed = 5;
+    check("noise seed", {noise}, [](Authored& a) { a.modifier.seed = 6; });
+    check("noise period", {noise}, [](Authored& a) { a.modifier.period = 30.0F; });
+    check("noise octaves", {noise}, [](Authored& a) { a.modifier.iterations = 2; });
+}
+
+// Noise without a seed is drawn from its place in the stack, which a modifier beneath it moves even
+// when that modifier is nowhere near.
+CY_TEST_CASE("unseeded noise is drawn again when something beneath it moves it") {
+    Authored noise;
+    noise.modifier.kind = ModifierKind::Noise;
+    noise.modifier.bounds = everywhere();
+    noise.modifier.amplitude = 4.0F;
+    noise.modifier.period = 24.0F;
+    RegionSnapshot snapshot(test::allocator());
+    (void)update(snapshot, {noise});
+    const Document moved{stroke(BrushOp::Raise, {{32.0, 32.0, 1.0F}}, 4.0F), noise};
+    CY_CHECK_EQ(update(snapshot, moved), 9U);
+    check_same(snapshot, evaluate(moved));
+}
+
+// The raise is wholly inside the second tile, and the smooth above it carries it over the line.
+CY_TEST_CASE("a smooth carries a neighbour's change into the tile beside it") {
+    Document document{stroke(BrushOp::Raise, {{68.0, 32.0, 1.0F}}, 3.5F),
+                      stroke(BrushOp::Smooth, {{62.0, 32.0, 1.0F}}, 12.0F)};
+    document.front().modifier.amplitude = 1.0F;
+    document.back().modifier.amplitude = 1.0F;
+    RegionSnapshot snapshot(test::allocator());
+    (void)update(snapshot, document);
+    const cy::u16 before = snapshot.heights[(32U * snapshot.edge) + 63U];
+    document.front().modifier.amplitude = 0.3F;
+    const RegionSnapshot whole = evaluate(document);
+    CY_CHECK_NE(whole.heights[(32U * whole.edge) + 63U], before);
+    (void)update(snapshot, document);
+    check_same(snapshot, whole);
+}
+
+// The corridor's height stops at its declared radius of zero, and its material does not.
+CY_TEST_CASE("a corridor writes its material into a tile only its width reaches") {
+    Authored road;
+    road.modifier.kind = ModifierKind::RoadSpline;
+    road.modifier.period = 16.0F;
+    road.modifier.height = 12.0F;
+    road.modifier.layer = 3;
+    road.modifier.bounds = TerrainBounds{70.0, 10.0, 70.0, 50.0};
+    road.points = {{70.0, 10.0}, {70.0, 50.0}};
+    const RegionSnapshot whole = evaluate({road});
+    CY_CHECK_EQ(static_cast<cy::u32>(whole.texels[(30U * (whole.edge - 1U)) + 63U].layer[0]), 3U);
+}
+
 CY_TEST_CASE("a modifier that covers the terrain, or its order, evaluates every tile") {
     Dice dice(5);
     RegionSnapshot snapshot(test::allocator());
@@ -426,7 +561,8 @@ CY_TEST_CASE("a long stroke raises each tile by its strongest dab, near the tile
         for (cy::u32 x = 0; x < whole.edge; ++x) {
             const cy::f32 weight = modifier.amplitude * stack.brush_weight(modifier, x, z);
             const cy::u16 expected = quantise_height(layout, 10.0F + (kBrushReliefMetres * weight));
-            wrong += whole.heights[(static_cast<cy::usize>(z) * whole.edge) + x] != expected;
+            wrong +=
+                whole.heights[(static_cast<cy::usize>(z) * whole.edge) + x] != expected ? 1U : 0U;
         }
     }
     CY_CHECK_EQ(wrong, 0U);
