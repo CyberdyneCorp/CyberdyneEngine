@@ -98,6 +98,11 @@ sets 1 and 2 are the view and the pass. Moving the frame's globals would move th
 `cy/fullscreen.slang` and everything else compiled against the standard library, so the set that
 carries both is the only arrangement that leaves the convention intact.
 
+**Four maps a material.** The words are base colour, normal, occlusion-roughness-metallic and
+emission, and each picture multiplies its factor. A normal map needs no vertex tangents:
+`surfaceNormalOf` in `cy/frame.slang` finds the directions the UVs grow along from the pixel's own
+derivatives, so a skinned or a graph-deformed vertex stage takes one as it is.
+
 **A frame that says nothing samples nothing.** `FrameViewData::material_textures` defaults to
 `kNoMaterialTexture`, so a caller written before the field existed uploads the frame it always
 uploaded and photographs the picture it always photographed. `apply_standard_defaults` now writes

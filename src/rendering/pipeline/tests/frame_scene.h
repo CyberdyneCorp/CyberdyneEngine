@@ -243,6 +243,12 @@ public:
     /// the same scene, the same lights, the same material constants, and a different texture.
     [[nodiscard]] Status bind_material_texture(rhi::BindlessIndex slot,
                                                Span<const MaterialTextureSlot> resident) noexcept;
+    /// The other three maps of every material: a normal map, occlusion-roughness-metallic, and
+    /// emission, `kNoMaterialTexture` for one left out. The roughness and metallic factors become
+    /// one, so that the picture is the whole answer, and `emission` is the glow a white one gives.
+    [[nodiscard]] Status bind_material_maps(rhi::BindlessIndex normal, rhi::BindlessIndex orm,
+                                            rhi::BindlessIndex glow, Vec4 emission,
+                                            Span<const MaterialTextureSlot> resident) noexcept;
     /// What the last `bind_material_texture` declared, or `kNoMaterialTexture` — which is what a
     /// scene that never called it uploads, and what makes its picture the picture it always was.
     [[nodiscard]] u32 material_texture_offset() const noexcept {

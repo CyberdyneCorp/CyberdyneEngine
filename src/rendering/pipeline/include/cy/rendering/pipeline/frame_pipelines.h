@@ -258,12 +258,13 @@ struct alignas(16) FrameViewData {
     f32 temporal_feedback[4] = {};
     /// current jitter in xy and previous jitter in zw, in pixel units.
     f32 temporal_jitter[4] = {};
-    /// Word offsets of the material block's TEXTURE SLOTS — x is the base colour texture's —
-    /// derived from the `MaterialProgram` exactly as `material_offsets` above is.
+    /// Word offsets of the material block's TEXTURE SLOTS: x base colour, y normal (OpenGL,
+    /// green up), z occlusion-roughness-metallic, w emission. Each multiplies its factor. Derived
+    /// from the `MaterialProgram` exactly as `material_offsets` above is.
     ///
     /// DEFAULTED TO "NONE", WHICH IS THE WHOLE OF THE BACKWARD COMPATIBILITY. `cy/frame.slang`
-    /// samples nothing when x is `kNoMaterialTexture`, so a caller written before this field
-    /// existed uploads the frame it always uploaded and photographs the picture it always
+    /// samples nothing for a word that is `kNoMaterialTexture`, so a caller written before this
+    /// field existed uploads the frame it always uploaded and photographs the picture it always
     /// photographed. A caller that wants a textured surface says so by writing this field, and
     /// then owns making the slots resident — see `FrameBindings::set_material_textures`.
     u32 material_textures[4] = {kNoMaterialTexture, kNoMaterialTexture, kNoMaterialTexture,

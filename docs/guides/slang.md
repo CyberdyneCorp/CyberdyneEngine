@@ -414,7 +414,7 @@ becomes `packed_uint3`, and the view block moves from Slang's compacted `buffer(
 `cyMaterialTextures[]` at (set 0, binding 1) is the global texture table
 (`rhi::Device::global_texture_table()`), and a material block stores **slot indices** into it. The
 frame reads them by word offset: `CyFrameData::materialTextures` carries the offsets of a block's
-texture slots, derived from the `MaterialProgram` exactly as `materialOffsets` carries the constant
+texture slots — base colour, normal, occlusion-roughness-metallic, emission — derived from the `MaterialProgram` exactly as `materialOffsets` carries the constant
 ones — never hardcoded. `pipeline::MaterialTextureTable` makes cooked pixels resident and
 `FrameBindings::set_material_textures` names a frame's textures. Screen-space results that the
 forward pass reads — ambient occlusion, contact shadows, the fog volume, the decal table — reach it
