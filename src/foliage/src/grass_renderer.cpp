@@ -77,6 +77,9 @@ struct GpuChunk {
 };
 static_assert(sizeof(GpuChunk) == 16);
 
+constexpr usize kPatchWords = sizeof(GpuPatch) / sizeof(u32);
+constexpr usize kChunkWords = sizeof(GpuChunk) / sizeof(u32);
+
 struct GpuPrimitive {
     f32 place[4];
     f32 extent[2];
@@ -563,19 +566,15 @@ Status GrassRenderer::write_sets(Slot& slot) noexcept {
 // --- A frame -------------------------------------------------------------------------------------
 
 Status GrassRenderer::prepare(u32 slot, const GrassFrameInput& input) noexcept {
+    const Status planned = plan(input);
+    return planned ? upload(slot, input) : planned;
+}
+
+Status GrassRenderer::plan(const GrassFrameInput& input) noexcept {
     if (device_ == nullptr || input.field == nullptr) {
         return fail(ErrorCode::InvalidArgument, "the grass has no device or no field");
     }
-    if (slot >= device_->frames_in_flight()) {
-        return fail(ErrorCode::InvalidArgument, "that frame slot does not exist");
-    }
-    slot_ = slot;
-    declared_ = false;
-    chunks_ = 0;
-    read_last(slots_[slot]);
-
-    GrassBudget budget = input.tier.budget;
-    budget.max_blades = math::min(budget.max_blades, description_.max_blades);
+    const GrassBudget budget = budget_of(input);
     plan_.clear();
     Expected<GrassReport, Error> planned = input.field->plan(budget, input.view, plan_);
     if (!planned) {
@@ -588,25 +587,51 @@ Status GrassRenderer::prepare(u32 slot, const GrassFrameInput& input) noexcept {
         --planned_.patches_expanded;
         ++planned_.patches_over_budget;
     }
-    chunks_ = upload_patches(slots_[slot], input);
+    return pack_patches(input);
+}
+
+Status GrassRenderer::upload(u32 slot, const GrassFrameInput& input) noexcept {
+    if (device_ == nullptr || slot >= device_->frames_in_flight()) {
+        return fail(ErrorCode::InvalidArgument, "that frame slot does not exist");
+    }
+    slot_ = slot;
+    declared_ = false;
+    read_last(slots_[slot]);
+    chunks_ = static_cast<u32>(chunk_words_.size() / kChunkWords);
+    write_to(*device_, slots_[slot].patches, Span<const u32>(patch_words_.span()));
+    write_to(*device_, slots_[slot].chunks, Span<const u32>(chunk_words_.span()));
     upload_interaction(slots_[slot], input);
-    upload_frame(slots_[slot], input, budget);
+    upload_frame(slots_[slot], input, budget_of(input));
     return ok();
 }
 
-u32 GrassRenderer::upload_patches(const Slot& slot, const GrassFrameInput& input) noexcept {
-    auto* patches = static_cast<GpuPatch*>(device_->buffer_mapped_pointer(slot.patches));
-    auto* chunks = static_cast<GpuChunk*>(device_->buffer_mapped_pointer(slot.chunks));
+GrassBudget GrassRenderer::budget_of(const GrassFrameInput& input) const noexcept {
+    GrassBudget budget = input.tier.budget;
+    budget.max_blades = math::min(budget.max_blades, description_.max_blades);
+    return budget;
+}
+
+Status GrassRenderer::pack_patches(const GrassFrameInput& input) noexcept {
     const world::WorldVec3d& eye = input.view.eye;
     const u32 count = math::min(static_cast<u32>(plan_.size()), description_.max_patches);
-    u32 chunk_count = 0;
+    usize chunk_count = 0;
+    for (u32 index = 0; index < count; ++index) {
+        chunk_count += (plan_[index].blades + kGroup - 1U) / kGroup;
+    }
+    if (Status sized = patch_words_.resize(count * kPatchWords); !sized) {
+        return sized;
+    }
+    if (Status sized = chunk_words_.resize(chunk_count * kChunkWords); !sized) {
+        return sized;
+    }
+    u32* chunk_out = chunk_words_.data();
     u32 place = 0;
     for (u32 index = 0; index < count; ++index) {
         const GrassPlanEntry& entry = plan_[index];
         const GrassPatch& patch = input.field->patch(entry.patch);
         const world::WorldVec3d origin = input.field->patch_origin(entry.patch);
         const u64 key = grass_draw_key(patch);
-        patches[index] = GpuPatch{
+        const GpuPatch packed{
             {relative(origin.x, eye.x), relative(static_cast<f64>(patch.base_height), eye.y),
              relative(origin.z, eye.z), patch.edge_metres()},
             {patch.height_dx, patch.height_dz, static_cast<f32>(patch.height_cm) * 0.01F,
@@ -616,13 +641,16 @@ u32 GrassRenderer::upload_patches(const Slot& slot, const GrassFrameInput& input
             static_cast<f32>(patch.spread_degrees) * math::kDegToRad,
             entry.ranked,
             {}};
+        std::memcpy(patch_words_.data() + (index * kPatchWords), &packed, sizeof(packed));
         for (u32 first = 0; first < entry.blades; first += kGroup) {
             const u32 blades = math::min(entry.blades - first, kGroup);
-            chunks[chunk_count++] = GpuChunk{index, first, blades, place};
+            const GpuChunk chunk{index, first, blades, place};
+            std::memcpy(chunk_out, &chunk, sizeof(chunk));
+            chunk_out += kChunkWords;
             place += blades;
         }
     }
-    return chunk_count;
+    return ok();
 }
 
 void GrassRenderer::upload_interaction(const Slot& slot, const GrassFrameInput& input) noexcept {

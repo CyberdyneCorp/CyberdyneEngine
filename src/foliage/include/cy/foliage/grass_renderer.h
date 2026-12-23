@@ -159,6 +159,10 @@ public:
     /// Plan the view and write its patches for the frame recorded in `slot` — `begin_frame`'s
     /// answer, whose last use of it the device has finished.
     [[nodiscard]] Status prepare(u32 slot, const GrassFrameInput& input) noexcept;
+    /// `prepare` in its two halves, for a host that works beside the device: `plan` touches nothing
+    /// the device reads, and `upload` — of the same input, once the slot is free — is copies.
+    [[nodiscard]] Status plan(const GrassFrameInput& input) noexcept;
+    [[nodiscard]] Status upload(u32 slot, const GrassFrameInput& input) noexcept;
     /// The passes that expand the blades. Nothing when the view holds no grass.
     [[nodiscard]] Status declare(rendering::RenderGraph& graph) noexcept;
     /// What the prepass and the opaque pass read of it, in the frame declared last.
@@ -212,9 +216,10 @@ private:
 
     void upload_frame(const Slot& slot, const GrassFrameInput& input,
                       const GrassBudget& budget) noexcept;
-    [[nodiscard]] u32 upload_patches(const Slot& slot, const GrassFrameInput& input) noexcept;
+    [[nodiscard]] Status pack_patches(const GrassFrameInput& input) noexcept;
     void upload_interaction(const Slot& slot, const GrassFrameInput& input) noexcept;
     void read_last(Slot& slot) noexcept;
+    [[nodiscard]] GrassBudget budget_of(const GrassFrameInput& input) const noexcept;
 
     static void record_clear(const rendering::PassContext& context, void* user) noexcept;
     static void record_expand(const rendering::PassContext& context, void* user) noexcept;
@@ -237,6 +242,9 @@ private:
     rendering::FrameTimestamps timestamps_;
 
     Array<GrassPlanEntry> plan_;
+    /// The planned patches as the shader reads them: `GpuPatch` and `GpuChunk` words.
+    Array<u32> patch_words_;
+    Array<u32> chunk_words_;
     GrassReport planned_;
     GrassDeviceReport drawn_;
     rendering::FrameResourceRead reads_[2];

@@ -220,6 +220,8 @@ public:
     }
 
     GrassFrameInput input;
+    /// `input` was planned before the frame, so the frame only uploads it.
+    bool planned_ahead = false;
     f32 slope = 0.0F;
     std::vector<u32> pixels;
     /// Motion a pixel, in pixels.
@@ -313,7 +315,10 @@ private:
             .write(ground, rhi::Access::TransferWrite)
             .write(shadow, rhi::Access::TransferWrite)
             .record(&record_textures, &run);
-        if (Status prepared = run.grass_.prepare(run.device_->frame_slot(), run.input); !prepared) {
+        const u32 slot = run.device_->frame_slot();
+        Status prepared = run.planned_ahead ? run.grass_.upload(slot, run.input)
+                                            : run.grass_.prepare(slot, run.input);
+        if (!prepared) {
             return prepared;
         }
         if (run.options_.grass) {
@@ -675,6 +680,25 @@ CY_TEST_CASE("(j) the blades are in one order in every run, so a picture repeats
         CY_CHECK_EQ(std::memcmp(next.data(), first.data(), first.size() * sizeof(GpuGrassBlade)),
                     0);
     }
+    CY_CHECK_EQ(fixture.validation_errors(), 0U);
+}
+
+CY_TEST_CASE("(k) a view planned ahead of the frame draws the blades one planned in it does") {
+    CY_GRASS_DEVICE(fixture)
+    GrassRun run(fixture.device(), GrassOptions{});
+    CY_REQUIRE(run.ready());
+    CY_REQUIRE(run.plant(-20.0, kFloorTop, -20.0, 40, 40));
+    CY_REQUIRE(run.render());
+    const std::vector<GpuGrassBlade> in_the_frame = run.blades();
+    CY_REQUIRE(in_the_frame.size() > 1'000U);
+
+    CY_REQUIRE(run.grass().plan(run.input).has_value());
+    run.planned_ahead = true;
+    CY_REQUIRE(run.render());
+    const std::vector<GpuGrassBlade> ahead = run.blades();
+    CY_REQUIRE_EQ(ahead.size(), in_the_frame.size());
+    CY_CHECK_EQ(
+        std::memcmp(ahead.data(), in_the_frame.data(), ahead.size() * sizeof(GpuGrassBlade)), 0);
     CY_CHECK_EQ(fixture.validation_errors(), 0U);
 }
 
