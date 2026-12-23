@@ -93,6 +93,18 @@ struct Measurement {
 }
 
 impl Measurement {
+    /// The age of the youngest frame: the transport's own cost, as near as the host let it show.
+    fn youngest(&self) -> u64 {
+        self.samples.iter().copied().min().unwrap_or(u64::MAX)
+    }
+
+    /// Add another round of the same case.
+    fn absorb(&mut self, round: Measurement) {
+        self.samples.extend(round.samples);
+        self.transferred_bytes += round.transferred_bytes;
+        self.superseded += round.superseded;
+    }
+
     fn percentile(&self, fraction: f64) -> u64 {
         if self.samples.is_empty() {
             return 0;
@@ -260,22 +272,25 @@ const ROUNDS: usize = 5;
 /// Frames per round: half a second at 60 Hz, long enough to include two of the consumer's stalls.
 const ROUND_FRAMES: u32 = 30;
 
-/// Measure two cases in alternating rounds and keep each one's fastest round, by median age.
-fn fastest_alternating_rounds(first: &Case, second: &Case) -> (Measurement, Measurement) {
-    let mut fastest = (measure(first), measure(second));
+/// Measure two cases in alternating rounds and pool each one's frames.
+fn alternating_rounds(first: &Case, second: &Case) -> (Measurement, Measurement) {
+    let mut pooled = (measure(first), measure(second));
     for _ in 1..ROUNDS {
-        fastest.0 = faster(fastest.0, measure(first));
-        fastest.1 = faster(fastest.1, measure(second));
+        pooled.0.absorb(measure(first));
+        pooled.1.absorb(measure(second));
     }
-    fastest
+    pooled
 }
 
-/// The measurement with the lower median. A round that consumed nothing never wins: its percentile
-/// is zero because it measured nothing, not because it was fast.
-fn faster(best: Measurement, next: Measurement) -> Measurement {
-    let next_wins = !next.samples.is_empty()
-        && (best.samples.is_empty() || next.percentile(0.5) < best.percentile(0.5));
-    if next_wins { next } else { best }
+/// The most an encoded frame may add to a shared one's age: one frame at 60 Hz.
+const SECOND_ORDER_MICROS: u64 = 16_667;
+
+/// Whether a transport's own cost, over another's, is less than one frame.
+///
+/// Judged on the youngest frame of each. A busy host only ever adds age, and to some frames more
+/// than others; a transport that costs more makes every frame older, the youngest included.
+fn is_second_order(shared: &Measurement, encoded: &Measurement) -> bool {
+    encoded.youngest() < shared.youngest().saturating_add(SECOND_ORDER_MICROS)
 }
 
 /// Read every framed frame the probe writes until the stream ends.
@@ -325,20 +340,25 @@ fn consume(case: &Case, sink: &Sink, finished: &AtomicBool) -> Vec<u64> {
 }
 
 #[test]
-fn the_fastest_round_wins_and_an_empty_one_never_does() {
-    let round = |samples: &[u64]| Measurement {
-        label: "round",
+fn a_busy_host_is_not_a_slow_transport_and_a_slow_transport_is() {
+    let pooled = |samples: &[u64]| Measurement {
+        label: "pooled",
         discipline: Discipline::Mailbox,
         samples: samples.to_vec(),
         transferred_bytes: 0,
         superseded: 0,
     };
-    let (quiet, busy, empty) = ([8_000, 9_000, 10_000], [60_000, 66_000, 70_000], []);
+    // A hosted macOS runner's shape: one case's median 10 ms and the other's 39 ms, from five and
+    // seven frames a round, with nothing wrong but the host.
+    let shared = pooled(&[1_100, 9_000, 10_443, 30_000, 85_098]);
+    let busy = pooled(&[2_900, 20_000, 39_242, 60_000, 90_000, 104_677]);
+    assert!(is_second_order(&shared, &busy));
 
-    assert_eq!(faster(round(&busy), round(&quiet)).samples, quiet);
-    assert_eq!(faster(round(&quiet), round(&busy)).samples, quiet);
-    assert_eq!(faster(round(&quiet), round(&empty)).samples, quiet);
-    assert_eq!(faster(round(&empty), round(&busy)).samples, busy);
+    // The same frames through a transport that takes 20 ms longer over every one of them.
+    let slow: Vec<u64> = busy.samples.iter().map(|age| age + 20_000).collect();
+    assert!(!is_second_order(&shared, &pooled(&slow)));
+    // And a case that delivered nothing has not shown that it is fast.
+    assert!(!is_second_order(&shared, &pooled(&[])));
 }
 
 #[test]
@@ -405,12 +425,11 @@ fn an_encoded_frame_costs_a_millisecond_and_an_uncompressed_one_costs_a_hundred(
     // the cursor and one that does not. The third case is here so that number exists rather than
     // being guessed at the next time somebody proposes shipping raw pixels.
     //
-    // The two compared cases run as short alternating rounds, and the fastest round of each is
-    // compared. One run of each, back to back, read a busy host as a slow transport: a hosted runner
-    // that was descheduled during the encoded run alone reported 66 ms against 16 ms. Contention only
-    // ever adds age, so the fastest round is the one nearest the transport's own cost, while a
-    // transport that really became slower is slower in every round.
-    let (shared, encoded) = fastest_alternating_rounds(
+    // The two compared cases run as short alternating rounds, and the youngest frame of each is
+    // compared. Medians are not the transport's: a hosted runner delivered five to seven frames a
+    // round, and whichever case's rounds were descheduled read as the slow transport, 39 ms against
+    // 10 ms, even with the best round of five kept.
+    let (shared, encoded) = alternating_rounds(
         &Case {
             label: "shared texture (no copy)",
             discipline: Discipline::Mailbox,
@@ -442,6 +461,11 @@ fn an_encoded_frame_costs_a_millisecond_and_an_uncompressed_one_costs_a_hundred(
     shared.report();
     encoded.report();
     uncompressed.report();
+    println!(
+        "youngest: shared {:.3} ms, encoded {:.3} ms",
+        millis(shared.youngest()),
+        millis(encoded.youngest())
+    );
 
     assert!(!shared.samples.is_empty());
     assert!(!encoded.samples.is_empty());
@@ -453,14 +477,15 @@ fn an_encoded_frame_costs_a_millisecond_and_an_uncompressed_one_costs_a_hundred(
         encoded.transferred_bytes
     );
 
-    // A compressed frame is close to a shared one. Three times is far looser than the millisecond
-    // the run actually measures, because this is a floor on the finding rather than a benchmark.
+    // A compressed frame is close to a shared one. A whole frame at 60 Hz is far looser than the
+    // millisecond the run actually measures, because this is a floor on the finding rather than a
+    // benchmark.
     assert!(
-        encoded.percentile(0.5) < shared.percentile(0.5).max(1_000) * 3,
-        "an encoded frame cost {} µs against a shared texture's {} µs; that is no longer a \
-         second-order effect and the recommendation would change",
-        encoded.percentile(0.5),
-        shared.percentile(0.5)
+        is_second_order(&shared, &encoded),
+        "the youngest encoded frame was {} µs old against a shared texture's {} µs; that is no \
+         longer a second-order effect and the recommendation would change",
+        encoded.youngest(),
+        shared.youngest()
     );
 
     // And the uncompressed case is measured, not endorsed. A second is the line past which the
