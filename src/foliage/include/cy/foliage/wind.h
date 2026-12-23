@@ -108,8 +108,8 @@ inline constexpr f32 kWindPeriodSeconds = 100.0F;
 ///
 /// `time_seconds` is the only thing that moves. Everything else is the cluster's prepared wind, the
 /// instance's own record and the vertex's parameters, which is exactly the argument list a vertex
-/// shader has. The wind may change from frame to frame: it sets how far a plant bends and which way,
-/// and never how fast it sways.
+/// shader has. The wind may change from frame to frame: it sets how far a plant bends and which
+/// way, and never how fast it sways.
 [[nodiscard]] WindDisplacement evaluate_response(const SpeciesDeclaration& species,
                                                  const ClusterWind& wind,
                                                  const FoliageInstance& instance,
