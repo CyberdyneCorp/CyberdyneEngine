@@ -21,7 +21,9 @@
 #include <cy/import/texture.h>
 #include <cy/test/test.h>
 
+#include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
 #include <string>
 #include <vector>
@@ -254,6 +256,44 @@ cy::Span<const u8> span_of(const u8* data, usize size) {
 // PNG
 // ================================================================================================
 
+/// An RGB PNG around filtered rows, in one stored DEFLATE block. The decoder reads no chunk CRC.
+[[nodiscard]] std::vector<u8> stored_png(u32 width, u32 height, const std::vector<u8>& raw) {
+    std::vector<u8> out = {0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n'};
+    const auto be32 = [](std::vector<u8>& to, u32 value) {
+        for (const u32 shift : {24U, 16U, 8U, 0U}) {
+            to.push_back(static_cast<u8>(value >> shift));
+        }
+    };
+    const auto chunk = [&](const char* name, const std::vector<u8>& body) {
+        be32(out, static_cast<u32>(body.size()));
+        out.insert(out.end(), name, name + 4);
+        out.insert(out.end(), body.begin(), body.end());
+        be32(out, 0);
+    };
+    std::vector<u8> header;
+    be32(header, width);
+    be32(header, height);
+    header.insert(header.end(), {8, 2, 0, 0, 0});
+    chunk("IHDR", header);
+    const auto size = static_cast<u32>(raw.size());
+    std::vector<u8> data = {0x78, 0x01, 0x01};
+    for (const u32 half : {size, ~size}) {
+        data.push_back(static_cast<u8>(half));
+        data.push_back(static_cast<u8>(half >> 8U));
+    }
+    data.insert(data.end(), raw.begin(), raw.end());
+    u32 low = 1;
+    u32 high = 0;
+    for (const u8 byte : raw) {
+        low = (low + byte) % 65521U;
+        high = (high + low) % 65521U;
+    }
+    be32(data, (high << 16U) | low);
+    chunk("IDAT", data);
+    chunk("IEND", {});
+    return out;
+}
+
 CY_TEST_CASE("codec: a PNG decodes through the importer, pixel for pixel") {
     auto image = decode_image(span_of(kFixturePng, sizeof(kFixturePng)), ".png");
     CY_REQUIRE(image.has_value());
@@ -276,6 +316,51 @@ CY_TEST_CASE("codec: a PNG decodes through the importer, pixel for pixel") {
         }
     }
     CY_CHECK(mismatches == 0);
+}
+
+CY_TEST_CASE("codec: each PNG row filter is undone, ties and the first row included") {
+    // Every filter over the row above, and as the first row, which has none above it. The values
+    // are few, so that the predictor of the fourth is often tied.
+    constexpr u32 kWidth = 61;
+    constexpr u32 kHeight = 40;
+    constexpr usize kStep = 3;
+    constexpr usize kRow = kWidth * kStep;
+    for (u32 first = 0; first < 5U; ++first) {
+        std::vector<u8> pixels(kRow * kHeight);
+        u32 state = 0x2545'F491U + first;
+        for (u8& value : pixels) {
+            state = (state * 1'664'525U) + 1'013'904'223U;
+            value = static_cast<u8>(254U + (state >> 29U));
+        }
+        std::vector<u8> raw;
+        for (u32 row = 0; row < kHeight; ++row) {
+            const u32 filter = (first + row) % 5U;
+            raw.push_back(static_cast<u8>(filter));
+            for (usize at = 0; at < kRow; ++at) {
+                const usize here = (row * kRow) + at;
+                const int left = at >= kStep ? pixels[here - kStep] : 0;
+                const int up = row > 0 ? pixels[here - kRow] : 0;
+                const int corner = at >= kStep && row > 0 ? pixels[here - kRow - kStep] : 0;
+                // The specification's own words: nearest to left + up - corner, left first.
+                const int guess = left + up - corner;
+                int nearest = corner;
+                if (std::abs(guess - up) <= std::abs(guess - corner)) {
+                    nearest = up;
+                }
+                if (std::abs(guess - left) <= std::abs(guess - up) &&
+                    std::abs(guess - left) <= std::abs(guess - corner)) {
+                    nearest = left;
+                }
+                const int predicted[5] = {0, left, up, (left + up) / 2, nearest};
+                raw.push_back(static_cast<u8>(pixels[here] - predicted[filter]));
+            }
+        }
+        const std::vector<u8> png = stored_png(kWidth, kHeight, raw);
+        const cy::Expected<ImageData, cy::Error> image = decode_png({png.data(), png.size()});
+        CY_REQUIRE(image.has_value());
+        CY_REQUIRE_EQ(image->pixels.size(), pixels.size());
+        CY_CHECK(std::equal(pixels.begin(), pixels.end(), image->pixels.begin()));
+    }
 }
 
 CY_TEST_CASE("codec: an upper-case extension decodes, because an exporter chooses the spelling") {

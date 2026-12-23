@@ -30,7 +30,7 @@ TIERS = "cy_test_integration_rendering_layered_ground"
 IMPORT = "cy_test_unit_import"
 THREADED = "cy_test_integration_import_pipeline"
 COOKED = "samples/13-rts-api/cy_test_integration_rts_map"
-TERRAIN = "cy_test_unit_terrain"
+TERRAIN = "cy_test_integration_terrain_authoring"
 VIEWPORT = "cy_test_smoke_editor_terrain_layers"
 
 MUTATIONS = [
@@ -68,7 +68,7 @@ MUTATIONS = [
      "layout.seed = source.seed;",
      "layout.seed = source.seed; source.seed += static_cast<u64>(started.time_since_epoch().count());",
      COOKED),
-    ("the first row's average filter ignores its left", CODECS,
+    ("the average filter ignores its left", CODECS,
      "const u32 sum = static_cast<u32>(row[index - step]) + above[index];",
      "const u32 sum = static_cast<u32>(above[index]);", IMPORT),
     ("the fourth filter prefers the pixel above", CODECS,
@@ -87,7 +87,9 @@ def judge(test, lock):
     if lock and test == VIEWPORT:
         command = ["flock", lock, *command]
     done = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, timeout=1800)
-    return done.returncode != 0, sorted(set(re.findall(r"TEST CASE:\s+(.*)", done.stdout + done.stderr)))
+    # doctest heads a case's messages as it does its errors, so only a part with an error counts.
+    parts = re.split(r"TEST CASE:\s+", done.stdout + done.stderr)[1:]
+    return done.returncode != 0, sorted({part.splitlines()[0] for part in parts if "ERROR:" in part})
 
 
 def main():

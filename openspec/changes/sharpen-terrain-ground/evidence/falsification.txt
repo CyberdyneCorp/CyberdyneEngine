@@ -1,0 +1,74 @@
+noticed   a turned cell keeps the texture's own slope
+            layered surface: the ground has no edge where two cells meet
+            layered surface: the ground the repeat is broken into keeps its own normals
+
+noticed   cells meet at an edge
+            layered surface: the ground has no edge where two cells meet
+            layered surface: the ground the repeat is broken into keeps its own normals
+
+noticed   the blocks are used where a normal's format is missing
+            layered ground: a layer's blocks need all three of its formats
+
+noticed   every tier samples along the slant
+            layered ground: only the dearest tier samples along the slant
+
+noticed   the frame's sampler takes one sample
+            terrain layers: a layer looks as the document says, or says why it does not
+
+noticed   a normal's y is read from its x
+            codec: a JPEG decodes through the importer, within its own quantisation error
+            codec: a chroma-subsampled JPEG decodes, and its chroma error is the larger one
+            decoder: a chain comes back level for level, from any level down
+            encoder: BC4 reproduces a single channel to within its three-bit index
+            encoder: BC7 keeps a three-population block within the cost mode 6 is known to have
+            encoder: BC7 puts two anti-correlated channels on one line, which a bounding box cannot
+            encoder: BC7 reproduces a block whose texels lie on one colour line exactly
+
+noticed   rows of blocks land on one another
+            codec: a JPEG decodes through the importer, within its own quantisation error
+            codec: a chroma-subsampled JPEG decodes, and its chroma error is the larger one
+            decoder: a chain comes back level for level, from any level down
+            encoder: BC4 reproduces a single channel to within its three-bit index
+            encoder: BC7 keeps a three-population block within the cost mode 6 is known to have
+            encoder: BC7 puts two anti-correlated channels on one line, which a bounding box cannot
+            encoder: BC7 reproduces a block whose texels lie on one colour line exactly
+
+noticed   a worker starts a row late
+            encoder: rows of blocks encoded by workers are the bytes one thread writes
+
+noticed   the cook's colour curve is off by one part in ten thousand
+            samples/13-rts-api map: a layer's textures are the same bytes on every machine
+
+noticed   the digest is of the decoded textures
+            samples/13-rts-api map: two cooks of a source are byte-identical and load back
+
+noticed   the editor sends a layer's colour as linear
+            terrain layers: a device without block compression draws the same ground
+            terrain layers: a layer looks as the document says, or says why it does not
+
+noticed   a device without the blocks is sent the largest level
+            terrain layers: a device without block compression draws the same ground
+
+SURVIVED  a smoothing pass reads another sample's weight
+
+noticed   a cook's plants depend on the run
+            samples/13-rts-api map: a second cook of the map is what the build's package holds
+            samples/13-rts-api map: two cooks of a source are byte-identical and load back
+
+SURVIVED  the first row's average filter ignores its left
+            codec: a JPEG decodes through the importer, within its own quantisation error
+            codec: a chroma-subsampled JPEG decodes, and its chroma error is the larger one
+            decoder: a chain comes back level for level, from any level down
+            encoder: BC4 reproduces a single channel to within its three-bit index
+            encoder: BC7 keeps a three-population block within the cost mode 6 is known to have
+            encoder: BC7 puts two anti-correlated channels on one line, which a bounding box cannot
+            encoder: BC7 reproduces a block whose texels lie on one colour line exactly
+
+SURVIVED  the fourth filter prefers the pixel above
+            codec: a JPEG decodes through the importer, within its own quantisation error
+            codec: a chroma-subsampled JPEG decodes, and its chroma error is the larger one
+            decoder: a chain comes back level for level, from any level down
+            encoder: BC4 reproduces a single channel to within its three-bit index
+            encoder: BC7 keeps a three-population block within the cost mode 6 is known to have
+            encoder: BC7 puts two anti-correlated channels on one line, which a bounding box cannot
+            encoder: BC7 reproduces a block whose texels lie on one colour line exactly
