@@ -309,9 +309,9 @@ Measured on the RTX 5060 at 1920x1080, Development, no validation layer (`smoke.
 whole skirmish): **the frame 10.7 ms on average** — recorded, submitted and waited for — against
 16.7 ms, the worst 24 ms; presenting it, waiting for the window's image included, 3.6 ms more. The
 skirmish ends in victory at tick 1538. Since the strategy stress (below), the renderer does not wait
-for the device as soon as it submits: the host's next step runs beside the device up to the GI's
-update, which waits for it there (`RtsHost::set_device_fence`), and the frame's cost holds the part
-of that wait the host's step did not cover.
+for the device as soon as it submits: the host builds the next frame beside it and waits only for
+the frame before last (`RtsHost::set_device_fence`), and the frame's cost holds the part of that
+wait the host did not cover.
 
 ## Strategy stress: 200 units
 
@@ -342,16 +342,20 @@ has every run):
 | | mean | p99 | worst |
 |---|---|---|---|
 | before | 20.6–25.3 ms | 32.6–37.2 ms | 49.9–51.4 ms |
-| after | 12.8–13.3 ms | 15.8–18.9 ms | 20.7–23.4 ms |
+| the causes below fixed | 12.8–13.4 ms | 15.8–18.9 ms | 20.7–23.4 ms |
+| with frames in flight | 8.5–9.0 ms | 12.6–15.0 ms | 17.3–22.8 ms |
 
-**The check is still red on this machine.** The causes below are fixed, and the mean frame is
-13 ms, but the 99th percentile and the worst frame are still over 16.7 ms. What remains is the
-renderer's own structure, not a slow frame: the device takes about 8.8 ms a frame (the GI 4 ms
-of it), and the renderer's preparing, assembling and recording — 4 to 4.6 ms on average, more
-when another process takes the CPU — cannot run beside it. Each frame writes the skinned poses, the interface's
-atlas and the GI's uploads into one copy that the frame before is still reading, so the renderer
-waits for that frame before it starts. Frames in flight need a copy of each per frame; that is the
-next step, and the check holds the budget until it is taken.
+**Two frames are in flight.** The renderer prepares, assembles and records a frame while the device
+draws the one before, and waits only for the frame before that (`MapRenderer::settle_oldest`). The
+poses have a copy per frame slot, the GI's uploads are staged (`GpuGiSceneDescription::frames_ahead`)
+and the device keeps its frames in order (`ExecuteOptions::wait_previous_submissions`). Drawing
+the 1 200-frame battle with no window takes 11.0 s instead of 19.9 s
+(`openspec/changes/overlap-renderer-frames/evidence/frame-times.txt`).
+
+**The check's worst frame still depends on the scheduler.** The 99th percentile holds the budget in
+every run. The worst frame holds it on the i9-12900K's performance cores (15.3 and 15.5 ms with
+`taskset -c 0-15`). Otherwise a few frames in a thousand run with every host stage two to three
+times slower and miss it. Placing the game's thread is the platform layer's next step.
 
 What the frame log found, each fixed at its root:
 
@@ -362,11 +366,10 @@ What the frame log found, each fixed at its root:
   peak was reallocated, the device idle, fourteen times in a run, 3 to 14 ms each; it now grows by
   a quarter when it must grow.
 * **The processor waited for the device.** About 9 ms of every frame went by with the CPU idle; the
-  host's next step now runs while the device draws (`MapRenderer::settle`), up to the GI's update:
-  that update retires what the frame before gathered on the device and writes the next gather into
-  the device caches, so the host waits for the frame there (`RtsHost::set_device_fence`). Without
-  the fence the GI raced the device: `smoke.rts_api_map`'s golden image differed by 173 to 1 272
-  texels, a different count each run.
+  host's next step now runs while the device draws. The GI's update retires what an earlier frame
+  gathered on the device, so the host waits for that frame there (`RtsHost::set_device_fence`).
+  Without the fence the GI raced the device: `smoke.rts_api_map`'s golden image differed by 173 to
+  1 272 texels, a different count each run.
 * **The lockstep follower doubled the tick.** The in-process follower ran each tick after the issuer;
   it now runs beside it on the job system the host already has
   (`LockstepAdapter::run_follower_on`), with the same digests.

@@ -189,15 +189,8 @@ Status GpuScreenResolve::create(Allocator& allocator, rhi::Device& device, GpuRa
     if (made) {
         made = create_resources();
     }
-    if (made && device.capabilities().has(rhi::Capability::TimestampQueries)) {
-        rhi::QueryPoolDescription timer;
-        timer.name = "gi resolve timestamps";
-        timer.kind = rhi::QueryKind::Timestamp;
-        timer.count = kStamps;
-        Expected<rhi::QueryPoolHandle, Error> pool = device.create_query_pool(timer);
-        if (pool) {
-            timer_ = *pool;
-        }
+    if (made) {
+        timer_.create(device, "gi resolve timestamps", kStamps, cache.frames_ahead());
     }
     if (!made) {
         destroy();
@@ -627,10 +620,7 @@ void GpuScreenResolve::destroy() noexcept {
         }
         *texture = {};
     }
-    if (timer_) {
-        device_->destroy_query_pool(timer_);
-    }
-    timer_ = {};
+    timer_.destroy();
     hardware_pipeline_ = false;
     history_valid_ = false;
     view_valid_ = false;
@@ -1311,8 +1301,12 @@ PassId GpuScreenResolve::declare(RenderGraph& graph,
         inputs.width != desc_.width || inputs.height != desc_.height) {
         return kInvalidPass;
     }
+    // What the host wrote into the caches this frame, before anything here reads them.
+    if (Status written = cache_->declare_writes(graph); !written) {
+        return kInvalidPass;
+    }
     step_count_ = 0;
-    timed_ = false;
+    timer_.advance();
     Step& unpack = steps_[step_count_++];
     unpack = Step{this, kUnpack, 1, true, desc_.width * desc_.height};
     unpack.depth = inputs.depth;
@@ -1341,8 +1335,11 @@ Status GpuScreenResolve::declare_from_surfaces(RenderGraph& graph) noexcept {
         return fail(ErrorCode::InvalidArgument,
                     "declare_from_surfaces needs this frame's surfaces from set_surfaces");
     }
+    if (Status written = cache_->declare_writes(graph); !written) {
+        return written;
+    }
     step_count_ = 0;
-    timed_ = false;
+    timer_.advance();
     const ResourceId diffuse = import_diffuse(graph);
     const ResourceId specular = import_specular(graph);
     const u64 bytes = static_cast<u64>(grid_width_) * grid_height_ * 2U * kVec4;
@@ -1463,17 +1460,17 @@ void GpuScreenResolve::record_step(const PassContext& context, void* user) noexc
     const auto* step = static_cast<const Step*>(user);
     GpuScreenResolve& self = *step->self;
     rhi::CommandBuffer& commands = *context.commands;
-    const bool timed = self.timing_ && self.timer_;
+    const bool timed = self.timing_ && self.timer_.created();
     if (timed && step->first) {
-        commands.reset_queries(self.timer_, 0, kStamps);
-        commands.write_timestamp(self.timer_, 0);
+        self.timer_.reset(commands);
+        self.timer_.stamp(commands, 0);
         if (step->pipeline != kUnpack) {
             // No unpack this frame: its interval is empty.
-            commands.write_timestamp(self.timer_, 1);
+            self.timer_.stamp(commands, 1);
         }
     }
     for (u32 empty = 0; timed && empty < step->empty_before; ++empty) {
-        commands.write_timestamp(self.timer_, step->stamp - step->empty_before + empty);
+        self.timer_.stamp(commands, step->stamp - step->empty_before + empty);
     }
     Expected<rhi::DescriptorSetHandle, Error> set = self.transient_set(context, *step);
     if (!set) {
@@ -1547,11 +1544,13 @@ void GpuScreenResolve::record_step(const PassContext& context, void* user) noexc
         }
     }
     if (timed && step->stamp < kStamps) {
-        commands.write_timestamp(self.timer_, step->stamp);
+        self.timer_.stamp(commands, step->stamp);
         for (u32 empty = 1; empty <= step->empty_after; ++empty) {
-            commands.write_timestamp(self.timer_, step->stamp + empty);
+            self.timer_.stamp(commands, step->stamp + empty);
         }
-        self.timed_ = step->stamp + step->empty_after + 1U == kStamps ? true : self.timed_;
+        if (step->stamp + step->empty_after + 1U == kStamps) {
+            self.timer_.complete();
+        }
     }
 }
 
@@ -1565,13 +1564,8 @@ void GpuScreenResolve::record_copy(const PassContext& context, void* user) noexc
 
 GpuResolveTimes GpuScreenResolve::last_times() const noexcept {
     GpuResolveTimes times;
-    if (device_ == nullptr || !timer_ || !timed_) {
-        return times;
-    }
     u64 stamps[kStamps] = {};
-    Expected<u32, Error> read =
-        device_->read_query_results(timer_, 0, kStamps, Span<u64>(stamps, kStamps));
-    if (!read || *read != kStamps) {
+    if (!timer_.read(Span<u64>(stamps, kStamps))) {
         return times;
     }
     times.unpack_ms = stamp_ms(stamps, 0, 1);

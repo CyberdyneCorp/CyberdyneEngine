@@ -1101,15 +1101,13 @@ Status FrameAssembly::assemble(const SpatialIndex& index, const AssemblyView& vi
     return declare_frame(view, features, sinks, graph, out);
 }
 
-Status FrameAssembly::execute(GraphExecutor& executor, RenderGraph& graph,
-                              AssemblyReport& out) noexcept {
+Status FrameAssembly::execute(GraphExecutor& executor, RenderGraph& graph, AssemblyReport& out,
+                              const ExecuteOptions& options) noexcept {
     if (Status declared = graph.status(); !declared) {
         return declared;
     }
     CompileOptions compile;
-    ExecuteOptions execute_options;
-    const Expected<ExecutionResult, Error> result =
-        executor.execute(graph, compile, execute_options);
+    const Expected<ExecutionResult, Error> result = executor.execute(graph, compile, options);
     if (!result) {
         return make_unexpected(result.error());
     }

@@ -833,6 +833,7 @@ Status RadianceCache::select(Span<const Probe> probes, const ProbeUpdateContext&
         ranked_entry.starved = starved(entry, age_of(entry), context.max_age_frames);
         ranked_entry.priority = priority_of(entry, frame);
         ranked_entry.handle = handle;
+        ranked_entry.in_flight = entry.awaits_backend();
         if (Status pushed = ranked.push_back(ranked_entry); !pushed) {
             return pushed;
         }
@@ -901,6 +902,8 @@ ProbeUpdateReport RadianceCache::submit_to_backend(Span<const u32> selected,
     for (usize index = 0; index < report.probes_updated; ++index) {
         error_total += probes_[selected[index]].error;
     }
+    detail::note_in_flight(probes_, selected.subspan(0, report.probes_updated),
+                           backend_->frames_ahead());
     report.rays = report.probes_updated * std::max(1U, context.rays_per_probe);
     report.mean_error =
         report.probes_updated == 0 ? 0.0F : error_total / static_cast<f32>(report.probes_updated);

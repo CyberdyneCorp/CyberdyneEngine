@@ -36,7 +36,7 @@ cy_add_module(
     LAYER rendering
     ALIAS cy::rendering-gi-gpu
     TYPE STATIC
-    SOURCES src/gpu_scene.cpp src/gpu_surface_cache.cpp src/gpu_radiance_cache.cpp
+    SOURCES src/host_writes.cpp src/gpu_scene.cpp src/gpu_surface_cache.cpp src/gpu_radiance_cache.cpp
             src/gpu_caches.cpp src/frame_lights.cpp src/gpu_resolve.cpp src/gpu_budget.cpp src/gpu_debug_view.cpp src/gpu_frame.cpp
     PUBLIC_INCLUDE_DIRS "${CMAKE_CURRENT_SOURCE_DIR}/include"
     # cy::rendering-raytracing-gpu for the hardware tier: the structures a ray query traverses are

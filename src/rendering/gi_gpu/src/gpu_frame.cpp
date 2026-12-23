@@ -103,6 +103,12 @@ Status GpuGiFrame::create_hardware() noexcept {
         system_->acceleration().diagnostics().instance_count == 0) {
         return ok();
     }
+    if (desc_.scene.frames_ahead > 0) {
+        // `DeviceStructures` writes its vertex pool and instance table in place, one copy each.
+        return fail(ErrorCode::Unsupported,
+                    "the hardware tier's structures are written in place, so a host running ahead "
+                    "of the device cannot use them; create the GI frame with `hardware` false");
+    }
     structures_ = std::make_unique<rt_gpu::DeviceStructures>();
     if (Status made = structures_->create(*allocator_, *device_, {}); !made) {
         structures_.reset();

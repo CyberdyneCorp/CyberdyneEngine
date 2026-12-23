@@ -245,3 +245,77 @@ CY_TEST_CASE("a probe's revision moves with every change the host makes, and onl
     CY_REQUIRE(cache.configure(same).has_value());
     CY_CHECK_GT(cache.generation(), before);
 }
+
+namespace {
+
+/// A backend whose host runs `ahead` frames ahead: it answers the submission of `ahead + 1`
+/// updates ago, as `GpuRadianceCache` does with `GpuGiSceneDescription::frames_ahead`.
+struct Overlapped final : ProbeGatherBackend {
+    explicit Overlapped(u32 frames) : ahead(frames), ring(frames + 1U) {}
+
+    u32 submit(const RadianceCache& cache, cy::Span<const u32> selected,
+               const ProbeUpdateContext& context) noexcept override {
+        return ring[current].submit(cache, selected, context);
+    }
+    u32 retire(RadianceCache& cache) noexcept override {
+        current = (current + 1U) % static_cast<u32>(ring.size());
+        return ring[current].retire(cache);
+    }
+    [[nodiscard]] u32 frames_ahead() const noexcept override { return ahead; }
+    [[nodiscard]] const std::vector<u32>& newest() const { return ring[current].submitted; }
+
+    u32 ahead;
+    u32 current = 0;
+    std::vector<Recording> ring;
+};
+
+}  // namespace
+
+CY_TEST_CASE("a probe a frame still on the device gathers is not gathered again before others") {
+    RadianceCache cache;
+    configure(cache);
+    Overlapped backend(1);
+    cache.set_gather_backend(&backend);
+    const u32 probes = cache.probe_count();
+
+    ProbeUpdateContext update;
+    update.budget = 8;
+    update.rays_per_probe = 4;
+    std::vector<u32> previous;
+    const u64 laps = probes / update.budget;
+    CY_REQUIRE(laps > 4U);
+    for (u64 frame = 1; frame <= laps; ++frame) {
+        update.frame = frame;
+        (void)cache.update(update);
+        const std::vector<u32>& submitted = backend.newest();
+        CY_REQUIRE_EQ(submitted.size(), static_cast<cy::usize>(update.budget));
+        for (const u32 probe : submitted) {
+            CY_CHECK(std::ranges::find(previous, probe) == previous.end());
+        }
+        previous = submitted;
+    }
+    // No budget was spent twice: a lap of the cache reaches every probe it has the budget for,
+    // less the two submissions still out.
+    CY_CHECK_EQ(cache.diagnostics().valid_probes, static_cast<u32>((laps - 2U) * update.budget));
+}
+
+CY_TEST_CASE("a probe invalidated while it is gathered is due again at once") {
+    RadianceCache cache;
+    configure(cache);
+    Overlapped backend(1);
+    cache.set_gather_backend(&backend);
+
+    ProbeUpdateContext update;
+    update.budget = 4;
+    update.frame = 1;
+    (void)cache.update(update);
+    const u32 probe = backend.newest()[0];
+    CY_CHECK(cache.probe(probe).awaits_backend());
+    // What the frame on the device gathers for it will be dropped, so it is not waited for.
+    const Vec3 at = cache.probe(probe).position;
+    CY_CHECK_EQ(cache.invalidate(cy::Aabb::from_center_extents(at, Vec3{0.1F, 0.1F, 0.1F})), 1U);
+    CY_CHECK_FALSE(cache.probe(probe).awaits_backend());
+    update.frame = 2;
+    (void)cache.update(update);
+    CY_CHECK(std::ranges::find(backend.newest(), probe) != backend.newest().end());
+}

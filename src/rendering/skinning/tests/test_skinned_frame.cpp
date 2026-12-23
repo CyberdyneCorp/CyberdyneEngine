@@ -838,7 +838,7 @@ CY_TEST_CASE("(b) a bent limb is skinned by the dispatch and drawn by the frame'
     Expected<render::geometry::GpuSkinConstants, Error> constants =
         run.skins().constants(run.instance(0));
     CY_REQUIRE(constants.has_value());
-    const Span<const GpuBoneMatrix> pose = run.skins().pose_buffer();
+    const Span<const GpuBoneMatrix> pose = run.skins().device_pose_buffer();
     std::vector<GpuBoneMatrix> bones(pose.begin(), pose.end());
     std::vector<Vec3> positions(static_cast<size_t>(kLimbVertices) * kMaxLimbs * 2U);
     std::vector<PackedNormalTangent> frames(positions.size());
@@ -1029,7 +1029,7 @@ CY_TEST_CASE("(g) a changed instance uploads its own matrices and nothing else")
     CY_CHECK_EQ(world.upload_size(), kBones);
     CY_REQUIRE(run.render());
     CY_CHECK_EQ(run.skins().stats().uploaded_matrices, kBones);
-    const Span<const GpuBoneMatrix> device = run.skins().pose_buffer();
+    const Span<const GpuBoneMatrix> device = run.skins().device_pose_buffer();
     for (u32 bone = 0; bone < kBones; ++bone) {
         const GpuBoneMatrix garbage =
             render::geometry::pack_bone_matrix(Mat4::from_translation(Vec3{99.0F, 99.0F, 99.0F}));

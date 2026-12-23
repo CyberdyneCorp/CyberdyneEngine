@@ -71,3 +71,4 @@ chosen. The stress digest (`e9a1ab840f9e8821`) and the committed battle digest a
   atlas staging and the GI's mirrors, with each frame's first submission waiting on the previous
   frame's timeline on the device. That is a renderer-wide change and is left for its own change;
   the check stays as it is and holds the budget until then.
+  **Done since** in `overlap-renderer-frames`, which holds the 99th percentile to the budget.

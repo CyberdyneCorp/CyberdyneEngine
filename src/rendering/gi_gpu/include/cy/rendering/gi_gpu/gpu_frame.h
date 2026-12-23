@@ -85,6 +85,9 @@ struct GpuGiFrameDescription {
     bool readback = false;
     /// The device copies' capacities. `cache.max_probes` is replaced by every probe slot the
     /// system's clipmap can hold when `max_probes` is zero, the default.
+    ///
+    /// `scene.frames_ahead` is the whole frame's: how many frames the host updates and records
+    /// ahead of the last one the device completed. Zero for a host that waits for each frame.
     GpuGiSceneDescription scene{};
     GpuRadianceCacheDescription cache{};
     u32 max_probes = 0;

@@ -961,9 +961,8 @@ cy::Status RtsHost::present_frame(bool advance) noexcept {
     if (advance) {
         update_audio();
     }
-    // THE GI LAST, after the device fence: its update retires what the last frame gathered on the
-    // device and writes the next gather into the device caches, so everything before it runs
-    // while the device draws that frame and nothing after it does.
+    // THE GI LAST, after the device fence: its update retires what an earlier frame gathered on the
+    // device, so that frame must have completed. Which one is the renderer's to say.
     if (cy::Status fenced = wait_for_device(); !fenced) {
         return fenced;
     }

@@ -18,15 +18,7 @@ Status GpuGiCaches::create(rhi::Device& device, GpuGiScene& scene, GpuRadianceCa
     shading_.bind(scene, system.field(), system.surfaces().lookup_radius());
     system.set_surface_shading(&shading_);
     system.set_probe_gather(&radiance);
-    if (device.capabilities().has(rhi::Capability::TimestampQueries)) {
-        rhi::QueryPoolDescription timer;
-        timer.name = "gi caches timestamps";
-        timer.kind = rhi::QueryKind::Timestamp;
-        timer.count = 3;
-        if (Expected<rhi::QueryPoolHandle, Error> pool = device.create_query_pool(timer); pool) {
-            timer_ = *pool;
-        }
-    }
+    timer_.create(device, "gi caches timestamps", 3, radiance.frames_ahead());
     return ok();
 }
 
@@ -35,13 +27,7 @@ void GpuGiCaches::destroy() noexcept {
         system_->set_surface_shading(nullptr);
         system_->set_probe_gather(nullptr);
     }
-    if (device_ != nullptr && timer_) {
-        device_->destroy_query_pool(timer_);
-    }
-    timer_ = {};
-    timer_written_ = false;
-    timed_shading_ = false;
-    timed_gather_ = false;
+    timer_.destroy();
     shading_declared_ = ~u64{0};
     gather_declared_ = ~u64{0};
     system_ = nullptr;
@@ -62,13 +48,13 @@ Status GpuGiCaches::declare(RenderGraph& graph) noexcept {
     const GpuProbeSubmission& gathered = radiance_->last_submission();
     const bool shade = shaded.pages != 0 && shaded.frame != shading_declared_;
     const bool gather = gathered.probes != 0 && gathered.frame != gather_declared_;
+    // Every frame, so a frame in which nothing runs on the caches reads as one.
+    timer_.advance();
+    timed_[timer_.slot()] = Timed{shade, gather};
     if (!shade && !gather) {
-        // Nothing ran on the caches this frame: the last stamps are an older frame's.
-        timed_shading_ = false;
-        timed_gather_ = false;
         return ok();
     }
-    if (timer_) {
+    if (timer_.created()) {
         declare_stamp(graph, 0);
     }
     if (shade) {
@@ -77,7 +63,7 @@ Status GpuGiCaches::declare(RenderGraph& graph) noexcept {
         }
         shading_declared_ = shaded.frame;
     }
-    if (timer_) {
+    if (timer_.created()) {
         declare_stamp(graph, 1);
     }
     if (gather) {
@@ -86,10 +72,8 @@ Status GpuGiCaches::declare(RenderGraph& graph) noexcept {
         }
         gather_declared_ = gathered.frame;
     }
-    if (timer_) {
+    if (timer_.created()) {
         declare_stamp(graph, 2);
-        timed_shading_ = shade;
-        timed_gather_ = gather;
     }
     return ok();
 }
@@ -106,26 +90,25 @@ void GpuGiCaches::record_stamp(const PassContext& context, void* user) noexcept 
     const auto* stamp = static_cast<const Stamp*>(user);
     GpuGiCaches& self = *stamp->self;
     if (stamp->index == 0) {
-        context.commands->reset_queries(self.timer_, 0, 3);
+        self.timer_.reset(*context.commands);
     }
-    context.commands->write_timestamp(self.timer_, stamp->index);
-    self.timer_written_ = self.timer_written_ || stamp->index == 2;
+    self.timer_.stamp(*context.commands, stamp->index);
+    if (stamp->index == 2) {
+        self.timer_.complete();
+    }
 }
 
 GpuGiCost GpuGiCaches::cost(GpuGiCost base) const noexcept {
     GpuGiCost cost = base;
-    if (device_ == nullptr || !timer_ || !timer_written_) {
-        return cost;
-    }
     u64 stamps[3] = {};
-    Expected<u32, Error> read = device_->read_query_results(timer_, 0, 3, Span<u64>(stamps, 3));
-    if (!read || *read != 3 || stamps[1] < stamps[0] || stamps[2] < stamps[1]) {
+    if (!timer_.read(Span<u64>(stamps, 3)) || stamps[1] < stamps[0] || stamps[2] < stamps[1]) {
         return cost;
     }
+    const Timed& timed = timed_[timer_.readable_slot()];
     cost.cards_ms = static_cast<f64>(stamps[1] - stamps[0]) / 1.0e6;
-    cost.cards_valid = timed_shading_;
+    cost.cards_valid = timed.shading;
     cost.gather_ms = static_cast<f64>(stamps[2] - stamps[1]) / 1.0e6;
-    cost.gather_valid = timed_gather_;
+    cost.gather_valid = timed.gather;
     return cost;
 }
 

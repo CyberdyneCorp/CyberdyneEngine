@@ -35,6 +35,7 @@
 #include <cy/rendering/gi_gpu/gpu_radiance_cache.h>
 #include <cy/rendering/gi_gpu/gpu_scene.h>
 #include <cy/rendering/gi_gpu/gpu_surface_cache.h>
+#include <cy/rendering/graph/frame_timestamps.h>
 #include <cy/rendering/graph/graph.h>
 
 namespace cy::rendering::gi_gpu {
@@ -83,10 +84,13 @@ private:
     u64 shading_declared_ = ~u64{0};
     u64 gather_declared_ = ~u64{0};
     /// Timestamps before the card shading, between it and the gather, and after the gather.
-    rhi::QueryPoolHandle timer_;
-    bool timed_shading_ = false;
-    bool timed_gather_ = false;
-    bool timer_written_ = false;
+    FrameTimestamps timer_;
+    /// What each of the timer's frames ran between its stamps.
+    struct Timed {
+        bool shading = false;
+        bool gather = false;
+    };
+    Timed timed_[rhi::kMaxFramesInFlight];
     struct Stamp {
         GpuGiCaches* self = nullptr;
         u32 index = 0;

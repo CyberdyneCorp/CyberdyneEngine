@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include <cy/rendering/skinning/skinned_scene.h>
 
+#include <algorithm>
 #include <cstring>
 
 #include "skin_pipeline.h"
@@ -64,7 +65,9 @@ template <typename T>
 }  // namespace
 
 SkinnedScene::SkinnedScene(Allocator& allocator) noexcept
-    : meshes_(allocator),
+    : bones_(allocator),
+      duals_(allocator),
+      meshes_(allocator),
       instances_(allocator),
       free_instances_(allocator),
       free_windows_(allocator),
@@ -93,6 +96,7 @@ Status SkinnedScene::create(rhi::Device& device, const SkinnedSceneDescription& 
     }
     device_ = &device;
     desc_ = desc;
+    slot_count_ = std::clamp(device.frames_in_flight(), 1U, rhi::kMaxFramesInFlight);
     if (Status created = pipeline_.create(device); !created) {
         destroy();
         return created;
@@ -101,35 +105,68 @@ Status SkinnedScene::create(rhi::Device& device, const SkinnedSceneDescription& 
         destroy();
         return created;
     }
-    Expected<rhi::DescriptorSetHandle, Error> set =
-        device.allocate_descriptor_set(pipeline_.set_layout, false);
-    if (!set.has_value()) {
+    if (Status created = create_descriptor_sets(); !created) {
         destroy();
-        return make_unexpected(set.error());
+        return created;
     }
-    descriptor_set_ = *set;
-    const rhi::BufferHandle handles[kBindingCount] = {
-        buffers_.bones,
-        buffers_.in_positions,
-        buffers_.in_frames,
-        buffers_.influences,
-        buffers_.positions,
-        buffers_.frames,
-        buffers_.bone_dual_quaternions,
-        buffers_.blend_shape_deltas,
-        buffers_.active_blend_shapes,
-    };
-    if (Status written = detail::write_skin_set(device, descriptor_set_, handles); !written) {
-        destroy();
-        return written;
+    return ok();
+}
+
+Status SkinnedScene::create_descriptor_sets() noexcept {
+    for (u32 slot = 0; slot < slot_count_; ++slot) {
+        Expected<rhi::DescriptorSetHandle, Error> set =
+            device_->allocate_descriptor_set(pipeline_.set_layout, false);
+        if (!set.has_value()) {
+            return make_unexpected(set.error());
+        }
+        descriptor_sets_[slot] = *set;
+        const rhi::BufferHandle handles[kBindingCount] = {
+            buffers_.bones[slot],
+            buffers_.in_positions,
+            buffers_.in_frames,
+            buffers_.influences,
+            buffers_.positions,
+            buffers_.frames,
+            buffers_.bone_dual_quaternions[slot],
+            buffers_.blend_shape_deltas,
+            buffers_.active_blend_shapes,
+        };
+        if (Status written = detail::write_skin_set(*device_, *set, handles); !written) {
+            return written;
+        }
     }
     return ok();
 }
 
 Status SkinnedScene::create_buffers() noexcept {
     // The pose and the inputs are host-visible and written in place: the pose because a frame
-    // writes the changed range of it, the inputs because they are written once per mesh. The output
-    // is device-local and a vertex buffer, because the frame binds it as one.
+    // writes the changed range of it — into its own slot's copy — the inputs because they are
+    // written once per mesh. The output is device-local and a vertex buffer, because the frame
+    // binds it as one.
+    if (Status sized = bones_.resize(desc_.max_pose_matrices); !sized) {
+        return sized;
+    }
+    if (Status sized = duals_.resize(desc_.max_pose_matrices); !sized) {
+        return sized;
+    }
+    for (u32 slot = 0; slot < slot_count_; ++slot) {
+        Expected<rhi::BufferHandle, Error> bones =
+            make_buffer(*device_, "skinned scene bones",
+                        at_least_one(desc_.max_pose_matrices, sizeof(GpuBoneMatrix)),
+                        rhi::BufferUsage::Storage, rhi::MemoryUse::Upload);
+        if (!bones.has_value()) {
+            return make_unexpected(bones.error());
+        }
+        buffers_.bones[slot] = *bones;
+        Expected<rhi::BufferHandle, Error> duals =
+            make_buffer(*device_, "skinned scene bone dual quaternions",
+                        at_least_one(desc_.max_pose_matrices, sizeof(GpuBoneDualQuaternion)),
+                        rhi::BufferUsage::Storage, rhi::MemoryUse::Upload);
+        if (!duals.has_value()) {
+            return make_unexpected(duals.error());
+        }
+        buffers_.bone_dual_quaternions[slot] = *duals;
+    }
     const auto storage = rhi::BufferUsage::Storage;
     const auto vertex_out =
         rhi::BufferUsage::Storage | rhi::BufferUsage::Vertex | rhi::BufferUsage::TransferSource;
@@ -142,11 +179,6 @@ Status SkinnedScene::create_buffers() noexcept {
         rhi::BufferHandle* out;
     };
     const Request requests[] = {
-        {"skinned scene bones", at_least_one(desc_.max_pose_matrices, sizeof(GpuBoneMatrix)),
-         storage, rhi::MemoryUse::Upload, &buffers_.bones},
-        {"skinned scene bone dual quaternions",
-         at_least_one(desc_.max_pose_matrices, sizeof(GpuBoneDualQuaternion)), storage,
-         rhi::MemoryUse::Upload, &buffers_.bone_dual_quaternions},
         {"skinned scene blend shape deltas",
          at_least_one(0, sizeof(render::geometry::BlendShapeDelta)), storage,
          rhi::MemoryUse::Upload, &buffers_.blend_shape_deltas},
@@ -201,8 +233,6 @@ void SkinnedScene::destroy() noexcept {
         return;
     }
     rhi::BufferHandle* buffers[] = {
-        &buffers_.bones,
-        &buffers_.bone_dual_quaternions,
         &buffers_.blend_shape_deltas,
         &buffers_.active_blend_shapes,
         &buffers_.in_positions,
@@ -219,8 +249,21 @@ void SkinnedScene::destroy() noexcept {
         }
         *handle = rhi::BufferHandle{};
     }
+    for (u32 slot = 0; slot < rhi::kMaxFramesInFlight; ++slot) {
+        for (rhi::BufferHandle* handle :
+             {&buffers_.bones[slot], &buffers_.bone_dual_quaternions[slot]}) {
+            if (*handle) {
+                device_->destroy_buffer(*handle);
+            }
+            *handle = rhi::BufferHandle{};
+        }
+        descriptor_sets_[slot] = {};
+        stale_[slot] = Stale{};
+    }
+    slot_ = 0;
+    bones_.clear();
+    duals_.clear();
     pipeline_.destroy(*device_);
-    descriptor_set_ = {};
     meshes_.clear();
     instances_.clear();
     free_instances_.clear();
@@ -399,20 +442,39 @@ Status SkinnedScene::upload_poses(Span<const Mat4> matrices, u32 first, u32 coun
         return fail(ErrorCode::OutOfRange,
                     "skinned scene: the pose world is larger than the pose buffer was sized for");
     }
-    auto* bones = static_cast<GpuBoneMatrix*>(device_->buffer_mapped_pointer(buffers_.bones));
-    auto* duals = static_cast<GpuBoneDualQuaternion*>(
-        device_->buffer_mapped_pointer(buffers_.bone_dual_quaternions));
-    if (bones == nullptr || duals == nullptr) {
-        return fail(ErrorCode::Internal, "skinned scene: the pose buffer is not mapped");
-    }
     // BOTH REPRESENTATIONS, per changed bone: the method is an instance's, and an instance reading
     // the other representation of a bone this range did not touch would read a stale pose.
     for (u32 index = first; index < end; ++index) {
-        bones[index] = render::geometry::pack_bone_matrix(matrices[index]);
-        duals[index] = render::geometry::pack_bone_dual_quaternion(matrices[index]);
+        bones_[index] = render::geometry::pack_bone_matrix(matrices[index]);
+        duals_[index] = render::geometry::pack_bone_dual_quaternion(matrices[index]);
+    }
+    for (u32 slot = 0; slot < slot_count_; ++slot) {
+        Stale& stale = stale_[slot];
+        const bool current = stale.first == stale.end;
+        stale.first = current ? first : std::min(stale.first, first);
+        stale.end = current ? static_cast<u32>(end) : std::max(stale.end, static_cast<u32>(end));
     }
     stats_.uploaded_matrices = count;
     stats_.uploaded_matrices_total += count;
+    return ok();
+}
+
+Status SkinnedScene::flush_poses(u32 slot) noexcept {
+    slot_ = slot;
+    Stale& stale = stale_[slot];
+    const usize count = stale.end - stale.first;
+    if (Status copied = copy_at(*device_, buffers_.bones[slot], stale.first,
+                                Span<const GpuBoneMatrix>(bones_.data() + stale.first, count));
+        !copied) {
+        return copied;
+    }
+    if (Status copied =
+            copy_at(*device_, buffers_.bone_dual_quaternions[slot], stale.first,
+                    Span<const GpuBoneDualQuaternion>(duals_.data() + stale.first, count));
+        !copied) {
+        return copied;
+    }
+    stale = Stale{};
     return ok();
 }
 
@@ -471,8 +533,9 @@ void SkinnedScene::record_skin(const PassContext& context, void* user) noexcept 
     auto* self = static_cast<SkinnedScene*>(user);
     rhi::CommandBuffer& commands = *context.commands;
     commands.bind_compute_pipeline(self->pipeline_.pipeline);
-    commands.bind_descriptor_sets(self->pipeline_.layout, 0,
-                                  Span<const rhi::DescriptorSetHandle>(&self->descriptor_set_, 1));
+    commands.bind_descriptor_sets(
+        self->pipeline_.layout, 0,
+        Span<const rhi::DescriptorSetHandle>(&self->descriptor_sets_[self->slot_], 1));
     // ONE DISPATCH PER INSTANCE, ONE PASS FOR ALL OF THEM. Each dispatch writes its own window of
     // the output, so no two dispatches of the pass touch the same vertex and none needs a barrier
     // against another.
@@ -509,6 +572,10 @@ Status SkinnedScene::declare(RenderGraph& graph, u64 frame_index) noexcept {
     if (dispatched_.empty()) {
         return ok();
     }
+    // THIS SLOT'S COPY: `begin_frame` waited for the frame that last read it.
+    if (Status posed = flush_poses(device_->frame_slot() % slot_count_); !posed) {
+        return posed;
+    }
     const auto import = [&graph, this](const char* name, rhi::BufferHandle handle,
                                        rhi::BufferUsage extra) noexcept {
         BufferRequest request;
@@ -519,9 +586,10 @@ Status SkinnedScene::declare(RenderGraph& graph, u64 frame_index) noexcept {
         return graph.import_buffer(request, handle);
     };
     const ResourceId bones =
-        import("skinned scene bones", buffers_.bones, rhi::BufferUsage::Storage);
-    const ResourceId duals = import("skinned scene bone dual quaternions",
-                                    buffers_.bone_dual_quaternions, rhi::BufferUsage::Storage);
+        import("skinned scene bones", buffers_.bones[slot_], rhi::BufferUsage::Storage);
+    const ResourceId duals =
+        import("skinned scene bone dual quaternions", buffers_.bone_dual_quaternions[slot_],
+               rhi::BufferUsage::Storage);
     const ResourceId in_positions =
         import("skinned scene input positions", buffers_.in_positions, rhi::BufferUsage::Storage);
     const ResourceId in_frames =
@@ -635,11 +703,15 @@ Expected<Span<const PackedNormalTangent>, Error> SkinnedScene::read_back_frames(
 }
 
 Span<const GpuBoneMatrix> SkinnedScene::pose_buffer() const noexcept {
+    return bones_.span();
+}
+
+Span<const GpuBoneMatrix> SkinnedScene::device_pose_buffer() const noexcept {
     if (device_ == nullptr) {
         return {};
     }
     const auto* bones =
-        static_cast<const GpuBoneMatrix*>(device_->buffer_mapped_pointer(buffers_.bones));
+        static_cast<const GpuBoneMatrix*>(device_->buffer_mapped_pointer(buffers_.bones[slot_]));
     return bones == nullptr ? Span<const GpuBoneMatrix>{}
                             : Span<const GpuBoneMatrix>(bones, desc_.max_pose_matrices);
 }

@@ -101,6 +101,14 @@ struct SurfacePage {
     /// against the revision it submitted, which is how a result for a page that was invalidated
     /// while it was in flight is dropped rather than undoing the invalidation.
     u32 revision = 0;
+    /// The updates until a backend answers the submission of `in_flight_revision`; zero when none
+    /// is in flight. A change to the page since makes that answer one that will be dropped, so the
+    /// page is not in flight any more. Only a backend with `frames_ahead` leaves it non-zero.
+    u32 in_flight = 0;
+    u32 in_flight_revision = 0;
+    [[nodiscard]] bool awaits_backend() const noexcept {
+        return in_flight != 0 && in_flight_revision == revision;
+    }
 };
 
 struct SurfaceUpdateReport {
@@ -147,8 +155,9 @@ struct SurfaceUpdateContext {
 /// Asynchronous by construction. `submit` hands over this update's selection; the work runs when
 /// the caller executes its frame, and `retire` folds the results back into the pages. The cache
 /// calls `retire` at the start of its next update, so the caller's contract is that the frame that
-/// ran the previous submission has completed by then (its fence was waited on). A result for a page
-/// whose `revision` moved while it was in flight is discarded.
+/// ran the previous submission has completed by then (its fence was waited on) — or, of a backend
+/// with `frames_ahead`, the frame that many before it. A result for a page whose `revision` moved
+/// while it was in flight is discarded.
 class SurfaceShadingBackend {
 public:
     SurfaceShadingBackend() = default;
@@ -166,8 +175,14 @@ public:
                                      const SurfaceUpdateContext& context) noexcept = 0;
 
     /// Write the results of the last submission into `pages`: `direct`, `accumulated`, `error`,
-    /// `valid` and `last_update_frame`. Returns how many pages it wrote.
+    /// `valid` and `last_update_frame`. Returns how many pages it wrote. Called once an update.
     virtual u32 retire(Span<SurfacePage> pages) noexcept = 0;
+
+    /// How many updates LATER THAN THE NEXT ONE a submission is retired: zero when the frame that
+    /// ran it has completed by the next update, one when the host updates again while the device
+    /// still runs it, as a host with frames in flight does. `retire` then answers the submission of
+    /// `frames_ahead + 1` updates ago, and the caller's contract is that THAT frame has completed.
+    [[nodiscard]] virtual u32 frames_ahead() const noexcept { return 0; }
 };
 
 /// Shaded radiance for world surfaces.

@@ -371,6 +371,13 @@ struct CompileOptions {
     /// transients from different queues on the same memory.
     bool alias_across_queues = true;
 
+    /// An earlier submission may still be reading or writing what this graph uses — an imported
+    /// image, a history, the transient heap — and every submit of it WAITS for that work
+    /// (`ExecuteOptions::wait_previous_submissions`, which sets this). Each resource's first
+    /// barrier then takes every stage as its source, which is what chains it to the wait: a layout
+    /// transition out of no stage at all is free to run before the wait is over.
+    bool follows_previous_submissions = false;
+
     MemoryQueryFn query_memory = nullptr;
     void* query_user = nullptr;
 };

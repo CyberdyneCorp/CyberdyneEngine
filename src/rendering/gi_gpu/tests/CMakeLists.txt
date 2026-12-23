@@ -45,6 +45,18 @@ function(cy_gi_gpu_declare_tests)
         SOURCES "${tests_dir}/test_gi_frame_lights.cpp"
         DEPENDENCIES cy::rendering-gi-gpu cy::rendering-gi cy::rendering-lighting)
 
+    # What the host writes while the device still reads: staged copies, the graph's wait for the
+    # frame before, and the timestamps a frame behind. Integration: every case builds a null device.
+    get_directory_property(CY_TEST_BUDGET_integration DIRECTORY "${CMAKE_SOURCE_DIR}/tests"
+                           DEFINITION CY_TEST_BUDGET_integration)
+    get_directory_property(CY_TEST_TIMEOUT_integration DIRECTORY "${CMAKE_SOURCE_DIR}/tests"
+                           DEFINITION CY_TEST_TIMEOUT_integration)
+    cy_add_test(
+        NAME gi_gpu_host_writes
+        KIND integration
+        SOURCES "${tests_dir}/test_gi_gpu_host_writes.cpp"
+        DEPENDENCIES cy::rendering-gi-gpu cy::rendering-graph cy::rhi cy::rhi-null)
+
     if(NOT CY_RENDERER_VULKAN)
         return()
     endif()

@@ -45,6 +45,7 @@
 #include <cy/core/memory/array.h>
 #include <cy/rendering/fog_of_war/visibility_field.h>
 #include <cy/rendering/forward/frame.h>
+#include <cy/rendering/graph/frame_timestamps.h>
 #include <cy/rendering/graph/graph.h>
 
 namespace cy::rendering::fog_of_war {
@@ -83,6 +84,9 @@ struct FogOfWarPassDescription {
     /// twins. (The colour the stage READ is the frame's — an imported history a transfer may not
     /// read — and a frame whose team sees everything writes it back unchanged, bit for bit.)
     bool readback = false;
+    /// Frames the host records ahead of the last one the device completed: `last_device_ms` is of
+    /// the newest completed frame. Zero for a host that waits for each.
+    u32 frames_ahead = 0;
 };
 
 /// One frame's fog.
@@ -175,8 +179,7 @@ private:
     rhi::BufferHandle words_[rhi::kMaxFramesInFlight];
     rhi::BufferHandle readback_;
     rhi::BufferHandle readback_target_;
-    rhi::QueryPoolHandle timer_;
-    bool timed_ = false;
+    FrameTimestamps timer_;
 
     // This frame's resources, from `declare`.
     ResourceId source_ = kInvalidResource;

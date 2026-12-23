@@ -242,15 +242,7 @@ Status FogOfWarPass::create_resources() noexcept {
         words_[slot] = *buffer;
     }
 
-    if (device_->capabilities().has(rhi::Capability::TimestampQueries)) {
-        rhi::QueryPoolDescription timer;
-        timer.name = "fog of war timestamps";
-        timer.kind = rhi::QueryKind::Timestamp;
-        timer.count = 2;
-        if (Expected<rhi::QueryPoolHandle, Error> pool = device_->create_query_pool(timer); pool) {
-            timer_ = *pool;
-        }
-    }
+    timer_.create(*device_, "fog of war timestamps", 2, desc_.frames_ahead);
     if (!desc_.readback) {
         return ok();
     }
@@ -299,11 +291,7 @@ void FogOfWarPass::destroy() noexcept {
         }
         *buffer = {};
     }
-    if (timer_) {
-        device_->destroy_query_pool(timer_);
-    }
-    timer_ = {};
-    timed_ = false;
+    timer_.destroy();
     if (!pipeline_.is_null()) {
         device_->destroy_compute_pipeline(pipeline_);
     }
@@ -360,6 +348,7 @@ PassId FogOfWarPass::declare_stage(RenderGraph& graph, const ScreenSpaceStageInp
 
 PassId FogOfWarPass::declare(RenderGraph& graph, const ScreenSpaceStageInputs& inputs) noexcept {
     report_ = FogOfWarReport{};
+    timer_.advance();
     // Each refusal is a frame that would otherwise shade by a camera it was not given, or read an
     // image nothing wrote.
     if (device_ == nullptr || !framed_ || inputs.source == kInvalidResource ||
@@ -431,9 +420,9 @@ void FogOfWarPass::record_upload(const PassContext& context) noexcept {
         return;
     }
     std::memcpy(mapped, texels_.data(), texels_.size());
-    if (timer_) {
-        context.commands->reset_queries(timer_, 0, 2);
-        context.commands->write_timestamp(timer_, 0);
+    if (timer_.created()) {
+        timer_.reset(*context.commands);
+        timer_.stamp(*context.commands, 0);
     }
     rhi::BufferTextureCopy region;
     region.texture_extent = rhi::Extent3D{desc_.grid_width, desc_.grid_height, 1};
@@ -483,20 +472,16 @@ void FogOfWarPass::record_dispatch(const PassContext& context) noexcept {
     commands.bind_descriptor_sets(pipeline_layout_, 0,
                                   Span<const rhi::DescriptorSetHandle>(&*set, 1));
     commands.dispatch(groups(desc_.width), groups(desc_.height), 1);
-    if (timer_) {
-        commands.write_timestamp(timer_, 1);
-        timed_ = true;
+    if (timer_.created()) {
+        timer_.stamp(commands, 1);
+        timer_.complete();
     }
     report_.dispatched = true;
 }
 
 f64 FogOfWarPass::last_device_ms() const noexcept {
-    if (device_ == nullptr || !timer_ || !timed_) {
-        return -1.0;
-    }
     u64 stamps[2] = {};
-    Expected<u32, Error> read = device_->read_query_results(timer_, 0, 2, Span<u64>(stamps, 2));
-    if (!read || *read != 2 || stamps[1] < stamps[0]) {
+    if (!timer_.read(Span<u64>(stamps, 2)) || stamps[1] < stamps[0]) {
         return -1.0;
     }
     return static_cast<f64>(stamps[1] - stamps[0]) / 1.0e6;

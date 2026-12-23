@@ -1,0 +1,20 @@
+Each test, red against the defect it guards
+===========================================
+One mutation at a time, built and run, then reverted.
+
+M1  The first barriers keep a source stage of None
+    unit.render_graph: CHECK_EQ( follows.src_stage, Stage::AllCommands )  0 != 8192
+M2  The submits do not wait for earlier ones
+    integration.gi_gpu_host_writes: CHECK_EQ( submit(true), 1U )  0 != 1
+M3  Work in flight is not ranked last
+    integration.render_gi_pipeline: a probe of the previous submission is chosen again
+M4  "In flight" ignores the revision
+    integration.render_gi_pipeline: an invalidated probe is not chosen by the next update
+M5  Every frame writes slot 0's poses
+    integration.skinned_scene: the first frame's copy changes under it
+M6  A slot forgets the uploads made while it was in flight
+    integration.skinned_scene: matrices of the earlier uploads are missing
+M7  Timestamps read the frame being written
+    integration.gi_gpu_host_writes: CHECK_FALSE( ahead.read(...) )
+M8  The GI writes its buffers in place
+    integration.gi_gpu_host_writes: the buffer changes before a frame copies it  7 != 255

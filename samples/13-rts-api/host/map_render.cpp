@@ -586,22 +586,26 @@ struct MapRenderer::State {
     f64 last_assemble_ms = 0.0;
     f64 last_wait_ms = 0.0;
 
-    /// THE FRAME STILL ON THE DEVICE. `render` submits a frame and returns without waiting for it,
-    /// so the host's next simulation step runs on the CPU while the GPU draws: waiting at once
-    /// serialised the two, and the 200-unit strategy stress spent ~9 ms of every frame idle in that
-    /// wait. `settle` waits for it before anything the frame wrote is touched again — at the top of
-    /// the next `frame`, and before a window acquires the image the present wrote.
+    /// THE FRAMES STILL ON THE DEVICE, newest first. `render` submits a frame and returns without
+    /// waiting, and the host simulates, prepares and records the next one while it draws: waiting
+    /// for it first left the device idle for the whole of that recording. What the host writes has
+    /// a copy a frame slot or is staged (`GpuGiSceneDescription::frames_ahead`), and what the
+    /// device writes is ordered on the device (`ExecuteOptions::wait_previous_submissions`), so
+    /// the host waits only for the frame BEFORE the newest — `settle_oldest`, before the GI's
+    /// update retires it and before a window reuses its acquire semaphore. `settle` waits for both:
+    /// a frame whose pixels are read, and the end.
     struct InFlight {
         u64 frame[rhi::kQueueKindCount] = {};
         u64 present = 0;
         bool pending = false;
     };
-    InFlight in_flight;
+    static constexpr u32 kFramesAhead = MapRenderer::kFramesInFlight - 1U;
+    InFlight in_flight[kFramesAhead + 1U];
     /// Waited in `settle` since `frame` last took them: for the frame's own work, and for the
     /// present pass behind it (the compositor's time, never the frame's).
     f64 settled_wait_ms = 0.0;
     f64 settled_present_ms = 0.0;
-    /// The settled frame's device costs, read once its timestamps are written.
+    /// The newest completed frame's device costs.
     f64 settled_gi_ms = 0.0;
     f64 settled_fog_ms = 0.0;
 
@@ -611,26 +615,37 @@ struct MapRenderer::State {
     }
 
     [[nodiscard]] Status settle() noexcept {
-        if (!in_flight.pending) {
+        Status settled = settle_oldest();
+        return settled ? settle(in_flight[0]) : settled;
+    }
+
+    [[nodiscard]] Status settle_oldest() noexcept { return settle(in_flight[kFramesAhead]); }
+
+    [[nodiscard]] Status settle(InFlight& oldest) noexcept {
+        if (!oldest.pending) {
             return cy::ok();
         }
-        in_flight.pending = false;
+        oldest.pending = false;
         const auto started = std::chrono::steady_clock::now();
         Status waited = cy::ok();
         for (u32 queue = 0; queue < rhi::kQueueKindCount && waited; ++queue) {
-            waited = wait_queue(static_cast<rhi::QueueKind>(queue), in_flight.frame[queue]);
+            waited = wait_queue(static_cast<rhi::QueueKind>(queue), oldest.frame[queue]);
         }
         settled_wait_ms += since_ms(started);
         const auto presented = std::chrono::steady_clock::now();
         if (waited) {
-            waited = wait_queue(rhi::QueueKind::Graphics, in_flight.present);
+            waited = wait_queue(rhi::QueueKind::Graphics, oldest.present);
         }
         settled_present_ms += since_ms(presented);
+        return waited;
+    }
+
+    /// The newest completed frame's device costs: the timers keep a pool a frame in flight.
+    void read_device_costs() noexcept {
         const gi_gpu::GpuGiCost cost = gi.last_cost();
         settled_gi_ms = options.gi && cost.any() ? cost.total_ms() : 0.0;
         const f64 fog_ms = options.fog ? fog.last_device_ms() : -1.0;
         settled_fog_ms = fog_ms > 0.0 ? fog_ms : 0.0;
-        return waited;
     }
     std::vector<u32> pixels;
     u64 frame = 0;
@@ -1857,9 +1872,6 @@ struct MapRenderer::State {
     }
 
     [[nodiscard]] Status render(bool read_back, rendering::assembly::AssemblyReport& out) noexcept {
-        if (Status settled = settle(); !settled) {
-            return settled;
-        }
         const auto assembling = std::chrono::steady_clock::now();
         cy::Expected<u32, cy::Error> began = device->begin_frame();
         if (!began) {
@@ -1951,13 +1963,17 @@ struct MapRenderer::State {
         rendering::GraphExecutor executor(*allocator, *device);
         const auto submitted = std::chrono::steady_clock::now();
         last_assemble_ms = std::chrono::duration<f64, std::milli>(submitted - assembling).count();
-        Status executed = assembly.execute(executor, graph, out);
+        rendering::ExecuteOptions ordered;
+        ordered.wait_previous_submissions = true;
+        Status executed = assembly.execute(executor, graph, out, ordered);
         const auto recorded = std::chrono::steady_clock::now();
         last_record_ms = std::chrono::duration<f64, std::milli>(recorded - submitted).count();
         if (executed) {
-            in_flight = InFlight{};
-            std::ranges::copy(out.execution.timeline_signalled, std::begin(in_flight.frame));
-            in_flight.pending = true;
+            std::ranges::move_backward(std::begin(in_flight), std::end(in_flight) - 1,
+                                       std::end(in_flight));
+            in_flight[0] = InFlight{};
+            std::ranges::copy(out.execution.timeline_signalled, std::begin(in_flight[0].frame));
+            in_flight[0].pending = true;
         }
         if (executed && read_back) {
             executed = read_pixels();
@@ -2018,14 +2034,15 @@ struct MapRenderer::State {
         rendering::ExecuteOptions execute_options;
         execute_options.wait_acquire = present->acquired;
         execute_options.signal_present = present->presented;
+        execute_options.wait_previous_submissions = true;
         rendering::GraphExecutor executor(*allocator, *device);
         const auto executed =
             executor.execute(present_graph, rendering::CompileOptions{}, execute_options);
         Status done = cy::ok();
         if (executed) {
-            in_flight.present =
+            in_flight[0].present =
                 executed->timeline_signalled[static_cast<u32>(rhi::QueueKind::Graphics)];
-            in_flight.pending = true;
+            in_flight[0].pending = true;
         } else {
             done = cy::make_unexpected(executed.error());
         }
@@ -2165,8 +2182,8 @@ namespace {
 
 MapRenderer::MapRenderer(cy::Allocator& allocator) noexcept : allocator_(&allocator) {}
 
-cy::Status MapRenderer::settle() noexcept {
-    return state_ == nullptr || state_->device == nullptr ? cy::ok() : state_->settle();
+cy::Status MapRenderer::settle_oldest() noexcept {
+    return state_ == nullptr || state_->device == nullptr ? cy::ok() : state_->settle_oldest();
 }
 
 MapRenderer::~MapRenderer() {
@@ -2220,10 +2237,10 @@ cy::Status MapRenderer::start(RtsHost& host, const MapContent& content,
     State& state = *state_;
     state.options = options;
     state.host = &host;
-    // The host's frame runs while the device draws the frame before (`settle`), up to the GI's
-    // update, which writes the device caches that frame reads: there the host waits for it.
+    // The host's frame runs while the device draws the frame before, the GI's update included: it
+    // retires what the frame before THAT gathered (`frames_ahead`), which is all it waits for.
     host.set_device_fence(
-        [](void* user) noexcept { return static_cast<MapRenderer*>(user)->settle(); }, this);
+        [](void* user) noexcept { return static_cast<MapRenderer*>(user)->settle_oldest(); }, this);
     state.terrain_copy = content.terrain;
     state.terrain = &state.terrain_copy;
     state.minimap_region = fow::MinimapRegion{content.layout.base_min_x, content.layout.base_max_x,
@@ -2319,10 +2336,10 @@ cy::Status MapRenderer::start(RtsHost& host, const MapContent& content,
             }
         }
         state.fog_states.assign(static_cast<usize>(grid.width) * grid.height, 0U);
-        if (Status made =
-                state.fog.create(*allocator_, *state.device,
-                                 fow::FogOfWarPassDescription{options.width, options.height,
-                                                              grid.width, grid.height, false});
+        if (Status made = state.fog.create(
+                *allocator_, *state.device,
+                fow::FogOfWarPassDescription{options.width, options.height, grid.width, grid.height,
+                                             false, State::kFramesAhead});
             !made) {
             return made;
         }
@@ -2345,6 +2362,8 @@ cy::Status MapRenderer::start(RtsHost& host, const MapContent& content,
     gi_gpu::GpuGiFrameDescription gi;
     gi.width = options.width;
     gi.height = options.height;
+    gi.hardware = false;
+    gi.scene.frames_ahead = State::kFramesAhead;
     return state.gi.create(*allocator_, *state.device, host.illumination().system(), gi);
 }
 
@@ -2354,15 +2373,14 @@ cy::rhi::Device* MapRenderer::device() const noexcept {
 
 cy::Status MapRenderer::frame(RtsHost& host, const PresentTarget* present) noexcept {
     State& state = *state_;
-    // The previous frame finishes on the device before anything it read is written again. The wait
-    // is this frame's cost: the time the simulation step did not cover.
-    if (Status settled = state.settle(); !settled) {
+    // The frame before the last finishes on the device before its slot is written again. The wait
+    // is this frame's cost: the time a whole frame of the host's did not cover.
+    if (Status settled = state.settle_oldest(); !settled) {
         return settled;
     }
     const f64 waited_ms = std::exchange(state.settled_wait_ms, 0.0);
     const f64 present_waited_ms = std::exchange(state.settled_present_ms, 0.0);
-    const f64 gi_device_ms = state.settled_gi_ms;
-    const f64 fog_device_ms = state.settled_fog_ms;
+    state.read_device_costs();
     state.frame = host.frames();
     // Whose fog the frame is drawn under: blue's offline, the player's side's online.
     state.viewer = host.viewer_team();
@@ -2427,16 +2445,15 @@ cy::Status MapRenderer::frame(RtsHost& host, const PresentTarget* present) noexc
         report.particles_peak = std::max(report.particles_peak, state.effect.report().particles);
     }
     report.skinned_draws = state.recorder.report().skinned_draws;
-    // The device costs are the settled frame's: this one's timestamps are not written yet, unless
-    // it was read back.
+    // The device costs are the newest completed frame's: this one's timestamps are not written yet.
     report.last = MapFrameSample{state.frame > kWarmFrames && !still && !video,
                                  elapsed,
                                  prepared_ms,
                                  state.last_assemble_ms,
                                  state.last_record_ms,
                                  state.last_wait_ms,
-                                 still || video ? state.settled_gi_ms : gi_device_ms,
-                                 still || video ? state.settled_fog_ms : fog_device_ms,
+                                 state.settled_gi_ms,
+                                 state.settled_fog_ms,
                                  report.draws,
                                  report.skinned_draws};
     if (report.last.timed) {

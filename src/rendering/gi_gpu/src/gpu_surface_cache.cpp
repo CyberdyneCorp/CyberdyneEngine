@@ -31,9 +31,11 @@ u32 GpuSurfaceShading::submit(Span<const gi::SurfacePage> pages, Span<const u32>
                               const gi::SurfaceUpdateContext& context) noexcept {
     submission_ = GpuSurfaceSubmission{};
     submission_.frame = context.frame;
-    handles_.clear();
-    revisions_.clear();
-    declared_ = false;
+    InFlight& entry = in_flight_[current_];
+    entry.handles.clear();
+    entry.revisions.clear();
+    entry.frame = context.frame;
+    entry.declared = false;
     error_ = Error{};
     if (scene_ == nullptr || field_ == nullptr || scene_->device_ == nullptr) {
         error_ = Error{ErrorCode::InvalidArgument, "the device surface shading is not bound"};
@@ -77,13 +79,15 @@ u32 GpuSurfaceShading::submit(Span<const gi::SurfacePage> pages, Span<const u32>
     for (u32 index = 0; index < accepted; ++index) {
         const u32 handle = selected[index];
         list[index] = handle;
-        if (!handles_.push_back(handle) || !revisions_.push_back(pages[handle].revision)) {
+        if (!entry.handles.push_back(handle) ||
+            !entry.revisions.push_back(pages[handle].revision)) {
             error_ = Error{ErrorCode::OutOfMemory, "the submission list could not grow"};
-            handles_.clear();
-            revisions_.clear();
+            entry.handles.clear();
+            entry.revisions.clear();
             return 0;
         }
     }
+    scene_->writes_.wrote(GpuGiScene::kSelection, 0, static_cast<u64>(accepted) * sizeof(u32));
     submission_.pages = accepted;
     return accepted;
 }
@@ -99,6 +103,9 @@ Status GpuSurfaceShading::declare(RenderGraph& graph) noexcept {
     }
     GpuGiScene& scene = *scene_;
     using B = GpuGiScene;
+    if (Status written = scene.declare_writes(graph); !written) {
+        return written;
+    }
     const ResourceId constants = scene.import(graph, B::kConstants);
     const ResourceId table = scene.import(graph, B::kPageTable);
     const ResourceId bricks = scene.import(graph, B::kBricks);
@@ -137,7 +144,8 @@ Status GpuSurfaceShading::declare(RenderGraph& graph) noexcept {
         .record(&GpuGiScene::record_dispatch, &commit_);
 
     results_copy_ = B::Copy{&scene, B::kResults, B::kResultsReadback,
-                            static_cast<u64>(submission_.pages) * kResultFloats * sizeof(f32)};
+                            static_cast<u64>(submission_.pages) * kResultFloats * sizeof(f32),
+                            results_offset()};
     graph.add_pass("gi results readback", QueueKind::Graphics)
         .read(results, Access::TransferRead)
         .write(host, Access::TransferWrite)
@@ -148,32 +156,47 @@ Status GpuSurfaceShading::declare(RenderGraph& graph) noexcept {
     if (Status status = graph.status(); !status) {
         return status;
     }
-    declared_ = true;
+    in_flight_[current_].declared = true;
     return ok();
 }
 
+u32 GpuSurfaceShading::frames_ahead() const noexcept {
+    return scene_ == nullptr ? 0U : scene_->desc_.frames_ahead;
+}
+
+u64 GpuSurfaceShading::results_offset() const noexcept {
+    return static_cast<u64>(current_) * scene_->desc_.max_selection * kResultFloats * sizeof(f32);
+}
+
 u32 GpuSurfaceShading::retire(Span<gi::SurfacePage> pages) noexcept {
-    if (scene_ == nullptr || handles_.empty()) {
+    if (scene_ == nullptr) {
         return 0;
     }
-    if (!declared_) {
+    current_ = (current_ + 1U) % (scene_->desc_.frames_ahead + 1U);
+    InFlight& entry = in_flight_[current_];
+    if (entry.handles.empty()) {
+        return 0;
+    }
+    if (!entry.declared) {
         // Submitted and never declared: nothing ran, so there is nothing to fold back.
-        handles_.clear();
-        revisions_.clear();
+        entry.handles.clear();
+        entry.revisions.clear();
         return 0;
     }
     const auto* results = static_cast<const f32*>(scene_->mapped(GpuGiScene::kResultsReadback));
     if (results == nullptr) {
         return 0;
     }
+    constexpr u64 kFloatBytes = sizeof(f32);
+    results += results_offset() / kFloatBytes;
     u32 written = 0;
-    for (usize index = 0; index < handles_.size(); ++index) {
-        const u32 handle = handles_[index];
+    for (usize index = 0; index < entry.handles.size(); ++index) {
+        const u32 handle = entry.handles[index];
         if (handle >= pages.size()) {
             continue;
         }
         gi::SurfacePage& page = pages[handle];
-        if (!page.live || page.revision != revisions_[index]) {
+        if (!page.live || page.revision != entry.revisions[index]) {
             continue;
         }
         const f32* record = results + (index * kResultFloats);
@@ -181,12 +204,12 @@ u32 GpuSurfaceShading::retire(Span<gi::SurfacePage> pages) noexcept {
         page.error = record[3];
         page.accumulated = Vec3{record[4], record[5], record[6]};
         page.valid = true;
-        page.last_update_frame = submission_.frame;
+        page.last_update_frame = entry.frame;
         written += 1;
     }
-    handles_.clear();
-    revisions_.clear();
-    declared_ = false;
+    entry.handles.clear();
+    entry.revisions.clear();
+    entry.declared = false;
     return written;
 }
 

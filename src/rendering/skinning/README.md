@@ -120,9 +120,12 @@ format, as they asked. `SkinPass` and `SkinnedScene` create the pipeline through
 mask** all draw a skinned instance from the skinning output; the prepass reads last frame's window
 as `kPreviousPositionStream`, which is per-object motion for a deforming mesh.
 
-**What it does not do:** blend shapes (a mesh with active shapes is a `SkinPass`), and frames in
-flight — the same contract `SkinPass` states: the pose buffer is host-visible and the output is
-double buffered by frame parity, so a host that overlaps frames keeps a scene per frame in flight.
+**Frames in flight:** `SkinnedScene` keeps a copy of the poses per frame slot, so the host poses the
+next frame while the device skins the last. The output is still double buffered by frame parity, so
+such a host submits its graphs with `ExecuteOptions::wait_previous_submissions`, and calls `declare`
+inside the device's frame.
+
+**What it does not do:** blend shapes (a mesh with active shapes is a `SkinPass`).
 `SkinnedScene` takes the pose as a span and a range, not a `PoseWorld`, because this module builds
 with `CY_ANIMATION=OFF`.
 

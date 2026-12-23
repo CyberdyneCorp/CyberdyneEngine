@@ -261,6 +261,9 @@ struct Compiler {
         }
         for (CellState& cell : cells) {
             cell = CellState{};
+            if (options.follows_previous_submissions) {
+                cell.read_stage = rhi::Stage::AllCommands;
+            }
         }
         if (Status sized = resource_use.resize(graph.resource_count()); !sized) {
             fail(ErrorCode::OutOfMemory, "the render graph could not size its lifetime table");
@@ -285,7 +288,7 @@ struct Compiler {
                 cell.owner = info.initial_owner;
                 // A read outside the graph — the presentation engine's, for a swapchain image —
                 // joins the first write's source stage exactly as a pass's read would.
-                cell.read_stage = info.initial_read_stage;
+                cell.read_stage = cell.read_stage | info.initial_read_stage;
             }
         }
         return true;
