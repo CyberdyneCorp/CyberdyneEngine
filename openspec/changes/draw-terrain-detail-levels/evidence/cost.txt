@@ -1,0 +1,52 @@
+Terrain detail levels: cost before and after.
+
+Machine: i9-12900K, RTX 5060, Vulkan, Linux, `dev` build, validation off for timing. Load average 1.9 to 6.0;
+other builds were running. Before is 88993e00. Runs alternated before, after, three times; each figure
+is the median of the three runs.
+
+EDITOR VIEWPORT, 1920 x 1080, temporal on, one sun with its shadow map, 180 frames flown across the
+whole width with the view swinging. `CY_TERRAIN_DETAIL_COST=1` on smoke.editor_terrain_detail.
+A quad is 2 m at 1 and 2 km and 4 m at 4 km (the editor allows 16 x 16 tiles).
+
+                       triangles drawn      opaque pass, median   frame, median
+land, size        before    after   (most)    before    after     before   after
+jagged   1 km     524288   171986   409600    0.530     0.522       3.95    4.02 ms
+jagged   2 km    2097152   408689   761856    0.874     0.811       4.41    4.27
+jagged   4 km    2097152   550547  1089536    0.909     0.853       4.70    4.35
+rolling  1 km     524288    96984   196608    0.455     0.421       4.11    3.66
+rolling  2 km    2097152   230832   409600    0.831     0.697       4.50    3.99
+rolling  4 km    2097152   350845   671744    0.848     0.770       4.50    4.19
+
+`after` is the mean over the flight, `most` its largest frame. Draws of terrain: 1 before; at most 64, 178,
+230, 50, 102, 159 after, the shadow map's included. The frame column is from recording to readback and
+varies by about 0.4 ms between runs of one binary, so differences under that are not results. Of the
+passes, only the opaque one is timed on its own.
+
+Triangles fall by 3 to 9 times. Time falls little: this GPU draws two million triangles in under a
+millisecond. The gain in time is not established for a slower one; none was measured.
+
+Geometry memory at 256 tiles, from the buffers' sizes: vertices 28.9 MiB before and 38.5 after (the
+coarser tiles add a third), indices 24.0 before and 2.25 after (sixteen shared lists, and room for eight
+tiles with holes). 52.9 MiB before, 40.7 after. All of it is resident.
+
+OPEN WORLD, samples/10-world, 1920 x 1080, 120 frames of its orbit. Tiles are 256 m, 4 m a quad.
+
+                 triangles, median frame        GPU, median        terrain tiles after
+size            before    after               before    after      in view / chosen / of
+1 km            251344   251344                1.78     1.80 ms      16 / 16 / 16
+2 km            603988   474972                2.19     2.22         49 / 53 / 64
+
+There is no gain in time here. At 1 km every tile needs full detail and is in view. Recording the
+frame took 5.4 ms before and 5.7 after at 2 km, within the spread between runs (5.3 to 6.4).
+
+Frames at the start of some runs take 7 ms of GPU time in place of 2.2, all passes alike. That is the GPU
+raising its clock from idle: with the clock logged, the unchanged binary shows it (8 frames, started
+from P5) and the changed one started warm does not.
+
+3 KM AND 4 KM ARE NOT MEASURED in the open world. `--regions 48` and `64` fail in both binaries:
+"this participant's task slab is full", from the plants' jobs.
+
+PICTURES, levels against full detail, same frame:
+  editor, jagged, 1 km, 640 x 360       mean 0.092 of 255   over 16 levels: 0.025% of pixels
+  editor, rolling, 4 km, 1600 x 900     mean 0.082          0.014%     573440 triangles against 1523712
+  open world, 2 km, 1920 x 1080, noon   mean 0.027          0.008%

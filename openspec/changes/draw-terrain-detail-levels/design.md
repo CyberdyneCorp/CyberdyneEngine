@@ -47,8 +47,9 @@ share an identity and differ in their draw surface, as a mesh's sections do. A c
 therefore not a change of the instance list, which would cut the temporal history. The geometry is
 static, so motion vectors are those of the transform.
 
-Horizon culling is not here. In the flights measured below the tiles hidden behind a ridge are the
-distant ones, which are already few.
+Horizon culling is not here. Going from two million triangles to a third of a million saves under
+0.15 ms of the opaque pass on the device measured (`evidence/cost.txt`), so what a ridge hides is not
+worth a test for each tile.
 
 ## Shadows from outside the picture
 
@@ -65,3 +66,16 @@ pass reads them. `cull_shadow_casters` existed and had tests; no frame called it
   occlusion.
 - **Moving the finer tile's odd vertices onto the coarser edge**, which `mesh_tile()` does. It
   rewrites vertices whenever a neighbour's level changes.
+
+## What streaming needs that does not exist
+
+The parts that would carry it do: `world::CellEventQueue` announces cells, `residency::ResidencyServer`
+holds the budget, `environment::FieldStreaming` shows how a subsystem joins them, and
+`assets::StreamingSystem` reads levels without blocking. Four things are missing:
+
+1. A cooked tile. `TerrainTile` has no form on disk, and nothing writes `Channel::Terrain`.
+2. A cooked world. Cells are built in memory (issue #94), so there are no files to stream from.
+3. A mesh that exists in part. `DetailMesh` measures errors against the full-detail samples and wants
+   them all; the errors would be cooked, and selection would stop at what is resident.
+4. Device geometry in pages. Both renderers hold the terrain in one buffer filled once. Tiles would need
+   slots, and uploads a limit for each frame.

@@ -13,7 +13,7 @@
 
 ## 3. Records
 
-- [ ] 3.1 Cost at 1, 2 and 4 km before and after (`evidence/cost.txt`).
-- [ ] 3.2 Mutation proofs (`evidence/falsification.txt`).
-- [ ] 3.3 READMEs and captures.
+- [x] 3.1 Cost at 1, 2 and 4 km before and after (`evidence/cost.txt`).
+- [x] 3.2 Mutation proofs (`evidence/falsification.txt`).
+- [x] 3.3 READMEs and captures.
 - [ ] 3.4 On archive, map the added requirements as `tools/roadmap/requirements-coverage.toml`'s comment says.

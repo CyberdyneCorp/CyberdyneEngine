@@ -536,6 +536,12 @@ engine's `cy::terrain` module and shows what the engine answers.
   editor writes them over the evaluation it holds (`crate::terrain_evaluation`). The panel's picture and
   the viewport's mesh are replaced by tile too. Noise and erosion reach every tile, so changing one is a
   whole evaluation.
+- **A large terrain is drawn at the level each tile needs.** The viewport draws the coarsest tiles within
+  a pixel of the full surface and only those in view: over a 4 km terrain, a sixth to a quarter of the
+  triangles. The brush, holes and collision keep full detail. [Left, the levels; right, everything at
+  full detail](../docs/design/images/editor-terrain-levels.png).
+- **A hill outside the picture casts its shadow into it.** [Without and with one behind the
+  camera](../docs/design/images/editor-terrain-shadow-outside.png).
 - **Spacing is a fraction of the radius,** so a stroke is as smooth on a large terrain as on a small one.
 - **The size is authored.** `terrain.resize` sets the extent in metres and the engine tiles along
   each edge (1 to 16, 64 quads each). A terrain that records no size is 128 m over 2 tiles. Strokes,
