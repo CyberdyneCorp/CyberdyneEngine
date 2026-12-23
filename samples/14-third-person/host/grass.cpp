@@ -204,8 +204,10 @@ cy::Status HillsideGrass::tread(const Vec3& feet) noexcept {
     return resolved ? cy::ok() : cy::make_unexpected(resolved.error());
 }
 
-cy::Status HillsideGrass::prepare(cy::rendering::RenderGraph& graph, u32 slot,
-                                  const GrassView& view) noexcept {
+cy::Status HillsideGrass::plan(const GrassView& view) noexcept {
+    if (!on()) {
+        return cy::ok();
+    }
     if (cy::Status trodden = tread(view.hero_feet); !trodden) {
         return trodden;
     }
@@ -232,10 +234,18 @@ cy::Status HillsideGrass::prepare(cy::rendering::RenderGraph& graph, u32 slot,
     input_.pixel_at_one_metre =
         2.0F * std::tan(view.fov_y_radians * 0.5F) / static_cast<f32>(view.render_height);
     const auto started = std::chrono::steady_clock::now();
-    if (cy::Status prepared = renderer_.prepare(slot, input_); !prepared) {
-        return prepared;
-    }
+    cy::Status planned = renderer_.plan(input_);
     plan_ms_ =
+        std::chrono::duration<f64, std::milli>(std::chrono::steady_clock::now() - started).count();
+    return planned;
+}
+
+cy::Status HillsideGrass::prepare(cy::rendering::RenderGraph& graph, u32 slot) noexcept {
+    const auto started = std::chrono::steady_clock::now();
+    if (cy::Status uploaded = renderer_.upload(slot, input_); !uploaded) {
+        return uploaded;
+    }
+    plan_ms_ +=
         std::chrono::duration<f64, std::milli>(std::chrono::steady_clock::now() - started).count();
     return renderer_.declare(graph);
 }

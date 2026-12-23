@@ -145,6 +145,8 @@ struct Presenter::State {
         rhi::DeviceDescription description;
         description.application_name = options.application;
         description.enable_validation = options.validation;
+        // Two graphs' submissions follow each other with no idle between them only when overlapped.
+        description.enable_synchronisation_validation = options.overlap;
         rhi::BackendSelection selection;
         Allocator& gpu = system_allocator(MemoryDomain::Gpu);
         Expected<rhi::Device*, Error> made =
@@ -552,13 +554,19 @@ Status Presenter::draw(u32 image, bool capture, PresentResult& result) noexcept 
         rendering::ExecuteOptions options;
         options.wait_acquire = state.acquired;
         options.signal_present = state.presented;
+        options.wait_previous_submissions = state.options.overlap;
+        // The crumbs are one set of slots a device, and the game's frame may still be writing them.
+        options.breadcrumbs = !state.options.overlap;
         const Expected<rendering::ExecutionResult, Error> ran =
             executor.execute(graph, rendering::CompileOptions{}, options);
         executed = ran ? ok() : make_unexpected(ran.error());
     }
     if (executed) {
         result.presented = device_->present(state.swapchain, image, state.presented).has_value();
-        executed = device_->wait_idle();
+        // A capture's pixels are this frame's.
+        if (!state.options.overlap || capture) {
+            executed = device_->wait_idle();
+        }
     }
     executor.release();
     return executed;

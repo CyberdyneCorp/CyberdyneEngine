@@ -15,6 +15,9 @@
 //   --frames <n>                                   stop early
 //   --frame-log <file>                             with --render: every frame's times and the
 //                                                  game's scopes, as CSV (samples/play/frame_log.h)
+//   --pass-log <file>                              every frame's device time a pass, as CSV
+//   --no-stills                                    write no picture: a still idles the device, and
+//                                                  the frames after it run at a low clock
 //   --trace <n>                                    every nth frame, where the capsule, the camera
 //                                                  and the feet are: a developer's view of the run
 //
@@ -151,6 +154,10 @@ struct Arguments {
         options.validation = false;
     } else if (std::strcmp(flag, "--no-plants") == 0) {
         options.plants.clear();
+    } else if (std::strcmp(flag, "--pass-log") == 0 && valued) {
+        options.pass_log = argv[++index];
+    } else if (std::strcmp(flag, "--no-stills") == 0) {
+        options.stills = false;
     } else if (std::strcmp(flag, "--stills") == 0 && valued) {
         options.stills_every = static_cast<cy::u32>(std::strtoul(argv[++index], nullptr, 10));
     } else {
@@ -304,6 +311,7 @@ struct PlayFlags {
 
 [[nodiscard]] bool parse_play(int argc, char** argv, PlayFlags& out) noexcept {
     out.play.options.title = "CyberEngine — third person (Esc: pause)";
+    out.play.options.overlap = true;
     Arguments render;
 #    if defined(CY_THIRD_PERSON_RENDER)
     render.options.validation = false;

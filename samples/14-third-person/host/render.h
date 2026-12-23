@@ -54,6 +54,11 @@ struct RenderOptions {
     cy::u32 video_every = 1;
     /// A still every `stills_every` frames besides the listed ones; zero for the listed ones only.
     cy::u32 stills_every = 0;
+    /// Off writes neither. A still idles the device, and the frames after one run on a clock that
+    /// dropped: a run that times the frame writes none.
+    bool stills = true;
+    /// Where every pass's device time goes, frame by frame, as `frame,pass,ms`. Empty times none.
+    std::string pass_log;
     /// The cooked trees and bushes (plants/plant_set.h). Empty draws the map kit's stylised ones.
     std::string plants;
     cy::u32 width = 1920;
@@ -133,7 +138,7 @@ private:
     struct State;
     cy::Allocator* allocator_;
     std::unique_ptr<State> state_;
-    cy::play::FrameScope scopes_[9];
+    cy::play::FrameScope scopes_[10];
 };
 
 }  // namespace sample::tps

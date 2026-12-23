@@ -166,6 +166,7 @@ Status PlayHost::open(const PlayOptions& options) noexcept {
     PresenterOptions presenting;
     presenting.vsync = options.vsync;
     presenting.validation = options.validation;
+    presenting.overlap = options.overlap;
     presenting.application = options.title;
     return platform.presenter->start(platform.display, platform.window, ui_.get(), presenting);
 }

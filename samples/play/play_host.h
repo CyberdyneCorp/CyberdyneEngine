@@ -121,6 +121,10 @@ struct PlayOptions {
     /// display and no GPU, as CI is. Implies no drawing.
     bool headless = false;
     bool validation = false;
+    /// The game's renderer submits its frame without waiting, and idles the device itself before
+    /// the next one writes anything it reads: the game's next step runs beside the device. Off,
+    /// the device is idle whenever the game runs.
+    bool overlap = false;
     /// One step a frame whatever the wall says: what a capture and a test want.
     bool fixed_clock = false;
     /// The window losing the focus pauses the game. A capture or a timed test on a shared desktop

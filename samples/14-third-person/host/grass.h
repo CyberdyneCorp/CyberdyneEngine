@@ -63,9 +63,10 @@ public:
     void destroy() noexcept { renderer_.destroy(); }
     [[nodiscard]] bool on() const noexcept { return renderer_.ready(); }
 
-    /// Tread the hero's path, plan the view and declare the expansion.
-    [[nodiscard]] cy::Status prepare(cy::rendering::RenderGraph& graph, cy::u32 slot,
-                                     const GrassView& view) noexcept;
+    /// Tread the hero's path and plan the view: nothing the device reads is written.
+    [[nodiscard]] cy::Status plan(const GrassView& view) noexcept;
+    /// Upload the last plan and declare the expansion.
+    [[nodiscard]] cy::Status prepare(cy::rendering::RenderGraph& graph, cy::u32 slot) noexcept;
     [[nodiscard]] cy::foliage::GrassRenderer& renderer() noexcept { return renderer_; }
 
     /// Add the last finished frame to the totals.

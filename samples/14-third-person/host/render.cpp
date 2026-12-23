@@ -16,6 +16,7 @@
 #include <cy/rendering/gi_gpu/gpu_frame.h>
 #include <cy/rendering/graph/executor.h>
 #include <cy/rendering/graph/frame_timestamps.h>
+#include <cy/rendering/graph/pass_clock.h>
 #include <cy/rendering/layered_ground/layered_ground.h>
 #include <cy/rendering/lighting/soft_shadows.h>
 #include <cy/rendering/material/standard.h>
@@ -35,6 +36,7 @@
 #include <cstdio>
 #include <cstring>
 #include <iterator>
+#include <utility>
 #include <vector>
 
 #include "breeze.h"
@@ -186,6 +188,12 @@ void count_validation(rhi::ValidationSeverity severity, const char* message, voi
     return cy::normalize(Vec3{r.x, r.y, r.z});
 }
 
+/// A box with room for what moves inside it: a plant's sway, the hero's reach.
+[[nodiscard]] Aabb padded(Aabb box) noexcept {
+    constexpr Vec3 kRoom{0.5F, 0.5F, 0.5F};
+    return Aabb{box.min - kRoom, box.max + kRoom};
+}
+
 [[nodiscard]] Aabb transform_box(const Mat4& m, Vec3 low, Vec3 high) noexcept {
     Aabb out = Aabb::empty();
     for (u32 corner = 0; corner < 8U; ++corner) {
@@ -223,7 +231,8 @@ struct DrawMesh {
     /// where each begins, with the end after the last. Empty for anything that is not a plant.
     std::vector<u32> level_parts;
     std::vector<cy::render::MeshLod> chain;
-    /// A plant's first draw identity, one for each of its parts. The draws of one part of one shape
+    /// A plant's first draw identity, one for each of its parts and then one for each as a caster.
+    /// The draws of one part of one shape
     /// are then neighbours in the sorted list, and the recorder draws them instanced.
     u32 first_identity = 0;
 
@@ -288,6 +297,8 @@ struct Renderer::State {
         u32 index_slot = 0;
         rendering::skinning::SkinnedInstance skinned;
         std::vector<rendering::DrawSurface> surfaces;
+        /// Where it is, with room for a plant's sway.
+        Aabb bounds;
         /// A plant's own place in the sway, and the level it was drawn at last.
         f32 wind_phase = 1.0F;
         u32 level = 0;
@@ -369,6 +380,9 @@ struct Renderer::State {
     Vec3 forward{0.0F, 0.0F, -1.0F};
     f32 fov = 1.08F;
     Mat4 shadow_to_clip = Mat4::identity();
+    /// What the picture sees and what the sun's map catches: which passes an instance is drawn in.
+    cy::Frustum seen;
+    cy::Frustum lit;
     std::vector<rendering::FrameResourceRead> opaque_reads;
     Vec3 sun_travel{-0.45F, -0.68F, -0.58F};
     f32 sun_lux = 26000.0F;
@@ -378,6 +392,9 @@ struct Renderer::State {
     std::vector<f64> frame_times;
     /// The device's clock where the frame begins and where it ends.
     rendering::FrameTimestamps device_clock;
+    /// Every pass's device time (`--pass-log`), and the rows it is written as.
+    rendering::PassClock pass_clock;
+    std::string pass_rows = "frame,pass,ms\n";
     f64 last_device_ms = 0.0;
     /// The recording thread's own time in the last frame (thread_time.h).
     ThreadTime last_thread;
@@ -391,6 +408,26 @@ struct Renderer::State {
     f64 last_release_ms = 0.0;
     std::vector<u32> pixels;
     u64 frame = 0;
+
+    /// A FRAME IS SUBMITTED AND LEFT: the next one's game step and its grass plan run beside it.
+    /// `settle` waits for it before anything the device reads is written — the GI's update first —
+    /// so no two frames are ever on the device together.
+    f64 settled_wait_ms = 0.0;
+
+    [[nodiscard]] Status settle() noexcept {
+        const auto started = std::chrono::steady_clock::now();
+        Status idle = device->wait_idle();
+        settled_wait_ms += since_ms(started);
+        return idle;
+    }
+    /// What the last frame cost the device, once settled.
+    void read_device_clocks() noexcept {
+        u64 stamps[2] = {};
+        if (device_clock.read(stamps)) {
+            last_device_ms = static_cast<f64>(stamps[1] - stamps[0]) * 1e-6;
+        }
+        log_passes();
+    }
 
     // --- Building
     // ----------------------------------------------------------------------------------
@@ -950,12 +987,18 @@ struct Renderer::State {
         return found;
     }
 
-    void add_surfaces(Instance& instance, u32 first, u32 end, u32 fade) {
+    /// The draws of a mesh's parts `first` to `end`. A plant's casters have identities of their
+    /// own, past its parts', so that neither they nor the draws on screen break the other's runs.
+    void add_surfaces(Instance& instance, u32 first, u32 end, u32 fade, u32 set_flags = 0) {
         const DrawMesh& mesh = meshes[instance.mesh];
         for (u32 part = first; part < end; ++part) {
             rendering::DrawSurface surface;
             surface.material = material_slots[mesh.parts[part].material];
             surface.mesh = mesh.plant() ? mesh.first_identity + part : instance.mesh;
+            if (mesh.plant() && set_flags != 0U) {
+                surface.mesh += static_cast<u32>(mesh.parts.size());
+            }
+            surface.set_flags = set_flags;
             surface.surface = part;
             surface.parameter_offset = fade;
             surface.blend = mesh.parts[part].translucent ? cy::render::BlendMode::Translucent
@@ -975,6 +1018,7 @@ struct Renderer::State {
         rendering::SpatialEntry entry;
         entry.bounds = transform_box(world, meshes[mesh].low, meshes[mesh].high);
         entry.stable_id = 5000U + instances.size();
+        instance.bounds = padded(entry.bounds);
         entry.gpu_slot = static_cast<u32>(instances.size());
         entry.radius = cy::length(entry.bounds.max - entry.bounds.min) * 0.5F;
         cy::Expected<u32, cy::Error> slot = index.insert(entry);
@@ -1127,7 +1171,7 @@ struct Renderer::State {
         }
         mesh.level_parts.push_back(static_cast<u32>(mesh.parts.size()));
         mesh.first_identity = next_plant_identity;
-        next_plant_identity += static_cast<u32>(mesh.parts.size());
+        next_plant_identity += 2U * static_cast<u32>(mesh.parts.size());
         return mesh;
     }
 
@@ -1543,6 +1587,33 @@ struct Renderer::State {
     // --- The frame's lookups
     // -------------------------------------------------------------------------
 
+    /// A plant on screen at the level it covers the screen for, and in the sun's map at one
+    /// coarser: a texel of the map is wider than what the two levels differ by.
+    void plant_surfaces(Instance& instance, const DrawMesh& mesh, f32 coverage, bool on_screen,
+                        bool casts) {
+        rendering::LodSettings settings;
+        settings.cross_fade_band = kLevelFadeBand;
+        const foliage::LevelChoice choice = foliage::choose_levels(
+            cy::Span<const cy::render::MeshLod>(mesh.chain.data(), mesh.chain.size()), coverage,
+            settings, instance.level);
+        instance.surfaces.clear();
+        for (u32 draw = 0; on_screen && draw < choice.count; ++draw) {
+            const foliage::LevelDraw& level = choice.draws[draw];
+            add_surfaces(instance, mesh.level_parts[level.level],
+                         mesh.level_parts[level.level + 1U], level.fade);
+        }
+        for (rendering::DrawSurface& surface : instance.surfaces) {
+            surface.clear_flags = cy::render::kInstanceCastsShadow;
+        }
+        // One level coarser casts the same shadow, and fades with the level on screen.
+        const u32 last = static_cast<u32>(mesh.chain.size()) - 1U;
+        for (u32 draw = 0; casts && draw < choice.count; ++draw) {
+            const u32 level = std::min(choice.draws[draw].level + 1U, last);
+            add_surfaces(instance, mesh.level_parts[level], mesh.level_parts[level + 1U],
+                         choice.draws[draw].fade, cy::render::kInstanceShadowOnly);
+        }
+    }
+
     static cy::Span<const rendering::DrawSurface> surfaces(
         const rendering::VisibleInstance& visible, void* user) noexcept {
         auto* self = static_cast<State*>(user);
@@ -1551,18 +1622,18 @@ struct Renderer::State {
         }
         Instance& instance = self->instances[visible.gpu_slot];
         const DrawMesh& mesh = self->meshes[instance.mesh];
+        const bool seen = self->seen.intersects(instance.bounds);
+        const bool casts = self->options.shadows && self->lit.intersects(instance.bounds);
         if (mesh.plant()) {
-            rendering::LodSettings settings;
-            settings.cross_fade_band = kLevelFadeBand;
-            const foliage::LevelChoice choice = foliage::choose_levels(
-                cy::Span<const cy::render::MeshLod>(mesh.chain.data(), mesh.chain.size()),
-                visible.coverage, settings, instance.level);
-            instance.surfaces.clear();
-            for (u32 draw = 0; draw < choice.count; ++draw) {
-                const foliage::LevelDraw& level = choice.draws[draw];
-                self->add_surfaces(instance, mesh.level_parts[level.level],
-                                   mesh.level_parts[level.level + 1U], level.fade);
+            self->plant_surfaces(instance, mesh, visible.coverage, seen, casts);
+        } else {
+            for (rendering::DrawSurface& surface : instance.surfaces) {
+                surface.set_flags = seen ? 0U : u32{cy::render::kInstanceShadowOnly};
+                surface.clear_flags = casts ? 0U : u32{cy::render::kInstanceCastsShadow};
             }
+        }
+        if (!seen && !casts) {
+            return {};
         }
         return {instance.surfaces.data(), instance.surfaces.size()};
     }
@@ -1656,6 +1727,9 @@ struct Renderer::State {
             cy::orthographic_reversed_z(-kShadowRadius, kShadowRadius, -kShadowRadius,
                                         kShadowRadius, 0.5F, kShadowRadius * 5.0F);
         shadow_to_clip = light_projection * light_view;
+        seen = cy::Frustum::from_view_projection(projection * view);
+        lit =
+            cy::Frustum::from_view_projection(shadow_to_clip * Mat4::from_translation(eye * -1.0F));
     }
 
     void place_rows() noexcept {
@@ -1677,6 +1751,28 @@ struct Renderer::State {
         }
     }
 
+    [[nodiscard]] GrassView grass_view() const noexcept {
+        GrassView grown;
+        grown.eye = eye;
+        grown.relative_to_clip = projection * relative_view;
+        grown.fov_y_radians = fov;
+        grown.render_height = render.height;
+        grown.frame = frame;
+        grown.hero_feet = hero_feet;
+        return grown;
+    }
+
+    /// The host's fence: what of this frame needs no device, then the wait for the last one.
+    [[nodiscard]] Status finish_last_frame() noexcept {
+        set_camera(*host);
+        frame = host->frames() + 1U;
+        hero_feet = host->drawn_hero().translation;
+        if (Status planned = grass.plan(grass_view()); !planned) {
+            return planned;
+        }
+        return settle();
+    }
+
     /// The sky round the eye: it has no parallax, whatever the camera does.
     [[nodiscard]] Status place_sky() noexcept {
         if (clouds) {
@@ -1686,7 +1782,9 @@ struct Renderer::State {
         dome.world = Mat4::from_translation(eye) *
                      Mat4::from_scale(Vec3{kSkyRadius, kSkyRadius, kSkyRadius});
         const DrawMesh& mesh = meshes[dome.mesh];
-        return index.update(dome.index_slot, transform_box(dome.world, mesh.low, mesh.high));
+        const Aabb box = transform_box(dome.world, mesh.low, mesh.high);
+        dome.bounds = box;
+        return index.update(dome.index_slot, box);
     }
 
     /// The hero where its node is, posed as the animation system published it.
@@ -1695,9 +1793,9 @@ struct Renderer::State {
         figure.world = from.drawn_hero().to_matrix();
         hero_feet = from.drawn_hero().translation;
         const DrawMesh& mesh = meshes[figure.mesh];
-        if (Status moved =
-                index.update(figure.index_slot, transform_box(figure.world, mesh.low, mesh.high));
-            !moved) {
+        const Aabb box = transform_box(figure.world, mesh.low, mesh.high);
+        figure.bounds = padded(box);
+        if (Status moved = index.update(figure.index_slot, box); !moved) {
             return moved;
         }
         const cy::Span<const Mat4> published = from.hero_pose();
@@ -1718,14 +1816,7 @@ struct Renderer::State {
         if (!grass.on()) {
             return cy::ok();
         }
-        GrassView grown;
-        grown.eye = eye;
-        grown.relative_to_clip = projection * relative_view;
-        grown.fov_y_radians = fov;
-        grown.render_height = render.height;
-        grown.frame = frame;
-        grown.hero_feet = hero_feet;
-        if (Status prepared = grass.prepare(graph, device->frame_slot(), grown); !prepared) {
+        if (Status prepared = grass.prepare(graph, device->frame_slot()); !prepared) {
             return prepared;
         }
         const cy::Span<const rendering::FrameResourceRead> reads = grass.renderer().reads();
@@ -1928,6 +2019,31 @@ struct Renderer::State {
         self->device_clock.complete();
     }
 
+    void log_passes() noexcept {
+        rendering::PassCost times[rendering::PassClock::kMostPasses];
+        const u32 count = pass_clock.read(times);
+        char row[160];
+        for (u32 pass = 0; pass < count; ++pass) {
+            (void)std::snprintf(row, sizeof(row), "%llu,%s,%.4f\n",
+                                static_cast<unsigned long long>(frame - 1U), times[pass].name,
+                                times[pass].milliseconds);
+            pass_rows += row;
+        }
+    }
+
+    void write_pass_log() const noexcept {
+        if (options.pass_log.empty()) {
+            return;
+        }
+        std::FILE* file = std::fopen(options.pass_log.c_str(), "w");
+        if (file == nullptr) {
+            std::fprintf(stderr, "could not write %s\n", options.pass_log.c_str());
+            return;
+        }
+        (void)std::fwrite(pass_rows.data(), 1, pass_rows.size(), file);
+        (void)std::fclose(file);
+    }
+
     [[nodiscard]] Status render_frame(bool read_back,
                                       rendering::assembly::AssemblyReport& out) noexcept {
         const auto began_at = std::chrono::steady_clock::now();
@@ -2032,16 +2148,12 @@ struct Renderer::State {
         rendering::GraphExecutor executor(*allocator, *device);
         const auto submitted = std::chrono::steady_clock::now();
         last_assemble_ms = std::chrono::duration<f64, std::milli>(submitted - began_at).count();
-        Status executed = assembly.execute(executor, graph, out);
-        const auto recorded = std::chrono::steady_clock::now();
-        if (executed) {
-            executed = device->wait_idle();
-        }
-        last_record_ms = std::chrono::duration<f64, std::milli>(recorded - submitted).count();
-        last_wait_ms = since_ms(recorded);
-        u64 stamps[2] = {};
-        if (executed && device_clock.read(stamps)) {
-            last_device_ms = static_cast<f64>(stamps[1] - stamps[0]) * 1e-6;
+        rendering::ExecuteOptions ordered;
+        ordered.pass_clock = &pass_clock;
+        Status executed = assembly.execute(executor, graph, out, ordered);
+        last_record_ms = since_ms(submitted);
+        if (executed && read_back) {
+            executed = settle();
         }
         if (executed && read_back) {
             const auto* mapped = static_cast<const u32*>(device->buffer_mapped_pointer(readback));
@@ -2052,10 +2164,10 @@ struct Renderer::State {
                               mapped + (static_cast<usize>(options.width) * options.height));
             }
         }
-        const auto waited = std::chrono::steady_clock::now();
+        const auto released = std::chrono::steady_clock::now();
         executor.release();
         Status ended = device->end_frame();
-        last_release_ms = since_ms(waited);
+        last_release_ms = since_ms(released);
         if (!ended && executed) {
             return ended;
         }
@@ -2084,9 +2196,12 @@ Renderer::~Renderer() {
     }
     // THE DEVICE GOES LAST: everything that made a resource through it releases it first.
     rhi::Device* device = state_->device;
+    state_->host->set_device_fence(nullptr, nullptr);
     if (device != nullptr) {
         (void)device->wait_idle();
         State& state = *state_;
+        state.write_pass_log();
+        state.pass_clock.destroy();
         state.device_clock.destroy();
         state.clouds.reset();
         state.ground.destroy();
@@ -2134,6 +2249,8 @@ Status Renderer::start(ThirdPersonHost& host, const map::MapContent& content,
     if (Status made = state.create_device(); !made) {
         return made;
     }
+    host.set_device_fence(
+        [](void* user) noexcept { return static_cast<State*>(user)->finish_last_frame(); }, &state);
     if (!options.plants.empty()) {
         if (Status loaded = plants::load_plant_set(options.plants, state.plant_set); !loaded) {
             return loaded;
@@ -2149,6 +2266,9 @@ Status Renderer::start(ThirdPersonHost& host, const map::MapContent& content,
     // The sky's integrals, in the frames that make them, go to the host's workers.
     state.assembly.set_jobs(&host.workers());
     state.device_clock.create(*state.device, "third-person frame", 2, 0);
+    if (!options.pass_log.empty()) {
+        state.pass_clock.create(*state.device, 0);
+    }
     if (Status made = state.create_clouds(); !made) {
         return made;
     }
@@ -2230,8 +2350,14 @@ Status Renderer::start(ThirdPersonHost& host, const map::MapContent& content,
 Status Renderer::frame(ThirdPersonHost& host) noexcept {
     State& state = *state_;
     state.frame = host.frames();
-    const auto started = std::chrono::steady_clock::now();
     const ThreadTime thread_before = thread_time();
+    if (Status settled = state.settle(); !settled) {
+        return settled;
+    }
+    state.read_device_clocks();
+    // The device's part of the frame that the host's did not cover: here, and at the GI's fence.
+    const f64 waited = std::exchange(state.settled_wait_ms, 0.0);
+    const auto started = std::chrono::steady_clock::now();
     state.set_camera(host);
     if (Status placed = state.place_hero(host); !placed) {
         return placed;
@@ -2243,7 +2369,7 @@ Status Renderer::frame(ThirdPersonHost& host) noexcept {
     state.last_place_ms = since_ms(started);
     const bool played = state.options.device != nullptr;
     const bool still =
-        !played &&
+        !played && state.options.stills &&
         (std::ranges::find(kStills, state.frame) != std::end(kStills) ||
          (state.options.stills_every != 0U && state.frame % state.options.stills_every == 0U));
     const bool video = !state.options.video_directory.empty() &&
@@ -2252,7 +2378,8 @@ Status Renderer::frame(ThirdPersonHost& host) noexcept {
     if (Status rendered = state.render_frame(still || video, assembled); !rendered) {
         return rendered;
     }
-    const f64 elapsed = since_ms(started);
+    const f64 elapsed = since_ms(started) + waited;
+    state.last_wait_ms = waited + std::exchange(state.settled_wait_ms, 0.0);
     const ThreadTime thread_after = thread_time();
     state.last_thread = {thread_after.ran_ms - thread_before.ran_ms,
                          thread_after.queued_ms - thread_before.queued_ms};
@@ -2327,12 +2454,14 @@ cy::Span<const cy::play::FrameScope> Renderer::frame_scopes() noexcept {
     scopes_[0] = {"place_ms", state.last_place_ms};
     scopes_[1] = {"assemble_ms", state.last_assemble_ms};
     scopes_[2] = {"record_ms", state.last_record_ms};
-    scopes_[3] = {"device_wait_ms", state.last_wait_ms};
+    // The device's time for a frame: the wait alone would leave out what the host covered.
+    scopes_[3] = {"device_wait_ms", std::max(state.last_wait_ms, state.last_device_ms)};
     scopes_[4] = {"release_ms", state.last_release_ms};
     scopes_[5] = {"gi_device_ms", state.options.gi && cost.any() ? cost.total_ms() : 0.0};
     scopes_[6] = {"device_ms", state.last_device_ms};
     scopes_[7] = {"thread_ran_ms", state.last_thread.ran_ms};
     scopes_[8] = {"thread_queued_ms", state.last_thread.queued_ms};
+    scopes_[9] = {"waited_ms", state.last_wait_ms};
     return {scopes_, std::size(scopes_)};
 }
 

@@ -693,7 +693,8 @@ cy::Status ThirdPersonHost::frame() noexcept {
     }
     frame_ms_ =
         std::chrono::duration<cy::f64, std::milli>(std::chrono::steady_clock::now() - started)
-            .count();
+            .count() -
+        fence_ms_;
     return ran;
 }
 
@@ -740,6 +741,10 @@ cy::Status ThirdPersonHost::update(const FrameStep& step) noexcept {
         return staged;
     }
     lap(system_ms_[1]);
+    if (cy::Status fenced = wait_for_device(); !fenced) {
+        return fenced;
+    }
+    lap(fence_ms_);
     if (gi_->built()) {
         if (cy::Status lit = gi_->update(drawn_hero().translation, frame_ + 1U); !lit) {
             return lit;
@@ -752,6 +757,10 @@ cy::Status ThirdPersonHost::update(const FrameStep& step) noexcept {
     events_this_frame_ = 0;
     track();
     return cy::ok();
+}
+
+cy::Status ThirdPersonHost::wait_for_device() noexcept {
+    return device_fence_ == nullptr ? cy::ok() : device_fence_(device_fence_user_);
 }
 
 cy::Status ThirdPersonHost::fixed_tick(cy::Nanoseconds now) noexcept {

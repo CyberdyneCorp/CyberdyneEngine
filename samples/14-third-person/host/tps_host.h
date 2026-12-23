@@ -232,6 +232,14 @@ public:
     [[nodiscard]] Observation observe() noexcept;
     [[nodiscard]] cy::u64 frames() const noexcept { return frame_; }
     [[nodiscard]] cy::f64 last_frame_ms() const noexcept { return frame_ms_; }
+    /// What `update` calls before the GI's: that update retires what an earlier frame gathered, so
+    /// the frame must have completed on the device. A renderer that draws beside the host sets it
+    /// to wait for that frame. The wait is the device's time, not the game's.
+    using DeviceFence = cy::Status (*)(void* user) noexcept;
+    void set_device_fence(DeviceFence wait, void* user) noexcept {
+        device_fence_ = wait;
+        device_fence_user_ = user;
+    }
     [[nodiscard]] cy::u32 behaviours() const noexcept { return runtime_.live_instances(); }
     /// The camera as last evaluated: where it is, where it looks, its vertical field of view.
     [[nodiscard]] cy::Vec3 camera_position() const noexcept;
@@ -267,6 +275,7 @@ private:
     [[nodiscard]] cy::Status start_audio() noexcept;
     [[nodiscard]] cy::Status start_animation() noexcept;
     [[nodiscard]] cy::Status start_streams() noexcept;
+    [[nodiscard]] cy::Status wait_for_device() noexcept;
     [[nodiscard]] cy::Status start_illumination() noexcept;
     [[nodiscard]] cy::Status load_module(const char** detail) noexcept;
     [[nodiscard]] cy::Status attach_behaviours(const char** detail) noexcept;
@@ -369,6 +378,9 @@ private:
     cy::Transform hero_before_ = cy::Transform::identity();
     cy::f64 interpolation_ = 0.0;
     cy::f64 frame_ms_ = 0.0;
+    DeviceFence device_fence_ = nullptr;
+    void* device_fence_user_ = nullptr;
+    cy::f64 fence_ms_ = 0.0;
     /// `update`'s systems, timed: the Swift frame, the stages, the GI, the audio.
     cy::f64 system_ms_[4] = {};
     cy::play::FrameScope scopes_[9];

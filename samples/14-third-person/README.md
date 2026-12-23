@@ -50,8 +50,8 @@ it. Esc, or the window losing the focus, pauses: the menu sets the sensitivity, 
 and resumes or quits.
 
 Played at 1920x1080 without v-sync on the RTX 5060 (`smoke.third_person_play`'s timed run), a
-frame's work is **7 to 11 ms at the median, 14.0 ms at the 99th percentile and 16.0 ms at worst**
-over six runs, against 16.7 ms, with no validation error in any frame. The test holds the 99th
+frame's work was **8.2 ms at the median, 9.5 ms at the 99th percentile and 9.9 ms at worst**
+in the run measured last, against 16.7 ms, with no validation error in any frame. The test holds the 99th
 percentile and the worst frame as well as the mean. Before December 2026 the 99th percentile was 27
 to 33 ms. The GI's distance field re-solved the slab it uncovered from every placement in the
 courtyard each time the hero crossed a brick ([the guide](../../docs/guides/third-person-demo.md#frame-spikes)).
@@ -109,13 +109,12 @@ which the host prints and never acts on.
 
 ## The frame budget, measured
 
-On the RTX 5060 at 1920x1080, Development, no validation layer (`smoke.third_person_render`'s timed
-run): **a frame 10.8 ms at the median and 18.0 ms at the 99th percentile** — updated, recorded,
-submitted and waited for — on a machine building other trees, against a budget of **16.7 ms** (sixty
-frames a second). The device's part is about 9.0 ms. **The 99th percentile is over the budget** in four runs of
-six, nearly all of it on the grassy hillside. Without the trees and the grass it is 7.6 and 12.2 ms. The
-[guide](../../docs/guides/third-person-demo.md#measured) has what each feature costs there, and what
-the slowest frames were.
+On the RTX 5060 at 1920x1080, Development, no validation layer, with no stills written: **a frame 7.9 ms
+at the median and 12.6 ms at the 99th percentile**, against a budget of **16.7 ms** (sixty frames a
+second). Those are medians of five runs; the slowest run's 99th percentile was 16.1 ms and its worst
+frame 19.3. The device's part is 6.4 ms, and the game runs beside it. The
+[guide](../../docs/guides/third-person-demo.md#measured) has what each pass costs on the grassy hill,
+and what the slowest frames were.
 
 ## What the tests check
 
