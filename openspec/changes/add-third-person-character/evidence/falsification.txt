@@ -40,3 +40,15 @@ samples/14-third-person/host/illumination.cpp
 src/foliage/src/grass.cpp
   a blade beside the eye keeps its whole height, as before            integration.foliage_grass              the tip above the eye
                                                                       render.foliage_grass_gpu (a)           the device's blades against the host's
+src/rendering/pipeline/src/frame_recorder.cpp
+  a shadow-only draw drawn on the screen as well                      render.foliage_surface (j)             the leaf's pixel
+src/rendering/forward/src/draw_list.cpp
+  a surface's cleared flags kept                                      unit.render_forward                    the first draw's flags
+src/rendering/graph/src/executor.cpp
+  the pass clock never told of a pass                                 smoke.vulkan_frame                     the count of times read
+src/foliage/src/grass_renderer.cpp
+  half the packed chunks uploaded                                     render.foliage_grass_gpu (a)           the device's blades against the host's
+samples/14-third-person/host/render.cpp
+  the last frame not waited for before the GI's update                smoke.third_person_render              the reference picture
+samples/play/presenter.cpp
+  breadcrumbs written while the game's frame is on the device         smoke.third_person_play                a synchronisation finding

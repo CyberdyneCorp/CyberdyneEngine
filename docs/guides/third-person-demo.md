@@ -201,7 +201,7 @@ scripted run, with the trees, on a machine busy with other builds:
 | medium | 48 m | 67,915 / 148,558 | 200,000 | 0.04 ms | 0.08 ms | 0.14 ms | 8.5 ms |
 | high | 70 m | 229,243 / 370,432 | 400,000 | 0.08 ms | 0.25 ms | 0.31 ms | 9.0 ms |
 
-Medians of three runs each. The GI goes from 2.2 to 2.4 ms with it, because it resolves a busier picture.
+Medians of three runs each, taken while the renderer still waited for every frame. The GI goes from 2.2 to 2.4 ms with it, because it resolves a busier picture.
 Planning costs the processor 0.3 to 0.8 ms. `high`
 meets its ceiling in 193 of the 1183 timed frames, on the hill, where the farthest patches are left
 out.
@@ -221,33 +221,40 @@ out.
 
 ## Measured
 
-RTX 5060, 1920x1080, Development, no validation layer, the 1200-frame run, a frame's wall time from
-its update to its readback (the device's work included) over the frames that write no image. Six runs
-of each in turn, the medians of the runs, on a machine building other trees (load 10 to 18 on 24
-threads):
+RTX 5060, 1920x1080, Development, no validation layer, the 1200-frame run with everything on and no
+stills written. Five runs of each in turn, the medians of the runs, on a machine other builds shared
+(load 3 to 10 on 24 threads):
 
-| Run | p50 | p99 | worst | waiting for the device |
+| Run | p50 | p99 | worst | on the device, p50 / p99 |
 |---|---|---|---|---|
-| the demo before | 8.0 ms | 17.6 ms | 38 ms | 6.4 ms |
-| the hero, sky and stone, no trees or grass | 7.6 ms | 12.2 ms | 20 ms | 6.3 ms |
-| everything | 10.8 ms | 18.0 ms | 45 ms | 9.0 ms |
+| waiting for each frame, shadows cast by the tree on screen | 10.3 ms | 15.4 ms | 16.3 ms | 7.5 / 12.3 ms |
+| as it is | 7.9 ms | 12.6 ms | 13.6 ms | 6.4 / 10.5 ms |
 
-**With everything the 99th percentile does not hold 16.7 ms.** Two runs of the six did, at 15.1 and
-15.8 ms. Four frames in five of those over it are on the grassy hillside, where the device alone takes
-11.6 ms. The largest costs there, in device time:
+**The 99th percentile holds 16.7 ms** in all five, at 12.2 to 16.1 ms. In the slowest run five frames
+went over, to 19.3 ms: every host stage in them took two to four times as long at once, with the thread
+running. Two things made the difference:
 
-| Feature | Hillside |
-|---|---|
-| the GI | 3.6 ms |
-| the trees and plants, their shadows included | 3.6 ms |
-| the grass, with what it adds to the other passes | 2.5 ms |
-| the sun's shadow map | 2.4 ms |
-| ambient occlusion | 1.4 ms |
-| the clouds | 0.1 ms |
+* **The game runs beside the device.** The renderer submits a frame and leaves it. The next step and
+  the grass's plan run while the device draws, and the host waits just before the GI's update, the
+  first thing to write what the device reads. Only one frame is ever on the device.
+* **A tree's shadow is cast by a coarser tree**, in a draw of its own, and a tree the camera does not
+  see is drawn into the shadow map alone. That is 1.4 ms of the device on the hill.
 
-`--upscale performance` saves 2.5 ms there and `--grass medium` 0.7. All but the GI's row were taken
-with a 4096-texel shadow map; the map is now 3072, which saves 0.8 ms and looks the same. Every run,
-with its load, is in `openspec/changes/add-third-person-character/evidence/combined-cost.txt`.
+`--pass-log <file>` writes each pass's device time as CSV. On the grassy hill, the dearest place:
+
+| Pass | Before | Now |
+|---|---|---|
+| everything | 11.5 ms | 10.0 ms |
+| the GI's probe trace | 2.4 ms | 2.4 ms |
+| opaque | 2.0 ms | 1.6 ms |
+| depth prepass | 1.5 ms | 1.1 ms |
+| the sun's shadow map | 1.6 ms | 1.0 ms |
+| temporal upscale | 0.9 ms | 0.9 ms |
+| ambient occlusion, both passes | 1.4 ms | 1.4 ms |
+
+Every run, with its load and clocks, is in
+`openspec/changes/add-third-person-character/evidence/budget.txt`, and what each feature costs in
+`combined-cost.txt` beside it.
 
 ## Playing it
 
@@ -304,7 +311,7 @@ machine. The run's frames of 30 ms and more were four things:
   hold until the eye has moved four metres (`sky::same_sky_place`), and are built on the workers.
 * **The device's clock after a still.** While a PNG is written the device idles, and the next few
   frames take it four to six times as long. All 31 such frames in twelve runs were within 12 frames of
-  a still. Playing writes none.
+  a still. Playing writes none, and `--no-stills` times a run without them.
 * **The processor's clock.** Under the powersave governor the thread is running, and everything on it
   takes four times as long.
 * **Other processes**, where the thread was queued: 8 of the 35 frames over 25 ms.

@@ -219,7 +219,7 @@ three levels of detail and a breeze.
 ![The run: on the stairs, a jump on the platform, the camera pulled in by the north wall, down the ramp, a jump onto the hill, and the view back down](docs/design/images/third-person-run.png)
 
 *The run at 1920x1080: the stairs, a jump on the platform, the camera pulled in by the north wall,
-down the ramp, a jump onto the hill and the view back down. 10.8 ms a frame at the median on an RTX 5060
+down the ramp, a jump onto the hill and the view back down. 7.9 ms a frame at the median on an RTX 5060
 (Vulkan), within the 16.7 ms `smoke.third_person_render` asserts of the average.
 [Watch the run](docs/design/videos/third-person.mp4), with the game's own sound.*
 

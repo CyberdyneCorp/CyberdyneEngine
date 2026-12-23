@@ -11,3 +11,4 @@
 - [x] 9. Frame cost (`evidence/cost.txt`), golden, pictures and guides
 - [x] 10. The sky's integrals kept while the eye climbs a few metres; every drawn frame logged with `--frame-log`
 - [x] 11. The hero, sky, trees and grass in one scene: its light, shadow map and cost (`evidence/combined-cost.txt`)
+- [x] 12. The budget: each pass timed, the game beside the device, a plant's shadow a level coarser (`evidence/budget.txt`)

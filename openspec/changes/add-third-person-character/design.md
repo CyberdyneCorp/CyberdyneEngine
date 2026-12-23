@@ -51,8 +51,31 @@ At 2048 the edge beside the stairs was ragged. 4096 looked the same as 3072 on t
 trees and on the grass, and with the plants to draw cost the hillside 0.8 ms more. The relief in the stone changes shading only, never a
 silhouette.
 
+## The game runs beside the device
+
+A frame was its host time and its device time added together, so a slow moment in either took it over
+the budget. The renderer now submits a frame and leaves it. The next game step and grass plan run while
+the device draws, and the host waits just before the GI's update, the first thing to write what the
+device reads. `--play` does the same: `PlayOptions::overlap` has the presenter skip its own wait.
+
+**One frame on the device, not two.** The RTS keeps two (`overlap-renderer-frames`), and that was
+tried here first. It was faster still, but the scripted run lost the device: NVRM Xid 109, a
+context-switch timeout, waiting at frame 796, in eight full-scene runs of nine over five minutes. No validation finding came
+before it. The same source then ran 47 times without it, alone, four at once, and with the heap filled
+with junk. **The cause is not known.** Holding one frame at a time leaves the device as idle between
+frames as it was before this change, and that version has not lost it (`evidence/budget.txt`). The RTS
+has not shown this, but it uses the same two-frame path.
+
+The presenter writes no breadcrumbs while it overlaps: they are one set of slots a device, and the
+game's frame may still be writing them.
+
+## A tree's shadow is cast by a coarser tree
+
+The shadow map drew every plant at the level on screen, and the screen passes drew plants that only
+cast. Each plant now submits its two draws apart: the screen's when the camera sees it, and a
+shadow-only one a level coarser when the sun's box does, with the same cross-fade.
+
 ## Not done
 
 The clouds do not shadow the ground, and the GI's sky is still one constant radiance rather than this
-sky's. The hero does not lean into turns. With the trees and the grass the 99th percentile is over
-16.7 ms (`evidence/combined-cost.txt`).
+sky's. The hero does not lean into turns.
