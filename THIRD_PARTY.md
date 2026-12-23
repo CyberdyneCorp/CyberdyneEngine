@@ -587,7 +587,7 @@ expression its author published.
 | [heck](https://crates.io/crates/heck) | 0.5.0 | MIT OR Apache-2.0 | reached through egui_dock |
 | [hermit-abi](https://crates.io/crates/hermit-abi) | 0.5.3 | MIT OR Apache-2.0 | reached through eframe, egui-wgpu |
 | [hex](https://crates.io/crates/hex) | 0.4.3 | MIT OR Apache-2.0 | reached through eframe |
-| [image](https://crates.io/crates/image) | 0.25.9 | MIT OR Apache-2.0 | chosen — used by `cy-editor-shell` |
+| [image](https://crates.io/crates/image) | 0.25.9 | MIT OR Apache-2.0 | chosen — used by `cy-editor-services`, `cy-editor-shell` |
 | [indexmap](https://crates.io/crates/indexmap) | 2.14.2 | Apache-2.0 OR MIT | reached through eframe, egui-wgpu, wgpu, wgpu-hal, wgpu-types |
 | [itertools](https://crates.io/crates/itertools) | 0.15.0 | MIT OR Apache-2.0 | reached through eframe, egui, egui-wgpu, egui_dock |
 | [jni](https://crates.io/crates/jni) | 0.22.4 | MIT OR Apache-2.0 | reached through eframe, egui-wgpu |
@@ -895,9 +895,9 @@ expression its author published.
 - **Upstream**: https://crates.io/crates/image
 - **Pinned at**: `0.25.9`, checksum `e6506c6c10786659413faa717ceebcb8f70731c0a60cbae39795fdf114519c1a` in `editor/Cargo.lock`
 - **Licence**: MIT OR Apache-2.0
-- **Named by**: `cy-editor-shell`
+- **Named by**: `cy-editor-services`, `cy-editor-shell`
 - **Linked into**: the editor only — no part of it enters a packaged game
-- **Why integrated rather than built**: PNG decoding for the editor's identity assets, with every other format and every encoder switched off. Decoding a published format is not differentiating work.
+- **Why integrated rather than built**: PNG decoding for the editor's identity assets and terrain ground previews, with every other format and every encoder switched off. Decoding a published format is not differentiating work.
 
 ### libc 0.2.189
 
