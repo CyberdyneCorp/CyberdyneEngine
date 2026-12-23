@@ -52,3 +52,20 @@ layer and location.
 #### Scenario: Five layers at a point
 - **WHEN** an author paints five layers at one texel
 - **THEN** the cook SHALL name the layer it dropped, its weight and where it was
+
+### Requirement: Layered terrain is drawn at a tier, with the bake as the fallback
+A renderer that shades terrain from its layers SHALL offer tiers that lower its cost, and SHALL draw
+the baked colour where the device or the frame cannot hold the layers. It SHALL report the tier it
+drew and, when that is not the one asked for, why. The tier SHALL NOT change the simulation.
+
+#### Scenario: No room for the layers
+- **WHEN** the frame's texture table has fewer free slots than the layers need
+- **THEN** the ground SHALL be drawn from the bake, and the reason SHALL be reported
+
+#### Scenario: The game under every tier
+- **WHEN** the same session is run at each tier and with no picture
+- **THEN** its gameplay report and its digest SHALL be the same
+
+#### Scenario: Frames overlap
+- **WHEN** a frame is prepared while the device still draws the one before
+- **THEN** the earlier frame's place on the ground SHALL be unchanged

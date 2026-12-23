@@ -24,9 +24,8 @@ The hook already exists and no change to `src/rendering/assembly` is needed:
   resolved, so shadows, global illumination, ambient occlusion and decals apply unchanged. The
   layered fragment evaluates the surface, sets `input.normal` and calls it.
 
-What is missing is a gradient sample of the bindless table on both paths (`cy/material.slang` for
-Vulkan, `cyFrameGlobals` for Metal). It changes committed generated headers, so it belongs with the
-wiring.
+`cy/material.slang` and `cy/frame.slang` (Metal's argument buffer) each gained a gradient sample and
+an unfiltered load of the texture table for it.
 
 **A slot is dynamically uniform.** Slang's Metal target refuses `NonUniformResourceIndex`, so a
 texture may not be chosen by the texel's layer. The sampling loop runs over the region's layers and
@@ -61,16 +60,23 @@ distribution above that.
 
 ## Cost
 
-Not measured: nothing draws with it yet. **Expected, from counting samples:** eight point fetches
-and two filtered samples a layer a plane. A flat pixel of one layer takes 2 filtered samples, a
-typical blend of two layers 4 to 8, and the worst case — four layers, two planes, mid cross-fade —
-32. The estimate for the RTS overview at 1080p on the RTX 5060 is **0.5 to 0.9 ms** over the baked
-path.
+**Budget: 1.0 ms at the high tier, met.** Device time of the opaque pass at 1920 x 1080 on the RTX
+5060, layered over baked (`evidence/cost.txt`):
 
-**How it will be measured:** GPU timestamps round the opaque pass, the baked and the layered path
-alternating in one run from the same camera, 1920 x 1080, on an idle machine; the overview and a
-close camera facing a slope; medians and 99th percentiles in `evidence/`. **Budget: 1.0 ms at the
-high tier.** Over it, the tiling break goes from two taps to a stochastic one before any layer does.
+| view | baked | high | difference |
+|---|---|---|---|
+| 200-unit stress | 0.73 ms | 1.08 ms | +0.36 ms |
+| the player's camera, fog off | 0.78 ms | 1.20 ms | +0.42 ms |
+| overview, fog off | 0.78 ms | 1.22 ms | +0.45 ms |
+| close to a wooded slope | 0.51 ms | 0.67 ms | +0.16 ms |
+
+That is under the 0.5 to 0.9 ms expected from counting samples. The tiers are close: `low` saves
+0.04 ms of `high`'s 0.36, so most of the cost is the layer map's reads and the blend, and a tier
+that must be much cheaper has to read fewer layers rather than drop features. The runs were made one
+process a path, interleaved, and not alternated within one run.
+
+The budget is for this map: its content rarely blends four layers. The worst case above, four layers
+on two planes in mid cross-fade over the whole screen, was not staged.
 
 ## Memory
 
@@ -95,8 +101,16 @@ is 2 MiB at 512 x 512 (0.25 m a texel over 128 m). **Budget: 24 MiB for the regi
 | low | none: planar layers and height blending | 8 |
 | fallback | the baked albedo, as today | 1 |
 
-The fallback is what a device without a bindless table gets, and what a package cooked before this
-change draws with; the renderer reports which path it took and why.
+The fallback is what a device that binds fewer than four descriptor sets gets, or a frame whose
+texture table has no room for the layers; the renderer reports which path it took and why. The tier
+is a picture setting and nothing the game decides reads it.
+
+## Frames overlap
+
+The host writes one frame while the device draws the one before. The table and the textures are
+written once, before the first frame. The eye's place on the ground is the one thing written every
+frame: it has a buffer and a descriptor set for each frame slot, written after `begin_frame` has
+returned the slot. All of it is destroyed after the device is idle.
 
 ## The data
 

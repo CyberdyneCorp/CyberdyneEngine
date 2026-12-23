@@ -352,9 +352,11 @@ CY_TEST_CASE("samples/13-rts-api map: the layers are the ground the bake painted
     std::vector<Mean> means(set.layers.size());
     const auto metres = static_cast<u32>(set.metres);
     for (u32 at = 0; at < metres * metres; ++at) {
+        const u32 column = at % metres;
+        const u32 row = at / metres;
         layered::SurfaceReceiver receiver;
         receiver.position =
-            Vec3{static_cast<f32>(at % metres) + 0.5F, 0.0F, static_cast<f32>(at / metres) + 0.5F};
+            Vec3{static_cast<f32>(column) + 0.5F, 0.0F, static_cast<f32>(row) + 0.5F};
         receiver.position_ddx = Vec3{1.0F, 0.0F, 0.0F};
         receiver.position_ddy = Vec3{0.0F, 0.0F, 1.0F};
         const f32 x = set.origin_x + receiver.position.x;
@@ -400,7 +402,7 @@ CY_TEST_CASE("samples/13-rts-api map: a fifth layer at a point is reported with 
         terrain.texel_weights[texel] = 255;
     }
     // Quad (32, 32) holds layers 1 to 4, and every quad round it layer 0.
-    const std::size_t middle = ((32U * 64U) + 32U) * 4U;
+    const std::size_t middle = ((std::size_t{32} * 64U) + 32U) * 4U;
     for (u32 slot = 0; slot < 4U; ++slot) {
         terrain.texel_layers[middle + slot] = static_cast<u8>(slot + 1U);
         terrain.texel_weights[middle + slot] = static_cast<u8>(90U - (slot * 20U));

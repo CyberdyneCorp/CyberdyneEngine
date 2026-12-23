@@ -175,3 +175,113 @@ values: REQUIRE( 0 >  10 )
 samples/13-rts-api/tests/test_rts_map.cpp:384: ERROR: CHECK_LT( worst, 0.03F ) is NOT correct!
 values: CHECK_LT( nan, 0.03 )
 restored identical
+
+DRAWING WITH IT (tasks 4.1 to 4.6). Each mutation built, its suite run, the file restored.
+
+every-set-reads-the-first-place was GREEN at first: every still was the player's, whose camera does
+not move, so another frame's place was the same place. The orbit's golden was added for it.
+
+== one-place-for-every-frame: samples/13-rts-api/host/layered_ground.cpp: 'slot_ = slot % rhi::kMaxFramesInFlight;' -> 'slot_ = slot * 0U;'
+integration.rts_layered_ground: exit 1 (RED)
+samples/13-rts-api/tests/test_layered_ground.cpp:142: ERROR: CHECK( !(sets[before] == sets[slot]) ) is NOT correct!
+  values: CHECK( false )
+samples/13-rts-api/tests/test_layered_ground.cpp:142: ERROR: CHECK( !(sets[before] == sets[slot]) ) is NOT correct!
+  values: CHECK( false )
+samples/13-rts-api/tests/test_layered_ground.cpp:142: ERROR: CHECK( !(sets[before] == sets[slot]) ) is NOT correct!
+restored identical
+
+== every-set-reads-the-first-place: samples/13-rts-api/host/layered_ground.cpp: 'writes[1].buffer = places_[slot];' -> 'writes[1].buffer = places_[0];'
+smoke.rts_api_map: exit 1 (RED)
+rts_map_420.png: 0 texels differ, the largest by 0 at (0, 0)
+rts_map_420_layered.png: 0 texels differ, the largest by 1 at (294, 89)
+rts_map_orbit_250_layered.png: 640 texels differ, the largest by 6 at (29, 219)
+samples/13-rts-api/tests/test_rts_api_map.cpp:161: ERROR: CHECK_EQ( comparison.differing, 0U ) is NOT correct!
+  values: CHECK_EQ( 640, 0 )
+restored identical
+
+== corner-added: samples/13-rts-api/host/layered_ground.cpp: 'static_cast<f64>(eye.x) - corner_x' -> 'static_cast<f64>(eye.x) + corner_x'
+integration.rts_layered_ground: exit 1 (RED)
+samples/13-rts-api/tests/test_layered_ground.cpp:117: ERROR: CHECK_EQ( near.x, 64.5F ) is NOT correct!
+  values: CHECK_EQ( -31.5, 64.5 )
+samples/13-rts-api/tests/test_layered_ground.cpp:122: ERROR: CHECK_EQ( far.x, 3.0F ) is NOT correct!
+  values: CHECK_EQ( 3.35544e+07, 3 )
+restored identical
+
+== corner-narrowed-first: samples/13-rts-api/host/layered_ground.cpp: 'static_cast<f64>(eye.x) - corner_x' -> 'eye.x - static_cast<f32>(corner_x)'
+integration.rts_layered_ground: exit 1 (RED)
+samples/13-rts-api/tests/test_layered_ground.cpp:122: ERROR: CHECK_EQ( far.x, 3.0F ) is NOT correct!
+  values: CHECK_EQ( 4, 3 )
+restored identical
+
+== medium-tier-draws-high: samples/13-rts-api/host/layered_ground.cpp: 'return layered::kLayerNormalMaps | layered::kLayerSideProjection;' -> 'return layered::kLayerAllFeatures;'
+integration.rts_layered_ground: exit 1 (RED)
+samples/13-rts-api/tests/test_layered_ground.cpp:92: ERROR: CHECK_EQ( medium, layered::kLayerNormalMaps | layered::kLayerSideProjection ) is NOT correct!
+  values: CHECK_EQ( 7, 5 )
+restored identical
+
+== full-table-not-refused: samples/13-rts-api/host/layered_ground.cpp: 'if (needed > free_slots) {' -> 'if (false && needed > free_slots) {'
+integration.rts_layered_ground: exit 1 (RED)
+samples/13-rts-api/tests/test_layered_ground.cpp:103: ERROR: CHECK( full.tier == GroundTier::Baked ) is NOT correct!
+  values: CHECK( 3 == 0 )
+samples/13-rts-api/tests/test_layered_ground.cpp:104: ERROR: CHECK( full.reason != nullptr ) is NOT correct!
+  values: CHECK( nullptr != nullptr )
+restored identical
+
+== variant-never-selected: samples/13-rts-api/host/map_render.cpp: 'if (kind != pipeline::FramePipelineKind::Opaque || draw.instance_slot' -> 'if (kind == pipeline::FramePipelineKind::Opaque || draw.instance_slot'
+smoke.rts_api_map: exit 1 (RED)
+rts_map_420.png: 0 texels differ, the largest by 0 at (0, 0)
+rts_map_420_layered.png: 43369 texels differ, the largest by 255 at (185, 223)
+samples/13-rts-api/tests/test_rts_api_map.cpp:257: ERROR: CHECK_EQ( number_after(render, "validation_errors="), 0.0 ) is NOT correct!
+  values: CHECK_EQ( 840, 0 )
+samples/13-rts-api/tests/test_rts_api_map.cpp:158: ERROR: CHECK_EQ( comparison.differing, 0U ) is NOT correct!
+restored identical
+
+== variant-on-every-draw: samples/13-rts-api/host/map_render.cpp: '|| draw.instance_slot != kTerrainInstance) {' -> '|| draw.instance_slot > 0xFFFFFFU) {'
+smoke.rts_api_map: exit 1 (RED)
+rts_map_420.png: 0 texels differ, the largest by 0 at (0, 0)
+rts_map_420_layered.png: 7468 texels differ, the largest by 123 at (193, 235)
+samples/13-rts-api/tests/test_rts_api_map.cpp:158: ERROR: CHECK_EQ( comparison.differing, 0U ) is NOT correct!
+  values: CHECK_EQ( 7468, 0 )
+restored identical
+
+== place-never-written: samples/13-rts-api/host/map_render.cpp: 'layered.place(slot, eye_from_corner(eye, ground_corner_x, ground_corner_z));' -> '(void)slot;'
+smoke.rts_api_map: exit 1 (RED)
+rts_map_420.png: 0 texels differ, the largest by 0 at (0, 0)
+rts_map_420_layered.png: 35646 texels differ, the largest by 95 at (185, 212)
+samples/13-rts-api/tests/test_rts_api_map.cpp:158: ERROR: CHECK_EQ( comparison.differing, 0U ) is NOT correct!
+  values: CHECK_EQ( 35646, 0 )
+restored identical
+
+== indices-and-weights-swapped: samples/13-rts-api/host/map_render.cpp: 'placed.indices = slots[slots.size() - 2U];' -> 'placed.indices = slots[slots.size() - 1U];'
+smoke.rts_api_map: exit 1 (RED)
+rts_map_420.png: 0 texels differ, the largest by 0 at (0, 0)
+rts_map_420_layered.png: 14698 texels differ, the largest by 102 at (239, 207)
+samples/13-rts-api/tests/test_rts_api_map.cpp:158: ERROR: CHECK_EQ( comparison.differing, 0U ) is NOT correct!
+  values: CHECK_EQ( 14698, 0 )
+restored identical
+
+== opaque-never-timed: samples/13-rts-api/host/map_render.cpp: 'self->opaque_timer.complete();' -> ''
+smoke.rts_api_map: exit 1 (RED)
+rts_map_420.png: 0 texels differ, the largest by 0 at (0, 0)
+rts_map_420_layered.png: 0 texels differ, the largest by 0 at (0, 0)
+samples/13-rts-api/tests/test_rts_api_map.cpp:258: ERROR: CHECK_GT( number_after(render, "opaque_device_ms="), 0.0 ) is NOT correct!
+  values: CHECK_GT( 0, 0 )
+samples/13-rts-api/tests/test_rts_api_map.cpp:258: ERROR: CHECK_GT( number_after(render, "opaque_device_ms="), 0.0 ) is NOT correct!
+restored identical
+
+== default-tier-baked: samples/13-rts-api/host/map_render.h: 'GroundTier ground = GroundTier::High;' -> 'GroundTier ground = GroundTier::Baked;'
+smoke.rts_api_map: exit 1 (RED)
+rts_map_420.png: 0 texels differ, the largest by 0 at (0, 0)
+rts_map_420_layered.png: 35566 texels differ, the largest by 49 at (247, 196)
+samples/13-rts-api/tests/test_rts_api_map.cpp:256: ERROR: CHECK_NE( render.find(" ground=" + name + " "), std::string::npos ) is NOT correct!
+  values: CHECK_NE( 18446744073709551615, 18446744073709551615 )
+samples/13-rts-api/tests/test_rts_api_map.cpp:158: ERROR: CHECK_EQ( comparison.differing, 0U ) is NOT correct!
+restored identical
+
+== layer-normal-not-lit: samples/13-rts-api/shaders/layered_ground.slang: 'lit.normal = layered.normal;' -> ''
+smoke.rts_api_map: exit 1 (RED)
+rts_map_420.png: 0 texels differ, the largest by 0 at (0, 0)
+rts_map_420_layered.png: 217 texels differ, the largest by 5 at (240, 260)
+samples/13-rts-api/tests/test_rts_api_map.cpp:158: ERROR: CHECK_EQ( comparison.differing, 0U ) is NOT correct!
+  values: CHECK_EQ( 217, 0 )
+restored identical

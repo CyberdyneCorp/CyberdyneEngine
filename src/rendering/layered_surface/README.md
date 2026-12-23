@@ -7,8 +7,8 @@ region's layers from, and the processor's evaluation of the same function.
 where virtual texturing is unavailable) and "Material frequency separation".
 OpenSpec change `add-layered-terrain-material`.
 
-**Nothing draws with it yet.** The shader, the reference and the RTS map's cooked layers are here;
-the pipeline variant, the uploads and the tiers are section 4 of that change's `tasks.md`.
+**What draws with it**: the RTS map's ground, `samples/13-rts-api/host/layered_ground.h` — the
+example of the pipeline variant, set 3 and the tiers. The editor's viewport does not yet.
 
 ## What the surface function does
 

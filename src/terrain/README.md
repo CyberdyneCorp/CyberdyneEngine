@@ -93,7 +93,7 @@ module for one to be.
 - **No page producer on a device.** `cy::terrain-cook` authors the surface material as a graph and compiles it; binding
   the produced virtual-texture pages on a device belongs to the renderer-facing work that first
   samples them. The tiled path for a device without virtual texturing is
-  [`cy/layered_surface.slang`](../rendering/layered_surface/README.md), which nothing draws with yet.
+  [`cy/layered_surface.slang`](../rendering/layered_surface/README.md), which the RTS map's ground is drawn with.
 - **No streamed cell-tile format on disk.** The import pipeline now has a versioned source
   heightfield payload, while `ModifierStack::flatten()` produces runtime tiles into a store.
   Serialising evaluated tiles into a cell's `Terrain` channel is still

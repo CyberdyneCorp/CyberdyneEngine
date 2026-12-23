@@ -52,7 +52,8 @@ run = [["{python}", "src/rendering/lights_gpu/shaders/regenerate.py", "--slangc"
 
 [[group]]
 name = "rts_present"
-headers = ["samples/13-rts-api/host/present_spirv.h", "samples/13-rts-api/host/present_msl.h"]
+headers = ["samples/13-rts-api/host/present_spirv.h", "samples/13-rts-api/host/present_msl.h",
+           "samples/13-rts-api/host/layered_ground_spirv.h"]
 run = [["{python}", "samples/13-rts-api/shaders/regenerate.py", "--slangc", "{slangc}",
         "--clang-format", "{clang_format}"]]
 

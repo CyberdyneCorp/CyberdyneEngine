@@ -23,9 +23,10 @@ can have now, and nothing implements it.
 - `.cymap` gains `surface <layer> <normal> <data>`, and the cook reports where content blends more
   than four layers.
 
-Drawing with it — the pipeline variant, the texture uploads, the tiers and the measurement — is the
-second half of this change and waits for frames in flight in the RTS renderer. `tasks.md` section 4
-lists it.
+- The RTS map's ground is drawn with it (`samples/13-rts-api/host/layered_ground.h`), at a tier
+  chosen by `--ground`, with the baked albedo as the fallback. `high` is the default.
+
+Left for later: the editor's viewport (task 4.8) and textures for the layers that have none (4.9).
 
 ## Impact
 

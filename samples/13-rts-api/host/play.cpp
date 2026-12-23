@@ -780,6 +780,7 @@ private:
         cost.device_wait_ms = drawn.device_wait_ms;
         cost.gi_device_ms = drawn.gi_device_ms;
         cost.fog_device_ms = drawn.fog_device_ms;
+        cost.opaque_device_ms = drawn.opaque_device_ms;
         cost.draws = drawn.draws;
         costs_.push_back(cost);
     }

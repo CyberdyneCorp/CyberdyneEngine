@@ -26,10 +26,21 @@
 //                                     group, far from blue's sight, is not drawn
 //   it ran N ticks and drew them      420 frames, the four stills, draws from the skinning pass,
 //                                     the forest, and no validation error
-//   the golden image                  frame 420 at 480x270 against `references/rts_map_420.png`
+//   the golden image                  frame 420 at 480x270 against `references/rts_map_420.png`,
+//                                     the ground drawn from the cook's bake (`--ground baked`)
 //   the frame budget                  at 1080p on this machine's device, a frame — recorded,
 //                                     submitted and waited for — within 16.7 ms on average: sixty
 //                                     frames a second
+//
+// the ground drawn from its layers (host/layered_ground.h), 480x270 with validation on:
+//
+//   each tier, drawn                the tier the report names is the one asked for, with no
+//                                   validation error, and the gameplay report the headless one's
+//   the golden image                the default tier's frame 420 against
+//                                   `references/rts_map_420_layered.png`
+//   a frame's own place             the orbit's frame 250 against
+//                                   `references/rts_map_orbit_250_layered.png`: a frame that read
+//                                   the place of the other in flight is off by a frame's movement
 //
 // and, ABI 1.16, the battle (`--battle`) drawn on the same map:
 //
@@ -126,6 +137,34 @@ constexpr double kFrameBudgetMs = 1000.0 / 60.0;
     return value != nullptr && value[0] != '\0' && value[0] != '0';
 }
 
+/// Hold the still `name` in `directory` to `references/<reference>`, or rewrite the reference.
+void check_golden(const std::string& directory, const char* name, const char* reference) {
+    cy::Allocator& allocator = cy::system_allocator(cy::MemoryDomain::Renderer);
+    cy::render_test::Image still(allocator);
+    CY_REQUIRE(
+        cy::render_test::read_png((directory + "/" + name + ".png").c_str(), still).has_value());
+    const std::string path = std::string(CY_RTS_API_TEST_DIR) + "/references/" + reference;
+    if (updating_references()) {
+        CY_CHECK(cy::render_test::write_png(path.c_str(), still).has_value());
+        std::fprintf(stderr, "wrote %s — look at it, then commit it. This run FAILS on purpose.\n",
+                     path.c_str());
+        CY_TEST_FAIL_CHECK("references were regenerated; this mode never passes");
+        return;
+    }
+    cy::render_test::Image expected(allocator);
+    CY_REQUIRE(cy::render_test::read_png(path.c_str(), expected).has_value());
+    const cy::render_test::Comparison comparison = cy::render_test::compare(expected, still);
+    std::fprintf(stderr, "%s: %u texels differ, the largest by %u at (%u, %u)\n", reference,
+                 comparison.differing, comparison.max_channel_delta, comparison.worst_x,
+                 comparison.worst_y);
+    CY_CHECK(comparison.comparable);
+    CY_CHECK_EQ(comparison.differing, 0U);
+    if (comparison.differing != 0U) {
+        (void)cy::render_test::write_difference((directory + "/" + name + "-diff.png").c_str(),
+                                                expected, still);
+    }
+}
+
 }  // namespace
 
 CY_TEST_CASE("samples/13-rts-api: the session on the RTS test map, its golden and its budget") {
@@ -133,7 +172,7 @@ CY_TEST_CASE("samples/13-rts-api: the session on the RTS test map, its golden an
     const std::string package = cy::test::smoke::quoted(CY_RTS_MAP_PACKAGE);
     const cy::test::smoke::ProcessResult drawn =
         run("--render " + cy::test::smoke::quoted(directory) + " --map " + package +
-            " --width 480 --height 270");
+            " --width 480 --height 270 --ground baked");
     if (drawn.output.find("no requested graphics device on this machine") != std::string::npos) {
         std::fprintf(stderr, "no requested graphics device on this machine; skipped\n");
         return;
@@ -174,31 +213,11 @@ CY_TEST_CASE("samples/13-rts-api: the session on the RTS test map, its golden an
     CY_CHECK_GT(number_after(render, "draws="), 300.0);
     CY_CHECK_GT(number_after(render, "plants="), 500.0);
 
-    // THE GOLDEN IMAGE.
-    cy::Allocator& allocator = cy::system_allocator(cy::MemoryDomain::Renderer);
-    cy::render_test::Image still(allocator);
-    CY_REQUIRE(
-        cy::render_test::read_png((directory + "/rts-map-420.png").c_str(), still).has_value());
-    const std::string reference_path =
-        std::string(CY_RTS_API_TEST_DIR) + "/references/rts_map_420.png";
+    // THE GOLDEN IMAGE, of the ground every device can draw.
+    CY_CHECK_NE(render.find(" ground=baked "), std::string::npos);
+    check_golden(directory, "rts-map-420", "rts_map_420.png");
     if (updating_references()) {
-        CY_CHECK(cy::render_test::write_png(reference_path.c_str(), still).has_value());
-        std::fprintf(stderr, "wrote %s — look at it, then commit it. This run FAILS on purpose.\n",
-                     reference_path.c_str());
-        CY_TEST_FAIL_CHECK("references were regenerated; this mode never passes");
         return;
-    }
-    cy::render_test::Image reference(allocator);
-    CY_REQUIRE(cy::render_test::read_png(reference_path.c_str(), reference).has_value());
-    const cy::render_test::Comparison comparison = cy::render_test::compare(reference, still);
-    std::fprintf(stderr, "rts_map_420.png: %u texels differ, the largest by %u at (%u, %u)\n",
-                 comparison.differing, comparison.max_channel_delta, comparison.worst_x,
-                 comparison.worst_y);
-    CY_CHECK(comparison.comparable);
-    CY_CHECK_EQ(comparison.differing, 0U);
-    if (comparison.differing != 0U) {
-        (void)cy::render_test::write_difference((directory + "/rts-map-420-diff.png").c_str(),
-                                                reference, still);
     }
 
     // THE BUDGET, at 1080p and without the validation layer.
@@ -211,6 +230,64 @@ CY_TEST_CASE("samples/13-rts-api: the session on the RTS test map, its golden an
     CY_CHECK_EQ(number_after(cost, "width="), 1920.0);
     CY_CHECK_GT(number_after(cost, "timed="), 300.0);
     CY_CHECK_LT(number_after(cost, "frame_ms="), kFrameBudgetMs);
+}
+
+CY_TEST_CASE("samples/13-rts-api: the ground from its layers, at every tier, and its golden") {
+    const std::string package = cy::test::smoke::quoted(CY_RTS_MAP_PACKAGE);
+    const cy::test::smoke::ProcessResult on_map = run("--map " + package);
+    CY_REQUIRE_EQ(on_map.exit_code, 0);
+    // With no `--ground`, the tier drawn is the default, which the golden is of.
+    for (const char* tier : {"", "low", "medium"}) {
+        const bool by_default = tier[0] == '\0';
+        const std::string name = by_default ? "high" : tier;
+        const std::string directory = std::string(CY_TEST_BINARY_DIR) + "/ground-" + name;
+        std::error_code made;
+        std::filesystem::create_directories(directory, made);
+        CY_REQUIRE(!made);
+        const cy::test::smoke::ProcessResult drawn =
+            run("--render " + cy::test::smoke::quoted(directory) + " --map " + package +
+                " --width 480 --height 270" + (by_default ? "" : " --ground " + name));
+        if (drawn.output.find("no requested graphics device on this machine") !=
+            std::string::npos) {
+            std::fprintf(stderr, "no requested graphics device on this machine; skipped\n");
+            return;
+        }
+        const std::string render = line_with(drawn.output, "rts map render ");
+        std::fprintf(stderr, "%s\n", render.c_str());
+        CY_REQUIRE_EQ(drawn.exit_code, 0);
+        // The tier asked for is the tier drawn: nothing fell back to the bake.
+        CY_CHECK_NE(render.find(" ground=" + name + " "), std::string::npos);
+        CY_CHECK_EQ(number_after(render, "validation_errors="), 0.0);
+        CY_CHECK_GT(number_after(render, "opaque_device_ms="), 0.0);
+        // THE TIER DOES NOT TOUCH THE GAME.
+        CY_CHECK_EQ(gameplay(drawn.output), gameplay(on_map.output));
+        if (by_default) {
+            check_golden(directory, "rts-map-420", "rts_map_420_layered.png");
+        }
+    }
+}
+
+CY_TEST_CASE("samples/13-rts-api: the layered ground under a camera that moves every frame") {
+    // Two frames are in flight and each has its own place on the ground. The player's camera is
+    // still, so a frame that read the other's place would draw the same picture; the orbit's is
+    // not.
+    const std::string directory = std::string(CY_TEST_BINARY_DIR) + "/ground-orbit";
+    std::error_code made;
+    std::filesystem::create_directories(directory, made);
+    CY_REQUIRE(!made);
+    const cy::test::smoke::ProcessResult drawn =
+        run("--render " + cy::test::smoke::quoted(directory) + " --map " +
+            cy::test::smoke::quoted(CY_RTS_MAP_PACKAGE) +
+            " --width 480 --height 270 --view overview --no-fog --no-hud");
+    if (drawn.output.find("no requested graphics device on this machine") != std::string::npos) {
+        std::fprintf(stderr, "no requested graphics device on this machine; skipped\n");
+        return;
+    }
+    const std::string render = line_with(drawn.output, "rts map render ");
+    CY_REQUIRE_EQ(drawn.exit_code, 0);
+    CY_CHECK_NE(render.find(" ground=high "), std::string::npos);
+    CY_CHECK_EQ(number_after(render, "validation_errors="), 0.0);
+    check_golden(directory, "rts-map-250", "rts_map_orbit_250_layered.png");
 }
 
 CY_TEST_CASE("samples/13-rts-api: the battle on the RTS test map, drawn, and its frame budget") {

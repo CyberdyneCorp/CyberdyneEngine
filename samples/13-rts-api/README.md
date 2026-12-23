@@ -113,6 +113,7 @@ just build-engine                                          cooks build/<p>/sampl
 cy_sample_rts-api --render <dir> --map frontier.cypak      the session drawn on the map, 1920x1080
     --width <n> --height <n>   --view overview   --video <dir> [--video-every <n>]
     --gi off   --no-fog   --no-hud   --no-ao   --no-shadows   --no-validation
+    --ground high|medium|low|baked                         how the ground is shaded; high unless asked
 just capture-rts-map                                       the images and the video below
 ctest -R 'rts_map|rts_api_map'                             the cook, the load, the run, the golden, the budget
 ```
@@ -120,6 +121,8 @@ ctest -R 'rts_map|rts_api_map'                             the cook, the load, t
 ![The player's view of the map at frame 420: blue's fog, the HUD, the camp's tower a ghost](../../docs/design/images/rts-map-game.png)
 
 ![The same session over the boxes it was drawn with before, and on the map](../../docs/design/images/rts-map-before-after.png)
+
+![The same frame with the ground from the baked image, left, and from its layers, right](../../docs/design/images/rts-map-ground.png)
 
 ![Without shadows, ambient occlusion, the GI and the fog; with shadows; with ambient occlusion and the GI; with the fog and the HUD](../../docs/design/images/rts-map-features.png)
 
@@ -131,10 +134,11 @@ map, the company's field included, black. `--no-fog` draws the map as it is.
 terrain is the engine's modifier stack evaluated by `terrain::evaluate_region`, the call the editor's
 terrain tools preview with — noise, hills, the carved lake, the flattened level and company field,
 roads, and brush strokes that raise, smooth and paint — its painted layers baked with the slope's
-rock and the shore's sand into one 2048-texel albedo; the forest is `foliage::generate_region` over
+rock and the shore's sand into one 2048-texel albedo, and written again as layers — a map of each
+texel's four strongest and two textures a layer; the forest is `foliage::generate_region` over
 a `TerrainQuery` of the cooked tiles, with the source's species, rules and exclusion zones; every
 building, resource and plant, and the skinned worker on the worker rig's eight joints, is built from
-primitives at cook time (`map/map_meshes.cpp`). The package is ten assets in the cooked-asset
+primitives at cook time (`map/map_meshes.cpp`). The package is 27 assets in the cooked-asset
 envelope under fixed ids (`map/map_format.h`), and the host reads it back BY ID through
 `AssetSystem` (`map/map_load.h`), each payload checked against its header's kind and content hash.
 `content/rts/README.md` is the source's reference.
@@ -153,9 +157,27 @@ company's sixteen and the camp's raiders by the rig's clips sampled for the sess
 forest is merged into one mesh a 32 m square, species and tint, so it is a few hundred draws rather
 than a draw a plant.
 
+**The ground** (`host/layered_ground.h`, `shaders/layered_ground.slang`) is shaded from its layers by
+`cy/layered_surface.slang`, in a variant of the opaque pass only the terrain's draw selects; its
+depth and shadow are the frame's own. `--ground` is the tier:
+
+| tier | what a pixel gets | opaque pass over the bake, 1920x1080 |
+|---|---|---|
+| `high` (default) | normal maps, slopes textured from the side, the repeat broken up | +0.36 to +0.45 ms |
+| `medium` | normal maps, slopes textured from the side | +0.32 ms |
+| `low` | the four layers blended by height, planar | +0.32 ms |
+| `baked` | the 2048-texel albedo, 6.25 cm a texel | — |
+
+The report's `ground=` is the tier drawn and `opaque_device_ms=` the pass's device time. A device
+that binds fewer than four descriptor sets, or a frame whose texture table has no room for the
+layers, draws `baked` and says why on the error stream. The eye's place on the ground is written
+every frame, into a buffer of that frame's own slot, because the frame before may still be drawing.
+Grass, dirt, sand, meadow and the ploughed field have no art yet: the cook computes stand-ins, so
+grass gains little, and the one stone texture is cut blocks, which reads as paving on a hillside.
+
 **The map does not touch the game.** `smoke.rts_api_map` holds every line of the gameplay report
 to the run with no picture — the lockstep company's digest `a61e5414c179f54a` included — save the GI's
-light readings, which the map's buildings are part of.
+light readings, which the map's buildings are part of; and the same at every tier of the ground.
 
 Measured on the RTX 5060 at 1920x1080, Development, no validation layer (`smoke.rts_api_map`'s
 third run): **a frame 12.1 ms on average** — recorded, submitted and waited for, so the processor's
@@ -163,7 +185,7 @@ half and the device's in series — against a budget of 16.7 ms (sixty frames a 
 frame 15.2 ms. The device's half is 8.3 ms, of which the GI 3.7 ms and the fog 0.075 ms; the game's
 own frame before it 1.7 ms. 437 draws (624 of them from the skinning pass over the frame's three
 geometry passes), 195 instances, 100 000 triangles, 684 plants. The cook takes about a second; the
-package is 7.2 MB on disk and 25 MB loaded, read in about 85 ms.
+package is 12.8 MB on disk and 43 MB loaded, read in about 100 ms.
 
 **One cost found on the way**, fixed at its root: assembling a frame integrated the sky's
 irradiance — 32 directions through the atmosphere — every frame although nothing it depends on had
@@ -459,8 +481,10 @@ user's directories. Its settings are `vsync`, `width` and `validation`. [`docs/g
 | `map/map_minimap.*` | ABI 1.16: the map as the topographic minimap reads it — heights, painted colours, roads, water. |
 | `map/` | The RTS test map: `map_source.*` (the `.cymap` reader), `map_cook.*` (the cook) and `cook_main.cpp` (`cy_rts_map_cook`), `map_meshes.*` (the kit, built from primitives), `map_format.*` (the package's assets and their payloads), `map_load.*` (the package read back by id through the asset system). |
 | `host/map_render.*` | `--map`: the session drawn on the cooked map with the engine's frame, its shadows, ambient occlusion, GI and fog, the units skinned, and the HUD. |
+| `host/layered_ground.*`, `shaders/layered_ground.slang` | The ground drawn from its layers: the tiers and the fallback, the opaque pass's variant, and its place under the eye, a copy a frame slot. |
+| `tests/test_layered_ground.cpp` | `integration.rts_layered_ground`: the tiers' names and features, the fallback's reasons, the eye's place in double precision, and a frame still on the device keeping its own. |
 | `tests/test_rts_map.cpp` | `integration.rts_map`: two cooks byte-identical, the package loaded back by id to the content cooked, the map's terrain, layers, buildings and forest, and damaged, mistyped, newer and truncated assets and malformed sources refused. |
-| `tests/test_rts_api_map.cpp` | `smoke.rts_api_map`: the session on the map against the headless run's gameplay, its golden still (`tests/references/rts_map_420.png`), and its frame at 1080p within 16.7 ms. |
+| `tests/test_rts_api_map.cpp` | `smoke.rts_api_map`: the session on the map against the headless run's gameplay, its golden stills (`tests/references/rts_map_420.png`, the ground baked, and `rts_map_420_layered.png` and `rts_map_orbit_250_layered.png`), every tier of the ground, and its frame at 1080p within 16.7 ms. |
 | `tests/test_rts_api_fog.cpp` | `smoke.rts_api_fog`: the session drawn with blue's fog and without, the camp by blue's sight, and what the stage costs. |
 | `tests/test_rts_api_gi.cpp` | `smoke.rts_api_gi`: the session drawn with the GI and without, the game's calls seen in the frame, and what a frame costs. |
 | `tests/test_rts_api_sample.cpp` | `integration.rts_api_sample`, declared from this directory's `CMakeLists.txt`; with the battle's digest, damage and events against its C++ twin. |

@@ -114,6 +114,8 @@ struct MapFlags {
             options.video_directory = argv[++index];
         } else if (std::strcmp(flag, "--video-every") == 0 && valued) {
             options.video_every = static_cast<cy::u32>(std::strtoul(argv[++index], nullptr, 10));
+        } else if (std::strcmp(flag, "--ground") == 0 && valued) {
+            return sample::rts::parse_ground_tier(argv[++index], options.ground);
         } else if (std::strcmp(flag, "--no-fog") == 0) {
             options.fog = false;
         } else if (std::strcmp(flag, "--no-hud") == 0) {

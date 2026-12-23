@@ -361,4 +361,17 @@ public float4 cyMaterialSampleTextureLevel(uint bindlessIndex, float2 uv, float 
 {
     return cyMaterialTextures[bindlessIndex].SampleLevel(cyMaterialSampler, uv, level);
 }
+
+/// The same sample with the CALLER'S GRADIENTS: for a sample inside a branch or a loop a neighbouring
+/// pixel may skip, where an implicit derivative is undefined.
+public float4 cyMaterialSampleTextureGrad(uint bindlessIndex, float2 uv, float2 uvDdx, float2 uvDdy)
+{
+    return cyMaterialTextures[bindlessIndex].SampleGrad(cyMaterialSampler, uv, uvDdx, uvDdy);
+}
+
+/// One texel of level 0, unfiltered: a texture that holds indices rather than colours.
+public float4 cyMaterialLoadTexture(uint bindlessIndex, uint2 texel)
+{
+    return cyMaterialTextures[bindlessIndex].Load(int3(int2(texel), 0));
+}
 #endif

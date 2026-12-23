@@ -14,9 +14,10 @@ it, and what holds it.
 | The source | `content/rts/frontier.cymap` | the terrain's modifier stack, its layers, materials, foliage rules and placements. [`content/rts/README.md`](../../content/rts/README.md) is the statement reference |
 | The cook | `samples/13-rts-api/map/map_cook.h`, `cy_rts_map_cook` | the source to a `.cypak`: `terrain::evaluate_region`, the albedo bake, `foliage::generate_region`, the kit, the package |
 | The kit | `samples/13-rts-api/map/map_meshes.h` | buildings, resources, plants and the skinned worker, built from primitives |
-| The format | `samples/13-rts-api/map/map_format.h` | the package's ten assets, their ids and their payloads; `content_digest` |
+| The format | `samples/13-rts-api/map/map_format.h` | the package's assets, their ids and their payloads; `content_digest` |
 | The loader | `samples/13-rts-api/map/map_load.h` | the package mounted, every asset read by id through `AssetSystem`, kind and hash checked |
 | The renderer | `samples/13-rts-api/host/map_render.h` | the session drawn on the map with the engine's frame |
+| The ground | `samples/13-rts-api/host/layered_ground.h` | the terrain's draw shaded from its layers by `cy/layered_surface.slang` |
 
 ## 2. Change the map
 
@@ -52,6 +53,18 @@ just capture-rts-map                                                        ever
 The controls switch one feature off each: `--gi off`, `--no-fog`, `--no-hud`, `--no-ao`,
 `--no-shadows`; `--no-validation` drops the graphics API's validation layer for a measurement.
 
+`--ground high|medium|low|baked` is how the ground is shaded. `high`, the default, blends up to four
+textured layers a pixel by height, with normal maps, slopes textured from the side and the repeat
+broken up; `medium` keeps the repeat; `low` also drops the normal maps and the side projection;
+`baked` draws the one image the cook made, which is also what a device that cannot draw the layers
+falls back to. The `rts map render` line names the tier drawn (`ground=`) and the opaque pass's
+device time (`opaque_device_ms=`).
+
+![The same frame with the ground from the baked image, left, and from its layers, right](../design/images/rts-map-ground.png)
+
+At 1920x1080 on the RTX 5060, `high` costs 0.36 ms more than `baked` in the 200-unit stress and
+0.45 ms more in the overview.
+
 A host of its own needs five things: the package loaded first (`load_map`), the map's buildings
 handed to the GI as boxes before the GI is built (`map_gi_boxes`, `HostOptions::extra_gi_boxes`),
 the fog of war's grid sized over the map's ground (`map::map_bounds`, `HostOptions::fog_bounds`,
@@ -67,6 +80,8 @@ the game's rules: what it changes is which ground the GI holds and the fog's gri
 | `integration.rts_map` | two cooks write byte-identical packages; the package loads back by id to the content cooked, digest for digest; the level flat, hills and a lake, painted layers and roads, buildings on the ground, a forest kept off the level and the roads, the skinned worker; damaged, mistyped, newer and truncated assets and malformed sources refused with their reasons |
 | `integration.rts_map` (fog) | the fog grid a run on the map builds covers the cooked terrain and the level; a unit of another side far from blue's sight, or off the grid, is not drawn |
 | `smoke.rts_api_map` | the session on the map: its gameplay report the headless run's on the same map (the lockstep digest included) and every fog decision the run's without a map; the fog grid the map's 128 m and the company's second group withheld; 420 frames drawn with skinned draws and no validation error, frame 420 against `tests/references/rts_map_420.png`, and a 1080p frame within 16.7 ms |
+| `smoke.rts_api_map` (ground) | every tier drawn as asked with no validation error and the same gameplay report; the default tier's frame 420 against `tests/references/rts_map_420_layered.png` |
+| `integration.rts_layered_ground` | the tiers' features, the fallback's reasons, and a frame still on the device keeping its own place on the ground |
 | `integration.render_assembly` | 'the sky's irradiance is reused while the atmosphere, the eye and the sun hold': the assembly cost the map's measurement found |
 
 Each was proved red by a mutation: a loader that skips the hash, a cook that leaves plants on the
@@ -74,6 +89,9 @@ roads, a renderer that drops the skinned draws, an assembly that integrates the 
 
 ## 5. Pitfalls
 
+* **Most layers have no art.** Grass, dirt, sand, meadow and the ploughed field are textures the cook
+  computes, so close grass is soft; stone is cut blocks, which reads as paving on a hillside. A
+  `surface` statement gives a layer real relief (`content/rts/README.md`).
 * **The forest is merged.** Plants are baked into one mesh a 32 m square, species and tint bucket;
   a renderer that wants wind, promotion or per-instance culling reads `FoliageData::plants` instead.
 * **The water is opaque.** The standard material has no opacity term, so the lake is a dark, glossy

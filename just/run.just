@@ -1937,7 +1937,7 @@ capture-rts-map *args:
     fi
     work="${build_dir}/rts-map-capture"
     rm -rf "${work}"
-    mkdir -p "${work}"/{game,overview,frames,boxes,map,plain,shadows,lit,all} docs/design/images \
+    mkdir -p "${work}"/{game,overview,frames,boxes,map,plain,shadows,lit,all,baked,layered} docs/design/images \
         docs/design/videos
     run() {
         local directory="$1"
@@ -1967,6 +1967,9 @@ capture-rts-map *args:
     run shadows --map "${package}" --width 640 --height 360 --gi off --no-fog --no-hud --no-ao
     run lit --map "${package}" --width 640 --height 360 --no-fog --no-hud
     run all --map "${package}" --width 640 --height 360
+    echo "==> ground      the same frame from the baked image and from the layers, no fog"
+    run baked --map "${package}" --ground baked --no-fog --no-hud
+    run layered --map "${package}" --no-fog --no-hud
 
     images=docs/design/images
     ffmpeg -y -loglevel error -i "${work}/game/rts-map-420.png" "${images}/rts-map-game.png"
@@ -1978,7 +1981,10 @@ capture-rts-map *args:
         -i "${work}/lit/rts-map-350.png" -i "${work}/all/rts-map-350.png" \
         -filter_complex "[0][1]hstack[top];[2][3]hstack[bottom];[top][bottom]vstack" \
         "${images}/rts-map-features.png"
-    echo "    ${images}/rts-map-{game,overview,before-after,features}.png"
+    ffmpeg -y -loglevel error -i "${work}/baked/rts-map-250.png" -i "${work}/layered/rts-map-250.png" \
+        -filter_complex "[0]crop=960:720:0:360[a];[1]crop=960:720:0:360[b];[a][b]hstack" \
+        "${images}/rts-map-ground.png"
+    echo "    ${images}/rts-map-{game,overview,before-after,features,ground}.png"
     echo "    docs/design/videos/rts-map.mp4"
 
 # THE PLAYED SAMPLES. `--play` opens a window through the desktop play host (samples/play): the
