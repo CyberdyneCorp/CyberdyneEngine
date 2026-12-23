@@ -130,7 +130,8 @@ public:
           clips_(allocator()),
           rig_(allocator()) {}
 
-    [[nodiscard]] Status build(bool planar, bool sync, std::initializer_list<SpaceSample> samples) {
+    [[nodiscard]] Status build(bool planar, bool sync, std::initializer_list<SpaceSample> samples,
+                               bool two_states = false) {
         if (Status built = build_biped(skeleton_); !built) {
             return built;
         }
@@ -170,6 +171,13 @@ public:
         status = status ? graph_.add_node(200, Name::intern("pose.state")) : status;
         status =
             status ? graph_.connect(100, Name::intern("pose"), 200, Name::intern("pose")) : status;
+        if (two_states) {
+            status = status ? graph_.add_node(201, Name::intern("pose.state")) : status;
+            status =
+                status ? graph_.set_property(201, Name::intern("name"), text("other")) : status;
+            status = status ? graph_.connect(100, Name::intern("pose"), 201, Name::intern("pose"))
+                            : status;
+        }
         if (!status) {
             return status;
         }
@@ -402,6 +410,29 @@ CY_TEST_CASE("animation: a synchronised space strides at the blend of its clips'
     const f32 travelled = -blended.travelled().z;
     const f32 expected = ((1.5F * 1.25F) + (4.0F * 0.75F)) * 0.5F * 0.8F;
     CY_CHECK_LT(std::fabs(travelled - expected), expected * 0.01F);
+}
+
+CY_TEST_CASE("animation: a synchronised space two states play moves its stride once a tick") {
+    Clip walk(allocator());
+    CY_REQUIRE(build_cycle(walk, "walk", 1.0F, 1.5F, Vec3{0.0F, 1.0F, 0.0F},
+                           {{"foot_l", 0.2F}, {"foot_r", 0.7F}})
+                   .has_value());
+    SpaceRig space;
+    CY_REQUIRE(space.build(false, true, {{&walk, 1.5F}}, true).has_value());
+    AnimationInstance instance(allocator());
+    CY_REQUIRE(instance.prepare(space.rig()).has_value());
+    const u16 other = graph::pose::find_state(space.program(), Name::intern("other"));
+    // From either state: a quarter of a second is a quarter of the one-second stride.
+    for (const u16 state : {u16{0}, other}) {
+        CY_REQUIRE(request_state(space.rig(), instance, state, 0.0F).has_value());
+        CY_REQUIRE(advance(space.rig(), instance, kTick, nullptr).has_value());
+        const f32 start = space.clock(instance, walk);
+        for (u32 tick = 0; tick < 15; ++tick) {
+            CY_REQUIRE(advance(space.rig(), instance, kTick, nullptr).has_value());
+        }
+        const f32 moved = space.clock(instance, walk) - start;
+        CY_CHECK_NEAR(moved - std::floor(moved), 0.25F, 1e-4F);
+    }
 }
 
 CY_TEST_CASE("animation: a blend space's root motion and events follow its pose weights") {
