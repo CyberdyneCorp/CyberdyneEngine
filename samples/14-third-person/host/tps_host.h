@@ -250,6 +250,8 @@ public:
         return hero_rig_.load_look(out);
     }
     [[nodiscard]] TpsIllumination& illumination() noexcept { return *gi_; }
+    /// The host's workers, idle while a frame is drawn.
+    [[nodiscard]] cy::jobs::JobSystem& workers() noexcept { return hero_rig_.jobs(); }
     /// The last `update`'s systems, milliseconds — the Swift game's frame, the stages, the GI and
     /// the audio — and what the GI's distance field solved: the played frame log's columns.
     [[nodiscard]] cy::Span<const cy::play::FrameScope> frame_scopes() noexcept;

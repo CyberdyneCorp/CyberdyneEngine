@@ -2137,6 +2137,8 @@ Status Renderer::start(ThirdPersonHost& host, const map::MapContent& content,
     if (Status made = state.create_frame(static_cast<u32>(materials)); !made) {
         return made;
     }
+    // The sky's integrals, in the frames that make them, go to the host's workers.
+    state.assembly.set_jobs(&host.workers());
     state.device_clock.create(*state.device, "third-person frame", 2, 0);
     if (Status made = state.create_clouds(); !made) {
         return made;

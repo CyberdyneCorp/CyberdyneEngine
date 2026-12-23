@@ -348,6 +348,11 @@ Status SkyViewTable::configure(SkyTableQuality quality) noexcept {
                             sky_table_height(quality));
 }
 
+bool same_sky_place(const Atmosphere& atmosphere, Vec3 built_at, Vec3 eye) noexcept {
+    const f32 tolerance = atmosphere.rayleigh_scale_height * kSkyMovementFraction;
+    return length_squared(eye - built_at) < tolerance * tolerance;
+}
+
 Expected<bool, Error> SkyViewTable::update(const Atmosphere& atmosphere, Vec3 view_position,
                                            Vec3 sun_direction, jobs::JobSystem* jobs) noexcept {
     if (radiance_.empty()) {
@@ -371,7 +376,7 @@ Expected<bool, Error> SkyViewTable::update(const Atmosphere& atmosphere, Vec3 vi
         last_atmosphere_.stellar_illuminance == atmosphere.stellar_illuminance &&
         last_atmosphere_.multiple_scattering_factor == atmosphere.multiple_scattering_factor;
     const bool sun_still = dot(sun, last_sun_) >= std::cos(kSunMovementThreshold);
-    const bool same_place = length_squared(view_position - last_position_) < 1.0F;
+    const bool same_place = same_sky_place(atmosphere, last_position_, view_position);
     if (built_ && same_atmosphere && sun_still && same_place) {
         ++stats_.reuses;
         return false;
