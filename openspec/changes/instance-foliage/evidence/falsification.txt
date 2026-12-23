@@ -1,0 +1,21 @@
+Each mutation was made alone, the suites rebuilt and run, and the source restored. "Red" names the
+suites that failed. The suites: unit.render_server, unit.rendering_motion_blur,
+integration.render_pipeline, render.foliage_surface.
+
+a run is drawn as its first draw alone            integration.render_pipeline, render.foliage_surface
+a run is drawn and then its draws again           integration.render_pipeline, render.foliage_surface
+a deformed draw merges                            integration.render_pipeline
+a pipeline that did not opt in is merged          integration.render_pipeline
+draws merge across surfaces                       unit.render_server
+draws merge only at one depth                     unit.render_server, integration.render_pipeline
+the vertex stage ignores the instance             render.foliage_surface
+the opaque fragment reads the run's first record  render.foliage_surface
+the cut-out reads the run's first record          render.foliage_surface
+the tint of the previous row is dropped           unit.rendering_motion_blur
+
+Three of them were green at first, and the tests were tightened until they were not: the deformed box
+is now drawn from both halves of its buffer, one plant of the crowd receives no shadow, and the
+history has a case whose tint changes between frames.
+
+A read of the previous rows cannot be a mutation: RowSink has no member that returns one, so it does
+not compile.
