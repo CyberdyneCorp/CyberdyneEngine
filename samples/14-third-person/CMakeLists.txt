@@ -56,6 +56,33 @@ add_custom_command(
     VERBATIM)
 add_custom_target(cy_third_person_package ALL DEPENDS "${CY_THIRD_PERSON_PACKAGE}")
 
+# THE PLANTS: content/vegetation's trees, bushes and ferns with every texture's mips built.
+set(CY_THIRD_PERSON_PLANT_SPECIES fir broadleaf shrub fern)
+set(CY_THIRD_PERSON_PLANT_SOURCE "${CMAKE_SOURCE_DIR}/content/vegetation")
+set(CY_THIRD_PERSON_PLANTS "${CMAKE_CURRENT_BINARY_DIR}/hillside.cyplants")
+file(GLOB CY_THIRD_PERSON_PLANT_FILES CONFIGURE_DEPENDS
+     "${CY_THIRD_PERSON_PLANT_SOURCE}/*.plant" "${CY_THIRD_PERSON_PLANT_SOURCE}/*.png")
+cy_add_module(
+    NAME cy_sample_plants
+    LAYER tools
+    SOURCES plants/plant_set.cpp
+    PUBLIC_INCLUDE_DIRS "${CMAKE_CURRENT_SOURCE_DIR}/plants"
+    PUBLIC_DEPENDENCIES cy::core-base cy::core-math cy::rendering-foliage-surface)
+cy_add_module(
+    NAME cy_plant_cook
+    LAYER tools
+    TYPE EXECUTABLE
+    SOURCES plants/cook_plants.cpp
+    PRIVATE_DEPENDENCIES cy_sample_plants cy::import)
+add_custom_command(
+    OUTPUT "${CY_THIRD_PERSON_PLANTS}"
+    COMMAND cy_plant_cook --source "${CY_THIRD_PERSON_PLANT_SOURCE}"
+            --out "${CY_THIRD_PERSON_PLANTS}" ${CY_THIRD_PERSON_PLANT_SPECIES}
+    DEPENDS cy_plant_cook ${CY_THIRD_PERSON_PLANT_FILES}
+    COMMENT "Cooking the third-person plants (content/vegetation)"
+    VERBATIM)
+add_custom_target(cy_third_person_plants ALL DEPENDS "${CY_THIRD_PERSON_PLANTS}")
+
 # ISSUE #87: the hillside's wind, streamed. content/audio/ambience/hillside_wind.ogg is cooked by
 # cy_audio_cook into a bare cooked track the host streams from disk — its Vorbis bitstream kept, its
 # loop comments carried, and a playback gain to -20 LUFS written beside them. Only with the
@@ -127,6 +154,7 @@ cy_add_module(
         "CY_THIRD_PERSON_MODULE_LIBRARY=\"${CY_THIRD_PERSON_MODULE_LIBRARY}\""
         "CY_THIRD_PERSON_MODULE_MANIFEST=\"${CY_THIRD_PERSON_MODULE_MANIFEST}\""
         "CY_THIRD_PERSON_PACKAGE=\"${CY_THIRD_PERSON_PACKAGE}\""
+        "CY_THIRD_PERSON_PLANTS=\"${CY_THIRD_PERSON_PLANTS}\""
     PRIVATE_DEPENDENCIES
         cy::abi
         cy::animation
@@ -150,7 +178,8 @@ cy_add_module(
         # The launch: a packaged game's installation verified before it starts (tools/ship/).
         cy::ship
         ${cy_third_person_ambience_dependencies})
-add_dependencies(cy_sample_third-person cy_sample_third-person_game cy_third_person_package)
+add_dependencies(cy_sample_third-person cy_sample_third-person_game cy_third_person_package
+                 cy_third_person_plants)
 # The played game's pad bindings (samples/play/play_bindings.h), header-only.
 target_include_directories(cy_sample_third-person PRIVATE "${CMAKE_SOURCE_DIR}/samples/play")
 if(cy_third_person_ambience_definitions)
@@ -165,6 +194,7 @@ if(CY_RENDERER_VULKAN)
                    host/render.cpp
                    "${CMAKE_SOURCE_DIR}/tests/render/golden.cpp")
     target_link_libraries(cy_sample_third-person PRIVATE
+                          cy_sample_plants cy::rendering-foliage-surface
                           cy::rendering-gi-gpu cy::rendering-pipeline cy::rendering-skinning
                           cy::rendering-occlusion cy::rendering-lighting cy::rendering-material
                           cy::rendering-upscale cy::rhi cy::rhi-null cy::rhi-vulkan)
@@ -198,6 +228,15 @@ if(CY_BUILD_TESTS)
     target_include_directories(cy_test_integration_third_person_sample
                                PRIVATE "${CMAKE_SOURCE_DIR}/tests/smoke")
     add_dependencies(cy_test_integration_third_person_sample cy_sample_third-person)
+
+    # integration.third_person_plants: the cooked plants, read back.
+    cy_add_test(
+        NAME third_person_plants
+        KIND integration
+        SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_third_person_plants.cpp"
+        DEPENDENCIES cy_sample_plants cy::rendering-foliage-surface
+        DEFINITIONS CY_THIRD_PERSON_PLANTS="${CY_THIRD_PERSON_PLANTS}")
+    add_dependencies(cy_test_integration_third_person_plants cy_third_person_plants)
 
     # integration.third_person_play: the game PLAYED under the desktop play host, headless — SDL's
     # dummy video driver, no device — its hands scripts pushed through the platform (play/).

@@ -1,0 +1,21 @@
+Mutations, one at a time, each rebuilt (shaders recompiled and re-embedded), run and restored.
+Linux, Vulkan, RTX 5060, validation on.
+
+mutation                                                   suite                             result, first check to fail
+---------------------------------------------------------- --------------------------------- ---------------------------
+the shadow pass does not cut out                           render.foliage_surface            red: |in_the_map - removed| <= 0.03
+the prepass does not cut out                               render.foliage_surface            red: the hole shows the floor
+a back face keeps the front's normal                       render.foliage_surface            red: turned <= 1
+create_surface_variant culls back faces                    render.foliage_surface            red: turned <= 1
+nothing comes through a leaf                               render.foliage_surface            red: gain(1) > 25
+motion vectors leave the wind out                          render.foliage_surface            red: measured against expected
+both levels of a fade keep the same pixels                 render.foliage_surface            red: both == 0, neither == 0
+a leaf's alpha averaged over the whole pixel               render.foliage_surface            red: |kept - 0.25| <= 0.08
+the wind bends branches by 0.36, not 0.42                  render.foliage_surface            red: worst <= 3.0e-4 against evaluate_response
+mips keep their averaged alpha                             unit.rendering_foliage_surface    red: coverage within 0.06
+a corrupt index is let through                             integration.third_person_plants   red: !accepts(altered)
+the cook ignores the cutoff                                integration.third_person_plants   red: coverage within 0.03
+
+The wind's factor was first changed without regenerating the test's own probe, which is compiled
+from the same module, and the suite stayed green: that run tested nothing. The row above is the run
+with the probe regenerated. `just quality-shader-headers` is what refuses a probe left behind.

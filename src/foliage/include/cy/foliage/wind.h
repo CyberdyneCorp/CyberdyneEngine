@@ -25,7 +25,7 @@
 // exists: a shader's algorithm that is only ever written in a shader is an algorithm nothing can
 // measure. "A gust crosses a treeline and the response travels with it" is a statement about this
 // function's output over positions and time, and it is measured here against a real wind field.
-// **The `.slang` module that runs it on a device is NOT in this milestone** — see README.md.
+// `cy/foliage_wind.slang` runs it on a device, and `render.foliage_surface` holds the two together.
 //
 // ================================================================================================
 // CONSISTENCY WITH OTHER CONSUMERS IS AN INPUT, NOT A CONVENTION

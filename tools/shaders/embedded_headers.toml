@@ -69,6 +69,12 @@ run = [["{python}", "src/rendering/selection/shaders/regenerate.py", "--slangc",
         "--clang-format", "{clang_format}"]]
 
 [[group]]
+name = "foliage_surface"
+headers = ["src/rendering/foliage_surface/src/foliage_surface_spirv.h"]
+run = [["{python}", "src/rendering/foliage_surface/shaders/regenerate.py", "--slangc", "{slangc}",
+        "--clang-format", "{clang_format}"]]
+
+[[group]]
 name = "ui"
 headers = ["src/ui/render/src/ui_spirv.h", "src/ui/render/src/ui_msl.h"]
 run = [["{python}", "src/ui/render/shaders/regenerate.py", "--slangc", "{slangc}",
@@ -362,6 +368,21 @@ run = [
      "--source", "../../../src/rendering/layered_surface/tests/shaders/layer_probe.slang",
      "src/rendering/layered_surface/tests/shaders/layer_probe_spirv.h",
      "kLayerProbeSpirv={scratch}/layer_probe.spv"],
+]
+
+[[group]]
+name = "foliage_surface_test_wind_probe"
+headers = ["src/rendering/foliage_surface/tests/shaders/wind_probe_spirv.h"]
+cwd = "src/rendering/foliage_surface/tests/shaders"
+source = "wind_probe.slang"
+include = ["../../../shaders"]
+compile = [["spirv", "compute", "evaluateWind", "wind_probe.spv"]]
+spirv_args = ["-fvk-use-entrypoint-name"]
+run = [
+    ["{python}", "tests/render/shaders/embed_spirv.py",
+     "--source", "../../../src/rendering/foliage_surface/tests/shaders/wind_probe.slang",
+     "src/rendering/foliage_surface/tests/shaders/wind_probe_spirv.h",
+     "kWindProbeSpirv={scratch}/wind_probe.spv"],
 ]
 
 [[group]]

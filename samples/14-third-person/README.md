@@ -20,7 +20,7 @@ just run-sample third-person --no-behaviours   the negative control: the same ho
 cy_sample_third-person --render <dir>          the run drawn at 1920x1080: seven stills
     --width <n> --height <n>   --video <dir> [--video-every <n>]   --audio <file.wav>
     --upscale native|quality|balanced|performance   --no-upscale   --no-gi   --no-ao
-    --no-shadows   --no-validation   --stills <every n>   --trace <every n>   --frames <n>
+    --no-shadows   --no-plants   --no-validation   --stills <every n>   --trace <every n>   --frames <n>
 just capture-third-person                      the images and the video below
 just capture-play-tps                          the played film and its stills
 ctest -R third_person                          the run, its digest, the golden, the budget, the play
@@ -103,16 +103,20 @@ which the host prints and never acts on.
 | **the stairs and the slope** | `cy::physics::CharacterController` over the Jolt world: the terrain as the triangle mesh the renderer draws, the courtyard's pieces and the map's buildings as boxes. Eight 18 cm risers climbed, a 10-degree ramp, a 20-degree hillside |
 | **the camera** | a third-person rig on the camera server — target, orbit, shoulder offset, **collision**, lens (`host/tps_host.cpp`) — whose batched collision and occlusion queries `cy::game_backend::CameraCollisionResolver` answers against the physics world every frame: a sphere swept from the hero's head toward where the rig wants the camera, the hero's own capsule passed through |
 | **the sound** | the audio server with a listener at the camera, six clips synthesised at start-up (`host/sounds.h`), and a stream player on the hero rig's job system streaming the cooked ambience as the track `ambience.hillside` (`--ambience <file>` names another; a build with `CY_AUDIO` off cooks none and the game plays its loop) |
+| **the trees** | fir trees, broadleaves, bushes and ferns derived from CC0 models ([`content/vegetation`](../../content/vegetation/README.md)), cooked by `cy_plant_cook` into `hillside.cyplants` and drawn through [`cy::rendering-foliage-surface`](../../src/rendering/foliage_surface/README.md): leaves cut out and lit through, three levels with a dithered cross-fade, and a breeze. The level's scatter says where they stand. `--no-plants` draws the kit's stylised ones instead |
 | **the frame** | `host/render.h`: the cooked hillside, its foliage and kit, the courtyard's pieces and a sky dome, the hero skinned on the device, the sun's 2048-texel shadow map round the hero, ambient occlusion, the device GI over the courtyard's boxes, and the **temporal upscaler** at Quality — the scene at 1286x724 reconstructed to 1920x1080 |
 
 ## The frame budget, measured
 
 On the RTX 5060 at 1920x1080, Development, no validation layer (`smoke.third_person_render`'s timed
-run): **a frame 7.9 ms on average** (7.5 to 9.3 ms across runs) — recorded, submitted and waited
-for — against a budget of **16.7 ms** (sixty frames a second); the device's half about 6.2 ms, of
-which the GI 2.6 to 2.8 ms. The game's own frame — the hero, the camera, and the GI's host update,
-which is most of it — is about 1 ms. Natively at 1920x1080 with temporal antialiasing instead of the
-upscaler the frame is 11.9 ms. The guide has the frame with each feature off.
+run): **a frame 11.7 ms on average**, on a machine shared with other work — recorded, submitted and
+waited for — against a budget of **16.7 ms** (sixty frames a second); the wait for the device about
+9.5 ms, of which the GI 3.1 ms. The game's own frame — the hero, the camera, and the GI's host
+update, which is most of it — is about 1 ms. Side by side with the kit's trees the plants add about
+1 ms to the device's time and 1 ms to the processor's
+([the measurements](../../openspec/changes/add-forward-foliage/evidence/cost.txt)). Natively at
+1920x1080 with temporal antialiasing instead of the upscaler the frame is about 20 ms, over the
+budget. The guide has the frame with each feature off, measured before the plants.
 
 ## What the tests check
 
@@ -157,6 +161,9 @@ layer, at 1920x1080 without — and holds the drawn run's gameplay to the headle
 
 ## Known limits
 
+* The plants are not in the physics world: the hero walks through them, as through the kit's. The
+  breeze is a constant of the sample with gusts in time, the same for every tree, not the engine's
+  wind field. Their textures are uncompressed, 46 MB beside a 12 MB level.
 * The level's pieces are boxes, and the ramp a turned one: there is no stair mesh, arch mesh or
   railing in the RTS kit, and the GI holds the ramp as the box round it.
 * The hero is built from primitives and skinned rigidly — one joint a vertex — so its elbows and

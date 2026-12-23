@@ -10,6 +10,9 @@
 #include <cy/core/math/projection.h>
 #include <cy/core/memory/system_allocator.h>
 #include <cy/rendering/assembly/frame_assembly.h>
+#include <cy/rendering/foliage_surface/coverage_mips.h>
+#include <cy/rendering/foliage_surface/foliage_surface.h>
+#include <cy/rendering/foliage_surface/level_fade.h>
 #include <cy/rendering/gi_gpu/gpu_frame.h>
 #include <cy/rendering/graph/executor.h>
 #include <cy/rendering/lighting/soft_shadows.h>
@@ -37,6 +40,7 @@
 #include "hero_rig.h"
 #include "level.h"
 #include "map_format.h"
+#include "plant_set.h"
 #include "tps_host.h"
 
 namespace sample::tps {
@@ -46,6 +50,7 @@ namespace rendering = cy::rendering;
 namespace pipeline = cy::rendering::pipeline;
 namespace gi_gpu = cy::rendering::gi_gpu;
 namespace upscale = cy::rendering::upscale;
+namespace foliage = cy::rendering::foliage;
 namespace rhi = cy::rhi;
 namespace map = sample::rts::map;
 using cy::Aabb;
@@ -95,6 +100,38 @@ constexpr f32 kSunDisc = 0.022F;
 constexpr u32 kTintBuckets = 3;
 /// The square the foliage is batched in, metres.
 constexpr f32 kBatchMetres = 32.0F;
+
+/// WHAT EACH OF THE LEVEL'S SPECIES IS DRAWN AS, and how it stands in the wind. A species that is
+/// not here — the boulders — keeps the map kit's mesh, batched.
+struct PlantKind {
+    const char* species;
+    const char* plant;
+    Vec3 leaf_colour;
+    /// The light a leaf lets through, a channel at a time.
+    Vec3 transmission;
+    foliage::WindResponse wind;
+};
+constexpr PlantKind kPlantKinds[] = {
+    {"pine", "fir", Vec3{1.7F, 1.7F, 1.7F}, Vec3{0.30F, 0.42F, 0.12F}, {0.035F, 0.35F, 4U}},
+    {"oak", "broadleaf", Vec3{1.7F, 1.7F, 1.7F}, Vec3{0.55F, 0.70F, 0.20F}, {0.030F, 0.25F, 4U}},
+    {"bush", "shrub", Vec3{1.7F, 1.7F, 1.7F}, Vec3{0.50F, 0.65F, 0.20F}, {0.020F, 0.20F, 4U}},
+    {"fern", "fern", Vec3{1.7F, 1.7F, 1.7F}, Vec3{0.50F, 0.70F, 0.20F}, {0.012F, 0.10F, 4U}},
+};
+constexpr f32 kLeafRoughness = 0.85F;
+constexpr f32 kWoodRoughness = 0.90F;
+/// The share of the screen's height a plant's bounding sphere covers while each level is drawn,
+/// finest first; the last is whatever is smaller.
+constexpr f32 kLevelCoverage[] = {0.45F, 0.11F};
+/// The width of a cross-fade as a share of its threshold: a metre or two of the hero's walk.
+constexpr f32 kLevelFadeBand = 0.18F;
+/// The breeze over the hillside, metres a second, and how much of it comes and goes in gusts.
+constexpr Vec3 kBreeze{2.3F, 0.0F, 1.4F};
+constexpr f32 kGust = 0.35F;
+constexpr f32 kGustSeconds = 9.0F;
+constexpr f32 kFrameSeconds = 1.0F / 60.0F;
+/// The set the instance table and the draw list are sized for.
+constexpr u32 kMaxInstances = 4096;
+constexpr u32 kMaxDraws = 16384;
 
 [[nodiscard]] f64 since_ms(std::chrono::steady_clock::time_point start) noexcept {
     return std::chrono::duration<f64, std::milli>(std::chrono::steady_clock::now() - start).count();
@@ -166,6 +203,8 @@ struct DrawPart {
     u32 index_count = 0;
     u32 material = 0;
     bool translucent = false;
+    /// A plant's leaf: cut out, and seen from both sides.
+    bool leaf = false;
 };
 
 struct DrawMesh {
@@ -173,13 +212,21 @@ struct DrawMesh {
     std::vector<DrawPart> parts;
     Vec3 low{0.0F, 0.0F, 0.0F};
     Vec3 high{0.0F, 0.0F, 0.0F};
+    /// A PLANT'S LEVELS: `parts` holds every level's, a level after another, and `level_parts` is
+    /// where each begins, with the end after the last. Empty for anything that is not a plant.
+    std::vector<u32> level_parts;
+    std::vector<cy::render::MeshLod> chain;
+
+    [[nodiscard]] bool plant() const noexcept { return !chain.empty(); }
 };
 
-/// The frame's three streams and its indices, built on the host and uploaded once.
+/// The frame's four streams and its indices, built on the host and uploaded once.
 struct Streams {
     std::vector<Vec3> positions;
     std::vector<u16> normals;
     std::vector<Vec2> uvs;
+    /// A plant's height and radius; nothing else in this level reads it.
+    std::vector<Vec2> places;
     std::vector<u32> indices;
 
     void vertex(Vec3 position, Vec3 normal, Vec2 uv) {
@@ -188,8 +235,25 @@ struct Streams {
         pipeline::pack_normal_stream(normal, any_tangent(normal), packed);
         normals.insert(normals.end(), packed, packed + 4);
         uvs.push_back(uv);
+        places.push_back(Vec2{0.0F, 0.0F});
+    }
+
+    void vertex(const plants::Vertex& from) {
+        positions.push_back(from.position);
+        u16 packed[4];
+        Vec2 place;
+        foliage::pack_place(from.normal, from.place, packed, place);
+        normals.insert(normals.end(), packed, packed + 4);
+        uvs.push_back(from.uv);
+        places.push_back(place);
     }
 };
+
+[[nodiscard]] const PlantKind* plant_kind(const std::string& species) noexcept {
+    const auto* found = std::ranges::find_if(
+        kPlantKinds, [&species](const PlantKind& kind) { return species == kind.species; });
+    return found == std::end(kPlantKinds) ? nullptr : found;
+}
 
 }  // namespace
 
@@ -213,6 +277,9 @@ struct Renderer::State {
         u32 index_slot = 0;
         rendering::skinning::SkinnedInstance skinned;
         std::vector<rendering::DrawSurface> surfaces;
+        /// A plant's own place in the sway, and the level it was drawn at last.
+        f32 wind_phase = 1.0F;
+        u32 level = 0;
     };
 
     cy::Allocator* allocator;
@@ -232,6 +299,8 @@ struct Renderer::State {
     pipeline::FrameRecorder recorder;
     cy::render::RenderServer server;
     pipeline::MaterialTextureTable textures;
+    plants::PlantSet plant_set;
+    foliage::FoliageSurface plant_surface;
     rendering::skinning::SkinnedScene skins;
     rendering::occlusion::AmbientOcclusionPass occlusion;
     gi_gpu::GpuGiFrame gi;
@@ -243,6 +312,7 @@ struct Renderer::State {
     rhi::BufferHandle positions;
     rhi::BufferHandle normals;
     rhi::BufferHandle uvs;
+    rhi::BufferHandle places;
     rhi::BufferHandle indices;
     rhi::BufferHandle readback;
     rhi::TextureHandle output;
@@ -264,6 +334,8 @@ struct Renderer::State {
     u32 sky = 0;
     /// The sky's materials: one a band, then the sun's.
     u32 first_sky_material = 0;
+    /// Each of `kPlantKinds`' first material, as an index into `material_slots`.
+    u32 first_plant_material[std::size(kPlantKinds)] = {};
     i32 hero_uv_base = 0;
     std::vector<Mat4> pose;
 
@@ -329,8 +401,8 @@ struct Renderer::State {
         description.far_plane = kFar;
         description.clusters = rendering::ClusterGridConfig{32, 18, 32};
         description.material_capacity = material_count;
-        description.max_draws = 8192;
-        description.max_instances = 1024;
+        description.max_draws = kMaxDraws;
+        description.max_instances = kMaxInstances;
         description.gpu_culling = false;
         description.post.ambient_occlusion = options.ambient_occlusion;
         description.global_illumination = options.gi;
@@ -413,7 +485,25 @@ struct Renderer::State {
         return cy::ok();
     }
 
-    /// The baked albedo and the content's textures, resident in the device's table.
+    /// A picture to make resident, whoever cooked it.
+    struct SourceImage {
+        const char* name = "";
+        u32 width = 0;
+        u32 height = 0;
+        u32 mips = 0;
+        bool srgb = false;
+        cy::Span<const u8> pixels;
+    };
+
+    [[nodiscard]] static SourceImage level_image(const map::TextureData& from) noexcept {
+        return SourceImage{
+            "level texture", from.width,
+            from.height,     from.mips,
+            from.srgb,       cy::Span<const u8>(from.pixels.data(), from.pixels.size())};
+    }
+
+    /// The level's textures, the plants' and, last, the baked albedo, resident in the device's
+    /// table.
     [[nodiscard]] Status create_textures(const map::MapContent& content,
                                          std::vector<u32>& slot_of_texture) noexcept {
         cy::render::RenderServerConfig config;
@@ -435,31 +525,40 @@ struct Renderer::State {
         if (Status made = textures.initialize(*device, *allocator, sampler); !made) {
             return made;
         }
-        std::vector<const map::TextureData*> sources;
-        sources.reserve(content.textures.size() + 1U);
+        std::vector<SourceImage> sources;
+        sources.reserve(content.textures.size() + plant_set.images.size() + 1U);
         for (const map::TextureData& texture : content.textures) {
-            sources.push_back(&texture);
+            sources.push_back(level_image(texture));
         }
-        sources.push_back(&content.albedo);
+        for (const plants::Image& image : plant_set.images) {
+            SourceImage source;
+            source.name = "plant texture";
+            source.width = image.width;
+            source.height = image.height;
+            source.mips = foliage::mip_count(image.width, image.height);
+            source.srgb = image.srgb;
+            source.pixels = cy::Span<const u8>(image.mips.data(), image.mips.size());
+            sources.push_back(source);
+        }
+        sources.push_back(level_image(content.albedo));
         std::vector<pipeline::TextureUpload> uploads;
         std::vector<cy::render::TextureHandle> handles;
-        for (const map::TextureData* texture : sources) {
+        for (const SourceImage& texture : sources) {
             cy::render::TextureRecord record;
-            record.name = cy::Name::intern("level texture");
-            record.format = texture->srgb ? cy::render::TextureFormat::Rgba8Srgb
-                                          : cy::render::TextureFormat::Rgba8Unorm;
+            record.name = cy::Name::intern(texture.name);
+            record.format = texture.srgb ? cy::render::TextureFormat::Rgba8Srgb
+                                         : cy::render::TextureFormat::Rgba8Unorm;
             record.usage_class = cy::render::TextureUsageClass::Color;
-            record.width = texture->width;
-            record.height = texture->height;
-            record.mip_levels = static_cast<u8>(texture->mips);
+            record.width = texture.width;
+            record.height = texture.height;
+            record.mip_levels = static_cast<u8>(texture.mips);
             cy::Expected<cy::render::TextureHandle, cy::Error> handle =
                 server.create_texture(record);
             if (!handle) {
                 return cy::make_unexpected(handle.error());
             }
             handles.push_back(*handle);
-            uploads.push_back(pipeline::TextureUpload{
-                *handle, cy::Span<const u8>(texture->pixels.data(), texture->pixels.size())});
+            uploads.push_back(pipeline::TextureUpload{*handle, texture.pixels});
         }
         if (Status uploaded = textures.upload(
                 server, cy::Span<const pipeline::TextureUpload>(uploads.data(), uploads.size()));
@@ -539,8 +638,8 @@ struct Renderer::State {
             if (which == map::kAlbedoTexture) {
                 return slot_of_texture.back();
             }
-            return which < slot_of_texture.size() - 1U ? slot_of_texture[which]
-                                                       : pipeline::kNoMaterialTexture;
+            return which < content.textures.size() ? slot_of_texture[which]
+                                                   : pipeline::kNoMaterialTexture;
         };
         for (const map::MapMaterial& material : content.layout.materials) {
             cy::Expected<u32, cy::Error> slot = table.allocate();
@@ -553,7 +652,86 @@ struct Renderer::State {
                 return set;
             }
         }
-        return create_sky_materials();
+        if (Status set = create_sky_materials(); !set) {
+            return set;
+        }
+        const cy::Span<const u32> images(slot_of_texture.data() + content.textures.size(),
+                                         plant_set.images.size());
+        return create_plant_materials(images);
+    }
+
+    [[nodiscard]] Status set_plant_material(u32 slot, const PlantKind& kind,
+                                            const plants::Material& material,
+                                            cy::Span<const u32> images) noexcept {
+        map::MapMaterial surface;
+        surface.base_colour = material.leaf ? kind.leaf_colour : Vec3{1.0F, 1.0F, 1.0F};
+        surface.roughness = material.leaf ? kLeafRoughness : kWoodRoughness;
+        surface.metallic = 0.0F;
+        surface.emission = Vec3{0.0F, 0.0F, 0.0F};
+        if (Status set = set_material(slot, surface, images[material.colour]); !set) {
+            return set;
+        }
+        if (!material.leaf) {
+            return cy::ok();
+        }
+        const rendering::StandardParameters ids;
+        rendering::MaterialTable& table = assembly.materials();
+        if (Status set = table.set_float(program, slot, ids.alpha_cutoff, plants::kLeafCutoff);
+            !set) {
+            return set;
+        }
+        const Vec3 through = kind.transmission;
+        if (Status set = table.set_color(program, slot, ids.subsurface_color,
+                                         Vec4{through.x, through.y, through.z, 1.0F});
+            !set) {
+            return set;
+        }
+        return table.set_texture(program, slot, ids.normal_texture, images[material.detail]);
+    }
+
+    /// The plants' materials, a species after another, and the pipelines that draw them.
+    [[nodiscard]] Status create_plant_materials(cy::Span<const u32> images) noexcept {
+        std::vector<foliage::WindResponse> responses(assembly.materials().capacity());
+        for (const PlantKind& kind : kPlantKinds) {
+            const plants::Species* species = plant_set.find(kind.plant);
+            if (species == nullptr) {
+                continue;
+            }
+            first_plant_material[&kind - kPlantKinds] = static_cast<u32>(material_slots.size());
+            for (const plants::Material& material : species->materials) {
+                cy::Expected<u32, cy::Error> slot = assembly.materials().allocate();
+                if (!slot) {
+                    return cy::make_unexpected(slot.error());
+                }
+                material_slots.push_back(*slot);
+                material_translucent.push_back(false);
+                responses[*slot] = kind.wind;
+                if (Status set = set_plant_material(*slot, kind, material, images); !set) {
+                    return set;
+                }
+            }
+        }
+        if (plant_set.species.empty()) {
+            return cy::ok();
+        }
+        const rendering::StandardParameters ids;
+        const rendering::MaterialParameter* cutoff = program.find(ids.alpha_cutoff);
+        const rendering::MaterialParameter* through = program.find(ids.subsurface_color);
+        const rendering::MaterialParameter* detail = program.find(ids.normal_texture);
+        if (cutoff == nullptr || through == nullptr || detail == nullptr) {
+            return cy::fail(cy::ErrorCode::NotFound,
+                            "the standard material lacks a parameter a plant reads");
+        }
+        const foliage::MaterialWords words{cutoff->offset / 4U, through->offset / 4U,
+                                           detail->offset / 4U};
+        if (Status made = plant_surface.create(
+                *device, pipelines, words,
+                cy::Span<const foliage::WindResponse>(responses.data(), responses.size()));
+            !made) {
+            return made;
+        }
+        recorder.set_draw_pipeline(&State::draw_pipeline, this);
+        return cy::ok();
     }
 
     /// The radiance of the sky `elevation` radians above the horizon, in the frame's units.
@@ -669,14 +847,14 @@ struct Renderer::State {
         return found;
     }
 
-    void fill_surfaces(Instance& instance) {
-        instance.surfaces.clear();
+    void add_surfaces(Instance& instance, u32 first, u32 end, u32 fade) {
         const DrawMesh& mesh = meshes[instance.mesh];
-        for (usize part = 0; part < mesh.parts.size(); ++part) {
+        for (u32 part = first; part < end; ++part) {
             rendering::DrawSurface surface;
             surface.material = material_slots[mesh.parts[part].material];
             surface.mesh = instance.mesh;
-            surface.surface = static_cast<u32>(part);
+            surface.surface = part;
+            surface.parameter_offset = fade;
             surface.blend = mesh.parts[part].translucent ? cy::render::BlendMode::Translucent
                                                          : cy::render::BlendMode::Opaque;
             instance.surfaces.push_back(surface);
@@ -688,7 +866,9 @@ struct Renderer::State {
         instance.mesh = mesh;
         instance.world = world;
         instance.tint = tint;
-        fill_surfaces(instance);
+        if (!meshes[mesh].plant()) {
+            add_surfaces(instance, 0, static_cast<u32>(meshes[mesh].parts.size()), 0);
+        }
         rendering::SpatialEntry entry;
         entry.bounds = transform_box(world, meshes[mesh].low, meshes[mesh].high);
         entry.stable_id = 5000U + instances.size();
@@ -727,10 +907,11 @@ struct Renderer::State {
         }
     }
 
-    /// The foliage, merged a 32 m square, a species and a tint at a time: one draw a material.
+    /// The scatter that is not a plant, merged a 32 m square, a species and a tint at a time: one
+    /// draw a material.
     [[nodiscard]] Status add_foliage(Streams& streams, const map::MapContent& content,
                                      u32 kit) noexcept {
-        const map::FoliageData& foliage = content.foliage;
+        const map::FoliageData& scatter = content.foliage;
         const map::MeshLibrary& library = content.props;
         const auto squares = static_cast<u32>(std::ceil(content.layout.size / kBatchMetres));
         for (u32 square = 0; square < squares * squares; ++square) {
@@ -739,8 +920,11 @@ struct Renderer::State {
             const f32 min_x = content.layout.origin_x + (static_cast<f32>(column) * kBatchMetres);
             const f32 min_z = content.layout.origin_z + (static_cast<f32>(row) * kBatchMetres);
             const Vec3 origin{min_x + (kBatchMetres * 0.5F), 0.0F, min_z + (kBatchMetres * 0.5F)};
-            for (u32 species = 0; species < foliage.species.size(); ++species) {
-                const map::MeshRange& range = library.meshes[foliage.species[species].mesh];
+            for (u32 species = 0; species < scatter.species.size(); ++species) {
+                if (drawn_as_plant(scatter.species[species].name)) {
+                    continue;
+                }
+                const map::MeshRange& range = library.meshes[scatter.species[species].mesh];
                 for (u32 bucket = 0; bucket < kTintBuckets; ++bucket) {
                     DrawMesh batch;
                     batch.vertex_offset = static_cast<i32>(streams.positions.size());
@@ -748,7 +932,7 @@ struct Renderer::State {
                     batch.high = Vec3{-1e9F, -1e9F, -1e9F};
                     std::vector<std::vector<u32>> part_indices(range.part_count);
                     u32 local = 0;
-                    for (const map::FoliagePlant& plant : foliage.plants) {
+                    for (const map::FoliagePlant& plant : scatter.plants) {
                         if (plant.species != species ||
                             (static_cast<u32>(plant.variation) % kTintBuckets) != bucket ||
                             plant.position.x < min_x || plant.position.x >= min_x + kBatchMetres ||
@@ -790,7 +974,7 @@ struct Renderer::State {
                         streams.indices.insert(streams.indices.end(), part_indices[part].begin(),
                                                part_indices[part].end());
                     }
-                    const map::FoliageSpecies& kind = foliage.species[species];
+                    const map::FoliageSpecies& kind = scatter.species[species];
                     const f32 t =
                         (static_cast<f32>(bucket) + 0.5F) / static_cast<f32>(kTintBuckets);
                     meshes.push_back(std::move(batch));
@@ -804,6 +988,93 @@ struct Renderer::State {
             }
         }
         (void)kit;
+        return cy::ok();
+    }
+
+    /// One shape of a species, all its levels one mesh.
+    [[nodiscard]] static DrawMesh plant_mesh(Streams& streams, const plants::Species& species,
+                                             const plants::Shape& shape, u32 first_material,
+                                             i32 vertex_offset) {
+        DrawMesh mesh;
+        mesh.vertex_offset = vertex_offset;
+        mesh.low = Vec3{1e9F, 1e9F, 1e9F};
+        mesh.high = Vec3{-1e9F, -1e9F, -1e9F};
+        for (usize level = 0; level < shape.levels.size(); ++level) {
+            const plants::Level& from = shape.levels[level];
+            cy::render::MeshLod lod;
+            lod.first_surface = static_cast<u32>(mesh.parts.size());
+            lod.surface_count = static_cast<u32>(from.parts.size());
+            lod.screen_coverage_threshold = level + 1U < shape.levels.size()
+                                                ? level_coverage(level, shape.levels.size())
+                                                : 0.0F;
+            lod.triangle_count = from.triangles();
+            mesh.level_parts.push_back(lod.first_surface);
+            mesh.chain.push_back(lod);
+            for (const plants::Part& part : from.parts) {
+                mesh.parts.push_back(DrawPart{static_cast<u32>(streams.indices.size()),
+                                              part.index_count, first_material + part.material,
+                                              false, species.materials[part.material].leaf});
+                for (u32 corner = 0; corner < part.index_count; ++corner) {
+                    const u32 vertex = species.indices[part.first_index + corner];
+                    streams.indices.push_back(vertex);
+                    mesh.low = cy::cwise_min(mesh.low, species.vertices[vertex].position);
+                    mesh.high = cy::cwise_max(mesh.high, species.vertices[vertex].position);
+                }
+            }
+        }
+        mesh.level_parts.push_back(static_cast<u32>(mesh.parts.size()));
+        return mesh;
+    }
+
+    /// A short chain — a fern's — goes from its finest straight to its card.
+    [[nodiscard]] static f32 level_coverage(usize level, usize levels) noexcept {
+        const usize last = std::size(kLevelCoverage) - 1U;
+        return kLevelCoverage[std::min(level + (std::size(kLevelCoverage) + 1U - levels), last)];
+    }
+
+    /// Whether the level's species `name` is drawn as one of the cooked plants.
+    [[nodiscard]] bool drawn_as_plant(const std::string& name) const noexcept {
+        const PlantKind* kind = plant_kind(name);
+        return kind != nullptr && plant_set.find(kind->plant) != nullptr;
+    }
+
+    /// The trees and bushes, an instance each so that each has its own level and its own sway.
+    [[nodiscard]] Status add_plants(Streams& streams, const map::FoliageData& level) noexcept {
+        for (u32 which = 0; which < level.species.size(); ++which) {
+            const map::FoliageSpecies& kind = level.species[which];
+            if (!drawn_as_plant(kind.name)) {
+                continue;
+            }
+            const PlantKind* drawn = plant_kind(kind.name);
+            const plants::Species& species = *plant_set.find(drawn->plant);
+            const auto vertex_offset = static_cast<i32>(streams.positions.size());
+            for (const plants::Vertex& vertex : species.vertices) {
+                streams.vertex(vertex);
+            }
+            const auto first_mesh = static_cast<u32>(meshes.size());
+            for (const plants::Shape& shape : species.shapes) {
+                meshes.push_back(plant_mesh(streams, species, shape,
+                                            first_plant_material[drawn - kPlantKinds],
+                                            vertex_offset));
+            }
+            for (const map::FoliagePlant& plant : level.plants) {
+                if (plant.species != which) {
+                    continue;
+                }
+                const u32 shape = plant.variation % static_cast<u32>(species.shapes.size());
+                const f32 shade = static_cast<f32>(plant.variation) / 255.0F;
+                const Mat4 world = Mat4::from_translation(plant.position) *
+                                   tilt_matrix(plant.tilt_x, plant.tilt_z) * yaw_matrix(plant.yaw) *
+                                   Mat4::from_scale(Vec3{plant.scale, plant.scale, plant.scale});
+                if (Status placed =
+                        add_instance(first_mesh + shape, world,
+                                     kind.tint_a + ((kind.tint_b - kind.tint_a) * shade));
+                    !placed) {
+                    return placed;
+                }
+                instances.back().wind_phase = foliage::instance_phase(plant.yaw);
+            }
+        }
         return cy::ok();
     }
 
@@ -968,6 +1239,9 @@ struct Renderer::State {
         if (Status planted = add_foliage(streams, content, kit); !planted) {
             return planted;
         }
+        if (Status planted = add_plants(streams, content.foliage); !planted) {
+            return planted;
+        }
         if (Status built = add_pieces(streams); !built) {
             return built;
         }
@@ -995,6 +1269,12 @@ struct Renderer::State {
             !made) {
             return made;
         }
+        if (Status made = upload_buffer("level places", streams.places.data(),
+                                        streams.places.size() * sizeof(Vec2),
+                                        rhi::BufferUsage::Vertex, places);
+            !made) {
+            return made;
+        }
         if (Status made = upload_buffer("level indices", streams.indices.data(),
                                         streams.indices.size() * sizeof(u32),
                                         rhi::BufferUsage::Index, indices);
@@ -1010,6 +1290,7 @@ struct Renderer::State {
         source.streams[pipeline::kPositionStream] = positions;
         source.streams[pipeline::kNormalStream] = normals;
         source.streams[pipeline::kUvStream] = uvs;
+        source.lightmap_uvs = places;
         source.geometry = &State::geometry;
         source.user = this;
         recorder.set_geometry(source);
@@ -1086,8 +1367,43 @@ struct Renderer::State {
         if (visible.gpu_slot >= self->instances.size()) {
             return {};
         }
-        const Instance& instance = self->instances[visible.gpu_slot];
+        Instance& instance = self->instances[visible.gpu_slot];
+        const DrawMesh& mesh = self->meshes[instance.mesh];
+        if (mesh.plant()) {
+            rendering::LodSettings settings;
+            settings.cross_fade_band = kLevelFadeBand;
+            const foliage::LevelChoice choice = foliage::choose_levels(
+                cy::Span<const cy::render::MeshLod>(mesh.chain.data(), mesh.chain.size()),
+                visible.coverage, settings, instance.level);
+            instance.surfaces.clear();
+            for (u32 draw = 0; draw < choice.count; ++draw) {
+                const foliage::LevelDraw& level = choice.draws[draw];
+                self->add_surfaces(instance, mesh.level_parts[level.level],
+                                   mesh.level_parts[level.level + 1U], level.fade);
+            }
+        }
         return {instance.surfaces.data(), instance.surfaces.size()};
+    }
+
+    /// A plant's pipeline, and the frame's own for everything else.
+    static bool draw_pipeline(pipeline::FramePipelineKind kind, const cy::render::DrawItem& item,
+                              const rendering::GpuDrawInstance& draw, void* user,
+                              pipeline::DrawPipelineSelection& out) noexcept {
+        const auto* self = static_cast<const State*>(user);
+        const DrawMesh& mesh = self->meshes[self->instances[draw.instance_slot].mesh];
+        return mesh.plant() && self->plant_surface.select(kind, mesh.parts[item.surface].leaf, out);
+    }
+
+    /// The air for the frame `slot` records.
+    void place_wind(u32 slot) noexcept {
+        if (!plant_surface.ready()) {
+            return;
+        }
+        foliage::WindFrame wind;
+        wind.seconds = static_cast<f32>(frame) * kFrameSeconds;
+        const f32 gust = std::sin(wind.seconds * 6.2831853F / kGustSeconds);
+        wind.wind = kBreeze * (1.0F + (kGust * gust));
+        plant_surface.place(slot, wind);
     }
 
     static bool geometry(const cy::render::DrawItem& item, const rendering::GpuDrawInstance& draw,
@@ -1158,7 +1474,7 @@ struct Renderer::State {
             row.tint[0] = instance.tint.x;
             row.tint[1] = instance.tint.y;
             row.tint[2] = instance.tint.z;
-            row.tint[3] = 1.0F;
+            row.tint[3] = instance.wind_phase;
         }
     }
 
@@ -1343,6 +1659,7 @@ struct Renderer::State {
             return cy::make_unexpected(began.error());
         }
         const u32 slot = *began;
+        place_wind(slot);
         graph.reset();
         rendering::assembly::AssemblyView frame_view;
         frame_view.fov_y_radians = fov;
@@ -1477,6 +1794,7 @@ Renderer::~Renderer() {
         state.occlusion.destroy();
         state.skins.destroy();
         state.textures.shutdown();
+        state.plant_surface.destroy();
         state.bindings.shutdown();
         state.pipelines.shutdown();
         if (!state.shadow_view.is_null()) {
@@ -1488,8 +1806,8 @@ Renderer::~Renderer() {
                 device->destroy_texture(*texture);
             }
         }
-        for (rhi::BufferHandle* buffer :
-             {&state.positions, &state.normals, &state.uvs, &state.indices, &state.readback}) {
+        for (rhi::BufferHandle* buffer : {&state.positions, &state.normals, &state.uvs,
+                                          &state.places, &state.indices, &state.readback}) {
             if (!buffer->is_null()) {
                 device->destroy_buffer(*buffer);
             }
@@ -1514,9 +1832,16 @@ Status Renderer::start(ThirdPersonHost& host, const map::MapContent& content,
     if (Status made = state.create_device(); !made) {
         return made;
     }
-    if (Status made =
-            state.create_frame(static_cast<u32>(content.layout.materials.size()) + kSkyBands + 1U);
-        !made) {
+    if (!options.plants.empty()) {
+        if (Status loaded = plants::load_plant_set(options.plants, state.plant_set); !loaded) {
+            return loaded;
+        }
+    }
+    usize materials = content.layout.materials.size() + kSkyBands + 1U;
+    for (const plants::Species& species : state.plant_set.species) {
+        materials += species.materials.size();
+    }
+    if (Status made = state.create_frame(static_cast<u32>(materials)); !made) {
         return made;
     }
     std::vector<u32> slot_of_texture;

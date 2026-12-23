@@ -205,6 +205,10 @@ inline constexpr u32 kForwardPassStreamCount = 4;
 /// directly; the rigid streams keep this encoding, so every frame drawn before is the frame it was.
 void pack_normal_stream(Vec3 normal, Vec3 tangent, u16 out[4]) noexcept;
 
+/// The same vertex with two numbers of the surface's own where the tangent goes, for a vertex stage
+/// that derives its tangent frame another way.
+void pack_normal_scalars(Vec3 normal, f32 first, f32 second, u16 out[4]) noexcept;
+
 // --- The blocks the shader reads ---------------------------------------------------------------
 
 /// `cy/globals.slang`'s `CyGlobalsData`, at set 0 binding 0.
@@ -576,6 +580,14 @@ public:
     [[nodiscard]] Expected<rhi::GraphicsPipelineHandle, Error> create_vertex_variant(
         FramePipelineKind kind, rhi::ShaderModuleHandle vertex, rhi::PipelineLayoutHandle layout,
         rhi::ShaderModuleHandle fragment = {}) const noexcept;
+    /// `create_vertex_variant` for a surface that decides which texels it covers: a leaf's cut-out.
+    /// The fragment stage replaces the standard one in the depth, shadow or opaque pass and has to
+    /// write what that pass writes — `CyDepthOutput`, the depth as one float, or the colour — and
+    /// `cull` replaces the pass's own, so a card can have two sides. Opaque still tests depth
+    /// EQUAL, so it shades what the depth variant kept.
+    [[nodiscard]] Expected<rhi::GraphicsPipelineHandle, Error> create_surface_variant(
+        FramePipelineKind kind, rhi::ShaderModuleHandle vertex, rhi::PipelineLayoutHandle layout,
+        rhi::ShaderModuleHandle fragment, rhi::CullMode cull) const noexcept;
     /// The standard rigid vertex stage of the opaque and transparent passes: what a variant that
     /// replaces only the fragment hands `create_vertex_variant`. The depth prepass's positions are
     /// this stage's, which the opaque pass's EQUAL test relies on.
@@ -610,10 +622,13 @@ private:
     [[nodiscard]] Expected<rhi::GraphicsPipelineHandle, Error> make_geometry_pipeline(
         rhi::Device& device, const PipelineSetup& setup, FramePipelineKind kind,
         rhi::ShaderModuleHandle vertex, rhi::PipelineLayoutHandle layout, bool graph_vertex,
-        rhi::ShaderModuleHandle fragment = {}, bool skinned = false) const noexcept;
+        rhi::ShaderModuleHandle fragment = {}, bool skinned = false,
+        rhi::CullMode cull = rhi::CullMode::Back) const noexcept;
     [[nodiscard]] Expected<rhi::GraphicsPipelineHandle, Error> make_shadow_pipeline(
         rhi::Device& device, rhi::ShaderModuleHandle vertex, rhi::PipelineLayoutHandle layout,
-        bool graph_vertex) const noexcept;
+        bool graph_vertex, rhi::ShaderModuleHandle fragment = {},
+        // Front-face culling keeps the receiver from shadowing itself at a shallow sun angle.
+        rhi::CullMode cull = rhi::CullMode::Front) const noexcept;
     [[nodiscard]] Status create_resolve_pipeline(rhi::Device& device,
                                                  const PipelineSetup& setup) noexcept;
     [[nodiscard]] Status create_temporal_pipeline(rhi::Device& device,

@@ -1,0 +1,30 @@
+1920x1080 full screen, upscaler at Quality (1286x724), RTX 5060, Vulkan, Development, no validation,
+no vsync, fixed clock, samples/14-third-person/play/run.input. Four runs of each, alternating
+between the plants and the kit's stylised ones (--no-plants) on the same level; the median over the
+runs of each run's median, 99th percentile and worst frame. The machine was shared and under load
+(load average 6 to 9 on it), so the processor's columns are on the high side for both.
+
+hillside, the shipped level: 977 plants          plants                  kit
+                                          p50    p99   worst     p50    p99   worst
+  work, ms                              10.06  13.03   14.55    7.85   9.88   10.72
+  device wait                            7.25   9.02    9.41    6.20   7.97    8.15
+  assemble                               1.22   2.00    2.95    0.62   0.95    1.11
+  record                                 0.47   0.70    0.74    0.33   0.54    0.64
+
+dense, 2271 plants (a test level, not committed)
+  work, ms                              15.23  21.91   24.84   10.87  14.56   16.65
+  device wait                           10.82  13.40   15.16    8.49  10.48   10.99
+  assemble                               2.52   6.36   10.32    0.84   1.84    4.74
+  record                                 0.98   2.30    3.93    0.48   1.00    1.35
+
+The hillside is inside the 16.7 ms budget. The dense level is not: its 99th percentile is 21.9 ms.
+The device's share is inside it; what is over is the processor. Timers put in afterwards (2 runs, not
+committed) say where: `InstanceHistory::advance`, which reads its rows back out of mapped device
+memory, takes 0.61 ms of the hillside's median frame and 1.17 ms of the dense level's, against 0.14
+with the kit's merged trees. Culling, listing and sorting the draws take 0.10 and 0.17 ms, and
+recording them 0.15 and 0.26 (tasks 5.2).
+
+smoke.third_person_play holds the hillside's 99th percentile and worst frame to 16.7 ms. On this
+machine, shared with other builds, it passed 5 of 9 runs. The failures' worst frames were 16.75 to
+36.4 ms with the device wait never above 11.5, so what ran over was the processor's half; at a load
+average under 3 the worst frame was 11.2 and 9.7 ms. The kit has about 3 ms more room.

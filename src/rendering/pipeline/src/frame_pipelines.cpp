@@ -97,6 +97,14 @@ void pack_normal_stream(Vec3 normal, Vec3 tangent, u16 out[4]) noexcept {
     out[3] = to_half(encoded_tangent.y);
 }
 
+void pack_normal_scalars(Vec3 normal, f32 first, f32 second, u16 out[4]) noexcept {
+    const Vec2 encoded = encode_octahedral(normal);
+    out[0] = to_half(encoded.x);
+    out[1] = to_half(encoded.y);
+    out[2] = to_half(first);
+    out[3] = to_half(second);
+}
+
 const char* frame_pipeline_kind_name(FramePipelineKind kind) noexcept {
     switch (kind) {
         case FramePipelineKind::Depth:
@@ -184,6 +192,24 @@ Expected<rhi::GraphicsPipelineHandle, Error> FramePipelines::create_vertex_varia
         return fail(ErrorCode::InvalidArgument, "depth variant has a fixed fragment output");
     }
     return make_geometry_pipeline(*device_, setup_, kind, vertex, layout, true, fragment);
+}
+
+Expected<rhi::GraphicsPipelineHandle, Error> FramePipelines::create_surface_variant(
+    FramePipelineKind kind, rhi::ShaderModuleHandle vertex, rhi::PipelineLayoutHandle layout,
+    rhi::ShaderModuleHandle fragment, rhi::CullMode cull) const noexcept {
+    if (!ready_ || vertex.is_null() || layout.is_null() || fragment.is_null()) {
+        return fail(ErrorCode::InvalidArgument,
+                    "surface variant requires a ready frame and both shaders");
+    }
+    if (kind == FramePipelineKind::Shadow) {
+        return make_shadow_pipeline(*device_, vertex, layout, true, fragment, cull);
+    }
+    if (kind != FramePipelineKind::Depth && kind != FramePipelineKind::Opaque) {
+        return fail(ErrorCode::InvalidArgument,
+                    "surface variant requires the depth, shadow or opaque pass");
+    }
+    return make_geometry_pipeline(*device_, setup_, kind, vertex, layout, true, fragment, false,
+                                  cull);
 }
 
 Status FramePipelines::create_modules(rhi::Device& device) noexcept {
@@ -470,7 +496,7 @@ Status FramePipelines::create_viewmodel_pipelines(rhi::Device& device,
 Expected<rhi::GraphicsPipelineHandle, Error> FramePipelines::make_geometry_pipeline(
     rhi::Device& device, const PipelineSetup& setup, FramePipelineKind kind,
     rhi::ShaderModuleHandle vertex, rhi::PipelineLayoutHandle layout, bool graph_vertex,
-    rhi::ShaderModuleHandle fragment, bool skinned) const noexcept {
+    rhi::ShaderModuleHandle fragment, bool skinned, rhi::CullMode cull) const noexcept {
     const bool depth_only = kind == FramePipelineKind::Depth;
     const bool blended = kind == FramePipelineKind::Transparent;
     // A SKINNED DRAW'S FRAME IS THE SKINNING PASS'S OUTPUT, `render::PackedNormalTangent`, bound
@@ -540,9 +566,9 @@ Expected<rhi::GraphicsPipelineHandle, Error> FramePipelines::make_geometry_pipel
     description.name = frame_pipeline_kind_name(kind);
     description.layout = layout;
     description.vertex_shader = vertex;
-    description.fragment_shader = fragment.is_null() ? forward_fragment_ : fragment;
-    if (depth_only) {
-        description.fragment_shader = depth_fragment_;
+    description.fragment_shader = fragment;
+    if (fragment.is_null()) {
+        description.fragment_shader = depth_only ? depth_fragment_ : forward_fragment_;
     }
     description.vertex_bindings = Span<const rhi::VertexBinding>(bindings, stream_count);
     description.vertex_attributes = Span<const rhi::VertexAttribute>(attributes, stream_count);
@@ -568,7 +594,7 @@ Expected<rhi::GraphicsPipelineHandle, Error> FramePipelines::make_geometry_pipel
     description.depth_stencil.depth_write_enable = depth_only;
     description.depth_stencil.depth_compare =
         kind == FramePipelineKind::Opaque ? rhi::CompareOp::Equal : rhi::CompareOp::GreaterOrEqual;
-    description.rasterisation.cull_mode = blended ? rhi::CullMode::None : rhi::CullMode::Back;
+    description.rasterisation.cull_mode = blended ? rhi::CullMode::None : cull;
     description.rasterisation.front_face = rhi::FrontFace::CounterClockwise;
 
     Expected<rhi::GraphicsPipelineHandle, Error> created =
@@ -622,7 +648,7 @@ Status FramePipelines::create_shadow_pipeline(rhi::Device& device) noexcept {
 
 Expected<rhi::GraphicsPipelineHandle, Error> FramePipelines::make_shadow_pipeline(
     rhi::Device& device, rhi::ShaderModuleHandle vertex, rhi::PipelineLayoutHandle layout,
-    bool graph_vertex) const noexcept {
+    bool graph_vertex, rhi::ShaderModuleHandle fragment, rhi::CullMode cull) const noexcept {
     // A graph vertex variant takes the forward streams, which the recorder binds for it; the
     // standard shadow pipeline reads the position alone.
     const rhi::VertexBinding bindings[] = {
@@ -645,7 +671,7 @@ Expected<rhi::GraphicsPipelineHandle, Error> FramePipelines::make_shadow_pipelin
     description.name = "directional shadow depth";
     description.layout = layout;
     description.vertex_shader = vertex;
-    description.fragment_shader = shadow_fragment_;
+    description.fragment_shader = fragment.is_null() ? shadow_fragment_ : fragment;
     description.vertex_bindings = Span<const rhi::VertexBinding>(bindings, stream_count);
     description.vertex_attributes = Span<const rhi::VertexAttribute>(attributes, stream_count);
     description.color_attachments = Span<const rhi::ColorAttachmentState>(&color, 1);
@@ -653,8 +679,7 @@ Expected<rhi::GraphicsPipelineHandle, Error> FramePipelines::make_shadow_pipelin
     description.depth_stencil.depth_test_enable = true;
     description.depth_stencil.depth_write_enable = true;
     description.depth_stencil.depth_compare = rhi::CompareOp::GreaterOrEqual;
-    // Front-face culling keeps the receiver from shadowing itself at a shallow sun angle.
-    description.rasterisation.cull_mode = rhi::CullMode::Front;
+    description.rasterisation.cull_mode = cull;
     description.rasterisation.front_face = rhi::FrontFace::CounterClockwise;
     Expected<rhi::GraphicsPipelineHandle, Error> created =
         device.create_graphics_pipeline(description);
