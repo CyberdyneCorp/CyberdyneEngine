@@ -226,7 +226,9 @@ cy::Status HillsideGrass::prepare(cy::rendering::RenderGraph& graph, u32 slot,
     const Breeze breeze = breeze_at(view.frame);
     input_.wind = breeze.wind;
     input_.time_seconds = breeze.seconds;
-    input_.previous_time_seconds = input_.time_seconds - kTick;
+    const Breeze before = breeze_at(view.frame > 0 ? view.frame - 1 : 0);
+    input_.previous_wind = before.wind;
+    input_.previous_time_seconds = before.seconds;
     input_.pixel_at_one_metre =
         2.0F * std::tan(view.fov_y_radians * 0.5F) / static_cast<f32>(view.render_height);
     const auto started = std::chrono::steady_clock::now();

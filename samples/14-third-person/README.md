@@ -163,7 +163,7 @@ layer, at 1920x1080 without — and holds the drawn run's gameplay to the headle
 ## Known limits
 
 * The plants are not in the physics world: the hero walks through them, as through the kit's. The
-  breeze is a constant of the sample (`host/breeze.h`), one for every tree and blade, not the
+  breeze is a formula of the sample (`host/breeze.h`), one for every tree and blade, not the
   engine's wind field. Their textures are uncompressed, 46 MB beside a 12 MB level.
 * The level's pieces are boxes, and the ramp a turned one: there is no stair mesh, arch mesh or
   railing in the RTS kit, and the GI holds the ramp as the box round it.
