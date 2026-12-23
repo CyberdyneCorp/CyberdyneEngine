@@ -79,6 +79,7 @@ cy_add_module(
         cy::rendering-graph
         cy::rendering-pipeline
         cy::rendering-sky
+        cy::rendering-sky-gpu
         cy::rendering-upscale
         cy::rhi
         cy::rhi-null
@@ -193,3 +194,24 @@ cy_add_test(
             "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_shore_surf.cpp"
             "${CMAKE_CURRENT_SOURCE_DIR}/shore_surf.cpp"
     DEPENDENCIES cy::water)
+
+# The sky run's push modes: the GPU-cloud dome is background like the plain one, and the
+# showcase's linear sky does not share the dive's push lane. No device.
+cy_add_test(
+    NAME world_sky_run
+    KIND unit
+    SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_sky_run.cpp"
+    DEPENDENCIES cy::core-base)
+
+# The horizon measurement smoke.world_reference_clouds imports: standard library only. No device.
+add_test(NAME unit.world_horizon_png
+         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_horizon_png.py")
+set_tests_properties(unit.world_horizon_png PROPERTIES LABELS "unit" TIMEOUT 30)
+
+# The shared-field CPU capture still uses the world renderer. Missing GPU means not evaluated.
+add_test(NAME smoke.world_reference_clouds
+         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/reference_clouds_test.py"
+                 --sample "$<TARGET_FILE:cy_sample_world>"
+         WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
+set_tests_properties(smoke.world_reference_clouds PROPERTIES
+                     LABELS "smoke" TIMEOUT "${CY_WORLD_QUIET_TIMEOUT}" SKIP_RETURN_CODE 3)

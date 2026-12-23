@@ -97,6 +97,39 @@ class Sandbox:
         return result.returncode, result.stdout + result.stderr
 
 
+class WorldMslHeaderTest(unittest.TestCase):
+    def test_water_fragment_uses_a_single_metal_pointer_address_space(self) -> None:
+        header = HERE.parents[2] / "samples/10-world/shaders/water_msl.h"
+        fragment = header.read_text(encoding="utf-8").split("kWaterFragmentMsl", 1)[1]
+        self.assertNotRegex(fragment, r"\bthread\s+float4\s+device\s*\*")
+
+    def test_large_msl_literal_keeps_standard_include_at_global_scope(self) -> None:
+        root = HERE.parents[2]
+        generator = root / "samples/10-world/shaders/embed_msl.py"
+        with tempfile.TemporaryDirectory() as directory:
+            module = pathlib.Path(directory) / "test.metal"
+            header = pathlib.Path(directory) / "test_msl.h"
+            for size in (1, 100_000):
+                with self.subTest(size=size):
+                    write(module, "// test\n" * size)
+                    subprocess.run(
+                        [sys.executable, str(generator), str(header), f"kTestMsl={module}"],
+                        check=True,
+                        capture_output=True,
+                    )
+                    emitted = header.read_text(encoding="utf-8")
+                    namespace = emitted.index("namespace cy::sample::world")
+                    if size == 1:
+                        self.assertNotIn("#include <array>", emitted)
+                        self.assertIn("inline constexpr char kTestMsl[]", emitted)
+                    else:
+                        self.assertLess(emitted.index("#include <array>"), namespace)
+                        # Joined at static initialisation, not as one large constant
+                        # evaluation; the guard lets the world and water headers share the helper.
+                        self.assertIn("inline const auto kTestMsl = join_msl(", emitted)
+                        self.assertIn("#ifndef CY_SAMPLE_WORLD_JOIN_MSL", emitted)
+
+
 class CheckTest(unittest.TestCase):
     def setUp(self) -> None:
         self.directory = tempfile.TemporaryDirectory()

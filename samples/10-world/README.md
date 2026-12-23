@@ -758,3 +758,144 @@ This route does not measure the final water shading separately: that draw
 shares the main scene render encoder with non-water work. It also does not
 replace the optional in-app CSV timestamp query columns; leave them blank
 when the backend cannot measure them.
+
+## Shared-field cloud capture (experimental)
+
+Use `--reference-clouds` to draw the dome from CyberSky's existing CPU march, from the
+capture eye and with the same weather, layer wind and time used by the ground shadow.
+The capture skips the stand-in cloud shader. It still interpolates between dome vertices:
+it is a reference for a future per-pixel GPU pass, not a real-time quality preset.
+
+After building the sample, run these from the repository root (a graphics device is required):
+
+```sh
+mkdir -p /tmp/cy-clouds/{baseline,reference}
+sample=build/dev/samples/10-world/cy_sample_world
+"$sample" --frames /tmp/cy-clouds/baseline --regions 4 --seconds 2 --fps 4 --seed 20260913
+"$sample" --frames /tmp/cy-clouds/reference --regions 4 --seconds 2 --fps 4 --seed 20260913 --reference-clouds
+ctest --test-dir build/dev -R 'smoke.world_reference_clouds' --output-on-failure
+```
+
+Compare the corresponding frames, not different times or cameras. The smoke check also
+requires the same authoritative digest in both modes. The reference deliberately rejects
+`--headless` and `--budget-ms` so it cannot count as a real-time GPU result.
+
+
+
+### Per-pixel GPU experiment
+
+The sample consumes the engine's [volumetric cloud API](../../src/rendering/sky_gpu/README.md),
+which owns the device pass and shader. The sample only adapts its own sky and reflection bindings.
+`--gpu-clouds` uses one compute dispatch to reconstruct the 129 × 56 × 129
+camera-local density volume, then marches the volume per sky fragment, including
+the sky in water reflections. The CPU uploads the weather map and layer parameters,
+not the voxels. It uses the same `CloudField` seed, coverage, advection and erosion as
+the CPU oracle and the ground shadow. The visual pass lights each sample with three
+multiple-scattering octaves of a two-lobe phase, a view-dependent powder term and sky light that
+falls off toward the base of the layer. The default dome, CPU reference and
+authoritative simulation are unchanged.
+
+```sh
+mkdir -p /tmp/cy-clouds/gpu
+build/dev/samples/10-world/cy_sample_world --frames /tmp/cy-clouds/gpu \
+    --regions 4 --seconds 2 --fps 4 --seed 20260913 --gpu-clouds
+```
+
+The view marches a curved altitude shell up to 60 km with a distance fade. The two-rate
+grid gives 44 of 64 intervals per side to the first 20 km (about 455 m per horizontal
+cell); the outer interval is coarser. The step budget follows the boundary along each ray.
+A warm-up oracle checks 8,192 GPU voxels against the CPU reconstruction. The smoke test
+requires occupied samples for its seeded case, all three render paths and one simulation
+digest. The capture still needs aerial perspective and is incompatible with `--headless`,
+`--reference-clouds` and `--budget-ms`. Temporal cloud accumulation and a matched visual
+comparison against Unreal remain separate work.
+
+The clouds combine with the detailed ocean (`--ocean-world`, `--water-detail`, the shore
+fixture and `--water-dive`). Like the plain dome, the marched dome is drawn at the reverse-Z
+clear plane in those views, so the sea reaches the true horizon beyond the dome's radius, and
+under the dive the clouded sky crosses the water medium (the sky run's set carries the real
+placement and aerial table beside the density brick). The run modes are in `sky_run.h`;
+`unit.world_sky_run` checks them, `smoke.world_reference_clouds` requires the authored
+ocean's horizon to stay in place when `--gpu-clouds` is added, and `smoke.world_water_dive`
+repeats the dive under clouds. On the RTX 5060 (Vulkan, 1920 × 1080, whole-frame GPU median over
+2 × 40 frames) the authored open sea costs 2.42 ms with the plain dome and 5.04 ms with
+balanced clouds, which are marched for the sky and again for its reflection.
+
+![The authored open sea with balanced clouds on Vulkan, frame 15: the marched dome at its own depth (left) and at the clear plane (right)](../../docs/design/images/clouds-ocean-horizon-vulkan-ab.png)
+
+
+### Cumulus showcase
+
+Capture a camera move in real simulated seconds, with bright skies and a game-authored
+cumulus map rather than the demo's accelerated day cycle:
+
+```sh
+mkdir -p /tmp/cy-cumulus
+build/dev/samples/10-world/cy_sample_world --frames /tmp/cy-cumulus \
+    --regions 4 --seconds 2 --fps 24 --width 1920 --height 1080 --seed 20260913 \
+    --gpu-clouds --cloud-showcase
+```
+
+This optional presentation profile uses a finer world-anchored lattice, 112 integration
+steps and four shadow taps. It sends scene-linear sky radiance to the frame resolve and
+adds view-only world-space erosion for the fine fringe; ground shadows continue to
+read the shared density field. Each pixel offsets its samples within the step by interleaved
+gradient noise, fixed per pixel, so rays do not cross the density lattice in lockstep; there is
+no temporal reprojection. This does not change the standard or interactive modes.
+
+
+With `--gpu-clouds`, add `--filter-horizon` to soften the atmospheric transition
+between sky and distant ground. This optional CPU filter blends adjacent dome
+rings in linear light before the clouds are drawn. It preserves the ground colour
+away from the horizon and leaves the cloud sampling budget unchanged. Banding inside
+the clouds is handled by the per-pixel sample offsets, not by this filter. The default
+and reference paths are unchanged.
+
+### Game quality and measurements
+
+Use `--cloud-quality performance|balanced|cinematic` with `--gpu-clouds` to choose
+a resource and view-step budget. The ordinary GPU-cloud mode defaults to balanced;
+the authored showcase defaults to cinematic. Either override keeps the same weather,
+light, the camera path and authoritative simulation.
+
+| Profile | Density lattice | Max view steps | Light samples |
+| --- | ---: | ---: | ---: |
+| Performance | 97 × 40 × 97 | 48 | 2 |
+| Balanced | 129 × 56 × 129 | 64 | 2 |
+| Cinematic | 193 × 64 × 193 | 112 | 4 |
+
+```sh
+python3 samples/10-world/benchmark_cloud_profiles.py \
+    --sample build/dev/samples/10-world/cy_sample_world --output /tmp/cloud-profiles.csv
+```
+
+The benchmark renders three rotated 48-frame runs per profile at 1080p, without writing
+frames. Its p95 and worst values are **whole-frame** times on that workload, not cloud
+rendering alone. Cloud input preparation is also reported separately, already included
+in build time. A blank cloud compute GPU time means this device did not provide usable
+timestamps; it is not zero. Performance on full game maps, physical mobile devices,
+and under camera or weather stress requires its own measurement. Whole-frame GPU times for
+each tier against the default dome, measured on Vulkan at 1080p, are in the
+[volumetric clouds guide](../../docs/guides/volumetric-clouds.md#4-quality-tiers-and-what-they-cost).
+
+
+### Authoring cloud cover and shadows
+
+These options are independent from `--cloud-quality`:
+
+- `--cloud-cover clear|few|broken|overcast`: authored sky presets; omit it for the existing
+  weather driver (or the showcase's authored cumulus banks).
+- `--cloud-coverage 0..1`: change the weather map's mean coverage. It is an authoring
+  weight, not a screen-percentage measurement or a change to the weather simulation.
+  Zero clears the volume. The renderer then dispatches one workgroup to invalidate the
+  header instead of rebuilding the density grid.
+- `--cloud-ground-shadow off|neutral|soft|defined`: projected direct-light shadow on
+  terrain, foliage and water. Soft uses a coarser field and gentler transmission curve;
+  defined uses finer cells and stronger contrast. Off disables projection, not the
+  global attenuation already present in sky lighting.
+- `--cloud-self-shadow neutral|soft|defined`: light and dark regions *inside* the clouds.
+  Alters contrast with the same light samples and leaves opacity unchanged.
+
+For example, use `--gpu-clouds --cloud-cover overcast --cloud-ground-shadow soft --cloud-quality balanced`.
+The cover and self-shadow controls require the GPU cloud mode. Both can also be used
+with `--cloud-showcase` for a comparable camera move at constant light.

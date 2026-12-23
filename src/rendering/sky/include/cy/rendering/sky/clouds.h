@@ -111,6 +111,10 @@ public:
     /// rather than estimated.
     [[nodiscard]] u64 bytes() const noexcept;
 
+    /// Pack one word per cell into an exactly sized row-major span: coverage, type, moisture
+    /// in the low three bytes. Copies stored quantized values, without sampling or requantizing.
+    [[nodiscard]] Status pack_cells(Span<u32> destination) const noexcept;
+
     [[nodiscard]] u32 cells_per_edge() const noexcept { return cells_; }
     [[nodiscard]] f32 cell_metres() const noexcept { return cell_metres_; }
     /// Bumped by every write. What a temporal history is rejected against when nothing finer is
@@ -193,6 +197,18 @@ struct CloudLayerSet {
 
 /// The four the specification names, at Earth's altitudes.
 [[nodiscard]] CloudLayerSet default_cloud_layers() noexcept;
+
+enum class CloudCoverPreset : u8 { Clear, Few, Broken, Overcast };
+
+/// Authoring defaults, independent of the renderer's sample budget. A game can substitute
+/// its own weather map, override map_coverage, or use these layers as an editable starting point.
+struct CloudCoverRecipe {
+    CloudLayerSet layers;
+    f32 map_coverage = 0.0F;
+    f32 storminess = 0.0F;
+    f32 diffuse_sky = 0.0F;  ///< Optional art-direction blend toward neutral diffuse skylight.
+};
+[[nodiscard]] CloudCoverRecipe cloud_cover_recipe(CloudCoverPreset preset) noexcept;
 
 // ================================================================================================
 // WEATHER STATE — the input, owned by another row

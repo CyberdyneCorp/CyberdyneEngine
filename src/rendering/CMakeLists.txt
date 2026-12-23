@@ -129,6 +129,8 @@ add_subdirectory(temporal)
 # of ray marching. M7 task 10.4. It names nothing in gi/, which is what lets "sufficient for GI's
 # sky term" be a measurement in its own suite rather than a claim.
 add_subdirectory(sky)
+# Optional device cloud renderer; CyberSky itself remains usable headless.
+add_subdirectory(sky_gpu)
 
 # THE COMPOSITION POINT WHERE THE ATMOSPHERE BECOMES ILLUMINATION. M11.c tasks 2.1–2.4, and the
 # whole of [dependency cycle 2](docs/roadmap/dependencies.md): the physical atmosphere landed at M10

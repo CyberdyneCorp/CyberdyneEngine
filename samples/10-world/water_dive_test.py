@@ -34,8 +34,8 @@ def capture(binary, root, tag, flags):
     return digest[1], images, output
 
 
-def visible_rgb(path):
-    """This sample writes RGB8 unfiltered PNG; do not count compressed framing as content."""
+def rgb_rows(path):
+    """The rows of this sample's RGB8 unfiltered PNG, each led by its filter byte."""
     data = path.read_bytes()
     if data[:8] != b"\x89PNG\r\n\x1a\n":
         raise RuntimeError(f"{path}: not PNG")
@@ -47,8 +47,36 @@ def visible_rgb(path):
         if tag == b"IEND":
             break
         pos += size + 12
-    pixels = zlib.decompress(b"".join(idat))
+    return zlib.decompress(b"".join(idat))
+
+
+def visible_rgb(path):
+    """Do not count compressed framing as content."""
+    pixels = rgb_rows(path)
     return max(pixels) > 24 and len(set(pixels)) > 12
+
+
+def magenta_pixels(path, width=640):
+    """Saturated magenta: what the clouded sky showed when its medium read the density brick."""
+    pixels = rgb_rows(path)
+    stride = 1 + 3 * width
+    count = 0
+    for row in range(len(pixels) // stride):
+        line = pixels[row * stride + 1:(row + 1) * stride]
+        count += sum(1 for i in range(0, len(line), 3)
+                     if line[i + 1] < 10 and line[i] > 100 and line[i + 2] > 100)
+    return count
+
+
+def check_cloud_dive(binary, root, expected):
+    """The dive under GPU clouds: same simulation, and the clouded sky crosses a real medium."""
+    clouded = capture(binary, root, "clouds", ["--water-dive", "--gpu-clouds"])
+    if not clouded or clouded[0] != expected:
+        raise RuntimeError("GPU clouds changed the dive simulation")
+    stained = {image.name: magenta_pixels(image) for image in clouded[1]}
+    stained = {name: count for name, count in stained.items() if count}
+    if stained:
+        raise RuntimeError(f"The clouded sky under the dive read no water medium: {stained}")
 
 
 def check_metal_pipeline_split():
@@ -98,6 +126,7 @@ def main():
         if ordinary[1][below].read_bytes() == dive[1][below].read_bytes():
             raise RuntimeError("The below-water frame did not differ from the ordinary view")
         check_wet_dive(args.sample, root, dive[0])
+        check_cloud_dive(args.sample, root, dive[0])
         print(f"Dive crossed the waterline in 32 frames; digest {dive[0]}, zero RHI errors")
         return 0
 
