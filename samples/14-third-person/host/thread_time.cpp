@@ -4,7 +4,9 @@
 #include "thread_time.h"
 
 #if defined(__linux__)
+#    include <charconv>
 #    include <cstdio>
+#    include <system_error>
 #endif
 
 namespace sample::tps {
@@ -20,10 +22,14 @@ ThreadTime thread_time() noexcept {
     char text[96] = {};
     const cy::usize read = std::fread(text, 1, sizeof(text) - 1U, file);
     (void)std::fclose(file);
-    unsigned long long ran = 0;
-    unsigned long long queued = 0;
-    // NOLINTNEXTLINE(cert-err34-c): two of the kernel's own counters, and the count is checked
-    if (read > 0 && std::sscanf(text, "%llu %llu", &ran, &queued) == 2) {
+    const char* const end = text + read;
+    cy::u64 ran = 0;
+    cy::u64 queued = 0;
+    const auto first = std::from_chars(text, end, ran);
+    if (first.ec != std::errc{} || first.ptr == end) {
+        return out;
+    }
+    if (std::from_chars(first.ptr + 1, end, queued).ec == std::errc{}) {
         out.ran_ms = static_cast<cy::f64>(ran) * 1e-6;
         out.queued_ms = static_cast<cy::f64>(queued) * 1e-6;
     }

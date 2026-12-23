@@ -13,7 +13,6 @@
 namespace {
 
 using cy::Vec3;
-using sample::tps::GiBox;
 using sample::tps::LevelPiece;
 
 }  // namespace
