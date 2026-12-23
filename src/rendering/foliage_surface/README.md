@@ -70,4 +70,5 @@ Mutations: `openspec/changes/add-forward-foliage/evidence/falsification.txt`.
 * No aggregate representation: a distant forest is many cards, not one object. Plants are culled and
   given their levels one at a time, not by `cy::foliage`'s clusters.
 * The shadow pass draws the opaque list, so a plant off screen casts only as far as the cull is
-  widened, and a plant outside the shadow map is still submitted to it.
+  widened. A caller can give a plant's shadow a draw of its own (`render::kInstanceShadowOnly` through
+  `DrawSurface::set_flags`), a level coarser or left out, as `samples/14-third-person` does.
