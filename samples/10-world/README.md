@@ -513,7 +513,8 @@ in the order the dependencies force. `stage.h`/`stage.cpp` are the renderer and 
 | `--regions <n>` | regions per side. 24 is the 24x24 grid M10's spike measured on |
 | `--still-frame <n>` | which frame the still is taken from |
 | `--upscale <mode>` | `native`, `quality`, `balanced` or `performance`: the world drawn at the mode's render extent with the temporal framework's jitter as the viewport's offset, and reconstructed by `upscale::TemporalUpscalePass` at the frame's `Temporal` stage. No motion vectors, so it reprojects by the camera. `off`, the default, is the frame before, byte for byte |
-| `--terrain-error-pixels <n>` | how far from its full-detail surface a terrain tile may be drawn. 1 is the default; 0 draws every tile in view at full detail, the picture to compare with |
+| `--terrain-error-pixels <n>` | how far from its full-detail surface a terrain tile may be drawn. 1 is the default |
+| `--terrain-full-detail` | draw every terrain tile in view at full detail, the picture to compare with |
 | `--hold <n>` | draw the still's view `n` more times with the world held before the still is written, and print the median device time of those frames |
 | `--no-frame-files` | draw every frame of the take without writing its PNG |
 

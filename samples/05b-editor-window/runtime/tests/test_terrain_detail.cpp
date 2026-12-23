@@ -81,7 +81,19 @@ node 1 - "test" "Sun"
     return text;
 }
 
-terrain::RegionSnapshot hills(u32 tiles, f32 extent, f32 height) {
+struct Land {
+    const char* name;
+    f32 height;
+    f32 period;
+    f32 fine_height;
+    f32 fine_period;
+};
+/// Crags a few quads across, which need full detail a long way off.
+constexpr Land kJagged{"jagged", 70.0F, 420.0F, 8.4F, 60.0F};
+/// Broad hills with gentle detail on them.
+constexpr Land kRolling{"rolling", 120.0F, 1400.0F, 4.0F, 260.0F};
+
+terrain::RegionSnapshot hills(u32 tiles, f32 extent, const Land& land = kJagged) {
     terrain::RegionDescription region;
     region.terrain = 7;
     region.tiles = tiles;
@@ -93,8 +105,8 @@ terrain::RegionSnapshot hills(u32 tiles, f32 extent, f32 height) {
         terrain::Modifier noise;
         noise.kind = terrain::ModifierKind::Noise;
         noise.bounds = all;
-        noise.amplitude = scale == 0 ? height : height * 0.12F;
-        noise.period = scale == 0 ? 420.0F : 60.0F;
+        noise.amplitude = scale == 0 ? land.height : land.fine_height;
+        noise.period = scale == 0 ? land.period : land.fine_period;
         noise.iterations = 4;
         noise.seed = 11 + scale;
         CY_REQUIRE(stack.add(noise).has_value());
@@ -229,7 +241,7 @@ CY_TEST_CASE("a large terrain draws far fewer triangles and looks as it does at 
         return;
     }
     constexpr f32 kExtent = 1024.0F;
-    const terrain::RegionSnapshot snapshot = hills(8, kExtent, 70.0F);
+    const terrain::RegionSnapshot snapshot = hills(8, kExtent);
     view.show(snapshot, kExtent);
     const Vec3 eye{500.0F, 130.0F, 1000.0F};
     const Vec3 forward{0.0F, -0.25F, -1.0F};
@@ -260,7 +272,7 @@ CY_TEST_CASE("a tile behind the camera is not drawn, and a hill there still thro
         return;
     }
     constexpr f32 kExtent = 512.0F;
-    terrain::RegionSnapshot snapshot = hills(8, kExtent, 1.0F);
+    terrain::RegionSnapshot snapshot = hills(8, kExtent);
     for (Vec3& at : snapshot.positions) {
         at.y = 0.0F;
     }
@@ -302,12 +314,22 @@ CY_TEST_CASE("the guide's pictures, when asked") {
         return;
     }
     constexpr f32 kExtent = 4096.0F;
-    view.show(hills(16, kExtent, 260.0F), kExtent);
+    view.show(hills(16, kExtent, kRolling), kExtent);
     const Vec3 eye{1900.0F, 420.0F, 3900.0F};
     const Vec3 forward{0.1F, -0.18F, -1.0F};
-    write_picture(directory, "levels.png", kWide, kHigh, view.draw(eye, forward));
+    const std::vector<u32> levels = view.draw(eye, forward);
+    const u64 drawn = view.frame().terrain_drawn().triangles;
+    write_picture(directory, "levels.png", kWide, kHigh, levels);
     view.frame().set_terrain_detail(kFull);
-    write_picture(directory, "full.png", kWide, kHigh, view.draw(eye, forward));
+    const std::vector<u32> full = view.draw(eye, forward);
+    write_picture(directory, "full.png", kWide, kHigh, full);
+    const Difference difference = compare(levels, full);
+    std::fprintf(stderr,
+                 "picture: %llu triangles against %llu; mean difference %.3f levels, %.3f%% of "
+                 "pixels over 16\n",
+                 static_cast<unsigned long long>(drawn),
+                 static_cast<unsigned long long>(view.frame().terrain_drawn().triangles),
+                 difference.mean, difference.plain * 100.0);
 }
 
 CY_TEST_CASE("what large terrains cost along a fast flight, when asked") {
@@ -315,15 +337,17 @@ CY_TEST_CASE("what large terrains cost along a fast flight, when asked") {
         return;
     }
     const struct {
+        Land land;
         u32 tiles;
         f32 extent;
-    } sizes[] = {{8, 1024.0F}, {16, 2048.0F}, {16, 4096.0F}};
+    } sizes[] = {{kJagged, 8, 1024.0F},  {kJagged, 16, 2048.0F},  {kJagged, 16, 4096.0F},
+                 {kRolling, 8, 1024.0F}, {kRolling, 16, 2048.0F}, {kRolling, 16, 4096.0F}};
     for (const auto& size : sizes) {
         Viewport view(1920, 1080, true);
         if (!view.usable()) {
             return;
         }
-        view.show(hills(size.tiles, size.extent, 90.0F), size.extent);
+        view.show(hills(size.tiles, size.extent, size.land), size.extent);
         constexpr u32 kFrames = 180;
         std::vector<f64> wall;
         std::vector<f64> opaque;
@@ -346,9 +370,9 @@ CY_TEST_CASE("what large terrains cost along a fast flight, when asked") {
         std::ranges::sort(wall);
         std::ranges::sort(opaque);
         std::fprintf(stderr,
-                     "terrain cost %.0f m: %llu triangles mean, %llu most, %u draws most; frame "
+                     "terrain cost %s %.0f m: %llu triangles mean, %llu most, %u draws most; frame "
                      "%.2f ms median, %.2f ms 99th; opaque pass %.3f ms median, %.3f ms 99th\n",
-                     static_cast<f64>(size.extent),
+                     size.land.name, static_cast<f64>(size.extent),
                      static_cast<unsigned long long>(triangles / kFrames),
                      static_cast<unsigned long long>(most), draws, wall[kFrames / 2],
                      wall[(kFrames * 99) / 100], opaque[kFrames / 2], opaque[(kFrames * 99) / 100]);

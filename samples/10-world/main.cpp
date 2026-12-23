@@ -165,9 +165,10 @@ struct Options {
     /// The water's quality tier: `high` evaluates the whole detail spectrum per pixel, `medium`
     /// every second train and `low` every fourth, with the foam's lace drawn at its mean.
     std::string water_quality = "high";
-    /// How far from its full-detail surface a terrain tile may be drawn, in pixels. Zero draws
-    /// every tile in view at full detail, which is what a picture is compared with.
+    /// How far from its full-detail surface a terrain tile may be drawn, in pixels.
     f32 terrain_error_pixels = 1.0F;
+    /// Every tile in view at full detail, which is what a picture is compared with.
+    bool terrain_full_detail = false;
     u32 water_detail_stride = 1;
     bool upscaled = false;
     cy::rendering::upscale::UpscaleMode upscale_mode = cy::rendering::upscale::UpscaleMode::Quality;
@@ -317,6 +318,7 @@ private:
             cursor.number("--seconds", out.seconds) ||
             cursor.number("--budget-ms", out.budget_ms) ||
             cursor.number("--terrain-error-pixels", out.terrain_error_pixels) ||
+            cursor.flag("--terrain-full-detail", out.terrain_full_detail) ||
             cursor.flag("--headless", out.headless) ||
             cursor.flag("--no-cloud-shadows", out.no_cloud_shadows) ||
             cursor.flag("--reference-clouds", out.reference_clouds) ||
@@ -965,7 +967,7 @@ struct Band {
     stage.set_water_detail(authored_ocean ? authored_ocean->visual_ripples : default_water_detail);
     cy::terrain::DetailPolicy detail;
     detail.max_error_pixels = options.terrain_error_pixels;
-    if (options.terrain_error_pixels <= 0.0F) {
+    if (options.terrain_full_detail) {
         detail.max_quad_pixels = 1.0e-6F;
     }
     stage.set_terrain_detail(detail);
