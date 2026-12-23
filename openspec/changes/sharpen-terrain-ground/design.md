@@ -12,8 +12,9 @@ At 1024 a layer takes 3.15 MB, against 2.8 MB for the old 512 pair. The same tex
 ## 1024 and not 2048
 
 A texel at 1024 is 2.4 to 3.9 mm. A camera 0.75 m above the ground sees a texel of the 512 textures spread
-over several pixels, and measures about twice the detail at 1024 (`evidence/cost.txt`). 2048 would quarter
-the repository's budget for the change: the fourteen new images are 25.0 MB at 1024, at seven bits a channel.
+over several pixels, and measures about twice the detail at 1024 (`evidence/cost.txt`). The fourteen
+new images are 25.0 MB at 1024, at seven bits a channel; at 2048 they would be about four times that, far past
+what the repository should take for this.
 
 ## The sampler
 
