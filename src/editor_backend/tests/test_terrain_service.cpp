@@ -610,6 +610,41 @@ CY_TEST_CASE("terrain.evaluate: format 2 evaluates a brush stack to format 1's b
     CY_CHECK(first.holes == second.holes);
 }
 
+CY_TEST_CASE("terrain.evaluate: a stroke in progress shows its ground and marks nothing stale") {
+    const auto in_progress = [](std::vector<Record> stack, const Stroke& live, cy::u32 format) {
+        stack.push_back(brush(0, live));
+        std::vector<cy::u8> out = records(stack);
+        out[0] = static_cast<cy::u8>(format);
+        // The live record is the last one, and its enabled byte follows its identity and kind.
+        const std::size_t record = 16 + 3 + stack.back().body.size();
+        out[out.size() - record + 17] = 2;
+        return out;
+    };
+    Session session;
+    const Record hill = brush(1, stroke(1, kRaise));
+    const Stroke cut = stroke(2, kHole);
+    CY_CHECK(evaluate(session, {hill}).stale.empty());
+
+    const Reply drawing = decode(session.submit(in_progress({hill}, cut, 3)));
+    CY_CHECK(drawing.hole_quads > 0U);
+    CY_CHECK(drawing.stale.empty());
+
+    // Abandoned, nothing was ever stale. Recorded, it answers the ground it showed and marks it.
+    CY_CHECK(evaluate(session, {hill}).stale.empty());
+    const Reply recorded = evaluate(session, {hill, brush(2, cut)});
+    CY_CHECK(recorded.heights == drawing.heights);
+    CY_CHECK(recorded.holes == drawing.holes);
+    CY_CHECK_EQ(recorded.stale.size(), 4U);
+
+    // Format 2 has no such state, and only a brush can be drawn.
+    CY_CHECK(session.refusal(in_progress({hill}, cut, 2)).find("enable state") !=
+             std::string::npos);
+    std::vector<cy::u8> crater_live = records({crater(1, 0.5F, 0.5F, 8.0F, 4.0F)});
+    crater_live[0] = 3;
+    crater_live[36 + 17] = 2;
+    CY_CHECK(session.refusal(crater_live).find("in progress") != std::string::npos);
+}
+
 CY_TEST_CASE("terrain.evaluate: noise raises relief and erosion wears it down") {
     Session session;
     const Reply hills = evaluate(session, {noise(1, 7)});

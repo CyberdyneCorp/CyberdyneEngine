@@ -153,7 +153,10 @@ Status put_f32(Array<u8>& out, f32 value) noexcept {
     return out;
 }
 
-/// The record kinds of request format 2, in wire order.
+/// The enabled byte of a stroke still being drawn, from request format 3.
+constexpr u8 kStrokeInProgress = 2;
+
+/// The record kinds from request format 2, in wire order.
 enum class RecordKind : u8 { Brush = 0, Noise, Erosion, Crater, Road, Heightmap };
 
 /// What one decoded modifier needs beyond its `Modifier` value.
@@ -168,6 +171,8 @@ struct Decoded {
     assets::ContentHash heightmap;
     /// The modifier levels to the ground under its first position rather than to a stated height.
     bool levels_to_ground = false;
+    /// The stroke is still being drawn: the document does not hold it yet.
+    bool in_progress = false;
 };
 
 /// What the request says before its modifiers.
@@ -182,7 +187,7 @@ struct Header {
 
 [[nodiscard]] Status read_header(Reader& reader, Header& out) noexcept {
     if (!reader.u32_(out.format) || out.format == 0 || out.format > kTerrainRequestFormat) {
-        return refuse("terrain.evaluate: the request format is neither 1 nor 2");
+        return refuse("terrain.evaluate: the request format is not 1, 2 or 3");
     }
     if (!reader.u64_(out.low) || !reader.u64_(out.high) || !reader.u32_(out.region.tiles) ||
         !reader.f32_(out.region.extent) || !reader.f32_(out.base) || !reader.u32_(out.count)) {
@@ -388,10 +393,14 @@ struct Header {
         !reader.u8_(enabled) || !reader.u8_(out.modifier.layer)) {
         return refuse("terrain.evaluate: a modifier is truncated");
     }
-    if (enabled > 1) {
+    out.in_progress = format >= 3 && enabled == kStrokeInProgress;
+    if (enabled > 1 && !out.in_progress) {
         return refuse("terrain.evaluate: a modifier names an unknown enable state");
     }
-    out.modifier.enabled = enabled == 1;
+    if (out.in_progress && kind != static_cast<u8>(RecordKind::Brush)) {
+        return refuse("terrain.evaluate: only a brush stroke can be in progress");
+    }
+    out.modifier.enabled = enabled != 0;
     // Format 1 has only brushes, and their op stands where format 2 names the kind.
     Status read = (format == 1) ? read_brush(reader, kind, extent, out)
                                 : read_record(reader, static_cast<RecordKind>(kind), extent, out);
@@ -666,6 +675,9 @@ Status TerrainPreview::evaluate(Span<const u8> request, Array<u8>& reply) noexce
                 !attached) {
                 return attached;
             }
+        }
+        if (decoded.in_progress) {
+            continue;
         }
         const Span<const u8> content = request.subspan(first_byte, reader.offset() - first_byte);
         // The position and the height levelled to are part of what the modifier does, so a move or
