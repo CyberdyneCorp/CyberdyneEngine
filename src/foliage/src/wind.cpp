@@ -61,6 +61,11 @@ namespace {
 /// they describe how a PLANT moves rather than how a project looks: a trunk that swayed at a twig's
 /// frequency would not read as a trunk at any amplitude. `SpeciesDeclaration::stiffness` is the
 /// per-species lever over them.
+///
+/// THEY DO NOT DEPEND ON THE WIND'S SPEED. A plant sways at its own rate, and a harder wind bends
+/// it further. The phase is a frequency times the whole time since the start, so a frequency that
+/// followed the speed would turn a gust into a jump of phase that grew with every minute played.
+/// Each is a multiple of 1 / `kWindPeriodSeconds`.
 constexpr f32 kTermFrequency[kWindTermCount] = {0.27F, 0.81F, 2.3F, 5.1F};
 constexpr f32 kTermAmplitude[kWindTermCount] = {1.0F, 0.42F, 0.16F, 0.07F};
 
@@ -105,9 +110,7 @@ WindDisplacement evaluate_response(const SpeciesDeclaration& species, const Clus
         const f32 phase =
             (wind.phase + instance_phase + (vertex.vertex_phase * static_cast<f32>(index + 1))) *
             math::kTwoPi;
-        const f32 wave = std::sin(
-            (time_seconds * kTermFrequency[index] * math::kTwoPi * (1.0F + (speed * 0.05F))) +
-            phase);
+        const f32 wave = std::sin((time_seconds * kTermFrequency[index] * math::kTwoPi) + phase);
         const f32 term = amplitude * kTermAmplitude[index] * reach * radial * wave;
         result.terms[index] = term;
         magnitude += term;

@@ -10,6 +10,7 @@
 
 #include "fixtures.h"
 
+#include <algorithm>
 #include <cmath>
 
 namespace test = cy::foliage::test;
@@ -314,4 +315,79 @@ CY_TEST_CASE("the hierarchy really has four terms and a sway has one") {
     const WindDisplacement still = evaluate_response(*pine, wind, instance, leaf, 2.0F);
     CY_CHECK_EQ(still.offset.x, 0.0F);
     CY_CHECK_EQ(still.offset.z, 0.0F);
+}
+
+namespace {
+
+/// A breeze whose speed comes and goes by a third every ten seconds.
+[[nodiscard]] ClusterWind gusting(cy::f32 seconds) {
+    ClusterWind wind;
+    wind.wind = cy::Vec3{2.7F, 0.0F, 0.0F} * (1.0F + (0.35F * std::sin(seconds * 0.62831853F)));
+    wind.detail = WindDetail::Leaf;
+    return wind;
+}
+
+struct SwayRate {
+    /// Times each term changed side.
+    cy::u32 crossings[cy::foliage::kWindTermCount] = {};
+    /// The furthest the tip went in a frame, in metres.
+    cy::f32 fastest = 0.0F;
+};
+
+/// Twenty seconds of a leaf's sway in the gusting breeze, sixty frames each, from `start`.
+[[nodiscard]] SwayRate sway_from(cy::u32 start) {
+    cy::foliage::SpeciesDeclaration species;
+    const cy::foliage::FoliageInstance instance;
+    VertexParameters tip;
+    tip.height_fraction = 1.0F;
+    tip.radial_fraction = 1.0F;
+    tip.vertex_phase = 0.13F;
+    const auto at = [&](cy::u32 frame) {
+        const cy::f32 seconds = static_cast<cy::f32>(start) + (static_cast<cy::f32>(frame) / 60.0F);
+        return evaluate_response(species, gusting(seconds), instance, tip, seconds);
+    };
+    SwayRate rate;
+    WindDisplacement before = at(0);
+    for (cy::u32 frame = 1; frame <= 1200U; ++frame) {
+        const WindDisplacement now = at(frame);
+        for (cy::u32 term = 0; term < cy::foliage::kWindTermCount; ++term) {
+            rate.crossings[term] +=
+                (now.terms[term] > 0.0F) != (before.terms[term] > 0.0F) ? 1U : 0U;
+        }
+        rate.fastest = std::max(rate.fastest, std::abs(now.offset.x - before.offset.x));
+        before = now;
+    }
+    return rate;
+}
+
+}  // namespace
+
+CY_TEST_CASE("a plant in a gusting wind sways after ten minutes at the rate it started with") {
+    // The frequency used to follow the wind's speed. Multiplied by the time since the start, a gust
+    // then swept the phase by more the longer the game had run.
+    const SwayRate first = sway_from(0);
+    CY_REQUIRE(first.crossings[0] > 0U);
+    const SwayRate later = sway_from(600);
+    for (cy::u32 term = 0; term < cy::foliage::kWindTermCount; ++term) {
+        CY_CHECK_LE(later.crossings[term], first.crossings[term] + 1U);
+        CY_CHECK_LE(first.crossings[term], later.crossings[term] + 1U);
+    }
+    CY_CHECK_LE(later.fastest, first.fastest * 1.05F);
+    CY_CHECK_GE(later.fastest, first.fastest * 0.95F);
+}
+
+CY_TEST_CASE("the sway repeats, so a clock may be wrapped at its period") {
+    cy::foliage::SpeciesDeclaration species;
+    const cy::foliage::FoliageInstance instance;
+    VertexParameters tip;
+    tip.height_fraction = 1.0F;
+    tip.radial_fraction = 1.0F;
+    for (const cy::f32 seconds : {0.0F, 0.75F, 3.3F, 41.9F, 99.5F}) {
+        const cy::f32 now =
+            evaluate_response(species, gusting(seconds), instance, tip, seconds).offset.x;
+        const cy::f32 wrapped = evaluate_response(species, gusting(seconds), instance, tip,
+                                                  seconds + cy::foliage::kWindPeriodSeconds)
+                                    .offset.x;
+        CY_CHECK_LE(std::abs(now - wrapped), 1.0e-3F);
+    }
 }
