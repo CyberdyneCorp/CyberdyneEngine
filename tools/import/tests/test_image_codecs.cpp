@@ -21,6 +21,7 @@
 #include <cy/test/test.h>
 
 #include <cmath>
+#include <cstring>
 #include <string>
 #include <vector>
 
@@ -288,6 +289,29 @@ CY_TEST_CASE("codec: a PNG whose compressed data is corrupt is refused rather th
     bytes[bytes.size() / 2] ^= 0x01U;
     auto image = decode_image(span_of(bytes.data(), bytes.size()), ".png");
     CY_CHECK(!image.has_value());
+}
+
+CY_TEST_CASE("codec: a corrupt PNG is refused with the reason, whichever inflater read it first") {
+    // The engine's Deflate reads a stream first and says only that it failed; the reasons are
+    // `inflate_zlib`'s, so a refusal has to have come back through it. The last byte of the IDAT
+    // payload is the checksum's: twelve bytes of IEND and the chunk's own CRC follow it.
+    std::vector<u8> bytes(kFixturePng, kFixturePng + sizeof(kFixturePng));
+    bytes[bytes.size() - 17U] ^= 0x01U;
+    auto image = decode_image(span_of(bytes.data(), bytes.size()), ".png");
+    CY_REQUIRE_FALSE(image.has_value());
+    CY_CHECK(std::strstr(image.error().message, "checksum does not match") != nullptr);
+}
+
+CY_TEST_CASE("codec: a PNG header that claims more than its data holds is refused") {
+    // 2^31 - 1 a side at bytes 16 to 23. Refused by what the data can expand to, and not after an
+    // allocation of the size claimed.
+    std::vector<u8> bytes(kFixturePng, kFixturePng + sizeof(kFixturePng));
+    for (const usize start : {usize{16}, usize{20}}) {
+        bytes[start] = 0x7FU;
+        bytes[start + 1U] = bytes[start + 2U] = bytes[start + 3U] = 0xFFU;
+    }
+    auto image = decode_image(span_of(bytes.data(), bytes.size()), ".png");
+    CY_CHECK_FALSE(image.has_value());
 }
 
 CY_TEST_CASE("codec: a PNG that is not a PNG says so by its signature") {

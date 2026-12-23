@@ -1,7 +1,9 @@
 // PNG and baseline JPEG decoding. M11.c task 6.1b. See image_codecs.h.
 
+#include <cy/core/assets/compression.h>
 #include <cy/import/image_codecs.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <numbers>
@@ -279,9 +281,16 @@ void build_fixed_tables(Huffman& literals, Huffman& distances) noexcept {
 [[nodiscard]] u32 adler32(Span<const u8> bytes) noexcept {
     u32 low = 1;
     u32 high = 0;
-    for (const u8 byte : bytes) {
-        low = (low + byte) % 65521U;
-        high = (high + low) % 65521U;
+    // 5552 bytes is the most `high` can take before thirty-two bits overflow, whatever they are.
+    constexpr usize kRun = 5552;
+    for (usize start = 0; start < bytes.size(); start += kRun) {
+        const usize end = std::min(start + kRun, bytes.size());
+        for (usize index = start; index < end; ++index) {
+            low += bytes[index];
+            high += low;
+        }
+        low %= 65521U;
+        high %= 65521U;
     }
     return (high << 16U) | low;
 }
@@ -430,6 +439,34 @@ struct PngPalette {
         }
     }
     return image;
+}
+
+/// The bytes a header's rows inflate to: a filter byte and the packed samples, a row.
+[[nodiscard]] usize inflated_size(const PngHeader& header, u32 channels) noexcept {
+    const usize bits = static_cast<usize>(header.width) * header.bit_depth * channels;
+    return (((bits + 7U) / 8U) + 1U) * header.height;
+}
+
+/// Inflate a well-formed stream of a known size through the engine's Deflate. False, with `out`
+/// empty, for anything else: `inflate_zlib` then reads it again and says what is wrong with it.
+[[nodiscard]] bool inflate_known(Span<const u8> bytes, usize size, Array<u8>& out) noexcept {
+    // DEFLATE cannot expand further than this, so a header that claims more is not believed with
+    // an allocation.
+    constexpr usize kMostExpansion = 1032;
+    constexpr usize kFraming = 6;
+    if (bytes.size() <= kFraming || (bytes[0] & 0x0FU) != 8U || (bytes[1] & 0x20U) != 0U ||
+        size / kMostExpansion > bytes.size() || !out.resize(size)) {
+        out.clear();
+        return false;
+    }
+    const usize packed = bytes.size() - kFraming;
+    const Status done = assets::decompress(assets::CompressionMethod::Deflate, bytes.data() + 2,
+                                           packed, out.data(), size);
+    if (!done || adler32(out.span()) != read_be32(bytes.data() + 2 + packed)) {
+        out.clear();
+        return false;
+    }
+    return true;
 }
 
 /// Reconstruct every scanline of a non-interlaced PNG out of the inflated data stream.
@@ -619,8 +656,10 @@ Expected<ImageData, Error> decode_png(Span<const u8> bytes) noexcept {
     }
 
     Array<u8> raw;
-    if (Status inflated = inflate_zlib(compressed.span(), raw); !inflated) {
-        return make_unexpected(inflated.error());
+    if (!inflate_known(compressed.span(), inflated_size(header, channels), raw)) {
+        if (Status inflated = inflate_zlib(compressed.span(), raw); !inflated) {
+            return make_unexpected(inflated.error());
+        }
     }
     auto image = reconstruct(header, channels, raw);
     if (!image) {
