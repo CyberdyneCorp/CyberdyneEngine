@@ -46,7 +46,7 @@ public:
     void word(u32 value) { bytes(&value, sizeof(value)); }
     void name(const std::string& text) {
         char padded[16] = {};
-        std::memcpy(padded, text.data(), std::min(text.size(), sizeof(padded) - 1U));
+        text.copy(padded, sizeof(padded) - 1U);
         bytes(padded, sizeof(padded));
     }
     [[nodiscard]] const std::vector<u8>& data() const noexcept { return out_; }

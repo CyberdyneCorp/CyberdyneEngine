@@ -33,7 +33,7 @@ constexpr f32 kCutoff = 0.5F;
             texel[1] = 120;
             texel[2] = 30;
             // Three texels in sixteen, scattered.
-            u32 scattered = (x + (y * edge)) * 747796405U + 2891336453U;
+            u32 scattered = ((x + (y * edge)) * 747796405U) + 2891336453U;
             scattered = ((scattered >> 13U) ^ scattered) * 277803737U;
             texel[3] = ((scattered >> 22U) ^ scattered) % 16U < 3U ? 255 : 0;
         }

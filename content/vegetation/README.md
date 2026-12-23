@@ -3,6 +3,8 @@
 Four species for a real-time forest, reduced from CC0 models of one to five million triangles each
 ([licence and provenance](PROVENANCE.md)).
 
+![The third-person demo's hillside with the kit's trees, left, and these, right](../../docs/design/images/third-person-trees.png)
+
 | species | shapes | triangles a level | height as modelled |
 |---|---|---|---|
 | `fir` | 2 | 5 800, 1 380, 12 | 8.7 m, 7.7 m |

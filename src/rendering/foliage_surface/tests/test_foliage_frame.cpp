@@ -40,6 +40,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <numbers>
 #include <vector>
 
 using namespace cy;
@@ -567,7 +568,7 @@ CY_TEST_CASE("(a) the frame, its prepass and its shadow map cut the same leaf ou
     const auto share = [](usize part, usize all) {
         return static_cast<f32>(part) / static_cast<f32>(all);
     };
-    const f32 removed = 3.14159265F * kHoleRadius * kHoleRadius;
+    const f32 removed = std::numbers::pi_v<f32> * kHoleRadius * kHoleRadius;
     const f32 on_the_screen =
         1.0F - share(differing(cut.pixels, none.pixels), differing(whole.pixels, none.pixels));
     const f32 in_the_map =
@@ -605,7 +606,8 @@ CY_TEST_CASE("(b) the back of a leaf is shaded as the leaf turned round, and woo
     i32 turned = 0;
     i32 missing = 0;
     for (u32 step = 0; step < 100U; ++step) {
-        const usize at = pixel_at(scene.scene(), 0.35F + (0.06F * static_cast<f32>(step / 10U)),
+        const u32 column = step / 10U;
+        const usize at = pixel_at(scene.scene(), 0.35F + (0.06F * static_cast<f32>(column)),
                                   0.05F + (0.1F * static_cast<f32>(step % 10U)));
         turned = std::max(turned, step_between(front.pixels[at], behind.pixels[at]));
         missing = std::max(missing, step_between(wood.pixels[at], none.pixels[at]));
@@ -640,14 +642,30 @@ CY_TEST_CASE("(c) the sun behind a leaf comes through it, and through nothing op
     CY_CHECK_EQ(fixture.device.validation_errors(), 0U);
 }
 
-CY_TEST_CASE("(d) still air moves nothing, and in wind the motion vectors are the displacement") {
-    const auto air = [](f32 speed, f32 seconds) {
-        plants::WindFrame wind;
-        wind.wind = Vec3{speed, 0.0F, 0.0F};
-        wind.seconds = seconds;
-        return wind;
-    };
-    Card card;
+/// A wind along x of `speed` metres a second, at `seconds`.
+[[nodiscard]] plants::WindFrame air(f32 speed, f32 seconds) {
+    plants::WindFrame wind;
+    wind.wind = Vec3{speed, 0.0F, 0.0F};
+    wind.seconds = seconds;
+    return wind;
+}
+
+/// The most the frame says anything moved over the foot of the card, which the wind leaves where it
+/// was.
+[[nodiscard]] f32 furthest(const FrameScene& scene, const Frame& frame) {
+    f32 most = 0.0F;
+    for (u32 step = 0; step < 81U; ++step) {
+        const u32 column = step / 9U;
+        const f32 u = 0.05F + (0.05F * static_cast<f32>(column));
+        const f32 v = 0.4F + (0.025F * static_cast<f32>(step % 9U));
+        const Vec2 velocity = frame.velocity[pixel_at(scene, u, v)];
+        most = std::max(most, std::fabs(velocity.x) + std::fabs(velocity.y));
+    }
+    return most;
+}
+
+CY_TEST_CASE("(d) in still air the frame is the same to the bit whenever it is drawn") {
+    const Card card;
     // On a device of its own: the jitter moves on with every frame, and starts where it started.
     Frame first;
     {
@@ -665,31 +683,33 @@ CY_TEST_CASE("(d) still air moves nothing, and in wind the motion vectors are th
     }
     PlantScene scene(fixture.device);
     CY_REQUIRE(scene.ready());
-    // Over the foot of the card, which the wind leaves where it was.
-    const auto furthest = [&scene](const Frame& frame) {
-        f32 most = 0.0F;
-        for (u32 step = 0; step < 81U; ++step) {
-            const f32 u = 0.05F + (0.05F * static_cast<f32>(step / 9U));
-            const f32 v = 0.4F + (0.025F * static_cast<f32>(step % 9U));
-            const Vec2 velocity = frame.velocity[pixel_at(scene.scene(), u, v)];
-            most = std::max(most, std::fabs(velocity.x) + std::fabs(velocity.y));
-        }
-        return most;
-    };
     Frame later;
     CY_REQUIRE(scene.render(card, air(0.0F, 2.7F), later));
     CY_CHECK_EQ(std::memcmp(first.pixels.data(), later.pixels.data(), kPixels * sizeof(u32)), 0);
+    CY_CHECK_EQ(fixture.device.validation_errors(), 0U);
+}
+
+CY_TEST_CASE("(e) in wind the motion vectors are the displacement, and in still air nothing") {
+    Fixture fixture;
+    if (fixture.skip()) {
+        return;
+    }
+    PlantScene scene(fixture.device);
+    CY_REQUIRE(scene.ready());
+    Card card;
     card.cut = false;
-    CY_REQUIRE(scene.render(card, air(0.0F, 4.1F), later));
-    CY_CHECK_EQ(furthest(later), 0.0F);
+    Frame still;
+    CY_REQUIRE(scene.render(card, air(0.0F, 2.7F), still));
+    CY_REQUIRE(scene.render(card, air(0.0F, 4.1F), still));
+    CY_CHECK_EQ(furthest(scene.scene(), still), 0.0F);
 
     // A steady wind at one instant twice: bent, and moving nowhere.
     Frame bent;
     CY_REQUIRE(scene.render(card, air(8.0F, 1.0F), bent));
-    CY_CHECK_GT(furthest(bent), 0.0F);
+    CY_CHECK_GT(furthest(scene.scene(), bent), 0.0F);
     CY_REQUIRE(scene.render(card, air(8.0F, 1.0F), bent));
-    CY_CHECK_EQ(furthest(bent), 0.0F);
-    CY_CHECK_GT(differing(bent.pixels, first.pixels), usize{200});
+    CY_CHECK_EQ(furthest(scene.scene(), bent), 0.0F);
+    CY_CHECK_GT(differing(bent.pixels, still.pixels), usize{200});
 
     Frame blown;
     CY_REQUIRE(scene.render(card, air(8.0F, 1.3F), blown));
@@ -717,7 +737,7 @@ CY_TEST_CASE("(d) still air moves nothing, and in wind the motion vectors are th
     CY_CHECK_EQ(fixture.device.validation_errors(), 0U);
 }
 
-CY_TEST_CASE("(e) the two levels of a cross-fade share the card's pixels between them") {
+CY_TEST_CASE("(f) the two levels of a cross-fade share the card's pixels between them") {
     Fixture fixture;
     if (fixture.skip()) {
         return;
@@ -763,7 +783,7 @@ CY_TEST_CASE("(e) the two levels of a cross-fade share the card's pixels between
     CY_CHECK_EQ(fixture.device.validation_errors(), 0U);
 }
 
-CY_TEST_CASE("(f) needles thinner than a pixel keep their share of the card") {
+CY_TEST_CASE("(g) needles thinner than a pixel keep their share of the card") {
     Fixture fixture;
     if (fixture.skip()) {
         return;

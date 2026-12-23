@@ -210,12 +210,14 @@ through ABI 1.15's effects and decals. 6.19 ms a frame at 1080p with the Quality
 **`samples/14-third-person`** is a hero on a cooked hillside: locomotion through a synchronised blend
 space with its feet placed on the ground the physics world reports, stairs, slopes and jumps, a
 camera rig whose collision node keeps it in front of walls, footsteps heard on stone and grass, and
-the hillside's wind streamed from a cooked Ogg Vorbis track, started from Swift through ABI 1.18.
+the hillside's wind streamed from a cooked Ogg Vorbis track, started from Swift through ABI 1.18. Its
+trees, bushes and ferns are derived from CC0 models, with cut-out leaves that light comes through,
+three levels of detail and a breeze.
 
 ![The run: on the stairs, a jump on the platform, the camera pulled in by the north wall, down the ramp, a jump onto the hill, and the view back down](docs/design/images/third-person-run.png)
 
 *The run at 1920x1080: the stairs, a jump on the platform, the camera pulled in by the north wall,
-down the ramp, a jump onto the hill and the view back down. 7.9 ms a frame on average on an RTX 5060
+down the ramp, a jump onto the hill and the view back down. 11.7 ms a frame on average on an RTX 5060
 (Vulkan), within the 16.7 ms `smoke.third_person_render` asserts.
 [Watch the run](docs/design/videos/third-person.mp4), with the game's own sound.*
 

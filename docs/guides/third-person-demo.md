@@ -133,6 +133,11 @@ skinned draws. What this frame adds:
   GI — is created at the RENDER extent; the material sampler takes `upscale::texture_lod_bias`.
 * **A sky.** The engine's frame draws no background, so the frame carries a dome round the eye in
   bands of elevation, each a material whose emission is the sky's radiance there, and the sun's disc.
+* **Trees.** The level's scatter says where a pine, an oak, a bush or a fern stands; `render.cpp`
+  maps each to a plant of `content/vegetation`, and `foliage_surface::FoliageSurface` gives the
+  recorder a pipeline for their draws in the depth, shadow and opaque passes. Each plant is an
+  instance with its own level and sway. [The module's
+  README](../../src/rendering/foliage_surface/README.md) has the four things a renderer does.
 * **The sun's map round the hero**, 52 m across, rather than round what the camera looks at: the
   shadows that matter in a third-person view are the ones at the character's feet.
 
@@ -161,6 +166,10 @@ image:
 | no GI | 4.4 | — |
 | no ambient occlusion | 6.2 | 2.9 |
 | no shadows | 7.8 | 2.7 |
+
+The table was measured with the kit's stylised trees. Played, the plants of `content/vegetation` add
+about 1 ms to the device's time and 1 ms to the processor's at the median
+(`openspec/changes/add-forward-foliage/evidence/cost.txt`).
 
 Runs on one machine move by about a millisecond (7.5 to 9.3 ms for the first row across the runs
 made for this page); the budget, 16.7 ms, is held by `smoke.third_person_render` on every run. The

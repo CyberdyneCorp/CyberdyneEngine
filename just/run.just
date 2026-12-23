@@ -2142,7 +2142,7 @@ capture-third-person *args:
     "${sample}" --render "${work}/film" --width 1280 --height 720 --video "${work}/frames" \
         --video-every 2 --audio "${work}/run.wav" ${rest} > "${work}/film.log"
     ffmpeg -y -loglevel error -framerate 30 -pattern_type glob -i "${work}/frames/frame-*.png" \
-        -i "${work}/run.wav" -c:v libx264 -pix_fmt yuv420p -crf 22 -preset slow \
+        -i "${work}/run.wav" -c:v libx264 -pix_fmt yuv420p -crf 28 -preset slow \
         -c:a aac -b:a 128k -shortest docs/design/videos/third-person.mp4
     rm -rf "${work}/frames"
     echo "==> features    no shadows, AO, GI or upscaler; shadows; and AO and GI; all of them"

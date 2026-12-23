@@ -992,9 +992,9 @@ struct Renderer::State {
     }
 
     /// One shape of a species, all its levels one mesh.
-    [[nodiscard]] DrawMesh plant_mesh(Streams& streams, const plants::Species& species,
-                                      const plants::Shape& shape, u32 first_material,
-                                      i32 vertex_offset) {
+    [[nodiscard]] static DrawMesh plant_mesh(Streams& streams, const plants::Species& species,
+                                             const plants::Shape& shape, u32 first_material,
+                                             i32 vertex_offset) {
         DrawMesh mesh;
         mesh.vertex_offset = vertex_offset;
         mesh.low = Vec3{1e9F, 1e9F, 1e9F};

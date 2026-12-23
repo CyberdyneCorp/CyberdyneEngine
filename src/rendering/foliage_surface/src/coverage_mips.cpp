@@ -66,17 +66,17 @@ struct Level {
     for (usize at = 3; at < level.texels.size(); at += 4U) {
         alphas.push_back(level.texels[at]);
     }
-    std::sort(alphas.begin(), alphas.end(), std::greater<>());
+    std::ranges::sort(alphas, std::greater<>());
     const f32 keep = wanted * static_cast<f32>(alphas.size());
     if (keep < 0.5F) {
         return 1.0F;
     }
     const auto at = std::min(static_cast<usize>(std::ceil(keep)), alphas.size()) - 1U;
-    const auto tied = std::equal_range(alphas.begin(), alphas.end(), alphas[at], std::greater<>());
-    const auto above = static_cast<f32>(tied.first - alphas.begin());
-    const auto with = static_cast<f32>(tied.second - alphas.begin());
+    const auto tied = std::ranges::equal_range(alphas, alphas[at], std::greater<>());
+    const auto above = static_cast<f32>(tied.begin() - alphas.begin());
+    const auto with = static_cast<f32>(tied.end() - alphas.begin());
     const bool drop = above > 0.0F && keep - above < with - keep;
-    const f32 last = drop ? *(tied.first - 1) : alphas[at];
+    const f32 last = drop ? *(tied.begin() - 1) : alphas[at];
     // An empty texel stays empty, whatever share that costs. Half a step over the cutoff, so the
     // rounding to eight bits lands on the kept side.
     return last > 0.0F ? (cutoff + (0.51F / 255.0F)) / last : 1.0F;
@@ -103,7 +103,8 @@ f32 alpha_coverage(Span<const u8> rgba, f32 cutoff) noexcept {
     for (usize at = 3; at < rgba.size(); at += 4U) {
         kept += static_cast<f32>(rgba[at]) / 255.0F >= cutoff ? 1U : 0U;
     }
-    return static_cast<f32>(kept) / static_cast<f32>(rgba.size() / 4U);
+    const usize texels = rgba.size() / 4U;
+    return static_cast<f32>(kept) / static_cast<f32>(texels);
 }
 
 u32 mip_count(u32 width, u32 height) noexcept {
