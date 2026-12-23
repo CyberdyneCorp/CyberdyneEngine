@@ -13,7 +13,8 @@ is the reference for what it does; this guide is the route through the pieces.
 | Where | What it decides |
 |---|---|
 | `samples/14-third-person/game/` (Swift) | everything a player would call the game: speeds, acceleration, turning, the jump and its coyote time, when to walk, run, jump, fall and land, where the camera looks from and how far back, which footstep is heard where, when a bird sings |
-| `samples/14-third-person/host/` (C++) | content and engine plumbing: the level's colliders, the hero's rig and mesh, the camera rig's topology, the sounds, the adapters bound on the ABI host, the frame loop, the frame |
+| `samples/14-third-person/host/` (C++) | content and engine plumbing: the level's colliders, the hero's rig and look, the camera rig's topology, the sounds, the adapters bound on the ABI host, the frame loop, the frame |
+| `samples/14-third-person/hero/` (C++) | the hero's cook: the character and motions of `content/third-person/hero/` imported, retargeted and packed |
 | `content/third-person/hillside.cymap` | the level: terrain, painting, foliage, placements ([its README](../../content/third-person/README.md)) |
 
 Nothing crosses from the host to the game but what the engine's entries answer. Two components cross
@@ -52,30 +53,44 @@ stands on:
 
 ```swift
 for event in try Animation.events(for: entity) where event.name == "footstep" {
-    let at = try animator.jointPose(event.parameter < 0.5 ? "l_toe" : "r_toe").position
+    let at = try animator.jointPose(event.parameter < 0.5 ? "toe.L" : "toe.R").position
     try Audio.play(groundEntity != terrain ? "step.stone" : "step.grass", at: at)
 }
 ```
 
 ## The rig: a blend space through foot placement
 
-`host/hero_rig.cpp` is the cook a content pipeline would run: a skeleton, six clips authored as
-functions of their phase, and a pose graph compiled with `graph::pose::compile_pose`, encoded as the
-cooked records and loaded back by asset id through `AnimationLibrary`. The locomotion state is:
+The hero is a CC0 character and six clips of a CC0 motion library
+([`content/third-person/hero`](../../content/third-person/hero/PROVENANCE.md)). The build cooks them
+with `cy_hero_cook` (`samples/14-third-person/hero/`), which does what a content pipeline does:
+
+1. imports the character's skeleton and mesh and the library's clips with `cy::import`;
+2. maps both skeletons to the humanoid profile by their joint names — Rigify's are known — and
+   retargets each clip onto the character;
+3. measures each stride: when each foot lands, which places the `l_down` and `r_down` markers and
+   the `footstep` events, and how fast a planted foot travels;
+4. retimes the walk so its feet travel at the game's 1.8 m/s, and places the jog in the blend space;
+5. compiles the pose graph with `graph::pose::compile_pose` and packs everything as cooked records.
+
+`host/hero_rig.cpp` loads the package by asset id through `AnimationLibrary`. It links no importer. The
+locomotion state is:
 
 ```
 pose.clip idle (0 m/s) ─┐
 pose.clip walk (1.8)   ─┼─ pose.blend1d  x_parameter=speed  sync=true ─ pose.foot_ik weight=feet ─ state
-pose.clip run  (5.5)   ─┘
+pose.clip jog  (its own)─┘
 ```
 
 `sync` aligns the three clips by their MARKERS — `l_down` at the left foot's contact, `r_down` at the
 right's — so at any speed between a walk and a run the two put their feet down together. Every clip
 in a synchronised space needs the same markers; a clip without them sends the whole space back to
-normalised time. Foot placement names the legs' joints (`hip_l`, `knee_l`, `ankle_l` and the right's),
+normalised time. Foot placement names the legs' joints (`thigh.L`, `shin.L`, `foot.L` and the right's),
 its `pole` is the direction the knees bend (−Z here: the hero faces −Z), `ankle_height` is the
 skeleton's, and `max_pelvis_drop` is 0.2 m: on a stair a walk's trailing foot can be three treads
 below, and hips that dropped to reach it would climb squatting.
+
+**Landing is a blend too.** A crouch is right for a hero who lands standing. Played at a run it drags
+both feet, so the `land` state blends from the crouch to the locomotion space by speed.
 
 Two things a host must do for the feet to land:
 
@@ -131,8 +146,16 @@ skinned draws. What this frame adds:
   `upscale::jitter_config_for`; `upscale::TemporalUpscalePass` bound to the assembly's temporal
   framework and handed to `FrameSinks::temporal`. Every screen-space stage — ambient occlusion, the
   GI — is created at the RENDER extent; the material sampler takes `upscale::texture_lod_bias`.
-* **A sky.** The engine's frame draws no background, so the frame carries a dome round the eye in
-  bands of elevation, each a material whose emission is the sky's radiance there, and the sun's disc.
+* **A sky** (`host/clouds.h`). The engine fills a volume of cloud density on the device
+  (`sky::CloudDensityPass`) and gives the march through it (`cy.volumetric_cloud`). The game's half is
+  `shaders/hillside_sky.slang`, drawn in the frame's sky pass where the depth is still clear: a clear
+  day's gradient and the sun, with the clouds over them. `--no-clouds`, and a device that cannot fill
+  the volume, draw a dome of bands instead.
+* **A ground of photographs.** The terrain is shaded from its layers
+  ([`cy::rendering-layered-ground`](../../src/rendering/layered_ground/README.md), the RTS map's) by a
+  pipeline chosen for that one draw. `--baked-ground` draws the cook's albedo.
+* **Materials with relief.** The hero, the walls and the paving bind normal and
+  occlusion-roughness-metalness maps; the hero's visor binds an emission map.
 * **Trees.** The level's scatter says where a pine, an oak, a bush or a fern stands; `render.cpp`
   maps each to a plant of `content/vegetation`, and `foliage_surface::FoliageSurface` gives the
   recorder a pipeline for their draws in the depth, shadow and opaque passes. Each plant is an
@@ -211,19 +234,16 @@ image:
 
 | Frame | ms | of which the GI on the device |
 |---|---|---|
-| everything, the upscaler at Quality (1286x724) | 7.9 | 2.8 |
-| the upscaler at Performance (960x540) | 7.0 | 2.0 |
-| native, temporal antialiasing (1920x1080) | 11.9 | 5.4 |
-| no GI | 4.4 | — |
-| no ambient occlusion | 6.2 | 2.9 |
-| no shadows | 7.8 | 2.7 |
+| everything, the upscaler at Quality (1286x724) | 8.3 | 2.6 |
+| the upscaler at Performance (960x540) | 6.8 | 1.7 |
+| native, temporal antialiasing (1920x1080) | 13.0 | 4.8 |
+| no GI | 5.3 | — |
+| no ambient occlusion | 7.1 | 2.6 |
+| no shadows | 8.9 | 2.6 |
 
-The table was measured with the kit's stylised trees. Played, the plants of `content/vegetation` add
-about 1 ms to the device's time and 1 ms to the processor's at the median
-(`openspec/changes/add-forward-foliage/evidence/cost.txt`).
-
-Runs on one machine move by about a millisecond (7.5 to 9.3 ms for the first row across the runs
-made for this page); the budget, 16.7 ms, is held by `smoke.third_person_render` on every run. The
+Measured while the machine was building other trees, so a run moves by about a millisecond (7.5 to
+8.8 ms for the first row) and smaller differences are not resolved: the clouds and the photographed
+ground cost less than that, and "no shadows" is no slower than the first row; the budget, 16.7 ms, is held by `smoke.third_person_render` on every run. The
 GI's host update — card shading and the probe gather's selection — is most of the game's own
 millisecond: with `--no-gi` the host's frame is 0.1 ms.
 
@@ -278,6 +298,8 @@ to the budget. The change's records are in
   the game hears stone there.
 * **A placement on the scripted path** is an obstacle the script does not steer round: the log pile
   once stood across the ramp's foot and the hero ran in place against it for a second.
+* **A material colour above one** reflects more than it receives, and the GI then feeds its own cache
+  until the picture is blue noise. The map's cook refuses one; brighten the texture instead.
 * **Golden images and the device GI**: a GI frame is the same twice only if its screen probes' slots
   are taken in a fixed order. They are (`render.gi_gpu_resolve`'s spent-capacity case); a change
   that brings back an atomic in the placement brings back a flaky golden.
@@ -285,6 +307,7 @@ to the budget. The change's records are in
 ## Not built yet
 
 No mouse look and no window: the sample draws offscreen. No stair, arch or railing mesh in the kit.
-The hero is skinned rigidly. The grass has no flowers, seed heads or clumps of other
-species, and beyond its reach the hillside is a bare texture. Root motion is not used: the clips are in place and the game moves the
+The clouds cast no shadow on the ground, and the
+GI's sky is one constant radiance. The hero does not lean into a turn. The grass has no flowers, seed
+heads or clumps of other species, and beyond its reach the hillside is a bare texture. Root motion is not used: the clips are in place and the game moves the
 capsule. Metal and D3D12 compile the frame's shaders and have not run it.

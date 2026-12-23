@@ -1,0 +1,25 @@
+# The third-person run, 1200 frames, 1920x1080, RTX 5060, Vulkan, Development, no validation layer.
+# cy_sample_third-person --render <dir> --width 1920 --height 1080 --no-validation [flags]
+# Means over the runs named, the range of the runs' means beside them. THE MACHINE WAS BUILDING OTHER
+# TREES THROUGHOUT (load 15 to 29 on 24 threads): differences under about a millisecond are not
+# measured by this, and the worst frames are the scheduler's as much as the demo's.
+
+before (the branch's base, 3 runs)       frame 7.6 - 10.0     device wait 6.3 - 7.5     GI on the device 2.7
+
+after                              runs  frame                device wait               GI on the device
+everything                          4    8.09 (7.54 - 8.67)   6.43 (6.14 - 6.80)        2.60
+--no-clouds                         4    8.69 (7.69 - 10.31)  6.82 (6.37 - 7.41)        2.73
+--baked-ground                      4    8.27 (7.38 - 9.67)   6.51 (6.11 - 7.22)        2.62
+--no-clouds --baked-ground          4    8.59 (8.10 - 9.60)   6.52 (6.25 - 6.96)        2.74
+
+everything                          3    8.46 (7.99 - 8.84)   6.51 (6.15 - 6.89)        2.60
+--upscale performance               3    6.77 (6.38 - 7.26)   5.23 (5.06 - 5.50)        1.73
+--upscale native                    3    12.99 (12.80 - 13.11) 10.57 (10.50 - 10.66)    4.79
+--no-gi                             3    5.25 (4.88 - 5.46)   3.90 (3.73 - 3.99)        0
+--no-ao                             3    7.09 (7.05 - 7.13)   5.41 (5.32 - 5.48)        2.58
+--no-shadows                        2    8.85 (8.28 - 9.43)   6.67 (6.43 - 6.92)        2.59
+
+The new sky and the new ground are inside the noise. The average is inside the 16.7 ms budget with
+about 8 ms left. Worst frames were 28 to 61 ms under that load.
+
+The hero is 3392 triangles on 63 joints; its sources are 8.2 MB. The stone's are 4.5 MB.

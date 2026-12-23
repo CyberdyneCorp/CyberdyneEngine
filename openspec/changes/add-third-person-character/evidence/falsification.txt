@@ -1,0 +1,28 @@
+# Mutations applied to the shipped sources one at a time, each rebuilt, run and restored.
+# Development, Vulkan on an RTX 5060. Every one turned its suite red.
+
+mutation                                                              suite                                  what failed
+src/rendering/shaders/cy/frame.slang
+  the normal map's green flipped                                      render.forward_material_texture        up > down + 4.0
+  its U direction flipped                                             render.forward_material_texture        along_u > against_u + 4.0
+  occlusion ignored                                                   render.forward_material_texture        occluded < bare - 0.5
+  roughness ignored                                                   render.forward_material_texture        |polished - bare| > 0.5
+  metalness ignored                                                   render.forward_material_texture        metal < bare - 4.0
+  emission ignored                                                    render.forward_material_texture        glowing.green > dark.green + 10
+src/animation/src/retarget.cpp
+  the root's translation carried in its parents' frames               unit.animation                         hips' y and z
+src/animation/src/blend_space.cpp
+  a shared synchronised space bound once a state                      integration.animation_runtime          the phase moved by a quarter
+tools/import/src/animation_cook.cpp
+  the clip's name ignored                                             integration.animation_cook             the second clip is not the first; a missing name fails
+tools/import/src/fbx_skeleton.cpp
+  the DEF- prefix kept                                                integration.import_fbx_skeleton        five joint names
+samples/14-third-person/hero/hero_motion.cpp
+  the landing always crouched                                         integration.third_person_hero          the hips' height at a walk and a run
+samples/14-third-person/hero/cook_hero.cpp
+  the walk not retimed                                                integration.third_person_hero          the walk slides under 6%
+samples/13-rts-api/map/
+  a normal's green left as the photograph set has it                  integration.rts_map                    the cooked normal's bytes
+  roughness and occlusion left unswapped                              integration.rts_map                    the cooked data's bytes
+  a colour above one accepted                                         integration.rts_map                    the malformed source is not refused
+  a missing normal map accepted                                       integration.rts_map                    the damaged layout is not refused

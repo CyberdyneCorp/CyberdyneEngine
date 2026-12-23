@@ -1,0 +1,11 @@
+# Tasks
+
+- [x] 1. Assets: preparation script, digests, provenance, attribution
+- [x] 2. Importer: Rigify joint names; one clip by name from a file of many
+- [x] 3. Animation: root translation through model space; a shared synchronised space advanced once
+- [x] 4. Forward path: normal, occlusion-roughness-metalness and emission maps
+- [x] 5. The hero's cook, its rig in the sample, and `integration.third_person_hero`
+- [x] 6. The level's photographed ground and stone; relief in `.cymap`
+- [x] 7. The volumetric sky, with the dome as its fallback
+- [x] 8. Mutations of each new behaviour (`evidence/falsification.txt`)
+- [x] 9. Frame cost (`evidence/cost.txt`), golden, pictures and guides
