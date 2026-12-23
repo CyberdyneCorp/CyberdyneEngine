@@ -25,8 +25,13 @@ The first vertical slice supports:
   exist, and a committed `navigation.bake` consumes them
   (`MaterialService::terrain_navigation_rebaked`, called through the host's
   `NavigationSourceRuntime::bake_committed`).
+  Request format 2 carries brushes, noise, erosion, craters, roads and heightmaps, over the size the
+  request states; format 1, brushes only, is still read.
   `TerrainPreview` (`cy/editor/terrain_service.h`) holds the last region for the viewport host and
   specifies the payloads;
+- `terrain.heightmap.put` — gives the session a cooked height grid, verified against its recorded
+  content hash. A stack then names it by that hash. The session holds eight and answers with the
+  ones it holds;
 - `preview.create`, `preview.destroy`, `preview.parameter.update`, and `preview.reload` — isolated
   generational handles, idempotent destruction, stale-handle diagnostics, exact entity/material-slot
   target acknowledgements, and typed bool/integer/float/vector/texture parameter updates bound to an

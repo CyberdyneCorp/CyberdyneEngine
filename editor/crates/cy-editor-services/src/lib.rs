@@ -80,6 +80,8 @@ pub mod source_language;
 pub mod source_workspace;
 pub mod terrain;
 pub mod terrain_engine;
+pub mod terrain_generators;
+pub mod terrain_heightmap;
 pub mod ui_document;
 pub mod ui_layout;
 pub mod ui_layout_commands;

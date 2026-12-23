@@ -790,6 +790,28 @@ impl Editor {
             })
     }
 
+    /// Keep the engine's evaluation of the edited terrain current with the document.
+    fn maintain_terrain(&mut self) {
+        let heightmap = self.edited_terrain_heightmap();
+        let root = self.project.root();
+        let ready = self.terrain.supply(&self.runtime, root, heightmap.as_ref());
+        let wanted = ready.then(|| self.edited_terrain_request()).flatten();
+        if let Some(problem) = self.terrain.maintain(&self.runtime, wanted) {
+            self.notifications.post(Notification::error(
+                "The terrain could not be sent to the engine",
+                problem,
+            ));
+        }
+    }
+
+    /// The imported heightmap the edited terrain stands on.
+    fn edited_terrain_heightmap(&self) -> Option<crate::terrain_heightmap::HeightmapReference> {
+        let document = self.documents.get(self.workspace.active()?)?;
+        crate::terrain::TerrainStack::read(document, self.edited_terrain()?)?
+            .heightmap()
+            .cloned()
+    }
+
     /// The `terrain.evaluate` request for the edited terrain's current stack.
     #[must_use]
     pub fn edited_terrain_request(
@@ -1165,13 +1187,7 @@ impl Editor {
                 problem,
             ));
         }
-        let wanted = self.edited_terrain_request();
-        if let Some(problem) = self.terrain.maintain(&self.runtime, wanted) {
-            self.notifications.post(Notification::error(
-                "The terrain could not be sent to the engine",
-                problem,
-            ));
-        }
+        self.maintain_terrain();
         self.send_project_mixer();
         self.finish_graph_save();
         self.finish_nav_bake();

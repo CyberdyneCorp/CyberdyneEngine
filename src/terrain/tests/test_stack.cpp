@@ -18,6 +18,8 @@
 
 #include <cy/test/test.h>
 
+#include <vector>
+
 #include "fixtures.h"
 
 namespace test = cy::terrain::test;
@@ -297,6 +299,179 @@ CY_TEST_CASE("an erosion pass reads its declared halo, so the tiling does not sh
     for (cy::u32 j = 0; j < kTileVerts; ++j) {
         CY_REQUIRE_EQ(left.value().stored(kTileQuads, j), aligned.value().stored(0, j));
     }
+}
+
+CY_TEST_CASE("two adjacent tiles agree on their shared edge under erosion, once and stacked") {
+    // Each tile evaluates its own padded grid, so the shared column agrees only when a pass reads
+    // the previous pass alone (an in-place sweep carries the scan's origin along with it) and the
+    // halo covers EVERY neighbourhood pass in the stack rather than the widest modifier's.
+    // Steep single-octave ground and full strength, so an error is not lost in the quantisation.
+    const TileLayout shape = test::layout();
+    TerrainGenerator steep;
+    steep.period = 16.0F;
+    steep.amplitude = 200.0F;
+    steep.octaves = 1;
+    steep.base_height = 400.0F;
+    for (const cy::u32 stacked : {1U, 3U}) {
+        ModifierStack stack(test::allocator(), shape, 42);
+        stack.set_generator(steep);
+        for (cy::u32 count = 0; count < stacked; ++count) {
+            Modifier erosion;
+            erosion.kind = ModifierKind::Erosion;
+            erosion.bounds = TerrainBounds{-10000.0, -10000.0, 10000.0, 10000.0};
+            erosion.amplitude = 1.0F;
+            erosion.iterations = 4;
+            CY_REQUIRE(stack.add(erosion).has_value());
+        }
+        cy::Expected<TerrainTile, cy::Error> left =
+            stack.evaluate(test::allocator(), TileCoord{0, 0, 0});
+        cy::Expected<TerrainTile, cy::Error> right =
+            stack.evaluate(test::allocator(), TileCoord{1, 0, 0});
+        CY_REQUIRE(left.has_value());
+        CY_REQUIRE(right.has_value());
+        cy::u32 disagreements = 0;
+        for (cy::u32 j = 0; j < kTileVerts; ++j) {
+            disagreements +=
+                (left.value().stored(kTileQuads, j) == right.value().stored(0, j)) ? 0U : 1U;
+        }
+        CY_CHECK_EQ(disagreements, 0U);
+    }
+}
+
+CY_TEST_CASE("erosion changes nothing outside its bounds and declared radius") {
+    const TileLayout shape = test::layout();
+    ModifierStack stack(test::allocator(), shape, 42);
+    stack.set_generator(generator());
+    cy::Expected<TerrainTile, cy::Error> before =
+        stack.evaluate(test::allocator(), TileCoord{0, 0, 0});
+    Modifier erosion;
+    erosion.kind = ModifierKind::Erosion;
+    erosion.bounds = TerrainBounds{80.0, 80.0, 160.0, 160.0};
+    erosion.amplitude = 1.0F;
+    erosion.iterations = 6;
+    CY_REQUIRE(stack.add(erosion).has_value());
+    cy::Expected<TerrainTile, cy::Error> after =
+        stack.evaluate(test::allocator(), TileCoord{0, 0, 0});
+    CY_REQUIRE(before.has_value());
+    CY_REQUIRE(after.has_value());
+    cy::u32 changed_inside = 0;
+    cy::u32 changed_outside = 0;
+    for (cy::u32 j = 0; j < kTileVerts; ++j) {
+        for (cy::u32 i = 0; i < kTileVerts; ++i) {
+            if (before.value().stored(i, j) == after.value().stored(i, j)) {
+                continue;
+            }
+            // Samples are four metres apart: the bounds are samples 20 to 40.
+            const bool inside = i >= 20 && i <= 40 && j >= 20 && j <= 40;
+            changed_inside += inside ? 1U : 0U;
+            changed_outside += inside ? 0U : 1U;
+        }
+    }
+    CY_CHECK_GT(changed_inside, 100U);
+    CY_CHECK_EQ(changed_outside, 0U);
+}
+
+CY_TEST_CASE("a seeded noise modifier keeps its hills when the stack around it changes") {
+    const TileLayout shape = test::layout();
+    const TileCoord coord{0, 0, 0};
+    Modifier seeded = noise_modifier();
+    seeded.seed = 99;
+    Modifier beneath = noise_modifier();
+    beneath.enabled = false;
+
+    ModifierStack alone(test::allocator(), shape, 42);
+    CY_REQUIRE(alone.add(seeded).has_value());
+    ModifierStack above(test::allocator(), shape, 42);
+    CY_REQUIRE(above.add(beneath).has_value());
+    CY_REQUIRE(above.add(seeded).has_value());
+    cy::Expected<TerrainTile, cy::Error> first = alone.evaluate(test::allocator(), coord);
+    cy::Expected<TerrainTile, cy::Error> second = above.evaluate(test::allocator(), coord);
+    CY_REQUIRE(first.has_value());
+    CY_REQUIRE(second.has_value());
+    CY_CHECK_EQ(first.value().stored(9, 9), second.value().stored(9, 9));
+    CY_CHECK_EQ(first.value().stored(40, 17), second.value().stored(40, 17));
+    CY_CHECK_EQ(alone.derivation_key(coord), above.derivation_key(coord));
+
+    seeded.seed = 100;
+    ModifierStack other(test::allocator(), shape, 42);
+    CY_REQUIRE(other.add(seeded).has_value());
+    CY_CHECK_NE(other.derivation_key(coord), alone.derivation_key(coord));
+
+    // Without a seed the position in the stack IS the key, so two stacks that place the modifier
+    // differently make different ground and must not share a derivation key.
+    ModifierStack unseeded(test::allocator(), shape, 42);
+    CY_REQUIRE(unseeded.add(noise_modifier()).has_value());
+    ModifierStack shifted(test::allocator(), shape, 42);
+    CY_REQUIRE(shifted.add(beneath).has_value());
+    CY_REQUIRE(shifted.add(noise_modifier()).has_value());
+    CY_CHECK_NE(unseeded.derivation_key(coord), shifted.derivation_key(coord));
+}
+
+CY_TEST_CASE("an imported heightmap replaces the ground beneath it and its samples land exactly") {
+    // One tile's worth of samples, each a different height, over the tile's own 256 metres.
+    std::vector<cy::u8> payload = test::heightmap_payload(
+        kTileVerts, 4.0F, [](cy::u32 i, cy::u32 j) { return static_cast<cy::u16>((j * 256) + i); });
+    const cy::Expected<HeightmapView, cy::Error> grid =
+        read_heightmap(cy::Span<const cy::u8>(payload.data(), payload.size()));
+    CY_REQUIRE(grid.has_value());
+
+    const TileLayout shape = test::layout();
+    ModifierStack stack(test::allocator(), shape, 5);
+    stack.set_generator(generator());
+    Modifier imported;
+    imported.kind = ModifierKind::Heightmap;
+    imported.period = 256.0F;
+    imported.bounds = TerrainBounds{-256.0, -256.0, 512.0, 512.0};
+    const cy::Expected<cy::u32, cy::Error> index = stack.add(imported);
+    CY_REQUIRE(index.has_value());
+    CY_REQUIRE(stack.add_heightmap(index.value(), grid.value(), 1).has_value());
+    const cy::Expected<TerrainTile, cy::Error> tile =
+        stack.evaluate(test::allocator(), TileCoord{0, 0, 0});
+    CY_REQUIRE(tile.has_value());
+    cy::u32 wrong = 0;
+    for (cy::u32 j = 0; j < kTileVerts; ++j) {
+        for (cy::u32 i = 0; i < kTileVerts; ++i) {
+            const cy::f32 metres =
+                -64.0F + (static_cast<cy::f32>((j * 256) + i) / 65535.0F * 256.0F);
+            wrong += (tile.value().stored(i, j) == quantise_height(shape, metres)) ? 0U : 1U;
+        }
+    }
+    CY_CHECK_EQ(wrong, 0U);
+    // Halfway between two samples is their mean, and beyond the grid is its edge.
+    CY_CHECK_NEAR(grid.value().sample(0.5 / 64.0, 0.0),
+                  (grid.value().height(0, 0) + grid.value().height(1, 0)) * 0.5F, 0.0001F);
+    CY_CHECK_EQ(grid.value().sample(1.5, -1.0), grid.value().height(64, 0));
+
+    // A different grid is a different tile to a cache, without hashing its samples.
+    ModifierStack other(test::allocator(), shape, 5);
+    other.set_generator(generator());
+    CY_REQUIRE(other.add(imported).has_value());
+    CY_REQUIRE(other.add_heightmap(0, grid.value(), 2).has_value());
+    CY_CHECK_NE(other.derivation_key(TileCoord{0, 0, 0}), tile.value().derivation_key);
+}
+
+CY_TEST_CASE("a heightmap that is not a square of whole tiles is refused") {
+    const auto flat = [](cy::u32, cy::u32) { return cy::u16{0}; };
+    const auto refused = [](const std::vector<cy::u8>& bytes) {
+        return !read_heightmap(cy::Span<const cy::u8>(bytes.data(), bytes.size())).has_value();
+    };
+    const std::vector<cy::u8> good = test::heightmap_payload(kTileVerts, 1.0F, flat);
+    CY_CHECK_FALSE(refused(good));
+    CY_CHECK(refused(test::heightmap_payload(kTileVerts + 1, 1.0F, flat)));
+    CY_CHECK(refused(test::heightmap_payload((17 * kTileQuads) + 1, 1.0F, flat)));
+    CY_CHECK(refused(test::heightmap_payload(kTileVerts, 0.0F, flat)));
+    CY_CHECK(refused({good.begin(), good.end() - 1}));
+    CY_CHECK(refused({good.begin(), good.begin() + 20}));
+    const auto patched = [&good](cy::usize at, cy::u8 value) {
+        std::vector<cy::u8> bytes;
+        bytes.reserve(good.size());
+        for (cy::usize index = 0; index < good.size(); ++index) {
+            bytes.push_back(index == at ? value : good[index]);
+        }
+        return bytes;
+    };
+    CY_CHECK(refused(patched(8, 129)));  // more samples along z than along x
+    CY_CHECK(refused(patched(0, 2)));    // a payload version this build does not read
 }
 
 CY_TEST_CASE("a hole modifier cuts the surface, and cooking flattens the stack away") {

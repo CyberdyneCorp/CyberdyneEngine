@@ -496,6 +496,17 @@ note = "the twenty-one extension points, the eight lifecycle phases, resolution 
 #   terrain "Edited terrain marks navigation stale"
 #     test:integration.editor_backend_terrain, case "terrain.evaluate: every edited region is flagged stale for navigation"
 
+# `openspec/changes/extend-editor-terrain-authoring` adds two requirements to this row and two to
+# `terrain`. Map them on archive:
+#   editor-architecture "Terrain size, generators and heightmaps are authored undoably"
+#     rust:cy-editor-mcp::terrain_size_and_generators_are_undoable_mcp_peers_of_the_panels_forms
+#   editor-architecture "Heightmaps are imported from a stated description"
+#     rust:cy-editor-services::a_missing_or_changed_cooked_file_is_explained_and_importing_again_recovers
+#   terrain "Neighbourhood modifiers agree across tiles"
+#     test:integration.terrain_authoring, case "two adjacent tiles agree on their shared edge under erosion, once and stacked"
+#   terrain "Imported heightmap modifiers"
+#     test:integration.terrain_authoring, case "an imported heightmap replaces the ground beneath it and its samples land exactly"
+
 # `openspec/changes/add-editor-lighting-tools` (#29, Lighting, on #68's single bake pipeline) adds one
 # requirement to this row, two to rendering-global-illumination and one to
 # editor-viewport-and-gizmos. On archive, map them to:

@@ -398,9 +398,21 @@ fn stable_identities(request: &[u8]) -> Vec<u8> {
     cursor += 4;
     for index in 0..count {
         out[cursor..cursor + 16].copy_from_slice(&u128::from(index + 1).to_le_bytes());
-        cursor += 16 + 3 + 12;
-        let dabs = u32::from_le_bytes(out[cursor..cursor + 4].try_into().expect("four bytes"));
-        cursor += 4 + 12 * usize::try_from(dabs).expect("fits");
+        let kind = out[cursor + 16];
+        cursor += 16 + 3;
+        let counted = |at: usize, size: usize| {
+            let count = u32::from_le_bytes(out[at..at + 4].try_into().expect("four bytes"));
+            4 + size * usize::try_from(count).expect("fits")
+        };
+        // The record lengths of request format 2, by modifier kind.
+        cursor += match kind {
+            0 => 13 + counted(cursor + 13, 12),
+            1 => 20,
+            2 => 8,
+            3 => 16,
+            4 => 9 + counted(cursor + 9, 8),
+            _ => panic!("modifier kind {kind} is not in a fixture"),
+        };
     }
     assert_eq!(cursor, out.len(), "the request is read to its end");
     out
@@ -555,17 +567,88 @@ fn terrain_tools_desk() -> (Desk, Vec<u8>, Vec<u8>) {
     (desk, before, after)
 }
 
+/// A terrain made by generators alone: hills worn down, a crater, a mound and a gravel road.
+fn terrain_generators_desk() -> (Desk, Vec<u8>) {
+    use cy_editor_core::value::Value;
+
+    let mut desk = terrain_desk();
+    let terrain = desk.editor.edited_terrain().expect("a terrain");
+    let layer = {
+        let document = desk.editor.workspace.active().expect("a world");
+        let document = desk.editor.documents.get(document).expect("a world");
+        cy_editor_services::terrain::TerrainStack::read(document, terrain)
+            .expect("a terrain")
+            .layers[0]
+            .id
+    };
+    let text = |value: &str| Value::Text(value.into());
+    let steps: [(&str, Vec<(&str, Value)>); 6] = [
+        (
+            "terrain.resize",
+            vec![("extent", Value::Float(256.0)), ("tiles", Value::Int(2))],
+        ),
+        (
+            "terrain.noise.add",
+            vec![
+                ("amplitude", Value::Float(18.0)),
+                ("period", Value::Float(90.0)),
+                ("octaves", Value::Int(5)),
+                ("seed", Value::Int(12)),
+            ],
+        ),
+        ("terrain.erosion.add", vec![("passes", Value::Int(6))]),
+        (
+            "terrain.crater.add",
+            vec![
+                ("at", text("0.28 0.3")),
+                ("radius", Value::Float(34.0)),
+                ("amplitude", Value::Float(-22.0)),
+            ],
+        ),
+        (
+            "terrain.crater.add",
+            vec![
+                ("at", text("0.75 0.72")),
+                ("radius", Value::Float(30.0)),
+                ("amplitude", Value::Float(24.0)),
+            ],
+        ),
+        (
+            "terrain.road.add",
+            vec![
+                ("points", text("0 0.62; 0.35 0.6; 0.6 0.4; 1 0.3")),
+                ("width", Value::Float(16.0)),
+                ("height", text("2")),
+                ("layer", Value::Text(layer.to_string())),
+            ],
+        ),
+    ];
+    for (command, values) in steps {
+        let mut arguments = Arguments::new().with("terrain", Value::Text(terrain.to_string()));
+        for (name, value) in values {
+            arguments = arguments.with(name, value);
+        }
+        desk.registry
+            .invoke(command, &desk.scope, &mut desk.editor, &arguments)
+            .unwrap_or_else(|problem| panic!("{command}: {problem}"));
+    }
+    let request = stable_identities(&desk.editor.edited_terrain_request().unwrap().1.unwrap());
+    (desk, request)
+}
+
 /// The committed engine requests are what the editor sends for the scripted strokes. With
 /// `CY_TERRAIN_FIXTURE=write` this writes them instead, for `integration.editor_backend_terrain` to
 /// answer.
 #[test]
 fn the_terrain_engine_fixture_requests_are_what_the_editor_sends() {
     let (_desk, before, after) = terrain_tools_desk();
+    let (_desk, generators) = terrain_generators_desk();
     let directory = std::path::Path::new(TERRAIN_FIXTURES);
     if std::env::var("CY_TERRAIN_FIXTURE").as_deref() == Ok("write") {
         std::fs::create_dir_all(directory).expect("the fixture directory");
         std::fs::write(directory.join("terrain-tools-before.request"), &before).expect("written");
         std::fs::write(directory.join("terrain-tools.request"), &after).expect("written");
+        std::fs::write(directory.join("terrain-generators.request"), &generators).expect("written");
         return;
     }
     assert_eq!(
@@ -576,14 +659,18 @@ fn the_terrain_engine_fixture_requests_are_what_the_editor_sends() {
         std::fs::read(directory.join("terrain-tools.request")).expect("committed"),
         after
     );
+    assert_eq!(
+        std::fs::read(directory.join("terrain-generators.request")).expect("committed"),
+        generators
+    );
 }
 
 /// Answer the editor's `terrain.evaluate` with the engine's committed reply, through the same
 /// service request and event the hosted runtime exchanges.
-fn install_engine_reply(desk: &mut Desk) {
+fn install_engine_reply(desk: &mut Desk, fixture: &str) {
     use cy_editor_protocol::{Message, ServiceEventKind, Session, read_frame, write_frame};
 
-    let reply = std::fs::read(std::path::Path::new(TERRAIN_FIXTURES).join("terrain-tools.reply"))
+    let reply = std::fs::read(std::path::Path::new(TERRAIN_FIXTURES).join(fixture))
         .expect("the engine reply is committed; see integration.editor_backend_terrain");
     let (editor_reader, mut runtime_writer) = std::io::pipe().expect("a pipe");
     let (mut runtime_reader, editor_writer) = std::io::pipe().expect("a pipe");
@@ -634,7 +721,7 @@ fn install_engine_reply(desk: &mut Desk) {
 #[ignore = "needs a GPU adapter; writes PNGs when CY_PANEL_SNAPSHOTS names a directory"]
 fn terrain_tools_snapshots() {
     let (mut desk, _, _) = terrain_tools_desk();
-    install_engine_reply(&mut desk);
+    install_engine_reply(&mut desk, "terrain-tools.reply");
     desk.inputs.terrain_tool = "hole".into();
     let tools = snapshot(&mut desk, "editor-terrain", "editor-terrain-tools.png");
     // Each snapshot draws in a context of its own, which does not know the texture the panel
@@ -647,6 +734,31 @@ fn terrain_tools_snapshots() {
             lit_field_pixels(&pixels) > 100_000,
             "the brush field shows the engine's surface, not an empty field"
         );
+    }
+}
+
+/// A terrain made by generators, with the crater's parameters open in the stack.
+#[test]
+#[ignore = "needs a GPU adapter; writes PNGs when CY_PANEL_SNAPSHOTS names a directory"]
+fn terrain_generators_snapshot() {
+    let (mut desk, _) = terrain_generators_desk();
+    let terrain = desk.editor.edited_terrain().expect("a terrain");
+    let document = desk.editor.workspace.active().expect("a world");
+    let stack = cy_editor_services::terrain::TerrainStack::read(
+        desk.editor.documents.get(document).expect("a world"),
+        terrain,
+    )
+    .expect("a terrain");
+    let crater = stack
+        .modifiers
+        .iter()
+        .find(|modifier| modifier.kind == "crater")
+        .expect("a crater");
+    desk.inputs.terrain_author.show(crater.id);
+    install_engine_reply(&mut desk, "terrain-generators.reply");
+    let drawn = snapshot(&mut desk, "editor-terrain", "editor-terrain-generators.png");
+    if let Some(pixels) = drawn {
+        assert!(lit_field_pixels(&pixels) > 100_000);
     }
 }
 

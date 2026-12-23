@@ -1138,7 +1138,7 @@ CyResult capabilities(CyServiceSession_T& session,
         "capabilities.get", "material.catalogue.get",   "material.validate",
         "material.compile", "material.author",          "preview.create",
         "preview.destroy",  "preview.parameter.update", "preview.reload",
-        "terrain.evaluate",
+        "terrain.evaluate", "terrain.heightmap.put",
     };
 #if defined(CY_EDITOR_HAS_VFX)
     constexpr u32 vfx_operations = 8;
@@ -1257,14 +1257,18 @@ CyResult dispatch_material(CyServiceSession_T& session, std::string_view operati
 }
 
 CyResult dispatch_terrain(CyServiceSession_T& session, std::string_view operation) noexcept {
-    if (operation != "terrain.evaluate") {
+    const bool heightmap = operation == "terrain.heightmap.put";
+    if (!heightmap && operation != "terrain.evaluate") {
         return failed(session, "operation-unsupported",
                       "this backend does not support the operation");
     }
     Array<u8> reply(session.event_payload.allocator());
-    if (Status evaluated = session.terrain_preview.evaluate(session.request_payload.span(), reply);
-        !evaluated) {
-        return failed(session, "terrain.evaluate", evaluated.error().message);
+    const cy::Span<const u8> request = session.request_payload.span();
+    if (Status answered = heightmap ? session.terrain_preview.put_heightmap(request, reply)
+                                    : session.terrain_preview.evaluate(request, reply);
+        !answered) {
+        return failed(session, heightmap ? "terrain.heightmap.put" : "terrain.evaluate",
+                      answered.error().message);
     }
     session.event_payload = std::move(reply);
     return CY_RESULT_OK;

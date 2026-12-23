@@ -18,7 +18,8 @@ and `test_producer.cpp` holds the refusal a second producer of `soil` gets.
 | `include/cy/terrain/deform.h` | The three deformation classes, the two delta channels, the overlay round trip and the bounded replication message |
 | `include/cy/terrain/meshing.h` | `mesh_tile()`: the grid, the level stitch, the holes, the fallback path and the cache key |
 | `include/cy/terrain/collision.h` | The collision heightfield physics takes, and the navigation surface derived from it with declared cost mappings |
-| `include/cy/terrain/stack.h` | The non-destructive modifier stack, its derivation key, its declared halo and the cook that flattens it; the editor's brush modifier (raise, lower, smooth, flatten, paint, hole) |
+| `include/cy/terrain/stack.h` | The non-destructive modifier stack, its derivation key, its declared halo and the cook that flattens it; the editor's brush modifier (raise, lower, smooth, flatten, paint, hole); an imported heightmap as a modifier |
+| `include/cy/terrain/heightmap.h` | `read_heightmap()`: a cooked height grid as a borrowed view a stack can stand on, refused unless it is square and a whole number of tiles |
 | `include/cy/terrain/region.h` | An author's square region evaluated from the stack, stitched, meshed and collided: what the editor's terrain tools show |
 | `include/cy/terrain/system.h` | The `soil` producer claim, the declared consumption, the cooked field-tile loader, and the one call that propagates a deformation's invalidation |
 | `include/cy/terrain/cook.h` | `cy::terrain-cook`: a tile through `rendering::vg::build_geometry()`, and the surface material through the material compiler |
@@ -106,9 +107,14 @@ stroke. A dab's weight is 1 inside `radius * (1 - falloff)`, eases smoothly to 0
 that sample by sample against the stroke's own geometry. Raise and lower add or subtract
 `kBrushReliefMetres * strength * weight`. Flatten blends toward `Modifier::height`, which the
 editor backend reads from the ground under the stroke's first dab, as the modifiers beneath it
-leave it. Smooth runs Jacobi passes rather than erosion's in-place sweep, so each pass reaches one
-sample and a halo of radius plus passes is exact. Paint blends a layer into the bounded texel
+leave it. Smooth and erosion both run Jacobi passes, so each pass reaches one
+sample. The halo is the sum of the passes of every such modifier that reaches the tile, at most 64
+samples, so neighbouring tiles agree on their edge. Paint blends a layer into the bounded texel
 (`paint_texel`). A hole cuts the quads whose minimum corner the footprint covers.
+
+The editor also authors noise, erosion, craters, mounds and roads, and an imported heightmap.
+`ModifierKind::Heightmap` replaces the surface beneath it, so it belongs at the bottom of a stack.
+Noise without a `seed` is keyed by its place in the stack; the editor always gives one.
 
 `evaluate_region()` is the whole authoring path. It flattens a region of tiles from the stack,
 stitches their shared boundaries, and runs `mesh_tile()` and `build_collision()` on each tile. So

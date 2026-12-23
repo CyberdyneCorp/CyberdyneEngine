@@ -1450,7 +1450,7 @@ fn parse_options(text: &str) -> Result<BTreeMap<String, String>> {
 /// The same rule `crate::authoring` applies to a source write, and it applies here for the same
 /// reason: an import writes cooked bytes and two sidecars into the project, which is a mutation
 /// whatever else it is.
-fn within_scope(context: &dyn CommandContext, path: &str) -> Result<()> {
+pub(crate) fn within_scope(context: &dyn CommandContext, path: &str) -> Result<()> {
     let Some((scope, directories)) = context.permitted_paths() else {
         return Ok(());
     };
@@ -1475,7 +1475,7 @@ fn within_scope(context: &dyn CommandContext, path: &str) -> Result<()> {
 }
 
 /// The importers, or a refusal that says what to do about their absence.
-fn host(context: &mut dyn CommandContext) -> Result<&mut dyn AssetHost> {
+pub(crate) fn host(context: &mut dyn CommandContext) -> Result<&mut dyn AssetHost> {
     context.assets().ok_or_else(|| {
         Problem::new("reach the asset importer", "this editor has no importer")
             .with_remedy("open a project first")
@@ -1486,7 +1486,7 @@ fn host(context: &mut dyn CommandContext) -> Result<&mut dyn AssetHost> {
 ///
 /// Named against the list the TOOL reported rather than one written here, so a project's own
 /// importer is admitted the day it is registered.
-fn claimed(context: &mut dyn CommandContext, path: &str) -> Result<()> {
+pub(crate) fn claimed(context: &mut dyn CommandContext, path: &str) -> Result<()> {
     let extensions = host(context)?.importable_extensions();
     if extensions.is_empty() {
         // Not "unsupported format": the editor could not ask. Saying the first when the second

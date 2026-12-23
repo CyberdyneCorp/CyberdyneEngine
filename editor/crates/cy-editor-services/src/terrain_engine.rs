@@ -9,8 +9,15 @@
 //! engine has flagged stale. Undo therefore needs no inverse on the wire: the document's history
 //! restores the stack and the same stack evaluates to the same bytes.
 //!
+//! A stack that stands on an imported heightmap names it by content. [`TerrainEngine::supply`]
+//! gives the engine the cooked file with `terrain.heightmap.put` before the first evaluation that
+//! needs it, once per connection.
+//!
 //! The payload formats are the engine's, stated once in `src/editor_backend/include/cy/editor/
 //! terrain_service.h`.
+
+use std::path::Path;
+use std::time::SystemTime;
 
 use cy_editor_commands::Outcome;
 use cy_editor_core::brush::Stroke;
@@ -22,17 +29,19 @@ use cy_editor_documents::Document;
 use cy_editor_protocol::{Message, RequestId, ServiceEventKind};
 
 use crate::runtime::RuntimeSession;
-use crate::terrain::{TOOLS, TerrainStack};
+use crate::terrain::{TOOLS, TerrainModifier, TerrainStack};
+use crate::terrain_heightmap::{CookedHeightmap, HEIGHTMAP, HeightmapReference, cooked_path};
 
 /// The service operation and the format of its request and reply.
 pub const TERRAIN_EVALUATE_OPERATION: &str = "terrain.evaluate";
-/// The payload format both sides speak.
-pub const TERRAIN_EVALUATE_FORMAT: u32 = 1;
-/// Metres along each edge of the authored terrain. The painting surface's zero-to-one coordinates
-/// span this.
-pub const TERRAIN_EXTENT_METRES: f32 = 128.0;
-/// Engine tiles along each edge: 2 x 64 quads, one metre between samples.
-pub const TERRAIN_TILES: u32 = 2;
+/// The request format this editor writes. Format 1 carried brush strokes only.
+pub const TERRAIN_REQUEST_FORMAT: u32 = 2;
+/// The reply format it reads.
+pub const TERRAIN_REPLY_FORMAT: u32 = 1;
+/// The operation that gives the engine a cooked heightmap, and its format.
+pub const TERRAIN_HEIGHTMAP_OPERATION: &str = "terrain.heightmap.put";
+/// See [`TERRAIN_HEIGHTMAP_OPERATION`].
+pub const TERRAIN_HEIGHTMAP_FORMAT: u32 = 1;
 /// The unedited ground's height, in metres.
 pub const TERRAIN_BASE_HEIGHT: f32 = 0.0;
 const SERVICE_SCHEMA_VERSION: u32 = 1;
@@ -51,45 +60,115 @@ pub fn evaluation_request(document: &Document, terrain: NodeId) -> Option<Result
 
 fn encode_request(terrain: NodeId, stack: &TerrainStack) -> Result<Vec<u8>> {
     let mut writer = Writer::new();
-    writer.u32(TERRAIN_EVALUATE_FORMAT);
+    writer.u32(TERRAIN_REQUEST_FORMAT);
     writer.u128(terrain.as_u128());
-    writer.u32(TERRAIN_TILES);
-    writer.f32(TERRAIN_EXTENT_METRES);
+    // A recorded size outside the engine's range is sent as recorded, and the engine refuses it.
+    writer.u32(u32::try_from(stack.size.tiles).unwrap_or(u32::MAX));
+    writer.f32(stack.size.extent);
     writer.f32(TERRAIN_BASE_HEIGHT);
-    writer.u32(u32::try_from(stack.modifiers.len()).unwrap_or(u32::MAX));
+    writer.u32(count(stack.modifiers.len()));
     for modifier in &stack.modifiers {
-        let op = TOOLS
-            .iter()
-            .position(|tool| *tool == modifier.kind)
-            .ok_or_else(|| {
-                Problem::new(
-                    "send the terrain to the engine",
-                    format!(
-                        "modifier {} has unknown tool {:?}",
-                        modifier.id, modifier.kind
-                    ),
-                )
-            })?;
-        let stroke = Stroke::decode(&modifier.stroke)?;
         let layer = modifier
             .layer
             .and_then(|layer| stack.layers.iter().position(|known| known.id == layer))
             .map_or(0, |order| u8::try_from(order + 1).unwrap_or(u8::MAX));
+        let (kind, body) = encode_modifier(modifier)?;
         writer.u128(modifier.id.as_u128());
-        writer.u8(u8::try_from(op).unwrap_or(u8::MAX));
+        writer.u8(kind);
         writer.u8(u8::from(modifier.enabled));
         writer.u8(layer);
-        writer.f32(stroke.brush.radius);
-        writer.f32(stroke.brush.strength);
-        writer.f32(stroke.brush.falloff);
-        writer.u32(u32::try_from(stroke.samples.len()).unwrap_or(u32::MAX));
-        for sample in &stroke.samples {
-            writer.f32(sample.x);
-            writer.f32(sample.y);
-            writer.f32(sample.pressure);
+        for byte in body {
+            writer.u8(byte);
         }
     }
     Ok(writer.finish())
+}
+
+fn count(length: usize) -> u32 {
+    u32::try_from(length).unwrap_or(u32::MAX)
+}
+
+/// One modifier's wire kind and the bytes that follow the common fields.
+fn encode_modifier(modifier: &TerrainModifier) -> Result<(u8, Vec<u8>)> {
+    let refuse = |detail: String| Problem::new("send the terrain to the engine", detail);
+    let mut writer = Writer::new();
+    let numbers = &modifier.numbers;
+    let iterations = u32::try_from(numbers.iterations).unwrap_or(u32::MAX);
+    let kind = match modifier.kind.as_str() {
+        "noise" => {
+            writer.u64(u64::try_from(numbers.seed).unwrap_or(0));
+            writer.f32(numbers.amplitude);
+            writer.f32(numbers.size);
+            writer.u32(iterations);
+            1
+        }
+        "erosion" => {
+            writer.f32(numbers.amplitude);
+            writer.u32(iterations);
+            2
+        }
+        "crater" => {
+            let stroke = Stroke::decode(&modifier.stroke)?;
+            let centre = stroke
+                .samples
+                .first()
+                .ok_or_else(|| refuse(format!("crater {} has no centre", modifier.id)))?;
+            writer.f32(centre.x);
+            writer.f32(centre.y);
+            writer.f32(numbers.size);
+            writer.f32(numbers.amplitude);
+            3
+        }
+        "road" => {
+            let stroke = Stroke::decode(&modifier.stroke)?;
+            writer.f32(numbers.size);
+            writer.u8(u8::from(numbers.height.is_some()));
+            writer.f32(numbers.height.unwrap_or(0.0));
+            writer.u32(count(stroke.samples.len()));
+            for point in &stroke.samples {
+                writer.f32(point.x);
+                writer.f32(point.y);
+            }
+            4
+        }
+        HEIGHTMAP => {
+            let named = modifier
+                .heightmap
+                .as_ref()
+                .ok_or_else(|| refuse(format!("heightmap {} names no asset", modifier.id)))?;
+            for byte in named.content {
+                writer.u8(byte);
+            }
+            5
+        }
+        tool => {
+            let op = TOOLS
+                .iter()
+                .position(|known| *known == tool)
+                .ok_or_else(|| {
+                    refuse(format!(
+                        "modifier {} has unknown kind {tool:?}",
+                        modifier.id
+                    ))
+                })?;
+            encode_stroke(&mut writer, op, &Stroke::decode(&modifier.stroke)?);
+            0
+        }
+    };
+    Ok((kind, writer.finish()))
+}
+
+fn encode_stroke(writer: &mut Writer, op: usize, stroke: &Stroke) {
+    writer.u8(u8::try_from(op).unwrap_or(u8::MAX));
+    writer.f32(stroke.brush.radius);
+    writer.f32(stroke.brush.strength);
+    writer.f32(stroke.brush.falloff);
+    writer.u32(count(stroke.samples.len()));
+    for sample in &stroke.samples {
+        writer.f32(sample.x);
+        writer.f32(sample.y);
+        writer.f32(sample.pressure);
+    }
 }
 
 /// One region of the terrain whose navigation the engine flagged stale, in metres.
@@ -139,7 +218,7 @@ impl TerrainEvaluation {
     pub fn decode(bytes: &[u8]) -> Result<Self> {
         let mut reader = Reader::new(bytes);
         let format = reader.u32()?;
-        if format != TERRAIN_EVALUATE_FORMAT {
+        if format != TERRAIN_REPLY_FORMAT {
             return Err(Problem::new(
                 "read the engine's terrain",
                 format!("reply format {format} is unsupported"),
@@ -252,6 +331,14 @@ fn fnv(bytes: impl Iterator<Item = u8>) -> u64 {
     })
 }
 
+/// A cooked heightmap that could not be given to the engine, and the file as it was then. It is
+/// tried again when the file changes, which importing the source again does.
+#[derive(Clone, PartialEq, Eq)]
+struct Unsupplied {
+    content: [u8; 32],
+    modified: Option<SystemTime>,
+}
+
 /// The editor's side of `terrain.evaluate`: one request in flight, the last stack sent, and the
 /// last answer.
 #[derive(Default)]
@@ -261,6 +348,11 @@ pub struct TerrainEngine {
     terrain: Option<NodeId>,
     evaluation: Option<TerrainEvaluation>,
     problem: Option<String>,
+    /// The heightmap in flight, when the request is a `terrain.heightmap.put`.
+    supplying: Option<Unsupplied>,
+    /// The heightmaps the engine said it holds.
+    held: Vec<[u8; 32]>,
+    unsupplied: Option<Unsupplied>,
 }
 
 impl TerrainEngine {
@@ -268,6 +360,57 @@ impl TerrainEngine {
     #[must_use]
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Give the engine the heightmap the edited stack stands on, unless it holds it already.
+    /// Answers whether the stack may be evaluated: not while the grid is in flight, and not when
+    /// the cooked file is missing or is no longer the one the document records, which
+    /// [`Self::problem`] then explains.
+    pub fn supply(
+        &mut self,
+        runtime: &RuntimeSession,
+        root: &Path,
+        wanted: Option<&HeightmapReference>,
+    ) -> bool {
+        let needed = wanted
+            .filter(|_| runtime.is_connected())
+            .filter(|wanted| !self.held.contains(&wanted.content));
+        let Some(wanted) = needed else {
+            // Undoing the import, or going back to a grid the engine holds, settles the problem.
+            if self.unsupplied.take().is_some() {
+                self.problem = None;
+            }
+            return true;
+        };
+        if self.request.is_some() {
+            return false;
+        }
+        let path = cooked_path(root, &wanted.asset);
+        let attempt = Unsupplied {
+            content: wanted.content,
+            modified: std::fs::metadata(&path)
+                .and_then(|file| file.modified())
+                .ok(),
+        };
+        if self.unsupplied.as_ref() == Some(&attempt) {
+            return false;
+        }
+        let sent = read_supply(&path, wanted).and_then(|payload| {
+            runtime.service_request(SERVICE_SCHEMA_VERSION, TERRAIN_HEIGHTMAP_OPERATION, payload)
+        });
+        match sent {
+            Ok(request) => {
+                self.request = Some(request);
+                self.supplying = Some(attempt);
+                self.unsupplied = None;
+                self.problem = None;
+            }
+            Err(problem) => {
+                self.problem = Some(problem.to_string());
+                self.unsupplied = Some(attempt);
+            }
+        }
+        false
     }
 
     /// Send `wanted` — the edited terrain's current request — when it differs from what the engine
@@ -282,6 +425,9 @@ impl TerrainEngine {
         if !runtime.is_connected() {
             self.request = None;
             self.sent = None;
+            self.supplying = None;
+            self.held.clear();
+            self.unsupplied = None;
             return None;
         }
         let (terrain, payload) = wanted?;
@@ -327,6 +473,9 @@ impl TerrainEngine {
         if self.request != Some(*request) {
             return None;
         }
+        if self.supplying.is_some() {
+            return self.accept_supply(*kind, payload);
+        }
         let result = match kind {
             ServiceEventKind::Accepted | ServiceEventKind::Progress => return None,
             ServiceEventKind::Completed if *schema_version == SERVICE_SCHEMA_VERSION => {
@@ -352,6 +501,32 @@ impl TerrainEngine {
             Err(problem) => {
                 // A refused stack is not resent until it changes; the refusal says why.
                 self.problem = Some(problem.to_string());
+                Some(problem)
+            }
+        }
+    }
+
+    /// Take the engine's answer to a heightmap it was given.
+    fn accept_supply(&mut self, kind: ServiceEventKind, payload: &[u8]) -> Option<Problem> {
+        let held = match kind {
+            ServiceEventKind::Accepted | ServiceEventKind::Progress => return None,
+            ServiceEventKind::Completed => decode_held(payload),
+            ServiceEventKind::Failed => Err(failure(payload)),
+            ServiceEventKind::Cancelled => Err(Problem::new(
+                "give the engine a heightmap",
+                "the engine cancelled it",
+            )),
+        };
+        self.request = None;
+        let supplied = self.supplying.take();
+        match held {
+            Ok(held) => {
+                self.held = held;
+                None
+            }
+            Err(problem) => {
+                self.problem = Some(problem.to_string());
+                self.unsupplied = supplied;
                 Some(problem)
             }
         }
@@ -473,6 +648,47 @@ impl TerrainEngine {
     }
 }
 
+/// The `terrain.heightmap.put` payload for a cooked file, checked to be the one the document names.
+fn read_supply(path: &Path, wanted: &HeightmapReference) -> Result<Vec<u8>> {
+    let refuse = |detail: String| {
+        Problem::new("give the engine the terrain's heightmap", detail)
+            .with_remedy("import the heightmap again")
+    };
+    let bytes = std::fs::read(path)
+        .map_err(|error| refuse(format!("{} could not be read: {error}", path.display())))?;
+    if CookedHeightmap::read(&bytes)?.content != wanted.content {
+        return Err(refuse(format!(
+            "{} has changed since the terrain was authored on it",
+            path.display()
+        )));
+    }
+    let mut payload = TERRAIN_HEIGHTMAP_FORMAT.to_le_bytes().to_vec();
+    payload.extend_from_slice(&bytes);
+    Ok(payload)
+}
+
+/// The content hashes the engine holds after a `terrain.heightmap.put`.
+fn decode_held(payload: &[u8]) -> Result<Vec<[u8; 32]>> {
+    let mut reader = Reader::new(payload);
+    let format = reader.u32()?;
+    let count = reader.u32()?;
+    if format != TERRAIN_HEIGHTMAP_FORMAT || count > 64 {
+        return Err(Problem::new(
+            "read the engine's heightmaps",
+            format!("reply format {format} with {count} heightmaps is unsupported"),
+        ));
+    }
+    let mut held = Vec::new();
+    for _ in 0..count {
+        let mut content = [0_u8; 32];
+        for byte in &mut content {
+            *byte = reader.u8()?;
+        }
+        held.push(content);
+    }
+    Ok(held)
+}
+
 /// The engine's failure diagnostic: a count, then a code and a message per entry.
 fn failure(payload: &[u8]) -> Problem {
     let mut reader = Reader::new(payload);
@@ -496,7 +712,7 @@ pub(crate) mod tests {
     /// An engine reply with `stale` regions, for the suites that drive the terrain's engine side.
     pub(crate) fn reply(edge: u32, stale: &[[f32; 4]], height: u16, holes: &[usize]) -> Vec<u8> {
         let mut writer = Writer::new();
-        writer.u32(TERRAIN_EVALUATE_FORMAT);
+        writer.u32(TERRAIN_REPLY_FORMAT);
         writer.u64(3);
         writer.u32(edge);
         writer.f32(128.0);

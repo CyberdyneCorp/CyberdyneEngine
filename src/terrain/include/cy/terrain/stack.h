@@ -35,12 +35,13 @@
 // replace it, and it obeys the conditions M10's spike made binding (design.md §1.6):
 //
 //   * RANDOMNESS IS `cy::determinism::RandomStream`, substream then draw, keyed by stable
-//     identifiers — the modifier's index in the stack and the lattice point — never by a traversal
-//     counter. Condition 4.
+//     identifiers — the modifier's own seed, or its index in the stack when it carries none, and
+//     the lattice point — never by a traversal counter. Condition 4.
 //   * EVERY MODIFIER DECLARES ITS REACH (`Modifier::radius`) and evaluation reads nothing outside
-//     its own tile plus that reach: `evaluate()` builds a PADDED grid of exactly the declared halo
-//     and crops. An erosion pass with a halo smaller than its iteration count would produce a tile
-//     that depends on where the tile boundaries are, which is the seam version of condition 2.
+//     its own tile plus that reach: `evaluate()` builds a PADDED grid with one sample for every
+//     erosion or smoothing pass that can reach the tile, and crops. A halo smaller than the passes
+//     would produce a tile that depends on where the tile boundaries are, which is the seam
+//     version of condition 2.
 //   * AN ITERATIVE MODIFIER DECLARES ITS ITERATIONS AND RUNS ALL OF THEM. There is no sweep budget
 //     here, because a budgeted result is not cacheable — condition 3, and the spike's only axis
 //     with no survivor anywhere.
@@ -53,6 +54,7 @@
 #include <cy/core/base/expected.h>
 #include <cy/core/determinism/random.h>
 #include <cy/core/memory/array.h>
+#include <cy/terrain/heightmap.h>
 #include <cy/terrain/tile.h>
 
 namespace cy::terrain {
@@ -62,7 +64,7 @@ namespace cy::terrain {
 enum class ModifierKind : u8 {
     /// Fractal value noise added to the surface.
     Noise = 0,
-    /// Thermal smoothing, `iterations` passes. Its declared reach must cover its iterations.
+    /// Thermal smoothing, `iterations` Jacobi passes over its bounds plus its radius.
     Erosion,
     /// A spline road: flattens toward the spline and writes its decoration layer.
     RoadSpline,
@@ -79,6 +81,9 @@ enum class ModifierKind : u8 {
     /// An editor brush gesture: raise, lower, smooth, flatten, paint or cut holes under a stroke of
     /// dabs. Its footprint is the union of the dabs' discs and it writes nothing outside it.
     Brush,
+    /// An imported height grid, which REPLACES whatever is beneath it over its bounds. The grid
+    /// spans `period` metres from the layout's origin along each axis.
+    Heightmap,
 };
 
 /// What a `ModifierKind::Brush` does under its footprint.
@@ -146,9 +151,13 @@ struct Modifier {
     /// Noise, Crater, Sculpt: metres of change at full weight. Negative digs.
     f32 amplitude = 0.0F;
     /// Noise: metres between features. RoadSpline, RiverCarve: the width of the corridor.
+    /// Heightmap: metres along each edge of the grid.
     f32 period = 64.0F;
     /// Erosion: how many passes. Noise: how many octaves.
     u32 iterations = 1;
+    /// Noise: which hills. Zero keys the noise by the modifier's index in the stack, so moving it
+    /// draws different ones; any other value keeps them wherever the modifier stands.
+    u64 seed = 0;
     /// Flatten, RoadSpline: the height to level toward. RiverCarve: how far below the surrounding
     /// surface to carve.
     f32 height = 0.0F;
@@ -175,6 +184,9 @@ struct Modifier {
     /// Brush dabs, as a range in the stack's dab pool. Set by `add_brush()`.
     u32 first_dab = 0;
     u32 dab_count = 0;
+    /// Heightmap: one more than the grid's place in the stack's pool, zero for none. Set by
+    /// `add_heightmap()`.
+    u32 heightmap = 0;
 };
 
 /// What one modifier's edit reaches, as a rectangle. `terrain` — "WHEN a road spline is moved, THEN
@@ -210,6 +222,10 @@ public:
     /// Attach a brush stroke's dabs to a `Brush` modifier, and set its bounds to the dabs' extent
     /// so that its reach is exactly the dabs plus the declared radius.
     [[nodiscard]] Status add_brush(u32 index, Span<const BrushPoint> dabs) noexcept;
+    /// Attach an imported grid to a `Heightmap` modifier. The samples are BORROWED and must outlive
+    /// the stack; `content` identifies them to the derivation key, so that a tile does not hash a
+    /// million samples to learn that the grid is the one it had.
+    [[nodiscard]] Status add_heightmap(u32 index, const HeightmapView& grid, u64 content) noexcept;
     /// The brush's weight at a position: the strongest dab's falloff times its pressure, before
     /// strength. Zero outside the footprint, which is what bounds every brush edit.
     [[nodiscard]] f32 brush_weight(const Modifier& modifier, f64 x, f64 z) const noexcept;
@@ -243,7 +259,7 @@ public:
                                  i32 max_tile_z, u8 level) const noexcept;
 
 private:
-    /// A padded height grid: the tile plus the halo the enabled modifiers declared.
+    /// A padded height grid: the tile plus one sample for every neighbourhood pass that reaches it.
     struct Padded {
         Array<f32> heights;
         u32 edge = 0;
@@ -267,8 +283,10 @@ private:
                         TerrainTile& tile) const noexcept;
     void write_brush_material(const Modifier& modifier, const TileCoord& coord,
                               TerrainTile& tile) const noexcept;
-    void smooth_brush(const Modifier& modifier, const TileCoord& coord,
-                      Padded& grid) const noexcept;
+    /// Blend each sample toward its four neighbours' mean, once per declared pass: an erosion
+    /// modifier, or a smooth brush.
+    void diffuse(const Modifier& modifier, const TileCoord& coord, Padded& grid) const noexcept;
+    [[nodiscard]] f32 diffusion_weight(const Modifier& modifier, f64 x, f64 z) const noexcept;
     [[nodiscard]] f64 sample_x(const TileCoord& coord, const Padded& grid, u32 i) const noexcept;
     [[nodiscard]] f64 sample_z(const TileCoord& coord, const Padded& grid, u32 j) const noexcept;
 
@@ -279,6 +297,11 @@ private:
     Array<TerrainPoint> points_;
     Array<f32> samples_;
     Array<BrushPoint> dabs_;
+    struct Grid {
+        HeightmapView view;
+        u64 content = 0;
+    };
+    Array<Grid> grids_;
     Array<u16> decorations_;  ///< layer in the low byte, suppression flag in bit 8
 };
 

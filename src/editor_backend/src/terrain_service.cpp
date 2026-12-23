@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 #include <cy/editor/terrain_service.h>
 
+#include <cy/core/assets/cooked.h>
+#include <cy/terrain/heightmap.h>
 #include <cy/terrain/stack.h>
 
 #include <bit>
@@ -57,6 +59,14 @@ public:
         std::memcpy(&out, &bits, sizeof(out));
         return true;
     }
+    [[nodiscard]] bool hash_(assets::ContentHash& out) noexcept {
+        if (!take(assets::ContentHash::kByteLength)) {
+            return false;
+        }
+        std::memcpy(out.bytes, bytes_.data() + offset_ - assets::ContentHash::kByteLength,
+                    assets::ContentHash::kByteLength);
+        return true;
+    }
     [[nodiscard]] usize offset() const noexcept { return offset_; }
     [[nodiscard]] bool finished() const noexcept { return offset_ == bytes_.size(); }
 
@@ -104,8 +114,24 @@ Status put_f32(Array<u8>& out, f32 value) noexcept {
     return fail(ErrorCode::InvalidArgument, message);
 }
 
+[[nodiscard]] bool within(f32 value, f32 low, f32 high) noexcept {
+    return std::isfinite(value) && value >= low && value <= high;
+}
+
 [[nodiscard]] bool unit(f32 value) noexcept {
-    return std::isfinite(value) && value >= 0.0F && value <= 1.0F;
+    return within(value, 0.0F, 1.0F);
+}
+
+/// Metres of relief one noise or crater may add or take away.
+[[nodiscard]] bool relief(f32 value) noexcept {
+    return within(value, -1000.0F, 1000.0F);
+}
+
+/// The bounds of a modifier that covers the whole terrain. A tile's halo evaluates up to one tile
+/// beyond the terrain's edge, so they run one extent past it: an erosion pass at the edge must read
+/// the surface continued, not the base height.
+[[nodiscard]] TerrainBounds whole_terrain(f64 extent) noexcept {
+    return TerrainBounds{-extent, -extent, 2.0 * extent, 2.0 * extent};
 }
 
 /// FNV-1a over a byte range: a modifier's identity-free content, to notice that it changed.
@@ -127,72 +153,57 @@ Status put_f32(Array<u8>& out, f32 value) noexcept {
     return out;
 }
 
+/// The record kinds of request format 2, in wire order.
+enum class RecordKind : u8 { Brush = 0, Noise, Erosion, Crater, Road, Heightmap };
+
 /// What one decoded modifier needs beyond its `Modifier` value.
 struct Decoded {
+    explicit Decoded(Allocator& allocator) noexcept : dabs(allocator), points(allocator) {}
+
     Modifier modifier;
     u64 identity_low = 0;
     u64 identity_high = 0;
-    usize first_byte = 0;
-    usize last_byte = 0;
+    Array<BrushPoint> dabs;
+    Array<terrain::TerrainPoint> points;
+    assets::ContentHash heightmap;
+    /// The modifier levels to the ground under its first position rather than to a stated height.
+    bool levels_to_ground = false;
 };
 
-[[nodiscard]] Status read_header(Reader& reader, u64& low, u64& high,
-                                 terrain::RegionDescription& region, f32& base,
-                                 u32& count) noexcept {
+/// What the request says before its modifiers.
+struct Header {
     u32 format = 0;
-    if (!reader.u32_(format) || format != kTerrainEvaluateFormat) {
-        return refuse("terrain.evaluate: the request format is not 1");
+    u64 low = 0;
+    u64 high = 0;
+    terrain::RegionDescription region;
+    f32 base = 0.0F;
+    u32 count = 0;
+};
+
+[[nodiscard]] Status read_header(Reader& reader, Header& out) noexcept {
+    if (!reader.u32_(out.format) || out.format == 0 || out.format > kTerrainRequestFormat) {
+        return refuse("terrain.evaluate: the request format is neither 1 nor 2");
     }
-    if (!reader.u64_(low) || !reader.u64_(high) || !reader.u32_(region.tiles) ||
-        !reader.f32_(region.extent) || !reader.f32_(base) || !reader.u32_(count)) {
+    if (!reader.u64_(out.low) || !reader.u64_(out.high) || !reader.u32_(out.region.tiles) ||
+        !reader.f32_(out.region.extent) || !reader.f32_(out.base) || !reader.u32_(out.count)) {
         return refuse("terrain.evaluate: the request header is truncated");
     }
-    region.terrain = static_cast<u32>(low ^ (low >> 32U) ^ high ^ (high >> 32U));
-    if (Status valid = terrain::validate_region(region); !valid) {
+    out.region.terrain =
+        static_cast<u32>(out.low ^ (out.low >> 32U) ^ out.high ^ (out.high >> 32U));
+    if (Status valid = terrain::validate_region(out.region); !valid) {
         return valid;
     }
-    if (!std::isfinite(base) || base < -256.0F || base > 1024.0F) {
+    if (!within(out.base, -256.0F, 1024.0F)) {
         return refuse("terrain.evaluate: the base height is outside [-256, 1024] metres");
     }
-    if (count > kMaxTerrainModifiers) {
+    if (out.count > kMaxTerrainModifiers) {
         return refuse("terrain.evaluate: the stack has more than 4096 modifiers");
     }
     return ok();
 }
 
-[[nodiscard]] Status read_modifier(Reader& reader, Decoded& out, u32& dabs) noexcept {
-    out.first_byte = reader.offset();
-    u8 op = 0;
-    u8 enabled = 0;
-    u8 layer = 0;
-    Modifier& modifier = out.modifier;
-    if (!reader.u64_(out.identity_low) || !reader.u64_(out.identity_high) || !reader.u8_(op) ||
-        !reader.u8_(enabled) || !reader.u8_(layer) || !reader.f32_(modifier.radius) ||
-        !reader.f32_(modifier.amplitude) || !reader.f32_(modifier.falloff) || !reader.u32_(dabs)) {
-        return refuse("terrain.evaluate: a modifier is truncated");
-    }
-    if (op > static_cast<u8>(BrushOp::Hole) || enabled > 1) {
-        return refuse("terrain.evaluate: a modifier names an unknown brush or enable state");
-    }
-    if (!std::isfinite(modifier.radius) || modifier.radius < 0.01F || modifier.radius > 10000.0F ||
-        !unit(modifier.amplitude) || !unit(modifier.falloff)) {
-        return refuse("terrain.evaluate: a brush radius, strength or falloff is out of range");
-    }
-    if (dabs == 0 || dabs > kMaxTerrainDabs) {
-        return refuse("terrain.evaluate: a stroke has no dabs or too many");
-    }
-    modifier.kind = ModifierKind::Brush;
-    modifier.name = terrain::brush_op_name(static_cast<BrushOp>(op));
-    modifier.brush = static_cast<BrushOp>(op);
-    modifier.enabled = enabled == 1;
-    modifier.layer = layer;
-    modifier.iterations = terrain::kBrushSmoothPasses;
-    return ok();
-}
-
 [[nodiscard]] Status read_dabs(Reader& reader, u32 count, f64 extent,
                                Array<BrushPoint>& out) noexcept {
-    out.clear();
     for (u32 index = 0; index < count; ++index) {
         f32 x = 0.0F;
         f32 z = 0.0F;
@@ -212,13 +223,224 @@ struct Decoded {
     return ok();
 }
 
+[[nodiscard]] Status read_brush(Reader& reader, u8 op, f64 extent, Decoded& out) noexcept {
+    Modifier& modifier = out.modifier;
+    u32 dabs = 0;
+    if (!reader.f32_(modifier.radius) || !reader.f32_(modifier.amplitude) ||
+        !reader.f32_(modifier.falloff) || !reader.u32_(dabs)) {
+        return refuse("terrain.evaluate: a modifier is truncated");
+    }
+    if (op > static_cast<u8>(BrushOp::Hole)) {
+        return refuse("terrain.evaluate: a modifier names an unknown brush");
+    }
+    if (!within(modifier.radius, 0.01F, 10000.0F) || !unit(modifier.amplitude) ||
+        !unit(modifier.falloff)) {
+        return refuse("terrain.evaluate: a brush radius, strength or falloff is out of range");
+    }
+    if (dabs == 0 || dabs > kMaxTerrainDabs) {
+        return refuse("terrain.evaluate: a stroke has no dabs or too many");
+    }
+    modifier.kind = ModifierKind::Brush;
+    modifier.brush = static_cast<BrushOp>(op);
+    modifier.iterations = terrain::kBrushSmoothPasses;
+    out.levels_to_ground = modifier.brush == BrushOp::Flatten;
+    return read_dabs(reader, dabs, extent, out.dabs);
+}
+
+[[nodiscard]] Status read_noise(Reader& reader, f64 extent, Decoded& out) noexcept {
+    Modifier& modifier = out.modifier;
+    if (!reader.u64_(modifier.seed) || !reader.f32_(modifier.amplitude) ||
+        !reader.f32_(modifier.period) || !reader.u32_(modifier.iterations)) {
+        return refuse("terrain.evaluate: a noise modifier is truncated");
+    }
+    if (!relief(modifier.amplitude) || !within(modifier.period, 0.1F, 65536.0F) ||
+        modifier.iterations == 0 || modifier.iterations > kMaxTerrainOctaves) {
+        return refuse(
+            "terrain.evaluate: a noise amplitude, period or octave count is out of range");
+    }
+    modifier.kind = ModifierKind::Noise;
+    modifier.bounds = whole_terrain(extent);
+    return ok();
+}
+
+[[nodiscard]] Status read_erosion(Reader& reader, f64 extent, Decoded& out) noexcept {
+    Modifier& modifier = out.modifier;
+    if (!reader.f32_(modifier.amplitude) || !reader.u32_(modifier.iterations)) {
+        return refuse("terrain.evaluate: an erosion modifier is truncated");
+    }
+    if (!unit(modifier.amplitude) || modifier.iterations == 0 ||
+        modifier.iterations > kMaxTerrainErosionPasses) {
+        return refuse("terrain.evaluate: an erosion strength or pass count is out of range");
+    }
+    modifier.kind = ModifierKind::Erosion;
+    modifier.bounds = whole_terrain(extent);
+    return ok();
+}
+
+[[nodiscard]] Status read_crater(Reader& reader, f64 extent, Decoded& out) noexcept {
+    Modifier& modifier = out.modifier;
+    f32 x = 0.0F;
+    f32 z = 0.0F;
+    f32 radius = 0.0F;
+    if (!reader.f32_(x) || !reader.f32_(z) || !reader.f32_(radius) ||
+        !reader.f32_(modifier.amplitude)) {
+        return refuse("terrain.evaluate: a crater is truncated");
+    }
+    if (!unit(x) || !unit(z) || !within(radius, 0.01F, 10000.0F) || !relief(modifier.amplitude)) {
+        return refuse("terrain.evaluate: a crater's centre, radius or amplitude is out of range");
+    }
+    const f64 centre_x = static_cast<f64>(x) * extent;
+    const f64 centre_z = static_cast<f64>(z) * extent;
+    const auto reach = static_cast<f64>(radius);
+    modifier.kind = ModifierKind::Crater;
+    modifier.bounds =
+        TerrainBounds{centre_x - reach, centre_z - reach, centre_x + reach, centre_z + reach};
+    return ok();
+}
+
+[[nodiscard]] Status read_road_points(Reader& reader, u32 count, f64 extent,
+                                      Decoded& out) noexcept {
+    bool distinct = false;
+    for (u32 index = 0; index < count; ++index) {
+        f32 x = 0.0F;
+        f32 z = 0.0F;
+        if (!reader.f32_(x) || !reader.f32_(z)) {
+            return refuse("terrain.evaluate: a road's points are truncated");
+        }
+        if (!unit(x) || !unit(z)) {
+            return refuse("terrain.evaluate: a road point lies outside the region");
+        }
+        const terrain::TerrainPoint at{static_cast<f64>(x) * extent, static_cast<f64>(z) * extent};
+        TerrainBounds& bounds = out.modifier.bounds;
+        bounds = (index == 0) ? TerrainBounds{at.x, at.z, at.x, at.z} : bounds;
+        bounds.min_x = std::fmin(bounds.min_x, at.x);
+        bounds.min_z = std::fmin(bounds.min_z, at.z);
+        bounds.max_x = std::fmax(bounds.max_x, at.x);
+        bounds.max_z = std::fmax(bounds.max_z, at.z);
+        distinct = bounds.max_x > bounds.min_x || bounds.max_z > bounds.min_z;
+        if (Status pushed = out.points.push_back(at); !pushed) {
+            return pushed;
+        }
+    }
+    return distinct ? ok() : refuse("terrain.evaluate: a road's points are all in one place");
+}
+
+[[nodiscard]] Status read_road(Reader& reader, f64 extent, Decoded& out) noexcept {
+    Modifier& modifier = out.modifier;
+    u8 has_height = 0;
+    u32 count = 0;
+    if (!reader.f32_(modifier.period) || !reader.u8_(has_height) || !reader.f32_(modifier.height) ||
+        !reader.u32_(count)) {
+        return refuse("terrain.evaluate: a road is truncated");
+    }
+    if (!within(modifier.period, 0.1F, 1000.0F) || has_height > 1 ||
+        !within(modifier.height, -512.0F, 1536.0F)) {
+        return refuse("terrain.evaluate: a road's width or height is out of range");
+    }
+    if (count < 2 || count > kMaxTerrainRoadPoints) {
+        return refuse("terrain.evaluate: a road has between 2 and 256 points");
+    }
+    modifier.kind = ModifierKind::RoadSpline;
+    modifier.radius = modifier.period * 0.5F;
+    modifier.suppresses_foliage = true;
+    out.levels_to_ground = has_height == 0;
+    return read_road_points(reader, count, extent, out);
+}
+
+[[nodiscard]] Status read_heightmap_record(Reader& reader, f64 extent, Decoded& out) noexcept {
+    if (!reader.hash_(out.heightmap)) {
+        return refuse("terrain.evaluate: a heightmap modifier is truncated");
+    }
+    out.modifier.kind = ModifierKind::Heightmap;
+    out.modifier.period = static_cast<f32>(extent);
+    out.modifier.bounds = whole_terrain(extent);
+    return ok();
+}
+
+[[nodiscard]] Status read_record(Reader& reader, RecordKind kind, f64 extent,
+                                 Decoded& out) noexcept {
+    switch (kind) {
+        case RecordKind::Brush: {
+            u8 op = 0;
+            if (!reader.u8_(op)) {
+                return refuse("terrain.evaluate: a modifier is truncated");
+            }
+            return read_brush(reader, op, extent, out);
+        }
+        case RecordKind::Noise:
+            return read_noise(reader, extent, out);
+        case RecordKind::Erosion:
+            return read_erosion(reader, extent, out);
+        case RecordKind::Crater:
+            return read_crater(reader, extent, out);
+        case RecordKind::Road:
+            return read_road(reader, extent, out);
+        case RecordKind::Heightmap:
+            return read_heightmap_record(reader, extent, out);
+    }
+    return refuse("terrain.evaluate: a modifier is of an unknown kind");
+}
+
+[[nodiscard]] Status read_modifier(Reader& reader, u32 format, f64 extent, Decoded& out) noexcept {
+    u8 kind = 0;
+    u8 enabled = 0;
+    if (!reader.u64_(out.identity_low) || !reader.u64_(out.identity_high) || !reader.u8_(kind) ||
+        !reader.u8_(enabled) || !reader.u8_(out.modifier.layer)) {
+        return refuse("terrain.evaluate: a modifier is truncated");
+    }
+    if (enabled > 1) {
+        return refuse("terrain.evaluate: a modifier names an unknown enable state");
+    }
+    out.modifier.enabled = enabled == 1;
+    // Format 1 has only brushes, and their op stands where format 2 names the kind.
+    Status read = (format == 1) ? read_brush(reader, kind, extent, out)
+                                : read_record(reader, static_cast<RecordKind>(kind), extent, out);
+    out.modifier.name = terrain::modifier_kind_name(out.modifier.kind);
+    return read;
+}
+
+/// The ground under a modifier's first position, as the modifiers beneath it leave it.
+[[nodiscard]] Expected<f32, Error> ground_under(Allocator& allocator, const ModifierStack& stack,
+                                                const terrain::RegionDescription& region,
+                                                const Decoded& decoded) noexcept {
+    const terrain::TerrainPoint at =
+        decoded.dabs.empty() ? decoded.points[0]
+                             : terrain::TerrainPoint{decoded.dabs[0].x, decoded.dabs[0].z};
+    return terrain::region_height_at(allocator, stack, region, at.x, at.z);
+}
+
+/// Append one decoded modifier with the points it owns. Returns its index.
+[[nodiscard]] Expected<u32, Error> append(ModifierStack& stack, const Decoded& decoded) noexcept {
+    Expected<u32, Error> added = stack.add(decoded.modifier);
+    if (!added) {
+        return added;
+    }
+    Status attached = ok();
+    if (decoded.modifier.kind == ModifierKind::Brush) {
+        attached = stack.add_brush(added.value(), decoded.dabs.span());
+    } else if (decoded.modifier.kind == ModifierKind::RoadSpline) {
+        attached = stack.add_spline(added.value(), decoded.points.span());
+    }
+    if (!attached) {
+        return make_unexpected(attached.error());
+    }
+    return added;
+}
+
+/// The derivation key's name for a grid: the leading bytes of its content hash.
+[[nodiscard]] u64 content_key(const assets::ContentHash& content) noexcept {
+    u64 key = 0;
+    std::memcpy(&key, content.bytes, sizeof(key));
+    return key;
+}
+
 [[nodiscard]] Status encode(const terrain::RegionSnapshot& snapshot,
                             const terrain::RegionDescription& region,
                             Span<const TerrainBounds> stale, u64 generation,
                             Array<u8>& out) noexcept {
     const terrain::TileLayout layout = terrain::region_layout(region);
     out.clear();
-    Status status = put_u32(out, kTerrainEvaluateFormat);
+    Status status = put_u32(out, kTerrainReplyFormat);
     status = status ? put_u64(out, generation) : status;
     status = status ? put_u32(out, snapshot.edge) : status;
     status = status ? put_f32(out, region.extent) : status;
@@ -249,7 +471,99 @@ struct Decoded {
 }  // namespace
 
 TerrainPreview::TerrainPreview(Allocator& allocator) noexcept
-    : allocator_(&allocator), snapshot_(allocator), navigation_(allocator), seen_(allocator) {}
+    : allocator_(&allocator),
+      snapshot_(allocator),
+      navigation_(allocator),
+      seen_(allocator),
+      heightmaps_(allocator) {}
+
+const TerrainPreview::Heightmap* TerrainPreview::find_heightmap(
+    const assets::ContentHash& content) const noexcept {
+    for (const Heightmap& held : heightmaps_.span()) {
+        if (held.content == content) {
+            return &held;
+        }
+    }
+    return nullptr;
+}
+
+Status TerrainPreview::put_heightmap(Span<const u8> request, Array<u8>& reply) noexcept {
+    Reader reader(request);
+    u32 format = 0;
+    if (!reader.u32_(format) || format != kTerrainHeightmapFormat) {
+        return refuse("terrain.heightmap.put: the request format is not 1");
+    }
+    const Span<const u8> asset = request.subspan(reader.offset());
+    const Expected<assets::CookedAssetHeader, Error> header =
+        assets::read_cooked_header(asset.data(), asset.size());
+    if (!header) {
+        return make_unexpected(header.error());
+    }
+    if (header.value().kind != assets::AssetKind::Terrain) {
+        return refuse("terrain.heightmap.put: the asset is not a terrain heightfield");
+    }
+    const Expected<Span<const u8>, Error> payload =
+        assets::read_cooked_payload(asset.data(), asset.size(), true);
+    if (!payload) {
+        return make_unexpected(payload.error());
+    }
+    if (const Expected<terrain::HeightmapView, Error> grid =
+            terrain::read_heightmap(payload.value());
+        !grid) {
+        return make_unexpected(grid.error());
+    }
+    Heightmap added(*allocator_);
+    added.content = header.value().content;
+    if (Status copied = added.payload.append(payload.value()); !copied) {
+        return copied;
+    }
+
+    Array<Heightmap> kept(*allocator_);
+    const bool full =
+        find_heightmap(added.content) == nullptr && heightmaps_.size() >= kMaxTerrainHeightmaps;
+    for (usize index = full ? 1 : 0; index < heightmaps_.size(); ++index) {
+        if (heightmaps_[index].content == added.content) {
+            continue;
+        }
+        if (Status pushed = kept.push_back(std::move(heightmaps_[index])); !pushed) {
+            return pushed;
+        }
+    }
+    if (Status pushed = kept.push_back(std::move(added)); !pushed) {
+        return pushed;
+    }
+    heightmaps_ = std::move(kept);
+
+    reply.clear();
+    Status status = put_u32(reply, kTerrainHeightmapFormat);
+    status = status ? put_u32(reply, static_cast<u32>(heightmaps_.size())) : status;
+    for (const Heightmap& held : heightmaps_.span()) {
+        status =
+            status ? reply.append({held.content.bytes, assets::ContentHash::kByteLength}) : status;
+    }
+    return status;
+}
+
+Status TerrainPreview::attach_heightmap(ModifierStack& stack, u32 index,
+                                        const assets::ContentHash& content) const noexcept {
+    const Heightmap* held = find_heightmap(content);
+    if (held == nullptr) {
+        return refuse("terrain.evaluate: the session does not hold the heightmap the stack names");
+    }
+    const Expected<terrain::HeightmapView, Error> grid =
+        terrain::read_heightmap(held->payload.span());
+    if (!grid) {
+        return make_unexpected(grid.error());
+    }
+    return stack.add_heightmap(index, grid.value(), content_key(content));
+}
+
+Status TerrainPreview::mark_all() noexcept {
+    const auto extent = static_cast<f64>(region_.extent);
+    const TerrainBounds whole{0.0, 0.0, extent, extent};
+    navigation_.clear_dirty();
+    return navigation_.mark_dirty({&whole, 1});
+}
 
 Status TerrainPreview::mark_changes(Span<const Seen> current) noexcept {
     const f64 extent = static_cast<f64>(region_.extent);
@@ -315,58 +629,51 @@ Status TerrainPreview::mark_changes(Span<const Seen> current) noexcept {
 
 Status TerrainPreview::evaluate(Span<const u8> request, Array<u8>& reply) noexcept {
     Reader reader(request);
-    u64 low = 0;
-    u64 high = 0;
-    terrain::RegionDescription region;
-    f32 base = 0.0F;
-    u32 count = 0;
-    if (Status header = read_header(reader, low, high, region, base, count); !header) {
-        return header;
+    Header header;
+    if (Status read = read_header(reader, header); !read) {
+        return read;
     }
+    const terrain::RegionDescription& region = header.region;
 
-    ModifierStack stack(*allocator_, terrain::region_layout(region), low ^ high);
+    ModifierStack stack(*allocator_, terrain::region_layout(region), header.low ^ header.high);
     terrain::TerrainGenerator generator;
     generator.octaves = 0;
-    generator.base_height = base;
+    generator.base_height = header.base;
     stack.set_generator(generator);
 
     Array<Seen> current(*allocator_);
-    Array<BrushPoint> dabs(*allocator_);
-    for (u32 index = 0; index < count; ++index) {
-        Decoded decoded;
-        u32 dab_count = 0;
-        if (Status read = read_modifier(reader, decoded, dab_count); !read) {
-            return read;
-        }
-        if (Status read = read_dabs(reader, dab_count, static_cast<f64>(region.extent), dabs);
+    for (u32 index = 0; index < header.count; ++index) {
+        const usize first_byte = reader.offset();
+        Decoded decoded(*allocator_);
+        if (Status read =
+                read_modifier(reader, header.format, static_cast<f64>(region.extent), decoded);
             !read) {
             return read;
         }
-        decoded.last_byte = reader.offset();
-        if (decoded.modifier.brush == BrushOp::Flatten) {
-            // The ground under the first dab as the modifiers beneath this one leave it.
-            Expected<f32, Error> target =
-                terrain::region_height_at(*allocator_, stack, region, dabs[0].x, dabs[0].z);
+        if (decoded.levels_to_ground) {
+            const Expected<f32, Error> target = ground_under(*allocator_, stack, region, decoded);
             if (!target) {
                 return make_unexpected(target.error());
             }
             decoded.modifier.height = target.value();
         }
-        Expected<u32, Error> added = stack.add(decoded.modifier);
+        const Expected<u32, Error> added = append(stack, decoded);
         if (!added) {
             return make_unexpected(added.error());
         }
-        if (Status attached = stack.add_brush(added.value(), dabs.span()); !attached) {
-            return attached;
+        if (decoded.modifier.kind == ModifierKind::Heightmap) {
+            if (Status attached = attach_heightmap(stack, added.value(), decoded.heightmap);
+                !attached) {
+                return attached;
+            }
         }
-        const Span<const u8> content =
-            request.subspan(decoded.first_byte, decoded.last_byte - decoded.first_byte);
-        // The position and the resolved flatten target are part of what the modifier does, so a
-        // move or a change beneath a flatten marks its reach as well.
+        const Span<const u8> content = request.subspan(first_byte, reader.offset() - first_byte);
+        // The position and the height levelled to are part of what the modifier does, so a move or
+        // a change beneath a flatten or a road marks its reach as well.
         const u64 content_digest = digest(content, 0xCBF29CE484222325ULL ^ index) ^
                                    std::bit_cast<u32>(decoded.modifier.height);
-        Seen seen{decoded.identity_low, decoded.identity_high, content_digest,
-                  terrain::modifier_reach(stack.modifiers()[added.value()])};
+        const Seen seen{decoded.identity_low, decoded.identity_high, content_digest,
+                        terrain::modifier_reach(stack.modifiers()[added.value()])};
         if (Status pushed = current.push_back(seen); !pushed) {
             return pushed;
         }
@@ -381,21 +688,21 @@ Status TerrainPreview::evaluate(Span<const u8> request, Array<u8>& reply) noexce
         return make_unexpected(snapshot.error());
     }
 
-    const bool same_terrain = has_snapshot_ && low == terrain_low_ && high == terrain_high_ &&
-                              region.tiles == region_.tiles && region.extent == region_.extent;
+    const bool same_terrain =
+        has_snapshot_ && header.low == terrain_low_ && header.high == terrain_high_;
+    const bool same_size = region.tiles == region_.tiles && region.extent == region_.extent;
     region_ = region;
-    if (same_terrain) {
-        if (Status marked = mark_changes(current.span()); !marked) {
-            return marked;
-        }
-    } else {
+    if (!same_terrain) {
         // A terrain seen for the first time has no baked navigation to be stale against.
         navigation_.clear_dirty();
+    } else if (Status marked = same_size ? mark_changes(current.span()) : mark_all(); !marked) {
+        // Resizing moves every position a modifier names, so it is a change everywhere.
+        return marked;
     }
     seen_ = std::move(current);
     snapshot_ = std::move(snapshot.value());
-    terrain_low_ = low;
-    terrain_high_ = high;
+    terrain_low_ = header.low;
+    terrain_high_ = header.high;
     has_snapshot_ = true;
     ++generation_;
     return encode(snapshot_, region_, navigation_.dirty(), generation_, reply);

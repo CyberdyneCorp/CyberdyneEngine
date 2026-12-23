@@ -20,6 +20,7 @@ cy_add_module(
     # the bake and the queries, and its header names the navigation types it exchanges.
     PUBLIC_DEPENDENCIES
         cy::abi
+        cy::core-assets
         cy::graph-material
         cy::navigation
         cy::servers-audio
@@ -135,6 +136,12 @@ if(CY_BUILD_TESTS)
             DEPENDENCIES cy::editor-backend cy::terrain)
         target_compile_definitions(cy_test_integration_editor_backend_terrain PRIVATE
             CY_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+        # An imported heightmap is held to the real importer's output wherever that is built.
+        if(TARGET cy::import)
+            target_link_libraries(cy_test_integration_editor_backend_terrain PRIVATE cy::import)
+            target_compile_definitions(cy_test_integration_editor_backend_terrain PRIVATE
+                                       CY_EDITOR_TEST_HAS_IMPORT=1)
+        endif()
         cy_add_test(
             NAME editor_backend_compile
             KIND integration
