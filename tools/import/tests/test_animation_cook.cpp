@@ -23,6 +23,7 @@
 
 #include "fbx_clip_documents.h"
 
+#include <algorithm>
 #include <cstring>
 #include <string_view>
 
@@ -151,4 +152,36 @@ CY_TEST_CASE("animation cook: four imports become a skeleton, four clips and a p
     missing.clips[0].import = &still;
     CookedAnimationSet refused;
     CY_CHECK_FALSE(cook_locomotion_set(missing, refused).has_value());
+}
+
+CY_TEST_CASE("animation cook: a file of many clips is cooked by the names asked for, no program") {
+    const ImportResult library =
+        import_document(animated_document("first", 100.0, true), nullptr, "animations/library.fbx");
+    const auto cook = [&](const std::vector<AnimationClipSource>& clips, CookedAnimationSet& out) {
+        return cook_animation_clips(library, clips, out);
+    };
+    CookedAnimationSet by_name;
+    CY_REQUIRE(cook({{&library, "a", true, "second"}, {&library, "b", false, "first"}}, by_name)
+                   .has_value());
+    CY_REQUIRE_EQ(by_name.clips.size(), 2U);
+    CY_CHECK(by_name.program.empty());
+    CY_CHECK_FALSE(by_name.skeleton.empty());
+
+    // The name chose the clip: each is what cooking the file's own clip of that name gives, and
+    // the two are different motions.
+    CookedAnimationSet unnamed;
+    CY_REQUIRE(cook({{&library, "b", false, ""}}, unnamed).has_value());
+    const auto same = [](const CookedAnimationClip& a, const CookedAnimationClip& b) {
+        return a.bytes.size() == b.bytes.size() &&
+               std::equal(a.bytes.begin(), a.bytes.end(), b.bytes.begin());
+    };
+    CY_CHECK(same(by_name.clips[1], unnamed.clips[0]));
+    CookedAnimationSet second_as_b;
+    CY_REQUIRE(cook({{&library, "b", false, "second"}}, second_as_b).has_value());
+    CY_CHECK_FALSE(same(second_as_b.clips[0], unnamed.clips[0]));
+
+    CookedAnimationSet refused;
+    CY_CHECK_FALSE(cook({{&library, "a", true, "third"}}, refused).has_value());
+    CY_CHECK_FALSE(cook({{&library, "a", true, "first"}, {&library, "a", true, "second"}}, refused)
+                       .has_value());
 }

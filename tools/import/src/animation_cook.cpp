@@ -50,9 +50,27 @@ namespace pose = graph::pose;
     return animation::decode_skeleton(payload_of(*found), skeleton, humanoid);
 }
 
-[[nodiscard]] Status read_clip(const ImportResult& result, animation::Clip& clip,
+/// The clip `source` asks for: the one its file names so, or the file's first.
+[[nodiscard]] const SubAsset* find_clip(const AnimationClipSource& source) noexcept {
+    constexpr std::string_view kPrefix = "animation/";
+    if (source.clip.empty()) {
+        return find_prefixed(*source.import, kPrefix);
+    }
+    for (const SubAsset& produced : source.import->assets()) {
+        const std::string_view name = produced.view();
+        if (name.starts_with(kPrefix) && name.substr(kPrefix.size()) == source.clip) {
+            return &produced;
+        }
+    }
+    return nullptr;
+}
+
+[[nodiscard]] Status read_clip(const AnimationClipSource& source, animation::Clip& clip,
                                Array<Name>& joints) noexcept {
-    const SubAsset* found = find_prefixed(result, "animation/");
+    const SubAsset* found = find_clip(source);
+    if (found == nullptr && !source.clip.empty()) {
+        return fail(ErrorCode::NotFound, "an animation source holds no clip of the name asked for");
+    }
     if (found == nullptr) {
         return fail(ErrorCode::NotFound,
                     "an animation source produced no clip; step 8 skips a stack whose every track "
@@ -95,15 +113,23 @@ namespace pose = graph::pose;
         return fail(ErrorCode::InvalidArgument,
                     "a locomotion character is exactly four clips: idle, walk, run and die");
     }
-    for (usize index = 0; index < spec.clips.size(); ++index) {
-        const AnimationClipSource& clip = spec.clips[index];
+    for (const AnimationClipSource& clip : spec.clips) {
         if (clip.import == nullptr || !is_locomotion_name(clip.name)) {
             return fail(ErrorCode::InvalidArgument,
                         "every locomotion clip names its import and one of idle, walk, run, die");
         }
+    }
+    return ok();
+}
+
+[[nodiscard]] Status check_clips(const std::vector<AnimationClipSource>& clips) noexcept {
+    for (usize index = 0; index < clips.size(); ++index) {
+        if (clips[index].import == nullptr || clips[index].name.empty()) {
+            return fail(ErrorCode::InvalidArgument, "a cooked clip names its import and itself");
+        }
         for (usize other = 0; other < index; ++other) {
-            if (spec.clips[other].name == clip.name) {
-                return fail(ErrorCode::AlreadyExists, "a locomotion clip is named twice");
+            if (clips[other].name == clips[index].name) {
+                return fail(ErrorCode::AlreadyExists, "a cooked clip is named twice");
             }
         }
     }
@@ -124,7 +150,7 @@ namespace pose = graph::pose;
     }
     animation::Clip clip(memory());
     Array<Name> source_joints(memory());
-    if (Status read = read_clip(*source.import, clip, source_joints); !read) {
+    if (Status read = read_clip(source, clip, source_joints); !read) {
         return read;
     }
     out.name = source.name;
@@ -203,13 +229,14 @@ namespace pose = graph::pose;
 
 }  // namespace
 
-Status cook_locomotion_set(const AnimationCookSpec& spec, CookedAnimationSet& out) noexcept {
-    if (Status checked = check_spec(spec); !checked) {
+Status cook_animation_clips(const ImportResult& rig, const std::vector<AnimationClipSource>& clips,
+                            CookedAnimationSet& out) noexcept {
+    if (Status checked = check_clips(clips); !checked) {
         return checked;
     }
     animation::Skeleton character(memory());
     animation::SkeletonProfile humanoid;
-    if (Status read = read_rig(*spec.rig, character, humanoid); !read) {
+    if (Status read = read_rig(rig, character, humanoid); !read) {
         return read;
     }
     out.joints = character.joint_count();
@@ -222,25 +249,31 @@ Status cook_locomotion_set(const AnimationCookSpec& spec, CookedAnimationSet& ou
     }
 
     out.clips.clear();
-    out.clips.resize(spec.clips.size());
-    for (usize index = 0; index < spec.clips.size(); ++index) {
+    out.clips.resize(clips.size());
+    for (usize index = 0; index < clips.size(); ++index) {
         if (Status cooked =
-                cook_clip(spec.clips[index], character, humanoid, joints.span(), out.clips[index]);
+                cook_clip(clips[index], character, humanoid, joints.span(), out.clips[index]);
             !cooked) {
             return cooked;
         }
     }
-
-    graph::DiagnosticSink sink(memory());
-    Expected<pose::PoseProgram, Error> program = pose::compile_locomotion(
-        memory(), locomotion_spec(spec, out), character.joint_count(), sink);
-    if (!program) {
-        return Status{make_unexpected(program.error())};
-    }
     out.skeleton.clear();
     out.program.clear();
-    if (Status written = animation::encode_skeleton(character, humanoid, out.skeleton); !written) {
-        return written;
+    return animation::encode_skeleton(character, humanoid, out.skeleton);
+}
+
+Status cook_locomotion_set(const AnimationCookSpec& spec, CookedAnimationSet& out) noexcept {
+    if (Status checked = check_spec(spec); !checked) {
+        return checked;
+    }
+    if (Status cooked = cook_animation_clips(*spec.rig, spec.clips, out); !cooked) {
+        return cooked;
+    }
+    graph::DiagnosticSink sink(memory());
+    Expected<pose::PoseProgram, Error> program = pose::compile_locomotion(
+        memory(), locomotion_spec(spec, out), static_cast<u16>(out.joints), sink);
+    if (!program) {
+        return Status{make_unexpected(program.error())};
     }
     return animation::encode_program(*program, out.program);
 }
@@ -252,6 +285,16 @@ Status cook_locomotion_set(const AnimationCookSpec& spec, CookedAnimationSet& ou
 namespace cy::import {
 
 // `-D CY_ANIMATION=OFF` removed the runtime, so there is no skeleton, clip or program to cook to.
+Status cook_animation_clips(const ImportResult& rig, const std::vector<AnimationClipSource>& clips,
+                            CookedAnimationSet& out) noexcept {
+    (void)rig;
+    (void)clips;
+    (void)out;
+    return fail(ErrorCode::Unsupported,
+                "this build was configured with CY_ANIMATION=OFF, so there is no animation runtime "
+                "to cook a clip for");
+}
+
 Status cook_locomotion_set(const AnimationCookSpec& spec, CookedAnimationSet& out) noexcept {
     (void)spec;
     (void)out;
