@@ -5,4 +5,5 @@
 - [x] 1.3 `render::draws_can_merge`, and runs in the recorder behind `DrawPipelineSelection::instanced`
 - [x] 1.4 `foliage_surface.slang` indexed by instance, and an identity a part in the demo
 - [x] 1.5 Regression tests and mutations (`evidence/falsification.txt`)
-- [x] 1.6 Cost before and after, and `smoke.third_person_play`'s margin (`evidence/cost.txt`)
+- [x] 1.6 The corrected wind formula, a gust's motion vectors, and the count of holes (`evidence/holes.txt`)
+- [x] 1.7 Cost before and after, and `smoke.third_person_play`'s margin (`evidence/cost.txt`)

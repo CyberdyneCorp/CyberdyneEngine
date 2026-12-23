@@ -57,7 +57,8 @@ an opaque draw costs what it did.
 the cut-out agrees between screen and shadow map, the back is shaded as the leaf turned round, light
 comes through, motion vectors are the displacement `cy::foliage` computes, the two levels of a fade
 are complementary, needles thinner than a pixel keep their share, and a crowd drawn instanced is
-the crowd drawn one plant at a time. The same suite holds the wind
+the crowd drawn one plant at a time. A camera moved past plants finds no pixel the prepass drew and
+the opaque pass did not. The same suite holds the wind
 module to `evaluate_response`. `unit.rendering_foliage_surface` covers the mips and the level choice.
 Mutations: `openspec/changes/add-forward-foliage/evidence/falsification.txt`.
 

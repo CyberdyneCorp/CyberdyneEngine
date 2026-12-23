@@ -12,6 +12,8 @@ the vertex stage ignores the instance             render.foliage_surface
 the opaque fragment reads the run's first record  render.foliage_surface
 the cut-out reads the run's first record          render.foliage_surface
 the tint of the previous row is dropped           unit.rendering_motion_blur
+the forward depth is one unit in the last higher  render.foliage_surface
+the previous frame's wind is this frame's         render.foliage_surface
 
 Three of them were green at first, and the tests were tightened until they were not: the deformed box
 is now drawn from both halves of its buffer, one plant of the crowd receives no shadow, and the
