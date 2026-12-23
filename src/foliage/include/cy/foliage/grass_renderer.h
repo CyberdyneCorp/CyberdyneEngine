@@ -112,6 +112,8 @@ struct GrassFrameInput {
     /// The wind field's velocity at the view, metres a second on the plane.
     Vec3 wind{0.0F, 0.0F, 0.0F};
     f32 time_seconds = 0.0F;
+    /// The last frame's wind and time, which the motion vectors are made from.
+    Vec3 previous_wind{0.0F, 0.0F, 0.0F};
     f32 previous_time_seconds = 0.0F;
     /// The size of a pixel one metre away, in metres.
     f32 pixel_at_one_metre = 0.001F;

@@ -17,7 +17,7 @@ public struct GrassFrame
     public float4 trail;
     /// The eye on the plane, wrapped, for whatever is anchored to the world; time and last frame's.
     public float4 anchor;
-    /// The wind's velocity on the plane, metres a second.
+    /// The wind's velocity on the plane, metres a second, and last frame's.
     public float4 wind;
     /// Blade width in metres, a pixel's size at one metre, least width in pixels, transmission.
     public float4 blade;

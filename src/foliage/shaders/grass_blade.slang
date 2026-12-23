@@ -4,7 +4,8 @@
 //
 // A blade is a quadratic curve from its root to its tip with a tapering width: nine vertices near,
 // five far. Its vertices come from the instance and the vertex number alone. ONE VERTEX SHADER for
-// both passes, because the opaque pass compares depth for equality with what the prepass wrote.
+// both passes, because the opaque pass compares depth for equality with what the prepass wrote; and
+// regenerate.py decorates its position Invariant, so that two pipelines compute it alike.
 //
 // The frame lights it (`cyShadeForward`): the sun's shadows, the GI, ambient occlusion and fog are
 // the ground's own. Added here is the sunlight that comes through a blade.
@@ -83,11 +84,11 @@ struct BladePoint
     float3 tangent;
 };
 
-/// The point `t` along a blade's curve at a time. A blade bends; it does not stretch.
-BladePoint bladeCurve(Blade blade, float t, float time)
+/// The point `t` along a blade's curve at a time, in the air of that time. A blade bends; it does not stretch.
+BladePoint bladeCurve(Blade blade, float t, float time, float2 air)
 {
     let anchor = blade.root.xz + grassDraw.frame[0].anchor.xy;
-    let wind = cyGrassWind(anchor, blade.phase, time, grassDraw.frame[0].wind.xy);
+    let wind = cyGrassWind(anchor, blade.phase, time, air);
     // A trodden blade has no wind to catch.
     let bend = blade.facing * (0.10 + blade.lean * 2.2) + wind * (1.0 - blade.flatten) +
                blade.push * (1.6 / max(blade.height, 0.05));
@@ -143,9 +144,9 @@ GrassVertex cyGrassVertex(uint vertexId : SV_VertexID, uint instanceId : SV_Inst
     let taper = 1.0 - t * t;
     let side = bladeSide(blade);
 
-    let point = bladeCurve(blade, t, settings.anchor.z);
-    precise let relative = point.centre + side * (hand * width * taper);
-    let before = bladeCurve(blade, t, settings.anchor.w);
+    let point = bladeCurve(blade, t, settings.anchor.z, settings.wind.xy);
+    let relative = point.centre + side * (hand * width * taper);
+    let before = bladeCurve(blade, t, settings.anchor.w, settings.wind.zw);
     let previous = float4(before.centre + side * (hand * width * taper), 1.0);
 
     GrassVertex output;

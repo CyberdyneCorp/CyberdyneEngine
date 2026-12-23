@@ -8,9 +8,16 @@ for the same patch, budget, view and interaction field, within a stated toleranc
 
 Blades thinned by distance SHALL shrink before they are removed.
 
+Every blade the depth prepass draws SHALL be shaded by the opaque pass: the two SHALL compute the same
+position for it.
+
 #### Scenario: Blade for blade
 - **WHEN** a field is expanded by the compute pass and by the processor for one view
 - **THEN** every blade of one SHALL be a blade of the other
+
+#### Scenario: Walking through a meadow
+- **WHEN** the camera moves through tall grass
+- **THEN** no pixel a blade covers SHALL keep the frame's clear colour
 
 #### Scenario: The ceiling holds
 - **WHEN** a view asks for more blades than the budget's ceiling

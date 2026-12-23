@@ -13,12 +13,14 @@
 - [x] 2.2 Motion vectors, received shadows, GI and fog, light through a blade, the ground's colour
 - [x] 2.3 `cy/foliage_wind.slang` behind one function
 - [x] 2.4 Tiers, the off switch, and the fallback with its reason
+- [x] 2.5 An invariant position, so that the opaque pass shades every blade the prepass drew
 
 ## 3. The placement
 
 - [x] 3.1 `cover_ground`, with the cells refused counted by reason
 - [x] 3.2 The third-person hillside, trodden by its hero
-- [x] 3.3 One steady breeze for the sample's trees and grass, held steady over an hour of play
+- [x] 3.3 One gusting breeze for the sample's trees and grass, no harder after an hour than at the start
+- [x] 3.4 A sway rate that does not depend on the wind's speed, in the shared response and its shader
 
 ## 4. Evidence
 

@@ -682,6 +682,8 @@ void GrassRenderer::upload_frame(const Slot& slot, const GrassFrameInput& input,
     frame.anchor[3] = input.previous_time_seconds;
     frame.wind[0] = input.wind.x;
     frame.wind[1] = input.wind.z;
+    frame.wind[2] = input.previous_wind.x;
+    frame.wind[3] = input.previous_wind.z;
     frame.blade[0] = input.look.width_metres;
     frame.blade[1] = input.pixel_at_one_metre;
     frame.blade[2] = input.tier.min_pixels;

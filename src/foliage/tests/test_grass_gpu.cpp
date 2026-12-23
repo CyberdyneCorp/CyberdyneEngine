@@ -716,6 +716,7 @@ CY_TEST_CASE("(d) grass is drawn, with no hole where the two passes disagree on 
     CY_REQUIRE(bare.plant_floor(200));
     CY_REQUIRE(run.plant_floor(200));
     run.input.wind = Vec3{4.0F, 0.0F, 1.0F};
+    run.input.previous_wind = run.input.wind;
     run.input.time_seconds = 3.0F;
     run.input.previous_time_seconds = 2.98F;
     CY_REQUIRE(bare.render());
@@ -738,6 +739,41 @@ CY_TEST_CASE("(d) grass is drawn, with no hole where the two passes disagree on 
     CY_CHECK_EQ(fixture.validation_errors(), 0U);
 }
 
+CY_TEST_CASE("(d2) a camera moving through tall grass never sees a hole in a blade") {
+    CY_GRASS_DEVICE(fixture)
+    GrassRun bare(fixture.device(), GrassOptions{false, false});
+    GrassRun run(fixture.device(), GrassOptions{});
+    CY_REQUIRE(bare.ready());
+    CY_REQUIRE(run.ready());
+    CY_REQUIRE(run.plant_floor(200));
+    run.input.wind = Vec3{4.0F, 0.0F, 1.0F};
+    run.input.previous_wind = run.input.wind;
+    // Close blades, seen from many places: whether two pipelines round one blade differently
+    // depends on where it stands, so one view proves little.
+    u32 holes = 0;
+    u32 seen = 0;
+    for (u32 step = 0; step < 40U; ++step) {
+        const f32 along = static_cast<f32>(step);
+        const Vec3 eye{(0.137F * along) - 2.7F, static_cast<f32>(kFloorTop) + 0.6F,
+                       -3.0F - (0.071F * along)};
+        bare.look_from(eye);
+        run.look_from(eye);
+        run.input.time_seconds = 3.0F + (0.31F * along);
+        run.input.previous_time_seconds = run.input.time_seconds;
+        CY_REQUIRE(bare.render());
+        CY_REQUIRE(run.render());
+        const u32 clear = run.pixels[0];
+        for (const u32 pixel : grown_pixels(run, bare)) {
+            ++seen;
+            holes += run.pixels[pixel] == clear && bare.pixels[pixel] != clear ? 1U : 0U;
+        }
+    }
+    save("grass_walk.png", run.pixels);
+    CY_CHECK_GT(seen, 500'000U);
+    CY_CHECK_EQ(holes, 0U);
+    CY_CHECK_EQ(fixture.validation_errors(), 0U);
+}
+
 CY_TEST_CASE("(e) a blade the wind moves has motion vectors, and one it does not has none") {
     CY_GRASS_DEVICE(fixture)
     GrassRun bare(fixture.device(), GrassOptions{false, false});
@@ -747,6 +783,7 @@ CY_TEST_CASE("(e) a blade the wind moves has motion vectors, and one it does not
     CY_REQUIRE(run.ready());
     CY_REQUIRE(run.plant_floor(200));
     run.input.wind = Vec3{8.0F, 0.0F, 2.0F};
+    run.input.previous_wind = run.input.wind;
     run.input.time_seconds = 5.0F;
     run.input.previous_time_seconds = 5.0F;
     // Two frames, so that last frame's camera is this one's.
@@ -767,8 +804,14 @@ CY_TEST_CASE("(e) a blade the wind moves has motion vectors, and one it does not
     run.input.time_seconds = 5.1F;
     CY_REQUIRE(run.render());
     CY_CHECK_GT(moving(), 5'000U);
+    // A gust alone moves it: last frame's blade stood in last frame's wind.
+    run.input.previous_time_seconds = 5.1F;
+    run.input.previous_wind = Vec3{2.0F, 0.0F, 0.5F};
+    CY_REQUIRE(run.render());
+    CY_CHECK_GT(moving(), 5'000U);
     // No wind, and time alone moves nothing.
     run.input.wind = Vec3{0.0F, 0.0F, 0.0F};
+    run.input.previous_wind = run.input.wind;
     run.input.previous_time_seconds = 4.0F;
     CY_REQUIRE(run.render());
     CY_CHECK_LT(moving(), kSilhouettes);

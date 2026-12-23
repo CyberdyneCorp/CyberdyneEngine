@@ -190,9 +190,6 @@ the machine at a load average of 9 to 66, which is most of the spread:
 With both, six of the ten runs had a frame over 16.7 ms; the lightest run's worst was 12.2 ms. The same
 happened in two runs of ten with neither.
 
-The upscaler leaves a few black specks in near grass while the camera turns, about a hundred pixels
-of the 1080p still at the end of the run. Drawn with `--no-upscale` the same still has none.
-
 ## Testing a game like this
 
 * **A digest.** The host folds every frame's hero placement, camera position and skinning matrices

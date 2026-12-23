@@ -30,13 +30,23 @@ the sun's shadows, and their roots are darkened to give a meadow depth.
 
 ## One breeze for the trees and the grass
 
-The third-person sample's trees and grass read `host/breeze.h`, so they lean one way and keep one
-clock. The breeze is steady. The shared response sways at `seconds` times a rate that grows with the
-wind's speed, so a speed that varies in time sweeps the phase by more the longer the game runs: with
-the gusts the trees had, a leaf moved seven times as fast after ten minutes as at the start.
-`integration.third_person_plants` holds it to the same speed after an hour. Letting a wind vary in
-time needs the phase accumulated by its caller, which is a change to `evaluate_response` and its
-shader together, and is not made here.
+The third-person sample's trees and grass read `host/breeze.h`, so they lean one way, keep one clock
+and feel the same gusts. The shared response used to sway at `seconds` times a rate that grew with
+the wind's speed, so a speed that varied in time swept the phase by more the longer the game ran: a
+leaf moved seven times as fast after ten minutes as at the start. A plant's rate is now its own and
+the wind sets only how far it leans, on the processor and in `cy/foliage_wind.slang` alike. The
+phase is a function of the clock alone, so nothing has to be accumulated or saved, and the sway
+repeats every `kWindPeriodSeconds`, where a caller may wrap its clock. The price is that a stiff wind
+no longer quickens the sway. Motion vectors evaluate last frame's clock in last frame's wind.
+
+## One vertex shader, two pipelines, one depth
+
+The opaque pass keeps a fragment whose depth equals the prepass's. A driver optimises each pipeline
+for what its fragment shader reads, so the same vertex shader may round a blade differently in the
+two; the blade is then in the depth and never shaded, which leaves a black hole its shape. Slang
+2026.9 emits no decoration for `precise` and has no spelling for an invariant position, so
+`regenerate.py` adds the SPIR-V `Invariant` decoration itself. A depth test that tolerates a
+difference was the alternative; it would shade blades twice where they cross.
 
 ## Alternatives
 
