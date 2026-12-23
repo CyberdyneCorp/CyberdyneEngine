@@ -88,7 +88,7 @@ RGBA8 with mips. A layer is two textures.
 | 512 x 512 | 2.7 MiB | 18.7 MiB |
 | 1024 x 1024 | 10.7 MiB | 74.7 MiB |
 
-The map cooks two layers at 256 (the content images' size) and five at 512: 14.7 MiB. The layer map
+The map cooks seven layers at 512: 18.7 MiB. The layer map
 is 2 MiB at 512 x 512 (0.25 m a texel over 128 m). **Budget: 24 MiB for the region.**
 1024 textures need block compression (BC7 and BC5 take a quarter), which the cook does not do yet.
 
@@ -124,22 +124,56 @@ the same declaration, and it stands in until there is art. Its repeat is four le
 detail: at two, the coarsest noise is four values and the ground shows a grid the tiling break cannot
 hide. At four a faint repeat is still visible in open grass seen from above.
 
-## Missing content
+## The editor's viewport
 
-`content/beauty/textures` holds stone, gravel and copper at 256 x 256, each with albedo, normal and
-data. The map needs, for **grass, dirt, sand, meadow and ploughed field**, each tileable, ideally
-1024 x 1024:
+`terrain.evaluate` already returns each quad's four layers and weights, stitched across tiles, in the
+snapshot the viewport meshes. They are uploaded as they are: the layer map's edge is the region's quads
+and its metres the region's extent, so the snapshot needed no new field and a tile boundary is not an
+edge in the map. The map is replaced when the evaluation's generation changes, which is what makes
+undo come back.
 
-- albedo, without baked light;
-- normal, tangent space, +Y up;
-- roughness and ambient occlusion;
-- height.
+Layer 0 is unpainted ground, a neutral grey. Layer N is the document's Nth `TerrainMaterialLayer`
+under the root by `(order, identity)`, as `TerrainStack::read` numbers them. What it looks like is
+its material:
 
-Stone and gravel also need a height: their cavity channel stands in for one, and stone's is a wall of
-cut blocks, which reads as paving on a cliff.
+| `material` | Drawn with |
+|---|---|
+| a project `.png` | the image; a `*_albedo.png` also brings `*_normal.png` and `*_data.png` beside it |
+| a `.cygraph` | the graph's diffuse colour, unsaved edits included, over the neutral relief |
+| a cooked material | its base colour, and its base colour texture where it has one |
+| empty, or not readable | the Terrain panel's tint for that layer, over the neutral relief |
+
+The neutral relief is the repository's `gravel` set with its colour reduced to brightness, because a
+flat colour hides the ground's shape and its scale. A repeat is 3 m. No texture was added.
+
+The table is rebuilt when a layer, an image, the tier or the map changes, with the device idle, which
+the viewport's synchronous frame allows. The viewport draws its default material instead, and reports
+why, on a device that is not Vulkan, without room in the texture table, when the root is rotated or
+scaled (the layer map lies along the world's axes), or when the root has a material of its own.
+
+## Photographed ground
+
+`content/terrain/textures` holds seven sets at 512 x 512, from Poly Haven under CC0 1.0: grass, dirt,
+rock, sand, gravel, meadow and field. A `.cymap` names a set with `art`.
+
+**The colour is the layer's, the variation the photograph's.** Each channel is divided by its mean and
+multiplied by the colour the layer declares. The ground's mean is then the bake's by construction,
+which the agreement between the two requires, and the photograph's hues survive; carrying only its
+brightness, as an image layer does, would make grass shades of one green.
+
+**The bake does not read the art.** The fallback and its golden image are unchanged.
+
+**512, not 1024.** A layer costs 2.7 MB as RGBA8 with mips, what the computed layers cost already. 1024
+would be four times that, and waits for block compression in the cook.
+
+**A field keeps its furrows.** No photographed set had furrows at the map's scale, so the cook ploughs
+the photographed soil: the slope is added to its normals and the crest to its height.
 
 ## Known gaps
 
+- The editor's viewport draws one terrain's layers, the first in the document, and 15 painted layers.
+  Ground painted with a later one shows as the base layer.
+- An image a layer uses is read once: a file changed on disk shows after the runtime restarts.
 - The bake darkens the lake bed by 0.6 and the layers do not. The water shades its own bed.
 - Averaging normals into a mip does not raise the roughness, so distant relief can sparkle.
 - Texture filtering on a device is the device's: the comparison with the processor covers this

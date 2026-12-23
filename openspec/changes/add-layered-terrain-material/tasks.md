@@ -28,5 +28,5 @@
 - [x] 4.5 Tiers and the baked fallback, with the path taken reported
 - [x] 4.6 A golden image of the layered ground, and the existing one unchanged with the baked path
 - [x] 4.7 Measure at 1080p as `design.md` says, and record it in `evidence/`
-- [ ] 4.8 Read the layers in the editor's viewport
-- [ ] 4.9 Textures for grass, dirt, sand, meadow and field
+- [x] 4.8 Read the layers in the editor's viewport: `LayeredGround` shared as `cy::rendering-layered-ground`, `TerrainGround` in the runtime, `smoke.editor_terrain_layers`, cost and mutations in `evidence/editor-viewport.txt`
+- [x] 4.9 Textures for grass, dirt, sand, meadow and field, and for rock and gravel: `art` in `.cymap`, `content/terrain/textures`

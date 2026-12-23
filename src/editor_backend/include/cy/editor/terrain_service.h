@@ -15,7 +15,7 @@
 // they exist and its committed bake clears them (`clear_stale_navigation`).
 //
 // TERRAIN.EVALUATE REQUEST (schema 1), little-endian:
-//   u32 format = 2, u128 terrain, u32 tiles, f32 extent, f32 base_height, u32 modifier_count, then
+//   u32 format = 3, u128 terrain, u32 tiles, f32 extent, f32 base_height, u32 modifier_count, then
 //   per modifier: u128 identity, u8 kind, u8 enabled, u8 layer (0 is the base; the editor's first
 //   layer is 1), and the kind's own record. Positions are normalised over the extent; every length
 //   is in metres.
@@ -30,8 +30,14 @@
 //                  point_count x (f32 x, f32 z)
 //     5 heightmap  u8 content[32]: the content hash of a grid `terrain.heightmap.put` delivered
 //   Noise, erosion and a heightmap cover the whole terrain.
+//   An enabled of 2 is a stroke still being drawn: it is evaluated like an enabled one, and marks
+//   no navigation stale, because nothing has been recorded yet. Only a brush can be one.
+//
+//   Format 2 is format 3 without that state, and is what the editor writes when no stroke is drawn.
+//
 //   FORMAT 1 is still read: the kind byte is absent and the op stands in its place, so every
 //   modifier is a brush.
+//
 // REPLY:
 //   u32 format = 1, u64 generation, u32 edge, f32 extent, f32 height_min, f32 height_max,
 //   u32 rendered_triangles, u32 rendered_hole_quads, u32 collision_holes, u32 stale_count,
@@ -53,8 +59,8 @@
 
 namespace cy::editor {
 
-/// The request format the editor sends; format 1, brushes only, is read as well.
-inline constexpr u32 kTerrainRequestFormat = 2;
+/// The newest request format; formats 1 and 2 are read as well.
+inline constexpr u32 kTerrainRequestFormat = 3;
 /// The format of every `terrain.evaluate` reply, whichever format asked.
 inline constexpr u32 kTerrainReplyFormat = 1;
 /// The format of a `terrain.heightmap.put` request and its reply.

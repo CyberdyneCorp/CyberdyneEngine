@@ -46,7 +46,6 @@
 #include "fog.h"
 #include "golden.h"
 #include "illumination.h"
-#include "layered_ground.h"
 #include "map_format.h"
 #include "map_layers.h"
 #include "map_minimap.h"
@@ -54,6 +53,13 @@
 #include "rts_host.h"
 
 namespace sample::rts {
+
+using cy::rendering::layered::choose_ground;
+using cy::rendering::layered::eye_from_corner;
+using cy::rendering::layered::ground_tier_features;
+using cy::rendering::layered::ground_tier_name;
+using cy::rendering::layered::GroundChoice;
+using cy::rendering::layered::LayeredGround;
 namespace {
 
 namespace rendering = cy::rendering;

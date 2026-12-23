@@ -1,0 +1,33 @@
+# `src/rendering/layered_ground/` — layer 4
+
+A ground drawn from its layers: the device half of [`../layered_surface/`](../layered_surface/README.md).
+It owns the opaque pass's pipeline variant, the buffers of descriptor set 3 and the choice of tier.
+It does not own a texture, a layer map or a mesh: the caller puts those in the frame's texture table
+and names their slots in the packed layer table.
+
+**Governed by**: `terrain` — "Layered terrain is drawn at a tier, with the bake as the fallback".
+OpenSpec change `add-layered-terrain-material`.
+
+## Using it
+
+1. `choose_ground` says which tier the device and the texture table can draw, and why when it is not
+   the one asked for. `Baked` means the caller draws its own fallback.
+2. `LayeredGround::create` with the table `layered::pack_layer_table` made. `set_table` replaces it
+   later, with the device idle.
+3. Every frame, `place(slot, eye_from_corner(...))` after `begin_frame` returned the slot. Each slot
+   has a copy, so a frame still on the device keeps its own.
+4. `select` from the frame's pipeline selector, for the ground's draw in the opaque pass only. Depth
+   and shadows stay the standard pipelines.
+
+| Caller | Layers from | Fallback |
+|---|---|---|
+| `samples/13-rts-api/host/map_render.cpp` | the cooked map | the baked albedo |
+| `samples/05b-editor-window/runtime/terrain_ground.h` | the edited document | the default material |
+
+`shaders/regenerate.py` writes the committed SPIR-V. Metal compiles the shader there and has not
+drawn with it, so both callers use their fallback on Metal.
+
+## Tests
+
+`integration.rendering_layered_ground` (the tiers, the reasons, the place in double precision, the
+frame slots, the table), and on a device `smoke.rts_api_map` and `smoke.editor_terrain_layers`.

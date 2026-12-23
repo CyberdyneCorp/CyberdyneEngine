@@ -1,0 +1,50 @@
+noticed   the ray meets a flat plane, not the ground
+            terrain_surface::tests::the_ground_behind_a_hill_is_not_seen
+            terrain_surface::tests::a_ray_meets_the_raised_ground_and_not_the_plane_beneath_it
+            terrain_surface::tests::a_terrain_that_is_moved_turned_and_scaled_is_met_where_it_stands
+            terrain_surface::tests::a_ray_passes_through_a_hole_to_what_is_behind_it
+
+noticed   a hole is solid
+            terrain_surface::tests::a_ray_passes_through_a_hole_to_what_is_behind_it
+
+noticed   a ray straight down never ends its walk
+            the suite did not finish within 120 s
+
+noticed   ground behind a hill counts as seen
+            terrain_surface::tests::the_ground_behind_a_hill_is_not_seen
+            terrain_surface::tests::every_ray_that_reaches_the_terrain_meets_it_and_one_past_the_edge_does_not
+
+noticed   the brush takes a modified press
+            interaction::tests::a_gizmo_handle_and_navigation_keep_working_with_a_brush_armed
+            interaction::tests::an_armed_brush_leaves_selection_to_ctrl_and_shift_and_disarming_gives_it_all_back
+
+noticed   the brush never gets the press
+            interaction::tests::a_lost_press_keeps_the_stroke_and_escape_abandons_it
+            interaction::tests::a_gizmo_handle_and_navigation_keep_working_with_a_brush_armed
+            interaction::tests::an_armed_brush_takes_a_plain_left_drag_from_press_to_release
+
+noticed   a hole breaks the stroke that crosses it
+            a_stroke_across_a_hole_does_not_break
+
+noticed   a finished stroke is not recorded
+            a_press_on_the_sky_strokes_nothing_even_if_it_is_dragged_onto_the_ground
+            losing_the_window_keeps_what_was_drawn_once
+            one_drag_on_the_ground_is_one_stroke_where_the_cursor_was_and_one_undo
+            every_tool_strokes_and_only_paint_names_a_layer
+            a_stroke_across_a_hole_does_not_break
+
+noticed   the engine is not shown the stroke
+            the suite did not finish within 120 s
+
+noticed   losing the window leaves the drag open
+            losing_the_window_keeps_what_was_drawn_once
+
+noticed   a press goes through a floating control
+            a_control_floating_over_the_picture_is_not_ground
+
+noticed   the stack buttons use an arrow the fonts lack
+            every_character_in_the_shells_text_has_a_glyph
+
+noticed   a stroke in progress is recorded and marks stale
+            terrain.evaluate: a stroke in progress shows its ground and marks nothing stale
+

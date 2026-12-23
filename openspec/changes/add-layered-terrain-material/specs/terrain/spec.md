@@ -25,6 +25,14 @@ Where layers meet, height SHALL decide which shows, in proportion to a declared 
 layer of no weight SHALL NOT show. Steep ground SHALL be textured from its side, and the repeat of a
 layer's texture SHALL be broken up unless the layer declares a pattern that must be kept.
 
+A layer textured from a photograph SHALL keep the mean colour the layer declares and the photograph's
+variation in hue about it.
+
+#### Scenario: Photographed grass
+- **WHEN** a layer is given photographed colour, normal, roughness, occlusion and height
+- **THEN** its mean colour SHALL be the layer's own, its texels SHALL differ in hue and not only in
+  brightness, and its normals SHALL lean away from ground its height says is rising
+
 #### Scenario: Gravel meets grass
 - **WHEN** two layers have equal weight and one stands higher at a point
 - **THEN** the higher SHALL cover the lower there
@@ -69,3 +77,25 @@ drew and, when that is not the one asked for, why. The tier SHALL NOT change the
 #### Scenario: Frames overlap
 - **WHEN** a frame is prepared while the device still draws the one before
 - **THEN** the earlier frame's place on the ground SHALL be unchanged
+
+### Requirement: The editor's viewport draws the painted layers
+The editor's 3D viewport SHALL draw a terrain from the layers its engine evaluation returned, with the
+surface function the game draws layered terrain with. Layers SHALL be numbered by the document's order.
+A layer whose material cannot be read SHALL be drawn in the colour the terrain panel gives it. Where
+the layers cannot be drawn, the viewport SHALL draw the terrain without them and report why.
+
+#### Scenario: Painting a layer
+- **WHEN** an author paints a layer and the engine evaluates the stack
+- **THEN** the next frame SHALL show that layer where the stroke went and nowhere else
+
+#### Scenario: Undoing it
+- **WHEN** the stroke is undone
+- **THEN** the viewport SHALL draw the picture it drew before the stroke
+
+#### Scenario: A stroke across tiles
+- **WHEN** a stroke covers the point where four tiles meet
+- **THEN** the layer SHALL show unbroken along both joins
+
+#### Scenario: A rotated terrain
+- **WHEN** the terrain's root is rotated or scaled
+- **THEN** the terrain SHALL be drawn without its layers, and the reason SHALL be reported

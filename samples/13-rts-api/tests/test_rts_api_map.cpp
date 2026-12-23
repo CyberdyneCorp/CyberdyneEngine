@@ -32,7 +32,7 @@
 //                                     submitted and waited for — within 16.7 ms on average: sixty
 //                                     frames a second
 //
-// the ground drawn from its layers (host/layered_ground.h), 480x270 with validation on:
+// the ground drawn from its layers (cy::rendering-layered-ground), 480x270 with validation on:
 //
 //   each tier, drawn                the tier the report names is the one asked for, with no
 //                                   validation error, and the gameplay report the headless one's

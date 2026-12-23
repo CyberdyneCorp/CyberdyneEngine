@@ -51,6 +51,7 @@ pub struct ViewportService {
     viewports: Viewports,
     focused: ViewportId,
     gizmos: GizmoRegistry,
+    terrain_brush: bool,
 }
 
 impl Default for ViewportService {
@@ -72,6 +73,7 @@ impl ViewportService {
             viewports,
             focused,
             gizmos: GizmoRegistry::with_builtins(),
+            terrain_brush: false,
         }
     }
 
@@ -85,6 +87,13 @@ impl ViewportService {
     /// built-in one — see `cy_editor_viewport::gizmo::GizmoRegistry`.
     pub fn register_gizmo(&mut self, manipulator: Box<dyn cy_editor_viewport::gizmo::Manipulator>) {
         self.gizmos.register(manipulator);
+    }
+
+    /// Whether a left drag in the viewport uses the terrain brush. It takes the pointer only while
+    /// the open world has a terrain.
+    #[must_use]
+    pub const fn terrain_brush(&self) -> bool {
+        self.terrain_brush
     }
 
     /// The focused viewport and the manipulators together.
@@ -172,6 +181,13 @@ impl ViewportControls for ViewportService {
                 snap.modes.scale = on;
                 Ok(format!("Snapping {}", if on { "on" } else { "off" }))
             }
+            TERRAIN_BRUSH => {
+                self.terrain_brush = parse_flag(control, value)?;
+                Ok(format!(
+                    "Terrain brush in the viewport: {}",
+                    on_off(self.terrain_brush)
+                ))
+            }
             "view-mode" => {
                 let mode = ALL_VIEW_MODES
                     .into_iter()
@@ -211,6 +227,7 @@ impl ViewportControls for ViewportService {
             "snapping" => Some(viewport.snap.modes.grid.to_string()),
             "view-mode" => Some(viewport.state.view_mode.engine_name().to_string()),
             "view" => Some(ViewPreset::of_view(&viewport.state).id().to_string()),
+            TERRAIN_BRUSH => Some(on_off(self.terrain_brush).to_string()),
             other => PhysicsLayer::of_control(other).map(|layer| {
                 if viewport.physics.contains(layer) {
                     "on".to_string()
@@ -235,6 +252,7 @@ impl ViewportControls for ViewportService {
                 let on = !self.focused().snap.modes.grid;
                 self.set("snapping", if on { "on" } else { "off" })
             }
+            "toggle-terrain-brush" => self.set(TERRAIN_BRUSH, on_off(!self.terrain_brush)),
             "cycle-view" => {
                 let viewport = self.focused_mut();
                 let next = ViewPreset::of_view(&viewport.state).next();
@@ -249,7 +267,9 @@ impl ViewportControls for ViewportService {
                 format!("perform {other} on the viewport"),
                 "the viewport has no such action",
             )
-            .with_remedy("toggle-space, toggle-snapping, cycle-view or hide-physics")),
+            .with_remedy(
+                "toggle-space, toggle-snapping, toggle-terrain-brush, cycle-view or hide-physics",
+            )),
         }
     }
 
@@ -287,6 +307,7 @@ impl ViewportControls for ViewportService {
                     .collect(),
             ),
             ("snapping", vec!["on".to_string(), "off".to_string()]),
+            (TERRAIN_BRUSH, vec!["on".to_string(), "off".to_string()]),
             (
                 "view-mode",
                 ALL_VIEW_MODES
@@ -310,6 +331,13 @@ impl ViewportControls for ViewportService {
         )
         .collect()
     }
+}
+
+/// The control that hands the viewport's left drag to the terrain brush.
+const TERRAIN_BRUSH: &str = "terrain-brush";
+
+const fn on_off(on: bool) -> &'static str {
+    if on { "on" } else { "off" }
 }
 
 fn parse_flag(control: &str, value: &str) -> Result<bool> {
@@ -373,6 +401,7 @@ pub fn register(registry: &mut Registry) -> Result<()> {
     registry.register(hide_physics())?;
     registry.register(toggle_space())?;
     registry.register(toggle_snapping())?;
+    registry.register(toggle_terrain_brush())?;
     registry.register(frame_selection())?;
     Ok(())
 }
@@ -610,6 +639,25 @@ fn toggle_snapping() -> Command {
         ),
         |context, _arguments| {
             let summary = controls(context)?.perform("toggle-snapping")?;
+            Ok(Outcome::new(summary))
+        },
+    )
+}
+
+fn toggle_terrain_brush() -> Command {
+    Command::new(
+        Metadata::new(
+            "viewport.toggle-terrain-brush",
+            "Toggle Terrain Brush",
+            "Viewport",
+            "Hands a plain left drag in the viewport to the terrain brush, or back to selection. \
+             The tool, radius, strength, falloff and layer are the terrain panel's. Gizmo handles \
+             come first, the camera's other buttons keep working, and Ctrl or Shift still selects.",
+            EffectClass::Read,
+        )
+        .bound_to("B"),
+        |context, _arguments| {
+            let summary = controls(context)?.perform("toggle-terrain-brush")?;
             Ok(Outcome::new(summary))
         },
     )

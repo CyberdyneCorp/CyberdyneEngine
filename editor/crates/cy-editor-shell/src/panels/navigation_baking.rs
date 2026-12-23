@@ -202,6 +202,11 @@ pub(super) fn clicked_image<'a>(
         .map(|frame| &frame.image)
 }
 
+/// Whether the next viewport click picks a navmesh point rather than selecting.
+pub(super) const fn picking(inputs: &NavigationInputs) -> bool {
+    inputs.armed.is_some()
+}
+
 /// When a navmesh pick is armed, the `navigation.point.pick` a viewport click becomes instead of
 /// a selection.
 pub(super) fn armed_pick(

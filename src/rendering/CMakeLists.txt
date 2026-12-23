@@ -216,6 +216,10 @@ add_subdirectory(decals)
 # nothing of cy::terrain, so a cook links it as easily as a renderer does.
 add_subdirectory(layered_surface)
 
+# AND ITS DEVICE HALF: the opaque pass's variant, the layer table's set and the ground's place a
+# frame slot. It draws through the pipeline layer, so it is read after pipeline/.
+add_subdirectory(layered_ground)
+
 # EXPOSURE AND COLOUR GRADING ON THE DEVICE. `rendering-post-processing`'s steps 6, 10, 11 and 12:
 # the luminance histogram and its adaptation as compute dispatches, and the graded resolve — exposure,
 # the tone curve and one lookup into a baked grading table — as the frame's post-process callback.

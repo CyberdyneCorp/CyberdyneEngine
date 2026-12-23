@@ -640,6 +640,11 @@ pub(super) enum ArmedExplain {
     Explain(Intent),
 }
 
+/// Whether the next viewport click explains rather than selects.
+pub(super) const fn explaining(inputs: &GiInputs) -> bool {
+    inputs.explain_armed
+}
+
 /// When an explain is armed, the `gi.report` a viewport click becomes instead of a selection: the
 /// engine explains the surface under the clicked pixel of the frame on screen.
 pub(super) fn armed_explain(

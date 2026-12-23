@@ -14,14 +14,20 @@
 //!
 //! --- THE PRECEDENCE, WHICH IS THE ONLY REAL DESIGN DECISION HERE ------------------------------------
 //!
-//! A press has to mean one of three things, and the order is:
+//! A press has to mean one of four things, and the order is:
 //!
 //! 1. **A gizmo handle**, when the runtime's published layout says one is under the cursor. This wins
 //!    over navigation deliberately: `Alt`+drag is "orbit" in the Maya preset and "duplicate and
 //!    transform" on a handle, and a user pressing on an arrow means the arrow.
-//! 2. **A navigation gesture**, when the button and modifiers are bound to one.
-//! 3. **A selection**, otherwise — resolved on *release*, so that a press-and-drag is a rectangle
+//! 2. **A brush stroke**, while a brush is armed ([`Interaction::arm_brush`]) and no modifier is held.
+//!    It comes before navigation because one preset orbits on the plain left button, and there the
+//!    brush would otherwise never get a press. `Ctrl` and `Shift` still select.
+//! 3. **A navigation gesture**, when the button and modifiers are bound to one.
+//! 4. **A selection**, otherwise — resolved on *release*, so that a press-and-drag is a rectangle
 //!    rather than a click that happens to have moved.
+//!
+//! A brush stroke is reported and nothing more. Where the cursor meets the ground, and what a stroke
+//! does to it, belong to the domain the brush edits.
 //!
 //! --- THE VIEW STATE EVERY GESTURE RESOLVES AGAINST --------------------------------------------------
 //!
@@ -103,8 +109,11 @@ pub enum Event {
     },
     /// A key that means something to a viewport went down.
     Key(Key),
-    /// The pointer left the viewport, or the window lost focus.
+    /// The pointer left the viewport.
     PointerLeft,
+    /// The held button can no longer be relied on to report its release: the window lost focus, or
+    /// the button came up while the viewport was not being drawn.
+    PressLost,
 }
 
 /// The keys a viewport interprets itself.
@@ -145,6 +154,24 @@ pub enum Outcome {
     },
     /// A manipulation was abandoned and the document is as it was.
     DragCancelled,
+    /// A brush stroke began at this pixel.
+    BrushBegan {
+        /// Pixels from the viewport's left edge.
+        x: f32,
+        /// From its top edge.
+        y: f32,
+    },
+    /// The brush moved to this pixel with the button held.
+    BrushMoved {
+        /// Pixels from the viewport's left edge.
+        x: f32,
+        /// From its top edge.
+        y: f32,
+    },
+    /// The stroke is complete, and what it painted is to be recorded.
+    BrushEnded,
+    /// The stroke was abandoned, and nothing is to be recorded.
+    BrushCancelled,
     /// Send this to the runtime; its answer resolves into a selection.
     Pick(Box<PickRequest>, SelectionMode),
     /// A click arrived before any frame did, so there is nothing on screen to have clicked.
@@ -181,6 +208,8 @@ enum Pressed {
     Navigating { gesture: Gesture, button: Button },
     /// A manipulation is in progress. The drag itself is in [`Interaction::drag`].
     Manipulating,
+    /// A brush stroke is in progress.
+    Brushing,
     /// A button is down over nothing in particular; on release it becomes a click or a rectangle.
     Selecting {
         origin: (f32, f32),
@@ -198,6 +227,7 @@ pub struct Interaction {
     drag: Option<Drag>,
     input: DragInput,
     feedback: Option<Feedback>,
+    brush_armed: bool,
 }
 
 impl Default for Interaction {
@@ -219,7 +249,20 @@ impl Interaction {
             drag: None,
             input: DragInput::NONE,
             feedback: None,
+            brush_armed: false,
         }
+    }
+
+    /// Whether a press on the picture paints with a brush instead of selecting. Disarming does not
+    /// interrupt a stroke in progress; its release ends it.
+    pub fn arm_brush(&mut self, armed: bool) {
+        self.brush_armed = armed;
+    }
+
+    /// Whether a brush stroke is in progress.
+    #[must_use]
+    pub fn is_brushing(&self) -> bool {
+        self.pressed == Some(Pressed::Brushing)
     }
 
     /// The navigation bindings in force.
@@ -307,6 +350,12 @@ impl Interaction {
                 }
                 Outcome::Nothing
             }
+            // What was painted before the press was lost is kept: it is one undo away.
+            Event::PressLost if self.is_brushing() => {
+                self.pressed = None;
+                Outcome::BrushEnded
+            }
+            Event::PressLost => Outcome::Nothing,
         }
     }
 
@@ -320,6 +369,7 @@ impl Interaction {
                 Outcome::CameraMoved
             }
             Some(Pressed::Manipulating) => self.advance(context),
+            Some(Pressed::Brushing) => Outcome::BrushMoved { x, y },
             Some(Pressed::Selecting { .. }) | None => {
                 let hovered = self.layout.as_ref().and_then(|layout| layout.hit(x, y));
                 if hovered == self.hovered {
@@ -347,6 +397,10 @@ impl Interaction {
             // A second button during a manipulation is ignored rather than starting a second one.
             return Outcome::Nothing;
         }
+        if self.is_brushing() {
+            // As above. Turning the camera under a held brush would drag it across the ground.
+            return Outcome::Nothing;
+        }
 
         // 1. A handle wins over everything, including a navigation binding that uses the same
         //    button and modifiers. See the module note.
@@ -356,13 +410,19 @@ impl Interaction {
             return self.begin_drag(context, handle, modifiers);
         }
 
-        // 2. A bound navigation gesture.
+        // 2. An armed brush, for a press with no modifier.
+        if button == Button::Left && self.brush_armed && modifiers == Modifiers::NONE {
+            self.pressed = Some(Pressed::Brushing);
+            return Outcome::BrushBegan { x, y };
+        }
+
+        // 3. A bound navigation gesture.
         if let Some(gesture) = self.bindings.gesture(button, modifiers) {
             self.pressed = Some(Pressed::Navigating { gesture, button });
             return Outcome::Nothing;
         }
 
-        // 3. Otherwise the press is the beginning of a selection, resolved on release.
+        // 4. Otherwise the press is the beginning of a selection, resolved on release.
         if button == Button::Left {
             self.pressed = Some(Pressed::Selecting {
                 origin: (x, y),
@@ -400,6 +460,13 @@ impl Interaction {
                 }
                 self.finish(context)
             }
+            Pressed::Brushing => {
+                if button != Button::Left {
+                    return Outcome::Nothing;
+                }
+                self.pressed = None;
+                Outcome::BrushEnded
+            }
             Pressed::Selecting { origin, modifiers } => {
                 if button != Button::Left {
                     return Outcome::Nothing;
@@ -412,6 +479,10 @@ impl Interaction {
 
     fn key(&mut self, context: &mut Context<'_>, key: Key) -> Outcome {
         match key {
+            Key::Cancel if self.is_brushing() => {
+                self.pressed = None;
+                Outcome::BrushCancelled
+            }
             Key::Cancel => {
                 let Some(mut drag) = self.drag.take() else {
                     return Outcome::Nothing;
@@ -1331,6 +1402,165 @@ mod tests {
             "a drag ended because the pointer crossed a panel edge"
         );
         interaction.handle(&mut context, Event::Key(Key::Cancel));
+    }
+
+    fn press(button: Button, x: f32, y: f32, modifiers: Modifiers) -> Event {
+        Event::PointerDown {
+            button,
+            x,
+            y,
+            modifiers,
+        }
+    }
+
+    fn release(button: Button, x: f32, y: f32) -> Event {
+        Event::PointerUp {
+            button,
+            x,
+            y,
+            modifiers: Modifiers::NONE,
+        }
+    }
+
+    #[test]
+    fn an_armed_brush_takes_a_plain_left_drag_from_press_to_release() {
+        let mut world = world();
+        present(&mut world.viewport, 9);
+        let mut interaction = Interaction::new();
+        interaction.arm_brush(true);
+        let mut context = session(&mut world);
+        let mut handle = |event| interaction.handle(&mut context, event);
+        assert_eq!(
+            handle(press(Button::Left, 100.0, 90.0, Modifiers::NONE)),
+            Outcome::BrushBegan { x: 100.0, y: 90.0 }
+        );
+        assert_eq!(
+            handle(Event::PointerMoved { x: 140.0, y: 95.0 }),
+            Outcome::BrushMoved { x: 140.0, y: 95.0 }
+        );
+        // The stroke has the pointer: neither another button nor the panel's edge ends it.
+        assert_eq!(
+            handle(press(Button::Middle, 140.0, 95.0, Modifiers::NONE)),
+            Outcome::Nothing
+        );
+        assert_eq!(
+            handle(release(Button::Middle, 140.0, 95.0)),
+            Outcome::Nothing
+        );
+        assert_eq!(handle(Event::PointerLeft), Outcome::Nothing);
+        assert_eq!(
+            handle(release(Button::Left, 140.0, 95.0)),
+            Outcome::BrushEnded
+        );
+        assert!(!interaction.is_brushing());
+    }
+
+    #[test]
+    fn a_gizmo_handle_and_navigation_keep_working_with_a_brush_armed() {
+        let mut world = world();
+        present(&mut world.viewport, 9);
+        let mut interaction = Interaction::new();
+        interaction.arm_brush(true);
+        interaction.set_layout(Some(layout(9)));
+        let mut context = session(&mut world);
+        assert_eq!(
+            interaction.handle(
+                &mut context,
+                press(Button::Left, 1060.0, 540.0, Modifiers::NONE)
+            ),
+            Outcome::DragBegan(Handle::AxisX)
+        );
+        interaction.handle(&mut context, Event::Key(Key::Cancel));
+
+        for (preset, button, modifiers) in [
+            (
+                crate::navigation::NavigationPreset::Cyberdyne,
+                Button::Middle,
+                Modifiers::NONE,
+            ),
+            (
+                crate::navigation::NavigationPreset::Maya,
+                Button::Left,
+                Modifiers::ALT,
+            ),
+        ] {
+            interaction.set_bindings(Bindings::preset(preset));
+            interaction.handle(&mut context, press(button, 100.0, 90.0, modifiers));
+            assert_eq!(
+                interaction.handle(&mut context, Event::PointerMoved { x: 160.0, y: 90.0 }),
+                Outcome::CameraMoved,
+                "{button:?} with {modifiers:?} did not move the camera"
+            );
+            interaction.handle(&mut context, release(button, 160.0, 90.0));
+            interaction.handle(&mut context, Event::PointerMoved { x: 100.0, y: 90.0 });
+        }
+
+        // This preset orbits on the button the brush needs, so the brush takes it while armed.
+        interaction.set_bindings(Bindings::preset(
+            crate::navigation::NavigationPreset::Unreal,
+        ));
+        let plain = press(Button::Left, 100.0, 90.0, Modifiers::NONE);
+        assert_eq!(
+            interaction.handle(&mut context, plain),
+            Outcome::BrushBegan { x: 100.0, y: 90.0 }
+        );
+    }
+
+    #[test]
+    fn an_armed_brush_leaves_selection_to_ctrl_and_shift_and_disarming_gives_it_all_back() {
+        let mut world = world();
+        present(&mut world.viewport, 9);
+        let mut interaction = Interaction::new();
+        let mut context = session(&mut world);
+        let control = Modifiers {
+            control: true,
+            ..Modifiers::NONE
+        };
+        let shift = Modifiers {
+            shift: true,
+            ..Modifiers::NONE
+        };
+        for (armed, modifiers, mode) in [
+            (true, control, SelectionMode::Toggle),
+            (true, shift, SelectionMode::Add),
+            (false, Modifiers::NONE, SelectionMode::Replace),
+        ] {
+            interaction.arm_brush(armed);
+            interaction.handle(&mut context, press(Button::Left, 300.0, 300.0, modifiers));
+            let picked = interaction.handle(&mut context, release(Button::Left, 300.0, 300.0));
+            assert!(
+                matches!(&picked, Outcome::Pick(_, picked) if *picked == mode),
+                "{picked:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_lost_press_keeps_the_stroke_and_escape_abandons_it() {
+        let mut world = world();
+        let mut interaction = Interaction::new();
+        interaction.arm_brush(true);
+        let mut context = session(&mut world);
+        for (event, outcome) in [
+            (Event::PressLost, Outcome::BrushEnded),
+            (Event::Key(Key::Cancel), Outcome::BrushCancelled),
+        ] {
+            interaction.handle(
+                &mut context,
+                press(Button::Left, 10.0, 10.0, Modifiers::NONE),
+            );
+            assert_eq!(interaction.handle(&mut context, event), outcome);
+            assert!(!interaction.is_brushing());
+            // The release that arrives afterwards is nobody's.
+            assert_eq!(
+                interaction.handle(&mut context, release(Button::Left, 10.0, 10.0)),
+                Outcome::Nothing
+            );
+        }
+        assert_eq!(
+            interaction.handle(&mut context, Event::PressLost),
+            Outcome::Nothing
+        );
     }
 
     #[test]

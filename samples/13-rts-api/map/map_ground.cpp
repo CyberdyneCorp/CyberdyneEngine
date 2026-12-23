@@ -79,10 +79,33 @@ void quad_weights(const TerrainData& terrain, u32 qi, u32 qj, std::vector<f32>& 
     }
 }
 
-[[nodiscard]] u8 to_srgb(f32 linear) noexcept {
+[[nodiscard]] u8 exact_srgb(f32 linear) noexcept {
     const f32 c = std::clamp(linear, 0.0F, 1.0F);
     const f32 encoded = c <= 0.0031308F ? c * 12.92F : (1.055F * std::pow(c, 1.0F / 2.4F)) - 0.055F;
     return static_cast<u8>(std::lround(std::clamp(encoded, 0.0F, 1.0F) * 255.0F));
+}
+
+/// `exact_srgb` at the ends of 4096 equal cells of [0, 1]. The encoding only rises, so where a
+/// cell's ends agree every value inside is theirs, and only a cell where the byte changes needs the
+/// power: a cook encodes millions of texels, and the bytes are the same.
+struct SrgbCells {
+    static constexpr u32 kCells = 4096;
+    u8 ends[kCells + 1U] = {};
+    SrgbCells() noexcept {
+        for (u32 cell = 0; cell <= kCells; ++cell) {
+            ends[cell] = exact_srgb(static_cast<f32>(cell) / static_cast<f32>(kCells));
+        }
+    }
+};
+
+[[nodiscard]] u8 to_srgb(f32 linear) noexcept {
+    static const SrgbCells cells;
+    if (linear <= 0.0F || linear >= 1.0F) {
+        return exact_srgb(linear);
+    }
+    const auto cell = static_cast<u32>(linear * static_cast<f32>(SrgbCells::kCells));
+    const u8 low = cells.ends[cell];
+    return low == cells.ends[cell + 1U] ? low : exact_srgb(linear);
 }
 
 [[nodiscard]] u8 to_unorm(f32 value) noexcept {
@@ -181,10 +204,15 @@ Status decode_image(const std::string& path, Image& out, std::string& detail) {
     out.width = image.width;
     out.height = image.height;
     out.linear.resize(static_cast<usize>(image.width) * image.height);
+    // A channel has 256 values and a photograph a quarter of a million texels.
+    f32 linear_of[256];
+    for (u32 value = 0; value < 256U; ++value) {
+        linear_of[value] = to_linear(static_cast<u8>(value));
+    }
     f64 total = 0.0;
     for (usize pixel = 0; pixel < out.linear.size(); ++pixel) {
         const u8* texel = image.pixels.data() + (pixel * image.channels);
-        out.linear[pixel] = Vec3{to_linear(texel[0]), to_linear(texel[1]), to_linear(texel[2])};
+        out.linear[pixel] = Vec3{linear_of[texel[0]], linear_of[texel[1]], linear_of[texel[2]]};
         total += static_cast<f64>(luminance(out.linear[pixel]));
     }
     out.mean_luminance =

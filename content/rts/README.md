@@ -18,7 +18,7 @@ asset id (`map_load.h`). Nothing reads the `.cymap` at run time. Licence and pro
 |---|---|---|
 | terrain | `cy::terrain::ModifierStack`, `evaluate_region` (the call the editor's terrain tools preview with, #63) | a 129 x 129 lattice, its painted material texels, the stitched mesh |
 | bake | the cook's own | one 2048 x 2048 sRGB albedo with a full mip chain: each texel's painted layers, rock on steep ground, sand at the shore, detail from `content/beauty`'s stone and gravel images and value noise |
-| layers | the cook's own (`map_layers.h`) | the same painting as layers, for `cy/layered_surface.slang`: a 512 x 512 map of each texel's four strongest layers and their weights, and two textures a layer (256 x 256 from a content image, 512 x 512 where the cook computes them) — colour with height, normal with roughness and occlusion. The cook names the worst place where more than four layers meet |
+| layers | the cook's own (`map_layers.h`) | the same painting as layers, for `cy/layered_surface.slang`: a 512 x 512 map of each texel's four strongest layers and their weights, and two textures a layer (its image's size, or 512 x 512 where the cook computes them) — colour with height, normal with roughness and occlusion. The cook names the worst place where more than four layers meet |
 | foliage | `cy::foliage::generate_region` over a `TerrainQuery` of the cooked tiles | 32 m clusters of the engine's sixteen-byte instances; a road's declared decoration removes what stands on it |
 | kit | `map_meshes.cpp` | every building, resource and plant mesh, built from primitives, and the skinned worker on the worker rig's eight joints |
 | package | `cy::assets::PackageWriter`, `write_cooked_asset` | 27 assets under fixed ids, each in the cooked-asset envelope |
@@ -46,6 +46,7 @@ line number.
 | `texture <name> <path>` | a content image (PNG, relative to the repository root), cooked into the package |
 | `layer <i> <name> <r g b> <detail> <metres> <contrast>` | terrain layer `i`, declared in order from 0: its linear colour, and its detail — a texture's name, `noise` or `rows` — repeating every `metres` at `contrast` |
 | `surface <i> <normal> <data>` | the relief of a layer whose detail is a texture: that image's normal map (+Y up) and its data map (roughness, occlusion, metalness, cavity; the cavity is used as the height), the same size as the image. A `noise` or `rows` layer has none: its relief is computed |
+| `art <i> <metres> <strength> <colour> <normal> <data>` | photographed ground for layer `i`, whatever its detail: a colour image, its normal map (green rising with the row) and its data map (roughness, occlusion, metalness, height), all one size, repeating every `metres`. The photograph's variation about its own mean, times `strength` (0 to 1), is carried on to the layer's colour, so the ground keeps the colour the layer declares. A `rows` layer keeps its furrows. The baked albedo does not read it. A layer takes `surface` or `art`, not both |
 | `slope-layer <i> <from> <full>` | the layer steep ground becomes, from `from` degrees to whole at `full` |
 | `shore-layer <i> <metres>` | the layer the ground becomes within `metres` above the water |
 | `noise <period> <amplitude> <octaves>` | a `Noise` modifier over the whole map |

@@ -157,7 +157,7 @@ company's sixteen and the camp's raiders by the rig's clips sampled for the sess
 forest is merged into one mesh a 32 m square, species and tint, so it is a few hundred draws rather
 than a draw a plant.
 
-**The ground** (`host/layered_ground.h`, `shaders/layered_ground.slang`) is shaded from its layers by
+**The ground** (`src/rendering/layered_ground/`) is shaded from its layers by
 `cy/layered_surface.slang`, in a variant of the opaque pass only the terrain's draw selects; its
 depth and shadow are the frame's own. `--ground` is the tier:
 
@@ -481,8 +481,6 @@ user's directories. Its settings are `vsync`, `width` and `validation`. [`docs/g
 | `map/map_minimap.*` | ABI 1.16: the map as the topographic minimap reads it — heights, painted colours, roads, water. |
 | `map/` | The RTS test map: `map_source.*` (the `.cymap` reader), `map_cook.*` (the cook) and `cook_main.cpp` (`cy_rts_map_cook`), `map_meshes.*` (the kit, built from primitives), `map_format.*` (the package's assets and their payloads), `map_load.*` (the package read back by id through the asset system). |
 | `host/map_render.*` | `--map`: the session drawn on the cooked map with the engine's frame, its shadows, ambient occlusion, GI and fog, the units skinned, and the HUD. |
-| `host/layered_ground.*`, `shaders/layered_ground.slang` | The ground drawn from its layers: the tiers and the fallback, the opaque pass's variant, and its place under the eye, a copy a frame slot. |
-| `tests/test_layered_ground.cpp` | `integration.rts_layered_ground`: the tiers' names and features, the fallback's reasons, the eye's place in double precision, and a frame still on the device keeping its own. |
 | `tests/test_rts_map.cpp` | `integration.rts_map`: two cooks byte-identical, the package loaded back by id to the content cooked, the map's terrain, layers, buildings and forest, and damaged, mistyped, newer and truncated assets and malformed sources refused. |
 | `tests/test_rts_api_map.cpp` | `smoke.rts_api_map`: the session on the map against the headless run's gameplay, its golden stills (`tests/references/rts_map_420.png`, the ground baked, and `rts_map_420_layered.png` and `rts_map_orbit_250_layered.png`), every tier of the ground, and its frame at 1080p within 16.7 ms. |
 | `tests/test_rts_api_fog.cpp` | `smoke.rts_api_fog`: the session drawn with blue's fog and without, the camp by blue's sight, and what the stage costs. |

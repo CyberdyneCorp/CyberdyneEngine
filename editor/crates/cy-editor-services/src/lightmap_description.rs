@@ -171,7 +171,7 @@ pub fn write_if_changed(path: &Path, text: &str) -> Result<bool> {
 // --- Transforms ----------------------------------------------------------------------------------
 
 /// A 3x4 affine transform, row-major: the description's instance layout.
-type Affine = [[f32; 4]; 3];
+pub(crate) type Affine = [[f32; 4]; 3];
 
 const IDENTITY: Affine = [
     [1.0, 0.0, 0.0, 0.0],
@@ -250,7 +250,11 @@ fn local(document: &Document, binding: Option<TransformBinding>, node: NodeId) -
 }
 
 /// A node's world transform: its own under every ancestor's.
-fn world(document: &Document, binding: Option<TransformBinding>, node: NodeId) -> Affine {
+pub(crate) fn world(
+    document: &Document,
+    binding: Option<TransformBinding>,
+    node: NodeId,
+) -> Affine {
     let mut chain = vec![node];
     let mut at = node;
     // Bounded by the document's size, so a malformed cycle cannot spin.

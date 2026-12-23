@@ -1,0 +1,123 @@
+// SPDX-License-Identifier: MIT
+#pragma once
+// The editor's terrain drawn from its painted layers, in the authored frame's opaque pass.
+//
+// The surface is `cy/layered_surface.slang`'s and the pipeline is
+// `rendering::layered::LayeredGround`, the two the RTS map's ground is drawn with: nothing here
+// blends a layer. This turns what the editor holds into what they read:
+//
+//   the layer map   the texels the engine evaluated (`terrain::RegionSnapshot::texels`), one a
+//   quad,
+//                   as the two textures the shader fetches: layer indices, and their weights
+//   the layers      layer 0, the unpainted base, then the document's in its own order, each a
+//   colour
+//                   or a texture (`GroundLook`)
+//
+// A frame that cannot draw the layers draws the terrain's own material, as it always did, and says
+// why once.
+
+#include <cy/backends/rhi/device.h>
+#include <cy/core/base/expected.h>
+#include <cy/core/math/vec.h>
+#include <cy/core/memory/allocator.h>
+#include <cy/rendering/layered_ground/layered_ground.h>
+#include <cy/rendering/layered_surface/layered_surface.h>
+#include <cy/rendering/pipeline/frame_pipelines.h>
+#include <cy/rendering/pipeline/material_textures.h>
+#include <cy/servers/render/server.h>
+#include <cy/terrain/region.h>
+
+#include <string>
+#include <vector>
+
+namespace cy::sample::editor_window {
+
+/// What one layer looks like, from the material the document gives it.
+struct GroundLook {
+    /// Linear. The whole colour without a texture, and a tint over one.
+    Vec3 colour{1.0F, 1.0F, 1.0F};
+    /// A PNG on disk. A `*_albedo.png` brings the `*_normal.png` and `*_data.png` beside it.
+    std::string image;
+    /// A resident colour texture, when `image` is empty.
+    rhi::BindlessIndex texture = rhi::kInvalidBindlessIndex;
+};
+
+/// The colour of a layer whose material says none: `order` counts from zero. The same tints the
+/// Terrain panel's map draws, so a layer is one colour in both.
+[[nodiscard]] Vec3 unassigned_layer_colour(u32 order) noexcept;
+/// The unpainted ground's: neutral, so a painted layer reads against it.
+[[nodiscard]] Vec3 base_layer_colour() noexcept;
+
+class TerrainGround {
+public:
+    /// `slot_limit` is the first texture slot the frame keeps for itself.
+    TerrainGround(Allocator& allocator, rhi::Device& device, render::RenderServer& server,
+                  rendering::pipeline::MaterialTextureTable& textures,
+                  const rendering::pipeline::FramePipelines& pipelines, u32 slot_limit) noexcept;
+    ~TerrainGround();
+    TerrainGround(const TerrainGround&) = delete;
+    TerrainGround& operator=(const TerrainGround&) = delete;
+
+    /// Take the region's texels as the layer map, over `metres` along an edge. Waits for the
+    /// device, because the map before it is released.
+    [[nodiscard]] Status set_region(const terrain::RegionSnapshot& snapshot, f32 metres) noexcept;
+    /// The layers for the next frames, the base first. Does nothing when they have not changed,
+    /// and waits for the device otherwise. False when the ground cannot be drawn from its layers.
+    [[nodiscard]] bool set_layers(Span<const GroundLook> looks) noexcept;
+
+    void set_tier(rendering::layered::GroundTier tier) noexcept;
+    /// The tier the next frame draws, `Baked` for the terrain's own material, and why it is not the
+    /// one asked for (null when it is).
+    [[nodiscard]] const rendering::layered::GroundChoice& drawn() const noexcept { return drawn_; }
+    /// Draw the terrain's own material until the next `set_layers`, for a reason of the caller's.
+    void refuse(const char* reason) noexcept;
+
+    void place(u32 slot, Vec3 eye_from_corner) noexcept { ground_.place(slot, eye_from_corner); }
+    void select(rendering::pipeline::DrawPipelineSelection& out) const noexcept {
+        ground_.select(out);
+    }
+    /// Changes when what the ground shades with does: the frame's temporal history is cut by it.
+    [[nodiscard]] u64 signature() const noexcept { return signature_; }
+
+private:
+    /// Two textures of one layer: colour with height, and normal, roughness and occlusion.
+    struct LayerTextures {
+        std::string image;
+        render::TextureHandle colour_height;
+        render::TextureHandle surface;
+    };
+
+    [[nodiscard]] Expected<const LayerTextures*, Error> textures_of(const std::string& image,
+                                                                    bool grain) noexcept;
+    [[nodiscard]] Expected<render::TextureHandle, Error> upload(const char* name,
+                                                                Span<const u8> rgba, u32 edge_x,
+                                                                u32 edge_y, bool srgb,
+                                                                bool mips) noexcept;
+    [[nodiscard]] Status build(Span<const GroundLook> looks) noexcept;
+    [[nodiscard]] Expected<rendering::layered::SurfaceLayer, Error> layer_of(
+        const GroundLook& look) noexcept;
+    void release(render::TextureHandle& texture) noexcept;
+
+    Allocator* allocator_;
+    rhi::Device* device_;
+    render::RenderServer* server_;
+    rendering::pipeline::MaterialTextureTable* textures_;
+    const rendering::pipeline::FramePipelines* pipelines_;
+    u32 slot_limit_;
+
+    rendering::layered::LayeredGround ground_;
+    rendering::layered::GroundTier wanted_ = rendering::layered::GroundTier::High;
+    rendering::layered::GroundChoice drawn_;
+    std::vector<LayerTextures> layer_textures_;
+    render::TextureHandle indices_;
+    render::TextureHandle weights_;
+    u32 map_edge_ = 0;
+    f32 metres_ = 0.0F;
+    /// What the table was built from, so an unchanged frame builds nothing.
+    u64 built_from_ = 0;
+    u64 map_generation_ = 0;
+    u64 signature_ = 0;
+    const char* reported_ = nullptr;
+};
+
+}  // namespace cy::sample::editor_window

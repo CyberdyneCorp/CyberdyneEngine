@@ -126,3 +126,32 @@ fn a_camera_that_has_moved_and_turned_carries_the_ray_with_it() {
         ray.direction
     );
 }
+
+#[test]
+fn a_position_on_a_pixels_ray_is_drawn_at_that_pixel() {
+    // The brush ring is projected with `pixel_of` and the brush is aimed with `ray_through_pixel`,
+    // so a disagreement is a ring that is not where the stroke lands.
+    let mut perspective = agreed_view();
+    perspective.camera.position = Vec3::new(10.0, 2.0, -5.0);
+    perspective.camera.rotation =
+        cy_editor_viewport::math::Quat::from_axis_angle(Vec3::Y, 0.7).after(
+            cy_editor_viewport::math::Quat::from_axis_angle(Vec3::X, -0.4),
+        );
+    let mut orthographic = perspective.clone();
+    orthographic.projection = Projection::Orthographic { height: 30.0 };
+    for view in [perspective, orthographic] {
+        for (x, y) in [(960.0, 540.0), (12.0, 30.0), (1900.0, 1000.0)] {
+            let point = view.ray_through_pixel(x, y).at(25.0);
+            let (back_x, back_y) = view.pixel_of(point).expect("in front of the camera");
+            assert!(
+                (back_x - x).abs() < 0.05 && (back_y - y).abs() < 0.05,
+                "({x}, {y}) came back as ({back_x}, {back_y})"
+            );
+        }
+        assert_eq!(
+            view.pixel_of(view.camera.position - view.camera.forward() * 5.0),
+            None,
+            "a position behind the camera has no pixel"
+        );
+    }
+}

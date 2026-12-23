@@ -91,7 +91,7 @@ fn source_tabs(panels: &mut Panels<'_>, ui: &mut egui::Ui) {
         for (index, path, dirty, active) in &tabs {
             let name = path.rsplit('/').next().unwrap_or(path);
             let label = if *dirty {
-                format!("{name} ●")
+                format!("{name} ⏺")
             } else {
                 name.to_string()
             };

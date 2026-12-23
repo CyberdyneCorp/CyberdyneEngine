@@ -39,6 +39,7 @@
 #include <filesystem>
 #include <limits>
 #include <string_view>
+#include <tuple>
 
 namespace cy::sample::editor_window {
 namespace {
@@ -343,6 +344,30 @@ constexpr std::string_view kTerrainMesh = "editor:terrain";
 
 bool is_terrain_root(const ser::World& world, const ser::WorldNode& node) noexcept {
     return field_value(world, node, "TerrainAuthoring", "source") != nullptr;
+}
+
+/// Whether a matrix moves a mesh and does nothing else to it.
+bool only_translates(const Mat4& matrix) noexcept {
+    const Vec3 origin = point(matrix, Vec3{});
+    const Vec3 axes[] = {Vec3{1, 0, 0}, Vec3{0, 1, 0}, Vec3{0, 0, 1}};
+    return std::ranges::all_of(
+        axes, [&](Vec3 axis) { return length(point(matrix, axis) - origin - axis) < 1.0e-4F; });
+}
+
+[[nodiscard]] Status read_cooked_standard(const std::string& project, const std::string& reference,
+                                          Allocator& allocator,
+                                          import::StandardMaterial& out) noexcept {
+    const std::string path = project + "/.cy/cooked/" + reference + ".cyasset";
+    Array<u8> cooked(allocator);
+    if (Status status = assets::fs::read_whole(path.c_str(), cooked); !status) {
+        return status;
+    }
+    Expected<Span<const u8>, Error> payload =
+        assets::read_cooked_payload(cooked.data(), cooked.size(), true);
+    if (!payload) {
+        return make_unexpected(payload.error());
+    }
+    return import::read_cooked_material(*payload, out);
 }
 
 [[nodiscard]] Expected<rhi::BufferHandle, Error> upload(rhi::Device& device, const char* name,
@@ -964,6 +989,8 @@ AuthoredFrame::~AuthoredFrame() {
     if (!shadow_depth_.is_null()) {
         device_->destroy_texture(shadow_depth_);
     }
+    terrain_ground_.reset();
+    opaque_timer_.destroy();
     texture_table_.shutdown();
     texture_server_.shutdown();
     release_geometry();
@@ -1143,6 +1170,9 @@ Status AuthoredFrame::initialize(u32 width, u32 height, const char* project, boo
     gi_overlay_slot_ = kMaterialTextureSlots - 2U;
     gi_diffuse_slot_ = kMaterialTextureSlots - 3U;
     gi_specular_slot_ = kMaterialTextureSlots - 4U;
+    terrain_ground_ = std::make_unique<TerrainGround>(
+        *allocator_, *device_, texture_server_, texture_table_, pipelines_, gi_specular_slot_);
+    opaque_timer_.create(*device_, "editor opaque timestamps", 2, 0);
 
     initialized_ = true;
     return ok();
@@ -1272,18 +1302,8 @@ Expected<u32, Error> AuthoredFrame::material_slot(const ser::World& world,
 }
 
 Expected<u32, Error> AuthoredFrame::cooked_material_slot(const std::string& reference) noexcept {
-    const std::string path = project_ + "/.cy/cooked/" + reference + ".cyasset";
-    Array<u8> cooked(*allocator_);
-    if (Status status = assets::fs::read_whole(path.c_str(), cooked); !status) {
-        return make_unexpected(status.error());
-    }
-    Expected<Span<const u8>, Error> payload =
-        assets::read_cooked_payload(cooked.data(), cooked.size(), true);
-    if (!payload) {
-        return make_unexpected(payload.error());
-    }
     import::StandardMaterial material;
-    if (Status status = import::read_cooked_material(*payload, material); !status) {
+    if (Status status = read_cooked_standard(project_, reference, *allocator_, material); !status) {
         return make_unexpected(status.error());
     }
     const u32 slot = static_cast<u32>(material_slots_.size() + 1);
@@ -1841,7 +1861,7 @@ Status AuthoredFrame::resolve_meshes(const ser::World& world) noexcept {
     return ok();
 }
 
-Status AuthoredFrame::set_terrain(const terrain::RegionSnapshot* snapshot,
+Status AuthoredFrame::set_terrain(const terrain::RegionSnapshot* snapshot, f32 metres,
                                   u64 generation) noexcept {
     const auto found = std::ranges::find_if(
         meshes_, [](const auto& mesh) { return mesh->reference == kTerrainMesh; });
@@ -1877,9 +1897,129 @@ Status AuthoredFrame::set_terrain(const terrain::RegionSnapshot* snapshot,
     } else {
         meshes_.push_back(std::move(mesh));
     }
+    if (Status mapped = terrain_ground_->set_region(*snapshot, metres); !mapped) {
+        // The terrain still draws, without its layers: `update_terrain_ground` says so.
+        std::fprintf(stderr, "editor terrain layer map: %s\n", mapped.error().message);
+    }
+    cooked_looks_.clear();
     terrain_generation_ = generation;
     history_cut_ = true;
     return upload_geometry();
+}
+
+void AuthoredFrame::set_terrain_tier(rendering::layered::GroundTier tier) noexcept {
+    if (terrain_ground_ != nullptr) {
+        terrain_ground_->set_tier(tier);
+    }
+}
+
+rendering::layered::GroundChoice AuthoredFrame::terrain_layers() const noexcept {
+    return terrain_ground_ != nullptr ? terrain_ground_->drawn()
+                                      : rendering::layered::GroundChoice{};
+}
+
+std::optional<GroundLook> AuthoredFrame::cooked_look(const std::string& reference) noexcept {
+    const auto known = std::ranges::find_if(
+        cooked_looks_, [&](const auto& entry) { return entry.first == reference; });
+    if (known != cooked_looks_.end()) {
+        return known->second;
+    }
+    std::optional<GroundLook> look;
+    import::StandardMaterial material;
+    if (read_cooked_standard(project_, reference, *allocator_, material)) {
+        look.emplace();
+        look->colour =
+            Vec3{material.base_colour[0], material.base_colour[1], material.base_colour[2]};
+        if (!material.base_color_texture.is_nil()) {
+            const Expected<rhi::BindlessIndex, Error> texture =
+                texture_slot(material.base_color_texture);
+            look->texture = texture ? *texture : rhi::kInvalidBindlessIndex;
+        }
+    }
+    cooked_looks_.emplace_back(reference, look);
+    return look;
+}
+
+std::optional<GroundLook> AuthoredFrame::graph_look(const std::string& reference) noexcept {
+    Array<u8> source(*allocator_);
+    if (!assets::fs::read_whole((project_ + "/" + reference).c_str(), source)) {
+        return std::nullopt;
+    }
+    const std::string_view saved(reinterpret_cast<const char*>(source.data()), source.size());
+    const bool previewing = preview_graph_ && preview_graph_->first == reference;
+    const auto colour = graph_diffuse_colour(
+        previewing ? std::string_view(preview_graph_->second) : saved, *allocator_, true);
+    if (!colour) {
+        return std::nullopt;
+    }
+    GroundLook look;
+    look.colour = colour->value.xyz();
+    return look;
+}
+
+GroundLook AuthoredFrame::terrain_look(const std::string& material, u32 order) noexcept {
+    GroundLook look;
+    look.colour = unassigned_layer_colour(order);
+    if (material.ends_with(".png")) {
+        look.colour = Vec3{1.0F, 1.0F, 1.0F};
+        look.image = project_ + "/" + material;
+        return look;
+    }
+    if (material.empty()) {
+        return look;
+    }
+    return (material.ends_with(".cygraph") ? graph_look(material) : cooked_look(material))
+        .value_or(look);
+}
+
+std::vector<GroundLook> AuthoredFrame::terrain_looks(const ser::World& world, usize root) noexcept {
+    struct Layer {
+        i64 order = 0;
+        ser::EditorId identity;
+        std::string material;
+    };
+    std::vector<Layer> layers;
+    for (const ser::WorldNode& node : world.nodes()) {
+        if (!node.live || node.parent != root) {
+            continue;
+        }
+        const ser::WorldValue* order = field_value(world, node, "TerrainMaterialLayer", "order");
+        if (order != nullptr) {
+            layers.push_back(
+                Layer{order->integer, node.full_identity,
+                      field_reference(world, node, "TerrainMaterialLayer", "material")});
+        }
+    }
+    // `TerrainStack::read`'s order, which numbered the layers the engine painted.
+    std::ranges::sort(layers, [](const Layer& a, const Layer& b) {
+        return std::tie(a.order, a.identity.high, a.identity.low) <
+               std::tie(b.order, b.identity.high, b.identity.low);
+    });
+    std::vector<GroundLook> looks(1);
+    looks[0].colour = base_layer_colour();
+    for (u32 index = 0; index < layers.size(); ++index) {
+        looks.push_back(terrain_look(layers[index].material, index));
+    }
+    return looks;
+}
+
+void AuthoredFrame::update_terrain_ground(const ser::World& world) noexcept {
+    terrain_layered_ = false;
+    if (!terrain_place_) {
+        return;
+    }
+    if (terrain_place_->own_material) {
+        terrain_ground_->refuse("the terrain has a material of its own");
+        return;
+    }
+    if (!only_translates(terrain_place_->matrix)) {
+        // The layer map lies along the world's axes, in metres.
+        terrain_ground_->refuse("the terrain is rotated or scaled");
+        return;
+    }
+    const std::vector<GroundLook> looks = terrain_looks(world, terrain_place_->node);
+    terrain_layered_ = terrain_ground_->set_layers({looks.data(), looks.size()});
+    sign_shading(terrain_ground_->signature());
 }
 
 const AuthoredFrame::Mesh* AuthoredFrame::skinned_mesh() const noexcept {
@@ -2274,6 +2414,7 @@ Status AuthoredFrame::build_instances(const ser::World& world, Vec3 eye,
     shading_signature_ = 0;
     sign_shading(editor_lighting);
     index_.reset();
+    terrain_place_.reset();
     instances_.clear();
     current_models_.clear();
     pivots_.clear();
@@ -2419,6 +2560,10 @@ Status AuthoredFrame::append_instance(const ser::World& world, const ser::WorldN
     if (Expected<u32, Error> inserted = index_.insert(entry); !inserted) {
         return make_unexpected(inserted.error());
     }
+    if (reference == kTerrainMesh && !terrain_place_) {
+        terrain_place_ = TerrainPlace{static_cast<usize>(&node - world.nodes().data()),
+                                      instances_.size(), matrix, !primary.empty()};
+    }
     instances_.push_back(std::move(instance));
     current_models_.emplace_back(node.identity, matrix);
     InstanceTransform transformed = relative_transform(matrix, eye);
@@ -2530,6 +2675,11 @@ bool AuthoredFrame::select_material_pipeline(FramePipelineKind kind, const rende
                                              const GpuDrawInstance& instance, void* user,
                                              DrawPipelineSelection& out) noexcept {
     const auto& frame = *static_cast<const AuthoredFrame*>(user);
+    if (kind == FramePipelineKind::Opaque && frame.terrain_layered_ && frame.terrain_place_ &&
+        instance.instance_slot == frame.terrain_place_->instance) {
+        frame.terrain_ground_->select(out);
+        return true;
+    }
     const auto found =
         std::ranges::find_if(frame.material_variants_,
                              [&](const MaterialVariant& v) { return v.slot == instance.material; });
@@ -2553,6 +2703,22 @@ bool AuthoredFrame::select_material_pipeline(FramePipelineKind kind, const rende
     out.material_set = found->descriptor_set;
     out.vertex_streams = kForwardPassStreamCount;
     return true;
+}
+
+void AuthoredFrame::record_opaque(const PassContext& context, void* user) noexcept {
+    auto& frame = *static_cast<AuthoredFrame*>(user);
+    // Reset here, before the pass opens its rendering scope: a reset is not allowed within one.
+    frame.opaque_timer_.reset(*context.commands);
+    frame.opaque_timer_.stamp(*context.commands, 0);
+    frame.opaque_pass_.record(context, frame.opaque_pass_.user);
+    frame.opaque_timer_.stamp(*context.commands, 1);
+    frame.opaque_timer_.complete();
+}
+
+f64 AuthoredFrame::opaque_device_ms() const noexcept {
+    u64 stamps[2] = {};
+    const bool timed = opaque_timer_.read(Span<u64>(stamps)) && stamps[1] >= stamps[0];
+    return timed ? static_cast<f64>(stamps[1] - stamps[0]) / 1.0e6 : 0.0;
 }
 
 void AuthoredFrame::readback(const PassContext& context, void* user) noexcept {
@@ -2694,6 +2860,7 @@ Status AuthoredFrame::render(const ser::World& world, const first_light::Camera&
     if (Status status = build_instances(world, eye, editor_lighting); !status) {
         return status;
     }
+    update_terrain_ground(world);
     if (auto status = update_ocean(world, eye); !status) {
         return status;
     }
@@ -2744,6 +2911,13 @@ Status AuthoredFrame::render(const ser::World& world, const first_light::Camera&
     if (Status status = bind_graph_variants(*begun); !status) {
         (void)device_->end_frame();
         return status;
+    }
+    if (terrain_layered_ && terrain_place_) {
+        const Vec3 corner = point(terrain_place_->matrix, Vec3{});
+        const Vec3 above{eye.x, eye.y - corner.y, eye.z};
+        terrain_ground_->place(
+            *begun, rendering::layered::eye_from_corner(above, static_cast<f64>(corner.x),
+                                                        static_cast<f64>(corner.z)));
     }
     recorder_.clear_extensions();
 #if defined(CY_EDITOR_WINDOW_HAS_VFX)
@@ -3059,6 +3233,13 @@ Status AuthoredFrame::capture(u32 slot, const ser::World& world, const first_lig
     if (opaque_read_count != 0) {
         sinks.passes[static_cast<usize>(FramePassKind::Opaque)].reads =
             Span<const FrameResourceRead>(opaque_reads, opaque_read_count);
+    }
+    FramePassCallback& opaque = sinks.passes[static_cast<usize>(FramePassKind::Opaque)];
+    if (opaque_timer_.created() && opaque.record != nullptr) {
+        opaque_timer_.advance();
+        opaque_pass_ = opaque;
+        opaque.record = &AuthoredFrame::record_opaque;
+        opaque.user = this;
     }
     if (const auto clouds = read_cloud_actor(world);
         clouds && sky::CloudDensityPass::supported(*device_)) {

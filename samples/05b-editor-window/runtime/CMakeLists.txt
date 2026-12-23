@@ -73,6 +73,7 @@ cy_add_module(
         scene_audio.cpp
         script_runtime.cpp
         service_queue.cpp
+        terrain_ground.cpp
         wind_field_preview.cpp
         world_view.cpp
     PRIVATE_DEPENDENCIES
@@ -95,6 +96,8 @@ cy_add_module(
         cy::game-backend-illumination
         cy::navigation
         cy::terrain
+        cy::rendering-layered-ground
+        cy::rendering-layered-surface
         cy::game-backend
         cy::rendering-material-slang
         cy::shader
@@ -130,7 +133,8 @@ endif()
 
 target_compile_definitions(
     cy_editor_window_runtime PRIVATE
-    CY_SHADER_STAGE_PARENT="${CMAKE_SOURCE_DIR}/src/rendering")
+    CY_SHADER_STAGE_PARENT="${CMAKE_SOURCE_DIR}/src/rendering"
+    CY_EDITOR_GROUND_CONTENT="${CMAKE_SOURCE_DIR}/content/beauty/textures")
 if(APPLE AND CY_SHADER_SLANG)
     target_link_libraries(cy_editor_window_runtime PRIVATE cy::shader-slang)
     target_compile_definitions(cy_editor_window_runtime PRIVATE CY_SHADER_SLANG=1

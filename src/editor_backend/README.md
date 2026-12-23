@@ -26,7 +26,8 @@ The first vertical slice supports:
   (`MaterialService::terrain_navigation_rebaked`, called through the host's
   `NavigationSourceRuntime::bake_committed`).
   Request format 2 carries brushes, noise, erosion, craters, roads and heightmaps, over the size the
-  request states; format 1, brushes only, is still read.
+  request states; format 1, brushes only, is still read. Format 3 adds a brush stroke still being
+  drawn, which is evaluated and neither recorded nor marked stale.
   `TerrainPreview` (`cy/editor/terrain_service.h`) holds the last region for the viewport host and
   specifies the payloads;
 - `terrain.heightmap.put` — gives the session a cooked height grid, verified against its recorded

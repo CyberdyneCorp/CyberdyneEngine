@@ -7,8 +7,8 @@ region's layers from, and the processor's evaluation of the same function.
 where virtual texturing is unavailable) and "Material frequency separation".
 OpenSpec change `add-layered-terrain-material`.
 
-**What draws with it**: the RTS map's ground, `samples/13-rts-api/host/layered_ground.h` — the
-example of the pipeline variant, set 3 and the tiers. The editor's viewport does not yet.
+**What draws with it**: [`../layered_ground/`](../layered_ground/README.md), the pipeline variant, set
+3 and the tiers, which the RTS map and the editor's viewport both use.
 
 ## What the surface function does
 

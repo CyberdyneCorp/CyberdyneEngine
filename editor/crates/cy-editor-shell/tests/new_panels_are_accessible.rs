@@ -1772,13 +1772,7 @@ fn the_gameplay_graph_panel_offers_the_engines_events_and_shows_what_it_compiled
     let project = Project::new("graph");
     let mut harness = graph_harness(&project, &unit_graph(), "script_compile_v1.wire");
     let evidence = harness.frame(GRAPH, egui::vec2(1100.0, 760.0), Vec::new());
-    for label in [
-        "Gameplay Graph",
-        "＋ On Event",
-        "＋ Call",
-        "＋ Wait",
-        "Undo",
-    ] {
+    for label in ["Gameplay Graph", "+ On Event", "+ Call", "+ Wait", "Undo"] {
         assert!(
             has(&evidence, label),
             "the panel lacks {label:?}: {:?}",
@@ -1786,7 +1780,7 @@ fn the_gameplay_graph_panel_offers_the_engines_events_and_shows_what_it_compiled
         );
     }
     // Events, not a tick: the engine's palette has no per-frame entry point to offer.
-    assert!(!has(&evidence, "＋ Entry"), "{:?}", evidence.labels);
+    assert!(!has(&evidence, "+ Entry"), "{:?}", evidence.labels);
     assert!(
         evidence
             .labels
@@ -1841,7 +1835,7 @@ fn gameplay_graph_gestures_are_the_registered_script_commands() {
     let mut harness = graph_harness(&project, &unit_graph(), "script_compile_v1.wire");
     let size = egui::vec2(1100.0, 760.0);
     let first = harness.frame(GRAPH, size, Vec::new());
-    let added = harness.frame(GRAPH, size, vec![click_named(&first, "＋ Call")]);
+    let added = harness.frame(GRAPH, size, vec![click_named(&first, "+ Call")]);
     assert!(
         matches!(
             added.intents.as_slice(),
@@ -2128,10 +2122,10 @@ fn the_animation_panel_offers_the_engines_pose_vocabulary_and_shows_its_preview(
     let evidence = harness.frame(ANIMATION, egui::vec2(1200.0, 900.0), Vec::new());
     for label in [
         "Animation",
-        "＋ Clip",
-        "＋ State",
-        "＋ Transition",
-        "＋ Blend",
+        "+ Clip",
+        "+ State",
+        "+ Transition",
+        "+ Blend",
         "Undo",
         "Play",
         "Stop",

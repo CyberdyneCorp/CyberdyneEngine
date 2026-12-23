@@ -36,10 +36,11 @@ struct DroppedLayers {
     f32 z = 0.0F;
 };
 
-/// Texels along an edge of the layer map, and of a layer texture the cook computes itself.
+/// Texels along an edge of the layer map, and of a layer's textures: what the cook computes one at,
+/// and the most it keeps of a photographed one.
 struct LayerEdges {
     u32 map = 512;
-    u32 computed = 512;
+    u32 texture = 512;
 };
 
 /// Cook `out.layers` from the source, its decoded textures and the cooked terrain.

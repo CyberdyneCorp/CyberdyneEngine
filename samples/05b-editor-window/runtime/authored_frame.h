@@ -8,6 +8,7 @@
 #include <cy/core/values/asset_id.h>
 #include <cy/rendering/assembly/frame_assembly.h>
 #include <cy/rendering/gi/system.h>
+#include <cy/rendering/graph/frame_timestamps.h>
 #include <cy/rendering/lightmaps/gi_debug_overlay.h>
 #include <cy/rendering/pipeline/frame_recorder.h>
 #include <cy/rendering/pipeline/material_textures.h>
@@ -20,6 +21,7 @@
 
 #include "gi_runtime.h"
 #include "scene.h"
+#include "terrain_ground.h"
 #include "world_view.h"
 
 #include <chrono>
@@ -103,10 +105,18 @@ public:
                                     bool temporal = true, bool capture_motion = false) noexcept;
     [[nodiscard]] Status prepare_world(const scene::serialization::World& world) noexcept;
     /// The terrain the editor is authoring, as the engine's terrain module meshed it for
-    /// `terrain.evaluate`, drawn at every node carrying `TerrainAuthoring`. Null draws none; a
-    /// generation already uploaded costs nothing.
-    [[nodiscard]] Status set_terrain(const terrain::RegionSnapshot* snapshot,
+    /// `terrain.evaluate`, `metres` along an edge, drawn at every node carrying `TerrainAuthoring`.
+    /// Null draws none; a generation already uploaded costs nothing.
+    ///
+    /// The first such node is drawn from its painted layers (`TerrainGround`): the texels the
+    /// snapshot holds, and what the node's `TerrainMaterialLayer` children say each layer looks
+    /// like. `terrain_layers()` says when it is not, and why.
+    [[nodiscard]] Status set_terrain(const terrain::RegionSnapshot* snapshot, f32 metres,
                                      u64 generation) noexcept;
+    /// How the next frames shade the terrain's layers. A picture setting; `High` by default.
+    void set_terrain_tier(rendering::layered::GroundTier tier) noexcept;
+    /// What the last frame drew the terrain with.
+    [[nodiscard]] rendering::layered::GroundChoice terrain_layers() const noexcept;
     [[nodiscard]] Status preview(std::string_view reference,
                                  std::string_view canonical_graph) noexcept;
     /// Draw `preview` from the next frame on, posed by its matrices; null draws none. Refused on a
@@ -173,6 +183,8 @@ public:
     /// resolve, the card shading and the probe gather.
     [[nodiscard]] f64 last_frame_ms() const noexcept { return last_frame_ms_; }
     [[nodiscard]] f64 gi_device_ms() const noexcept;
+    /// The last frame's opaque pass on the device, or zero without timestamps.
+    [[nodiscard]] f64 opaque_device_ms() const noexcept;
     /// The flat ambient radiance the frame shades with where nothing replaces it: the sky's, and
     /// the Editor view's studio fill. What the GI's sky is set to, so the GI that replaces the
     /// ambient holds the same light for an open surface and the bounce and occlusion besides.
@@ -229,6 +241,15 @@ private:
     void apply_lighting(rendering::pipeline::FrameUpload& data, Vec3 eye, bool editor_lighting,
                         u32 shadow_light, bool gi_attached) noexcept;
     [[nodiscard]] Status execute_capture(rendering::assembly::AssemblyReport& report) noexcept;
+    /// Settle how this frame draws the terrain, from the document's layers.
+    void update_terrain_ground(const scene::serialization::World& world) noexcept;
+    [[nodiscard]] std::vector<GroundLook> terrain_looks(const scene::serialization::World& world,
+                                                        usize root) noexcept;
+    [[nodiscard]] GroundLook terrain_look(const std::string& material, u32 order) noexcept;
+    /// Null when a cooked or graph material cannot be read as a colour.
+    [[nodiscard]] std::optional<GroundLook> cooked_look(const std::string& reference) noexcept;
+    [[nodiscard]] std::optional<GroundLook> graph_look(const std::string& reference) noexcept;
+    static void record_opaque(const rendering::PassContext& context, void* user) noexcept;
     void reflect_sections(usize row, Vec3 eye) noexcept;
     void release_geometry() noexcept;
     void sign_shading(const void* data, usize size) noexcept;
@@ -289,6 +310,19 @@ private:
     std::unique_ptr<Skinned> skinned_;
     bool skinned_supported_ = false;
     u64 terrain_generation_ = 0;
+    /// The terrain the layers shade: its row in the world and in `instances_`, and its corner.
+    struct TerrainPlace {
+        usize node = 0;
+        usize instance = 0;
+        Mat4 matrix = Mat4::identity();
+        bool own_material = false;
+    };
+    std::unique_ptr<TerrainGround> terrain_ground_;
+    std::optional<TerrainPlace> terrain_place_;
+    bool terrain_layered_ = false;
+    std::vector<std::pair<std::string, std::optional<GroundLook>>> cooked_looks_;
+    rendering::FrameTimestamps opaque_timer_;
+    rendering::FramePassCallback opaque_pass_;
     std::vector<Instance> instances_;
     std::vector<std::pair<u64, Mat4>> current_models_;
     std::vector<std::pair<u64, Mat4>> previous_models_;

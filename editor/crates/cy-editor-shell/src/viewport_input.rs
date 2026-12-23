@@ -30,6 +30,8 @@ pub struct ViewportInput {
     last: Option<(f32, f32)>,
     /// Whether the pointer was inside the viewport last frame, so leaving it is an event.
     inside: bool,
+    /// Whether a left press was given to the viewport and its release has not been.
+    held: bool,
 }
 
 impl ViewportInput {
@@ -75,7 +77,12 @@ impl ViewportInput {
 
         if let Some((x, y)) = pointer {
             for (egui_button, button) in BUTTONS {
-                if ctx.input(|input| input.pointer.button_pressed(egui_button)) && inside {
+                // Not under a control that floats over the picture: that press is the control's.
+                if ctx.input(|input| input.pointer.button_pressed(egui_button))
+                    && inside
+                    && !covered(ui, response, rect)
+                {
+                    self.held |= button == Button::Left;
                     events.push(Event::PointerDown {
                         button,
                         x,
@@ -87,6 +94,7 @@ impl ViewportInput {
                 // ended off the edge of the viewport is a drag that ended, and one that never
                 // released would leave a transaction open.
                 if ctx.input(|input| input.pointer.button_released(egui_button)) {
+                    self.held &= button != Button::Left;
                     events.push(Event::PointerUp {
                         button,
                         x,
@@ -95,6 +103,16 @@ impl ViewportInput {
                     });
                 }
             }
+        }
+
+        // A release this panel was never told about: the window lost the focus with the button down,
+        // or the button came up in a frame that did not draw the panel.
+        let still_held = ctx.input(|input| {
+            input.focused && input.pointer.button_down(egui::PointerButton::Primary)
+        });
+        if self.held && !still_held {
+            self.held = false;
+            events.push(Event::PressLost);
         }
 
         if response.hovered() {
@@ -120,6 +138,15 @@ impl ViewportInput {
         self.inside = inside;
         events
     }
+}
+
+/// Whether something on a layer above the panel is under the pointer.
+fn covered(ui: &egui::Ui, response: &egui::Response, rect: egui::Rect) -> bool {
+    ui.ctx()
+        .input(|input| input.pointer.latest_pos())
+        .filter(|position| rect.contains(*position))
+        .and_then(|position| ui.ctx().layer_id_at(position))
+        .is_some_and(|layer| layer != response.layer_id)
 }
 
 /// How much smooth scroll delta counts as one wheel notch.

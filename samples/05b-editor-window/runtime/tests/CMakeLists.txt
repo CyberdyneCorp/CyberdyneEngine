@@ -87,6 +87,7 @@ function(cy_editor_window_runtime_declare_tests)
                 "${tests_dir}/test_editor_clouds.cpp"
                 "${tests_dir}/../authored_components.cpp"
                 "${tests_dir}/../authored_frame.cpp"
+                "${tests_dir}/../terrain_ground.cpp"
                 "${tests_dir}/../gi_runtime.cpp"
                 "${tests_dir}/../overlay.cpp"
                 "${tests_dir}/../material_runtime.cpp"
@@ -94,6 +95,7 @@ function(cy_editor_window_runtime_declare_tests)
                 "${tests_dir}/../world_view.cpp"
                 "${CMAKE_SOURCE_DIR}/tests/render/golden.cpp"
             DEPENDENCIES
+                cy::rendering-layered-ground cy::rendering-layered-surface cy::terrain
                 cy::rendering-pipeline cy::rendering-sky-gpu cy::rendering-skinning
                 cy::import cy::core-assets cy::graph-material cy::sample-first-light
                 cy::scene-serialization cy::scene cy::editor-backend cy::rendering-material-slang
@@ -102,6 +104,7 @@ function(cy_editor_window_runtime_declare_tests)
                 cy::rhi-null ${cloud_test_backend}
             DEFINITIONS
                 "CY_TEST_PROJECT=\"${CMAKE_SOURCE_DIR}\""
+                "CY_EDITOR_GROUND_CONTENT=\"${CMAKE_SOURCE_DIR}/content/beauty/textures\""
                 "CY_SHADER_STAGE_PARENT=\"${CMAKE_SOURCE_DIR}/src/rendering\"")
         target_include_directories(cy_test_smoke_editor_volumetric_clouds PRIVATE
                                    "${tests_dir}/.." "${CMAKE_SOURCE_DIR}/tests/render")
@@ -120,12 +123,14 @@ function(cy_editor_window_runtime_declare_tests)
                 "${tests_dir}/test_authored_frame.cpp"
                 "${tests_dir}/../authored_components.cpp"
                 "${tests_dir}/../authored_frame.cpp"
+                "${tests_dir}/../terrain_ground.cpp"
                 "${tests_dir}/../gi_runtime.cpp"
                 "${tests_dir}/../overlay.cpp"
                 "${tests_dir}/../material_runtime.cpp"
                 "${tests_dir}/../wind_field_preview.cpp"
                 "${tests_dir}/../world_view.cpp"
             DEPENDENCIES
+                cy::rendering-layered-ground cy::rendering-layered-surface cy::terrain
                 cy::rendering-pipeline cy::rendering-sky-gpu cy::rendering-skinning cy::import cy::core-assets cy::graph-material
                 cy::sample-first-light cy::scene-serialization cy::scene cy::editor-backend
                 cy::rendering-material-slang cy::shader cy::rendering-lightmaps cy::rendering-gi-gpu
@@ -134,6 +139,7 @@ function(cy_editor_window_runtime_declare_tests)
                 cy::rhi-vulkan cy::rhi-null
             DEFINITIONS
                 "CY_TEST_PROJECT=\"${CMAKE_SOURCE_DIR}\""
+                "CY_EDITOR_GROUND_CONTENT=\"${CMAKE_SOURCE_DIR}/content/beauty/textures\""
                 # material_runtime.cpp mounts the staged shader tree whether or not Slang is built,
                 # as cy_editor_window_runtime does.
                 "CY_SHADER_STAGE_PARENT=\"${CMAKE_SOURCE_DIR}/src/rendering\"")
@@ -163,6 +169,41 @@ function(cy_editor_window_runtime_declare_tests)
         endif()
     endif()
 
+    # THE EDITOR'S TERRAIN DRAWN FROM ITS PAINTED LAYERS. A suite of its own because it renders
+    # without temporal accumulation, so a pixel is what one evaluation drew. Vulkan only, as the
+    # layered ground is.
+    if(LINUX AND CY_RENDERER_VULKAN)
+        cy_add_test(
+            NAME editor_terrain_layers
+            KIND smoke
+            SOURCES
+                "${tests_dir}/test_terrain_layers.cpp"
+                "${tests_dir}/../authored_components.cpp"
+                "${tests_dir}/../authored_frame.cpp"
+                "${tests_dir}/../terrain_ground.cpp"
+                "${tests_dir}/../gi_runtime.cpp"
+                "${tests_dir}/../overlay.cpp"
+                "${tests_dir}/../material_runtime.cpp"
+                "${tests_dir}/../wind_field_preview.cpp"
+                "${tests_dir}/../world_view.cpp"
+                "${CMAKE_SOURCE_DIR}/tests/render/golden.cpp"
+            DEPENDENCIES
+                cy::rendering-layered-ground cy::rendering-layered-surface cy::terrain
+                cy::rendering-pipeline cy::rendering-sky-gpu cy::rendering-skinning cy::import
+                cy::core-assets cy::graph-material cy::sample-first-light cy::scene-serialization
+                cy::scene cy::editor-backend cy::rendering-material-slang cy::shader
+                cy::rendering-lightmaps cy::rendering-gi-gpu cy::game-backend-illumination
+                cy::gameplay-play cy::weather cy::rhi-vulkan cy::rhi-null
+            DEFINITIONS
+                "CY_TEST_PROJECT=\"${CMAKE_SOURCE_DIR}\""
+                "CY_EDITOR_GROUND_CONTENT=\"${CMAKE_SOURCE_DIR}/content/beauty/textures\""
+                "CY_SHADER_STAGE_PARENT=\"${CMAKE_SOURCE_DIR}/src/rendering\"")
+        target_include_directories(cy_test_smoke_editor_terrain_layers PRIVATE
+                                   "${tests_dir}/.." "${CMAKE_SOURCE_DIR}/tests/render")
+        set_tests_properties(smoke.editor_terrain_layers PROPERTIES
+            SKIP_REGULAR_EXPRESSION "no Vulkan device on this machine")
+    endif()
+
     if(APPLE AND CY_RENDERER_METAL AND CY_SHADER_SLANG)
         cy_add_test(
             NAME editor_authored_frame_metal
@@ -171,12 +212,14 @@ function(cy_editor_window_runtime_declare_tests)
                 "${tests_dir}/test_authored_frame.cpp"
                 "${tests_dir}/../authored_components.cpp"
                 "${tests_dir}/../authored_frame.cpp"
+                "${tests_dir}/../terrain_ground.cpp"
                 "${tests_dir}/../gi_runtime.cpp"
                 "${tests_dir}/../overlay.cpp"
                 "${tests_dir}/../material_runtime.cpp"
                 "${tests_dir}/../wind_field_preview.cpp"
                 "${tests_dir}/../world_view.cpp"
             DEPENDENCIES
+                cy::rendering-layered-ground cy::rendering-layered-surface cy::terrain
                 cy::rendering-pipeline cy::rendering-sky-gpu cy::rendering-skinning cy::import cy::core-assets cy::graph-material
                 cy::sample-first-light cy::scene-serialization cy::scene cy::editor-backend
                 cy::rendering-material-slang cy::shader cy::shader-slang cy::rendering-lightmaps cy::rendering-gi-gpu
@@ -185,6 +228,7 @@ function(cy_editor_window_runtime_declare_tests)
                 cy::rhi-metal cy::rhi-null
             DEFINITIONS
                 "CY_TEST_PROJECT=\"${CMAKE_SOURCE_DIR}\""
+                "CY_EDITOR_GROUND_CONTENT=\"${CMAKE_SOURCE_DIR}/content/beauty/textures\""
                 "CY_SHADER_STAGE_PARENT=\"${CMAKE_SOURCE_DIR}/src/rendering\""
                 CY_SHADER_SLANG=1)
         target_include_directories(cy_test_smoke_editor_authored_frame_metal PRIVATE
@@ -232,6 +276,7 @@ function(cy_editor_window_runtime_declare_tests)
                 "${tests_dir}/test_editor_ocean.cpp"
                 "${tests_dir}/../authored_components.cpp"
                 "${tests_dir}/../authored_frame.cpp"
+                "${tests_dir}/../terrain_ground.cpp"
                 "${tests_dir}/../gi_runtime.cpp"
                 "${tests_dir}/../overlay.cpp"
                 "${tests_dir}/../material_runtime.cpp"
@@ -239,6 +284,7 @@ function(cy_editor_window_runtime_declare_tests)
                 "${tests_dir}/../world_view.cpp"
                 "${CMAKE_SOURCE_DIR}/tests/render/golden.cpp"
             DEPENDENCIES
+                cy::rendering-layered-ground cy::rendering-layered-surface cy::terrain
                 cy::rendering-pipeline cy::rendering-skinning cy::import cy::core-assets cy::graph-material
                 cy::sample-first-light cy::scene-serialization cy::scene cy::editor-backend
                 cy::rendering-material-slang cy::shader cy::rendering-lightmaps cy::rendering-gi-gpu
@@ -247,6 +293,7 @@ function(cy_editor_window_runtime_declare_tests)
                 ${ocean_backend} cy::rhi-null
             DEFINITIONS
                 "CY_TEST_PROJECT=\"${CMAKE_SOURCE_DIR}\""
+                "CY_EDITOR_GROUND_CONTENT=\"${CMAKE_SOURCE_DIR}/content/beauty/textures\""
                 # material_runtime.cpp mounts the staged shader tree whether or not Slang is built,
                 # as cy_editor_window_runtime does.
                 "CY_SHADER_STAGE_PARENT=\"${CMAKE_SOURCE_DIR}/src/rendering\"")
@@ -551,7 +598,8 @@ function(cy_editor_window_runtime_declare_tests)
     endif()
 
     # Keep every device test using AuthoredFrame on the same surface pipeline as the host.
-    foreach(target cy_test_smoke_editor_ocean cy_test_smoke_editor_volumetric_clouds
+    foreach(target cy_test_smoke_editor_ocean cy_test_smoke_editor_terrain_layers
+                   cy_test_smoke_editor_volumetric_clouds
                    cy_test_smoke_editor_authored_frame_metal
                    cy_test_smoke_editor_authored_frame_vulkan)
         if(TARGET ${target})

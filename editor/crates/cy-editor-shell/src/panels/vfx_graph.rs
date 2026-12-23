@@ -183,7 +183,7 @@ fn canvas_area(
                     for link in links {
                         if ui
                             .button(format!(
-                                "Disconnect {}:{} → {}:{}",
+                                "Disconnect {}:{} ➡ {}:{}",
                                 link.from.ordinal(),
                                 link.from_pin,
                                 link.to.ordinal(),
