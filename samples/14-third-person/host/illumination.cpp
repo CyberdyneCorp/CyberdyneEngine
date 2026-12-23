@@ -40,6 +40,15 @@ constexpr UnitCube kCube{};
 
 }  // namespace
 
+GiBox gi_box(const LevelPiece& piece) noexcept {
+    GiBox box;
+    box.centre = piece.centre;
+    box.half = piece.half;
+    box.turn = cy::Quat::from_axis_angle(Vec3{0.0F, 0.0F, 1.0F}, piece.roll);
+    box.albedo = piece.albedo;
+    return box;
+}
+
 TpsIllumination::TpsIllumination(cy::Allocator& allocator) noexcept : allocator_(&allocator) {}
 
 cy::Status TpsIllumination::build(const std::vector<GiBox>& boxes, Vec3 sun_travel, f32 sun_lux,
@@ -73,8 +82,7 @@ cy::Status TpsIllumination::build(const std::vector<GiBox>& boxes, Vec3 sun_trav
     cy::Aabb bounds = cy::Aabb::empty();
     for (u32 index = 0; index < boxes.size(); ++index) {
         const GiBox& box = boxes[index];
-        const cy::Mat4 transform =
-            cy::Mat4::from_translation(box.centre) * cy::Mat4::from_scale(box.half * 2.0F);
+        const cy::Mat4 transform = cy::Mat4::from_trs(box.centre, box.turn, box.half * 2.0F);
         if (cy::Status placed = system_.field().place(index + 1U, cube_field_.asset(), transform);
             !placed) {
             return placed;
@@ -89,8 +97,11 @@ cy::Status TpsIllumination::build(const std::vector<GiBox>& boxes, Vec3 sun_trav
             !made) {
             return made;
         }
-        bounds = cy::Aabb::from_min_max(cy::cwise_min(bounds.min, box.centre - box.half),
-                                        cy::cwise_max(bounds.max, box.centre + box.half));
+        // Every corner of a turned box is within its half diagonal.
+        const f32 reach = cy::length(box.half);
+        const Vec3 around{reach, reach, reach};
+        bounds = cy::Aabb::from_min_max(cy::cwise_min(bounds.min, box.centre - around),
+                                        cy::cwise_max(bounds.max, box.centre + around));
     }
     const Vec3 margin{1.0F, 1.0F, 1.0F};
     if (cy::Status ingested = system_.ingest_cell(

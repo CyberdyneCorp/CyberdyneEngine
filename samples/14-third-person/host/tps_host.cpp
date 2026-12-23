@@ -608,17 +608,11 @@ cy::Status ThirdPersonHost::start_illumination() noexcept {
     std::vector<GiBox> boxes;
     // The courtyard's ground: its top alone matters, a metre of cards apart.
     boxes.push_back(GiBox{Vec3{0.0F, -0.25F, -1.0F}, Vec3{15.0F, 0.25F, 16.0F},
-                          Vec3{0.50F, 0.47F, 0.42F}, 1.0F});
+                          cy::Quat::identity(), Vec3{0.50F, 0.47F, 0.42F}, 1.0F});
     for (const LevelPiece& piece : level_pieces()) {
-        if (piece.material[0] == '\0') {
-            continue;
+        if (piece.material[0] != '\0') {
+            boxes.push_back(gi_box(piece));
         }
-        // A turned piece as the box round it: the GI's field is axis-aligned boxes.
-        const f32 c = std::fabs(std::cos(piece.roll));
-        const f32 s = std::fabs(std::sin(piece.roll));
-        const Vec3 half{(piece.half.x * c) + (piece.half.y * s),
-                        (piece.half.x * s) + (piece.half.y * c), piece.half.z};
-        boxes.push_back(GiBox{piece.centre, half, piece.albedo, 0.5F});
     }
     for (const map::Placement& placement : content.layout.placements) {
         if (placement.kind == map::PlacementKind::Water) {
@@ -626,16 +620,12 @@ cy::Status ThirdPersonHost::start_illumination() noexcept {
         }
         const map::MeshRange& mesh = content.props.meshes[placement.mesh];
         const PlacedBox box = placed_box(placement, mesh);
-        const f32 c = std::fabs(std::cos(placement.yaw));
-        const f32 s = std::fabs(std::sin(placement.yaw));
-        const Vec3 half{(box.half.x * c) + (box.half.z * s), box.half.y,
-                        (box.half.x * s) + (box.half.z * c)};
         const u32 material =
             mesh.part_count > 0 ? content.props.parts[mesh.first_part].material : map::kNoMaterial;
         const Vec3 albedo = material < content.layout.materials.size()
                                 ? content.layout.materials[material].base_colour * 0.8F
                                 : Vec3{0.5F, 0.5F, 0.5F};
-        boxes.push_back(GiBox{box.centre, half, albedo, 0.5F});
+        boxes.push_back(GiBox{box.centre, box.half, box.rotation, albedo, 0.5F});
     }
     return gi_->build(boxes, content.layout.sun_travel, content.layout.sun_lux, &hero_rig_.jobs());
 }

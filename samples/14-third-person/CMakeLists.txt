@@ -297,6 +297,18 @@ if(CY_BUILD_TESTS)
                                PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/host")
     add_dependencies(cy_test_integration_third_person_hero cy_third_person_hero)
 
+    # integration.third_person_light: the courtyard's pieces as the GI's distance field holds them.
+    cy_add_test(
+        NAME third_person_light
+        KIND integration
+        SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_third_person_light.cpp"
+                "${CMAKE_CURRENT_SOURCE_DIR}/host/illumination.cpp"
+                "${CMAKE_CURRENT_SOURCE_DIR}/host/level.cpp"
+        DEPENDENCIES cy::core-jobs cy::core-memory cy::rendering-gi cy::servers-input)
+    target_include_directories(cy_test_integration_third_person_light
+                               PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/host"
+                                       "${CMAKE_SOURCE_DIR}/samples/play")
+
     # integration.third_person_play: the game PLAYED under the desktop play host, headless — SDL's
     # dummy video driver, no device — its hands scripts pushed through the platform (play/).
     if(TARGET cy::sample-play)

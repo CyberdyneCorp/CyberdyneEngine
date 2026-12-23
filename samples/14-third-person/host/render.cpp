@@ -2213,7 +2213,16 @@ Status Renderer::start(ThirdPersonHost& host, const map::MapContent& content,
     gi_gpu::GpuGiFrameDescription gi;
     gi.width = state.render.width;
     gi.height = state.render.height;
-    return state.gi.create(*allocator_, *state.device, host.illumination().system(), gi);
+    if (Status made = state.gi.create(*allocator_, *state.device, host.illumination().system(), gi);
+        !made) {
+        return made;
+    }
+    // NO PROBES BETWEEN THE GRID'S. One is added where depth breaks inside a tile, which over grass
+    // is every tile: a third of the GI's time on the hillside, for a picture no different.
+    cy::rendering::gi::ScreenResolveSettings resolve = state.gi.resolve().settings();
+    resolve.probes.adaptive_threshold = 0.0F;
+    state.gi.resolve().set_settings(resolve);
+    return cy::ok();
 }
 
 Status Renderer::frame(ThirdPersonHost& host) noexcept {

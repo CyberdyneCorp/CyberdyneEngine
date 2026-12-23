@@ -18,6 +18,7 @@
 
 #include <cy/core/base/expected.h>
 #include <cy/core/base/types.h>
+#include <cy/core/math/quat.h>
 #include <cy/core/math/vec.h>
 #include <cy/core/memory/allocator.h>
 #include <cy/rendering/gi/mesh_cards.h>
@@ -25,16 +26,24 @@
 
 #include <vector>
 
+#include "level.h"
+
 namespace sample::tps {
 
 /// One box as the GI sees it, in world metres.
 struct GiBox {
     cy::Vec3 centre{0.0F, 0.0F, 0.0F};
     cy::Vec3 half{0.5F, 0.5F, 0.5F};
+    /// Its turn about its centre. The ramp's own, never the upright box round it: the air over the
+    /// ramp's foot was inside that box, and what walked there was lit as the inside of a stone.
+    cy::Quat turn = cy::Quat::identity();
     cy::Vec3 albedo{0.5F, 0.5F, 0.5F};
     /// Cards this far apart: a metre for the ground, half a metre for everything else.
     cy::f32 card_spacing = 0.5F;
 };
+
+/// A piece of the courtyard as the GI holds it.
+[[nodiscard]] GiBox gi_box(const LevelPiece& piece) noexcept;
 
 class TpsIllumination {
 public:

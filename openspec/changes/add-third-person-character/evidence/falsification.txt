@@ -29,3 +29,11 @@ samples/13-rts-api/map/
   roughness and occlusion left unswapped                              integration.rts_map                    the cooked data's bytes
   a colour above one accepted                                         integration.rts_map                    the malformed source is not refused
   a missing normal map accepted                                       integration.rts_map                    the damaged layout is not refused
+src/rendering/assembly/src/frame_assembly.cpp
+  the eye compared exactly, as before                                 integration.render_assembly            walked.sky_irradiance_reused
+src/rendering/sky/src/sky_light.cpp
+  the sky's table rebuilt every metre, as before                      integration.render_assembly            walked.sky_rebuilt
+src/rendering/sky/include/cy/rendering/sky/sky_light.h
+  the reused distance eight times longer                              integration.render_sky_light           the irradiance within 0.1%, the table within 0.6%
+samples/14-third-person/host/illumination.cpp
+  the ramp held as the upright box round it, as before                integration.third_person_light         the distance at knee height over the ramp
