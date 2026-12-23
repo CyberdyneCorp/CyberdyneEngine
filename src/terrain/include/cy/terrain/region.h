@@ -132,6 +132,9 @@ struct RegionSample {
     u32 i = 0;
     u32 j = 0;
 };
+
+/// The lattice sample a height is read from at a position. A position outside the region gives the
+/// nearest sample on its edge.
 [[nodiscard]] RegionSample nearest_sample(const RegionDescription& region, f64 x, f64 z) noexcept;
 
 /// The stack's surface height at a position, from the lattice sample nearest to it. What a flatten
