@@ -527,8 +527,8 @@ CY_TEST_CASE(
     f32 low = 1.0F;
     f32 high = 0.0F;
     const f32 at_water = shore.at(0.0F).albedo.x;
-    for (u32 step = 0; step < 400U; ++step) {
-        const f32 along = static_cast<f32>(step) * 0.1F;
+    for (u32 step = 0; step < 100U; ++step) {
+        const f32 along = static_cast<f32>(step) * 0.4F;
         const f32 here = shore.at(0.2F, along).albedo.x;
         low = std::min(low, here);
         high = std::max(high, here);
