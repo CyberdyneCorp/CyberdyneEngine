@@ -225,10 +225,16 @@ float fadeNoise(float2 pixel)
 /// needle is thinner than the pixel, and cutting the average turns a spray of them into a solid
 /// flake. A sample finer than the pixel lands on a needle or between two, and the jittered frames
 /// the temporal pass averages make a spray the sky shows through.
+///
+/// The footprint is made square, as wide as its longer side, so a frame whose materials are sampled
+/// anisotropically takes one sample here. The cut is in or out, and in the shadow map, where most
+/// leaves are cut, eight samples of it cost as much as the rest of the pass.
 float leafAlpha(uint slot, float2 uv)
 {
-    return cyMaterialSampleTextureGrad(slot, uv, ddx(uv) * kAlphaFootprint,
-                                       ddy(uv) * kAlphaFootprint).a;
+    let across = ddx(uv) * kAlphaFootprint;
+    let down = ddy(uv) * kAlphaFootprint;
+    let side = dot(across, across) > dot(down, down) ? across : down;
+    return cyMaterialSampleTextureGrad(slot, uv, side, float2(-side.y, side.x)).a;
 }
 
 /// Whether a texel is cut out: outside the leaf, or given to the other level of a cross-fade. THE

@@ -48,6 +48,9 @@ an opaque draw costs what it did.
   needle thinner than a pixel, averaged and then cut at one threshold, fuses a spray into a solid
   flake. This needs a temporal pass to average the jittered frames; without one, thin foliage
   sparkles as it moves.
+* **A leaf's alpha is one sample**, whatever anisotropy the frame's materials are read with: its
+  footprint is made square. Most leaves are cut in the shadow map, where eight samples cost as much as
+  the rest of the pass and changed nothing.
 * **Still air is exactly zero displacement**, so a plant with no wind is drawn to the bit where a
   rigid mesh would be.
 
