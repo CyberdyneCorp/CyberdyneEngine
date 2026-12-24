@@ -20,7 +20,7 @@
 
 namespace {
 
-namespace plants = sample::tps::plants;
+namespace plants = sample::plants;
 namespace foliage = cy::rendering::foliage;
 using cy::f32;
 using cy::Span;

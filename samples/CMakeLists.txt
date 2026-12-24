@@ -78,6 +78,9 @@ cy_add_module(
 # --mcp`, over the Model Context Protocol on standard input. No window, no device, and therefore the
 # half of the milestone that runs in continuous integration. Each directory's CMakeLists.txt argues
 # its own shape.
+# content/vegetation, cooked: the editor viewport and the third-person sample draw the same plants.
+add_subdirectory(plants)
+
 add_subdirectory(05b-editor-window)
 add_subdirectory(05b-agent-authoring)
 # M6's artefact is a FIFTH shape: one C++ target and one driver, and it is the first sample that

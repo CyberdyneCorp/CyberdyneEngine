@@ -10,7 +10,7 @@ real-time forest cannot draw those, so each becomes a `.plant` mesh in three lev
                  the model's own clusters, photographed flat onto the atlas with its cut-out
     level 2      two crossed cards showing the whole plant, photographed from its sides
 
-    <species>.plant         the mesh (samples/14-third-person/plants/plant_set.h reads it)
+    <species>.plant         the mesh (samples/plants/plant_set.h reads it)
     <species>_leaf.png      colour, sRGB, and the cut-out in alpha
     <species>_detail.png    R, G the normal over the card, B how open the texel is to the sky
     <species>_<wood>.png    the wood's colour
@@ -799,7 +799,7 @@ def composite(layers: list[tuple[np.ndarray, np.ndarray]]) -> tuple[np.ndarray, 
 
 
 def encode(plant: Plant, materials: list[str]) -> bytes:
-    """`.plant`, little-endian: samples/14-third-person/plants/plant_set.h has the layout."""
+    """`.plant`, little-endian: samples/plants/plant_set.h has the layout."""
     out = [MAGIC, struct.pack("<II", len(materials), len(plant.levels))]
     for name in materials:
         out.append(struct.pack("<16s", name.encode()))

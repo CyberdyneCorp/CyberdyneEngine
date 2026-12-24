@@ -49,6 +49,7 @@
 #include "map_blocks.h"
 #include "map_format.h"
 #include "map_layers.h"
+#include "plant_look.h"
 #include "plant_set.h"
 #include "thread_time.h"
 #include "tps_host.h"
@@ -117,29 +118,14 @@ constexpr u32 kTintBuckets = 3;
 /// The square the foliage is batched in, metres.
 constexpr f32 kBatchMetres = 32.0F;
 
-/// WHAT EACH OF THE LEVEL'S SPECIES IS DRAWN AS, and how it stands in the wind. A species that is
-/// not here — the boulders — keeps the map kit's mesh, batched.
+/// WHAT EACH OF THE LEVEL'S SPECIES IS DRAWN AS. A species that is not here — the boulders — keeps
+/// the map kit's mesh, batched.
 struct PlantKind {
     const char* species;
     const char* plant;
-    Vec3 leaf_colour;
-    /// The light a leaf lets through, a channel at a time.
-    Vec3 transmission;
-    foliage::WindResponse wind;
 };
 constexpr PlantKind kPlantKinds[] = {
-    {"pine", "fir", Vec3{1.7F, 1.7F, 1.7F}, Vec3{0.30F, 0.42F, 0.12F}, {0.035F, 0.35F, 4U}},
-    {"oak", "broadleaf", Vec3{1.7F, 1.7F, 1.7F}, Vec3{0.55F, 0.70F, 0.20F}, {0.030F, 0.25F, 4U}},
-    {"bush", "shrub", Vec3{1.7F, 1.7F, 1.7F}, Vec3{0.50F, 0.65F, 0.20F}, {0.020F, 0.20F, 4U}},
-    {"fern", "fern", Vec3{1.7F, 1.7F, 1.7F}, Vec3{0.50F, 0.70F, 0.20F}, {0.012F, 0.10F, 4U}},
-};
-constexpr f32 kLeafRoughness = 0.85F;
-constexpr f32 kWoodRoughness = 0.90F;
-/// The share of the screen's height a plant's bounding sphere covers while each level is drawn,
-/// finest first; the last is whatever is smaller.
-constexpr f32 kLevelCoverage[] = {0.45F, 0.11F};
-/// The width of a cross-fade as a share of its threshold: a metre or two of the hero's walk.
-constexpr f32 kLevelFadeBand = 0.18F;
+    {"pine", "fir"}, {"oak", "broadleaf"}, {"bush", "shrub"}, {"fern", "fern"}};
 /// The set the instance table and the draw list are sized for.
 constexpr u32 kMaxInstances = 4096;
 constexpr u32 kMaxDraws = 16384;
@@ -161,19 +147,6 @@ void count_validation(rhi::ValidationSeverity severity, const char* message, voi
     const f32 s = std::sin(yaw);
     return Mat4::from_columns(Vec4{c, 0.0F, -s, 0.0F}, Vec4{0.0F, 1.0F, 0.0F, 0.0F},
                               Vec4{s, 0.0F, c, 0.0F}, Vec4{0.0F, 0.0F, 0.0F, 1.0F});
-}
-
-/// Tilts about the x and z axes: how a plant leans with the ground it stands on.
-[[nodiscard]] Mat4 tilt_matrix(f32 about_x, f32 about_z) noexcept {
-    const f32 cx = std::cos(about_x);
-    const f32 sx = std::sin(about_x);
-    const f32 cz = std::cos(about_z);
-    const f32 sz = std::sin(about_z);
-    const Mat4 x = Mat4::from_columns(Vec4{1.0F, 0.0F, 0.0F, 0.0F}, Vec4{0.0F, cx, sx, 0.0F},
-                                      Vec4{0.0F, -sx, cx, 0.0F}, Vec4{0.0F, 0.0F, 0.0F, 1.0F});
-    const Mat4 z = Mat4::from_columns(Vec4{cz, sz, 0.0F, 0.0F}, Vec4{-sz, cz, 0.0F, 0.0F},
-                                      Vec4{0.0F, 0.0F, 1.0F, 0.0F}, Vec4{0.0F, 0.0F, 0.0F, 1.0F});
-    return x * z;
 }
 
 [[nodiscard]] Mat4 placement_matrix(Vec3 position, f32 yaw, Vec3 scale) noexcept {
@@ -850,12 +823,12 @@ struct Renderer::State {
         return create_plant_materials(images);
     }
 
-    [[nodiscard]] Status set_plant_material(u32 slot, const PlantKind& kind,
+    [[nodiscard]] Status set_plant_material(u32 slot, const plants::PlantLook& look,
                                             const plants::Material& material,
                                             cy::Span<const u32> images) noexcept {
         map::MapMaterial surface;
-        surface.base_colour = material.leaf ? kind.leaf_colour : Vec3{1.0F, 1.0F, 1.0F};
-        surface.roughness = material.leaf ? kLeafRoughness : kWoodRoughness;
+        surface.base_colour = material.leaf ? look.leaf_colour : Vec3{1.0F, 1.0F, 1.0F};
+        surface.roughness = material.leaf ? plants::kLeafRoughness : plants::kWoodRoughness;
         surface.metallic = 0.0F;
         surface.emission = Vec3{0.0F, 0.0F, 0.0F};
         if (Status set = set_material(slot, surface, images[material.colour]); !set) {
@@ -870,7 +843,7 @@ struct Renderer::State {
             !set) {
             return set;
         }
-        const Vec3 through = kind.transmission;
+        const Vec3 through = look.transmission;
         if (Status set = table.set_color(program, slot, ids.subsurface_color,
                                          Vec4{through.x, through.y, through.z, 1.0F});
             !set) {
@@ -884,7 +857,8 @@ struct Renderer::State {
         std::vector<foliage::WindResponse> responses(assembly.materials().capacity());
         for (const PlantKind& kind : kPlantKinds) {
             const plants::Species* species = plant_set.find(kind.plant);
-            if (species == nullptr) {
+            const plants::PlantLook* look = plants::look_of(kind.plant);
+            if (species == nullptr || look == nullptr) {
                 continue;
             }
             first_plant_material[&kind - kPlantKinds] = static_cast<u32>(material_slots.size());
@@ -895,8 +869,8 @@ struct Renderer::State {
                 }
                 material_slots.push_back(*slot);
                 material_translucent.push_back(false);
-                responses[*slot] = kind.wind;
-                if (Status set = set_plant_material(*slot, kind, material, images); !set) {
+                responses[*slot] = look->wind;
+                if (Status set = set_plant_material(*slot, *look, material, images); !set) {
                     return set;
                 }
             }
@@ -1138,10 +1112,8 @@ struct Renderer::State {
                         }
                         const Vec3 at{plant.position.x - origin.x, plant.position.y,
                                       plant.position.z - origin.z};
-                        const Mat4 place =
-                            Mat4::from_translation(at) * tilt_matrix(plant.tilt_x, plant.tilt_z) *
-                            yaw_matrix(plant.yaw) *
-                            Mat4::from_scale(Vec3{plant.scale, plant.scale, plant.scale});
+                        const Mat4 place = plants::plant_placement(at, plant.tilt_x, plant.tilt_z,
+                                                                   plant.yaw, plant.scale);
                         for (u32 vertex = 0; vertex < range.vertex_count; ++vertex) {
                             const u32 from = range.first_vertex + vertex;
                             const Vec3 p = apply_point(place, library.positions[from]);
@@ -1202,9 +1174,7 @@ struct Renderer::State {
             cy::render::MeshLod lod;
             lod.first_surface = static_cast<u32>(mesh.parts.size());
             lod.surface_count = static_cast<u32>(from.parts.size());
-            lod.screen_coverage_threshold = level + 1U < shape.levels.size()
-                                                ? level_coverage(level, shape.levels.size())
-                                                : 0.0F;
+            lod.screen_coverage_threshold = plants::level_coverage(level, shape.levels.size());
             lod.triangle_count = from.triangles();
             mesh.level_parts.push_back(lod.first_surface);
             mesh.chain.push_back(lod);
@@ -1224,12 +1194,6 @@ struct Renderer::State {
         mesh.first_identity = next_plant_identity;
         next_plant_identity += 2U * static_cast<u32>(mesh.parts.size());
         return mesh;
-    }
-
-    /// A short chain — a fern's — goes from its finest straight to its card.
-    [[nodiscard]] static f32 level_coverage(usize level, usize levels) noexcept {
-        const usize last = std::size(kLevelCoverage) - 1U;
-        return kLevelCoverage[std::min(level + (std::size(kLevelCoverage) + 1U - levels), last)];
     }
 
     /// Whether the level's species `name` is drawn as one of the cooked plants.
@@ -1263,9 +1227,8 @@ struct Renderer::State {
                 }
                 const u32 shape = plant.variation % static_cast<u32>(species.shapes.size());
                 const f32 shade = static_cast<f32>(plant.variation) / 255.0F;
-                const Mat4 world = Mat4::from_translation(plant.position) *
-                                   tilt_matrix(plant.tilt_x, plant.tilt_z) * yaw_matrix(plant.yaw) *
-                                   Mat4::from_scale(Vec3{plant.scale, plant.scale, plant.scale});
+                const Mat4 world = plants::plant_placement(plant.position, plant.tilt_x,
+                                                           plant.tilt_z, plant.yaw, plant.scale);
                 if (Status placed =
                         add_instance(first_mesh + shape, world,
                                      kind.tint_a + ((kind.tint_b - kind.tint_a) * shade));
@@ -1643,7 +1606,7 @@ struct Renderer::State {
     void plant_surfaces(Instance& instance, const DrawMesh& mesh, f32 coverage, bool on_screen,
                         bool casts) {
         rendering::LodSettings settings;
-        settings.cross_fade_band = kLevelFadeBand;
+        settings.cross_fade_band = plants::kLevelFadeBand;
         const foliage::LevelChoice choice = foliage::choose_levels(
             cy::Span<const cy::render::MeshLod>(mesh.chain.data(), mesh.chain.size()), coverage,
             settings, instance.level);

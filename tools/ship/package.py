@@ -89,7 +89,7 @@ GAMES = {
         {"hillside.cypak": ("build", "samples/14-third-person/hillside.cypak", True),
          "hero.cypak": ("build", "samples/14-third-person/hero.cypak", True),
          "hillside_wind.cyaudio": ("build", "samples/14-third-person/hillside_wind.cyaudio", False),
-         "hillside.cyplants": ("build", "samples/14-third-person/hillside.cyplants", True),
+         "hillside.cyplants": ("build", "samples/plants/vegetation.cyplants", True),
          "module.toml": ("source", "samples/14-third-person/module.toml", True)},
         "The third-person hillside: run, jump and climb with a camera behind you."),
     "fps": Game(
