@@ -206,8 +206,8 @@ void count_validation(rhi::ValidationSeverity severity, const char* message, voi
     return out;
 }
 
-/// Any unit vector perpendicular to `normal`: the frame encodes a tangent beside every normal,
-/// and these materials sample no normal map.
+/// Any unit vector perpendicular to `normal`: the frame encodes a tangent beside every normal, and
+/// works out a normal map's own from the texture coordinates.
 [[nodiscard]] Vec3 any_tangent(Vec3 normal) noexcept {
     const Vec3 axis = std::fabs(normal.y) < 0.9F ? Vec3{0.0F, 1.0F, 0.0F} : Vec3{1.0F, 0.0F, 0.0F};
     return cy::normalize(cy::cross(axis, normal));
@@ -1029,6 +1029,16 @@ struct MapRenderer::State {
         return table.set_texture(program, slot, ids.base_color_texture, texture);
     }
 
+    /// A material's normals, and its occlusion, roughness and metalness.
+    [[nodiscard]] Status set_relief(u32 slot, u32 normal, u32 data) noexcept {
+        const rendering::StandardParameters ids;
+        rendering::MaterialTable& table = assembly.materials();
+        if (Status set = table.set_texture(program, slot, ids.normal_texture, normal); !set) {
+            return set;
+        }
+        return table.set_texture(program, slot, ids.orm_texture, data);
+    }
+
     [[nodiscard]] Status create_materials(const MapContent& content,
                                           const std::vector<u32>& slot_of_texture) noexcept {
         if (Status described = rendering::describe_standard_material(
@@ -1053,6 +1063,15 @@ struct MapRenderer::State {
             return cy::fail(cy::ErrorCode::NotFound, "the standard material has no texture slot");
         }
         material_texture_offsets[0] = texture->offset / 4U;
+        const rendering::ParameterId relief[] = {ids.normal_texture, ids.orm_texture};
+        for (u32 word = 0; word < std::size(relief); ++word) {
+            const rendering::MaterialParameter* parameter = program.find(relief[word]);
+            if (parameter == nullptr) {
+                return cy::fail(cy::ErrorCode::NotFound,
+                                "the standard material lacks a texture the map has");
+            }
+            material_texture_offsets[word + 1U] = parameter->offset / 4U;
+        }
 
         rendering::MaterialTable& table = assembly.materials();
         const map::MapLayout& layout = content.layout;
@@ -1078,6 +1097,11 @@ struct MapRenderer::State {
             if (Status set =
                     set_material(*slot, material.base_colour, material.roughness, material.metallic,
                                  material.emission, texture_slot(material.texture));
+                !set) {
+                return set;
+            }
+            if (Status set =
+                    set_relief(*slot, texture_slot(material.normal), texture_slot(material.data));
                 !set) {
                 return set;
             }

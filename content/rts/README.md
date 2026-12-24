@@ -20,8 +20,8 @@ asset id (`map_load.h`). Nothing reads the `.cymap` at run time. Licence and pro
 | bake | the cook's own | one 2048 x 2048 sRGB albedo with a full mip chain: each texel's painted layers, rock on steep ground, sand at the shore, detail from `content/beauty`'s stone and gravel images and value noise |
 | layers | the cook's own (`map_layers.h`) | the same painting as layers, for `cy/layered_surface.slang`: a 512 x 512 map of each texel's four strongest layers and their weights, and two textures a layer (its image's size, or 512 x 512 where the cook computes them) — colour with height, normal with roughness and occlusion. The cook names the worst place where more than four layers meet |
 | foliage | `cy::foliage::generate_region` over a `TerrainQuery` of the cooked tiles | 32 m clusters of the engine's sixteen-byte instances; a road's declared decoration removes what stands on it |
-| kit | `map_meshes.cpp` | every building, resource and plant mesh, built from primitives, and the skinned worker on the worker rig's eight joints |
-| package | `cy::assets::PackageWriter`, `write_cooked_asset` | 27 assets under fixed ids, each in the cooked-asset envelope |
+| kit | `map_meshes.cpp`, `map_rocks.cpp` | every building, resource and plant mesh, built from primitives, the rocks from the scans the source names, and the skinned worker on the worker rig's eight joints |
+| package | `cy::assets::PackageWriter`, `write_cooked_asset` | 37 assets under fixed ids, each in the cooked-asset envelope |
 
 Two cooks of the same source write byte-identical packages; `integration.rts_map` holds that.
 
@@ -44,6 +44,7 @@ line number.
 | `base <min_x> <min_z> <max_x> <max_z>` | the level's square |
 | `company <x> <z>` | where the lockstep company's field (field metres from its corner) is drawn |
 | `texture <name> <path> [<normal> <data>]` | a content image (PNG, relative to the repository root), cooked into the package; with its normals and data (as `art`'s), the materials drawn in it have relief, and its colour and data are kept as BC7 blocks. The normal's z is worked out from x and y, so its image need not hold it |
+| `rocks <path>` | the rock set (`.rockset`, [`content/rocks`](../rocks/README.md)) that `gold_mine`, `gold_rock`, `rock_pile`, `outcrop` and `boulder` are made of, drawn in the material named `rock`. Each rock fills the bounds of the built shape it replaces. Without the statement they are those shapes: faceted, and textured by projection |
 | `layer <i> <name> <r g b> <detail> <metres> <contrast>` | terrain layer `i`, declared in order from 0: its linear colour, and its detail — a texture's name, `noise` or `rows` — repeating every `metres` at `contrast` |
 | `surface <i> <normal> <data>` | the relief of a layer whose detail is a texture: that image's normal map (+Y up) and its data map (roughness, occlusion, metalness, cavity; the cavity is used as the height), the same size as the image. A `noise` or `rows` layer has none: its relief is computed |
 | `art <i> <metres> <strength> <colour> <normal> <data>` | photographed ground for layer `i`, whatever its detail: a colour image, its normal map (green rising with the row) and its data map (roughness, occlusion, metalness, height), all one size, repeating every `metres`. The photograph's variation about its own mean, times `strength` (0 to 1), is carried on to the layer's colour, so the ground keeps the colour the layer declares. A `rows` layer keeps its furrows. The baked albedo does not read it. A layer takes `surface` or `art`, not both |

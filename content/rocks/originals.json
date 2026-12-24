@@ -1,0 +1,31 @@
+{
+  "source": "https://polyhaven.com",
+  "licence": "CC0-1.0",
+  "sha256": {
+    "namaqualand_boulder_02/namaqualand_boulder_02.gltf": "3c41b5946cd5b208673ec481a3969047665688b2fab1de99b57a7b4eedde099b",
+    "namaqualand_boulder_02/namaqualand_boulder_02.bin": "0f6daa7ec9b1a92207c0b09b737ff1eec904aebc1c1eada778afa6e5eacd55c0",
+    "namaqualand_boulder_02/textures/namaqualand_boulder_02_diff_1k.jpg": "e567620fa04906e023e3d3b49860dd32db39b368d72ecfc10ad005945fd4034d",
+    "namaqualand_boulder_02/textures/namaqualand_boulder_02_nor_gl_1k.jpg": "2407a9915ea0cf42b164d42f548618145da892b948327fff67bef6123790a5d7",
+    "namaqualand_boulder_02/textures/namaqualand_boulder_02_arm_1k.jpg": "e67643f5de3e2bfdd07fae1137eff0b9d86745a8c60ccac7e64b62e85ae9cee0",
+    "namaqualand_boulder_03/namaqualand_boulder_03.gltf": "14560936aaad68da0c0fc549b54c67bba4cd573dfe5b07f92835b9ca044a0092",
+    "namaqualand_boulder_03/namaqualand_boulder_03.bin": "d24151021ed310fe3207f1b5964bff22b583e77d2617427a88b5dcbc0447a475",
+    "namaqualand_boulder_03/textures/namaqualand_boulder_03_diff_1k.jpg": "cd1a44c22932eb18a5989474f60bdccd622a1fdb0854fd69899a32ab8efe3bd4",
+    "namaqualand_boulder_03/textures/namaqualand_boulder_03_nor_gl_1k.jpg": "c4c1d34d5fe79fdda70ddf1dc52046f3bb6002576d75c9a4643403c0ecdc55f4",
+    "namaqualand_boulder_03/textures/namaqualand_boulder_03_arm_1k.jpg": "604806ac2a67d6ae97d7bdeea2a0c859eac2cc42a08af480abdec70fd0385cf5",
+    "namaqualand_boulder_04/namaqualand_boulder_04.gltf": "04c858a3bdb22873efa988633e0c0d9d1468055f34c94d47742f75165a192078",
+    "namaqualand_boulder_04/namaqualand_boulder_04.bin": "99ba28ddc8da9ba24e1a419e69ed05f14c4b483bf06268a8a77495545985318a",
+    "namaqualand_boulder_04/textures/namaqualand_boulder_04_diff_1k.jpg": "1673e031ebcf5015206fec10bec676e55b049705b01fcef6bb2b2fb79e8de54c",
+    "namaqualand_boulder_04/textures/namaqualand_boulder_04_nor_gl_1k.jpg": "a7042070d6e369c80d818b7e787b977bf84c1f78b0c83e3ecf690ac2fa17d291",
+    "namaqualand_boulder_04/textures/namaqualand_boulder_04_arm_1k.jpg": "b9556284b65a603cee0c282f1a13f1642ac64cd586db14caa065e7322ec95db2",
+    "namaqualand_boulder_05/namaqualand_boulder_05.gltf": "f8e5fd8fd981e889d621ba4e53170a52c47cd3053b8748ee7025ed1083f36a5f",
+    "namaqualand_boulder_05/namaqualand_boulder_05.bin": "a60ade71de8612c873f9112159ed5d93dcba58979007a0915bc10d551a9ed03c",
+    "namaqualand_boulder_05/textures/namaqualand_boulder_05_diff_1k.jpg": "58d1fba55e16a56fe2d6e016ac75bcddfbc3bb2273ca8c9127f1de497c54db2a",
+    "namaqualand_boulder_05/textures/namaqualand_boulder_05_nor_gl_1k.jpg": "027359a8a79febee925cc29af3106cc12bdeed5bc91cb26f1d88f589c77f448d",
+    "namaqualand_boulder_05/textures/namaqualand_boulder_05_arm_1k.jpg": "1466c8467188f54c2fb655b05f9e1d0a9a93a366f3cd45878bcf6905487c5f3e",
+    "namaqualand_boulder_06/namaqualand_boulder_06.gltf": "4331febbf2e4b20ebdee384522dd5cb9056a22450285ec45cada819dcb6d49db",
+    "namaqualand_boulder_06/namaqualand_boulder_06.bin": "c74e1f84fd9b48ba86420263804da0899d4d2d2f470276be801ef450ac5e08f3",
+    "namaqualand_boulder_06/textures/namaqualand_boulder_06_diff_1k.jpg": "b052fcaa6b9a32f871e6d3fa106ff7598ffb8d0c7f900365ee8d2893262295d7",
+    "namaqualand_boulder_06/textures/namaqualand_boulder_06_nor_gl_1k.jpg": "68ef851810c372e879534249c453289112cd3d0cb670d77e9216d9aeb2d5011c",
+    "namaqualand_boulder_06/textures/namaqualand_boulder_06_arm_1k.jpg": "27675c935809c6d8bffefa47135f76303d1c7668392d83ac65845cdbf6a17a4f"
+  }
+}

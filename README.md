@@ -77,8 +77,13 @@ recording to readback on an RTX 5060 (Vulkan), within the 16.7 ms budget `smoke.
 photographed grass, dirt, gravel, sand and rock ([CC0, Poly Haven](content/terrain/textures/PROVENANCE.md)),
 blended by height, for 0.4 ms of device time. [Close up](docs/design/images/terrain-sharper-ground.png):
 block-compressed 1024-texel layers, filtered along the slant, with the repeat broken up. [The lake's shore](docs/design/images/rts-map-shore.png):
-wet ground with an uneven edge, and shallows in place of a hard line. [The rocks](docs/design/images/rts-map-rocks.png)
-turn into the ground at their foot.*
+wet ground with an uneven edge, and shallows in place of a hard line. The rocks turn
+into the ground at their foot.*
+
+![The map's rocks before, left, and as scanned stone, right](docs/design/images/rts-rock-models.png)
+
+*The quarry, the outcrop and the gold rocks before and after: five [CC0 scans](content/rocks/README.md)
+from Poly Haven, cut from 59 000 triangles or more to 1 800 or fewer, their relief kept as normals.*
 
 | | |
 |:---:|:---:|

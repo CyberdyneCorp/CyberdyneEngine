@@ -67,6 +67,74 @@ constexpr f32 kTau = 6.28318531F;
     return Vec2{point.x * kRepeat, -point.y * kRepeat};
 }
 
+struct Bounds {
+    Vec3 low{1e9F, 1e9F, 1e9F};
+    Vec3 high{-1e9F, -1e9F, -1e9F};
+
+    void add(Vec3 point) noexcept {
+        low = Vec3{std::min(low.x, point.x), std::min(low.y, point.y), std::min(low.z, point.z)};
+        high =
+            Vec3{std::max(high.x, point.x), std::max(high.y, point.y), std::max(high.z, point.z)};
+    }
+};
+
+/// A lumpy ellipsoid's shape: an octahedron subdivided `levels` times, each vertex pushed by a
+/// hash.
+struct Lump {
+    Vec3 centre;
+    Vec3 radius;
+    u32 seed = 0;
+    f32 lumps = 0.0F;
+    u32 levels = 0;
+};
+
+/// The unit sphere's triangles a lump of `levels` starts from.
+[[nodiscard]] std::vector<Vec3> sphere_triangles(u32 levels) {
+    std::vector<Vec3> triangles = {Vec3{1, 0, 0},  Vec3{0, 1, 0},  Vec3{0, 0, 1},  Vec3{0, 0, 1},
+                                   Vec3{0, 1, 0},  Vec3{-1, 0, 0}, Vec3{-1, 0, 0}, Vec3{0, 1, 0},
+                                   Vec3{0, 0, -1}, Vec3{0, 0, -1}, Vec3{0, 1, 0},  Vec3{1, 0, 0},
+                                   Vec3{1, 0, 0},  Vec3{0, 0, 1},  Vec3{0, -1, 0}, Vec3{0, 0, 1},
+                                   Vec3{-1, 0, 0}, Vec3{0, -1, 0}, Vec3{-1, 0, 0}, Vec3{0, 0, -1},
+                                   Vec3{0, -1, 0}, Vec3{0, 0, -1}, Vec3{1, 0, 0},  Vec3{0, -1, 0}};
+    for (u32 level = 0; level < levels; ++level) {
+        std::vector<Vec3> finer;
+        finer.reserve(triangles.size() * 4U);
+        for (std::size_t at = 0; at + 2 < triangles.size(); at += 3) {
+            const Vec3 a = triangles[at];
+            const Vec3 b = triangles[at + 1];
+            const Vec3 c = triangles[at + 2];
+            const Vec3 ab = unit(add(a, b));
+            const Vec3 bc = unit(add(b, c));
+            const Vec3 ca = unit(add(c, a));
+            const Vec3 next[12] = {a, ab, ca, ab, b, bc, ca, bc, c, ab, bc, ca};
+            finer.insert(finer.end(), next, next + 12);
+        }
+        triangles = std::move(finer);
+    }
+    return triangles;
+}
+
+/// Where the lump's surface is in a direction. Keyed by the direction's quantised components, so a
+/// vertex two triangles share moves the same way in both and the surface stays closed.
+[[nodiscard]] Vec3 lump_point(const Lump& lump, Vec3 direction) noexcept {
+    const auto key = [](f32 value) {
+        return static_cast<u32>(static_cast<std::int32_t>(std::lround(value * 4096.0F)));
+    };
+    const f32 push = 1.0F + (lump.lumps * (hash_unit(key(direction.x) ^ (lump.seed * 7919U),
+                                                     key(direction.y) + (key(direction.z) * 31U)) -
+                                           0.5F));
+    return add(lump.centre,
+               Vec3{direction.x * lump.radius.x * push, direction.y * lump.radius.y * push,
+                    direction.z * lump.radius.z * push});
+}
+
+/// Which scanned rock stands where a lump does, how detailed, and turned by how much.
+struct Scan {
+    const char* name = nullptr;
+    u32 level = 0;
+    f32 yaw = 0.0F;
+};
+
 /// Triangles collected per material, and turned into a mesh's parts at the end.
 class Builder {
 public:
@@ -77,7 +145,8 @@ public:
         u8 joint = 0;
     };
 
-    explicit Builder(const MapLayout& layout) noexcept : layout_(&layout) {}
+    explicit Builder(const MapLayout& layout, const RockSet* rocks = nullptr) noexcept
+        : layout_(&layout), rocks_(rocks) {}
 
     /// Subsequent triangles use material `name`. An unknown name is remembered and reported.
     void use(const char* name) {
@@ -215,52 +284,70 @@ public:
         quad(c[0], c[1], c[2], c[3], apex);
     }
 
-    /// A lumpy sphere: an octahedron subdivided `levels` times, each vertex pushed by a hash.
-    /// `smooth` gives it the sphere's normals — a crown of leaves — rather than facets — a rock.
+    /// A lump. `smooth` gives it the sphere's normals — a crown of leaves — rather than facets — a
+    /// rock.
     void blob(Vec3 centre, Vec3 radius, u32 seed, f32 lumps, u32 levels, bool smooth) {
-        std::vector<Vec3> triangles = {
-            Vec3{1, 0, 0},  Vec3{0, 1, 0},  Vec3{0, 0, 1},  Vec3{0, 0, 1},  Vec3{0, 1, 0},
-            Vec3{-1, 0, 0}, Vec3{-1, 0, 0}, Vec3{0, 1, 0},  Vec3{0, 0, -1}, Vec3{0, 0, -1},
-            Vec3{0, 1, 0},  Vec3{1, 0, 0},  Vec3{1, 0, 0},  Vec3{0, 0, 1},  Vec3{0, -1, 0},
-            Vec3{0, 0, 1},  Vec3{-1, 0, 0}, Vec3{0, -1, 0}, Vec3{-1, 0, 0}, Vec3{0, 0, -1},
-            Vec3{0, -1, 0}, Vec3{0, 0, -1}, Vec3{1, 0, 0},  Vec3{0, -1, 0}};
-        for (u32 level = 0; level < levels; ++level) {
-            std::vector<Vec3> finer;
-            finer.reserve(triangles.size() * 4U);
-            for (std::size_t at = 0; at + 2 < triangles.size(); at += 3) {
-                const Vec3 a = triangles[at];
-                const Vec3 b = triangles[at + 1];
-                const Vec3 c = triangles[at + 2];
-                const Vec3 ab = unit(add(a, b));
-                const Vec3 bc = unit(add(b, c));
-                const Vec3 ca = unit(add(c, a));
-                const Vec3 next[12] = {a, ab, ca, ab, b, bc, ca, bc, c, ab, bc, ca};
-                finer.insert(finer.end(), next, next + 12);
-            }
-            triangles = std::move(finer);
-        }
-        const auto displaced = [&](Vec3 direction) {
-            // Keyed by the direction's quantised components, so a vertex two triangles share
-            // moves the same way in both and the surface stays closed.
-            const auto key = [](f32 value) {
-                return static_cast<u32>(static_cast<std::int32_t>(std::lround(value * 4096.0F)));
-            };
-            const f32 push =
-                1.0F + (lumps * (hash_unit(key(direction.x) ^ (seed * 7919U),
-                                           key(direction.y) + (key(direction.z) * 31U)) -
-                                 0.5F));
-            return add(centre, Vec3{direction.x * radius.x * push, direction.y * radius.y * push,
-                                    direction.z * radius.z * push});
-        };
+        const Lump lump{centre, radius, seed, lumps, levels};
+        const std::vector<Vec3> triangles = sphere_triangles(levels);
         for (std::size_t at = 0; at + 2 < triangles.size(); at += 3) {
-            const Vec3 a = displaced(triangles[at]);
-            const Vec3 b = displaced(triangles[at + 1]);
-            const Vec3 c = displaced(triangles[at + 2]);
+            const Vec3 a = lump_point(lump, triangles[at]);
+            const Vec3 b = lump_point(lump, triangles[at + 1]);
+            const Vec3 c = lump_point(lump, triangles[at + 2]);
             if (smooth) {
                 smooth_triangle(a, b, c, triangles[at], triangles[at + 1], triangles[at + 2]);
             } else {
                 triangle(a, b, c, centre);
             }
+        }
+    }
+
+    [[nodiscard]] bool scanned() const noexcept { return rocks_ != nullptr; }
+
+    /// A rock: the map's scan of it in the lump's own bounds, or the faceted lump itself for a map
+    /// that names no scans. The bounds are what collides, bounces light and clears the grass, so a
+    /// map takes scans up without moving any of it.
+    void rock(const Scan& scan, const Lump& lump) {
+        if (!scanned()) {
+            blob(lump.centre, lump.radius, lump.seed, lump.lumps, lump.levels, false);
+            return;
+        }
+        Bounds bounds;
+        for (const Vec3& direction : sphere_triangles(lump.levels)) {
+            bounds.add(lump_point(lump, direction));
+        }
+        rock_within(scan, bounds);
+    }
+
+    /// The scan, turned and then stretched to fill `into`.
+    void rock_within(const Scan& scan, const Bounds& into) {
+        const RockModel* model = rocks_->find(scan.name);
+        if (model == nullptr) {
+            missing_rock_ = true;
+            return;
+        }
+        const RockLevel& level =
+            model->levels[std::min<std::size_t>(scan.level, model->levels.size() - 1U)];
+        Bounds own;
+        for (const Vec3& position : level.positions) {
+            own.add(rotate_yaw(position, scan.yaw));
+        }
+        const auto ratio = [](f32 to, f32 from) { return from > 1e-6F ? to / from : 1.0F; };
+        const Vec3 scale{ratio(into.high.x - into.low.x, own.high.x - own.low.x),
+                         ratio(into.high.y - into.low.y, own.high.y - own.low.y),
+                         ratio(into.high.z - into.low.z, own.high.z - own.low.z)};
+        Batch& batch = batches_[current_];
+        const u32 first = static_cast<u32>(batch.vertices.size());
+        for (std::size_t vertex = 0; vertex < level.positions.size(); ++vertex) {
+            const Vec3 from = sub(rotate_yaw(level.positions[vertex], scan.yaw), own.low);
+            const Vec3 normal = rotate_yaw(level.normals[vertex], scan.yaw);
+            batch.vertices.push_back(Vertex{
+                to_mesh(add(into.low, Vec3{from.x * scale.x, from.y * scale.y, from.z * scale.z})),
+                rotate_yaw(unit(Vec3{normal.x / scale.x, normal.y / scale.y, normal.z / scale.z}),
+                           yaw_),
+                level.uvs[vertex], joint_});
+        }
+        for (const u32 index : level.indices) {
+            batch.indices.push_back(first + index);
         }
     }
 
@@ -270,8 +357,7 @@ public:
         mesh.name = name;
         mesh.first_vertex = static_cast<u32>(library.positions.size());
         mesh.first_part = static_cast<u32>(library.parts.size());
-        Vec3 low{1e9F, 1e9F, 1e9F};
-        Vec3 high{-1e9F, -1e9F, -1e9F};
+        Bounds bounds;
         u32 local = 0;
         for (const Batch& batch : batches_) {
             if (batch.vertices.empty()) {
@@ -279,25 +365,24 @@ public:
             }
             MeshPart part;
             part.first_index = static_cast<u32>(library.indices.size());
-            part.index_count = static_cast<u32>(batch.vertices.size());
+            part.index_count = static_cast<u32>(batch.indices.size());
             part.material = batch.material;
+            for (const u32 index : batch.indices) {
+                library.indices.push_back(local + index);
+            }
+            local += static_cast<u32>(batch.vertices.size());
             for (const Vertex& vertex : batch.vertices) {
                 library.positions.push_back(vertex.position);
                 library.normals.push_back(vertex.normal);
                 library.uvs.push_back(vertex.uv);
-                library.indices.push_back(local++);
-                low = Vec3{std::min(low.x, vertex.position.x), std::min(low.y, vertex.position.y),
-                           std::min(low.z, vertex.position.z)};
-                high =
-                    Vec3{std::max(high.x, vertex.position.x), std::max(high.y, vertex.position.y),
-                         std::max(high.z, vertex.position.z)};
+                bounds.add(vertex.position);
             }
             library.parts.push_back(part);
         }
         mesh.vertex_count = local;
         mesh.part_count = static_cast<u32>(library.parts.size()) - mesh.first_part;
-        mesh.min = local > 0 ? low : Vec3{};
-        mesh.max = local > 0 ? high : Vec3{};
+        mesh.min = local > 0 ? bounds.low : Vec3{};
+        mesh.max = local > 0 ? bounds.high : Vec3{};
         library.meshes.push_back(mesh);
         batches_.clear();
         current_ = 0;
@@ -313,10 +398,13 @@ public:
             }
             MeshPart part;
             part.first_index = static_cast<u32>(out.indices.size());
-            part.index_count = static_cast<u32>(batch.vertices.size());
+            part.index_count = static_cast<u32>(batch.indices.size());
             part.material = batch.material;
+            const u32 first = static_cast<u32>(out.positions.size());
+            for (const u32 index : batch.indices) {
+                out.indices.push_back(first + index);
+            }
             for (const Vertex& vertex : batch.vertices) {
-                out.indices.push_back(static_cast<u32>(out.positions.size()));
                 out.positions.push_back(vertex.position);
                 out.normals.push_back(vertex.normal);
                 out.uvs.push_back(vertex.uv);
@@ -332,6 +420,9 @@ public:
             return cy::fail(cy::ErrorCode::NotFound,
                             "a map mesh uses a material the source does not declare");
         }
+        if (missing_rock_) {
+            return cy::fail(cy::ErrorCode::NotFound, "the kit uses a rock the rock set has not");
+        }
         return cy::ok();
     }
     [[nodiscard]] const char* missing() const noexcept { return missing_; }
@@ -340,6 +431,7 @@ private:
     struct Batch {
         u32 material = 0;
         std::vector<Vertex> vertices;
+        std::vector<u32> indices;
     };
 
     [[nodiscard]] Vec3 to_mesh(Vec3 local) const noexcept {
@@ -351,7 +443,7 @@ private:
                 return static_cast<u32>(index);
             }
         }
-        batches_.push_back(Batch{material, {}});
+        batches_.push_back(Batch{material, {}, {}});
         return static_cast<u32>(batches_.size() - 1);
     }
     void emit(Vec3 position, Vec3 normal) {
@@ -361,17 +453,20 @@ private:
                 return;
             }
         }
-        batches_[current_].vertices.push_back(
-            Vertex{position, normal, planar_uv(position, normal), joint_});
+        Batch& batch = batches_[current_];
+        batch.indices.push_back(static_cast<u32>(batch.vertices.size()));
+        batch.vertices.push_back(Vertex{position, normal, planar_uv(position, normal), joint_});
     }
 
     const MapLayout* layout_;
+    const RockSet* rocks_;
     std::vector<Batch> batches_;
     u32 current_ = 0;
     u8 joint_ = 0;
     Vec3 origin_{0.0F, 0.0F, 0.0F};
     f32 yaw_ = 0.0F;
     const char* missing_ = nullptr;
+    bool missing_rock_ = false;
 };
 
 // --- The buildings -------------------------------------------------------------------------------
@@ -569,9 +664,12 @@ void gold_crystals(Builder& b, Vec3 at, u32 seed, f32 size) {
 
 void gold_mine(Builder& b) {
     b.use("rock");
-    b.blob(Vec3{0.0F, 0.6F, 0.0F}, Vec3{2.6F, 1.5F, 2.2F}, 11, 0.35F, 2, false);
-    b.blob(Vec3{1.8F, 0.3F, 1.2F}, Vec3{1.3F, 0.9F, 1.2F}, 12, 0.4F, 2, false);
-    b.blob(Vec3{-1.6F, 0.2F, 1.4F}, Vec3{1.1F, 0.7F, 1.0F}, 13, 0.4F, 1, false);
+    b.rock(Scan{"crag", 0, 0.4F},
+           Lump{Vec3{0.0F, 0.6F, 0.0F}, Vec3{2.6F, 1.5F, 2.2F}, 11, 0.35F, 2});
+    b.rock(Scan{"block", 0, 1.6F},
+           Lump{Vec3{1.8F, 0.3F, 1.2F}, Vec3{1.3F, 0.9F, 1.2F}, 12, 0.4F, 2});
+    b.rock(Scan{"round", 0, 1.2F},
+           Lump{Vec3{-1.6F, 0.2F, 1.4F}, Vec3{1.1F, 0.7F, 1.0F}, 13, 0.4F, 1});
     gold_crystals(b, Vec3{0.4F, 1.6F, 0.6F}, 21, 1.1F);
     gold_crystals(b, Vec3{1.8F, 0.8F, 1.8F}, 22, 0.8F);
     gold_crystals(b, Vec3{-1.2F, 0.4F, 2.2F}, 23, 0.7F);
@@ -582,16 +680,27 @@ void gold_mine(Builder& b) {
 }
 
 void gold_rock(Builder& b) {
+    // Turned so that the least of the crystals is inside it.
     b.use("rock");
-    b.blob(Vec3{0.0F, 0.4F, 0.0F}, Vec3{1.2F, 0.8F, 1.0F}, 31, 0.4F, 2, false);
+    b.rock(Scan{"block", 0, 4.5F},
+           Lump{Vec3{0.0F, 0.4F, 0.0F}, Vec3{1.2F, 0.8F, 1.0F}, 31, 0.4F, 2});
     gold_crystals(b, Vec3{0.0F, 0.8F, 0.2F}, 32, 0.7F);
 }
 
 void rock_pile(Builder& b) {
     b.use("rock");
-    b.blob(Vec3{0.0F, 0.5F, 0.0F}, Vec3{1.8F, 1.2F, 1.5F}, 41, 0.35F, 2, false);
-    b.blob(Vec3{1.6F, 0.3F, -0.8F}, Vec3{0.9F, 0.6F, 0.8F}, 42, 0.4F, 1, false);
-    b.blob(Vec3{-1.2F, 0.25F, 1.1F}, Vec3{0.8F, 0.55F, 0.7F}, 43, 0.4F, 1, false);
+    b.rock(Scan{"crag", 0, 2.2F},
+           Lump{Vec3{0.0F, 0.5F, 0.0F}, Vec3{1.8F, 1.2F, 1.5F}, 41, 0.35F, 2});
+    b.rock(Scan{"block", 1, 1.6F},
+           Lump{Vec3{1.6F, 0.3F, -0.8F}, Vec3{0.9F, 0.6F, 0.8F}, 42, 0.4F, 1});
+    b.rock(Scan{"round", 1, 1.2F},
+           Lump{Vec3{-1.2F, 0.25F, 1.1F}, Vec3{0.8F, 0.55F, 0.7F}, 43, 0.4F, 1});
+    if (b.scanned()) {
+        // A row of small rocks, where a map without scans has four cut blocks.
+        b.rock_within(Scan{"ledge", 1},
+                      Bounds{Vec3{-2.62F, 0.0F, -2.172F}, Vec3{-0.65F, 0.36F, -1.428F}});
+        return;
+    }
     b.use("stone_wall");
     for (u32 index = 0; index < 4U; ++index) {
         b.box(Vec3{-2.4F + (0.5F * static_cast<f32>(index)), 0.18F, -1.8F},
@@ -619,16 +728,19 @@ void log_pile(Builder& b) {
 
 void outcrop(Builder& b) {
     b.use("rock");
-    b.blob(Vec3{0.0F, 1.0F, 0.0F}, Vec3{3.2F, 2.2F, 3.0F}, 51, 0.35F, 2, false);
-    b.blob(Vec3{2.0F, 0.5F, 2.0F}, Vec3{1.4F, 1.0F, 1.3F}, 52, 0.4F, 2, false);
-    b.blob(Vec3{-2.2F, 0.6F, -1.6F}, Vec3{1.5F, 1.3F, 1.4F}, 53, 0.4F, 2, false);
+    b.rock(Scan{"crag"}, Lump{Vec3{0.0F, 1.0F, 0.0F}, Vec3{3.2F, 2.2F, 3.0F}, 51, 0.35F, 2});
+    b.rock(Scan{"block", 0, 1.6F},
+           Lump{Vec3{2.0F, 0.5F, 2.0F}, Vec3{1.4F, 1.0F, 1.3F}, 52, 0.4F, 2});
+    b.rock(Scan{"round", 0, 0.9F},
+           Lump{Vec3{-2.2F, 0.6F, -1.6F}, Vec3{1.5F, 1.3F, 1.4F}, 53, 0.4F, 2});
 }
 
 // --- Plants -------------------------------------------------------------------------------------
 
 void boulder(Builder& b) {
     b.use("rock");
-    b.blob(Vec3{0.0F, 0.3F, 0.0F}, Vec3{0.75F, 0.55F, 0.65F}, 61, 0.45F, 1, false);
+    b.rock(Scan{"crag", 1, 3.9F},
+           Lump{Vec3{0.0F, 0.3F, 0.0F}, Vec3{0.75F, 0.55F, 0.65F}, 61, 0.45F, 1});
 }
 
 void tree_pine(Builder& b) {
@@ -760,9 +872,9 @@ constexpr Recipe kRecipes[] = {
 }  // namespace
 
 Status build_mesh_library(const MapLayout& layout, const TerrainData& terrain,
-                          const Vec3& water_origin, MeshLibrary& out) {
+                          const Vec3& water_origin, const RockSet* rocks, MeshLibrary& out) {
     out = MeshLibrary{};
-    Builder builder(layout);
+    Builder builder(layout, rocks);
     for (const char* name : kLibraryMeshes) {
         const std::string wanted = name;
         if (wanted == "banner") {

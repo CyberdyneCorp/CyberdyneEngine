@@ -505,6 +505,26 @@ struct TerrainCook {
     return Vec3{0.0F, source.water_level, 0.0F};
 }
 
+/// The kit, its rocks from the source's rock set when it names one.
+[[nodiscard]] Status cook_kit(const CookRequest& request, const MapSource& source, MapContent& out,
+                              std::string& detail) {
+    RockSet rocks;
+    if (!source.rocks.empty()) {
+        detail = request.content_root + "/" + source.rocks;
+        std::vector<u8> bytes;
+        if (Status read = read_file(detail, bytes); !read) {
+            return read;
+        }
+        if (Status read = decode_rock_set(cy::Span<const u8>(bytes.data(), bytes.size()), rocks);
+            !read) {
+            return read;
+        }
+        detail.clear();
+    }
+    return build_mesh_library(out.layout, out.terrain, water_origin(source),
+                              source.rocks.empty() ? nullptr : &rocks, out.props);
+}
+
 // --- The package ---------------------------------------------------------------------------------
 
 struct PackageEntryBytes {
@@ -658,8 +678,7 @@ Status cook_map(const CookRequest& request, MapContent& out, CookReport& report,
     report.layers_ms = elapsed_ms(phase);
 
     // THE KIT, then what is placed from it: the placements stand on the cooked terrain.
-    if (Status built = build_mesh_library(layout, out.terrain, water_origin(source), out.props);
-        !built) {
+    if (Status built = cook_kit(request, source, out, detail); !built) {
         return built;
     }
     if (Status built = build_worker(layout, out.worker); !built) {

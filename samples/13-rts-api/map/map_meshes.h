@@ -4,11 +4,12 @@
 // map_meshes.h — the map's meshes, built in code at cook time: every building, resource, tree and
 // prop, and the skinned worker.
 //
-// NO MESH IS A FILE. Each is a few primitives — boxes, cylinders, cones, gable roofs and noisy
-// spheres — faceted and in parts, one material a part, the way a low-polygon strategy game's
-// kit is. The cook writes the result as a cooked mesh library (map_format.h), so what the runtime
-// draws is what was cooked and not this code. Licensed as the repository is; there is nothing
-// third-party in it (deps/shipped-content.md).
+// ONLY THE ROCKS ARE FROM A FILE. Every other mesh is a few primitives — boxes, cylinders, cones,
+// gable roofs and noisy spheres — faceted and in parts, one material a part, the way a low-polygon
+// strategy game's kit is. A map that names a rock set has its rocks made of those scans
+// (map_rocks.h), each in the bounds of the noisy sphere it replaces; one that names none has the
+// spheres. The cook writes the result as a cooked mesh library (map_format.h), so what the runtime
+// draws is what was cooked and not this code.
 //
 // The worker is skinned to the rig samples/13-rts-api/host/worker_rig.h cooks — eight joints at
 // the same bind positions — one rigid influence a vertex, so the arms and legs swing whole as the
@@ -17,6 +18,7 @@
 #include <cy/core/base/expected.h>
 
 #include "map_format.h"
+#include "map_rocks.h"
 
 namespace sample::rts::map {
 
@@ -37,9 +39,11 @@ inline constexpr Vec3 kWorkerBind[kWorkerJointCount] = {
 };
 
 /// Build every mesh of `kLibraryMeshes` into `out`, with materials resolved against `layout`.
-/// `terrain` shapes the water: the lake's surface covers the cells below the water line.
+/// `terrain` shapes the water: the lake's surface covers the cells below the water line. `rocks`
+/// may be null.
 [[nodiscard]] cy::Status build_mesh_library(const MapLayout& layout, const TerrainData& terrain,
-                                            const Vec3& water_origin, MeshLibrary& out);
+                                            const Vec3& water_origin, const RockSet* rocks,
+                                            MeshLibrary& out);
 
 /// Build the skinned worker. Its parts use the layout's "team", "skin", "trousers", "straw" and
 /// "wood" materials.

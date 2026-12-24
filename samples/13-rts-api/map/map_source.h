@@ -134,6 +134,8 @@ struct MapSource {
     f32 base[4] = {0.0F, 0.0F, 32.0F, 32.0F};
     f32 company[2] = {0.0F, 0.0F};
     std::vector<SourceTexture> textures;
+    /// The rock set the kit's rocks are made of, relative to the content root. Empty for none.
+    std::string rocks;
     std::vector<SourceLayer> layers;
     /// Steep ground: the layer, and the slope in degrees where it starts and where it is whole.
     u8 slope_layer = 0;

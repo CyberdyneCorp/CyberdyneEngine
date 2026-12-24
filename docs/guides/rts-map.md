@@ -38,6 +38,10 @@ cook or the three content images change.
 * **What meets the ground.** A `material` with `meets-ground`, as `rock` has, takes on the ground's look at its
   foot. Give it to what grows out of or lies in the ground. A wall that should end in a clean line does
   without.
+* **The rocks.** `rocks <file>` names the scans the kit's rocks are made of
+  ([`content/rocks`](../../content/rocks/README.md)), and the `rock` material draws them from the atlas
+  that goes with them. A scan fills the bounds of the built shape it replaces, so a map takes them up
+  without moving anything.
 * **The buildings.** `place <mesh> <kind> <x> <z>` stands a kit mesh on the cooked ground. A new mesh
   is a function in `map_meshes.cpp` and a name in `kLibraryMeshes`.
 
@@ -89,15 +93,21 @@ level than the texture has. Its cells of offset and turned texture hide the repe
 
 ![The ground at 0.75 m and at 1.7 m, before, left, and after, right](../design/images/terrain-sharper-ground.png)
 
-A rock's foot turns into the ground it stands on, at `medium` and `high`:
+**The rocks.** The gold rocks, quarry, outcrop and boulders are reduced CC0 scans with their relief kept
+as normals:
 
-![The outcrop and a boulder before, left, and after, right](../design/images/rts-map-rocks.png)
+![The quarry, the outcrop and the gold rocks before, left, and after, right](../design/images/rts-rock-models.png)
+
+A rock's foot turns into the ground it stands on, at `medium` and `high`. The picture is from before the
+scans:
+
+![The outcrop and a boulder without it, left, and with it, right](../design/images/rts-map-rocks.png)
 
 ## 4. What holds it
 
 | Suite | What it decides |
 |---|---|
-| `integration.rts_map` | two cooks of a small map with every kind of statement and layer (`tests/small_map/`) write byte-identical packages, and one loads back by id to the content cooked, digest for digest; a second cook of the map itself, in another process, matches the build's package; a layer's textures match a digest every machine must reach; the level flat, hills and a lake, painted layers and roads, buildings on the ground, a forest kept off the level and the roads, the skinned worker; damaged, mistyped, newer and truncated assets and malformed sources refused with their reasons |
+| `integration.rts_map` | two cooks of a small map with every kind of statement and layer (`tests/small_map/`) write byte-identical packages, and one loads back by id to the content cooked, digest for digest; a second cook of the map itself, in another process, matches the build's package; a layer's textures match a digest every machine must reach; the level flat, hills and a lake, painted layers and roads, buildings on the ground, a forest kept off the level and the roads, the skinned worker; damaged, mistyped, newer and truncated assets and malformed sources refused with their reasons; the scanned rocks in the bounds of the shapes they replace, and a damaged rock set refused |
 | `integration.rts_map` (fog) | the fog grid a run on the map builds covers the cooked terrain and the level; a unit of another side far from blue's sight, or off the grid, is not drawn |
 | `smoke.rts_api_map` | the session on the map: its gameplay report the headless run's on the same map (the lockstep digest included) and every fog decision the run's without a map; the fog grid the map's 128 m and the company's second group withheld; 420 frames drawn with skinned draws and no validation error, frame 420 against `tests/references/rts_map_420.png`, and a 1080p frame within 16.7 ms |
 | `smoke.rts_api_map` (ground) | every tier drawn as asked with no validation error and the same gameplay report; the default tier's frame 420 against `tests/references/rts_map_420_layered.png` |
