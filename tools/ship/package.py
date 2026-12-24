@@ -81,7 +81,7 @@ GAMES = {
         "rts", "CyberdyneEngine RTS", "CyberdyneRTS", "cyberdyne-rts", "13-rts-api",
         "cy_sample_rts-api", True,
         {"frontier.cypak": ("build", "samples/13-rts-api/frontier.cypak", True),
-         "frontier.cyplants": ("build", "samples/13-rts-api/frontier.cyplants", True),
+         "frontier.cyplants": ("build", "samples/plants/vegetation.cyplants", True),
          "module.toml": ("source", "samples/13-rts-api/module.toml", True)},
         "The RTS battle on The Frontier: blue's army is yours, red's is the opponent's."),
     "tps": Game(
@@ -90,7 +90,7 @@ GAMES = {
         {"hillside.cypak": ("build", "samples/14-third-person/hillside.cypak", True),
          "hero.cypak": ("build", "samples/14-third-person/hero.cypak", True),
          "hillside_wind.cyaudio": ("build", "samples/14-third-person/hillside_wind.cyaudio", False),
-         "hillside.cyplants": ("build", "samples/14-third-person/hillside.cyplants", True),
+         "hillside.cyplants": ("build", "samples/plants/vegetation.cyplants", True),
          "module.toml": ("source", "samples/14-third-person/module.toml", True)},
         "The third-person hillside: run, jump and climb with a camera behind you."),
     "fps": Game(

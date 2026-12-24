@@ -48,6 +48,7 @@
 #include "map_format.h"
 #include "map_layers.h"
 #include "plant_draw.h"
+#include "plant_look.h"
 #include "thread_time.h"
 #include "tps_host.h"
 
@@ -136,19 +137,6 @@ void count_validation(rhi::ValidationSeverity severity, const char* message, voi
     const f32 s = std::sin(yaw);
     return Mat4::from_columns(Vec4{c, 0.0F, -s, 0.0F}, Vec4{0.0F, 1.0F, 0.0F, 0.0F},
                               Vec4{s, 0.0F, c, 0.0F}, Vec4{0.0F, 0.0F, 0.0F, 1.0F});
-}
-
-/// Tilts about the x and z axes: how a plant leans with the ground it stands on.
-[[nodiscard]] Mat4 tilt_matrix(f32 about_x, f32 about_z) noexcept {
-    const f32 cx = std::cos(about_x);
-    const f32 sx = std::sin(about_x);
-    const f32 cz = std::cos(about_z);
-    const f32 sz = std::sin(about_z);
-    const Mat4 x = Mat4::from_columns(Vec4{1.0F, 0.0F, 0.0F, 0.0F}, Vec4{0.0F, cx, sx, 0.0F},
-                                      Vec4{0.0F, -sx, cx, 0.0F}, Vec4{0.0F, 0.0F, 0.0F, 1.0F});
-    const Mat4 z = Mat4::from_columns(Vec4{cz, sz, 0.0F, 0.0F}, Vec4{-sz, cz, 0.0F, 0.0F},
-                                      Vec4{0.0F, 0.0F, 1.0F, 0.0F}, Vec4{0.0F, 0.0F, 0.0F, 1.0F});
-    return x * z;
 }
 
 [[nodiscard]] Mat4 placement_matrix(Vec3 position, f32 yaw, Vec3 scale) noexcept {
@@ -1005,10 +993,8 @@ struct Renderer::State {
                         }
                         const Vec3 at{plant.position.x - origin.x, plant.position.y,
                                       plant.position.z - origin.z};
-                        const Mat4 place =
-                            Mat4::from_translation(at) * tilt_matrix(plant.tilt_x, plant.tilt_z) *
-                            yaw_matrix(plant.yaw) *
-                            Mat4::from_scale(Vec3{plant.scale, plant.scale, plant.scale});
+                        const Mat4 place = plants::plant_placement(at, plant.tilt_x, plant.tilt_z,
+                                                                   plant.yaw, plant.scale);
                         for (u32 vertex = 0; vertex < range.vertex_count; ++vertex) {
                             const u32 from = range.first_vertex + vertex;
                             const Vec3 p = apply_point(place, library.positions[from]);
@@ -1081,9 +1067,8 @@ struct Renderer::State {
                 }
                 const u32 shape = plant.variation % shapes;
                 const f32 shade = static_cast<f32>(plant.variation) / 255.0F;
-                const Mat4 world = Mat4::from_translation(plant.position) *
-                                   tilt_matrix(plant.tilt_x, plant.tilt_z) * yaw_matrix(plant.yaw) *
-                                   Mat4::from_scale(Vec3{plant.scale, plant.scale, plant.scale});
+                const Mat4 world = plants::plant_placement(plant.position, plant.tilt_x,
+                                                           plant.tilt_z, plant.yaw, plant.scale);
                 if (Status placed =
                         add_instance(first_mesh + shape, world,
                                      kind.tint_a + ((kind.tint_b - kind.tint_a) * shade));

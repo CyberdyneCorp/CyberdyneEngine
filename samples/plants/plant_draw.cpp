@@ -8,9 +8,11 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 #include <utility>
 
 #include "breeze.h"
+#include "plant_look.h"
 
 namespace sample::plants {
 namespace {
@@ -27,31 +29,13 @@ using cy::Vec2;
 using cy::Vec3;
 using cy::Vec4;
 
-constexpr Kind kKinds[] = {
-    {"pine", "fir", Vec3{1.7F, 1.7F, 1.7F}, Vec3{0.30F, 0.42F, 0.12F}, {0.035F, 0.35F, 4U}},
-    {"oak", "broadleaf", Vec3{1.7F, 1.7F, 1.7F}, Vec3{0.55F, 0.70F, 0.20F}, {0.030F, 0.25F, 4U}},
-    {"bush", "shrub", Vec3{1.7F, 1.7F, 1.7F}, Vec3{0.50F, 0.65F, 0.20F}, {0.020F, 0.20F, 4U}},
-    {"fern", "fern", Vec3{1.7F, 1.7F, 1.7F}, Vec3{0.50F, 0.70F, 0.20F}, {0.012F, 0.10F, 4U}},
+/// What a map's species is drawn as.
+struct Kind {
+    const char* species;
+    const char* plant;
 };
-constexpr f32 kLeafRoughness = 0.85F;
-constexpr f32 kWoodRoughness = 0.90F;
-/// The share of the screen's height a plant's bounding sphere covers while each level is drawn,
-/// finest first; the last is whatever is smaller.
-constexpr f32 kLevelCoverage[] = {0.45F, 0.11F};
-/// The width of a cross-fade as a share of its threshold: a metre or two of a walk.
-constexpr f32 kLevelFadeBand = 0.18F;
-
-/// A short chain — a fern's — goes from its finest straight to its card.
-[[nodiscard]] f32 level_coverage(usize level, usize levels) noexcept {
-    const usize last = std::size(kLevelCoverage) - 1U;
-    return kLevelCoverage[std::min(level + (std::size(kLevelCoverage) + 1U - levels), last)];
-}
-
-[[nodiscard]] const Kind* kind_for_plant(const std::string& plant) noexcept {
-    const auto* found =
-        std::ranges::find_if(kKinds, [&plant](const Kind& kind) { return plant == kind.plant; });
-    return found == std::end(kKinds) ? nullptr : found;
-}
+constexpr Kind kKinds[] = {
+    {"pine", "fir"}, {"oak", "broadleaf"}, {"bush", "shrub"}, {"fern", "fern"}};
 
 /// The frame's table with the program that says where its parameters are.
 struct MaterialWriter {
@@ -88,12 +72,12 @@ struct MaterialWriter {
     }
 };
 
-[[nodiscard]] Status write_material(const MaterialWriter& writer, u32 slot, const Kind& kind,
+[[nodiscard]] Status write_material(const MaterialWriter& writer, u32 slot, const PlantLook& look,
                                     const Material& material, cy::Span<const u32> images) noexcept {
-    const Vec3 colour = material.leaf ? kind.leaf_colour : Vec3{1.0F, 1.0F, 1.0F};
+    const Vec3 colour = material.leaf ? look.leaf_colour : Vec3{1.0F, 1.0F, 1.0F};
     const f32 roughness = material.leaf ? kLeafRoughness : kWoodRoughness;
     Status set = writer.surface(slot, colour, roughness, images[material.colour]);
-    return set && material.leaf ? writer.leaf(slot, kind.transmission, images[material.detail])
+    return set && material.leaf ? writer.leaf(slot, look.transmission, images[material.detail])
                                 : set;
 }
 
@@ -127,12 +111,6 @@ void add_draws(const Mesh& mesh, u32 level, u32 fade, bool caster,
 }
 
 }  // namespace
-
-const Kind* kind_of(const std::string& species) noexcept {
-    const auto* found = std::ranges::find_if(
-        kKinds, [&species](const Kind& kind) { return species == kind.species; });
-    return found == std::end(kKinds) ? nullptr : found;
-}
 
 void choose_draws(const Mesh& mesh, f32 coverage, Sight sight, const Detail& detail, u32& level,
                   std::vector<rendering::DrawSurface>& out) {
@@ -182,8 +160,9 @@ u32 PlantDraw::material_count() const noexcept {
 }
 
 const Species* PlantDraw::drawn_as(const std::string& species) const noexcept {
-    const Kind* kind = kind_of(species);
-    return kind == nullptr ? nullptr : set_.find(kind->plant);
+    const auto* found = std::ranges::find_if(
+        kKinds, [&species](const Kind& kind) { return species == kind.species; });
+    return found == std::end(kKinds) ? nullptr : set_.find(found->plant);
 }
 
 Status PlantDraw::create(cy::rhi::Device& device,
@@ -197,8 +176,8 @@ Status PlantDraw::create(cy::rhi::Device& device,
     std::vector<foliage::WindResponse> responses(table.capacity());
     for (usize which = 0; which < set_.species.size(); ++which) {
         const Species& species = set_.species[which];
-        const Kind* kind = kind_for_plant(species.name);
-        if (kind == nullptr) {
+        const PlantLook* look = look_of(species.name);
+        if (look == nullptr) {
             continue;
         }
         for (usize at = 0; at < species.materials.size(); ++at) {
@@ -207,8 +186,8 @@ Status PlantDraw::create(cy::rhi::Device& device,
                 return cy::make_unexpected(slot.error());
             }
             materials_[which][at] = *slot;
-            responses[*slot] = kind->wind;
-            if (Status set = write_material(writer, *slot, *kind, species.materials[at], images);
+            responses[*slot] = look->wind;
+            if (Status set = write_material(writer, *slot, *look, species.materials[at], images);
                 !set) {
                 return set;
             }
@@ -264,8 +243,7 @@ Mesh PlantDraw::make_mesh(const Species& species, const Shape& shape, cy::Span<c
         cy::render::MeshLod lod;
         lod.first_surface = static_cast<u32>(mesh.parts.size());
         lod.surface_count = static_cast<u32>(from.parts.size());
-        lod.screen_coverage_threshold =
-            level + 1U < shape.levels.size() ? level_coverage(level, shape.levels.size()) : 0.0F;
+        lod.screen_coverage_threshold = level_coverage(level, shape.levels.size());
         lod.triangle_count = from.triangles();
         mesh.level_parts.push_back(lod.first_surface);
         mesh.chain.push_back(lod);

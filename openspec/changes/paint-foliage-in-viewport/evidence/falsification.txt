@@ -1,0 +1,50 @@
+noticed   painting twice is denser than painting once
+            painting more densely adds plants and moves none
+
+noticed   an erase of one species takes them all
+            an erase takes one species or all of them
+
+noticed   a height limit is not tested
+            a stroke's limits refuse ground and say which
+            changing any setting of a stroke already placed places it again
+
+noticed   a stroke's density is not part of a cluster's key
+            changing any setting of a stroke already placed places it again
+
+noticed   a sculpt does not move the plants
+            foliage.evaluate: a sculpt moves the plants without another request
+            foliage.evaluate: strokes belong to their terrain, whichever arrives first
+
+noticed   the farthest plants are drawn and the nearest left out
+            more plants than a frame holds draws the nearest and says how many it left out
+
+noticed   a stroke is not marked as in progress
+            foliage_engine::tests::a_stroke_being_made_follows_the_recorded_ones_and_is_marked
+
+noticed   a sculpt does not ask for new counts
+            foliage_engine::tests::strokes_are_sent_when_they_or_their_ground_change_and_one_at_a_time
+
+noticed   undoing the last stroke leaves its plants
+            foliage_engine::tests::strokes_are_sent_when_they_or_their_ground_change_and_one_at_a_time
+
+noticed   a stroke takes the place of a deleted one
+            foliage::tests::a_stroke_goes_last_even_after_an_earlier_one_was_deleted
+
+noticed   an unknown species is recorded
+            foliage::tests::what_cannot_be_painted_is_refused_and_records_nothing
+
+noticed   the falloff and the density change places on the wire
+            foliage_engine::tests::the_request_is_the_one_the_engine_is_tested_with
+
+noticed   the panel's density does not reach the stroke
+            a_drag_with_the_foliage_brush_paints_plants_and_leaves_the_ground_alone
+
+noticed   a cancelled stroke stays in the picture
+            the_engine_is_shown_plants_while_they_are_painted_and_not_when_it_is_cancelled
+
+noticed   the engine is not shown the stroke
+            the_engine_is_shown_plants_while_they_are_painted_and_not_when_it_is_cancelled
+
+noticed   an erase keeps the paint's limits
+            panels::terrain_foliage::tests::an_erase_takes_no_limits_and_may_take_every_plant
+

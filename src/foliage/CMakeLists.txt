@@ -72,6 +72,7 @@ cy_add_module(
         src/grass_cover.cpp
         src/instance.cpp
         src/interaction.cpp
+        src/painting.cpp
         src/placement.cpp
         src/promotion.cpp
         src/species.cpp

@@ -53,6 +53,7 @@
 #include "map_layers.h"
 #include "map_minimap.h"
 #include "plant_draw.h"
+#include "plant_look.h"
 #include "present_pass.h"
 #include "rts_host.h"
 
@@ -1308,9 +1309,9 @@ struct MapRenderer::State {
             }
             const u32 shape = plant.variation % static_cast<u32>(fits.size());
             const f32 shade = static_cast<f32>(plant.variation) / 255.0F;
-            const Mat4 world = Mat4::from_translation(plant.position) *
-                               tilt_matrix(plant.tilt_x, plant.tilt_z) * yaw_matrix(plant.yaw) *
-                               Mat4::from_scale(fits[shape] * plant.scale);
+            const Mat4 world = plants::plant_placement(plant.position, plant.tilt_x, plant.tilt_z,
+                                                       plant.yaw, plant.scale) *
+                               Mat4::from_scale(fits[shape]);
             const Vec3 tint = kind.tint_a + ((kind.tint_b - kind.tint_a) * shade);
             if (Status placed = add_instance(first + shape, world, tint * kPlantBrightness, 0);
                 !placed) {

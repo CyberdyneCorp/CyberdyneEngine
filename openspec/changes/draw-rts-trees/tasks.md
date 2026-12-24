@@ -1,6 +1,6 @@
 # Tasks
 
-- [x] 1.1 `samples/plants`: the third-person demo's plant cook, draw and breeze, shared.
+- [x] 1.1 `samples/plants`: the third-person demo's plant drawing and breeze, shared.
 - [x] 1.2 The RTS map's pines, oaks and bushes drawn as plants, at the size of the trees they replace.
 - [x] 1.3 The coarsest level a camera from above is shown.
 - [x] 1.4 The kit's trees where the device cannot draw plants, and with `--no-plants`.

@@ -1,21 +1,16 @@
-# `samples/plants/` — the sample games' trees and bushes
+# samples/plants
 
-[`content/vegetation`](../../content/vegetation/README.md) cooked into a file a game loads, and drawn in its
-forward frame through [`cy::rendering-foliage-surface`](../../src/rendering/foliage_surface/README.md). The
-third-person demo and the RTS map share it. Not a sample itself.
+[`content/vegetation`](../../content/vegetation/README.md)'s trees, bushes and ferns as a renderer loads
+them. The [third-person sample](../14-third-person/README.md) grows them on its hillside, the
+[RTS map](../../docs/guides/rts-map.md) draws its forest as them, and the editor's viewport draws the ones an
+author paints.
 
-| File | What it holds |
+| | |
 |---|---|
-| `cook_plants.cpp` | `cy_plant_cook`: packs species, with their mips, into a `.cyplants` file |
-| `plant_set.h` | the file read back |
-| `plant_draw.h` | `PlantDraw`: materials, geometry, wind and pipelines; `choose_draws`: a plant's levels, on screen and in the sun's map; `scale_to_fill`: a plant the size of the mesh it stands in for |
-| `breeze.h` | the wind at a frame |
+| `cy_plant_cook` | packs every species, with its textures' mips, into `vegetation.cyplants` in the build tree |
+| `plant_set.h` | reads that file back |
+| `plant_look.h` | each plant's material numbers, how it stands in the wind, and when each level is drawn |
+| `plant_draw.h` | the plants in a game's own frame: `PlantDraw` for materials, geometry, wind and pipelines, `choose_draws` for the levels on screen and in the sun's map, `scale_to_fill` for one the size of the mesh it stands in for |
+| `breeze.h` | the wind at a frame, for a game's trees and grass |
 
-`cy_cook_plants(<target> <output> <species>...)` adds a cook to a build. Which map species is drawn as which
-plant is the table in `plant_draw.cpp`; one it does not name, the boulder, stays the map kit's mesh.
-
-The game owns its frame, material table, vertex streams and instances, and asks for a plant's draws when an
-instance is visible. `PlantDraw::supported` is false where there is no SPIR-V: the RTS draws its kit's trees
-there.
-
-Tests: `integration.rts_map_plants` and `integration.third_person_plants`.
+`cy_cooked_plants` is the target that makes the file; its `CY_COOKED_PLANTS_FILE` property is where.

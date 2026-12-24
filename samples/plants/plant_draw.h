@@ -25,19 +25,6 @@
 
 namespace sample::plants {
 
-/// What a map's species is drawn as, and how it stands in the wind.
-struct Kind {
-    const char* species;
-    const char* plant;
-    cy::Vec3 leaf_colour;
-    /// The light a leaf lets through, a channel at a time.
-    cy::Vec3 transmission;
-    cy::rendering::foliage::WindResponse wind;
-};
-
-/// Null for a species drawn as the map kit's mesh: the boulders.
-[[nodiscard]] const Kind* kind_of(const std::string& species) noexcept;
-
 struct DrawPart {
     cy::u32 first_index = 0;
     cy::u32 index_count = 0;

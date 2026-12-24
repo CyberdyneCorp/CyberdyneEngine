@@ -1,0 +1,12 @@
+# The species the editor's foliage brush paints, in the order the Terrain panel lists them. A plant's
+# key is its <key>.plant in this directory; a grass has no model, and is drawn as blades.
+#
+# <key> <plant | grass> <metres between two> <least scale> <greatest scale> <greatest lean, degrees> <label>
+#
+# A row's numbers are part of what a stroke grows: changing one moves or resizes the plants that are
+# already painted in every project. A grass's four numbers are not read.
+fir plant 4.0 0.8 1.25 3 Fir
+broadleaf plant 5.0 0.8 1.3 4 Broadleaf tree
+shrub plant 2.5 0.7 1.2 6 Shrub
+fern plant 1.0 0.7 1.4 10 Fern
+grass grass 0 0 0 0 Grass

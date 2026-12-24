@@ -4,7 +4,8 @@
 //! The interaction model and the ray against the ground have suites of their own. What is checked
 //! here is the assembly: the toggle command reaches the pointer, a drag lands on the evaluated
 //! ground, the engine is shown the stroke while the document is not, and one drag is one undo step.
-//! The road tool shares the pointer, the ground and the assembly, so it is checked here too.
+//! The road tool and the foliage brush share the pointer, the ground and the assembly, so they are
+//! checked here too.
 
 use cy_editor_commands::{Arguments, Registry, Scope};
 use cy_editor_core::Actor;
@@ -17,6 +18,7 @@ use cy_editor_interface::shell::Shell;
 use cy_editor_interface::thumbnails::Thumbnails;
 use cy_editor_protocol::{Message, ServiceEventKind, Session, read_frame, write_frame};
 use cy_editor_services::Editor;
+use cy_editor_services::foliage::{FoliageOp, FoliageStack};
 use cy_editor_services::runtime::RuntimeSession;
 use cy_editor_services::terrain::TerrainStack;
 use cy_editor_services::terrain_engine::LiveEdit;
@@ -251,14 +253,40 @@ impl Harness {
         intents
     }
 
+    fn painted(&self) -> FoliageStack {
+        let document = self.editor.workspace.active().expect("a world");
+        let document = self.editor.documents.get(document).expect("a world");
+        FoliageStack::read(document, self.terrain())
+    }
+
+    /// The next service request the editor sends, whichever it is.
+    fn sent(&mut self) -> (String, Vec<u8>) {
+        self.editor.pump();
+        loop {
+            let frame = read_frame(&mut self.engine.0)
+                .expect("a frame")
+                .expect("a frame");
+            if let Message::ServiceRequest {
+                operation, payload, ..
+            } = Message::decode(&frame).expect("a message")
+            {
+                return (operation, payload);
+            }
+        }
+    }
+
     /// Apply the one `terrain.stroke.commit` among `intents`, as the window does after the frame.
     fn commit(&mut self, intents: Vec<Intent>) -> Arguments {
+        self.commit_as("terrain.stroke.commit", intents)
+    }
+
+    fn commit_as(&mut self, wanted: &str, intents: Vec<Intent>) -> Arguments {
         let [Intent::Invoke(command, arguments)]: [Intent; 1] =
             intents.try_into().expect("one drag is one command")
         else {
             panic!("a stroke is a command");
         };
-        assert_eq!(command, "terrain.stroke.commit");
+        assert_eq!(command, wanted);
         self.invoke(&command, &arguments);
         arguments
     }
@@ -662,4 +690,74 @@ fn a_road_taken_away_while_it_is_dragged_ends_the_drag() {
     assert!(harness.editor.terrain.drawing().is_none());
     assert_eq!(harness.request(), empty);
     assert!(harness.frame(vec![button(ASIDE, false)]).is_empty());
+}
+
+#[test]
+fn a_drag_with_the_foliage_brush_paints_plants_and_leaves_the_ground_alone() {
+    let mut harness = Harness::new();
+    let ground = harness.request();
+    let foliage = &mut harness.inputs.terrain_foliage;
+    foliage.active = true;
+    foliage.plant = "shrub".into();
+    foliage.density = 0.75;
+    foliage.slope = Some([0.0, 30.0]);
+    let from = harness.ground(MIDDLE).expect("ground under the middle");
+    let intents = harness.drag(MIDDLE, BESIDE);
+    assert!(
+        harness.painted().strokes.is_empty(),
+        "nothing is recorded early"
+    );
+    let stroke = drawn(&harness.commit_as("foliage.stroke.commit", intents));
+    assert!((stroke.samples[0].x - from.x).abs() < 0.003);
+    assert!((stroke.samples[0].y - from.z).abs() < 0.003);
+    assert!((stroke.brush.strength - 0.75).abs() < 1e-6, "the density");
+
+    let painted = harness.painted();
+    assert_eq!(painted.strokes.len(), 1, "one drag is one stroke");
+    let tool = &painted.strokes[0].tool;
+    assert_eq!((tool.op, tool.plant.as_str()), (FoliageOp::Paint, "shrub"));
+    assert!((tool.limits.slope[1] - 30.0).abs() < 1e-6);
+    assert_eq!(
+        harness.request(),
+        ground,
+        "the ground's own stack is as it was"
+    );
+    harness.invoke("edit.undo", &Arguments::new());
+    assert!(
+        harness.painted().strokes.is_empty(),
+        "one undo takes it back"
+    );
+}
+
+#[test]
+fn the_engine_is_shown_plants_while_they_are_painted_and_not_when_it_is_cancelled() {
+    let mut harness = Harness::new();
+    harness.inputs.terrain_foliage.active = true;
+    harness.frame(vec![button(MIDDLE, true)]);
+    let live = harness
+        .editor
+        .foliage
+        .drawing()
+        .expect("a stroke in progress");
+    assert_eq!(live.tool.plant, "fir");
+    assert!(
+        harness.editor.terrain.drawing().is_none(),
+        "the ground is not sculpted"
+    );
+    let (operation, _) = harness.sent();
+    assert_eq!(
+        operation, "foliage.evaluate",
+        "it is sent before the release"
+    );
+
+    let intents = harness.frame(vec![egui::Event::Key {
+        key: egui::Key::Escape,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: egui::Modifiers::NONE,
+    }]);
+    assert!(intents.is_empty(), "a cancelled stroke records nothing");
+    assert!(harness.editor.foliage.drawing().is_none());
+    assert!(harness.painted().strokes.is_empty());
 }

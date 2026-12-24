@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
-// The sample games' trees and bushes as their renderers load them: content/vegetation cooked into
-// one file, with every texture's mips built.
+// Trees, bushes and ferns as a renderer loads them: content/vegetation cooked into one
+// file, with every texture's mips built.
 //
 // COOKED, IN ORDER: the magic, the image count and the species count; each image as its width,
 // height and colour space, then its RGBA8 mip chain; each species as its name, its materials'

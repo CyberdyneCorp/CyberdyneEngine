@@ -75,9 +75,8 @@ if(TARGET cy::import AND TARGET cy::foliage AND TARGET cy::terrain)
         VERBATIM)
     add_custom_target(cy_rts_map_package ALL DEPENDS "${CY_RTS_MAP_PACKAGE}")
 
-    # Its trees and bushes: content/vegetation's (samples/plants). The map has no ferns.
-    set(CY_RTS_MAP_PLANTS "${CMAKE_CURRENT_BINARY_DIR}/frontier.cyplants")
-    cy_cook_plants(cy_rts_map_plants "${CY_RTS_MAP_PLANTS}" fir broadleaf shrub)
+    # Its trees and bushes: samples/plants' cooked ones.
+    get_target_property(CY_RTS_MAP_PLANTS cy_cooked_plants CY_COOKED_PLANTS_FILE)
 
     if(CY_BUILD_TESTS)
         get_directory_property(rts_map_budget DIRECTORY "${CMAKE_SOURCE_DIR}/tests"
@@ -115,7 +114,7 @@ if(TARGET cy::import AND TARGET cy::foliage AND TARGET cy::terrain)
             DEPENDENCIES cy_sample_rts_map cy_sample_plant_draw cy::core-base cy::core-memory
             DEFINITIONS CY_RTS_MAP_PACKAGE="${CY_RTS_MAP_PACKAGE}"
                         CY_RTS_MAP_PLANTS="${CY_RTS_MAP_PLANTS}")
-        add_dependencies(cy_test_integration_rts_map_plants cy_rts_map_package cy_rts_map_plants)
+        add_dependencies(cy_test_integration_rts_map_plants cy_rts_map_package cy_cooked_plants)
     endif()
 endif()
 
@@ -295,7 +294,7 @@ if(CY_RENDERER_VULKAN)
         target_compile_definitions(cy_sample_rts-api PRIVATE CY_RTS_API_MAP=1
                                    "CY_RTS_API_MAP_PACKAGE=\"${CY_RTS_MAP_PACKAGE}\""
                                    "CY_RTS_API_PLANTS=\"${CY_RTS_MAP_PLANTS}\"")
-        add_dependencies(cy_sample_rts-api cy_rts_map_package cy_rts_map_plants)
+        add_dependencies(cy_sample_rts-api cy_rts_map_package cy_cooked_plants)
     endif()
 endif()
 

@@ -96,6 +96,8 @@ struct GrassPatch {
     }
     /// Blades this patch would expand at full density and full area.
     [[nodiscard]] u32 full_blade_count() const noexcept;
+
+    friend constexpr bool operator==(const GrassPatch&, const GrassPatch&) noexcept = default;
 };
 
 static_assert(sizeof(GrassPatch) == 32,

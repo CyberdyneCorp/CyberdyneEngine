@@ -6836,3 +6836,46 @@ fn the_menus_sample_is_authored_by_the_ui_layout_tools() {
         "undoing the session left a document behind"
     );
 }
+
+fn history_length(editor: &Editor) -> usize {
+    let document = editor.workspace.active().unwrap();
+    editor
+        .documents
+        .get(document)
+        .unwrap()
+        .history()
+        .entries()
+        .len()
+}
+
+#[test]
+fn foliage_is_painted_as_one_undo_step_over_mcp() {
+    let mut editor = Editor::new(Actor::human("designer"));
+    editor.open_document("worlds/city.cyworld").unwrap();
+    let (refused, created) = call_tool(&mut editor, 2, "terrain.create", &[]);
+    assert!(!refused, "{created}");
+    let terrain = created
+        .lines()
+        .find_map(|line| line.strip_prefix("terrain = "))
+        .expect("the reply names the terrain");
+    let before = history_length(&editor);
+    let stroke = |plant| {
+        [
+            ("terrain", terrain),
+            ("points", "0.2 0.2; 0.4 0.4"),
+            ("plant", plant),
+        ]
+    };
+
+    let (refused, text) = call_tool(&mut editor, 3, "foliage.brush.apply", &stroke("fir"));
+    assert!(!refused, "{text}");
+    assert_eq!(history_length(&editor), before + 1);
+
+    let (refused, text) = call_tool(&mut editor, 4, "foliage.brush.apply", &stroke("baobab"));
+    assert!(refused, "a species the engine lacks was painted: {text}");
+    assert!(text.contains("fir"), "the refusal lists no species: {text}");
+    assert_eq!(history_length(&editor), before + 1);
+
+    let (refused, text) = call_tool(&mut editor, 5, "foliage.status", &[]);
+    assert!(!refused, "{text}");
+}

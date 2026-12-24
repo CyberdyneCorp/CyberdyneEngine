@@ -51,4 +51,5 @@ wood    low     plants     5.61    1.63    271   0.658   0.057   0.189
 wood    baked   kit        5.44    1.71    128   0.530   0.081   0.142
 wood    baked   plants     5.49    1.62    271   0.520   0.057   0.188
 
-SIZE. frontier.cyplants, the three species with their mips, is 40.1 MB. The cooked map is unchanged.
+SIZE. The packaged game carries vegetation.cyplants, every species with its mips.
+It is 45.9 MB, uncompressed.
