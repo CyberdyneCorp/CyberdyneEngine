@@ -68,7 +68,7 @@ fn a_stroke_being_made_follows_the_recorded_ones_and_is_marked() {
     // One record: the species, the operation, the state, seven numbers and one sample.
     let record = &shown[resting.len()..];
     assert_eq!(record.len(), 4 + 1 + 1 + 28 + 4 + 12);
-    assert_eq!((record[0], record[4], record[5]), (3, 0, IN_PROGRESS));
+    assert_eq!((record[0], record[4], record[5]), (3, 0, 2));
     let elsewhere = LiveFoliage {
         terrain: NodeId::from_u128(9),
         ..live
