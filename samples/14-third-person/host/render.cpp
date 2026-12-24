@@ -35,6 +35,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <deque>
 #include <iterator>
 #include <utility>
 #include <vector>
@@ -45,6 +46,7 @@
 #include "grass.h"
 #include "hero_rig.h"
 #include "level.h"
+#include "map_blocks.h"
 #include "map_format.h"
 #include "map_layers.h"
 #include "plant_set.h"
@@ -492,6 +494,8 @@ struct Renderer::State {
             return attached;
         }
         pipeline::PipelineSetup setup;
+        setup.material_anisotropy = layered::ground_anisotropy(
+            options.layered_ground ? layered::GroundTier::High : layered::GroundTier::Baked);
         setup.color_format = description.color_format;
         setup.depth_format = description.depth_format;
         setup.output_format = kOutputFormat;
@@ -559,15 +563,43 @@ struct Renderer::State {
         u32 width = 0;
         u32 height = 0;
         u32 mips = 0;
-        bool srgb = false;
+        cy::render::TextureFormat format = cy::render::TextureFormat::Rgba8Unorm;
         cy::Span<const u8> pixels;
     };
 
-    [[nodiscard]] static SourceImage level_image(const map::TextureData& from) noexcept {
-        return SourceImage{
-            "level texture", from.width,
-            from.height,     from.mips,
-            from.srgb,       cy::Span<const u8>(from.pixels.data(), from.pixels.size())};
+    [[nodiscard]] static cy::render::TextureFormat texture_format(
+        const map::TextureData& texture) noexcept {
+        using cy::render::TextureFormat;
+        switch (texture.format) {
+            case map::PixelFormat::Bc7:
+                return texture.srgb ? TextureFormat::Bc7Srgb : TextureFormat::Bc7Unorm;
+            case map::PixelFormat::Bc5:
+                return TextureFormat::Bc5Unorm;
+            case map::PixelFormat::Rgba8:
+                break;
+        }
+        return texture.srgb ? TextureFormat::Rgba8Srgb : TextureFormat::Rgba8Unorm;
+    }
+
+    /// One of the level's textures. On a device that samples no blocks it is decoded into `decoded`
+    /// at half the edge, which is the memory the blocks took.
+    [[nodiscard]] Status add_level_image(const map::TextureData& from,
+                                         std::deque<map::TextureData>& decoded,
+                                         std::vector<SourceImage>& out) const {
+        const map::TextureData* texture = &from;
+        if (from.format != map::PixelFormat::Rgba8 &&
+            !layered::samples_layer_blocks(device->capabilities())) {
+            decoded.push_back(from);
+            if (Status made = map::uncompress_texture(1, decoded.back()); !made) {
+                return made;
+            }
+            texture = &decoded.back();
+        }
+        out.push_back(
+            SourceImage{"level texture", texture->width, texture->height, texture->mips,
+                        texture_format(*texture),
+                        cy::Span<const u8>(texture->pixels.data(), texture->pixels.size())});
+        return cy::ok();
     }
 
     /// The level's textures, the plants' and, last, the baked albedo, resident in the device's
@@ -593,10 +625,13 @@ struct Renderer::State {
         if (Status made = textures.initialize(*device, *allocator, sampler); !made) {
             return made;
         }
+        std::deque<map::TextureData> decoded;
         std::vector<SourceImage> sources;
         sources.reserve(content.textures.size() + plant_set.images.size() + 1U);
         for (const map::TextureData& texture : content.textures) {
-            sources.push_back(level_image(texture));
+            if (Status added = add_level_image(texture, decoded, sources); !added) {
+                return added;
+            }
         }
         for (const plants::Image& image : plant_set.images) {
             SourceImage source;
@@ -604,26 +639,35 @@ struct Renderer::State {
             source.width = image.width;
             source.height = image.height;
             source.mips = foliage::mip_count(image.width, image.height);
-            source.srgb = image.srgb;
+            source.format = image.srgb ? cy::render::TextureFormat::Rgba8Srgb
+                                       : cy::render::TextureFormat::Rgba8Unorm;
             source.pixels = cy::Span<const u8>(image.mips.data(), image.mips.size());
             sources.push_back(source);
         }
-        sources.push_back(level_image(content.albedo));
+        if (Status added = add_level_image(content.albedo, decoded, sources); !added) {
+            return added;
+        }
         const usize first_layer = sources.size();
         if (options.layered_ground) {
+            std::vector<const map::TextureData*> ground_images;
+            ground_images.reserve(content.layers.textures.size() + 2U);
             for (const map::TextureData& texture : content.layers.textures) {
-                sources.push_back(level_image(texture));
+                ground_images.push_back(&texture);
             }
-            sources.push_back(level_image(content.layers.indices));
-            sources.push_back(level_image(content.layers.weights));
+            ground_images.push_back(&content.layers.indices);
+            ground_images.push_back(&content.layers.weights);
+            for (const map::TextureData* texture : ground_images) {
+                if (Status added = add_level_image(*texture, decoded, sources); !added) {
+                    return added;
+                }
+            }
         }
         std::vector<pipeline::TextureUpload> uploads;
         std::vector<cy::render::TextureHandle> handles;
         for (const SourceImage& texture : sources) {
             cy::render::TextureRecord record;
             record.name = cy::Name::intern(texture.name);
-            record.format = texture.srgb ? cy::render::TextureFormat::Rgba8Srgb
-                                         : cy::render::TextureFormat::Rgba8Unorm;
+            record.format = texture.format;
             record.usage_class = cy::render::TextureUsageClass::Color;
             record.width = texture.width;
             record.height = texture.height;

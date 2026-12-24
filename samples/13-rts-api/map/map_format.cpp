@@ -408,6 +408,7 @@ void encode_texture(const TextureData& texture, std::vector<u8>& out) {
     writer.put(texture.height);
     writer.put(texture.mips);
     writer.put(static_cast<u8>(texture.srgb ? 1U : 0U));
+    writer.put(static_cast<u8>(texture.format));
     writer.put(static_cast<u32>(texture.pixels.size()));
     out.insert(out.end(), texture.pixels.begin(), texture.pixels.end());
 }
@@ -606,15 +607,24 @@ Status decode_texture(cy::Span<const u8> bytes, TextureData& out) {
     out.height = reader.get<u32>();
     out.mips = reader.get<u32>();
     out.srgb = reader.get<u8>() != 0;
+    const auto format = reader.get<u8>();
     if (out.width == 0 || out.height == 0 || out.width > kMaxTextureEdge ||
         out.height > kMaxTextureEdge || out.mips == 0 || out.mips > 13U) {
         reader.fail("the texture's extent or mip count is out of range");
         return reader.finish();
     }
+    if (format > static_cast<u8>(PixelFormat::Bc5)) {
+        reader.fail("the texture's pixel format is not one this build reads");
+        return reader.finish();
+    }
+    out.format = static_cast<PixelFormat>(format);
     u64 expected = 0;
     for (u32 level = 0; level < out.mips; ++level) {
-        expected += static_cast<u64>(std::max(out.width >> level, 1U)) *
-                    std::max(out.height >> level, 1U) * 4U;
+        const u64 width = std::max(out.width >> level, 1U);
+        const u64 height = std::max(out.height >> level, 1U);
+        expected += out.format == PixelFormat::Rgba8
+                        ? width * height * 4U
+                        : ((width + 3U) / 4U) * ((height + 3U) / 4U) * 16U;
     }
     reader.array(out.pixels, static_cast<u32>(expected));
     if (out.pixels.size() != expected) {

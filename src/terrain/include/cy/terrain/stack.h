@@ -248,6 +248,13 @@ public:
     /// re-cook key on it, and `TerrainTile::derivation_key` carries it forward.
     [[nodiscard]] u64 derivation_key(const TileCoord& coord) const noexcept;
 
+    /// Everything `evaluate()` READS for this tile, hashed: `derivation_key()` without the
+    /// modifiers, and the dabs of a stroke, that cannot reach it. Two stacks whose keys agree
+    /// evaluate the tile to the same bytes, so an author's region keeps the tiles an edit did not
+    /// reach (region.h). A modifier that covers the terrain is in every tile's key.
+    [[nodiscard]] Expected<u64, Error> evaluation_key(Allocator& allocator,
+                                                      const TileCoord& coord) const noexcept;
+
     /// The tiles one modifier's edit reaches at a level: its bounds expanded by its declared
     /// radius, and nothing else.
     [[nodiscard]] Status dirty_tiles(u32 index, u8 level, Array<TileCoord>& out) const noexcept;
@@ -262,31 +269,65 @@ private:
     /// A padded height grid: the tile plus one sample for every neighbourhood pass that reaches it.
     struct Padded {
         Array<f32> heights;
+        /// What `diffuse` weighs each sample by, kept from its first pass for the rest.
+        Array<f32> weights;
         u32 edge = 0;
         u32 pad = 0;
 
-        explicit Padded(Allocator& allocator) noexcept : heights(allocator) {}
+        explicit Padded(Allocator& allocator) noexcept : heights(allocator), weights(allocator) {}
 
         [[nodiscard]] f32& at(u32 i, u32 j) noexcept { return heights[(j * edge) + i]; }
         [[nodiscard]] f32 at(u32 i, u32 j) const noexcept { return heights[(j * edge) + i]; }
     };
 
+    /// A modifier that reaches an area, with the range of its dabs that do.
+    struct ReachingModifier {
+        u32 index = 0;
+        u32 first_dab = 0;
+        u32 dab_count = 0;
+    };
+    /// The enabled modifiers that reach an area, in stack order.
+    struct Reaching {
+        Array<ReachingModifier> modifiers;
+        Array<BrushPoint> dabs;
+
+        explicit Reaching(Allocator& allocator) noexcept : modifiers(allocator), dabs(allocator) {}
+
+        [[nodiscard]] Span<const BrushPoint> dabs_of(const ReachingModifier& entry) const noexcept {
+            return dabs.span().subspan(entry.first_dab, entry.dab_count);
+        }
+    };
+
+    /// Everything a tile with this halo reads, and one sample more, so that no rounding of a
+    /// position decides whether a modifier counts.
+    [[nodiscard]] TerrainBounds read_area(const TileCoord& coord, u32 pad) const noexcept;
+    [[nodiscard]] static bool touches(const Modifier& modifier, const TerrainBounds& area) noexcept;
+    [[nodiscard]] Expected<Reaching, Error> reaching(Allocator& allocator,
+                                                     const TerrainBounds& area) const noexcept;
+    [[nodiscard]] Span<const BrushPoint> dabs_of(const Modifier& modifier) const noexcept;
+    [[nodiscard]] static f32 brush_weight(const Modifier& modifier, Span<const BrushPoint> dabs,
+                                          f64 x, f64 z) noexcept;
+    [[nodiscard]] u64 hash_ground(const TileCoord& coord) const noexcept;
+    [[nodiscard]] u64 hash_points(u64 key, const Modifier& modifier) const noexcept;
+    [[nodiscard]] u64 hash_grids(u64 key, const Modifier& modifier) const noexcept;
     [[nodiscard]] u32 halo_samples(const TileCoord& coord) const noexcept;
     [[nodiscard]] Expected<Padded, Error> generate(Allocator& allocator, const TileCoord& coord,
                                                    u32 pad) const noexcept;
-    void apply(const Modifier& modifier, u32 index, const TileCoord& coord,
-               Padded& grid) const noexcept;
+    void apply(const Modifier& modifier, u32 index, Span<const BrushPoint> dabs,
+               const TileCoord& coord, Padded& grid) const noexcept;
     /// The modifier's contribution at one position, in metres, and the weight it carries there.
-    [[nodiscard]] f32 contribution(const Modifier& modifier, u32 index, f64 x, f64 z,
-                                   f32 current) const noexcept;
-    void write_material(const Modifier& modifier, const TileCoord& coord,
-                        TerrainTile& tile) const noexcept;
-    void write_brush_material(const Modifier& modifier, const TileCoord& coord,
-                              TerrainTile& tile) const noexcept;
+    [[nodiscard]] f32 contribution(const Modifier& modifier, u32 index, Span<const BrushPoint> dabs,
+                                   f64 x, f64 z, f32 current) const noexcept;
+    void write_material(const Modifier& modifier, Span<const BrushPoint> dabs,
+                        const TileCoord& coord, TerrainTile& tile) const noexcept;
+    void write_brush_material(const Modifier& modifier, Span<const BrushPoint> dabs,
+                              const TileCoord& coord, TerrainTile& tile) const noexcept;
     /// Blend each sample toward its four neighbours' mean, once per declared pass: an erosion
     /// modifier, or a smooth brush.
-    void diffuse(const Modifier& modifier, const TileCoord& coord, Padded& grid) const noexcept;
-    [[nodiscard]] f32 diffusion_weight(const Modifier& modifier, f64 x, f64 z) const noexcept;
+    void diffuse(const Modifier& modifier, Span<const BrushPoint> dabs, const TileCoord& coord,
+                 Padded& grid) const noexcept;
+    [[nodiscard]] static f32 diffusion_weight(const Modifier& modifier, Span<const BrushPoint> dabs,
+                                              f64 x, f64 z) noexcept;
     [[nodiscard]] f64 sample_x(const TileCoord& coord, const Padded& grid, u32 i) const noexcept;
     [[nodiscard]] f64 sample_z(const TileCoord& coord, const Padded& grid, u32 j) const noexcept;
 

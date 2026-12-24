@@ -861,9 +861,12 @@ mod tests {
         let clouds = 1;
         // The switch that hands the viewport's left drag to the terrain brush.
         let terrain_brush = 1;
+        // The material of a terrain's unpainted ground.
+        let terrain_ground = 1;
         assert_eq!(
             registry.len(),
             earlier
+                + terrain_ground
                 + audio
                 + navigation
                 + lighting

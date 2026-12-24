@@ -43,6 +43,8 @@ art 3 2.5 0.9 content/terrain/textures/sand_albedo.png content/terrain/textures/
 art 4 2.4 0.9 content/terrain/textures/paving_albedo.png content/terrain/textures/paving_normal.png content/terrain/textures/paving_data.png
 art 5 4 0.8 content/terrain/textures/meadow_albedo.png content/terrain/textures/meadow_normal.png content/terrain/textures/meadow_data.png
 art 6 2.4 0.5 content/terrain/textures/meadow_albedo.png content/terrain/textures/meadow_normal.png content/terrain/textures/meadow_data.png
+# The flagstones' joints line up, so their repeat is left alone.
+pattern 4
 slope-layer 2 30 42
 shore-layer 3 1.0
 

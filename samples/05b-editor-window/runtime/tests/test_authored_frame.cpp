@@ -471,11 +471,7 @@ void write_terrain_shot(const AuthoredFrame& frame) {
 #endif
 }
 
-// The terrain the engine evaluated for the editor draws at the terrain root, a hole it cut shows
-// the background through the surface, and withdrawing it draws nothing again.
-void check_editor_terrain(AuthoredFrame& frame) {
-    ser::World world(allocator());
-    CY_REQUIRE(ser::read_world(kTerrainRoot, "worlds/terrain.cyworld", world).has_value());
+first_light::Camera terrain_view() {
     first_light::Camera view;
     view.position[0] = 16.0;
     view.position[1] = 24.0;
@@ -484,6 +480,86 @@ void check_editor_terrain(AuthoredFrame& frame) {
     view.up = Vec3{0.0F, 1.0F, 0.0F};
     view.fov_y_radians = 0.9F;
     view.near_plane = 0.1F;
+    return view;
+}
+
+/// `terrain_request` with its second dab somewhere else, so that a tile it covered is restored.
+std::vector<u8> moved_dab(float x, float z) {
+    std::vector<u8> request = terrain_request(true);
+    const std::size_t dab = request.size() - 12;
+    std::memcpy(request.data() + dab, &x, sizeof(x));
+    std::memcpy(request.data() + dab + 4, &z, sizeof(z));
+    return request;
+}
+
+/// `terrain_request` with its raise at a quarter of the strength, so that the highest ground falls.
+std::vector<u8> gentler_raise() {
+    std::vector<u8> request = terrain_request(false);
+    const float strength = 0.25F;
+    const std::size_t at = request.size() - 24;
+    float was = 0.0F;
+    std::memcpy(&was, request.data() + at, sizeof(was));
+    CY_REQUIRE_EQ(was, 1.0F);
+    std::memcpy(request.data() + at, &strength, sizeof(strength));
+    return request;
+}
+
+// A terrain drawn by copying the changed tiles over the last one is the terrain drawn from
+// scratch: its pixels and its bounds, with a hole cut, moved and filled in, the ground lowered
+// and the region resized.
+void check_terrain_changes(AuthoredFrame& frame) {
+    ser::World world(allocator());
+    CY_REQUIRE(ser::read_world(kTerrainRoot, "worlds/terrain.cyworld", world).has_value());
+    const first_light::Camera view = terrain_view();
+    std::vector<u8> stretched = terrain_request(true);
+    const float extent = 48.0F;
+    std::memcpy(stretched.data() + 24, &extent, sizeof(extent));
+    std::vector<std::vector<u8>> requests{terrain_request(false), terrain_request(true),
+                                          moved_dab(0.3F, 0.6F),  terrain_request(false),
+                                          gentler_raise(),        stretched};
+    // Two tiles along each edge, of which an edit changes some.
+    for (std::vector<u8>& request : requests) {
+        request[20] = 2;
+    }
+    editor::TerrainPreview preview(allocator());
+    Array<u8> reply(allocator());
+    const auto draw = [&](Array<u32>& pixels) {
+        CY_REQUIRE(
+            frame.set_terrain(preview.snapshot(), preview.region().extent, preview.generation()));
+        // One turn of the temporal jitter, so that every draw starts and ends on the same one.
+        for (u32 turn = 0; turn < rendering::JitterConfig{}.length; ++turn) {
+            CY_REQUIRE(frame.render(world, view));
+        }
+        CY_REQUIRE(pixels.append(frame.pixels()));
+        Array<render::GpuInstance> instances(allocator());
+        Array<render::DrawItem> draws(allocator());
+        CY_REQUIRE(frame.publish(view, instances, draws));
+        CY_REQUIRE_EQ(instances.size(), 1U);
+        return instances[0];
+    };
+    for (std::size_t step = 0; step < requests.size(); ++step) {
+        CY_TEST_INFO("change " << step);
+        const std::vector<u8>& request = requests[step];
+        CY_REQUIRE(preview.evaluate({request.data(), request.size()}, reply));
+        Array<u32> changed(allocator());
+        Array<u32> whole(allocator());
+        const render::GpuInstance after = draw(changed);
+        CY_REQUIRE(frame.set_terrain(nullptr, 0.0F, 0));
+        const render::GpuInstance fresh = draw(whole);
+        CY_CHECK_EQ(differing_pixels(changed.span(), whole.span()), 0U);
+        CY_CHECK_EQ(after.bounds_radius, fresh.bounds_radius);
+        for (int axis = 0; axis < 3; ++axis) {
+            CY_CHECK_EQ(after.bounds_center[axis], fresh.bounds_center[axis]);
+        }
+    }
+}
+
+// The terrain the engine evaluated for the editor draws at the terrain root, a hole it cut shows
+// the background through the surface, and withdrawing it draws nothing again.
+void check_editor_terrain(AuthoredFrame& frame) {
+    ser::World world(allocator());
+    CY_REQUIRE(ser::read_world(kTerrainRoot, "worlds/terrain.cyworld", world).has_value());
+    const first_light::Camera view = terrain_view();
 
     CY_REQUIRE(frame.set_terrain(nullptr, 0.0F, 0));
     CY_REQUIRE(frame.render(world, view));
@@ -1621,6 +1697,7 @@ CY_TEST_CASE("authored native frame draws the terrain the engine evaluated for t
         AuthoredFrame frame(allocator(), *native);
         CY_REQUIRE(frame.initialize(kTerrainShotWidth, kTerrainShotHeight, CY_TEST_PROJECT));
         check_editor_terrain(frame);
+        check_terrain_changes(frame);
     }
     rhi::destroy_device(allocator(), native);
 }

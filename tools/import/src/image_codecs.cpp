@@ -330,42 +330,51 @@ struct PngHeader {
     }
 }
 
-/// PNG's five per-row filters, undone in place over the already-reconstructed previous row.
-void undo_filter(u8 filter, u8* row, const u8* previous, usize row_bytes, usize step) noexcept {
-    for (usize index = 0; index < row_bytes; ++index) {
-        const u32 left = index >= step ? row[index - step] : 0U;
-        const u32 up = previous != nullptr ? previous[index] : 0U;
-        const u32 up_left = (previous != nullptr && index >= step) ? previous[index - step] : 0U;
-        u32 addend = 0;
-        switch (filter) {
-            case 1:
-                addend = left;
-                break;
-            case 2:
-                addend = up;
-                break;
-            case 3:
-                addend = (left + up) / 2U;
-                break;
-            case 4: {
-                const auto estimate = static_cast<i32>(left + up - up_left);
-                const i32 distance_left = std::abs(estimate - static_cast<i32>(left));
-                const i32 distance_up = std::abs(estimate - static_cast<i32>(up));
-                const i32 distance_up_left = std::abs(estimate - static_cast<i32>(up_left));
-                if (distance_left <= distance_up && distance_left <= distance_up_left) {
-                    addend = left;
-                } else if (distance_up <= distance_up_left) {
-                    addend = up;
-                } else {
-                    addend = up_left;
-                }
-                break;
+/// PNG's fourth predictor: whichever of the three is nearest `left + up - up_left`, in that order.
+/// Written as selections because the choice follows the picture, which no branch predictor does.
+[[nodiscard]] i32 paeth(i32 left, i32 up, i32 up_left) noexcept {
+    const i32 from_left = std::abs(up - up_left);
+    const i32 from_up = std::abs(left - up_left);
+    const i32 from_up_left = std::abs(left + up - (2 * up_left));
+    const i32 other = from_up <= from_up_left ? up : up_left;
+    return from_left <= std::min(from_up, from_up_left) ? left : other;
+}
+
+/// PNG's per-row filters, undone in place over the already-reconstructed row above, which for the
+/// first row is zeros. A loop a filter: the choice is the row's, not the byte's.
+void undo_filter(u8 filter, u8* row, const u8* above, usize row_bytes, usize step) noexcept {
+    const usize first = std::min(step, row_bytes);
+    switch (filter) {
+        case 1:
+            for (usize index = first; index < row_bytes; ++index) {
+                row[index] = static_cast<u8>(row[index] + row[index - step]);
             }
-            default:
-                addend = 0;
-                break;
-        }
-        row[index] = static_cast<u8>((static_cast<u32>(row[index]) + addend) & 0xFFU);
+            break;
+        case 2:
+            for (usize index = 0; index < row_bytes; ++index) {
+                row[index] = static_cast<u8>(row[index] + above[index]);
+            }
+            break;
+        case 3:
+            for (usize index = 0; index < first; ++index) {
+                row[index] = static_cast<u8>(row[index] + (above[index] / 2U));
+            }
+            for (usize index = first; index < row_bytes; ++index) {
+                const u32 sum = static_cast<u32>(row[index - step]) + above[index];
+                row[index] = static_cast<u8>(row[index] + (sum / 2U));
+            }
+            break;
+        case 4:
+            for (usize index = 0; index < first; ++index) {
+                row[index] = static_cast<u8>(row[index] + above[index]);
+            }
+            for (usize index = first; index < row_bytes; ++index) {
+                row[index] = static_cast<u8>(
+                    row[index] + paeth(row[index - step], above[index], above[index - step]));
+            }
+            break;
+        default:
+            break;
     }
 }
 
@@ -490,17 +499,22 @@ struct PngPalette {
         return make_unexpected(resized.error());
     }
 
-    u8* previous = nullptr;
+    Array<u8> zeros;
+    if (Status resized = zeros.resize(row_bytes); !resized) {
+        return make_unexpected(resized.error());
+    }
+    std::memset(zeros.data(), 0, row_bytes);
+    const u8* above = zeros.data();
     for (u32 row = 0; row < header.height; ++row) {
         u8* line = raw.data() + (static_cast<usize>(row) * (row_bytes + 1U));
         const u8 filter = line[0];
         if (filter > 4) {
             return fail(ErrorCode::InvalidArgument, "a PNG row filter this build does not know");
         }
-        undo_filter(filter, line + 1, previous, row_bytes, step);
+        undo_filter(filter, line + 1, above, row_bytes, step);
         expand_scanline(line + 1, header, channels,
                         image.pixels.data() + (static_cast<usize>(row) * header.width * channels));
-        previous = line + 1;
+        above = line + 1;
     }
     if (header.colour_type == 0 && header.bit_depth < 8) {
         scale_greyscale(image.pixels, header.bit_depth);

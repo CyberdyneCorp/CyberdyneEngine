@@ -8,6 +8,10 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
+
+#include "map_blocks.h"
+#include "map_math.h"
 
 namespace sample::rts::map {
 namespace {
@@ -111,7 +115,7 @@ void surface_from_height(LayerField& field, f32 metres, f32 relief) {
         f32 factor = 1.0F + (layer.contrast * 2.0F * (noise - 0.5F));
         if (layer.rows) {
             const f32 u = (static_cast<f32>(texel % edge) + 0.5F) / static_cast<f32>(edge);
-            const f32 furrow = std::sin(u * static_cast<f32>(kDetailsPerRepeat) * 6.2831853F);
+            const f32 furrow = portable_sin_turns(static_cast<f64>(u) * kDetailsPerRepeat);
             height = 0.5F + (0.4F * furrow) + (0.2F * (noise - 0.5F));
             factor = 1.0F + (layer.contrast * 0.5F * furrow) + (0.15F * (noise - 0.5F));
         }
@@ -150,13 +154,17 @@ void surface_from_height(LayerField& field, f32 metres, f32 relief) {
         total[2] += static_cast<cy::f64>(texel.z);
     }
     const auto count = static_cast<cy::f64>(art.linear.size());
+    f32 mean[3];
+    for (u32 channel = 0; channel < 3U; ++channel) {
+        mean[channel] = static_cast<f32>(std::max(total[channel] / count, 1.0e-4));
+    }
     const auto about_mean = [&](f32 value, u32 channel) {
-        const auto mean = static_cast<f32>(std::max(total[channel] / count, 1.0e-4));
-        return 1.0F + (strength * ((value / mean) - 1.0F));
+        return 1.0F + (strength * ((value / mean[channel]) - 1.0F));
     };
     LayerField field;
     field.width = art.width;
     field.height = art.height;
+    field.colour_height.reserve(art.linear.size());
     for (const Vec3& texel : art.linear) {
         field.colour_height.push_back(Vec4{layer.colour.x * about_mean(texel.x, 0),
                                            layer.colour.y * about_mean(texel.y, 1),
@@ -174,8 +182,9 @@ void add_furrows(const LayerBake& layer, f32 repeat, LayerField& field) {
     for (usize texel = 0; texel < field.surface.size(); ++texel) {
         const f32 u =
             (static_cast<f32>(texel % field.width) + 0.5F) / static_cast<f32>(field.width);
-        const f32 furrow = std::sin(u * turn);
-        const f32 slope = 0.4F * kRowsRelief * std::cos(u * turn) * turn / repeat;
+        const f64 along = static_cast<f64>(u) * static_cast<f64>(furrows);
+        const f32 furrow = portable_sin_turns(along);
+        const f32 slope = 0.4F * kRowsRelief * portable_cos_turns(along) * turn / repeat;
         Vec4& surface = field.surface[texel];
         const f32 nx = (surface.x * 2.0F) - 1.0F;
         const f32 ny = (surface.y * 2.0F) - 1.0F;
@@ -190,9 +199,23 @@ void add_furrows(const LayerBake& layer, f32 repeat, LayerField& field) {
     }
 }
 
+/// A companion map, whose texel under the colour's (x, y) is (x, y) / `step`.
+struct Companion {
+    cy::import::ImageData image;
+    u32 step = 1;
+
+    /// The row under the colour's row `y`, and the texel of it under its column `x`.
+    [[nodiscard]] const u8* row(u32 y) const noexcept {
+        return image.pixels.data() + (static_cast<usize>(y / step) * image.width * image.channels);
+    }
+    [[nodiscard]] const u8* under(const u8* row, u32 x) const noexcept {
+        return row + (static_cast<usize>(x / step) * image.channels);
+    }
+};
+
+/// Read a companion of the colour's size, or of a whole fraction of it.
 [[nodiscard]] Status decode_companion(const std::string& path, const LayerField& field,
-                                      u32 channels, cy::import::ImageData& out,
-                                      std::string& detail) {
+                                      u32 channels, Companion& out, std::string& detail) {
     detail = path;
     std::vector<u8> bytes;
     if (Status read = read_file(path, bytes); !read) {
@@ -203,12 +226,14 @@ void add_furrows(const LayerBake& layer, f32 repeat, LayerField& field) {
     if (!decoded) {
         return cy::make_unexpected(decoded.error());
     }
-    if (decoded->channels < channels || decoded->width != field.width ||
-        decoded->height != field.height) {
+    const u32 step = std::max(field.width / std::max(decoded->width, 1U), 1U);
+    if (decoded->channels < channels || decoded->width * step != field.width ||
+        decoded->height * step != field.height) {
         return cy::fail(cy::ErrorCode::Unsupported,
                         "a layer's surface map is not the size and channels its colour needs");
     }
-    out = std::move(*decoded);
+    out.image = std::move(*decoded);
+    out.step = step;
     detail.clear();
     return cy::ok();
 }
@@ -218,8 +243,8 @@ void add_furrows(const LayerBake& layer, f32 repeat, LayerField& field) {
 /// The cavity is the nearest thing to a height those images record.
 [[nodiscard]] Status read_companions(const SourceLayer& layer, const std::string& content_root,
                                      LayerField& field, std::string& detail) {
-    cy::import::ImageData normal;
-    cy::import::ImageData data;
+    Companion normal;
+    Companion data;
     if (Status read =
             decode_companion(content_root + "/" + layer.normal_path, field, 3, normal, detail);
         !read) {
@@ -231,11 +256,16 @@ void add_furrows(const LayerBake& layer, f32 repeat, LayerField& field) {
         return read;
     }
     const auto unit = [](u8 value) { return static_cast<f32>(value) / 255.0F; };
-    for (usize texel = 0; texel < field.surface.size(); ++texel) {
-        const u8* n = normal.pixels.data() + (texel * normal.channels);
-        const u8* d = data.pixels.data() + (texel * data.channels);
-        field.surface[texel] = Vec4{unit(n[0]), unit(n[1]), unit(d[0]), unit(d[1])};
-        field.colour_height[texel].w = unit(d[3]);
+    usize texel = 0;
+    for (u32 y = 0; y < field.height; ++y) {
+        const u8* normals = normal.row(y);
+        const u8* rest = data.row(y);
+        for (u32 x = 0; x < field.width; ++x, ++texel) {
+            const u8* n = normal.under(normals, x);
+            const u8* d = data.under(rest, x);
+            field.surface[texel] = Vec4{unit(n[0]), unit(n[1]), unit(d[0]), unit(d[1])};
+            field.colour_height[texel].w = unit(d[3]);
+        }
     }
     return cy::ok();
 }
@@ -294,6 +324,41 @@ void reduce_to(u32 edge, LayerField& field) {
     }
     if (art && bake.rows) {
         add_furrows(bake, metres, field);
+    }
+    return cy::ok();
+}
+
+/// The field as the three textures a renderer samples.
+[[nodiscard]] Status encode_layer(LayerField& field, std::vector<TextureData>& out) {
+    std::vector<Vec4> texels;
+    texels.reserve(field.surface.size());
+    for (const Vec4& colour : field.colour_height) {
+        texels.push_back(Vec4{colour.x, colour.y, colour.z, 1.0F});
+    }
+    TextureData colour = encode_mips(field.width, field.height, texels, true);
+    texels.clear();
+    for (const Vec4& surface : field.surface) {
+        texels.push_back(Vec4{surface.x, surface.y, 0.0F, 1.0F});
+    }
+    TextureData normal = encode_mips(field.width, field.height, texels, false);
+    reduce_to(std::max(field.width / 2U, 1U), field);
+    texels.clear();
+    for (usize texel = 0; texel < field.surface.size(); ++texel) {
+        const Vec4& surface = field.surface[texel];
+        texels.push_back(Vec4{surface.z, surface.w, field.colour_height[texel].w, 1.0F});
+    }
+    TextureData data = encode_mips(field.width, field.height, texels, false);
+    if (Status made = compress_texture(PixelFormat::Bc7, colour); !made) {
+        return made;
+    }
+    if (Status made = compress_texture(PixelFormat::Bc5, normal); !made) {
+        return made;
+    }
+    if (Status made = compress_texture(PixelFormat::Bc7, data); !made) {
+        return made;
+    }
+    for (TextureData* texture : {&colour, &normal, &data}) {
+        out.push_back(std::move(*texture));
     }
     return cy::ok();
 }
@@ -394,7 +459,7 @@ Status cook_layers(const MapSource& source, const std::vector<Image>& images,
         LayerField field;
         LayerSurface surface;
         surface.name = layer.name;
-        surface.keeps_pattern = bake.rows;
+        surface.keeps_pattern = bake.rows || layer.pattern;
         const u32 seed = static_cast<u32>(source.seed) + (static_cast<u32>(index) * 17U);
         if (Status made = make_field(layer, bake, content_root, edges.texture, seed, field,
                                      surface.metres, detail);
@@ -402,8 +467,10 @@ Status cook_layers(const MapSource& source, const std::vector<Image>& images,
             return made;
         }
         set.layers.push_back(surface);
-        set.textures.push_back(encode_mips(field.width, field.height, field.colour_height, true));
-        set.textures.push_back(encode_mips(field.width, field.height, field.surface, false));
+        if (Status encoded = encode_layer(field, set.textures); !encoded) {
+            detail = layer.name;
+            return encoded;
+        }
     }
     cook_layer_map(source, out.terrain, edges.map, set, dropped);
     return cy::ok();
@@ -421,8 +488,10 @@ Status pack_layers(const LayerSet& layers, const LayerSlots& slots, u32 features
     const auto count = static_cast<u32>(std::min<usize>(layers.layers.size(), kMaxSurfaceLayers));
     for (u32 index = 0; index < count; ++index) {
         const LayerSurface& layer = layers.layers[index];
-        packed[index].colour_height_slot = slots.first_texture + (index * 2U);
-        packed[index].normal_roughness_slot = slots.first_texture + (index * 2U) + 1U;
+        const u32 first = slots.first_texture + (index * kTexturesPerLayer);
+        packed[index].colour_slot = first;
+        packed[index].normal_slot = first + 1U;
+        packed[index].data_slot = first + 2U;
         packed[index].metres = layer.metres;
         packed[index].flags = layer.keeps_pattern ? layered::kLayerKeepsPattern : 0U;
     }

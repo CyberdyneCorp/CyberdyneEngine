@@ -60,7 +60,7 @@ template <class Texel>
 }
 
 /// A region of `layer_count` layers over 32 m whose map mixes four neighbouring layers a texel.
-/// Images 0 and 1 are the layer map; layer i reads images 2 + 2i and 3 + 2i.
+/// Images 0 and 1 are the layer map; layer i reads images 2 + 3i, 3 + 3i and 4 + 3i.
 struct RegionFixture {
     std::vector<OwnedImage> images;
     std::vector<TexelImage> views;
@@ -84,12 +84,17 @@ struct RegionFixture {
                 return static_cast<u8>(mixed % 251U);
             }));
             images.push_back(make_image(16, true, [layer](u32 x, u32 y, u32 channel) {
-                const u32 mixed = (x * (5U + layer)) + (y * 3U) + (channel * 41U);
-                return static_cast<u8>(channel < 2U ? 90U + (mixed % 75U) : 60U + (mixed % 180U));
+                return static_cast<u8>(90U +
+                                       (((x * (5U + layer)) + (y * 3U) + (channel * 41U)) % 75U));
+            }));
+            images.push_back(make_image(16, true, [layer](u32 x, u32 y, u32 channel) {
+                const u32 mixed = (x * (9U + layer)) + (y * 7U) + (channel * 61U);
+                return static_cast<u8>(60U + (mixed % 180U));
             }));
             SurfaceLayer entry;
-            entry.colour_height_slot = 2U + (layer * 2U);
-            entry.normal_roughness_slot = 3U + (layer * 2U);
+            entry.colour_slot = 2U + (layer * 3U);
+            entry.normal_slot = 3U + (layer * 3U);
+            entry.data_slot = 4U + (layer * 3U);
             entry.metres = 1.5F + (static_cast<f32>(layer) * 0.7F);
             entry.normal_strength = 0.8F + (static_cast<f32>(layer) * 0.05F);
             entry.tint = Vec3{1.0F, 0.9F, 0.8F};

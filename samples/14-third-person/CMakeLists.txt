@@ -309,6 +309,15 @@ if(CY_BUILD_TESTS)
                                PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/host"
                                        "${CMAKE_SOURCE_DIR}/samples/play")
 
+    # integration.third_person_level: the level's package, its stone's images and its paved layer.
+    cy_add_test(
+        NAME third_person_level
+        KIND integration
+        SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_third_person_level.cpp"
+        DEPENDENCIES cy_sample_rts_map
+        DEFINITIONS CY_THIRD_PERSON_PACKAGE="${CY_THIRD_PERSON_PACKAGE}")
+    add_dependencies(cy_test_integration_third_person_level cy_third_person_package)
+
     # integration.third_person_play: the game PLAYED under the desktop play host, headless — SDL's
     # dummy video driver, no device — its hands scripts pushed through the platform (play/).
     if(TARGET cy::sample-play)

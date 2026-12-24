@@ -75,6 +75,25 @@ The shadow map drew every plant at the level on screen, and the screen passes dr
 cast. Each plant now submits its two draws apart: the screen's when the camera sees it, and a
 shadow-only one a level coarser when the sun's box does, with the same cross-fade.
 
+## The stone's textures
+
+The ground set stores a normal's red and green and leaves blue at one, because the ground's shader works
+the third axis out. The mesh shader reads all three, so the same image on a wall would lie nearly flat.
+The cook works z out before it makes the mips, which keeps the engine's material contract as it was.
+
+At 1024 texels the courtyard's six images would take 25 MB uncompressed, against 8 MB at 512. Colour and
+data are BC7. Normals stay whole: through BC7 they turned by 3.1 to 3.5 degrees on average, and 17 to 23%
+of texels by more than five. The six take about 15 MB. The ground's layers go from 29 to 22 MB.
+
+A layer may say it keeps its `pattern`. Paving does: the lookups that hide a repeat in grass would
+break its joints.
+
+## Leaves are cut with one sample
+
+The material sampler is anisotropic for the ground's sake, and every material shares it. In the sun's
+shadow map the leaves' cut-outs took up to eight samples each, 0.7 ms on the hill for a yes or no. The
+cut-out's footprint is made square, so it takes one.
+
 ## Not done
 
 The clouds do not shadow the ground, and the GI's sky is still one constant radiance rather than this

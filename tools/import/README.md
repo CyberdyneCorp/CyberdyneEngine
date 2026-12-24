@@ -42,6 +42,8 @@ report    what happened, with the reason, per asset and for the run
 | `report.h` | Per-asset rows and the project-level summary `asset-import-pipeline` asks for |
 | `live_import.h` | M5 task 5.2's asset half: watch, re-cook, and reload behind the stable handle |
 | `animation_cook.h` | Issue #76: `cook_locomotion_set`, a character made from several imports — the rig's skeleton, every clip on it (retargeted and baked where its rig's rest pose differs), and the locomotion program compiled at cook time — as the three records `cy/animation/cooked.h` loads. The `animation` build-graph producer runs it |
+| `block_encode.h` | BC4, BC5 and BC7 (mode 6) blocks from RGBA8, a whole mip chain at a time, the same bytes on every machine; an overload spreads the rows over a `JobSystem` for a caller somebody waits for |
+| `block_decode.h` | The same three formats back to RGBA8, for a device that cannot sample them |
 | `clip_record.h` | Step 8's clip writer. Since issue #76 it calls the runtime's `cy::animation::encode_clip`, so the record has one writer, beside the runtime's reader |
 
 The **cook cache is not here**. It is `src/core/assets/derived_cache.h` at layer 0, because
@@ -182,8 +184,9 @@ this importer gave it.
 
 ## What it deliberately does not do
 
-* **It links no simplification library or block encoder.** meshoptimizer and the BC7/ASTC encoders
-  are named by `thirdparty-dependencies` and neither is integrated. ufbx and xatlas ARE, from M6, and
+* **It links no simplification library or block encoder.** `block_encode.h` is this module's own and
+  writes one BC7 mode of eight. meshoptimizer and the BC7/ASTC encoder libraries are named by
+  `thirdparty-dependencies` and neither is integrated. ufbx and xatlas ARE, from M6, and
   `deps/manifest.toml` carries both. That file's header says what each remaining omission costs and
   names the file the library lands behind. Every gap is reported by the code that has it — a
   diagnostic naming the missing decoder, a `CookedTexture::encoded = false` written into the payload

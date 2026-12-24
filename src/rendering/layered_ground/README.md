@@ -16,7 +16,9 @@ OpenSpec change `add-layered-terrain-material`.
    later, with the device idle.
 3. Every frame, `place(slot, eye_from_corner(...))` after `begin_frame` returned the slot. Each slot
    has a copy, so a frame still on the device keeps its own.
-4. `select` from the frame's pipeline selector, for the ground's draw in the opaque pass only. Depth
+4. Set `PipelineSetup::material_anisotropy` to `ground_anisotropy(tier)` when the frame's pipelines are
+   made. The frame binds its own sampler, so one asked for on the texture table has no effect.
+5. `select` from the frame's pipeline selector, for the ground's draw in the opaque pass only. Depth
    and shadows stay the standard pipelines.
 
 | Caller | Layers from | Fallback |
@@ -26,6 +28,10 @@ OpenSpec change `add-layered-terrain-material`.
 
 `shaders/regenerate.py` writes the committed SPIR-V. Metal compiles the shader there and has not
 drawn with it, so both callers use their fallback on Metal.
+
+`samples_layer_blocks` says whether the device samples the three block formats a layer is kept in.
+Where it does not, a caller sends RGBA8 without the top level of a large image. Metal reports every
+mapped format as sampled, which some Apple devices do not; nothing draws layers there yet.
 
 ## Tests
 

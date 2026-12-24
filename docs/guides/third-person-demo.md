@@ -160,9 +160,13 @@ skinned draws. What this frame adds:
   the volume, draw a dome of bands instead.
 * **A ground of photographs.** The terrain is shaded from its layers
   ([`cy::rendering-layered-ground`](../../src/rendering/layered_ground/README.md), the RTS map's) by a
-  pipeline chosen for that one draw. `--baked-ground` draws the cook's albedo.
+  pipeline chosen for that one draw. Its layers are 1024 texels a side, kept compressed on the device
+  and sampled anisotropically, so paving stays paving at a glancing angle. `--baked-ground` draws the
+  cook's albedo.
 * **Materials with relief.** The hero, the walls and the paving bind normal and
-  occlusion-roughness-metalness maps; the hero's visor binds an emission map.
+  occlusion-roughness-metalness maps; the hero's visor binds an emission map. The stone's colour and
+  data are BC7. Its normals are not: BC7 bent them by three degrees on average and by far more at a
+  joint.
 * **Trees.** The level's scatter says where a pine, an oak, a bush or a fern stands; `render.cpp`
   maps each to a plant of `content/vegetation`, and `foliage_surface::FoliageSurface` gives the
   recorder a pipeline for their draws in the depth, shadow and opaque passes. Each plant is an

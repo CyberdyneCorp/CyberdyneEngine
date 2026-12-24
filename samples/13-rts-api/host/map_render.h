@@ -44,6 +44,7 @@
 
 #include <cy/core/base/expected.h>
 #include <cy/core/base/types.h>
+#include <cy/core/math/vec.h>
 #include <cy/core/memory/allocator.h>
 #include <cy/rendering/layered_ground/layered_ground.h>
 
@@ -75,6 +76,8 @@ enum class MapView : cy::u8 {
     /// A slow orbit over the map that keeps the level, the company and the village in frame: the
     /// video's camera. The game's camera still runs the game.
     Overview,
+    /// A still camera at `eye`, looking at `target`: how the ground is photographed close by.
+    Fixed,
 };
 
 struct MapRenderOptions {
@@ -90,6 +93,9 @@ struct MapRenderOptions {
     cy::u32 width = 1920;
     cy::u32 height = 1080;
     MapView view = MapView::Game;
+    /// `MapView::Fixed`'s camera, world metres.
+    cy::Vec3 eye{0.0F, 0.0F, 0.0F};
+    cy::Vec3 target{0.0F, 0.0F, -1.0F};
     /// The frame's features. Each off is that feature's control.
     bool gi = true;
     bool fog = true;
@@ -99,6 +105,8 @@ struct MapRenderOptions {
     /// How the ground is shaded (`--ground`). The report's `ground` is the tier it was drawn at,
     /// which is `Baked` where the device cannot draw the one asked for.
     GroundTier ground = GroundTier::High;
+    /// Draw the layers' textures as a device without BC5 and BC7 does: decoded, at half the edge.
+    bool uncompressed_ground = false;
     /// The graphics API's validation layer, which every other run of this sample keeps on. Off is
     /// for measuring what the frame costs, which the layer's own checks would be part of.
     bool validation = true;
@@ -158,6 +166,10 @@ struct MapRenderReport {
     cy::u32 plants = 0;
     cy::u32 stills = 0;
     GroundTier ground = GroundTier::Baked;
+    /// The layers' textures were sampled as the cooked blocks, and the device memory all their
+    /// levels took.
+    bool ground_blocks = false;
+    cy::u64 ground_bytes = 0;
     cy::u32 validation_errors = 0;
     /// On the last frame: figures of another side drawn because blue sees them, and withheld
     /// because it does not (the camp's raiders and the company's second group).

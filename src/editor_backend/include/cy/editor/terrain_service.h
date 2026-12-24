@@ -35,6 +35,9 @@
 //
 //   Format 2 is format 3 without that state, and is what the editor writes when no stroke is drawn.
 //
+//   FORMAT 4 is format 3 with a u64 after the format: the generation of the evaluation the caller
+//   holds, or zero for none. It lets the reply carry only what changed since.
+//
 //   FORMAT 1 is still read: the kind byte is absent and the op stands in its place, so every
 //   modifier is a brush.
 //
@@ -43,6 +46,13 @@
 //   u32 rendered_triangles, u32 rendered_hole_quads, u32 collision_holes, u32 stale_count,
 //   stale_count x (f32 min_x, f32 min_z, f32 max_x, f32 max_z) in metres, edge*edge u16 heights,
 //   (edge-1)^2 x (u8 layer[4], u8 weight[4]) texels, (edge-1)^2 u8 holes; rows run along x.
+//
+// REPLY TO FORMAT 4, when a tile of the evaluation the caller holds still stands:
+//   u32 format = 2, u64 generation, u64 held (the generation to change), then format 1's fields
+//   from edge to the stale regions, u32 tile_count, then per changed tile: u32 index (row-major in
+//   z then x), 65*65 u16 heights, 64*64 texels and 64*64 holes, encoded as in format 1. Writing
+//   those over the held evaluation gives the bytes a format 1 reply would have carried. When every
+//   tile changed, or the caller holds nothing this session evaluated, the reply is format 1.
 //
 // TERRAIN.HEIGHTMAP.PUT delivers one imported grid, once, so that a stack which stands on it costs
 // a hash per evaluation rather than its samples. REQUEST: u32 format = 1, then the cooked terrain
@@ -59,10 +69,12 @@
 
 namespace cy::editor {
 
-/// The newest request format; formats 1 and 2 are read as well.
-inline constexpr u32 kTerrainRequestFormat = 3;
-/// The format of every `terrain.evaluate` reply, whichever format asked.
+/// The newest request format; the earlier ones are read as well.
+inline constexpr u32 kTerrainRequestFormat = 4;
+/// The format of a `terrain.evaluate` reply that carries the whole region.
 inline constexpr u32 kTerrainReplyFormat = 1;
+/// The format of one that carries the tiles that changed, which only request format 4 is given.
+inline constexpr u32 kTerrainTilesReplyFormat = 2;
 /// The format of a `terrain.heightmap.put` request and its reply.
 inline constexpr u32 kTerrainHeightmapFormat = 1;
 /// The most modifiers one request may carry.
@@ -101,7 +113,7 @@ public:
     }
     [[nodiscard]] const terrain::RegionDescription& region() const noexcept { return region_; }
     /// Increments on every successful evaluation, so a host knows when to rebuild what it draws.
-    [[nodiscard]] u64 generation() const noexcept { return generation_; }
+    [[nodiscard]] u64 generation() const noexcept { return snapshot_.revision; }
     /// Regions whose navigation is stale, in metres over the region.
     [[nodiscard]] Span<const terrain::TerrainBounds> stale_navigation() const noexcept {
         return navigation_.dirty();
@@ -118,6 +130,15 @@ private:
         terrain::TerrainBounds reach;
     };
 
+    /// The ground a flatten or a road was levelled to, and what it was read from. Reading it costs
+    /// a tile's evaluation, and most edits leave it as it was.
+    struct Ground {
+        u64 key = 0;
+        u32 i = 0;
+        u32 j = 0;
+        f32 height = 0.0F;
+    };
+
     struct Heightmap {
         assets::ContentHash content;
         Array<u8> payload;
@@ -125,6 +146,11 @@ private:
         explicit Heightmap(Allocator& allocator) noexcept : payload(allocator) {}
     };
 
+    /// The ground under a position as the stack so far leaves it, noting it in `current`.
+    [[nodiscard]] Expected<f32, Error> ground_under(const terrain::ModifierStack& stack,
+                                                    const terrain::RegionDescription& region,
+                                                    const terrain::TerrainPoint& at,
+                                                    Array<Ground>& current) const noexcept;
     [[nodiscard]] Status mark_changes(Span<const Seen> current) noexcept;
     [[nodiscard]] Status mark_all() noexcept;
     [[nodiscard]] const Heightmap* find_heightmap(
@@ -137,10 +163,10 @@ private:
     terrain::RegionSnapshot snapshot_;
     terrain::TerrainNavigation navigation_;
     Array<Seen> seen_;
+    Array<Ground> grounds_;        ///< of the last evaluation
     Array<Heightmap> heightmaps_;  ///< oldest first
     u64 terrain_low_ = 0;
     u64 terrain_high_ = 0;
-    u64 generation_ = 0;
     bool has_snapshot_ = false;
 };
 

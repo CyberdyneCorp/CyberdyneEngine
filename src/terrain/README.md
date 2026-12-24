@@ -120,7 +120,15 @@ Noise without a `seed` is keyed by its place in the stack; the editor always giv
 `evaluate_region()` is the whole authoring path. It flattens a region of tiles from the stack,
 stitches their shared boundaries, and runs `mesh_tile()` and `build_collision()` on each tile. So
 the triangles and hole samples it reports are the engine's own, and the joined mesh it returns is
-what the hosted viewport draws. `cy::editor-backend`'s `terrain.evaluate` is the only caller today.
+what the hosted viewport draws. `cy::editor-backend`'s `terrain.evaluate` is its caller, and the RTS
+map's cook another.
+
+`update_region()` brings such a region up to date and evaluates only the tiles an edit changed.
+`ModifierStack::evaluation_key()` hashes what one tile reads: the modifiers that reach the tile or its
+halo, and of a brush only the dabs that do. A tile whose key is the same is kept. The result is the same
+bytes as a whole evaluation, which `test_region_update.cpp` checks after every step of random edits. A
+modifier kind that reads something new must add it to the key, or its tiles go stale.
+Each `RegionTile` has the revision that made it, so a holder can copy only what is newer.
 
 ## Suites
 

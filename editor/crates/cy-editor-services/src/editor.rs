@@ -29,6 +29,7 @@ use cy_editor_viewport::play::{PlayMode, PlayState};
 use crate::asset_catalogue::AssetCatalogueService;
 use crate::assets::{AssetImportService, ExternalImportCompletion};
 use crate::documents::{CloseDecision, CloseOutcome, DocumentService};
+use crate::ground_images::GroundImages;
 use crate::lightmaps::LightmapBakeService;
 use crate::manipulate;
 use crate::mirror::{RuntimeMirror, engine_identity};
@@ -156,6 +157,8 @@ pub struct Editor {
     pub lightmaps: LightmapBakeService,
     /// Deterministic project files shown by the Content Browser.
     pub asset_catalogue: AssetCatalogueService,
+    /// The images terrain grounds are drawn with, read off the interface thread.
+    pub ground_images: GroundImages,
     /// Project settings and per-user preferences, with distinct persistence surfaces.
     pub settings: SettingsService,
     /// Provider-neutral source control with background status refresh.
@@ -232,6 +235,7 @@ impl Editor {
             imports: AssetImportService::new(project.root()),
             lightmaps: LightmapBakeService::new(project.root()),
             asset_catalogue: AssetCatalogueService::new(project.root()),
+            ground_images: GroundImages::new(project.root()),
             settings: SettingsService::default(),
             source_control: SourceControlService::default(),
             semantic_merge: SemanticMergeService::default(),
@@ -268,6 +272,7 @@ impl Editor {
         self.imports.rooted_at(project.root());
         self.lightmaps.rooted_at(project.root());
         self.asset_catalogue = AssetCatalogueService::new(project.root());
+        self.ground_images = GroundImages::new(project.root());
         self.sources = SourceWorkspaceService::new(project.root());
         self.source_language = SourceLanguageService::new(project.root());
         self.project = project;
@@ -681,14 +686,20 @@ impl Editor {
         // A command is the event that most often changes a project file. Re-checking the snapshot
         // here, once per action, is what lets the panels read it every frame without going to the
         // disk. See `crate::project_files`.
-        self.project.files().revalidate();
+        self.recheck_files();
         outcome
+    }
+
+    /// Check the files panels draw from again, after something that may have changed one.
+    pub fn recheck_files(&self) {
+        self.project.files().revalidate();
+        self.ground_images.recheck();
     }
 
     /// Re-index the project after a person asked to, or after the editor regained focus and files
     /// may have changed underneath it: the asset catalogue, and the snapshot panels draw from.
     pub fn refresh_project_files(&mut self) -> Result<bool> {
-        self.project.files().revalidate();
+        self.recheck_files();
         self.asset_catalogue.refresh()
     }
 
@@ -1236,7 +1247,7 @@ impl Editor {
         // with none of them leave the project's files alone.
         if messages.iter().any(settles_a_request) || self.operations.revision() != operations_before
         {
-            self.project.files().revalidate();
+            self.recheck_files();
         }
     }
 

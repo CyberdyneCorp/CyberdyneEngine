@@ -71,7 +71,7 @@ struct CookRequest {
     /// The layer map's edge, in texels. A power of two.
     u32 layer_map_edge = 512;
     /// The edge of a layer texture the cook computes, in texels. A power of two.
-    u32 layer_texture_edge = 512;
+    u32 layer_texture_edge = 1024;
 };
 
 /// Cook `request.source`. `out` is the content the package holds, as the loader will read it back.

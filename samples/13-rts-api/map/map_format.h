@@ -70,9 +70,10 @@ inline constexpr cy::AssetId kLayerWeightsAsset{kMapNamespace, 10};
 /// Content textures take ids from here up, in the order the source declares them.
 inline constexpr u64 kFirstContentTexture = 16;
 inline constexpr u32 kMaxContentTextures = 8;
-/// The layers' textures take ids from here up, two a layer: colour and height, then surface.
+/// The layers' textures take ids from here up, three a layer: colour, normal, then data.
 inline constexpr u64 kFirstLayerTexture = 32;
 inline constexpr u32 kMaxSurfaceLayers = 16;
+inline constexpr u32 kTexturesPerLayer = 3;
 
 /// Each payload's own magic, after the cooked-asset header.
 inline constexpr u32 kLayoutMagic = 0x5941'4C4DU;   // "MLAY"
@@ -213,12 +214,22 @@ struct TerrainData {
     [[nodiscard]] u8 layer_at(f32 x, f32 z) const noexcept;
 };
 
-/// A cooked texture: RGBA8, level 0 first, each level tightly packed.
+/// How a cooked texture's bytes are laid out. The values are the payload's.
+enum class PixelFormat : u8 {
+    Rgba8 = 0,
+    /// Four-by-four blocks of sixteen bytes: colour with alpha.
+    Bc7 = 1,
+    /// The same size: two channels, each fitted on its own.
+    Bc5 = 2,
+};
+
+/// A cooked texture: level 0 first, each level tightly packed.
 struct TextureData {
     u32 width = 0;
     u32 height = 0;
     u32 mips = 0;
     bool srgb = true;
+    PixelFormat format = PixelFormat::Rgba8;
     std::vector<u8> pixels;
 };
 
@@ -240,8 +251,9 @@ struct LayerSet {
     /// Four layer indices a texel and their weights over 255. One level: neither filters.
     TextureData indices;
     TextureData weights;
-    /// Two a layer: sRGB colour with a height in alpha, then linear normal x and y, roughness and
-    /// occlusion. The normal's x and y are minus the height's slope along u and along v.
+    /// `kTexturesPerLayer` a layer: sRGB colour in BC7; the normal's x and y in BC5, which are
+    /// minus the height's slope along u and along v; and at half their edge, roughness, occlusion
+    /// and height in linear BC7.
     std::vector<TextureData> textures;
 };
 

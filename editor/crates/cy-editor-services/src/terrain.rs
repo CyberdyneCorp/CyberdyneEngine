@@ -22,6 +22,7 @@ use cy_editor_documents::operation::Operation;
 use cy_editor_documents::schema::DocumentSchema;
 use cy_editor_documents::selection::Selection;
 
+use crate::ground_materials::GroundMaterials;
 use crate::terrain_generators::{Numbers, read_numbers};
 use crate::terrain_heightmap::{HEIGHTMAP, HeightmapReference, reference};
 
@@ -34,6 +35,7 @@ pub(crate) const MODIFIER: &str = "TerrainModifier";
 pub fn register(registry: &mut Registry) -> Result<()> {
     registry.register(create())?;
     registry.register(resize())?;
+    registry.register(set_ground())?;
     registry.register(add_layer())?;
     registry.register(commit_stroke())?;
     registry.register(apply_brush())?;
@@ -222,9 +224,11 @@ fn create() -> Command {
         )
         .with(ParameterSpec::optional("source", ValueKind::Text, "Project-relative heightmap source asset. terrain.heightmap.import cooks one and sets this.", Value::Text(String::new())))
         .with(ParameterSpec::optional("extent", ValueKind::Float, EXTENT_DESCRIPTION, Value::Float(TerrainSize::default().extent)))
-        .with(ParameterSpec::optional("tiles", ValueKind::Int, TILES_DESCRIPTION, Value::Int(TerrainSize::default().tiles))),
+        .with(ParameterSpec::optional("tiles", ValueKind::Int, TILES_DESCRIPTION, Value::Int(TerrainSize::default().tiles)))
+        .with(optional_text("ground", GROUND_DESCRIPTION)),
         |context, arguments| {
             let document_id = active(context)?;
+            let ground = ground_argument(arguments)?;
             let actor = context.actor();
             let source = arguments.text("source").unwrap_or_default().trim().to_string();
             let size = TerrainSize::argued(arguments)?;
@@ -239,6 +243,9 @@ fn create() -> Command {
                     vec![(bindings.terrain.source, Value::Text(String::new()))],
                 )?;
                 size.record(document, node)?;
+                if !ground.is_empty() {
+                    record_ground(document, node, &ground)?;
+                }
                 if !source.is_empty() {
                     document.record(Operation::SetAssetReference {
                         node,
@@ -336,53 +343,72 @@ impl TerrainSize {
 
     /// Record the size on the terrain root, inside the caller's transaction.
     pub(crate) fn record(self, document: &mut Document, terrain: NodeId) -> Result<()> {
-        let component = component(document.schema_mut(), TERRAIN, false);
-        let schema = document.schema_mut();
-        let extent = field(
-            schema,
-            component,
-            "extent",
-            ValueKind::Float,
-            EXTENT_DESCRIPTION,
-        );
-        let tiles = field(
-            schema,
-            component,
-            "tiles",
-            ValueKind::Int,
-            TILES_DESCRIPTION,
-        );
-        let wanted = [
-            (extent, Value::Float(self.extent)),
-            (tiles, Value::Int(self.tiles)),
-        ];
-        let recorded = |(field, _): &(FieldId, Value)| {
-            document
-                .content()
-                .field(terrain, component, *field)
-                .is_some()
-        };
-        if wanted.iter().all(recorded) {
-            for (field, value) in wanted {
-                document.set_field(terrain, component, field, value)?;
-            }
-            return Ok(());
-        }
-        // A terrain made before its size was authored has neither field, and a field is set only
-        // where one is, so the component is written again with them.
-        let mut values: Vec<(FieldId, Value)> = document
-            .content()
-            .node(terrain)
-            .and_then(|node| node.components.get(&component))
-            .ok_or_else(|| Problem::not_found("that terrain"))?
-            .iter()
-            .filter(|(field, _)| wanted.iter().all(|(known, _)| known != *field))
-            .map(|(field, value)| (*field, value.clone()))
-            .collect();
-        values.extend(wanted);
-        document.remove_component(terrain, component)?;
-        document.add_component(terrain, component, values)
+        record_on_root(
+            document,
+            terrain,
+            &[
+                ("extent", EXTENT_DESCRIPTION, Value::Float(self.extent)),
+                ("tiles", TILES_DESCRIPTION, Value::Int(self.tiles)),
+            ],
+        )
     }
+}
+
+const GROUND_DESCRIPTION: &str = "Material of the unpainted ground: a shipped one as engine:ground/ and grass, dirt, rock, sand, gravel, meadow or field, or a project-relative asset. Empty is plain grey.";
+
+/// Record the unpainted ground's material on the terrain root, inside the caller's transaction.
+fn record_ground(document: &mut Document, terrain: NodeId, material: &str) -> Result<()> {
+    record_on_root(
+        document,
+        terrain,
+        &[(
+            "ground",
+            GROUND_DESCRIPTION,
+            Value::Text(material.to_string()),
+        )],
+    )
+}
+
+/// Set fields of the terrain root that a terrain made by an earlier editor does not have.
+fn record_on_root(
+    document: &mut Document,
+    terrain: NodeId,
+    fields: &[(&str, &str, Value)],
+) -> Result<()> {
+    let component = component(document.schema_mut(), TERRAIN, false);
+    let wanted: Vec<(FieldId, Value)> = fields
+        .iter()
+        .map(|(name, description, value)| {
+            let schema = document.schema_mut();
+            let declared = field(schema, component, name, value.kind(), description);
+            (declared, value.clone())
+        })
+        .collect();
+    let recorded = |(field, _): &(FieldId, Value)| {
+        document
+            .content()
+            .field(terrain, component, *field)
+            .is_some()
+    };
+    if wanted.iter().all(recorded) {
+        for (field, value) in wanted {
+            document.set_field(terrain, component, field, value)?;
+        }
+        return Ok(());
+    }
+    // A field is set only where one is, so the component is written again with them.
+    let mut values: Vec<(FieldId, Value)> = document
+        .content()
+        .node(terrain)
+        .and_then(|node| node.components.get(&component))
+        .ok_or_else(|| Problem::not_found("that terrain"))?
+        .iter()
+        .filter(|(field, _)| wanted.iter().all(|(known, _)| known != *field))
+        .map(|(field, value)| (*field, value.clone()))
+        .collect();
+    values.extend(wanted);
+    document.remove_component(terrain, component)?;
+    document.add_component(terrain, component, values)
 }
 
 /// A persisted field looked up by name, for the fields a document may predate.
@@ -441,6 +467,49 @@ fn resize() -> Command {
     )
 }
 
+/// The `ground` argument, refused when it names a shipped material there is not.
+fn ground_argument(arguments: &cy_editor_commands::Arguments) -> Result<String> {
+    let ground = arguments.text("ground").unwrap_or_default().trim();
+    GroundMaterials::installed().check(ground)?;
+    Ok(ground.to_string())
+}
+
+fn set_ground() -> Command {
+    Command::new(
+        Metadata::new(
+            "terrain.ground.set",
+            "Set Unpainted Ground",
+            "Terrain",
+            "Sets the material a terrain shows where no layer is painted, as one undoable transaction.",
+            EffectClass::ReversibleMutation,
+        )
+        .with(required_text(
+            "terrain",
+            "Stable identity of the terrain root.",
+        ))
+        .with(optional_text("ground", GROUND_DESCRIPTION)),
+        |context, arguments| {
+            let document_id = active(context)?;
+            let terrain = node_argument(arguments, "terrain")?;
+            let ground = ground_argument(arguments)?;
+            let actor = context.actor();
+            let document = context
+                .document_mut(document_id)
+                .ok_or_else(|| Problem::not_found("the active document"))?;
+            let bindings = Bindings::declare(document.schema_mut());
+            require_terrain(document, terrain, bindings)?;
+            document.with_transaction("Set unpainted ground", actor, |document| {
+                record_ground(document, terrain, &ground)
+            })?;
+            Ok(Outcome::new(if ground.is_empty() {
+                "Unpainted ground is plain".into()
+            } else {
+                format!("Unpainted ground is {ground}")
+            }))
+        },
+    )
+}
+
 fn add_layer() -> Command {
     Command::new(
         Metadata::new(
@@ -457,13 +526,14 @@ fn add_layer() -> Command {
         .with(required_text("name", "Author-facing layer name."))
         .with(required_text(
             "material",
-            "Project-relative material asset assigned to the layer.",
+            "What the layer is painted with: a shipped ground as engine:ground/ and grass, dirt, rock, sand, gravel, meadow or field, or a project-relative material or image.",
         )),
         |context, arguments| {
             let document_id = active(context)?;
             let terrain = node_argument(arguments, "terrain")?;
             let name = non_empty(arguments.text("name"), "name a terrain layer")?;
             let material = non_empty(arguments.text("material"), "assign a terrain material")?;
+            GroundMaterials::installed().check(material)?;
             let actor = context.actor();
             let document = context
                 .document_mut(document_id)
@@ -982,6 +1052,8 @@ pub(crate) fn index_value(value: usize) -> Result<i64> {
 pub struct TerrainStack {
     /// How large the terrain is.
     pub size: TerrainSize,
+    /// The unpainted ground's material; empty when the terrain names none.
+    pub ground: String,
     /// Stable ordered material layers.
     pub layers: Vec<TerrainLayer>,
     /// Stable ordered non-destructive modifiers.
@@ -995,7 +1067,7 @@ pub struct TerrainLayer {
     pub id: NodeId,
     /// Author-facing layer name.
     pub name: String,
-    /// Project-relative material asset.
+    /// Project-relative material asset, or a shipped ground as `engine:ground/<name>`.
     pub material: String,
 }
 
@@ -1044,6 +1116,10 @@ impl TerrainStack {
         modifiers.sort_by_key(|(order, modifier)| (*order, modifier.id));
         Some(Self {
             size: TerrainSize::read(document, terrain),
+            ground: match named_field(document, terrain, TERRAIN, "ground") {
+                Some(Value::Text(ground)) => ground.clone(),
+                _ => String::new(),
+            },
             layers: layers.into_iter().map(|(_, layer)| layer).collect(),
             modifiers: modifiers
                 .into_iter()
@@ -1279,6 +1355,82 @@ mod tests {
         assert_eq!(stack.modifiers.len(), 1);
         assert!(!stack.modifiers[0].enabled);
         assert_eq!(stack.modifiers[0].sample_count, 1);
+    }
+
+    fn stack_of(editor: &Editor, terrain: &str) -> TerrainStack {
+        let document = editor.documents.get(editor.workspace.active().unwrap());
+        TerrainStack::read(document.unwrap(), parse_node(terrain).unwrap().unwrap()).unwrap()
+    }
+
+    #[test]
+    fn a_shipped_ground_is_one_undo_step_on_a_terrain_with_or_without_the_field() {
+        let (mut editor, registry) = setup();
+        let grass = || Value::Text("engine:ground/grass".into());
+        let mut create = |arguments| {
+            invoke(&registry, &mut editor, "terrain.create", arguments).values["terrain"]
+                .as_text()
+                .unwrap()
+                .to_string()
+        };
+        // Made as every earlier terrain was: nothing about its ground is written.
+        let sized = || {
+            Arguments::new()
+                .with("extent", Value::Float(256.0))
+                .with("tiles", Value::Int(4))
+        };
+        let older = create(sized());
+        let newer = create(sized().with("ground", grass()));
+        assert_eq!(stack_of(&editor, &older).ground, "");
+        assert_eq!(stack_of(&editor, &newer).ground, "engine:ground/grass");
+
+        for terrain in [&older, &newer] {
+            let before = stack_of(&editor, terrain);
+            invoke(
+                &registry,
+                &mut editor,
+                "terrain.ground.set",
+                Arguments::new()
+                    .with("terrain", Value::Text(terrain.clone()))
+                    .with("ground", Value::Text("engine:ground/sand".into())),
+            );
+            let after = stack_of(&editor, terrain);
+            assert_eq!(after.ground, "engine:ground/sand");
+            assert_eq!(after.size, before.size);
+            invoke(&registry, &mut editor, "edit.undo", Arguments::new());
+            assert_eq!(stack_of(&editor, terrain), before);
+        }
+    }
+
+    #[test]
+    fn a_shipped_ground_that_does_not_exist_is_refused_and_records_nothing() {
+        let (mut editor, registry) = setup();
+        let terrain =
+            invoke(&registry, &mut editor, "terrain.create", Arguments::new()).values["terrain"]
+                .as_text()
+                .unwrap()
+                .to_string();
+        let lava = || Value::Text("engine:ground/lava".into());
+        let on = || Arguments::new().with("terrain", Value::Text(terrain.clone()));
+        for (command, arguments) in [
+            ("terrain.create", Arguments::new().with("ground", lava())),
+            ("terrain.ground.set", on().with("ground", lava())),
+            (
+                "terrain.layer.add",
+                on().with("name", Value::Text("Lava".into()))
+                    .with("material", lava()),
+            ),
+        ] {
+            let refused = registry
+                .invoke(command, &Scope::unrestricted(), &mut editor, &arguments)
+                .unwrap_err()
+                .to_string();
+            assert!(
+                refused.contains("engine:ground/rock"),
+                "{command}: {refused}"
+            );
+        }
+        let stack = stack_of(&editor, &terrain);
+        assert_eq!((stack.ground.as_str(), stack.layers.len()), ("", 0));
     }
 
     #[test]

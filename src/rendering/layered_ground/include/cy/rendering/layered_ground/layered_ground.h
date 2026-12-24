@@ -47,6 +47,15 @@ struct GroundChoice {
 [[nodiscard]] GroundChoice choose_ground(GroundTier wanted, u32 needed, u32 free_slots,
                                          u32 max_descriptor_sets) noexcept;
 
+/// Whether the device samples the block formats a layer's textures are kept in: BC7 for colour,
+/// sRGB, and for data, linear, and BC5 for normals. Most mobile GPUs do not, and take them decoded.
+[[nodiscard]] bool samples_layer_blocks(const rhi::DeviceCapabilities& capabilities) noexcept;
+
+/// What a frame drawing its ground at `tier` sets `PipelineSetup::material_anisotropy` to: eight at
+/// High and one below. Ground is nearly always seen at a slant, where one sample reads a level far
+/// coarser than the texture's.
+[[nodiscard]] f32 ground_anisotropy(GroundTier tier) noexcept;
+
 /// The eye in metres from the ground's corner, subtracted in double precision: what the shader adds
 /// to a camera-relative position. The corner stands at height zero.
 [[nodiscard]] Vec3 eye_from_corner(Vec3 eye, f64 corner_x, f64 corner_z) noexcept;

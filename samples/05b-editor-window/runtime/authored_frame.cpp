@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "authored_frame.h"
 
+#include "ground_materials.h"
 #include "shaders/cloud_fragment_msl.h"
 #include "shaders/cloud_fragment_spirv.h"
 #include "shaders/cloud_vertex_msl.h"
@@ -33,6 +34,7 @@
 #include "ocean_preview.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -377,7 +379,7 @@ bool only_translates(const Mat4& matrix) noexcept {
     description.name = name;
     description.size = std::max<u64>(bytes, 16);
     description.usage = usage;
-    description.memory = rhi::MemoryUse::Upload;
+    description.memory = rhi::MemoryUse::HostVisibleDeviceLocal;
     Expected<rhi::BufferHandle, Error> buffer = device.create_buffer(description);
     if (!buffer) {
         return buffer;
@@ -391,6 +393,17 @@ bool only_translates(const Mat4& matrix) noexcept {
         std::memcpy(mapped, source, static_cast<usize>(bytes));
     }
     return buffer;
+}
+
+/// One vertex of the normal stream.
+using PackedNormal = std::array<u16, 4>;
+
+PackedNormal packed_normal(const import::MeshData& data, usize vertex) noexcept {
+    const Vec3 normal = data.normals.empty() ? Vec3{0, 1, 0} : data.normals[vertex];
+    const Vec3 tangent = data.tangents.empty() ? Vec3{1, 0, 0} : data.tangents[vertex].xyz();
+    PackedNormal packed;
+    pack_normal_stream(normal, tangent, packed.data());
+    return packed;
 }
 
 Vec3 point(const Mat4& matrix, Vec3 model) noexcept {
@@ -448,6 +461,9 @@ struct AuthoredFrame::Mesh {
     u32 first_index = 0;
     u32 index_count = 0;
     i32 vertex_offset = 0;
+    /// Indices the buffer keeps room for, when that is more than there are: a terrain gains
+    /// triangles as holes are filled, and must not move the meshes after it.
+    usize index_room = 0;
 };
 
 struct AuthoredFrame::Instance {
@@ -1045,6 +1061,9 @@ Status AuthoredFrame::initialize(u32 width, u32 height, const char* project, boo
     }
 
     PipelineSetup setup;
+    // The terrain's tier may change while the pipelines stand, so they are made for the dearest.
+    setup.material_anisotropy =
+        rendering::layered::ground_anisotropy(rendering::layered::GroundTier::High);
     setup.color_format = description.color_format;
     setup.depth_format = description.depth_format;
     setup.output_format = kOutputFormat;
@@ -1877,8 +1896,14 @@ Status AuthoredFrame::set_terrain(const terrain::RegionSnapshot* snapshot, f32 m
     if (found != meshes_.end() && generation == terrain_generation_) {
         return ok();
     }
+    cooked_looks_.clear();
+    if (found != meshes_.end() && (*found)->data.positions.size() == snapshot->positions.size() &&
+        generation > terrain_generation_) {
+        return patch_terrain(**found, *snapshot, metres, generation);
+    }
     auto mesh = std::make_unique<Mesh>();
     mesh->reference = std::string(kTerrainMesh);
+    mesh->index_room = snapshot->holes.size() * 6U;
     if (Status copied = mesh->data.positions.append(snapshot->positions.span()); !copied) {
         return copied;
     }
@@ -1897,14 +1922,67 @@ Status AuthoredFrame::set_terrain(const terrain::RegionSnapshot* snapshot, f32 m
     } else {
         meshes_.push_back(std::move(mesh));
     }
-    if (Status mapped = terrain_ground_->set_region(*snapshot, metres); !mapped) {
-        // The terrain still draws, without its layers: `update_terrain_ground` says so.
-        std::fprintf(stderr, "editor terrain layer map: %s\n", mapped.error().message);
-    }
-    cooked_looks_.clear();
+    map_terrain_layers(*snapshot, metres);
     terrain_generation_ = generation;
     history_cut_ = true;
     return upload_geometry();
+}
+
+void AuthoredFrame::map_terrain_layers(const terrain::RegionSnapshot& snapshot,
+                                       f32 metres) noexcept {
+    if (Status mapped = terrain_ground_->set_region(snapshot, metres); !mapped) {
+        // The terrain still draws, without its layers: `update_terrain_ground` says so.
+        std::fprintf(stderr, "editor terrain layer map: %s\n", mapped.error().message);
+    }
+}
+
+Status AuthoredFrame::patch_terrain(Mesh& mesh, const terrain::RegionSnapshot& snapshot, f32 metres,
+                                    u64 generation) noexcept {
+    // The buffers are written in place, so no frame may still be reading them.
+    (void)device_->wait_idle();
+    const auto first_vertex = static_cast<usize>(mesh.vertex_offset);
+    auto* positions = static_cast<Vec3*>(device_->buffer_mapped_pointer(positions_)) + first_vertex;
+    auto* normals =
+        static_cast<PackedNormal*>(device_->buffer_mapped_pointer(normals_)) + first_vertex;
+    f32 low = snapshot.tiles[0].low;
+    f32 high = snapshot.tiles[0].high;
+    for (usize slot = 0; slot < snapshot.tiles.size(); ++slot) {
+        const terrain::RegionTile& tile = snapshot.tiles[slot];
+        low = std::min(low, tile.low);
+        high = std::max(high, tile.high);
+        if (tile.revision <= terrain_generation_) {
+            continue;
+        }
+        const usize first = slot * terrain::kRegionTileVertices;
+        constexpr usize kBytes = terrain::kRegionTileVertices * sizeof(Vec3);
+        std::memcpy(mesh.data.positions.data() + first, snapshot.positions.data() + first, kBytes);
+        std::memcpy(mesh.data.normals.data() + first, snapshot.normals.data() + first, kBytes);
+        std::memcpy(positions + first, snapshot.positions.data() + first, kBytes);
+        for (usize vertex = first; vertex < first + terrain::kRegionTileVertices; ++vertex) {
+            normals[vertex] = packed_normal(mesh.data, vertex);
+        }
+    }
+    if (snapshot.index_revision > terrain_generation_) {
+        mesh.data.indices.clear();
+        if (Status copied = mesh.data.indices.append(snapshot.indices.span()); !copied) {
+            return copied;
+        }
+        mesh.index_count = static_cast<u32>(mesh.data.indices.size());
+        auto* indices = static_cast<u32*>(device_->buffer_mapped_pointer(indices_));
+        std::memcpy(indices + mesh.first_index, mesh.data.indices.data(),
+                    mesh.data.indices.size() * sizeof(u32));
+    }
+    // The tiles are in rows from the terrain's minimum corner to its maximum.
+    const Vec3 corner = snapshot.positions[0];
+    const Vec3 opposite = snapshot.positions[snapshot.positions.size() - 1];
+    mesh.bounds.min = Vec3{corner.x, low, corner.z};
+    mesh.bounds.max = Vec3{opposite.x, high, opposite.z};
+    if (snapshot.texel_revision > terrain_generation_ || !terrain_ground_->covers(metres)) {
+        map_terrain_layers(snapshot, metres);
+    }
+    terrain_generation_ = generation;
+    history_cut_ = true;
+    return ok();
 }
 
 void AuthoredFrame::set_terrain_tier(rendering::layered::GroundTier tier) noexcept {
@@ -1916,6 +1994,20 @@ void AuthoredFrame::set_terrain_tier(rendering::layered::GroundTier tier) noexce
 rendering::layered::GroundChoice AuthoredFrame::terrain_layers() const noexcept {
     return terrain_ground_ != nullptr ? terrain_ground_->drawn()
                                       : rendering::layered::GroundChoice{};
+}
+
+u32 AuthoredFrame::terrain_texture_uploads() const noexcept {
+    return terrain_ground_ != nullptr ? terrain_ground_->texture_uploads() : 0;
+}
+
+u64 AuthoredFrame::terrain_texture_bytes() const noexcept {
+    return terrain_ground_ != nullptr ? terrain_ground_->texture_bytes() : 0;
+}
+
+void AuthoredFrame::set_terrain_uncompressed(bool uncompressed) noexcept {
+    if (terrain_ground_ != nullptr) {
+        terrain_ground_->set_uncompressed(uncompressed);
+    }
 }
 
 std::optional<GroundLook> AuthoredFrame::cooked_look(const std::string& reference) noexcept {
@@ -1957,9 +2049,20 @@ std::optional<GroundLook> AuthoredFrame::graph_look(const std::string& reference
     return look;
 }
 
-GroundLook AuthoredFrame::terrain_look(const std::string& material, u32 order) noexcept {
+GroundLook AuthoredFrame::terrain_look(const std::string& material, Vec3 unassigned) noexcept {
     GroundLook look;
-    look.colour = unassigned_layer_colour(order);
+    look.colour = unassigned;
+    if (names_shipped_ground(material)) {
+        const GroundMaterials& shipped = GroundMaterials::installed();
+        const GroundMaterial* named = shipped.named(material);
+        look.colour = named != nullptr ? named->colour : unassigned;
+        look.colour_is_average = named != nullptr;
+        // One this installation does not have is reported as an image that is not there.
+        look.image = named != nullptr ? shipped.albedo(*named) : material;
+        look.metres = named != nullptr ? named->metres : look.metres;
+        look.keeps_pattern = named != nullptr && named->keeps_pattern;
+        return look;
+    }
     if (material.ends_with(".png")) {
         look.colour = Vec3{1.0F, 1.0F, 1.0F};
         look.image = project_ + "/" + material;
@@ -1996,9 +2099,11 @@ std::vector<GroundLook> AuthoredFrame::terrain_looks(const ser::World& world, us
                std::tie(b.order, b.identity.high, b.identity.low);
     });
     std::vector<GroundLook> looks(1);
-    looks[0].colour = base_layer_colour();
+    looks[0] =
+        terrain_look(field_reference(world, world.nodes()[root], "TerrainAuthoring", "ground"),
+                     base_layer_colour());
     for (u32 index = 0; index < layers.size(); ++index) {
-        looks.push_back(terrain_look(layers[index].material, index));
+        looks.push_back(terrain_look(layers[index].material, unassigned_layer_colour(index)));
     }
     return looks;
 }
@@ -2348,13 +2453,7 @@ Status AuthoredFrame::upload_geometry() noexcept {
             if (Status status = positions.push_back(p.z); !status) {
                 return status;
             }
-            const Vec3 normal =
-                mesh->data.normals.empty() ? Vec3{0, 1, 0} : mesh->data.normals[vertex];
-            const Vec3 tangent =
-                mesh->data.tangents.empty() ? Vec3{1, 0, 0} : mesh->data.tangents[vertex].xyz();
-            u16 packed[4];
-            pack_normal_stream(normal, tangent, packed);
-            for (u16 lane : packed) {
+            for (u16 lane : packed_normal(mesh->data, vertex)) {
                 if (Status status = normals.push_back(lane); !status) {
                     return status;
                 }
@@ -2369,6 +2468,12 @@ Status AuthoredFrame::upload_geometry() noexcept {
         }
         for (u32 index : mesh->data.indices) {
             if (Status status = indices.push_back(index); !status) {
+                return status;
+            }
+        }
+        if (mesh->index_room > mesh->data.indices.size()) {
+            const usize room = indices.size() + mesh->index_room - mesh->data.indices.size();
+            if (Status status = indices.resize(room); !status) {
                 return status;
             }
         }

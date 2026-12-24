@@ -3382,6 +3382,18 @@ fn next_terrain_request(
     }
 }
 
+/// The stack of a request for what changed since `held`, the last answer the editor took.
+fn stack_since(request: &[u8], held: u64) -> &[u8] {
+    let mut header = cy_editor_core::codec::Reader::new(request);
+    assert_eq!(
+        header.u32().unwrap(),
+        cy_editor_services::terrain_engine::TERRAIN_CHANGES_REQUEST_FORMAT,
+        "format"
+    );
+    assert_eq!(header.u64().unwrap(), held, "the answer the editor holds");
+    &request[4 + 8..]
+}
+
 /// An engine reply over a 3 x 3 lattice: `height` everywhere, holes where listed, one stale
 /// region per entry.
 fn terrain_reply(generation: u64, height: u16, holes: &[usize], stale: usize) -> Vec<u8> {
@@ -3503,8 +3515,9 @@ fn terrain_brushes_are_evaluated_by_the_engine_and_undo_over_mcp() {
     let raised = converse(&[INITIALIZE, &raise], &mut editor);
     assert_eq!(result(&raised, 1).get("isError"), &Json::Bool(false));
     let (request, stroked) = next_terrain_request(&frames);
-    assert_ne!(stroked, before_stroke);
-    let mut body = Reader::new(&stroked[4 + 16 + 12..]);
+    let stroked = stack_since(&stroked, 1).to_vec();
+    assert_ne!(stroked, before_stroke[4..]);
+    let mut body = Reader::new(&stroked[16 + 12..]);
     assert_eq!(body.u32().unwrap(), 1, "one modifier");
     let _identity = body.u128().unwrap();
     assert_eq!(body.u8().unwrap(), 0, "a brush stroke");
@@ -3546,7 +3559,7 @@ fn terrain_brushes_are_evaluated_by_the_engine_and_undo_over_mcp() {
     let holed = converse(&[INITIALIZE, &hole], &mut editor);
     assert_eq!(result(&holed, 1).get("isError"), &Json::Bool(false));
     let (request, with_hole) = next_terrain_request(&frames);
-    let mut body = Reader::new(&with_hole[4 + 16 + 12..]);
+    let mut body = Reader::new(&stack_since(&with_hole, 2)[16 + 12..]);
     assert_eq!(body.u32().unwrap(), 2, "raise, then the hole above it");
     answer_terrain(
         &mut editor,
@@ -3566,7 +3579,7 @@ fn terrain_brushes_are_evaluated_by_the_engine_and_undo_over_mcp() {
     assert_eq!(reported.get("rendered_hole_quads").as_text(), Some("1"));
 
     // Undo both strokes over MCP: each sends the engine the stack as it was, and the last is the
-    // pre-stroke request byte for byte.
+    // pre-stroke stack byte for byte.
     let undone = converse(
         &[
             INITIALIZE,
@@ -3577,7 +3590,8 @@ fn terrain_brushes_are_evaluated_by_the_engine_and_undo_over_mcp() {
     assert_eq!(result(&undone, 1).get("isError"), &Json::Bool(false));
     let (request, after_one_undo) = next_terrain_request(&frames);
     assert_eq!(
-        after_one_undo, stroked,
+        stack_since(&after_one_undo, 3),
+        stroked,
         "undoing the hole sends the raised stack again"
     );
     answer_terrain(
@@ -3609,7 +3623,7 @@ fn terrain_brushes_are_evaluated_by_the_engine_and_undo_over_mcp() {
     );
     assert_eq!(result(&undone, 1).get("isError"), &Json::Bool(false));
     let (_, after_both) = next_terrain_request(&frames);
-    assert_eq!(after_both, before_stroke);
+    assert_eq!(stack_since(&after_both, 4), &before_stroke[4..]);
 }
 
 /// Paint names its layer by order, and a sculpt or hole stroke naming one is refused.

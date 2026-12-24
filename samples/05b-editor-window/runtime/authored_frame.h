@@ -117,6 +117,13 @@ public:
     void set_terrain_tier(rendering::layered::GroundTier tier) noexcept;
     /// What the last frame drew the terrain with.
     [[nodiscard]] rendering::layered::GroundChoice terrain_layers() const noexcept;
+    /// How many terrain layers' textures have been sent to the device.
+    [[nodiscard]] u32 terrain_texture_uploads() const noexcept;
+    /// The device memory those textures take, all their levels.
+    [[nodiscard]] u64 terrain_texture_bytes() const noexcept;
+    /// Send terrain layers as a device without block compression takes them. Before the first is
+    /// drawn: one already sent stays as it is.
+    void set_terrain_uncompressed(bool uncompressed) noexcept;
     [[nodiscard]] Status preview(std::string_view reference,
                                  std::string_view canonical_graph) noexcept;
     /// Draw `preview` from the next frame on, posed by its matrices; null draws none. Refused on a
@@ -211,6 +218,10 @@ private:
     [[nodiscard]] Expected<u32, Error> cooked_material_slot(const std::string& reference) noexcept;
     [[nodiscard]] Expected<rhi::BindlessIndex, Error> texture_slot(AssetId identity) noexcept;
     [[nodiscard]] Status upload_geometry() noexcept;
+    /// Copy the tiles made since the generation on screen over a terrain mesh of the same size.
+    [[nodiscard]] Status patch_terrain(Mesh& mesh, const terrain::RegionSnapshot& snapshot,
+                                       f32 metres, u64 generation) noexcept;
+    void map_terrain_layers(const terrain::RegionSnapshot& snapshot, f32 metres) noexcept;
     [[nodiscard]] Status create_materials() noexcept;
     [[nodiscard]] Status create_material_variant_layout() noexcept;
     [[nodiscard]] Status prepare_graph_variant(u32 slot, std::string_view source) noexcept;
@@ -245,7 +256,7 @@ private:
     void update_terrain_ground(const scene::serialization::World& world) noexcept;
     [[nodiscard]] std::vector<GroundLook> terrain_looks(const scene::serialization::World& world,
                                                         usize root) noexcept;
-    [[nodiscard]] GroundLook terrain_look(const std::string& material, u32 order) noexcept;
+    [[nodiscard]] GroundLook terrain_look(const std::string& material, Vec3 unassigned) noexcept;
     /// Null when a cooked or graph material cannot be read as a colour.
     [[nodiscard]] std::optional<GroundLook> cooked_look(const std::string& reference) noexcept;
     [[nodiscard]] std::optional<GroundLook> graph_look(const std::string& reference) noexcept;

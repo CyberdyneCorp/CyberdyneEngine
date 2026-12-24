@@ -17,7 +17,7 @@ OpenSpec change `add-layered-terrain-material`.
 | The layer map, read with point fetches and blended per layer | two texels may hold one layer in different channels |
 | The four strongest layers, less the fifth's weight | a region's layer count costs a pixel nothing, and the set changes without a line |
 | One or two projections, from the normal | a cliff's texture runs up the cliff; flat ground pays for one |
-| The tiling break: patches of ground read the texture at their own offset | no lattice of repeats, for one tap on most of the ground |
+| The tiling break: cells of a triangle lattice, each reading the texture at its own offset and turn | no feature of a texture recurs in a line, for one tap on most of the ground |
 | Height blending: `weight * 2^(sharpness * height)` | stones stand through grass, with no threshold to alias |
 | Surface-gradient normals | relief on any plane, on a surface with no tangents |
 | Macro and meso noise on the colour | variation past the texture's repeat |
@@ -39,9 +39,20 @@ bytes and fails when they part.
 
 ## Textures
 
-Two `Rgba8Unorm` textures a layer, with mips: sRGB colour with a linear height in alpha, and linear
-normal x and y, roughness, occlusion. The normal's x and y are minus the height's slope along u and
-along v. The layer map is two more, unfiltered: four layer indices, and their weights.
+Three textures a layer, with mips, laid out for block compression:
+
+| Texture | Holds | Blocks | Without them |
+|---|---|---|---|
+| colour | base colour | BC7, sRGB | `Rgba8Srgb` |
+| normal | x and y: minus the height's slope along u and along v | BC5 | `Rgba8Unorm` |
+| data | roughness, occlusion, height | BC7 | `Rgba8Unorm` |
+
+They may differ in size: each covers the repeat once. The layer map is two more, unfiltered and never
+compressed: four layer indices, and their weights.
+
+A cell's edge is `tiling_break_repeats` of the layer's own repeat, and neighbours mix over a band by
+weight and height. A turned cell turns its normals back, so relief stays lit from the sun's side. A
+layer that keeps its pattern is read where it lies.
 
 A texture slot must depend on the loop over the region's layers and never on the pixel's: Slang's
 Metal target refuses a non-uniform index.
@@ -51,7 +62,7 @@ Metal target refuses a non-uniform index.
 - `unit.rendering_layered_surface` — the table word for word and the regions it refuses; twelve
   layers sampling no more than four; no step where the set of four changes or a normal turns; a layer
   blended whole across channels; height deciding; walls textured up the wall; the repeat broken, and
-  kept where a layer asks; the normal's direction on each plane.
+  kept where a layer asks; no edge where two cells meet, and a turned cell's normals its own; the normal's direction on each plane.
 - `render.layered_surface` — the shader on a Vulkan device against the reference, 4096 points at every
   tier's features, to 0.0001. Its SPIR-V is committed; `tests/shaders/layer_probe.slang` says how it
   is made.

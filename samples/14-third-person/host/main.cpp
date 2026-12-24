@@ -444,8 +444,8 @@ struct PlayFlags {
     sample::rts::map::MapContent content;
     sample::rts::map::LoadReport loaded;
     std::string detail;
-    if (cy::Status read =
-            sample::rts::map::load_map(allocator, flags.package, content, loaded, detail);
+    if (cy::Status read = sample::rts::map::load_map(allocator, flags.package, content, loaded,
+                                                     detail, sample::rts::map::LayerTexels::Blocks);
         !read) {
         std::fprintf(stderr, "cy_sample_third-person: the level did not load (%s): %s\n",
                      detail.c_str(), read.error().message);
@@ -502,8 +502,8 @@ int main(int process_argc, char** process_argv) {
     sample::rts::map::MapContent content;
     sample::rts::map::LoadReport loaded;
     std::string detail;
-    if (cy::Status read =
-            sample::rts::map::load_map(allocator, arguments.package, content, loaded, detail);
+    if (cy::Status read = sample::rts::map::load_map(allocator, arguments.package, content, loaded,
+                                                     detail, sample::rts::map::LayerTexels::Blocks);
         !read) {
         std::fprintf(stderr, "cy_sample_third-person: the level did not load (%s): %s\n",
                      detail.c_str(), read.error().message);

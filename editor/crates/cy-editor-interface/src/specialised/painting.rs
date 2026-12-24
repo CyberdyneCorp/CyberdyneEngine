@@ -26,6 +26,8 @@ pub struct PaintingSurface {
     id: SurfaceId,
     brush: Brush,
     active: Option<Stroke>,
+    /// The least normalised distance between the samples of `active`.
+    step: f32,
 }
 
 impl PaintingSurface {
@@ -36,6 +38,7 @@ impl PaintingSurface {
             id: SurfaceId(id),
             brush: Brush::default(),
             active: None,
+            step: 0.0,
         }
     }
 
@@ -58,8 +61,9 @@ impl PaintingSurface {
         Ok(())
     }
 
-    /// Start a gesture, capturing the brush so later UI changes cannot rewrite it.
-    pub fn begin(&mut self, first: Sample) -> Result<()> {
+    /// Start a gesture on a surface `extent` units across, capturing the brush so later UI changes
+    /// cannot rewrite it.
+    pub fn begin(&mut self, first: Sample, extent: f32) -> Result<()> {
         if self.active.is_some() {
             return Err(Problem::new(
                 "begin a painting gesture",
@@ -67,6 +71,7 @@ impl PaintingSurface {
             ));
         }
         self.brush.validate()?;
+        self.step = self.brush.step(extent);
         self.active = Some(Stroke {
             brush: self.brush,
             samples: vec![first],
@@ -81,7 +86,7 @@ impl PaintingSurface {
                 .with_remedy("begin the gesture at pointer-down")
         })?;
         let previous = stroke.samples.last().expect("begin supplies a sample");
-        if (sample.x - previous.x).hypot(sample.y - previous.y) < stroke.brush.spacing {
+        if (sample.x - previous.x).hypot(sample.y - previous.y) < self.step {
             return Ok(false);
         }
         stroke.samples.push(sample);
@@ -128,7 +133,9 @@ mod tests {
     #[test]
     fn a_completed_gesture_round_trips_as_one_versioned_value() {
         let mut surface = PaintingSurface::new(7);
-        surface.begin(Sample::new(0.1, 0.2, 0.8).unwrap()).unwrap();
+        surface
+            .begin(Sample::new(0.1, 0.2, 0.8).unwrap(), 128.0)
+            .unwrap();
         assert!(surface.sample(Sample::new(0.5, 0.6, 1.0).unwrap()).unwrap());
         let stroke = surface.finish().unwrap();
         assert_eq!(Stroke::decode(&stroke.encode()).unwrap(), stroke);
@@ -138,7 +145,9 @@ mod tests {
     #[test]
     fn cancelling_a_gesture_produces_nothing() {
         let mut surface = PaintingSurface::new(7);
-        surface.begin(Sample::new(0.1, 0.2, 0.8).unwrap()).unwrap();
+        surface
+            .begin(Sample::new(0.1, 0.2, 0.8).unwrap(), 128.0)
+            .unwrap();
         surface.cancel();
         assert!(surface.finish().is_err());
     }
@@ -152,9 +161,27 @@ mod tests {
                 ..Brush::default()
             })
             .unwrap();
-        surface.begin(Sample::new(0.0, 0.0, 1.0).unwrap()).unwrap();
+        surface
+            .begin(Sample::new(0.0, 0.0, 1.0).unwrap(), 8.0)
+            .unwrap();
         assert!(!surface.sample(Sample::new(0.1, 0.0, 1.0).unwrap()).unwrap());
         assert!(surface.sample(Sample::new(0.3, 0.0, 1.0).unwrap()).unwrap());
         assert_eq!(surface.finish().unwrap().samples.len(), 2);
+    }
+
+    #[test]
+    fn samples_are_as_close_together_on_a_large_terrain_as_on_a_small_one() {
+        // Ten metres dragged a quarter of a metre at a time.
+        let kept = |extent: f32| {
+            let mut surface = PaintingSurface::new(7);
+            let at = |step: u8| Sample::new(f32::from(step) * 0.25 / extent, 0.0, 1.0).unwrap();
+            surface.begin(at(0), extent).unwrap();
+            for step in 1..=40 {
+                surface.sample(at(step)).unwrap();
+            }
+            surface.finish().unwrap().samples.len()
+        };
+        assert_eq!(kept(128.0), 7);
+        assert_eq!(kept(1024.0), 7);
     }
 }

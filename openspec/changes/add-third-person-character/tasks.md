@@ -12,3 +12,4 @@
 - [x] 10. The sky's integrals kept while the eye climbs a few metres; every drawn frame logged with `--frame-log`
 - [x] 11. The hero, sky, trees and grass in one scene: its light, shadow map and cost (`evidence/combined-cost.txt`)
 - [x] 12. The budget: each pass timed, the game beside the device, a plant's shadow a level coarser (`evidence/budget.txt`)
+- [x] 13. Compressed 1024-texel ground and stone, whole normals, paving that keeps its pattern, leaves cut with one sample

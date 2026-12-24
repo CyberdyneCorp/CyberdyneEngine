@@ -193,10 +193,10 @@ void on_texture(Words& words, MapSource& out) {
         words.fail("too many textures");
         return;
     }
-    out.textures.push_back(SourceTexture{words[1], words[2], TextureUse::Colour});
+    out.textures.push_back(SourceTexture{words[1], words[2], TextureUse::Colour, relief});
     if (relief) {
         out.textures.push_back(SourceTexture{words[1] + " normal", words[3], TextureUse::Normal});
-        out.textures.push_back(SourceTexture{words[1] + " data", words[4], TextureUse::Data});
+        out.textures.push_back(SourceTexture{words[1] + " data", words[4], TextureUse::Data, true});
     }
 }
 
@@ -278,6 +278,19 @@ void on_art(Words& words, MapSource& out) {
     layer.art_path = words[4];
     layer.normal_path = words[5];
     layer.data_path = words[6];
+}
+
+void on_pattern(Words& words, MapSource& out) {
+    words.expect(2);
+    const u64 index = words.integer(1);
+    if (words.error() != nullptr) {
+        return;
+    }
+    if (!layer_known(out, index)) {
+        words.fail("a pattern's layer is not declared");
+        return;
+    }
+    out.layers[index].pattern = true;
 }
 
 void on_slope_layer(Words& words, MapSource& out) {
@@ -598,6 +611,7 @@ constexpr Statement kStatements[] = {
     {"layer", &on_layer},
     {"surface", &on_surface},
     {"art", &on_art},
+    {"pattern", &on_pattern},
     {"slope-layer", &on_slope_layer},
     {"shore-layer", &on_shore_layer},
     {"noise", &on_noise},

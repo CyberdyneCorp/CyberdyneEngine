@@ -39,6 +39,8 @@ struct SourceLayer {
     std::string art_path;
     f32 art_metres = 2.0F;
     f32 art_strength = 1.0F;
+    /// Laid in a pattern, as paving is, so the renderer leaves its repeat alone.
+    bool pattern = false;
 };
 
 /// One step of the terrain stack, in world metres. Converted to the region's own metres, and to a
@@ -112,6 +114,9 @@ struct SourceTexture {
     /// Relative to the content root the cook is given.
     std::string path;
     TextureUse use = TextureUse::Colour;
+    /// The colour or the data of a surface with relief, which the package holds as BC7 blocks. Its
+    /// normal stays whole: BC7 turns these normals by three degrees on average.
+    bool blocks = false;
 };
 
 /// A parsed `.cymap`.

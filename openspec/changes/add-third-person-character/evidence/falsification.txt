@@ -52,3 +52,8 @@ samples/14-third-person/host/render.cpp
   the last frame not waited for before the GI's update                smoke.third_person_render              the reference picture
 samples/play/presenter.cpp
   breadcrumbs written while the game's frame is on the device         smoke.third_person_play                a synchronisation finding
+samples/13-rts-api/map/
+  a normal's blue left as the ground set stores it                    integration.rts_map                    the cooked normal's bytes
+                                                                      integration.third_person_level         every normal one long
+  the stone's colour and data left uncompressed                       integration.third_person_level         the format of each texture
+  a layer's `pattern` ignored                                         integration.third_person_level         the paving keeps its pattern

@@ -133,6 +133,9 @@ every line of C++ runs and nothing moves, sounds or collides.
 with every vertex's weights summing to one, planted feet slide under 6% of the walk's and the run's
 speed, a jump from a stride is a leap with the arms down, a landing in stride does not crouch, and damaged records are refused.
 
+`integration.third_person_level` reads the cooked hillside as the host does: the stone's colour and data
+are compressed, its normals are whole and one long in every texel, and only the paving keeps its pattern.
+
 `integration.third_person_play` plays the game headless with hands written down in `play/*.input`
 and pushed through the platform: a mouse count orbits the camera by the director's 0.0025 radians,
 W and Shift run the hero the way the camera looks at the game's run speed, Esc pauses the hero and

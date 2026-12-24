@@ -4,6 +4,7 @@
 #include <cy/rendering/layered_ground/layered_ground.h>
 #include <cy/rendering/layered_surface/layered_surface.h>
 
+#include <algorithm>
 #include <cstring>
 
 #include "layered_ground_spirv.h"
@@ -61,6 +62,19 @@ GroundChoice choose_ground(GroundTier wanted, u32 needed, u32 free_slots,
         return {GroundTier::Baked, "the frame's texture table has no room for the layers"};
     }
     return {wanted, nullptr};
+}
+
+f32 ground_anisotropy(GroundTier tier) noexcept {
+    return tier == GroundTier::High ? 8.0F : 1.0F;
+}
+
+bool samples_layer_blocks(const rhi::DeviceCapabilities& capabilities) noexcept {
+    const rhi::Format formats[] = {rhi::Format::Bc7Srgb, rhi::Format::Bc7Unorm,
+                                   rhi::Format::Bc5Unorm};
+    return std::ranges::all_of(formats, [&](rhi::Format format) {
+        return rhi::has_feature(capabilities.format_features(format),
+                                rhi::FormatFeature::SampledImage);
+    });
 }
 
 Vec3 eye_from_corner(Vec3 eye, f64 corner_x, f64 corner_z) noexcept {

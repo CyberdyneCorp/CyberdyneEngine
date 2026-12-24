@@ -43,10 +43,11 @@ line number.
 | `sun <x> <y> <z> <lux>` | the direction the sun's light travels, and its illuminance |
 | `base <min_x> <min_z> <max_x> <max_z>` | the level's square |
 | `company <x> <z>` | where the lockstep company's field (field metres from its corner) is drawn |
-| `texture <name> <path> [<normal> <data>]` | a content image (PNG, relative to the repository root), cooked into the package; with its normals and data (as `art`'s), the materials drawn in it have relief |
+| `texture <name> <path> [<normal> <data>]` | a content image (PNG, relative to the repository root), cooked into the package; with its normals and data (as `art`'s), the materials drawn in it have relief, and its colour and data are kept as BC7 blocks. The normal's z is worked out from x and y, so its image need not hold it |
 | `layer <i> <name> <r g b> <detail> <metres> <contrast>` | terrain layer `i`, declared in order from 0: its linear colour, and its detail — a texture's name, `noise` or `rows` — repeating every `metres` at `contrast` |
 | `surface <i> <normal> <data>` | the relief of a layer whose detail is a texture: that image's normal map (+Y up) and its data map (roughness, occlusion, metalness, cavity; the cavity is used as the height), the same size as the image. A `noise` or `rows` layer has none: its relief is computed |
 | `art <i> <metres> <strength> <colour> <normal> <data>` | photographed ground for layer `i`, whatever its detail: a colour image, its normal map (green rising with the row) and its data map (roughness, occlusion, metalness, height), all one size, repeating every `metres`. The photograph's variation about its own mean, times `strength` (0 to 1), is carried on to the layer's colour, so the ground keeps the colour the layer declares. A `rows` layer keeps its furrows. The baked albedo does not read it. A layer takes `surface` or `art`, not both |
+| `pattern <i>` | layer `i` is laid in a pattern, as paving is: the renderer does not turn or shift its repeat to hide it. A `rows` layer always is |
 | `slope-layer <i> <from> <full>` | the layer steep ground becomes, from `from` degrees to whole at `full` |
 | `shore-layer <i> <metres>` | the layer the ground becomes within `metres` above the water |
 | `noise <period> <amplitude> <octaves>` | a `Noise` modifier over the whole map |

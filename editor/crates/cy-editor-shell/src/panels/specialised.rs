@@ -58,6 +58,8 @@ pub(crate) struct ToolFrame<'a> {
     pub inputs: &'a mut Inputs,
     /// The project's indexed assets, read-only: what an asset-typed property may name.
     pub assets: &'a cy_editor_services::AssetCatalogueService,
+    /// The images terrain grounds are drawn with, as far as they have been read.
+    pub grounds: &'a cy_editor_services::ground_images::GroundImages,
     /// Commands to invoke after the frame. The only way a tool changes a document.
     pub intents: Vec<Intent>,
 }
@@ -135,6 +137,7 @@ pub(super) fn show<T: SpecialisedTool>(panels: &mut Panels<'_>, ui: &mut egui::U
         shell,
         inputs,
         assets: &panels.editor.asset_catalogue,
+        grounds: &panels.editor.ground_images,
         intents: Vec::new(),
     };
     T::body(&mut frame, session, target, ui);
