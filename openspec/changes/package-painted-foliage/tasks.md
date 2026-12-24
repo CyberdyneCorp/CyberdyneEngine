@@ -1,7 +1,7 @@
 # Tasks
 
-- [ ] 1.1 `cy::terrain` stores an evaluated region and reads it back; unit and corruption tests
-- [ ] 1.2 `cy::foliage` stores painted foliage and reads it back; unit and corruption tests
+- [x] 1.1 `cy::terrain` stores an evaluated region and reads it back; unit and corruption tests
+- [x] 1.2 `cy::foliage` stores painted foliage and reads it back; unit and corruption tests
 - [ ] 2.1 The editor exports a world's requests; editor tests
 - [ ] 2.2 The cook: requests to a `.cypak`, byte for byte repeatable
 - [ ] 3.1 `AuthoredFrame` links without the editor's services or the shader compiler

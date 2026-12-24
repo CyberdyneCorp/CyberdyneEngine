@@ -69,6 +69,7 @@ cy_add_module(
         src/material.cpp
         src/meshing.cpp
         src/region.cpp
+        src/region_store.cpp
         src/road.cpp
         src/stack.cpp
         src/surface.cpp
@@ -76,7 +77,7 @@ cy_add_module(
         src/tile.cpp
     PUBLIC_INCLUDE_DIRS "${CMAKE_CURRENT_SOURCE_DIR}/include"
     PUBLIC_DEPENDENCIES cy::core-base cy::core-determinism cy::core-math cy::core-memory
-                        cy::environment cy::navigation cy::servers-physics cy::world)
+                        cy::core-serialize cy::environment cy::navigation cy::servers-physics cy::world)
 
 cy_add_module(
     NAME cy_terrain_cook

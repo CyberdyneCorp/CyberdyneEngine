@@ -126,6 +126,19 @@ struct RegionSnapshot {
                                    const RegionDescription& region,
                                    RegionSnapshot& snapshot) noexcept;
 
+/// A region's lattice without its mesh, laid out as `RegionSnapshot`'s arrays of the same names.
+struct RegionSamples {
+    Span<const u16> heights;
+    Span<const MaterialTexel> texels;
+    Span<const u8> holes;
+};
+
+/// The region those samples are of, meshed as `evaluate_region()` meshes it. Its tiles have no
+/// evaluation key, so `update_region()` would make every one again.
+[[nodiscard]] Expected<RegionSnapshot, Error> mesh_region(Allocator& allocator,
+                                                          const RegionDescription& region,
+                                                          const RegionSamples& samples) noexcept;
+
 /// The tile whose lattice holds the sample nearest to a position, and the sample within it.
 struct RegionSample {
     TileCoord tile;

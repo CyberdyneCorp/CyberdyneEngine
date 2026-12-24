@@ -316,6 +316,21 @@ void sort_staged(Span<FoliageInstance> instances, Span<SpeciesId> species) noexc
 
 }  // namespace
 
+Status ClusterBuilder::add_stored(SpeciesId species, const FoliageInstance& instance) noexcept {
+    if (staged_.size() >= policy_.max_instances) {
+        ++report_.dropped_over_ceiling;
+        return ok();
+    }
+    const Expected<u8, Error> slot = slot_for(species);
+    if (!slot) {
+        ++report_.dropped_species_overflow;
+        return ok();
+    }
+    Staged staged{species, instance};
+    staged.instance.species_slot = slot.value();
+    return staged_.push_back(staged);
+}
+
 Expected<FoliageCluster, Error> ClusterBuilder::finish() noexcept {
     Array<FoliageInstance> instances(*allocator_);
     Array<SpeciesId> owners(*allocator_);

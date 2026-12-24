@@ -74,14 +74,11 @@ struct Remade {
     return TileCoord{static_cast<i32>(slot % tiles), static_cast<i32>(slot / tiles), 0};
 }
 
-/// Evaluate, mesh and collide one tile.
-[[nodiscard]] Status remake(Allocator& allocator, const ModifierStack& stack,
-                            const TileCoord& coord, u32 slot, u64 key, Remade& out) noexcept {
-    Expected<TerrainTile, Error> tile = stack.evaluate(allocator, coord);
-    if (!tile) {
-        return make_unexpected(tile.error());
-    }
-    if (Status inserted = out.store.insert(std::move(tile.value())); !inserted) {
+/// Mesh and collide one tile.
+[[nodiscard]] Status build_tile(Allocator& allocator, TerrainTile&& tile, u32 slot, u64 key,
+                                Remade& out) noexcept {
+    const TileCoord coord = tile.coord;
+    if (Status inserted = out.store.insert(std::move(tile)); !inserted) {
         return inserted;
     }
     const HeightfieldSource heights(out.store, nullptr);
@@ -208,6 +205,26 @@ void total(RegionSnapshot& out) noexcept {
     out.rendered_triangles = indices / 3;
 }
 
+/// Put the remade tiles into a sized snapshot. On a failure it is unchanged.
+[[nodiscard]] Status commit(Allocator& allocator, const Remade& remade, u32 tiles,
+                            RegionSnapshot& snapshot) noexcept {
+    Array<u32> indices(allocator);
+    const Expected<bool, Error> joined = join_indices(snapshot, remade.tiles.span(), indices);
+    if (!joined) {
+        return make_unexpected(joined.error());
+    }
+    ++snapshot.revision;
+    for (const RemadeTile& made : remade.tiles.span()) {
+        place(made, remade.store, tiles, snapshot);
+    }
+    if (joined.value()) {
+        snapshot.indices = std::move(indices);
+        snapshot.index_revision = snapshot.revision;
+    }
+    total(snapshot);
+    return ok();
+}
+
 /// Evaluate the tiles of a sized snapshot whose keys changed, then put them all in place.
 [[nodiscard]] Status refresh(Allocator& allocator, const ModifierStack& stack,
                              const RegionDescription& region, RegionSnapshot& snapshot) noexcept {
@@ -222,25 +239,35 @@ void total(RegionSnapshot& out) noexcept {
         if (was.revision != 0 && was.key == key.value()) {
             continue;
         }
-        if (Status made = remake(allocator, stack, coord, slot, key.value(), remade); !made) {
+        Expected<TerrainTile, Error> tile = stack.evaluate(allocator, coord);
+        if (!tile) {
+            return make_unexpected(tile.error());
+        }
+        if (Status made = build_tile(allocator, std::move(tile.value()), slot, key.value(), remade);
+            !made) {
             return made;
         }
     }
-    Array<u32> indices(allocator);
-    const Expected<bool, Error> joined = join_indices(snapshot, remade.tiles.span(), indices);
-    if (!joined) {
-        return make_unexpected(joined.error());
+    return commit(allocator, remade, region.tiles, snapshot);
+}
+
+/// One tile of a lattice: `stitch` the other way.
+void cut(const RegionSamples& samples, u32 edge, TerrainTile& tile) noexcept {
+    const usize quads = edge - 1;
+    const usize left = static_cast<usize>(tile.coord.x) * kTileQuads;
+    const usize top = static_cast<usize>(tile.coord.z) * kTileQuads;
+    for (u32 j = 0; j < kTileVerts; ++j) {
+        for (u32 i = 0; i < kTileVerts; ++i) {
+            tile.set_stored(i, j, samples.heights[((top + j) * edge) + left + i]);
+        }
     }
-    ++snapshot.revision;
-    for (const RemadeTile& made : remade.tiles.span()) {
-        place(made, remade.store, region.tiles, snapshot);
+    for (u32 j = 0; j < kTileTexels; ++j) {
+        for (u32 i = 0; i < kTileTexels; ++i) {
+            const usize at = ((top + j) * quads) + left + i;
+            tile.texel(i, j) = samples.texels[at];
+            tile.set_hole(i, j, samples.holes[at] != 0);
+        }
     }
-    if (joined.value()) {
-        snapshot.indices = std::move(indices);
-        snapshot.index_revision = snapshot.revision;
-    }
-    total(snapshot);
-    return ok();
 }
 
 }  // namespace
@@ -296,6 +323,41 @@ Status update_region(Allocator& allocator, const ModifierStack& stack,
     }
     snapshot = std::move(whole);
     return ok();
+}
+
+Expected<RegionSnapshot, Error> mesh_region(Allocator& allocator, const RegionDescription& region,
+                                            const RegionSamples& samples) noexcept {
+    if (Status valid = validate_region(region); !valid) {
+        return make_unexpected(valid.error());
+    }
+    const u32 edge = (region.tiles * kTileQuads) + 1;
+    const usize quads = static_cast<usize>(edge - 1) * (edge - 1);
+    if (samples.heights.size() != static_cast<usize>(edge) * edge ||
+        samples.texels.size() != quads || samples.holes.size() != quads) {
+        return fail(ErrorCode::InvalidArgument, "terrain: the samples are not the region's size");
+    }
+    RegionSnapshot out(allocator);
+    if (Status sized = size_snapshot(region, out); !sized) {
+        return make_unexpected(sized.error());
+    }
+    const TileLayout layout = region_layout(region);
+    Remade remade(allocator, layout);
+    for (u32 slot = 0; slot < out.tiles.size(); ++slot) {
+        Expected<TerrainTile, Error> tile =
+            TerrainTile::create(allocator, layout, coord_of(slot, region.tiles), 0.0F);
+        if (!tile) {
+            return make_unexpected(tile.error());
+        }
+        cut(samples, edge, tile.value());
+        tile->refresh_extent(layout);
+        if (Status made = build_tile(allocator, std::move(tile.value()), slot, 0, remade); !made) {
+            return make_unexpected(made.error());
+        }
+    }
+    if (Status put = commit(allocator, remade, region.tiles, out); !put) {
+        return make_unexpected(put.error());
+    }
+    return out;
 }
 
 RegionSample nearest_sample(const RegionDescription& region, f64 x, f64 z) noexcept {
