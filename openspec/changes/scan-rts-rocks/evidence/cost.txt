@@ -1,0 +1,26 @@
+What the scanned rocks cost. RTX 5060 Laptop GPU, dev build, 2026-12-24, 1920x1080.
+"before" is the parent commit, "after" this change; the two are run in turn. The machine was shared,
+so a run differs from its repeat by up to 0.25 ms; read the pairs, not one number.
+
+1. The 200-unit stress, opaque pass on the device, mean over
+   `--play --stress --frames 1000 --ground <tier>`, milliseconds:
+
+             round 1         round 2         round 3         round 4         mean
+             before after    before after    before after    before after    before after
+   high      1.200  1.239    1.356  1.471    1.457  1.490    1.332  1.259    1.336  1.365   +0.029
+   medium    1.127  1.150    1.352  1.388    1.347  1.376    1.131  1.151    1.239  1.266   +0.027
+
+   Whole frame, mean of the same runs: high 8.86 -> 8.97, medium 8.72 -> 8.82.
+   Gameplay digest e9a1ab840f9e8821 on both sides, validation_errors=0. No budget is raised.
+
+2. Close-ups, `--render --no-fog --no-hud --look <eye,target>`, high, opaque pass, mean of three:
+
+                          before   after
+   quarry                 1.108    1.139
+   boulder                1.090    1.095
+   outcrop                0.987    1.015
+   gold mine, near        1.327    1.294
+   gold mine, 25 m up     1.362    1.334
+
+3. Size: content/rocks is 6.5 MB, the cooked map goes from 28.4 to 36.1 MB on disk. On the device the
+   atlas is 14.7 MB: colour and data as BC7 blocks, the normals whole.

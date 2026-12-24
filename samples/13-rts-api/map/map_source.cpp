@@ -200,6 +200,15 @@ void on_texture(Words& words, MapSource& out) {
     }
 }
 
+void on_rocks(Words& words, MapSource& out) {
+    words.expect(2);
+    if (!out.rocks.empty()) {
+        words.fail("a map has one rock set");
+        return;
+    }
+    out.rocks = words.size() > 1 ? words[1] : std::string{};
+}
+
 /// The index of the texture `name`, or `kNoTexture`.
 [[nodiscard]] u32 texture_named(const MapSource& source, const std::string& name) noexcept {
     for (std::size_t index = 0; index < source.textures.size(); ++index) {
@@ -611,6 +620,7 @@ constexpr Statement kStatements[] = {
     {"base", &on_base},
     {"company", &on_company},
     {"texture", &on_texture},
+    {"rocks", &on_rocks},
     {"layer", &on_layer},
     {"surface", &on_surface},
     {"art", &on_art},

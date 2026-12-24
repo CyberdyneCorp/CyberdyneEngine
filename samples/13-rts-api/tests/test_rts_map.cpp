@@ -61,6 +61,7 @@
 #include "map_cook.h"
 #include "map_layers.h"
 #include "map_load.h"
+#include "map_meshes.h"
 #include "map_minimap.h"
 #include "map_source.h"
 
@@ -164,15 +165,20 @@ CY_TEST_CASE("samples/13-rts-api map: two cooks of a source are byte-identical a
 }
 
 CY_TEST_CASE("samples/13-rts-api map: a second cook of the map is what the build's package holds") {
-    // Cooked in this process, against what another process cooked. How a layer looks is taken out
-    // of the source, its photographs and its images: only the layers' textures and the albedo read
-    // that, and those are left out of the comparison, being of the sizes asked for. The small map's
-    // cooks answer for them.
+    // Cooked in this process, against what another process cooked. How a layer or a rock looks is
+    // taken out of the source, its photographs and its images: only their textures and the albedo
+    // read that, and those are left out of the comparison. The small map's cooks answer for them.
     std::istringstream text(read_text(CY_RTS_MAP_SOURCE));
     std::string plain;
     for (std::string line; std::getline(text, line);) {
         if (line.starts_with("art ")) {
             continue;
+        }
+        if (line.starts_with("texture rocks ")) {
+            line = "texture rocks";
+            for (const char* image : {"albedo", "normal", "data"}) {
+                line.append(" samples/13-rts-api/tests/small_map/turf_").append(image) += ".png";
+            }
         }
         for (const std::string image : {" stone ", " gravel "}) {
             const std::size_t at = line.starts_with("layer ") ? line.rfind(image) : line.npos;
@@ -205,6 +211,13 @@ CY_TEST_CASE("samples/13-rts-api map: a second cook of the map is what the build
     for (MapContent* content : {&cooked, &package}) {
         content->albedo = TextureData{};
         content->layers = LayerSet{};
+        const u32 rock = content->layout.material("rock");
+        CY_REQUIRE(rock < content->layout.materials.size());
+        const MapMaterial& look = content->layout.materials[rock];
+        for (const u32 texture : {look.texture, look.normal, look.data}) {
+            CY_REQUIRE(texture < content->textures.size());
+            content->textures[texture] = TextureData{};
+        }
     }
     CY_REQUIRE(package.foliage.plants.size() > 100U);
     CY_CHECK_EQ(content_digest(cooked), content_digest(package));
@@ -226,7 +239,7 @@ CY_TEST_CASE("samples/13-rts-api map: the build's package is a map, read by id")
     CY_CHECK_EQ(layout.name, std::string("The Frontier"));
     CY_CHECK_EQ(map.albedo.width, 2048U);
     CY_CHECK_EQ(map.albedo.mips, 12U);
-    CY_CHECK_EQ(map.textures.size(), static_cast<std::size_t>(3U));
+    CY_CHECK_EQ(map.textures.size(), static_cast<std::size_t>(6U));
 
     // THE LEVEL IS FLAT AT ZERO: the gameplay of the sample runs on its square unchanged.
     const TerrainData& terrain = map.terrain;
@@ -1090,6 +1103,111 @@ CY_TEST_CASE("samples/13-rts-api map: a texture's relief reaches the materials d
     CY_CHECK_FALSE(decode_layout(cy::Span<const u8>(payload.data(), payload.size()), out));
 }
 
+CY_TEST_CASE("samples/13-rts-api map: scanned rocks keep the bounds of the shapes they replace") {
+    // The bounds are what collides, bounces light and clears the grass: a map takes the scans up
+    // without moving any of it.
+    MapLayout layout;
+    for (const char* name :
+         {"terrain",  "stone_wall", "plaster", "roof_copper", "roof_wood",   "thatch",
+          "wood",     "wood_dark",  "bark",    "leaves_oak",  "leaves_pine", "bush",
+          "rock",     "gold",       "iron",    "cloth",       "team",        "skin",
+          "trousers", "straw",      "crop",    "beacon",      "water"}) {
+        MapMaterial material;
+        material.name = name;
+        layout.materials.push_back(material);
+    }
+    const std::vector<u8> bytes =
+        file_bytes(std::string(CY_RTS_MAP_CONTENT_ROOT) + "/content/rocks/rocks.rockset");
+    RockSet rocks;
+    CY_REQUIRE(decode_rock_set(cy::Span<const u8>(bytes.data(), bytes.size()), rocks).has_value());
+    MapContent small;
+    CY_REQUIRE(cooks(quick_cook(CY_RTS_SMALL_MAP_SOURCE, nullptr), small));
+    MeshLibrary shapes;
+    MeshLibrary scans;
+    const Vec3 water{0.0F, -1.0F, 0.0F};
+    CY_REQUIRE(build_mesh_library(layout, small.terrain, water, nullptr, shapes).has_value());
+    CY_REQUIRE(build_mesh_library(layout, small.terrain, water, &rocks, scans).has_value());
+
+    CY_REQUIRE_EQ(shapes.meshes.size(), scans.meshes.size());
+    for (std::size_t index = 0; index < shapes.meshes.size(); ++index) {
+        const MeshRange& shape = shapes.meshes[index];
+        const MeshRange& scan = scans.meshes[index];
+        CY_CHECK_LT(cy::length(shape.min - scan.min), 1e-3F);
+        CY_CHECK_LT(cy::length(shape.max - scan.max), 1e-3F);
+        CY_CHECK_EQ(shapes.parts[shape.first_part].material, scans.parts[scan.first_part].material);
+        const bool rock = shape.name == "gold_mine" || shape.name == "gold_rock" ||
+                          shape.name == "rock_pile" || shape.name == "outcrop" ||
+                          shape.name == "boulder";
+        CY_CHECK_EQ(rock, shape.vertex_count != scan.vertex_count);
+    }
+    // The pile is all rock, so all of it can meet the ground.
+    const MeshRange& pile = scans.meshes[scans.find("rock_pile")];
+    CY_REQUIRE_EQ(pile.part_count, 1U);
+    CY_CHECK_EQ(scans.parts[pile.first_part].material, layout.material("rock"));
+
+    // Whole, facing out and shared: every index inside its mesh, every normal a unit one on its
+    // triangle's own side for all but the odd sliver.
+    const MeshRange& outcrop = scans.meshes[scans.find("outcrop")];
+    const MeshPart& part = scans.parts[outcrop.first_part];
+    CY_CHECK_LT(outcrop.vertex_count, part.index_count / 2U);
+    u32 facing = 0;
+    for (u32 at = 0; at < part.index_count; at += 3) {
+        Vec3 corner[3];
+        Vec3 normal{0.0F, 0.0F, 0.0F};
+        for (u32 k = 0; k < 3U; ++k) {
+            const u32 vertex = scans.indices[part.first_index + at + k];
+            CY_REQUIRE(vertex < outcrop.vertex_count);
+            corner[k] = scans.positions[outcrop.first_vertex + vertex];
+            normal = normal + scans.normals[outcrop.first_vertex + vertex];
+        }
+        facing += cy::dot(cy::cross(corner[1] - corner[0], corner[2] - corner[0]), normal) > 0.0F
+                      ? 1U
+                      : 0U;
+    }
+    CY_CHECK_GT(facing * 100U, part.index_count / 3U * 98U);
+
+    // A set without a rock the kit uses is refused.
+    rocks.rocks.pop_back();
+    CY_CHECK_NE(
+        refusal(build_mesh_library(layout, small.terrain, water, &rocks, scans)).find("rock set"),
+        std::string::npos);
+}
+
+CY_TEST_CASE("samples/13-rts-api map: a damaged rock set is refused") {
+    const std::vector<u8> whole =
+        file_bytes(std::string(CY_RTS_MAP_CONTENT_ROOT) + "/content/rocks/rocks.rockset");
+    const auto refuses = [](const std::vector<u8>& bytes, const char* says) {
+        RockSet out;
+        const cy::Status read =
+            decode_rock_set(cy::Span<const u8>(bytes.data(), bytes.size()), out);
+        return refusal(read).find(says) != std::string::npos;
+    };
+    CY_REQUIRE(whole.size() > 100U);
+    const auto with = [&](std::size_t at, u8 value) {
+        std::vector<u8> changed = whole;
+        changed.at(at) = value;
+        return changed;
+    };
+    CY_CHECK(refuses(with(0, 'X'), "not a rock set"));
+    CY_CHECK(refuses({}, "not a rock set"));
+    CY_CHECK(refuses(with(8, 0xFF), "past its bound"));
+    for (const std::size_t size : {std::size_t{20}, std::size_t{40}}) {
+        CY_CHECK(refuses({whole.begin(), whole.begin() + static_cast<std::ptrdiff_t>(size)},
+                         "truncated"));
+    }
+    std::vector<u8> bytes = whole;
+    bytes.pop_back();
+    CY_CHECK(refuses(bytes, "truncated"));
+    bytes = whole;
+    bytes.push_back(0);
+    CY_CHECK(refuses(bytes, "after its end"));
+    // The first rock's first level: its range is at 32, after the magic, the count, the name and
+    // the number of levels.
+    CY_CHECK(refuses(with(35, 0xFF), "outside its set"));
+    CY_CHECK(refuses(with(44, 1), "not made of triangles"));
+    CY_CHECK(refuses(with(whole.size() - 1U, 0xFF), "past its vertices"));
+}
+
 CY_TEST_CASE("samples/13-rts-api map: a malformed source fails at its line") {
     struct Case {
         const char* text;
@@ -1110,6 +1228,7 @@ CY_TEST_CASE("samples/13-rts-api map: a malformed source fails at its line") {
          "layer is not declared"},
         {"map \"x\"\nlayer 0 a 1 1 1 noise 1 0\nsurface 0 n.png d.png\n", 3, "has no image"},
         {"map \"x\"\nart 0 2 1 c.png n.png d.png\n", 2, "layer is not declared"},
+        {"map \"x\"\nrocks a.rockset\nrocks b.rockset\n", 3, "one rock set"},
         {"map \"x\"\npattern 0\n", 2, "layer is not declared"},
         {"map \"x\"\nlayer 0 a 1 1 1 noise 1 0\nart 0 0 1 c.png n.png d.png\n", 3, "above zero"},
         {"map \"x\"\nlayer 0 a 1 1 1 noise 1 0\nart 0 2 1 c.png n.png d.png\n"

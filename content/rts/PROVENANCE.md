@@ -11,7 +11,8 @@
 
 **The same licence as the rest of this repository** — see [`LICENSE`](../../LICENSE). Nothing in
 this directory is a third-party asset. The cooked package does hold some: the ground textures of
-[`content/terrain/textures`](../terrain/textures/PROVENANCE.md), CC0 1.0.
+[`content/terrain/textures`](../terrain/textures/PROVENANCE.md) and the rocks of
+[`content/rocks`](../rocks/PROVENANCE.md), both CC0 1.0.
 
 ## What the cooked map is made of
 
@@ -20,8 +21,10 @@ and the images it names, all in this tree:
 
 - **The terrain, its painting and the forest** are computed by the engine (`cy::terrain`,
   `cy::foliage`) from the source's seed and statements.
-- **Every mesh** — buildings, resources, plants, the skinned worker — is built from primitives by
-  `samples/13-rts-api/map/map_meshes.cpp`. No mesh is a file.
+- **Every mesh but the rocks** — buildings, plants, the skinned worker — is built from primitives by
+  `samples/13-rts-api/map/map_meshes.cpp`.
+- **The rocks** are scans from Poly Haven under CC0 1.0, reduced
+  ([their record](../rocks/PROVENANCE.md)).
 - **The textures** are `content/beauty/textures/stone_albedo.png`, `gravel_albedo.png` and
   `copper_albedo.png`, the project's own generated images
   ([their record](../beauty/textures/PROVENANCE.md)), and the terrain's albedo, which the cook bakes.
