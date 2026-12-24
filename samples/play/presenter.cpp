@@ -3,6 +3,8 @@
 
 #include "presenter.h"
 
+#include "pipeline_store.h"
+
 #include <cy/backends/rhi/backend.h>
 #include <cy/backends/rhi/command_buffer.h>
 #include <cy/backends/rhi/null/null_device.h>
@@ -139,6 +141,13 @@ struct Presenter::State {
     ResourceId host_copy = rendering::kInvalidResource;
     PresentSource source;
 
+    /// A game plays without its kept pipelines, compiling them as it did the first time.
+    static void report_pipelines(const Status& kept) noexcept {
+        if (!kept) {
+            std::fprintf(stderr, "play: kept pipelines: %s\n", kept.error().message);
+        }
+    }
+
     [[nodiscard]] Status create_device() noexcept {
         (void)rhi::vulkan::register_vulkan_backend();
         (void)rhi::null::register_null_backend();
@@ -159,6 +168,8 @@ struct Presenter::State {
         }
         device = *made;
         device->set_validation_callback(&count_validation, &validation_errors);
+        report_pipelines(options.pipelines == nullptr ? ok()
+                                                      : load_pipelines(*device, options.pipelines));
         return ok();
     }
 
@@ -707,6 +718,9 @@ void Presenter::release() noexcept {
 void Presenter::shutdown() noexcept {
     release();
     if (device_ != nullptr) {
+        if (state_ != nullptr && state_->options.pipelines != nullptr) {
+            State::report_pipelines(save_pipelines(*device_, state_->options.pipelines));
+        }
         rhi::destroy_device(system_allocator(MemoryDomain::Gpu), device_);
         device_ = nullptr;
     }

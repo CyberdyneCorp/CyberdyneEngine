@@ -100,6 +100,9 @@ inline constexpr std::string_view kSettingsFileName = "play.cfg";
 /// Application Support on macOS, %APPDATA% on Windows; CY_SHIP_USER_DIR moves it.
 [[nodiscard]] std::filesystem::path player_settings_file(const char* application);
 
+/// `<the application's cache directory>/pipelines.bin`, or empty with no user directory.
+[[nodiscard]] std::filesystem::path kept_pipelines_file(const char* application);
+
 /// The text of `settings`, as `save_settings` writes it.
 [[nodiscard]] std::string format_settings(const PlayerSettings& settings);
 /// `text` read, or the defaults and why not.

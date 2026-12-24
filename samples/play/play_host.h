@@ -143,6 +143,9 @@ struct PlayOptions {
     /// The player's settings file (player_settings.h): read at `open`, written when the player
     /// resumes after changing something and when the run ends. Null keeps nothing.
     const char* settings = nullptr;
+    /// Where the device's compiled pipelines are kept between runs (pipeline_store.h). Null keeps
+    /// none, and every run compiles its own.
+    const char* pipelines = nullptr;
     /// A packaged game's settings.cfg (tools/ship/), whose `window` and `fullscreen` are flags
     /// ahead of the player's: kept in step with the display the player chose. Null otherwise.
     const char* ship_settings = nullptr;

@@ -123,7 +123,7 @@ cy_add_module(
 # a Presenter in every build, so without the renderer the class is still defined: by the one that
 # refuses to start.
 if(CY_RENDERER_VULKAN)
-    target_sources(cy_sample_play PRIVATE presenter.cpp)
+    target_sources(cy_sample_play PRIVATE pipeline_store.cpp presenter.cpp)
     target_link_libraries(cy_sample_play PUBLIC cy::rendering-graph cy::rhi-null cy::rhi-vulkan)
 else()
     target_sources(cy_sample_play PRIVATE presenter_unavailable.cpp)
@@ -161,6 +161,18 @@ if(CY_BUILD_TESTS)
                            DEFINITION CY_TEST_TIMEOUT_integration)
     set(CY_TEST_BUDGET_integration "${play_integration_budget}")
     set(CY_TEST_TIMEOUT_integration "${play_integration_timeout}")
+    # The compiled pipelines kept between sessions (pipeline_store.h), on the null device.
+    cy_add_test(
+        NAME play_pipeline_store
+        KIND integration
+        SOURCES
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_pipeline_store.cpp"
+            "${CMAKE_CURRENT_SOURCE_DIR}/pipeline_store.cpp"
+        DEPENDENCIES cy::rhi cy::rhi-null
+        DEFINITIONS "CY_TEST_BINARY_DIR=\"${CMAKE_CURRENT_BINARY_DIR}\"")
+    target_include_directories(cy_test_integration_play_pipeline_store
+                               PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+
     cy_add_test(
         NAME play_host_without_vulkan
         KIND integration

@@ -562,19 +562,6 @@ function(cy_editor_window_runtime_declare_tests)
         DEFINITIONS
             "CY_TEST_BINARY_DIR=\"${CMAKE_CURRENT_BINARY_DIR}\"")
 
-    # The compiled pipelines kept between sessions (pipeline_store.h), on the null device.
-    cy_add_test(
-        NAME editor_window_pipeline_store
-        KIND integration
-        SOURCES
-            "${tests_dir}/test_pipeline_store.cpp"
-            "${tests_dir}/../pipeline_store.cpp"
-        DEPENDENCIES cy::rhi cy::rhi-null
-        DEFINITIONS
-            "CY_TEST_BINARY_DIR=\"${CMAKE_CURRENT_BINARY_DIR}\"")
-    target_include_directories(cy_test_integration_editor_window_pipeline_store PRIVATE
-                               "${tests_dir}/..")
-
     if(APPLE AND CY_SCRIPTING AND Python3_Interpreter_FOUND)
         execute_process(
             COMMAND "${Python3_EXECUTABLE}"

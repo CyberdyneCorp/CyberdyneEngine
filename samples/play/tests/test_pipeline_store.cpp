@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
-// The viewport's compiled pipelines between sessions: a first session has none, what is kept is
-// whole, and a store that cannot be used never stops the viewport.
+// Compiled pipelines between sessions: a first session has none, what is kept is
+// whole, and a store that cannot be used never stops a game or the viewport.
 
 #include <cy/test/test.h>
 
@@ -8,7 +8,6 @@
 #include <cy/backends/rhi/null/null_device.h>
 #include <cy/core/memory/system_allocator.h>
 
-#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <string>
@@ -17,7 +16,7 @@
 
 namespace files = std::filesystem;
 using namespace cy;
-using namespace cy::sample::editor_window;
+using namespace cy::play;
 
 namespace {
 
@@ -76,12 +75,4 @@ CY_TEST_CASE("nowhere to keep them is not an error") {
     const Device made;
     CY_CHECK(load_pipelines(*made.device, {}).has_value());
     CY_CHECK(save_pipelines(*made.device, {}).has_value());
-}
-
-CY_TEST_CASE("the user's choice of file comes first, then their cache directory") {
-    CY_REQUIRE(::setenv("CY_EDITOR_PIPELINE_CACHE", "/somewhere/mine.bin", 1) == 0);
-    CY_CHECK_EQ(pipeline_store_path(), "/somewhere/mine.bin");
-    CY_REQUIRE(::unsetenv("CY_EDITOR_PIPELINE_CACHE") == 0);
-    CY_REQUIRE(::setenv("XDG_CACHE_HOME", "/caches", 1) == 0);
-    CY_CHECK_EQ(pipeline_store_path(), "/caches/cyberdyne-engine/viewport-pipelines.bin");
 }

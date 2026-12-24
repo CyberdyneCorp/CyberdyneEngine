@@ -168,6 +168,7 @@ Status PlayHost::open(const PlayOptions& options) noexcept {
     presenting.validation = options.validation;
     presenting.overlap = options.overlap;
     presenting.srgb_picture = options.srgb_picture;
+    presenting.pipelines = options.pipelines;
     presenting.application = options.title;
     return platform.presenter->start(platform.display, platform.window, ui_.get(), presenting);
 }

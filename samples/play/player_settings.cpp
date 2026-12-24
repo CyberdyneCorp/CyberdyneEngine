@@ -275,6 +275,12 @@ fs::path player_settings_file(const char* application) {
     return directories.config / kSettingsFileName;
 }
 
+fs::path kept_pipelines_file(const char* application) {
+    ship::LaunchDirectories directories;
+    return ship::user_directories(application, directories) ? directories.cache / "pipelines.bin"
+                                                            : fs::path{};
+}
+
 std::string format_settings(const PlayerSettings& settings) {
     std::ostringstream out;
     out << "# CyberEngine: a player's settings, written by the game when they change and read when "
