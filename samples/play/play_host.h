@@ -125,6 +125,8 @@ struct PlayOptions {
     /// the next one writes anything it reads: the game's next step runs beside the device. Off,
     /// the device is idle whenever the game runs.
     bool overlap = false;
+    /// The game draws into an sRGB texture (`PresenterOptions::srgb_picture`).
+    bool srgb_picture = false;
     /// One step a frame whatever the wall says: what a capture and a test want.
     bool fixed_clock = false;
     /// The window losing the focus pauses the game. A capture or a timed test on a shared desktop

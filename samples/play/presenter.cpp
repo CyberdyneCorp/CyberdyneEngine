@@ -180,8 +180,9 @@ struct Presenter::State {
         swapchain_description.native_surface = surface.handle;
         swapchain_description.extent =
             rhi::Extent2D{static_cast<u32>(extent.width), static_cast<u32>(extent.height)};
-        // UNORM, because the picture holds encoded bytes; an sRGB answer is handled by decoding.
-        swapchain_description.preferred_format = rhi::Format::Bgra8Unorm;
+        // UNORM for a picture that holds encoded bytes; an sRGB answer is handled by decoding.
+        swapchain_description.preferred_format =
+            options.srgb_picture ? rhi::Format::Bgra8Srgb : rhi::Format::Bgra8Unorm;
         // V-SYNC OFF PRESENTS AT ONCE, tearing allowed: the frame's own cost is what is measured,
         // never the display's interval. FIFO is the fallback every implementation has.
         swapchain_description.present_mode =
@@ -193,6 +194,9 @@ struct Presenter::State {
         }
         swapchain = *chain;
         info = device->swapchain_info(swapchain);
+        if (options.srgb_picture && !is_srgb(info.format)) {
+            return fail(ErrorCode::Unsupported, "this window cannot show an sRGB picture");
+        }
         Expected<rhi::SemaphoreHandle, Error> first = device->create_semaphore();
         Expected<rhi::SemaphoreHandle, Error> second = device->create_semaphore();
         if (!first || !second) {
@@ -390,7 +394,8 @@ struct Presenter::State {
         viewport.width = static_cast<f32>(box.width);
         viewport.height = static_cast<f32>(box.height);
         PresentPush push;
-        push.flags = is_srgb(self->info.format) ? kPresentDecode : 0U;
+        push.flags =
+            is_srgb(self->info.format) && !is_srgb(self->source.format) ? kPresentDecode : 0U;
         rhi::CommandBuffer& commands = *context.commands;
         commands.begin_rendering(rendering_info);
         commands.bind_graphics_pipeline(self->pipeline);

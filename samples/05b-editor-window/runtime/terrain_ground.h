@@ -90,6 +90,9 @@ public:
     /// Send layers as a device that samples no BC5 or BC7 takes them, from the next one read.
     void set_uncompressed(bool uncompressed) noexcept { uncompressed_ = uncompressed; }
 
+    /// Where the image a plain colour is varied by is found, instead of the installed materials'.
+    void set_content_root(std::string root) { content_root_ = std::move(root); }
+
     /// `water` is the height of the water beside the terrain, above its corner.
     void place(u32 slot, Vec3 eye_from_corner, f32 water) noexcept {
         ground_.place(slot, eye_from_corner, water);
@@ -148,6 +151,7 @@ private:
     u32 texture_uploads_ = 0;
     u64 texture_bytes_ = 0;
     bool uncompressed_ = false;
+    std::string content_root_;
     render::TextureHandle indices_;
     render::TextureHandle weights_;
     u32 map_edge_ = 0;

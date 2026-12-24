@@ -7,6 +7,7 @@
 #include <cy/rendering/material/compiler.h>
 
 #include "renderer.h"
+#include "scene_materials.h"
 #include "world_view.h"
 
 #include <memory>
@@ -18,28 +19,6 @@ class WindFieldPreview;
 /// Assemble the engine-compiled surface and vertex sources into the hosted material program.
 [[nodiscard]] Status assemble_material_unit(const rendering::material::CompiledProgram& program,
                                             Array<char>& unit) noexcept;
-
-/// Compile the graph's vertex expression against the authored scene frame's actual streams,
-/// transforms and descriptor convention. The returned MSL is retained for scene pipeline creation.
-struct SceneMaterialVertexArtefacts {
-    explicit SceneMaterialVertexArtefacts(Allocator& allocator) noexcept
-        : depth(allocator), visible(allocator), shadow(allocator), fragment(allocator) {}
-
-    shader::TargetArtefact depth;
-    shader::TargetArtefact visible;
-    shader::TargetArtefact shadow;
-    shader::TargetArtefact fragment;
-};
-
-[[nodiscard]] Status assemble_scene_material_vertex_unit(
-    const rendering::material::CompiledProgram& program, Array<char>& unit,
-    bool argument_buffer = true) noexcept;
-[[nodiscard]] Expected<SceneMaterialVertexArtefacts, Error> compile_scene_material_vertices(
-    const rendering::material::CompiledProgram& program, Allocator& allocator,
-    shader::Target target = shader::Target::Msl) noexcept;
-/// Parse and compile the editor's saved graph through the engine material front end.
-[[nodiscard]] Expected<rendering::material::CompiledMaterial, Error> compile_scene_graph_material(
-    std::string_view source, Allocator& allocator) noexcept;
 
 /// The Mac editor-preview adapter. It owns the retained compiler layouts and preview bindings;
 /// `first_light::Renderer` owns the Metal shader modules, pipelines, descriptor sets and buffers.
