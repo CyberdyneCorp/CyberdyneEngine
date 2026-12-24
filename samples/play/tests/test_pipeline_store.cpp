@@ -71,6 +71,20 @@ CY_TEST_CASE("a store that cannot be written says so and leaves nothing half wri
     CY_CHECK(files::exists(root / "pipelines.bin" / "kept"));
 }
 
+CY_TEST_CASE("a write that fails leaves the pipelines already kept") {
+    const Device made;
+    const files::path root = place("interrupted");
+    files::create_directories(root);
+    const files::path file = root / "pipelines.bin";
+    std::ofstream(file) << "kept";
+    // Something stands where the new file is written, so writing it cannot succeed.
+    files::create_directories(root / "pipelines.bin.writing" / "in the way");
+    CY_CHECK_FALSE(save_pipelines(*made.device, file.string()).has_value());
+    std::string held;
+    std::ifstream(file) >> held;
+    CY_CHECK_EQ(held, std::string("kept"));
+}
+
 CY_TEST_CASE("nowhere to keep them is not an error") {
     const Device made;
     CY_CHECK(load_pipelines(*made.device, {}).has_value());
