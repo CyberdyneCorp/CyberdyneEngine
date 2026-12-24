@@ -13,7 +13,9 @@
 #include <cy/core/memory/system_allocator.h>
 #include <cy/ship/launch.h>
 
+#include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <fstream>
 #include <memory>
@@ -52,8 +54,38 @@ struct Arguments {
     cy::play::PlayArguments play;
 };
 
+/// The finite number at `text`, which `ends` follows; `text` moves past both.
+[[nodiscard]] bool read_number(const char*& text, char ends, cy::f32& out) noexcept {
+    char* end = nullptr;
+    out = std::strtof(text, &end);
+    if (end == text || *end != ends || !std::isfinite(out)) {
+        return false;
+    }
+    text = ends == '\0' ? end : end + 1;
+    return true;
+}
+
 [[nodiscard]] bool read_vector(const char* text, cy::Vec3& out) noexcept {
-    return std::sscanf(text, "%f,%f,%f", &out.x, &out.y, &out.z) == 3;
+    return read_number(text, ',', out.x) && read_number(text, ',', out.y) &&
+           read_number(text, '\0', out.z);
+}
+
+[[nodiscard]] bool read_scalar(const char* text, cy::f32& out) noexcept {
+    return read_number(text, '\0', out);
+}
+
+/// "1280x720".
+[[nodiscard]] bool read_size(const char* text, u32& width, u32& height) noexcept {
+    cy::f32 across = 0.0F;
+    cy::f32 down = 0.0F;
+    constexpr cy::f32 kLargest = 16384.0F;
+    if (!read_number(text, 'x', across) || !read_number(text, '\0', down) || across < 1.0F ||
+        down < 1.0F || across > kLargest || down > kLargest) {
+        return false;
+    }
+    width = static_cast<u32>(across);
+    height = static_cast<u32>(down);
+    return true;
 }
 
 /// A flag and its value; false when it is neither known nor well formed.
@@ -66,11 +98,11 @@ struct Arguments {
     } else if (is("--picture")) {
         out.picture = value;
     } else if (is("--size")) {
-        return std::sscanf(value, "%ux%u", &out.width, &out.height) == 2;
+        return read_size(value, out.width, out.height);
     } else if (is("--seconds")) {
-        return std::sscanf(value, "%f", &out.seconds) == 1;
+        return read_scalar(value, out.seconds);
     } else if (is("--fov")) {
-        return std::sscanf(value, "%f", &out.eye.fov_y) == 1;
+        return read_scalar(value, out.eye.fov_y);
     } else if (is("--at")) {
         out.placed = true;
         return read_vector(value, out.eye.position);

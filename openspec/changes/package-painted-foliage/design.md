@@ -69,6 +69,10 @@ the world's x = 0 and z = 0. The camera stood 64 m from one of those planes and 
 fifth of the map now turns evenly into the cells one period earlier. The other four fifths, and the cost
 of drawing, are unchanged. Every sky has the map: the third-person demo's clouds move slightly, and none of
 its seven stills showed the wall.
+Five committed pictures hold clouds near the origin and were rewritten: the four times of day and the
+hillside at frame 880. With the old map restored all five still match their old references, so nothing else
+moved them. `integration.render_illumination_clouds` had found its only shade under the wall, and now has
+enough cloud to find some inside the map.
 
 ## Risks
 

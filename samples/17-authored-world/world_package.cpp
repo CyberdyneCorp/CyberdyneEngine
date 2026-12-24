@@ -48,6 +48,12 @@ constexpr u64 kFileRecord = 4 + 8 + assets::ContentHash::kByteLength;
     return cy::system_allocator(cy::MemoryDomain::Assets);
 }
 
+[[nodiscard]] std::string beside(const std::string& directory, const std::string& file) {
+    std::string path = directory;
+    path.append("/").append(file);
+    return path;
+}
+
 [[nodiscard]] Status write_files(const std::string& directory,
                                  const std::vector<std::string>& files, Array<u8>& out,
                                  std::string& detail) {
@@ -59,7 +65,7 @@ constexpr u64 kFileRecord = 4 + 8 + assets::ContentHash::kByteLength;
             return cy::fail(ErrorCode::InvalidArgument, "a file outside the world's directory");
         }
         Array<u8> bytes(scratch());
-        if (Status read = assets::fs::read_whole((directory + "/" + file).c_str(), bytes); !read) {
+        if (Status read = assets::fs::read_whole(beside(directory, file).c_str(), bytes); !read) {
             return read;
         }
         writer.put_text(file).put_u64(bytes.size());
@@ -91,7 +97,7 @@ constexpr u64 kFileRecord = 4 + 8 + assets::ContentHash::kByteLength;
         if (reader.failed() || !stays_inside(file)) {
             return cy::fail(ErrorCode::InvalidArgument, "the file list is damaged");
         }
-        detail = directory + "/" + file;
+        detail = beside(directory, file);
         Array<u8> bytes(scratch());
         if (Status read = assets::fs::read_whole(detail.c_str(), bytes); !read) {
             return read;

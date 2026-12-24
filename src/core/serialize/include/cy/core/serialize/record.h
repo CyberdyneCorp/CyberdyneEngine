@@ -36,7 +36,7 @@ public:
     [[nodiscard]] Status status() const noexcept { return status_; }
 
 private:
-    RecordWriter& keep(Status written) noexcept {
+    RecordWriter& keep(const Status& written) noexcept {
         if (status_ && !written) {
             status_ = written;
         }

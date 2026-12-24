@@ -246,7 +246,9 @@ private:
         }
         if (Status carried = carry_object(request, world, node, out); !carried) {
             const std::string name(world.text(node.name));
-            detail = "'" + name + "'" + (detail.empty() ? "" : ", " + detail);
+            const std::string within = detail;
+            detail = "'";
+            detail.append(name).append("'").append(within.empty() ? "" : ", ").append(within);
             return carried;
         }
     }
