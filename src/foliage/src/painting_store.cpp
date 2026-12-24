@@ -216,7 +216,7 @@ Status write_painted(const PaintedFoliage& painted, Span<const std::string> keys
         return refuse("stored foliage: there is not one key for each species");
     }
     RecordWriter writer(out);
-    u8 places[kMaxPaintSpecies];
+    u8 places[kMaxPaintSpecies] = {};
     u32 used = 0;
     for (usize index = 0; index < species.size(); ++index) {
         const bool grew = painted.counts()[index].grown > 0;
