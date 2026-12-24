@@ -192,6 +192,9 @@ add_subdirectory(12-beauty)
 # output device the RTS's `--play` shares with them: before all three, so its targets exist.
 add_subdirectory(play)
 
+# The trees, bushes and ferns 13 and 14 draw: before both, so its targets exist.
+add_subdirectory(plants)
+
 # ABI 1.3's proof. samples/13-rts-api is an RTS whose every decision is Swift calling the engine
 # through the game-service entries `add-swift-game-api` appended: a camera panned by keys and the
 # screen edge, a unit picked under the pointer with a camera ray and a physics raycast, sent to a

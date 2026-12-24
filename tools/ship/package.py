@@ -81,6 +81,7 @@ GAMES = {
         "rts", "CyberdyneEngine RTS", "CyberdyneRTS", "cyberdyne-rts", "13-rts-api",
         "cy_sample_rts-api", True,
         {"frontier.cypak": ("build", "samples/13-rts-api/frontier.cypak", True),
+         "frontier.cyplants": ("build", "samples/13-rts-api/frontier.cyplants", True),
          "module.toml": ("source", "samples/13-rts-api/module.toml", True)},
         "The RTS battle on The Frontier: blue's army is yours, red's is the opponent's."),
     "tps": Game(

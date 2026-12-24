@@ -17,7 +17,8 @@
 //                                              `--look <x,y,z,x,y,z>` (a still camera and the point
 //                                              it looks at),
 //                                              `--video <dir>`, and `--no-fog`, `--no-hud`,
-//                                              `--no-ao`, `--no-shadows` and `--gi off` as controls
+//                                              `--no-ao`, `--no-shadows`, `--no-plants` and
+//                                              `--gi off` as controls
 //   just run-sample rts-api --map <frontier.cypak>
 //                                              the session headless on the map: its GI boxes and
 //                                              the fog grid over its ground, nothing drawn
@@ -150,6 +151,8 @@ struct MapFlags {
             options.ambient_occlusion = false;
         } else if (std::strcmp(flag, "--no-shadows") == 0) {
             options.shadows = false;
+        } else if (std::strcmp(flag, "--no-plants") == 0) {
+            options.plants.clear();
         } else if (std::strcmp(flag, "--no-validation") == 0) {
             options.validation = false;
         } else if (std::strcmp(flag, "--minimap-upload") == 0) {
@@ -548,6 +551,9 @@ int main(int process_argc, char** process_argv) {
     bool render_gi = true;
     bool render_fog = false;
     MapFlags map;
+#if defined(CY_RTS_API_MAP)
+    map.options.plants = launch.content(CY_RTS_API_PLANTS, "frontier.cyplants");
+#endif
     PlayFlags play;
     sample::rts::OnlineOptions online;
     for (int index = 1; index < argc; ++index) {

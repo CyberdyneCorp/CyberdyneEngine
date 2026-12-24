@@ -225,10 +225,10 @@ cy::Status HillsideGrass::plan(const GrassView& view) noexcept {
             static_cast<f64>(frustum.planes[plane].d) - (static_cast<f64>(normal.x) * cull.eye.x) -
             (static_cast<f64>(normal.y) * cull.eye.y) - (static_cast<f64>(normal.z) * cull.eye.z);
     }
-    const Breeze breeze = breeze_at(view.frame);
+    const plants::Breeze breeze = plants::breeze_at(view.frame);
     input_.wind = breeze.wind;
     input_.time_seconds = breeze.seconds;
-    const Breeze before = breeze_at(view.frame > 0 ? view.frame - 1 : 0);
+    const plants::Breeze before = plants::breeze_at(view.frame > 0 ? view.frame - 1 : 0);
     input_.previous_wind = before.wind;
     input_.previous_time_seconds = before.seconds;
     input_.pixel_at_one_metre =

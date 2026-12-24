@@ -15,6 +15,7 @@
 #include <cy/rendering/assembly/frame_assembly.h>
 #include <cy/rendering/fog_of_war/fog_of_war_pass.h>
 #include <cy/rendering/fog_of_war/minimap.h>
+#include <cy/rendering/foliage_surface/coverage_mips.h>
 #include <cy/rendering/gi_gpu/gpu_frame.h>
 #include <cy/rendering/graph/executor.h>
 #include <cy/rendering/graph/frame_timestamps.h>
@@ -39,6 +40,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <deque>
 #include <numbers>
 #include <utility>
 #include <vector>
@@ -50,6 +52,7 @@
 #include "map_format.h"
 #include "map_layers.h"
 #include "map_minimap.h"
+#include "plant_draw.h"
 #include "present_pass.h"
 #include "rts_host.h"
 
@@ -149,6 +152,30 @@ constexpr u32 kTintBuckets = 3;
 /// The square the foliage is batched in, metres.
 constexpr f32 kBatchMetres = 32.0F;
 
+/// The instances and draws the frame has room for beside the map's plants.
+constexpr u32 kRigidInstances = 1024;
+constexpr u32 kRigidDraws = 8192;
+/// A plant's draws at most: two levels in a cross-fade, on screen and as casters, of two parts each
+/// and, on the broadleaf, three.
+constexpr u32 kDrawsPerPlant = 12;
+/// What a plant's tint is multiplied by. The map has no sky to light a crown from above, and one as
+/// dark as that leaves it reads as a hole beside the units.
+constexpr f32 kPlantBrightness = 1.4F;
+
+/// HOW FINELY A TIER DRAWS ITS PLANTS. The player's camera is some thirty metres up, where a tree
+/// is a tenth of the screen, and looks down on it: no tier draws the far cards, which are upright.
+/// The lower tiers leave the finest level sooner, and the lowest casts with the cards alone.
+[[nodiscard]] plants::Detail plant_detail(GroundTier tier) noexcept {
+    switch (tier) {
+        case GroundTier::High:
+            return {1.0F, 1U, 1U};
+        case GroundTier::Medium:
+            return {0.8F, 1U, 1U};
+        default:
+            return {0.5F, 2U, 1U};
+    }
+}
+
 [[nodiscard]] f64 since_ms(std::chrono::steady_clock::time_point start) noexcept {
     return std::chrono::duration<f64, std::milli>(std::chrono::steady_clock::now() - start).count();
 }
@@ -221,13 +248,17 @@ struct DrawMesh {
     std::vector<MeshPart> parts;  ///< first_index absolute in the frame's index buffer
     Vec3 low{0.0F, 0.0F, 0.0F};
     Vec3 high{0.0F, 0.0F, 0.0F};
+    /// Null for anything that is not a plant.
+    const plants::Mesh* plant = nullptr;
 };
 
-/// The frame's three streams and its indices, built on the host and uploaded once.
+/// The frame's four streams and its indices, built on the host and uploaded once.
 struct Streams {
     std::vector<Vec3> positions;
     std::vector<u16> normals;
     std::vector<Vec2> uvs;
+    /// A plant's height and radius; nothing else on the map reads it.
+    std::vector<Vec2> places;
     std::vector<u32> indices;
 
     void vertex(Vec3 position, Vec3 normal, Vec2 uv) {
@@ -236,6 +267,7 @@ struct Streams {
         pipeline::pack_normal_stream(normal, any_tangent(normal), packed);
         normals.insert(normals.end(), packed, packed + 4);
         uvs.push_back(uv);
+        places.push_back(Vec2{0.0F, 0.0F});
     }
 
     /// Every mesh of `library`, each a `DrawMesh` in `out`, in the library's order.
@@ -261,7 +293,8 @@ struct Streams {
     }
 };
 
-/// The foliage, merged: every plant of a batch square, a species and a tint, transformed into one
+/// The scatter that is not a plant, merged: every one of a batch square, a species and a tint,
+/// transformed into one
 /// mesh about the square's centre. One draw a material of it rather than one a plant.
 struct FoliageBatch {
     Vec3 origin;
@@ -270,7 +303,8 @@ struct FoliageBatch {
     DrawMesh mesh;
 };
 
-void build_foliage(const MapContent& content, Streams& streams, std::vector<FoliageBatch>& out) {
+void build_foliage(const MapContent& content, const plants::PlantDraw& plant_draw, Streams& streams,
+                   std::vector<FoliageBatch>& out) {
     const map::FoliageData& foliage = content.foliage;
     const MeshLibrary& library = content.props;
     const f32 size = content.layout.size;
@@ -281,6 +315,9 @@ void build_foliage(const MapContent& content, Streams& streams, std::vector<Foli
         const u32 row = square / squares;
         const f32 min_z = content.layout.origin_z + (static_cast<f32>(row) * kBatchMetres);
         for (u32 species = 0; species < foliage.species.size(); ++species) {
+            if (plant_draw.drawn_as(foliage.species[species].name) != nullptr) {
+                continue;
+            }
             const map::MeshRange& range = library.meshes[foliage.species[species].mesh];
             for (u32 bucket = 0; bucket < kTintBuckets; ++bucket) {
                 FoliageBatch batch;
@@ -328,6 +365,7 @@ void build_foliage(const MapContent& content, Streams& streams, std::vector<Foli
                     streams.positions.resize(static_cast<usize>(batch.mesh.vertex_offset));
                     streams.normals.resize(static_cast<usize>(batch.mesh.vertex_offset) * 4U);
                     streams.uvs.resize(static_cast<usize>(batch.mesh.vertex_offset));
+                    streams.places.resize(static_cast<usize>(batch.mesh.vertex_offset));
                     continue;
                 }
                 for (u32 part = 0; part < range.part_count; ++part) {
@@ -344,6 +382,40 @@ void build_foliage(const MapContent& content, Streams& streams, std::vector<Foli
         }
     }
 }
+
+/// One of the frame's passes between two timestamps.
+struct TimedPass {
+    rendering::FrameTimestamps timer;
+    rendering::FramePassCallback pass;
+
+    void wrap(rendering::FramePassCallback& sink) noexcept {
+        if (!timer.created() || sink.record == nullptr) {
+            return;
+        }
+        timer.advance();
+        pass = sink;
+        sink.record = &TimedPass::record;
+        sink.user = this;
+    }
+
+    /// The queries are reset here because the pass opens its rendering scope inside `pass`, and a
+    /// reset is not allowed within one.
+    static void record(const rendering::PassContext& context, void* user) noexcept {
+        auto* self = static_cast<TimedPass*>(user);
+        self->timer.reset(*context.commands);
+        self->timer.stamp(*context.commands, 0);
+        self->pass.record(context, self->pass.user);
+        self->timer.stamp(*context.commands, 1);
+        self->timer.complete();
+    }
+
+    /// The newest completed frame's, or zero.
+    [[nodiscard]] f64 last_ms() const noexcept {
+        u64 stamps[2] = {};
+        const bool timed = timer.read(cy::Span<u64>(stamps)) && stamps[1] >= stamps[0];
+        return timed ? static_cast<f64>(stamps[1] - stamps[0]) / 1.0e6 : 0.0;
+    }
+};
 
 // --- The figures' poses --------------------------------------------------------------------------
 
@@ -480,6 +552,11 @@ struct MapRenderer::State {
         /// A figure's skinned instance; invalid for a rigid mesh.
         rendering::skinning::SkinnedInstance skinned;
         std::vector<rendering::DrawSurface> surfaces;
+        /// A plant's box, with room for its sway, its own place in the sway, and the level it was
+        /// drawn at last.
+        Aabb bounds;
+        f32 wind_phase = 1.0F;
+        u32 level = 0;
     };
 
     cy::Allocator* allocator;
@@ -503,9 +580,10 @@ struct MapRenderer::State {
     /// the tier has no wet shore.
     f32 ground_water = rendering::layered::kNoWater;
     f32 lake_drop = 0.0F;
-    /// The opaque pass, timed on the device: the pass the ground is shaded in.
-    rendering::FrameTimestamps opaque_timer;
-    rendering::FramePassCallback opaque_pass;
+    /// The passes the ground, the plants and their shadows are drawn in.
+    TimedPass opaque_time;
+    TimedPass shadow_time;
+    TimedPass depth_time;
     rendering::skinning::SkinnedScene skins;
     FigurePoser poser;
     rendering::occlusion::AmbientOcclusionPass occlusion;
@@ -523,6 +601,15 @@ struct MapRenderer::State {
     cy::ui::PrimitiveBuffer ui_buffer;
     u32 ui_revision = 0xFFFF'FFFFU;
 
+    // The plants: their materials and pipelines, and every shape drawn, where `DrawMesh::plant`
+    // points.
+    plants::PlantDraw plant_draw;
+    std::deque<plants::Mesh> plant_meshes;
+    plants::Detail plant_detail;
+    /// What the picture and the sun's map hold: the cull is wider than either.
+    cy::Frustum seen;
+    cy::Frustum lit;
+
     // The geometry.
     std::vector<DrawMesh> meshes;
     std::vector<Instance> instances;
@@ -530,6 +617,7 @@ struct MapRenderer::State {
     rhi::BufferHandle positions;
     rhi::BufferHandle normals;
     rhi::BufferHandle uvs;
+    rhi::BufferHandle places;
     rhi::BufferHandle indices;
     rhi::BufferHandle readback;
     rhi::TextureHandle output;
@@ -637,6 +725,8 @@ struct MapRenderer::State {
     f64 settled_gi_ms = 0.0;
     f64 settled_fog_ms = 0.0;
     f64 settled_opaque_ms = 0.0;
+    f64 settled_shadow_ms = 0.0;
+    f64 settled_depth_ms = 0.0;
 
     [[nodiscard]] Status wait_queue(rhi::QueueKind queue, u64 value) const noexcept {
         constexpr u64 kSettleTimeoutNs = 10'000'000'000ULL;
@@ -675,9 +765,9 @@ struct MapRenderer::State {
         settled_gi_ms = options.gi && cost.any() ? cost.total_ms() : 0.0;
         const f64 fog_ms = options.fog ? fog.last_device_ms() : -1.0;
         settled_fog_ms = fog_ms > 0.0 ? fog_ms : 0.0;
-        u64 stamps[2] = {};
-        const bool timed = opaque_timer.read(cy::Span<u64>(stamps)) && stamps[1] >= stamps[0];
-        settled_opaque_ms = timed ? static_cast<f64>(stamps[1] - stamps[0]) / 1.0e6 : 0.0;
+        settled_opaque_ms = opaque_time.last_ms();
+        settled_shadow_ms = shadow_time.last_ms();
+        settled_depth_ms = depth_time.last_ms();
     }
     std::vector<u32> pixels;
     u64 frame = 0;
@@ -705,7 +795,7 @@ struct MapRenderer::State {
         return cy::ok();
     }
 
-    [[nodiscard]] Status create_frame(u32 material_count) noexcept {
+    [[nodiscard]] Status create_frame(u32 material_count, u32 plant_count) noexcept {
         rendering::assembly::AssemblyDescription description;
         description.width = options.width;
         description.height = options.height;
@@ -713,8 +803,8 @@ struct MapRenderer::State {
         description.far_plane = kFar;
         description.clusters = rendering::ClusterGridConfig{32, 18, 32};
         description.material_capacity = material_count;
-        description.max_draws = 8192;
-        description.max_instances = 1024;
+        description.max_draws = kRigidDraws + (plant_count * kDrawsPerPlant);
+        description.max_instances = kRigidInstances + plant_count;
         description.gpu_culling = false;
         description.post.temporal_antialiasing = true;
         description.post.ambient_occlusion = options.ambient_occlusion;
@@ -811,22 +901,42 @@ struct MapRenderer::State {
         append_layer_textures(content.layers, decoded, sources);
         std::vector<pipeline::TextureUpload> uploads;
         std::vector<cy::render::TextureHandle> handles;
-        for (const map::TextureData* texture : sources) {
+        const auto add = [&](const char* name, cy::render::TextureFormat format, u32 width,
+                             u32 height, u32 mips, const std::vector<u8>& bytes) -> Status {
             cy::render::TextureRecord record;
-            record.name = cy::Name::intern("map texture");
-            record.format = texture_format(*texture);
+            record.name = cy::Name::intern(name);
+            record.format = format;
             record.usage_class = cy::render::TextureUsageClass::Color;
-            record.width = texture->width;
-            record.height = texture->height;
-            record.mip_levels = static_cast<u8>(texture->mips);
-            cy::Expected<cy::render::TextureHandle, cy::Error> handle =
+            record.width = width;
+            record.height = height;
+            record.mip_levels = static_cast<u8>(mips);
+            const cy::Expected<cy::render::TextureHandle, cy::Error> handle =
                 server.create_texture(record);
             if (!handle) {
                 return cy::make_unexpected(handle.error());
             }
             handles.push_back(*handle);
-            uploads.push_back(pipeline::TextureUpload{
-                *handle, cy::Span<const u8>(texture->pixels.data(), texture->pixels.size())});
+            uploads.push_back(
+                pipeline::TextureUpload{*handle, cy::Span<const u8>(bytes.data(), bytes.size())});
+            return cy::ok();
+        };
+        for (const map::TextureData* texture : sources) {
+            if (Status added = add("map texture", texture_format(*texture), texture->width,
+                                   texture->height, texture->mips, texture->pixels);
+                !added) {
+                return added;
+            }
+        }
+        // Last, so that the ground's own stay adjacent.
+        for (const plants::Image& image : plant_draw.set().images) {
+            const auto format = image.srgb ? cy::render::TextureFormat::Rgba8Srgb
+                                           : cy::render::TextureFormat::Rgba8Unorm;
+            if (Status added =
+                    add("plant texture", format, image.width, image.height,
+                        rendering::foliage::mip_count(image.width, image.height), image.mips);
+                !added) {
+                return added;
+            }
         }
         if (Status uploaded = textures.upload(
                 server, cy::Span<const pipeline::TextureUpload>(uploads.data(), uploads.size()));
@@ -840,7 +950,9 @@ struct MapRenderer::State {
         (void)textures.slots(
             cy::Span<pipeline::MaterialTextureSlot>(resident.data(), resident.size()));
         create_ground(content, cy::Span<const u32>(slot_of_texture.data() + first_layer,
-                                                   slot_of_texture.size() - first_layer));
+                                                   sources.size() - first_layer));
+        recorder.set_draw_pipeline(&State::select_pipeline, this);
+        plant_detail = sample::rts::plant_detail(options.ground);
         return cy::ok();
     }
 
@@ -878,7 +990,8 @@ struct MapRenderer::State {
         const map::LayerSet& layers = blocks ? cooked : decoded;
         const auto needed = static_cast<u32>(layers.textures.size()) + 2U;
         const auto taken = static_cast<u32>(sources.size());
-        const u32 room = kFirstFrameTextureSlot - std::min(taken, kFirstFrameTextureSlot);
+        const u32 used = taken + static_cast<u32>(plant_draw.set().images.size());
+        const u32 room = kFirstFrameTextureSlot - std::min(used, kFirstFrameTextureSlot);
         const GroundChoice choice =
             choose_ground(options.ground, needed, room,
                           device->capabilities().limits().max_bound_descriptor_sets);
@@ -949,7 +1062,6 @@ struct MapRenderer::State {
         }
         ground_corner_x = static_cast<f64>(layers.origin_x);
         ground_corner_z = static_cast<f64>(layers.origin_z);
-        recorder.set_draw_pipeline(&State::select_pipeline, this);
     }
 
     /// Whether a part's material says that what is drawn in it stands on the terrain.
@@ -961,16 +1073,23 @@ struct MapRenderer::State {
         return part < parts.size() && material_meets_ground[parts[part].material];
     }
 
+    [[nodiscard]] const plants::Mesh* plant_of(u32 instance) const noexcept {
+        return instance < instances.size() ? meshes[instances[instance].mesh].plant : nullptr;
+    }
+
     /// The ground's draw in the opaque pass is the layered variant's, and a part whose material
-    /// meets the ground takes the variant that does; every other draw, and every depth and shadow,
-    /// are the frame's own.
+    /// meets the ground takes the variant that does. A plant's draws are the plants' in every pass.
+    /// Every other draw, and every other depth and shadow, are the frame's own.
     static bool select_pipeline(pipeline::FramePipelineKind kind, const cy::render::DrawItem& item,
                                 const rendering::GpuDrawInstance& draw, void* user,
                                 pipeline::DrawPipelineSelection& out) noexcept {
-        if (kind != pipeline::FramePipelineKind::Opaque) {
+        const auto* self = static_cast<const State*>(user);
+        if (const plants::Mesh* plant = self->plant_of(draw.instance_slot)) {
+            return self->plant_draw.select(kind, plant->parts[item.surface].leaf, out);
+        }
+        if (kind != pipeline::FramePipelineKind::Opaque || !self->layered.ready()) {
             return false;
         }
-        const auto* self = static_cast<const State*>(user);
         if (draw.instance_slot == kTerrainInstance) {
             self->layered.select(out);
             return true;
@@ -979,27 +1098,10 @@ struct MapRenderer::State {
                self->layered.select_standing(out);
     }
 
-    /// The opaque pass between two timestamps. The queries are reset here because the pass opens
-    /// its rendering scope inside `opaque_pass`, and a reset is not allowed within one.
-    static void record_opaque(const rendering::PassContext& pass, void* user) noexcept {
-        auto* self = static_cast<State*>(user);
-        self->opaque_timer.reset(*pass.commands);
-        self->opaque_timer.stamp(*pass.commands, 0);
-        self->opaque_pass.record(pass, self->opaque_pass.user);
-        self->opaque_timer.stamp(*pass.commands, 1);
-        self->opaque_timer.complete();
-    }
-
-    void time_opaque(rendering::assembly::FrameSinks& sinks) noexcept {
-        rendering::FramePassCallback& pass =
-            sinks.passes[static_cast<usize>(rendering::FramePassKind::Opaque)];
-        if (!opaque_timer.created() || pass.record == nullptr) {
-            return;
-        }
-        opaque_timer.advance();
-        opaque_pass = pass;
-        pass.record = &State::record_opaque;
-        pass.user = this;
+    void time_passes(rendering::assembly::FrameSinks& sinks) noexcept {
+        opaque_time.wrap(sinks.passes[static_cast<usize>(rendering::FramePassKind::Opaque)]);
+        shadow_time.wrap(sinks.passes[static_cast<usize>(rendering::FramePassKind::Shadow)]);
+        depth_time.wrap(sinks.passes[static_cast<usize>(rendering::FramePassKind::DepthPrepass)]);
     }
 
     [[nodiscard]] Status set_material(u32 slot, Vec3 colour, f32 roughness, f32 metallic,
@@ -1122,7 +1224,11 @@ struct MapRenderer::State {
                 return set;
             }
         }
-        return cy::ok();
+        const usize images = plant_draw.set().images.size();
+        return plant_draw.create(
+            *device, pipelines, program, table,
+            cy::Span<const u32>(slot_of_texture.data() + (slot_of_texture.size() - images),
+                                images));
     }
 
     /// The instance's surfaces: one a part, its material the map's or its team's colour.
@@ -1153,12 +1259,66 @@ struct MapRenderer::State {
         entry.stable_id = kStableIdBase + instances.size();
         entry.gpu_slot = static_cast<u32>(instances.size());
         entry.radius = cy::length(entry.bounds.max - entry.bounds.min) * 0.5F;
+        constexpr Vec3 kSway{0.5F, 0.5F, 0.5F};
+        instance.bounds = Aabb{entry.bounds.min - kSway, entry.bounds.max + kSway};
         cy::Expected<u32, cy::Error> slot = index.insert(entry);
         if (!slot) {
             return cy::make_unexpected(slot.error());
         }
         instance.index_slot = *slot;
         instances.push_back(std::move(instance));
+        return cy::ok();
+    }
+
+    /// The trees and bushes, an instance each so that each has its own level and its own sway. A
+    /// plant stands where the map's does and is no larger than the kit's was, so that a crown hides
+    /// no more of a unit.
+    [[nodiscard]] Status add_plants(const MapContent& content, Streams& streams) noexcept {
+        const plants::Streams to{&streams.positions, &streams.normals, &streams.uvs,
+                                 &streams.places, &streams.indices};
+        const map::FoliageData& forest = content.foliage;
+        for (u32 which = 0; which < forest.species.size(); ++which) {
+            const map::FoliageSpecies& kind = forest.species[which];
+            const map::MeshRange& kit = content.props.meshes[kind.mesh];
+            const auto first = static_cast<u32>(meshes.size());
+            std::vector<Vec3> fits;
+            for (plants::Mesh& shape : plant_draw.append(kind.name, to)) {
+                DrawMesh mesh;
+                mesh.vertex_offset = shape.vertex_offset;
+                mesh.low = shape.low;
+                mesh.high = shape.high;
+                fits.push_back(plants::scale_to_fill(shape.low, shape.high, kit.min, kit.max));
+                mesh.plant = &plant_meshes.emplace_back(std::move(shape));
+                meshes.push_back(std::move(mesh));
+            }
+            if (Status placed = place_plants(forest, which, first, fits); !placed) {
+                return placed;
+            }
+        }
+        return cy::ok();
+    }
+
+    /// Every plant of species `which`, as one of the shapes from mesh `first`.
+    [[nodiscard]] Status place_plants(const map::FoliageData& forest, u32 which, u32 first,
+                                      const std::vector<Vec3>& fits) noexcept {
+        const map::FoliageSpecies& kind = forest.species[which];
+        for (const map::FoliagePlant& plant : forest.plants) {
+            if (plant.species != which || fits.empty()) {
+                continue;
+            }
+            const u32 shape = plant.variation % static_cast<u32>(fits.size());
+            const f32 shade = static_cast<f32>(plant.variation) / 255.0F;
+            const Mat4 world = Mat4::from_translation(plant.position) *
+                               tilt_matrix(plant.tilt_x, plant.tilt_z) * yaw_matrix(plant.yaw) *
+                               Mat4::from_scale(fits[shape] * plant.scale);
+            const Vec3 tint = kind.tint_a + ((kind.tint_b - kind.tint_a) * shade);
+            if (Status placed = add_instance(first + shape, world, tint * kPlantBrightness, 0);
+                !placed) {
+                return placed;
+            }
+            instances.back().wind_phase = rendering::foliage::instance_phase(plant.yaw);
+            report.grown += 1;
+        }
         return cy::ok();
     }
 
@@ -1169,7 +1329,16 @@ struct MapRenderer::State {
         const auto kit = static_cast<u32>(meshes.size());
         streams.add_library(content.props, meshes);
         std::vector<FoliageBatch> batches;
-        build_foliage(content, streams, batches);
+        build_foliage(content, plant_draw, streams, batches);
+
+        // THE INSTANCES: the terrain first, then the plants as their geometry is added; the
+        // placements, the scatter, the figures, the camp's tower and the crate follow below.
+        if (Status placed = add_instance(0, Mat4::identity(), Vec3{1.0F, 1.0F, 1.0F}, 0); !placed) {
+            return placed;
+        }
+        if (Status planted = add_plants(content, streams); !planted) {
+            return planted;
+        }
 
         // THE WORKER: its UVs in the frame's stream — the skinning pass leaves them alone — and
         // its indices in the frame's index buffer; its positions and frames are the skinning
@@ -1202,6 +1371,12 @@ struct MapRenderer::State {
         if (Status made =
                 upload_buffer("map uvs", streams.uvs.data(), streams.uvs.size() * sizeof(Vec2),
                               rhi::BufferUsage::Vertex, uvs);
+            !made) {
+            return made;
+        }
+        if (Status made = upload_buffer("map places", streams.places.data(),
+                                        streams.places.size() * sizeof(Vec2),
+                                        rhi::BufferUsage::Vertex, places);
             !made) {
             return made;
         }
@@ -1244,11 +1419,6 @@ struct MapRenderer::State {
             return cy::make_unexpected(added.error());
         }
 
-        // THE INSTANCES: the terrain, the placements, the foliage, the figures, the camp's tower
-        // and the crate.
-        if (Status placed = add_instance(0, Mat4::identity(), Vec3{1.0F, 1.0F, 1.0F}, 0); !placed) {
-            return placed;
-        }
         for (const map::Placement& placement : content.layout.placements) {
             Vec3 position = placement.position;
             if (placement.kind == map::PlacementKind::Water) {
@@ -1336,6 +1506,7 @@ struct MapRenderer::State {
         source.streams[pipeline::kPositionStream] = positions;
         source.streams[pipeline::kNormalStream] = normals;
         source.streams[pipeline::kUvStream] = uvs;
+        source.lightmap_uvs = places;
         source.geometry = &State::geometry;
         source.user = this;
         recorder.set_geometry(source);
@@ -1446,7 +1617,14 @@ struct MapRenderer::State {
         if (visible.gpu_slot >= self->instances.size()) {
             return {};
         }
-        const Instance& instance = self->instances[visible.gpu_slot];
+        Instance& instance = self->instances[visible.gpu_slot];
+        if (const plants::Mesh* plant = self->meshes[instance.mesh].plant) {
+            const plants::Sight sight{
+                self->seen.intersects(instance.bounds),
+                self->options.shadows && self->lit.intersects(instance.bounds)};
+            plants::choose_draws(*plant, visible.coverage, sight, self->plant_detail,
+                                 instance.level, instance.surfaces);
+        }
         return {instance.surfaces.data(), instance.surfaces.size()};
     }
 
@@ -1458,6 +1636,15 @@ struct MapRenderer::State {
         }
         const Instance& instance = self->instances[draw.instance_slot];
         const DrawMesh& mesh = self->meshes[instance.mesh];
+        if (mesh.plant != nullptr) {
+            const plants::DrawPart& part = mesh.plant->parts[item.surface];
+            out.indices = self->indices;
+            out.wide_indices = true;
+            out.index_count = part.index_count;
+            out.first_index = part.first_index;
+            out.vertex_offset = mesh.vertex_offset;
+            return true;
+        }
         if (item.surface >= mesh.parts.size()) {
             return false;
         }
@@ -1529,6 +1716,9 @@ struct MapRenderer::State {
             cy::orthographic_reversed_z(-shadow_radius, shadow_radius, -shadow_radius,
                                         shadow_radius, 0.5F, shadow_radius * 5.0F);
         shadow_to_clip = light_projection * light_view;
+        seen = cy::Frustum::from_view_projection(projection * view);
+        lit =
+            cy::Frustum::from_view_projection(shadow_to_clip * Mat4::from_translation(eye * -1.0F));
     }
 
     void place_rows() noexcept {
@@ -1546,7 +1736,7 @@ struct MapRenderer::State {
             row.tint[0] = instance.tint.x;
             row.tint[1] = instance.tint.y;
             row.tint[2] = instance.tint.z;
-            row.tint[3] = 1.0F;
+            row.tint[3] = instance.wind_phase;
         }
     }
 
@@ -2146,11 +2336,12 @@ struct MapRenderer::State {
         if (Status hooked = before_assemble(frame_view, sinks); !hooked) {
             return hooked;
         }
-        time_opaque(sinks);
+        time_passes(sinks);
         if (layered.ready()) {
             layered.place(slot, eye_from_corner(eye, ground_corner_x, ground_corner_z),
                           ground_water);
         }
+        plant_draw.place_wind(slot, frame);
         if (Status assembled = assembly.assemble(index, frame_view, sinks, graph, out);
             !assembled) {
             return assembled;
@@ -2440,9 +2631,12 @@ MapRenderer::~MapRenderer() {
         state.fog.destroy();
         state.occlusion.destroy();
         state.skins.destroy();
-        state.opaque_timer.destroy();
+        state.opaque_time.timer.destroy();
+        state.shadow_time.timer.destroy();
+        state.depth_time.timer.destroy();
         state.layered.destroy();
         state.textures.shutdown();
+        state.plant_draw.destroy();
         state.bindings.shutdown();
         state.pipelines.shutdown();
         if (!state.shadow_view.is_null()) {
@@ -2454,8 +2648,8 @@ MapRenderer::~MapRenderer() {
                 device->destroy_texture(*texture);
             }
         }
-        for (rhi::BufferHandle* buffer :
-             {&state.positions, &state.normals, &state.uvs, &state.indices, &state.readback}) {
+        for (rhi::BufferHandle* buffer : {&state.positions, &state.normals, &state.uvs,
+                                          &state.places, &state.indices, &state.readback}) {
             if (!buffer->is_null()) {
                 device->destroy_buffer(*buffer);
             }
@@ -2498,11 +2692,22 @@ cy::Status MapRenderer::start(RtsHost& host, const MapContent& content,
     if (Status made = state.create_device(); !made) {
         return made;
     }
-    const auto materials = static_cast<u32>(content.layout.materials.size()) + kTeams;
-    if (Status made = state.create_frame(materials); !made) {
+    if (!options.plants.empty() && !plants::PlantDraw::supported(*state.device)) {
+        std::fprintf(stderr, "rts map plants: drawn as the kit's, this device cannot draw them\n");
+    } else if (!options.plants.empty()) {
+        if (Status loaded = state.plant_draw.load(options.plants); !loaded) {
+            return loaded;
+        }
+    }
+    const u32 materials = static_cast<u32>(content.layout.materials.size()) + kTeams +
+                          state.plant_draw.material_count();
+    const auto plant_count = static_cast<u32>(content.foliage.plants.size());
+    if (Status made = state.create_frame(materials, plant_count); !made) {
         return made;
     }
-    state.opaque_timer.create(*state.device, "rts opaque timestamps", 2, State::kFramesAhead);
+    state.opaque_time.timer.create(*state.device, "rts opaque timestamps", 2, State::kFramesAhead);
+    state.shadow_time.timer.create(*state.device, "rts shadow timestamps", 2, State::kFramesAhead);
+    state.depth_time.timer.create(*state.device, "rts depth timestamps", 2, State::kFramesAhead);
     std::vector<u32> slot_of_texture;
     if (Status made = state.create_textures(content, slot_of_texture); !made) {
         return made;
@@ -2692,6 +2897,8 @@ cy::Status MapRenderer::frame(RtsHost& host, const PresentTarget* present) noexc
                                  state.settled_gi_ms,
                                  state.settled_fog_ms,
                                  state.settled_opaque_ms,
+                                 state.settled_shadow_ms,
+                                 state.settled_depth_ms,
                                  report.draws,
                                  report.skinned_draws};
     if (report.last.timed) {
@@ -2705,6 +2912,8 @@ cy::Status MapRenderer::frame(RtsHost& host, const PresentTarget* present) noexc
         report.gi_device_ms += report.last.gi_device_ms;
         report.fog_device_ms += report.last.fog_device_ms;
         report.opaque_device_ms += report.last.opaque_device_ms;
+        report.shadow_device_ms += report.last.shadow_device_ms;
+        report.depth_device_ms += report.last.depth_device_ms;
     }
     if (video) {
         char name[64];
@@ -2749,7 +2958,7 @@ void MapRenderer::print_report() const noexcept {
         "draws=%u skinned_draws=%u "
         "instances=%u triangles=%u plants=%u stills=%u validation_errors=%u enemies_shown=%u "
         "enemies_hidden=%u gi=%d fog=%d hud=%d ao=%d shadows=%d ground=%s "
-        "opaque_device_ms=%.3f\n",
+        "opaque_device_ms=%.3f shadow_device_ms=%.3f depth_device_ms=%.3f grown=%u\n",
         state_->options.width, state_->options.height,
         static_cast<unsigned long long>(report.frames),
         static_cast<unsigned long long>(report.timed), report.frame_ms / timed, report.worst_ms,
@@ -2759,7 +2968,8 @@ void MapRenderer::print_report() const noexcept {
         report.validation_errors, report.enemies_shown, report.enemies_hidden,
         state_->options.gi ? 1 : 0, state_->options.fog ? 1 : 0, state_->options.hud ? 1 : 0,
         state_->options.ambient_occlusion ? 1 : 0, state_->options.shadows ? 1 : 0,
-        ground_tier_name(report.ground), report.opaque_device_ms / timed);
+        ground_tier_name(report.ground), report.opaque_device_ms / timed,
+        report.shadow_device_ms / timed, report.depth_device_ms / timed, report.grown);
     std::printf("rts map ground texels=%s bytes=%llu\n", report.ground_blocks ? "blocks" : "rgba8",
                 static_cast<unsigned long long>(report.ground_bytes));
     if (state_->battle) {

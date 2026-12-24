@@ -22,7 +22,7 @@ model's own leaves. The last is a few crossed cards showing the whole plant.
 | `<species>_detail.png` | R, G the normal over the card; B how open the texel is to the sky |
 | `<species>_<wood>.png` | the wood's colour |
 
-`cy_plant_cook` (`samples/14-third-person/plants/`) packs them, with their mips, into the file the
+`cy_plant_cook` (`samples/plants/`) packs them, with their mips, into the file the
 third-person demo loads.
 
 ## `.plant`

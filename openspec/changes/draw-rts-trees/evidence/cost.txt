@@ -1,0 +1,54 @@
+RTX 5060 Laptop, Vulkan, Development, 1920x1080, no validation layer. The machine was shared with another build,
+so the frame times are noisy; the three were run in turn, three rounds a tier.
+
+before     the parent commit                (it does not time the shadow and depth passes)
+kit        this change with --no-plants     (the old trees, the same program)
+plants     this change
+
+THE 200-UNIT STRESS, 990 frames a run, ms. Means over the rounds; p99 and worst as the lowest and highest round.
+
+tier    trees       avg    p50         p99       worst  submit  opaque  shadow   depth
+high    before     8.95   8.84   10.1-16.2   11.2-19.4    1.19   1.285       -       -
+high    kit       10.17   8.98   14.0-38.5   22.1-58.2    1.39   1.552   0.257   0.522
+high    plants     8.98   8.76   10.1-16.5   12.9-27.3    1.18   1.290   0.129   0.301
+medium  before     9.53   8.85   13.3-28.3   17.9-52.3    1.30   1.298       -       -
+medium  kit        9.01   8.85   13.4-15.2   16.3-19.5    1.30   1.307   0.243   0.407
+medium  plants     8.84   8.71   13.3-15.3   16.6-20.4    1.22   1.182   0.132   0.302
+low     before     8.85   8.66   10.1-15.2   11.1-21.5    1.22   1.153       -       -
+low     kit        8.97   8.73   10.5-17.2   14.8-31.6    1.23   1.246   0.246   0.412
+low     plants     8.67   8.48   10.5-15.3   13.2-22.8    1.16   1.086   0.133   0.304
+baked   before     8.57   8.40   12.6-14.8   14.8-17.3    1.26   0.855       -       -
+baked   kit        8.75   8.51   13.8-15.3   16.5-18.0    1.30   0.913   0.240   0.402
+baked   plants     8.47   8.32   10.7-14.4   16.6-18.0    1.12   0.745   0.132   0.303
+
+The game's digest is e9a1ab840f9e8821 in every run.
+
+THREE STILL VIEWS FULL OF TREES, 406 frames a run, ms. Two rounds. "whole" sees the entire map.
+
+view    tier    trees     frame  submit  draws  opaque  shadow   depth
+normal  high    kit        7.55    3.10    324   1.480   0.175   0.274
+normal  high    plants     7.63    2.67    584   1.420   0.102   0.245
+normal  medium  kit        7.47    3.04    324   1.329   0.171   0.283
+normal  medium  plants     7.42    2.79    584   1.258   0.090   0.251
+normal  low     kit        7.27    3.24    324   1.189   0.165   0.272
+normal  low     plants     7.32    2.73    584   1.130   0.088   0.251
+normal  baked   kit        6.96    3.04    324   0.827   0.157   0.248
+normal  baked   plants     6.95    2.68    584   0.737   0.093   0.254
+whole   high    kit        6.77    3.78    480   1.268   0.276   0.463
+whole   high    plants     6.85    3.05   1443   1.359   0.107   0.549
+whole   medium  kit        6.67    3.71    480   1.157   0.265   0.448
+whole   medium  plants     6.74    3.08   1443   1.243   0.115   0.545
+whole   low     kit        6.63    3.78    480   1.028   0.242   0.396
+whole   low     plants     6.70    3.16   1443   1.150   0.113   0.541
+whole   baked   kit        6.42    3.92    480   0.861   0.269   0.433
+whole   baked   plants     6.47    3.06   1443   0.896   0.114   0.544
+wood    high    kit        5.76    1.70    128   0.845   0.076   0.142
+wood    high    plants     5.88    1.61    273   0.865   0.067   0.206
+wood    medium  kit        5.64    1.80    128   0.759   0.080   0.146
+wood    medium  plants     5.73    1.72    271   0.756   0.070   0.187
+wood    low     kit        5.57    1.70    128   0.652   0.076   0.142
+wood    low     plants     5.61    1.63    271   0.658   0.057   0.189
+wood    baked   kit        5.44    1.71    128   0.530   0.081   0.142
+wood    baked   plants     5.49    1.62    271   0.520   0.057   0.188
+
+SIZE. frontier.cyplants, the three species with their mips, is 40.1 MB. The cooked map is unchanged.

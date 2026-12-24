@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// cy_plant_cook — content/vegetation into the file the third-person sample loads. See plant_set.h.
+// cy_plant_cook — content/vegetation into the file a sample game loads. See plant_set.h.
 //
 //     cy_plant_cook --source content/vegetation --out plants.cyplants fir broadleaf shrub fern
 //
@@ -21,7 +21,7 @@
 
 namespace {
 
-namespace plants = sample::tps::plants;
+namespace plants = sample::plants;
 namespace foliage = cy::rendering::foliage;
 using cy::Span;
 using cy::Status;

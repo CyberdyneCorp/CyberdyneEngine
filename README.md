@@ -80,6 +80,11 @@ block-compressed 1024-texel layers, filtered along the slant, with the repeat br
 wet ground with an uneven edge, and shallows in place of a hard line. The rocks turn
 into the ground at their foot.*
 
+![The map's trees before, left, and as cut-out plants, right: the player's height and close to a wood](docs/design/images/rts-realistic-trees.png)
+
+*The trees before and after: the third-person demo's plants, with cut-out leaves, light through them and a
+breeze, each the size of the tree it replaces, so [units stay as easy to see](docs/guides/rts-map.md#3-draw-it).*
+
 ![The map's rocks before, left, and as scanned stone, right](docs/design/images/rts-rock-models.png)
 
 *The quarry, the outcrop and the gold rocks before and after: five [CC0 scans](content/rocks/README.md)
