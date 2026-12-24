@@ -163,7 +163,7 @@ private:
     [[nodiscard]] Status load_materials(Span<const u32> textures) noexcept;
     [[nodiscard]] Status set_material(u32 slot, const ::sample::plants::PlantLook& look,
                                       const ::sample::plants::Material& material,
-                                      Span<const u32> textures) noexcept;
+                                      Span<const u32> textures) const noexcept;
     void build_models() noexcept;
     void stand(const Mat4& terrain) noexcept;
     void stand_cluster(const foliage::PaintedFoliage::Cluster& cluster,

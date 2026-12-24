@@ -37,9 +37,11 @@ class TerrainPreview;
 
 /// The one request format this build reads.
 inline constexpr u32 kFoliageRequestFormat = 1;
+/// The one reply format this build writes.
 inline constexpr u32 kFoliageReplyFormat = 1;
-/// The most strokes one stack may hold, and samples all of them may.
+/// The most strokes one stack may hold.
 inline constexpr u32 kMaxFoliageStrokes = 4096;
+/// The most samples all of a stack's strokes may hold together.
 inline constexpr u32 kMaxFoliageDabs = 1U << 20U;
 
 /// One session's painted foliage, and the strokes it was placed from.

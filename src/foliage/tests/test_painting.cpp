@@ -11,7 +11,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <cstring>
 #include <iterator>
 #include <utility>
 #include <vector>
@@ -165,17 +164,16 @@ struct Plant {
         const auto left = a.clusters()[index].plants.instances();
         const auto right = b.clusters()[index].plants.instances();
         if (a.clusters()[index].key != b.clusters()[index].key ||
-            !std::equal(left.begin(), left.end(), right.begin(), right.end())) {
+            !std::ranges::equal(left, right)) {
             return false;
         }
     }
     for (u32 patch = 0; patch < a.grass().size(); ++patch) {
-        if (std::memcmp(&a.grass().patch(patch), &b.grass().patch(patch), sizeof(GrassPatch)) !=
-            0) {
+        if (a.grass().patch(patch) != b.grass().patch(patch)) {
             return false;
         }
     }
-    return std::equal(a.counts().begin(), a.counts().end(), b.counts().begin(), b.counts().end());
+    return std::ranges::equal(a.counts(), b.counts());
 }
 
 [[nodiscard]] f64 from_middle(const Plant& plant) noexcept {
@@ -183,7 +181,7 @@ struct Plant {
 }
 
 [[nodiscard]] bool stands_in(const Plant& plant, const std::vector<Plant>& all) {
-    return std::any_of(all.begin(), all.end(), [&](const Plant& other) {
+    return std::ranges::any_of(all, [&](const Plant& other) {
         return other.species == plant.species && std::abs(other.at.x - plant.at.x) < 0.01 &&
                std::abs(other.at.z - plant.at.z) < 0.01;
     });

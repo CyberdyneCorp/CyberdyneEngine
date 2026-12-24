@@ -163,7 +163,7 @@ struct Reach {
             }
         }
     }
-    std::sort(out.begin(), out.end(), earlier);
+    std::ranges::sort(out, earlier);
     return ok();
 }
 
@@ -205,13 +205,10 @@ public:
     [[nodiscard]] const RegionGround& ground() const noexcept { return *ground_; }
 
     [[nodiscard]] bool names(u32 species) const noexcept {
-        for (const Touch& touch : touches_) {
+        return std::ranges::any_of(touches_, [this, species](const Touch& touch) noexcept {
             const PaintStroke& stroke = request_->strokes[touch.stroke];
-            if (stroke.species == species && stroke.op == PaintOp::Paint) {
-                return true;
-            }
-        }
-        return false;
+            return stroke.species == species && stroke.op == PaintOp::Paint;
+        });
     }
 
     /// Fold the strokes in order over `species` at a place whose ground is `at`.
@@ -374,8 +371,11 @@ private:
         return make_unexpected(laid.error());
     }
     counts.grown += laid->placed;
-    for (f64 z = bounds.min_z + 0.5; z < bounds.max_z; z += kGrassCellMetres) {
-        for (f64 x = bounds.min_x + 0.5; x < bounds.max_x; x += kGrassCellMetres) {
+    constexpr auto kCells = static_cast<u32>(kPaintClusterMetres / kGrassCellMetres);
+    for (u32 row = 0; row < kCells; ++row) {
+        const f64 z = bounds.min_z + ((static_cast<f64>(row) + 0.5) * kGrassCellMetres);
+        for (u32 column = 0; column < kCells; ++column) {
+            const f64 x = bounds.min_x + ((static_cast<f64>(column) + 0.5) * kGrassCellMetres);
             const GroundPoint ground = canvas.ground().at(x, z);
             const Painted painted = canvas.fold(index, x, z, ground);
             if (painted.density < kLeastGrassCover) {

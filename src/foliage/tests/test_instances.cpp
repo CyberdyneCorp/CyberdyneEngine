@@ -306,8 +306,8 @@ CY_TEST_CASE("a plant's turn and lean are read back as they were given") {
     ClusterBuilder builder(test::allocator(), test::policy(), ClusterId{5}, ClusterCoord{0, 0, 0},
                            bounds_at(0.0, 0.0));
     CY_REQUIRE(builder
-                   .add(species_id(test::kPine), cy::world::WorldVec3d{1.0, 0.0, 1.0}, 2.5F, 0.5F, 0,
-                        0, 0.05F, -0.08F, InstanceFlags{})
+                   .add(species_id(test::kPine), cy::world::WorldVec3d{1.0, 0.0, 1.0}, 2.5F, 0.5F,
+                        0, 0, 0.05F, -0.08F, InstanceFlags{})
                    .has_value());
     auto cluster = builder.finish();
     CY_REQUIRE(cluster.has_value());

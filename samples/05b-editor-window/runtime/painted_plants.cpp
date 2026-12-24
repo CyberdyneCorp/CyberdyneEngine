@@ -184,7 +184,7 @@ Status PaintedPlants::load_textures(std::vector<u32>& slots) noexcept {
 
 Status PaintedPlants::set_material(u32 slot, const plants::PlantLook& look,
                                    const plants::Material& material,
-                                   Span<const u32> textures) noexcept {
+                                   Span<const u32> textures) const noexcept {
     const rendering::StandardParameters ids;
     const rendering::MaterialProgram& program = *tables_.program;
     rendering::MaterialTable& table = *tables_.materials;

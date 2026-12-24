@@ -188,10 +188,12 @@ struct FoliageInstance {
                                      const FoliageInstance&) noexcept = default;
 };
 
-/// The turn about its trunk and the leans about the x and z axes that `ClusterBuilder::add` was
-/// given, in radians, as the record keeps them.
+/// The turn about its trunk that `ClusterBuilder::add` was given, in radians, as the record keeps
+/// it.
 [[nodiscard]] f32 yaw_radians(const FoliageInstance& instance) noexcept;
+/// The lean about the x axis, likewise.
 [[nodiscard]] f32 tilt_x_radians(const FoliageInstance& instance) noexcept;
+/// The lean about the z axis, likewise.
 [[nodiscard]] f32 tilt_z_radians(const FoliageInstance& instance) noexcept;
 
 static_assert(sizeof(FoliageInstance) == 16,

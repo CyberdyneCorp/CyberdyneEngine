@@ -150,6 +150,28 @@ producing module declares, into one registry, both ways round.
 
 ---
 
+## Painted foliage
+
+`PaintedFoliage` (`painting.h`) places plants and grass from an ordered list of brush strokes on an
+evaluated terrain region. The editor's foliage brush is its caller, through `foliage.evaluate`
+(`src/editor_backend/`).
+
+* **A species has a lattice of candidates**, one a cell of its spacing, moved within the cell by a random
+  stream of the seed, the species and the cell. Each candidate also draws the density at which it
+  appears, so painting more densely adds plants and moves none.
+* **Strokes fold in order into a density.** Paint raises it to the stroke's own and no further; erase
+  lowers one species or all of them. A stroke's slope and height limits are tested on the ground as it is.
+* **Plants stand on the triangle that is drawn,** and are placed again when the ground changes.
+* **A cluster is kept while its key is unchanged.** The key hashes the samples that reach it, their
+  strokes, the seed, the species and the ground beneath, so an undo or a sculpt costs what it touches.
+  On a terrain with 20,147 plants and 16,384 grass patches, placing everything took 40.6 ms and one step
+  of a live erase 3.6 to 4.5 ms at the median
+  (`openspec/changes/paint-foliage-in-viewport/evidence/cost.txt`).
+* **The result is `FoliageCluster`s and `GrassPatch`es**, the forms the rest of the module uses, with every
+  plant marked `InstanceFlags::kPainted`.
+
+---
+
 ## What is measured, and what is not
 
 | Claim | How it is checked |
@@ -236,6 +258,8 @@ What it costs is in [the third-person guide](../../docs/guides/third-person-demo
 * **No `BudgetSubsystem::Foliage`.** Foliage declares a priced composite ladder under
   `BudgetSubsystem::Geometry`; adding an eighth subsystem would be a change to
   `rendering-architecture` made from inside a foliage module. See `budget.h`.
-* **Authoring is the data model, not an editor panel.** `PlacementDiagnostic::dominant_exclusion()`
-  answers *"why is nothing growing here"* and `generate_region()` is the preview path — the editor
-  surface that calls them is `editor-*`'s, not this module's.
+* **Rules are not authored in the editor.** Painting is (`painting.h`, below). Placement rules,
+  exclusion zones and species definitions have no editor surface: `generate_region()` and
+  `PlacementDiagnostic::dominant_exclusion()` are what one would call.
+* **Painted foliage reaches the editor's viewport only.** No cook writes it for a packaged game, a
+  painted plant cannot be moved or deleted by itself, and two species' plants may stand too close.

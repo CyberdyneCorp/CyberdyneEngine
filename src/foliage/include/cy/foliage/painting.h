@@ -24,6 +24,7 @@
 
 namespace cy::foliage {
 
+/// The random stream painted candidates are drawn from. Renaming it moves every painted plant.
 inline constexpr const char* kPaintStream = "foliage.paint";
 
 /// A painted cluster's edge in metres. Small enough that a dab redoes a few of them.
@@ -35,6 +36,7 @@ inline constexpr usize kMaxPaintTouches = usize{1} << 22U;
 /// The least distance between two plants of a species, which bounds a cluster's candidates.
 inline constexpr f32 kMinPaintSpacing = 0.25F;
 
+/// Whether a stroke adds plants or takes them away.
 enum class PaintOp : u8 { Paint = 0, Erase };
 
 /// The ground a stroke grows on, both ends included.
@@ -59,6 +61,7 @@ struct PaintDab {
 /// An erase stroke's species when it erases them all.
 inline constexpr u32 kEveryPaintSpecies = 0xFFFF'FFFFU;
 
+/// One drag of the brush. Strokes apply in the order the request lists them.
 struct PaintStroke {
     /// An index into the request's species.
     u32 species = 0;
@@ -74,6 +77,7 @@ struct PaintStroke {
     u32 dab_count = 0;
 };
 
+/// What painting needs to know of a species to place it.
 struct PaintSpecies {
     SpeciesId id;
     /// Laid as `GrassPatch`es rather than placed as plants. Its other fields are not read.
@@ -106,6 +110,7 @@ struct PaintCounts {
     friend constexpr bool operator==(const PaintCounts&, const PaintCounts&) noexcept = default;
 };
 
+/// What a plant would stand on at one place.
 struct GroundPoint {
     f32 height = 0.0F;
     f32 slope_degrees = 0.0F;
