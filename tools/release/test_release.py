@@ -50,6 +50,20 @@ def archives_are_reproducible_and_normalized() -> None:
                       for member in archive.getmembers()), "archive metadata is not normalized")
 
 
+def the_editor_carries_what_it_paints_with() -> None:
+    with tempfile.TemporaryDirectory() as temporary:
+        root = Path(temporary)
+        built = root / "built"
+        built.mkdir()
+        (built / release.executable("cyberdyne-editor")).write_text("an editor")
+        release.stage_editor(root / "stage", built)
+        for listed in ("content/vegetation/plants.txt", "content/terrain/textures/materials.txt"):
+            carried = root / "stage" / listed
+            check(carried.is_file(), f"the staged editor has no {listed} above it")
+            check(carried.read_bytes() == (release.ROOT / listed).read_bytes(),
+                  f"the staged editor's {listed} is not the engine's")
+
+
 def headers_land_directly_under_include() -> None:
     with tempfile.TemporaryDirectory() as temporary:
         root = Path(temporary)
@@ -110,7 +124,7 @@ def version_rejects_non_semantic_input() -> None:
 
 def main() -> int:
     cases = [version_updates_both_toolchains, archives_are_reproducible_and_normalized,
-             headers_land_directly_under_include,
+             the_editor_carries_what_it_paints_with, headers_land_directly_under_include,
              missing_and_changed_artifacts_are_refused,
              publication_defaults_to_a_reviewable_dry_run,
              version_rejects_non_semantic_input]

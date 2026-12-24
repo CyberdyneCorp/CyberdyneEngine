@@ -54,6 +54,15 @@ package game target *args:
     python3 tools/ship/package.py --game "{{game}}" --target "{{target}}" \
         --build-dir "${CY_BUILD_DIR:-build/${profile}}" ${rest}
 
+# Author samples/17-authored-world's project again from its script, with the editor
+author-sample-world *args:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd "{{root}}"
+    IFS=$'\t' read -r profile _rest <<< "$(just _split --profile dev {{args}})"
+    just build-editor --profile "${profile}"
+    python3 tools/ship/test_packaged_world.py --profile "${profile}" --update
+
 # Every game this host built, packaged from the release profile into dist/releases/<version>/games,
 # and refused when the tree is not the release profile.
 # Package every game for this host as a release. Usage: just release-games [--key <file>]
