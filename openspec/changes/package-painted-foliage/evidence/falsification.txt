@@ -34,6 +34,17 @@ noticed   a reference may leave the project
 noticed   the cook writes among somebody's files
             the output is a directory of the cook's own
 
+noticed   the game reads the world under a path of its own
+            the game's nodes are the editor's nodes
+
+noticed   the weather map does not meet itself
+            clouds: a hundred-kilometre world's clouds are kilobytes, not gigabytes
+            clouds: generated weather repeats without a step at the map's edge
+            clouds: weather reaches fog through state, and the round trip is exact
+
+noticed   compiled pipelines are written over the ones kept
+            a write that fails leaves the pipelines already kept
+
 noticed   the foliage and the ground change places in the export
             world_export::tests::an_export_is_what_the_engine_is_sent
 
