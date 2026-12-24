@@ -5,6 +5,7 @@
 #include <cy/editor/animation_service.h>
 #include <cy/editor/audio_service.h>
 #include <cy/editor/behaviour_service.h>
+#include <cy/editor/foliage_service.h>
 #include <cy/editor/script_service.h>
 #include <cy/graph/material/canvas.h>
 #include <cy/graph/material/lower_material.h>
@@ -123,7 +124,8 @@ struct CyServiceSession_T {
     explicit CyServiceSession_T(cy::Allocator& allocator) noexcept
         : request_payload(allocator),
           event_payload(allocator),
-          terrain_preview(allocator)
+          terrain_preview(allocator),
+          foliage_preview(allocator)
 #if defined(CY_EDITOR_HAS_VFX)
           ,
           vfx_preview(allocator)
@@ -145,6 +147,7 @@ struct CyServiceSession_T {
     cy::u32 preview_parameter_ids[16][32] = {};
     cy::u8 preview_parameter_types[16][32] = {};
     cy::editor::TerrainPreview terrain_preview;
+    cy::editor::FoliagePreview foliage_preview;
 #if defined(CY_EDITOR_HAS_VFX)
     VfxPreviewState vfx_preview;
 #endif
@@ -1138,7 +1141,7 @@ CyResult capabilities(CyServiceSession_T& session,
         "capabilities.get", "material.catalogue.get",   "material.validate",
         "material.compile", "material.author",          "preview.create",
         "preview.destroy",  "preview.parameter.update", "preview.reload",
-        "terrain.evaluate", "terrain.heightmap.put",
+        "terrain.evaluate", "terrain.heightmap.put",    "foliage.evaluate",
     };
 #if defined(CY_EDITOR_HAS_VFX)
     constexpr u32 vfx_operations = 8;
@@ -1270,6 +1273,24 @@ CyResult dispatch_terrain(CyServiceSession_T& session, std::string_view operatio
         return failed(session, heightmap ? "terrain.heightmap.put" : "terrain.evaluate",
                       answered.error().message);
     }
+    if (!heightmap) {
+        session.foliage_preview.follow(session.terrain_preview);
+    }
+    session.event_payload = std::move(reply);
+    return CY_RESULT_OK;
+}
+
+CyResult dispatch_foliage(CyServiceSession_T& session, std::string_view operation) noexcept {
+    if (operation != "foliage.evaluate") {
+        return failed(session, "operation-unsupported",
+                      "this backend does not support the operation");
+    }
+    Array<u8> reply(session.event_payload.allocator());
+    if (Status answered = session.foliage_preview.evaluate(session.request_payload.span(),
+                                                           session.terrain_preview, reply);
+        !answered) {
+        return failed(session, "foliage.evaluate", answered.error().message);
+    }
     session.event_payload = std::move(reply);
     return CY_RESULT_OK;
 }
@@ -1311,6 +1332,10 @@ const TerrainPreview* MaterialService::terrain_preview(CyServiceSession session)
     return (session != nullptr && session->terrain_preview.snapshot() != nullptr)
                ? &session->terrain_preview
                : nullptr;
+}
+
+const FoliagePreview* MaterialService::foliage_preview(CyServiceSession session) noexcept {
+    return session != nullptr ? &session->foliage_preview : nullptr;
 }
 
 bool MaterialService::terrain_navigation_stale(CyServiceSession session) noexcept {
@@ -1414,6 +1439,8 @@ CyResult MaterialService::poll(CyServiceSession session, CyServiceEvent& out_eve
 #endif
     } else if (!session->cancelled && operation.starts_with("terrain.")) {
         result = dispatch_terrain(*session, operation);
+    } else if (!session->cancelled && operation.starts_with("foliage.")) {
+        result = dispatch_foliage(*session, operation);
     } else if (!session->cancelled && operation.starts_with("preview.")) {
         result = dispatch_preview(*session, operation, preview_runtime_);
     } else if (!session->cancelled && operation.starts_with("audio.")) {

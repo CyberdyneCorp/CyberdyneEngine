@@ -118,6 +118,9 @@ public:
         return has_snapshot_ ? &snapshot_ : nullptr;
     }
     [[nodiscard]] const terrain::RegionDescription& region() const noexcept { return region_; }
+    /// The document identity of the terrain the region is of.
+    [[nodiscard]] u64 terrain_low() const noexcept { return terrain_low_; }
+    [[nodiscard]] u64 terrain_high() const noexcept { return terrain_high_; }
     /// Increments on every successful evaluation, so a host knows when to rebuild what it draws.
     [[nodiscard]] u64 generation() const noexcept { return snapshot_.revision; }
     /// Regions whose navigation is stale, in metres over the region.
