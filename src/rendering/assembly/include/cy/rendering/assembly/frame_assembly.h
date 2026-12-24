@@ -452,8 +452,8 @@ struct AssemblyReport {
     /// Shadow-casting lights whose orientation or position changed this frame.
     u32 shadow_lights_moved = 0;
     bool sky_rebuilt = false;
-    /// The sky's irradiance — the frame's ambient term — was the last frame's, because the
-    /// atmosphere, the eye's height and the sun were all exactly what they were then. Appended.
+    /// The sky's irradiance — the frame's ambient term — was the last frame's: the atmosphere and
+    /// the sun are exactly what they were, and the eye within `sky::same_sky_place`. Appended.
     bool sky_irradiance_reused = false;
     /// The GPU material table: how many slots it holds, and how many are allocated.
     u32 material_slots = 0;

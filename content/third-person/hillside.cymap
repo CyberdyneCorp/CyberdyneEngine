@@ -21,18 +21,30 @@ sun -0.45 -0.68 -0.58 26000
 base -14 -16 14 14
 company 0 0
 
-texture stone content/beauty/textures/stone_albedo.png
-texture gravel content/beauty/textures/gravel_albedo.png
+texture paving content/terrain/textures/paving_albedo.png content/terrain/textures/paving_normal.png content/terrain/textures/paving_data.png
+texture masonry content/terrain/textures/masonry_albedo.png content/terrain/textures/masonry_normal.png content/terrain/textures/masonry_data.png
+texture cliff content/terrain/textures/rock_albedo.png
 texture copper content/beauty/textures/copper_albedo.png
 
 # --- Terrain layers --------------------------------------------------------------------------------
 layer 0 grass 0.27 0.40 0.15 noise 3.0 0.38
 layer 1 dirt 0.42 0.32 0.21 noise 1.5 0.32
-layer 2 rock 0.46 0.44 0.41 stone 4.0 0.55
+layer 2 rock 0.46 0.44 0.41 noise 4.0 0.55
 layer 3 sand 0.66 0.59 0.44 noise 2.0 0.22
-layer 4 flagstone 0.31 0.28 0.24 stone 2.0 0.70
+layer 4 flagstone 0.31 0.28 0.24 paving 2.0 0.70
 layer 5 meadow 0.36 0.45 0.18 noise 5.0 0.42
 layer 6 moss 0.24 0.33 0.14 noise 1.2 0.35
+# Each layer's photographs (content/terrain/textures): a repeat in metres, and how much of the
+# photograph's own colour it keeps over the layer's.
+art 0 3.5 0.8 content/terrain/textures/grass_albedo.png content/terrain/textures/grass_normal.png content/terrain/textures/grass_data.png
+art 1 3 0.8 content/terrain/textures/dirt_albedo.png content/terrain/textures/dirt_normal.png content/terrain/textures/dirt_data.png
+art 2 4 0.9 content/terrain/textures/rock_albedo.png content/terrain/textures/rock_normal.png content/terrain/textures/rock_data.png
+art 3 2.5 0.9 content/terrain/textures/sand_albedo.png content/terrain/textures/sand_normal.png content/terrain/textures/sand_data.png
+art 4 2.4 0.9 content/terrain/textures/paving_albedo.png content/terrain/textures/paving_normal.png content/terrain/textures/paving_data.png
+art 5 4 0.8 content/terrain/textures/meadow_albedo.png content/terrain/textures/meadow_normal.png content/terrain/textures/meadow_data.png
+art 6 2.4 0.5 content/terrain/textures/meadow_albedo.png content/terrain/textures/meadow_normal.png content/terrain/textures/meadow_data.png
+# The flagstones' joints line up, so their repeat is left alone.
+pattern 4
 slope-layer 2 30 42
 shore-layer 3 1.0
 
@@ -68,7 +80,7 @@ brush paint 5 0.8 0.5 layer 6 : 36 -26 44 -22
 
 # --- Materials --------------------------------------------------------------------------------------
 material terrain 1 1 1 0.92 0 texture albedo
-material stone_wall 0.86 0.80 0.70 0.85 0 texture stone
+material stone_wall 1.00 1.00 1.00 1 0 texture masonry
 material plaster 0.84 0.78 0.64 0.90 0
 material roof_copper 0.90 0.95 0.92 0.55 0.35 texture copper
 material roof_wood 0.48 0.22 0.13 0.75 0
@@ -79,11 +91,12 @@ material bark 0.30 0.21 0.14 0.95 0
 material leaves_oak 0.24 0.40 0.13 0.85 0
 material leaves_pine 0.13 0.27 0.12 0.90 0
 material bush 0.22 0.36 0.12 0.90 0
-material rock 0.62 0.60 0.56 0.88 0 texture stone
+material rock 0.72 0.92 1.00 0.88 0 texture cliff
 material gold 1.00 0.77 0.25 0.30 1 emission 120 80 15
 material iron 0.30 0.30 0.32 0.45 1
 material cloth 0.80 0.74 0.62 0.90 0
-material team 1 1 1 0.80 0
+# The kit's banners and tents: the RTS gives each team its colour, this level one for all.
+material team 0.05 0.13 0.30 0.85 0
 material skin 0.80 0.58 0.42 0.70 0
 material trousers 0.26 0.22 0.18 0.90 0
 material straw 0.78 0.66 0.36 0.90 0
@@ -91,25 +104,22 @@ material crop 0.36 0.52 0.16 0.90 0
 material beacon 0.90 0.90 0.85 0.20 0 emission 40000 20000 6000
 material water 0.05 0.17 0.22 0.06 0
 # The courtyard's stone, the level pieces are drawn in (host/level.cpp).
-material flagstone 0.80 0.76 0.68 0.82 0 texture stone
-material capstone 0.66 0.63 0.58 0.78 0 texture gravel
-# The hero (host/hero_mesh.h).
-material hero_skin 0.82 0.58 0.44 0.62 0
-material hero_hair 0.17 0.10 0.06 0.75 0
-material hero_shirt 0.12 0.36 0.52 0.80 0
-material hero_trousers 0.30 0.27 0.22 0.88 0
-material hero_boots 0.20 0.13 0.08 0.70 0
-material hero_leather 0.45 0.27 0.13 0.72 0
+material flagstone 0.92 0.92 0.92 1 0 texture paving
+material capstone 1.00 1.00 1.00 1 0 texture paving
 
 # --- Foliage --------------------------------------------------------------------------------------
 species pine tree_pine canopy 0.9 1.6 2.4 0.85 1.0 0.85 1.10 1.05 0.90
 species oak tree_oak canopy 0.9 1.5 3.0 0.95 1.05 0.80 1.15 1.10 0.85
 species bush bush understory 0.6 1.3 1.0 0.90 1.0 0.80 1.10 1.10 0.90
 species boulder boulder scatter 0.5 1.6 1.4 0.95 0.95 0.95 1.05 1.0 0.95
+# Pines, oaks, bushes and ferns are drawn as content/vegetation's plants; the mesh named here is what
+# the kit draws without them (`--no-plants`).
+species fern bush understory 0.9 1.7 0.7 0.85 1.0 0.80 1.10 1.10 0.90
 rule pine 2400 2.2 10 altitude 1.5 3.0 40 50 slope 0 0 30 38 noise 0.25 0.40 1 1 noise-metres 30
 rule oak 900 3.2 8 altitude -0.5 0.0 3.0 5.5 slope 0 0 16 24 noise 0.35 0.50 1 1 noise-metres 26
 rule bush 2400 1.2 2 altitude -0.6 -0.2 30 40 slope 0 0 30 40
 rule boulder 280 2.0 4 slope 10 18 60 70
+rule fern 20000 0.7 1 altitude 0.4 1.0 30 40 slope 0 0 28 36
 # Where nothing grows: the courtyard and its approaches, the path the hero runs up the hill, and
 # the ground in front of the camera's first frames.
 exclude -17 -19 17 17 feather 1

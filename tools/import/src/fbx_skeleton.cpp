@@ -106,6 +106,14 @@ constexpr HumanoidName kHumanoidNames[] = {
     {"Root", 0},           {"Chest", 3},          {"LeftUpperArm", 7},   {"LeftLowerArm", 8},
     {"RightUpperArm", 11}, {"RightLowerArm", 12}, {"LeftUpperLeg", 14},  {"LeftLowerLeg", 15},
     {"LeftToes", 17},      {"RightUpperLeg", 18}, {"RightLowerLeg", 19}, {"RightToes", 21},
+    // Rigify, Blender's rig generator, with the `DEF-` of its deforming copies stripped. A rig with
+    // numbered spine joints has three; the middle one stays unmapped, as Mixamo's third does.
+    {"root", 0},           {"hips", 1},           {"spine", 2},          {"spine.001", 2},
+    {"chest", 3},          {"spine.003", 3},      {"neck", 4},           {"head", 5},
+    {"shoulder.L", 6},     {"upper_arm.L", 7},    {"forearm.L", 8},      {"hand.L", 9},
+    {"shoulder.R", 10},    {"upper_arm.R", 11},   {"forearm.R", 12},     {"hand.R", 13},
+    {"thigh.L", 14},       {"shin.L", 15},        {"foot.L", 16},        {"toe.L", 17},
+    {"thigh.R", 18},       {"shin.R", 19},        {"foot.R", 20},        {"toe.R", 21},
 };
 // clang-format on
 
@@ -321,7 +329,11 @@ u8 joint_bone_lod(std::string_view joint_name) noexcept {
 }
 
 u16 humanoid_joint_of(std::string_view joint_name) noexcept {
-    const std::string_view stripped = strip_namespace(joint_name);
+    constexpr std::string_view kRigifyDeforming = "DEF-";
+    std::string_view stripped = strip_namespace(joint_name);
+    if (stripped.starts_with(kRigifyDeforming)) {
+        stripped.remove_prefix(kRigifyDeforming.size());
+    }
     for (const HumanoidName& entry : kHumanoidNames) {
         if (entry.name == stripped) {
             return entry.standard;

@@ -117,6 +117,10 @@ struct MapMaterial {
     Vec3 emission{0.0F, 0.0F, 0.0F};
     /// A content texture index, `kAlbedoTexture`, or `kNoTexture`.
     u32 texture = kNoTexture;
+    /// The texture's relief, content texture indices too: a tangent-space normal whose green rises
+    /// against the row, and glTF's occlusion, roughness and metalness, which scale the factors.
+    u32 normal = kNoTexture;
+    u32 data = kNoTexture;
     Blend blend = Blend::Opaque;
 };
 

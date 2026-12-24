@@ -58,6 +58,7 @@
 #include <cy/servers/render/server.h>
 #include <cy/test/test.h>
 
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -428,6 +429,83 @@ void write_fine_checker(u8* pixels) noexcept {
     }
     return copy_pixels(out, scene.pixels());
 }
+
+/// The mean of each colour channel over a picture, 0 to 255.
+struct Mean {
+    f64 red = 0.0;
+    f64 green = 0.0;
+    f64 blue = 0.0;
+    [[nodiscard]] f64 all() const noexcept { return (red + green + blue) / 3.0; }
+};
+
+[[nodiscard]] Mean mean_of(Span<const u32> texels) noexcept {
+    Mean mean;
+    for (const u32 texel : texels) {
+        mean.red += texel & 0xFFU;
+        mean.green += (texel >> 8U) & 0xFFU;
+        mean.blue += (texel >> 16U) & 0xFFU;
+    }
+    const f64 count = math::max(static_cast<f64>(texels.size()), 1.0);
+    return Mean{mean.red / count, mean.green / count, mean.blue / count};
+}
+
+/// One-texel maps, resident together, and the first frame of a fresh scene drawn with three of
+/// them.
+class MapStudio {
+public:
+    MapStudio(rhi::Device& device, Allocator& gpu) noexcept : device_(&device), server_(gpu) {
+        render::RenderServerConfig config;
+        config.debug_primitive_capacity = 16;
+        config.debug_label_capacity = 4;
+        CY_REQUIRE(server_.configure(config).has_value());
+        CY_REQUIRE(server_.initialize().has_value());
+        rhi::SamplerDescription sampler;
+        sampler.name = "forward material maps sampler";
+        CY_REQUIRE(textures_.initialize(device, gpu, sampler).has_value());
+    }
+
+    [[nodiscard]] rhi::BindlessIndex add(u8 red, u8 green, u8 blue) noexcept {
+        render::TextureRecord record;
+        record.name = Name::intern("forward material map");
+        record.format = render::TextureFormat::Rgba8Unorm;
+        record.usage_class = render::TextureUsageClass::Data;
+        record.width = 1;
+        record.height = 1;
+        record.mip_levels = 1;
+        const Expected<render::TextureHandle, Error> made = server_.create_texture(record);
+        CY_REQUIRE(made.has_value());
+        const u8 pixel[4] = {red, green, blue, 255U};
+        const TextureUpload upload{*made, Span<const u8>(pixel, 4)};
+        CY_REQUIRE(textures_.upload(server_, Span<const TextureUpload>(&upload, 1)).has_value());
+        return textures_.slot_of(*made);
+    }
+
+    [[nodiscard]] Mean draw(rhi::BindlessIndex normal, rhi::BindlessIndex orm,
+                            rhi::BindlessIndex glow) noexcept {
+        MaterialTextureSlot resident[16];
+        const usize count = textures_.slots(Span<MaterialTextureSlot>(resident, 16));
+        FrameScene scene(allocator());
+        CY_REQUIRE(scene.build(*device_).has_value());
+        scene.set_read_back(true);
+        CY_REQUIRE(scene
+                       .bind_material_maps(normal, orm, glow, Vec4{2.0e4F, 2.0e4F, 2.0e4F, 1.0F},
+                                           Span<const MaterialTextureSlot>(resident, count))
+                       .has_value());
+        rendering::assembly::AssemblyReport report;
+        CY_REQUIRE(scene.render(RecordMode::Callbacks, report).has_value());
+        return mean_of(scene.pixels());
+    }
+
+    void shutdown() noexcept {
+        textures_.shutdown();
+        server_.shutdown();
+    }
+
+private:
+    rhi::Device* device_;
+    render::RenderServer server_;
+    MaterialTextureTable textures_;
+};
 
 }  // namespace
 
@@ -888,4 +966,63 @@ CY_TEST_CASE("an edited texture asset reaches the materials that sample it witho
     reloader.stop();
     textures.shutdown();
     server.shutdown();
+}
+
+// A MATERIAL'S OTHER THREE MAPS: normal, occlusion-roughness-metallic, emission.
+//
+// Each picture is one flat colour, so what a channel does to the frame is what it means. The boxes'
+// sides that face the camera have u up and v to the left, the floor u to the right and v away; the
+// sun stands above, to the right and behind the camera. So a normal leaned along +u, or against v —
+// green is UP the picture, the OpenGL orientation — leans to the sun, and its opposite away.
+CY_TEST_CASE("the forward path turns, roughens and lights a surface by its material's maps") {
+    DeviceFixture fixture;
+    if (!fixture.has_gpu()) {
+        fixture.report_skip();
+        return;
+    }
+    rhi::Device& device = fixture.device();
+    if (device.descriptor_model() != rhi::DescriptorModel::Bindless) {
+        std::fprintf(stderr, "this device has no global texture table\n");
+        return;
+    }
+    constexpr rhi::BindlessIndex kNone = rendering::pipeline::kNoMaterialTexture;
+    MapStudio studio(device, system_allocator(MemoryDomain::Gpu));
+    const rhi::BindlessIndex dull = studio.add(255, 255, 0);
+    const rhi::BindlessIndex black = studio.add(0, 0, 0);
+    const f64 bare = studio.draw(kNone, dull, black).all();
+
+    // THE NORMAL. Straight out is the surface's own; leaned 45 degrees to the sun it is brighter
+    // and away from it darker, along each of the picture's axes.
+    const f64 straight = studio.draw(studio.add(128, 128, 255), dull, black).all();
+    const f64 along_u = studio.draw(studio.add(218, 128, 218), dull, black).all();
+    const f64 against_u = studio.draw(studio.add(37, 128, 218), dull, black).all();
+    const f64 up = studio.draw(studio.add(128, 218, 218), dull, black).all();
+    const f64 down = studio.draw(studio.add(128, 37, 218), dull, black).all();
+    std::fprintf(stderr,
+                 "material maps: mean %.2f bare, %.2f under a flat normal map; leaned along u "
+                 "%.2f and back %.2f; up the picture %.2f and down %.2f\n",
+                 bare, straight, along_u, against_u, up, down);
+    CY_CHECK(std::fabs(straight - bare) < 0.5);
+    CY_CHECK(along_u > against_u + 4.0);
+    CY_CHECK(up > down + 4.0);
+
+    // OCCLUSION, ROUGHNESS, METALNESS, a channel each.
+    const f64 occluded = studio.draw(kNone, studio.add(0, 255, 0), black).all();
+    const f64 polished = studio.draw(kNone, studio.add(255, 70, 0), black).all();
+    const f64 metal = studio.draw(kNone, studio.add(255, 255, 255), black).all();
+    std::fprintf(stderr, "material maps: occluded %.2f, polished %.2f, metal %.2f\n", occluded,
+                 polished, metal);
+    CY_CHECK(occluded < bare - 0.5);
+    CY_CHECK(std::fabs(polished - bare) > 0.5);
+    CY_CHECK(metal < bare - 4.0);
+
+    // EMISSION: the picture's colour, and only it.
+    const Mean dark = studio.draw(kNone, dull, black);
+    const Mean glowing = studio.draw(kNone, dull, studio.add(0, 255, 0));
+    std::fprintf(stderr, "material maps: green %.2f dark, %.2f glowing; red %.2f and %.2f\n",
+                 dark.green, glowing.green, dark.red, glowing.red);
+    CY_CHECK(glowing.green > dark.green + 10.0);
+    CY_CHECK(glowing.red < dark.red + ((glowing.green - dark.green) * 0.25));
+    CY_CHECK_EQ(fixture.validation_errors(), 0U);
+    studio.shutdown();
 }

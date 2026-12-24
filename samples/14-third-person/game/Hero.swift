@@ -159,7 +159,7 @@ final class Hero: Behaviour {
         // FOOTFALLS, from the clips the blend space is playing: the surface under the hero decides
         // which step is heard, and the foot that fell decides where.
         for event in try Animation.events(for: entity) where event.name == Content.footstep {
-            let foot = event.parameter < 0.5 ? "l_toe" : "r_toe"
+            let foot = event.parameter < 0.5 ? "toe.L" : "toe.R"
             let at = try animator.jointPose(foot).position
             let stone = groundEntity != terrain
             let voice = try Audio.play(stone ? Content.stepStone : Content.stepGrass, at: at)

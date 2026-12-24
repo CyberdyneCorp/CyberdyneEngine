@@ -1,0 +1,25 @@
+{
+  "source": "https://polyhaven.com",
+  "licence": "CC0-1.0",
+  "sha256": {
+    "fir_sapling_medium/fir_sapling_medium.gltf": "2e80cd49d716c99bdead5a42aa6441e89443044d9a0edc31b56b5dbf87fc41de",
+    "fir_sapling_medium/fir_sapling_medium.bin": "e3f3fabcaa1bacfc8b1feca5e6500b13c63a0e45cd812e663d01d31b042d73b1",
+    "fir_sapling_medium/textures/fir_sapling_medium_twigs_diff_1k.jpg": "db1113d37d68d960b84eb14ce67a4022d02bf10d6f0c078d689063f6296eaa1d",
+    "fir_sapling_medium/textures/fir_sapling_medium_twigs_alpha_1k.png": "3f399629337e7ac3af27a01b08ffb9c0d60224a9dd374a1427761a5c2eea9d6e",
+    "fir_sapling_medium/textures/fir_sapling_medium_branches_diff_1k.jpg": "a5d25150ba1bee10008c039f98aa3c73b4477a404d6715c511ca9b5b0f4a9077",
+    "tree_small_02/tree_small_02.gltf": "3062a709614c05b80fdc1e56583998bc3cb1027b0d52f956c8ecfb882ff8ca6d",
+    "tree_small_02/tree_small_02.bin": "8da6c3c389ad8748286d1b7488cd827f75ebdad9d8f59ef7dfb0916df5edc634",
+    "tree_small_02/textures/tree_small_02_leaves_diff_1k.jpg": "261e7d7a5ac7d2e16ea8823ff8510be8f3f615999724232994039ad2885e5c36",
+    "tree_small_02/textures/tree_small_02_leaves_alpha_1k.png": "4f143e2dda8a6a572f427ac378b92255d21761e4611de0d26e21816c01aa533b",
+    "tree_small_02/textures/tree_small_02_diff_1k.jpg": "4e0093f407b3a1120a36de49a48ebe5a465a9a9b77e361c7a3e66866e115e404",
+    "tree_small_02/textures/tree_small_02_branch_diff_1k.jpg": "a71b768e330c0c6cca097e30314f6b4e842ef724a1370f6aab14b4434eec64cb",
+    "searsia_burchellii/searsia_burchellii.gltf": "77cde5ca5a5aade15e1d167cb35dd7e52d9c4f59fadffdfb1baa47eed178ea2c",
+    "searsia_burchellii/searsia_burchellii.bin": "28d37b817d3d09d2bf9a765e247786ea65200927cb28d631ba59680ebbf6931f",
+    "searsia_burchellii/textures/searsia_burchellii_diff_1k.jpg": "9d8e6fe7da51da3e1d67ebf9624b1360ece2a7a436a696392a36860df6b894cc",
+    "searsia_burchellii/textures/searsia_burchellii_alpha_1k.png": "94932a5944b193aea9fc7632858bf550ba7abd25894152c29366bcf2d65fbc2b",
+    "fern_02/fern_02.gltf": "33974295ee19670af4877705fc7d91f33f42d6302f0d44a625e072271223031f",
+    "fern_02/fern_02.bin": "fe1abb762bcbbc7ad9e86925c8080437a62add257d9280e9142fdc85c226e64c",
+    "fern_02/textures/fern_02_diff_1k.jpg": "a828a6e7b4c01c826911e2eac4b3afc7457dab7b3b392a31c681ed88b7d50029",
+    "fern_02/textures/fern_02_alpha_1k.png": "ea3c64284c7ebdeedf484d2d816eae92825ec526140c3bb83859ddc7a64001f9"
+  }
+}

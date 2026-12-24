@@ -29,7 +29,7 @@ struct LoadReport {
     u64 digest = 0;
 };
 
-/// What a load leaves the layers' textures as.
+/// What a load leaves the compressed textures as.
 enum class LayerTexels : cy::u8 {
     /// Decoded to RGBA8 at full size: four times the blocks' memory, on any device.
     Rgba8 = 0,

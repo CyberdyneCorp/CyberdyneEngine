@@ -43,10 +43,11 @@ line number.
 | `sun <x> <y> <z> <lux>` | the direction the sun's light travels, and its illuminance |
 | `base <min_x> <min_z> <max_x> <max_z>` | the level's square |
 | `company <x> <z>` | where the lockstep company's field (field metres from its corner) is drawn |
-| `texture <name> <path>` | a content image (PNG, relative to the repository root), cooked into the package |
+| `texture <name> <path> [<normal> <data>]` | a content image (PNG, relative to the repository root), cooked into the package; with its normals and data (as `art`'s), the materials drawn in it have relief, and its colour and data are kept as BC7 blocks. The normal's z is worked out from x and y, so its image need not hold it |
 | `layer <i> <name> <r g b> <detail> <metres> <contrast>` | terrain layer `i`, declared in order from 0: its linear colour, and its detail — a texture's name, `noise` or `rows` — repeating every `metres` at `contrast` |
 | `surface <i> <normal> <data>` | the relief of a layer whose detail is a texture: that image's normal map (+Y up) and its data map (roughness, occlusion, metalness, cavity; the cavity is used as the height), the same size as the image. A `noise` or `rows` layer has none: its relief is computed |
 | `art <i> <metres> <strength> <colour> <normal> <data>` | photographed ground for layer `i`, whatever its detail: a colour image, its normal map (green rising with the row) and its data map (roughness, occlusion, metalness, height), all one size, repeating every `metres`. The photograph's variation about its own mean, times `strength` (0 to 1), is carried on to the layer's colour, so the ground keeps the colour the layer declares. A `rows` layer keeps its furrows. The baked albedo does not read it. A layer takes `surface` or `art`, not both |
+| `pattern <i>` | layer `i` is laid in a pattern, as paving is: the renderer does not turn or shift its repeat to hide it. A `rows` layer always is |
 | `slope-layer <i> <from> <full>` | the layer steep ground becomes, from `from` degrees to whole at `full` |
 | `shore-layer <i> <metres>` | the layer the ground becomes within `metres` above the water |
 | `noise <period> <amplitude> <octaves>` | a `Noise` modifier over the whole map |
@@ -54,7 +55,7 @@ line number.
 | `flatten <min_x> <min_z> <max_x> <max_z> <height>` | a `Flatten` modifier |
 | `road <width> <layer> : <x z>...` | a `RoadSpline` modifier, levelled to zero, painting `layer`; the layer is declared to suppress foliage |
 | `brush <op> <radius> <strength> <falloff> [arg] : <x z>...` | a `Brush` modifier, the kind the editor's terrain tools record: `raise`, `lower`, `smooth passes <n>`, `flatten height <h>`, `paint layer <i>`. The listed points are a stroke's corners; dabs are spaced a third of a radius along it |
-| `material <name> <r g b> <roughness> <metallic> [texture <name>] [emission <r g b>] [transparent]` | the engine's standard material: base colour (linear), roughness, metallic, a base colour texture (`albedo` is the baked terrain), emission in the frame's radiance |
+| `material <name> <r g b> <roughness> <metallic> [texture <name>] [emission <r g b>] [transparent]` | the engine's standard material: base colour (linear, none above one), roughness, metallic, a base colour texture (`albedo` is the baked terrain), emission in the frame's radiance |
 | `species <name> <mesh> <class> <scale_min> <scale_max> <footprint> <tint_a r g b> <tint_b r g b>` | a foliage species: its kit mesh, `canopy`, `understory` or `scatter`, its scale range, and two tints its instances vary between |
 | `rule <species> <per hectare> <spacing> <priority> [slope\|altitude\|noise <a b c d>]... [noise-metres <m>]` | a `foliage::PlacementRule`; each test is a trapezoid, weight 1 between `b` and `c` |
 | `exclude <min_x> <min_z> <max_x> <max_z> [feather <m>]` | a `foliage::ExclusionZone` |

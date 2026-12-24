@@ -123,6 +123,16 @@ public:
         return purpose_ == StreamPurpose::Authoritative;
     }
 
+    /// What every draw at `at` shares: the session, the stream and the moment, folded. A shader
+    /// that draws for thousands of subjects at one point is handed this and folds only the subject,
+    /// so the CPU's draws and the GPU's are one derivation.
+    [[nodiscard]] constexpr u64 key(SimulationPoint at) const noexcept {
+        const u64 moment =
+            detail::fold_multiply(static_cast<u64>(at.epoch.value) ^ detail::kStreamSecret0,
+                                  at.tick ^ detail::kStreamSecret1);
+        return detail::fold_multiply(seed_ ^ stream_.value, moment ^ detail::kStreamSecret1);
+    }
+
     /// The raw draw. Every other accessor is a shaping of this one.
     ///
     /// `entity` is any stable per-subject identifier — an entity index, a team id, zero for a draw
@@ -132,14 +142,9 @@ public:
         // The tick and the epoch are folded separately from the subject, so that two entities at
         // one tick and one entity at two ticks are equally unrelated. Folding them into one sum
         // first would make (entity+1, tick) and (entity, tick+1) collide.
-        const u64 moment =
-            detail::fold_multiply(static_cast<u64>(at.epoch.value) ^ detail::kStreamSecret0,
-                                  at.tick ^ detail::kStreamSecret1);
         const u64 subject =
             detail::fold_multiply(entity ^ detail::kStreamSecret2, index ^ detail::kStreamSecret0);
-        const u64 keyed =
-            detail::fold_multiply(seed_ ^ stream_.value, moment ^ detail::kStreamSecret1);
-        return detail::fold_multiply(keyed ^ subject, detail::kStreamSecret2);
+        return detail::fold_multiply(key(at) ^ subject, detail::kStreamSecret2);
     }
 
     [[nodiscard]] constexpr u32 draw_u32(SimulationPoint at, u64 entity, u64 index) const noexcept {

@@ -32,6 +32,10 @@ using input::MouseControl;
     return SDL_SCANCODE_UNKNOWN;
 }
 
+/// Set for the length of a script's `SDL_PushEvent`. A device's events are pushed by SDL itself,
+/// from this thread's pump or from another thread, and never inside one.
+thread_local bool script_pushing = false;
+
 [[nodiscard]] int sdl_button_of(MouseControl button) noexcept {
     switch (button) {
         case MouseControl::Left:
@@ -132,11 +136,18 @@ Status Sdl3EventInjector::push(const void* sdl_event) noexcept {
     SDL_Event copy = *static_cast<const SDL_Event*>(sdl_event);
     // Zero asks SDL to stamp it now, as it stamps a person's: the watch reads the time SDL gave it.
     copy.common.timestamp = 0;
-    if (!SDL_PushEvent(&copy)) {
+    script_pushing = hand_ == Hand::Script;
+    const bool pushed = SDL_PushEvent(&copy);
+    script_pushing = false;
+    if (!pushed) {
         return sdl_refused();
     }
     ++pushed_;
     return ok();
+}
+
+bool Sdl3EventInjector::pushing() noexcept {
+    return script_pushing;
 }
 
 Status Sdl3EventInjector::key(Key key, bool down) noexcept {

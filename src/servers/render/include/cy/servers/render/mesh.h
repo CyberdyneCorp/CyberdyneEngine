@@ -228,6 +228,11 @@ struct InstancedBatch {
     u32 surface = 0;
 };
 
+/// Whether two draws may be one instanced draw, by their keys: the same layer, pipeline, material,
+/// mesh and surface. The key truncates its fields, so a caller that draws from the answer compares
+/// what the draws resolve to as well.
+[[nodiscard]] bool draws_can_merge(const DrawItem& a, const DrawItem& b) noexcept;
+
 /// Merge a SORTED draw list into instanced batches. Returns the number of batches produced.
 ///
 /// The list must be sorted by `sort_draws()`; a merge over an unsorted list would produce batches

@@ -36,12 +36,12 @@ def parse_still(text: str) -> tuple[int, str]:
     return int(frame), label
 
 
-def encode(frames: pathlib.Path, out: pathlib.Path, fps: int) -> bool:
+def encode(frames: pathlib.Path, out: pathlib.Path, fps: int, crf: str) -> bool:
     command = [
         "ffmpeg", "-y", "-loglevel", "error",
         "-framerate", str(fps),
         "-pattern_type", "glob", "-i", str(frames / "frame-*.png"),
-        "-c:v", "libx264", "-profile:v", "high", "-preset", "slow", "-crf", CRF,
+        "-c:v", "libx264", "-profile:v", "high", "-preset", "slow", "-crf", crf,
         "-pix_fmt", "yuv420p", "-movflags", "+faststart", "-an",
         str(out),
     ]
@@ -54,6 +54,7 @@ def main() -> int:
     parser.add_argument("frames", type=pathlib.Path, help="the directory of frame-NNNNN.png")
     parser.add_argument("--name", required=True)
     parser.add_argument("--fps", type=int, default=30)
+    parser.add_argument("--crf", default=CRF, help="x264's quality: higher is smaller")
     parser.add_argument("--still", type=parse_still, action="append", default=[])
     arguments = parser.parse_args()
 
@@ -67,7 +68,7 @@ def main() -> int:
     IMAGES.mkdir(parents=True, exist_ok=True)
     VIDEOS.mkdir(parents=True, exist_ok=True)
     video = VIDEOS / f"{arguments.name}.mp4"
-    if not encode(arguments.frames, video, arguments.fps):
+    if not encode(arguments.frames, video, arguments.fps, arguments.crf):
         print("collect: ffmpeg failed", file=sys.stderr)
         return 1
     print(f"    {video.name}  {video.stat().st_size // 1024} KiB  {len(frames)} frames")

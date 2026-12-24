@@ -73,3 +73,40 @@ CY_TEST_CASE("retarget: a foot on the ground stays on the ground at half the hei
     CY_CHECK_GT(lifted_source, 0.05F);
     CY_CHECK_NEAR(lifted_target, lifted_source * 0.5F, 1e-3);
 }
+
+CY_TEST_CASE("retarget: hips under a root that stands its rig upright cross in the model's frame") {
+    // An exporter of a Z-up rig puts the quarter turn on the root joint, so its hips are one metre
+    // along the ROOT's z. Copied as they stand they would lay the target down behind itself.
+    Skeleton source(allocator());
+    const Quat upright = Quat::from_axis_angle(Vec3{1.0F, 0.0F, 0.0F}, -math::kHalfPi);
+    Transform turned = Transform::identity();
+    turned.rotation = upright;
+    CY_REQUIRE(source.add_joint(Name::intern("z_up"), kInvalidJoint, turned).has_value());
+    CY_REQUIRE(source
+                   .add_joint(Name::intern("z_up_hips"), 0,
+                              Transform::from_translation(Vec3{0.0F, 0.0F, 1.0F}))
+                   .has_value());
+    CY_REQUIRE(source.finalize().has_value());
+    Skeleton target(allocator());
+    CY_REQUIRE(build_biped(target, "t_", 0.5F).has_value());
+
+    RetargetProfile profile(allocator());
+    const JointPair hips[] = {{1, kHips}};
+    CY_REQUIRE(profile.map_chain(Chain::Root, Span<const JointPair>(hips, 1)).has_value());
+    RetargetReport report;
+    CY_REQUIRE(profile.build(source, target, report).has_value());
+    CY_CHECK_NEAR(report.height_scale, 0.5F, 1e-4);
+
+    // Up 20 cm and forward 40 in the world: +z and +y of a frame turned a quarter about x.
+    Transform source_local[2];
+    source.reference_pose(Span<Transform>(source_local, 2));
+    source_local[1].translation = Vec3{0.0F, 0.4F, 1.2F};
+    Transform target_local[kJointCount];
+    target.reference_pose(Span<Transform>(target_local, kJointCount));
+    CY_REQUIRE(profile
+                   .retarget_pose(source, target, Span<const Transform>(source_local, 2),
+                                  Span<Transform>(target_local, kJointCount))
+                   .has_value());
+    CY_CHECK_NEAR(target_local[kHips].translation.y, 0.6F, 1e-4);
+    CY_CHECK_NEAR(target_local[kHips].translation.z, -0.2F, 1e-4);
+}

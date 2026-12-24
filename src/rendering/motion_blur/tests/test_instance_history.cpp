@@ -43,11 +43,12 @@ struct Step {
                            bool cut = false) {
     Step step;
     step.previous.resize(rows.size());
-    CY_REQUIRE(history
-                   .advance(Span<const InstanceTransform>(rows.data(), rows.size()),
-                            Span<const u64>(ids.data(), ids.size()), camera_motion, cut,
-                            Span<InstanceTransform>(step.previous.data(), step.previous.size()))
-                   .has_value());
+    CY_REQUIRE(
+        history
+            .advance(Span<const InstanceTransform>(rows.data(), rows.size()),
+                     Span<const u64>(ids.data(), ids.size()), camera_motion, cut,
+                     RowSink(Span<InstanceTransform>(step.previous.data(), step.previous.size())))
+            .has_value());
     step.report = history.report();
     return step;
 }
@@ -116,18 +117,34 @@ CY_TEST_CASE("a cut, a recycled slot and a new slot carry no invented motion") {
     }
 }
 
+CY_TEST_CASE("a previous row is an earlier placement with the present tint") {
+    InstanceHistory history(allocator());
+    InstanceTransform row = at(3.0F, 1.0F, -5.0F);
+    row.tint[0] = 0.25F;
+    row.tint[3] = 1.5F;
+    (void)advance(history, {row});
+    InstanceTransform moved = at(4.0F, 1.0F, -5.0F);
+    moved.tint[0] = 0.75F;
+    moved.tint[3] = 2.5F;
+    const Step step = advance(history, {moved});
+    CY_CHECK_EQ(step.previous[0].row0[3], 3.0F);
+    CY_CHECK_EQ(step.previous[0].tint[0], 0.75F);
+    CY_CHECK_EQ(step.previous[0].tint[3], 2.5F);
+}
+
 CY_TEST_CASE("the history refuses rows it cannot pair") {
     InstanceHistory history(allocator());
     const std::vector<InstanceTransform> rows = {at(0.0F, 0.0F, -1.0F)};
     std::vector<InstanceTransform> previous(2);
     CY_CHECK_FALSE(history
                        .advance(Span<const InstanceTransform>(rows.data(), rows.size()), {}, Vec3{},
-                                false, Span<InstanceTransform>(previous.data(), previous.size()))
+                                false,
+                                RowSink(Span<InstanceTransform>(previous.data(), previous.size())))
                        .has_value());
     const std::vector<u64> ids = {1, 2};
     CY_CHECK_FALSE(history
                        .advance(Span<const InstanceTransform>(rows.data(), rows.size()),
                                 Span<const u64>(ids.data(), ids.size()), Vec3{}, false,
-                                Span<InstanceTransform>(previous.data(), 1))
+                                RowSink(Span<InstanceTransform>(previous.data(), 1)))
                        .has_value());
 }

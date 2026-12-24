@@ -171,6 +171,18 @@ CY_TEST_CASE("compiled material vertex shaders can use every scene geometry pass
         frame.create_vertex_variant(FramePipelineKind::Depth, *vertex, frame.layout(), *fragment));
     CY_CHECK_FALSE(
         frame.create_vertex_variant(FramePipelineKind::Shadow, *vertex, frame.layout(), *fragment));
+    // A surface variant is the one that may: it says what the pass keeps, and which sides it has.
+    for (FramePipelineKind kind :
+         {FramePipelineKind::Depth, FramePipelineKind::Opaque, FramePipelineKind::Shadow}) {
+        auto variant = frame.create_surface_variant(kind, *vertex, frame.layout(), *fragment,
+                                                    rhi::CullMode::None);
+        CY_REQUIRE(variant.has_value());
+        fixture.device().destroy_graphics_pipeline(*variant);
+        CY_CHECK_FALSE(
+            frame.create_surface_variant(kind, *vertex, frame.layout(), {}, rhi::CullMode::None));
+    }
+    CY_CHECK_FALSE(frame.create_surface_variant(FramePipelineKind::Transparent, *vertex,
+                                                frame.layout(), *fragment, rhi::CullMode::None));
     fixture.device().destroy_shader_module(*fragment);
     fixture.device().destroy_shader_module(*vertex);
 }
@@ -214,6 +226,77 @@ CY_TEST_CASE("a prepared material pipeline can be selected for each opaque draw"
     CY_CHECK_GT(probe.opaque_draws, 0U);
     CY_CHECK_LT(probe.last_material, scene.assembly().materials().capacity());
     CY_CHECK_GT(bindings_of(rhi::null::command_log(fixture.device()), variant), standard_bindings);
+}
+
+/// The frame's own opaque pipeline, as one whose vertex stage reads the instance index.
+bool choose_instanced(FramePipelineKind kind, const render::DrawItem&,
+                      const rendering::GpuDrawInstance&, void* user,
+                      DrawPipelineSelection& out) noexcept {
+    if (kind != FramePipelineKind::Opaque) {
+        return false;
+    }
+    auto& probe = *static_cast<PipelineProbe*>(user);
+    ++probe.opaque_draws;
+    out.pipeline = probe.pipelines->pipeline(FramePipelineKind::Transparent);
+    out.layout = probe.pipelines->layout();
+    out.instanced = true;
+    return true;
+}
+
+struct IndexedCalls {
+    u32 calls = 0;
+    u32 instances = 0;
+    u32 most = 0;
+};
+
+IndexedCalls indexed_calls(Span<const rhi::null::RecordedCommand> commands) noexcept {
+    IndexedCalls found;
+    for (const auto& command : commands) {
+        if (command.kind == rhi::null::CommandKind::DrawIndexed) {
+            ++found.calls;
+            found.instances += command.b;
+            found.most = std::max(found.most, command.b);
+        }
+    }
+    return found;
+}
+
+CY_TEST_CASE("neighbouring draws that agree are one call when their pipeline is instanced") {
+    NullFixture fixture;
+    CY_REQUIRE(fixture.ok());
+    FrameScene scene(allocator());
+    CY_REQUIRE(scene.build(fixture.device()).has_value());
+    auto& recorder = scene.recorder();
+    PipelineProbe probe{&scene.pipelines()};
+    recorder.set_draw_pipeline(&choose_instanced, &probe);
+    const auto draw = [&](bool instancing) {
+        recorder.set_instancing(instancing);
+        probe.opaque_draws = 0;
+        rendering::assembly::AssemblyReport report;
+        rhi::null::clear_command_log(fixture.device());
+        CY_REQUIRE(scene.render(RecordMode::Callbacks, report).has_value());
+        return indexed_calls(rhi::null::command_log(fixture.device()));
+    };
+    const IndexedCalls apart = draw(false);
+    CY_CHECK_EQ(apart.most, 1U);
+    CY_CHECK_EQ(scene.recorded().draw_calls, apart.calls);
+
+    // The scene's boxes share one mesh and four materials: a run a material, and no draw lost.
+    const IndexedCalls together = draw(true);
+    CY_CHECK_EQ(probe.opaque_draws, 4U);
+    CY_CHECK_EQ(together.calls + scene.recorded().opaque_draws - 4U, apart.calls);
+    CY_CHECK_EQ(together.instances, apart.instances);
+    CY_CHECK_GT(together.most, 1U);
+    CY_CHECK_EQ(scene.recorded().draw_calls, together.calls);
+
+    // One of them deformed reads vertices of its own, and is a call of its own — in the half of its
+    // buffer that begins where the others' vertices do as well as in the other half.
+    for (const bool current_second : {true, false}) {
+        CY_REQUIRE(scene.deform_box(5, Vec3{0.1F, 0.0F, 0.0F}, current_second).has_value());
+        const IndexedCalls deformed = draw(true);
+        CY_CHECK_EQ(deformed.instances, apart.instances);
+        CY_CHECK_GT(deformed.calls, together.calls);
+    }
 }
 
 CY_TEST_CASE("a depth material variant can read the UV stream") {

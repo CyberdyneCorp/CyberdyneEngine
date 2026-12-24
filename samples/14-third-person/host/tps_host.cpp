@@ -571,8 +571,8 @@ cy::Status ThirdPersonHost::start_streams() noexcept {
 }
 
 cy::Status ThirdPersonHost::start_animation() noexcept {
-    // THE RIG ARRIVES THROUGH THE ASSET SYSTEM: cooked into a memory mount and loaded back by id.
-    if (cy::Status loaded = hero_rig_.load(); !loaded) {
+    // THE RIG ARRIVES THROUGH THE ASSET SYSTEM: its package mounted, and each record read by id.
+    if (cy::Status loaded = hero_rig_.load(options_.hero); !loaded) {
         return loaded;
     }
     if (cy::Status configured = animation_clock_.configure(cy::determinism::ClockConfig{});
@@ -608,17 +608,11 @@ cy::Status ThirdPersonHost::start_illumination() noexcept {
     std::vector<GiBox> boxes;
     // The courtyard's ground: its top alone matters, a metre of cards apart.
     boxes.push_back(GiBox{Vec3{0.0F, -0.25F, -1.0F}, Vec3{15.0F, 0.25F, 16.0F},
-                          Vec3{0.50F, 0.47F, 0.42F}, 1.0F});
+                          cy::Quat::identity(), Vec3{0.50F, 0.47F, 0.42F}, 1.0F});
     for (const LevelPiece& piece : level_pieces()) {
-        if (piece.material[0] == '\0') {
-            continue;
+        if (piece.material[0] != '\0') {
+            boxes.push_back(gi_box(piece));
         }
-        // A turned piece as the box round it: the GI's field is axis-aligned boxes.
-        const f32 c = std::fabs(std::cos(piece.roll));
-        const f32 s = std::fabs(std::sin(piece.roll));
-        const Vec3 half{(piece.half.x * c) + (piece.half.y * s),
-                        (piece.half.x * s) + (piece.half.y * c), piece.half.z};
-        boxes.push_back(GiBox{piece.centre, half, piece.albedo, 0.5F});
     }
     for (const map::Placement& placement : content.layout.placements) {
         if (placement.kind == map::PlacementKind::Water) {
@@ -626,16 +620,12 @@ cy::Status ThirdPersonHost::start_illumination() noexcept {
         }
         const map::MeshRange& mesh = content.props.meshes[placement.mesh];
         const PlacedBox box = placed_box(placement, mesh);
-        const f32 c = std::fabs(std::cos(placement.yaw));
-        const f32 s = std::fabs(std::sin(placement.yaw));
-        const Vec3 half{(box.half.x * c) + (box.half.z * s), box.half.y,
-                        (box.half.x * s) + (box.half.z * c)};
         const u32 material =
             mesh.part_count > 0 ? content.props.parts[mesh.first_part].material : map::kNoMaterial;
         const Vec3 albedo = material < content.layout.materials.size()
                                 ? content.layout.materials[material].base_colour * 0.8F
                                 : Vec3{0.5F, 0.5F, 0.5F};
-        boxes.push_back(GiBox{box.centre, half, albedo, 0.5F});
+        boxes.push_back(GiBox{box.centre, box.half, box.rotation, albedo, 0.5F});
     }
     return gi_->build(boxes, content.layout.sun_travel, content.layout.sun_lux, &hero_rig_.jobs());
 }
@@ -703,7 +693,8 @@ cy::Status ThirdPersonHost::frame() noexcept {
     }
     frame_ms_ =
         std::chrono::duration<cy::f64, std::milli>(std::chrono::steady_clock::now() - started)
-            .count();
+            .count() -
+        fence_ms_;
     return ran;
 }
 
@@ -750,6 +741,10 @@ cy::Status ThirdPersonHost::update(const FrameStep& step) noexcept {
         return staged;
     }
     lap(system_ms_[1]);
+    if (cy::Status fenced = wait_for_device(); !fenced) {
+        return fenced;
+    }
+    lap(fence_ms_);
     if (gi_->built()) {
         if (cy::Status lit = gi_->update(drawn_hero().translation, frame_ + 1U); !lit) {
             return lit;
@@ -762,6 +757,10 @@ cy::Status ThirdPersonHost::update(const FrameStep& step) noexcept {
     events_this_frame_ = 0;
     track();
     return cy::ok();
+}
+
+cy::Status ThirdPersonHost::wait_for_device() noexcept {
+    return device_fence_ == nullptr ? cy::ok() : device_fence_(device_fence_user_);
 }
 
 cy::Status ThirdPersonHost::fixed_tick(cy::Nanoseconds now) noexcept {
@@ -939,11 +938,10 @@ void ThirdPersonHost::track() noexcept {
     const cy::Span<const cy::Mat4> pose = hero_pose();
     if (!pose.empty()) {
         fold(digest_, pose.data(), pose.size() * sizeof(cy::Mat4));
-        if (!first_pose_taken_ && pose.size() >= kHeroJoints) {
-            std::copy(pose.begin(), pose.begin() + kHeroJoints, first_pose_);
-            first_pose_taken_ = true;
+        if (first_pose_.empty()) {
+            first_pose_.assign(pose.begin(), pose.end());
         }
-        for (cy::usize joint = 0; joint < pose.size() && joint < kHeroJoints; ++joint) {
+        for (cy::usize joint = 0; joint < pose.size(); ++joint) {
             for (u32 column = 0; column < 4U; ++column) {
                 const cy::Vec4 delta =
                     pose[joint].columns[column] - first_pose_[joint].columns[column];

@@ -2021,13 +2021,13 @@ _play directory binary *args:
 # graphics device, a display, Swift and ffmpeg.
 # Film the first-person game played. Usage: just capture-play-fps [--profile <p>]
 capture-play-fps *args:
-    @just _capture-play 15-first-person cy_sample_first-person first-person-play "100=hit 280=reload 460=jump 580=menu" {{args}}
+    @just _capture-play 15-first-person cy_sample_first-person first-person-play "100=hit 280=reload 460=jump 580=menu" 23 {{args}}
 
 # Film the third-person game played. Usage: just capture-play-tps [--profile <p>]
 capture-play-tps *args:
-    @just _capture-play 14-third-person cy_sample_third-person third-person-play "100=orbit 250=stairs 550=hill 800=menu" {{args}}
+    @just _capture-play 14-third-person cy_sample_third-person third-person-play "100=orbit 250=stairs 550=hill 800=menu" 28 {{args}}
 
-_capture-play directory binary name stills *args:
+_capture-play directory binary name stills crf *args:
     #!/usr/bin/env bash
     set -euo pipefail
     cd "{{root}}"
@@ -2055,7 +2055,8 @@ _capture-play directory binary name stills *args:
         stills+=(--still "${still}")
     done
     echo "==> encode      {{name}}"
-    python3 tools/docs/collect_play.py "${work}" --name "{{name}}" --fps 30 "${stills[@]}"
+    python3 tools/docs/collect_play.py "${work}" --name "{{name}}" --fps 30 \
+        --crf "{{crf}}" "${stills[@]}"
 
 # Two windows of the first-person arena playing each other online on this machine: a host and a
 # client on the loopback, each played by its own input script (play/online-host.input and
@@ -2142,7 +2143,7 @@ capture-third-person *args:
     "${sample}" --render "${work}/film" --width 1280 --height 720 --video "${work}/frames" \
         --video-every 2 --audio "${work}/run.wav" ${rest} > "${work}/film.log"
     ffmpeg -y -loglevel error -framerate 30 -pattern_type glob -i "${work}/frames/frame-*.png" \
-        -i "${work}/run.wav" -c:v libx264 -pix_fmt yuv420p -crf 22 -preset slow \
+        -i "${work}/run.wav" -c:v libx264 -pix_fmt yuv420p -crf 28 -preset slow \
         -c:a aac -b:a 128k -shortest docs/design/videos/third-person.mp4
     rm -rf "${work}/frames"
     echo "==> features    no shadows, AO, GI or upscaler; shadows; and AO and GI; all of them"

@@ -6,11 +6,18 @@
 //   just run-sample third-person --no-behaviours   the negative control: the same host, no game
 //   cy_sample_third-person --render <dir>          the run drawn at 1920x1080 (render.h):
 //                                                  stills, `--video <dir>`, `--audio <file.wav>`,
-//                                                  `--width`, `--height`, `--upscale <mode>`, and
+//                                                  `--width`, `--height`, `--upscale <mode>`,
+//                                                  `--grass off|low|medium|high`, and
 //                                                  `--no-gi`, `--no-ao`, `--no-shadows`,
+//                                                  `--no-clouds`, `--baked-ground`,
 //                                                  `--no-upscale`, `--no-validation` as controls
 //   --map <hillside.cypak>                         the cooked level; the build's by default
 //   --frames <n>                                   stop early
+//   --frame-log <file>                             with --render: every frame's times and the
+//                                                  game's scopes, as CSV (samples/play/frame_log.h)
+//   --pass-log <file>                              every frame's device time a pass, as CSV
+//   --no-stills                                    write no picture: a still idles the device, and
+//                                                  the frames after it run at a low clock
 //   --trace <n>                                    every nth frame, where the capsule, the camera
 //                                                  and the feet are: a developer's view of the run
 //
@@ -50,17 +57,20 @@ using sample::tps::ThirdPersonHost;
     return static_cast<double>(value);
 }
 
-/// Where the game's module, its manifest, the level and the ambience are: the build tree's paths,
-/// or a packaged installation's, which main() sets from the launch before anything reads them.
+/// Where the game's module, its manifest, the level, the hero and the ambience are: the build
+/// tree's paths, or a packaged installation's, which main() sets from the launch before anything
+/// reads them.
 struct ContentPaths {
     const char* module_library = CY_THIRD_PERSON_MODULE_LIBRARY;
     const char* module_manifest = CY_THIRD_PERSON_MODULE_MANIFEST;
     const char* package = CY_THIRD_PERSON_PACKAGE;
+    const char* hero = CY_THIRD_PERSON_HERO;
 #if defined(CY_THIRD_PERSON_AMBIENCE)
     const char* ambience = CY_THIRD_PERSON_AMBIENCE;
 #else
     const char* ambience = nullptr;
 #endif
+    const char* plants = CY_THIRD_PERSON_PLANTS;
     /// A packaged game's settings.cfg, whose display a played run keeps in step; empty otherwise.
     std::string ship_settings;
 };
@@ -76,6 +86,8 @@ void use_installation(cy::ship::Launch& launch) noexcept {
     out.module_library = launch.library(out.module_library, "libCyGame_g0.so");
     out.module_manifest = launch.content(out.module_manifest, "module.toml");
     out.package = launch.content(out.package, "hillside.cypak");
+    out.plants = launch.content(out.plants, "hillside.cyplants");
+    out.hero = launch.content(out.hero, "hero.cypak");
     if (out.ambience != nullptr) {
         out.ambience = launch.content(out.ambience, "hillside_wind.cyaudio");
     }
@@ -92,6 +104,8 @@ struct Arguments {
     const char* audio = nullptr;
     const char* ambience = paths().ambience;
     cy::u64 trace = 0;
+    /// Where every drawn frame's times go, as CSV (samples/play/frame_log.h).
+    const char* frame_log = nullptr;
 #if defined(CY_THIRD_PERSON_RENDER)
     sample::tps::RenderOptions options;
 #endif
@@ -121,6 +135,15 @@ struct Arguments {
         }
     } else if (std::strcmp(flag, "--no-upscale") == 0) {
         options.upscale = false;
+    } else if (std::strcmp(flag, "--grass") == 0 && valued) {
+        if (!cy::foliage::parse_grass_tier(argv[++index], options.grass)) {
+            std::fprintf(stderr, "--grass is `off`, `low`, `medium` or `high`\n");
+            return false;
+        }
+    } else if (std::strcmp(flag, "--no-clouds") == 0) {
+        options.clouds = false;
+    } else if (std::strcmp(flag, "--baked-ground") == 0) {
+        options.layered_ground = false;
     } else if (std::strcmp(flag, "--no-gi") == 0) {
         options.gi = false;
     } else if (std::strcmp(flag, "--no-ao") == 0) {
@@ -129,6 +152,12 @@ struct Arguments {
         options.shadows = false;
     } else if (std::strcmp(flag, "--no-validation") == 0) {
         options.validation = false;
+    } else if (std::strcmp(flag, "--no-plants") == 0) {
+        options.plants.clear();
+    } else if (std::strcmp(flag, "--pass-log") == 0 && valued) {
+        options.pass_log = argv[++index];
+    } else if (std::strcmp(flag, "--no-stills") == 0) {
+        options.stills = false;
     } else if (std::strcmp(flag, "--stills") == 0 && valued) {
         options.stills_every = static_cast<cy::u32>(std::strtoul(argv[++index], nullptr, 10));
     } else {
@@ -146,6 +175,9 @@ struct Arguments {
 
 [[nodiscard]] Arguments parse(int argc, char** argv) noexcept {
     Arguments out;
+#if defined(CY_THIRD_PERSON_RENDER)
+    out.options.plants = paths().plants;
+#endif
     for (int index = 1; index < argc; ++index) {
         const char* flag = argv[index];
         const bool valued = index + 1 < argc;
@@ -159,6 +191,8 @@ struct Arguments {
             out.render = argv[++index];
         } else if (std::strcmp(flag, "--trace") == 0 && valued) {
             out.trace = std::strtoull(argv[++index], nullptr, 10);
+        } else if (std::strcmp(flag, "--frame-log") == 0 && valued) {
+            out.frame_log = argv[++index];
         } else if (std::strcmp(flag, "--audio") == 0 && valued) {
             out.audio = argv[++index];
         } else if (std::strcmp(flag, "--ambience") == 0 && valued) {
@@ -170,6 +204,25 @@ struct Arguments {
     }
     return out;
 }
+
+#if defined(CY_THIRD_PERSON_RENDER) && defined(CY_THIRD_PERSON_PLAY)
+/// The drawn run's `--frame-log`: the play host's columns, the game's part as `update` and the
+/// renderer's as `draw`.
+void log_frame(cy::play::FrameLog& log, cy::u64 frame, ThirdPersonHost& host,
+               sample::tps::Renderer& renderer) {
+    cy::play::FramePhases phases;
+    phases.update = host.last_frame_ms();
+    phases.draw = renderer.last_frame_ms();
+    phases.whole = phases.update + phases.draw;
+    std::vector<cy::play::FrameScope> scopes;
+    for (const cy::Span<const cy::play::FrameScope> part :
+         {host.frame_scopes(), renderer.frame_scopes()}) {
+        scopes.insert(scopes.end(), part.begin(), part.end());
+    }
+    log.add(frame, false, phases,
+            cy::Span<const cy::play::FrameScope>(scopes.data(), scopes.size()));
+}
+#endif
 
 /// A 16-bit stereo WAV of `mix` at 48 kHz.
 [[nodiscard]] bool write_wav(const char* path, const std::vector<float>& mix) noexcept {
@@ -258,9 +311,11 @@ struct PlayFlags {
 
 [[nodiscard]] bool parse_play(int argc, char** argv, PlayFlags& out) noexcept {
     out.play.options.title = "CyberEngine — third person (Esc: pause)";
+    out.play.options.overlap = true;
     Arguments render;
 #    if defined(CY_THIRD_PERSON_RENDER)
     render.options.validation = false;
+    render.options.plants = paths().plants;
 #    endif
     for (int index = 1; index < argc; ++index) {
         if (cy::play::parse_play_flag(argc, argv, index, out.play)) {
@@ -336,6 +391,7 @@ struct PlayFlags {
     options.module_library = paths().module_library;
     options.module_manifest = paths().module_manifest;
     options.map = &content;
+    options.hero = paths().hero;
     options.scripted_devices = false;
     options.fenced = true;
     // The streamed wind (issue #87), where there is a device to hear it: a headless run streams
@@ -388,8 +444,8 @@ struct PlayFlags {
     sample::rts::map::MapContent content;
     sample::rts::map::LoadReport loaded;
     std::string detail;
-    if (cy::Status read =
-            sample::rts::map::load_map(allocator, flags.package, content, loaded, detail);
+    if (cy::Status read = sample::rts::map::load_map(allocator, flags.package, content, loaded,
+                                                     detail, sample::rts::map::LayerTexels::Blocks);
         !read) {
         std::fprintf(stderr, "cy_sample_third-person: the level did not load (%s): %s\n",
                      detail.c_str(), read.error().message);
@@ -446,8 +502,8 @@ int main(int process_argc, char** process_argv) {
     sample::rts::map::MapContent content;
     sample::rts::map::LoadReport loaded;
     std::string detail;
-    if (cy::Status read =
-            sample::rts::map::load_map(allocator, arguments.package, content, loaded, detail);
+    if (cy::Status read = sample::rts::map::load_map(allocator, arguments.package, content, loaded,
+                                                     detail, sample::rts::map::LayerTexels::Blocks);
         !read) {
         std::fprintf(stderr, "cy_sample_third-person: the level did not load (%s): %s\n",
                      detail.c_str(), read.error().message);
@@ -463,6 +519,7 @@ int main(int process_argc, char** process_argv) {
     options.module_manifest = paths().module_manifest;
     options.behaviours = arguments.behaviours;
     options.map = &content;
+    options.hero = paths().hero;
     options.illumination = arguments.render != nullptr;
     options.mix = arguments.audio != nullptr ? &mix : nullptr;
     options.ambience = arguments.ambience;
@@ -491,6 +548,9 @@ int main(int process_argc, char** process_argv) {
     }
 #endif
 
+#if defined(CY_THIRD_PERSON_RENDER) && defined(CY_THIRD_PERSON_PLAY)
+    cy::play::FrameLog frame_log;
+#endif
     sample::tps::Player player(*host);
     for (cy::u64 frame = 0; frame < arguments.frames; ++frame) {
         if (cy::Status injected = player.before_frame(frame); !injected) {
@@ -513,6 +573,11 @@ int main(int process_argc, char** process_argv) {
                              static_cast<unsigned long long>(frame), drawn.error().message);
                 return 1;
             }
+#    if defined(CY_THIRD_PERSON_PLAY)
+            if (arguments.frame_log != nullptr) {
+                log_frame(frame_log, frame, *host, *renderer);
+            }
+#    endif
         }
 #endif
     }
@@ -521,6 +586,12 @@ int main(int process_argc, char** process_argv) {
     if (renderer != nullptr) {
         renderer->print_report();
     }
+#    if defined(CY_THIRD_PERSON_PLAY)
+    if (arguments.frame_log != nullptr && !frame_log.write(arguments.frame_log)) {
+        std::fprintf(stderr, "cy_sample_third-person: could not write %s\n", arguments.frame_log);
+        return 1;
+    }
+#    endif
 #endif
     if (arguments.audio != nullptr) {
         if (!write_wav(arguments.audio, mix)) {

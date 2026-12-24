@@ -332,6 +332,66 @@ void bind_skinned_streams(rhi::CommandBuffer& commands, const GeometrySource& ge
     return true;
 }
 
+/// Whether two draws read the same vertices, for draws neither skinned nor deformed.
+[[nodiscard]] bool same_rigid_geometry(const DrawGeometry& a, const DrawGeometry& b) noexcept {
+    return !a.skinned() && !b.skinned() && !a.has_previous_vertices && !b.has_previous_vertices &&
+           a.indices == b.indices && a.wide_indices == b.wide_indices &&
+           a.index_count == b.index_count && a.first_index == b.first_index &&
+           a.vertex_offset == b.vertex_offset && a.vertex_count == b.vertex_count;
+}
+
+/// How many draws from `offset` on are one instanced draw. The records are uploaded in the list's
+/// order, so neighbours in it are neighbours in the buffer the vertex stage indexes. The list is
+/// left in its order: a run is drawn front to back exactly as its draws were.
+[[nodiscard]] u32 instanced_run(const FrameRecorder& recorder, const LayerRange& range, u32 offset,
+                                const DrawGeometry& draw) noexcept {
+    const GeometrySource& geometry = recorder.geometry();
+    const u32 first = range.first + offset;
+    const GpuDrawInstance& head = range.instances[first];
+    // The flags the walk below decides a draw by, before it asks for a pipeline.
+    constexpr u32 kDeciding =
+        render::kInstanceCastsShadow | render::kInstanceViewmodel | render::kInstanceShadowOnly;
+    u32 run = 1;
+    while (offset + run < range.count) {
+        const u32 next = first + run;
+        const GpuDrawInstance& record = range.instances[next];
+        DrawGeometry candidate;
+        if (!render::draws_can_merge(range.items[first], range.items[next]) ||
+            record.material != head.material || ((record.flags ^ head.flags) & kDeciding) != 0U ||
+            !geometry.geometry(range.items[next], record, geometry.user, candidate) ||
+            !same_rigid_geometry(draw, candidate)) {
+            break;
+        }
+        ++run;
+    }
+    return run;
+}
+
+/// Issue one rigid call of `run` instances whose first record is `index`.
+void record_rigid_call(FrameRecorder& recorder, rhi::CommandBuffer& commands,
+                       rhi::PipelineLayoutHandle layout, u32 index, u32 run,
+                       const DrawGeometry& draw, rhi::BufferHandle& bound_indices) noexcept {
+    const DrawPush push{index};
+    commands.push_constants(layout, rhi::ShaderStage::Vertex | rhi::ShaderStage::Fragment, 0,
+                            Span<const u8>(reinterpret_cast<const u8*>(&push), sizeof(push)));
+    ++recorder.mutable_report().draw_calls;
+    if (draw.indices.is_null()) {
+        commands.draw(draw.vertex_count, run, 0, 0);
+        return;
+    }
+    if (!(draw.indices == bound_indices)) {
+        commands.bind_index_buffer(draw.indices, 0, draw.wide_indices);
+        bound_indices = draw.indices;
+    }
+    commands.draw_indexed(draw.index_count, run, draw.first_index, draw.vertex_offset, 0);
+}
+
+/// Whether a draw belongs to the pass at all.
+[[nodiscard]] bool drawn_in(FramePipelineKind pipeline, u32 flags) noexcept {
+    return pipeline == FramePipelineKind::Shadow ? (flags & render::kInstanceCastsShadow) != 0U
+                                                 : (flags & render::kInstanceShadowOnly) == 0U;
+}
+
 /// One geometry pass: bind the state, walk the draws, draw what has geometry.
 void draw_items(FrameRecorder& recorder, const PassContext& context, FramePipelineKind pipeline,
                 Span<const render::DrawItem> items, u32& counter) noexcept {
@@ -370,8 +430,7 @@ void draw_items(FrameRecorder& recorder, const PassContext& context, FramePipeli
     bool offsets_moved = false;
     for (u32 offset = 0; offset < range.count; ++offset) {
         const u32 index = range.first + offset;
-        if (pipeline == FramePipelineKind::Shadow &&
-            (range.instances[index].flags & render::kInstanceCastsShadow) == 0U) {
+        if (!drawn_in(pipeline, range.instances[index].flags)) {
             continue;
         }
         DrawGeometry draw;
@@ -436,20 +495,12 @@ void draw_items(FrameRecorder& recorder, const PassContext& context, FramePipeli
             }
         }
         bind_draw_pipeline(recorder, commands, selected, bound);
-        const DrawPush push{index};
-        commands.push_constants(selected.layout,
-                                rhi::ShaderStage::Vertex | rhi::ShaderStage::Fragment, 0,
-                                Span<const u8>(reinterpret_cast<const u8*>(&push), sizeof(push)));
-        if (draw.indices.is_null()) {
-            commands.draw(draw.vertex_count, 1, 0, 0);
-        } else {
-            if (!(draw.indices == bound_indices)) {
-                commands.bind_index_buffer(draw.indices, 0, draw.wide_indices);
-                bound_indices = draw.indices;
-            }
-            commands.draw_indexed(draw.index_count, 1, draw.first_index, draw.vertex_offset, 0);
-        }
-        ++counter;
+        const u32 run = selected.instanced && recorder.instancing()
+                            ? instanced_run(recorder, range, offset, draw)
+                            : 1U;
+        record_rigid_call(recorder, commands, selected.layout, index, run, draw, bound_indices);
+        counter += run;
+        offset += run - 1U;
     }
 }
 

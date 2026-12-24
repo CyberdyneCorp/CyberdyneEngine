@@ -1,0 +1,36 @@
+Compressed 1024-texel ground and stone in the third-person demo: RTX 5060, i9-12900K, 1920x1080,
+Development, no validation. Before is 5d8e3946. The 1200-frame run, no stills written, in turn, under
+the GPU lock. Another project's builds and tests held the load at 14 to 20 on 24 threads.
+
+run     p50    p99   worst  over 16.7   device p50/p99   load
+before  8.4   14.5   17.6    3 of 1170   6.8 / 11.4      19.8
+after   8.1   12.9   14.1    0 of 1170   6.8 / 11.3      16.4
+before  8.0   13.9   16.1    0 of 1170   6.8 / 11.7      15.4
+after   8.4   15.6   19.8    6 of 1170   6.9 / 11.4      14.9
+before  8.3   14.7   18.1    5 of 1170   6.8 / 11.6      15.2
+after   8.7   15.7   44.3    6 of 1170   6.9 / 11.2      16.5
+before  8.2   14.9   18.8    5 of 1170   6.9 / 12.0      15.6
+after   8.4   15.7   19.0    4 of 1170   6.8 / 11.3      14.1
+before  8.0   13.4   15.5    0 of 1170   6.8 / 11.3      15.4
+after   8.0   15.0   17.7    2 of 1170   6.8 / 11.3      14.4
+
+An earlier set of five each, load 1 to 11, was slower on both sides: p99 15.5 to 19.6 before and 15.1 to
+19.0 after. Two of the after runs were over 16.7 ms, both with frames whose thread was ready and not
+running (13 and 50 of them). One before run had a frame of 2134 ms, all in recording; not explained.
+
+DEVICE TIME, frames 960 to 1200 (the grassy hill), medians in ms (--pass-log)
+
+                       before   after
+  total                 10.1     9.9
+  directional shadow     1.0     0.7
+  opaque                 1.5     1.6
+  every other pass      within 0.01
+
+The shadow pass took 1.6 ms with the anisotropic sampler until a leaf was cut with one sample.
+
+PLAYED: smoke.third_person_play, test and budget unchanged
+  before   10 of 10, load 2 to 5
+  after    10 of 10 in turn with it; 9 of 10 at a load of 9 to 12. The failure's output was not kept.
+
+THE RTS, in turn with 88993e00: the battle, lockstep, fog and map digests are the same on both.
+smoke.rts_api_stress fails its worst frame on both, 18.8 ms there and 17.9 here against 16.7.

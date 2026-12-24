@@ -20,6 +20,7 @@ just run-sample third-person --no-behaviours   the negative control: the same ho
 cy_sample_third-person --render <dir>          the run drawn at 1920x1080: seven stills
     --width <n> --height <n>   --video <dir> [--video-every <n>]   --audio <file.wav>
     --upscale native|quality|balanced|performance   --no-upscale   --no-gi   --no-ao
+    --grass off|low|medium|high   --no-plants   --no-clouds   --baked-ground
     --no-shadows   --no-validation   --stills <every n>   --trace <every n>   --frames <n>
 just capture-third-person                      the images and the video below
 just capture-play-tps                          the played film and its stills
@@ -49,8 +50,8 @@ it. Esc, or the window losing the focus, pauses: the menu sets the sensitivity, 
 and resumes or quits.
 
 Played at 1920x1080 without v-sync on the RTX 5060 (`smoke.third_person_play`'s timed run), a
-frame's work is **7 to 11 ms at the median, 14.0 ms at the 99th percentile and 16.0 ms at worst**
-over six runs, against 16.7 ms, with no validation error in any frame. The test holds the 99th
+frame's work was **8.2 ms at the median, 9.5 ms at the 99th percentile and 9.9 ms at worst**
+in the run measured last, against 16.7 ms, with no validation error in any frame. The test holds the 99th
 percentile and the worst frame as well as the mean. Before December 2026 the 99th percentile was 27
 to 33 ms. The GI's distance field re-solved the slab it uncovered from every placement in the
 courtyard each time the hero crossed a brick ([the guide](../../docs/guides/third-person-demo.md#frame-spikes)).
@@ -99,20 +100,21 @@ which the host prints and never acts on.
 
 | | |
 |---|---|
-| **the hero's legs** | `cy::animation::AnimationSystem` over the `hero` rig the host cooks and loads back by asset id (`host/hero_rig.h`): twenty joints, six clips, and a program whose locomotion state is a one-dimensional **blend space** over idle, walk and run, synchronised by the clips' foot markers, through **foot placement** on both legs. Its ground is the physics world (`animation::PhysicsGroundProbe`), so the feet stand on the stair the capsule climbed and on the slope it runs up |
+| **the hero's legs** | `cy::animation::AnimationSystem` over the `hero` rig the build cooks (`hero/`, `cy_hero_cook`) and the host loads by asset id (`host/hero_rig.h`): a CC0 soldier of 63 joints, six clips of a CC0 motion library retargeted onto it, and a program whose locomotion state is a one-dimensional **blend space** over idle, walk and jog, synchronised by the clips' foot markers, through **foot placement** on both legs. Its ground is the physics world (`animation::PhysicsGroundProbe`), so the feet stand on the stair the capsule climbed and on the slope it runs up |
 | **the stairs and the slope** | `cy::physics::CharacterController` over the Jolt world: the terrain as the triangle mesh the renderer draws, the courtyard's pieces and the map's buildings as boxes. Eight 18 cm risers climbed, a 10-degree ramp, a 20-degree hillside |
 | **the camera** | a third-person rig on the camera server — target, orbit, shoulder offset, **collision**, lens (`host/tps_host.cpp`) — whose batched collision and occlusion queries `cy::game_backend::CameraCollisionResolver` answers against the physics world every frame: a sphere swept from the hero's head toward where the rig wants the camera, the hero's own capsule passed through |
 | **the sound** | the audio server with a listener at the camera, six clips synthesised at start-up (`host/sounds.h`), and a stream player on the hero rig's job system streaming the cooked ambience as the track `ambience.hillside` (`--ambience <file>` names another; a build with `CY_AUDIO` off cooks none and the game plays its loop) |
-| **the frame** | `host/render.h`: the cooked hillside, its foliage and kit, the courtyard's pieces and a sky dome, the hero skinned on the device, the sun's 2048-texel shadow map round the hero, ambient occlusion, the device GI over the courtyard's boxes, and the **temporal upscaler** at Quality — the scene at 1286x724 reconstructed to 1920x1080 |
+| **the trees** | fir trees, broadleaves, bushes and ferns derived from CC0 models ([`content/vegetation`](../../content/vegetation/README.md)), cooked by `cy_plant_cook` into `hillside.cyplants` and drawn through [`cy::rendering-foliage-surface`](../../src/rendering/foliage_surface/README.md): leaves cut out and lit through, three levels with a dithered cross-fade, and a breeze. The level's scatter says where they stand. `--no-plants` draws the kit's stylised ones instead |
+| **the frame** | `host/render.h`: the cooked hillside shaded from photographed layers, its foliage and kit, the courtyard's masonry with its relief, the engine's volumetric clouds, the hero skinned on the device, the sun's 3072-texel shadow map round the hero, ambient occlusion, the device GI over the courtyard's boxes, **grass** expanded on the device where the level is painted with it (`host/grass.h`, [the guide](../../docs/guides/third-person-demo.md#grass)), and the **temporal upscaler** at Quality — the scene at 1286x724 reconstructed to 1920x1080 |
 
 ## The frame budget, measured
 
-On the RTX 5060 at 1920x1080, Development, no validation layer (`smoke.third_person_render`'s timed
-run): **a frame 7.9 ms on average** (7.5 to 9.3 ms across runs) — recorded, submitted and waited
-for — against a budget of **16.7 ms** (sixty frames a second); the device's half about 6.2 ms, of
-which the GI 2.6 to 2.8 ms. The game's own frame — the hero, the camera, and the GI's host update,
-which is most of it — is about 1 ms. Natively at 1920x1080 with temporal antialiasing instead of the
-upscaler the frame is 11.9 ms. The guide has the frame with each feature off.
+On the RTX 5060 at 1920x1080, Development, no validation layer, with no stills written: **a frame 7.9 ms
+at the median and 12.6 ms at the 99th percentile**, against a budget of **16.7 ms** (sixty frames a
+second). Those are medians of five runs; the slowest run's 99th percentile was 16.1 ms and its worst
+frame 19.3. The device's part is 6.4 ms, and the game runs beside it. The
+[guide](../../docs/guides/third-person-demo.md#measured) has what each pass costs on the grassy hill,
+and what the slowest frames were.
 
 ## What the tests check
 
@@ -126,6 +128,13 @@ the camera's sweeps, the north wall pulled the camera to under half its distance
 it closer than it asked for. Two runs print the same report and the same **digest** — every frame's
 hero placement, camera position and skinning matrices folded together. With `--no-behaviours`
 every line of C++ runs and nothing moves, sounds or collides.
+
+`integration.third_person_hero` reads the cooked hero as the host does: the figure stands 1.8 m tall
+with every vertex's weights summing to one, planted feet slide under 6% of the walk's and the run's
+speed, a jump from a stride is a leap with the arms down, a landing in stride does not crouch, and damaged records are refused.
+
+`integration.third_person_level` reads the cooked hillside as the host does: the stone's colour and data
+are compressed, its normals are whole and one long in every texel, and only the paving keeps its pattern.
 
 `integration.third_person_play` plays the game headless with hands written down in `play/*.input`
 and pushed through the platform: a mouse count orbits the camera by the director's 0.0025 radians,
@@ -157,10 +166,14 @@ layer, at 1920x1080 without — and holds the drawn run's gameplay to the headle
 
 ## Known limits
 
+* The plants are not in the physics world: the hero walks through them, as through the kit's. The
+  breeze is a formula of the sample (`host/breeze.h`), one for every tree and blade, not the
+  engine's wind field. Their textures are uncompressed, 46 MB beside a 12 MB level.
 * The level's pieces are boxes, and the ramp a turned one: there is no stair mesh, arch mesh or
   railing in the RTS kit, and the GI holds the ramp as the box round it.
-* The hero is built from primitives and skinned rigidly — one joint a vertex — so its elbows and
-  knees fold as segments. Its clips are authored in code.
+* The run is the library's jog with a little of its walk; the sprint it also has is not used. The hero
+  does not lean into a turn.
+* The clouds cast no shadow, and the GI's sky is one constant radiance rather than the sky drawn.
 * The scripted run has no mouse: its camera turns with the arrow keys. `--play` is the mouse, the
   pad, the window and the pause menu; `--render` still draws offscreen and writes images.
 * No sound device when played: the mix goes to the null backend, as the scripted run's does unless

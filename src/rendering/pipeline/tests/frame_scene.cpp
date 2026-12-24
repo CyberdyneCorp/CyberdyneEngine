@@ -9,6 +9,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <numbers>
+#include <utility>
 
 namespace cy::pipeline_test {
 namespace {
@@ -732,6 +733,43 @@ Status FrameScene::bind_material_texture(rhi::BindlessIndex slot,
     for (const u32 material : material_slots_) {
         if (Status set = table.set_texture(program_, material, ids.base_color_texture, slot);
             !set) {
+            return set;
+        }
+    }
+    return bindings_.set_material_textures(resident);
+}
+
+Status FrameScene::bind_material_maps(rhi::BindlessIndex normal, rhi::BindlessIndex orm,
+                                      rhi::BindlessIndex glow, Vec4 emission,
+                                      Span<const MaterialTextureSlot> resident) noexcept {
+    if (!built_) {
+        return fail(ErrorCode::Unavailable, "pipeline test: build() was not called");
+    }
+    const StandardParameters ids;
+    const std::pair<ParameterId, rhi::BindlessIndex> maps[] = {
+        {ids.normal_texture, normal}, {ids.orm_texture, orm}, {ids.emission_texture, glow}};
+    MaterialTable& table = assembly_.materials();
+    for (const u32 material : material_slots_) {
+        for (u32 word = 0; word < 3U; ++word) {
+            const MaterialParameter* parameter = program_.find(maps[word].first);
+            if (parameter == nullptr) {
+                return fail(ErrorCode::NotFound,
+                            "pipeline test: the standard material lacks a texture slot");
+            }
+            material_texture_offsets_[word + 1U] = parameter->offset / 4U;
+            if (Status set =
+                    table.set_texture(program_, material, maps[word].first, maps[word].second);
+                !set) {
+                return set;
+            }
+        }
+        if (Status set = table.set_float(program_, material, ids.roughness_factor, 1.0F); !set) {
+            return set;
+        }
+        if (Status set = table.set_float(program_, material, ids.metallic_factor, 1.0F); !set) {
+            return set;
+        }
+        if (Status set = table.set_color(program_, material, ids.emission_color, emission); !set) {
             return set;
         }
     }

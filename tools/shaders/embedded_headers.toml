@@ -33,6 +33,12 @@ run = [["{python}", "src/rendering/fog_of_war/shaders/regenerate.py", "--slangc"
         "--clang-format", "{clang_format}"]]
 
 [[group]]
+name = "foliage_grass"
+headers = ["src/foliage/src/grass_spirv.h"]
+run = [["{python}", "src/foliage/shaders/regenerate.py", "--slangc", "{slangc}",
+        "--clang-format", "{clang_format}"]]
+
+[[group]]
 name = "frame"
 headers = ["src/rendering/pipeline/shaders/frame_spirv.h", "src/rendering/pipeline/shaders/frame_msl.h"]
 run = [["{python}", "src/rendering/pipeline/shaders/regenerate.py", "--slangc", "{slangc}",
@@ -66,6 +72,12 @@ run = [["{python}", "src/rendering/layered_ground/shaders/regenerate.py", "--sla
 name = "selection"
 headers = ["src/rendering/selection/src/selection_spirv.h", "src/rendering/selection/src/selection_msl.h"]
 run = [["{python}", "src/rendering/selection/shaders/regenerate.py", "--slangc", "{slangc}",
+        "--clang-format", "{clang_format}"]]
+
+[[group]]
+name = "foliage_surface"
+headers = ["src/rendering/foliage_surface/src/foliage_surface_spirv.h"]
+run = [["{python}", "src/rendering/foliage_surface/shaders/regenerate.py", "--slangc", "{slangc}",
         "--clang-format", "{clang_format}"]]
 
 [[group]]
@@ -365,6 +377,21 @@ run = [
 ]
 
 [[group]]
+name = "foliage_surface_test_wind_probe"
+headers = ["src/rendering/foliage_surface/tests/shaders/wind_probe_spirv.h"]
+cwd = "src/rendering/foliage_surface/tests/shaders"
+source = "wind_probe.slang"
+include = ["../../../shaders"]
+compile = [["spirv", "compute", "evaluateWind", "wind_probe.spv"]]
+spirv_args = ["-fvk-use-entrypoint-name"]
+run = [
+    ["{python}", "tests/render/shaders/embed_spirv.py",
+     "--source", "../../../src/rendering/foliage_surface/tests/shaders/wind_probe.slang",
+     "src/rendering/foliage_surface/tests/shaders/wind_probe_spirv.h",
+     "kWindProbeSpirv={scratch}/wind_probe.spv"],
+]
+
+[[group]]
 name = "render_test_field_probe"
 headers = ["tests/render/shaders/field_probe_spirv.h"]
 cwd = "tests/render/shaders"
@@ -593,6 +620,32 @@ run = [
     ["{python}", "tools/shaders/embed_compute.py", "metal", "cy::sample::editor_window",
      "kCloudViewportFragmentMsl", "{scratch}/cloud_viewport_fragment.metal",
      "samples/05b-editor-window/runtime/shaders/cloud_fragment_msl.h"],
+]
+
+[[group]]
+name = "sample_third_person_sky"
+headers = ["samples/14-third-person/shaders/sky_vertex_spirv.h", "samples/14-third-person/shaders/sky_vertex_msl.h", "samples/14-third-person/shaders/sky_fragment_spirv.h", "samples/14-third-person/shaders/sky_fragment_msl.h"]
+source = "samples/14-third-person/shaders/hillside_sky.slang"
+include = ["src/rendering/shaders"]
+compile = [
+    ["spirv", "vertex", "hillsideSkyVertex", "vertex.spv"],
+    ["spirv", "fragment", "hillsideSkyFragment", "fragment.spv"],
+    ["metal", "vertex", "hillsideSkyVertex", "vertex.metal"],
+    ["metal", "fragment", "hillsideSkyFragment", "fragment.metal"],
+]
+run = [
+    ["{python}", "tools/shaders/embed_compute.py", "spirv", "cy::sample::hillside",
+     "kHillsideSkyVertexSpirv", "{scratch}/vertex.spv",
+     "samples/14-third-person/shaders/sky_vertex_spirv.h"],
+    ["{python}", "tools/shaders/embed_compute.py", "metal", "cy::sample::hillside",
+     "kHillsideSkyVertexMsl", "{scratch}/vertex.metal",
+     "samples/14-third-person/shaders/sky_vertex_msl.h"],
+    ["{python}", "tools/shaders/embed_compute.py", "spirv", "cy::sample::hillside",
+     "kHillsideSkyFragmentSpirv", "{scratch}/fragment.spv",
+     "samples/14-third-person/shaders/sky_fragment_spirv.h"],
+    ["{python}", "tools/shaders/embed_compute.py", "metal", "cy::sample::hillside",
+     "kHillsideSkyFragmentMsl", "{scratch}/fragment.metal",
+     "samples/14-third-person/shaders/sky_fragment_msl.h"],
 ]
 
 # The iOS kernel's Slang is the VFX compiler's output for the mobile effect, and the app refuses the

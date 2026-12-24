@@ -266,6 +266,30 @@ CY_TEST_CASE("which instances are skinned reaches the draw's own flags word") {
                 static_cast<cy::u32>(cy::render::kInstanceSkinned));
 }
 
+CY_TEST_CASE("a surface adds to its instance's flags and takes from them, for its own draw alone") {
+    SurfaceTable table;
+    table.surfaces[0].blend = cy::render::BlendMode::Opaque;
+    table.surfaces[0].clear_flags = cy::render::kInstanceCastsShadow;
+    table.surfaces[1].blend = cy::render::BlendMode::Opaque;
+    table.surfaces[1].set_flags = cy::render::kInstanceShadowOnly;
+    VisibleInstance visible[2] = {make_visible(0, 1, 5.0F), make_visible(1, 2, 6.0F)};
+    for (VisibleInstance& instance : visible) {
+        instance.flags = cy::rendering::kSpatialActive | cy::rendering::kSpatialVisible |
+                         cy::rendering::kSpatialCastsShadow | cy::rendering::kSpatialTwoSided;
+    }
+    DrawList list(allocator());
+    CY_REQUIRE(cy::rendering::build_draw_list(cy::Span<const VisibleInstance>(visible, 2),
+                                              &surface_of, &table, list)
+                   .has_value());
+    CY_REQUIRE_EQ(list.instances.size(), 2U);
+    const cy::u32 instance_flags = cy::render::kInstanceCastsShadow | cy::render::kInstanceTwoSided;
+    const cy::u32 looked_at =
+        instance_flags | cy::render::kInstanceShadowOnly | cy::render::kInstanceSkinned;
+    CY_CHECK_EQ(list.instances[0].flags & looked_at, cy::u32{cy::render::kInstanceTwoSided});
+    CY_CHECK_EQ(list.instances[1].flags & looked_at,
+                instance_flags | cy::render::kInstanceShadowOnly);
+}
+
 CY_TEST_CASE("an instance's layer mask reaches the draw's own layer word") {
     // `GpuDrawInstance::layer_mask` is the word a fragment tests a decal's channels against, and
     // until decals reached the frame nothing wrote it: every draw carried all ones, so a decal

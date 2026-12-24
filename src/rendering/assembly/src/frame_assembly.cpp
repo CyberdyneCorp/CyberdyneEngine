@@ -914,13 +914,14 @@ Status FrameAssembly::update_sky(const AssemblyView& view, AssemblyReport& out) 
         return make_unexpected(rebuilt.error());
     }
     out.sky_rebuilt = *rebuilt;
-    // THE IRRADIANCE IS A FUNCTION OF THE ATMOSPHERE, THE EYE AND THE SUN, and of nothing else: the
-    // same three give the same three floats. A frame whose camera height and sun have not moved
-    // therefore keeps the last frame's rather than integrating every direction again — which,
-    // serially, was most of what assembling a frame cost (4.6 ms of 5.5 at the RTS test map's
-    // measurement). Compared exactly, so the value a frame shades with is the one it would have
-    // integrated, bit for bit.
-    if (sky_irradiance_cached_ && !*rebuilt && eye == sky_irradiance_eye_ &&
+    // THE IRRADIANCE IS A FUNCTION OF THE ATMOSPHERE, THE EYE AND THE SUN, and of nothing else, so
+    // a frame none of them moved in keeps the last one's rather than integrating every direction
+    // again: 3 to 5 ms, serially. The sun and the atmosphere are compared exactly. The eye is
+    // allowed the few metres the sky's table is (`sky::same_sky_place`), measured from where the
+    // irradiance was integrated so that a slow climb cannot drift: compared exactly, a camera
+    // following a walker over a hill paid for the integral every half metre.
+    if (sky_irradiance_cached_ && !*rebuilt &&
+        sky::same_sky_place(view.atmosphere, sky_irradiance_eye_, eye) &&
         view.sun_direction == sky_irradiance_sun_ &&
         same_atmosphere(view.atmosphere, sky_irradiance_atmosphere_)) {
         out.sky_irradiance_reused = true;

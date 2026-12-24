@@ -18,9 +18,9 @@ the asset system. Nothing reads the `.cymap` at run time. Licence and provenance
 | | |
 |---|---|
 | the terrain | 128 m from (-64, -64), a sample a metre: the engine's generator and modifier stack — noise, the hill east of the courtyard (`mound 36 -4 24 7.5`, a flank of about 20 degrees the hero runs up), ridges closing the valley, the carved pond, the courtyard flattened at height zero with its edges smoothed, two paths |
-| the painting | grass, dirt, rock on steep ground, sand at the shore, meadow and moss, and the courtyard's FLAGSTONES — layer 4, the `stone` image's detail at a two-metre repeat — painted in broad strokes over it |
-| the materials | the RTS kit's, the courtyard pieces' `flagstone`, `capstone` and `stone_wall`, and the hero's six (`hero_skin`, `hero_hair`, `hero_shirt`, `hero_trousers`, `hero_boots`, `hero_leather`), which `samples/14-third-person/host/hero_mesh.h` names |
-| the foliage | pines on the ridges, oaks and bushes in the valley, boulders on the slopes — excluded from the courtyard, its approaches and the hero's line up the hill |
+| the painting | grass, dirt, rock on steep ground, sand at the shore, meadow and moss, and the courtyard's FLAGSTONES — layer 4 — painted in broad strokes over it. Each layer has its photographs (`art`), which the sample shades the ground from |
+| the materials | the RTS kit's, and the courtyard pieces' `flagstone`, `capstone` and `stone_wall`, photographed paving and masonry with their normals and roughness |
+| the foliage | pines on the ridges, oaks, bushes and ferns in the valley, boulders on the slopes; drawn as the plants of [`content/vegetation`](../vegetation/README.md), which `samples/14-third-person/host/render.cpp` maps each species to — excluded from the courtyard, its approaches and the hero's line up the hill |
 | the placements | three houses, a well, crates, a log pile, banners, a tent and fences round the courtyard; boulders, an outcrop and a rock pile on the hill; a dock on the pond and a watchtower on the knoll |
 
 **The courtyard's stairs, platform, ramp, walls and arch are not here.** The map's kit has no mesh

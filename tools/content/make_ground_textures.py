@@ -49,7 +49,7 @@ EVEN_SIGMA = 24.0 / 512.0
 #: The step between two stored values of the seven-bit images.
 COARSE_STEP = 2
 
-#: The layer each asset is for.
+#: The layer each asset is for; `paving` and `masonry` are for built stone.
 SETS = {
     "grass": "leafy_grass",
     "dirt": "brown_mud_dry",
@@ -58,7 +58,13 @@ SETS = {
     "gravel": "gravelly_sand",
     "meadow": "forrest_ground_01",
     "field": "farm_soil",
+    "paving": "stone_floor",
+    "masonry": "stone_brick_wall_001",
 }
+
+#: Linear means the built stones are graded to: both were photographed dark and brown, and a
+#: material's own colour cannot lift them, since above one it would reflect more than it receives.
+MEANS = {"paving": (0.30, 0.275, 0.235), "masonry": (0.27, 0.245, 0.21)}
 
 
 def reduced(pixels: np.ndarray, edge: int) -> np.ndarray:
@@ -114,8 +120,22 @@ def evened(pixels: np.ndarray) -> np.ndarray:
     return np.clip(result * mean / result.mean(axis=(0, 1), keepdims=True), 0.0, 1.0)
 
 
-def prepare(paths: dict[str, Path]) -> dict[str, np.ndarray]:
-    albedo = to_srgb(evened(reduced(to_linear(load(paths["diff"], "RGB")), DETAIL_EDGE)))
+def graded(colour: np.ndarray, mean: tuple[float, float, float] | None) -> np.ndarray:
+    """The colour brought to `mean`, its brightest texels rolled off below one.
+
+    The lift is largest in blue, and turned the photographs' few cool texels into violet specks, so
+    no texel is left bluer than it is green.
+    """
+    if mean is None:
+        return colour
+    lifted = colour * np.array(mean) / colour.mean(axis=(0, 1))
+    lifted[..., 2] = np.minimum(lifted[..., 2], lifted[..., 1])
+    return np.where(lifted < 0.5, lifted, 0.5 + 0.4 * (1.0 - np.exp((0.5 - lifted) / 0.4)))
+
+
+def prepare(name: str, paths: dict[str, Path]) -> dict[str, np.ndarray]:
+    colour = evened(reduced(to_linear(load(paths["diff"], "RGB")), DETAIL_EDGE))
+    albedo = to_srgb(graded(colour, MEANS.get(name)))
     normal = reduced(load(paths["nor_gl"], "RGB") * 2.0 - 1.0, DETAIL_EDGE)
     # The original's green rises up the picture. The cook's rises with the row, down it.
     normal[..., 1] = -normal[..., 1]
@@ -209,7 +229,7 @@ def main() -> int:
     stale = []
     for name, asset in SETS.items():
         paths = originals(asset, options.originals, options.fetch, digests)
-        for kind, pixels in prepare(paths).items():
+        for kind, pixels in prepare(name, paths).items():
             target = options.out / f"{name}_{kind}.png"
             coarse = kind != "data"
             if options.check:

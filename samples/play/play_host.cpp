@@ -166,6 +166,7 @@ Status PlayHost::open(const PlayOptions& options) noexcept {
     PresenterOptions presenting;
     presenting.vsync = options.vsync;
     presenting.validation = options.validation;
+    presenting.overlap = options.overlap;
     presenting.application = options.title;
     return platform.presenter->start(platform.display, platform.window, ui_.get(), presenting);
 }
@@ -174,6 +175,9 @@ Status PlayHost::attach(PlayGame& game) noexcept {
     game_ = &game;
     Platform& platform = *platform_;
     input::InputServer& input = game.input();
+    // A script is the run's only hand: the desktop's own mouse is held in relative mode here, and
+    // what it moved would be added to the script's.
+    platform.source.read_script_only(options_.input_script != nullptr);
     if (Status attached = platform.source.attach(input); !attached) {
         return attached;
     }
@@ -531,6 +535,7 @@ Expected<PlayReport, Error> PlayHost::run() noexcept {
     report_.focus_pauses = pause_.focus_pauses();
     report_.events_forwarded = platform_->source.forwarded();
     report_.events_injected = platform_->inject.pushed();
+    report_.events_turned_away = platform_->source.turned_away();
     report_.text_events = platform_->source.text_events();
     report_.text_typed = ui_->typed();
     if (options_.frame_log != nullptr && !log_.write(options_.frame_log)) {

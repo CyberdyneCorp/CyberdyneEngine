@@ -55,6 +55,8 @@ that waited on it has run.
 - **Only the RTS overlaps its frames.** The first-person and third-person games still wait for
   each frame; they hold their budgets. Moving them over is a small change now, because the pieces
   they share are ready.
+  The third-person game has since put its step beside the device, with one frame on the device rather
+  than two (`add-third-person-character`, "The game runs beside the device").
 - **The stress check's worst frame depends on where the scheduler puts the game's thread.** On the
   i9-12900K the 99th percentile now holds the budget in every run. The worst frame holds it when
   the process is kept on the performance cores. Left to the scheduler, one or a few frames in a

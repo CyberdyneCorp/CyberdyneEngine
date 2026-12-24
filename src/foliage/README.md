@@ -9,18 +9,20 @@ from rules, a seed and a region** so that a forest is regenerated rather than se
 
 ---
 
-## Two targets, and the line between them is the renderer
+## Three targets, and the line between them is the renderer
 
 | Target | What is in it |
 | --- | --- |
 | `cy::foliage` | Species, the sixteen-byte instance and its clusters, placement, exceptions, promotion, ground cover, wind, the interaction field, the budget, streaming, diagnostics. **Names no `rendering::` type.** |
 | `cy::foliage-render` | `src/cook.cpp` alone: the `FoliageSurface` → `rendering::vg::SurfaceClass` mapping, publication as `rendering::vg::GeometryInstance`, and the arbiter adapter. |
+| `cy::foliage-grass` | `src/grass_renderer.cpp` and `shaders/`: ground cover expanded and drawn on the device. |
 
 `src/terrain/`'s `cy::terrain-cook` and `src/ml/`'s `cy::ml-cook` are the precedents. The split is
 what makes the specification's own claim checkable: *"Foliage SHALL publish into the GPU scene as
 instances … and SHALL be culled, shaded, and shadowed **by the same passes** as other geometry"* —
-the only file a foliage-specific pass could hide in is `src/cook.cpp`, and `src/cook.cpp` produces
-one engine-standard instance record and declares one priced ladder.
+the only file of those two a foliage-specific pass could hide in is `src/cook.cpp`, and `src/cook.cpp`
+produces one engine-standard instance record and declares one priced ladder. Ground cover is the
+exception the specification makes, and its pass is in a target of its own.
 
 ---
 
@@ -192,14 +194,43 @@ heightfield source the `!hole` clause alone changes nothing** — `terrain` alre
 wording), and because a consumer that checked only `resolved` is the mistake the clause names; but
 the guarantee today is terrain's, not this module's.
 
+### Grass on the device
+
+`cy::foliage-grass` (`grass_renderer.h`) expands a `GrassField` in a compute pass and draws the blades
+in the forward frame. The processor plans patches (`GrassField::plan`): the ones in reach and in view,
+nearest first, until the ceiling. The device derives each blade from its patch's own draws, thins
+them with distance, culls each against the view, bends it by the interaction field and appends it to
+one of two lists: nine vertices near, five far. Two indirect draws read the lists.
+
+* **The same blades as the processor's.** `render.foliage_grass_gpu` reads them back and matches
+  every one to `GrassField::expand`, root, height, yaw, lean, push and flattening.
+* **Thinning does not pop.** A blade that density falloff removes shrinks to nothing first, and the
+  blades left widen, up to a limit, to cover for it.
+* **It takes the frame's light:** the sun's shadows, the GI, ambient occlusion and fog, through
+  `cyShadeForward`, with sunlight through the blade added. It writes depth, normals and motion
+  vectors in the prepass.
+* **It casts no shadow.** A blade is narrower than a texel of the sample's shadow map, so its
+  shadow would flicker rather than fall, and would cost a third draw. Roots are darkened instead.
+* **Its wind is `cy/foliage_wind.slang`**, the trees' response, called from one function in
+  `shaders/grass_wind.slang`.
+* **Where it grows** is `cover_ground()` (`grass_cover.h`): cells whose painted cover, slope, height
+  above water and surface allow it, read through a `GrassGround`. `TerrainGrassGround` reads a
+  `cy::terrain` surface; a sample writes its own.
+* **Tiers** `off`, `low`, `medium` and `high`. `choose_grass()` answers Off, with the reason, on a
+  device with no compute shaders, no SPIR-V or fewer than four descriptor sets.
+
+What it costs is in [the third-person guide](../../docs/guides/third-person-demo.md#grass).
+
 ### Declared gaps
 
-* **No `.slang` module.** `evaluate_response()` (wind) and `GrassField::expand_patch()` are the CPU
-  statements of algorithms a shader runs, written and measured here for the reason
-  `environment::sample_field_image()` exists — an algorithm that lives only in a shader is an
-  algorithm nothing measures. Neither has been executed on a device, and no shader in the stdlib
-  imports them. `environment-fields` left the same gap for the GPU field sampler; it is owed by
-  whichever renderer-facing row first evaluates foliage deformation in a shader.
+* **The wind on the device is one vector a frame,** for plants and for grass. `evaluate_response()` runs in a vertex stage as
+  `cy/foliage_wind.slang`, drawn by `src/rendering/foliage_surface/` and held to this one by
+  `render.foliage_surface`. Its caller supplies the wind: `environment-fields`' GPU sampler is still
+  owed, so nothing reads `ClusterWind` there yet.
+* **Grass takes a tier, not a grant.** Its density, distance and ceiling come from
+  `grass_tier_settings()`. `budget.h`'s ladder prices them, and no frame's arbiter drives the
+  renderer with what it grants.
+* **Grass casts no shadow, and is Vulkan only.** See "Grass on the device".
 * **PCG owns the cache.** There is no derivation-key cache and no dirty set here, by design (§2).
   Task 4.3 is where `Provenance` is consumed.
 * **No `BudgetSubsystem::Foliage`.** Foliage declares a priced composite ladder under

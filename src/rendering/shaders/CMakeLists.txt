@@ -24,6 +24,7 @@ set(CY_SHADER_STDLIB_MODULES
     cy/color.slang
     cy/decal.slang
     cy/field.slang
+    cy/foliage_wind.slang
     cy/fullscreen.slang
     cy/globals.slang
     cy/frame.slang

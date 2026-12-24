@@ -116,14 +116,17 @@ Status RetargetProfile::retarget_pose(const Skeleton& source, const Skeleton& ta
             }
             const Transform source_model = model_of(source, entry.pair.source, source_local);
             const u16 parent = target.joints()[joint].parent;
-            const Quat parent_rotation = parent == kInvalidJoint
-                                             ? Quat::identity()
-                                             : model_of(target, parent, target_local).rotation;
+            const Transform parent_model = parent == kInvalidJoint
+                                               ? Transform::identity()
+                                               : model_of(target, parent, target_local);
             const Quat wanted = normalize(source_model.rotation * entry.offset);
-            target_local[joint].rotation = normalize(safe_conjugate(parent_rotation) * wanted);
+            target_local[joint].rotation =
+                normalize(safe_conjugate(parent_model.rotation) * wanted);
             if (entry.root_translation) {
+                // Through model space: the two parents need not share a frame. An exporter whose
+                // root joint turns its Z-up rig upright would otherwise send the hips sideways.
                 target_local[joint].translation =
-                    source_local[entry.pair.source].translation * height_scale_;
+                    inverse(parent_model).transform_point(source_model.translation * height_scale_);
             }
             break;
         }

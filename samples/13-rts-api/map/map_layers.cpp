@@ -459,7 +459,7 @@ Status cook_layers(const MapSource& source, const std::vector<Image>& images,
         LayerField field;
         LayerSurface surface;
         surface.name = layer.name;
-        surface.keeps_pattern = bake.rows;
+        surface.keeps_pattern = bake.rows || layer.pattern;
         const u32 seed = static_cast<u32>(source.seed) + (static_cast<u32>(index) * 17U);
         if (Status made = make_field(layer, bake, content_root, edges.texture, seed, field,
                                      surface.metres, detail);

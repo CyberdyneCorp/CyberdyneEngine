@@ -264,6 +264,12 @@ Status load_map(cy::Allocator& allocator, const std::string& package, MapContent
             detail = "the layers' textures";
             return decoded;
         }
+        for (TextureData& texture : out.textures) {
+            if (Status decoded = uncompress_texture(0, texture); !decoded) {
+                detail = "the content textures";
+                return decoded;
+            }
+        }
     }
     report.load_ms =
         std::chrono::duration<f64, std::milli>(std::chrono::steady_clock::now() - started).count();

@@ -180,9 +180,13 @@ void cadence_weights(const AnimationRig& rig, const AnimationRig::SyncSpace& spa
     return phase;
 }
 
+/// The bound space playing on the phase `space` plays on. ONE PHASE IS ONE SPACE: a graph that
+/// feeds a space to two states is lowered to a copy for each, on the same phase and the same
+/// clocks, and only the first is bound — bound twice, every tick would move the stride twice.
 [[nodiscard]] const AnimationRig::SyncSpace* sync_of(const AnimationRig& rig, u16 space) noexcept {
+    const Span<const BlendSpace> spaces = rig.program().blend_spaces();
     for (const AnimationRig::SyncSpace& entry : rig.sync_spaces()) {
-        if (entry.space == space) {
+        if (spaces[entry.space].phase_param == spaces[space].phase_param) {
             return &entry;
         }
     }
@@ -201,7 +205,7 @@ Status AnimationRig::bind_sync() noexcept {
     const PoseProgram& program = *program_;
     for (usize index = 0; index < program.blend_spaces().size(); ++index) {
         const BlendSpace& space = program.blend_spaces()[index];
-        if (!space.sync) {
+        if (!space.sync || sync_of(*this, static_cast<u16>(index)) != nullptr) {
             continue;
         }
         // THE CLIP SAMPLES, each with a looping clock of its own. Anything else in the space — a

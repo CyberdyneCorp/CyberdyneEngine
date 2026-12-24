@@ -76,6 +76,10 @@ struct DrawSurface {
     u32 parameter_offset = 0;
     /// Lightmap or GI volume addressing, opaque to this module.
     u32 gi_address = 0;
+    /// `render::InstanceFlagBits` this draw has beyond its instance's, and those it lacks: a
+    /// surface drawn only into the shadow map, or left out of it.
+    u32 set_flags = 0;
+    u32 clear_flags = 0;
 };
 
 /// Where a visible instance's surfaces come from. Returns a span the caller owns for the duration

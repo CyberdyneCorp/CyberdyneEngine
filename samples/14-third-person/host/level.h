@@ -43,6 +43,8 @@ struct LevelPiece {
     cy::f32 roll = 0.0F;
     /// The level material it is drawn with; empty for a collider that is not drawn.
     const char* material = "";
+    /// Its upright faces' material where they are built of another stone; empty for the same.
+    const char* sides = "";
     /// Linear albedo, for the GI's cards.
     cy::Vec3 albedo{0.6F, 0.58F, 0.54F};
 };

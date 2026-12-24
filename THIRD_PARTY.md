@@ -952,8 +952,9 @@ expression its author published.
 much as to code it links, and M11.c is the rung that first made the project ship any.
 
 Everything under `content/` is **the project's own**, licensed as the rest of this repository is
-([`LICENSE`](LICENSE)), **except the ground textures in `content/terrain/textures/`**, which are
-third-party work under CC0 1.0.
+([`LICENSE`](LICENSE)), **except the ground textures in `content/terrain/textures/`, the plants in
+`content/vegetation/` and the third-person hero in `content/third-person/hero/`**, which are
+third-party work, or derived from it, under CC0 1.0.
 
 | what | where | provenance |
 |---|---|---|
@@ -961,9 +962,11 @@ third-party work under CC0 1.0.
 | Three material graphs | `content/beauty/materials/` | authored on the editor's own node-graph canvas by `cy-author-material`; the `.cygraph` is written by the engine |
 | Six primitive sources | `content/beauty/meshes/` | six-line `.cyprim` files; the geometry is `cy::import::build_primitive_mesh`'s |
 | One scene | `content/beauty/shot.cyshot` | the camera, the sun, the grade and thirty-one placements |
-| Twenty-one PNG ground textures | `content/terrain/textures/` | **third-party, CC0 1.0**: seven [Poly Haven](https://polyhaven.com) texture sets, resized and packed by `tools/content/make_ground_textures.py` from originals pinned by digest — [the record](content/terrain/textures/PROVENANCE.md) |
+| Twenty-seven PNG ground and stone textures | `content/terrain/textures/` | **third-party, CC0 1.0**: nine [Poly Haven](https://polyhaven.com) texture sets, resized and packed by `tools/content/make_ground_textures.py` from originals pinned by digest — [the record](content/terrain/textures/PROVENANCE.md) |
 | The RTS test map's source | `content/rts/frontier.cymap` | written by hand in this repository; cooked by `cy_rts_map_cook` into a package whose terrain, painting and forest the engine computes from it, whose meshes `samples/13-rts-api/map/map_meshes.cpp` builds from primitives, and whose textures are the three `content/beauty` albedo images, the ground textures above and a baked terrain albedo — [the record](content/rts/PROVENANCE.md) |
-| The third-person demo's level | `content/third-person/hillside.cymap` | written by hand in this repository; cooked by `cy_rts_map_cook` like the RTS test map, its meshes the same kit's, its textures the same three `content/beauty` images and a baked terrain albedo; the demo's hero and its sounds are built at run time by `samples/14-third-person` from primitives and a fixed sequence — [the record](content/third-person/PROVENANCE.md) |
+| Four plants, their atlases and bark | `content/vegetation/` | **third-party, CC0 1.0**: four [Poly Haven](https://polyhaven.com) models, reduced to three levels and photographed onto cards by `tools/content/make_plants.py` from originals pinned by digest — [the record](content/vegetation/PROVENANCE.md) |
+| The third-person demo's level | `content/third-person/hillside.cymap` | written by hand in this repository; cooked by `cy_rts_map_cook` like the RTS test map, its meshes the same kit's, its textures the ground and stone textures above, one `content/beauty` image and a baked terrain albedo; the demo's sounds are built at run time by `samples/14-third-person` from a fixed sequence — [the record](content/third-person/PROVENANCE.md) |
+| The third-person demo's hero: a character, its four maps and six motions | `content/third-person/hero/` | **third-party, CC0 1.0**: [Sci-fi soldier](https://opengameart.org/content/sci-fi-soldier) by Irondust and [Universal Animation Library](https://opengameart.org/content/universal-animation-library) by Quaternius, reduced and converted by `tools/content/make_hero_assets.py` from archives pinned by digest — [the record](content/third-person/hero/PROVENANCE.md) |
 | Audio fixtures, a music loop and an ambience bed | `content/audio/` | synthesised from integer arithmetic and fixed seeds by `tools/content/make_audio.py` and encoded with ffmpeg: three encodings of the audio suites' reference signal (FLAC, Ogg Vorbis, MP3), the RTS theme and the third-person demo's streamed wind (issue #87) — [the record](content/audio/PROVENANCE.md) |
 
 **The rule this establishes, for whoever adds the next asset**: a file under `content/` carries a

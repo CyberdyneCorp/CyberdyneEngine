@@ -220,6 +220,11 @@ add_subdirectory(layered_surface)
 # frame slot. It draws through the pipeline layer, so it is read after pipeline/.
 add_subdirectory(layered_ground)
 
+# PLANTS IN THE FRAME. A cut-out, two-sided surface the wind moves and light comes through, as
+# pipelines a draw selects through the recorder: no pass of its own, and nothing a frame without
+# plants pays for. It draws through the pipeline layer, so it is read after pipeline/.
+add_subdirectory(foliage_surface)
+
 # EXPOSURE AND COLOUR GRADING ON THE DEVICE. `rendering-post-processing`'s steps 6, 10, 11 and 12:
 # the luminance histogram and its adaptation as compute dispatches, and the graded resolve — exposure,
 # the tone curve and one lookup into a baked grading table — as the frame's post-process callback.

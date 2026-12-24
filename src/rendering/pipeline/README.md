@@ -98,6 +98,11 @@ sets 1 and 2 are the view and the pass. Moving the frame's globals would move th
 `cy/fullscreen.slang` and everything else compiled against the standard library, so the set that
 carries both is the only arrangement that leaves the convention intact.
 
+**Four maps a material.** The words are base colour, normal, occlusion-roughness-metallic and
+emission, and each picture multiplies its factor. A normal map needs no vertex tangents:
+`surfaceNormalOf` in `cy/frame.slang` finds the directions the UVs grow along from the pixel's own
+derivatives, so a skinned or a graph-deformed vertex stage takes one as it is.
+
 **A frame that says nothing samples nothing.** `FrameViewData::material_textures` defaults to
 `kNoMaterialTexture`, so a caller written before the field existed uploads the frame it always
 uploaded and photographs the picture it always photographed. `apply_standard_defaults` now writes
@@ -172,6 +177,10 @@ displacement (`FrameUpload::camera_motion`, which `upload_for` takes from the te
 a slot whose stable identity changed (`FrameUpload::instance_ids`) or any row after a history cut
 (`FrameUpload::motion_cut`) is new, and its previous row is its current one. `FrameUpload::object_motion`
 is on by default; off writes `kNoPreviousInstances` and the prepass writes camera motion alone.
+
+`InstanceHistory` writes the previous rows through `RowSink`, which cannot be read. The ring is mapped
+device memory, and comparing each row there after writing it was 0.6 ms a frame for a thousand
+instances.
 
 The depth pipeline binds THREE streams: position, the packed normal, and the previous positions at
 `kPreviousPositionStream` — the position stream again for a rigid mesh, so the value is the current
@@ -281,6 +290,16 @@ draws positions alone — the selection mask. `RecorderReport::skinned_draws` co
   draw starts at vertex and instance zero* holds every procedural draw of the frame to it.
 * **Multisampled frames are refused, not mis-drawn.** `bind()` fails naming the mismatch rather than
   letting a pipeline created for one sample count meet an attachment with another.
+
+## Instanced runs — `DrawPipelineSelection::instanced`
+
+A pipeline from `set_draw_pipeline` may say that its vertex stage reads `drawInstances` at
+`drawIndex + SV_InstanceID`. The recorder then draws a run of neighbours with one call: the same key
+but for its depth, surface, material and vertices, and neither skinned nor deformed. The list's order
+is kept. The callback is asked once a run, so it must answer alike for all the draws of one material,
+mesh and surface. `DrawPush` carries the run's first record, and the call still starts at
+instance zero. The frame's own shaders index by the push constant alone and are never merged.
+`set_instancing(false)` records one call a draw; `RecorderReport::draw_calls` counts the calls.
 
 ## Texture hot reload — `texture_reload.h`
 
