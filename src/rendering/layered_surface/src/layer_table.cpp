@@ -30,6 +30,11 @@ namespace {
     if (!std::isfinite(region.height_sharpness) || region.height_sharpness < 0.0F) {
         return fail(ErrorCode::InvalidArgument, "a region's height sharpness is negative");
     }
+    if (!positive(region.shore.reach_metres) || !std::isfinite(region.shore.shallows_metres) ||
+        region.shore.shallows_metres < 0.0F) {
+        return fail(ErrorCode::InvalidArgument,
+                    "a shore's reach is not positive or its shallows are negative");
+    }
     for (const SurfaceLayer& layer : layers) {
         if (!positive(layer.metres)) {
             return fail(ErrorCode::InvalidArgument, "a layer's repeat is not a size in metres");
@@ -64,6 +69,12 @@ Status pack_layer_table(const SurfaceRegion& region, Span<const SurfaceLayer> la
         bits(region.macro_amplitude),
         bits(region.meso_metres),
         bits(region.meso_amplitude),
+        bits(region.shore.reach_metres),
+        bits(region.shore.shallows_metres),
+        bits(region.shore.water_colour.x),
+        bits(region.shore.water_colour.y),
+        bits(region.shore.water_colour.z),
+        bits(region.shore.water_roughness),
     };
     if (Status written = out.append(Span<const u32>(header, kLayerTableHeaderWords)); !written) {
         return written;

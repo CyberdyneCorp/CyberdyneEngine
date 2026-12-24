@@ -61,6 +61,7 @@ using cy::rendering::layered::ground_tier_features;
 using cy::rendering::layered::ground_tier_name;
 using cy::rendering::layered::GroundChoice;
 using cy::rendering::layered::LayeredGround;
+using cy::rendering::layered::ShoreLook;
 namespace {
 
 namespace rendering = cy::rendering;
@@ -98,6 +99,8 @@ constexpr u32 kOcclusionSlot = 120;
 constexpr u32 kShadowSlot = 121;
 /// The first instance placed, and the only one `LayeredGround` shades.
 constexpr u32 kTerrainInstance = 0;
+/// The lake's shallows, in metres: how much lower its opaque surface is drawn.
+constexpr f32 kLakeShallows = 0.22F;
 constexpr u32 kShadowExtent = 2048;
 constexpr f32 kNear = 0.25F;
 constexpr f32 kFar = 400.0F;
@@ -496,6 +499,10 @@ struct MapRenderer::State {
     cy::render::RenderServer server;
     pipeline::MaterialTextureTable textures;
     LayeredGround layered;
+    /// The lake's height as the ground is told it, and how much lower it is drawn: neither where
+    /// the tier has no wet shore.
+    f32 ground_water = rendering::layered::kNoWater;
+    f32 lake_drop = 0.0F;
     /// The opaque pass, timed on the device: the pass the ground is shaded in.
     rendering::FrameTimestamps opaque_timer;
     rendering::FramePassCallback opaque_pass;
@@ -831,8 +838,8 @@ struct MapRenderer::State {
         resident.resize(textures.resident());
         (void)textures.slots(
             cy::Span<pipeline::MaterialTextureSlot>(resident.data(), resident.size()));
-        create_ground(content.layers, cy::Span<const u32>(slot_of_texture.data() + first_layer,
-                                                          slot_of_texture.size() - first_layer));
+        create_ground(content, cy::Span<const u32>(slot_of_texture.data() + first_layer,
+                                                   slot_of_texture.size() - first_layer));
         return cy::ok();
     }
 
@@ -894,9 +901,23 @@ struct MapRenderer::State {
         }
     }
 
+    /// How the lake meets a layered ground: its surface is opaque, so it is drawn lower than it
+    /// lies and the ground in between takes on its look.
+    [[nodiscard]] static ShoreLook lake_shore(const map::MapLayout& layout) noexcept {
+        ShoreLook shore;
+        shore.shallows_metres = kLakeShallows;
+        const u32 water = layout.material("water");
+        if (water != map::kNoMaterial) {
+            shore.water_colour = layout.materials[water].base_colour;
+            shore.water_roughness = layout.materials[water].roughness;
+        }
+        return shore;
+    }
+
     /// `slots` are `append_layer_textures`' own, in its order. A ground that cannot be made leaves
     /// the baked one, which is always there, and says why.
-    void create_ground(const map::LayerSet& layers, cy::Span<const u32> slots) noexcept {
+    void create_ground(const MapContent& content, cy::Span<const u32> slots) noexcept {
+        const map::LayerSet& layers = content.layers;
         if (report.ground == GroundTier::Baked) {
             return;
         }
@@ -911,13 +932,19 @@ struct MapRenderer::State {
         placed.indices = slots[slots.size() - 2U];
         placed.weights = slots[slots.size() - 1U];
         cy::Array<u32> table(*allocator);
-        Status made = map::pack_layers(layers, placed, ground_tier_features(report.ground), table);
+        const u32 features = ground_tier_features(report.ground);
+        const ShoreLook shore = lake_shore(content.layout);
+        Status made = map::pack_layers(layers, placed, features, shore, table);
         if (made) {
             made = layered.create(*device, pipelines, table.span());
         }
         if (!made) {
             note_ground({GroundTier::Baked, made.error().message});
             return;
+        }
+        if ((features & rendering::layered::kLayerWetShore) != 0U) {
+            ground_water = content.layout.water_level;
+            lake_drop = shore.shallows_metres;
         }
         ground_corner_x = static_cast<f64>(layers.origin_x);
         ground_corner_z = static_cast<f64>(layers.origin_z);
@@ -1183,7 +1210,11 @@ struct MapRenderer::State {
             return placed;
         }
         for (const map::Placement& placement : content.layout.placements) {
-            const Mat4 world = placement_matrix(placement.position, placement.yaw, placement.scale);
+            Vec3 position = placement.position;
+            if (placement.kind == map::PlacementKind::Water) {
+                position.y -= lake_drop;
+            }
+            const Mat4 world = placement_matrix(position, placement.yaw, placement.scale);
             if (Status placed = add_instance(kit + placement.mesh, world, placement.tint,
                                              std::min<u32>(placement.team, kTeams - 1U));
                 !placed) {
@@ -2077,7 +2108,8 @@ struct MapRenderer::State {
         }
         time_opaque(sinks);
         if (layered.ready()) {
-            layered.place(slot, eye_from_corner(eye, ground_corner_x, ground_corner_z));
+            layered.place(slot, eye_from_corner(eye, ground_corner_x, ground_corner_z),
+                          ground_water);
         }
         if (Status assembled = assembly.assemble(index, frame_view, sinks, graph, out);
             !assembled) {

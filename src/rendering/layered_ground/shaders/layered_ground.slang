@@ -18,7 +18,7 @@ import cy.material;
 struct LayeredGroundSet
 {
     StructuredBuffer<uint> table;
-    /// xyz: the eye, in metres from the ground's corner. One a frame slot, because the frame before
+    /// xyz: the eye, in metres from the ground's corner; w: the water's height above it. One a frame slot, because the frame before
     /// may still be reading its own.
     StructuredBuffer<float4> place;
 };
@@ -50,6 +50,7 @@ float4 cyLayeredGroundFragment(CyForwardVertex input) : SV_Target
     CyLayerReceiver receiver;
     receiver.position = input.relativePosition + layeredGround.place[0].xyz;
     receiver.normal = normalize(input.normal);
+    receiver.water = layeredGround.place[0].w;
     // Of the camera-relative position, which is small and so keeps its precision.
     receiver.positionDdx = ddx(input.relativePosition);
     receiver.positionDdy = ddy(input.relativePosition);

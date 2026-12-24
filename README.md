@@ -76,7 +76,8 @@ recording to readback on an RTX 5060 (Vulkan), within the 16.7 ms budget `smoke.
 *The ground before and after its [layered material](docs/guides/rts-map.md#3-draw-it), fog off:
 photographed grass, dirt, gravel, sand and rock ([CC0, Poly Haven](content/terrain/textures/PROVENANCE.md)),
 blended by height, for 0.4 ms of device time. [Close up](docs/design/images/terrain-sharper-ground.png):
-block-compressed 1024-texel layers, filtered along the slant, with the repeat broken up.*
+block-compressed 1024-texel layers, filtered along the slant, with the repeat broken up. [The lake's shore](docs/design/images/rts-map-shore.png):
+wet ground with an uneven edge, and shallows in place of a hard line.*
 
 | | |
 |:---:|:---:|

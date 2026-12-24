@@ -13,6 +13,7 @@
 #include <cy/backends/rhi/device.h>
 #include <cy/core/base/expected.h>
 #include <cy/core/math/vec.h>
+#include <cy/rendering/layered_surface/layered_surface.h>
 #include <cy/rendering/pipeline/frame_pipelines.h>
 #include <cy/rendering/pipeline/frame_recorder.h>
 
@@ -24,7 +25,7 @@ enum class GroundTier : u8 {
     Baked = 0,
     /// Four layers a pixel, planar, blended by height.
     Low,
-    /// And normal maps, and slopes textured from the side.
+    /// And normal maps, slopes textured from the side, and ground wet beside water.
     Medium,
     /// And the tiling break.
     High,
@@ -79,10 +80,12 @@ public:
     [[nodiscard]] bool ready() const noexcept { return !pipeline_.is_null(); }
 
     /// Place the ground for the frame recorded in `slot` — `Device::begin_frame`'s answer, whose
-    /// last use of it the device has finished.
-    void place(u32 slot, Vec3 eye_from_corner) noexcept;
+    /// last use of it the device has finished. `water` is the height of the water beside the
+    /// ground, above its corner.
+    void place(u32 slot, Vec3 eye_from_corner, f32 water = kNoWater) noexcept;
     /// What `slot`'s frame reads.
     [[nodiscard]] Vec3 placed(u32 slot) const noexcept;
+    [[nodiscard]] f32 placed_water(u32 slot) const noexcept;
 
     /// The opaque pass's selection for a draw of the ground, in the frame placed last.
     void select(pipeline::DrawPipelineSelection& out) const noexcept;

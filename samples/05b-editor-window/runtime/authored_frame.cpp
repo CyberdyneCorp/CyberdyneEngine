@@ -3130,9 +3130,15 @@ Status AuthoredFrame::render(const ser::World& world, const first_light::Camera&
     if (terrain_layered_ && terrain_place_) {
         const Vec3 corner = point(terrain_place_->matrix, Vec3{});
         const Vec3 above{eye.x, eye.y - corner.y, eye.z};
-        terrain_ground_->place(
-            *begun, rendering::layered::eye_from_corner(above, static_cast<f64>(corner.x),
-                                                        static_cast<f64>(corner.z)));
+        // The ocean shows the ground through it and tints it by depth itself, so the ground is only
+        // wet beside it.
+        const f32 water = ocean_enabled_
+                              ? static_cast<f32>(ocean_->actor.params.sea_level) - corner.y
+                              : rendering::layered::kNoWater;
+        terrain_ground_->place(*begun,
+                               rendering::layered::eye_from_corner(
+                                   above, static_cast<f64>(corner.x), static_cast<f64>(corner.z)),
+                               water);
     }
     recorder_.clear_extensions();
 #if defined(CY_EDITOR_WINDOW_HAS_VFX)

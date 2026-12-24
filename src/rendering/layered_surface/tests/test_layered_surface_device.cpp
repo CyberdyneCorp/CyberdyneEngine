@@ -17,6 +17,7 @@
 #include "shaders/layer_probe_spirv.h"
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <cstring>
 #include <vector>
@@ -39,6 +40,8 @@ constexpr u32 kAnswerFloats = 8;
 constexpr u32 kSentinel = 0x7FC0'0B0BU;
 /// A fortieth of a step of the 8-bit target the surface ends in.
 constexpr f32 kTolerance = 1.0e-4F;
+/// The height of the water every receiver is beside: some are under it, most are over it.
+constexpr f32 kWater = 4.0F;
 
 /// Everything the dispatch creates, destroyed on every way out.
 struct ProbeResources {
@@ -185,7 +188,7 @@ template <class Handle>
         return begun;
     }
     rhi::CommandBuffer& commands = *device.command_buffer(*command);
-    const u32 push[4] = {count, 0, 0, 0};
+    const u32 push[4] = {count, std::bit_cast<u32>(kWater), 0, 0};
     commands.bind_compute_pipeline(owned.pipeline);
     commands.bind_descriptor_sets(owned.layout, 0, Span<const rhi::DescriptorSetHandle>(&*set, 1));
     commands.push_constants(owned.layout, rhi::ShaderStage::Compute, 0,
@@ -260,6 +263,7 @@ void push(std::vector<f32>& receivers, Vec3 value) {
         const f32 footprint = std::exp2(static_cast<f32>(index % 8U) - 6.0F);
         receiver.position_ddx = Vec3{footprint, footprint * 0.2F, 0.0F};
         receiver.position_ddy = Vec3{0.0F, footprint * 0.3F, footprint};
+        receiver.water = kWater;
         out.push_back(receiver);
     }
     return out;
@@ -317,10 +321,13 @@ CY_TEST_CASE("the device shades a layered region as the processor does, at every
         push(packed, receiver.position_ddy);
     }
     // Every tier's features, and a region with more layers than a pixel may sample.
-    const u32 tiers[] = {kLayerAllFeatures, kLayerNormalMaps | kLayerSideProjection, 0U};
+    const u32 tiers[] = {kLayerAllFeatures, kLayerNormalMaps | kLayerSideProjection, kLayerWetShore,
+                         0U};
     for (const u32 features : tiers) {
         test::RegionFixture fixture(7);
         fixture.region.features = features;
+        fixture.region.shore.reach_metres = 1.5F;
+        fixture.region.shore.shallows_metres = 1.0F;
         CY_REQUIRE(fixture.pack().has_value());
         std::vector<f32> answers;
         const cy::Status ran = run_probe(device.device(), fixture, packed, answers);

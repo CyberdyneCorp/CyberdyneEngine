@@ -42,7 +42,7 @@ u32 ground_tier_features(GroundTier tier) noexcept {
         case GroundTier::High:
             return kLayerAllFeatures;
         case GroundTier::Medium:
-            return kLayerNormalMaps | kLayerSideProjection;
+            return kLayerNormalMaps | kLayerSideProjection | kLayerWetShore;
         case GroundTier::Low:
         case GroundTier::Baked:
             break;
@@ -249,9 +249,9 @@ Status LayeredGround::create_sets() noexcept {
     return ok();
 }
 
-void LayeredGround::place(u32 slot, Vec3 eye_from_corner) noexcept {
+void LayeredGround::place(u32 slot, Vec3 eye_from_corner, f32 water) noexcept {
     slot_ = slot % rhi::kMaxFramesInFlight;
-    const f32 words[4] = {eye_from_corner.x, eye_from_corner.y, eye_from_corner.z, 0.0F};
+    const f32 words[4] = {eye_from_corner.x, eye_from_corner.y, eye_from_corner.z, water};
     std::memcpy(device_->buffer_mapped_pointer(places_[slot_]), words, sizeof(words));
 }
 
@@ -260,6 +260,13 @@ Vec3 LayeredGround::placed(u32 slot) const noexcept {
     std::memcpy(words, device_->buffer_mapped_pointer(places_[slot % rhi::kMaxFramesInFlight]),
                 sizeof(words));
     return Vec3{words[0], words[1], words[2]};
+}
+
+f32 LayeredGround::placed_water(u32 slot) const noexcept {
+    f32 words[4] = {};
+    std::memcpy(words, device_->buffer_mapped_pointer(places_[slot % rhi::kMaxFramesInFlight]),
+                sizeof(words));
+    return words[3];
 }
 
 void LayeredGround::select(pipeline::DrawPipelineSelection& out) const noexcept {

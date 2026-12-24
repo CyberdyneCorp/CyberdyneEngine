@@ -140,20 +140,23 @@ CY_TEST_CASE("layered surface: the table's words are where the shader reads them
     test::RegionFixture fixture(3);
     CY_REQUIRE(fixture.pack().has_value());
     const cy::Span<const u32> words = fixture.table.span();
-    CY_REQUIRE_EQ(words.size(), cy::usize{16U + (3U * 9U)});
+    CY_REQUIRE_EQ(words.size(), cy::usize{22U + (3U * 9U)});
     CY_CHECK_EQ(words[0], 0x534C5943U);
     CY_CHECK_EQ(words[2], 3U);
-    CY_CHECK_EQ(words[4], 16U);
+    CY_CHECK_EQ(words[4], 22U);
     CY_CHECK_EQ(words[6], 1U);
     CY_CHECK_EQ(words[7], 16U);
     CY_CHECK_EQ(std::bit_cast<f32>(words[8]), 32.0F);
     CY_CHECK_EQ(words[10], kLayerAllFeatures);
     // Layer 1's record: its slots, its repeats a metre and its flag.
-    CY_CHECK_EQ(words[25], 5U);
-    CY_CHECK_EQ(words[26], 6U);
-    CY_CHECK_EQ(words[27], 7U);
-    CY_CHECK_EQ(std::bit_cast<f32>(words[28]), 1.0F / 2.2F);
-    CY_CHECK_EQ(words[33], kLayerKeepsPattern);
+    CY_CHECK_EQ(words[31], 5U);
+    CY_CHECK_EQ(words[32], 6U);
+    CY_CHECK_EQ(words[33], 7U);
+    CY_CHECK_EQ(std::bit_cast<f32>(words[34]), 1.0F / 2.2F);
+    CY_CHECK_EQ(words[39], kLayerKeepsPattern);
+    // The shore's.
+    CY_CHECK_EQ(std::bit_cast<f32>(words[16]), fixture.region.shore.reach_metres);
+    CY_CHECK_EQ(std::bit_cast<f32>(words[21]), fixture.region.shore.water_roughness);
     CY_CHECK(layer_table_valid(words));
     CY_CHECK_FALSE(layer_table_valid(words.subspan(0, words.size() - 1U)));
 }
@@ -174,6 +177,12 @@ CY_TEST_CASE("layered surface: a region that cannot be drawn is refused") {
     CY_CHECK_FALSE(pack_layer_table(region, layers, table).has_value());
     region = good.region;
     region.tiling_break_repeats = 0.0F;
+    CY_CHECK_FALSE(pack_layer_table(region, layers, table).has_value());
+    region = good.region;
+    region.shore.reach_metres = 0.0F;
+    CY_CHECK_FALSE(pack_layer_table(region, layers, table).has_value());
+    region = good.region;
+    region.shore.shallows_metres = -0.1F;
     CY_CHECK_FALSE(pack_layer_table(region, layers, table).has_value());
     SurfaceLayer flat[1];
     flat[0].metres = 0.0F;
@@ -446,4 +455,96 @@ CY_TEST_CASE("layered surface: a normal map tilts the normal downhill on every p
     const LayeredSurface plain = evaluate_layered_surface(two_layer_table(0.0F, 0).span(), textures,
                                                           receiver_at(Vec3{1.0F, 0.0F, 1.0F}));
     CY_CHECK_EQ(plain.normal.y, 1.0F);
+}
+
+namespace {
+
+/// One plain layer beside water at 1 m, with 0.2 m of shallows.
+struct Shore {
+    FlatTextures textures{0.0F, 0.0F};
+    cy::Array<u32> table{cy::system_allocator(cy::MemoryDomain::Renderer)};
+    ShoreLook look;
+
+    explicit Shore(f32 shallows, u32 features = kLayerNormalMaps | kLayerWetShore) {
+        textures.colours[3] = Vec4{0.3F, 0.5F, 0.0F, 1.0F};
+        textures.colours[6] = textures.colours[3];
+        SurfaceRegion region;
+        region.weight_slot = 1;
+        region.map_edge = 2;
+        region.metres = 2.0F;
+        region.features = features;
+        region.macro_amplitude = 0.0F;
+        region.meso_amplitude = 0.0F;
+        region.shore.shallows_metres = shallows;
+        look = region.shore;
+        SurfaceLayer layers[2];
+        for (u32 layer = 0; layer < 2U; ++layer) {
+            layers[layer].colour_slot = 2U + (layer * 3U);
+            layers[layer].normal_slot = 3U + (layer * 3U);
+            layers[layer].data_slot = 4U + (layer * 3U);
+        }
+        CY_REQUIRE(pack_layer_table(region, layers, table).has_value());
+    }
+
+    /// The ground `above` metres over the water, `along` metres along the shore.
+    [[nodiscard]] LayeredSurface at(f32 above, f32 along = 0.0F, f32 water = 1.0F) const {
+        SurfaceReceiver receiver = receiver_at(Vec3{along, 1.0F + above, 0.0F});
+        receiver.water = water;
+        return evaluate_layered_surface(table.span(), textures, receiver);
+    }
+};
+
+}  // namespace
+
+CY_TEST_CASE("layered surface: ground beside water is darker and smoother, and dries going up") {
+    const Shore shore(0.0F);
+    const LayeredSurface dry = shore.at(5.0F);
+    const LayeredSurface wet = shore.at(0.0F);
+    CY_CHECK_NEAR(wet.albedo.x, dry.albedo.x * 0.55F, 1.0e-5F);
+    CY_CHECK_NEAR(wet.albedo.z, dry.albedo.z * 0.70F, 1.0e-5F);
+    CY_CHECK_LT(wet.roughness, dry.roughness * 0.5F);
+    CY_CHECK_GT(wet.normal.y, dry.normal.y);
+    f32 before = wet.albedo.x;
+    f32 largest = 0.0F;
+    for (u32 step = 1; step <= 200U; ++step) {
+        const f32 here = shore.at(static_cast<f32>(step) * 0.01F).albedo.x;
+        CY_CHECK_GE(here, before);
+        largest = std::max(largest, here - before);
+        before = here;
+    }
+    CY_CHECK_EQ(before, dry.albedo.x);
+    CY_CHECK_LT(largest, 0.02F);  // no line
+    // Water that shows the ground through it leaves the ground under it wet and nothing more.
+    CY_CHECK_EQ(difference(shore.at(-1.0F).albedo, wet.albedo), 0.0F);
+    // No water, and a tier without the feature, leave the ground dry at any height.
+    CY_CHECK_EQ(difference(shore.at(0.0F, 0.0F, kNoWater).albedo, dry.albedo), 0.0F);
+    CY_CHECK_EQ(difference(Shore(0.2F, kLayerNormalMaps).at(-0.1F).albedo, dry.albedo), 0.0F);
+}
+
+CY_TEST_CASE(
+    "layered surface: the wet edge strays along the shore, and the water's edge does not") {
+    const Shore shore(0.0F);
+    f32 low = 1.0F;
+    f32 high = 0.0F;
+    const f32 at_water = shore.at(0.0F).albedo.x;
+    for (u32 step = 0; step < 400U; ++step) {
+        const f32 along = static_cast<f32>(step) * 0.1F;
+        const f32 here = shore.at(0.2F, along).albedo.x;
+        low = std::min(low, here);
+        high = std::max(high, here);
+        CY_CHECK_EQ(shore.at(0.0F, along).albedo.x, at_water);
+    }
+    CY_CHECK_GT(high - low, 0.05F);
+}
+
+CY_TEST_CASE("layered surface: the shallows turn into the opaque water drawn at their foot") {
+    const Shore shore(0.2F);
+    const LayeredSurface foot = shore.at(-0.2F);
+    CY_CHECK_LT(difference(foot.albedo, shore.look.water_colour), 1.0e-5F);
+    CY_CHECK_NEAR(foot.roughness, shore.look.water_roughness, 1.0e-6F);
+    CY_CHECK_NEAR(foot.normal.y, 1.0F, 1.0e-6F);
+    // And start from the wet ground, without a step at the water's edge.
+    CY_CHECK_LT(difference(shore.at(-0.001F).albedo, shore.at(0.0F).albedo), 0.02F);
+    CY_CHECK_NEAR(shore.at(-0.0005F).roughness, shore.at(0.0F).roughness, 0.02F);
+    CY_CHECK_EQ(difference(shore.at(-3.0F).albedo, foot.albedo), 0.0F);
 }

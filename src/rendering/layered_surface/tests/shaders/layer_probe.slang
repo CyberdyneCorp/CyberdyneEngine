@@ -21,7 +21,8 @@ import cy.layered_surface;
 struct LayerProbePush
 {
     uint count;
-    uint pad0;
+    /// The water's height, for every receiver.
+    float water;
     uint pad1;
     uint pad2;
 };
@@ -109,6 +110,7 @@ void evaluateLayers(uint3 thread : SV_DispatchThreadID)
     receiver.normal = receiverVector(index * 12u + 3u);
     receiver.positionDdx = receiverVector(index * 12u + 6u);
     receiver.positionDdy = receiverVector(index * 12u + 9u);
+    receiver.water = push.water;
     BufferLayerSource source;
     let surface = cyLayeredSurface(source, receiver);
     let base = index * 8u;

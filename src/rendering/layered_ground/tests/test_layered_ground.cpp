@@ -114,7 +114,8 @@ CY_TEST_CASE("layered ground: each tier up adds features and drops none") {
     const u32 medium = layered::ground_tier_features(GroundTier::Medium);
     const u32 high = layered::ground_tier_features(GroundTier::High);
     CY_CHECK_EQ(low, 0U);
-    CY_CHECK_EQ(medium, layered::kLayerNormalMaps | layered::kLayerSideProjection);
+    CY_CHECK_EQ(medium, layered::kLayerNormalMaps | layered::kLayerSideProjection |
+                            layered::kLayerWetShore);
     CY_CHECK_EQ(high, layered::kLayerAllFeatures);
     CY_CHECK_EQ(high & medium, medium);
 }
@@ -155,7 +156,8 @@ CY_TEST_CASE("layered ground: the frame still on the device keeps the place it w
 
     rhi::DescriptorSetHandle sets[rhi::kMaxFramesInFlight];
     for (u32 slot = 0; slot < rhi::kMaxFramesInFlight; ++slot) {
-        ground.place(slot, Vec3{static_cast<float>(slot) + 1.0F, 2.0F, 3.0F});
+        ground.place(slot, Vec3{static_cast<float>(slot) + 1.0F, 2.0F, 3.0F},
+                     static_cast<float>(slot) - 4.0F);
         pipeline::DrawPipelineSelection selected;
         ground.select(selected);
         CY_CHECK(!selected.pipeline.is_null());
@@ -168,7 +170,10 @@ CY_TEST_CASE("layered ground: the frame still on the device keeps the place it w
     }
     for (u32 slot = 0; slot < rhi::kMaxFramesInFlight; ++slot) {
         CY_CHECK_EQ(ground.placed(slot).x, static_cast<float>(slot) + 1.0F);
+        CY_CHECK_EQ(ground.placed_water(slot), static_cast<float>(slot) - 4.0F);
     }
+    ground.place(0, Vec3{});
+    CY_CHECK_EQ(ground.placed_water(0), layered::kNoWater);
     ground.destroy();
     CY_CHECK(!ground.ready());
 }

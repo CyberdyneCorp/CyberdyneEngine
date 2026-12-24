@@ -1,0 +1,24 @@
+noticed   a shore is a straight contour
+            layered surface: the wet edge strays along the shore, and the water's edge does not
+
+noticed   wet ground is not darker
+            layered surface: ground beside water is darker and smoother, and dries going up
+            layered surface: the wet edge strays along the shore, and the water's edge does not
+
+noticed   wet ground is as rough as dry
+            layered surface: ground beside water is darker and smoother, and dries going up
+
+noticed   the ground does not take on an opaque water's colour
+            layered surface: the shallows turn into the opaque water drawn at their foot
+
+noticed   ground without water has a shore
+            layered surface: ground beside water is darker and smoother, and dries going up
+
+noticed   a shore without a reach is packed
+            layered surface: a region that cannot be drawn is refused
+
+noticed   a tier that shades shores does not
+            layered ground: each tier up adds features and drops none
+
+noticed   the water's height does not reach the shader's place
+            layered ground: the frame still on the device keeps the place it was given
