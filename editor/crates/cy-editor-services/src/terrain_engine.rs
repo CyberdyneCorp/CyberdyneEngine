@@ -63,15 +63,16 @@ pub fn evaluation_request(document: &Document, terrain: NodeId) -> Option<Result
     request_with(document, terrain, None)
 }
 
-/// [`evaluation_request`] with the stroke being drawn on top of the stack, so the author sees the
-/// ground change under the brush. The document holds no part of it.
+/// [`evaluation_request`] with the edit being made: a stroke on top of the stack, or a road where it
+/// has been dragged to. The author sees the ground change under the pointer, and the document holds
+/// no part of it.
 pub(crate) fn request_with(
     document: &Document,
     terrain: NodeId,
-    live: Option<&LiveStroke>,
+    live: Option<&LiveEdit>,
 ) -> Option<Result<Vec<u8>>> {
     let stack = TerrainStack::read(document, terrain)?;
-    let live = live.filter(|live| live.terrain == terrain);
+    let live = live.filter(|live| live.terrain() == terrain);
     Some(encode_request(terrain, &stack, live))
 }
 
@@ -88,6 +89,38 @@ pub struct LiveStroke {
     pub stroke: Stroke,
 }
 
+/// A road whose points are being moved. The engine is shown it where it stands in the stack, with
+/// these points in place of the recorded ones.
+#[derive(Clone, PartialEq, Debug)]
+pub struct LiveRoad {
+    /// The terrain root the road is on.
+    pub terrain: NodeId,
+    /// The road's modifier.
+    pub modifier: NodeId,
+    /// Its points as they are now, each from 0 to 1 across the terrain.
+    pub points: Vec<(f32, f32)>,
+}
+
+/// An edit the author is in the middle of.
+#[derive(Clone, PartialEq, Debug)]
+pub enum LiveEdit {
+    /// A brush stroke.
+    Stroke(LiveStroke),
+    /// A road being moved.
+    Road(LiveRoad),
+}
+
+impl LiveEdit {
+    /// The terrain root it is made on.
+    #[must_use]
+    pub const fn terrain(&self) -> NodeId {
+        match self {
+            Self::Stroke(stroke) => stroke.terrain,
+            Self::Road(road) => road.terrain,
+        }
+    }
+}
+
 /// `stack`, asking for what changed since `held` instead of for everything.
 fn since(stack: &[u8], held: u64) -> Vec<u8> {
     let (_, modifiers) = stack.split_at(size_of::<u32>());
@@ -102,8 +135,13 @@ fn since(stack: &[u8], held: u64) -> Vec<u8> {
 fn encode_request(
     terrain: NodeId,
     stack: &TerrainStack,
-    live: Option<&LiveStroke>,
+    live: Option<&LiveEdit>,
 ) -> Result<Vec<u8>> {
+    let (stroke, road) = match live {
+        Some(LiveEdit::Stroke(stroke)) => (Some(stroke), None),
+        Some(LiveEdit::Road(road)) => (None, Some(road)),
+        None => (None, None),
+    };
     let mut writer = Writer::new();
     writer.u32(if live.is_some() {
         TERRAIN_LIVE_REQUEST_FORMAT
@@ -115,24 +153,29 @@ fn encode_request(
     writer.u32(u32::try_from(stack.size.tiles).unwrap_or(u32::MAX));
     writer.f32(stack.size.extent);
     writer.f32(TERRAIN_BASE_HEIGHT);
-    writer.u32(count(stack.modifiers.len() + usize::from(live.is_some())));
+    writer.u32(count(stack.modifiers.len() + usize::from(stroke.is_some())));
     for modifier in &stack.modifiers {
         let layer = layer_order(stack, modifier.layer);
-        let (kind, body) = encode_modifier(modifier)?;
+        let moved = road.filter(|road| road.modifier == modifier.id && modifier.enabled);
+        let (kind, body) = encode_modifier(modifier, moved.map(|road| road.points.as_slice()))?;
         writer.u128(modifier.id.as_u128());
         writer.u8(kind);
-        writer.u8(u8::from(modifier.enabled));
+        writer.u8(if moved.is_some() {
+            IN_PROGRESS
+        } else {
+            u8::from(modifier.enabled)
+        });
         writer.u8(layer);
         for byte in body {
             writer.u8(byte);
         }
     }
-    if let Some(live) = live {
+    if let Some(stroke) = stroke {
         writer.u128(0);
         writer.u8(0);
         writer.u8(IN_PROGRESS);
-        writer.u8(layer_order(stack, live.layer));
-        encode_stroke(&mut writer, brush_op(&live.tool)?, &live.stroke);
+        writer.u8(layer_order(stack, stroke.layer));
+        encode_stroke(&mut writer, brush_op(&stroke.tool)?, &stroke.stroke);
     }
     Ok(writer.finish())
 }
@@ -160,8 +203,12 @@ fn count(length: usize) -> u32 {
     u32::try_from(length).unwrap_or(u32::MAX)
 }
 
-/// One modifier's wire kind and the bytes that follow the common fields.
-fn encode_modifier(modifier: &TerrainModifier) -> Result<(u8, Vec<u8>)> {
+/// One modifier's wire kind and the bytes that follow the common fields. `moved` stands in for a
+/// road's recorded points.
+fn encode_modifier(
+    modifier: &TerrainModifier,
+    moved: Option<&[(f32, f32)]>,
+) -> Result<(u8, Vec<u8>)> {
     let refuse = |detail: String| Problem::new("send the terrain to the engine", detail);
     let mut writer = Writer::new();
     let numbers = &modifier.numbers;
@@ -192,16 +239,25 @@ fn encode_modifier(modifier: &TerrainModifier) -> Result<(u8, Vec<u8>)> {
             3
         }
         "road" => {
-            let stroke = Stroke::decode(&modifier.stroke)?;
+            let recorded;
+            let points = if let Some(points) = moved {
+                points
+            } else {
+                recorded = modifier.road_points()?;
+                &recorded
+            };
             writer.f32(numbers.size);
+            if let Some(falloff) = numbers.falloff {
+                writer.f32(falloff);
+            }
             writer.u8(u8::from(numbers.height.is_some()));
             writer.f32(numbers.height.unwrap_or(0.0));
-            writer.u32(count(stroke.samples.len()));
-            for point in &stroke.samples {
-                writer.f32(point.x);
-                writer.f32(point.y);
+            writer.u32(count(points.len()));
+            for (x, z) in points {
+                writer.f32(*x);
+                writer.f32(*z);
             }
-            4
+            if numbers.falloff.is_some() { 6 } else { 4 }
         }
         HEIGHTMAP => {
             let named = modifier
@@ -270,8 +326,8 @@ pub struct TerrainEngine {
     /// The heightmaps the engine said it holds.
     held: Vec<[u8; 32]>,
     unsupplied: Option<Unsupplied>,
-    /// The stroke being drawn, evaluated on top of the document's stack.
-    live: Option<LiveStroke>,
+    /// The edit being made, evaluated with the document's stack.
+    live: Option<LiveEdit>,
 }
 
 impl TerrainEngine {
@@ -281,14 +337,14 @@ impl TerrainEngine {
         Self::default()
     }
 
-    /// Show `stroke` on top of the document's stack, or only the stack again with `None`.
-    pub fn draw(&mut self, stroke: Option<LiveStroke>) {
-        self.live = stroke;
+    /// Show an edit that is being made with the document's stack, or only the stack with `None`.
+    pub fn draw(&mut self, edit: Option<LiveEdit>) {
+        self.live = edit;
     }
 
-    /// The stroke being drawn.
+    /// The edit being made.
     #[must_use]
-    pub const fn drawing(&self) -> Option<&LiveStroke> {
+    pub const fn drawing(&self) -> Option<&LiveEdit> {
         self.live.as_ref()
     }
 

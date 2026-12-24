@@ -118,6 +118,13 @@ fn each_generator_is_one_transaction_and_undo_restores_the_engine_request_exactl
     }
 }
 
+fn bits(values: &[f32]) -> Vec<u8> {
+    values
+        .iter()
+        .flat_map(|value| value.to_le_bytes())
+        .collect()
+}
+
 /// The bytes after the header, count, identity, kind, enabled and layer of a stack of one.
 fn only_body(request: &[u8], kind: u8) -> Vec<u8> {
     let mut reader = Reader::new(request);
@@ -136,12 +143,6 @@ fn only_body(request: &[u8], kind: u8) -> Vec<u8> {
 #[test]
 fn the_wire_records_are_the_ones_the_engine_reads() {
     // Offsets and kinds are stated in src/editor_backend/include/cy/editor/terrain_service.h.
-    let bits = |values: &[f32]| -> Vec<u8> {
-        values
-            .iter()
-            .flat_map(|value| value.to_le_bytes())
-            .collect()
-    };
     let mut desk = Desk::new();
     let arguments = desk
         .on_terrain()
@@ -180,14 +181,113 @@ fn the_wire_records_are_the_ones_the_engine_reads() {
         .on_terrain()
         .with("points", Value::Text("0 0.5; 1 0.5".into()))
         .with("width", Value::Float(5.0))
+        .with("falloff", Value::Float(2.5))
         .with("height", Value::Text("-3.5".into()));
     desk.run("terrain.road.add", arguments);
-    let mut road = bits(&[5.0]);
+    let mut road = bits(&[5.0, 2.5]);
     road.push(1);
     road.extend(bits(&[-3.5]));
     road.extend(2_u32.to_le_bytes());
     road.extend(bits(&[0.0, 0.5, 1.0, 0.5]));
-    assert_eq!(only_body(&desk.request(), 4), road);
+    assert_eq!(only_body(&desk.request(), 6), road);
+}
+
+/// A road as an editor without a falloff recorded it: the component has no such field.
+fn road_recorded_without_a_falloff(desk: &mut Desk) -> NodeId {
+    let id = desk.editor.workspace.active().unwrap();
+    let terrain = desk.editor.edited_terrain().unwrap();
+    let document = desk.editor.documents.get_mut(id).unwrap();
+    let bindings = Bindings::declare(document.schema_mut());
+    let component = bindings.modifier.component;
+    let mut old = |name, kind| field(document.schema_mut(), component, name, kind, "");
+    let extra = vec![
+        (old("size", ValueKind::Float), Value::Float(5.0)),
+        (old("has_height", ValueKind::Bool), Value::Bool(false)),
+        (old("height", ValueKind::Float), Value::Float(0.0)),
+    ];
+    let points = [(0.0, 0.5), (1.0, 0.5)].map(|(x, z)| Sample::new(x, z, 1.0).unwrap());
+    document
+        .with_transaction("old road", Actor::system("test"), |document| {
+            let new = NewModifier {
+                kind: "road",
+                name: "Road".into(),
+                layer: None,
+                brush: Brush::default(),
+                stroke: encode_positions(points.to_vec()),
+                extra,
+            };
+            add_modifier(document, bindings, terrain, 0, new)
+        })
+        .unwrap()
+}
+
+#[test]
+fn a_road_recorded_without_a_falloff_keeps_its_ground_until_it_is_given_one() {
+    let mut desk = Desk::new();
+    let road = road_recorded_without_a_falloff(&mut desk).to_string();
+    let mut sent = bits(&[5.0]);
+    sent.push(0);
+    sent.extend(bits(&[0.0]));
+    sent.extend(2_u32.to_le_bytes());
+    sent.extend(bits(&[0.0, 0.5, 1.0, 0.5]));
+    assert_eq!(only_body(&desk.request(), 4), sent);
+    // Other edits, one of which declares every field, leave it the road it was.
+    desk.set(&road, "width", "7").unwrap();
+    sent[..4].copy_from_slice(&7.0_f32.to_le_bytes());
+    assert_eq!(only_body(&desk.request(), 4), sent);
+    assert_eq!(desk.stack().modifiers[0].numbers.falloff, None);
+    desk.set(&road, "falloff", "3").unwrap();
+    let body = only_body(&desk.request(), 6);
+    assert_eq!(body[..8], bits(&[7.0, 3.0]));
+    desk.run("edit.undo", Arguments::new());
+    assert_eq!(only_body(&desk.request(), 4), sent);
+}
+
+#[test]
+fn a_road_being_moved_is_sent_where_it_stands_and_the_document_is_not_changed() {
+    use crate::terrain_engine::{LiveEdit, LiveRoad};
+
+    let mut desk = Desk::new();
+    let arguments = desk
+        .on_terrain()
+        .with("points", Value::Text("0 0.5; 1 0.5".into()));
+    let road = text(&desk.run("terrain.road.add", arguments), "modifier");
+    let arguments = desk.on_terrain().with("at", Value::Text("0.5 0.5".into()));
+    desk.run("terrain.crater.add", arguments);
+    let (resting, entries) = (desk.request(), desk.history());
+
+    let points = vec![(0.0, 0.5), (0.25, 0.75), (1.0, 0.5)];
+    let edit = LiveEdit::Road(LiveRoad {
+        terrain: desk.editor.edited_terrain().unwrap(),
+        modifier: desk.stack().modifiers[0].id,
+        points: points.clone(),
+    });
+    desk.editor.terrain.draw(Some(edit));
+    let moving = desk.request();
+    assert_eq!(
+        moving.len(),
+        resting.len() + 8,
+        "one more point and no more"
+    );
+    assert_eq!(moving[..4], 3_u32.to_le_bytes(), "a format with live edits");
+    // Header, then the road's identity and kind, then its state; the crater after it is as it was.
+    assert_eq!((moving[36 + 16], moving[36 + 17]), (6, 2));
+    let crater = 19 + 16;
+    assert_eq!(
+        moving[moving.len() - crater..],
+        resting[resting.len() - crater..]
+    );
+    assert_eq!(desk.history(), entries);
+
+    // Recorded, it is the same stack without the state.
+    desk.editor.terrain.draw(None);
+    assert_eq!(desk.request(), resting);
+    let line = crate::terrain_road::RoadLine::new(points);
+    desk.set(&road, "points", &line.text()).unwrap();
+    let mut recorded = desk.request();
+    recorded[0] = 3;
+    recorded[36 + 17] = 2;
+    assert_eq!(recorded, moving);
 }
 
 #[test]
@@ -207,6 +307,12 @@ fn every_parameter_is_edited_in_place_as_one_undoable_transaction() {
             Placement::Path => {
                 names.push(("points", "0.5 0.1; 0.5 0.9".into()));
                 names.push(("height", "12".into()));
+                let arguments = desk
+                    .on_terrain()
+                    .with("name", Value::Text("Gravel".into()))
+                    .with("material", Value::Text("materials/gravel.cymat".into()));
+                let layer = text(&desk.run("terrain.layer.add", arguments), "layer");
+                names.push(("layer", layer));
             }
         }
         for (name, value) in names {
@@ -322,7 +428,7 @@ fn a_road_is_surfaced_with_its_own_terrains_layer_only() {
     let first = desk.terrain.clone();
     desk.terrain = text(&desk.run("terrain.create", Arguments::new()), "terrain");
     let other = layer_of(&mut desk);
-    desk.terrain = first;
+    desk.terrain.clone_from(&first);
     let road = |desk: &Desk, layer: &str| {
         desk.on_terrain()
             .with("points", Value::Text("0 0; 1 1".into()))
@@ -331,7 +437,21 @@ fn a_road_is_surfaced_with_its_own_terrains_layer_only() {
     let arguments = road(&desk, &other);
     assert!(desk.attempt("terrain.road.add", &arguments).is_err());
     let arguments = road(&desk, &mine);
-    desk.run("terrain.road.add", arguments);
+    let road = text(&desk.run("terrain.road.add", arguments), "modifier");
+    let named = |desk: &Desk| {
+        let id = desk.editor.workspace.active().unwrap();
+        let document = desk.editor.documents.get(id).unwrap();
+        let roots = document.content().roots().to_vec();
+        let mut stacks = roots.iter().filter(|root| root.to_string() == first);
+        let stack = TerrainStack::read(document, *stacks.next().unwrap()).unwrap();
+        stack.modifiers[0].layer.map(|id| id.to_string())
+    };
+    assert_eq!(named(&desk), Some(mine.clone()));
+    assert!(desk.set(&road, "layer", &other).is_err());
+    assert_eq!(named(&desk), Some(mine));
+    // None is the unpainted ground.
+    desk.set(&road, "layer", "").unwrap();
+    assert_eq!(named(&desk), None);
 }
 
 #[test]

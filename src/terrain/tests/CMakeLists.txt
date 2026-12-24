@@ -69,6 +69,7 @@ function(cy_terrain_declare_tests)
         SOURCES
             "${cy_terrain_tests_dir}/test_brush.cpp"
             "${cy_terrain_tests_dir}/test_region_update.cpp"
+            "${cy_terrain_tests_dir}/test_road.cpp"
             "${cy_terrain_tests_dir}/test_stack.cpp"
         DEPENDENCIES cy::terrain)
 

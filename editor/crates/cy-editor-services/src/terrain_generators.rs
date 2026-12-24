@@ -40,6 +40,8 @@ pub enum Slot {
     Iterations,
     /// Which hills a noise draws.
     Seed,
+    /// Metres beyond a road's edge over which the ground returns to its own height.
+    Falloff,
 }
 
 impl Slot {
@@ -210,17 +212,28 @@ pub const GENERATORS: [Generator; 4] = [
         kind: "road",
         label: "Road",
         command: "terrain.road.add",
-        description: "Levels a road along two or more points and writes its material layer, as one undoable modifier.",
+        description: "Levels a road along a smooth curve through two or more points and surfaces it with a material layer, worn at its edges, as one undoable modifier.",
         placement: Placement::Path,
-        parameters: &[Parameter {
-            name: "width",
-            label: "Width",
-            description: "Metres across the road, its shoulders included.",
-            slot: Slot::Size,
-            default: 8.0,
-            min: 0.1,
-            max: 1000.0,
-        }],
+        parameters: &[
+            Parameter {
+                name: "width",
+                label: "Width",
+                description: "Metres across the road.",
+                slot: Slot::Size,
+                default: 6.0,
+                min: 0.1,
+                max: 1000.0,
+            },
+            Parameter {
+                name: "falloff",
+                label: "Falloff",
+                description: "Metres beyond each edge over which the ground returns to its own height.",
+                slot: Slot::Falloff,
+                default: 4.0,
+                min: 0.0,
+                max: 1000.0,
+            },
+        ],
     },
 ];
 
@@ -241,8 +254,11 @@ pub struct Numbers {
     pub iterations: i64,
     /// [`Slot::Seed`].
     pub seed: i64,
-    /// A road's stated height, or `None` to level to the ground under its first point.
+    /// A road's stated height, or `None` to stand on the ground under its points.
     pub height: Option<f32>,
+    /// [`Slot::Falloff`], or `None` for a road recorded before roads had one. That road is level
+    /// along its centre line only, and keeps the ground it was authored with until it is given one.
+    pub falloff: Option<f32>,
 }
 
 impl Numbers {
@@ -258,6 +274,7 @@ impl Numbers {
             Slot::Size => f64::from(self.size),
             Slot::Iterations => self.iterations as f64,
             Slot::Seed => self.seed as f64,
+            Slot::Falloff => f64::from(self.falloff.unwrap_or(0.0)),
         }
     }
 
@@ -271,6 +288,7 @@ impl Numbers {
             Slot::Size => self.size = value as f32,
             Slot::Iterations => self.iterations = value as i64,
             Slot::Seed => self.seed = value as i64,
+            Slot::Falloff => self.falloff = Some(value as f32),
         }
     }
 }
@@ -285,6 +303,7 @@ struct NumberFields {
     seed: FieldId,
     has_height: FieldId,
     height: FieldId,
+    falloff: FieldId,
 }
 
 impl NumberFields {
@@ -311,14 +330,22 @@ impl NumberFields {
             has_height: declare(
                 "has_height",
                 ValueKind::Bool,
-                "Whether a road levels to its height rather than the ground under its first point.",
+                "Whether a road levels to its height rather than the ground under it.",
             ),
             height: declare("height", ValueKind::Float, "Metres a road levels to."),
+            falloff: declare(
+                "falloff",
+                ValueKind::Float,
+                "Metres beyond a road's edge over which the ground returns to its own height.",
+            ),
         }
     }
 
     fn all(&self, numbers: &Numbers) -> Vec<(FieldId, Value)> {
-        vec![
+        let falloff = numbers
+            .falloff
+            .map(|falloff| (self.falloff, Value::Float(falloff)));
+        [
             (self.amplitude, Value::Float(numbers.amplitude)),
             (self.size, Value::Float(numbers.size)),
             (self.iterations, Value::Int(numbers.iterations)),
@@ -326,6 +353,9 @@ impl NumberFields {
             (self.has_height, Value::Bool(numbers.height.is_some())),
             (self.height, Value::Float(numbers.height.unwrap_or(0.0))),
         ]
+        .into_iter()
+        .chain(falloff)
+        .collect()
     }
 
     const fn slot(&self, slot: Slot) -> FieldId {
@@ -334,6 +364,7 @@ impl NumberFields {
             Slot::Size => self.size,
             Slot::Iterations => self.iterations,
             Slot::Seed => self.seed,
+            Slot::Falloff => self.falloff,
         }
     }
 }
@@ -355,6 +386,7 @@ pub(crate) fn read_numbers(document: &Document, node: NodeId) -> Numbers {
         iterations: whole("iterations"),
         seed: whole("seed"),
         height: (value("has_height") == Some(&Value::Bool(true))).then(|| float("height")),
+        falloff: value("falloff").is_some().then(|| float("falloff")),
     }
 }
 
@@ -406,7 +438,7 @@ fn add(generator: &'static Generator) -> Command {
             ))
             .with(optional_text(
                 "height",
-                "Metres the road levels to; the ground under its first point when omitted.",
+                "Metres the road levels to; the ground under its points when omitted.",
             ))
             .with(optional_text(
                 "layer",
@@ -569,7 +601,7 @@ fn stated_height(text: &str) -> Result<Option<f32>> {
                 format!("{text:?} is not a height the terrain can hold"),
             )
             .with_remedy(
-                "give metres from -512 to 1536, or leave it empty to level to the ground under the first point",
+                "give metres from -512 to 1536, or leave it empty to stand on the ground under its points",
             )
         })
 }
@@ -627,7 +659,7 @@ fn set() -> Command {
         ))
         .with(required_text(
             "parameter",
-            "The parameter as the command that added it names it: amplitude, period, octaves, seed, strength, passes, radius, width, height, at or points.",
+            "The parameter as the command that added it names it: amplitude, period, octaves, seed, strength, passes, radius, width, falloff, height, layer, at or points.",
         ))
         .with(ParameterSpec::required(
             "value",
@@ -642,6 +674,7 @@ fn set() -> Command {
 enum Edit {
     Number(Slot, f64),
     Height(Option<f32>),
+    Layer(String),
     Positions(Vec<u8>),
 }
 
@@ -671,13 +704,20 @@ fn run_set(context: &mut dyn CommandContext, arguments: &Arguments) -> Result<Ou
             (fields.has_height, Value::Bool(height.is_some())),
             (fields.height, Value::Float(height.unwrap_or(0.0))),
         ],
+        Edit::Layer(text) => {
+            let terrain = document
+                .content()
+                .node(modifier)
+                .and_then(|node| node.parent)
+                .ok_or_else(|| Problem::not_found("the road's terrain"))?;
+            let layer = require_layer(document, bindings, terrain, &text)?;
+            let named = layer.map_or_else(String::new, |layer| layer.to_string());
+            vec![(bindings.modifier.layer, Value::Text(named))]
+        }
         Edit::Positions(bytes) => vec![(stroke, Value::Bytes(bytes))],
     };
     document.with_transaction(format!("Set terrain {name}"), actor, |document| {
-        for (field, value) in changes {
-            document.set_field(modifier, component, field, value)?;
-        }
-        Ok(())
+        crate::terrain::record_fields(document, modifier, component, changes)
     })?;
     Ok(Outcome::new(format!(
         "Set the {}'s {name}",
@@ -722,6 +762,7 @@ fn parse_edit(generator: &Generator, name: &str, text: &str) -> Result<Edit> {
     }
     match (generator.placement, name) {
         (Placement::Path, "height") => stated_height(text).map(Edit::Height),
+        (Placement::Path, "layer") => Ok(Edit::Layer(text.trim().to_string())),
         (Placement::Path, "points") | (Placement::Centre, "at") => {
             positions(generator, text).map(|points| Edit::Positions(encode_positions(points)))
         }

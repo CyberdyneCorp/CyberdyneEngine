@@ -21,6 +21,7 @@ and `test_producer.cpp` holds the refusal a second producer of `soil` gets.
 | `include/cy/terrain/collision.h` | The collision heightfield physics takes, and the navigation surface derived from it with declared cost mappings |
 | `include/cy/terrain/stack.h` | The non-destructive modifier stack, its derivation key, its declared halo and the cook that flattens it; the editor's brush modifier (raise, lower, smooth, flatten, paint, hole); an imported heightmap as a modifier |
 | `include/cy/terrain/heightmap.h` | `read_heightmap()`: a cooked height grid as a borrowed view a stack can stand on, refused unless it is square and a whole number of tiles |
+| `include/cy/terrain/road.h` | The smooth curve through a road's points, with its height along it: what a `RoadProfile::Roadbed` modifier follows |
 | `include/cy/terrain/region.h` | An author's square region evaluated from the stack, stitched, meshed and collided: what the editor's terrain tools show |
 | `include/cy/terrain/system.h` | The `soil` producer claim, the declared consumption, the cooked field-tile loader, and the one call that propagates a deformation's invalidation |
 | `include/cy/terrain/cook.h` | `cy::terrain-cook`: a tile through `rendering::vg::build_geometry()`, and the surface material through the material compiler |

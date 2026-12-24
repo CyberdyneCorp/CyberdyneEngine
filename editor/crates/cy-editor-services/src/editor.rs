@@ -823,8 +823,8 @@ impl Editor {
             .cloned()
     }
 
-    /// The `terrain.evaluate` request for the edited terrain's current stack, with the stroke being
-    /// drawn on top of it.
+    /// The `terrain.evaluate` request for the edited terrain's current stack, with the edit being
+    /// made in it.
     #[must_use]
     pub fn edited_terrain_request(
         &self,

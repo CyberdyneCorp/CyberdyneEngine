@@ -63,6 +63,7 @@ struct Authored {
     Modifier modifier;
     std::vector<BrushPoint> dabs;
     std::vector<TerrainPoint> points;
+    std::vector<RoadPoint> road;
     std::vector<cy::f32> stamp;  // two samples along each edge
 };
 
@@ -124,9 +125,29 @@ struct Authored {
     return out;
 }
 
+[[nodiscard]] Authored roadbed(cy::f32 width, cy::f32 shoulder, std::vector<RoadPoint> road) {
+    Authored out;
+    out.modifier.kind = ModifierKind::RoadSpline;
+    out.modifier.profile = RoadProfile::Roadbed;
+    out.modifier.period = width;
+    out.modifier.shoulder = shoulder;
+    out.modifier.layer = 4;
+    out.road = std::move(road);
+    return out;
+}
+
+[[nodiscard]] Authored winding_road(Dice& dice) {
+    std::vector<RoadPoint> road;
+    for (cy::u32 count = 2 + dice.below(5); count > 0; --count) {
+        road.push_back(
+            {dice.between(0.0, kExtent), dice.between(0.0, kExtent), dice.between_f32(-6.0, 24.0)});
+    }
+    return roadbed(dice.between_f32(2.0, 12.0), dice.between_f32(0.0, 10.0), std::move(road));
+}
+
 /// A modifier of a kind that reaches part of the region.
 [[nodiscard]] Authored local(Dice& dice) {
-    const cy::u32 kind = dice.below(11);
+    const cy::u32 kind = dice.below(12);
     if (kind < 6) {
         return brush(dice, static_cast<BrushOp>(kind));
     }
@@ -135,6 +156,9 @@ struct Authored {
     }
     if (kind == 7) {
         return corridor(dice, ModifierKind::RiverCarve);
+    }
+    if (kind == 11) {
+        return winding_road(dice);
     }
     Authored out;
     out.modifier.bounds =
@@ -194,6 +218,11 @@ void change_a_number(Dice& dice, Authored& authored) {
     } else {
         modifier.amplitude *= 0.5F;
     }
+    if (!authored.road.empty()) {
+        RoadPoint& moved = authored.road[dice.below(static_cast<cy::u32>(authored.road.size()))];
+        moved.x = std::clamp(moved.x + dice.between(-20.0, 20.0), 0.0, kExtent);
+        moved.height += 2.0F;
+    }
 }
 
 /// One thing an author does. The last two are a stroke being drawn and being abandoned.
@@ -235,6 +264,11 @@ void build(ModifierStack& stack, const Document& document) {
         }
         if (!each.points.empty()) {
             CY_REQUIRE(stack.add_spline(index.value(), {each.points.data(), each.points.size()}));
+        }
+        if (!each.road.empty()) {
+            cy::Array<RoadPoint> curve(test::allocator());
+            CY_REQUIRE(smooth_road({each.road.data(), each.road.size()}, 2.0F, curve));
+            CY_REQUIRE(stack.add_road(index.value(), curve.span()));
         }
         if (!each.stamp.empty()) {
             CY_REQUIRE(stack.add_sculpt(index.value(), 2, {each.stamp.data(), each.stamp.size()}));
@@ -368,6 +402,40 @@ CY_TEST_CASE("a dab evaluates the tiles it reaches, and a drawn stroke those of 
     check_same(snapshot, evaluate(drawn));
 }
 
+// A road is as long as the terrain, and dragging one of its points is a gesture like a dab: it
+// costs the tiles beside that point and not the road's.
+CY_TEST_CASE("moving a road's point evaluates the tiles that part of the road reaches") {
+    std::vector<RoadPoint> line;
+    line.reserve(10);
+    for (cy::u32 at = 0; at < 10; ++at) {
+        line.push_back({8.0 + (19.0 * at), 32.0, 12.0F});
+    }
+    Document document{roadbed(4.0F, 3.0F, line)};
+    RegionSnapshot snapshot(test::allocator());
+    (void)update(snapshot, document);
+    // The curve bends from two points before the one that moved, so the first tile is all it is in.
+    document.back().road[0].z = 24.0;
+    CY_CHECK_EQ(update(snapshot, document), 1U);
+    check_same(snapshot, evaluate(document));
+    // The road's box now covers the rows below, and none of the road is in them.
+    document.back().road[9].z = 180.0;
+    CY_CHECK_LE(update(snapshot, document), 3U);
+    check_same(snapshot, evaluate(document));
+
+    // An older road keeps to its neighbourhood as well.
+    Authored crown;
+    crown.modifier.kind = ModifierKind::RoadSpline;
+    crown.modifier.period = 6.0F;
+    crown.modifier.radius = 3.0F;
+    crown.modifier.height = 14.0F;
+    crown.modifier.bounds = TerrainBounds{8.0, 30.0, 180.0, 40.0};
+    crown.points = {{8.0, 32.0}, {40.0, 32.0}, {80.0, 32.0}, {180.0, 32.0}};
+    (void)update(snapshot, {crown});
+    crown.points[0].z = 40.0;
+    CY_CHECK_EQ(update(snapshot, {crown}), 1U);
+    check_same(snapshot, evaluate({crown}));
+}
+
 // The random edits cannot be trusted to change each number while it matters, so each is changed
 // here alone. A number missing from a tile's key leaves the tile as it was.
 CY_TEST_CASE("changing any one number of a modifier changes the ground it makes") {
@@ -416,6 +484,13 @@ CY_TEST_CASE("changing any one number of a modifier changes the ground it makes"
     check("road width", {road}, [](Authored& a) { a.modifier.period = 20.0F; });
     check("road layer", {road}, [](Authored& a) { a.modifier.layer = 4; });
     check("road point", {road}, [](Authored& a) { a.points[1].z = 34.0; });
+
+    const Document bed{roadbed(6.0F, 5.0F, {{20.0, 30.0, 14.0F}, {90.0, 60.0, 18.0F}})};
+    check("roadbed width", bed, [](Authored& a) { a.modifier.period = 8.0F; });
+    check("roadbed shoulder", bed, [](Authored& a) { a.modifier.shoulder = 9.0F; });
+    check("roadbed layer", bed, [](Authored& a) { a.modifier.layer = 2; });
+    check("roadbed point", bed, [](Authored& a) { a.road[0].x = 24.0; });
+    check("roadbed height", bed, [](Authored& a) { a.road[1].height = 15.0F; });
 
     Authored stamp;
     stamp.modifier.kind = ModifierKind::Sculpt;

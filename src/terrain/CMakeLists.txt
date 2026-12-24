@@ -69,6 +69,7 @@ cy_add_module(
         src/material.cpp
         src/meshing.cpp
         src/region.cpp
+        src/road.cpp
         src/stack.cpp
         src/surface.cpp
         src/system.cpp

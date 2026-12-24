@@ -21,7 +21,9 @@ use cy_editor_visual::colour::{Semantic, Surface};
 
 use super::specialised::{SpecialisedTool, ToolDiagnostic, ToolFrame};
 use super::terrain_ground::Palette;
-use super::{Inputs, Intent, Panels, heading, nothing_here, secondary, status, terrain_author};
+use super::{
+    Inputs, Intent, Panels, heading, nothing_here, secondary, status, terrain_author, terrain_road,
+};
 use crate::theme;
 
 /// The terrain editor, drawn in the specialised-editor frame.
@@ -192,11 +194,7 @@ fn controls(
 ) {
     terrain_author::ground(ui, &mut inputs.terrain_author, terrain, stack, intents);
     ui.heading("Brush");
-    ui.horizontal_wrapped(|ui| {
-        for (tool, label) in TOOLS.into_iter().zip(TOOL_LABELS) {
-            ui.selectable_value(&mut inputs.terrain_tool, tool.into(), label);
-        }
-    });
+    tool_buttons(inputs, ui);
 
     let mut in_viewport = inputs.terrain_brush.switched_on;
     if ui
@@ -213,15 +211,10 @@ fn controls(
         ));
     }
 
-    let mut brush = surface.brush();
-    brush_row(ui, "Radius", &mut brush.radius, 0.1..=10_000.0);
-    brush_row(ui, "Strength", &mut brush.strength, 0.0..=1.0);
-    brush_row(ui, "Falloff", &mut brush.falloff, 0.0..=1.0);
-    brush_row(ui, "Spacing", &mut brush.spacing, 0.0..=1.0);
-    if brush != surface.brush()
-        && let Err(problem) = surface.set_brush(brush)
-    {
-        inputs.terrain_problem = Some(problem.to_string());
+    if inputs.terrain_road.active {
+        terrain_road::controls(inputs, shell, ui, stack, intents);
+    } else {
+        brush_rows(inputs, ui, surface);
     }
 
     heading(ui, shell, "Material layers");
@@ -287,7 +280,44 @@ fn controls(
                 intents.push(move_modifier(modifier.id, index + 1));
             }
         });
-        terrain_author::modifier_parameters(ui, &mut inputs.terrain_author, modifier, intents);
+        // A road being edited in the viewport has them beside the tool.
+        if !terrain_road::is_edited(inputs, modifier) {
+            let author = &mut inputs.terrain_author;
+            terrain_author::modifier_parameters(ui, author, modifier, &stack.layers, intents);
+        }
+    }
+}
+
+/// The brushes and the road tool, one of which is chosen.
+fn tool_buttons(inputs: &mut Inputs, ui: &mut egui::Ui) {
+    ui.horizontal_wrapped(|ui| {
+        for (tool, label) in TOOLS.into_iter().zip(TOOL_LABELS) {
+            let chosen = !inputs.terrain_road.active && inputs.terrain_tool == tool;
+            if ui.selectable_label(chosen, label).clicked() {
+                inputs.terrain_tool = tool.into();
+                inputs.terrain_road.active = false;
+            }
+        }
+        if ui
+            .selectable_label(inputs.terrain_road.active, "Roads")
+            .on_hover_text("Place and move a road's points on the ground in the 3D view.")
+            .clicked()
+        {
+            inputs.terrain_road.active = true;
+        }
+    });
+}
+
+fn brush_rows(inputs: &mut Inputs, ui: &mut egui::Ui, surface: &mut PaintingSurface) {
+    let mut brush = surface.brush();
+    brush_row(ui, "Radius", &mut brush.radius, 0.1..=10_000.0);
+    brush_row(ui, "Strength", &mut brush.strength, 0.0..=1.0);
+    brush_row(ui, "Falloff", &mut brush.falloff, 0.0..=1.0);
+    brush_row(ui, "Spacing", &mut brush.spacing, 0.0..=1.0);
+    if brush != surface.brush()
+        && let Err(problem) = surface.set_brush(brush)
+    {
+        inputs.terrain_problem = Some(problem.to_string());
     }
 }
 
@@ -370,7 +400,10 @@ fn paint_field(
         surface.cancel();
         inputs.terrain_problem = None;
     }
-    if response.drag_started()
+    // A road is placed on the ground in the 3D view, where its points can be seen and moved.
+    let strokes = !terrain_road::chosen(inputs);
+    if strokes
+        && response.drag_started()
         && let Some(position) = response.interact_pointer_pos()
         && let Err(problem) = surface.begin(sample(rect, position), extent)
     {

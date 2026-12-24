@@ -26,8 +26,9 @@ The first vertical slice supports:
   (`MaterialService::terrain_navigation_rebaked`, called through the host's
   `NavigationSourceRuntime::bake_committed`).
   Request format 2 carries brushes, noise, erosion, craters, roads and heightmaps, over the size the
-  request states; format 1, brushes only, is still read. Format 3 adds a brush stroke still being
-  drawn, which is evaluated and neither recorded nor marked stale. Format 4 also names the generation
+  request states. A road is one of two records: the older one, at one height, or a roadbed with a
+  shoulder, which stands on the ground under each point; format 1, brushes only, is still read. Format 3 adds a brush stroke still being
+  drawn or a road being moved, which is evaluated and neither recorded nor marked stale. Format 4 also names the generation
   the caller holds, and the reply then carries only the 64-quad tiles that changed since; the first
   three are answered with the whole region.
   `TerrainPreview` (`cy/editor/terrain_service.h`) holds the last region for the viewport host and

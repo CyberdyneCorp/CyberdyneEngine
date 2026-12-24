@@ -419,6 +419,7 @@ fn stable_identities(request: &[u8]) -> Vec<u8> {
             2 => 8,
             3 => 16,
             4 => 9 + counted(cursor + 9, 8),
+            6 => 13 + counted(cursor + 13, 8),
             _ => panic!("modifier kind {kind} is not in a fixture"),
         };
     }

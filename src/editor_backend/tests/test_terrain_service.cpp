@@ -500,6 +500,30 @@ Record road(cy::u64 id, float width, Height height, const std::vector<std::array
     return out;
 }
 
+Record roadbed(cy::u64 id, float width, float shoulder, Height height,
+               const std::vector<std::array<float, 2>>& points, cy::u8 layer = 0) {
+    Record out{id, 6, {}, layer};
+    put_f32(out.body, width);
+    put_f32(out.body, shoulder);
+    const Record rest = road(id, width, height, points);
+    for (std::size_t at = 4; at < rest.body.size(); ++at) {
+        out.body.push_back(rest.body[at]);
+    }
+    return out;
+}
+
+/// `stack` with the modifier at `live` marked as an edit still being made.
+std::vector<cy::u8> being_made(const std::vector<Record>& stack, std::size_t live) {
+    std::vector<cy::u8> out = records(stack);
+    out[0] = 3;
+    std::size_t at = 36;
+    for (std::size_t index = 0; index < live; ++index) {
+        at += 19 + stack[index].body.size();
+    }
+    out[at + 17] = 2;
+    return out;
+}
+
 Reply evaluate(Session& session, const std::vector<Record>& modifiers, Size size = {}) {
     const CyServiceEvent event = session.submit(records(modifiers, size));
     CY_REQUIRE_EQ(event.kind, static_cast<cy::u32>(CY_SERVICE_EVENT_COMPLETED));
@@ -738,7 +762,7 @@ private:
 };
 
 Record random_record(Dice& dice, cy::u64 id) {
-    const cy::u32 kind = dice.below(12);
+    const cy::u32 kind = dice.below(13);
     if (kind == 0) {
         return noise(id, dice.below(2), 4.0F, 24.0F, 1);
     }
@@ -751,6 +775,12 @@ Record random_record(Dice& dice, cy::u64 id) {
     if (kind == 3) {
         // Levelled to the ground under its first point, as a flatten is.
         return road(id, 6.0F, {}, {{dice.unit(), dice.unit()}, {dice.unit(), dice.unit()}}, 1);
+    }
+    if (kind == 4) {
+        return roadbed(
+            id, 5.0F, 4.0F, {},
+            {{dice.unit(), dice.unit()}, {dice.unit(), dice.unit()}, {dice.unit(), dice.unit()}},
+            2);
     }
     Stroke drawn = stroke(id, static_cast<Op>(dice.below(6)));
     drawn.radius = 3.0F + (dice.unit() * 12.0F);
@@ -904,6 +934,66 @@ CY_TEST_CASE("terrain.evaluate: a road levels its corridor and writes its layer"
     CY_CHECK_NEAR(metres(grounded, 90, 64), -8.0F, 0.1F);
 }
 
+CY_TEST_CASE("terrain.evaluate: a roadbed stands on the ground under each of its points") {
+    Session session;
+    const std::vector<std::array<float, 2>> path{{0.2F, 0.5F}, {0.5F, 0.5F}, {0.8F, 0.5F}};
+    // A mound under the last point and a pit under the first, both on the middle point's tiles.
+    const Record pit = crater(1, 0.2F, 0.5F, 12.0F, -6.0F);
+    const Record mound = crater(2, 0.8F, 0.5F, 12.0F, 9.0F);
+    const Reply over = evaluate(session, {pit, mound, roadbed(3, 8.0F, 6.0F, {}, path, 2)});
+    CY_CHECK_NEAR(metres(over, 26, 64), -6.0F, 0.25F);
+    CY_CHECK_NEAR(metres(over, 64, 64), 0.0F, 0.1F);
+    CY_CHECK_NEAR(metres(over, 102, 64), 9.0F, 0.25F);
+    // Level across, where the ground falls away from the mound's middle.
+    CY_CHECK_NEAR(metres(over, 102, 61), metres(over, 102, 64), 0.05F);
+    // Ground beneath a road is read again when it changes, and a session that saw it change answers
+    // what one that did not does.
+    const Record deeper = crater(1, 0.2F, 0.5F, 12.0F, -10.0F);
+    const std::vector<Record> changed{deeper, mound, roadbed(3, 8.0F, 6.0F, {}, path, 2)};
+    const Reply after = evaluate(session, changed);
+    CY_CHECK_NEAR(metres(after, 26, 64), -10.0F, 0.25F);
+    Session fresh;
+    CY_CHECK(evaluate(fresh, changed).heights == after.heights);
+    // A stated height holds all along it.
+    const Reply level = evaluate(session, {pit, mound, roadbed(3, 8.0F, 6.0F, {true, 4.0F}, path)});
+    for (const cy::u32 x : {26U, 45U, 64U, 83U, 102U}) {
+        CY_CHECK_NEAR(metres(level, x, 64), 4.0F, 0.05F);
+    }
+}
+
+CY_TEST_CASE("terrain.evaluate: a road being moved shows its ground and marks nothing stale") {
+    Session session;
+    const Record hill = crater(1, 0.5F, 0.3F, 20.0F, 6.0F);
+    const Record before = roadbed(2, 6.0F, 4.0F, {}, {{0.2F, 0.6F}, {0.8F, 0.6F}});
+    const Record after = roadbed(2, 6.0F, 4.0F, {}, {{0.2F, 0.6F}, {0.8F, 0.3F}});
+    // Levels to the ground the road leaves it, so the road's move moves it too.
+    Stroke plateau = stroke(3, kFlatten);
+    plateau.dabs = {{0.7F, 0.6F, 1.0F}};
+    const std::vector<Record> recorded{hill, before, brush(3, plateau)};
+    const std::vector<Record> moved{hill, after, brush(3, plateau)};
+    CY_CHECK(evaluate(session, recorded).stale.empty());
+
+    const Reply moving = decode(session.submit(being_made(moved, 1)));
+    CY_CHECK(moving.stale.empty());
+    CY_CHECK(moving.heights != evaluate(session, recorded).heights);
+    // Let go where it was, nothing was ever stale. Recorded where it went, both places are.
+    CY_CHECK(evaluate(session, recorded).stale.empty());
+    CY_CHECK(decode(session.submit(being_made(moved, 1))).stale.empty());
+    const Reply kept = evaluate(session, moved);
+    CY_CHECK(kept.heights == moving.heights);
+    CY_CHECK_GE(kept.stale.size(), 2U);
+}
+
+CY_TEST_CASE("terrain.evaluate: a road from an earlier document can be moved too") {
+    Session session;
+    const Record before = road(1, 8.0F, {true, 5.0F}, {{0.2F, 0.6F}, {0.8F, 0.6F}});
+    const Record after = road(1, 8.0F, {true, 5.0F}, {{0.2F, 0.6F}, {0.8F, 0.3F}});
+    CY_CHECK(evaluate(session, {before}).stale.empty());
+    const Reply moving = decode(session.submit(being_made({after}, 0)));
+    CY_CHECK(moving.stale.empty());
+    CY_CHECK(evaluate(session, {after}).heights == moving.heights);
+}
+
 CY_TEST_CASE("terrain.evaluate: the terrain's size is the request's") {
     Session session;
     const Record mound = crater(1, 0.5F, 0.5F, 10.0F, 5.0F);
@@ -997,7 +1087,13 @@ CY_TEST_CASE("terrain.evaluate: a generator record outside its limits is refused
         {road(1, 4.0F, {}, {{0.5F, 0.5F}}), "road"},
         {road(1, 4.0F, {}, still), "one place"},
         {road(1, 4.0F, {}, endless), "road"},
-        {Record{1, 6, {}}, "unknown kind"},
+        {roadbed(1, 4.0F, -1.0F, {}, path), "shoulder"},
+        {roadbed(1, 4.0F, nan, {}, path), "shoulder"},
+        {roadbed(1, 0.0F, 2.0F, {}, path), "road"},
+        {roadbed(1, 4.0F, 2.0F, {}, still), "one place"},
+        {roadbed(1, 4.0F, 2.0F, {}, endless), "road"},
+        {Record{1, 6, {1, 2, 3}}, "truncated"},
+        {Record{1, 7, {}}, "unknown kind"},
         {Record{1, 5, {1, 2, 3}}, "heightmap"},
     };
     for (const Case& each : cases) {
