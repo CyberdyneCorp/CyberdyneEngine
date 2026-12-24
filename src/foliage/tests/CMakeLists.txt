@@ -25,6 +25,8 @@
 #                       partial regeneration against a full one. That comparison is the M10 spike's
 #                       own finding applied to this module, and a version of it small enough to fit
 #                       in a millisecond would be a version whose regions never contended.
+#   foliage_painting    integration: brush strokes over a region `terrain::update_region()` evaluated,
+#                       compared whole with an evaluation from nothing after each kind of edit.
 #   foliage_exceptions  integration: a real `world::PersistenceOverlay`, real regeneration under a
 #                       changed rule graph version, and the re-resolution across it.
 #   foliage_fields      integration: a real `environment::FieldRegistry` and `FieldStore`, a real
@@ -85,6 +87,12 @@ function(cy_foliage_declare_tests)
         NAME foliage_placement
         KIND integration
         SOURCES "${cy_foliage_tests_dir}/test_placement.cpp"
+        DEPENDENCIES cy::foliage cy::terrain)
+
+    cy_add_test(
+        NAME foliage_painting
+        KIND integration
+        SOURCES "${cy_foliage_tests_dir}/test_painting.cpp"
         DEPENDENCIES cy::foliage cy::terrain)
 
     cy_add_test(
