@@ -26,10 +26,12 @@ and may still be the cards, whose shadow is a tree's.
 | medium | 0.8 | one level coarser |
 | low, baked | 0.5 | two levels coarser |
 
-## Brightness
+## Colour
 
-The plants' tints are multiplied by 1.4. The map draws no sky, so a crown has less light from above than on the
-third-person hillside, and it read as a hole beside the units.
+The RTS multiplies each plant's tint by one of its own (`plant_tint` in `map_render.cpp`); the shared look and
+textures are not touched, so the third-person demo and the editor draw as before. The map draws no sky, so every
+crown is lifted by 1.4 or it reads as a hole beside the units, and the fir by more. The shrub's leaf is as red as it
+is green, which over grass reads as dead, so its red is held back and its green raised.
 
 ## Draws
 

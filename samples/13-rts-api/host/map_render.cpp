@@ -159,9 +159,19 @@ constexpr u32 kRigidDraws = 8192;
 /// A plant's draws at most: two levels in a cross-fade, on screen and as casters, of two parts each
 /// and, on the broadleaf, three.
 constexpr u32 kDrawsPerPlant = 12;
-/// What a plant's tint is multiplied by. The map has no sky to light a crown from above, and one as
-/// dark as that leaves it reads as a hole beside the units.
-constexpr f32 kPlantBrightness = 1.4F;
+/// WHAT A SPECIES' TINT IS MULTIPLIED BY, here and not in the plants' shared look. The map has no
+/// sky to light a crown from above, and one as dark as that leaves it reads as a hole beside the
+/// units: the fir most, whose needles are the darkest. The shrub's leaf is as red as it is green,
+/// which over grass reads as dead.
+[[nodiscard]] Vec3 plant_tint(const std::string& species) noexcept {
+    if (species == "bush") {
+        return Vec3{0.92F, 1.6F, 0.95F};
+    }
+    if (species == "pine") {
+        return Vec3{1.65F, 1.95F, 1.65F};
+    }
+    return Vec3{1.4F, 1.4F, 1.4F};
+}
 
 /// HOW FINELY A TIER DRAWS ITS PLANTS. The player's camera is some thirty metres up, where a tree
 /// is a tenth of the screen, and looks down on it: no tier draws the far cards, which are upright.
@@ -1313,7 +1323,8 @@ struct MapRenderer::State {
                                                        plant.yaw, plant.scale) *
                                Mat4::from_scale(fits[shape]);
             const Vec3 tint = kind.tint_a + ((kind.tint_b - kind.tint_a) * shade);
-            if (Status placed = add_instance(first + shape, world, tint * kPlantBrightness, 0);
+            if (Status placed = add_instance(first + shape, world,
+                                             cy::cwise_mul(tint, plant_tint(kind.name)), 0);
                 !placed) {
                 return placed;
             }
