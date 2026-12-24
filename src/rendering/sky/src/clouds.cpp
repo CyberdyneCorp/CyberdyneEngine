@@ -191,6 +191,35 @@ usize CloudWeatherMap::index_of(i32 x, i32 z) const noexcept {
     return (static_cast<usize>(wrap_cell(z, cells_)) * cells_) + wrap_cell(x, cells_);
 }
 
+namespace {
+
+/// How far cell `at` has turned into the cell one whole map before it: nothing over the first four
+/// fifths, then evenly, so the last cell meets the first.
+[[nodiscard]] f32 wrap_share(u32 at, u32 cells) noexcept {
+    const u32 strip = cells / 5U;
+    const u32 begins = cells - strip;
+    return at < begins ? 0.0F : static_cast<f32>(at - begins + 1U) / static_cast<f32>(strip + 1U);
+}
+
+/// `noise` made to repeat every `cells`. The map is sampled wrapped, and noise that did not agree
+/// with itself there cut the clouds off in a straight wall along both axes.
+template <typename Noise>
+[[nodiscard]] f32 periodic_weather(u32 x, u32 z, u32 cells, const Noise& noise) noexcept {
+    const auto fx = static_cast<f32>(x);
+    const auto fz = static_cast<f32>(z);
+    const auto period = static_cast<f32>(cells);
+    const f32 across = wrap_share(x, cells);
+    const f32 along = wrap_share(z, cells);
+    const auto row = [&](f32 at_z) {
+        const f32 here = noise(fx, at_z);
+        return across > 0.0F ? math::lerp(here, noise(fx - period, at_z), across) : here;
+    };
+    const f32 here = row(fz);
+    return along > 0.0F ? math::lerp(here, row(fz - period), along) : here;
+}
+
+}  // namespace
+
 Status CloudWeatherMap::configure(u32 cells_per_edge, f32 cell_metres) noexcept {
     if (cells_per_edge == 0) {
         return fail(ErrorCode::InvalidArgument, "CloudWeatherMap: a map needs at least one cell");
@@ -246,10 +275,13 @@ Status CloudWeatherMap::generate(u64 seed, f32 base_coverage, f32 storminess) no
         for (u32 x = 0; x < cells_; ++x) {
             // Two octaves at tens of kilometres: weather systems, not clouds. The clouds are the
             // reconstruction's job and this map has no business resolving them.
-            const Vec3 position{static_cast<f32>(x) * kilometres * 0.04F, 0.0F,
-                                static_cast<f32>(z) * kilometres * 0.04F};
-            const f32 systems = fbm(position, 3, noise_seed);
-            const f32 fronts = fbm(position * 0.35F, 2, noise_seed + 104729U);
+            const f32 systems = periodic_weather(x, z, cells_, [&](f32 cell_x, f32 cell_z) {
+                return fbm(Vec3{cell_x, 0.0F, cell_z} * (kilometres * 0.04F), 3, noise_seed);
+            });
+            const f32 fronts = periodic_weather(x, z, cells_, [&](f32 cell_x, f32 cell_z) {
+                return fbm(Vec3{cell_x, 0.0F, cell_z} * (kilometres * 0.04F) * 0.35F, 2,
+                           noise_seed + 104729U);
+            });
             const f32 coverage = math::saturate(base_coverage + ((systems - 0.5F) * 0.9F));
             const f32 type = math::saturate((fronts * 0.6F) + (storminess * 0.7F));
             const f32 moisture = math::saturate((coverage * 0.6F) + (fronts * 0.4F));

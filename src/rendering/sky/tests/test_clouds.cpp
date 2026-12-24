@@ -17,6 +17,7 @@
 #include <cy/rendering/sky/horizon_filter.h>
 #include <cy/rendering/sky/profile.h>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstring>
@@ -70,6 +71,36 @@ CY_TEST_CASE("weather upload preserves the map's three stored quantized channels
     CY_CHECK_EQ(words[1], 0x80FF00U);
     CY_CHECK_EQ(words[2], 0xFF0080U);
     CY_CHECK_EQ(words[3], 0xFFFFFFU);
+}
+
+// The map repeats every `cells * cell_metres`. Where its first and last cells disagreed, a cloud
+// ended in a straight wall along the axes, kilometres long.
+CY_TEST_CASE("clouds: generated weather repeats without a step at the map's edge") {
+    CloudWeatherMap map;
+
+    CY_REQUIRE(map.configure(40, 1000.0F));
+    const auto channels = [&](f32 along, f32 across, bool east) {
+        const CloudMapSample at = east ? map.sample(along, across) : map.sample(across, along);
+        return Vec3{at.coverage, at.type, at.moisture};
+    };
+    CY_REQUIRE(map.generate(0x5EED, 0.5F, 0.3F));
+    f32 inside = 0.0F;
+    f32 edge = 0.0F;
+    for (u32 cell = 0; cell < 40U; ++cell) {
+        const f32 along = (static_cast<f32>(cell) + 0.5F) * 1000.0F;
+        for (u32 step = 0; step < 20U; ++step) {
+            const f32 across = (static_cast<f32>((step / 2U) * 4U) + 0.5F) * 1000.0F;
+            const bool east = step % 2U == 0U;
+            const Vec3 change =
+                channels(along + 1000.0F, across, east) - channels(along, across, east);
+            f32& largest = cell == 39U ? edge : inside;
+            largest =
+                std::max({largest, std::abs(change.x), std::abs(change.y), std::abs(change.z)});
+        }
+    }
+    CY_TEST_INFO(edge);
+    CY_TEST_INFO(inside);
+    CY_CHECK(edge <= inside);
 }
 
 CY_TEST_CASE("clouds: a weather map fine enough to be a volume is refused") {
