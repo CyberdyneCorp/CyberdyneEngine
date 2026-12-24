@@ -174,6 +174,7 @@ layers, draws `baked` and says why on the error stream. The eye's place on the g
 every frame, into a buffer of that frame's own slot, because the frame before may still be drawing.
 The layers' textures are kept as blocks on the device, and decoded to half-size RGBA8 on one without
 them; `--uncompressed-ground` takes that path, and `rts map ground texels=` reports which was taken.
+`--uncompressed-plants` and `rts map plants texels=` are the same for the trees, which decode at full size.
 `--look x,y,z,x,y,z` renders from a fixed eye towards a target. The costs above are the 200-unit stress's;
 at eye height along a road, where the slant is longest, `high` takes 1.1 ms in all.
 

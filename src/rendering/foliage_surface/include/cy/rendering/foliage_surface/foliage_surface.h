@@ -12,8 +12,10 @@
 //   base_color_factor, base_color_texture   the leaf, its cut-out in alpha
 //   alpha_cutoff                            zero is wood: nothing is cut out
 //   subsurface_color                        what light keeps of itself going through; black is
-//   opaque normal_texture                          R, G the slope; B how open the texel is to the
-//   sky roughness_factor
+//                                           opaque
+//   normal_texture                          R, G the slope: two channels, so BC5 holds it
+//   detail_texture                          R how open the texel is to the sky: BC4 holds it
+//   roughness_factor
 //
 // A DRAW'S BLEND MODE STAYS `Opaque`. `BlendMode::Masked` says what the material is; the recorder's
 // geometry passes walk the opaque layer, and the pipelines selected here do the cutting there.
@@ -36,6 +38,8 @@ struct MaterialWords {
     u32 alpha_cutoff = 0;
     u32 subsurface_color = 0;
     u32 normal_texture = 0;
+    /// `detail_texture`'s.
+    u32 openness_texture = 0;
 };
 
 /// What a material's plant answers the wind with: `foliage::SpeciesDeclaration`'s fields.

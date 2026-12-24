@@ -22,6 +22,14 @@ cy_add_module(
     PUBLIC_DEPENDENCIES cy::core-base cy::core-math cy::core-memory cy::rendering-culling
                         cy::rendering-pipeline cy::rhi cy::servers-render)
 
+# A cut-out's mips are a cook's output, and the same image is the same bytes on every machine. A fused
+# multiply-add rounds once where two operations round twice, and an ARM compiler fuses by default.
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(cy_rendering_foliage_surface PRIVATE -ffp-contract=off)
+elseif(MSVC)
+    target_compile_options(cy_rendering_foliage_surface PRIVATE /fp:precise)
+endif()
+
 if(CY_BUILD_TESTS AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/CMakeLists.txt")
     add_subdirectory(tests)
 endif()

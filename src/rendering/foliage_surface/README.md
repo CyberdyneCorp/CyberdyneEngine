@@ -24,9 +24,10 @@ an opaque draw costs what it did.
 
 ## What a renderer does
 
-1. Material: `alpha_cutoff`, `subsurface_color` (the light a leaf lets through) and `normal_texture`
-   — RG the normal over the card, B how open the texel is to the sky — of the standard material.
-   A cutoff of zero is wood.
+1. Material: `alpha_cutoff`, `subsurface_color` (the light a leaf lets through), `normal_texture`
+   (RG the normal over the card) and `detail_texture` (R how open the texel is to the sky) of the
+   standard material. They are two images because no block format holds a normal and a third channel
+   well. A cutoff of zero is wood.
 2. Vertices: `pack_place` writes openness and phase where a rigid mesh keeps its tangent, and height
    and radius where it keeps lightmap coordinates. Bind the latter as `GeometrySource::lightmap_uvs`.
 3. A plant's yaw phase goes in its instance's `tint[3]`; a level's fade word in its draw's

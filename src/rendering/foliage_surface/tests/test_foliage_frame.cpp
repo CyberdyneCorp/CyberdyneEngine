@@ -20,7 +20,9 @@
 //   (d) in still air the frame is the same bytes at every time and nothing has moved; in wind the
 //       card moves, and its motion vectors are the displacement `cy::foliage` computes;
 //   (e) the two levels of a cross-fade keep complementary pixels;
-//   (f) needles thinner than a pixel keep their share of it, and do not fuse into a flake.
+//   (f) needles thinner than a pixel keep their share of it, and do not fuse into a flake;
+//   (k) a leaf's slope is its normal image's first two channels and its openness its other image's
+//       first, whatever else either holds.
 
 #include "device.h"
 #include "frame_scene.h"
@@ -180,6 +182,24 @@ public:
 
     [[nodiscard]] bool ready() const noexcept { return ready_; }
     [[nodiscard]] const FrameScene& scene() const noexcept { return scene_; }
+    /// The leaf's normal and openness images, a colour each. The texture keeps what it was given
+    /// for the life of the scene.
+    [[nodiscard]] bool bind_images(const u8 (&normal)[4], const u8 (&openness)[4]) {
+        const rendering::StandardParameters ids;
+        const std::pair<rendering::ParameterId, const u8*> images[] = {
+            {ids.normal_texture, normal}, {ids.detail_texture, openness}};
+        rendering::MaterialTable& table = scene_.assembly().materials();
+        for (const auto& [parameter, colour] : images) {
+            const auto texture = upload_colour(colour);
+            if (!texture ||
+                !table.set_texture(scene_.material_program(), scene_.material_slots()[kPlant],
+                                   parameter, textures_.slot_of(*texture))) {
+                return false;
+            }
+        }
+        resident_ = textures_.slots({slots_, std::size(slots_)});
+        return resident_ <= std::size(slots_);
+    }
     void set_instancing(bool on) noexcept { scene_.recorder().set_instancing(on); }
 
     [[nodiscard]] bool render(const Card& card, const plants::WindFrame& wind, Frame& out) {
@@ -380,10 +400,10 @@ private:
         upload.view.shadow_control[1] = sun;
         upload.view.shadow_control[2] = kShadowExtent;
         upload.view.shadow_control[3] = 1U;
-        const rendering::pipeline::MaterialTextureSlot slots[2] = {
-            self.leaf_, {kShadowSlot, self.shadow_view_}};
-        return self.scene_.set_frame_textures(
-            Span<const rendering::pipeline::MaterialTextureSlot>(slots));
+        std::vector<rendering::pipeline::MaterialTextureSlot> slots(self.slots_,
+                                                                    self.slots_ + self.resident_);
+        slots.push_back({kShadowSlot, self.shadow_view_});
+        return self.scene_.set_frame_textures({slots.data(), slots.size()});
     }
 
     static void record_copy(const rendering::PassContext& context, void* user) noexcept {
@@ -467,10 +487,29 @@ private:
             return false;
         }
         const rendering::pipeline::TextureUpload upload{*texture, {texels.data(), texels.size()}};
-        if (!textures_.upload(server_, {&upload, 1}) || textures_.slots({&leaf_, 1}) != 1U) {
+        if (!textures_.upload(server_, {&upload, 1}) || textures_.slots({slots_, 1}) != 1U) {
             return false;
         }
-        return scene_.bind_material_texture(textures_.slot_of(*texture), {&leaf_, 1}).has_value();
+        return scene_.bind_material_texture(textures_.slot_of(*texture), {slots_, 1}).has_value();
+    }
+
+    /// A texture of one colour.
+    [[nodiscard]] Expected<render::TextureHandle, Error> upload_colour(const u8* colour) {
+        render::TextureRecord record;
+        record.format = render::TextureFormat::Rgba8Unorm;
+        record.usage_class = render::TextureUsageClass::Data;
+        record.width = 1;
+        record.height = 1;
+        record.mip_levels = 1;
+        record.name = Name::intern("plant test colour");
+        auto texture = server_.create_texture(record);
+        if (texture) {
+            const rendering::pipeline::TextureUpload upload{*texture, {colour, 4}};
+            if (Status sent = textures_.upload(server_, {&upload, 1}); !sent) {
+                return make_unexpected(sent.error());
+            }
+        }
+        return texture;
     }
 
     [[nodiscard]] bool create_surface() {
@@ -481,7 +520,7 @@ private:
             return parameter != nullptr ? parameter->offset / 4U : 0U;
         };
         const plants::MaterialWords words{word(ids.alpha_cutoff), word(ids.subsurface_color),
-                                          word(ids.normal_texture)};
+                                          word(ids.normal_texture), word(ids.detail_texture)};
         const plants::WindResponse responses[pipeline_test::kMaterialCount] = {
             {}, {kAmplitude, kStiffness, 1U}, {}, {}};
         return surface_
@@ -543,7 +582,9 @@ private:
     rendering::pipeline::MaterialTextureTable textures_;
     plants::FoliageSurface surface_;
     Card card_;
-    rendering::pipeline::MaterialTextureSlot leaf_;
+    /// What the frame's table holds: the card's texture, then what `bind_images` adds.
+    rendering::pipeline::MaterialTextureSlot slots_[16];
+    u32 resident_ = 1;
     rhi::BufferHandle velocity_buffer_;
     rhi::BufferHandle shadow_buffer_;
     rhi::BufferHandle radiance_buffer_;
@@ -755,6 +796,34 @@ CY_TEST_CASE("(c) the sun behind a leaf comes through it, and through nothing op
     CY_CHECK_GT(gain(1), 25);
     // The leaf's own colour of light, not a brighter leaf.
     CY_CHECK_GT(gain(1), gain(2));
+    CY_CHECK_EQ(fixture.device.validation_errors(), 0U);
+}
+
+CY_TEST_CASE("(k) a leaf's slope and its openness are each read from their own image") {
+    Fixture fixture;
+    if (fixture.skip()) {
+        return;
+    }
+    PlantScene scene(fixture.device);
+    CY_REQUIRE(scene.ready());
+    const Card card;
+    const usize middle = pixel_at(scene.scene(), 0.5F, 0.5F);
+    const auto shade = [&](const u8(&normal)[4], const u8(&openness)[4]) {
+        CY_REQUIRE(scene.bind_images(normal, openness));
+        Frame frame;
+        CY_REQUIRE(scene.render(card, kStill, frame));
+        return channel(frame.pixels[middle], 1);
+    };
+    const i32 open = shade({128, 128, 255, 255}, {255, 0, 0, 255});
+    const i32 closed = shade({128, 128, 255, 255}, {0, 255, 255, 255});
+    CY_TEST_MESSAGE("open ", open, ", closed ", closed);
+    CY_CHECK_GT(open - closed, 20);
+    // What a two-channel and a one-channel format leave at zero changes nothing.
+    CY_CHECK_EQ(shade({128, 128, 0, 255}, {255, 255, 255, 255}), open);
+    // The card is lit from its left, so a slope to the right is darker.
+    CY_CHECK_GT(std::abs(shade({255, 128, 255, 255}, {255, 0, 0, 255}) -
+                         shade({0, 128, 255, 255}, {255, 0, 0, 255})),
+                5);
     CY_CHECK_EQ(fixture.device.validation_errors(), 0U);
 }
 

@@ -29,11 +29,12 @@ struct FrameWords {
     f32 seconds[2];
     u32 cutoff_word;
     u32 transmission_word;
-    u32 detail_word;
-    u32 unused[3];
+    u32 normal_word;
+    u32 openness_word;
+    u32 unused[2];
 };
 static_assert(sizeof(FrameWords) == 64 && offsetof(FrameWords, seconds) == 32 &&
-              offsetof(FrameWords, detail_word) == 48);
+              offsetof(FrameWords, normal_word) == 48);
 
 /// `FoliageSpecies` in foliage_surface.slang.
 struct SpeciesWords {
@@ -296,6 +297,7 @@ void FoliageSurface::place(u32 slot, const WindFrame& wind) noexcept {
                            words_.alpha_cutoff,
                            words_.subsurface_color,
                            words_.normal_texture,
+                           words_.openness_texture,
                            {}};
     std::memcpy(device_->buffer_mapped_pointer(frames_[slot_]), &words, sizeof(words));
 }

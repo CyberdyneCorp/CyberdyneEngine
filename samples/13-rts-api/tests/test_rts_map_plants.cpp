@@ -84,7 +84,7 @@ CY_TEST_CASE("the RTS map's trees hide no more of a unit than the kit's did") {
                              content, report, detail, map::LayerTexels::Blocks)
                    .has_value());
     plants::PlantDraw draw;
-    CY_REQUIRE(draw.load(CY_RTS_MAP_PLANTS).has_value());
+    CY_REQUIRE(draw.load(CY_RTS_MAP_PLANTS, true).has_value());
     Geometry geometry;
     u32 grown = 0;
     for (const map::FoliageSpecies& species : content.foliage.species) {
@@ -111,7 +111,7 @@ CY_TEST_CASE("the RTS map's trees hide no more of a unit than the kit's did") {
 
 CY_TEST_CASE("a plant's draws follow its distance, the tier and what can see it") {
     plants::PlantDraw draw;
-    CY_REQUIRE(draw.load(CY_RTS_MAP_PLANTS).has_value());
+    CY_REQUIRE(draw.load(CY_RTS_MAP_PLANTS, true).has_value());
     Geometry geometry;
     const std::vector<plants::Mesh> shapes = draw.append("pine", geometry.streams());
     CY_REQUIRE(!shapes.empty());

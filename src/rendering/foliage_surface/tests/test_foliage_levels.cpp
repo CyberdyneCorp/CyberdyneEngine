@@ -15,6 +15,7 @@ using namespace cy::rendering::foliage;
 using cy::f32;
 using cy::Span;
 using cy::u32;
+using cy::u64;
 using cy::u8;
 using cy::usize;
 using cy::render::MeshLod;
@@ -77,6 +78,22 @@ CY_TEST_CASE("every level of a cut-out keeps the share of the leaf the first one
     }
     // What the plain average does to the same leaf, which is why this exists.
     CY_CHECK_LT(alpha_coverage(level_of(averaged, kEdge, 3), kCutoff), wanted * 0.25F);
+}
+
+CY_TEST_CASE("a cut-out's mips are the same bytes on every machine") {
+    // Every byte in every channel, unrelated to its neighbours. A digest and not a second run: two
+    // runs on one machine agree whatever its compiler fused and its C library rounds.
+    constexpr u32 kEdge = 64;
+    std::vector<u8> image(static_cast<usize>(kEdge) * kEdge * 4U);
+    for (u32 at = 0; at < image.size(); ++at) {
+        image[at] = static_cast<u8>((at * 2654435761U) >> 24U);
+    }
+    u64 digest = 0xCBF2'9CE4'8422'2325U;
+    for (const u8 byte :
+         build_coverage_mips({image.data(), image.size()}, kEdge, kEdge, kCutoff, true)) {
+        digest = (digest ^ byte) * 0x0000'0100'0000'01B3U;
+    }
+    CY_CHECK_EQ(digest, 0x2F67'BFF5'487D'0CBAU);
 }
 
 CY_TEST_CASE("an empty cut-out stays empty and a whole one stays whole") {

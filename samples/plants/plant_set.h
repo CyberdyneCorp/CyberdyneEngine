@@ -3,8 +3,9 @@
 // file, with every texture's mips built.
 //
 // COOKED, IN ORDER: the magic, the image count and the species count; each image as its width,
-// height and colour space, then its RGBA8 mip chain; each species as its name, its materials'
-// images and the bytes of its `.plant` file, which tools/content/make_plants.py describes.
+// height, colour space and `ImageFormat`, then its mip chain; each species as its name, its
+// materials' images and the bytes of its `.plant` file, which tools/content/make_plants.py
+// describes.
 
 #pragma once
 
@@ -23,11 +24,25 @@ inline constexpr cy::u32 kNoImage = 0xFFFFFFFFU;
 /// material is drawn with.
 inline constexpr cy::f32 kLeafCutoff = 0.5F;
 
+/// How an image's texels are stored. Persistent: the numbers are in the cooked file.
+enum class ImageFormat : cy::u32 {
+    Rgba8 = 0,
+    Rg8 = 1,
+    R8 = 2,
+    Bc7 = 3,
+    Bc5 = 4,
+    Bc4 = 5,
+};
+
+/// Bytes of one level.
+[[nodiscard]] cy::usize level_bytes(ImageFormat format, cy::u32 width, cy::u32 height) noexcept;
+
 struct Image {
     cy::u32 width = 0;
     cy::u32 height = 0;
     bool srgb = false;
-    /// RGBA8, level 0 first, each level tightly packed.
+    ImageFormat format = ImageFormat::Rgba8;
+    /// Level 0 first, each level tightly packed.
     std::vector<cy::u8> mips;
 };
 
@@ -36,8 +51,10 @@ struct Material {
     /// Cut out and seen from both sides; wood is neither.
     bool leaf = false;
     cy::u32 colour = kNoImage;
-    /// The normal over the card and how open the texel is to the sky.
-    cy::u32 detail = kNoImage;
+    /// The normal over the card: its slope, in two channels.
+    cy::u32 normal = kNoImage;
+    /// How open the texel is to the sky, in one.
+    cy::u32 openness = kNoImage;
 };
 
 struct Part {

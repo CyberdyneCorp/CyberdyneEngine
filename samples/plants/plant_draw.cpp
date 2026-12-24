@@ -12,6 +12,7 @@
 #include <utility>
 
 #include "breeze.h"
+#include "plant_images.h"
 #include "plant_look.h"
 
 namespace sample::plants {
@@ -61,14 +62,17 @@ struct MaterialWriter {
         return set ? table.set_texture(program, slot, ids.base_color_texture, texture) : set;
     }
 
-    [[nodiscard]] Status leaf(u32 slot, Vec3 through, u32 detail) const noexcept {
+    [[nodiscard]] Status leaf(u32 slot, Vec3 through, u32 normal, u32 openness) const noexcept {
         const rendering::StandardParameters ids;
         Status set = table.set_float(program, slot, ids.alpha_cutoff, kLeafCutoff);
         if (set) {
             set = table.set_color(program, slot, ids.subsurface_color,
                                   Vec4{through.x, through.y, through.z, 1.0F});
         }
-        return set ? table.set_texture(program, slot, ids.normal_texture, detail) : set;
+        if (set) {
+            set = table.set_texture(program, slot, ids.normal_texture, normal);
+        }
+        return set ? table.set_texture(program, slot, ids.detail_texture, openness) : set;
     }
 };
 
@@ -77,7 +81,8 @@ struct MaterialWriter {
     const Vec3 colour = material.leaf ? look.leaf_colour : Vec3{1.0F, 1.0F, 1.0F};
     const f32 roughness = material.leaf ? kLeafRoughness : kWoodRoughness;
     Status set = writer.surface(slot, colour, roughness, images[material.colour]);
-    return set && material.leaf ? writer.leaf(slot, look.transmission, images[material.detail])
+    return set && material.leaf ? writer.leaf(slot, look.transmission, images[material.normal],
+                                              images[material.openness])
                                 : set;
 }
 
@@ -140,9 +145,14 @@ Vec3 scale_to_fill(Vec3 low, Vec3 high, Vec3 other_low, Vec3 other_high) noexcep
     return Vec3{breadth, height, breadth};
 }
 
-Status PlantDraw::load(const std::string& path) {
+Status PlantDraw::load(const std::string& path, bool blocks) {
     if (Status read = load_plant_set(path, set_); !read) {
         return read;
+    }
+    if (!blocks) {
+        if (Status decoded = uncompress_images(set_); !decoded) {
+            return decoded;
+        }
     }
     materials_.clear();
     for (const Species& species : set_.species) {
@@ -196,13 +206,14 @@ Status PlantDraw::create(cy::rhi::Device& device,
     const rendering::StandardParameters ids;
     const rendering::MaterialParameter* cutoff = program.find(ids.alpha_cutoff);
     const rendering::MaterialParameter* through = program.find(ids.subsurface_color);
-    const rendering::MaterialParameter* detail = program.find(ids.normal_texture);
-    if (cutoff == nullptr || through == nullptr || detail == nullptr) {
+    const rendering::MaterialParameter* normal = program.find(ids.normal_texture);
+    const rendering::MaterialParameter* openness = program.find(ids.detail_texture);
+    if (cutoff == nullptr || through == nullptr || normal == nullptr || openness == nullptr) {
         return cy::fail(cy::ErrorCode::NotFound,
                         "the standard material lacks a parameter a plant reads");
     }
     const foliage::MaterialWords words{cutoff->offset / 4U, through->offset / 4U,
-                                       detail->offset / 4U};
+                                       normal->offset / 4U, openness->offset / 4U};
     return surface_.create(
         device, pipelines, words,
         cy::Span<const foliage::WindResponse>(responses.data(), responses.size()));
