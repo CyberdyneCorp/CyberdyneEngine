@@ -612,6 +612,7 @@ void JobSystemImpl::execute(u32 participant, u32 task) noexcept {
     TaskRecord& record = records[task];
 
     const i64 started = monotonic_now_ns();
+    me.end_idle(started);
     if (record.ready_ns != 0) {
         const i64 latency = started - record.ready_ns;
         if (latency > 0) {
@@ -787,33 +788,59 @@ void JobSystemImpl::wake_all() noexcept {
     idle_cv.notify_all();
 }
 
+void Participant::begin_idle() noexcept {
+    if (idle) {
+        return;
+    }
+    idle = true;
+    ScopedLock<SpinLock> held(idle_clock_lock);
+    idle_since_ns = monotonic_now_ns();
+}
+
+void Participant::end_idle(i64 now) noexcept {
+    if (!idle) {
+        return;
+    }
+    idle = false;
+    ScopedLock<SpinLock> held(idle_clock_lock);
+    idle_banked_ns += static_cast<u64>(now > idle_since_ns ? now - idle_since_ns : 0);
+    idle_since_ns = 0;
+}
+
+u64 Participant::idle_ns() const noexcept {
+    ScopedLock<SpinLock> held(idle_clock_lock);
+    const i64 now = monotonic_now_ns();
+    const bool open = idle_since_ns != 0 && now > idle_since_ns;
+    return idle_banked_ns + static_cast<u64>(open ? now - idle_since_ns : 0);
+}
+
+void Participant::reset_idle() noexcept {
+    ScopedLock<SpinLock> held(idle_clock_lock);
+    idle_banked_ns = 0;
+    if (idle_since_ns != 0) {
+        idle_since_ns = monotonic_now_ns();
+    }
+}
+
 void JobSystemImpl::worker_main(u32 participant) noexcept {
     set_thread_role(ThreadRole::Worker, participant);
     bind_worker_participant(*this, participant);
 
     Participant& me = participants[participant];
     u32 spins = 0;
-    // Idle time is measured from the first failed attempt to find work until the next successful
-    // one — the spin included, not only the sleep. A worker spinning for work is idle, and a report
-    // that counted only the sleep would show a saturated pool spinning at full utilisation, which
-    // is the opposite of what "idle workers are explained" is for.
-    i64 idle_started = 0;
+    // Idle time is measured from the first failed attempt to find work until the next task starts,
+    // which is where `execute` closes it — the spin included, not only the sleep. A worker spinning
+    // for work is idle, and a report that counted only the sleep would show a saturated pool
+    // spinning at full utilisation, which is the opposite of what "idle workers are explained" is
+    // for.
 
     while (!stopping.load(std::memory_order_acquire)) {
         if (run_one(participant)) {
-            if (idle_started != 0) {
-                const i64 now = monotonic_now_ns();
-                me.idle_ns.fetch_add(static_cast<u64>(now > idle_started ? now - idle_started : 0),
-                                     std::memory_order_relaxed);
-                idle_started = 0;
-            }
             spins = 0;
             continue;
         }
 
-        if (idle_started == 0) {
-            idle_started = monotonic_now_ns();
-        }
+        me.begin_idle();
         ++spins;
         if (spins < 64) {
             SpinLock::cpu_relax();
@@ -833,22 +860,10 @@ void JobSystemImpl::worker_main(u32 participant) noexcept {
         idle_lock.unlock();
         waiters.fetch_sub(1, std::memory_order_relaxed);
 
-        // Bank the interval here as well as on success. A worker that never gets any work would
-        // otherwise report nothing until the system shut down — and a report read at a frame
-        // boundary, which is when anyone asks, would show a pool with no idle time in the very
-        // case where every worker was idle.
-        const i64 now = monotonic_now_ns();
-        me.idle_ns.fetch_add(static_cast<u64>(now > idle_started ? now - idle_started : 0),
-                             std::memory_order_relaxed);
-        idle_started = 0;
         spins = 0;
     }
 
-    if (idle_started != 0) {
-        const i64 now = monotonic_now_ns();
-        me.idle_ns.fetch_add(static_cast<u64>(now > idle_started ? now - idle_started : 0),
-                             std::memory_order_relaxed);
-    }
+    me.end_idle(monotonic_now_ns());
 }
 
 void JobSystemImpl::watchdog_main() noexcept {
@@ -1389,7 +1404,7 @@ JobSystemStats JobSystem::stats() const noexcept {
     for (u32 p = 0; p < impl.participant_count; ++p) {
         const detail::Participant& participant = impl.participants[p];
         out.worker_busy_ns += participant.busy_ns.load(std::memory_order_relaxed);
-        out.worker_idle_ns += participant.idle_ns.load(std::memory_order_relaxed);
+        out.worker_idle_ns += participant.idle_ns();
         out.steal_attempts += participant.steal_attempts.load(std::memory_order_relaxed);
         out.steal_successes += participant.steal_successes.load(std::memory_order_relaxed);
         for (const auto& queue : participant.queues) {
@@ -1420,7 +1435,7 @@ void JobSystem::reset_stats() noexcept {
     impl.peak_in_flight.store(0, std::memory_order_relaxed);
     for (u32 p = 0; p < impl.participant_count; ++p) {
         impl.participants[p].busy_ns.store(0, std::memory_order_relaxed);
-        impl.participants[p].idle_ns.store(0, std::memory_order_relaxed);
+        impl.participants[p].reset_idle();
         impl.participants[p].executed.store(0, std::memory_order_relaxed);
         impl.participants[p].steal_attempts.store(0, std::memory_order_relaxed);
         impl.participants[p].steal_successes.store(0, std::memory_order_relaxed);

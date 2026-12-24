@@ -41,6 +41,16 @@ void short_step(const TaskContext&, void*) noexcept {
     burn_ms(1);
 }
 
+/// Waits until a worker thread has started and found nothing to do. A thread the system has not
+/// scheduled yet is not idle, and on a busy machine that can be all of them.
+[[nodiscard]] bool a_worker_went_idle(const JobSystem& system) noexcept {
+    const i64 give_up = monotonic_now_ns() + 10'000'000'000;
+    while (system.stats().worker_idle_ns == 0 && monotonic_now_ns() < give_up) {
+        Thread::yield();
+    }
+    return system.stats().worker_idle_ns > 0;
+}
+
 /// A temporary path for a trace artefact, removed by the destructor.
 class ScopedTraceFile {
 public:
@@ -158,6 +168,7 @@ CY_TEST_CASE("idle and busy time are both reported, so an idle worker can be exp
     config.worker_count = 3;
     ScopedJobSystem system(config);
     CY_REQUIRE(system.started());
+    CY_REQUIRE(a_worker_went_idle(*system));
     system->reset_stats();
 
     // A strictly serial chain on a three-worker pool: two workers can have nothing to do, and the
@@ -183,6 +194,55 @@ CY_TEST_CASE("idle and busy time are both reported, so an idle worker can be exp
     CY_CHECK_EQ(stats.tasks_executed, 4u);
     CY_CHECK(stats.worker_busy_ns > 0);
     CY_CHECK(stats.worker_idle_ns > 0);
+}
+
+CY_TEST_CASE("a worker that is still idle has its idle time reported, and only since the reset") {
+    JobSystemConfig config;
+    config.worker_count = 3;
+    ScopedJobSystem system(config);
+    CY_REQUIRE(system.started());
+
+    // Nothing is ever submitted, so a worker that has gone idle stays idle.
+    CY_REQUIRE(a_worker_went_idle(*system));
+
+    u32 unreported = 0;
+    u32 over_reported = 0;
+    for (u32 round = 0; round < 50; ++round) {
+        const i64 before = monotonic_now_ns();
+        system->reset_stats();
+        const i64 reset_done = monotonic_now_ns();
+        while (monotonic_now_ns() - reset_done < 50'000) {
+        }
+        const u64 idle = system->stats().worker_idle_ns;
+        const u64 elapsed = static_cast<u64>(monotonic_now_ns() - before);
+        unreported += idle == 0 ? 1 : 0;
+        over_reported += idle > elapsed * config.worker_count ? 1 : 0;
+    }
+    CY_CHECK_EQ(unreported, 0u);
+    CY_CHECK_EQ(over_reported, 0u);
+}
+
+CY_TEST_CASE("a task's own time is busy and not idle as well") {
+    JobSystemConfig config;
+    config.worker_count = 1;
+    ScopedJobSystem system(config);
+    CY_REQUIRE(system.started());
+
+    const i64 before = monotonic_now_ns();
+    system->reset_stats();
+    // Polled rather than waited for: a waiting thread helps, and the worker has to run these.
+    for (u32 i = 0; i < 5; ++i) {
+        CY_REQUIRE(system->submit(&long_step, nullptr, "timed").has_value());
+        while (system->stats().tasks_executed <= i) {
+            Thread::yield();
+        }
+        Thread::sleep_for_ns(2'000'000);
+    }
+    const JobSystemStats stats = system->stats();
+    const u64 elapsed = static_cast<u64>(monotonic_now_ns() - before);
+
+    CY_CHECK(stats.worker_busy_ns >= 5u * 4'000'000u);
+    CY_CHECK(stats.worker_busy_ns + stats.worker_idle_ns <= elapsed);
 }
 
 CY_TEST_CASE("job and task events land on the M0 shared trace") {
