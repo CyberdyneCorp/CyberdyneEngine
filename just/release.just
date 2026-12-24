@@ -41,7 +41,7 @@ release-test:
 # manifest says which profile it was either way. A target is packaged on its own operating system:
 # `macos` on a Mac, `windows` on Windows, and asking for another is refused by name.
 
-# Package a game as a signed, self-contained artefact. Usage: just package <rts|fps|tps|ship|all> <linux|windows|macos|host> [--profile <p>] [--key <file>] [--out <dir>]
+# Package a game as a signed, self-contained artefact. Usage: just package <rts|fps|tps|ship|world|all> <linux|windows|macos|host> [--profile <p>] [--key <file>] [--out <dir>] [--project <dir> --world <file>]
 package game target *args:
     #!/usr/bin/env bash
     set -euo pipefail

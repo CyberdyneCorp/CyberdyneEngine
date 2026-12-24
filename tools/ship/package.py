@@ -105,6 +105,10 @@ GAMES = {
         "ship", "CyberdyneEngine Ship Card", "CyberdyneShip", "cyberdyne-ship", "11-ship",
         "cy_sample_ship", False, {},
         "samples/11-ship's card: a packaged project drawn in a window. Not a game."),
+    "world": Game(
+        "world", "CyberdyneEngine World", "CyberdyneWorld", "cyberdyne-world", "17-authored-world",
+        "cy_sample_authored-world", False, {},
+        "A world authored in the editor: fly over its ground and the plants painted on it."),
 }
 
 TARGETS = {"linux": "Linux", "windows": "Windows", "macos": "Darwin"}
@@ -141,6 +145,19 @@ def cmake_value(build_dir: Path, name: str) -> str:
         if match:
             return match.group(1)
     return ""
+
+
+@dataclass(frozen=True)
+class AuthoredWorld:
+    """The world the `world` game carries: a project, and what the editor exported of the world."""
+
+    project: Path
+    export: Path
+
+
+SAMPLE_WORLD = AuthoredWorld(ROOT / "samples" / "17-authored-world" / "project",
+                             ROOT / "samples" / "17-authored-world" / "project" / "export" /
+                             "wood.cyground")
 
 
 @dataclass
@@ -214,7 +231,53 @@ def readme(game: Game, build: Build, target: str) -> str:
             "THIRD_PARTY.md are the licences of the engine and of what it is built from.\n")
 
 
-def stage_content(game: Game, build: Build, content: Path, target: str) -> None:
+def find_editor(named: str | None) -> Path:
+    """The editor that exports a project's world: the one named, or the newest one built."""
+    if named is not None:
+        candidates = [Path(named).resolve()]
+    else:
+        candidates = sorted((ROOT / "build" / "editor").glob(
+            f"*/{exe('cyberdyne-editor', host_target())}"),
+            key=lambda found: found.stat().st_mtime, reverse=True)
+    found = next((path for path in candidates if path.is_file()), None)
+    if found is None:
+        raise PackageError("no editor to export the world with; run `just build-editor`, or name "
+                           "one with --editor")
+    return found
+
+
+def export_world(editor: Path, project: Path, world: str) -> AuthoredWorld:
+    """Ask the editor for `world` as the engine is asked for it: what `world.ground.export` writes."""
+    if not (project / world).is_file():
+        raise PackageError(f"{project} has no world {world}")
+    with tempfile.TemporaryDirectory(prefix="cy-export-") as scratch:
+        script = Path(scratch) / "export.cyscript"
+        script.write_text("world.ground.export\n")
+        run([editor, "--headless", "--project", project, "--open", world, "--script", script])
+    export = project / ".cy" / "cooked" / "worlds" / f"{Path(world).stem}.cyground"
+    if not export.is_file():
+        raise PackageError(f"the editor exported {world} and wrote no {export}")
+    return AuthoredWorld(project, export)
+
+
+def cook_world(build: Build, world: AuthoredWorld, out: Path, target: str,
+               placements: Path | None = None) -> str:
+    """`world` evaluated once and stored in `out`, with the plants and ground images it uses."""
+    cook = build.directory / "samples" / "17-authored-world" / exe("cy_world_cook", target)
+    plants = build.directory / "samples" / "plants" / "vegetation.cyplants"
+    for needed in (cook, plants):
+        if not needed.is_file():
+            raise PackageError(f"world: {needed} was not built")
+    out.mkdir(parents=True)
+    command = [cook, "--source", world.export, "--project", world.project, "--engine", ROOT,
+               "--plants", plants, "--out", out]
+    if placements is not None:
+        command += ["--placements", placements]
+    return run(command).stdout.strip()
+
+
+def stage_content(game: Game, build: Build, content: Path, target: str,
+                  world: AuthoredWorld = SAMPLE_WORLD) -> None:
     for name, (where, relative, required) in game.content.items():
         source = (build.directory if where == "build" else ROOT) / relative
         if not source.is_file():
@@ -225,6 +288,8 @@ def stage_content(game: Game, build: Build, content: Path, target: str) -> None:
         shutil.copyfile(source, content / name)
     if game.name == "ship":
         install_ship_card(build, content / "install", target)
+    if game.name == "world":
+        print(cook_world(build, world, content / "world", target))
 
 
 def install_ship_card(build: Build, out: Path, target: str) -> None:
@@ -376,10 +441,10 @@ def stage_macos(game: Game, build: Build, bundle: Path) -> None:
 
 
 def stage(game: Game, build: Build, target: str, work: Path, name: str,
-          symbol_store: Path) -> Staged:
+          symbol_store: Path, world: AuthoredWorld) -> Staged:
     content = work / "content"
     content.mkdir(parents=True)
-    stage_content(game, build, content, target)
+    stage_content(game, build, content, target, world)
     if target == "macos":
         bundle = work / f"{game.application}.app"
         stage_macos(game, build, bundle)
@@ -449,12 +514,13 @@ def archive(staged: Staged, target: str, out: Path, name: str) -> Path:
     return artefact
 
 
-def package(game: Game, target: str, build: Build, out: Path, key: str | None) -> Path:
+def package(game: Game, target: str, build: Build, out: Path, key: str | None,
+            world: AuthoredWorld = SAMPLE_WORLD) -> Path:
     name = f"{game.application}-{build.version}-{target}-{architecture()}"
     with tempfile.TemporaryDirectory(prefix=f"cy-package-{game.name}-") as scratch:
         work = Path(scratch)
         symbol_store = work / "symbols"
-        staged = stage(game, build, target, work, name, symbol_store)
+        staged = stage(game, build, target, work, name, symbol_store, world)
         packed = pack(staged, game, build, target, key)
         artefact = archive(staged, target, out, name)
         if symbol_store.is_dir():
@@ -507,6 +573,16 @@ def games_for(name: str, build: Build) -> list[Game]:
     return built
 
 
+def named_world(arguments: argparse.Namespace) -> AuthoredWorld:
+    """The world the arguments name, exported; the sample's when they name none."""
+    if arguments.project is None and arguments.world is None:
+        return SAMPLE_WORLD
+    if arguments.game != "world" or arguments.project is None or arguments.world is None:
+        raise PackageError("--project and --world go together, and with --game world")
+    return export_world(find_editor(arguments.editor), Path(arguments.project).resolve(),
+                        arguments.world)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -518,6 +594,10 @@ def main(argv: list[str] | None = None) -> int:
                                       "development key")
     parser.add_argument("--require-shipping", action="store_true",
                         help="refuse a build tree that is not the release profile")
+    parser.add_argument("--project", help="with --game world: the editor project to package")
+    parser.add_argument("--world", help="with --project: its world, e.g. worlds/wood.cyworld")
+    parser.add_argument("--editor", help="with --project: the editor that exports the world; "
+                                         "default the newest under build/editor")
     arguments = parser.parse_args(argv)
     try:
         target = host_target() if arguments.target == "host" else arguments.target
@@ -530,10 +610,12 @@ def main(argv: list[str] | None = None) -> int:
         if arguments.require_shipping and build.profile != "release":
             raise PackageError(f"{build.directory} is the {build.profile} profile, and a release "
                                "ships the release profile")
+        world = named_world(arguments)
         for game in games_for(arguments.game, build):
             if arguments.require_shipping and target != "windows":
                 check_shipping_binary(game, build)
-            package(game, target, build, (ROOT / arguments.out).resolve(), arguments.key)
+            package(game, target, build, (ROOT / arguments.out).resolve(), arguments.key,
+                    world)
     except (PackageError, release.ReleaseError) as refusal:
         print(f"package: {refusal}", file=sys.stderr)
         return 2

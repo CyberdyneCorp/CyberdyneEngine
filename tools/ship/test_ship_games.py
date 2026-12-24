@@ -84,7 +84,18 @@ def scripted(game: package.Game, build_dir: Path) -> Scripted:
         return Scripted(("--frames", "1200"), ("--frames", "1200"))
     if game.name == "fps":
         return Scripted(("--headless",), ("--headless",))
+    if game.name == "world":
+        return Scripted(("--check",), ("--check", "--world", str(development_world(build_dir))))
     return Scripted(("--platform", "headless", "--frames", "1"), ())
+
+
+def development_world(build_dir: Path) -> Path:
+    """The sample's world cooked into the build tree, where the unpackaged game can be pointed."""
+    out = build_dir / "samples" / "17-authored-world" / "ship-games-world"
+    shutil.rmtree(out, ignore_errors=True)
+    package.cook_world(package.Build.of(build_dir), package.SAMPLE_WORLD, out,
+                       package.host_target())
+    return out
 
 
 def strace() -> str | None:
