@@ -38,6 +38,21 @@ images stay in the cooked plant file, whose format belongs to another change.
 allocates and checks every index and size against what it refers to, so a well-formed package with wrong
 contents is refused too. Nothing is drawn from a package that is partly read.
 
+Verifying entries as they are read is off by default in `PackageReader`; the loader turns it on. The end
+to end test found that it had not.
+
+**7. The long frame while painting.** A world's first ground, first grass and first plants each compiled a
+lit pipeline of 0.6 to 0.8 s inside the frame that needed it, which was the second-long pause seen while
+painting. The device could already save and load its compiled pipelines, and nothing called it. The
+viewport now loads them when it starts and saves them when it stops, never while somebody is authoring:
+the second session's worst frame was 239 ms where the first's was 1,065 ms (`evidence/cost.txt`). The first
+session after an install, an engine change or a driver update still pauses. Compiling on another thread
+would end that too, and needs the renderer to draw without a pipeline meanwhile.
+
+**8. Exports come from the saved file.** A document edited since it was opened numbers its field
+declarations in the order they appeared, so the export of a live session and of the same world reopened
+differ in those numbers. `just package world` always opens the file, so equal files give equal packages.
+
 ## Risks
 
 - A world whose objects use graph materials cannot be drawn without the shader compiler. The cook refuses

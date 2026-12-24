@@ -261,5 +261,6 @@ What it costs is in [the third-person guide](../../docs/guides/third-person-demo
 * **Rules are not authored in the editor.** Painting is (`painting.h`, below). Placement rules,
   exclusion zones and species definitions have no editor surface: `generate_region()` and
   `PlacementDiagnostic::dominant_exclusion()` are what one would call.
-* **Painted foliage reaches the editor's viewport only.** No cook writes it for a packaged game, a
-  painted plant cannot be moved or deleted by itself, and two species' plants may stand too close.
+* **Painted foliage is stored placed** (`painting_store.h`): `write_painted()` keeps every plant and patch
+  of grass with the species used, and `read_painted()` refuses bytes that are not whole. A packaged world
+  loads that (`samples/17-authored-world`). A painted plant cannot be moved or deleted by itself, and two species' plants may stand too close.

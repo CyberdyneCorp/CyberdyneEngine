@@ -15,6 +15,7 @@ namespace cy::terrain {
 /// The stored form's version. A reader refuses any other.
 inline constexpr u32 kStoredRegionVersion = 1;
 
+/// An evaluated region as it was read back, meshed again from its samples.
 struct StoredRegion {
     RegionDescription region;
     RegionSnapshot snapshot;

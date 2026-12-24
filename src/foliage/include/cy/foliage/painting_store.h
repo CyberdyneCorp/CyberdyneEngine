@@ -18,6 +18,7 @@ namespace cy::foliage {
 /// The stored form's version. A reader refuses any other.
 inline constexpr u32 kStoredPaintVersion = 1;
 
+/// Painted foliage as it was read back, with the key of each species it lists.
 struct StoredFoliage {
     PaintedFoliage painted;
     /// One for each of `painted.species()`.

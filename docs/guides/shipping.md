@@ -26,13 +26,15 @@ chunk. `$TMP` is the temporary directory. The played session is
 ```
 just package rts linux                 the RTS from the release profile, dist/packages/
 just package fps host --profile dev    the first-person game from the tree you already built
-just package all host                  every game this tree built: rts, fps, tps and ship
+just package all host                  every game this tree built: rts, fps, tps, ship and world
+just package world linux --project <dir> --world worlds/<name>.cyworld    a world of your own (below)
 just release-games                     every game, release profile only, dist/releases/<version>/games
 just package-test                      smoke.ship_games: each artefact launched from a clean directory
 ```
 
 `<game>` is `rts` (samples/13-rts-api), `fps` (samples/15-first-person), `tps`
-(samples/14-third-person), `ship` (samples/11-ship's card) or `all`. `<target>` is `linux`,
+(samples/14-third-person), `ship` (samples/11-ship's card), `world` (samples/17-authored-world, on
+Linux) or `all`. `<target>` is `linux`,
 `windows`, `macos` or `host`. **A target is packaged on its own operating system**: the binaries
 come from the build tree that host made, and `just package rts macos` on Linux is refused by name
 rather than writing Linux binaries into a `.app`.
@@ -48,6 +50,32 @@ What each target's artefact holds:
 Every artefact carries `README.txt` (how to run it, what it needs from the machine), `LICENSE`,
 `THIRD_PARTY.md`, and a `CHANGELOG.md` written by `tools/release/release.py changelog` — the same
 function `just release-changelog` runs — for the engine version in `CMakeLists.txt`.
+
+### A world made in the editor
+
+`just package world linux` packages the sample's world. With `--project` and `--world` it packages
+yours: its sculpted ground, painted layers, objects, lights, sky, and the plants and grass painted on it.
+
+```
+just build-editor
+just package world linux --profile dev --project ~/CyberdyneProjects/MyGame --world worlds/main.cyworld
+```
+
+1. The editor opens the world, without a window, and runs `world.ground.export`. It is the newest one
+   under `build/editor`, or the one `--editor <path>` names.
+2. `cy_world_cook` evaluates the ground and the plants once, with the code the viewport uses, and stores
+   the result: where every plant stands, not the strokes. It copies the images, meshes and materials the
+   world uses.
+3. The game reads that and draws it with the viewport's own code. Placing is never run again, so the
+   game's plants are the editor's, bit for bit.
+
+You fly through the world: WASD, Q and E, the mouse, Shift to hurry. It does not run the project's
+scripts or physics. The cook refuses, naming the object, a world with a graph material
+(`.cygraph`), because a shipped game has no shader compiler, and a world with a missing file. At start the
+game checks every file against the hash the cook recorded, and does not start if one is missing or
+changed. [`samples/17-authored-world`](../../samples/17-authored-world/README.md) has the details.
+
+![The packaged world beside the editor's viewport](../design/images/packaged-painted-foliage.png)
 
 ### Linux and the Vulkan loader
 

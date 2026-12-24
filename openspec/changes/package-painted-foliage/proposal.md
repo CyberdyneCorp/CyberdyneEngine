@@ -19,7 +19,12 @@ neither the plants nor the ground they stand on.
 - The viewport's frame no longer needs the editor's services or the shader compiler to be linked, so a
   shipped executable can use it.
 - A package that is missing, truncated, altered, of another version or inconsistent is refused by name.
-- The packaged editor carries `content/vegetation/plants.txt`, without which it lists no species.
+- The packaged editor carries `content/vegetation/plants.txt` and `content/terrain/textures/materials.txt`,
+  without which it lists no species and refuses every shipped ground material.
+- The editor's viewport keeps its compiled pipelines between sessions, so painting pauses only the first
+  time.
+- A line of an editor script gives each argument the kind its command declares, and quotes values with
+  spaces, so the sample world is made by a script.
 
 ## Capabilities
 

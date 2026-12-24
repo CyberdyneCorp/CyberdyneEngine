@@ -9,6 +9,12 @@ if(NOT TARGET cy::editor-backend OR NOT TARGET cy_cooked_plants)
                    "built; the sample is not declared")
     return()
 endif()
+# The viewport's frame is built for Linux and macOS, and draws plants and layered ground on Vulkan.
+if(NOT (LINUX AND CY_RENDERER_VULKAN))
+    message(STATUS "samples/17-authored-world: the editor viewport's frame draws painted ground and "
+                   "plants on Linux with Vulkan only; the sample is not declared")
+    return()
+endif()
 
 set(authored_viewport "${CMAKE_SOURCE_DIR}/samples/05b-editor-window/runtime")
 
@@ -50,8 +56,8 @@ if(CY_BUILD_TESTS)
     add_dependencies(cy_test_integration_authored_world cy_cooked_plants)
 endif()
 
-if(NOT CY_RENDERER_VULKAN OR NOT TARGET cy::sample-play OR NOT TARGET cy::ship)
-    message(STATUS "samples/17-authored-world: the game needs Vulkan and the play host; only its "
+if(NOT TARGET cy::sample-play OR NOT TARGET cy::ship)
+    message(STATUS "samples/17-authored-world: the game needs the play host; only its "
                    "cook is built")
     return()
 endif()
