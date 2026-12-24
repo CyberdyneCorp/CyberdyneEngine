@@ -197,7 +197,7 @@ public:
                 return false;
             }
         }
-        resident_ = textures_.slots({slots_, std::size(slots_)});
+        resident_ = static_cast<u32>(textures_.slots({slots_, std::size(slots_)}));
         return resident_ <= std::size(slots_);
     }
     void set_instancing(bool on) noexcept { scene_.recorder().set_instancing(on); }
