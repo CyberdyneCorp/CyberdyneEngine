@@ -25,6 +25,11 @@ model's own leaves. The last is a few crossed cards showing the whole plant.
 `cy_plant_cook` (`samples/plants/`) packs them, with their mips, into the file the third-person demo
 and the editor load.
 
+`plants.txt` lists what the editor's foliage brush paints, one species a line: its key, whether it is a
+plant or grass, the spacing in metres, the least and greatest scale, the lean in degrees and the name
+shown. A key's plants are placed from its numbers, so changing a species' numbers moves or resizes the
+ones already painted.
+
 ## `.plant`
 
 Little-endian, in this order:

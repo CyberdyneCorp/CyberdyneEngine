@@ -1,0 +1,24 @@
+What painting foliage costs, on an i9-12900K with an RTX 5060. Another build was running
+throughout, so these are upper figures. The load average was recorded for the second set only.
+
+1. THE ENGINE, `stroke_cost.cpp` at -O2 (its own header says how to build it). 128 m of hills, 80 strokes
+   and 5,200 samples: 20,147 plants, 16,384 patches of grass, 64 clusters.
+     everything placed from nothing      40.6 ms
+     one step of a live erase of ferns   median 3.60 ms, slowest 4.26 ms, at most 4 clusters placed again
+     one step of a live erase of grass   median 4.52 ms, slowest 8.68 ms
+
+2. THE REAL EDITOR, driven by a pointer: a 128 m terrain with 313 fir trees, 4,740 ferns and 11,938 square
+   metres of grass, erasing every plant with an 8 m brush. Load average 28 to 29 on this machine.
+     press to a changed picture          median 92 ms, 70 to 124 ms, 16 presses, none missed
+     evaluations while dragging          12 a second (two drags of 4 s)
+     the viewport over the whole session 57 frames a second
+   The terrain brush's 37 updates a second were measured at another load and are not comparable.
+
+3. THE VIEWPORT'S FRAME, 1920x1080 with the picture read back
+   (`CY_FOLIAGE_COST=1`, `smoke.editor_foliage`), median and slowest:
+     bare terrain                                                   4.61 ms    7.96 ms
+     704 fir trees and 3,426 patches of grass                       6.80 ms   12.56 ms
+     as many ferns as a frame holds: 6,144 drawn of 12,025 painted  9.12 ms   13.53 ms
+
+Not separated: the pause when the first plant is painted, which loads the plants' file. The longest gap
+between two published frames in the second set's session was 1.03 s, and what caused it was not found.

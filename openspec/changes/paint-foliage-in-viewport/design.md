@@ -12,6 +12,9 @@ plant's height would be stale at the next sculpt. A stroke is a few hundred byte
 the outliner, and is evaluated again against whatever the ground has become. A stored density map was the
 other choice; it needs a resolution, loses a stroke's identity, and makes undo a copy of the map.
 
+A new stroke's order is one more than the greatest present, not the number of strokes, so deleting one
+never leaves two with the same order. The seed is recorded with the first stroke, in its transaction.
+
 ## How strokes become plants
 
 Each species has a lattice of candidates at its spacing, one a cell, moved within the cell by a random
@@ -56,6 +59,8 @@ for each species, how many grew and how many were refused by slope, by height, a
 The species table travels with the request rather than being read by the backend, as a terrain layer's
 material does: the engine module stays free of the list of shipped content. The list is
 `content/vegetation/plants.txt`, read by the panel and by the viewport.
+A document records a species' key and not its numbers, so changing a line of the list moves or resizes what
+was painted of it.
 
 The session places the strokes again when `terrain.evaluate` changes the ground, so plants follow a
 sculpt in the same frame. The editor asks again after a terrain reply, so its counts follow too.

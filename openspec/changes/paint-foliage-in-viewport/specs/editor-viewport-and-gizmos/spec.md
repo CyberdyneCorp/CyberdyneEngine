@@ -8,7 +8,7 @@ terrain, with the terrain brush's ring, radius and falloff. The plants SHALL app
 being made. A drag SHALL record one undoable transaction, and cancelling it SHALL restore the foliage and
 record nothing.
 
-#### Scenario: Painting firs on a hill
+#### Scenario: Painting fir trees on a hill
 - **WHEN** an author picks a species, drags across a hill and releases
 - **THEN** plants SHALL stand under the stroke, and exactly one transaction SHALL be recorded
 

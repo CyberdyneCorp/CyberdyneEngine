@@ -554,6 +554,19 @@ engine's `cy::terrain` module and shows what the engine answers.
   updates about 30 times a second, the same as the brush.
 - **A road from an older document stays as it was:** straight between its points, at one height, with a
   hard edge. It records no falloff, and becomes the new kind when it is given one.
+- **Plants and grass are painted with the same brush.** With **Foliage** chosen, a drag on the ground
+  paints a species or grass, or erases one or every plant, with the ring, radius and falloff above. The
+  panel adds a density and, for paint, optional slope and height limits. The plants appear during the
+  drag, one drag is one `foliage.stroke.commit` and one undo step, and `Escape` abandons it. The
+  [picture](../docs/design/images/editor-foliage-paint.png) is the real editor window during a drag.
+- **A foliage stroke is a node under the terrain** with what was drawn, never a plant. The engine's
+  `foliage.evaluate` grows plants from the strokes and the terrain's one seed, so the same document always
+  grows the same plants, and they follow a later sculpt. The panel lists the strokes, each with a switch,
+  and says how many plants grew and what refused the rest.
+- **The species are the engine's,** from `content/vegetation/plants.txt`: fir, broadleaf, shrub, fern and
+  grass. A document that names another is refused with the ones there are.
+- **Agents paint too.** `foliage.brush.apply` takes the stroke as numbers, `foliage.status` reports what
+  grew, and `foliage.seed.set` moves every painted plant.
 - **Ground beside an authored ocean is wet,** darker and smoother up to about a third of a metre above
   its level.
 - **The size is authored.** `terrain.resize` sets the extent in metres and the engine tiles along
@@ -620,6 +633,14 @@ What is not built yet:
 - The viewport brush needs the engine's evaluation of the terrain, so it does nothing without a
   runtime. The panel's field still records strokes.
 - The brush ring is drawn over the picture. Hills hide it, but other objects do not.
+- The species list is read from the source tree, like the ground images, so a packaged editor has to carry
+  `content/vegetation/plants.txt`.
+- Painted foliage is drawn by the editor's viewport on Vulkan only. A packaged game does not load it, one
+  plant cannot be selected, moved or deleted, and a project cannot add its own species.
+- The viewport draws the 6,144 painted plants nearest the camera, and the runtime's error stream says so
+  when there are more. Grass needs an unrotated, unscaled terrain, and fades out with distance.
+- Plants keep their own spacing and ignore other species, roads and buildings. Nothing collides with them.
+- The rules that place foliage by biome, and zones that exclude it, are not authored in the editor.
 
 ## The audio tools
 
