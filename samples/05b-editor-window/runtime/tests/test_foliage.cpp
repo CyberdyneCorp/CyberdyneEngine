@@ -349,14 +349,20 @@ CY_TEST_CASE("more plants than a frame holds draws the nearest and says how many
     }
     const terrain::RegionSnapshot ground = flat(0.0F);
     view.show(ground, kExtent);
+    // Down at the ground a few metres ahead.
+    constexpr Vec3 kAbove{64.0F, 3.0F, 66.0F};
+    constexpr Vec3 kDown{0.0F, -1.0F, -0.6F};
+    const std::vector<u32> bare = view.draw(kAbove, kDown);
     Painter painter;
     painter.stroke(Fern, 64.0F, 64.0F, 60.0F);
     painter.grow(ground);
     painter.show(view);
-    (void)view.draw(kEye, kLevel);
+    const std::vector<u32> ferns = view.draw(kAbove, kDown);
     const FoliageDrawn& drawn = view.frame().foliage_drawn();
     CY_CHECK_EQ(drawn.placed, PaintedPlants::kCapacity);
     CY_CHECK_EQ(drawn.over_capacity, painter.painted().plant_count() - PaintedPlants::kCapacity);
+    keep("nearest", kWidth, kHeight, ferns);
+    CY_CHECK_GT(changed(bare, ferns).pixels, 10000U);
 }
 
 CY_TEST_CASE("what a densely painted terrain costs") {

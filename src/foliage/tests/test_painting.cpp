@@ -286,6 +286,34 @@ CY_TEST_CASE("the result is the request's and not the edits before it") {
     CY_CHECK(second.counts()[kFir].grown * 2U > once.counts()[kFir].grown);
 }
 
+CY_TEST_CASE("changing any setting of a stroke already placed places it again") {
+    const Ground ground(12.0F);
+    using Change = void (*)(PaintStroke&);
+    const std::vector<std::pair<const char*, Change>> changes{
+        {"species", [](PaintStroke& stroke) { stroke.species = kFir; }},
+        {"operation", [](PaintStroke& stroke) { stroke.op = PaintOp::Erase; }},
+        {"radius", [](PaintStroke& stroke) { stroke.radius = 22.0F; }},
+        {"falloff", [](PaintStroke& stroke) { stroke.falloff = 0.9F; }},
+        {"density", [](PaintStroke& stroke) { stroke.density = 0.4F; }},
+        {"least slope", [](PaintStroke& stroke) { stroke.limits.min_slope_degrees = 15.0F; }},
+        {"greatest slope", [](PaintStroke& stroke) { stroke.limits.max_slope_degrees = 15.0F; }},
+        {"least height", [](PaintStroke& stroke) { stroke.limits.min_height = 26.0F; }},
+        {"greatest height", [](PaintStroke& stroke) { stroke.limits.max_height = 26.0F; }},
+    };
+    for (const auto& [name, change] : changes) {
+        CY_TEST_INFO(name);
+        Strokes strokes;
+        strokes.paint(kFern, 24.0F, 0.8F, kMiddle);
+        PaintedFoliage kept = grow(strokes, ground);
+        const PaintedFoliage before = grow(strokes, ground);
+        change(strokes.strokes[0]);
+        CY_REQUIRE(kept.update(strokes.request(), ground.read()).has_value());
+        // The change has to alter the plants, or keeping stale ones would pass too.
+        CY_CHECK_NE(plants_of(kept).size(), plants_of(before).size());
+        CY_CHECK(same(kept, grow(strokes, ground)));
+    }
+}
+
 CY_TEST_CASE("a plant stands on the triangle drawn under it") {
     const Ground ground(14.0F);
     Strokes strokes;

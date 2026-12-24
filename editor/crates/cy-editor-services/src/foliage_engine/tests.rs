@@ -135,6 +135,10 @@ impl Wire {
 
     /// Answer the request sent last.
     fn answer(&mut self, engine: &mut FoliageEngine) -> Vec<u8> {
+        assert!(
+            engine.pending(),
+            "nothing was sent, and reading it would wait for ever"
+        );
         let frame = read_frame(&mut self.sent).unwrap().unwrap();
         let Message::ServiceRequest {
             request,
