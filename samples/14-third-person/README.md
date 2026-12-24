@@ -112,9 +112,9 @@ On the RTX 5060 at 1920x1080, Development, no validation layer (`smoke.third_per
 run): **a frame 11.7 ms on average**, on a machine shared with other work — recorded, submitted and
 waited for — against a budget of **16.7 ms** (sixty frames a second); the wait for the device about
 9.5 ms, of which the GI 3.1 ms. The game's own frame — the hero, the camera, and the GI's host
-update, which is most of it — is about 1 ms. Side by side with the kit's trees the plants add about
-1 ms to the device's time and 1 ms to the processor's
-([the measurements](../../openspec/changes/add-forward-foliage/evidence/cost.txt)). Natively at
+update, which is most of it — is about 1 ms. Side by side with the kit's trees the plants add
+0.7 to 0.9 ms to the device's time and, drawn instanced, under half a millisecond to the processor's
+([the measurements](../../openspec/changes/instance-foliage/evidence/cost.txt)). Natively at
 1920x1080 with temporal antialiasing instead of the upscaler the frame is about 20 ms, over the
 budget. The guide has the frame with each feature off, measured before the plants.
 

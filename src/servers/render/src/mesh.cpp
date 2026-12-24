@@ -237,6 +237,10 @@ u32 select_lod(Span<const MeshLod> chain, f32 screen_coverage, f32 bias) noexcep
 
 // --- Automatic instancing -------------------------------------------------------------------
 
+bool draws_can_merge(const DrawItem& a, const DrawItem& b) noexcept {
+    return (a.key >> kSortDepthBits) == (b.key >> kSortDepthBits) && a.surface == b.surface;
+}
+
 Expected<u32, Error> build_instanced_batches(Span<const DrawItem> sorted_draws,
                                              Array<InstancedBatch>& out) noexcept {
     out.clear();
@@ -255,24 +259,19 @@ Expected<u32, Error> build_instanced_batches(Span<const DrawItem> sorted_draws,
         batch.surface = draw.surface;
         return batch;
     };
-    const auto mergeable = [](const InstancedBatch& a, const InstancedBatch& b) noexcept {
-        return a.pipeline == b.pipeline && a.material == b.material && a.mesh == b.mesh &&
-               a.surface == b.surface;
-    };
 
     InstancedBatch current = batch_of(sorted_draws[0]);
     current.first_draw = 0;
     current.draw_count = 1;
     for (usize index = 1; index < sorted_draws.size(); ++index) {
-        const InstancedBatch candidate = batch_of(sorted_draws[index]);
-        if (mergeable(current, candidate)) {
+        if (draws_can_merge(sorted_draws[index - 1U], sorted_draws[index])) {
             ++current.draw_count;
             continue;
         }
         if (Status pushed = out.push_back(current); !pushed) {
             return make_unexpected(pushed.error());
         }
-        current = candidate;
+        current = batch_of(sorted_draws[index]);
         current.first_draw = static_cast<u32>(index);
         current.draw_count = 1;
     }

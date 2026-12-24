@@ -168,8 +168,8 @@ image:
 | no shadows | 7.8 | 2.7 |
 
 The table was measured with the kit's stylised trees. Played, the plants of `content/vegetation` add
-about 1 ms to the device's time and 1 ms to the processor's at the median
-(`openspec/changes/add-forward-foliage/evidence/cost.txt`).
+0.7 to 0.9 ms to the device's time and under half a millisecond to the processor's at the median
+(`openspec/changes/instance-foliage/evidence/cost.txt`).
 
 Runs on one machine move by about a millisecond (7.5 to 9.3 ms for the first row across the runs
 made for this page); the budget, 16.7 ms, is held by `smoke.third_person_render` on every run. The

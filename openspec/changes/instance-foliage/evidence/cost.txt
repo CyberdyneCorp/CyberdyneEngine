@@ -1,0 +1,56 @@
+1920x1080 full screen, upscaler at Quality (1286x724), RTX 5060, Vulkan, Development, no validation,
+no vsync, fixed clock, samples/14-third-person/play/run.input. Milliseconds: p50 / p99 / worst.
+
+WHERE THE PROCESSOR'S TIME WENT, before (temporary timers, 2 runs; medians a frame)
+                                    977 plants   2,271 plants   the kit's trees
+  history rows (read back)               0.61           1.17              0.14
+  recording the draws                    0.15           0.26              0.04
+  culling, listing, sorting              0.10           0.17              0.03
+  lights, shadow pages, sky              0.39           0.29              0.38
+
+THE SAME TIMERS AFTER (4 runs, pinned to the fast cores; median over the runs of each frame)
+  history rows                          0.015          0.041             0.004
+  recording the draws                   0.045          0.091             0.037
+  culling, listing, sorting             0.068          0.197             0.021
+  the rest of the upload                0.026          0.050             0.028
+  what grows with plants, in all        0.16           0.41              0.09
+
+WHOLE FRAMES. Seven runs of each, alternating on one GPU. The machine was shared, so each frame is
+first the median of its seven runs and then ranked. Both binaries were pinned to the eight fast cores
+(taskset -c 0-15): this processor also has slow ones, and a run that started on one took twice as long
+over the same frame. "before" is add-forward-foliage; "kit" is this binary with --no-plants.
+
+hillside, 977 plants        before                  after                   kit
+  work                11.93 13.68 15.15     11.24 13.32 13.73      9.58 11.42 12.59
+  assemble + record    3.19  4.52  4.76      2.35  3.36  3.57      1.89  3.07  3.19
+  device wait          6.79  7.39  7.43      6.75  7.15  7.17      5.98  6.25  6.27
+
+dense, 2,271 plants (a test level, not committed)
+  work                14.33 15.59 16.63     12.00 13.55 14.25      9.01 10.41 10.96
+  assemble + record    2.72  3.74  3.95      1.18  1.65  1.70      0.81  0.93  1.05
+  device wait         10.31 11.24 11.61      9.97 10.78 11.02      7.51  8.10  8.24
+  work, each run ranked by itself, then the median of the runs
+                      14.10 16.37 16.69     12.10 14.33 15.11      9.06 11.02 11.82
+
+The hillside's block ran while the machine was otherwise idle and the processor at a low clock, which
+is why its columns are higher than the dense level's. They compare with each other only.
+
+AGAINST THE TARGETS
+  2,271 plants, p99 under 16.7 ms       met: 14.33, and the worst frame 15.11.
+  977 plants cost no more than the kit  not met, nearly: 0.07 ms more by the timers, and 0.46 ms
+                                        more of assemble and record at a low clock. Before, 1.30.
+
+"after" and "kit" have the corrected wind formula and "before" the old one: one multiplication in the
+vertex stage.
+
+smoke.third_person_play, the timed 1080p run, nine of each alternating at load averages from 17 down
+to 8 and pinned to nothing, as the test runs. It holds the 99th percentile and the worst frame's work
+to 16.7 ms.
+
+                    passed   median p99   median worst   worst of the nine
+  before            6 of 9        13.17          16.09               19.45
+  after             8 of 9        13.23          13.36               17.61
+
+The margin is better and not restored: the median run's worst frame has 3.3 ms of room where it had
+0.6, and one run in nine still went over. In that one the device waited 7.6 ms at most, so what ran
+over was again the processor's half.

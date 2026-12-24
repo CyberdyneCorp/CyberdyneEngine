@@ -29,6 +29,6 @@
 ## 5. Later
 
 - [ ] 5.1 Sample the `wind` field on the device, so a gust crosses a treeline
-- [ ] 5.2 Stop reading the instance history back from device memory, instance plants, and draw a distant forest as aggregates
+- [ ] 5.2 Cull by cluster and draw a distant forest as aggregates (instancing: `instance-foliage`)
 - [ ] 5.3 Compress the plants' textures
 - [ ] 5.4 Draw it on Metal

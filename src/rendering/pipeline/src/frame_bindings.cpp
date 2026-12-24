@@ -320,7 +320,7 @@ Expected<u32, Error> FrameBindings::write_instances(const Slot& slot,
     // The previous rows go straight into the ring after the current ones, so there is no second
     // copy of them anywhere; `copy_span` above has already proved the buffer is mapped.
     auto* mapped = static_cast<InstanceTransform*>(device_->buffer_mapped_pointer(slot.instances));
-    const Span<InstanceTransform> previous(mapped + rows.size(), rows.size());
+    const RowSink previous(Span<InstanceTransform>(mapped + rows.size(), rows.size()));
     if (Status advanced = history_.advance(rows, upload.instance_ids, upload.camera_motion,
                                            upload.motion_cut, previous);
         !advanced) {

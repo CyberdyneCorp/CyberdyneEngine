@@ -100,11 +100,16 @@ struct WindTuning {
 [[nodiscard]] WindDetail resolve_wind_detail(WindDetail declared, f32 distance_metres,
                                              const WindTuning& tuning) noexcept;
 
+/// The sway repeats after this long at any wind, so a clock wrapped here moves nothing and keeps a
+/// vertex shader's `seconds` small however long the game runs.
+inline constexpr f32 kWindPeriodSeconds = 100.0F;
+
 /// The per-vertex evaluation. **A pure function of its arguments** — see the header note.
 ///
 /// `time_seconds` is the only thing that moves. Everything else is the cluster's prepared wind, the
 /// instance's own record and the vertex's parameters, which is exactly the argument list a vertex
-/// shader has.
+/// shader has. The wind may change from frame to frame: it sets how far a plant bends and which
+/// way, and never how fast it sways.
 [[nodiscard]] WindDisplacement evaluate_response(const SpeciesDeclaration& species,
                                                  const ClusterWind& wind,
                                                  const FoliageInstance& instance,
