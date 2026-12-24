@@ -31,7 +31,9 @@ passes nor skips. This test is what goes red if that check is removed or stops l
     file, in pulses of two seconds on and three off, is started first — the shape of the eighth
     close's writeback burst, which read `full 70%` with no compiler running and was judged quiet by
     a check that read CPU alone. The wrapper has to refuse the command with "host too busy: io" (the
-    I/O clause leads when it decided the verdict). Removing the I/O check makes it run, and so does
+    I/O clause leads when it decided the verdict) in at least one of the seconds it waited through.
+    The last second alone does not say: it can fall in a pause of the writer, and on a host also
+    short of CPU it then gives the CPU as its reason. Removing the I/O check makes it run, and so does
     settling on one quiet second instead of five, since every pause holds one; either way this
     half goes red. Judged on every host.
     Then the writer is killed by its PID, and the same wrapper around the same command must PASS
@@ -132,6 +134,17 @@ WRITER = (
 )
 #: What the wrapper's reason says when I/O pressure decided it.
 IO_REASON = "host too busy: io pressure"
+#: What the wrapper printed on a hosted runner that was short of CPU as well (CI job 159521565891):
+#: it named the I/O in a second it waited through, and the CPU in the last one, which fell in a
+#: pause of the writer.
+SHORT_OF_CPU_TOO = (
+    "  waiting for a quiet host: host too busy: io pressure some 43.2% (limit 10.0%), full 43.2% "
+    "(limit 5.0%); other processes used 0.11 of 4 cores (limit 2.00), CPU pressure 47.5% (limit "
+    "10.0%), loadavg 1.49 against 4 cores, over 1.0 s\n",
+    "host too busy: other processes used 0.06 of 4 cores (limit 2.00), CPU pressure 94.7% (limit "
+    "10.0%), io pressure some 0.3% (limit 10.0%), full 0.3% (limit 5.0%), loadavg 1.49 against 4 "
+    "cores, over 1.0 s.\n",
+)
 
 
 def start_writer(path: Path) -> subprocess.Popen:
@@ -251,9 +264,32 @@ def leg_own_load(wrapper: str, load: str = OWN_LOAD) -> tuple[list[str], str]:
     return problems, ""
 
 
+def refusal_problems(waited: str, refusal: str) -> list[str]:
+    """What is wrong with a refusal under the writer: `waited` is stdout, a line for each busy
+    second, and `refusal` is stderr, the last second's reason."""
+    problems: list[str] = []
+    if "host too busy:" not in refusal:
+        problems.append("under the writer: no 'host too busy:' reason on stderr")
+    if IO_REASON not in waited + refusal:
+        problems.append(f"under the writer: no second was refused with '{IO_REASON}'")
+    return problems
+
+
+def misread_refusals() -> list[str]:
+    """`refusal_problems` on recorded text: it has to accept a host short of CPU as well, and to
+    refuse a wrapper that never named the I/O."""
+    waited, refusal = SHORT_OF_CPU_TOO
+    problems: list[str] = []
+    if refusal_problems(waited, refusal):
+        problems.append("a refusal that named the I/O before its last second was not accepted")
+    if not refusal_problems(refusal, refusal):
+        problems.append("a refusal that never named the I/O was accepted")
+    return problems
+
+
 def leg_io_pressure(wrapper: str) -> tuple[list[str], str]:
     """Problems found, or an empty list and a reason the idle half could not be judged."""
-    problems: list[str] = []
+    problems = misread_refusals()
     with tempfile.TemporaryDirectory(prefix="quiet-host-io-") as scratch:
         marker = Path(scratch) / "ran"
         command = [sys.executable, "-c", f"open({str(marker)!r}, 'w').write('ran')"]
@@ -268,8 +304,7 @@ def leg_io_pressure(wrapper: str) -> tuple[list[str], str]:
             stop_writer(writer)
         if busy.returncode != 1:
             problems.append(f"under the writer: exit {busy.returncode}, expected 1")
-        if IO_REASON not in busy.stderr:
-            problems.append(f"under the writer: no '{IO_REASON}' reason on stderr")
+        problems += refusal_problems(busy.stdout, busy.stderr)
         if marker.exists() or RUN_STARTED in busy.stdout:
             problems.append("under the writer: the command ran on a host busy on I/O")
         if problems:
