@@ -8,6 +8,7 @@
 set_property(GLOBAL PROPERTY CY_EDITOR_WINDOW_RUNTIME_TESTS_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
 
 function(cy_editor_window_runtime_declare_tests)
+    get_target_property(cooked_plants cy_cooked_plants CY_COOKED_PLANTS_FILE)
     find_package(Python3 3.9 QUIET COMPONENTS Interpreter)
     get_property(tests_dir GLOBAL PROPERTY CY_EDITOR_WINDOW_RUNTIME_TESTS_DIR)
     foreach(kind IN ITEMS unit integration smoke)
@@ -88,6 +89,7 @@ function(cy_editor_window_runtime_declare_tests)
                 "${tests_dir}/../authored_components.cpp"
                 "${tests_dir}/../authored_frame.cpp"
                 "${tests_dir}/../ground_materials.cpp"
+                "${tests_dir}/../painted_plants.cpp"
                 "${tests_dir}/../terrain_detail.cpp"
                 "${tests_dir}/../terrain_ground.cpp"
                 "${tests_dir}/../gi_runtime.cpp"
@@ -98,6 +100,7 @@ function(cy_editor_window_runtime_declare_tests)
                 "${CMAKE_SOURCE_DIR}/tests/render/golden.cpp"
             DEPENDENCIES
                 cy::rendering-layered-ground cy::rendering-layered-surface cy::terrain
+                cy::foliage cy::foliage-grass cy::rendering-foliage-surface cy_sample_plants
                 cy::rendering-pipeline cy::rendering-sky-gpu cy::rendering-skinning
                 cy::import cy::core-assets cy::graph-material cy::sample-first-light
                 cy::scene-serialization cy::scene cy::editor-backend cy::rendering-material-slang
@@ -106,6 +109,7 @@ function(cy_editor_window_runtime_declare_tests)
                 cy::rhi-null ${cloud_test_backend}
             DEFINITIONS
                 "CY_TEST_PROJECT=\"${CMAKE_SOURCE_DIR}\""
+                "CY_COOKED_PLANTS=\"${cooked_plants}\""
                 "CY_EDITOR_ENGINE_ROOT=\"${CMAKE_SOURCE_DIR}\""
                 "CY_SHADER_STAGE_PARENT=\"${CMAKE_SOURCE_DIR}/src/rendering\"")
         target_include_directories(cy_test_smoke_editor_volumetric_clouds PRIVATE
@@ -126,6 +130,7 @@ function(cy_editor_window_runtime_declare_tests)
                 "${tests_dir}/../authored_components.cpp"
                 "${tests_dir}/../authored_frame.cpp"
                 "${tests_dir}/../ground_materials.cpp"
+                "${tests_dir}/../painted_plants.cpp"
                 "${tests_dir}/../terrain_detail.cpp"
                 "${tests_dir}/../terrain_ground.cpp"
                 "${tests_dir}/../gi_runtime.cpp"
@@ -135,6 +140,7 @@ function(cy_editor_window_runtime_declare_tests)
                 "${tests_dir}/../world_view.cpp"
             DEPENDENCIES
                 cy::rendering-layered-ground cy::rendering-layered-surface cy::terrain
+                cy::foliage cy::foliage-grass cy::rendering-foliage-surface cy_sample_plants
                 cy::rendering-pipeline cy::rendering-sky-gpu cy::rendering-skinning cy::import cy::core-assets cy::graph-material
                 cy::sample-first-light cy::scene-serialization cy::scene cy::editor-backend
                 cy::rendering-material-slang cy::shader cy::rendering-lightmaps cy::rendering-gi-gpu
@@ -143,6 +149,7 @@ function(cy_editor_window_runtime_declare_tests)
                 cy::rhi-vulkan cy::rhi-null
             DEFINITIONS
                 "CY_TEST_PROJECT=\"${CMAKE_SOURCE_DIR}\""
+                "CY_COOKED_PLANTS=\"${cooked_plants}\""
                 "CY_EDITOR_ENGINE_ROOT=\"${CMAKE_SOURCE_DIR}\""
                 # material_runtime.cpp mounts the staged shader tree whether or not Slang is built,
                 # as cy_editor_window_runtime does.
@@ -185,6 +192,7 @@ function(cy_editor_window_runtime_declare_tests)
                 "${tests_dir}/../authored_components.cpp"
                 "${tests_dir}/../authored_frame.cpp"
                 "${tests_dir}/../ground_materials.cpp"
+                "${tests_dir}/../painted_plants.cpp"
                 "${tests_dir}/../terrain_detail.cpp"
                 "${tests_dir}/../terrain_ground.cpp"
                 "${tests_dir}/../gi_runtime.cpp"
@@ -195,6 +203,7 @@ function(cy_editor_window_runtime_declare_tests)
                 "${CMAKE_SOURCE_DIR}/tests/render/golden.cpp"
             DEPENDENCIES
                 cy::rendering-layered-ground cy::rendering-layered-surface cy::terrain
+                cy::foliage cy::foliage-grass cy::rendering-foliage-surface cy_sample_plants
                 cy::rendering-pipeline cy::rendering-sky-gpu cy::rendering-skinning cy::import
                 cy::core-assets cy::graph-material cy::sample-first-light cy::scene-serialization
                 cy::scene cy::editor-backend cy::rendering-material-slang cy::shader
@@ -202,6 +211,7 @@ function(cy_editor_window_runtime_declare_tests)
                 cy::gameplay-play cy::weather cy::rhi-vulkan cy::rhi-null
             DEFINITIONS
                 "CY_TEST_PROJECT=\"${CMAKE_SOURCE_DIR}\""
+                "CY_COOKED_PLANTS=\"${cooked_plants}\""
                 "CY_EDITOR_ENGINE_ROOT=\"${CMAKE_SOURCE_DIR}\""
                 "CY_SHADER_STAGE_PARENT=\"${CMAKE_SOURCE_DIR}/src/rendering\"")
         target_include_directories(cy_test_smoke_editor_terrain_layers PRIVATE
@@ -216,6 +226,7 @@ function(cy_editor_window_runtime_declare_tests)
                 "${tests_dir}/../authored_components.cpp"
                 "${tests_dir}/../authored_frame.cpp"
                 "${tests_dir}/../ground_materials.cpp"
+                "${tests_dir}/../painted_plants.cpp"
                 "${tests_dir}/../terrain_detail.cpp"
                 "${tests_dir}/../terrain_ground.cpp"
                 "${tests_dir}/../gi_runtime.cpp"
@@ -226,6 +237,7 @@ function(cy_editor_window_runtime_declare_tests)
                 "${CMAKE_SOURCE_DIR}/tests/render/golden.cpp"
             DEPENDENCIES
                 cy::rendering-layered-ground cy::rendering-layered-surface cy::terrain
+                cy::foliage cy::foliage-grass cy::rendering-foliage-surface cy_sample_plants
                 cy::rendering-pipeline cy::rendering-sky-gpu cy::rendering-skinning cy::import
                 cy::core-assets cy::graph-material cy::sample-first-light cy::scene-serialization
                 cy::scene cy::editor-backend cy::rendering-material-slang cy::shader
@@ -233,11 +245,46 @@ function(cy_editor_window_runtime_declare_tests)
                 cy::gameplay-play cy::weather cy::rhi-vulkan cy::rhi-null
             DEFINITIONS
                 "CY_TEST_PROJECT=\"${CMAKE_SOURCE_DIR}\""
+                "CY_COOKED_PLANTS=\"${cooked_plants}\""
                 "CY_EDITOR_ENGINE_ROOT=\"${CMAKE_SOURCE_DIR}\""
                 "CY_SHADER_STAGE_PARENT=\"${CMAKE_SOURCE_DIR}/src/rendering\"")
         target_include_directories(cy_test_smoke_editor_terrain_detail PRIVATE
                                    "${tests_dir}/.." "${CMAKE_SOURCE_DIR}/tests/render")
         set_tests_properties(smoke.editor_terrain_detail PROPERTIES
+            SKIP_REGULAR_EXPRESSION "no Vulkan device on this machine")
+        cy_add_test(
+            NAME editor_foliage
+            KIND smoke
+            SOURCES
+                "${tests_dir}/test_foliage.cpp"
+                "${tests_dir}/../authored_components.cpp"
+                "${tests_dir}/../authored_frame.cpp"
+                "${tests_dir}/../ground_materials.cpp"
+                "${tests_dir}/../painted_plants.cpp"
+                "${tests_dir}/../terrain_detail.cpp"
+                "${tests_dir}/../terrain_ground.cpp"
+                "${tests_dir}/../gi_runtime.cpp"
+                "${tests_dir}/../overlay.cpp"
+                "${tests_dir}/../material_runtime.cpp"
+                "${tests_dir}/../wind_field_preview.cpp"
+                "${tests_dir}/../world_view.cpp"
+                "${CMAKE_SOURCE_DIR}/tests/render/golden.cpp"
+            DEPENDENCIES
+                cy::rendering-layered-ground cy::rendering-layered-surface cy::terrain
+                cy::foliage cy::foliage-grass cy::rendering-foliage-surface cy_sample_plants
+                cy::rendering-pipeline cy::rendering-sky-gpu cy::rendering-skinning cy::import
+                cy::core-assets cy::graph-material cy::sample-first-light cy::scene-serialization
+                cy::scene cy::editor-backend cy::rendering-material-slang cy::shader
+                cy::rendering-lightmaps cy::rendering-gi-gpu cy::game-backend-illumination
+                cy::gameplay-play cy::weather cy::rhi-vulkan cy::rhi-null
+            DEFINITIONS
+                "CY_TEST_PROJECT=\"${CMAKE_SOURCE_DIR}\""
+                "CY_COOKED_PLANTS=\"${cooked_plants}\""
+                "CY_EDITOR_ENGINE_ROOT=\"${CMAKE_SOURCE_DIR}\""
+                "CY_SHADER_STAGE_PARENT=\"${CMAKE_SOURCE_DIR}/src/rendering\"")
+        target_include_directories(cy_test_smoke_editor_foliage PRIVATE
+                                   "${tests_dir}/.." "${CMAKE_SOURCE_DIR}/tests/render")
+        set_tests_properties(smoke.editor_foliage PROPERTIES
             SKIP_REGULAR_EXPRESSION "no Vulkan device on this machine")
     endif()
 
@@ -250,6 +297,7 @@ function(cy_editor_window_runtime_declare_tests)
                 "${tests_dir}/../authored_components.cpp"
                 "${tests_dir}/../authored_frame.cpp"
                 "${tests_dir}/../ground_materials.cpp"
+                "${tests_dir}/../painted_plants.cpp"
                 "${tests_dir}/../terrain_detail.cpp"
                 "${tests_dir}/../terrain_ground.cpp"
                 "${tests_dir}/../gi_runtime.cpp"
@@ -259,6 +307,7 @@ function(cy_editor_window_runtime_declare_tests)
                 "${tests_dir}/../world_view.cpp"
             DEPENDENCIES
                 cy::rendering-layered-ground cy::rendering-layered-surface cy::terrain
+                cy::foliage cy::foliage-grass cy::rendering-foliage-surface cy_sample_plants
                 cy::rendering-pipeline cy::rendering-sky-gpu cy::rendering-skinning cy::import cy::core-assets cy::graph-material
                 cy::sample-first-light cy::scene-serialization cy::scene cy::editor-backend
                 cy::rendering-material-slang cy::shader cy::shader-slang cy::rendering-lightmaps cy::rendering-gi-gpu
@@ -267,6 +316,7 @@ function(cy_editor_window_runtime_declare_tests)
                 cy::rhi-metal cy::rhi-null
             DEFINITIONS
                 "CY_TEST_PROJECT=\"${CMAKE_SOURCE_DIR}\""
+                "CY_COOKED_PLANTS=\"${cooked_plants}\""
                 "CY_EDITOR_ENGINE_ROOT=\"${CMAKE_SOURCE_DIR}\""
                 "CY_SHADER_STAGE_PARENT=\"${CMAKE_SOURCE_DIR}/src/rendering\""
                 CY_SHADER_SLANG=1)
@@ -316,6 +366,7 @@ function(cy_editor_window_runtime_declare_tests)
                 "${tests_dir}/../authored_components.cpp"
                 "${tests_dir}/../authored_frame.cpp"
                 "${tests_dir}/../ground_materials.cpp"
+                "${tests_dir}/../painted_plants.cpp"
                 "${tests_dir}/../terrain_detail.cpp"
                 "${tests_dir}/../terrain_ground.cpp"
                 "${tests_dir}/../gi_runtime.cpp"
@@ -326,6 +377,7 @@ function(cy_editor_window_runtime_declare_tests)
                 "${CMAKE_SOURCE_DIR}/tests/render/golden.cpp"
             DEPENDENCIES
                 cy::rendering-layered-ground cy::rendering-layered-surface cy::terrain
+                cy::foliage cy::foliage-grass cy::rendering-foliage-surface cy_sample_plants
                 cy::rendering-pipeline cy::rendering-skinning cy::import cy::core-assets cy::graph-material
                 cy::sample-first-light cy::scene-serialization cy::scene cy::editor-backend
                 cy::rendering-material-slang cy::shader cy::rendering-lightmaps cy::rendering-gi-gpu
@@ -334,6 +386,7 @@ function(cy_editor_window_runtime_declare_tests)
                 ${ocean_backend} cy::rhi-null
             DEFINITIONS
                 "CY_TEST_PROJECT=\"${CMAKE_SOURCE_DIR}\""
+                "CY_COOKED_PLANTS=\"${cooked_plants}\""
                 "CY_EDITOR_ENGINE_ROOT=\"${CMAKE_SOURCE_DIR}\""
                 # material_runtime.cpp mounts the staged shader tree whether or not Slang is built,
                 # as cy_editor_window_runtime does.
@@ -640,7 +693,7 @@ function(cy_editor_window_runtime_declare_tests)
 
     # Keep every device test using AuthoredFrame on the same surface pipeline as the host.
     foreach(target cy_test_smoke_editor_ocean cy_test_smoke_editor_terrain_layers
-                   cy_test_smoke_editor_terrain_detail
+                   cy_test_smoke_editor_terrain_detail cy_test_smoke_editor_foliage
                    cy_test_smoke_editor_volumetric_clouds
                    cy_test_smoke_editor_authored_frame_metal
                    cy_test_smoke_editor_authored_frame_vulkan)

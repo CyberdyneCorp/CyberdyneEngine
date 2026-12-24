@@ -74,6 +74,7 @@ cy_add_module(
         script_runtime.cpp
         service_queue.cpp
         ground_materials.cpp
+        painted_plants.cpp
         terrain_detail.cpp
         terrain_ground.cpp
         wind_field_preview.cpp
@@ -99,6 +100,10 @@ cy_add_module(
         cy::game-backend-illumination
         cy::navigation
         cy::terrain
+        cy::foliage
+        cy::foliage-grass
+        cy::rendering-foliage-surface
+        cy_sample_plants
         cy::rendering-layered-ground
         cy::rendering-layered-surface
         cy::game-backend
@@ -134,9 +139,14 @@ if(CY_VFX)
     target_compile_definitions(cy_editor_window_runtime PRIVATE CY_EDITOR_WINDOW_HAS_VFX=1)
 endif()
 
+# The painted plants, cooked beside samples/plants.
+get_target_property(cooked_plants cy_cooked_plants CY_COOKED_PLANTS_FILE)
+add_dependencies(cy_editor_window_runtime cy_cooked_plants)
+
 target_compile_definitions(
     cy_editor_window_runtime PRIVATE
     CY_SHADER_STAGE_PARENT="${CMAKE_SOURCE_DIR}/src/rendering"
+    CY_COOKED_PLANTS="${cooked_plants}"
     CY_EDITOR_ENGINE_ROOT="${CMAKE_SOURCE_DIR}")
 if(APPLE AND CY_SHADER_SLANG)
     target_link_libraries(cy_editor_window_runtime PRIVATE cy::shader-slang)

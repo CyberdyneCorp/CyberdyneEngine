@@ -1,0 +1,404 @@
+// SPDX-License-Identifier: MIT
+// smoke.editor_foliage — the editor's viewport draws the plants and grass painted on its terrain,
+// where the terrain is.
+//
+// CY_FOLIAGE_COST=1 prints what a densely painted terrain costs at 1920 x 1080.
+// CY_FOLIAGE_SHOT=<directory> writes the pictures the cases compare.
+
+#include "authored_frame.h"
+#include "painted_plants.h"
+
+#include <cy/backends/rhi/null/null_device.h>
+#include <cy/backends/rhi/vulkan/vulkan_backend.h>
+#include <cy/core/memory/system_allocator.h>
+#include <cy/core/reflect/registry.h>
+#include <cy/foliage/painting.h>
+#include <cy/scene/serialization/worldfile.h>
+#include <cy/terrain/region.h>
+#include <cy/test/test.h>
+#include <cy_reflect_generated_scene.h>
+
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "golden.h"
+
+namespace {
+
+using namespace cy;
+using namespace cy::sample::editor_window;
+namespace ser = cy::scene::serialization;
+namespace first_light = cy::sample::first_light;
+
+constexpr u32 kWidth = 640;
+constexpr u32 kHeight = 360;
+constexpr f32 kExtent = 128.0F;
+
+Allocator& allocator() {
+    return system_allocator(MemoryDomain::Gpu);
+}
+
+/// A terrain with a sun `pitch` low over it, travelling toward positive x.
+std::string document(f32 half_pitch) {
+    std::string text = R"(cyworld 1
+type 1 runtime "Transform"
+  field 1 quat "rotation" ""
+  field 2 vec3 "translation" ""
+  field 3 vec3 "scale" ""
+type 2 runtime "TerrainAuthoring"
+  field 4 text "source" ""
+type 3 runtime "LightSource"
+  field 5 int "kind" ""
+  field 6 float "intensity" ""
+node 0 - "test" "Terrain"
+  component 1
+    field 1 0 0 0 1
+    field 2 0 0 0
+    field 3 1 1 1
+  component 2
+    field 4 ""
+node 1 - "test" "Sun"
+  component 1
+)";
+    // Turned to face along x, then down: yaw by -90 degrees about y, pitch about the light's x.
+    const f32 s = std::sin(half_pitch);
+    const f32 c = std::cos(half_pitch);
+    const f32 r = std::sqrt(0.5F);
+    text += "    field 1 " + std::to_string(-s * r) + " " + std::to_string(-c * r) + " " +
+            std::to_string(-s * r) + " " + std::to_string(c * r) + "\n";
+    text += R"(    field 2 0 0 0
+    field 3 1 1 1
+  component 3
+    field 5 0
+    field 6 90000
+)";
+    return text;
+}
+
+class Viewport {
+public:
+    explicit Viewport(u32 width = kWidth, u32 height = kHeight, bool temporal = true) {
+        (void)rhi::vulkan::register_vulkan_backend();
+        (void)rhi::null::register_null_backend();
+        rhi::DeviceDescription description;
+        description.application_name = "editor foliage";
+        description.enable_validation = std::getenv("CY_FOLIAGE_COST") == nullptr;
+        rhi::BackendSelection selection;
+        auto made = rhi::create_device(allocator(), "vulkan", description, selection);
+        if (!made) {
+            return;
+        }
+        device_ = *made;
+        if (device_->capabilities().backend() != rhi::BackendKind::Vulkan ||
+            device_->global_texture_table().is_null()) {
+            return;
+        }
+        frame_ = std::make_unique<AuthoredFrame>(allocator(), *device_);
+        CY_REQUIRE(frame_->initialize(width, height, CY_TEST_PROJECT, temporal));
+        light(0.4F);
+    }
+    ~Viewport() {
+        if (frame_ != nullptr) {
+            CY_CHECK_EQ(device_->statistics().validation_errors, 0U);
+        }
+        frame_.reset();
+        if (device_ != nullptr) {
+            rhi::destroy_device(allocator(), device_);
+        }
+    }
+    Viewport(const Viewport&) = delete;
+    Viewport& operator=(const Viewport&) = delete;
+
+    [[nodiscard]] bool usable() const {
+        if (frame_ == nullptr) {
+            std::fprintf(stderr, "no Vulkan device on this machine\n");
+        }
+        return frame_ != nullptr;
+    }
+    [[nodiscard]] AuthoredFrame& frame() { return *frame_; }
+
+    void light(f32 half_pitch) {
+        world_ = std::make_unique<ser::World>(allocator());
+        CY_REQUIRE(
+            ser::read_world(document(half_pitch), "worlds/terrain.cyworld", *world_).has_value());
+        reflect::TypeRegistry types;
+        CY_REQUIRE(reflect::register_scene_types(types).has_value());
+        ser::AuthoringSchema schema(allocator());
+        CY_REQUIRE(ser::build_authoring_schema(types, schema).has_value());
+        CY_REQUIRE(ser::resolve_against(*world_, schema).has_value());
+    }
+    void show(const terrain::RegionSnapshot& snapshot, f32 extent) {
+        CY_REQUIRE(frame_->set_terrain(nullptr, 0.0F, 0));
+        CY_REQUIRE(frame_->set_terrain(&snapshot, extent, ++generation_));
+    }
+    std::vector<u32> draw(Vec3 eye, Vec3 forward, f32 seconds = 0.0F) {
+        first_light::Camera camera;
+        camera.position[0] = static_cast<f64>(eye.x);
+        camera.position[1] = static_cast<f64>(eye.y);
+        camera.position[2] = static_cast<f64>(eye.z);
+        camera.forward = normalize(forward);
+        camera.up = Vec3{0.0F, 1.0F, 0.0F};
+        camera.fov_y_radians = 0.9F;
+        camera.near_plane = 0.1F;
+        CY_REQUIRE(frame_->render(*world_, camera, false, nullptr, seconds));
+        const Span<const u32> pixels = frame_->pixels();
+        return {pixels.begin(), pixels.end()};
+    }
+
+private:
+    rhi::Device* device_ = nullptr;
+    std::unique_ptr<AuthoredFrame> frame_;
+    std::unique_ptr<ser::World> world_;
+    u64 generation_ = 0;
+};
+
+terrain::RegionDescription land() {
+    terrain::RegionDescription region;
+    region.terrain = 7;
+    region.tiles = 2;
+    region.extent = kExtent;
+    return region;
+}
+
+/// Flat ground at `height`.
+terrain::RegionSnapshot flat(f32 height) {
+    terrain::ModifierStack stack(allocator(), terrain::region_layout(land()), 0x29);
+    terrain::TerrainGenerator generator;
+    generator.base_height = height;
+    generator.octaves = 0;
+    stack.set_generator(generator);
+    auto snapshot = terrain::evaluate_region(allocator(), stack, land());
+    CY_REQUIRE(snapshot.has_value());
+    return std::move(*snapshot);
+}
+
+enum Kind : u32 { Fir = 0, Fern, Grass };
+
+/// What an author paints, and the strokes of it.
+class Painter {
+public:
+    Painter() : painted_(allocator()) {}
+
+    void stroke(Kind kind, f32 x, f32 z, f32 radius,
+                foliage::PaintOp op = foliage::PaintOp::Paint) {
+        foliage::PaintStroke stroke;
+        stroke.species = kind;
+        stroke.op = op;
+        stroke.radius = radius;
+        stroke.falloff = 0.0F;
+        stroke.first_dab = static_cast<u32>(dabs_.size());
+        stroke.dab_count = 1;
+        dabs_.push_back({x, z, 1.0F});
+        strokes_.push_back(stroke);
+    }
+    void grow(const terrain::RegionSnapshot& ground) {
+        foliage::PaintSpecies species[3];
+        species[Fir] = {foliage::species_id("fir"), false, 4.0F, 0.9F, 1.1F, 2.0F};
+        species[Fern] = {foliage::species_id("fern"), false, 1.0F, 0.9F, 1.1F, 4.0F};
+        species[Grass] = {foliage::species_id("grass"), true, 1.0F, 1.0F, 1.0F, 0.0F};
+        foliage::PaintRequest request;
+        request.seed = 29;
+        request.species = {species, 3};
+        request.strokes = {strokes_.data(), strokes_.size()};
+        request.dabs = {dabs_.data(), dabs_.size()};
+        CY_REQUIRE(painted_.update(request, foliage::RegionGround(land(), ground)));
+    }
+    void show(Viewport& view) const { CY_REQUIRE(view.frame().set_foliage(&painted_, {keys_, 3})); }
+    [[nodiscard]] const foliage::PaintedFoliage& painted() const { return painted_; }
+
+private:
+    std::string keys_[3] = {"fir", "fern", "grass"};
+    std::vector<foliage::PaintStroke> strokes_;
+    std::vector<foliage::PaintDab> dabs_;
+    foliage::PaintedFoliage painted_;
+};
+
+/// Looking level at the middle of the terrain, from its near edge.
+constexpr Vec3 kEye{64.0F, 14.0F, 118.0F};
+constexpr Vec3 kLevel{0.0F, -0.12F, -1.0F};
+
+struct Change {
+    u32 pixels = 0;
+    /// The rows it is between.
+    u32 top = kHeight;
+    u32 bottom = 0;
+};
+
+Change changed(const std::vector<u32>& a, const std::vector<u32>& b) {
+    Change out;
+    for (usize at = 0; at < a.size(); ++at) {
+        i32 worst = 0;
+        for (u32 shift = 0; shift < 24; shift += 8) {
+            worst = std::max(worst, std::abs(static_cast<i32>((a[at] >> shift) & 0xFFU) -
+                                             static_cast<i32>((b[at] >> shift) & 0xFFU)));
+        }
+        if (worst > 24) {
+            const u32 row = static_cast<u32>(at) / kWidth;
+            ++out.pixels;
+            out.top = std::min(out.top, row);
+            out.bottom = std::max(out.bottom, row);
+        }
+    }
+    return out;
+}
+
+void keep(const char* name, u32 width, u32 height, const std::vector<u32>& pixels) {
+    const char* directory = std::getenv("CY_FOLIAGE_SHOT");
+    if (directory == nullptr) {
+        return;
+    }
+    render_test::Image image(allocator());
+    image.width = width;
+    image.height = height;
+    CY_REQUIRE(image.texels.append({pixels.data(), pixels.size()}));
+    CY_CHECK(render_test::write_png((std::string(directory) + "/" + name + ".png").c_str(), image));
+}
+
+}  // namespace
+
+CY_TEST_CASE("painted trees stand on the terrain and rise with it") {
+    Viewport view;
+    if (!view.usable()) {
+        return;
+    }
+    const terrain::RegionSnapshot low = flat(0.0F);
+    view.show(low, kExtent);
+    const std::vector<u32> bare = view.draw(kEye, kLevel);
+
+    Painter painter;
+    painter.stroke(Fir, 64.0F, 64.0F, 14.0F);
+    painter.grow(low);
+    CY_REQUIRE(painter.painted().plant_count() > 10U);
+    painter.show(view);
+    const std::vector<u32> wooded = view.draw(kEye, kLevel);
+    keep("trees", kWidth, kHeight, wooded);
+    CY_CHECK_EQ(view.frame().foliage_drawn().plants, painter.painted().plant_count());
+    CY_CHECK_EQ(view.frame().foliage_drawn().placed, painter.painted().plant_count());
+    const Change grown = changed(bare, wooded);
+    CY_CHECK_GT(grown.pixels, 6000U);
+
+    // The same trees after the ground is raised six metres.
+    const terrain::RegionSnapshot high = flat(6.0F);
+    view.show(high, kExtent);
+    painter.show(view);
+    painter.grow(high);
+    painter.show(view);
+    const std::vector<u32> raised = view.draw(kEye, kLevel);
+    keep("trees-raised", kWidth, kHeight, raised);
+    Painter none;
+    none.grow(high);
+    none.show(view);
+    const Change after = changed(view.draw(kEye, kLevel), raised);
+    CY_CHECK_GT(after.pixels, 6000U);
+    CY_CHECK_LT(after.top + 20U, grown.top);
+}
+
+CY_TEST_CASE("painted grass grows where it is painted") {
+    Viewport view;
+    if (!view.usable()) {
+        return;
+    }
+    const terrain::RegionSnapshot ground = flat(0.0F);
+    view.show(ground, kExtent);
+    constexpr Vec3 kLow{64.0F, 1.7F, 74.0F};
+    const std::vector<u32> bare = view.draw(kLow, Vec3{0.0F, -0.25F, -1.0F});
+    Painter painter;
+    painter.stroke(Grass, 64.0F, 64.0F, 7.0F);
+    painter.grow(ground);
+    painter.show(view);
+    const std::vector<u32> grassy = view.draw(kLow, Vec3{0.0F, -0.25F, -1.0F});
+    keep("grass", kWidth, kHeight, grassy);
+    CY_CHECK_GT(view.frame().foliage_drawn().grass_patches, 0U);
+    CY_CHECK_GT(changed(bare, grassy).pixels, 10000U);
+    // Behind the painted patch there is none.
+    const std::vector<u32> away = view.draw(Vec3{64.0F, 1.7F, 40.0F}, Vec3{0.0F, -0.25F, -1.0F});
+    CY_CHECK_EQ(view.frame().foliage_drawn().grass_patches, 0U);
+    (void)away;
+}
+
+CY_TEST_CASE("erasing everything leaves the picture as it was") {
+    Viewport view(kWidth, kHeight, false);
+    if (!view.usable()) {
+        return;
+    }
+    const terrain::RegionSnapshot ground = flat(0.0F);
+    view.show(ground, kExtent);
+    const std::vector<u32> bare = view.draw(kEye, kLevel);
+    Painter painter;
+    painter.stroke(Fir, 64.0F, 64.0F, 14.0F);
+    painter.grow(ground);
+    painter.show(view);
+    CY_CHECK(view.draw(kEye, kLevel) != bare);
+    painter.stroke(Fir, 64.0F, 64.0F, 20.0F, foliage::PaintOp::Erase);
+    painter.grow(ground);
+    CY_CHECK_EQ(painter.painted().plant_count(), 0U);
+    painter.show(view);
+    CY_CHECK(view.draw(kEye, kLevel) == bare);
+}
+
+CY_TEST_CASE("more plants than a frame holds draws the nearest and says how many it left out") {
+    Viewport view;
+    if (!view.usable()) {
+        return;
+    }
+    const terrain::RegionSnapshot ground = flat(0.0F);
+    view.show(ground, kExtent);
+    Painter painter;
+    painter.stroke(Fern, 64.0F, 64.0F, 60.0F);
+    painter.grow(ground);
+    painter.show(view);
+    (void)view.draw(kEye, kLevel);
+    const FoliageDrawn& drawn = view.frame().foliage_drawn();
+    CY_CHECK_EQ(drawn.placed, PaintedPlants::kCapacity);
+    CY_CHECK_EQ(drawn.over_capacity, painter.painted().plant_count() - PaintedPlants::kCapacity);
+}
+
+CY_TEST_CASE("what a densely painted terrain costs") {
+    if (std::getenv("CY_FOLIAGE_COST") == nullptr) {
+        return;
+    }
+    Viewport view(1920, 1080);
+    if (!view.usable()) {
+        return;
+    }
+    const terrain::RegionSnapshot ground = flat(0.0F);
+    view.show(ground, kExtent);
+    const auto time = [&view](const char* what) {
+        std::vector<f64> frames;
+        for (u32 frame = 0; frame < 90; ++frame) {
+            const auto started = std::chrono::steady_clock::now();
+            const auto drawn = view.draw(kEye, kLevel, static_cast<f32>(frame) / 60.0F);
+            if (frame >= 10) {
+                frames.push_back(std::chrono::duration<f64, std::milli>(
+                                     std::chrono::steady_clock::now() - started)
+                                     .count());
+            }
+            if (frame == 89) {
+                keep(what, 1920, 1080, drawn);
+            }
+        }
+        std::ranges::sort(frames);
+        const FoliageDrawn& drawn = view.frame().foliage_drawn();
+        std::printf(
+            "editor foliage %s placed=%u of %u grass_patches=%u median_ms=%.2f max_ms=%.2f\n", what,
+            drawn.placed, drawn.plants, drawn.grass_patches, frames[frames.size() / 2],
+            frames[frames.size() - 1]);
+    };
+    time("bare");
+    Painter painter;
+    painter.stroke(Fir, 64.0F, 64.0F, 60.0F);
+    painter.stroke(Grass, 64.0F, 64.0F, 60.0F);
+    painter.grow(ground);
+    painter.show(view);
+    time("trees and grass");
+    painter.stroke(Fern, 64.0F, 64.0F, 60.0F);
+    painter.grow(ground);
+    painter.show(view);
+    time("trees, grass and ferns");
+}
