@@ -128,7 +128,9 @@ constexpr u64 kFileRecord = 4 + 8 + assets::ContentHash::kByteLength;
                                std::string& detail) {
     const std::string path = directory + "/" + kPackageName;
     detail = path;
-    auto package = assets::PackageReader::open(path.c_str(), assets::PackageOpenOptions{});
+    assets::PackageOpenOptions options;
+    options.verify_on_read = true;
+    auto package = assets::PackageReader::open(path.c_str(), options);
     if (!package) {
         return Status{cy::make_unexpected(package.error())};
     }

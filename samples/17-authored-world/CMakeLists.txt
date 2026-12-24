@@ -100,3 +100,32 @@ target_include_directories(cy_sample_authored-world
                            PRIVATE "${authored_viewport}" "${CMAKE_SOURCE_DIR}/tests/render")
 # A game is told where its content is, so the viewport's own search has nowhere to look.
 target_compile_definitions(cy_sample_authored-world PRIVATE CY_COOKED_PLANTS="" CY_EDITOR_ENGINE_ROOT="")
+
+# smoke.packaged_world: the sample painted by a staged editor, packaged, unpacked and run, and the
+# plants it holds compared with the ones the editor placed. tools/ship/test_packaged_world.py.
+find_package(Python3 3.9 QUIET COMPONENTS Interpreter)
+if(NOT CY_BUILD_TESTS OR NOT Python3_Interpreter_FOUND OR NOT TARGET cy_ship_tool)
+    return()
+endif()
+cy_find_editor_tool(authored_cargo cargo)
+cy_find_editor_tool(authored_just just)
+set(authored_profile "")
+foreach(candidate IN LISTS CY_PROFILES)
+    if(CY_PROFILE_${candidate}_CONFIG STREQUAL CMAKE_BUILD_TYPE)
+        set(authored_profile "${candidate}")
+    endif()
+endforeach()
+get_directory_property(authored_smoke_timeout DIRECTORY "${CMAKE_SOURCE_DIR}/tests"
+                       DEFINITION CY_TEST_TIMEOUT_smoke)
+if(NOT authored_profile OR NOT authored_smoke_timeout OR NOT authored_cargo OR NOT authored_just)
+    message(STATUS "samples/17-authored-world: smoke.packaged_world needs the editor's toolchain "
+                   "(cargo and just); it is not registered")
+    return()
+endif()
+add_test(NAME smoke.packaged_world
+         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/ship/test_packaged_world.py"
+                 --build-dir "${CMAKE_BINARY_DIR}" --profile "${authored_profile}"
+         WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
+set_tests_properties(smoke.packaged_world PROPERTIES
+                     LABELS "smoke" TIMEOUT "${authored_smoke_timeout}")
+cy_sample_requires_editor("${authored_profile}" smoke.packaged_world)

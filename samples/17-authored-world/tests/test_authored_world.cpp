@@ -21,6 +21,7 @@ namespace {
 
 namespace files = std::filesystem;
 using namespace sample::authored;
+using cy::u32;
 using cy::u8;
 using cy::usize;
 
@@ -198,7 +199,58 @@ CY_TEST_CASE("a package that is missing, cut short or altered is refused by name
         spill(path, whole.substr(0, whole.size() * part / 16));
         CY_CHECK(refused_load(folder.at("out")).ends_with("world.cypak"));
     }
-    CY_CHECK_FALSE(slurp(path) == whole);
+}
+
+CY_TEST_CASE("a package with any byte altered is refused or is the same world") {
+    const Folder folder("altered");
+    CookReport report;
+    std::string detail;
+    CY_REQUIRE(cook_world(request(folder.at("out")), report, detail).has_value());
+    // The same world beside a small plant file: every load reads and checks the whole of it.
+    files::create_directories(folder.at("small"));
+    spill(folder.at("small/vegetation.cyplants"), "plants");
+    const std::string text = Parts().texts[0];
+    {
+        const auto cooked = load_package(allocator(), folder.at("out"), detail);
+        CY_REQUIRE(cooked.has_value());
+        const AuthoredWorld& world = **cooked;
+        CY_REQUIRE(write_package(folder.at("small"), text, world.ground.region,
+                                 world.ground.snapshot, world.foliage.painted,
+                                 world.foliage.keys.span(), {"vegetation.cyplants"}, detail)
+                       .has_value());
+    }
+    const auto ground_of = [](const AuthoredWorld& world) {
+        cy::Array<u8> bytes(allocator());
+        CY_REQUIRE(cy::terrain::write_region(world.ground.region, world.ground.snapshot, bytes)
+                       .has_value());
+        return std::string(reinterpret_cast<const char*>(bytes.data()), bytes.size());
+    };
+    const auto intact = load_package(allocator(), folder.at("small"), detail);
+    CY_REQUIRE(intact.has_value());
+    const std::string ground = ground_of(**intact);
+
+    const std::string path = folder.at("small/world.cypak");
+    const std::string whole = slurp(path);
+    u32 refused = 0;
+    u32 loads = 0;
+    for (usize at = 0; at < whole.size(); at += 997) {
+        CY_TEST_INFO(at);
+        std::string altered = whole;
+        altered[at] = static_cast<char>(altered[at] ^ 0x10);
+        spill(path, altered);
+        const auto loaded = load_package(allocator(), folder.at("small"), detail);
+        ++loads;
+        if (!loaded) {
+            ++refused;
+            CY_CHECK(detail.ends_with("world.cypak"));
+            continue;
+        }
+        // The container has bytes that carry nothing: padding between entries.
+        CY_CHECK(describe_placements((*loaded)->foliage.painted, (*loaded)->foliage.keys.span()) ==
+                 report.placements);
+        CY_CHECK(ground_of(**loaded) == ground);
+    }
+    CY_CHECK_GT(refused * 10, loads * 9);
 }
 
 CY_TEST_CASE("an export that is not whole is refused") {
