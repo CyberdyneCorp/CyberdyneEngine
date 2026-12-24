@@ -229,8 +229,9 @@ CY_TEST_CASE("foliage.evaluate: a request that means nothing is refused and chan
     format.at(0) = 9;
     CY_CHECK(refused(format, "format is not 1"));
     CY_CHECK(refused({good.begin(), good.end() - 1}, "truncated"));
-    std::vector<u8> longer = good;
-    longer.push_back(0);
+    // Sized once: GCC 13 under ThreadSanitizer reports a growing `push_back` here as an overflow.
+    std::vector<u8> longer(good.size() + 1, 0);
+    std::copy(good.begin(), good.end(), longer.begin());
     CY_CHECK(refused(longer, "bytes follow"));
     CY_CHECK(refused(foliage({{.species = 7}}), "names no species"));
     CY_CHECK(refused(foliage({{.op = 2}}), "operation"));
