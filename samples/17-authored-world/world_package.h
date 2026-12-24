@@ -44,13 +44,20 @@ struct AuthoredWorld {
 /// Whether `path` stays below the directory it is joined to.
 [[nodiscard]] bool stays_inside(std::string_view path) noexcept;
 
+/// A world's text, and the path its nodes' identities follow from: read under another path it has
+/// other clouds than its author saw.
+struct WorldSource {
+    std::string_view path;
+    std::string_view text;
+};
+
 /// The world's text, parsed and matched to the engine's types.
-[[nodiscard]] cy::Status read_authored_world(std::string_view text,
+[[nodiscard]] cy::Status read_authored_world(const WorldSource& source,
                                              cy::scene::serialization::World& out) noexcept;
 
 /// Write `<directory>/world.cypak`. `files` are already in the directory. Equal arguments give
 /// equal bytes. On a refusal `detail` names what was refused.
-[[nodiscard]] cy::Status write_package(const std::string& directory, std::string_view world,
+[[nodiscard]] cy::Status write_package(const std::string& directory, const WorldSource& world,
                                        const cy::terrain::RegionDescription& region,
                                        const cy::terrain::RegionSnapshot& ground,
                                        const cy::foliage::PaintedFoliage& foliage,

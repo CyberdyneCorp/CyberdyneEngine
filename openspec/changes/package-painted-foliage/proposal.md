@@ -21,8 +21,9 @@ neither the plants nor the ground they stand on.
 - A package that is missing, truncated, altered, of another version or inconsistent is refused by name.
 - The packaged editor carries `content/vegetation/plants.txt` and `content/terrain/textures/materials.txt`,
   without which it lists no species and refuses every shipped ground material.
-- The editor's viewport keeps its compiled pipelines between sessions, so painting pauses only the first
-  time.
+- The editor's viewport and the games played through `samples/play` keep their compiled pipelines between
+  sessions, so only the first one pauses to compile them.
+- A generated weather map repeats without a seam. Clouds ended in a straight wall along the world's axes.
 - A line of an editor script gives each argument the kind its command declares, and quotes values with
   spaces, so the sample world is made by a script.
 
@@ -32,6 +33,7 @@ neither the plants nor the ground they stand on.
 
 - `foliage`: painted foliage is stored placed, and read back as it was.
 - `terrain`: an authored region is stored evaluated, and read back as it was.
+- `atmosphere-sky-and-clouds`: a generated weather map is periodic.
 - `build-and-packaging`: an editor-authored world is cooked and packaged.
 
 ## Impact

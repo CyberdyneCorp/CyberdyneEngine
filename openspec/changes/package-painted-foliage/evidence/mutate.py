@@ -23,6 +23,7 @@ EXPORT = "editor/crates/cy-editor-services/src/world_export.rs"
 STORED_PLANTS = "cy_test_integration_foliage_painting"
 STORED_GROUND = "cy_test_integration_terrain_authoring"
 COOKED = "samples/17-authored-world/cy_test_integration_authored_world"
+PIPELINES = "samples/play/cy_test_integration_play_pipeline_store"
 EXPORTED = ["-p", "cy-editor-services", "--lib", "world_export"]
 SCRIPTED = ["-p", "cy-editor-app", "script"]
 RELEASED = ("tools/release/test_release.py",)
@@ -53,6 +54,13 @@ MUTATIONS = [
      "if (!stays_inside(to)) {", "if (to.empty()) {", COOKED),
     ("the cook writes among somebody's files", SAMPLE + "world_cook.cpp",
      "if (failed || !files::is_empty(out, failed)) {", "if (failed) {", COOKED),
+    ("the game reads the world under a path of its own", SAMPLE + "world_package.cpp",
+     "ser::read_world(source.text, source.path, out)",
+     'ser::read_world(source.text, "worlds/packaged.cyworld", out)', COOKED),
+    ("the weather map does not meet itself", "src/rendering/sky/src/clouds.cpp",
+     "return across > 0.0F ?", "return across > 2.0F ?", "cy_test_unit_render_sky_clouds"),
+    ("compiled pipelines are written over the ones kept", "samples/play/pipeline_store.cpp",
+     'path + ".writing"', "path", PIPELINES),
     ("the foliage and the ground change places in the export", EXPORT,
      "    writer.bytes(&ground);\n    writer.bytes(&foliage?);",
      "    writer.bytes(&foliage?);\n    writer.bytes(&ground);", EXPORTED),

@@ -30,13 +30,18 @@ use crate::terrain_heightmap::cooked_path;
 
 /// "CYGX", the first four bytes of an export.
 const MAGIC: u32 = 0x5847_5943;
-/// The layout the cook reads: the world, then the terrain, foliage and heightmap payloads, each with
-/// its length before it. A world on no heightmap has an empty one.
+/// The layout the cook reads: the world, the terrain, foliage and heightmap payloads, and the world's
+/// path, each with its length before it. A world on no heightmap has an empty one. Every node's
+/// identity follows from the path, and the clouds' shapes from an identity.
 pub const EXPORT_FORMAT: u32 = 1;
 
 /// Register the export with the shared registry.
 pub fn register(registry: &mut Registry) -> Result<()> {
     registry.register(export())
+}
+
+fn world_path(document: &Document) -> &str {
+    document.assets().first().map_or("", String::as_str)
 }
 
 /// Where a world's export goes, relative to its project.
@@ -75,6 +80,7 @@ pub fn encode(document: &Document, root: &Path, plants: &Plants) -> Result<Vec<u
     writer.bytes(&ground);
     writer.bytes(&foliage?);
     writer.bytes(&heightmap);
+    writer.text(world_path(document));
     Ok(writer.finish())
 }
 
@@ -130,7 +136,7 @@ fn run_export(context: &mut dyn CommandContext, _: &Arguments) -> Result<Outcome
         .document(id)
         .ok_or_else(|| Problem::not_found("the active document"))?;
     let bytes = encode(document, &root, Plants::installed())?;
-    let path = export_path(document.assets().first().map_or("", String::as_str));
+    let path = export_path(world_path(document));
     write(&root.join(&path), &bytes)?;
     Ok(Outcome::new(format!("Exported the world to {path}"))
         .with("path", Value::Text(path))
@@ -182,6 +188,7 @@ mod tests {
         assert!(!bare);
         assert_eq!(reader.bytes().unwrap(), foliage.unwrap());
         assert!(reader.bytes().unwrap().is_empty(), "no heightmap");
+        assert_eq!(reader.bytes().unwrap(), b"worlds/wood.cyworld");
         assert!(reader.is_empty());
         assert_eq!(bytes, exported(&desk).unwrap());
     }

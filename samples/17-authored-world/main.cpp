@@ -45,6 +45,8 @@ struct Arguments {
     std::string picture;
     u32 width = 1280;
     u32 height = 720;
+    /// The time the picture is of: where the clouds have drifted to and how the wind bends.
+    cy::f32 seconds = 0.0F;
     bool placed = false;
     Eye eye;
     cy::play::PlayArguments play;
@@ -65,6 +67,8 @@ struct Arguments {
         out.picture = value;
     } else if (is("--size")) {
         return std::sscanf(value, "%ux%u", &out.width, &out.height) == 2;
+    } else if (is("--seconds")) {
+        return std::sscanf(value, "%f", &out.seconds) == 1;
     } else if (is("--fov")) {
         return std::sscanf(value, "%f", &out.eye.fov_y) == 1;
     } else if (is("--at")) {
@@ -127,7 +131,7 @@ struct Arguments {
         drawn = view->start(world, arguments.world, arguments.width, arguments.height);
         const Eye eye = arguments.placed ? arguments.eye : view->first_eye();
         for (u32 frame = 0; drawn && frame < kSettle; ++frame) {
-            drawn = view->draw(eye, 0.0F);
+            drawn = view->draw(eye, arguments.seconds);
         }
         drawn = drawn ? all_placed(world, *view) : drawn;
         if (drawn) {

@@ -48,10 +48,6 @@ constexpr u64 kFileRecord = 4 + 8 + assets::ContentHash::kByteLength;
     return cy::system_allocator(cy::MemoryDomain::Assets);
 }
 
-[[nodiscard]] Span<const u8> bytes_of(std::string_view text) noexcept {
-    return {reinterpret_cast<const u8*>(text.data()), text.size()};
-}
-
 [[nodiscard]] Status write_files(const std::string& directory,
                                  const std::vector<std::string>& files, Array<u8>& out,
                                  std::string& detail) {
@@ -138,9 +134,13 @@ constexpr u64 kFileRecord = 4 + 8 + assets::ContentHash::kByteLength;
     if (Status read = read_asset(**package, kWorldAsset, bytes); !read) {
         return read;
     }
-    if (Status read = read_authored_world(
-            {reinterpret_cast<const char*>(bytes.data()), bytes.size()}, out.world);
-        !read) {
+    cy::serialize::RecordReader source(bytes.span());
+    const std::string_view named = source.take_text();
+    const std::string_view text = source.take_text();
+    if (!source.complete()) {
+        return cy::fail(ErrorCode::InvalidArgument, "the stored world is damaged");
+    }
+    if (Status read = read_authored_world({named, text}, out.world); !read) {
         return read;
     }
     if (Status read = read_asset(**package, kGroundAsset, bytes); !read) {
@@ -188,8 +188,11 @@ bool stays_inside(std::string_view path) noexcept {
            path.find(':') == std::string_view::npos && path.find("..") == std::string_view::npos;
 }
 
-Status read_authored_world(std::string_view text, ser::World& out) noexcept {
-    if (auto read = ser::read_world(text, "worlds/packaged.cyworld", out); !read) {
+Status read_authored_world(const WorldSource& source, ser::World& out) noexcept {
+    if (source.path.empty()) {
+        return cy::fail(ErrorCode::InvalidArgument, "the world has no path");
+    }
+    if (auto read = ser::read_world(source.text, source.path, out); !read) {
         return Status{cy::make_unexpected(read.error())};
     }
     cy::reflect::TypeRegistry types;
@@ -206,11 +209,16 @@ Status read_authored_world(std::string_view text, ser::World& out) noexcept {
     return cy::ok();
 }
 
-Status write_package(const std::string& directory, std::string_view world,
+Status write_package(const std::string& directory, const WorldSource& world,
                      const cy::terrain::RegionDescription& region,
                      const cy::terrain::RegionSnapshot& ground,
                      const foliage::PaintedFoliage& foliage, Span<const std::string> keys,
                      const std::vector<std::string>& files, std::string& detail) {
+    Array<u8> world_bytes(scratch());
+    cy::serialize::RecordWriter source(world_bytes);
+    if (Status stored = source.put_text(world.path).put_text(world.text).status(); !stored) {
+        return stored;
+    }
     Array<u8> ground_bytes(scratch());
     Array<u8> foliage_bytes(scratch());
     Array<u8> file_bytes(scratch());
@@ -233,7 +241,7 @@ Status write_package(const std::string& directory, std::string_view world,
         assets::AssetKind kind;
         Span<const u8> bytes;
     };
-    const Entry entries[] = {{kWorldAsset, assets::AssetKind::Binary, bytes_of(world)},
+    const Entry entries[] = {{kWorldAsset, assets::AssetKind::Binary, world_bytes.span()},
                              {kGroundAsset, assets::AssetKind::Terrain, ground_bytes.span()},
                              {kFoliageAsset, assets::AssetKind::Binary, foliage_bytes.span()},
                              {kFilesAsset, assets::AssetKind::Binary, file_bytes.span()}};

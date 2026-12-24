@@ -20,7 +20,7 @@ S=build/dev/samples/17-authored-world; P=samples/17-authored-world/project
 $S/cy_world_cook --source $P/export/wood.cyground --project $P --engine . \
     --plants build/dev/samples/plants/vegetation.cyplants --out /tmp/wood
 $S/cy_sample_authored-world --world /tmp/wood --play           fly through it
-$S/cy_sample_authored-world --world /tmp/wood --picture a.png  one picture
+$S/cy_sample_authored-world --world /tmp/wood --picture a.png  one picture; --seconds <s> is the time it is of
 $S/cy_sample_authored-world --world /tmp/wood --check          load it and say what it holds
 ```
 
@@ -36,6 +36,8 @@ Playing: WASD and the mouse, or a gamepad's sticks; Q and E go down and up; Shif
 
 - **Where the plants stand is stored, not the strokes.** That is 87 KB here, ground included. Nothing is
   placed when the game starts, so a later change to the placing code cannot move a shipped game's plants.
+- **The world keeps its path.** Every node's identity follows from it, and the clouds are shaped by one:
+  read under another path, the game would have another sky than its author saw.
 - **Only the species used are listed**, with what drawing them needs, so the game does not read
   `plants.txt`. The plants' models and images are one cooked file, `vegetation.cyplants`, and it is carried
   whole.
@@ -47,7 +49,7 @@ Playing: WASD and the mouse, or a gamepad's sticks; Q and E go down and up; Shif
 
 ## Tests
 
-- `integration.authored_world`: cook, load and compare; two cooks; every refusal; bytes altered across the
+- `integration.authored_world`: cook, load and compare plants and identities; two cooks; every refusal; bytes altered across the
   package.
 - `smoke.packaged_world` (`tools/ship/test_packaged_world.py`): the world painted from nothing by an
   editor staged as a release stages it, packaged twice, unpacked, run, and compared plant by plant.

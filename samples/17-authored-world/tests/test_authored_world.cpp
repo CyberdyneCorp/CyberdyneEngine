@@ -70,7 +70,7 @@ void spill(const std::string& path, const std::string& bytes) {
     return {source, kProject, CY_TEST_ENGINE_ROOT, CY_TEST_PLANTS, out};
 }
 
-/// The export's four parts, so a case can change one and write it back whole.
+/// The export's five parts, so a case can change one and write it back whole.
 struct Parts {
     std::vector<std::string> texts;
 
@@ -80,7 +80,7 @@ struct Parts {
             {reinterpret_cast<const u8*>(bytes.data()), bytes.size()});
         (void)reader.take_u32();
         (void)reader.take_u32();
-        for (int part = 0; part < 4; ++part) {
+        for (int part = 0; part < 5; ++part) {
             texts.emplace_back(reader.take_text());
         }
         CY_REQUIRE(reader.complete());
@@ -148,6 +148,28 @@ CY_TEST_CASE("the game holds the plants the editor's evaluation placed") {
     CY_CHECK(std::ranges::is_sorted(world.files));
 }
 
+// The clouds are shaped by their node's identity, which follows from the world's path: under a path
+// of its own the game drew another sky than the editor.
+CY_TEST_CASE("the game's nodes are the editor's nodes") {
+    const Folder folder("identities");
+    CookReport report;
+    std::string detail;
+    CY_REQUIRE(cook_world(request(folder.at("out")), report, detail).has_value());
+    const auto loaded = load_package(allocator(), folder.at("out"), detail);
+    CY_REQUIRE(loaded.has_value());
+    namespace ser = cy::scene::serialization;
+    ser::World opened(allocator());
+    CY_REQUIRE(
+        ser::read_world(slurp(kProject + "/worlds/wood.cyworld"), "worlds/wood.cyworld", opened)
+            .has_value());
+    const auto& ours = (**loaded).world.nodes();
+    const auto& theirs = opened.nodes();
+    CY_REQUIRE_EQ(ours.size(), theirs.size());
+    for (usize at = 0; at < ours.size(); ++at) {
+        CY_CHECK_EQ(ours[at].identity, theirs[at].identity);
+    }
+}
+
 CY_TEST_CASE("cooking a world twice gives the same bytes") {
     const Folder folder("twice");
     CookReport report;
@@ -212,13 +234,13 @@ CY_TEST_CASE("a package with any byte altered is refused or is the same world") 
     // The same world beside a small plant file: every load reads and checks the whole of it.
     files::create_directories(folder.at("small"));
     spill(folder.at("small/vegetation.cyplants"), "plants");
-    const std::string text = Parts().texts[0];
+    const Parts parts;
     {
         const auto cooked = load_package(allocator(), folder.at("out"), detail);
         CY_REQUIRE(cooked.has_value());
         const AuthoredWorld& world = **cooked;
-        CY_REQUIRE(write_package(folder.at("small"), text, world.ground.region,
-                                 world.ground.snapshot, world.foliage.painted,
+        CY_REQUIRE(write_package(folder.at("small"), {parts.texts[4], parts.texts[0]},
+                                 world.ground.region, world.ground.snapshot, world.foliage.painted,
                                  world.foliage.keys.span(), {"vegetation.cyplants"}, detail)
                        .has_value());
     }

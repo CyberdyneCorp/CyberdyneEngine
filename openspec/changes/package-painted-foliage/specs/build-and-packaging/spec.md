@@ -12,6 +12,11 @@ draw SHALL be refused when it is cooked, by name.
 - **WHEN** plants are painted in the editor, and the world is packaged and run
 - **THEN** the game's plants SHALL be the editor's, placement for placement
 
+#### Scenario: The same sky
+- **WHEN** a world with clouds is packaged and run
+- **THEN** its nodes SHALL keep the identities they have in the editor, and its clouds at a given time
+  SHALL be the ones the editor draws at that time
+
 #### Scenario: Outside the source tree
 - **WHEN** the packaged game runs on a machine without the source tree
 - **THEN** it SHALL open no file outside its installation and the user's own directories for its content

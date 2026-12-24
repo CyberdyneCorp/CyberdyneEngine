@@ -49,9 +49,26 @@ the second session's worst frame was 239 ms where the first's was 1,065 ms (`evi
 session after an install, an engine change or a driver update still pauses. Compiling on another thread
 would end that too, and needs the renderer to draw without a pipeline meanwhile.
 
+The same store sits beside the play host, whose presenter makes the device of every game played through
+it: the packaged world's first frame took 2,101 ms on its first run and 648 and 614 ms on the next two. The
+RTS makes a device of its own and does not use it yet.
+
 **8. Exports come from the saved file.** A document edited since it was opened numbers its field
 declarations in the order they appeared, so the export of a live session and of the same world reopened
 differ in those numbers. `just package world` always opens the file, so equal files give equal packages.
+
+**9. The world keeps its path.** A node's identity follows from the document's path, and the cloud volume
+is seeded by its node's identity. The package first gave every world one path of its own, so the game drew
+another sky than the editor. The export and the package carry the path. Any other thing that comes to be
+seeded by identity is then right too.
+
+**10. The weather map meets itself.** The first comparison showed a cloud ending in a hard vertical edge. It
+was in the cloud field: it drifted with the wind, and the viewport's march keeps no history. The map
+repeats every 40 km and is sampled wrapped, and its noise did not repeat, so coverage and type jumped at
+the world's x = 0 and z = 0. The camera stood 64 m from one of those planes and looked along it. The last
+fifth of the map now turns evenly into the cells one period earlier. The other four fifths, and the cost
+of drawing, are unchanged. Every sky has the map: the third-person demo's clouds move slightly, and none of
+its seven stills showed the wall.
 
 ## Risks
 

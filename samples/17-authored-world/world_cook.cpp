@@ -55,6 +55,7 @@ struct Export {
     std::string_view ground;
     std::string_view foliage;
     std::string_view heightmap;
+    std::string_view path;
 };
 
 [[nodiscard]] Status read_export(Span<const u8> bytes, Export& out) noexcept {
@@ -67,6 +68,7 @@ struct Export {
     out.ground = reader.take_text();
     out.foliage = reader.take_text();
     out.heightmap = reader.take_text();
+    out.path = reader.take_text();
     return reader.complete()
                ? cy::ok()
                : cy::fail(ErrorCode::InvalidArgument, "the exported world is cut short");
@@ -300,7 +302,7 @@ Status cook_world(const CookRequest& request, CookReport& report, std::string& d
         return read;
     }
     ser::World world(scratch());
-    if (Status read = read_authored_world(source.world, world); !read) {
+    if (Status read = read_authored_world({source.path, source.world}, world); !read) {
         return read;
     }
 
@@ -347,8 +349,8 @@ Status cook_world(const CookRequest& request, CookReport& report, std::string& d
     const std::vector<std::string> beside = carrier.carried();
     report.files = static_cast<u32>(beside.size());
     if (Status written =
-            write_package(request.out, source.world, terrain.region(), *terrain.snapshot(),
-                          foliage.painted(), foliage.keys(), beside, detail);
+            write_package(request.out, {source.path, source.world}, terrain.region(),
+                          *terrain.snapshot(), foliage.painted(), foliage.keys(), beside, detail);
         !written) {
         return written;
     }
