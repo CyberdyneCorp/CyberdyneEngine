@@ -1,0 +1,8 @@
+CAUGHT    a plant keeps its own height: integration.rts_map_plants fails
+CAUGHT    a crown covers twice the ground: integration.rts_map_plants fails
+CAUGHT    the cards are shown from overhead: integration.rts_map_plants fails
+CAUGHT    the tier's detail is ignored: integration.rts_map_plants fails
+CAUGHT    a caster is as fine as the picture: integration.rts_map_plants fails
+CAUGHT    the trees are not drawn as plants: smoke.rts_api_map fails
+integration.rts_map_plants unchanged: passes
+smoke.rts_api_map unchanged: passes

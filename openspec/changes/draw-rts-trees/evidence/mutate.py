@@ -21,7 +21,7 @@ DRAWN = ("cy_test_smoke_rts_api_map", "smoke.rts_api_map")
 
 MUTATIONS = [
     ("a plant keeps its own height", DRAW, "return Vec3{breadth, height, breadth};",
-     "return Vec3{breadth, breadth, breadth};", PLANTS),
+     "return Vec3{breadth, breadth + (height * 0.0F), breadth};", PLANTS),
     ("a crown covers twice the ground", DRAW, "std::sqrt((other.x * other.z) /",
      "std::sqrt((2.0F * other.x * other.z) /", PLANTS),
     ("the cards are shown from overhead", DRAW, "return std::max(coverage, threshold *",
