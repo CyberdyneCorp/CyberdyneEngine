@@ -636,6 +636,10 @@ endfunction()
 function(cy__provide_xatlas source_dir)
     add_library(xatlas STATIC "${source_dir}/source/xatlas/xatlas.cpp")
     target_include_directories(xatlas SYSTEM PUBLIC "${source_dir}/source/xatlas")
+    # Its scheduler is compiled out, for ufbx's reason above and a worse one: it sets a worker's
+    # wake flag without the worker's mutex, so a wakeup can be lost and `xatlas::Destroy` then joins
+    # a thread that never ends. PUBLIC so unwrap.cpp can refuse to compile without it.
+    target_compile_definitions(xatlas PUBLIC XA_MULTITHREADED=0)
     set_target_properties(xatlas PROPERTIES CXX_STANDARD 17 POSITION_INDEPENDENT_CODE ON)
 endfunction()
 

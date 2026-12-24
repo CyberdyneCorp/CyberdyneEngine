@@ -35,10 +35,10 @@
 // which `test_unwrap.cpp` asserts by unwrapping twice and comparing every float, rather than
 // trusting this paragraph.
 //
-// What would break it is xatlas's own worker threads, so they are switched off: `AddMeshJoin` is
-// called before `ComputeCharts`, and the atlas is built one mesh at a time. Import parallelism is
-// the job system's, one asset per job, and a library spawning its own pool underneath that would
-// contend for the same cores as well as putting a scheduler between the input and the output.
+// xatlas's own worker threads are compiled out (`XA_MULTITHREADED=0`, cmake/dependencies.cmake).
+// Import parallelism is the job system's, one asset per job, and a pool per atlas underneath it
+// would contend for the same cores. That pool can also lose a wakeup as it shuts down, which hung
+// an import for good about once in ten thousand runs.
 
 #include <cy/import/mesh.h>
 
@@ -48,6 +48,10 @@
 
 #include <cmath>
 #include <vector>
+
+#if !defined(XA_MULTITHREADED) || XA_MULTITHREADED
+#    error "xatlas must be built with XA_MULTITHREADED=0: its worker pool can hang on shutdown"
+#endif
 
 namespace cy::import {
 namespace {
