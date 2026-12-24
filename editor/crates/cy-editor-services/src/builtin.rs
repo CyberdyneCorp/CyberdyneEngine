@@ -70,6 +70,7 @@ pub fn register(registry: &mut Registry) -> Result<()> {
     // Shared painting gestures committed as stable terrain layers and non-destructive modifiers.
     crate::terrain::register(registry)?;
     crate::foliage::register(registry)?;
+    crate::world_export::register(registry)?;
     // The mixer, cues and audio sources, and the engine previews over them. See
     // `crate::audio_commands`.
     crate::audio_commands::register(registry)?;
@@ -866,10 +867,13 @@ mod tests {
         let terrain_ground = 1;
         // Foliage: the gesture's stroke, the agent's, enable, the seed and the status.
         let foliage = 5;
+        // The world with its ground, for the cook that packages it.
+        let world_export = 1;
         assert_eq!(
             registry.len(),
             earlier
                 + foliage
+                + world_export
                 + terrain_ground
                 + audio
                 + navigation

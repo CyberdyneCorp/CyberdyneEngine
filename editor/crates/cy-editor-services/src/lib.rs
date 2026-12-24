@@ -103,6 +103,7 @@ pub mod vfx_preview;
 pub mod viewports;
 pub mod workspace;
 pub mod workspace_store;
+pub mod world_export;
 pub mod worldfile;
 
 // Re-exported so that a view model can say which mode the engine is in without naming the SDK. A

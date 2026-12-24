@@ -651,7 +651,7 @@ impl TerrainEngine {
 }
 
 /// The `terrain.heightmap.put` payload for a cooked file, checked to be the one the document names.
-fn read_supply(path: &Path, wanted: &HeightmapReference) -> Result<Vec<u8>> {
+pub(crate) fn read_supply(path: &Path, wanted: &HeightmapReference) -> Result<Vec<u8>> {
     let refuse = |detail: String| {
         Problem::new("give the engine the terrain's heightmap", detail)
             .with_remedy("import the heightmap again")

@@ -10,10 +10,11 @@
 //! thing it needs is a real host binding to the command registry, and the registry is already the
 //! projection that makes writing one straightforward.
 
-use cy_editor_commands::Arguments;
+use cy_editor_commands::{Arguments, Registry};
 use cy_editor_core::problem::{Problem, Result};
 use cy_editor_core::value::Value;
 use cy_editor_protocol::{Message, SessionEvent};
+use cy_editor_services::components::parse_value;
 use std::fmt::Write as _;
 
 use crate::application::Application;
@@ -38,6 +39,7 @@ pub fn run_script(application: &mut Application, script: &str) -> Result<ScriptO
             continue;
         }
         let (id, arguments) = parse_line(line, number + 1)?;
+        let arguments = typed(&application.registry, id, arguments, number + 1)?;
         let mut result = application.invoke(id, &arguments).map_err(|problem| {
             Problem::new(
                 format!("line {}: {}", number + 1, problem.what),
@@ -124,27 +126,67 @@ fn settle_runtime_play(
 
 /// `scene.create-entity parent=<identity>` into an identifier and its arguments.
 ///
-/// Every value is text. The registry validates types against the declared parameters and reports a
-/// mismatch with the parameter's own meaning, so a parser that guessed types here would be a second
-/// place that decision is made — and the two would disagree about `1` on the day somebody added an
-/// integer parameter.
+/// Every value is text here. `typed` reads it as the kind the command declares, so this parser never
+/// guesses whether `1` is a number.
 fn parse_line(line: &str, number: usize) -> Result<(&str, Arguments)> {
-    let mut parts = line.split_whitespace();
-    let id = parts
-        .next()
-        .ok_or_else(|| Problem::new(format!("line {number}"), "it is empty"))?;
+    let (id, mut rest) = line.split_once(char::is_whitespace).unwrap_or((line, ""));
     let mut arguments = Arguments::new();
-    for part in parts {
-        let (name, value) = part.split_once('=').ok_or_else(|| {
+    loop {
+        rest = rest.trim_start();
+        if rest.is_empty() {
+            return Ok((id, arguments));
+        }
+        let end = rest.find(char::is_whitespace).unwrap_or(rest.len());
+        let (name, value) = rest
+            .split_once('=')
+            .filter(|(name, _)| name.len() < end)
+            .ok_or_else(|| {
+                Problem::new(
+                    format!("line {number}: the argument {:?}", &rest[..end]),
+                    "it has no `=`",
+                )
+                .with_remedy("write arguments as name=value")
+            })?;
+        let (value, after) = take_value(value).ok_or_else(|| {
             Problem::new(
-                format!("line {number}: the argument {part:?}"),
-                "it has no `=`",
+                format!("line {number}: the argument {name:?}"),
+                "its quotation mark is not closed",
             )
-            .with_remedy("write arguments as name=value")
+            .with_remedy("write a value with spaces as name=\"a value\"")
         })?;
         arguments = arguments.with(name, Value::Text(value.to_string()));
+        rest = after;
     }
-    Ok((id, arguments))
+}
+
+/// A value up to the next space, or up to its closing mark when it is quoted, and what follows it.
+fn take_value(text: &str) -> Option<(&str, &str)> {
+    match text.strip_prefix('"') {
+        Some(quoted) => quoted.split_once('"'),
+        None => Some(text.split_at(text.find(char::is_whitespace).unwrap_or(text.len()))),
+    }
+}
+
+/// `arguments`, each read as the kind `id` declares it to be. One the command does not declare is
+/// left for the registry to refuse.
+fn typed(registry: &Registry, id: &str, arguments: Arguments, number: usize) -> Result<Arguments> {
+    let Some(metadata) = registry.metadata(id) else {
+        return Ok(arguments);
+    };
+    let mut read = arguments.clone();
+    for parameter in &metadata.parameters {
+        if let Some(Value::Text(text)) = arguments.get(&parameter.name) {
+            let value = parse_value(parameter.kind, text).map_err(|problem| {
+                Problem::new(
+                    format!("line {number}: the argument {:?}", parameter.name),
+                    problem.because,
+                )
+                .with_remedy(parameter.description.clone())
+            })?;
+            read = read.with(parameter.name.clone(), value);
+        }
+    }
+    Ok(read)
 }
 
 #[cfg(test)]
@@ -299,5 +341,30 @@ mod tests {
             problem.remedy.as_deref(),
             Some("write arguments as name=value")
         );
+    }
+
+    #[test]
+    fn a_value_is_read_as_the_kind_its_command_declares() {
+        let mut application = application();
+        let outcome = run_script(
+            &mut application,
+            "terrain.create name=\"North field\" extent=96 tiles=2\n",
+        );
+        // `terrain.create` has no name: the quoted value reached the registry whole.
+        assert!(format!("{}", outcome.unwrap_err()).contains("name"));
+        run_script(&mut application, "terrain.create extent=96 tiles=2\n").unwrap();
+        let problem = run_script(&mut application, "terrain.create extent=wide\n").unwrap_err();
+        assert!(problem.what.contains("line 1") && problem.what.contains("extent"));
+    }
+
+    #[test]
+    fn a_quoted_value_keeps_its_spaces_and_an_open_one_is_refused() {
+        let (id, arguments) = parse_line("a.b points=\"0.1 0.2; 0.3 0.4\" radius=2", 1).unwrap();
+        assert_eq!(id, "a.b");
+        assert_eq!(arguments.text("points"), Some("0.1 0.2; 0.3 0.4"));
+        assert_eq!(arguments.text("radius"), Some("2"));
+        let problem = parse_line("a.b points=\"0.1", 3).unwrap_err();
+        assert!(problem.what.contains("line 3"));
+        assert!(parse_line("a.b points radius=2", 1).is_err());
     }
 }
