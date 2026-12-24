@@ -33,15 +33,19 @@
 // THE TABLE — pack_layer_table() writes it
 // ================================================================================================
 //
-//   header (22 words)
+//   header (28 words)
 //     0 magic 'CYLS'      1 version           2 layer count         3 words a layer
 //     4 first layer word  5 index map slot    6 weight map slot     7 layer map edge, texels
 //     8 region edge, m    9 height sharpness 10 features            11 tiling-break cell, repeats
 //    12 macro period, m  13 macro amplitude  14 meso period, m      15 meso amplitude
 //    16 wet reach, m     17 shallows, m      18..20 water colour    21 water roughness
+//    22 first height word, zero for none      23 heights an edge     24 metres between heights
+//    25 height of a stored zero, m            26 metres a stored step
+//    27 how far up a mesh the ground climbs, m
 //   layers (9 words each)
 //     0 colour slot       1 normal slot    2 data slot     3 repeats a metre   4 normal strength
 //     5..7 tint           8 layer flags
+//   heights (one 16-bit height each, two a word, the first in the low half, row after row along x)
 //
 //   colour  rgb albedo
 //   normal  r, g the tangent normal's x and y remapped to [0, 1], which are minus the height's slope
@@ -57,7 +61,7 @@ module layered_surface;
 import cy.noise;
 
 public static const uint kCyLayerTableMagic = 0x534C5943u;
-public static const uint kCyLayerTableVersion = 3u;
+public static const uint kCyLayerTableVersion = 4u;
 /// The most layers one region may declare, and the most one pixel samples.
 public static const uint kCyMaxRegionLayers = 16u;
 public static const uint kCyLayersPerPixel = 4u;
@@ -67,6 +71,7 @@ public static const uint kCyLayerNormalMaps = 1u;
 public static const uint kCyLayerTilingBreak = 2u;
 public static const uint kCyLayerSideProjection = 4u;
 public static const uint kCyLayerWetShore = 8u;
+public static const uint kCyLayerMeetsMeshes = 16u;
 
 /// Layer flags. A furrowed field is a pattern with a direction, and turning a piece of it shows.
 public static const uint kCyLayerKeepsPattern = 1u;
@@ -78,6 +83,10 @@ static const float kCyProjectionFloor = 0.57735027;
 static const float kCyShoreLimit = 3.0;
 /// What water takes from a colour: more of the red than of the blue. `cy/terrain_shade.slang`'s.
 static const float3 kCyWetDarkening = float3(0.45, 0.42, 0.30);
+
+/// How far up a mesh the ground can stray, in reaches: past it nothing is evaluated. The inverse of
+/// the least `cyLayerClimb` can scale a height by.
+static const float kCyClimbLimit = 4.0;
 
 /// How far a neighbouring cell reaches into this one, in the cells' barycentric weight.
 static const float kCyCellBand = 0.25;
@@ -112,6 +121,8 @@ public struct CyLayeredSurface
     public float occlusion;
     /// The shading normal, in the receiver normal's space.
     public float3 normal;
+    /// The layers' own height where they were sampled, in [0, 1].
+    public float height;
 };
 
 /// The two planes a point is projected onto. `weight.y` is zero on ground flatter than about 35
@@ -496,6 +507,7 @@ public CyLayeredSurface cyLayeredSurface<S : ICyLayerSource>(S source, CyLayerRe
     surface.albedo = ground.albedo;
     surface.roughness = clamp(ground.roughness, 0.02, 1.0);
     surface.occlusion = saturate(occlusion * scale);
+    surface.height = height * scale;
     surface.normal = ground.normal;
     if ((features & kCyLayerNormalMaps) != 0u)
     {
@@ -505,4 +517,112 @@ public CyLayeredSurface cyLayeredSurface<S : ICyLayerSource>(S source, CyLayerRe
         surface.normal = normalize(ground.normal - along);
     }
     return surface;
+}
+
+// --- A mesh standing on the ground ---------------------------------------------------------------
+
+/// The ground under a point: its height, and the way it faces.
+public struct CyGroundUnder
+{
+    public float height;
+    public float3 normal;
+};
+
+/// One stored height, in metres.
+float cyLayerStoredHeight<S : ICyLayerSource>(S source, uint2 at)
+{
+    let index = at.y * source.word(23) + at.x;
+    let pair = source.word(source.word(22) + (index >> 1));
+    let stored = (index & 1u) == 0u ? pair & 0xFFFFu : pair >> 16;
+    return cyLayerFloat(source, 25) + float(stored) * cyLayerFloat(source, 26);
+}
+
+/// The ground under a point, bilinear over the table's heights: two words, or four where a pair
+/// straddles two.
+public CyGroundUnder cyLayerGroundUnder<S : ICyLayerSource>(S source, float2 position)
+{
+    let edge = source.word(23);
+    let spacing = cyLayerFloat(source, 24);
+    let at = clamp(position / spacing, 0.0, float(edge - 1u));
+    let base = min(uint2(at), uint2(edge - 2u));
+    let blend = at - float2(base);
+    let near = float2(cyLayerStoredHeight(source, base),
+                      cyLayerStoredHeight(source, base + uint2(1u, 0u)));
+    let far = float2(cyLayerStoredHeight(source, base + uint2(0u, 1u)),
+                     cyLayerStoredHeight(source, base + uint2(1u, 1u)));
+    let across = lerp(near, far, blend.y);
+    CyGroundUnder ground;
+    ground.height = lerp(across.x, across.y, blend.x);
+    let alongZ = lerp(far.x - near.x, far.y - near.y, blend.x);
+    ground.normal = normalize(float3(across.x - across.y, spacing, -alongZ));
+    return ground;
+}
+
+/// How much of a mesh's surface is ground, `above` metres over it: all of it where the two touch,
+/// none a reach further up, and never a contour, because noise carries the edge up and down.
+float cyLayerClimb(float3 position, float above, float reach)
+{
+    if (above >= reach * kCyClimbLimit)
+    {
+        return 0.0;
+    }
+    // At the mesh's own point and not the ground's, or the edge would run straight up a wall.
+    let broad = valueNoise(position / 0.61 + float3(0.0, 41.5, 0.0)) * 2.0 - 1.0;
+    let fine = valueNoise(position / 0.13 + float3(0.0, 77.5, 0.0)) * 2.0 - 1.0;
+    let strays = 1.0 - broad * 0.5 - fine * 0.25;
+    return 1.0 - smoothstep(0.0, reach, above * strays);
+}
+
+/// The way a mesh faces where `share` of it is ground.
+///
+/// AN OVERHANG TURNS LESS, for it is in the mesh's own shade and would be lit as open ground, until
+/// it all but touches: there it is a hairline between ground and ground.
+float3 cyLayerFacing(float3 own, float3 ground, float share)
+{
+    let turn = share * lerp(saturate(1.0 + dot(own, ground)), 1.0, smoothstep(0.7, 1.0, share));
+    let turned = lerp(own, ground, turn);
+    let size = length(turned);
+    // Two that face opposite ways have no direction between them.
+    return size > 1.0e-3 ? turned / size : ground;
+}
+
+/// Whether the table can say where the ground meets a mesh at all.
+public bool cyLayerMeets<S : ICyLayerSource>(S source)
+{
+    return source.word(22) != 0u && (source.word(10) & kCyLayerMeetsMeshes) != 0u;
+}
+
+/// A mesh's surface where it stands on the ground: `standing`, its own, turning into the ground's
+/// toward its foot. `share` is how much of it is ground, for what a layer has no value of: metal
+/// and emission. Above the band this is the heights and one comparison, and no texture is read.
+///
+/// THE LAYERS ARE PROJECTED BY THE MESH'S OWN NORMAL, or a rock's side would stretch them; and the
+/// result faces the way the ground does, which is what hides the crease.
+public CyLayeredSurface cyLayerMeet<S : ICyLayerSource>(S source, CyLayerReceiver receiver,
+                                                        CyLayeredSurface standing,
+                                                        out float share)
+{
+    share = 0.0;
+    if (!cyLayerMeets(source))
+    {
+        return standing;
+    }
+    let under = cyLayerGroundUnder(source, receiver.position.xz);
+    let climb = cyLayerClimb(receiver.position, receiver.position.y - under.height,
+                             cyLayerFloat(source, 27));
+    if (climb <= 0.0)
+    {
+        return standing;
+    }
+    let ground = cyLayeredSurface(source, receiver);
+    // What stands highest in the layer climbs furthest, so the edge is grass and grit.
+    share = saturate(climb + (ground.height * 2.0 - 1.0) * 2.0 * climb * (1.0 - climb));
+    CyLayeredSurface met;
+    met.albedo = lerp(standing.albedo, ground.albedo, share);
+    met.roughness = lerp(standing.roughness, ground.roughness, share);
+    met.occlusion = lerp(standing.occlusion, ground.occlusion, share);
+    met.height = ground.height;
+    let facing = cyLayerFacing(standing.normal, under.normal, share);
+    met.normal = normalize(facing + (ground.normal - receiver.normal) * share);
+    return met;
 }

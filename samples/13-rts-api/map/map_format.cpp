@@ -355,6 +355,7 @@ void encode_layout(const MapLayout& layout, std::vector<u8>& out) {
         writer.put(material.normal);
         writer.put(material.data);
         writer.put(static_cast<u8>(material.blend));
+        writer.put(static_cast<u8>(material.meets_ground ? 1U : 0U));
     }
     writer.put(static_cast<u32>(layout.placements.size()));
     for (const Placement& placement : layout.placements) {
@@ -487,6 +488,7 @@ Status decode_layout(cy::Span<const u8> bytes, MapLayout& out) {
         material.normal = reader.get<u32>();
         material.data = reader.get<u32>();
         material.blend = reader.get<u8>() == 0 ? Blend::Opaque : Blend::Transparent;
+        material.meets_ground = reader.get<u8>() != 0;
         const auto missing = [&](u32 texture) {
             return texture != kNoTexture && texture >= out.textures.size();
         };

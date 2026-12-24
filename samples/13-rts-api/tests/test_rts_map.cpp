@@ -409,9 +409,19 @@ CY_TEST_CASE("samples/13-rts-api map: the layers are the ground the bake painted
         cy::Span<const layered::TexelImage>(images.data(), images.size()));
     cy::Array<u32> table(cy::system_allocator(cy::MemoryDomain::Assets));
     CY_REQUIRE(pack_layers(set, LayerSlots{0, 1, 2}, layered::kLayerAllFeatures,
-                           layered::ShoreLook{}, table)
+                           layered::ShoreLook{}, map.terrain, table)
                    .has_value());
     CY_CHECK(layered::layer_table_valid(table.span()));
+    // The heights a mesh meets the ground by are the terrain's own.
+    CY_REQUIRE(layered::layer_table_meets(table.span()));
+    for (u32 at = 0; at < 64U; ++at) {
+        const cy::Vec2 from_corner{static_cast<f32>((at * 37U) % 127U) + 0.3F,
+                                   static_cast<f32>((at * 53U) % 127U) + 0.6F};
+        CY_CHECK_NEAR(
+            layered::ground_under(table.span(), from_corner).height,
+            map.terrain.height_at(set.origin_x + from_corner.x, set.origin_z + from_corner.y),
+            1.0e-3F);
+    }
     // Each path has a broad variation of its own; the bake's is put on both, and the table's off.
     table[13] = 0;
     table[15] = 0;
@@ -1053,6 +1063,22 @@ CY_TEST_CASE("samples/13-rts-api map: a texture's relief reaches the materials d
     CY_CHECK((bytes(TextureUse::Data) == std::vector<u8>{102, 51, 204, 255}));
     CY_CHECK(content_texture(image, TextureUse::Colour).srgb);
     CY_CHECK_FALSE(content_texture(image, TextureUse::Data).srgb);
+
+    // A material that meets the ground says so in the source, and the package keeps it.
+    MapSource meeting;
+    CY_REQUIRE(parse_map_source("map \"x\"\nlayer 0 a 1 1 1 noise 1 0\n"
+                                "material rock 1 1 1 1 0 meets-ground\nmaterial wall 1 1 1 1 0\n",
+                                meeting, line)
+                   .has_value());
+    MapLayout standing;
+    standing.materials = meeting.materials;
+    std::vector<u8> kept;
+    encode_layout(standing, kept);
+    MapLayout read;
+    CY_REQUIRE(decode_layout(cy::Span<const u8>(kept.data(), kept.size()), read).has_value());
+    CY_REQUIRE_EQ(read.materials.size(), std::size_t{2});
+    CY_CHECK(read.materials[0].meets_ground);
+    CY_CHECK_FALSE(read.materials[1].meets_ground);
 
     // A layout naming a normal the package lacks is refused.
     MapLayout layout;

@@ -25,7 +25,8 @@ enum class GroundTier : u8 {
     Baked = 0,
     /// Four layers a pixel, planar, blended by height.
     Low,
-    /// And normal maps, slopes textured from the side, and ground wet beside water.
+    /// And normal maps, slopes textured from the side, ground wet beside water, and ground that
+    /// climbs the foot of a mesh standing on it.
     Medium,
     /// And the tiling break.
     High,
@@ -73,7 +74,8 @@ public:
     [[nodiscard]] Status create(rhi::Device& device, const pipeline::FramePipelines& pipelines,
                                 Span<const u32> table) noexcept;
     /// Rewrite the table: the layers, their tints or their textures changed. Call with the device
-    /// idle. A table that is not valid is refused and the one before it kept.
+    /// idle. A table that is not valid is refused and the one before it kept, and so is one with
+    /// more heights than the first. Meshes meet the ground only if the first table let them.
     [[nodiscard]] Status set_table(Span<const u32> table) noexcept;
     /// Call with the device idle.
     void destroy() noexcept;
@@ -89,19 +91,32 @@ public:
 
     /// The opaque pass's selection for a draw of the ground, in the frame placed last.
     void select(pipeline::DrawPipelineSelection& out) const noexcept;
+    /// The same for a rigid draw of a mesh standing on the ground, which is how one opts in: its
+    /// own material, turning into the ground's look at its foot. False, leaving `out` alone, where
+    /// the table has no heights or the tier does not meet meshes; the draw is then the frame's own.
+    [[nodiscard]] bool select_standing(pipeline::DrawPipelineSelection& out) const noexcept;
 
 private:
-    [[nodiscard]] Status create_pipeline(const pipeline::FramePipelines& pipelines) noexcept;
+    [[nodiscard]] Status create_layout(const pipeline::FramePipelines& pipelines) noexcept;
+    [[nodiscard]] Status create_variant(const pipeline::FramePipelines& pipelines, const char* name,
+                                        Span<const u32> spirv, rhi::ShaderModuleHandle& fragment,
+                                        rhi::GraphicsPipelineHandle& out) noexcept;
+    void select(rhi::GraphicsPipelineHandle pipeline,
+                pipeline::DrawPipelineSelection& out) const noexcept;
     [[nodiscard]] Status create_buffer(const char* name, u64 bytes,
                                        rhi::BufferHandle& out) noexcept;
     [[nodiscard]] Status create_sets() noexcept;
 
     rhi::Device* device_ = nullptr;
     rhi::ShaderModuleHandle fragment_;
+    rhi::ShaderModuleHandle standing_fragment_;
     rhi::DescriptorSetLayoutHandle set_layout_;
     rhi::PipelineLayoutHandle layout_;
     rhi::GraphicsPipelineHandle pipeline_;
+    rhi::GraphicsPipelineHandle standing_pipeline_;
     rhi::BufferHandle table_;
+    usize table_words_ = 0;
+    bool meets_ = false;
     rhi::BufferHandle places_[rhi::kMaxFramesInFlight];
     rhi::DescriptorSetHandle sets_[rhi::kMaxFramesInFlight];
     u32 slot_ = 0;

@@ -23,20 +23,23 @@
 namespace cy::rendering::layered {
 
 inline constexpr u32 kLayerTableMagic = 0x534C'5943U;  // "CYLS"
-inline constexpr u32 kLayerTableVersion = 3;
-inline constexpr u32 kLayerTableHeaderWords = 22;
+inline constexpr u32 kLayerTableVersion = 4;
+inline constexpr u32 kLayerTableHeaderWords = 28;
 inline constexpr u32 kLayerRecordWords = 9;
 /// The most layers one region may declare, and the most one pixel samples.
 inline constexpr u32 kMaxRegionLayers = 16;
 inline constexpr u32 kLayersPerPixel = 4;
+/// The most heights along an edge of the ground a table carries.
+inline constexpr u32 kMaxGroundEdge = 4097;
 
 /// What a quality tier switches off.
 inline constexpr u32 kLayerNormalMaps = 1U << 0U;
 inline constexpr u32 kLayerTilingBreak = 1U << 1U;
 inline constexpr u32 kLayerSideProjection = 1U << 2U;
 inline constexpr u32 kLayerWetShore = 1U << 3U;
-inline constexpr u32 kLayerAllFeatures =
-    kLayerNormalMaps | kLayerTilingBreak | kLayerSideProjection | kLayerWetShore;
+inline constexpr u32 kLayerMeetsMeshes = 1U << 4U;
+inline constexpr u32 kLayerAllFeatures = kLayerNormalMaps | kLayerTilingBreak |
+                                         kLayerSideProjection | kLayerWetShore | kLayerMeetsMeshes;
 
 /// `SurfaceReceiver::water` for ground with no water beside it.
 inline constexpr f32 kNoWater = -1.0e9F;
@@ -70,6 +73,21 @@ struct ShoreLook {
     f32 water_roughness = 0.06F;
 };
 
+/// The ground's own heights, for a mesh that stands on it, and how the two meet.
+struct GroundHeights {
+    /// `edge * edge` heights over the region's square, row after row along x; empty for a ground no
+    /// mesh meets. Read while the table is packed, and not after.
+    Span<const u16> samples;
+    u32 edge = 0;
+    /// Metres between two of them.
+    f32 spacing = 1.0F;
+    /// What a stored zero and a stored 65535 stand for, in metres above the region's corner.
+    f32 lowest = 0.0F;
+    f32 highest = 1.0F;
+    /// How far up a mesh the ground's look climbs, in metres, where nothing makes the edge stray.
+    f32 reach_metres = 0.3F;
+};
+
 /// A region: its layer map and how its layers combine.
 struct SurfaceRegion {
     /// Slots of the two layer-map textures, `Rgba8Unorm` and unfiltered: indices, and weights.
@@ -91,16 +109,20 @@ struct SurfaceRegion {
     f32 meso_metres = 17.0F;
     f32 meso_amplitude = 0.06F;
     ShoreLook shore;
+    GroundHeights ground;
 };
 
 /// Write the table `cy/layered_surface.slang` reads. Refuses a region with no layers, more than
-/// `kMaxRegionLayers`, a layer map under two texels, or a size or period that is not positive and
-/// finite.
+/// `kMaxRegionLayers`, a layer map under two texels, a size or period that is not positive and
+/// finite, or heights that are not a square of the edge they declare.
 [[nodiscard]] Status pack_layer_table(const SurfaceRegion& region, Span<const SurfaceLayer> layers,
                                       Array<u32>& out) noexcept;
 
 /// True when `words` is a table this version packed, whole.
 [[nodiscard]] bool layer_table_valid(Span<const u32> words) noexcept;
+
+/// Whether a valid table says where its ground meets a mesh: it has heights and the feature is on.
+[[nodiscard]] bool layer_table_meets(Span<const u32> table) noexcept;
 
 /// Where the processor's evaluation reads textures: `ICyLayerSource`'s two reads.
 class LayerTextures {
@@ -151,6 +173,8 @@ struct LayeredSurface {
     f32 roughness = 1.0F;
     f32 occlusion = 1.0F;
     Vec3 normal;
+    /// The layers' own height where they were sampled, in [0, 1].
+    f32 height = 0.0F;
 };
 
 /// The planes a point is projected onto: 0 reads (z, y), 1 reads (x, z), 2 reads (x, y).
@@ -172,5 +196,25 @@ void bound_weights(f32 (&weights)[kMaxRegionLayers]) noexcept;
 [[nodiscard]] LayeredSurface evaluate_layered_surface(Span<const u32> table,
                                                       const LayerTextures& textures,
                                                       const SurfaceReceiver& receiver) noexcept;
+
+/// The ground under a point: its height, and the way it faces.
+struct GroundUnder {
+    f32 height = 0.0F;
+    Vec3 normal{0.0F, 1.0F, 0.0F};
+};
+
+/// `table` must carry heights (`layer_table_meets`).
+[[nodiscard]] GroundUnder ground_under(Span<const u32> table, Vec2 position) noexcept;
+
+/// A mesh's surface where it stands on the ground, and how much of it is the ground's.
+struct MetSurface {
+    LayeredSurface surface;
+    f32 share = 0.0F;
+};
+
+/// `standing`, the mesh's own surface at the receiver, turning into the ground's toward its foot.
+[[nodiscard]] MetSurface meet_ground(Span<const u32> table, const LayerTextures& textures,
+                                     const SurfaceReceiver& receiver,
+                                     const LayeredSurface& standing) noexcept;
 
 }  // namespace cy::rendering::layered

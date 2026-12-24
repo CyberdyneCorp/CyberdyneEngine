@@ -14,6 +14,7 @@
 #include <cy/test/test.h>
 
 #include <cmath>
+#include <vector>
 
 namespace {
 
@@ -115,7 +116,7 @@ CY_TEST_CASE("layered ground: each tier up adds features and drops none") {
     const u32 high = layered::ground_tier_features(GroundTier::High);
     CY_CHECK_EQ(low, 0U);
     CY_CHECK_EQ(medium, layered::kLayerNormalMaps | layered::kLayerSideProjection |
-                            layered::kLayerWetShore);
+                            layered::kLayerWetShore | layered::kLayerMeetsMeshes);
     CY_CHECK_EQ(high, layered::kLayerAllFeatures);
     CY_CHECK_EQ(high & medium, medium);
 }
@@ -207,4 +208,51 @@ CY_TEST_CASE("layered ground: a new table replaces the old, and a bad one leaves
     CY_CHECK(ground.set_table(full.span()).has_value());
     CY_CHECK(!ground.set_table(full.span().subspan(0, 3)).has_value());
     CY_CHECK(ground.ready());
+}
+
+CY_TEST_CASE("layered ground: a mesh meets a ground whose table has heights, and no other") {
+    Fixture fixture;
+    CY_REQUIRE(fixture.build());
+    layered::LayeredGround ground;
+    pipeline::DrawPipelineSelection untouched;
+    CY_CHECK(!ground.select_standing(untouched));
+    CY_REQUIRE(ground.create(fixture.device(), fixture.pipelines(), fixture.table()).has_value());
+    CY_CHECK(!ground.select_standing(untouched));
+    CY_CHECK(untouched.pipeline.is_null());
+
+    // Heights enough that the table is larger than one of layers alone can be.
+    const std::vector<cy::u16> heights(cy::usize{65} * 65U, cy::u16{7});
+    const auto table_of = [&](u32 features, u32 edge) {
+        layered::SurfaceRegion region;
+        region.map_edge = 4;
+        region.metres = 16.0F;
+        region.features = features;
+        region.ground.edge = edge;
+        region.ground.samples = cy::Span<const cy::u16>(heights.data(), cy::usize{edge} * edge);
+        const layered::SurfaceLayer layer;
+        cy::Array<u32> table(cy::system_allocator(cy::MemoryDomain::Gpu));
+        CY_REQUIRE(layered::pack_layer_table(
+                       region, cy::Span<const layered::SurfaceLayer>(&layer, 1), table)
+                       .has_value());
+        return table;
+    };
+    const u32 medium = layered::ground_tier_features(GroundTier::Medium);
+    const cy::Array<u32> tall = table_of(medium, 33);
+    CY_REQUIRE(ground.create(fixture.device(), fixture.pipelines(), tall.span()).has_value());
+    ground.place(1, Vec3{});
+    pipeline::DrawPipelineSelection terrain;
+    pipeline::DrawPipelineSelection standing;
+    ground.select(terrain);
+    CY_REQUIRE(ground.select_standing(standing));
+    CY_CHECK(!standing.pipeline.is_null());
+    CY_CHECK(!(standing.pipeline == terrain.pipeline));
+    CY_CHECK(standing.material_set == terrain.material_set);
+
+    // More heights than the buffer was made for are refused, and the ground keeps its own; the low
+    // tier's table is taken, and meets nothing.
+    CY_CHECK(!ground.set_table(table_of(medium, 65).span()).has_value());
+    CY_CHECK(ground.select_standing(standing));
+    CY_CHECK(ground.set_table(table_of(layered::ground_tier_features(GroundTier::Low), 33).span())
+                 .has_value());
+    CY_CHECK(!ground.select_standing(standing));
 }

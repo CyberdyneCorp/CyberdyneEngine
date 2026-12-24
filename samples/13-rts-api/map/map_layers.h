@@ -66,10 +66,10 @@ struct LayerSlots {
 
 /// The words `cy/layered_surface.slang` reads, for a set whose textures are at `slots`. `features`
 /// is `cy::rendering::layered`'s, and is what a quality tier turns down. `shore` is how the lake
-/// meets the ground.
+/// meets the ground, and `terrain` the heights a mesh standing on it meets it by.
 [[nodiscard]] cy::Status pack_layers(const LayerSet& layers, const LayerSlots& slots, u32 features,
                                      const cy::rendering::layered::ShoreLook& shore,
-                                     cy::Array<u32>& out) noexcept;
+                                     const TerrainData& terrain, cy::Array<u32>& out) noexcept;
 
 }  // namespace sample::rts::map
 

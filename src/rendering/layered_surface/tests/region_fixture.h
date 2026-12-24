@@ -66,6 +66,7 @@ struct RegionFixture {
     std::vector<TexelImage> views;
     std::vector<SurfaceLayer> layers;
     SurfaceRegion region;
+    std::vector<u16> heights;
     Array<u32> table{system_allocator(MemoryDomain::Renderer)};
 
     explicit RegionFixture(u32 layer_count) {
@@ -108,6 +109,24 @@ struct RegionFixture {
         region.weight_slot = 1;
         region.map_edge = kMapEdge;
         region.metres = 32.0F;
+    }
+
+    /// Rolling ground under the region, `highest` metres at most, on a lattice with an odd number
+    /// of heights, so rows begin in either half of a word.
+    void add_heights(f32 highest, f32 reach_metres) {
+        constexpr u32 kEdge = 17;
+        heights.clear();
+        for (u32 z = 0; z < kEdge; ++z) {
+            for (u32 x = 0; x < kEdge; ++x) {
+                heights.push_back(static_cast<u16>(((x * 7919U) + (z * 15013U)) % 65521U));
+            }
+        }
+        region.ground.samples = Span<const u16>(heights.data(), heights.size());
+        region.ground.edge = kEdge;
+        region.ground.spacing = region.metres / static_cast<f32>(kEdge - 1U);
+        region.ground.lowest = 0.0F;
+        region.ground.highest = highest;
+        region.ground.reach_metres = reach_metres;
     }
 
     [[nodiscard]] Status pack() {

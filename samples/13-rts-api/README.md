@@ -177,6 +177,10 @@ them; `--uncompressed-ground` takes that path, and `rts map ground texels=` repo
 `--look x,y,z,x,y,z` renders from a fixed eye towards a target. The costs above are the 200-unit stress's;
 at eye height along a road, where the slant is longest, `high` takes 1.1 ms in all.
 
+**The rocks meet the ground** at `medium` and `high`: the lowest 30 cm or so of a rock turns into the
+ground's colour, roughness and facing, with an uneven edge. A material asks for it with `meets-ground` in
+`content/rts/frontier.cymap`; the kit's buildings do not.
+
 **The map does not touch the game.** `smoke.rts_api_map` holds every line of the gameplay report
 to the run with no picture — the lockstep company's digest `a61e5414c179f54a` included — save the GI's
 light readings, which the map's buildings are part of; and the same at every tier of the ground.

@@ -543,6 +543,7 @@ struct MapRenderer::State {
                                        pipeline::kNoMaterialTexture, pipeline::kNoMaterialTexture};
     std::vector<u32> material_slots;
     std::vector<bool> material_transparent;
+    std::vector<bool> material_meets_ground;
     u32 team_material = map::kNoMaterial;
     u32 team_slots[kTeams] = {};
     std::vector<pipeline::MaterialTextureSlot> resident;
@@ -934,7 +935,7 @@ struct MapRenderer::State {
         cy::Array<u32> table(*allocator);
         const u32 features = ground_tier_features(report.ground);
         const ShoreLook shore = lake_shore(content.layout);
-        Status made = map::pack_layers(layers, placed, features, shore, table);
+        Status made = map::pack_layers(layers, placed, features, shore, content.terrain, table);
         if (made) {
             made = layered.create(*device, pipelines, table.span());
         }
@@ -951,17 +952,31 @@ struct MapRenderer::State {
         recorder.set_draw_pipeline(&State::select_pipeline, this);
     }
 
-    /// The ground's draw in the opaque pass is the layered variant's; every other draw, and the
-    /// ground's depth and shadow, are the frame's own.
+    /// Whether a part's material says that what is drawn in it stands on the terrain.
+    [[nodiscard]] bool meets_ground(u32 instance, u32 part) const noexcept {
+        if (instance >= instances.size()) {
+            return false;
+        }
+        const std::vector<MeshPart>& parts = meshes[instances[instance].mesh].parts;
+        return part < parts.size() && material_meets_ground[parts[part].material];
+    }
+
+    /// The ground's draw in the opaque pass is the layered variant's, and a part whose material
+    /// meets the ground takes the variant that does; every other draw, and every depth and shadow,
+    /// are the frame's own.
     static bool select_pipeline(pipeline::FramePipelineKind kind, const cy::render::DrawItem& item,
                                 const rendering::GpuDrawInstance& draw, void* user,
                                 pipeline::DrawPipelineSelection& out) noexcept {
-        (void)item;
-        if (kind != pipeline::FramePipelineKind::Opaque || draw.instance_slot != kTerrainInstance) {
+        if (kind != pipeline::FramePipelineKind::Opaque) {
             return false;
         }
-        static_cast<const State*>(user)->layered.select(out);
-        return true;
+        const auto* self = static_cast<const State*>(user);
+        if (draw.instance_slot == kTerrainInstance) {
+            self->layered.select(out);
+            return true;
+        }
+        return self->meets_ground(draw.instance_slot, item.surface) &&
+               self->layered.select_standing(out);
     }
 
     /// The opaque pass between two timestamps. The queries are reset here because the pass opens
@@ -1059,6 +1074,7 @@ struct MapRenderer::State {
             }
             material_slots.push_back(*slot);
             material_transparent.push_back(material.blend == map::Blend::Transparent);
+            material_meets_ground.push_back(material.meets_ground);
             if (Status set =
                     set_material(*slot, material.base_colour, material.roughness, material.metallic,
                                  material.emission, texture_slot(material.texture));

@@ -13,6 +13,36 @@ namespace {
     return std::isfinite(value) && value > 0.0F;
 }
 
+[[nodiscard]] Status validate_heights(const GroundHeights& ground) noexcept {
+    if (ground.samples.empty()) {
+        return ok();
+    }
+    if (ground.edge < 2 || ground.edge > kMaxGroundEdge ||
+        ground.samples.size() != static_cast<usize>(ground.edge) * ground.edge) {
+        return fail(ErrorCode::InvalidArgument, "a ground's heights are not a square of its edge");
+    }
+    if (!positive(ground.spacing) || !positive(ground.reach_metres) ||
+        !std::isfinite(ground.lowest) || !std::isfinite(ground.highest)) {
+        return fail(ErrorCode::InvalidArgument,
+                    "a ground's height spacing, range or reach is not a size in metres");
+    }
+    return ok();
+}
+
+[[nodiscard]] constexpr usize height_words(usize edge) noexcept {
+    return ((edge * edge) + 1U) / 2U;
+}
+
+[[nodiscard]] Status append_heights(Span<const u16> samples, Array<u32>& out) noexcept {
+    for (usize at = 0; at < samples.size(); at += 2U) {
+        const u32 high = at + 1U < samples.size() ? samples[at + 1U] : 0U;
+        if (Status written = out.push_back(samples[at] | (high << 16U)); !written) {
+            return written;
+        }
+    }
+    return ok();
+}
+
 [[nodiscard]] Status validate(const SurfaceRegion& region,
                               Span<const SurfaceLayer> layers) noexcept {
     if (layers.empty() || layers.size() > kMaxRegionLayers) {
@@ -40,7 +70,7 @@ namespace {
             return fail(ErrorCode::InvalidArgument, "a layer's repeat is not a size in metres");
         }
     }
-    return ok();
+    return validate_heights(region.ground);
 }
 
 }  // namespace
@@ -52,6 +82,9 @@ Status pack_layer_table(const SurfaceRegion& region, Span<const SurfaceLayer> la
     }
     out.clear();
     const auto bits = [](f32 value) { return std::bit_cast<u32>(value); };
+    const GroundHeights& ground = region.ground;
+    const auto after_layers =
+        static_cast<u32>(kLayerTableHeaderWords + (layers.size() * kLayerRecordWords));
     const u32 header[kLayerTableHeaderWords] = {
         kLayerTableMagic,
         kLayerTableVersion,
@@ -75,6 +108,12 @@ Status pack_layer_table(const SurfaceRegion& region, Span<const SurfaceLayer> la
         bits(region.shore.water_colour.y),
         bits(region.shore.water_colour.z),
         bits(region.shore.water_roughness),
+        ground.samples.empty() ? 0U : after_layers,
+        ground.samples.empty() ? 0U : ground.edge,
+        bits(ground.spacing),
+        bits(ground.lowest),
+        bits((ground.highest - ground.lowest) / 65535.0F),
+        bits(ground.reach_metres),
     };
     if (Status written = out.append(Span<const u32>(header, kLayerTableHeaderWords)); !written) {
         return written;
@@ -89,7 +128,7 @@ Status pack_layer_table(const SurfaceRegion& region, Span<const SurfaceLayer> la
             return written;
         }
     }
-    return ok();
+    return append_heights(ground.samples, out);
 }
 
 bool layer_table_valid(Span<const u32> words) noexcept {
@@ -99,9 +138,20 @@ bool layer_table_valid(Span<const u32> words) noexcept {
         return false;
     }
     const u32 layers = words[2];
-    return layers >= 1 && layers <= kMaxRegionLayers && words[7] >= 2 &&
-           words.size() ==
-               kLayerTableHeaderWords + (static_cast<usize>(layers) * kLayerRecordWords);
+    if (layers < 1 || layers > kMaxRegionLayers || words[7] < 2) {
+        return false;
+    }
+    const usize after_layers =
+        kLayerTableHeaderWords + (static_cast<usize>(layers) * kLayerRecordWords);
+    if (words[22] == 0) {
+        return words.size() == after_layers;
+    }
+    return words[22] == after_layers && words[23] >= 2 && words[23] <= kMaxGroundEdge &&
+           words.size() == after_layers + height_words(words[23]);
+}
+
+bool layer_table_meets(Span<const u32> table) noexcept {
+    return table[22] != 0 && (table[10] & kLayerMeetsMeshes) != 0U;
 }
 
 }  // namespace cy::rendering::layered

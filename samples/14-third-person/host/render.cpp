@@ -222,6 +222,8 @@ struct DrawPart {
     bool translucent = false;
     /// A plant's leaf: cut out, and seen from both sides.
     bool leaf = false;
+    /// Its material says that it stands on the terrain, and takes on the ground's look.
+    bool meets_ground = false;
 };
 
 struct DrawMesh {
@@ -353,6 +355,7 @@ struct Renderer::State {
     /// The map's materials, by index, as slots in the frame's table.
     std::vector<u32> material_slots;
     std::vector<bool> material_translucent;
+    std::vector<bool> material_meets_ground;
     const map::MapLayout* layout = nullptr;
     std::vector<pipeline::MaterialTextureSlot> resident;
     cy::Array<cy::render::LightDescription> lights;
@@ -695,14 +698,14 @@ struct Renderer::State {
             slot_of_texture.begin() + static_cast<std::ptrdiff_t>(first_layer),
             slot_of_texture.end());
         slot_of_texture.resize(first_layer);
-        return create_ground(content.layers, layer_slots);
+        return create_ground(content.layers, content.terrain, layer_slots);
     }
 
     /// The terrain shaded from its layers' photographs rather than the albedo the cook baked, as
     /// the RTS map's is. `slots` are the layers'
     /// textures, then the layer map's indices and weights. A device that cannot bind the ground's
     /// set keeps the bake.
-    [[nodiscard]] Status create_ground(const map::LayerSet& layers,
+    [[nodiscard]] Status create_ground(const map::LayerSet& layers, const map::TerrainData& terrain,
                                        const std::vector<u32>& slots) noexcept {
         if (slots.empty()) {
             return cy::ok();
@@ -722,7 +725,7 @@ struct Renderer::State {
         cy::Array<u32> table(*allocator);
         if (Status packed =
                 map::pack_layers(layers, placed, layered::ground_tier_features(choice.tier),
-                                 layered::ShoreLook{}, table);
+                                 layered::ShoreLook{}, terrain, table);
             !packed) {
             return packed;
         }
@@ -827,6 +830,7 @@ struct Renderer::State {
             }
             material_slots.push_back(*slot);
             material_translucent.push_back(material.blend == map::Blend::Transparent);
+            material_meets_ground.push_back(material.meets_ground);
             if (Status set = set_material(*slot, material, texture_slot(material.texture)); !set) {
                 return set;
             }
@@ -1091,7 +1095,8 @@ struct Renderer::State {
                 const map::MeshPart& source = library.parts[part];
                 mesh.parts.push_back(DrawPart{source.first_index + index_base, source.index_count,
                                               source.material,
-                                              material_translucent[source.material]});
+                                              material_translucent[source.material], false,
+                                              material_meets_ground[source.material]});
             }
             mesh.low = range.min;
             mesh.high = range.max;
@@ -1162,7 +1167,8 @@ struct Renderer::State {
                         batch.parts.push_back(DrawPart{static_cast<u32>(streams.indices.size()),
                                                        static_cast<u32>(part_indices[part].size()),
                                                        source.material,
-                                                       material_translucent[source.material]});
+                                                       material_translucent[source.material], false,
+                                                       material_meets_ground[source.material]});
                         streams.indices.insert(streams.indices.end(), part_indices[part].begin(),
                                                part_indices[part].end());
                     }
@@ -1683,8 +1689,9 @@ struct Renderer::State {
         return {instance.surfaces.data(), instance.surfaces.size()};
     }
 
-    /// The layered ground's pipeline for the terrain — the first instance placed — a plant's for a
-    /// plant, and the frame's own for everything else.
+    /// The layered ground's pipeline for the terrain — the first instance placed — and its standing
+    /// one for a part that meets it, a plant's for a plant, and the frame's own for everything
+    /// else.
     static bool draw_pipeline(pipeline::FramePipelineKind kind, const cy::render::DrawItem& item,
                               const rendering::GpuDrawInstance& draw, void* user,
                               pipeline::DrawPipelineSelection& out) noexcept {
@@ -1697,6 +1704,9 @@ struct Renderer::State {
             return true;
         }
         const DrawMesh& mesh = self->meshes[self->instances[draw.instance_slot].mesh];
+        if (mesh.parts[item.surface].meets_ground) {
+            return kind == pipeline::FramePipelineKind::Opaque && self->ground.select_standing(out);
+        }
         return mesh.plant() && self->plant_surface.select(kind, mesh.parts[item.surface].leaf, out);
     }
 

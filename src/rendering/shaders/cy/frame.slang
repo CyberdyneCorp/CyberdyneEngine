@@ -1867,3 +1867,13 @@ public CyForwardVertex cySkinnedViewmodelForwardVertex(float3 modelPosition : PO
     output.lightmapUv = lightmapUv;
     return output;
 }
+
+/// The draw's material at a pixel, and its shading normal, as `cyForwardFragment` resolves them: for
+/// a variant that changes the surface before `cyShadeForward` lights it.
+public Surface cyForwardSurface(CyForwardVertex input, out float3 normal)
+{
+    let draw = cyDrawInstances[input.drawIndex];
+    let instance = cyInstances[draw.instanceSlot];
+    normal = surfaceNormalOf(draw.material, input);
+    return surfaceOf(draw.material, instance.tint.rgb, input.uv);
+}

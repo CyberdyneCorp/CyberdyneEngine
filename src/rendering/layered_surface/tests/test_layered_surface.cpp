@@ -8,6 +8,7 @@
 //   slopes do not stretch   a wall reads its texture up the wall; a normal's sweep has no step
 //   the repeat is broken    one repeat along is not the same ground, except where a layer asks
 //   a normal map tilts      away from the way the height rises, on every plane
+//   a mesh meets the ground its foot is the ground's, its top its own, and no contour between
 //
 // The device's half of the same function is `render.layered_surface`.
 
@@ -140,25 +141,41 @@ CY_TEST_CASE("layered surface: the table's words are where the shader reads them
     test::RegionFixture fixture(3);
     CY_REQUIRE(fixture.pack().has_value());
     const cy::Span<const u32> words = fixture.table.span();
-    CY_REQUIRE_EQ(words.size(), cy::usize{22U + (3U * 9U)});
+    CY_REQUIRE_EQ(words.size(), cy::usize{28U + (3U * 9U)});
     CY_CHECK_EQ(words[0], 0x534C5943U);
     CY_CHECK_EQ(words[2], 3U);
-    CY_CHECK_EQ(words[4], 22U);
+    CY_CHECK_EQ(words[4], 28U);
     CY_CHECK_EQ(words[6], 1U);
     CY_CHECK_EQ(words[7], 16U);
     CY_CHECK_EQ(std::bit_cast<f32>(words[8]), 32.0F);
     CY_CHECK_EQ(words[10], kLayerAllFeatures);
     // Layer 1's record: its slots, its repeats a metre and its flag.
-    CY_CHECK_EQ(words[31], 5U);
-    CY_CHECK_EQ(words[32], 6U);
-    CY_CHECK_EQ(words[33], 7U);
-    CY_CHECK_EQ(std::bit_cast<f32>(words[34]), 1.0F / 2.2F);
-    CY_CHECK_EQ(words[39], kLayerKeepsPattern);
+    CY_CHECK_EQ(words[37], 5U);
+    CY_CHECK_EQ(words[38], 6U);
+    CY_CHECK_EQ(words[39], 7U);
+    CY_CHECK_EQ(std::bit_cast<f32>(words[40]), 1.0F / 2.2F);
+    CY_CHECK_EQ(words[45], kLayerKeepsPattern);
     // The shore's.
     CY_CHECK_EQ(std::bit_cast<f32>(words[16]), fixture.region.shore.reach_metres);
     CY_CHECK_EQ(std::bit_cast<f32>(words[21]), fixture.region.shore.water_roughness);
     CY_CHECK(layer_table_valid(words));
     CY_CHECK_FALSE(layer_table_valid(words.subspan(0, words.size() - 1U)));
+    CY_CHECK_FALSE(layer_table_meets(words));
+
+    // The ground's heights, two a word after the layers, the last one alone in its own.
+    fixture.add_heights(10.0F, 0.4F);
+    CY_REQUIRE(fixture.pack().has_value());
+    const cy::Span<const u32> tall = fixture.table.span();
+    CY_REQUIRE_EQ(tall.size(), cy::usize{28U + (3U * 9U) + 145U});
+    CY_CHECK_EQ(tall[22], 55U);
+    CY_CHECK_EQ(tall[23], 17U);
+    CY_CHECK_EQ(std::bit_cast<f32>(tall[24]), 2.0F);
+    CY_CHECK_EQ(std::bit_cast<f32>(tall[27]), 0.4F);
+    CY_CHECK_EQ(tall[55], fixture.heights[0] | (u32{fixture.heights[1]} << 16U));
+    CY_CHECK_EQ(tall[199], u32{fixture.heights[288]});
+    CY_CHECK(layer_table_valid(tall));
+    CY_CHECK(layer_table_meets(tall));
+    CY_CHECK_FALSE(layer_table_valid(tall.subspan(0, tall.size() - 1U)));
 }
 
 CY_TEST_CASE("layered surface: a region that cannot be drawn is refused") {
@@ -184,6 +201,13 @@ CY_TEST_CASE("layered surface: a region that cannot be drawn is refused") {
     region = good.region;
     region.shore.shallows_metres = -0.1F;
     CY_CHECK_FALSE(pack_layer_table(region, layers, table).has_value());
+    test::RegionFixture tall(2);
+    tall.add_heights(10.0F, 0.4F);
+    tall.region.ground.edge = 16;
+    CY_CHECK_FALSE(tall.pack().has_value());
+    tall.region.ground.edge = 17;
+    tall.region.ground.reach_metres = 0.0F;
+    CY_CHECK_FALSE(tall.pack().has_value());
     SurfaceLayer flat[1];
     flat[0].metres = 0.0F;
     CY_CHECK_FALSE(pack_layer_table(good.region, flat, table).has_value());
@@ -547,4 +571,157 @@ CY_TEST_CASE("layered surface: the shallows turn into the opaque water drawn at 
     CY_CHECK_LT(difference(shore.at(-0.001F).albedo, shore.at(0.0F).albedo), 0.02F);
     CY_CHECK_NEAR(shore.at(-0.0005F).roughness, shore.at(0.0F).roughness, 0.02F);
     CY_CHECK_EQ(difference(shore.at(-3.0F).albedo, foot.albedo), 0.0F);
+}
+
+namespace {
+
+/// One plain layer on ground that rises a metre in four along x, and a mesh that stands on it.
+struct Foot {
+    FlatTextures textures{0.0F, 0.0F};
+    cy::Array<u32> table{cy::system_allocator(cy::MemoryDomain::Renderer)};
+    LayeredSurface standing;
+
+    static constexpr f32 kReach = 0.4F;
+
+    explicit Foot(u32 features = kLayerSideProjection | kLayerMeetsMeshes, bool with_heights = true,
+                  f32 layer_height = 0.5F) {
+        textures.colours[4].z = layer_height;
+        textures.colours[7].z = layer_height;
+        SurfaceRegion region;
+        region.weight_slot = 1;
+        region.map_edge = 2;
+        region.metres = 8.0F;
+        region.features = features;
+        region.macro_amplitude = 0.0F;
+        region.meso_amplitude = 0.0F;
+        const cy::u16 slope[9] = {0, 32767, 65534, 0, 32767, 65534, 0, 32767, 65534};
+        if (with_heights) {
+            region.ground.samples = slope;
+            region.ground.edge = 3;
+            region.ground.spacing = 4.0F;
+            region.ground.highest = 65535.0F / 32767.0F;
+            region.ground.reach_metres = kReach;
+        }
+        SurfaceLayer layers[2];
+        for (u32 layer = 0; layer < 2U; ++layer) {
+            layers[layer].colour_slot = 2U + (layer * 3U);
+            layers[layer].normal_slot = 3U + (layer * 3U);
+            layers[layer].data_slot = 4U + (layer * 3U);
+        }
+        CY_REQUIRE(pack_layer_table(region, layers, table).has_value());
+        standing.albedo = Vec3{0.1F, 0.1F, 0.9F};
+        standing.roughness = 0.2F;
+        standing.occlusion = 0.5F;
+    }
+
+    /// The mesh `above` metres over the ground at (`x`, `z`), on a face looking along `facing`.
+    [[nodiscard]] MetSurface at(f32 above, f32 x = 2.0F, f32 z = 3.0F,
+                                Vec3 facing = Vec3{0.0F, 0.0F, 1.0F}) const {
+        LayeredSurface own = standing;
+        own.normal = facing;
+        return meet_ground(table.span(), textures,
+                           receiver_at(Vec3{x, (x * 0.25F) + above, z}, facing), own);
+    }
+};
+
+}  // namespace
+
+CY_TEST_CASE("layered surface: the ground under a point is the heights' own slope") {
+    const Foot foot;
+    // The normal of ground that rises one metre in four along x.
+    const Vec3 up = cy::normalize(Vec3{-0.25F, 1.0F, 0.0F});
+    for (const Vec2 at : {Vec2{0.0F, 0.0F}, Vec2{1.0F, 7.0F}, Vec2{5.5F, 2.0F}, Vec2{8.0F, 8.0F}}) {
+        const GroundUnder under = ground_under(foot.table.span(), at);
+        CY_CHECK_NEAR(under.height, at.x * 0.25F, 1.0e-4F);
+        CY_CHECK_LT(difference(under.normal, up), 1.0e-4F);
+    }
+    // Past the edge it is the edge's.
+    CY_CHECK_NEAR(ground_under(foot.table.span(), Vec2{20.0F, -3.0F}).height, 2.0F, 1.0e-4F);
+
+    // One height of nine, so an axis or a half-word taken for the other gives another answer.
+    test::RegionFixture fixture(1);
+    fixture.add_heights(655.35F, 0.4F);
+    CY_REQUIRE(fixture.pack().has_value());
+    const auto stored = [&](u32 x, u32 z) {
+        return static_cast<f32>(fixture.heights[(z * 17U) + x]) * 0.01F;
+    };
+    CY_CHECK_NEAR(ground_under(fixture.table.span(), Vec2{6.0F, 10.0F}).height, stored(3, 5),
+                  1.0e-2F);
+    CY_CHECK_NEAR(ground_under(fixture.table.span(), Vec2{7.0F, 10.0F}).height,
+                  0.5F * (stored(3, 5) + stored(4, 5)), 1.0e-2F);
+}
+
+CY_TEST_CASE("layered surface: a mesh is the ground's at its foot and its own above") {
+    const Foot foot;
+    const MetSurface buried = foot.at(0.0F);
+    CY_CHECK_EQ(buried.share, 1.0F);
+    CY_CHECK_NEAR(buried.surface.albedo.x, 0.5F, 1.0e-5F);
+    CY_CHECK_NEAR(buried.surface.albedo.z, 0.0F, 1.0e-5F);
+    CY_CHECK_NEAR(buried.surface.roughness, 0.6F, 1.0e-5F);
+    CY_CHECK_NEAR(buried.surface.occlusion, 1.0F, 1.0e-5F);
+    // It faces as the ground does, so no crease is lit between them.
+    CY_CHECK_LT(difference(buried.surface.normal, cy::normalize(Vec3{-0.25F, 1.0F, 0.0F})),
+                1.0e-4F);
+
+    // Above, the mesh's own to the bit, for no texture read.
+    const CountingTextures counted(foot.textures);
+    LayeredSurface own = foot.standing;
+    own.normal = Vec3{0.0F, 0.0F, 1.0F};
+    const MetSurface above = meet_ground(foot.table.span(), counted,
+                                         receiver_at(Vec3{2.0F, 2.5F, 3.0F}, own.normal), own);
+    CY_CHECK_EQ(above.share, 0.0F);
+    CY_CHECK_EQ(difference(above.surface.albedo, own.albedo), 0.0F);
+    CY_CHECK_EQ(difference(above.surface.normal, own.normal), 0.0F);
+    CY_CHECK_EQ(counted.samples, 0U);
+
+    // No heights, or a tier without the feature, and it is the mesh's own at any height.
+    CY_CHECK_EQ(Foot(kLayerMeetsMeshes, false).at(0.0F).share, 0.0F);
+    CY_CHECK_EQ(Foot(kLayerSideProjection).at(0.0F).share, 0.0F);
+}
+
+CY_TEST_CASE("layered surface: between the two there is no line, and no contour") {
+    const Foot foot;
+    f32 before = 1.0F;
+    f32 largest = 0.0F;
+    for (u32 step = 1; step <= 170U; ++step) {
+        const f32 share = foot.at(static_cast<f32>(step) * 0.01F).share;
+        largest = std::max(largest, std::fabs(share - before));
+        before = share;
+    }
+    CY_CHECK_EQ(before, 0.0F);
+    CY_CHECK_LT(largest, 0.12F);
+
+    // Along the foot at one height, more of the ground here and less there.
+    f32 low = 1.0F;
+    f32 high = 0.0F;
+    for (u32 step = 0; step < 60U; ++step) {
+        const f32 share =
+            foot.at(Foot::kReach * 0.5F, 0.5F + (static_cast<f32>(step) * 0.1F)).share;
+        low = std::min(low, share);
+        high = std::max(high, share);
+    }
+    CY_CHECK_GT(high - low, 0.35F);
+
+    // What stands high in the layer climbs further than what lies between.
+    const u32 features = kLayerSideProjection | kLayerMeetsMeshes;
+    const f32 half = Foot::kReach * 0.5F;
+    CY_CHECK_GT(Foot(features, true, 0.9F).at(half).share,
+                Foot(features, true, 0.1F).at(half).share + 0.1F);
+}
+
+CY_TEST_CASE("layered surface: an overhang is not lit as open ground until it touches") {
+    const Foot foot;
+    const Vec3 down = cy::normalize(Vec3{0.25F, -1.0F, 0.0F});
+    const MetSurface over = foot.at(Foot::kReach * 0.5F, 2.0F, 3.0F, down);
+    CY_CHECK_GT(over.share, 0.2F);
+    CY_CHECK_LT(over.share, 0.7F);
+    CY_CHECK_LT(difference(over.surface.normal, down), 1.0e-3F);
+    CY_CHECK_LT(difference(foot.at(0.0F, 2.0F, 3.0F, down).surface.normal, down * -1.0F), 1.0e-3F);
+    // Through every face and height the blend has a direction.
+    for (u32 step = 0; step <= 96U; ++step) {
+        const f32 turn = static_cast<f32>(step) * (std::numbers::pi_v<f32> / 48.0F);
+        const Vec3 facing{std::sin(turn), std::cos(turn), 0.0F};
+        const f32 above = static_cast<f32>(step % 8U) * 0.05F;
+        CY_CHECK_NEAR(cy::length(foot.at(above, 2.0F, 3.0F, facing).surface.normal), 1.0F, 1.0e-4F);
+    }
 }

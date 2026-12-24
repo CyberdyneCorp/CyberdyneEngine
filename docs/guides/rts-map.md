@@ -35,6 +35,9 @@ cook or the three content images change.
   cook prints what placement considered and why it refused (`candidates=`, `rejected_weight=`,
   `rejected_spacing=`, `rejected_exclusion=`, `on_roads=`): spacing is resolved order-free across
   every rule, so a dense rule beside a wide one thins both.
+* **What meets the ground.** A `material` with `meets-ground`, as `rock` has, takes on the ground's look at its
+  foot. Give it to what grows out of or lies in the ground. A wall that should end in a clean line does
+  without.
 * **The buildings.** `place <mesh> <kind> <x> <z>` stands a kit mesh on the cooked ground. A new mesh
   is a function in `map_meshes.cpp` and a name in `kLibraryMeshes`.
 
@@ -86,6 +89,10 @@ level than the texture has. Its cells of offset and turned texture hide the repe
 
 ![The ground at 0.75 m and at 1.7 m, before, left, and after, right](../design/images/terrain-sharper-ground.png)
 
+A rock's foot turns into the ground it stands on, at `medium` and `high`:
+
+![The outcrop and a boulder before, left, and after, right](../design/images/rts-map-rocks.png)
+
 ## 4. What holds it
 
 | Suite | What it decides |
@@ -94,7 +101,7 @@ level than the texture has. Its cells of offset and turned texture hide the repe
 | `integration.rts_map` (fog) | the fog grid a run on the map builds covers the cooked terrain and the level; a unit of another side far from blue's sight, or off the grid, is not drawn |
 | `smoke.rts_api_map` | the session on the map: its gameplay report the headless run's on the same map (the lockstep digest included) and every fog decision the run's without a map; the fog grid the map's 128 m and the company's second group withheld; 420 frames drawn with skinned draws and no validation error, frame 420 against `tests/references/rts_map_420.png`, and a 1080p frame within 16.7 ms |
 | `smoke.rts_api_map` (ground) | every tier drawn as asked with no validation error and the same gameplay report; the default tier's frame 420 against `tests/references/rts_map_420_layered.png` |
-| `integration.rendering_layered_ground` | the tiers' features, the fallback's reasons, and a frame still on the device keeping its own place on the ground |
+| `integration.rendering_layered_ground` | the tiers' features, the fallback's reasons, a frame still on the device keeping its own place on the ground, and which meshes meet it |
 | `integration.render_assembly` | 'the sky's irradiance is reused while the atmosphere, the eye and the sun hold': the assembly cost the map's measurement found |
 
 Each was proved red by a mutation: a loader that skips the hash, a cook that leaves plants on the

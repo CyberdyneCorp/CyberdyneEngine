@@ -15,6 +15,7 @@ namespace {
 constexpr f32 kProjectionFloor = std::numbers::inv_sqrt3_v<f32>;
 constexpr f32 kCellBand = 0.25F;
 constexpr f32 kShoreLimit = 3.0F;
+constexpr f32 kClimbLimit = 4.0F;
 constexpr Vec3 kWetDarkening{0.45F, 0.42F, 0.30F};
 
 // --- cy/noise.slang ------------------------------------------------------------------------------
@@ -425,12 +426,91 @@ LayeredSurface evaluate_layered_surface(Span<const u32> table, const LayerTextur
     surface.albedo = ground.albedo;
     surface.roughness = std::clamp(ground.roughness, 0.02F, 1.0F);
     surface.occlusion = saturate(occlusion * scale);
+    surface.height = height * scale;
     surface.normal = ground.normal;
     if ((features & kLayerNormalMaps) != 0U) {
         const Vec3 along = ground.slope - (ground.normal * dot(ground.normal, ground.slope));
         surface.normal = normalize(ground.normal - along);
     }
     return surface;
+}
+
+namespace {
+
+/// `cyLayerStoredHeight`.
+[[nodiscard]] f32 stored_height(Span<const u32> table, u32 x, u32 z) noexcept {
+    const u32 index = (z * table[23]) + x;
+    const u32 pair = table[table[22] + (index >> 1U)];
+    const u32 stored = (index & 1U) == 0U ? pair & 0xFFFFU : pair >> 16U;
+    return table_float(table, 25) + (static_cast<f32>(stored) * table_float(table, 26));
+}
+
+/// `cyLayerClimb`.
+[[nodiscard]] f32 climb_of(Vec3 position, f32 above, f32 reach) noexcept {
+    if (above >= reach * kClimbLimit) {
+        return 0.0F;
+    }
+    const auto noise = [&](f32 metres, f32 lane) {
+        return (value_noise((position * (1.0F / metres)) + Vec3{0.0F, lane, 0.0F}) * 2.0F) - 1.0F;
+    };
+    const f32 strays = 1.0F - (noise(0.61F, 41.5F) * 0.5F) - (noise(0.13F, 77.5F) * 0.25F);
+    const f32 along = saturate(above * strays / reach);
+    return 1.0F - (along * along * (3.0F - (2.0F * along)));
+}
+
+/// `cyLayerFacing`.
+[[nodiscard]] Vec3 facing_of(Vec3 own, Vec3 ground, f32 share) noexcept {
+    const f32 close = saturate((share - 0.7F) / 0.3F);
+    const f32 touching = close * close * (3.0F - (2.0F * close));
+    const f32 turn = share * mix(saturate(1.0F + dot(own, ground)), 1.0F, touching);
+    const Vec3 turned = mix(own, ground, turn);
+    const f32 size = length(turned);
+    return size > 1.0e-3F ? turned * (1.0F / size) : ground;
+}
+
+}  // namespace
+
+GroundUnder ground_under(Span<const u32> table, Vec2 position) noexcept {
+    const u32 edge = table[23];
+    const f32 spacing = table_float(table, 24);
+    const auto lattice = [&](f32 metres) {
+        return std::clamp(metres / spacing, 0.0F, static_cast<f32>(edge - 1U));
+    };
+    const Vec2 at{lattice(position.x), lattice(position.y)};
+    const u32 x = std::min(static_cast<u32>(at.x), edge - 2U);
+    const u32 z = std::min(static_cast<u32>(at.y), edge - 2U);
+    const Vec2 blend{at.x - static_cast<f32>(x), at.y - static_cast<f32>(z)};
+    const Vec2 near{stored_height(table, x, z), stored_height(table, x + 1U, z)};
+    const Vec2 far{stored_height(table, x, z + 1U), stored_height(table, x + 1U, z + 1U)};
+    const Vec2 across{mix(near.x, far.x, blend.y), mix(near.y, far.y, blend.y)};
+    GroundUnder ground;
+    ground.height = mix(across.x, across.y, blend.x);
+    const f32 along_z = mix(far.x - near.x, far.y - near.y, blend.x);
+    ground.normal = normalize(Vec3{across.x - across.y, spacing, -along_z});
+    return ground;
+}
+
+MetSurface meet_ground(Span<const u32> table, const LayerTextures& textures,
+                       const SurfaceReceiver& receiver, const LayeredSurface& standing) noexcept {
+    if (!layer_table_meets(table)) {
+        return {standing, 0.0F};
+    }
+    const GroundUnder under = ground_under(table, Vec2{receiver.position.x, receiver.position.z});
+    const f32 climb =
+        climb_of(receiver.position, receiver.position.y - under.height, table_float(table, 27));
+    if (climb <= 0.0F) {
+        return {standing, 0.0F};
+    }
+    const LayeredSurface ground = evaluate_layered_surface(table, textures, receiver);
+    MetSurface met;
+    met.share = saturate(climb + (((ground.height * 2.0F) - 1.0F) * 2.0F * climb * (1.0F - climb)));
+    met.surface.albedo = mix(standing.albedo, ground.albedo, met.share);
+    met.surface.roughness = mix(standing.roughness, ground.roughness, met.share);
+    met.surface.occlusion = mix(standing.occlusion, ground.occlusion, met.share);
+    met.surface.height = ground.height;
+    met.surface.normal = normalize(facing_of(standing.normal, under.normal, met.share) +
+                                   ((ground.normal - receiver.normal) * met.share));
+    return met;
 }
 
 }  // namespace cy::rendering::layered

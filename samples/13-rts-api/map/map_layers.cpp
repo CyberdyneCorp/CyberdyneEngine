@@ -477,7 +477,8 @@ Status cook_layers(const MapSource& source, const std::vector<Image>& images,
 }
 
 Status pack_layers(const LayerSet& layers, const LayerSlots& slots, u32 features,
-                   const layered::ShoreLook& shore, cy::Array<u32>& out) noexcept {
+                   const layered::ShoreLook& shore, const TerrainData& terrain,
+                   cy::Array<u32>& out) noexcept {
     layered::SurfaceRegion region;
     region.index_slot = slots.indices;
     region.weight_slot = slots.weights;
@@ -485,6 +486,11 @@ Status pack_layers(const LayerSet& layers, const LayerSlots& slots, u32 features
     region.metres = layers.metres;
     region.features = features;
     region.shore = shore;
+    region.ground.samples = cy::Span<const u16>(terrain.heights.data(), terrain.heights.size());
+    region.ground.edge = terrain.edge;
+    region.ground.spacing = terrain.spacing;
+    region.ground.lowest = terrain.height_min;
+    region.ground.highest = terrain.height_max;
     layered::SurfaceLayer packed[kMaxSurfaceLayers];
     const auto count = static_cast<u32>(std::min<usize>(layers.layers.size(), kMaxSurfaceLayers));
     for (u32 index = 0; index < count; ++index) {
