@@ -23,7 +23,10 @@
 // else the machine is doing". The same is true of a route measurement, and it was true here in
 // particular: measured with `steady_clock` on a busy build machine this case reported a worst tick
 // of 7.2 ms against 0.16 ms of median, and passed or failed depending on what else was compiling.
+// It is the harness's clock and not a copy of it: a copy here was a wall clock on Windows, where a
+// paused CI runner read as a 5.8 ms tick.
 
+#include <cy/test/quiet_host.h>
 #include <cy/test/test.h>
 
 #include <cy/world/streaming.h>
@@ -31,8 +34,6 @@
 #include "fixtures.h"
 
 #include <algorithm>
-#include <chrono>
-#include <ctime>
 
 namespace {
 
@@ -47,21 +48,6 @@ constexpr cy::f64 kMetresPerTick = 5.0;
 /// Hz frame and more than an order of magnitude above what this route actually costs — the headroom
 /// is deliberate, see the header comment.
 constexpr cy::f64 kHitchThresholdMs = 4.0;
-
-/// This thread's own CPU time in nanoseconds, or the monotonic clock where the platform has no
-/// per-thread clock. Per-thread rather than per-process, for the reason budget.cpp gives: a process
-/// clock counts every worker the job system started.
-[[nodiscard]] cy::f64 cpu_now_ns() noexcept {
-#if defined(CLOCK_THREAD_CPUTIME_ID)
-    timespec now{};
-    if (::clock_gettime(CLOCK_THREAD_CPUTIME_ID, &now) == 0) {
-        return (static_cast<cy::f64>(now.tv_sec) * 1e9) + static_cast<cy::f64>(now.tv_nsec);
-    }
-#endif
-    const auto since_epoch = std::chrono::steady_clock::now().time_since_epoch();
-    return static_cast<cy::f64>(
-        std::chrono::duration_cast<std::chrono::nanoseconds>(since_epoch).count());
-}
 
 cy::world::PartitionConfig grid_config() noexcept {
     return cy::world::uniform_grid_config(100.0f);
@@ -126,14 +112,14 @@ RouteTotals run_route(cy::world::WorldStreaming& world, cy::Array<cy::f64>& tick
                                 static_cast<cy::f32>((to.z - from.z) * 60.0)};
         (void)world.sources().move_to(1, here, velocity);
 
-        const cy::f64 started = cpu_now_ns();
+        const unsigned long long started = cy::test::thread_cpu_ns();
         const auto report = world.tick(budget);
-        const cy::f64 finished = cpu_now_ns();
+        const unsigned long long finished = cy::test::thread_cpu_ns();
         if (!report) {
             (void)tick_microseconds.push_back(-1.0);
             return totals;
         }
-        (void)tick_microseconds.push_back((finished - started) / 1000.0);
+        (void)tick_microseconds.push_back(static_cast<cy::f64>(finished - started) / 1000.0);
 
         totals.activated += report->cells_activated;
         totals.deactivated += report->cells_deactivated;

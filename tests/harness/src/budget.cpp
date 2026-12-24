@@ -479,6 +479,10 @@ bool budget_measures_cpu_time() noexcept {
     return kHaveCpuClock;
 }
 
+unsigned long long thread_cpu_ns() noexcept {
+    return cpu_now_ns();
+}
+
 namespace {
 
 // A scale that rounds a real budget down to zero would switch the check off, which is what a scale

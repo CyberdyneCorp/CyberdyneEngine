@@ -72,6 +72,14 @@ bool stall_ceiling_enforced() noexcept;
 /// forge a marker that is right in every respect but one.
 unsigned long long process_start_ticks(long pid) noexcept;
 
+/// The CPU time the calling thread has consumed, in nanoseconds: the clock the per-case budget is
+/// measured with. Take a difference of two readings on one thread.
+///
+/// Use this rather than `clock_gettime(CLOCK_THREAD_CPUTIME_ID)`, which Windows does not have: a
+/// test that falls back to a wall clock there fails whenever the host deschedules it.
+/// `budget_measures_cpu_time()` is false on a platform where this too is a wall clock.
+unsigned long long thread_cpu_ns() noexcept;
+
 }  // namespace cy::test
 
 #endif  // CY_TEST_QUIET_HOST_H

@@ -38,11 +38,17 @@ CY_TEST_CASE("harness: the budget is CPU time, so a descheduled case is not a fa
     // tests/integration/ or above, and the exemption is narrow: this is the harness measuring its
     // own instrument, and two milliseconds is fifty times below the stall ceiling that would
     // otherwise catch it.
+    const unsigned long long cpu_before = cy::test::thread_cpu_ns();
     const auto started = std::chrono::steady_clock::now();
     std::this_thread::sleep_for(std::chrono::milliseconds(2));
     const auto elapsed = std::chrono::steady_clock::now() - started;
+    const unsigned long long cpu_spent = cy::test::thread_cpu_ns() - cpu_before;
 
     CY_CHECK_GE(std::chrono::duration_cast<std::chrono::microseconds>(elapsed).count(), 1500);
+    // The same clock, as the timing tests outside the harness read it.
+    // `integration.world_traversal` carried its own copy that was a wall clock on Windows, and a
+    // paused runner failed it.
+    CY_CHECK_LT(cpu_spent, 1'000'000ULL);
 }
 
 CY_TEST_CASE("harness: the instrument says which clock it is") {
