@@ -281,7 +281,9 @@ CY_TEST_CASE("samples/13-rts-api: the map's trees are content/vegetation's, and 
         return;
     }
     const cy::test::smoke::ProcessResult kit = run(arguments + " --no-plants");
+    const cy::test::smoke::ProcessResult decoded = run(arguments + " --uncompressed-plants");
     CY_REQUIRE_EQ(grown.exit_code, 0);
+    CY_REQUIRE_EQ(decoded.exit_code, 0);
     CY_REQUIRE_EQ(kit.exit_code, 0);
     const std::string with = line_with(grown.output, "rts map render ");
     const std::string without = line_with(kit.output, "rts map render ");
@@ -293,9 +295,21 @@ CY_TEST_CASE("samples/13-rts-api: the map's trees are content/vegetation's, and 
         // All but the boulders.
         CY_CHECK_GT(number_after(with, " grown="), 500.0);
         CY_CHECK_LT(number_after(with, " grown="), number_after(with, " plants="));
+        // A device without the blocks draws as many from the decoded images, which are larger.
+        const std::string plain = line_with(decoded.output, "rts map render ");
+        const std::string texels = line_with(decoded.output, "rts map plants texels=");
+        const std::string blocks = line_with(grown.output, "rts map plants texels=");
+        std::fprintf(stderr, "%s\n%s\n", blocks.c_str(), texels.c_str());
+        CY_CHECK_EQ(number_after(plain, "validation_errors="), 0.0);
+        CY_CHECK_EQ(number_after(plain, " grown="), number_after(with, " grown="));
+        CY_CHECK_NE(texels.find("texels=decoded "), std::string::npos);
+        if (blocks.find("texels=blocks ") != std::string::npos) {
+            CY_CHECK_GT(number_after(texels, " bytes="), 2.0 * number_after(blocks, " bytes="));
+        }
     }
     // THE TREES DO NOT TOUCH THE GAME.
     CY_CHECK_EQ(gameplay(grown.output), gameplay(kit.output));
+    CY_CHECK_EQ(gameplay(grown.output), gameplay(decoded.output));
 }
 
 CY_TEST_CASE("samples/13-rts-api: the layered ground under a camera that moves every frame") {

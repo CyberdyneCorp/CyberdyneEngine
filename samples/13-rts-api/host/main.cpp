@@ -17,8 +17,8 @@
 //                                              `--look <x,y,z,x,y,z>` (a still camera and the point
 //                                              it looks at),
 //                                              `--video <dir>`, and `--no-fog`, `--no-hud`,
-//                                              `--no-ao`, `--no-shadows`, `--no-plants` and
-//                                              `--gi off` as controls
+//                                              `--no-ao`, `--no-shadows`, `--no-plants`,
+//                                              `--uncompressed-plants` and `--gi off` as controls
 //   just run-sample rts-api --map <frontier.cypak>
 //                                              the session headless on the map: its GI boxes and
 //                                              the fog grid over its ground, nothing drawn
@@ -143,6 +143,8 @@ struct MapFlags {
             return cy::rendering::layered::parse_ground_tier(argv[++index], options.ground);
         } else if (std::strcmp(flag, "--uncompressed-ground") == 0) {
             options.uncompressed_ground = true;
+        } else if (std::strcmp(flag, "--uncompressed-plants") == 0) {
+            options.uncompressed_plants = true;
         } else if (std::strcmp(flag, "--no-fog") == 0) {
             options.fog = false;
         } else if (std::strcmp(flag, "--no-hud") == 0) {

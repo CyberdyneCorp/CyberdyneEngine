@@ -48,6 +48,7 @@
 #include "map_format.h"
 #include "map_layers.h"
 #include "plant_draw.h"
+#include "plant_images.h"
 #include "plant_look.h"
 #include "thread_time.h"
 #include "tps_host.h"
@@ -577,8 +578,7 @@ struct Renderer::State {
             source.width = image.width;
             source.height = image.height;
             source.mips = foliage::mip_count(image.width, image.height);
-            source.format = image.srgb ? cy::render::TextureFormat::Rgba8Srgb
-                                       : cy::render::TextureFormat::Rgba8Unorm;
+            source.format = plants::texture_format(image);
             source.pixels = cy::Span<const u8>(image.mips.data(), image.mips.size());
             sources.push_back(source);
         }
@@ -2084,7 +2084,8 @@ Status Renderer::start(ThirdPersonHost& host, const map::MapContent& content,
     host.set_device_fence(
         [](void* user) noexcept { return static_cast<State*>(user)->finish_last_frame(); }, &state);
     if (!options.plants.empty()) {
-        if (Status loaded = state.plant_draw.load(options.plants); !loaded) {
+        const bool blocks = plants::samples_plant_blocks(state.device->capabilities());
+        if (Status loaded = state.plant_draw.load(options.plants, blocks); !loaded) {
             return loaded;
         }
     }

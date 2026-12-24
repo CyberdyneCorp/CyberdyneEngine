@@ -1,0 +1,43 @@
+Plants' images in blocks, against the same tree without the change.
+RTX 5060, Vulkan, Development build, on a machine other work was sharing.
+
+SIZE (bytes)                        before        after
+cooked file, in each game       45,873,732   15,552,964
+images on the device            43,690,656   13,369,744
+images on a device without the formats       38,797,302
+
+LOAD (best of 15, the file in the page cache, one core)
+read and check the file            31.8 ms       9.6 ms
+decode, only without the formats        -      +85.1 ms
+
+COOK all four plants, one core: 1.8 s
+
+RTS, 200 units a side, 1920 x 1080, 990 timed frames, mean of three alternated runs (ms)
+"decoded" is the new build with --uncompressed-plants.
+ground   pass     before  blocks  decoded
+high     opaque    1.216   1.208    1.214
+medium   opaque    1.111   1.112    1.121
+low      opaque    1.036   1.034    1.025
+baked    opaque    0.798   0.801    0.799
+high     shadow    0.127   0.122    0.125
+high     depth     0.299   0.291    0.296
+high     frame      8.87    8.93     8.92
+medium   frame      8.80    8.72     8.83
+low      frame      8.80    8.66     8.46
+baked    frame      8.60    8.49     8.56
+Slowest frame of a run, all tiers: 11.3-20.3 before, 12.8-20.5 blocks, 10.9-24.0 decoded.
+The game's digests are the same in all 36 runs. No validation error.
+
+THIRD-PERSON DEMO, mean of three alternated runs: frame 10.94 before, 10.46 after.
+
+EDITOR, a densely painted terrain at 1920 x 1080, median of a frame, two alternated runs
+trees and grass           7.51, 6.95 before   7.54, 6.78 after
+trees, grass and ferns    9.83, 8.80 before  10.00, 9.27 after
+
+PICTURES, largest channel difference of 255. The build before repeats its pictures exactly.
+                          mean    over 8    over 32   largest
+RTS views, at most        0.45    0.56 %    0.10 %        167
+third-person, at most     1.00    1.79 %    0.17 %        247
+editor viewport, at most  0.80    0.67 %    0.17 %        111
+references: rts_map_orbit_250_layered 35, third_person_0880 219
+The large ones are single pixels at a leaf's edge, where a leaf gives way to sky.

@@ -5,7 +5,11 @@
 //     cy_plant_cook --source content/vegetation --out plants.cyplants fir broadleaf shrub fern
 //
 // A species is `<name>.plant`, and its images are found by name: `<name>_<material>.png` for each
-// of its materials, and `<name>_detail.png` for its leaf.
+// of its materials, and `<name>_detail.png` for its leaf: the normal over the card in red and
+// green, and how open the texel is to the sky in blue.
+//
+// COLOUR IS BC7, THE NORMAL BC5 AND OPENNESS BC4. One BC7 image of the detail would be no larger
+// than the normal's own, and its one line through the three channels bends the normals.
 
 #include <cy/import/image_codecs.h>
 #include <cy/rendering/foliage_surface/coverage_mips.h>
@@ -16,8 +20,10 @@
 #include <filesystem>
 #include <fstream>
 #include <string>
+#include <utility>
 #include <vector>
 
+#include "plant_images.h"
 #include "plant_set.h"
 
 namespace {
@@ -56,8 +62,9 @@ private:
     std::vector<u8> out_;
 };
 
-[[nodiscard]] Status cook_image(const std::filesystem::path& path, bool srgb, bool cut_out,
-                                Writer& out) {
+/// The image at `path` with its mips, in RGBA8.
+[[nodiscard]] Status build_image(const std::filesystem::path& path, bool srgb, bool cut_out,
+                                 plants::Image& out) {
     std::vector<u8> bytes;
     if (Status read = read_file(path, bytes); !read) {
         return read;
@@ -74,17 +81,16 @@ private:
             rgba[(texel * 4U) + channel] = image->pixels[(texel * image->channels) + channel];
         }
     }
-    const std::vector<u8> mips =
+    out.mips =
         foliage::build_coverage_mips(Span<const u8>(rgba.data(), rgba.size()), image->width,
                                      image->height, cut_out ? plants::kLeafCutoff : 0.0F, srgb);
-    if (mips.empty()) {
+    if (out.mips.empty()) {
         return cy::fail(cy::ErrorCode::InvalidArgument,
                         "a plant's image is not a power of two on each side");
     }
-    out.word(image->width);
-    out.word(image->height);
-    out.word(srgb ? 1U : 0U);
-    out.bytes(mips.data(), mips.size());
+    out.width = image->width;
+    out.height = image->height;
+    out.srgb = srgb;
     return cy::ok();
 }
 
@@ -92,7 +98,37 @@ struct Cooked {
     Writer images;
     Writer species;
     u32 image_count = 0;
+
+    /// `image` as `format`, and its number in the species that shows it.
+    [[nodiscard]] Status add(plants::ImageFormat format, plants::Image image) {
+        if (Status made = plants::compress_image(format, image); !made) {
+            return made;
+        }
+        for (const u32 value :
+             {image.width, image.height, image.srgb ? 1U : 0U, static_cast<u32>(image.format)}) {
+            images.word(value);
+        }
+        images.bytes(image.mips.data(), image.mips.size());
+        species.word(image_count++);
+        return cy::ok();
+    }
 };
+
+/// The normal and the openness that share a leaf's detail image.
+[[nodiscard]] Status cook_detail(const std::filesystem::path& path, Cooked& out) {
+    plants::Image normal;
+    if (Status built = build_image(path, false, false, normal); !built) {
+        return built;
+    }
+    plants::Image openness = normal;
+    for (usize texel = 0; texel < openness.mips.size(); texel += 4U) {
+        openness.mips[texel] = openness.mips[texel + 2U];
+    }
+    if (Status added = out.add(plants::ImageFormat::Bc5, std::move(normal)); !added) {
+        return added;
+    }
+    return out.add(plants::ImageFormat::Bc4, std::move(openness));
+}
 
 [[nodiscard]] Status cook_species(const std::filesystem::path& source, const std::string& name,
                                   Cooked& out) {
@@ -109,19 +145,21 @@ struct Cooked {
     out.species.word(static_cast<u32>(plant.materials.size()));
     for (const plants::Material& material : plant.materials) {
         const std::filesystem::path colour = source / (name + "_" + material.name + ".png");
-        if (Status cooked = cook_image(colour, true, material.leaf, out.images); !cooked) {
-            return cooked;
+        plants::Image image;
+        if (Status built = build_image(colour, true, material.leaf, image); !built) {
+            return built;
         }
-        out.species.word(out.image_count++);
+        if (Status added = out.add(plants::ImageFormat::Bc7, std::move(image)); !added) {
+            return added;
+        }
         if (!material.leaf) {
+            out.species.word(plants::kNoImage);
             out.species.word(plants::kNoImage);
             continue;
         }
-        const std::filesystem::path detail = source / (name + "_detail.png");
-        if (Status cooked = cook_image(detail, false, false, out.images); !cooked) {
+        if (Status cooked = cook_detail(source / (name + "_detail.png"), out); !cooked) {
             return cooked;
         }
-        out.species.word(out.image_count++);
     }
     out.species.word(static_cast<u32>(bytes.size()));
     out.species.bytes(bytes.data(), bytes.size());
@@ -138,7 +176,7 @@ struct Cooked {
         }
     }
     Writer head;
-    head.bytes("CYPLSET1", 8);
+    head.bytes("CYPLSET2", 8);
     head.word(cooked.image_count);
     head.word(static_cast<u32>(names.size()));
     std::ofstream file(path, std::ios::binary | std::ios::trunc);

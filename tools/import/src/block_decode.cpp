@@ -35,14 +35,20 @@ private:
         return decode_bc7_block(block, rgba);
     }
     u8 red[16];
-    u8 green[16];
+    u8 green[16] = {};
     decode_bc4_block(block, red);
-    decode_bc4_block(block + 8, green);
+    if (format == TextureFormat::BC5) {
+        decode_bc4_block(block + 8, green);
+    }
     for (usize texel = 0; texel < 16U; ++texel) {
         const u8 decoded[4] = {red[texel], green[texel], 0, 255};
         std::memcpy(rgba + (texel * 4U), decoded, sizeof(decoded));
     }
     return true;
+}
+
+[[nodiscard]] usize block_bytes(TextureFormat format) noexcept {
+    return format == TextureFormat::BC4 ? 8U : 16U;
 }
 
 /// One level's blocks into `texels`, which holds exactly the level. A block past the edge is cut.
@@ -52,7 +58,7 @@ private:
     const u32 count = across * ((height + 3U) / 4U);
     for (u32 index = 0; index < count; ++index) {
         u8 rgba[64];
-        if (!decode_block(blocks + (static_cast<usize>(index) * 16U), format, rgba)) {
+        if (!decode_block(blocks + (index * block_bytes(format)), format, rgba)) {
             return false;
         }
         const u32 left = (index % across) * 4U;
@@ -115,14 +121,16 @@ void decode_bc4_block(const u8 block[8], u8 values[16]) noexcept {
 
 Status decode_mip_chain(Span<const u8> blocks, u32 width, u32 height, u32 mip_count,
                         u32 first_level, TextureFormat format, Array<u8>& out) noexcept {
-    if (format != TextureFormat::BC7 && format != TextureFormat::BC5) {
-        return fail(ErrorCode::Unsupported, "this build decodes BC7 mode 6 and BC5");
+    if (format != TextureFormat::BC7 && format != TextureFormat::BC5 &&
+        format != TextureFormat::BC4) {
+        return fail(ErrorCode::Unsupported, "this build decodes BC7 mode 6, BC5 and BC4");
     }
     usize cursor = 0;
     for (u32 level = 0; level < mip_count; ++level) {
         const u32 across = std::max(width >> level, 1U);
         const u32 down = std::max(height >> level, 1U);
-        const usize bytes = static_cast<usize>((across + 3U) / 4U) * ((down + 3U) / 4U) * 16U;
+        const usize bytes =
+            static_cast<usize>((across + 3U) / 4U) * ((down + 3U) / 4U) * block_bytes(format);
         if (blocks.size() - cursor < bytes) {
             return fail(ErrorCode::InvalidArgument, "a compressed mip chain is cut short");
         }

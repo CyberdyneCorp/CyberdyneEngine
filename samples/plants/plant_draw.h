@@ -90,7 +90,9 @@ void choose_draws(const Mesh& mesh, cy::f32 coverage, Sight sight, const Detail&
 
 class PlantDraw {
 public:
-    [[nodiscard]] cy::Status load(const std::string& path);
+    /// The set, its images kept as blocks or decoded: `samples_plant_blocks` says which a device
+    /// takes.
+    [[nodiscard]] cy::Status load(const std::string& path, bool blocks);
     [[nodiscard]] const PlantSet& set() const noexcept { return set_; }
     [[nodiscard]] cy::u32 material_count() const noexcept;
     /// The cooked species a map's `species` is drawn as, or null.

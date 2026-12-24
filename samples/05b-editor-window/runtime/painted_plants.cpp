@@ -7,6 +7,7 @@
 #include <cy/rendering/foliage_surface/coverage_mips.h>
 #include <cy/rendering/foliage_surface/level_fade.h>
 #include <cy/rendering/material/standard.h>
+#include <plant_images.h>
 
 #include <algorithm>
 #include <cmath>
@@ -143,6 +144,11 @@ Status PaintedPlants::load() noexcept {
     if (Status read = plants::load_plant_set(file_.empty() ? plants_file() : file_, set_); !read) {
         return read;
     }
+    if (!plants::samples_plant_blocks(device_->capabilities())) {
+        if (Status decoded = plants::uncompress_images(set_); !decoded) {
+            return decoded;
+        }
+    }
     std::vector<u32> slots;
     if (Status sent = load_textures(slots); !sent) {
         return sent;
@@ -158,8 +164,7 @@ Status PaintedPlants::load_textures(std::vector<u32>& slots) noexcept {
     for (const plants::Image& image : set_.images) {
         render::TextureRecord record;
         record.name = Name::intern("painted plant");
-        record.format =
-            image.srgb ? render::TextureFormat::Rgba8Srgb : render::TextureFormat::Rgba8Unorm;
+        record.format = plants::texture_format(image);
         record.usage_class = render::TextureUsageClass::Color;
         record.width = image.width;
         record.height = image.height;
@@ -210,8 +215,11 @@ Status PaintedPlants::set_material(u32 slot, const plants::PlantLook& look,
         set = table.set_color(program, slot, ids.subsurface_color,
                               Vec4{through.x, through.y, through.z, 1.0F});
     }
-    if (set && material.detail < textures.size()) {
-        set = table.set_texture(program, slot, ids.normal_texture, textures[material.detail]);
+    if (set && material.normal < textures.size()) {
+        set = table.set_texture(program, slot, ids.normal_texture, textures[material.normal]);
+    }
+    if (set && material.openness < textures.size()) {
+        set = table.set_texture(program, slot, ids.detail_texture, textures[material.openness]);
     }
     return set;
 }
@@ -239,12 +247,13 @@ Status PaintedPlants::load_materials(Span<const u32> textures) noexcept {
     const rendering::StandardParameters ids;
     const rendering::MaterialParameter* cutoff = tables_.program->find(ids.alpha_cutoff);
     const rendering::MaterialParameter* through = tables_.program->find(ids.subsurface_color);
-    const rendering::MaterialParameter* detail = tables_.program->find(ids.normal_texture);
-    if (cutoff == nullptr || through == nullptr || detail == nullptr) {
+    const rendering::MaterialParameter* normal = tables_.program->find(ids.normal_texture);
+    const rendering::MaterialParameter* openness = tables_.program->find(ids.detail_texture);
+    if (cutoff == nullptr || through == nullptr || normal == nullptr || openness == nullptr) {
         return fail(ErrorCode::NotFound, "the standard material lacks what a plant reads");
     }
     const surface::MaterialWords words{cutoff->offset / 4U, through->offset / 4U,
-                                       detail->offset / 4U};
+                                       normal->offset / 4U, openness->offset / 4U};
     return surface_.create(*device_, *tables_.pipelines, words,
                            {responses.data(), responses.size()});
 }

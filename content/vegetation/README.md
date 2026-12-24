@@ -22,7 +22,7 @@ model's own leaves. The last is a few crossed cards showing the whole plant.
 | `<species>_detail.png` | R, G the normal over the card; B how open the texel is to the sky |
 | `<species>_<wood>.png` | the wood's colour |
 
-`cy_plant_cook` (`samples/plants/`) packs them, with their mips, into the file the third-person demo,
+`cy_plant_cook` (`samples/plants/`) packs them, with their mips and as BC7, BC5 and BC4 blocks, into the file the third-person demo,
 the RTS map and the editor load.
 
 `plants.txt` lists what the editor's foliage brush paints, one species a line: its key, whether it is a

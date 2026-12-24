@@ -701,16 +701,21 @@ CY_TEST_CASE("decoder: a chain comes back level for level, from any level down")
     Array<u8> levels;
     u32 mips = 0;
     make_chain(16, levels, mips);
-    for (const TextureFormat format : {TextureFormat::BC7, TextureFormat::BC5}) {
+    struct Chain {
+        TextureFormat format;
+        u32 channels;
+    };
+    for (const auto& [format, channels] :
+         {Chain{TextureFormat::BC7, 4U}, Chain{TextureFormat::BC5, 2U},
+          Chain{TextureFormat::BC4, 1U}}) {
         Array<u8> blocks;
         CY_REQUIRE(encode_mip_chain(levels.span(), 16, 16, mips, 4, format, blocks));
         Array<u8> whole;
         CY_REQUIRE(decode_mip_chain(blocks.span(), 16, 16, mips, 0, format, whole));
         CY_REQUIRE_EQ(whole.size(), levels.size());
         // Each channel the format has is its own, whatever the block costs it.
-        const u32 channels = format == TextureFormat::BC5 ? 2U : 4U;
         // The chain is close to noise, which mode 6's one line fits worst.
-        const u32 worst = format == TextureFormat::BC5 ? 5U : 20U;
+        const u32 worst = format == TextureFormat::BC7 ? 20U : 5U;
         for (u32 channel = 0; channel < channels; ++channel) {
             u32 apart = 0;
             for (usize at = channel; at < levels.size(); at += 4U) {
@@ -739,6 +744,15 @@ CY_TEST_CASE("decoder: a chain comes back level for level, from any level down")
     CY_CHECK_EQ(texels[2], 0U);
     CY_CHECK_EQ(texels[3], 255U);
     CY_CHECK(!decode_mip_chain(blocks.span(), 16, 16, 1, 0, TextureFormat::ASTC_4x4, texels));
+    // BC4 has one.
+    Array<u8> single;
+    CY_REQUIRE(encode_mip_chain(levels.span(), 16, 16, 1, 4, TextureFormat::BC4, single));
+    Array<u8> red;
+    CY_REQUIRE(decode_mip_chain(single.span(), 16, 16, 1, 0, TextureFormat::BC4, red));
+    CY_CHECK_EQ(red[0], texels[0]);
+    CY_CHECK_EQ(red[1], 0U);
+    CY_CHECK_EQ(red[2], 0U);
+    CY_CHECK_EQ(red[3], 255U);
 }
 
 CY_TEST_CASE("encoder: the blocks are the same bytes on every machine") {

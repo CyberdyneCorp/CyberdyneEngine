@@ -7,6 +7,7 @@
 #include <bit>
 #include <cmath>
 #include <functional>
+#include <iterator>
 
 namespace cy::rendering::foliage {
 namespace {
@@ -18,12 +19,51 @@ struct Level {
     std::vector<f32> texels;
 };
 
-[[nodiscard]] f32 to_linear(f32 value) noexcept {
-    return value <= 0.04045F ? value / 12.92F : std::pow((value + 0.055F) / 1.055F, 2.4F);
+/// An sRGB value in [0, 1] in linear light, out of nothing but what IEEE 754 rounds exactly. A C
+/// library's `pow` differs in its last bits from one platform to the next, and a cook's bytes may
+/// not.
+[[nodiscard]] f32 to_linear(f64 encoded) noexcept {
+    if (encoded <= 0.04045) {
+        return static_cast<f32>(encoded / 12.92);
+    }
+    // x^2.4 is x^2 * (x^0.2)^2. Newton's method for the fifth root only falls from one, until
+    // rounding stops it.
+    const f64 x = (encoded + 0.055) / 1.055;
+    f64 fifth = 1.0;
+    for (u32 step = 0; step < 40U; ++step) {
+        const f64 fourth = fifth * fifth * fifth * fifth;
+        const f64 next = ((4.0 * fifth) + (x / fourth)) / 5.0;
+        if (next >= fifth) {
+            break;
+        }
+        fifth = next;
+    }
+    return static_cast<f32>(x * x * fifth * fifth);
 }
 
-[[nodiscard]] f32 to_srgb(f32 value) noexcept {
-    return value <= 0.0031308F ? value * 12.92F : (1.055F * std::pow(value, 1.0F / 2.4F)) - 0.055F;
+/// Both directions of the curve, a byte at a time.
+struct SrgbCurve {
+    f32 linear[256] = {};
+    /// The linear value halfway between each byte and the next.
+    f32 between[255] = {};
+
+    SrgbCurve() noexcept {
+        for (u32 byte = 0; byte < 256U; ++byte) {
+            linear[byte] = to_linear(static_cast<f64>(byte) / 255.0);
+        }
+        for (u32 byte = 0; byte < 255U; ++byte) {
+            between[byte] = to_linear((static_cast<f64>(byte) + 0.5) / 255.0);
+        }
+    }
+
+    [[nodiscard]] u8 encode(f32 value) const noexcept {
+        return static_cast<u8>(std::ranges::upper_bound(between, value) - std::begin(between));
+    }
+};
+
+[[nodiscard]] const SrgbCurve& srgb_curve() noexcept {
+    static const SrgbCurve curve;
+    return curve;
 }
 
 [[nodiscard]] u8 to_byte(f32 value) noexcept {
@@ -33,8 +73,8 @@ struct Level {
 [[nodiscard]] Level decode(Span<const u8> rgba, u32 width, u32 height, bool srgb) {
     Level level{width, height, std::vector<f32>(rgba.size())};
     for (usize at = 0; at < rgba.size(); ++at) {
-        const f32 value = static_cast<f32>(rgba[at]) / 255.0F;
-        level.texels[at] = srgb && at % 4U != 3U ? to_linear(value) : value;
+        level.texels[at] = srgb && at % 4U != 3U ? srgb_curve().linear[rgba[at]]
+                                                 : static_cast<f32>(rgba[at]) / 255.0F;
     }
     return level;
 }
@@ -88,7 +128,7 @@ void encode(const Level& level, f32 scale, bool srgb, std::vector<u8>& out) {
         if (at % 4U == 3U) {
             out.push_back(to_byte(value * scale));
         } else {
-            out.push_back(to_byte(srgb ? to_srgb(value) : value));
+            out.push_back(srgb ? srgb_curve().encode(value) : to_byte(value));
         }
     }
 }

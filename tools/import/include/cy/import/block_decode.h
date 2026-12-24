@@ -5,8 +5,8 @@
 // BC format, which most mobile GPUs do not.
 //
 // IT READS WHAT block_encode.h WRITES and refuses the rest by name: BC7 mode 6 and no other mode,
-// and BC5. The arithmetic is the formats' own integer interpolation, so the bytes are the texels a
-// device that samples the blocks reads.
+// BC5 and BC4. The arithmetic is the formats' own integer interpolation, so the bytes are the
+// texels a device that samples the blocks reads.
 
 #include <cy/core/base/expected.h>
 #include <cy/core/base/types.h>
@@ -22,7 +22,8 @@ namespace cy::import {
 void decode_bc4_block(const u8 block[8], u8 values[16]) noexcept;
 
 /// Decode a chain `encode_mip_chain` wrote, from level `first_level` down, appending each level's
-/// RGBA8 texels to `out`. BC5's two channels go to red and green, with blue zero and alpha 255.
+/// RGBA8 texels to `out`. BC5's two channels go to red and green and BC4's one to red, with the
+/// other colours zero and alpha 255.
 /// `width` and `height` are level zero's. Refuses a format it does not read and a chain cut short.
 [[nodiscard]] Status decode_mip_chain(Span<const u8> blocks, u32 width, u32 height, u32 mip_count,
                                       u32 first_level, TextureFormat format,

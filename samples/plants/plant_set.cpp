@@ -23,7 +23,7 @@ using cy::u8;
 using cy::usize;
 
 constexpr char kPlantMagic[8] = {'C', 'Y', 'P', 'L', 'A', 'N', 'T', '1'};
-constexpr char kSetMagic[8] = {'C', 'Y', 'P', 'L', 'S', 'E', 'T', '1'};
+constexpr char kSetMagic[8] = {'C', 'Y', 'P', 'L', 'S', 'E', 'T', '2'};
 constexpr u32 kNameBytes = 16;
 constexpr u32 kVertexBytes = 36;
 constexpr u32 kMaxImageEdge = 4096;
@@ -137,34 +137,47 @@ struct FilePart {
     return true;
 }
 
-[[nodiscard]] bool read_image(Reader& in, Image& out) {
+[[nodiscard]] Status read_image(Reader& in, Image& out) {
     out.width = in.value<u32>();
     out.height = in.value<u32>();
     out.srgb = in.value<u32>() != 0U;
+    const u32 format = in.value<u32>();
+    if (format > static_cast<u32>(ImageFormat::Bc4)) {
+        return fail(cy::ErrorCode::InvalidArgument, "a plant image is in an unknown format");
+    }
     if (!in.ok() || out.width == 0U || out.height == 0U || out.width > kMaxImageEdge ||
         out.height > kMaxImageEdge) {
-        return false;
+        return fail(cy::ErrorCode::InvalidArgument, "a plant image has no size it can be");
     }
+    out.format = static_cast<ImageFormat>(format);
     usize bytes = 0;
     for (u32 level = 0; level < cy::rendering::foliage::mip_count(out.width, out.height); ++level) {
-        bytes += usize{std::max(out.width >> level, 1U)} * std::max(out.height >> level, 1U) * 4U;
+        bytes += level_bytes(out.format, std::max(out.width >> level, 1U),
+                             std::max(out.height >> level, 1U));
     }
     const Span<const u8> mips = in.take(bytes);
     out.mips.assign(mips.begin(), mips.end());
-    return in.ok();
+    return in.ok()
+               ? cy::ok()
+               : fail(cy::ErrorCode::InvalidArgument, "a plant image is not the size it declares");
 }
 
 [[nodiscard]] Status read_species(Reader& in, usize images, Species& out) {
     const std::string name = in.name();
     const u32 material_count = in.value<u32>();
-    std::vector<std::pair<u32, u32>> pictures;
+    struct Pictures {
+        u32 colour;
+        u32 normal;
+        u32 openness;
+    };
+    const auto missing = [images](u32 image) { return image != kNoImage && image >= images; };
+    std::vector<Pictures> pictures;
     for (u32 material = 0; material < material_count && in.ok(); ++material) {
-        const u32 colour = in.value<u32>();
-        const u32 detail = in.value<u32>();
-        if ((colour != kNoImage && colour >= images) || (detail != kNoImage && detail >= images)) {
+        const auto one = in.value<Pictures>();
+        if (missing(one.colour) || missing(one.normal) || missing(one.openness)) {
             return fail(cy::ErrorCode::InvalidArgument, "a plant's material names a missing image");
         }
-        pictures.emplace_back(colour, detail);
+        pictures.push_back(one);
     }
     const u32 bytes = in.value<u32>();
     const Span<const u8> plant = in.take(bytes);
@@ -179,13 +192,33 @@ struct FilePart {
     }
     out.name = name;
     for (usize material = 0; material < pictures.size(); ++material) {
-        out.materials[material].colour = pictures[material].first;
-        out.materials[material].detail = pictures[material].second;
+        out.materials[material].colour = pictures[material].colour;
+        out.materials[material].normal = pictures[material].normal;
+        out.materials[material].openness = pictures[material].openness;
     }
     return cy::ok();
 }
 
 }  // namespace
+
+usize level_bytes(ImageFormat format, u32 width, u32 height) noexcept {
+    const usize texels = usize{width} * height;
+    const usize blocks = usize{(width + 3U) / 4U} * ((height + 3U) / 4U);
+    switch (format) {
+        case ImageFormat::Rgba8:
+            return texels * 4U;
+        case ImageFormat::Rg8:
+            return texels * 2U;
+        case ImageFormat::R8:
+            return texels;
+        case ImageFormat::Bc7:
+        case ImageFormat::Bc5:
+            return blocks * 16U;
+        case ImageFormat::Bc4:
+            return blocks * 8U;
+    }
+    return 0;
+}
 
 u32 Level::triangles() const noexcept {
     u32 total = 0;
@@ -247,9 +280,8 @@ Status read_plant_set(Span<const u8> bytes, PlantSet& out) {
     const u32 images = in.value<u32>();
     const u32 species = in.value<u32>();
     for (u32 image = 0; image < images && in.ok(); ++image) {
-        if (!read_image(in, out.images.emplace_back())) {
-            return fail(cy::ErrorCode::InvalidArgument,
-                        "a plant image is not the size it declares");
+        if (Status read = read_image(in, out.images.emplace_back()); !read) {
+            return read;
         }
     }
     for (u32 one = 0; one < species && in.ok(); ++one) {

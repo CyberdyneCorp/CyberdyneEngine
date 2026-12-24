@@ -53,6 +53,7 @@
 #include "map_layers.h"
 #include "map_minimap.h"
 #include "plant_draw.h"
+#include "plant_images.h"
 #include "plant_look.h"
 #include "present_pass.h"
 #include "rts_host.h"
@@ -940,14 +941,13 @@ struct MapRenderer::State {
         }
         // Last, so that the ground's own stay adjacent.
         for (const plants::Image& image : plant_draw.set().images) {
-            const auto format = image.srgb ? cy::render::TextureFormat::Rgba8Srgb
-                                           : cy::render::TextureFormat::Rgba8Unorm;
             if (Status added =
-                    add("plant texture", format, image.width, image.height,
+                    add("plant texture", plants::texture_format(image), image.width, image.height,
                         rendering::foliage::mip_count(image.width, image.height), image.mips);
                 !added) {
                 return added;
             }
+            report.plant_bytes += image.mips.size();
         }
         if (Status uploaded = textures.upload(
                 server, cy::Span<const pipeline::TextureUpload>(uploads.data(), uploads.size()));
@@ -2707,9 +2707,12 @@ cy::Status MapRenderer::start(RtsHost& host, const MapContent& content,
     if (!options.plants.empty() && !plants::PlantDraw::supported(*state.device)) {
         std::fprintf(stderr, "rts map plants: drawn as the kit's, this device cannot draw them\n");
     } else if (!options.plants.empty()) {
-        if (Status loaded = state.plant_draw.load(options.plants); !loaded) {
+        const bool blocks = !options.uncompressed_plants &&
+                            plants::samples_plant_blocks(state.device->capabilities());
+        if (Status loaded = state.plant_draw.load(options.plants, blocks); !loaded) {
             return loaded;
         }
+        state.report.plant_blocks = blocks;
     }
     const u32 materials = static_cast<u32>(content.layout.materials.size()) + kTeams +
                           state.plant_draw.material_count();
@@ -2984,6 +2987,8 @@ void MapRenderer::print_report() const noexcept {
         report.shadow_device_ms / timed, report.depth_device_ms / timed, report.grown);
     std::printf("rts map ground texels=%s bytes=%llu\n", report.ground_blocks ? "blocks" : "rgba8",
                 static_cast<unsigned long long>(report.ground_bytes));
+    std::printf("rts map plants texels=%s bytes=%llu\n", report.plant_blocks ? "blocks" : "decoded",
+                static_cast<unsigned long long>(report.plant_bytes));
     if (state_->battle) {
         const f64 composed = static_cast<f64>(std::max<u64>(report.minimap_composed, 1));
         std::printf(
