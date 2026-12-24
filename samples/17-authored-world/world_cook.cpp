@@ -1,0 +1,360 @@
+// SPDX-License-Identifier: MIT
+#include "world_cook.h"
+
+#include <cy/core/assets/cooked.h>
+#include <cy/core/assets/file.h>
+#include <cy/core/memory/system_allocator.h>
+#include <cy/core/serialize/record.h>
+#include <cy/editor/foliage_service.h>
+#include <cy/editor/terrain_service.h>
+#include <cy/import/model.h>
+
+#include <algorithm>
+#include <chrono>
+#include <filesystem>
+#include <set>
+#include <system_error>
+
+#include "authored_components.h"
+#include "plant_set.h"
+#include "world_package.h"
+
+namespace sample::authored {
+namespace {
+
+using cy::Array;
+using cy::ErrorCode;
+using cy::Span;
+using cy::Status;
+using cy::u32;
+using cy::u8;
+namespace assets = cy::assets;
+namespace editor = cy::editor;
+namespace files = std::filesystem;
+namespace ser = cy::scene::serialization;
+
+/// "CYGX", and the layout `cy-editor-services/src/world_export.rs` writes.
+constexpr u32 kExportMagic = 0x5847'5943;
+constexpr u32 kExportVersion = 1;
+
+constexpr std::string_view kGroundScheme = "engine:ground/";
+constexpr const char* kGroundFolder = "content/terrain/textures/";
+/// What the viewport varies a plain colour's ground by.
+constexpr const char* kGrain = "content/beauty/textures/gravel_albedo.png";
+
+[[nodiscard]] cy::Allocator& scratch() noexcept {
+    return cy::system_allocator(cy::MemoryDomain::Assets);
+}
+
+[[nodiscard]] Span<const u8> bytes_of(std::string_view text) noexcept {
+    return {reinterpret_cast<const u8*>(text.data()), text.size()};
+}
+
+struct Export {
+    std::string_view world;
+    std::string_view ground;
+    std::string_view foliage;
+    std::string_view heightmap;
+};
+
+[[nodiscard]] Status read_export(Span<const u8> bytes, Export& out) noexcept {
+    cy::serialize::RecordReader reader(bytes);
+    if (reader.take_u32() != kExportMagic || reader.take_u32() != kExportVersion) {
+        return cy::fail(ErrorCode::InvalidArgument,
+                        "not an exported world of this version; export it again");
+    }
+    out.world = reader.take_text();
+    out.ground = reader.take_text();
+    out.foliage = reader.take_text();
+    out.heightmap = reader.take_text();
+    return reader.complete()
+               ? cy::ok()
+               : cy::fail(ErrorCode::InvalidArgument, "the exported world is cut short");
+}
+
+/// Collects the files a world is drawn from, each copied below the output once.
+class Carrier {
+public:
+    Carrier(const CookRequest& request, std::string& detail) noexcept
+        : request_(&request), detail_(&detail) {}
+
+    [[nodiscard]] Status carry(const files::path& from, const std::string& to) {
+        if (!carried_.insert(to).second) {
+            return cy::ok();
+        }
+        if (!stays_inside(to)) {
+            *detail_ = to;
+            return cy::fail(ErrorCode::InvalidArgument, "a file outside the project");
+        }
+        const files::path target = files::path(request_->out) / to;
+        std::error_code failed;
+        files::create_directories(target.parent_path(), failed);
+        if (!failed) {
+            files::copy_file(from, target, failed);
+        }
+        if (failed) {
+            *detail_ = from.string();
+            return cy::fail(ErrorCode::NotFound, "a file the world is drawn from is not there");
+        }
+        return cy::ok();
+    }
+
+    /// An image set of the engine's or the project's: a colour, and the two companions it may have.
+    [[nodiscard]] Status carry_ground_image(const files::path& root, const std::string& prefix,
+                                            const std::string& image) {
+        if (Status carried = carry(root / image, prefix + image); !carried) {
+            return carried;
+        }
+        constexpr std::string_view kColour = "_albedo.png";
+        if (!image.ends_with(kColour)) {
+            return cy::ok();
+        }
+        const std::string stem = image.substr(0, image.size() - kColour.size());
+        for (const char* companion : {"_normal.png", "_data.png"}) {
+            std::error_code none;
+            if (files::exists(root / (stem + companion), none)) {
+                if (Status carried = carry(root / (stem + companion), prefix + stem + companion);
+                    !carried) {
+                    return carried;
+                }
+            }
+        }
+        return cy::ok();
+    }
+
+    /// A cooked asset of the project, by its reference.
+    [[nodiscard]] Status carry_cooked(const std::string& reference) {
+        const std::string path = ".cy/cooked/" + reference + ".cyasset";
+        return carry(files::path(request_->project) / path, std::string(kProjectName) + "/" + path);
+    }
+
+    [[nodiscard]] Status carry_material(const std::string& reference) {
+        if (Status carried = carry_cooked(reference); !carried) {
+            return carried;
+        }
+        const std::string path = request_->project + "/.cy/cooked/" + reference + ".cyasset";
+        Array<u8> cooked(scratch());
+        if (Status read = assets::fs::read_whole(path.c_str(), cooked); !read) {
+            return read;
+        }
+        const auto payload = assets::read_cooked_payload(cooked.data(), cooked.size(), true);
+        cy::import::StandardMaterial material;
+        if (!payload || !cy::import::read_cooked_material(*payload, material)) {
+            *detail_ = path;
+            return cy::fail(ErrorCode::InvalidArgument, "not a cooked material");
+        }
+        if (material.base_color_texture.is_nil()) {
+            return cy::ok();
+        }
+        char texture[cy::AssetId::kTextLength + 1] = {};
+        (void)material.base_color_texture.format(texture);
+        return carry_cooked(texture);
+    }
+
+    [[nodiscard]] std::vector<std::string> carried() const {
+        return {carried_.begin(), carried_.end()};
+    }
+
+private:
+    const CookRequest* request_;
+    std::string* detail_;
+    std::set<std::string> carried_;
+};
+
+[[nodiscard]] std::string text_field(const ser::World& world, const ser::WorldNode& node,
+                                     std::string_view type, std::string_view field) {
+    const ser::WorldValue* value =
+        cy::sample::editor_window::ComponentReader(world, node, type).value(field);
+    if (value == nullptr || value->kind != ser::WorldValueKind::Text) {
+        return {};
+    }
+    const Span<const u8> bytes = world.blob(*value);
+    return {reinterpret_cast<const char*>(bytes.data()), bytes.size()};
+}
+
+/// A graph is compiled for the scene that draws it, and a game holds no compiler.
+[[nodiscard]] Status refuse_graph(const std::string& reference) noexcept {
+    return reference.ends_with(".cygraph")
+               ? cy::fail(ErrorCode::Unsupported,
+                          "a packaged game cannot draw a graph material; use an imported one")
+               : cy::ok();
+}
+
+[[nodiscard]] Status carry_ground(const CookRequest& request, const std::string& material,
+                                  Carrier& out) {
+    if (Status drawn = refuse_graph(material); !drawn) {
+        return drawn;
+    }
+    if (material.starts_with(kGroundScheme)) {
+        return out.carry_ground_image(
+            request.engine, "",
+            kGroundFolder + material.substr(kGroundScheme.size()) + "_albedo.png");
+    }
+    if (material.ends_with(".png")) {
+        return out.carry_ground_image(request.project, std::string(kProjectName) + "/", material);
+    }
+    return material.empty() ? cy::ok() : out.carry_material(material);
+}
+
+[[nodiscard]] Status carry_object(const CookRequest& request, const ser::World& world,
+                                  const ser::WorldNode& node, Carrier& out) {
+    const std::string mesh = text_field(world, node, "MeshRenderer", "mesh");
+    if (!mesh.empty()) {
+        const Status carried = mesh.ends_with(".cyprim")
+                                   ? out.carry(files::path(request.project) / mesh,
+                                               std::string(kProjectName) + "/" + mesh)
+                                   : out.carry_cooked(mesh);
+        if (!carried) {
+            return carried;
+        }
+    }
+    std::vector<std::string> materials = {text_field(world, node, "MeshRenderer", "material")};
+    for (const ser::WorldComponent& component : node.components()) {
+        const ser::WorldTypeDecl* type = world.type(component.file_type);
+        if (type == nullptr || world.text(type->name) != "ImportedMaterialSlots") {
+            continue;
+        }
+        for (const ser::WorldFieldDecl& field : type->fields()) {
+            materials.push_back(
+                text_field(world, node, "ImportedMaterialSlots", world.text(field.name)));
+        }
+    }
+    for (const std::string& material : materials) {
+        Status carried = refuse_graph(material);
+        carried = carried && !material.empty() ? out.carry_material(material) : carried;
+        if (!carried) {
+            return carried;
+        }
+    }
+    for (const auto& [type, field] :
+         {std::pair{"TerrainAuthoring", "ground"}, std::pair{"TerrainMaterialLayer", "material"}}) {
+        if (Status carried = carry_ground(request, text_field(world, node, type, field), out);
+            !carried) {
+            return carried;
+        }
+    }
+    return cy::ok();
+}
+
+[[nodiscard]] Status carry_world(const CookRequest& request, const ser::World& world, Carrier& out,
+                                 std::string& detail) {
+    for (const ser::WorldNode& node : world.nodes()) {
+        if (!node.live) {
+            continue;
+        }
+        if (Status carried = carry_object(request, world, node, out); !carried) {
+            const std::string name(world.text(node.name));
+            detail = "'" + name + "'" + (detail.empty() ? "" : ", " + detail);
+            return carried;
+        }
+    }
+    for (const std::string& each :
+         {std::string(kGroundFolder) + "materials.txt", std::string(kGrain)}) {
+        if (Status carried = out.carry(files::path(request.engine) / each, each); !carried) {
+            return carried;
+        }
+    }
+    return cy::ok();
+}
+
+/// The game leaves out a plant it has no model for, so the cook makes sure there is none.
+[[nodiscard]] Status check_plants(const std::string& path, const editor::FoliagePreview& foliage,
+                                  std::string& detail) {
+    plants::PlantSet known;
+    if (Status read = plants::load_plant_set(path, known); !read) {
+        detail = path;
+        return read;
+    }
+    const Span<const cy::foliage::PaintSpecies> species = foliage.painted().species();
+    for (cy::usize at = 0; at < species.size(); ++at) {
+        const std::string& key = foliage.keys()[at];
+        if (!species[at].grass && foliage.painted().counts()[at].grown > 0 &&
+            known.find(key.c_str()) == nullptr) {
+            detail = key;
+            return cy::fail(ErrorCode::NotFound, "a painted plant is not among the cooked ones");
+        }
+    }
+    return cy::ok();
+}
+
+[[nodiscard]] Status prepare_output(const std::string& out, std::string& detail) {
+    std::error_code failed;
+    files::create_directories(out, failed);
+    if (failed || !files::is_empty(out, failed)) {
+        detail = out;
+        return cy::fail(ErrorCode::InvalidArgument, "the output directory is not an empty one");
+    }
+    return cy::ok();
+}
+
+}  // namespace
+
+Status cook_world(const CookRequest& request, CookReport& report, std::string& detail) {
+    detail = request.source;
+    Array<u8> bytes(scratch());
+    if (Status read = assets::fs::read_whole(request.source.c_str(), bytes); !read) {
+        return read;
+    }
+    Export source;
+    if (Status read = read_export(bytes.span(), source); !read) {
+        return read;
+    }
+    ser::World world(scratch());
+    if (Status read = read_authored_world(source.world, world); !read) {
+        return read;
+    }
+
+    const auto started = std::chrono::steady_clock::now();
+    Array<u8> reply(scratch());
+    editor::TerrainPreview terrain(scratch());
+    editor::FoliagePreview foliage(scratch());
+    Status placed = source.heightmap.empty()
+                        ? cy::ok()
+                        : terrain.put_heightmap(bytes_of(source.heightmap), reply);
+    placed = placed ? terrain.evaluate(bytes_of(source.ground), reply) : placed;
+    placed = placed ? foliage.evaluate(bytes_of(source.foliage), terrain, reply) : placed;
+    if (!placed) {
+        return placed;
+    }
+    report.place_ms =
+        std::chrono::duration<cy::f64, std::milli>(std::chrono::steady_clock::now() - started)
+            .count();
+    for (const cy::foliage::PaintedFoliage::Cluster& cluster : foliage.painted().clusters()) {
+        report.grass_patches += static_cast<u32>(cluster.grass.size());
+    }
+    report.plants = foliage.painted().plant_count();
+    report.placements = describe_placements(foliage.painted(), foliage.keys());
+    report.species = static_cast<u32>(
+        std::ranges::count_if(foliage.painted().counts(),
+                              [](const cy::foliage::PaintCounts& each) { return each.grown > 0; }));
+
+    detail.clear();
+    if (Status ready = prepare_output(request.out, detail); !ready) {
+        return ready;
+    }
+    Carrier carrier(request, detail);
+    if (Status carried = carry_world(request, world, carrier, detail); !carried) {
+        return carried;
+    }
+    if (report.plants + report.grass_patches > 0) {
+        if (Status known = check_plants(request.plants, foliage, detail); !known) {
+            return known;
+        }
+        if (Status carried = carrier.carry(request.plants, kPlantsName); !carried) {
+            return carried;
+        }
+    }
+    const std::vector<std::string> beside = carrier.carried();
+    report.files = static_cast<u32>(beside.size());
+    if (Status written =
+            write_package(request.out, source.world, terrain.region(), *terrain.snapshot(),
+                          foliage.painted(), foliage.keys(), beside, detail);
+        !written) {
+        return written;
+    }
+    std::error_code none;
+    report.package_bytes = files::file_size(files::path(request.out) / kPackageName, none);
+    return cy::ok();
+}
+
+}  // namespace sample::authored

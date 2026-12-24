@@ -1,0 +1,256 @@
+// SPDX-License-Identifier: MIT
+// The sample's world cooked and loaded as a game loads it: the plants the editor's evaluation
+// placed are the plants the game holds, two cooks are the same bytes, and a world, a file or a
+// package that is not whole is refused by name.
+
+#include <cy/test/test.h>
+
+#include <cy/core/memory/system_allocator.h>
+#include <cy/core/serialize/record.h>
+
+#include <algorithm>
+#include <filesystem>
+#include <fstream>
+#include <string>
+#include <vector>
+
+#include "world_cook.h"
+#include "world_package.h"
+
+namespace {
+
+namespace files = std::filesystem;
+using namespace sample::authored;
+using cy::u8;
+using cy::usize;
+
+const std::string kProject =
+    std::string(CY_TEST_ENGINE_ROOT) + "/samples/17-authored-world/project";
+const std::string kExport = kProject + "/export/wood.cyground";
+
+[[nodiscard]] cy::Allocator& allocator() noexcept {
+    return cy::system_allocator(cy::MemoryDomain::Assets);
+}
+
+/// An empty directory of the case's own, removed with it.
+class Folder {
+public:
+    explicit Folder(const char* name)
+        : path_(files::path(CY_TEST_BINARY_DIR) / "test-worlds" / name) {
+        files::remove_all(path_);
+        files::create_directories(path_);
+    }
+    ~Folder() {
+        std::error_code ignored;
+        files::remove_all(path_, ignored);
+    }
+    Folder(const Folder&) = delete;
+    Folder& operator=(const Folder&) = delete;
+
+    [[nodiscard]] std::string at(const std::string& name) const { return (path_ / name).string(); }
+
+private:
+    files::path path_;
+};
+
+[[nodiscard]] std::string slurp(const std::string& path) {
+    std::string bytes(static_cast<usize>(files::file_size(path)), '\0');
+    CY_REQUIRE(std::ifstream(path, std::ios::binary)
+                   .read(bytes.data(), static_cast<std::streamsize>(bytes.size()))
+                   .good());
+    return bytes;
+}
+
+void spill(const std::string& path, const std::string& bytes) {
+    CY_REQUIRE((std::ofstream(path, std::ios::binary) << bytes).good());
+}
+
+[[nodiscard]] CookRequest request(const std::string& out, const std::string& source = kExport) {
+    return {source, kProject, CY_TEST_ENGINE_ROOT, CY_TEST_PLANTS, out};
+}
+
+/// The export's four parts, so a case can change one and write it back whole.
+struct Parts {
+    std::vector<std::string> texts;
+
+    Parts() {
+        const std::string bytes = slurp(kExport);
+        cy::serialize::RecordReader reader(
+            {reinterpret_cast<const u8*>(bytes.data()), bytes.size()});
+        (void)reader.take_u32();
+        (void)reader.take_u32();
+        for (int part = 0; part < 4; ++part) {
+            texts.emplace_back(reader.take_text());
+        }
+        CY_REQUIRE(reader.complete());
+    }
+
+    /// Every `from` of part `index` becomes `to`.
+    Parts& replace(usize index, const std::string& from, const std::string& to) {
+        std::string& text = texts[index];
+        usize found = text.find(from);
+        CY_REQUIRE(found != std::string::npos);
+        for (; found != std::string::npos; found = text.find(from, found + to.size())) {
+            text.replace(found, from.size(), to);
+        }
+        return *this;
+    }
+
+    void write(const std::string& path) const {
+        cy::Array<u8> bytes(allocator());
+        cy::serialize::RecordWriter writer(bytes);
+        writer.put_u32(0x5847'5943).put_u32(1);
+        for (const std::string& text : texts) {
+            writer.put_text(text);
+        }
+        CY_REQUIRE(writer.status().has_value());
+        spill(path, std::string(reinterpret_cast<const char*>(bytes.data()), bytes.size()));
+    }
+};
+
+/// Cooks `source` expecting a refusal, and returns what it named.
+[[nodiscard]] std::string refused_cook(const Folder& folder, const std::string& source) {
+    CookReport report;
+    std::string detail;
+    CY_CHECK_FALSE(cook_world(request(folder.at("out"), source), report, detail).has_value());
+    CY_CHECK_FALSE(files::exists(folder.at("out/world.cypak")));
+    return detail;
+}
+
+[[nodiscard]] std::string refused_load(const std::string& directory) {
+    std::string detail;
+    CY_CHECK_FALSE(load_package(allocator(), directory, detail).has_value());
+    return detail;
+}
+
+}  // namespace
+
+CY_TEST_CASE("the game holds the plants the editor's evaluation placed") {
+    const Folder folder("same");
+    CookReport report;
+    std::string detail;
+    CY_REQUIRE(cook_world(request(folder.at("out")), report, detail).has_value());
+    CY_CHECK_GT(report.plants, 100U);
+    CY_CHECK_GT(report.grass_patches, 1000U);
+    CY_CHECK_EQ(report.species, 5U);
+
+    const auto loaded = load_package(allocator(), folder.at("out"), detail);
+    CY_REQUIRE(loaded.has_value());
+    const AuthoredWorld& world = **loaded;
+    CY_CHECK_EQ(world.foliage.painted.plant_count(), report.plants);
+    CY_CHECK(describe_placements(world.foliage.painted, world.foliage.keys.span()) ==
+             report.placements);
+    CY_CHECK_EQ(world.files.size(), usize{report.files});
+    CY_CHECK(std::ranges::is_sorted(world.files));
+}
+
+CY_TEST_CASE("cooking a world twice gives the same bytes") {
+    const Folder folder("twice");
+    CookReport report;
+    std::string detail;
+    CY_REQUIRE(cook_world(request(folder.at("a")), report, detail).has_value());
+    CY_REQUIRE(cook_world(request(folder.at("b")), report, detail).has_value());
+    CY_CHECK(slurp(folder.at("a/world.cypak")) == slurp(folder.at("b/world.cypak")));
+}
+
+CY_TEST_CASE("only the ground images the world uses are carried") {
+    const Folder folder("images");
+    CookReport report;
+    std::string detail;
+    CY_REQUIRE(cook_world(request(folder.at("out")), report, detail).has_value());
+    CY_CHECK(files::exists(folder.at("out/content/terrain/textures/dirt_albedo.png")));
+    CY_CHECK_FALSE(files::exists(folder.at("out/content/terrain/textures/sand_albedo.png")));
+}
+
+CY_TEST_CASE("a file beside the package that is missing or altered is refused by name") {
+    const Folder folder("beside");
+    CookReport report;
+    std::string detail;
+    CY_REQUIRE(cook_world(request(folder.at("out")), report, detail).has_value());
+    for (const std::string file :
+         {"content/terrain/textures/materials.txt", "content/terrain/textures/dirt_data.png"}) {
+        CY_TEST_INFO(file);
+        const std::string path = folder.at("out/" + file);
+        const std::string whole = slurp(path);
+        std::string altered = whole;
+        altered[altered.size() / 2] = static_cast<char>(altered[altered.size() / 2] ^ 1);
+        spill(path, altered);
+        CY_CHECK(refused_load(folder.at("out")).ends_with(file));
+        files::remove(path);
+        CY_CHECK(refused_load(folder.at("out")).ends_with(file));
+        spill(path, whole);
+    }
+    files::remove(folder.at("out/vegetation.cyplants"));
+    CY_CHECK(refused_load(folder.at("out")).ends_with("vegetation.cyplants"));
+}
+
+CY_TEST_CASE("a package that is missing, cut short or altered is refused by name") {
+    const Folder folder("package");
+    CY_CHECK(refused_load(folder.at(".")).ends_with("world.cypak"));
+    CookReport report;
+    std::string detail;
+    CY_REQUIRE(cook_world(request(folder.at("out")), report, detail).has_value());
+    const std::string path = folder.at("out/world.cypak");
+    const std::string whole = slurp(path);
+    // Nothing beside it is read before the package is found good.
+    files::remove(folder.at("out/vegetation.cyplants"));
+    for (usize part = 1; part < 16; ++part) {
+        spill(path, whole.substr(0, whole.size() * part / 16));
+        CY_CHECK(refused_load(folder.at("out")).ends_with("world.cypak"));
+    }
+    CY_CHECK_FALSE(slurp(path) == whole);
+}
+
+CY_TEST_CASE("an export that is not whole is refused") {
+    const Folder folder("export");
+    const std::string whole = slurp(kExport);
+    const std::string cut = folder.at("cut.cyground");
+    for (usize part = 0; part < 32; ++part) {
+        spill(cut, whole.substr(0, whole.size() * part / 32));
+        CY_CHECK_EQ(refused_cook(folder, cut), cut);
+    }
+    spill(cut, whole + "x");
+    CY_CHECK_EQ(refused_cook(folder, cut), cut);
+    CY_CHECK_EQ(refused_cook(folder, folder.at("absent.cyground")), folder.at("absent.cyground"));
+}
+
+CY_TEST_CASE("what a game cannot draw is refused by the object's name") {
+    const Folder folder("cannot");
+    const std::string source = folder.at("changed.cyground");
+    Parts().replace(0, "\"engine:ground/rock\"", "\"materials/moss.cygraph\"").write(source);
+    CY_CHECK(refused_cook(folder, source).starts_with("'Rock'"));
+    files::remove_all(folder.at("out"));
+
+    Parts().replace(0, "\"engine:ground/rock\"", "\"engine:ground/lava\"").write(source);
+    const std::string missing = refused_cook(folder, source);
+    CY_CHECK(missing.starts_with("'Rock'"));
+    CY_CHECK(missing.ends_with("lava_albedo.png"));
+    files::remove_all(folder.at("out"));
+
+    // "fern" is not a cooked plant once it is called something else, in the same number of letters.
+    Parts().replace(2, "fern", "weed").write(source);
+    CY_CHECK_EQ(refused_cook(folder, source), "weed");
+}
+
+CY_TEST_CASE("a reference that leaves the project copies nothing out of the output") {
+    const Folder folder("outside");
+    const std::string source = folder.at("changed.cyground");
+    files::create_directories(folder.at("project"));
+    spill(folder.at("secret.png"), "not the project's");
+    Parts().replace(0, "\"engine:ground/rock\"", "\"../secret.png\"").write(source);
+    CookRequest leaves = request(folder.at("out"), source);
+    leaves.project = folder.at("project");
+    CookReport report;
+    std::string detail;
+    CY_CHECK_FALSE(cook_world(leaves, report, detail).has_value());
+    CY_CHECK(detail.starts_with("'Rock'"));
+    CY_CHECK_FALSE(files::exists(folder.at("out/secret.png")));
+}
+
+CY_TEST_CASE("the output is a directory of the cook's own") {
+    const Folder folder("own");
+    files::create_directories(folder.at("out"));
+    spill(folder.at("out/mine.txt"), "a file somebody kept here");
+    CY_CHECK_EQ(refused_cook(folder, kExport), folder.at("out"));
+    CY_CHECK_EQ(slurp(folder.at("out/mine.txt")), "a file somebody kept here");
+}
