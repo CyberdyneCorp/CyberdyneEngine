@@ -13,6 +13,8 @@
 
 #include <algorithm>
 #include <cstring>
+#include <fstream>
+#include <iterator>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -236,4 +238,26 @@ CY_TEST_CASE("foliage.evaluate: a request that means nothing is refused and chan
     CY_CHECK(refused(foliage({{.radius = 0.0F}}), "radius"));
     CY_CHECK(refused(foliage({{.density = 2.0F}}), "density"));
     CY_CHECK(session.ask("foliage.unknown", good).empty());
+}
+
+// The bytes the editor sends for four scripted strokes, held to what it sends by its own test
+// (`cy-editor-services/src/foliage_engine/tests.rs`), so neither side can change the format alone.
+CY_TEST_CASE("foliage.evaluate: the editor's committed request means what the editor meant") {
+    std::ifstream input(std::string(CY_SOURCE_DIR) +
+                            "/editor/crates/cy-editor-services/tests/fixtures/foliage.request",
+                        std::ios::binary);
+    CY_REQUIRE(input.good());
+    const std::vector<u8> request{std::istreambuf_iterator<char>(input),
+                                  std::istreambuf_iterator<char>()};
+    Session session;
+    CY_REQUIRE_FALSE(session.ask("terrain.evaluate", terrain(0)).empty());
+    const std::vector<u8> reply = session.ask("foliage.evaluate", request);
+    CY_REQUIRE_EQ(reply.size(), counts_of(5));
+    // In the shipped list's order: fir, broadleaf, shrub, fern, grass.
+    CY_CHECK_GT(word(reply, counts_of(0)), 0U);
+    CY_CHECK_EQ(word(reply, counts_of(0) + 4), 0U);
+    CY_CHECK_EQ(word(reply, counts_of(1)) + word(reply, counts_of(3)), 0U);
+    CY_CHECK_GT(word(reply, counts_of(2)), 0U);
+    CY_CHECK_GT(word(reply, counts_of(2) + 4), 0U);  // level ground only, over the mound's edge
+    CY_CHECK_GT(word(reply, counts_of(4)), 0U);
 }

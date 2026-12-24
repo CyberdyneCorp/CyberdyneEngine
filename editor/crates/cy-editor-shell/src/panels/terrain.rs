@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 //! The visible terrain editor built on the one shared painting surface.
 //!
-//! Every stroke is one `terrain.stroke.commit` transaction; nothing here computes a height. The
+//! Every stroke is one `terrain.stroke.commit` transaction, or one `foliage.stroke.commit` while foliage
+//! is chosen; nothing here computes a height. The
 //! brush field draws what the engine's terrain module evaluated for the document's stack
 //! (`Editor::terrain`), with the holes it cut and the regions whose navigation it flagged stale.
 
@@ -14,6 +15,7 @@ use cy_editor_interface::Domain;
 use cy_editor_interface::shell::Shell;
 use cy_editor_interface::specialised::Session;
 use cy_editor_interface::specialised::painting::{PaintingSurface, Sample, Stroke};
+use cy_editor_services::foliage::{FoliageTool, stroke_arguments};
 use cy_editor_services::ground_images::GroundImages;
 use cy_editor_services::terrain::{TOOLS, TerrainStack};
 use cy_editor_services::terrain_evaluation::{StaleRegion, TILE_QUADS, TerrainEvaluation};
@@ -22,7 +24,8 @@ use cy_editor_visual::colour::{Semantic, Surface};
 use super::specialised::{SpecialisedTool, ToolDiagnostic, ToolFrame};
 use super::terrain_ground::Palette;
 use super::{
-    Inputs, Intent, Panels, heading, nothing_here, secondary, status, terrain_author, terrain_road,
+    Inputs, Intent, Panels, heading, nothing_here, secondary, status, terrain_author,
+    terrain_foliage, terrain_road,
 };
 use crate::theme;
 
@@ -47,6 +50,9 @@ impl SpecialisedTool for TerrainTool {
         "terrain.road.add",
         "terrain.modifier.set",
         "terrain.status",
+        "foliage.stroke.commit",
+        "foliage.stroke.set-enabled",
+        "foliage.status",
     ];
 
     /// The selected terrain root, its authored stack, and what the engine made of it.
@@ -91,6 +97,7 @@ impl SpecialisedTool for TerrainTool {
         };
         keep_selected_layer(panels.inputs, &stack);
         panels.inputs.terrain_brush.switched_on = panels.editor.viewports.terrain_brush();
+        panels.inputs.terrain_foliage.follow(panels.editor, terrain);
         let images = &panels.editor.ground_images;
         redraw_while_reading(ui.ctx(), images);
         let palette = panels.inputs.terrain_ground.palette(&stack, images);
@@ -103,6 +110,7 @@ impl SpecialisedTool for TerrainTool {
             .terrain_problem
             .iter()
             .chain(inputs.terrain_engine_problem.iter())
+            .chain(inputs.terrain_foliage.problem.iter())
             .chain(inputs.terrain_ground.problems.iter())
             .map(ToolDiagnostic::error)
             .collect()
@@ -213,6 +221,8 @@ fn controls(
 
     if inputs.terrain_road.active {
         terrain_road::controls(inputs, shell, ui, stack, intents);
+    } else if inputs.terrain_foliage.active {
+        terrain_foliage::controls(inputs, shell, ui, surface, intents);
     } else {
         brush_rows(inputs, ui, surface);
     }
@@ -288,14 +298,17 @@ fn controls(
     }
 }
 
-/// The brushes and the road tool, one of which is chosen.
+/// The brushes, the road tool and the foliage brush, one of which is chosen.
 fn tool_buttons(inputs: &mut Inputs, ui: &mut egui::Ui) {
     ui.horizontal_wrapped(|ui| {
         for (tool, label) in TOOLS.into_iter().zip(TOOL_LABELS) {
-            let chosen = !inputs.terrain_road.active && inputs.terrain_tool == tool;
+            let chosen = !inputs.terrain_road.active
+                && !inputs.terrain_foliage.active
+                && inputs.terrain_tool == tool;
             if ui.selectable_label(chosen, label).clicked() {
                 inputs.terrain_tool = tool.into();
                 inputs.terrain_road.active = false;
+                inputs.terrain_foliage.active = false;
             }
         }
         if ui
@@ -304,6 +317,15 @@ fn tool_buttons(inputs: &mut Inputs, ui: &mut egui::Ui) {
             .clicked()
         {
             inputs.terrain_road.active = true;
+            inputs.terrain_foliage.active = false;
+        }
+        if ui
+            .selectable_label(inputs.terrain_foliage.active, "Foliage")
+            .on_hover_text("Paint and erase trees, bushes and grass on the ground.")
+            .clicked()
+        {
+            inputs.terrain_foliage.active = true;
+            inputs.terrain_road.active = false;
         }
     });
 }
@@ -321,7 +343,7 @@ fn brush_rows(inputs: &mut Inputs, ui: &mut egui::Ui, surface: &mut PaintingSurf
     }
 }
 
-fn brush_row(
+pub(super) fn brush_row(
     ui: &mut egui::Ui,
     label: &str,
     value: &mut f32,
@@ -444,32 +466,61 @@ fn paint_field(
     }
 }
 
-/// What a gesture does to the ground, wherever it is drawn.
+/// What a gesture does, wherever it is drawn.
 #[derive(Clone, PartialEq, Debug)]
-pub(super) struct StrokeTool {
-    /// One of [`TOOLS`].
-    pub(super) tool: String,
-    /// The layer it paints. Only paint names one: `terrain.stroke.commit` refuses a layer on a
-    /// sculpt or hole stroke, and the panel keeps a layer selected whenever the stack has one.
-    pub(super) layer: Option<NodeId>,
+pub(super) enum StrokeTool {
+    /// It changes the ground.
+    Ground {
+        /// One of [`TOOLS`].
+        tool: String,
+        /// The layer it paints. Only paint names one: `terrain.stroke.commit` refuses a layer on a
+        /// sculpt or hole stroke, and the panel keeps a layer selected whenever the stack has one.
+        layer: Option<NodeId>,
+    },
+    /// It paints or erases plants, at a density that stands in for the brush's strength.
+    Foliage { tool: FoliageTool, density: f32 },
 }
 
 impl StrokeTool {
-    /// The tool and layer the panel has selected.
+    /// The tool the panel has selected.
     pub(super) fn chosen(inputs: &Inputs) -> Self {
+        let foliage = &inputs.terrain_foliage;
+        if foliage.active {
+            return Self::Foliage {
+                tool: foliage.tool(),
+                density: foliage.density,
+            };
+        }
         let tool = inputs.terrain_tool.clone();
         let layer = inputs.terrain_layer.filter(|_| tool == "paint");
-        Self { tool, layer }
+        Self::Ground { tool, layer }
     }
 
     /// Why this cannot stroke, when it cannot.
     pub(super) fn refusal(&self) -> Option<&'static str> {
-        (self.tool == "paint" && self.layer.is_none()).then_some("Paint requires a material layer.")
+        match self {
+            Self::Ground { tool, layer: None } if tool == "paint" => {
+                Some("Paint requires a material layer.")
+            }
+            Self::Foliage { tool, .. } if tool.plant.is_empty() => {
+                Some("This installation lists no plants to paint.")
+            }
+            _ => None,
+        }
+    }
+
+    /// The stroke this records for one drawn with the shared brush.
+    pub(super) fn stroke(&self, drawn: &Stroke) -> Stroke {
+        let mut stroke = drawn.clone();
+        if let Self::Foliage { density, .. } = self {
+            stroke.brush.strength = *density;
+        }
+        stroke
     }
 }
 
-/// Record a finished gesture: one `terrain.stroke.commit`, or the place of the generator being
-/// placed. The panel's field and the viewport both end here.
+/// Record a finished gesture: one stroke of the ground or of its foliage, or the place of the
+/// generator being placed. The panel's field and the viewport both end here.
 pub(super) fn complete(
     inputs: &mut Inputs,
     terrain: NodeId,
@@ -486,14 +537,23 @@ pub(super) fn complete(
         inputs.terrain_problem = Some(refusal.into());
         return;
     }
-    let mut arguments = Arguments::new()
-        .with("terrain", Value::Text(terrain.to_string()))
-        .with("tool", Value::Text(brush.tool.clone()))
-        .with("stroke", Value::Bytes(stroke.encode()));
-    if let Some(layer) = brush.layer {
-        arguments = arguments.with("layer", Value::Text(layer.to_string()));
-    }
-    intents.push(Intent::Invoke("terrain.stroke.commit".into(), arguments));
+    let stroke = brush.stroke(stroke);
+    intents.push(match brush {
+        StrokeTool::Ground { tool, layer } => {
+            let mut arguments = Arguments::new()
+                .with("terrain", Value::Text(terrain.to_string()))
+                .with("tool", Value::Text(tool.clone()))
+                .with("stroke", Value::Bytes(stroke.encode()));
+            if let Some(layer) = layer {
+                arguments = arguments.with("layer", Value::Text(layer.to_string()));
+            }
+            Intent::Invoke("terrain.stroke.commit".into(), arguments)
+        }
+        StrokeTool::Foliage { tool, .. } => Intent::Invoke(
+            "foliage.stroke.commit".into(),
+            stroke_arguments(terrain, tool, &stroke),
+        ),
+    });
 }
 
 /// The panel's words for [`TOOLS`], in its order.

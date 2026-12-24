@@ -148,7 +148,8 @@ if(CY_BUILD_TESTS)
             NAME editor_backend_foliage
             KIND integration
             SOURCES "${tests_dir}/test_foliage_service.cpp"
-            DEPENDENCIES cy::editor-backend cy::foliage cy::terrain)
+            DEPENDENCIES cy::editor-backend cy::foliage cy::terrain
+            DEFINITIONS "CY_SOURCE_DIR=\"${CMAKE_SOURCE_DIR}\"")
         cy_add_test(
             NAME editor_backend_compile
             KIND integration
