@@ -50,7 +50,8 @@ endif()
 #                                inside a suite it wraps, which `just test-all` is; a census by
 #                                session id alone counted them against the host.
 #   * `smoke.quiet_host_io`      a bounded fsync writer loads the DISK before the command; the
-#                                command must not run and the reason must be "host too busy: io",
+#                                command must not run, "host too busy: io" must be the reason in at
+#                                least one second of the wait,
 #                                and with the writer killed the same run must pass. The eighth
 #                                close's writeback burst was judged quiet by a CPU-only check.
 #   * `smoke.quiet_host_marker`  the harness's side of the premise (M11.c's ninth close, option
