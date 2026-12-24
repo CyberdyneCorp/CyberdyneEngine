@@ -80,12 +80,14 @@
 #include <cy/core/base/expected.h>
 #include <cy/core/base/types.h>
 #include <cy/core/math/matrix.h>
+#include <cy/core/math/shapes.h>
 #include <cy/core/math/vec.h>
 #include <cy/core/memory/allocator.h>
 #include <cy/core/memory/array.h>
 #include <cy/rendering/assembly/capture_manifest.h>
 #include <cy/rendering/graph/graph.h>
 #include <cy/rendering/upscale/upscale.h>
+#include <cy/terrain/detail.h>
 
 #include "shore_surf.h"
 #include "water_surface.h"
@@ -101,6 +103,13 @@ namespace cy::sample::world {
 /// and `terrain::TerrainMesh` makes for its own tile-local positions.
 using Vertex = WaterVertex;
 
+/// Part of a mesh, drawn on its own.
+struct IndexRange {
+    u32 first_index = 0;
+    u32 index_count = 0;
+    i32 vertex_offset = 0;
+};
+
 /// What one frame cost and produced, measured rather than claimed.
 struct StageReport {
     u32 shore_spray_droplets = 0;
@@ -112,7 +121,13 @@ struct StageReport {
     u32 cloud_density_workgroups = 0;
     u32 foam_dispatches = 0;
     u32 sky_triangles = 0;
+    /// What the frame's own view drew of the terrain, the water's pictures not counted.
     u32 terrain_triangles = 0;
+    /// The tiles that cover the terrain this frame, over every level, and how many of them the
+    /// frame's own view and the water's two pictures drew.
+    u32 terrain_tiles = 0;
+    u32 terrain_tiles_drawn = 0;
+    u32 terrain_tiles_in_pictures = 0;
     u32 water_triangles = 0;
     u32 foliage_triangles = 0;
     u32 plants_drawn = 0;
@@ -231,6 +246,11 @@ public:
     /// shading existed, byte for byte.
     void set_water_shading(bool on) noexcept { water_shading_ = on; }
     void set_underwater(bool on) noexcept { underwater_ = on; }
+    /// How far a drawn terrain tile may be from the full-detail surface. No error at all draws
+    /// every tile in view at full detail.
+    void set_terrain_detail(const terrain::DetailPolicy& policy) noexcept {
+        terrain_policy_ = policy;
+    }
     void set_water_detail(f32 amount) noexcept { water_detail_ = amount; }
     /// The water's quality tier as the detail spectrum's stride: 1, 2 or 4.
     void set_water_detail_stride(u32 stride) noexcept { water_detail_stride_ = stride; }
@@ -307,6 +327,12 @@ private:
                                        StageReport& out) noexcept;
     /// The sea's vertices, colours and indices; records the water draw's ranges.
     /// Prepare this frame's surf and lay it on every ocean vertex, across the workers.
+    [[nodiscard]] Status lay_terrain(const World& world, const WorldVec3d& middle,
+                                     Array<Vertex>& vertices, Array<u32>& indices) noexcept;
+    [[nodiscard]] Status choose_terrain(Vec3 eye, const cy::Frustum& frustum,
+                                        StageReport& out) noexcept;
+    [[nodiscard]] Status cull_terrain(const cy::Frustum& frustum, const f32* mirror,
+                                      Array<IndexRange>& out) const noexcept;
     [[nodiscard]] Status lay_surf(const World& world, const WorldVec3d& middle) noexcept;
     [[nodiscard]] Status push_ocean(const World& world, const WorldVec3d& middle,
                                     StageReport& out) noexcept;
@@ -365,7 +391,13 @@ private:
 
     /// The static half: terrain geometry, uploaded once.
     u32 terrain_vertices_ = 0;
-    u32 terrain_indices_ = 0;
+    /// The tiles of every level over it, this frame's choice, and the three views' own ranges.
+    terrain::DetailMesh terrain_detail_;
+    terrain::DetailSelection terrain_selection_;
+    terrain::DetailPolicy terrain_policy_;
+    Array<terrain::DetailPick> terrain_picks_;
+    Array<IndexRange> terrain_seen_;
+    Array<IndexRange> terrain_mirrored_;
     u32 dynamic_capacity_ = 0;
     u32 dynamic_index_capacity_ = 0;
     u32 sky_vertices_ = 0;

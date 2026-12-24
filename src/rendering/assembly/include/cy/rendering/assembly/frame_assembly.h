@@ -353,6 +353,11 @@ struct AssemblyView {
     /// The first-person weapon view drawn into this frame, or none — see `AssemblyViewmodel`. The
     /// processor cull only: a frame culled on the device refuses one. Appended.
     AssemblyViewmodel viewmodel;
+    /// The view the frame's shadow target is drawn from, or null. WITHOUT IT THE SHADOW PASS DRAWS
+    /// WHAT THE CAMERA SEES, so a caster outside the picture throws no shadow into it. With it the
+    /// casters of `cull_shadow_casters` the camera did not see are drawn there too, and nowhere
+    /// else. `layer_mask` loses the weapon view's layers. The processor cull only. Appended.
+    const ShadowCullView* shadow_casters = nullptr;
 };
 
 /// What the caller supplies for the parts the assembly does not own: how a mesh becomes draws, and
@@ -498,6 +503,10 @@ struct AssemblyReport {
     /// second.
     u32 decals = 0;
     u32 decal_assignments = 0;
+    /// The shadow view's own cull, and the draws it added for casters the camera did not see. Zero
+    /// without `AssemblyView::shadow_casters`.
+    ShadowCullStatistics casters;
+    u32 unseen_caster_draws = 0;
     /// Lights marked `render::LightMobility::Static`: in the light list as placeholders and in no
     /// cluster list, so they cost the frame nothing. Area lights among the rest.
     u32 static_lights = 0;
@@ -611,6 +620,10 @@ public:
     /// The draws of one sort layer — `render::SortLayer::Opaque` and `Transparent` are the two a
     /// forward frame has passes for. A half-open range into `draws().items`.
     [[nodiscard]] Span<const render::DrawItem> layer(render::SortLayer layer) const noexcept;
+    /// The casters the camera did not see (`AssemblyView::shadow_casters`): the shadow pass draws
+    /// them after its opaque layer, and no other pass draws them. A range at the end of
+    /// `draws().items`.
+    [[nodiscard]] Span<const render::DrawItem> unseen_casters() const noexcept;
     [[nodiscard]] const ClusterAssignment& clusters() const noexcept { return clusters_; }
     /// The view's decals in APPLICATION ORDER, as indices into `AssemblyView::decals`: entry `r` is
     /// the decal a cluster list names by rank `r`. `decal_application_order`'s — ascending sort
@@ -676,12 +689,16 @@ private:
                                          AssemblyReport& out) noexcept;
     [[nodiscard]] Status run_viewmodel_cull(const SpatialIndex& index, const AssemblyView& view,
                                             AssemblyReport& out) noexcept;
-    [[nodiscard]] Status build_draws(const FrameSinks& sinks, const AssemblyView& view,
-                                     AssemblyReport& out) noexcept;
+    [[nodiscard]] Status build_draws(const SpatialIndex& index, const FrameSinks& sinks,
+                                     const AssemblyView& view, AssemblyReport& out) noexcept;
     /// Build `visible`'s draws and add them, records and all, to the end of the frame's list,
     /// with `set` ORed into and `clear` taken out of each record's flags.
     [[nodiscard]] Status append_draws(Span<const VisibleInstance> visible, const FrameSinks& sinks,
                                       u32 set, u32 clear, u32& count) noexcept;
+    /// The opaque draws of the casters the camera's cull rejected, after everything it kept.
+    [[nodiscard]] Status append_unseen_casters(const SpatialIndex& index, const AssemblyView& view,
+                                               const FrameSinks& sinks,
+                                               AssemblyReport& out) noexcept;
     [[nodiscard]] Status check_materials(AssemblyReport& out) noexcept;
     [[nodiscard]] Status build_lights(const AssemblyView& view, AssemblyReport& out) noexcept;
     [[nodiscard]] Status add_decal_elements(const AssemblyView& view, AssemblyReport& out) noexcept;
@@ -707,6 +724,9 @@ private:
     CullResults results_;
     /// The weapon view's own survivors. Empty in a frame with no weapon view.
     CullResults viewmodel_results_;
+    /// The shadow view's casters, and which spatial slots the camera saw.
+    Array<VisibleInstance> casters_;
+    Array<u8> seen_;
     Array<u32> previous_lod_levels_;
 
     // The draw list and its sort scratch.

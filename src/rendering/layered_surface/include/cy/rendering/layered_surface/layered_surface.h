@@ -23,8 +23,8 @@
 namespace cy::rendering::layered {
 
 inline constexpr u32 kLayerTableMagic = 0x534C'5943U;  // "CYLS"
-inline constexpr u32 kLayerTableVersion = 2;
-inline constexpr u32 kLayerTableHeaderWords = 16;
+inline constexpr u32 kLayerTableVersion = 3;
+inline constexpr u32 kLayerTableHeaderWords = 22;
 inline constexpr u32 kLayerRecordWords = 9;
 /// The most layers one region may declare, and the most one pixel samples.
 inline constexpr u32 kMaxRegionLayers = 16;
@@ -34,8 +34,12 @@ inline constexpr u32 kLayersPerPixel = 4;
 inline constexpr u32 kLayerNormalMaps = 1U << 0U;
 inline constexpr u32 kLayerTilingBreak = 1U << 1U;
 inline constexpr u32 kLayerSideProjection = 1U << 2U;
+inline constexpr u32 kLayerWetShore = 1U << 3U;
 inline constexpr u32 kLayerAllFeatures =
-    kLayerNormalMaps | kLayerTilingBreak | kLayerSideProjection;
+    kLayerNormalMaps | kLayerTilingBreak | kLayerSideProjection | kLayerWetShore;
+
+/// `SurfaceReceiver::water` for ground with no water beside it.
+inline constexpr f32 kNoWater = -1.0e9F;
 
 /// A layer whose texture has a direction, such as furrows: the tiling break leaves it alone.
 inline constexpr u32 kLayerKeepsPattern = 1U << 0U;
@@ -52,6 +56,18 @@ struct SurfaceLayer {
     f32 normal_strength = 1.0F;
     Vec3 tint{1.0F, 1.0F, 1.0F};
     u32 flags = 0;
+};
+
+/// The water beside a ground, and how far it wets it.
+struct ShoreLook {
+    /// How far above the water the ground is wet, in metres, where nothing makes the edge stray.
+    f32 reach_metres = 0.35F;
+    /// For water drawn as an opaque surface: how far below its own height the caller draws it. The
+    /// ground between turns into the colour and roughness below, so the two meet without a line.
+    /// Zero for water that shows the ground through it.
+    f32 shallows_metres = 0.0F;
+    Vec3 water_colour{0.05F, 0.17F, 0.22F};
+    f32 water_roughness = 0.06F;
 };
 
 /// A region: its layer map and how its layers combine.
@@ -74,6 +90,7 @@ struct SurfaceRegion {
     f32 macro_amplitude = 0.10F;
     f32 meso_metres = 17.0F;
     f32 meso_amplitude = 0.06F;
+    ShoreLook shore;
 };
 
 /// Write the table `cy/layered_surface.slang` reads. Refuses a region with no layers, more than
@@ -125,6 +142,8 @@ struct SurfaceReceiver {
     Vec3 normal{0.0F, 1.0F, 0.0F};
     Vec3 position_ddx;
     Vec3 position_ddy;
+    /// The height of the water beside the ground, in `position`'s space.
+    f32 water = kNoWater;
 };
 
 struct LayeredSurface {

@@ -408,8 +408,9 @@ CY_TEST_CASE("samples/13-rts-api map: the layers are the ground the bake painted
     const layered::ImageLayerTextures textures(
         cy::Span<const layered::TexelImage>(images.data(), images.size()));
     cy::Array<u32> table(cy::system_allocator(cy::MemoryDomain::Assets));
-    CY_REQUIRE(
-        pack_layers(set, LayerSlots{0, 1, 2}, layered::kLayerAllFeatures, table).has_value());
+    CY_REQUIRE(pack_layers(set, LayerSlots{0, 1, 2}, layered::kLayerAllFeatures,
+                           layered::ShoreLook{}, table)
+                   .has_value());
     CY_CHECK(layered::layer_table_valid(table.span()));
     // Each path has a broad variation of its own; the bake's is put on both, and the table's off.
     table[13] = 0;

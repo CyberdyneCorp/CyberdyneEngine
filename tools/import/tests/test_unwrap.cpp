@@ -10,8 +10,14 @@
 #include <cy/import/mesh.h>
 #include <cy/test/test.h>
 
+#include <atomic>
 #include <cmath>
 #include <vector>
+
+#if defined(__linux__)
+#    include <filesystem>
+#    include <thread>
+#endif
 
 using namespace cy::import;
 using cy::f32;
@@ -155,6 +161,48 @@ CY_TEST_CASE("unwrap: unwrapping twice produces the same atlas, byte for byte") 
         CY_REQUIRE(first.indices[index] == second.indices[index]);
     }
 }
+
+#if defined(__linux__)
+namespace {
+
+usize threads_in_process() {
+    std::error_code error;
+    usize count = 0;
+    for (std::filesystem::directory_iterator at("/proc/self/task", error), end; !error && at != end;
+         at.increment(error)) {
+        ++count;
+    }
+    return count;
+}
+
+}  // namespace
+
+CY_TEST_CASE("unwrap: an unwrap starts no threads of its own") {
+    // xatlas's pool could lose a wakeup as it shut down and hang the import. The hang is too rare
+    // to wait for, so what is held is its cause: the pool lived as long as the atlas did.
+    std::atomic<bool> done{false};
+    std::atomic<usize> most{0};
+    std::thread watcher([&] {
+        while (!done.load()) {
+            const usize now = threads_in_process();
+            most.store(now > most.load() ? now : most.load());
+        }
+    });
+    while (most.load() == 0) {
+        std::this_thread::yield();
+    }
+    const usize before = threads_in_process();
+    bool unwrapped = true;
+    for (u32 run = 0; run < 4; ++run) {
+        MeshData mesh = grid(5, 3.0f);
+        unwrapped = generate_uv2(mesh, Uv2Options{}).has_value() && unwrapped;
+    }
+    done.store(true);
+    watcher.join();
+    CY_CHECK(unwrapped);
+    CY_CHECK_LE(most.load(), before);
+}
+#endif
 
 CY_TEST_CASE("unwrap: the same geometry through the cache is the same unwrap and no second run") {
     // The cache's half of "Unwrap is cached": what `finish_mesh` does on a reimport whose source

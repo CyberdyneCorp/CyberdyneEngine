@@ -27,6 +27,10 @@
 #include "map_ground.h"
 #include "map_source.h"
 
+namespace cy::rendering::layered {
+struct ShoreLook;
+}
+
 namespace sample::rts::map {
 
 /// What the bound of four layers a texel left out of the layer map.
@@ -61,8 +65,10 @@ struct LayerSlots {
 };
 
 /// The words `cy/layered_surface.slang` reads, for a set whose textures are at `slots`. `features`
-/// is `cy::rendering::layered`'s, and is what a quality tier turns down.
+/// is `cy::rendering::layered`'s, and is what a quality tier turns down. `shore` is how the lake
+/// meets the ground.
 [[nodiscard]] cy::Status pack_layers(const LayerSet& layers, const LayerSlots& slots, u32 features,
+                                     const cy::rendering::layered::ShoreLook& shore,
                                      cy::Array<u32>& out) noexcept;
 
 }  // namespace sample::rts::map

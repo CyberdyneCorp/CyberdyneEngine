@@ -476,6 +476,49 @@ CY_TEST_CASE("an authored mesh reaches the renderer and becomes a draw naming th
     CY_CHECK_EQ(assembly.layer(cy::render::SortLayer::Transparent).size(), 0U);
 }
 
+CY_TEST_CASE("a caster outside the picture is drawn for the shadow map and for nothing else") {
+    FrameAssembly assembly(allocator());
+    CY_REQUIRE(assembly.initialize(make_description()).has_value());
+    SpatialIndex index(allocator());
+    // In front of the camera, behind it, and behind it on a layer that is not asked for.
+    const f32 depth[3] = {-6.0F, 12.0F, 14.0F};
+    for (u32 which = 0; which < 3; ++which) {
+        SpatialEntry entry;
+        entry.bounds =
+            cy::Aabb::from_center_extents(Vec3{0.0F, 0.0F, depth[which]}, Vec3{0.5F, 0.5F, 0.5F});
+        entry.stable_id = 100U + which;
+        entry.radius = 0.9F;
+        entry.layer_mask = which == 2 ? 2U : 1U;
+        CY_REQUIRE(index.insert(entry).has_value());
+    }
+    const cy::render::LightDescription lights[] = {sun(1)};
+    AssemblyView view = make_view({lights, 1});
+    RenderGraph graph(allocator());
+    AssemblyReport report;
+    CY_REQUIRE(assembly.assemble(index, view, FrameSinks{}, graph, report).has_value());
+    const u32 seen = report.draws;
+    CY_CHECK_EQ(assembly.unseen_casters().size(), 0U);
+
+    cy::rendering::ShadowCullView shadow;
+    shadow.shadow_frustum = cy::Frustum::from_view_projection(
+        cy::orthographic_reversed_z(-40.0F, 40.0F, -40.0F, 40.0F, -40.0F, 40.0F));
+    shadow.layer_mask = 1U;
+    shadow.tight = false;
+    view.shadow_casters = &shadow;
+    graph.reset();
+    CY_REQUIRE(assembly.assemble(index, view, FrameSinks{}, graph, report).has_value());
+    CY_CHECK_EQ(report.casters.casters, 2U);
+    CY_REQUIRE_EQ(report.unseen_caster_draws, 1U);
+    CY_REQUIRE_EQ(assembly.unseen_casters().size(), 1U);
+    CY_CHECK_EQ(assembly.unseen_casters()[0].stable_id, 101U);
+    // No camera pass gets it, and its record is there for the shadow pass to read.
+    CY_CHECK_EQ(report.draws, seen);
+    for (const cy::render::DrawItem& item : assembly.layer(cy::render::SortLayer::Opaque)) {
+        CY_CHECK(item.stable_id != 101U);
+    }
+    CY_CHECK_EQ(assembly.draws().instances.size(), assembly.draws().items.size());
+}
+
 CY_TEST_CASE("the assembled frame compiles and executes on a device") {
     // The null backend, so this runs on a machine with no GPU. `src/rendering/assembly/tests/
     // test_assembly_device.cpp` runs the same frame on Vulkan with validation on; this one is what

@@ -2426,6 +2426,59 @@ fn every_generator_is_added_from_the_panels_form() {
     assert_eq!(kinds, ["noise", "erosion", "crater", "road"]);
 }
 
+#[test]
+fn the_road_tool_has_the_roads_numbers_and_surface_beside_it() {
+    let mut harness = terrain_harness();
+    let panel = harness.frame("editor-terrain", FORMS, Vec::new());
+    harness.frame("editor-terrain", FORMS, vec![click_named(&panel, "Roads")]);
+    assert!(harness.inputs.terrain_road.active);
+    let terrain = harness.editor.edited_terrain().unwrap().to_string();
+    let arguments = cy_editor_commands::Arguments::new()
+        .with("terrain", cy_editor_core::value::Value::Text(terrain))
+        .with(
+            "points",
+            cy_editor_core::value::Value::Text("0.1 0.5; 0.9 0.5".into()),
+        );
+    harness
+        .registry
+        .invoke(
+            "terrain.road.add",
+            &harness.scope,
+            &mut harness.editor,
+            &arguments,
+        )
+        .expect("a road");
+    let road = terrain_stack(&harness).modifiers[0].id;
+    harness.inputs.terrain_author.show(road);
+    let shown = harness.frame("editor-terrain", FORMS, Vec::new());
+    let times =
+        |labels: &[String], label: &str| labels.iter().filter(|drawn| *drawn == label).count();
+    for button in ["Remove point", "New road"] {
+        assert_eq!(times(&shown.labels, button), 1, "{:?}", shown.labels);
+    }
+    let beside = times(&shown.labels, "Falloff");
+    assert!(beside > 0);
+    let sent: Vec<Intent> = drag_the_value_beside(&mut harness, "Falloff")
+        .into_iter()
+        .flatten()
+        .collect();
+    let [Intent::Invoke(command, arguments)] = sent.as_slice() else {
+        panic!("one drag is one command: {sent:?}");
+    };
+    assert_eq!(command, "terrain.modifier.set");
+    assert_eq!(arguments.text("parameter"), Some("falloff"));
+
+    // Taking up a brush again puts the brush's numbers back.
+    let panel = harness.frame("editor-terrain", FORMS, Vec::new());
+    harness.frame("editor-terrain", FORMS, vec![click_named(&panel, "Raise")]);
+    assert!(!harness.inputs.terrain_road.active);
+    let brushes = harness.frame("editor-terrain", FORMS, Vec::new());
+    assert!(brushes.labels.iter().any(|label| label == "Strength"));
+    // The road's are in the stack then, and were not in both places before.
+    let brush = times(&brushes.labels, "Strength");
+    assert_eq!(times(&brushes.labels, "Falloff"), beside + brush);
+}
+
 /// Drag a named value sideways, one frame per step, and return each frame's intents.
 #[expect(
     clippy::cast_possible_truncation,

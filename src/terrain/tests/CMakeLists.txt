@@ -69,6 +69,7 @@ function(cy_terrain_declare_tests)
         SOURCES
             "${cy_terrain_tests_dir}/test_brush.cpp"
             "${cy_terrain_tests_dir}/test_region_update.cpp"
+            "${cy_terrain_tests_dir}/test_road.cpp"
             "${cy_terrain_tests_dir}/test_stack.cpp"
         DEPENDENCIES cy::terrain)
 
@@ -83,6 +84,12 @@ function(cy_terrain_declare_tests)
         KIND integration
         SOURCES "${cy_terrain_tests_dir}/test_geometry.cpp"
         DEPENDENCIES cy::terrain cy::navigation)
+
+    cy_add_test(
+        NAME terrain_detail
+        KIND integration
+        SOURCES "${cy_terrain_tests_dir}/test_detail.cpp"
+        DEPENDENCIES cy::terrain)
 
     cy_add_test(
         NAME terrain_cook

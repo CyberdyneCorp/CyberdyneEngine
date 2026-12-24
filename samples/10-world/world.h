@@ -454,6 +454,8 @@ public:
     [[nodiscard]] Span<const TerrainPatch> terrain_patches() const noexcept {
         return patches_.span();
     }
+    /// Metres along one full-detail terrain tile.
+    [[nodiscard]] f32 terrain_tile_metres() const noexcept { return layout_.tile_metres; }
     [[nodiscard]] Span<const PlantDraw> plants() const noexcept { return plants_.span(); }
     [[nodiscard]] Span<const SkyVertex> sky_dome() const noexcept { return sky_dome_.span(); }
     [[nodiscard]] Span<const u32> sky_indices() const noexcept { return sky_indices_.span(); }

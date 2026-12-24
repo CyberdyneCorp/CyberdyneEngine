@@ -14,14 +14,14 @@ use cy_editor_interface::specialised::painting::{Brush, Sample};
 use cy_editor_services::Editor;
 use cy_editor_services::notifications::Notification;
 use cy_editor_services::terrain::TerrainStack;
-use cy_editor_services::terrain_engine::LiveStroke;
+use cy_editor_services::terrain_engine::{LiveEdit, LiveStroke};
 use cy_editor_services::terrain_surface::{Holes, SurfaceHit, TerrainSurface};
 use cy_editor_viewport::interaction::Outcome;
 use cy_editor_viewport::state::ViewState;
 use cy_editor_visual::colour::Semantic;
 
 use super::terrain::{self, StrokeTool};
-use super::{Panels, lighting_gi, navigation_baking};
+use super::{Panels, lighting_gi, navigation_baking, terrain_road};
 use crate::theme;
 
 /// What the viewport remembers of the brush between frames.
@@ -57,6 +57,9 @@ pub(super) fn label(panels: &Panels<'_>) -> String {
     if panels.inputs.terrain_author.placing {
         return "Terrain: place".into();
     }
+    if terrain_road::chosen(panels.inputs) {
+        return "Terrain: Road".into();
+    }
     format!(
         "Terrain: {}",
         terrain::tool_label(&panels.inputs.terrain_tool)
@@ -65,6 +68,9 @@ pub(super) fn label(panels: &Panels<'_>) -> String {
 
 /// Act on the brush's outcomes and hand back every other one.
 pub(super) fn take(panels: &mut Panels<'_>, outcome: Outcome) -> Option<Outcome> {
+    if terrain_road::chosen(panels.inputs) || terrain_road::is_dragging(panels.inputs) {
+        return terrain_road::take(panels, outcome);
+    }
     match outcome {
         Outcome::BrushBegan { x, y } => begin(panels, x, y),
         Outcome::BrushMoved { x, y } => advance(panels, x, y),
@@ -159,6 +165,7 @@ fn advance(panels: &mut Panels<'_>, x: f32, y: f32) {
 
 /// Record the stroke in progress, if there is one.
 pub(super) fn finish(panels: &mut Panels<'_>) {
+    terrain_road::finish(panels);
     let Some(stroke) = panels.inputs.terrain_brush.stroke.take() else {
         return;
     };
@@ -185,6 +192,7 @@ fn abandon(panels: &mut Panels<'_>) {
 /// Drop a stroke whose ground is no longer the ground being edited, and keep frames coming while one
 /// is drawn, because the engine answers between pointer moves.
 pub(super) fn keep(panels: &mut Panels<'_>, ctx: &egui::Context) {
+    terrain_road::keep(panels, ctx);
     let Some(stroke) = panels.inputs.terrain_brush.stroke.as_ref() else {
         return;
     };
@@ -210,17 +218,19 @@ fn show_live(panels: &mut Panels<'_>) {
         .stroke
         .as_ref()
         .zip(panels.specialised.painting_mut().active())
-        .map(|(stroke, drawn)| LiveStroke {
-            terrain: stroke.terrain,
-            tool: stroke.brush.tool.clone(),
-            layer: stroke.brush.layer,
-            stroke: drawn.clone(),
+        .map(|(stroke, drawn)| {
+            LiveEdit::Stroke(LiveStroke {
+                terrain: stroke.terrain,
+                tool: stroke.brush.tool.clone(),
+                layer: stroke.brush.layer,
+                stroke: drawn.clone(),
+            })
         });
     panels.editor.terrain.draw(live);
 }
 
 /// The edited terrain's evaluated surface, when the engine has answered for it.
-fn surface(editor: &Editor) -> Option<TerrainSurface<'_>> {
+pub(super) fn surface(editor: &Editor) -> Option<TerrainSurface<'_>> {
     let terrain = editor.edited_terrain()?;
     let evaluation = editor
         .terrain
@@ -231,7 +241,7 @@ fn surface(editor: &Editor) -> Option<TerrainSurface<'_>> {
 }
 
 /// Where a pixel of the picture on screen meets the ground, and the terrain's extent.
-fn aimed(editor: &Editor, x: f32, y: f32, holes: Holes) -> Option<(SurfaceHit, f32)> {
+pub(super) fn aimed(editor: &Editor, x: f32, y: f32, holes: Holes) -> Option<(SurfaceHit, f32)> {
     let surface = surface(editor)?;
     let view = editor.viewports.focused().interaction_view();
     let hit = surface.hit(view.ray_through_pixel(x, y), holes)?;
@@ -280,6 +290,10 @@ pub(super) fn draw(
     rect: egui::Rect,
     response: &egui::Response,
 ) {
+    if terrain_road::chosen(panels.inputs) {
+        terrain_road::draw(panels, ui, rect, response);
+        return;
+    }
     let stroking = panels.inputs.terrain_brush.stroke.is_some();
     let hovering = armed(panels) && response.contains_pointer();
     if !stroking && !hovering {

@@ -536,7 +536,26 @@ engine's `cy::terrain` module and shows what the engine answers.
   editor writes them over the evaluation it holds (`crate::terrain_evaluation`). The panel's picture and
   the viewport's mesh are replaced by tile too. Noise and erosion reach every tile, so changing one is a
   whole evaluation.
+- **A large terrain is drawn at the level each tile needs.** The viewport draws the coarsest tiles within
+  a pixel of the full surface and only those in view: over a 4 km terrain, a sixth to a quarter of the
+  triangles. The brush, holes and collision keep full detail. [Left, the levels; right, everything at
+  full detail](../docs/design/images/editor-terrain-levels.png).
+- **A hill outside the picture casts its shadow into it.** [Without and with one behind the
+  camera](../docs/design/images/editor-terrain-shadow-outside.png).
 - **Spacing is a fraction of the radius,** so a stroke is as smooth on a large terrain as on a small one.
+- **Roads are drawn in the viewport.** With **Roads** chosen, a click on the ground begins a road, the
+  second makes it, and each one after carries it on from the end nearest the chosen point. Drag a
+  point to move it, and press the line to put one in. `Delete` takes the chosen point out, `Escape` lets
+  go of the road, and a click on another road takes that one up. Each gesture is one
+  `terrain.road.add` or `terrain.modifier.set`, so one undo step, and the ground follows a dragged point.
+  The panel has the road's width, falloff, height and surface. A road follows a smooth curve, stands on the
+  ground under each point unless it states a height, is level across, and wears away at its edges
+  ([before and during a drag](../docs/design/images/editor-terrain-roads.png)). At 1024 m a dragged point
+  updates about 30 times a second, the same as the brush.
+- **A road from an older document stays as it was:** straight between its points, at one height, with a
+  hard edge. It records no falloff, and becomes the new kind when it is given one.
+- **Ground beside an authored ocean is wet,** darker and smoother up to about a third of a metre above
+  its level.
 - **The size is authored.** `terrain.resize` sets the extent in metres and the engine tiles along
   each edge (1 to 16, 64 quads each). A terrain that records no size is 128 m over 2 tiles. Strokes,
   craters and roads keep their place as a fraction of the terrain; radii and heights stay in metres.
@@ -595,7 +614,9 @@ What is not built yet:
   with the terrain's root rotated or scaled, it draws the terrain plain and says why on the runtime's
   error stream.
 - A hole can be undone but cannot be filled with an eraser stroke.
-- Noise and erosion cover the whole terrain, and a road has one height along its length.
+- Noise and erosion cover the whole terrain.
+- Two roads that cross are not joined: the later one in the stack cuts through the other.
+- Rocks and other placed meshes do not blend into the ground at their base.
 - The viewport brush needs the engine's evaluation of the terrain, so it does nothing without a
   runtime. The panel's field still records strokes.
 - The brush ring is drawn over the picture. Hills hide it, but other objects do not.

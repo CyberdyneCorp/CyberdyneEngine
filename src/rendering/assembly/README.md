@@ -68,6 +68,14 @@ refuses a frame that never executed, and refuses a **publication** capture taken
 arbiter was free to degrade the frame. `check_caption()` compares a caption's English against it and
 fails NAMING the stage the caption claimed and the frame did not run.
 
+## Casters outside the picture
+
+The shadow pass draws the frame's own draw list, which holds what the camera sees. A caller that
+sets `AssemblyView::shadow_casters` to the view its shadow map is drawn from also gets the casters
+the camera does not see: `cull_shadow_casters` finds them, `unseen_casters()` is their range behind
+the sorted layers, and no other pass draws it. The editor's viewport sets it. A frame that does not
+is what it was.
+
 ## What a light's shadow mode ended up being — M11.c task 3.5
 
 `request_shadow_pages` now selects a `ShadowMode` per light through

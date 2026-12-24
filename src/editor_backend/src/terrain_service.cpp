@@ -149,11 +149,11 @@ Status put_f32(Array<u8>& out, f32 value) noexcept {
     return out;
 }
 
-/// The enabled byte of a stroke still being drawn, from request format 3.
-constexpr u8 kStrokeInProgress = 2;
+/// The enabled byte of an edit still being made, from request format 3.
+constexpr u8 kInProgress = 2;
 
 /// The record kinds from request format 2, in wire order.
-enum class RecordKind : u8 { Brush = 0, Noise, Erosion, Crater, Road, Heightmap };
+enum class RecordKind : u8 { Brush = 0, Noise, Erosion, Crater, Road, Heightmap, Roadbed };
 
 /// What one decoded modifier needs beyond its `Modifier` value.
 struct Decoded {
@@ -165,9 +165,10 @@ struct Decoded {
     Array<BrushPoint> dabs;
     Array<terrain::TerrainPoint> points;
     assets::ContentHash heightmap;
-    /// The modifier levels to the ground under its first position rather than to a stated height.
+    /// The modifier levels to the ground under it rather than to a stated height: under its first
+    /// position, or under each of a roadbed's.
     bool levels_to_ground = false;
-    /// The stroke is still being drawn: the document does not hold it yet.
+    /// The edit is still being made: the document does not hold it yet.
     bool in_progress = false;
 };
 
@@ -353,6 +354,30 @@ struct Header {
     return read_road_points(reader, count, extent, out);
 }
 
+[[nodiscard]] Status read_roadbed(Reader& reader, f64 extent, Decoded& out) noexcept {
+    Modifier& modifier = out.modifier;
+    f32 shoulder = 0.0F;
+    u8 has_height = 0;
+    u32 count = 0;
+    if (!reader.f32_(modifier.period) || !reader.f32_(shoulder) || !reader.u8_(has_height) ||
+        !reader.f32_(modifier.height) || !reader.u32_(count)) {
+        return refuse("terrain.evaluate: a road is truncated");
+    }
+    if (!within(modifier.period, 0.1F, 1000.0F) || !within(shoulder, 0.0F, 1000.0F) ||
+        has_height > 1 || !within(modifier.height, -512.0F, 1536.0F)) {
+        return refuse("terrain.evaluate: a road's width, shoulder or height is out of range");
+    }
+    if (count < 2 || count > kMaxTerrainRoadPoints) {
+        return refuse("terrain.evaluate: a road has between 2 and 256 points");
+    }
+    modifier.kind = ModifierKind::RoadSpline;
+    modifier.profile = terrain::RoadProfile::Roadbed;
+    modifier.shoulder = shoulder;
+    modifier.suppresses_foliage = true;
+    out.levels_to_ground = has_height == 0;
+    return read_road_points(reader, count, extent, out);
+}
+
 [[nodiscard]] Status read_heightmap_record(Reader& reader, f64 extent, Decoded& out) noexcept {
     if (!reader.hash_(out.heightmap)) {
         return refuse("terrain.evaluate: a heightmap modifier is truncated");
@@ -383,6 +408,8 @@ struct Header {
             return read_road(reader, extent, out);
         case RecordKind::Heightmap:
             return read_heightmap_record(reader, extent, out);
+        case RecordKind::Roadbed:
+            return read_roadbed(reader, extent, out);
     }
     return refuse("terrain.evaluate: a modifier is of an unknown kind");
 }
@@ -394,12 +421,15 @@ struct Header {
         !reader.u8_(enabled) || !reader.u8_(out.modifier.layer)) {
         return refuse("terrain.evaluate: a modifier is truncated");
     }
-    out.in_progress = format >= 3 && enabled == kStrokeInProgress;
+    out.in_progress = format >= 3 && enabled == kInProgress;
     if (enabled > 1 && !out.in_progress) {
         return refuse("terrain.evaluate: a modifier names an unknown enable state");
     }
-    if (out.in_progress && kind != static_cast<u8>(RecordKind::Brush)) {
-        return refuse("terrain.evaluate: only a brush stroke can be in progress");
+    const bool can_be_made = kind == static_cast<u8>(RecordKind::Brush) ||
+                             kind == static_cast<u8>(RecordKind::Road) ||
+                             kind == static_cast<u8>(RecordKind::Roadbed);
+    if (out.in_progress && !can_be_made) {
+        return refuse("terrain.evaluate: only a brush stroke or a road can be in progress");
     }
     out.modifier.enabled = enabled != 0;
     // Format 1 has only brushes, and their op stands where format 2 names the kind.
@@ -415,8 +445,33 @@ struct Header {
                                 : terrain::TerrainPoint{decoded.dabs[0].x, decoded.dabs[0].z};
 }
 
+[[nodiscard]] bool is_roadbed(const Decoded& decoded) noexcept {
+    return decoded.modifier.kind == ModifierKind::RoadSpline &&
+           decoded.modifier.profile == terrain::RoadProfile::Roadbed;
+}
+
+/// Attach a roadbed's curve. `heights` has one for each point, or is empty for a stated height.
+[[nodiscard]] Status attach_roadbed(ModifierStack& stack, u32 index, const Decoded& decoded,
+                                    Span<const f32> heights) noexcept {
+    Array<terrain::RoadPoint> controls(decoded.points.allocator());
+    Array<terrain::RoadPoint> curve(decoded.points.allocator());
+    for (usize at = 0; at < decoded.points.size(); ++at) {
+        const terrain::TerrainPoint& point = decoded.points[at];
+        const f32 height = heights.empty() ? decoded.modifier.height : heights[at];
+        if (Status pushed = controls.push_back({point.x, point.z, height}); !pushed) {
+            return pushed;
+        }
+    }
+    const f32 step = std::fmax(decoded.modifier.period * 0.5F, 1.0F);
+    if (Status smoothed = terrain::smooth_road(controls.span(), step, curve); !smoothed) {
+        return smoothed;
+    }
+    return stack.add_road(index, curve.span());
+}
+
 /// Append one decoded modifier with the points it owns. Returns its index.
-[[nodiscard]] Expected<u32, Error> append(ModifierStack& stack, const Decoded& decoded) noexcept {
+[[nodiscard]] Expected<u32, Error> append(ModifierStack& stack, const Decoded& decoded,
+                                          Span<const f32> heights) noexcept {
     Expected<u32, Error> added = stack.add(decoded.modifier);
     if (!added) {
         return added;
@@ -424,6 +479,8 @@ struct Header {
     Status attached = ok();
     if (decoded.modifier.kind == ModifierKind::Brush) {
         attached = stack.add_brush(added.value(), decoded.dabs.span());
+    } else if (is_roadbed(decoded)) {
+        attached = attach_roadbed(stack, added.value(), decoded, heights);
     } else if (decoded.modifier.kind == ModifierKind::RoadSpline) {
         attached = stack.add_spline(added.value(), decoded.points.span());
     }
@@ -646,36 +703,76 @@ Status TerrainPreview::attach_heightmap(ModifierStack& stack, u32 index,
     return stack.add_heightmap(index, grid.value(), content_key(content));
 }
 
-Expected<f32, Error> TerrainPreview::ground_under(const ModifierStack& stack,
-                                                  const terrain::RegionDescription& region,
-                                                  const terrain::TerrainPoint& at,
-                                                  Array<Ground>& current) const noexcept {
-    const terrain::RegionSample sample = terrain::nearest_sample(region, at.x, at.z);
-    const Expected<u64, Error> key = stack.evaluation_key(*allocator_, sample.tile);
-    if (!key) {
-        return make_unexpected(key.error());
+Status TerrainPreview::grounds_under(const ModifierStack& stack,
+                                     const terrain::RegionDescription& region,
+                                     Span<const terrain::TerrainPoint> at, Array<f32>& heights,
+                                     Array<Ground>& current) const noexcept {
+    struct Wanted {
+        terrain::RegionSample sample;
+        u64 key = 0;
+        bool known = false;
+    };
+    Array<Wanted> wanted(*allocator_);
+    const auto same_tile = [](const Wanted& a, const Wanted& b) noexcept {
+        return a.sample.tile.x == b.sample.tile.x && a.sample.tile.z == b.sample.tile.z;
+    };
+    if (Status sized = heights.resize(at.size()); !sized) {
+        return sized;
     }
-    Ground ground{key.value(), sample.i, sample.j, 0.0F};
-    bool known = false;
-    for (const Ground& held : grounds_.span()) {
-        if (held.key == ground.key && held.i == ground.i && held.j == ground.j) {
-            ground.height = held.height;
-            known = true;
-            break;
+    for (usize index = 0; index < at.size(); ++index) {
+        Wanted want;
+        want.sample = terrain::nearest_sample(region, at[index].x, at[index].z);
+        // A long road keeps coming back to the tiles it is already on.
+        const Wanted* beside = nullptr;
+        for (const Wanted& earlier : wanted.span()) {
+            beside = same_tile(earlier, want) ? &earlier : beside;
+        }
+        if (beside != nullptr) {
+            want.key = beside->key;
+        } else {
+            const Expected<u64, Error> key = stack.evaluation_key(*allocator_, want.sample.tile);
+            if (!key) {
+                return make_unexpected(key.error());
+            }
+            want.key = key.value();
+        }
+        for (const Ground& held : grounds_.span()) {
+            if (held.key == want.key && held.i == want.sample.i && held.j == want.sample.j) {
+                heights[index] = held.height;
+                want.known = true;
+                break;
+            }
+        }
+        if (Status pushed = wanted.push_back(want); !pushed) {
+            return pushed;
         }
     }
-    if (!known) {
-        const Expected<f32, Error> height =
-            terrain::region_height_at(*allocator_, stack, region, at.x, at.z);
-        if (!height) {
-            return height;
+    for (usize index = 0; index < wanted.size(); ++index) {
+        if (!wanted[index].known) {
+            const Expected<terrain::TerrainTile, Error> tile =
+                stack.evaluate(*allocator_, wanted[index].sample.tile);
+            if (!tile) {
+                return make_unexpected(tile.error());
+            }
+            for (usize other = index; other < wanted.size(); ++other) {
+                Wanted& want = wanted[other];
+                if (!want.known && same_tile(want, wanted[index])) {
+                    heights[other] = terrain::dequantise_height(
+                        terrain::region_layout(region),
+                        tile.value().stored(want.sample.i, want.sample.j));
+                    want.known = other != index;
+                }
+            }
+            wanted[index].known = true;
         }
-        ground.height = height.value();
+        const Wanted& want = wanted[index];
+        if (Status pushed =
+                current.push_back(Ground{want.key, want.sample.i, want.sample.j, heights[index]});
+            !pushed) {
+            return pushed;
+        }
     }
-    if (Status pushed = current.push_back(ground); !pushed) {
-        return make_unexpected(pushed.error());
-    }
-    return ground.height;
+    return ok();
 }
 
 Status TerrainPreview::mark_all() noexcept {
@@ -763,6 +860,7 @@ Status TerrainPreview::evaluate(Span<const u8> request, Array<u8>& reply) noexce
 
     Array<Seen> current(*allocator_);
     Array<Ground> grounds(*allocator_);
+    bool moving_a_road = false;
     for (u32 index = 0; index < header.count; ++index) {
         const usize first_byte = reader.offset();
         Decoded decoded(*allocator_);
@@ -771,15 +869,18 @@ Status TerrainPreview::evaluate(Span<const u8> request, Array<u8>& reply) noexce
             !read) {
             return read;
         }
+        Array<f32> heights(*allocator_);
         if (decoded.levels_to_ground) {
-            const Expected<f32, Error> target =
-                ground_under(stack, region, first_position(decoded), grounds);
-            if (!target) {
-                return make_unexpected(target.error());
+            const terrain::TerrainPoint first = first_position(decoded);
+            const Span<const terrain::TerrainPoint> at =
+                is_roadbed(decoded) ? decoded.points.span()
+                                    : Span<const terrain::TerrainPoint>(&first, 1);
+            if (Status levelled = grounds_under(stack, region, at, heights, grounds); !levelled) {
+                return levelled;
             }
-            decoded.modifier.height = target.value();
+            decoded.modifier.height = heights[0];
         }
-        const Expected<u32, Error> added = append(stack, decoded);
+        const Expected<u32, Error> added = append(stack, decoded, heights.span());
         if (!added) {
             return make_unexpected(added.error());
         }
@@ -790,13 +891,18 @@ Status TerrainPreview::evaluate(Span<const u8> request, Array<u8>& reply) noexce
             }
         }
         if (decoded.in_progress) {
+            moving_a_road = moving_a_road || decoded.modifier.kind == ModifierKind::RoadSpline;
             continue;
         }
         const Span<const u8> content = request.subspan(first_byte, reader.offset() - first_byte);
         // The position and the height levelled to are part of what the modifier does, so a move or
         // a change beneath a flatten or a road marks its reach as well.
-        const u64 content_digest = digest(content, 0xCBF29CE484222325ULL ^ index) ^
-                                   std::bit_cast<u32>(decoded.modifier.height);
+        u64 content_digest = digest(content, 0xCBF29CE484222325ULL ^ index) ^
+                             std::bit_cast<u32>(decoded.modifier.height);
+        for (usize point = 1; point < heights.size(); ++point) {
+            content_digest =
+                (content_digest ^ std::bit_cast<u32>(heights[point])) * 0x100000001B3ULL;
+        }
         const Seen seen{decoded.identity_low, decoded.identity_high, content_digest,
                         terrain::modifier_reach(stack.modifiers()[added.value()])};
         if (Status pushed = current.push_back(seen); !pushed) {
@@ -815,6 +921,12 @@ Status TerrainPreview::evaluate(Span<const u8> request, Array<u8>& reply) noexce
         has_snapshot_ && header.low == terrain_low_ && header.high == terrain_high_;
     const bool same_size = region.tiles == region_.tiles && region.extent == region_.extent;
     region_ = region;
+    grounds_ = std::move(grounds);
+    if (same_terrain && moving_a_road) {
+        // The recorded road is missing from `current`, and what stands on it may have moved with
+        // it. None of that has happened yet, so what is stale waits for what is recorded.
+        return encode(snapshot_, region_, navigation_.dirty(), header.held, reply);
+    }
     if (!same_terrain) {
         // A terrain seen for the first time has no baked navigation to be stale against.
         navigation_.clear_dirty();
@@ -823,7 +935,6 @@ Status TerrainPreview::evaluate(Span<const u8> request, Array<u8>& reply) noexce
         return marked;
     }
     seen_ = std::move(current);
-    grounds_ = std::move(grounds);
     terrain_low_ = header.low;
     terrain_high_ = header.high;
     has_snapshot_ = true;

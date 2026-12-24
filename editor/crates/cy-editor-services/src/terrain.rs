@@ -384,31 +384,37 @@ fn record_on_root(
             (declared, value.clone())
         })
         .collect();
-    let recorded = |(field, _): &(FieldId, Value)| {
-        document
-            .content()
-            .field(terrain, component, *field)
-            .is_some()
-    };
+    record_fields(document, terrain, component, wanted)
+}
+
+/// Set fields of a component, one of which may be newer than the component's record.
+pub(crate) fn record_fields(
+    document: &mut Document,
+    node: NodeId,
+    component: TypeId,
+    wanted: Vec<(FieldId, Value)>,
+) -> Result<()> {
+    let recorded =
+        |(field, _): &(FieldId, Value)| document.content().field(node, component, *field).is_some();
     if wanted.iter().all(recorded) {
         for (field, value) in wanted {
-            document.set_field(terrain, component, field, value)?;
+            document.set_field(node, component, field, value)?;
         }
         return Ok(());
     }
     // A field is set only where one is, so the component is written again with them.
     let mut values: Vec<(FieldId, Value)> = document
         .content()
-        .node(terrain)
+        .node(node)
         .and_then(|node| node.components.get(&component))
-        .ok_or_else(|| Problem::not_found("that terrain"))?
+        .ok_or_else(|| Problem::not_found("that terrain or modifier"))?
         .iter()
         .filter(|(field, _)| wanted.iter().all(|(known, _)| known != *field))
         .map(|(field, value)| (*field, value.clone()))
         .collect();
     values.extend(wanted);
-    document.remove_component(terrain, component)?;
-    document.add_component(terrain, component, values)
+    document.remove_component(node, component)?;
+    document.add_component(node, component, values)
 }
 
 /// A persisted field looked up by name, for the fields a document may predate.
@@ -1093,6 +1099,14 @@ pub struct TerrainModifier {
     pub numbers: Numbers,
     /// The grid a heightmap modifier names.
     pub heightmap: Option<HeightmapReference>,
+}
+
+impl TerrainModifier {
+    /// The points a road runs through, each from 0 to 1 across the terrain.
+    pub fn road_points(&self) -> Result<Vec<(f32, f32)>> {
+        let stroke = Stroke::decode(&self.stroke)?;
+        Ok(stroke.samples.iter().map(|at| (at.x, at.y)).collect())
+    }
 }
 
 impl TerrainStack {

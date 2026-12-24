@@ -33,11 +33,12 @@
 // THE TABLE — pack_layer_table() writes it
 // ================================================================================================
 //
-//   header (16 words)
+//   header (22 words)
 //     0 magic 'CYLS'      1 version           2 layer count         3 words a layer
 //     4 first layer word  5 index map slot    6 weight map slot     7 layer map edge, texels
 //     8 region edge, m    9 height sharpness 10 features            11 tiling-break cell, repeats
 //    12 macro period, m  13 macro amplitude  14 meso period, m      15 meso amplitude
+//    16 wet reach, m     17 shallows, m      18..20 water colour    21 water roughness
 //   layers (9 words each)
 //     0 colour slot       1 normal slot    2 data slot     3 repeats a metre   4 normal strength
 //     5..7 tint           8 layer flags
@@ -56,7 +57,7 @@ module layered_surface;
 import cy.noise;
 
 public static const uint kCyLayerTableMagic = 0x534C5943u;
-public static const uint kCyLayerTableVersion = 2u;
+public static const uint kCyLayerTableVersion = 3u;
 /// The most layers one region may declare, and the most one pixel samples.
 public static const uint kCyMaxRegionLayers = 16u;
 public static const uint kCyLayersPerPixel = 4u;
@@ -65,12 +66,18 @@ public static const uint kCyLayersPerPixel = 4u;
 public static const uint kCyLayerNormalMaps = 1u;
 public static const uint kCyLayerTilingBreak = 2u;
 public static const uint kCyLayerSideProjection = 4u;
+public static const uint kCyLayerWetShore = 8u;
 
 /// Layer flags. A furrowed field is a pattern with a direction, and turning a piece of it shows.
 public static const uint kCyLayerKeepsPattern = 1u;
 
 /// 1 / sqrt(3): below it, a normal's middle component contributes no projection.
 static const float kCyProjectionFloor = 0.57735027;
+
+/// How far above the water the wet edge can stray, in reaches: past it nothing is evaluated.
+static const float kCyShoreLimit = 3.0;
+/// What water takes from a colour: more of the red than of the blue. `cy/terrain_shade.slang`'s.
+static const float3 kCyWetDarkening = float3(0.45, 0.42, 0.30);
 
 /// How far a neighbouring cell reaches into this one, in the cells' barycentric weight.
 static const float kCyCellBand = 0.25;
@@ -94,6 +101,8 @@ public struct CyLayerReceiver
     public float3 normal;
     public float3 positionDdx;
     public float3 positionDdy;
+    /// The height of the water beside the ground, in `position`'s space; far below it for none.
+    public float water;
 };
 
 public struct CyLayeredSurface
@@ -357,6 +366,58 @@ float cyLayerBroad<S : ICyLayerSource>(S source, float2 plane)
     return 1.0 + macro * cyLayerFloat(source, 13) + meso * cyLayerFloat(source, 15);
 }
 
+/// The ground's own values where water meets it.
+struct CyLayerGround
+{
+    float3 albedo;
+    float roughness;
+    /// The height's slope, and the normal it will tilt.
+    float3 slope;
+    float3 normal;
+};
+
+/// Wet the ground beside the water, and take it to the water's own look under it.
+///
+/// THE EDGE FOLLOWS THE WATER'S HEIGHT and is never a line: noise carries it further up in places,
+/// and what stands highest in the layer dries first. AT THE WATER IT IS WET WHATEVER THE NOISE SAYS,
+/// because the noise scales the height above the water and that is zero there.
+///
+/// THE SHALLOWS are for water drawn as an opaque surface: it is drawn that much lower, and the
+/// ground between turns into it. Water that shows the ground through it has none.
+void cyLayerShore<S : ICyLayerSource>(S source, CyLayerReceiver receiver, float height,
+                                      inout CyLayerGround ground)
+{
+    let above = receiver.position.y - receiver.water;
+    let reach = cyLayerFloat(source, 16);
+    if (above >= reach * kCyShoreLimit)
+    {
+        return;
+    }
+    let broad = valueNoise(float3(receiver.position.xz / 1.7, 83.5)) * 2.0 - 1.0;
+    let fine = valueNoise(float3(receiver.position.xz / 0.43, 19.5)) * 2.0 - 1.0;
+    let strays = 1.0 + (height * 2.0 - 1.0) * 0.25 - broad * 0.3 - fine * 0.1;
+    let wet = 1.0 - smoothstep(reach * 0.4, reach, above * strays);
+    ground.albedo *= 1.0 - kCyWetDarkening * wet;
+    ground.roughness *= 1.0 - 0.65 * wet;
+    // A film of water fills the finest relief.
+    ground.slope *= 1.0 - 0.5 * wet;
+    let shallows = cyLayerFloat(source, 17);
+    if (shallows <= 0.0 || above >= 0.0)
+    {
+        return;
+    }
+    // Water takes the red first, so a shallow is greener than the deep and the sand still shows.
+    let left = 1.0 - saturate(-above / shallows);
+    let cover = 1.0 - left * left;
+    let colour = float3(1.0 - left * left * left * left, cover, 1.0 - left * left * left);
+    let water = float3(cyLayerFloat(source, 18), cyLayerFloat(source, 19), cyLayerFloat(source, 20));
+    ground.albedo = lerp(ground.albedo, water, colour);
+    // The surface is smooth as soon as there is one.
+    ground.roughness = lerp(ground.roughness, cyLayerFloat(source, 21), saturate(-above / 0.02));
+    ground.slope *= 1.0 - cover;
+    ground.normal = normalize(lerp(ground.normal, float3(0.0, 1.0, 0.0), cover));
+}
+
 /// The surface at a point. The caller has checked the table's magic and version on the processor.
 public CyLayeredSurface cyLayeredSurface<S : ICyLayerSource>(S source, CyLayerReceiver receiver)
 {
@@ -373,6 +434,7 @@ public CyLayeredSurface cyLayeredSurface<S : ICyLayerSource>(S source, CyLayerRe
     var albedo = float3(0.0);
     var roughness = 0.0;
     var occlusion = 0.0;
+    var height = 0.0;
     var slope = float3(0.0);
     var total = 0.0;
     // EVERY LAYER OF THE REGION, AND ONLY THE PIXEL'S ARE SAMPLED. See the header comment: the slot
@@ -415,23 +477,32 @@ public CyLayeredSurface cyLayeredSurface<S : ICyLayerSource>(S source, CyLayerRe
         albedo += colour * tint * claim;
         roughness += data.x * claim;
         occlusion += data.y * claim;
+        height += data.z * claim;
         slope += layerSlope * claim;
         total += claim;
     }
 
     CyLayeredSurface surface;
     let scale = 1.0 / total;
-    surface.albedo = saturate(albedo * scale * cyLayerBroad(source, receiver.position.xz));
-    surface.roughness = clamp(roughness * scale, 0.02, 1.0);
+    CyLayerGround ground;
+    ground.albedo = saturate(albedo * scale * cyLayerBroad(source, receiver.position.xz));
+    ground.roughness = roughness * scale;
+    ground.slope = slope * scale;
+    ground.normal = receiver.normal;
+    if ((features & kCyLayerWetShore) != 0u)
+    {
+        cyLayerShore(source, receiver, height * scale, ground);
+    }
+    surface.albedo = ground.albedo;
+    surface.roughness = clamp(ground.roughness, 0.02, 1.0);
     surface.occlusion = saturate(occlusion * scale);
-    surface.normal = receiver.normal;
+    surface.normal = ground.normal;
     if ((features & kCyLayerNormalMaps) != 0u)
     {
         // The part of the slope along the surface tilts the normal; the rest would only move the
         // surface along it (Mikkelsen's surface gradient, as cy/decal.slang does).
-        let gradient = slope * scale;
-        let along = gradient - receiver.normal * dot(receiver.normal, gradient);
-        surface.normal = normalize(receiver.normal - along);
+        let along = ground.slope - ground.normal * dot(ground.normal, ground.slope);
+        surface.normal = normalize(ground.normal - along);
     }
     return surface;
 }

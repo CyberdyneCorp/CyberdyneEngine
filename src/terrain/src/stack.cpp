@@ -82,52 +82,27 @@ namespace {
            (((v01 * (1.0F - fx)) + (v11 * fx)) * fz);
 }
 
-/// Distance from a point to a polyline, and the parameter of the closest point along it.
-struct SplineHit {
-    f64 distance = 0.0;
-    f32 along = 0.0F;  ///< 0 at the first point, 1 at the last
-    bool valid = false;
-};
+[[nodiscard]] bool is_corridor(const Modifier& modifier) noexcept {
+    return modifier.kind == ModifierKind::RoadSpline || modifier.kind == ModifierKind::RiverCarve;
+}
 
-[[nodiscard]] SplineHit closest_on_spline(Span<const TerrainPoint> points, f64 x, f64 z) noexcept {
-    SplineHit best;
-    if (points.size() < 2) {
-        return best;
-    }
-    f64 travelled = 0.0;
-    f64 total = 0.0;
-    for (usize index = 1; index < points.size(); ++index) {
-        const f64 dx = points[index].x - points[index - 1].x;
-        const f64 dz = points[index].z - points[index - 1].z;
-        total += std::sqrt((dx * dx) + (dz * dz));
-    }
-    if (total <= 0.0) {
-        return best;
-    }
-    for (usize index = 1; index < points.size(); ++index) {
-        const TerrainPoint& a = points[index - 1];
-        const TerrainPoint& b = points[index];
-        const f64 dx = b.x - a.x;
-        const f64 dz = b.z - a.z;
-        const f64 length_squared = (dx * dx) + (dz * dz);
-        f64 t = 0.0;
-        if (length_squared > 0.0) {
-            t = (((x - a.x) * dx) + ((z - a.z) * dz)) / length_squared;
-            t = (t < 0.0) ? 0.0 : t;
-            t = (t > 1.0) ? 1.0 : t;
-        }
-        const f64 px = a.x + (dx * t);
-        const f64 pz = a.z + (dz * t);
-        const f64 distance = std::sqrt(((x - px) * (x - px)) + ((z - pz) * (z - pz)));
-        const f64 segment = std::sqrt(length_squared);
-        if (!best.valid || distance < best.distance) {
-            best.valid = true;
-            best.distance = distance;
-            best.along = static_cast<f32>((travelled + (segment * t)) / total);
-        }
-        travelled += segment;
-    }
-    return best;
+[[nodiscard]] bool is_roadbed(const Modifier& modifier) noexcept {
+    return modifier.kind == ModifierKind::RoadSpline && modifier.profile == RoadProfile::Roadbed;
+}
+
+/// Where a roadbed's surface starts to wear, as a fraction of half its width.
+constexpr f64 kRoadWearFrom = 0.6;
+
+/// How far from its line a corridor writes anything. Its material is written over its width,
+/// whatever radius was declared for its height.
+[[nodiscard]] f64 corridor_reach(const Modifier& modifier) noexcept {
+    return std::max(static_cast<f64>(modifier.radius), static_cast<f64>(modifier.period) * 0.5);
+}
+
+/// Whether a corridor's bounds decide anything its segments do not: a declared radius narrower than
+/// the corridor cuts its height off at the bounds.
+[[nodiscard]] bool bounds_matter(const Modifier& modifier) noexcept {
+    return !is_corridor(modifier) || modifier.radius < modifier.period * 0.5F;
 }
 
 }  // namespace
@@ -196,6 +171,7 @@ ModifierStack::ModifierStack(Allocator& allocator, const TileLayout& layout, u64
       seed_(seed),
       modifiers_(allocator),
       points_(allocator),
+      point_heights_(allocator),
       samples_(allocator),
       dabs_(allocator),
       grids_(allocator),
@@ -260,6 +236,7 @@ Status ModifierStack::edit(u32 index, const Modifier& modifier) noexcept {
     Modifier updated = modifier;
     updated.first_point = modifiers_[index].first_point;
     updated.point_count = modifiers_[index].point_count;
+    updated.first_height = modifiers_[index].first_height;
     updated.first_sample = modifiers_[index].first_sample;
     updated.stamp_edge = modifiers_[index].stamp_edge;
     updated.first_dab = modifiers_[index].first_dab;
@@ -279,6 +256,39 @@ Status ModifierStack::add_spline(u32 index, Span<const TerrainPoint> points) noe
     }
     modifiers_[index].first_point = first;
     modifiers_[index].point_count = static_cast<u32>(points.size());
+    return ok();
+}
+
+Status ModifierStack::add_road(u32 index, Span<const RoadPoint> points) noexcept {
+    if (index >= modifiers_.size()) {
+        return fail(ErrorCode::OutOfRange, "terrain: no such modifier");
+    }
+    Modifier& modifier = modifiers_[index];
+    if (!is_roadbed(modifier) || points.size() < 2 || !(modifier.period > 0.0F) ||
+        !(modifier.shoulder >= 0.0F)) {
+        return fail(ErrorCode::InvalidArgument,
+                    "terrain: a road's line belongs to a roadbed with a width, and has two points");
+    }
+    const auto first_point = static_cast<u32>(points_.size());
+    const auto first_height = static_cast<u32>(point_heights_.size());
+    TerrainBounds bounds{points[0].x, points[0].z, points[0].x, points[0].z};
+    for (const RoadPoint& at : points) {
+        bounds.min_x = std::min(bounds.min_x, at.x);
+        bounds.min_z = std::min(bounds.min_z, at.z);
+        bounds.max_x = std::max(bounds.max_x, at.x);
+        bounds.max_z = std::max(bounds.max_z, at.z);
+        if (Status pushed = points_.push_back(TerrainPoint{at.x, at.z}); !pushed) {
+            return pushed;
+        }
+        if (Status pushed = point_heights_.push_back(at.height); !pushed) {
+            return pushed;
+        }
+    }
+    modifier.first_point = first_point;
+    modifier.first_height = first_height;
+    modifier.point_count = static_cast<u32>(points.size());
+    modifier.bounds = bounds;
+    modifier.radius = (modifier.period * 0.5F) + modifier.shoulder;
     return ok();
 }
 
@@ -455,8 +465,90 @@ Expected<ModifierStack::Padded, Error> ModifierStack::generate(Allocator& alloca
     return grid;
 }
 
-f32 ModifierStack::contribution(const Modifier& modifier, u32 index, Span<const BrushPoint> dabs,
-                                f64 x, f64 z, f32 current) const noexcept {
+ModifierStack::CorridorHit ModifierStack::closest(Span<const CorridorSegment> segments, f64 x,
+                                                  f64 z) noexcept {
+    CorridorHit best;
+    for (const CorridorSegment& segment : segments) {
+        const f64 dx = segment.to.x - segment.from.x;
+        const f64 dz = segment.to.z - segment.from.z;
+        const f64 length_squared = (dx * dx) + (dz * dz);
+        f64 t = 0.0;
+        if (length_squared > 0.0) {
+            t = (((x - segment.from.x) * dx) + ((z - segment.from.z) * dz)) / length_squared;
+            t = std::clamp(t, 0.0, 1.0);
+        }
+        const f64 px = segment.from.x + (dx * t);
+        const f64 pz = segment.from.z + (dz * t);
+        const f64 distance = std::sqrt(((x - px) * (x - px)) + ((z - pz) * (z - pz)));
+        if (best.valid && distance >= best.distance) {
+            continue;
+        }
+        best.valid = true;
+        best.distance = distance;
+        best.height =
+            segment.from_height + ((segment.to_height - segment.from_height) * static_cast<f32>(t));
+    }
+    return best;
+}
+
+f32 ModifierStack::corridor_height(const Modifier& modifier, const CorridorHit& hit,
+                                   f32 current) noexcept {
+    const f64 half_width = static_cast<f64>(modifier.period) * 0.5;
+    if (!hit.valid || half_width <= 0.0) {
+        return current;
+    }
+    if (is_roadbed(modifier)) {
+        const auto beyond = static_cast<f32>(hit.distance - half_width);
+        if (beyond <= 0.0F) {
+            return hit.height;
+        }
+        if (beyond >= modifier.shoulder) {
+            return current;
+        }
+        return current + ((hit.height - current) * smooth(1.0F - (beyond / modifier.shoulder)));
+    }
+    if (hit.distance > half_width) {
+        return current;
+    }
+    const f32 weight =
+        smooth(clamp_f32(static_cast<f32>(1.0 - (hit.distance / half_width)), 0.0F, 1.0F));
+    const f32 target =
+        (modifier.kind == ModifierKind::RoadSpline) ? modifier.height : current + modifier.height;
+    return current + ((target - current) * weight);
+}
+
+f32 ModifierStack::corridor_cover(const Modifier& modifier, const CorridorHit& hit, f64 x,
+                                  f64 z) const noexcept {
+    const f64 half_width = static_cast<f64>(modifier.period) * 0.5;
+    if (!hit.valid) {
+        return 0.0F;
+    }
+    if (!is_roadbed(modifier)) {
+        return (hit.distance > half_width) ? 0.0F : 1.0F;
+    }
+    // Whole over the middle of the road, and worn away from there to a little way into the
+    // shoulder.
+    const f64 inner = half_width * kRoadWearFrom;
+    const f64 outer =
+        half_width + std::min(static_cast<f64>(modifier.shoulder), half_width - inner);
+    const f32 across = clamp_f32(static_cast<f32>((hit.distance - inner) / (outer - inner)),  //
+                                 0.0F, 1.0F);
+    if (across <= 0.0F || across >= 1.0F) {
+        return (across <= 0.0F) ? 1.0F : 0.0F;
+    }
+    // Two sizes of wear, keyed by the place alone, so a road wears the same wherever it stands in
+    // the stack and two tiles agree about it. `across * (1 - across)` leaves both ends where they
+    // are.
+    const determinism::RandomStream stream{seed_, determinism::stream_id("terrain.stack.road.wear"),
+                                           determinism::StreamPurpose::Authoritative};
+    const f64 period = static_cast<f64>(modifier.period) * 0.75;
+    const f32 wear = (value_noise(stream, x, z, period, 0) * 1.2F) +
+                     (value_noise(stream, x, z, period * 0.3, 1) * 0.8F) - 1.0F;
+    return 1.0F - smooth(across + (wear * across * (1.0F - across)));
+}
+
+f32 ModifierStack::contribution(const Modifier& modifier, u32 index, const Near& near, f64 x, f64 z,
+                                f32 current) const noexcept {
     const TerrainBounds reach = modifier_reach(modifier);
     if (!reach.contains(x, z)) {
         return current;
@@ -518,24 +610,11 @@ f32 ModifierStack::contribution(const Modifier& modifier, u32 index, Span<const 
             return current + (samples_[offset] * modifier.amplitude);
         }
         case ModifierKind::RoadSpline:
-        case ModifierKind::RiverCarve: {
-            const Span<const TerrainPoint> points =
-                points_.span().subspan(modifier.first_point, modifier.point_count);
-            const SplineHit hit = closest_on_spline(points, x, z);
-            const f64 half_width = static_cast<f64>(modifier.period) * 0.5;
-            if (!hit.valid || half_width <= 0.0 || hit.distance > half_width) {
-                return current;
-            }
-            const f32 weight =
-                smooth(clamp_f32(static_cast<f32>(1.0 - (hit.distance / half_width)), 0.0F, 1.0F));
-            const f32 target = (modifier.kind == ModifierKind::RoadSpline)
-                                   ? modifier.height
-                                   : current + modifier.height;
-            return current + ((target - current) * weight);
-        }
+        case ModifierKind::RiverCarve:
+            return corridor_height(modifier, closest(near.segments, x, z), current);
         case ModifierKind::Brush: {
             const f32 weight =
-                clamp_f32(modifier.amplitude, 0.0F, 1.0F) * brush_weight(modifier, dabs, x, z);
+                clamp_f32(modifier.amplitude, 0.0F, 1.0F) * brush_weight(modifier, near.dabs, x, z);
             switch (modifier.brush) {
                 case BrushOp::Raise:
                     return current + (kBrushReliefMetres * weight);
@@ -638,10 +717,10 @@ void ModifierStack::diffuse(const Modifier& modifier, Span<const BrushPoint> dab
     }
 }
 
-void ModifierStack::apply(const Modifier& modifier, u32 index, Span<const BrushPoint> dabs,
+void ModifierStack::apply(const Modifier& modifier, u32 index, const Near& near,
                           const TileCoord& coord, Padded& grid) const noexcept {
     if (neighbourhood_passes(modifier) > 0) {
-        diffuse(modifier, dabs, coord, grid);
+        diffuse(modifier, near.dabs, coord, grid);
         return;
     }
     // Neither a hole nor a painted layer changes a height; `write_material()` writes them.
@@ -655,7 +734,7 @@ void ModifierStack::apply(const Modifier& modifier, u32 index, Span<const BrushP
         const f64 z = sample_z(coord, grid, j);
         for (u32 i = 0; i < grid.edge; ++i) {
             grid.at(i, j) =
-                contribution(modifier, index, dabs, sample_x(coord, grid, i), z, grid.at(i, j));
+                contribution(modifier, index, near, sample_x(coord, grid, i), z, grid.at(i, j));
         }
     }
 }
@@ -679,41 +758,59 @@ void ModifierStack::write_brush_material(const Modifier& modifier, Span<const Br
     }
 }
 
-void ModifierStack::write_material(const Modifier& modifier, Span<const BrushPoint> dabs,
+void ModifierStack::write_corridor_material(const Modifier& modifier,
+                                            Span<const CorridorSegment> segments,
+                                            const TileCoord& coord,
+                                            TerrainTile& tile) const noexcept {
+    // A texel is drawn over its whole quad, so a roadbed is asked at the quad's middle. A crowned
+    // road is asked at the quad's first corner, as documents that hold one were.
+    const f64 middle =
+        is_roadbed(modifier) ? layout_.tile_size(coord.level) / (2.0 * kTileQuads) : 0.0;
+    for (u32 j = 0; j < kTileTexels; ++j) {
+        for (u32 i = 0; i < kTileTexels; ++i) {
+            TerrainPoint at = sample_position(layout_, coord, i, j);
+            at.x += middle;
+            at.z += middle;
+            const f32 cover = corridor_cover(modifier, closest(segments, at.x, at.z), at.x, at.z);
+            if (cover <= 0.0F) {
+                continue;
+            }
+            // The decoration's own layer. "the road SHALL blend into the terrain material and
+            // suppress foliage placement along its width" — the suppression half is the declared
+            // decoration, asked through `suppresses_foliage()`.
+            MaterialTexel& texel = tile.texel(i, j);
+            if (cover < 1.0F) {
+                paint_texel(texel, modifier.layer, cover);
+                continue;
+            }
+            texel = MaterialTexel{};
+            texel.layer[0] = modifier.layer;
+            texel.weight[0] = 255;
+        }
+    }
+}
+
+void ModifierStack::write_material(const Modifier& modifier, const Near& near,
                                    const TileCoord& coord, TerrainTile& tile) const noexcept {
     if (modifier.kind == ModifierKind::Brush) {
         if (modifier.brush == BrushOp::Paint || modifier.brush == BrushOp::Hole) {
-            write_brush_material(modifier, dabs, coord, tile);
+            write_brush_material(modifier, near.dabs, coord, tile);
         }
+        return;
+    }
+    if (is_corridor(modifier)) {
+        write_corridor_material(modifier, near.segments, coord, tile);
+        return;
+    }
+    if (modifier.kind != ModifierKind::Hole) {
         return;
     }
     for (u32 j = 0; j < kTileTexels; ++j) {
         for (u32 i = 0; i < kTileTexels; ++i) {
             const TerrainPoint at = sample_position(layout_, coord, i, j);
-            if (modifier.kind == ModifierKind::Hole) {
-                if (modifier.bounds.contains(at.x, at.z)) {
-                    tile.set_hole(i, j, true);
-                }
-                continue;
+            if (modifier.bounds.contains(at.x, at.z)) {
+                tile.set_hole(i, j, true);
             }
-            if (modifier.kind != ModifierKind::RoadSpline &&
-                modifier.kind != ModifierKind::RiverCarve) {
-                continue;
-            }
-            const Span<const TerrainPoint> points =
-                points_.span().subspan(modifier.first_point, modifier.point_count);
-            const SplineHit hit = closest_on_spline(points, at.x, at.z);
-            if (!hit.valid || hit.distance > static_cast<f64>(modifier.period) * 0.5) {
-                continue;
-            }
-            // The decoration's own layer, blended at full weight over its width. "the road SHALL
-            // blend into the terrain material and suppress foliage placement along its width" —
-            // the suppression half is the declared decoration, asked through
-            // `suppresses_foliage()`.
-            MaterialTexel& texel = tile.texel(i, j);
-            texel = MaterialTexel{};
-            texel.layer[0] = modifier.layer;
-            texel.weight[0] = 255;
         }
     }
 }
@@ -724,13 +821,58 @@ TerrainBounds ModifierStack::read_area(const TileCoord& coord, u32 pad) const no
 }
 
 bool ModifierStack::touches(const Modifier& modifier, const TerrainBounds& area) noexcept {
-    if (modifier.kind != ModifierKind::RoadSpline && modifier.kind != ModifierKind::RiverCarve) {
+    if (!is_corridor(modifier)) {
         return modifier_reach(modifier).overlaps(area);
     }
-    // A corridor's material is written over its width, whatever radius was declared for its height.
-    const f64 half_width = static_cast<f64>(modifier.period) * 0.5;
-    return modifier.bounds.expanded(std::max(static_cast<f64>(modifier.radius), half_width))
-        .overlaps(area);
+    return modifier.bounds.expanded(corridor_reach(modifier)).overlaps(area);
+}
+
+Status ModifierStack::reaching_dabs(const Modifier& modifier, const TerrainBounds& area,
+                                    ReachingModifier& entry, Reaching& out) const noexcept {
+    entry.first_dab = static_cast<u32>(out.dabs.size());
+    const TerrainBounds near = area.expanded(static_cast<f64>(modifier.radius));
+    for (const BrushPoint& dab : dabs_of(modifier)) {
+        if (!near.contains(dab.x, dab.z)) {
+            continue;
+        }
+        if (Status pushed = out.dabs.push_back(dab); !pushed) {
+            return pushed;
+        }
+        ++entry.dab_count;
+    }
+    return ok();
+}
+
+Status ModifierStack::reaching_segments(const Modifier& modifier, const TerrainBounds& area,
+                                        ReachingModifier& entry, Reaching& out) const noexcept {
+    entry.first_segment = static_cast<u32>(out.segments.size());
+    if (!is_corridor(modifier)) {
+        return ok();
+    }
+    const TerrainBounds near = area.expanded(corridor_reach(modifier));
+    const Span<const TerrainPoint> points =
+        points_.span().subspan(modifier.first_point, modifier.point_count);
+    const Span<const f32> heights =
+        is_roadbed(modifier)
+            ? point_heights_.span().subspan(modifier.first_height, modifier.point_count)
+            : Span<const f32>();
+    for (usize index = 1; index < points.size(); ++index) {
+        const TerrainPoint& a = points[index - 1];
+        const TerrainPoint& b = points[index];
+        const TerrainBounds bounds{std::min(a.x, b.x), std::min(a.z, b.z), std::max(a.x, b.x),
+                                   std::max(a.z, b.z)};
+        if (!bounds.overlaps(near)) {
+            continue;
+        }
+        const bool sloped = !heights.empty();
+        const CorridorSegment segment{a, b, sloped ? heights[index - 1] : 0.0F,
+                                      sloped ? heights[index] : 0.0F};
+        if (Status pushed = out.segments.push_back(segment); !pushed) {
+            return pushed;
+        }
+        ++entry.segment_count;
+    }
+    return ok();
 }
 
 Expected<ModifierStack::Reaching, Error> ModifierStack::reaching(
@@ -741,18 +883,17 @@ Expected<ModifierStack::Reaching, Error> ModifierStack::reaching(
         if (!modifier.enabled || !touches(modifier, area)) {
             continue;
         }
-        ReachingModifier entry{index, static_cast<u32>(out.dabs.size()), 0};
-        const TerrainBounds near = area.expanded(static_cast<f64>(modifier.radius));
-        for (const BrushPoint& dab : dabs_of(modifier)) {
-            if (!near.contains(dab.x, dab.z)) {
-                continue;
-            }
-            if (Status pushed = out.dabs.push_back(dab); !pushed) {
-                return make_unexpected(pushed.error());
-            }
-            ++entry.dab_count;
+        ReachingModifier entry;
+        entry.index = index;
+        if (Status found = reaching_dabs(modifier, area, entry, out); !found) {
+            return make_unexpected(found.error());
         }
-        if (modifier.kind == ModifierKind::Brush && entry.dab_count == 0) {
+        if (Status found = reaching_segments(modifier, area, entry, out); !found) {
+            return make_unexpected(found.error());
+        }
+        const bool elsewhere = (modifier.kind == ModifierKind::Brush && entry.dab_count == 0) ||
+                               (is_corridor(modifier) && entry.segment_count == 0);
+        if (elsewhere) {
             continue;
         }
         if (Status pushed = out.modifiers.push_back(entry); !pushed) {
@@ -778,7 +919,7 @@ Expected<TerrainTile, Error> ModifierStack::evaluate(Allocator& allocator,
     }
     const Reaching& near = found.value();
     for (const ReachingModifier& entry : near.modifiers.span()) {
-        apply(modifiers_[entry.index], entry.index, near.dabs_of(entry), coord, grid);
+        apply(modifiers_[entry.index], entry.index, near.near(entry), coord, grid);
     }
 
     Expected<TerrainTile, Error> made =
@@ -793,7 +934,7 @@ Expected<TerrainTile, Error> ModifierStack::evaluate(Allocator& allocator,
         }
     }
     for (const ReachingModifier& entry : near.modifiers.span()) {
-        write_material(modifiers_[entry.index], near.dabs_of(entry), coord, tile);
+        write_material(modifiers_[entry.index], near.near(entry), coord, tile);
     }
     tile.refresh_extent(layout_);
     tile.derivation_key = derivation_key(coord);
@@ -826,6 +967,10 @@ namespace {
     key = hash_f32(key, modifier.height);
     key = hash_f32(key, modifier.radius);
     key = hash_combine(key, modifier.iterations);
+    if (is_roadbed(modifier)) {
+        key = hash_combine(key, static_cast<u64>(modifier.profile));
+        key = hash_f32(key, modifier.shoulder);
+    }
     return hash_combine(key, modifier.layer);
 }
 
@@ -865,6 +1010,24 @@ u64 ModifierStack::hash_points(u64 key, const Modifier& modifier) const noexcept
          points_.span().subspan(modifier.first_point, modifier.point_count)) {
         key = hash_f64(key, at.x);
         key = hash_f64(key, at.z);
+    }
+    if (is_roadbed(modifier)) {
+        for (const f32 height :
+             point_heights_.span().subspan(modifier.first_height, modifier.point_count)) {
+            key = hash_f32(key, height);
+        }
+    }
+    return key;
+}
+
+u64 ModifierStack::hash_segments(u64 key, Span<const CorridorSegment> segments) noexcept {
+    for (const CorridorSegment& segment : segments) {
+        key = hash_f64(key, segment.from.x);
+        key = hash_f64(key, segment.from.z);
+        key = hash_f64(key, segment.to.x);
+        key = hash_f64(key, segment.to.z);
+        key = hash_f32(key, segment.from_height);
+        key = hash_f32(key, segment.to_height);
     }
     return key;
 }
@@ -909,12 +1072,14 @@ Expected<u64, Error> ModifierStack::evaluation_key(Allocator& allocator,
     for (const ReachingModifier& entry : found.value().modifiers.span()) {
         const Modifier& modifier = modifiers_[entry.index];
         key = hash_numbers(key, modifier, entry.index);
-        // A stroke's bounds follow from its dabs, and grow with dabs this tile never reads.
-        if (modifier.kind != ModifierKind::Brush) {
+        const Near near = found.value().near(entry);
+        // A stroke's bounds follow from its dabs, and a road's from its points, and both grow with
+        // ones this tile never reads.
+        if (modifier.kind != ModifierKind::Brush && bounds_matter(modifier)) {
             key = hash_bounds(key, modifier.bounds);
         }
-        key = hash_points(key, modifier);
-        key = hash_brush(key, modifier, found.value().dabs_of(entry));
+        key = hash_segments(key, near.segments);
+        key = hash_brush(key, modifier, near.dabs);
         key = hash_grids(key, modifier);
     }
     return key;

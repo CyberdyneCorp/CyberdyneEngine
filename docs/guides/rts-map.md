@@ -72,6 +72,14 @@ the fog of war's grid sized over the map's ground (`map::map_bounds`, `HostOptio
 the game's rules: what it changes is which ground the GI holds and the fog's grid covers.
 `cy_sample_rts-api --map <frontier.cypak>` without `--render` runs the session headless on it.
 
+**The lake's shore.** On `high` and `medium` the ground is wet up to about 0.35 m above the lake, with an
+uneven edge, and the shallows turn from sand into the lake's colour. The lake is opaque, so it is drawn
+0.22 m lower and the ground in between takes on its look. Where units can walk is unchanged. It costs about
+0.02 ms at 1920x1080 in the 200-unit stress. The band goes by height alone, so a dry hollow as low as the
+lake is damp too.
+
+![The lake before, left, and after, right](../design/images/rts-map-shore.png)
+
 **Close to the ground.** The layers' colour and normal textures are 1024 texels a repeat, 2 to 5 mm
 each. `high` reads them with eight samples along a slant; without those a walking camera sees a coarser
 level than the texture has. Its cells of offset and turned texture hide the repeat.

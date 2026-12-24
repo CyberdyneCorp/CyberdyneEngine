@@ -1,0 +1,9 @@
+RTX 5060, Vulkan, the real editor window (1600x950) in a nested X server, hosted runtime at 60 Hz, dev
+profile. Pointer moves every 8 ms for 3 s. Evaluations are the engine's generation count over the drag.
+
+                         terrain 128 m, 2 tiles     1024 m, 16 tiles
+Raise brush, radius 8    20.3  20.6  19.3           28.9  31.0  28.9     evaluations a second
+a road's point dragged   35.9  34.9  36.3  34.3     30.0  30.2  30.9  31.3
+
+The machine's load average was 18 to 23, from other builds, so these compare the two gestures with each other
+and not with the figures in other changes. The dragged roads had three points at 128 m and two at 1024 m.

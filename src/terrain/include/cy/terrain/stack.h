@@ -55,6 +55,7 @@
 #include <cy/core/determinism/random.h>
 #include <cy/core/memory/array.h>
 #include <cy/terrain/heightmap.h>
+#include <cy/terrain/road.h>
 #include <cy/terrain/tile.h>
 
 namespace cy::terrain {
@@ -103,6 +104,16 @@ enum class BrushOp : u8 {
 };
 
 [[nodiscard]] const char* brush_op_name(BrushOp op) noexcept;
+
+/// The cross-section a `RoadSpline` cuts.
+enum class RoadProfile : u8 {
+    /// Level with `Modifier::height` along the centre line only, easing to the ground at half the
+    /// width, and surfaced to a hard edge there.
+    Crown = 0,
+    /// Level across the whole width at the height the road has there, easing to the ground over
+    /// `Modifier::shoulder` metres beyond it, with a surface that wears away unevenly at its edges.
+    Roadbed,
+};
 
 /// Metres a raise or lower brush moves the surface at full strength, pressure and weight.
 inline constexpr f32 kBrushReliefMetres = 4.0F;
@@ -168,9 +179,18 @@ struct Modifier {
     /// placement along its width."
     bool suppresses_foliage = false;
 
-    /// Spline control points, as a range in the stack's point pool. Set by `add_spline()`.
+    /// RoadSpline: the cross-section.
+    RoadProfile profile = RoadProfile::Crown;
+    /// Roadbed: metres beyond the road's edge over which the ground returns to its own height.
+    f32 shoulder = 0.0F;
+
+    /// Spline control points, as a range in the stack's point pool. Set by `add_spline()` and
+    /// `add_road()`.
     u32 first_point = 0;
     u32 point_count = 0;
+    /// The height at each of those points, as a range in the stack's height pool of the same
+    /// length, when `add_road()` gave them.
+    u32 first_height = 0;
     /// Sculpt samples, as a range in the stack's sample pool, over a `stamp_edge` x `stamp_edge`
     /// grid spanning `bounds`. Set by `add_sculpt()`.
     u32 first_sample = 0;
@@ -217,6 +237,9 @@ public:
 
     /// Attach a polyline to a modifier, in absolute world coordinates.
     [[nodiscard]] Status add_spline(u32 index, Span<const TerrainPoint> points) noexcept;
+    /// Attach a road's line, with its height at every point, to a `Roadbed` modifier, and set its
+    /// bounds and radius to what the road and its shoulders reach. `smooth_road()` makes the line.
+    [[nodiscard]] Status add_road(u32 index, Span<const RoadPoint> points) noexcept;
     /// Attach a sculpt stamp: `edge * edge` offsets in metres, spanning the modifier's bounds.
     [[nodiscard]] Status add_sculpt(u32 index, u32 edge, Span<const f32> offsets) noexcept;
     /// Attach a brush stroke's dabs to a `Brush` modifier, and set its bounds to the dabs' extent
@@ -280,21 +303,44 @@ private:
         [[nodiscard]] f32 at(u32 i, u32 j) const noexcept { return heights[(j * edge) + i]; }
     };
 
-    /// A modifier that reaches an area, with the range of its dabs that do.
+    /// One straight piece of a road or a river, with its height at each end.
+    struct CorridorSegment {
+        TerrainPoint from;
+        TerrainPoint to;
+        f32 from_height = 0.0F;
+        f32 to_height = 0.0F;
+    };
+    /// What a corridor is at a position: how far off its line, and the line's height there.
+    struct CorridorHit {
+        f64 distance = 0.0;
+        f32 height = 0.0F;
+        bool valid = false;
+    };
+    /// The parts of a modifier's own data that reach an area.
+    struct Near {
+        Span<const BrushPoint> dabs;
+        Span<const CorridorSegment> segments;
+    };
+    /// A modifier that reaches an area, with the ranges of its dabs and segments that do.
     struct ReachingModifier {
         u32 index = 0;
         u32 first_dab = 0;
         u32 dab_count = 0;
+        u32 first_segment = 0;
+        u32 segment_count = 0;
     };
     /// The enabled modifiers that reach an area, in stack order.
     struct Reaching {
         Array<ReachingModifier> modifiers;
         Array<BrushPoint> dabs;
+        Array<CorridorSegment> segments;
 
-        explicit Reaching(Allocator& allocator) noexcept : modifiers(allocator), dabs(allocator) {}
+        explicit Reaching(Allocator& allocator) noexcept
+            : modifiers(allocator), dabs(allocator), segments(allocator) {}
 
-        [[nodiscard]] Span<const BrushPoint> dabs_of(const ReachingModifier& entry) const noexcept {
-            return dabs.span().subspan(entry.first_dab, entry.dab_count);
+        [[nodiscard]] Near near(const ReachingModifier& entry) const noexcept {
+            return Near{dabs.span().subspan(entry.first_dab, entry.dab_count),
+                        segments.span().subspan(entry.first_segment, entry.segment_count)};
         }
     };
 
@@ -304,22 +350,37 @@ private:
     [[nodiscard]] static bool touches(const Modifier& modifier, const TerrainBounds& area) noexcept;
     [[nodiscard]] Expected<Reaching, Error> reaching(Allocator& allocator,
                                                      const TerrainBounds& area) const noexcept;
+    /// Append the dabs, or the segments, of one modifier that reach an area.
+    [[nodiscard]] Status reaching_dabs(const Modifier& modifier, const TerrainBounds& area,
+                                       ReachingModifier& entry, Reaching& out) const noexcept;
+    [[nodiscard]] Status reaching_segments(const Modifier& modifier, const TerrainBounds& area,
+                                           ReachingModifier& entry, Reaching& out) const noexcept;
+    [[nodiscard]] static CorridorHit closest(Span<const CorridorSegment> segments, f64 x,
+                                             f64 z) noexcept;
+    [[nodiscard]] static f32 corridor_height(const Modifier& modifier, const CorridorHit& hit,
+                                             f32 current) noexcept;
+    /// How much of a texel the corridor's surface covers there, zero to one.
+    [[nodiscard]] f32 corridor_cover(const Modifier& modifier, const CorridorHit& hit, f64 x,
+                                     f64 z) const noexcept;
+    void write_corridor_material(const Modifier& modifier, Span<const CorridorSegment> segments,
+                                 const TileCoord& coord, TerrainTile& tile) const noexcept;
     [[nodiscard]] Span<const BrushPoint> dabs_of(const Modifier& modifier) const noexcept;
     [[nodiscard]] static f32 brush_weight(const Modifier& modifier, Span<const BrushPoint> dabs,
                                           f64 x, f64 z) noexcept;
     [[nodiscard]] u64 hash_ground(const TileCoord& coord) const noexcept;
     [[nodiscard]] u64 hash_points(u64 key, const Modifier& modifier) const noexcept;
+    [[nodiscard]] static u64 hash_segments(u64 key, Span<const CorridorSegment> segments) noexcept;
     [[nodiscard]] u64 hash_grids(u64 key, const Modifier& modifier) const noexcept;
     [[nodiscard]] u32 halo_samples(const TileCoord& coord) const noexcept;
     [[nodiscard]] Expected<Padded, Error> generate(Allocator& allocator, const TileCoord& coord,
                                                    u32 pad) const noexcept;
-    void apply(const Modifier& modifier, u32 index, Span<const BrushPoint> dabs,
-               const TileCoord& coord, Padded& grid) const noexcept;
+    void apply(const Modifier& modifier, u32 index, const Near& near, const TileCoord& coord,
+               Padded& grid) const noexcept;
     /// The modifier's contribution at one position, in metres, and the weight it carries there.
-    [[nodiscard]] f32 contribution(const Modifier& modifier, u32 index, Span<const BrushPoint> dabs,
-                                   f64 x, f64 z, f32 current) const noexcept;
-    void write_material(const Modifier& modifier, Span<const BrushPoint> dabs,
-                        const TileCoord& coord, TerrainTile& tile) const noexcept;
+    [[nodiscard]] f32 contribution(const Modifier& modifier, u32 index, const Near& near, f64 x,
+                                   f64 z, f32 current) const noexcept;
+    void write_material(const Modifier& modifier, const Near& near, const TileCoord& coord,
+                        TerrainTile& tile) const noexcept;
     void write_brush_material(const Modifier& modifier, Span<const BrushPoint> dabs,
                               const TileCoord& coord, TerrainTile& tile) const noexcept;
     /// Blend each sample toward its four neighbours' mean, once per declared pass: an erosion
@@ -336,6 +397,7 @@ private:
     TerrainGenerator generator_;
     Array<Modifier> modifiers_;
     Array<TerrainPoint> points_;
+    Array<f32> point_heights_;
     Array<f32> samples_;
     Array<BrushPoint> dabs_;
     struct Grid {

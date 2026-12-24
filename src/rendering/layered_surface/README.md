@@ -21,6 +21,8 @@ OpenSpec change `add-layered-terrain-material`.
 | Height blending: `weight * 2^(sharpness * height)` | stones stand through grass, with no threshold to alias |
 | Surface-gradient normals | relief on any plane, on a surface with no tangents |
 | Macro and meso noise on the colour | variation past the texture's repeat |
+| The wet shore: darker, smoother ground up to an uneven edge above `SurfaceReceiver::water` | no hard line between ground and water; one comparison for ground away from it |
+| The shallows (`ShoreLook::shallows_metres`): ground just under opaque water turns into its colour | the same from below, for water drawn as an opaque surface that far lower. Zero under water that refracts |
 
 It returns a surface and never sees a light. It is named for what it shades and links nothing of
 `cy::terrain`, which forbids a terrain-specific renderer.

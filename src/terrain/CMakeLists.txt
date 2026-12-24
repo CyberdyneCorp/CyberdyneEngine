@@ -64,10 +64,12 @@ cy_add_module(
     SOURCES
         src/collision.cpp
         src/deform.cpp
+        src/detail.cpp
         src/heightmap.cpp
         src/material.cpp
         src/meshing.cpp
         src/region.cpp
+        src/road.cpp
         src/stack.cpp
         src/surface.cpp
         src/system.cpp

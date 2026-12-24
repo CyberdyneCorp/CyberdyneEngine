@@ -721,7 +721,8 @@ struct Renderer::State {
         placed.weights = slots.back();
         cy::Array<u32> table(*allocator);
         if (Status packed =
-                map::pack_layers(layers, placed, layered::ground_tier_features(choice.tier), table);
+                map::pack_layers(layers, placed, layered::ground_tier_features(choice.tier),
+                                 layered::ShoreLook{}, table);
             !packed) {
             return packed;
         }

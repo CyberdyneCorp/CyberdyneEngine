@@ -90,7 +90,10 @@ public:
     /// Send layers as a device that samples no BC5 or BC7 takes them, from the next one read.
     void set_uncompressed(bool uncompressed) noexcept { uncompressed_ = uncompressed; }
 
-    void place(u32 slot, Vec3 eye_from_corner) noexcept { ground_.place(slot, eye_from_corner); }
+    /// `water` is the height of the water beside the terrain, above its corner.
+    void place(u32 slot, Vec3 eye_from_corner, f32 water) noexcept {
+        ground_.place(slot, eye_from_corner, water);
+    }
     void select(rendering::pipeline::DrawPipelineSelection& out) const noexcept {
         ground_.select(out);
     }

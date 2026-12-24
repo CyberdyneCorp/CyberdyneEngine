@@ -14,6 +14,8 @@ namespace {
 
 constexpr f32 kProjectionFloor = std::numbers::inv_sqrt3_v<f32>;
 constexpr f32 kCellBand = 0.25F;
+constexpr f32 kShoreLimit = 3.0F;
+constexpr Vec3 kWetDarkening{0.45F, 0.42F, 0.30F};
 
 // --- cy/noise.slang ------------------------------------------------------------------------------
 
@@ -317,6 +319,62 @@ SurfaceProjection project_surface(Vec3 normal, bool sides) noexcept {
     return projection;
 }
 
+namespace {
+
+/// `CyLayerGround`.
+struct Ground {
+    Vec3 albedo;
+    f32 roughness = 1.0F;
+    Vec3 slope;
+    Vec3 normal;
+};
+
+[[nodiscard]] f32 mix(f32 from, f32 to, f32 share) noexcept {
+    return from + ((to - from) * share);
+}
+
+[[nodiscard]] Vec3 mix(Vec3 from, Vec3 to, f32 share) noexcept {
+    return from + ((to - from) * share);
+}
+
+/// `cyLayerShore`.
+void wet_shore(Span<const u32> table, const SurfaceReceiver& receiver, f32 height,
+               Ground& ground) noexcept {
+    const f32 above = receiver.position.y - receiver.water;
+    const f32 reach = table_float(table, 16);
+    if (above >= reach * kShoreLimit) {
+        return;
+    }
+    const auto noise = [&](f32 metres, f32 lane) {
+        const Vec3 at{receiver.position.x / metres, receiver.position.z / metres, lane};
+        return (value_noise(at) * 2.0F) - 1.0F;
+    };
+    const f32 strays = 1.0F + (((height * 2.0F) - 1.0F) * 0.25F) - (noise(1.7F, 83.5F) * 0.3F) -
+                       (noise(0.43F, 19.5F) * 0.1F);
+    const f32 along = saturate(((above * strays) - (reach * 0.4F)) / (reach - (reach * 0.4F)));
+    const f32 wet = 1.0F - (along * along * (3.0F - (2.0F * along)));
+    ground.albedo = cwise_mul(ground.albedo,
+                              Vec3{1.0F - (kWetDarkening.x * wet), 1.0F - (kWetDarkening.y * wet),
+                                   1.0F - (kWetDarkening.z * wet)});
+    ground.roughness *= 1.0F - (0.65F * wet);
+    ground.slope = ground.slope * (1.0F - (0.5F * wet));
+    const f32 shallows = table_float(table, 17);
+    if (shallows <= 0.0F || above >= 0.0F) {
+        return;
+    }
+    const f32 left = 1.0F - saturate(-above / shallows);
+    const f32 cover = 1.0F - (left * left);
+    const Vec3 water{table_float(table, 18), table_float(table, 19), table_float(table, 20)};
+    ground.albedo = Vec3{mix(ground.albedo.x, water.x, 1.0F - (left * left * left * left)),
+                         mix(ground.albedo.y, water.y, cover),
+                         mix(ground.albedo.z, water.z, 1.0F - (left * left * left))};
+    ground.roughness = mix(ground.roughness, table_float(table, 21), saturate(-above / 0.02F));
+    ground.slope = ground.slope * (1.0F - cover);
+    ground.normal = normalize(mix(ground.normal, Vec3{0.0F, 1.0F, 0.0F}, cover));
+}
+
+}  // namespace
+
 LayeredSurface evaluate_layered_surface(Span<const u32> table, const LayerTextures& textures,
                                         const SurfaceReceiver& receiver) noexcept {
     f32 weights[kMaxRegionLayers];
@@ -332,6 +390,7 @@ LayeredSurface evaluate_layered_surface(Span<const u32> table, const LayerTextur
     Vec3 albedo;
     f32 roughness = 0.0F;
     f32 occlusion = 0.0F;
+    f32 height = 0.0F;
     Vec3 slope;
     f32 total = 0.0F;
     for (u32 layer = 0; layer < count; ++layer) {
@@ -346,6 +405,7 @@ LayeredSurface evaluate_layered_surface(Span<const u32> table, const LayerTextur
         albedo = albedo + (cwise_mul(sample.colour, tint) * claim);
         roughness += sample.data.x * claim;
         occlusion += sample.data.y * claim;
+        height += sample.data.z * claim;
         slope = slope + (sample.slope * claim);
         total += claim;
     }
@@ -354,14 +414,21 @@ LayeredSurface evaluate_layered_surface(Span<const u32> table, const LayerTextur
     const f32 scale = 1.0F / total;
     const Vec3 lit =
         albedo * (scale * broad_variation(table, Vec2{receiver.position.x, receiver.position.z}));
-    surface.albedo = Vec3{saturate(lit.x), saturate(lit.y), saturate(lit.z)};
-    surface.roughness = std::clamp(roughness * scale, 0.02F, 1.0F);
+    Ground ground;
+    ground.albedo = Vec3{saturate(lit.x), saturate(lit.y), saturate(lit.z)};
+    ground.roughness = roughness * scale;
+    ground.slope = slope * scale;
+    ground.normal = receiver.normal;
+    if ((features & kLayerWetShore) != 0U) {
+        wet_shore(table, receiver, height * scale, ground);
+    }
+    surface.albedo = ground.albedo;
+    surface.roughness = std::clamp(ground.roughness, 0.02F, 1.0F);
     surface.occlusion = saturate(occlusion * scale);
-    surface.normal = receiver.normal;
+    surface.normal = ground.normal;
     if ((features & kLayerNormalMaps) != 0U) {
-        const Vec3 gradient = slope * scale;
-        const Vec3 along = gradient - (receiver.normal * dot(receiver.normal, gradient));
-        surface.normal = normalize(receiver.normal - along);
+        const Vec3 along = ground.slope - (ground.normal * dot(ground.normal, ground.slope));
+        surface.normal = normalize(ground.normal - along);
     }
     return surface;
 }

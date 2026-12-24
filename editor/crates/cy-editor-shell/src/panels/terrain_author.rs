@@ -13,7 +13,7 @@ use cy_editor_core::ids::NodeId;
 use cy_editor_core::value::Value;
 use cy_editor_interface::specialised::painting::Sample;
 use cy_editor_services::terrain::{
-    MAX_EXTENT, MAX_TILES, TerrainModifier, TerrainSize, TerrainStack,
+    MAX_EXTENT, MAX_TILES, TerrainLayer, TerrainModifier, TerrainSize, TerrainStack,
 };
 use cy_editor_services::terrain_generators::{
     GENERATORS, Generator, Parameter, Placement, generator,
@@ -85,6 +85,27 @@ impl AuthorInputs {
         self.open = Some(modifier);
     }
 
+    /// The generator modifier whose parameters are shown.
+    #[must_use]
+    pub const fn shown(&self) -> Option<NodeId> {
+        self.open
+    }
+
+    /// Show no modifier's parameters.
+    pub const fn show_none(&mut self) {
+        self.open = None;
+    }
+
+    /// The value the add form has for one of a generator's parameters.
+    pub(super) fn chosen(&self, generator: &Generator, parameter: &Parameter) -> Value {
+        let value = self
+            .values
+            .get(&(generator.command, parameter.name))
+            .copied()
+            .unwrap_or(parameter.default);
+        parameter.value(value)
+    }
+
     /// Take a finished gesture as the add form's position. A crater stands where it ended.
     pub fn place(&mut self, samples: &[Sample]) {
         self.placing = false;
@@ -108,7 +129,7 @@ impl AuthorInputs {
 
 fn positions_text<'a>(samples: impl Iterator<Item = &'a Sample>) -> String {
     samples
-        .map(|sample| format!("{:.3} {:.3}", sample.x, sample.y))
+        .map(|sample| format!("{:.5} {:.5}", sample.x, sample.y))
         .collect::<Vec<_>>()
         .join("; ")
 }
@@ -244,14 +265,7 @@ pub(super) fn add_generator(
                 }
             });
             let generator = &GENERATORS[inputs.generator];
-            for parameter in generator.parameters {
-                let value = inputs
-                    .values
-                    .entry((generator.command, parameter.name))
-                    .or_insert(parameter.default);
-                row(ui, parameter.label, drag(parameter, value))
-                    .on_hover_text(parameter.description);
-            }
+            add_parameters(ui, inputs, generator);
             position_fields(ui, inputs, generator);
             if ui.button(format!("Add {}", generator.label)).clicked() {
                 intents.push(Intent::Invoke(
@@ -260,6 +274,21 @@ pub(super) fn add_generator(
                 ));
             }
         });
+}
+
+/// The add form's fields for a generator's numbers.
+pub(super) fn add_parameters(
+    ui: &mut egui::Ui,
+    inputs: &mut AuthorInputs,
+    generator: &'static Generator,
+) {
+    for parameter in generator.parameters {
+        let value = inputs
+            .values
+            .entry((generator.command, parameter.name))
+            .or_insert(parameter.default);
+        row(ui, parameter.label, drag(parameter, value)).on_hover_text(parameter.description);
+    }
 }
 
 fn position_fields(ui: &mut egui::Ui, inputs: &mut AuthorInputs, generator: &Generator) {
@@ -288,12 +317,7 @@ fn added(
 ) -> Arguments {
     let mut arguments = on(terrain);
     for parameter in generator.parameters {
-        let value = inputs
-            .values
-            .get(&(generator.command, parameter.name))
-            .copied()
-            .unwrap_or(parameter.default);
-        arguments = arguments.with(parameter.name, parameter.value(value));
+        arguments = arguments.with(parameter.name, inputs.chosen(generator, parameter));
     }
     let positions = Value::Text(inputs.positions.clone());
     match generator.placement {
@@ -339,6 +363,7 @@ pub(super) fn modifier_parameters(
     ui: &mut egui::Ui,
     inputs: &mut AuthorInputs,
     modifier: &TerrainModifier,
+    layers: &[TerrainLayer],
     intents: &mut Vec<Intent>,
 ) {
     let Some(generator) = generator(&modifier.kind).filter(|_| inputs.open == Some(modifier.id))
@@ -367,7 +392,46 @@ pub(super) fn modifier_parameters(
             let response = row(ui, label, egui::TextEdit::singleline(&mut text));
             commit(inputs, modifier.id, name, &response, text, intents);
         }
+        if generator.placement == Placement::Path {
+            surface_layer(ui, modifier, layers, intents);
+        }
     });
+}
+
+/// What a road is surfaced with.
+fn surface_layer(
+    ui: &mut egui::Ui,
+    modifier: &TerrainModifier,
+    layers: &[TerrainLayer],
+    intents: &mut Vec<Intent>,
+) {
+    const BASE: &str = "Unpainted ground";
+    let mut wanted = modifier.layer;
+    let named = layers.iter().find(|layer| Some(layer.id) == wanted);
+    egui::ComboBox::new(("terrain-road-layer", modifier.id), "Surface")
+        .selected_text(named.map_or(BASE, |layer| layer.name.as_str()))
+        .show_ui(ui, |ui| {
+            ui.selectable_value(&mut wanted, None, BASE);
+            for layer in layers {
+                ui.selectable_value(&mut wanted, Some(layer.id), &layer.name)
+                    .on_hover_text(&layer.material);
+            }
+        });
+    if wanted != modifier.layer {
+        let layer = wanted.map_or_else(String::new, |layer| layer.to_string());
+        intents.push(set(modifier.id, "layer", layer));
+    }
+}
+
+/// One `terrain.modifier.set`.
+pub(super) fn set(modifier: NodeId, parameter: &str, value: String) -> Intent {
+    Intent::Invoke(
+        "terrain.modifier.set".into(),
+        Arguments::new()
+            .with("modifier", Value::Text(modifier.to_string()))
+            .with("parameter", Value::Text(parameter.into()))
+            .with("value", Value::Text(value)),
+    )
 }
 
 /// The parameters a generator takes as text: name, label, and what the modifier records.
@@ -421,13 +485,7 @@ fn commit(
         return;
     }
     if let Some((_, _, value)) = inputs.pending.take() {
-        intents.push(Intent::Invoke(
-            "terrain.modifier.set".into(),
-            Arguments::new()
-                .with("modifier", Value::Text(modifier.to_string()))
-                .with("parameter", Value::Text(name.into()))
-                .with("value", Value::Text(value)),
-        ));
+        intents.push(set(modifier, name, value));
     }
 }
 

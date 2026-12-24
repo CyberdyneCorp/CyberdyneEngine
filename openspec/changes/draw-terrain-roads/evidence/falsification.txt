@@ -1,0 +1,52 @@
+noticed   the climb overshoots its points
+            a road between two points is straight, and its climb never overshoots
+
+noticed   the curve is straight pieces
+            a road's curve passes through its points and bends between them
+
+noticed   a road is level only on its line
+            a road is level across its width and its shoulders ease to the ground
+
+noticed   a road's edge is a clean cut
+            a road's surface is whole in the middle and wears away unevenly at its edges
+
+noticed   a road's surface lies off its line
+            a road's surface lies as far to one side of its line as to the other
+
+noticed   a road reaches only as far as its width
+            an updated region is a whole evaluation's bytes: random edits, fifth seed
+
+noticed   a road being moved marks navigation stale
+            terrain.evaluate: a road being moved shows its ground and marks nothing stale
+            terrain.evaluate: a road from an earlier document can be moved too
+
+noticed   a road from an earlier document cannot be moved
+            terrain.evaluate: a road from an earlier document can be moved too
+
+noticed   every point stands on the ground under the first
+            terrain.evaluate: a roadbed stands on the ground under each of its points
+
+noticed   the line is taken before its points
+            terrain_road::tests::a_press_takes_the_point_before_the_line_and_the_line_before_the_ground
+
+noticed   a road may be left with one point
+            terrain_road::tests::a_road_keeps_two_points_and_takes_no_more_than_the_engine_does
+
+noticed   a moved road is not recorded
+            a_point_is_put_in_the_line_and_taken_out_again
+            a_road_is_placed_and_carried_on_by_clicks
+            a_road_taken_away_while_it_is_dragged_ends_the_drag
+            dragging_a_point_shows_the_engine_the_road_and_records_it_once
+            letting_go_of_a_road_begins_another_and_a_click_on_one_takes_it_up_again
+
+noticed   the ground does not follow a dragged point
+            dragging_a_point_shows_the_engine_the_road_and_records_it_once
+
+noticed   a press on another road's line changes it
+            letting_go_of_a_road_begins_another_and_a_click_on_one_takes_it_up_again
+
+noticed   Escape records the drag it cancels
+            dragging_a_point_shows_the_engine_the_road_and_records_it_once
+
+noticed   Delete does nothing over the viewport
+            a_point_is_put_in_the_line_and_taken_out_again

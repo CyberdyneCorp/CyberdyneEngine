@@ -14,8 +14,8 @@ cy_add_module(
     TYPE STATIC
     SOURCES src/layered_ground.cpp
     PUBLIC_INCLUDE_DIRS "${CMAKE_CURRENT_SOURCE_DIR}/include"
-    PUBLIC_DEPENDENCIES cy::core-base cy::core-math cy::rendering-pipeline cy::rhi
-    PRIVATE_DEPENDENCIES cy::rendering-layered-surface)
+    PUBLIC_DEPENDENCIES cy::core-base cy::core-math cy::rendering-layered-surface
+                        cy::rendering-pipeline cy::rhi)
 
 if(CY_BUILD_TESTS AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/CMakeLists.txt")
     add_subdirectory(tests)

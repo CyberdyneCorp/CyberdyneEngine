@@ -28,10 +28,16 @@
 //     4 road       f32 width, u8 has_height, f32 height (ignored, and zero, without has_height: the
 //                  road then levels to the ground under its first point), u32 point_count,
 //                  point_count x (f32 x, f32 z)
+//     6 roadbed    f32 width, f32 shoulder, u8 has_height, f32 height, u32 point_count,
+//                  point_count x (f32 x, f32 z). A road 4 is level along its centre line only; this
+//                  one is level across its width, runs along a smooth curve through its points
+//                  (road.h), and without has_height stands on the ground under every one of them.
 //     5 heightmap  u8 content[32]: the content hash of a grid `terrain.heightmap.put` delivered
 //   Noise, erosion and a heightmap cover the whole terrain.
 //   An enabled of 2 is a stroke still being drawn: it is evaluated like an enabled one, and marks
-//   no navigation stale, because nothing has been recorded yet. Only a brush can be one.
+//   no navigation stale, because nothing has been recorded yet. A brush can be one. So can a
+//   road being moved, which stands in its recorded place with its recorded identity: the
+//   navigation is then left as the recorded road made it.
 //
 //   Format 2 is format 3 without that state, and is what the editor writes when no stroke is drawn.
 //
@@ -81,8 +87,8 @@ inline constexpr u32 kTerrainHeightmapFormat = 1;
 inline constexpr u32 kMaxTerrainModifiers = 4096;
 /// The most brush dabs one stroke may carry. The frame limit bounds their sum.
 inline constexpr u32 kMaxTerrainDabs = 1U << 20U;
-/// The most points one road may have. This and the two limits below bound what one record can make
-/// the engine compute.
+/// The most points an author may give one road. This and the two limits below bound what one record
+/// can make the engine compute.
 inline constexpr u32 kMaxTerrainRoadPoints = 256;
 /// The most octaves one noise may sum.
 inline constexpr u32 kMaxTerrainOctaves = 12;
@@ -146,11 +152,12 @@ private:
         explicit Heightmap(Allocator& allocator) noexcept : payload(allocator) {}
     };
 
-    /// The ground under a position as the stack so far leaves it, noting it in `current`.
-    [[nodiscard]] Expected<f32, Error> ground_under(const terrain::ModifierStack& stack,
-                                                    const terrain::RegionDescription& region,
-                                                    const terrain::TerrainPoint& at,
-                                                    Array<Ground>& current) const noexcept;
+    /// The ground under each position as the stack so far leaves it, noting them in `current`. A
+    /// tile is evaluated once however many of the positions stand on it.
+    [[nodiscard]] Status grounds_under(const terrain::ModifierStack& stack,
+                                       const terrain::RegionDescription& region,
+                                       Span<const terrain::TerrainPoint> at, Array<f32>& heights,
+                                       Array<Ground>& current) const noexcept;
     [[nodiscard]] Status mark_changes(Span<const Seen> current) noexcept;
     [[nodiscard]] Status mark_all() noexcept;
     [[nodiscard]] const Heightmap* find_heightmap(

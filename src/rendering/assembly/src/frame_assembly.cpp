@@ -105,6 +105,8 @@ FrameAssembly::FrameAssembly(Allocator& allocator) noexcept
       workspace_(allocator),
       results_(allocator),
       viewmodel_results_(allocator),
+      casters_(allocator),
+      seen_(allocator),
       previous_lod_levels_(allocator),
       draws_(allocator),
       sort_(allocator),
@@ -328,6 +330,10 @@ Status FrameAssembly::attach_virtual_texture(const vt::VirtualTextureDesc& desc,
     return ok();
 }
 
+Span<const render::DrawItem> FrameAssembly::unseen_casters() const noexcept {
+    return draws_.items.span().subspan(layer_begin_[static_cast<usize>(SortLayer::Count)]);
+}
+
 Span<const render::DrawItem> FrameAssembly::layer(SortLayer sort_layer) const noexcept {
     const auto index = static_cast<usize>(sort_layer);
     if (index >= static_cast<usize>(SortLayer::Count)) {
@@ -500,8 +506,8 @@ Status FrameAssembly::append_draws(Span<const VisibleInstance> visible, const Fr
     return ok();
 }
 
-Status FrameAssembly::build_draws(const FrameSinks& sinks, const AssemblyView& view,
-                                  AssemblyReport& out) noexcept {
+Status FrameAssembly::build_draws(const SpatialIndex& index, const FrameSinks& sinks,
+                                  const AssemblyView& view, AssemblyReport& out) noexcept {
     draws_.clear();
     const SurfaceQueryFn query = sinks.surfaces != nullptr ? sinks.surfaces : &default_surfaces;
     void* user = sinks.surfaces != nullptr ? sinks.surfaces_user : nullptr;
@@ -555,10 +561,61 @@ Status FrameAssembly::build_draws(const FrameSinks& sinks, const AssemblyView& v
         running += counts[slot];
     }
     layer_begin_[static_cast<usize>(SortLayer::Count)] = running;
-
-    out.draws = static_cast<u32>(draws_.items.size());
+    out.draws = running;
     out.batches = static_cast<u32>(draws_.batches.size());
+    if (Status added = append_unseen_casters(index, view, sinks, out); !added) {
+        return added;
+    }
     return check_materials(out);
+}
+
+Status FrameAssembly::append_unseen_casters(const SpatialIndex& index, const AssemblyView& view,
+                                            const FrameSinks& sinks, AssemblyReport& out) noexcept {
+    out.casters = {};
+    out.unseen_caster_draws = 0;
+    if (view.shadow_casters == nullptr) {
+        return ok();
+    }
+    ShadowCullView shadow = *view.shadow_casters;
+    shadow.layer_mask &= ~view.viewmodel.layers;
+    if (Status culled = cull_shadow_casters(index, shadow, casters_, out.casters); !culled) {
+        return culled;
+    }
+    seen_.clear();
+    if (Status sized = seen_.resize(index.slot_count()); !sized) {
+        return sized;
+    }
+    for (const VisibleInstance& visible : results_.opaque.span()) {
+        seen_[visible.slot] = 1;
+    }
+    usize kept = 0;
+    for (const VisibleInstance& caster : casters_) {
+        if (seen_[caster.slot] == 0) {
+            casters_[kept++] = caster;
+        }
+    }
+    if (Status sized = casters_.resize(kept); !sized) {
+        return sized;
+    }
+    const usize first = draws_.items.size();
+    u32 added = 0;
+    if (Status appended = append_draws(casters_.span(), sinks, 0U, 0U, added); !appended) {
+        return appended;
+    }
+    // Only what the opaque layer would have drawn: a transparent surface casts nothing there.
+    usize last = first;
+    for (usize at = first; at < draws_.items.size(); ++at) {
+        if (render::sort_key_layer(draws_.items[at].key) == SortLayer::Opaque) {
+            draws_.items[last] = draws_.items[at];
+            draws_.instances[last] = draws_.instances[at];
+            ++last;
+        }
+    }
+    out.unseen_caster_draws = static_cast<u32>(last - first);
+    if (Status sized = draws_.items.resize(last); !sized) {
+        return sized;
+    }
+    return draws_.instances.resize(last);
 }
 
 /// Every draw's material index, against the table it indexes.
@@ -1087,7 +1144,7 @@ Status FrameAssembly::assemble(const SpatialIndex& index, const AssemblyView& vi
         return culled;
     }
 
-    if (Status built = build_draws(sinks, view, out); !built) {
+    if (Status built = build_draws(index, sinks, view, out); !built) {
         return built;
     }
     if (Status built = build_lights(view, out); !built) {

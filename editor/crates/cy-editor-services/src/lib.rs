@@ -85,6 +85,7 @@ pub mod terrain_engine;
 pub mod terrain_evaluation;
 pub mod terrain_generators;
 pub mod terrain_heightmap;
+pub mod terrain_road;
 pub mod terrain_surface;
 pub mod ui_document;
 pub mod ui_layout;

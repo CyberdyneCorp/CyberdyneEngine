@@ -1,0 +1,31 @@
+CAUGHT    the finer tile keeps every vertex of a shared edge
+          cy_test_integration_terrain_detail: the drawn tiles leave no crack between levels
+CAUGHT    a corner's flat triangle is dropped
+          cy_test_integration_terrain_detail: the drawn tiles leave no crack between levels
+CAUGHT    neighbours may be two levels apart
+          cy_test_integration_terrain_detail: one detailed tile in flat ground brings its neighbours within a level of it
+CAUGHT    a coarser tile may stand beside an open one
+          cy_test_integration_terrain_detail: a tile with a hole never meets a coarser one
+CAUGHT    the error is a tenth of what it is
+          cy_test_integration_terrain_detail: the drawn tiles leave no crack between levels
+CAUGHT    the hysteresis is not applied
+          cy_test_integration_terrain_detail: a camera trembling at a limit does not make a tile alternate
+CAUGHT    a tile partly outside the terrain is drawn
+          cy_test_integration_terrain_detail: a terrain that is not a power of two wide is covered once and has no crack
+CAUGHT    an update forgets the coarser tiles
+          cy_test_integration_terrain_detail: one detailed tile in flat ground brings its neighbours within a level of it
+CAUGHT    a hole is closed in a tile's own triangles
+          cy_test_integration_terrain_detail: a tile with a hole never meets a coarser one
+CAUGHT    the quad limit is ignored
+          cy_test_integration_terrain_detail: the quad limit splits ground whose error is nothing
+CAUGHT    the casters the camera saw are drawn twice
+          cy_test_integration_render_assembly: a caster outside the picture is drawn for the shadow map and for nothing else
+CAUGHT    the shadow pass draws only what the camera sees
+          cy_test_smoke_editor_terrain_detail: a tile behind the camera is not drawn, and a hill there still throws its shadow
+CAUGHT    the editor gives no shadow view
+          cy_test_smoke_editor_terrain_detail: a tile behind the camera is not drawn, and a hill there still throws its shadow
+CAUGHT    a tile is drawn with another tile's vertices
+          cy_test_smoke_editor_terrain_detail: a tile behind the camera is not drawn, and a hill there still throws its shadow
+unmutated cy_test_integration_render_assembly: passes
+unmutated cy_test_integration_terrain_detail: passes
+unmutated cy_test_smoke_editor_terrain_detail: passes

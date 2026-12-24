@@ -4,6 +4,7 @@
 //! The interaction model and the ray against the ground have suites of their own. What is checked
 //! here is the assembly: the toggle command reaches the pointer, a drag lands on the evaluated
 //! ground, the engine is shown the stroke while the document is not, and one drag is one undo step.
+//! The road tool shares the pointer, the ground and the assembly, so it is checked here too.
 
 use cy_editor_commands::{Arguments, Registry, Scope};
 use cy_editor_core::Actor;
@@ -18,6 +19,7 @@ use cy_editor_protocol::{Message, ServiceEventKind, Session, read_frame, write_f
 use cy_editor_services::Editor;
 use cy_editor_services::runtime::RuntimeSession;
 use cy_editor_services::terrain::TerrainStack;
+use cy_editor_services::terrain_engine::LiveEdit;
 use cy_editor_services::terrain_surface::{Holes, SurfaceHit, TerrainSurface};
 use cy_editor_shell::panels::{Inputs, Intent, Panels};
 use cy_editor_shell::viewport_link::ViewportLink;
@@ -472,4 +474,192 @@ fn the_camera_still_turns_and_putting_the_brush_down_stops_it_stroking() {
     harness.invoke("viewport.toggle-terrain-brush", &Arguments::new());
     assert!(harness.drag(MIDDLE, BESIDE).is_empty());
     assert!(harness.stack().modifiers.is_empty());
+}
+
+/// A third place on the ground, to the other side of the middle.
+const ASIDE: egui::Pos2 = egui::pos2(620.0, 560.0);
+
+fn key(key: egui::Key) -> egui::Event {
+    egui::Event::Key {
+        key,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: egui::Modifiers::NONE,
+    }
+}
+
+impl Harness {
+    fn with_the_road_tool() -> Self {
+        let mut harness = Self::new();
+        harness.inputs.terrain_road.active = true;
+        harness
+    }
+
+    /// Run the one command a gesture gave, let the tool see the result, and return its name.
+    fn apply(&mut self, intents: Vec<Intent>) -> String {
+        let [Intent::Invoke(command, arguments)]: [Intent; 1] =
+            intents.try_into().expect("one gesture is one command")
+        else {
+            panic!("a road is edited by commands");
+        };
+        self.invoke(&command, &arguments);
+        self.frame(Vec::new());
+        command
+    }
+
+    fn click(&mut self, at: egui::Pos2) -> Vec<Intent> {
+        self.drag(at, at)
+    }
+
+    /// The points of the `at`th modifier, which is a road.
+    fn road(&self, at: usize) -> Vec<(f32, f32)> {
+        self.stack().modifiers[at].road_points().expect("a road")
+    }
+
+    /// Two clicks, which make a road from the middle to beside it.
+    fn first_road(&mut self) {
+        assert!(self.click(MIDDLE).is_empty(), "one point is no road");
+        let made = self.click(BESIDE);
+        assert_eq!(self.apply(made), "terrain.road.add");
+    }
+
+    fn assert_at(&self, point: (f32, f32), place: egui::Pos2) {
+        let hit = self.ground(place).expect("ground");
+        assert!(
+            (point.0 - hit.x).abs() < 0.003 && (point.1 - hit.z).abs() < 0.003,
+            "{point:?} is not where the pointer was, {hit:?}"
+        );
+    }
+
+    fn undo_gives_back(&mut self, before: &[u8]) {
+        self.invoke("edit.undo", &Arguments::new());
+        assert_eq!(self.request(), before, "one gesture is one undo");
+        self.invoke("edit.redo", &Arguments::new());
+        self.frame(Vec::new());
+    }
+}
+
+#[test]
+fn a_road_is_placed_and_carried_on_by_clicks() {
+    let mut harness = Harness::with_the_road_tool();
+    let empty = harness.request();
+    harness.first_road();
+    harness.undo_gives_back(&empty);
+    let road = harness.road(0);
+    assert_eq!(road.len(), 2);
+    harness.assert_at(road[0], MIDDLE);
+    harness.assert_at(road[1], BESIDE);
+    assert!(harness.stack().modifiers[0].numbers.falloff.is_some());
+
+    let before = harness.request();
+    let next = harness.click(egui::pos2(1100.0, 400.0));
+    assert_eq!(harness.apply(next), "terrain.modifier.set");
+    assert_eq!(harness.stack().modifiers.len(), 1, "the same road");
+    harness.assert_at(harness.road(0)[2], egui::pos2(1100.0, 400.0));
+    harness.undo_gives_back(&before);
+
+    // From its first point, it is carried on from that end.
+    assert!(harness.click(MIDDLE).is_empty(), "choosing is not an edit");
+    let next = harness.click(ASIDE);
+    harness.apply(next);
+    harness.assert_at(harness.road(0)[0], ASIDE);
+    assert_eq!(harness.road(0).len(), 4);
+}
+
+#[test]
+fn dragging_a_point_shows_the_engine_the_road_and_records_it_once() {
+    let mut harness = Harness::with_the_road_tool();
+    harness.first_road();
+    let (resting, before) = (harness.request(), harness.road(0));
+    harness.frame(vec![moved(BESIDE)]);
+    harness.frame(vec![button(BESIDE, true)]);
+    assert!(
+        harness.editor.terrain.drawing().is_none(),
+        "nothing moved yet"
+    );
+    assert!(harness.frame(vec![moved(ASIDE)]).is_empty());
+    let Some(LiveEdit::Road(live)) = harness.editor.terrain.drawing() else {
+        panic!("the engine is shown the road");
+    };
+    assert_eq!((live.points.len(), live.points[0]), (2, before[0]));
+    assert_ne!(live.points[1], before[1]);
+    assert_eq!(harness.road(0), before, "the document waits");
+
+    let done = harness.frame(vec![button(ASIDE, false)]);
+    assert!(harness.editor.terrain.drawing().is_none());
+    harness.apply(done);
+    harness.assert_at(harness.road(0)[1], ASIDE);
+    assert_eq!(harness.road(0)[0], before[0]);
+    harness.undo_gives_back(&resting);
+
+    // Escape puts it back where it was, and the release after it records nothing.
+    let resting = harness.request();
+    harness.frame(vec![button(ASIDE, true)]);
+    harness.frame(vec![moved(BESIDE)]);
+    assert_ne!(harness.request(), resting);
+    assert!(harness.frame(vec![key(egui::Key::Escape)]).is_empty());
+    assert_eq!(harness.request(), resting);
+    assert!(harness.frame(vec![button(BESIDE, false)]).is_empty());
+}
+
+#[test]
+fn a_point_is_put_in_the_line_and_taken_out_again() {
+    let mut harness = Harness::with_the_road_tool();
+    harness.first_road();
+    let (resting, ends) = (harness.request(), harness.road(0));
+    let between = MIDDLE + (BESIDE - MIDDLE) * 0.5;
+    let put = harness.drag(between, ASIDE);
+    harness.apply(put);
+    let road = harness.road(0);
+    assert_eq!((road.len(), road[0], road[2]), (3, ends[0], ends[1]));
+    harness.assert_at(road[1], ASIDE);
+    harness.undo_gives_back(&resting);
+    // Undo and redo leave the choice of a point to the next press.
+    assert!(harness.click(ASIDE).is_empty());
+    let with_it = harness.request();
+    let taken = harness.frame(vec![key(egui::Key::Delete)]);
+    harness.apply(taken);
+    assert_eq!(harness.road(0), ends);
+    harness.undo_gives_back(&with_it);
+    // Two points are kept, and the author is told why.
+    harness.click(MIDDLE);
+    assert!(harness.frame(vec![key(egui::Key::Delete)]).is_empty());
+    assert!(harness.inputs.terrain_problem.is_some());
+    assert_eq!(harness.road(0), ends);
+}
+
+#[test]
+fn letting_go_of_a_road_begins_another_and_a_click_on_one_takes_it_up_again() {
+    let mut harness = Harness::with_the_road_tool();
+    harness.first_road();
+    let first = harness.stack().modifiers[0].id;
+    assert_eq!(harness.inputs.terrain_author.shown(), Some(first));
+    harness.frame(vec![key(egui::Key::Escape)]);
+    assert_eq!(harness.inputs.terrain_author.shown(), None);
+    let (from, to) = (egui::pos2(500.0, 300.0), egui::pos2(560.0, 700.0));
+    assert!(harness.click(from).is_empty());
+    let made = harness.click(to);
+    assert_eq!(harness.apply(made), "terrain.road.add");
+    let second = harness.stack().modifiers[1].id;
+    assert_eq!(harness.inputs.terrain_author.shown(), Some(second));
+    // The first road's line only chooses it: nobody means to bend a road they were not editing.
+    let line = MIDDLE + (BESIDE - MIDDLE) * 0.5;
+    assert!(harness.drag(line, ASIDE).is_empty());
+    assert_eq!(harness.inputs.terrain_author.shown(), Some(first));
+    assert_eq!(harness.road(0).len(), 2);
+}
+
+#[test]
+fn a_road_taken_away_while_it_is_dragged_ends_the_drag() {
+    let mut harness = Harness::with_the_road_tool();
+    let empty = harness.request();
+    harness.first_road();
+    harness.frame(vec![button(BESIDE, true)]);
+    harness.frame(vec![moved(ASIDE)]);
+    harness.invoke("edit.undo", &Arguments::new());
+    harness.frame(Vec::new());
+    assert!(harness.editor.terrain.drawing().is_none());
+    assert_eq!(harness.request(), empty);
+    assert!(harness.frame(vec![button(ASIDE, false)]).is_empty());
 }
