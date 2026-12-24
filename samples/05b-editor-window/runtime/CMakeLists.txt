@@ -70,6 +70,7 @@ cy_add_module(
         overlay.cpp
         physics_overlay.cpp
         pick_wire.cpp
+        pipeline_store.cpp
         scene_audio.cpp
         script_runtime.cpp
         service_queue.cpp
