@@ -89,7 +89,8 @@ CY_TEST_CASE("clouds: generated weather repeats without a step at the map's edge
     for (u32 cell = 0; cell < 40U; ++cell) {
         const f32 along = (static_cast<f32>(cell) + 0.5F) * 1000.0F;
         for (u32 step = 0; step < 20U; ++step) {
-            const f32 across = (static_cast<f32>((step / 2U) * 4U) + 0.5F) * 1000.0F;
+            const u32 other = (step / 2U) * 4U;
+            const f32 across = (static_cast<f32>(other) + 0.5F) * 1000.0F;
             const bool east = step % 2U == 0U;
             const Vec3 change =
                 channels(along + 1000.0F, across, east) - channels(along, across, east);

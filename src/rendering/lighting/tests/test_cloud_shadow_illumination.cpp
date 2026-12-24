@@ -113,7 +113,9 @@ CY_TEST_CASE("cloud shadow illumination: the sun under a cloud is dimmer than th
     // this case's whole claim is that illumination can see that difference.
     cy::rendering::sky::CloudWeatherMap map;
     CY_REQUIRE(map.configure(16, 1000.0F));
-    CY_REQUIRE(map.generate(0x5ADE5ULL, 0.45F, 0.2F));
+    // Enough cloud to shade ground inside the map: at 0.45 the only shade near the origin was the
+    // wall where the map's edges used to disagree.
+    CY_REQUIRE(map.generate(0x5ADE5ULL, 0.50F, 0.2F));
     cy::rendering::sky::CloudField clouds;
     clouds.map = &map;
     clouds.layers = cy::rendering::sky::default_cloud_layers();
