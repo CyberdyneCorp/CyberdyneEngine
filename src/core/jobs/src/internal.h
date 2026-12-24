@@ -189,7 +189,28 @@ struct Participant {
 
     // --- Statistics ---------------------------------------------------------------------------
     std::atomic<u64> busy_ns{0};
-    std::atomic<u64> idle_ns{0};
+
+    /// Idle time: the closed intervals, and when the open one began (0 when the worker is busy).
+    /// One lock covers both, because a reader that saw an interval banked and still open would
+    /// count it twice, and one that saw it neither banked nor open would lose it. It is taken only
+    /// when a worker runs out of work or finds some again, never per task.
+    mutable SpinLock idle_clock_lock;
+    u64 idle_banked_ns = 0;
+    i64 idle_since_ns = 0;
+
+    /// Whether an interval is open. Only the owning thread reads or writes it, so that a task that
+    /// starts with no interval to close pays one branch and no lock.
+    bool idle = false;
+
+    /// Opens an interval, or leaves the open one running. Owning thread only.
+    void begin_idle() noexcept;
+    /// Closes the open interval, if there is one, at `now`. Owning thread only.
+    void end_idle(i64 now) noexcept;
+    /// Idle time up to now, an interval still open included.
+    [[nodiscard]] u64 idle_ns() const noexcept;
+    /// Forgets the time so far. An open interval starts again from now.
+    void reset_idle() noexcept;
+
     std::atomic<u64> executed{0};
     std::atomic<u64> steal_attempts{0};
     std::atomic<u64> steal_successes{0};
