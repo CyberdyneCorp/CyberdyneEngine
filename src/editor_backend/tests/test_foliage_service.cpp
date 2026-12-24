@@ -231,7 +231,7 @@ CY_TEST_CASE("foliage.evaluate: a request that means nothing is refused and chan
     CY_CHECK(refused({good.begin(), good.end() - 1}, "truncated"));
     // Sized once: GCC 13 under ThreadSanitizer reports a growing `push_back` here as an overflow.
     std::vector<u8> longer(good.size() + 1, 0);
-    std::copy(good.begin(), good.end(), longer.begin());
+    std::ranges::copy(good, longer.begin());
     CY_CHECK(refused(longer, "bytes follow"));
     CY_CHECK(refused(foliage({{.species = 7}}), "names no species"));
     CY_CHECK(refused(foliage({{.op = 2}}), "operation"));
