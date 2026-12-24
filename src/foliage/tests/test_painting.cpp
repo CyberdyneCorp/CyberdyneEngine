@@ -328,13 +328,17 @@ CY_TEST_CASE("a plant stands on the triangle drawn under it") {
             const Vec3 a = drawn.positions[drawn.indices[at]];
             const Vec3 b = drawn.positions[drawn.indices[at + 1]];
             const Vec3 c = drawn.positions[drawn.indices[at + 2]];
-            const f64 area = (f64{b.x - a.x} * f64{c.z - a.z}) - (f64{c.x - a.x} * f64{b.z - a.z});
-            const f64 px = plant.at.x - f64{a.x};
-            const f64 pz = plant.at.z - f64{a.z};
-            const f64 v = ((px * f64{c.z - a.z}) - (pz * f64{c.x - a.x})) / area;
-            const f64 w = ((pz * f64{b.x - a.x}) - (px * f64{b.z - a.z})) / area;
+            const f64 area = (static_cast<f64>(b.x - a.x) * static_cast<f64>(c.z - a.z)) -
+                             (static_cast<f64>(c.x - a.x) * static_cast<f64>(b.z - a.z));
+            const f64 px = plant.at.x - static_cast<f64>(a.x);
+            const f64 pz = plant.at.z - static_cast<f64>(a.z);
+            const f64 v =
+                ((px * static_cast<f64>(c.z - a.z)) - (pz * static_cast<f64>(c.x - a.x))) / area;
+            const f64 w =
+                ((pz * static_cast<f64>(b.x - a.x)) - (px * static_cast<f64>(b.z - a.z))) / area;
             if (v >= 0.0 && w >= 0.0 && v + w <= 1.0) {
-                return f64{a.y} + (v * f64{b.y - a.y}) + (w * f64{c.y - a.y});
+                return static_cast<f64>(a.y) + (v * static_cast<f64>(b.y - a.y)) +
+                       (w * static_cast<f64>(c.y - a.y));
             }
         }
         return 1.0e9;
