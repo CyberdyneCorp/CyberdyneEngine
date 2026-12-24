@@ -1,0 +1,19 @@
+Machine: Linux x86_64, RTX 5060, dev build, no validation. Other builds were running beside these.
+
+THE PACKAGE (samples/17-authored-world: 177 plants, 2,659 patches of grass, five species, two layers)
+  the export the editor writes            9,143 bytes
+  world.cypak (ground, plants, species)  86,567 bytes
+  vegetation.cyplants (models, images)   45,873,732 bytes, carried whole
+  compressed artefact                    35,475,121 bytes
+  placing the plants in the cook         10 to 15 ms
+  the game's --check, process to exit    0.06 to 0.08 s (5 runs)
+  packaged start: verify and unpack      65 to 97 ms (4 runs)
+
+THE LONG FRAME WHILE PAINTING (real editor, ground made, then grass, trees, shrubs and ferns painted)
+  the frame that needed it        first session   second session
+  ground (measured with timers)          959 ms           229 ms
+  grass                                  814 ms            84 ms
+  plants                                 894 ms            99 ms
+  worst interval, shipped code         1,065 ms           239 ms
+  pipelines kept on disk                           1,307,022 bytes
+One pair of sessions each; the first three rows and the last two come from separate pairs.

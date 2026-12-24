@@ -9,5 +9,5 @@
 - [x] 4.1 `just package world`; the packaged editor carries `plants.txt`
 - [x] 4.2 End to end: painted in the editor, packaged, run, placements compared
 - [x] 5.1 The long frame while painting: cause found, fixed or written down
-- [ ] 5.2 Mutations (`evidence/falsification.txt`), sizes and times (`evidence/cost.txt`)
-- [ ] 5.3 Picture beside the viewport, guides, READMEs, the `foliage` deferral
+- [x] 5.2 Mutations (`evidence/falsification.txt`), sizes and times (`evidence/cost.txt`)
+- [x] 5.3 Picture beside the viewport, guides, READMEs, the `foliage` deferral

@@ -436,9 +436,10 @@ public:
     /// naming the path — a driver update invalidates a Vulkan blob, and the driver itself is what
     /// rejects it, so the engine never has to hash a driver version into a key of its own.
     ///
-    /// THE EDITOR'S VIEWPORT IS THE ONE CALLER (samples/05b-editor-window/runtime/pipeline_store.h).
-    /// `rhi-and-render-graph` requires that "the cache is persisted across runs, so a warm start
-    /// compiles nothing", and no game does it yet.
+    /// THE EDITOR'S VIEWPORT IS THE ONE CALLER
+    /// (samples/05b-editor-window/runtime/pipeline_store.h). `rhi-and-render-graph` requires that
+    /// "the cache is persisted across runs, so a warm start compiles nothing", and no game does it
+    /// yet.
     virtual Status save_pipeline_cache(const char* path) = 0;
     virtual Status load_pipeline_cache(const char* path) = 0;
 

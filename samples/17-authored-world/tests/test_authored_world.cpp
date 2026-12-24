@@ -110,10 +110,13 @@ struct Parts {
 };
 
 /// Cooks `source` expecting a refusal, and returns what it named.
-[[nodiscard]] std::string refused_cook(const Folder& folder, const std::string& source) {
+[[nodiscard]] std::string refused_cook(const Folder& folder, const std::string& source,
+                                       cy::ErrorCode why) {
     CookReport report;
     std::string detail;
-    CY_CHECK_FALSE(cook_world(request(folder.at("out"), source), report, detail).has_value());
+    const cy::Status cooked = cook_world(request(folder.at("out"), source), report, detail);
+    CY_REQUIRE_FALSE(cooked.has_value());
+    CY_CHECK_EQ(static_cast<int>(cooked.error().code), static_cast<int>(why));
     CY_CHECK_FALSE(files::exists(folder.at("out/world.cypak")));
     return detail;
 }
@@ -259,29 +262,30 @@ CY_TEST_CASE("an export that is not whole is refused") {
     const std::string cut = folder.at("cut.cyground");
     for (usize part = 0; part < 32; ++part) {
         spill(cut, whole.substr(0, whole.size() * part / 32));
-        CY_CHECK_EQ(refused_cook(folder, cut), cut);
+        CY_CHECK_EQ(refused_cook(folder, cut, cy::ErrorCode::InvalidArgument), cut);
     }
     spill(cut, whole + "x");
-    CY_CHECK_EQ(refused_cook(folder, cut), cut);
-    CY_CHECK_EQ(refused_cook(folder, folder.at("absent.cyground")), folder.at("absent.cyground"));
+    CY_CHECK_EQ(refused_cook(folder, cut, cy::ErrorCode::InvalidArgument), cut);
+    CY_CHECK_EQ(refused_cook(folder, folder.at("absent.cyground"), cy::ErrorCode::NotFound),
+                folder.at("absent.cyground"));
 }
 
 CY_TEST_CASE("what a game cannot draw is refused by the object's name") {
     const Folder folder("cannot");
     const std::string source = folder.at("changed.cyground");
     Parts().replace(0, "\"engine:ground/rock\"", "\"materials/moss.cygraph\"").write(source);
-    CY_CHECK(refused_cook(folder, source).starts_with("'Rock'"));
+    CY_CHECK(refused_cook(folder, source, cy::ErrorCode::Unsupported).starts_with("'Rock'"));
     files::remove_all(folder.at("out"));
 
     Parts().replace(0, "\"engine:ground/rock\"", "\"engine:ground/lava\"").write(source);
-    const std::string missing = refused_cook(folder, source);
+    const std::string missing = refused_cook(folder, source, cy::ErrorCode::NotFound);
     CY_CHECK(missing.starts_with("'Rock'"));
     CY_CHECK(missing.ends_with("lava_albedo.png"));
     files::remove_all(folder.at("out"));
 
     // "fern" is not a cooked plant once it is called something else, in the same number of letters.
     Parts().replace(2, "fern", "weed").write(source);
-    CY_CHECK_EQ(refused_cook(folder, source), "weed");
+    CY_CHECK_EQ(refused_cook(folder, source, cy::ErrorCode::NotFound), "weed");
 }
 
 CY_TEST_CASE("a reference that leaves the project copies nothing out of the output") {
@@ -303,6 +307,6 @@ CY_TEST_CASE("the output is a directory of the cook's own") {
     const Folder folder("own");
     files::create_directories(folder.at("out"));
     spill(folder.at("out/mine.txt"), "a file somebody kept here");
-    CY_CHECK_EQ(refused_cook(folder, kExport), folder.at("out"));
+    CY_CHECK_EQ(refused_cook(folder, kExport, cy::ErrorCode::InvalidArgument), folder.at("out"));
     CY_CHECK_EQ(slurp(folder.at("out/mine.txt")), "a file somebody kept here");
 }
