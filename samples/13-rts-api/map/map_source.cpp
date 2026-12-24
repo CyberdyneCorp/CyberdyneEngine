@@ -454,6 +454,9 @@ void on_material(Words& words, MapSource& out) {
         } else if (words[at] == "transparent") {
             material.blend = Blend::Transparent;
             at += 1;
+        } else if (words[at] == "meets-ground") {
+            material.meets_ground = true;
+            at += 1;
         } else {
             words.fail("a material has a word it does not know");
             return;

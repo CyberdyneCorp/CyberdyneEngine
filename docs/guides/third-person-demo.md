@@ -161,8 +161,9 @@ skinned draws. What this frame adds:
 * **A ground of photographs.** The terrain is shaded from its layers
   ([`cy::rendering-layered-ground`](../../src/rendering/layered_ground/README.md), the RTS map's) by a
   pipeline chosen for that one draw. Its layers are 1024 texels a side, kept compressed on the device
-  and sampled anisotropically, so paving stays paving at a glancing angle. `--baked-ground` draws the
-  cook's albedo.
+  and sampled anisotropically, so paving stays paving at a glancing angle. The boulders and the outcrop
+  turn into that ground at their foot (`meets-ground` on their material). `--baked-ground` draws the
+  cook's albedo and the rocks without it.
 * **Materials with relief.** The hero, the walls and the paving bind normal and
   occlusion-roughness-metalness maps; the hero's visor binds an emission map. The stone's colour and
   data are BC7. Its normals are not: BC7 bent them by three degrees on average and by far more at a

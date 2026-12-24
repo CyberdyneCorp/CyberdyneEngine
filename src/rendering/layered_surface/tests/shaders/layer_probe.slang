@@ -23,7 +23,8 @@ struct LayerProbePush
     uint count;
     /// The water's height, for every receiver.
     float water;
-    uint pad1;
+    /// One where the receivers are on a mesh that meets the ground, zero where they are the ground.
+    uint standing;
     uint pad2;
 };
 
@@ -36,7 +37,7 @@ ConstantBuffer<LayerProbePush> push;
 [[vk::binding(1, 0)]] StructuredBuffer<uint> probeImages;
 /// Twelve floats a receiver: position, normal, and the position's two screen derivatives.
 [[vk::binding(2, 0)]] StructuredBuffer<float> probeReceivers;
-/// Eight floats an answer: albedo, roughness, occlusion, normal.
+/// Ten floats an answer: albedo, roughness, occlusion, normal, height, and the ground's share.
 [[vk::binding(3, 0)]] RWStructuredBuffer<float> probeAnswers;
 
 struct BufferLayerSource : ICyLayerSource
@@ -112,8 +113,23 @@ void evaluateLayers(uint3 thread : SV_DispatchThreadID)
     receiver.positionDdy = receiverVector(index * 12u + 9u);
     receiver.water = push.water;
     BufferLayerSource source;
-    let surface = cyLayeredSurface(source, receiver);
-    let base = index * 8u;
+    CyLayeredSurface surface;
+    float share = 0.0;
+    if (push.standing != 0u)
+    {
+        CyLayeredSurface own;
+        own.albedo = float3(0.9, 0.1, 0.5);
+        own.roughness = 0.35;
+        own.occlusion = 0.8;
+        own.normal = receiver.normal;
+        own.height = 0.0;
+        surface = cyLayerMeet(source, receiver, own, share);
+    }
+    else
+    {
+        surface = cyLayeredSurface(source, receiver);
+    }
+    let base = index * 10u;
     probeAnswers[base] = surface.albedo.x;
     probeAnswers[base + 1u] = surface.albedo.y;
     probeAnswers[base + 2u] = surface.albedo.z;
@@ -122,4 +138,6 @@ void evaluateLayers(uint3 thread : SV_DispatchThreadID)
     probeAnswers[base + 5u] = surface.normal.x;
     probeAnswers[base + 6u] = surface.normal.y;
     probeAnswers[base + 7u] = surface.normal.z;
+    probeAnswers[base + 8u] = surface.height;
+    probeAnswers[base + 9u] = share;
 }

@@ -18,7 +18,8 @@ constexpr u32 kSetCount = 4;
 constexpr u32 kGroundSet = kSetCount - 1U;
 constexpr u32 kTableBinding = 0;
 constexpr u32 kPlaceBinding = 1;
-/// Room for the most layers a region declares, so a table of any size replaces another in place.
+/// Room for the most layers a region declares, so another table without heights replaces this one
+/// in place whatever its layers are. One with heights is held to the size of the first.
 constexpr u32 kTableWords = kLayerTableHeaderWords + (kMaxRegionLayers * kLayerRecordWords);
 
 }  // namespace
@@ -42,7 +43,7 @@ u32 ground_tier_features(GroundTier tier) noexcept {
         case GroundTier::High:
             return kLayerAllFeatures;
         case GroundTier::Medium:
-            return kLayerNormalMaps | kLayerSideProjection | kLayerWetShore;
+            return kLayerNormalMaps | kLayerSideProjection | kLayerWetShore | kLayerMeetsMeshes;
         case GroundTier::Low:
         case GroundTier::Baked:
             break;
@@ -90,8 +91,10 @@ void LayeredGround::destroy() noexcept {
     if (device_ == nullptr) {
         return;
     }
-    if (!pipeline_.is_null()) {
-        device_->destroy_graphics_pipeline(pipeline_);
+    for (const rhi::GraphicsPipelineHandle pipeline : {pipeline_, standing_pipeline_}) {
+        if (!pipeline.is_null()) {
+            device_->destroy_graphics_pipeline(pipeline);
+        }
     }
     if (!layout_.is_null()) {
         device_->destroy_pipeline_layout(layout_);
@@ -99,8 +102,10 @@ void LayeredGround::destroy() noexcept {
     if (!set_layout_.is_null()) {
         device_->destroy_descriptor_set_layout(set_layout_);
     }
-    if (!fragment_.is_null()) {
-        device_->destroy_shader_module(fragment_);
+    for (const rhi::ShaderModuleHandle fragment : {fragment_, standing_fragment_}) {
+        if (!fragment.is_null()) {
+            device_->destroy_shader_module(fragment);
+        }
     }
     if (!table_.is_null()) {
         device_->destroy_buffer(table_);
@@ -112,10 +117,14 @@ void LayeredGround::destroy() noexcept {
         buffer = {};
     }
     pipeline_ = {};
+    standing_pipeline_ = {};
     layout_ = {};
     set_layout_ = {};
     fragment_ = {};
+    standing_fragment_ = {};
     table_ = {};
+    table_words_ = 0;
+    meets_ = false;
     device_ = nullptr;
 }
 
@@ -126,9 +135,19 @@ Status LayeredGround::create(rhi::Device& device, const pipeline::FramePipelines
         return fail(ErrorCode::InvalidArgument, "the ground's layer table is not valid");
     }
     device_ = &device;
-    Status made = create_pipeline(pipelines);
+    Status made = create_layout(pipelines);
     if (made) {
-        made = create_buffer("ground layers", u64{kTableWords} * sizeof(u32), table_);
+        made = create_variant(pipelines, "layered ground",
+                              Span<const u32>(kLayeredGroundFragmentSpirv), fragment_, pipeline_);
+    }
+    if (made && layer_table_meets(table)) {
+        made = create_variant(pipelines, "mesh on layered ground",
+                              Span<const u32>(kStandingMeshFragmentSpirv), standing_fragment_,
+                              standing_pipeline_);
+    }
+    if (made) {
+        table_words_ = std::max<usize>(kTableWords, table.size());
+        made = create_buffer("ground layers", table_words_ * sizeof(u32), table_);
     }
     if (made) {
         made = set_table(table);
@@ -146,28 +165,22 @@ Status LayeredGround::create(rhi::Device& device, const pipeline::FramePipelines
 }
 
 Status LayeredGround::set_table(Span<const u32> table) noexcept {
-    if (!layer_table_valid(table) || table.size() > kTableWords) {
+    if (!layer_table_valid(table)) {
         return fail(ErrorCode::InvalidArgument, "the ground's layer table is not valid");
     }
     if (table_.is_null()) {
         return fail(ErrorCode::Unavailable, "the ground was not created");
     }
+    if (table.size() > table_words_) {
+        return fail(ErrorCode::InvalidArgument,
+                    "the ground's layer table is larger than the one it was created with");
+    }
     std::memcpy(device_->buffer_mapped_pointer(table_), table.data(), table.size() * sizeof(u32));
+    meets_ = layer_table_meets(table);
     return ok();
 }
 
-Status LayeredGround::create_pipeline(const pipeline::FramePipelines& pipelines) noexcept {
-    rhi::ShaderModuleDescription module;
-    module.name = "layered ground";
-    module.stage = rhi::ShaderStage::Fragment;
-    module.entry_point = "main";
-    module.spirv = Span<const u32>(kLayeredGroundFragmentSpirv);
-    auto fragment = device_->create_shader_module(module);
-    if (!fragment) {
-        return make_unexpected(fragment.error());
-    }
-    fragment_ = *fragment;
-
+Status LayeredGround::create_layout(const pipeline::FramePipelines& pipelines) noexcept {
     rhi::DescriptorBinding bindings[2];
     for (u32 binding = 0; binding < 2U; ++binding) {
         bindings[binding].binding = binding;
@@ -199,13 +212,28 @@ Status LayeredGround::create_pipeline(const pipeline::FramePipelines& pipelines)
         return make_unexpected(made_layout.error());
     }
     layout_ = *made_layout;
+    return ok();
+}
 
+Status LayeredGround::create_variant(const pipeline::FramePipelines& pipelines, const char* name,
+                                     Span<const u32> spirv, rhi::ShaderModuleHandle& fragment,
+                                     rhi::GraphicsPipelineHandle& out) noexcept {
+    rhi::ShaderModuleDescription module;
+    module.name = name;
+    module.stage = rhi::ShaderStage::Fragment;
+    module.entry_point = "main";
+    module.spirv = spirv;
+    auto made = device_->create_shader_module(module);
+    if (!made) {
+        return make_unexpected(made.error());
+    }
+    fragment = *made;
     auto variant = pipelines.create_vertex_variant(pipeline::FramePipelineKind::Opaque,
-                                                   pipelines.forward_vertex(), layout_, fragment_);
+                                                   pipelines.forward_vertex(), layout_, fragment);
     if (!variant) {
         return make_unexpected(variant.error());
     }
-    pipeline_ = *variant;
+    out = *variant;
     return ok();
 }
 
@@ -270,7 +298,20 @@ f32 LayeredGround::placed_water(u32 slot) const noexcept {
 }
 
 void LayeredGround::select(pipeline::DrawPipelineSelection& out) const noexcept {
-    out.pipeline = pipeline_;
+    select(pipeline_, out);
+}
+
+bool LayeredGround::select_standing(pipeline::DrawPipelineSelection& out) const noexcept {
+    if (!meets_ || standing_pipeline_.is_null()) {
+        return false;
+    }
+    select(standing_pipeline_, out);
+    return true;
+}
+
+void LayeredGround::select(rhi::GraphicsPipelineHandle pipeline,
+                           pipeline::DrawPipelineSelection& out) const noexcept {
+    out.pipeline = pipeline;
     out.layout = layout_;
     out.material_set = sets_[slot_];
     out.vertex_streams = pipeline::kForwardPassStreamCount;

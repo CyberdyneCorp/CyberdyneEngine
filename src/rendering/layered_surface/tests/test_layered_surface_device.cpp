@@ -35,7 +35,7 @@ using cy::usize;
 using cy::Vec3;
 
 constexpr u32 kReceiverFloats = 12;
-constexpr u32 kAnswerFloats = 8;
+constexpr u32 kAnswerFloats = 10;
 /// A quiet NaN no answer produces: a word still holding it was never written.
 constexpr u32 kSentinel = 0x7FC0'0B0BU;
 /// A fortieth of a step of the 8-bit target the surface ends in.
@@ -161,7 +161,7 @@ template <class Handle>
     return words;
 }
 
-[[nodiscard]] cy::Status dispatch(ProbeResources& owned, u32 count) noexcept {
+[[nodiscard]] cy::Status dispatch(ProbeResources& owned, u32 count, bool standing) noexcept {
     rhi::Device& device = owned.device;
     cy::Expected<rhi::DescriptorSetHandle, cy::Error> set =
         device.allocate_descriptor_set(owned.set_layout, false);
@@ -188,7 +188,7 @@ template <class Handle>
         return begun;
     }
     rhi::CommandBuffer& commands = *device.command_buffer(*command);
-    const u32 push[4] = {count, std::bit_cast<u32>(kWater), 0, 0};
+    const u32 push[4] = {count, std::bit_cast<u32>(kWater), standing ? 1U : 0U, 0};
     commands.bind_compute_pipeline(owned.pipeline);
     commands.bind_descriptor_sets(owned.layout, 0, Span<const rhi::DescriptorSetHandle>(&*set, 1));
     commands.push_constants(owned.layout, rhi::ShaderStage::Compute, 0,
@@ -208,7 +208,8 @@ template <class Handle>
 }
 
 [[nodiscard]] cy::Status run_probe(rhi::Device& device, const test::RegionFixture& fixture,
-                                   const std::vector<f32>& receivers, std::vector<f32>& answers) {
+                                   const std::vector<f32>& receivers, bool standing,
+                                   std::vector<f32>& answers) {
     const auto count = static_cast<u32>(receivers.size() / kReceiverFloats);
     const std::vector<u32> images = pack_images(fixture);
     answers.assign(static_cast<usize>(count) * kAnswerFloats, 0.0F);
@@ -234,7 +235,7 @@ template <class Handle>
     if (cy::Status made = create_pipeline(owned); !made) {
         return made;
     }
-    if (cy::Status ran = dispatch(owned, count); !ran) {
+    if (cy::Status ran = dispatch(owned, count, standing); !ran) {
         return ran;
     }
     std::memcpy(answers.data(), mapped, answer_bytes);
@@ -269,26 +270,45 @@ void push(std::vector<f32>& receivers, Vec3 value) {
     return out;
 }
 
+/// The mesh's own surface, as the probe makes it.
+[[nodiscard]] LayeredSurface own_surface(const SurfaceReceiver& receiver) {
+    LayeredSurface own;
+    own.albedo = Vec3{0.9F, 0.1F, 0.5F};
+    own.roughness = 0.35F;
+    own.occlusion = 0.8F;
+    own.normal = receiver.normal;
+    return own;
+}
+
 struct Agreement {
     f32 worst = 0.0F;
     u32 unwritten = 0;
     /// How far the device's own albedo ranges: agreement on one repeated answer proves nothing.
     f32 range = 0.0F;
+    /// How many answers were part ground and part mesh.
+    u32 between = 0;
 };
 
 [[nodiscard]] Agreement compare(const test::RegionFixture& fixture,
-                                const std::vector<SurfaceReceiver>& receivers,
+                                const std::vector<SurfaceReceiver>& receivers, bool standing,
                                 const std::vector<f32>& answers) {
     Agreement agreement;
     const ImageLayerTextures textures = fixture.textures();
     f32 low = 1.0F;
     f32 high = 0.0F;
     for (usize index = 0; index < receivers.size(); ++index) {
-        const LayeredSurface surface =
-            evaluate_layered_surface(fixture.table.span(), textures, receivers[index]);
+        const SurfaceReceiver& receiver = receivers[index];
+        const MetSurface met =
+            standing
+                ? meet_ground(fixture.table.span(), textures, receiver, own_surface(receiver))
+                : MetSurface{evaluate_layered_surface(fixture.table.span(), textures, receiver),
+                             0.0F};
+        const LayeredSurface& surface = met.surface;
+        agreement.between += met.share > 0.01F && met.share < 0.99F ? 1U : 0U;
         const f32 expected[kAnswerFloats] = {surface.albedo.x,  surface.albedo.y,  surface.albedo.z,
                                              surface.roughness, surface.occlusion, surface.normal.x,
-                                             surface.normal.y,  surface.normal.z};
+                                             surface.normal.y,  surface.normal.z,  surface.height,
+                                             met.share};
         const f32* device = answers.data() + (index * kAnswerFloats);
         for (u32 word = 0; word < kAnswerFloats; ++word) {
             if (!std::isfinite(device[word])) {
@@ -330,18 +350,52 @@ CY_TEST_CASE("the device shades a layered region as the processor does, at every
         fixture.region.shore.shallows_metres = 1.0F;
         CY_REQUIRE(fixture.pack().has_value());
         std::vector<f32> answers;
-        const cy::Status ran = run_probe(device.device(), fixture, packed, answers);
+        const cy::Status ran = run_probe(device.device(), fixture, packed, false, answers);
         CY_CHECK(ran.has_value());
         if (!ran) {
             CY_TEST_FAIL_CHECK("the dispatch did not complete: " << ran.error().message);
             return;
         }
-        const Agreement agreement = compare(fixture, receivers, answers);
+        const Agreement agreement = compare(fixture, receivers, false, answers);
         CY_TEST_MESSAGE("features ", features, ": worst difference ", agreement.worst,
                         ", albedo range ", agreement.range);
         CY_CHECK_EQ(agreement.unwritten, 0U);
         CY_CHECK_LE(agreement.worst, kTolerance);
         CY_CHECK_GT(agreement.range, 0.2F);
+    }
+    CY_CHECK_EQ(device.validation_errors(), 0U);
+}
+
+CY_TEST_CASE("the device meets a mesh with the ground as the processor does") {
+    cy::render_test::DeviceFixture device("vulkan", "cy_layered_surface");
+    if (!device.is(rhi::BackendKind::Vulkan)) {
+        device.report_skip();
+        return;
+    }
+    const std::vector<SurfaceReceiver> receivers = make_receivers();
+    std::vector<f32> packed;
+    for (const SurfaceReceiver& receiver : receivers) {
+        push(packed, receiver.position);
+        push(packed, receiver.normal);
+        push(packed, receiver.position_ddx);
+        push(packed, receiver.position_ddy);
+    }
+    // High and Medium, over ground as tall as the receivers are.
+    const u32 tiers[] = {kLayerAllFeatures, kLayerAllFeatures & ~kLayerTilingBreak};
+    for (const u32 features : tiers) {
+        test::RegionFixture fixture(7);
+        fixture.region.features = features;
+        fixture.add_heights(9.0F, 2.0F);
+        CY_REQUIRE(fixture.pack().has_value());
+        std::vector<f32> answers;
+        const cy::Status ran = run_probe(device.device(), fixture, packed, true, answers);
+        CY_REQUIRE(ran.has_value());
+        const Agreement agreement = compare(fixture, receivers, true, answers);
+        CY_TEST_MESSAGE("features ", features, ": worst difference ", agreement.worst, ", ",
+                        agreement.between, " receivers between the two");
+        CY_CHECK_EQ(agreement.unwritten, 0U);
+        CY_CHECK_LE(agreement.worst, kTolerance);
+        CY_CHECK_GT(agreement.between, 500U);
     }
     CY_CHECK_EQ(device.validation_errors(), 0U);
 }

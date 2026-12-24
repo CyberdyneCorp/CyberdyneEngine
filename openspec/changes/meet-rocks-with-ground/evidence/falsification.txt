@@ -1,0 +1,59 @@
+noticed   the ground's edge follows a contour
+            layered surface: between the two there is no line, and no contour
+
+noticed   the ground climbs any height
+            layered surface: a mesh is the ground's at its foot and its own above
+            layered surface: between the two there is no line, and no contour
+
+noticed   a layer's height does not move the edge
+            layered surface: between the two there is no line, and no contour
+
+noticed   the foot faces as the mesh does
+            layered surface: a mesh is the ground's at its foot and its own above
+            layered surface: an overhang is not lit as open ground until it touches
+
+noticed   an overhang is lit as open ground
+            layered surface: an overhang is not lit as open ground until it touches
+
+noticed   a height is read across the wrong axis
+            layered surface: a mesh is the ground's at its foot and its own above
+            layered surface: an overhang is not lit as open ground until it touches
+            layered surface: between the two there is no line, and no contour
+            layered surface: the ground under a point is the heights' own slope
+
+noticed   a mesh meets ground at a tier that does not
+            layered surface: a mesh is the ground's at its foot and its own above
+
+noticed   heights that are not a square are packed
+            layered surface: a region that cannot be drawn is refused
+
+noticed   a tier that meets meshes does not
+            layered ground: a mesh meets a ground whose table has heights, and no other
+            layered ground: each tier up adds features and drops none
+
+noticed   a mesh is drawn by the terrain's pipeline
+            layered ground: a mesh meets a ground whose table has heights, and no other
+
+noticed   a mesh is drawn as meeting ground that has no heights
+            layered ground: a mesh meets a ground whose table has heights, and no other
+
+noticed   a larger table is written past the buffer
+            layered ground: a mesh meets a ground whose table has heights, and no other
+
+noticed   the package forgets which material meets the ground
+            samples/13-rts-api map: a texture's relief reaches the materials drawn in it
+
+noticed   the terrain's heights are packed a step apart
+            samples/13-rts-api map: the layers are the ground the bake painted
+
+noticed   shader: the edge follows a contour
+            the device meets a mesh with the ground as the processor does
+
+noticed   shader: a height is read across the wrong axis
+            the device meets a mesh with the ground as the processor does
+
+noticed   shader: an overhang is lit as open ground
+            the device meets a mesh with the ground as the processor does
+
+noticed   shader: the ground's relief is lost on the mesh
+            the device meets a mesh with the ground as the processor does

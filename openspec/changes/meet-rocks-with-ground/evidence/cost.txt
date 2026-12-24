@@ -1,0 +1,29 @@
+What a rock that meets the ground costs. RTX 5060 Laptop GPU, dev build, 2026-12-24.
+"before" is the parent commit, "after" this change; the two are run in turn.
+
+1. The 200-unit stress at 1920x1080, mean opaque pass on the device over the frames of
+   `--play --stress --frames 1000 --ground <tier>`, milliseconds:
+
+                 round 1          round 2          round 3
+                 before  after    before  after    before  after
+   high          1.1844  1.1908   1.1813  1.1888   1.1820  1.1895     +0.007
+   medium        1.0951  1.1044   1.0947  1.1011   (one side only)    +0.008
+
+   Gameplay digest e9a1ab840f9e8821 on both sides, validation_errors=0. No budget is raised.
+
+2. Close-ups at 1920x1080, `--render --no-fog --no-hud --look <eye,target>`, high:
+
+                 before               after
+   quarry        0.998 1.001 1.001    1.065 1.066 1.067    +0.066
+   boulder       0.968 0.968 0.972    1.043 1.044 1.045    +0.075
+   outcrop       0.875 0.879 0.877    0.938 0.941 0.940    +0.063
+
+3. Memory: 33 KB in the layer table for 129 x 129 heights. No texture and no binding is added.
+
+What stays as it was, frame against frame:
+   - RTS map at high, medium, low and baked, stills 150, 250, 350 and 420 of the session: every texel equal.
+     No opted-in foot is in view in them.
+   - third-person demo, `--baked-ground`: every texel of seven stills equal.
+   - third-person demo, `--no-upscale`: the texels that differ are the rocks' and the plants' over them; the
+     courtyard's wall is equal. With the temporal upscaler on, texels away from the rocks move by one or two
+     levels in 255.

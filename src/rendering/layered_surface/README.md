@@ -23,6 +23,10 @@ OpenSpec change `add-layered-terrain-material`.
 | Macro and meso noise on the colour | variation past the texture's repeat |
 | The wet shore: darker, smoother ground up to an uneven edge above `SurfaceReceiver::water` | no hard line between ground and water; one comparison for ground away from it |
 | The shallows (`ShoreLook::shallows_metres`): ground just under opaque water turns into its colour | the same from below, for water drawn as an opaque surface that far lower. Zero under water that refracts |
+| A mesh that stands on the ground (`meet_ground`): its foot turns into the ground's colour, roughness and facing | no hard line where a rock meets the terrain; no texture is read above the band |
+
+The ground's heights for that last step ride in the table, after its layers (`GroundHeights`): 16 bits each, so
+33 KB for the RTS map's 129 x 129. A table without them meets nothing.
 
 It returns a surface and never sees a light. It is named for what it shades and links nothing of
 `cy::terrain`, which forbids a terrain-specific renderer.
