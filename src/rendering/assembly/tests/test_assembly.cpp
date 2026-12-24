@@ -361,6 +361,18 @@ CY_TEST_CASE("the sky's irradiance is reused while the atmosphere, the eye and t
     CY_CHECK(b.sky_irradiance_reused);
     CY_CHECK(assembly.sky_irradiance() == integrated);
 
+    // REGRESSION. The camera follows a walker over a hill, 3 m in 6 cm steps. The eye is held from
+    // the planet's centre, where a float steps by half a metre: compared exactly, six of these
+    // frames integrated the irradiance and two rebuilt the table, ten milliseconds each.
+    for (u32 step = 0; step < 50; ++step) {
+        view.cull.camera_position.y += 0.06F;
+        RenderGraph climbing(allocator());
+        AssemblyReport walked;
+        CY_REQUIRE(assembly.assemble(index, view, FrameSinks{}, climbing, walked).has_value());
+        CY_CHECK(walked.sky_irradiance_reused);
+        CY_CHECK_FALSE(walked.sky_rebuilt);
+    }
+
     // The camera climbs: the eye the sky is integrated from moves, and so does the irradiance.
     view.cull.camera_position.y += 200.0F;
     RenderGraph third(allocator());

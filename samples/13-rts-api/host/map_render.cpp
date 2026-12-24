@@ -46,6 +46,7 @@
 #include "fog.h"
 #include "golden.h"
 #include "illumination.h"
+#include "map_blocks.h"
 #include "map_format.h"
 #include "map_layers.h"
 #include "map_minimap.h"
@@ -719,6 +720,7 @@ struct MapRenderer::State {
             return attached;
         }
         pipeline::PipelineSetup setup;
+        setup.material_anisotropy = cy::rendering::layered::ground_anisotropy(options.ground);
         setup.color_format = description.color_format;
         setup.depth_format = description.depth_format;
         setup.output_format = kOutputFormat;
@@ -787,7 +789,6 @@ struct MapRenderer::State {
         }
         rhi::SamplerDescription sampler;
         sampler.name = "map material sampler";
-        sampler.max_anisotropy = 8.0F;
         if (Status made = textures.initialize(*device, *allocator, sampler); !made) {
             return made;
         }
@@ -798,14 +799,14 @@ struct MapRenderer::State {
         }
         sources.push_back(&content.albedo);
         const auto first_layer = sources.size();
-        append_layer_textures(content.layers, sources);
+        map::LayerSet decoded;
+        append_layer_textures(content.layers, decoded, sources);
         std::vector<pipeline::TextureUpload> uploads;
         std::vector<cy::render::TextureHandle> handles;
         for (const map::TextureData* texture : sources) {
             cy::render::TextureRecord record;
             record.name = cy::Name::intern("map texture");
-            record.format = texture->srgb ? cy::render::TextureFormat::Rgba8Srgb
-                                          : cy::render::TextureFormat::Rgba8Unorm;
+            record.format = texture_format(*texture);
             record.usage_class = cy::render::TextureUsageClass::Color;
             record.width = texture->width;
             record.height = texture->height;
@@ -835,10 +836,38 @@ struct MapRenderer::State {
         return cy::ok();
     }
 
+    [[nodiscard]] static cy::render::TextureFormat texture_format(
+        const map::TextureData& texture) noexcept {
+        switch (texture.format) {
+            case map::PixelFormat::Bc7:
+                return texture.srgb ? cy::render::TextureFormat::Bc7Srgb
+                                    : cy::render::TextureFormat::Bc7Unorm;
+            case map::PixelFormat::Bc5:
+                return cy::render::TextureFormat::Bc5Unorm;
+            case map::PixelFormat::Rgba8:
+                break;
+        }
+        return texture.srgb ? cy::render::TextureFormat::Rgba8Srgb
+                            : cy::render::TextureFormat::Rgba8Unorm;
+    }
+
     /// Settle the tier the ground is drawn at, and for a layered one add what it reads: the layers'
-    /// textures in their own order, then the layer map's indices and weights.
-    void append_layer_textures(const map::LayerSet& layers,
+    /// textures in their own order, then the layer map's indices and weights. `decoded` holds them
+    /// where the device samples no blocks, at half the edge, which is the memory the blocks took
+    /// and a little more.
+    void append_layer_textures(const map::LayerSet& cooked, map::LayerSet& decoded,
                                std::vector<const map::TextureData*>& sources) {
+        const bool blocks = !options.uncompressed_ground &&
+                            cy::rendering::layered::samples_layer_blocks(device->capabilities());
+        if (!blocks) {
+            decoded = cooked;
+            if (Status made = map::uncompress_layers(1, decoded); !made) {
+                note_ground({GroundTier::Baked, made.error().message});
+                return;
+            }
+        }
+        report.ground_blocks = blocks;
+        const map::LayerSet& layers = blocks ? cooked : decoded;
         const auto needed = static_cast<u32>(layers.textures.size()) + 2U;
         const auto taken = static_cast<u32>(sources.size());
         const u32 room = kFirstFrameTextureSlot - std::min(taken, kFirstFrameTextureSlot);
@@ -851,6 +880,7 @@ struct MapRenderer::State {
         }
         for (const map::TextureData& texture : layers.textures) {
             sources.push_back(&texture);
+            report.ground_bytes += texture.pixels.size();
         }
         sources.push_back(&layers.indices);
         sources.push_back(&layers.weights);
@@ -989,10 +1019,11 @@ struct MapRenderer::State {
                 return pipeline::kNoMaterialTexture;
             }
             if (which == map::kAlbedoTexture) {
-                return slot_of_texture.back();
+                // After the content's; a layered ground's own textures follow it.
+                return slot_of_texture[content.textures.size()];
             }
-            return which < slot_of_texture.size() - 1U ? slot_of_texture[which]
-                                                       : pipeline::kNoMaterialTexture;
+            return which < content.textures.size() ? slot_of_texture[which]
+                                                   : pipeline::kNoMaterialTexture;
         };
         for (const map::MapMaterial& material : layout.materials) {
             cy::Expected<u32, cy::Error> slot = table.allocate();
@@ -1387,6 +1418,11 @@ struct MapRenderer::State {
             forward = cy::normalize(from.camera_forward());
             fov = from.camera_fov();
             focus = from.camera_focus();
+        } else if (options.view == MapView::Fixed) {
+            eye = options.eye;
+            focus = options.target;
+            forward = cy::normalize(focus - eye);
+            fov = 0.9F;
         } else if (battle) {
             // A slow half orbit round the battle, low enough to see the blows and the blasts.
             const f32 t = static_cast<f32>(frame) / static_cast<f32>(battle::kTicks);
@@ -2652,6 +2688,8 @@ void MapRenderer::print_report() const noexcept {
         state_->options.gi ? 1 : 0, state_->options.fog ? 1 : 0, state_->options.hud ? 1 : 0,
         state_->options.ambient_occlusion ? 1 : 0, state_->options.shadows ? 1 : 0,
         ground_tier_name(report.ground), report.opaque_device_ms / timed);
+    std::printf("rts map ground texels=%s bytes=%llu\n", report.ground_blocks ? "blocks" : "rgba8",
+                static_cast<unsigned long long>(report.ground_bytes));
     if (state_->battle) {
         const f64 composed = static_cast<f64>(std::max<u64>(report.minimap_composed, 1));
         std::printf(

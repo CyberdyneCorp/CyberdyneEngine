@@ -466,6 +466,8 @@ public:
             return opened;
         }
         // The platform's keyboard and mouse, the user's, feeding the host's input server.
+        // A written hand is the only one: the person's own mouse would add to it.
+        source_.read_script_only(!options_.input.empty());
         if (cy::Status attached = source_.attach(host_.input()); !attached) {
             return attached;
         }

@@ -87,6 +87,7 @@ GAMES = {
         "tps", "CyberdyneEngine Third Person", "CyberdyneTPS", "cyberdyne-tps",
         "14-third-person", "cy_sample_third-person", True,
         {"hillside.cypak": ("build", "samples/14-third-person/hillside.cypak", True),
+         "hero.cypak": ("build", "samples/14-third-person/hero.cypak", True),
          "hillside_wind.cyaudio": ("build", "samples/14-third-person/hillside_wind.cyaudio", False),
          "hillside.cyplants": ("build", "samples/14-third-person/hillside.cyplants", True),
          "module.toml": ("source", "samples/14-third-person/module.toml", True)},

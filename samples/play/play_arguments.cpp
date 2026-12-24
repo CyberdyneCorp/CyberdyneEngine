@@ -131,14 +131,15 @@ void print_play_report(const PlayReport& report) noexcept {
     std::printf(
         "play loop    frames=%llu ticks=%llu paused_frames=%llu max_ticks=%u dropped=%llu "
         "pauses=%u focus_pauses=%u resumes=%u resizes=%u quit_by_menu=%d closed=%d "
-        "relative_mouse=%d forwarded=%llu injected=%llu window=%ux%u\n",
+        "relative_mouse=%d forwarded=%llu injected=%llu turned_away=%llu window=%ux%u\n",
         static_cast<unsigned long long>(report.frames),
         static_cast<unsigned long long>(report.ticks),
         static_cast<unsigned long long>(report.paused_frames), report.max_ticks_in_frame,
         static_cast<unsigned long long>(report.dropped_ticks), report.pauses, report.focus_pauses,
         report.resumes, report.resizes, report.quit_by_menu ? 1 : 0, report.closed ? 1 : 0,
         report.relative_mouse ? 1 : 0, static_cast<unsigned long long>(report.events_forwarded),
-        static_cast<unsigned long long>(report.events_injected), report.window_width,
+        static_cast<unsigned long long>(report.events_injected),
+        static_cast<unsigned long long>(report.events_turned_away), report.window_width,
         report.window_height);
     std::printf(
         "play frame   presented=%llu captured=%llu timed=%llu frame_ms=%.3f p50=%.3f p99=%.3f "

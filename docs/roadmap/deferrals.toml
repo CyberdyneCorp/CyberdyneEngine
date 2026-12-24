@@ -176,9 +176,9 @@ recorded_at = "m11e"
 [[deferral]]
 capability = "foliage"
 requirements = ["Grass is generated on the GPU", "Foliage authoring"]
-unmet = "Grass expansion runs on the CPU only (no GPU generation pass), and the editor has only the Domain::Foliage name: no painting, rule editing or preview."
-reason = "Decided at the M11.e sweep: no sample or rung on the ladder renders dense grass or authors foliage, and the CPU path proves the algorithm the GPU pass would run."
-returns_when = "A project renders dense grass at frame budget through a GPU expansion pass and authors foliage in the editor with a live preview."
+unmet = "Grass is expanded and drawn on the device from patch descriptions (cy::foliage-grass), but its density and distance come from a fixed tier and a ceiling rather than from the renderer budget arbiter, and it takes one wind velocity for the view rather than sampling the wind field; the editor has only the Domain::Foliage name: no painting, rule editing or preview."
+reason = "Decided at the M11.e sweep, before the GPU pass existed: no rung on the ladder authors foliage. The pass was brought forward for the third-person sample, which has no budget arbiter and no wind field to connect it to."
+returns_when = "A frame with a budget arbiter lowers the grass's density or distance under pressure, the blades sample the wind field where they stand, and foliage is authored in the editor with a live preview."
 reenters_at = "m14"
 owner = "foliage"
 recorded_at = "m11e"

@@ -162,6 +162,16 @@ struct SkyTableStats {
 /// which is half the sun's own diameter — the point at which the sky's gradient visibly steps.
 inline constexpr f32 kSunMovementThreshold = 0.004F;
 
+/// How far the eye may move before what was integrated from where it was is integrated again, as a
+/// fraction of the atmosphere's Rayleigh scale height: 4 m on Earth. The irradiance is then within
+/// 0.1% and the table's worst direction within 0.6% of a fresh one's, where rebuilding both costs
+/// a frame about ten milliseconds. The eye is held as a distance from the planet's CENTRE, half a
+/// metre a step on Earth, so an exact comparison rebuilds on every half metre climbed.
+inline constexpr f32 kSkyMovementFraction = 0.0005F;
+
+/// Whether the sky integrated from `built_at` still serves an eye at `eye`.
+[[nodiscard]] bool same_sky_place(const Atmosphere& atmosphere, Vec3 built_at, Vec3 eye) noexcept;
+
 /// The sky view table: radiance by direction, sampled instead of ray marched.
 ///
 /// Storage is a latitude-longitude map with a NON-LINEAR latitude parameterisation — the row index
@@ -177,7 +187,8 @@ public:
     /// nothing at the new one.
     [[nodiscard]] Status configure(SkyTableQuality quality) noexcept;
 
-    /// Rebuild if the sun has moved past `kSunMovementThreshold` or the atmosphere changed.
+    /// Rebuild if the sun has moved past `kSunMovementThreshold`, the eye past
+    /// `kSkyMovementFraction`, or the atmosphere changed.
     /// Returns whether it rebuilt.
     ///
     /// With `jobs`, the rows of a rebuild are integrated on its workers. Every cell is a pure

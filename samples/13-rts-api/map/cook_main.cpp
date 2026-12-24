@@ -26,6 +26,8 @@ int main(int argc, char** argv) {
             request.package = value;
         } else if (std::strcmp(flag, "--albedo-edge") == 0) {
             request.albedo_edge = static_cast<cy::u32>(std::strtoul(value, nullptr, 10));
+        } else if (std::strcmp(flag, "--layer-edge") == 0) {
+            request.layer_texture_edge = static_cast<cy::u32>(std::strtoul(value, nullptr, 10));
         } else {
             std::fprintf(stderr, "cy_rts_map_cook: unknown argument '%s'\n", flag);
             return 2;
@@ -34,7 +36,7 @@ int main(int argc, char** argv) {
     if (request.source.empty() || request.package.empty()) {
         std::fprintf(stderr,
                      "usage: cy_rts_map_cook --source <map.cymap> --content-root <dir> "
-                     "--out <map.cypak> [--albedo-edge <texels>]\n");
+                     "--out <map.cypak> [--albedo-edge <texels>] [--layer-edge <texels>]\n");
         return 2;
     }
     if (request.content_root.empty()) {

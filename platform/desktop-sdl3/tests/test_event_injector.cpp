@@ -128,3 +128,48 @@ CY_TEST_CASE("sdl3 injector: a virtual gamepad's stick and trigger arrive as a p
     fixture.source.detach();
     inject.detach_gamepad();
 }
+
+CY_TEST_CASE("sdl3 injector: a source reading the script alone turns a person's hand away") {
+    const SdlEvents sdl;
+    CY_REQUIRE(sdl.initialised);
+    Fixture fixture;
+    CY_REQUIRE(fixture.start());
+    fixture.source.read_script_only(true);
+    CY_REQUIRE(fixture.source.attach(fixture.server).has_value());
+    cy::Sdl3EventInjector inject;
+
+    // As SDL reports them, with nothing of the injector about them.
+    SDL_Event motion{};
+    motion.type = SDL_EVENT_MOUSE_MOTION;
+    motion.motion.xrel = 7.0F;
+    SDL_Event press{};
+    press.type = SDL_EVENT_KEY_DOWN;
+    press.key.scancode = SDL_SCANCODE_W;
+    press.key.down = true;
+    SDL_Event typed{};
+    typed.type = SDL_EVENT_TEXT_INPUT;
+    typed.text.text = "w";
+    for (SDL_Event* event : {&motion, &press, &typed}) {
+        CY_REQUIRE(SDL_PushEvent(event));
+    }
+    CY_CHECK_EQ(fixture.server.pending().size(), 0);
+    CY_CHECK_EQ(fixture.source.text_events(), 0U);
+    CY_CHECK_EQ(fixture.source.turned_away(), 3U);
+
+    // The script's own are read, and the next of the person's is still turned away.
+    CY_REQUIRE(inject.mouse_motion(12.0F, 0.0F, 400.0F, 300.0F).has_value());
+    CY_CHECK_EQ(fixture.server.pending().size(), 4);
+    CY_REQUIRE(SDL_PushEvent(&motion));
+    CY_CHECK_EQ(fixture.server.pending().size(), 4);
+
+    // A script's gamepad is a virtual one, and is opened.
+    CY_REQUIRE(inject.attach_gamepad().has_value());
+    SDL_PumpEvents();
+    CY_REQUIRE(inject.gamepad_button(cy::input::GamepadControl::South, true).has_value());
+    SDL_PumpEvents();
+    const auto& pending = fixture.server.pending();
+    CY_CHECK(pending[pending.size() - 1].control ==
+             cy::input::gamepad_control(cy::input::GamepadControl::South));
+    fixture.source.detach();
+    inject.detach_gamepad();
+}

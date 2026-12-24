@@ -1,0 +1,10 @@
+From the button going down to the picture changing, in the real editor window: a paint stroke on a
+1024 m terrain of 16 x 16 tiles with noise over it, 24 presses a run, NVIDIA GeForce RTX 5060, Linux.
+"before" is the parent commit painting a layer with a project material on plain ground. "after" is this
+change painting shipped rock on shipped grass. Runs alternated; other work shared the machine.
+
+                 median   p90   max   load at the start
+before, run 1     92 ms   101   306    9.6
+after,  run 1     87 ms   100   203    2.0
+before, run 2     87 ms   205  1594   12.8
+after,  run 2     87 ms    96   110    8.5

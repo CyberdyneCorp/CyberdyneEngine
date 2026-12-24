@@ -36,6 +36,9 @@ struct Image {
     /// Bilinear, wrapped, at `u, v` in repeats.
     [[nodiscard]] Vec3 sample(f32 u, f32 v) const noexcept;
 };
+/// `image` as the package holds it for `use`: colour as it is, normals turned to rise against the
+/// row, data reordered to glTF's occlusion, roughness and metalness.
+[[nodiscard]] TextureData content_texture(const Image& image, TextureUse use);
 [[nodiscard]] cy::Status decode_image(const std::string& path, Image& out, std::string& detail);
 
 /// RGBA8 with a full box-filtered mip chain, averaged in linear light. `srgb` encodes the colour;

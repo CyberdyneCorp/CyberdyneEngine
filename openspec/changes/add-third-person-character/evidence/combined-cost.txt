@@ -1,0 +1,61 @@
+# The combined scene: the hero, sky and stone with the foliage and grass changes' plants.
+# cy_sample_third-person --render <dir> --width 1920 --height 1080 --no-validation [flags] --frame-log
+# RTX 5060, Vulkan, Development, one run at a time on the GPU, 24 threads, powersave governor.
+# old = the demo at f8c45792; hero = --no-plants --grass off; all = everything.
+# The clocks are one sample taken six seconds into each run.
+
+old 1 load=10.04 gpu_mhz,cpu_median_mhz=660 2073 p50_ms=7.837 p99_ms=17.385 worst_ms=23.548 device_wait_ms=6.288 
+hero 1 load=14.03 gpu_mhz,cpu_median_mhz=592 1803 p50_ms=7.849 p99_ms=12.372 worst_ms=37.069 device_wait_ms=6.431 
+all 1 load=13.78 gpu_mhz,cpu_median_mhz=2407 3398 p50_ms=10.759 p99_ms=18.137 worst_ms=71.458 device_wait_ms=9.048 
+old 2 load=12.91 gpu_mhz,cpu_median_mhz=2805 2754 p50_ms=8.153 p99_ms=17.310 worst_ms=36.476 device_wait_ms=6.343 
+hero 2 load=13.81 gpu_mhz,cpu_median_mhz=2827 3699 p50_ms=7.547 p99_ms=10.668 worst_ms=46.176 device_wait_ms=6.367 
+all 2 load=14.91 gpu_mhz,cpu_median_mhz=2805 3600 p50_ms=11.118 p99_ms=23.962 worst_ms=57.033 device_wait_ms=9.084 
+old 3 load=15.85 gpu_mhz,cpu_median_mhz=2805 3482 p50_ms=7.730 p99_ms=18.490 worst_ms=46.650 device_wait_ms=6.388 
+hero 3 load=17.64 gpu_mhz,cpu_median_mhz=2805 3500 p50_ms=7.738 p99_ms=13.938 worst_ms=16.222 device_wait_ms=6.259 
+all 3 load=17.26 gpu_mhz,cpu_median_mhz=555 1027 p50_ms=10.890 p99_ms=25.239 worst_ms=43.052 device_wait_ms=9.014 
+old 4 load=14.96 gpu_mhz,cpu_median_mhz=577 3447 p50_ms=7.990 p99_ms=17.876 worst_ms=89.681 device_wait_ms=6.367 
+hero 4 load=12.85 gpu_mhz,cpu_median_mhz=2812 3494 p50_ms=7.487 p99_ms=12.106 worst_ms=16.748 device_wait_ms=6.201 
+all 4 load=12.50 gpu_mhz,cpu_median_mhz=2790 1499 p50_ms=10.558 p99_ms=15.829 worst_ms=17.706 device_wait_ms=8.745 
+old 5 load=12.40 gpu_mhz,cpu_median_mhz=2790 3680 p50_ms=8.423 p99_ms=18.725 worst_ms=39.867 device_wait_ms=6.806 
+hero 5 load=14.55 gpu_mhz,cpu_median_mhz=667 3416 p50_ms=8.832 p99_ms=13.904 worst_ms=23.942 device_wait_ms=6.756 
+all 5 load=16.68 gpu_mhz,cpu_median_mhz=2797 3326 p50_ms=12.186 p99_ms=17.831 worst_ms=46.447 device_wait_ms=9.381 
+old 6 load=15.83 gpu_mhz,cpu_median_mhz=2790 3342 p50_ms=7.949 p99_ms=11.756 worst_ms=30.241 device_wait_ms=6.207 
+hero 6 load=13.33 gpu_mhz,cpu_median_mhz=2790 3896 p50_ms=7.476 p99_ms=9.040 worst_ms=9.803 device_wait_ms=6.139 
+all 6 load=11.59 gpu_mhz,cpu_median_mhz=2797 3593 p50_ms=10.004 p99_ms=15.058 worst_ms=15.874 device_wait_ms=8.717 
+
+Medians of the six          p50    p99   worst (range)      device wait
+old                         8.0   17.6   38.2 (23.5-89.7)   6.4
+hero                        7.6   12.2   20.3 (9.8-46.2)    6.3
+all                        10.8   18.0   44.7 (15.9-71.5)   9.0
+
+Leaving out the 12 frames after each still:
+hero                        7.6   12.2   16.5 (9.9-23.9)
+all                        10.8   17.7   19.0 (15.9-38.1)
+
+WHAT THE SLOW FRAMES ARE
+
+1. The sky, fixed here. The same frames were slow in five runs of five, with the thread running
+   11 to 31 ms and not queued. The sky's irradiance (3 ms) and view table (6 ms) were integrated again
+   on one thread whenever the eye climbed half a metre.
+2. The device's clock after a still. 31 of the 14280 frames above had a device time over twice that
+   frame's own median, 27 to 64 ms. All 31 are within 12 frames of a still being written: the device
+   idles while the PNG is, and its clock has to climb again. A game that writes no stills has none.
+3. The processor's clock. The thread ran, was not queued, and everything on it was about four times
+   slower. Over 8330 frames of the scene before the last changes: under 1000 MHz the thread ran
+   6.6 ms a frame, at 4500 MHz and over 1.7 ms.
+4. Other processes. 8 of the 35 frames over 25 ms with everything had the thread queued over 1 ms.
+
+What is left over 16.7 ms with everything is the hillside: 303 of its 381 such frames are frames 930 to
+1200, where the device alone takes 11.6 ms of a 14.4 ms frame.
+
+THE HILLSIDE, frames 960 to 1200, device ms with one feature off, from 14.35 with a 4096-texel shadow
+map and the GI's adaptive probes, both since changed:
+
+no GI 8.8    no plants 10.8    grass off 11.8    no shadows 11.95    upscaler Performance 11.8
+no ambient occlusion 12.9    grass medium 13.6    no clouds 14.2    baked ground 14.5
+
+Without the adaptive probes, at a device clock of 1492 MHz: GI 9.7 to 6.4 ms, frame's device 23.7 to 20.5.
+
+The shadow map, medians of five runs, load 2 to 6, device ms on the hillside:
+2048 texels 10.95    3072 11.5    4096 12.3
+The filter's quality changed nothing measurable.

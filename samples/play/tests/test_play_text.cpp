@@ -16,6 +16,7 @@
 #include <string>
 #include <string_view>
 
+#include "bare_host.h"
 #include "hosted_game.h"
 #include "play_host.h"
 #include "play_ui.h"
@@ -25,45 +26,6 @@ namespace {
 cy::Allocator& allocator() noexcept {
     return cy::system_allocator(cy::MemoryDomain::World);
 }
-
-/// The least a game host is: an input server, resolved once a tick, and nothing else.
-struct TextHost {
-    struct Step {
-        cy::f32 seconds = 0.0F;
-        cy::f64 interpolation = 0.0;
-        bool paused = false;
-    };
-
-    TextHost() noexcept : server(allocator()) {}
-
-    [[nodiscard]] bool start() noexcept {
-        return server.configure(cy::input::InputServerConfig{}).has_value() &&
-               server.initialize().has_value() && server.finalize_declarations().has_value();
-    }
-
-    [[nodiscard]] cy::input::InputServer& input() noexcept { return server; }
-    [[nodiscard]] static cy::audio::AudioServer* audio_server() noexcept { return nullptr; }
-    [[nodiscard]] static cy::game_backend::AudioAdapter* audio_adapter() noexcept {
-        return nullptr;
-    }
-    [[nodiscard]] static cy::Status pump() noexcept { return cy::ok(); }
-    [[nodiscard]] cy::Status tick(cy::Nanoseconds now) noexcept {
-        server.resolve_tick(++ticks, now, 1.0F / 60.0F);
-        return cy::ok();
-    }
-    [[nodiscard]] cy::Status drain(cy::Nanoseconds now) noexcept {
-        server.resolve_tick(ticks, now, 0.0F);
-        return cy::ok();
-    }
-    static void begin_frame() noexcept {}
-    [[nodiscard]] static CyInputPointer pointer() noexcept { return CyInputPointer{}; }
-    static void ui_event(const CyUiEvent& /*event*/) noexcept {}
-    static void set_pointer_over_ui(bool /*over*/) noexcept {}
-    [[nodiscard]] static cy::Status update(const Step& /*step*/) noexcept { return cy::ok(); }
-
-    cy::input::InputServer server;
-    cy::u64 ticks = 0;
-};
 
 }  // namespace
 
@@ -98,9 +60,10 @@ CY_TEST_CASE("play host: typed and composed text reaches the focused field, and 
     CY_REQUIRE(toolkit.focus(*field).has_value());
     CY_REQUIRE(host.ui().wants_text_input());
 
-    TextHost game_host;
+    cy::play::test::BareHost game_host(allocator());
     CY_REQUIRE(game_host.start());
-    cy::play::HostedGame<TextHost, cy::play::NoRenderer> game(game_host, host.ui(), nullptr);
+    cy::play::HostedGame<cy::play::test::BareHost, cy::play::NoRenderer> game(game_host, host.ui(),
+                                                                              nullptr);
     CY_REQUIRE(host.attach(game).has_value());
     const cy::Expected<cy::play::PlayReport, cy::Error> ran = host.run();
     CY_REQUIRE_MESSAGE(ran.has_value(), (ran ? "" : ran.error().message));

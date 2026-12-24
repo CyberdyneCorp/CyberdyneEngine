@@ -55,6 +55,10 @@ text services               on while a text field has the focus, off otherwise (
 game.draw() → present       the picture, letterboxed; the interface over it at the window's size
 ```
 
+**A script is the only hand.** While an input script plays, the desktop's own keys, pointer, text and
+gamepads are not read, so a scripted run repeats with somebody at the mouse. `turned_away` in the
+`play loop` line counts them.
+
 **Interpolated presentation.** A frame between two ticks is drawn at its own time:
 `CyTime::interpolation` is how far past the last tick it is, and each moving thing is carried
 forward from the last tick by its motion over it — the props, the targets and the hero by their
@@ -122,8 +126,8 @@ distance field was re-solving the slab it uncovered from every placement
 | `integration.play_settings` | the settings file: its round trip, every kind of corrupt line, an older and a newer version, a save cut short, the unreadable file set aside, the widgets, a rebinding carried into a fresh input server |
 | `integration.play_audio_device` | a tone on the effects bus reaching miniaudio's null device's own thread, at the player's volume |
 | `unit.play_host` | the clock (a fast display, a hitch, a pause, a fixed clock), the pause and the focus, the rebinding file, the input script, the frame log and `--frame-log` |
-| `integration.play_host_without_vulkan` | the host linked as a `CY_RENDERER_VULKAN=OFF` build links it, against `presenter_unavailable.cpp`, in every build: the presenter refuses to start and names `--no-draw`, and a headless window opens and closes; and a scripted `compose`/`text` sequence reaches a focused text field as committed UTF-8 while the keys pressed meanwhile type nothing |
-| `integration.sdl3_injector` | a key, the mouse and a virtual pad pushed through SDL's queue arrive as a person's would |
+| `integration.play_host_without_vulkan` | the host linked as a `CY_RENDERER_VULKAN=OFF` build links it, against `presenter_unavailable.cpp`, in every build: the presenter refuses to start and names `--no-draw`, and a headless window opens and closes; and a scripted `compose`/`text` sequence reaches a focused text field as committed UTF-8 while the keys pressed meanwhile type nothing; and a mouse moved or a key pressed during a scripted run changes nothing |
+| `integration.sdl3_injector` | a key, the mouse and a virtual pad pushed through SDL's queue arrive as a person's would, and a source reading the script alone turns a person's away |
 | `integration.first_person_play`, `integration.third_person_play` | each sample played headless with scripted hands through the platform: the look per mouse count, the walk, the shot that hits, the pause on focus loss, the menu's Resume and Quit, the pad, the rebinding, the magazine, the respawn |
 | `smoke.first_person_play`, `smoke.third_person_play` | drawn on a device: every frame presented without a validation error, the game the headless run's, a resized window still presenting, and a 1080p frame's work under 16.7 ms; the third-person game's 99th percentile and worst frame too, and the device's time for them from its frame log |
 

@@ -167,6 +167,7 @@ if(CY_BUILD_TESTS)
         SOURCES
             "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_play_without_vulkan.cpp"
             "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_play_text.cpp"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_play_script_alone.cpp"
             ${play_host_sources}
             "${CMAKE_CURRENT_SOURCE_DIR}/presenter_unavailable.cpp"
         DEPENDENCIES ${play_host_dependencies})

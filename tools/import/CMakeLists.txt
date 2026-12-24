@@ -70,6 +70,7 @@ cy_add_module(
     SOURCES
         src/animation_cook.cpp
         src/audio.cpp
+        src/block_decode.cpp
         src/block_encode.cpp
         src/clip_record.cpp
         src/fbx.cpp
@@ -109,6 +110,14 @@ cy_add_module(
                          ${cy_import_text_dependencies} ${cy_import_audio_dependencies})
 if(cy_import_audio_definitions)
     target_compile_definitions(cy_import PUBLIC ${cy_import_audio_definitions})
+endif()
+
+# The blocks are the cook's output, and the same source is the same bytes on every machine. A fused
+# multiply-add rounds once where two operations round twice, and an ARM compiler fuses by default.
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(cy_import PRIVATE -ffp-contract=off)
+elseif(MSVC)
+    target_compile_options(cy_import PRIVATE /fp:precise)
 endif()
 
 cy_add_module(

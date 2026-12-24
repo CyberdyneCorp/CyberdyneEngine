@@ -348,8 +348,9 @@ void bind_skinned_streams(rhi::CommandBuffer& commands, const GeometrySource& ge
     const GeometrySource& geometry = recorder.geometry();
     const u32 first = range.first + offset;
     const GpuDrawInstance& head = range.instances[first];
-    // The two flags the walk below decides a draw by, before it asks for a pipeline.
-    constexpr u32 kDeciding = render::kInstanceCastsShadow | render::kInstanceViewmodel;
+    // The flags the walk below decides a draw by, before it asks for a pipeline.
+    constexpr u32 kDeciding =
+        render::kInstanceCastsShadow | render::kInstanceViewmodel | render::kInstanceShadowOnly;
     u32 run = 1;
     while (offset + run < range.count) {
         const u32 next = first + run;
@@ -383,6 +384,12 @@ void record_rigid_call(FrameRecorder& recorder, rhi::CommandBuffer& commands,
         bound_indices = draw.indices;
     }
     commands.draw_indexed(draw.index_count, run, draw.first_index, draw.vertex_offset, 0);
+}
+
+/// Whether a draw belongs to the pass at all.
+[[nodiscard]] bool drawn_in(FramePipelineKind pipeline, u32 flags) noexcept {
+    return pipeline == FramePipelineKind::Shadow ? (flags & render::kInstanceCastsShadow) != 0U
+                                                 : (flags & render::kInstanceShadowOnly) == 0U;
 }
 
 /// One geometry pass: bind the state, walk the layer, draw what has geometry.
@@ -424,8 +431,7 @@ void draw_layer(FrameRecorder& recorder, const PassContext& context, FramePipeli
     bool offsets_moved = false;
     for (u32 offset = 0; offset < range.count; ++offset) {
         const u32 index = range.first + offset;
-        if (pipeline == FramePipelineKind::Shadow &&
-            (range.instances[index].flags & render::kInstanceCastsShadow) == 0U) {
+        if (!drawn_in(pipeline, range.instances[index].flags)) {
             continue;
         }
         DrawGeometry draw;

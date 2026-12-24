@@ -21,6 +21,7 @@
 #include <cstdio>
 #include <cstring>
 
+#include "map_blocks.h"
 #include "map_ground.h"
 #include "map_meshes.h"
 #include "map_source.h"
@@ -582,9 +583,9 @@ Status cook_map(const CookRequest& request, MapContent& out, CookReport& report,
     }
     for (const u32 edge :
          {request.albedo_edge, request.layer_map_edge, request.layer_texture_edge}) {
-        if (edge < 64 || edge > kMaxTextureEdge || (edge & (edge - 1U)) != 0) {
+        if (edge < 16 || edge > kMaxTextureEdge || (edge & (edge - 1U)) != 0) {
             return cy::fail(cy::ErrorCode::InvalidArgument,
-                            "a cooked image's edge must be a power of two from 64 to 4096");
+                            "a cooked image's edge must be a power of two from 16 to 4096");
         }
     }
 
@@ -630,13 +631,13 @@ Status cook_map(const CookRequest& request, MapContent& out, CookReport& report,
         if (Status decoded = decode_image(path, images[index], detail); !decoded) {
             return decoded;
         }
-        std::vector<cy::Vec4> opaque;
-        opaque.reserve(images[index].linear.size());
-        for (const Vec3& texel : images[index].linear) {
-            opaque.push_back(cy::Vec4{texel.x, texel.y, texel.z, 1.0F});
+        out.textures.push_back(content_texture(images[index], source.textures[index].use));
+        if (source.textures[index].blocks) {
+            if (Status made = compress_texture(PixelFormat::Bc7, out.textures.back()); !made) {
+                detail = source.textures[index].name;
+                return made;
+            }
         }
-        out.textures.push_back(
-            encode_mips(images[index].width, images[index].height, opaque, true));
     }
 
     phase = std::chrono::steady_clock::now();

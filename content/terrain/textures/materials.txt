@@ -1,0 +1,16 @@
+# The ground materials a terrain layer can name as engine:ground/<name>. Each is this directory's
+# <name>_albedo.png, <name>_normal.png and <name>_data.png. The editor's Terrain panel and its viewport
+# both read this list, and list the materials in this order.
+#
+# <name> <colour, linear: r g b> <metres one repeat covers> <free | rows> <label>
+#
+# The colour is what the ground averages to: the photograph supplies the variation about it, as it does
+# in the RTS map, whose colours and repeats these are (content/rts/frontier.cymap).
+# "rows" keeps the texture's direction, as furrows need; "free" lets the ground vary it to hide the repeat.
+grass 0.30 0.42 0.17 3.5 free Grass
+dirt 0.45 0.34 0.22 3.0 free Dirt
+rock 0.47 0.45 0.42 4.0 free Rock
+sand 0.70 0.63 0.47 2.5 free Sand
+gravel 0.56 0.53 0.48 2.5 free Gravel
+meadow 0.40 0.47 0.20 4.0 free Meadow
+field 0.42 0.33 0.20 2.4 rows Ploughed field

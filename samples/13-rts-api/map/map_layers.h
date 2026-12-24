@@ -6,9 +6,13 @@
 //
 //   the layer map     which four layers each texel holds and their weights, from `GroundWeights`,
 //                     the function the bake reads: the same roads, the same shore, the same rock
-//   a layer's colour  the bake's own formula over one repeat, with a height in alpha
-//   its surface       the content image's companion normal and data maps where the source names
-//                     them (`surface`), and otherwise the slope of the height itself
+//   a layer's colour  the bake's own formula over one repeat
+//   its surface       its normal, and its roughness, occlusion and height: the content image's
+//                     companion normal and data maps where the source names them (`surface`), and
+//                     otherwise the slope of the height itself
+//
+// The three are block compressed. The third is half the edge of the first two: a height decides
+// which of two layers shows, a roughness and an occlusion shade one, and none of them draws detail.
 //
 // A layer whose detail is `noise` or `rows` has no image to read. Its textures are computed here,
 // periodic, from the detail it declares, and stand in until there is art for it.
@@ -40,7 +44,7 @@ struct DroppedLayers {
 /// and the most it keeps of a photographed one.
 struct LayerEdges {
     u32 map = 512;
-    u32 texture = 512;
+    u32 texture = 1024;
 };
 
 /// Cook `out.layers` from the source, its decoded textures and the cooked terrain.

@@ -48,11 +48,16 @@ inline constexpr bool kAnimationCookAvailable = false;
 /// One clip of the set: the import that produced it, and the name the program calls it by.
 struct AnimationClipSource {
     const ImportResult* import = nullptr;
-    /// `idle`, `walk`, `run` or `die` for the locomotion machine.
+    /// `idle`, `walk`, `run` or `die` for the locomotion machine; anything for
+    /// `cook_animation_clips`.
     std::string name;
     /// False holds the clip on its last frame — a death — instead of looping it. FBX carries no
     /// loop flag, so this is the cook's decision and is made here, once.
     bool looping = true;
+    /// The clip's name in the source, for a file that holds several. Empty takes the first.
+    // GCC warns on a short initialiser that leaves out a member with none.
+    // NOLINTNEXTLINE(readability-redundant-member-init)
+    std::string clip{};
 };
 
 /// `graph::pose::LocomotionSpec`'s blend durations, in seconds, without naming the type.
@@ -96,11 +101,20 @@ struct CookedAnimationClip {
 
 struct CookedAnimationSet {
     Array<u8> skeleton;
+    /// Empty from `cook_animation_clips`.
     Array<u8> program;
     std::vector<CookedAnimationClip> clips;
     u32 joints = 0;
     u32 humanoid_mapped = 0;
 };
+
+/// Cook clips onto a character: the skeleton of `rig` and each of `clips` on it, with no program —
+/// for a character whose pose graph is its game's own. Fails, naming what is wrong, on a source
+/// with no skeleton, a source without the clip asked for, a clip whose rig cannot be mapped onto
+/// the character's, and a name given twice.
+[[nodiscard]] Status cook_animation_clips(const ImportResult& rig,
+                                          const std::vector<AnimationClipSource>& clips,
+                                          CookedAnimationSet& out) noexcept;
 
 /// Cook a locomotion character: the rig's skeleton, the four clips on it, and the compiled
 /// machine. Fails, naming what is wrong, on a source with no skeleton or no clip, a clip whose rig

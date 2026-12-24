@@ -45,6 +45,8 @@ class JobSystem;
 
 namespace cy::rendering {
 
+class PassClock;
+
 struct ExecuteOptions {
     /// The command buffer to record into, or a null handle to let the executor acquire one per
     /// submit from the device's current frame. A caller that is already inside a command buffer —
@@ -82,6 +84,8 @@ struct ExecuteOptions {
     bool breadcrumbs = true;
     /// Emit a debug label per pass, which is what a RenderDoc or PIX capture is read by.
     bool debug_labels = true;
+    /// Time every pass on the device into this clock (pass_clock.h), or null to time none.
+    PassClock* pass_clock = nullptr;
 };
 
 /// What one execution did, for the trace, the statistics and a test.

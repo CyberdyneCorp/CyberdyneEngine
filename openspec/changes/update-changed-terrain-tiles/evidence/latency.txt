@@ -1,0 +1,54 @@
+Time from a stroke to the picture, before and after, measured in the real editor window.
+
+Machine: Core i9-12900K, RTX 5060, Vulkan, 1280x720 engine frame, engine `dev` preset, editor
+`development` profile, 1600x950 window in a nested X server driven with XTEST. The method is that of
+`sculpt-terrain-in-viewport/evidence/latency.txt`, with one change: the picture has changed when it
+differs from the mean of the 40 frames before the press by more than those frames differ from it.
+"Before" is the commit this change is stacked on. "Load" is the load average as each run started and,
+where recorded, as it ended.
+
+Other builds ran on the machine throughout. Load decides these figures as much as the code does: the
+same binary at 128 m gave 7 to 34 updates a second as load went from 28 to 22. Read each pair with its
+load beside it.
+
+Raise, 24 presses, 16 orbit steps, a 3 s drag. Pairs run one after the other:
+
+terrain          press to picture (ms)     orbit (ms)   updates/s   load
+                 median   p90    max       median
+1024 m  before   388      690    1110      55            4.7        20 to 12
+        after    134      200     236      31           36.7         7 to 7
+ 512 m  before   310      643     836      97            7.7         5 to 20
+        after    132      244     339      98           36.0         9 to 12
+ 128 m  before    99      167     225      41           29.9         3 to 6
+        after     90      137     231      28           18.0         8 to 8
+
+"Before" on a quiet machine. There is no quiet run of "after":
+
+1024 m           482      535     579     100            4.3         4
+ 512 m           127      134     156      25           13.0         2
+ 128 m            68       78      91      27           39.0         3
+
+The 18.0 at 128 m is load. Repeated in turn, four drags each: before 7 to 11 (load 28) and 28 to 34
+(load 23); after 13 to 31 (load 29) and 14 to 27 (load 15); after with the timers below, 31 to 35
+(load 18).
+
+Paint at 1024 m, where the layer map is still sent whole:
+
+        before   800     1070    1752     166            3.0        15 to 24
+        after    309      706    1087     104           21.3        13 to 23
+
+Where the time goes during a raise, medians in ms from temporary timers that are not in the code:
+
+                                 128 m    1024 m    1024 m before (*)
+engine: read, evaluate, answer     3.4      1.3       125.5
+editor: checksum and decode        0.0      0.1        55.2
+runtime: copy into the buffers     0.3      0.4
+request to answer, waiting too    20.0     31.9       193.5
+reply, KB                         45        91       11 500
+
+(*) Taken before this change was moved onto the viewport's painted layers.
+
+What is left is waiting: the stroke goes out on the editor's next frame, the engine answers on its next
+loop, and the picture returns through the viewport's transport. 128 m costs the engine more than 1024 m
+because the same drag puts more of its dabs in one tile, and a tile is evaluated from the stroke's
+first dab.

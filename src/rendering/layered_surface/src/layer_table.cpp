@@ -22,9 +22,10 @@ namespace {
         return fail(ErrorCode::InvalidArgument,
                     "a region's layer map needs two texels an edge and a size in metres");
     }
-    if (!positive(region.tiling_break_metres) || !positive(region.macro_metres) ||
+    if (!positive(region.tiling_break_repeats) || !positive(region.macro_metres) ||
         !positive(region.meso_metres)) {
-        return fail(ErrorCode::InvalidArgument, "a region's variation period is not positive");
+        return fail(ErrorCode::InvalidArgument,
+                    "a region's variation period or tiling-break cell is not positive");
     }
     if (!std::isfinite(region.height_sharpness) || region.height_sharpness < 0.0F) {
         return fail(ErrorCode::InvalidArgument, "a region's height sharpness is negative");
@@ -58,7 +59,7 @@ Status pack_layer_table(const SurfaceRegion& region, Span<const SurfaceLayer> la
         bits(region.metres),
         bits(region.height_sharpness),
         region.features,
-        bits(region.tiling_break_metres),
+        bits(region.tiling_break_repeats),
         bits(region.macro_metres),
         bits(region.macro_amplitude),
         bits(region.meso_metres),
@@ -69,10 +70,9 @@ Status pack_layer_table(const SurfaceRegion& region, Span<const SurfaceLayer> la
     }
     for (const SurfaceLayer& layer : layers) {
         const u32 record[kLayerRecordWords] = {
-            layer.colour_height_slot,  layer.normal_roughness_slot,
-            bits(1.0F / layer.metres), bits(layer.normal_strength),
-            bits(layer.tint.x),        bits(layer.tint.y),
-            bits(layer.tint.z),        layer.flags,
+            layer.colour_slot,         layer.normal_slot,           layer.data_slot,
+            bits(1.0F / layer.metres), bits(layer.normal_strength), bits(layer.tint.x),
+            bits(layer.tint.y),        bits(layer.tint.z),          layer.flags,
         };
         if (Status written = out.append(Span<const u32>(record, kLayerRecordWords)); !written) {
             return written;

@@ -80,6 +80,9 @@ enum class Leaf : u8 { Hole, Needles };
 
 struct Card {
     bool drawn = true;
+    /// `DrawSurface`'s, on the card's own draw.
+    u32 set_flags = 0;
+    u32 clear_flags = 0;
     u32 face = kFrontFace;
     bool two_sided = true;
     f32 cutoff = 0.0F;
@@ -275,6 +278,23 @@ private:
                self.surface_.select(kind, self.card_.two_sided, out);
     }
 
+    /// The scene's, with the card's flags on the plants' draws.
+    static Span<const rendering::DrawSurface> surfaces(const rendering::VisibleInstance& instance,
+                                                       void* user) noexcept {
+        auto& self = *static_cast<PlantScene*>(user);
+        const Span<const rendering::DrawSurface> found =
+            self.scene_surfaces_(instance, self.scene_surfaces_user_);
+        if (self.plant_at(instance.slot) == 3U) {
+            return found;
+        }
+        self.plant_draws_.assign(found.begin(), found.end());
+        for (rendering::DrawSurface& surface : self.plant_draws_) {
+            surface.set_flags = self.card_.set_flags;
+            surface.clear_flags = self.card_.clear_flags;
+        }
+        return {self.plant_draws_.data(), self.plant_draws_.size()};
+    }
+
     static Status before_assemble(rendering::RenderGraph& graph,
                                   rendering::assembly::AssemblyView& view,
                                   rendering::assembly::FrameSinks& sinks, void* user) noexcept {
@@ -296,6 +316,10 @@ private:
         view.shadow_depth =
             graph.import_texture(request, self.shadow_depth_, rhi::ImageUse::Undefined);
         recorder.set_shadow_targets(view.shadow_color, view.shadow_depth, kShadowExtent);
+        self.scene_surfaces_ = sinks.surfaces;
+        self.scene_surfaces_user_ = sinks.surfaces_user;
+        sinks.surfaces = &surfaces;
+        sinks.surfaces_user = user;
         const auto shadow = static_cast<usize>(rendering::FramePassKind::Shadow);
         sinks.passes[shadow] = recorder.sinks().passes[shadow];
         self.shadow_resource_ = view.shadow_color;
@@ -534,6 +558,9 @@ private:
     std::vector<rendering::GpuLight> lights_;
     std::vector<rendering::pipeline::InstanceTransform> instances_;
     std::vector<rendering::GpuDrawInstance> draws_;
+    std::vector<rendering::DrawSurface> plant_draws_;
+    rendering::SurfaceQueryFn scene_surfaces_ = nullptr;
+    void* scene_surfaces_user_ = nullptr;
     bool ready_ = false;
 };
 
@@ -635,6 +662,37 @@ CY_TEST_CASE("(a) the frame, its prepass and its shadow map cut the same leaf ou
                     in_the_map, " of the shadow");
     CY_CHECK_LE(std::fabs(on_the_screen - removed), 0.03F);
     CY_CHECK_LE(std::fabs(in_the_map - removed), 0.03F);
+    CY_CHECK_EQ(fixture.device.validation_errors(), 0U);
+}
+
+CY_TEST_CASE("(j) a plant's screen and its shadow are drawn apart, each where it belongs alone") {
+    Fixture fixture;
+    if (fixture.skip()) {
+        return;
+    }
+    PlantScene scene(fixture.device);
+    CY_REQUIRE(scene.ready());
+    Card card;
+    card.cutoff = 0.5F;
+    Frame both;
+    Frame none;
+    Frame shadow_alone;
+    Frame screen_alone;
+    CY_REQUIRE(scene.render(card, kStill, both));
+    card.set_flags = render::kInstanceShadowOnly;
+    CY_REQUIRE(scene.render(card, kStill, shadow_alone));
+    card.set_flags = 0;
+    card.clear_flags = render::kInstanceCastsShadow;
+    CY_REQUIRE(scene.render(card, kStill, screen_alone));
+    card.drawn = false;
+    CY_REQUIRE(scene.render(card, kStill, none));
+
+    const usize leaf = pixel_at(scene.scene(), 0.08F, 0.08F);
+    CY_CHECK_GT(raised(both.shadow, none.shadow), 0U);
+    CY_CHECK(shadow_alone.shadow == both.shadow);
+    CY_CHECK_LE(step_between(shadow_alone.pixels[leaf], none.pixels[leaf]), 2);
+    CY_CHECK(screen_alone.shadow == none.shadow);
+    CY_CHECK_GT(step_between(screen_alone.pixels[leaf], none.pixels[leaf]), 20);
     CY_CHECK_EQ(fixture.device.validation_errors(), 0U);
 }
 

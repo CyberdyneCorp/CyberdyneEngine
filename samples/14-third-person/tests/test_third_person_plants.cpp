@@ -4,8 +4,10 @@
 // What it asserts: every species of content/vegetation reads back; each level is cheaper than the
 // one before it and the last is a card or two; every index and texture coordinate is inside what it
 // indexes; a leaf's mips keep the share of it that its own first level has; and a file cut short or
-// altered is refused.
+// altered is refused. And that the breeze the trees and the grass share moves a leaf no faster
+// after an hour than at the start.
 
+#include <cy/foliage/wind.h>
 #include <cy/rendering/foliage_surface/coverage_mips.h>
 #include <cy/test/test.h>
 
@@ -13,6 +15,7 @@
 #include <cmath>
 #include <vector>
 
+#include "breeze.h"
 #include "plant_set.h"
 
 namespace {
@@ -77,6 +80,39 @@ CY_TEST_CASE("the cooked plants: levels, indices, and leaves that keep their cov
         CY_CHECK_LE(high - cover[0], 0.03F);
         CY_CHECK_LE(cover[0] - low, 0.03F);
     }
+}
+
+/// The furthest the tip of a leaf moves in one frame, over two gusts from `first`.
+[[nodiscard]] f32 fastest_move(cy::u64 first) {
+    cy::foliage::SpeciesDeclaration species;
+    species.wind_amplitude = 0.035F;
+    species.stiffness = 0.35F;
+    const cy::foliage::FoliageInstance instance;
+    const cy::foliage::VertexParameters tip{1.0F, 1.0F, 0.25F};
+    const auto offset = [&](cy::u64 frame) {
+        const sample::tps::Breeze breeze = sample::tps::breeze_at(frame);
+        cy::foliage::ClusterWind wind;
+        wind.wind = breeze.wind;
+        wind.detail = cy::foliage::WindDetail::Leaf;
+        return cy::foliage::evaluate_response(species, wind, instance, tip, breeze.seconds).offset;
+    };
+    f32 fastest = 0.0F;
+    for (cy::u64 frame = first; frame < first + 1200U; ++frame) {
+        fastest = std::max(fastest, cy::length(offset(frame + 1U) - offset(frame)));
+    }
+    return fastest;
+}
+
+CY_TEST_CASE("the breeze shakes a leaf no harder after an hour than at the start") {
+    const f32 at_first = fastest_move(0);
+    CY_REQUIRE(at_first > 0.0F);
+    // The last twenty seconds before the clock wraps, the wrap among them.
+    constexpr cy::u64 kBeforeWrap = cy::u64{80} * 60U;
+    const f32 later = fastest_move((cy::u64{10} * 60U * 60U) + kBeforeWrap);
+    const f32 last = fastest_move((cy::u64{60} * 60U * 60U) + kBeforeWrap);
+    CY_TEST_MESSAGE("a leaf's furthest move in a frame: ", at_first, ", ", later, ", ", last);
+    CY_CHECK_LE(later, at_first * 1.25F);
+    CY_CHECK_LE(last, at_first * 1.25F);
 }
 
 CY_TEST_CASE("a plant set cut short or altered is refused") {

@@ -1,0 +1,45 @@
+RTX 5060, Vulkan, 1920x1080, dev profile, validation on. "before" is the branch this one is stacked on.
+
+THE OPAQUE PASS IN THE 200-UNIT STRESS, mean ms of 1000 frames (samples/13-rts-api, --play --stress).
+Three interleaved rounds; the machine's load was 2 to 9. A round run during a compile was discarded.
+                                   round 1   round 2   round 3   mean
+before, high                        1.116     1.084     1.122    1.107
+after,  high                        1.168     1.189     1.185    1.181    +0.07
+after,  high, 4 samples not 8       1.217     1.166     1.184    1.189
+after,  high, no anisotropy         1.205     1.155        -     1.180
+after,  medium                      1.085     1.086     1.098    1.090
+after,  low                         1.068     1.047     1.075    1.063
+after,  baked                       0.768     0.770     0.774    0.771
+Every run printed the gameplay digest e9a1ab840f9e8821 and validation_errors=0.
+The whole frame's mean and 99th percentile moved with the machine's load, not with the ground.
+
+ONE FIXED CAMERA (--look, 1600x900), opaque pass ms, one run each
+           before   after, no anisotropy   after
+road        0.859         0.849            1.109    eye at 1.7 m, looking along it
+rock        0.622         0.598            0.630
+far         0.699         0.724            0.749
+grass       0.624         0.641            0.744
+field       0.606         0.563            0.635
+
+THE EDITOR'S VIEWPORT (smoke.editor_terrain_layers), opaque pass, median ms
+           before   after
+baked       0.191   0.191
+low         0.592   0.626
+medium      0.597   0.657
+high        0.612   0.707
+
+DETAIL CLOSE UP: mean step between neighbouring pixels, eye at 0.75 m, the same shader
+           512     1024
+grass      2.12    4.89
+dirt       2.51    4.65
+rock       5.79    8.86
+
+SIZE AND TIME
+                                     before        after
+package file                     24,505,205   28,439,024 bytes
+package unpacked                 47,049,058   49,497,076 bytes
+layer textures on the device       about 19.6 MB   22,020,656 bytes   (as RGBA8 at 1024: 88,080,356)
+ground images in the repository    +25.0 MB of new blobs (fourteen files)
+map cook                              1.6 s        7.7 s
+map load                           103-117 ms   105-124 ms   (clean rounds; one 175 ms outlier)
+without block formats: the load decodes to half-size RGBA8, about 135 ms more

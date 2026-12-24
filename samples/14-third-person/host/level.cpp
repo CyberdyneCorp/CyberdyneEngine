@@ -79,6 +79,7 @@ constexpr f32 kRampThickness = 0.3F;
     }
     pieces.push_back(box("platform", Vec3{-kPlatformHalfWidth, 0.0F, kPlatformBack},
                          Vec3{kPlatformHalfWidth, kPlatformTop, kPlatformFront}, "flagstone"));
+    pieces.back().sides = "stone_wall";
     pieces.push_back(box("parapet", Vec3{-kPlatformHalfWidth, kPlatformTop, kPlatformBack},
                          Vec3{-kPlatformHalfWidth + 0.35F, kPlatformTop + 0.6F, kPlatformFront},
                          "capstone", kCap));

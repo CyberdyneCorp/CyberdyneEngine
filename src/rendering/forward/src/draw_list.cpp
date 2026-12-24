@@ -124,7 +124,8 @@ Status build_draw_list(Span<const VisibleInstance> visible, SurfaceQueryFn surfa
             // to be unskinned and two-sided geometry was drawn one-sided. The bits come out of the
             // broad phase's own flags word, which `test_slot` already loaded to decide the instance
             // was live.
-            record.flags = instance_flags_of(instance.flags);
+            record.flags =
+                (instance_flags_of(instance.flags) | surface.set_flags) & ~surface.clear_flags;
             if (Status pushed = out.instances.push_back(record); !pushed) {
                 return pushed;
             }

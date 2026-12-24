@@ -110,6 +110,10 @@ enum InstanceFlagBits : u32 {
     /// (`AssemblyView::viewmodel`) — and read by the recorder, which binds the viewmodel pipelines
     /// for it, and by the forward pass. `cy/frame.slang`'s `kCyInstanceViewmodel`.
     kInstanceViewmodel = 1U << 8U,
+    /// A draw of the SHADOW PASS ALONE: a caster no pixel of the view sees, or the coarser level a
+    /// shadow needs of one it does. Never published by the GPU scene: a surface asks for it
+    /// (`DrawSurface::set_flags`), and the recorder leaves the draw out of every other pass.
+    kInstanceShadowOnly = 1U << 9U,
 };
 
 /// ONE INSTANCE, IN THE LAYOUT THE SHADER SEES.

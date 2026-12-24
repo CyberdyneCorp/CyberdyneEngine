@@ -352,6 +352,8 @@ void encode_layout(const MapLayout& layout, std::vector<u8>& out) {
         writer.put(material.metallic);
         writer.vec3(material.emission);
         writer.put(material.texture);
+        writer.put(material.normal);
+        writer.put(material.data);
         writer.put(static_cast<u8>(material.blend));
     }
     writer.put(static_cast<u32>(layout.placements.size()));
@@ -406,6 +408,7 @@ void encode_texture(const TextureData& texture, std::vector<u8>& out) {
     writer.put(texture.height);
     writer.put(texture.mips);
     writer.put(static_cast<u8>(texture.srgb ? 1U : 0U));
+    writer.put(static_cast<u8>(texture.format));
     writer.put(static_cast<u32>(texture.pixels.size()));
     out.insert(out.end(), texture.pixels.begin(), texture.pixels.end());
 }
@@ -481,9 +484,14 @@ Status decode_layout(cy::Span<const u8> bytes, MapLayout& out) {
         material.metallic = reader.get<f32>();
         material.emission = reader.vec3();
         material.texture = reader.get<u32>();
+        material.normal = reader.get<u32>();
+        material.data = reader.get<u32>();
         material.blend = reader.get<u8>() == 0 ? Blend::Opaque : Blend::Transparent;
-        if (material.texture != kNoTexture && material.texture != kAlbedoTexture &&
-            material.texture >= out.textures.size()) {
+        const auto missing = [&](u32 texture) {
+            return texture != kNoTexture && texture >= out.textures.size();
+        };
+        if ((material.texture != kAlbedoTexture && missing(material.texture)) ||
+            missing(material.normal) || missing(material.data)) {
             reader.fail("a material names a texture the map does not have");
         }
     }
@@ -599,15 +607,24 @@ Status decode_texture(cy::Span<const u8> bytes, TextureData& out) {
     out.height = reader.get<u32>();
     out.mips = reader.get<u32>();
     out.srgb = reader.get<u8>() != 0;
+    const auto format = reader.get<u8>();
     if (out.width == 0 || out.height == 0 || out.width > kMaxTextureEdge ||
         out.height > kMaxTextureEdge || out.mips == 0 || out.mips > 13U) {
         reader.fail("the texture's extent or mip count is out of range");
         return reader.finish();
     }
+    if (format > static_cast<u8>(PixelFormat::Bc5)) {
+        reader.fail("the texture's pixel format is not one this build reads");
+        return reader.finish();
+    }
+    out.format = static_cast<PixelFormat>(format);
     u64 expected = 0;
     for (u32 level = 0; level < out.mips; ++level) {
-        expected += static_cast<u64>(std::max(out.width >> level, 1U)) *
-                    std::max(out.height >> level, 1U) * 4U;
+        const u64 width = std::max(out.width >> level, 1U);
+        const u64 height = std::max(out.height >> level, 1U);
+        expected += out.format == PixelFormat::Rgba8
+                        ? width * height * 4U
+                        : ((width + 3U) / 4U) * ((height + 3U) / 4U) * 16U;
     }
     reader.array(out.pixels, static_cast<u32>(expected));
     if (out.pixels.size() != expected) {

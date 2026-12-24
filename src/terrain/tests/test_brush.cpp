@@ -193,6 +193,26 @@ CY_TEST_CASE("smooth changes only the stroke's footprint and makes it smoother")
     CY_CHECK_LT(roughness(after), roughness(base));
 }
 
+CY_TEST_CASE("a smooth of several passes is that many smooths of one") {
+    Modifier modifier = brush(BrushOp::Smooth);
+    modifier.iterations = 4;
+    const RegionSnapshot together = evaluate(&modifier);
+    modifier.iterations = 1;
+    ModifierStack stack(test::allocator(), region_layout(region()), 0x29);
+    stack.set_generator(rolling());
+    for (cy::u32 pass = 0; pass < 4U; ++pass) {
+        cy::Expected<cy::u32, cy::Error> index = stack.add(modifier);
+        CY_REQUIRE(index.has_value());
+        CY_REQUIRE(
+            stack.add_brush(index.value(), cy::Span<const BrushPoint>(kStroke, 3)).has_value());
+    }
+    cy::Expected<RegionSnapshot, cy::Error> apart =
+        evaluate_region(test::allocator(), stack, region());
+    CY_REQUIRE(apart.has_value());
+    CY_REQUIRE_EQ(together.heights.size(), apart->heights.size());
+    CY_CHECK(std::equal(together.heights.begin(), together.heights.end(), apart->heights.begin()));
+}
+
 CY_TEST_CASE("flatten changes only the stroke's footprint and moves it toward its target") {
     const RegionSnapshot base = evaluate(nullptr);
     const Modifier modifier = brush(BrushOp::Flatten);

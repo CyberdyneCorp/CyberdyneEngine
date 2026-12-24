@@ -22,6 +22,10 @@
 // dynamically uniform. Slang's `NonUniformResourceIndex` is refused by the Metal target (see
 // `surfaceOf` in cy/frame.slang), and indexing by the texel's layer would need it.
 //
+// THE REPEAT IS BROKEN IN CELLS. The texture's plane is divided into hexagons, each reads the texture
+// at its own shift and its own turn, and neighbours cross-fade in a band along their edge by the same
+// height blend two layers meet with. Inside a cell one tap is taken, in the band two or three.
+//
 // GRADIENTS ARE THE CALLER'S. They are taken before the loop, once, because an implicit derivative
 // inside a skipped iteration is undefined.
 //
@@ -32,22 +36,27 @@
 //   header (16 words)
 //     0 magic 'CYLS'      1 version           2 layer count         3 words a layer
 //     4 first layer word  5 index map slot    6 weight map slot     7 layer map edge, texels
-//     8 region edge, m    9 height sharpness 10 features            11 tiling-break period, m
+//     8 region edge, m    9 height sharpness 10 features            11 tiling-break cell, repeats
 //    12 macro period, m  13 macro amplitude  14 meso period, m      15 meso amplitude
-//   layers (8 words each)
-//     0 colour and height slot   1 normal, roughness and occlusion slot   2 repeats a metre
-//     3 normal strength          4..6 tint                                7 layer flags
+//   layers (9 words each)
+//     0 colour slot       1 normal slot    2 data slot     3 repeats a metre   4 normal strength
+//     5..7 tint           8 layer flags
 //
-//   colour and height     rgb albedo, a height in [0, 1]
-//   normal and roughness  r, g the tangent normal's x and y remapped to [0, 1] — minus the height's
-//                         slope along u and along v — b roughness, a occlusion
+//   colour  rgb albedo
+//   normal  r, g the tangent normal's x and y remapped to [0, 1], which are minus the height's slope
+//           along u and along v
+//   data    r roughness, g occlusion, b height in [0, 1]
+//
+// THREE TEXTURES, because each is what one block format holds well: BC7 fits a line through a
+// block's colours, and a height or a normal in the same block bends it. The normal has BC5's two
+// independent channels.
 
 module layered_surface;
 
 import cy.noise;
 
 public static const uint kCyLayerTableMagic = 0x534C5943u;
-public static const uint kCyLayerTableVersion = 1u;
+public static const uint kCyLayerTableVersion = 2u;
 /// The most layers one region may declare, and the most one pixel samples.
 public static const uint kCyMaxRegionLayers = 16u;
 public static const uint kCyLayersPerPixel = 4u;
@@ -57,11 +66,14 @@ public static const uint kCyLayerNormalMaps = 1u;
 public static const uint kCyLayerTilingBreak = 2u;
 public static const uint kCyLayerSideProjection = 4u;
 
-/// Layer flags. A furrowed field is a pattern with a direction, and shifting it shows the shift.
+/// Layer flags. A furrowed field is a pattern with a direction, and turning a piece of it shows.
 public static const uint kCyLayerKeepsPattern = 1u;
 
 /// 1 / sqrt(3): below it, a normal's middle component contributes no projection.
 static const float kCyProjectionFloor = 0.57735027;
+
+/// How far a neighbouring cell reaches into this one, in the cells' barycentric weight.
+static const float kCyCellBand = 0.25;
 
 /// Where the table's words and the textures come from. The frame reads both through its bindless
 /// table; a probe reads them out of a storage buffer.
@@ -104,12 +116,6 @@ public struct CyLayerProjection
 float cyLayerFloat<S : ICyLayerSource>(S source, uint index)
 {
     return asfloat(source.word(index));
-}
-
-float cyLayerSmoothstep(float from, float to, float value)
-{
-    let t = saturate((value - from) / (to - from));
-    return t * t * (3.0 - 2.0 * t);
 }
 
 /// Each region layer's weight at a point: the layer map, bilinear per LAYER rather than per
@@ -224,71 +230,123 @@ float3 cyLayerUnplane(float2 slope, uint axis)
                       : (axis == 1u ? float3(slope.x, 0.0, slope.y) : float3(slope, 0.0));
 }
 
-struct CyLayerTap
-{
-    float4 colourHeight;
-    float4 normalRoughness;
-};
-
-CyLayerTap cyLayerFetch<S : ICyLayerSource>(S source, uint record, float2 uv, float2 ddx,
-                                            float2 ddy)
-{
-    CyLayerTap tap;
-    tap.colourHeight = source.sampleGrad(source.word(record), uv, ddx, ddy);
-    tap.normalRoughness = source.sampleGrad(source.word(record + 1u), uv, ddx, ddy);
-    return tap;
-}
-
-/// Where in its texture a patch of ground reads: a shift per patch index, from an integer hash.
-float2 cyLayerPatchOffset(uint patch, uint layer)
-{
-    let hash = hashPcg3d(uint3(patch, layer, 0x4C59u));
-    return float2(hash.xy >> 8) * (1.0 / 16777216.0);
-}
-
-/// One layer on one plane. The ground is divided into patches by a slow noise, each patch reads the
-/// texture at its own shift, and the shifts cross-fade: the repeat has no lattice left for the eye.
-/// `patch` is the noise times the patch count, and most of the ground is inside one patch, where it
-/// costs one tap.
-CyLayerTap cyLayerSample<S : ICyLayerSource>(S source, uint layer, uint record, uint features,
-                                             float2 uv, float2 ddx, float2 ddy, float patch)
-{
-    let breaks = (features & kCyLayerTilingBreak) != 0u &&
-                 (source.word(record + 7u) & kCyLayerKeepsPattern) == 0u;
-    if (!breaks)
-    {
-        return cyLayerFetch(source, record, uv, ddx, ddy);
-    }
-    let here = floor(patch);
-    let fade = cyLayerSmoothstep(0.3, 0.7, patch - here);
-    let index = uint(here);
-    if (fade <= 0.0)
-    {
-        return cyLayerFetch(source, record, uv + cyLayerPatchOffset(index, layer), ddx, ddy);
-    }
-    let next = cyLayerFetch(source, record, uv + cyLayerPatchOffset(index + 1u, layer), ddx, ddy);
-    if (fade >= 1.0)
-    {
-        return next;
-    }
-    var mixed = cyLayerFetch(source, record, uv + cyLayerPatchOffset(index, layer), ddx, ddy);
-    mixed.colourHeight = lerp(mixed.colourHeight, next.colourHeight, fade);
-    mixed.normalRoughness = lerp(mixed.normalRoughness, next.normalRoughness, fade);
-    return mixed;
-}
-
-/// The tiling break's patch coordinate on a plane.
-float cyLayerPatch(float2 plane, float period, uint axis)
-{
-    return valueNoise(float3(plane / period, float(axis) * 7.0 + 0.5)) * 8.0;
-}
-
 /// The height's slope a tangent normal encodes, in metres a metre along u and v.
 float2 cyLayerSlope(float2 encoded, float strength)
 {
     let xy = encoded * 2.0 - 1.0;
     let z = sqrt(max(1.0 - dot(xy, xy), 0.01));
     return -xy / z * strength;
+}
+
+/// One layer at one place in its textures, or a blend of several.
+struct CyLayerTap
+{
+    float3 colour;
+    /// Roughness, occlusion, height.
+    float3 data;
+    /// The height's slope along the plane's u and v.
+    float2 slope;
+};
+
+/// Where a layer is read: its record, and the plane's coordinate and gradients in repeats.
+struct CyLayerCoordinate
+{
+    uint record;
+    float2 uv;
+    float2 ddx;
+    float2 ddy;
+};
+
+/// Turn a plane's vector into a cell's texture, whose cosine and sine are `turn`.
+float2 cyLayerTurn(float2 value, float2 turn)
+{
+    return float2(value.x * turn.x - value.y * turn.y, value.x * turn.y + value.y * turn.x);
+}
+
+CyLayerTap cyLayerFetch<S : ICyLayerSource>(S source, CyLayerCoordinate at, uint features,
+                                            float2 offset, float2 turn)
+{
+    let uv = cyLayerTurn(at.uv, turn) + offset;
+    let ddx = cyLayerTurn(at.ddx, turn);
+    let ddy = cyLayerTurn(at.ddy, turn);
+    CyLayerTap tap;
+    tap.colour = source.sampleGrad(source.word(at.record), uv, ddx, ddy).rgb;
+    tap.data = source.sampleGrad(source.word(at.record + 2u), uv, ddx, ddy).rgb;
+    tap.slope = float2(0.0);
+    if ((features & kCyLayerNormalMaps) != 0u)
+    {
+        let normal = source.sampleGrad(source.word(at.record + 1u), uv, ddx, ddy).rg;
+        // Back out of the cell's turn, whose inverse is its mirror.
+        tap.slope = cyLayerTurn(cyLayerSlope(normal, cyLayerFloat(source, at.record + 4u)),
+                                float2(turn.x, -turn.y));
+    }
+    return tap;
+}
+
+/// The three cells round a point: their centres on the skewed lattice, and what each weighs. The
+/// weights sum to one, and one of them is all of it further than the band from a cell's edge.
+void cyLayerCells(float2 at, out int2 cells[3], out float weights[3])
+{
+    let skewed = float2(at.x - at.y * 0.57735027, at.y * 1.15470054);
+    let base = int2(floor(skewed));
+    let within = skewed - floor(skewed);
+    let rest = 1.0 - within.x - within.y;
+    let upper = rest < 0.0;
+    cells[0] = upper ? base + int2(1, 1) : base;
+    cells[1] = base + int2(1, 0);
+    cells[2] = base + int2(0, 1);
+    let raw = upper ? float3(-rest, 1.0 - within.y, 1.0 - within.x)
+                    : float3(rest, within.x, within.y);
+    let reach = max(raw.x, max(raw.y, raw.z)) - kCyCellBand;
+    let kept = max(raw - reach, float3(0.0));
+    let total = kept.x + kept.y + kept.z;
+    for (uint cell = 0u; cell < 3u; ++cell)
+    {
+        weights[cell] = kept[cell] / total;
+    }
+}
+
+/// One layer on one plane, its repeat broken unless the tier or the layer keeps it.
+CyLayerTap cyLayerSample<S : ICyLayerSource>(S source, CyLayerCoordinate at, uint features,
+                                             uint lane)
+{
+    let breaks = (features & kCyLayerTilingBreak) != 0u &&
+                 (source.word(at.record + 8u) & kCyLayerKeepsPattern) == 0u;
+    if (!breaks)
+    {
+        return cyLayerFetch(source, at, features, float2(0.0), float2(1.0, 0.0));
+    }
+    int2 cells[3];
+    float weights[3];
+    cyLayerCells(at.uv / cyLayerFloat(source, 11), cells, weights);
+    let sharpness = cyLayerFloat(source, 9);
+    CyLayerTap mixed;
+    mixed.colour = float3(0.0);
+    mixed.data = float3(0.0);
+    mixed.slope = float2(0.0);
+    var total = 0.0;
+    for (uint cell = 0u; cell < 3u; ++cell)
+    {
+        if (weights[cell] <= 0.0)
+        {
+            continue;
+        }
+        let hash = hashPcg3d(uint3(uint2(cells[cell] + 1024), lane));
+        // The tangent of half the angle, which needs no sine: a device's is only nearly one.
+        let tangent = float(hash.z >> 8) * (2.0 / 16777216.0) - 1.0;
+        let turn = float2(1.0 - tangent * tangent, 2.0 * tangent) / (1.0 + tangent * tangent);
+        let tap = cyLayerFetch(source, at, features, float2(hash.xy >> 8) * (1.0 / 16777216.0),
+                               (hash.x & 1u) == 0u ? turn : -turn);
+        let claim = weights[cell] * exp2(sharpness * tap.data.z);
+        mixed.colour += tap.colour * claim;
+        mixed.data += tap.data * claim;
+        mixed.slope += tap.slope * claim;
+        total += claim;
+    }
+    mixed.colour /= total;
+    mixed.data /= total;
+    mixed.slope /= total;
+    return mixed;
 }
 
 /// The broad variation tiled detail cannot carry: macro and meso, around one.
@@ -311,17 +369,6 @@ public CyLayeredSurface cyLayeredSurface<S : ICyLayerSource>(S source, CyLayerRe
     let sharpness = cyLayerFloat(source, 9);
     let projection =
         cyLayerProject(receiver.normal, (features & kCyLayerSideProjection) != 0u);
-    float2 patches = float2(0.0);
-    if ((features & kCyLayerTilingBreak) != 0u)
-    {
-        let period = cyLayerFloat(source, 11);
-        patches.x = cyLayerPatch(cyLayerPlane(receiver.position, projection.axis.x), period,
-                                 projection.axis.x);
-        patches.y = projection.weight.y > 0.0
-                        ? cyLayerPatch(cyLayerPlane(receiver.position, projection.axis.y), period,
-                                       projection.axis.y)
-                        : 0.0;
-    }
 
     var albedo = float3(0.0);
     var roughness = 0.0;
@@ -337,10 +384,9 @@ public CyLayeredSurface cyLayeredSurface<S : ICyLayerSource>(S source, CyLayerRe
             continue;
         }
         let record = source.word(4) + layer * source.word(3);
-        let repeats = cyLayerFloat(source, record + 2u);
-        let strength = cyLayerFloat(source, record + 3u);
-        var colourHeight = float4(0.0);
-        var roughOcclusion = float2(0.0);
+        let repeats = cyLayerFloat(source, record + 3u);
+        var colour = float3(0.0);
+        var data = float3(0.0);
         var layerSlope = float3(0.0);
         for (uint side = 0u; side < 2u; ++side)
         {
@@ -350,25 +396,25 @@ public CyLayeredSurface cyLayeredSurface<S : ICyLayerSource>(S source, CyLayerRe
                 continue;
             }
             let axis = projection.axis[side];
-            let tap = cyLayerSample(source, layer, record, features,
-                                    cyLayerPlane(receiver.position, axis) * repeats,
-                                    cyLayerPlane(receiver.positionDdx, axis) * repeats,
-                                    cyLayerPlane(receiver.positionDdy, axis) * repeats,
-                                    patches[side]);
-            colourHeight += tap.colourHeight * share;
-            roughOcclusion += tap.normalRoughness.ba * share;
-            layerSlope +=
-                cyLayerUnplane(cyLayerSlope(tap.normalRoughness.rg, strength), axis) * share;
+            CyLayerCoordinate at;
+            at.record = record;
+            at.uv = cyLayerPlane(receiver.position, axis) * repeats;
+            at.ddx = cyLayerPlane(receiver.positionDdx, axis) * repeats;
+            at.ddy = cyLayerPlane(receiver.positionDdy, axis) * repeats;
+            let tap = cyLayerSample(source, at, features, layer * 3u + axis);
+            colour += tap.colour * share;
+            data += tap.data * share;
+            layerSlope += cyLayerUnplane(tap.slope, axis) * share;
         }
         // HEIGHT DECIDES WHO SHOWS WHERE TWO LAYERS MEET, and an exponential decides it without an
         // edge: a layer at weight zero contributes zero whatever its height, sharpness zero is the
         // plain linear blend, and a mip that has averaged the heights away tends back to it.
-        let claim = weights[layer] * exp2(sharpness * colourHeight.a);
-        let tint = float3(cyLayerFloat(source, record + 4u), cyLayerFloat(source, record + 5u),
-                          cyLayerFloat(source, record + 6u));
-        albedo += colourHeight.rgb * tint * claim;
-        roughness += roughOcclusion.x * claim;
-        occlusion += roughOcclusion.y * claim;
+        let claim = weights[layer] * exp2(sharpness * data.z);
+        let tint = float3(cyLayerFloat(source, record + 5u), cyLayerFloat(source, record + 6u),
+                          cyLayerFloat(source, record + 7u));
+        albedo += colour * tint * claim;
+        roughness += data.x * claim;
+        occlusion += data.y * claim;
         slope += layerSlope * claim;
         total += claim;
     }

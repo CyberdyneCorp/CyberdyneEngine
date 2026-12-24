@@ -491,6 +491,17 @@ The terrain panel sculpts (Raise, Lower, Smooth, Flatten), paints material layer
 each with a radius, strength and falloff. The editor computes no terrain. It sends the stack to the
 engine's `cy::terrain` module and shows what the engine answers.
 
+- **The engine's grounds are ready to use.** The panel has a button with a preview for grass, dirt, rock,
+  sand, gravel, meadow and ploughed field. It adds that layer, or selects it if the terrain has it. A new
+  terrain starts as grass, and "Unpainted ground" changes that (`terrain.ground.set`). A layer records
+  `engine:ground/<name>`, which is not a file of the project: `cy_editor_services::ground_materials`
+  finds `content/terrain/textures/materials.txt` above the editor's program, then above its current
+  directory, or where `CY_ENGINE_CONTENT_ROOT` says. The hosted runtime looks above its own program, then
+  in the source tree it was built from. A packaged editor has to carry that directory.
+- **A missing image is reported.** The panel names each layer whose image is not there or cannot be read,
+  and the ground is drawn in the layer's tint until it is.
+  `cy_editor_services::ground_images` reads and checks the files on a thread of its own, so a button shows
+  a square of the ground's colour until its preview arrives.
 - **One gesture is one transaction.** A drag across the brush field is one `terrain.stroke.commit`,
   which adds one modifier child under the terrain root. Undo removes it. Modifiers can be disabled
   and reordered, and every one is kept.
@@ -502,7 +513,7 @@ engine's `cy::terrain` module and shows what the engine answers.
   terrain_service.h`. Undo needs no inverse on the wire: the document restores the stack, and the
   same stack evaluates to the same bytes.
 - **The panel draws the engine's answer.** The brush field shows the engine's surface: shaded
-  heights, tinted painted layers, holes see-through, and a thin warning outline around each stale
+  heights, painted layers in their colours, holes see-through, and a thin warning outline around each stale
   region. The status line gives the triangle and hole counts. Without a runtime it says that strokes
   are recorded and will be evaluated when the engine connects. The hosted runtime draws the same
   meshed surface in the viewport at the terrain root.
@@ -516,12 +527,16 @@ engine's `cy::terrain` module and shows what the engine answers.
 - **The brush yields.** A gizmo handle comes first, bound camera gestures keep working, and Ctrl or Shift
   still selects. The one exception is a navigation preset that orbits on the plain left button: the
   brush takes that button while it is armed.
-- **The ground follows the drag.** While a stroke is drawn, the request is format 3: the document's
-  stack plus the stroke in progress, which the engine evaluates and does not record or mark stale. On
-  a 128 m terrain the picture was measured updating about 30 times a second, with 166 ms at the median
-  from the press to the first change on screen. Larger terrains are slower: about 8 updates a second
-  at 512 m. The method and all the numbers are in
-  `openspec/changes/sculpt-terrain-in-viewport/evidence/latency.txt`.
+- **The ground follows the drag.** While a stroke is drawn, the request holds the document's stack
+  plus the stroke in progress, which the engine evaluates and does not record or mark stale.
+  At 1024 m a drag updates about 37 times a second, against 5 when every update was the whole
+  terrain. `openspec/changes/update-changed-terrain-tiles/evidence/latency.txt` has the figures and the
+  machine load they were taken under.
+- **Only what changed moves.** The engine evaluates and answers with the tiles a change reaches, and the
+  editor writes them over the evaluation it holds (`crate::terrain_evaluation`). The panel's picture and
+  the viewport's mesh are replaced by tile too. Noise and erosion reach every tile, so changing one is a
+  whole evaluation.
+- **Spacing is a fraction of the radius,** so a stroke is as smooth on a large terrain as on a small one.
 - **The size is authored.** `terrain.resize` sets the extent in metres and the engine tiles along
   each edge (1 to 16, 64 quads each). A terrain that records no size is 128 m over 2 tiles. Strokes,
   craters and roads keep their place as a fraction of the terrain; radii and heights stay in metres.
@@ -563,10 +578,14 @@ The viewport shades the terrain from its painted layers with the surface functio
 (`cy/layered_surface.slang`), so a stroke shows there after the next evaluation:
 [without the layers](../docs/design/images/editor-terrain-layers-before.png) and
 [with them](../docs/design/images/editor-terrain-layers-after.png), from one camera. A layer's
-`material` decides its look: a project image (`*_albedo.png` brings its `*_normal.png` and
+`material` decides its look: a shipped ground, a project image (`*_albedo.png` brings its `*_normal.png` and
 `*_data.png`), a material graph's or a cooked material's colour, or, with none, the tint the panel
-gives it. Unpainted ground is grey. `smoke.editor_terrain_layers` checks it, and writes both pictures
+gives it. Unpainted ground is the terrain's `ground`, or grey without one. Painting sends the layer map
+and never the layers' textures. `smoke.editor_terrain_layers` checks it, and writes both pictures
 and the pass's cost when `CY_TERRAIN_LAYERS_SHOT` names a directory.
+
+[Rock and dirt painted on grass](../docs/design/images/editor-terrain-grounds.png) is the real editor
+window, with the programs, the shipped grounds and the project all outside the repository.
 
 The [viewport brush](../docs/design/images/editor-terrain-viewport-sculpt.png) is the real editor
 window during a drag, with the engine's frame under the ring.

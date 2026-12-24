@@ -121,6 +121,10 @@ struct PlayOptions {
     /// display and no GPU, as CI is. Implies no drawing.
     bool headless = false;
     bool validation = false;
+    /// The game's renderer submits its frame without waiting, and idles the device itself before
+    /// the next one writes anything it reads: the game's next step runs beside the device. Off,
+    /// the device is idle whenever the game runs.
+    bool overlap = false;
     /// One step a frame whatever the wall says: what a capture and a test want.
     bool fixed_clock = false;
     /// The window losing the focus pauses the game. A capture or a timed test on a shared desktop
@@ -177,6 +181,8 @@ struct PlayReport {
     u64 captured = 0;
     u64 events_forwarded = 0;
     u64 events_injected = 0;
+    /// The desktop's own key, pointer and text events, not read because a script played.
+    u64 events_turned_away = 0;
     /// Text events the platform's text services produced, and how many a focused field took.
     u64 text_events = 0;
     u64 text_typed = 0;

@@ -14,6 +14,8 @@
 //   ... --render <dir> --map <frontier.cypak>  the session drawn on the RTS test map
 //   (map_render.h):
 //                                              `--width`, `--height`, `--view overview`,
+//                                              `--look <x,y,z,x,y,z>` (a still camera and the point
+//                                              it looks at),
 //                                              `--video <dir>`, and `--no-fog`, `--no-hud`,
 //                                              `--no-ao`, `--no-shadows` and `--gi off` as controls
 //   just run-sample rts-api --map <frontier.cypak>
@@ -85,6 +87,26 @@ using sample::rts::RtsHost;
     return static_cast<double>(value);
 }
 
+#if defined(CY_RTS_API_MAP)
+/// `--look`'s six numbers, an eye and the point it looks at, as a fixed camera.
+[[nodiscard]] bool parse_look(const char* text, sample::rts::MapRenderOptions& options) noexcept {
+    cy::Vec3& eye = options.eye;
+    cy::Vec3& target = options.target;
+    options.view = sample::rts::MapView::Fixed;
+    float* const numbers[] = {&eye.x, &eye.y, &eye.z, &target.x, &target.y, &target.z};
+    for (float* number : numbers) {
+        char* end = nullptr;
+        *number = std::strtof(text, &end);
+        const char wanted = number == &target.z ? '\0' : ',';
+        if (end == text || *end != wanted) {
+            return false;
+        }
+        text = end + 1;
+    }
+    return true;
+}
+#endif
+
 /// The flags of a run drawn on the RTS test map. Parsed whatever the build, so a build without the
 /// Vulkan renderer refuses `--map` by name rather than calling it an unknown argument.
 struct MapFlags {
@@ -110,12 +132,16 @@ struct MapFlags {
             options.view = std::strcmp(argv[++index], "overview") == 0
                                ? sample::rts::MapView::Overview
                                : sample::rts::MapView::Game;
+        } else if (std::strcmp(flag, "--look") == 0 && valued) {
+            return parse_look(argv[++index], options);
         } else if (std::strcmp(flag, "--video") == 0 && valued) {
             options.video_directory = argv[++index];
         } else if (std::strcmp(flag, "--video-every") == 0 && valued) {
             options.video_every = static_cast<cy::u32>(std::strtoul(argv[++index], nullptr, 10));
         } else if (std::strcmp(flag, "--ground") == 0 && valued) {
             return cy::rendering::layered::parse_ground_tier(argv[++index], options.ground);
+        } else if (std::strcmp(flag, "--uncompressed-ground") == 0) {
+            options.uncompressed_ground = true;
         } else if (std::strcmp(flag, "--no-fog") == 0) {
             options.fog = false;
         } else if (std::strcmp(flag, "--no-hud") == 0) {
@@ -574,9 +600,9 @@ int main(int process_argc, char** process_argv) {
     if (map.package != nullptr) {
         sample::rts::map::LoadReport loaded;
         std::string detail;
-        if (const cy::Status read =
-                sample::rts::map::load_map(cy::system_allocator(cy::MemoryDomain::Assets),
-                                           map.package, map_content, loaded, detail);
+        if (const cy::Status read = sample::rts::map::load_map(
+                cy::system_allocator(cy::MemoryDomain::Assets), map.package, map_content, loaded,
+                detail, sample::rts::map::LayerTexels::Blocks);
             !read) {
             std::fprintf(stderr, "rts-api: --map: %s (%s)\n", read.error().message, detail.c_str());
             return 1;

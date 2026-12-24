@@ -333,6 +333,21 @@ CY_TEST_CASE("fbx skeleton: a joint name maps on the part after its namespace, n
     CY_CHECK_EQ(humanoid_joint_of("Bip01 L UpperArm"), kUnmappedHumanoidJoint);
 }
 
+CY_TEST_CASE("fbx skeleton: Blender's Rigify names map, with and without its deforming prefix") {
+    CY_CHECK_EQ(humanoid_joint_of("hips"), u16{1});
+    CY_CHECK_EQ(humanoid_joint_of("DEF-hips"), u16{1});
+    CY_CHECK_EQ(humanoid_joint_of("chest"), u16{3});
+    CY_CHECK_EQ(humanoid_joint_of("DEF-spine.001"), u16{2});
+    CY_CHECK_EQ(humanoid_joint_of("DEF-spine.003"), u16{3});
+    CY_CHECK_EQ(humanoid_joint_of("DEF-upper_arm.L"), u16{7});
+    CY_CHECK_EQ(humanoid_joint_of("forearm.R"), u16{12});
+    CY_CHECK_EQ(humanoid_joint_of("DEF-toe.R"), u16{21});
+    // The middle of three spine joints, a finger, and a control that deforms nothing.
+    CY_CHECK_EQ(humanoid_joint_of("DEF-spine.002"), kUnmappedHumanoidJoint);
+    CY_CHECK_EQ(humanoid_joint_of("DEF-thumb.01.L"), kUnmappedHumanoidJoint);
+    CY_CHECK_EQ(humanoid_joint_of("MCH-hand.L"), kUnmappedHumanoidJoint);
+}
+
 // --- The self-contained rig ----------------------------------------------------------------------
 
 CY_TEST_CASE("fbx skeleton: a bone hierarchy imports parent before child, in metres") {

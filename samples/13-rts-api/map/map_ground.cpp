@@ -3,6 +3,8 @@
 
 #include "map_ground.h"
 
+#include "map_math.h"
+
 #include <cy/import/image_codecs.h>
 
 #include <algorithm>
@@ -53,8 +55,7 @@ using cy::Vec4;
 }
 
 [[nodiscard]] f32 to_linear(u8 encoded) noexcept {
-    const f32 c = static_cast<f32>(encoded) / 255.0F;
-    return c <= 0.04045F ? c / 12.92F : std::pow((c + 0.055F) / 1.055F, 2.4F);
+    return portable_to_linear(static_cast<f32>(encoded) / 255.0F);
 }
 
 /// The texel weights of quad (qi, qj), spread into one weight a layer.
@@ -80,8 +81,7 @@ void quad_weights(const TerrainData& terrain, u32 qi, u32 qj, std::vector<f32>& 
 }
 
 [[nodiscard]] u8 exact_srgb(f32 linear) noexcept {
-    const f32 c = std::clamp(linear, 0.0F, 1.0F);
-    const f32 encoded = c <= 0.0031308F ? c * 12.92F : (1.055F * std::pow(c, 1.0F / 2.4F)) - 0.055F;
+    const f32 encoded = portable_to_srgb(std::clamp(linear, 0.0F, 1.0F));
     return static_cast<u8>(std::lround(std::clamp(encoded, 0.0F, 1.0F) * 255.0F));
 }
 
@@ -261,6 +261,40 @@ TextureData encode_mips(u32 width, u32 height, const std::vector<Vec4>& linear, 
         h = nh;
     }
     return texture;
+}
+
+namespace {
+
+/// A stored normal with its z worked out from x and y. The ground's images keep no z, and the mesh
+/// material reads all three channels.
+[[nodiscard]] Vec4 normal_texel(f32 red, f32 green) noexcept {
+    const f32 x = (red * 2.0F) - 1.0F;
+    const f32 y = (green * 2.0F) - 1.0F;
+    const f32 z = std::sqrt(std::max(1.0F - (x * x) - (y * y), 0.0F));
+    return Vec4{red, green, (z * 0.5F) + 0.5F, 1.0F};
+}
+
+}  // namespace
+
+TextureData content_texture(const Image& image, TextureUse use) {
+    std::vector<Vec4> texels;
+    texels.reserve(image.linear.size());
+    // `decode_image` read the bytes as sRGB. A normal and a roughness are the bytes themselves.
+    const auto byte = [](f32 linear) { return static_cast<f32>(to_srgb(linear)) / 255.0F; };
+    for (const Vec3& texel : image.linear) {
+        switch (use) {
+            case TextureUse::Colour:
+                texels.push_back(Vec4{texel.x, texel.y, texel.z, 1.0F});
+                break;
+            case TextureUse::Normal:
+                texels.push_back(normal_texel(byte(texel.x), 1.0F - byte(texel.y)));
+                break;
+            case TextureUse::Data:
+                texels.push_back(Vec4{byte(texel.y), byte(texel.x), byte(texel.z), 1.0F});
+                break;
+        }
+    }
+    return encode_mips(image.width, image.height, texels, use == TextureUse::Colour);
 }
 
 Status resolve_layers(const MapSource& source, const std::vector<Image>& images,

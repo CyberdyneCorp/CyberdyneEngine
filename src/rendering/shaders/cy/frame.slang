@@ -152,9 +152,9 @@ public struct CyFrameData
     public float4 temporalFeedback;
     /// Current jitter in xy and previous jitter in zw, in pixel units.
     public float4 temporalJitter;
-    /// Word offsets of the material block's TEXTURE SLOTS. x is the base colour texture's slot;
-    /// y, z and w are unclaimed and carry `kCyNoMaterialTexture`. Derived from the
-    /// `MaterialProgram` exactly as `materialOffsets` above is, and for the same reason.
+    /// Word offsets of the material block's TEXTURE SLOTS: x base colour, y normal, z packed
+    /// occlusion-roughness-metallic, w emission. Any of them may be `kCyNoMaterialTexture`. Derived
+    /// from the `MaterialProgram` exactly as `materialOffsets` above is, and for the same reason.
     ///
     /// APPENDED RATHER THAN INSERTED, which is what keeps the other committed modules valid:
     /// `cy/particle.slang` imports this module and its SPIR-V is embedded in
@@ -548,7 +548,57 @@ Surface surfaceOf(uint material, float3 tint, float2 uv)
     {
         surface.albedo *= cyMaterialSampleTexture(albedoSlot, uv).rgb;
     }
+    let ormSlot = materialTextureSlot(material, cyFrame.materialTextures.z);
+    if (ormSlot != kCyNoMaterialTexture)
+    {
+        let orm = cyMaterialSampleTexture(ormSlot, uv).rgb;
+        surface.occlusion = orm.r;
+        surface.roughness = clamp(surface.roughness * orm.g, 0.02, 1.0);
+        surface.metallic *= orm.b;
+    }
+    let emissionSlot = materialTextureSlot(material, cyFrame.materialTextures.w);
+    if (emissionSlot != kCyNoMaterialTexture)
+    {
+        surface.emission *= cyMaterialSampleTexture(emissionSlot, uv).rgb;
+    }
     return surface;
+}
+
+/// The shading normal: the interpolated one, turned by the material's normal map when it has one.
+///
+/// THE TANGENT FRAME IS THE SCREEN'S OWN: how position and UV change from pixel to pixel gives the
+/// surface directions u and v grow along, so a rigid, a skinned and a graph-deformed vertex stage
+/// need no tangent interpolant and a mirrored UV island needs no handedness. The determinant's sign
+/// makes the frame the same whichever way the target's rows run.
+///
+/// The map is OpenGL-oriented, which `rendering-materials-and-shading` requires and the importer
+/// converts to: green points up the picture, against v.
+float3 surfaceNormalOf(uint material, CyForwardVertex input)
+{
+    let normal = normalize(input.normal);
+    let slot = materialTextureSlot(material, cyFrame.materialTextures.y);
+    if (slot == kCyNoMaterialTexture)
+    {
+        return normal;
+    }
+    let texel = cyMaterialSampleTexture(slot, input.uv).rgb * 2.0 - 1.0;
+    let acrossX = ddx(input.relativePosition);
+    let acrossY = ddy(input.relativePosition);
+    let uvX = ddx(input.uv);
+    let uvY = ddy(input.uv);
+    let alongX = cross(acrossY, normal);
+    let alongY = cross(normal, acrossX);
+    let facing = dot(acrossX, alongX) < 0.0 ? -1.0 : 1.0;
+    let towardsU = (alongX * uvX.x + alongY * uvY.x) * facing;
+    let towardsV = (alongX * uvX.y + alongY * uvY.y) * facing;
+    let longest = max(dot(towardsU, towardsU), dot(towardsV, towardsV));
+    if (longest <= 0.0)
+    {
+        return normal;  // A triangle with no UV area has no directions to turn along.
+    }
+    let scale = rsqrt(longest);
+    return normalize(towardsU * (texel.x * scale) - towardsV * (texel.y * scale) +
+                     normal * texel.z);
 }
 
 // --- The depth prepass ------------------------------------------------------------------------
@@ -1633,7 +1683,9 @@ public float4 cyForwardFragment(CyForwardVertex input) : SV_Target
 {
     let draw = cyDrawInstances[input.drawIndex];
     let instance = cyInstances[draw.instanceSlot];
-    return cyShadeForward(surfaceOf(draw.material, instance.tint.rgb, input.uv), input);
+    var shaded = input;
+    shaded.normal = surfaceNormalOf(draw.material, input);
+    return cyShadeForward(surfaceOf(draw.material, instance.tint.rgb, input.uv), shaded);
 }
 
 // --- Skinned geometry -----------------------------------------------------------------------------

@@ -48,6 +48,9 @@ an opaque draw costs what it did.
   needle thinner than a pixel, averaged and then cut at one threshold, fuses a spray into a solid
   flake. This needs a temporal pass to average the jittered frames; without one, thin foliage
   sparkles as it moves.
+* **A leaf's alpha is one sample**, whatever anisotropy the frame's materials are read with: its
+  footprint is made square. Most leaves are cut in the shadow map, where eight samples cost as much as
+  the rest of the pass and changed nothing.
 * **Still air is exactly zero displacement**, so a plant with no wind is drawn to the bit where a
   rigid mesh would be.
 
@@ -70,4 +73,5 @@ Mutations: `openspec/changes/add-forward-foliage/evidence/falsification.txt`.
 * No aggregate representation: a distant forest is many cards, not one object. Plants are culled and
   given their levels one at a time, not by `cy::foliage`'s clusters.
 * The shadow pass draws the opaque list, so a plant off screen casts only as far as the cull is
-  widened, and a plant outside the shadow map is still submitted to it.
+  widened. A caller can give a plant's shadow a draw of its own (`render::kInstanceShadowOnly` through
+  `DrawSurface::set_flags`), a level coarser or left out, as `samples/14-third-person` does.

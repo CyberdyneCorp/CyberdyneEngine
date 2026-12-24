@@ -30,7 +30,9 @@ using cy::rendering::sky::CelestialModel;
 using cy::rendering::sky::earth_atmosphere;
 using cy::rendering::sky::fit_sky_gradient;
 using cy::rendering::sky::ground_position;
+using cy::rendering::sky::kSkyMovementFraction;
 using cy::rendering::sky::project_sky_irradiance;
+using cy::rendering::sky::same_sky_place;
 using cy::rendering::sky::sky_irradiance;
 using cy::rendering::sky::sky_irradiance_directions;
 using cy::rendering::sky::sky_radiance;
@@ -221,6 +223,33 @@ CY_TEST_CASE(
     CY_REQUIRE(fourth);
     CY_CHECK(fourth.value());
     CY_CHECK_EQ(table.stats().full_rebuilds, 3U);
+}
+
+CY_TEST_CASE("sky light: an eye within the reused distance sees the sky it would have integrated") {
+    // What `kSkyMovementFraction` costs, at the edge of what is reused, from high sun to sunset.
+    const Atmosphere earth = earth_atmosphere();
+    const f32 climb = earth.rayleigh_scale_height * kSkyMovementFraction;
+    const Vec3 low = ground_position(earth, 2.0F);
+    const Vec3 high = ground_position(earth, 2.0F + climb);
+    CY_CHECK(same_sky_place(earth, low, ground_position(earth, 2.0F + (climb * 0.75F))));
+    CY_CHECK_FALSE(same_sky_place(earth, low, ground_position(earth, 2.0F + (climb * 1.5F))));
+    const Vec3 up{0.0F, 1.0F, 0.0F};
+    for (const f32 sun_height : {0.8F, 0.1F, 0.0F}) {
+        const Vec3 sun = normalize(Vec3{0.6F, sun_height, 0.0F});
+        CY_CHECK_LT(relative_difference(sky_irradiance(earth, low, sun, up, 32),
+                                        sky_irradiance(earth, high, sun, up, 32)),
+                    0.001F);
+        SkyViewTable built_low;
+        SkyViewTable built_high;
+        CY_REQUIRE(built_low.update(earth, low, sun));
+        CY_REQUIRE(built_high.update(earth, high, sun));
+        for (const f32 elevation : {0.02F, 0.2F, 0.7F, 1.4F}) {
+            const Vec3 direction{std::cos(elevation), std::sin(elevation), 0.0F};
+            CY_CHECK_LT(
+                relative_difference(built_low.sample(direction), built_high.sample(direction)),
+                0.006F);
+        }
+    }
 }
 
 CY_TEST_CASE("sky light: the table agrees with the model it was built from, and has no seam") {

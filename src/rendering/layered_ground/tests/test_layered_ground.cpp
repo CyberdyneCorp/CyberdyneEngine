@@ -51,8 +51,9 @@ public:
         region.map_edge = 4;
         region.metres = 16.0F;
         layered::SurfaceLayer layer;
-        layer.colour_height_slot = 2;
-        layer.normal_roughness_slot = 3;
+        layer.colour_slot = 2;
+        layer.normal_slot = 3;
+        layer.data_slot = 4;
         layer.metres = 2.0F;
         return device_ != nullptr && pipelines_.initialize(*device_, {}).has_value() &&
                layered::pack_layer_table(region, cy::Span<const layered::SurfaceLayer>(&layer, 1),
@@ -72,6 +73,29 @@ private:
 };
 
 }  // namespace
+
+CY_TEST_CASE("layered ground: only the dearest tier samples along the slant") {
+    CY_CHECK_EQ(layered::ground_anisotropy(GroundTier::Baked), 1.0F);
+    CY_CHECK_EQ(layered::ground_anisotropy(GroundTier::Low), 1.0F);
+    CY_CHECK_EQ(layered::ground_anisotropy(GroundTier::Medium), 1.0F);
+    CY_CHECK_EQ(layered::ground_anisotropy(GroundTier::High), 8.0F);
+}
+
+CY_TEST_CASE("layered ground: a layer's blocks need all three of its formats") {
+    rhi::DeviceCapabilities capabilities;
+    CY_CHECK(!layered::samples_layer_blocks(capabilities));
+    const rhi::Format formats[] = {rhi::Format::Bc7Srgb, rhi::Format::Bc7Unorm,
+                                   rhi::Format::Bc5Unorm};
+    for (const rhi::Format format : formats) {
+        capabilities.set_format_features(format, rhi::FormatFeature::SampledImage);
+    }
+    CY_CHECK(layered::samples_layer_blocks(capabilities));
+    for (const rhi::Format format : formats) {
+        rhi::DeviceCapabilities without = capabilities;
+        without.set_format_features(format, rhi::FormatFeature::None);
+        CY_CHECK(!layered::samples_layer_blocks(without));
+    }
+}
 
 CY_TEST_CASE("layered ground: a tier's name reads back, and an unknown one changes nothing") {
     for (const GroundTier tier :

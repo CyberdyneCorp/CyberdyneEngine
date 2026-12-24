@@ -814,6 +814,7 @@ dependencies = [
  "cy-editor-sdk",
  "cy-editor-sourcekit",
  "cy-editor-viewport",
+ "image",
 ]
 
 [[package]]

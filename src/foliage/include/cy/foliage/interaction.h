@@ -165,6 +165,15 @@ public:
     /// The bend at a position. What a grass blade and an instanced plant both call.
     [[nodiscard]] InteractionSample sample(const world::WorldVec3d& at) const noexcept;
 
+    /// The trail grid, `trail_cells` squared, row by row in +z; and the world position of its first
+    /// cell's corner. What a compute pass reads in place of `sample()`.
+    [[nodiscard]] Span<const u8> trail() const noexcept { return trail_.span(); }
+    [[nodiscard]] world::WorldVec3d trail_origin() const noexcept {
+        const auto cell = static_cast<f64>(bounds_.trail_cell_metres());
+        return world::WorldVec3d{static_cast<f64>(origin_cell_x_) * cell, 0.0,
+                                 static_cast<f64>(origin_cell_z_) * cell};
+    }
+
     [[nodiscard]] Span<const InteractionPrimitive> admitted() const noexcept {
         return admitted_.span();
     }
