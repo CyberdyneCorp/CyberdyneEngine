@@ -68,15 +68,23 @@ CY_TEST_CASE("every level of a cut-out keeps the share of the leaf the first one
     CY_REQUIRE(wanted > 0.1F);
     CY_REQUIRE(wanted < 0.3F);
 
-    const std::vector<u8> kept = build_coverage_mips(pixels, kEdge, kEdge, kCutoff, true);
-    const std::vector<u8> averaged = build_coverage_mips(pixels, kEdge, kEdge, 0.0F, true);
-    CY_REQUIRE_EQ(kept.size(), averaged.size());
+    // Averaged as linear colour: the subject is alpha, and the sRGB curve was most of the cost.
+    const std::vector<u8> kept = build_coverage_mips(pixels, kEdge, kEdge, kCutoff, false);
+    CY_REQUIRE(kept.size() > image.size());
     CY_CHECK(std::equal(image.begin(), image.end(), kept.begin()));
     for (u32 level = 1; level <= 3U; ++level) {
         CY_CHECK_LE(std::fabs(alpha_coverage(level_of(kept, kEdge, level), kCutoff) - wanted),
                     0.06F);
     }
-    // What the plain average does to the same leaf, which is why this exists.
+}
+
+CY_TEST_CASE("a plain average loses the same leaf, which is why the levels keep its share") {
+    constexpr u32 kEdge = 64;
+    const std::vector<u8> image = leaves(kEdge);
+    const Span<const u8> pixels(image.data(), image.size());
+    const f32 wanted = alpha_coverage(pixels, kCutoff);
+    const std::vector<u8> averaged = build_coverage_mips(pixels, kEdge, kEdge, 0.0F, false);
+    CY_REQUIRE_FALSE(averaged.empty());
     CY_CHECK_LT(alpha_coverage(level_of(averaged, kEdge, 3), kCutoff), wanted * 0.25F);
 }
 
