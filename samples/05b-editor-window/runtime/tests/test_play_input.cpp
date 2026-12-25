@@ -369,9 +369,9 @@ CY_TEST_CASE("an input file that cannot be read refuses Play by its name and lin
 
 CY_TEST_CASE("the trees Play is started with stop the player, and are gone from the next session") {
     cy::game_backend::TrunkStand tree;
-    tree.species = {"fir"};
-    tree.segments = {{{0.0F, -50.0F, -1.5F}, {0.0F, 50.0F, -1.5F}, 0.05F}};
-    tree.cells = {{0, 0, 1}};
+    tree.species.emplace_back("fir");
+    tree.segments.push_back({{0.0F, -50.0F, -1.5F}, {0.0F, 50.0F, -1.5F}, 0.05F});
+    tree.cells.push_back({0, 0, 1});
     tree.trees = 1;
     Hosted hosted;
     hosted.play(&tree);
