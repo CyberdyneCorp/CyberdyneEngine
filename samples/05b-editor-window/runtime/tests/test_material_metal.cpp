@@ -149,8 +149,8 @@ CY_TEST_CASE("authored scene interpolants reach the compiled surface fragment") 
     CY_CHECK(shader.find("vertex_tint : TEXCOORD5") != std::string_view::npos);
     CY_CHECK(shader.find("output.vertex_tint = evaluated.material.tint") != std::string_view::npos);
     CY_CHECK(shader.find("ctx.attributes.tint = input.vertex_tint") != std::string_view::npos);
-    CY_CHECK(shader.find("cyShadeForward(cyResolveSurface(compiled), frameInput)") !=
-             std::string_view::npos);
+    CY_CHECK(shader.find("Surface surface = cyResolveSurface(compiled)") != std::string_view::npos);
+    CY_CHECK(shader.find("return cyShadeForward(surface, frameInput)") != std::string_view::npos);
     auto metal = compile_scene_material_stages(*program, allocator());
     CY_REQUIRE(metal.has_value());
     CY_CHECK_GT(metal->visible.bytes().size(), 0U);
