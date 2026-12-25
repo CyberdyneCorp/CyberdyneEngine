@@ -14,6 +14,7 @@ by a trunk.
 #### Scenario: Play before the plants have grown
 - **WHEN** Play is asked for in a world with painted plants before the engine has placed them
 - **THEN** it SHALL be refused, naming the terrain and saying to play again when they are drawn
+- **AND** the editor SHALL show that reason to the person who asked
 
 #### Scenario: The package plays as Play mode does
 - **WHEN** a world with painted trees is run by Play mode and by its package with the same input
