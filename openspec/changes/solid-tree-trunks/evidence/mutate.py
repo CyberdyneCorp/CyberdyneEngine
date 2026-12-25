@@ -21,6 +21,7 @@ LOOK = "samples/plants/plant_look.h"
 WORLD = "samples/17-authored-world/world_play.cpp"
 
 PLANTS = "samples/plants/cy_test_integration_plant_trunks"
+PLAYED = "cy_test_integration_authored_play"
 AUTHORED = "cy_test_integration_authored_trunks"
 
 MUTATIONS = [
@@ -32,7 +33,7 @@ MUTATIONS = [
      "each.position, each.tilt_x, each.tilt_z", "each.position, 0.0F, 0.0F", PLANTS),
     ("a plant's turn is dropped", TRUNKS, "each.yaw, each.scale);", "0.0F, each.scale);", PLANTS),
     ("a plant's scale does not thicken its trunk", TRUNKS,
-     "line[at].radius * scale", "line[at].radius", PLANTS),
+     "line[at].radius * scale", "line[at].radius * (scale / scale)", PLANTS),
     ("a cell's trunks are not turned along the trunk", COLLIDERS,
      "Quat::from_to(Vec3{0.0F, 1.0F, 0.0F}, along / metres)", "Quat::identity()", PLANTS),
     ("every kind of tree has the first one's owner", COLLIDERS,
@@ -48,8 +49,13 @@ MUTATIONS = [
     ("the trunks do not stand where the terrain does", PLAY,
      "stand,\n                                  placed.translation,", "stand,\n"
      "                                  Vec3{},", AUTHORED),
+    ("play starts before the painted plants have grown", PLAY,
+     "what.trunks == nullptr && paints_plants(*running_->authored)", "false && paints_plants(*running_->authored)",
+     PLAYED),
+    ("an erased or disabled stroke is waited for", "src/game_backend/play/src/painted_strokes.cpp",
+     'bytes.size()) == "paint"', 'bytes.size()) != ""', PLAYED),
     ("a kind of tree's node has another name", PLAY,
-     "Name::intern(stand.species[cell.species].c_str())", 'Name::intern("tree")', AUTHORED),
+     "Name::intern(stand.species[cell.species])", 'Name::intern("tree")', AUTHORED),
 ]
 
 

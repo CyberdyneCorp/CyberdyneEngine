@@ -490,7 +490,7 @@ cy::Status ThirdPersonHost::start_level() noexcept {
 cy::Status ThirdPersonHost::start_trunks() noexcept {
     std::vector<cy::u64> owners;
     for (const std::string& plant : trunk_stand_.species) {
-        const auto node = tree_.create_node(cy::Name::intern(plant.c_str()), terrain_);
+        const auto node = tree_.create_node(cy::Name::intern(plant), terrain_);
         if (!node) {
             return cy::make_unexpected(node.error());
         }

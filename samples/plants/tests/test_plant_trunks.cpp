@@ -234,8 +234,9 @@ void print_cost(const char* name, const TrunkStand& stand) {
     const f64 make_ms = since(start);
     const f64 kib = (held_bytes() - before) / 1024.0;
     for (u32 index = 0; index < 100; ++index) {
+        const u32 row = index / 10U;
         const f32 x = (static_cast<f32>(index % 10U) * 12.0F) - 54.0F;
-        const f32 z = (static_cast<f32>(index / 10U) * 12.0F) - 54.0F;
+        const f32 z = (static_cast<f32>(row) * 12.0F) - 54.0F;
         (void)forest.ball(Vec3{x, 0.15F, z}, Vec3{6.0F, 0.0F, 3.0F});
     }
     std::vector<f64> steps;
@@ -302,6 +303,19 @@ CY_TEST_CASE("a ray hits a trunk where the tree is drawn, and is told the kind o
     CY_CHECK_EQ(forest.ray({-4.0F, 1.0F, 5.0F}, {0.0F, 0.0F, -1.0F}).user_data, kOwners[Fir]);
     // Through the middle of the bush.
     CY_CHECK(forest.ray({-5.0F, 0.5F, 8.0F}, {1.0F, 0.0F, 0.0F}).body.is_null());
+}
+
+CY_TEST_CASE("a grown tree's trunk is thicker by as much as it is taller") {
+    // Half way up the fir's first segment, along x through its middle.
+    const plants::TrunkPoint& foot = plants::kFirTrunk[0];
+    const Vec3 middle = (foot.at + plants::kFirTrunk[1].at) * 0.5F;
+    for (const f32 scale : {1.0F, 4.0F}) {
+        const Forest forest(stand_of({{Fir, Vec3{}, 0.0F, 0.0F, 0.0F, scale}}));
+        const Vec3 at = middle * scale;
+        const physics::RayCastHit hit =
+            forest.ray(at + Vec3{5.0F, 0.0F, 0.0F}, {-1.0F, 0.0F, 0.0F});
+        CY_CHECK_NEAR(5.0F - hit.distance, foot.radius * scale, 0.01F);
+    }
 }
 
 CY_TEST_CASE("a rolling ball is turned by a trunk and rolls through a bush") {

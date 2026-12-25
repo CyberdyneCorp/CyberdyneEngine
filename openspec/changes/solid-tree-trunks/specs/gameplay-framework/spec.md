@@ -11,6 +11,10 @@ by a trunk.
 - **WHEN** play stops
 - **THEN** no trunk SHALL be left in the physics world
 
+#### Scenario: Play before the plants have grown
+- **WHEN** Play is asked for in a world with painted plants before the engine has placed them
+- **THEN** it SHALL be refused, naming the terrain and saying to play again when they are drawn
+
 #### Scenario: The package plays as Play mode does
 - **WHEN** a world with painted trees is run by Play mode and by its package with the same input
 - **THEN** every node's placement SHALL be bit for bit the same at every tick

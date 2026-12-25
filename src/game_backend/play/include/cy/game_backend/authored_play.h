@@ -51,7 +51,8 @@ struct AuthoredPlayStart {
     abi::ModuleManifest manifest;
     /// The sculpted terrain, or null. Read during `start` only.
     const terrain::RegionSnapshot* ground = nullptr;
-    /// The trunks of the trees on it, or null. Read during `start` only.
+    /// The trunks of the trees on it, or null while its plants have not grown: a world that paints
+    /// some is refused then, as one without its ground is. Read during `start` only.
     const TrunkStand* trunks = nullptr;
 };
 

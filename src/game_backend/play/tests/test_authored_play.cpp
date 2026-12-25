@@ -56,6 +56,9 @@ type 4 runtime "RigidBody"
   field 9 float "gravity_scale" ""
 type 5 runtime "TerrainAuthoring"
   field 10 text "source" ""
+type 6 authoring "FoliageStroke"
+  field 11 text "tool" ""
+  field 12 bool "enabled" ""
 )";
 
 /// One node of a world's text.
@@ -82,6 +85,11 @@ constexpr f32 kGroundHeight = 1.0F;
 
 [[nodiscard]] std::string mover(std::string_view speed) {
     return "  component 2\n    field 4 \"Mover\"\n    field 5 " + std::string(speed) + "\n";
+}
+
+[[nodiscard]] std::string stroke(std::string_view tool, bool enabled) {
+    return "  component 6\n    field 11 \"" + std::string(tool) + "\"\n    field 12 " +
+           (enabled ? "true" : "false") + "\n";
 }
 
 /// The world most cases play: ground, a player, a crate in the air beside them.
@@ -286,6 +294,13 @@ CY_TEST_CASE("a node keeps the name its author gave it") {
     CY_CHECK(yard_.session->tree()->node(crate).name() == cy::Name::intern("Crate"));
 }
 
+CY_TEST_CASE("a world that paints no plant plays without waiting for any") {
+    Yard yard_(yard() + node(3, "Erased", "0 0 0", stroke("erase", true)) +
+               node(4, "Off", "0 0 0", stroke("paint", false)));
+    CY_REQUIRE(yard_.start().has_value());
+    CY_CHECK_EQ(yard_.game->trunk_bodies(), 0U);
+}
+
 CY_TEST_CASE("a refused start names what was refused and leaves nothing running") {
     struct Refused {
         const char* what;
@@ -314,6 +329,10 @@ CY_TEST_CASE("a refused start names what was refused and leaves nothing running"
          yard(),
          [](cy::game_backend::AuthoredPlayStart& start) { start.ground = nullptr; },
          {"Ground", "terrain"}},
+        {"painted plants that have not grown yet",
+         yard() + node(3, "Trees", "0 0 0", stroke("paint", true)),
+         nothing,
+         {"Ground", "plants"}},
         {"a class the module lacks",
          ground + node(1, "Ghost", "0 2 0", "  component 2\n    field 4 \"Haunt\"\n"),
          nothing,

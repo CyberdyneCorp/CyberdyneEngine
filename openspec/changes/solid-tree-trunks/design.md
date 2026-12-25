@@ -30,7 +30,14 @@ wood. Every other default query meets them, and a game can leave the layer out o
 **6. Read at the start, like the ground.** Play makes the trunks from what is painted when it starts and
 destroys them when it stops, so an erased tree is gone at the next Play.
 
+**7. Play waits for the plants, as it does for the ground.** A world just opened is given its terrain first and
+its plants a request later. Play pressed between the two would run a wood that is drawn a moment later and
+walked through, so a world that paints plants is refused by name until they have grown.
+
 ## Limits
+
+- If the engine refuses a world's strokes, for one that names a plant that is not installed, Play is refused
+  too. The Foliage panel says why.
 
 - A body that is not `continuous` and crosses more than a trunk's width in a tick can pass through it, as
   through any thin wall. Set `continuous` on what is thrown or shot.

@@ -16,6 +16,7 @@
 #include <string_view>
 #include <utility>
 
+#include "painted_strokes.h"
 #include "play_camera.h"
 #include "play_ground.h"
 #include "script_component.h"
@@ -176,6 +177,12 @@ Status AuthoredPlay::start_services(const AuthoredPlayStart& what) noexcept {
                    " is not built yet; play again when it is drawn";
         return fail(ErrorCode::Unavailable, "the world's terrain is not built yet");
     }
+    // A tree drawn a moment later would be one that is walked through.
+    if (terrain != nullptr && what.trunks == nullptr && paints_plants(*running_->authored)) {
+        problem_ = "the plants painted on " + shown_name(*running_->authored, *terrain) +
+                   " have not grown yet; play again when they are drawn";
+        return fail(ErrorCode::Unavailable, "the world's plants have not grown yet");
+    }
     if (what.ground != nullptr) {
         if (Status solid = start_ground(*what.ground); !solid) {
             problem_ = "the terrain could not be made solid";
@@ -232,7 +239,7 @@ Status AuthoredPlay::start_trunks(const TrunkStand& stand) noexcept {
         if (cell.species >= owners.size() || owners[cell.species] != 0) {
             continue;
         }
-        const auto made = tree.create_node(Name::intern(stand.species[cell.species].c_str()),
+        const auto made = tree.create_node(Name::intern(stand.species[cell.species]),
                                            tree.node(session.entity_for(node->identity)));
         if (!made) {
             return make_unexpected(made.error());

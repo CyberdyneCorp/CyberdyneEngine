@@ -1075,6 +1075,8 @@ void answer_play(Host& host, const runtime::EditorRequest& request) noexcept {
                 foliage != nullptr
                     ? ::sample::plants::trunks_of(foliage->painted(), foliage->keys())
                     : game_backend::TrunkStand{};
+            // Until the editor has asked for them, no plant has a key.
+            const bool grown = foliage != nullptr && !foliage->keys().empty();
             configuration.body_capacity = (kWorldCapacity * 2) + trunks.bodies();
             // The mode the editor asked for, carried into the session so that `enter` refuses one
             // this build cannot run rather than this function having to remember to.
@@ -1106,7 +1108,7 @@ void answer_play(Host& host, const runtime::EditorRequest& request) noexcept {
                 editor::MaterialService::terrain_preview(host.material_session);
             if (Status started = host.scripts->start(
                     *host.play, host.view_world->world(),
-                    terrain != nullptr ? terrain->snapshot() : nullptr, &trunks);
+                    terrain != nullptr ? terrain->snapshot() : nullptr, grown ? &trunks : nullptr);
                 !started) {
                 const std::string why = host.scripts->problem().empty()
                                             ? std::string(started.error().message)
