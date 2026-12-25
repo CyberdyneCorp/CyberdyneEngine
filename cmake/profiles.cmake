@@ -145,9 +145,22 @@ function(cy_apply_build_configurations)
         # the debug runtime by omission.
         set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>DLL" PARENT_SCOPE)
     else()
-        cy_set_configuration_flags(Debug       "-O0 -g -DCY_DEVELOPMENT -DCY_UNOPTIMISED" "")
-        cy_set_configuration_flags(Development "-O2 -g -DCY_DEVELOPMENT" "")
-        cy_set_configuration_flags(Profile     "-O2 -g -DNDEBUG"         "")
+        # THE PROGRAMS' DEBUG INFORMATION IS COMPRESSED WHERE THE LINKER CAN. A development tree links
+        # some six hundred programs, and nearly all of their bytes are debug information: 9.4 GB
+        # as linked, 4.5 GB compressed. The nightly's first ledger shard unpacks five trees on one
+        # hosted runner and ran out of disk (run 51719211718). gdb, addr2line and objcopy read it as
+        # it is. Shipping is left alone: packaging splits its symbols into an archive of their own.
+        set(compress "")
+        if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+            include(CheckLinkerFlag)
+            check_linker_flag(CXX "-Wl,--compress-debug-sections=zstd" CY_LINKER_COMPRESSES_DEBUG)
+            if(CY_LINKER_COMPRESSES_DEBUG)
+                set(compress "-Wl,--compress-debug-sections=zstd")
+            endif()
+        endif()
+        cy_set_configuration_flags(Debug       "-O0 -g -DCY_DEVELOPMENT -DCY_UNOPTIMISED" "${compress}")
+        cy_set_configuration_flags(Development "-O2 -g -DCY_DEVELOPMENT" "${compress}")
+        cy_set_configuration_flags(Profile     "-O2 -g -DNDEBUG"         "${compress}")
         cy_set_configuration_flags(Shipping    "-O3 -g -DNDEBUG"         "")
     endif()
 
