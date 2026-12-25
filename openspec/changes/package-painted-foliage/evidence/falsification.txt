@@ -1,0 +1,62 @@
+noticed   a stored plant loses its turn
+            foliage store: every plant and patch stands where it stood
+
+noticed   a species nothing grew of is stored
+            foliage store: a payload that is not whole or not consistent is refused
+            foliage store: only the species that grew are named
+
+noticed   a plant of no listed species is read
+            foliage store: a payload that is not whole or not consistent is refused
+
+noticed   bytes after the last cluster are read past
+            foliage store: a payload that is not whole or not consistent is refused
+
+noticed   stored ground of another version is read
+            raise and lower change only the stroke's footprint, in their own direction
+            removing a stroke restores the region's heights, weights and holes byte for byte
+            terrain store: a region that is not whole is refused
+
+noticed   a package's entries are not checked as they are read
+            a package with any byte altered is refused or is the same world
+
+noticed   a file beside the package is not compared with its hash
+            a file beside the package that is missing or altered is refused by name
+
+noticed   a graph material is packaged
+            what a game cannot draw is refused by the object's name
+
+noticed   a plant with no model is packaged
+            what a game cannot draw is refused by the object's name
+
+noticed   a reference may leave the project
+            a reference that leaves the project copies nothing out of the output
+
+noticed   the cook writes among somebody's files
+            the output is a directory of the cook's own
+
+noticed   the game reads the world under a path of its own
+            the game's nodes are the editor's nodes
+
+noticed   the weather map does not meet itself
+            clouds: a hundred-kilometre world's clouds are kilobytes, not gigabytes
+            clouds: generated weather repeats without a step at the map's edge
+            clouds: weather reaches fog through state, and the round trip is exact
+
+noticed   compiled pipelines are written over the ones kept
+            a write that fails leaves the pipelines already kept
+
+noticed   the foliage and the ground change places in the export
+            world_export::tests::an_export_is_what_the_engine_is_sent
+
+noticed   a world with two terrains exports one of them
+            world_export::tests::a_world_with_two_terrains_or_none_is_refused
+
+noticed   a script's values stay text
+            script::tests::a_value_is_read_as_the_kind_its_command_declares
+
+noticed   a released editor has no list of plants
+            the staged editor has no content/vegetation/plants.txt above it
+
+noticed   the game holds a plant the editor did not place
+            the game holds 2837 placements and the editor placed 2836; the first that differs is None
+

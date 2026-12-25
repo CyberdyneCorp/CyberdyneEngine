@@ -42,10 +42,6 @@ struct Touch {
     return (static_cast<u64>(z) << 32U) | x;
 }
 
-[[nodiscard]] ClusterCoord coord_of(u64 order) noexcept {
-    return ClusterCoord{static_cast<i32>(order & 0xFFFF'FFFFU), static_cast<i32>(order >> 32U), 0};
-}
-
 [[nodiscard]] u64 mix(u64 key, f32 value) noexcept {
     return hash_combine(key, std::bit_cast<u32>(value));
 }
@@ -386,15 +382,6 @@ private:
     return ok();
 }
 
-[[nodiscard]] ClusterBounds footprint(ClusterCoord coord) noexcept {
-    ClusterBounds bounds;
-    bounds.min_x = static_cast<f64>(coord.x) * kPaintClusterMetres;
-    bounds.min_z = static_cast<f64>(coord.z) * kPaintClusterMetres;
-    bounds.max_x = bounds.min_x + kPaintClusterMetres;
-    bounds.max_z = bounds.min_z + kPaintClusterMetres;
-    return bounds;
-}
-
 [[nodiscard]] Expected<FoliageCluster, Error> plant(Allocator& allocator, ClusterId id,
                                                     ClusterCoord coord, ClusterBounds bounds,
                                                     Span<const Sprout> sprouts) noexcept {
@@ -408,8 +395,8 @@ private:
     }
     ClusterPolicy policy;
     policy.edge_metres = static_cast<f32>(kPaintClusterMetres);
-    // Sixteen species at the least spacing. A cluster never drops a plant it counted.
-    policy.max_instances = 1U << 17U;
+    // A cluster never drops a plant it counted.
+    policy.max_instances = kMaxPaintedInstances;
     ClusterBuilder builder(allocator, policy, id, coord, bounds);
     InstanceFlags flags;
     flags.set(InstanceFlags::kPainted);
@@ -427,9 +414,9 @@ private:
                                                                 const PaintRequest& request,
                                                                 u64 order, u64 key,
                                                                 const Canvas& canvas) noexcept {
-    const ClusterCoord coord = coord_of(order);
+    const ClusterCoord coord = paint_cluster_coord(order);
     const ClusterId id = cluster_identity(request.seed, coord, 1);
-    const ClusterBounds bounds = footprint(coord);
+    const ClusterBounds bounds = paint_cluster_bounds(coord);
     Array<Sprout> sprouts(allocator);
     GrassField laid(allocator);
     Array<PaintCounts> counts(allocator);
@@ -466,7 +453,7 @@ private:
 /// What a cluster is made from, besides its place: `base` is what every cluster shares.
 [[nodiscard]] u64 cluster_key(u64 base, const PaintRequest& request, Span<const Touch> touches,
                               const RegionGround& ground) noexcept {
-    const ClusterBounds bounds = footprint(coord_of(touches[0].order));
+    const ClusterBounds bounds = paint_cluster_bounds(paint_cluster_coord(touches[0].order));
     u64 key =
         hash_combine(base, ground.key(bounds.min_x, bounds.min_z, bounds.max_x, bounds.max_z));
     u32 stroke = kEveryPaintSpecies;
@@ -482,6 +469,19 @@ private:
 }
 
 }  // namespace
+
+ClusterCoord paint_cluster_coord(u64 order) noexcept {
+    return ClusterCoord{static_cast<i32>(order & 0xFFFF'FFFFU), static_cast<i32>(order >> 32U), 0};
+}
+
+ClusterBounds paint_cluster_bounds(ClusterCoord coord) noexcept {
+    ClusterBounds bounds;
+    bounds.min_x = static_cast<f64>(coord.x) * kPaintClusterMetres;
+    bounds.min_z = static_cast<f64>(coord.z) * kPaintClusterMetres;
+    bounds.max_x = bounds.min_x + kPaintClusterMetres;
+    bounds.max_z = bounds.min_z + kPaintClusterMetres;
+    return bounds;
+}
 
 Status validate_paint(const PaintRequest& request) noexcept {
     if (request.species.size() > kMaxPaintSpecies) {
@@ -604,6 +604,21 @@ Status PaintedFoliage::total() noexcept {
     counts_ = std::move(counts);
     plants_ = plants;
     return ok();
+}
+
+Expected<PaintedFoliage, Error> PaintedFoliage::of_clusters(Allocator& allocator,
+                                                            Span<const PaintSpecies> species,
+                                                            Array<Cluster>&& clusters) noexcept {
+    PaintedFoliage out(allocator);
+    if (Status copied = out.species_.append(species); !copied) {
+        return make_unexpected(copied.error());
+    }
+    out.clusters_ = std::move(clusters);
+    out.revision_ = 1;
+    if (Status counted = out.total(); !counted) {
+        return make_unexpected(counted.error());
+    }
+    return out;
 }
 
 Status PaintedFoliage::update(const PaintRequest& request, const RegionGround& ground) noexcept {

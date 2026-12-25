@@ -41,7 +41,7 @@ release-test:
 # manifest says which profile it was either way. A target is packaged on its own operating system:
 # `macos` on a Mac, `windows` on Windows, and asking for another is refused by name.
 
-# Package a game as a signed, self-contained artefact. Usage: just package <rts|fps|tps|ship|all> <linux|windows|macos|host> [--profile <p>] [--key <file>] [--out <dir>]
+# Package a game as a signed, self-contained artefact. Usage: just package <rts|fps|tps|ship|world|all> <linux|windows|macos|host> [--profile <p>] [--key <file>] [--out <dir>] [--project <dir> --world <file>]
 package game target *args:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -53,6 +53,15 @@ package game target *args:
     echo "==> package     {{game}}  target={{target}}  profile=${profile}"
     python3 tools/ship/package.py --game "{{game}}" --target "{{target}}" \
         --build-dir "${CY_BUILD_DIR:-build/${profile}}" ${rest}
+
+# Author samples/17-authored-world's project again from its script, with the editor
+author-sample-world *args:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd "{{root}}"
+    IFS=$'\t' read -r profile _rest <<< "$(just _split --profile dev {{args}})"
+    just build-editor --profile "${profile}"
+    python3 tools/ship/test_packaged_world.py --profile "${profile}" --update
 
 # Every game this host built, packaged from the release profile into dist/releases/<version>/games,
 # and refused when the tree is not the release profile.

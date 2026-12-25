@@ -231,6 +231,10 @@ add_subdirectory(15-first-person)
 # driven by a keyboard and a gamepad. Declares nothing without Swift or CyberUI, like 13-rts-api.
 add_subdirectory(16-menus)
 
+# A world authored in the editor, as a game: samples/17-authored-world cooks the terrain, the plants
+# and the objects an author placed and draws them with the viewport's frame, without the editor.
+add_subdirectory(17-authored-world)
+
 # THE FIXTURE'S SHAPE, CHECKED AGAINST THE CONFIGURED TREE. Every entry that drives the editor must
 # require `cy_editor` and pass no `--build`, or the editor's cold build is back inside a session's
 # smoke budget — which is how `agent` and `authorable` timed out. Declared here, after every sample

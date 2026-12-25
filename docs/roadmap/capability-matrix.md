@@ -935,6 +935,9 @@ and `file.save` are both refused to it. The closing artefact performs both refus
 describing them, and drives the editor as an agent writing under `game/`. Neither is a defect in what
 M8.a built; together they decide how anything automated has to drive this editor.
 
+**Since changed:** `run_script` reads each argument as the kind its command declares, so a
+`.cyscript` can place objects. The agent scope's two refusals stand.
+
 ### The unit-test budget, and the case that was over it
 
 M8.a's gate found `unit.gameplay_spawn` failing **three runs in six** inside `just test-unit` and

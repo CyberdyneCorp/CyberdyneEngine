@@ -400,9 +400,9 @@ Expected<const TerrainGround::LayerTextures*, Error> TerrainGround::textures_of(
         }
     }
     LayerPlanes planes(*allocator_);
-    Status read =
-        read_planes(*allocator_, workers_,
-                    grain ? GroundMaterials::installed().root() + kGrainImage : image, planes);
+    const std::string& root =
+        content_root_.empty() ? GroundMaterials::installed().root() : content_root_;
+    Status read = read_planes(*allocator_, workers_, grain ? root + kGrainImage : image, planes);
     if (read && grain) {
         make_grain(Span<u8>(planes.colour.bytes.data(), planes.colour.bytes.size()));
     } else if (grain) {

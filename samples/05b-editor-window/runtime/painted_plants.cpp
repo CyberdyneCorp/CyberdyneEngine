@@ -141,7 +141,7 @@ Status PaintedPlants::load() noexcept {
     if (device_->capabilities().native_shader_format() != rhi::ShaderFormat::Spirv) {
         return fail(ErrorCode::Unsupported, "the plants' shaders are compiled for Vulkan only");
     }
-    if (Status read = plants::load_plant_set(plants_file(), set_); !read) {
+    if (Status read = plants::load_plant_set(file_.empty() ? plants_file() : file_, set_); !read) {
         return read;
     }
     if (!plants::samples_plant_blocks(device_->capabilities())) {

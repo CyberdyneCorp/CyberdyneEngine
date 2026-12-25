@@ -1,0 +1,54 @@
+// SPDX-License-Identifier: MIT
+#ifndef CY_SAMPLE_AUTHORED_WORLD_VIEW_H
+#define CY_SAMPLE_AUTHORED_WORLD_VIEW_H
+// The packaged world drawn by the editor viewport's own frame, and the camera that goes through it.
+
+#include <cy/core/base/expected.h>
+#include <cy/core/math/vec.h>
+
+#include <memory>
+#include <string>
+
+#include "authored_frame.h"
+#include "world_package.h"
+
+namespace sample::authored {
+
+/// Where the world is looked at from. Angles are in radians; a pitch above zero looks up.
+struct Eye {
+    cy::Vec3 position{0.0F, 0.0F, 0.0F};
+    cy::f32 yaw = 0.0F;
+    cy::f32 pitch = 0.0F;
+    cy::f32 fov_y = 0.9F;
+
+    [[nodiscard]] cy::Vec3 forward() const noexcept;
+    void look_along(cy::Vec3 direction) noexcept;
+};
+
+class WorldView {
+public:
+    WorldView(cy::Allocator& allocator, cy::rhi::Device& device) noexcept
+        : frame_(allocator, device) {}
+
+    /// `world` is read for as long as the view is. `directory` holds the files beside its package.
+    [[nodiscard]] cy::Status start(const AuthoredWorld& world, const std::string& directory,
+                                   cy::u32 width, cy::u32 height) noexcept;
+    [[nodiscard]] cy::Status draw(const Eye& eye, cy::f32 seconds) noexcept;
+
+    /// The world's first camera, or above the terrain's near edge when it has none.
+    [[nodiscard]] Eye first_eye() const noexcept;
+    [[nodiscard]] const cy::sample::editor_window::AuthoredFrame& frame() const noexcept {
+        return frame_;
+    }
+
+private:
+    cy::sample::editor_window::AuthoredFrame frame_;
+    const AuthoredWorld* world_ = nullptr;
+    std::string project_;
+    /// The editor's light, for a world that has none of its own.
+    bool studio_light_ = false;
+};
+
+}  // namespace sample::authored
+
+#endif  // CY_SAMPLE_AUTHORED_WORLD_VIEW_H

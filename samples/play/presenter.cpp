@@ -3,6 +3,8 @@
 
 #include "presenter.h"
 
+#include "pipeline_store.h"
+
 #include <cy/backends/rhi/backend.h>
 #include <cy/backends/rhi/command_buffer.h>
 #include <cy/backends/rhi/null/null_device.h>
@@ -139,6 +141,13 @@ struct Presenter::State {
     ResourceId host_copy = rendering::kInvalidResource;
     PresentSource source;
 
+    /// A game plays without its kept pipelines, compiling them as it did the first time.
+    static void report_pipelines(const Status& kept) noexcept {
+        if (!kept) {
+            std::fprintf(stderr, "play: kept pipelines: %s\n", kept.error().message);
+        }
+    }
+
     [[nodiscard]] Status create_device() noexcept {
         (void)rhi::vulkan::register_vulkan_backend();
         (void)rhi::null::register_null_backend();
@@ -159,6 +168,8 @@ struct Presenter::State {
         }
         device = *made;
         device->set_validation_callback(&count_validation, &validation_errors);
+        report_pipelines(options.pipelines == nullptr ? ok()
+                                                      : load_pipelines(*device, options.pipelines));
         return ok();
     }
 
@@ -180,8 +191,9 @@ struct Presenter::State {
         swapchain_description.native_surface = surface.handle;
         swapchain_description.extent =
             rhi::Extent2D{static_cast<u32>(extent.width), static_cast<u32>(extent.height)};
-        // UNORM, because the picture holds encoded bytes; an sRGB answer is handled by decoding.
-        swapchain_description.preferred_format = rhi::Format::Bgra8Unorm;
+        // UNORM for a picture that holds encoded bytes; an sRGB answer is handled by decoding.
+        swapchain_description.preferred_format =
+            options.srgb_picture ? rhi::Format::Bgra8Srgb : rhi::Format::Bgra8Unorm;
         // V-SYNC OFF PRESENTS AT ONCE, tearing allowed: the frame's own cost is what is measured,
         // never the display's interval. FIFO is the fallback every implementation has.
         swapchain_description.present_mode =
@@ -193,6 +205,9 @@ struct Presenter::State {
         }
         swapchain = *chain;
         info = device->swapchain_info(swapchain);
+        if (options.srgb_picture && !is_srgb(info.format)) {
+            return fail(ErrorCode::Unsupported, "this window cannot show an sRGB picture");
+        }
         Expected<rhi::SemaphoreHandle, Error> first = device->create_semaphore();
         Expected<rhi::SemaphoreHandle, Error> second = device->create_semaphore();
         if (!first || !second) {
@@ -390,7 +405,8 @@ struct Presenter::State {
         viewport.width = static_cast<f32>(box.width);
         viewport.height = static_cast<f32>(box.height);
         PresentPush push;
-        push.flags = is_srgb(self->info.format) ? kPresentDecode : 0U;
+        push.flags =
+            is_srgb(self->info.format) && !is_srgb(self->source.format) ? kPresentDecode : 0U;
         rhi::CommandBuffer& commands = *context.commands;
         commands.begin_rendering(rendering_info);
         commands.bind_graphics_pipeline(self->pipeline);
@@ -702,6 +718,9 @@ void Presenter::release() noexcept {
 void Presenter::shutdown() noexcept {
     release();
     if (device_ != nullptr) {
+        if (state_ != nullptr && state_->options.pipelines != nullptr) {
+            State::report_pipelines(save_pipelines(*device_, state_->options.pipelines));
+        }
         rhi::destroy_device(system_allocator(MemoryDomain::Gpu), device_);
         device_ = nullptr;
     }

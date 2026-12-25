@@ -170,6 +170,10 @@ configuration directory, the one a packaged game's `settings.cfg` lives in
 `~/Library/Application Support/CyberdyneEngine/<game>/config/` on macOS,
 `%APPDATA%\CyberdyneEngine\<game>\config\` on Windows. `--settings <file>` names another.
 
+The device's compiled pipelines are kept too, as `pipelines.bin` in the game's cache directory beside it,
+so only the first run compiles them. `--pipelines <file>` names another file, and a headless or scripted
+run keeps none unless it is given one.
+
 ```
 cyplaysettings 1
 look.sensitivity = 1.5

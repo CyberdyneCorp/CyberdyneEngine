@@ -33,6 +33,8 @@ inline constexpr f64 kPaintClusterMetres = 16.0;
 inline constexpr u32 kMaxPaintSpecies = kMaxClusterSpecies;
 /// The most (sample, cluster) pairs one evaluation may make, which bounds its work and its memory.
 inline constexpr usize kMaxPaintTouches = usize{1} << 22U;
+/// The most instances a painted cluster holds: sixteen species at the least spacing.
+inline constexpr u32 kMaxPaintedInstances = 1U << 17U;
 /// The least distance between two plants of a species, which bounds a cluster's candidates.
 inline constexpr f32 kMinPaintSpacing = 0.25F;
 
@@ -96,6 +98,11 @@ struct PaintRequest {
     Span<const PaintDab> dabs;
 };
 
+/// Where the painted cluster at `order` is on the lattice.
+[[nodiscard]] ClusterCoord paint_cluster_coord(u64 order) noexcept;
+/// The ground it covers. Its heights are its plants'.
+[[nodiscard]] ClusterBounds paint_cluster_bounds(ClusterCoord coord) noexcept;
+
 /// Refuses a species table, a stroke or a sample that means nothing, naming the problem.
 [[nodiscard]] Status validate_paint(const PaintRequest& request) noexcept;
 
@@ -152,6 +159,10 @@ public:
     };
 
     explicit PaintedFoliage(Allocator& allocator) noexcept;
+
+    /// Foliage placed before, from its clusters in order. Each holds one count a species.
+    [[nodiscard]] static Expected<PaintedFoliage, Error> of_clusters(
+        Allocator& allocator, Span<const PaintSpecies> species, Array<Cluster>&& clusters) noexcept;
 
     /// Bring the foliage up to date. On a refusal it is unchanged.
     [[nodiscard]] Status update(const PaintRequest& request, const RegionGround& ground) noexcept;

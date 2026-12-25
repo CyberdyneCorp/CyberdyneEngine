@@ -88,6 +88,7 @@
 #include <cy/servers/render/viewport_transport.h>
 #include <cy_reflect_generated_scene.h>
 
+#include "../../play/pipeline_store.h"
 #include "authored_frame.h"
 #include "layout_file.h"
 #include "material_runtime.h"
@@ -122,6 +123,8 @@
 #include <cstring>
 #include <ctime>
 #include <deque>
+#include <filesystem>
+#include <string>
 #include <vector>
 
 #include <csignal>
@@ -162,6 +165,32 @@ struct Options {
     f64 orbit = 0.008;
     bool validation = true;
 };
+
+[[nodiscard]] std::filesystem::path cache_directory() {
+    if (const char* named = std::getenv("XDG_CACHE_HOME"); named != nullptr && *named != '\0') {
+        return named;
+    }
+    const char* home = std::getenv("HOME");
+    if (home == nullptr || *home == '\0') {
+        return {};
+    }
+#if defined(__APPLE__)
+    return std::filesystem::path(home) / "Library" / "Caches";
+#else
+    return std::filesystem::path(home) / ".cache";
+#endif
+}
+
+/// `CY_EDITOR_PIPELINE_CACHE` when it is set, else a file in the user's cache directory. Empty when
+/// there is no such directory, and then nothing is kept.
+[[nodiscard]] std::string pipeline_store_path() {
+    if (const char* named = std::getenv("CY_EDITOR_PIPELINE_CACHE"); named != nullptr) {
+        return named;
+    }
+    const std::filesystem::path directory = cache_directory();
+    return directory.empty() ? std::string{}
+                             : (directory / "cyberdyne-engine" / "viewport-pipelines.bin").string();
+}
 
 struct DeviceOwner {
     Allocator& allocator;
@@ -2028,6 +2057,10 @@ int main(int argc, char** argv) {
         return 1;
     }
     DeviceOwner device_owner{allocator, device.value()};
+    const std::string pipelines = pipeline_store_path();
+    if (Status loaded = cy::play::load_pipelines(**device, pipelines); !loaded) {
+        report("kept pipelines", loaded.error());
+    }
     std::fprintf(stdout, "%s: device   backend=%s\n", kTag,
                  selection.selected != nullptr ? selection.selected : "(none)");
 
@@ -2232,6 +2265,9 @@ int main(int argc, char** argv) {
         attach_navigation(host, nav_source, nav_driver);
         const u64 started = monotonic_nanos();
         exit_code = run_host_loop(host, options, started);
+        if (Status kept = cy::play::save_pipelines(**device, pipelines); !kept) {
+            report("kept pipelines", kept.error());
+        }
 
         print_report(host, view_world, bridge, started);
         composite_service.close(service_session);

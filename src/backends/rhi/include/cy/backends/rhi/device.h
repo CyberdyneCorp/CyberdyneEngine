@@ -436,11 +436,9 @@ public:
     /// naming the path — a driver update invalidates a Vulkan blob, and the driver itself is what
     /// rejects it, so the engine never has to hash a driver version into a key of its own.
     ///
-    /// AND NOTHING IN THIS TREE CALLS EITHER OF THEM. `rhi-and-render-graph` requires that "the
-    /// cache is persisted across runs, so a warm start compiles nothing"; M11.d's spike measured
-    /// zero callers of these two in `src/` and in `tests/`, so that requirement is unimplemented
-    /// ABOVE the RHI rather than in it. Changing the signature does not implement it, and the
-    /// absence is recorded here rather than left to be re-found.
+    /// The editor's viewport and the games under samples/play/ keep it between runs
+    /// (samples/play/pipeline_store.h), as `rhi-and-render-graph` requires. The RTS, which makes a
+    /// device of its own, does not yet.
     virtual Status save_pipeline_cache(const char* path) = 0;
     virtual Status load_pipeline_cache(const char* path) = 0;
 

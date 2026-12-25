@@ -47,6 +47,10 @@ struct PresenterOptions {
     const char* application = "cy_play";
     /// Leave the device drawing when `present` returns (`PlayOptions::overlap`).
     bool overlap = false;
+    /// The game's picture is an sRGB texture, not encoded bytes in a UNORM one.
+    bool srgb_picture = false;
+    /// `PlayOptions::pipelines`.
+    const char* pipelines = nullptr;
 };
 
 /// The game's picture this frame: the texture its frame wrote, its extent, and what it was left in.

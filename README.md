@@ -683,8 +683,8 @@ the full Linux prerequisites, Vulkan, Swift and Rust setup, and:
 
 Samples are listed in [`samples/README.md`](samples/README.md); `just capture-beauty-shot` renders
 the hero image above and `just run-ship` packages and launches `samples/11-ship`. `just package
-<rts|fps|tps|ship> <target>` turns a game into a signed, self-contained artefact a person can
-download and play ([shipping guide](docs/guides/shipping.md)).
+<rts|fps|tps|ship|world> <target>` turns a game, or a world made in the editor, into a signed,
+self-contained artefact a person can download and play ([shipping guide](docs/guides/shipping.md)).
 
 ---
 

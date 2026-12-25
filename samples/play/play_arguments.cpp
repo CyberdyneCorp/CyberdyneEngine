@@ -71,6 +71,8 @@ namespace {
         out.bindings = value;
     } else if (std::strcmp(flag, "--settings") == 0) {
         out.settings = value;
+    } else if (std::strcmp(flag, "--pipelines") == 0) {
+        out.pipelines = value;
     } else if (std::strcmp(flag, "--frame-log") == 0) {
         out.frame_log = value;
     } else if (std::strcmp(flag, "--capture") == 0) {
@@ -99,6 +101,7 @@ bool parse_play_flag(int argc, char** argv, int& index, PlayArguments& out) noex
     out.options.input_script = out.input_script.empty() ? nullptr : out.input_script.c_str();
     out.options.bindings = out.bindings.empty() ? nullptr : out.bindings.c_str();
     out.options.settings = out.settings.empty() ? nullptr : out.settings.c_str();
+    out.options.pipelines = out.pipelines.empty() ? nullptr : out.pipelines.c_str();
     out.options.frame_log = out.frame_log.empty() ? nullptr : out.frame_log.c_str();
     return true;
 }
@@ -114,6 +117,10 @@ void finish_play_arguments(PlayArguments& out, const char* application,
         out.settings = player_settings_file(application).string();
     }
     options.settings = out.settings.empty() ? nullptr : out.settings.c_str();
+    if (out.pipelines.empty() && person) {
+        out.pipelines = kept_pipelines_file(application).string();
+    }
+    options.pipelines = out.pipelines.empty() ? nullptr : out.pipelines.c_str();
     out.ship_settings = ship_settings;
     options.ship_settings = out.ship_settings.empty() ? nullptr : out.ship_settings.c_str();
 }

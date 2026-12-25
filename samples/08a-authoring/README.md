@@ -102,25 +102,18 @@ GAP   the sphere lands on the box — it came to rest at -415518.6 mm and the tw
 and returns **1**. That is task 6.7's *"a recorded gap exits non-zero"* demonstrated rather than
 asserted, and it is a switch that changes the subject rather than one that fakes a failure.
 
-## The surface this artefact drives, and the three refusals it performs
+## The surface this artefact drives, and the refusals it performs
 
-`cyberdyne-editor --script` is the obvious way to drive a session and **cannot drive this one**.
-`cy_editor_app::run_script` makes every argument a `Value::Text` and the registry validates argument
-kinds, so
+`cyberdyne-editor --script` runs commands one per line. When this artefact was written it could not
+drive the session: it passed every argument as text, so `scene.translate amount=0,3,0` and
+`scene.add-body mass=2` were refused and nothing could be *placed*. It now reads each argument as
+the kind its command declares. The run holds it to that: a script moves an object 3 metres up, and
+`amount=up` is refused by line and argument.
 
-```
-scene.translate amount=0,3,0
-    the parameter "amount" is declared vec3 and a text was supplied
-```
+The artefact still drives the editor as an agent, because one connection has to stay open across
+play, stop and undo, and because the agent's scope is part of what it demonstrates.
 
-and a world in which nothing can be *placed* is not this milestone's world. It is not only `vec3`:
-a `float`, an `int` and a `bool` are refused the same way, so `scene.add-body mass=2` is refused
-too. The agent surface parses a typed argument out of the identical text
-(`cy_editor_agent::tool::lanes`), which is why this artefact drives the editor as an agent — and the
-run *performs* that refusal on every pass, so the day `run_script` reuses the agent's parser the
-note goes stale loudly rather than quietly.
-
-The agent surface costs two more refusals, and the run performs both, because each is the scope
+The agent surface costs two refusals, and the run performs both, because each is the scope
 working rather than a defect:
 
 * **`scene.create-primitive` is refused.** It writes its `.cyprim` source to `assets/primitives/`

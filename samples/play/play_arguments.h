@@ -16,6 +16,8 @@
 //   --bindings <file>            a player's rebinding (bindings_file.h), kept with the settings
 //   --settings <file>            the player's settings file (player_settings.h); a person's --play
 //                                keeps them in the user's configuration directory without it
+//   --pipelines <file>           the device's compiled pipelines, kept between runs; a person's
+//                                --play keeps them in the user's cache directory without it
 //   --audio <device|simulated|off>  the output device (play_audio.h); a person's --play sounds on
 //                                the platform's device, a headless or scripted one on none
 //   --capture <dir>              every --capture-every <n>-th presented frame as a PNG there
@@ -40,6 +42,7 @@ struct PlayArguments {
     std::string input_script;
     std::string bindings;
     std::string settings;
+    std::string pipelines;
     std::string ship_settings;
     std::string frame_log;
     /// `--audio` was given: the default for the run is not applied over it.

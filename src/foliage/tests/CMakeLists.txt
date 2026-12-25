@@ -93,6 +93,7 @@ function(cy_foliage_declare_tests)
         NAME foliage_painting
         KIND integration
         SOURCES "${cy_foliage_tests_dir}/test_painting.cpp"
+                "${cy_foliage_tests_dir}/test_painting_store.cpp"
         DEPENDENCIES cy::foliage cy::terrain)
 
     cy_add_test(

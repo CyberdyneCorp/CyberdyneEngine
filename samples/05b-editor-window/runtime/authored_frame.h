@@ -19,7 +19,8 @@
 #    include <cy/vfx/runtime.h>
 #endif
 
-#include "gi_runtime.h"
+#include "authored_gi.h"
+#include "ground_materials.h"
 #include "scene.h"
 #include "terrain_detail.h"
 #include "terrain_ground.h"
@@ -119,6 +120,10 @@ public:
     AuthoredFrame(const AuthoredFrame&) = delete;
     AuthoredFrame& operator=(const AuthoredFrame&) = delete;
 
+    /// Read the ground materials from `root`/content and the cooked plants from the file `plants`,
+    /// and nowhere else. For a game, whose content is its installation's; the editor finds its own.
+    /// Before `initialize`.
+    void use_engine_content(const std::string& root, std::string plants);
     [[nodiscard]] Status initialize(u32 width, u32 height, const char* project,
                                     bool temporal = true, bool capture_motion = false) noexcept;
     [[nodiscard]] Status prepare_world(const scene::serialization::World& world) noexcept;
@@ -175,6 +180,8 @@ public:
     }
 #endif
     [[nodiscard]] Span<const u32> pixels() const noexcept { return pixels_.span(); }
+    /// The last frame on the device, sRGB, left as a `TransferSource`: what a window presents.
+    [[nodiscard]] rhi::TextureHandle output() const noexcept { return output_; }
     /// Packed RG16 motion values from the prepass when temporal rendering is enabled.
     [[nodiscard]] Span<const u32> motion_texels() const noexcept { return motion_texels_.span(); }
     [[nodiscard]] Status publish(const first_light::Camera& camera,
@@ -326,6 +333,9 @@ private:
     Allocator* allocator_;
     rhi::Device* device_;
     std::string project_;
+    /// Set by `use_engine_content`; otherwise the installed ones.
+    std::optional<GroundMaterials> ground_materials_;
+    std::string plants_file_;
     u32 width_ = 0;
     u32 height_ = 0;
     bool initialized_ = false;

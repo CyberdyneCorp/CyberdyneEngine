@@ -497,7 +497,8 @@ engine's `cy::terrain` module and shows what the engine answers.
   `engine:ground/<name>`, which is not a file of the project: `cy_editor_services::ground_materials`
   finds `content/terrain/textures/materials.txt` above the editor's program, then above its current
   directory, or where `CY_ENGINE_CONTENT_ROOT` says. The hosted runtime looks above its own program, then
-  in the source tree it was built from. A packaged editor has to carry that directory.
+  in the source tree it was built from. A released editor carries the list (`tools/release/release.py`),
+  not the images.
 - **A missing image is reported.** The panel names each layer whose image is not there or cannot be read,
   and the ground is drawn in the layer's tint until it is.
   `cy_editor_services::ground_images` reads and checks the files on a thread of its own, so a button shows
@@ -633,14 +634,26 @@ What is not built yet:
 - The viewport brush needs the engine's evaluation of the terrain, so it does nothing without a
   runtime. The panel's field still records strokes.
 - The brush ring is drawn over the picture. Hills hide it, but other objects do not.
-- The species list is read from the source tree, like the ground images, so a packaged editor has to carry
-  `content/vegetation/plants.txt`.
-- Painted foliage is drawn by the editor's viewport on Vulkan only. A packaged game does not load it, one
+- Painted foliage is drawn on Vulkan only, in the viewport and in a packaged world. One
   plant cannot be selected, moved or deleted, and a project cannot add its own species.
 - The viewport draws the 6,144 painted plants nearest the camera, and the runtime's error stream says so
   when there are more. Grass needs an unrotated, unscaled terrain, and fades out with distance.
 - Plants keep their own spacing and ignore other species, roads and buildings. Nothing collides with them.
 - The rules that place foliage by biome, and zones that exclude it, are not authored in the editor.
+
+The viewport compiles its lit surfaces the first time a world shows one: ground, grass, plants, most of a
+second each. It keeps them for the next session in `~/.cache/cyberdyne-engine/viewport-pipelines.bin`
+(`XDG_CACHE_HOME` or `CY_EDITOR_PIPELINE_CACHE` move it), so only the first session after an install, an
+engine change or a driver update pauses.
+
+`world.ground.export` writes what a packaged game is cooked from to
+`.cy/cooked/worlds/<world>.cyground`: the world and the terrain, foliage and heightmap requests the
+engine is asked to evaluate. `just package world` runs it
+([shipping guide](../docs/guides/shipping.md#a-world-made-in-the-editor)). It refuses a world with no
+terrain, or with more than one.
+
+A `--script` file takes one command a line, `terrain.create extent=96 tiles=3`. Each value is read as the
+kind the command declares, and one with spaces is quoted: `points="0.1 0.2; 0.3 0.4"`.
 
 ## The audio tools
 

@@ -88,6 +88,9 @@ public:
     PaintedPlants(const PaintedPlants&) = delete;
     PaintedPlants& operator=(const PaintedPlants&) = delete;
 
+    /// Read the cooked plants from `path` instead of looking for them. Before the first `set`.
+    void set_file(std::string path) { file_ = std::move(path); }
+
     /// What is painted, or null for nothing; read until the next call. True when the plants were
     /// loaded by this call, and the frame's streams have to be uploaded with them.
     [[nodiscard]] bool set(const foliage::PaintedFoliage* painted,
@@ -184,6 +187,7 @@ private:
     /// Each problem is said once.
     std::vector<std::string> reported_;
 
+    std::string file_;
     ::sample::plants::PlantSet set_;
     std::vector<u32> first_material_;
     std::vector<Model> models_;

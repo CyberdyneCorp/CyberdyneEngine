@@ -125,6 +125,8 @@ struct PlayOptions {
     /// the next one writes anything it reads: the game's next step runs beside the device. Off,
     /// the device is idle whenever the game runs.
     bool overlap = false;
+    /// The game draws into an sRGB texture (`PresenterOptions::srgb_picture`).
+    bool srgb_picture = false;
     /// One step a frame whatever the wall says: what a capture and a test want.
     bool fixed_clock = false;
     /// The window losing the focus pauses the game. A capture or a timed test on a shared desktop
@@ -141,6 +143,9 @@ struct PlayOptions {
     /// The player's settings file (player_settings.h): read at `open`, written when the player
     /// resumes after changing something and when the run ends. Null keeps nothing.
     const char* settings = nullptr;
+    /// Where the device's compiled pipelines are kept between runs (pipeline_store.h). Null keeps
+    /// none, and every run compiles its own.
+    const char* pipelines = nullptr;
     /// A packaged game's settings.cfg (tools/ship/), whose `window` and `fullscreen` are flags
     /// ahead of the player's: kept in step with the display the player chose. Null otherwise.
     const char* ship_settings = nullptr;

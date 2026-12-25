@@ -151,9 +151,17 @@ def common_files(stage: Path) -> None:
         copy_file(ROOT / name, stage / name)
 
 
+#: What the editor lists for a person to paint with, and finds in the directories above itself: the
+#: plants, and the shipped ground materials.
+EDITOR_LISTS = (Path("content") / "vegetation" / "plants.txt",
+                Path("content") / "terrain" / "textures" / "materials.txt")
+
+
 def stage_editor(stage: Path, editor_dir: Path) -> None:
     copy_file(editor_dir / executable("cyberdyne-editor"),
               stage / "bin" / executable("cyberdyne-editor"))
+    for listed in EDITOR_LISTS:
+        copy_file(ROOT / listed, stage / listed)
     copy_file(ROOT / "editor" / "README.md", stage / "docs" / "editor.md")
 
 

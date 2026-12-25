@@ -1,0 +1,27 @@
+Machine: Linux x86_64, RTX 5060, dev build, no validation. Other builds were running beside these.
+
+THE PACKAGE (samples/17-authored-world: 177 plants, 2,659 patches of grass, five species, two layers)
+  the export the editor writes            9,166 bytes
+  world.cypak (ground, plants, species)  86,601 bytes
+  vegetation.cyplants (models, images)   15,552,964 bytes, carried whole
+  compressed artefact                    27,055,398 bytes
+  placing the plants in the cook         9 to 15 ms
+  the game's --check, process to exit    0.06 to 0.08 s (5 runs)
+  packaged start: verify and unpack      65 to 97 ms (4 runs)
+
+THE LONG FRAME WHILE PAINTING (real editor, ground made, then grass, trees, shrubs and ferns painted)
+  the frame that needed it        first session   second session
+  ground (measured with timers)          959 ms           229 ms
+  grass                                  814 ms            84 ms
+  plants                                 894 ms            99 ms
+  worst interval, shipped code         1,065 ms           239 ms
+  pipelines kept on disk                           1,307,022 bytes
+One pair of sessions each; the first three rows and the last two come from separate pairs.
+
+A PACKAGED GAME'S FIRST FRAME (the world, played in a 1280x720 window, pipelines kept in its cache)
+  first run 2,101 ms; second 648 ms; third 614 ms. The driver's own shader cache was not cleared, so a
+  machine that never ran the engine may take longer the first time.
+
+THE EDITOR AND THE GAME AT ONE CLOUD TIME (15 s, both drawn at 1280x720, shown at 935x541)
+  sky: largest difference 4 of 255. Ground: mean 8 of 255, from the wind and the temporal filter's phase.
+  plant images as blocks against decoded on load: mean 0.8 of 255 over the whole picture.

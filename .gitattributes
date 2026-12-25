@@ -49,3 +49,6 @@
 # Generated and committed: reviewable, but not the place to make a change. The generator is.
 bindings/swift/**  linguist-generated=true
 THIRD_PARTY.md     linguist-generated=true
+
+# Exported and painted worlds: length-prefixed records, not text.
+*.cyground binary

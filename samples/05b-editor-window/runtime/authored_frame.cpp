@@ -7,8 +7,8 @@
 #include "shaders/cloud_vertex_msl.h"
 #include "shaders/cloud_vertex_spirv.h"
 
-#include "material_runtime.h"
 #include "painted_plants.h"
+#include "scene_materials.h"
 #include "wind_field_preview.h"
 
 #include <cy/core/assets/cooked.h>
@@ -1044,6 +1044,11 @@ AuthoredFrame::~AuthoredFrame() {
     pipelines_.shutdown();
 }
 
+void AuthoredFrame::use_engine_content(const std::string& root, std::string plants) {
+    ground_materials_ = GroundMaterials::above(root);
+    plants_file_ = std::move(plants);
+}
+
 Status AuthoredFrame::initialize(u32 width, u32 height, const char* project, bool temporal,
                                  bool capture_motion) noexcept {
     if (initialized_ || width == 0 || height == 0 || project == nullptr) {
@@ -1166,7 +1171,8 @@ Status AuthoredFrame::initialize(u32 width, u32 height, const char* project, boo
     output.name = "editor authored frame output";
     output.format = kOutputFormat;
     output.extent = rhi::Extent3D{width, height, 1};
-    output.usage = rhi::TextureUsage::ColorAttachment | rhi::TextureUsage::TransferSource;
+    output.usage = rhi::TextureUsage::ColorAttachment | rhi::TextureUsage::TransferSource |
+                   rhi::TextureUsage::Sampled;
     Expected<rhi::TextureHandle, Error> texture = device_->create_texture(output);
     if (!texture) {
         return make_unexpected(texture.error());
@@ -1216,6 +1222,10 @@ Status AuthoredFrame::initialize(u32 width, u32 height, const char* project, boo
     tables.material_count = kPlantMaterials;
     tables.texture_limit = gi_specular_slot_;
     plants_ = std::make_unique<PaintedPlants>(*allocator_, *device_, tables);
+    if (ground_materials_) {
+        terrain_ground_->set_content_root(ground_materials_->root());
+        plants_->set_file(plants_file_);
+    }
     opaque_timer_.create(*device_, "editor opaque timestamps", 2, 0);
 
     initialized_ = true;
@@ -2089,7 +2099,8 @@ GroundLook AuthoredFrame::terrain_look(const std::string& material, Vec3 unassig
     GroundLook look;
     look.colour = unassigned;
     if (names_shipped_ground(material)) {
-        const GroundMaterials& shipped = GroundMaterials::installed();
+        const GroundMaterials& shipped =
+            ground_materials_ ? *ground_materials_ : GroundMaterials::installed();
         const GroundMaterial* named = shipped.named(material);
         look.colour = named != nullptr ? named->colour : unassigned;
         look.colour_is_average = named != nullptr;

@@ -399,6 +399,10 @@ public:
                              f32 scale_unit, u8 variation, u8 age, f32 tilt_x_radians,
                              f32 tilt_z_radians, InstanceFlags flags) noexcept;
 
+    /// Add an instance as another cluster over the same bounds held it, whatever slot it had there.
+    /// Adding every one of a finished cluster's in its order gives that cluster again.
+    [[nodiscard]] Status add_stored(SpeciesId species, const FoliageInstance& instance) noexcept;
+
     /// Sort into the canonical order and produce the cluster.
     ///
     /// **THE CANONICAL ORDER IS WHAT MAKES A SLOT STABLE**, and a slot is what an identity is

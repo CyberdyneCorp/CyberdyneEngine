@@ -68,6 +68,7 @@ function(cy_terrain_declare_tests)
         KIND integration
         SOURCES
             "${cy_terrain_tests_dir}/test_brush.cpp"
+            "${cy_terrain_tests_dir}/test_region_store.cpp"
             "${cy_terrain_tests_dir}/test_region_update.cpp"
             "${cy_terrain_tests_dir}/test_road.cpp"
             "${cy_terrain_tests_dir}/test_stack.cpp"

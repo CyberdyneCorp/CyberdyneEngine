@@ -73,6 +73,7 @@ cy_add_module(
         src/instance.cpp
         src/interaction.cpp
         src/painting.cpp
+        src/painting_store.cpp
         src/placement.cpp
         src/promotion.cpp
         src/species.cpp
@@ -80,7 +81,8 @@ cy_add_module(
         src/system.cpp
         src/wind.cpp
     PUBLIC_INCLUDE_DIRS "${CMAKE_CURRENT_SOURCE_DIR}/include"
-    PUBLIC_DEPENDENCIES cy::core-base cy::core-determinism cy::core-math cy::core-memory cy::ecs
+    PUBLIC_DEPENDENCIES cy::core-base cy::core-determinism cy::core-math cy::core-memory
+                        cy::core-serialize cy::ecs
                         cy::environment cy::terrain cy::world)
 
 cy_add_module(

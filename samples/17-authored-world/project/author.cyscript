@@ -1,0 +1,20 @@
+# The sample world, authored from nothing. `just author-sample-world` runs it and exports the result;
+# the identities are the ones an editor gives the first objects made in worlds/wood.cyworld.
+terrain.create extent=96 tiles=3 ground=engine:ground/meadow
+terrain.noise.add terrain=767bc523668145f9f8b7741c699f47d2 amplitude=1.6 period=34 octaves=4 seed=11
+terrain.layer.add terrain=767bc523668145f9f8b7741c699f47d2 name=Path material=engine:ground/dirt
+terrain.layer.add terrain=767bc523668145f9f8b7741c699f47d2 name=Rock material=engine:ground/rock
+terrain.brush.apply terrain=767bc523668145f9f8b7741c699f47d2 tool=raise points="0.26 0.3; 0.3 0.24; 0.36 0.22" radius=17 strength=0.9 falloff=0.8
+terrain.brush.apply terrain=767bc523668145f9f8b7741c699f47d2 tool=paint layer=c7d9ad425e8146143efe15a03b330b37 points="0.28 0.27; 0.33 0.23" radius=8 strength=0.9 falloff=0.7
+terrain.road.add terrain=767bc523668145f9f8b7741c699f47d2 points="0.5 1; 0.54 0.78; 0.47 0.58; 0.58 0.36; 0.7 0.1" layer=ef89684a368145ef7634cd1ae2976010 width=3.2 falloff=2.5
+scene.create-light kind=directional at="0 30 0"
+scene.create-camera at="50 5.2 88"
+scene.set-field entity=d5be66f4be814629440363a34942dabb component=Transform field=rotation value="-0.329809 0.404739 0.159316 0.837873"
+scene.set-field entity=924538882681462402c2102285bee6da component=Transform field=rotation value="-0.059961 0.009982 0.000600 0.998151"
+scene.create-clouds
+foliage.brush.apply terrain=767bc523668145f9f8b7741c699f47d2 plant=grass points="0.3 0.85; 0.4 0.72; 0.62 0.82; 0.68 0.66; 0.35 0.55; 0.72 0.5" radius=15 density=1 falloff=0.5
+foliage.brush.apply terrain=767bc523668145f9f8b7741c699f47d2 plant=fir points="0.18 0.5; 0.12 0.35; 0.2 0.2; 0.8 0.3; 0.9 0.45" radius=10 density=0.9 falloff=0.5
+foliage.brush.apply terrain=767bc523668145f9f8b7741c699f47d2 plant=broadleaf points="0.78 0.62; 0.86 0.7; 0.3 0.6" radius=7 density=0.9 falloff=0.5
+foliage.brush.apply terrain=767bc523668145f9f8b7741c699f47d2 plant=shrub points="0.4 0.62; 0.64 0.6; 0.36 0.78" radius=5 density=0.7 falloff=0.5
+foliage.brush.apply terrain=767bc523668145f9f8b7741c699f47d2 plant=fern points="0.62 0.7; 0.32 0.68; 0.22 0.55" radius=5 density=0.6 falloff=0.5
+foliage.brush.apply terrain=767bc523668145f9f8b7741c699f47d2 plant=* tool=erase points="0.5 1; 0.54 0.78; 0.47 0.58; 0.58 0.36" radius=3 density=1 falloff=0.2

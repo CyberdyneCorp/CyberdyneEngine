@@ -50,3 +50,21 @@ CY_TEST_CASE("--frame-log names the file the play host writes the log to") {
     // Without the flag, no log.
     CY_CHECK(cy::play::PlayArguments{}.options.frame_log == nullptr);
 }
+
+CY_TEST_CASE("compiled pipelines are kept where --pipelines says, and by no scripted run") {
+    std::string program = "game";
+    std::string flag = "--pipelines";
+    std::string path = "mine.bin";
+    char* argv[] = {program.data(), flag.data(), path.data()};
+    cy::play::PlayArguments named;
+    int index = 1;
+    CY_REQUIRE(cy::play::parse_play_flag(3, argv, index, named));
+    cy::play::finish_play_arguments(named, "CyberdyneTest", "");
+    CY_REQUIRE(named.options.pipelines != nullptr);
+    CY_CHECK_EQ(std::string(named.options.pipelines), path);
+
+    cy::play::PlayArguments headless;
+    headless.options.headless = true;
+    cy::play::finish_play_arguments(headless, "CyberdyneTest", "");
+    CY_CHECK(headless.options.pipelines == nullptr);
+}
