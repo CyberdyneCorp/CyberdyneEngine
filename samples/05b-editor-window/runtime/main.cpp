@@ -1085,6 +1085,9 @@ void answer_play(Host& host, const runtime::EditorRequest& request) noexcept {
                     bind_play_illumination(host, gi);
                 }
             }
+            // Before the scripts, so that a behaviour's `onCreate` finds the project's cues and
+            // buses, and the tree a sound follows an entity in.
+            host.audio->prepare_play(host.play->tree());
             // The ground as sculpted now: the triangles the viewport draws are what bodies land on.
             const editor::TerrainPreview* terrain =
                 editor::MaterialService::terrain_preview(host.material_session);
@@ -1095,21 +1098,21 @@ void answer_play(Host& host, const runtime::EditorRequest& request) noexcept {
                 const std::string why = host.scripts->problem().empty()
                                             ? std::string(started.error().message)
                                             : host.scripts->problem();
+                host.audio->stop_play();
                 end_play_illumination(host);
                 stop_play_animation(host);
                 (void)host.play->stop();
                 refuse_play(host, request, why.c_str());
                 return;
             }
-            // AUDIO DURING PLAY (#14's open task). After the scripts, so a behaviour's first
-            // `Audio.play` in its start finds the project's cues; a source that cannot play ends
-            // Play with the reason rather than playing a silent world.
+            // AUDIO DURING PLAY (#14's open task). A source that cannot play ends Play with the
+            // reason rather than playing a silent world.
             if (Status sounding = host.audio->start_play(host.view_world->world()); !sounding) {
                 host.scripts->stop();
                 end_play_illumination(host);
                 stop_play_animation(host);
                 (void)host.play->stop();
-                refuse_play(host, request, sounding.error().message);
+                refuse_play(host, request, host.audio->problem().c_str());
                 return;
             }
             // GAMEPLAY GRAPHS (#29). After the audio, so a graph's `cue.` events bind to the

@@ -19,6 +19,7 @@
 
 #include "authored_components.h"
 #include "plant_set.h"
+#include "sound_cook.h"
 #include "world_package.h"
 
 namespace sample::authored {
@@ -239,6 +240,22 @@ private:
     return cy::ok();
 }
 
+[[nodiscard]] Status carry_sounds(const CookRequest& request, const ser::World& world, Carrier& out,
+                                  std::string& detail) {
+    std::vector<std::string> sounds;
+    if (Status checked = sounds_of(world, request.project, sounds, detail); !checked) {
+        return checked;
+    }
+    for (const std::string& each : sounds) {
+        if (Status carried = out.carry(files::path(request.project) / each,
+                                       std::string(kProjectName) + "/" + each);
+            !carried) {
+            return carried;
+        }
+    }
+    return cy::ok();
+}
+
 /// The game leaves out a plant it has no model for, so the cook makes sure there is none.
 [[nodiscard]] Status check_plants(const std::string& path, const editor::FoliagePreview& foliage,
                                   std::string& detail) {
@@ -347,6 +364,9 @@ Status cook_world(const CookRequest& request, CookReport& report, std::string& d
     }
     Carrier carrier(request, detail);
     if (Status carried = carry_world(request, world, carrier, detail); !carried) {
+        return carried;
+    }
+    if (Status carried = carry_sounds(request, world, carrier, detail); !carried) {
         return carried;
     }
     if (report.plants + report.grass_patches > 0) {

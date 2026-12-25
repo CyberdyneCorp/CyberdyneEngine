@@ -65,11 +65,30 @@ void SceneAudio::frame(f32 delta_seconds, const first_light::Camera& camera) noe
     authoring_->pump(delta_seconds);
 }
 
+void SceneAudio::prepare_play(scene::SceneTree* tree) noexcept {
+    if (!authoring_) {
+        return;
+    }
+    std::string refused;
+    if (Status loaded = authoring_->load_play(game_backend::project_cues(project_), tree, refused);
+        !loaded) {
+        std::fprintf(stderr, "cy_editor_window_runtime: audio: %s: %s\n", refused.c_str(),
+                     loaded.error().message);
+    }
+}
+
 Status SceneAudio::start_play(const scene::serialization::World& world) noexcept {
     if (!authoring_) {
+        problem_ = "audio: this host has no audio server";
         return fail(ErrorCode::Unavailable, "audio: this host has no audio server");
     }
-    return authoring_->start_play(world);
+    std::string refused;
+    Status started = authoring_->start_play(world, refused);
+    problem_.clear();
+    if (!started) {
+        problem_.append("'").append(refused).append("': ").append(started.error().message);
+    }
+    return started;
 }
 
 void SceneAudio::pause_play(bool paused) noexcept {

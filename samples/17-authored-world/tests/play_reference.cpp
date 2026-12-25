@@ -7,12 +7,14 @@
 // The one thing Play has no way to be given is input, so the play host feeds the script to Play's
 // own input server as it feeds it to the game's.
 //
-//   --source <world.cyground> --module <library> --state <file>, and the play host's own flags
+//   --source <world.cyground> --project <dir> --module <library> --state <file>, and the play
+//   host's own flags
 
 #include <cy/backends/physics/jolt/server.h>
 #include <cy/core/memory/hash.h>
 #include <cy/core/memory/system_allocator.h>
 #include <cy/editor/terrain_service.h>
+#include <cy/game_backend/project_sound.h>
 #include <cy/gameplay/play/session.h>
 
 #include <cstdio>
@@ -38,6 +40,7 @@ constexpr const char* kTag = "cy_world_play_reference";
 
 struct Arguments {
     std::string source;
+    std::string project;
     std::string module;
     std::string state;
     cy::play::PlayArguments play;
@@ -46,6 +49,9 @@ struct Arguments {
 [[nodiscard]] std::string* value_of(const char* flag, Arguments& out) noexcept {
     if (std::strcmp(flag, "--source") == 0) {
         return &out.source;
+    }
+    if (std::strcmp(flag, "--project") == 0) {
+        return &out.project;
     }
     if (std::strcmp(flag, "--module") == 0) {
         return &out.module;
@@ -66,13 +72,17 @@ struct Arguments {
         }
         *value = argv[++index];
     }
-    return !out.source.empty() && !out.state.empty();
+    return !out.source.empty() && !out.project.empty() && !out.state.empty();
 }
 
 class EditorPlay final : public cy::play::PlayGame {
 public:
-    EditorPlay(cy::scene::serialization::World& world, const std::string& module) noexcept
-        : scripts_(allocator(), "", module.c_str()), session_(allocator(), world), world_(&world) {}
+    EditorPlay(cy::scene::serialization::World& world, const Arguments& arguments) noexcept
+        : project_(arguments.project),
+          sound_(allocator()),
+          scripts_(allocator(), "", arguments.module.c_str()),
+          session_(allocator(), world),
+          world_(&world) {}
 
     [[nodiscard]] Status start(cy::physics::PhysicsServer& solver,
                                const cy::terrain::RegionSnapshot* ground) noexcept {
@@ -80,10 +90,21 @@ public:
         configuration.physics = &solver;
         configuration.gameplay_tick = &tick_gameplay;
         configuration.gameplay_user = this;
-        const Status entered = session_.enter(configuration);
-        return entered ? scripts_.start(session_, *world_, ground) : entered;
+        Status ready = sound_.initialize();
+        ready = ready ? session_.enter(configuration) : ready;
+        if (!ready) {
+            return ready;
+        }
+        sound_.set_project(project_);
+        std::string refused;
+        ready =
+            sound_.load_play(cy::game_backend::project_cues(project_), session_.tree(), refused);
+        scripts_.bind_audio(&sound_.adapter());
+        ready = ready ? scripts_.start(session_, *world_, ground) : ready;
+        return ready ? sound_.start_play(*world_, refused) : ready;
     }
     void stop() noexcept {
+        sound_.stop_play();
         scripts_.stop();
         (void)session_.stop();
     }
@@ -97,7 +118,8 @@ public:
         return ticked;
     }
     [[nodiscard]] Status drain(cy::Nanoseconds /*now*/) noexcept override { return cy::ok(); }
-    [[nodiscard]] Status frame(const cy::play::FrameClock& /*clock*/) noexcept override {
+    [[nodiscard]] Status frame(const cy::play::FrameClock& clock) noexcept override {
+        sound_.pump(static_cast<f32>(clock.seconds));
         return cy::ok();
     }
     [[nodiscard]] cy::Expected<cy::play::PresentSource, cy::Error> draw() noexcept override {
@@ -121,6 +143,8 @@ private:
         return ticked;
     }
 
+    std::string project_;
+    cy::game_backend::ProjectSound sound_;
     cy::sample::editor_window::ScriptRuntime scripts_;
     cy::gameplay::PlaySession session_;
     cy::scene::serialization::World* world_;
@@ -171,7 +195,7 @@ int main(int argc, char** argv) {
     }
     int code = 0;
     {
-        EditorPlay game(world, arguments.module);
+        EditorPlay game(world, arguments);
         code = run(game, **solver, terrain.snapshot(), arguments);
     }
     (*solver)->shutdown();

@@ -44,6 +44,7 @@ void destroy_solver(cy::physics::PhysicsServer* server, Allocator& allocator) no
 }  // namespace
 
 WorldPlay::~WorldPlay() {
+    sound_.stop();
     game_.stop();
     (void)session_.stop();
     if (physics_ != nullptr) {
@@ -103,13 +104,29 @@ Status WorldPlay::start(const std::string& directory, const std::string& library
     if (Status entered = session_.enter(configuration); !entered) {
         return entered;
     }
-    if (Status started = game_.start(session_, world_->world, what); !started) {
-        detail = game_.problem();
+    if (Status started = start_game(directory, what, detail); !started) {
+        sound_.stop();
+        game_.stop();
         (void)session_.stop();
         return started;
     }
     detail.clear();
     return cy::ok();
+}
+
+/// The sounds first, so that a behaviour's `onCreate` can play one, and the world's own once every
+/// behaviour is there.
+Status WorldPlay::start_game(const std::string& directory,
+                             const cy::game_backend::AuthoredPlayStart& what, std::string& detail) {
+    if (Status loaded = sound_.load(directory, session_.tree(), detail); !loaded) {
+        return loaded;
+    }
+    cy::game_backend::bind(game_.host(), &sound_.playing()->adapter());
+    if (Status started = game_.start(session_, world_->world, what); !started) {
+        detail = game_.problem();
+        return started;
+    }
+    return sound_.start(detail);
 }
 
 Status WorldPlay::tick(cy::Nanoseconds now) noexcept {

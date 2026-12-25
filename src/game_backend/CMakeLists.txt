@@ -66,6 +66,9 @@ add_subdirectory(lockstep)
 # An authored world playing: the editor's Play mode and a packaged world, over the play session.
 add_subdirectory(play)
 
+# A project's mixer, cues and sound sources playing: the editor's Play mode and a packaged world.
+add_subdirectory(sound)
+
 # ABI 1.20's online lockstep, a module of its own because it links cy::networking, which
 # `-D CY_NETWORKING=OFF` removes; see net_lockstep/CMakeLists.txt.
 if(TARGET cy::networking)

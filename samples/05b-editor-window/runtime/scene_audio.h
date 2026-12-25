@@ -41,8 +41,14 @@ public:
     /// Once per published frame: the listener follows the camera the frame was rendered from.
     void frame(f32 delta_seconds, const cy::sample::first_light::Camera& camera) noexcept;
 
-    /// Play: start the world's autoplay sources, hold them for Pause, stop them for Stop.
+    /// Play, before its behaviours start: the project's mixer and every cue it holds, for them to
+    /// play. A cue that does not load is printed and left out. `tree` is where a sound attached to
+    /// an entity follows it.
+    void prepare_play(scene::SceneTree* tree) noexcept;
+    /// Play: start the world's autoplay sources, hold every sound for Pause, stop it for Stop. On a
+    /// refusal `problem` says which source and why.
     [[nodiscard]] Status start_play(const scene::serialization::World& world) noexcept;
+    [[nodiscard]] const std::string& problem() const noexcept { return problem_; }
     void pause_play(bool paused) noexcept;
     void stop_play() noexcept;
     [[nodiscard]] u32 play_voices() const noexcept;
@@ -58,6 +64,7 @@ private:
     std::unique_ptr<audio::AudioBackend> device_;
     std::unique_ptr<editor::AudioAuthoring> authoring_;
     std::vector<editor::EmitterMarker> markers_;
+    std::string problem_;
     bool warned_ = false;
 };
 

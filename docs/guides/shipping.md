@@ -79,6 +79,10 @@ the ground are solid, and a behaviour can make a character, read input and drive
 the editor's Play mode runs, so the two give the same result for the same input. A world in which no
 behaviour drives the camera is flown through: WASD, Q and E, the mouse, Shift to hurry.
 
+Its sounds are the ones Play mode plays, too: the project's mixer, its audio sources, and what its
+behaviours play. The package carries the cues and clips those can name, and the packager refuses one a game
+cannot play, by name.
+
 To try it with the example level, in which you push a crate against a plate to open a gate:
 
 ```

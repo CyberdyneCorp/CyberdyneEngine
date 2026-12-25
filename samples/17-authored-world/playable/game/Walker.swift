@@ -23,7 +23,11 @@ final class Walker: Behaviour {
     @Export var heading: Float = 0
     @Export(range: 0...0.02) var radiansPerPixel: Float = 0.0025
 
+    /// Metres between footfalls.
+    @Export(range: 0.2...3) var stride: Float = 0.9
+
     private var pitch: Float = -0.25
+    private var walked: Float = 0
     private var character: CharacterController { CharacterController(entity) }
 
     // The exports have their authored values from here on; `onCreate` runs before they are applied.
@@ -49,10 +53,23 @@ final class Walker: Behaviour {
         let velocity = Vec3(
             x: (cosine * move.x - sine * move.y) * pace, y: 0,
             z: (-sine * move.x - cosine * move.y) * pace)
+        try stepSounds(after: pace * sqrtf(move.x * move.x + move.y * move.y) * step)
         let jumps = try Input.action("jump").pressCount > 0 && character.state.isGrounded
         try character.move(velocity: velocity, jump: jumps ? jumpSpeed : nil)
         try Placement(entity, in: world).setTurn(
             sine: sinf(heading * 0.5), cosine: cosf(heading * 0.5))
+    }
+
+    /// A footfall every `stride` metres on the ground, where the feet are.
+    private func stepSounds(after distance: Float) throws {
+        let state = try character.state
+        guard state.isGrounded, distance > 0 else { return }
+        walked += distance
+        guard walked >= stride else { return }
+        walked = 0
+        var feet = state.position
+        feet.y -= height * 0.5
+        try Audio.play("step", at: feet)
     }
 
     override func onUpdate(_ delta: Double) throws {

@@ -21,10 +21,11 @@ set(authored_viewport "${CMAKE_SOURCE_DIR}/samples/05b-editor-window/runtime")
 cy_add_module(
     NAME cy_sample_authored_world
     LAYER tools
-    SOURCES world_package.cpp world_play.cpp
+    SOURCES sound_cook.cpp world_package.cpp world_play.cpp world_sound.cpp
     PUBLIC_INCLUDE_DIRS "${CMAKE_CURRENT_SOURCE_DIR}"
-    PUBLIC_DEPENDENCIES cy::core-assets cy::foliage cy::game-backend-play cy::gameplay-play
-                        cy::terrain cy::scene cy::scene-serialization
+    PUBLIC_DEPENDENCIES cy::core-assets cy::foliage cy::game-backend-play
+                        cy::game-backend-sound cy::gameplay-play cy::terrain cy::scene
+                        cy::scene-serialization
     PRIVATE_DEPENDENCIES cy::physics-reference)
 if(CY_PHYSICS)
     target_link_libraries(cy_sample_authored_world PRIVATE cy::physics-jolt)
@@ -59,6 +60,18 @@ if(CY_BUILD_TESTS)
                     CY_TEST_PLANTS="${authored_plants}"
                     CY_TEST_BINARY_DIR="${CMAKE_CURRENT_BINARY_DIR}")
     target_include_directories(cy_test_integration_authored_world PRIVATE "${authored_viewport}")
+    # integration.world_sound: a world with sounds cooked, loaded and heard; the refusals.
+    cy_add_test(
+        NAME world_sound
+        KIND integration
+        SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_world_sound.cpp"
+                "${CMAKE_CURRENT_SOURCE_DIR}/world_cook.cpp"
+        DEPENDENCIES cy_sample_authored_world cy_sample_plants cy::editor-backend cy::import
+        DEFINITIONS CY_TEST_ENGINE_ROOT="${CMAKE_SOURCE_DIR}"
+                    CY_TEST_PLANTS="${authored_plants}"
+                    CY_TEST_BINARY_DIR="${CMAKE_CURRENT_BINARY_DIR}")
+    target_include_directories(cy_test_integration_world_sound PRIVATE "${authored_viewport}")
+    add_dependencies(cy_test_integration_world_sound cy_cooked_plants)
     add_dependencies(cy_test_integration_authored_world cy_cooked_plants)
 endif()
 

@@ -13,16 +13,19 @@
 #include <vector>
 
 #include "world_package.h"
+#include "world_sound.h"
 
 namespace sample::authored {
 
 class WorldPlay {
 public:
     /// `world` is simulated in place: its placements are the simulation's until this is gone.
-    WorldPlay(cy::Allocator& allocator, AuthoredWorld& world,
-              cy::input::InputServer& input) noexcept
+    /// `device` is where it is heard, or null.
+    WorldPlay(cy::Allocator& allocator, AuthoredWorld& world, cy::input::InputServer& input,
+              cy::audio::AudioBackend* device = nullptr) noexcept
         : allocator_(&allocator),
           world_(&world),
+          sound_(allocator, world, device),
           session_(allocator, world.world),
           game_(allocator, input) {}
     ~WorldPlay();
@@ -40,6 +43,7 @@ public:
     /// One fixed step, with the input that arrived up to `now`.
     [[nodiscard]] cy::Status tick(cy::Nanoseconds now) noexcept;
     [[nodiscard]] cy::game_backend::AuthoredPlay& game() noexcept { return game_; }
+    [[nodiscard]] WorldSound& sound() noexcept { return sound_; }
     [[nodiscard]] const cy::gameplay::PlaySession& session() const noexcept { return session_; }
 
     /// Folds the state after every tick from here on, for `state`.
@@ -48,11 +52,15 @@ public:
     [[nodiscard]] std::string state() const;
 
 private:
+    [[nodiscard]] cy::Status start_game(const std::string& directory,
+                                        const cy::game_backend::AuthoredPlayStart& what,
+                                        std::string& detail);
     [[nodiscard]] cy::Status read_manifest(const std::string& directory, std::string& detail);
 
     cy::Allocator* allocator_;
     AuthoredWorld* world_;
     cy::physics::PhysicsServer* physics_ = nullptr;
+    WorldSound sound_;
     cy::gameplay::PlaySession session_;
     cy::game_backend::AuthoredPlay game_;
     /// What the manifest's strings point into.
