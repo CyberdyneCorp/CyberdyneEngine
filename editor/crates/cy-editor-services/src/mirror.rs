@@ -495,6 +495,47 @@ mod tests {
     }
 
     #[test]
+    fn a_restarted_runtime_gets_the_unsaved_world_when_the_last_frame_missed_the_crash() {
+        // REGRESSION. A frame drawn after a crash and before the session noticed sends the dead
+        // runtime a snapshot. The next runtime has none of it, and must get the whole unsaved world.
+        fn sync(mirror: &mut RuntimeMirror, document: &Document) -> Option<Message> {
+            let (editor_reader, _runtime_writer) = std::io::pipe().unwrap();
+            let (mut runtime_reader, editor_writer) = std::io::pipe().unwrap();
+            let session = cy_editor_protocol::Session::over(editor_reader, editor_writer);
+            let runtime = RuntimeSession::over(session);
+            mirror.sync(&runtime, Some(document), &showing(7), Vec::new());
+            drop(runtime);
+            let frame = cy_editor_protocol::read_frame(&mut runtime_reader).unwrap()?;
+            Some(Message::decode(&frame).unwrap())
+        }
+
+        let mut document = Document::new("worlds/city.cyworld");
+        for name in ["first", "second"] {
+            document.begin(name, cy_editor_core::Actor::human("designer"));
+            document.create_node(None).unwrap();
+            document.commit().unwrap();
+        }
+        let mut mirror = RuntimeMirror::new();
+        assert!(matches!(
+            sync(&mut mirror, &document),
+            Some(Message::SyncWorld { .. })
+        ));
+
+        document.begin("third", cy_editor_core::Actor::human("designer"));
+        document.create_node(None).unwrap();
+        document.commit().unwrap();
+        mirror.runtime_restarted();
+        let Some(Message::SyncWorld { world, .. }) = sync(&mut mirror, &document) else {
+            panic!("the fresh runtime was not sent the world");
+        };
+        assert_eq!(
+            world,
+            crate::worldfile::write_world(&document).into_bytes(),
+            "every unsaved edit is in it"
+        );
+    }
+
+    #[test]
     fn two_nodes_of_one_document_get_two_identities() {
         let document = DocumentId::of_asset("worlds/city.cyworld");
         let first = NodeId::in_document(document, 1);
