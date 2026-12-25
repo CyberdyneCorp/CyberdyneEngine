@@ -1,18 +1,17 @@
 #include "run.h"
 
 #include <cy/core/assets/hash.h>
+#include <cy/core/jobs/types.h>
 #include <cy/core/reflect/attributes.h>
 #include <cy/core/reflect/field_index.h>
 #include <cy/core/serialize/value_record.h>
 #include <cy/save/overlay.h>
 
 #include <algorithm>
-#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdio>
 #include <cstring>
-#include <ctime>
 
 namespace cy::sample::openworld {
 namespace {
@@ -75,20 +74,12 @@ constexpr f64 kRouteEndZ = 5312.0;
     return budget;
 }
 
-/// This thread's own CPU time in nanoseconds, or the monotonic clock where there is no per-thread
-/// one. Per-thread rather than wall clock, for the reason tests/harness/src/budget.cpp records: a
-/// 0.2 ms case stretched to 4.1 ms of wall clock under twenty-four spinning threads, and a
-/// measurement that changes with what else the machine is doing is a measurement of the machine.
+/// This thread's own CPU time in nanoseconds. Per-thread rather than wall clock, for the reason
+/// tests/harness/src/budget.cpp records: a 0.2 ms case stretched to 4.1 ms of wall clock under
+/// twenty-four spinning threads, and a measurement that changes with what else the machine is doing
+/// is a measurement of the machine.
 [[nodiscard]] f64 cpu_now_ns() noexcept {
-#if defined(CLOCK_THREAD_CPUTIME_ID)
-    timespec now{};
-    if (::clock_gettime(CLOCK_THREAD_CPUTIME_ID, &now) == 0) {
-        return (static_cast<f64>(now.tv_sec) * 1e9) + static_cast<f64>(now.tv_nsec);
-    }
-#endif
-    const auto since_epoch = std::chrono::steady_clock::now().time_since_epoch();
-    return static_cast<f64>(
-        std::chrono::duration_cast<std::chrono::nanoseconds>(since_epoch).count());
+    return static_cast<f64>(jobs::thread_cpu_now_ns());
 }
 
 [[nodiscard]] f64 percentile(Array<f64>& samples, f64 fraction) noexcept {

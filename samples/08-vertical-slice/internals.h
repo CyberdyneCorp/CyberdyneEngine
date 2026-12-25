@@ -9,15 +9,13 @@
 #include <cy/ai/perception.h>
 #include <cy/ai/runtime.h>
 #include <cy/core/base/expected.h>
+#include <cy/core/jobs/types.h>
 #include <cy/navigation/build.h>
 #include <cy/navigation/query.h>
 #include <cy/rendering/scene/asset_binding.h>
 
 #include "slice.h"
 
-#include <ctime>
-
-#include <chrono>
 #include <cmath>
 #include <new>
 #include <utility>
@@ -87,14 +85,7 @@ constexpr u32 kEvaluatedPoses = 128;
     // CPU TIME AND NOT WALL CLOCK, for the reason `src/ai/tests/test_scale.cpp` gives at length: a
     // budget asserted on elapsed time measures whatever else the machine is running, and a figure
     // that fails on a busy host is a figure somebody switches off.
-#if defined(CLOCK_THREAD_CPUTIME_ID)
-    timespec now{};
-    if (::clock_gettime(CLOCK_THREAD_CPUTIME_ID, &now) == 0) {
-        return (static_cast<f64>(now.tv_sec) * 1e6) + (static_cast<f64>(now.tv_nsec) / 1e3);
-    }
-#endif
-    const auto since = std::chrono::steady_clock::now().time_since_epoch();
-    return std::chrono::duration<f64, std::micro>(since).count();
+    return static_cast<f64>(cy::jobs::thread_cpu_now_ns()) / 1e3;
 }
 
 [[nodiscard]] inline cy::graph::Literal text_literal(const char* value) noexcept {

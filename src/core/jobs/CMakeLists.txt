@@ -32,6 +32,7 @@ cy_add_module(
         src/job_system.cpp
         src/schedule.cpp
         src/scratch.cpp
+        src/thread_clock.cpp
         src/thread_role.cpp
         src/types.cpp
     PUBLIC_INCLUDE_DIRS "${CMAKE_CURRENT_SOURCE_DIR}/include"
