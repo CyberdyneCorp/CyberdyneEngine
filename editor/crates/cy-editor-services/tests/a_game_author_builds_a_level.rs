@@ -413,6 +413,39 @@ fn an_export_override_is_per_entity_range_checked_saved_reopened_and_undone() {
     assert_eq!(session.field(&hero, "ScriptBehaviour", "lives"), None);
 }
 
+/// An override declares its field on `ScriptBehaviour` for the whole world. A behaviour attached
+/// afterwards must not be given it: Play would refuse a class with no such export, and quietly zero
+/// one that has it.
+#[test]
+fn a_behaviour_added_after_an_override_keeps_its_own_defaults() {
+    let sandbox = Sandbox::new("late-behaviour");
+    new_project(&sandbox);
+    let mut session = Session::on(sandbox.path());
+    session
+        .editor
+        .open_document(WORLD)
+        .expect("the world opens");
+    let (hero, extra) = two_jumpers(&mut session);
+    session.ok(
+        "script.set-export",
+        &[
+            ("entity", &hero),
+            ("export", "lives"),
+            ("kind", "i64"),
+            ("value", "5"),
+        ],
+    );
+    let script = [("entity", extra.as_str()), ("component", "ScriptBehaviour")];
+    session.ok("scene.remove-component", &script);
+    session.ok("scene.add-component", &script);
+
+    assert_eq!(session.field(&extra, "ScriptBehaviour", "lives"), None);
+    assert_eq!(
+        session.field(&extra, "ScriptBehaviour", "class"),
+        Some(Value::Text(String::new()))
+    );
+}
+
 #[test]
 fn a_level_built_by_commands_saves_reopens_byte_for_byte_and_plays() {
     let sandbox = Sandbox::new("level");

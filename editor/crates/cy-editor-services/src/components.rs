@@ -54,7 +54,8 @@ fn add_component() -> Command {
             "Add Component",
             "Scene",
             "Gives an entity a component the world's schema declares, with every field at its \
-             zero value, in one undoable transaction. Refuses a component the entity already has.",
+             zero value, in one undoable transaction. A ScriptBehaviour starts with its class \
+             alone, so every export keeps its default. Refuses a component the entity already has.",
             EffectClass::ReversibleMutation,
         )
         .with(entity_parameter())
@@ -70,6 +71,7 @@ fn add_component() -> Command {
                 let fields = definition
                     .fields
                     .iter()
+                    .filter(|field| starts_with_field(&target.component, &field.name))
                     .map(|field| (field.id, zero(field.kind)))
                     .collect::<Vec<_>>();
                 (definition.id, fields)
@@ -207,6 +209,16 @@ const ENGINE_CONTRACT: [(&str, &[ContractField]); 1] = [(
         "The registered Swift behaviour to run during Play.",
     )],
 )];
+
+/// Whether a new component holds `field`. A contract component starts with its contract alone: a
+/// field declared on `ScriptBehaviour` since is another entity's override of an export, and holding
+/// it would override this one's too, with zero.
+fn starts_with_field(component: &str, field: &str) -> bool {
+    ENGINE_CONTRACT
+        .iter()
+        .find(|(known, _)| *known == component)
+        .is_none_or(|(_, contract)| contract.iter().any(|(name, ..)| *name == field))
+}
 
 fn declare_engine_contract(schema: &mut DocumentSchema, name: &str) {
     if schema.type_named(name).is_some() {
