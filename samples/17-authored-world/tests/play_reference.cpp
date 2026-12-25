@@ -43,16 +43,22 @@ struct Arguments {
     cy::play::PlayArguments play;
 };
 
+[[nodiscard]] std::string* value_of(const char* flag, Arguments& out) noexcept {
+    if (std::strcmp(flag, "--source") == 0) {
+        return &out.source;
+    }
+    if (std::strcmp(flag, "--module") == 0) {
+        return &out.module;
+    }
+    return std::strcmp(flag, "--state") == 0 ? &out.state : nullptr;
+}
+
 [[nodiscard]] bool parse(int argc, char** argv, Arguments& out) noexcept {
     for (int index = 1; index < argc; ++index) {
         if (cy::play::parse_play_flag(argc, argv, index, out.play)) {
             continue;
         }
-        const auto is = [&](const char* name) { return std::strcmp(argv[index], name) == 0; };
-        std::string* value = is("--source")   ? &out.source
-                             : is("--module") ? &out.module
-                             : is("--state")  ? &out.state
-                                              : nullptr;
+        std::string* value = value_of(argv[index], out);
         if (value == nullptr || index + 1 >= argc) {
             std::fprintf(stderr, "%s: '%s' is not a flag with a value it takes\n", kTag,
                          argv[index]);

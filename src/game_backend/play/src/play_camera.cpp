@@ -75,7 +75,7 @@ Status PlayCamera::start(physics::PhysicsServer& server, physics::WorldHandle wo
     if (Status defined = define_orbit(orbit); !defined) {
         return defined;
     }
-    const auto definition = server_.create_definition(std::move(orbit));
+    const auto definition = server_.create_definition(orbit);
     if (!definition) {
         return make_unexpected(definition.error());
     }
@@ -106,8 +106,8 @@ Status PlayCamera::start(physics::PhysicsServer& server, physics::WorldHandle wo
 void PlayCamera::stop() noexcept {
     collision_.reset();
     adapter_.clear_primary_view();
-    (void)server_.destroy_rig(rig_);
-    (void)server_.destroy_definition(definition_);
+    server_.destroy_rig(rig_);
+    server_.destroy_definition(definition_);
     rig_ = camera::RigHandle{};
     definition_ = camera::DefinitionHandle{};
 }

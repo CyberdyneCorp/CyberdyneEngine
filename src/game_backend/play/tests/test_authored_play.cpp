@@ -60,10 +60,16 @@ type 5 runtime "TerrainAuthoring"
            "\n    field 3 1 1 1\n" + std::string(components);
 }
 
-constexpr std::string_view kCrate =
-    "  component 3\n    field 6 \"box\"\n    field 7 0.2 0.2 0.2\n"
-    "  component 4\n    field 8 5\n    field 9 1\n";
-constexpr std::string_view kStruck = "  component 2\n    field 4 \"Struck\"\n";
+constexpr std::string_view kCrate = R"(  component 3
+    field 6 "box"
+    field 7 0.2 0.2 0.2
+  component 4
+    field 8 5
+    field 9 1
+)";
+constexpr std::string_view kStruck = R"(  component 2
+    field 4 "Struck"
+)";
 constexpr std::string_view kTerrain = "  component 5\n    field 10 \"ground\"\n";
 /// How high the terrain's node stands.
 constexpr f32 kGroundHeight = 1.0F;
@@ -95,7 +101,7 @@ void lay_ground(cy::terrain::RegionSnapshot& out) {
             if (row == 2 && column == 2) {
                 continue;
             }
-            const u32 at = row * kEdge + column;
+            const u32 at = (row * kEdge) + column;
             for (const u32 index : {at, at + kEdge, at + 1, at + 1, at + kEdge, at + kEdge + 1}) {
                 CY_REQUIRE(out.indices.push_back(index).has_value());
             }
@@ -144,7 +150,7 @@ public:
     Yard(Yard&&) = delete;
     Yard& operator=(Yard&&) = delete;
 
-    [[nodiscard]] Status start() {
+    [[nodiscard]] Status start() const {
         cy::gameplay::PlayConfiguration configuration;
         configuration.physics = solver;
         configuration.gameplay_tick = [](void* user, cy::gameplay::PlaySession&, f32 dt) noexcept {

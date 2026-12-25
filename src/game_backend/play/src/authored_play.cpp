@@ -404,6 +404,7 @@ Status AuthoredPlay::frame(const PlayFrame& frame) noexcept {
         running_->targets.push_back(sample);
     }
     std::vector<physics::BodyHandle> capsules;
+    capsules.reserve(running_->characters.count());
     for (u32 index = 0; index < running_->characters.count(); ++index) {
         capsules.push_back(running_->characters.body_of(running_->characters.entity(index)));
     }

@@ -46,6 +46,7 @@ static void player_destroy(CyInstance instance, void* user_data) {
     free(instance);
 }
 
+/* The vtable gives the type. NOLINTNEXTLINE(readability-non-const-parameter) */
 static uint32_t player_serialize(CyInstance self, uint8_t* buffer, uint32_t capacity,
                                  void* user_data) {
     (void)self;
@@ -75,7 +76,7 @@ static void mover_ready(CyInstance instance, void* user_data) {
     Player* self = (Player*)instance;
     CyCharacterDesc desc;
     CyEntity crate = CY_ENTITY_NULL;
-    const CyWorld world = g_interface->engine_world(self->engine);
+    CyWorld world = g_interface->engine_world(self->engine);
     const CyComponentTypeId place =
         g_interface->world_find_component(world, "cy::scene::LocalTransform");
     int axis = 0;
