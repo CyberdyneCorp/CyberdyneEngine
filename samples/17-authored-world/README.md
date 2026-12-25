@@ -6,11 +6,17 @@
 broadleaf trees, shrubs, ferns and grass painted on the ground. This sample turns it, or any project
 like it, into a game that holds the same ground and the same plants.
 
+`playable/` is a second project, a level to play: a road, a pit, crates, a gate and a player, driven by three
+Swift behaviours in `playable/game/`.
+
+![The packaged level being played](../../docs/design/images/packaged-playable-world.png)
+
 ```
 just package world linux                                     the sample, packaged
 just package world linux --project <dir> --world <file>      a world of your own
 just author-sample-world                                     make project/ again from author.cyscript
-ctest -R "authored_world|packaged_world"                     the two tests below
+just author-playable-world                                   make playable/ again from its author.cyscript
+ctest -R "authored_world|packaged_world|playable_world"      the tests below
 ```
 
 From a build tree, without packaging:
@@ -24,7 +30,25 @@ $S/cy_sample_authored-world --world /tmp/wood --picture a.png  one picture; --se
 $S/cy_sample_authored-world --world /tmp/wood --check          load it and say what it holds
 ```
 
-Playing: WASD and the mouse, or a gamepad's sticks; Q and E go down and up; Shift hurries.
+Playing: WASD and the mouse, or a gamepad's sticks; Q and E go down and up; Shift hurries. In a level whose
+behaviours drive the camera, the same keys are the player's, and Space jumps.
+
+## What runs in a world
+
+`cy::game-backend-play` (`src/game_backend/play/`) runs the world, and the editor's Play mode runs it with
+the same code.
+
+| In the world | In the game |
+|---|---|
+| `ScriptBehaviour` | An instance of its Swift class, with the exports its author set, ticked at 60 Hz |
+| `Collider`, `RigidBody`, `StaticBody`, `KinematicBody`, joints | Bodies in the solver. A behaviour moves one with `RigidBody`: the solver writes its node, so writing the node does nothing |
+| The terrain | Solid where it is drawn, open where a hole is cut |
+| A character a behaviour creates | Walks the ground; its node is the capsule's centre |
+| `Camera.active()` | The view, from the first time a behaviour sets it; until then you fly |
+
+A behaviour reads these actions by name: `move`, `look`, `pointer`, `jump`, `sprint`, `interact` and `fire`
+(`gameplay_input.h` has the keys). `--state <file>` writes where everything was left and a digest of every
+tick, and `--input-script <file>` plays a recording: `play/open-the-gate.input` plays the level through.
 
 ## From the editor to the game
 
@@ -53,12 +77,20 @@ Playing: WASD and the mouse, or a gamepad's sticks; Q and E go down and up; Shif
   package.
 - `smoke.packaged_world` (`tools/ship/test_packaged_world.py`): the world painted from nothing by an
   editor staged as a release stages it, packaged twice, unpacked, run, and compared plant by plant.
+- `integration.authored_play`: the runtime over a real solver, with a module in C.
+- `smoke.playable_world` (`tools/ship/test_playable_world.py`): the level made by the editor, packaged, played
+  twice with a recording, and compared with the editor's Play mode; what is refused; a behaviour that throws.
 - `smoke.ship_games` packages and launches it with the other games.
 
 ## What it does not do
 
-- It draws the world. It does not run the project's scripts, physics, audio or navigation, and nothing
-  collides with the ground or the plants.
+- Nothing collides with the plants, tree trunks included.
+- No audio, navigation, animation rigs, gameplay graphs, effects, triggers or Swift `@System`s in a packaged
+  world. The editor's Play mode has the first, and rigs, graphs and effects.
+- A project cannot declare actions of its own.
+- A Swift trap (an index out of range, a forced nil) ends the game: a thrown error is reported and the game
+  goes on.
+- The simulation is drawn as its last tick left it, with no smoothing above 60 frames a second.
 - Linux with Vulkan only.
 - The game's name and icon are the sample's, whatever project is packaged.
 - One terrain, unrotated and unscaled, as in the viewport.

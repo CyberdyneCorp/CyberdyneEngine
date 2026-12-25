@@ -344,11 +344,18 @@ It calls `onUpdate` once per Play tick, after the tick's animation, and it binds
 your game"): a behaviour's volume, emitter switch or class change is in the viewport's next frames,
 and Stop applies the document's GI again.
 
+Play runs the world with `cy::game-backend-play` (`src/game_backend/play/`), and so does a packaged world, so
+`Input`, `Camera`, `Physics`, `RigidBody`, `CharacterController`, `SceneTree`, `@Node` and the collision and
+tree callbacks work in both. The terrain is solid. The Game view follows a camera a behaviour sets. `just
+package world linux --project <dir> --world <file>` ships the result:
+[shipping.md](shipping.md#a-world-made-in-the-editor).
+[`samples/17-authored-world/playable`](../../samples/17-authored-world/playable/) is a level with a player.
+
 What this host does **not** do yet is as important:
 
-* it binds none of the 1.3 game-service backends but audio and animation, so `Input`, `Camera`,
-  `Physics`, `Navigation` and `Spawn` throw `CyberdyneError.status(.unavailable, …)` there
-  (`Camera.active()` turns that into nil). `Time` has no backend and answers.
+* the editor does not send Play your keyboard or mouse, so `Input.action` answers and stays at rest there. Play
+  the packaged world to use a player;
+* `Navigation` and `Spawn` throw `CyberdyneError.status(.unavailable, …)`, and `@System`s do not run.
 
 A behaviour that only reads and writes components, as `SpinCube` does, works in the editor today. A
 game that uses the services runs under a host that binds them, which is what the RTS sample's C++
@@ -1789,8 +1796,10 @@ callback, and the instance is disabled.
 | A file in a subdirectory of `game/` is not compiled | `cy_swift_module.py` copies `sources.glob("*.swift")`, the top level only | keep module sources flat in `game/` |
 | The loader reports the module "did not export its declared entry symbol" | no `@GameModule` in the game's own module | add one; it must not live in a dependency |
 | `permissionDenied` from `Input.pointer()`, a camera read, `instantiate` or `NavAgent.move(to:)` | the call is in the wrong phase | pointer and camera in `onUpdate`; spawning and orders in `onFixedUpdate` or `onCreate` |
-| `.unavailable` from every service but `Time` during editor Play, and `Camera.active()` is nil | the editor's hosted runtime binds no 1.3 backend | run the game under a host that binds the adapters (section 6) |
-| `onUpdate` never runs in the editor | the hosted runtime calls `fixed_update` only | do per-frame work in a host that calls `frame_update` |
+| `.unavailable` from `Navigation` or `Spawn` during editor Play | the authored-world runtime binds neither | run the game under a host that binds the adapters (section 6) |
+| Actions never fire during editor Play | the editor sends Play no keyboard or mouse | package the world and play that |
+| A gate or a crate does not move when its node is written | the solver owns a body's node and writes it every tick | set the body's velocity with `RigidBody` |
+| An export reads its default in `onCreate` | overrides are applied after it | read exports from `onReady` on |
 | `.unavailable` from `Spawn.prefab` in a fixed step | the prefab is not resident, and only `N` may load | resolve in `onCreate` and keep the `Prefab` |
 | `.unavailable` from a physics query | it ran while the physics step was running | query from a behaviour callback, not from inside the step |
 | `permissionDenied` from a `UIElement` write | the HUD was written from `onFixedUpdate` | write the interface in `onUpdate` or `onCreate` |
@@ -1815,7 +1824,8 @@ specs; listed here so a game does not plan around them:
   only; a resource term is refused at registration.
 * **Tree callbacks on a bare entity.** Only a behaviour attached to a scene node gets
   `onEnterTree` … `onExitTree`; one created on a plain entity has no tree.
-* **Game services in the editor's Play**, and `onUpdate` there (section 2).
+* **Your keyboard and mouse in the editor's Play**, and `Navigation`, `Spawn` and `@System`s there and in a
+  packaged world (section 2).
 * **More of the interface than five kinds.** No `.cyss` sheet or interface asset a module loads (style
   is set per element), no keyboard or gamepad navigation driven from a module (focus is set, not
   navigated), no text input field, no image upload through the ABI (the embedder uploads atlas

@@ -211,7 +211,10 @@ authored world and Editor view. The hosted runtime loads a built project Swift m
 has a `ScriptBehaviour` component with a text `class` field naming a registered `@Behaviour`.
 It calls `onFixedUpdate` after physics during Play, pauses it with the simulation, and restores
 authored transforms on Stop. Run `project.build` and wait for completion before Play; a missing
-module or unknown behaviour is reported as a Play refusal. Play also sounds the world: the runtime
+module or unknown behaviour is reported as a Play refusal. Play runs the world with the code a packaged
+world runs (`src/game_backend/play/`): the terrain is solid, behaviours have physics, characters and
+collisions, and the Game view follows a camera a behaviour sets. Play is not sent your keyboard or
+mouse; package the world to play it by hand. Play also sounds the world: the runtime
 applies the project's mixer, starts every autoplaying `cy::audio::AudioSource`, and binds its audio
 server to Swift's `Audio`; the Play detail names the sources and the backend (see "The audio
 tools" below). The Editor's studio fill is omitted from
@@ -902,7 +905,8 @@ preview and `animation.preview.set` is refused by name.
 (`crates/cy-editor-services/src/components.rs`) work on whatever the open world's schema declares,
 so an entity can be given a component no dedicated command knows: a game's own type, a navigation
 agent, or a `ScriptBehaviour` whose `class` names a Swift `@Behaviour`. Components are named as the
-schema names them, a new one starts at each field's zero value (a quaternion at identity), and a
+schema names them, a new one starts at each field's zero value (a quaternion at identity; a
+`ScriptBehaviour` with its class alone, so another entity's overrides are not zeroed onto it), and a
 field is set from text read against its declared kind — `"1, 2, -3"` for a `vec3`, `true` for a
 bool, an entity's 32-digit identity for an entity. Each is one undoable transaction, and a removal
 records the values it removed so undo restores them. `ScriptBehaviour` is declared by the world on
