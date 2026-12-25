@@ -184,13 +184,20 @@ add_custom_command(
     COMMENT "Building the 17-authored-world level's module (Swift)"
     VERBATIM)
 add_custom_target(cy_authored_world_module ALL DEPENDS "${authored_module}/out/libCyGame_g0.so")
+# Two entries, each inside the smoke tier's time on a hosted runner. Both compile into world-module,
+# so they take turns.
 add_test(NAME smoke.playable_world
          COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/ship/test_playable_world.py"
                  --build-dir "${CMAKE_BINARY_DIR}" --profile "${authored_profile}"
          WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
-set_tests_properties(smoke.playable_world PROPERTIES
-                     LABELS "smoke" TIMEOUT "${authored_smoke_timeout}")
-cy_sample_requires_editor("${authored_profile}" smoke.playable_world)
+add_test(NAME smoke.playable_world_faults
+         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/ship/test_playable_world.py"
+                 --faults --build-dir "${CMAKE_BINARY_DIR}" --profile "${authored_profile}"
+         WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
+set_tests_properties(smoke.playable_world smoke.playable_world_faults PROPERTIES
+                     LABELS "smoke" TIMEOUT "${authored_smoke_timeout}"
+                     RESOURCE_LOCK cy_world_module)
+cy_sample_requires_editor("${authored_profile}" smoke.playable_world smoke.playable_world_faults)
 # The same level in the editor a person opens, where a painted terrain is drawn while it plays.
 if(TARGET cy_editor_window_runtime)
     add_test(NAME smoke.editor_window_play

@@ -23,6 +23,7 @@ PLAYED = "cy_test_integration_authored_play"
 ANIMATED = "cy_test_integration_editor_window_play_animation"
 AUTHORED = ["-p", "cy-editor-services", "--test", "a_game_author_builds_a_level"]
 END_TO_END = ("tools/ship/test_playable_world.py", "--build-dir", "build/dev", "--profile", "dev")
+FAULTS = (*END_TO_END, "--faults")
 
 MUTATIONS = [
     ("the ground is not where its node stands", RUNTIME,
@@ -67,7 +68,7 @@ MUTATIONS = [
      END_TO_END),
     ("a module is shipped that lacks a class", "tools/ship/package.py",
      'print(run([build.directory / "samples" / "17-authored-world" / GAMES["world"].binary,',
-     'print(run(["echo", build.directory / "samples" / "17-authored-world" / GAMES["world"].binary,', END_TO_END),
+     'print(run(["echo", build.directory / "samples" / "17-authored-world" / GAMES["world"].binary,', FAULTS),
 ]
 
 

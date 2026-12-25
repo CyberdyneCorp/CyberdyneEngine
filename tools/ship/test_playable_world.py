@@ -11,11 +11,14 @@
                  checkout or the project. Without the input, the gate stays shut.
   4. AS PLAY     the editor's Play mode over the same export, module and input leaves every node, every
                  export and every tick's digest the same.
-  5. REFUSED     by name, before play starts: a class the module lacks and an export out of its range,
-                 when packaging; a missing and an altered module, at launch.
-  6. REPORTED    a behaviour that throws while it runs is named, and the game goes on.
+  5. CHECKED     an altered and a missing module are refused by name at launch.
 
-`ctest -R smoke.playable_world` runs it. `just author-playable-world` runs the first act and keeps what
+smoke.playable_world_faults (`--faults`) — the same level with something wrong in its Swift.
+
+  1. REPORTED    a behaviour that throws while it runs is named, and the game goes on.
+  2. REFUSED     by name when packaging: a class the module lacks and an export out of its range.
+
+`ctest -R smoke.playable_world` runs both. `just author-playable-world` runs the first act and keeps what
 it made as the sample.
 """
 
@@ -172,8 +175,8 @@ def altered(world: package.AuthoredWorld, scratch: Path, name: str, file: str, o
     return package.AuthoredWorld(project, project / world.export.relative_to(world.project))
 
 
-def act_refused(build: package.Build, editor: Path, world: package.AuthoredWorld, root: Path,
-                scratch: Path, report: Report) -> None:
+def act_refused(build: package.Build, world: package.AuthoredWorld, scratch: Path,
+                report: Report) -> None:
     lacking = altered(world, scratch, "lacking", "game/Yard.swift", "Beacon.self,", "")
     ranged = altered(world, scratch, "ranged", "game/GateButton.swift",
                      "@Export(range: 0...10) var lift", "@Export(range: 0...1) var lift")
@@ -187,6 +190,9 @@ def act_refused(build: package.Build, editor: Path, world: package.AuthoredWorld
             report.did(f"{what} is refused when packaging", told)
         else:
             raise Failed(f"{what} was packaged")
+
+
+def act_checked(root: Path, scratch: Path, report: Report) -> None:
     module = next(root.rglob(package.MODULE))
     whole_bytes = module.read_bytes()
     environment = clean_environment(scratch / "user", traced=False)
@@ -205,17 +211,30 @@ def act_refused(build: package.Build, editor: Path, world: package.AuthoredWorld
 
 def act_reported(build: package.Build, world: package.AuthoredWorld, scratch: Path,
                  report: Report) -> None:
+    """Cooked and compiled as the packager does, and played by the binary it ships. The archive is
+    left out: act_package makes one, and compressing the symbols is most of a package's time."""
     broken = altered(world, scratch, "broken", "game/Beacon.swift",
                      "let here = try", "throw YardError.noGate\n        let here = try")
-    artefact = package.package(GAME, package.host_target(), build, scratch / "broken-out", None,
-                               broken)
-    root = unpack(artefact, scratch / "broken-unpacked")
-    state, result = played([executable_of(root, GAME)], scratch, "throwing", INPUT, None,
-                           clean_environment(scratch / "user", traced=False))
+    cooked = scratch / "broken-cooked"
+    package.cook_world(build, broken, cooked, package.host_target())
+    module = package.compile_behaviours(build, broken, cooked)
+    game = build.directory / "samples" / GAME.directory / package.exe(GAME.binary,
+                                                                     package.host_target())
+    state, result = played([game, "--world", cooked, "--module", module], scratch, "throwing", INPUT,
+                           None, clean_environment(scratch / "user", traced=False))
     told = result.stdout + result.stderr
     expect("Beacon" in told and "noGate" in told, f"nothing named the behaviour:\n{told[-1500:]}")
     expect(whole(state, "export GateButton.strikes") > 0, "the rest of the game stopped")
     report.did("a behaviour that throws is named, and the game goes on")
+
+
+def play_through(build: package.Build, world: package.AuthoredWorld, scratch: Path,
+                 report: Report) -> None:
+    act_current(world, report)
+    root = act_package(build, world, scratch, report)
+    packaged = act_play(root, world, scratch, report)
+    act_as_play(build, world, packaged, scratch, report)
+    act_checked(root, scratch, report)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -224,6 +243,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--build-dir")
     parser.add_argument("--profile", required=True, help="the profile the editor was built in")
     parser.add_argument("--update", action="store_true", help="rewrite the level from its script")
+    parser.add_argument("--faults", action="store_true", help="run smoke.playable_world_faults")
     arguments = parser.parse_args(argv)
     report = Report()
     try:
@@ -238,12 +258,11 @@ def main(argv: list[str] | None = None) -> int:
                     shutil.copyfile(made, kept)
                 return 0
             build = package.Build.of(Path(arguments.build_dir or "").resolve())
-            act_current(world, report)
-            root = act_package(build, world, scratch, report)
-            packaged = act_play(root, world, scratch, report)
-            act_as_play(build, world, packaged, scratch, report)
-            act_reported(build, world, scratch, report)
-            act_refused(build, editor, world, root, scratch, report)
+            if arguments.faults:
+                act_reported(build, world, scratch, report)
+                act_refused(build, world, scratch, report)
+            else:
+                play_through(build, world, scratch, report)
     except (Failed, package.PackageError, package.release.ReleaseError,
             subprocess.TimeoutExpired) as failure:
         print(f"\nFAILED  {failure}")

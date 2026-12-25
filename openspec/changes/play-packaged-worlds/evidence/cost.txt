@@ -9,7 +9,9 @@ Package
 Packaging
   first Swift build in a tree          412 s beside a full engine build (CyberdyneKit and its macros)
   a build after an edit                 about 65 s beside other builds
-  smoke.playable_world, module built   79 s: three packages, two refusals, five runs
+  smoke.playable_world, module built   57 s on four cores: one package, four runs, two refused launches
+  smoke.playable_world_faults          44 s on four cores: one compile and run, two refused packages
+  (they were one entry with a second archive, 139 s beside a build, and over the 300 s limit on a hosted runner)
 
 Start (--check: read, make the ground solid, load the module, attach, apply exports, first camera)
   whole process                        0.05 s, 34 MB resident
