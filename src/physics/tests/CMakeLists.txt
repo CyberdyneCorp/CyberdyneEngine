@@ -26,6 +26,9 @@
 #                      comes to REST on it — against Jolt, because the reference backend integrates
 #                      motion and declares that it does not resolve contacts.
 #
+#   physics_triggers   integration. Enter and Exit once each, whatever ended the overlap, on every
+#                      server this build has.
+#
 #   physics_teardown   integration, and task 4.4. Sixty-four play sessions created and destroyed
 #                      with work in flight, four spinner threads holding the cores, and — where this
 #                      build has Jolt — the same loop against the backend whose job bridge M5.5's
@@ -83,6 +86,13 @@ function(cy_physics_bridge_declare_tests)
         NAME physics_teardown
         KIND integration
         SOURCES "${tests_dir}/test_teardown.cpp"
+        DEPENDENCIES ${backends}
+        DEFINITIONS ${backend_definitions})
+
+    cy_add_test(
+        NAME physics_triggers
+        KIND integration
+        SOURCES "${tests_dir}/test_triggers.cpp"
         DEPENDENCIES ${backends}
         DEFINITIONS ${backend_definitions})
 

@@ -31,13 +31,14 @@ use cy_editor_services::editor::Editor;
 /// `.cyworld` using them. A spelling that drifts on one side is a body the runtime silently does
 /// not simulate — so it is a string comparison here rather than a comment.
 const ENGINE_TYPE_NAMES: [&str; 4] = ["RigidBody", "StaticBody", "KinematicBody", "Collider"];
-const ENGINE_FIELD_NAMES: [&str; 6] = [
+const ENGINE_FIELD_NAMES: [&str; 7] = [
     "mass",
     "gravity_scale",
     "shape",
     "extent",
     "radius",
     "height",
+    "trigger",
 ];
 
 fn registry() -> Registry {
@@ -134,6 +135,7 @@ fn the_names_the_engine_reads_are_the_names_the_editor_writes() {
         ColliderBinding::EXTENT,
         ColliderBinding::RADIUS,
         ColliderBinding::HEIGHT,
+        ColliderBinding::TRIGGER,
     ];
     assert_eq!(fields, ENGINE_FIELD_NAMES);
 
@@ -411,4 +413,68 @@ fn the_constructors_work_without_a_command_so_an_importer_can_call_them() {
     assert_eq!(bodies::body_of(&document, node), Some(BodyKind::Dynamic));
     assert!(bodies::has_collider(&document, node));
     assert_eq!(document.history().cursor(), 1);
+}
+
+fn trigger_of(document: &Document, node: NodeId) -> Option<Value> {
+    let collider = ColliderBinding::of_schema(document.schema())?;
+    document
+        .content()
+        .field(node, collider.component, collider.trigger?)
+        .cloned()
+}
+
+#[test]
+fn a_collider_is_a_trigger_only_when_asked_for() {
+    for command in ["scene.add-body", "scene.add-collider"] {
+        let (mut editor, registry, node) = editor_with_an_entity();
+        let arguments = entity_argument(node).with("trigger", Value::Bool(true));
+        invoke(&mut editor, &registry, command, &arguments);
+        assert_eq!(trigger_of(document(&editor), node), Some(Value::Bool(true)));
+
+        let (mut editor, registry, node) = editor_with_an_entity();
+        invoke(&mut editor, &registry, command, &entity_argument(node));
+        assert_eq!(
+            trigger_of(document(&editor), node),
+            Some(Value::Bool(false))
+        );
+    }
+}
+
+#[test]
+fn a_world_with_colliders_from_before_triggers_takes_one() {
+    use cy_editor_core::value::ValueKind;
+
+    let mut document = Document::new("worlds/old.cyworld");
+    let schema = document.schema_mut();
+    let component = schema.declare_type(ColliderBinding::COMPONENT, false);
+    for (name, kind) in [
+        (ColliderBinding::SHAPE, ValueKind::Text),
+        (ColliderBinding::EXTENT, ValueKind::Vec3),
+        (ColliderBinding::RADIUS, ValueKind::Float),
+        (ColliderBinding::HEIGHT, ValueKind::Float),
+    ] {
+        schema
+            .declare_field(component, name, kind, "")
+            .expect("a new field");
+    }
+    let old = ColliderBinding::of_schema(document.schema()).expect("still a collider");
+    assert_eq!(old.trigger, None);
+
+    let node = document
+        .with_transaction("Build", Actor::human("test"), |document| {
+            let node = document.create_node(None)?;
+            let spec = ColliderSpec {
+                trigger: true,
+                ..ColliderSpec::default()
+            };
+            bodies::add_collider_to(document, node, spec)?;
+            Ok(node)
+        })
+        .expect("one transaction");
+    let now = ColliderBinding::of_schema(document.schema()).expect("a collider");
+    assert_eq!(
+        now.component, old.component,
+        "the same type, one field more"
+    );
+    assert_eq!(trigger_of(&document, node), Some(Value::Bool(true)));
 }

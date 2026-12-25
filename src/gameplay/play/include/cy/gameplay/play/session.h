@@ -311,6 +311,13 @@ private:
     [[nodiscard]] Status name_authored() noexcept;
     [[nodiscard]] Status attach_physics(const scene::serialization::WorldNode& node,
                                         ecs::Entity entity) noexcept;
+    /// A `Collider` whose `trigger` is set: a volume that is told of, and stops, nothing.
+    [[nodiscard]] Status attach_trigger(const scene::serialization::WorldNode& node,
+                                        ecs::Entity entity,
+                                        const physics::ShapeDescription& shape) noexcept;
+    /// The node's authored body; when it has none and one is `needed`, a static one.
+    [[nodiscard]] Status attach_body(const scene::serialization::WorldNode& node,
+                                     ecs::Entity entity, bool needed) noexcept;
     [[nodiscard]] Status publish_placements() noexcept;
     /// Hand every authored joint to the bridge, after the bodies exist. See joints.h.
     [[nodiscard]] Status attach_joints() noexcept;

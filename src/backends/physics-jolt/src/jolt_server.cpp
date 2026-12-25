@@ -194,6 +194,15 @@ struct PendingContact {
     f32 impulse = 0.0f;
 };
 
+/// Whether `a` comes before `b` in the order pairs are reported in.
+[[nodiscard]] bool pair_before(const PendingContact& a, const PendingContact& b) noexcept {
+    return a.a != b.a ? a.a < b.a : a.b < b.b;
+}
+
+[[nodiscard]] bool same_pair(const PendingContact& a, const PendingContact& b) noexcept {
+    return a.a == b.a && a.b == b.b;
+}
+
 struct IslandContact {
     u64 a = 0;
     u64 b = 0;
@@ -213,6 +222,7 @@ struct JoltBody {
     MassProperties mass;
     u8 locked_axes = 0;
     bool sensor = false;
+    bool watches = false;  ///< `JoltServer::watches`
     bool soft = false;
     bool report_stay = true;
     bool teleported = false;
@@ -276,7 +286,9 @@ struct JoltWorld final : public JPH::ContactListener {
           island_contacts(allocator),
           island_parents(allocator),
           pending(allocator),
-          previous(allocator) {}
+          previous(allocator),
+          overlaps(allocator),
+          overlaps_now(allocator) {}
 
     JoltWorld(const JoltWorld&) = delete;
     JoltWorld& operator=(const JoltWorld&) = delete;
@@ -355,6 +367,10 @@ struct JoltWorld final : public JPH::ContactListener {
     /// The previous step's pending list, so `OnContactRemoved` can name bodies that Jolt has since
     /// forgotten the properties of.
     Array<PendingContact> previous;
+    /// The pairs overlapping a trigger, one record each, in pair order: as of the last step, and
+    /// this step's while it is being worked out. See `JoltServer::settle_overlaps`.
+    Array<PendingContact> overlaps;
+    Array<PendingContact> overlaps_now;
 
     StepStatistics statistics;
     JoltServer* server = nullptr;
@@ -748,6 +764,7 @@ public:
         interface.SetObjectLayer(found->id,
                                  object_layer(found->filter.layer, motion != MotionType::Static));
         found->motion = motion;
+        found->watches = false;
         return ok();
     }
 
@@ -759,8 +776,12 @@ public:
         }
         found->filter = filter;
         JPH::BodyInterface& interface = worlds_[found->world]->system.GetBodyInterface();
-        interface.SetObjectLayer(found->id,
-                                 object_layer(filter.layer, found->motion != MotionType::Static));
+        interface.SetObjectLayer(
+            found->id,
+            object_layer(filter.layer, found->watches || found->motion != MotionType::Static));
+        // A pair whose bodies have not moved is answered from last step's cache, which never asks
+        // the filter again.
+        interface.InvalidateContactCache(found->id);
         return ok();
     }
 
@@ -1004,6 +1025,8 @@ private:
     [[nodiscard]] Expected<JPH::Ref<JPH::Shape>, Error> body_shape(
         const BodyDescription& description) noexcept;
     /// The engine description, as Jolt's creation settings.
+    [[nodiscard]] bool watches(const BodyDescription& description,
+                               const JoltBody& record) const noexcept;
     [[nodiscard]] JPH::BodyCreationSettings body_settings(const BodyDescription& description,
                                                           const JoltBody& record,
                                                           const JPH::Ref<JPH::Shape>& shape,
@@ -1104,6 +1127,7 @@ private:
         WorldHandle world, JoltWorld& storage, const ConstraintDescription& description,
         const JPH::Ref<JPH::TwoBodyConstraint>& joint) noexcept;
     [[nodiscard]] u32 count_islands(JoltWorld& world) noexcept;
+    static void settle_overlaps(JoltWorld& world) noexcept;
 
     Allocator* allocator_;
     cy::jobs::JobSystem* jobs_;
@@ -1142,6 +1166,10 @@ JPH::ValidateResult JoltWorld::OnContactValidate(const JPH::Body& body_a, const 
     // mismatch 1. The matrix half was already applied by `ObjectPairFilter` before the pair reached
     // the narrow phase.
     if (!accepts(a->filter, b->filter)) {
+        return JPH::ValidateResult::RejectAllContactsForThisBodyPair;
+    }
+    // Two volumes that never move have nothing to tell each other; see `watches`.
+    if (a->motion == MotionType::Static && b->motion == MotionType::Static) {
         return JPH::ValidateResult::RejectAllContactsForThisBodyPair;
     }
     const BodyHandle handle_a = BodyHandle::from_bits(body_a.GetUserData());
@@ -1206,7 +1234,7 @@ void JoltWorld::record(const JPH::Body& body_a, const JPH::Body& body_b,
     if (!contact.trigger && phase != ContactPhase::Exit) {
         (void)island_contacts.push_back(IslandContact{contact.a, contact.b});
     }
-    if (threshold > 0.0f && contact.impulse < threshold) {
+    if (!contact.trigger && threshold > 0.0f && contact.impulse < threshold) {
         return;  // Below the reporting threshold, but still a solver contact and island edge.
     }
     (void)pending.push_back(contact);
@@ -1232,6 +1260,9 @@ void JoltWorld::OnContactRemoved(const JPH::SubShapeIDPair& pair) {
     // knew about.
     const std::lock_guard<std::mutex> guard(pending_mutex);
     for (const PendingContact& before : previous) {
+        if (before.trigger) {
+            continue;  // An overlap ends in `settle_overlaps`, whether or not its bodies are here.
+        }
         const JoltBody* a = server->body_record(before.a);
         const JoltBody* b = server->body_record(before.b);
         if (a == nullptr || b == nullptr) {
@@ -1457,16 +1488,36 @@ Expected<JPH::Ref<JPH::Shape>, Error> JoltServer::body_shape(
     return JPH::Ref<JPH::Shape>(result.Get());
 }
 
+/// Whether a body is a volume that watches: a trigger authored as static.
+///
+/// Jolt's static sensor sees only bodies that are awake, so a crate that came to rest inside one
+/// would be reported as having left it. A kinematic sensor that never sleeps sees both, and like
+/// any sensor it is solved against nothing. A triangle mesh has to stay static.
+[[nodiscard]] bool JoltServer::watches(const BodyDescription& description,
+                                       const JoltBody& record) const noexcept {
+    if (!record.sensor || description.motion != MotionType::Static) {
+        return false;
+    }
+    for (u32 index = 0; index < description.collider_count; ++index) {
+        const ShapeSlot* shape = resolve(description.colliders[index].shape);
+        if (shape == nullptr || is_static_only(shape->type)) {
+            return false;
+        }
+    }
+    return true;
+}
+
 JPH::BodyCreationSettings JoltServer::body_settings(const BodyDescription& description,
                                                     const JoltBody& record,
                                                     const JPH::Ref<JPH::Shape>& shape,
                                                     BodyHandle handle) const noexcept {
+    const MotionType motion = record.watches ? MotionType::Kinematic : description.motion;
     JPH::BodyCreationSettings settings(
         shape,
         JPH::RVec3(description.transform.translation.x, description.transform.translation.y,
                    description.transform.translation.z),
-        to_jolt(description.transform.rotation), to_jolt_motion(description.motion),
-        object_layer(record.filter.layer, description.motion != MotionType::Static));
+        to_jolt(description.transform.rotation), to_jolt_motion(motion),
+        object_layer(record.filter.layer, motion != MotionType::Static));
     settings.mLinearVelocity =
         to_jolt(apply_linear_locks(description.linear_velocity, description.locked_axes));
     settings.mAngularVelocity =
@@ -1474,7 +1525,7 @@ JPH::BodyCreationSettings JoltServer::body_settings(const BodyDescription& descr
     settings.mLinearDamping = description.linear_damping;
     settings.mAngularDamping = description.angular_damping;
     settings.mGravityFactor = description.gravity_scale;
-    settings.mAllowSleeping = description.allow_sleeping;
+    settings.mAllowSleeping = description.allow_sleeping && !record.watches;
     settings.mIsSensor = record.sensor;
     settings.mUserData = handle.bits();
     settings.mMotionQuality =
@@ -1534,6 +1585,7 @@ Expected<BodyHandle, Error> JoltServer::create_body(WorldHandle world,
     record.user_data = description.user_data;
     record.locked_axes = description.locked_axes;
     record.sensor = description.collider_count > 0 && description.colliders[0].is_trigger;
+    record.watches = watches(description, record);
     record.soft = false;
     record.report_stay = description.collider_count == 0 || description.colliders[0].report_stay;
     record.contact_impulse_threshold =
@@ -1547,9 +1599,10 @@ Expected<BodyHandle, Error> JoltServer::create_body(WorldHandle world,
 
     JPH::BodyInterface& interface = found->system.GetBodyInterface();
     const JPH::BodyID id = interface.CreateAndAddBody(
-        settings, description.start_asleep || description.motion == MotionType::Static
-                      ? JPH::EActivation::DontActivate
-                      : JPH::EActivation::Activate);
+        settings,
+        !record.watches && (description.start_asleep || description.motion == MotionType::Static)
+            ? JPH::EActivation::DontActivate
+            : JPH::EActivation::Activate);
     if (id.IsInvalid()) {
         record.live = false;
         (void)free_bodies_.push_back(index);
@@ -1642,6 +1695,7 @@ Expected<BodyHandle, Error> JoltServer::create_soft_body(
     record.mass.mass = total_mass;
     record.locked_axes = 0;
     record.sensor = false;
+    record.watches = false;
     record.soft = true;
     record.report_stay = true;
     record.contact_impulse_threshold = 0.0f;
@@ -2102,7 +2156,8 @@ u32 JoltServer::count_islands(JoltWorld& world) noexcept {
     for (u32 index = 0; index < world.bodies.size(); ++index) {
         JoltBody& record = bodies_[world.bodies[index]];
         record.island_index = index;
-        world.island_parents[index] = interface.IsActive(record.id) ? index : kInactive;
+        const bool simulated = record.motion != MotionType::Static && interface.IsActive(record.id);
+        world.island_parents[index] = simulated ? index : kInactive;
     }
     const auto join = [&](BodyHandle handle_a, BodyHandle handle_b) noexcept {
         const JoltBody* a = resolve(handle_a);
@@ -2137,6 +2192,50 @@ u32 JoltServer::count_islands(JoltWorld& world) noexcept {
 // THE STEP
 // ================================================================================================
 
+/// Turns the step's trigger callbacks into one Enter, Stay or Exit a pair.
+///
+/// The callbacks are per SUB-SHAPE and say nothing useful about a body that is gone, so neither
+/// Jolt's "added" nor its "removed" is an enter or a leave. What is: a pair that overlaps now and
+/// did not at the last step, and the reverse. A pair's record is kept between steps, so its Exit
+/// names both entities even after one of them has been destroyed.
+void JoltServer::settle_overlaps(JoltWorld& world) noexcept {
+    Array<PendingContact>& now = world.overlaps_now;
+    now.clear();
+    usize kept = 0;
+    for (const PendingContact& contact : world.pending) {
+        if (contact.trigger) {
+            (void)now.push_back(contact);
+        } else {
+            world.pending[kept++] = contact;
+        }
+    }
+    (void)world.pending.resize(kept);  // shrinking never allocates
+    std::ranges::sort(now.span(), pair_before);
+    const auto repeated = std::ranges::unique(now.span(), same_pair);
+    (void)now.resize(now.size() - static_cast<usize>(repeated.size()));
+
+    const auto report = [&world](const PendingContact& pair, ContactPhase phase) noexcept {
+        PendingContact event = pair;
+        event.phase = phase;
+        (void)world.pending.push_back(event);
+    };
+    usize before = 0;
+    for (const PendingContact& pair : now) {
+        while (before < world.overlaps.size() && pair_before(world.overlaps[before], pair)) {
+            report(world.overlaps[before++], ContactPhase::Exit);
+        }
+        const bool was = before < world.overlaps.size() && same_pair(world.overlaps[before], pair);
+        before += was ? 1U : 0U;
+        report(pair, was ? ContactPhase::Stay : ContactPhase::Enter);
+    }
+    while (before < world.overlaps.size()) {
+        report(world.overlaps[before++], ContactPhase::Exit);
+    }
+    Array<PendingContact> swap = static_cast<Array<PendingContact>&&>(world.overlaps);
+    world.overlaps = static_cast<Array<PendingContact>&&>(world.overlaps_now);
+    world.overlaps_now = static_cast<Array<PendingContact>&&>(swap);
+}
+
 Status JoltServer::step(WorldHandle world, const StepInput& input) noexcept {
     JoltWorld* found = resolve(world);
     if (found == nullptr) {
@@ -2150,10 +2249,12 @@ Status JoltServer::step(WorldHandle world, const StepInput& input) noexcept {
         return fail(ErrorCode::Unavailable, "jolt: the world is already stepping");
     }
 
+    u32 watching = 0;
     for (const u32 slot : found->bodies) {
         JoltBody& body = bodies_[slot];
         body.teleported = body.pending_teleport;
         body.pending_teleport = false;
+        watching += body.watches ? 1U : 0U;
     }
 
     {
@@ -2209,6 +2310,7 @@ Status JoltServer::step(WorldHandle world, const StepInput& input) noexcept {
     // and a sort that allocates would put an allocation back on the step path.
     {
         const std::lock_guard<std::mutex> guard(found->pending_mutex);
+        settle_overlaps(*found);
         for (usize index = 1; index < found->pending.size(); ++index) {
             const PendingContact key = found->pending[index];
             usize slot = index;
@@ -2259,7 +2361,7 @@ Status JoltServer::step(WorldHandle world, const StepInput& input) noexcept {
 
     found->statistics.body_count = found->system.GetNumBodies();
     found->statistics.active_body_count =
-        found->system.GetNumActiveBodies(JPH::EBodyType::RigidBody);
+        found->system.GetNumActiveBodies(JPH::EBodyType::RigidBody) - watching;
     found->statistics.contact_count = found->events.size();
     found->statistics.constraint_count =
         static_cast<u32>(found->constraints.size() + found->vehicles.size());

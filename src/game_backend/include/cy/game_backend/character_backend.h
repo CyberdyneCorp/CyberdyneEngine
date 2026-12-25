@@ -56,6 +56,9 @@ public:
     /// The characters, in entity order.
     [[nodiscard]] u32 count() const noexcept { return static_cast<u32>(characters_.size()); }
     [[nodiscard]] CyEntity entity(u32 index) const noexcept { return characters_[index].entity; }
+    /// Whether the rest of the world touches `entity`'s capsule. A host takes a disabled node's
+    /// character out of the world with it: it keeps its place and touches nothing.
+    [[nodiscard]] Status set_present(CyEntity entity, bool present) noexcept;
     /// The controller behind `entity`, or null. For a host that moves a scene node with it.
     [[nodiscard]] const physics::CharacterController* controller(CyEntity entity) const noexcept;
     /// The same, writable: what an online session restores a reconciled state through.

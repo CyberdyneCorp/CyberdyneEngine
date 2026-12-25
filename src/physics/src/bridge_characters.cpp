@@ -153,11 +153,18 @@ void PhysicsBridge::send_collisions(u64 tick) noexcept {
     // Sent even when there are none: the first send of a tick is what empties the previous tick's
     // records, and a tick with no contacts must read as empty rather than as last tick's.
     channel->begin(tick);
-    for (const ContactEvent& event : *events) {
-        if (channel->send(tick, event)) {
-            ++statistics_.collisions_sent;
-        } else {
-            ++statistics_.collisions_dropped;
+    // Beginnings and endings first: the channel is finite, and a reader that misses a Stay gets
+    // another next tick, while a missed Enter or Exit never comes again.
+    for (const bool staying : {false, true}) {
+        for (const ContactEvent& event : *events) {
+            if ((event.phase == ContactPhase::Stay) != staying) {
+                continue;
+            }
+            if (channel->send(tick, event)) {
+                ++statistics_.collisions_sent;
+            } else {
+                ++statistics_.collisions_dropped;
+            }
         }
     }
 }

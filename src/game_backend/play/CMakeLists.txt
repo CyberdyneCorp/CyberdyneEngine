@@ -17,6 +17,7 @@ cy_add_module(
         src/gameplay_input.cpp
         src/play_camera.cpp
         src/play_ground.cpp
+        src/play_presence.cpp
         src/remote_input.cpp
         src/painted_strokes.cpp
         src/script_component.cpp

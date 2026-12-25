@@ -19,6 +19,7 @@
 #include "painted_strokes.h"
 #include "play_camera.h"
 #include "play_ground.h"
+#include "play_presence.h"
 #include "script_component.h"
 
 namespace cy::game_backend {
@@ -126,6 +127,7 @@ struct AuthoredPlay::Running {
     PlayGround ground;
     TrunkColliders trunks;
     PlayCamera camera;
+    PlayPresence presence;
     /// Made once the module is loaded, and gone before the runtime it calls.
     std::unique_ptr<ScriptSceneBridge> nodes;
     std::vector<camera::TargetSample> targets;
@@ -389,9 +391,13 @@ Status AuthoredPlay::tick(f32 dt) noexcept {
     if (Status pumped = session.tree()->pump(); !pumped) {
         return pumped;
     }
+    running_->presence.note(session, *running_->authored);
     collisions_ += dispatch_collisions(*session.world(), session.bridge()->collision_channel(),
                                        session.clock().tick(), *runtime_);
     runtime_->fixed_update(dt);
+    if (Status settled = running_->presence.update(session, running_->characters); !settled) {
+        return settled;
+    }
     if (Status placed = place_characters(); !placed) {
         return placed;
     }

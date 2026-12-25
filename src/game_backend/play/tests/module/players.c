@@ -1,11 +1,16 @@
 /* SPDX-License-Identifier: MIT */
-/* A game module in C for the authored-play suite: two behaviours that ask for what a game asks for.
+/* A game module in C for the authored-play suite: three behaviours that ask for what a game asks for.
  *
  *   Mover   at `ready`, a character where its node stands; then walks by the "move" action, and
  *           turns the camera on itself each frame
  *           exports: speed (0..10), found (its sibling "Crate" was there), airborne (ticks)
  *   Struck  counts the contacts its body began
  *           exports: hits, ready
+ *   Visitor counts what it was told of triggers, and on tick `at` does `act` to itself:
+ *           1 destroys its entity, 2 disables its node, 3 goes 50 m up, 4 enables its node again;
+ *           5 puts its sibling "Cargo" 50 m up
+ *           exports: act (0..5), at (0..1000), enters, exits, solid (contacts that were
+ *           solved), character (1: it is a character where its node stands)
  */
 #include <cy/abi/cy_abi.h>
 
@@ -25,6 +30,13 @@ typedef struct Player {
     int64_t airborne;
     int64_t hits;
     int64_t ready;
+    float act;
+    float at;
+    float character;
+    int64_t ticks;
+    int64_t enters;
+    int64_t exits;
+    int64_t solid;
 } Player;
 
 /* LocalTransform's reflected fields: four of rotation, then translation. */
@@ -72,15 +84,13 @@ static void idle(CyInstance self, float dt, void* user_data) {
     (void)user_data;
 }
 
-static void mover_ready(CyInstance instance, void* user_data) {
-    Player* self = (Player*)instance;
+/* A character 1.8 m high where its node stands. */
+static void stand(const Player* self) {
     CyCharacterDesc desc;
-    CyEntity crate = CY_ENTITY_NULL;
     CyWorld world = g_interface->engine_world(self->engine);
     const CyComponentTypeId place =
         g_interface->world_find_component(world, "cy::scene::LocalTransform");
     int axis = 0;
-    (void)user_data;
     memset(&desc, 0, sizeof(desc));
     desc.struct_size = (uint32_t)sizeof(desc);
     desc.radius = 0.3f;
@@ -92,6 +102,13 @@ static void mover_ready(CyInstance instance, void* user_data) {
                                              &desc.start.position[axis]);
     }
     (void)g_interface->character_create(self->engine, self->entity, &desc);
+}
+
+static void mover_ready(CyInstance instance, void* user_data) {
+    Player* self = (Player*)instance;
+    CyEntity crate = CY_ENTITY_NULL;
+    (void)user_data;
+    stand(self);
     self->found =
         g_interface->node_find(self->engine, self->entity, "../Crate", &crate) == CY_RESULT_OK &&
         crate != CY_ENTITY_NULL;
@@ -187,6 +204,125 @@ static int32_t struck_set(CyInstance instance, uint32_t index, const CyVar* valu
     return CY_RESULT_INVALID_ARGUMENT;
 }
 
+static void visitor_ready(CyInstance instance, void* user_data) {
+    const Player* self = (const Player*)instance;
+    (void)user_data;
+    if (self->character > 0.0f) {
+        stand(self);
+    }
+}
+
+/* `NodeFlags.enabled` of its own node. */
+static void set_enabled(const Player* self, bool enabled) {
+    CyWorld world = g_interface->engine_world(self->engine);
+    const CyComponentTypeId flags =
+        g_interface->world_find_component(world, "cy::scene::NodeFlags");
+    uint32_t field = 0;
+    CyFieldDesc info;
+    CyVar value;
+    memset(&info, 0, sizeof(info));
+    info.struct_size = (uint32_t)sizeof(info);
+    while (g_interface->world_component_field(world, flags, field, &info) == CY_RESULT_OK &&
+           strcmp(info.name, "enabled") != 0) {
+        ++field;
+    }
+    memset(&value, 0, sizeof(value));
+    value.type = CY_VAR_BOOL;
+    value.payload.as_bool = enabled;
+    (void)g_interface->component_set_var(world, self->entity, flags, field, &value);
+}
+
+static void put_up(const Player* self, CyEntity entity) {
+    CyWorld world = g_interface->engine_world(self->engine);
+    (void)g_interface->component_set_f32(
+        world, entity, g_interface->world_find_component(world, "cy::scene::LocalTransform"),
+        (uint32_t)(kTranslation + 1), 50.0f);
+}
+
+static void rise(const Player* self) {
+    if (self->character > 0.0f) {
+        (void)g_interface->character_destroy(self->engine, self->entity);
+    }
+    put_up(self, self->entity);
+    if (self->character > 0.0f) {
+        stand(self);
+    }
+}
+
+static void visitor_fixed_update(CyInstance instance, float dt, void* user_data) {
+    Player* self = (Player*)instance;
+    CyEntity cargo = CY_ENTITY_NULL;
+    (void)dt;
+    (void)user_data;
+    self->ticks += 1;
+    if ((int)self->act == 4 && self->ticks == 1) {
+        set_enabled(self, false);
+    }
+    if (self->ticks != (int64_t)self->at) {
+        return;
+    }
+    switch ((int)self->act) {
+        case 1:
+            (void)g_interface->world_destroy_entity(g_interface->engine_world(self->engine),
+                                                    self->entity);
+            break;
+        case 2:
+            set_enabled(self, false);
+            break;
+        case 3:
+            rise(self);
+            break;
+        case 4:
+            set_enabled(self, true);
+            break;
+        case 5:
+            (void)g_interface->node_find(self->engine, self->entity, "../Cargo", &cargo);
+            put_up(self, cargo);
+            break;
+        default:
+            break;
+    }
+}
+
+static void visitor_collision(CyInstance instance, const CyCollisionEvent* event, void* user_data) {
+    Player* self = (Player*)instance;
+    (void)user_data;
+    if (event->trigger == 0) {
+        self->solid += event->phase == CY_COLLISION_ENTER ? 1 : 0;
+        return;
+    }
+    self->enters += event->phase == CY_COLLISION_ENTER ? 1 : 0;
+    self->exits += event->phase == CY_COLLISION_EXIT ? 1 : 0;
+}
+
+static int32_t visitor_get(CyInstance instance, uint32_t index, CyVar* out, void* user_data) {
+    const Player* self = (const Player*)instance;
+    const float authored[] = {self->act, self->at, self->character};
+    const int64_t counted[] = {self->enters, self->exits, self->solid};
+    (void)user_data;
+    memset(out, 0, sizeof(*out));
+    if (index < 3) {
+        out->type = CY_VAR_F32;
+        out->payload.as_f32 = authored[index];
+    } else {
+        out->type = CY_VAR_I64;
+        out->payload.as_i64 = counted[index - 3];
+    }
+    return CY_RESULT_OK;
+}
+
+static int32_t visitor_set(CyInstance instance, uint32_t index, const CyVar* value,
+                           void* user_data) {
+    Player* self = (Player*)instance;
+    float* const authored[] = {&self->act, &self->at, &self->character};
+    (void)user_data;
+    if (index >= 3) {
+        return CY_RESULT_INVALID_ARGUMENT;
+    }
+    *authored[index] = value->payload.as_f32;
+    return CY_RESULT_OK;
+}
+
 static CyExportDesc export_of(const char* name, uint32_t type, double most) {
     CyExportDesc desc;
     memset(&desc, 0, sizeof(desc));
@@ -205,6 +341,10 @@ static void module_initialize(CyEngine engine, CyInitLevel level, void* user_dat
                                   export_of("airborne", CY_VAR_I64, 0.0)};
     const CyExportDesc struck[] = {export_of("hits", CY_VAR_I64, 0.0),
                                    export_of("ready", CY_VAR_I64, 0.0)};
+    const CyExportDesc visitor[] = {
+        export_of("act", CY_VAR_F32, 5.0),       export_of("at", CY_VAR_F32, 1000.0),
+        export_of("character", CY_VAR_F32, 1.0), export_of("enters", CY_VAR_I64, 0.0),
+        export_of("exits", CY_VAR_I64, 0.0),     export_of("solid", CY_VAR_I64, 0.0)};
     (void)user_data;
     if (level != CY_INIT_LEVEL_SCENE) {
         return;
@@ -234,6 +374,15 @@ static void module_initialize(CyEngine engine, CyInitLevel level, void* user_dat
     vtable.get_export = &struck_get;
     vtable.set_export = &struck_set;
     (void)g_interface->register_behaviour(engine, "Struck", &vtable);
+
+    vtable.fixed_update = &visitor_fixed_update;
+    vtable.ready = &visitor_ready;
+    vtable.collision = &visitor_collision;
+    vtable.export_count = 6;
+    vtable.exports = visitor;
+    vtable.get_export = &visitor_get;
+    vtable.set_export = &visitor_set;
+    (void)g_interface->register_behaviour(engine, "Visitor", &vtable);
 }
 
 static void module_shutdown(CyEngine engine, CyInitLevel level, void* user_data) {
