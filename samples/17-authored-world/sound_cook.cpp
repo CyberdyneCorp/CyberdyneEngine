@@ -91,6 +91,37 @@ private:
     return "'" + name + "'";
 }
 
+/// What the world's own sources play. On a refusal `detail` is the source and the file.
+[[nodiscard]] Status take_sources(SoundFiles& files,
+                                  const std::vector<sound::EmitterMarker>& sources,
+                                  std::string& detail) {
+    std::string refused;
+    for (const sound::EmitterMarker& source : sources) {
+        if (!source.enabled) {
+            continue;
+        }
+        if (Status taken = files.take_cue(source.cue, refused); !taken) {
+            detail = in_quotes(source.name).append(", ").append(refused);
+            return taken;
+        }
+    }
+    return cy::ok();
+}
+
+/// What a behaviour can name. On a refusal `detail` is the cue, and its clip when that is at fault.
+[[nodiscard]] Status take_named(SoundFiles& files, const std::vector<std::string>& cues,
+                                std::string& detail) {
+    std::string refused;
+    for (const std::string& cue : cues) {
+        if (Status taken = files.take_cue(cue, refused); !taken) {
+            detail = cue;
+            detail.append(refused == cue ? "" : ", " + refused);
+            return taken;
+        }
+    }
+    return cy::ok();
+}
+
 }  // namespace
 
 Status sounds_of(const cy::scene::serialization::World& world, const std::string& project,
@@ -112,21 +143,10 @@ Status sounds_of(const cy::scene::serialization::World& world, const std::string
     if (Status mixed = files.take_mixer(); !mixed) {
         return mixed;
     }
-    for (const sound::EmitterMarker& source : *sources) {
-        if (!source.enabled) {
-            continue;
-        }
-        if (Status taken = files.take_cue(source.cue, refused); !taken) {
-            detail = in_quotes(source.name).append(", ").append(refused);
-            return taken;
-        }
-    }
-    for (const std::string& cue : named) {
-        if (Status taken = files.take_cue(cue, refused); !taken) {
-            detail = cue;
-            detail.append(refused == cue ? "" : ", " + refused);
-            return taken;
-        }
+    Status taken = take_sources(files, *sources, detail);
+    taken = taken ? take_named(files, named, detail) : taken;
+    if (!taken) {
+        return taken;
     }
     out = files.paths();
     detail.clear();
