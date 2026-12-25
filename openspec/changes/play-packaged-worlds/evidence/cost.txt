@@ -1,0 +1,18 @@
+What playing a packaged world costs. i9 desktop, 16 threads busy beside it, dev profile, 2026-12-24.
+World: samples/17-authored-world/playable, 23 nodes, 8 bodies and the terrain (48 m, 3x3 tiles), one
+character, three Swift behaviours.
+
+Package
+  the Swift module, runtime inside     15.7 MB as linked, 8.6 MB stripped as shipped
+  the artefact                         31.1 MB, 15 files
+
+Packaging
+  first Swift build in a tree          412 s beside a full engine build (CyberdyneKit and its macros)
+  a build after an edit                 about 65 s beside other builds
+  smoke.playable_world, module built   79 s: three packages, two refusals, five runs
+
+Start (--check: read, make the ground solid, load the module, attach, apply exports, first camera)
+  whole process                        0.05 s, 34 MB resident
+
+Run (--play --headless, 6,000 ticks: input, solver, contacts, behaviours, character, camera)
+  one tick and its frame               0.015 ms at the median, 0.016 ms at the 99th percentile, 0.179 ms worst

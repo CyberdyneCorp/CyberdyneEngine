@@ -55,7 +55,7 @@ type 5 runtime "TerrainAuthoring"
 /// One node of a world's text.
 [[nodiscard]] std::string node(int ordinal, std::string_view name, std::string_view at,
                                std::string_view components) {
-    return "node " + std::to_string(ordinal) + " - \"test\" \"" + std::string(name) +
+    return "node " + std::to_string(ordinal) + R"( - "test" ")" + std::string(name) +
            "\"\n  component 1\n    field 1 0 0 0 1\n    field 2 " + std::string(at) +
            "\n    field 3 1 1 1\n" + std::string(components);
 }

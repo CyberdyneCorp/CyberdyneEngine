@@ -1,0 +1,51 @@
+noticed   the ground is not where its node stands
+            a behaviour is ready once and hears its body land once
+            a hole is open to its edge and the ground beside it is solid
+            a player walks over the terrain by the keys pressed
+
+noticed   the ground is not solid
+            a behaviour is ready once and hears its body land once
+            a hole is open to its edge and the ground beside it is solid
+            a player walks over the terrain by the keys pressed
+
+noticed   a node keeps the name of its ordinal
+            a node keeps the name its author gave it
+            a player walks over the terrain by the keys pressed
+
+noticed   the scene tree is not pumped
+            a behaviour is ready once and hears its body land once
+            a player walks over the terrain by the keys pressed
+
+noticed   contacts are not delivered
+            a behaviour is ready once and hears its body land once
+
+noticed   a character's node stays where it was authored
+            a player walks over the terrain by the keys pressed
+
+noticed   a refused export is skipped
+            a refused start names what was refused and leaves nothing running
+
+noticed   a refusal does not name the node
+            a refused start names what was refused and leaves nothing running
+
+noticed   a refused start leaves the module running
+            a refused start names what was refused and leaves nothing running
+
+noticed   the camera is a behaviour's before it asks
+            the camera is a behaviour's only once it asks, and stands off its target
+
+noticed   the camera stands at its target
+            the camera is a behaviour's only once it asks, and stands off its target
+
+noticed   forward is backward
+            a player walks over the terrain by the keys pressed
+
+noticed   a new behaviour is given another's overrides
+            a_behaviour_added_after_an_override_keeps_its_own_defaults
+
+noticed   Play mode's ground is not solid
+            the package and Play mode differ, first at ('ticks 800 digest 31963bf12f65dd06', 'ticks 800 digest 08992b439661cd40')
+
+noticed   a module is shipped that lacks a class
+            a class the module lacks was packaged
+

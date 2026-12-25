@@ -47,7 +47,7 @@ MUTATIONS = [
      "problem_ = started.error().message;\n        }\n        stop();",
      "problem_ = started.error().message;\n        }", PLAYED),
     ("the camera is a behaviour's before it asks", PLAY + "play_camera.cpp",
-     "return asked ? evaluated : nullptr;", "return evaluated;", PLAYED),
+     "return asked ? evaluated : nullptr;", "return asked || evaluated != nullptr ? evaluated : nullptr;", PLAYED),
     ("the camera stands at its target", PLAY + "play_camera.cpp",
      "intent.zoom_set = true;", "intent.zoom_set = false;", PLAYED),
     ("forward is backward", PLAY + "gameplay_input.cpp",
@@ -58,16 +58,23 @@ MUTATIONS = [
      ".is_none_or(|(_, contract)| contract.iter().any(|(name, ..)| *name == field))",
      ".is_none_or(|(_, contract)| !contract.is_empty() || field.is_empty())", AUTHORED),
     ("Play mode's ground is not solid", SAMPLE + "tests/play_reference.cpp",
-     "scripts_.start(session_, *world_, ground)", "scripts_.start(session_, *world_, nullptr)",
+     "scripts_.start(session_, *world_, ground)", "scripts_.start(session_, *world_, ground == nullptr ? ground : nullptr)",
      END_TO_END),
     ("a module is shipped that lacks a class", "tools/ship/package.py",
-     '"--world", cooked, "--module", module, "--check"]', '"--help"]', END_TO_END),
+     'print(run([build.directory / "samples" / "17-authored-world" / GAMES["world"].binary,',
+     'print(run(["echo", build.directory / "samples" / "17-authored-world" / GAMES["world"].binary,', END_TO_END),
 ]
 
 
 def run(command):
     child = subprocess.run(command, cwd=ROOT, capture_output=True, text=True)
     return child.returncode, child.stdout + child.stderr
+
+
+def failing_cases(text):
+    """The cases with an error under them; one that only prints a message has a header too."""
+    blocks = text.split("TEST CASE:")[1:]
+    return {block.splitlines()[0].strip() for block in blocks if "ERROR:" in block}
 
 
 def noticed(suite):
@@ -84,7 +91,7 @@ def noticed(suite):
         if code:
             return "BUILD FAILED\n" + text[-800:]
         code, text = run([f"build/dev/{suite}"])
-        return sorted(set(re.findall(r"TEST CASE: +(.*)", text))) if code else []
+        return sorted(failing_cases(text)) if code else []
     code, text = run(["cargo", "test", "-j", "8", "--manifest-path", "editor/Cargo.toml", *suite])
     if "could not compile" in text:
         return "BUILD FAILED\n" + text[-800:]
