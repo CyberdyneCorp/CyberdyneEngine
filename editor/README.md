@@ -213,8 +213,10 @@ It calls `onFixedUpdate` after physics during Play, pauses it with the simulatio
 authored transforms on Stop. Run `project.build` and wait for completion before Play; a missing
 module or unknown behaviour is reported as a Play refusal. Play runs the world with the code a packaged
 world runs (`src/game_backend/play/`): the terrain is solid, behaviours have physics, characters and
-collisions, and the Game view follows a camera a behaviour sets. Play is not sent your keyboard or
-mouse; package the world to play it by hand. Play also sounds the world: the runtime
+collisions, and the Game view follows a camera a behaviour sets. The Game view opens on
+an authored `Camera`, so a level needs one even if a behaviour takes over. Play pressed before the terrain
+is drawn is refused by name; press it again. Play is not sent your keyboard or mouse; package the world to
+play it by hand. Play also sounds the world: the runtime
 applies the project's mixer, starts every autoplaying `cy::audio::AudioSource`, and binds its audio
 server to Swift's `Audio`; the Play detail names the sources and the backend (see "The audio
 tools" below). The Editor's studio fill is omitted from

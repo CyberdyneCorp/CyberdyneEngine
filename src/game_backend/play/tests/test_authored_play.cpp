@@ -304,6 +304,10 @@ CY_TEST_CASE("a refused start names what was refused and leaves nothing running"
              start.manifest.min_abi_minor = CY_ABI_MINOR + 1;
          },
          {CY_PLAYERS_MODULE}},
+        {"a terrain that is not built yet",
+         yard(),
+         [](cy::game_backend::AuthoredPlayStart& start) { start.ground = nullptr; },
+         {"Ground", "terrain"}},
         {"a class the module lacks",
          ground + node(1, "Ghost", "0 2 0", "  component 2\n    field 4 \"Haunt\"\n"),
          nothing,

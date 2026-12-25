@@ -82,6 +82,12 @@ type 19 authoring "FoliageStroke"
   field 61 int "order" "Stable stroke evaluation order."
   field 62 bool "enabled" "Whether evaluation includes this stroke."
   field 63 bytes "stroke" "Versioned brush and its ordered samples. The strength is the density."
+type 20 runtime "Camera"
+  field 65 int "projection.kind" "The authored projection.kind value."
+  field 66 float "projection.fov_y" "The authored projection.fov_y value."
+  field 67 float "projection.near" "The authored projection.near value."
+  field 68 float "projection.far" "The authored projection.far value."
+  field 69 bool "enabled" "The authored enabled value."
 node 0 - "" "Terrain"
   component 8
     field 9 ""
@@ -345,3 +351,14 @@ node 22 - "" "Ball"
     field 52 0.5 0.5 0.5
     field 53 0.4
     field 54 2
+node 23 - "" "Camera"
+  component 3
+    field 3 0 0 0 1
+    field 4 24 3 46
+    field 5 1 1 1
+  component 20
+    field 65 0
+    field 66 0.9
+    field 67 0.1
+    field 68 10000
+    field 69 true

@@ -974,6 +974,13 @@ void end_play_illumination(Host& host) noexcept {
     }
 }
 
+/// Play did not start: said to the editor, and to the engine's own log for whoever reads that.
+void refuse_play(Host& host, const runtime::EditorRequest& request, const char* why) noexcept {
+    std::fprintf(stderr, "%s: Play was refused: %s\n", kTag, why);
+    (void)host.bridge->send_playing(request.request, "editing",
+                                    gameplay::play_mode_name(host.play_mode), why);
+}
+
 void answer_play(Host& host, const runtime::EditorRequest& request) noexcept {
     const std::string_view asked(reinterpret_cast<const char*>(request.payload.data()),
                                  request.payload.size());
@@ -1060,17 +1067,13 @@ void answer_play(Host& host, const runtime::EditorRequest& request) noexcept {
             configuration.gameplay_tick = &tick_gameplay;
             configuration.gameplay_user = &host;
             if (Status entered = host.play->enter(configuration); !entered) {
-                (void)host.bridge->send_playing(request.request, "editing",
-                                                gameplay::play_mode_name(host.play_mode),
-                                                entered.error().message);
+                refuse_play(host, request, entered.error().message);
                 return;
             }
             if (Status animated = start_play_animation(host); !animated) {
                 stop_play_animation(host);
                 (void)host.play->stop();
-                (void)host.bridge->send_playing(request.request, "editing",
-                                                gameplay::play_mode_name(host.play_mode),
-                                                animated.error().message);
+                refuse_play(host, request, animated.error().message);
                 return;
             }
             // ABI 1.9 before the scripts, so a behaviour's `onCreate` can place a GI volume.
@@ -1093,9 +1096,7 @@ void answer_play(Host& host, const runtime::EditorRequest& request) noexcept {
                 end_play_illumination(host);
                 stop_play_animation(host);
                 (void)host.play->stop();
-                (void)host.bridge->send_playing(request.request, "editing",
-                                                gameplay::play_mode_name(host.play_mode),
-                                                why.c_str());
+                refuse_play(host, request, why.c_str());
                 return;
             }
             // AUDIO DURING PLAY (#14's open task). After the scripts, so a behaviour's first
@@ -1106,9 +1107,7 @@ void answer_play(Host& host, const runtime::EditorRequest& request) noexcept {
                 end_play_illumination(host);
                 stop_play_animation(host);
                 (void)host.play->stop();
-                (void)host.bridge->send_playing(request.request, "editing",
-                                                gameplay::play_mode_name(host.play_mode),
-                                                sounding.error().message);
+                refuse_play(host, request, sounding.error().message);
                 return;
             }
             // GAMEPLAY GRAPHS (#29). After the audio, so a graph's `cue.` events bind to the
@@ -1125,9 +1124,7 @@ void answer_play(Host& host, const runtime::EditorRequest& request) noexcept {
                 end_play_illumination(host);
                 stop_play_animation(host);
                 (void)host.play->stop();
-                (void)host.bridge->send_playing(request.request, "editing",
-                                                gameplay::play_mode_name(host.play_mode),
-                                                why.c_str());
+                refuse_play(host, request, why.c_str());
                 return;
             }
             host.play_sessions += 1;

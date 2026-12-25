@@ -167,6 +167,13 @@ Status AuthoredPlay::start(gameplay::PlaySession& session, const ser::World& aut
 
 Status AuthoredPlay::start_services(const AuthoredPlayStart& what) noexcept {
     gameplay::PlaySession& session = *running_->play;
+    // Everything on it would fall from the first tick, and look like the level's own mistake.
+    const ser::WorldNode* terrain = terrain_node(*running_->authored);
+    if (terrain != nullptr && what.ground == nullptr) {
+        problem_ = "the terrain " + shown_name(*running_->authored, *terrain) +
+                   " is not built yet; play again when it is drawn";
+        return fail(ErrorCode::Unavailable, "the world's terrain is not built yet");
+    }
     if (what.ground != nullptr) {
         if (Status solid = start_ground(*what.ground); !solid) {
             problem_ = "the terrain could not be made solid";

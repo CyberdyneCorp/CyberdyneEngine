@@ -26,6 +26,16 @@ Terrain SHALL be a static body in a played world, solid where it is drawn and op
 - **WHEN** one body falls over a hole and another onto the ground beside its rim
 - **THEN** the first SHALL fall through and the second SHALL come to rest on the ground
 
+#### Scenario: Play before the terrain is built
+
+- **WHEN** Play is asked for while the world's terrain has not been built yet
+- **THEN** it is refused with the terrain's name, and nothing is simulated
+
+#### Scenario: Painted ground in the editor
+
+- **WHEN** a world whose terrain has painted layers is on screen and Play is asked for
+- **THEN** Play starts, with the ground drawn and solid
+
 ### Requirement: An authored player walks and is followed
 A behaviour in an authored world SHALL be able to create a character on its node, move it by named input
 actions, and drive the camera. A world in which no behaviour drives the camera SHALL keep the camera its

@@ -28,6 +28,7 @@
 #include <cy/servers/render/server.h>
 #include <cy/terrain/region.h>
 
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -146,8 +147,8 @@ private:
     rendering::layered::GroundChoice drawn_;
     std::vector<LayerTextures> layer_textures_;
     std::vector<std::string> reported_images_;
-    /// Reads and compresses a layer's images. Started by the first that has any.
-    jobs::JobSystem workers_;
+    /// Reads and compresses a layer's images. Asked for by the first that has any.
+    std::shared_ptr<jobs::JobSystem> workers_;
     u32 texture_uploads_ = 0;
     u64 texture_bytes_ = 0;
     bool uncompressed_ = false;

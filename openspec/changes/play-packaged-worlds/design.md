@@ -22,6 +22,11 @@ Read from `src/gameplay/play/src/session.cpp` and `samples/05b-editor-window/run
 | Also there | audio, animation rigs, gameplay graphs, GI and VFX parameters | the editor's own services |
 | Stop | restores the document byte for byte | snapshot |
 
+A world whose terrain has painted layers **could not enter Play at all**: the ground reads its images on a
+job system, Play's animation started another, and a process may have one. They now share it
+(`shared_workers.h`). And Play pressed in the first seconds, before the editor had the terrain built, would
+have dropped everything; it is refused by the terrain's name.
+
 So Play mode was not yet a reference for a game with a player. It is now the same code as the packaged
 one, and the rows in bold are filled for both.
 
@@ -62,5 +67,8 @@ older engine refuses it before the library is opened.
 **8. Refusals come before the window.** The packager refuses a world naming a class its module lacks, and
 the game checks again at launch, because a package can be damaged after it is made.
 
-**9. State is compared as text.** `AuthoredPlay::describe` prints every node's placement and every export
+**9. The window is tested too.** The comparison drives the editor's Play code without its window, which did
+not show the job system. `smoke.editor_window_play` plays the level in the editor a person opens.
+
+**10. State is compared as text.** `AuthoredPlay::describe` prints every node's placement and every export
 by their bits. A run prints it, so two runs, or a run and Play mode, differ by a readable line.

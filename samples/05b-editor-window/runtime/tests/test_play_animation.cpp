@@ -33,6 +33,7 @@
 
 #include "play_animation.h"
 #include "play_animation_fixture.h"
+#include "shared_workers.h"
 
 namespace {
 
@@ -182,6 +183,18 @@ CY_TEST_CASE("Play with no project loads no rig, not even the working directory'
     CY_REQUIRE(started.has_value());
     CY_CHECK(animation.rigs().empty());
     CY_CHECK(animation.problems().empty());
+}
+
+// The ground holds the workers from its first painted layer on, so Play has to share them.
+CY_TEST_CASE("Play starts while something else in the engine holds the workers") {
+    const auto ground = sample::editor_window::shared_workers();
+    CY_REQUIRE(ground.has_value());
+    Playing playing;
+    sample::editor_window::PlayAnimation animation(allocator(), "");
+    const Status started = animation.start(*playing.play);
+    CY_REQUIRE_MESSAGE(started.has_value(), started.error().message);
+    animation.stop();
+    CY_CHECK((*ground)->is_running());
 }
 
 CY_TEST_CASE("Play with nothing baked animates nothing and refuses an unknown rig by name") {

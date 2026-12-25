@@ -20,6 +20,7 @@ RUNTIME = PLAY + "authored_play.cpp"
 SAMPLE = "samples/17-authored-world/"
 
 PLAYED = "cy_test_integration_authored_play"
+ANIMATED = "cy_test_integration_editor_window_play_animation"
 AUTHORED = ["-p", "cy-editor-services", "--test", "a_game_author_builds_a_level"]
 END_TO_END = ("tools/ship/test_playable_world.py", "--build-dir", "build/dev", "--profile", "dev")
 
@@ -29,6 +30,10 @@ MUTATIONS = [
      "Vec3{}, session.entity_for(node->identity)", PLAYED),
     ("the ground is not solid", RUNTIME,
      "if (what.ground != nullptr) {", "if (what.ground != nullptr && width_ == 1) {", PLAYED),
+    ("Play starts before the terrain is built", RUNTIME,
+     "what.ground == nullptr) {", "what.ground == nullptr && width_ == 1) {", PLAYED),
+    ("the ground and Play's animation each start a job system",
+     "samples/05b-editor-window/runtime/shared_workers.h", "    running = made;\n", "", ANIMATED),
     ("a node keeps the name of its ordinal", "src/gameplay/play/src/session.cpp",
      "if (name.empty() || name.find", "if (!name.empty() || name.find", PLAYED),
     ("the scene tree is not pumped", RUNTIME,

@@ -2,6 +2,7 @@
 #include "play_animation.h"
 
 #include "animation_assets.h"
+#include "shared_workers.h"
 
 #include <cy/animation/animation_system.h>
 #include <cy/animation/library.h>
@@ -41,7 +42,6 @@ struct PlayAnimation::Loaded {
         if (started) {
             assets.shutdown();
             async.stop();
-            workers.shutdown();
         }
     }
 
@@ -58,7 +58,7 @@ struct PlayAnimation::Loaded {
         return files.write(*path, bytes.data(), bytes.size());
     }
 
-    jobs::JobSystem workers;
+    std::shared_ptr<jobs::JobSystem> workers;
     jobs::AsyncService async;
     assets::VirtualFileSystem files;
     assets::AssetSystem assets;
@@ -91,34 +91,30 @@ Status PlayAnimation::start(gameplay::PlaySession& play) noexcept {
         return fail(ErrorCode::InvalidArgument, "Play's animation needs a running session");
     }
     auto loaded = std::make_unique<Loaded>();
-    jobs::JobSystemConfig config;
-    config.worker_count = 1;
-    if (Status started = loaded->workers.start(config); !started) {
-        return started;
+    Expected<std::shared_ptr<jobs::JobSystem>, Error> workers = shared_workers();
+    if (!workers) {
+        return make_unexpected(workers.error());
     }
-    if (Status started = loaded->async.start(loaded->workers); !started) {
-        loaded->workers.shutdown();
+    loaded->workers = std::move(*workers);
+    if (Status started = loaded->async.start(*loaded->workers); !started) {
         return started;
     }
     Expected<UniquePtr<assets::MemoryMount>, Error> memory =
         make_unique<assets::MemoryMount>(*allocator_, "baked-rigs");
     if (!memory) {
         loaded->async.stop();
-        loaded->workers.shutdown();
         return make_unexpected(memory.error());
     }
     if (Expected<assets::MountId, Error> mounted =
             loaded->files.mount_owned(std::move(*memory), assets::mount_priority::kMemory);
         !mounted) {
         loaded->async.stop();
-        loaded->workers.shutdown();
         return make_unexpected(mounted.error());
     }
-    if (Status started = loaded->assets.start(loaded->workers, loaded->async, loaded->files,
+    if (Status started = loaded->assets.start(*loaded->workers, loaded->async, loaded->files,
                                               assets::AssetSystemConfig{});
         !started) {
         loaded->async.stop();
-        loaded->workers.shutdown();
         return started;
     }
     loaded->started = true;

@@ -191,3 +191,19 @@ add_test(NAME smoke.playable_world
 set_tests_properties(smoke.playable_world PROPERTIES
                      LABELS "smoke" TIMEOUT "${authored_smoke_timeout}")
 cy_sample_requires_editor("${authored_profile}" smoke.playable_world)
+# The same level in the editor a person opens, where a painted terrain is drawn while it plays.
+if(TARGET cy_editor_window_runtime)
+    add_test(NAME smoke.editor_window_play
+             COMMAND "${Python3_EXECUTABLE}"
+                     "${CMAKE_SOURCE_DIR}/samples/05b-editor-window/play_window.py"
+                     --profile "${authored_profile}"
+                     --runtime "$<TARGET_FILE:cy_editor_window_runtime>"
+                     --modules "${authored_module}"
+                     --work "${CMAKE_CURRENT_BINARY_DIR}/play-window"
+             WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
+    set_tests_properties(smoke.editor_window_play PROPERTIES
+                         LABELS "smoke" TIMEOUT "${authored_smoke_timeout}"
+                         SKIP_RETURN_CODE 3
+                         RUN_SERIAL TRUE)
+    cy_sample_requires_editor("${authored_profile}" smoke.editor_window_play)
+endif()
