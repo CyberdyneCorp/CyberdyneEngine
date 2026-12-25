@@ -96,11 +96,11 @@ it with the same code.
 - `smoke.packaged_world` (`tools/ship/test_packaged_world.py`): the world painted from nothing by an
   editor staged as a release stages it, packaged twice, unpacked, run, and compared plant by plant.
 - `integration.world_sound`: a world with a source cooked, loaded and heard, near and far, left and right; the
-  refusals by name. `integration.project_sound`: the player under it.
+  refusals by name; an altered clip. `integration.project_sound`: the player under it.
 - `integration.authored_play`: the runtime over a real solver, with a module in C.
 - `smoke.world_module_build`: the level's Swift, compiled before the entries below and outside their time.
 - `smoke.playable_world` (`tools/ship/test_playable_world.py`): the level made by the editor, packaged, played
-  twice with a recording, and compared with the editor's Play mode, and heard; an altered sound or module and a missing module refused.
+  twice with a recording, and compared with the editor's Play mode, and heard; an altered or missing module refused.
 - `smoke.playable_world_faults` (the same file, `--faults`): a behaviour that throws, and a world the packager
   refuses.
 - `smoke.editor_window_play` and `smoke.editor_window_play_input` (`samples/05b-editor-window/`): the level in the

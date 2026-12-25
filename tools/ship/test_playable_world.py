@@ -12,7 +12,7 @@
                  output device: its sounds are heard, and the digests are what they were in silence.
   4. AS PLAY     the editor's Play mode over the same export, module and input leaves every node, every
                  export and every tick's digest the same.
-  5. CHECKED     an altered sound and an altered and a missing module are refused by name at launch.
+  5. CHECKED     an altered and a missing module are refused by name at launch.
 
 smoke.playable_world_faults (`--faults`) — the same level with something wrong in it.
 
@@ -210,17 +210,9 @@ def act_refused(build: package.Build, world: package.AuthoredWorld, scratch: Pat
 
 
 def act_checked(root: Path, scratch: Path, report: Report) -> None:
-    sound = next(root.rglob("step.wav"))
-    environment = clean_environment(scratch / "user", traced=False)
-    clip = sound.read_bytes()
-    sound.write_bytes(clip[:-1] + bytes([clip[-1] ^ 1]))
-    changed = run([executable_of(root, GAME)], scratch, env=environment)
-    sound.write_bytes(clip)
-    expect(changed.returncode != 0 and "step.wav" in changed.stderr,
-           f"sound altered: exit {changed.returncode}, {changed.stderr!r}")
-    report.did("an altered sound is refused by name at launch")
     module = next(root.rglob(package.MODULE))
     whole_bytes = module.read_bytes()
+    environment = clean_environment(scratch / "user", traced=False)
     middle = len(whole_bytes) // 2
     module.write_bytes(whole_bytes[:middle] + bytes([whole_bytes[middle] ^ 1]) +
                        whole_bytes[middle + 1:])
