@@ -66,7 +66,9 @@ void add_dab(ModifierStack& stack, BrushOp op, BrushPoint at, cy::f32 radius) {
 
 template <typename T>
 [[nodiscard]] bool same(const cy::Array<T>& a, const cy::Array<T>& b) noexcept {
-    return a.size() == b.size() && std::memcmp(a.data(), b.data(), a.size() * sizeof(T)) == 0;
+    // An empty array has no address, and memcmp may not be given a null one even for no bytes.
+    return a.size() == b.size() &&
+           (a.empty() || std::memcmp(a.data(), b.data(), a.size() * sizeof(T)) == 0);
 }
 
 [[nodiscard]] bool refused(cy::Span<const cy::u8> bytes) {

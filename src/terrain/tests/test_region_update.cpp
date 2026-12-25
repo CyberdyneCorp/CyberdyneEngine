@@ -278,7 +278,9 @@ void build(ModifierStack& stack, const Document& document) {
 
 template <typename T>
 [[nodiscard]] bool same_bytes(const cy::Array<T>& a, const cy::Array<T>& b) noexcept {
-    return a.size() == b.size() && std::memcmp(a.data(), b.data(), a.size() * sizeof(T)) == 0;
+    // An empty array has no address, and memcmp may not be given a null one even for no bytes.
+    return a.size() == b.size() &&
+           (a.empty() || std::memcmp(a.data(), b.data(), a.size() * sizeof(T)) == 0);
 }
 
 void check_same(const RegionSnapshot& updated, const RegionSnapshot& whole) {
