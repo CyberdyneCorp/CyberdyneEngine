@@ -26,6 +26,8 @@ import hashlib
 import os
 import pathlib
 import sys
+import time
+import urllib.error
 import urllib.request
 
 REVISION = "4596a04f6a00c629749c200681b08610b369e695"
@@ -35,6 +37,31 @@ PINNED = {
     "ucrt.modulemap": "d704b35b343b9094829bd5b7ff134033c6cdeaf6188d7437f2955de9f842a200",
     "vcruntime.modulemap": "a985ce3060989791fcf1c7b300e08b030b5fa27507a115948f8db75bb1dbe9b6",
 }
+
+#: How long to wait before each further attempt, when the server could not answer.
+WAITS = (2.0, 5.0, 15.0, 30.0)
+
+
+def passing(error: OSError) -> bool:
+    """Whether asking again may be answered: a busy or unreachable server, not a refusal."""
+    if isinstance(error, urllib.error.HTTPError):
+        return error.code == 429 or error.code >= 500
+    return not isinstance(getattr(error, "reason", None), FileNotFoundError)
+
+
+def fetch(source: str, waits: tuple[float, ...] = WAITS) -> bytes:
+    """`source`'s content, asked for again after each of `waits` while the failure may pass."""
+    for wait in (*waits, None):
+        try:
+            with urllib.request.urlopen(source, timeout=60) as response:  # noqa: S310 - pinned by hash
+                return response.read()
+        except OSError as error:
+            if wait is None or not passing(error):
+                raise
+            print(f"swift-windows-sdk: {source}: {error}; asking again in {wait:g} s",
+                  file=sys.stderr)
+        time.sleep(wait)
+    raise AssertionError("the last attempt returns or raises")
 
 
 def install(sdkroot: pathlib.Path, base: str = BASE,
@@ -50,8 +77,10 @@ def install(sdkroot: pathlib.Path, base: str = BASE,
         if not (share / name).is_file():
             return f"{share / name} does not exist: {sdkroot} is not a Swift Windows SDK"
         source = base + name
-        with urllib.request.urlopen(source, timeout=60) as response:  # noqa: S310 - pinned by hash
-            data = response.read()
+        try:
+            data = fetch(source)
+        except OSError as error:
+            return f"{source} could not be fetched: {error}; nothing was installed"
         digest = hashlib.sha256(data).hexdigest()
         if digest != expected:
             return f"{source} has SHA-256 {digest}, expected {expected}; nothing was installed"

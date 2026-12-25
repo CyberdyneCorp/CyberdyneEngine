@@ -2107,6 +2107,57 @@ def the_windows_sdk_module_maps_are_installed_only_when_their_hashes_match(
     return failures
 
 
+def a_busy_module_map_server_is_asked_again(root: pathlib.Path) -> list[str]:
+    """One 503 from the host of the Windows SDK's module maps does not end the run.
+
+    `build windows-x86_64` of run 51835008879 failed on "HTTP Error 503: Backend.max_conn reached",
+    asked for once. A busy server is asked again, a bounded number of times; a 404 is an answer.
+    """
+    import contextlib
+    import http.server
+    import importlib.util
+    import io
+    import threading
+    import urllib.error
+
+    path = root / "tools" / "ci" / "swift_windows_sdk.py"
+    spec = importlib.util.spec_from_file_location("cy_swift_windows_sdk_busy", path)
+    installer = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(installer)
+    answers: list[int] = []
+    asked: list[str] = []
+
+    class Server(http.server.BaseHTTPRequestHandler):
+        def do_GET(self) -> None:  # noqa: N802 - the name http.server calls
+            asked.append(self.path)
+            self.send_response(answers.pop(0) if answers else 200)
+            self.end_headers()
+            self.wfile.write(b"map")
+
+        def log_message(self, *_: object) -> None:
+            pass
+
+    failures = []
+    with http.server.HTTPServer(("127.0.0.1", 0), Server) as server:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        for given, requests, fetched in (([503, 429], 3, True), ([503] * 9, 3, False),
+                                         ([404], 1, False)):
+            answers[:], asked[:] = given, []
+            with contextlib.redirect_stderr(io.StringIO()):
+                try:
+                    got = installer.fetch(f"http://127.0.0.1:{server.server_port}/map",
+                                          (0.0, 0.0)) == b"map"
+                except urllib.error.HTTPError:
+                    got = False
+            if (len(asked), got) != (requests, fetched):
+                failures.append(f"a server answering {given} was asked {len(asked)} time(s), "
+                                f"fetched={got}; expected {requests}, fetched={fetched}")
+        server.shutdown()
+    if not 0 < len(installer.WAITS) <= 6:
+        failures.append(f"{len(installer.WAITS)} further attempts are not a bounded retry")
+    return failures
+
+
 def apt_update_sets_aside_only_third_party_sources(root: pathlib.Path) -> list[str]:
     """`just ci-apt-update` drops the image's third-party apt sources and never an Ubuntu archive.
 
@@ -2207,6 +2258,7 @@ def main() -> int:
         "the Windows SDK module maps are installed only when their hashes match": (
             the_windows_sdk_module_maps_are_installed_only_when_their_hashes_match
         ),
+        "a busy module map server is asked again": a_busy_module_map_server_is_asked_again,
         "the editor is built into the build tree the override names": (
             editor_target_dir_honours_the_override
         ),
