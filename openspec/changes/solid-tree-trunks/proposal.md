@@ -16,6 +16,8 @@ this as what was left.
   body a cell, and nothing is made while the game runs.
 - **A hit says what it was**: a node named for the plant (`fir`, `broadleaf`), below the terrain's.
 - The play camera does not pull in for a trunk.
+- **The Colliders overlay draws a body of several shapes** shape by shape. On Jolt it stopped the process at
+  one, which every wood now has.
 
 ## Impact
 

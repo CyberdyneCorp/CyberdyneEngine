@@ -7,4 +7,5 @@
 - [x] 2.3 Play waits until the painted plants have grown
 - [x] 3.1 `integration.plant_trunks`, `integration.authored_trunks`
 - [x] 3.2 Mutations (`evidence/falsification.txt`), costs (`evidence/cost.txt`)
-- [ ] 3.3 Picture, guides and READMEs
+- [x] 3.3 Picture, guides and READMEs
+- [x] 3.4 The Jolt overlay draws compound bodies (`integration.physics_jolt`)
