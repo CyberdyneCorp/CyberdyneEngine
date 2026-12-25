@@ -1,0 +1,255 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+"""smoke.playable_world — a level made in the editor, packaged with its behaviours, and played.
+
+  1. AUTHORED    the editor makes samples/17-authored-world/playable from nothing, by its script, and
+                 the committed world and export are what that gives.
+  2. PACKAGED    its Swift is compiled into the artefact, which holds no source and no compiler.
+  3. PLAYED      unpacked outside the checkout, with a recorded input: the player walks the terrain and
+                 pushes a crate, the crate strikes the post, the post's behaviour opens the gate and the
+                 player walks through. Twice, with the same digest of every tick, opening no file of the
+                 checkout or the project. Without the input, the gate stays shut.
+  4. AS PLAY     the editor's Play mode over the same export, module and input leaves every node, every
+                 export and every tick's digest the same.
+  5. REFUSED     by name, before play starts: a class the module lacks and an export out of its range,
+                 when packaging; a missing and an altered module, at launch.
+  6. REPORTED    a behaviour that throws while it runs is named, and the game goes on.
+
+`ctest -R smoke.playable_world` runs it. `just author-playable-world` runs the first act and keeps what
+it made as the sample.
+"""
+
+from __future__ import annotations
+
+import argparse
+import re
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "samples" / "harness"))
+sys.path.insert(0, str(ROOT / "tools" / "ship"))
+
+import package  # noqa: E402
+from artefact import Failed, Report, expect  # noqa: E402
+from test_packaged_world import GAME, built_editor, run  # noqa: E402
+from test_ship_games import clean_environment, executable_of, strace, unpack  # noqa: E402
+
+SAMPLE = ROOT / "samples" / "17-authored-world" / "playable"
+WORLD = "worlds/yard.cyworld"
+EXPORT = SAMPLE / "export" / "yard.cyground"
+INPUT = ROOT / "samples" / "17-authored-world" / "play" / "open-the-gate.input"
+#: The gate stands across the road at this z; the player starts at 41 and walks towards 0.
+GATE = 22.0
+
+
+def act_author(editor: Path, scratch: Path, report: Report) -> package.AuthoredWorld:
+    project = scratch / "project"
+    shutil.copytree(SAMPLE, project,
+                    ignore=shutil.ignore_patterns("worlds", "export", "assets", ".cy"))
+    (project / "worlds").mkdir()
+    script = scratch / "author.cyscript"
+    script.write_text((SAMPLE / "author.cyscript").read_text() + "file.save\n")
+    authored = run([editor, "--headless", "--project", project, "--open", WORLD, "--script", script],
+                   scratch)
+    expect(authored.returncode == 0, f"the editor did not author the level:\n"
+           f"{authored.stdout[-1500:]}{authored.stderr[-1500:]}")
+    report.did("the editor makes the level from its script")
+    return package.export_world(editor, project, WORLD)
+
+
+def made_files(world: package.AuthoredWorld) -> list[tuple[Path, Path]]:
+    """Everything the script and the export write, and where the sample keeps it."""
+    shapes = sorted((world.project / "assets").rglob("*.cyprim"))
+    return [(world.project / WORLD, SAMPLE / WORLD), (world.export, EXPORT),
+            *((shape, SAMPLE / shape.relative_to(world.project)) for shape in shapes)]
+
+
+def act_current(world: package.AuthoredWorld, report: Report) -> None:
+    for made, kept in made_files(world):
+        expect(kept.is_file() and made.read_bytes() == kept.read_bytes(),
+               f"{kept.relative_to(ROOT)} is not what its script makes; "
+               "run `just author-playable-world`")
+    report.did("the committed level is the one its script makes, exported")
+
+
+def act_package(build: package.Build, world: package.AuthoredWorld, scratch: Path,
+                report: Report) -> Path:
+    artefact = package.package(GAME, package.host_target(), build, scratch / "artefact", None, world)
+    root = unpack(artefact, scratch / "unpacked")
+    names = [path.relative_to(root).as_posix() for path in root.rglob("*") if path.is_file()]
+    source = [name for name in names if re.search(r"\.(swift|swiftmodule|cyworld|cyscript)$|swiftc", name)]
+    expect(not source, f"the package carries source: {source}")
+    expect(any(name.endswith(package.MODULE) for name in names), "the package carries no module")
+    report.did("the level is packaged with its module and no source", f"{len(names)} files")
+    return root
+
+
+def played(command: list, scratch: Path, name: str, script: Path | None, trace: Path | None = None,
+           environment: dict | None = None) -> tuple[str, subprocess.CompletedProcess]:
+    state = scratch / f"{name}.state"
+    full = [*command, "--play", "--headless", "--fixed-clock", "--frames", "800", "--state", state]
+    if script is not None:
+        full += ["--input-script", script]
+    if trace is not None:
+        full = ["strace", "-f", "-qq", "-e", "trace=open,openat,execve", "-o", trace, *full]
+    result = run(full, scratch, env=environment)
+    expect(result.returncode == 0 and state.is_file(),
+           f"{name}: exit {result.returncode}\n{result.stdout[-800:]}{result.stderr[-1500:]}")
+    return state.read_text(), result
+
+
+def floats(state: str, label: str) -> list[float]:
+    """The numbers on `label`'s line, which the state holds as the hexadecimal of their bits."""
+    line = next((line for line in state.splitlines() if line.startswith(label + " ")), None)
+    expect(line is not None, f"the state has no '{label}'")
+    return [struct.unpack(">f", bytes.fromhex(word))[0]
+            for word in re.findall(r"\b[0-9a-f]{8}\b", line[len(label):])]
+
+
+def whole(state: str, label: str) -> int:
+    return int(re.search(rf"^{re.escape(label)} (-?\d+)$", state, re.MULTILINE).group(1))
+
+
+def act_play(root: Path, world: package.AuthoredWorld, scratch: Path, report: Report) -> str:
+    game = [executable_of(root, GAME)]
+    traced = strace() is not None
+    trace = scratch / "trace.txt" if traced else None
+    environment = clean_environment(scratch / "user", traced=traced)
+    first, _ = played(game, scratch, "first", INPUT, trace, environment)
+    second, _ = played(game, scratch, "second", INPUT, None, environment)
+    expect(first == second, "the same input gave two different runs")
+    strikes = whole(first, "export GateButton.strikes")
+    opened = floats(first, "export GateButton.opened")[0]
+    player = floats(first, "node Player")
+    expect(strikes > 0, "the crate never struck the post")
+    expect(abs(opened - 2.6) < 1e-5, f"the gate rose {opened} m, not the 2.6 m its author asked for")
+    expect(player[2] < GATE - 1.0, f"the player stopped at z={player[2]:.2f}, before the gate")
+    report.did("the player pushes the crate, the gate opens and they walk through",
+               f"{strikes} strikes, gate up {opened:.2f} m, player at z={player[2]:.2f}")
+    report.did("the same input gives the same digest twice", first.splitlines()[0])
+    idle, _ = played(game, scratch, "idle", None, None, environment)
+    expect(whole(idle, "export GateButton.strikes") == 0, "the gate opened with nobody playing")
+    if not traced:
+        report.not_evaluated("the game opens no file outside its installation",
+                             "Linux's strace is not on this machine")
+        return first
+    opened_files = re.findall(r'(?:open|openat|execve)\([^"]*"([^"]+)"', trace.read_text())
+    reached = sorted({path for path in opened_files if path != str(INPUT) and
+                      path.startswith((f"{ROOT}/", f"{world.project}/"))})
+    expect(not reached, "the game opened files outside its installation:\n  " + "\n  ".join(reached))
+    report.did("the game opens no file of the checkout or the project",
+               f"{len(opened_files)} opens traced")
+    return first
+
+
+def act_as_play(build: package.Build, world: package.AuthoredWorld, packaged: str, scratch: Path,
+                report: Report) -> None:
+    found = list((build.directory / "samples" / GAME.directory).rglob(
+        package.exe("cy_world_play_reference", package.host_target())))
+    expect(bool(found), "cy_world_play_reference was not built")
+    module = build.directory / "world-module" / "out" / package.MODULE
+    reference, _ = played([found[0], "--source", world.export, "--module", module], scratch,
+                          "editor-play", INPUT)
+    differs = next((pair for pair in zip(packaged.splitlines(), reference.splitlines())
+                    if pair[0] != pair[1]), None)
+    expect(packaged == reference, f"the package and Play mode differ, first at {differs}")
+    report.did("the editor's Play mode gives the same world at every tick",
+               f"{len(reference.splitlines()) - 1} values")
+
+
+def altered(world: package.AuthoredWorld, scratch: Path, name: str, file: str, old: str,
+            new: str) -> package.AuthoredWorld:
+    project = scratch / name
+    shutil.copytree(world.project, project)
+    text = (project / file).read_text()
+    expect(old in text, f"{file} has no {old!r}")
+    (project / file).write_text(text.replace(old, new))
+    return package.AuthoredWorld(project, project / world.export.relative_to(world.project))
+
+
+def act_refused(build: package.Build, editor: Path, world: package.AuthoredWorld, root: Path,
+                scratch: Path, report: Report) -> None:
+    lacking = altered(world, scratch, "lacking", "game/Yard.swift", "Beacon.self,", "")
+    ranged = altered(world, scratch, "ranged", "game/GateButton.swift",
+                     "@Export(range: 0...10) var lift", "@Export(range: 0...1) var lift")
+    for what, project, names in (("a class the module lacks", lacking, ("Beacon",)),
+                                 ("an export out of its range", ranged, ("Button", "lift"))):
+        try:
+            package.package(GAME, package.host_target(), build, scratch / "refused", None, project)
+        except package.PackageError as refusal:
+            told = str(refusal).strip().splitlines()[-1]
+            expect(all(name in told for name in names), f"{what}: {refusal}")
+            report.did(f"{what} is refused when packaging", told)
+        else:
+            raise Failed(f"{what} was packaged")
+    module = next(root.rglob(package.MODULE))
+    whole_bytes = module.read_bytes()
+    environment = clean_environment(scratch / "user", traced=False)
+    middle = len(whole_bytes) // 2
+    module.write_bytes(whole_bytes[:middle] + bytes([whole_bytes[middle] ^ 1]) +
+                       whole_bytes[middle + 1:])
+    changed = run([executable_of(root, GAME)], scratch, env=environment)
+    module.unlink()
+    missing = run([executable_of(root, GAME)], scratch, env=environment)
+    module.write_bytes(whole_bytes)
+    for what, result in (("altered", changed), ("missing", missing)):
+        expect(result.returncode != 0 and package.MODULE in result.stderr,
+               f"module {what}: exit {result.returncode}, {result.stderr!r}")
+    report.did("an altered or a missing module is refused by name at launch")
+
+
+def act_reported(build: package.Build, world: package.AuthoredWorld, scratch: Path,
+                 report: Report) -> None:
+    broken = altered(world, scratch, "broken", "game/Beacon.swift",
+                     "let here = try", "throw YardError.noGate\n        let here = try")
+    artefact = package.package(GAME, package.host_target(), build, scratch / "broken-out", None,
+                               broken)
+    root = unpack(artefact, scratch / "broken-unpacked")
+    state, result = played([executable_of(root, GAME)], scratch, "throwing", INPUT, None,
+                           clean_environment(scratch / "user", traced=False))
+    told = result.stdout + result.stderr
+    expect("Beacon" in told and "noGate" in told, f"nothing named the behaviour:\n{told[-1500:]}")
+    expect(whole(state, "export GateButton.strikes") > 0, "the rest of the game stopped")
+    report.did("a behaviour that throws is named, and the game goes on")
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--build-dir")
+    parser.add_argument("--profile", required=True, help="the profile the editor was built in")
+    parser.add_argument("--update", action="store_true", help="rewrite the level from its script")
+    arguments = parser.parse_args(argv)
+    report = Report()
+    try:
+        with tempfile.TemporaryDirectory(prefix="cy-playable-world-") as scratch_name:
+            scratch = Path(scratch_name).resolve()
+            editor = built_editor(arguments.profile)
+            world = act_author(editor, scratch, report)
+            if arguments.update:
+                shutil.rmtree(SAMPLE / "assets", ignore_errors=True)
+                for made, kept in made_files(world):
+                    kept.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copyfile(made, kept)
+                return 0
+            build = package.Build.of(Path(arguments.build_dir or "").resolve())
+            act_current(world, report)
+            root = act_package(build, world, scratch, report)
+            packaged = act_play(root, world, scratch, report)
+            act_as_play(build, world, packaged, scratch, report)
+            act_reported(build, world, scratch, report)
+            act_refused(build, editor, world, root, scratch, report)
+    except (Failed, package.PackageError, package.release.ReleaseError,
+            subprocess.TimeoutExpired) as failure:
+        print(f"\nFAILED  {failure}")
+        report.failed(str(failure))
+    return report.summarise()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

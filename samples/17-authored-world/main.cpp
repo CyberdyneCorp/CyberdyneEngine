@@ -4,9 +4,15 @@
 //   --world <dir>        what cy_world_cook wrote; a packaged game has its own
 //   --placements <file>  write every plant and patch of grass the game holds
 //   --picture <file.png> draw one picture and leave: --size, --at, --look, --fov
-//   --play               fly through it in a window (samples/play)
+//   --play               play it in a window (samples/play): its behaviours' camera, or one that
+//   flies
+//   --module <file>      the project's Swift module; a packaged game has its own
+//   --state <file>       with --play: write the state the world was left in, and a digest of every
+//   tick
 //
-//   --check              load the world, say what it holds and leave, as with none of the others
+//   --check              start the world without a window, say what it holds and leave, as with
+//   none of
+//                        the others
 
 #include <cy/backends/rhi/vulkan/vulkan_backend.h>
 #include <cy/core/memory/hash.h>
@@ -45,6 +51,8 @@ struct Arguments {
     std::string world;
     std::string placements;
     std::string picture;
+    std::string module;
+    std::string state;
     u32 width = 1280;
     u32 height = 720;
     /// The time the picture is of: where the clouds have drifted to and how the wind bends.
@@ -97,6 +105,10 @@ struct Arguments {
         out.placements = value;
     } else if (is("--picture")) {
         out.picture = value;
+    } else if (is("--module")) {
+        out.module = value;
+    } else if (is("--state")) {
+        out.state = value;
     } else if (is("--size")) {
         return read_size(value, out.width, out.height);
     } else if (is("--seconds")) {
@@ -185,7 +197,53 @@ struct Arguments {
     return errors == 0 ? 0 : 1;
 }
 
-[[nodiscard]] int play(const AuthoredWorld& world, const Arguments& arguments) noexcept {
+[[nodiscard]] int refused(const std::string& detail, const cy::Error& error) noexcept {
+    std::fprintf(stderr, "%s: the world cannot be played: %s", kTag, detail.c_str());
+    // A refusal that names a node or an export already ends with its reason.
+    if (detail.find(error.message) == std::string::npos) {
+        std::fprintf(stderr, ": %s", error.message);
+    }
+    std::fputc('\n', stderr);
+    return 1;
+}
+
+[[nodiscard]] int written(const std::string& path, const std::string& text) noexcept {
+    if (std::ofstream(path, std::ios::binary) << text) {
+        return 0;
+    }
+    std::fprintf(stderr, "%s: %s could not be written\n", kTag, path.c_str());
+    return 1;
+}
+
+/// `--capture`: a frame as the window showed it, the interface included.
+[[nodiscard]] Status keep_frame(const std::string& directory, cy::u64 frame,
+                                cy::Span<const u32> pixels, u32 width, u32 height) {
+    cy::render_test::Image image(cy::system_allocator(cy::MemoryDomain::Engine));
+    image.width = width;
+    image.height = height;
+    char name[32] = {};
+    (void)std::snprintf(name, sizeof(name), "/frame_%05llu.png",
+                        static_cast<unsigned long long>(frame));
+    const Status copied = image.texels.append(pixels);
+    return copied ? cy::render_test::write_png((directory + name).c_str(), image) : copied;
+}
+
+/// Everything a run needs but a window: the bodies, the module, every behaviour and its exports.
+[[nodiscard]] int check(AuthoredWorld& world, const Arguments& arguments) {
+    cy::Allocator& allocator = cy::system_allocator(cy::MemoryDomain::Engine);
+    sample::authored::WorldGame game(allocator, world, nullptr, arguments.eye, arguments.width,
+                                     arguments.height);
+    std::string detail;
+    if (Status started = game.start(arguments.world, arguments.module, detail); !started) {
+        return refused(detail, started.error());
+    }
+    const auto& report = game.play().session().report();
+    std::printf("world ready entities=%u bodies=%u behaviours=%u\n", report.entities, report.bodies,
+                game.play().game().count());
+    return 0;
+}
+
+[[nodiscard]] int play(AuthoredWorld& world, const Arguments& arguments) {
     cy::Allocator& allocator = cy::system_allocator(cy::MemoryDomain::Engine);
     cy::play::PlayHost host(allocator);
     if (Status opened = host.open(arguments.play.options); !opened) {
@@ -195,6 +253,12 @@ struct Arguments {
             return 0;
         }
         return failed("--play", opened.error());
+    }
+    if (!arguments.play.capture_directory.empty()) {
+        host.on_capture = [&arguments](cy::u64 frame, cy::Span<const u32> pixels, u32 across,
+                                       u32 down) {
+            return keep_frame(arguments.play.capture_directory, frame, pixels, across, down);
+        };
     }
     const auto width = static_cast<u32>(arguments.play.options.window_width);
     const auto height = static_cast<u32>(arguments.play.options.window_height);
@@ -206,16 +270,23 @@ struct Arguments {
         ready = view->start(world, arguments.world, width, height);
         eye = arguments.placed ? eye : view->first_eye();
     }
-    sample::authored::WorldGame game(allocator, view.get(), eye, width, height);
-    ready = ready ? game.start(allocator) : ready;
-    ready = ready ? host.attach(game) : ready;
     int code = 0;
-    if (!ready) {
-        code = failed("--play", ready.error());
-    } else if (const auto report = host.run(); report) {
-        cy::play::print_play_report(*report);
-    } else {
-        code = failed("--play", report.error());
+    {
+        sample::authored::WorldGame game(allocator, world, view.get(), eye, width, height);
+        std::string detail = "the picture";
+        ready = ready ? game.start(arguments.world, arguments.module, detail) : ready;
+        if (!arguments.state.empty()) {
+            game.play().record();
+        }
+        ready = ready ? host.attach(game) : ready;
+        if (!ready) {
+            code = refused(detail, ready.error());
+        } else if (const auto report = host.run(); report) {
+            cy::play::print_play_report(*report);
+            code = arguments.state.empty() ? 0 : written(arguments.state, game.play().state());
+        } else {
+            code = failed("--play", report.error());
+        }
     }
     view.reset();
     host.close();
@@ -238,6 +309,7 @@ int main(int process_argc, char** process_argv) {
     }
     if (launch.packaged()) {
         arguments.world = launch.content("", "world");
+        arguments.module = launch.library("", sample::authored::kModuleLibrary);
     }
     cy::play::finish_play_arguments(
         arguments.play, "CyberdyneWorld",
@@ -250,7 +322,7 @@ int main(int process_argc, char** process_argv) {
         std::fprintf(stderr, "%s: %s: %s\n", kTag, detail.c_str(), world.error().message);
         return 1;
     }
-    const AuthoredWorld& loaded = **world;
+    AuthoredWorld& loaded = **world;
     const std::string placements =
         sample::authored::describe_placements(loaded.foliage.painted, loaded.foliage.keys.span());
     std::printf(
@@ -258,13 +330,11 @@ int main(int process_argc, char** process_argv) {
         loaded.foliage.painted.plant_count(), loaded.foliage.keys.size(),
         loaded.foliage.painted.clusters().size(), loaded.files.size(),
         static_cast<unsigned long long>(cy::hash_bytes(placements.data(), placements.size(), 0)));
-    if (!arguments.placements.empty() &&
-        !(std::ofstream(arguments.placements, std::ios::binary) << placements)) {
-        std::fprintf(stderr, "%s: %s could not be written\n", kTag, arguments.placements.c_str());
+    if (!arguments.placements.empty() && written(arguments.placements, placements) != 0) {
         return 1;
     }
     if (!arguments.picture.empty()) {
         return picture(loaded, arguments);
     }
-    return arguments.play.play ? play(loaded, arguments) : 0;
+    return arguments.play.play ? play(loaded, arguments) : check(loaded, arguments);
 }

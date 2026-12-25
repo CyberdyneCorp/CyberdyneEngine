@@ -1,0 +1,133 @@
+// SPDX-License-Identifier: MIT
+#include "world_play.h"
+
+#include <cy/core/assets/file.h>
+#include <cy/core/memory/hash.h>
+
+#include <algorithm>
+#include <cstdio>
+
+#if defined(CY_PHYSICS)
+#    include <cy/backends/physics/jolt/server.h>
+#else
+#    include <cy/servers/physics/reference/server.h>
+#endif
+
+namespace sample::authored {
+namespace {
+
+using cy::Allocator;
+using cy::f32;
+using cy::Status;
+
+/// Bodies beyond the world's own: the terrain, and a character for every node that asks for one.
+constexpr cy::u32 kFewestBodies = 1024;
+
+[[nodiscard]] cy::Expected<cy::physics::PhysicsServer*, cy::Error> make_solver(
+    Allocator& allocator) noexcept {
+#if defined(CY_PHYSICS)
+    // No job system: one thread, so a tick is the same on every machine.
+    return cy::physics::jolt::create_server(allocator, nullptr);
+#else
+    return cy::physics::reference::create_server(allocator);
+#endif
+}
+
+void destroy_solver(cy::physics::PhysicsServer* server, Allocator& allocator) noexcept {
+#if defined(CY_PHYSICS)
+    cy::physics::jolt::destroy_server(server, allocator);
+#else
+    cy::physics::reference::destroy_server(server, allocator);
+#endif
+}
+
+}  // namespace
+
+WorldPlay::~WorldPlay() {
+    game_.stop();
+    (void)session_.stop();
+    if (physics_ != nullptr) {
+        physics_->shutdown();
+        destroy_solver(physics_, *allocator_);
+    }
+}
+
+Status WorldPlay::read_manifest(const std::string& directory, std::string& detail) {
+    detail = kModuleName;
+    cy::Array<cy::u8> bytes(*allocator_);
+    if (!cy::assets::fs::read_whole((directory + "/" + kModuleName).c_str(), bytes)) {
+        return cy::fail(cy::ErrorCode::NotFound,
+                        "the world has behaviours, and nothing says what their module is");
+    }
+    manifest_text_.assign(bytes.begin(), bytes.end());
+    manifest_text_.push_back('\0');
+    const auto parsed = cy::abi::parse_module_manifest(manifest_text_.data());
+    if (!parsed) {
+        return cy::make_unexpected(parsed.error());
+    }
+    manifest_ = *parsed;
+    return cy::ok();
+}
+
+Status WorldPlay::start(const std::string& directory, const std::string& library,
+                        std::string& detail) {
+    detail = "the physics solver";
+    if (physics_ == nullptr) {
+        const auto made = make_solver(*allocator_);
+        if (!made) {
+            return cy::make_unexpected(made.error());
+        }
+        physics_ = *made;
+        if (Status ready = physics_->initialize(); !ready) {
+            return ready;
+        }
+    }
+    cy::game_backend::AuthoredPlayStart what;
+    what.library = library;
+    what.ground = &world_->ground.snapshot;
+    if (cy::game_backend::has_behaviours(world_->world)) {
+        if (Status read = read_manifest(directory, detail); !read) {
+            return read;
+        }
+        what.manifest = manifest_;
+    }
+    cy::gameplay::PlayConfiguration configuration;
+    configuration.physics = physics_;
+    configuration.body_capacity =
+        std::max(kFewestBodies, static_cast<cy::u32>(world_->world.nodes().size()) * 2U);
+    configuration.gameplay_tick = [](void* user, cy::gameplay::PlaySession&, f32 dt) noexcept {
+        return static_cast<WorldPlay*>(user)->game_.tick(dt);
+    };
+    configuration.gameplay_user = this;
+    detail = "the world";
+    if (Status entered = session_.enter(configuration); !entered) {
+        return entered;
+    }
+    if (Status started = game_.start(session_, world_->world, what); !started) {
+        detail = game_.problem();
+        (void)session_.stop();
+        return started;
+    }
+    detail.clear();
+    return cy::ok();
+}
+
+Status WorldPlay::tick(cy::Nanoseconds now) noexcept {
+    game_.resolve_input(now, session_.clock().delta_seconds());
+    Status ticked = session_.tick();
+    if (ticked && recording_) {
+        const std::string text = game_.describe();
+        digest_ = cy::hash_bytes(text.data(), text.size(), digest_);
+    }
+    return ticked;
+}
+
+std::string WorldPlay::state() const {
+    char line[96] = {};
+    (void)std::snprintf(line, sizeof(line), "ticks %llu digest %016llx\n",
+                        static_cast<unsigned long long>(session_.report().ticks),
+                        static_cast<unsigned long long>(digest_));
+    return line + game_.describe();
+}
+
+}  // namespace sample::authored

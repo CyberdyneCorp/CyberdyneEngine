@@ -21,9 +21,15 @@ set(authored_viewport "${CMAKE_SOURCE_DIR}/samples/05b-editor-window/runtime")
 cy_add_module(
     NAME cy_sample_authored_world
     LAYER tools
-    SOURCES world_package.cpp
+    SOURCES world_package.cpp world_play.cpp
     PUBLIC_INCLUDE_DIRS "${CMAKE_CURRENT_SOURCE_DIR}"
-    PUBLIC_DEPENDENCIES cy::core-assets cy::foliage cy::terrain cy::scene cy::scene-serialization)
+    PUBLIC_DEPENDENCIES cy::core-assets cy::foliage cy::game-backend-play cy::gameplay-play
+                        cy::terrain cy::scene cy::scene-serialization
+    PRIVATE_DEPENDENCIES cy::physics-reference)
+if(CY_PHYSICS)
+    target_link_libraries(cy_sample_authored_world PRIVATE cy::physics-jolt)
+    target_compile_definitions(cy_sample_authored_world PRIVATE CY_PHYSICS=1)
+endif()
 
 cy_add_module(
     NAME cy_world_cook
@@ -107,6 +113,19 @@ target_include_directories(cy_sample_authored-world
 # A game is told where its content is, so the viewport's own search has nowhere to look.
 target_compile_definitions(cy_sample_authored-world PRIVATE CY_COOKED_PLANTS="" CY_EDITOR_ENGINE_ROOT="")
 
+# The editor's Play mode over an exported world, for smoke.playable_world to compare the game with.
+if(CY_BUILD_TESTS AND TARGET cy::physics-jolt)
+    cy_add_module(
+        NAME cy_world_play_reference
+        LAYER tools
+        TYPE EXECUTABLE
+        SOURCES tests/play_reference.cpp world_cook.cpp "${authored_viewport}/script_runtime.cpp"
+        PRIVATE_DEPENDENCIES cy_sample_authored_world cy_sample_plants cy::editor-backend cy::import
+                             cy::game-backend-play cy::physics-jolt cy::sample-play)
+    target_include_directories(cy_world_play_reference PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}"
+                                                               "${authored_viewport}")
+endif()
+
 # smoke.packaged_world: the sample painted by a staged editor, packaged, unpacked and run, and the
 # plants it holds compared with the ones the editor placed. tools/ship/test_packaged_world.py.
 find_package(Python3 3.9 QUIET COMPONENTS Interpreter)
@@ -135,3 +154,40 @@ add_test(NAME smoke.packaged_world
 set_tests_properties(smoke.packaged_world PROPERTIES
                      LABELS "smoke" TIMEOUT "${authored_smoke_timeout}")
 cy_sample_requires_editor("${authored_profile}" smoke.packaged_world)
+
+# smoke.playable_world: a level with behaviours, packaged, played with a recorded input and compared
+# with the editor's Play mode. tools/ship/test_playable_world.py.
+if(NOT TARGET cy_world_play_reference OR NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    return()
+endif()
+set(authored_driver "${CMAKE_SOURCE_DIR}/bindings/swift/tools/cy_swift_module.py")
+execute_process(COMMAND "${Python3_EXECUTABLE}" "${authored_driver}" --probe
+                RESULT_VARIABLE authored_swift_result
+                OUTPUT_QUIET ERROR_QUIET)
+if(NOT authored_swift_result EQUAL 0)
+    message(STATUS "samples/17-authored-world: no Swift toolchain; smoke.playable_world is not registered")
+    return()
+endif()
+# The module the packager compiles, compiled here first: a cold build of CyberdyneKit and its macros
+# takes minutes, which is a build's time to spend and not a test's. tools/ship/package.py's
+# compile_behaviours builds in the same directory with the same arguments.
+set(authored_module "${CMAKE_BINARY_DIR}/world-module")
+file(GLOB authored_game CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/playable/game/*.swift")
+file(GLOB_RECURSE authored_kit CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/bindings/swift/Sources/*")
+add_custom_command(
+    OUTPUT "${authored_module}/out/libCyGame_g0.so"
+    COMMAND "${Python3_EXECUTABLE}" "${authored_driver}" --work "${authored_module}"
+            --out "${authored_module}/out" --generation "0=${CMAKE_CURRENT_SOURCE_DIR}/playable/game"
+            --configuration release --static-stdlib
+    DEPENDS "${authored_driver}" "${CMAKE_SOURCE_DIR}/bindings/swift/Package.swift" ${authored_game}
+            ${authored_kit}
+    COMMENT "Building the 17-authored-world level's module (Swift)"
+    VERBATIM)
+add_custom_target(cy_authored_world_module ALL DEPENDS "${authored_module}/out/libCyGame_g0.so")
+add_test(NAME smoke.playable_world
+         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/ship/test_playable_world.py"
+                 --build-dir "${CMAKE_BINARY_DIR}" --profile "${authored_profile}"
+         WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
+set_tests_properties(smoke.playable_world PROPERTIES
+                     LABELS "smoke" TIMEOUT "${authored_smoke_timeout}")
+cy_sample_requires_editor("${authored_profile}" smoke.playable_world)

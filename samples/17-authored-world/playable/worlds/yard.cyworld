@@ -1,0 +1,347 @@
+cyworld 1
+type 1 runtime "BehaviourRef"
+  field 1 int "instance" ""
+type 2 runtime "ChildOrder"
+  field 2 int "value" ""
+type 3 runtime "Transform"
+  field 3 quat "rotation" ""
+  field 4 vec3 "translation" ""
+  field 5 vec3 "scale" ""
+type 4 runtime "NodeFlags"
+  field 6 bool "visible" ""
+  field 7 bool "enabled" ""
+type 5 runtime "NodeState"
+type 6 runtime "SceneRef"
+  field 8 int "scene" ""
+type 7 runtime "WorldTransform"
+type 8 runtime "TerrainAuthoring"
+  field 9 text "source" "Source heightmap asset."
+  field 18 float "extent" "Metres along each edge of the square terrain, more than 0 and at most 65536."
+  field 19 int "tiles" "Engine tiles along each edge, from 1 to 16. A tile is 64 quads, so 2 tiles over 128 metres is one metre between samples."
+  field 20 text "ground" "Material of the unpainted ground: a shipped one as engine:ground/ and grass, dirt, rock, sand, gravel, meadow or field, or a project-relative asset. Empty is plain grey."
+  field 64 int "foliage_seed" "Where every painted plant stands and how it is turned."
+type 9 authoring "TerrainMaterialLayer"
+  field 10 text "material" "Material asset painted by this layer."
+  field 11 int "order" "Stable layer evaluation order."
+type 10 authoring "TerrainModifier"
+  field 12 text "kind" "Sculpt or material-paint operation."
+  field 13 int "order" "Stable modifier evaluation order."
+  field 14 bool "enabled" "Whether evaluation includes this modifier."
+  field 15 text "layer" "Stable material-layer identity, or empty for sculpting."
+  field 16 vec4 "brush" "Radius, strength, falloff, and spacing."
+  field 17 bytes "stroke" "Versioned ordered brush samples."
+  field 21 float "amplitude" "Metres of change for noise and craters; strength from 0 to 1 for erosion."
+  field 22 float "size" "Metres: a noise period, a crater radius or a road width."
+  field 23 int "iterations" "Noise octaves or erosion passes."
+  field 24 int "seed" "Which hills a noise draws."
+  field 25 bool "has_height" "Whether a road levels to its height rather than the ground under it."
+  field 26 float "height" "Metres a road levels to."
+  field 27 float "falloff" "Metres beyond a road's edge over which the ground returns to its own height."
+type 11 runtime "LightSource"
+  field 28 int "kind" "The authored kind value."
+  field 29 float "color.r" "The authored color.r value."
+  field 30 float "color.g" "The authored color.g value."
+  field 31 float "color.b" "The authored color.b value."
+  field 32 float "intensity" "The authored intensity value."
+  field 33 float "range" "The authored range value."
+  field 34 float "inner_cone" "The authored inner_cone value."
+  field 35 float "outer_cone" "The authored outer_cone value."
+  field 36 bool "casts_shadow" "The authored casts_shadow value."
+  field 37 bool "enabled" "The authored enabled value."
+type 12 runtime "CloudVolume"
+  field 38 bool "enabled" "The authored enabled value."
+  field 39 text "cover" "The authored cover value."
+  field 40 bool "override_coverage" "The authored override_coverage value."
+  field 41 float "coverage" "The authored coverage value."
+  field 42 text "quality" "The authored quality value."
+  field 43 text "self_shadow" "The authored self_shadow value."
+type 13 runtime "MeshRenderer"
+  field 44 text "mesh" "The mesh asset this entity draws."
+  field 45 text "material" "The material this entity draws with."
+type 14 runtime "ScriptBehaviour"
+  field 46 text "class" "The registered Swift behaviour to run during Play."
+  field 47 float "speed" "An override of the behaviour's exported property of this name."
+  field 48 float "cameraDistance" "An override of the behaviour's exported property of this name."
+  field 55 float "lift" "An override of the behaviour's exported property of this name."
+  field 56 float "liftSpeed" "An override of the behaviour's exported property of this name."
+  field 57 float "degreesPerSecond" "An override of the behaviour's exported property of this name."
+type 15 runtime "RigidBody"
+  field 49 float "mass" "Kilograms. Zero derives the mass from the colliders' volumes and densities, which is what a body usually wants."
+  field 50 float "gravity_scale" "How strongly gravity acts on this body. One is normal, zero is weightless."
+type 16 runtime "Collider"
+  field 51 text "shape" "Which shape: box, sphere, capsule or cylinder."
+  field 52 vec3 "extent" "A box's half extents, in metres."
+  field 53 float "radius" "A sphere's, capsule's or cylinder's radius, in metres."
+  field 54 float "height" "A capsule's or cylinder's TOTAL height, in metres, including the capsule's caps."
+type 17 runtime "StaticBody"
+type 18 runtime "KinematicBody"
+type 19 authoring "FoliageStroke"
+  field 58 text "plant" "The species, or * for an erase of every one."
+  field 59 text "tool" "Paint or erase."
+  field 60 vec4 "limits" "Least and greatest slope in degrees, then height in metres."
+  field 61 int "order" "Stable stroke evaluation order."
+  field 62 bool "enabled" "Whether evaluation includes this stroke."
+  field 63 bytes "stroke" "Versioned brush and its ordered samples. The strength is the density."
+node 0 - "" "Terrain"
+  component 8
+    field 9 ""
+    field 18 48
+    field 19 3
+    field 20 "engine:ground/meadow"
+    field 64 1
+node 1 0 "" "Noise"
+  component 10
+    field 12 "noise"
+    field 13 0
+    field 14 true
+    field 15 ""
+    field 16 8 0.5 0.5 0.16
+    field 17 -
+    field 21 0.7
+    field 22 24
+    field 23 3
+    field 24 5
+    field 25 false
+    field 26 0
+node 2 0 "" "Path"
+  component 9
+    field 10 "engine:ground/dirt"
+    field 11 0
+node 3 0 "" "Rock"
+  component 9
+    field 10 "engine:ground/rock"
+    field 11 1
+node 4 0 "" "Road"
+  component 10
+    field 12 "road"
+    field 13 1
+    field 14 true
+    field 15 "1fa47bf8dc3879dbeac8fb3d205d81b1"
+    field 16 8 0.5 0.5 0.16
+    field 17 01000000000000410000003f0000003f0ad7233e030000000000003f0000803f0000803f0000003f9a99193f0000803f0000003f000000000000803f
+    field 21 0
+    field 22 5
+    field 23 0
+    field 24 0
+    field 25 false
+    field 26 0
+    field 27 3
+node 5 0 "" "Paint stroke"
+  component 10
+    field 12 "paint"
+    field 13 2
+    field 14 true
+    field 15 "71026417d43879f6310f9cc0f1f14516"
+    field 16 3.4 0.9 0.6 0.16
+    field 17 010000009a9959406666663f9a99193f0ad7233e010000000ad7a33e7b142e3f0000803f
+node 6 0 "" "Hole stroke"
+  component 10
+    field 12 "hole"
+    field 13 3
+    field 14 true
+    field 15 ""
+    field 16 1.6 1 0 0.16
+    field 17 01000000cdcccc3f0000803f000000000ad7233e010000000ad7a33e7b142e3f0000803f
+node 7 0 "" "Paint grass"
+  component 19
+    field 58 "grass"
+    field 59 "paint"
+    field 60 0 90 -10000 10000
+    field 61 0
+    field 62 true
+    field 63 01000000000000410000803f0000003f0ad7233e060000000000803e9a99593f0000803fec51383fcdcc4c3f0000803fcdcc4c3f9a99193f0000803fcdcc4c3e6666e63e0000803f0000403f9a99993e0000803f0000803ecdcc4c3e0000803f
+node 8 0 "" "Paint fir"
+  component 19
+    field 58 "fir"
+    field 59 "paint"
+    field 60 0 90 -10000 10000
+    field 61 1
+    field 62 true
+    field 63 0100000000009040cdcc4c3f0000003f0ad7233e04000000cdcccc3d0000003f0000803f8fc2f53dcdcc4c3e0000803fae47613fcdcccc3e0000803f6666663f9a99193e0000803f
+node 9 0 "" "Paint broadleaf tree"
+  component 19
+    field 58 "broadleaf"
+    field 59 "paint"
+    field 60 0 90 -10000 10000
+    field 61 2
+    field 62 true
+    field 63 0100000000006040cdcc4c3f0000003f0ad7233e020000009a99593fae47613f0000803fcdcccc3d6666663f0000803f
+node 10 0 "" "Erase every plant"
+  component 19
+    field 58 "*"
+    field 59 "erase"
+    field 60 0 90 -10000 10000
+    field 61 3
+    field 62 true
+    field 63 01000000666626400000803fcdcc4c3e0ad7233e070000000000003f0000803f0000803f0000003fcdcc4c3f0000803f0000003f9a99193f0000803f0000003fcdcccc3e0000803f0000003fcdcc4c3e0000803f0000003f000000000000803f0ad7a33e7b142e3f0000803f
+node 11 - "" "Directional Light"
+  component 3
+    field 3 -0.329809 0.404739 0.159316 0.837873
+    field 4 0 30 0
+    field 5 1 1 1
+  component 11
+    field 28 0
+    field 29 1
+    field 30 1
+    field 31 1
+    field 32 100000
+    field 33 0
+    field 34 0
+    field 35 0.7853982
+    field 36 true
+    field 37 true
+node 12 - "" "Volumetric Clouds"
+  component 12
+    field 38 true
+    field 39 "broken"
+    field 40 false
+    field 41 0.57
+    field 42 "balanced"
+    field 43 "neutral"
+node 13 - "" "Player"
+  component 3
+    field 3 0 0 0 1
+    field 4 24 1.6 41
+    field 5 1 1 1
+  component 13
+    field 44 "assets/primitives/Player.cyprim"
+    field 45 ""
+  component 14
+    field 46 "Walker"
+    field 47 3.5
+    field 48 4.5
+node 14 - "" "Crate"
+  component 3
+    field 3 0 0 0 1
+    field 4 24 1.6 36
+    field 5 1 1 1
+  component 13
+    field 44 "assets/primitives/Crate.cyprim"
+    field 45 ""
+  component 15
+    field 49 20
+    field 50 1
+  component 16
+    field 51 "box"
+    field 52 0.45 0.45 0.45
+    field 53 0.5
+    field 54 2
+node 15 - "" "Button"
+  component 3
+    field 3 0 0 0 1
+    field 4 24 0.4 29
+    field 5 1 1 1
+  component 13
+    field 44 "assets/primitives/Button.cyprim"
+    field 45 ""
+  component 14
+    field 46 "GateButton"
+    field 55 2.6
+    field 56 1.5
+  component 16
+    field 51 "box"
+    field 52 1.2 0.7 0.2
+    field 53 0.5
+    field 54 2
+  component 17
+node 16 - "" "Gate"
+  component 3
+    field 3 0 0 0 1
+    field 4 24 1.2 22
+    field 5 1 1 1
+  component 13
+    field 44 "assets/primitives/Gate.cyprim"
+    field 45 ""
+  component 16
+    field 51 "box"
+    field 52 1.7 1.3 0.125
+    field 53 0.5
+    field 54 2
+  component 18
+node 17 - "" "LeftWall"
+  component 3
+    field 3 0 0 0 1
+    field 4 18.2 1 22
+    field 5 1 1 1
+  component 13
+    field 44 "assets/primitives/LeftWall.cyprim"
+    field 45 ""
+  component 16
+    field 51 "box"
+    field 52 4 1.7 0.3
+    field 53 0.5
+    field 54 2
+  component 17
+node 18 - "" "RightWall"
+  component 3
+    field 3 0 0 0 1
+    field 4 29.8 1 22
+    field 5 1 1 1
+  component 13
+    field 44 "assets/primitives/RightWall.cyprim"
+    field 45 ""
+  component 16
+    field 51 "box"
+    field 52 4 1.7 0.3
+    field 53 0.5
+    field 54 2
+  component 17
+node 19 - "" "Beacon"
+  component 3
+    field 3 0 0 0 1
+    field 4 24 2 12
+    field 5 1 1 1
+  component 13
+    field 44 "assets/primitives/Beacon.cyprim"
+    field 45 ""
+  component 14
+    field 46 "Beacon"
+    field 57 60
+node 20 - "" "Lower"
+  component 3
+    field 3 0 0 0 1
+    field 4 27.5 1.4 33
+    field 5 1 1 1
+  component 13
+    field 44 "assets/primitives/Lower.cyprim"
+    field 45 ""
+  component 15
+    field 49 12
+    field 50 1
+  component 16
+    field 51 "box"
+    field 52 0.4 0.4 0.4
+    field 53 0.5
+    field 54 2
+node 21 - "" "Upper"
+  component 3
+    field 3 0 0 0 1
+    field 4 27.6 2.4 33.1
+    field 5 1 1 1
+  component 13
+    field 44 "assets/primitives/Upper.cyprim"
+    field 45 ""
+  component 15
+    field 49 8
+    field 50 1
+  component 16
+    field 51 "box"
+    field 52 0.35 0.35 0.35
+    field 53 0.5
+    field 54 2
+node 22 - "" "Ball"
+  component 3
+    field 3 0 0 0 1
+    field 4 15.4 3 32.6
+    field 5 1 1 1
+  component 13
+    field 44 "assets/primitives/Ball.cyprim"
+    field 45 ""
+  component 15
+    field 49 5
+    field 50 1
+  component 16
+    field 51 "sphere"
+    field 52 0.5 0.5 0.5
+    field 53 0.4
+    field 54 2

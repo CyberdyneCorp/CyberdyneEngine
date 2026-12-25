@@ -1,0 +1,67 @@
+// SPDX-License-Identifier: MIT
+#ifndef CY_SAMPLE_AUTHORED_WORLD_PLAY_H
+#define CY_SAMPLE_AUTHORED_WORLD_PLAY_H
+// A packaged world, simulated: the editor's play session and the game on it
+// (`cy::game_backend::AuthoredPlay`), started from what the package holds.
+
+#include <cy/game_backend/authored_play.h>
+#include <cy/gameplay/play/session.h>
+#include <cy/servers/input/server.h>
+#include <cy/servers/physics/server.h>
+
+#include <string>
+#include <vector>
+
+#include "world_package.h"
+
+namespace sample::authored {
+
+class WorldPlay {
+public:
+    /// `world` is simulated in place: its placements are the simulation's until this is gone.
+    WorldPlay(cy::Allocator& allocator, AuthoredWorld& world,
+              cy::input::InputServer& input) noexcept
+        : allocator_(&allocator),
+          world_(&world),
+          session_(allocator, world.world),
+          game_(allocator, input) {}
+    ~WorldPlay();
+
+    WorldPlay(const WorldPlay&) = delete;
+    WorldPlay& operator=(const WorldPlay&) = delete;
+    WorldPlay(WorldPlay&&) = delete;
+    WorldPlay& operator=(WorldPlay&&) = delete;
+
+    /// `directory` holds the package, `library` is the Swift module or empty. On a refusal `detail`
+    /// names what was refused, and nothing is running.
+    [[nodiscard]] cy::Status start(const std::string& directory, const std::string& library,
+                                   std::string& detail);
+
+    /// One fixed step, with the input that arrived up to `now`.
+    [[nodiscard]] cy::Status tick(cy::Nanoseconds now) noexcept;
+    [[nodiscard]] cy::game_backend::AuthoredPlay& game() noexcept { return game_; }
+    [[nodiscard]] const cy::gameplay::PlaySession& session() const noexcept { return session_; }
+
+    /// Folds the state after every tick from here on, for `state`.
+    void record() noexcept { recording_ = true; }
+    /// The digest of every tick since `record`, and the state now, as text.
+    [[nodiscard]] std::string state() const;
+
+private:
+    [[nodiscard]] cy::Status read_manifest(const std::string& directory, std::string& detail);
+
+    cy::Allocator* allocator_;
+    AuthoredWorld* world_;
+    cy::physics::PhysicsServer* physics_ = nullptr;
+    cy::gameplay::PlaySession session_;
+    cy::game_backend::AuthoredPlay game_;
+    /// What the manifest's strings point into.
+    std::vector<char> manifest_text_;
+    cy::abi::ModuleManifest manifest_;
+    bool recording_ = false;
+    cy::u64 digest_ = 0;
+};
+
+}  // namespace sample::authored
+
+#endif  // CY_SAMPLE_AUTHORED_WORLD_PLAY_H

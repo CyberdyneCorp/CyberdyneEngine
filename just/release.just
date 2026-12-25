@@ -63,6 +63,16 @@ author-sample-world *args:
     just build-editor --profile "${profile}"
     python3 tools/ship/test_packaged_world.py --profile "${profile}" --update
 
+# Rewrite samples/17-authored-world/playable's world and export from its script, with an editor built
+# first. Usage: just author-playable-world [--profile <name>]
+author-playable-world *args:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd "{{root}}"
+    IFS=$'\t' read -r profile _rest <<< "$(just _split --profile dev {{args}})"
+    just build-editor --profile "${profile}"
+    python3 tools/ship/test_playable_world.py --profile "${profile}" --update
+
 # Every game this host built, packaged from the release profile into dist/releases/<version>/games,
 # and refused when the tree is not the release profile.
 # Package every game for this host as a release. Usage: just release-games [--key <file>]
