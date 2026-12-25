@@ -172,11 +172,7 @@ fn play_in_view(panels: &mut Panels<'_>, ui: &mut egui::Ui, rect: egui::Rect, dr
     }
     let response = ui.interact(rect, ui.id().with("cy-game-surface"), egui::Sense::click());
     let game = &mut panels.inputs.game;
-    game.view = if response.clicked() {
-        GameView::Clicked
-    } else {
-        GameView::Playing
-    };
+    game.view = GameView::of(&response);
     let hint = if game.active() {
         "Esc gives the keyboard and mouse back"
     } else {
