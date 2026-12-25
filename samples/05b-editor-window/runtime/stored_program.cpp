@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 #include "stored_program.h"
 
+#include "scene_shader_sources.h"
+
 #include <cy/backends/shader/library.h>
 #include <cy/core/assets/file.h>
 #include <cy/core/assets/hash.h>
@@ -156,6 +158,10 @@ std::string stored_program_path(std::string_view source) {
     return path + ".cysurface";
 }
 
+std::string_view scene_shader_sources() noexcept {
+    return kSceneShaderSources;
+}
+
 Status write_stored_program(std::string_view source, const SceneProgram& program,
                             Array<u8>& out) noexcept {
     Allocator& allocator = out.allocator();
@@ -184,6 +190,7 @@ Status write_stored_program(std::string_view source, const SceneProgram& program
     serialize::RecordWriter writer(out);
     return writer.put_u32(kMagic)
         .put_u32(kStoredProgramVersion)
+        .put_text(scene_shader_sources())
         .put_text(text_of(assets::content_hash(body.data(), body.size())))
         .put_text(text_of(body.span()))
         .status();
@@ -198,6 +205,12 @@ Expected<SceneProgram, Error> read_stored_program(std::string_view source, Span<
     if (file.take_u32() != kStoredProgramVersion) {
         return fail(ErrorCode::Unsupported,
                     "its stored shaders are of another version; package the world again");
+    }
+    const std::string_view sources = file.take_text();
+    if (!file.failed() && sources != scene_shader_sources()) {
+        return fail(ErrorCode::Unsupported,
+                    "its stored shaders were compiled from other shader sources than this game's; "
+                    "package the world again");
     }
     const std::string_view recorded = file.take_text();
     const std::string_view body = file.take_text();

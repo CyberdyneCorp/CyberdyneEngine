@@ -6,4 +6,6 @@
 - [x] 2.1 A release takes a development build's cook, or says what to build
 - [x] 3.1 `smoke.packaged_material_cook`, `smoke.packaged_materials`
 - [x] 3.2 Faults put back (`evidence/falsification.txt`), costs (`evidence/cost.txt`)
+- [x] 3.3 `smoke.playable_world` in builds with no shader compiler
+- [x] 3.4 A cook built from other shader sources than the game is refused, and so are its shaders
 - [x] 4.1 The example level's materials, its picture, and the guides

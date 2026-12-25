@@ -16,8 +16,12 @@
 
 namespace cy::sample::editor_window {
 
-/// Bumped when the layout here, or what the scene frame binds for a graph, changes.
-inline constexpr u32 kStoredProgramVersion = 1;
+/// Bumped when the layout here changes.
+inline constexpr u32 kStoredProgramVersion = 2;
+
+/// The digest of the sources this build compiles a graph with, by tools/shaders/source_digest.py.
+/// Shaders are drawn only by a build that has the same.
+[[nodiscard]] std::string_view scene_shader_sources() noexcept;
 
 /// Where the shaders of the graph `source` are, below a project.
 [[nodiscard]] std::string stored_program_path(std::string_view source);
@@ -27,7 +31,7 @@ inline constexpr u32 kStoredProgramVersion = 1;
                                           Array<u8>& out) noexcept;
 
 /// What `write_stored_program` wrote for `source`. Refuses bytes that are damaged, of another
-/// version, or another graph's.
+/// version, compiled from other shader sources, or another graph's.
 [[nodiscard]] Expected<SceneProgram, Error> read_stored_program(std::string_view source,
                                                                 Span<const u8> bytes,
                                                                 Allocator& allocator) noexcept;

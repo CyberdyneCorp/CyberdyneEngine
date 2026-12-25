@@ -14,6 +14,13 @@ offsets are not checked                         cook: a value outside the materi
 a terrain layer's graph is compiled             cook: a terrain layer takes a graph's colour and needs no shader
 the game drops the overrides                    materials: 10619 pixels differ between the game and the viewport
 packaging does not look for a compiler          materials: with no compiler to hand, packaging is refused before it writes
-a cook of any version is taken                  materials: a cook that stores shaders the game does not read is not taken
+a cook of any sources is taken                  materials: a cook built from other shader sources than the game was taken
+the game takes shaders of other sources         cook: shaders that are missing, damaged or of another version are refused by name
+edited sources are not noticed                  materials: shader sources edited since the build are refused before anything is written
+a graph is left out with no compiler            playable, profile build: a build with no shader compiler packaged the level's materials
+the digest leaves the material compiler out     digest: test_every_kind_of_input_counts
 
-cook: smoke.packaged_material_cook.  materials: smoke.packaged_materials.
+With two real builds, the profile one newer: packaging refused, naming the development build's cook.
+
+cook: smoke.packaged_material_cook.  materials: smoke.packaged_materials.  playable: smoke.playable_world.
+digest: tools/shaders/tests/test_source_digest.py.

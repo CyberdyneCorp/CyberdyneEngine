@@ -343,6 +343,11 @@ CY_TEST_CASE("shaders that are missing, damaged or of another version are refuse
     std::string older = whole;
     older[4] = 0;
     CY_CHECK(contains(refused_with(older), "another version"));
+    std::string elsewhere = whole;
+    const usize sources = elsewhere.find(window::scene_shader_sources());
+    CY_REQUIRE(sources != std::string::npos);
+    elsewhere[sources] = elsewhere[sources] == '0' ? '1' : '0';
+    CY_CHECK(contains(refused_with(elsewhere), "other shader sources"));
     const std::string other = slurp(
         level.at("out/project/" + window::stored_program_path(slurp(level.material("paint")))));
     CY_CHECK(contains(refused_with(other), "another graph's"));

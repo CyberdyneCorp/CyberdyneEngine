@@ -18,18 +18,35 @@ endif()
 
 set(authored_viewport "${CMAKE_SOURCE_DIR}/samples/05b-editor-window/runtime")
 
+# What a graph is compiled with, as one digest in the cook and in the game. Run when a file it reads
+# changes.
+find_package(Python3 3.9 COMPONENTS Interpreter REQUIRED)
+set(authored_generated "${CMAKE_CURRENT_BINARY_DIR}/generated")
+set(authored_digest "${CMAKE_SOURCE_DIR}/tools/shaders/source_digest.py")
+add_custom_command(
+    OUTPUT "${authored_generated}/scene_shader_sources.h"
+    COMMAND "${Python3_EXECUTABLE}" "${authored_digest}"
+            --header "${authored_generated}/scene_shader_sources.h"
+            --depfile "${authored_generated}/scene_shader_sources.d"
+    DEPENDS "${authored_digest}"
+    DEPFILE "${authored_generated}/scene_shader_sources.d"
+    COMMENT "Digesting the shader sources a stored material depends on"
+    VERBATIM)
+
 cy_add_module(
     NAME cy_sample_authored_world
     LAYER tools
     SOURCES sound_cook.cpp world_materials.cpp world_package.cpp world_play.cpp world_sound.cpp
             "${authored_viewport}/graph_surface.cpp" "${authored_viewport}/stored_program.cpp"
+            "${authored_generated}/scene_shader_sources.h"
     PUBLIC_INCLUDE_DIRS "${CMAKE_CURRENT_SOURCE_DIR}"
     PUBLIC_DEPENDENCIES cy::core-assets cy::foliage cy::game-backend-play
                         cy::game-backend-sound cy::gameplay-play cy::terrain cy::scene
                         cy::scene-serialization
     PRIVATE_DEPENDENCIES cy::graph-material cy::import cy::physics-reference cy::rendering-material
                          cy::shader cy_sample_plant_trunks)
-target_include_directories(cy_sample_authored_world PRIVATE "${authored_viewport}")
+target_include_directories(cy_sample_authored_world PRIVATE "${authored_viewport}"
+                                                            "${authored_generated}")
 if(CY_PHYSICS)
     target_link_libraries(cy_sample_authored_world PRIVATE cy::physics-jolt)
     target_compile_definitions(cy_sample_authored_world PRIVATE CY_PHYSICS=1)

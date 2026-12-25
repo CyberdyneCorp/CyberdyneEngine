@@ -9,6 +9,7 @@
 #include <cy/scene/serialization/worldfile.h>
 
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "world_materials.h"
@@ -17,8 +18,8 @@ namespace sample::authored {
 
 /// Whether this build has the shader compiler.
 [[nodiscard]] bool compiles_graphs() noexcept;
-/// The version of the shaders it stores, which the game that reads them must share.
-[[nodiscard]] cy::u32 stored_shaders_version() noexcept;
+/// The digest of the sources it compiles them from, which the game that draws them must share.
+[[nodiscard]] std::string_view shader_sources() noexcept;
 
 struct CookedGraph {
     std::string reference;

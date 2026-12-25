@@ -133,7 +133,6 @@ it with the same code.
 - The simulation is drawn as its last tick left it, with no smoothing above 60 frames a second.
 - The navigation mesh stays as it was baked: nothing that moves opens or closes a way.
 - Cut-out and see-through graphs cannot be packaged; the viewport does not draw them either.
-- Nothing checks that a borrowed cook was built from the same shader sources as the game.
 - Linux with Vulkan only.
 - The game's name and icon are the sample's, whatever project is packaged.
 - One terrain, unrotated and unscaled, as in the viewport.

@@ -19,9 +19,9 @@ constexpr int kNeedsCompiler = 3;
 
 int main(int argc, char** argv) {
     if (argc == 2 && std::strcmp(argv[1], "--compiler") == 0) {
-        std::printf("compiler=%s stored_programs=%u\n",
+        std::printf("compiler=%s shader_sources=%s\n",
                     sample::authored::compiles_graphs() ? "slang" : "none",
-                    sample::authored::stored_shaders_version());
+                    std::string(sample::authored::shader_sources()).c_str());
         return 0;
     }
     sample::authored::CookRequest request;

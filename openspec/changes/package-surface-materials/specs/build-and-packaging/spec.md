@@ -20,9 +20,15 @@ with each object's own overrides. Packaging the same world twice SHALL give the 
 - **THEN** a development build's cook SHALL be used, and if there is none packaging SHALL fail before it
   writes a file, saying what to build
 
+#### Scenario: A development build that is out of date
+- **WHEN** the development build was built from other shader sources than the release build, or the sources
+  were edited after the build
+- **THEN** packaging SHALL fail before it writes a file, naming the cook and the command that rebuilds it
+
 ### Requirement: A material that cannot be drawn is refused by name
 Packaging SHALL refuse a world with a graph the viewport cannot draw. A game SHALL refuse to start when a
-graph's stored shaders are missing, damaged, or of another version or graph. Each refusal SHALL name the
+graph's stored shaders are missing, damaged, of another version or graph, or compiled from other shader
+sources than the game was built from. Each refusal SHALL name the
 object and the material.
 
 #### Scenario: A see-through graph

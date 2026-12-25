@@ -127,8 +127,8 @@ bool compiles_graphs() noexcept {
 #endif
 }
 
-cy::u32 stored_shaders_version() noexcept {
-    return window::kStoredProgramVersion;
+std::string_view shader_sources() noexcept {
+    return window::scene_shader_sources();
 }
 
 Status compile_graphs(const std::string& project, const cy::scene::serialization::World& world,

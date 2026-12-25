@@ -365,6 +365,7 @@ quality-shader-headers *args:
     just _report-override CY_BUILD_DIR "${CY_BUILD_DIR:-}"
     echo "==> shader-headers  the check's own negative cases"
     python3 tools/shaders/tests/test_embedded_headers.py
+    python3 tools/shaders/tests/test_source_digest.py
     build_dir="${CY_BUILD_DIR:-build/${profile}}"
     slangc="${build_dir}/Development/bin/slangc"
     if [ ! -x "${slangc}" ]; then

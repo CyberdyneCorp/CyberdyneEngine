@@ -48,8 +48,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools" / "release"))
 sys.path.insert(0, str(ROOT / "tools" / "build"))
+sys.path.insert(0, str(ROOT / "tools" / "shaders"))
 
 import release  # noqa: E402  — tools/release/release.py: the version and the changelog
+import source_digest  # noqa: E402  — tools/shaders/source_digest.py: what a material compiles from
 import symbols  # noqa: E402  — tools/build/symbols.py: stripping, and the symbols archived
 
 MODULE = "libCyGame_g0.so"
@@ -270,21 +272,29 @@ def cook_in(directory: Path, target: str) -> Path:
 
 
 def cook_says(cook: Path) -> dict[str, str]:
-    """Whether a cook has a shader compiler, and which version of the stored shaders it writes."""
+    """Whether a cook has a shader compiler, and the digest of the sources it was built from."""
     told = subprocess.run([str(cook), "--compiler"], capture_output=True, text=True)
     return dict(re.findall(r"(\w+)=(\S+)", told.stdout)) if told.returncode == 0 else {}
 
 
 def compiling_cook(own: Path, target: str, trees: Path = ROOT / "build") -> Path:
-    """The newest cook of a development build whose stored shaders `own`'s game reads. The game that
-    ships is still the release's, and holds no compiler."""
-    reads = cook_says(own).get("stored_programs")
+    """The newest cook of a development build that was built from the shader sources `own` was. The
+    game that ships is still the release's, and holds no compiler."""
+    sources = cook_says(own).get("shader_sources")
+    outdated = []
     found = sorted((path for path in (cook_in(tree, target) for tree in trees.glob("*"))
                     if path.is_file()), key=lambda path: path.stat().st_mtime, reverse=True)
     for cook in found:
         says = cook_says(cook)
-        if says.get("compiler", "none") != "none" and says.get("stored_programs") == reads:
+        if says.get("compiler", "none") == "none":
+            continue
+        if says.get("shader_sources") == sources:
             return cook
+        outdated.append(cook)
+    if outdated:
+        raise PackageError(f"the world's materials have to be compiled, and {outdated[0]} was built "
+                           "from other shader sources than the game; run `just build-engine --profile "
+                           "dev`, and package again")
     raise PackageError("the world's materials have to be compiled, and no build here has a shader "
                        "compiler for them; run `just build-engine --profile dev` once, and package "
                        "again")
@@ -298,6 +308,10 @@ def cook_world(build: Build, world: AuthoredWorld, out: Path, target: str,
     for needed in (cook, plants):
         if not needed.is_file():
             raise PackageError(f"world: {needed} was not built")
+    # A cook reads the engine's shader modules from the tree as it compiles.
+    if cook_says(cook).get("shader_sources") != source_digest.digest(ROOT):
+        raise PackageError(f"the engine's shader sources have changed since {cook} was built; run "
+                           f"`just build-engine --profile {build.profile}`, and package again")
     out.mkdir(parents=True)
     arguments = ["--source", world.export, "--project", world.project, "--engine", ROOT,
                  "--plants", plants, "--out", out]

@@ -5,10 +5,11 @@ draws them.
 
   1. COOKED      samples/17-authored-world/playable, twice: every file the same bytes.
   2. SHARED      a cook with no compiler hands the level to a development build's, and with none to hand
-                 it to, packaging is refused with nothing written.
+                 it to, packaging is refused with nothing written. So it is with one built from
+                 other shader sources, or when the sources were edited since the build.
   3. NO COMPILER the game's binary holds no symbol of the shader compiler and loads none.
-  4. REFUSED     at launch, naming the object and the material, when stored shaders are damaged, missing
-                 or of another version.
+  4. REFUSED     at launch, naming the object and the material, when stored shaders are damaged, missing,
+                 of another version or compiled from other sources.
   5. AS AUTHORED the game's picture is, to the bit, that of the viewport's frame, which compiles the
                  project's graphs itself.
 
@@ -61,23 +62,26 @@ def act_cooked(build: package.Build, scratch: Path, report: Report) -> Path:
     return scratch / "first"
 
 
-def without_compiler(tree: Path, version: str = "1") -> None:
-    """A cook as a release build's: it says it has no compiler, and refuses a level that needs one."""
+def without_compiler(tree: Path, build: package.Build, sources: str) -> None:
+    """A cook as a release build's, built from `sources`: it says it has no compiler, and refuses a
+    level that needs one."""
     cook = package.cook_in(tree, package.host_target())
     cook.parent.mkdir(parents=True)
     cook.write_text('#!/bin/sh\n[ "$1" = --compiler ] && '
-                    f'echo "compiler=none stored_programs={version}" && exit 0\nexit '
+                    f'echo "compiler=none shader_sources={sources}" && exit 0\nexit '
                     f"{package.COOK_NEEDS_COMPILER}\n")
     cook.chmod(0o755)
     plants = tree / "samples" / "plants"
     plants.mkdir(parents=True)
+    (plants / "vegetation.cyplants").symlink_to(
+        build.directory / "samples/plants/vegetation.cyplants")
 
 
 def act_shared(build: package.Build, scratch: Path, report: Report) -> None:
     trees = scratch / "trees"
-    without_compiler(trees / "release")
-    (trees / "release/samples/plants/vegetation.cyplants").symlink_to(
-        build.directory / "samples/plants/vegetation.cyplants")
+    target = package.host_target()
+    sources = package.cook_says(package.cook_in(build.directory, target))["shader_sources"]
+    without_compiler(trees / "release", build, sources)
     release = package.Build(trees / "release", "release", build.version, build.revision)
     out = scratch / "nowhere"
     try:
@@ -95,14 +99,25 @@ def act_shared(build: package.Build, scratch: Path, report: Report) -> None:
            "the level cooked for a release is not the one a development build cooks")
     report.did("a release takes the development build's cook, and the same bytes")
     shutil.rmtree(trees / "release")
-    without_compiler(trees / "release", version="999")
+    without_compiler(trees / "release", build, "0" * 64)
     try:
-        package.compiling_cook(package.cook_in(trees / "release", package.host_target()),
-                               package.host_target(), trees)
-    except package.PackageError:
-        report.did("a cook that stores shaders the game does not read is not taken")
+        package.compiling_cook(package.cook_in(trees / "release", target), target, trees)
+    except package.PackageError as refusal:
+        told = str(refusal)
+        expect("other shader sources" in told and "just build-engine --profile dev" in told and
+               "cy_world_cook" in told, told)
     else:
-        raise Failed("a cook of another version was taken")
+        raise Failed("a cook built from other shader sources than the game was taken")
+    report.did("a cook built from other shader sources than the game is refused by name")
+    edited = scratch / "edited"
+    try:
+        package.cook_world(release, WORLD, edited, target, trees=trees)
+    except package.PackageError as refusal:
+        expect("have changed since" in str(refusal), str(refusal))
+        expect(not edited.exists(), "a refused cook wrote files")
+    else:
+        raise Failed("shader sources edited since the build were compiled")
+    report.did("shader sources edited since the build are refused before anything is written")
 
 
 def game_binary(build: package.Build) -> Path:
@@ -139,8 +154,13 @@ def act_refused(build: package.Build, cooked: Path, scratch: Path, report: Repor
         whole = path.read_bytes()
         middle = len(whole) // 2
         older = whole[:4] + b"\0" + whole[5:]
+        sources = package.cook_says(package.cook_in(build.directory, package.host_target()))[
+            "shader_sources"].encode()
+        expect(sources in whole, f"{name} does not say what it was compiled from")
+        elsewhere = whole.replace(sources, b"0" * len(sources))
         flipped = whole[:middle] + bytes([whole[middle] ^ 1]) + whole[middle + 1:]
         for what, content in (("damaged", flipped), ("another version", older),
+                              ("other shader sources", elsewhere),
                               ("holds no shaders", None)):
             path.unlink()
             if content is not None:
