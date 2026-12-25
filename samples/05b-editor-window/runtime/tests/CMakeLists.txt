@@ -549,6 +549,27 @@ function(cy_editor_window_runtime_declare_tests)
     target_include_directories(cy_test_integration_editor_window_graph_debugger PRIVATE
                                "${tests_dir}/..")
 
+    # A key pressed in the editor's Game view, from its socket to the behaviour it moves. The module
+    # is integration.authored_play's, which is C, so this needs no Swift toolchain.
+    if(TARGET cy_authored_play_players)
+        if(NOT WIN32)
+            cy_add_test(
+                NAME editor_window_play_input
+                KIND integration
+                SOURCES "${tests_dir}/test_play_input.cpp"
+                        "${tests_dir}/../script_runtime.cpp"
+                DEPENDENCIES cy::runtime-editor-bridge cy::editor-backend cy::abi cy::gameplay-play
+                             cy::physics-jolt cy::scene-serialization cy::scene cy::game-backend
+                             cy::game-backend-play
+                DEFINITIONS
+                    "CY_PLAYERS_MODULE=\"$<TARGET_FILE:cy_authored_play_players>\""
+                    "CY_GAME_INPUT_WIRE=\"${CMAKE_SOURCE_DIR}/src/game_backend/play/tests/data/game_input_v1.wire\"")
+            target_include_directories(cy_test_integration_editor_window_play_input PRIVATE
+                                       "${tests_dir}/..")
+            add_dependencies(cy_test_integration_editor_window_play_input cy_authored_play_players)
+        endif()
+    endif()
+
     # THE `--layout` FILE, and the per-frame rewrites that wedged the runtime on a busy disk. See
     # `layout_file.h`. `integration` because it writes a file, which is not a millisecond on a disk
     # that is busy — which is the very condition it was found under.

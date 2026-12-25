@@ -209,10 +209,20 @@ if(TARGET cy_editor_window_runtime)
                      --modules "${authored_module}"
                      --work "${CMAKE_CURRENT_BINARY_DIR}/play-window"
              WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
-    set_tests_properties(smoke.editor_window_play PROPERTIES
+    # And played by hand: the keyboard and mouse a person gives the Game view.
+    add_test(NAME smoke.editor_window_play_input
+             COMMAND "${Python3_EXECUTABLE}"
+                     "${CMAKE_SOURCE_DIR}/samples/05b-editor-window/play_input_window.py"
+                     --profile "${authored_profile}"
+                     --runtime "$<TARGET_FILE:cy_editor_window_runtime>"
+                     --modules "${authored_module}"
+                     --work "${CMAKE_CURRENT_BINARY_DIR}/play-input-window"
+             WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
+    set(authored_windows smoke.editor_window_play smoke.editor_window_play_input)
+    set_tests_properties(${authored_windows} PROPERTIES
                          LABELS "smoke" TIMEOUT "${authored_smoke_timeout}"
                          SKIP_RETURN_CODE 3
                          RUN_SERIAL TRUE)
-    cy_sample_requires_editor("${authored_profile}" smoke.editor_window_play)
-    set_property(TEST smoke.editor_window_play APPEND PROPERTY FIXTURES_REQUIRED cy_world_module)
+    cy_sample_requires_editor("${authored_profile}" ${authored_windows})
+    set_property(TEST ${authored_windows} APPEND PROPERTY FIXTURES_REQUIRED cy_world_module)
 endif()

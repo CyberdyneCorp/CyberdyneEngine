@@ -285,6 +285,23 @@ impl RuntimeSession {
         Ok(request)
     }
 
+    /// Send what a person pressed in the Game view. See [`crate::play_input`].
+    pub fn game_input(&self, schema_version: u32, batch: Vec<u8>) -> Result<RequestId> {
+        let session = self.session.as_ref().ok_or_else(|| {
+            Problem::new(
+                "send the keyboard and mouse to the game",
+                "no runtime is attached",
+            )
+        })?;
+        let request = session.next_request();
+        session.send(&Message::PlayInput {
+            request,
+            schema_version,
+            payload: batch,
+        })?;
+        Ok(request)
+    }
+
     /// Ask the attached runtime to load a newly built generation of a script module.
     ///
     /// Task 3.7. Refused with a remedy when there is no runtime, for the same reason

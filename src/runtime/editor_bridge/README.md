@@ -41,6 +41,11 @@ A partial frame is *kept* rather than discarded: the reader accumulates and answ
 until a whole frame is there. Discarding would turn a message the kernel happened to split into a
 protocol error.
 
+## The game's input
+
+`PlayInput` (tag 21) carries what a person pressed in the editor's Game view. The bridge hands over the
+bytes and their schema version; `cy::game_backend::RemoteInput` reads them, and only a refusal is answered.
+
 ## The defect this module shipped and then found
 
 `EditorRequest::payload` was a span into the read buffer, and `poll` compacts that buffer once it

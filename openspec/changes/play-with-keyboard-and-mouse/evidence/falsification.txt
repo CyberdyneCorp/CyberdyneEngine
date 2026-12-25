@@ -1,0 +1,68 @@
+noticed   the editor's mouse is upside down
+            game_input::tests::a_batch_is_the_bytes_the_engine_plays
+noticed   the editor sends another schema
+            game_input::tests::the_schema_is_the_one_the_engine_reads
+noticed   a repeat is sent as a press
+            game_input::tests::a_repeat_is_not_a_second_press
+noticed   losing the input releases nothing
+            game_capture::tests::a_dialogue_over_the_game_takes_the_input_back
+            game_capture::tests::escape_gives_the_input_back_and_the_key_still_held_does_nothing_until_it_is_released
+            game_capture::tests::losing_the_window_or_the_game_lets_go_and_frees_the_cursor
+            game_input::tests::taken_back_and_given_again_the_release_goes_first_and_the_key_presses_anew
+            game_input::tests::whatever_ends_it_lets_go_of_everything_once
+noticed   input is sent without a click
+            game_input::tests::nothing_reaches_the_game_before_it_has_the_input
+noticed   the message goes out under another tag
+            app::tests::a_refused_batch_gives_the_keyboard_back_and_says_why
+            message::tests::every_message_round_trips
+            message::tests::the_game_input_message_is_the_bytes_the_engine_reads
+            play_input::tests::a_batch_carries_its_schema_and_its_refusal_comes_back_once
+noticed   the runtime does not know the message
+            a key held as Play stops is not held in the next session
+            a key let go while paused is up on the first tick after
+            a key pressed in the Game view moves the behaviour that reads it
+            the game's input arrives with its schema, and the editor's bytes are these
+noticed   the interface also sees the game's keys
+            app::tests::a_refused_batch_gives_the_keyboard_back_and_says_why
+            app::tests::a_runtime_that_dies_gives_the_keyboard_back
+            game_capture::tests::a_game_key_is_not_a_shortcut_and_a_shortcut_is_not_a_game_key
+noticed   a key still held after Escape reaches the interface
+            game_capture::tests::escape_gives_the_input_back_and_the_key_still_held_does_nothing_until_it_is_released
+noticed   a key still held after Escape types
+            game_capture::tests::escape_gives_the_input_back_and_the_key_still_held_does_nothing_until_it_is_released
+noticed   Escape is an ordinary key
+            game_capture::tests::escape_gives_the_input_back_and_the_key_still_held_does_nothing_until_it_is_released
+            game_capture::tests::the_mouse_is_the_games_and_its_release_is_not_the_panels
+noticed   another window does not take the input
+            game_capture::tests::losing_the_window_or_the_game_lets_go_and_frees_the_cursor
+noticed   the cursor is not given back
+            game_capture::tests::escape_gives_the_input_back_and_the_key_still_held_does_nothing_until_it_is_released
+            game_capture::tests::losing_the_window_or_the_game_lets_go_and_frees_the_cursor
+noticed   a palette or a stopped game leaves the input taken
+            app::tests::a_refused_batch_gives_the_keyboard_back_and_says_why
+            game_capture::tests::a_dialogue_over_the_game_takes_the_input_back
+            game_capture::tests::losing_the_window_or_the_game_lets_go_and_frees_the_cursor
+noticed   a dead runtime keeps the input
+            app::tests::a_runtime_that_dies_gives_the_keyboard_back
+noticed   a refusal is not heard
+            app::tests::a_refused_batch_gives_the_keyboard_back_and_says_why
+            play_input::tests::a_batch_carries_its_schema_and_its_refusal_comes_back_once
+noticed   the window does not filter its events
+            app::tests::a_refused_batch_gives_the_keyboard_back_and_says_why
+            app::tests::a_runtime_that_dies_gives_the_keyboard_back
+noticed   the runtime takes any schema
+            a batch this build does not know is refused by name and lets go of what was held
+noticed   a refused batch leaves its keys held
+            a batch this build does not know is refused by name and lets go of what was held
+noticed   letting go releases nothing
+            the editor's batch plays the game as a window's events do
+noticed   a key held at Stop is down in the next session
+            a key held as Play stops is not held in the next session
+
+In the real window, by hand
+---------------------------
+noticed   neither the editor on losing the input, nor the runtime on pause, releases what is held
+            smoke.editor_window_play_input: "the player moves after Escape, with s still down: 9.9"
+
+Not noticed: the runtime's own release on pause, taken away alone. The editor lets go of the game on a pause
+as well, and either is enough.

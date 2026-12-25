@@ -133,6 +133,14 @@ fn wait_for_connection_state(application: &mut Application, connected: bool) {
     );
 }
 
+/// Wait for the session to see its stream end, without running a frame of the editor.
+fn wait_for_the_loss(application: &Application) {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while application.editor.runtime.is_connected() && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(2));
+    }
+}
+
 fn assert_dirty_document(
     application: &Application,
     document: DocumentId,
@@ -205,7 +213,10 @@ fn the_editor_survives_the_runtime_being_killed_mid_session() {
     runtime.kill().expect("the runtime can be killed");
     runtime.wait().expect("and reaped");
 
-    // The editor notices — on its own frame, without blocking on anything.
+    // The editor notices — on its own frame, without blocking on anything. No frame runs before the
+    // loss is seen: one that did would send the dead runtime a snapshot, and the restarted one would
+    // then get a snapshot too rather than the transactions counted below. `mirror.rs` tests that.
+    wait_for_the_loss(&application);
     wait_for_connection_state(&mut application, false);
     assert!(all_viewports_are(&application, PlayState::Editing));
 

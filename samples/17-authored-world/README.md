@@ -83,6 +83,8 @@ tick, and `--input-script <file>` plays a recording: `play/open-the-gate.input` 
   twice with a recording, and compared with the editor's Play mode; an altered or missing module refused.
 - `smoke.playable_world_faults` (the same file, `--faults`): a behaviour that throws, and a world the packager
   refuses.
+- `smoke.editor_window_play` and `smoke.editor_window_play_input` (`samples/05b-editor-window/`): the level in the
+  editor's own window, first untouched, then played with a synthesised keyboard and mouse.
 - `smoke.ship_games` packages and launches it with the other games.
 
 ## What it does not do

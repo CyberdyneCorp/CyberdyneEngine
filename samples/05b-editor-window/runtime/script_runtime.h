@@ -9,6 +9,7 @@
 #include <cy/core/memory/ownership.h>
 #include <cy/editor/behaviour_service.h>
 #include <cy/game_backend/authored_play.h>
+#include <cy/game_backend/remote_input.h>
 #include <cy/gameplay/play/session.h>
 #include <cy/scene/serialization/worldfile.h>
 #include <cy/servers/input/server.h>
@@ -47,6 +48,12 @@ public:
     [[nodiscard]] game_backend::AuthoredPlay& game() noexcept { return running_; }
     /// What a person presses, in Play. A host sends it events.
     [[nodiscard]] input::InputServer& input() noexcept { return input_; }
+    /// What a person pressed in the editor's Game view, for the next tick; `RemoteInput::accept`.
+    [[nodiscard]] Status receive_input(u32 schema_version, Span<const u8> batch) noexcept;
+    /// Let go of every key and button: the editor went away, or Play paused.
+    void release_input() noexcept { remote_.release(now_); }
+    /// What the last refused `receive_input` was refused for.
+    [[nodiscard]] const std::string& input_problem() const noexcept { return remote_.problem(); }
     [[nodiscard]] Expected<abi::ReloadReport, Error> reload(const char* library) noexcept;
     [[nodiscard]] bool active() const noexcept { return running_.scripted(); }
     [[nodiscard]] u32 count() const noexcept { return running_.count(); }
@@ -94,6 +101,8 @@ private:
     std::string active_library_;
     input::InputServer input_;
     bool input_ready_ = false;
+    game_backend::RemoteInput remote_{input_};
+    Nanoseconds now_ = 0;
     game_backend::AuthoredPlay running_;
     // The describing-only runtime `exports` loads outside Play. Dropped before Play loads the
     // module, so the image is never initialised by two hosts at once.

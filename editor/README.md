@@ -215,8 +215,9 @@ module or unknown behaviour is reported as a Play refusal. Play runs the world w
 world runs (`src/game_backend/play/`): the terrain is solid, behaviours have physics, characters and
 collisions, and the Game view follows a camera a behaviour sets. The Game view opens on
 an authored `Camera`, so a level needs one even if a behaviour takes over. Play pressed before the terrain
-is drawn is refused by name; press it again. Play is not sent your keyboard or mouse; package the world to
-play it by hand. Play also sounds the world: the runtime
+is drawn is refused by name; press it again. Click the Game view to play with your keyboard and mouse: the
+cursor is hidden and held, and no key is an editor shortcut until `Esc`, Pause, Stop or another window takes
+them back ([design](../openspec/changes/play-with-keyboard-and-mouse/design.md)). Play also sounds the world: the runtime
 applies the project's mixer, starts every autoplaying `cy::audio::AudioSource`, and binds its audio
 server to Swift's `Audio`; the Play detail names the sources and the backend (see "The audio
 tools" below). The Editor's studio fill is omitted from

@@ -17,6 +17,7 @@ cy_add_module(
         src/gameplay_input.cpp
         src/play_camera.cpp
         src/play_ground.cpp
+        src/remote_input.cpp
         src/script_component.cpp
     PUBLIC_INCLUDE_DIRS "${CMAKE_CURRENT_SOURCE_DIR}/include"
     PUBLIC_DEPENDENCIES

@@ -115,7 +115,14 @@ and fails unless the runtime reports frames carrying the engine-drawn joint gizm
 pauses and turns on the physics layers, and fails unless they change the paused frame. With
 `--shots docs/design/images` it writes `editor-physics-joint-gizmo.png` and
 `editor-physics-layers.png`.
-`smoke.editor_window` remains the test of real keyboard and pointer input.
+`smoke.editor_window` remains the test of real keyboard and pointer input to the editor.
+
+`play_input_window.py` (`smoke.editor_window_play_input`) is the one that plays: it clicks the Game view of
+`samples/17-authored-world/playable`, walks and turns with synthesised input, and fails if a key or the cursor
+stays held after Escape, Pause, Stop or a killed engine. Where Xephyr is installed it types into a nested X
+server and leaves the desktop's own keyboard alone.
+
+![The Game view after a walk and a turn of the mouse](../../docs/design/images/editor-play-input.png)
 
 ## Gameplay graphs during Play (#29)
 

@@ -29,7 +29,8 @@ function(cy_authored_play_declare_tests)
         KIND integration
         SOURCES "${tests_dir}/test_authored_play.cpp"
         DEPENDENCIES cy::game-backend-play cy::physics-jolt
-        DEFINITIONS "CY_PLAYERS_MODULE=\"$<TARGET_FILE:cy_authored_play_players>\"")
+        DEFINITIONS "CY_PLAYERS_MODULE=\"$<TARGET_FILE:cy_authored_play_players>\""
+                    "CY_GAME_INPUT_WIRE=\"${tests_dir}/data/game_input_v1.wire\"")
     add_dependencies(cy_test_integration_authored_play cy_authored_play_players)
 endfunction()
 cmake_language(DEFER DIRECTORY "${CMAKE_SOURCE_DIR}" CALL cy_authored_play_declare_tests)

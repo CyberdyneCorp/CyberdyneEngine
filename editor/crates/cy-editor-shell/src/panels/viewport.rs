@@ -47,6 +47,7 @@ use cy_editor_visual::density::TextRole;
 use cy_editor_visual::orientation::OrientationWidget as WidgetAppearance;
 
 use super::{Panels, numeric, secondary, terrain_viewport};
+use crate::game_capture::GameView;
 use crate::theme;
 
 /// The widget's screen size in points.
@@ -139,6 +140,7 @@ pub(super) fn show(panels: &mut Panels<'_>, ui: &mut egui::Ui) {
     };
 
     if game_view {
+        play_in_view(panels, ui, rect, drawn);
         terrain_viewport::finish(panels);
         let state = &mut panels.editor.viewports.focused_mut().state;
         state.viewport = ViewportRect {
@@ -159,6 +161,49 @@ pub(super) fn show(panels: &mut Panels<'_>, ui: &mut egui::Ui) {
         overlays(panels, ui, rect, drawn);
     }
     view_switch(panels, ui, rect);
+}
+
+/// Let a person click into the game that is playing, and say how to get in and out.
+fn play_in_view(panels: &mut Panels<'_>, ui: &mut egui::Ui, rect: egui::Rect, drawn: bool) {
+    let playing =
+        panels.editor.viewports.focused().play == cy_editor_viewport::play::PlayState::Playing;
+    if !playing || !drawn {
+        return;
+    }
+    let response = ui.interact(rect, ui.id().with("cy-game-surface"), egui::Sense::click());
+    let game = &mut panels.inputs.game;
+    game.view = if response.clicked() {
+        GameView::Clicked
+    } else {
+        GameView::Playing
+    };
+    let hint = if game.active() {
+        "Esc gives the keyboard and mouse back"
+    } else {
+        "Click to play"
+    };
+    let theme = panels.shell.theme;
+    let metrics = panels.shell.metrics();
+    let gap = metrics.gap();
+    let galley = ui.painter().layout_no_wrap(
+        hint.to_owned(),
+        egui::FontId::proportional(metrics.text(TextRole::Body)),
+        theme::role(theme, Semantic::PrimaryText),
+    );
+    let label = egui::Align2::CENTER_BOTTOM.anchor_size(
+        rect.center_bottom() - egui::vec2(0.0, gap * 2.0),
+        galley.size() + egui::vec2(gap * 2.0, gap),
+    );
+    ui.painter().rect_filled(
+        label,
+        egui::CornerRadius::same(4),
+        theme::surface(theme, Surface::Raised).gamma_multiply(0.85),
+    );
+    ui.painter().galley(
+        label.center() - galley.size() / 2.0,
+        galley,
+        theme::role(theme, Semantic::PrimaryText),
+    );
 }
 
 fn has_scene_camera(panels: &Panels<'_>) -> bool {

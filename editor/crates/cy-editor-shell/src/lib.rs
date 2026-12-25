@@ -75,6 +75,7 @@ pub mod app;
 pub mod chrome;
 pub mod dock;
 pub mod documents;
+pub mod game_capture;
 pub mod identity;
 pub mod keys;
 pub mod notify;
