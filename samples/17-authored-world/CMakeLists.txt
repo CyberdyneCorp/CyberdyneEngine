@@ -168,24 +168,23 @@ if(NOT authored_swift_result EQUAL 0)
     message(STATUS "samples/17-authored-world: no Swift toolchain; smoke.playable_world is not registered")
     return()
 endif()
-# The module the packager compiles, compiled here first: a cold build of CyberdyneKit and its macros
-# takes minutes, which is a build's time to spend and not a test's. tools/ship/package.py's
-# compile_behaviours builds in the same directory with the same arguments.
+# The module the packager compiles, compiled first and as a fixture, as the editor is
+# (samples/editor_fixture.cmake): a cold build of CyberdyneKit and its macros takes minutes, which is
+# not a test's time to spend. A build step would not do: CI's test jobs unpack the tree from a tar,
+# which keeps whole seconds, and SwiftPM builds everything again when a file's time differs at all.
+# tools/ship/package.py's compile_behaviours builds in the same directory with the same arguments.
 set(authored_module "${CMAKE_BINARY_DIR}/world-module")
-file(GLOB authored_game CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/playable/game/*.swift")
-file(GLOB_RECURSE authored_kit CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/bindings/swift/Sources/*")
-add_custom_command(
-    OUTPUT "${authored_module}/out/libCyGame_g0.so"
-    COMMAND "${Python3_EXECUTABLE}" "${authored_driver}" --work "${authored_module}"
-            --out "${authored_module}/out" --generation "0=${CMAKE_CURRENT_SOURCE_DIR}/playable/game"
-            --configuration release --static-stdlib
-    DEPENDS "${authored_driver}" "${CMAKE_SOURCE_DIR}/bindings/swift/Package.swift" ${authored_game}
-            ${authored_kit}
-    COMMENT "Building the 17-authored-world level's module (Swift)"
-    VERBATIM)
-add_custom_target(cy_authored_world_module ALL DEPENDS "${authored_module}/out/libCyGame_g0.so")
-# Two entries, each inside the smoke tier's time on a hosted runner. Both compile into world-module,
-# so they take turns.
+add_test(NAME smoke.world_module_build
+         COMMAND "${Python3_EXECUTABLE}" "${authored_driver}" --work "${authored_module}"
+                 --out "${authored_module}/out"
+                 --generation "0=${CMAKE_CURRENT_SOURCE_DIR}/playable/game"
+                 --configuration release --static-stdlib
+         WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
+set_tests_properties(smoke.world_module_build PROPERTIES
+                     LABELS "smoke" TIMEOUT "${CY_EDITOR_BUILD_TIMEOUT}"
+                     FIXTURES_SETUP cy_world_module RESOURCE_LOCK cy_world_module)
+# Two entries, each inside the smoke tier's time on a hosted runner. All three compile into
+# world-module, so they take turns.
 add_test(NAME smoke.playable_world
          COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/ship/test_playable_world.py"
                  --build-dir "${CMAKE_BINARY_DIR}" --profile "${authored_profile}"
@@ -198,6 +197,8 @@ set_tests_properties(smoke.playable_world smoke.playable_world_faults PROPERTIES
                      LABELS "smoke" TIMEOUT "${authored_smoke_timeout}"
                      RESOURCE_LOCK cy_world_module)
 cy_sample_requires_editor("${authored_profile}" smoke.playable_world smoke.playable_world_faults)
+set_property(TEST smoke.playable_world smoke.playable_world_faults
+             APPEND PROPERTY FIXTURES_REQUIRED cy_world_module)
 # The same level in the editor a person opens, where a painted terrain is drawn while it plays.
 if(TARGET cy_editor_window_runtime)
     add_test(NAME smoke.editor_window_play
@@ -213,4 +214,5 @@ if(TARGET cy_editor_window_runtime)
                          SKIP_RETURN_CODE 3
                          RUN_SERIAL TRUE)
     cy_sample_requires_editor("${authored_profile}" smoke.editor_window_play)
+    set_property(TEST smoke.editor_window_play APPEND PROPERTY FIXTURES_REQUIRED cy_world_module)
 endif()
