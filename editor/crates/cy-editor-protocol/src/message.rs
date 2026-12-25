@@ -312,6 +312,19 @@ pub enum Message {
         /// ABI version and `Refused` already rejects a mismatch.
         mode: String,
     },
+    /// What a person pressed in the Game view, for the game the runtime is playing.
+    ///
+    /// Answered only when it is refused, with [`Message::Rejected`]: a schema or a control the
+    /// runtime does not know, or a game that is not playing. An answer per batch would be one per
+    /// frame that says nothing.
+    PlayInput {
+        /// The batch's identity, so a refusal can be paired with it.
+        request: RequestId,
+        /// The version of `payload`, which its owner numbers apart from this protocol.
+        schema_version: u32,
+        /// The batch, as `cy_editor_viewport::game_input` encodes it.
+        payload: Vec<u8>,
+    },
     /// What the runtime's play session is doing now, and what it did.
     ///
     /// Sent in answer to [`Message::Play`] and never unprompted, so a runtime cannot decide on its
@@ -575,6 +588,16 @@ impl Message {
                 writer.text(mode);
                 writer.text(detail);
             }
+            Message::PlayInput {
+                request,
+                schema_version,
+                payload,
+            } => {
+                writer.u8(21);
+                writer.u64(request.as_u64());
+                writer.u32(*schema_version);
+                writer.bytes(payload);
+            }
             _ => return false,
         }
         true
@@ -695,17 +718,7 @@ impl Message {
                 request: RequestId::from_raw(reader.u64()?),
                 layout: reader.bytes()?,
             },
-            15 => Message::Play {
-                request: RequestId::from_raw(reader.u64()?),
-                state: reader.text()?,
-                mode: reader.text()?,
-            },
-            16 => Message::Playing {
-                request: RequestId::from_raw(reader.u64()?),
-                state: reader.text()?,
-                mode: reader.text()?,
-                detail: reader.text()?,
-            },
+            15 | 16 | 21 => Self::decode_play(tag, &mut reader)?,
             14 => Self::decode_view_suggested(&mut reader)?,
             17..=19 => Self::decode_service(tag, &mut reader)?,
             other => {
@@ -725,6 +738,27 @@ impl Message {
             rotation: [reader.f32()?, reader.f32()?, reader.f32()?, reader.f32()?],
             fov_y_radians: reader.f32()?,
             near: reader.f32()?,
+        })
+    }
+
+    fn decode_play(tag: u8, reader: &mut Reader<'_>) -> Result<Self> {
+        Ok(match tag {
+            15 => Message::Play {
+                request: RequestId::from_raw(reader.u64()?),
+                state: reader.text()?,
+                mode: reader.text()?,
+            },
+            16 => Message::Playing {
+                request: RequestId::from_raw(reader.u64()?),
+                state: reader.text()?,
+                mode: reader.text()?,
+                detail: reader.text()?,
+            },
+            _ => Message::PlayInput {
+                request: RequestId::from_raw(reader.u64()?),
+                schema_version: reader.u32()?,
+                payload: reader.bytes()?,
+            },
         })
     }
 
@@ -912,6 +946,24 @@ mod tests {
             Message::Play { mode, .. } => assert_eq!(mode, "console-over-the-road"),
             other => panic!("{other:?}"),
         }
+    }
+
+    #[test]
+    fn the_game_input_message_is_the_bytes_the_engine_reads() {
+        // Spelled out as `test_bridge.cpp` spells it, because a reader and a writer changed
+        // together would agree with each other and not with the other end.
+        let message = Message::PlayInput {
+            request: RequestId::from_raw(7),
+            schema_version: 1,
+            payload: vec![0xA0, 0xA1],
+        };
+        assert_eq!(
+            message.encode(),
+            [
+                21, 7, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0, 0xA0, 0xA1
+            ]
+        );
+        assert_eq!(Message::decode(&message.encode()).unwrap(), message);
     }
 
     #[test]

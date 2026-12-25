@@ -351,10 +351,14 @@ package world linux --project <dir> --world <file>` ships the result:
 [shipping.md](shipping.md#a-world-made-in-the-editor).
 [`samples/17-authored-world/playable`](../../samples/17-authored-world/playable/) is a level with a player.
 
+**Click the Game view to play with your keyboard and mouse.** The actions are the packaged world's. `Esc`
+gives them back to the editor, and so do Pause, Stop and switching to another window; click again to go on.
+
 What this host does **not** do yet is as important:
 
-* the editor does not send Play your keyboard or mouse, so `Input.action` answers and stays at rest there. Play
-  the packaged world to use a player;
+* the actions are the seven in
+  [`gameplay_input.h`](../../src/game_backend/play/include/cy/game_backend/gameplay_input.h), and a project
+  cannot add its own;
 * `Navigation` and `Spawn` throw `CyberdyneError.status(.unavailable, …)`, and `@System`s do not run.
 
 A behaviour that only reads and writes components, as `SpinCube` does, works in the editor today. A
@@ -1797,7 +1801,8 @@ callback, and the instance is disabled.
 | The loader reports the module "did not export its declared entry symbol" | no `@GameModule` in the game's own module | add one; it must not live in a dependency |
 | `permissionDenied` from `Input.pointer()`, a camera read, `instantiate` or `NavAgent.move(to:)` | the call is in the wrong phase | pointer and camera in `onUpdate`; spawning and orders in `onFixedUpdate` or `onCreate` |
 | `.unavailable` from `Navigation` or `Spawn` during editor Play | the authored-world runtime binds neither | run the game under a host that binds the adapters (section 6) |
-| Actions never fire during editor Play | the editor sends Play no keyboard or mouse | package the world and play that |
+| Actions never fire during editor Play | the editor has the keyboard and mouse until the Game view is clicked | click the Game view; the line at its foot says who has them |
+| A gamepad does nothing during editor Play | the editor sends Play the keyboard and mouse only | play the packaged world with it |
 | A gate or a crate does not move when its node is written | the solver owns a body's node and writes it every tick | set the body's velocity with `RigidBody` |
 | An export reads its default in `onCreate` | overrides are applied after it | read exports from `onReady` on |
 | `.unavailable` from `Spawn.prefab` in a fixed step | the prefab is not resident, and only `N` may load | resolve in `onCreate` and keep the `Prefab` |
@@ -1824,8 +1829,8 @@ specs; listed here so a game does not plan around them:
   only; a resource term is refused at registration.
 * **Tree callbacks on a bare entity.** Only a behaviour attached to a scene node gets
   `onEnterTree` … `onExitTree`; one created on a plain entity has no tree.
-* **Your keyboard and mouse in the editor's Play**, and `Navigation`, `Spawn` and `@System`s there and in a
-  packaged world (section 2).
+* **A gamepad in the editor's Play**, and `Navigation`, `Spawn` and `@System`s there and in a packaged world
+  (section 2).
 * **More of the interface than five kinds.** No `.cyss` sheet or interface asset a module loads (style
   is set per element), no keyboard or gamepad navigation driven from a module (focus is set, not
   navigated), no text input field, no image upload through the ABI (the embedder uploads atlas

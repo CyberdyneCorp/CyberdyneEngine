@@ -373,6 +373,8 @@ pub struct Inputs {
     /// document, it survives a frame, and it belongs to *this* window. The decisions it makes are
     /// `cy_editor_viewport::interaction`'s, which is tested with no toolkit at all.
     pub interaction: Box<cy_editor_viewport::Interaction>,
+    /// Whether the game in the Game view has the keyboard and mouse.
+    pub game: crate::game_capture::GameCapture,
     /// The Navigation panel's state, including the armed viewport pick.
     pub navigation: navigation_baking::NavigationInputs,
 }
@@ -474,6 +476,7 @@ impl Default for Inputs {
             transform_entry: None,
             no_world: Box::new(cy_editor_documents::Document::new("worlds/none.cyworld")),
             interaction: Box::new(cy_editor_viewport::Interaction::new()),
+            game: crate::game_capture::GameCapture::default(),
             navigation: navigation_baking::NavigationInputs::default(),
         }
     }

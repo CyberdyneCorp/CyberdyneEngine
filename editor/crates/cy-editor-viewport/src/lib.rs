@@ -38,6 +38,7 @@
 //! | [`overlay`] | 4.4 | Overlays, the orientation widget, and what a capture contains |
 //! | [`physics_view`] | #29 | The engine's physics debug layers a viewport asks to see |
 //! | [`play`] | 4.4 | Editing while playing: what is unmistakable and what persists |
+//! | [`game_input`] | — | Who has the keyboard and mouse while a game plays |
 //! | [`reconcile`] | 4.3 | Local prediction and the runtime's authoritative echo, keyed by frame |
 //! | [`budget`] | 4.5 | Cadence, degradation and what the user is told about it |
 //! | [`viewport`] | 4.1, 4.5 | A viewport, and several of them with one focused |
@@ -70,6 +71,7 @@
 
 pub mod budget;
 pub mod entry;
+pub mod game_input;
 pub mod gizmo;
 pub mod interaction;
 pub mod layout;
@@ -88,6 +90,7 @@ pub mod viewport;
 
 pub use budget::{Cadence, ViewportBudget};
 pub use entry::{Field, Fields, Row};
+pub use game_input::GameInput;
 pub use gizmo::{AxisLock, Drag, DragInput, GizmoMode, GizmoSpace, Pivot, TransformBinding};
 pub use interaction::{Interaction, Outcome};
 pub use layout::{GizmoLayout, HandleSpot};

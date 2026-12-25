@@ -1548,6 +1548,34 @@ impl EditorWindow {
             });
     }
 
+    /// Give the game the input on a click in the Game view, and take it back when it stops playing.
+    fn follow_game_capture(&mut self, ctx: &egui::Context) {
+        let had_it = self.inputs.game.active();
+        let blocked = self.palette.is_open()
+            || self.pending_close.is_some()
+            || self.editor.game_input.take_refusal();
+        self.inputs.game.follow(ctx, blocked);
+        if self.inputs.game.active() && !had_it {
+            // A chord half typed before the click must not resolve after the game is left.
+            self.keys.clear();
+        }
+        self.send_game_input();
+    }
+
+    fn send_game_input(&mut self) {
+        while let Some(batch) = self.inputs.game.take_batch() {
+            if self
+                .editor
+                .game_input
+                .send(&self.editor.runtime, batch)
+                .is_err()
+            {
+                // The runtime went away. `Editor::pump` says so; here the mouse is given back.
+                self.inputs.game.end();
+            }
+        }
+    }
+
     /// Run one frame's keyboard input.
     fn keyboard(&mut self, ctx: &egui::Context, intents: &mut Vec<Intent>) -> String {
         if self.palette.is_open() || self.pending_close.is_some() {
@@ -1625,6 +1653,11 @@ fn dropped_files(ctx: &egui::Context) -> Vec<std::path::PathBuf> {
 }
 
 impl eframe::App for EditorWindow {
+    fn raw_input_hook(&mut self, _ctx: &egui::Context, raw: &mut egui::RawInput) {
+        self.inputs.game.filter(raw);
+        self.send_game_input();
+    }
+
     fn ui(&mut self, root: &mut egui::Ui, frame: &mut eframe::Frame) {
         let ctx = root.ctx().clone();
         let ctx = &ctx;
@@ -1703,6 +1736,7 @@ impl eframe::App for EditorWindow {
         self.inputs.vfx_drag_seen = crate::panels::VfxCanvasVisibility::Hidden;
         self.dock_area(root, &mut intents);
         self.clear_hidden_vfx_drag();
+        self.follow_game_capture(ctx);
 
         // The palette and the notifications, over everything.
         self.overlays(ctx, metrics, &mut intents);
@@ -3592,6 +3626,81 @@ mod tests {
         window.editor.open_document("worlds/city.cyworld").unwrap();
         window.describe();
         assert!(window.shell.inspector.catalogue().is_some());
+    }
+
+    /// A window over a runtime that is a pair of pipes, with a game playing and clicked into.
+    fn playing_window() -> (EditorWindow, std::io::PipeReader, std::io::PipeWriter) {
+        use cy_editor_protocol::Session;
+        let (editor_reader, runtime_writer) = std::io::pipe().unwrap();
+        let (runtime_reader, editor_writer) = std::io::pipe().unwrap();
+        let mut window = window();
+        window.editor.runtime = cy_editor_services::runtime::RuntimeSession::over(Session::over(
+            editor_reader,
+            editor_writer,
+        ));
+        window.inputs.game.view = crate::game_capture::GameView::Clicked;
+        window.follow_game_capture(&egui::Context::default());
+        assert!(window.inputs.game.active());
+        (window, runtime_reader, runtime_writer)
+    }
+
+    fn press_w(window: &mut EditorWindow) {
+        let mut raw = egui::RawInput {
+            events: vec![egui::Event::Key {
+                key: egui::Key::W,
+                physical_key: Some(egui::Key::W),
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::NONE,
+            }],
+            focused: true,
+            ..Default::default()
+        };
+        eframe::App::raw_input_hook(window, &egui::Context::default(), &mut raw);
+        assert!(raw.events.is_empty(), "the interface never sees it");
+    }
+
+    #[test]
+    fn a_refused_batch_gives_the_keyboard_back_and_says_why() {
+        use cy_editor_protocol::{Message, read_frame, write_frame};
+        let (mut window, mut runtime, mut answers) = playing_window();
+        press_w(&mut window);
+        let frame = read_frame(&mut runtime).unwrap().unwrap();
+        let Message::PlayInput { request, .. } = Message::decode(&frame).unwrap() else {
+            panic!("not game input");
+        };
+        let refusal = Message::Rejected {
+            request,
+            reason: "the game is not playing".into(),
+            remedy: "press Play, then click the Game view".into(),
+        };
+        write_frame(&mut answers, &refusal.encode()).unwrap();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while window.inputs.game.active() && std::time::Instant::now() < deadline {
+            window.editor.pump();
+            window.inputs.game.view = crate::game_capture::GameView::Playing;
+            window.follow_game_capture(&egui::Context::default());
+        }
+        assert!(!window.inputs.game.active());
+        let said = format!("{:?}", window.editor.notifications);
+        assert!(said.contains("the game is not playing"), "{said}");
+    }
+
+    #[test]
+    fn a_runtime_that_dies_gives_the_keyboard_back() {
+        let (mut window, runtime, answers) = playing_window();
+        drop((runtime, answers));
+        // The connection's own thread notices, so the person plays on for a moment.
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while window.inputs.game.active() && std::time::Instant::now() < deadline {
+            let mut raw = egui::RawInput {
+                events: vec![egui::Event::MouseMoved(egui::vec2(1.0, 0.0))],
+                focused: true,
+                ..Default::default()
+            };
+            eframe::App::raw_input_hook(&mut window, &egui::Context::default(), &mut raw);
+        }
+        assert!(!window.inputs.game.active());
     }
 
     #[test]

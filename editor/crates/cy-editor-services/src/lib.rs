@@ -67,6 +67,7 @@ pub mod navmesh_service;
 pub mod notifications;
 pub mod operations;
 pub mod picking;
+pub mod play_input;
 pub mod primitives;
 pub mod project;
 pub mod project_files;

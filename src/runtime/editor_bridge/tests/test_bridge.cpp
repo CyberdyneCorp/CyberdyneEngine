@@ -493,6 +493,23 @@ CY_TEST_CASE(
     CY_CHECK(session.bridge().connected());
 }
 
+CY_TEST_CASE("the game's input arrives with its schema, and the editor's bytes are these") {
+    // `Message::PlayInput`, byte for byte as cy_editor_protocol's own suite spells it.
+    const u8 sent[] = {21, 7, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0, 0xA0, 0xA1};
+    cy::Array<u8> message;
+    CY_REQUIRE(message.append(cy::Span<const u8>{sent, sizeof(sent)}));
+    Session session;
+    session.send({&message});
+    EditorRequest request;
+    CY_REQUIRE(session.next(request));
+    CY_CHECK(request.kind == EditorMessage::PlayInput);
+    CY_CHECK(std::string_view(cy::runtime::editor_message_name(request.kind)) == "play-input");
+    CY_CHECK_EQ(request.request, 7U);
+    CY_CHECK_EQ(request.schema_version, 1U);
+    CY_REQUIRE_EQ(request.payload.size(), 2U);
+    CY_CHECK_EQ(request.payload[1], 0xA1U);
+}
+
 CY_TEST_CASE("the answer to a play carries four fields in the order the editor decodes them") {
     // The other half of the same regression. `send_playing` writes request, state, mode, detail,
     // and `cy_editor_protocol::Message::Playing` reads exactly those four in exactly that order.

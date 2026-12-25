@@ -169,7 +169,20 @@ void ScriptRuntime::bind_illumination(abi::game::IlluminationBackend* illuminati
     }
 }
 
+Status ScriptRuntime::receive_input(u32 schema_version, Span<const u8> batch) noexcept {
+    if (!input_ready_) {
+        return fail(ErrorCode::Unavailable, "no game is taking input");
+    }
+    return remote_.accept(schema_version, batch, now_);
+}
+
 void ScriptRuntime::stop() noexcept {
+    if (input_ready_) {
+        // Resolved here, or a key held as Play stopped would be the next session's first press.
+        remote_.release(now_);
+        input_.resolve_tick(input_.tick(), now_, 0.0F);
+    }
+    now_ = 0;
     running_.stop();
     active_library_.clear();
     play_ = nullptr;
@@ -194,7 +207,8 @@ Expected<abi::ReloadReport, Error> ScriptRuntime::reload(const char* library) no
 Status ScriptRuntime::tick(gameplay::PlaySession& play, f32 dt) noexcept {
     // Play has no wall clock of its own: an event is stamped with the tick it is for.
     const f64 now = static_cast<f64>(play.clock().tick()) * static_cast<f64>(dt) * 1.0e9;
-    running_.resolve_input(static_cast<Nanoseconds>(now), dt);
+    now_ = static_cast<Nanoseconds>(now);
+    running_.resolve_input(now_, dt);
     return running_.tick(dt);
 }
 

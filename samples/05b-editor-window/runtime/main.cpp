@@ -489,7 +489,7 @@ struct Host {
     /// SIZED BY THE LAST TAG, not by the last one this runtime answers: `Play` is 15 and
     /// `GizmoGeometry` is 13, so an array sized by the latter would be written past its end by the
     /// counter above the switch the first time an editor pressed play.
-    u64 received[static_cast<usize>(runtime::EditorMessage::SyncWorld) + 1] = {};
+    u64 received[static_cast<usize>(runtime::EditorMessage::PlayInput) + 1] = {};
     /// The physics debug layers the editor last asked for, as `cy::physics::DebugDrawFlags` bits,
     /// and what drawing them and the selected joint's gizmo produced over the run.
     u32 physics_overlays = 0;
@@ -1144,6 +1144,7 @@ void answer_play(Host& host, const runtime::EditorRequest& request) noexcept {
                 (void)std::snprintf(detail, sizeof(detail), "%s", paused.error().message);
             } else {
                 host.audio->pause_play(true);
+                host.scripts->release_input();
                 (void)std::snprintf(detail, sizeof(detail), "paused at tick %llu",
                                     static_cast<unsigned long long>(host.play->report().ticks));
             }
@@ -1177,6 +1178,29 @@ void answer_play(Host& host, const runtime::EditorRequest& request) noexcept {
     }
     (void)host.bridge->send_playing(request.request, gameplay::play_state_name(host.play->state()),
                                     gameplay::play_mode_name(host.play_mode), detail);
+}
+
+/// What a person pressed in the editor's Game view. Refused by name, so that an editor holding the
+/// keyboard for a game that is not taking it gives it back.
+void answer_play_input(Host& host, const runtime::EditorRequest& request) noexcept {
+    const bool letting_go = !request.payload.empty() && request.payload[0] == 0;
+    const bool playing = host.play != nullptr && host.play->state() == gameplay::PlayState::Playing;
+    if (!playing) {
+        // A graph breakpoint pauses without the editor asking: what was held then is let go here.
+        host.scripts->release_input();
+        if (!letting_go) {
+            (void)host.bridge->send_rejected(request.request, "the game is not playing",
+                                             "press Play, then click the Game view");
+        }
+        return;
+    }
+    if (Status accepted = host.scripts->receive_input(request.schema_version, request.payload);
+        !accepted) {
+        const std::string& why = host.scripts->input_problem();
+        (void)host.bridge->send_rejected(request.request,
+                                         why.empty() ? accepted.error().message : why.c_str(),
+                                         "run an editor and a runtime of the same version");
+    }
 }
 
 CyResult submit_service(void* user, const CyServiceRequest& request) noexcept {
@@ -1255,6 +1279,10 @@ void drain_service(Host& host) noexcept {
 void serve_editor(Host& host) noexcept {
     const u64 before = host.bridge->connections();
     host.bridge->service();
+    if (!host.bridge->connected() || host.bridge->connections() != before) {
+        // Whoever held the keyboard has gone, and nobody is left to say the keys came up.
+        host.scripts->release_input();
+    }
     if (host.bridge->connections() != before) {
         std::fprintf(stdout, "%s: an editor attached to the control socket\n", kTag);
         (void)std::fflush(stdout);
@@ -1304,6 +1332,9 @@ void serve_editor(Host& host) noexcept {
                 break;
             case runtime::EditorMessage::Play:
                 answer_play(host, request);
+                break;
+            case runtime::EditorMessage::PlayInput:
+                answer_play_input(host, request);
                 break;
             case runtime::EditorMessage::Reload:
                 answer_reload(host, request);
@@ -1912,7 +1943,7 @@ void print_report(const Host& host, const WorldView& view_world,
     }
     std::fprintf(stdout,
                  "%s: editor    %llu connection(s); hello %llu, ping %llu, gizmo-intent %llu, "
-                 "apply %llu, pick %llu, play %llu, unknown %llu\n",
+                 "apply %llu, pick %llu, play %llu, play-input %llu, unknown %llu\n",
                  kTag, static_cast<unsigned long long>(bridge.connections()),
                  static_cast<unsigned long long>(
                      host.received[static_cast<usize>(runtime::EditorMessage::Hello)]),
@@ -1926,6 +1957,8 @@ void print_report(const Host& host, const WorldView& view_world,
                      host.received[static_cast<usize>(runtime::EditorMessage::Pick)]),
                  static_cast<unsigned long long>(
                      host.received[static_cast<usize>(runtime::EditorMessage::Play)]),
+                 static_cast<unsigned long long>(
+                     host.received[static_cast<usize>(runtime::EditorMessage::PlayInput)]),
                  static_cast<unsigned long long>(host.unknown_messages));
     if (host.asked_width > 0 && host.asked_height > 0) {
         std::fprintf(stdout, "%s: viewport  latest requested extent %ux%u\n", kTag,

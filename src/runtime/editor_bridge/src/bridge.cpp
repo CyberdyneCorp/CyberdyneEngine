@@ -220,6 +220,10 @@ private:
             out.kind = EditorMessage::ServiceRequest;
             return reader.u64_value(out.request) && reader.u32_value(out.schema_version) &&
                    reader.byte_span(out.operation) && reader.byte_span(out.payload);
+        case static_cast<u8>(EditorMessage::PlayInput):
+            out.kind = EditorMessage::PlayInput;
+            return reader.u64_value(out.request) && reader.u32_value(out.schema_version) &&
+                   reader.byte_span(out.payload);
         case static_cast<u8>(EditorMessage::ServiceCancel):
             out.kind = EditorMessage::ServiceCancel;
             return reader.u64_value(out.request);
@@ -278,6 +282,8 @@ const char* editor_message_name(EditorMessage message) noexcept {
             return "service-event";
         case EditorMessage::SyncWorld:
             return "sync-world";
+        case EditorMessage::PlayInput:
+            return "play-input";
         case EditorMessage::Unknown:
             break;
     }

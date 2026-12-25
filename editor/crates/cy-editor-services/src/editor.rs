@@ -180,6 +180,8 @@ pub struct Editor {
     /// where `PlayState` lives. It is `pub` for the same reason the services are: a panel shows the
     /// badge and an agent asks about it.
     pub play_mode: PlayMode,
+    /// The Game view's keyboard and mouse, on their way to the game.
+    pub game_input: crate::play_input::GameInputLink,
     /// Who the editor believes is acting. Attribution, not authorisation.
     actor: Actor,
     /// The directories the invocation in progress may touch, and the scope that says so.
@@ -224,6 +226,7 @@ impl Editor {
             // `InEditor` by default, which is the mode this editor has always been in without being
             // able to name it. See `PlayMode`: there is no "unset" and no nearest-match.
             play_mode: PlayMode::default(),
+            game_input: crate::play_input::GameInputLink::default(),
             selection: SelectionService::new(),
             workspace: Workspace::new(),
             notifications: NotificationService::new(),
@@ -1232,6 +1235,10 @@ impl Editor {
                     "The material backend request failed",
                     problem,
                 ));
+            }
+            if let Some(problem) = self.game_input.accept(message) {
+                self.notifications
+                    .post(Notification::error("The game is not taking input", problem));
             }
             self.accept_ground(message);
             self.accept_reload_message(message);

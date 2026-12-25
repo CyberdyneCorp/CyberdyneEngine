@@ -91,6 +91,8 @@ enum class EditorMessage : u8 {
     ServiceCancel = 18,
     ServiceEvent = 19,
     SyncWorld = 20,
+    /// What a person pressed in the editor's Game view. `cy_editor_protocol::Message::PlayInput`.
+    PlayInput = 21,
     Unknown = 255,
 };
 
@@ -127,7 +129,7 @@ struct EditorRequest {
     /// The editor's ABI, for `Hello`.
     u32 abi_major = 0;
     u32 abi_minor = 0;
-    /// ServiceRequest only: the independently versioned payload schema.
+    /// ServiceRequest and PlayInput: the independently versioned payload schema.
     u32 schema_version = 0;
     /// ServiceRequest only: a stable UTF-8 operation name.
     Span<const u8> operation;

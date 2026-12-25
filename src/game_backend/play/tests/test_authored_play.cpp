@@ -8,11 +8,17 @@
 #include <cy/core/reflect/registry.h>
 #include <cy/game_backend/authored_play.h>
 #include <cy/game_backend/gameplay_input.h>
+#include <cy/game_backend/remote_input.h>
 #include <cy/scene/serialization/authoring_schema.h>
 #include <cy/scene/serialization/worldfile.h>
 #include <cy/test/test.h>
 #include <cy_reflect_generated_scene.h>
 
+#include <bit>
+#include <cmath>
+#include <fstream>
+#include <iterator>
+#include <limits>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -372,4 +378,100 @@ CY_TEST_CASE("stopping gives the world back as it was authored") {
     CY_REQUIRE(ser::write_world(yard_.world, after).has_value());
     CY_CHECK(std::string_view(before.data(), before.size()) ==
              std::string_view(after.data(), after.size()));
+}
+
+namespace {
+
+using Batch = std::vector<cy::u8>;
+
+[[nodiscard]] cy::Span<const cy::u8> span_of(const Batch& batch) noexcept {
+    return {batch.data(), batch.size()};
+}
+
+/// `w` down, the mouse four right and two towards the person, its left button down: the batch
+/// `cy_editor_viewport::game_input`'s suite checks that it writes.
+[[nodiscard]] Batch editors_batch() {
+    std::ifstream file(CY_GAME_INPUT_WIRE, std::ios::binary);
+    CY_REQUIRE(file.good());
+    return {std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
+}
+
+void word(Batch& out, u32 value) {
+    for (u32 lane = 0; lane < 4; ++lane) {
+        out.push_back(static_cast<cy::u8>(value >> (lane * 8U)));
+    }
+}
+
+[[nodiscard]] Batch batch_of(std::string_view control, f32 value) {
+    Batch out{1};
+    word(out, 1);
+    word(out, static_cast<u32>(control.size()));
+    out.insert(out.end(), control.begin(), control.end());
+    word(out, std::bit_cast<u32>(value));
+    return out;
+}
+
+const Batch kLetGo(5, 0);
+
+}  // namespace
+
+CY_TEST_CASE("the editor's batch plays the game as a window's events do") {
+    Yard yard_(yard());
+    CY_REQUIRE(yard_.start().has_value());
+    cy::game_backend::RemoteInput remote(yard_.input);
+    yard_.run(60);
+    const f32 stood = yard_.place(kPlayer).z;
+
+    CY_REQUIRE(remote.accept(1, span_of(editors_batch()), yard_.now).has_value());
+    CY_CHECK_EQ(remote.held(), 2U);
+    yard_.run(1);
+    const auto pointer = yard_.input.actions().find(cy::Name::intern("pointer"));
+    const cy::Vec2 turned = yard_.input.user(0).action_state(pointer).value.axis2();
+    CY_CHECK_NEAR(turned.x, 4.0F, 0.001F);
+    CY_CHECK_NEAR(std::abs(turned.y), 2.0F, 0.001F);
+    yard_.run(59);
+    CY_CHECK_NEAR(yard_.place(kPlayer).z, stood - 3.0F, 0.2F);
+    CY_CHECK_NEAR(yard_.input.user(0).action_state(pointer).value.axis2().x, 0.0F, 0.001F);
+
+    CY_REQUIRE(remote.accept(1, span_of(kLetGo), yard_.now).has_value());
+    CY_CHECK_EQ(remote.held(), 0U);
+    yard_.run(5);
+    const f32 stopped = yard_.place(kPlayer).z;
+    yard_.run(30);
+    CY_CHECK_NEAR(yard_.place(kPlayer).z, stopped, 0.01F);
+}
+
+CY_TEST_CASE("a batch this build does not know is refused by name and lets go of what was held") {
+    Batch cut = editors_batch();
+    cut.pop_back();
+    Batch longer = editors_batch();
+    longer.push_back(0);
+    const struct {
+        u32 schema;
+        Batch batch;
+        std::string_view named;
+    } refusals[] = {
+        {2, editors_batch(), "schema 2"},
+        {1, batch_of("keyboard/any", 1.0F), "keyboard/any"},
+        {1, batch_of("gamepad/south", 1.0F), "gamepad/south"},
+        {1, batch_of("mouse/moveX", std::numeric_limits<f32>::quiet_NaN()), "mouse/moveX"},
+        {1, cut, "event 3"},
+        {1, longer, "after its last event"},
+        {1, {}, "header"},
+    };
+    cy::input::InputServer input(allocator());
+    CY_REQUIRE(cy::game_backend::start_gameplay_input(input, allocator()).has_value());
+    cy::game_backend::RemoteInput remote(input);
+    const auto move = input.actions().find(cy::Name::intern("move"));
+    const auto forward = [&] {
+        input.resolve_tick(input.tick() + 1, 0, kStep);
+        return input.user(0).action_state(move).value.axis2().y;
+    };
+    for (const auto& refusal : refusals) {
+        CY_REQUIRE(remote.accept(1, span_of(batch_of("keyboard/w", 1.0F)), 0).has_value());
+        CY_CHECK_NEAR(forward(), 1.0F, 0.001F);
+        CY_CHECK_FALSE(remote.accept(refusal.schema, span_of(refusal.batch), 0).has_value());
+        CY_CHECK(remote.problem().find(refusal.named) != std::string::npos);
+        CY_CHECK_NEAR(forward(), 0.0F, 0.001F);
+    }
 }
