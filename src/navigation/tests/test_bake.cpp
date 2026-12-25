@@ -582,6 +582,70 @@ CY_TEST_CASE("a two-tile Recast bake connects its tiles across the seam") {
     CY_CHECK_FALSE(path.partial);
 }
 
+CY_TEST_CASE(
+    "tiles that are not a whole number of cells are joined, as the editor's defaults are") {
+    for (const NavBuildBackend backend : {NavBuildBackend::Engine, NavBuildBackend::Recast}) {
+        if (backend == NavBuildBackend::Recast && !recast_available()) {
+            continue;
+        }
+        NavBakeSettings bake;  // 0.3 m in 16 m: 53.3 cells
+        bake.backend = backend;
+        CY_CHECK_LT(fitted_cell_size(bake), bake.cell_size);
+        testing::SourceGeometry geometry(allocator());
+        geometry.ground(0.0F, 0.0F, 48, 32, 1.0F);
+        NavMesh mesh(allocator(), Name::intern("test.bake"), bake.tile_size);
+        CY_REQUIRE(bake_tiles(allocator(), bake, source_of(geometry), box(0.0F, 0.0F, 48.0F, 32.0F),
+                              mesh, nullptr)
+                       .has_value());
+        PathFilter filter;
+        filter.node_budget = 65536;
+        PathCorridor corridor(allocator());
+        const PathResult path = find_path(mesh, Vec3{2.0F, 0.0F, 2.0F}, Vec3{46.0F, 0.0F, 30.0F},
+                                          Vec3{0.5F, 1.0F, 0.5F}, filter, corridor);
+        CY_CHECK(path.found);
+        CY_CHECK_FALSE(path.partial);
+    }
+}
+
+CY_TEST_CASE("tiles are joined all along a seam over uneven ground, and not across a drop") {
+    NavBakeSettings bake;
+    bake.cell_size = 0.4F;
+    for (const f32 drop : {0.0F, 1.0F}) {
+        testing::SourceGeometry geometry(allocator());
+        geometry.ground(0.0F, 0.0F, 16, 16, 1.0F);
+        const usize west = geometry.vertices.size();
+        geometry.ground(16.0F, 0.0F, 16, 16, 1.0F);
+        for (usize index = 0; index < geometry.vertices.size(); ++index) {
+            Vec3& vertex = geometry.vertices[index];
+            vertex.y = (0.4F * std::sin(vertex.x * 0.9F) * std::cos(vertex.z * 0.7F)) +
+                       (index < west ? 0.0F : drop);
+        }
+        NavMesh mesh(allocator(), Name::intern("test.bake"), bake.tile_size);
+        mesh.set_profile(agent_profile(bake, Name::intern("test.agent")));
+        CY_REQUIRE(bake_tiles(allocator(), bake, source_of(geometry), box(0.0F, 0.0F, 32.0F, 16.0F),
+                              mesh, nullptr)
+                       .has_value());
+        PathFilter filter;
+        filter.node_budget = 65536;
+        for (u32 row = 1; row < 16; ++row) {
+            const auto z = static_cast<f32>(row);
+            PathCorridor corridor(allocator());
+            const PathResult path = find_path(mesh, Vec3{14.5F, 0.0F, z}, Vec3{17.5F, 0.0F, z},
+                                              Vec3{0.3F, 3.0F, 0.3F}, filter, corridor);
+            CY_CHECK_EQ(path.partial, drop > 0.0F);
+            if (drop == 0.0F) {
+                CY_CHECK_LT(path.cost, 3.8F);  // straight over, and not by the nearest gap
+            }
+        }
+    }
+}
+
+CY_TEST_CASE("a tile that is a whole number of cells keeps the authored cell, to the bit") {
+    NavBakeSettings whole;
+    whole.cell_size = 0.4F;
+    CY_CHECK_EQ(fitted_cell_size(whole), 0.4F);
+}
+
 namespace {
 
 /// Every resident tile's digest, by coordinate.

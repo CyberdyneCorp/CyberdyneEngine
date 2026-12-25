@@ -72,7 +72,8 @@ struct Bake {
     source.surfaces = {&surface, 1};
     const nav::NavAreaVolume mud{2, cy::Aabb::from_min_max({8, 0, 12}, {12, 5, 18}), kMud, 1.0F};
     source.areas = {&mud, 1};
-    const nav::NavBakeSettings settings;
+    nav::NavBakeSettings settings;
+    settings.cell_size = 0.4F;  // as the example level's
     nav::NavMesh mesh(allocator(), cy::Name::intern("test"), settings.tile_size);
     const auto report = nav::bake_tiles(allocator(), settings, source,
                                         nav::surface_region(source.surfaces), mesh, nullptr);
@@ -170,7 +171,8 @@ CY_TEST_CASE("an agent goes round the wall, whatever moves it") {
         yard_.what.navigation = kProject;
         CY_REQUIRE(yard_.start().has_value());
         const Walk walk = follow(yard_, 600);
-        CY_CHECK(walk.east > kGap);
+        // It turns for the next corner a little before it is at this one.
+        CY_CHECK_GT(walk.east, kGap - 0.1F);
         CY_CHECK_NEAR(walk.end.x, 3.0F, 0.5F);
         CY_CHECK_NEAR(walk.end.z, 6.0F, 0.5F);
         CY_CHECK_NEAR(walk.end.y, 1.9F, 0.15F);

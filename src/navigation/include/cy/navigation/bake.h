@@ -47,6 +47,11 @@ struct NavBakeSettings {
 /// with more voxel columns than `build_tile` accepts.
 [[nodiscard]] Status validate_bake_settings(const NavBakeSettings& settings) noexcept;
 
+/// The cell a bake uses: the authored size, or the next smaller one that divides the tile. Tiles
+/// are joined where their edges meet, and a tile of 53.3 cells ends past the start of its
+/// neighbour.
+[[nodiscard]] f32 fitted_cell_size(const NavBakeSettings& settings) noexcept;
+
 /// The `build_tile` parameters for these settings. The include and exclude volumes are left empty;
 /// the bake fills the exclusions from the source's excluding surfaces.
 [[nodiscard]] NavBuildParams build_params(const NavBakeSettings& settings) noexcept;

@@ -528,6 +528,8 @@ struct CornerTable {
     return ok();
 }
 
+constexpr f32 kSliver = 0.01F;
+
 [[nodiscard]] Status validate(const NavBuildParams& params, const Aabb& bounds, u32& width,
                               u32& depth) noexcept {
     if (params.cell_size <= 0.0f || params.cell_height <= 0.0f) {
@@ -543,8 +545,9 @@ struct CornerTable {
         return make_unexpected(
             Error{ErrorCode::InvalidArgument, "the tile bounds are empty in x or z"});
     }
-    const f32 cells_x = std::ceil(bounds.size().x / params.cell_size);
-    const f32 cells_z = std::ceil(bounds.size().z / params.cell_size);
+    // A sliver of a cell is rounding, not a row of its own.
+    const f32 cells_x = std::ceil((bounds.size().x / params.cell_size) - kSliver);
+    const f32 cells_z = std::ceil((bounds.size().z / params.cell_size) - kSliver);
     if (cells_x * cells_z > static_cast<f32>(kMaxCells)) {
         return make_unexpected(Error{ErrorCode::OutOfRange,
                                      "the tile bounds and cell size ask for more than four million "

@@ -66,7 +66,8 @@ public:
         f32_value(value.agent_height);
         f32_value(value.max_slope_degrees);
         f32_value(value.step_height);
-        f32_value(value.cell_size);
+        // What was built with, so a bake made before tiles were fitted is stale.
+        f32_value(fitted_cell_size(value));
         f32_value(value.cell_height);
         f32_value(value.tile_size);
         u64_value(value.layers);
