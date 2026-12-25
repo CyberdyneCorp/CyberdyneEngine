@@ -912,6 +912,36 @@ CY_TEST_CASE("Jolt collider debug emits hull and mesh triangles at solver transf
     CY_CHECK_EQ(capture.boxes, 0U);
 }
 
+CY_TEST_CASE("Jolt collider debug draws each collider of a body where it stands") {
+    Fixture fixture;
+    ShapeDescription rod;
+    rod.type = ShapeType::Capsule;
+    rod.radius = 0.1f;
+    rod.half_height = 1.0f;
+    const auto rod_shape = fixture.server->create_shape(rod);
+    CY_REQUIRE(rod_shape.has_value());
+    ColliderDescription colliders[2];
+    colliders[0].shape = *rod_shape;
+    colliders[0].local = Transform::from_translation(Vec3{-1.0f, 0.0f, 0.0f});
+    colliders[1].shape = fixture.sphere(0.5f);
+    colliders[1].local = Transform::from_translation(Vec3{0.0f, 2.0f, 0.0f});
+    BodyDescription description;
+    description.motion = MotionType::Static;
+    description.transform = Transform::from_translation(Vec3{5.0f, 0.0f, 3.0f});
+    description.colliders = colliders;
+    description.collider_count = 2;
+    CY_REQUIRE(fixture.server->create_body(fixture.world, description).has_value());
+
+    DebugCapture capture;
+    CY_REQUIRE(
+        fixture.server->debug_draw(fixture.world, DebugDrawFlags::Colliders, capture).has_value());
+    CY_CHECK_EQ(capture.capsules, 1U);
+    CY_CHECK_EQ(capture.spheres, 1U);
+    CY_CHECK_NEAR(capture.last_sphere_center.x, 5.0f, 0.001f);
+    CY_CHECK_NEAR(capture.last_sphere_center.y, 2.0f, 0.001f);
+    CY_CHECK_NEAR(capture.last_sphere_center.z, 3.0f, 0.001f);
+}
+
 CY_TEST_CASE("Jolt contact and sleep debug flags emit solver events and sleep state") {
     Fixture fixture;
     (void)fixture.body(fixture.box(Vec3{5.0f, 0.5f, 5.0f}), MotionType::Static,
