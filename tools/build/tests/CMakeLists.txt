@@ -92,10 +92,17 @@ function(cy_build_declare_tests)
     # cmake/profiles.cmake's Shipping row did until this test existed.
     find_package(Python3 3.9 QUIET COMPONENTS Interpreter)
     if(Python3_Interpreter_FOUND)
+        # And one of this tree's own programs, whose debug information is compressed when the linker
+        # can (cmake/profiles.cmake).
+        set(symbols_compressed "")
+        if(CY_LINKER_COMPRESSES_DEBUG AND NOT CMAKE_BUILD_TYPE STREQUAL "Shipping"
+           AND TARGET cy_build)
+            set(symbols_compressed --compressed "$<TARGET_FILE:cy_build>")
+        endif()
         add_test(NAME unit.build_symbols
                  COMMAND "${Python3_EXECUTABLE}" "${tests_dir}/../test_symbols.py"
                          --flags "${CMAKE_CXX_FLAGS_SHIPPING}"
-                         --compiler-id "${CMAKE_CXX_COMPILER_ID}")
+                         --compiler-id "${CMAKE_CXX_COMPILER_ID}" ${symbols_compressed})
         set_tests_properties(unit.build_symbols PROPERTIES LABELS "unit"
                              TIMEOUT "${CY_TEST_TIMEOUT_unit}")
         # `integration.build_lightmap_cli` — `cy_build lightmap`, the editor's bake command, over a

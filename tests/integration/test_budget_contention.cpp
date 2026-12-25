@@ -377,7 +377,12 @@ unsigned long long fault_until(const std::string& path,
     const auto page = static_cast<std::size_t>(::sysconf(_SC_PAGESIZE));
     unsigned long long touched = 0;
     volatile unsigned char sink = 0;
-    while (std::chrono::steady_clock::now() < deadline) {
+    // One page is touched whatever the time: on a busy disk the open or the eviction alone has
+    // outlasted the window, and a window with no fault in it is not this case's subject.
+    const auto wanted = [&]() {
+        return touched == 0 || std::chrono::steady_clock::now() < deadline;
+    };
+    while (wanted()) {
         (void)::posix_fadvise(descriptor, 0, 0, POSIX_FADV_DONTNEED);
         void* mapping = ::mmap(nullptr, kFileBytes, PROT_READ, MAP_PRIVATE, descriptor, 0);
         if (mapping == MAP_FAILED) {
@@ -388,8 +393,7 @@ unsigned long long fault_until(const std::string& path,
         // A stride of 97 pages visits every page of the 1024 exactly once in a scattered order, so
         // neither the device nor the kernel sees a sequential run it could prefetch.
         const std::size_t pages = kFileBytes / page;
-        for (std::size_t visit = 0; visit < pages && std::chrono::steady_clock::now() < deadline;
-             ++visit) {
+        for (std::size_t visit = 0; visit < pages && wanted(); ++visit) {
             sink = sink + bytes[((visit * 97U) % pages) * page];
             ++touched;
         }
@@ -589,22 +593,24 @@ CY_TEST_CASE(
 
     constexpr unsigned kHelpers = 16;
     std::atomic<unsigned long long> helper_reads{0};
+    std::vector<std::thread> helpers;
+    helpers.reserve(kHelpers);
     const Window window = measure_window([&](std::chrono::steady_clock::time_point deadline) {
         // Every helper reads the one file the case wrote, through a descriptor and buffer of its
         // own: O_DIRECT sends each read to the device whether or not another thread just read
         // the same block.
-        std::vector<std::thread> helpers;
-        helpers.reserve(kHelpers);
         for (unsigned index = 0; index < kHelpers; ++index) {
             helpers.emplace_back(
                 [&, index]() { helper_reads += read_shared_until(file.path(), deadline, index); });
         }
-        const unsigned long long held = vfork_until(deadline);
-        for (std::thread& helper : helpers) {
-            helper.join();
-        }
-        return held;
+        return vfork_until(deadline);
     });
+    // JOINED OUTSIDE THE WINDOW. A read in flight at the deadline ends when the device answers it,
+    // which on a busy disk took half a second more, and a join is an interruptible wait: counted in
+    // the window, it left the hold under half of a wall clock the case never claimed.
+    for (std::thread& helper : helpers) {
+        helper.join();
+    }
     report("own vfork child beside the case's own sixteen disk readers", window);
     CY_TEST_MESSAGE(helper_reads.load() << " reads by the helpers");
     CY_REQUIRE(window.reads == 1U);

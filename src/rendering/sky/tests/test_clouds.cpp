@@ -77,8 +77,8 @@ CY_TEST_CASE("weather upload preserves the map's three stored quantized channels
 // ended in a straight wall along the axes, kilometres long.
 CY_TEST_CASE("clouds: generated weather repeats without a step at the map's edge") {
     CloudWeatherMap map;
-
-    CY_REQUIRE(map.configure(40, 1000.0F));
+    constexpr u32 kCells = 32;  // generating the map is the cost, and it is the square of this
+    CY_REQUIRE(map.configure(kCells, 1000.0F));
     const auto channels = [&](f32 along, f32 across, bool east) {
         const CloudMapSample at = east ? map.sample(along, across) : map.sample(across, along);
         return Vec3{at.coverage, at.type, at.moisture};
@@ -86,15 +86,15 @@ CY_TEST_CASE("clouds: generated weather repeats without a step at the map's edge
     CY_REQUIRE(map.generate(0x5EED, 0.5F, 0.3F));
     f32 inside = 0.0F;
     f32 edge = 0.0F;
-    for (u32 cell = 0; cell < 40U; ++cell) {
+    for (u32 cell = 0; cell < kCells; ++cell) {
         const f32 along = (static_cast<f32>(cell) + 0.5F) * 1000.0F;
-        for (u32 step = 0; step < 20U; ++step) {
+        for (u32 step = 0; step < kCells / 2U; ++step) {
             const u32 other = (step / 2U) * 4U;
             const f32 across = (static_cast<f32>(other) + 0.5F) * 1000.0F;
             const bool east = step % 2U == 0U;
             const Vec3 change =
                 channels(along + 1000.0F, across, east) - channels(along, across, east);
-            f32& largest = cell == 39U ? edge : inside;
+            f32& largest = cell == kCells - 1U ? edge : inside;
             largest =
                 std::max({largest, std::abs(change.x), std::abs(change.y), std::abs(change.z)});
         }
