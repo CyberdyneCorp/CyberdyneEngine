@@ -21,6 +21,7 @@
 //                             ingested at once — within float noise; and the lamps it holds are
 //                             the active cells' lamps, promoted
 
+#include <cy/test/quiet_host.h>
 #include <cy/test/test.h>
 
 #include <cy/core/memory/system_allocator.h>
@@ -34,9 +35,7 @@
 #include <cy/world/streaming.h>
 
 #include <algorithm>
-#include <chrono>
 #include <cmath>
-#include <ctime>
 #include <map>
 #include <memory>
 #include <vector>
@@ -77,15 +76,7 @@ constexpr f64 kHitchThresholdMs = 1000.0 / 60.0;
 /// This thread's CPU time, in milliseconds: tests/harness/src/budget.cpp's reason, and the world
 /// traversal's.
 [[nodiscard]] f64 cpu_now_ms() noexcept {
-#if defined(CLOCK_THREAD_CPUTIME_ID)
-    timespec now{};
-    if (::clock_gettime(CLOCK_THREAD_CPUTIME_ID, &now) == 0) {
-        return (static_cast<f64>(now.tv_sec) * 1e3) + (static_cast<f64>(now.tv_nsec) * 1e-6);
-    }
-#endif
-    return std::chrono::duration<f64, std::milli>(
-               std::chrono::steady_clock::now().time_since_epoch())
-        .count();
+    return static_cast<f64>(cy::test::thread_cpu_ns()) / 1e6;
 }
 
 /// An axis-aligned box of `half` extents about the origin: eight corners, twelve triangles wound

@@ -114,4 +114,11 @@ static_assert(sizeof(JobHandle) == 8, "a job handle is one machine word");
 /// critical-path report, so that three subsystems cannot disagree about what "now" was.
 i64 monotonic_now_ns() noexcept;
 
+/// Nanoseconds of CPU time the calling thread has consumed. Take a difference of two readings on
+/// one thread. Unlike the monotonic clock it does not advance while the thread is descheduled, so a
+/// budget on a piece of work measured with it does not fail because the machine was busy. Falls
+/// back to the monotonic clock on a platform with no per-thread one; Linux, macOS and Windows have
+/// one.
+i64 thread_cpu_now_ns() noexcept;
+
 }  // namespace cy::jobs

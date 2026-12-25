@@ -94,6 +94,7 @@ cy_add_module(
         "${CMAKE_SOURCE_DIR}/src/vfx/tests/effects.cpp"
         "${CMAKE_SOURCE_DIR}/tests/render/golden.cpp"
     PRIVATE_DEPENDENCIES
+        cy::core-jobs
         cy::graph
         cy::gameplay
         cy::gameplay-abilities

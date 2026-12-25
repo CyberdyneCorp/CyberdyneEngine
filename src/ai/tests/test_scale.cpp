@@ -14,9 +14,8 @@
 #include <cy/ai/perception.h>
 #include <cy/ai/runtime.h>
 #include <cy/core/memory/system_allocator.h>
+#include <cy/test/quiet_host.h>
 #include <cy/test/test.h>
-
-#include <ctime>
 
 #include <chrono>
 #include <utility>
@@ -137,19 +136,12 @@ void muster(Army& army, AiRuntime& runtime,
 /// fourteen-job build, one tick of this loop was descheduled long enough to fail a threshold with
 /// six times the headroom, and a test that fails when the machine is busy is a test that gets
 /// switched off. The test harness's own budget guard makes the same choice for the same reason —
-/// see tests/harness/src/budget.cpp, whose `cpu_now_ns` this mirrors.
+/// see tests/harness/src/budget.cpp, whose clock this is.
 ///
 /// Per-thread rather than per-process: nothing here fans work across threads, and a process clock
 /// would count every worker some other part of the process happened to start.
 [[nodiscard]] f64 cpu_millis() noexcept {
-#if defined(CLOCK_THREAD_CPUTIME_ID)
-    timespec now{};
-    if (::clock_gettime(CLOCK_THREAD_CPUTIME_ID, &now) == 0) {
-        return (static_cast<f64>(now.tv_sec) * 1000.0) + (static_cast<f64>(now.tv_nsec) / 1e6);
-    }
-#endif
-    const auto since = std::chrono::steady_clock::now().time_since_epoch();
-    return std::chrono::duration<f64, std::milli>(since).count();
+    return static_cast<f64>(cy::test::thread_cpu_ns()) / 1e6;
 }
 
 [[nodiscard]] f64 median_of(Array<f64>& samples) noexcept {

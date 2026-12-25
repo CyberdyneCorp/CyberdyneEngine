@@ -27,6 +27,7 @@
 #include <cy/rendering/gi_streaming/gi_streaming.h>
 #include <cy/rendering/graph/executor.h>
 #include <cy/rendering/graph/graph.h>
+#include <cy/test/quiet_host.h>
 #include <cy/test/test.h>
 #include <cy/world/activation.h>
 #include <cy/world/partition.h>
@@ -34,9 +35,7 @@
 #include "device.h"
 
 #include <algorithm>
-#include <chrono>
 #include <cstdio>
-#include <ctime>
 #include <memory>
 #include <vector>
 
@@ -61,15 +60,7 @@ constexpr u32 kFramesPerCell = 12;
 constexpr f64 kHitchThresholdMs = 1000.0 / 60.0;
 
 [[nodiscard]] f64 cpu_now_ms() noexcept {
-#if defined(CLOCK_THREAD_CPUTIME_ID)
-    timespec now{};
-    if (::clock_gettime(CLOCK_THREAD_CPUTIME_ID, &now) == 0) {
-        return (static_cast<f64>(now.tv_sec) * 1e3) + (static_cast<f64>(now.tv_nsec) * 1e-6);
-    }
-#endif
-    return std::chrono::duration<f64, std::milli>(
-               std::chrono::steady_clock::now().time_since_epoch())
-        .count();
+    return static_cast<f64>(cy::test::thread_cpu_ns()) / 1e6;
 }
 
 void box_mesh(Vec3 half, std::vector<Vec3>& positions, std::vector<u32>& indices) {

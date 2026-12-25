@@ -43,6 +43,7 @@ cy_add_module(
         content.cpp
         run.cpp
     PRIVATE_DEPENDENCIES
+        cy::core-jobs
         cy::world
         cy::world-persistence
         cy::save
