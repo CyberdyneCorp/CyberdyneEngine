@@ -33,13 +33,17 @@ sys.path.insert(0, str(ROOT / "samples" / "harness"))
 sys.path.insert(0, str(SAMPLE))
 from artefact import Absent, Failed, Report, expect  # noqa: E402
 from mcp_window import Session, difference, require_pillow, settle  # noqa: E402
-from play_window import WORLD, entered, project_with_module, state  # noqa: E402
+from play_window import WORLD, entered, project_with_module, said, state  # noqa: E402
 from window import Session as Hand  # noqa: E402
 from window import binaries, until, viewport_rect  # noqa: E402
 
 #: Where a player who walks or turns is told from one who stands, as a mean channel difference. The
 #: plants and clouds of one who stands move the picture by 1 to 2.5, and a walk by 9 or more.
 MOVED = 5.0
+
+
+#: What the engine says once a session is drawn through the game's own camera.
+SHOWN = r"the Game view shows the game's camera"
 
 
 class Desktop:
@@ -81,7 +85,7 @@ class Player(Hand):
         left, top, right, bottom = viewport_rect(self.width, self.height)
         middle = ((left + right) // 2, (top + bottom) // 2)
         self.click(*middle)
-        expect(until(self.cursor_is_held, 5.0), "clicking the Game view did not hold the cursor")
+        expect(until(self.cursor_is_held, 20.0), "clicking the Game view did not hold the cursor")
         return middle
 
     def hold(self, key: str, down: bool) -> None:
@@ -116,7 +120,15 @@ class Player(Hand):
         return answer != self.X.GrabSuccess
 
 
-def stands(hand: Player, when: str) -> float:
+def presented(session: Session, frames: int = 3) -> None:
+    """Wait until the editor has put this many more frames on screen. One whose window is held up paints
+    once a second, and what a person did reaches the engine, and its picture them, a frame at a time."""
+    for _ in range(frames):
+        session.viewport()
+
+
+def stands(session: Session, hand: Player, when: str) -> float:
+    presented(session)
     time.sleep(0.6)
     moved = hand.changed_in(0.8)
     expect(moved < MOVED, f"the player moves {when}: {moved:.1f}")
@@ -124,35 +136,44 @@ def stands(hand: Player, when: str) -> float:
 
 
 def walks(hand: Player, when: str) -> float:
-    moved = hand.changed_in(0.8)
+    moved = settle(lambda: hand.changed_in(0.8), lambda change: change > MOVED, 20.0)
     expect(moved > MOVED, f"the player does not walk {when}: {moved:.1f}")
     return moved
 
 
 def play(session: Session) -> None:
+    before = said(session, SHOWN)
     now = settle(lambda: entered(session), lambda s: s == "playing", 60.0)
     expect(now == "playing", f"Play did not start: the editor says '{now}'")
-    time.sleep(1.5)
+    expect(until(lambda: said(session, SHOWN) > before, 60.0),
+           "the Game view never showed the game's camera")
+    presented(session)
 
 
-def act_before(hand: Player, report: Report) -> None:
+def act_before(session: Session, hand: Player, report: Report) -> None:
     hand.ensure_focus()
     hand.hold("w", True)
-    still = stands(hand, "before the Game view was clicked")
+    still = stands(session, hand, "before the Game view was clicked")
     hand.hold("w", False)
     expect(not hand.cursor_is_held(), "the cursor is held before the Game view was clicked")
     report.did("w is the editor's key", f"the picture moved {still:.1f}")
 
 
-def act_play(hand: Player, shots: Path, report: Report) -> None:
+def releases(session: Session) -> int:
+    """How often the engine has let go of what a person was holding in the game."""
+    return said(session, r"the game let go of its input")
+
+
+def act_play(session: Session, hand: Player, shots: Path, report: Report) -> None:
     middle = hand.click_game()
     before = hand.view()
     hand.hold("w", True)
     walked = walks(hand, "with w held")
     hand.capture(shots / "walked.png")
     hand.hold("w", False)
-    stands(hand, "after w came up")
+    stands(session, hand, "after w came up")
     hand.turn(300)
+    presented(session)
     turned = difference(before.resize((160, 90)), hand.view().resize((160, 90)))
     expect(turned > MOVED, f"the mouse did not turn the player: {turned:.1f}")
     hand.capture(shots / "turned.png")
@@ -162,12 +183,15 @@ def act_play(hand: Player, shots: Path, report: Report) -> None:
     # Back the way it came, here and below: the road ends at a gate and a crate.
     hand.hold("s", True)
     walks(hand, "back")
+    before = releases(session)
     hand.hold("Escape", True)
     hand.hold("Escape", False)
     # Asked at once: over a nested server's window, the desktop's own mouse moves the cursor too.
     expect(until(lambda: hand.cursor_is_at(middle), 5.0),
            "the cursor did not come back to where it was clicked")
-    still = stands(hand, "after Escape, with s still down")
+    # A busy engine takes the release frames after the editor has given the cursor back.
+    expect(until(lambda: releases(session) > before, 60.0), "Escape's release never reached the engine")
+    still = stands(session, hand, "after Escape, with s still down")
     expect(not hand.cursor_is_held(), "Escape did not free the cursor")
     hand.hold("s", False)
     report.did("Escape gives it back", f"the picture moved {still:.1f}, the cursor is where it was")
@@ -180,7 +204,7 @@ def act_pause(session: Session, hand: Player, report: Report) -> None:
     session.mcp.tool("play.pause", {})
     expect(until(lambda: not hand.cursor_is_held(), 5.0), "the pause did not free the cursor")
     session.mcp.tool("play.enter", {})
-    stands(hand, "after the pause, though nobody clicked again")
+    stands(session, hand, "after the pause, though nobody clicked again")
     hand.hold("w", False)
     hand.click_game()
     hand.hold("s", True)
@@ -189,7 +213,7 @@ def act_pause(session: Session, hand: Player, report: Report) -> None:
     expect(until(lambda: not hand.cursor_is_held(), 5.0), "Stop did not free the cursor")
     hand.hold("s", False)
     play(session)
-    stands(hand, "in the session after one stopped with s held")
+    stands(session, hand, "in the session after one stopped with s held")
     report.did("pause and Stop let go", "of the key and of the cursor")
 
 
@@ -230,8 +254,8 @@ def main() -> int:
         session = Session(editor, runtime, root, work, WORLD, desktop.name)
         hand.attach(session.editor.pid)
         play(session)
-        act_before(hand, report)
-        act_play(hand, shots, report)
+        act_before(session, hand, report)
+        act_play(session, hand, shots, report)
         act_pause(session, hand, report)
         act_crash(session, hand, report)
     except Absent as missing:

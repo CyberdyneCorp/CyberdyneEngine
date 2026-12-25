@@ -55,10 +55,15 @@ def state(session: Session) -> str:
     return session.mcp.text("play:").splitlines()[0].removeprefix("state: ")
 
 
+def said(session: Session, pattern: str) -> int:
+    """How often the engine's log has said something."""
+    log = Path(session.log.name).read_text(encoding="utf-8", errors="replace")
+    return len(re.findall(pattern, log))
+
+
 def answers(session: Session) -> int:
     """How often the engine has said what came of Play."""
-    log = Path(session.log.name).read_text(encoding="utf-8", errors="replace")
-    return len(re.findall(r"Play (?:started|was refused)", log))
+    return said(session, r"Play (?:started|was refused)")
 
 
 def entered(session: Session) -> str:

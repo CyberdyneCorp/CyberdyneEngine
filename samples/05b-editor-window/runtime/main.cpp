@@ -465,6 +465,8 @@ struct Host {
     first_light::Camera asked_camera{};
     bool editor_camera = false;
     u64 game_camera = ~u64{0};
+    /// Whether this play session has been drawn through the game's own camera yet.
+    bool play_shown = false;
     render::View view;
     first_light::Camera camera{};
     u64 frames_published = 0;
@@ -1158,6 +1160,7 @@ void answer_play(Host& host, const runtime::EditorRequest& request) noexcept {
                                 host.play->report().colliders, host.scripts->count(),
                                 host.graphs->count(), play_rigs(host), host.audio->play_voices(),
                                 host.audio->backend());
+            host.play_shown = false;
             std::fprintf(stderr, "%s: Play started\n", kTag);
             break;
         }
@@ -1222,6 +1225,8 @@ void answer_play_input(Host& host, const runtime::EditorRequest& request) noexce
         (void)host.bridge->send_rejected(request.request,
                                          why.empty() ? accepted.error().message : why.c_str(),
                                          "run an editor and a runtime of the same version");
+    } else if (letting_go) {
+        std::fprintf(stderr, "%s: the game let go of its input\n", kTag);
     }
 }
 
@@ -1789,6 +1794,10 @@ void follow_play_camera(Host& host) noexcept {
     host.camera.fov_y_radians = driven->lens.vertical_fov_radians();
     host.camera.near_plane = driven->lens.gameplay.near_plane;
     host.view = view_of(host.camera, host.options.width, host.options.height);
+    if (!host.play_shown) {
+        host.play_shown = true;
+        std::fprintf(stderr, "%s: the Game view shows the game's camera\n", kTag);
+    }
 }
 
 /// Render one frame, composite the gizmo into it, and publish it.
