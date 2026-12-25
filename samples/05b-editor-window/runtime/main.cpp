@@ -1158,6 +1158,7 @@ void answer_play(Host& host, const runtime::EditorRequest& request) noexcept {
                                 host.play->report().colliders, host.scripts->count(),
                                 host.graphs->count(), play_rigs(host), host.audio->play_voices(),
                                 host.audio->backend());
+            std::fprintf(stderr, "%s: Play started\n", kTag);
             break;
         }
         case gameplay::PlayState::Paused:

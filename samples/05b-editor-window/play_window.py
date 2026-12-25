@@ -55,10 +55,19 @@ def state(session: Session) -> str:
     return session.mcp.text("play:").splitlines()[0].removeprefix("state: ")
 
 
+def answers(session: Session) -> int:
+    """How often the engine has said what came of Play."""
+    log = Path(session.log.name).read_text(encoding="utf-8", errors="replace")
+    return len(re.findall(r"Play (?:started|was refused)", log))
+
+
 def entered(session: Session) -> str:
-    """Play asked for once, and what came of it a second later."""
+    """Play asked for once, and what came of it. The editor says "playing" from the moment it asks, so
+    this waits for the engine's answer: its first frames can take seconds each."""
     if state(session) != "playing":
+        before = answers(session)
         session.mcp.tool("play.enter", {})
+        settle(lambda: answers(session), lambda count: count > before, 60.0)
         time.sleep(1.0)
     return state(session)
 
