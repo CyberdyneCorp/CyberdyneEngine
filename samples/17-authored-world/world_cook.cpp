@@ -19,6 +19,7 @@
 #include <system_error>
 
 #include "authored_components.h"
+#include "material_cook.h"
 #include "plant_set.h"
 #include "plant_trunks.h"
 #include "sound_cook.h"
@@ -54,6 +55,10 @@ constexpr const char* kGrain = "content/beauty/textures/gravel_albedo.png";
 
 [[nodiscard]] Span<const u8> bytes_of(std::string_view text) noexcept {
     return {reinterpret_cast<const u8*>(text.data()), text.size()};
+}
+
+[[nodiscard]] std::string_view view_of(Span<const u8> bytes) noexcept {
+    return {reinterpret_cast<const char*>(bytes.data()), bytes.size()};
 }
 
 /// Collects the files a world is drawn from, each copied below the output once.
@@ -135,6 +140,19 @@ public:
         return carry_cooked(texture);
     }
 
+    /// A file the cook made, below the output.
+    [[nodiscard]] Status store(const std::string& to, Span<const u8> bytes) {
+        carried_.insert(to);
+        const files::path target = files::path(request_->out) / to;
+        std::error_code failed;
+        files::create_directories(target.parent_path(), failed);
+        if (std::ofstream(target, std::ios::binary) << view_of(bytes)) {
+            return cy::ok();
+        }
+        *detail_ = to;
+        return cy::fail(ErrorCode::Io, "the file could not be written");
+    }
+
     [[nodiscard]] std::vector<std::string> carried() const {
         return {carried_.begin(), carried_.end()};
     }
@@ -156,19 +174,8 @@ private:
     return {reinterpret_cast<const char*>(bytes.data()), bytes.size()};
 }
 
-/// A graph is compiled for the scene that draws it, and a game holds no compiler.
-[[nodiscard]] Status refuse_graph(const std::string& reference) noexcept {
-    return reference.ends_with(".cygraph")
-               ? cy::fail(ErrorCode::Unsupported,
-                          "a packaged game cannot draw a graph material; use an imported one")
-               : cy::ok();
-}
-
 [[nodiscard]] Status carry_ground(const CookRequest& request, const std::string& material,
                                   Carrier& out) {
-    if (Status drawn = refuse_graph(material); !drawn) {
-        return drawn;
-    }
     if (material.starts_with(kGroundScheme)) {
         return out.carry_ground_image(
             request.engine, "",
@@ -177,7 +184,7 @@ private:
     if (material.ends_with(".png")) {
         return out.carry_ground_image(request.project, std::string(kProjectName) + "/", material);
     }
-    return material.empty() ? cy::ok() : out.carry_material(material);
+    return material.empty() || is_graph(material) ? cy::ok() : out.carry_material(material);
 }
 
 [[nodiscard]] Status carry_object(const CookRequest& request, const ser::World& world,
@@ -204,9 +211,10 @@ private:
         }
     }
     for (const std::string& material : materials) {
-        Status carried = refuse_graph(material);
-        carried = carried && !material.empty() ? out.carry_material(material) : carried;
-        if (!carried) {
+        if (material.empty() || is_graph(material)) {
+            continue;
+        }
+        if (Status carried = out.carry_material(material); !carried) {
             return carried;
         }
     }
@@ -273,6 +281,28 @@ private:
                           : carried;
     }
     return carried;
+}
+
+/// The world's graphs, their shaders and the images they sample.
+[[nodiscard]] Status carry_graphs(const CookedGraphs& graphs, Carrier& out, std::string& detail) {
+    const std::string project = std::string(kProjectName) + "/";
+    for (const CookedGraph& graph : graphs.graphs) {
+        if (Status stored = out.store(project + graph.reference, bytes_of(graph.text)); !stored) {
+            return stored;
+        }
+        for (const std::string& image : graph.images) {
+            if (Status carried = out.carry_cooked(image); !carried) {
+                detail.insert(0, named_use(graph.object, graph.reference).append(", "));
+                return carried;
+            }
+        }
+    }
+    for (const StoredShaders& shaders : graphs.shaders) {
+        if (Status stored = out.store(project + shaders.path, bytes_of(shaders.bytes)); !stored) {
+            return stored;
+        }
+    }
+    return cy::ok();
 }
 
 /// The game leaves out a plant it has no model for, so the cook makes sure there is none.
@@ -369,6 +399,13 @@ Status cook_world(const CookRequest& request, CookReport& report, std::string& d
         return read;
     }
 
+    CookedGraphs graphs;
+    if (Status compiled = compile_graphs(request.project, world, graphs, detail); !compiled) {
+        report.needs_compiler = graphs.needs_compiler;
+        return compiled;
+    }
+    report.graphs_compiled = static_cast<u32>(graphs.shaders.size());
+
     const auto started = std::chrono::steady_clock::now();
     Array<u8> reply(scratch());
     editor::TerrainPreview terrain(scratch());
@@ -403,6 +440,9 @@ Status cook_world(const CookRequest& request, CookReport& report, std::string& d
     }
     if (Status carried = carry_navigation(request, world, terrain, foliage, carrier, detail);
         !carried) {
+        return carried;
+    }
+    if (Status carried = carry_graphs(graphs, carrier, detail); !carried) {
         return carried;
     }
     if (report.plants + report.grass_patches > 0) {

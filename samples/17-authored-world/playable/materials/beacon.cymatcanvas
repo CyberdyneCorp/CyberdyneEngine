@@ -1,0 +1,38 @@
+cymatcanvas 1
+material beacon
+node 1 material.sin
+node 2 material.time
+node 3 material.constant
+prop 3 type float
+prop 3 value 3 0 0 0
+node 4 material.multiply
+node 5 material.constant
+prop 5 type float
+prop 5 value 0.4 0 0 0
+node 6 material.multiply
+node 7 material.add
+node 8 material.constant
+prop 8 type float
+prop 8 value 0.6 0 0 0
+node 9 material.parameter
+prop 9 symbol glow
+prop 9 type float3
+prop 9 default 600 9000 7000 0
+node 10 material.multiply
+node 11 material.emission
+node 12 material.constant
+prop 12 type float
+prop 12 value 1 0 0 0
+node 13 material.output
+link 2 out 4 a
+link 3 out 4 b
+link 4 out 1 value
+link 1 out 6 a
+link 5 out 6 b
+link 6 out 7 a
+link 8 out 7 b
+link 9 out 10 a
+link 7 out 10 b
+link 10 out 11 colour
+link 11 out 13 surface
+link 12 out 13 opacity

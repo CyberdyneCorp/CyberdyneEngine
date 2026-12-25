@@ -54,6 +54,8 @@ public:
 
     /// The layout every program's pipelines are made with. Before the first `find`.
     void set_layout(rhi::PipelineLayoutHandle layout) noexcept { layout_ = layout; }
+    /// Where the graphs are read from. Before the first `find`.
+    void set_project(std::string project) noexcept { project_ = std::move(project); }
     /// Compile on a thread from now on. Off by default: `find` then answers with a finished
     /// program.
     void set_background(bool background) noexcept { background_ = background; }
@@ -89,6 +91,7 @@ private:
     rhi::Device* device_;
     const rendering::pipeline::FramePipelines* pipelines_;
     rhi::PipelineLayoutHandle layout_;
+    std::string project_;
     std::vector<std::shared_ptr<Program>> programs_;
     bool background_ = false;
     u32 outstanding_ = 0;

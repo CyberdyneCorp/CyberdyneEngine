@@ -914,6 +914,7 @@ Status AuthoredFrame::initialize(u32 width, u32 height, const char* project, boo
     width_ = width;
     height_ = height;
     project_ = project;
+    surface_programs_.set_project(project_);
     time_origin_ = std::chrono::steady_clock::now();
 
     AssemblyDescription description;

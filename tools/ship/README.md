@@ -24,6 +24,7 @@ just package-test                            smoke.ship_games: each artefact lau
 | `package_ios.py` | cross-compiles an iOS bundle, archives it as an `.ipa` or a zipped `.app`, re-verifies the archive, launches it on a simulator |
 | `test_ship_games.py` | `smoke.ship_games` |
 | `test_packaged_world.py` | `smoke.packaged_world`: a world painted by a staged editor, packaged, and its plants compared with the editor's |
+| `test_packaged_materials.py` | `smoke.packaged_materials`: a level's material graphs compiled by the cook, drawn by a game with no compiler, and compared with the viewport |
 | `test_package_ios.py` | the iOS verifier on fabricated bundles; `just release-test` runs it |
 | `tests/test_ship.cpp` | `integration.ship_manifest` |
 

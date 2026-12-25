@@ -74,7 +74,7 @@ it with the same code.
 | Step | What it does |
 |---|---|
 | `world.ground.export` (editor) | Writes `<project>/.cy/cooked/worlds/<world>.cyground`: the world, and the terrain, foliage and heightmap requests the viewport's engine is sent |
-| `cy_world_cook` | Evaluates those requests once with the editor's own services, and writes a directory: `world.cypak`, the ground images, meshes and materials the world uses, and the cooked plants |
+| `cy_world_cook` | Evaluates those requests once with the editor's own services, and writes a directory: `world.cypak`, the ground images, meshes and materials the world uses, its material graphs compiled, and the cooked plants |
 | `cy_sample_authored-world` | Loads the directory, checks it, and draws it with the editor viewport's `AuthoredFrame` |
 
 - **Where the plants stand is stored, not the strokes.** That is 87 KB here, ground included. Nothing is
@@ -88,8 +88,12 @@ it with the same code.
 - **What is not whole is refused.** The package's entries are checked against their hashes as they are
   read, and every file beside it against the size and hash the cook recorded. The game names the file and
   does not start. The cook names the object whose file is missing, and refuses a navigation world whose
-  mesh was never baked, is stale or is damaged, and a graph material,
-  because a shipped game has no shader compiler.
+  mesh was never baked, is stale or is damaged.
+- **Material graphs are compiled here, not in the game.** Each distinct graph is compiled once, and its
+  shaders, parameters and images are stored in `project/.cy/cooked/surfaces/`. The cook refuses what the
+  viewport cannot draw, such as a see-through graph, naming the object and the material.
+- **A release build has no shader compiler**, so its packaging runs the cook of a development build in
+  `build/`. `just build-engine --profile dev` makes one.
 
 ## Tests
 
@@ -99,6 +103,10 @@ it with the same code.
   editor staged as a release stages it, packaged twice, unpacked, run, and compared plant by plant.
 - `integration.world_sound`: a world with a source cooked, loaded and heard, near and far, left and right; the
   refusals by name; an altered clip. `integration.project_sound`: the player under it.
+- `smoke.packaged_material_cook`: the level's graphs compiled, stored and loaded, and every refusal.
+- `smoke.packaged_materials` (`tools/ship/test_packaged_materials.py`): the level cooked twice, the game
+  searched for a compiler, broken shaders refused at launch, and the game's picture compared with the
+  viewport's.
 - `integration.authored_play`: the runtime over a real solver, with a module in C.
 - `integration.authored_trunks`: a character goes round a painted tree and through a bush, an erased tree is gone, and an agent crosses a grove on a baked mesh without touching a tree.
 - `smoke.world_module_build`: the level's Swift, compiled before the entries below and outside their time.
@@ -123,6 +131,8 @@ it with the same code.
   goes on.
 - The simulation is drawn as its last tick left it, with no smoothing above 60 frames a second.
 - The navigation mesh stays as it was baked: nothing that moves opens or closes a way.
+- Cut-out and see-through graphs cannot be packaged; the viewport does not draw them either.
+- Nothing checks that a borrowed cook was built from the same shader sources as the game.
 - Linux with Vulkan only.
 - The game's name and icon are the sample's, whatever project is packaged.
 - One terrain, unrotated and unscaled, as in the viewport.

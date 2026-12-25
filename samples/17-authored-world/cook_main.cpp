@@ -7,9 +7,23 @@
 #include <string>
 #include <utility>
 
+#include "material_cook.h"
 #include "world_cook.h"
 
+namespace {
+
+/// The exit code of a cook that needs one with a shader compiler. tools/ship/package.py reads it.
+constexpr int kNeedsCompiler = 3;
+
+}  // namespace
+
 int main(int argc, char** argv) {
+    if (argc == 2 && std::strcmp(argv[1], "--compiler") == 0) {
+        std::printf("compiler=%s stored_programs=%u\n",
+                    sample::authored::compiles_graphs() ? "slang" : "none",
+                    sample::authored::stored_shaders_version());
+        return 0;
+    }
     sample::authored::CookRequest request;
     std::string placements;
     const std::pair<const char*, std::string*> flags[] = {
@@ -32,14 +46,15 @@ int main(int argc, char** argv) {
         std::fprintf(
             stderr,
             "usage: cy_world_cook --source <world.cyground> --project <dir> --engine <dir> "
-            "--plants <file.cyplants> --out <dir> [--placements <file>]\n");
+            "--plants <file.cyplants> --out <dir> [--placements <file>]\n"
+            "       cy_world_cook --compiler\n");
         return 2;
     }
     sample::authored::CookReport report;
     std::string detail;
     if (const cy::Status cooked = sample::authored::cook_world(request, report, detail); !cooked) {
         std::fprintf(stderr, "cy_world_cook: %s: %s\n", detail.c_str(), cooked.error().message);
-        return 1;
+        return report.needs_compiler ? kNeedsCompiler : 1;
     }
     if (!placements.empty() &&
         !(std::ofstream(placements, std::ios::binary) << report.placements)) {
@@ -47,9 +62,9 @@ int main(int argc, char** argv) {
         return 1;
     }
     std::printf(
-        "world cook plants=%u grass_patches=%u species=%u files=%u package_bytes=%llu "
-        "place_ms=%.1f\n",
-        report.plants, report.grass_patches, report.species, report.files,
+        "world cook plants=%u grass_patches=%u species=%u files=%u materials=%u "
+        "package_bytes=%llu place_ms=%.1f\n",
+        report.plants, report.grass_patches, report.species, report.files, report.graphs_compiled,
         static_cast<unsigned long long>(report.package_bytes), report.place_ms);
     return 0;
 }

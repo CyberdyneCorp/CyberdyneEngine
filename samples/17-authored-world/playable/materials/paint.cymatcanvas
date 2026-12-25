@@ -1,0 +1,27 @@
+cymatcanvas 1
+material paint
+node 1 material.parameter
+prop 1 symbol paint
+prop 1 type float3
+prop 1 default 0.62 0.24 0.08 0
+node 2 material.parameter
+prop 2 symbol roughness
+prop 2 type float
+prop 2 default 0.45 0 0 0
+node 3 material.diffuse
+node 4 material.specular
+node 5 material.constant
+prop 5 type float3
+prop 5 value 0.05 0.05 0.05 0
+node 6 material.add_closures
+node 7 material.constant
+prop 7 type float
+prop 7 value 1 0 0 0
+node 8 material.output
+link 1 out 3 colour
+link 5 out 4 colour
+link 2 out 4 roughness
+link 3 out 6 a
+link 4 out 6 b
+link 6 out 8 surface
+link 7 out 8 opacity

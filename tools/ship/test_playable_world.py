@@ -31,6 +31,7 @@ engine, and what the bake recorded is kept as a script of its own.
 from __future__ import annotations
 
 import argparse
+import os
 import re
 import shutil
 import struct
@@ -65,7 +66,14 @@ GUARDED_BY = "assets/primitives/GuardWall.cyprim"
 NAVIGATION = "navigation world 1"
 
 
-def act_author(editor: Path, scratch: Path, report: Report,
+def importer(build_dir: Path) -> Path:
+    """What the editor imports the level's texture with; it looks for one above the project."""
+    found = build_dir / "tools" / "import" / package.exe("cy_import_cli", package.host_target())
+    expect(found.is_file(), f"{found} was not built")
+    return found
+
+
+def act_author(editor: Path, build_dir: Path, scratch: Path, report: Report,
                scripts: tuple[str, ...] = ("author", "navigation")) -> package.AuthoredWorld:
     project = scratch / "project"
     shutil.rmtree(project, ignore_errors=True)
@@ -76,17 +84,18 @@ def act_author(editor: Path, scratch: Path, report: Report,
     script.write_text("".join((SAMPLE / f"{name}.cyscript").read_text() for name in scripts)
                       + "file.save\n")
     authored = run([editor, "--headless", "--project", project, "--open", WORLD, "--script", script],
-                   scratch)
+                   scratch, env={**os.environ, "CY_IMPORT_CLI": str(importer(build_dir))})
     expect(authored.returncode == 0, f"the editor did not author the level:\n"
            f"{authored.stdout[-1500:]}{authored.stderr[-1500:]}")
     report.did("the editor makes the level from its script")
     return package.export_world(editor, project, WORLD)
 
 
-def rebake(editor: Path, profile: str, runtime: str, scratch: Path, report: Report) -> None:
+def rebake(editor: Path, build_dir: Path, profile: str, runtime: str, scratch: Path,
+           report: Report) -> None:
     """The level without a mesh, baked in the editor's window, and the sample's record of it renewed."""
     from bake_window import bake  # Needs the window's own modules, which only this act has a use for.
-    level = act_author(editor, scratch, report, ("author",))
+    level = act_author(editor, build_dir, scratch, report, ("author",))
     shutil.rmtree(level.project / "navigation", ignore_errors=True)
     work = scratch / "bake"
     work.mkdir()
@@ -101,13 +110,23 @@ def rebake(editor: Path, profile: str, runtime: str, scratch: Path, report: Repo
 def made_files(world: package.AuthoredWorld) -> list[tuple[Path, Path]]:
     """Everything the script and the export write, and where the sample keeps it."""
     shapes = sorted((world.project / "assets").rglob("*.cyprim"))
+    shapes += sorted((world.project / ".cy" / "cooked").glob("*.cyasset"))
+    shapes += sorted((world.project / "textures").glob("*.import"))
     return [(world.project / WORLD, SAMPLE / WORLD), (world.export, EXPORT),
             *((shape, SAMPLE / shape.relative_to(world.project)) for shape in shapes)]
 
 
+def as_kept(made: Path, kept: Path) -> bool:
+    """Byte for byte, except a cooked image: its smaller levels are filtered through `pow`, whose last
+    digit is the machine's. What an image is made from is in the import record beside its source."""
+    if made.suffix == ".cyasset":
+        return made.stat().st_size == kept.stat().st_size
+    return made.read_bytes() == kept.read_bytes()
+
+
 def act_current(world: package.AuthoredWorld, report: Report) -> None:
     for made, kept in made_files(world):
-        expect(kept.is_file() and made.read_bytes() == kept.read_bytes(),
+        expect(kept.is_file() and as_kept(made, kept),
                f"{kept.relative_to(ROOT)} is not what its script makes; "
                "run `just author-playable-world`")
     report.did("the committed level is the one its script makes, exported")
@@ -282,6 +301,9 @@ def altered(world: package.AuthoredWorld, scratch: Path, name: str, file: str, o
     text = (project / file).read_text()
     expect(old in text, f"{file} has no {old!r}")
     (project / file).write_text(text.replace(old, new))
+    # What is wrong is in the Swift: a graph of one colour in place of each saves compiling them.
+    for graph in (project / "materials").glob("*.cygraph"):
+        shutil.copyfile(world.project / "materials" / "signal.cygraph", graph)
     return package.AuthoredWorld(project, project / world.export.relative_to(world.project))
 
 
@@ -376,16 +398,17 @@ def main(argv: list[str] | None = None) -> int:
         with tempfile.TemporaryDirectory(prefix="cy-playable-world-") as scratch_name:
             scratch = Path(scratch_name).resolve()
             editor = built_editor(arguments.profile)
+            build_dir = Path(arguments.build_dir or ROOT / "build" / arguments.profile).resolve()
             if arguments.update:
-                rebake(editor, arguments.profile, arguments.runtime, scratch, report)
-            world = act_author(editor, scratch, report)
+                rebake(editor, build_dir, arguments.profile, arguments.runtime, scratch, report)
+            world = act_author(editor, build_dir, scratch, report)
             if arguments.update:
                 shutil.rmtree(SAMPLE / "assets", ignore_errors=True)
                 for made, kept in made_files(world):
                     kept.parent.mkdir(parents=True, exist_ok=True)
                     shutil.copyfile(made, kept)
                 return 0
-            build = package.Build.of(Path(arguments.build_dir or "").resolve())
+            build = package.Build.of(build_dir)
             if arguments.faults:
                 act_reported(build, world, scratch, report)
                 act_refused(build, world, scratch, report)

@@ -144,7 +144,7 @@ std::shared_ptr<const SurfacePrograms::Program> SurfacePrograms::find(
     programs_.push_back(program);
     ++compiles_;
     if (!background_) {
-        adopt(*program, compile_scene_program(program->source, *allocator_, target()));
+        adopt(*program, compile_scene_program({program->source, project_, target()}, *allocator_));
         return program;
     }
     ++outstanding_;
@@ -170,7 +170,8 @@ void SurfacePrograms::work() noexcept {
         std::shared_ptr<Program> program = std::move(queue_.front());
         queue_.pop_front();
         lock.unlock();
-        auto compiled = compile_scene_program(program->source, *allocator_, compiled_for);
+        auto compiled =
+            compile_scene_program({program->source, project_, compiled_for}, *allocator_);
         lock.lock();
         finished_.push_back(Finished{std::move(program), std::move(compiled)});
         finished_one_.notify_all();

@@ -1,0 +1,216 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+"""smoke.packaged_materials — a level's material graphs, packaged with no compiler, as the viewport
+draws them.
+
+  1. COOKED      samples/17-authored-world/playable, twice: every file the same bytes.
+  2. SHARED      a cook with no compiler hands the level to a development build's, and with none to hand
+                 it to, packaging is refused with nothing written.
+  3. NO COMPILER the game's binary holds no symbol of the shader compiler and loads none.
+  4. REFUSED     at launch, naming the object and the material, when stored shaders are damaged, missing
+                 or of another version.
+  5. AS AUTHORED the game's picture is, to the bit, that of the viewport's frame, which compiles the
+                 project's graphs itself.
+
+`ctest -R smoke.packaged_materials` runs it. `--shots <directory>` keeps the pictures.
+"""
+
+from __future__ import annotations
+
+import argparse
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "samples" / "harness"))
+sys.path.insert(0, str(ROOT / "tools" / "ship"))
+
+import package  # noqa: E402
+from artefact import Failed, Report, expect  # noqa: E402
+
+LEVEL = ROOT / "samples" / "17-authored-world" / "playable"
+WORLD = package.AuthoredWorld(LEVEL, LEVEL / "export" / "yard.cyground")
+SIZE = (640, 360)
+#: Over the crates, towards the button, the walls and the gate.
+EYE, LOOK, FOV, SECONDS = "26.5,3.4,39.5", "-0.18,-0.2,-1", "1.0", "0.4"
+#: What a binary that holds Slang shows.
+COMPILER = re.compile(r"\bslang::|\bspCreateSession\b|\bslang_create")
+
+
+def cooked_files(root: Path) -> dict[str, bytes]:
+    return {path.relative_to(root).as_posix(): path.read_bytes()
+            for path in sorted(root.rglob("*")) if path.is_file()}
+
+
+def act_cooked(build: package.Build, scratch: Path, report: Report) -> Path:
+    told = [package.cook_world(build, WORLD, scratch / name, package.host_target())
+            for name in ("first", "second")]
+    first, second = cooked_files(scratch / "first"), cooked_files(scratch / "second")
+    differs = sorted(name for name in first.keys() | second.keys()
+                     if first.get(name) != second.get(name))
+    expect(not differs, f"two cooks of one level differ in {differs}")
+    shaders = [name for name in first if name.endswith(".cysurface")]
+    expect(len(shaders) == 4, f"four of the level's graphs need shaders, and it holds {shaders}")
+    report.did("a level cooked twice is the same bytes",
+               f"{len(first)} files, {sum(len(first[name]) for name in shaders)} bytes of shaders")
+    expect("materials=4" in told[0], told[0])
+    return scratch / "first"
+
+
+def without_compiler(tree: Path, version: str = "1") -> None:
+    """A cook as a release build's: it says it has no compiler, and refuses a level that needs one."""
+    cook = package.cook_in(tree, package.host_target())
+    cook.parent.mkdir(parents=True)
+    cook.write_text('#!/bin/sh\n[ "$1" = --compiler ] && '
+                    f'echo "compiler=none stored_programs={version}" && exit 0\nexit '
+                    f"{package.COOK_NEEDS_COMPILER}\n")
+    cook.chmod(0o755)
+    plants = tree / "samples" / "plants"
+    plants.mkdir(parents=True)
+
+
+def act_shared(build: package.Build, scratch: Path, report: Report) -> None:
+    trees = scratch / "trees"
+    without_compiler(trees / "release")
+    (trees / "release/samples/plants/vegetation.cyplants").symlink_to(
+        build.directory / "samples/plants/vegetation.cyplants")
+    release = package.Build(trees / "release", "release", build.version, build.revision)
+    out = scratch / "nowhere"
+    try:
+        package.cook_world(release, WORLD, out, package.host_target(), trees=trees)
+    except package.PackageError as refusal:
+        expect("just build-engine --profile dev" in str(refusal), str(refusal))
+        expect(not any(out.iterdir()), "a refused cook wrote files")
+    else:
+        raise Failed("a level that needs a compiler was cooked without one")
+    out.rmdir()
+    report.did("with no compiler to hand, packaging is refused before it writes")
+    (trees / "dev").symlink_to(build.directory)
+    package.cook_world(release, WORLD, out, package.host_target(), trees=trees)
+    expect(cooked_files(out) == cooked_files(scratch / "first"),
+           "the level cooked for a release is not the one a development build cooks")
+    report.did("a release takes the development build's cook, and the same bytes")
+    shutil.rmtree(trees / "release")
+    without_compiler(trees / "release", version="999")
+    try:
+        package.compiling_cook(package.cook_in(trees / "release", package.host_target()),
+                               package.host_target(), trees)
+    except package.PackageError:
+        report.did("a cook that stores shaders the game does not read is not taken")
+    else:
+        raise Failed("a cook of another version was taken")
+
+
+def game_binary(build: package.Build) -> Path:
+    game = package.GAMES["world"]
+    return build.directory / "samples" / game.directory / game.binary
+
+
+def act_no_compiler(build: package.Build, report: Report) -> None:
+    if shutil.which("nm") is None:
+        report.not_evaluated("the game holds no shader compiler", "nm is not on this machine")
+        return
+    game = game_binary(build)
+    cook = package.cook_in(build.directory, package.host_target())
+    expect(COMPILER.search(package.run(["nm", "-C", cook]).stdout) is not None,
+           "the cook, which has the compiler, shows none: this check would find nothing")
+    found = COMPILER.search(package.run(["nm", "-C", game]).stdout)
+    expect(found is None, f"the game links the shader compiler: {found and found.group(0)}")
+    loads = package.run(["ldd", game]).stdout.lower()
+    expect("slang" not in loads and "dxcompiler" not in loads, f"the game loads a compiler:\n{loads}")
+    report.did("the game holds no shader compiler and loads none")
+
+
+def game(build: package.Build, world: Path, *arguments: str) -> subprocess.CompletedProcess:
+    return subprocess.run([str(game_binary(build)), "--world", str(world), *arguments],
+                          capture_output=True, text=True, timeout=200)
+
+
+def act_refused(build: package.Build, cooked: Path, scratch: Path, report: Report) -> None:
+    world = scratch / "broken"
+    shutil.copytree(cooked, world)
+    names = {path.name for path in world.rglob("*.cysurface")}
+    for name in sorted(names):
+        path = next(world.rglob(name))
+        whole = path.read_bytes()
+        middle = len(whole) // 2
+        older = whole[:4] + b"\0" + whole[5:]
+        flipped = whole[:middle] + bytes([whole[middle] ^ 1]) + whole[middle + 1:]
+        for what, content in (("damaged", flipped), ("another version", older),
+                              ("holds no shaders", None)):
+            path.unlink()
+            if content is not None:
+                path.write_bytes(content)
+            result = game(build, world, "--check")
+            expect(result.returncode != 0 and what in result.stderr and
+                   re.search(r"'\w+', materials/\w+\.cygraph", result.stderr) is not None,
+                   f"{name}, {what}: exit {result.returncode}, {result.stderr!r}")
+            path.write_bytes(whole)
+    report.did("damaged, missing and other versions' shaders are refused at launch, by object and "
+               "material", f"{len(names)} graphs")
+
+
+def differing(first, second, more_than: int) -> int:
+    from PIL import ImageChops
+    lanes = ImageChops.difference(first, second).split()
+    worst = ImageChops.lighter(ImageChops.lighter(lanes[0], lanes[1]), lanes[2])
+    return sum(worst.histogram()[more_than + 1:])
+
+
+def act_as_authored(build: package.Build, cooked: Path, scratch: Path, report: Report,
+                    shots: Path | None) -> None:
+    try:
+        from PIL import Image
+    except ImportError:
+        report.not_evaluated("the game's picture is the viewport's", "Pillow is not installed")
+        return
+    packaged, viewport = scratch / "packaged.png", scratch / "viewport.png"
+    drawn = game(build, cooked, "--picture", str(packaged), "--size", f"{SIZE[0]}x{SIZE[1]}",
+                 "--at", EYE, "--look", LOOK, "--fov", FOV, "--seconds", SECONDS)
+    if "no Vulkan device" in drawn.stderr:
+        report.not_evaluated("the game's picture is the viewport's", "no Vulkan device")
+        return
+    expect(drawn.returncode == 0, f"the game drew nothing: {drawn.stdout}{drawn.stderr}")
+    package.run([build.directory / "samples/17-authored-world/cy_world_viewport_picture", cooked,
+                 LEVEL, build.directory / "samples/plants/vegetation.cyplants", EYE, LOOK, SECONDS,
+                 *SIZE, viewport])
+    ours, theirs = (Image.open(path).convert("RGB") for path in (packaged, viewport))
+    if shots is not None:
+        shots.mkdir(parents=True, exist_ok=True)
+        for path in (packaged, viewport):
+            shutil.copyfile(path, shots / path.name)
+    expect(differing(ours, ours.transpose(Image.Transpose.FLIP_LEFT_RIGHT), 24) >
+           SIZE[0] * SIZE[1] // 10, "the picture is empty")
+    count = differing(ours, theirs, 0)
+    expect(count == 0, f"{count} pixels differ between the game and the viewport")
+    report.did("the game's picture is the viewport's", f"{SIZE[0]}x{SIZE[1]}, every pixel")
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--build-dir", required=True)
+    parser.add_argument("--shots", type=Path)
+    arguments = parser.parse_args(argv)
+    report = Report()
+    try:
+        build = package.Build.of(Path(arguments.build_dir).resolve())
+        with tempfile.TemporaryDirectory(prefix="cy-packaged-materials-") as scratch_name:
+            scratch = Path(scratch_name).resolve()
+            cooked = act_cooked(build, scratch, report)
+            act_shared(build, scratch, report)
+            act_no_compiler(build, report)
+            act_refused(build, cooked, scratch, report)
+            act_as_authored(build, cooked, scratch, report, arguments.shots)
+    except (Failed, package.PackageError, subprocess.TimeoutExpired) as failure:
+        print(f"\nFAILED  {failure}")
+        report.failed(str(failure))
+    return report.summarise()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

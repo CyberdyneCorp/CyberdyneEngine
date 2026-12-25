@@ -66,3 +66,43 @@ navigation.world.create values="agent_radius=0.4; agent_height=1.8; cell_size=0.
 navigation.surface.add values="bounds.min=0, -4, 0; bounds.max=48, 8, 48"
 # The wind, heard all over the yard and best at the gate.
 audio.source.create cue=game/audio/cues/wind.cycue at="24 4 22" min_distance=12 max_distance=90 attenuation=linear
+# The materials: each a graph in materials/. An object that sets a graph's parameters has the component the
+# Inspector gives it, whose fields types.cytypes declares.
+asset.import path=textures/masonry.png place=false options="usage=colour"
+scene.set-field entity=05d97aa364387a15b89791c58708fc5c component=MeshRenderer field=material value=materials/masonry.cygraph
+scene.set-field entity=4952a90ffc387a1af9d8e5464a8cf03d component=MeshRenderer field=material value=materials/masonry.cygraph
+scene.add-component entity=4952a90ffc387a1af9d8e5464a8cf03d component="Material: masonry"
+scene.set-field entity=4952a90ffc387a1af9d8e5464a8cf03d component="Material: masonry" field=tiling value="3 1.3"
+scene.set-field entity=4952a90ffc387a1af9d8e5464a8cf03d component="Material: masonry" field=tint value="1 0.82 0.66"
+scene.set-field entity=d04505e92c387a257c5b8c47d194d7ff component=MeshRenderer field=material value=materials/steel.cygraph
+scene.set-field entity=8ccbd77c94387a203b1a38c70e10e41e component=MeshRenderer field=material value=materials/signal.cygraph
+scene.set-field entity=2b8ac39bf438798d17f516b1aba23782 component=MeshRenderer field=material value=materials/beacon.cygraph
+scene.set-field entity=3b6def5d9c387a05f4d397433c7d20b9 component=MeshRenderer field=material value=materials/paint.cygraph
+scene.set-field entity=6f03f2088c38799259366a326f262b63 component=MeshRenderer field=material value=materials/paint.cygraph
+scene.add-component entity=6f03f2088c38799259366a326f262b63 component="Material: paint"
+scene.set-field entity=6f03f2088c38799259366a326f262b63 component="Material: paint" field=paint value="0.09 0.24 0.4"
+scene.set-field entity=6f03f2088c38799259366a326f262b63 component="Material: paint" field=roughness value="0.3"
+scene.set-field entity=a49866c2c438798295726fb0249a4fc0 component=MeshRenderer field=material value=materials/paint.cygraph
+scene.add-component entity=a49866c2c438798295726fb0249a4fc0 component="Material: paint"
+scene.set-field entity=a49866c2c438798295726fb0249a4fc0 component="Material: paint" field=paint value="0.16 0.33 0.12"
+scene.set-field entity=a49866c2c438798295726fb0249a4fc0 component="Material: paint" field=roughness value="0.6"
+scene.set-field entity=e811952f5c387987d6b3c330e81e43a1 component=MeshRenderer field=material value=materials/paint.cygraph
+scene.add-component entity=e811952f5c387987d6b3c330e81e43a1 component="Material: paint"
+scene.set-field entity=e811952f5c387987d6b3c330e81e43a1 component="Material: paint" field=paint value="0.7 0.06 0.05"
+scene.set-field entity=e811952f5c387987d6b3c330e81e43a1 component="Material: paint" field=roughness value="0.2"
+scene.set-field entity=f7f4c0f104387a00b39243c278f92cd8 component=MeshRenderer field=material value=materials/paint.cygraph
+scene.add-component entity=f7f4c0f104387a00b39243c278f92cd8 component="Material: paint"
+scene.set-field entity=f7f4c0f104387a00b39243c278f92cd8 component="Material: paint" field=paint value="0.75 0.72 0.62"
+scene.set-field entity=f7f4c0f104387a00b39243c278f92cd8 component="Material: paint" field=roughness value="0.5"
+scene.set-field entity=5538f0b3143879cc270500bad5d1a60e component=MeshRenderer field=material value=materials/masonry.cygraph
+scene.add-component entity=5538f0b3143879cc270500bad5d1a60e component="Material: masonry"
+scene.set-field entity=5538f0b3143879cc270500bad5d1a60e component="Material: masonry" field=tiling value="2.3 1.2"
+scene.set-field entity=5538f0b3143879cc270500bad5d1a60e component="Material: masonry" field=tint value="0.8 0.86 0.92"
+scene.set-field entity=98b21f1fac3879d16846543b995599ef component=MeshRenderer field=material value=materials/paint.cygraph
+scene.add-component entity=98b21f1fac3879d16846543b995599ef component="Material: paint"
+scene.set-field entity=98b21f1fac3879d16846543b995599ef component="Material: paint" field=paint value="0.33 0.05 0.07"
+scene.set-field entity=98b21f1fac3879d16846543b995599ef component="Material: paint" field=roughness value="0.35"
+scene.set-field entity=c061da27843879ac9f7d0bb640b9eec8 component=MeshRenderer field=material value=materials/steel.cygraph
+scene.add-component entity=c061da27843879ac9f7d0bb640b9eec8 component="Material: steel"
+scene.set-field entity=c061da27843879ac9f7d0bb640b9eec8 component="Material: steel" field=metal value="1 0.72 0.28"
+scene.set-field entity=c061da27843879ac9f7d0bb640b9eec8 component="Material: steel" field=roughness value="0.22"

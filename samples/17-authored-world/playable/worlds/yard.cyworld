@@ -14,502 +14,535 @@ type 5 runtime "NodeState"
 type 6 runtime "SceneRef"
   field 8 int "scene" ""
 type 7 runtime "WorldTransform"
-type 8 runtime "TerrainAuthoring"
-  field 9 text "source" "Source heightmap asset."
-  field 18 float "extent" "Metres along each edge of the square terrain, more than 0 and at most 65536."
-  field 19 int "tiles" "Engine tiles along each edge, from 1 to 16. A tile is 64 quads, so 2 tiles over 128 metres is one metre between samples."
-  field 20 text "ground" "Material of the unpainted ground: a shipped one as engine:ground/ and grass, dirt, rock, sand, gravel, meadow or field, or a project-relative asset. Empty is plain grey."
-  field 65 int "foliage_seed" "Where every painted plant stands and how it is turned."
-type 9 authoring "TerrainMaterialLayer"
-  field 10 text "material" "Material asset painted by this layer."
-  field 11 int "order" "Stable layer evaluation order."
-type 10 authoring "TerrainModifier"
-  field 12 text "kind" "Sculpt or material-paint operation."
-  field 13 int "order" "Stable modifier evaluation order."
-  field 14 bool "enabled" "Whether evaluation includes this modifier."
-  field 15 text "layer" "Stable material-layer identity, or empty for sculpting."
-  field 16 vec4 "brush" "Radius, strength, falloff, and spacing."
-  field 17 bytes "stroke" "Versioned ordered brush samples."
-  field 21 float "amplitude" "Metres of change for noise and craters; strength from 0 to 1 for erosion."
-  field 22 float "size" "Metres: a noise period, a crater radius or a road width."
-  field 23 int "iterations" "Noise octaves or erosion passes."
-  field 24 int "seed" "Which hills a noise draws."
-  field 25 bool "has_height" "Whether a road levels to its height rather than the ground under it."
-  field 26 float "height" "Metres a road levels to."
-  field 27 float "falloff" "Metres beyond a road's edge over which the ground returns to its own height."
-type 11 runtime "LightSource"
-  field 28 int "kind" "The authored kind value."
-  field 29 float "color.r" "The authored color.r value."
-  field 30 float "color.g" "The authored color.g value."
-  field 31 float "color.b" "The authored color.b value."
-  field 32 float "intensity" "The authored intensity value."
-  field 33 float "range" "The authored range value."
-  field 34 float "inner_cone" "The authored inner_cone value."
-  field 35 float "outer_cone" "The authored outer_cone value."
-  field 36 bool "casts_shadow" "The authored casts_shadow value."
-  field 37 bool "enabled" "The authored enabled value."
-type 12 runtime "CloudVolume"
-  field 38 bool "enabled" "The authored enabled value."
-  field 39 text "cover" "The authored cover value."
-  field 40 bool "override_coverage" "The authored override_coverage value."
-  field 41 float "coverage" "The authored coverage value."
-  field 42 text "quality" "The authored quality value."
-  field 43 text "self_shadow" "The authored self_shadow value."
-type 13 runtime "MeshRenderer"
-  field 44 text "mesh" "The mesh asset this entity draws."
-  field 45 text "material" "The material this entity draws with."
-type 14 runtime "ScriptBehaviour"
-  field 46 text "class" "The registered Swift behaviour to run during Play."
-  field 47 float "speed" "An override of the behaviour's exported property of this name."
-  field 48 float "cameraDistance" "An override of the behaviour's exported property of this name."
-  field 56 float "lift" "An override of the behaviour's exported property of this name."
-  field 57 float "liftSpeed" "An override of the behaviour's exported property of this name."
-  field 58 float "degreesPerSecond" "An override of the behaviour's exported property of this name."
-type 15 runtime "RigidBody"
-  field 49 float "mass" "Kilograms. Zero derives the mass from the colliders' volumes and densities, which is what a body usually wants."
-  field 50 float "gravity_scale" "How strongly gravity acts on this body. One is normal, zero is weightless."
-type 16 runtime "Collider"
-  field 51 text "shape" "Which shape: box, sphere, capsule or cylinder."
-  field 52 vec3 "extent" "A box's half extents, in metres."
-  field 53 float "radius" "A sphere's, capsule's or cylinder's radius, in metres."
-  field 54 float "height" "A capsule's or cylinder's TOTAL height, in metres, including the capsule's caps."
-  field 55 bool "trigger" "A volume rather than a solid: it stops nothing, and tells its behaviours and those of what enters or leaves it (onTriggerEnter, onTriggerExit)."
-type 17 runtime "StaticBody"
-type 18 runtime "KinematicBody"
-type 19 authoring "FoliageStroke"
-  field 59 text "plant" "The species, or * for an erase of every one."
-  field 60 text "tool" "Paint or erase."
-  field 61 vec4 "limits" "Least and greatest slope in degrees, then height in metres."
-  field 62 int "order" "Stable stroke evaluation order."
-  field 63 bool "enabled" "Whether evaluation includes this stroke."
-  field 64 bytes "stroke" "Versioned brush and its ordered samples. The strength is the density."
-type 20 runtime "Camera"
-  field 66 int "projection.kind" "The authored projection.kind value."
-  field 67 float "projection.fov_y" "The authored projection.fov_y value."
-  field 68 float "projection.near" "The authored projection.near value."
-  field 69 float "projection.far" "The authored projection.far value."
-  field 70 bool "enabled" "The authored enabled value."
-type 21 runtime "NavigationWorld"
-  field 71 int "world" "The navigation world this belongs to."
-  field 72 float "agent_radius" "Agent radius, metres."
-  field 73 float "agent_height" "Agent height, metres."
-  field 74 float "max_slope" "Steepest walkable slope, degrees."
-  field 75 float "step_height" "Highest step an agent climbs, metres."
-  field 76 float "cell_size" "Voxel cell size, metres."
-  field 77 float "cell_height" "Voxel cell height, metres."
-  field 78 float "tile_size" "Tile size, metres."
-  field 79 int "layers" "Source layer mask; -1 is every layer."
-  field 80 int "tags" "Source tag mask; -1 is every tag."
-  field 81 int "backend" "Voxeliser: 1 engine, 2 recast."
-  field 82 int "overlay" "Viewport overlay flags (NavDebugFlags bits)."
-  field 83 int "bake_identity" "Identity of the accepted bake; 0 when unbaked."
-  field 84 int "source_fingerprint" "Engine fingerprint of the accepted bake's inputs."
-  field 85 int "tile_count" "Non-empty tiles in the accepted bake."
-  field 86 text "sidecar" "Project-relative .cynavmesh of the accepted bake."
-type 22 runtime "NavMeshSurface"
-  field 87 int "world" "The navigation world this belongs to."
-  field 88 vec3 "bounds.min" "Volume minimum, node space."
-  field 89 vec3 "bounds.max" "Volume maximum, node space."
-  field 90 bool "exclude" "Carve this volume out instead of baking it."
-type 23 runtime "NavObstacle"
-  field 91 int "world" "The navigation world this belongs to."
-  field 92 vec3 "shape.offset" "Centre offset from the node, world space."
-  field 93 float "shape.radius" "Cylinder radius, metres."
-  field 94 float "shape.height" "Cylinder height, metres."
-  field 95 vec3 "shape.half_extents" "Footprint box half extents."
-  field 96 int "area" "Area it marks; 63 blocks."
-type 24 runtime "NavArea"
+type 8 authoring "Material: masonry"
+  field 9 vec2 "tiling" "Graph parameter override for this object"
+  field 10 vec3 "tint" "Graph parameter override for this object"
+type 9 authoring "Material: paint"
+  field 11 vec3 "paint" "Graph parameter override for this object"
+  field 12 float "roughness" "Graph parameter override for this object"
+type 10 authoring "Material: steel"
+  field 13 vec3 "metal" "Graph parameter override for this object"
+  field 14 float "roughness" "Graph parameter override for this object"
+type 11 runtime "TerrainAuthoring"
+  field 15 text "source" "Source heightmap asset."
+  field 24 float "extent" "Metres along each edge of the square terrain, more than 0 and at most 65536."
+  field 25 int "tiles" "Engine tiles along each edge, from 1 to 16. A tile is 64 quads, so 2 tiles over 128 metres is one metre between samples."
+  field 26 text "ground" "Material of the unpainted ground: a shipped one as engine:ground/ and grass, dirt, rock, sand, gravel, meadow or field, or a project-relative asset. Empty is plain grey."
+  field 71 int "foliage_seed" "Where every painted plant stands and how it is turned."
+type 12 authoring "TerrainMaterialLayer"
+  field 16 text "material" "Material asset painted by this layer."
+  field 17 int "order" "Stable layer evaluation order."
+type 13 authoring "TerrainModifier"
+  field 18 text "kind" "Sculpt or material-paint operation."
+  field 19 int "order" "Stable modifier evaluation order."
+  field 20 bool "enabled" "Whether evaluation includes this modifier."
+  field 21 text "layer" "Stable material-layer identity, or empty for sculpting."
+  field 22 vec4 "brush" "Radius, strength, falloff, and spacing."
+  field 23 bytes "stroke" "Versioned ordered brush samples."
+  field 27 float "amplitude" "Metres of change for noise and craters; strength from 0 to 1 for erosion."
+  field 28 float "size" "Metres: a noise period, a crater radius or a road width."
+  field 29 int "iterations" "Noise octaves or erosion passes."
+  field 30 int "seed" "Which hills a noise draws."
+  field 31 bool "has_height" "Whether a road levels to its height rather than the ground under it."
+  field 32 float "height" "Metres a road levels to."
+  field 33 float "falloff" "Metres beyond a road's edge over which the ground returns to its own height."
+type 14 runtime "LightSource"
+  field 34 int "kind" "The authored kind value."
+  field 35 float "color.r" "The authored color.r value."
+  field 36 float "color.g" "The authored color.g value."
+  field 37 float "color.b" "The authored color.b value."
+  field 38 float "intensity" "The authored intensity value."
+  field 39 float "range" "The authored range value."
+  field 40 float "inner_cone" "The authored inner_cone value."
+  field 41 float "outer_cone" "The authored outer_cone value."
+  field 42 bool "casts_shadow" "The authored casts_shadow value."
+  field 43 bool "enabled" "The authored enabled value."
+type 15 runtime "CloudVolume"
+  field 44 bool "enabled" "The authored enabled value."
+  field 45 text "cover" "The authored cover value."
+  field 46 bool "override_coverage" "The authored override_coverage value."
+  field 47 float "coverage" "The authored coverage value."
+  field 48 text "quality" "The authored quality value."
+  field 49 text "self_shadow" "The authored self_shadow value."
+type 16 runtime "MeshRenderer"
+  field 50 text "mesh" "The mesh asset this entity draws."
+  field 51 text "material" "The material this entity draws with."
+type 17 runtime "ScriptBehaviour"
+  field 52 text "class" "The registered Swift behaviour to run during Play."
+  field 53 float "speed" "An override of the behaviour's exported property of this name."
+  field 54 float "cameraDistance" "An override of the behaviour's exported property of this name."
+  field 62 float "lift" "An override of the behaviour's exported property of this name."
+  field 63 float "liftSpeed" "An override of the behaviour's exported property of this name."
+  field 64 float "degreesPerSecond" "An override of the behaviour's exported property of this name."
+type 18 runtime "RigidBody"
+  field 55 float "mass" "Kilograms. Zero derives the mass from the colliders' volumes and densities, which is what a body usually wants."
+  field 56 float "gravity_scale" "How strongly gravity acts on this body. One is normal, zero is weightless."
+type 19 runtime "Collider"
+  field 57 text "shape" "Which shape: box, sphere, capsule or cylinder."
+  field 58 vec3 "extent" "A box's half extents, in metres."
+  field 59 float "radius" "A sphere's, capsule's or cylinder's radius, in metres."
+  field 60 float "height" "A capsule's or cylinder's TOTAL height, in metres, including the capsule's caps."
+  field 61 bool "trigger" "A volume rather than a solid: it stops nothing, and tells its behaviours and those of what enters or leaves it (onTriggerEnter, onTriggerExit)."
+type 20 runtime "StaticBody"
+type 21 runtime "KinematicBody"
+type 22 authoring "FoliageStroke"
+  field 65 text "plant" "The species, or * for an erase of every one."
+  field 66 text "tool" "Paint or erase."
+  field 67 vec4 "limits" "Least and greatest slope in degrees, then height in metres."
+  field 68 int "order" "Stable stroke evaluation order."
+  field 69 bool "enabled" "Whether evaluation includes this stroke."
+  field 70 bytes "stroke" "Versioned brush and its ordered samples. The strength is the density."
+type 23 runtime "Camera"
+  field 72 int "projection.kind" "The authored projection.kind value."
+  field 73 float "projection.fov_y" "The authored projection.fov_y value."
+  field 74 float "projection.near" "The authored projection.near value."
+  field 75 float "projection.far" "The authored projection.far value."
+  field 76 bool "enabled" "The authored enabled value."
+type 24 runtime "NavigationWorld"
+  field 77 int "world" "The navigation world this belongs to."
+  field 78 float "agent_radius" "Agent radius, metres."
+  field 79 float "agent_height" "Agent height, metres."
+  field 80 float "max_slope" "Steepest walkable slope, degrees."
+  field 81 float "step_height" "Highest step an agent climbs, metres."
+  field 82 float "cell_size" "Voxel cell size, metres."
+  field 83 float "cell_height" "Voxel cell height, metres."
+  field 84 float "tile_size" "Tile size, metres."
+  field 85 int "layers" "Source layer mask; -1 is every layer."
+  field 86 int "tags" "Source tag mask; -1 is every tag."
+  field 87 int "backend" "Voxeliser: 1 engine, 2 recast."
+  field 88 int "overlay" "Viewport overlay flags (NavDebugFlags bits)."
+  field 89 int "bake_identity" "Identity of the accepted bake; 0 when unbaked."
+  field 90 int "source_fingerprint" "Engine fingerprint of the accepted bake's inputs."
+  field 91 int "tile_count" "Non-empty tiles in the accepted bake."
+  field 92 text "sidecar" "Project-relative .cynavmesh of the accepted bake."
+type 25 runtime "NavMeshSurface"
+  field 93 int "world" "The navigation world this belongs to."
+  field 94 vec3 "bounds.min" "Volume minimum, node space."
+  field 95 vec3 "bounds.max" "Volume maximum, node space."
+  field 96 bool "exclude" "Carve this volume out instead of baking it."
+type 26 runtime "NavObstacle"
   field 97 int "world" "The navigation world this belongs to."
-  field 98 vec3 "bounds.min" "Volume minimum, node space."
-  field 99 vec3 "bounds.max" "Volume maximum, node space."
-  field 100 int "area" "Area type 0-63 given to triangles inside."
-  field 101 float "cost" "Traversal cost of the area type."
-type 25 runtime "NavLink"
-  field 102 int "world" "The navigation world this belongs to."
-  field 103 vec3 "from" "Start point, node space."
-  field 104 vec3 "to" "End point, node space."
-  field 105 float "cost" "Traversal cost."
-  field 106 int "area" "Area type 0-63."
-  field 107 bool "bidirectional" "Whether agents cross both ways."
-  field 108 int "requires_capabilities" "Capability bits an agent needs."
-  field 109 text "action" "Named traversal action, such as jump."
-type 26 runtime "cy::audio::AudioSource"
-  field 110 text "cue" "The audio source's cue."
-  field 111 float "min_distance" "The audio source's min_distance."
-  field 112 float "max_distance" "The audio source's max_distance."
-  field 113 text "attenuation" "The audio source's attenuation."
-  field 114 bool "autoplay" "The audio source's autoplay."
-  field 115 bool "enabled" "The audio source's enabled."
+  field 98 vec3 "shape.offset" "Centre offset from the node, world space."
+  field 99 float "shape.radius" "Cylinder radius, metres."
+  field 100 float "shape.height" "Cylinder height, metres."
+  field 101 vec3 "shape.half_extents" "Footprint box half extents."
+  field 102 int "area" "Area it marks; 63 blocks."
+type 27 runtime "NavArea"
+  field 103 int "world" "The navigation world this belongs to."
+  field 104 vec3 "bounds.min" "Volume minimum, node space."
+  field 105 vec3 "bounds.max" "Volume maximum, node space."
+  field 106 int "area" "Area type 0-63 given to triangles inside."
+  field 107 float "cost" "Traversal cost of the area type."
+type 28 runtime "NavLink"
+  field 108 int "world" "The navigation world this belongs to."
+  field 109 vec3 "from" "Start point, node space."
+  field 110 vec3 "to" "End point, node space."
+  field 111 float "cost" "Traversal cost."
+  field 112 int "area" "Area type 0-63."
+  field 113 bool "bidirectional" "Whether agents cross both ways."
+  field 114 int "requires_capabilities" "Capability bits an agent needs."
+  field 115 text "action" "Named traversal action, such as jump."
+type 29 runtime "cy::audio::AudioSource"
+  field 116 text "cue" "The audio source's cue."
+  field 117 float "min_distance" "The audio source's min_distance."
+  field 118 float "max_distance" "The audio source's max_distance."
+  field 119 text "attenuation" "The audio source's attenuation."
+  field 120 bool "autoplay" "The audio source's autoplay."
+  field 121 bool "enabled" "The audio source's enabled."
 node 0 - "" "Terrain"
-  component 8
-    field 9 ""
-    field 18 48
-    field 19 3
-    field 20 "engine:ground/meadow"
-    field 65 1
+  component 11
+    field 15 ""
+    field 24 48
+    field 25 3
+    field 26 "engine:ground/meadow"
+    field 71 1
 node 1 0 "" "Noise"
-  component 10
-    field 12 "noise"
-    field 13 0
-    field 14 true
-    field 15 ""
-    field 16 8 0.5 0.5 0.16
-    field 17 -
-    field 21 0.7
-    field 22 24
-    field 23 3
-    field 24 5
-    field 25 false
-    field 26 0
+  component 13
+    field 18 "noise"
+    field 19 0
+    field 20 true
+    field 21 ""
+    field 22 8 0.5 0.5 0.16
+    field 23 -
+    field 27 0.7
+    field 28 24
+    field 29 3
+    field 30 5
+    field 31 false
+    field 32 0
 node 2 0 "" "Path"
-  component 9
-    field 10 "engine:ground/dirt"
-    field 11 0
+  component 12
+    field 16 "engine:ground/dirt"
+    field 17 0
 node 3 0 "" "Rock"
-  component 9
-    field 10 "engine:ground/rock"
-    field 11 1
+  component 12
+    field 16 "engine:ground/rock"
+    field 17 1
 node 4 0 "" "Road"
-  component 10
-    field 12 "road"
-    field 13 1
-    field 14 true
-    field 15 "1fa47bf8dc3879dbeac8fb3d205d81b1"
-    field 16 8 0.5 0.5 0.16
-    field 17 01000000000000410000003f0000003f0ad7233e030000000000003f0000803f0000803f0000003f9a99193f0000803f0000003f000000000000803f
-    field 21 0
-    field 22 5
-    field 23 0
-    field 24 0
-    field 25 false
-    field 26 0
-    field 27 3
+  component 13
+    field 18 "road"
+    field 19 1
+    field 20 true
+    field 21 "1fa47bf8dc3879dbeac8fb3d205d81b1"
+    field 22 8 0.5 0.5 0.16
+    field 23 01000000000000410000003f0000003f0ad7233e030000000000003f0000803f0000803f0000003f9a99193f0000803f0000003f000000000000803f
+    field 27 0
+    field 28 5
+    field 29 0
+    field 30 0
+    field 31 false
+    field 32 0
+    field 33 3
 node 5 0 "" "Paint stroke"
-  component 10
-    field 12 "paint"
-    field 13 2
-    field 14 true
-    field 15 "71026417d43879f6310f9cc0f1f14516"
-    field 16 3.4 0.9 0.6 0.16
-    field 17 010000009a9959406666663f9a99193f0ad7233e010000000ad7a33e7b142e3f0000803f
+  component 13
+    field 18 "paint"
+    field 19 2
+    field 20 true
+    field 21 "71026417d43879f6310f9cc0f1f14516"
+    field 22 3.4 0.9 0.6 0.16
+    field 23 010000009a9959406666663f9a99193f0ad7233e010000000ad7a33e7b142e3f0000803f
 node 6 0 "" "Hole stroke"
-  component 10
-    field 12 "hole"
-    field 13 3
-    field 14 true
-    field 15 ""
-    field 16 1.6 1 0 0.16
-    field 17 01000000cdcccc3f0000803f000000000ad7233e010000000ad7a33e7b142e3f0000803f
+  component 13
+    field 18 "hole"
+    field 19 3
+    field 20 true
+    field 21 ""
+    field 22 1.6 1 0 0.16
+    field 23 01000000cdcccc3f0000803f000000000ad7233e010000000ad7a33e7b142e3f0000803f
 node 7 0 "" "Paint grass"
-  component 19
-    field 59 "grass"
-    field 60 "paint"
-    field 61 0 90 -10000 10000
-    field 62 0
-    field 63 true
-    field 64 01000000000000410000803f0000003f0ad7233e060000000000803e9a99593f0000803fec51383fcdcc4c3f0000803fcdcc4c3f9a99193f0000803fcdcc4c3e6666e63e0000803f0000403f9a99993e0000803f0000803ecdcc4c3e0000803f
+  component 22
+    field 65 "grass"
+    field 66 "paint"
+    field 67 0 90 -10000 10000
+    field 68 0
+    field 69 true
+    field 70 01000000000000410000803f0000003f0ad7233e060000000000803e9a99593f0000803fec51383fcdcc4c3f0000803fcdcc4c3f9a99193f0000803fcdcc4c3e6666e63e0000803f0000403f9a99993e0000803f0000803ecdcc4c3e0000803f
 node 8 0 "" "Paint fir"
-  component 19
-    field 59 "fir"
-    field 60 "paint"
-    field 61 0 90 -10000 10000
-    field 62 1
-    field 63 true
-    field 64 0100000000009040cdcc4c3f0000003f0ad7233e04000000cdcccc3d0000003f0000803f8fc2f53dcdcc4c3e0000803fae47613fcdcccc3e0000803f6666663f9a99193e0000803f
+  component 22
+    field 65 "fir"
+    field 66 "paint"
+    field 67 0 90 -10000 10000
+    field 68 1
+    field 69 true
+    field 70 0100000000009040cdcc4c3f0000003f0ad7233e04000000cdcccc3d0000003f0000803f8fc2f53dcdcc4c3e0000803fae47613fcdcccc3e0000803f6666663f9a99193e0000803f
 node 9 0 "" "Paint broadleaf tree"
-  component 19
-    field 59 "broadleaf"
-    field 60 "paint"
-    field 61 0 90 -10000 10000
-    field 62 2
-    field 63 true
-    field 64 0100000000006040cdcc4c3f0000003f0ad7233e020000009a99593fae47613f0000803fcdcccc3d6666663f0000803f
+  component 22
+    field 65 "broadleaf"
+    field 66 "paint"
+    field 67 0 90 -10000 10000
+    field 68 2
+    field 69 true
+    field 70 0100000000006040cdcc4c3f0000003f0ad7233e020000009a99593fae47613f0000803fcdcccc3d6666663f0000803f
 node 10 0 "" "Paint fir"
-  component 19
-    field 59 "fir"
-    field 60 "paint"
-    field 61 0 90 -10000 10000
-    field 62 3
-    field 63 true
-    field 64 01000000cdcc0c400000803fcdcc4c3e0ad7233e040000009a99193f7b14ae3e0000803f8fc2353fa470bd3e0000803f9a99193fcdcc4c3e0000803f3333333f7b142e3e0000803f
+  component 22
+    field 65 "fir"
+    field 66 "paint"
+    field 67 0 90 -10000 10000
+    field 68 3
+    field 69 true
+    field 70 01000000cdcc0c400000803fcdcc4c3e0ad7233e040000009a99193f7b14ae3e0000803f8fc2353fa470bd3e0000803f9a99193fcdcc4c3e0000803f3333333f7b142e3e0000803f
 node 11 0 "" "Erase every plant"
-  component 19
-    field 59 "*"
-    field 60 "erase"
-    field 61 0 90 -10000 10000
-    field 62 4
-    field 63 true
-    field 64 01000000666626400000803fcdcc4c3e0ad7233e070000000000003f0000803f0000803f0000003fcdcc4c3f0000803f0000003f9a99193f0000803f0000003fcdcccc3e0000803f0000003fcdcc4c3e0000803f0000003f000000000000803f0ad7a33e7b142e3f0000803f
+  component 22
+    field 65 "*"
+    field 66 "erase"
+    field 67 0 90 -10000 10000
+    field 68 4
+    field 69 true
+    field 70 01000000666626400000803fcdcc4c3e0ad7233e070000000000003f0000803f0000803f0000003fcdcc4c3f0000803f0000003f9a99193f0000803f0000003fcdcccc3e0000803f0000003fcdcc4c3e0000803f0000003f000000000000803f0ad7a33e7b142e3f0000803f
 node 12 - "" "Directional Light"
   component 3
     field 3 -0.329809 0.404739 0.159316 0.837873
     field 4 0 30 0
     field 5 1 1 1
-  component 11
-    field 28 0
-    field 29 1
-    field 30 1
-    field 31 1
-    field 32 100000
-    field 33 0
+  component 14
     field 34 0
-    field 35 0.7853982
-    field 36 true
-    field 37 true
+    field 35 1
+    field 36 1
+    field 37 1
+    field 38 100000
+    field 39 0
+    field 40 0
+    field 41 0.7853982
+    field 42 true
+    field 43 true
 node 13 - "" "Volumetric Clouds"
-  component 12
-    field 38 true
-    field 39 "broken"
-    field 40 false
-    field 41 0.57
-    field 42 "balanced"
-    field 43 "neutral"
+  component 15
+    field 44 true
+    field 45 "broken"
+    field 46 false
+    field 47 0.57
+    field 48 "balanced"
+    field 49 "neutral"
 node 14 - "" "Player"
   component 3
     field 3 0 0 0 1
     field 4 24 1.6 41
     field 5 1 1 1
-  component 13
-    field 44 "assets/primitives/Player.cyprim"
-    field 45 ""
-  component 14
-    field 46 "Walker"
-    field 47 3.5
-    field 48 4.5
+  component 9
+    field 11 0.75 0.72 0.62
+    field 12 0.5
+  component 16
+    field 50 "assets/primitives/Player.cyprim"
+    field 51 "materials/paint.cygraph"
+  component 17
+    field 52 "Walker"
+    field 53 3.5
+    field 54 4.5
 node 15 - "" "Crate"
   component 3
     field 3 0 0 0 1
     field 4 24 1.6 33
     field 5 1 1 1
-  component 13
-    field 44 "assets/primitives/Crate.cyprim"
-    field 45 ""
-  component 15
-    field 49 20
-    field 50 1
   component 16
-    field 51 "box"
-    field 52 0.45 0.45 0.45
-    field 53 0.5
-    field 54 2
-    field 55 false
+    field 50 "assets/primitives/Crate.cyprim"
+    field 51 "materials/paint.cygraph"
+  component 18
+    field 55 20
+    field 56 1
+  component 19
+    field 57 "box"
+    field 58 0.45 0.45 0.45
+    field 59 0.5
+    field 60 2
+    field 61 false
 node 16 - "" "Button"
   component 3
     field 3 0 0 0 1
     field 4 24 0.4 29
     field 5 1 1 1
-  component 13
-    field 44 "assets/primitives/Button.cyprim"
-    field 45 ""
-  component 14
-    field 46 "GateButton"
-    field 56 2.6
-    field 57 1.5
   component 16
-    field 51 "box"
-    field 52 1.2 0.7 0.2
-    field 53 0.5
-    field 54 2
-    field 55 false
+    field 50 "assets/primitives/Button.cyprim"
+    field 51 "materials/signal.cygraph"
   component 17
+    field 52 "GateButton"
+    field 62 2.6
+    field 63 1.5
+  component 19
+    field 57 "box"
+    field 58 1.2 0.7 0.2
+    field 59 0.5
+    field 60 2
+    field 61 false
+  component 20
 node 17 - "" "Gate"
   component 3
     field 3 0 0 0 1
     field 4 24 1.2 22
     field 5 1 1 1
-  component 13
-    field 44 "assets/primitives/Gate.cyprim"
-    field 45 ""
   component 16
-    field 51 "box"
-    field 52 1.7 1.3 0.125
-    field 53 0.5
-    field 54 2
-    field 55 false
-  component 18
+    field 50 "assets/primitives/Gate.cyprim"
+    field 51 "materials/steel.cygraph"
+  component 19
+    field 57 "box"
+    field 58 1.7 1.3 0.125
+    field 59 0.5
+    field 60 2
+    field 61 false
+  component 21
 node 18 - "" "LeftWall"
   component 3
     field 3 0 0 0 1
     field 4 18.2 1 22
     field 5 1 1 1
-  component 13
-    field 44 "assets/primitives/LeftWall.cyprim"
-    field 45 ""
   component 16
-    field 51 "box"
-    field 52 4 1.7 0.3
-    field 53 0.5
-    field 54 2
-    field 55 false
-  component 17
+    field 50 "assets/primitives/LeftWall.cyprim"
+    field 51 "materials/masonry.cygraph"
+  component 19
+    field 57 "box"
+    field 58 4 1.7 0.3
+    field 59 0.5
+    field 60 2
+    field 61 false
+  component 20
 node 19 - "" "RightWall"
   component 3
     field 3 0 0 0 1
     field 4 29.8 1 22
     field 5 1 1 1
-  component 13
-    field 44 "assets/primitives/RightWall.cyprim"
-    field 45 ""
+  component 8
+    field 9 3 1.3
+    field 10 1 0.82 0.66
   component 16
-    field 51 "box"
-    field 52 4 1.7 0.3
-    field 53 0.5
-    field 54 2
-    field 55 false
-  component 17
+    field 50 "assets/primitives/RightWall.cyprim"
+    field 51 "materials/masonry.cygraph"
+  component 19
+    field 57 "box"
+    field 58 4 1.7 0.3
+    field 59 0.5
+    field 60 2
+    field 61 false
+  component 20
 node 20 - "" "Beacon"
   component 3
     field 3 0 0 0 1
     field 4 24 2 12
     field 5 1 1 1
-  component 13
-    field 44 "assets/primitives/Beacon.cyprim"
-    field 45 ""
-  component 14
-    field 46 "Beacon"
-    field 58 60
+  component 16
+    field 50 "assets/primitives/Beacon.cyprim"
+    field 51 "materials/beacon.cygraph"
+  component 17
+    field 52 "Beacon"
+    field 64 60
 node 21 - "" "Lower"
   component 3
     field 3 0 0 0 1
     field 4 27.5 1.4 33
     field 5 1 1 1
-  component 13
-    field 44 "assets/primitives/Lower.cyprim"
-    field 45 ""
-  component 15
-    field 49 12
-    field 50 1
+  component 9
+    field 11 0.09 0.24 0.4
+    field 12 0.3
   component 16
-    field 51 "box"
-    field 52 0.4 0.4 0.4
-    field 53 0.5
-    field 54 2
-    field 55 false
+    field 50 "assets/primitives/Lower.cyprim"
+    field 51 "materials/paint.cygraph"
+  component 18
+    field 55 12
+    field 56 1
+  component 19
+    field 57 "box"
+    field 58 0.4 0.4 0.4
+    field 59 0.5
+    field 60 2
+    field 61 false
 node 22 - "" "Upper"
   component 3
     field 3 0 0 0 1
     field 4 27.6 2.4 33.1
     field 5 1 1 1
-  component 13
-    field 44 "assets/primitives/Upper.cyprim"
-    field 45 ""
-  component 15
-    field 49 8
-    field 50 1
+  component 9
+    field 11 0.16 0.33 0.12
+    field 12 0.6
   component 16
-    field 51 "box"
-    field 52 0.35 0.35 0.35
-    field 53 0.5
-    field 54 2
-    field 55 false
+    field 50 "assets/primitives/Upper.cyprim"
+    field 51 "materials/paint.cygraph"
+  component 18
+    field 55 8
+    field 56 1
+  component 19
+    field 57 "box"
+    field 58 0.35 0.35 0.35
+    field 59 0.5
+    field 60 2
+    field 61 false
 node 23 - "" "Ball"
   component 3
     field 3 0 0 0 1
     field 4 15.4 3 32.6
     field 5 1 1 1
-  component 13
-    field 44 "assets/primitives/Ball.cyprim"
-    field 45 ""
-  component 15
-    field 49 5
-    field 50 1
+  component 9
+    field 11 0.7 0.06 0.05
+    field 12 0.2
   component 16
-    field 51 "sphere"
-    field 52 0.5 0.5 0.5
-    field 53 0.4
-    field 54 2
-    field 55 false
+    field 50 "assets/primitives/Ball.cyprim"
+    field 51 "materials/paint.cygraph"
+  component 18
+    field 55 5
+    field 56 1
+  component 19
+    field 57 "sphere"
+    field 58 0.5 0.5 0.5
+    field 59 0.4
+    field 60 2
+    field 61 false
 node 24 - "" "Camera"
   component 3
     field 3 0 0 0 1
     field 4 24 3 46
     field 5 1 1 1
-  component 20
-    field 66 0
-    field 67 0.9
-    field 68 0.1
-    field 69 10000
-    field 70 true
+  component 23
+    field 72 0
+    field 73 0.9
+    field 74 0.1
+    field 75 10000
+    field 76 true
 node 25 - "" "Relic"
   component 3
     field 3 0 0 0 1
     field 4 24 1.3 17
     field 5 1 1 1
-  component 13
-    field 44 "assets/primitives/Relic.cyprim"
-    field 45 ""
+  component 10
+    field 13 1 0.72 0.28
+    field 14 0.22
+  component 16
+    field 50 "assets/primitives/Relic.cyprim"
+    field 51 "materials/steel.cygraph"
 node 26 - "" "Lair"
   component 3
     field 3 0 0 0 1
     field 4 24 1.3 17
     field 5 1 1 1
-  component 14
-    field 46 "Lair"
-  component 16
-    field 51 "box"
-    field 52 1.2 1.5 0.6
-    field 53 0.5
-    field 54 2
-    field 55 true
+  component 17
+    field 52 "Lair"
+  component 19
+    field 57 "box"
+    field 58 1.2 1.5 0.6
+    field 59 0.5
+    field 60 2
+    field 61 true
 node 27 - "" "GuardWall"
   component 3
     field 3 0 0 0 1
     field 4 31.3 1 14
     field 5 1 1 1
-  component 13
-    field 44 "assets/primitives/GuardWall.cyprim"
-    field 45 ""
+  component 8
+    field 9 2.3 1.2
+    field 10 0.8 0.86 0.92
   component 16
-    field 51 "box"
-    field 52 0.3 1.5 3
-    field 53 0.5
-    field 54 2
-    field 55 false
-  component 17
+    field 50 "assets/primitives/GuardWall.cyprim"
+    field 51 "materials/masonry.cygraph"
+  component 19
+    field 57 "box"
+    field 58 0.3 1.5 3
+    field 59 0.5
+    field 60 2
+    field 61 false
+  component 20
 node 28 - "" "Guard"
   component 3
     field 3 0 0 0 1
     field 4 35 1.6 14
     field 5 1 1 1
-  component 13
-    field 44 "assets/primitives/Guard.cyprim"
-    field 45 ""
-  component 14
-    field 46 "Guard"
-    field 47 4
+  component 9
+    field 11 0.33 0.05 0.07
+    field 12 0.35
+  component 16
+    field 50 "assets/primitives/Guard.cyprim"
+    field 51 "materials/paint.cygraph"
+  component 17
+    field 52 "Guard"
+    field 53 4
 node 29 - "" "Navigation World 1"
-  component 21
-    field 71 1
-    field 72 0.4
-    field 73 1.8
-    field 74 45
-    field 75 0.4
-    field 76 0.4
-    field 77 0.1
-    field 78 16
-    field 79 -1
-    field 80 -1
-    field 81 1
-    field 82 0
-    field 83 9061070698697771709
-    field 84 6552061782128719832
-    field 85 9
-    field 86 "navigation/7dbf63caf894cabd.cynavmesh"
-node 30 - "" "Nav Mesh Surface"
-  component 22
+  component 24
+    field 77 1
+    field 78 0.4
+    field 79 1.8
+    field 80 45
+    field 81 0.4
+    field 82 0.4
+    field 83 0.1
+    field 84 16
+    field 85 -1
+    field 86 -1
     field 87 1
-    field 88 0 -4 0
-    field 89 48 8 48
-    field 90 false
+    field 88 0
+    field 89 9061070698697771709
+    field 90 6552061782128719832
+    field 91 9
+    field 92 "navigation/7dbf63caf894cabd.cynavmesh"
+node 30 - "" "Nav Mesh Surface"
+  component 25
+    field 93 1
+    field 94 0 -4 0
+    field 95 48 8 48
+    field 96 false
 node 31 - "" "wind"
   component 3
     field 3 0 0 0 1
     field 4 24 4 22
     field 5 1 1 1
-  component 26
-    field 110 "game/audio/cues/wind.cycue"
-    field 111 12
-    field 112 90
-    field 113 "linear"
-    field 114 true
-    field 115 true
+  component 29
+    field 116 "game/audio/cues/wind.cycue"
+    field 117 12
+    field 118 90
+    field 119 "linear"
+    field 120 true
+    field 121 true

@@ -26,5 +26,19 @@ just package world linux --profile dev --project samples/17-authored-world/playa
 | `export/yard.cyground` | What the packager is given, kept so that the tests need no editor to have it |
 
 WASD or the left stick to walk, the mouse, arrows or right stick to look, Space to jump, Shift to sprint.
-The shapes are grey because a material made in the editor is a graph, and a packaged world has no shader
-compiler to build one with.
+
+## Materials
+
+Each is a graph made in the editor: `materials/<name>.cymatcanvas` is what the graph editor opens, and
+`<name>.cygraph` what the viewport and the packager compile.
+
+| Material | On | Shows |
+|---|---|---|
+| `masonry` | The two walls and the guard's | An image, with its tiling and tint overridden on `RightWall` and `GuardWall` |
+| `steel` | The gate and the relic | A metal, overridden as gold on the relic |
+| `paint` | The three crates, the ball, the player and the guard | One graph, a colour and roughness for each object |
+| `signal` | The plate | One colour, which needs no shader |
+| `beacon` | The beacon | Light that pulses with time |
+
+`textures/masonry.png` is `content/terrain/textures/masonry_albedo.png` at 512 pixels, CC0 from Poly Haven.
+Its import is in `.cy/cooked/`, so the level packages from a clone.

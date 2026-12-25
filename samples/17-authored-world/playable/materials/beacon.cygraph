@@ -1,0 +1,53 @@
+cygraph 1
+graph "beacon" version 1
+capability
+deterministic true
+node 1 "material.sin" v1 {
+}
+node 2 "material.time" v1 {
+}
+node 3 "material.constant" v1 {
+    prop "type" : "name" = "float"
+    prop "value" : "vec4" = (3, 0, 0, 0, 0)
+}
+node 4 "material.multiply" v1 {
+}
+node 5 "material.constant" v1 {
+    prop "type" : "name" = "float"
+    prop "value" : "vec4" = (0.400000006, 0, 0, 0, 0)
+}
+node 6 "material.multiply" v1 {
+}
+node 7 "material.add" v1 {
+}
+node 8 "material.constant" v1 {
+    prop "type" : "name" = "float"
+    prop "value" : "vec4" = (0.600000024, 0, 0, 0, 0)
+}
+node 9 "material.parameter" v1 {
+    prop "default" : "vec4" = (600, 9000, 7000, 0, 0)
+    prop "symbol" : "name" = "glow"
+    prop "type" : "name" = "float3"
+}
+node 10 "material.multiply" v1 {
+}
+node 11 "material.emission" v1 {
+}
+node 12 "material.constant" v1 {
+    prop "type" : "name" = "float"
+    prop "value" : "vec4" = (1, 0, 0, 0, 0)
+}
+node 13 "material.output" v1 {
+}
+link 4 "out" -> 1 "value"
+link 2 "out" -> 4 "a"
+link 3 "out" -> 4 "b"
+link 1 "out" -> 6 "a"
+link 5 "out" -> 6 "b"
+link 6 "out" -> 7 "a"
+link 8 "out" -> 7 "b"
+link 9 "out" -> 10 "a"
+link 7 "out" -> 10 "b"
+link 10 "out" -> 11 "colour"
+link 12 "out" -> 13 "opacity"
+link 11 "out" -> 13 "surface"
