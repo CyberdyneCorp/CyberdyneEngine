@@ -253,8 +253,9 @@ if(CY_BUILD_TESTS)
         NAME third_person_plants
         KIND integration
         SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_third_person_plants.cpp"
-        DEPENDENCIES cy_sample_plants cy::rendering-foliage-surface cy::foliage
-        DEFINITIONS CY_THIRD_PERSON_PLANTS="${CY_THIRD_PERSON_PLANTS}")
+        DEPENDENCIES cy_sample_plants cy::rendering-foliage-surface cy::foliage cy::import cy::rhi
+        DEFINITIONS CY_THIRD_PERSON_PLANTS="${CY_THIRD_PERSON_PLANTS}"
+                    CY_PLANT_PICTURES="${CMAKE_SOURCE_DIR}/content/vegetation")
     add_dependencies(cy_test_integration_third_person_plants cy_cooked_plants)
 
     # integration.third_person_hero: the cooked hero, loaded the way the host loads it — the mesh and

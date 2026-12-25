@@ -15,9 +15,11 @@ endif()
 cy_add_module(
     NAME cy_sample_plants
     LAYER tools
-    SOURCES plant_look.cpp plant_set.cpp
+    SOURCES plant_images.cpp plant_look.cpp plant_set.cpp
     PUBLIC_INCLUDE_DIRS "${CMAKE_CURRENT_SOURCE_DIR}"
-    PUBLIC_DEPENDENCIES cy::core-base cy::core-math cy::rendering-foliage-surface)
+    PUBLIC_DEPENDENCIES cy::core-base cy::core-math cy::rendering-foliage-surface cy::rhi
+                        cy::servers-render
+    PRIVATE_DEPENDENCIES cy::core-memory cy::import)
 cy_add_module(
     NAME cy_sample_plant_draw
     LAYER tools

@@ -1,0 +1,16 @@
+CAUGHT    the normal is cooked as BC7: integration.third_person_plants fails
+CAUGHT    openness is cooked from the slope: integration.third_person_plants fails
+CAUGHT    a leaf's mips lose their coverage: integration.third_person_plants fails
+CAUGHT    a device without BC4 is given blocks: integration.third_person_plants fails
+CAUGHT    a decoded normal keeps one channel of two: integration.third_person_plants fails
+CAUGHT    an unknown format is read: integration.third_person_plants fails
+CAUGHT    BC4's blocks are read sixteen bytes apart: unit.import fails
+CAUGHT    the sRGB curve stops short of its root: unit.rendering_foliage_surface fails
+CAUGHT    openness is read from the normal's image: render.foliage_surface fails
+CAUGHT    the slope is not read: render.foliage_surface fails
+CAUGHT    --uncompressed-plants draws from blocks: smoke.rts_api_map fails
+integration.third_person_plants unchanged: passes
+unit.import unchanged: passes
+unit.rendering_foliage_surface unchanged: passes
+render.foliage_surface unchanged: passes
+smoke.rts_api_map unchanged: passes

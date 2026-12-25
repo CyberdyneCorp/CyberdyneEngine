@@ -114,7 +114,8 @@ the game reads a tree: none blocks a unit, is chopped or is on the minimap. Each
 of the kit's tree and the ground its bounds covered, so a crown hides no more of a unit than it did. No
 tier draws the farthest level, upright cards that read as a star from above, except as a shadow. `medium`
 and `low` leave the finest level sooner, and `low` casts shadows from the cards alone. A device that takes
-no SPIR-V, a Mac's, draws the kit's trees and says so.
+no SPIR-V, a Mac's, draws the kit's trees and says so. The trees' images are held as blocks, which add 16 MB
+to the packaged game.
 
 ## 4. What holds it
 

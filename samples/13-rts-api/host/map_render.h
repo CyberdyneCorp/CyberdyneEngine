@@ -107,6 +107,8 @@ struct MapRenderOptions {
     GroundTier ground = GroundTier::High;
     /// The cooked trees and bushes (samples/plants). Empty draws the map kit's stylised ones.
     std::string plants;
+    /// Draw the plants from decoded images, as on a device that samples no blocks.
+    bool uncompressed_plants = false;
     /// Draw the layers' textures as a device without BC5 and BC7 does: decoded, at half the edge.
     bool uncompressed_ground = false;
     /// The graphics API's validation layer, which every other run of this sample keeps on. Off is
@@ -178,6 +180,9 @@ struct MapRenderReport {
     /// levels took.
     bool ground_blocks = false;
     cy::u64 ground_bytes = 0;
+    /// The same of the plants' images.
+    bool plant_blocks = false;
+    cy::u64 plant_bytes = 0;
     cy::u32 validation_errors = 0;
     /// On the last frame: figures of another side drawn because blue sees them, and withheld
     /// because it does not (the camp's raiders and the company's second group).

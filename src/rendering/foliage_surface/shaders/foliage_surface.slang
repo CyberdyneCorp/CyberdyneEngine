@@ -42,13 +42,14 @@ struct FoliageFrame
     float4 previousWind;
     /// Seconds now and at the frame before.
     float2 seconds;
-    /// Words into a material: `alpha_cutoff`, `subsurface_color`, `normal_texture`.
+    /// Words into a material: `alpha_cutoff`, `subsurface_color`, `normal_texture`,
+    /// `detail_texture`.
     uint cutoffWord;
     uint transmissionWord;
-    uint detailWord;
+    uint normalWord;
+    uint opennessWord;
     uint unused0;
     uint unused1;
-    uint unused2;
 };
 
 struct FoliageSpecies
@@ -379,13 +380,17 @@ float4 cyFoliageForwardFragment(FoliageVertex input, bool front : SV_IsFrontFace
     let draw = cyFrameView.drawInstances[input.drawIndex];
     let material = draw.material;
     var normal = facingNormal(normalize(input.normal), leafPlane(input.relative), front);
-    var openness = input.openness;
-    let detail = materialWord(material, FRAME.detailWord);
-    if (detail != kCyNoMaterialTexture)
+    let relief = materialWord(material, FRAME.normalWord);
+    if (relief != kCyNoMaterialTexture)
     {
-        let relief = cyMaterialSampleTexture(detail, input.uv);
-        normal = reliefNormal(normal, input.relative, input.uv, relief.xy * 2.0 - 1.0);
-        openness *= relief.z;
+        let slope = cyMaterialSampleTexture(relief, input.uv).xy * 2.0 - 1.0;
+        normal = reliefNormal(normal, input.relative, input.uv, slope);
+    }
+    var openness = input.openness;
+    let sky = materialWord(material, FRAME.opennessWord);
+    if (sky != kCyNoMaterialTexture)
+    {
+        openness *= cyMaterialSampleTexture(sky, input.uv).r;
     }
     let words = cyFrame.materialOffsets;
     var surface = defaultSurface();
