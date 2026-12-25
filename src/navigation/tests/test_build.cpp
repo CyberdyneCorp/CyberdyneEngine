@@ -42,8 +42,8 @@ struct SourceMesh {
         : vertices(alloc), indices(alloc), layer(alloc), tag(alloc), area(alloc) {}
 
     [[nodiscard]] NavSourceGeometry geometry() const noexcept {
-        return NavSourceGeometry{vertices.span(), indices.span(), layer.span(), tag.span(),
-                                 area.span()};
+        return NavSourceGeometry{vertices.span(), indices.span(), layer.span(),
+                                 tag.span(),      area.span(),    {}};
     }
 };
 

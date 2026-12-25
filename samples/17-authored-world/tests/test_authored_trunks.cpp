@@ -2,12 +2,17 @@
 // integration.authored_trunks — a packaged world's painted trees, played: a character is stopped by
 // a trunk, walks past its edge and through a bush, the same way every run, and an erased tree is
 // gone the next time the world is played. The game module is the C one of
-// integration.authored_play.
+// integration.authored_play. An agent finds its way through a grove without touching a tree.
 
+#include <cy/core/assets/file.h>
 #include <cy/core/memory/system_allocator.h>
 #include <cy/core/reflect/registry.h>
 #include <cy/foliage/painting.h>
+#include <cy/game_backend/authored_navigation.h>
 #include <cy/game_backend/gameplay_input.h>
+#include <cy/navigation/bake.h>
+#include <cy/navigation/bake_codec.h>
+#include <cy/navigation/tile_identity.h>
 #include <cy/scene/serialization/authoring_schema.h>
 #include <cy/scene/serialization/worldfile.h>
 #include <cy/servers/physics/queries.h>
@@ -16,6 +21,7 @@
 #include <cy_reflect_generated_scene.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
@@ -23,8 +29,10 @@
 #include <memory>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include "plant_look.h"
+#include "plant_trunks.h"
 #include "world_package.h"
 #include "world_play.h"
 
@@ -36,6 +44,8 @@ namespace terrain = cy::terrain;
 using cy::f32;
 using cy::u32;
 using cy::Vec3;
+using cy::game_backend::TrunkStand;
+namespace nav = cy::navigation;
 using sample::authored::AuthoredWorld;
 using sample::authored::WorldPlay;
 
@@ -57,10 +67,10 @@ constexpr f32 kPlayerRadius = 0.3F;
 
 /// What a dab of `key`, `radius` wide, grows on `ground`; nothing once it is erased.
 void paint(const char* key, f32 radius, bool erased, const terrain::RegionSnapshot& ground,
-           foliage::StoredFoliage& out) {
+           foliage::StoredFoliage& out, f32 spacing = 6.0F) {
     foliage::PaintSpecies species;
     species.id = foliage::species_id(key);
-    species.spacing_metres = 6.0F;
+    species.spacing_metres = spacing;
     species.scale_min = 1.2F;
     species.scale_max = 1.2F;
     const foliage::PaintDab dab{32.0F, 32.0F, 1.0F};
@@ -86,6 +96,52 @@ void paint(const char* key, f32 radius, bool erased, const terrain::RegionSnapsh
     (void)std::snprintf(text, sizeof(text), "%.5f %.5f %.5f", static_cast<double>(at.x),
                         static_cast<double>(at.y), static_cast<double>(at.z));
     return text;
+}
+
+[[nodiscard]] terrain::RegionSnapshot level_ground() {
+    terrain::ModifierStack stack(allocator(), terrain::region_layout(land()), 0x29);
+    terrain::TerrainGenerator flat;
+    flat.base_height = 1.0F;
+    flat.octaves = 0;
+    stack.set_generator(flat);
+    auto ground = terrain::evaluate_region(allocator(), stack, land());
+    CY_REQUIRE(ground.has_value());
+    return std::move(*ground);
+}
+
+/// `text` as `world`'s nodes.
+void author(const std::string& text, ser::World& world) {
+    CY_REQUIRE(ser::read_world(text, "worlds/one.cyworld", world).has_value());
+    cy::reflect::TypeRegistry types;
+    CY_REQUIRE(cy::reflect::register_scene_types(types).has_value());
+    ser::AuthoringSchema schema(allocator());
+    CY_REQUIRE(ser::build_authoring_schema(types, schema).has_value());
+    CY_REQUIRE(ser::resolve_against(world, schema).has_value());
+}
+
+/// The game over `world`, from a directory of its own.
+[[nodiscard]] std::unique_ptr<WorldPlay> started(AuthoredWorld& world,
+                                                 cy::input::InputServer& input,
+                                                 const std::string& directory) {
+    std::filesystem::create_directories(directory);
+    std::ofstream(directory + "/module.toml")
+        << "name = \"players\"\nentry_symbol = \"cy_module_entry\"\nmin_abi_major = "
+        << CY_ABI_MAJOR << "\nmin_abi_minor = 0\n";
+    auto play = std::make_unique<WorldPlay>(allocator(), world, input);
+    std::string detail;
+    const cy::Status begun = play->start(directory, CY_PLAYERS_MODULE, detail);
+    CY_TEST_INFO(detail);
+    CY_REQUIRE(begun.has_value());
+    play->record();
+    return play;
+}
+
+[[nodiscard]] Vec3 place(WorldPlay& play, const ser::WorldNode& node) {
+    return play.session()
+        .tree()
+        ->node(play.session().entity_for(node.identity))
+        .world_transform()
+        .translation;
 }
 
 [[nodiscard]] std::string world_text(Vec3 player) {
@@ -115,15 +171,8 @@ public:
     /// The player starts two metres south of the plant and `aside` of it, and walks north.
     Played(const char* plant, f32 aside, bool erased = false)
         : world(allocator()), input(allocator()) {
-        terrain::ModifierStack stack(allocator(), terrain::region_layout(land()), 0x29);
-        terrain::TerrainGenerator flat;
-        flat.base_height = 1.0F;
-        flat.octaves = 0;
-        stack.set_generator(flat);
-        auto ground = terrain::evaluate_region(allocator(), stack, land());
-        CY_REQUIRE(ground.has_value());
         world.ground.region = land();
-        world.ground.snapshot = std::move(*ground);
+        world.ground.snapshot = level_ground();
 
         // The narrowest dab that grows anything grows one plant.
         foliage::StoredFoliage grown(allocator());
@@ -143,15 +192,7 @@ public:
                Vec3{static_cast<f32>(at.x), static_cast<f32>(at.y), static_cast<f32>(at.z)};
         paint(plant, radius, erased, world.ground.snapshot, world.foliage);
 
-        CY_REQUIRE(ser::read_world(world_text(root + Vec3{aside, 0.95F, 2.0F}),
-                                   "worlds/one.cyworld", world.world)
-                       .has_value());
-        cy::reflect::TypeRegistry types;
-        CY_REQUIRE(cy::reflect::register_scene_types(types).has_value());
-        ser::AuthoringSchema schema(allocator());
-        CY_REQUIRE(ser::build_authoring_schema(types, schema).has_value());
-        CY_REQUIRE(ser::resolve_against(world.world, schema).has_value());
-
+        author(world_text(root + Vec3{aside, 0.95F, 2.0F}), world.world);
         CY_REQUIRE(cy::game_backend::start_gameplay_input(input, allocator()).has_value());
         cy::input::DeviceDescription description;
         description.kind = cy::input::DeviceKind::Keyboard;
@@ -160,17 +201,7 @@ public:
         keyboard = *connected;
         CY_REQUIRE(input.assign(keyboard, 0, 0).has_value());
 
-        const std::string directory = std::string(CY_TEST_BINARY_DIR) + "/authored-trunks";
-        std::filesystem::create_directories(directory);
-        std::ofstream(directory + "/module.toml")
-            << "name = \"players\"\nentry_symbol = \"cy_module_entry\"\nmin_abi_major = "
-            << CY_ABI_MAJOR << "\nmin_abi_minor = 0\n";
-        play = std::make_unique<WorldPlay>(allocator(), world, input);
-        std::string detail;
-        const cy::Status started = play->start(directory, CY_PLAYERS_MODULE, detail);
-        CY_TEST_INFO(detail);
-        CY_REQUIRE(started.has_value());
-        play->record();
+        play = started(world, input, std::string(CY_TEST_BINARY_DIR) + "/authored-trunks");
     }
 
     /// Hold W for `ticks`.
@@ -188,14 +219,7 @@ public:
         }
     }
     /// The player, from the plant's root.
-    [[nodiscard]] Vec3 player() const {
-        cy::gameplay::PlaySession& session = play->session();
-        return session.tree()
-                   ->node(session.entity_for(world.world.nodes()[1].identity))
-                   .world_transform()
-                   .translation -
-               root;
-    }
+    [[nodiscard]] Vec3 player() const { return place(*play, world.world.nodes()[1]) - root; }
     [[nodiscard]] cy::physics::RayCastHit ray(Vec3 from, Vec3 direction) const {
         cy::gameplay::PlaySession& session = play->session();
         cy::physics::RayCastInput line;
@@ -274,4 +298,192 @@ CY_TEST_CASE("the same walk into a tree gives the same state every run") {
     };
     const std::string first = walked();
     CY_CHECK(first == walked());
+}
+
+namespace {
+
+/// Where the grove's agent sets off and where it goes, on the terrain: the grove is between them.
+constexpr Vec3 kFrom{32.0F, 1.9F, 39.0F};
+constexpr Vec3 kTo{32.0F, 1.9F, 25.0F};
+/// The game module's characters are this wide.
+constexpr f32 kSeekerRadius = 0.3F;
+
+/// What a bake of `ground` and `trunks` is made from.
+struct Grove {
+    Grove(const terrain::RegionSnapshot& ground, const TrunkStand& trunks) : vertices(allocator()) {
+        for (const Vec3 position : ground.positions) {
+            CY_REQUIRE(vertices.push_back(position + kTerrainAt).has_value());
+        }
+        for (const auto& each : trunks.segments) {
+            pillars.push_back({each.foot + kTerrainAt, each.top + kTerrainAt, each.radius});
+        }
+        source.geometry.vertices = vertices.span();
+        source.geometry.indices = ground.indices.span();
+        source.geometry.pillars = {pillars.data(), pillars.size()};
+        source.surfaces = {&surface, 1};
+    }
+
+    cy::Array<Vec3> vertices;
+    std::vector<nav::NavPillar> pillars;
+    nav::NavSurfaceVolume surface{
+        1, cy::Aabb::from_min_max(kTerrainAt, kTerrainAt + Vec3{64, 8, 64}), false};
+    nav::NavBakeSource source;
+};
+
+/// The way across `ground` and round `trunks`, baked below `directory`.
+[[nodiscard]] std::string baked(const terrain::RegionSnapshot& ground, const TrunkStand& trunks,
+                                const std::string& directory) {
+    const Grove grove(ground, trunks);
+    const nav::NavBakeSource& source = grove.source;
+    const nav::NavBakeSettings settings;
+    nav::NavMesh mesh(allocator(), cy::Name::intern("grove"), settings.tile_size);
+    CY_REQUIRE(nav::bake_tiles(allocator(), settings, source, nav::surface_region(source.surfaces),
+                               mesh, nullptr)
+                   .has_value());
+    const cy::u64 fingerprint = nav::source_fingerprint(settings, source, 1);
+    const cy::u64 identity = nav::mesh_bake_identity(fingerprint, mesh).value();
+    cy::Array<cy::u8> bytes(allocator());
+    CY_REQUIRE(nav::encode_nav_bake(settings, fingerprint, mesh, bytes).has_value());
+    const std::string path = directory + "/" + sample::authored::kProjectName + "/" +
+                             cy::game_backend::navigation_sidecar(identity);
+    std::filesystem::create_directories(std::filesystem::path(path).parent_path());
+    CY_REQUIRE(cy::assets::fs::write_atomic(path.c_str(), bytes.data(), bytes.size()));
+    char fields[128] = {};
+    (void)std::snprintf(fields, sizeof(fields),
+                        "  component 4\n    field 9 1\n    field 10 \"0x%016llx\"\n"
+                        "    field 11 \"0x%016llx\"\n",
+                        static_cast<unsigned long long>(identity),
+                        static_cast<unsigned long long>(fingerprint));
+    return fields;
+}
+
+[[nodiscard]] std::string grove_text(const std::string& navigation) {
+    std::string text = world_text(kTerrainAt + kFrom);
+    const std::string_view speed = "  field 5 float \"speed\" \"\"\n";
+    text.insert(text.find(speed) + speed.size(), "  field 8 float \"character\" \"\"\n");
+    text.insert(text.find("node 0 "),
+                "type 4 runtime \"NavigationWorld\"\n  field 9 int \"world\" \"\"\n"
+                "  field 10 text \"bake_identity\" \"\"\n"
+                "  field 11 text \"source_fingerprint\" \"\"\n");
+    text.replace(text.find("\"Mover\""), 7, "\"Seeker\"");
+    const std::string place = "\n  component 1\n    field 1 0 0 0 1\n    field 2 ";
+    return text + "    field 8 1\n" + R"(node 2 - "test" "Goal")" + place +
+           triple(kTerrainAt + kTo) + "\n    field 3 1 1 1\n" + R"(node 3 - "test" "Navigation")" +
+           place + "0 0 0\n    field 3 1 1 1\n" + navigation;
+}
+
+/// How far `point` is, seen from above, from the outside of the nearest trunk an agent of its
+/// height would meet.
+[[nodiscard]] f32 clear_of(const TrunkStand& trunks, Vec3 point) {
+    f32 nearest = 1000.0F;
+    for (const auto& each : trunks.segments) {
+        if (each.foot.y > point.y + 1.0F) {
+            continue;
+        }
+        const Vec3 along = each.top - each.foot;
+        const Vec3 from = point - each.foot;
+        const f32 length = (along.x * along.x) + (along.z * along.z);
+        const f32 at =
+            length > 0.0F
+                ? std::clamp(((from.x * along.x) + (from.z * along.z)) / length, 0.0F, 1.0F)
+                : 0.0F;
+        nearest = std::min(
+            nearest, std::hypot(from.x - (at * along.x), from.z - (at * along.z)) - each.radius);
+    }
+    return nearest;
+}
+
+struct Crossing {
+    /// The least there was between the agent's side and a trunk.
+    f32 clear = 1000.0F;
+    Vec3 end;
+    cy::i64 arrived = 0;
+    std::string state;
+};
+
+[[nodiscard]] Crossing cross_the_grove() {
+    AuthoredWorld world(allocator());
+    cy::input::InputServer input(allocator());
+    CY_REQUIRE(cy::game_backend::start_gameplay_input(input, allocator()).has_value());
+    world.ground.region = land();
+    world.ground.snapshot = level_ground();
+    paint("fir", 5.5F, false, world.ground.snapshot, world.foliage, 2.5F);
+    const TrunkStand trunks =
+        sample::plants::trunks_of(world.foliage.painted, world.foliage.keys.span());
+    CY_REQUIRE(trunks.trees > 8U);
+    // Nobody walks straight across it.
+    f32 straight = 1000.0F;
+    for (u32 step = 0; step <= 280; ++step) {
+        const f32 z = kTo.z + (static_cast<f32>(step) * 0.05F);
+        straight = std::min(straight, clear_of(trunks, {kFrom.x, kFrom.y, z}));
+    }
+    CY_REQUIRE(straight < kSeekerRadius);
+
+    const std::string directory = std::string(CY_TEST_BINARY_DIR) + "/authored-grove";
+    author(grove_text(baked(world.ground.snapshot, trunks, directory)), world.world);
+    const std::unique_ptr<WorldPlay> play = started(world, input, directory);
+    Crossing out;
+    cy::Nanoseconds now = 0;
+    const ser::WorldNode& seeker = world.world.nodes()[1];
+    for (u32 tick = 0; tick < 600; ++tick) {
+        now += 16'666'667;
+        CY_REQUIRE(play->tick(now).has_value());
+        CY_REQUIRE(play->game().frame({1.0F / 60.0F, 0.0, false}).has_value());
+        out.end = place(*play, seeker) - kTerrainAt;
+        out.clear = std::min(out.clear, clear_of(trunks, out.end) - kSeekerRadius);
+    }
+    const auto arrived = play->game().read_export(seeker.identity, "arrived");
+    CY_REQUIRE(arrived.has_value());
+    out.arrived = arrived->payload.as_i64;
+    out.state = play->state();
+    return out;
+}
+
+}  // namespace
+
+CY_TEST_CASE("an agent finds its way through a grove and touches no tree, the same way twice") {
+    const Crossing once = cross_the_grove();
+    CY_CHECK_EQ(once.arrived, 1);
+    CY_CHECK_NEAR(once.end.x, kTo.x, 0.5F);
+    CY_CHECK_NEAR(once.end.z, kTo.z, 0.5F);
+    CY_CHECK_GT(once.clear, 0.03F);
+    CY_CHECK_EQ(once.state, cross_the_grove().state);
+}
+
+CY_TEST_CASE("a dense forest is baked with a gap for every tree") {
+    const terrain::RegionSnapshot ground = level_ground();
+    foliage::StoredFoliage forest(allocator());
+    paint("fir", 46.0F, false, ground, forest, 1.5F);
+    const TrunkStand trunks = sample::plants::trunks_of(forest.painted, forest.keys.span());
+    CY_REQUIRE(trunks.trees > 500U);
+    const nav::NavBakeSettings settings;
+    cy::u32 bare = 0;
+    for (const bool with : {false, true}) {
+        const Grove grove(ground, with ? trunks : TrunkStand{});
+        nav::NavMesh mesh(allocator(), cy::Name::intern("forest"), settings.tile_size);
+        const auto begun = std::chrono::steady_clock::now();
+        const auto report =
+            nav::bake_tiles(allocator(), settings, grove.source,
+                            nav::surface_region(grove.source.surfaces), mesh, nullptr);
+        const std::chrono::duration<double, std::milli> took =
+            std::chrono::steady_clock::now() - begun;
+        CY_REQUIRE(report.has_value());
+        // Told, not judged: the machine may be doing something else.
+        std::printf("64 m of forest, %u trees in the bake: %.1f ms, %u cells\n",
+                    with ? trunks.trees : 0U, took.count(), report->totals.spans);
+        if (!with) {
+            bare = report->totals.spans;
+            continue;
+        }
+        CY_CHECK_LT(report->totals.spans, bare);
+        for (const nav::NavPillar& pillar : grove.pillars) {
+            if (pillar.foot.y > kTerrainAt.y + 1.5F) {
+                continue;
+            }
+            Vec3 nearest;
+            CY_CHECK_FALSE(mesh.find_nearest({pillar.foot.x, kTerrainAt.y + 1.0F, pillar.foot.z},
+                                             {0.3F, 0.5F, 0.3F}, nav::kAllAreas, nearest)
+                               .valid());
+        }
+    }
 }

@@ -964,6 +964,157 @@ CY_TEST_CASE("editor runtime: an edit after a stroke leaves no tile of the old g
     CY_CHECK(updated == digests_of(runtime.mesh()));
 }
 
+namespace {
+
+/// Where the test's strokes land, as a share of the terrain's width: under the map's surface, and
+/// on the far side of the terrain from it.
+constexpr f32 kUnder = 0.125F;
+constexpr f32 kElsewhere = 0.8F;
+
+struct Trees {
+    f32 at = kUnder;
+    bool erase = false;
+};
+
+/// `foliage.evaluate` as the editor's foliage brush sends it: fir trees, by dabs four metres wide.
+[[nodiscard]] Payload plants(const std::vector<Trees>& strokes) {
+    Payload out;
+    out.u32_(1).u64_(0x29).u64_(0).u64_(42).u32_(1);
+    out.u32_(3).u8_('f').u8_('i').u8_('r');
+    out.u8_(0).f32_(2.0F).f32_(1.0F).f32_(1.2F).f32_(3.0F);
+    out.u32_(static_cast<u32>(strokes.size()));
+    for (const Trees& stroke : strokes) {
+        out.u32_(0).u8_(stroke.erase ? 1 : 0).u8_(1).f32_(4.0F).f32_(0.0F).f32_(1.0F);
+        out.f32_(0.0F).f32_(90.0F).f32_(-1000.0F).f32_(1000.0F);
+        out.u32_(1).f32_(stroke.at).f32_(stroke.at).f32_(1.0F);
+    }
+    return out;
+}
+
+void grow(Runtime& runtime, const std::vector<Trees>& strokes) {
+    CY_REQUIRE(runtime.request("foliage.evaluate", plants(strokes)).is(CY_SERVICE_EVENT_COMPLETED));
+}
+
+/// The test map on its terrain, with a stroke that paints trees.
+[[nodiscard]] std::string with_trees(std::string text) {
+    text = with_terrain(std::move(text));
+    text.insert(text.find("node 0 "),
+                "type 9 authoring \"FoliageStroke\"\n  field 80 text \"tool\" \"\"\n"
+                "  field 81 bool \"enabled\" \"\"\n");
+    return text +
+           "node 8 - \"nav\" \"Trees\"\n  component 9\n    field 80 \"paint\"\n"
+           "    field 81 true\n";
+}
+
+[[nodiscard]] usize pillars(Runtime& runtime) {
+    NavSourceBuffers sources(allocator());
+    CY_REQUIRE(runtime.source.gather(kMapWorld, sources).has_value());
+    return sources.pillars.size();
+}
+
+}  // namespace
+
+CY_TEST_CASE("editor runtime: trees under a surface make its bake stale, and others do not") {
+    Runtime runtime;
+    runtime.reload(with_terrain(runtime.text));
+    CY_REQUIRE(
+        runtime.request("terrain.evaluate", terrain_stack(0.0F)).is(CY_SERVICE_EVENT_COMPLETED));
+    const Baked bare = runtime.bake();
+
+    grow(runtime, {{kElsewhere}});
+    CY_CHECK_EQ(pillars(runtime), 0U);
+    CY_CHECK_FALSE(runtime.stale(bare));
+
+    grow(runtime, {{kElsewhere}, {kUnder}});
+    CY_CHECK_GT(pillars(runtime), 0U);
+    CY_CHECK(runtime.stale(bare));
+    const Baked wooded = runtime.bake();
+    CY_CHECK_FALSE(runtime.stale(wooded));
+    CY_CHECK_NE(wooded.identity, bare.identity);
+
+    // Erased, the ground is the one the first bake was made on. Painted again, it is the second's.
+    grow(runtime, {{kElsewhere}, {kUnder}, {kUnder, true}});
+    CY_CHECK(runtime.stale(wooded));
+    CY_CHECK_FALSE(runtime.stale(bare));
+    grow(runtime, {{kElsewhere}, {kUnder}});
+    CY_CHECK_FALSE(runtime.stale(wooded));
+}
+
+CY_TEST_CASE("editor runtime: a bake stands off every trunk under its surface") {
+    Runtime runtime;
+    runtime.reload(with_terrain(runtime.text));
+    CY_REQUIRE(
+        runtime.request("terrain.evaluate", terrain_stack(0.0F)).is(CY_SERVICE_EVENT_COMPLETED));
+    grow(runtime, {{kUnder}});
+    (void)runtime.bake();
+    NavSourceBuffers sources(allocator());
+    CY_REQUIRE(runtime.source.gather(kMapWorld, sources).has_value());
+    const nav::NavMesh* mesh = runtime.mesh();
+    CY_REQUIRE(mesh != nullptr);
+    const f32 radius = runtime.settings().agent_radius;
+    u32 feet = 0;
+    for (const nav::NavPillar& pillar : sources.pillars) {
+        // The lowest piece of a trunk, on the map's floor.
+        if (pillar.foot.y > 0.5F) {
+            continue;
+        }
+        ++feet;
+        const f32 reach = (radius + pillar.radius) * 0.7F;
+        Vec3 nearest;
+        CY_CHECK_FALSE(mesh->find_nearest({pillar.foot.x, 0.0F, pillar.foot.z},
+                                          {reach, 0.3F, reach}, nav::kAllAreas, nearest)
+                           .valid());
+    }
+    CY_CHECK_GT(feet, 1U);
+}
+
+CY_TEST_CASE("editor runtime: an edit after a tree is painted leaves no tile without it") {
+    Runtime runtime;
+    runtime.sync(with_terrain(runtime.text));
+    CY_REQUIRE(
+        runtime.request("terrain.evaluate", terrain_stack(0.0F)).is(CY_SERVICE_EVENT_COMPLETED));
+    (void)runtime.bake();
+    grow(runtime, {{kUnder}});
+    runtime.sync(
+        edited(with_terrain(runtime.text), "    field 2 12 0.5 4\n", "    field 2 12 0.5 5\n"));
+    const Digests updated = digests_of(runtime.mesh());
+    (void)runtime.bake();
+    CY_CHECK(updated == digests_of(runtime.mesh()));
+}
+
+CY_TEST_CASE("editor runtime: nothing is baked or opened until the painted trees have grown") {
+    Runtime first;
+    first.reload(with_trees(first.text));
+    CY_REQUIRE(
+        first.request("terrain.evaluate", terrain_stack(0.0F)).is(CY_SERVICE_EVENT_COMPLETED));
+    Payload bake;
+    bake.u32_(kMapWorld).settings(first.settings());
+    const Event refused = first.request("navigation.bake", bake);
+    CY_REQUIRE(refused.is(CY_SERVICE_EVENT_FAILED));
+    CY_CHECK_EQ(refused.code(), std::string("navigation.source.failed"));
+    grow(first, {{kUnder}});
+    const Baked baked = first.bake();
+
+    Runtime reopened;
+    reopened.source.set_sidecar_root(first.sidecars);
+    reopened.reload(recorded(with_trees(reopened.text), baked.identity, baked.fingerprint));
+    CY_REQUIRE(reopened.driver->document_changed(reopened.source).has_value());
+    const auto frames = [&reopened] {
+        for (u32 frame = 0; frame < 4; ++frame) {
+            (void)drain_service_events(reopened.composite, reopened.session, *reopened.driver, 64,
+                                       nullptr, nullptr);
+        }
+    };
+    (void)call(reopened.composite, reopened.session, 500, "terrain.evaluate", terrain_stack(0.0F));
+    frames();
+    CY_CHECK_EQ(reopened.driver->restores_completed(), 0U);
+    (void)call(reopened.composite, reopened.session, 501, "foliage.evaluate", plants({{kUnder}}));
+    reopened.settle();
+    CY_CHECK_EQ(reopened.driver->restores_completed(), 1U);
+    CY_CHECK(digests_of(reopened.mesh()) == digests_of(first.mesh()));
+    CY_CHECK_FALSE(reopened.stale(baked));
+}
+
 CY_TEST_CASE("editor runtime: what the solver moves is not baked as ground") {
     Runtime runtime;
     const auto triangles = [&runtime] {

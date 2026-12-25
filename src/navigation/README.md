@@ -101,7 +101,10 @@ The editor never voxelises, tiles or hashes: it sends a request and records what
   `validate_bake_settings` refuses `Automatic`: a saved bake names Engine or Recast.
 - **Sources.** `NavBakeSource` is the geometry plus the `NavMeshSurface` volumes (`NavSurfaceVolume`),
   the `NavArea` volumes (`NavAreaVolume`), and the obstacles and links. `surface_region` is the union
-  of the including surfaces; excluding surfaces become `exclude_volumes`.
+  of the including surfaces; excluding surfaces become `exclude_volumes`. The geometry's `pillars` are
+  things thinner than a cell that stand in the way, such as tree trunks: every cell from which the agent
+  would touch one is taken out after the erosion, in either back end. They are in the source fingerprint
+  only when there are any.
 - **Tiling.** `bake_tiles` visits every tile whose XZ extent `[x * t, (x + 1) * t]` overlaps the region,
   by z then x, and calls `build_tile` with `bake_tile_bounds`: that extent, and the geometry's Y range
   widened by the step height and a cell below and the agent height above. Each non-empty tile is
@@ -118,6 +121,9 @@ The editor never voxelises, tiles or hashes: it sends a request and records what
   under the dirty box it rebuilds those the surfaces cover and removes those they no longer cover.
   It equals a full bake when the mesh was one, every change lies in the dirty box, and the
   geometry's height range held; `bake.h` says why each condition matters.
+- **Seams.** A cell that does not divide the tile is made smaller until it does (`fitted_cell_size`), so
+  tiles end where their neighbours start. `NavMesh` joins two border edges that meet in x and z and differ in
+  height by no more than the profile's step, so the profile is set before the tiles are added.
 - **Recast seams.** The Recast back end voxelises a tile with a border of `walkableRadius + 3`
   cells, so the agent-radius erosion does not carve a gap along every tile edge and paths cross
   from tile to tile.

@@ -2,6 +2,7 @@
 #include "nav_sources.h"
 
 #include <cy/game_backend/authored_navigation.h>
+#include <cy/game_backend/painted_strokes.h>
 #include <cy/import/mesh.h>
 #include <cy/scene/serialization/component_reader.h>
 
@@ -57,23 +58,55 @@ template <class Place>
            ComponentReader(world, node, "KinematicBody").present();
 }
 
+/// Every trunk that reaches into an including surface. The others are left out, so that a tree
+/// painted elsewhere does not make a bake stale.
+[[nodiscard]] Status append_trunks(const game_backend::TrunkStand& stand, Vec3 origin,
+                                   editor::NavSourceBuffers& out) noexcept {
+    for (const game_backend::TrunkSegment& each : stand.segments) {
+        const nav::NavPillar pillar{each.foot + origin, each.top + origin, each.radius};
+        const Vec3 round{each.radius, each.radius, each.radius};
+        const Aabb bounds = merge(Aabb::from_min_max(pillar.foot - round, pillar.foot + round),
+                                  Aabb::from_min_max(pillar.top - round, pillar.top + round));
+        if (!overlaps_including(out.surfaces.span(), bounds)) {
+            continue;
+        }
+        if (Status pushed = out.pillars.push_back(pillar); !pushed) {
+            return pushed;
+        }
+    }
+    return ok();
+}
+
 /// The terrain stands where its node does and is turned by nothing, as it is drawn and as it is
 /// solid in Play.
 [[nodiscard]] Status append_terrain(const ser::World& world, const ser::WorldNode& node,
-                                    const terrain::RegionSnapshot& ground,
+                                    const NavigationGround& ground,
                                     editor::NavSourceBuffers& out) noexcept {
+    if (ground.surface == nullptr) {
+        return fail(ErrorCode::Unavailable,
+                    "the terrain is not built yet; bake again when it is drawn");
+    }
+    if (ground.trunks == nullptr && game_backend::paints_plants(world)) {
+        return fail(ErrorCode::Unavailable,
+                    "the painted plants have not grown yet; bake again when they are drawn");
+    }
     Transform placed;
     (void)ser::transform_of(world, node, placed);
     const Vec3 origin = placed.translation;
+    if (ground.trunks != nullptr) {
+        if (Status stood = append_trunks(*ground.trunks, origin, out); !stood) {
+            return stood;
+        }
+    }
     Aabb bounds;
-    for (const Vec3 position : ground.positions) {
+    for (const Vec3 position : ground.surface->positions) {
         bounds = merge(bounds, Aabb::from_point(position + origin));
     }
     if (!overlaps_including(out.surfaces.span(), bounds)) {
         return ok();
     }
     return append_triangles(
-        ground.positions.span(), ground.indices.span(),
+        ground.surface->positions.span(), ground.surface->indices.span(),
         [origin](Vec3 position) { return position + origin; }, out);
 }
 
@@ -111,7 +144,7 @@ const Aabb* NavigationSources::mesh_bounds(const std::string& reference) noexcep
     return loaded == nullptr ? nullptr : &loaded->bounds;
 }
 
-Status NavigationSources::gather(const ser::World& authored, const terrain::RegionSnapshot* ground,
+Status NavigationSources::gather(const ser::World& authored, const NavigationGround& ground,
                                  u32 world, editor::NavSourceBuffers& out) noexcept {
     Status read = game_backend::gather_navigation(authored, world, game_backend::navigation_surface,
                                                   out.surfaces);
@@ -127,12 +160,10 @@ Status NavigationSources::gather(const ser::World& authored, const terrain::Regi
 }
 
 Status NavigationSources::gather_node(const ser::World& authored, const ser::WorldNode& node,
-                                      const Mat4& matrix, const terrain::RegionSnapshot* ground,
+                                      const Mat4& matrix, const NavigationGround& ground,
                                       editor::NavSourceBuffers& out) noexcept {
     if (has_terrain(authored, node)) {
-        return ground == nullptr ? fail(ErrorCode::Unavailable,
-                                        "the terrain is not built yet; bake again when it is drawn")
-                                 : append_terrain(authored, node, *ground, out);
+        return append_terrain(authored, node, ground, out);
     }
     const std::string reference = ComponentReader(authored, node, "MeshRenderer").text("mesh");
     if (reference.empty() || !node.live || is_moved_by_the_solver(authored, node)) {

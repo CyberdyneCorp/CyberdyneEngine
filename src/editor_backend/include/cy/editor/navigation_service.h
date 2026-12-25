@@ -38,6 +38,7 @@ struct NavSourceBuffers {
     Array<u8> layer;
     Array<u8> tag;
     Array<navigation::AreaType> area;
+    Array<navigation::NavPillar> pillars;
     Array<navigation::NavSurfaceVolume> surfaces;
     Array<navigation::NavAreaVolume> areas;
 
@@ -47,6 +48,7 @@ struct NavSourceBuffers {
           layer(allocator),
           tag(allocator),
           area(allocator),
+          pillars(allocator),
           surfaces(allocator),
           areas(allocator) {}
 
@@ -54,8 +56,8 @@ struct NavSourceBuffers {
     /// they are applied to the baked mesh without a rebuild.
     [[nodiscard]] navigation::NavBakeSource source() const noexcept {
         navigation::NavBakeSource out;
-        out.geometry = navigation::NavSourceGeometry{vertices.span(), indices.span(), layer.span(),
-                                                     tag.span(), area.span()};
+        out.geometry = navigation::NavSourceGeometry{
+            vertices.span(), indices.span(), layer.span(), tag.span(), area.span(), pillars.span()};
         out.surfaces = surfaces.span();
         out.areas = areas.span();
         return out;
@@ -71,8 +73,8 @@ public:
 
     /// The navigation worlds the open scene declares.
     [[nodiscard]] virtual Status worlds(Array<u32>& out) noexcept = 0;
-    /// World-space triangles with their per-triangle layer, tag and area, plus the surface and
-    /// area volumes, for `world`.
+    /// World-space triangles with their per-triangle layer, tag and area, the pillars that stand on
+    /// them, and the surface and area volumes, for `world`.
     [[nodiscard]] virtual Status gather(u32 world, NavSourceBuffers& out) noexcept = 0;
     /// The `NavObstacle` footprints of `world`, in world space.
     [[nodiscard]] virtual Status obstacles(u32 world,

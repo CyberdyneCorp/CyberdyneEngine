@@ -39,3 +39,17 @@ order they were sent, the last seen to move in step 21, which is a third of a se
 
 What a search costs, by the 100 of one run: 146 microseconds for one that expands 145 polygons, 350 for 1,470 and
 540 for 2,048, the most one may. So about 110 to find its two ends, and 0.17 a polygon.
+
+Since then the bake joins its tiles over the seam and the test's cells are the example level's, 0.4 m, so the
+paths differ. Five runs at a load of 6.83: median 0.461 to 0.469 ms, p99 1.921 to 2.103, worst 2.115 to 2.386.
+
+BAKING A DENSE FOREST
+
+integration.authored_trunks, "a dense forest is baked with a gap for every tree": 64 m by 64 m of level terrain
+at the editor's default settings (0.3 m cells, 16 m tiles, sixteen of them), fir trees 1.5 m apart, which is closer
+than the brush paints them. Dev profile, one thread, five runs at a load of 6.83.
+
+no trees      85.5  87.6  88.0  93.9  94.3 ms    46,010 cells an agent can stand on
+1,816 trees  169.3 173.7 174.0 174.0 174.6 ms    15,419 cells
+
+About 47 microseconds a tree.

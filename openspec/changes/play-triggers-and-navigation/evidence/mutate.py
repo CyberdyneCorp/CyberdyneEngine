@@ -20,6 +20,8 @@ PLAY = "src/game_backend/play/src/"
 SESSION = "src/gameplay/play/src/session.cpp"
 SOURCES = "samples/05b-editor-window/runtime/nav_sources.cpp"
 QUERY = "src/navigation/src/query.cpp"
+BUILD = "src/navigation/src/build.cpp"
+PILLARS = "src/navigation/src/pillars.h"
 COOK = "samples/17-authored-world/world_navigation.cpp"
 
 TRIGGERS = "cy_test_integration_physics_triggers"
@@ -29,6 +31,8 @@ EDITED = "cy_test_integration_editor_window_navigation"
 QUERIES = "cy_test_unit_navigation"
 ADAPTED = "cy_test_integration_game_backend_navigation"
 COOKED = "cy_test_integration_authored_world"
+BAKED = "cy_test_integration_navigation_bake"
+GROVE = "cy_test_integration_authored_trunks"
 
 MUTATIONS = [
     ("an overlap whose body is gone is not ended", JOLT,
@@ -79,8 +83,41 @@ MUTATIONS = [
     ("an order while waiting loses its turn", "src/game_backend/src/navigation_backend.cpp",
      "queue->replace(waiting,", "queue->replace(navigation::kInvalidQuery,", ADAPTED),
     ("the terrain is not in a bake", SOURCES,
-     ": append_terrain(authored, node, *ground, out);",
-     ": true ? ok() : append_terrain(authored, node, *ground, out);", EDITED),
+     "if (!overlaps_including(out.surfaces.span(), bounds)) {\n        return ok();\n    }\n    return append_triangles(\n        ground",
+     "if (out.surfaces.size() < 1000) {\n        return ok();\n    }\n    return append_triangles(\n        ground", EDITED),
+    ("the trunks are not in a bake", SOURCES,
+     "if (ground.trunks != nullptr) {", "if (ground.trunks != nullptr && out.surfaces.size() > 1000) {", EDITED),
+    ("a tree outside every surface is in a bake", SOURCES,
+     "if (!overlaps_including(out.surfaces.span(), bounds)) {\n            continue;",
+     "if (bounds.is_empty()) {\n            continue;", EDITED),
+    ("a world is baked before its plants have grown", SOURCES,
+     "ground.trunks == nullptr && game_backend::paints_plants(world)",
+     "ground.surface == nullptr && game_backend::paints_plants(world)", EDITED),
+    ("an update after a tree rebuilds only its box", "samples/05b-editor-window/runtime/nav_runtime.cpp",
+     "(foliage == nullptr ? 0 : foliage->painted().revision())", "u64{foliage == nullptr ? 0U : 1U}", EDITED),
+    ("the engine's back end ignores the pillars", BUILD,
+     "keep_off(field, geometry.pillars, params, bounds, report);", "keep_off(field, {}, params, bounds, report);", BAKED),
+    ("Recast ignores the pillars", BUILD.replace("build.cpp", "build_recast.cpp"),
+     "keep_off(*build.compact, geometry.pillars, params);", "keep_off(*build.compact, {}, params);", BAKED),
+    ("a pillar overhead is in the way", PILLARS,
+     "to = std::fmin(to, std::fmax(low / along.y, high / along.y));", "", BAKED),
+    ("a pillar takes out its own cell and no more", PILLARS,
+     "metres_(pillar.radius + params.agent_radius +", "metres_(pillar.radius + (0.0F * params.agent_radius) +", BAKED),
+    ("a tile keeps a cell that does not divide it", "src/navigation/src/bake.cpp",
+     "return settings.tile_size / std::ceil(asked);", "return settings.cell_size;", BAKED),
+    ("tiles are joined within a centimetre of height", "src/navigation/src/navmesh.cpp",
+     "std::fmax(climb, kEdgeEpsilon)", "std::fmin(climb, kEdgeEpsilon)", BAKED),
+    ("tiles are joined across any drop", "src/navigation/src/navmesh.cpp",
+     "std::fabs(a.y - b.y) <= std::fmax(climb, kEdgeEpsilon)", "climb >= 0.0F", BAKED),
+    ("the pillars are not in the fingerprint", "src/navigation/src/tile_identity.cpp",
+     "source_pillars(digest, source.geometry.pillars);", "source_pillars(digest, {});", BAKED),
+    ("no pillars is a change of the fingerprint", "src/navigation/src/tile_identity.cpp",
+     "if (pillars.empty()) {", "if (pillars.size() > 1000000) {", BAKED),
+    ("an agent is led through the trees", "src/navigation/src/build.cpp",
+     "keep_off(field, geometry.pillars, params, bounds, report);", "keep_off(field, {}, params, bounds, report);", GROVE),
+    ("the cook forgets the trunks", COOK, "if (Status gathered = sources.gather(world, {&ground, &trunks}, record.world, now);",
+     "const backend::TrunkStand none;\n        (void)trunks;\n        if (Status gathered = sources.gather(world, {&ground, &none}, record.world, now);",
+     COOKED),
     ("a bake does not wait for the terrain", "samples/05b-editor-window/runtime/nav_runtime.cpp",
      '(code == "navigation.source.failed" && current_.kind == JobKind::Restore)', "false", EDITED),
     ("an update after a stroke rebuilds only its box", "src/editor_backend/src/navigation_service.cpp",

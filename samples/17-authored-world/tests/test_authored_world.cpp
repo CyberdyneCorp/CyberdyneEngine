@@ -338,6 +338,19 @@ CY_TEST_CASE("a level's baked navigation is carried, or refused by its number") 
     CY_CHECK(moved.find("stale") != std::string::npos);
     files::remove_all(folder.at("out"));
 
+    // Trees that stand elsewhere, and grass, which stops nobody.
+    const auto coordinate = [](float value) {
+        return std::string(reinterpret_cast<const char*>(&value), sizeof value);
+    };
+    const std::string trees =
+        cook(Parts(level).replace(2, coordinate(0.37F), coordinate(0.97F)), detail);
+    CY_CHECK(trees.starts_with("navigation world 1: "));
+    CY_CHECK(trees.find("stale") != std::string::npos);
+    files::remove_all(folder.at("out"));
+    CY_CHECK_EQ(cook(Parts(level).replace(2, coordinate(0.3F), coordinate(0.31F)), detail),
+                std::string());
+    files::remove_all(folder.at("out"));
+
     // The file's name is the identity the world records, there as a signed number.
     const auto identity = static_cast<cy::i64>(std::stoull(baked, nullptr, 16));
     const std::string never =

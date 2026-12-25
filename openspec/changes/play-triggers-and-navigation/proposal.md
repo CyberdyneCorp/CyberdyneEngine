@@ -17,6 +17,10 @@ looking at. Doors, pickups and enemies are out of reach, in Play mode and in a p
   links and area costs its author gave it. An agent moves a character, a body, or a bare node.
 - **A bake covers the terrain** as it was sculpted, so a stroke makes it stale, and leaves out the bodies
   the solver moves.
+- **A bake goes round the trunks of painted trees**, so painting or erasing trees under a surface makes it
+  stale. A world whose plants have not grown yet is not baked, and its recorded bake waits for them.
+- **Tiles of a bake are joined** at the editor's default cell size and over uneven ground. Neither was, so
+  an agent could not leave its 16 m tile, or only by a detour.
 - **Packaging carries the mesh**, and refuses a world whose mesh was never baked, is stale, is missing or
   is damaged, by the navigation world's name.
 - The example level gains a relic to carry off and a guard that comes for it, round a wall.
@@ -25,6 +29,6 @@ looking at. Doors, pickups and enemies are out of reach, in Play mode and in a p
 
 - Specs: `physics`, `navigation`, `build-and-packaging`.
 - The C ABI does not change.
-- A bake recorded before this change is stale where a surface covers terrain or a moving body, and is
-  made again in the editor.
-- Builds on `play-packaged-worlds`.
+- A bake recorded before this change is stale where a surface covers terrain, a painted tree or a moving
+  body, and is made again in the editor.
+- Builds on `play-packaged-worlds` and `solid-tree-trunks`.

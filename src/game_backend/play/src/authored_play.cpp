@@ -4,6 +4,7 @@
 #include <cy/abi/errors.h>
 #include <cy/game_backend/character_backend.h>
 #include <cy/game_backend/collision_dispatch.h>
+#include <cy/game_backend/painted_strokes.h>
 #include <cy/game_backend/physics_backend.h>
 #include <cy/game_backend/scene_bridge.h>
 #include <cy/game_backend/trunk_colliders.h>
@@ -16,7 +17,6 @@
 #include <string_view>
 #include <utility>
 
-#include "painted_strokes.h"
 #include "play_camera.h"
 #include "play_ground.h"
 #include "play_navigation.h"

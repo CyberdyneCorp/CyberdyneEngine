@@ -92,11 +92,63 @@ noticed   an order while waiting loses its turn
 noticed   the terrain is not in a bake
             editor runtime: a bake stands on the terrain, and a stroke makes it stale
 
+noticed   the trunks are not in a bake
+            editor runtime: a bake stands off every trunk under its surface
+            editor runtime: trees under a surface make its bake stale, and others do not
+
+noticed   a tree outside every surface is in a bake
+            editor runtime: trees under a surface make its bake stale, and others do not
+
+noticed   a world is baked before its plants have grown
+            editor runtime: nothing is baked or opened until the painted trees have grown
+
+noticed   an update after a tree rebuilds only its box
+            editor runtime: an edit after a tree is painted leaves no tile without it
+
+noticed   the engine's back end ignores the pillars
+            a pillar blocks only where an agent's body meets it
+            a pillar thinner than a cell is gone round, wherever it stands between the cells
+            pillars too close to pass between are a fence
+
+noticed   Recast ignores the pillars
+            a pillar blocks only where an agent's body meets it
+            pillars too close to pass between are a fence
+
+noticed   a pillar overhead is in the way
+            a pillar blocks only where an agent's body meets it
+
+noticed   a pillar takes out its own cell and no more
+            a pillar thinner than a cell is gone round, wherever it stands between the cells
+
+noticed   a tile keeps a cell that does not divide it
+            tiles that are not a whole number of cells are joined, as the editor's defaults are
+
+noticed   tiles are joined within a centimetre of height
+            tiles are joined all along a seam over uneven ground, and not across a drop
+
+noticed   tiles are joined across any drop
+            tiles are joined all along a seam over uneven ground, and not across a drop
+
+noticed   the pillars are not in the fingerprint
+            the source fingerprint follows the pillars, and is what it was without any
+
+noticed   no pillars is a change of the fingerprint
+            the source fingerprint follows the pillars, and is what it was without any
+
+noticed   an agent is led through the trees
+            a dense forest is baked with a gap for every tree
+            an agent finds its way through a grove and touches no tree, the same way twice
+
+noticed   the cook forgets the trunks
+            a level's baked navigation is carried, or refused by its number
+
 noticed   a bake does not wait for the terrain
             editor runtime: a bake waits for the terrain when a world is opened
+            editor runtime: nothing is baked or opened until the painted trees have grown
 
 noticed   an update after a stroke rebuilds only its box
             editor runtime: an edit after a stroke leaves no tile of the old ground
+            editor runtime: an edit after a tree is painted leaves no tile without it
 
 noticed   a crate is ground
             editor runtime: what the solver moves is not baked as ground

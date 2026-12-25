@@ -13,6 +13,7 @@
 #include <cy/test/test.h>
 
 #include <algorithm>
+#include <cmath>
 #include <utility>
 #include <vector>
 
@@ -726,4 +727,129 @@ CY_TEST_CASE("an incremental surface rebake ignores a volume that reaches past t
     CY_CHECK_EQ(report->tiles_built, 1U);
     CY_CHECK_EQ(mesh.tile_count(), 1U);
     CY_CHECK(resident_digests(mesh) == fresh_bake(bake, source));
+}
+
+namespace {
+
+[[nodiscard]] f32 level_distance(Vec3 point, Vec3 a, Vec3 b) noexcept {
+    const Vec3 along{b.x - a.x, 0.0F, b.z - a.z};
+    const f32 length = (along.x * along.x) + (along.z * along.z);
+    const f32 at =
+        length > 0.0F
+            ? std::clamp((((point.x - a.x) * along.x) + ((point.z - a.z) * along.z)) / length, 0.0F,
+                         1.0F)
+            : 0.0F;
+    return std::hypot(point.x - a.x - (at * along.x), point.z - a.z - (at * along.z));
+}
+
+/// How near the way from (2, 8) to (14, 8) comes to an upright pillar at `at`, or a negative number
+/// when there is no way.
+[[nodiscard]] f32 nearest_on_the_way(const NavMesh& mesh, Vec3 at) {
+    PathFilter filter;
+    filter.node_budget = 65536;
+    PathCorridor corridor(allocator());
+    const Vec3 start{2.0F, 0.0F, 8.0F};
+    const Vec3 end{14.0F, 0.0F, 8.0F};
+    const PathResult path = find_path(mesh, start, end, Vec3{0.5F, 1.0F, 0.5F}, filter, corridor);
+    if (!path.found || path.partial) {
+        return -1.0F;
+    }
+    Array<PathPoint> points(allocator());
+    CY_REQUIRE(straighten(mesh, corridor, start, end, points).has_value());
+    f32 nearest = 100.0F;
+    for (usize index = 0; index + 1 < points.size(); ++index) {
+        nearest = std::min(nearest,
+                           level_distance(at, points[index].position, points[index + 1].position));
+    }
+    return nearest;
+}
+
+[[nodiscard]] NavMesh baked_round(NavBuildBackend backend, Span<const NavPillar> pillars) {
+    const testing::SourceGeometry geometry = square();
+    NavBakeSource source = source_of(geometry);
+    source.geometry.pillars = pillars;
+    const NavBakeSettings bake = settings(backend, 0.4F);
+    NavMesh mesh = mesh_for(bake);
+    CY_REQUIRE(bake_tiles(allocator(), bake, source, box(0.0F, 0.0F, 16.0F, 16.0F), mesh, nullptr)
+                   .has_value());
+    return mesh;
+}
+
+[[nodiscard]] std::vector<NavBuildBackend> back_ends() {
+    std::vector<NavBuildBackend> out{NavBuildBackend::Engine};
+    if (recast_available()) {
+        out.push_back(NavBuildBackend::Recast);
+    }
+    return out;
+}
+
+}  // namespace
+
+CY_TEST_CASE("a pillar thinner than a cell is gone round, wherever it stands between the cells") {
+    constexpr f32 kRadius = 0.04F;
+    constexpr f32 kAgent = 0.25F;
+    for (const NavBuildBackend backend : back_ends()) {
+        // Recast straightens an outline by this much.
+        const f32 straightened =
+            backend == NavBuildBackend::Recast ? NavBuildParams{}.edge_max_error * 0.4F : 0.0F;
+        for (const f32 off : {0.0F, 0.13F, 0.2F, 0.31F}) {
+            CY_TEST_INFO("back end ", static_cast<int>(backend), " off ", off);
+            // On the seam of four tiles too, when `off` is nothing.
+            const Vec3 at{8.0F + off, -0.2F, 8.0F + off};
+            const NavPillar pillar{at, at + Vec3{0.0F, 4.0F, 0.0F}, kRadius};
+            const f32 nearest = nearest_on_the_way(baked_round(backend, {&pillar, 1}), at);
+            CY_CHECK_GE(nearest, kRadius + kAgent - straightened - 0.001F);
+            CY_CHECK_LE(nearest, 1.2F);
+        }
+    }
+}
+
+CY_TEST_CASE("pillars too close to pass between are a fence") {
+    std::vector<NavPillar> fence;
+    for (u32 post = 0; post <= 32; ++post) {
+        const f32 z = static_cast<f32>(post) * 0.5F;
+        fence.push_back({{8.1F, 0.0F, z}, {8.1F, 3.0F, z}, 0.04F});
+    }
+    for (const NavBuildBackend backend : back_ends()) {
+        CY_TEST_INFO("back end ", static_cast<int>(backend));
+        CY_CHECK_LT(nearest_on_the_way(baked_round(backend, {fence.data(), fence.size()}), {}),
+                    0.0F);
+    }
+}
+
+CY_TEST_CASE("a pillar blocks only where an agent's body meets it") {
+    // The test's agent is two metres tall. A beam across the whole square, then one that leans.
+    const auto same_as_bare = [](NavBuildBackend backend, const NavPillar& pillar) {
+        return resident_digests(baked_round(backend, {&pillar, 1})) ==
+               resident_digests(baked_round(backend, {}));
+    };
+    for (const NavBuildBackend backend : back_ends()) {
+        CY_TEST_INFO("back end ", static_cast<int>(backend));
+        CY_CHECK(same_as_bare(backend, {{8.1F, 2.5F, 0.0F}, {8.1F, 2.5F, 16.0F}, 0.1F}));
+        CY_CHECK_FALSE(same_as_bare(backend, {{8.1F, 1.0F, 0.0F}, {8.1F, 1.0F, 16.0F}, 0.1F}));
+        CY_CHECK(same_as_bare(backend, {{8.1F, -3.0F, 8.0F}, {8.1F, -1.0F, 8.0F}, 0.1F}));
+
+        // Its foot is three metres to the side of the way, and it is overhead where it crosses.
+        const NavPillar leaning{{8.0F, 0.0F, 5.0F}, {8.0F, 6.0F, 11.0F}, 0.05F};
+        const NavMesh mesh = baked_round(backend, {&leaning, 1});
+        CY_CHECK_NEAR(nearest_on_the_way(mesh, {8.0F, 0.0F, 8.0F}), 0.0F, 0.05F);
+    }
+}
+
+CY_TEST_CASE("the source fingerprint follows the pillars, and is what it was without any") {
+    const testing::SourceGeometry geometry = square();
+    const NavBakeSettings bake = settings(NavBuildBackend::Engine);
+    NavBakeSource source = source_of(geometry);
+    const u64 before = source_fingerprint(bake, source, 1);
+    // As it was recorded before there were pillars.
+    CY_CHECK_EQ(before, u64{2686484198832419210});
+    NavPillar pillar{{4.0F, 0.0F, 4.0F}, {4.0F, 3.0F, 4.0F}, 0.1F};
+    source.geometry.pillars = {&pillar, 1};
+    const u64 with = source_fingerprint(bake, source, 1);
+    CY_CHECK_NE(with, before);
+    pillar.radius = 0.11F;
+    CY_CHECK_NE(source_fingerprint(bake, source, 1), with);
+    pillar.radius = 0.1F;
+    pillar.top.x += 0.01F;
+    CY_CHECK_NE(source_fingerprint(bake, source, 1), with);
 }

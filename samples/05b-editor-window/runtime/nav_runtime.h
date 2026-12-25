@@ -94,7 +94,8 @@ public:
     [[nodiscard]] const scene::serialization::World* bound() const noexcept { return world_; }
     /// Where `navigation/<identity>.cynavmesh` is written and read; the project by default.
     void set_sidecar_root(std::string root) { sidecar_root_ = std::move(root); }
-    /// The MaterialService session that evaluates the terrain, which every bake is made from. The
+    /// The MaterialService session that evaluates the terrain and grows the plants painted on it,
+    /// which every bake is made from. The
     /// regions its strokes flag stale are consumed by a committed bake of any world, because the
     /// terrain underlies every world.
     void bind_terrain(CyServiceSession material_session) noexcept {
@@ -120,7 +121,7 @@ public:
     [[nodiscard]] Status load_bake(u64 identity, Array<u8>& out) noexcept override;
     [[nodiscard]] Expected<Ray, Error> pick_ray(u32 viewport, u64 frame, f32 x,
                                                 f32 y) noexcept override;
-    /// The terrain's: a stroke names no dirty box.
+    /// The terrain's and its plants': a stroke names no dirty box.
     [[nodiscard]] u64 revision() const noexcept override;
     void bake_committed(u32 world) noexcept override;
 

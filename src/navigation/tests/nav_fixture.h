@@ -118,8 +118,8 @@ struct SourceGeometry {
           area(allocator) {}
 
     [[nodiscard]] NavSourceGeometry geometry() const noexcept {
-        return NavSourceGeometry{vertices.span(), indices.span(), layer.span(), tag.span(),
-                                 area.span()};
+        return NavSourceGeometry{vertices.span(), indices.span(), layer.span(),
+                                 tag.span(),      area.span(),    {}};
     }
 
     void triangle(Vec3 a, Vec3 b, Vec3 c, AreaType kind = kAreaGround) noexcept {

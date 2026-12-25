@@ -10,6 +10,7 @@
 #include <cmath>
 #include <numbers>
 
+#include "pillars.h"
 #include "recast_bridge.h"
 
 namespace cy::navigation {
@@ -342,6 +343,30 @@ void erode(Heightfield& field, const NavBuildParams& params, NavBuildReport& rep
     }
 }
 
+/// Take out every cell from which an agent would touch a pillar.
+void keep_off(Heightfield& field, Span<const NavPillar> pillars, const NavBuildParams& params,
+              const Aabb& bounds, NavBuildReport& report) noexcept {
+    const f32 size = params.cell_size;
+    for (const NavPillar& pillar : pillars) {
+        const detail::PillarReach reach(pillar, params);
+        const detail::CellRange cells =
+            reach.cells(bounds.min.x, bounds.min.z, size, field.width, field.depth);
+        for (i32 z = cells.first_z; z < cells.last_z; ++z) {
+            for (i32 x = cells.first_x; x < cells.last_x; ++x) {
+                const usize cell = (static_cast<usize>(z) * field.width) + static_cast<usize>(x);
+                const Vec3 floor{bounds.min.x + ((static_cast<f32>(x) + 0.5F) * size),
+                                 field.floor[cell],
+                                 bounds.min.z + ((static_cast<f32>(z) + 0.5F) * size)};
+                if (field.walkable[cell] != 0 && reach.blocks(floor)) {
+                    field.walkable[cell] = 0;
+                    field.area[cell] = kAreaNull;
+                    --report.spans;
+                }
+            }
+        }
+    }
+}
+
 /// One vertex of the emitted mesh: a grid corner, at a height shared by every cell around it whose
 /// floor is within `agent_max_climb`.
 ///
@@ -619,7 +644,8 @@ Expected<NavTileData, Error> build_tile(Allocator& allocator, const NavBuildPara
                       "-D CY_NAVIGATION=OFF; use Automatic or Engine, or turn the option on"});
         }
         report.backend = NavBuildBackend::Recast;
-        const detail::FilteredGeometry filtered{geometry.vertices, indices.span(), areas.span()};
+        const detail::FilteredGeometry filtered{geometry.vertices, indices.span(), areas.span(),
+                                                geometry.pillars};
         return detail::build_tile_recast(allocator, params, filtered, coord, bounds, report);
     }
 
@@ -634,6 +660,7 @@ Expected<NavTileData, Error> build_tile(Allocator& allocator, const NavBuildPara
     }
     select_floors(field, params, report);
     erode(field, params, report);
+    keep_off(field, geometry.pillars, params, bounds, report);
 
     NavTileData tile(allocator);
     tile.coord = coord;

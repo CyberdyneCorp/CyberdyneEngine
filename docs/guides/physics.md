@@ -538,7 +538,8 @@ solid. A hit on one names an entity made for its kind of tree, below the terrain
 plant's name (`fir`, `broadleaf`). Trunks are on layer 31 (`cy::game_backend::kTrunkLayer`): leave it out of
 a mask to see past them, as the play camera does. A trunk can be 8 cm thick, so a fast body has to be
 `continuous` to be sure of meeting one. Play on a world just opened is refused until its plants
-have grown, as it is until its terrain is built, and a notification says which.
+have grown, as it is until its terrain is built, and a notification says which. A navigation bake goes round
+the trunks ([navigation](navigation.md#what-is-baked-and-what-walks-on-it)).
 
 ![Three fir trees in the editor's Play mode, and the same three with the Colliders layer over them: a line down
 each trunk](../design/images/solid-tree-trunks.png)

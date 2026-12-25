@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 // What a navigation bake of an authored world is made from: its surfaces and areas, the triangles
-// of the meshes a surface overlaps, and the terrain as sculpted. The editor bakes from it, and the
+// of the meshes a surface overlaps, the terrain as sculpted and the trunks of the trees painted on
+// it. The editor bakes from it, and the
 // cook that packages the world gathers it again, so a bake made from anything else is known to be
 // stale. The components are read by `cy/game_backend/authored_navigation.h`.
 
@@ -11,6 +12,7 @@
 #include <cy/core/memory/allocator.h>
 #include <cy/core/memory/array.h>
 #include <cy/editor/navigation_service.h>
+#include <cy/game_backend/trunk_colliders.h>
 #include <cy/scene/serialization/worldfile.h>
 #include <cy/terrain/region.h>
 
@@ -19,6 +21,12 @@
 #include <string>
 
 namespace cy::sample::editor_window {
+
+/// The terrain as it is now. Each is null until it has been evaluated.
+struct NavigationGround {
+    const terrain::RegionSnapshot* surface = nullptr;
+    const game_backend::TrunkStand* trunks = nullptr;
+};
 
 class NavigationSources {
 public:
@@ -32,10 +40,11 @@ public:
 
     /// A `MeshRenderer` gives its triangles to every navigation world with an including surface
     /// that overlaps the mesh's world bounds, unless its node is a body the solver moves, and the
-    /// terrain `ground` likewise. A world with a terrain and no `ground` is refused: a mesh baked
-    /// without it would have no floor.
+    /// terrain likewise. A trunk that reaches into such a surface is a pillar to go round. A world
+    /// whose terrain is not there yet, or whose painted plants are not, is refused: the mesh would
+    /// have no floor, or lead through its trees.
     [[nodiscard]] Status gather(const scene::serialization::World& authored,
-                                const terrain::RegionSnapshot* ground, u32 world,
+                                const NavigationGround& ground, u32 world,
                                 editor::NavSourceBuffers& out) noexcept;
 
     /// The bounds of the mesh `reference` names, or null when it cannot be read.
@@ -50,7 +59,7 @@ private:
     [[nodiscard]] const LoadedMesh* mesh(const std::string& reference) noexcept;
     [[nodiscard]] Status gather_node(const scene::serialization::World& authored,
                                      const scene::serialization::WorldNode& node,
-                                     const Mat4& matrix, const terrain::RegionSnapshot* ground,
+                                     const Mat4& matrix, const NavigationGround& ground,
                                      editor::NavSourceBuffers& out) noexcept;
 
     Allocator* allocator_;

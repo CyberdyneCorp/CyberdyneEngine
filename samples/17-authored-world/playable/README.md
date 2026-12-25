@@ -2,9 +2,9 @@
 
 A project for the editor, and the smallest whole game made in it: a road over a meadow, a pit, crates, a gate
 and a player. Push the crate into the plate and the gate opens; go through it and carry off the relic, and a
-guard comes round its wall for you.
+guard comes round its wall and between the trees for you.
 
-![The relic is carried and the guard has come round the wall](../../../docs/design/images/packaged-playable-guard.png)
+![The relic is carried and the guard has come round the wall and past a fir](../../../docs/design/images/packaged-playable-guard.png)
 
 ```
 just run-editor-live --project samples/17-authored-world/playable --world worlds/yard.cyworld      open it

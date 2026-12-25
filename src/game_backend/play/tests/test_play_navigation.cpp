@@ -68,7 +68,8 @@ struct Bake {
     add_box({0, 0.5F, kWallZ - 0.3F}, {kGap, 4, kWallZ + 0.3F}, vertices, ground.indices);
     const nav::NavSurfaceVolume surface{1, cy::Aabb::from_min_max({0, 0, 0}, {20, 5, 20}), false};
     nav::NavBakeSource source;
-    source.geometry = nav::NavSourceGeometry{vertices.span(), ground.indices.span(), {}, {}, {}};
+    source.geometry =
+        nav::NavSourceGeometry{vertices.span(), ground.indices.span(), {}, {}, {}, {}};
     source.surfaces = {&surface, 1};
     const nav::NavAreaVolume mud{2, cy::Aabb::from_min_max({8, 0, 12}, {12, 5, 18}), kMud, 1.0F};
     source.areas = {&mud, 1};

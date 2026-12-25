@@ -102,6 +102,19 @@ void source_triangles(Digest& digest, const NavSourceGeometry& geometry) noexcep
     }
 }
 
+/// Nothing when there are none, so that a bake recorded before there were any is still current.
+void source_pillars(Digest& digest, Span<const NavPillar> pillars) noexcept {
+    if (pillars.empty()) {
+        return;
+    }
+    digest.u64_value(pillars.size());
+    for (const NavPillar& pillar : pillars) {
+        digest.vec3(pillar.foot);
+        digest.vec3(pillar.top);
+        digest.f32_value(pillar.radius);
+    }
+}
+
 void source_volumes(Digest& digest, const NavBakeSource& source) noexcept {
     digest.u64_value(source.surfaces.size());
     for (const NavSurfaceVolume& surface : source.surfaces) {
@@ -172,6 +185,7 @@ u64 source_fingerprint(const NavBakeSettings& settings, const NavBakeSource& sou
                        u32 producer_version) noexcept {
     Digest digest;
     source_triangles(digest, source.geometry);
+    source_pillars(digest, source.geometry.pillars);
     source_volumes(digest, source);
     digest.settings(settings);
     digest.u32_value(producer_version);

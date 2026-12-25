@@ -35,6 +35,7 @@
 #include <cmath>
 #include <cstddef>
 
+#include "pillars.h"
 #include "recast_bridge.h"
 
 namespace cy::navigation::detail {
@@ -151,9 +152,35 @@ public:
     return ok();
 }
 
+/// Take out every span from which an agent would touch a pillar.
+void keep_off(rcCompactHeightfield& field, Span<const NavPillar> pillars,
+              const NavBuildParams& params) noexcept {
+    for (const NavPillar& pillar : pillars) {
+        const PillarReach reach(pillar, params);
+        const CellRange cells =
+            reach.cells(field.bmin[0], field.bmin[2], field.cs, static_cast<u32>(field.width),
+                        static_cast<u32>(field.height));
+        for (i32 z = cells.first_z; z < cells.last_z; ++z) {
+            for (i32 x = cells.first_x; x < cells.last_x; ++x) {
+                const rcCompactCell& cell = field.cells[(z * field.width) + x];
+                const u32 end = cell.index + cell.count;
+                for (u32 span = cell.index; span < end; ++span) {
+                    const Vec3 floor{
+                        field.bmin[0] + ((static_cast<f32>(x) + 0.5F) * field.cs),
+                        field.bmin[1] + (static_cast<f32>(field.spans[span].y) * field.ch),
+                        field.bmin[2] + ((static_cast<f32>(z) + 0.5F) * field.cs)};
+                    if (reach.blocks(floor)) {
+                        field.areas[span] = RC_NULL_AREA;
+                    }
+                }
+            }
+        }
+    }
+}
+
 /// Recast's pipeline, from an empty heightfield to a polygon mesh.
 [[nodiscard]] Status run_pipeline(RecastBuild& build, const rcConfig& config, Allocator& allocator,
-                                  const FilteredGeometry& geometry,
+                                  const FilteredGeometry& geometry, const NavBuildParams& params,
                                   NavBuildReport& report) noexcept {
     build.heightfield = rcAllocHeightfield();
     if (build.heightfield == nullptr ||
@@ -186,6 +213,7 @@ public:
         return make_unexpected(
             Error{ErrorCode::Internal, "Recast could not erode by the agent radius"});
     }
+    keep_off(*build.compact, geometry.pillars, params);
     if (!rcBuildDistanceField(&build.context, *build.compact) ||
         !rcBuildRegions(&build.context, *build.compact, config.borderSize, config.minRegionArea,
                         config.mergeRegionArea)) {
@@ -266,7 +294,7 @@ Expected<NavTileData, Error> build_tile_recast(Allocator& allocator, const NavBu
                                                NavBuildReport& report) noexcept {
     RecastBuild build;
     const rcConfig config = to_config(params, bounds);
-    if (Status ran = run_pipeline(build, config, allocator, geometry, report); !ran) {
+    if (Status ran = run_pipeline(build, config, allocator, geometry, params, report); !ran) {
         return make_unexpected(ran.error());
     }
 

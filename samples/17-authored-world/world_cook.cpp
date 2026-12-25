@@ -20,6 +20,7 @@
 
 #include "authored_components.h"
 #include "plant_set.h"
+#include "plant_trunks.h"
 #include "sound_cook.h"
 #include "world_navigation.h"
 #include "world_package.h"
@@ -259,10 +260,13 @@ private:
 }
 
 [[nodiscard]] Status carry_navigation(const CookRequest& request, const ser::World& world,
-                                      const cy::terrain::RegionSnapshot& ground, Carrier& out,
+                                      const cy::terrain::RegionSnapshot& ground,
+                                      const editor::FoliagePreview& foliage, Carrier& out,
                                       std::string& detail) {
     std::vector<std::string> baked;
-    Status carried = baked_navigation(request.project, world, ground, baked, detail);
+    Status carried = baked_navigation(request.project, world, ground,
+                                      sample::plants::trunks_of(foliage.painted(), foliage.keys()),
+                                      baked, detail);
     for (const std::string& file : baked) {
         carried = carried ? out.carry(files::path(request.project) / file,
                                       std::string(kProjectName) + "/" + file)
@@ -397,7 +401,8 @@ Status cook_world(const CookRequest& request, CookReport& report, std::string& d
     if (Status carried = carry_sounds(request, world, carrier, detail); !carried) {
         return carried;
     }
-    if (Status carried = carry_navigation(request, world, *terrain.snapshot(), carrier, detail);
+    if (Status carried =
+            carry_navigation(request, world, *terrain.snapshot(), foliage, carrier, detail);
         !carried) {
         return carried;
     }

@@ -5,6 +5,7 @@
 
 #include <cy/core/assets/file.h>
 #include <cy/core/memory/hash.h>
+#include <cy/editor/foliage_service.h>
 #include <cy/editor/material_service.h>
 #include <cy/editor/terrain_service.h>
 #include <cy/scene/serialization/component_reader.h>
@@ -13,6 +14,8 @@
 #include <algorithm>
 #include <cstring>
 #include <utility>
+
+#include "../../plants/plant_trunks.h"
 
 namespace cy::sample::editor_window {
 
@@ -380,12 +383,26 @@ const terrain::RegionSnapshot* AuthoredNavigationSource::ground() const noexcept
 
 u64 AuthoredNavigationSource::revision() const noexcept {
     const terrain::RegionSnapshot* built = ground();
-    return built == nullptr ? 0 : built->revision;
+    const editor::FoliagePreview* foliage =
+        editor::MaterialService::foliage_preview(terrain_session_);
+    // Each only grows, so their sum moves when either does.
+    return (built == nullptr ? 0 : built->revision) +
+           (foliage == nullptr ? 0 : foliage->painted().revision());
 }
 
 Status AuthoredNavigationSource::gather(u32 world, editor::NavSourceBuffers& out) noexcept {
-    return world_ == nullptr ? fail(ErrorCode::NotFound, "no world is open")
-                             : sources_.gather(*world_, ground(), world, out);
+    if (world_ == nullptr) {
+        return fail(ErrorCode::NotFound, "no world is open");
+    }
+    const editor::FoliagePreview* foliage =
+        editor::MaterialService::foliage_preview(terrain_session_);
+    // Until the editor has asked for them, no plant has a key.
+    if (foliage == nullptr || foliage->keys().empty()) {
+        return sources_.gather(*world_, {ground(), nullptr}, world, out);
+    }
+    const game_backend::TrunkStand trunks =
+        ::sample::plants::trunks_of(foliage->painted(), foliage->keys());
+    return sources_.gather(*world_, {ground(), &trunks}, world, out);
 }
 
 Status AuthoredNavigationSource::obstacles(u32 world, Array<nav::NavObstacleShape>& out) noexcept {

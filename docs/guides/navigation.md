@@ -50,7 +50,8 @@ bake, is one undoable transaction.
    completes, the panel shows the tile, polygon and link counts, and the viewport draws the
    walkable polygons.
 6. Move a mesh and press **Check for changes**. The badge reads *Stale* until you bake again.
-   So does a terrain stroke under a surface, and undoing it makes the bake current again.
+   So does a terrain stroke or a painted or erased tree under a surface, and undoing it makes the bake
+   current again.
 7. Under **Test path**, press **Pick start** and **Pick end** and click the viewport each time.
    The engine resolves each click onto the navmesh and draws the path. Add an obstacle over the
    path to see it route around, or block it.
@@ -66,6 +67,12 @@ A bake is made from the terrain as it is sculpted, with its holes, and from ever
 overlaps, except on an entity with a `RigidBody` or a `KinematicBody`: a crate or a gate moves, and would
 leave its hole behind. A mesh on an entity a behaviour makes a character of **is** baked, where it stands,
 because nothing in the world says it will walk away. Its agent finds the mesh beside it.
+
+**Painted trees.** A bake keeps the agent's radius away from every trunk under a surface. Bushes, ferns and
+grass stop nobody and are not in it. Trees painted outside every surface change nothing. Until a world's
+plants have grown, a second or so after it is opened, **Bake** is refused with that reason; its saved bake is
+shown when they have. A forest of 1,816 fir trees on 64 m of terrain takes 0.17 s to bake, and the same ground
+without them 0.09 s.
 
 Play mode and a packaged game load that bake, with the obstacles, links and area costs of its world, and
 Swift's `NavAgent` and `Navigation` use it ([swift](swift.md#navigation)). Play runs on what was last

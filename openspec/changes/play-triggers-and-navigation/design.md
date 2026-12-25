@@ -67,13 +67,39 @@ that need the terrain, which is built a few frames later. The request is made ag
 (`navigation.cyscript`); the test makes the level again from the scripts without a device, and the cook's
 own check of the fingerprint catches a level that has moved on.
 
-**9. A crowd's searches are spread over steps by a count.** All of a tick's paths used to be searched for in
+**11. A crowd's searches are spread over steps by a count.** All of a tick's paths used to be searched for in
 the next: 100 at once made it 34 to 38 ms. `PathQueue` had a limit for one search and none for an update, so
 it gains one. A search costs about 0.11 ms whatever it finds and 0.17 microseconds a polygon, so each is
 charged its polygons and 512 more. A step that has been charged 8,192 starts no other, which is about 2 ms.
 A time limit would have been simpler and would have made two runs differ. The oldest request is always
 searched for: one alone is still answered in the next step, and none starves. An agent sent somewhere else
 while it waits keeps its turn; before, one ordered every tick was never answered at all.
+
+**12. A trunk is measured, not voxelised.** A painted trunk is 4 to 9 cm thick and a bake's cells are 20 to
+40 cm wide. As triangles most trunks fall between two cell centres and leave no gap at all in the engine's
+back end. So a bake is given pillars: a capsule each, and after the erosion every cell from which an agent of
+the baked radius and height would touch one is taken out, by the same code for both back ends. A leaning trunk
+is walked under where it is over the agent's head.
+
+**13. The fingerprint has the pillars only where there are some**, so a bake of a world without painted trees
+is as current as it was. A trunk outside every surface is not gathered, and painting one there makes nothing
+stale. Neither the drawn plants nor the strokes are in it: a bush, a fern or grass stops nobody, and strokes
+that grow the same trees are the same ground.
+
+**14. The plants are waited for as the terrain is.** `game_backend::paints_plants` is what Play already asks
+before it starts, and the gatherer asks the same: no trunks for a world that paints is a refusal, and the
+request that restores a recorded bake is made again until they have grown.
+
+**15. Tiles are joined where an agent can step across.** Two repairs to the bake, found when the example's
+guard walked back and forth at a seam:
+
+- A tile that is not a whole number of cells ended past the start of its neighbour, and no two tiles of the
+  engine's back end were joined. The editor's own defaults, 0.3 m in 16 m, are such a tile. The cell is now
+  the next smaller size that divides the tile. It is in the fingerprint, so a bake made before is stale, and
+  one whose cells already fitted is not.
+- A tile takes the height of a corner from its own cells, so over uneven ground its neighbour's differs. They
+  were joined where the two agreed within a centimetre: here and there, on terrain. They are now joined within
+  the agent's step height. That is settled when a mesh is loaded, so a saved bake needs no other.
 
 ## Limits
 
@@ -82,6 +108,13 @@ while it waits keeps its turn; before, one ordered every tick was never answered
 - A mesh on a node a behaviour makes a character of is baked where it stands: nothing in the file says it
   will walk away. The agent finds the mesh beside it.
 - The mesh is as it was baked while playing: a crate pushed into the way does not close it.
+- The engine's back end measures the agent's radius between the middles of cells and from places with no
+  floor. Beside a drawn wall, whose top is a floor, the mesh can come up to the wall; the character's own
+  capsule keeps it off, as before. A trunk's gap is measured and does not depend on this.
+- As for a mesh, a trunk beyond every surface is not in the bake, and the last tiles of one reach past its
+  surface when the surface does not end on a tile's edge. The trunk still stops a character there.
+- Recast straightens the outline of a gap by up to 1.3 cells, so a way may pass a trunk closer than the baked
+  radius there. The engine's back end, which the editor uses unless told otherwise, does not.
 - A navigation world's obstacles are placed when Play starts and do not move.
 - An agent waiting for its path stands still, also when it was following another: its new path is searched
   for from where it stood when it asked, and one that had walked on could cut a corner it cannot pass.

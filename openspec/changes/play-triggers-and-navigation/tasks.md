@@ -17,11 +17,17 @@
 - [x] 2.4 The package carries the mesh, and the cook refuses one never baked, stale, missing or damaged
 - [x] 2.5 The tick's cost with 100 agents (`evidence/cost.txt`)
 - [x] 2.6 A crowd's searches spread over steps by a count, oldest first, the same way in every run
+- [x] 2.7 Painted trunks left out of the bake, in the editor and in the cook with one fingerprint
+- [x] 2.8 Opening and baking wait for the plants; nothing is baked without them
+- [x] 2.9 Tiles joined whatever the cell size, and over uneven ground
+- [x] 2.10 The time to bake a dense forest (`evidence/cost.txt`)
 
 ## 3. The example
 
 - [x] 3.1 A relic behind the gate, the trigger that notices who takes it, a guard behind a wall
 - [x] 3.2 Baked by the editor, and played twice in the package and once as Play mode with one outcome
+
+- [x] 3.3 Trees on the guard's way, which it goes round
 
 ## 4. Evidence
 
