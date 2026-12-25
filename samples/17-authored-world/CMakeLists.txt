@@ -322,27 +322,21 @@ set_tests_properties(smoke.world_module_build PROPERTIES
                      LABELS "smoke" TIMEOUT "${CY_EDITOR_BUILD_TIMEOUT}"
                      FIXTURES_SETUP cy_world_module RESOURCE_LOCK cy_world_module)
 # Two entries, each inside the smoke tier's time on a hosted runner. All three compile into
-# world-module, so they take turns. The level has graph materials, which a tree with no shader compiler
-# packages only with another tree's cook, and CI's have none beside them.
-if(CY_SHADER_SLANG)
-    add_test(NAME smoke.playable_world
-             COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/ship/test_playable_world.py"
-                     --build-dir "${CMAKE_BINARY_DIR}" --profile "${authored_profile}"
-             WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
-    add_test(NAME smoke.playable_world_faults
-             COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/ship/test_playable_world.py"
-                     --faults --build-dir "${CMAKE_BINARY_DIR}" --profile "${authored_profile}"
-             WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
-    set_tests_properties(smoke.playable_world smoke.playable_world_faults PROPERTIES
-                         LABELS "smoke" TIMEOUT "${authored_smoke_timeout}"
-                         RESOURCE_LOCK cy_world_module)
-    cy_sample_requires_editor("${authored_profile}" smoke.playable_world smoke.playable_world_faults)
-    set_property(TEST smoke.playable_world smoke.playable_world_faults
-                 APPEND PROPERTY FIXTURES_REQUIRED cy_world_module)
-else()
-    message(STATUS "samples/17-authored-world: no shader compiler to package the level's materials "
-                   "with; smoke.playable_world is not registered")
-endif()
+# world-module, so they take turns.
+add_test(NAME smoke.playable_world
+         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/ship/test_playable_world.py"
+                 --build-dir "${CMAKE_BINARY_DIR}" --profile "${authored_profile}"
+         WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
+add_test(NAME smoke.playable_world_faults
+         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/ship/test_playable_world.py"
+                 --faults --build-dir "${CMAKE_BINARY_DIR}" --profile "${authored_profile}"
+         WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
+set_tests_properties(smoke.playable_world smoke.playable_world_faults PROPERTIES
+                     LABELS "smoke" TIMEOUT "${authored_smoke_timeout}"
+                     RESOURCE_LOCK cy_world_module)
+cy_sample_requires_editor("${authored_profile}" smoke.playable_world smoke.playable_world_faults)
+set_property(TEST smoke.playable_world smoke.playable_world_faults
+             APPEND PROPERTY FIXTURES_REQUIRED cy_world_module)
 # The same level in the editor a person opens, where a painted terrain is drawn while it plays.
 if(TARGET cy_editor_window_runtime)
     add_test(NAME smoke.editor_window_play

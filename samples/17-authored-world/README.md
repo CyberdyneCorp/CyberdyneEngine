@@ -112,7 +112,8 @@ it with the same code.
 - `smoke.world_module_build`: the level's Swift, compiled before the entries below and outside their time.
 - `smoke.playable_world` (`tools/ship/test_playable_world.py`): the level made by the editor, packaged, played
   twice with a recording, compared with the editor's Play mode, and heard; played by a project's own keys; an
-  altered or missing module refused.
+  altered or missing module refused. In a build with no shader compiler it checks that the level is refused,
+  and plays a copy in one colour.
 - `smoke.playable_world_faults` (the same file, `--faults`): a behaviour that throws, and a world the packager
   refuses.
 - `smoke.editor_window_play` and `smoke.editor_window_play_input` (`samples/05b-editor-window/`): the level in the

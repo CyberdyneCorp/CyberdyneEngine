@@ -32,7 +32,9 @@ The editor compiles a world's graphs before its first frame, so the example leve
 appear. Until its terrain is drawn Play is refused, and the window tests ask again when the engine says so.
 
 A tree without a compiler cannot package the example level by itself, and CI's release and profile trees
-have no other beside them, so `smoke.playable_world` is registered only where there is one.
+have no other beside them. They are also the only ones that play a packaged level optimised, so
+`smoke.playable_world` runs there too: it checks that the level is refused, and plays a copy whose graphs
+are all of one colour. The copy is the test's; the cook never leaves a material out.
 
 ## Limits
 

@@ -23,6 +23,10 @@ smoke.playable_world_faults (`--faults`) — the same level with something wrong
   2. REFUSED     by name when packaging: a class the module lacks, an export out of its
                  range and a cue with no clip.
 
+A build with no shader compiler (profile and release) must refuse to package the level by itself. The test
+checks that it does, and then plays a copy whose graphs are all of one colour, which needs no shader.
+`smoke.packaged_materials` has the materials.
+
 `ctest -R smoke.playable_world` runs both. `just author-playable-world` runs the first act and keeps what
 it made as the sample. Its navigation is baked in the editor's window then, because a headless editor has no
 engine, and what the bake recorded is kept as a script of its own.
@@ -105,6 +109,34 @@ def rebake(editor: Path, build_dir: Path, profile: str, runtime: str, scratch: P
     shutil.rmtree(SAMPLE / "navigation", ignore_errors=True)
     shutil.copytree(level.project / "navigation", SAMPLE / "navigation")
     report.did("the editor bakes the level's navigation")
+
+
+def one_colour(world: package.AuthoredWorld, project: Path) -> package.AuthoredWorld:
+    """A copy of `world` in which every graph is the level's one of a single colour, which no shader
+    has to be compiled for."""
+    shutil.copytree(world.project, project)
+    for graph in (project / "materials").glob("*.cygraph"):
+        shutil.copyfile(world.project / "materials" / "signal.cygraph", graph)
+    return package.AuthoredWorld(project, project / world.export.relative_to(world.project))
+
+
+def packageable(build: package.Build, world: package.AuthoredWorld, scratch: Path,
+                report: Report) -> package.AuthoredWorld:
+    """`world` where this build has a shader compiler. Where it has none, the level is refused, and
+    this is its copy in one colour."""
+    target = package.host_target()
+    if package.cook_says(package.cook_in(build.directory, target)).get("compiler") != "none":
+        return world
+    nowhere = scratch / "no-builds"
+    nowhere.mkdir()
+    try:
+        package.cook_world(build, world, scratch / "uncompiled", target, trees=nowhere)
+    except package.PackageError as refusal:
+        expect("shader compiler" in str(refusal), f"the level was refused otherwise: {refusal}")
+        report.did("with no shader compiler the level's own materials are refused")
+    else:
+        raise Failed("a build with no shader compiler packaged the level's materials")
+    return one_colour(world, scratch / "one-colour")
 
 
 def made_files(world: package.AuthoredWorld) -> list[tuple[Path, Path]]:
@@ -253,8 +285,8 @@ def act_as_play(build: package.Build, world: package.AuthoredWorld, packaged: st
 def act_own_input(build: package.Build, world: package.AuthoredWorld, packaged: str, scratch: Path,
                   report: Report) -> None:
     """Cooked as the packager does, and played by the binary it ships with the module it compiled."""
-    project = scratch / "own-input"
-    shutil.copytree(world.project, project)
+    own = one_colour(world, scratch / "own-input")
+    project = own.project
     actions = project / "game" / "input" / "actions.cyinput"
     actions.parent.mkdir(parents=True)
     shutil.copyfile(STARTING_INPUT.with_suffix(".cyinput-ids"), actions.with_suffix(".cyinput-ids"))
@@ -267,7 +299,6 @@ def act_own_input(build: package.Build, world: package.AuthoredWorld, packaged: 
     actions.write_text(text)
     own_script = scratch / "own.input"
     own_script.write_text(script)
-    own = package.AuthoredWorld(project, project / world.export.relative_to(world.project))
     cooked = scratch / "own-cooked"
     package.cook_world(build, own, cooked, package.host_target())
     module = build.directory / "world-module" / "out" / package.MODULE
@@ -296,15 +327,13 @@ def act_own_input(build: package.Build, world: package.AuthoredWorld, packaged: 
 
 def altered(world: package.AuthoredWorld, scratch: Path, name: str, file: str, old: str,
             new: str) -> package.AuthoredWorld:
-    project = scratch / name
-    shutil.copytree(world.project, project)
+    # What is wrong is not in a material, so no time goes on shaders.
+    broken = one_colour(world, scratch / name)
+    project = broken.project
     text = (project / file).read_text()
     expect(old in text, f"{file} has no {old!r}")
     (project / file).write_text(text.replace(old, new))
-    # What is wrong is in the Swift: a graph of one colour in place of each saves compiling them.
-    for graph in (project / "materials").glob("*.cygraph"):
-        shutil.copyfile(world.project / "materials" / "signal.cygraph", graph)
-    return package.AuthoredWorld(project, project / world.export.relative_to(world.project))
+    return broken
 
 
 def flip_middle(file: Path) -> None:
@@ -377,6 +406,7 @@ def act_reported(build: package.Build, world: package.AuthoredWorld, scratch: Pa
 def play_through(build: package.Build, world: package.AuthoredWorld, scratch: Path,
                  report: Report) -> None:
     act_current(world, report)
+    world = packageable(build, world, scratch, report)
     root = act_package(build, world, scratch, report)
     packaged = act_play(root, world, scratch, report)
     act_as_play(build, world, packaged, scratch, report)
