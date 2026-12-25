@@ -13,8 +13,10 @@
 #include <cy/core/jobs/job_system.h>
 
 #include <atomic>
+#include <chrono>
 #include <cstdio>
 #include <string>
+#include <thread>
 
 namespace {
 
@@ -299,4 +301,28 @@ CY_TEST_CASE("the diagnostic reports are a no-op when no trace is open") {
     jobs_trace_report(system->stats());
     jobs_trace_critical_path(system->critical_path());
     jobs_log_watchdog("nothing", "no-task", 0, kNotAWorker);
+}
+
+// A wall clock charges a thread for the time it was not running, so a timing taken with one fails
+// whenever the machine pauses it. Sleeping is that pause, made on purpose.
+CY_TEST_CASE("the thread clock does not advance while the thread is not running") {
+    (void)thread_cpu_now_ns();  // The first reading on Windows measures the clock itself.
+    const i64 wall = monotonic_now_ns();
+    const i64 cpu = thread_cpu_now_ns();
+    std::this_thread::sleep_for(std::chrono::milliseconds(40));
+    CY_CHECK(monotonic_now_ns() - wall >= 35'000'000);
+    CY_CHECK(thread_cpu_now_ns() - cpu < 10'000'000);
+}
+
+CY_TEST_CASE("the thread clock advances while the thread runs, and no faster than the wall") {
+    (void)thread_cpu_now_ns();
+    const i64 wall = monotonic_now_ns();
+    const i64 cpu = thread_cpu_now_ns();
+    const i64 give_up = wall + 5'000'000'000;
+    while (thread_cpu_now_ns() - cpu < 2'000'000 && monotonic_now_ns() < give_up) {
+    }
+    const i64 spent = thread_cpu_now_ns() - cpu;
+    CY_CHECK(spent >= 2'000'000);
+    // A tenth of slack, for a clock whose unit is measured rather than declared.
+    CY_CHECK(spent <= ((monotonic_now_ns() - wall) * 11) / 10);
 }

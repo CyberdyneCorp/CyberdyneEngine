@@ -45,12 +45,11 @@
 #include <cy/core/reflect/serialize.h>
 #include <cy/core/reflect/type_info.h>
 
+#include <cy/test/quiet_host.h>
 #include <cy/test/test.h>
 
-#include <chrono>
 #include <cstdio>
 #include <cstring>
-#include <ctime>
 #include <span>
 #include <string>
 #include <vector>
@@ -203,18 +202,9 @@ cy::Status scanning_read_record(const TypeInfo& type, const u8* data, usize size
 /// back to back, and a wall clock charges whichever of the two was descheduled for the time it
 /// spent waiting: `test macos-arm64` in CI run 38508339082 measured the scene load at 1.2x where
 /// the recorded figure is 2.2x, the indexed pass slowed by a neighbour rather than by the code. The
-/// harness's budget guard made the same choice for the same reason (tests/harness/src/budget.cpp's
-/// `cpu_now_ns`, which this mirrors). A host without a thread CPU clock falls back to wall clock.
+/// harness's budget guard made the same choice for the same reason, and this is its clock.
 f64 now_ns() noexcept {
-#if defined(CLOCK_THREAD_CPUTIME_ID)
-    timespec now{};
-    if (::clock_gettime(CLOCK_THREAD_CPUTIME_ID, &now) == 0) {
-        return (static_cast<f64>(now.tv_sec) * 1e9) + static_cast<f64>(now.tv_nsec);
-    }
-#endif
-    return static_cast<f64>(std::chrono::duration_cast<std::chrono::nanoseconds>(
-                                std::chrono::steady_clock::now().time_since_epoch())
-                                .count());
+    return static_cast<f64>(cy::test::thread_cpu_ns());
 }
 
 f64 elapsed_ns(f64 started) noexcept {
