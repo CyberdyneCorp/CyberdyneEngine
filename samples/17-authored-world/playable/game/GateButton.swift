@@ -14,12 +14,19 @@ final class GateButton: Behaviour {
 
     @Node("../Gate") var gate: Entity?
 
+    /// The hoist, for as long as the gate moves.
+    private var hoist: Voice?
+
     override func onReady() throws {
         guard gate != nil else { throw YardError.noGate }
     }
 
     override func onCollisionEnter(_ collision: Collision) throws {
         strikes += 1
+        try Audio.play(Audio.cue("button"), attachedTo: entity)
+        if strikes == 1, let gate {
+            hoist = try Audio.play(Audio.cue("gate"), attachedTo: gate)
+        }
     }
 
     override func onFixedUpdate(_ delta: Double) throws {
@@ -30,6 +37,10 @@ final class GateButton: Behaviour {
         try RigidBody(gate).setVelocity(
             linear: Vec3(x: 0, y: step / Float(delta), z: 0))
         opened += step
+        if opened >= lift, let moving = hoist {
+            try moving.stop(fadeOut: 0.25)
+            hoist = nil
+        }
     }
 }
 

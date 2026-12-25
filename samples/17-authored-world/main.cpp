@@ -238,8 +238,10 @@ struct Arguments {
         return refused(detail, started.error());
     }
     const auto& report = game.play().session().report();
-    std::printf("world ready entities=%u bodies=%u behaviours=%u\n", report.entities, report.bodies,
-                game.play().game().count());
+    const cy::game_backend::ProjectSound& sound = *game.play().sound().playing();
+    std::printf("world ready entities=%u bodies=%u behaviours=%u sources=%zu cues=%zu\n",
+                report.entities, report.bodies, game.play().game().count(), sound.play_voices(),
+                sound.cues());
     return 0;
 }
 
@@ -272,7 +274,8 @@ struct Arguments {
     }
     int code = 0;
     {
-        sample::authored::WorldGame game(allocator, world, view.get(), eye, width, height);
+        sample::authored::WorldGame game(allocator, world, view.get(), eye, width, height,
+                                         host.audio_device());
         std::string detail = "the picture";
         ready = ready ? game.start(arguments.world, arguments.module, detail) : ready;
         if (!arguments.state.empty()) {

@@ -46,3 +46,5 @@ foliage.brush.apply terrain=a696d8d20c3879e66d4ba23ea7656973 plant=broadleaf poi
 foliage.brush.apply terrain=a696d8d20c3879e66d4ba23ea7656973 plant=* tool=erase points="0.5 1; 0.5 0.8; 0.5 0.6; 0.5 0.4; 0.5 0.2; 0.5 0; 0.32 0.68" radius=2.6 density=1 falloff=0.2
 # The editor's Game view opens on a Camera; once playing, the Walker's own camera takes over.
 scene.create-camera at="24 3 46"
+# The wind, heard all over the yard and best at the gate.
+audio.source.create cue=game/audio/cues/wind.cycue at="24 4 22" min_distance=12 max_distance=90 attenuation=linear

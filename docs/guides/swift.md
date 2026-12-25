@@ -907,6 +907,10 @@ succeed and do nothing, so a rolled-back explosion is not heard twice). `PlayOpt
 `pitch`, `loop`, `bus` and `fadeIn`. A fixed step must not branch on `Voice.isPlaying`: it is not
 simulation state. Resolve a cue you play often once with `Audio.cue(_:)`.
 
+In a world made in the editor, a cue's name is its file's: `game/audio/cues/step.cycue` is `"step"`. What the
+call leaves out (bus, volume, pitch, looping) is as the cue was authored. Stopping Play stops every
+sound the behaviours started, pausing holds them, and a packaged world plays them the same way.
+
 ### Spawning prefabs
 
 ```swift

@@ -1,0 +1,27 @@
+Each fault was put back on its own, the suite rebuilt and run, and the file restored.
+
+fault                                                          caught by
+the object tint is not applied                                 a compiled diffuse graph is lit, tinted and shadowed as the standard material
+a diffuse graph keeps the projection's floor for roughness     the same
+image indices are packed four bytes apart                      a graph samples its images, at the level the distance asks for
+the fragment is compiled without implicit mip selection        the same
+every object compiles its own program                          objects share one compile of a graph and keep their own parameters
+object overrides are ignored                                   the same
+a moved graph throws the standard shadow                       a graph that moves its vertices moves its shadow too
+a cut-out or see-through graph is not refused first            a material that cannot be drawn costs its own object and says why
+a refused material is not reported                             the same
+a refused material is drawn as the default one                 the same
+an edit compiles on the frame                                  an edited graph compiles beside the frame, which keeps the last look until then
+a graph made flat again leaves its dead variant behind         authored scene selects compiled vertex pipelines for its graph material
+nodes are lowered in the order they were added                 graph_material: a node added after the one it feeds lowers like one added before
+
+Under the thread sanitizer, on the null device and in a build without Slang, "edits are compiled on the
+worker, and a stage may go while one is" reports nothing. With the lock taken out of
+`SurfacePrograms::collect` it reports data races. Slang itself was not run under it.
+
+Before this change the Linux viewport, opening worlds that use such graphs:
+  copper_clay (one constant colour)    drawn
+  issue15-sway (vertex movement)       the runtime exits 1: "scene material variants require the Slang front end in this editor build"
+  shiny (specular with roughness)      the runtime exits 1: "only constant-colour diffuse graphs are supported here"
+  glow (emission)                      the runtime exits 1: "graph material requires a constant-colour diffuse surface"
+After it all four are drawn and nothing is reported.

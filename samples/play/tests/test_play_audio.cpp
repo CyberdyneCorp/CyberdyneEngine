@@ -278,3 +278,36 @@ CY_TEST_CASE("play mix: cues and tracks go through the effects and music buses a
     CY_CHECK_EQ(server.buses().description(mix.music())->volume, 0.25F);
     CY_CHECK_EQ(server.buses().description(mix.sfx())->volume, 0.75F);
 }
+
+CY_TEST_CASE("play mix: a mixer's own Music and SFX are the player's, at their own levels") {
+    NullAudioBackend backend;
+    AudioServer server(cy::system_allocator(cy::MemoryDomain::Audio));
+    AudioBackendConfig backend_config;
+    backend_config.requested.sample_rate = kRate;
+    backend_config.requested.buffer_frames = kBlock;
+    CY_REQUIRE(backend.initialize(backend_config));
+    AudioServerConfig config;
+    config.requested = backend_config.requested;
+    config.block_frames = kBlock;
+    CY_REQUIRE(server.configure(config));
+    CY_REQUIRE(server.initialize_with(backend));
+    BusDescription authored;
+    authored.name = cy::Name::intern("SFX");
+    authored.output = server.buses().master();
+    authored.volume = 0.8F;
+    const auto effects = server.buses().create(authored);
+    CY_REQUIRE(effects);
+    CY_REQUIRE(server.buses().set_volume(server.buses().master(), 0.5F));
+
+    cy::play::PlayMix mix;
+    CY_REQUIRE(mix.attach(server, nullptr));
+    CY_CHECK(mix.sfx() == *effects);
+    cy::play::PlayerSettings settings;
+    settings.master_volume = 1.0F;
+    settings.sfx_volume = 0.5F;
+    mix.apply(settings);
+    std::vector<f32> out(static_cast<cy::usize>(kBlock) * 2U);
+    (void)backend.advance(out.data(), kBlock);
+    CY_CHECK_EQ(server.buses().description(server.buses().master())->volume, 0.5F);
+    CY_CHECK_EQ(server.buses().description(mix.sfx())->volume, 0.4F);
+}

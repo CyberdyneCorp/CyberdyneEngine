@@ -634,7 +634,10 @@ CY_TEST_CASE(
     cy::scene::serialization::World world(allocator());
     load_world(kWorld, world);
 
-    CY_REQUIRE(audio.start_play(world));
+    std::string refused;
+    CY_REQUIRE(
+        audio.load_play(cy::game_backend::project_cues(project.root.string()), nullptr, refused));
+    CY_REQUIRE(audio.start_play(world, refused));
     CY_CHECK(audio.playing());
     CY_CHECK_EQ(audio.play_voices(), 1U);
     audio.set_listener({0.0F, 0.0F, 0.0F}, {0.0F, 0.0F, -1.0F});

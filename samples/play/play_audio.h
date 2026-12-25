@@ -174,10 +174,11 @@ private:
 /// tracks — music, ambience beds — to the music bus (`AudioAdapter::set_default_buses`).
 class PlayMix {
 public:
-    /// Find or create the buses `music` and `sfx` and route the adapter's defaults through them.
-    /// Before a device mixes (see `PlayAudio`'s STARTED HELD).
+    /// Find or create the buses `music` and `sfx`, in any case of letters, and route the adapter's
+    /// defaults through them. Before a device mixes (see `PlayAudio`'s STARTED HELD).
     [[nodiscard]] Status attach(audio::AudioServer& server,
                                 game_backend::AudioAdapter* adapter) noexcept;
+    /// The player's volumes, each of the level its bus had when attached.
     void apply(const PlayerSettings& settings) noexcept;
 
     [[nodiscard]] bool attached() const noexcept { return server_ != nullptr; }
@@ -188,6 +189,9 @@ private:
     audio::AudioServer* server_ = nullptr;
     audio::BusHandle music_;
     audio::BusHandle sfx_;
+    f32 master_level_ = 1.0F;
+    f32 music_level_ = 1.0F;
+    f32 sfx_level_ = 1.0F;
 };
 
 }  // namespace cy::play

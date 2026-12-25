@@ -230,10 +230,11 @@ The cube's **Material: copper_clay** Inspector section exposes `albedo` as an ob
 override. Changing it updates that cube in the authored viewport and saves with the
 scene. **Sync graph properties** in the Inspector adds newly declared graph parameters
 to objects using the graph. Save the scene separately after editing object values.
-The authored scene renderer maps opaque Diffuse graphs with a constant or `float3`
-parameter colour to its standard material path, reloading the graph on subsequent
-frames. A graph with vertex outputs uses compiled visible, depth, and shadow vertex programs and a
-compiled surface fragment. Custom `float` through `float4` interpolants can pass from the vertex
+The authored scene renderer maps a Diffuse graph of one constant or `float3` parameter colour to its
+standard material path. It compiles every other opaque graph and lights it as the standard material is
+lit: specular and roughness, metal, emission, images, object overrides and tint. The graph is reloaded
+on subsequent frames. A graph that moves its vertices also gets its own visible, depth, and shadow
+vertex programs, so its shadow moves with it. Custom `float` through `float4` interpolants can pass from the vertex
 graph to the surface graph. The scene mesh currently supplies position, normal, and UV0. A typed
 `wind` field node samples a deterministic image published by the Engine WeatherSystem; the image
 is bound once per frame and its origin is converted from the camera's world position before the
@@ -243,6 +244,21 @@ The editor preview uses a clear-weather wind around the viewed scene until a wea
 authored in the world. To regenerate a canonical graph outside the editor, run `cy_material author
 project/materials/copper_clay.cymatcanvas --graph project/materials/copper_clay.cygraph` from this
 sample directory.
+
+![A painted diffuse, an image, a copper and a glow, each a material graph](../../docs/design/images/editor-surface-graphs.png)
+
+Objects whose graphs are the same text share one compile. On Linux an edited graph compiles beside the
+frame, about a second and a half for one that moves no vertex, and the object keeps its last look until
+then; the graphs of the world a session opens with are compiled before its first frame. On macOS a
+compile holds the frame.
+
+**A material that cannot be drawn costs its own object.** The object is drawn in magenta, the rest of the
+world as authored, and the runtime's log names the object, the material and the reason. That is what a
+broken graph, a missing image, and a cut-out, see-through or light-transmitting graph get. A build
+without Slang (`CY_SHADER_SLANG=OFF`) draws a graph of one constant colour and reports every other.
+`smoke.editor_surface_materials` compares each kind of graph with the imported material that says the
+same; `CY_SURFACE_SHOTS=<directory>` keeps its pictures.
+
 The preview checks the compiled vertex source and its scene bindings before replacing the current
 graph. An unsupported environment field is refused immediately, and the last valid preview remains
 in the viewport.
@@ -490,8 +506,9 @@ package files. The code area grows with the Swift Workspace panel while keeping 
 The runtime refuses Play with a specific message if the scene names a script but no built module
 exists. Play sounds the world through the runtime's audio server: the project's mixer, every
 autoplaying `cy::audio::AudioSource`, and Swift's `Audio.play`. The Play detail names the sources and
-the backend (`miniaudio`, or `null` where no output device opened). See `editor/README.md`, "The
-audio tools".
+the backend (`miniaudio`, or `null` where no output device opened). `--audio simulated` mixes on a
+device's thread with no sound card, which is how the window tests run, and `--audio off`
+on the null backend. See `editor/README.md`, "The audio tools".
 Stop older sample runtimes when switching projects: each active host continues rendering even
 without an attached editor and can delay the visible viewport on the same GPU.
 

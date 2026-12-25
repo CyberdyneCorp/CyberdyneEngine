@@ -27,6 +27,7 @@ cy_add_module(
         cy::navigation
         cy::servers-audio
         cy::game-backend
+        cy::game-backend-sound
         cy::scene-serialization
         cy::terrain
         # The editor's global illumination (#35): the authored world lit by CyberGI, and the

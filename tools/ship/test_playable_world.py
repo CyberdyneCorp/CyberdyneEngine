@@ -8,15 +8,17 @@
   3. PLAYED      unpacked outside the checkout, with a recorded input: the player walks the terrain and
                  pushes a crate, the crate strikes the post, the post's behaviour opens the gate and the
                  player walks through. Twice, with the same digest of every tick, opening no file of the
-                 checkout or the project. Without the input, the gate stays shut.
+                 checkout or the project. Without the input, the gate stays shut. Once more with an
+                 output device: its sounds are heard, and the digests are what they were in silence.
   4. AS PLAY     the editor's Play mode over the same export, module and input leaves every node, every
                  export and every tick's digest the same.
   5. CHECKED     an altered and a missing module are refused by name at launch.
 
-smoke.playable_world_faults (`--faults`) — the same level with something wrong in its Swift.
+smoke.playable_world_faults (`--faults`) — the same level with something wrong in it.
 
   1. REPORTED    a behaviour that throws while it runs is named, and the game goes on.
-  2. REFUSED     by name when packaging: a class the module lacks and an export out of its range.
+  2. REFUSED     by name when packaging: a class the module lacks, an export out of its
+                 range and a cue with no clip.
 
 `ctest -R smoke.playable_world` runs both. `just author-playable-world` runs the first act and keeps what
 it made as the sample.
@@ -93,9 +95,11 @@ def act_package(build: package.Build, world: package.AuthoredWorld, scratch: Pat
 
 
 def played(command: list, scratch: Path, name: str, script: Path | None, trace: Path | None = None,
-           environment: dict | None = None) -> tuple[str, subprocess.CompletedProcess]:
+           environment: dict | None = None,
+           audio: str = "off") -> tuple[str, subprocess.CompletedProcess]:
     state = scratch / f"{name}.state"
-    full = [*command, "--play", "--headless", "--fixed-clock", "--frames", "800", "--state", state]
+    full = [*command, "--play", "--headless", "--fixed-clock", "--frames", "800", "--audio", audio,
+            "--state", state]
     if script is not None:
         full += ["--input-script", script]
     if trace is not None:
@@ -135,6 +139,7 @@ def act_play(root: Path, world: package.AuthoredWorld, scratch: Path, report: Re
     report.did("the player pushes the crate, the gate opens and they walk through",
                f"{strikes} strikes, gate up {opened:.2f} m, player at z={player[2]:.2f}")
     report.did("the same input gives the same digest twice", first.splitlines()[0])
+    act_heard(game, first, scratch, environment, report)
     idle, _ = played(game, scratch, "idle", None, None, environment)
     expect(whole(idle, "export GateButton.strikes") == 0, "the gate opened with nobody playing")
     if not traced:
@@ -150,14 +155,24 @@ def act_play(root: Path, world: package.AuthoredWorld, scratch: Path, report: Re
     return first
 
 
+def act_heard(game: list, silent: str, scratch: Path, environment: dict, report: Report) -> None:
+    """The same run with an output device: a thread that mixes, with no sound card behind it."""
+    state, result = played(game, scratch, "heard", INPUT, None, environment, audio="simulated")
+    line = next((line for line in result.stdout.splitlines() if line.startswith("play audio ")), "")
+    peak = re.search(r" backend=miniaudio-simulated .* peak=([\d.]+)", line)
+    expect(peak is not None and float(peak.group(1)) > 0.01, f"the level was not heard: {line!r}")
+    expect(state == silent, "the level heard is not the level played in silence")
+    report.did("the level is heard, and plays the same as in silence", f"peak {peak.group(1)}")
+
+
 def act_as_play(build: package.Build, world: package.AuthoredWorld, packaged: str, scratch: Path,
                 report: Report) -> None:
     found = list((build.directory / "samples" / GAME.directory).rglob(
         package.exe("cy_world_play_reference", package.host_target())))
     expect(bool(found), "cy_world_play_reference was not built")
     module = build.directory / "world-module" / "out" / package.MODULE
-    reference, _ = played([found[0], "--source", world.export, "--module", module], scratch,
-                          "editor-play", INPUT)
+    reference, _ = played([found[0], "--source", world.export, "--project", world.project,
+                           "--module", module], scratch, "editor-play", INPUT)
     differs = next((pair for pair in zip(packaged.splitlines(), reference.splitlines())
                     if pair[0] != pair[1]), None)
     expect(packaged == reference, f"the package and Play mode differ, first at {differs}")
@@ -180,7 +195,9 @@ def act_refused(build: package.Build, world: package.AuthoredWorld, scratch: Pat
     lacking = altered(world, scratch, "lacking", "game/Yard.swift", "Beacon.self,", "")
     ranged = altered(world, scratch, "ranged", "game/GateButton.swift",
                      "@Export(range: 0...10) var lift", "@Export(range: 0...1) var lift")
+    unheard = altered(world, scratch, "unheard", "game/audio/cues/gate.cycue", "gate.wav", "gone.wav")
     for what, project, names in (("a class the module lacks", lacking, ("Beacon",)),
+                                 ("a cue with no clip", unheard, ("gate.cycue", "gone.wav")),
                                  ("an export out of its range", ranged, ("Button", "lift"))):
         try:
             package.package(GAME, package.host_target(), build, scratch / "refused", None, project)

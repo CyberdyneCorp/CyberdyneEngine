@@ -171,6 +171,7 @@ Status WorldGame::frame(const cy::play::FrameClock& clock) noexcept {
         eye_.look_along(driven->pose.forward());
         eye_.fov_y = driven->lens.vertical_fov_radians();
     }
+    play_.sound().frame(seconds, clock.paused, eye_.position, eye_.forward());
     return cy::ok();
 }
 

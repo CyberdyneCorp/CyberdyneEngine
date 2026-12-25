@@ -54,19 +54,23 @@ AudioAdapter::AudioAdapter(audio::AudioServer& server, Allocator& allocator,
       tracks_(allocator),
       cues_(allocator),
       voices_(allocator),
-      bus_fades_(allocator) {}
+      started_(allocator),
+      bus_fades_(allocator),
+      moved_buses_(allocator) {}
 
-Status AudioAdapter::add_cue(Name name, audio::ClipHandle clip) noexcept {
+Status AudioAdapter::add_cue(Name name, audio::ClipHandle clip,
+                             const CueDefaults& authored) noexcept {
     if (name.is_empty() || server_.clip(clip) == nullptr) {
         return fail(ErrorCode::InvalidArgument, "a cue needs a name and a clip the server holds");
     }
     for (Cue& cue : cues_) {
         if (cue.name == name) {
             cue.clip = clip;
+            cue.authored = authored;
             return ok();
         }
     }
-    return cues_.push_back(Cue{name, clip});
+    return cues_.push_back(Cue{name, clip, authored});
 }
 
 // --- Names ---------------------------------------------------------------------------------------
@@ -82,18 +86,25 @@ CyResult AudioAdapter::find_cue(const char* name, CyAudioCue& out_cue) noexcept 
     return abi::report(CY_RESULT_NOT_FOUND, "audio_find_cue: no cue of that name");
 }
 
-CyResult AudioAdapter::find_bus(const char* name, CyAudioBus& out_bus) noexcept {
-    const Name wanted = Name::find(name);
+audio::BusHandle AudioAdapter::find_bus(Name name) const noexcept {
     const audio::BusGraph& buses = server_.buses();
-    for (u32 index = 0; !wanted.is_empty() && index < buses.size(); ++index) {
+    for (u32 index = 0; !name.is_empty() && index < buses.size(); ++index) {
         const audio::BusHandle handle = buses.handle_at(index);
         const audio::BusDescription* description = buses.description(handle);
-        if (description != nullptr && description->name == wanted) {
-            out_bus = handle.bits();
-            return CY_RESULT_OK;
+        if (description != nullptr && description->name == name) {
+            return handle;
         }
     }
-    return abi::report(CY_RESULT_NOT_FOUND, "audio_find_bus: no bus of that name");
+    return {};
+}
+
+CyResult AudioAdapter::find_bus(const char* name, CyAudioBus& out_bus) noexcept {
+    const audio::BusHandle found = find_bus(Name::find(name));
+    if (found.is_null()) {
+        return abi::report(CY_RESULT_NOT_FOUND, "audio_find_bus: no bus of that name");
+    }
+    out_bus = found.bits();
+    return CY_RESULT_OK;
 }
 
 // --- Playing -------------------------------------------------------------------------------------
@@ -112,23 +123,48 @@ CyResult AudioAdapter::attachment_position(ecs::Entity entity, Vec3 offset,
     return CY_RESULT_OK;
 }
 
+/// The request's bus, then the cue's own, then the host's; none is the master.
+CyResult AudioAdapter::choose_bus(const CyAudioPlay& play, const CueDefaults& authored,
+                                  audio::BusHandle& out) const noexcept {
+    if (play.bus != 0) {
+        out = bus_of(play.bus);
+        return server_.buses().alive(out)
+                   ? CY_RESULT_OK
+                   : abi::report(CY_RESULT_NOT_FOUND, "audio_play: the bus is stale");
+    }
+    if (!authored.bus.is_empty()) {
+        out = find_bus(authored.bus);
+        return !out.is_null()
+                   ? CY_RESULT_OK
+                   : abi::report(CY_RESULT_NOT_FOUND, "audio_play: the cue's bus is not mixed");
+    }
+    if (server_.buses().alive(cue_bus_)) {
+        out = cue_bus_;
+    }
+    return CY_RESULT_OK;
+}
+
 CyResult AudioAdapter::describe(const CyAudioPlay& play,
                                 audio::VoiceDescription& out) const noexcept {
     out.clip = clip_of(play.cue);
     if (server_.clip(out.clip) == nullptr) {
         return abi::report(CY_RESULT_NOT_FOUND, "audio_play: the cue is null or stale");
     }
-    if (play.bus != 0) {
-        out.bus = bus_of(play.bus);
-        if (!server_.buses().alive(out.bus)) {
-            return abi::report(CY_RESULT_NOT_FOUND, "audio_play: the bus is stale");
+    CueDefaults authored;
+    for (const Cue& cue : cues_) {
+        if (cue.clip == out.clip) {
+            authored = cue.authored;
+            break;
         }
-    } else if (server_.buses().alive(cue_bus_)) {
-        out.bus = cue_bus_;
     }
-    out.volume = or_one(play.volume);
-    out.pitch = or_one(play.pitch);
-    out.looping = (play.flags & CY_AUDIO_PLAY_LOOP) != 0U;
+    if (const CyResult routed = choose_bus(play, authored, out.bus); routed != CY_RESULT_OK) {
+        return routed;
+    }
+    out.volume = play.volume == 0.0F ? authored.volume : play.volume;
+    out.pitch = play.pitch == 0.0F ? authored.pitch : play.pitch;
+    out.volume_variation = authored.volume_variation;
+    out.pitch_variation = authored.pitch_variation;
+    out.looping = authored.looping || (play.flags & CY_AUDIO_PLAY_LOOP) != 0U;
     const Vec3 position{play.position[0], play.position[1], play.position[2]};
     out.position = position;
     out.spatialised = (play.flags & (CY_AUDIO_PLAY_SPATIAL | CY_AUDIO_PLAY_ATTACH)) != 0U;
@@ -155,7 +191,11 @@ CyResult AudioAdapter::play(const CyAudioPlay& play, CyAudioVoice& out_voice) no
         }
         return abi::report(started.error());
     }
-    if (const CyResult tracked_ok = track(play, *started, volume); tracked_ok != CY_RESULT_OK) {
+    CyResult tracked_ok = track(play, *started, volume);
+    if (const Status kept = started_.push_back(*started); !kept) {
+        tracked_ok = abi::report(kept.error());
+    }
+    if (tracked_ok != CY_RESULT_OK) {
         (void)server_.stop(*started);
         return tracked_ok;
     }
@@ -218,6 +258,56 @@ CyResult AudioAdapter::stop(CyAudioVoice voice, f32 fade_out_seconds) noexcept {
     return CY_RESULT_OK;
 }
 
+void AudioAdapter::stop_all() noexcept {
+    for (const audio::VoiceHandle voice : started_) {
+        if (server_.playing(voice)) {
+            (void)server_.stop(voice);
+        }
+    }
+    started_.clear();
+    voices_.clear();
+    bus_fades_.clear();
+    for (const MovedBus& moved : moved_buses_) {
+        (void)server_.buses().set_volume(moved.bus, moved.volume);
+    }
+    moved_buses_.clear();
+}
+
+void AudioAdapter::pause_all(bool paused) noexcept {
+    for (const audio::VoiceHandle voice : started_) {
+        if (server_.playing(voice)) {
+            (void)(paused ? server_.pause(voice) : server_.resume(voice));
+        }
+    }
+}
+
+void AudioAdapter::forget_bus_volumes() noexcept {
+    bus_fades_.clear();
+    moved_buses_.clear();
+}
+
+void AudioAdapter::forget_finished() noexcept {
+    usize kept = 0;
+    for (const audio::VoiceHandle voice : started_) {
+        if (server_.playing(voice)) {
+            started_[kept++] = voice;
+        }
+    }
+    while (started_.size() > kept) {
+        started_.pop_back();
+    }
+}
+
+CyResult AudioAdapter::remember(audio::BusHandle bus, f32 volume) noexcept {
+    for (const MovedBus& moved : moved_buses_) {
+        if (moved.bus == bus) {
+            return CY_RESULT_OK;
+        }
+    }
+    const Status kept = moved_buses_.push_back(MovedBus{bus, volume});
+    return kept ? CY_RESULT_OK : abi::report(kept.error());
+}
+
 bool AudioAdapter::playing(CyAudioVoice voice) const noexcept {
     return server_.playing(voice_of(voice));
 }
@@ -227,6 +317,9 @@ CyResult AudioAdapter::set_bus_volume(CyAudioBus bus, f32 volume, f32 fade_secon
     const audio::BusDescription* description = server_.buses().description(handle);
     if (description == nullptr) {
         return abi::report(CY_RESULT_NOT_FOUND, "audio_set_bus_volume: the bus is null or stale");
+    }
+    if (const CyResult kept = remember(handle, description->volume); kept != CY_RESULT_OK) {
+        return kept;
     }
     // A new request replaces any ramp already running on the bus.
     for (usize index = 0; index < bus_fades_.size(); ++index) {
@@ -289,6 +382,7 @@ void AudioAdapter::advance_buses(f32 delta_seconds) noexcept {
 }
 
 void AudioAdapter::update(f32 delta_seconds) noexcept {
+    forget_finished();
     advance_buses(delta_seconds);
     if (streams_ != nullptr) {
         streams_->pump();

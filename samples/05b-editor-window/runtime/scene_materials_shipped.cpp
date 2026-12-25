@@ -9,20 +9,14 @@ constexpr const char* kNoCompiler =
 
 }  // namespace
 
-Status assemble_scene_material_vertex_unit(const rendering::material::CompiledProgram& /*program*/,
-                                           Array<char>& /*unit*/,
-                                           bool /*argument_buffer*/) noexcept {
+Expected<SceneProgram, Error> compile_scene_program(std::string_view /*source*/,
+                                                    Allocator& /*allocator*/,
+                                                    shader::Target /*target*/) noexcept {
     return fail(ErrorCode::Unsupported, kNoCompiler);
 }
 
-Expected<SceneMaterialVertexArtefacts, Error> compile_scene_material_vertices(
-    const rendering::material::CompiledProgram& /*program*/, Allocator& /*allocator*/,
-    shader::Target /*target*/) noexcept {
-    return fail(ErrorCode::Unsupported, kNoCompiler);
-}
-
-Expected<rendering::material::CompiledMaterial, Error> compile_scene_graph_material(
-    std::string_view /*source*/, Allocator& /*allocator*/) noexcept {
+Status check_scene_program(std::string_view /*source*/, Allocator& /*allocator*/,
+                           shader::Target /*target*/) noexcept {
     return fail(ErrorCode::Unsupported, kNoCompiler);
 }
 

@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 
 #include "authored_components.h"
 
@@ -54,6 +55,13 @@ Status WorldView::start(const AuthoredWorld& world, const std::string& directory
     }
     if (Status ready = frame_.prepare_world(world.world); !ready) {
         return ready;
+    }
+    // The editor draws an object whose material is broken in magenta. A game does not start.
+    if (!frame_.material_problems().empty()) {
+        const window::MaterialProblem& problem = *frame_.material_problems().begin();
+        std::fprintf(stderr, "'%s' cannot be drawn with %s\n", problem.object.c_str(),
+                     problem.material.c_str());
+        return cy::fail(cy::ErrorCode::InvalidArgument, problem.reason);
     }
     if (Status ready = frame_.set_terrain(&world.ground.snapshot, world.ground.region.extent, 1);
         !ready) {

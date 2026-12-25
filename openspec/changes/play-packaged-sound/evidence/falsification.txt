@@ -1,0 +1,36 @@
+Each fault was put back into the finished code by itself, and the tests run. What failed:
+
+Stop leaves what a behaviour started
+    caught by "project sound: Stop and Pause hold what a behaviour started too": CHECK_EQ( yard.hear().peak(), 0.0F ) is NOT correct!
+Pause passes over what a behaviour started
+    caught by "project sound: Stop and Pause hold what a behaviour started too": CHECK_EQ( yard.hear().peak(), 0.0F ) is NOT correct!
+a bus a behaviour turned down stays down
+    caught by "project sound: Stop and Pause hold what a behaviour started too": CHECK_EQ( yard.sound.server().buses().description(yard.sound.bus("SFX"))->volume, 0.5F ) is NOT correct!
+a behaviour's cue ignores its authored volume
+    caught by "project sound: a behaviour plays a cue as it is authored": CHECK_LT( std::fabs(yard.hear().peak() - 0.125F), 0.01F ) is NOT correct!
+a behaviour's cue ignores its authored bus
+    caught by "project sound: a behaviour plays a cue as it is authored": CHECK_LT( std::fabs(yard.hear().peak() - 0.125F), 0.01F ) is NOT correct!
+a behaviour's cue ignores its authored looping
+    caught by "project sound: a behaviour plays a cue as it is authored": CHECK( yard.sound.adapter().playing(hum) ) is NOT correct!
+a broken cue is passed over
+    caught by "project sound: a cue that does not load is named, and the others play": CHECK_FALSE( yard.load() ) is NOT correct!
+a cue once loaded is kept
+    caught by "project sound: each Play has the cues as their files are": CHECK_EQ( yard.sound.adapter().find_cue("hum", gone), CY_RESULT_NOT_FOUND ) is NOT correct!
+an attached sound has no scene to follow
+    caught by "project sound: a sound attached to an entity is heard from where it goes": CHECK_GT( right.right, right.left * 2.0F ) is NOT correct!
+the mixer's level is overwritten by the player's
+    caught by "play mix: a mixer's own Music and SFX are the player's, at their own levels": CHECK_EQ( server.buses().description(mix.sfx())->volume, 0.4F ) is NOT correct!
+the mixer's SFX is not the player's
+    caught by "play mix: a mixer's own Music and SFX are the player's, at their own levels": CHECK( mix.sfx() == *effects ) is NOT correct!
+the listener stays where it was
+    caught by "world sound: a packaged world is heard from where its player stands": CHECK_GT( near.right, 0.05F ) is NOT correct!
+no device stops the game
+    caught by "world sound: a machine with no sound device plays the world in silence"
+the cook leaves the sounds behind
+    caught by "world sound: a packaged world is heard from where its player stands": CHECK_GT( near.right, 0.05F ) is NOT correct!
+a clip is carried unchecked
+    caught by "world sound: a sound a game cannot play is refused by the object's name": CHECK_FALSE( cook(detail).has_value() ) is NOT correct!
+a refusal does not name the object
+    caught by "world sound: a sound a game cannot play is refused by the object's name": CHECK_EQ( project.refused(), std::string("'Mill', sounds/mill.wav") ) is NOT correct!
+a behaviour's cues are not carried
+    caught by "world sound: a world with behaviours takes every cue of its project": CHECK( std::ranges::find(taken, "sounds/unused.cycue") != taken.end() ) is NOT correct!

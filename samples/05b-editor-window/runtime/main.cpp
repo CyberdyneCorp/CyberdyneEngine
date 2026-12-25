@@ -156,6 +156,8 @@ struct Options {
     /// backend integrates motion and resolves no contacts, so a sphere would fall through the
     /// floor and the artefact would photograph it doing so.
     const char* physics = "";
+    /// `device`, `simulated` or `off`: scene_audio.h.
+    const char* audio = "device";
     u32 width = 1280;
     u32 height = 720;
     u32 buffers = 4;
@@ -231,6 +233,7 @@ struct DeviceOwner {
     options.adapter = value_of(argc, argv, "--adapter", options.adapter);
     options.layout_path = value_of(argc, argv, "--layout", options.layout_path);
     options.physics = value_of(argc, argv, "--physics", options.physics);
+    options.audio = value_of(argc, argv, "--audio", options.audio);
     options.width = static_cast<u32>(number_of(argc, argv, "--width", options.width));
     options.height = static_cast<u32>(number_of(argc, argv, "--height", options.height));
     options.buffers = static_cast<u32>(number_of(argc, argv, "--buffers", options.buffers));
@@ -341,6 +344,8 @@ private:
 struct Host {
     Options options;
     AuthoredFrame* authored_frame = nullptr;
+    /// Those last reported.
+    std::vector<MaterialProblem> material_problems;
 #if defined(CY_EDITOR_WINDOW_HAS_VFX)
     SceneVfxRuntime* scene_vfx = nullptr;
 #endif
@@ -1083,6 +1088,9 @@ void answer_play(Host& host, const runtime::EditorRequest& request) noexcept {
                     bind_play_illumination(host, gi);
                 }
             }
+            // Before the scripts, so that a behaviour's `onCreate` finds the project's cues and
+            // buses, and the tree a sound follows an entity in.
+            host.audio->prepare_play(host.play->tree());
             // The ground as sculpted now: the triangles the viewport draws are what bodies land on.
             const editor::TerrainPreview* terrain =
                 editor::MaterialService::terrain_preview(host.material_session);
@@ -1093,21 +1101,21 @@ void answer_play(Host& host, const runtime::EditorRequest& request) noexcept {
                 const std::string why = host.scripts->problem().empty()
                                             ? std::string(started.error().message)
                                             : host.scripts->problem();
+                host.audio->stop_play();
                 end_play_illumination(host);
                 stop_play_animation(host);
                 (void)host.play->stop();
                 refuse_play(host, request, why.c_str());
                 return;
             }
-            // AUDIO DURING PLAY (#14's open task). After the scripts, so a behaviour's first
-            // `Audio.play` in its start finds the project's cues; a source that cannot play ends
-            // Play with the reason rather than playing a silent world.
+            // AUDIO DURING PLAY (#14's open task). A source that cannot play ends Play with the
+            // reason rather than playing a silent world.
             if (Status sounding = host.audio->start_play(host.view_world->world()); !sounding) {
                 host.scripts->stop();
                 end_play_illumination(host);
                 stop_play_animation(host);
                 (void)host.play->stop();
-                refuse_play(host, request, sounding.error().message);
+                refuse_play(host, request, host.audio->problem().c_str());
                 return;
             }
             // GAMEPLAY GRAPHS (#29). After the audio, so a graph's `cue.` events bind to the
@@ -1590,6 +1598,22 @@ void draw_frame_overlays(Host& host, const Canvas& canvas) noexcept {
 }
 #endif
 
+/// Say which objects are drawn magenta, and why, when that changes.
+void report_material_problems(Host& host) {
+    const Span<const MaterialProblem> problems = host.authored_frame->material_problems();
+    if (std::ranges::equal(problems, host.material_problems)) {
+        return;
+    }
+    host.material_problems.assign(problems.begin(), problems.end());
+    for (const MaterialProblem& problem : problems) {
+        std::fprintf(stderr, "%s: material: '%s' cannot be drawn with %s: %s\n", kTag,
+                     problem.object.c_str(), problem.material.c_str(), problem.reason);
+    }
+    if (problems.empty()) {
+        std::fprintf(stderr, "%s: material: every object draws with its own again\n", kTag);
+    }
+}
+
 [[nodiscard]] bool render_frame_texels(Host& host, f32 time_seconds,
                                        Span<const u32>& texels) noexcept {
     if (host.authored_frame != nullptr) {
@@ -1640,6 +1664,7 @@ void draw_frame_overlays(Host& host, const Canvas& canvas) noexcept {
             report("authored frame", frame.error());
             return false;
         }
+        report_material_problems(host);
         texels = host.authored_frame->pixels();
     } else {
 #if defined(CY_EDITOR_MATERIAL_RUNTIME) && CY_EDITOR_MATERIAL_RUNTIME
@@ -2169,6 +2194,11 @@ int main(int argc, char** argv) {
                 report("authored scene", prepared.error());
                 return 1;
             }
+#if defined(__linux__)
+            // From here on there is a picture to keep moving. Elsewhere a thread's stack is too
+            // small for the shader compiler, and an edit waits for it.
+            authored_frame.compile_materials_in_background(true);
+#endif
 #if defined(CY_EDITOR_WINDOW_HAS_VFX)
             if (Status initialized = scene_vfx.initialize(); !initialized) {
                 report("scene VFX", initialized.error());
@@ -2218,7 +2248,7 @@ int main(int argc, char** argv) {
         start_play_session(allocator, options, view_world, play);
 
         // Before the scripts that borrow its Swift adapter, so it is destroyed after them.
-        SceneAudio audio(allocator, options.project);
+        SceneAudio audio(allocator, options.project, options.audio);
         if (Status sounding = audio.initialize(); !sounding) {
             report("audio", sounding.error());
             return 1;

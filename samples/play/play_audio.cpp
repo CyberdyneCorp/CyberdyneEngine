@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <string_view>
 
 #if defined(CY_PLAY_DEVICE_AUDIO)
 #    include <cy/backends/audio/miniaudio_backend.h>
@@ -309,18 +310,23 @@ void PlayAudio::null_render(f32* frames, u32 frame_count, u32 channels, void* us
 
 namespace {
 
+[[nodiscard]] bool same_letters(std::string_view left, std::string_view right) noexcept {
+    const auto lower = [](char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c + 32) : c; };
+    return std::ranges::equal(left, right, {}, lower, lower);
+}
+
+/// In any case: a project's mixer says "Music" and "SFX".
 [[nodiscard]] Expected<audio::BusHandle, Error> bus_named(audio::BusGraph& buses,
                                                           const char* name) noexcept {
-    const Name wanted = Name::intern(name);
     for (u32 index = 0; index < buses.size(); ++index) {
         const audio::BusHandle handle = buses.handle_at(index);
         const audio::BusDescription* description = buses.description(handle);
-        if (description != nullptr && description->name == wanted) {
+        if (description != nullptr && same_letters(description->name.text(), name)) {
             return handle;
         }
     }
     audio::BusDescription description;
-    description.name = wanted;
+    description.name = Name::intern(name);
     // A bus with no output is mixed and heard nowhere.
     description.output = buses.master();
     return buses.create(description);
@@ -344,6 +350,9 @@ Status PlayMix::attach(audio::AudioServer& server, game_backend::AudioAdapter* a
     server_ = &server;
     music_ = *music;
     sfx_ = *sfx;
+    master_level_ = buses.description(buses.master())->volume;
+    music_level_ = buses.description(music_)->volume;
+    sfx_level_ = buses.description(sfx_)->volume;
     if (adapter != nullptr) {
         adapter->set_default_buses(sfx_, music_);
     }
@@ -355,9 +364,10 @@ void PlayMix::apply(const PlayerSettings& settings) noexcept {
         return;
     }
     // Through the queue: a device's thread is reading these while it mixes.
-    (void)server_->set_bus_volume(server_->buses().master(), settings.master_volume);
-    (void)server_->set_bus_volume(music_, settings.music_volume);
-    (void)server_->set_bus_volume(sfx_, settings.sfx_volume);
+    (void)server_->set_bus_volume(server_->buses().master(),
+                                  master_level_ * settings.master_volume);
+    (void)server_->set_bus_volume(music_, music_level_ * settings.music_volume);
+    (void)server_->set_bus_volume(sfx_, sfx_level_ * settings.sfx_volume);
 }
 
 }  // namespace cy::play

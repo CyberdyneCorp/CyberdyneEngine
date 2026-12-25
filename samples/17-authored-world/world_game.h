@@ -15,11 +15,12 @@ namespace sample::authored {
 class WorldGame final : public cy::play::PlayGame {
 public:
     /// `view` draws `width` by `height`, or is null in a run with no picture.
+    /// `device` is where it is heard, or null.
     WorldGame(cy::Allocator& allocator, AuthoredWorld& world, WorldView* view, const Eye& eye,
-              cy::u32 width, cy::u32 height) noexcept
+              cy::u32 width, cy::u32 height, cy::audio::AudioBackend* device = nullptr) noexcept
         : allocator_(&allocator),
           input_(allocator),
-          play_(allocator, world, input_),
+          play_(allocator, world, input_, device),
           view_(view),
           eye_(eye),
           width_(width),
@@ -31,6 +32,12 @@ public:
     [[nodiscard]] WorldPlay& play() noexcept { return play_; }
 
     [[nodiscard]] cy::input::InputServer& input() noexcept override { return input_; }
+    /// For the player's volumes. The adapter is not given: the play host would send a cue that
+    /// names no bus to its effects, and the editor sends it to the master.
+    [[nodiscard]] cy::audio::AudioServer* audio_server() noexcept override {
+        cy::game_backend::ProjectSound* sound = play_.sound().playing();
+        return sound == nullptr ? nullptr : &sound->server();
+    }
     [[nodiscard]] cy::Status tick(cy::Nanoseconds now) noexcept override;
     [[nodiscard]] cy::Status drain(cy::Nanoseconds now) noexcept override;
     [[nodiscard]] cy::Status frame(const cy::play::FrameClock& clock) noexcept override;

@@ -1,0 +1,23 @@
+The cost of ProjectSound with samples/17-authored-world/playable's cues: thread CPU time over 5,940 frames
+of a 60 Hz game, dev profile, Intel i9-12900K, Linux. The host was busy with other builds
+(load average 22); thread CPU time leaves out the waiting that causes, and not the shared caches.
+Voices are the "wind" cue, looping and spatialised.
+
+1 voices asked, 1 active
+game thread, a frame               mean 0.83 us  median 0.80  p99 1.23  max 10.75
+device thread, a 5 ms block        mean 4.43 us  median 4.38  p99 5.53  max 20.20
+allocations while mixing: 0
+8 voices asked, 8 active
+game thread, a frame               mean 1.83 us  median 1.67  p99 3.55  max 9.55
+device thread, a 5 ms block        mean 16.12 us  median 14.60  p99 34.71  max 45.92
+allocations while mixing: 0
+32 voices asked, 32 active
+game thread, a frame               mean 5.54 us  median 5.00  p99 10.76  max 66.56
+device thread, a 5 ms block        mean 57.08 us  median 50.11  p99 124.00  max 137.01
+allocations while mixing: 0
+64 voices asked, 64 active
+game thread, a frame               mean 9.80 us  median 9.34  p99 17.54  max 24.48
+device thread, a 5 ms block        mean 102.90 us  median 96.23  p99 241.22  max 274.45
+allocations while mixing: 0
+
+A frame is 16,667 us and a device's block 5,000 us. The player mixes at most 64 voices.

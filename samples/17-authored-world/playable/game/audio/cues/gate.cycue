@@ -1,0 +1,8 @@
+cycue 1
+clip game/audio/clips/gate.wav
+bus SFX
+volume 0.7
+pitch 1
+volume_variation 0
+pitch_variation 0
+looping 1

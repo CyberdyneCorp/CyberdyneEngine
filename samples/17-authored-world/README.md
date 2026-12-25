@@ -50,6 +50,24 @@ A behaviour reads these actions by name: `move`, `look`, `pointer`, `jump`, `spr
 (`gameplay_input.h` has the keys). `--state <file>` writes where everything was left and a digest of every
 tick, and `--input-script <file>` plays a recording: `play/open-the-gate.input` plays the level through.
 
+## What is heard
+
+`cy::game-backend-sound` (`src/game_backend/sound/`) plays the world's sound, and the editor's Play mode plays
+it with the same code.
+
+| In the project | In the game |
+|---|---|
+| `game/audio/mixer.cymixer` | The buses. The player's volumes multiply the levels of the master, `Music` and `SFX` |
+| `AudioSource` with `autoplay` | Its cue, from where it was authored, by distance and side from the camera |
+| `Audio.play` in a behaviour | The cue of that file name (`game/audio/cues/step.cycue` is `step`), as it is authored where the call does not say otherwise |
+
+- **What is packaged**: the mixer, and the cues and clips the enabled sources name. A world with behaviours takes
+  every cue of the project, because a behaviour can name any of them. The packager plays each one through, and
+  stops at one a game cannot play, naming the source's object, or the cue.
+- **A clip is a 48 kHz, 16-bit WAV**, and is carried as it is.
+- **With no sound device, or one that is lost**, the game says so and goes on in silence. `--audio off` asks
+  for that.
+
 ## From the editor to the game
 
 | Step | What it does |
@@ -77,10 +95,12 @@ tick, and `--input-script <file>` plays a recording: `play/open-the-gate.input` 
   package.
 - `smoke.packaged_world` (`tools/ship/test_packaged_world.py`): the world painted from nothing by an
   editor staged as a release stages it, packaged twice, unpacked, run, and compared plant by plant.
+- `integration.world_sound`: a world with a source cooked, loaded and heard, near and far, left and right; the
+  refusals by name; an altered clip. `integration.project_sound`: the player under it.
 - `integration.authored_play`: the runtime over a real solver, with a module in C.
 - `smoke.world_module_build`: the level's Swift, compiled before the entries below and outside their time.
 - `smoke.playable_world` (`tools/ship/test_playable_world.py`): the level made by the editor, packaged, played
-  twice with a recording, and compared with the editor's Play mode; an altered or missing module refused.
+  twice with a recording, and compared with the editor's Play mode, and heard; an altered or missing module refused.
 - `smoke.playable_world_faults` (the same file, `--faults`): a behaviour that throws, and a world the packager
   refuses.
 - `smoke.editor_window_play` and `smoke.editor_window_play_input` (`samples/05b-editor-window/`): the level in the
@@ -90,8 +110,10 @@ tick, and `--input-script <file>` plays a recording: `play/open-the-gate.input` 
 ## What it does not do
 
 - Nothing collides with the plants, tree trunks included.
-- No audio, navigation, animation rigs, gameplay graphs, effects, triggers or Swift `@System`s in a packaged
-  world. The editor's Play mode has the first, and rigs, graphs and effects.
+- No navigation, animation rigs, gameplay graphs, effects, triggers or Swift `@System`s in a packaged
+  world. The editor's Play mode has rigs, graphs and effects.
+- No streamed music (`Audio.stream` finds no track), and a source does not follow a node that moves. Neither
+  does in the editor.
 - A project cannot declare actions of its own.
 - A Swift trap (an index out of range, a forced nil) ends the game: a thrown error is reported and the game
   goes on.

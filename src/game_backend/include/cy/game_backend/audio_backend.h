@@ -38,6 +38,16 @@ class SceneTree;
 
 namespace cy::game_backend {
 
+/// How a cue is authored: what a request plays it with where it asks for nothing of its own.
+struct CueDefaults {
+    Name bus;  ///< by name, as a mixer edit replaces buses; empty is the host's default bus
+    f32 volume = 1.0F;
+    f32 pitch = 1.0F;
+    f32 volume_variation = 0.0F;
+    f32 pitch_variation = 0.0F;
+    bool looping = false;
+};
+
 /// Implements `cy::abi::game::AudioBackend`.
 class AudioAdapter final : public abi::game::AudioBackend {
 public:
@@ -53,7 +63,19 @@ public:
     ~AudioAdapter() override = default;
 
     /// Name a clip the server holds as a cue. Naming it again points the name at the new clip.
-    [[nodiscard]] Status add_cue(Name name, audio::ClipHandle clip) noexcept;
+    [[nodiscard]] Status add_cue(Name name, audio::ClipHandle clip,
+                                 const CueDefaults& authored = {}) noexcept;
+
+    /// The tree attached voices follow from here on; null is none.
+    void bind_tree(scene::SceneTree* tree) noexcept { tree_ = tree; }
+
+    /// The game is over: stop every voice `play` started that still sounds, forget the fades, and
+    /// put each bus `set_bus_volume` moved back to the volume it had.
+    void stop_all() noexcept;
+    /// Hold or resume every voice `play` started.
+    void pause_all(bool paused) noexcept;
+    /// The mixer was applied anew: the volumes buses have now are the authored ones.
+    void forget_bus_volumes() noexcept;
 
     /// Once per frame, game thread: advance fades, move attached voices to their entities, and
     /// forget voices the mixer finished. Pumps the bound stream player.
@@ -98,6 +120,7 @@ private:
     struct Cue {
         Name name;
         audio::ClipHandle clip;
+        CueDefaults authored;
     };
 
     /// A linear ramp from `from` to `to` over `seconds`.
@@ -128,6 +151,17 @@ private:
         Ramp ramp;
     };
 
+    /// A bus `set_bus_volume` moved, and where it was.
+    struct MovedBus {
+        audio::BusHandle bus;
+        f32 volume = 1.0F;
+    };
+
+    [[nodiscard]] audio::BusHandle find_bus(Name name) const noexcept;
+    [[nodiscard]] CyResult choose_bus(const CyAudioPlay& play, const CueDefaults& authored,
+                                      audio::BusHandle& out) const noexcept;
+    [[nodiscard]] CyResult remember(audio::BusHandle bus, f32 volume) noexcept;
+    void forget_finished() noexcept;
     [[nodiscard]] Voice* tracked(audio::VoiceHandle handle) noexcept;
     [[nodiscard]] CyResult describe(const CyAudioPlay& play,
                                     audio::VoiceDescription& out) const noexcept;
@@ -149,7 +183,10 @@ private:
     Array<Name> tracks_;
     Array<Cue> cues_;
     Array<Voice> voices_;
+    /// Every voice `play` started, until `update` finds it finished.
+    Array<audio::VoiceHandle> started_;
     Array<BusFade> bus_fades_;
+    Array<MovedBus> moved_buses_;
 };
 
 /// Bind `adapter` as `host`'s audio backend (`host.game.audio`), or unbind with null. The one place
