@@ -10,7 +10,9 @@ noticed   a plant's lean is dropped
 noticed   a plant's turn is dropped
             a ray hits a trunk where the tree is drawn, and is told the kind of tree
 
-SURVIVED  a plant's scale does not thicken its trunk
+noticed   a plant's scale does not thicken its trunk
+            a grown tree's trunk is thicker by as much as it is taller
+
 noticed   a cell's trunks are not turned along the trunk
             a ray hits a trunk where the tree is drawn, and is told the kind of tree
 
