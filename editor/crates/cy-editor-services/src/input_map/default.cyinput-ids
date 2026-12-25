@@ -1,0 +1,9 @@
+cyinput-identity 1
+next 27144
+action 27137 move
+action 27138 look
+action 27139 pointer
+action 27140 jump
+action 27141 sprint
+action 27142 interact
+action 27143 fire

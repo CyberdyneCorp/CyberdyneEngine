@@ -9,11 +9,15 @@
 #include <cy/core/memory/system_allocator.h>
 #include <cy/import/input_map.h>
 #include <cy/import/pipeline.h>
+#include <cy/import/project_input.h>
 #include <cy/servers/input/server.h>
 #include <cy/test/test.h>
 
 #include <atomic>
 #include <cstdio>
+#include <cstdlib>
+#include <fstream>
+#include <sstream>
 #include <string>
 #include <string_view>
 
@@ -354,6 +358,104 @@ CY_TEST_CASE("input map: a line the format does not know is refused, naming it")
     // A binding nothing feeds is refused rather than cooked into a key that does nothing.
     CY_CHECK(refuse("cyinput 1\naction player.move Axis2\ncontext c\nbinding player.move "
                     "Simple\n") > 0U);
+}
+
+/// `text` with every `from` made `to`.
+[[nodiscard]] std::string with_every(std::string text, std::string_view from, std::string_view to) {
+    for (usize at = text.find(from); at != std::string::npos; at = text.find(from, at)) {
+        text.replace(at, from.size(), to);
+        at += to.size();
+    }
+    return text;
+}
+
+CY_TEST_CASE("input map: the cook accepts and refuses what the editor does") {
+    std::ostringstream read;
+    read << std::ifstream(CY_INPUT_MAP_CASES, std::ios::binary).rdbuf();
+    const std::string text = with_every(read.str(), "\r", "");
+    constexpr std::string_view kManifestMark = "--- manifest\n";
+    const usize given = text.find(kManifestMark);
+    CY_REQUIRE(given != std::string::npos);
+    const usize begins = given + kManifestMark.size();
+    usize at = text.find("\n=== ", begins) + 1;
+    const InputIdentityManifest manifest = manifest_of(text.substr(begins, at - begins));
+    u32 cases = 0;
+    while (at != std::string::npos) {
+        const usize body = text.find('\n', at) + 1;
+        const usize next = text.find("\n=== ", body - 1);
+        const std::string heading = text.substr(at, body - at - 1);
+        CY_TEST_INFO(heading);
+        const usize ends = next == std::string::npos ? text.size() : next + 1;
+        const std::string source =
+            with_every(with_every(text.substr(body, ends - body), "\\r", "\r"), "\\f", "\f");
+        at = next == std::string::npos ? next : next + 1;
+        ++cases;
+
+        u32 expected = 0;
+        if (heading.starts_with("=== refuse ")) {
+            expected = static_cast<u32>(std::strtoul(heading.c_str() + 11, nullptr, 10));
+            CY_REQUIRE(expected > 0U);
+        }
+        // As `cook_project_input` reads one: its manifest's name, then the map.
+        u32 line = 0;
+        cy::input::InputTables tables(allocator());
+        if (input_identity_path(source, &line)) {
+            line = 0;
+            CY_CHECK_EQ(cook_input_source(source, manifest, tables, &line).has_value(),
+                        expected == 0U);
+        }
+        CY_CHECK_EQ(line, expected);
+    }
+    CY_CHECK(cases > 40U);
+}
+
+CY_TEST_CASE("input map: a project's own actions cook, and a file that cannot is named") {
+    const TempDir directory("project");
+    const std::string project = directory.file("game");
+    const std::string source = project + "/" + kProjectInput;
+    const std::string manifest = project + "/game/input/game.cyinput-ids";
+    cy::Array<u8> cooked(allocator());
+    std::string detail;
+
+    // No file is no actions of its own, whatever else the project has.
+    write_text(project + "/project.json", "{}");
+    CY_REQUIRE(cook_project_input(project, cooked, detail).has_value());
+    CY_CHECK(cooked.empty());
+
+    write_text(source, kSource);
+    write_text(manifest, kManifest);
+    CY_REQUIRE(cook_project_input(project, cooked, detail).has_value());
+    Game game;
+    game.start(cooked);
+    game.key(cy::input::Key::Space, true, 1'000'000);
+    game.server.resolve_tick(1, 16'000'000, 1.0F / 60.0F);
+    CY_CHECK(game.state("player.jump").just_pressed());
+
+    struct Refused {
+        const char* what;
+        std::string source;
+        std::string_view manifest;
+        std::string_view named;
+    };
+    const std::string whole(kSource);
+    const Refused cases[] = {
+        {"a control there is not", with_every(whole, "keyboard/space", "keyboard/hyper"), kManifest,
+         "game/input/actions.cyinput:23"},
+        {"a map of nothing", "", kManifest, "game/input/actions.cyinput:1"},
+        {"a manifest elsewhere", with_every(whole, "game.cyinput-ids", "../game.cyinput-ids"),
+         kManifest, "game/input/actions.cyinput"},
+        {"a manifest that is not there", with_every(whole, "game.cyinput-ids", "no.cyinput-ids"),
+         kManifest, "game/input/no.cyinput-ids"},
+        {"a manifest that is not one", whole, "cyinput-identity 1\nnext 12\naction x y\n",
+         "game/input/game.cyinput-ids:3"}};
+    for (const Refused& each : cases) {
+        CY_TEST_INFO(std::string(each.what));
+        write_text(source, each.source);
+        write_text(manifest, each.manifest);
+        CY_CHECK_FALSE(cook_project_input(project, cooked, detail).has_value());
+        CY_CHECK_EQ(detail, each.named);
+        CY_CHECK(cooked.empty());
+    }
 }
 
 CY_TEST_CASE("input map: the importer is one of the registry's, and reads its manifest") {

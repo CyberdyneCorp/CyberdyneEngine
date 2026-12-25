@@ -1555,6 +1555,7 @@ impl EditorWindow {
             || self.pending_close.is_some()
             || self.editor.game_input.take_refusal();
         self.inputs.game.follow(ctx, blocked);
+        self.inputs.input_actions.keys.follow(blocked);
         if self.inputs.game.active() && !had_it {
             // A chord half typed before the click must not resolve after the game is left.
             self.keys.clear();
@@ -1654,6 +1655,7 @@ fn dropped_files(ctx: &egui::Context) -> Vec<std::path::PathBuf> {
 
 impl eframe::App for EditorWindow {
     fn raw_input_hook(&mut self, _ctx: &egui::Context, raw: &mut egui::RawInput) {
+        self.inputs.input_actions.keys.filter(raw);
         self.inputs.game.filter(raw);
         self.send_game_input();
     }
@@ -3658,6 +3660,26 @@ mod tests {
         };
         eframe::App::raw_input_hook(window, &egui::Context::default(), &mut raw);
         assert!(raw.events.is_empty(), "the interface never sees it");
+    }
+
+    #[test]
+    fn a_key_that_is_waited_for_is_not_a_shortcut_or_the_games() {
+        let (mut window, _runtime, _answers) = playing_window();
+        let wanted = crate::key_bind::Wanted::New {
+            action: "dash".into(),
+            keys: 1,
+        };
+        window.inputs.input_actions.keys.listen(wanted.clone());
+        press_w(&mut window);
+        assert_eq!(
+            window.inputs.input_actions.keys.take(),
+            Some((wanted.clone(), vec!["keyboard/w"]))
+        );
+        // Nobody draws the panel here, so the window stops waiting for it.
+        window.inputs.input_actions.keys.listen(wanted);
+        window.follow_game_capture(&egui::Context::default());
+        window.follow_game_capture(&egui::Context::default());
+        assert!(window.inputs.input_actions.keys.waiting().is_none());
     }
 
     #[test]

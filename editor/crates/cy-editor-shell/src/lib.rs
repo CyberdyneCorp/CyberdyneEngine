@@ -77,6 +77,7 @@ pub mod dock;
 pub mod documents;
 pub mod game_capture;
 pub mod identity;
+pub mod key_bind;
 pub mod keys;
 pub mod notify;
 pub mod palette;
@@ -122,6 +123,7 @@ mod tests {
             "editor-terrain",
             "editor-lighting-and-lightmap-baking",
             "physics",
+            "input-actions",
             "script-graph",
             "animation",
             "console",

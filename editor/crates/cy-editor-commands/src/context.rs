@@ -617,6 +617,16 @@ pub trait ProjectHost {
         ))
     }
 
+    /// Save the project's input map and its identity manifest in one undoable project transaction:
+    /// each path with the text it holds now, or `None` where it is removed.
+    fn input_files_save(&mut self, files: &[(String, Option<String>)]) -> Result<()> {
+        let _ = files;
+        Err(cy_editor_core::problem::Problem::new(
+            "save the project's input actions",
+            "this host has no project to save them in",
+        ))
+    }
+
     /// Send one `audio.*` operation to the engine. The request's identity, or `0` when it was
     /// queued behind one still in flight.
     fn audio_request(&mut self, operation: &str, payload: Vec<u8>) -> Result<u64> {

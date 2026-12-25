@@ -9,10 +9,12 @@
 #include <cy/abi/var.h>
 #include <cy/core/base/diagnostic_sink.h>
 #include <cy/game_backend/gameplay_input.h>
+#include <cy/import/project_input.h>
 
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <memory>
 #include <string_view>
 #include <vector>
 
@@ -100,11 +102,8 @@ ScriptRuntime::ScriptRuntime(Allocator& allocator, const char* project,
 Status ScriptRuntime::start(gameplay::PlaySession& play, const ser::World& authored,
                             const terrain::RegionSnapshot* ground) noexcept {
     stop();
-    if (!input_ready_) {
-        if (Status ready = game_backend::start_gameplay_input(input_, *allocator_); !ready) {
-            return ready;
-        }
-        input_ready_ = true;
+    if (Status ready = start_input(); !ready) {
+        return ready;
     }
     // The describing runtime holds the same image; Play's host is the one that initialises it now.
     catalogue_.reset();
@@ -127,6 +126,27 @@ Status ScriptRuntime::start(gameplay::PlaySession& play, const ser::World& autho
         return started;
     }
     active_library_ = what.library;
+    return ok();
+}
+
+Status ScriptRuntime::start_input() noexcept {
+    input_refused_.clear();
+    input_ready_ = false;
+    // A server's actions are declared once, and `running_` and a host hold this one's address.
+    std::destroy_at(&input_);
+    std::construct_at(&input_, *allocator_);
+    remote_ = game_backend::RemoteInput(input_);
+
+    Array<u8> cooked(*allocator_);
+    std::string detail;
+    Status ready = import::cook_project_input(project_, cooked, detail);
+    ready = ready ? game_backend::start_gameplay_input(input_, *allocator_, cooked.span()) : ready;
+    if (!ready) {
+        input_refused_ = (detail.empty() ? "the game's input" : detail) + ": ";
+        input_refused_ += ready.error().message;
+        return ready;
+    }
+    input_ready_ = true;
     return ok();
 }
 

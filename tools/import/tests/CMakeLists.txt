@@ -196,7 +196,8 @@ function(cy_import_declare_tests)
         NAME import_input
         KIND integration
         SOURCES "${tests_dir}/test_input_map.cpp"
-        DEPENDENCIES cy::import cy::core-assets cy::servers-input)
+        DEPENDENCIES cy::import cy::core-assets cy::servers-input
+        DEFINITIONS "CY_INPUT_MAP_CASES=\"${tests_dir}/data/input_map_cases.txt\"")
 
     cy_add_test(
         NAME import_pipeline

@@ -9,6 +9,7 @@
 #include <cy/editor/terrain_service.h>
 #include <cy/game_backend/authored_play.h>
 #include <cy/import/model.h>
+#include <cy/import/project_input.h>
 
 #include <algorithm>
 #include <chrono>
@@ -298,6 +299,19 @@ private:
     return file ? cy::ok() : cy::fail(ErrorCode::Io, "the module's manifest could not be written");
 }
 
+[[nodiscard]] Status write_input(const CookRequest& request, std::vector<std::string>& beside,
+                                 std::string& detail) {
+    Array<u8> cooked(scratch());
+    if (Status read = cy::import::cook_project_input(request.project, cooked, detail);
+        !read || cooked.empty()) {
+        return read;
+    }
+    detail = kInputName;
+    beside.emplace_back(kInputName);
+    return assets::fs::write_atomic((request.out + "/" + kInputName).c_str(), cooked.data(),
+                                    cooked.size());
+}
+
 }  // namespace
 
 Status read_export(const std::string& path, ExportedWorld& out) noexcept {
@@ -383,8 +397,11 @@ Status cook_world(const CookRequest& request, CookReport& report, std::string& d
             return stated;
         }
         beside.emplace_back(kModuleName);
-        std::ranges::sort(beside);
     }
+    if (Status input = write_input(request, beside, detail); !input) {
+        return input;
+    }
+    std::ranges::sort(beside);
     report.files = static_cast<u32>(beside.size());
     if (Status written =
             write_package(request.out, {source.path, source.world}, terrain.region(),

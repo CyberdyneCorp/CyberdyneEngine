@@ -47,7 +47,8 @@ the same code.
 | `Camera.active()` | The view, from the first time a behaviour sets it; until then you fly |
 
 A behaviour reads these actions by name: `move`, `look`, `pointer`, `jump`, `sprint`, `interact` and `fire`
-(`gameplay_input.h` has the keys). `--state <file>` writes where everything was left and a digest of every
+(`gameplay_input.h` has the keys), or the project's own from `game/input/actions.cyinput`, which the cook
+stores as `input.cytables`. `--state <file>` writes where everything was left and a digest of every
 tick, and `--input-script <file>` plays a recording: `play/open-the-gate.input` plays the level through.
 
 ## What is heard
@@ -100,7 +101,8 @@ it with the same code.
 - `integration.authored_play`: the runtime over a real solver, with a module in C.
 - `smoke.world_module_build`: the level's Swift, compiled before the entries below and outside their time.
 - `smoke.playable_world` (`tools/ship/test_playable_world.py`): the level made by the editor, packaged, played
-  twice with a recording, and compared with the editor's Play mode, and heard; an altered or missing module refused.
+  twice with a recording, compared with the editor's Play mode, and heard; played by a project's own keys; an
+  altered or missing module refused.
 - `smoke.playable_world_faults` (the same file, `--faults`): a behaviour that throws, and a world the packager
   refuses.
 - `smoke.editor_window_play` and `smoke.editor_window_play_input` (`samples/05b-editor-window/`): the level in the
@@ -114,7 +116,6 @@ it with the same code.
   world. The editor's Play mode has rigs, graphs and effects.
 - No streamed music (`Audio.stream` finds no track), and a source does not follow a node that moves. Neither
   does in the editor.
-- A project cannot declare actions of its own.
 - A Swift trap (an index out of range, a forced nil) ends the game: a thrown error is reported and the game
   goes on.
 - The simulation is drawn as its last tick left it, with no smoothing above 60 frames a second.

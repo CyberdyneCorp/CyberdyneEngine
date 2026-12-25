@@ -12,7 +12,9 @@
                  output device: its sounds are heard, and the digests are what they were in silence.
   4. AS PLAY     the editor's Play mode over the same export, module and input leaves every node, every
                  export and every tick's digest the same.
-  5. CHECKED     an altered and a missing module are refused by name at launch.
+  5. ITS KEYS    the same level whose project declares its own input actions is played by its own keys and
+                 not by the engine's, the same in the game and in Play, and a bad line in them is refused.
+  6. CHECKED     an altered and a missing module are refused by name at launch.
 
 smoke.playable_world_faults (`--faults`) — the same level with something wrong in it.
 
@@ -48,6 +50,9 @@ SAMPLE = ROOT / "samples" / "17-authored-world" / "playable"
 WORLD = "worlds/yard.cyworld"
 EXPORT = SAMPLE / "export" / "yard.cyground"
 INPUT = ROOT / "samples" / "17-authored-world" / "play" / "open-the-gate.input"
+#: The actions the editor starts a project's own from, which are the engine's.
+STARTING_INPUT = (ROOT / "editor" / "crates" / "cy-editor-services" / "src" / "input_map" /
+                  "default.cyinput")
 #: The gate stands across the road at this z; the player starts at 41 and walks towards 0.
 GATE = 22.0
 
@@ -165,19 +170,68 @@ def act_heard(game: list, silent: str, scratch: Path, environment: dict, report:
     report.did("the level is heard, and plays the same as in silence", f"peak {peak.group(1)}")
 
 
-def act_as_play(build: package.Build, world: package.AuthoredWorld, packaged: str, scratch: Path,
-                report: Report) -> None:
+def play_reference(build: package.Build) -> Path:
+    """The editor's Play mode without the editor."""
     found = list((build.directory / "samples" / GAME.directory).rglob(
         package.exe("cy_world_play_reference", package.host_target())))
     expect(bool(found), "cy_world_play_reference was not built")
+    return found[0]
+
+
+def act_as_play(build: package.Build, world: package.AuthoredWorld, packaged: str, scratch: Path,
+                report: Report) -> None:
     module = build.directory / "world-module" / "out" / package.MODULE
-    reference, _ = played([found[0], "--source", world.export, "--project", world.project,
+    reference, _ = played([play_reference(build), "--source", world.export, "--project", world.project,
                            "--module", module], scratch, "editor-play", INPUT)
     differs = next((pair for pair in zip(packaged.splitlines(), reference.splitlines())
                     if pair[0] != pair[1]), None)
     expect(packaged == reference, f"the package and Play mode differ, first at {differs}")
     report.did("the editor's Play mode gives the same world at every tick",
                f"{len(reference.splitlines()) - 1} values")
+
+
+def act_own_input(build: package.Build, world: package.AuthoredWorld, packaged: str, scratch: Path,
+                  report: Report) -> None:
+    """Cooked as the packager does, and played by the binary it ships with the module it compiled."""
+    project = scratch / "own-input"
+    shutil.copytree(world.project, project)
+    actions = project / "game" / "input" / "actions.cyinput"
+    actions.parent.mkdir(parents=True)
+    shutil.copyfile(STARTING_INPUT.with_suffix(".cyinput-ids"), actions.with_suffix(".cyinput-ids"))
+    text = STARTING_INPUT.read_text()
+    script = INPUT.read_text()
+    for old, new in (("w", "f1"), ("a", "1"), ("d", "2")):
+        expect(f"keyboard/{old} " in text, f"{STARTING_INPUT.name} does not bind {old}")
+        text = text.replace(f"keyboard/{old} ", f"keyboard/{new} ")
+        script = re.sub(rf"key {old} ", f"key {new} ", script)
+    actions.write_text(text)
+    own_script = scratch / "own.input"
+    own_script.write_text(script)
+    own = package.AuthoredWorld(project, project / world.export.relative_to(world.project))
+    cooked = scratch / "own-cooked"
+    package.cook_world(build, own, cooked, package.host_target())
+    module = build.directory / "world-module" / "out" / package.MODULE
+    game = [build.directory / "samples" / GAME.directory / package.exe(GAME.binary, package.host_target()),
+            "--world", cooked, "--module", module]
+    environment = clean_environment(scratch / "user", traced=False)
+    state, _ = played(game, scratch, "own", own_script, None, environment)
+    expect(state == packaged, "the project's own keys did not play the level as the engine's do")
+    deaf, _ = played(game, scratch, "deaf", INPUT, None, environment)
+    expect(whole(deaf, "export GateButton.strikes") == 0, "the engine's keys still play the level")
+    in_play, _ = played([play_reference(build), "--source", own.export, "--project", project, "--module", module],
+                        scratch, "own-play", own_script)
+    expect(in_play == state, "Play and the package read the project's actions differently")
+    report.did("a project's own keys play the level, in the game and in Play, and the engine's do not")
+
+    actions.write_text(text + "  control keyboard/hyper\n")
+    line = f"game/input/actions.cyinput:{len(text.splitlines()) + 1}"
+    try:
+        package.cook_world(build, own, scratch / "refused-input", package.host_target())
+    except package.PackageError as refusal:
+        expect(line in str(refusal), f"the refusal does not name {line}: {refusal}")
+        report.did("a bad line in them is refused when packaging", line)
+    else:
+        raise Failed("a project whose input has a bad line was packaged")
 
 
 def altered(world: package.AuthoredWorld, scratch: Path, name: str, file: str, old: str,
@@ -251,6 +305,7 @@ def play_through(build: package.Build, world: package.AuthoredWorld, scratch: Pa
     root = act_package(build, world, scratch, report)
     packaged = act_play(root, world, scratch, report)
     act_as_play(build, world, packaged, scratch, report)
+    act_own_input(build, world, packaged, scratch, report)
     act_checked(root, scratch, report)
 
 

@@ -10,6 +10,10 @@
 //   * "A modal over an inventory over a vehicle" — consumption stops the lower context acting,
 //     and the *reason* is reportable rather than the action simply being quiet.
 
+#include <string>
+#include <string_view>
+#include <utility>
+
 #include "fixture.h"
 
 using namespace cy::input_test;
@@ -272,6 +276,28 @@ CY_TEST_CASE("input: a control path is parsed at cook time and its inverse recov
     CY_CHECK(cook::parse_control_path("touch/positionX") == touch_control(TouchControl::PositionX));
     CY_CHECK_EQ(std::string_view(cook::control_path(touch_control(TouchControl::Pressure))),
                 "pressure");
+
+    // The codes a recording and a cooked map hold, whatever is named later.
+    const std::pair<const char*, cy::u16> kept[] = {
+        {"a", 1},      {"z", 26},         {"0", 40},     {"1", 41},   {"9", 49},
+        {"space", 60}, {"leftShift", 65}, {"right", 81}, {"f1", 100}, {"f12", 111}};
+    for (const auto& [name, code] : kept) {
+        CY_TEST_INFO(name);
+        const Control named = cook::parse_control_path(std::string("keyboard/") + name);
+        CY_CHECK_EQ(named.code, code);
+        CY_CHECK_EQ(std::string_view(cook::control_path(named)), name);
+    }
+
+    // Every digit and function key, so none is left without a name.
+    const auto run_of = [](const char* prefix, int first, int last, int code) {
+        for (int number = first; number <= last; ++number, ++code) {
+            const std::string name = prefix + std::to_string(number);
+            CY_TEST_INFO(name);
+            CY_CHECK_EQ(int{cook::parse_control_path("keyboard/" + name).code}, code);
+        }
+    };
+    run_of("", 0, 9, 40);
+    run_of("f", 1, 12, 100);
 
     CY_CHECK_FALSE(cook::parse_control_path("keyboard").is_valid());
     CY_CHECK_FALSE(cook::parse_control_path("keyboard/nonexistent").is_valid());

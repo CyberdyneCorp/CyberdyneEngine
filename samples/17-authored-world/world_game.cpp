@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "world_game.h"
 
+#include <cy/core/assets/file.h>
 #include <cy/game_backend/gameplay_input.h>
 
 #include <algorithm>
@@ -69,7 +70,8 @@ Status WorldGame::declare_flight() noexcept {
                               {"world.mouse", input::ActionValueType::Axis2, &mouse_},
                               {"world.rise", input::ActionValueType::Axis2, &rise_},
                               {"world.hurry", input::ActionValueType::Digital, &hurry_}};
-    cy::u32 stable = 0;
+    // Out of a project's way: its identity manifest counts up from one.
+    cy::u32 stable = 0xFF00'0000;
     for (const Action& action : actions) {
         input::ActionDeclaration declaration;
         declaration.name = cy::Name::intern(action.name);
@@ -111,13 +113,22 @@ Status WorldGame::push_flight() noexcept {
 
 Status WorldGame::start(const std::string& directory, const std::string& library,
                         std::string& detail) {
-    detail = "the game's input";
+    cy::Array<cy::u8> cooked(*allocator_);
+    detail = kInputName;
+    if (std::ranges::count(world_->files, kInputName) != 0) {
+        if (Status read =
+                cy::assets::fs::read_whole((directory + "/" + kInputName).c_str(), cooked);
+            !read) {
+            return read;
+        }
+    }
+    cy::game_backend::GameplayInput gameplay(*allocator_);
     Status ready = input_.configure(input::InputServerConfig{});
     ready = ready ? input_.initialize() : ready;
-    ready = ready ? cy::game_backend::declare_gameplay_actions(input_) : ready;
+    ready = ready ? gameplay.declare(input_, cooked.span()) : ready;
     ready = ready ? declare_flight() : ready;
     ready = ready ? input_.finalize_declarations() : ready;
-    ready = ready ? cy::game_backend::push_gameplay_context(input_, *allocator_) : ready;
+    ready = ready ? gameplay.push(input_) : ready;
     ready = ready ? push_flight() : ready;
     if (!ready) {
         return ready;

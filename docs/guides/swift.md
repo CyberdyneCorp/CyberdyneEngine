@@ -354,11 +354,31 @@ package world linux --project <dir> --world <file>` ships the result:
 **Click the Game view to play with your keyboard and mouse.** The actions are the packaged world's. `Esc`
 gives them back to the editor, and so do Pause, Stop and switching to another window; click again to go on.
 
+**Your project can have input actions of its own.** Without them it has the seven in
+[`gameplay_input.h`](../../src/game_backend/play/include/cy/game_backend/gameplay_input.h): `move`, `look`,
+`pointer`, `jump`, `sprint`, `interact` and `fire`. To change them:
+
+1. Open the **Input Actions** panel and press **Use this project's own actions**. That writes
+   `game/input/actions.cyinput`, starting from the seven.
+2. Name an action, choose a button, one axis or two axes, and press **Add action**.
+3. Press **Bind a key** and then the key. Choose mouse and gamepad controls from the list beside it. To change
+   a key, click it and press another.
+4. Read it in a behaviour, and press Play. A running game keeps the actions it started with.
+
+```swift
+if try Input.action("dash").pressCount > 0 { dash() }   // Button
+let throttle = try Input.action("throttle").scalar      // One axis
+let aim = try Input.action("aim").axis2                 // Two axes
+```
+
+![The Input Actions panel, waiting for a key](../design/images/editor-input-actions.png)
+
+A renamed action keeps its bindings, but a behaviour asks by name: change it there too. The panel warns when
+two actions share a control. `Esc` and the gamepad's Start pause the game, so nothing can be bound to them. A
+line the engine cannot read stops Play and packaging, by its number. The package carries the actions.
+
 What this host does **not** do yet is as important:
 
-* the actions are the seven in
-  [`gameplay_input.h`](../../src/game_backend/play/include/cy/game_backend/gameplay_input.h), and a project
-  cannot add its own;
 * `Navigation` and `Spawn` throw `CyberdyneError.status(.unavailable, …)`, and `@System`s do not run.
 
 A behaviour that only reads and writes components, as `SpinCube` does, works in the editor today. A

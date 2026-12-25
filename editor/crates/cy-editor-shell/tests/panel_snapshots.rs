@@ -941,6 +941,58 @@ fn physics_panel_snapshots() {
     snapshot(&mut empty, "physics", "editor-physics-empty.png");
 }
 
+/// A project with an action of its own, one key two actions share, and a key being waited for.
+fn input_desk(root: &std::path::Path) -> Desk {
+    let mut desk = Desk::new();
+    desk.editor = Editor::new(Actor::human("designer"))
+        .with_project(cy_editor_services::project::ProjectService::new(root));
+    desk.editor
+        .open_document("worlds/city.cyworld")
+        .expect("a new world opens");
+    desk.size = [900, 900];
+    let mut run = |command: &str, arguments: &[(&str, &str)]| {
+        let given = arguments
+            .iter()
+            .fold(Arguments::new(), |given, (name, value)| {
+                given.with(*name, cy_editor_core::value::Value::Text((*value).into()))
+            });
+        desk.registry
+            .invoke(command, &desk.scope, &mut desk.editor, &given)
+            .unwrap_or_else(|problem| panic!("{command}: {problem}"));
+    };
+    run("input.map.create", &[]);
+    run("input.action.remove", &[("action", "look")]);
+    run("input.action.add", &[("action", "wave")]);
+    run(
+        "input.binding.add",
+        &[("action", "wave"), ("controls", "keyboard/1")],
+    );
+    run("input.action.add", &[("action", "dash")]);
+    run(
+        "input.binding.add",
+        &[("action", "dash"), ("controls", "keyboard/leftShift")],
+    );
+    desk
+}
+
+#[test]
+#[ignore = "needs a GPU adapter; writes PNGs when CY_PANEL_SNAPSHOTS names a directory"]
+fn input_actions_panel_snapshots() {
+    let root = std::env::temp_dir().join(format!("cy-input-snapshot-{}", std::process::id()));
+    std::fs::create_dir_all(&root).expect("a project folder");
+    let mut desk = input_desk(&root);
+    desk.inputs
+        .input_actions
+        .keys
+        .listen(cy_editor_shell::key_bind::Wanted::Part {
+            action: "wave".into(),
+            binding: 0,
+            part: 0,
+        });
+    snapshot(&mut desk, "input-actions", "editor-input-actions.png");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
 /// The audio mixer over the engine's own fixtures: the canonical mixer, a cue, the engine's
 /// vocabulary and the state it reported after previewing that cue through SFX. #29.
 #[test]

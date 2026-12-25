@@ -1,0 +1,109 @@
+The output of evidence/mutate.py: each fault put back, and the tests that notice it.
+
+The first full run missed four. Two were real gaps, and each got a test: only some of the digit and
+function keys had their names checked, and no shared case held the editor to the blanks the engine
+splits on. The other two faults did not compile as written, and were rewritten. Those four were run
+again on their own, and their results are the ones below. The two about how a
+control reads were added and run later.
+
+noticed   a function key has no name
+            input: a control path is parsed at cook time and its inverse recovers it
+noticed   the digits are renumbered
+            input: a control path is parsed at cook time and its inverse recovers it
+noticed   an infinite number is taken
+            input map: the cook accepts and refuses what the editor does
+noticed   an unbound binding is refused at the end
+            input map: the cook accepts and refuses what the editor does
+noticed   a manifest elsewhere is read
+            input map: a project's own actions cook, and a file that cannot is named
+noticed   a refused file does not say its line
+            a project's own input is carried, checked, and refused by name when it is wrong
+            an input file that cannot be read refuses Play by its name and line
+            input map: a project's own actions cook, and a file that cannot is named
+noticed   tables that cannot be read become the seven
+            a project's tables that cannot be read are refused, not replaced by the engine's
+noticed   Play does not read the project's file
+            an edit to the project's input counts from the next Play, and not before
+            an input file that cannot be read refuses Play by its name and line
+noticed   Play falls back when the file is bad
+            an input file that cannot be read refuses Play by its name and line
+noticed   Play does not say which file
+            an input file that cannot be read refuses Play by its name and line
+noticed   the package leaves the input out
+            a project's own input is carried, checked, and refused by name when it is wrong
+noticed   the package takes a bad file
+            a project's own input is carried, checked, and refused by name when it is wrong
+noticed   the starting map has another key
+            the actions a project starts its own from are the ones it had without
+noticed   the editor takes a leading plus
+            input_map::tests::the_editor_accepts_and_refuses_what_the_engine_does
+noticed   the editor splits words on other blanks
+            input_map::tests::the_editor_accepts_and_refuses_what_the_engine_does
+noticed   a new action reuses a number
+            a_project_is_given_an_action_and_a_pressed_key_through_the_panel
+            input_commands::tests::every_edit_is_one_step_of_undo_over_both_files
+            input_map::tests::a_new_action_is_one_line_and_the_next_number
+            input_map::tests::an_empty_map_can_be_filled_again
+            input_map::tests::controls_bind_by_what_the_action_is
+noticed   a removed action's number is forgotten
+            input_map::tests::a_removed_action_takes_its_bindings_and_its_number_is_never_given_again
+            input_map::tests::an_empty_map_can_be_filled_again
+noticed   a rename leaves the bindings behind
+            input_commands::tests::every_edit_is_one_step_of_undo_over_both_files
+            input_map::tests::a_rename_keeps_the_number_and_everything_bound
+noticed   the host's controls can be bound
+            input_commands::tests::a_refused_edit_leaves_both_files_and_the_history_alone
+            input_map::tests::a_binding_that_could_not_work_is_refused
+noticed   clicking a stick reads as pushing it
+            input_map::tests::controls_read_as_a_person_says_them
+            panels::input_actions::tests::a_whole_stick_does_not_read_as_a_control_of_its_own
+noticed   a control does not say its device
+            input_map::tests::controls_read_as_a_person_says_them
+            input_map::tests::no_two_controls_read_the_same
+noticed   a shared control is not shown
+            a_project_is_given_an_action_and_a_pressed_key_through_the_panel
+            input_commands::tests::reading_lists_the_engines_actions_or_the_projects_and_what_they_share
+            input_map::tests::a_control_two_actions_share_is_a_conflict_and_the_starting_map_has_none
+noticed   a rebound button keeps its scheme
+            input_map::tests::a_rebound_key_changes_its_own_line
+noticed   only the map is saved
+            a_broken_input_file_is_named_in_the_panel_and_can_be_taken_away
+            a_project_is_given_an_action_and_a_pressed_key_through_the_panel
+            an_axis_is_bound_by_pressing_its_keys_in_the_order_the_panel_asks
+            input_commands::tests::a_map_with_a_bad_line_is_refused_by_it_and_can_be_taken_away
+            input_commands::tests::every_edit_is_one_step_of_undo_over_both_files
+            input_commands::tests::reading_lists_the_engines_actions_or_the_projects_and_what_they_share
+noticed   undo does not restore the files
+            input_commands::tests::a_refused_edit_leaves_both_files_and_the_history_alone
+            input_commands::tests::every_edit_is_one_step_of_undo_over_both_files
+noticed   undo restores one file
+            input_commands::tests::a_refused_edit_leaves_both_files_and_the_history_alone
+            input_commands::tests::every_edit_is_one_step_of_undo_over_both_files
+noticed   the window sends no digits
+            game_capture::tests::every_key_the_engine_names_is_sent_by_that_name
+noticed   the interface also sees the bound key
+            a_project_is_given_an_action_and_a_pressed_key_through_the_panel
+            an_axis_is_bound_by_pressing_its_keys_in_the_order_the_panel_asks
+            key_bind::tests::escape_another_window_or_a_hidden_panel_stops_the_waiting
+            key_bind::tests::the_key_a_person_binds_reaches_nothing_else_until_it_is_released
+noticed   the bound key's repeats reach the interface
+            key_bind::tests::several_keys_are_taken_in_order_and_the_same_one_twice_is_not
+            key_bind::tests::the_key_a_person_binds_reaches_nothing_else_until_it_is_released
+noticed   Escape does not cancel
+            key_bind::tests::escape_another_window_or_a_hidden_panel_stops_the_waiting
+noticed   a hidden panel goes on waiting
+            app::tests::a_key_that_is_waited_for_is_not_a_shortcut_or_the_games
+            key_bind::tests::escape_another_window_or_a_hidden_panel_stops_the_waiting
+noticed   one key is bound twice
+            key_bind::tests::several_keys_are_taken_in_order_and_the_same_one_twice_is_not
+noticed   the window does not listen for the key
+            app::tests::a_key_that_is_waited_for_is_not_a_shortcut_or_the_games
+noticed   the panel hides what two actions share
+            a_project_is_given_an_action_and_a_pressed_key_through_the_panel
+noticed   the panel drops the pressed key
+            a_project_is_given_an_action_and_a_pressed_key_through_the_panel
+            an_axis_is_bound_by_pressing_its_keys_in_the_order_the_panel_asks
+noticed   the panel asks for keys in another order
+            an_axis_is_bound_by_pressing_its_keys_in_the_order_the_panel_asks
+noticed   the panel does not name the bad line
+            a_broken_input_file_is_named_in_the_panel_and_can_be_taken_away

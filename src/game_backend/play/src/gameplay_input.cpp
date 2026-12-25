@@ -77,9 +77,7 @@ constexpr Action kActions[] = {{"move", 0x6A01, input::ActionValueType::Axis2},
     return binding;
 }
 
-}  // namespace
-
-Status declare_gameplay_actions(input::InputServer& server) noexcept {
+[[nodiscard]] Status declare_gameplay_actions(input::InputServer& server) noexcept {
     for (const Action& action : kActions) {
         input::ActionDeclaration declaration;
         declaration.name = Name::intern(action.name);
@@ -92,7 +90,8 @@ Status declare_gameplay_actions(input::InputServer& server) noexcept {
     return ok();
 }
 
-Status push_gameplay_context(input::InputServer& server, Allocator& allocator) noexcept {
+[[nodiscard]] Status push_gameplay_context(input::InputServer& server,
+                                           Allocator& allocator) noexcept {
     input::ActionId ids[std::size(kActions)];
     for (usize index = 0; index < std::size(kActions); ++index) {
         ids[index] = server.actions().find(Name::intern(kActions[index].name));
@@ -129,12 +128,37 @@ Status push_gameplay_context(input::InputServer& server, Allocator& allocator) n
     return pushed ? ok() : Status{make_unexpected(pushed.error())};
 }
 
-Status start_gameplay_input(input::InputServer& server, Allocator& allocator) noexcept {
+}  // namespace
+
+Status GameplayInput::declare(input::InputServer& server, Span<const u8> cooked) noexcept {
+    own_ = !cooked.empty();
+    if (!own_) {
+        return declare_gameplay_actions(server);
+    }
+    const Status read = input::decode_input_tables(cooked, tables_);
+    return read ? input::install_input_tables(server, tables_, *allocator_, installed_) : read;
+}
+
+Status GameplayInput::push(input::InputServer& server) noexcept {
+    if (!own_) {
+        return push_gameplay_context(server, *allocator_);
+    }
+    if (installed_.contexts.empty()) {
+        return ok();
+    }
+    const auto pushed = server.user(0).push_context(
+        installed_.contexts[0], tables_.contexts[0].priority, input::FocusLayer::Gameplay);
+    return pushed ? ok() : Status{make_unexpected(pushed.error())};
+}
+
+Status start_gameplay_input(input::InputServer& server, Allocator& allocator,
+                            Span<const u8> cooked) noexcept {
+    GameplayInput gameplay(allocator);
     Status ready = server.configure(input::InputServerConfig{});
     ready = ready ? server.initialize() : ready;
-    ready = ready ? declare_gameplay_actions(server) : ready;
+    ready = ready ? gameplay.declare(server, cooked) : ready;
     ready = ready ? server.finalize_declarations() : ready;
-    return ready ? push_gameplay_context(server, allocator) : ready;
+    return ready ? gameplay.push(server) : ready;
 }
 
 }  // namespace cy::game_backend

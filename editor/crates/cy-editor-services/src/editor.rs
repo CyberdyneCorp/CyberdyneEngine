@@ -1160,6 +1160,51 @@ impl Editor {
         Ok(())
     }
 
+    /// Save the project's input map and its identity manifest, or remove them, as one transaction.
+    fn save_input_files(&mut self, files: &[(String, Option<String>)]) -> Result<()> {
+        const WHAT: &str = "save the project's input actions";
+        let document_id = self.workspace.active().ok_or_else(|| {
+            Problem::new(WHAT, "no scene document is active for undo history")
+                .with_remedy("open a world; input edits undo in its history")
+        })?;
+        let mut prior = Vec::new();
+        for (reference, _) in files {
+            let before = self
+                .project
+                .source_exists(reference)
+                .then(|| self.project.read_source(reference))
+                .transpose()?;
+            prior.push((reference.clone(), before));
+        }
+        let saved = self.put_files(files).and_then(|()| {
+            let document = self
+                .documents
+                .get_mut(document_id)
+                .ok_or_else(|| Problem::new(WHAT, "the active scene document closed"))?;
+            document.begin("Edit input actions".to_owned(), self.actor.clone());
+            for ((reference, after), (_, before)) in files.iter().zip(&prior) {
+                document.record(cy_editor_documents::operation::Operation::Domain {
+                    node: None,
+                    kind: format!("{}{reference}", crate::input_map::DOMAIN_PREFIX),
+                    before: crate::project::encode_source(before.as_deref()),
+                    after: crate::project::encode_source(after.as_deref()),
+                })?;
+            }
+            document.commit()
+        });
+        if saved.is_err() {
+            // Both files or neither: a map and a manifest that disagree cannot be read.
+            let _ = self.put_files(&prior);
+        }
+        saved.map(|_| ())
+    }
+
+    fn put_files(&mut self, files: &[(String, Option<String>)]) -> Result<()> {
+        files
+            .iter()
+            .try_for_each(|(path, text)| self.project.put_source(path, text.as_deref()))
+    }
+
     /// Send the project's mixer to an engine that has not had it since it connected.
     fn send_project_mixer(&mut self) {
         if !self.runtime.is_connected() || !self.backend.audio.needs_mixer() {
@@ -2191,6 +2236,10 @@ impl cy_editor_commands::ProjectHost for Editor {
 
     fn audio_asset_save(&mut self, reference: &str, source: &str) -> Result<()> {
         self.save_audio_asset(reference, source)
+    }
+
+    fn input_files_save(&mut self, files: &[(String, Option<String>)]) -> Result<()> {
+        self.save_input_files(files)
     }
 
     fn script_graph_save(&mut self, reference: &str, source: &str) -> Result<()> {

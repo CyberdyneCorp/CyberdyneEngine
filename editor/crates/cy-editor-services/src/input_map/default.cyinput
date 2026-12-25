@@ -1,0 +1,53 @@
+cyinput 1
+identity actions.cyinput-ids
+
+# What a behaviour reads by name: Input.action("jump").
+action move Axis2
+action look Axis2
+action pointer Axis2
+action jump Digital
+action sprint Digital
+action interact Digital
+action fire Digital
+
+context gameplay priority 0
+binding move Axis2D schemes KeyboardMouse
+  control keyboard/a -1 0
+  control keyboard/d 1 0
+  control keyboard/s 0 -1
+  control keyboard/w 0 1
+binding move Radial schemes Gamepad
+  control gamepad/leftStickX 1 0
+  control gamepad/leftStickY 0 1
+  processor RadialDeadZone 0.15
+  trigger Down actuation 0.001
+binding look Axis2D schemes KeyboardMouse
+  control keyboard/left -1 0
+  control keyboard/right 1 0
+  control keyboard/down 0 -1
+  control keyboard/up 0 1
+binding look Radial schemes Gamepad
+  control gamepad/rightStickX 1 0
+  control gamepad/rightStickY 0 1
+  processor RadialDeadZone 0.15
+  trigger Down actuation 0.001
+binding pointer Axis2D schemes KeyboardMouse interpretation Delta
+  control mouse/moveX 1 0
+  control mouse/moveY 0 -1
+  trigger Down actuation 0
+binding jump Simple schemes KeyboardMouse
+  control keyboard/space
+binding jump Simple schemes Gamepad
+  control gamepad/south
+binding sprint Simple schemes KeyboardMouse
+  control keyboard/leftShift
+binding sprint Simple schemes Gamepad
+  control gamepad/leftStick
+binding interact Simple schemes KeyboardMouse
+  control keyboard/e
+binding interact Simple schemes Gamepad
+  control gamepad/west
+binding fire Simple schemes KeyboardMouse
+  control mouse/left
+binding fire Simple schemes Gamepad
+  control gamepad/rightTrigger

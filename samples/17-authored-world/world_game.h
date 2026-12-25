@@ -20,6 +20,7 @@ public:
               cy::u32 width, cy::u32 height, cy::audio::AudioBackend* device = nullptr) noexcept
         : allocator_(&allocator),
           input_(allocator),
+          world_(&world),
           play_(allocator, world, input_, device),
           view_(view),
           eye_(eye),
@@ -51,6 +52,7 @@ private:
 
     cy::Allocator* allocator_;
     cy::input::InputServer input_;
+    const AuthoredWorld* world_;
     WorldPlay play_;
     WorldView* view_;
     Eye eye_;

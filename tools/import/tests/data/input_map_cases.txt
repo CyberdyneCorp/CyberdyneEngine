@@ -1,0 +1,403 @@
+What an input map may say, held to by both of its readers: the engine's cook
+(tools/import/tests/test_input_map.cpp) and the editor (cy-editor-services/src/input_map.rs).
+A case is `=== accept` or `=== refuse <line>`, its name, and the map up to the next case; `\r` in one
+is a carriage return and `\f` a form feed, which is not a blank. Every map is read against this identity manifest:
+--- manifest
+cyinput-identity 1
+next 7
+action 1 move
+action 2 jump
+removed 3 crouch
+action 4 zoom
+action 5 aim
+=== accept : no actions
+cyinput 1
+identity actions.cyinput-ids
+=== accept : actions and no context
+cyinput 1
+identity actions.cyinput-ids
+action move Axis2
+action jump Digital
+action zoom Scalar
+action aim Axis3
+=== accept : everything a line may say
+cyinput 1
+identity actions.cyinput-ids
+action move Axis2 frame buffer 0.25
+action jump Digital # leap
+action zoom Scalar
+action aim Axis3
+context gameplay priority -3
+binding move Axis2D schemes KeyboardMouse,Gamepad interpretation Rate passthrough
+  control keyboard/a -1 0
+	control keyboard/d 1 0 0
+  control keyboard/s 0 -1
+  control keyboard/w 0 1
+  processor DeadZone 0.1
+  processor Scale 2
+  processor Clamp -1 1
+  processor Invert
+  processor Smooth 0.5
+  processor Swizzle 1
+  modifier SettingScale look.sensitivity 1
+  trigger Hold duration 0.2 actuation 0.5 threshold 1
+binding zoom Axis1D
+  control gamepad/leftTrigger -1
+  control gamepad/rightTrigger 1
+context menu priority 10
+binding jump Chord
+  control keyboard/leftControl
+  control keyboard/1
+binding jump Sequence
+  control keyboard/f12
+=== accept : every kind there is
+cyinput 1
+identity actions.cyinput-ids
+action jump Digital
+context gameplay
+binding jump Radial schemes Touch,Wheel,Project interpretation Absolute
+  control touch/primary
+  processor Normalize
+  processor RadialDeadZone 0.1
+  processor Sensitivity 2
+  processor ResponseCurve 2
+  modifier ReferenceFrame
+  trigger Down
+binding jump Simple interpretation Delta
+  control mouse/moveX 1.5e-1
+  modifier Negate
+  trigger Pressed
+  trigger Released
+  trigger Tap
+  trigger DoubleTap
+  trigger Threshold
+  trigger Chord
+  trigger Sequence
+  trigger Pulse
+  modifier ActiveInState aiming
+  modifier None
+=== accept : blank lines, comments and carriage returns before the magic
+
+# mine\r
+\r
+cyinput 1\r
+identity actions.cyinput-ids\r
+=== accept : two contexts of one name
+cyinput 1
+identity actions.cyinput-ids
+action move Axis2
+action jump Digital
+action zoom Scalar
+action aim Axis3
+context gameplay
+context gameplay
+=== refuse 1 : nothing
+=== refuse 1 : another format
+cymixer 1
+=== refuse 1 : another version
+cyinput 2
+identity actions.cyinput-ids
+=== refuse 1 : no identity manifest
+cyinput 1
+action jump Digital
+=== refuse 4 : a keyword there is not
+cyinput 1
+identity actions.cyinput-ids
+
+actions jump
+=== refuse 3 : an action with no type
+cyinput 1
+identity actions.cyinput-ids
+action jump
+=== refuse 3 : a type there is not
+cyinput 1
+identity actions.cyinput-ids
+action jump Button
+=== refuse 3 : an option there is not
+cyinput 1
+identity actions.cyinput-ids
+action jump Digital fast
+=== refuse 3 : a buffer that is no number
+cyinput 1
+identity actions.cyinput-ids
+action jump Digital buffer soon
+=== refuse 4 : an action twice
+cyinput 1
+identity actions.cyinput-ids
+action jump Digital
+action jump Scalar
+=== refuse 3 : an action the manifest has not assigned
+cyinput 1
+identity actions.cyinput-ids
+action dash Digital
+=== refuse 3 : an action the manifest removed
+cyinput 1
+identity actions.cyinput-ids
+action crouch Digital
+=== refuse 8 : an action after a context
+cyinput 1
+identity actions.cyinput-ids
+action move Axis2
+action jump Digital
+action zoom Scalar
+context gameplay
+
+action aim Axis3
+=== refuse 7 : a priority that is no whole number
+cyinput 1
+identity actions.cyinput-ids
+action move Axis2
+action jump Digital
+action zoom Scalar
+action aim Axis3
+context gameplay priority 1.5
+=== refuse 7 : a priority with a plus
+cyinput 1
+identity actions.cyinput-ids
+action move Axis2
+action jump Digital
+action zoom Scalar
+action aim Axis3
+context gameplay priority +1
+=== refuse 7 : a binding before any context
+cyinput 1
+identity actions.cyinput-ids
+action move Axis2
+action jump Digital
+action zoom Scalar
+action aim Axis3
+binding jump Simple
+  control keyboard/w
+=== refuse 8 : a binding of an unknown action
+cyinput 1
+identity actions.cyinput-ids
+action move Axis2
+action jump Digital
+action zoom Scalar
+action aim Axis3
+context gameplay
+binding dash Simple
+  control keyboard/w
+=== refuse 8 : a binding of a kind there is not
+cyinput 1
+identity actions.cyinput-ids
+action move Axis2
+action jump Digital
+action zoom Scalar
+action aim Axis3
+context gameplay
+binding jump Axis3D
+  control keyboard/w
+=== refuse 8 : a scheme there is not
+cyinput 1
+identity actions.cyinput-ids
+action move Axis2
+action jump Digital
+action zoom Scalar
+action aim Axis3
+context gameplay
+binding jump Simple schemes Keyboard
+  control keyboard/w
+=== refuse 8 : a binding with no control
+cyinput 1
+identity actions.cyinput-ids
+action move Axis2
+action jump Digital
+action zoom Scalar
+action aim Axis3
+context gameplay
+binding jump Simple
+binding move Simple
+  control keyboard/w
+=== refuse 10 : a last binding with no control
+cyinput 1
+identity actions.cyinput-ids
+action move Axis2
+action jump Digital
+action zoom Scalar
+action aim Axis3
+context gameplay
+binding move Simple
+  control keyboard/w
+binding jump Simple
+
+=== refuse 8 : a control outside a binding
+cyinput 1
+identity actions.cyinput-ids
+action move Axis2
+action jump Digital
+action zoom Scalar
+action aim Axis3
+context gameplay
+  control keyboard/w
+=== refuse 9 : a control there is not
+cyinput 1
+identity actions.cyinput-ids
+action move Axis2
+action jump Digital
+action zoom Scalar
+action aim Axis3
+context gameplay
+binding jump Simple
+  control keyboard/hyper
+=== refuse 9 : a control with no device
+cyinput 1
+identity actions.cyinput-ids
+action move Axis2
+action jump Digital
+action zoom Scalar
+action aim Axis3
+context gameplay
+binding jump Simple
+  control w
+=== refuse 9 : a weight that is no number
+cyinput 1
+identity actions.cyinput-ids
+action move Axis2
+action jump Digital
+action zoom Scalar
+action aim Axis3
+context gameplay
+binding jump Simple
+  control keyboard/w up
+=== refuse 9 : a weight that is not finite
+cyinput 1
+identity actions.cyinput-ids
+action move Axis2
+action jump Digital
+action zoom Scalar
+action aim Axis3
+context gameplay
+binding jump Simple
+  control keyboard/w nan
+=== refuse 9 : a weight too large to hold
+cyinput 1
+identity actions.cyinput-ids
+action move Axis2
+action jump Digital
+action zoom Scalar
+action aim Axis3
+context gameplay
+binding jump Simple
+  control keyboard/w 1e39
+=== refuse 9 : a weight in base sixteen
+cyinput 1
+identity actions.cyinput-ids
+action move Axis2
+action jump Digital
+action zoom Scalar
+action aim Axis3
+context gameplay
+binding jump Simple
+  control keyboard/w 0x10
+=== refuse 9 : a weight of four numbers
+cyinput 1
+identity actions.cyinput-ids
+action move Axis2
+action jump Digital
+action zoom Scalar
+action aim Axis3
+context gameplay
+binding jump Simple
+  control keyboard/w 1 0 0 0
+=== refuse 13 : a fifth control
+cyinput 1
+identity actions.cyinput-ids
+action move Axis2
+action jump Digital
+action zoom Scalar
+action aim Axis3
+context gameplay
+binding jump Simple
+  control keyboard/w
+  control keyboard/w
+  control keyboard/w
+  control keyboard/w
+  control keyboard/w
+=== refuse 10 : a processor there is not
+cyinput 1
+identity actions.cyinput-ids
+action move Axis2
+action jump Digital
+action zoom Scalar
+action aim Axis3
+context gameplay
+binding jump Simple
+  control keyboard/w
+  processor Double
+=== refuse 10 : the processor that is none
+cyinput 1
+identity actions.cyinput-ids
+action move Axis2
+action jump Digital
+action zoom Scalar
+action aim Axis3
+context gameplay
+binding jump Simple
+  control keyboard/w
+  processor None
+=== refuse 16 : a seventh processor
+cyinput 1
+identity actions.cyinput-ids
+action move Axis2
+action jump Digital
+action zoom Scalar
+action aim Axis3
+context gameplay
+binding jump Simple
+  control keyboard/w
+  processor Invert
+  processor Invert
+  processor Invert
+  processor Invert
+  processor Invert
+  processor Invert
+  processor Invert
+=== refuse 10 : a modifier there is not
+cyinput 1
+identity actions.cyinput-ids
+action move Axis2
+action jump Digital
+action zoom Scalar
+action aim Axis3
+context gameplay
+binding jump Simple
+  control keyboard/w
+  modifier Loud
+=== refuse 10 : a trigger there is not
+cyinput 1
+identity actions.cyinput-ids
+action move Axis2
+action jump Digital
+action zoom Scalar
+action aim Axis3
+context gameplay
+binding jump Simple
+  control keyboard/w
+  trigger Held
+=== refuse 10 : a trigger option with no value
+cyinput 1
+identity actions.cyinput-ids
+action move Axis2
+action jump Digital
+action zoom Scalar
+action aim Axis3
+context gameplay
+binding jump Simple
+  control keyboard/w
+  trigger Hold duration
+=== refuse 10 : a trigger option there is not
+cyinput 1
+identity actions.cyinput-ids
+action move Axis2
+action jump Digital
+action zoom Scalar
+action aim Axis3
+context gameplay
+binding jump Simple
+  control keyboard/w
+  trigger Hold seconds 1
+=== refuse 3 : a form feed between words
+cyinput 1
+identity actions.cyinput-ids
+action\fmove Axis2

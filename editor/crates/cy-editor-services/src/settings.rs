@@ -181,7 +181,7 @@ impl Catalogue {
             ),
             declare(
                 "input.actions",
-                "the named actions a device binding maps onto",
+                "a list of names no game reads; the Input Actions panel declares a project's actions",
                 Scope::Project,
                 SettingValue::List(Vec::new()),
                 false,
