@@ -31,8 +31,8 @@ an opaque draw costs what it did.
    and radius where it keeps lightmap coordinates. Bind the latter as `GeometrySource::lightmap_uvs`.
 3. A plant's yaw phase goes in its instance's `tint[3]`; a level's fade word in its draw's
    `parameter_offset`. Its `DrawSurface` stays `BlendMode::Opaque`: the cut-out is the pipeline's.
-4. Each frame: `place(slot, wind)`, then record. `samples/14-third-person/host/render.cpp` does all
-   of it.
+4. Each frame: `place(slot, wind)`, then record. `samples/plants/` does all of it,
+   for the third-person demo and the RTS map.
 
 5. Give each part of each shape its own `DrawSurface::mesh`. The draws that share it are then
    neighbours in the sorted list, and the recorder draws them with one call.
@@ -67,7 +67,8 @@ Mutations: `openspec/changes/add-forward-foliage/evidence/falsification.txt`.
 
 ## Known limits
 
-* Drawn with Vulkan only. The Metal compile is checked and nothing has drawn with it.
+* Drawn with Vulkan only; `FoliageSurface::supported` says so. The Metal compile is checked and nothing
+  has drawn with it.
 * One wind for the whole frame: `WindFrame` is a vector the caller supplies, not a sample of the
   `wind` field a cluster. Trees on two sides of a gust sway together.
 * No aggregate representation: a distant forest is many cards, not one object. Plants are culled and

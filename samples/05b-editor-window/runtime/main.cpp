@@ -72,6 +72,7 @@
 #    include <cy/backends/physics/jolt/server.h>
 #endif
 #include <cy/editor/composite_service.h>
+#include <cy/editor/foliage_service.h>
 #include <cy/editor/illumination_service.h>
 #include <cy/editor/material_service.h>
 #include <cy/editor/navigation_service.h>
@@ -1551,6 +1552,15 @@ void draw_frame_overlays(Host& host, const Canvas& canvas) noexcept {
                 terrain != nullptr ? terrain->generation() : 0);
             !drawn) {
             report("editor terrain", drawn.error());
+            return false;
+        }
+        const editor::FoliagePreview* foliage =
+            editor::MaterialService::foliage_preview(host.material_session);
+        if (Status drawn = host.authored_frame->set_foliage(
+                foliage != nullptr ? &foliage->painted() : nullptr,
+                foliage != nullptr ? foliage->keys() : Span<const std::string>());
+            !drawn) {
+            report("editor foliage", drawn.error());
             return false;
         }
         if (Status frame = host.authored_frame->render(

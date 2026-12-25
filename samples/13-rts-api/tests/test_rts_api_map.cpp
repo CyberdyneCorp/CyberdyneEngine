@@ -267,6 +267,37 @@ CY_TEST_CASE("samples/13-rts-api: the ground from its layers, at every tier, and
     }
 }
 
+CY_TEST_CASE("samples/13-rts-api: the map's trees are content/vegetation's, and only drawn") {
+    const std::string directory = std::string(CY_TEST_BINARY_DIR) + "/trees";
+    std::error_code made;
+    std::filesystem::create_directories(directory, made);
+    CY_REQUIRE(!made);
+    const std::string arguments = "--render " + cy::test::smoke::quoted(directory) + " --map " +
+                                  cy::test::smoke::quoted(CY_RTS_MAP_PACKAGE) +
+                                  " --width 480 --height 270";
+    const cy::test::smoke::ProcessResult grown = run(arguments);
+    if (grown.output.find("no requested graphics device on this machine") != std::string::npos) {
+        std::fprintf(stderr, "no requested graphics device on this machine; skipped\n");
+        return;
+    }
+    const cy::test::smoke::ProcessResult kit = run(arguments + " --no-plants");
+    CY_REQUIRE_EQ(grown.exit_code, 0);
+    CY_REQUIRE_EQ(kit.exit_code, 0);
+    const std::string with = line_with(grown.output, "rts map render ");
+    const std::string without = line_with(kit.output, "rts map render ");
+    std::fprintf(stderr, "%s\n%s\n", with.c_str(), without.c_str());
+    CY_CHECK_EQ(number_after(with, "validation_errors="), 0.0);
+    CY_CHECK_EQ(number_after(with, " plants="), number_after(without, " plants="));
+    CY_CHECK_EQ(number_after(without, " grown="), 0.0);
+    if (grown.output.find("rts map plants: drawn as the kit's") == std::string::npos) {
+        // All but the boulders.
+        CY_CHECK_GT(number_after(with, " grown="), 500.0);
+        CY_CHECK_LT(number_after(with, " grown="), number_after(with, " plants="));
+    }
+    // THE TREES DO NOT TOUCH THE GAME.
+    CY_CHECK_EQ(gameplay(grown.output), gameplay(kit.output));
+}
+
 CY_TEST_CASE("samples/13-rts-api: the layered ground under a camera that moves every frame") {
     // Two frames are in flight and each has its own place on the ground. The player's camera is
     // still, so a frame that read the other's place would draw the same picture; the orbit's is

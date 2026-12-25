@@ -78,6 +78,10 @@ cy_add_module(
 # --mcp`, over the Model Context Protocol on standard input. No window, no device, and therefore the
 # half of the milestone that runs in continuous integration. Each directory's CMakeLists.txt argues
 # its own shape.
+# content/vegetation, cooked: the editor viewport, the third-person sample and the RTS map draw the
+# same plants.
+add_subdirectory(plants)
+
 add_subdirectory(05b-editor-window)
 add_subdirectory(05b-agent-authoring)
 # M6's artefact is a FIFTH shape: one C++ target and one driver, and it is the first sample that
@@ -191,6 +195,7 @@ add_subdirectory(12-beauty)
 # The desktop play host 14 and 15 are played under with `--play`, and the player's settings and
 # output device the RTS's `--play` shares with them: before all three, so its targets exist.
 add_subdirectory(play)
+
 
 # ABI 1.3's proof. samples/13-rts-api is an RTS whose every decision is Swift calling the engine
 # through the game-service entries `add-swift-game-api` appended: a camera panned by keys and the

@@ -57,32 +57,8 @@ add_custom_command(
     VERBATIM)
 add_custom_target(cy_third_person_package ALL DEPENDS "${CY_THIRD_PERSON_PACKAGE}")
 
-# THE PLANTS: content/vegetation's trees, bushes and ferns with every texture's mips built.
-set(CY_THIRD_PERSON_PLANT_SPECIES fir broadleaf shrub fern)
-set(CY_THIRD_PERSON_PLANT_SOURCE "${CMAKE_SOURCE_DIR}/content/vegetation")
-set(CY_THIRD_PERSON_PLANTS "${CMAKE_CURRENT_BINARY_DIR}/hillside.cyplants")
-file(GLOB CY_THIRD_PERSON_PLANT_FILES CONFIGURE_DEPENDS
-     "${CY_THIRD_PERSON_PLANT_SOURCE}/*.plant" "${CY_THIRD_PERSON_PLANT_SOURCE}/*.png")
-cy_add_module(
-    NAME cy_sample_plants
-    LAYER tools
-    SOURCES plants/plant_set.cpp
-    PUBLIC_INCLUDE_DIRS "${CMAKE_CURRENT_SOURCE_DIR}/plants"
-    PUBLIC_DEPENDENCIES cy::core-base cy::core-math cy::rendering-foliage-surface)
-cy_add_module(
-    NAME cy_plant_cook
-    LAYER tools
-    TYPE EXECUTABLE
-    SOURCES plants/cook_plants.cpp
-    PRIVATE_DEPENDENCIES cy_sample_plants cy::import)
-add_custom_command(
-    OUTPUT "${CY_THIRD_PERSON_PLANTS}"
-    COMMAND cy_plant_cook --source "${CY_THIRD_PERSON_PLANT_SOURCE}"
-            --out "${CY_THIRD_PERSON_PLANTS}" ${CY_THIRD_PERSON_PLANT_SPECIES}
-    DEPENDS cy_plant_cook ${CY_THIRD_PERSON_PLANT_FILES}
-    COMMENT "Cooking the third-person plants (content/vegetation)"
-    VERBATIM)
-add_custom_target(cy_third_person_plants ALL DEPENDS "${CY_THIRD_PERSON_PLANTS}")
+# THE PLANTS: samples/plants' cooked trees, bushes and ferns.
+get_target_property(CY_THIRD_PERSON_PLANTS cy_cooked_plants CY_COOKED_PLANTS_FILE)
 
 # THE HERO: content/third-person/hero's character and motions, imported, retargeted and packed by the
 # engine's own importer and animation cook. The runtime links neither.
@@ -216,7 +192,7 @@ cy_add_module(
         cy::ship
         ${cy_third_person_ambience_dependencies})
 add_dependencies(cy_sample_third-person cy_sample_third-person_game cy_third_person_package
-                 cy_third_person_plants cy_third_person_hero)
+                 cy_cooked_plants cy_third_person_hero)
 # The played game's pad bindings (samples/play/play_bindings.h), header-only.
 target_include_directories(cy_sample_third-person PRIVATE "${CMAKE_SOURCE_DIR}/samples/play")
 if(cy_third_person_ambience_definitions)
@@ -234,7 +210,7 @@ if(CY_RENDERER_VULKAN)
                    host/thread_time.cpp
                    "${CMAKE_SOURCE_DIR}/tests/render/golden.cpp")
     target_link_libraries(cy_sample_third-person PRIVATE
-                          cy_sample_plants cy::rendering-foliage-surface
+                          cy_sample_plant_draw cy::rendering-foliage-surface
                           cy::foliage cy::foliage-grass
                           cy::rendering-gi-gpu cy::rendering-layered-ground
                           cy::rendering-pipeline cy::rendering-skinning
@@ -279,9 +255,7 @@ if(CY_BUILD_TESTS)
         SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_third_person_plants.cpp"
         DEPENDENCIES cy_sample_plants cy::rendering-foliage-surface cy::foliage
         DEFINITIONS CY_THIRD_PERSON_PLANTS="${CY_THIRD_PERSON_PLANTS}")
-    target_include_directories(cy_test_integration_third_person_plants
-                               PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/host")
-    add_dependencies(cy_test_integration_third_person_plants cy_third_person_plants)
+    add_dependencies(cy_test_integration_third_person_plants cy_cooked_plants)
 
     # integration.third_person_hero: the cooked hero, loaded the way the host loads it — the mesh and
     # its bounds, footfalls, and each pose the game asks for, its planted feet held to the ground.

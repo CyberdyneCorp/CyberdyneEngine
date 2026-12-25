@@ -10,7 +10,7 @@
 #include <fstream>
 #include <utility>
 
-namespace sample::tps::plants {
+namespace sample::plants {
 namespace {
 
 using cy::f32;
@@ -283,4 +283,4 @@ Status load_plant_set(const std::string& path, PlantSet& out) {
     return read_plant_set(Span<const u8>(bytes.data(), bytes.size()), out);
 }
 
-}  // namespace sample::tps::plants
+}  // namespace sample::plants

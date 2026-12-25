@@ -8,6 +8,7 @@
 #include "shaders/cloud_vertex_spirv.h"
 
 #include "material_runtime.h"
+#include "painted_plants.h"
 #include "wind_field_preview.h"
 
 #include <cy/core/assets/cooked.h>
@@ -59,8 +60,14 @@ constexpr u32 kVfxCapacity = 4096;
 #endif
 constexpr u32 kMaterialCapacity = 128;
 /// The material slot the skinned preview is drawn with: the last one, which authored materials
-/// never take (`material_slot` stops one short of it).
+/// never take (`material_slot` stops short of it).
 constexpr u32 kSkinnedMaterialSlot = kMaterialCapacity - 1;
+/// The painted plants' materials, before it.
+constexpr u32 kPlantMaterials = 16;
+constexpr u32 kFirstPlantMaterial = kSkinnedMaterialSlot - kPlantMaterials;
+/// The scene's instances, then the painted plants.
+constexpr u32 kRows = kCapacity + PaintedPlants::kCapacity;
+constexpr u32 kDraws = kCapacity * 16U;
 /// The identity the skinned preview is placed under. No authored node has it: identities are the
 /// editor's stable node ids, and this one is reserved.
 constexpr u64 kSkinnedIdentity = ~u64{0} - 1;
@@ -1013,6 +1020,7 @@ AuthoredFrame::~AuthoredFrame() {
         device_->destroy_texture(shadow_depth_);
     }
     terrain_ground_.reset();
+    plants_.reset();
     opaque_timer_.destroy();
     texture_table_.shutdown();
     texture_server_.shutdown();
@@ -1053,8 +1061,8 @@ Status AuthoredFrame::initialize(u32 width, u32 height, const char* project, boo
     description.far_plane = 10000.0F;
     description.clusters = ClusterGridConfig{16, 12, 16};
     description.material_capacity = kMaterialCapacity;
-    description.max_draws = kCapacity * 16U;
-    description.max_instances = kCapacity;
+    description.max_draws = kDraws;
+    description.max_instances = kRows;
     description.gpu_culling = false;
     description.post.temporal_antialiasing = temporal;
     // THE PREPASS NORMALS IN EVERY FRAME, so the device GI can be switched on and off from one
@@ -1094,7 +1102,7 @@ Status AuthoredFrame::initialize(u32 width, u32 height, const char* project, boo
         return make_unexpected(grid.error());
     }
     const BindingCapacity capacity =
-        BindingCapacity::for_grid(*grid, kCapacity, kCapacity * 16U, kMaterialCapacity, 16);
+        BindingCapacity::for_grid(*grid, kDraws, kRows, kMaterialCapacity, 16);
     if (Status status = bindings_.initialize(*device_, pipelines_, capacity); !status) {
         return status;
     }
@@ -1198,6 +1206,16 @@ Status AuthoredFrame::initialize(u32 width, u32 height, const char* project, boo
     gi_specular_slot_ = kMaterialTextureSlots - 4U;
     terrain_ground_ = std::make_unique<TerrainGround>(
         *allocator_, *device_, texture_server_, texture_table_, pipelines_, gi_specular_slot_);
+    PlantTables tables;
+    tables.server = &texture_server_;
+    tables.textures = &texture_table_;
+    tables.materials = &assembly_.materials();
+    tables.program = &material_program_;
+    tables.pipelines = &pipelines_;
+    tables.first_material = kFirstPlantMaterial;
+    tables.material_count = kPlantMaterials;
+    tables.texture_limit = gi_specular_slot_;
+    plants_ = std::make_unique<PaintedPlants>(*allocator_, *device_, tables);
     opaque_timer_.create(*device_, "editor opaque timestamps", 2, 0);
 
     initialized_ = true;
@@ -1314,7 +1332,7 @@ Expected<u32, Error> AuthoredFrame::material_slot(const ser::World& world,
     if (found != material_slots_.end() && !graph_reference) {
         return found->second;
     }
-    if (found == material_slots_.end() && material_slots_.size() + 1 >= kSkinnedMaterialSlot) {
+    if (found == material_slots_.end() && material_slots_.size() + 1 >= kFirstPlantMaterial) {
         return fail(ErrorCode::OutOfRange, "authored frame: material capacity exceeded");
     }
     if (graph_reference) {
@@ -2443,7 +2461,7 @@ Status AuthoredFrame::prepare_world(const ser::World& world) noexcept {
 }
 
 void AuthoredFrame::release_geometry() noexcept {
-    for (rhi::BufferHandle* buffer : {&positions_, &normals_, &uvs_, &indices_}) {
+    for (rhi::BufferHandle* buffer : {&positions_, &normals_, &uvs_, &places_, &indices_}) {
         if (!buffer->is_null()) {
             device_->destroy_buffer(*buffer);
             *buffer = {};
@@ -2496,6 +2514,17 @@ Status AuthoredFrame::upload_geometry() noexcept {
             }
         }
     }
+    Array<f32> places(*allocator_);
+    if (plants_ != nullptr && plants_->loaded()) {
+        // No draw of the scene's reads this stream, which is as long as the others.
+        if (Status status = places.resize(uvs.size()); !status) {
+            return status;
+        }
+        if (Status status = plants_->append({&positions, &normals, &uvs, &places, &indices});
+            !status) {
+            return status;
+        }
+    }
     (void)device_->wait_idle();
     release_geometry();
     struct Request {
@@ -2513,8 +2542,13 @@ Status AuthoredFrame::upload_geometry() noexcept {
         {"editor uvs", uvs.data(), uvs.size() * sizeof(f32), rhi::BufferUsage::Vertex, &uvs_},
         {"editor indices", indices.data(), indices.size() * sizeof(u32), rhi::BufferUsage::Index,
          &indices_},
+        {"editor plant places", places.data(), places.size() * sizeof(f32),
+         rhi::BufferUsage::Vertex, &places_},
     };
     for (const Request& request : requests) {
+        if (request.out == &places_ && places.empty()) {
+            continue;
+        }
         Expected<rhi::BufferHandle, Error> buffer =
             upload(*device_, request.name, request.data, request.bytes, request.usage);
         if (!buffer) {
@@ -2526,6 +2560,7 @@ Status AuthoredFrame::upload_geometry() noexcept {
     source.streams[kPositionStream] = positions_;
     source.streams[kNormalStream] = normals_;
     source.streams[kUvStream] = uvs_;
+    source.lightmap_uvs = places_;
     source.geometry = &AuthoredFrame::geometry;
     source.user = this;
     recorder_.set_geometry(source);
@@ -2757,7 +2792,8 @@ void AuthoredFrame::count_terrain() noexcept {
     terrain_drawn_ = {};
     terrain_drawn_.tiles = static_cast<u32>(terrain_patches_.size());
     const auto is_terrain = [this](const render::DrawItem& item) {
-        return meshes_[instances_[item.instance_slot].mesh]->reference == kTerrainMesh;
+        return !plants_->owns(item.instance_slot) &&
+               meshes_[instances_[item.instance_slot].mesh]->reference == kTerrainMesh;
     };
     for (const render::DrawItem& item : assembly_.layer(render::SortLayer::Opaque)) {
         if (is_terrain(item)) {
@@ -2767,6 +2803,45 @@ void AuthoredFrame::count_terrain() noexcept {
     }
     for (const render::DrawItem& item : assembly_.unseen_casters()) {
         terrain_drawn_.shadow_only += is_terrain(item) ? 1U : 0U;
+    }
+}
+
+Status AuthoredFrame::set_foliage(const cy::foliage::PaintedFoliage* painted,
+                                  Span<const std::string> keys) noexcept {
+    return plants_->set(painted, keys) ? upload_geometry() : ok();
+}
+
+const FoliageDrawn& AuthoredFrame::foliage_drawn() const noexcept {
+    return plants_->drawn();
+}
+
+FoliageView AuthoredFrame::foliage_view(const first_light::Camera& camera,
+                                        f32 seconds) const noexcept {
+    FoliageView out;
+    out.eye = Vec3{static_cast<f32>(camera.position[0]), static_cast<f32>(camera.position[1]),
+                   static_cast<f32>(camera.position[2])};
+    out.fov_y_radians = field_of_view(camera);
+    out.height = height_;
+    out.seconds = seconds;
+    const Mat4 projection = perspective_reversed_z(
+        out.fov_y_radians, static_cast<f32>(width_) / static_cast<f32>(height_),
+        camera.near_plane > 0.0F ? camera.near_plane : 0.1F, 10000.0F);
+    out.relative_to_clip = projection * look_at(Vec3{}, camera.forward, camera.up);
+    out.frustum = Frustum::from_view_projection(
+        projection * look_at(out.eye, out.eye + camera.forward, camera.up));
+    return out;
+}
+
+void AuthoredFrame::light_grass_as_terrain() noexcept {
+    if (!plants_->grass_grows() || !terrain_place_) {
+        return;
+    }
+    const auto draws = assembly_.draws().instances.span();
+    for (u32 draw = 0; draw < draws.size(); ++draw) {
+        if (draws[draw].instance_slot == terrain_place_->instance) {
+            plants_->light_grass_as(draw);
+            return;
+        }
     }
 }
 
@@ -2807,6 +2882,9 @@ Span<const DrawSurface> AuthoredFrame::surfaces(const VisibleInstance& instance,
                                                 void* user) noexcept {
     static thread_local std::vector<DrawSurface> surfaces;
     const auto& frame = *static_cast<const AuthoredFrame*>(user);
+    if (frame.plants_->owns(instance.gpu_slot)) {
+        return frame.plants_->surfaces(instance);
+    }
     if (instance.gpu_slot >= frame.instances_.size()) {
         return {};
     }
@@ -2828,6 +2906,9 @@ Span<const DrawSurface> AuthoredFrame::surfaces(const VisibleInstance& instance,
 bool AuthoredFrame::geometry(const render::DrawItem& item, const GpuDrawInstance& instance,
                              void* user, DrawGeometry& out) noexcept {
     const auto& frame = *static_cast<const AuthoredFrame*>(user);
+    if (frame.plants_->owns(instance.instance_slot)) {
+        return frame.plants_->geometry(item, frame.indices_, out);
+    }
     if (instance.instance_slot >= frame.instances_.size()) {
         return false;
     }
@@ -2867,10 +2948,13 @@ bool AuthoredFrame::geometry(const render::DrawItem& item, const GpuDrawInstance
     return true;
 }
 
-bool AuthoredFrame::select_material_pipeline(FramePipelineKind kind, const render::DrawItem&,
+bool AuthoredFrame::select_material_pipeline(FramePipelineKind kind, const render::DrawItem& item,
                                              const GpuDrawInstance& instance, void* user,
                                              DrawPipelineSelection& out) noexcept {
     const auto& frame = *static_cast<const AuthoredFrame*>(user);
+    if (frame.plants_->owns(instance.instance_slot)) {
+        return frame.plants_->select(kind, item, out);
+    }
     if (kind == FramePipelineKind::Opaque && frame.terrain_layered_ && frame.terrain_place_ &&
         instance.instance_slot == frame.terrain_place_->instance) {
         frame.terrain_ground_->select(out);
@@ -3075,6 +3159,16 @@ Status AuthoredFrame::render(const ser::World& world, const first_light::Camera&
         !status) {
         return status;
     }
+    const f32 seconds = time_seconds.value_or(
+        std::chrono::duration<f32>(std::chrono::steady_clock::now() - time_origin_).count());
+    const FoliageView looks = foliage_view(camera, seconds);
+    const Mat4 terrain_stands = terrain_place_ ? terrain_place_->matrix : Mat4::identity();
+    if (Status status = plants_->place(looks, terrain_stands, static_cast<u32>(transforms_.size()),
+                                       index_, transforms_);
+        !status) {
+        return status;
+    }
+    sign_shading(plants_->signature());
     update_terrain_ground(world);
     if (auto status = update_ocean(world, eye); !status) {
         return status;
@@ -3141,6 +3235,10 @@ Status AuthoredFrame::render(const ser::World& world, const first_light::Camera&
                                water);
     }
     recorder_.clear_extensions();
+    if (Status prepared = plants_->prepare(*begun, looks, terrain_stands, recorder_); !prepared) {
+        (void)device_->end_frame();
+        return prepared;
+    }
 #if defined(CY_EDITOR_WINDOW_HAS_VFX)
     if (Status prepared = prepare_vfx(*begun, preview, scene_vfx, eye); !prepared) {
         (void)device_->end_frame();
@@ -3424,8 +3522,17 @@ Status AuthoredFrame::capture(u32 slot, const ser::World& world, const first_lig
                                      FramePassKind::Opaque, FramePassKind::Transparent}) {
         sinks.passes[static_cast<usize>(kind)].vertex_reads = skinned_reads;
     }
-    FrameResourceRead opaque_reads[2];
+    if (Status status = plants_->declare(graph_); !status) {
+        return status;
+    }
+    const Span<const FrameResourceRead> grass_reads = plants_->reads();
+    sinks.passes[static_cast<usize>(FramePassKind::DepthPrepass)].reads = grass_reads;
+    // The shadow map, the GI's view and the grass's two buffers.
+    FrameResourceRead opaque_reads[4];
     usize opaque_read_count = 0;
+    for (const FrameResourceRead& read : grass_reads) {
+        opaque_reads[opaque_read_count++] = read;
+    }
     if (shadow_light < lights_.size()) {
         opaque_reads[opaque_read_count++] =
             FrameResourceRead{view.shadow_color, rhi::Access::FragmentSampledRead};
@@ -3506,6 +3613,7 @@ Status AuthoredFrame::capture(u32 slot, const ser::World& world, const first_lig
         return status;
     }
     count_terrain();
+    light_grass_as_terrain();
     GlobalsData globals;
     const auto now = std::chrono::steady_clock::now();
     globals.time_seconds =
@@ -3542,6 +3650,8 @@ AuthoredFrame::ShadowFit AuthoredFrame::fit_shadow(u32 shadow_light) const noexc
                           std::max(bounds.max.y, instance.bounds.max.y),
                           std::max(bounds.max.z, instance.bounds.max.z)};
     }
+    bounds.min = cwise_min(bounds.min, plants_->bounds().min);
+    bounds.max = cwise_max(bounds.max, plants_->bounds().max);
     const Vec3 center = (bounds.min + bounds.max) * 0.5F;
     const Vec3 size = bounds.max - bounds.min;
     const f32 radius = std::max({size.x, size.y, size.z, 1.0F}) * 0.85F;
@@ -3565,7 +3675,7 @@ void AuthoredFrame::apply_lighting(FrameUpload& data, Vec3 eye, bool editor_ligh
             data.view.ambient_and_occlusion[channel] += kStudioFill;
         }
     }
-    if (!texture_handles_.empty()) {
+    if (!texture_handles_.empty() || plants_->loaded()) {
         data.view.material_textures[0] = base_color_texture_offset_;
     }
     if (shadow_light < lights_.size() && !instances_.empty()) {

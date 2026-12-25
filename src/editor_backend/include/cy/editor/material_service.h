@@ -13,6 +13,7 @@ class SimulationWorld;
 
 namespace cy::editor {
 
+class FoliagePreview;
 class TerrainPreview;
 class AudioAuthoring;
 class ScriptPlayRuntime;
@@ -23,8 +24,8 @@ class AnimationBakeRuntime;
 /// Every operation prefix `MaterialService` serves. A host that routes one binding over several
 /// services (`CompositeEditorService`) routes each of these here, so an operation this service
 /// gains is not lost to a routing table that forgot it.
-inline constexpr std::array<std::string_view, 7> kMaterialServicePrefixes{
-    "material.", "vfx.", "preview.", "terrain.", "audio.", "script.", "animation."};
+inline constexpr std::array<std::string_view, 8> kMaterialServicePrefixes{
+    "material.", "vfx.", "preview.", "terrain.", "foliage.", "audio.", "script.", "animation."};
 
 /// One exact renderer binding named by a preview reload request.
 struct MaterialPreviewTarget {
@@ -91,6 +92,8 @@ public:
 
     /// The terrain this session last evaluated for `terrain.evaluate`, or null before the first.
     [[nodiscard]] static const TerrainPreview* terrain_preview(CyServiceSession session) noexcept;
+    /// The foliage painted on it, or null without a session.
+    [[nodiscard]] static const FoliagePreview* foliage_preview(CyServiceSession session) noexcept;
 
     /// Whether the terrain this session evaluated has navigation it flagged stale.
     [[nodiscard]] static bool terrain_navigation_stale(CyServiceSession session) noexcept;

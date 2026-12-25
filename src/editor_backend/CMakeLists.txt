@@ -9,6 +9,7 @@ cy_add_module(
         src/audio_service.cpp
         src/behaviour_service.cpp
         src/composite_service.cpp
+        src/foliage_service.cpp
         src/illumination_preview.cpp
         src/illumination_service.cpp
         src/material_service.cpp
@@ -21,6 +22,7 @@ cy_add_module(
     PUBLIC_DEPENDENCIES
         cy::abi
         cy::core-assets
+        cy::foliage
         cy::graph-material
         cy::navigation
         cy::servers-audio
@@ -142,6 +144,12 @@ if(CY_BUILD_TESTS)
             target_compile_definitions(cy_test_integration_editor_backend_terrain PRIVATE
                                        CY_EDITOR_TEST_HAS_IMPORT=1)
         endif()
+        cy_add_test(
+            NAME editor_backend_foliage
+            KIND integration
+            SOURCES "${tests_dir}/test_foliage_service.cpp"
+            DEPENDENCIES cy::editor-backend cy::foliage cy::terrain
+            DEFINITIONS "CY_SOURCE_DIR=\"${CMAKE_SOURCE_DIR}\"")
         cy_add_test(
             NAME editor_backend_compile
             KIND integration

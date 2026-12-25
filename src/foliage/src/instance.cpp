@@ -39,7 +39,23 @@ constexpr f32 kMaxTiltRadians = 0.5585F;  // 32 degrees
     return static_cast<i8>(math::clamp(clamped / kMaxTiltRadians * 127.0F, -127.0F, 127.0F));
 }
 
+[[nodiscard]] f32 tilt_radians(i8 tilt) noexcept {
+    return static_cast<f32>(tilt) / 127.0F * kMaxTiltRadians;
+}
+
 }  // namespace
+
+f32 yaw_radians(const FoliageInstance& instance) noexcept {
+    return static_cast<f32>(instance.yaw) / 65536.0F * math::kTwoPi;
+}
+
+f32 tilt_x_radians(const FoliageInstance& instance) noexcept {
+    return tilt_radians(instance.tilt_x);
+}
+
+f32 tilt_z_radians(const FoliageInstance& instance) noexcept {
+    return tilt_radians(instance.tilt_z);
+}
 
 ClusterId cluster_identity(u64 seed, ClusterCoord coord, u32 graph_version) noexcept {
     // The rule graph version participates, so bumping it renames every cluster — see the field's

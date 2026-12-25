@@ -4,14 +4,18 @@
 //! `cy_editor_viewport::interaction` decides that a drag is a stroke. This aims it at the surface the
 //! engine evaluated, keeps it on the shared painting surface with the terrain panel's tool and brush,
 //! and draws the ring that shows its reach. A finished stroke ends in [`terrain::complete`], as one
-//! drawn on the panel's field does, so it is the same `terrain.stroke.commit` and one undo step.
+//! drawn on the panel's field does, so it is the same command and one undo step. While foliage is
+//! chosen the same gesture paints plants ([`super::terrain_foliage`]).
 //!
 //! While it is drawn, the stroke travels to the engine on top of the document's stack
-//! (`TerrainEngine::draw`), so the ground changes under the brush and the document does not.
+//! (`TerrainEngine::draw`, or `FoliageEngine::draw`), so the ground or its plants change under the
+//! brush and the document does not.
 
 use cy_editor_core::ids::{DocumentId, NodeId};
 use cy_editor_interface::specialised::painting::{Brush, Sample};
 use cy_editor_services::Editor;
+use cy_editor_services::foliage_engine::LiveFoliage;
+use cy_editor_services::foliage_plants::Plants;
 use cy_editor_services::notifications::Notification;
 use cy_editor_services::terrain::TerrainStack;
 use cy_editor_services::terrain_engine::{LiveEdit, LiveStroke};
@@ -59,6 +63,9 @@ pub(super) fn label(panels: &Panels<'_>) -> String {
     }
     if terrain_road::chosen(panels.inputs) {
         return "Terrain: Road".into();
+    }
+    if let StrokeTool::Foliage { tool, .. } = StrokeTool::chosen(panels.inputs) {
+        return format!("Foliage: {}", tool.label(Plants::installed()));
     }
     format!(
         "Terrain: {}",
@@ -169,7 +176,7 @@ pub(super) fn finish(panels: &mut Panels<'_>) {
     let Some(stroke) = panels.inputs.terrain_brush.stroke.take() else {
         return;
     };
-    panels.editor.terrain.draw(None);
+    hide_live(panels);
     // The terrain panel shares the surface, so its Escape may have cancelled the gesture first.
     if let Ok(drawn) = panels.specialised.painting_mut().finish() {
         terrain::complete(
@@ -185,7 +192,7 @@ pub(super) fn finish(panels: &mut Panels<'_>) {
 fn abandon(panels: &mut Panels<'_>) {
     if panels.inputs.terrain_brush.stroke.take().is_some() {
         panels.specialised.painting_mut().cancel();
-        panels.editor.terrain.draw(None);
+        hide_live(panels);
     }
 }
 
@@ -212,21 +219,41 @@ fn show_live(panels: &mut Panels<'_>) {
     if panels.inputs.terrain_author.placing {
         return;
     }
-    let live = panels
+    let Some((stroke, drawn)) = panels
         .inputs
         .terrain_brush
         .stroke
         .as_ref()
         .zip(panels.specialised.painting_mut().active())
-        .map(|(stroke, drawn)| {
-            LiveEdit::Stroke(LiveStroke {
-                terrain: stroke.terrain,
-                tool: stroke.brush.tool.clone(),
-                layer: stroke.brush.layer,
-                stroke: drawn.clone(),
-            })
-        });
-    panels.editor.terrain.draw(live);
+    else {
+        hide_live(panels);
+        return;
+    };
+    let terrain = stroke.terrain;
+    let drawn = stroke.brush.stroke(drawn);
+    match &stroke.brush {
+        StrokeTool::Ground { tool, layer } => {
+            panels
+                .editor
+                .terrain
+                .draw(Some(LiveEdit::Stroke(LiveStroke {
+                    terrain,
+                    tool: tool.clone(),
+                    layer: *layer,
+                    stroke: drawn,
+                })));
+        }
+        StrokeTool::Foliage { tool, .. } => panels.editor.foliage.draw(Some(LiveFoliage {
+            terrain,
+            tool: tool.clone(),
+            stroke: drawn,
+        })),
+    }
+}
+
+fn hide_live(panels: &mut Panels<'_>) {
+    panels.editor.terrain.draw(None);
+    panels.editor.foliage.draw(None);
 }
 
 /// The edited terrain's evaluated surface, when the engine has answered for it.

@@ -134,6 +134,8 @@ pub struct Editor {
     pub navmesh: crate::navmesh_service::NavmeshService,
     /// What the engine's terrain module evaluated for the terrain being edited.
     pub terrain: crate::terrain_engine::TerrainEngine,
+    /// What the engine grew from the strokes painted on that terrain.
+    pub foliage: crate::foliage_engine::FoliageEngine,
     /// The engine, or the considered absence of one.
     pub runtime: RuntimeSession,
     /// What keeps the hosted runtime in step with the document, and what carries the engine's gizmo
@@ -229,6 +231,7 @@ impl Editor {
             backend: BackendServices::new(),
             navmesh: crate::navmesh_service::NavmeshService::new(),
             terrain: crate::terrain_engine::TerrainEngine::new(),
+            foliage: crate::foliage_engine::FoliageEngine::new(),
             runtime: RuntimeSession::none(),
             mirror: RuntimeMirror::new(),
             viewports: ViewportService::new(),
@@ -815,6 +818,58 @@ impl Editor {
         }
     }
 
+    /// Take the engine's answer about the edited terrain or its foliage.
+    fn accept_ground(&mut self, message: &Message) {
+        for (refused, problem) in [
+            (
+                "The engine refused the terrain",
+                self.terrain.accept(message),
+            ),
+            (
+                "The engine refused the foliage",
+                self.foliage.accept(message),
+            ),
+        ] {
+            if let Some(problem) = problem {
+                self.notifications
+                    .post(Notification::error(refused, problem));
+            }
+        }
+    }
+
+    /// Keep the engine's foliage current with the strokes, and its counts with the ground.
+    fn maintain_foliage(&mut self) {
+        let wanted = self.wanted_foliage();
+        if let Some(problem) = self.foliage.maintain(&self.runtime, wanted) {
+            self.notifications.post(Notification::error(
+                "The foliage could not be sent to the engine",
+                problem,
+            ));
+        }
+    }
+
+    /// The edited terrain's strokes, once the engine has its ground. While the ground is being
+    /// sculpted the engine moves the plants by itself, and the counts wait for the brush to lift.
+    fn wanted_foliage(&self) -> Option<crate::foliage_engine::WantedFoliage> {
+        let terrain = self.edited_terrain()?;
+        let ground = self
+            .terrain
+            .evaluation()
+            .filter(|_| self.terrain.terrain() == Some(terrain))
+            .filter(|_| self.terrain.drawing().is_none())?
+            .revision;
+        let document = self.documents.get(self.workspace.active()?)?;
+        let plants = crate::foliage_plants::Plants::installed();
+        let live = self.foliage.drawing();
+        let (request, bare) = crate::foliage_engine::request(document, terrain, live, plants);
+        Some(crate::foliage_engine::WantedFoliage {
+            terrain,
+            ground,
+            request,
+            bare,
+        })
+    }
+
     /// The imported heightmap the edited terrain stands on.
     fn edited_terrain_heightmap(&self) -> Option<crate::terrain_heightmap::HeightmapReference> {
         let document = self.documents.get(self.workspace.active()?)?;
@@ -1178,12 +1233,7 @@ impl Editor {
                     problem,
                 ));
             }
-            if let Some(problem) = self.terrain.accept(message) {
-                self.notifications.post(Notification::error(
-                    "The engine refused the terrain",
-                    problem,
-                ));
-            }
+            self.accept_ground(message);
             self.accept_reload_message(message);
             if let Some(problem) = self.navmesh.accept(message) {
                 self.notifications.post(Notification::error(
@@ -1200,6 +1250,7 @@ impl Editor {
             ));
         }
         self.maintain_terrain();
+        self.maintain_foliage();
         self.send_project_mixer();
         self.finish_graph_save();
         self.finish_nav_bake();
@@ -1441,6 +1492,10 @@ impl CommandContext for Editor {
 
     fn terrain_status(&self) -> Outcome {
         self.terrain.status()
+    }
+
+    fn foliage_status(&self) -> Outcome {
+        self.foliage.status()
     }
 
     fn document(&self, id: DocumentId) -> Option<&Document> {

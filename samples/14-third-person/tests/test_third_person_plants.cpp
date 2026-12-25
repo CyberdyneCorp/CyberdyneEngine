@@ -20,7 +20,7 @@
 
 namespace {
 
-namespace plants = sample::tps::plants;
+namespace plants = sample::plants;
 namespace foliage = cy::rendering::foliage;
 using cy::f32;
 using cy::Span;
@@ -90,7 +90,7 @@ CY_TEST_CASE("the cooked plants: levels, indices, and leaves that keep their cov
     const cy::foliage::FoliageInstance instance;
     const cy::foliage::VertexParameters tip{1.0F, 1.0F, 0.25F};
     const auto offset = [&](cy::u64 frame) {
-        const sample::tps::Breeze breeze = sample::tps::breeze_at(frame);
+        const sample::plants::Breeze breeze = sample::plants::breeze_at(frame);
         cy::foliage::ClusterWind wind;
         wind.wind = breeze.wind;
         wind.detail = cy::foliage::WindDetail::Leaf;

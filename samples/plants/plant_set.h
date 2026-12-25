@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// The hillside's trees and bushes as the renderer loads them: content/vegetation cooked into one
+// Trees, bushes and ferns as a renderer loads them: content/vegetation cooked into one
 // file, with every texture's mips built.
 //
 // COOKED, IN ORDER: the magic, the image count and the species count; each image as its width,
@@ -16,7 +16,7 @@
 #include <string>
 #include <vector>
 
-namespace sample::tps::plants {
+namespace sample::plants {
 
 inline constexpr cy::u32 kNoImage = 0xFFFFFFFFU;
 /// The alpha below which a leaf is cut away: what the mips keep their coverage at, and what the
@@ -89,4 +89,4 @@ struct PlantSet {
 
 [[nodiscard]] cy::Status load_plant_set(const std::string& path, PlantSet& out);
 
-}  // namespace sample::tps::plants
+}  // namespace sample::plants

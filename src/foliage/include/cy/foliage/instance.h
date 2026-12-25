@@ -188,6 +188,14 @@ struct FoliageInstance {
                                      const FoliageInstance&) noexcept = default;
 };
 
+/// The turn about its trunk that `ClusterBuilder::add` was given, in radians, as the record keeps
+/// it.
+[[nodiscard]] f32 yaw_radians(const FoliageInstance& instance) noexcept;
+/// The lean about the x axis, likewise.
+[[nodiscard]] f32 tilt_x_radians(const FoliageInstance& instance) noexcept;
+/// The lean about the z axis, likewise.
+[[nodiscard]] f32 tilt_z_radians(const FoliageInstance& instance) noexcept;
+
 static_assert(sizeof(FoliageInstance) == 16,
               "`foliage` requires per-instance memory in TENS of bytes: a million trees is 16 MB "
               "at this size and 100+ MB the moment a position or a rotation grows");

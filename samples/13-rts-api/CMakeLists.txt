@@ -75,6 +75,9 @@ if(TARGET cy::import AND TARGET cy::foliage AND TARGET cy::terrain)
         VERBATIM)
     add_custom_target(cy_rts_map_package ALL DEPENDS "${CY_RTS_MAP_PACKAGE}")
 
+    # Its trees and bushes: samples/plants' cooked ones.
+    get_target_property(CY_RTS_MAP_PLANTS cy_cooked_plants CY_COOKED_PLANTS_FILE)
+
     if(CY_BUILD_TESTS)
         get_directory_property(rts_map_budget DIRECTORY "${CMAKE_SOURCE_DIR}/tests"
                                DEFINITION CY_TEST_BUDGET_integration)
@@ -102,6 +105,16 @@ if(TARGET cy::import AND TARGET cy::foliage AND TARGET cy::terrain)
                                    PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/host"
                                            "${CMAKE_SOURCE_DIR}/tests/render")
         add_dependencies(cy_test_integration_rts_map cy_rts_map_package)
+
+        # integration.rts_map_plants: the trees the map is drawn with against the kit's.
+        cy_add_test(
+            NAME rts_map_plants
+            KIND integration
+            SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_rts_map_plants.cpp"
+            DEPENDENCIES cy_sample_rts_map cy_sample_plant_draw cy::core-base cy::core-memory
+            DEFINITIONS CY_RTS_MAP_PACKAGE="${CY_RTS_MAP_PACKAGE}"
+                        CY_RTS_MAP_PLANTS="${CY_RTS_MAP_PLANTS}")
+        add_dependencies(cy_test_integration_rts_map_plants cy_rts_map_package cy_cooked_plants)
     endif()
 endif()
 
@@ -277,10 +290,11 @@ if(CY_RENDERER_VULKAN)
                               cy_sample_rts_map cy::rendering-skinning cy::rendering-occlusion
                               cy::rendering-lighting cy::rendering-material cy::rendering-minimap
                               cy::rendering-layered-ground cy::rendering-layered-surface
-                              cy::ui-render)
+                              cy_sample_plant_draw cy::ui-render)
         target_compile_definitions(cy_sample_rts-api PRIVATE CY_RTS_API_MAP=1
-                                   "CY_RTS_API_MAP_PACKAGE=\"${CY_RTS_MAP_PACKAGE}\"")
-        add_dependencies(cy_sample_rts-api cy_rts_map_package)
+                                   "CY_RTS_API_MAP_PACKAGE=\"${CY_RTS_MAP_PACKAGE}\""
+                                   "CY_RTS_API_PLANTS=\"${CY_RTS_MAP_PLANTS}\"")
+        add_dependencies(cy_sample_rts-api cy_rts_map_package cy_cooked_plants)
     endif()
 endif()
 

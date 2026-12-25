@@ -64,4 +64,6 @@ line number.
 
 The kit's meshes are `barracks`, `keep`, `house`, `well`, `watchtower`, `beacon`, `crate`,
 `banner`, `tent`, `fence`, `crops`, `dock`, `gold_mine`, `gold_rock`, `rock_pile`, `log_pile`,
-`outcrop`, `boulder`, `tree_pine`, `tree_oak`, `bush` and `water_plane`.
+`outcrop`, `boulder`, `tree_pine`, `tree_oak`, `bush` and `water_plane`. The two trees and the bush are
+what the cook spaces and bounds a forest by; both sample games draw [`content/vegetation`](../vegetation/README.md)'s
+plants where they stand.

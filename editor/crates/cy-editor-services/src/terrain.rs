@@ -188,7 +188,7 @@ impl Bindings {
     }
 }
 
-fn component(schema: &mut DocumentSchema, name: &str, authoring_only: bool) -> TypeId {
+pub(crate) fn component(schema: &mut DocumentSchema, name: &str, authoring_only: bool) -> TypeId {
     if let Some(found) = schema.type_named(name) {
         return found.id;
     }
@@ -370,7 +370,7 @@ fn record_ground(document: &mut Document, terrain: NodeId, material: &str) -> Re
 }
 
 /// Set fields of the terrain root that a terrain made by an earlier editor does not have.
-fn record_on_root(
+pub(crate) fn record_on_root(
     document: &mut Document,
     terrain: NodeId,
     fields: &[(&str, &str, Value)],

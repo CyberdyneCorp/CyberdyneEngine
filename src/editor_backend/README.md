@@ -33,6 +33,11 @@ The first vertical slice supports:
   three are answered with the whole region.
   `TerrainPreview` (`cy/editor/terrain_service.h`) holds the last region for the viewport host and
   specifies the payloads;
+- `foliage.evaluate` — the strokes of the editor's foliage brush, placed by `cy::foliage` on the terrain
+  the session last evaluated. It answers with how many plants of each species grew, and how many slope,
+  height or missing ground refused. A later `terrain.evaluate` places the same strokes again, so plants
+  follow a sculpt. `FoliagePreview` (`cy/editor/foliage_service.h`) holds the result for the viewport
+  host and specifies the payloads;
 - `terrain.heightmap.put` — gives the session a cooked height grid, verified against its recorded
   content hash. A stack then names it by that hash. The session holds eight and answers with the
   ones it holds;

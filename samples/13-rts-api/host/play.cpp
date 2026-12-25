@@ -783,6 +783,8 @@ private:
         cost.gi_device_ms = drawn.gi_device_ms;
         cost.fog_device_ms = drawn.fog_device_ms;
         cost.opaque_device_ms = drawn.opaque_device_ms;
+        cost.shadow_device_ms = drawn.shadow_device_ms;
+        cost.depth_device_ms = drawn.depth_device_ms;
         cost.draws = drawn.draws;
         costs_.push_back(cost);
     }

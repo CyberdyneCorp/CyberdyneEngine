@@ -104,6 +104,12 @@ pub trait CommandContext {
             .with("evaluated", Value::Bool(false))
     }
 
+    /// What the engine last grew from the foliage painted on that terrain, for each species.
+    fn foliage_status(&self) -> Outcome {
+        Outcome::new("No foliage has been placed by the engine")
+            .with("evaluated", Value::Bool(false))
+    }
+
     /// The project around the documents: its source tree, its build, and the runtime that runs it.
     ///
     /// **Why this is separate from a document.** A `.swift` file is not a node graph, so nothing in

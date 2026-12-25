@@ -133,6 +133,11 @@ void FoliageSurface::destroy() noexcept {
     device_ = nullptr;
 }
 
+bool FoliageSurface::supported(const rhi::Device& device) noexcept {
+    return device.capabilities().native_shader_format() == rhi::ShaderFormat::Spirv &&
+           device.capabilities().limits().max_bound_descriptor_sets >= kSetCount;
+}
+
 Status FoliageSurface::create(rhi::Device& device, const pipeline::FramePipelines& pipelines,
                               const MaterialWords& words,
                               Span<const WindResponse> responses) noexcept {
@@ -141,8 +146,9 @@ Status FoliageSurface::create(rhi::Device& device, const pipeline::FramePipeline
         return fail(ErrorCode::InvalidArgument,
                     "a foliage surface needs the frame's pipelines and a response a material");
     }
-    if (device.capabilities().limits().max_bound_descriptor_sets < kSetCount) {
-        return fail(ErrorCode::Unsupported, "the device binds fewer than four descriptor sets");
+    if (!supported(device)) {
+        return fail(ErrorCode::Unsupported,
+                    "foliage needs a device that takes SPIR-V and binds four descriptor sets");
     }
     device_ = &device;
     words_ = words;

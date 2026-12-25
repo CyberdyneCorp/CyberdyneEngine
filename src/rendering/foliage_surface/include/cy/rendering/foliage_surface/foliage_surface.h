@@ -80,6 +80,10 @@ public:
     FoliageSurface(const FoliageSurface&) = delete;
     FoliageSurface& operator=(const FoliageSurface&) = delete;
 
+    /// Whether `device` takes the shaders this module ships and binds the sets they read. A
+    /// renderer that must run elsewhere draws its plants another way there.
+    [[nodiscard]] static bool supported(const rhi::Device& device) noexcept;
+
     /// `responses` is indexed by a material's slot in the frame's table, and covers every slot.
     [[nodiscard]] Status create(rhi::Device& device, const pipeline::FramePipelines& pipelines,
                                 const MaterialWords& words,

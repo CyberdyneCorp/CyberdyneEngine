@@ -44,9 +44,16 @@ namespace cy::terrain {
 struct RegionSnapshot;
 }
 
+namespace cy::foliage {
+class PaintedFoliage;
+}
+
 namespace cy::sample::editor_window {
 
 class OceanPreview;
+class PaintedPlants;
+struct FoliageDrawn;
+struct FoliageView;
 class WindFieldPreview;
 
 /// The subset of a compiled material the authored frame's standard-material path can represent.
@@ -129,6 +136,11 @@ public:
         terrain_detail_.set_policy(policy);
     }
     [[nodiscard]] const TerrainDrawn& terrain_drawn() const noexcept { return terrain_drawn_; }
+    /// What `editor::FoliagePreview` placed on the terrain, or null for nothing, with its species'
+    /// keys. Read until the next call. A plant that cannot be drawn is reported and left out.
+    [[nodiscard]] Status set_foliage(const foliage::PaintedFoliage* painted,
+                                     Span<const std::string> keys) noexcept;
+    [[nodiscard]] const FoliageDrawn& foliage_drawn() const noexcept;
     /// How the next frames shade the terrain's layers. A picture setting; `High` by default.
     void set_terrain_tier(rendering::layered::GroundTier tier) noexcept;
     /// What the last frame drew the terrain with.
@@ -240,6 +252,10 @@ private:
     /// Choose each terrain's tiles for this camera and put them in the spatial index.
     [[nodiscard]] Status place_terrain(Vec3 eye, f32 pixels_per_radian) noexcept;
     void count_terrain() noexcept;
+    [[nodiscard]] FoliageView foliage_view(const first_light::Camera& camera,
+                                           f32 seconds) const noexcept;
+    /// The painted grass is lit as the terrain under it: by the record of a draw of it.
+    void light_grass_as_terrain() noexcept;
     /// The tile of the terrain a spatial slot holds, or null.
     [[nodiscard]] const TerrainPatch* patch_at(u32 slot) const noexcept;
     void map_terrain_layers(const terrain::RegionSnapshot& snapshot, f32 metres) noexcept;
@@ -358,6 +374,7 @@ private:
     };
     std::unique_ptr<TerrainGround> terrain_ground_;
     TerrainDetail terrain_detail_;
+    std::unique_ptr<PaintedPlants> plants_;
     /// This frame's terrain tiles, over every terrain in the scene, and which of them each spatial
     /// slot holds, plus one.
     std::vector<TerrainPatch> terrain_patches_;
@@ -388,6 +405,8 @@ private:
     rhi::BufferHandle positions_;
     rhi::BufferHandle normals_;
     rhi::BufferHandle uvs_;
+    /// Where a painted plant's vertices are on it. Null until one is painted.
+    rhi::BufferHandle places_;
     rhi::BufferHandle indices_;
     rhi::BufferHandle readback_;
     rhi::BufferHandle motion_readback_;

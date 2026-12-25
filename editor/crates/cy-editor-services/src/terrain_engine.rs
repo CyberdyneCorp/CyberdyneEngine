@@ -474,7 +474,7 @@ impl TerrainEngine {
                 "read the engine's terrain",
                 format!("schema {schema_version} is unsupported"),
             )),
-            ServiceEventKind::Failed => Err(failure(payload)),
+            ServiceEventKind::Failed => Err(failure("evaluate the terrain", payload)),
             ServiceEventKind::Cancelled => Err(Problem::new(
                 "evaluate the terrain",
                 "the engine cancelled the evaluation",
@@ -513,7 +513,7 @@ impl TerrainEngine {
         let held = match kind {
             ServiceEventKind::Accepted | ServiceEventKind::Progress => return None,
             ServiceEventKind::Completed => decode_held(payload),
-            ServiceEventKind::Failed => Err(failure(payload)),
+            ServiceEventKind::Failed => Err(failure("evaluate the terrain", payload)),
             ServiceEventKind::Cancelled => Err(Problem::new(
                 "give the engine a heightmap",
                 "the engine cancelled it",
@@ -692,18 +692,15 @@ fn decode_held(payload: &[u8]) -> Result<Vec<[u8; 32]>> {
 }
 
 /// The engine's failure diagnostic: a count, then a code and a message per entry.
-fn failure(payload: &[u8]) -> Problem {
+pub(crate) fn failure(action: &str, payload: &[u8]) -> Problem {
     let mut reader = Reader::new(payload);
     let decoded = (|| -> Result<(String, String)> {
         let _count = reader.u32()?;
         Ok((reader.text()?, reader.text()?))
     })();
     match decoded {
-        Ok((code, message)) => Problem::new("evaluate the terrain", format!("{code}: {message}")),
-        Err(_) => Problem::new(
-            "evaluate the terrain",
-            "the engine returned an unreadable failure",
-        ),
+        Ok((code, message)) => Problem::new(action, format!("{code}: {message}")),
+        Err(_) => Problem::new(action, "the engine returned an unreadable failure"),
     }
 }
 
@@ -795,7 +792,7 @@ pub(crate) mod tests {
         writer.u32(1);
         writer.text("terrain.evaluate");
         writer.text("a dab lies outside the region");
-        let problem = failure(&writer.finish());
+        let problem = failure("evaluate the terrain", &writer.finish());
         assert!(problem.to_string().contains("terrain.evaluate: a dab lies"));
     }
 

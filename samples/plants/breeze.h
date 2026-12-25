@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
-#ifndef CY_SAMPLE_THIRD_PERSON_BREEZE_H
-#define CY_SAMPLE_THIRD_PERSON_BREEZE_H
-// breeze.h — the one wind over the hillside. The trees and the grass both take it from here, so
+#ifndef CY_SAMPLE_PLANTS_BREEZE_H
+#define CY_SAMPLE_PLANTS_BREEZE_H
+// breeze.h — the one wind over a sample game. Its trees and the grass both take it from here, so
 // they lean the same way, sway to the same clock and feel the same gusts.
 
 #include <cy/core/base/types.h>
@@ -11,7 +11,7 @@
 
 #include <cmath>
 
-namespace sample::tps {
+namespace sample::plants {
 
 struct Breeze {
     /// Metres a second, in world axes.
@@ -32,6 +32,6 @@ struct Breeze {
     return {kMean * (1.0F + (kGust * gust)), seconds};
 }
 
-}  // namespace sample::tps
+}  // namespace sample::plants
 
-#endif  // CY_SAMPLE_THIRD_PERSON_BREEZE_H
+#endif  // CY_SAMPLE_PLANTS_BREEZE_H

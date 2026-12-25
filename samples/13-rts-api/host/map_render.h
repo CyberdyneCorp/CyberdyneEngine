@@ -105,6 +105,8 @@ struct MapRenderOptions {
     /// How the ground is shaded (`--ground`). The report's `ground` is the tier it was drawn at,
     /// which is `Baked` where the device cannot draw the one asked for.
     GroundTier ground = GroundTier::High;
+    /// The cooked trees and bushes (samples/plants). Empty draws the map kit's stylised ones.
+    std::string plants;
     /// Draw the layers' textures as a device without BC5 and BC7 does: decoded, at half the edge.
     bool uncompressed_ground = false;
     /// The graphics API's validation layer, which every other run of this sample keeps on. Off is
@@ -138,6 +140,8 @@ struct MapFrameSample {
     cy::f64 gi_device_ms = 0.0;
     cy::f64 fog_device_ms = 0.0;
     cy::f64 opaque_device_ms = 0.0;
+    cy::f64 shadow_device_ms = 0.0;
+    cy::f64 depth_device_ms = 0.0;
     cy::u32 draws = 0;
     cy::u32 skinned_draws = 0;
 };
@@ -159,11 +163,15 @@ struct MapRenderReport {
     cy::f64 gi_device_ms = 0.0;
     cy::f64 fog_device_ms = 0.0;
     cy::f64 opaque_device_ms = 0.0;
+    cy::f64 shadow_device_ms = 0.0;
+    cy::f64 depth_device_ms = 0.0;
     cy::u32 draws = 0;
     cy::u32 skinned_draws = 0;
     cy::u32 instances = 0;
     cy::u32 triangles = 0;
     cy::u32 plants = 0;
+    /// Those drawn as samples/plants' trees and bushes, each an instance.
+    cy::u32 grown = 0;
     cy::u32 stills = 0;
     GroundTier ground = GroundTier::Baked;
     /// The layers' textures were sampled as the cooked blocks, and the device memory all their

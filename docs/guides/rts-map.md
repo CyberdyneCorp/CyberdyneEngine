@@ -58,14 +58,14 @@ just capture-rts-map                                                        ever
 ```
 
 The controls switch one feature off each: `--gi off`, `--no-fog`, `--no-hud`, `--no-ao`,
-`--no-shadows`; `--no-validation` drops the graphics API's validation layer for a measurement.
+`--no-shadows`, and `--no-plants`, which draws the kit's own trees; `--no-validation` drops the graphics API's validation layer for a measurement.
 
 `--ground high|medium|low|baked` is how the ground is shaded. `high`, the default, blends up to four
 textured layers a pixel by height, with normal maps, slopes textured from the side and the repeat
 broken up; `medium` keeps the repeat; `low` also drops the normal maps and the side projection;
 `baked` draws the one image the cook made, which is also what a device that cannot draw the layers
-falls back to. The `rts map render` line names the tier drawn (`ground=`) and the opaque pass's
-device time (`opaque_device_ms=`).
+falls back to. The `rts map render` line names the tier drawn (`ground=`) and the device time of the
+opaque, shadow and depth passes (`opaque_device_ms=`, `shadow_device_ms=`, `depth_device_ms=`).
 
 ![The same frame with the ground from the baked image, left, and from its layers, right](../design/images/rts-map-ground.png)
 
@@ -102,6 +102,19 @@ A rock's foot turns into the ground it stands on, at `medium` and `high`. The pi
 scans:
 
 ![The outcrop and a boulder without it, left, and with it, right](../design/images/rts-map-rocks.png)
+
+**The trees.** The pines, oaks and bushes are drawn as the fir, broadleaf and shrub of
+[`content/vegetation`](../../content/vegetation/README.md), with cut-out leaves, light through them, a
+breeze and three levels of detail:
+
+![The map from the player's height and close to a wood, before, left, and after, right](../design/images/rts-realistic-trees.png)
+
+Only the picture changes. The cooked map still holds the kit's trees and where they stand, and nothing in
+the game reads a tree: none blocks a unit, is chopped or is on the minimap. Each plant is given the height
+of the kit's tree and the ground its bounds covered, so a crown hides no more of a unit than it did. No
+tier draws the farthest level, upright cards that read as a star from above, except as a shadow. `medium`
+and `low` leave the finest level sooner, and `low` casts shadows from the cards alone. A device that takes
+no SPIR-V, a Mac's, draws the kit's trees and says so.
 
 ## 4. What holds it
 
