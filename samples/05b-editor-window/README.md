@@ -506,8 +506,9 @@ package files. The code area grows with the Swift Workspace panel while keeping 
 The runtime refuses Play with a specific message if the scene names a script but no built module
 exists. Play sounds the world through the runtime's audio server: the project's mixer, every
 autoplaying `cy::audio::AudioSource`, and Swift's `Audio.play`. The Play detail names the sources and
-the backend (`miniaudio`, or `null` where no output device opened). See `editor/README.md`, "The
-audio tools".
+the backend (`miniaudio`, or `null` where no output device opened). `--audio simulated` mixes on a
+device's thread with no sound card, which is how the window tests run, and `--audio off`
+on the null backend. See `editor/README.md`, "The audio tools".
 Stop older sample runtimes when switching projects: each active host continues rendering even
 without an attached editor and can delay the visible viewport on the same GPU.
 

@@ -10,8 +10,8 @@
 
 namespace cy::sample::editor_window {
 
-SceneAudio::SceneAudio(Allocator& allocator, std::string project) noexcept
-    : allocator_(&allocator), project_(std::move(project)) {}
+SceneAudio::SceneAudio(Allocator& allocator, std::string project, std::string_view output) noexcept
+    : allocator_(&allocator), project_(std::move(project)), output_(output) {}
 
 SceneAudio::~SceneAudio() {
     // The server stops the device's callback before the device goes.
@@ -19,22 +19,33 @@ SceneAudio::~SceneAudio() {
     device_.reset();
 }
 
-Status SceneAudio::initialize() noexcept {
+bool SceneAudio::open_device() noexcept {
 #if defined(CY_EDITOR_WINDOW_HAS_DEVICE_AUDIO)
-    device_ = std::make_unique<audio::MiniaudioBackend>(*allocator_);
-    authoring_ = std::make_unique<editor::AudioAuthoring>(*allocator_, device_.get());
-    if (Status opened = authoring_->initialize(); opened) {
-        authoring_->set_project(project_);
-        return authoring_->apply_project_mixer();
-    } else {
-        std::fprintf(stderr,
-                     "cy_editor_window_runtime: audio: the output device did not open (%s); "
-                     "mixing on the null backend, silently\n",
-                     opened.error().message);
+    if (output_ == "off") {
+        return false;
     }
+    device_ = std::make_unique<audio::MiniaudioBackend>(
+        *allocator_, audio::MiniaudioOptions{output_ == "simulated"});
+    authoring_ = std::make_unique<editor::AudioAuthoring>(*allocator_, device_.get());
+    const Status opened = authoring_->initialize();
+    if (opened) {
+        return true;
+    }
+    std::fprintf(stderr,
+                 "cy_editor_window_runtime: audio: the output device did not open (%s); "
+                 "mixing on the null backend, silently\n",
+                 opened.error().message);
     authoring_.reset();
     device_.reset();
 #endif
+    return false;
+}
+
+Status SceneAudio::initialize() noexcept {
+    if (open_device()) {
+        authoring_->set_project(project_);
+        return authoring_->apply_project_mixer();
+    }
     authoring_ = std::make_unique<editor::AudioAuthoring>(*allocator_);
     if (Status opened = authoring_->initialize(); !opened) {
         authoring_.reset();

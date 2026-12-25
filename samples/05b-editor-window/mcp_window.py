@@ -178,7 +178,7 @@ class Session:
                 self.runtime = subprocess.Popen(
                     [str(runtime), "--project", str(root), "--world", world, "--socket", viewport,
                      "--host", host, "--width", "1280", "--height", "720", "--rate", "60",
-                     "--seconds", "600", "--no-validation"],
+                     "--seconds", "600", "--no-validation", "--audio", "simulated"],
                     cwd=ROOT, stdout=self.log, stderr=subprocess.STDOUT, text=True,
                 )
                 wait_for_runtime(self.runtime, viewport, host)

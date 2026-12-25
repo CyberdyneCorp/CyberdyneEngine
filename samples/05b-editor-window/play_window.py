@@ -8,8 +8,8 @@ This plays the same level, samples/17-authored-world/playable, in the editor a p
 part of the engine that is only there when something is drawn can keep Play from starting.
 
   1. Play starts, and is still running seconds later.
-  2. The Game view shows the level.
-  3. Stop ends it, with every body simulated and the document as it was.
+  2. The Game view shows the level, and its wind is heard on a device's thread.
+  3. Stop ends it and every sound, with every body simulated and the document as it was.
 
 Needs a display, a Vulkan device and a Swift toolchain; exits 3 where it cannot run.
 `--shots <directory>` keeps the viewport captures.
@@ -31,6 +31,7 @@ ROOT = SAMPLE.parents[1]
 sys.path.insert(0, str(ROOT / "samples" / "harness"))
 sys.path.insert(0, str(SAMPLE))
 from artefact import Failed, Report, expect  # noqa: E402
+from audio_window import status  # noqa: E402
 from mcp_window import Session, require_pillow, settle  # noqa: E402
 from window import binaries  # noqa: E402
 
@@ -90,9 +91,16 @@ def act_play(session: Session, shots: Path, report: Report) -> None:
     colour = greenness(ground)
     expect(colour >= DRAWN, f"the Game view shows no ground: {colour:.2f} of it is green or brown")
     report.did("the Game view shows it", f"{colour:.2f} of its lower half is ground")
+    heard = settle(lambda: status(session), lambda s: float(s.get("play_voices", 0)) > 0, 15.0)
+    expect(float(heard.get("play_voices", 0)) == 1 and float(heard.get("bus.Ambience.peak", 0)) > 0,
+           f"the level's wind is not heard: {heard}")
+    report.did("its wind is heard", f"on {heard['backend']}, peak {heard['bus.Ambience.peak']}")
     session.mcp.tool("play.leave", {})
     now = settle(lambda: state(session), lambda s: s == "editing", 20.0)
     expect(now == "editing", f"Stop left the editor '{now}'")
+    left = settle(lambda: status(session), lambda s: float(s.get("active_voices", 1)) == 0, 15.0)
+    expect(float(left.get("active_voices", 1)) == 0, f"sounds went on after Stop: {left}")
+    report.did("and nothing is, after Stop")
 
 
 def check_log(log: Path, report: Report) -> None:

@@ -11,6 +11,7 @@
 #include <cmath>
 #include <filesystem>
 #include <fstream>
+#include <sstream>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -62,7 +63,9 @@ constexpr std::string_view kSource = R"(node 16 - "" "Mill"
 [[nodiscard]] std::string slurp(const files::path& path) {
     std::ifstream file(path, std::ios::binary);
     CY_REQUIRE(file.good());
-    return {std::istreambuf_iterator<char>(file), {}};
+    std::ostringstream text;
+    text << file.rdbuf();
+    return text.str();
 }
 
 void spill(const files::path& path, std::string_view bytes) {
@@ -163,7 +166,7 @@ struct Heard {
 /// 40 ms of the world heard from `ear`, the first half of it left to settle.
 [[nodiscard]] Heard hear(WorldSound& sound, cy::audio::NullAudioBackend& device, Vec3 ear,
                          bool paused = false) {
-    std::vector<f32> samples(960U * 2U);
+    std::vector<f32> samples(usize{960} * 2);
     for (int frame = 0; frame < 2; ++frame) {
         sound.frame(0.02F, paused, ear, {0.0F, 0.0F, -1.0F});
         CY_REQUIRE_EQ(device.advance(samples.data(), 960), 960U);
@@ -251,10 +254,11 @@ CY_TEST_CASE("world sound: what a world can play is carried, the same bytes each
     std::string detail;
     CY_REQUIRE(project.cook(detail, "a").has_value());
     CY_REQUIRE(project.cook(detail, "b").has_value());
-    CY_CHECK(slurp(project.out("a") + "/world.cypak") == slurp(project.out("b") + "/world.cypak"));
+    CY_CHECK(
+        (slurp(project.out("a") + "/world.cypak") == slurp(project.out("b") + "/world.cypak")));
     for (const char* file : {"game/audio/mixer.cymixer", "sounds/mill.cycue", "sounds/mill.wav"}) {
         CY_TEST_INFO(file);
-        CY_CHECK(slurp(project.at(file)) == slurp(project.out("a") + "/project/" + file));
+        CY_CHECK((slurp(project.at(file)) == slurp(project.out("a") + "/project/" + file)));
     }
     // Nothing in this world could play it.
     CY_CHECK_FALSE(files::exists(project.out("a") + "/project/sounds/unused.cycue"));

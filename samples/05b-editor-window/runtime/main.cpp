@@ -156,6 +156,8 @@ struct Options {
     /// backend integrates motion and resolves no contacts, so a sphere would fall through the
     /// floor and the artefact would photograph it doing so.
     const char* physics = "";
+    /// `device`, `simulated` or `off`: scene_audio.h.
+    const char* audio = "device";
     u32 width = 1280;
     u32 height = 720;
     u32 buffers = 4;
@@ -231,6 +233,7 @@ struct DeviceOwner {
     options.adapter = value_of(argc, argv, "--adapter", options.adapter);
     options.layout_path = value_of(argc, argv, "--layout", options.layout_path);
     options.physics = value_of(argc, argv, "--physics", options.physics);
+    options.audio = value_of(argc, argv, "--audio", options.audio);
     options.width = static_cast<u32>(number_of(argc, argv, "--width", options.width));
     options.height = static_cast<u32>(number_of(argc, argv, "--height", options.height));
     options.buffers = static_cast<u32>(number_of(argc, argv, "--buffers", options.buffers));
@@ -2245,7 +2248,7 @@ int main(int argc, char** argv) {
         start_play_session(allocator, options, view_world, play);
 
         // Before the scripts that borrow its Swift adapter, so it is destroyed after them.
-        SceneAudio audio(allocator, options.project);
+        SceneAudio audio(allocator, options.project, options.audio);
         if (Status sounding = audio.initialize(); !sounding) {
             report("audio", sounding.error());
             return 1;

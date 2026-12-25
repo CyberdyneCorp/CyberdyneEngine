@@ -57,7 +57,9 @@ The first vertical slice supports:
   keeps its voices, and it refuses a cyclic, dangling or overlong mixer before touching the graph.
   It loads `cycue 1` cues from a generated tone or a 48 kHz WAV. At Play it applies the project's
   `game/audio/mixer.cymixer`, names every project cue for ABI 1.3's `audio_find_cue`, and starts each
-  autoplaying `cy::audio::AudioSource`. `tests/data/audio_*` holds the wire the Rust editor's
+  autoplaying `cy::audio::AudioSource`. That player is `cy::game_backend::ProjectSound`
+  (`src/game_backend/sound/`), which a packaged world uses too; `AudioAuthoring` adds the previews and
+  the wire. `tests/data/audio_*` holds the wire the Rust editor's
   suites read and write.
 
 - `ui.catalogue.get` and `ui.preview.render` — the UI layout editor's (#29), answered by

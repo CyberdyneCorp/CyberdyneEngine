@@ -88,6 +88,13 @@ type 20 runtime "Camera"
   field 67 float "projection.near" "The authored projection.near value."
   field 68 float "projection.far" "The authored projection.far value."
   field 69 bool "enabled" "The authored enabled value."
+type 21 runtime "cy::audio::AudioSource"
+  field 70 text "cue" "The audio source's cue."
+  field 71 float "min_distance" "The audio source's min_distance."
+  field 72 float "max_distance" "The audio source's max_distance."
+  field 73 text "attenuation" "The audio source's attenuation."
+  field 74 bool "autoplay" "The audio source's autoplay."
+  field 75 bool "enabled" "The audio source's enabled."
 node 0 - "" "Terrain"
   component 8
     field 9 ""
@@ -362,3 +369,15 @@ node 23 - "" "Camera"
     field 67 0.1
     field 68 10000
     field 69 true
+node 24 - "" "wind"
+  component 3
+    field 3 0 0 0 1
+    field 4 24 4 22
+    field 5 1 1 1
+  component 21
+    field 70 "game/audio/cues/wind.cycue"
+    field 71 12
+    field 72 90
+    field 73 "linear"
+    field 74 true
+    field 75 true

@@ -15,6 +15,7 @@
 
 #include <memory>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "scene.h"
@@ -23,7 +24,9 @@ namespace cy::sample::editor_window {
 
 class SceneAudio {
 public:
-    SceneAudio(Allocator& allocator, std::string project) noexcept;
+    /// `output` is `off` for the null backend, `simulated` for a device's thread with no sound card
+    /// behind it, or anything else for the machine's output device.
+    SceneAudio(Allocator& allocator, std::string project, std::string_view output = {}) noexcept;
     ~SceneAudio();
     SceneAudio(const SceneAudio&) = delete;
     SceneAudio& operator=(const SceneAudio&) = delete;
@@ -59,8 +62,11 @@ public:
         const scene::serialization::World& world) noexcept;
 
 private:
+    [[nodiscard]] bool open_device() noexcept;
+
     Allocator* allocator_;
     std::string project_;
+    std::string output_;
     std::unique_ptr<audio::AudioBackend> device_;
     std::unique_ptr<editor::AudioAuthoring> authoring_;
     std::vector<editor::EmitterMarker> markers_;
