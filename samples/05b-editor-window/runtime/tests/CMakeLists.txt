@@ -88,6 +88,8 @@ function(cy_editor_window_runtime_declare_tests)
                 "${tests_dir}/test_editor_clouds.cpp"
                 "${tests_dir}/../authored_components.cpp"
                 "${tests_dir}/../authored_frame.cpp"
+                "${tests_dir}/../graph_surface.cpp"
+                "${tests_dir}/../surface_programs.cpp"
                 "${tests_dir}/../ground_materials.cpp"
                 "${tests_dir}/../painted_plants.cpp"
                 "${tests_dir}/../terrain_detail.cpp"
@@ -95,6 +97,7 @@ function(cy_editor_window_runtime_declare_tests)
                 "${tests_dir}/../gi_runtime.cpp"
                 "${tests_dir}/../overlay.cpp"
                 "${tests_dir}/../material_runtime.cpp"
+                "${tests_dir}/../scene_program.cpp"
                 "${tests_dir}/../wind_field_preview.cpp"
                 "${tests_dir}/../world_view.cpp"
                 "${CMAKE_SOURCE_DIR}/tests/render/golden.cpp"
@@ -129,6 +132,8 @@ function(cy_editor_window_runtime_declare_tests)
                 "${tests_dir}/test_authored_frame.cpp"
                 "${tests_dir}/../authored_components.cpp"
                 "${tests_dir}/../authored_frame.cpp"
+                "${tests_dir}/../graph_surface.cpp"
+                "${tests_dir}/../surface_programs.cpp"
                 "${tests_dir}/../ground_materials.cpp"
                 "${tests_dir}/../painted_plants.cpp"
                 "${tests_dir}/../terrain_detail.cpp"
@@ -136,6 +141,7 @@ function(cy_editor_window_runtime_declare_tests)
                 "${tests_dir}/../gi_runtime.cpp"
                 "${tests_dir}/../overlay.cpp"
                 "${tests_dir}/../material_runtime.cpp"
+                "${tests_dir}/../scene_program.cpp"
                 "${tests_dir}/../wind_field_preview.cpp"
                 "${tests_dir}/../world_view.cpp"
             DEPENDENCIES
@@ -191,6 +197,8 @@ function(cy_editor_window_runtime_declare_tests)
                 "${tests_dir}/test_terrain_layers.cpp"
                 "${tests_dir}/../authored_components.cpp"
                 "${tests_dir}/../authored_frame.cpp"
+                "${tests_dir}/../graph_surface.cpp"
+                "${tests_dir}/../surface_programs.cpp"
                 "${tests_dir}/../ground_materials.cpp"
                 "${tests_dir}/../painted_plants.cpp"
                 "${tests_dir}/../terrain_detail.cpp"
@@ -198,6 +206,7 @@ function(cy_editor_window_runtime_declare_tests)
                 "${tests_dir}/../gi_runtime.cpp"
                 "${tests_dir}/../overlay.cpp"
                 "${tests_dir}/../material_runtime.cpp"
+                "${tests_dir}/../scene_program.cpp"
                 "${tests_dir}/../wind_field_preview.cpp"
                 "${tests_dir}/../world_view.cpp"
                 "${CMAKE_SOURCE_DIR}/tests/render/golden.cpp"
@@ -225,6 +234,8 @@ function(cy_editor_window_runtime_declare_tests)
                 "${tests_dir}/test_terrain_detail.cpp"
                 "${tests_dir}/../authored_components.cpp"
                 "${tests_dir}/../authored_frame.cpp"
+                "${tests_dir}/../graph_surface.cpp"
+                "${tests_dir}/../surface_programs.cpp"
                 "${tests_dir}/../ground_materials.cpp"
                 "${tests_dir}/../painted_plants.cpp"
                 "${tests_dir}/../terrain_detail.cpp"
@@ -232,6 +243,7 @@ function(cy_editor_window_runtime_declare_tests)
                 "${tests_dir}/../gi_runtime.cpp"
                 "${tests_dir}/../overlay.cpp"
                 "${tests_dir}/../material_runtime.cpp"
+                "${tests_dir}/../scene_program.cpp"
                 "${tests_dir}/../wind_field_preview.cpp"
                 "${tests_dir}/../world_view.cpp"
                 "${CMAKE_SOURCE_DIR}/tests/render/golden.cpp"
@@ -259,6 +271,8 @@ function(cy_editor_window_runtime_declare_tests)
                 "${tests_dir}/test_foliage.cpp"
                 "${tests_dir}/../authored_components.cpp"
                 "${tests_dir}/../authored_frame.cpp"
+                "${tests_dir}/../graph_surface.cpp"
+                "${tests_dir}/../surface_programs.cpp"
                 "${tests_dir}/../ground_materials.cpp"
                 "${tests_dir}/../painted_plants.cpp"
                 "${tests_dir}/../terrain_detail.cpp"
@@ -266,6 +280,7 @@ function(cy_editor_window_runtime_declare_tests)
                 "${tests_dir}/../gi_runtime.cpp"
                 "${tests_dir}/../overlay.cpp"
                 "${tests_dir}/../material_runtime.cpp"
+                "${tests_dir}/../scene_program.cpp"
                 "${tests_dir}/../wind_field_preview.cpp"
                 "${tests_dir}/../world_view.cpp"
                 "${CMAKE_SOURCE_DIR}/tests/render/golden.cpp"
@@ -288,6 +303,53 @@ function(cy_editor_window_runtime_declare_tests)
             SKIP_REGULAR_EXPRESSION "no Vulkan device on this machine")
     endif()
 
+    # A PROJECT'S MATERIAL GRAPHS IN THE SCENE, each compared with the imported material that says the
+    # same. Vulkan only: what the Metal viewport makes of a graph is the Metal suites'.
+    if(LINUX AND CY_RENDERER_VULKAN)
+        cy_add_test(
+            NAME editor_surface_materials
+            KIND smoke
+            SOURCES
+                "${tests_dir}/test_surface_materials.cpp"
+                "${tests_dir}/../authored_components.cpp"
+                "${tests_dir}/../authored_frame.cpp"
+                "${tests_dir}/../graph_surface.cpp"
+                "${tests_dir}/../surface_programs.cpp"
+                "${tests_dir}/../ground_materials.cpp"
+                "${tests_dir}/../painted_plants.cpp"
+                "${tests_dir}/../terrain_detail.cpp"
+                "${tests_dir}/../terrain_ground.cpp"
+                "${tests_dir}/../gi_runtime.cpp"
+                "${tests_dir}/../overlay.cpp"
+                "${tests_dir}/../material_runtime.cpp"
+                "${tests_dir}/../scene_program.cpp"
+                "${tests_dir}/../wind_field_preview.cpp"
+                "${tests_dir}/../world_view.cpp"
+                "${CMAKE_SOURCE_DIR}/tests/render/golden.cpp"
+            DEPENDENCIES
+                cy::rendering-layered-ground cy::rendering-layered-surface cy::terrain
+                cy::foliage cy::foliage-grass cy::rendering-foliage-surface cy_sample_plants
+                cy::rendering-pipeline cy::rendering-sky-gpu cy::rendering-skinning cy::import
+                cy::core-assets cy::graph-material cy::sample-first-light cy::scene-serialization
+                cy::scene cy::editor-backend cy::rendering-material-slang cy::shader
+                cy::rendering-lightmaps cy::rendering-gi-gpu cy::game-backend-illumination
+                cy::gameplay-play cy::weather cy::rhi-vulkan cy::rhi-null
+            DEFINITIONS
+                "CY_TEST_PROJECT=\"${CMAKE_SOURCE_DIR}\""
+                "CY_COOKED_PLANTS=\"${cooked_plants}\""
+                "CY_EDITOR_ENGINE_ROOT=\"${CMAKE_SOURCE_DIR}\""
+                "CY_SHADER_STAGE_PARENT=\"${CMAKE_SOURCE_DIR}/src/rendering\"")
+        target_include_directories(cy_test_smoke_editor_surface_materials PRIVATE
+                                   "${tests_dir}/.." "${CMAKE_SOURCE_DIR}/tests/render")
+        set_tests_properties(smoke.editor_surface_materials PROPERTIES
+            SKIP_REGULAR_EXPRESSION "no Vulkan device on this machine")
+        if(CY_SHADER_SLANG)
+            target_link_libraries(cy_test_smoke_editor_surface_materials PRIVATE cy::shader-slang)
+            target_compile_definitions(cy_test_smoke_editor_surface_materials PRIVATE
+                                       CY_SHADER_SLANG=1)
+        endif()
+    endif()
+
     if(APPLE AND CY_RENDERER_METAL AND CY_SHADER_SLANG)
         cy_add_test(
             NAME editor_authored_frame_metal
@@ -296,6 +358,8 @@ function(cy_editor_window_runtime_declare_tests)
                 "${tests_dir}/test_authored_frame.cpp"
                 "${tests_dir}/../authored_components.cpp"
                 "${tests_dir}/../authored_frame.cpp"
+                "${tests_dir}/../graph_surface.cpp"
+                "${tests_dir}/../surface_programs.cpp"
                 "${tests_dir}/../ground_materials.cpp"
                 "${tests_dir}/../painted_plants.cpp"
                 "${tests_dir}/../terrain_detail.cpp"
@@ -303,6 +367,7 @@ function(cy_editor_window_runtime_declare_tests)
                 "${tests_dir}/../gi_runtime.cpp"
                 "${tests_dir}/../overlay.cpp"
                 "${tests_dir}/../material_runtime.cpp"
+                "${tests_dir}/../scene_program.cpp"
                 "${tests_dir}/../wind_field_preview.cpp"
                 "${tests_dir}/../world_view.cpp"
             DEPENDENCIES
@@ -339,6 +404,7 @@ function(cy_editor_window_runtime_declare_tests)
             SOURCES
                 "${tests_dir}/test_material_metal.cpp"
                 "${tests_dir}/../material_runtime.cpp"
+                "${tests_dir}/../scene_program.cpp"
                 "${tests_dir}/../wind_field_preview.cpp"
                 "${tests_dir}/../world_view.cpp"
             DEPENDENCIES
@@ -365,6 +431,8 @@ function(cy_editor_window_runtime_declare_tests)
                 "${tests_dir}/test_editor_ocean.cpp"
                 "${tests_dir}/../authored_components.cpp"
                 "${tests_dir}/../authored_frame.cpp"
+                "${tests_dir}/../graph_surface.cpp"
+                "${tests_dir}/../surface_programs.cpp"
                 "${tests_dir}/../ground_materials.cpp"
                 "${tests_dir}/../painted_plants.cpp"
                 "${tests_dir}/../terrain_detail.cpp"
@@ -372,6 +440,7 @@ function(cy_editor_window_runtime_declare_tests)
                 "${tests_dir}/../gi_runtime.cpp"
                 "${tests_dir}/../overlay.cpp"
                 "${tests_dir}/../material_runtime.cpp"
+                "${tests_dir}/../scene_program.cpp"
                 "${tests_dir}/../wind_field_preview.cpp"
                 "${tests_dir}/../world_view.cpp"
                 "${CMAKE_SOURCE_DIR}/tests/render/golden.cpp"
@@ -715,6 +784,7 @@ function(cy_editor_window_runtime_declare_tests)
     # Keep every device test using AuthoredFrame on the same surface pipeline as the host.
     foreach(target cy_test_smoke_editor_ocean cy_test_smoke_editor_terrain_layers
                    cy_test_smoke_editor_terrain_detail cy_test_smoke_editor_foliage
+                   cy_test_smoke_editor_surface_materials
                    cy_test_smoke_editor_volumetric_clouds
                    cy_test_smoke_editor_authored_frame_metal
                    cy_test_smoke_editor_authored_frame_vulkan)

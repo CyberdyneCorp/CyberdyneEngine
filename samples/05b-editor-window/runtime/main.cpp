@@ -341,6 +341,8 @@ private:
 struct Host {
     Options options;
     AuthoredFrame* authored_frame = nullptr;
+    /// Those last reported.
+    std::vector<MaterialProblem> material_problems;
 #if defined(CY_EDITOR_WINDOW_HAS_VFX)
     SceneVfxRuntime* scene_vfx = nullptr;
 #endif
@@ -1590,6 +1592,22 @@ void draw_frame_overlays(Host& host, const Canvas& canvas) noexcept {
 }
 #endif
 
+/// Say which objects are drawn magenta, and why, when that changes.
+void report_material_problems(Host& host) {
+    const Span<const MaterialProblem> problems = host.authored_frame->material_problems();
+    if (std::ranges::equal(problems, host.material_problems)) {
+        return;
+    }
+    host.material_problems.assign(problems.begin(), problems.end());
+    for (const MaterialProblem& problem : problems) {
+        std::fprintf(stderr, "%s: material: '%s' cannot be drawn with %s: %s\n", kTag,
+                     problem.object.c_str(), problem.material.c_str(), problem.reason);
+    }
+    if (problems.empty()) {
+        std::fprintf(stderr, "%s: material: every object draws with its own again\n", kTag);
+    }
+}
+
 [[nodiscard]] bool render_frame_texels(Host& host, f32 time_seconds,
                                        Span<const u32>& texels) noexcept {
     if (host.authored_frame != nullptr) {
@@ -1640,6 +1658,7 @@ void draw_frame_overlays(Host& host, const Canvas& canvas) noexcept {
             report("authored frame", frame.error());
             return false;
         }
+        report_material_problems(host);
         texels = host.authored_frame->pixels();
     } else {
 #if defined(CY_EDITOR_MATERIAL_RUNTIME) && CY_EDITOR_MATERIAL_RUNTIME
@@ -2169,6 +2188,11 @@ int main(int argc, char** argv) {
                 report("authored scene", prepared.error());
                 return 1;
             }
+#if defined(__linux__)
+            // From here on there is a picture to keep moving. Elsewhere a thread's stack is too
+            // small for the shader compiler, and an edit waits for it.
+            authored_frame.compile_materials_in_background(true);
+#endif
 #if defined(CY_EDITOR_WINDOW_HAS_VFX)
             if (Status initialized = scene_vfx.initialize(); !initialized) {
                 report("scene VFX", initialized.error());

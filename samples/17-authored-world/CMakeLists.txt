@@ -79,6 +79,8 @@ cy_add_module(
         world_view.cpp
         "${authored_viewport}/authored_components.cpp"
         "${authored_viewport}/authored_frame.cpp"
+        "${authored_viewport}/graph_surface.cpp"
+        "${authored_viewport}/surface_programs.cpp"
         "${authored_viewport}/ground_materials.cpp"
         "${authored_viewport}/ocean_preview.cpp"
         "${authored_viewport}/painted_plants.cpp"

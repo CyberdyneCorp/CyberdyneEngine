@@ -59,12 +59,15 @@ cy_add_module(
     SOURCES
         authored_components.cpp
         authored_frame.cpp
+        graph_surface.cpp
+        surface_programs.cpp
         ocean_preview.cpp
         gi_runtime.cpp
         graph_runtime.cpp
         layout_file.cpp
         main.cpp
         material_runtime.cpp
+        scene_program.cpp
         nav_overlay.cpp
         nav_runtime.cpp
         overlay.cpp
@@ -150,10 +153,15 @@ target_compile_definitions(
     CY_SHADER_STAGE_PARENT="${CMAKE_SOURCE_DIR}/src/rendering"
     CY_COOKED_PLANTS="${cooked_plants}"
     CY_EDITOR_ENGINE_ROOT="${CMAKE_SOURCE_DIR}")
-if(APPLE AND CY_SHADER_SLANG)
+# The compiler an authored world's material graphs need. Without it the viewport draws a graph of one
+# constant colour, and any other in the error material, saying why.
+if(CY_SHADER_SLANG)
     target_link_libraries(cy_editor_window_runtime PRIVATE cy::shader-slang)
-    target_compile_definitions(cy_editor_window_runtime PRIVATE CY_SHADER_SLANG=1
-                                                                  CY_EDITOR_MATERIAL_RUNTIME=1)
+    target_compile_definitions(cy_editor_window_runtime PRIVATE CY_SHADER_SLANG=1)
+    if(APPLE)
+        # The Metal preview of a graph on the first-light mesh.
+        target_compile_definitions(cy_editor_window_runtime PRIVATE CY_EDITOR_MATERIAL_RUNTIME=1)
+    endif()
 endif()
 
 # Jolt, and the macro that tells main.cpp it is there. The two lines go together: `CY_PHYSICS` is a

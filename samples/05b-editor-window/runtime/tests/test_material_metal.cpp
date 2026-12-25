@@ -116,7 +116,7 @@ material scene_sway {
                                         rendering::material::QualityTier::High);
     CY_REQUIRE(program != nullptr);
     Array<char> unit(allocator());
-    CY_REQUIRE(assemble_scene_material_vertex_unit(*program, unit));
+    CY_REQUIRE(assemble_scene_material_unit(*program, unit));
     const std::string_view text(unit.data(), unit.size());
     CY_CHECK(text.find("cySceneMaterialVertex") != std::string_view::npos);
     CY_CHECK(text.find("cySceneMaterialShadowVertex") != std::string_view::npos);
@@ -126,7 +126,7 @@ material scene_sway {
     CY_CHECK(text.find("sceneMaterialTime() - sceneMaterialDelta()") != std::string_view::npos);
     CY_CHECK(text.find("previousInstance.row0 = cyMaterialPreviousTransform.row0") !=
              std::string_view::npos);
-    auto stages = compile_scene_material_vertices(*program, allocator());
+    auto stages = compile_scene_material_stages(*program, allocator());
     CY_REQUIRE(stages.has_value());
     CY_CHECK_GT(stages->visible.bytes().size(), 0U);
     CY_CHECK_GT(stages->shadow.bytes().size(), 0U);
@@ -144,18 +144,18 @@ CY_TEST_CASE("authored scene interpolants reach the compiled surface fragment") 
                                         rendering::material::QualityTier::High);
     CY_REQUIRE(program != nullptr);
     Array<char> unit(allocator());
-    CY_REQUIRE(assemble_scene_material_vertex_unit(*program, unit));
+    CY_REQUIRE(assemble_scene_material_unit(*program, unit));
     const std::string_view shader(unit.data(), unit.size());
     CY_CHECK(shader.find("vertex_tint : TEXCOORD5") != std::string_view::npos);
     CY_CHECK(shader.find("output.vertex_tint = evaluated.material.tint") != std::string_view::npos);
     CY_CHECK(shader.find("ctx.attributes.tint = input.vertex_tint") != std::string_view::npos);
     CY_CHECK(shader.find("cyShadeForward(cyResolveSurface(compiled), frameInput)") !=
              std::string_view::npos);
-    auto metal = compile_scene_material_vertices(*program, allocator());
+    auto metal = compile_scene_material_stages(*program, allocator());
     CY_REQUIRE(metal.has_value());
     CY_CHECK_GT(metal->visible.bytes().size(), 0U);
     CY_CHECK_GT(metal->fragment.bytes().size(), 0U);
-    auto spirv = compile_scene_material_vertices(*program, allocator(), shader::Target::SpirV);
+    auto spirv = compile_scene_material_stages(*program, allocator(), shader::Target::SpirV);
     CY_REQUIRE(spirv.has_value());
     CY_CHECK_GT(spirv->visible.bytes().size(), 0U);
     CY_CHECK_GT(spirv->fragment.bytes().size(), 0U);

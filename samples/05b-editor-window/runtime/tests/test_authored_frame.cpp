@@ -1077,7 +1077,7 @@ namespace {
 void check_vertex_stages_refused_without_slang(
     const rendering::material::CompiledProgram& program) {
     for (const shader::Target target : {shader::Target::Msl, shader::Target::SpirV}) {
-        auto stages = compile_scene_material_vertices(program, allocator(), target);
+        auto stages = compile_scene_material_stages(program, allocator(), target);
         CY_REQUIRE_FALSE(stages.has_value());
         CY_CHECK(std::string_view(stages.error().message).find("Slang") != std::string_view::npos);
     }
@@ -1100,12 +1100,12 @@ CY_TEST_CASE("authored scene compiles a surface beside its vertex graph") {
                                          rendering::material::QualityTier::High);
     CY_REQUIRE(program != nullptr);
 #if defined(CY_SHADER_SLANG) && CY_SHADER_SLANG
-    auto stages = compile_scene_material_vertices(*program, allocator());
+    auto stages = compile_scene_material_stages(*program, allocator());
     CY_REQUIRE(stages.has_value());
     CY_CHECK_GT(stages->visible.bytes().size(), 0U);
     CY_CHECK_GT(stages->depth.bytes().size(), 0U);
     CY_CHECK_GT(stages->shadow.bytes().size(), 0U);
-    auto spirv = compile_scene_material_vertices(*program, allocator(), shader::Target::SpirV);
+    auto spirv = compile_scene_material_stages(*program, allocator(), shader::Target::SpirV);
     CY_REQUIRE(spirv.has_value());
     CY_CHECK_GT(spirv->visible.bytes().size(), 0U);
     CY_CHECK_GT(spirv->depth.bytes().size(), 0U);
@@ -1116,11 +1116,11 @@ CY_TEST_CASE("authored scene compiles a surface beside its vertex graph") {
     const auto* animated_program = animated->find(rendering::material::ProgramKind::Primary,
                                                   rendering::material::QualityTier::High);
     CY_REQUIRE(animated_program != nullptr);
-    auto animated_stages = compile_scene_material_vertices(*animated_program, allocator());
+    auto animated_stages = compile_scene_material_stages(*animated_program, allocator());
     CY_REQUIRE(animated_stages.has_value());
     CY_CHECK_GT(animated_stages->depth.bytes().size(), 0U);
     Array<char> animated_unit(allocator());
-    CY_REQUIRE(assemble_scene_material_vertex_unit(*animated_program, animated_unit));
+    CY_REQUIRE(assemble_scene_material_unit(*animated_program, animated_unit));
     const std::string_view source(animated_unit.data(), animated_unit.size());
     CY_CHECK(source.find("ctx.attributes.time_seconds = timeSeconds;") != std::string_view::npos);
     const usize current = source.find("let current = sceneMaterialRelative(");
@@ -1152,7 +1152,7 @@ CY_TEST_CASE("committed sine sway material cooks and renders in its authored sce
                                          rendering::material::QualityTier::High);
     CY_REQUIRE(program != nullptr);
     Array<char> unit(allocator());
-    CY_REQUIRE(assemble_scene_material_vertex_unit(*program, unit));
+    CY_REQUIRE(assemble_scene_material_unit(*program, unit));
     CY_CHECK(std::string_view(unit.data(), unit.size()).find("sin(") != std::string_view::npos);
 
     Array<u8> world_bytes(allocator());
@@ -1221,7 +1221,7 @@ CY_TEST_CASE("authored scene graph lowers an interpolant into its forward fragme
     CY_REQUIRE(program != nullptr);
     CY_REQUIRE_EQ(program->module.vertex_interpolants().size(), 1U);
 #if defined(CY_SHADER_SLANG) && CY_SHADER_SLANG
-    auto stages = compile_scene_material_vertices(*program, allocator());
+    auto stages = compile_scene_material_stages(*program, allocator());
     CY_REQUIRE(stages.has_value());
     CY_CHECK_GT(stages->visible.bytes().size(), 0U);
     CY_CHECK_GT(stages->fragment.bytes().size(), 0U);
@@ -1354,6 +1354,11 @@ Status render_textured_block(const CookedTextureHeader& header, usize pixel_byte
         AuthoredFrame frame(allocator(), **device);
         CY_REQUIRE(frame.initialize(64, 64, root.string().c_str(), true, true));
         rendered = frame.render(world, camera(), true, nullptr, 0.0F);
+        // A material that cannot be drawn is the object's problem, and the picture goes on.
+        if (rendered && !frame.material_problems().empty()) {
+            rendered = Status(make_unexpected(
+                Error{ErrorCode::InvalidArgument, "the material was reported as undrawable", 0}));
+        }
     }
     rhi::destroy_device(allocator(), *device);
     std::error_code ignored;
@@ -1423,7 +1428,7 @@ CY_TEST_CASE("authored scene binds weather wind for a vertex field graph") {
         const auto* program = compiled->find(rendering::material::ProgramKind::Primary,
                                              rendering::material::QualityTier::High);
         CY_REQUIRE(program != nullptr);
-        auto msl = compile_scene_material_vertices(*program, allocator(), shader::Target::Msl);
+        auto msl = compile_scene_material_stages(*program, allocator(), shader::Target::Msl);
         CY_REQUIRE(msl.has_value());
         CY_CHECK_FALSE(msl->visible.bytes().empty());
         ser::World world(allocator());
@@ -1577,7 +1582,12 @@ CY_TEST_CASE("authored scene selects compiled vertex pipelines for its graph mat
         }
         CY_REQUIRE(frame.preview(reference, saved));
         rhi::null::clear_command_log(**device);
-        CY_REQUIRE(frame.render(world, view));
+        const Status restored = frame.render(world, view);
+        if (!restored) {
+            std::fprintf(stderr, "scene restored to its saved graph: %s\n",
+                         restored.error().message);
+        }
+        CY_REQUIRE(restored);
         CY_CHECK_FALSE(frame.previous_material_transform(identity, previous));
         u32 restored_variants = 0;
         for (const auto& command : rhi::null::command_log(**device)) {

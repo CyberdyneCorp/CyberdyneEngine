@@ -65,6 +65,8 @@ constexpr u32 kSkinnedMaterialSlot = kMaterialCapacity - 1;
 /// The painted plants' materials, before it.
 constexpr u32 kPlantMaterials = 16;
 constexpr u32 kFirstPlantMaterial = kSkinnedMaterialSlot - kPlantMaterials;
+/// What an object is drawn with when its own material cannot be, before those.
+constexpr u32 kErrorMaterialSlot = kFirstPlantMaterial - 1;
 /// The scene's instances, then the painted plants.
 constexpr u32 kRows = kCapacity + PaintedPlants::kCapacity;
 constexpr u32 kDraws = kCapacity * 16U;
@@ -77,76 +79,8 @@ constexpr rhi::Format kOutputFormat = rhi::Format::Rgba8Srgb;
 /// The editor preview's studio fill: the flat ambient the Editor view adds to the sky's.
 constexpr f32 kStudioFill = 12000.0F;
 constexpr u32 kShadowExtent = 2048;
-
-/// Slang compacts entry-point MSL buffers even when their Vulkan sets are fixed. The Metal RHI
-/// binds argument buffers at set indices 0-3, followed by draw push constants at index 4.
-Status remap_scene_metal_buffer(std::string& source, std::string_view from,
-                                std::string_view to) noexcept {
-    const usize position = source.find(from);
-    if (position == std::string::npos ||
-        source.find(from, position + from.size()) != std::string::npos) {
-        return fail(ErrorCode::InvalidArgument, "scene material MSL buffer layout changed");
-    }
-    source.replace(position, from.size(), to.data(), to.size());
-    return ok();
-}
-
-Status unwrap_scene_metal_textures(std::string& source) noexcept {
-    constexpr std::string_view prefix = "(&kernelContext_";
-    constexpr std::string_view suffix = "->cyFrameGlobals_0->textures_0)->data_0[";
-    usize cursor = 0;
-    u32 replaced = 0;
-    usize end = source.find(suffix, cursor);
-    while (end != std::string::npos) {
-        const usize begin = source.rfind(prefix, end);
-        if (begin == std::string::npos) {
-            return fail(ErrorCode::InvalidArgument, "scene material MSL texture access changed");
-        }
-        const std::string context = source.substr(begin + 2, end - begin - 2);
-        if (context.find_first_not_of("kernelContext_0123456789") != std::string::npos ||
-            context.substr(0, sizeof("kernelContext_") - 1) != "kernelContext_") {
-            return fail(ErrorCode::InvalidArgument, "scene material MSL texture access changed");
-        }
-        const std::string direct = context + "->cyFrameGlobals_0->textures_0[";
-        source.replace(begin, end + suffix.size() - begin, direct);
-        cursor = begin + direct.size();
-        ++replaced;
-        end = source.find(suffix, cursor);
-    }
-    return replaced != 0
-               ? ok()
-               : fail(ErrorCode::InvalidArgument, "scene material MSL texture access missing");
-}
-
-Status fix_scene_metal_global_table(std::string& source) noexcept {
-    const auto replace = [&](std::string_view from, std::string_view to) -> Status {
-        return remap_scene_metal_buffer(source, from, to);
-    };
-    if (Status status =
-            replace("_Array_default_Texture2D128_0 textures_0;",
-                    "array<texture2d<float, access::sample>, 128> textures_0 [[id(1)]];");
-        !status) {
-        return status;
-    }
-    if (Status status = replace("CyGlobalsData_0 constant* globals_0;",
-                                "CyGlobalsData_0 constant* globals_0 [[id(0)]];");
-        !status) {
-        return status;
-    }
-    if (Status status = replace("sampler sampler_0;", "sampler sampler_0 [[id(129)]];"); !status) {
-        return status;
-    }
-    if (Status status = unwrap_scene_metal_textures(source); !status) {
-        return status;
-    }
-    if (Status status =
-            replace("CyFrameGlobalSet_default_0 constant* cyFrameGlobals_1 [[buffer(0)]]",
-                    "CyFrameGlobalSet_default_0 constant& cyFrameGlobals_1 [[buffer(0)]]");
-        !status) {
-        return status;
-    }
-    return replace("cyFrameGlobals_0 = cyFrameGlobals_1;", "cyFrameGlobals_0 = &cyFrameGlobals_1;");
-}
+/// The error material's radiance: about a sunlit wall's.
+constexpr f32 kErrorGlow = 6000.0F;
 
 /// `CyMaterialFieldBinding` in the generated Slang prelude: a scalar followed by a float3. The
 /// buffer is separate from the material's authored parameter block so field origin changes do not
@@ -161,99 +95,6 @@ static_assert(sizeof(SceneFieldBinding) == 32);
 static_assert(offsetof(SceneFieldBinding, camera_to_image) == 16);
 
 }  // namespace
-
-Expected<GraphColour, Error> graph_diffuse_colour(std::string_view source, Allocator& allocator,
-                                                  bool allow_vertex) noexcept {
-    graph::NodeRegistry registry(allocator);
-    if (Status status = graph::material::register_material_nodes(registry); !status) {
-        return make_unexpected(status.error());
-    }
-    graph::DiagnosticSink diagnostics(allocator);
-    auto parsed = graph::parse_graph(source, &registry, allocator, diagnostics);
-    if (!parsed) {
-        return make_unexpected(parsed.error());
-    }
-    if (diagnostics.errors() != 0) {
-        return fail(ErrorCode::InvalidArgument, "authored frame: material graph has unknown nodes");
-    }
-    const graph::Graph& authored = *parsed;
-    bool vertex = false;
-    for (const graph::GraphNode& node : authored.nodes()) {
-        if (node.type.text() == "material.vertex_output" ||
-            node.type.text() == "material.vertex_interpolant") {
-            vertex = true;
-        }
-    }
-    if (vertex && !allow_vertex) {
-        return fail(ErrorCode::Unsupported,
-                    "authored scene renderer has no vertex-stage material pass");
-    }
-    if (vertex) {
-        // The compiled fragment owns this graph's surface. The standard material table still
-        // needs a valid row for depth and draw setup, but its colour is not the shaded result.
-        return GraphColour{Vec4{1.0F, 1.0F, 1.0F, 1.0F}, {}, true};
-    }
-    if (!vertex && (authored.nodes().size() != 4 || authored.links().size() != 4)) {
-        return fail(ErrorCode::Unsupported,
-                    "authored frame: only constant-colour diffuse graphs are supported here");
-    }
-    graph::NodeKey output = graph::kInvalidNodeKey;
-    for (const graph::GraphNode& node : authored.nodes()) {
-        if (node.type.text() == "material.output") {
-            output = node.key;
-        }
-    }
-    graph::NodeKey diffuse = graph::kInvalidNodeKey;
-    graph::NodeKey colour = graph::kInvalidNodeKey;
-    graph::NodeKey opacity = graph::kInvalidNodeKey;
-    graph::NodeKey weight = graph::kInvalidNodeKey;
-    for (const graph::Link& link : authored.links()) {
-        if (link.to == output && link.to_pin.text() == "surface") {
-            diffuse = link.from;
-        }
-        if (link.to == output && link.to_pin.text() == "opacity") {
-            opacity = link.from;
-        }
-    }
-    for (const graph::Link& link : authored.links()) {
-        if (link.to == diffuse && link.to_pin.text() == "colour") {
-            colour = link.from;
-        }
-        if (link.to == diffuse && link.to_pin.text() == "weight") {
-            weight = link.from;
-        }
-    }
-    const graph::GraphNode* closure = authored.find_node(diffuse);
-    const graph::GraphNode* constant = authored.find_node(colour);
-    const graph::GraphNode* opacity_node = authored.find_node(opacity);
-    if (closure == nullptr || closure->type.text() != "material.diffuse" || constant == nullptr ||
-        (constant->type.text() != "material.constant" &&
-         constant->type.text() != "material.parameter") ||
-        opacity_node == nullptr || opacity_node->type.text() != "material.constant" ||
-        weight != opacity) {
-        return fail(ErrorCode::Unsupported,
-                    "authored frame: graph material requires a constant-colour diffuse surface");
-    }
-    const bool parameter = constant->type.text() == "material.parameter";
-    const graph::Literal* value =
-        authored.property(colour, Name::intern(parameter ? "default" : "value"));
-    const graph::Literal* type = authored.property(colour, Name::intern("type"));
-    const graph::Literal* alpha = authored.property(opacity, Name::intern("value"));
-    const graph::Literal* alpha_type = authored.property(opacity, Name::intern("type"));
-    if (value == nullptr || type == nullptr || type->text.text() != "float3") {
-        return fail(ErrorCode::Unsupported,
-                    "authored frame: graph material diffuse colour must be float3");
-    }
-    if (alpha == nullptr || alpha_type == nullptr || alpha_type->text.text() != "float" ||
-        alpha->value.x != 1.0F) {
-        return fail(ErrorCode::Unsupported,
-                    "authored frame: graph material opacity must be constant one");
-    }
-    const graph::Literal* symbol = authored.property(colour, Name::intern("symbol"));
-    return GraphColour{Vec4{value->value.x, value->value.y, value->value.z, 1.0F},
-                       parameter && symbol != nullptr ? std::string(symbol->text.text()) : "",
-                       vertex};
-}
 
 namespace {
 
@@ -503,6 +344,19 @@ struct AuthoredFrame::Skinned {
     u64 frame = 0;
 };
 
+/// One object's say over a graph's parameters.
+struct AuthoredFrame::ObjectParameters {
+    const ser::World& world;
+    const ser::WorldNode& node;
+    std::string component;
+    /// The saved graph while an edit of it is previewed.
+    const GraphSurface* saved = nullptr;
+
+    /// The object's value for a parameter, or null where it has none of that kind.
+    [[nodiscard]] const ser::WorldValue* override_of(std::string_view symbol,
+                                                     ParameterKind kind) const noexcept;
+};
+
 struct AuthoredFrame::Readback {
     ResourceId output = kInvalidResource;
     rhi::BufferHandle buffer;
@@ -511,20 +365,13 @@ struct AuthoredFrame::Readback {
     u32 row_length = 0;
 };
 
+/// One object's use of a compiled graph: the shared program, and what is the object's own.
 struct AuthoredFrame::MaterialVariant {
     u32 slot = 0;
-    std::string source;
-    rhi::ShaderModuleHandle depth_shader;
-    rhi::ShaderModuleHandle visible_shader;
-    rhi::ShaderModuleHandle shadow_shader;
-    rhi::ShaderModuleHandle fragment_shader;
-    rhi::GraphicsPipelineHandle depth_pipeline;
-    rhi::GraphicsPipelineHandle visible_pipeline;
-    rhi::GraphicsPipelineHandle shadow_pipeline;
+    std::shared_ptr<const SurfacePrograms::Program> program;
     rhi::BufferHandle parameters;
     rhi::BufferHandle previous_transform;
     rhi::BufferHandle field_parameters[rhi::kMaxFramesInFlight];
-    bool has_wind = false;
     rhi::DescriptorSetHandle descriptor_set;
 };
 
@@ -535,6 +382,7 @@ AuthoredFrame::AuthoredFrame(Allocator& allocator, rhi::Device& device) noexcept
       index_(allocator),
       graph_(allocator),
       material_program_(allocator),
+      surface_programs_(allocator, device, pipelines_),
 #if defined(CY_EDITOR_WINDOW_HAS_VFX)
       vfx_records_(allocator),
 #endif
@@ -544,6 +392,36 @@ AuthoredFrame::AuthoredFrame(Allocator& allocator, rhi::Device& device) noexcept
       pixels_(allocator),
       motion_texels_(allocator),
       terrain_detail_(allocator) {
+}
+
+const ser::WorldValue* AuthoredFrame::ObjectParameters::override_of(
+    std::string_view symbol, ParameterKind kind) const noexcept {
+    struct Kind {
+        ParameterKind parameter;
+        ser::WorldValueKind value;
+        usize lanes;
+    };
+    constexpr Kind kKinds[] = {{ParameterKind::Float, ser::WorldValueKind::Float, 1},
+                               {ParameterKind::Vec2, ser::WorldValueKind::Vec2, 2},
+                               {ParameterKind::Vec3, ser::WorldValueKind::Vec3, 3},
+                               {ParameterKind::Vec4, ser::WorldValueKind::Vec4, 4},
+                               {ParameterKind::Int, ser::WorldValueKind::Int, 0},
+                               {ParameterKind::Bool, ser::WorldValueKind::Bool, 0}};
+    const ser::WorldValue* value = field_value(world, node, component, symbol);
+    const auto* expected =
+        std::ranges::find_if(kKinds, [kind](const Kind& entry) { return entry.parameter == kind; });
+    if (value == nullptr || expected == std::end(kKinds) || value->kind != expected->value) {
+        return nullptr;
+    }
+    const Vec4* copied = saved == nullptr ? nullptr : saved->default_of(symbol);
+    if (copied == nullptr || expected->lanes == 0) {
+        return value;
+    }
+    const f32 before[4] = {copied->x, copied->y, copied->z, copied->w};
+    const bool untouched =
+        std::equal(before, before + expected->lanes, value->lanes,
+                   [](f32 lhs, f32 rhs) { return std::abs(lhs - rhs) < 0.0001F; });
+    return untouched ? nullptr : value;
 }
 
 Status AuthoredFrame::create_material_variant_layout() noexcept {
@@ -576,22 +454,11 @@ Status AuthoredFrame::create_material_variant_layout() noexcept {
         return make_unexpected(created_layout.error());
     }
     material_pipeline_layout_ = *created_layout;
+    surface_programs_.set_layout(material_pipeline_layout_);
     return ok();
 }
 
 void AuthoredFrame::release_graph_variant(MaterialVariant& variant) noexcept {
-    for (rhi::GraphicsPipelineHandle pipeline :
-         {variant.depth_pipeline, variant.visible_pipeline, variant.shadow_pipeline}) {
-        if (!pipeline.is_null()) {
-            device_->destroy_graphics_pipeline(pipeline);
-        }
-    }
-    for (rhi::ShaderModuleHandle shader : {variant.depth_shader, variant.visible_shader,
-                                           variant.shadow_shader, variant.fragment_shader}) {
-        if (!shader.is_null()) {
-            device_->destroy_shader_module(shader);
-        }
-    }
     if (!variant.parameters.is_null()) {
         device_->destroy_buffer(variant.parameters);
     }
@@ -608,30 +475,20 @@ void AuthoredFrame::release_graph_variant(MaterialVariant& variant) noexcept {
 
 Status AuthoredFrame::preview(std::string_view reference,
                               std::string_view canonical_graph) noexcept {
-    auto colour = graph_diffuse_colour(canonical_graph, *allocator_, true);
-    if (!colour) {
-        return make_unexpected(colour.error());
+    auto surface = read_graph_surface(canonical_graph, *allocator_);
+    if (!surface) {
+        return make_unexpected(surface.error());
     }
-    if (colour->vertex) {
-        auto compiled = compile_scene_graph_material(canonical_graph, *allocator_);
-        if (!compiled) {
-            return make_unexpected(compiled.error());
-        }
-        const auto* program = compiled->find(rendering::material::ProgramKind::Primary,
-                                             rendering::material::QualityTier::High);
-        if (program == nullptr || program->vertex_source.text.empty()) {
-            return fail(ErrorCode::InvalidArgument,
-                        "authored scene preview has no vertex expression");
-        }
-        Array<char> unit(*allocator_);
-        const bool argument_buffer =
-            device_->capabilities().native_shader_format() == rhi::ShaderFormat::Msl;
-        if (Status assembled = assemble_scene_material_vertex_unit(*program, unit, argument_buffer);
-            !assembled) {
-            return assembled;
+    if (!surface->flat) {
+        const bool metal = device_->capabilities().native_shader_format() == rhi::ShaderFormat::Msl;
+        if (Status drawable = check_scene_program(
+                canonical_graph, *allocator_, metal ? shader::Target::Msl : shader::Target::SpirV);
+            !drawable) {
+            return drawable;
         }
     }
-    preview_graph_ = std::make_pair(std::string(reference), std::string(canonical_graph));
+    preview_graph_ = std::make_pair(std::string(reference),
+                                    GraphFile{std::string(canonical_graph), std::move(*surface)});
     return ok();
 }
 
@@ -1318,6 +1175,18 @@ Status AuthoredFrame::create_materials() noexcept {
             return status;
         }
     }
+    // Magenta, and glowing so that no light or shadow hides it.
+    const Vec4 magenta{1.0F, 0.0F, 1.0F, 1.0F};
+    if (Status status =
+            table.set_color(material_program_, kErrorMaterialSlot, ids.base_color_factor, magenta);
+        !status) {
+        return status;
+    }
+    if (Status status = table.set_color(material_program_, kErrorMaterialSlot, ids.emission_color,
+                                        magenta * kErrorGlow);
+        !status) {
+        return status;
+    }
     // The preview character's warm clay, so it reads against the grey studio and the authored
     // world alike.
     if (Status status = table.set_color(material_program_, kSkinnedMaterialSlot,
@@ -1342,7 +1211,7 @@ Expected<u32, Error> AuthoredFrame::material_slot(const ser::World& world,
     if (found != material_slots_.end() && !graph_reference) {
         return found->second;
     }
-    if (found == material_slots_.end() && material_slots_.size() + 1 >= kFirstPlantMaterial) {
+    if (found == material_slots_.end() && material_slots_.size() + 1 >= kErrorMaterialSlot) {
         return fail(ErrorCode::OutOfRange, "authored frame: material capacity exceeded");
     }
     if (graph_reference) {
@@ -1400,68 +1269,78 @@ Expected<u32, Error> AuthoredFrame::cooked_material_slot(const std::string& refe
     return slot;
 }
 
+Expected<const AuthoredFrame::GraphFile*, Error> AuthoredFrame::graph_file(
+    const std::string& reference) noexcept {
+    // Read once a build however many objects use it, and parsed again only when it has changed.
+    if (std::ranges::find(graphs_read_, reference) == graphs_read_.end()) {
+        Array<u8> bytes(*allocator_);
+        if (Status status = assets::fs::read_whole((project_ + "/" + reference).c_str(), bytes);
+            !status) {
+            return make_unexpected(status.error());
+        }
+        const std::string_view text(reinterpret_cast<const char*>(bytes.data()), bytes.size());
+        const auto known = graph_files_.find(reference);
+        if (known == graph_files_.end() || known->second.text != text) {
+            auto surface = read_graph_surface(text, *allocator_);
+            if (!surface) {
+                return make_unexpected(surface.error());
+            }
+            graph_files_.insert_or_assign(reference,
+                                          GraphFile{std::string(text), std::move(*surface)});
+        }
+        graphs_read_.push_back(reference);
+    }
+    return &graph_files_.find(reference)->second;
+}
+
 Expected<u32, Error> AuthoredFrame::graph_material_slot(const ser::World& world,
                                                         const ser::WorldNode& node,
                                                         const std::string& reference,
                                                         const std::string& key, u32 slot,
                                                         bool new_slot) noexcept {
-    Array<u8> source(*allocator_);
-    const std::string path = project_ + "/" + reference;
-    if (Status status = assets::fs::read_whole(path.c_str(), source); !status) {
-        return make_unexpected(status.error());
+    auto file = graph_file(reference);
+    if (!file) {
+        return make_unexpected(file.error());
     }
-    const std::string_view saved(reinterpret_cast<const char*>(source.data()), source.size());
-    if (preview_graph_ && preview_graph_->first == reference && preview_graph_->second == saved) {
+    const GraphFile& saved = **file;
+    if (preview_graph_ && preview_graph_->first == reference &&
+        preview_graph_->second.text == saved.text) {
         preview_graph_.reset();
     }
     const bool previewing = preview_graph_ && preview_graph_->first == reference;
-    const std::string_view active = previewing ? std::string_view(preview_graph_->second) : saved;
-    auto colour = graph_diffuse_colour(active, *allocator_, true);
-    if (!colour) {
-        return make_unexpected(colour.error());
-    }
-    if (!colour->parameter.empty()) {
-        const std::string component =
-            "Material: " + std::string(std::filesystem::path(reference).stem().string());
-        const ser::WorldValue* override = field_value(world, node, component, colour->parameter);
-        bool inherited = false;
-        if (previewing && override != nullptr && override->kind == ser::WorldValueKind::Vec3) {
-            auto original = graph_diffuse_colour(saved, *allocator_, true);
-            if (original && original->parameter == colour->parameter) {
-                inherited = std::abs(override->lanes[0] - original->value.x) < 0.0001F &&
-                            std::abs(override->lanes[1] - original->value.y) < 0.0001F &&
-                            std::abs(override->lanes[2] - original->value.z) < 0.0001F;
-            }
-        }
-        if (override != nullptr && override->kind == ser::WorldValueKind::Vec3 && !inherited) {
-            colour->value = Vec4{override->lanes[0], override->lanes[1], override->lanes[2], 1.0F};
+    const GraphFile& active = previewing ? preview_graph_->second : saved;
+    // An object's fields start as copies of the saved graph's defaults, so while a graph is being
+    // edited a field still equal to one is not an override of the new default.
+    const ObjectParameters object{world, node,
+                                  "Material: " + std::filesystem::path(reference).stem().string(),
+                                  previewing ? &saved.surface : nullptr};
+    Vec3 colour = active.surface.colour;
+    if (active.surface.flat && !active.surface.flat->parameter.empty()) {
+        const ser::WorldValue* value =
+            object.override_of(active.surface.flat->parameter, ParameterKind::Vec3);
+        if (value != nullptr) {
+            colour = Vec3{value->lanes[0], value->lanes[1], value->lanes[2]};
         }
     }
     sign_shading(key.data(), key.size());
-    sign_shading(active.data(), active.size());
-    sign_shading(colour->value.x);
-    sign_shading(colour->value.y);
-    sign_shading(colour->value.z);
-    sign_shading(colour->value.w);
+    sign_shading(active.text.data(), active.text.size());
+    sign_shading(colour);
     const StandardParameters ids;
-    if (Status status = assembly_.materials().set_color(material_program_, slot,
-                                                        ids.base_color_factor, colour->value);
+    if (Status status =
+            assembly_.materials().set_color(material_program_, slot, ids.base_color_factor,
+                                            Vec4{colour.x, colour.y, colour.z, 1.0F});
         !status) {
         return make_unexpected(status.error());
     }
-    if (colour->vertex) {
-        if (Status status = prepare_graph_variant(slot, active); !status) {
+    if (!active.surface.flat) {
+        if (Status status = prepare_graph_variant(slot, active.text, object); !status) {
             return make_unexpected(status.error());
         }
-    } else {
-        const auto previous = std::ranges::find_if(
-            material_variants_,
-            [slot](const MaterialVariant& variant) { return variant.slot == slot; });
-        if (previous != material_variants_.end()) {
-            release_graph_variant(*previous);
-            material_variants_.erase(previous);
-            history_cut_ = true;
-        }
+    } else if (MaterialVariant* previous = variant_of(slot); previous != nullptr) {
+        release_graph_variant(*previous);
+        material_variants_.erase(material_variants_.begin() +
+                                 (previous - material_variants_.data()));
+        history_cut_ = true;
     }
     if (new_slot) {
         material_slots_.emplace_back(key, slot);
@@ -1509,247 +1388,127 @@ Status AuthoredFrame::ensure_wind_field() noexcept {
     return ok();
 }
 
-Status AuthoredFrame::prepare_graph_variant(u32 slot, std::string_view source) noexcept {
-    const auto previous = std::ranges::find_if(
-        material_variants_,
-        [slot](const MaterialVariant& variant) { return variant.slot == slot; });
-    if (previous != material_variants_.end() && previous->source == source) {
+AuthoredFrame::MaterialVariant* AuthoredFrame::variant_of(u32 slot) noexcept {
+    const auto found = std::ranges::find_if(
+        material_variants_, [slot](const MaterialVariant& entry) { return entry.slot == slot; });
+    return found == material_variants_.end() ? nullptr : &*found;
+}
+
+const AuthoredFrame::MaterialVariant* AuthoredFrame::variant_of(u32 slot) const noexcept {
+    const auto found = std::ranges::find_if(
+        material_variants_, [slot](const MaterialVariant& entry) { return entry.slot == slot; });
+    return found == material_variants_.end() ? nullptr : &*found;
+}
+
+Status AuthoredFrame::create_variant_buffers(MaterialVariant& variant) noexcept {
+    const auto create = [this](const char* name, u64 size, rhi::BufferHandle& out) -> Status {
+        rhi::BufferDescription buffer;
+        buffer.name = name;
+        buffer.size = size;
+        buffer.usage = rhi::BufferUsage::Uniform;
+        buffer.memory = rhi::MemoryUse::Upload;
+        auto created = device_->create_buffer(buffer);
+        if (!created) {
+            return make_unexpected(created.error());
+        }
+        out = *created;
+        return device_->buffer_mapped_pointer(out) != nullptr
+                   ? ok()
+                   : fail(ErrorCode::Internal, "authored scene material buffer is not mapped");
+    };
+    if (Status status = create("editor scene material parameters", rendering::kMaterialBlockBytes,
+                               variant.parameters);
+        !status) {
+        return status;
+    }
+    if (Status status = create("editor scene previous object transform", 3U * sizeof(Vec4),
+                               variant.previous_transform);
+        !status) {
+        return status;
+    }
+    const InstanceTransform identity;
+    std::memcpy(device_->buffer_mapped_pointer(variant.previous_transform), &identity,
+                3U * sizeof(Vec4));
+    for (u32 index = 0; index < device_->frames_in_flight(); ++index) {
+        if (Status status = create("editor scene field parameters", sizeof(SceneFieldBinding),
+                                   variant.field_parameters[index]);
+            !status) {
+            return status;
+        }
+    }
+    return ok();
+}
+
+Status AuthoredFrame::write_material_block(const MaterialVariant& variant,
+                                           const ObjectParameters& object) noexcept {
+    alignas(16) u8 block[rendering::kMaterialBlockBytes] = {};
+    for (const SceneProgramParameter& parameter : variant.program->compiled.parameters) {
+        const bool integral =
+            parameter.kind == ParameterKind::Int || parameter.kind == ParameterKind::Bool;
+        const ser::WorldValue* value = object.override_of(parameter.name, parameter.kind);
+        const i32 whole = value != nullptr ? static_cast<i32>(value->integer)
+                                           : static_cast<i32>(parameter.value.mask);
+        const void* source = &parameter.value;
+        if (integral) {
+            source = &whole;
+        } else if (value != nullptr) {
+            source = value->lanes;
+        }
+        std::memcpy(block + parameter.offset, source,
+                    rendering::parameter_byte_size(parameter.kind));
+    }
+    for (const SceneProgramTexture& texture : variant.program->compiled.textures) {
+        if (texture.asset.empty()) {
+            return fail(ErrorCode::NotFound, "a texture node names no image");
+        }
+        auto identity = AssetId::parse(texture.asset);
+        if (!identity) {
+            return fail(ErrorCode::InvalidArgument,
+                        "a texture node names something that is not an imported image");
+        }
+        auto index = texture_slot(*identity);
+        if (!index) {
+            return make_unexpected(index.error());
+        }
+        const u32 held = *index;
+        std::memcpy(block + texture.offset, &held, sizeof(held));
+    }
+    std::memcpy(device_->buffer_mapped_pointer(variant.parameters), block, sizeof(block));
+    sign_shading(block, sizeof(block));
+    return ok();
+}
+
+Status AuthoredFrame::prepare_graph_variant(u32 slot, std::string_view source,
+                                            const ObjectParameters& object) noexcept {
+    const auto program = surface_programs_.find(source);
+    if (program->state == SurfacePrograms::State::Failed) {
+        return make_unexpected(program->error);
+    }
+    if (program->state == SurfacePrograms::State::Compiling) {
+        // Drawn as it was: with its last program, or with the graph's plain colour.
         return ok();
     }
-    const rhi::ShaderFormat format = device_->capabilities().native_shader_format();
-    if (format != rhi::ShaderFormat::Msl && format != rhi::ShaderFormat::Spirv) {
-        return fail(ErrorCode::Unsupported,
-                    "authored scene vertex graphs require an MSL or SPIR-V shader path");
-    }
-    auto compiled = compile_scene_graph_material(source, *allocator_);
-    if (!compiled) {
-        return make_unexpected(compiled.error());
-    }
-    const auto* program = compiled->find(rendering::material::ProgramKind::Primary,
-                                         rendering::material::QualityTier::High);
-    if (program == nullptr || program->vertex_source.text.empty()) {
-        return fail(ErrorCode::InvalidArgument, "authored scene material has no vertex expression");
-    }
-    bool has_wind = false;
-    for (const auto& field : program->module.nodes()) {
-        if (field.op != rendering::material::Op::Field) {
-            continue;
-        }
-        if (field.symbol != Name::intern("wind") ||
-            field.type != rendering::material::ValueType::Vec3) {
-            return fail(ErrorCode::Unsupported,
-                        "authored scene material requests an unbound environment field");
-        }
-        has_wind = true;
-    }
-    if (has_wind) {
+    if (program->compiled.has_wind) {
         if (Status prepared = ensure_wind_field(); !prepared) {
             return prepared;
         }
     }
-    auto stages = compile_scene_material_vertices(
-        *program, *allocator_,
-        format == rhi::ShaderFormat::Msl ? shader::Target::Msl : shader::Target::SpirV);
-    if (!stages) {
-        return make_unexpected(stages.error());
-    }
-    MaterialVariant variant;
-    variant.slot = slot;
-    variant.has_wind = has_wind;
-    const auto create_shader = [&](const char* name, const char* entry, rhi::ShaderStage stage,
-                                   const shader::TargetArtefact& artefact,
-                                   rhi::ShaderModuleHandle& out) -> Status {
-        rhi::ShaderModuleDescription description;
-        description.name = name;
-        description.stage = stage;
-        std::string metal_source;
-        if (format == rhi::ShaderFormat::Msl) {
-            description.entry_point = entry;
-            metal_source.assign(reinterpret_cast<const char*>(artefact.bytes().data()),
-                                artefact.bytes().size());
-            for (const std::string_view field :
-                 {"positionRelativeToCamera_0", "direction_0", "color_0"}) {
-                const std::string from = "float3 " + std::string(field) + ";";
-                const std::string to = "packed_float3 " + std::string(field) + ";";
-                if (Status status = remap_scene_metal_buffer(metal_source, from, to); !status) {
-                    return status;
-                }
-            }
-            if (Status status = remap_scene_metal_buffer(metal_source, "uint3 dimensions_0;",
-                                                         "packed_uint3 dimensions_0;");
-                !status) {
-                return status;
-            }
-            if (Status status =
-                    remap_scene_metal_buffer(metal_source, "cyMaterialDraw_1 [[buffer(0)]]",
-                                             "cyMaterialDraw_1 [[buffer(3)]]");
-                !status) {
-                return status;
-            }
-            if (Status status =
-                    remap_scene_metal_buffer(metal_source, "cyFrameGlobals_1 [[buffer(2)]]",
-                                             "cyFrameGlobals_1 [[buffer(0)]]");
-                !status) {
-                return status;
-            }
-            if (stage == rhi::ShaderStage::Vertex) {
-                if (Status status = remap_scene_metal_buffer(metal_source, "cyDraw_1 [[buffer(3)]]",
-                                                             "cyDraw_1 [[buffer(4)]]");
-                    !status) {
-                    return status;
-                }
-            }
-            if (stage == rhi::ShaderStage::Fragment) {
-                if (Status status = fix_scene_metal_global_table(metal_source); !status) {
-                    return status;
-                }
-            }
-            description.native = {reinterpret_cast<const u8*>(metal_source.data()),
-                                  metal_source.size()};
-            description.native_format = format;
-        } else {
-            if (artefact.bytes().size() % sizeof(u32) != 0) {
-                return fail(ErrorCode::InvalidArgument,
-                            "authored scene vertex SPIR-V has an incomplete word");
-            }
-            description.entry_point = "main";
-            std::vector<u32> words(artefact.bytes().size() / sizeof(u32));
-            std::memcpy(words.data(), artefact.bytes().data(), artefact.bytes().size());
-            description.spirv = words;
-            auto created = device_->create_shader_module(description);
-            if (!created) {
-                return make_unexpected(created.error());
-            }
-            out = *created;
-            return ok();
-        }
-        auto created = device_->create_shader_module(description);
-        if (!created) {
-            return make_unexpected(created.error());
-        }
-        out = *created;
-        return ok();
-    };
-    struct ShaderRequest {
-        const char* name;
-        const char* entry;
-        rhi::ShaderStage stage;
-        const shader::TargetArtefact* artefact;
-        rhi::ShaderModuleHandle* destination;
-    };
-    const ShaderRequest requests[] = {
-        {"scene material depth", "cySceneMaterialDepthVertex", rhi::ShaderStage::Vertex,
-         &stages->depth, &variant.depth_shader},
-        {"scene material visible", "cySceneMaterialVertex", rhi::ShaderStage::Vertex,
-         &stages->visible, &variant.visible_shader},
-        {"scene material shadow", "cySceneMaterialShadowVertex", rhi::ShaderStage::Vertex,
-         &stages->shadow, &variant.shadow_shader},
-        {"scene material surface", "cySceneMaterialFragment", rhi::ShaderStage::Fragment,
-         &stages->fragment, &variant.fragment_shader},
-    };
-    for (const ShaderRequest& request : requests) {
-        if (Status status = create_shader(request.name, request.entry, request.stage,
-                                          *request.artefact, *request.destination);
-            !status) {
-            release_graph_variant(variant);
+    MaterialVariant* variant = variant_of(slot);
+    if (variant == nullptr) {
+        MaterialVariant created;
+        created.slot = slot;
+        if (Status status = create_variant_buffers(created); !status) {
+            release_graph_variant(created);
             return status;
         }
+        material_variants_.push_back(std::move(created));
+        variant = &material_variants_.back();
     }
-    const auto create_pipeline = [&](FramePipelineKind kind, rhi::ShaderModuleHandle shader,
-                                     rhi::GraphicsPipelineHandle& out) -> Status {
-        const rhi::ShaderModuleHandle fragment =
-            kind == FramePipelineKind::Opaque ? variant.fragment_shader : rhi::ShaderModuleHandle{};
-        auto created =
-            pipelines_.create_vertex_variant(kind, shader, material_pipeline_layout_, fragment);
-        if (!created) {
-            return make_unexpected(created.error());
-        }
-        out = *created;
-        return ok();
-    };
-    for (const auto& pass : {std::pair{FramePipelineKind::Depth, &variant.depth_pipeline},
-                             std::pair{FramePipelineKind::Opaque, &variant.visible_pipeline},
-                             std::pair{FramePipelineKind::Shadow, &variant.shadow_pipeline}}) {
-        rhi::ShaderModuleHandle shader = variant.shadow_shader;
-        if (pass.first == FramePipelineKind::Depth) {
-            shader = variant.depth_shader;
-        } else if (pass.first == FramePipelineKind::Opaque) {
-            shader = variant.visible_shader;
-        }
-        if (Status status = create_pipeline(pass.first, shader, *pass.second); !status) {
-            release_graph_variant(variant);
-            return status;
-        }
+    if (variant->program != program) {
+        variant->program = program;
+        history_cut_ = true;
     }
-    rhi::BufferDescription buffer;
-    buffer.name = "editor scene material parameters";
-    buffer.size = rendering::kMaterialBlockBytes;
-    buffer.usage = rhi::BufferUsage::Uniform;
-    buffer.memory = rhi::MemoryUse::Upload;
-    auto created_buffer = device_->create_buffer(buffer);
-    if (!created_buffer) {
-        release_graph_variant(variant);
-        return make_unexpected(created_buffer.error());
-    }
-    variant.parameters = *created_buffer;
-    buffer.name = "editor scene previous object transform";
-    buffer.size = 3U * sizeof(Vec4);
-    auto previous_buffer = device_->create_buffer(buffer);
-    if (!previous_buffer) {
-        release_graph_variant(variant);
-        return make_unexpected(previous_buffer.error());
-    }
-    variant.previous_transform = *previous_buffer;
-    buffer.name = "editor scene field parameters";
-    buffer.size = sizeof(SceneFieldBinding);
-    for (u32 index = 0; index < device_->frames_in_flight(); ++index) {
-        auto field_buffer = device_->create_buffer(buffer);
-        if (!field_buffer) {
-            release_graph_variant(variant);
-            return make_unexpected(field_buffer.error());
-        }
-        variant.field_parameters[index] = *field_buffer;
-    }
-    auto* mapped_previous = device_->buffer_mapped_pointer(variant.previous_transform);
-    if (mapped_previous == nullptr) {
-        release_graph_variant(variant);
-        return fail(ErrorCode::Internal, "authored scene previous transform buffer is not mapped");
-    }
-    const InstanceTransform identity;
-    std::memcpy(mapped_previous, &identity, buffer.size);
-    auto* mapped = static_cast<u8*>(device_->buffer_mapped_pointer(variant.parameters));
-    if (mapped == nullptr) {
-        release_graph_variant(variant);
-        return fail(ErrorCode::Internal, "authored scene material parameters are not mapped");
-    }
-    std::memset(mapped, 0, rendering::kMaterialBlockBytes);
-    for (const auto& declared : program->module.parameters()) {
-        const auto* parameter =
-            compiled->layout().find(rendering::parameter_id(declared.name.c_str()));
-        if (parameter == nullptr) {
-            continue;
-        }
-        const usize bytes = rendering::parameter_byte_size(parameter->kind);
-        if (parameter->offset + bytes > rendering::kMaterialBlockBytes) {
-            release_graph_variant(variant);
-            return fail(ErrorCode::OutOfRange, "authored scene material parameters exceed block");
-        }
-        if (parameter->kind == rendering::ParameterKind::Int) {
-            const i32 value = static_cast<i32>(declared.default_value.mask);
-            std::memcpy(mapped + parameter->offset, &value, sizeof(value));
-        } else {
-            std::memcpy(mapped + parameter->offset, &declared.default_value, bytes);
-        }
-    }
-    variant.source = source;
-    if (previous != material_variants_.end()) {
-        release_graph_variant(*previous);
-        *previous = std::move(variant);
-    } else {
-        material_variants_.push_back(std::move(variant));
-    }
-    history_cut_ = true;
-    return ok();
+    return write_material_block(*variant, object);
 }
 
 Status AuthoredFrame::bind_graph_variants(u32 frame_slot) noexcept {
@@ -1760,7 +1519,7 @@ Status AuthoredFrame::bind_graph_variants(u32 frame_slot) noexcept {
             return fail(ErrorCode::Internal, "authored scene field parameters are not mapped");
         }
         SceneFieldBinding field_binding;
-        if (variant.has_wind) {
+        if (variant.program->compiled.has_wind) {
             if (wind_ == nullptr) {
                 return fail(ErrorCode::Unavailable, "authored scene has no wind field image");
             }
@@ -2079,19 +1838,13 @@ std::optional<GroundLook> AuthoredFrame::cooked_look(const std::string& referenc
 }
 
 std::optional<GroundLook> AuthoredFrame::graph_look(const std::string& reference) noexcept {
-    Array<u8> source(*allocator_);
-    if (!assets::fs::read_whole((project_ + "/" + reference).c_str(), source)) {
+    const auto file = graph_file(reference);
+    if (!file) {
         return std::nullopt;
     }
-    const std::string_view saved(reinterpret_cast<const char*>(source.data()), source.size());
     const bool previewing = preview_graph_ && preview_graph_->first == reference;
-    const auto colour = graph_diffuse_colour(
-        previewing ? std::string_view(preview_graph_->second) : saved, *allocator_, true);
-    if (!colour) {
-        return std::nullopt;
-    }
     GroundLook look;
-    look.colour = colour->value.xyz();
+    look.colour = (previewing ? preview_graph_->second : **file).surface.colour;
     return look;
 }
 
@@ -2589,6 +2342,9 @@ Status AuthoredFrame::build_instances(const ser::World& world, Vec3 eye,
     pivots_.clear();
     light_markers_.clear();
     camera_markers_.clear();
+    material_problems_.clear();
+    graphs_read_.clear();
+    surface_programs_.collect();
     transforms_.clear();
     lights_.clear();
     bool authored_light_present = false;
@@ -2666,6 +2422,7 @@ Status AuthoredFrame::build_instances(const ser::World& world, Vec3 eye,
             return status;
         }
     }
+    surface_programs_.release_unused();
     return ok();
 }
 
@@ -2704,11 +2461,14 @@ Status AuthoredFrame::append_instance(const ser::World& world, const ser::WorldN
         if (material_reference.empty() && material_index == 0) {
             material_reference = primary;
         }
+        // A material that cannot be drawn costs its own object and nothing else.
         Expected<u32, Error> material = material_slot(world, node, material_reference);
         if (!material) {
-            return make_unexpected(material.error());
+            material_problems_.push_back(
+                MaterialProblem{node.identity, std::string(world.text(node.name)),
+                                material_reference, material.error().message});
         }
-        instance.materials.push_back(*material);
+        instance.materials.push_back(material.value_or(kErrorMaterialSlot));
     }
     if (Status status = update_previous_transform(
             node.identity, matrix, eye, {instance.materials.data(), instance.materials.size()});
@@ -2874,10 +2634,8 @@ Status AuthoredFrame::update_previous_transform(u64 identity, const Mat4& matrix
     }
     const InstanceTransform relative = relative_transform(prior, prior_eye);
     for (u32 slot : materials) {
-        const auto variant = std::ranges::find_if(
-            material_variants_,
-            [slot](const MaterialVariant& entry) { return entry.slot == slot; });
-        if (variant == material_variants_.end()) {
+        const MaterialVariant* variant = variant_of(slot);
+        if (variant == nullptr) {
             continue;
         }
         void* mapped = device_->buffer_mapped_pointer(variant->previous_transform);
@@ -2971,24 +2729,26 @@ bool AuthoredFrame::select_material_pipeline(FramePipelineKind kind, const rende
         frame.terrain_ground_->select(out);
         return true;
     }
-    const auto found =
-        std::ranges::find_if(frame.material_variants_,
-                             [&](const MaterialVariant& v) { return v.slot == instance.material; });
-    if (found == frame.material_variants_.end()) {
+    const MaterialVariant* found = frame.variant_of(instance.material);
+    if (found == nullptr) {
         return false;
     }
     switch (kind) {
         case FramePipelineKind::Depth:
-            out.pipeline = found->depth_pipeline;
+            out.pipeline = found->program->depth_pipeline;
             break;
         case FramePipelineKind::Opaque:
-            out.pipeline = found->visible_pipeline;
+            out.pipeline = found->program->visible_pipeline;
             break;
         case FramePipelineKind::Shadow:
-            out.pipeline = found->shadow_pipeline;
+            out.pipeline = found->program->shadow_pipeline;
             break;
         default:
             return false;
+    }
+    if (out.pipeline.is_null()) {
+        // The graph moves nothing: this pass is the frame's own.
+        return false;
     }
     out.layout = frame.material_pipeline_layout_;
     out.material_set = found->descriptor_set;
@@ -3373,10 +3133,8 @@ bool AuthoredFrame::previous_material_transform(u64 identity,
         return false;
     }
     for (u32 slot : placed->materials) {
-        const auto variant = std::ranges::find_if(
-            material_variants_,
-            [slot](const MaterialVariant& entry) { return entry.slot == slot; });
-        if (variant == material_variants_.end()) {
+        const MaterialVariant* variant = variant_of(slot);
+        if (variant == nullptr) {
             continue;
         }
         const void* mapped = device_->buffer_mapped_pointer(variant->previous_transform);

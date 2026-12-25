@@ -1,0 +1,15 @@
+RTX 5060, Development build, printed by smoke.editor_surface_materials, five runs each on an idle machine.
+Times are of the whole frame on the processor's clock, with the picture read back.
+
+Compiling a graph that moves no vertex (one stage)
+  before the first frame, on the frame's thread     1685 - 1767 ms, the frame included
+  after an edit, on the worker                      1335 - 1389 ms
+  a frame drawn while the worker compiles           0.8 - 0.9 ms at 192x128
+  the frame that takes the program up               2.0 - 3.5 ms at 192x128, with the driver's cache warm
+A graph that moves its vertices compiles four stages and takes longer.
+
+1920x1080, four spheres over a ground, one sun with shadows, 120 frames each, in turns of 20
+  run                      1     2     3     4     5
+  standard material     6.06  8.16  4.97  4.13  7.06 ms
+  compiled graphs       6.16  8.13  5.17  4.22  6.68 ms
+The device's clock moves between runs. Within a run the two differ by 0.4 ms at most, either way.

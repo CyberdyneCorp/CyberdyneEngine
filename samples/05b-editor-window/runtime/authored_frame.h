@@ -2,6 +2,9 @@
 #pragma once
 // The engine frame drawn from the editor's authoritative .cyworld.
 
+#include "graph_surface.h"
+#include "surface_programs.h"
+
 #include <cy/backends/rhi/device.h>
 #include <cy/core/base/expected.h>
 #include <cy/core/memory/array.h>
@@ -31,6 +34,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <vector>
 
 namespace cy::vfx {
@@ -57,18 +61,15 @@ struct FoliageDrawn;
 struct FoliageView;
 class WindFieldPreview;
 
-/// The subset of a compiled material the authored frame's standard-material path can represent.
-struct GraphColour {
-    Vec4 value;
-    std::string parameter;
-    bool vertex = false;
-};
+/// An object drawn with the error material, and why.
+struct MaterialProblem {
+    u64 identity = 0;
+    std::string object;
+    std::string material;
+    const char* reason = "";
 
-/// Extract the supported surface colour. Vertex roots are allowed only for the scene path that
-/// also prepares their compiled pipeline variants.
-[[nodiscard]] Expected<GraphColour, Error> graph_diffuse_colour(std::string_view source,
-                                                                Allocator& allocator,
-                                                                bool allow_vertex = false) noexcept;
+    friend bool operator==(const MaterialProblem&, const MaterialProblem&) = default;
+};
 
 struct LightMarker {
     u64 identity = 0;
@@ -157,6 +158,23 @@ public:
     /// Send terrain layers as a device without block compression takes them. Before the first is
     /// drawn: one already sent stays as it is.
     void set_terrain_uncompressed(bool uncompressed) noexcept;
+    /// Compile graph materials away from the frame from now on: an object keeps its last look until
+    /// its new one is ready. Off by default, so the first frame of a world is a whole one.
+    void compile_materials_in_background(bool background) noexcept {
+        surface_programs_.set_background(background);
+    }
+    /// Wait for the compiles begun. The next `render` draws them.
+    void finish_materials() noexcept { surface_programs_.finish(); }
+    [[nodiscard]] bool compiling_materials() const noexcept {
+        return surface_programs_.compiling();
+    }
+    /// How many graphs have been compiled: one for each distinct text, not for each object.
+    [[nodiscard]] u32 materials_compiled() const noexcept { return surface_programs_.compiles(); }
+    /// The objects whose material could not be drawn, as the last `render` or `prepare_world` found
+    /// them. They are magenta; everything else is as it should be.
+    [[nodiscard]] Span<const MaterialProblem> material_problems() const noexcept {
+        return {material_problems_.data(), material_problems_.size()};
+    }
     [[nodiscard]] Status preview(std::string_view reference,
                                  std::string_view canonical_graph) noexcept;
     /// Draw `preview` from the next frame on, posed by its matrices; null draws none. Refused on a
@@ -240,6 +258,11 @@ private:
     struct Skinned;
     struct Readback;
     struct MaterialVariant;
+    struct ObjectParameters;
+    struct GraphFile {
+        std::string text;
+        GraphSurface surface;
+    };
     struct CloudPreview;
 
     [[nodiscard]] Status resolve_meshes(const scene::serialization::World& world) noexcept;
@@ -268,7 +291,15 @@ private:
     void map_terrain_layers(const terrain::RegionSnapshot& snapshot, f32 metres) noexcept;
     [[nodiscard]] Status create_materials() noexcept;
     [[nodiscard]] Status create_material_variant_layout() noexcept;
-    [[nodiscard]] Status prepare_graph_variant(u32 slot, std::string_view source) noexcept;
+    [[nodiscard]] Expected<const GraphFile*, Error> graph_file(
+        const std::string& reference) noexcept;
+    [[nodiscard]] Status prepare_graph_variant(u32 slot, std::string_view source,
+                                               const ObjectParameters& object) noexcept;
+    [[nodiscard]] Status create_variant_buffers(MaterialVariant& variant) noexcept;
+    [[nodiscard]] Status write_material_block(const MaterialVariant& variant,
+                                              const ObjectParameters& object) noexcept;
+    [[nodiscard]] MaterialVariant* variant_of(u32 slot) noexcept;
+    [[nodiscard]] const MaterialVariant* variant_of(u32 slot) const noexcept;
     [[nodiscard]] Status ensure_wind_field() noexcept;
     [[nodiscard]] Status bind_graph_variants(u32 frame_slot) noexcept;
     void release_graph_variant(MaterialVariant& variant) noexcept;
@@ -357,6 +388,8 @@ private:
     rendering::RenderGraph graph_;
     rendering::MaterialProgram material_program_;
     rendering::pipeline::FramePipelines pipelines_;
+    /// After the pipelines it makes its own from, so it goes before them.
+    SurfacePrograms surface_programs_;
     rendering::pipeline::FrameBindings bindings_;
     rendering::pipeline::FrameRecorder recorder_;
 #if defined(CY_EDITOR_WINDOW_HAS_VFX)
@@ -403,10 +436,14 @@ private:
     std::vector<CameraMarker> camera_markers_;
     std::vector<std::pair<std::string, u32>> material_slots_;
     std::vector<MaterialVariant> material_variants_;
+    std::vector<MaterialProblem> material_problems_;
+    std::unordered_map<std::string, GraphFile> graph_files_;
+    /// The graphs read from disk since this build of the scene began.
+    std::vector<std::string> graphs_read_;
     std::unique_ptr<WindFieldPreview> wind_;
     std::unique_ptr<OceanPreview> ocean_;
     bool ocean_enabled_ = false;
-    std::optional<std::pair<std::string, std::string>> preview_graph_;
+    std::optional<std::pair<std::string, GraphFile>> preview_graph_;
     world::WorldVec3d field_camera_;
     rhi::BufferHandle wind_buffer_;
     rhi::DescriptorSetLayoutHandle material_set_layout_;

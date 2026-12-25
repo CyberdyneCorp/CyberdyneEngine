@@ -16,6 +16,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <initializer_list>
 #include <limits>
 #include <string_view>
 
@@ -570,7 +571,7 @@ Expected<rendering::material::CompiledMaterial, Error> compile_scene_graph_mater
         return make_unexpected(checked.error());
     }
     if (diagnostics.errors() != 0) {
-        return fail(ErrorCode::InvalidArgument, "authored scene vertex graph is invalid");
+        return fail(ErrorCode::InvalidArgument, "the material graph is not valid");
     }
     rendering::material::MaterialGraph lowered(allocator, Name::intern("editor_scene_material"));
     if (Status status = graph::material::lower_material(*parsed, lowered); !status) {
@@ -589,39 +590,25 @@ Expected<rendering::material::CompiledMaterial, Error> compile_scene_graph_mater
     if (!compiled) {
         return make_unexpected(compiled.error());
     }
-    if (compiled->failed()) {
-        return fail(ErrorCode::InvalidArgument, "authored scene vertex material did not compile");
+    // Said before the compiler's own findings: it reports a missing alpha cutoff, which no graph
+    // can carry.
+    if (compiled->layout().blend() != cy::render::BlendMode::Opaque) {
+        return fail(ErrorCode::Unsupported,
+                    "its opacity is not a constant 1: cut-out and see-through surfaces are not "
+                    "drawn in a scene");
+    }
+    for (const auto& finding : compiled->diagnostics()) {
+        if (finding.severity == rendering::material::DiagnosticSeverity::Error) {
+            return fail(ErrorCode::InvalidArgument, finding.detail);
+        }
     }
     return std::move(*compiled);
 }
 
-Status assemble_scene_material_vertex_unit(const CompiledProgram& program, Array<char>& unit,
-                                           bool argument_buffer) noexcept {
-    if (program.vertex_source.text.empty()) {
-        return fail(ErrorCode::InvalidArgument,
-                    "the material has no compiled vertex-stage expression");
-    }
-    unit.clear();
-    Writer writer(unit);
-    writer.text("import cy.frame;\nimport cy.packing;\n");
-    PreludeOptions prelude;
-    prelude.material_set = 3;
-    prelude.argument_buffer = argument_buffer;
-    prelude.scene_previous_transform = true;
-    auto declared = rendering::material::emit_prelude(program.module, prelude, unit);
-    if (!declared.has_value()) {
-        return make_unexpected(declared.error());
-    }
-    writer.text(
-        std::string_view(program.vertex_source.text.data(), program.vertex_source.text.size()));
-    writer.text(std::string_view(program.source.text.data(), program.source.text.size()));
-    Array<char> generated_entry(program.module.allocator());
-    if (Status named = rendering::material::entry_point_name(
-            program.module.name(), ProgramKind::Primary, QualityTier::High, generated_entry);
-        !named) {
-        return named;
-    }
-    writer.text(R"(
+namespace {
+
+/// The scene's clock, for both stages.
+constexpr std::string_view kSceneMaterialClock = R"(
 float sceneMaterialTime()
 {
 #if defined(CY_FRAME_METAL)
@@ -638,6 +625,24 @@ float sceneMaterialDelta()
     return cyGlobalSet.data.deltaSeconds;
 #endif
 }
+)";
+
+/// What a graph that moves nothing puts where the material compiler writes its vertex program.
+void write_still_vertex(Writer& writer, std::string_view entry) noexcept {
+    writer.text("struct CyMaterialVertexResult {\n    float3 offset;\n};\nCyMaterialVertexResult ");
+    writer.text(entry);
+    writer.text(
+        "_vertex(in CyMaterialContext ctx) {\n    CyMaterialVertexResult result;\n"
+        "    result.offset = float3(0.0);\n    return result;\n}\n");
+}
+
+/// The visible, shadow and depth vertex stages, which all evaluate one displacement.
+[[nodiscard]] Status write_scene_vertex_stages(Writer& writer, const CompiledProgram& program,
+                                               std::string_view entry, u32 fields) noexcept {
+    if (program.vertex_source.text.empty()) {
+        write_still_vertex(writer, entry);
+    }
+    writer.text(R"(
 struct SceneMaterialEvaluation
 {
     float3 relative;
@@ -652,14 +657,14 @@ SceneMaterialEvaluation sceneMaterialEvaluate(CyInstanceTransform instance, floa
     ctx.params = cyMaterialParameters;
     ctx.attributes = cyZeroAttributes();
 )");
-    if (declared->fields > 0) {
+    if (fields > 0) {
         writer.text("    ctx.fieldPosition = relative;\n");
     }
     if (Status bound = append_vertex_attribute_bindings(writer, program); !bound) {
         return bound;
     }
     writer.text("    let materialVertex = ");
-    writer.text({generated_entry.data(), generated_entry.size()});
+    writer.text(entry);
     writer.text(R"(_vertex(ctx);
     SceneMaterialEvaluation result;
     result.relative = relative + materialVertex.offset;
@@ -754,45 +759,186 @@ CyDepthVertex cySceneMaterialDepthVertex(float3 modelPosition : POSITION,
     return output;
 }
 )");
-    writer.text(R"(
-[shader("fragment")]
-float4 cySceneMaterialFragment(CySceneForwardVertex input) : SV_Target
+    return writer.status();
+}
+
+/// The forward fragment. A graph with its own vertex stages reads their interpolants.
+[[nodiscard]] Status write_scene_fragment(Writer& writer, const CompiledProgram& program,
+                                          std::string_view entry, u32 fields,
+                                          bool standard_vertex) noexcept {
+    writer.text("\n[shader(\"fragment\")]\nfloat4 cySceneMaterialFragment(");
+    writer.text(standard_vertex ? "CyForwardVertex" : "CySceneForwardVertex");
+    writer.text(R"( input) : SV_Target
 {
     CyMaterialContext ctx;
     ctx.params = cyMaterialParameters;
     ctx.attributes = cyZeroAttributes();
 )");
-    if (declared->fields > 0) {
+    if (fields > 0) {
         writer.text("    ctx.fieldPosition = input.relativePosition;\n");
     }
     if (Status bound = append_fragment_attribute_bindings(writer, program); !bound) {
         return bound;
     }
     writer.text("    CySurface compiled = cyDefaultSurface();\n    ");
-    writer.text({generated_entry.data(), generated_entry.size()});
+    writer.text(entry);
+    // A graph with no specular closure says nothing about roughness, which the closure algebra
+    // leaves at zero: a mirror. It gets the standard material's default.
     writer.text(R"((ctx, compiled);
-    CyForwardVertex frameInput;
+    Surface surface = cyResolveSurface(compiled);
+    if (compiled.closures.specularWeight <= 0.0)
+    {
+        surface.roughness = 0.5;
+    }
+    let draw = cyFrameView.drawInstances[input.drawIndex];
+    surface.albedo *= cyFrameView.instances[draw.instanceSlot].tint.rgb;
+)");
+    if (standard_vertex) {
+        writer.text("    return cyShadeForward(surface, input);\n}\n");
+        return writer.status();
+    }
+    writer.text(R"(    CyForwardVertex frameInput;
     frameInput.position = input.position;
     frameInput.relativePosition = input.relativePosition;
     frameInput.normal = input.normal;
     frameInput.uv = input.uv;
     frameInput.drawIndex = input.drawIndex;
-    return cyShadeForward(cyResolveSurface(compiled), frameInput);
+    frameInput.lightmapUv = input.uv;
+    return cyShadeForward(surface, frameInput);
 }
 )");
     return writer.status();
 }
 
-Expected<SceneMaterialVertexArtefacts, Error> compile_scene_material_vertices(
+}  // namespace
+
+bool keeps_standard_vertex(const CompiledProgram& program) noexcept {
+    if (!program.vertex_source.text.empty()) {
+        return false;
+    }
+    return std::ranges::none_of(program.module.nodes(), [](const Node& node) {
+        return node.op == Op::Attribute && node.symbol == Name::intern("object_position");
+    });
+}
+
+Status assemble_scene_material_unit(const CompiledProgram& program, Array<char>& unit,
+                                    bool argument_buffer) noexcept {
+    unit.clear();
+    Writer writer(unit);
+    writer.text("import cy.frame;\nimport cy.globals;\nimport cy.packing;\n");
+    PreludeOptions prelude;
+    prelude.material_set = 3;
+    prelude.argument_buffer = argument_buffer;
+    prelude.scene_previous_transform = true;
+    auto declared = rendering::material::emit_prelude(program.module, prelude, unit);
+    if (!declared.has_value()) {
+        return make_unexpected(declared.error());
+    }
+    writer.text(
+        std::string_view(program.vertex_source.text.data(), program.vertex_source.text.size()));
+    writer.text(std::string_view(program.source.text.data(), program.source.text.size()));
+    Array<char> name(program.module.allocator());
+    if (Status named = rendering::material::entry_point_name(
+            program.module.name(), ProgramKind::Primary, QualityTier::High, name);
+        !named) {
+        return named;
+    }
+    const std::string_view entry(name.data(), name.size());
+    writer.text(kSceneMaterialClock);
+    const bool standard_vertex = keeps_standard_vertex(program);
+    if (!standard_vertex) {
+        if (Status written = write_scene_vertex_stages(writer, program, entry, declared->fields);
+            !written) {
+            return written;
+        }
+    }
+    return write_scene_fragment(writer, program, entry, declared->fields, standard_vertex);
+}
+
+#if defined(CY_SHADER_SLANG) && CY_SHADER_SLANG
+namespace {
+
+/// The macros one stage is compiled with. `#if defined` asks whether one is there, so a target that
+/// does not want one is not given it at all.
+[[nodiscard]] Expected<shader::PermutationKey, Error> define(
+    shader::PermutationSet& set, std::initializer_list<const char*> names,
+    Allocator& allocator) noexcept {
+    constexpr u32 kValues[] = {0, 1};
+    Array<u32> chosen(allocator);
+    for (const char* name : names) {
+        if (Status axis =
+                set.add_axis(Name::intern(name), shader::VariationKind::Preprocessor, kValues);
+            !axis) {
+            return make_unexpected(axis.error());
+        }
+        if (Status pushed = chosen.push_back(1U); !pushed) {
+            return make_unexpected(pushed.error());
+        }
+    }
+    return set.encode(chosen.span());
+}
+
+struct SceneStage {
+    const char* entry;
+    rhi::ShaderStage stage;
+    shader::TargetArtefact* out;
+    const char* refusal;
+};
+
+[[nodiscard]] Status compile_scene_stage(shader::ShaderCompiler& compiler, StandardLibrary& library,
+                                         shader::SourceUnit source, shader::Target target,
+                                         const SceneStage& wanted, Allocator& allocator) noexcept {
+    const bool metal = target == shader::Target::Msl;
+    const bool pixel = wanted.stage == rhi::ShaderStage::Fragment;
+    shader::PermutationSet macros(allocator);
+    Expected<shader::PermutationKey, Error> key = shader::PermutationKey{};
+    if (metal && pixel) {
+        key = define(
+            macros,
+            {"CY_FRAME_METAL", "CY_MATERIAL_METAL_ARGUMENT_BUFFER", "CY_MATERIAL_PIXEL_STAGE"},
+            allocator);
+    } else if (metal) {
+        key = define(macros, {"CY_FRAME_METAL", "CY_MATERIAL_METAL_ARGUMENT_BUFFER"}, allocator);
+    } else if (pixel) {
+        key = define(macros, {"CY_MATERIAL_PIXEL_STAGE"}, allocator);
+    }
+    if (!key) {
+        return make_unexpected(key.error());
+    }
+    shader::CompileRequest request;
+    request.source = source;
+    request.entry_point = Name::intern(wanted.entry);
+    request.stage = wanted.stage;
+    request.resolver = library.resolver();
+    if (metal || pixel) {
+        request.permutations = &macros;
+        request.permutation = *key;
+    }
+    shader::DiagnosticLog diagnostics(allocator);
+    auto compiled = compiler.compile_for(request, target, diagnostics);
+    if (!compiled) {
+        for (usize index = 0; index < diagnostics.size(); ++index) {
+            std::fprintf(stderr, "%s: %s\n", wanted.entry, diagnostics.at(index).message);
+        }
+        return fail(ErrorCode::InvalidArgument, wanted.refusal);
+    }
+    *wanted.out = std::move(*compiled);
+    return ok();
+}
+
+}  // namespace
+#endif
+
+Expected<SceneMaterialArtefacts, Error> compile_scene_material_stages(
     const CompiledProgram& program, Allocator& allocator, shader::Target target) noexcept {
 #if defined(CY_SHADER_SLANG) && CY_SHADER_SLANG
     if (target != shader::Target::Msl && target != shader::Target::SpirV) {
         return fail(ErrorCode::Unsupported,
-                    "authored scene vertex shaders require an MSL or SPIR-V target");
+                    "authored scene material shaders require an MSL or SPIR-V target");
     }
     Array<char> unit(allocator);
     if (Status assembled =
-            assemble_scene_material_vertex_unit(program, unit, target == shader::Target::Msl);
+            assemble_scene_material_unit(program, unit, target == shader::Target::Msl);
         !assembled) {
         // The Error's message has static storage; the analyzer follows Writer's Array pointer into
         // `unit`, which is not part of the Error (as in `MetalMaterialRuntime::publish`).
@@ -804,7 +950,7 @@ Expected<SceneMaterialVertexArtefacts, Error> compile_scene_material_vertices(
     if (Status started = library.start(); !started) {
         return make_unexpected(started.error());
     }
-    auto published = library.registry.add_generated(Name::intern("editor.scene.material.vertex"),
+    auto published = library.registry.add_generated(Name::intern("editor.scene.material"),
                                                     Name::intern("material-compiler"),
                                                     {unit.data(), unit.size()});
     if (!published.has_value()) {
@@ -820,92 +966,36 @@ Expected<SceneMaterialVertexArtefacts, Error> compile_scene_material_vertices(
         shader::ShaderCompiler* compiler;
         ~CompilerHandle() { shader::destroy_compiler(allocator, compiler); }
     } compiler{allocator, *created};
-    shader::PermutationSet metal(allocator);
-    const u32 values[] = {0, 1};
-    if (Status axis = metal.add_axis(Name::intern("CY_FRAME_METAL"),
-                                     shader::VariationKind::Preprocessor, values);
-        !axis) {
-        return make_unexpected(axis.error());
-    }
-    if (Status axis = metal.add_axis(Name::intern("CY_MATERIAL_METAL_ARGUMENT_BUFFER"),
-                                     shader::VariationKind::Preprocessor, values);
-        !axis) {
-        return make_unexpected(axis.error());
-    }
-    const u32 enabled[] = {target == shader::Target::Msl ? 1U : 0U,
-                           target == shader::Target::Msl ? 1U : 0U};
-    auto key = metal.encode(enabled);
-    if (!key.has_value()) {
-        return make_unexpected(key.error());
-    }
-    const auto compile_stage =
-        [&](const char* entry, rhi::ShaderStage stage,
-            shader::DiagnosticLog& diagnostics) -> Expected<shader::TargetArtefact, Error> {
-        shader::CompileRequest request;
-        request.source = *published;
-        request.entry_point = Name::intern(entry);
-        request.stage = stage;
-        request.resolver = library.resolver();
-        request.permutations = &metal;
-        request.permutation = *key;
-        return compiler.compiler->compile_for(request, target, diagnostics);
+    SceneMaterialArtefacts result(allocator);
+    result.standard_vertex = keeps_standard_vertex(program);
+    const SceneStage stages[] = {
+        {"cySceneMaterialFragment", rhi::ShaderStage::Fragment, &result.fragment,
+         "the graph's surface shader did not compile"},
+        {"cySceneMaterialVertex", rhi::ShaderStage::Vertex, &result.visible,
+         "the graph's vertex shader did not compile"},
+        {"cySceneMaterialDepthVertex", rhi::ShaderStage::Vertex, &result.depth,
+         "the graph's depth vertex shader did not compile"},
+        {"cySceneMaterialShadowVertex", rhi::ShaderStage::Vertex, &result.shadow,
+         "the graph's shadow vertex shader did not compile"},
     };
-    shader::DiagnosticLog visible_diagnostics(allocator);
-    auto visible =
-        compile_stage("cySceneMaterialVertex", rhi::ShaderStage::Vertex, visible_diagnostics);
-    if (!visible.has_value()) {
-        for (usize index = 0; index < visible_diagnostics.size(); ++index) {
-            std::fprintf(stderr, "scene material visible shader: %s\n",
-                         visible_diagnostics.at(index).message);
+    for (const SceneStage& stage : stages) {
+        if (result.standard_vertex && stage.stage == rhi::ShaderStage::Vertex) {
+            continue;
         }
-        return fail(ErrorCode::InvalidArgument,
-                    "the scene material visible vertex shader did not compile");
-    }
-    shader::DiagnosticLog depth_diagnostics(allocator);
-    auto depth =
-        compile_stage("cySceneMaterialDepthVertex", rhi::ShaderStage::Vertex, depth_diagnostics);
-    if (!depth.has_value()) {
-        for (usize index = 0; index < depth_diagnostics.size(); ++index) {
-            std::fprintf(stderr, "scene material depth shader: %s\n",
-                         depth_diagnostics.at(index).message);
+        if (Status compiled = compile_scene_stage(*compiler.compiler, library, *published, target,
+                                                  stage, allocator);
+            !compiled) {
+            return make_unexpected(compiled.error());
         }
-        return fail(ErrorCode::InvalidArgument,
-                    "the scene material depth vertex shader did not compile");
     }
-    shader::DiagnosticLog shadow_diagnostics(allocator);
-    auto shadow =
-        compile_stage("cySceneMaterialShadowVertex", rhi::ShaderStage::Vertex, shadow_diagnostics);
-    if (!shadow.has_value()) {
-        for (usize index = 0; index < shadow_diagnostics.size(); ++index) {
-            std::fprintf(stderr, "scene material shadow shader: %s\n",
-                         shadow_diagnostics.at(index).message);
-        }
-        return fail(ErrorCode::InvalidArgument,
-                    "the scene material shadow vertex shader did not compile");
-    }
-    shader::DiagnosticLog fragment_diagnostics(allocator);
-    auto fragment =
-        compile_stage("cySceneMaterialFragment", rhi::ShaderStage::Fragment, fragment_diagnostics);
-    if (!fragment.has_value()) {
-        for (usize index = 0; index < fragment_diagnostics.size(); ++index) {
-            std::fprintf(stderr, "scene material fragment shader: %s\n",
-                         fragment_diagnostics.at(index).message);
-        }
-        return fail(ErrorCode::InvalidArgument,
-                    "the scene material surface fragment shader did not compile");
-    }
-    SceneMaterialVertexArtefacts result(allocator);
-    result.depth = std::move(*depth);
-    result.visible = std::move(*visible);
-    result.shadow = std::move(*shadow);
-    result.fragment = std::move(*fragment);
     return result;
 #else
     (void)program;
     (void)allocator;
     (void)target;
     return fail(ErrorCode::Unsupported,
-                "scene material variants require the Slang front end in this editor build");
+                "this build has no Slang shader compiler: it draws a graph of one constant colour "
+                "and no other");
 #endif
 }
 
