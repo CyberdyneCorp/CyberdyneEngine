@@ -523,7 +523,7 @@ a mask to see past them, as the play camera does. A trunk can be 8 cm thick, so 
 `continuous` to be sure of meeting one. The editor refuses Play on a world just opened until its
 plants have grown, as it does until its terrain is built.
 
-![Three firs in the editor's Play mode, and the same three with the Colliders layer over them: a line down
+![Three fir trees in the editor's Play mode, and the same three with the Colliders layer over them: a line down
 each trunk](../design/images/solid-tree-trunks.png)
 
 For 2D, `cy::physics::two_d` in `physics2d.h` has `create_body`, `body_state` and `raycast` over
