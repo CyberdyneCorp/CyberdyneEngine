@@ -2,6 +2,7 @@
 
 #include <cy/graph/material/lower_material.h>
 
+#include <algorithm>
 #include <cstring>
 #include <iterator>
 
@@ -403,6 +404,38 @@ private:
                 "a wire into a material node on a pin it does not have");
 }
 
+[[nodiscard]] bool holds(const Array<NodeKey>& keys, NodeKey key) noexcept {
+    return std::ranges::find(keys, key) != keys.end();
+}
+
+[[nodiscard]] bool inputs_placed(const Graph& graph, NodeKey node,
+                                 const Array<NodeKey>& placed) noexcept {
+    return std::ranges::all_of(graph.links(), [&](const Link& link) {
+        return link.to != node || holds(placed, link.from);
+    });
+}
+
+/// The authored nodes with every wire running forwards, which `MaterialGraph::connect` requires.
+/// A node added after the one it feeds has the higher key, so authored order alone is not enough.
+/// A graph already in order keeps it. What is left of a cycle follows, and `connect` refuses it.
+[[nodiscard]] Status dependency_order(const Graph& graph, Array<NodeKey>& placed) noexcept {
+    const usize count = graph.nodes().size();
+    bool forced = false;
+    while (placed.size() < count) {
+        const usize before = placed.size();
+        for (const GraphNode& node : graph.nodes()) {
+            if (holds(placed, node.key) || (!forced && !inputs_placed(graph, node.key, placed))) {
+                continue;
+            }
+            if (Status pushed = placed.push_back(node.key); !pushed) {
+                return pushed;
+            }
+        }
+        forced = placed.size() == before;
+    }
+    return ok();
+}
+
 }  // namespace
 
 Span<const std::string_view> material_node_types() noexcept {
@@ -684,8 +717,14 @@ Status register_material_nodes(NodeRegistry& registry) noexcept {
 Status lower_material(const Graph& graph, MaterialGraph& out) noexcept {
     KeyMap keys(out.allocator());
 
-    // PASS ONE: every node, in the authored order, including the disconnected and the muted ones.
-    for (const GraphNode& node : graph.nodes()) {
+    // PASS ONE: every node, dependencies first and otherwise in the authored order, including the
+    // disconnected and the muted ones.
+    Array<NodeKey> order(out.allocator());
+    if (Status ordered = dependency_order(graph, order); !ordered) {
+        return ordered;
+    }
+    for (const NodeKey key : order) {
+        const GraphNode& node = *graph.find_node(key);
         const std::string_view type = node.type.text();
         if (type == kOutputType || type == kVertexOutputType || type == kVertexInterpolantType) {
             continue;

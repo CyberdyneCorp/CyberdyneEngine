@@ -207,6 +207,31 @@ CY_TEST_CASE("graph_material: the pin an author wires is the port the compiler r
     }
 }
 
+CY_TEST_CASE("graph_material: a node added after the one it feeds lowers like one added before") {
+    // What a canvas holds once somebody has gone back and wired a roughness into a closure that was
+    // already there: the constant's key is higher than its reader's.
+    const auto digest = [](bool late) {
+        Canvas canvas("late");
+        NodeKey roughness = late ? NodeKey{} : canvas.add("material.constant");
+        const NodeKey specular = canvas.add("material.specular");
+        const NodeKey output = canvas.add("material.output");
+        if (late) {
+            roughness = canvas.add("material.constant");
+        }
+        canvas.type_of(roughness, ValueType::Float);
+        canvas.value(roughness, "value", 0.2F, 0.0F, 0.0F, 0.0F, 0);
+        canvas.wire(roughness, specular, "roughness");
+        canvas.wire(specular, output, "surface");
+        CY_REQUIRE(canvas.good());
+        MaterialGraph lowered(allocator(), Name::intern("late"));
+        CY_REQUIRE(lower_material(canvas.graph(), lowered));
+        auto ir = cy::rendering::material::lower_graph(lowered, allocator());
+        CY_REQUIRE(ir.has_value());
+        return ir->digest();
+    };
+    CY_CHECK_EQ(digest(true), digest(false));
+}
+
 CY_TEST_CASE("graph_material: authored vector sine reaches the material IR") {
     Canvas canvas("sway");
     const NodeKey phase = canvas.add("material.parameter");
