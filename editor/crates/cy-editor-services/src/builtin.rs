@@ -74,6 +74,7 @@ pub fn register(registry: &mut Registry) -> Result<()> {
     // The mixer, cues and audio sources, and the engine previews over them. See
     // `crate::audio_commands`.
     crate::audio_commands::register(registry)?;
+    crate::input_commands::register(registry)?;
     crate::script_commands::register(registry)?;
     crate::ui_layout_commands::register(registry)?;
     crate::animation_commands::register(registry)?;
@@ -547,6 +548,7 @@ fn apply_sources(
     let animation_graphs =
         domain_sources(transaction, forward, crate::animation_graph::DOMAIN_PREFIX);
     let ui_assets = domain_sources(transaction, forward, crate::ui_document::DOMAIN_PREFIX);
+    let input_files = domain_sources(transaction, forward, crate::input_map::DOMAIN_PREFIX);
     if wanted.is_empty()
         && moves.is_empty()
         && graphs.is_empty()
@@ -555,6 +557,7 @@ fn apply_sources(
         && script_graphs.is_empty()
         && animation_graphs.is_empty()
         && ui_assets.is_empty()
+        && input_files.is_empty()
     {
         return;
     }
@@ -578,7 +581,8 @@ fn apply_sources(
             let _ = project.material_graph_preview(&reference, source);
         }
     }
-    for (reference, source) in vfx_documents {
+    // An input file is only read at the next Play.
+    for (reference, source) in vfx_documents.into_iter().chain(input_files) {
         let _ = project.put_source(&reference, source.as_deref());
     }
     restore_script_graphs(project, script_graphs);
@@ -869,11 +873,15 @@ mod tests {
         let foliage = 5;
         // The world with its ground, for the cook that packages it.
         let world_export = 1;
+        // A project's input actions, in `crate::input_commands`: read, create and remove the map;
+        // add, rename and remove an action; add, change and remove a binding.
+        let input_actions = 9;
         assert_eq!(
             registry.len(),
             earlier
                 + foliage
                 + world_export
+                + input_actions
                 + terrain_ground
                 + audio
                 + navigation

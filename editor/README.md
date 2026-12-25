@@ -310,6 +310,7 @@ Two bounded discovery paths support release and roadmap checks without replacing
 | Lighting & lightmaps | `lighting.bake-lightmaps`, `lighting.cancel-lightmap-bake`, `lighting.write-lightmap-description`, `lighting.volume.create`, `lighting.volume.set`, `lighting.light.set-mobility`, `lighting.object.set-resolution`, `viewport.view-mode.lightmap-density`, `viewport.view-mode.gi-probes` |
 | Global illumination (#35) | `gi.settings.set`, `gi.volume.create`, `gi.volume.set`, `gi.object.set-class`, `gi.emission.set`, `gi.report`, `gi.status`, `viewport.view-mode.off` and the nineteen `viewport.view-mode.gi-*` |
 | Physics (#29) | `physics.joint.add`, `physics.joint.set`, `physics.joint.remove`, `viewport.physics.<layer>`, `viewport.physics.hide-all` |
+| Input Actions | `input.map.create`, `input.map.remove`, `input.action.add`, `.rename`, `.remove`, `input.binding.add`, `.set`, `.remove`, `input.map.read` |
 | Gameplay graphs (#29) | `script.graph.create`, `script.node.add`, `script.node.move`, `script.node.connect`, `script.node.disconnect`, `script.node.remove`, `script.node.property.set`, `script.graph.attach`, `script.graph.read`, `script.graph.compile`, `script.event.raise`, `script.refresh`, `script.status` |
 | Animation (#29) | `animation.graph.create`, `animation.node.add`, `.move`, `.connect`, `.disconnect`, `.remove`, `.property.set`, `animation.event.add`, `.move`, `.remove`, `animation.character.set`, `animation.graph.read`, `animation.graph.compile`, `animation.preview.scrub`, `.play`, `.pause`, `.parameter`, `.stop`, `animation.character.list`, `animation.status`, `animation.bake` |
 | Navigation | `navigation.world.create`, `navigation.settings.set`, `navigation.bake`, `navigation.bake.status`, `navigation.{surface,obstacle,area,link}.add`, `navigation.path.query`, `navigation.point.pick` and the rest of the eighteen `navigation.*` commands (issue #28) |
@@ -1320,6 +1321,29 @@ Tests: `crates/cy-editor-services/tests/a_joint_is_a_transaction.rs`,
 `crates/cy-editor-mcp/tests/a_session_over_the_wire.rs`, the physics frames in
 `crates/cy-editor-shell/tests/new_panels_are_accessible.rs`, and on the engine side
 `integration.gameplay_joints` and `integration.editor_window_physics_overlay`.
+
+## Input actions
+
+The **Input Actions** panel (panel kind `input-actions`) gives a project actions of its own, in
+`game/input/actions.cyinput`: the engine's format, which Play and the package cook with the same code. A
+project without the file has the engine's seven. The design is
+`openspec/changes/add-project-input-actions/design.md`, and the steps are in
+[the Swift guide](../docs/guides/swift.md).
+
+![The Input Actions panel: a warning that two actions share Left shift, and a binding waiting for a
+key](../docs/design/images/editor-input-actions.png)
+
+- **An edit changes the lines it is about.** `cy_editor_services::input_map` keeps the file's comments, order
+  and hand-written triggers. It accepts and refuses what the engine's cook does, on the same line, and
+  `tools/import/tests/data/input_map_cases.txt` holds both to it.
+- **Each edit is one transaction over two files,** the map and the manifest that gives every action a number
+  for good. A rename keeps the number, so a player's saved bindings still apply.
+- **A key is pressed, not typed.** `key_bind` takes it before the interface sees it, as the Game view does.
+  `Esc` cancels. The editor reads no gamepad, so gamepad and mouse controls are chosen from a list.
+- **An edit counts from the next Play.** A line the engine would refuse is named in the panel, and stops Play
+  and packaging.
+- **Not here yet:** adding contexts, holds, taps and other triggers. Write those in the file; the panel keeps
+  them.
 
 ## VFX graph authoring status
 

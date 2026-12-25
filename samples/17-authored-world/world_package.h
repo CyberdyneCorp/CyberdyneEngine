@@ -7,6 +7,7 @@
 //
 //   world.cypak          the world file, its ground, its painted foliage, and the list below
 //   vegetation.cyplants  the engine's cooked plants, when any are painted
+//   input.cytables       the project's own input actions, when it declares them
 //   content/…            the engine's ground materials the terrain uses
 //   project/…            the project's meshes, materials and textures the world uses
 //
@@ -31,6 +32,8 @@ inline constexpr const char* kPlantsName = "vegetation.cyplants";
 inline constexpr const char* kProjectName = "project";
 /// What the world's Swift module was built for. Only beside a world that has behaviours.
 inline constexpr const char* kModuleName = "module.toml";
+/// The project's own input actions, cooked. Only when it declares them.
+inline constexpr const char* kInputName = "input.cytables";
 /// The module itself, in a packaged game's `lib/`.
 inline constexpr const char* kModuleLibrary = "libCyGame_g0.so";
 

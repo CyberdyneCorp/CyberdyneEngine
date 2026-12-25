@@ -40,6 +40,7 @@ constexpr const char* kTag = "cy_world_play_reference";
 
 struct Arguments {
     std::string source;
+    /// Whose sounds and input actions Play reads.
     std::string project;
     std::string module;
     std::string state;
@@ -80,7 +81,7 @@ public:
     EditorPlay(cy::scene::serialization::World& world, const Arguments& arguments) noexcept
         : project_(arguments.project),
           sound_(allocator()),
-          scripts_(allocator(), "", arguments.module.c_str()),
+          scripts_(allocator(), arguments.project.c_str(), arguments.module.c_str()),
           session_(allocator(), world),
           world_(&world) {}
 

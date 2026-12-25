@@ -13,6 +13,7 @@
 
 #include <algorithm>
 #include <charconv>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 
@@ -84,11 +85,15 @@ using Words = std::vector<std::string_view>;
     return error == std::errc{} && end == text.data() + text.size();
 }
 
+/// A finite decimal number. `strtof` also reads infinities, not-a-numbers and base sixteen.
 [[nodiscard]] bool parse_f32(std::string_view text, f32& out) {
+    if (text.empty() || text.find_first_not_of("0123456789+-.eE") != std::string_view::npos) {
+        return false;
+    }
     const std::string copy(text);
     char* end = nullptr;
     out = std::strtof(copy.c_str(), &end);
-    return end == copy.c_str() + copy.size() && !copy.empty();
+    return end == copy.c_str() + copy.size() && std::isfinite(out);
 }
 
 /// The enumerator whose runtime name is `text`; false when there is none. `name` is the enum's own
@@ -139,6 +144,8 @@ struct SourceState {
     bool in_context = false;
     bool in_binding = false;
     std::vector<std::string> action_names;
+    /// The line each binding began on, in table order.
+    std::vector<u32> binding_lines;
 };
 
 [[nodiscard]] Status parse_action(SourceState& state, const Words& w) {
@@ -418,12 +425,14 @@ struct SourceState {
     return fail(ErrorCode::InvalidArgument, "a keyword the input format does not have");
 }
 
-/// A binding with no control produces nothing and is refused when the next one starts or the
-/// source ends — the same rule `MappingContext::add` keeps at runtime, enforced where the line is.
-[[nodiscard]] bool bindings_complete(const input::InputTables& tables) noexcept {
-    return std::ranges::all_of(tables.bindings, [](const input::Binding& binding) {
-        return binding.component_count != 0;
-    });
+/// The first binding with no control, or the binding count. It produces nothing: the same rule
+/// `MappingContext::add` keeps at runtime, enforced where the line is.
+[[nodiscard]] usize first_unbound(const input::InputTables& tables) noexcept {
+    usize index = 0;
+    while (index < tables.bindings.size() && tables.bindings[index].component_count != 0) {
+        ++index;
+    }
+    return index;
 }
 
 /// The source's action names, for assignment: every `action` line's second word.
@@ -587,9 +596,12 @@ Status cook_input_source(std::string_view source, const InputIdentityManifest& m
         if (Status parsed = at_line(parse_source_line(state, lines[index]), line, index); !parsed) {
             return parsed;
         }
+        if (lines[index][0] == "binding") {
+            state.binding_lines.push_back(static_cast<u32>(index + 1));
+        }
     }
-    if (!bindings_complete(out)) {
-        return refuse(line, static_cast<u32>(lines.size()), "a binding with no control");
+    if (const usize unbound = first_unbound(out); unbound < out.bindings.size()) {
+        return refuse(line, state.binding_lines[unbound], "a binding with no control");
     }
     return ok();
 }

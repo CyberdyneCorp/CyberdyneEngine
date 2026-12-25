@@ -475,3 +475,12 @@ CY_TEST_CASE("a batch this build does not know is refused by name and lets go of
         CY_CHECK_NEAR(forward(), 0.0F, 0.001F);
     }
 }
+
+CY_TEST_CASE("a project's tables that cannot be read are refused, not replaced by the engine's") {
+    const cy::u8 torn[] = {1, 2, 3};
+    cy::input::InputServer server(allocator());
+    CY_CHECK_FALSE(cy::game_backend::start_gameplay_input(
+                       server, allocator(), cy::Span<const cy::u8>{torn, sizeof(torn)})
+                       .has_value());
+    CY_CHECK_EQ(server.actions().count(), 0U);
+}

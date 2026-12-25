@@ -107,6 +107,10 @@ them tests of the model rather than of SDL — and it is the same path a dedicat
   identity manifest (`<asset>-ids`, `assign_input_identities()`), read through the import resolver
   so that assigning or renaming an action re-cooks the asset. It is a manifest per input asset, not
   an entry in `identity/manifest.toml`, which names assets rather than the actions inside one.
+  A project's own actions are one such asset, `game/input/actions.cyinput`, which
+  `cy::import::cook_project_input` reads for the editor's Play and for the package. The editor's reader and
+  writer of the format, `cy-editor-services/src/input_map.rs`, is held to this one by
+  `tools/import/tests/data/input_map_cases.txt`.
 * **Interface routing is the focus-layer half only.** Focus layers, pass-through and text-entry
   suppression are implemented here. Platform text reaches the stream from SDL's text-input and
   text-editing events (`Sdl3InputSource`), and the shared play host feeds it to the focused text

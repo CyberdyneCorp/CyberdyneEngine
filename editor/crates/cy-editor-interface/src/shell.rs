@@ -42,7 +42,7 @@ use crate::progress::ProgressSurface;
 ///
 /// The stable keys a layout stores. An agent reading `editor:window?panel=<kind>` is told this list
 /// when it names something else, so an unknown kind is distinguished from a hidden one.
-pub const BUILT_IN_PANEL_KINDS: [&str; 21] = [
+pub const BUILT_IN_PANEL_KINDS: [&str; 22] = [
     "hierarchy",
     "content-browser",
     "viewport",
@@ -52,6 +52,7 @@ pub const BUILT_IN_PANEL_KINDS: [&str; 21] = [
     "editor-terrain",
     "editor-lighting-and-lightmap-baking",
     "physics",
+    "input-actions",
     "swift-workspace",
     "semantic-diff",
     "semantic-merge",
@@ -84,6 +85,7 @@ pub fn panel_title(panel: &PanelId) -> &str {
         "editor-terrain" => "Terrain",
         "editor-lighting-and-lightmap-baking" => "Lighting & Lightmaps",
         "physics" => "Physics",
+        "input-actions" => "Input Actions",
         "swift-workspace" => "Swift Workspace",
         "semantic-diff" => "Semantic Diff",
         "semantic-merge" => "Semantic Merge",

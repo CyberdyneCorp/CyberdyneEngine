@@ -36,6 +36,7 @@ mod material_graph;
 pub mod navigation_baking;
 use cy_editor_services::material_parameters;
 pub mod audio_mixer;
+mod input_actions;
 mod pending;
 mod physics;
 pub mod script_graph;
@@ -324,6 +325,8 @@ pub struct Inputs {
     pub lighting: lighting::LightingInputs,
     /// The audio mixer's selection and fields.
     pub audio: audio_mixer::AudioInputs,
+    /// The Input Actions panel's fields, and the key it is waiting for.
+    pub input_actions: input_actions::InputActionsInputs,
     /// The gameplay graph editor's state: the graph, the palette search, Play's event.
     pub script: script_graph::ScriptInputs,
     /// The animation editor's state: the graph, the palette search, the timeline and the preview.
@@ -453,6 +456,7 @@ impl Default for Inputs {
             terrain_surface: None,
             lighting: lighting::LightingInputs::default(),
             audio: audio_mixer::AudioInputs::default(),
+            input_actions: input_actions::InputActionsInputs::default(),
             script: script_graph::ScriptInputs::default(),
             animation: animation::AnimationInputs::default(),
             ui_layout: ui_layout::UiLayoutInputs::default(),
@@ -584,6 +588,7 @@ impl egui_dock::TabViewer for Panels<'_> {
                     specialised::show::<lighting::LightingTool>(self, ui);
                 }
                 "physics" => physics::show(self, ui),
+                "input-actions" => input_actions::show(self, ui),
                 "editor-audio-buses-and-mixing" => {
                     specialised::show::<audio_mixer::AudioMixerTool>(self, ui);
                 }

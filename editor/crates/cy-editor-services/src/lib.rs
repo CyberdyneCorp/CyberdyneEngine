@@ -51,6 +51,8 @@ pub mod ground_images;
 pub mod ground_materials;
 pub mod illumination;
 pub mod illumination_requests;
+pub mod input_commands;
+pub mod input_map;
 pub mod joints;
 pub mod lighting;
 pub mod lightmap_description;

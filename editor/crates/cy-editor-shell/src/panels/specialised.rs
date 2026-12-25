@@ -200,7 +200,12 @@ pub fn register_specialised_tools(registry: &mut Registry) -> Result<()> {
     register_tool::<super::script_graph::ScriptGraphTool>(registry)?;
     register_tool::<super::animation::AnimationTool>(registry)?;
     register_tool::<super::ui_layout::UiLayoutTool>(registry)?;
-    command_parity(registry, super::physics::PANEL, super::physics::COMMANDS)
+    command_parity(registry, super::physics::PANEL, super::physics::COMMANDS)?;
+    command_parity(
+        registry,
+        super::input_actions::PANEL,
+        super::input_actions::COMMANDS,
+    )
 }
 
 /// The command's agent projection, refused by name when it is unregistered or excluded.

@@ -332,3 +332,38 @@ CY_TEST_CASE("the output is a directory of the cook's own") {
     CY_CHECK_EQ(refused_cook(folder, kExport, cy::ErrorCode::InvalidArgument), folder.at("out"));
     CY_CHECK_EQ(slurp(folder.at("out/mine.txt")), "a file somebody kept here");
 }
+
+CY_TEST_CASE("a project's own input is carried, checked, and refused by name when it is wrong") {
+    const Folder folder("input");
+    files::copy(kProject, folder.at("project"), files::copy_options::recursive);
+    CookRequest own = request(folder.at("out"));
+    own.project = folder.at("project");
+    files::create_directories(folder.at("project/game/input"));
+    const std::string map = folder.at("project/game/input/actions.cyinput");
+    const std::string text =
+        "cyinput 1\nidentity actions.cyinput-ids\naction wave Digital\ncontext gameplay\n"
+        "binding wave Simple\n  control keyboard/1\n";
+    spill(map, text);
+    spill(folder.at("project/game/input/actions.cyinput-ids"),
+          "cyinput-identity 1\nnext 2\naction 1 wave\n");
+    CookReport report;
+    std::string detail;
+    CY_REQUIRE(cook_world(own, report, detail).has_value());
+    const auto loaded = load_package(allocator(), folder.at("out"), detail);
+    CY_REQUIRE(loaded.has_value());
+    CY_CHECK_EQ(std::ranges::count((*loaded)->files, "input.cytables"), 1);
+    // The game holds the tables, and no text to read.
+    CY_CHECK(slurp(folder.at("out/input.cytables")).find("keyboard") == std::string::npos);
+
+    const std::string tables = folder.at("out/input.cytables");
+    const std::string whole = slurp(tables);
+    spill(tables, whole.substr(0, whole.size() - 1));
+    CY_CHECK(refused_load(folder.at("out")).ends_with("input.cytables"));
+    files::remove(tables);
+    CY_CHECK(refused_load(folder.at("out")).ends_with("input.cytables"));
+
+    files::remove_all(folder.at("out"));
+    spill(map, text + "  control keyboard/hyper\n");
+    CY_CHECK_FALSE(cook_world(own, report, detail).has_value());
+    CY_CHECK_EQ(detail, "game/input/actions.cyinput:7");
+}

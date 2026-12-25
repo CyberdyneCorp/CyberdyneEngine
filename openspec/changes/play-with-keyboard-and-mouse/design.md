@@ -32,10 +32,11 @@ on Wayland and macOS it is locked. Motion is read from the device either way, no
 
 ## Limits
 
-- The seven actions are fixed; a project has no input map yet.
+- The seven actions are fixed; `add-project-input-actions` lifts this.
 - Escape never reaches the game, and there is no gamepad through the editor.
 - After a pause the Game view has to be clicked again.
-- Only the keys the engine has a name for are sent, which leaves out digits and function keys.
+- Only the keys the engine has a name for are sent, which leaves out digits and function keys until
+  `add-project-input-actions`.
 - `Ctrl` with `C`, `X` or `V` reaches the editor as a clipboard event and not as a key, so the game misses the
   letter.
 - Tested by hand-like input on Linux and X11 only.

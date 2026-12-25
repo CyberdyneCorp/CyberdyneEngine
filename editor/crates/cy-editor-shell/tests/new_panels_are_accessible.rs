@@ -20,9 +20,10 @@ use cy_editor_visual::colour::Mode;
 use cy_editor_visual::density::Density;
 use egui_dock::TabViewer;
 
-const NEW_PANELS: [(&str, &str); 15] = [
+const NEW_PANELS: [(&str, &str); 16] = [
     ("undo-history", "Undo"),
     ("physics", "No world is open."),
+    ("input-actions", "No world is open."),
     ("settings", "Apply"),
     ("source-control", "Refresh"),
     ("agent-sessions", "No agent is connected."),
@@ -885,6 +886,168 @@ fn a_joined_body_shows_the_fields_its_kind_reads_and_removes_through_the_command
     assert!(matches!(
         removed.intents.as_slice(),
         [Intent::Invoke(command, _)] if command == "physics.joint.remove"
+    ));
+}
+
+/// A project of its own on disk, with a world open, whose input the panel edits.
+struct InputDesk {
+    harness: Harness,
+    root: std::path::PathBuf,
+}
+
+impl InputDesk {
+    const SIZE: egui::Vec2 = egui::vec2(900.0, 1400.0);
+
+    fn new(name: &str) -> Self {
+        let root =
+            std::env::temp_dir().join(format!("cy-input-panel-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let mut harness = Harness::new();
+        let editor = std::mem::replace(&mut harness.editor, Editor::new(Actor::human("auditor")));
+        harness.editor =
+            editor.with_project(cy_editor_services::project::ProjectService::new(&root));
+        harness.editor.open_document("worlds/city.cyworld").unwrap();
+        Self { harness, root }
+    }
+
+    /// Draw, press the control called `label`, and run what the panel asked for.
+    fn press(&mut self, label: &str) {
+        let drawn = self.draw(Vec::new());
+        let asked = self.draw(vec![click_named(&drawn, label)]);
+        self.run(&asked);
+    }
+
+    fn draw(&mut self, events: Vec<egui::Event>) -> FrameEvidence {
+        self.harness.frame("input-actions", Self::SIZE, events)
+    }
+
+    fn run(&mut self, asked: &FrameEvidence) {
+        for intent in &asked.intents {
+            let Intent::Invoke(command, arguments) = intent else {
+                panic!("a panel that authors only through commands: {intent:?}");
+            };
+            let harness = &mut self.harness;
+            harness
+                .registry
+                .invoke(command, &harness.scope, &mut harness.editor, arguments)
+                .unwrap_or_else(|problem| panic!("{command}: {problem}"));
+        }
+    }
+
+    /// Press keys the way the window hands them over, and run what the panel then asks for.
+    fn keys(&mut self, keys: &[egui::Key]) {
+        for key in keys {
+            let mut raw = egui::RawInput {
+                events: vec![egui::Event::Key {
+                    key: *key,
+                    physical_key: Some(*key),
+                    pressed: true,
+                    repeat: false,
+                    modifiers: egui::Modifiers::NONE,
+                }],
+                ..Default::default()
+            };
+            self.harness.inputs.input_actions.keys.filter(&mut raw);
+            assert!(raw.events.is_empty(), "the key is the binding's");
+        }
+        let asked = self.draw(Vec::new());
+        self.run(&asked);
+    }
+
+    fn map(&self) -> String {
+        std::fs::read_to_string(self.root.join("game/input/actions.cyinput")).unwrap()
+    }
+}
+
+impl Drop for InputDesk {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.root);
+    }
+}
+
+fn says(evidence: &FrameEvidence, text: &str) -> bool {
+    evidence.labels.iter().any(|label| label.contains(text))
+}
+
+#[test]
+fn a_project_is_given_an_action_and_a_pressed_key_through_the_panel() {
+    let mut desk = InputDesk::new("bind");
+    assert!(says(
+        &desk.draw(Vec::new()),
+        "uses the engine's input actions"
+    ));
+    desk.press("Use this project's own actions");
+    desk.harness.inputs.input_actions.name = "zap".into();
+    desk.press("Add action");
+    let shown = desk.draw(Vec::new());
+    assert!(says(&shown, "zap") && says(&shown, "Nothing is bound to it yet."));
+
+    // The new action is the last of the file's.
+    desk.harness
+        .inputs
+        .input_actions
+        .keys
+        .listen(cy_editor_shell::key_bind::Wanted::New {
+            action: "zap".into(),
+            keys: 1,
+        });
+    assert!(says(&desk.draw(Vec::new()), "Press the key for zap"));
+    desk.keys(&[egui::Key::F5]);
+    assert!(
+        desk.map()
+            .contains("binding zap Simple schemes KeyboardMouse\n  control keyboard/f5")
+    );
+    assert!(!says(&desk.draw(Vec::new()), "Press the key"));
+
+    // A click on a bound key waits for its replacement.
+    desk.press("F5");
+    assert!(says(&desk.draw(Vec::new()), "Press the key for zap"));
+    desk.keys(&[egui::Key::E]);
+    assert!(says(
+        &desk.draw(Vec::new()),
+        "E is bound to interact and zap."
+    ));
+}
+
+#[test]
+fn an_axis_is_bound_by_pressing_its_keys_in_the_order_the_panel_asks() {
+    let mut desk = InputDesk::new("axis");
+    desk.press("Use this project's own actions");
+    desk.press("Bind four keys");
+    for (key, way) in [
+        (egui::Key::F1, "left (1 of 4)"),
+        (egui::Key::F2, "right (2 of 4)"),
+        (egui::Key::F3, "down (3 of 4)"),
+        (egui::Key::F4, "up (4 of 4)"),
+    ] {
+        assert!(says(&desk.draw(Vec::new()), way), "{way}");
+        desk.keys(&[key]);
+    }
+    let map = desk.map();
+    assert!(map.contains(
+        "  control keyboard/f1 -1 0\n  control keyboard/f2 1 0\n  control keyboard/f3 0 -1\n  control keyboard/f4 0 1"
+    ), "{map}");
+}
+
+#[test]
+fn a_broken_input_file_is_named_in_the_panel_and_can_be_taken_away() {
+    let mut desk = InputDesk::new("broken");
+    desk.press("Use this project's own actions");
+    let broken = desk.map() + "  control keyboard/hyper\n";
+    let line = broken.lines().count();
+    desk.harness
+        .editor
+        .project
+        .put_source("game/input/actions.cyinput", Some(&broken))
+        .unwrap();
+    let shown = desk.draw(Vec::new());
+    assert!(says(&shown, &format!("actions.cyinput:{line}: ")));
+    assert!(!says(&shown, "Bind a key"));
+    desk.press("Use the engine's actions");
+    assert!(says(
+        &desk.draw(Vec::new()),
+        "uses the engine's input actions"
     ));
 }
 

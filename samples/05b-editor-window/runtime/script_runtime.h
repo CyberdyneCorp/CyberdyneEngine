@@ -43,7 +43,9 @@ public:
     /// the tick's animation events (`Animation.events(for:)`) where a game reads them.
     void frame(f32 dt) noexcept;
     /// What the last refused `start` refused, for a person.
-    [[nodiscard]] const std::string& problem() const noexcept { return running_.problem(); }
+    [[nodiscard]] const std::string& problem() const noexcept {
+        return input_refused_.empty() ? running_.problem() : input_refused_;
+    }
     /// The game Play is running: its step, frame, input, camera and state.
     [[nodiscard]] game_backend::AuthoredPlay& game() noexcept { return running_; }
     /// What a person presses, in Play. A host sends it events.
@@ -95,12 +97,16 @@ private:
                                CyVar& out_value) noexcept override;
     [[nodiscard]] u64 scene_node(CyEntity entity) const noexcept;
     [[nodiscard]] std::string module_library() const;
+    /// A server with the actions the project declares now, so an edit counts from the next Play.
+    [[nodiscard]] Status start_input() noexcept;
     Allocator* allocator_;
     std::string project_;
     std::string module_path_;
     std::string active_library_;
     input::InputServer input_;
     bool input_ready_ = false;
+    /// The project's input file and what is wrong with it, when that is what `start` refused.
+    std::string input_refused_;
     game_backend::RemoteInput remote_{input_};
     Nanoseconds now_ = 0;
     game_backend::AuthoredPlay running_;

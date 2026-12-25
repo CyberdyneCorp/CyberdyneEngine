@@ -233,7 +233,7 @@ const fn button_control(button: egui::PointerButton) -> &'static str {
 
 /// The engine's name for a key, by its place on the keyboard, as the packaged game reads it. `None`
 /// for a key the engine has no name for, which nothing can be bound to.
-const fn key_control(key: egui::Key) -> Option<&'static str> {
+pub(crate) const fn key_control(key: egui::Key) -> Option<&'static str> {
     use egui::Key;
     Some(match key {
         Key::A => "keyboard/a",
@@ -262,6 +262,28 @@ const fn key_control(key: egui::Key) -> Option<&'static str> {
         Key::X => "keyboard/x",
         Key::Y => "keyboard/y",
         Key::Z => "keyboard/z",
+        Key::Num0 => "keyboard/0",
+        Key::Num1 => "keyboard/1",
+        Key::Num2 => "keyboard/2",
+        Key::Num3 => "keyboard/3",
+        Key::Num4 => "keyboard/4",
+        Key::Num5 => "keyboard/5",
+        Key::Num6 => "keyboard/6",
+        Key::Num7 => "keyboard/7",
+        Key::Num8 => "keyboard/8",
+        Key::Num9 => "keyboard/9",
+        Key::F1 => "keyboard/f1",
+        Key::F2 => "keyboard/f2",
+        Key::F3 => "keyboard/f3",
+        Key::F4 => "keyboard/f4",
+        Key::F5 => "keyboard/f5",
+        Key::F6 => "keyboard/f6",
+        Key::F7 => "keyboard/f7",
+        Key::F8 => "keyboard/f8",
+        Key::F9 => "keyboard/f9",
+        Key::F10 => "keyboard/f10",
+        Key::F11 => "keyboard/f11",
+        Key::F12 => "keyboard/f12",
         Key::Space => "keyboard/space",
         Key::Enter => "keyboard/enter",
         Key::Tab => "keyboard/tab",

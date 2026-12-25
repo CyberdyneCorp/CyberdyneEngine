@@ -91,6 +91,7 @@ cy_add_module(
         src/options.cpp
         src/pipeline.cpp
         src/primitive.cpp
+        src/project_input.cpp
         src/report.cpp
         src/sidecar.cpp
         src/unwrap.cpp
