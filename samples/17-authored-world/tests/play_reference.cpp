@@ -13,6 +13,7 @@
 #include <cy/backends/physics/jolt/server.h>
 #include <cy/core/memory/hash.h>
 #include <cy/core/memory/system_allocator.h>
+#include <cy/editor/foliage_service.h>
 #include <cy/editor/terrain_service.h>
 #include <cy/game_backend/project_sound.h>
 #include <cy/gameplay/play/session.h>
@@ -22,6 +23,7 @@
 #include <fstream>
 #include <string>
 
+#include "plant_trunks.h"
 #include "play_arguments.h"
 #include "script_runtime.h"
 #include "world_cook.h"
@@ -86,9 +88,11 @@ public:
           world_(&world) {}
 
     [[nodiscard]] Status start(cy::physics::PhysicsServer& solver,
-                               const cy::terrain::RegionSnapshot* ground) noexcept {
+                               const cy::terrain::RegionSnapshot* ground,
+                               const cy::game_backend::TrunkStand& trunks) noexcept {
         cy::gameplay::PlayConfiguration configuration;
         configuration.physics = &solver;
+        configuration.body_capacity += trunks.bodies();
         configuration.gameplay_tick = &tick_gameplay;
         configuration.gameplay_user = this;
         Status ready = sound_.initialize();
@@ -101,7 +105,7 @@ public:
         ready =
             sound_.load_play(cy::game_backend::project_cues(project_), session_.tree(), refused);
         scripts_.bind_audio(&sound_.adapter());
-        ready = ready ? scripts_.start(session_, *world_, ground) : ready;
+        ready = ready ? scripts_.start(session_, *world_, ground, &trunks) : ready;
         return ready ? sound_.start_play(*world_, refused) : ready;
     }
     void stop() noexcept {
@@ -153,13 +157,14 @@ private:
 };
 
 [[nodiscard]] int run(EditorPlay& game, cy::physics::PhysicsServer& solver,
-                      const cy::terrain::RegionSnapshot* ground, const Arguments& arguments) {
+                      const cy::terrain::RegionSnapshot* ground,
+                      const cy::game_backend::TrunkStand& trunks, const Arguments& arguments) {
     cy::play::PlayHost host(allocator());
     if (Status opened = host.open(arguments.play.options); !opened) {
         std::fprintf(stderr, "%s: %s\n", kTag, opened.error().message);
         return 1;
     }
-    Status ready = game.start(solver, ground);
+    Status ready = game.start(solver, ground, trunks);
     ready = ready ? host.attach(game) : ready;
     int code = 1;
     if (!ready) {
@@ -185,10 +190,16 @@ int main(int argc, char** argv) {
     sample::authored::ExportedWorld source(allocator());
     cy::scene::serialization::World world(allocator());
     cy::editor::TerrainPreview terrain(allocator());
+    cy::editor::FoliagePreview foliage(allocator());
+    cy::Array<cy::u8> reply(allocator());
     Status ready = sample::authored::read_export(arguments.source, source);
     ready =
         ready ? sample::authored::read_authored_world({source.path, source.world}, world) : ready;
     ready = ready ? sample::authored::evaluate_ground(source, terrain) : ready;
+    ready = ready ? foliage.evaluate({reinterpret_cast<const cy::u8*>(source.foliage.data()),
+                                      source.foliage.size()},
+                                     terrain, reply)
+                  : ready;
     const auto solver = cy::physics::jolt::create_server(allocator(), nullptr);
     if (!ready || !solver || !(*solver)->initialize()) {
         std::fprintf(stderr, "%s: %s\n", kTag, ready ? "no physics solver" : ready.error().message);
@@ -197,7 +208,8 @@ int main(int argc, char** argv) {
     int code = 0;
     {
         EditorPlay game(world, arguments);
-        code = run(game, **solver, terrain.snapshot(), arguments);
+        code = run(game, **solver, terrain.snapshot(),
+                   sample::plants::trunks_of(foliage.painted(), foliage.keys()), arguments);
     }
     (*solver)->shutdown();
     cy::physics::jolt::destroy_server(*solver, allocator());

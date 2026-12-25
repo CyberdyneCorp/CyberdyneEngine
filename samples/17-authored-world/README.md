@@ -99,6 +99,7 @@ it with the same code.
 - `integration.world_sound`: a world with a source cooked, loaded and heard, near and far, left and right; the
   refusals by name; an altered clip. `integration.project_sound`: the player under it.
 - `integration.authored_play`: the runtime over a real solver, with a module in C.
+- `integration.authored_trunks`: a character goes round a painted tree and through a bush, and an erased tree is gone.
 - `smoke.world_module_build`: the level's Swift, compiled before the entries below and outside their time.
 - `smoke.playable_world` (`tools/ship/test_playable_world.py`): the level made by the editor, packaged, played
   twice with a recording, compared with the editor's Play mode, and heard; played by a project's own keys; an
@@ -111,7 +112,8 @@ it with the same code.
 
 ## What it does not do
 
-- Nothing collides with the plants, tree trunks included.
+- Only the trunks of painted trees are solid: branches, bushes and ferns stop nothing, and a game cannot fell a
+  tree.
 - No navigation, animation rigs, gameplay graphs, effects, triggers or Swift `@System`s in a packaged
   world. The editor's Play mode has rigs, graphs and effects.
 - No streamed music (`Audio.stream` finds no track), and a source does not follow a node that moves. Neither

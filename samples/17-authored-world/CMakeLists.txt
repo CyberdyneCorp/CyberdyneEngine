@@ -26,7 +26,7 @@ cy_add_module(
     PUBLIC_DEPENDENCIES cy::core-assets cy::foliage cy::game-backend-play
                         cy::game-backend-sound cy::gameplay-play cy::terrain cy::scene
                         cy::scene-serialization
-    PRIVATE_DEPENDENCIES cy::physics-reference)
+    PRIVATE_DEPENDENCIES cy::physics-reference cy_sample_plant_trunks)
 if(CY_PHYSICS)
     target_link_libraries(cy_sample_authored_world PRIVATE cy::physics-jolt)
     target_compile_definitions(cy_sample_authored_world PRIVATE CY_PHYSICS=1)
@@ -41,6 +41,33 @@ cy_add_module(
 target_include_directories(cy_world_cook PRIVATE "${authored_viewport}")
 
 get_target_property(authored_plants cy_cooked_plants CY_COOKED_PLANTS_FILE)
+
+# integration.authored_trunks: painted trees stop a character, over a real solver.
+# DEFERRED, because its game module is integration.authored_play's, itself declared last.
+set_property(GLOBAL PROPERTY CY_AUTHORED_TRUNKS_TEST_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
+
+function(cy_authored_trunks_declare_test)
+    get_property(sample_dir GLOBAL PROPERTY CY_AUTHORED_TRUNKS_TEST_DIR)
+    if(TARGET cy_authored_play_players)
+        get_directory_property(budget DIRECTORY "${CMAKE_SOURCE_DIR}/tests"
+                               DEFINITION CY_TEST_BUDGET_integration)
+        get_directory_property(timeout DIRECTORY "${CMAKE_SOURCE_DIR}/tests"
+                               DEFINITION CY_TEST_TIMEOUT_integration)
+        set(CY_TEST_BUDGET_integration "${budget}")
+        set(CY_TEST_TIMEOUT_integration "${timeout}")
+        cy_add_test(
+            NAME authored_trunks
+            KIND integration
+            SOURCES "${sample_dir}/tests/test_authored_trunks.cpp"
+            DEPENDENCIES cy_sample_authored_world cy_sample_plants
+            DEFINITIONS "CY_PLAYERS_MODULE=\"$<TARGET_FILE:cy_authored_play_players>\""
+                        CY_TEST_BINARY_DIR="${CMAKE_CURRENT_BINARY_DIR}")
+        add_dependencies(cy_test_integration_authored_trunks cy_authored_play_players)
+    endif()
+endfunction()
+if(CY_BUILD_TESTS)
+    cmake_language(DEFER DIRECTORY "${CMAKE_SOURCE_DIR}" CALL cy_authored_trunks_declare_test)
+endif()
 
 if(CY_BUILD_TESTS)
     get_directory_property(authored_budget DIRECTORY "${CMAKE_SOURCE_DIR}/tests"
@@ -135,8 +162,8 @@ if(CY_BUILD_TESTS AND TARGET cy::physics-jolt)
         LAYER tools
         TYPE EXECUTABLE
         SOURCES tests/play_reference.cpp world_cook.cpp "${authored_viewport}/script_runtime.cpp"
-        PRIVATE_DEPENDENCIES cy_sample_authored_world cy_sample_plants cy::editor-backend cy::import
-                             cy::game-backend-play cy::physics-jolt cy::sample-play)
+        PRIVATE_DEPENDENCIES cy_sample_authored_world cy_sample_plant_trunks cy_sample_plants
+                             cy::editor-backend cy::import cy::game-backend-play cy::physics-jolt cy::sample-play)
     target_include_directories(cy_world_play_reference PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}"
                                                                "${authored_viewport}")
 endif()

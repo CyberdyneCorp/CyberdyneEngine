@@ -1,0 +1,17 @@
+What solid trunks cost in a dense forest. i9 desktop, dev profile, 2026-12-25, load average 34 on 24 threads
+from other builds, so read the columns against each other and not as the engine's best.
+
+`CY_TRUNK_COST=1 cy_test_integration_plant_trunks`: 2,271 plants over 128 m, 1,514 of them trees, and 100
+balls rolling among them, Jolt with no job system. Six rounds in two runs; the ranges are over the rounds.
+
+                  bodies   make              hold        step, median       step, p99
+  no trunks            0   -                 -           0.131 - 0.153 ms   0.144 - 0.213 ms
+  a body a cell      128   1.40 - 2.02 ms    2.4 MiB     0.160 - 0.181 ms   0.189 - 0.282 ms
+  a body a tree     1514   2.02 - 2.67 ms    3.1 MiB     0.149 - 0.172 ms   0.185 - 0.208 ms
+
+Trunks add 0.02 to 0.05 ms to the median step with 100 balls moving, and nothing is made after the start.
+
+A body a cell is what ships. It holds 0.75 MiB less, is made faster and needs a twelfth of the bodies. It is not
+faster to step: in every round a body a tree was 0.007 to 0.014 ms quicker at the median.
+"Hold" is the allocator's growth (mallinfo2) while the trunks are made. The world's own table of bodies,
+made before that and sized by the body count, is not in it.

@@ -15,6 +15,31 @@ using cy::usize;
 using cy::Vec3;
 using cy::Vec4;
 
+namespace {
+
+/// What a map's species is drawn as.
+struct Kind {
+    std::string_view species;
+    const char* plant;
+};
+constexpr Kind kKinds[] = {
+    {"pine", "fir"}, {"oak", "broadleaf"}, {"bush", "shrub"}, {"fern", "fern"}};
+
+}  // namespace
+
+cy::Span<const TrunkPoint> trunk_of(std::string_view plant) noexcept {
+    if (plant == "fir") {
+        return kFirTrunk;
+    }
+    return plant == "broadleaf" ? cy::Span<const TrunkPoint>(kBroadleafTrunk)
+                                : cy::Span<const TrunkPoint>();
+}
+
+const char* plant_of(std::string_view species) noexcept {
+    const auto* found = std::ranges::find(kKinds, species, &Kind::species);
+    return found == std::end(kKinds) ? nullptr : found->plant;
+}
+
 const PlantLook* look_of(std::string_view plant) noexcept {
     const auto* found = std::ranges::find(kPlantLooks, plant, &PlantLook::plant);
     return found == std::end(kPlantLooks) ? nullptr : found;

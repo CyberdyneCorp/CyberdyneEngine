@@ -19,6 +19,7 @@ cy_add_module(
         src/play_ground.cpp
         src/remote_input.cpp
         src/script_component.cpp
+        src/trunk_colliders.cpp
     PUBLIC_INCLUDE_DIRS "${CMAKE_CURRENT_SOURCE_DIR}/include"
     PUBLIC_DEPENDENCIES
         cy::abi

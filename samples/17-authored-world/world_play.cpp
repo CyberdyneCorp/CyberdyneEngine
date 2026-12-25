@@ -7,6 +7,8 @@
 #include <algorithm>
 #include <cstdio>
 
+#include "plant_trunks.h"
+
 #if defined(CY_PHYSICS)
 #    include <cy/backends/physics/jolt/server.h>
 #else
@@ -86,6 +88,9 @@ Status WorldPlay::start(const std::string& directory, const std::string& library
     cy::game_backend::AuthoredPlayStart what;
     what.library = library;
     what.ground = &world_->ground.snapshot;
+    const cy::game_backend::TrunkStand trunks =
+        sample::plants::trunks_of(world_->foliage.painted, world_->foliage.keys.span());
+    what.trunks = &trunks;
     if (cy::game_backend::has_behaviours(world_->world)) {
         if (Status read = read_manifest(directory, detail); !read) {
             return read;
@@ -95,7 +100,8 @@ Status WorldPlay::start(const std::string& directory, const std::string& library
     cy::gameplay::PlayConfiguration configuration;
     configuration.physics = physics_;
     configuration.body_capacity =
-        std::max(kFewestBodies, static_cast<cy::u32>(world_->world.nodes().size()) * 2U);
+        std::max(kFewestBodies, static_cast<cy::u32>(world_->world.nodes().size()) * 2U) +
+        trunks.bodies();
     configuration.gameplay_tick = [](void* user, cy::gameplay::PlaySession&, f32 dt) noexcept {
         return static_cast<WorldPlay*>(user)->game_.tick(dt);
     };

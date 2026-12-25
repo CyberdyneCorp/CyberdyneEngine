@@ -6,6 +6,7 @@
 #include <cy/core/memory/system_allocator.h>
 #include <cy/core/reflect/registry.h>
 #include <cy/game_backend/gameplay_input.h>
+#include <cy/game_backend/trunk_colliders.h>
 #include <cy/gameplay/play/session.h>
 #include <cy/import/project_input.h>
 #include <cy/runtime/editor_bridge/bridge.h>
@@ -47,6 +48,8 @@ type 1 runtime "Transform"
 type 2 runtime "ScriptBehaviour"
   field 4 text "class" ""
   field 5 float "speed" ""
+type 3 runtime "TerrainAuthoring"
+  field 6 text "source" ""
 node 0 - "test" "Player"
   component 1
     field 1 0 0 0 1
@@ -55,6 +58,13 @@ node 0 - "test" "Player"
   component 2
     field 4 "Mover"
     field 5 3
+node 1 - "test" "Ground"
+  component 1
+    field 1 0 0 0 1
+    field 2 0 0 0
+    field 3 1 1 1
+  component 3
+    field 6 "ground"
 )";
 
 [[nodiscard]] cy::Allocator& allocator() noexcept {
@@ -106,10 +116,13 @@ public:
     Hosted(Hosted&&) = delete;
     Hosted& operator=(Hosted&&) = delete;
 
-    void play() { CY_REQUIRE(try_play()); }
+    /// `trunks` are the painted trees Play is started with.
+    void play(const cy::game_backend::TrunkStand* trunks = nullptr) {
+        CY_REQUIRE(try_play(trunks));
+    }
 
     /// Whether the scripts started; the session is stopped again when they did not.
-    [[nodiscard]] bool try_play() {
+    [[nodiscard]] bool try_play(const cy::game_backend::TrunkStand* trunks = nullptr) {
         cy::gameplay::PlayConfiguration configuration;
         configuration.physics = solver_;
         configuration.gameplay_tick = [](void* user, cy::gameplay::PlaySession& play,
@@ -118,7 +131,7 @@ public:
         };
         configuration.gameplay_user = &scripts_;
         CY_REQUIRE(session_->enter(configuration).has_value());
-        const bool started = scripts_.start(*session_, world_).has_value();
+        const bool started = scripts_.start(*session_, world_, &ground_, trunks).has_value();
         if (!started) {
             CY_REQUIRE(session_->stop().has_value());
         }
@@ -176,6 +189,8 @@ private:
     }
 
     ser::World world_;
+    /// No triangles, so the player falls as they walk.
+    cy::terrain::RegionSnapshot ground_{allocator()};
     ScriptRuntime scripts_;
     cy::physics::PhysicsServer* solver_ = nullptr;
     std::unique_ptr<cy::gameplay::PlaySession> session_;
@@ -348,6 +363,24 @@ CY_TEST_CASE("an input file that cannot be read refuses Play by its name and lin
     project.write("keyboard/hyper", "keyboard/w");
     hosted.play();
     CY_CHECK(hosted.scripts().problem().empty());
+    hosted.press();
+    CY_CHECK_NEAR(hosted.advance(60), 3.0F, 0.2F);
+}
+
+CY_TEST_CASE("the trees Play is started with stop the player, and are gone from the next session") {
+    cy::game_backend::TrunkStand tree;
+    tree.species = {"fir"};
+    tree.segments = {{{0.0F, -50.0F, -1.5F}, {0.0F, 50.0F, -1.5F}, 0.05F}};
+    tree.cells = {{0, 0, 1}};
+    tree.trees = 1;
+    Hosted hosted;
+    hosted.play(&tree);
+    CY_CHECK_EQ(hosted.scripts().game().trunk_bodies(), 1U);
+    hosted.press();
+    CY_CHECK_NEAR(hosted.advance(60), 1.15F, 0.1F);
+    hosted.stop();
+    CY_CHECK_EQ(hosted.scripts().game().trunk_bodies(), 0U);
+    hosted.play();
     hosted.press();
     CY_CHECK_NEAR(hosted.advance(60), 3.0F, 0.2F);
 }

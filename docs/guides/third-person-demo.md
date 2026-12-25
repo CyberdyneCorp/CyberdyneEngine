@@ -137,7 +137,8 @@ The RTS test map's cook is a general one: `cy_rts_map_cook` takes any `.cymap`, 
 `CMakeLists.txt` cooks `hillside.cymap` beside the binary. The host loads the package by id and
 builds its colliders: the terrain as the triangles the frame draws (one static triangle mesh), each
 placement as the box round its mesh, and the courtyard's pieces (`host/level.cpp`) as boxes, the ramp
-turned. The sample runs on **Jolt**: the reference backend collides every shape as its bounding box,
+turned. The trees' trunks are solid too, a body for each kind of tree in each 16 m of ground
+(`samples/plants/plant_trunks.h`); bushes and ferns are walked through. The sample runs on **Jolt**: the reference backend collides every shape as its bounding box,
 which makes a ramp a block and a hillside a plateau.
 
 ## The frame

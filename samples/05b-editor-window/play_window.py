@@ -9,7 +9,8 @@ part of the engine that is only there when something is drawn can keep Play from
 
   1. Play starts, and is still running seconds later.
   2. The Game view shows the level, and its wind is heard on a device's thread.
-  3. Stop ends it and every sound, with every body simulated and the document as it was.
+  3. The painted trees are solid.
+  4. Stop ends it and every sound, with every body simulated and the document as it was.
 
 Needs a display, a Vulkan device and a Swift toolchain; exits 3 where it cannot run.
 `--shots <directory>` keeps the viewport captures.
@@ -111,6 +112,9 @@ def check_log(log: Path, report: Report) -> None:
     expect(sessions == "1" and int(ticks) > 60 and int(bodies) == BODIES,
            f"the engine played otherwise: {found.group(0)}")
     expect(document.startswith("document identical"), f"Play changed the document: {document}")
+    trunks = re.search(r"trunks +(\d+) bodies of painted trees", text)
+    expect(trunks is not None and int(trunks.group(1)) > 0, "the painted trees were not solid")
+    report.did("the painted trees are solid", f"{trunks.group(1)} bodies")
     report.did("Stop ends it", f"{ticks} ticks, {bodies} bodies, {document}")
 
 

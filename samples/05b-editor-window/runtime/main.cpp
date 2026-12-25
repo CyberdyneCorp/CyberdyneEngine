@@ -88,6 +88,7 @@
 #include <cy/servers/render/viewport_transport.h>
 #include <cy_reflect_generated_scene.h>
 
+#include "../../plants/plant_trunks.h"
 #include "../../play/pipeline_store.h"
 #include "authored_frame.h"
 #include "layout_file.h"
@@ -430,6 +431,8 @@ struct Host {
     u64 play_sessions = 0;
     u64 play_ticks = 0;
     u64 play_bodies = 0;
+    /// The static bodies the painted trees' trunks were made into at the last start.
+    u32 play_trunks = 0;
     /// False the moment any session's stop failed to restore the authored world byte for byte,
     /// which is task 5.2's claim measured rather than asserted. Starts true and can only fall.
     bool play_restored_exactly = true;
@@ -1065,7 +1068,14 @@ void answer_play(Host& host, const runtime::EditorRequest& request) noexcept {
             }
             gameplay::PlayConfiguration configuration;
             configuration.physics = host.physics;
-            configuration.body_capacity = kWorldCapacity * 2;
+            // The trees as painted now, as the ground below is the ground as sculpted now.
+            const editor::FoliagePreview* foliage =
+                editor::MaterialService::foliage_preview(host.material_session);
+            const game_backend::TrunkStand trunks =
+                foliage != nullptr
+                    ? ::sample::plants::trunks_of(foliage->painted(), foliage->keys())
+                    : game_backend::TrunkStand{};
+            configuration.body_capacity = (kWorldCapacity * 2) + trunks.bodies();
             // The mode the editor asked for, carried into the session so that `enter` refuses one
             // this build cannot run rather than this function having to remember to.
             configuration.mode = host.play_mode;
@@ -1094,9 +1104,9 @@ void answer_play(Host& host, const runtime::EditorRequest& request) noexcept {
             // The ground as sculpted now: the triangles the viewport draws are what bodies land on.
             const editor::TerrainPreview* terrain =
                 editor::MaterialService::terrain_preview(host.material_session);
-            if (Status started =
-                    host.scripts->start(*host.play, host.view_world->world(),
-                                        terrain != nullptr ? terrain->snapshot() : nullptr);
+            if (Status started = host.scripts->start(
+                    *host.play, host.view_world->world(),
+                    terrain != nullptr ? terrain->snapshot() : nullptr, &trunks);
                 !started) {
                 const std::string why = host.scripts->problem().empty()
                                             ? std::string(started.error().message)
@@ -1137,6 +1147,7 @@ void answer_play(Host& host, const runtime::EditorRequest& request) noexcept {
             }
             host.play_sessions += 1;
             host.play_bodies = host.play->report().bodies;
+            host.play_trunks = host.scripts->game().trunk_bodies();
             (void)std::snprintf(detail, sizeof(detail),
                                 "%u entities, %u bodies, %u colliders; "
                                 "%u Swift behaviour(s); %u graph instance(s); "
@@ -1959,6 +1970,7 @@ void print_report(const Host& host, const WorldView& view_world,
                      static_cast<unsigned long long>(host.play_bodies),
                      host.play_restored_exactly ? "identical after every stop"
                                                 : "REBUILT FROM THE SNAPSHOT — see task 5.2");
+        std::fprintf(stdout, "%s: trunks    %u bodies of painted trees\n", kTag, host.play_trunks);
         std::fprintf(stdout,
                      "%s: physics   overlays 0x%02x, %llu segment(s) drawn, %llu joint gizmo "
                      "frame(s)\n",

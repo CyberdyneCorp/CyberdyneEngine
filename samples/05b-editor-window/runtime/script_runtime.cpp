@@ -100,7 +100,8 @@ ScriptRuntime::ScriptRuntime(Allocator& allocator, const char* project,
       catalogue_host_(allocator) {}
 
 Status ScriptRuntime::start(gameplay::PlaySession& play, const ser::World& authored,
-                            const terrain::RegionSnapshot* ground) noexcept {
+                            const terrain::RegionSnapshot* ground,
+                            const game_backend::TrunkStand* trunks) noexcept {
     stop();
     if (Status ready = start_input(); !ready) {
         return ready;
@@ -113,6 +114,7 @@ Status ScriptRuntime::start(gameplay::PlaySession& play, const ser::World& autho
     what.library = module_library();
     what.manifest = project_manifest();
     what.ground = ground;
+    what.trunks = trunks;
     play_ = &play;
     authored_ = &authored;
 #if defined(CY_EDITOR_WINDOW_HAS_VFX)
