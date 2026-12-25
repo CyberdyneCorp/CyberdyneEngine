@@ -69,8 +69,25 @@ just package world linux --profile dev --project ~/CyberdyneProjects/MyGame --wo
 3. The game reads that and draws it with the viewport's own code. Placing is never run again, so the
    game's plants are the editor's, bit for bit.
 
-You fly through the world: WASD, Q and E, the mouse, Shift to hurry. It does not run the project's
-scripts or physics. The cook refuses, naming the object, a world with a graph material
+4. If a node has a `ScriptBehaviour`, the project's `game/*.swift` is compiled in release with the Swift
+   runtime inside it, and ships as `lib/libCyGame_g0.so`. No source and no compiler go with it. The
+   packager then starts the world once, so a node naming a class the module lacks, or an export out of its
+   range, is refused here, by name.
+
+**The packaged game runs your world.** Behaviours tick at 60 Hz with their authored exports, bodies and
+the ground are solid, and a behaviour can make a character, read input and drive the camera. It is the code
+the editor's Play mode runs, so the two give the same result for the same input. A world in which no
+behaviour drives the camera is flown through: WASD, Q and E, the mouse, Shift to hurry.
+
+To try it with the example level, in which you push a crate against a plate to open a gate:
+
+```
+just package world linux --profile dev --project samples/17-authored-world/playable --world worlds/yard.cyworld
+```
+
+![The packaged example level being played](../design/images/packaged-playable-world.png)
+
+The cook refuses, naming the object, a world with a graph material
 (`.cygraph`), because a shipped game has no shader compiler, and a world with a missing file. At start the
 game checks every file against the hash the cook recorded, and does not start if one is missing or
 changed. [`samples/17-authored-world`](../../samples/17-authored-world/README.md) has the details.

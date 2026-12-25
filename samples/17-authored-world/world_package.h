@@ -29,6 +29,10 @@ namespace sample::authored {
 inline constexpr const char* kPackageName = "world.cypak";
 inline constexpr const char* kPlantsName = "vegetation.cyplants";
 inline constexpr const char* kProjectName = "project";
+/// What the world's Swift module was built for. Only beside a world that has behaviours.
+inline constexpr const char* kModuleName = "module.toml";
+/// The module itself, in a packaged game's `lib/`.
+inline constexpr const char* kModuleLibrary = "libCyGame_g0.so";
 
 struct AuthoredWorld {
     cy::scene::serialization::World world;

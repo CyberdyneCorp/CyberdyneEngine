@@ -6,10 +6,32 @@
 
 #include <cy/core/base/expected.h>
 #include <cy/core/base/types.h>
+#include <cy/core/memory/array.h>
+#include <cy/editor/terrain_service.h>
 
 #include <string>
+#include <string_view>
 
 namespace sample::authored {
+
+/// What `world.ground.export` wrote: the world's text and path, and the requests that evaluate its
+/// ground and its plants. The views are into `bytes`.
+struct ExportedWorld {
+    cy::Array<cy::u8> bytes;
+    std::string_view world;
+    std::string_view ground;
+    std::string_view foliage;
+    std::string_view heightmap;
+    std::string_view path;
+
+    explicit ExportedWorld(cy::Allocator& allocator) noexcept : bytes(allocator) {}
+};
+
+[[nodiscard]] cy::Status read_export(const std::string& path, ExportedWorld& out) noexcept;
+
+/// The ground as the editor evaluates it.
+[[nodiscard]] cy::Status evaluate_ground(const ExportedWorld& source,
+                                         cy::editor::TerrainPreview& out) noexcept;
 
 struct CookRequest {
     /// The export, `<project>/.cy/cooked/worlds/<world>.cyground`.

@@ -2,6 +2,7 @@
 #include "terrain_ground.h"
 
 #include "ground_materials.h"
+#include "shared_workers.h"
 
 #include <cy/core/assets/file.h>
 #include <cy/core/jobs/parallel.h>
@@ -296,7 +297,6 @@ TerrainGround::~TerrainGround() {
         release(layer);
     }
     ground_.destroy();
-    workers_.shutdown();
 }
 
 void TerrainGround::release(render::TextureHandle& texture) noexcept {
@@ -394,15 +394,17 @@ Expected<const TerrainGround::LayerTextures*, Error> TerrainGround::textures_of(
     if (known != layer_textures_.end()) {
         return &*known;
     }
-    if (!workers_.is_running()) {
-        if (Status started = workers_.start(jobs::JobSystemConfig{}); !started) {
-            return make_unexpected(started.error());
+    if (workers_ == nullptr) {
+        Expected<std::shared_ptr<jobs::JobSystem>, Error> workers = shared_workers();
+        if (!workers) {
+            return make_unexpected(workers.error());
         }
+        workers_ = std::move(*workers);
     }
     LayerPlanes planes(*allocator_);
     const std::string& root =
         content_root_.empty() ? GroundMaterials::installed().root() : content_root_;
-    Status read = read_planes(*allocator_, workers_, grain ? root + kGrainImage : image, planes);
+    Status read = read_planes(*allocator_, *workers_, grain ? root + kGrainImage : image, planes);
     if (read && grain) {
         make_grain(Span<u8>(planes.colour.bytes.data(), planes.colour.bytes.size()));
     } else if (grain) {
@@ -418,7 +420,7 @@ Expected<const TerrainGround::LayerTextures*, Error> TerrainGround::textures_of(
     made.image = image;
     made.mean = mean_colour(planes.colour.bytes.span());
     const bool blocks = !uncompressed_ && layered::samples_layer_blocks(device_->capabilities());
-    if (Status finished = finish_planes(*allocator_, workers_, blocks, planes); !finished) {
+    if (Status finished = finish_planes(*allocator_, *workers_, blocks, planes); !finished) {
         return make_unexpected(finished.error());
     }
     const struct {

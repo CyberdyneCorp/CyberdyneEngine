@@ -7,11 +7,13 @@
 #include <cy/core/serialize/record.h>
 #include <cy/editor/foliage_service.h>
 #include <cy/editor/terrain_service.h>
+#include <cy/game_backend/authored_play.h>
 #include <cy/import/model.h>
 
 #include <algorithm>
 #include <chrono>
 #include <filesystem>
+#include <fstream>
 #include <set>
 #include <system_error>
 
@@ -48,30 +50,6 @@ constexpr const char* kGrain = "content/beauty/textures/gravel_albedo.png";
 
 [[nodiscard]] Span<const u8> bytes_of(std::string_view text) noexcept {
     return {reinterpret_cast<const u8*>(text.data()), text.size()};
-}
-
-struct Export {
-    std::string_view world;
-    std::string_view ground;
-    std::string_view foliage;
-    std::string_view heightmap;
-    std::string_view path;
-};
-
-[[nodiscard]] Status read_export(Span<const u8> bytes, Export& out) noexcept {
-    cy::serialize::RecordReader reader(bytes);
-    if (reader.take_u32() != kExportMagic || reader.take_u32() != kExportVersion) {
-        return cy::fail(ErrorCode::InvalidArgument,
-                        "not an exported world of this version; export it again");
-    }
-    out.world = reader.take_text();
-    out.ground = reader.take_text();
-    out.foliage = reader.take_text();
-    out.heightmap = reader.take_text();
-    out.path = reader.take_text();
-    return reader.complete()
-               ? cy::ok()
-               : cy::fail(ErrorCode::InvalidArgument, "the exported world is cut short");
 }
 
 /// Collects the files a world is drawn from, each copied below the output once.
@@ -291,16 +269,50 @@ private:
     return cy::ok();
 }
 
+/// The engine that packages a world is the one its Swift is compiled against, so an older one must
+/// not open the module.
+[[nodiscard]] Status write_module_manifest(const std::string& out, std::string& detail) {
+    detail = kModuleName;
+    std::ofstream file(files::path(out) / kModuleName, std::ios::binary);
+    file << "name = \"game\"\nentry_symbol = \"cy_module_entry\"\nmin_abi_major = " << CY_ABI_MAJOR
+         << "\nmin_abi_minor = " << CY_ABI_MINOR << "\nhot_reload = false\n\n[platform.linux]\n"
+         << "library = \"" << kModuleLibrary << "\"\n";
+    file.close();
+    return file ? cy::ok() : cy::fail(ErrorCode::Io, "the module's manifest could not be written");
+}
+
 }  // namespace
+
+Status read_export(const std::string& path, ExportedWorld& out) noexcept {
+    if (Status read = assets::fs::read_whole(path.c_str(), out.bytes); !read) {
+        return read;
+    }
+    cy::serialize::RecordReader reader(out.bytes.span());
+    if (reader.take_u32() != kExportMagic || reader.take_u32() != kExportVersion) {
+        return cy::fail(ErrorCode::InvalidArgument,
+                        "not an exported world of this version; export it again");
+    }
+    out.world = reader.take_text();
+    out.ground = reader.take_text();
+    out.foliage = reader.take_text();
+    out.heightmap = reader.take_text();
+    out.path = reader.take_text();
+    return reader.complete()
+               ? cy::ok()
+               : cy::fail(ErrorCode::InvalidArgument, "the exported world is cut short");
+}
+
+Status evaluate_ground(const ExportedWorld& source, editor::TerrainPreview& out) noexcept {
+    Array<u8> reply(scratch());
+    const Status put =
+        source.heightmap.empty() ? cy::ok() : out.put_heightmap(bytes_of(source.heightmap), reply);
+    return put ? out.evaluate(bytes_of(source.ground), reply) : put;
+}
 
 Status cook_world(const CookRequest& request, CookReport& report, std::string& detail) {
     detail = request.source;
-    Array<u8> bytes(scratch());
-    if (Status read = assets::fs::read_whole(request.source.c_str(), bytes); !read) {
-        return read;
-    }
-    Export source;
-    if (Status read = read_export(bytes.span(), source); !read) {
+    ExportedWorld source(scratch());
+    if (Status read = read_export(request.source, source); !read) {
         return read;
     }
     ser::World world(scratch());
@@ -312,10 +324,7 @@ Status cook_world(const CookRequest& request, CookReport& report, std::string& d
     Array<u8> reply(scratch());
     editor::TerrainPreview terrain(scratch());
     editor::FoliagePreview foliage(scratch());
-    Status placed = source.heightmap.empty()
-                        ? cy::ok()
-                        : terrain.put_heightmap(bytes_of(source.heightmap), reply);
-    placed = placed ? terrain.evaluate(bytes_of(source.ground), reply) : placed;
+    Status placed = evaluate_ground(source, terrain);
     placed = placed ? foliage.evaluate(bytes_of(source.foliage), terrain, reply) : placed;
     if (!placed) {
         return placed;
@@ -348,7 +357,14 @@ Status cook_world(const CookRequest& request, CookReport& report, std::string& d
             return carried;
         }
     }
-    const std::vector<std::string> beside = carrier.carried();
+    std::vector<std::string> beside = carrier.carried();
+    if (cy::game_backend::has_behaviours(world)) {
+        if (Status stated = write_module_manifest(request.out, detail); !stated) {
+            return stated;
+        }
+        beside.emplace_back(kModuleName);
+        std::ranges::sort(beside);
+    }
     report.files = static_cast<u32>(beside.size());
     if (Status written =
             write_package(request.out, {source.path, source.world}, terrain.region(),

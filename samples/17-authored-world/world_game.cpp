@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 #include "world_game.h"
 
+#include <cy/game_backend/gameplay_input.h>
+
 #include <algorithm>
 
 #include "play_bindings.h"
@@ -56,13 +58,7 @@ constexpr f32 kSteepest = 1.5F;
 
 }  // namespace
 
-Status WorldGame::start(cy::Allocator& allocator) noexcept {
-    if (Status ready = input_.configure(input::InputServerConfig{}); !ready) {
-        return ready;
-    }
-    if (Status ready = input_.initialize(); !ready) {
-        return ready;
-    }
+Status WorldGame::declare_flight() noexcept {
     struct Action {
         const char* name;
         input::ActionValueType type;
@@ -85,10 +81,11 @@ Status WorldGame::start(cy::Allocator& allocator) noexcept {
         }
         *action.id = *declared;
     }
-    if (Status ready = input_.finalize_declarations(); !ready) {
-        return ready;
-    }
-    input::MappingContext context(allocator);
+    return cy::ok();
+}
+
+Status WorldGame::push_flight() noexcept {
+    input::MappingContext context(*allocator_);
     context.set_name(cy::Name::intern("world"));
     const input::Binding bindings[] = {
         keys(move_, Key::A, Key::D, Key::S, Key::W),
@@ -112,12 +109,38 @@ Status WorldGame::start(cy::Allocator& allocator) noexcept {
     return pushed ? cy::ok() : Status{cy::make_unexpected(pushed.error())};
 }
 
+Status WorldGame::start(const std::string& directory, const std::string& library,
+                        std::string& detail) {
+    detail = "the game's input";
+    Status ready = input_.configure(input::InputServerConfig{});
+    ready = ready ? input_.initialize() : ready;
+    ready = ready ? cy::game_backend::declare_gameplay_actions(input_) : ready;
+    ready = ready ? declare_flight() : ready;
+    ready = ready ? input_.finalize_declarations() : ready;
+    ready = ready ? cy::game_backend::push_gameplay_context(input_, *allocator_) : ready;
+    ready = ready ? push_flight() : ready;
+    if (!ready) {
+        return ready;
+    }
+    play_.game().set_viewport(width_, height_);
+    return play_.start(directory, library, detail);
+}
+
 Vec2 WorldGame::axis(input::ActionId action) const noexcept {
     return input_.user(0).action_state(action).value.axis2();
 }
 
 Status WorldGame::tick(cy::Nanoseconds now) noexcept {
-    input_.resolve_tick(++ticks_, now, kTickSeconds);
+    if (Status ticked = play_.tick(now); !ticked) {
+        return ticked;
+    }
+    if (play_.game().camera() == nullptr) {
+        fly();
+    }
+    return cy::ok();
+}
+
+void WorldGame::fly() noexcept {
     const Vec2 turn =
         axis(turn_) * (kTurnPerSecond * kTickSeconds) + axis(mouse_) * kRadiansPerPixel;
     eye_.yaw += turn.x;
@@ -129,16 +152,25 @@ Status WorldGame::tick(cy::Nanoseconds now) noexcept {
     const Vec2 move = axis(move_);
     eye_.position = eye_.position + (right * move.x + forward * move.y) * step +
                     Vec3{0.0F, axis(rise_).y * step, 0.0F};
-    return cy::ok();
 }
 
 Status WorldGame::drain(cy::Nanoseconds now) noexcept {
-    input_.resolve_tick(ticks_, now, 0.0F);
+    input_.resolve_tick(play_.session().clock().tick(), now, 0.0F);
     return cy::ok();
 }
 
 Status WorldGame::frame(const cy::play::FrameClock& clock) noexcept {
-    seconds_ += clock.paused ? 0.0F : static_cast<f32>(clock.seconds);
+    const auto seconds = static_cast<f32>(clock.seconds);
+    seconds_ += clock.paused ? 0.0F : seconds;
+    if (Status framed = play_.game().frame({seconds, clock.interpolation, clock.paused}); !framed) {
+        return framed;
+    }
+    if (const cy::camera::EvaluatedCamera* driven = play_.game().camera(); driven != nullptr) {
+        // Flying on from here, should the behaviour let go.
+        eye_.position = driven->pose.translation;
+        eye_.look_along(driven->pose.forward());
+        eye_.fov_y = driven->lens.vertical_fov_radians();
+    }
     return cy::ok();
 }
 

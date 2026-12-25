@@ -1,0 +1,180 @@
+// SPDX-License-Identifier: MIT
+// cy_world_play_reference — an exported world run by the editor's Play mode, for
+// smoke.playable_world to compare the packaged game with: the editor's `ScriptRuntime` over its
+// `PlaySession`, on the ground its terrain service evaluates, stepped as
+// samples/05b-editor-window/runtime/main.cpp steps Play.
+//
+// The one thing Play has no way to be given is input, so the play host feeds the script to Play's
+// own input server as it feeds it to the game's.
+//
+//   --source <world.cyground> --module <library> --state <file>, and the play host's own flags
+
+#include <cy/backends/physics/jolt/server.h>
+#include <cy/core/memory/hash.h>
+#include <cy/core/memory/system_allocator.h>
+#include <cy/editor/terrain_service.h>
+#include <cy/gameplay/play/session.h>
+
+#include <cstdio>
+#include <cstring>
+#include <fstream>
+#include <string>
+
+#include "play_arguments.h"
+#include "script_runtime.h"
+#include "world_cook.h"
+#include "world_package.h"
+
+namespace {
+
+using cy::f32;
+using cy::Status;
+
+constexpr const char* kTag = "cy_world_play_reference";
+
+[[nodiscard]] cy::Allocator& allocator() noexcept {
+    return cy::system_allocator(cy::MemoryDomain::Engine);
+}
+
+struct Arguments {
+    std::string source;
+    std::string module;
+    std::string state;
+    cy::play::PlayArguments play;
+};
+
+[[nodiscard]] std::string* value_of(const char* flag, Arguments& out) noexcept {
+    if (std::strcmp(flag, "--source") == 0) {
+        return &out.source;
+    }
+    if (std::strcmp(flag, "--module") == 0) {
+        return &out.module;
+    }
+    return std::strcmp(flag, "--state") == 0 ? &out.state : nullptr;
+}
+
+[[nodiscard]] bool parse(int argc, char** argv, Arguments& out) noexcept {
+    for (int index = 1; index < argc; ++index) {
+        if (cy::play::parse_play_flag(argc, argv, index, out.play)) {
+            continue;
+        }
+        std::string* value = value_of(argv[index], out);
+        if (value == nullptr || index + 1 >= argc) {
+            std::fprintf(stderr, "%s: '%s' is not a flag with a value it takes\n", kTag,
+                         argv[index]);
+            return false;
+        }
+        *value = argv[++index];
+    }
+    return !out.source.empty() && !out.state.empty();
+}
+
+class EditorPlay final : public cy::play::PlayGame {
+public:
+    EditorPlay(cy::scene::serialization::World& world, const std::string& module) noexcept
+        : scripts_(allocator(), "", module.c_str()), session_(allocator(), world), world_(&world) {}
+
+    [[nodiscard]] Status start(cy::physics::PhysicsServer& solver,
+                               const cy::terrain::RegionSnapshot* ground) noexcept {
+        cy::gameplay::PlayConfiguration configuration;
+        configuration.physics = &solver;
+        configuration.gameplay_tick = &tick_gameplay;
+        configuration.gameplay_user = this;
+        const Status entered = session_.enter(configuration);
+        return entered ? scripts_.start(session_, *world_, ground) : entered;
+    }
+    void stop() noexcept {
+        scripts_.stop();
+        (void)session_.stop();
+    }
+
+    [[nodiscard]] const std::string& problem() const noexcept { return scripts_.problem(); }
+    [[nodiscard]] cy::input::InputServer& input() noexcept override { return scripts_.input(); }
+    [[nodiscard]] Status tick(cy::Nanoseconds /*now*/) noexcept override {
+        const Status ticked = session_.tick();
+        const std::string text = scripts_.game().describe();
+        digest_ = cy::hash_bytes(text.data(), text.size(), digest_);
+        return ticked;
+    }
+    [[nodiscard]] Status drain(cy::Nanoseconds /*now*/) noexcept override { return cy::ok(); }
+    [[nodiscard]] Status frame(const cy::play::FrameClock& /*clock*/) noexcept override {
+        return cy::ok();
+    }
+    [[nodiscard]] cy::Expected<cy::play::PresentSource, cy::Error> draw() noexcept override {
+        return cy::fail(cy::ErrorCode::Unavailable, "the reference draws nothing");
+    }
+
+    [[nodiscard]] std::string state() {
+        char line[96] = {};
+        (void)std::snprintf(line, sizeof(line), "ticks %llu digest %016llx\n",
+                            static_cast<unsigned long long>(session_.report().ticks),
+                            static_cast<unsigned long long>(digest_));
+        return line + scripts_.game().describe();
+    }
+
+private:
+    static Status tick_gameplay(void* user, cy::gameplay::PlaySession& session, f32 dt) noexcept {
+        cy::sample::editor_window::ScriptRuntime& scripts =
+            static_cast<EditorPlay*>(user)->scripts_;
+        const Status ticked = scripts.tick(session, dt);
+        scripts.frame(dt);
+        return ticked;
+    }
+
+    cy::sample::editor_window::ScriptRuntime scripts_;
+    cy::gameplay::PlaySession session_;
+    cy::scene::serialization::World* world_;
+    cy::u64 digest_ = 0;
+};
+
+[[nodiscard]] int run(EditorPlay& game, cy::physics::PhysicsServer& solver,
+                      const cy::terrain::RegionSnapshot* ground, const Arguments& arguments) {
+    cy::play::PlayHost host(allocator());
+    if (Status opened = host.open(arguments.play.options); !opened) {
+        std::fprintf(stderr, "%s: %s\n", kTag, opened.error().message);
+        return 1;
+    }
+    Status ready = game.start(solver, ground);
+    ready = ready ? host.attach(game) : ready;
+    int code = 1;
+    if (!ready) {
+        std::fprintf(stderr, "%s: %s %s\n", kTag, game.problem().c_str(), ready.error().message);
+    } else if (const auto report = host.run(); !report) {
+        std::fprintf(stderr, "%s: %s\n", kTag, report.error().message);
+    } else {
+        code = std::ofstream(arguments.state, std::ios::binary) << game.state() ? 0 : 1;
+    }
+    game.stop();
+    host.close();
+    return code;
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+    Arguments arguments;
+    if (!parse(argc, argv, arguments)) {
+        return 2;
+    }
+    cy::play::finish_play_arguments(arguments.play, "CyberdyneWorldReference", std::string());
+    sample::authored::ExportedWorld source(allocator());
+    cy::scene::serialization::World world(allocator());
+    cy::editor::TerrainPreview terrain(allocator());
+    Status ready = sample::authored::read_export(arguments.source, source);
+    ready =
+        ready ? sample::authored::read_authored_world({source.path, source.world}, world) : ready;
+    ready = ready ? sample::authored::evaluate_ground(source, terrain) : ready;
+    const auto solver = cy::physics::jolt::create_server(allocator(), nullptr);
+    if (!ready || !solver || !(*solver)->initialize()) {
+        std::fprintf(stderr, "%s: %s\n", kTag, ready ? "no physics solver" : ready.error().message);
+        return 1;
+    }
+    int code = 0;
+    {
+        EditorPlay game(world, arguments.module);
+        code = run(game, **solver, terrain.snapshot(), arguments);
+    }
+    (*solver)->shutdown();
+    cy::physics::jolt::destroy_server(*solver, allocator());
+    return code;
+}

@@ -306,6 +306,9 @@ private:
     [[nodiscard]] Status build(const PlayConfiguration& configuration) noexcept;
     [[nodiscard]] Status spawn_authored(const scene::serialization::WorldNode& node,
                                         u32 index) noexcept;
+    /// Gives every simulated node its authored name, so a behaviour finds one by the path its
+    /// author sees in the outliner.
+    [[nodiscard]] Status name_authored() noexcept;
     [[nodiscard]] Status attach_physics(const scene::serialization::WorldNode& node,
                                         ecs::Entity entity) noexcept;
     [[nodiscard]] Status publish_placements() noexcept;

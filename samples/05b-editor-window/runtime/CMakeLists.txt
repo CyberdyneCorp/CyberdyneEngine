@@ -108,6 +108,7 @@ cy_add_module(
         cy::rendering-layered-ground
         cy::rendering-layered-surface
         cy::game-backend
+        cy::game-backend-play
         cy::rendering-material-slang
         cy::shader
         cy::gameplay-play

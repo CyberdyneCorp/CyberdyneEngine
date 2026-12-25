@@ -108,7 +108,7 @@ GAMES = {
     "world": Game(
         "world", "CyberdyneEngine World", "CyberdyneWorld", "cyberdyne-world", "17-authored-world",
         "cy_sample_authored-world", False, {},
-        "A world authored in the editor: fly over its ground and the plants painted on it."),
+        "A world authored in the editor, with its ground, its plants, its bodies and its behaviours."),
 }
 
 TARGETS = {"linux": "Linux", "windows": "Windows", "macos": "Darwin"}
@@ -276,6 +276,26 @@ def cook_world(build: Build, world: AuthoredWorld, out: Path, target: str,
     return run(command).stdout.strip()
 
 
+def compile_behaviours(build: Build, world: AuthoredWorld, cooked: Path) -> Path | None:
+    """The project's Swift, compiled for shipping with the Swift runtime inside it, and the world
+    started once with it. None for a world that runs no behaviour (its cook wrote no manifest)."""
+    if not (cooked / "module.toml").is_file():
+        return None
+    sources = world.project / "game"
+    if not any(sources.glob("*.swift")):
+        raise PackageError(f"the world runs behaviours, and {sources} holds no Swift")
+    # One place for every world: a second package compiles only what the first did not.
+    work = build.directory / "world-module"
+    run([sys.executable, ROOT / "bindings" / "swift" / "tools" / "cy_swift_module.py",
+         "--work", work, "--out", work / "out", "--generation", f"0={sources}",
+         "--configuration", "release", "--static-stdlib"])
+    module = work / "out" / MODULE
+    # What a player would be told at launch, told to whoever packages it.
+    print(run([build.directory / "samples" / "17-authored-world" / GAMES["world"].binary,
+               "--world", cooked, "--module", module, "--check"]).stdout.strip())
+    return module
+
+
 def stage_content(game: Game, build: Build, content: Path, target: str,
                   world: AuthoredWorld = SAMPLE_WORLD) -> None:
     for name, (where, relative, required) in game.content.items():
@@ -338,12 +358,14 @@ def linux_runtime_libraries(module: Path) -> list[Path]:
     return found
 
 
-def stage_linux(game: Game, build: Build, root: Path, symbol_store: Path) -> None:
+def stage_linux(game: Game, build: Build, root: Path, symbol_store: Path,
+                module: Path | None = None) -> None:
     sample = build.directory / "samples" / game.directory
     strip_into(sample / game.binary, root / "bin" / game.executable, symbol_store, build)
-    if not game.swift:
+    if game.swift:
+        module = sample / "module" / MODULE
+    if module is None:
         return
-    module = sample / "module" / MODULE
     if not module.is_file():
         raise PackageError(f"{game.name}: {module} was not built (it needs Swift)")
     lib = root / "lib"
@@ -458,7 +480,9 @@ def stage(game: Game, build: Build, target: str, work: Path, name: str,
     if target == "windows":
         stage_windows(game, build, root)
     else:
-        stage_linux(game, build, root, symbol_store)
+        module = (compile_behaviours(build, world, content / "world")
+                  if game.name == "world" else None)
+        stage_linux(game, build, root, symbol_store, module)
     stage_documents(game, build, target, root)
     return Staged(root, content, "ship.manifest", [])
 

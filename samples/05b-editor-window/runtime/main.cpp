@@ -974,6 +974,13 @@ void end_play_illumination(Host& host) noexcept {
     }
 }
 
+/// Play did not start: said to the editor, and to the engine's own log for whoever reads that.
+void refuse_play(Host& host, const runtime::EditorRequest& request, const char* why) noexcept {
+    std::fprintf(stderr, "%s: Play was refused: %s\n", kTag, why);
+    (void)host.bridge->send_playing(request.request, "editing",
+                                    gameplay::play_mode_name(host.play_mode), why);
+}
+
 void answer_play(Host& host, const runtime::EditorRequest& request) noexcept {
     const std::string_view asked(reinterpret_cast<const char*>(request.payload.data()),
                                  request.payload.size());
@@ -1060,17 +1067,13 @@ void answer_play(Host& host, const runtime::EditorRequest& request) noexcept {
             configuration.gameplay_tick = &tick_gameplay;
             configuration.gameplay_user = &host;
             if (Status entered = host.play->enter(configuration); !entered) {
-                (void)host.bridge->send_playing(request.request, "editing",
-                                                gameplay::play_mode_name(host.play_mode),
-                                                entered.error().message);
+                refuse_play(host, request, entered.error().message);
                 return;
             }
             if (Status animated = start_play_animation(host); !animated) {
                 stop_play_animation(host);
                 (void)host.play->stop();
-                (void)host.bridge->send_playing(request.request, "editing",
-                                                gameplay::play_mode_name(host.play_mode),
-                                                animated.error().message);
+                refuse_play(host, request, animated.error().message);
                 return;
             }
             // ABI 1.9 before the scripts, so a behaviour's `onCreate` can place a GI volume.
@@ -1080,14 +1083,20 @@ void answer_play(Host& host, const runtime::EditorRequest& request) noexcept {
                     bind_play_illumination(host, gi);
                 }
             }
-            if (Status started = host.scripts->start(*host.play, host.view_world->world());
+            // The ground as sculpted now: the triangles the viewport draws are what bodies land on.
+            const editor::TerrainPreview* terrain =
+                editor::MaterialService::terrain_preview(host.material_session);
+            if (Status started =
+                    host.scripts->start(*host.play, host.view_world->world(),
+                                        terrain != nullptr ? terrain->snapshot() : nullptr);
                 !started) {
+                const std::string why = host.scripts->problem().empty()
+                                            ? std::string(started.error().message)
+                                            : host.scripts->problem();
                 end_play_illumination(host);
                 stop_play_animation(host);
                 (void)host.play->stop();
-                (void)host.bridge->send_playing(request.request, "editing",
-                                                gameplay::play_mode_name(host.play_mode),
-                                                started.error().message);
+                refuse_play(host, request, why.c_str());
                 return;
             }
             // AUDIO DURING PLAY (#14's open task). After the scripts, so a behaviour's first
@@ -1098,9 +1107,7 @@ void answer_play(Host& host, const runtime::EditorRequest& request) noexcept {
                 end_play_illumination(host);
                 stop_play_animation(host);
                 (void)host.play->stop();
-                (void)host.bridge->send_playing(request.request, "editing",
-                                                gameplay::play_mode_name(host.play_mode),
-                                                sounding.error().message);
+                refuse_play(host, request, sounding.error().message);
                 return;
             }
             // GAMEPLAY GRAPHS (#29). After the audio, so a graph's `cue.` events bind to the
@@ -1117,9 +1124,7 @@ void answer_play(Host& host, const runtime::EditorRequest& request) noexcept {
                 end_play_illumination(host);
                 stop_play_animation(host);
                 (void)host.play->stop();
-                (void)host.bridge->send_playing(request.request, "editing",
-                                                gameplay::play_mode_name(host.play_mode),
-                                                why.c_str());
+                refuse_play(host, request, why.c_str());
                 return;
             }
             host.play_sessions += 1;
@@ -1697,6 +1702,25 @@ void prepare_gi(Host& host) noexcept {
     }
 }
 
+/// While the viewport looks through the game and a behaviour drives the camera, the picture is the
+/// behaviour's: the camera a player of the packaged world has.
+void follow_play_camera(Host& host) noexcept {
+    const camera::EvaluatedCamera* driven = host.game_camera != ~u64{0} && host.scripts != nullptr
+                                                ? host.scripts->game().camera()
+                                                : nullptr;
+    if (driven == nullptr) {
+        return;
+    }
+    host.camera.position[0] = static_cast<f64>(driven->pose.translation.x);
+    host.camera.position[1] = static_cast<f64>(driven->pose.translation.y);
+    host.camera.position[2] = static_cast<f64>(driven->pose.translation.z);
+    host.camera.forward = driven->pose.forward();
+    host.camera.up = driven->pose.up();
+    host.camera.fov_y_radians = driven->lens.vertical_fov_radians();
+    host.camera.near_plane = driven->lens.gameplay.near_plane;
+    host.view = view_of(host.camera, host.options.width, host.options.height);
+}
+
 /// Render one frame, composite the gizmo into it, and publish it.
 [[nodiscard]] bool publish_frame(Host& host, f32 phase, f32 time_seconds) noexcept {
     host.camera = host.editor_camera ? host.asked_camera : host.scene->camera_at(phase);
@@ -1721,6 +1745,7 @@ void prepare_gi(Host& host) noexcept {
             host.play_ticks += 1;
         }
     }
+    follow_play_camera(host);
 
     if (host.view_world->loaded()) {
         if (host.authored_frame != nullptr) {

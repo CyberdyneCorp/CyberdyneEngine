@@ -21,9 +21,15 @@ set(authored_viewport "${CMAKE_SOURCE_DIR}/samples/05b-editor-window/runtime")
 cy_add_module(
     NAME cy_sample_authored_world
     LAYER tools
-    SOURCES world_package.cpp
+    SOURCES world_package.cpp world_play.cpp
     PUBLIC_INCLUDE_DIRS "${CMAKE_CURRENT_SOURCE_DIR}"
-    PUBLIC_DEPENDENCIES cy::core-assets cy::foliage cy::terrain cy::scene cy::scene-serialization)
+    PUBLIC_DEPENDENCIES cy::core-assets cy::foliage cy::game-backend-play cy::gameplay-play
+                        cy::terrain cy::scene cy::scene-serialization
+    PRIVATE_DEPENDENCIES cy::physics-reference)
+if(CY_PHYSICS)
+    target_link_libraries(cy_sample_authored_world PRIVATE cy::physics-jolt)
+    target_compile_definitions(cy_sample_authored_world PRIVATE CY_PHYSICS=1)
+endif()
 
 cy_add_module(
     NAME cy_world_cook
@@ -107,6 +113,19 @@ target_include_directories(cy_sample_authored-world
 # A game is told where its content is, so the viewport's own search has nowhere to look.
 target_compile_definitions(cy_sample_authored-world PRIVATE CY_COOKED_PLANTS="" CY_EDITOR_ENGINE_ROOT="")
 
+# The editor's Play mode over an exported world, for smoke.playable_world to compare the game with.
+if(CY_BUILD_TESTS AND TARGET cy::physics-jolt)
+    cy_add_module(
+        NAME cy_world_play_reference
+        LAYER tools
+        TYPE EXECUTABLE
+        SOURCES tests/play_reference.cpp world_cook.cpp "${authored_viewport}/script_runtime.cpp"
+        PRIVATE_DEPENDENCIES cy_sample_authored_world cy_sample_plants cy::editor-backend cy::import
+                             cy::game-backend-play cy::physics-jolt cy::sample-play)
+    target_include_directories(cy_world_play_reference PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}"
+                                                               "${authored_viewport}")
+endif()
+
 # smoke.packaged_world: the sample painted by a staged editor, packaged, unpacked and run, and the
 # plants it holds compared with the ones the editor placed. tools/ship/test_packaged_world.py.
 find_package(Python3 3.9 QUIET COMPONENTS Interpreter)
@@ -135,3 +154,65 @@ add_test(NAME smoke.packaged_world
 set_tests_properties(smoke.packaged_world PROPERTIES
                      LABELS "smoke" TIMEOUT "${authored_smoke_timeout}")
 cy_sample_requires_editor("${authored_profile}" smoke.packaged_world)
+
+# smoke.playable_world: a level with behaviours, packaged, played with a recorded input and compared
+# with the editor's Play mode. tools/ship/test_playable_world.py.
+if(NOT TARGET cy_world_play_reference OR NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    return()
+endif()
+set(authored_driver "${CMAKE_SOURCE_DIR}/bindings/swift/tools/cy_swift_module.py")
+execute_process(COMMAND "${Python3_EXECUTABLE}" "${authored_driver}" --probe
+                RESULT_VARIABLE authored_swift_result
+                OUTPUT_QUIET ERROR_QUIET)
+if(NOT authored_swift_result EQUAL 0)
+    message(STATUS "samples/17-authored-world: no Swift toolchain; smoke.playable_world is not registered")
+    return()
+endif()
+# The module the packager compiles, compiled first and as a fixture, as the editor is
+# (samples/editor_fixture.cmake): a cold build of CyberdyneKit and its macros takes minutes, which is
+# not a test's time to spend. A build step would not do: CI's test jobs unpack the tree from a tar,
+# which keeps whole seconds, and SwiftPM builds everything again when a file's time differs at all.
+# tools/ship/package.py's compile_behaviours builds in the same directory with the same arguments.
+set(authored_module "${CMAKE_BINARY_DIR}/world-module")
+add_test(NAME smoke.world_module_build
+         COMMAND "${Python3_EXECUTABLE}" "${authored_driver}" --work "${authored_module}"
+                 --out "${authored_module}/out"
+                 --generation "0=${CMAKE_CURRENT_SOURCE_DIR}/playable/game"
+                 --configuration release --static-stdlib
+         WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
+set_tests_properties(smoke.world_module_build PROPERTIES
+                     LABELS "smoke" TIMEOUT "${CY_EDITOR_BUILD_TIMEOUT}"
+                     FIXTURES_SETUP cy_world_module RESOURCE_LOCK cy_world_module)
+# Two entries, each inside the smoke tier's time on a hosted runner. All three compile into
+# world-module, so they take turns.
+add_test(NAME smoke.playable_world
+         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/ship/test_playable_world.py"
+                 --build-dir "${CMAKE_BINARY_DIR}" --profile "${authored_profile}"
+         WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
+add_test(NAME smoke.playable_world_faults
+         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/ship/test_playable_world.py"
+                 --faults --build-dir "${CMAKE_BINARY_DIR}" --profile "${authored_profile}"
+         WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
+set_tests_properties(smoke.playable_world smoke.playable_world_faults PROPERTIES
+                     LABELS "smoke" TIMEOUT "${authored_smoke_timeout}"
+                     RESOURCE_LOCK cy_world_module)
+cy_sample_requires_editor("${authored_profile}" smoke.playable_world smoke.playable_world_faults)
+set_property(TEST smoke.playable_world smoke.playable_world_faults
+             APPEND PROPERTY FIXTURES_REQUIRED cy_world_module)
+# The same level in the editor a person opens, where a painted terrain is drawn while it plays.
+if(TARGET cy_editor_window_runtime)
+    add_test(NAME smoke.editor_window_play
+             COMMAND "${Python3_EXECUTABLE}"
+                     "${CMAKE_SOURCE_DIR}/samples/05b-editor-window/play_window.py"
+                     --profile "${authored_profile}"
+                     --runtime "$<TARGET_FILE:cy_editor_window_runtime>"
+                     --modules "${authored_module}"
+                     --work "${CMAKE_CURRENT_BINARY_DIR}/play-window"
+             WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
+    set_tests_properties(smoke.editor_window_play PROPERTIES
+                         LABELS "smoke" TIMEOUT "${authored_smoke_timeout}"
+                         SKIP_RETURN_CODE 3
+                         RUN_SERIAL TRUE)
+    cy_sample_requires_editor("${authored_profile}" smoke.editor_window_play)
+    set_property(TEST smoke.editor_window_play APPEND PROPERTY FIXTURES_REQUIRED cy_world_module)
+endif()

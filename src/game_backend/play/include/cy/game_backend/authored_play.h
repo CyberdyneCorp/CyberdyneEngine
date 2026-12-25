@@ -1,0 +1,139 @@
+// SPDX-License-Identifier: MIT
+#pragma once
+// The game on an authored world: its Swift behaviours, and everything they reach, over a
+// `cy::gameplay::PlaySession`.
+//
+//     session.enter(...)              the world's nodes become entities and bodies
+//     play.start(session, world, …)   the ground becomes solid, the module loads, and every node
+//                                     with a `ScriptBehaviour` gets its behaviour and its exports
+//     play.resolve_input(...)         before each tick: what a person pressed since the last
+//     session.tick()                  physics, then `play.tick` as the session's gameplay step:
+//                                     collisions, behaviours, characters
+//     play.frame(...)                 once a frame: `onUpdate`, then the camera
+//     play.stop()                     before `session.stop()`
+//
+// The editor's Play mode and a packaged world both run this, so what an author sees is what ships.
+// What only one of them has — the editor's audio, animation, GI and effects — its host binds on
+// `host()` before `start`; a behaviour that asks for a service nobody bound is told it is
+// unavailable.
+//
+// SAME INPUT, SAME WORLD. Everything simulated happens in `tick`, in one order: this tick's
+// contacts are delivered, behaviours run in the order their nodes are in the file, and characters
+// move where their behaviours moved them. The camera is presentation and nothing simulated reads
+// it.
+
+#include <cy/abi/host.h>
+#include <cy/abi/module.h>
+#include <cy/core/base/expected.h>
+#include <cy/core/memory/ownership.h>
+#include <cy/game_backend/input_backend.h>
+#include <cy/gameplay/play/session.h>
+#include <cy/scene/serialization/worldfile.h>
+#include <cy/servers/camera/camera.h>
+#include <cy/servers/input/server.h>
+#include <cy/terrain/region.h>
+
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace cy::game_backend {
+
+/// Whether any node of `world` runs a behaviour: whether playing it needs a module.
+[[nodiscard]] bool has_behaviours(const scene::serialization::World& world);
+
+struct AuthoredPlayStart {
+    /// The project's module. Not needed by a world with no `ScriptBehaviour`.
+    std::string library;
+    /// Kept for as long as the module is: the runtime reads it again on a reload.
+    abi::ModuleManifest manifest;
+    /// The sculpted terrain, or null. Read during `start` only.
+    const terrain::RegionSnapshot* ground = nullptr;
+};
+
+struct PlayFrame {
+    f32 seconds = 0.0F;
+    f64 interpolation = 0.0;
+    bool paused = false;
+};
+
+class AuthoredPlay {
+public:
+    /// `input` has the gameplay actions (`gameplay_input.h`) and outlives this.
+    AuthoredPlay(Allocator& allocator, input::InputServer& input) noexcept;
+    ~AuthoredPlay();
+
+    AuthoredPlay(const AuthoredPlay&) = delete;
+    AuthoredPlay& operator=(const AuthoredPlay&) = delete;
+    AuthoredPlay(AuthoredPlay&&) = delete;
+    AuthoredPlay& operator=(AuthoredPlay&&) = delete;
+
+    /// Everything or nothing: a refusal leaves no behaviour, body or module behind, and `problem()`
+    /// names what was refused. `session` has entered; `authored` is the world it entered with.
+    [[nodiscard]] Status start(gameplay::PlaySession& session,
+                               const scene::serialization::World& authored,
+                               const AuthoredPlayStart& what) noexcept;
+    void stop() noexcept;
+
+    void resolve_input(Nanoseconds now, f32 dt) noexcept;
+    [[nodiscard]] Status tick(f32 dt) noexcept;
+    [[nodiscard]] Status frame(const PlayFrame& frame) noexcept;
+
+    void set_viewport(u32 width, u32 height) noexcept;
+    /// The camera a behaviour drives, or null while none does.
+    [[nodiscard]] const camera::EvaluatedCamera* camera() const noexcept;
+
+    [[nodiscard]] bool scripted() const noexcept { return static_cast<bool>(runtime_); }
+    /// How many behaviours `start` attached.
+    [[nodiscard]] u32 count() const noexcept { return static_cast<u32>(scripts_.size()); }
+    /// Contacts a behaviour received since `start`.
+    [[nodiscard]] u64 collisions() const noexcept { return collisions_; }
+    /// What the last refused `start` refused, for a person; empty after a good one.
+    [[nodiscard]] const std::string& problem() const noexcept { return problem_; }
+    /// The `ScriptBehaviour` field the last refused `start` could not apply, or empty.
+    [[nodiscard]] const std::string& refused_override() const noexcept { return refused_override_; }
+
+    [[nodiscard]] abi::Host& host() noexcept { return host_; }
+    /// Null while no module is loaded.
+    [[nodiscard]] abi::BehaviourRuntime* runtime() noexcept { return runtime_.get(); }
+    [[nodiscard]] Expected<CyVar, Error> read_export(u64 identity, const char* name) const noexcept;
+
+    /// The simulation, a line for each node and each export, floats by their bits: two runs with
+    /// the same text are in the same state.
+    [[nodiscard]] std::string describe() const;
+
+private:
+    struct Script {
+        u64 identity = 0;
+        ecs::Entity entity;
+        u32 slot = 0;
+        std::string type;
+    };
+    /// What exists only while a session runs; authored_play.cpp.
+    struct Running;
+
+    [[nodiscard]] Status start_services(const AuthoredPlayStart& what) noexcept;
+    [[nodiscard]] Status start_ground(const terrain::RegionSnapshot& surface) noexcept;
+    [[nodiscard]] Status start_scripts(const AuthoredPlayStart& what) noexcept;
+    [[nodiscard]] Status attach(const scene::serialization::WorldNode& node,
+                                const std::string& type) noexcept;
+    [[nodiscard]] Status apply_overrides(u32 slot,
+                                         const scene::serialization::WorldNode& node) noexcept;
+    [[nodiscard]] Status place_characters() noexcept;
+
+    Allocator* allocator_;
+    input::InputServer* input_;
+    InputAdapter input_adapter_;
+    abi::Host host_;
+    abi::ModuleManifest manifest_;
+    std::unique_ptr<Running> running_;
+    UniquePtr<abi::BehaviourRuntime> runtime_;
+    std::vector<Script> scripts_;
+    std::string problem_;
+    std::string refused_override_;
+    u32 width_ = 1280;
+    u32 height_ = 720;
+    u64 collisions_ = 0;
+};
+
+}  // namespace cy::game_backend

@@ -1,0 +1,12 @@
+# worlds/yard.cyworld played through: the player walks up the road and pushes the crate against the
+# plate, the gate opens, and they go round the plate and through it to the beacon.
+30   key w down
+270  key w up
+280  key a down
+330  key a up
+335  key w down
+405  key w up
+410  key d down
+458  key d up
+470  key w down
+640  key w up
