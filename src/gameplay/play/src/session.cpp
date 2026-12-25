@@ -272,6 +272,9 @@ Status PlaySession::build(const PlayConfiguration& configuration) noexcept {
             return attached;
         }
     }
+    if (Status named = name_authored(); !named) {
+        return named;
+    }
     for (const Simulated& entry : simulated_) {
         if (Status attached = attach_physics(nodes[entry.node], entry.entity); !attached) {
             return attached;
@@ -328,10 +331,9 @@ Status PlaySession::spawn_authored(const ser::WorldNode& node, u32 index) noexce
     // unplaced node is. Not an error: an authored node is allowed to be a container.
     (void)ser::transform_of(*authored_, node, placement);
 
-    // The name is derived from the ordinal rather than read from the file, because a node's NAME is
-    // an authoring component this build does not resolve and the scene tree needs something unique.
-    // Nothing downstream reads it: what identifies a simulated node is its authored identity, in
-    // `simulated_`.
+    // Spawned under a name nothing else has: every node starts beneath the root, where two authored
+    // siblings of different parents may share one. `name_authored` gives each its own once it is
+    // under its parent.
     char label[32] = {};
     (void)std::snprintf(label, sizeof(label), "node%llu",
                         static_cast<unsigned long long>(node.ordinal));
@@ -351,6 +353,21 @@ Status PlaySession::spawn_authored(const ser::WorldNode& node, u32 index) noexce
     entry.entity = spawned->entity;
     entry.before = placement;
     return simulated_.push_back(entry);
+}
+
+Status PlaySession::name_authored() noexcept {
+    const Span<const ser::WorldNode> nodes = authored_->nodes();
+    for (const Simulated& entry : simulated_) {
+        const std::string_view name = authored_->text(nodes[entry.node].name);
+        // A path separates its segments with `/`, so a name holding one could never be found.
+        if (name.empty() || name.find('/') != std::string_view::npos) {
+            continue;
+        }
+        if (Status named = tree_->node(entry.entity).set_name(Name::intern(name)); !named) {
+            return named;
+        }
+    }
+    return ok();
 }
 
 Status PlaySession::attach_physics(const ser::WorldNode& node, ecs::Entity entity) noexcept {
