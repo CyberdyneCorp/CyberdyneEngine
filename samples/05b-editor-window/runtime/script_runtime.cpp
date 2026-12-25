@@ -7,7 +7,8 @@
 
 #include <cy/abi/errors.h>
 #include <cy/abi/var.h>
-#include <cy/scene/node.h>
+#include <cy/core/base/diagnostic_sink.h>
+#include <cy/game_backend/gameplay_input.h>
 
 #include <cstdlib>
 #include <cstring>
@@ -20,82 +21,14 @@ namespace {
 
 namespace ser = scene::serialization;
 
-struct ScriptedNode {
-    u64 identity;
-    std::string type;
-    const ser::WorldNode* authored;
-};
-
-/// The node's `ScriptBehaviour` component and its declaration, or nulls.
-struct ScriptComponent {
-    const ser::WorldTypeDecl* type = nullptr;
-    const ser::WorldComponent* component = nullptr;
-};
-
-ScriptComponent script_component(const ser::World& world, const ser::WorldNode& node) {
-    for (const ser::WorldTypeDecl& type : world.types()) {
-        if (world.text(type.name) == "ScriptBehaviour") {
-            return ScriptComponent{&type, node.find(type.file_type)};
-        }
-    }
-    return {};
-}
-
-/// An authored override as the `CyVar` it crosses as; false for a kind no export has. Text is
-/// BORROWED from the world, which outlives the call it is passed to.
-bool authored_value(const ser::World& world, const ser::WorldValue& value, CyVar& out) {
-    out = CyVar{};
-    switch (value.kind) {
-        case ser::WorldValueKind::Bool:
-            out.type = CY_VAR_BOOL;
-            out.payload.as_bool = value.integer != 0;
-            return true;
-        case ser::WorldValueKind::Int:
-            out.type = CY_VAR_I64;
-            out.payload.as_i64 = value.integer;
-            return true;
-        case ser::WorldValueKind::Float:
-            out.type = CY_VAR_F32;
-            out.payload.as_f32 = value.lanes[0];
-            return true;
-        case ser::WorldValueKind::Double:
-            out.type = CY_VAR_F64;
-            out.payload.as_f64 = value.real;
-            return true;
-        case ser::WorldValueKind::Text: {
-            const Span<const u8> text = world.blob(value);
-            out.type = CY_VAR_STRING;
-            out.length = text.size();
-            out.payload.as_bytes = text.data();
-            return true;
-        }
-        default:
-            return false;
-    }
-}
-
-std::string script_type(const ser::World& world, const ser::WorldNode& node) {
-    for (const ser::WorldTypeDecl& declared : world.types()) {
-        if (world.text(declared.name) != "ScriptBehaviour") {
-            continue;
-        }
-        const ser::WorldComponent* component = node.find(declared.file_type);
-        if (component == nullptr) {
-            return {};
-        }
-        for (const ser::WorldFieldDecl& field : declared.fields()) {
-            if (world.text(field.name) != "class") {
-                continue;
-            }
-            const ser::WorldField* held = component->find(field.file_field);
-            if (held == nullptr || held->value.kind != ser::WorldValueKind::Text) {
-                return {};
-            }
-            const Span<const u8> bytes = world.blob(held->value);
-            return {reinterpret_cast<const char*>(bytes.data()), bytes.size()};
-        }
-    }
-    return {};
+abi::ModuleManifest project_manifest() {
+    abi::ModuleManifest manifest;
+    manifest.name = "editor-project";
+    manifest.entry_symbol = "cy_module_entry";
+    manifest.min_abi_major = CY_ABI_MAJOR;
+    manifest.min_abi_minor = 0;
+    manifest.hot_reload = true;
+    return manifest;
 }
 
 std::string latest_module(const std::string& project) {
@@ -160,90 +93,40 @@ ScriptRuntime::ScriptRuntime(Allocator& allocator, const char* project,
     : allocator_(&allocator),
       project_(project == nullptr ? "" : project),
       module_path_(module_path == nullptr ? "" : module_path),
-      host_(allocator),
+      input_(allocator),
+      running_(allocator, input_),
       catalogue_host_(allocator) {}
 
-Status ScriptRuntime::start(gameplay::PlaySession& play, const ser::World& authored) noexcept {
+Status ScriptRuntime::start(gameplay::PlaySession& play, const ser::World& authored,
+                            const terrain::RegionSnapshot* ground) noexcept {
     stop();
-    std::vector<ScriptedNode> nodes;
-    for (const ser::WorldNode& node : authored.nodes()) {
-        if (!node.live) {
-            continue;
+    if (!input_ready_) {
+        if (Status ready = game_backend::start_gameplay_input(input_, *allocator_); !ready) {
+            return ready;
         }
-        std::string type = script_type(authored, node);
-        if (!type.empty()) {
-            nodes.push_back(ScriptedNode{node.identity, std::move(type), &node});
-        }
+        input_ready_ = true;
     }
-    if (nodes.empty()) {
-        return ok();
-    }
-    const std::string library = module_library();
     // The describing runtime holds the same image; Play's host is the one that initialises it now.
     catalogue_.reset();
     catalogue_library_.clear();
-    if (library.empty()) {
-        return fail(ErrorCode::Unavailable,
-                    "scene scripts need a built Swift module; run project.build first");
-    }
-    Expected<UniquePtr<abi::World>, Error> binding =
-        make_unique<abi::World>(*allocator_, *allocator_, *play.world());
-    if (!binding) {
-        return make_unexpected(binding.error());
-    }
-    binding_ = std::move(*binding);
-    host_.bind_world(binding_.get());
+
+    game_backend::AuthoredPlayStart what;
+    what.library = module_library();
+    what.manifest = project_manifest();
+    what.ground = ground;
     play_ = &play;
     authored_ = &authored;
 #if defined(CY_EDITOR_WINDOW_HAS_VFX)
-    host_.bind_vfx_effects(scene_vfx_ != nullptr ? this : nullptr);
+    running_.host().bind_vfx_effects(scene_vfx_ != nullptr ? this : nullptr);
 #endif
-    host_.game.audio = audio_;
-    host_.game.animation = animation_;
-    host_.game.illumination = illumination_;
-    Expected<UniquePtr<abi::BehaviourRuntime>, Error> runtime =
-        make_unique<abi::BehaviourRuntime>(*allocator_, *allocator_, host_);
-    if (!runtime) {
+    running_.host().game.audio = audio_;
+    running_.host().game.animation = animation_;
+    running_.host().game.illumination = illumination_;
+    if (Status started = running_.start(play, authored, what); !started) {
         stop();
-        return make_unexpected(runtime.error());
+        return started;
     }
-    runtime_ = std::move(*runtime);
-    manifest_.name = "editor-project";
-    manifest_.entry_symbol = "cy_module_entry";
-    manifest_.min_abi_major = CY_ABI_MAJOR;
-    manifest_.min_abi_minor = 0;
-    manifest_.hot_reload = true;
-    if (Expected<abi::ReloadReport, Error> loaded = runtime_->load(manifest_, library.c_str());
-        !loaded) {
-        stop();
-        return make_unexpected(loaded.error());
-    }
-    active_library_ = library;
-    for (const ScriptedNode& node : nodes) {
-        if (Status attached = attach(play, node.identity, node.type, *node.authored); !attached) {
-            stop();
-            return attached;
-        }
-    }
-    return ok();
-}
-
-// One scripted node's instance, created on its Play entity and given its authored overrides.
-Status ScriptRuntime::attach(gameplay::PlaySession& play, u64 identity, const std::string& type,
-                             const ser::WorldNode& authored) noexcept {
-    const ecs::Entity entity = play.entity_for(identity);
-    if (!entity.valid()) {
-        return fail(ErrorCode::NotFound, "scripted scene node has no Play entity");
-    }
-    Expected<u32, Error> created = runtime_->create(type.c_str(), entity.bits());
-    if (!created) {
-        return make_unexpected(created.error());
-    }
-    if (Status applied = apply_overrides(*created, authored); !applied) {
-        return applied;
-    }
-    slots_.push_back(*created);
-    identities_.push_back(identity);
+    active_library_ = what.library;
     return ok();
 }
 
@@ -251,41 +134,10 @@ std::string ScriptRuntime::module_library() const {
     return module_path_.empty() ? latest_module(project_) : module_path_;
 }
 
-// Every field of the node's ScriptBehaviour but `class` is an override of the export it is named
-// for, applied through the engine's export path: converted to the declared kind and checked
-// against the declared range BEFORE the instance sees it, so a stale or hand-edited world is
-// refused by name rather than half-applied. A field the behaviour no longer exports is refused the
-// same way, which is how a renamed property surfaces instead of silently reverting.
-Status ScriptRuntime::apply_overrides(u32 slot, const ser::WorldNode& node) noexcept {
-    refused_override_.clear();
-    const ScriptComponent script = script_component(*authored_, node);
-    if (script.component == nullptr) {
-        return ok();
-    }
-    for (const ser::WorldFieldDecl& field : script.type->fields()) {
-        const std::string name(authored_->text(field.name));
-        const ser::WorldField* held = script.component->find(field.file_field);
-        if (held == nullptr || name == "class" || name.empty()) {
-            continue;
-        }
-        CyVar value{};
-        if (!authored_value(*authored_, held->value, value)) {
-            refused_override_ = name;
-            return fail(ErrorCode::InvalidArgument,
-                        "a ScriptBehaviour override is of a kind no export has");
-        }
-        if (Status set = runtime_->set_export(slot, name.c_str(), value); !set) {
-            refused_override_ = name;
-            return set;
-        }
-    }
-    return ok();
-}
-
 Expected<Span<const CyExportDesc>, Error> ScriptRuntime::exports(std::string_view name) noexcept {
     const std::string type(name);
-    if (runtime_) {
-        return runtime_->exports(type.c_str());
+    if (abi::BehaviourRuntime* playing = running_.runtime(); playing != nullptr) {
+        return playing->exports(type.c_str());
     }
     const std::string library = module_library();
     if (library.empty()) {
@@ -299,11 +151,7 @@ Expected<Span<const CyExportDesc>, Error> ScriptRuntime::exports(std::string_vie
         if (!made) {
             return make_unexpected(made.error());
         }
-        abi::ModuleManifest manifest;
-        manifest.name = "editor-project";
-        manifest.entry_symbol = "cy_module_entry";
-        manifest.min_abi_major = CY_ABI_MAJOR;
-        manifest.min_abi_minor = 0;
+        const abi::ModuleManifest manifest = project_manifest();
         if (Expected<abi::ReloadReport, Error> loaded = (*made)->load(manifest, library.c_str());
             !loaded) {
             return make_unexpected(loaded.error());
@@ -314,45 +162,29 @@ Expected<Span<const CyExportDesc>, Error> ScriptRuntime::exports(std::string_vie
     return catalogue_->exports(type.c_str());
 }
 
-Expected<CyVar, Error> ScriptRuntime::read_export(u64 identity, const char* name) noexcept {
-    for (usize index = 0; index < identities_.size() && runtime_; ++index) {
-        if (identities_[index] == identity) {
-            return runtime_->get_export(slots_[index], name);
-        }
-    }
-    return fail(ErrorCode::NotFound, "no scripted node with that identity is playing");
-}
-
 void ScriptRuntime::bind_illumination(abi::game::IlluminationBackend* illumination) noexcept {
     illumination_ = illumination;
-    if (runtime_) {
-        host_.game.illumination = illumination;
+    if (active()) {
+        running_.host().game.illumination = illumination;
     }
 }
 
 void ScriptRuntime::stop() noexcept {
-    identities_.clear();
-    slots_.clear();
+    running_.stop();
     active_library_.clear();
-    runtime_.reset();
-    host_.bind_world(nullptr);
-    host_.bind_vfx_effects(nullptr);
-    host_.game.audio = nullptr;
-    host_.game.animation = nullptr;
-    host_.game.illumination = nullptr;
     play_ = nullptr;
     authored_ = nullptr;
-    binding_.reset();
 }
 
 Expected<abi::ReloadReport, Error> ScriptRuntime::reload(const char* library) noexcept {
-    if (!runtime_) {
+    abi::BehaviourRuntime* playing = running_.runtime();
+    if (playing == nullptr) {
         return fail(ErrorCode::Unavailable, "start Play before reloading a Swift module");
     }
     if (active_library_ == library) {
         return fail(ErrorCode::InvalidArgument, "this Swift module generation is already active");
     }
-    Expected<abi::ReloadReport, Error> report = runtime_->reload(library);
+    Expected<abi::ReloadReport, Error> report = playing->reload(library);
     if (report && report->failure == abi::ReloadFailure::None) {
         active_library_ = library;
     }
@@ -360,22 +192,15 @@ Expected<abi::ReloadReport, Error> ScriptRuntime::reload(const char* library) no
 }
 
 Status ScriptRuntime::tick(gameplay::PlaySession& play, f32 dt) noexcept {
-    if (!runtime_) {
-        return ok();
-    }
-    runtime_->fixed_update(dt);
-    for (const u64 identity : identities_) {
-        const ecs::Entity entity = play.entity_for(identity);
-        if (Status changed = play.tree()->node(entity).mark_transform_changed(); !changed) {
-            return changed;
-        }
-    }
-    return ok();
+    // Play has no wall clock of its own: an event is stamped with the tick it is for.
+    const f64 now = static_cast<f64>(play.clock().tick()) * static_cast<f64>(dt) * 1.0e9;
+    running_.resolve_input(static_cast<Nanoseconds>(now), dt);
+    return running_.tick(dt);
 }
 
 void ScriptRuntime::frame(f32 dt) noexcept {
-    if (runtime_) {
-        runtime_->frame_update(dt);
+    if (Status framed = running_.frame({dt, 0.0, false}); !framed) {
+        emit_diagnostic(DiagnosticSeverity::Warning, "play", framed.error().message);
     }
 }
 

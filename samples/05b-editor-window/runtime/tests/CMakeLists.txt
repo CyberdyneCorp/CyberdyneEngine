@@ -498,7 +498,7 @@ function(cy_editor_window_runtime_declare_tests)
                 "${tests_dir}/../script_runtime.cpp"
             DEPENDENCIES cy::editor-backend cy::import cy::core-assets cy::scene-serialization
                          cy::scene cy::servers-render cy::game-backend-illumination cy::rendering-gi-gpu
-                         cy::gameplay-play cy::physics-reference cy::abi cy::game-backend
+                         cy::gameplay-play cy::physics-reference cy::abi cy::game-backend cy::game-backend-play
             DEFINITIONS
                 "CY_GI_TEST_DATA=\"${tests_dir}/data\""
                 "CY_SWIFT_ILLUMINATION_MODULE=\"${play_gi_module}\"")
@@ -520,7 +520,7 @@ function(cy_editor_window_runtime_declare_tests)
                 "${tests_dir}/test_behaviour_exports.cpp"
                 "${tests_dir}/../script_runtime.cpp"
             DEPENDENCIES cy::editor-backend cy::abi cy::gameplay-play cy::physics-reference
-                         cy::scene-serialization cy::scene cy::game-backend
+                         cy::scene-serialization cy::scene cy::game-backend cy::game-backend-play
             DEFINITIONS "CY_SWIFT_EXPORTS_MODULE=\"${exports_module}\"")
         target_include_directories(cy_test_integration_editor_window_behaviour_exports PRIVATE
                                    "${tests_dir}/..")
@@ -589,7 +589,7 @@ function(cy_editor_window_runtime_declare_tests)
                 SOURCES "${tests_dir}/test_script_runtime.cpp"
                         "${tests_dir}/../script_runtime.cpp"
                 DEPENDENCIES cy::abi cy::gameplay-play cy::physics-reference
-                             cy::scene-serialization cy::scene cy::game-backend cy::editor-backend
+                             cy::scene-serialization cy::scene cy::game-backend cy::game-backend-play cy::editor-backend
                 DEFINITIONS "CY_SPIN_MODULE=\"${spin_module}\"")
             if(CY_VFX)
                 target_sources(cy_test_smoke_editor_script_runtime PRIVATE
@@ -660,7 +660,7 @@ function(cy_editor_window_runtime_declare_tests)
                         "${tests_dir}/../script_runtime.cpp"
                         "${tests_dir}/../graph_runtime.cpp"
                 DEPENDENCIES cy::abi cy::gameplay-play cy::physics-reference
-                             cy::scene-serialization cy::scene cy::game-backend
+                             cy::scene-serialization cy::scene cy::game-backend cy::game-backend-play
                              cy::editor-backend
                 DEFINITIONS "CY_TWIN_MODULE=\"${twin_module}\""
                             "CY_SCRIPT_FIXTURE_DIR=\"${CMAKE_SOURCE_DIR}/src/editor_backend/tests/data\""
@@ -679,7 +679,7 @@ function(cy_editor_window_runtime_declare_tests)
                             "${tests_dir}/../animation_assets.cpp"
                             "${tests_dir}/../play_animation.cpp"
                     DEPENDENCIES cy::abi cy::gameplay-play cy::physics-reference
-                                 cy::scene-serialization cy::scene cy::game-backend
+                                 cy::scene-serialization cy::scene cy::game-backend cy::game-backend-play
                                  cy::editor-backend cy::import cy::core-assets
                                  cy::animation-assets cy::game-backend-animation
                     DEFINITIONS "CY_TWIN_MODULE=\"${twin_module}\""
