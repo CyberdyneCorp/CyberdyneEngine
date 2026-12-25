@@ -45,17 +45,12 @@ no graphics device, which makes it the half a hosted runner can judge.
 
 --- THE SURFACE THIS DRIVER USES, AND WHY IT IS THE AGENT'S RATHER THAN A SCRIPT ----------------------
 
-`cyberdyne-editor --script` runs commands one per line and is the obvious way to drive a session.
-It cannot drive this one: `cy_editor_app::run_script` makes every argument a `Value::Text` and the
-registry validates argument kinds, so `scene.translate amount=0,3,0` is refused with
-
-    the parameter "amount" is declared vec3 and a text was supplied
-
-and a world in which nothing can be PLACED is not this milestone's world. The agent surface parses a
-typed argument out of the same text (`cy_editor_agent::tool`), so that is the surface this artefact
-drives, over the Model Context Protocol, exactly as `samples/05b-agent-authoring` does. The run
-below performs that refusal rather than describing it, so the day `run_script` reuses the agent's
-parser this note goes stale loudly.
+`cyberdyne-editor --script` runs commands one per line. When this artefact was written it could not
+drive this session: it passed every argument as text, so `scene.translate amount=0,3,0` was refused
+and nothing could be PLACED. It now reads each argument as the kind its command declares, and the
+run below holds it to that. This artefact still drives the agent's surface, over the Model Context
+Protocol, exactly as `samples/05b-agent-authoring` does, because one connection has to stay open
+across play, stop and undo and because the agent's scope is part of what it demonstrates.
 
 The agent surface costs two things, and the run performs both refusals too, because each is the
 scope working rather than a defect:
@@ -885,35 +880,38 @@ def locate(profile: str, build: bool, build_dir: str, sample: str) -> dict:
     }
 
 
-def act_script_surface(binary: Path, project: Path, work: Path, report: Report) -> None:
-    """The refusal that decided this driver's shape, performed rather than described.
-
-    `cyberdyne-editor --script` is the obvious way to drive a session and cannot place anything: it
-    makes every argument a `Value::Text` and the registry validates kinds. The agent surface parses
-    the identical text into the declared kind (`cy_editor_agent::tool`), which is the one-line
-    difference and the reason every act above goes over MCP.
-    """
-    script = work / "placement.cyscript"
-    script.write_text("scene.create-entity\nscene.translate amount=0,3,0\n", encoding="utf-8")
+def run_script(binary: Path, project: Path, script: Path, text: str) -> tuple[int, str]:
+    """`cyberdyne-editor --script` over `text`: its exit status, and everything it said."""
+    script.write_text(text, encoding="utf-8")
     finished = subprocess.run(
         [str(binary), "--open", WORLD, "--script", str(script)],
         cwd=project, capture_output=True, text=True, check=False,
     )
-    said = finished.stdout + finished.stderr
-    if "declared vec3 and a text was supplied" not in said:
-        report.gap(
-            "the script surface refuses a typed argument",
-            "this driver exists in its present shape because `cyberdyne-editor --script` could not "
-            f"express a vec3, and this run did not get that refusal:\n{said.strip()[:400]}",
-        )
+    return finished.returncode, finished.stdout + finished.stderr
+
+
+def act_script_surface(binary: Path, project: Path, work: Path, report: Report) -> None:
+    """A `.cyscript` places an object, and a value of the wrong kind is refused by name.
+
+    A script's arguments were once all text, so nothing in one could be placed. Both halves are run:
+    a script that accepted anything would pass the first and fail the second.
+    """
+    script = work / "placement.cyscript"
+    placed, said = run_script(binary, project, script,
+                              "scene.create-entity\nscene.translate amount=0,3,0\n")
+    if placed != 0 or "by [0.0, 3.0, 0.0] metres" not in said:
+        report.gap("a script places an object",
+                   f"`scene.translate amount=0,3,0` exited {placed}:\n{said.strip()[:400]}")
         return
-    report.did(
-        "a .cyscript cannot place anything, and the agent surface can",
-        "`scene.translate amount=0,3,0` from a script is refused — the parameter is declared vec3 "
-        "and cy_editor_app::run_script makes every argument text — while the identical text over "
-        "MCP is parsed into the declared kind by cy_editor_agent::tool. That one line is why this "
-        "artefact drives the editor as an agent",
-    )
+    refused, said = run_script(binary, project, script,
+                               "scene.create-entity\nscene.translate amount=up\n")
+    if refused == 0 or 'line 2: the argument "amount"' not in said:
+        report.gap("a script refuses a value of the wrong kind",
+                   f"`scene.translate amount=up` exited {refused}:\n{said.strip()[:400]}")
+        return
+    report.did("a script places an object, and refuses a value of the wrong kind",
+               "`scene.translate amount=0,3,0` moved it 3 metres up, and `amount=up` was refused "
+               "by line and argument")
 
 
 def main() -> int:
@@ -1008,7 +1006,7 @@ def main() -> int:
             f"{relative(authored)}, {authored.stat().st_size} bytes",
         )
 
-        print("\n--- the surfaces, and which of them can express a placement ---")
+        print("\n--- the script surface ---")
         act_script_surface(binaries["editor"], project, work, report)
 
         if not options.no_window:
