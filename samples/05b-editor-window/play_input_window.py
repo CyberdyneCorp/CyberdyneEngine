@@ -46,6 +46,20 @@ MOVED = 5.0
 SHOWN = r"the Game view shows the game's camera"
 
 
+def is_dark(display: str) -> bool:
+    """Whether power saving has turned this display's monitor off."""
+    from Xlib import display as xdisplay
+
+    server = xdisplay.Display(display)
+    try:
+        if not server.has_extension("DPMS"):
+            return False
+        power = server.dpms_info()
+        return bool(power.state) and power.power_level != 0
+    finally:
+        server.close()
+
+
 class Desktop:
     """The X display the editor opens on: one of its own where Xephyr is installed."""
 
@@ -53,13 +67,17 @@ class Desktop:
         self.server = None
         self.name = display
         if shutil.which("Xephyr") is None:
+            if is_dark(display):
+                raise Absent("the screen is off, and an editor on it hardly paints; not run here")
             return
         for number in range(70, 90):
             if Path(f"/tmp/.X{number}-lock").exists():
                 continue
             self.name = f":{number}"
+            # Not with `-glamor`: that waits for the real monitor, and paints every few seconds while it
+            # is off.
             self.server = subprocess.Popen(
-                ["Xephyr", self.name, "-screen", "1600x950", "-ac", "-noreset", "-glamor"],
+                ["Xephyr", self.name, "-screen", "1600x950", "-ac", "-noreset"],
                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                 env=dict(os.environ, DISPLAY=display))
             expect(until(lambda: Path(f"/tmp/.X11-unix/X{number}").exists(), 30.0),
