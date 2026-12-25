@@ -272,8 +272,12 @@ CY_TEST_CASE("a world never baked plays, and an agent on it is told there is no 
     CY_CHECK_EQ(yard_.count(kSeeker, "arrived"), 0);
 }
 
-CY_TEST_CASE("a hundred agents go round the wall together") {
-    constexpr u32 kAgents = 100;
+namespace {
+
+constexpr u32 kAgents = 100;
+
+/// A hundred agents south of the wall, every one of them sent round it in the first tick.
+[[nodiscard]] std::string crowd_of_agents() {
     std::string crowd;
     for (u32 index = 0; index < kAgents; ++index) {
         const u32 row = index / 20;
@@ -282,7 +286,65 @@ CY_TEST_CASE("a hundred agents go round the wall together") {
         crowd += node(static_cast<int>(kSeeker + index), "Agent" + std::to_string(index), at,
                       seeker("4", true));
     }
-    Yard yard_(walled(crowd));
+    return walled(crowd);
+}
+
+/// The tick each agent first moved in, and where all of them were at the end.
+struct Departure {
+    std::vector<u32> at;
+    std::vector<Vec3> places;
+};
+
+[[nodiscard]] Departure depart(u32 ticks) {
+    Yard yard_(crowd_of_agents());
+    yard_.what.navigation = kProject;
+    CY_REQUIRE(yard_.start().has_value());
+    Departure out;
+    out.at.resize(kAgents);
+    const auto look = [&] {
+        out.places.clear();
+        for (u32 index = 0; index < kAgents; ++index) {
+            out.places.push_back(yard_.place(kSeeker + index));
+        }
+    };
+    look();
+    const std::vector<Vec3> stood = out.places;
+    for (u32 tick = 1; tick <= ticks; ++tick) {
+        yard_.run(1);
+        look();
+        for (u32 index = 0; index < kAgents; ++index) {
+            const Vec3 moved = out.places[index] - stood[index];
+            if (out.at[index] == 0 && (moved.x != 0.0F || moved.z != 0.0F)) {
+                out.at[index] = tick;
+            }
+        }
+    }
+    return out;
+}
+
+}  // namespace
+
+CY_TEST_CASE("a crowd ordered at once sets off over a few ticks, in order, the same way twice") {
+    constexpr u32 kTicks = 30;
+    const Departure once = depart(kTicks);
+    // Ordered in the first step and searched for in the second; a character is seen to have moved a
+    // step after it is driven, and one held by its neighbour's body a step after that.
+    CY_CHECK_EQ(once.at.front(), 3U);
+    for (u32 index = 1; index < kAgents; ++index) {
+        CY_CHECK_GE(once.at[index] + 1U, once.at[index - 1]);
+    }
+    CY_CHECK_GT(once.at.back(), 10U);
+    CY_CHECK_LE(once.at.back(), 22U);
+    for (u32 tick = 1; tick <= kTicks; ++tick) {
+        CY_CHECK_LE(std::ranges::count(once.at, tick), 10);
+    }
+    const Departure twice = depart(kTicks);
+    CY_CHECK(once.at == twice.at);
+    CY_CHECK(once.places == twice.places);
+}
+
+CY_TEST_CASE("a hundred agents go round the wall together") {
+    Yard yard_(crowd_of_agents());
     yard_.what.navigation = kProject;
     CY_REQUIRE(yard_.start().has_value());
     std::vector<double> ticks;

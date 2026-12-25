@@ -7,11 +7,11 @@
 // (`Crowd`) through the `NavAgent` component (cy/navigation/components.h) and the navigation world
 // registry that pairs each world id with its mesh and its deterministic query queue.
 //
-// DETERMINISM. `request_path` goes through `PathQueue`, whose completion latency is a fixed number
-// of ticks — `ai-system`'s "async completion is deterministic" — so a poll in tick N answers the
-// same on every run. Query ids are issued in submission order. Agent moves take effect in the fixed
-// step's navigation update, never immediately, so the order in which a tick's scripts issue them
-// cannot change the outcome.
+// DETERMINISM. `request_path` goes through `PathQueue`, whose completion tick depends
+// on what was queued and never on load — `ai-system`'s "async completion is deterministic" — so a
+// poll in tick N answers the same on every run. Query ids are issued in submission order. Agent
+// moves take effect in the fixed step's navigation update, never immediately, so the order in which
+// a tick's scripts issue them cannot change the outcome.
 //
 // Points are written as xyz triples. `out_result.point_count` is always the whole path's; the thunk
 // turns `point_count > capacity` into BUFFER_TOO_SMALL. `poll_path` additionally must not consume a

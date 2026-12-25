@@ -19,12 +19,15 @@ BRIDGE = "src/physics/src/"
 PLAY = "src/game_backend/play/src/"
 SESSION = "src/gameplay/play/src/session.cpp"
 SOURCES = "samples/05b-editor-window/runtime/nav_sources.cpp"
+QUERY = "src/navigation/src/query.cpp"
 COOK = "samples/17-authored-world/world_navigation.cpp"
 
 TRIGGERS = "cy_test_integration_physics_triggers"
 PLAYED = "cy_test_integration_authored_play"
 WALKED = "cy_test_integration_play_navigation"
 EDITED = "cy_test_integration_editor_window_navigation"
+QUERIES = "cy_test_unit_navigation"
+ADAPTED = "cy_test_integration_game_backend_navigation"
 COOKED = "cy_test_integration_authored_world"
 
 MUTATIONS = [
@@ -67,6 +70,14 @@ MUTATIONS = [
      "config.default_world = first;", "config.default_world = 0;", WALKED),
     ("a bare node keeps its height", PLAY + "play_navigation.cpp",
      "to.y += height_under(node, to, from.y) - height_under(node, from, from.y);", "", WALKED),
+    ("a step searches for every path asked for", PLAY + "play_navigation.cpp",
+     "queue.set_update_budget(kSearchPerStep);", "queue.set_update_budget(0);", WALKED),
+    ("an update searches past its budget", QUERY,
+     "last_charge_ >= update_budget_", "last_charge_ > update_budget_ + kSearchCharge", QUERIES),
+    ("an update may search for nothing", QUERY,
+     "last_charge_ >= update_budget_", "last_charge_ + kSearchCharge >= update_budget_", QUERIES),
+    ("an order while waiting loses its turn", "src/game_backend/src/navigation_backend.cpp",
+     "queue->replace(waiting,", "queue->replace(navigation::kInvalidQuery,", ADAPTED),
     ("the terrain is not in a bake", SOURCES,
      ": append_terrain(authored, node, *ground, out);",
      ": true ? ok() : append_terrain(authored, node, *ground, out);", EDITED),

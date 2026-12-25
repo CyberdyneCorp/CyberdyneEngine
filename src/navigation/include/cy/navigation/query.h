@@ -23,6 +23,11 @@
 // in submission order, whatever the work actually cost — and `PathQueue::update` is where the work
 // happens, so a caller can run it on a worker without changing when anything is applied.
 //
+// A CROWD'S SEARCHES CAN BE SPREAD OVER UPDATES, BY A COUNT AND NEVER BY A CLOCK. With an update
+// budget set, `submit_tick + latency` is the earliest a query is answered; one that finds the
+// budget spent waits for a later update, oldest first. How long depends on the queries before it
+// and on the mesh, both of which a replay repeats, and not on how fast the machine is.
+//
 // TIE-BREAKING IS PART OF THE CONTRACT. Two polygons that reach the goal at the same cost are
 // ordered by their reference bits, which are (tile, salt, polygon) — stable for a given mesh and
 // independent of insertion order, allocation and iteration. Without it two runs of one scenario
@@ -148,6 +153,10 @@ enum class QueryState : u8 { Pending = 0, Ready, Consumed, Cancelled };
 /// than callers calling `find_path` from a job.
 class PathQueue {
 public:
+    /// What a search is charged besides the polygons it expands: finding its two ends on the mesh
+    /// takes about as long as expanding this many.
+    static constexpr u32 kSearchCharge = 512;
+
     PathQueue(Allocator& allocator, const NavMesh& mesh, u32 latency_ticks) noexcept;
 
     PathQueue(const PathQueue&) = delete;
@@ -157,13 +166,25 @@ public:
     [[nodiscard]] const NavMesh& mesh() const noexcept { return *mesh_; }
     void set_metrics(NavMetrics* metrics) noexcept { metrics_ = metrics; }
 
+    /// Start no search in an `update` whose searches have been charged this much; 0, the default,
+    /// is no limit. The oldest due query is always searched for, so an update is charged at most
+    /// this and one search more, and every query is answered.
+    void set_update_budget(u32 charge) noexcept { update_budget_ = charge; }
+    /// What the last `update` was charged.
+    [[nodiscard]] u32 last_charge() const noexcept { return last_charge_; }
+
     /// Enqueue. `owner` is the caller's own identifier, returned with the result so a batch of
     /// completions can be applied without a second table.
     [[nodiscard]] Expected<QueryId, Error> submit(u64 owner, Vec3 start, Vec3 end, Vec3 extents,
                                                   const PathFilter& filter, u32 tick) noexcept;
     [[nodiscard]] Status cancel(QueryId id) noexcept;
+    /// Ask something else in the place of a query still pending. It keeps its turn, which a cancel
+    /// and a new submission would lose. False when it is no longer pending.
+    [[nodiscard]] bool replace(QueryId id, Vec3 start, Vec3 end, Vec3 extents,
+                               const PathFilter& filter) noexcept;
 
-    /// Run the searches whose delivery tick has arrived, in submission order. Returns how many
+    /// Run the searches whose delivery tick has arrived, in submission order, as far as the update
+    /// budget goes. Returns how many
     /// completed.
     [[nodiscard]] u32 update(u32 tick) noexcept;
 
@@ -197,6 +218,8 @@ private:
     Array<Entry> entries_;
     Array<QueryId> completed_;
     u32 latency_ = 1;
+    u32 update_budget_ = 0;
+    u32 last_charge_ = 0;
     NavMetrics* metrics_ = nullptr;
 };
 

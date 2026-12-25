@@ -53,6 +53,7 @@ noticed   only a node with a body is followed
 
 noticed   the agents are never moved
             a bare node goes up and down with the ground it was baked on
+            a crowd ordered at once sets off over a few ticks, in order, the same way twice
             a hundred agents go round the wall together
             an agent goes round the wall, whatever moves it
             an authored obstacle closes the way, and an area's cost turns an agent from it
@@ -65,12 +66,28 @@ noticed   the area costs are not given
 
 noticed   world 0 is no world of the author's
             a bare node goes up and down with the ground it was baked on
+            a crowd ordered at once sets off over a few ticks, in order, the same way twice
             a hundred agents go round the wall together
             an agent goes round the wall, whatever moves it
             an authored obstacle closes the way, and an area's cost turns an agent from it
 
 noticed   a bare node keeps its height
             a bare node goes up and down with the ground it was baked on
+
+noticed   a step searches for every path asked for
+            a crowd ordered at once sets off over a few ticks, in order, the same way twice
+
+noticed   an update searches past its budget
+            a hundred queries at once are spread over updates, the oldest first
+            a query replaced while it waits keeps its turn
+
+noticed   an update may search for nothing
+            a hundred queries at once are spread over updates, the oldest first
+            a query replaced while it waits keeps its turn
+            the oldest query is answered on its tick, however little an update may do
+
+noticed   an order while waiting loses its turn
+            an agent sent somewhere else every tick still gets its turn
 
 noticed   the terrain is not in a bake
             editor runtime: a bake stands on the terrain, and a stroke makes it stale

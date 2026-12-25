@@ -67,6 +67,14 @@ that need the terrain, which is built a few frames later. The request is made ag
 (`navigation.cyscript`); the test makes the level again from the scripts without a device, and the cook's
 own check of the fingerprint catches a level that has moved on.
 
+**9. A crowd's searches are spread over steps by a count.** All of a tick's paths used to be searched for in
+the next: 100 at once made it 34 to 38 ms. `PathQueue` had a limit for one search and none for an update, so
+it gains one. A search costs about 0.11 ms whatever it finds and 0.17 microseconds a polygon, so each is
+charged its polygons and 512 more. A step that has been charged 8,192 starts no other, which is about 2 ms.
+A time limit would have been simpler and would have made two runs differ. The oldest request is always
+searched for: one alone is still answered in the next step, and none starves. An agent sent somewhere else
+while it waits keeps its turn; before, one ordered every tick was never answered at all.
+
 ## Limits
 
 - An agent turns for the next corner of its path when it is within its arrival distance of this one, so it
@@ -75,8 +83,9 @@ own check of the fingerprint catches a level that has moved on.
   will walk away. The agent finds the mesh beside it.
 - The mesh is as it was baked while playing: a crate pushed into the way does not close it.
 - A navigation world's obstacles are placed when Play starts and do not move.
-- Every path asked for in a tick is searched for in the next. A hundred at once make that tick 34 to 38 ms
-  long where the others are half a millisecond (`evidence/cost.txt`), so a crowd should
-  not be given its orders all at once.
+- An agent waiting for its path stands still, also when it was following another: its new path is searched
+  for from where it stood when it asked, and one that had walked on could cut a corner it cannot pass.
+- A step goes over its search budget by one search at the most. One search expands 2,048 polygons unless a
+  behaviour asks for more, and is not itself spread over steps.
 - The path queue keeps a small record of every request until Play stops, so asking again every tick is a
   cost that grows. The example's guard asks three times a second.

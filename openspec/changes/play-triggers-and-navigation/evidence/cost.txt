@@ -3,6 +3,8 @@ with 100 characters, each an agent with a C behaviour, all sent past the same co
 500 ticks a run, dev profile (-O2, assertions on), 12th Gen Intel(R) Core(TM) i9-12900K.
 The machine was also building: its one-minute load average is beside each run.
 
+BEFORE: every path asked for in a tick is searched for in the next.
+
 load   median     p99      worst
 8.51   0.445 ms  0.474 ms  33.760 ms
 8.51   0.471 ms  0.513 ms  35.591 ms
@@ -12,3 +14,28 @@ load   median     p99      worst
 
 The worst is always the second tick, where the 100 searches asked for in the first are all made:
 0.39, 37.7, 0.47, 0.45, 0.45 ms for the first five in a run of its own.
+
+AFTER: a step's searches are charged 512 and a unit for each polygon they expand, and none starts once
+8,192 has been charged (`PathQueue::set_update_budget`).
+
+load    median     p99      worst
+ 3.51   0.452 ms  2.229 ms  2.271 ms
+ 3.51   0.456 ms  2.239 ms  2.288 ms
+ 3.51   0.452 ms  2.245 ms  2.287 ms
+14.81   0.463 ms  2.246 ms  2.323 ms
+14.81   0.463 ms  2.288 ms  2.367 ms
+14.81   0.476 ms  2.264 ms  2.394 ms
+14.81   0.469 ms  2.332 ms  2.463 ms
+14.81   0.458 ms  2.533 ms  2.726 ms
+With more running than the machine has threads (24), the same work waits for a processor:
+30.23   0.451 ms  2.239 ms  2.298 ms
+31.65   0.445 ms  2.234 ms  2.371 ms
+32.16   0.618 ms  3.496 ms  4.626 ms
+32.16   0.710 ms  4.007 ms  4.291 ms
+32.16   0.883 ms  4.418 ms  5.940 ms
+
+The searches take 20 steps, about five in each, instead of one; that is now the p99. The agents set off in the
+order they were sent, the last seen to move in step 21, which is a third of a second.
+
+What a search costs, by the 100 of one run: 146 microseconds for one that expands 145 polygons, 350 for 1,470 and
+540 for 2,048, the most one may. So about 110 to find its two ends, and 0.17 a polygon.

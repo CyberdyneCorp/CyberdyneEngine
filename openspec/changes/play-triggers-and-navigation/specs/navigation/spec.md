@@ -20,6 +20,21 @@ world 0 SHALL mean the first authored one where none is numbered 0.
 - **WHEN** a recorded mesh is missing, damaged or another bake's
 - **THEN** Play SHALL be refused, naming the navigation world
 
+### Requirement: A crowd's paths are spread over steps
+Where many paths are asked for at once, a played world SHALL limit the searching each fixed step does by a
+count of searches and polygons, never by time. The oldest request SHALL be answered first and at least one
+SHALL be answered in every step that has one due. An agent waiting for its path SHALL stand still, and one
+sent elsewhere while it waits SHALL keep its turn.
+
+#### Scenario: A hundred orders in one tick
+- **WHEN** 100 agents are sent past the same corner in one tick
+- **THEN** all of them SHALL set off within 22 ticks, in the order they asked, and on the same ticks in every
+  run
+
+#### Scenario: One order
+- **WHEN** one path is asked for and none is waiting
+- **THEN** it SHALL be answered in the next step
+
 ### Requirement: A bake covers the ground it stands on
 An authored navigation bake SHALL be made from the terrain as it is sculpted and from the drawn meshes its
 surfaces overlap, except those of bodies the solver moves. Its recorded fingerprint SHALL change when any

@@ -172,6 +172,13 @@ own layout"*.
 `PathQueue` does the work in `update()` and delivers on `submit_tick + latency` whatever the work
 actually cost, because `ai-system` requires AI decisions that survive replay and reconciliation.
 
+**`set_update_budget()` spreads a crowd's searches over updates.** Each search is charged the polygons it
+expands and 512 for finding its two ends, and an update that has been charged its budget leaves the rest,
+oldest first, for the next. The oldest is always searched for, so an update goes over by one search at the
+most and nothing starves. It is a count, so a replay repeats it. `replace()` asks something else in a
+waiting query's turn. The default is no limit; an authored world in Play or in a package has 8,192.
+`SpatialPathQueue` has no budget.
+
 **A region outlives the tile it was built from.** `NavHierarchy::release_tile()` marks a region
 non-resident and keeps its identity, its bounds and its edges, so a plan still crosses it
 (`AbstractPath::complete` is false and `first_unresident` says where) and `refine()` answers

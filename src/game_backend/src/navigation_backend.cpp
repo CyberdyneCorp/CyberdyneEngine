@@ -609,23 +609,28 @@ void NavigationAdapter::apply_orders(u32 tick) noexcept {
         auto* component =
             world_->get_mut<NavAgent>(ecs::Entity::from_bits(agent.entity), components_.agent);
         navigation::PathQueue* queue = worlds_->queue(agent.world);
-        if (component->status == NavPathStatus::Computing && queue != nullptr) {
-            (void)queue->cancel(component->query);
-        }
+        const QueryId waiting = component->status == NavPathStatus::Computing
+                                    ? component->query
+                                    : navigation::kInvalidQuery;
         component->query = navigation::kInvalidQuery;
         component->path_cursor = 0;
         agent.path.clear();
         const Order order = agent.order;
         agent.order = Order::None;
 
+        const bool here =
+            order == Order::Move && horizontal_distance(component->position, agent.order_target) <=
+                                        component->arrival_distance;
+        if ((order == Order::Stop || here) && queue != nullptr) {
+            (void)queue->cancel(waiting);
+        }
         if (order == Order::Stop) {
             component->status = NavPathStatus::Idle;
             component->target = component->position;
             continue;
         }
         component->target = agent.order_target;
-        if (horizontal_distance(component->position, component->target) <=
-            component->arrival_distance) {
+        if (here) {
             raise_event(*component, NavPathStatus::Arrived);
             continue;
         }
@@ -637,9 +642,14 @@ void NavigationAdapter::apply_orders(u32 tick) noexcept {
         filter.costs = product(worlds_->costs(agent.world), component->costs);
         filter.areas = component->areas;
         filter.capabilities = component->capabilities;
+        // An agent sent somewhere else while it waits keeps its turn, or one that follows
+        // something that moves would never get one.
+        const bool kept = queue->replace(waiting, component->position, component->target,
+                                         config_.default_extents, filter);
         const Expected<QueryId, Error> issued =
-            queue->submit(agent.entity, component->position, component->target,
-                          config_.default_extents, filter, tick);
+            kept ? Expected<QueryId, Error>(waiting)
+                 : queue->submit(agent.entity, component->position, component->target,
+                                 config_.default_extents, filter, tick);
         if (!issued) {
             raise_event(*component, NavPathStatus::Failed);
             continue;

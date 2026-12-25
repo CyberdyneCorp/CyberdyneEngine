@@ -16,6 +16,7 @@
 - [x] 2.3 Agents in Play mode: characters, bodies and bare nodes; obstacles, links and area costs
 - [x] 2.4 The package carries the mesh, and the cook refuses one never baked, stale, missing or damaged
 - [x] 2.5 The tick's cost with 100 agents (`evidence/cost.txt`)
+- [x] 2.6 A crowd's searches spread over steps by a count, oldest first, the same way in every run
 
 ## 3. The example
 

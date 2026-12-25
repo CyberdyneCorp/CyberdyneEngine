@@ -917,8 +917,10 @@ does both. It cuts a corner by up to its
 Two ways to get a path without an agent. `Navigation.findPath(from:to:options:)` answers now, in
 any phase, at the cost of the whole search in the calling tick; `Path` has `points`, `found`,
 `isPartial`, `budgetExceeded`, `cost`, `length`. `Navigation.requestPath(from:to:options:)` queues
-it (fixed step only) and `PathQuery.poll()` answers `.pending` until it lands a fixed number of
-ticks later whatever the load, then `.ready(Path)`; `.cancelled` after `cancel()`.
+it (fixed step only) and `PathQuery.poll()` answers `.pending` until it lands, then
+`.ready(Path)`; `.cancelled` after `cancel()`. It lands in the next step, or a few later when many were
+asked for before it: the same step on every run, however busy the machine is. An agent waits its turn in
+the same way, standing still ([navigation](navigation.md)). Poll until it is ready; do not count steps.
 
 ### Audio
 

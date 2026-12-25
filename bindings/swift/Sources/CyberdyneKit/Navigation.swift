@@ -7,8 +7,9 @@
 //   * `Navigation.findPath(from:to:)` answers now, in any phase. A* is deterministic, so it is
 //     safe in `fixedUpdate` — but it costs the whole search in the calling tick.
 //   * `Navigation.requestPath(from:to:)` queues the search (fixed update only) and `poll()` on the
-//     returned `PathQuery` answers `.pending` until it lands a fixed number of ticks later, whatever
-//     the machine's load: the same tick on every run and on every lockstep peer.
+//     returned `PathQuery` answers `.pending` until it lands: in the next step, or a few later when
+//     many were asked for before it. The machine's load never decides, so it is the same tick on
+//     every run and on every lockstep peer.
 //   * `NavAgent(entity)` makes an entity a crowd agent: `configure()` once, then `move(to:)` in a
 //     fixed update, and read `state` anywhere. Orders take effect in the tick's navigation update,
 //     so the order a tick's scripts issue them in never matters.

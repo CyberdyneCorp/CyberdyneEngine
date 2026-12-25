@@ -75,8 +75,15 @@ number. While playing, the mesh does not change.
 
 A tick of 100 walking agents, each a character with a behaviour, takes 0.45 to 0.5 ms (dev profile, a busy
 desktop; `openspec/changes/play-triggers-and-navigation/evidence/cost.txt`). Asking for a path costs much
-more than following one, about a third of a millisecond here, and all the paths asked for in one tick are
-searched for in the next: 100 at once took 34 to 38 ms. Spread a crowd's orders over several ticks.
+more than following one, about a third of a millisecond here, so a tick only searches for a few and the
+rest wait their turn, oldest first. The worst tick of 100 agents sent off together took 2.3 ms.
+
+So **a path can take more than one tick to arrive.** Asked for alone, it is there in the next. The 100 above
+set off about five a tick, the last after 20 ticks, a third of a second. Until its path arrives an agent is
+`.computing` and **stands still**, also when it was already walking somewhere else. One that follows
+something that moves should therefore ask again when its target has moved, not every tick; asking again
+while it waits keeps its turn. What decides the tick is the number of requests and the polygons searched,
+never the time they take, so every run is the same.
 
 ### Sidecars belong in version control
 

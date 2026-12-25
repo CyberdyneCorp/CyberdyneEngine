@@ -14,8 +14,11 @@ namespace {
 namespace nav = navigation;
 namespace ser = scene::serialization;
 
-/// A path asked for in one step is there in the next.
+/// A path asked for in one step is there in the next, unless others were asked for before it.
 constexpr u32 kPathLatency = 1;
+/// How much searching a step does before the rest waits for the next: four long searches or a dozen
+/// short ones, about 2 ms. `PathQueue::set_update_budget`.
+constexpr u32 kSearchPerStep = 8192;
 /// How far a link's end may be from the mesh: what the editor's own bake allows it.
 constexpr Vec3 kLinkSnap{1.0F, 2.0F, 1.0F};
 /// How far under a node its mesh is looked for.
@@ -56,7 +59,9 @@ constexpr Vec3 kStandingReach{0.5F, 4.0F, 0.5F};
 struct PlayNavigation::Level {
     Level(Allocator& allocator, f32 tile_size) noexcept
         : mesh(allocator, Name::intern("play.agent"), tile_size),
-          queue(allocator, mesh, kPathLatency) {}
+          queue(allocator, mesh, kPathLatency) {
+        queue.set_update_budget(kSearchPerStep);
+    }
 
     nav::NavMesh mesh;
     nav::PathQueue queue;
