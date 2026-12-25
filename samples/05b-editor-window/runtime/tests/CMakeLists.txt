@@ -508,7 +508,8 @@ function(cy_editor_window_runtime_declare_tests)
             "${tests_dir}/../authored_components.cpp"
             "${tests_dir}/../nav_overlay.cpp"
             "${tests_dir}/../nav_runtime.cpp"
-        DEPENDENCIES cy::editor-backend cy::navigation cy::import cy::core-assets
+            "${tests_dir}/../nav_sources.cpp"
+        DEPENDENCIES cy::editor-backend cy::game-backend-play cy::navigation cy::import cy::core-assets
                      cy::scene-serialization cy::scene cy::servers-render
         DEFINITIONS
             "CY_NAV_TEST_DATA=\"${tests_dir}/data\"")

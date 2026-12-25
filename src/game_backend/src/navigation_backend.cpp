@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <cmath>
 #include <functional>
+#include <iterator>
 #include <utility>
 
 namespace cy::game_backend {
@@ -134,14 +135,25 @@ Status insert_at(Array<T>& sorted, usize index, T value) noexcept {
     return ok();
 }
 
-navigation::PathFilter filter_of(const CyNavPathRequest& request) noexcept {
+navigation::PathFilter filter_of(const CyNavPathRequest& request,
+                                 const navigation::NavAreaCosts& costs) noexcept {
     navigation::PathFilter filter;
+    filter.costs = costs;
     filter.areas = areas_of(request.area_mask);
     filter.capabilities = capabilities_of(request.capabilities);
     if (request.node_budget != 0U) {
         filter.node_budget = request.node_budget;
     }
     return filter;
+}
+
+/// What the world makes an area cost, times what the agent does.
+navigation::NavAreaCosts product(navigation::NavAreaCosts costs,
+                                 const navigation::NavAreaCosts& agents) noexcept {
+    for (usize area = 0; area < std::size(costs.multiplier); ++area) {
+        costs.multiplier[area] *= agents.multiplier[area];
+    }
+    return costs;
 }
 
 /// `CyNavAgentParams` onto an agent, zero fields taking the engine's defaults.
@@ -237,6 +249,10 @@ navigation::Crowd* NavigationAdapter::crowd_for(u32 world) noexcept {
     return &crowds_[index].crowd;
 }
 
+u32 NavigationAdapter::named_world(u32 world) const noexcept {
+    return world == 0 && worlds_->mesh(0) == nullptr ? config_.default_world : world;
+}
+
 Status NavigationAdapter::note_world(u32 world) noexcept {
     const usize index = sorted_index(used_worlds_, world, std::identity{});
     if (index < used_worlds_.size() && used_worlds_[index] == world) {
@@ -256,7 +272,8 @@ Vec3 NavigationAdapter::extents_of(const CyNavPathRequest& request) const noexce
 
 CyResult NavigationAdapter::find_path(const CyNavPathRequest& request, Span<f32> out_points_xyz,
                                       CyNavPathResult& out_result) noexcept {
-    const navigation::NavMesh* mesh = worlds_->mesh(request.world);
+    const u32 world = named_world(request.world);
+    const navigation::NavMesh* mesh = worlds_->mesh(world);
     if (mesh == nullptr) {
         return abi::report(CY_RESULT_NOT_FOUND, "no navigation mesh is bound for that world");
     }
@@ -266,7 +283,8 @@ CyResult NavigationAdapter::find_path(const CyNavPathRequest& request, Span<f32>
     const Vec3 start = vec3(request.start);
     const Vec3 end = vec3(request.end);
     const navigation::PathResult result =
-        navigation::find_path(*mesh, start, end, extents_of(request), filter_of(request), corridor);
+        navigation::find_path(*mesh, start, end, extents_of(request),
+                              filter_of(request, worlds_->costs(world)), corridor);
     if (Status made = straighten_into(*mesh, corridor, result, start, end, points, out_result);
         !made) {
         return abi::report(made.error());
@@ -277,21 +295,22 @@ CyResult NavigationAdapter::find_path(const CyNavPathRequest& request, Span<f32>
 
 CyResult NavigationAdapter::request_path(const CyNavPathRequest& request,
                                          CyNavQuery& out_query) noexcept {
-    navigation::PathQueue* queue = worlds_->queue(request.world);
+    const u32 world = named_world(request.world);
+    navigation::PathQueue* queue = worlds_->queue(world);
     if (queue == nullptr) {
         return abi::report(CY_RESULT_NOT_FOUND, "no navigation path queue is bound for that world");
     }
     const Expected<QueryId, Error> submitted =
         queue->submit(kScriptOwner, vec3(request.start), vec3(request.end), extents_of(request),
-                      filter_of(request), static_cast<u32>(clock_->tick));
+                      filter_of(request, worlds_->costs(world)), static_cast<u32>(clock_->tick));
     if (!submitted) {
         return abi::report(submitted.error());
     }
-    if (Status noted = note_world(request.world); !noted) {
+    if (Status noted = note_world(world); !noted) {
         (void)queue->cancel(*submitted);
         return abi::report(noted.error());
     }
-    const CyNavQuery id = pack_query(request.world, *submitted);
+    const CyNavQuery id = pack_query(world, *submitted);
     ScriptQuery record(*allocator_);
     record.id = id;
     record.start = vec3(request.start);
@@ -403,11 +422,12 @@ CyResult NavigationAdapter::agent_configure(CyEntity entity, const CyNavAgentPar
     if (entity == CY_ENTITY_NULL || !world_->is_alive(target)) {
         return abi::report(CY_RESULT_NOT_FOUND, "nav_agent_configure: the entity is not alive");
     }
-    if (worlds_->mesh(params.world) == nullptr) {
+    const u32 named = named_world(params.world);
+    if (worlds_->mesh(named) == nullptr) {
         return abi::report(CY_RESULT_NOT_FOUND, "no navigation mesh is bound for that world");
     }
-    navigation::Crowd* crowd = crowd_for(params.world);
-    if (crowd == nullptr || !note_world(params.world)) {
+    navigation::Crowd* crowd = crowd_for(named);
+    if (crowd == nullptr || !note_world(named)) {
         return abi::report(CY_RESULT_OUT_OF_MEMORY, "navigation crowd");
     }
 
@@ -421,10 +441,10 @@ CyResult NavigationAdapter::agent_configure(CyEntity entity, const CyNavAgentPar
     apply_params(params, value);
 
     Agent* agent = find_agent(entity);
-    if (agent != nullptr && agent->world != params.world) {
+    if (agent != nullptr && agent->world != named) {
         leave_world(*agent, value);
     }
-    value.world = params.world;
+    value.world = named;
     if (const CyResult stored = store_component(target, value, out_structural);
         stored != CY_RESULT_OK) {
         return stored;
@@ -435,7 +455,7 @@ CyResult NavigationAdapter::agent_configure(CyEntity entity, const CyNavAgentPar
             return abi::report(CY_RESULT_OUT_OF_MEMORY, "navigation agent record");
         }
     }
-    agent->world = params.world;
+    agent->world = named;
     return join_crowd(*agent, *crowd, value);
 }
 
@@ -614,7 +634,7 @@ void NavigationAdapter::apply_orders(u32 tick) noexcept {
             continue;
         }
         navigation::PathFilter filter;
-        filter.costs = component->costs;
+        filter.costs = product(worlds_->costs(agent.world), component->costs);
         filter.areas = component->areas;
         filter.capabilities = component->capabilities;
         const Expected<QueryId, Error> issued =

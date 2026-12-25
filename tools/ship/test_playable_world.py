@@ -6,9 +6,10 @@
                  the committed world and export are what that gives.
   2. PACKAGED    its Swift is compiled into the artefact, which holds no source and no compiler.
   3. PLAYED      unpacked outside the checkout, with a recorded input: the player walks the terrain and
-                 pushes a crate, the crate strikes the post, the post's behaviour opens the gate and the
-                 player walks through. Twice, with the same digest of every tick, opening no file of the
-                 checkout or the project. Without the input, the gate stays shut. Once more with an
+                 pushes a crate, the crate strikes the post, the post's behaviour opens the gate, the
+                 player walks through and carries off the relic, and the guard finds its way round a wall
+                 to them. Twice, with the same digest of every tick, opening no file of the checkout or the
+                 project. Without the input, the gate stays shut. Once more with an
                  output device: its sounds are heard, and the digests are what they were in silence.
   4. AS PLAY     the editor's Play mode over the same export, module and input leaves every node, every
                  export and every tick's digest the same.
@@ -23,7 +24,8 @@ smoke.playable_world_faults (`--faults`) — the same level with something wrong
                  range and a cue with no clip.
 
 `ctest -R smoke.playable_world` runs both. `just author-playable-world` runs the first act and keeps what
-it made as the sample.
+it made as the sample. Its navigation is baked in the editor's window then, because a headless editor has no
+engine, and what the bake recorded is kept as a script of its own.
 """
 
 from __future__ import annotations
@@ -40,6 +42,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "samples" / "harness"))
 sys.path.insert(0, str(ROOT / "tools" / "ship"))
+sys.path.insert(0, str(ROOT / "samples" / "05b-editor-window"))
 
 import package  # noqa: E402
 from artefact import Failed, Report, expect  # noqa: E402
@@ -55,21 +58,44 @@ STARTING_INPUT = (ROOT / "editor" / "crates" / "cy-editor-services" / "src" / "i
                   "default.cyinput")
 #: The gate stands across the road at this z; the player starts at 41 and walks towards 0.
 GATE = 22.0
+#: The guard stands at this x behind a wall whose near face is at the second.
+GUARD, WALL = 35.0, 31.0
+#: That wall's shape, and the name a refusal gives the level's navigation.
+GUARDED_BY = "assets/primitives/GuardWall.cyprim"
+NAVIGATION = "navigation world 1"
 
 
-def act_author(editor: Path, scratch: Path, report: Report) -> package.AuthoredWorld:
+def act_author(editor: Path, scratch: Path, report: Report,
+               scripts: tuple[str, ...] = ("author", "navigation")) -> package.AuthoredWorld:
     project = scratch / "project"
+    shutil.rmtree(project, ignore_errors=True)
     shutil.copytree(SAMPLE, project,
                     ignore=shutil.ignore_patterns("worlds", "export", "assets", ".cy"))
     (project / "worlds").mkdir()
     script = scratch / "author.cyscript"
-    script.write_text((SAMPLE / "author.cyscript").read_text() + "file.save\n")
+    script.write_text("".join((SAMPLE / f"{name}.cyscript").read_text() for name in scripts)
+                      + "file.save\n")
     authored = run([editor, "--headless", "--project", project, "--open", WORLD, "--script", script],
                    scratch)
     expect(authored.returncode == 0, f"the editor did not author the level:\n"
            f"{authored.stdout[-1500:]}{authored.stderr[-1500:]}")
     report.did("the editor makes the level from its script")
     return package.export_world(editor, project, WORLD)
+
+
+def rebake(editor: Path, profile: str, runtime: str, scratch: Path, report: Report) -> None:
+    """The level without a mesh, baked in the editor's window, and the sample's record of it renewed."""
+    from bake_window import bake  # Needs the window's own modules, which only this act has a use for.
+    level = act_author(editor, scratch, report, ("author",))
+    shutil.rmtree(level.project / "navigation", ignore_errors=True)
+    work = scratch / "bake"
+    work.mkdir()
+    recorded = bake(level.project, WORLD, work, profile, runtime)
+    (SAMPLE / "navigation.cyscript").write_text(
+        "# What the editor's bake of world 1 recorded. Written by `just author-playable-world`.\n" + recorded)
+    shutil.rmtree(SAMPLE / "navigation", ignore_errors=True)
+    shutil.copytree(level.project / "navigation", SAMPLE / "navigation")
+    report.did("the editor bakes the level's navigation")
 
 
 def made_files(world: package.AuthoredWorld) -> list[tuple[Path, Path]]:
@@ -103,7 +129,7 @@ def played(command: list, scratch: Path, name: str, script: Path | None, trace: 
            environment: dict | None = None,
            audio: str = "off") -> tuple[str, subprocess.CompletedProcess]:
     state = scratch / f"{name}.state"
-    full = [*command, "--play", "--headless", "--fixed-clock", "--frames", "800", "--audio", audio,
+    full = [*command, "--play", "--headless", "--fixed-clock", "--frames", "1000", "--audio", audio,
             "--state", state]
     if script is not None:
         full += ["--input-script", script]
@@ -145,8 +171,23 @@ def act_play(root: Path, world: package.AuthoredWorld, scratch: Path, report: Re
                f"{strikes} strikes, gate up {opened:.2f} m, player at z={player[2]:.2f}")
     report.did("the same input gives the same digest twice", first.splitlines()[0])
     act_heard(game, first, scratch, environment, report)
+    guard = floats(first, "node Guard")
+    walked = floats(first, "export Guard.walked")[0]
+    visits = [whole(first, f"export Lair.{count}") for count in ("entered", "left")]
+    expect(visits == [1, 1], f"the player came into the lair and left it {visits} times, not once each")
+    expect(re.search(r"^export Guard\.caught (1|true)$", first, re.MULTILINE) is not None,
+           f"the guard stopped at x={guard[0]:.1f} z={guard[2]:.1f} without catching the player")
+    relic = floats(first, "node Relic")
+    expect(abs(relic[2] - player[2]) < 0.2 and 1.0 < relic[1] - player[1] < 2.0,
+           f"the relic is at y={relic[1]:.1f} z={relic[2]:.1f}, not above the player")
+    straight = GUARD - guard[0]
+    expect(guard[0] < WALL and walked > straight + 1.0,
+           f"the guard walked {walked:.1f} m to a place {straight:.1f} m off: through its wall")
+    report.did("the player takes the relic and the guard comes round its wall for them",
+               f"{walked:.1f} m walked, {straight:.1f} m off")
     idle, _ = played(game, scratch, "idle", None, None, environment)
     expect(whole(idle, "export GateButton.strikes") == 0, "the gate opened with nobody playing")
+    expect(floats(idle, "export Guard.walked")[0] < 0.05, "the guard left its post for nobody")
     if not traced:
         report.not_evaluated("the game opens no file outside its installation",
                              "Linux's strace is not on this machine")
@@ -244,15 +285,29 @@ def altered(world: package.AuthoredWorld, scratch: Path, name: str, file: str, o
     return package.AuthoredWorld(project, project / world.export.relative_to(world.project))
 
 
+def flip_middle(file: Path) -> None:
+    whole_bytes = file.read_bytes()
+    middle = len(whole_bytes) // 2
+    file.write_bytes(whole_bytes[:middle] + bytes([whole_bytes[middle] ^ 1]) + whole_bytes[middle + 1:])
+
+
 def act_refused(build: package.Build, world: package.AuthoredWorld, scratch: Path,
                 report: Report) -> None:
+    mesh = next((world.project / "navigation").glob("*.cynavmesh")).relative_to(world.project)
+    widened = altered(world, scratch, "widened", GUARDED_BY, "extent 0.6", "extent 1.6")
+    absent, damaged = (altered(world, scratch, name, WORLD, "", "") for name in ("absent", "damaged"))
+    (absent.project / mesh).unlink()
+    flip_middle(damaged.project / mesh)
     lacking = altered(world, scratch, "lacking", "game/Yard.swift", "Beacon.self,", "")
     ranged = altered(world, scratch, "ranged", "game/GateButton.swift",
                      "@Export(range: 0...10) var lift", "@Export(range: 0...1) var lift")
     unheard = altered(world, scratch, "unheard", "game/audio/cues/gate.cycue", "gate.wav", "gone.wav")
     for what, project, names in (("a class the module lacks", lacking, ("Beacon",)),
                                  ("a cue with no clip", unheard, ("gate.cycue", "gone.wav")),
-                                 ("an export out of its range", ranged, ("Button", "lift"))):
+                                 ("an export out of its range", ranged, ("Button", "lift")),
+                                 ("a wall changed after its bake", widened, (NAVIGATION, "stale")),
+                                 ("a missing mesh", absent, (NAVIGATION, "missing")),
+                                 ("a damaged mesh", damaged, (NAVIGATION, "damaged"))):
         try:
             package.package(GAME, package.host_target(), build, scratch / "refused", None, project)
         except package.PackageError as refusal:
@@ -267,9 +322,7 @@ def act_checked(root: Path, scratch: Path, report: Report) -> None:
     module = next(root.rglob(package.MODULE))
     whole_bytes = module.read_bytes()
     environment = clean_environment(scratch / "user", traced=False)
-    middle = len(whole_bytes) // 2
-    module.write_bytes(whole_bytes[:middle] + bytes([whole_bytes[middle] ^ 1]) +
-                       whole_bytes[middle + 1:])
+    flip_middle(module)
     changed = run([executable_of(root, GAME)], scratch, env=environment)
     module.unlink()
     missing = run([executable_of(root, GAME)], scratch, env=environment)
@@ -314,6 +367,7 @@ def main(argv: list[str] | None = None) -> int:
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--build-dir")
     parser.add_argument("--profile", required=True, help="the profile the editor was built in")
+    parser.add_argument("--runtime", default="", help="the editor's engine, for --update")
     parser.add_argument("--update", action="store_true", help="rewrite the level from its script")
     parser.add_argument("--faults", action="store_true", help="run smoke.playable_world_faults")
     arguments = parser.parse_args(argv)
@@ -322,6 +376,8 @@ def main(argv: list[str] | None = None) -> int:
         with tempfile.TemporaryDirectory(prefix="cy-playable-world-") as scratch_name:
             scratch = Path(scratch_name).resolve()
             editor = built_editor(arguments.profile)
+            if arguments.update:
+                rebake(editor, arguments.profile, arguments.runtime, scratch, report)
             world = act_author(editor, scratch, report)
             if arguments.update:
                 shutil.rmtree(SAMPLE / "assets", ignore_errors=True)

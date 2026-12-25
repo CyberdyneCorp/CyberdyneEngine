@@ -1,0 +1,306 @@
+// SPDX-License-Identifier: MIT
+// An authored world's baked navigation in Play: agents that go round what is in their way, the
+// obstacles, links and costs its author gave it, and a bake that is refused by name. The mesh is
+// baked here over the yard's ground and a wall across it; no editor is needed.
+
+#include <cy/core/assets/file.h>
+#include <cy/game_backend/authored_navigation.h>
+#include <cy/navigation/bake.h>
+#include <cy/navigation/bake_codec.h>
+#include <cy/navigation/tile_identity.h>
+
+#include <algorithm>
+#include <chrono>
+#include <cstdio>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "yard.h"
+
+using namespace cy::play_test;
+namespace nav = cy::navigation;
+namespace backend = cy::game_backend;
+
+namespace {
+
+/// The wall stands across the yard at z = 10, from its west edge to x = 14: the way past is the
+/// gap to the east.
+constexpr f32 kWallZ = 10.0F;
+constexpr f32 kGap = 14.0F;
+/// Mud lies across the south side of it, x 8 to 12 and z 12 to 18.
+constexpr nav::AreaType kMud = 5;
+const std::string kProject = CY_PLAY_NAVIGATION_WORK;
+
+void add_box(Vec3 low, Vec3 high, cy::Array<Vec3>& vertices, cy::Array<u32>& indices) {
+    const u32 base = static_cast<u32>(vertices.size());
+    for (u32 corner = 0; corner < 8; ++corner) {
+        CY_REQUIRE(vertices
+                       .push_back(Vec3{(corner & 1U) != 0U ? high.x : low.x,
+                                       (corner & 2U) != 0U ? high.y : low.y,
+                                       (corner & 4U) != 0U ? high.z : low.z})
+                       .has_value());
+    }
+    for (const u32 index :
+         {0U, 2U, 1U, 1U, 2U, 3U, 4U, 5U, 6U, 5U, 7U, 6U, 0U, 1U, 4U, 1U, 5U, 4U,
+          2U, 6U, 3U, 3U, 6U, 7U, 0U, 4U, 2U, 2U, 4U, 6U, 1U, 3U, 5U, 3U, 7U, 5U}) {
+        CY_REQUIRE(indices.push_back(base + index).has_value());
+    }
+}
+
+struct Bake {
+    cy::u64 identity = 0;
+    cy::u64 fingerprint = 0;
+};
+
+/// The yard's ground, where its node stands, and the wall, baked and written below `kProject`. The
+/// ground rises by `slope` for each metre north.
+[[nodiscard]] Bake bake_yard(f32 slope) {
+    cy::terrain::RegionSnapshot ground(allocator());
+    lay_ground(ground);
+    cy::Array<Vec3> vertices(allocator());
+    for (const Vec3 position : ground.positions) {
+        CY_REQUIRE(
+            vertices
+                .push_back(position + Vec3{0, kGroundHeight + (slope * (20.0F - position.z)), 0})
+                .has_value());
+    }
+    add_box({0, 0.5F, kWallZ - 0.3F}, {kGap, 4, kWallZ + 0.3F}, vertices, ground.indices);
+    const nav::NavSurfaceVolume surface{1, cy::Aabb::from_min_max({0, 0, 0}, {20, 5, 20}), false};
+    nav::NavBakeSource source;
+    source.geometry = nav::NavSourceGeometry{vertices.span(), ground.indices.span(), {}, {}, {}};
+    source.surfaces = {&surface, 1};
+    const nav::NavAreaVolume mud{2, cy::Aabb::from_min_max({8, 0, 12}, {12, 5, 18}), kMud, 1.0F};
+    source.areas = {&mud, 1};
+    const nav::NavBakeSettings settings;
+    nav::NavMesh mesh(allocator(), cy::Name::intern("test"), settings.tile_size);
+    const auto report = nav::bake_tiles(allocator(), settings, source,
+                                        nav::surface_region(source.surfaces), mesh, nullptr);
+    CY_REQUIRE(report.has_value());
+    CY_REQUIRE(report->totals.polys > 0U);
+    Bake out;
+    out.fingerprint = nav::source_fingerprint(settings, source, 1);
+    out.identity = nav::mesh_bake_identity(out.fingerprint, mesh).value();
+    cy::Array<cy::u8> bytes(allocator());
+    CY_REQUIRE(nav::encode_nav_bake(settings, out.fingerprint, mesh, bytes).has_value());
+    CY_REQUIRE(cy::assets::fs::create_directories((kProject + "/navigation").c_str()));
+    const std::string path = kProject + "/" + backend::navigation_sidecar(out.identity);
+    CY_REQUIRE(cy::assets::fs::write_atomic(path.c_str(), bytes.data(), bytes.size()));
+    return out;
+}
+
+[[nodiscard]] const Bake& bake() {
+    static const Bake made = bake_yard(0.0F);
+    return made;
+}
+
+[[nodiscard]] std::string types() {
+    std::string out(kTypes);
+    const std::string_view speed = "  field 5 float \"speed\" \"\"\n";
+    out.insert(out.find(speed) + speed.size(), "  field 14 float \"character\" \"\"\n");
+    return out + R"(type 7 runtime "NavigationWorld"
+  field 20 int "world" ""
+  field 21 text "bake_identity" ""
+  field 22 text "source_fingerprint" ""
+type 8 runtime "NavObstacle"
+  field 23 vec3 "shape.half_extents" ""
+  field 28 int "world" ""
+type 9 runtime "NavArea"
+  field 24 vec3 "bounds.min" ""
+  field 25 vec3 "bounds.max" ""
+  field 26 int "area" ""
+  field 27 float "cost" ""
+  field 29 int "world" ""
+)";
+}
+
+[[nodiscard]] std::string recorded(const Bake& of) {
+    char fields[160] = {};
+    (void)std::snprintf(fields, sizeof(fields),
+                        "  component 7\n    field 20 1\n    field 21 \"0x%016llx\"\n"
+                        "    field 22 \"0x%016llx\"\n",
+                        static_cast<unsigned long long>(of.identity),
+                        static_cast<unsigned long long>(of.fingerprint));
+    return fields;
+}
+
+[[nodiscard]] std::string seeker(std::string_view speed, bool character) {
+    return "  component 2\n    field 4 \"Seeker\"\n    field 5 " + std::string(speed) +
+           "\n    field 14 " + (character ? "1" : "0") + "\n";
+}
+
+/// Ground, the way it was baked, somewhere to go behind the wall, then `rest`.
+[[nodiscard]] std::string walled(const std::string& rest, const Bake& of = bake()) {
+    return types() + node(0, "Ground", "0 1 0", kTerrain) +
+           node(1, "Navigation", "0 0 0", recorded(of)) + node(2, "Goal", "3 1.9 6", "") + rest;
+}
+
+constexpr u32 kSeeker = 3;
+
+struct Walk {
+    /// The furthest east it went, and where it ended.
+    f32 east = 0.0F;
+    Vec3 end;
+};
+
+[[nodiscard]] Walk follow(Yard& yard_, u32 ticks) {
+    Walk out;
+    for (u32 tick = 0; tick < ticks; ++tick) {
+        yard_.run(1);
+        out.end = yard_.place(kSeeker);
+        out.east = std::max(out.east, out.end.x);
+    }
+    return out;
+}
+
+/// An agent of each kind: a character, a kinematic body, a node with nothing.
+[[nodiscard]] std::string agent_of(u32 kind) {
+    const std::string body = kind == 1 ? "  component 3\n    field 6 \"box\"\n    field 7 0.2 0.2 "
+                                         "0.2\n  component 6\n"
+                                       : "";
+    return body + seeker("4", kind == 0);
+}
+
+}  // namespace
+
+CY_TEST_CASE("an agent goes round the wall, whatever moves it") {
+    for (const u32 kind : {0U, 1U, 2U}) {
+        CY_TEST_INFO("kind ", kind);
+        Yard yard_(walled(node(kSeeker, "Seeker", "3 1.9 15", agent_of(kind))));
+        yard_.what.navigation = kProject;
+        CY_REQUIRE(yard_.start().has_value());
+        const Walk walk = follow(yard_, 600);
+        CY_CHECK(walk.east > kGap);
+        CY_CHECK_NEAR(walk.end.x, 3.0F, 0.5F);
+        CY_CHECK_NEAR(walk.end.z, 6.0F, 0.5F);
+        CY_CHECK_NEAR(walk.end.y, 1.9F, 0.15F);
+        CY_CHECK_EQ(yard_.count(kSeeker, "arrived"), 1);
+        CY_CHECK_EQ(yard_.count(kSeeker, "failed"), 0);
+    }
+}
+
+CY_TEST_CASE("a bare node goes up and down with the ground it was baked on") {
+    constexpr f32 kSlope = 0.1F;
+    Yard yard_(walled(node(kSeeker, "Seeker", "3 2.4 15", agent_of(2)), bake_yard(kSlope)));
+    yard_.what.navigation = kProject;
+    CY_REQUIRE(yard_.start().has_value());
+    const Walk walk = follow(yard_, 600);
+    CY_CHECK_NEAR(walk.end.z, 6.0F, 0.5F);
+    CY_CHECK_NEAR(walk.end.y, 2.4F + (kSlope * (15.0F - walk.end.z)), 0.2F);
+}
+
+CY_TEST_CASE("an agent takes the same way every time") {
+    const auto recorded_run = [] {
+        Yard yard_(walled(node(kSeeker, "Seeker", "3 1.9 15", seeker("4", true))));
+        yard_.what.navigation = kProject;
+        CY_REQUIRE(yard_.start().has_value());
+        std::vector<std::string> states;
+        for (u32 tick = 0; tick < 200; ++tick) {
+            yard_.run(1);
+            states.push_back(yard_.game->describe());
+        }
+        return states;
+    };
+    CY_CHECK(recorded_run() == recorded_run());
+}
+
+CY_TEST_CASE("an authored obstacle closes the way, and an area's cost turns an agent from it") {
+    // The gap filled: the goal cannot be reached.
+    Yard closed(walled(
+        node(kSeeker, "Seeker", "3 1.9 15", seeker("4", true)) +
+        node(4, "Crate", "17 1.5 10", "  component 8\n    field 23 3.2 2 1\n    field 28 1\n")));
+    closed.what.navigation = kProject;
+    CY_REQUIRE(closed.start().has_value());
+    CY_CHECK(follow(closed, 600).end.z > kWallZ);
+
+    // The straight way to a goal on this side is through the mud, until mud is dear.
+    const auto widest = [](const std::string& rest) {
+        Yard yard_(types() + node(0, "Ground", "0 1 0", kTerrain) +
+                   node(1, "Navigation", "0 0 0", recorded(bake())) +
+                   node(2, "Goal", "17 1.9 15", "") +
+                   node(kSeeker, "Seeker", "3 1.9 15", seeker("4", true)) + rest);
+        yard_.what.navigation = kProject;
+        CY_REQUIRE(yard_.start().has_value());
+        f32 off = 0.0F;
+        for (u32 tick = 0; tick < 500; ++tick) {
+            yard_.run(1);
+            off = std::max(off, std::abs(yard_.place(kSeeker).z - 15.0F));
+        }
+        CY_CHECK_EQ(yard_.count(kSeeker, "arrived"), 1);
+        return off;
+    };
+    const auto mud = [](std::string_view cost) {
+        return node(4, "Mud", "10 0 15",
+                    "  component 9\n    field 24 -2 0 -3\n    field 25 2 5 3\n    field 26 5\n"
+                    "    field 27 " +
+                        std::string(cost) + "\n    field 29 1\n");
+    };
+    CY_CHECK(widest(mud("1")) < 1.0F);
+    CY_CHECK(widest(mud("20")) > 2.0F);
+}
+
+CY_TEST_CASE("a mesh that is missing, damaged or another bake's is refused by name") {
+    const Bake whole = bake();
+    const std::string rest = node(kSeeker, "Seeker", "3 1.9 15", seeker("4", true));
+    const auto refused = [&](const Bake& of, const std::string& project) {
+        Yard yard_(walled(rest, of));
+        yard_.what.navigation = project;
+        CY_CHECK_FALSE(yard_.start().has_value());
+        CY_CHECK_FALSE(yard_.game->scripted());
+        CY_CHECK(yard_.game->problem().find("navigation world 1") != std::string::npos);
+        return yard_.game->problem();
+    };
+    CY_CHECK(refused(whole, "/no/such/project").find("is missing") != std::string::npos);
+    CY_CHECK(refused({whole.identity, whole.fingerprint + 1}, kProject).find("another bake") !=
+             std::string::npos);
+
+    const std::string damaged = kProject + "/damaged";
+    const std::string file = "/" + backend::navigation_sidecar(whole.identity);
+    cy::Array<cy::u8> bytes(allocator());
+    CY_REQUIRE(cy::assets::fs::read_whole((kProject + file).c_str(), bytes));
+    bytes[bytes.size() / 2] ^= 1U;
+    CY_REQUIRE(cy::assets::fs::create_directories((damaged + "/navigation").c_str()));
+    CY_REQUIRE(cy::assets::fs::write_atomic((damaged + file).c_str(), bytes.data(), bytes.size()));
+    CY_CHECK(refused(whole, damaged).find("damaged") != std::string::npos);
+}
+
+CY_TEST_CASE("a world never baked plays, and an agent on it is told there is no way") {
+    Yard yard_(walled(node(kSeeker, "Seeker", "3 1.9 15", seeker("4", true)), Bake{}));
+    CY_REQUIRE(yard_.start().has_value());
+    const Walk walk = follow(yard_, 60);
+    CY_CHECK_NEAR(walk.end.z, 15.0F, 0.1F);
+    CY_CHECK_EQ(yard_.count(kSeeker, "arrived"), 0);
+}
+
+CY_TEST_CASE("a hundred agents go round the wall together") {
+    constexpr u32 kAgents = 100;
+    std::string crowd;
+    for (u32 index = 0; index < kAgents; ++index) {
+        const u32 row = index / 20;
+        const std::string at = std::to_string(1.0F + (static_cast<f32>(index % 20) * 0.9F)) +
+                               " 1.9 " + std::to_string(12.0F + (static_cast<f32>(row) * 1.4F));
+        crowd += node(static_cast<int>(kSeeker + index), "Agent" + std::to_string(index), at,
+                      seeker("4", true));
+    }
+    Yard yard_(walled(crowd));
+    yard_.what.navigation = kProject;
+    CY_REQUIRE(yard_.start().has_value());
+    std::vector<double> ticks;
+    for (u32 tick = 0; tick < 500; ++tick) {
+        const auto before = std::chrono::steady_clock::now();
+        yard_.run(1);
+        ticks.push_back(
+            std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - before)
+                .count());
+    }
+    std::ranges::sort(ticks);
+    // Printed, not judged: docs/guides/navigation.md says what it was and on what.
+    std::printf("100 agents: tick median %.3f ms, p99 %.3f ms, worst %.3f ms\n", ticks[250],
+                ticks[495], ticks[499]);
+    u32 round = 0;
+    for (u32 index = 0; index < kAgents; ++index) {
+        round += yard_.place(kSeeker + index).z < kWallZ ? 1U : 0U;
+    }
+    // They crowd at the corner, where only a few abreast get by at a time.
+    CY_CHECK(round > kAgents / 4U);
+}

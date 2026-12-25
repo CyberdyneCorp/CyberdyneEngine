@@ -38,8 +38,8 @@ from window import binaries  # noqa: E402
 
 LEVEL = ROOT / "samples" / "17-authored-world" / "playable"
 WORLD = "worlds/yard.cyworld"
-#: The level's bodies: the crates, the walls, the gate, its button and the ball.
-BODIES = 8
+#: The level's bodies: the crates, the walls, the gate, its button, the ball and the lair's trigger.
+BODIES = 10
 #: How much of the Game view's lower half has to be grass or dirt. Sky, grey boxes and the "needs an
 #: enabled Camera" card are none of either.
 DRAWN = 0.4

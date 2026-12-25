@@ -1,0 +1,5 @@
+cyprim 1
+shape box
+name GuardWall
+origin centre
+extent 0.6 3 6

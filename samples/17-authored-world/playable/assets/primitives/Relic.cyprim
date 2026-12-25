@@ -1,0 +1,7 @@
+cyprim 1
+shape sphere
+name Relic
+origin centre
+radius 0.25
+segments 32
+rings 16

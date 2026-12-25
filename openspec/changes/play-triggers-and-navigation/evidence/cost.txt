@@ -1,0 +1,14 @@
+integration.play_navigation, "a hundred agents go round the wall together": the whole fixed tick of a world
+with 100 characters, each an agent with a C behaviour, all sent past the same corner in the first tick.
+500 ticks a run, dev profile (-O2, assertions on), 12th Gen Intel(R) Core(TM) i9-12900K.
+The machine was also building: its one-minute load average is beside each run.
+
+load   median     p99      worst
+8.51   0.445 ms  0.474 ms  33.760 ms
+8.51   0.471 ms  0.513 ms  35.591 ms
+8.06   0.445 ms  0.484 ms  36.885 ms
+8.06   0.511 ms  0.705 ms  33.875 ms
+8.06   0.453 ms  0.509 ms  37.924 ms
+
+The worst is always the second tick, where the 100 searches asked for in the first are all made:
+0.39, 37.7, 0.47, 0.45, 0.45 ms for the first five in a run of its own.

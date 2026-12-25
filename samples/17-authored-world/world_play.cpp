@@ -91,6 +91,7 @@ Status WorldPlay::start(const std::string& directory, const std::string& library
     const cy::game_backend::TrunkStand trunks =
         sample::plants::trunks_of(world_->foliage.painted, world_->foliage.keys.span());
     what.trunks = &trunks;
+    what.navigation = directory + "/" + kProjectName;
     if (cy::game_backend::has_behaviours(world_->world)) {
         if (Status read = read_manifest(directory, detail); !read) {
             return read;

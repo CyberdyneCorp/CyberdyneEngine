@@ -863,28 +863,119 @@ CY_TEST_CASE(
     CY_CHECK_EQ(runtime.driver->last_update().world, kMapWorld);
 }
 
-CY_TEST_CASE(
-    "editor runtime: a terrain stroke flags the navmesh stale and the next bake clears it") {
+namespace {
+
+/// The test map standing on a terrain: a type of its own and a node half a metre down.
+[[nodiscard]] std::string with_terrain(std::string text) {
+    const usize nodes = text.find("node 0 ");
+    CY_REQUIRE_NE(nodes, std::string::npos);
+    text.insert(nodes, "type 8 runtime \"TerrainAuthoring\"\n  field 70 text \"source\" \"\"\n");
+    return text +
+           "node 7 - \"nav\" \"Land\"\n  component 1\n    field 1 0 0 0 1\n"
+           "    field 2 -8 -0.5 -8\n    field 3 1 1 1\n  component 8\n    field 70 \"\"\n";
+}
+
+/// `terrain.evaluate` as the editor's terrain tools send it: 128 m, and one stroke of `raise` at
+/// (`at`, `at`) of its width, or none.
+[[nodiscard]] Payload terrain_stack(f32 raise, f32 at = 0.1F) {
+    Payload out;
+    out.u32_(1).u64_(0x29).u64_(0).u32_(2).f32_(128.0F).f32_(0.0F).u32_(raise > 0.0F ? 1U : 0U);
+    if (raise > 0.0F) {
+        out.u64_(7).u64_(0).u8_(0).u8_(1).u8_(0).f32_(8.0F).f32_(raise).f32_(0.5F).u32_(1);
+        out.f32_(at).f32_(at).f32_(1.0F);
+    }
+    return out;
+}
+
+}  // namespace
+
+CY_TEST_CASE("editor runtime: a bake stands on the terrain, and a stroke makes it stale") {
     Runtime runtime;
+    const usize flat = [&] {
+        NavSourceBuffers sources(allocator());
+        CY_REQUIRE(runtime.source.gather(kMapWorld, sources).has_value());
+        return sources.indices.size();
+    }();
+    runtime.reload(with_terrain(runtime.text));
+
+    // Without the terrain a bake would have no floor under it, so there is none.
+    Payload bake;
+    bake.u32_(kMapWorld).settings(runtime.settings());
+    CY_CHECK(runtime.request("navigation.bake", bake).is(CY_SERVICE_EVENT_FAILED));
+
+    CY_REQUIRE(
+        runtime.request("terrain.evaluate", terrain_stack(0.0F)).is(CY_SERVICE_EVENT_COMPLETED));
+    NavSourceBuffers sources(allocator());
+    CY_REQUIRE(runtime.source.gather(kMapWorld, sources).has_value());
+    CY_CHECK_GT(sources.indices.size(), flat);
     const Baked baked = runtime.bake();
     CY_CHECK_FALSE(runtime.stale(baked));
 
-    // `terrain.evaluate` as the editor's terrain tools send it: an empty stack, then one raise.
-    const auto terrain = [](bool stroke) {
-        Payload out;
-        out.u32_(1).u64_(0x29).u64_(0).u32_(2).f32_(128.0F).f32_(0.0F).u32_(stroke ? 1U : 0U);
-        if (stroke) {
-            out.u64_(7).u64_(0).u8_(0).u8_(1).u8_(0).f32_(8.0F).f32_(0.8F).f32_(0.5F).u32_(1);
-            out.f32_(0.5F).f32_(0.5F).f32_(1.0F);
-        }
-        return out;
-    };
-    CY_REQUIRE(runtime.request("terrain.evaluate", terrain(false)).is(CY_SERVICE_EVENT_COMPLETED));
-    CY_REQUIRE(runtime.request("terrain.evaluate", terrain(true)).is(CY_SERVICE_EVENT_COMPLETED));
-    CY_CHECK(runtime.source.externally_stale(kMapWorld));
+    CY_REQUIRE(
+        runtime.request("terrain.evaluate", terrain_stack(0.8F)).is(CY_SERVICE_EVENT_COMPLETED));
     CY_CHECK(runtime.stale(baked));
-
     const Baked rebaked = runtime.bake();
-    CY_CHECK_FALSE(runtime.source.externally_stale(kMapWorld));
     CY_CHECK_FALSE(runtime.stale(rebaked));
+    CY_CHECK_NE(rebaked.identity, baked.identity);
+    // The stroke undone is the ground the first bake was made on, whatever else was drawn since.
+    CY_REQUIRE(
+        runtime.request("terrain.evaluate", terrain_stack(0.0F)).is(CY_SERVICE_EVENT_COMPLETED));
+    CY_CHECK_FALSE(runtime.stale(baked));
+}
+
+CY_TEST_CASE("editor runtime: a bake waits for the terrain when a world is opened") {
+    Runtime first;
+    first.reload(with_terrain(first.text));
+    CY_REQUIRE(
+        first.request("terrain.evaluate", terrain_stack(0.8F)).is(CY_SERVICE_EVENT_COMPLETED));
+    const Baked baked = first.bake();
+
+    Runtime reopened;
+    reopened.source.set_sidecar_root(first.sidecars);
+    reopened.reload(recorded(with_terrain(reopened.text), baked.identity, baked.fingerprint));
+    CY_REQUIRE(reopened.driver->document_changed(reopened.source).has_value());
+    for (u32 frame = 0; frame < 4; ++frame) {
+        (void)drain_service_events(reopened.composite, reopened.session, *reopened.driver, 64,
+                                   nullptr, nullptr);
+    }
+    CY_CHECK_EQ(reopened.driver->restores_completed(), 0U);
+    const Payload stack = terrain_stack(0.8F);
+    (void)call(reopened.composite, reopened.session, 500, "terrain.evaluate", stack);
+    reopened.settle();
+    CY_CHECK_EQ(reopened.driver->restores_completed(), 1U);
+    CY_CHECK(digests_of(reopened.mesh()) == digests_of(first.mesh()));
+    CY_CHECK_FALSE(reopened.stale(baked));
+}
+
+CY_TEST_CASE("editor runtime: an edit after a stroke leaves no tile of the old ground") {
+    Runtime runtime;
+    runtime.sync(with_terrain(runtime.text));
+    CY_REQUIRE(
+        runtime.request("terrain.evaluate", terrain_stack(0.8F)).is(CY_SERVICE_EVENT_COMPLETED));
+    const Baked baked = runtime.bake();
+    CY_REQUIRE(baked.decoded);
+    // The same height elsewhere: the geometry's range is held, and only the revision tells.
+    CY_REQUIRE(runtime.request("terrain.evaluate", terrain_stack(0.8F, 0.15F))
+                   .is(CY_SERVICE_EVENT_COMPLETED));
+    runtime.sync(
+        edited(with_terrain(runtime.text), "    field 2 12 0.5 4\n", "    field 2 12 0.5 5\n"));
+    const Digests updated = digests_of(runtime.mesh());
+    (void)runtime.bake();
+    CY_CHECK(updated == digests_of(runtime.mesh()));
+}
+
+CY_TEST_CASE("editor runtime: what the solver moves is not baked as ground") {
+    Runtime runtime;
+    const auto triangles = [&runtime] {
+        NavSourceBuffers sources(allocator());
+        CY_REQUIRE(runtime.source.gather(kMapWorld, sources).has_value());
+        return sources.indices.size() / 3;
+    };
+    const usize with_crate = triangles();
+    std::string text = edited(runtime.text, "node 0 ", "type 9 runtime \"RigidBody\"\nnode 0 ");
+    text = edited(std::move(text), "    field 4 \"nav_crate.cyprim\"\n    field 5 \"\"\n",
+                  "    field 4 \"nav_crate.cyprim\"\n    field 5 \"\"\n  component 9\n");
+    runtime.reload(text);
+    // The crate is a box.
+    CY_CHECK_EQ(triangles() + 12, with_crate);
 }

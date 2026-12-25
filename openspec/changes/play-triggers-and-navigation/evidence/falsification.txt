@@ -1,0 +1,89 @@
+noticed   an overlap whose body is gone is not ended
+            a crowd that stays does not crowd out the one that leaves
+            a trigger hears a visitor come once and go once
+            a trigger that is moved away leaves what was in it
+            a visitor that falls asleep inside has not left
+            destroying the visitor or the trigger ends the overlap once
+            disabling the visitor or the trigger ends the overlap, and enabling begins another
+
+noticed   a static trigger stays a static sensor
+            a visitor that falls asleep inside has not left
+
+noticed   the impulse threshold is asked of a trigger
+            a trigger is told of a body that reports only hard contacts
+
+noticed   a changed filter leaves the contacts cached
+            a node enabled again inside a trigger comes in again
+            whichever is destroyed, disabled or sent away, the other hears one end
+
+noticed   two still triggers are told of each other
+            two triggers that never move say nothing of each other
+
+noticed   a disabled node keeps its body
+            disabling the visitor or the trigger ends the overlap, and enabling begins another
+
+noticed   stays are sent before ends
+            a crowd that stays does not crowd out the one that leaves
+
+noticed   an authored trigger is a solid collider
+            a node enabled again inside a trigger comes in again
+            a trigger authored without a body hears a character come and go once each
+            nothing is told of a trigger once Play stops, and the next Play starts afresh
+            whichever is destroyed, disabled or sent away, the other hears one end
+
+noticed   a trigger without a body gets none
+            a node enabled again inside a trigger comes in again
+            a trigger authored without a body hears a character come and go once each
+            nothing is told of a trigger once Play stops, and the next Play starts afresh
+            whichever is destroyed, disabled or sent away, the other hears one end
+
+noticed   a destroyed character's capsule stays
+            whichever is destroyed, disabled or sent away, the other hears one end
+
+noticed   a disabled character's capsule stays
+            a node enabled again inside a trigger comes in again
+            whichever is destroyed, disabled or sent away, the other hears one end
+
+noticed   a placed node leaves its body behind
+            a node with no script and no body is where a behaviour put it
+            whichever is destroyed, disabled or sent away, the other hears one end
+
+noticed   only a node with a body is followed
+            a node with no script and no body is where a behaviour put it
+
+noticed   the agents are never moved
+            a bare node goes up and down with the ground it was baked on
+            a hundred agents go round the wall together
+            an agent goes round the wall, whatever moves it
+            an authored obstacle closes the way, and an area's cost turns an agent from it
+
+noticed   the obstacles are not placed
+            an authored obstacle closes the way, and an area's cost turns an agent from it
+
+noticed   the area costs are not given
+            an authored obstacle closes the way, and an area's cost turns an agent from it
+
+noticed   world 0 is no world of the author's
+            a bare node goes up and down with the ground it was baked on
+            a hundred agents go round the wall together
+            an agent goes round the wall, whatever moves it
+            an authored obstacle closes the way, and an area's cost turns an agent from it
+
+noticed   a bare node keeps its height
+            a bare node goes up and down with the ground it was baked on
+
+noticed   the terrain is not in a bake
+            editor runtime: a bake stands on the terrain, and a stroke makes it stale
+
+noticed   a bake does not wait for the terrain
+            editor runtime: a bake waits for the terrain when a world is opened
+
+noticed   an update after a stroke rebuilds only its box
+            editor runtime: an edit after a stroke leaves no tile of the old ground
+
+noticed   a crate is ground
+            editor runtime: what the solver moves is not baked as ground
+
+noticed   a stale mesh is packaged
+            a level's baked navigation is carried, or refused by its number
+

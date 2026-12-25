@@ -277,7 +277,7 @@ Status NavWorlds::bind(u32 id, NavMesh& mesh, PathQueue& queue) noexcept {
     if (this->mesh(id) != nullptr) {
         return fail(ErrorCode::AlreadyExists, "navigation world id is already bound");
     }
-    return bindings_.push_back(Binding{id, &mesh, &queue});
+    return bindings_.push_back(Binding{id, &mesh, &queue, NavAreaCosts::uniform()});
 }
 
 Status NavWorlds::unbind(u32 id) noexcept {
@@ -306,6 +306,25 @@ PathQueue* NavWorlds::queue(u32 id) const noexcept {
         }
     }
     return nullptr;
+}
+
+Status NavWorlds::set_costs(u32 id, const NavAreaCosts& costs) noexcept {
+    for (Binding& binding : bindings_.span()) {
+        if (binding.id == id) {
+            binding.costs = costs;
+            return ok();
+        }
+    }
+    return fail(ErrorCode::NotFound, "navigation world id is not bound");
+}
+
+NavAreaCosts NavWorlds::costs(u32 id) const noexcept {
+    for (const Binding& binding : bindings_.span()) {
+        if (binding.id == id) {
+            return binding.costs;
+        }
+    }
+    return NavAreaCosts::uniform();
 }
 
 Expected<ObstacleId, Error> NavWorlds::add_obstacle(u32 id,

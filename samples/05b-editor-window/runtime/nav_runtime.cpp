@@ -3,116 +3,29 @@
 
 #include "nav_runtime.h"
 
-#include "authored_components.h"
-
-#include <cy/core/assets/cooked.h>
 #include <cy/core/assets/file.h>
 #include <cy/core/memory/hash.h>
-#include <cy/core/values/name.h>
 #include <cy/editor/material_service.h>
-#include <cy/import/gltf.h>
-#include <cy/import/mesh.h>
-#include <cy/import/primitive.h>
+#include <cy/editor/terrain_service.h>
+#include <cy/scene/serialization/component_reader.h>
 #include <cy/servers/render/picking.h>
 
 #include <algorithm>
-#include <cinttypes>
-#include <cstdio>
-#include <cstdlib>
 #include <cstring>
-#include <limits>
 #include <utility>
 
 namespace cy::sample::editor_window {
 
 namespace ser = scene::serialization;
 namespace nav = navigation;
-
-struct AuthoredNavigationSource::LoadedMesh {
-    import::MeshData data;
-    Aabb bounds;
-};
+using ser::ComponentReader;
 
 namespace {
 
 constexpr std::string_view kWorldType = "NavigationWorld";
 constexpr std::string_view kSurfaceType = "NavMeshSurface";
-constexpr std::string_view kAreaType = "NavArea";
-constexpr std::string_view kObstacleType = "NavObstacle";
-constexpr std::string_view kLinkType = "NavLink";
 constexpr std::string_view kMeshType = "MeshRenderer";
 constexpr usize kFramesKept = 64;
-
-[[nodiscard]] nav::AreaType area_value(const ComponentReader& reader,
-                                       nav::AreaType fallback) noexcept {
-    const i64 area = reader.integer("area", fallback);
-    return area >= 0 && std::cmp_less(area, nav::kAreaCount) ? static_cast<nav::AreaType>(area)
-                                                             : fallback;
-}
-
-[[nodiscard]] nav::NavBakeSettings read_settings(const ComponentReader& reader) {
-    nav::NavBakeSettings settings;
-    settings.agent_radius = reader.real("agent_radius", settings.agent_radius);
-    settings.agent_height = reader.real("agent_height", settings.agent_height);
-    settings.max_slope_degrees = reader.real("max_slope", settings.max_slope_degrees);
-    settings.step_height = reader.real("step_height", settings.step_height);
-    settings.cell_size = reader.real("cell_size", settings.cell_size);
-    settings.cell_height = reader.real("cell_height", settings.cell_height);
-    settings.tile_size = reader.real("tile_size", settings.tile_size);
-    if (reader.value("layers") != nullptr) {
-        settings.layers = reader.word("layers");
-    }
-    if (reader.value("tags") != nullptr) {
-        settings.tags = reader.word("tags");
-    }
-    const i64 backend = reader.integer("backend", static_cast<i64>(settings.backend));
-    settings.backend = static_cast<nav::NavBuildBackend>(static_cast<u8>(backend & 0xFF));
-    return settings;
-}
-
-// --- The contributions ------------------------------------------------------------------------
-
-[[nodiscard]] Aabb local_box(const ComponentReader& reader, const Mat4& matrix) noexcept {
-    const Vec3 low = reader.vector("bounds.min", Vec3{-0.5F, -0.5F, -0.5F});
-    const Vec3 high = reader.vector("bounds.max", Vec3{0.5F, 0.5F, 0.5F});
-    return transformed(Aabb::from_min_max(low, high), matrix);
-}
-
-[[nodiscard]] nav::NavSurfaceVolume surface_of(const ComponentReader& reader, u64 node,
-                                               const Mat4& matrix) noexcept {
-    return nav::NavSurfaceVolume{node, local_box(reader, matrix), reader.flag("exclude", false)};
-}
-
-[[nodiscard]] nav::NavAreaVolume area_of(const ComponentReader& reader, u64 node,
-                                         const Mat4& matrix) noexcept {
-    return nav::NavAreaVolume{node, local_box(reader, matrix), area_value(reader, nav::kAreaGround),
-                              reader.real("cost", 1.0F)};
-}
-
-[[nodiscard]] nav::NavObstacleShape obstacle_of(const ComponentReader& reader,
-                                                const Mat4& matrix) noexcept {
-    nav::NavObstacleShape shape;
-    shape.centre = transform_point(matrix, Vec3{}) + reader.vector("shape.offset", Vec3{});
-    shape.radius = reader.real("shape.radius", 0.0F);
-    shape.height = reader.real("shape.height", 0.0F);
-    const Vec3 half = reader.vector("shape.half_extents", Vec3{0.5F, 0.5F, 0.5F});
-    shape.bounds = Aabb::from_center_extents(shape.centre, half);
-    shape.area = area_value(reader, nav::kAreaNull);
-    return shape;
-}
-
-[[nodiscard]] nav::NavLink link_of(const ComponentReader& reader, const Mat4& matrix) {
-    nav::NavLink link;
-    link.from = transform_point(matrix, reader.vector("from", Vec3{}));
-    link.to = transform_point(matrix, reader.vector("to", Vec3{0.0F, 0.0F, 1.0F}));
-    link.cost = reader.real("cost", 1.0F);
-    link.area = area_value(reader, nav::kAreaGround);
-    link.bidirectional = reader.flag("bidirectional", true);
-    link.requires_capabilities = reader.word("requires_capabilities");
-    const std::string action = reader.text("action");
-    link.action = action.empty() ? Name{} : Name::intern(action);
-    return link;
-}
 
 /// A digest accumulated field by field, so padding never enters it.
 class Digest {
@@ -144,23 +57,20 @@ private:
 /// The Nav* contributions of one node, in `NavRole` order.
 void describe_nav_node(const ser::World& world, const ser::WorldNode& node, const Mat4& matrix,
                        std::vector<NavNodeState>& out) {
-    const ComponentReader surface(world, node, kSurfaceType);
-    if (surface.present()) {
-        const nav::NavSurfaceVolume volume = surface_of(surface, node.identity, matrix);
-        out.push_back({node.identity, NavRole::Surface, surface.world_id(), !volume.exclude,
+    if (const auto surface = game_backend::navigation_surface(world, node, matrix)) {
+        const nav::NavSurfaceVolume& volume = surface->value;
+        out.push_back({node.identity, NavRole::Surface, surface->world, !volume.exclude,
                        Digest{}.add(volume.bounds).add(u64{volume.exclude}).value(),
                        volume.bounds});
     }
-    const ComponentReader area(world, node, kAreaType);
-    if (area.present()) {
-        const nav::NavAreaVolume volume = area_of(area, node.identity, matrix);
-        out.push_back({node.identity, NavRole::Area, area.world_id(), false,
+    if (const auto area = game_backend::navigation_area(world, node, matrix)) {
+        const nav::NavAreaVolume& volume = area->value;
+        out.push_back({node.identity, NavRole::Area, area->world, false,
                        Digest{}.add(volume.bounds).add(u64{volume.area}).add(volume.cost).value(),
                        volume.bounds});
     }
-    const ComponentReader obstacle(world, node, kObstacleType);
-    if (obstacle.present()) {
-        const nav::NavObstacleShape shape = obstacle_of(obstacle, matrix);
+    if (const auto obstacle = game_backend::navigation_obstacle(world, node, matrix)) {
+        const nav::NavObstacleShape& shape = obstacle->value;
         const u64 digest = Digest{}
                                .add(shape.centre)
                                .add(shape.radius)
@@ -169,11 +79,10 @@ void describe_nav_node(const ser::World& world, const ser::WorldNode& node, cons
                                .add(u64{shape.area})
                                .value();
         out.push_back(
-            {node.identity, NavRole::Obstacle, obstacle.world_id(), false, digest, shape.extent()});
+            {node.identity, NavRole::Obstacle, obstacle->world, false, digest, shape.extent()});
     }
-    const ComponentReader link(world, node, kLinkType);
-    if (link.present()) {
-        const nav::NavLink value = link_of(link, matrix);
+    if (const auto link = game_backend::navigation_link(world, node, matrix)) {
+        const nav::NavLink& value = link->value;
         const u64 digest = Digest{}
                                .add(value.from)
                                .add(value.to)
@@ -181,44 +90,11 @@ void describe_nav_node(const ser::World& world, const ser::WorldNode& node, cons
                                .add(u64{value.area})
                                .add(u64{value.bidirectional})
                                .add(value.requires_capabilities)
-                               .add(link.text("action"))
+                               .add(value.action.text())
                                .value();
         out.push_back(
-            {node.identity, NavRole::Link, link.world_id(), false, digest, link_bounds(value)});
+            {node.identity, NavRole::Link, link->world, false, digest, link_bounds(value)});
     }
-}
-
-[[nodiscard]] bool overlaps_including(Span<const nav::NavSurfaceVolume> surfaces,
-                                      const Aabb& bounds) noexcept {
-    return std::ranges::any_of(surfaces, [&](const nav::NavSurfaceVolume& surface) {
-        return !surface.exclude && surface.bounds.intersects(bounds);
-    });
-}
-
-/// Appends a mesh's triangles, transformed into world space, to the source buffers.
-[[nodiscard]] Status append_mesh(const import::MeshData& mesh, const Mat4& matrix,
-                                 editor::NavSourceBuffers& out) noexcept {
-    const usize base = out.vertices.size();
-    if (base + mesh.positions.size() > std::numeric_limits<u32>::max()) {
-        return fail(ErrorCode::OutOfRange, "navigation sources exceed 2^32 vertices");
-    }
-    for (const Vec3 position : mesh.positions) {
-        if (Status pushed = out.vertices.push_back(transform_point(matrix, position)); !pushed) {
-            return pushed;
-        }
-    }
-    for (const u32 index : mesh.indices) {
-        if (Status pushed = out.indices.push_back(static_cast<u32>(base) + index); !pushed) {
-            return pushed;
-        }
-    }
-    return ok();
-}
-
-[[nodiscard]] std::string sidecar_name(u64 identity) {
-    char name[64] = {};
-    (void)std::snprintf(name, sizeof(name), "navigation/%016" PRIx64 ".cynavmesh", identity);
-    return name;
 }
 
 // --- Payloads ---------------------------------------------------------------------------------
@@ -390,32 +266,7 @@ void grow_mesh(std::map<u32, Aabb>& dirty, const Aabb& mesh,
 
 }  // namespace
 
-// --- Document records -------------------------------------------------------------------------
-
-Status read_navigation_worlds(const ser::World& world, Array<NavWorldRecord>& out) noexcept {
-    for (const ser::WorldNode& node : world.nodes()) {
-        const ComponentReader reader(world, node, kWorldType);
-        if (!node.live || !reader.present()) {
-            continue;
-        }
-        const u32 id = reader.world_id();
-        const bool seen = std::ranges::any_of(
-            out.span(), [id](const NavWorldRecord& record) { return record.world == id; });
-        if (seen) {
-            continue;
-        }
-        NavWorldRecord record;
-        record.world = id;
-        record.settings = read_settings(reader);
-        record.overlay = static_cast<u32>(reader.integer("overlay", 0) & 0xFFFF'FFFF);
-        record.bake_identity = reader.word("bake_identity");
-        record.source_fingerprint = reader.word("source_fingerprint");
-        if (Status pushed = out.push_back(record); !pushed) {
-            return pushed;
-        }
-    }
-    return ok();
-}
+// --- Change tracking --------------------------------------------------------------------------
 
 std::vector<NavDirtyRegion> dirty_regions(const std::vector<NavNodeState>& before,
                                           const std::vector<NavNodeState>& after) {
@@ -444,7 +295,7 @@ std::vector<NavDirtyRegion> dirty_regions(const std::vector<NavNodeState>& befor
 
 AuthoredNavigationSource::AuthoredNavigationSource(Allocator& allocator,
                                                    std::string project) noexcept
-    : allocator_(&allocator), project_(std::move(project)), sidecar_root_(project_) {}
+    : allocator_(&allocator), sources_(allocator, project), sidecar_root_(std::move(project)) {}
 
 AuthoredNavigationSource::~AuthoredNavigationSource() = default;
 
@@ -470,55 +321,13 @@ const NavOverlayView* AuthoredNavigationSource::frame_view(u64 frame) const noex
     return nullptr;
 }
 
-const AuthoredNavigationSource::LoadedMesh* AuthoredNavigationSource::mesh(
-    const std::string& reference) noexcept {
-    const auto found = meshes_.find(reference);
-    if (found != meshes_.end()) {
-        return found->second.get();
-    }
-    auto loaded = std::make_unique<LoadedMesh>();
-    const bool primitive = reference.ends_with(".cyprim");
-    const std::string path =
-        primitive ? project_ + "/" + reference : project_ + "/.cy/cooked/" + reference + ".cyasset";
-    Status read = primitive ? read_primitive_mesh(path, *allocator_, loaded->data)
-                            : read_cooked_mesh_file(path, *allocator_, loaded->data);
-    if (read) {
-        read = loaded->data.validate();
-    }
-    if (!read) {
-        mesh_failures_ += 1;
-        std::fprintf(stderr, "navigation source mesh '%s': %s\n", reference.c_str(),
-                     read.error().message);
-        return nullptr;
-    }
-    loaded->bounds = loaded->data.bounds();
-    return meshes_.emplace(reference, std::move(loaded)).first->second.get();
-}
-
-Status AuthoredNavigationSource::world_matrices(Array<Mat4>& out) const noexcept {
-    const Span<const ser::WorldNode> nodes = world_->nodes().span();
-    if (Status sized = out.resize(nodes.size()); !sized) {
-        return sized;
-    }
-    for (usize row = 0; row < nodes.size(); ++row) {
-        Transform local;
-        (void)ser::transform_of(*world_, nodes[row], local);
-        out[row] = local.to_matrix();
-        const u32 parent = nodes[row].parent;
-        if (parent < row && nodes[parent].live) {
-            out[row] = out[parent] * out[row];
-        }
-    }
-    return ok();
-}
-
 Status AuthoredNavigationSource::describe(std::vector<NavNodeState>& out) noexcept {
     out.clear();
     if (world_ == nullptr) {
         return ok();
     }
     Array<Mat4> matrices(*allocator_);
-    if (Status built = world_matrices(matrices); !built) {
+    if (Status built = game_backend::node_matrices(*world_, matrices); !built) {
         return built;
     }
     const Span<const ser::WorldNode> nodes = world_->nodes().span();
@@ -529,9 +338,8 @@ Status AuthoredNavigationSource::describe(std::vector<NavNodeState>& out) noexce
         }
         const std::string reference = ComponentReader(*world_, node, kMeshType).text("mesh");
         if (!reference.empty()) {
-            const LoadedMesh* loaded = mesh(reference);
-            const Aabb bounds =
-                loaded == nullptr ? Aabb{} : transformed(loaded->bounds, matrices[row]);
+            const Aabb* loaded = sources_.mesh_bounds(reference);
+            const Aabb bounds = loaded == nullptr ? Aabb{} : transformed(*loaded, matrices[row]);
             out.push_back({node.identity, NavRole::Mesh, 0, false,
                            Digest{}.add(reference).add(bounds).value(), bounds});
         }
@@ -564,96 +372,37 @@ Status AuthoredNavigationSource::worlds(Array<u32>& out) noexcept {
     return ok();
 }
 
-Status AuthoredNavigationSource::gather_meshes(Span<const Mat4> matrices,
-                                               editor::NavSourceBuffers& out) noexcept {
-    const Span<const ser::WorldNode> nodes = world_->nodes().span();
-    for (usize row = 0; row < nodes.size(); ++row) {
-        const std::string reference = ComponentReader(*world_, nodes[row], kMeshType).text("mesh");
-        const LoadedMesh* loaded =
-            reference.empty() || !nodes[row].live ? nullptr : mesh(reference);
-        if (loaded == nullptr ||
-            !overlaps_including(out.surfaces.span(), transformed(loaded->bounds, matrices[row]))) {
-            continue;
-        }
-        if (Status appended = append_mesh(loaded->data, matrices[row], out); !appended) {
-            return appended;
-        }
-    }
-    return ok();
+const terrain::RegionSnapshot* AuthoredNavigationSource::ground() const noexcept {
+    const editor::TerrainPreview* preview =
+        editor::MaterialService::terrain_preview(terrain_session_);
+    return preview == nullptr ? nullptr : preview->snapshot();
+}
+
+u64 AuthoredNavigationSource::revision() const noexcept {
+    const terrain::RegionSnapshot* built = ground();
+    return built == nullptr ? 0 : built->revision;
 }
 
 Status AuthoredNavigationSource::gather(u32 world, editor::NavSourceBuffers& out) noexcept {
-    if (world_ == nullptr) {
-        return fail(ErrorCode::NotFound, "no world is open");
-    }
-    Array<Mat4> matrices(*allocator_);
-    if (Status built = world_matrices(matrices); !built) {
-        return built;
-    }
-    const Span<const ser::WorldNode> nodes = world_->nodes().span();
-    for (usize row = 0; row < nodes.size(); ++row) {
-        const ComponentReader surface(*world_, nodes[row], kSurfaceType);
-        const ComponentReader area(*world_, nodes[row], kAreaType);
-        Status pushed = ok();
-        if (nodes[row].live && surface.present() && surface.world_id() == world) {
-            pushed =
-                out.surfaces.push_back(surface_of(surface, nodes[row].identity, matrices[row]));
-        }
-        if (pushed && nodes[row].live && area.present() && area.world_id() == world) {
-            pushed = out.areas.push_back(area_of(area, nodes[row].identity, matrices[row]));
-        }
-        if (!pushed) {
-            return pushed;
-        }
-    }
-    return gather_meshes(matrices.span(), out);
+    return world_ == nullptr ? fail(ErrorCode::NotFound, "no world is open")
+                             : sources_.gather(*world_, ground(), world, out);
 }
 
 Status AuthoredNavigationSource::obstacles(u32 world, Array<nav::NavObstacleShape>& out) noexcept {
-    if (world_ == nullptr) {
-        return ok();
-    }
-    Array<Mat4> matrices(*allocator_);
-    if (Status built = world_matrices(matrices); !built) {
-        return built;
-    }
-    const Span<const ser::WorldNode> nodes = world_->nodes().span();
-    for (usize row = 0; row < nodes.size(); ++row) {
-        const ComponentReader reader(*world_, nodes[row], kObstacleType);
-        if (!nodes[row].live || !reader.present() || reader.world_id() != world) {
-            continue;
-        }
-        if (Status pushed = out.push_back(obstacle_of(reader, matrices[row])); !pushed) {
-            return pushed;
-        }
-    }
-    return ok();
+    return world_ == nullptr ? ok()
+                             : game_backend::gather_navigation(
+                                   *world_, world, game_backend::navigation_obstacle, out);
 }
 
 Status AuthoredNavigationSource::links(u32 world, Array<nav::NavLink>& out) noexcept {
-    if (world_ == nullptr) {
-        return ok();
-    }
-    Array<Mat4> matrices(*allocator_);
-    if (Status built = world_matrices(matrices); !built) {
-        return built;
-    }
-    const Span<const ser::WorldNode> nodes = world_->nodes().span();
-    for (usize row = 0; row < nodes.size(); ++row) {
-        const ComponentReader reader(*world_, nodes[row], kLinkType);
-        if (!nodes[row].live || !reader.present() || reader.world_id() != world) {
-            continue;
-        }
-        if (Status pushed = out.push_back(link_of(reader, matrices[row])); !pushed) {
-            return pushed;
-        }
-    }
-    return ok();
+    return world_ == nullptr ? ok()
+                             : game_backend::gather_navigation(*world_, world,
+                                                               game_backend::navigation_link, out);
 }
 
 Status AuthoredNavigationSource::store_bake(u64 identity, Span<const u8> bytes,
                                             Array<char>& out_path) noexcept {
-    const std::string relative = sidecar_name(identity);
+    const std::string relative = game_backend::navigation_sidecar(identity);
     const std::string directory = sidecar_root_ + "/navigation";
     const std::string path = sidecar_root_ + "/" + relative;
     if (Status made = assets::fs::create_directories(directory.c_str()); !made) {
@@ -671,12 +420,8 @@ Status AuthoredNavigationSource::store_bake(u64 identity, Span<const u8> bytes,
 }
 
 Status AuthoredNavigationSource::load_bake(u64 identity, Array<u8>& out) noexcept {
-    const std::string path = sidecar_root_ + "/" + sidecar_name(identity);
+    const std::string path = sidecar_root_ + "/" + game_backend::navigation_sidecar(identity);
     return assets::fs::read_whole(path.c_str(), out);
-}
-
-bool AuthoredNavigationSource::externally_stale(u32) noexcept {
-    return editor::MaterialService::terrain_navigation_stale(terrain_session_);
 }
 
 void AuthoredNavigationSource::bake_committed(u32) noexcept {
@@ -705,7 +450,7 @@ Status NavigationDriver::document_changed(AuthoredNavigationSource& source) {
     std::vector<NavWorldRecord> records;
     if (source.bound() != nullptr) {
         Array<NavWorldRecord> read;
-        if (Status status = read_navigation_worlds(*source.bound(), read); !status) {
+        if (Status status = game_backend::read_navigation_worlds(*source.bound(), read); !status) {
             return status;
         }
         records.assign(read.span().begin(), read.span().end());
@@ -828,8 +573,10 @@ void NavigationDriver::finish_internal(const CyServiceEvent& event) {
     if (event.kind != CY_SERVICE_EVENT_COMPLETED) {
         (void)reader.u32_();
         const std::string code = reader.text();
-        if (code == "navigation.busy") {
-            // The editor's request goes first; this one is retried on the next frame.
+        // The editor's request goes first; this one is retried on the next frame. So is a bake
+        // restored before the terrain it is checked against has been evaluated.
+        if (code == "navigation.busy" ||
+            (code == "navigation.source.failed" && current_.kind == JobKind::Restore)) {
             queue_.push_front(std::move(current_));
             backoff_ = true;
             return;

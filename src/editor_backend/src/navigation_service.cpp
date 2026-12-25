@@ -123,6 +123,8 @@ struct NavContext {
     /// change of range changes every tile and an update rebuilds the whole surface.
     f32 floor = 0.0F;
     f32 ceiling = 0.0F;
+    /// `NavigationSourceRuntime::revision` when the mesh was last known current.
+    u64 revision = 0;
     u32 overlay = 0;
     u32 link_failures = 0;
     Array<nav::ObstacleId> obstacle_ids;
@@ -139,6 +141,7 @@ struct BakeJob {
     u32 world = 0;
     u32 next = 0;
     u64 fingerprint = 0;
+    u64 revision = 0;
     nav::NavBakeSettings settings;
     NavSourceBuffers sources;
     Array<nav::TileCoord> coords;
@@ -298,9 +301,10 @@ void destroy_contexts(NavigationSession& session, Allocator& allocator) noexcept
 
 /// Marks the context's mesh as a full bake of `source` under `settings`.
 void mark_current(NavContext& context, const nav::NavBakeSettings& settings,
-                  const nav::NavBakeSource& source) noexcept {
+                  const nav::NavBakeSource& source, u64 revision) noexcept {
     const Aabb span = nav::bake_tile_bounds(settings, source.geometry, nav::TileCoord{});
     context.current = true;
+    context.revision = revision;
     context.floor = span.min.y;
     context.ceiling = span.max.y;
 }
@@ -561,6 +565,7 @@ void drop_mesh(NavContext& context) noexcept {
                       "the world has no including NavMeshSurface to bake");
     }
     job.world = world;
+    job.revision = call.runtime.revision();
     job.settings = settings;
     job.fingerprint = nav::source_fingerprint(settings, source, kNavigationBakeVersion);
     if (!job.staging.create(call.allocator, settings.tile_size)) {
@@ -632,7 +637,7 @@ void accumulate(nav::NavBakeReport& into, const nav::NavBakeReport& tile) noexce
     context.identity = identity;
     context.sidecar = identity;
     context.fingerprint = job.fingerprint;
-    mark_current(context, job.settings, job.sources.source());
+    mark_current(context, job.settings, job.sources.source(), job.revision);
     context.obstacle_ids.clear();
     context.obstacle_shapes.clear();
     context.link_ids.clear();
@@ -766,7 +771,7 @@ enum class RestoreFailure : u8 {
     context.sidecar = identity;
     context.fingerprint = fingerprint;
     if (fingerprint == current) {
-        mark_current(context, settings, sources);
+        mark_current(context, settings, sources, call.runtime.revision());
     }
     Array<nav::TileCoord> affected(call.allocator);
     if (Status placed = sync_obstacles(call, context, affected); !placed) {
@@ -876,6 +881,7 @@ CyResult status(Call& call) noexcept {
 /// of two sources.
 [[nodiscard]] Status rebuild_changed(Call& call, NavContext& context, const Aabb& dirty,
                                      Array<nav::TileCoord>& rebuilt) noexcept {
+    const u64 revision = call.runtime.revision();
     NavSourceBuffers sources(call.allocator);
     if (Status gathered = call.runtime.gather(context.world, sources); !gathered) {
         return gathered;
@@ -884,10 +890,11 @@ CyResult status(Call& call) noexcept {
     const u64 fingerprint =
         nav::source_fingerprint(context.settings, source, kNavigationBakeVersion);
     if (fingerprint == context.fingerprint) {
-        mark_current(context, context.settings, source);
+        mark_current(context, context.settings, source, revision);
         return ok();
     }
-    const bool whole = !context.current || !same_range(context, context.settings, source);
+    const bool whole = !context.current || context.revision != revision ||
+                       !same_range(context, context.settings, source);
     auto report =
         whole ? nav::bake_tiles(call.allocator, context.settings, source,
                                 nav::surface_region(source.surfaces), *context.mesh, nullptr)
@@ -908,7 +915,7 @@ CyResult status(Call& call) noexcept {
     context.fingerprint = fingerprint;
     context.identity = *identity;
     context.costs = nav::area_costs(source.areas);
-    mark_current(context, context.settings, source);
+    mark_current(context, context.settings, source, revision);
     return ok();
 }
 

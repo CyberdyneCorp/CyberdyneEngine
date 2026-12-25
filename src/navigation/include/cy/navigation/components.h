@@ -207,6 +207,9 @@ public:
     [[nodiscard]] Status unbind(u32 id) noexcept;
     [[nodiscard]] NavMesh* mesh(u32 id) const noexcept;
     [[nodiscard]] PathQueue* queue(u32 id) const noexcept;
+    /// What the world itself makes an area cost, over what an agent does. Uniform until set.
+    [[nodiscard]] Status set_costs(u32 id, const NavAreaCosts& costs) noexcept;
+    [[nodiscard]] NavAreaCosts costs(u32 id) const noexcept;
     [[nodiscard]] Expected<ObstacleId, Error> add_obstacle(
         u32 id, const NavObstacleShape& shape) const noexcept;
     [[nodiscard]] Status remove_obstacle(u32 id, ObstacleId obstacle) const noexcept;
@@ -228,6 +231,7 @@ private:
         u32 id = 0;
         NavMesh* mesh = nullptr;
         PathQueue* queue = nullptr;
+        NavAreaCosts costs = NavAreaCosts::uniform();
     };
     Array<Binding> bindings_;
     struct VolumeBinding {

@@ -70,6 +70,7 @@ cy_add_module(
         scene_program.cpp
         nav_overlay.cpp
         nav_runtime.cpp
+        nav_sources.cpp
         overlay.cpp
         physics_overlay.cpp
         pick_wire.cpp

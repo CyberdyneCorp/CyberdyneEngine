@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: MIT */
-/* A game module in C for the authored-play suite: three behaviours that ask for what a game asks for.
+/* A game module in C for the authored-play suites: four behaviours that ask for what a game asks
+ * for.
  *
  *   Mover   at `ready`, a character where its node stands; then walks by the "move" action, and
  *           turns the camera on itself each frame
@@ -11,6 +12,8 @@
  *           5 puts its sibling "Cargo" 50 m up
  *           exports: act (0..5), at (0..1000), enters, exits, solid (contacts that were
  *           solved), character (1: it is a character where its node stands)
+ *   Seeker  an agent of navigation world 0 that goes to where its sibling "Goal" stands
+ *           exports: speed (0..10), character (as Visitor's), arrived, failed (events)
  */
 #include <cy/abi/cy_abi.h>
 
@@ -37,6 +40,8 @@ typedef struct Player {
     int64_t enters;
     int64_t exits;
     int64_t solid;
+    int64_t arrived;
+    int64_t failed;
 } Player;
 
 /* LocalTransform's reflected fields: four of rotation, then translation. */
@@ -323,6 +328,78 @@ static int32_t visitor_set(CyInstance instance, uint32_t index, const CyVar* val
     return CY_RESULT_OK;
 }
 
+static void seeker_ready(CyInstance instance, void* user_data) {
+    const Player* self = (const Player*)instance;
+    CyNavAgentParams params;
+    visitor_ready(instance, user_data);
+    memset(&params, 0, sizeof(params));
+    params.struct_size = (uint32_t)sizeof(params);
+    params.radius = 0.3f;
+    params.height = 1.8f;
+    params.max_speed = self->speed;
+    params.max_acceleration = 50.0f;
+    params.arrival_distance = 0.2f; /* a corner is cut by as much */
+    (void)g_interface->nav_agent_configure(self->engine, self->entity, &params);
+}
+
+static void seek(const Player* self) {
+    CyEntity goal = CY_ENTITY_NULL;
+    CyWorld world = g_interface->engine_world(self->engine);
+    const CyComponentTypeId place =
+        g_interface->world_find_component(world, "cy::scene::LocalTransform");
+    float target[3] = {0.0f, 0.0f, 0.0f};
+    int axis = 0;
+    (void)g_interface->node_find(self->engine, self->entity, "../Goal", &goal);
+    for (axis = 0; axis < 3; ++axis) {
+        (void)g_interface->component_get_f32(world, goal, place, (uint32_t)(kTranslation + axis),
+                                             &target[axis]);
+    }
+    (void)g_interface->nav_agent_move_to(self->engine, self->entity, target);
+}
+
+static void seeker_fixed_update(CyInstance instance, float dt, void* user_data) {
+    Player* self = (Player*)instance;
+    CyNavAgentState state;
+    (void)dt;
+    (void)user_data;
+    if (++self->ticks == 1) {
+        seek(self);
+    }
+    memset(&state, 0, sizeof(state));
+    state.struct_size = (uint32_t)sizeof(state);
+    if (g_interface->nav_agent_state(self->engine, self->entity, &state) != CY_RESULT_OK ||
+        (state.flags & CY_NAV_AGENT_EVENT) == 0) {
+        return;
+    }
+    self->arrived += state.status == CY_NAV_PATH_STATUS_ARRIVED ? 1 : 0;
+    self->failed += state.status == CY_NAV_PATH_STATUS_FAILED ? 1 : 0;
+}
+
+static int32_t seeker_get(CyInstance instance, uint32_t index, CyVar* out, void* user_data) {
+    const Player* self = (const Player*)instance;
+    (void)user_data;
+    memset(out, 0, sizeof(*out));
+    if (index < 2) {
+        out->type = CY_VAR_F32;
+        out->payload.as_f32 = index == 0 ? self->speed : self->character;
+    } else {
+        out->type = CY_VAR_I64;
+        out->payload.as_i64 = index == 2 ? self->arrived : self->failed;
+    }
+    return CY_RESULT_OK;
+}
+
+static int32_t seeker_set(CyInstance instance, uint32_t index, const CyVar* value,
+                          void* user_data) {
+    Player* self = (Player*)instance;
+    (void)user_data;
+    if (index >= 2) {
+        return CY_RESULT_INVALID_ARGUMENT;
+    }
+    *(index == 0 ? &self->speed : &self->character) = value->payload.as_f32;
+    return CY_RESULT_OK;
+}
+
 static CyExportDesc export_of(const char* name, uint32_t type, double most) {
     CyExportDesc desc;
     memset(&desc, 0, sizeof(desc));
@@ -345,6 +422,9 @@ static void module_initialize(CyEngine engine, CyInitLevel level, void* user_dat
         export_of("act", CY_VAR_F32, 5.0),       export_of("at", CY_VAR_F32, 1000.0),
         export_of("character", CY_VAR_F32, 1.0), export_of("enters", CY_VAR_I64, 0.0),
         export_of("exits", CY_VAR_I64, 0.0),     export_of("solid", CY_VAR_I64, 0.0)};
+    const CyExportDesc seeker[] = {
+        export_of("speed", CY_VAR_F32, 10.0), export_of("character", CY_VAR_F32, 1.0),
+        export_of("arrived", CY_VAR_I64, 0.0), export_of("failed", CY_VAR_I64, 0.0)};
     (void)user_data;
     if (level != CY_INIT_LEVEL_SCENE) {
         return;
@@ -383,6 +463,15 @@ static void module_initialize(CyEngine engine, CyInitLevel level, void* user_dat
     vtable.get_export = &visitor_get;
     vtable.set_export = &visitor_set;
     (void)g_interface->register_behaviour(engine, "Visitor", &vtable);
+
+    vtable.fixed_update = &seeker_fixed_update;
+    vtable.ready = &seeker_ready;
+    vtable.collision = NULL;
+    vtable.export_count = 4;
+    vtable.exports = seeker;
+    vtable.get_export = &seeker_get;
+    vtable.set_export = &seeker_set;
+    (void)g_interface->register_behaviour(engine, "Seeker", &vtable);
 }
 
 static void module_shutdown(CyEngine engine, CyInitLevel level, void* user_data) {

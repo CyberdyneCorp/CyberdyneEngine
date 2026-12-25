@@ -46,4 +46,5 @@ final class GateButton: Behaviour {
 
 enum YardError: Error {
     case noGate
+    case nothingToGuard
 }

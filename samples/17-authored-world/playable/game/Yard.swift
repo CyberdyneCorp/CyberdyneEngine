@@ -23,6 +23,12 @@ struct Placement {
             z: try world.float(entity, component, field: 6))
     }
 
+    func setPosition(_ position: Vec3) throws {
+        try world.setFloat(position.x, entity, component, field: 4)
+        try world.setFloat(position.y, entity, component, field: 5)
+        try world.setFloat(position.z, entity, component, field: 6)
+    }
+
     /// Turned about the vertical: `sine` and `cosine` are of half the angle.
     func setTurn(sine: Float, cosine: Float) throws {
         try world.setFloat(0, entity, component, field: 0)
@@ -35,6 +41,6 @@ struct Placement {
 @GameModule
 enum YardGame: GameModule {
     static let behaviours: [any BehaviourClass.Type] = [
-        Walker.self, GateButton.self, Beacon.self,
+        Walker.self, GateButton.self, Beacon.self, Lair.self, Guard.self,
     ]
 }

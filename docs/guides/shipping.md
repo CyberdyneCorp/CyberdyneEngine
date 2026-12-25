@@ -91,7 +91,9 @@ just package world linux --profile dev --project samples/17-authored-world/playa
 
 ![The packaged example level being played](../design/images/packaged-playable-world.png)
 
-The cook refuses, naming the object, a world with a graph material
+The cook refuses, by its number, a navigation world whose mesh was never baked, is stale, is missing or is
+damaged ([navigation](navigation.md#what-is-baked-and-what-walks-on-it)). It refuses, naming the object, a
+world with a graph material
 (`.cygraph`), because a shipped game has no shader compiler, and a world with a missing file. At start the
 game checks every file against the hash the cook recorded, and does not start if one is missing or
 changed. [`samples/17-authored-world`](../../samples/17-authored-world/README.md) has the details.

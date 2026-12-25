@@ -95,6 +95,9 @@ public:
         (void)world;
         return false;
     }
+    /// Counts the changes to the sources that no `navigation.update` names a box for. An update
+    /// after one rebuilds the whole surface.
+    [[nodiscard]] virtual u64 revision() const noexcept { return 0; }
     /// A `navigation.bake` of `world` committed: whatever `externally_stale` reported is consumed.
     virtual void bake_committed(u32 world) noexcept { (void)world; }
 };

@@ -1,0 +1,82 @@
+# Design
+
+## What was there
+
+| | Play mode | Package |
+|---|---|---|
+| Contacts and overlaps to behaviours | yes, by `AuthoredPlay::tick` | the same code |
+| A way to author a trigger | **none** | **none** |
+| A disabled node's body | stayed solid | the same |
+| `NavAgent`, `Navigation` in Swift | **unavailable**: only tests bound the adapter | the same |
+| A baked mesh | baked, stored, drawn and asked for paths by the **editor's** service; Play never saw it | **not carried, not read** |
+| Terrain in a bake | **no** | — |
+| Area costs | in the editor's test path; the agents' adapter ignored them | — |
+
+So almost nothing was missing from the package alone. Both hosts lacked the same two things, and only
+carrying the mesh, and refusing a bad one, is the package's own work.
+
+## What was wrong in the physics layer
+
+Each has a test that fails with the fault put back (`evidence/falsification.txt`).
+
+1. Destroying a body inside a trigger lost the exit.
+2. A visitor that fell asleep in a trigger was told as leaving.
+3. A body reporting contacts only above an impulse was not seen by a trigger, which has no impulse.
+4. A disabled node kept its body.
+5. A destroyed or disabled character's capsule stayed in the world.
+6. Stays could fill the 256 records of a tick and push exits out.
+7. A changed filter was not seen by a pair already in contact.
+
+And one in Play: a behaviour that wrote the `LocalTransform` of a node without a script of its own moved
+nothing that is drawn, and where the node had a body, the solver put it back. Both now follow.
+
+## Decisions
+
+**1. A field on `Collider`, not a component.** The solver's triggers are a property of a shape. The field
+is what the editor's existing panel, commands and undo already carry.
+
+**2. Overlaps are settled once a step** from who overlaps now and who did in the last one, so an end
+cannot be missed whatever caused it. Something destroyed in a tick is told as gone in the next.
+
+**3. A trigger that is authored static is a sensor that never sleeps.** A mesh or a terrain cannot be, so
+a visitor asleep in a mesh-shaped trigger is still told as leaving. Boxes, spheres, capsules and cylinders,
+which are all the editor's panel offers, are not affected.
+
+**4. One reader of the `Nav*` components**, `cy/game_backend/authored_navigation.h`, for the bake, Play,
+the cook and the game. **One gatherer of a bake's sources**, `nav_sources.h`, for the editor and the cook.
+
+**5. Stale is found when packaging, not in Play.** The cook gathers the sources again and compares their
+fingerprint with the recorded one. Play starts on what was last baked, as an author trying things expects,
+and the game has no sources to compare. Missing and damaged are refused by all three.
+
+**6. A world never baked plays, with a warning, and is not packaged.** A behaviour asking for a path on it
+is refused by the API.
+
+**7. World 0 is the author's first.** The ABI calls 0 the default navigation world, and the editor numbers
+from 1.
+
+**8. The agents move after the behaviours, and before characters are placed.** An agent that is standing
+moves nothing, so a behaviour owns its character then, and calls `move(velocity:)` as it would without an
+agent.
+
+**9. The bake waits for the terrain.** When a world is opened its recorded bake is checked against sources
+that need the terrain, which is built a few frames later. The request is made again until it is.
+
+**10. The example's bake is made by the editor, once.** A headless editor has no engine to bake with.
+`just author-playable-world` bakes in the editor's window and writes down what was recorded
+(`navigation.cyscript`); the test makes the level again from the scripts without a device, and the cook's
+own check of the fingerprint catches a level that has moved on.
+
+## Limits
+
+- An agent turns for the next corner of its path when it is within its arrival distance of this one, so it
+  cuts corners by that much. A character or a body is stopped by the wall; a bare node goes through its edge.
+- A mesh on a node a behaviour makes a character of is baked where it stands: nothing in the file says it
+  will walk away. The agent finds the mesh beside it.
+- The mesh is as it was baked while playing: a crate pushed into the way does not close it.
+- A navigation world's obstacles are placed when Play starts and do not move.
+- Every path asked for in a tick is searched for in the next. A hundred at once make that tick 34 to 38 ms
+  long where the others are half a millisecond (`evidence/cost.txt`), so a crowd should
+  not be given its orders all at once.
+- The path queue keeps a small record of every request until Play stops, so asking again every tick is a
+  cost that grows. The example's guard asks three times a second.

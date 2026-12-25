@@ -36,7 +36,8 @@ cy_add_module(
     NAME cy_world_cook
     LAYER tools
     TYPE EXECUTABLE
-    SOURCES cook_main.cpp world_cook.cpp
+    SOURCES cook_main.cpp world_cook.cpp world_navigation.cpp
+            "${authored_viewport}/authored_components.cpp" "${authored_viewport}/nav_sources.cpp"
     PRIVATE_DEPENDENCIES cy_sample_authored_world cy_sample_plants cy::editor-backend cy::import)
 target_include_directories(cy_world_cook PRIVATE "${authored_viewport}")
 
@@ -82,6 +83,9 @@ if(CY_BUILD_TESTS)
         KIND integration
         SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_authored_world.cpp"
                 "${CMAKE_CURRENT_SOURCE_DIR}/world_cook.cpp"
+                "${CMAKE_CURRENT_SOURCE_DIR}/world_navigation.cpp"
+                "${authored_viewport}/authored_components.cpp"
+                "${authored_viewport}/nav_sources.cpp"
         DEPENDENCIES cy_sample_authored_world cy_sample_plants cy::editor-backend cy::import
         DEFINITIONS CY_TEST_ENGINE_ROOT="${CMAKE_SOURCE_DIR}"
                     CY_TEST_PLANTS="${authored_plants}"
@@ -161,7 +165,9 @@ if(CY_BUILD_TESTS AND TARGET cy::physics-jolt)
         NAME cy_world_play_reference
         LAYER tools
         TYPE EXECUTABLE
-        SOURCES tests/play_reference.cpp world_cook.cpp "${authored_viewport}/script_runtime.cpp"
+        SOURCES tests/play_reference.cpp world_cook.cpp world_navigation.cpp
+                "${authored_viewport}/authored_components.cpp"
+                "${authored_viewport}/nav_sources.cpp" "${authored_viewport}/script_runtime.cpp"
         PRIVATE_DEPENDENCIES cy_sample_authored_world cy_sample_plant_trunks cy_sample_plants
                              cy::editor-backend cy::import cy::game-backend-play cy::physics-jolt cy::sample-play)
     target_include_directories(cy_world_play_reference PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}"

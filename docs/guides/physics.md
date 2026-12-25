@@ -388,6 +388,8 @@ or a pickup's reach. Give the entity a `ScriptBehaviour` whose class overrides `
   because the solver lets it sleep; the four shapes the editor offers can;
 - nothing is told after Play stops.
 
+[`Lair.swift`](../../samples/17-authored-world/playable/game/Lair.swift) is one.
+
 **Play** runs `cy::gameplay::PlaySession` over `PhysicsBridge` in the attached engine runtime
 (`cy_editor_window_runtime`), which picks Jolt when it is built and the reference backend only when
 asked (`--physics reference`). Play advances hosted physics and calls Swift `onFixedUpdate` after it;
