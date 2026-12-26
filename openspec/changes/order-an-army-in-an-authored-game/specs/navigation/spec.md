@@ -35,3 +35,10 @@ extents it is given.
 #### Scenario: Two hundred agents standing on a large tile
 - **WHEN** twenty thousand lookups are made on a tile of 4,096 polygons
 - **THEN** they SHALL be made within the integration suite's budget for one case
+
+### Requirement: Who walks away is not baked
+A mesh SHALL be left out of a bake when it is posed by a skeleton, as it is when the solver moves it.
+
+#### Scenario: Soldiers in rows
+- **WHEN** a world with rows of soldiers is baked
+- **THEN** the mesh SHALL be the one it would be without them

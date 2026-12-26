@@ -1,0 +1,30 @@
+What two hundred soldiers cost. samples/12-rts packaged, played by play/take-the-pass.input (its pointer scaled to
+the window), 2026-12-26.
+
+i9-12900K, GeForce RTX 5060 (580.95.05), Linux; dev profile (-O1, asserts on); 1920x1080 full screen, no vsync,
+fixed clock, one tick a frame. The machine was shared: load average 7 to 8 of 24 threads. Budget 16.7 ms.
+
+Frames 250 to 1500, the army on its way and arriving, in three runs, milliseconds:
+
+              run 1              run 2              run 3
+              p50   p99   max    p50   p99   max    p50   p99   max
+  simulate    2.7   6.4   8.1    2.7   4.5   4.6    2.7   4.4   9.1
+  draw        5.9  10.9  12.1    6.0   8.5   9.1    6.1  10.2  13.0
+  frame       8.9  17.1  20.5    9.0  13.1  13.7    9.1  14.5  19.0
+
+  frames over 16.7 ms: 22, 0 and 2 of 1,250. The median holds the budget with room; the worst frames do not
+  always, on a shared machine in this profile. A quiet machine and a release build have not been measured.
+  the tick of the order, which builds the flow field: 9 to 14 ms in simulate, once
+
+What the last frame drew, the same in all three
+  passes 7; draw calls 124 for what stands still (242 draws); 600 draws for the 200 soldiers, three each
+  (counted in the last frame, with all of them in view; 570 at frame 1000, when some were not)
+  the soldiers are not batched: each is a draw of its own in each pass it is seen in
+
+What the two repairs were worth, measured as each was made, load average about 20
+  the nearest polygon by its bounds      simulate p50 17.4 -> 2.9 ms
+  no copy of the picture to the host     draw p50 9.6 -> 6.5 ms
+
+The march: the order is given in frame 200. 156 of 200 stand at frame 1500 and all at 2600. Nearest two at the end
+0.68 m, farthest from the banner 15.4 m. The digest over 2,800 ticks is the same in two runs and in Play:
+ebcd1fab1e9e5a8b.

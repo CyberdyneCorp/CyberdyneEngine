@@ -19,6 +19,7 @@ a fix.
 | D5 | A packaged game copied every frame's picture back to the host and never read it: 3 ms at 1080p | `build-and-packaging` | working | test case "authored frame copies its picture back only for who looks at it", `smoke.editor_authored_frame_vulkan` |
 | D6 | Play in the editor gave its solver less room for bodies than the package has, so a world could play in one and not the other | `gameplay-framework` | working | test case "the solver has room for two bodies on each node, and the trees", `integration.authored_play` |
 | D7 | `Ctrl+D` was bound to a command that did not exist | `editor-rust-application` | complete | the `duplicate` test cases of `cy-editor-services` |
+| D8 | A character was baked as an obstacle where its author put it, and rows of them shut each other in: 41 of 200 never arrived | `navigation` | working | test case "editor runtime: a model posed by a skeleton is not baked as ground", `integration.editor_window_navigation` |
 
 ### Capability gaps: closed by step 1
 
@@ -43,6 +44,7 @@ Declared, not fixed. The step that meets each first is named.
 | The picture keeps the size the window started with, and is letterboxed after | M13 |
 | Play in the editor runs one tick for each frame drawn, so a slow frame is a slow game | none yet |
 | A free cursor in a window is not kept in it, so an edge of the picture is easily overrun | M13 |
+| Posed models are not batched: 600 draws for 200 soldiers in view | M13 |
 | Each frame waits for the device before it returns, so the CPU's and the GPU's times add up | M13 |
 | Nodes are looked up one after another when they are drawn: fine at 200, not at 2,000 | M13 |
 | A prefab's instance cannot be duplicated | none yet |
