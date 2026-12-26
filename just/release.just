@@ -65,6 +65,8 @@ author-sample-world *args:
 
 # Rewrite samples/17-authored-world/playable's world and export from its script, with an editor built
 # first. Usage: just author-playable-world [--profile <name>]
+#
+# Rewrite samples/17-authored-world's playable world from its script. Usage: just author-playable-world [--profile <name>]
 author-playable-world *args:
     #!/usr/bin/env bash
     set -euo pipefail

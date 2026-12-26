@@ -222,17 +222,23 @@ quality-editor-mcp-client:
 # Check issue #28's acceptance runner refuses an empty Cargo filter and a native probe below its
 # assertion floor, and that the navigation docs it requires are present. Needs no build; the full
 # ledger is `python3 tools/issue28_acceptance.py` on a built tree.
+#
+# Check the navigation ledger's assertion floors and the documents it requires. Needs no build.
 quality-issue28-ledger:
     @cd "{{root}}" && python3 tools/test_issue28_acceptance.py && python3 tools/issue28_acceptance.py --check-docs
 
 # Run issue #28's native acceptance probes on the dev tree: the runner rebuilds the probed test
 # binaries first, then runs each probe's one doctest case with --no-skip against its assertion
 # floor. The Cargo probes' tests run in the editor job's `cargo test`.
+#
+# Run the navigation probes against their assertion floors. Builds their binaries.
 quality-issue28-native:
     @cd "{{root}}" && python3 tools/issue28_acceptance.py --native-only
 
 # Check the engine's play-mode, live-edit-policy and specialised-editor tables against the editor's
 # and the specification's.
+#
+# Check the engine's play-mode, live-edit and specialised-editor tables against the editor's.
 quality-editor-contract *args:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -274,6 +280,8 @@ quality-specs *args:
 #
 #   just quality-requirements networking-and-replication          one row
 #   just quality-requirements --list live-editing                 every requirement and its evidence
+#
+# Report how the evidence answers a capability. Usage: just quality-requirements [--list] [<capability>]
 quality-requirements *args:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -307,7 +315,7 @@ quality-requirements *args:
 # the debt can only shrink and a stale baseline is a red build. tools/quality/README.md has the
 # numbers and the argument.
 
-# swift-format over the Swift this project owns, against the committed .swift-format. --fix formats.
+# Check the Swift this project owns against the committed .swift-format. --fix formats.
 quality-swift-format *args:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -357,6 +365,8 @@ quality-docs *args:
 # THE REFERENCE COMPILER IS A GCC-BUILT slangc. The same Slang release built by clang orders some
 # SPIR-V ids and decorations differently (equivalent modules, different bytes), so headers are
 # regenerated on Linux with the dev build's slangc, or taken from the artefacts CI keeps.
+#
+# Fail if a committed shader header is not what its Slang source compiles to. Needs the dev build.
 quality-shader-headers *args:
     #!/usr/bin/env bash
     set -euo pipefail

@@ -75,6 +75,8 @@ roadmap-gates *args:
 # The 1.0 record (tools/roadmap/one_zero.py). `check` names every capability that is neither Complete
 # nor validly deferred and every requirement not answered at 1.0; `record` regenerates
 # docs/roadmap/1.0-record.md from the status record and docs/roadmap/deferrals.toml.
+#
+# What 1.0 still needs. Usage: just roadmap-one-zero <check | record>
 roadmap-one-zero *args:
     @cd "{{root}}" && python3 tools/roadmap/one_zero.py {{args}}
 
@@ -88,6 +90,8 @@ roadmap-test *args:
 # them. `prove` breaks what each criterion names — in a sandboxed copy of the tracked tree, never in
 # the tree — and requires it to go red; `audit` reads the shapes that cannot go red whatever the
 # tree contains; `check` is what `just roadmap-test` runs on every pull request.
+#
+# Prove each exit criterion can fail. Usage: just roadmap-falsify <prove | audit | check>
 roadmap-falsify *args:
     #!/usr/bin/env bash
     set -euo pipefail

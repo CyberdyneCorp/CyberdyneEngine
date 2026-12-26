@@ -495,6 +495,8 @@ run-open-world *args:
 # It builds the engine first, like every recipe here. `--repeat` defaults to four inside the driver
 # and the figure the run leads with is the median over those runs — M7 task 5b.5b, and the reason
 # `samples/harness/artefact.py` exists: a single sample of a frame time is a draw.
+#
+# Cook a film-detail set, light it on the device and hold it to a frame budget. Usage: just run-fidelity [--profile <p>] [--detail <f>] [--frames <n>] [--repeat <n>] [--shot <path>]
 run-fidelity *args:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -623,6 +625,8 @@ run-multiplayer *args:
 #
 # It needs a graphics device. On a machine without one the tool says so and writes nothing, which is
 # why this is a recipe a person runs and not a test.
+#
+# Photograph virtual geometry. Needs a graphics device.
 capture-virtual-geometry *args:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -2263,6 +2267,8 @@ play-rts *args:
 
 # Film a 1v1 played online on this machine: two windows, two written hands, one match over the
 # loopback, the videos side by side. Usage: just capture-rts-online [--profile <p>]
+#
+# Film a 1v1 played online on this machine. Usage: just capture-rts-online [--profile <p>]
 capture-rts-online *args:
     #!/usr/bin/env bash
     set -euo pipefail

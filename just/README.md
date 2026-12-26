@@ -13,9 +13,9 @@ which `just` modules would not do. See `design.md` §10.
 | `quality.just` | Quality | Format, lint, layering, spec validation |
 | `generate.just` | Generate | ABI bindings, overlays, reflection data, their currency check, and the generator test suite |
 | `content.just` | Content | Import, cook, package, patch |
-| `diagnose.just` | Diagnose | Trace inspection, crash artefacts, log collection |
+| `diagnose.just` | Diagnose | Trace inspection, crash artefacts, log collection, profile capture, the defect bundle |
 | `roadmap.just` | Roadmap | Capability status, milestone exit criteria |
-| `maintenance.just` | Maintenance | Clean, caches, dependency update |
+| `maintenance.just` | Maintenance | Clean by component, caches, dependency update |
 | `release.just` | Release | Version, changelog, artefacts, publication; `package` and `release-games` for distributable games |
 
 Import, rather than one large file, gives every category a single owner.
@@ -38,11 +38,16 @@ Import, rather than one large file, gives every category a single owner.
 - It begins `cd "{{root}}"` if it touches the tree. `just` 1.21 runs a recipe in the directory of
   the file that *defines* it, so a recipe in this directory starts here, not at the repository root.
 - It carries a one-line description, because those descriptions are the workflow's documentation.
+  `just` prints the LAST comment line above a recipe, so that line must stand alone.
 - A destructive recipe names what it will remove and confirms, unless invoked non-interactively.
+
+`tools/workflow/check_patterns.py` reads every recipe and document for breaches of these, and
+`tools/ci/test_recipe_effects.py` runs recipes to see them hold. Both are part of `just ci-check`.
 
 **Overrides** available to every recipe, reported through `_report-override` when active:
 `CY_PROFILE` (the default profile), `CY_BUILD_DIR` (a build tree other than the preset's
-`build/<profile>/`), `CY_JOBS` (one build's parallelism; default every core but two).
+`build/<profile>/`), `CY_JOBS` (one build's parallelism; default every core but two). `justfile`'s
+`_overrides` is the whole list, and a recipe that reads one not on it fails `just ci-check`.
 
 **Two cores stay free, machine-wide.** `just _jobs` is `CY_JOBS`, else `max(1, cores - 2)` (every
 core on a CI runner), and every recipe that starts a compiler passes it — `cmake --build
