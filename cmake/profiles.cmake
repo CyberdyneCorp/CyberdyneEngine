@@ -150,12 +150,23 @@ function(cy_apply_build_configurations)
         # as linked, 4.5 GB compressed. The nightly's first ledger shard unpacks five trees on one
         # hosted runner and ran out of disk (run 51719211718). gdb, addr2line and objcopy read it as
         # it is. Shipping is left alone: packaging splits its symbols into an archive of their own.
+        #
+        # A SANITIZED TREE USES ZLIB. The reader inside GCC 13's sanitizers fails on a large program's
+        # zstd sections and says nothing: its stacks lose their lines and every inlined function, and
+        # a suppression that names one stops matching (nightly run 51892194565).
         set(compress "")
         if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
             include(CheckLinkerFlag)
-            check_linker_flag(CXX "-Wl,--compress-debug-sections=zstd" CY_LINKER_COMPRESSES_DEBUG)
-            if(CY_LINKER_COMPRESSES_DEBUG)
-                set(compress "-Wl,--compress-debug-sections=zstd")
+            if(CY_SANITIZE)
+                set(CY_DEBUG_COMPRESSION zlib)
+            else()
+                set(CY_DEBUG_COMPRESSION zstd)
+            endif()
+            set(CY_DEBUG_COMPRESSION "${CY_DEBUG_COMPRESSION}" PARENT_SCOPE)
+            set(flag "-Wl,--compress-debug-sections=${CY_DEBUG_COMPRESSION}")
+            check_linker_flag(CXX "${flag}" CY_LINKER_COMPRESSES_DEBUG_${CY_DEBUG_COMPRESSION})
+            if(CY_LINKER_COMPRESSES_DEBUG_${CY_DEBUG_COMPRESSION})
+                set(compress "${flag}")
             endif()
         endif()
         cy_set_configuration_flags(Debug       "-O0 -g -DCY_DEVELOPMENT -DCY_UNOPTIMISED" "${compress}")

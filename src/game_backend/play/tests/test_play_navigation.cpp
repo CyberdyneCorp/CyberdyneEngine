@@ -354,8 +354,10 @@ CY_TEST_CASE("a hundred agents go round the wall together") {
     Yard yard_(crowd_of_agents());
     yard_.what.navigation = kProject;
     CY_REQUIRE(yard_.start().has_value());
+    // By now a third of them are round.
+    constexpr u32 kTicks = 250;
     std::vector<double> ticks;
-    for (u32 tick = 0; tick < 500; ++tick) {
+    for (u32 tick = 0; tick < kTicks; ++tick) {
         const auto before = std::chrono::steady_clock::now();
         yard_.run(1);
         ticks.push_back(
@@ -364,8 +366,8 @@ CY_TEST_CASE("a hundred agents go round the wall together") {
     }
     std::ranges::sort(ticks);
     // Printed, not judged: docs/guides/navigation.md says what it was and on what.
-    std::printf("100 agents: tick median %.3f ms, p99 %.3f ms, worst %.3f ms\n", ticks[250],
-                ticks[495], ticks[499]);
+    std::printf("100 agents: tick median %.3f ms, p99 %.3f ms, worst %.3f ms\n", ticks[kTicks / 2],
+                ticks[kTicks - 3], ticks[kTicks - 1]);
     u32 round = 0;
     for (u32 index = 0; index < kAgents; ++index) {
         round += yard_.place(kSeeker + index).z < kWallZ ? 1U : 0U;

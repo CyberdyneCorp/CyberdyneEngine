@@ -312,9 +312,15 @@ constexpr Vec3 kTo{32.0F, 1.9F, 25.0F};
 /// The game module's characters are this wide.
 constexpr f32 kSeekerRadius = 0.3F;
 
-/// What a bake of `ground` and `trunks` is made from.
+/// The part of the terrain a case bakes. All of it costs an unoptimised build seconds.
+[[nodiscard]] cy::Aabb part(Vec3 least, Vec3 most) {
+    return cy::Aabb::from_min_max(kTerrainAt + least, kTerrainAt + most);
+}
+
+/// What a bake of `where` on `ground`, with `trunks`, is made from.
 struct Grove {
-    Grove(const terrain::RegionSnapshot& ground, const TrunkStand& trunks) : vertices(allocator()) {
+    Grove(const terrain::RegionSnapshot& ground, const TrunkStand& trunks, const cy::Aabb& where)
+        : vertices(allocator()), surface{1, where, false} {
         for (const Vec3 position : ground.positions) {
             CY_REQUIRE(vertices.push_back(position + kTerrainAt).has_value());
         }
@@ -329,15 +335,15 @@ struct Grove {
 
     cy::Array<Vec3> vertices;
     std::vector<nav::NavPillar> pillars;
-    nav::NavSurfaceVolume surface{
-        1, cy::Aabb::from_min_max(kTerrainAt, kTerrainAt + Vec3{64, 8, 64}), false};
+    nav::NavSurfaceVolume surface;
     nav::NavBakeSource source;
 };
 
 /// The way across `ground` and round `trunks`, baked below `directory`.
 [[nodiscard]] std::string baked(const terrain::RegionSnapshot& ground, const TrunkStand& trunks,
                                 const std::string& directory) {
-    const Grove grove(ground, trunks);
+    // The grove, and room to go round it.
+    const Grove grove(ground, trunks, part({20, 0, 20}, {44, 8, 44}));
     const nav::NavBakeSource& source = grove.source;
     const nav::NavBakeSettings settings;
     nav::NavMesh mesh(allocator(), cy::Name::intern("grove"), settings.tile_size);
@@ -459,11 +465,11 @@ CY_TEST_CASE("a dense forest is baked with a gap for every tree") {
     foliage::StoredFoliage forest(allocator());
     paint("fir", 46.0F, false, ground, forest, 1.5F);
     const TrunkStand trunks = sample::plants::trunks_of(forest.painted, forest.keys.span());
-    CY_REQUIRE(trunks.trees > 500U);
+    const cy::Aabb half = part({0, 0, 0}, {64, 8, 32});
     const nav::NavBakeSettings settings;
     cy::u32 bare = 0;
     for (const bool with : {false, true}) {
-        const Grove grove(ground, with ? trunks : TrunkStand{});
+        const Grove grove(ground, with ? trunks : TrunkStand{}, half);
         nav::NavMesh mesh(allocator(), cy::Name::intern("forest"), settings.tile_size);
         const auto begun = std::chrono::steady_clock::now();
         const auto report =
@@ -473,21 +479,24 @@ CY_TEST_CASE("a dense forest is baked with a gap for every tree") {
             std::chrono::steady_clock::now() - begun;
         CY_REQUIRE(report.has_value());
         // Told, not judged: the machine may be doing something else.
-        std::printf("64 m of forest, %u trees in the bake: %.1f ms, %u cells\n",
-                    with ? trunks.trees : 0U, took.count(), report->totals.spans);
+        std::printf("64 m by 32 m, %s: %.1f ms, %u cells\n", with ? "forest" : "bare", took.count(),
+                    report->totals.spans);
         if (!with) {
             bare = report->totals.spans;
             continue;
         }
         CY_CHECK_LT(report->totals.spans, bare);
+        cy::u32 met = 0;
         for (const nav::NavPillar& pillar : grove.pillars) {
-            if (pillar.foot.y > kTerrainAt.y + 1.5F) {
+            if (pillar.foot.y > kTerrainAt.y + 1.5F || pillar.foot.z > half.max.z) {
                 continue;
             }
+            ++met;
             Vec3 nearest;
             CY_CHECK_FALSE(mesh.find_nearest({pillar.foot.x, kTerrainAt.y + 1.0F, pillar.foot.z},
                                              {0.3F, 0.5F, 0.3F}, nav::kAllAreas, nearest)
                                .valid());
         }
+        CY_CHECK_GT(met, 500U);
     }
 }

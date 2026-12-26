@@ -2111,7 +2111,8 @@ def a_busy_module_map_server_is_asked_again(root: pathlib.Path) -> list[str]:
     """One 503 from the host of the Windows SDK's module maps does not end the run.
 
     `build windows-x86_64` of run 51835008879 failed on "HTTP Error 503: Backend.max_conn reached",
-    asked for once. A busy server is asked again, a bounded number of times; a 404 is an answer.
+    asked for once. A busy server is asked again, a bounded number of times; a 404 is an answer. Two
+    runs then failed on five 503s in a row, so a mirror is asked each time the host is busy.
     """
     import contextlib
     import http.server
@@ -2152,7 +2153,17 @@ def a_busy_module_map_server_is_asked_again(root: pathlib.Path) -> list[str]:
             if (len(asked), got) != (requests, fetched):
                 failures.append(f"a server answering {given} was asked {len(asked)} time(s), "
                                 f"fetched={got}; expected {requests}, fetched={fetched}")
+        home = f"http://127.0.0.1:{server.server_port}/"
+        for given, places in (([503], ["/map", "/mirror"]), ([503, 404], ["/map", "/mirror", "/map"]),
+                              ([], ["/map"])):
+            answers[:], asked[:] = given, []
+            with contextlib.redirect_stderr(io.StringIO()):
+                installer.fetch(home + "map", (0.0,), home + "mirror")
+            if asked != places:
+                failures.append(f"with a mirror, answers {given} asked {asked}; expected {places}")
         server.shutdown()
+    if installer.REVISION not in installer.MIRROR:
+        failures.append(f"the mirror {installer.MIRROR} does not name the pinned revision")
     if not 0 < len(installer.WAITS) <= 6:
         failures.append(f"{len(installer.WAITS)} further attempts are not a bounded retry")
     return failures
