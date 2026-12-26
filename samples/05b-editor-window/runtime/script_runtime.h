@@ -32,10 +32,12 @@ public:
     ScriptRuntime(Allocator& allocator, const char* project,
                   const char* module_path = nullptr) noexcept;
 
-    /// `ground` is the terrain as sculpted now, solid until `stop`; null for a world without one.
+    /// `ground` is the terrain as sculpted now and `trunks` the trees painted on it, solid until
+    /// `stop`; null for a world without them.
     [[nodiscard]] Status start(gameplay::PlaySession& play,
                                const scene::serialization::World& authored,
-                               const terrain::RegionSnapshot* ground = nullptr) noexcept;
+                               const terrain::RegionSnapshot* ground = nullptr,
+                               const game_backend::TrunkStand* trunks = nullptr) noexcept;
     void stop() noexcept;
     /// One fixed step: the input since the last, then the game's.
     [[nodiscard]] Status tick(gameplay::PlaySession& play, f32 dt) noexcept;

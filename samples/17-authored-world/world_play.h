@@ -44,6 +44,7 @@ public:
     [[nodiscard]] cy::Status tick(cy::Nanoseconds now) noexcept;
     [[nodiscard]] cy::game_backend::AuthoredPlay& game() noexcept { return game_; }
     [[nodiscard]] WorldSound& sound() noexcept { return sound_; }
+    [[nodiscard]] cy::gameplay::PlaySession& session() noexcept { return session_; }
     [[nodiscard]] const cy::gameplay::PlaySession& session() const noexcept { return session_; }
 
     /// Folds the state after every tick from here on, for `state`.

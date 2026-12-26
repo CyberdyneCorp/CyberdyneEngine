@@ -30,14 +30,6 @@ using cy::Vec2;
 using cy::Vec3;
 using cy::Vec4;
 
-/// What a map's species is drawn as.
-struct Kind {
-    const char* species;
-    const char* plant;
-};
-constexpr Kind kKinds[] = {
-    {"pine", "fir"}, {"oak", "broadleaf"}, {"bush", "shrub"}, {"fern", "fern"}};
-
 /// The frame's table with the program that says where its parameters are.
 struct MaterialWriter {
     const rendering::MaterialProgram& program;
@@ -170,9 +162,8 @@ u32 PlantDraw::material_count() const noexcept {
 }
 
 const Species* PlantDraw::drawn_as(const std::string& species) const noexcept {
-    const auto* found = std::ranges::find_if(
-        kKinds, [&species](const Kind& kind) { return species == kind.species; });
-    return found == std::end(kKinds) ? nullptr : set_.find(found->plant);
+    const char* plant = plant_of(species);
+    return plant == nullptr ? nullptr : set_.find(plant);
 }
 
 Status PlantDraw::create(cy::rhi::Device& device,

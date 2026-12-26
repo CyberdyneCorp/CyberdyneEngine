@@ -75,7 +75,7 @@ just package world linux --profile dev --project ~/CyberdyneProjects/MyGame --wo
    range, is refused here, by name.
 
 **The packaged game runs your world.** Behaviours tick at 60 Hz with their authored exports, bodies and
-the ground are solid, and a behaviour can make a character, read input and drive the camera. It is the code
+the ground are solid, as are the trunks of painted trees, and a behaviour can make a character, read input and drive the camera. It is the code
 the editor's Play mode runs, so the two give the same result for the same input. A world in which no
 behaviour drives the camera is flown through: WASD, Q and E, the mouse, Shift to hurry.
 

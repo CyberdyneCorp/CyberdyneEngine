@@ -9,7 +9,8 @@ part of the engine that is only there when something is drawn can keep Play from
 
   1. Play starts, and is still running seconds later.
   2. The Game view shows the level, and its wind is heard on a device's thread.
-  3. Stop ends it and every sound, with every body simulated and the document as it was.
+  3. The painted trees are solid.
+  4. Stop ends it and every sound, with every body simulated and the document as it was.
 
 Needs a display, a Vulkan device and a Swift toolchain; exits 3 where it cannot run.
 `--shots <directory>` keeps the viewport captures.
@@ -54,10 +55,24 @@ def state(session: Session) -> str:
     return session.mcp.text("play:").splitlines()[0].removeprefix("state: ")
 
 
+def said(session: Session, pattern: str) -> int:
+    """How often the engine's log has said something."""
+    log = Path(session.log.name).read_text(encoding="utf-8", errors="replace")
+    return len(re.findall(pattern, log))
+
+
+def answers(session: Session) -> int:
+    """How often the engine has said what came of Play."""
+    return said(session, r"Play (?:started|was refused)")
+
+
 def entered(session: Session) -> str:
-    """Play asked for once, and what came of it a second later."""
+    """Play asked for once, and what came of it. The editor says "playing" from the moment it asks, so
+    this waits for the engine's answer: its first frames can take seconds each."""
     if state(session) != "playing":
+        before = answers(session)
         session.mcp.tool("play.enter", {})
+        settle(lambda: answers(session), lambda count: count > before, 60.0)
         time.sleep(1.0)
     return state(session)
 
@@ -111,6 +126,9 @@ def check_log(log: Path, report: Report) -> None:
     expect(sessions == "1" and int(ticks) > 60 and int(bodies) == BODIES,
            f"the engine played otherwise: {found.group(0)}")
     expect(document.startswith("document identical"), f"Play changed the document: {document}")
+    trunks = re.search(r"trunks +(\d+) bodies of painted trees", text)
+    expect(trunks is not None and int(trunks.group(1)) > 0, "the painted trees were not solid")
+    report.did("the painted trees are solid", f"{trunks.group(1)} bodies")
     report.did("Stop ends it", f"{ticks} ticks, {bodies} bodies, {document}")
 
 

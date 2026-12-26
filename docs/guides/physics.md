@@ -516,6 +516,16 @@ The bridge creates every body with `user_data = entity.bits()`, so a hit names i
 `ShapeHandle` from `create_shape`. Queries read the post-step world and are safe from parallel
 systems in the `Simulation` stage.
 
+**Painted trees.** In the editor's Play mode and in a packaged world, the trunk of every painted tree is
+solid. A hit on one names an entity made for its kind of tree, below the terrain's node and called by the
+plant's name (`fir`, `broadleaf`). Trunks are on layer 31 (`cy::game_backend::kTrunkLayer`): leave it out of
+a mask to see past them, as the play camera does. A trunk can be 8 cm thick, so a fast body has to be
+`continuous` to be sure of meeting one. Play on a world just opened is refused until its plants
+have grown, as it is until its terrain is built, and a notification says which.
+
+![Three fir trees in the editor's Play mode, and the same three with the Colliders layer over them: a line down
+each trunk](../design/images/solid-tree-trunks.png)
+
 For 2D, `cy::physics::two_d` in `physics2d.h` has `create_body`, `body_state` and `raycast` over
 `Vec2`, `Transform2D` and `ShapeDescription2D`; underneath, the body is a 3D body with
 `kLockPlaneXY` and the shape is extruded.

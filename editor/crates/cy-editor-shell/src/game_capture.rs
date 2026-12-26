@@ -27,6 +27,21 @@ pub enum GameView {
     Clicked,
 }
 
+impl GameView {
+    /// What a playing game's view says this frame. The press counts, not the click: a click needs a quick
+    /// release by a still hand, and a window that stalled in between would ignore the person.
+    pub fn of(response: &egui::Response) -> Self {
+        let pressed = response
+            .ctx
+            .input(|input| input.pointer.button_pressed(egui::PointerButton::Primary));
+        if pressed && (response.is_pointer_button_down_on() || response.clicked()) {
+            Self::Clicked
+        } else {
+            Self::Playing
+        }
+    }
+}
+
 /// Who has the window's keyboard and mouse.
 #[derive(Default)]
 pub struct GameCapture {
@@ -536,6 +551,49 @@ mod tests {
             vec![button(PointerButton::Primary, true)],
         );
         assert!(window.ctx.input(|input| input.pointer.any_pressed()));
+    }
+
+    #[test]
+    fn a_press_on_the_game_view_counts_however_slow_the_release() {
+        let button = |pressed, x| egui::Event::PointerButton {
+            pos: egui::pos2(x, 50.0),
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        let ctx = egui::Context::default();
+        let frame = |time, events: Vec<egui::Event>| {
+            let mut view = GameView::Unavailable;
+            let raw = egui::RawInput {
+                time: Some(time),
+                events,
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(200.0, 200.0),
+                )),
+                ..Default::default()
+            };
+            let mut output = ctx.run_ui(raw, |ui| {
+                let game = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(100.0, 100.0));
+                view = GameView::of(&ui.interact(game, "game".into(), egui::Sense::click()));
+            });
+            output.textures_delta.clear();
+            view
+        };
+        let at = |x| egui::Event::PointerMoved(egui::pos2(x, 50.0));
+        assert_eq!(frame(0.0, vec![at(50.0)]), GameView::Playing);
+        assert_eq!(frame(0.1, vec![button(true, 50.0)]), GameView::Clicked);
+        // Once: Escape before the release must not be undone by it.
+        assert_eq!(frame(0.2, vec![]), GameView::Playing);
+        assert_eq!(frame(2.0, vec![button(false, 50.0)]), GameView::Playing);
+        // Both in one frame, which is how a window that stalled sees them.
+        let both = vec![button(true, 50.0), button(false, 50.0)];
+        assert_eq!(frame(3.0, both), GameView::Clicked);
+        // And beside the view.
+        assert_eq!(
+            frame(4.0, vec![at(150.0), button(true, 150.0)]),
+            GameView::Playing
+        );
     }
 
     #[test]

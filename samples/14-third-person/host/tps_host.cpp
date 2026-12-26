@@ -23,6 +23,8 @@
 #include <utility>
 
 #include "level.h"
+#include "plant_look.h"
+#include "plant_trunks.h"
 #include "play_motion.h"
 #include "sounds.h"
 
@@ -56,6 +58,22 @@ constexpr f32 kProbeRadius = 0.22F;
 /// The hero's node eases over a stair's riser this quickly, and never trails its capsule by more.
 constexpr f32 kStepHalfLife = 0.045F;
 constexpr f32 kStepSlack = 0.25F;
+
+/// The trunks of the map's trees, by the plants its species are drawn as.
+[[nodiscard]] cy::game_backend::TrunkStand map_trunks(const map::MapContent& content) {
+    std::vector<std::string> names;
+    for (const map::FoliageSpecies& species : content.foliage.species) {
+        const char* plant = plants::plant_of(species.name);
+        names.emplace_back(plant != nullptr ? plant : species.name);
+    }
+    std::vector<plants::StandingPlant> standing;
+    standing.reserve(content.foliage.plants.size());
+    for (const map::FoliagePlant& plant : content.foliage.plants) {
+        standing.push_back(
+            {plant.species, plant.position, plant.tilt_x, plant.tilt_z, plant.yaw, plant.scale});
+    }
+    return plants::trunks_of({standing.data(), standing.size()}, {names.data(), names.size()});
+}
 
 [[nodiscard]] cy::camera::RigNodeDesc rig_node(const char* id, const char* input,
                                                cy::camera::RigNodeKind kind) noexcept {
@@ -354,7 +372,8 @@ cy::Status ThirdPersonHost::start_physics() noexcept {
     }
     cy::physics::WorldDescription description;
     description.name = cy::Name::intern("third-person");
-    description.body_capacity = 512;
+    trunk_stand_ = map_trunks(*options_.map);
+    description.body_capacity = 512 + trunk_stand_.bodies();
     const auto world = physics_->create_world(description);
     if (!world) {
         return cy::make_unexpected(world.error());
@@ -368,6 +387,9 @@ cy::Status ThirdPersonHost::start_physics() noexcept {
     characters_ = std::move(*characters);
     camera_collision_ = std::make_unique<cy::game_backend::CameraCollisionResolver>(
         allocator_, *physics_, physics_world_);
+    cy::physics::CollisionFilter solid;
+    solid.mask = ~(1U << cy::game_backend::kTrunkLayer);
+    camera_collision_->set_filter(solid);
     ground_ = std::make_unique<cy::animation::PhysicsGroundProbe>(*physics_, physics_world_);
     return cy::ok();
 }
@@ -459,7 +481,23 @@ cy::Status ThirdPersonHost::start_level() noexcept {
             return built;
         }
     }
+    if (cy::Status solid = start_trunks(); !solid) {
+        return solid;
+    }
     return options_.fenced ? fence() : cy::ok();
+}
+
+cy::Status ThirdPersonHost::start_trunks() noexcept {
+    std::vector<cy::u64> owners;
+    for (const std::string& plant : trunk_stand_.species) {
+        const auto node = tree_.create_node(cy::Name::intern(plant), terrain_);
+        if (!node) {
+            return cy::make_unexpected(node.error());
+        }
+        owners.push_back(cy::abi::to_abi(node->entity()));
+    }
+    return trunks_.start(*physics_, physics_world_, trunk_stand_, Vec3{},
+                         {owners.data(), owners.size()});
 }
 
 cy::Status ThirdPersonHost::fence() noexcept {
@@ -984,6 +1022,7 @@ void ThirdPersonHost::shutdown() noexcept {
     ground_.reset();
     characters_.reset();
     if (physics_ != nullptr) {
+        trunks_.stop();
         for (const cy::physics::BodyHandle body : bodies_) {
             (void)physics_->destroy_body(body);
         }

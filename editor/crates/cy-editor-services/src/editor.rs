@@ -180,6 +180,8 @@ pub struct Editor {
     /// where `PlayState` lives. It is `pub` for the same reason the services are: a panel shows the
     /// badge and an agent asks about it.
     pub play_mode: PlayMode,
+    /// The request to play that the runtime has not answered yet.
+    play_asked: Option<RequestId>,
     /// The Game view's keyboard and mouse, on their way to the game.
     pub game_input: crate::play_input::GameInputLink,
     /// Who the editor believes is acting. Attribution, not authorisation.
@@ -226,6 +228,7 @@ impl Editor {
             // `InEditor` by default, which is the mode this editor has always been in without being
             // able to name it. See `PlayMode`: there is no "unset" and no nearest-match.
             play_mode: PlayMode::default(),
+            play_asked: None,
             game_input: crate::play_input::GameInputLink::default(),
             selection: SelectionService::new(),
             workspace: Workspace::new(),
@@ -1260,21 +1263,7 @@ impl Editor {
         // queued, which is what keeps the channel bounded in a build with no viewport.
         for message in &messages {
             self.accept_pick_message(message);
-            if let Message::Playing { state, detail, .. } = message {
-                let confirmed = match state.as_str() {
-                    "playing" => Some(PlayState::Playing),
-                    "paused" => Some(PlayState::Paused),
-                    "editing" => Some(PlayState::Editing),
-                    _ => None,
-                };
-                if let Some(confirmed) = confirmed {
-                    self.set_local_play_state(confirmed);
-                }
-                if detail.contains("unavailable") {
-                    self.notifications
-                        .post(Notification::warning(detail.clone()));
-                }
-            }
+            self.accept_play_message(message);
             if let Some(problem) = self.backend.accept(message) {
                 self.notifications.post(Notification::error(
                     "The material backend request failed",
@@ -1955,6 +1944,7 @@ impl cy_editor_commands::ProjectHost for Editor {
         let hosted = match self.runtime.play(state, wanted_mode) {
             Ok(request) => {
                 self.set_local_play_state(wanted);
+                self.play_asked = (wanted == PlayState::Playing).then_some(request);
                 self.play_mode = wanted_mode;
                 format!(" — asked the runtime (request {})", request.as_u64())
             }
@@ -2677,6 +2667,40 @@ impl Editor {
         &self.graph_save_status
     }
 
+    /// Take the runtime's word for what it is doing, and pass on why it would not play.
+    fn accept_play_message(&mut self, message: &Message) {
+        let Message::Playing {
+            request,
+            state,
+            detail,
+            ..
+        } = message
+        else {
+            return;
+        };
+        let confirmed = match state.as_str() {
+            "playing" => Some(PlayState::Playing),
+            "paused" => Some(PlayState::Paused),
+            "editing" => Some(PlayState::Editing),
+            _ => None,
+        };
+        if let Some(confirmed) = confirmed {
+            self.set_local_play_state(confirmed);
+        }
+        let answers_play = self.play_asked == Some(*request);
+        if answers_play {
+            self.play_asked = None;
+        }
+        if answers_play && confirmed == Some(PlayState::Editing) {
+            self.notifications.post(Notification::warning(format!(
+                "Play did not start: {detail}"
+            )));
+        } else if detail.contains("unavailable") {
+            self.notifications
+                .post(Notification::warning(detail.clone()));
+        }
+    }
+
     fn set_local_play_state(&mut self, state: PlayState) {
         // Every viewport, because play is a property of the runtime rather than of a panel: two
         // viewports showing different play states would describe two runtimes.
@@ -2915,6 +2939,51 @@ mod tests {
         editor.set_local_play_state(PlayState::Editing);
         assert_eq!(editor.viewports.focused().attachment.game_camera(), None);
         assert_eq!(editor.viewports.focused().play, PlayState::Editing);
+    }
+
+    #[test]
+    fn a_refused_play_says_why_and_an_ordinary_stop_does_not() {
+        let (editor_reader, _runtime_writer) = std::io::pipe().unwrap();
+        let (_runtime_reader, editor_writer) = std::io::pipe().unwrap();
+        let mut editor = Editor {
+            runtime: RuntimeSession::over(cy_editor_protocol::Session::over(
+                editor_reader,
+                editor_writer,
+            )),
+            ..Editor::default()
+        };
+        let answer = |request, state: &str, detail: &str| Message::Playing {
+            request,
+            state: state.into(),
+            mode: "in-editor".into(),
+            detail: detail.into(),
+        };
+        let play = |editor: &mut Editor| {
+            cy_editor_commands::ProjectHost::set_play(editor, "playing", "in-editor").unwrap();
+            editor.play_asked.expect("a request to play")
+        };
+        let mut seen = editor.notifications.cursor();
+        let mut warnings = |editor: &Editor| {
+            let posted = editor.notifications.drain_from(&mut seen);
+            posted
+                .iter()
+                .map(|posted| posted.message.clone())
+                .collect::<Vec<_>>()
+        };
+
+        let request = play(&mut editor);
+        editor.accept_play_message(&answer(request, "editing", "the plants have not grown yet"));
+        assert_eq!(editor.viewports.focused().play, PlayState::Editing);
+        assert_eq!(
+            warnings(&editor),
+            ["Play did not start: the plants have not grown yet"]
+        );
+
+        let request = play(&mut editor);
+        editor.accept_play_message(&answer(request, "playing", "2 entities"));
+        cy_editor_commands::ProjectHost::set_play(&mut editor, "editing", "in-editor").unwrap();
+        editor.accept_play_message(&answer(request, "editing", "60 ticks"));
+        assert!(warnings(&editor).is_empty(), "a stop is not a refusal");
     }
 
     #[test]

@@ -39,6 +39,8 @@
 
 namespace cy::game_backend {
 
+struct TrunkStand;
+
 /// Whether any node of `world` runs a behaviour: whether playing it needs a module.
 [[nodiscard]] bool has_behaviours(const scene::serialization::World& world);
 
@@ -49,6 +51,9 @@ struct AuthoredPlayStart {
     abi::ModuleManifest manifest;
     /// The sculpted terrain, or null. Read during `start` only.
     const terrain::RegionSnapshot* ground = nullptr;
+    /// The trunks of the trees on it, or null while its plants have not grown: a world that paints
+    /// some is refused then, as one without its ground is. Read during `start` only.
+    const TrunkStand* trunks = nullptr;
 };
 
 struct PlayFrame {
@@ -86,6 +91,8 @@ public:
     [[nodiscard]] bool scripted() const noexcept { return static_cast<bool>(runtime_); }
     /// How many behaviours `start` attached.
     [[nodiscard]] u32 count() const noexcept { return static_cast<u32>(scripts_.size()); }
+    /// How many bodies hold the trunks of the terrain's trees.
+    [[nodiscard]] u32 trunk_bodies() const noexcept;
     /// Contacts a behaviour received since `start`.
     [[nodiscard]] u64 collisions() const noexcept { return collisions_; }
     /// What the last refused `start` refused, for a person; empty after a good one.
@@ -114,6 +121,7 @@ private:
 
     [[nodiscard]] Status start_services(const AuthoredPlayStart& what) noexcept;
     [[nodiscard]] Status start_ground(const terrain::RegionSnapshot& surface) noexcept;
+    [[nodiscard]] Status start_trunks(const TrunkStand& stand) noexcept;
     [[nodiscard]] Status start_scripts(const AuthoredPlayStart& what) noexcept;
     [[nodiscard]] Status attach(const scene::serialization::WorldNode& node,
                                 const std::string& type) noexcept;

@@ -108,6 +108,7 @@ cy_add_module(
         cy::foliage-grass
         cy::rendering-foliage-surface
         cy_sample_plants
+        cy_sample_plant_trunks
         cy::rendering-layered-ground
         cy::rendering-layered-surface
         cy::game-backend

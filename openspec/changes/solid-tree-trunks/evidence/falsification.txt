@@ -1,0 +1,50 @@
+noticed   a trunk is declared where the model has none
+            a declared trunk is the model's, and what has no trunk declares none
+
+noticed   a trunk is declared twice as thick
+            a declared trunk is the model's, and what has no trunk declares none
+
+noticed   a plant's lean is dropped
+            a ray hits a trunk where the tree is drawn, and is told the kind of tree
+
+noticed   a plant's turn is dropped
+            a ray hits a trunk where the tree is drawn, and is told the kind of tree
+
+noticed   a plant's scale does not thicken its trunk
+            a grown tree's trunk is thicker by as much as it is taller
+
+noticed   a cell's trunks are not turned along the trunk
+            a ray hits a trunk where the tree is drawn, and is told the kind of tree
+
+noticed   every kind of tree has the first one's owner
+            a ray hits a trunk where the tree is drawn, and is told the kind of tree
+
+noticed   the bodies are left when play stops
+            the trunks are the same in any order, and nothing is left when they go
+
+noticed   a bush has a trunk
+            a declared trunk is the model's, and what has no trunk declares none
+            a ray hits a trunk where the tree is drawn, and is told the kind of tree
+            a rolling ball is turned by a trunk and rolls through a bush
+            the trunks are the same in any order, and nothing is left when they go
+
+noticed   a refused stand leaves the cells before it
+            a stand that names what it does not hold is refused and leaves nothing
+
+noticed   a packaged world's trees are not solid
+            a character goes round a trunk, never through it, and walks past its edge
+            a ray names the kind of tree it hit, below the terrain
+
+noticed   the trunks do not stand where the terrain does
+            a character goes round a trunk, never through it, and walks past its edge
+            a ray names the kind of tree it hit, below the terrain
+
+noticed   play starts before the painted plants have grown
+            a refused start names what was refused and leaves nothing running
+
+noticed   an erased or disabled stroke is waited for
+            a world that paints no plant plays without waiting for any
+
+noticed   a kind of tree's node has another name
+            a ray names the kind of tree it hit, below the terrain
+

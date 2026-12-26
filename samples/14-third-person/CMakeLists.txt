@@ -187,6 +187,7 @@ cy_add_module(
         cy::servers-physics
         cy::audio-streaming
         cy_sample_hero
+        cy_sample_plant_trunks
         cy_sample_rts_map
         # The launch: a packaged game's installation verified before it starts (tools/ship/).
         cy::ship

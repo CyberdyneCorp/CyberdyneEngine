@@ -6,6 +6,7 @@
 #include <cy/game_backend/collision_dispatch.h>
 #include <cy/game_backend/physics_backend.h>
 #include <cy/game_backend/scene_bridge.h>
+#include <cy/game_backend/trunk_colliders.h>
 #include <cy/scene/node.h>
 
 #include <algorithm>
@@ -15,6 +16,7 @@
 #include <string_view>
 #include <utility>
 
+#include "painted_strokes.h"
 #include "play_camera.h"
 #include "play_ground.h"
 #include "script_component.h"
@@ -122,6 +124,7 @@ struct AuthoredPlay::Running {
     PhysicsQueryAdapter queries;
     PhysicsBodyAdapter forces;
     PlayGround ground;
+    TrunkColliders trunks;
     PlayCamera camera;
     /// Made once the module is loaded, and gone before the runtime it calls.
     std::unique_ptr<ScriptSceneBridge> nodes;
@@ -174,9 +177,21 @@ Status AuthoredPlay::start_services(const AuthoredPlayStart& what) noexcept {
                    " is not built yet; play again when it is drawn";
         return fail(ErrorCode::Unavailable, "the world's terrain is not built yet");
     }
+    // A tree drawn a moment later would be one that is walked through.
+    if (terrain != nullptr && what.trunks == nullptr && paints_plants(*running_->authored)) {
+        problem_ = "the plants painted on " + shown_name(*running_->authored, *terrain) +
+                   " have not grown yet; play again when they are drawn";
+        return fail(ErrorCode::Unavailable, "the world's plants have not grown yet");
+    }
     if (what.ground != nullptr) {
         if (Status solid = start_ground(*what.ground); !solid) {
             problem_ = "the terrain could not be made solid";
+            return solid;
+        }
+    }
+    if (what.trunks != nullptr) {
+        if (Status solid = start_trunks(*what.trunks); !solid) {
+            problem_ = "the trees' trunks could not be made solid";
             return solid;
         }
     }
@@ -206,6 +221,33 @@ Status AuthoredPlay::start_ground(const terrain::RegionSnapshot& surface) noexce
     gameplay::PlaySession& session = *running_->play;
     return running_->ground.start(*session.physics_server(), session.physics_world(), surface,
                                   placed.translation, session.entity_for(node->identity));
+}
+
+// A node for each kind of tree, below the terrain's and named for it: what a ray or a contact on a
+// trunk reports, and gone with the session.
+Status AuthoredPlay::start_trunks(const TrunkStand& stand) noexcept {
+    const ser::WorldNode* node = terrain_node(*running_->authored);
+    if (node == nullptr || stand.cells.empty()) {
+        return ok();
+    }
+    Transform placed;
+    (void)ser::transform_of(*running_->authored, *node, placed);
+    gameplay::PlaySession& session = *running_->play;
+    scene::SceneTree& tree = *session.tree();
+    std::vector<u64> owners(stand.species.size(), 0);
+    for (const TrunkCell& cell : stand.cells) {
+        if (cell.species >= owners.size() || owners[cell.species] != 0) {
+            continue;
+        }
+        const auto made = tree.create_node(Name::intern(stand.species[cell.species]),
+                                           tree.node(session.entity_for(node->identity)));
+        if (!made) {
+            return make_unexpected(made.error());
+        }
+        owners[cell.species] = made->entity().bits();
+    }
+    return running_->trunks.start(*session.physics_server(), session.physics_world(), stand,
+                                  placed.translation, {owners.data(), owners.size()});
 }
 
 Status AuthoredPlay::start_scripts(const AuthoredPlayStart& what) noexcept {
@@ -322,6 +364,7 @@ void AuthoredPlay::stop() noexcept {
     host_.bind_world(nullptr);
     if (running_) {
         running_->camera.stop();
+        running_->trunks.stop();
         running_->ground.stop();
         running_.reset();
     }
@@ -426,6 +469,10 @@ void AuthoredPlay::set_viewport(u32 width, u32 height) noexcept {
     if (running_) {
         running_->camera.set_viewport(width, height);
     }
+}
+
+u32 AuthoredPlay::trunk_bodies() const noexcept {
+    return running_ ? running_->trunks.count() : 0U;
 }
 
 const camera::EvaluatedCamera* AuthoredPlay::camera() const noexcept {

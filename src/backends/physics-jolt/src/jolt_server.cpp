@@ -2708,15 +2708,14 @@ Status JoltServer::hash_state(WorldHandle world, determinism::StateHashTree& tre
 
 namespace {
 
-void draw_jolt_triangles(const JPH::Body& body, DebugDrawSink& sink, DebugColor color) noexcept {
+void draw_jolt_triangles(const JPH::TransformedShape& leaf, DebugDrawSink& sink,
+                         DebugColor color) noexcept {
     constexpr int kBatchTriangles = 64;
     JPH::Shape::GetTrianglesContext context{};
-    const JPH::Shape* shape = body.GetShape();
-    shape->GetTrianglesStart(context, body.GetWorldSpaceBounds(), body.GetCenterOfMassPosition(),
-                             body.GetRotation(), JPH::Vec3::sReplicate(1.0f));
+    leaf.GetTrianglesStart(context, leaf.GetWorldSpaceBounds(), JPH::RVec3::sZero());
     JPH::Float3 vertices[kBatchTriangles * 3];
     for (;;) {
-        const int count = shape->GetTrianglesNext(context, kBatchTriangles, vertices);
+        const int count = leaf.GetTrianglesNext(context, kBatchTriangles, vertices);
         if (count == 0) {
             break;
         }
@@ -2733,26 +2732,41 @@ void draw_jolt_triangles(const JPH::Body& body, DebugDrawSink& sink, DebugColor 
     }
 }
 
+void draw_jolt_leaf(const JPH::TransformedShape& leaf, DebugDrawSink& sink,
+                    DebugColor color) noexcept {
+    const JPH::Shape* shape = leaf.mShape;
+    const Transform transform{from_jolt(leaf.mShapeRotation), from_jolt(leaf.mShapePositionCOM),
+                              Vec3{1.0f, 1.0f, 1.0f}};
+    if (shape->GetSubType() == JPH::EShapeSubType::Sphere) {
+        const auto* sphere = JPH::StaticCast<JPH::SphereShape>(shape);
+        sink.sphere(transform.translation, sphere->GetRadius(), color);
+    } else if (shape->GetSubType() == JPH::EShapeSubType::Capsule) {
+        const auto* capsule = JPH::StaticCast<JPH::CapsuleShape>(shape);
+        sink.capsule(transform, capsule->GetRadius(), capsule->GetHalfHeightOfCylinder(), color);
+    } else if (shape->GetSubType() == JPH::EShapeSubType::Box) {
+        const JPH::AABox local = shape->GetLocalBounds();
+        sink.box(Aabb::from_min_max(from_jolt(local.mMin), from_jolt(local.mMax)), transform,
+                 color);
+    } else {
+        draw_jolt_triangles(leaf, sink, color);
+    }
+}
+
+// Leaf by leaf: a compound shape has no triangles of its own, and Jolt asserts when asked for them.
+void draw_jolt_colliders(const JPH::Body& body, DebugDrawSink& sink, DebugColor color) noexcept {
+    JPH::AllHitCollisionCollector<JPH::TransformedShapeCollector> leaves;
+    body.GetTransformedShape().CollectTransformedShapes(body.GetWorldSpaceBounds(), leaves);
+    for (const JPH::TransformedShape& leaf : leaves.mHits) {
+        draw_jolt_leaf(leaf, sink, color);
+    }
+}
+
 void draw_jolt_body(const JPH::Body& body, DebugDrawFlags flags, DebugDrawSink& sink,
                     DebugColor color) noexcept {
     const Transform transform{from_jolt(body.GetRotation()), from_jolt(body.GetPosition()),
                               Vec3{1.0f, 1.0f, 1.0f}};
     if (has_flag(flags, DebugDrawFlags::Colliders)) {
-        const JPH::Shape* shape = body.GetShape();
-        if (shape->GetSubType() == JPH::EShapeSubType::Sphere) {
-            const auto* sphere = JPH::StaticCast<JPH::SphereShape>(shape);
-            sink.sphere(transform.translation, sphere->GetRadius(), color);
-        } else if (shape->GetSubType() == JPH::EShapeSubType::Capsule) {
-            const auto* capsule = JPH::StaticCast<JPH::CapsuleShape>(shape);
-            sink.capsule(transform, capsule->GetRadius(), capsule->GetHalfHeightOfCylinder(),
-                         color);
-        } else if (shape->GetSubType() == JPH::EShapeSubType::Box) {
-            const JPH::AABox local = shape->GetLocalBounds();
-            sink.box(Aabb::from_min_max(from_jolt(local.mMin), from_jolt(local.mMax)), transform,
-                     color);
-        } else {
-            draw_jolt_triangles(body, sink, color);
-        }
+        draw_jolt_colliders(body, sink, color);
     }
     if (has_flag(flags, DebugDrawFlags::BroadPhaseBounds)) {
         const JPH::AABox bounds = body.GetWorldSpaceBounds();

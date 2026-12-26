@@ -3,6 +3,7 @@
 
 #include <cy/core/math/scalar.h>
 #include <cy/core/values/name.h>
+#include <cy/game_backend/trunk_colliders.h>
 
 #include <cmath>
 #include <numbers>
@@ -98,6 +99,9 @@ Status PlayCamera::start(physics::PhysicsServer& server, physics::WorldHandle wo
         return make_unexpected(collision.error());
     }
     collision_ = std::move(*collision);
+    physics::CollisionFilter solid;
+    solid.mask = ~(1U << kTrunkLayer);
+    collision_->set_filter(solid);
     set_viewport(viewport_.width, viewport_.height);
     // Once before any behaviour runs: `Camera.active()` answers with an evaluated camera.
     return evaluate(0.0F, {});

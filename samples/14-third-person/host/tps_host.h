@@ -72,6 +72,7 @@
 #include <cy/game_backend/character_backend.h>
 #include <cy/game_backend/input_backend.h>
 #include <cy/game_backend/scene_bridge.h>
+#include <cy/game_backend/trunk_colliders.h>
 #include <cy/scene/tree.h>
 #include <cy/servers/audio/backend.h>
 #include <cy/servers/audio/server.h>
@@ -284,6 +285,8 @@ private:
     [[nodiscard]] cy::Status run_stages(cy::ecs::Stage first, cy::ecs::Stage last) noexcept;
     [[nodiscard]] cy::Status fixed_tick(cy::Nanoseconds now) noexcept;
     [[nodiscard]] cy::Status drive_camera(cy::f32 seconds) noexcept;
+    /// The map's trees, solid where their trunks are drawn.
+    [[nodiscard]] cy::Status start_trunks() noexcept;
     [[nodiscard]] cy::Status fence() noexcept;
     void place_hero() noexcept;
     void update_audio(cy::f32 seconds) noexcept;
@@ -340,6 +343,8 @@ private:
     // Content.
     std::vector<cy::physics::ShapeHandle> shapes_;
     std::vector<cy::physics::BodyHandle> bodies_;
+    cy::game_backend::TrunkStand trunk_stand_;
+    cy::game_backend::TrunkColliders trunks_;
     std::vector<cy::f32> mix_scratch_;
     std::vector<std::vector<cy::f32>> sound_samples_;
     cy::camera::RigHandle rig_;

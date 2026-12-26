@@ -12,6 +12,7 @@ author paints.
 | `plant_images.h` | the images as block formats, and decoded for a device that samples none |
 | `plant_look.h` | each plant's material numbers, how it stands in the wind, and when each level is drawn |
 | `plant_draw.h` | the plants in a game's own frame: `PlantDraw` for materials, geometry, wind and pipelines, `choose_draws` for the levels on screen and in the sun's map, `scale_to_fill` for one the size of the mesh it stands in for |
+| `plant_trunks.h` | the trees' trunks where the trees stand, for a solver |
 | `breeze.h` | the wind at a frame, for a game's trees and grass |
 
 **The images are blocks**, as the cook leaves them: 13.4 MB on the device where RGBA8 took 43.7 MB.
@@ -25,5 +26,11 @@ author paints.
 `samples_plant_blocks` asks the device. One without all three is given the images decoded, at full size: colour
 to four channels, a normal to two and openness to one. A device that takes no SPIR-V draws no plants and loads
 none.
+
+**A tree's trunk is solid.** `plant_look.h` declares it as a line of points with a thickness at each, measured
+from the model; `integration.plant_trunks` cuts the model at each point and compares. `trunks_of` places it with
+every plant's scale, turn and lean, and `cy::game_backend::TrunkColliders` makes one static body for each kind
+of tree in each 16 m cell. The bush and the fern declare no trunk and stop nothing. A new tree needs a line in
+`trunk_of`, or it is walked through.
 
 `cy_cooked_plants` is the target that makes the file; its `CY_COOKED_PLANTS_FILE` property is where.
