@@ -27,6 +27,7 @@
 #include <cy/navigation/bake.h>
 #include <cy/navigation/bake_codec.h>
 #include <cy/navigation/navmesh.h>
+#include <cy/scene/serialization/component_reader.h>
 #include <cy/scene/serialization/worldfile.h>
 
 #include <optional>
@@ -58,6 +59,9 @@ struct NavigationPart {
 /// The matrix each node stands by, by its row.
 [[nodiscard]] Status node_matrices(const scene::serialization::World& world,
                                    Array<Mat4>& out) noexcept;
+
+/// The box a surface's or an area's component states, in its node's own space.
+[[nodiscard]] Aabb navigation_box(const scene::serialization::ComponentReader& reader) noexcept;
 
 /// What `node`, standing by `matrix`, authors, or nothing. A node that is not live authors nothing.
 [[nodiscard]] std::optional<NavigationPart<navigation::NavSurfaceVolume>> navigation_surface(

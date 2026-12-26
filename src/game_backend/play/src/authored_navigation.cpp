@@ -45,12 +45,6 @@ using ser::ComponentReader;
     return settings;
 }
 
-[[nodiscard]] Aabb local_box(const ComponentReader& reader, const Mat4& matrix) noexcept {
-    const Vec3 low = reader.vector("bounds.min", Vec3{-0.5F, -0.5F, -0.5F});
-    const Vec3 high = reader.vector("bounds.max", Vec3{0.5F, 0.5F, 0.5F});
-    return transformed(Aabb::from_min_max(low, high), matrix);
-}
-
 [[nodiscard]] Error refuse(std::string& problem, const NavigationWorldRecord& record,
                            const std::string& what, Error error) {
     problem = "navigation world " + std::to_string(record.world) + " " + what;
@@ -58,6 +52,11 @@ using ser::ComponentReader;
 }
 
 }  // namespace
+
+Aabb navigation_box(const ComponentReader& reader) noexcept {
+    return Aabb::from_min_max(reader.vector("bounds.min", Vec3{-0.5F, -0.5F, -0.5F}),
+                              reader.vector("bounds.max", Vec3{0.5F, 0.5F, 0.5F}));
+}
 
 Status read_navigation_worlds(const ser::World& world, Array<NavigationWorldRecord>& out) noexcept {
     for (const ser::WorldNode& node : world.nodes()) {
@@ -109,7 +108,8 @@ std::optional<NavigationPart<nav::NavSurfaceVolume>> navigation_surface(
     }
     return NavigationPart<nav::NavSurfaceVolume>{
         reader.world_id(),
-        {node.identity, local_box(reader, matrix), reader.flag("exclude", false)}};
+        {node.identity, transformed(navigation_box(reader), matrix),
+         reader.flag("exclude", false)}};
 }
 
 std::optional<NavigationPart<nav::NavAreaVolume>> navigation_area(const ser::World& world,
@@ -121,8 +121,8 @@ std::optional<NavigationPart<nav::NavAreaVolume>> navigation_area(const ser::Wor
     }
     return NavigationPart<nav::NavAreaVolume>{
         reader.world_id(),
-        {node.identity, local_box(reader, matrix), area_value(reader, nav::kAreaGround),
-         reader.real("cost", 1.0F)}};
+        {node.identity, transformed(navigation_box(reader), matrix),
+         area_value(reader, nav::kAreaGround), reader.real("cost", 1.0F)}};
 }
 
 std::optional<NavigationPart<nav::NavObstacleShape>> navigation_obstacle(

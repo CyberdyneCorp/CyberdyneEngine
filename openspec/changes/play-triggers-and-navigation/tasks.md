@@ -21,6 +21,8 @@
 - [x] 2.8 Opening and baking wait for the plants; nothing is baked without them
 - [x] 2.9 Tiles joined whatever the cell size, and over uneven ground
 - [x] 2.10 The time to bake a dense forest (`evidence/cost.txt`)
+- [x] 2.11 A bake known by its author's records, so that it is current on every machine
+  (`evidence/fingerprint.txt`)
 
 ## 3. The example
 

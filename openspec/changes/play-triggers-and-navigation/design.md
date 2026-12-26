@@ -83,8 +83,8 @@ is walked under where it is over the agent's head.
 
 **13. The fingerprint has the pillars only where there are some**, so a bake of a world without painted trees
 is as current as it was. A trunk outside every surface is not gathered, and painting one there makes nothing
-stale. Neither the drawn plants nor the strokes are in it: a bush, a fern or grass stops nobody, and strokes
-that grow the same trees are the same ground.
+stale. Nor does a bush, a fern or grass, which stops nobody. Since decision 16 that is so by the strokes and
+not by the trunks they grew.
 
 **14. The plants are waited for as the terrain is.** `game_backend::paints_plants` is what Play already asks
 before it starts, and the gatherer asks the same: no trunks for a world that paints is a refusal, and the
@@ -101,8 +101,34 @@ guard walked back and forth at a seam:
   were joined where the two agreed within a centimetre: here and there, on terrain. They are now joined within
   the agent's step height. That is settled when a mesh is loaded, so a saved bake needs no other.
 
+**16. A bake is known by what the author made, not by what was computed from it.** The fingerprint digested
+the bits of world-space vertices and trunks. A bake made on x86-64 was stale on arm64, where the compiler
+fuses a multiply with an add and rounds once instead of twice: of the example's 40,984 points only 4 trunks
+differed, by less than a micrometre (`evidence/fingerprint.txt`). A project is shared between machines, so
+nothing computed is in it any more. It has the terrain's modifiers, the strokes that paint trees, the
+primitives' parameters, the imports' records, the volumes and the transforms, all as they were stored.
+
+- Rounding to a grid was not done: a value beside the edge of a step still falls to either side of it.
+- One thing has to be computed: whether something reaches a surface, because what does not must not make the
+  bake stale. It is computed with sums of products of two 32-bit numbers in 64 bits. Such a product is exact,
+  so to fuse it changes nothing, and IEEE 754 rounds every other operation used alike everywhere. There is
+  no sine in it. It reaches 10 cm further than the gatherer, so nothing that is baked is left out.
+- An imported mesh is known by the `.import` record beside its source, which is committed; the cooked file is
+  made on each machine. One without a record is known by the content hash of its cooked file.
+- The version of the bake went from 1 to 2, so every bake made before is stale and is refused as such.
+- A tree that is painted and then erased is a stroke more, and the bake is stale though the same trees stand.
+  Undoing the stroke makes it current. This is stricter than before, and never wrong the other way.
+
 ## Limits
 
+- Whether a plant stands is settled by a slope, a height and a density that are computed. Where one is within
+  the last bit of its limit, a tree can stand on one machine and not on another. The bake is current on both,
+  and its mesh goes round the trees of the machine that made it: at the worst one tree has no gap, and a
+  character is stopped by its trunk, or there is a gap without a tree. A packaged game has the trees of the
+  machine that cooked it.
+- What is within 10 cm of a surface and does not touch it makes the bake stale as well.
+- The box of an FBX mesh comes from its importer's own arithmetic. One whose edge is within the last bit of
+  that reach could be counted on one machine only.
 - An agent turns for the next corner of its path when it is within its arrival distance of this one, so it
   cuts corners by that much. A character or a body is stopped by the wall; a bare node goes through its edge.
 - A mesh on a node a behaviour makes a character of is baked where it stands: nothing in the file says it

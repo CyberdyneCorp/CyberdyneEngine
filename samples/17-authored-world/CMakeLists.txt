@@ -37,7 +37,8 @@ cy_add_module(
     LAYER tools
     TYPE EXECUTABLE
     SOURCES cook_main.cpp world_cook.cpp world_navigation.cpp
-            "${authored_viewport}/authored_components.cpp" "${authored_viewport}/nav_sources.cpp"
+            "${authored_viewport}/authored_components.cpp" "${authored_viewport}/nav_author.cpp"
+                "${authored_viewport}/nav_sources.cpp"
     PRIVATE_DEPENDENCIES cy_sample_authored_world cy_sample_plant_trunks cy_sample_plants
                          cy::editor-backend cy::game-backend-play cy::import)
 target_include_directories(cy_world_cook PRIVATE "${authored_viewport}")
@@ -87,6 +88,7 @@ if(CY_BUILD_TESTS)
                 "${CMAKE_CURRENT_SOURCE_DIR}/world_cook.cpp"
                 "${CMAKE_CURRENT_SOURCE_DIR}/world_navigation.cpp"
                 "${authored_viewport}/authored_components.cpp"
+                "${authored_viewport}/nav_author.cpp"
                 "${authored_viewport}/nav_sources.cpp"
         DEPENDENCIES cy_sample_authored_world cy_sample_plant_trunks cy_sample_plants
                      cy::editor-backend cy::game-backend-play cy::import
@@ -101,7 +103,8 @@ if(CY_BUILD_TESTS)
         SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_world_sound.cpp"
                 "${CMAKE_CURRENT_SOURCE_DIR}/world_cook.cpp"
                 "${CMAKE_CURRENT_SOURCE_DIR}/world_navigation.cpp"
-                "${authored_viewport}/authored_components.cpp" "${authored_viewport}/nav_sources.cpp"
+                "${authored_viewport}/authored_components.cpp" "${authored_viewport}/nav_author.cpp"
+                "${authored_viewport}/nav_sources.cpp"
         DEPENDENCIES cy_sample_authored_world cy_sample_plant_trunks cy_sample_plants
                      cy::editor-backend cy::import
         DEFINITIONS CY_TEST_ENGINE_ROOT="${CMAKE_SOURCE_DIR}"
@@ -173,6 +176,7 @@ if(CY_BUILD_TESTS AND TARGET cy::physics-jolt)
         TYPE EXECUTABLE
         SOURCES tests/play_reference.cpp world_cook.cpp world_navigation.cpp
                 "${authored_viewport}/authored_components.cpp"
+                "${authored_viewport}/nav_author.cpp"
                 "${authored_viewport}/nav_sources.cpp" "${authored_viewport}/script_runtime.cpp"
         PRIVATE_DEPENDENCIES cy_sample_authored_world cy_sample_plant_trunks cy_sample_plants
                              cy::editor-backend cy::import cy::game-backend-play cy::physics-jolt cy::sample-play)

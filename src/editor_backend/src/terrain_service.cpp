@@ -2,6 +2,7 @@
 #include <cy/editor/terrain_service.h>
 
 #include <cy/core/assets/cooked.h>
+#include <cy/navigation/source_digest.h>
 #include <cy/terrain/heightmap.h>
 #include <cy/terrain/stack.h>
 
@@ -439,6 +440,60 @@ struct Header {
     return read;
 }
 
+/// What the header says of the surface.
+[[nodiscard]] navigation::SourceDigest author_region(const Header& header) noexcept {
+    navigation::SourceDigest out;
+    // The terrain's identity seeds what is random about it.
+    out.u64_value(header.low);
+    out.u64_value(header.high);
+    out.u32_value(header.region.tiles);
+    out.f32_value(header.region.extent);
+    out.f32_value(header.base);
+    return out;
+}
+
+/// Adds the modifier at `index` of the stack, before any height it levels to has been read. Every
+/// number here is the author's own or one product of two of them, which is exact as an f64.
+void author_modifier(const Decoded& decoded, u32 index, navigation::SourceDigest& out) noexcept {
+    const Modifier& modifier = decoded.modifier;
+    const bool brush = modifier.kind == ModifierKind::Brush;
+    if (!modifier.enabled || (brush && modifier.brush == BrushOp::Paint)) {
+        return;
+    }
+    out.u8_value(static_cast<u8>(modifier.kind));
+    out.u8_value(brush ? static_cast<u8>(modifier.brush) : static_cast<u8>(modifier.profile));
+    // A noise of no seed is drawn by its place in the stack.
+    out.u64_value(modifier.seed != 0 ? modifier.seed : index);
+    out.f32_value(modifier.radius);
+    out.f32_value(modifier.amplitude);
+    out.f32_value(modifier.falloff);
+    out.f32_value(modifier.period);
+    out.f32_value(modifier.shoulder);
+    out.u32_value(modifier.iterations);
+    out.u8_value(decoded.levels_to_ground ? u8{1} : u8{0});
+    out.f32_value(decoded.levels_to_ground ? 0.0F : modifier.height);
+    if (modifier.kind == ModifierKind::Crater) {
+        out.f64_value(modifier.bounds.min_x);
+        out.f64_value(modifier.bounds.min_z);
+        out.f64_value(modifier.bounds.max_x);
+        out.f64_value(modifier.bounds.max_z);
+    }
+    for (const u8 byte : decoded.heightmap.bytes) {
+        out.u8_value(byte);
+    }
+    out.u64_value(decoded.dabs.size());
+    for (const BrushPoint& dab : decoded.dabs) {
+        out.f64_value(dab.x);
+        out.f64_value(dab.z);
+        out.f32_value(dab.pressure);
+    }
+    out.u64_value(decoded.points.size());
+    for (const terrain::TerrainPoint& point : decoded.points) {
+        out.f64_value(point.x);
+        out.f64_value(point.z);
+    }
+}
+
 /// Where a modifier that levels to the ground reads it.
 [[nodiscard]] terrain::TerrainPoint first_position(const Decoded& decoded) noexcept {
     return decoded.dabs.empty() ? decoded.points[0]
@@ -860,6 +915,7 @@ Status TerrainPreview::evaluate(Span<const u8> request, Array<u8>& reply) noexce
 
     Array<Seen> current(*allocator_);
     Array<Ground> grounds(*allocator_);
+    navigation::SourceDigest authored = author_region(header);
     bool moving_a_road = false;
     for (u32 index = 0; index < header.count; ++index) {
         const usize first_byte = reader.offset();
@@ -869,6 +925,7 @@ Status TerrainPreview::evaluate(Span<const u8> request, Array<u8>& reply) noexce
             !read) {
             return read;
         }
+        author_modifier(decoded, index, authored);
         Array<f32> heights(*allocator_);
         if (decoded.levels_to_ground) {
             const terrain::TerrainPoint first = first_position(decoded);
@@ -921,6 +978,7 @@ Status TerrainPreview::evaluate(Span<const u8> request, Array<u8>& reply) noexce
         has_snapshot_ && header.low == terrain_low_ && header.high == terrain_high_;
     const bool same_size = region.tiles == region_.tiles && region.extent == region_.extent;
     region_ = region;
+    authored_ = authored.value();
     grounds_ = std::move(grounds);
     if (same_terrain && moving_a_road) {
         // The recorded road is missing from `current`, and what stands on it may have moved with

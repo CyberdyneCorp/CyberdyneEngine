@@ -64,6 +64,9 @@ public:
     [[nodiscard]] const foliage::PaintedFoliage& painted() const noexcept { return painted_; }
     /// The species' keys, in the order of `painted().species()`.
     [[nodiscard]] Span<const std::string> keys() const noexcept { return stack_.keys.span(); }
+    /// The enabled strokes `painted()` was placed from, as the editor sent them: a sample's place
+    /// is a share of the terrain's extent. None when they are another terrain's.
+    [[nodiscard]] foliage::PaintRequest strokes(const TerrainPreview& terrain) const noexcept;
 
 private:
     /// A decoded request. Its samples are normalised, so that a resized terrain keeps them.

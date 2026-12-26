@@ -153,6 +153,34 @@ noticed   an update after a stroke rebuilds only its box
 noticed   a crate is ground
             editor runtime: what the solver moves is not baked as ground
 
+noticed   a bake is known by its computed points
+            a source is known by what its author made it from, not by a position's last bit
+
+noticed   where a node's parent stands is no part of a bake
+            editor runtime: a bake is known by the same number on every machine
+            editor runtime: what is out of every surface's reach is no part of a bake
+
+noticed   a record holds a computed place
+            editor runtime: a bake is known by the same number on every machine
+
+noticed   a mesh out of reach is part of a bake
+            editor runtime: what is out of every surface's reach is no part of a bake
+
+noticed   trees out of reach are part of a bake
+            editor runtime: trees under a surface make its bake stale, and others do not
+
+noticed   an imported mesh is known by what it cooked to
+            editor runtime: an imported mesh is known by its import, not by what it cooked to
+
+noticed   a changed import is not noticed
+            editor runtime: an imported mesh is known by its import, not by what it cooked to
+
+noticed   a sculpted stroke is no part of a bake
+            terrain.evaluate: the surface is known by the strokes that shape it
+
+noticed   paint is part of the ground
+            terrain.evaluate: the surface is known by the strokes that shape it
+
 noticed   a stale mesh is packaged
             a level's baked navigation is carried, or refused by its number
 

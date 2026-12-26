@@ -23,12 +23,13 @@ looking at. Doors, pickups and enemies are out of reach, in Play mode and in a p
   an agent could not leave its 16 m tile, or only by a detour.
 - **Packaging carries the mesh**, and refuses a world whose mesh was never baked, is stale, is missing or
   is damaged, by the navigation world's name.
+- **A bake is current on every machine.** It was known by the bits of computed positions, which differ
+  between processors, so one made on x86-64 was refused on arm64.
 - The example level gains a relic to carry off and a guard that comes for it, round a wall.
 
 ## Impact
 
 - Specs: `physics`, `navigation`, `build-and-packaging`.
 - The C ABI does not change.
-- A bake recorded before this change is stale where a surface covers terrain, a painted tree or a moving
-  body, and is made again in the editor.
+- Every bake recorded before this change is stale, and is made again in the editor.
 - Builds on `play-packaged-worlds` and `solid-tree-trunks`.

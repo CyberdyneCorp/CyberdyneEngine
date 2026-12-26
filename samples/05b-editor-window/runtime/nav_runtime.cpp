@@ -394,15 +394,17 @@ Status AuthoredNavigationSource::gather(u32 world, editor::NavSourceBuffers& out
     if (world_ == nullptr) {
         return fail(ErrorCode::NotFound, "no world is open");
     }
+    const editor::TerrainPreview* terrain =
+        editor::MaterialService::terrain_preview(terrain_session_);
     const editor::FoliagePreview* foliage =
         editor::MaterialService::foliage_preview(terrain_session_);
     // Until the editor has asked for them, no plant has a key.
     if (foliage == nullptr || foliage->keys().empty()) {
-        return sources_.gather(*world_, {ground(), nullptr}, world, out);
+        return sources_.gather(*world_, {terrain, nullptr, nullptr}, world, out);
     }
     const game_backend::TrunkStand trunks =
         ::sample::plants::trunks_of(foliage->painted(), foliage->keys());
-    return sources_.gather(*world_, {ground(), &trunks}, world, out);
+    return sources_.gather(*world_, {terrain, foliage, &trunks}, world, out);
 }
 
 Status AuthoredNavigationSource::obstacles(u32 world, Array<nav::NavObstacleShape>& out) noexcept {

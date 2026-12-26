@@ -38,8 +38,13 @@ sent elsewhere while it waits SHALL keep its turn.
 ### Requirement: A bake covers the ground it stands on
 An authored navigation bake SHALL be made from the terrain as it is sculpted, from the drawn meshes its
 surfaces overlap, except those of bodies the solver moves, and from the trunks of the painted trees that
-stand under a surface. Its recorded fingerprint SHALL change when any of them does, and SHALL be the same in
-the editor and in the cook.
+stand under a surface. Its recorded fingerprint SHALL change when what an author made any of them from does,
+SHALL be the same in the editor and in the cook, and SHALL NOT depend on the processor or the compiler.
+
+#### Scenario: A bake shared between machines
+- **WHEN** a world is baked on one machine and opened or packaged on another, whose processor or compiler
+  rounds computed positions another way
+- **THEN** the bake SHALL be current there
 
 #### Scenario: A stroke after a bake
 - **WHEN** terrain under a surface is sculpted after a bake
@@ -61,7 +66,7 @@ NOT be baked, and SHALL say why.
 #### Scenario: Trees painted after a bake
 - **WHEN** trees are painted or erased under a surface after a bake
 - **THEN** the bake SHALL be reported stale, packaging SHALL refuse it, and it SHALL be current again when the
-  same trees stand there again
+  stroke is undone
 
 #### Scenario: Trees painted elsewhere
 - **WHEN** trees are painted outside every surface

@@ -24,7 +24,7 @@ namespace cy::editor {
 
 /// The bake algorithm version that enters every source fingerprint the service computes. Moved
 /// when the service's bake changes what it produces from the same inputs.
-inline constexpr u32 kNavigationBakeVersion = 1;
+inline constexpr u32 kNavigationBakeVersion = 2;
 
 /// The `capabilities.get` feature bit a navigation service with a host seam sets.
 inline constexpr u64 kNavigationFeature = 0x100U;
@@ -41,6 +41,8 @@ struct NavSourceBuffers {
     Array<navigation::NavPillar> pillars;
     Array<navigation::NavSurfaceVolume> surfaces;
     Array<navigation::NavAreaVolume> areas;
+    /// `NavBakeSource::authored`. A host that leaves it zero has its bakes known by their geometry.
+    u64 authored = 0;
 
     explicit NavSourceBuffers(Allocator& allocator) noexcept
         : vertices(allocator),
@@ -60,6 +62,7 @@ struct NavSourceBuffers {
             vertices.span(), indices.span(), layer.span(), tag.span(), area.span(), pillars.span()};
         out.surfaces = surfaces.span();
         out.areas = areas.span();
+        out.authored = authored;
         return out;
     }
 };

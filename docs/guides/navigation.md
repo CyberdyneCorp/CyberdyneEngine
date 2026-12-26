@@ -100,6 +100,11 @@ without them reopens with the badge reading *Sidecar missing: bake again to rebu
 (`navigation.bake.status` reports `sidecar_missing=true` and `engine_baked=false`), and the engine
 holds no mesh for the world until someone bakes again.
 
+A bake made on one machine is current on every other, whatever its processor or operating system. It is
+known by what you made (strokes, shapes, placements, settings) and not by positions computed from it. So
+commit the `.import` record beside an imported mesh too: the mesh is known by it. Undoing a stroke makes a
+bake current again; painting trees and then erasing them does not, because that is one stroke more.
+
 ### Choosing a voxeliser
 
 Both back ends bake multi-tile worlds whose paths cross tile seams. **Recast** voxelises each tile

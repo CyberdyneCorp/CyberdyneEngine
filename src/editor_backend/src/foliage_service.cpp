@@ -149,6 +149,13 @@ bool FoliagePreview::stands_on(const Stack& stack, const TerrainPreview& terrain
            terrain.terrain_high() == stack.terrain_high;
 }
 
+foliage::PaintRequest FoliagePreview::strokes(const TerrainPreview& terrain) const noexcept {
+    if (!stands_on(stack_, terrain)) {
+        return {stack_.seed, stack_.species.span(), {}, {}};
+    }
+    return {stack_.seed, stack_.species.span(), stack_.strokes.span(), stack_.dabs.span()};
+}
+
 Status FoliagePreview::place(const Stack& stack, const TerrainPreview& terrain) noexcept {
     const foliage::RegionGround ground(terrain.region(), *terrain.snapshot());
     if (!stands_on(stack, terrain)) {

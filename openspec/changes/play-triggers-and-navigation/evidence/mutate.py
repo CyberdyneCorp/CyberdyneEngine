@@ -19,6 +19,7 @@ BRIDGE = "src/physics/src/"
 PLAY = "src/game_backend/play/src/"
 SESSION = "src/gameplay/play/src/session.cpp"
 SOURCES = "samples/05b-editor-window/runtime/nav_sources.cpp"
+AUTHOR = "samples/05b-editor-window/runtime/nav_author.cpp"
 QUERY = "src/navigation/src/query.cpp"
 BUILD = "src/navigation/src/build.cpp"
 PILLARS = "src/navigation/src/pillars.h"
@@ -32,6 +33,7 @@ QUERIES = "cy_test_unit_navigation"
 ADAPTED = "cy_test_integration_game_backend_navigation"
 COOKED = "cy_test_integration_authored_world"
 BAKED = "cy_test_integration_navigation_bake"
+SCULPTED = "cy_test_integration_editor_backend_terrain"
 GROVE = "cy_test_integration_authored_trunks"
 
 MUTATIONS = [
@@ -83,8 +85,8 @@ MUTATIONS = [
     ("an order while waiting loses its turn", "src/game_backend/src/navigation_backend.cpp",
      "queue->replace(waiting,", "queue->replace(navigation::kInvalidQuery,", ADAPTED),
     ("the terrain is not in a bake", SOURCES,
-     "if (!overlaps_including(out.surfaces.span(), bounds)) {\n        return ok();\n    }\n    return append_triangles(\n        ground",
-     "if (out.surfaces.size() < 1000) {\n        return ok();\n    }\n    return append_triangles(\n        ground", EDITED),
+     "if (!overlaps_including(out.surfaces.span(), bounds)) {\n        return ok();\n    }\n    return append_triangles(\n        surface",
+     "if (out.surfaces.size() < 1000) {\n        return ok();\n    }\n    return append_triangles(\n        surface", EDITED),
     ("the trunks are not in a bake", SOURCES,
      "if (ground.trunks != nullptr) {", "if (ground.trunks != nullptr && out.surfaces.size() > 1000) {", EDITED),
     ("a tree outside every surface is in a bake", SOURCES,
@@ -92,7 +94,7 @@ MUTATIONS = [
      "if (bounds.is_empty()) {\n            continue;", EDITED),
     ("a world is baked before its plants have grown", SOURCES,
      "ground.trunks == nullptr && game_backend::paints_plants(world)",
-     "ground.surface == nullptr && game_backend::paints_plants(world)", EDITED),
+     "surface == nullptr && game_backend::paints_plants(world)", EDITED),
     ("an update after a tree rebuilds only its box", "samples/05b-editor-window/runtime/nav_runtime.cpp",
      "(foliage == nullptr ? 0 : foliage->painted().revision())", "u64{foliage == nullptr ? 0U : 1U}", EDITED),
     ("the engine's back end ignores the pillars", BUILD,
@@ -115,8 +117,7 @@ MUTATIONS = [
      "if (pillars.empty()) {", "if (pillars.size() > 1000000) {", BAKED),
     ("an agent is led through the trees", "src/navigation/src/build.cpp",
      "keep_off(field, geometry.pillars, params, bounds, report);", "keep_off(field, {}, params, bounds, report);", GROVE),
-    ("the cook forgets the trunks", COOK, "if (Status gathered = sources.gather(world, {&ground, &trunks}, record.world, now);",
-     "const backend::TrunkStand none;\n        (void)trunks;\n        if (Status gathered = sources.gather(world, {&ground, &none}, record.world, now);",
+    ("the cook forgets the trunks", COOK, "{&terrain, &foliage, &trunks}", "{&terrain, (void(foliage), nullptr), &trunks}",
      COOKED),
     ("a bake does not wait for the terrain", "samples/05b-editor-window/runtime/nav_runtime.cpp",
      '(code == "navigation.source.failed" && current_.kind == JobKind::Restore)', "false", EDITED),
@@ -125,6 +126,26 @@ MUTATIONS = [
     ("a crate is ground", SOURCES,
      "|| is_moved_by_the_solver(authored, node)",
      "|| (false && is_moved_by_the_solver(authored, node))", EDITED),
+    ("a bake is known by its computed points", "src/navigation/src/tile_identity.cpp",
+     "if (source.authored != 0) {", "if (source.authored != 0 && false) {", BAKED),
+    ("where a node's parent stands is no part of a bake", AUTHOR,
+     "authored.u64_value(parent != nullptr ? parent->authored : 0);", "authored.u64_value(0);", EDITED),
+    ("a record holds a computed place", AUTHOR,
+     "digest_.u64_value(mesh.digest);",
+     "digest_.u64_value(mesh.digest);\n    digest_.f64_value(placed(at, mesh.box).low[0]);", EDITED),
+    ("a mesh out of reach is part of a bake", AUTHOR,
+     "if (!within_reach(placed(at, mesh.box), false)) {", "if (row > 1000000) {", EDITED),
+    ("trees out of reach are part of a bake", AUTHOR,
+     "if (within_reach(round, true)) {", "if (within_reach(round, true) || radius > 0.0) {", EDITED),
+    ("an imported mesh is known by what it cooked to", SOURCES,
+     "if (record.empty()) {", "if (record.empty() || !record.empty()) {", EDITED),
+    ("a changed import is not noticed", SOURCES, "        digest.text(record);\n", "", EDITED),
+    ("a sculpted stroke is no part of a bake", "src/editor_backend/src/terrain_service.cpp",
+     "        author_modifier(decoded, index, authored);\n",
+     "        if (index > 1000000) {\n            author_modifier(decoded, index, authored);\n        }\n", SCULPTED),
+    ("paint is part of the ground", "src/editor_backend/src/terrain_service.cpp",
+     "if (!modifier.enabled || (brush && modifier.brush == BrushOp::Paint)) {",
+     "if (!modifier.enabled) {", SCULPTED),
     ("a stale mesh is packaged", COOK,
      "!=\n            record.source_fingerprint", "== 0 && 0 !=\n            record.source_fingerprint", COOKED),
 ]

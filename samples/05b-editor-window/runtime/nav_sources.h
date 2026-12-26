@@ -11,20 +11,28 @@
 #include <cy/core/math/shapes.h>
 #include <cy/core/memory/allocator.h>
 #include <cy/core/memory/array.h>
+#include <cy/editor/foliage_service.h>
 #include <cy/editor/navigation_service.h>
+#include <cy/editor/terrain_service.h>
 #include <cy/game_backend/trunk_colliders.h>
 #include <cy/scene/serialization/worldfile.h>
-#include <cy/terrain/region.h>
 
 #include <map>
 #include <memory>
 #include <string>
+#include <vector>
 
 namespace cy::sample::editor_window {
 
-/// The terrain as it is now. Each is null until it has been evaluated.
+class NavigationAuthor;
+struct AuthoredMesh;
+
+/// The terrain as it is now: as it was evaluated, and what it was evaluated from.
 struct NavigationGround {
-    const terrain::RegionSnapshot* surface = nullptr;
+    /// Null, or without a snapshot, until the terrain has been evaluated.
+    const editor::TerrainPreview* terrain = nullptr;
+    /// The painted plants and their trunks. Null until they have grown.
+    const editor::FoliagePreview* foliage = nullptr;
     const game_backend::TrunkStand* trunks = nullptr;
 };
 
@@ -42,7 +50,8 @@ public:
     /// that overlaps the mesh's world bounds, unless its node is a body the solver moves, and the
     /// terrain likewise. A trunk that reaches into such a surface is a pillar to go round. A world
     /// whose terrain is not there yet, or whose painted plants are not, is refused: the mesh would
-    /// have no floor, or lead through its trees.
+    /// have no floor, or lead through its trees. `NavSourceBuffers::authored` is a digest of the
+    /// records all of it came from (nav_author.h), which is what the bake is known by.
     [[nodiscard]] Status gather(const scene::serialization::World& authored,
                                 const NavigationGround& ground, u32 world,
                                 editor::NavSourceBuffers& out) noexcept;
@@ -55,16 +64,24 @@ public:
 private:
     struct LoadedMesh;
 
+    /// The import record that made the cooked mesh `reference`, or nothing when there is none.
+    [[nodiscard]] std::string import_record(const std::string& reference);
+    [[nodiscard]] Status load(const std::string& reference, LoadedMesh& out) noexcept;
     /// The mesh a reference names, loaded once. Null when it cannot be read.
     [[nodiscard]] const LoadedMesh* mesh(const std::string& reference) noexcept;
-    [[nodiscard]] Status gather_node(const scene::serialization::World& authored,
-                                     const scene::serialization::WorldNode& node,
+    [[nodiscard]] Status gather_node(const scene::serialization::World& authored, usize row,
                                      const Mat4& matrix, const NavigationGround& ground,
+                                     NavigationAuthor& author,
                                      editor::NavSourceBuffers& out) noexcept;
 
     Allocator* allocator_;
     std::string project_;
     std::map<std::string, std::unique_ptr<LoadedMesh>> meshes_;
+    struct ImportRecord {
+        std::string path;
+        std::string text;
+    };
+    std::vector<ImportRecord> imports_;
     u32 mesh_failures_ = 0;
 };
 

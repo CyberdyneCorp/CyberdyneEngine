@@ -21,7 +21,8 @@ using cy::Status;
 }  // namespace
 
 Status baked_navigation(const std::string& project, const cy::scene::serialization::World& world,
-                        const cy::terrain::RegionSnapshot& ground,
+                        const cy::editor::TerrainPreview& terrain,
+                        const cy::editor::FoliagePreview& foliage,
                         const backend::TrunkStand& trunks, std::vector<std::string>& out,
                         std::string& detail) {
     cy::Array<backend::NavigationWorldRecord> records(scratch());
@@ -35,7 +36,8 @@ Status baked_navigation(const std::string& project, const cy::scene::serializati
             return cy::make_unexpected(baked.error());
         }
         cy::editor::NavSourceBuffers now(scratch());
-        if (Status gathered = sources.gather(world, {&ground, &trunks}, record.world, now);
+        if (Status gathered =
+                sources.gather(world, {&terrain, &foliage, &trunks}, record.world, now);
             !gathered) {
             return gathered;
         }

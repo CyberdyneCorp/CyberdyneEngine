@@ -853,3 +853,27 @@ CY_TEST_CASE("the source fingerprint follows the pillars, and is what it was wit
     pillar.top.x += 0.01F;
     CY_CHECK_NE(source_fingerprint(bake, source, 1), with);
 }
+
+CY_TEST_CASE("a source is known by what its author made it from, not by a position's last bit") {
+    const NavBakeSettings bake = settings(NavBuildBackend::Engine);
+    testing::SourceGeometry geometry = square();
+    NavBakeSource source = source_of(geometry);
+    source.authored = 7;
+    const u64 here = source_fingerprint(bake, source, 1);
+
+    // The same world, on a machine that rounds a product another way.
+    geometry.vertices[5].x = std::nextafter(geometry.vertices[5].x, 100.0F);
+    NavBakeSource elsewhere = source_of(geometry);
+    CY_CHECK_NE(source_fingerprint(bake, elsewhere, 1),
+                source_fingerprint(bake, source_of(square()), 1));
+    elsewhere.authored = 7;
+    CY_CHECK_EQ(source_fingerprint(bake, elsewhere, 1), here);
+
+    elsewhere.authored = 8;
+    CY_CHECK_NE(source_fingerprint(bake, elsewhere, 1), here);
+    elsewhere.authored = 7;
+    CY_CHECK_NE(source_fingerprint(bake, elsewhere, 2), here);
+    NavBakeSettings wider = bake;
+    wider.agent_radius += 0.05F;
+    CY_CHECK_NE(source_fingerprint(wider, source, 1), here);
+}

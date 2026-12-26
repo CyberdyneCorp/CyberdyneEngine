@@ -5,10 +5,12 @@
 // asset. Shared by the navigation (nav_sources.h) and GI (gi_runtime.h) seams, which read the same
 // document.
 
+#include <cy/core/assets/hash.h>
 #include <cy/core/base/expected.h>
 #include <cy/core/memory/allocator.h>
 #include <cy/core/memory/array.h>
 #include <cy/import/mesh.h>
+#include <cy/import/primitive.h>
 #include <cy/scene/serialization/component_reader.h>
 #include <cy/scene/serialization/worldfile.h>
 
@@ -19,6 +21,22 @@ namespace cy::sample::editor_window {
 namespace ser = scene::serialization;
 
 using ser::ComponentReader;
+
+/// Whether a mesh reference names a `.cyprim` source rather than a cooked asset.
+[[nodiscard]] inline bool is_primitive(const std::string& reference) noexcept {
+    return reference.ends_with(".cyprim");
+}
+
+/// Where the cooked asset `reference` names is.
+[[nodiscard]] std::string cooked_path(const std::string& project, const std::string& reference);
+
+/// What a `.cyprim` source says.
+[[nodiscard]] Status read_primitive_spec(const std::string& path, Allocator& allocator,
+                                         import::PrimitiveSpec& out) noexcept;
+
+/// The content hash a cooked asset records.
+[[nodiscard]] Status read_cooked_content(const std::string& path, Allocator& allocator,
+                                         assets::ContentHash& out) noexcept;
 
 /// A `.cyprim` source's mesh, built by the importer's own primitive builder.
 [[nodiscard]] Status read_primitive_mesh(const std::string& path, Allocator& allocator,

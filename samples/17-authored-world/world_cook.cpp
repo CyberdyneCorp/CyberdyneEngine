@@ -260,11 +260,11 @@ private:
 }
 
 [[nodiscard]] Status carry_navigation(const CookRequest& request, const ser::World& world,
-                                      const cy::terrain::RegionSnapshot& ground,
+                                      const editor::TerrainPreview& terrain,
                                       const editor::FoliagePreview& foliage, Carrier& out,
                                       std::string& detail) {
     std::vector<std::string> baked;
-    Status carried = baked_navigation(request.project, world, ground,
+    Status carried = baked_navigation(request.project, world, terrain, foliage,
                                       sample::plants::trunks_of(foliage.painted(), foliage.keys()),
                                       baked, detail);
     for (const std::string& file : baked) {
@@ -401,8 +401,7 @@ Status cook_world(const CookRequest& request, CookReport& report, std::string& d
     if (Status carried = carry_sounds(request, world, carrier, detail); !carried) {
         return carried;
     }
-    if (Status carried =
-            carry_navigation(request, world, *terrain.snapshot(), foliage, carrier, detail);
+    if (Status carried = carry_navigation(request, world, terrain, foliage, carrier, detail);
         !carried) {
         return carried;
     }

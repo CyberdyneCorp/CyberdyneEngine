@@ -10,11 +10,13 @@
 // re-reading the world text, and `drain_service_events` runs the runtime's own requests. No
 // device is needed: the frame's view is recorded directly.
 
+#include <cy/core/assets/cooked.h>
 #include <cy/core/assets/file.h>
 #include <cy/core/memory/system_allocator.h>
 #include <cy/editor/composite_service.h>
 #include <cy/editor/material_service.h>
 #include <cy/editor/navigation_service.h>
+#include <cy/import/gltf.h>
 #include <cy/navigation/bake.h>
 #include <cy/navigation/debug.h>
 #include <cy/navigation/tile_identity.h>
@@ -40,7 +42,9 @@
 #include <utility>
 #include <vector>
 
+#include "authored_components.h"
 #include "nav_runtime.h"
+#include "nav_sources.h"
 #include "nav_test_support.h"
 #include "navigation_seam.h"
 
@@ -1032,12 +1036,14 @@ CY_TEST_CASE("editor runtime: trees under a surface make its bake stale, and oth
     CY_CHECK_FALSE(runtime.stale(wooded));
     CY_CHECK_NE(wooded.identity, bare.identity);
 
-    // Erased, the ground is the one the first bake was made on. Painted again, it is the second's.
+    // An erase is a stroke of its own. Undone, the bake is current again, and so is the first one
+    // when nothing is left that paints under the surface, or takes away what nothing painted.
     grow(runtime, {{kElsewhere}, {kUnder}, {kUnder, true}});
     CY_CHECK(runtime.stale(wooded));
-    CY_CHECK_FALSE(runtime.stale(bare));
-    grow(runtime, {{kElsewhere}, {kUnder}});
+    grow(runtime, {{kElsewhere, true}, {kUnder}});
     CY_CHECK_FALSE(runtime.stale(wooded));
+    grow(runtime, {{kUnder, true}, {kElsewhere}});
+    CY_CHECK_FALSE(runtime.stale(bare));
 }
 
 CY_TEST_CASE("editor runtime: a bake stands off every trunk under its surface") {
@@ -1129,4 +1135,139 @@ CY_TEST_CASE("editor runtime: what the solver moves is not baked as ground") {
     runtime.reload(text);
     // The crate is a box.
     CY_CHECK_EQ(triangles() + 12, with_crate);
+}
+
+namespace {
+
+[[nodiscard]] u64 known_by(Runtime& runtime) {
+    NavSourceBuffers sources(allocator());
+    CY_REQUIRE(runtime.source.gather(kMapWorld, sources).has_value());
+    return sources.authored;
+}
+
+/// The map on its terrain with a crate turned, stretched and hung from a turned node at `at`.
+[[nodiscard]] std::string with_hung_crate(std::string text, const std::string& at) {
+    return with_terrain(std::move(text)) +
+           "node 8 - \"nav\" \"Pivot\"\n  component 1\n"
+           "    field 1 0.18257418 0.36514837 0.5477226 0.73029673\n    field 2 " +
+           at +
+           "\n    field 3 1.1 0.9 1.3\n"
+           "node 9 8 \"nav\" \"Hung\"\n  component 1\n"
+           "    field 1 0.5 -0.5 0.5 0.5\n    field 2 1.7 0.4 -2.3\n    field 3 0.7 1.9 1.3\n"
+           "  component 2\n    field 4 \"nav_crate.cyprim\"\n    field 5 \"\"\n";
+}
+
+}  // namespace
+
+CY_TEST_CASE("editor runtime: a bake is known by the same number on every machine") {
+    // Computed on x86-64. A processor or a compiler that rounds a computed position another way
+    // reads the same records, so a bake made there is current here.
+    Runtime runtime;
+    runtime.reload(with_hung_crate(runtime.text, "7.3 0.2 6.1"));
+    CY_REQUIRE(
+        runtime.request("terrain.evaluate", terrain_stack(0.8F)).is(CY_SERVICE_EVENT_COMPLETED));
+    grow(runtime, {{kUnder}, {0.13F}, {kUnder, true}});
+    CY_CHECK_EQ(known_by(runtime), u64{6926245096484572531U});
+}
+
+CY_TEST_CASE("editor runtime: what is out of every surface's reach is no part of a bake") {
+    Runtime runtime;
+    const auto hung = [&](const char* at) {
+        runtime.reload(with_hung_crate(runtime.text, at));
+        CY_REQUIRE(runtime.request("terrain.evaluate", terrain_stack(0.0F))
+                       .is(CY_SERVICE_EVENT_COMPLETED));
+        return known_by(runtime);
+    };
+    const u64 under = hung("7.3 0.2 6.1");
+    CY_CHECK_NE(hung("7.3 0.2 6.2"), under);
+    const u64 away = hung("40 0.2 40");
+    CY_CHECK_NE(away, under);
+    CY_CHECK_EQ(hung("40 0.2 41"), away);
+    CY_CHECK_EQ(hung("7.3 20 6.1"), away);
+}
+
+namespace {
+
+constexpr const char* kImported = "00112233445566778899aabbccddeeff";
+
+/// A project with one cooked mesh, and what its import recorded beside its source.
+struct Imported {
+    std::string root;
+
+    Imported() {
+        static u32 counter = 0;
+        root = (std::filesystem::temp_directory_path() /
+                ("cy-nav-imported-" + std::to_string(::getpid()) + "-" + std::to_string(counter++)))
+                   .string();
+        std::filesystem::create_directories(root + "/.cy/cooked");
+        std::filesystem::create_directories(root + "/art/rocks");
+    }
+    ~Imported() {
+        std::error_code ignored;
+        std::filesystem::remove_all(root, ignored);
+    }
+    Imported(const Imported&) = delete;
+    Imported& operator=(const Imported&) = delete;
+    Imported(Imported&&) = delete;
+    Imported& operator=(Imported&&) = delete;
+
+    void write(const std::string& path, Span<const u8> bytes) const {
+        CY_REQUIRE(assets::fs::write_atomic((root + path).c_str(), bytes.data(), bytes.size())
+                       .has_value());
+    }
+    void record(const std::string& text) const {
+        write("/art/rocks/rock.glb.import",
+              {reinterpret_cast<const u8*>(text.data()), text.size()});
+    }
+    /// The crate as an import cooks it, its first corner `nudged` by the last bit.
+    void cook(bool nudged) const {
+        import::MeshData mesh;
+        CY_REQUIRE(read_primitive_mesh(std::string(CY_NAV_TEST_DATA) + "/nav_crate.cyprim",
+                                       allocator(), mesh)
+                       .has_value());
+        if (nudged) {
+            mesh.positions[0].x = std::nextafter(mesh.positions[0].x, 100.0F);
+        }
+        Array<u8> payload(allocator());
+        Array<u8> cooked(allocator());
+        CY_REQUIRE(import::write_cooked_mesh(mesh, payload).has_value());
+        CY_REQUIRE(assets::write_cooked_asset(assets::AssetKind::Mesh, {}, payload.span(), cooked)
+                       .has_value());
+        write("/.cy/cooked/" + std::string(kImported) + ".cyasset", cooked.span());
+    }
+
+    [[nodiscard]] u64 known_by() const {
+        Runtime runtime;
+        std::string text = edited(runtime.text, "nav_crate.cyprim", kImported);
+        text = edited(std::move(text), "    field 4 \"nav_ground.cyprim\"\n", "    field 4 \"\"\n");
+        runtime.reload(text);
+        NavigationSources sources(allocator(), root);
+        NavSourceBuffers out(allocator());
+        CY_REQUIRE(sources.gather(runtime.world, {}, kMapWorld, out).has_value());
+        CY_REQUIRE_EQ(sources.mesh_failures(), 0U);
+        CY_CHECK_GT(out.vertices.size(), usize{0});
+        return out.authored;
+    }
+};
+
+}  // namespace
+
+CY_TEST_CASE("editor runtime: an imported mesh is known by its import, not by what it cooked to") {
+    const Imported project;
+    const std::string record = "import_version = 1\nsource_hash = \"aa\"\nsub_asset.Rock = \"" +
+                               std::string(kImported) + "\"\n";
+    project.cook(false);
+    const u64 shared = project.known_by();
+    project.cook(true);
+    CY_CHECK_NE(project.known_by(), shared);
+
+    // Imported on each machine from the one source, which is what a project shares.
+    project.record(record);
+    const u64 imported = project.known_by();
+    project.cook(false);
+    CY_CHECK_EQ(project.known_by(), imported);
+    project.record(edited(record, "\"aa\"\n", "\"aa\"\r\n"));
+    CY_CHECK_EQ(project.known_by(), imported);
+    project.record(edited(record, "\"aa\"", "\"ab\""));
+    CY_CHECK_NE(project.known_by(), imported);
 }

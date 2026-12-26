@@ -147,6 +147,9 @@ the same on every host and can be stored (`hash_bytes` is seeded per process and
   triangle's layer, tag and area (defaults filled in), the surface and area volumes, the settings,
   the back end and the producer version. Obstacles and links are excluded: they are runtime overlays.
   A saved fingerprint that differs from a recomputed one means the bake is stale.
+  The last bit of a computed vertex depends on the processor and the compiler, so a host whose bakes
+  are shared between machines gives the source an `authored` digest of what its author made, which is
+  hashed in place of the geometry and the volumes (`source_digest.h` has the encoding).
 - `bake_identity(fingerprint, ordered digests)` names a bake. `mesh_bake_identity` computes it over a
   mesh's resident tiles in `ordered_tile_slots` order (layer, z, x).
 

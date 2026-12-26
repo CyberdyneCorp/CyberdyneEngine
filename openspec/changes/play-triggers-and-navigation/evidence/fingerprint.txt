@@ -1,0 +1,26 @@
+The same world on a processor that fuses a multiply with an add
+===============================================================
+
+CI's arm64 job refused the example level, baked on x86-64: "its baked mesh is stale". GCC fuses there unless
+told otherwise. No arm64 machine was at hand, so the units that compute positions (terrain, foliage, scene,
+maths, the importers, the samples' runtime) were compiled on x86-64 with
+
+    -mfma -ffp-contract=fast
+
+and linked into the cook, which read the committed level. Digests of each part of what a bake is made from:
+
+                         as built        fused
+    vertices   40,950    f486c643570e1eab f486c643570e1eab
+    trunks         34    dadf1ad2bcdfbee8 99a694e8c0cbf88d   differ
+    volumes               590d73ce33cec471 590d73ce33cec471
+    settings              df6804e2105220a4 df6804e2105220a4
+
+    fingerprint before    8621a6a463fb3233 798da810b2c113b8   differ: the refusal, reproduced
+    records after         6f8c476736dd6374 6f8c476736dd6374
+
+4 of the 34 trunk segments differ, by 0.95 micrometres at the most. The terrain's and the meshes' vertices
+happen to agree in this level; they are computed the same way and need not in another.
+
+integration.editor_window_navigation and integration.editor_backend_terrain hold two fingerprints as
+numbers, over sculpted ground, strokes and a mesh turned and stretched by two nodes. Both suites pass in the
+fused build as well.

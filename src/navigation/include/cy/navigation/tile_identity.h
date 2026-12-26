@@ -28,8 +28,10 @@ namespace cy::navigation {
 [[nodiscard]] u64 mesh_tile_digest(const NavMesh& mesh, u32 slot) noexcept;
 
 /// Hashes the vertices, the indices, each triangle's layer, tag and area (defaults filled in), the
-/// surface and area volumes, the settings, the back end and `producer_version`. The source's
-/// obstacles and links are excluded: they are applied without a rebuild.
+/// surface and area volumes, the settings, the back end and `producer_version`. A source with an
+/// `authored` digest is known by that instead of its geometry and volumes, and then the fingerprint
+/// is the same on every machine. The source's obstacles and links are excluded: they are applied
+/// without a rebuild.
 [[nodiscard]] u64 source_fingerprint(const NavBakeSettings& settings, const NavBakeSource& source,
                                      u32 producer_version) noexcept;
 

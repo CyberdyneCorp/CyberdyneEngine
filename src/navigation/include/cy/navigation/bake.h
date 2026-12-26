@@ -89,6 +89,10 @@ struct NavBakeSource {
     Span<const NavAreaVolume> areas;
     Span<const NavObstacleShape> obstacles;
     Span<const NavLink> links;
+    /// A digest of what an author made the geometry and the volumes from, or zero when there is
+    /// none. The source fingerprint takes it in their place: they are computed, and the last digit
+    /// of a computed position is not the same on every processor and compiler.
+    u64 authored = 0;
 };
 
 /// One tile of a bake, in the order the bake visited it: by layer, then z, then x.
