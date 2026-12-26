@@ -11,7 +11,8 @@ the cooked content cut into chunks, a signed manifest listing every file, the li
 and a changelog produced by tools/release/release.py:
 
     linux    <Name>-<version>-linux-<arch>.tar.gz   bin/, lib/ (RUNPATH $ORIGIN), content/;
-                                                    stripped, its symbols in a -symbols.tar.gz
+                                                    stripped, its symbols in a -symbols.tar.gz;
+                                                    a world also share/, its menu entry and icon
     windows  <Name>-<version>-windows-<arch>.zip    bin/ with the executable and its DLLs
     macos    <Name>-<version>-macos-<arch>.zip      <Name>.app, ad-hoc signed; the manifest in
                                                     Contents/Resources, the executable sealed by
@@ -21,6 +22,10 @@ THE BINARIES COME FROM ONE BUILD TREE AND ONE HOST. Nothing here cross-compiles:
 packaged on the operating system it runs on, out of the tree `just build-engine` wrote there, and
 asking for another is refused by name. Continuous integration packages each desktop target on its
 own runner from the build it already made (.github/workflows/ci.yml, `package`).
+
+A WORLD IS CALLED WHAT ITS PROJECT IS: identity.py reads the name, version and icon out of
+project.json, and the artefact, the executable, the window, the menu entry and the player's folder
+take them.
 
 WHAT IT REFUSES. A game this tree did not build (no Swift toolchain, no renderer) is refused naming
 the missing file rather than packaged without it. `--require-shipping` refuses a build tree that is
@@ -42,7 +47,7 @@ import subprocess
 import sys
 import tempfile
 import zipfile
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -50,11 +55,14 @@ sys.path.insert(0, str(ROOT / "tools" / "release"))
 sys.path.insert(0, str(ROOT / "tools" / "build"))
 sys.path.insert(0, str(ROOT / "tools" / "shaders"))
 
+import identity  # noqa: E402  — tools/ship/identity.py: what a project calls its game
 import release  # noqa: E402  — tools/release/release.py: the version and the changelog
 import source_digest  # noqa: E402  — tools/shaders/source_digest.py: what a material compiles from
 import symbols  # noqa: E402  — tools/build/symbols.py: stripping, and the symbols archived
 
 MODULE = "libCyGame_g0.so"
+#: The icon among a packaged world's content (samples/17-authored-world/game_icon.h).
+ICON = "icon.png"
 SYSTEM_LIBRARY_DIRS = ("/lib", "/lib64", "/usr/lib", "/usr/lib64", "/usr/local/lib")
 
 
@@ -76,6 +84,9 @@ class Game:
     # Content entry name -> (where it is: "build" or "source", path below that root, required).
     content: dict[str, tuple[str, str, bool]] = field(default_factory=dict)
     blurb: str = ""
+    # What a packaged project declares; the engine's version and no icon where it does not.
+    version: str = ""
+    icon: Path | None = None
 
 
 GAMES = {
@@ -162,6 +173,24 @@ SAMPLE_WORLD = AuthoredWorld(ROOT / "samples" / "17-authored-world" / "project",
                              "wood.cyground")
 
 
+def carrying(game: Game, project: Path) -> Game:
+    """`game` under the name, version and icon `project` declares, and as it was where it does not."""
+    try:
+        own = identity.read(project)
+    except identity.IdentityError as refusal:
+        raise PackageError(str(refusal)) from refusal
+    game = replace(game, version=own.version or "", icon=own.icon)
+    if own.name is None:
+        return game
+    return replace(game, title=own.name, application=own.name,
+                   executable=identity.program_name(own.name))
+
+
+def artefact_name(game: Game, build: Build, target: str) -> str:
+    name = "-".join(game.application.split())
+    return f"{name}-{game.version or build.version}-{target}-{architecture()}"
+
+
 @dataclass
 class Build:
     """The tree the binaries come from, and what it says about itself."""
@@ -207,7 +236,7 @@ def stage_documents(game: Game, build: Build, target: str, documents: Path) -> N
         written = release.changelog(argparse.Namespace(version=build.version, since=None,
                                                        output=scratch))
         shutil.copyfile(written, documents / "CHANGELOG.md")
-    (documents / "README.txt").write_text(readme(game, build, target))
+    (documents / "README.txt").write_text(readme(game, build, target), encoding="utf-8")
 
 
 def readme(game: Game, build: Build, target: str) -> str:
@@ -224,13 +253,18 @@ def readme(game: Game, build: Build, target: str) -> str:
         "macos": "This build has no Metal picture yet: it plays headless or reports the window "
                  "it could not draw.",
     }[target]
-    return (f"{game.title} {build.version} ({target}-{architecture()}, {build.profile} profile)\n"
-            f"\n{game.blurb}\n\nRun it: {run_line}\n\n{vulkan}\n\n"
+    menu = ("" if game.name != "world" else
+            "To have it in your desktop's menu, unpack it where it will stay and, from this folder:\n"
+            f"    mkdir -p ~/.local/bin && ln -sf \"$PWD/bin/{game.executable}\" ~/.local/bin/\n"
+            "    cp -r share ~/.local/\n\n")
+    return (f"{game.title} {game.version or build.version} "
+            f"({target}-{architecture()}, {build.profile} profile)\n"
+            f"\n{game.blurb}\n\nRun it: {run_line}\n\n{menu}{vulkan}\n\n"
             "At start it verifies every file against the signed manifest (ship.manifest) and "
             "refuses to run, naming the file, if one is missing, modified or not listed. Its "
             "settings file, crash reports and unpacked content live in your user directories; "
-            "the first line it prints names them.\n\nCHANGELOG.md is what changed. LICENSE and "
-            "THIRD_PARTY.md are the licences of the engine and of what it is built from.\n")
+            "the first line it prints names them.\n\nCHANGELOG.md is what changed in the engine. "
+            "LICENSE and THIRD_PARTY.md are the licences of the engine and of what it is built from.\n")
 
 
 def find_editor(named: str | None) -> Path:
@@ -252,6 +286,7 @@ def export_world(editor: Path, project: Path, world: str) -> AuthoredWorld:
     """Ask the editor for `world` as the engine is asked for it: what `world.ground.export` writes."""
     if not (project / world).is_file():
         raise PackageError(f"{project} has no world {world}")
+    carrying(GAMES["world"], project)  # A name it cannot carry is refused before the work starts.
     with tempfile.TemporaryDirectory(prefix="cy-export-") as scratch:
         script = Path(scratch) / "export.cyscript"
         script.write_text("world.ground.export\n")
@@ -326,6 +361,13 @@ def cook_world(build: Build, world: AuthoredWorld, out: Path, target: str,
     return cooked.stdout.strip()
 
 
+def stage_icon(build: Build, icon: Path, shipped: Path, target: str) -> None:
+    """The window's icon, once the decoder the game reads it with has read it."""
+    cook = build.directory / "samples" / "17-authored-world" / exe("cy_world_cook", target)
+    run([cook, "--icon", icon])
+    shutil.copyfile(icon, shipped)
+
+
 def compile_behaviours(build: Build, world: AuthoredWorld, cooked: Path) -> Path | None:
     """The project's Swift, compiled for shipping with the Swift runtime inside it, and the world
     started once with it. None for a world that runs no behaviour (its cook wrote no manifest)."""
@@ -359,6 +401,8 @@ def stage_content(game: Game, build: Build, content: Path, target: str,
     if game.name == "ship":
         install_ship_card(build, content / "install", target)
     if game.name == "world":
+        if game.icon is not None:
+            stage_icon(build, game.icon, content / ICON, target)
         print(cook_world(build, world, content / "world", target))
 
 
@@ -533,6 +577,8 @@ def stage(game: Game, build: Build, target: str, work: Path, name: str,
         module = (compile_behaviours(build, world, content / "world")
                   if game.name == "world" else None)
         stage_linux(game, build, root, symbol_store, module)
+        if game.name == "world":
+            identity.stage_desktop(root, game.title, game.executable, game.blurb, game.icon)
     stage_documents(game, build, target, root)
     return Staged(root, content, "ship.manifest", [])
 
@@ -541,7 +587,8 @@ def pack(staged: Staged, game: Game, build: Build, target: str, key: str | None)
     command = [build.tool(host_target()), "pack", "--root", staged.root,
                "--content", staged.content, "--manifest", staged.manifest,
                "--chunk-dir", staged.chunks,
-               "--game", game.name, "--title", game.title, "--version", build.version,
+               "--game", game.name, "--title", game.title,
+               "--application", game.application, "--version", game.version or build.version,
                "--revision", build.revision, "--target", f"{target}-{architecture()}",
                "--profile", build.profile]
     for sealed in staged.sealed:
@@ -590,7 +637,9 @@ def archive(staged: Staged, target: str, out: Path, name: str) -> Path:
 
 def package(game: Game, target: str, build: Build, out: Path, key: str | None,
             world: AuthoredWorld = SAMPLE_WORLD) -> Path:
-    name = f"{game.application}-{build.version}-{target}-{architecture()}"
+    if game.name == "world":
+        game = carrying(game, world.project)
+    name = artefact_name(game, build, target)
     with tempfile.TemporaryDirectory(prefix=f"cy-package-{game.name}-") as scratch:
         work = Path(scratch)
         symbol_store = work / "symbols"

@@ -27,6 +27,7 @@
 #include <memory>
 #include <string>
 
+#include "game_icon.h"
 #include "golden.h"
 #include "painted_plants.h"
 #include "play_arguments.h"
@@ -247,6 +248,8 @@ struct Arguments {
 
 [[nodiscard]] int play(AuthoredWorld& world, const Arguments& arguments) {
     cy::Allocator& allocator = cy::system_allocator(cy::MemoryDomain::Engine);
+    std::printf("world window title=\"%s\" icon=%d\n", arguments.play.options.title,
+                arguments.play.options.icon.width);
     cy::play::PlayHost host(allocator);
     if (Status opened = host.open(arguments.play.options); !opened) {
         // As the other games: a machine with no display or no device cannot play, and says so.
@@ -296,6 +299,21 @@ struct Arguments {
     return code;
 }
 
+/// The window under the name and icon the package's project declares; `icon` holds the pixels.
+void take_identity(cy::ship::Launch& launch, sample::authored::GameIcon& icon,
+                   cy::play::PlayOptions& options) {
+    using sample::authored::kIconName;
+    options.title = launch.title(options.title);
+    if (!launch.packaged() || launch.verification().manifest.find_content(kIconName) == nullptr) {
+        return;
+    }
+    if (const Status loaded = load_game_icon(launch.content("", kIconName), icon); !loaded) {
+        std::fprintf(stderr, "%s: the window has no icon: %s\n", kTag, loaded.error().message);
+        return;
+    }
+    options.icon = icon.image();
+}
+
 }  // namespace
 
 int main(int process_argc, char** process_argv) {
@@ -314,8 +332,10 @@ int main(int process_argc, char** process_argv) {
         arguments.world = launch.content("", "world");
         arguments.module = launch.library("", sample::authored::kModuleLibrary);
     }
+    sample::authored::GameIcon icon;
+    take_identity(launch, icon, arguments.play.options);
     cy::play::finish_play_arguments(
-        arguments.play, "CyberdyneWorld",
+        arguments.play, launch.application(),
         launch.packaged() ? launch.settings_file().string() : std::string());
 
     std::string detail;

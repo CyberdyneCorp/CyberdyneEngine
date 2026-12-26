@@ -89,12 +89,12 @@ void print_refusal(const Location& location, const Verification& verification) {
     return LaunchDirectories{base / "data", base / "config", base / "cache"};
 }
 
-[[nodiscard]] bool platform_directories(Sdl3Platform& platform, const LaunchSpec& spec,
+[[nodiscard]] bool platform_directories(Sdl3Platform& platform, const char* application,
                                         LaunchDirectories& out) {
     char buffer[4096];
     if (auto overridden = platform.environment_variable("CY_SHIP_USER_DIR", buffer, sizeof(buffer));
         overridden && *overridden > 0) {
-        out = directories_under(fs::path(buffer) / spec.application);
+        out = directories_under(fs::path(buffer) / application);
         return true;
     }
     using Query = Expected<usize, Error> (Sdl3Platform::*)(char*, usize) const;
@@ -134,6 +134,11 @@ const char* Launch::keep(std::string text) {
     return storage_.back().c_str();
 }
 
+const char* Launch::title(const char* development) const noexcept {
+    const std::string& named = verification_.manifest.title;
+    return packaged_ && !named.empty() ? named.c_str() : development;
+}
+
 const char* Launch::library(const char* development, const char* name) {
     if (!packaged_) {
         return development;
@@ -156,10 +161,11 @@ const char* Launch::content(const char* development, const char* name) {
 }
 
 bool start_at(const fs::path& executable, int argc, char** argv, const LaunchSpec& spec,
-              const LaunchDirectories* directories, Launch& out) {
+              const DirectoriesOf& directories, Launch& out) {
     const auto started = Clock::now();
     std::vector<std::string> player(argv + (argc > 0 ? 1 : 0), argv + (argc > 0 ? argc : 0));
     const std::string program = argc > 0 ? argv[0] : spec.game;
+    out.application_ = spec.application;
     out.packaged_ = locate_installation(executable, out.location_);
     if (!out.packaged_) {
         if (requires_installation()) {
@@ -173,17 +179,19 @@ bool start_at(const fs::path& executable, int argc, char** argv, const LaunchSpe
         out.set_arguments(std::move(player));
         return true;
     }
-    if (directories == nullptr) {
-        std::fprintf(stderr, "ship: refusing to start: the user directories are unknown\n");
-        return false;
-    }
-    out.directories_ = *directories;
     out.verification_ = verify_installation(out.location_, trusted_key());
     if (!out.verification_.ok()) {
         print_refusal(out.location_, out.verification_);
         return false;
     }
     const Manifest& manifest = out.verification_.manifest;
+    if (!manifest.application.empty()) {
+        out.application_ = manifest.application;
+    }
+    if (!directories || !directories(out.application(), out.directories_)) {
+        std::fprintf(stderr, "ship: refusing to start: the user directories are unknown\n");
+        return false;
+    }
     const auto materialising = Clock::now();
     std::string error;
     const fs::path cache =
@@ -235,9 +243,7 @@ bool user_directories(const char* application, LaunchDirectories& out) {
     if (!platform.initialise(0, nullptr)) {
         return false;
     }
-    LaunchSpec spec;
-    spec.application = application;
-    const bool known = platform_directories(platform, spec, out);
+    const bool known = platform_directories(platform, application, out);
     platform.shutdown();
     return known;
 }
@@ -253,15 +259,11 @@ bool start(int argc, char** argv, const LaunchSpec& spec, Launch& out) {
             executable = fs::path(buffer);
         }
     }
-    Location probe;
-    LaunchDirectories directories;
-    const bool packaged = locate_installation(executable, probe);
-    const bool known = packaged && initialised && platform_directories(platform, spec, directories);
     // The platform is the game's to initialise for itself: this one is shut down before it starts.
     if (initialised) {
         platform.shutdown();
     }
-    return start_at(executable, argc, argv, spec, known ? &directories : nullptr, out);
+    return start_at(executable, argc, argv, spec, user_directories, out);
 }
 
 }  // namespace cy::ship

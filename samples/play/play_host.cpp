@@ -148,6 +148,10 @@ Status PlayHost::open(const PlayOptions& options) noexcept {
         return make_unexpected(made.error());
     }
     platform.window = *made;
+    if (options.icon.pixels != nullptr) {
+        // A desktop with no window icons, or the dummy driver, is no reason not to play.
+        (void)platform.display.set_window_icon(platform.window, options.icon);
+    }
     ui_ = std::make_unique<PlayUi>(*allocator_);
     if (Status started = ui_->start(); !started) {
         return started;

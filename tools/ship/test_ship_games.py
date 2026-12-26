@@ -397,6 +397,8 @@ def package_games(build_dir: Path, out: Path, report: Report) -> list[tuple[pack
     made = []
     for game in package.games_for("all", build):
         try:
+            if game.name == "world":
+                game = package.carrying(game, package.SAMPLE_WORLD.project)
             made.append((game, package.package(game, package.host_target(), build, out, None)))
         except package.PackageError as refusal:
             report.gap(f"{game.name}: packaged", str(refusal))

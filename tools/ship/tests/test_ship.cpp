@@ -88,6 +88,8 @@ struct Fixture {
     fs::path root;
     fs::path content;
     Manifest manifest;
+    /// What the project declares its game to be called; empty for a game with a name of its own.
+    std::string application;
 
     explicit Fixture(const char* label) : scratch(label) {
         root = scratch.path() / "game";
@@ -106,6 +108,7 @@ struct Fixture {
         options.content = content;
         options.header.game = "test";
         options.header.title = "The Test Game";
+        options.header.application = application;
         options.header.version = "1.2.3";
         options.header.revision = "0123456789abcdef";
         options.header.target = "linux-x86_64";
@@ -190,6 +193,7 @@ CY_TEST_CASE(
     Manifest manifest;
     manifest.game = "rts";
     manifest.title = "CyberdyneEngine RTS";
+    manifest.application = "The RTS";
     manifest.version = "0.1.0";
     manifest.revision = "abc";
     manifest.target = "linux-x86_64";
@@ -216,6 +220,7 @@ CY_TEST_CASE(
     std::string error;
     CY_REQUIRE_MESSAGE(parse_manifest(text, read, error), error);
     CY_CHECK_EQ(write_manifest(read), text);
+    CY_CHECK_EQ(read.application, std::string("The RTS"));
     CY_CHECK_EQ(read.files[1].path, std::string("docs/Read Me.txt"));
     CY_CHECK(read.files[2].kind == FileKind::Sealed);
 
@@ -513,6 +518,14 @@ constexpr const char* kDefaults[] = {"--play"};
     return spec;
 }
 
+/// Those directories, whoever asks.
+[[nodiscard]] DirectoriesOf at(const LaunchDirectories& directories) {
+    return [directories](const char*, LaunchDirectories& out) {
+        out = directories;
+        return true;
+    };
+}
+
 [[nodiscard]] std::vector<std::string> arguments_of(Launch& launch) {
     return {launch.argv(), launch.argv() + launch.argc()};
 }
@@ -527,6 +540,8 @@ CY_TEST_CASE("a launch out of a build tree changes nothing") {
     Launch launch;
     CY_REQUIRE(start_at(scratch.path() / "samples" / "game", 2, argv, spec(), nullptr, launch));
     CY_CHECK_FALSE(launch.packaged());
+    CY_CHECK_EQ(std::string(launch.application()), std::string("TestGame"));
+    CY_CHECK_EQ(std::string(launch.title("development")), std::string("development"));
     CY_CHECK_EQ(arguments_of(launch), (std::vector<std::string>{"game", "--battle"}));
     CY_CHECK_EQ(std::string(launch.library("/build/libCyGame_g0.so", "libCyGame_g0.so")),
                 std::string("/build/libCyGame_g0.so"));
@@ -560,7 +575,7 @@ CY_TEST_CASE("a packaged launch verifies, materialises, and writes and applies t
     char program[] = "game";
     char* argv[] = {program, nullptr};
     Launch launch;
-    CY_REQUIRE(start_at(game.root / "bin" / "game", 1, argv, spec(), &directories, launch));
+    CY_REQUIRE(start_at(game.root / "bin" / "game", 1, argv, spec(), at(directories), launch));
     CY_CHECK(launch.packaged());
     // No arguments: the defaults, with the settings file's translation ahead of them.
     CY_CHECK_EQ(arguments_of(launch),
@@ -580,9 +595,45 @@ CY_TEST_CASE("a packaged launch verifies, materialises, and writes and applies t
     char size[] = "640x360";
     char* played[] = {program, play, window, size, nullptr};
     Launch again;
-    CY_REQUIRE(start_at(game.root / "bin" / "game", 4, played, spec(), &directories, again));
+    CY_REQUIRE(start_at(game.root / "bin" / "game", 4, played, spec(), at(directories), again));
     CY_CHECK_EQ(arguments_of(again), (std::vector<std::string>{"game", "--no-vsync", "--fullscreen",
                                                                "--play", "--window", "640x360"}));
+}
+
+CY_TEST_CASE("a packaged game keeps its player's files under the name its manifest gives it") {
+    Fixture game("named");
+    char program[] = "game";
+    char* argv[] = {program, nullptr};
+    for (const char* declared : {"", "My Game"}) {
+        game.application = declared;
+        game.pack_with(development_secret_key());
+        const std::string expected = *declared == '\0' ? "TestGame" : declared;
+        const DirectoriesOf directories = [&](const char* application, LaunchDirectories& out) {
+            const fs::path base = game.scratch.path() / "user" / application;
+            out = LaunchDirectories{base / "data", base / "config", base / "cache"};
+            return true;
+        };
+        Launch launch;
+        CY_REQUIRE(start_at(game.root / "bin" / "game", 1, argv, spec(), directories, launch));
+        CY_CHECK_EQ(std::string(launch.application()), expected);
+        CY_CHECK_EQ(std::string(launch.title("development")), std::string("The Test Game"));
+        CY_CHECK(fs::exists(game.scratch.path() / "user" / expected / "config" / "settings.cfg"));
+        CY_CHECK(fs::exists(game.scratch.path() / "user" / expected / "cache" / "content"));
+    }
+}
+
+CY_TEST_CASE("a manifest cannot send a player's files outside their folder") {
+    Fixture game("climbing");
+    game.pack_with(development_secret_key());
+    const std::string text = write_manifest(game.manifest);
+    for (const char* name : {"..", "a/b", "/tmp", "a\\b", "C:"}) {
+        std::string named = text;
+        named.insert(named.find("version "), "application " + std::string(name) + "\n");
+        Manifest read;
+        std::string error;
+        CY_CHECK_FALSE(parse_manifest(named, read, error));
+        CY_CHECK(error.find("not a folder's name") != std::string::npos);
+    }
 }
 
 CY_TEST_CASE("a stored setting replaces its line, keeps the rest, and is read back") {
@@ -626,7 +677,7 @@ CY_TEST_CASE("a packaged launch from a tampered installation does not start") {
     char program[] = "game";
     char* argv[] = {program, nullptr};
     Launch launch;
-    CY_CHECK_FALSE(start_at(game.root / "bin" / "game", 1, argv, spec(), &directories, launch));
+    CY_CHECK_FALSE(start_at(game.root / "bin" / "game", 1, argv, spec(), at(directories), launch));
     CY_CHECK(names(launch.verification(), ProblemKind::Modified, "content/chunk-0001.cychunk"));
     CY_CHECK_FALSE(fs::exists(directories.cache));
 
@@ -635,7 +686,8 @@ CY_TEST_CASE("a packaged launch from a tampered installation does not start") {
     planted.pack_with(development_secret_key());
     write_file(planted.root / "bin" / "libplanted.so", "not ours");
     Launch again;
-    CY_CHECK_FALSE(start_at(planted.root / "bin" / "game", 1, argv, spec(), &directories, again));
+    CY_CHECK_FALSE(
+        start_at(planted.root / "bin" / "game", 1, argv, spec(), at(directories), again));
     CY_CHECK(names(again.verification(), ProblemKind::Unlisted, "bin/libplanted.so"));
 }
 

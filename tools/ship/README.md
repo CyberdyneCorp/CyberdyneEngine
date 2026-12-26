@@ -20,11 +20,14 @@ just package-test                            smoke.ship_games: each artefact lau
 | `include/cy/ship/settings.h` | the settings file in the user's configuration directory |
 | `include/cy/ship/launch.h` | what a game's `main()` calls first: `cy::ship::start` |
 | `src/main.cpp` | `cy_ship pack \| verify \| read \| keygen \| public-key \| trusted` |
+| `identity.py`, `identity_cases.json` | the name, version and icon a project declares, why one is refused, and the menu entry; the cases the editor's tests are held to as well |
 | `package.py` | stages a game for a target, runs `cy_ship pack`, archives it |
 | `package_ios.py` | cross-compiles an iOS bundle, archives it as an `.ipa` or a zipped `.app`, re-verifies the archive, launches it on a simulator |
 | `test_ship_games.py` | `smoke.ship_games` |
 | `test_packaged_world.py` | `smoke.packaged_world`: a world painted by a staged editor, packaged, and its plants compared with the editor's |
 | `test_packaged_materials.py` | `smoke.packaged_materials`: a level's material graphs compiled by the cook, drawn by a game with no compiler, and compared with the viewport |
+| `test_playable_world.py` | `smoke.playable_world`: a level packaged, installed under its project's name and played |
+| `test_identity.py` | `integration.project_identity` |
 | `test_package_ios.py` | the iOS verifier on fabricated bundles; `just release-test` runs it |
 | `tests/test_ship.cpp` | `integration.ship_manifest` |
 
@@ -39,6 +42,10 @@ CyberdyneRTS-0.5.0-linux-x86_64/
   ship.manifest                  every file above, signed by ship.manifest.sig
   README.txt CHANGELOG.md LICENSE THIRD_PARTY.md
 ```
+
+A packaged world is named by its project ([the guide](../../docs/guides/shipping.md#a-world-made-in-the-editor))
+and also has `share/`: its menu entry and icon, laid out to be copied into `~/.local`. Its manifest has one more
+line, `application`, the folder its player's files are kept in.
 
 Windows is the same tree with `bin/` holding the executable and its DLLs, zipped. macOS is
 `CyberdyneRTS.app/Contents/{MacOS,Frameworks,Resources}` with the manifest and the chunks in

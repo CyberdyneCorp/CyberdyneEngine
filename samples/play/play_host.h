@@ -42,6 +42,7 @@
 #include <cy/core/base/types.h>
 #include <cy/core/math/vec.h>
 #include <cy/core/memory/allocator.h>
+#include <cy/core/platform/display_server.h>
 #include <cy/servers/input/server.h>
 
 #include <functional>
@@ -110,6 +111,8 @@ public:
 
 struct PlayOptions {
     const char* title = "CyberEngine";
+    /// The window's icon, read when it opens. Without pixels the desktop shows its own.
+    IconImage icon;
     i32 window_width = 1280;
     i32 window_height = 720;
     bool fullscreen = false;

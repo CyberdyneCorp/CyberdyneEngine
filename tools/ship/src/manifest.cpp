@@ -79,10 +79,18 @@ private:
             const char* name;
             std::string* field;
         };
-        const Text texts[] = {{"game", &out_.game},       {"title", &out_.title},
-                              {"version", &out_.version}, {"revision", &out_.revision},
-                              {"target", &out_.target},   {"profile", &out_.profile},
+        const Text texts[] = {{"game", &out_.game},
+                              {"title", &out_.title},
+                              {"application", &out_.application},
+                              {"version", &out_.version},
+                              {"revision", &out_.revision},
+                              {"target", &out_.target},
+                              {"profile", &out_.profile},
                               {"signer", &out_.signer}};
+        if (keyword == "application" &&
+            (!valid_relative_path(value) || value.find('/') != std::string_view::npos)) {
+            return fail("the application '" + std::string(value) + "' is not a folder's name");
+        }
         for (const Text& text : texts) {
             if (keyword == text.name) {
                 *text.field = std::string(value);
@@ -209,12 +217,18 @@ const ContentEntry* Manifest::find_content(std::string_view name) const noexcept
 std::string write_manifest(const Manifest& manifest) {
     std::string text = "cyship " + std::to_string(manifest.format) + "\n";
     const std::pair<const char*, const std::string*> headers[] = {
-        {"game", &manifest.game},       {"title", &manifest.title},
-        {"version", &manifest.version}, {"revision", &manifest.revision},
-        {"target", &manifest.target},   {"profile", &manifest.profile},
+        {"game", &manifest.game},
+        {"title", &manifest.title},
+        {"application", &manifest.application},
+        {"version", &manifest.version},
+        {"revision", &manifest.revision},
+        {"target", &manifest.target},
+        {"profile", &manifest.profile},
         {"signer", &manifest.signer}};
     for (const auto& [name, value] : headers) {
-        text += std::string(name) + " " + *value + "\n";
+        if (value != &manifest.application || !value->empty()) {
+            text += std::string(name) + " " + *value + "\n";
+        }
     }
     text += "chunk-bytes " + std::to_string(manifest.chunk_bytes) + "\n";
     text += "content-bytes " + std::to_string(manifest.content_bytes) + "\n";
