@@ -11,10 +11,17 @@
 - [x] 1.4 `crash_inspect.py --symbols`, and a stripped, moved probe symbolicated from the archive
       (`diagnostics.crash_symbols`)
 
+- [x] 1.5 The tails are filled with no trace open, and the runtime bridges base's diagnostics with the
+      crash handler (`diagnostics.crash`, modes `fatal` and `untraced`; `integration.diagnostics_log`;
+      `smoke.startup_order`)
+- [x] 1.6 A failed assertion's report carries its sanitised site and its message
+
 ## 2. Diagnostics recipes
 
 - [x] 2.1 `diagnose-logs`, `diagnose-profile`, `diagnose-bundle`
 - [x] 2.2 `tools/trace/test_bundle.py`, and a bundle packed from a real crash in `diagnostics.crash`
+- [x] 2.3 The bundle keeps files that share a name, packs only options of the report's configuration,
+      and finds reports in the engine's own order
 
 ## 3. Recipes
 

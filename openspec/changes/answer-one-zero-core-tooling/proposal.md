@@ -24,9 +24,11 @@ Reading them against the tree found defects, not only missing tests:
   `CY_FATAL_ASSERT` (stops in every profile). `kAssertionBehaviour` declares what each level does in
   each configuration, and a test compares the running build with it.
 - **Crash reports**: thread, registers, system, module build ids, and the tails of the log and the
-  trace, redacted under the capture's own policy. `crash_inspect.py --symbols <archive>` turns a
+  trace, redacted under the capture's own policy. The tails are kept with no trace open, which is how
+  a shipped game runs, and a failed assertion's report has its expression, site and message. `crash_inspect.py --symbols <archive>` turns a
   stripped binary's offsets into functions and lines.
-- **Diagnostics recipes**: `diagnose-logs`, `diagnose-profile`, `diagnose-bundle`.
+- **Diagnostics recipes**: `diagnose-logs`, `diagnose-profile`, `diagnose-bundle`. With no report
+  named they look where the engine writes one.
 - **`env-doctor`** checks `slangc`, the Vulkan validation layers and the platform kits.
 - **`maintenance-clean`** removes one named component after listing it and asking.
 - **`test-named`** runs tests of any kind by name, so documents need no raw `ctest`.

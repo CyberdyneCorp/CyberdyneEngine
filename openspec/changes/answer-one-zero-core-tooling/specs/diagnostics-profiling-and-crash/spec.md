@@ -52,4 +52,9 @@ allocation, locks, and subsystem re-entry where possible.
 
 #### Scenario: A failed assertion names itself with no trace open
 - **WHEN** a fatal assertion fails in a build that installed the crash handler and opened no trace
-- **THEN** the report SHALL carry the expression and its site rather than only the signal
+- **THEN** the report SHALL carry the expression, its site and its message rather than only the signal
+
+#### Scenario: The tails do not need a trace
+- **WHEN** a build that installed the crash handler and never opened a trace crashes
+- **THEN** the report SHALL hold the last log lines, and the last trace records of the critical and
+  important channels, that the process emitted before the crash
