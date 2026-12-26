@@ -270,8 +270,10 @@ Status PlaySession::build(const PlayConfiguration& configuration) noexcept {
             return attached;
         }
     }
-    if (Status named = name_authored(); !named) {
-        return named;
+    for (const Simulated& entry : simulated_) {
+        if (Status named = name_authored(entry); !named) {
+            return named;
+        }
     }
     for (const Simulated& entry : simulated_) {
         if (Status attached = attach_physics(nodes[entry.node], entry.entity); !attached) {
@@ -362,19 +364,13 @@ Status PlaySession::attach_to_parent(const Simulated& entry) noexcept {
     return tree_->node(entry.entity).set_parent(tree_->node(entities_[parent]));
 }
 
-Status PlaySession::name_authored() noexcept {
-    const Span<const ser::WorldNode> nodes = authored_->nodes();
-    for (const Simulated& entry : simulated_) {
-        const std::string_view name = authored_->text(nodes[entry.node].name);
-        // A path separates its segments with `/`, so a name holding one could never be found.
-        if (name.empty() || name.find('/') != std::string_view::npos) {
-            continue;
-        }
-        if (Status named = tree_->node(entry.entity).set_name(Name::intern(name)); !named) {
-            return named;
-        }
+Status PlaySession::name_authored(const Simulated& entry) noexcept {
+    const std::string_view name = authored_->text(authored_->nodes()[entry.node].name);
+    // A path separates its segments with `/`, so a name holding one could never be found.
+    if (name.empty() || name.find('/') != std::string_view::npos) {
+        return ok();
     }
-    return ok();
+    return tree_->node(entry.entity).set_name(Name::intern(name));
 }
 
 Status PlaySession::attach_physics(const ser::WorldNode& node, ecs::Entity entity) noexcept {
@@ -650,13 +646,16 @@ Status PlaySession::recreate_entity(u64 identity) noexcept {
                     "play: no live node in this session carries that authored identity");
     }
     const u32 node_index = entry->node;
+    const ser::WorldNode& node = authored_->nodes()[node_index];
+    const scene::Node old = tree_->node(entry->entity);
     const Transform before = entry->before;
-
-    if (Status detached = detach_physics(entry->entity); !detached) {
-        return detached;
+    Array<Carried> below(*allocator_);
+    if (Status listed = list_below(old, below); !listed) {
+        return listed;
     }
-    if (Status destroyed = tree_->destroy_node(tree_->node(entry->entity)); !destroyed) {
-        return destroyed;
+
+    if (Status detached = detach_physics(old.entity()); !detached) {
+        return detached;
     }
     // Drop the stale row and build a new one, rather than patching the entity in place: the entry
     // carries the PRE-PLAY placement that `stop()` restores, and reusing it is how the identity
@@ -664,21 +663,24 @@ Status PlaySession::recreate_entity(u64 identity) noexcept {
     const auto position = static_cast<usize>(entry - simulated_.data());
     simulated_.erase(position);
 
-    if (Status spawned = spawn_authored(authored_->nodes()[node_index], node_index); !spawned) {
+    if (Status spawned = spawn_authored(node, node_index); !spawned) {
         return spawned;
     }
     Simulated& fresh = simulated_[simulated_.size() - 1];
     fresh.before = before;  // the restore target is the pre-play placement, not the current one
-    if (Status attached = attach_to_parent(fresh); !attached) {
-        return attached;
+    if (Status replaced = replace_node(old, fresh); !replaced) {
+        return replaced;
     }
-    if (Status attached = attach_physics(authored_->nodes()[node_index], fresh.entity); !attached) {
+    if (Status attached = attach_physics(node, fresh.entity); !attached) {
         return attached;
     }
     if (Status propagated =
             scene::propagate(*tree_, scene::PropagationPhase::Simulation, nullptr, nullptr);
         !propagated) {
         return propagated;
+    }
+    if (Status carried = carry_bodies(below); !carried) {
+        return carried;
     }
     if (Status synced = bridge_->sync(); !synced) {
         return synced;
@@ -687,6 +689,84 @@ Status PlaySession::recreate_entity(u64 identity) noexcept {
         return joined;
     }
     report_.bodies = bridge_->tracked_bodies();
+    return ok();
+}
+
+Status PlaySession::list_below(scene::Node node, Array<Carried>& out) const noexcept {
+    Array<scene::Node> waiting(*allocator_);
+    if (Status listed = node.children(waiting); !listed) {
+        return listed;
+    }
+    while (!waiting.empty()) {
+        const scene::Node next = waiting[waiting.size() - 1];
+        waiting.pop_back();
+        if (Status kept = out.push_back({next.entity(), body_placement(next.entity())}); !kept) {
+            return kept;
+        }
+        if (Status listed = next.children(waiting); !listed) {
+            return listed;
+        }
+    }
+    return ok();
+}
+
+// What is below the old node goes to the new one BEFORE the old one is destroyed, because
+// destroying a node destroys what is below it.
+Status PlaySession::replace_node(scene::Node old, const Simulated& fresh) noexcept {
+    const scene::Node made = tree_->node(fresh.entity);
+    const scene::Node held_by = old.parent();
+    const u32 place = old.sibling_index();
+    if (Status attached = attach_to_parent(fresh); !attached) {
+        return attached;
+    }
+    if (old.is_ancestor_of(made)) {
+        // A behaviour put the authored parent below this node. It stays under what held it, where
+        // the author has it in the world.
+        Transform stands;
+        (void)ser::world_transform_of(*authored_, authored_->nodes()[fresh.node], stands);
+        if (Status attached = made.set_parent(held_by); !attached) {
+            return attached;
+        }
+        if (Status placed = made.set_world_transform(stands); !placed) {
+            return placed;
+        }
+    }
+    Array<scene::Node> children(*allocator_);
+    if (Status listed = old.children(children); !listed) {
+        return listed;
+    }
+    for (const scene::Node child : children) {
+        if (Status moved = child.set_parent(made); !moved) {
+            return moved;
+        }
+    }
+    if (Status destroyed = tree_->destroy_node(old); !destroyed) {
+        return destroyed;
+    }
+    // Only now, when the old node no longer has either.
+    if (Status named = name_authored(fresh); !named) {
+        return named;
+    }
+    return made.parent() == held_by ? made.set_sibling_index(place) : ok();
+}
+
+Status PlaySession::carry_bodies(Span<const Carried> below) noexcept {
+    for (const Carried& carried : below) {
+        const Transform stands = body_placement(carried.entity);
+        // A character is where it walked to, whatever its node is below.
+        if (stands == carried.stood || bridge_->character_of(carried.entity) != nullptr) {
+            continue;
+        }
+        const physics::BodyHandle body = bridge_->body_of(carried.entity);
+        if (body.is_null()) {
+            continue;
+        }
+        if (Status moved =
+                server_->set_body_transform(body, stands, physics::TeleportMode::Teleport);
+            !moved) {
+            return moved;
+        }
+    }
     return ok();
 }
 
@@ -711,25 +791,6 @@ Status PlaySession::set_restore_target(std::string_view text) noexcept {
     report_.restored_length_before = snapshot_.size();
     return ok();
 }
-
-namespace {
-
-/// What `stands` is below `parent`: `parent * relative_to(parent, stands)` is `stands`.
-/// `inverse(parent) * stands` is not, under a parent stretched along one axis.
-[[nodiscard]] Transform relative_to(const Transform& parent, const Transform& stands) noexcept {
-    const auto share = [](Vec3 part, Vec3 whole) {
-        // Nothing below a flattened axis can be told apart along it.
-        return Vec3{whole.x != 0.0F ? part.x / whole.x : 0.0F,
-                    whole.y != 0.0F ? part.y / whole.y : 0.0F,
-                    whole.z != 0.0F ? part.z / whole.z : 0.0F};
-    };
-    const Quat back = conjugate(parent.rotation);
-    return {back * stands.rotation,
-            share(back * (stands.translation - parent.translation), parent.scale),
-            share(stands.scale, parent.scale)};
-}
-
-}  // namespace
 
 // The file keeps the parents its author gave, and says nothing of where a node with no `Transform`
 // is. So a node still on what it was authored below is stored as it is on it, to the bit, and one
