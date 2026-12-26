@@ -34,6 +34,7 @@ cy_add_module(
         src/access.cpp
         src/backend.cpp
         src/device_identity.cpp
+        src/mapped_memory.cpp
         src/pipeline_cache_file.cpp
         src/types.cpp
         src/validation.cpp
