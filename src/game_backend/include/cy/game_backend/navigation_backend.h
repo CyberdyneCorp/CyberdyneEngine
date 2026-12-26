@@ -166,6 +166,8 @@ private:
         u32 stood_with = 0;
         /// How often it was given another slot because it could not get to the last.
         u32 moved_over = 0;
+        /// Whether it has come near its slot and nobody else is given it.
+        bool has_place = false;
     };
 
     /// Agents sent to one place together, from the order until the last has arrived or left.
@@ -248,8 +250,18 @@ private:
     [[nodiscard]] Status build_field(Group& group, const navigation::NavAgent& leader) noexcept;
     void refresh_fields() noexcept;
     void drop_empty_groups() noexcept;
-    [[nodiscard]] bool move_over(Agent& agent, navigation::NavAgent& component,
-                                 const Group& group) noexcept;
+    /// Whether nobody stands in `slot`, or has it as its place.
+    [[nodiscard]] bool place_free(const Agent& agent, Vec3 slot, const Group& group) noexcept;
+    /// Give the agent the nearest free slot of its group other than its own. False, and nothing
+    /// changed, with none free.
+    [[nodiscard]] bool take_nearest_place(Agent& agent, navigation::NavAgent& component,
+                                          const Group& group) noexcept;
+    /// A member that comes near its slot keeps it, or takes another when somebody stands there
+    /// already, so that it does not find out by pushing at them.
+    void claim_place(Agent& agent, navigation::NavAgent& component, const Group& group) noexcept;
+    /// Whether the agent is in nobody who stands.
+    [[nodiscard]] bool stands_clear(const Agent& agent, const navigation::NavAgent& component,
+                                    const Group& group) noexcept;
     [[nodiscard]] bool may_stand(const Agent& agent, const navigation::NavAgent& component,
                                  const Group& group) noexcept;
     void steer_in_group(Agent& agent, navigation::NavAgent& component, f32 dt) noexcept;

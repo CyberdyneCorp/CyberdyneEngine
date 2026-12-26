@@ -10,8 +10,13 @@ place. The members are matched to places in the order they stand, so that they c
   joins the two sides of a thin wall.
 - **A member's step is held to the field** (`group_step`). Avoidance pushes sideways, and pushed soldiers
   into walls that the field goes round.
-- **One that gets no nearer for a second takes the nearest free place**, four times at most, and then
-  stands. Without this the last of two hundred push at a crowd for ever.
+- **A member looks at its place from four places away.** When somebody stands there it goes straight to the nearest
+  free one, instead of finding out by pushing. Places in the order's own sequence keep the group in shape while it
+  walks; giving all of them only on arrival, the middle or the far side first, was tried and was slower. It looks
+  again on getting there, as somebody may have stopped in it since.
+- **One that keeps less than 15% of its pace for a second, behind somebody who stands, takes the nearest free
+  place**, four times at most, and then stands. Behind those who walk it is in a queue, and waits. A creep of
+  centimetres once counted as getting nearer, and the last of two hundred took 40 s.
 
 Not done: two groups crossing, or a group joining another that stands where it is sent, are only avoided
 locally.

@@ -62,8 +62,10 @@ soldier, Shift adds and lets go, and F takes all; and the camera moves, turns, z
 
 ## What you will notice
 
-- The last to arrive are slow to settle. Of two hundred sent through the pass, 156 stand 22 seconds after the order
-  and the last one after 40: they look for a free place at the edge of the crowd.
+- The last to arrive take a while. Of two hundred sent through the pass, 162 stand 22 seconds after the order and
+  the last one after 35: they go round those who stand.
+- The ground ends at the edge of the map, with sky behind it. More of it would cost the soldiers their shadows, as one
+  shadow map covers the whole world.
 - Soldiers avoid each other by steering, so in the pass they brush past one another.
 - A soldier hidden by others is hatched when it is selected, which is busy in a dense crowd.
 - In a window whose shape is not the picture's there are bars at the sides: the picture keeps the shape it started with.

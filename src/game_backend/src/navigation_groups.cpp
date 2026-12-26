@@ -23,15 +23,24 @@ using navigation::NavPathStatus;
 /// reaches, in slots.
 constexpr f32 kStalledSeconds = 1.0F;
 constexpr f32 kSettleSlots = 2.0F;
+/// And how long when nobody who stands is in its way.
+constexpr f32 kPatienceSeconds = 4.0F;
 /// How near one that stands counts as behind it, in slots.
 constexpr f32 kBehindSlots = 1.5F;
-/// Places to spare, for each member; how many a member tries; and how near another may be to a
-/// place, in slots, for it to be free.
+/// Places to spare for each member, and at least so many: all round the target, so that one sent
+/// where somebody stands has a place on its own side.
 constexpr f32 kSpareSlots = 0.5F;
+constexpr u32 kFewestSpare = 8;
+/// How many places a member tries; and how near another may be to one, in slots, for it to be free.
 constexpr u32 kMovesOver = 4;
+/// And how many while it is in somebody, as the crowd may leave it.
+constexpr u32 kMostMovesOver = 32;
 constexpr f32 kFreeSlots = 0.8F;
-/// What counts as nearer.
-constexpr f32 kNearer = 0.05F;
+/// From how far, in slots, a member sees whether its place is still free.
+constexpr f32 kClaimSlots = 4.0F;
+/// The share of its pace at which a member still gets nearer. One that creeps through those who
+/// stand is not on its way.
+constexpr f32 kLeastPace = 0.15F;
 /// The room between two members when the order names none, in the radii of the widest.
 constexpr f32 kDefaultRoom = 3.0F;
 /// A field's cells at most: beyond it they grow, and a passage narrower than one may be missed.
@@ -214,7 +223,8 @@ Status NavigationAdapter::form_group(Group& group, u32 tick) noexcept {
     Array<u32> taken(*allocator_);
     Status placed = navigation::group_slots(
         group.field, group.target, group.spacing,
-        group.members + static_cast<u32>(static_cast<f32>(group.members) * kSpareSlots) + 1U,
+        group.members +
+            std::max(kFewestSpare, static_cast<u32>(static_cast<f32>(group.members) * kSpareSlots)),
         slots);
     // More members than there is room for share the target, and stand where they get to.
     group.settle = group.spacing * (std::sqrt(static_cast<f32>(group.members)) + kSettleSlots);
@@ -236,6 +246,7 @@ Status NavigationAdapter::form_group(Group& group, u32 tick) noexcept {
         agent.least_walk = math::kInfinity;
         agent.stalled = 0.0F;
         agent.moved_over = 0;
+        agent.has_place = false;
         Vec3 first;
         const bool carried =
             agent.world == group.world && walks_as(component, rules) &&
@@ -258,21 +269,26 @@ void NavigationAdapter::refresh_fields() noexcept {
     }
 }
 
-bool NavigationAdapter::move_over(Agent& agent, NavAgent& component, const Group& group) noexcept {
+bool NavigationAdapter::place_free(const Agent& agent, Vec3 slot, const Group& group) noexcept {
     const f32 room = group.spacing * kFreeSlots;
-    const auto free = [&](Vec3 slot) {
-        return std::ranges::none_of(agents_, [&](const Agent& other) {
-            const NavAgent& theirs = component_of(other);
-            const bool walks = theirs.status == NavPathStatus::Following;
-            return other.entity != agent.entity && other.world == agent.world &&
-                   horizontal_distance(walks ? theirs.target : theirs.position, slot) < room;
-        });
-    };
+    return std::ranges::none_of(agents_, [&](const Agent& other) {
+        const NavAgent& theirs = component_of(other);
+        const bool walks = theirs.status == NavPathStatus::Following;
+        // One of a group that is still far from its slot may yet be given another.
+        const bool far = walks && other.group != 0 && !other.has_place;
+        return !far && other.entity != agent.entity && other.world == agent.world &&
+               horizontal_distance(walks ? theirs.target : theirs.position, slot) < room;
+    });
+}
+
+bool NavigationAdapter::take_nearest_place(Agent& agent, NavAgent& component,
+                                           const Group& group) noexcept {
     const Vec3* best = nullptr;
     f32 nearest = math::kInfinity;
     for (const Vec3& slot : group.slots) {
         const f32 away = horizontal_distance(slot, component.position);
-        if (away < nearest && free(slot)) {
+        // Not the one it has: it is given another because it cannot get there.
+        if (away < nearest && !(slot == component.target) && place_free(agent, slot, group)) {
             nearest = away;
             best = &slot;
         }
@@ -281,19 +297,46 @@ bool NavigationAdapter::move_over(Agent& agent, NavAgent& component, const Group
         return false;
     }
     component.target = *best;
+    agent.has_place = true;
     agent.nearest = math::kInfinity;
     agent.stalled = 0.0F;
-    ++agent.moved_over;
     return true;
+}
+
+void NavigationAdapter::claim_place(Agent& agent, NavAgent& component,
+                                    const Group& group) noexcept {
+    if (agent.has_place ||
+        horizontal_distance(component.position, component.target) > group.spacing * kClaimSlots) {
+        return;
+    }
+    agent.has_place = true;
+    if (!place_free(agent, component.target, group)) {
+        (void)take_nearest_place(agent, component, group);
+    }
+}
+
+bool NavigationAdapter::stands_clear(const Agent& agent, const NavAgent& component,
+                                     const Group& group) noexcept {
+    return std::ranges::none_of(agents_, [&](const Agent& other) {
+        const NavAgent& theirs = component_of(other);
+        const f32 bodies = component.avoidance.radius + theirs.avoidance.radius;
+        return other.entity != agent.entity && other.world == agent.world &&
+               theirs.status != NavPathStatus::Following &&
+               horizontal_distance(theirs.position, component.position) <
+                   std::min(bodies, group.spacing * kFreeSlots);
+    });
 }
 
 bool NavigationAdapter::may_stand(const Agent& agent, const NavAgent& component,
                                   const Group& group) noexcept {
-    // By the walk that is left, so nobody stands on the wrong side of a wall.
-    if (group.field.cost_at(component.position) <= group.settle) {
+    // Behind those who walk is a queue, which moves on; not for one that has been given another
+    // place, which is past it. By the walk that is left, so that nobody stands on the wrong side of
+    // a wall.
+    if ((agent.stalled >= kPatienceSeconds || agent.moved_over > 0) &&
+        group.field.cost_at(component.position) <= group.settle) {
         return true;
     }
-    // Or behind one of the group that stands: a doorway they fill is as far as anybody gets.
+    // Behind one of the group that stands: a doorway they fill is as far as anybody gets.
     return std::ranges::any_of(agents_, [&](const Agent& other) {
         if (other.stood_with != group.id || other.entity == agent.entity) {
             return false;
@@ -306,19 +349,26 @@ bool NavigationAdapter::may_stand(const Agent& agent, const NavAgent& component,
 
 void NavigationAdapter::steer_in_group(Agent& agent, NavAgent& component, f32 dt) noexcept {
     const Group& group = *find_group(agent.group);
+    claim_place(agent, component, group);
     const f32 to_slot = horizontal_distance(component.position, component.target);
     const f32 walk = group.field.cost_at(component.position);
     // Only a whole step nearer moves the mark, so a slow walk adds up to one.
-    const bool to_slot_nearer = to_slot < agent.nearest - kNearer;
-    const bool walk_shorter = walk < agent.least_walk - kNearer;
+    const f32 step = component.avoidance.max_speed * kLeastPace * kStalledSeconds;
+    const bool to_slot_nearer = to_slot < agent.nearest - step;
+    const bool walk_shorter = walk < agent.least_walk - step;
     agent.nearest = to_slot_nearer ? to_slot : agent.nearest;
     agent.least_walk = walk_shorter ? walk : agent.least_walk;
     agent.stalled = to_slot_nearer || walk_shorter ? 0.0F : agent.stalled + dt;
-    const bool stuck = agent.stalled >= kStalledSeconds && may_stand(agent, component, group);
-    if (stuck && agent.moved_over < kMovesOver && move_over(agent, component, group)) {
-        return;
-    }
-    if (to_slot <= component.arrival_distance || stuck) {
+    const bool there = to_slot <= component.arrival_distance;
+    if (there || (agent.stalled >= kStalledSeconds && may_stand(agent, component, group))) {
+        // Somebody may have stopped in its place since it was free.
+        const bool clear = stands_clear(agent, component, group);
+        const u32 tries = clear ? kMovesOver : kMostMovesOver;
+        if (!(there && clear) && agent.moved_over < tries &&
+            take_nearest_place(agent, component, group)) {
+            ++agent.moved_over;
+            return;
+        }
         agent.stood_with = group.id;
         leave_group(agent);
         raise_event(component, NavPathStatus::Arrived);

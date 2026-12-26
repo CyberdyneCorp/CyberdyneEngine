@@ -594,6 +594,67 @@ CY_TEST_CASE("a group walks round a wall on one field, without a path search for
     }
 }
 
+CY_TEST_CASE("one sent where another stands goes to the place beside it, and pushes at nobody") {
+    // REGRESSION. It walked at the other until it had got no nearer for a second, and a creep of
+    // centimetres counted as nearer: the last of two hundred took forty seconds to stand.
+    Level level(true);
+    const CyEntity standing = level.agent(Vec3{13.0F, 0.0F, 4.0F}, 0.35F);
+    const CyEntity sent = level.agent(Vec3{13.0F, 0.0F, 9.0F}, 0.35F);
+    level.tick();
+    const float target[3] = {13.0F, 0.0F, 4.0F};
+    level.tick([&] {
+        CY_REQUIRE(table().nav_group_move_to(level.engine(), &sent, 1U, target, 0.9F) ==
+                   CY_RESULT_OK);
+    });
+    f32 nearest = math::kInfinity;
+    u32 ticks = 0;
+    while (level.state(sent).status != static_cast<u32>(CY_NAV_PATH_STATUS_ARRIVED) &&
+           ticks < 600U) {
+        level.tick();
+        ++ticks;
+        const CyNavAgentState one = level.state(standing);
+        const CyNavAgentState other = level.state(sent);
+        nearest = std::min(nearest, std::hypot(one.position[0] - other.position[0],
+                                               one.position[2] - other.position[2]));
+    }
+    CY_CHECK_LT(ticks, 60U * 3U);
+    // Never in one another.
+    CY_CHECK_GT(nearest, 0.7F);
+}
+
+CY_TEST_CASE("one whose place is taken as it comes stands beside whoever took it") {
+    // REGRESSION. A place was looked at once, from afar. Whoever stopped in it after that was stood
+    // in.
+    Level level(true);
+    const CyEntity late = level.agent(Vec3{13.0F, 0.0F, 9.0F}, 0.35F);
+    const CyEntity taker = level.agent(Vec3{14.0F, 0.0F, 4.0F}, 0.35F);
+    level.tick();
+    const float target[3] = {13.0F, 0.0F, 4.0F};
+    level.tick([&] {
+        CY_REQUIRE(table().nav_group_move_to(level.engine(), &late, 1U, target, 0.9F) ==
+                   CY_RESULT_OK);
+    });
+    while (level.state(late).position[2] > 6.5F) {
+        level.tick();
+    }
+    level.tick([&] {
+        CY_REQUIRE(table().nav_agent_move_to(level.engine(), taker, target) == CY_RESULT_OK);
+    });
+    const auto stands = [&level](CyEntity entity) {
+        return level.state(entity).status == static_cast<u32>(CY_NAV_PATH_STATUS_ARRIVED);
+    };
+    for (u32 tick = 0; tick < 600U && !(stands(late) && stands(taker)); ++tick) {
+        level.tick();
+    }
+    CY_REQUIRE(stands(late));
+    CY_REQUIRE(stands(taker));
+    const CyNavAgentState one = level.state(late);
+    const CyNavAgentState other = level.state(taker);
+    CY_CHECK_GT(
+        std::hypot(one.position[0] - other.position[0], one.position[2] - other.position[2]),
+        0.69F);
+}
+
 CY_TEST_CASE("a group's walk is the same bytes on every run") {
     Level first(true);
     Level second(true);

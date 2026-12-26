@@ -20,6 +20,7 @@ a fix.
 | D6 | Play in the editor gave its solver less room for bodies than the package has, so a world could play in one and not the other | `gameplay-framework` | working | test case "the solver has room for two bodies on each node, and the trees", `integration.authored_play` |
 | D7 | `Ctrl+D` was bound to a command that did not exist | `editor-rust-application` | complete | the `duplicate` test cases of `cy-editor-services` |
 | D8 | A character was baked as an obstacle where its author put it, and rows of them shut each other in: 41 of 200 never arrived | `navigation` | working | test case "editor runtime: a model posed by a skeleton is not baked as ground", `integration.editor_window_navigation` |
+| D9 | The last of a group walked into those who stood, and one could stop inside another: the last of 200 took 40 s | `navigation` | working | test cases "one sent where another stands goes to the place beside it, and pushes at nobody" and "one whose place is taken as it comes stands beside whoever took it", `integration.game_backend_navigation` |
 
 ### Capability gaps: closed by step 1
 
@@ -35,10 +36,12 @@ Declared, not fixed. The step that meets each first is named.
 | Gap | Met by |
 |---|---|
 | `Spawn` is not available to a project's game, and an entity made while playing would not be drawn | Step 2: a barracks makes soldiers |
+| One shadow map is fitted to the whole world, so more ground means coarser shadows. A map of 96 m in 288 m of terrain hid the terrain's edge, and the soldiers lost their shadows | Step 2: fit the shadow to the view, then carry the ground on past the map |
+| The system may move the game's thread to one of a processor's slow cores: 25 to 41 of 1,250 frames over 16.7 ms, 0 and 2 when kept to the fast ones | M13 |
 | A posed model takes no material graph, so two factions cannot wear two colours | Step 3 |
 | The fog of war is not reachable from a project | Step 3 |
 | An agent sent alone, not in a group, can still be pushed off the mesh by the others; avoidance is soft for all | Step 3: fights are crowded |
-| The last of a large group are slow to find a free place: of 200 sent through the pass, 156 stand after 22 s and the last after 40 s | Step 3 |
+| A crowd fills from its near side as well as its far one, so the last arrive slowly: of 200 sent through the pass, 162 stand after 22 s and the last after 35 s | Step 3 |
 | A flow field is rebuilt whole when the mesh changes, and the mesh does not change while playing | Step 2: a building is an obstacle |
 | The ABI has no strategy camera; the game drives the camera's pose itself | none yet |
 | The picture keeps the size the window started with, and is letterboxed after | M13 |

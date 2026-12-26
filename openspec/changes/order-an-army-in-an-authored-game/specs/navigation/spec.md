@@ -16,6 +16,10 @@ order SHALL go to all of them or, when one is not an agent, to none.
 - **WHEN** the same agents are given the same order in two runs
 - **THEN** every agent SHALL be at the same place, bit for bit, at every tick
 
+#### Scenario: Somebody stands there already
+- **WHEN** an agent is sent to where another of its size stands
+- **THEN** it SHALL stand at a free place beside it, never having walked into it
+
 #### Scenario: One is not an agent
 - **WHEN** an order names an entity that is not an agent
 - **THEN** it SHALL be refused and nobody SHALL move

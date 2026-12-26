@@ -49,10 +49,8 @@ THERE, ON_THE_WAY = 2800, (450, 600, 750, 900)
 #: The walls by the pass: the middle and half the size of each, across and along the map.
 WALLS = (((40, 47), (0.45, 2.5)), ((41.6, 43.2), (1.8, 0.45)),
          ((56, 50), (0.45, 2.5)), ((54.4, 53.6), (1.8, 0.45)))
-#: Places are 1.3 m apart and a soldier stops within 0.3 m of its own, so two at their places are 0.7 m
-#: apart. A few give up on theirs and stand where the crowd lets them: how many pairs at most, and a little
-#: more than a soldier's shoulders are wide.
-AT_THEIR_PLACES, GAVE_UP, WIDE = 0.7, 4, 0.6
+#: How near two soldiers may stand: places are 1.3 m apart, and each stops within 0.3 m of its own.
+APART = 0.7
 #: The middle of the picture, and a place to its right.
 MIDDLE, ASIDE = (640, 360), (900, 360)
 #: The map's edge, how near it the camera looks, and where it starts.
@@ -118,10 +116,8 @@ def act_march(game: Game, report: Report) -> str:
     expect(" relative_mouse=0 " in said, "the game took the cursor")
     target, stand = place(first, "Banner"), soldiers(first)
     farthest = max(math.dist(target, at) for at in stand)
-    apart = sorted(math.dist(one, other) for index, one in enumerate(stand) for other in stand[:index])
-    nearest, close = apart[0], sum(each < AT_THEIR_PLACES for each in apart)
-    expect(nearest > WIDE, f"two soldiers stand in one another, {nearest:.2f} m apart")
-    expect(close <= GAVE_UP, f"{close} pairs stand closer than their places are")
+    nearest = min(math.dist(one, other) for index, one in enumerate(stand) for other in stand[:index])
+    expect(nearest > APART, f"two soldiers stand {nearest:.2f} m apart")
     # Two hundred spots 1.3 m apart fill a disc of some 10 m, more where a slope takes a side of it.
     expect(farthest < 18, f"a soldier stopped {farthest:.1f} m from where the army was sent")
     report.did("a box selects the army, and a right click sends it through the pass: all arrive",
