@@ -2,19 +2,27 @@ What two hundred soldiers cost. samples/12-rts packaged, played by play/take-the
 the window), 2026-12-26.
 
 i9-12900K, GeForce RTX 5060 (580.95.05), Linux; dev profile (-O1, asserts on); 1920x1080 full screen, no vsync,
-fixed clock, one tick a frame. The machine was shared: load average 7 to 8 of 24 threads. Budget 16.7 ms.
+fixed clock, one tick a frame. The machine was shared: load average 6 to 9 of 24 threads. Budget 16.7 ms.
 
-Frames 250 to 1500, the army on its way and arriving, in three runs, milliseconds:
+Frames 250 to 1500, the army on its way and arriving, milliseconds. Runs 1 to 3 as the system schedules them, runs 4
+and 5 kept to the processor's fast cores (taskset -c 0-15), one after another with nothing else on the device:
 
-              run 1              run 2              run 3
-              p50   p99   max    p50   p99   max    p50   p99   max
-  simulate    2.7   6.4   8.1    2.7   4.5   4.6    2.7   4.4   9.1
-  draw        5.9  10.9  12.1    6.0   8.5   9.1    6.1  10.2  13.0
-  frame       8.9  17.1  20.5    9.0  13.1  13.7    9.1  14.5  19.0
+              run 1         run 2         run 3         run 4         run 5
+              p50   p99     p50   p99     p50   p99     p50   p99     p50   p99
+  simulate    2.8   7.7     2.8   7.0     2.8   6.6     2.4   2.9     2.4   2.9
+  draw        6.5  13.0     6.5  11.9     6.4  12.1     5.7   6.7     5.8   9.5
+  frame       9.8  19.0     9.7  18.7     9.6  18.3     8.4   9.8     8.4  12.5
+  over 16.7   38            25            41            0             2
 
-  frames over 16.7 ms: 22, 0 and 2 of 1,250. The median holds the budget with room; the worst frames do not
-  always, on a shared machine in this profile. A quiet machine and a release build have not been measured.
-  the tick of the order, which builds the flow field: 9 to 14 ms in simulate, once
+  The slow frames are the processor's scheduling, not the game's work: simulate and the host's part of draw take twice
+  as long together, the wait for the device does not, and the same tick is not slow in another run. Kept off the
+  3.9 GHz cores they go away. A quiet machine and a release build have not been measured.
+
+What draw is spent on, run 4, p50 (timers put in for this and taken out again)
+  0.90 the instances and their poses; 1.70 culling and assembling the passes; 0.35 the rest of the preparation;
+  0.43 recording and submitting; 2.23 waiting for the device
+  a soldier's draw adds about 0.6 us to the host's part and 0.6 us to the device's (a line through all frames, 200 to
+  600 draws, on the larger map that was tried): 600 of them are some 0.7 ms of the frame
 
 What the last frame drew, the same in all three
   passes 7; draw calls 124 for what stands still (242 draws); 600 draws for the 200 soldiers, three each
@@ -25,6 +33,5 @@ What the two repairs were worth, measured as each was made, load average about 2
   the nearest polygon by its bounds      simulate p50 17.4 -> 2.9 ms
   no copy of the picture to the host     draw p50 9.6 -> 6.5 ms
 
-The march: the order is given in frame 200. 156 of 200 stand at frame 1500 and all at 2600. Nearest two at the end
-0.68 m, farthest from the banner 15.4 m. The digest over 2,800 ticks is the same in two runs and in Play:
-ebcd1fab1e9e5a8b.
+The march: the order is given in frame 200. 162 of 200 stand at frame 1500 and all at 2300. Nearest two at the end
+0.83 m, farthest from the banner 15.9 m. The digest is the same in two runs and in Play.
