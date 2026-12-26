@@ -17,6 +17,8 @@
 #include <cy/navigation/recast.h>
 #include <cy/test/test.h>
 
+#include "nav_fixture.h"
+
 using namespace cy;
 using namespace cy::navigation;
 
@@ -329,4 +331,22 @@ CY_TEST_CASE("tile rebuild diagnostics measure voxelisation time") {
     CY_CHECK_EQ(stats.tile_rebuilds, 1U);
     CY_CHECK_EQ(stats.tile_rebuild_time_ns, report.duration_ns);
     CY_CHECK_GT(stats.mean_rebuild_ms(), 0.0);
+}
+
+CY_TEST_CASE("find_nearest looks only at the polygons its extents reach") {
+    // REGRESSION. It measured the distance to every polygon of a tile, and two hundred agents ask
+    // it twice a tick for the height they stand at: seventeen milliseconds of a tick on a 96 m map.
+    // The case's CPU budget is the check: each of its lookups is over a tile of 4,096 polygons.
+    NavMesh mesh(allocator(), Name::intern("test.nav"), 64.0F);
+    CY_REQUIRE(
+        mesh.add_tile(testing::grid_tile(allocator(), TileCoord{0, 0, 0}, 64.0F, 64)).has_value());
+    u32 astray = 0;
+    for (u32 index = 0; index < 20000; ++index) {
+        const Vec3 point{0.5F + static_cast<f32>(index % 63), 0.3F,
+                         0.5F + static_cast<f32>(index % 61)};
+        Vec3 nearest;
+        const PolyRef found = mesh.find_nearest(point, Vec3{0.4F, 1.0F, 0.4F}, kAllAreas, nearest);
+        astray += found.valid() && length(nearest - Vec3{point.x, 0.0F, point.z}) < 1e-4F ? 0U : 1U;
+    }
+    CY_CHECK_EQ(astray, 0U);
 }

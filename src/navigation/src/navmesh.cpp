@@ -386,6 +386,7 @@ Expected<TileChange, Error> NavMesh::add_tile(NavTileData&& data) noexcept {
     tile.bounds = data.bounds;
     tile.vertices.clear();
     tile.polys.clear();
+    tile.poly_bounds.clear();
     tile.corners.clear();
     tile.neighbours.clear();
     tile.obstacle_area.clear();
@@ -398,6 +399,9 @@ Expected<TileChange, Error> NavMesh::add_tile(NavTileData&& data) noexcept {
     }
     if (Status appended = tile.corners.append(data.corners()); !appended) {
         return make_unexpected(appended.error());
+    }
+    if (Status bounded = bound_polys(tile); !bounded) {
+        return make_unexpected(bounded.error());
     }
     if (Status sized = tile.neighbours.resize(tile.corners.size()); !sized) {
         return make_unexpected(sized.error());
@@ -435,6 +439,21 @@ Expected<TileChange, Error> NavMesh::add_tile(NavTileData&& data) noexcept {
     return change;
 }
 
+Status NavMesh::bound_polys(Tile& tile) noexcept {
+    if (Status sized = tile.poly_bounds.resize(tile.polys.size()); !sized) {
+        return sized;
+    }
+    for (usize index = 0; index < tile.polys.size(); ++index) {
+        const NavPoly& poly = tile.polys[index];
+        Aabb bounds;
+        for (u32 corner = 0; corner < poly.corner_count; ++corner) {
+            bounds.grow(tile.vertices[tile.corners[poly.first_corner + corner]]);
+        }
+        tile.poly_bounds[index] = bounds;
+    }
+    return ok();
+}
+
 Status NavMesh::remove_tile(TileCoord coord) noexcept {
     const u32 slot = tile_slot(coord);
     if (slot == 0xFFFFFFFFu) {
@@ -449,6 +468,7 @@ Status NavMesh::remove_tile(TileCoord coord) noexcept {
     tile.resident = false;
     tile.vertices.clear();
     tile.polys.clear();
+    tile.poly_bounds.clear();
     tile.corners.clear();
     tile.neighbours.clear();
     tile.links.clear();
@@ -584,6 +604,9 @@ PolyRef NavMesh::find_nearest(Vec3 point, Vec3 extents, AreaMask areas,
             continue;
         }
         for (usize poly_index = 0; poly_index < tile.polys.size(); ++poly_index) {
+            if (!tile.poly_bounds[poly_index].intersects(search)) {
+                continue;
+            }
             const PolyRef ref =
                 PolyRef::make(static_cast<u32>(slot), tile.salt, static_cast<u32>(poly_index));
             if ((area_bit(effective_area(ref)) & areas) == 0) {
