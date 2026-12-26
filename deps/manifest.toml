@@ -39,7 +39,9 @@
 #   commit         the exact commit fetched. Never a branch, never a tag: a tag can be moved.
 #   repository     upstream URL.
 #   licence        SPDX identifier.
-#   licence_file   path to the full licence text within the upstream tree.
+#   licence_file   path to the full licence text within the upstream tree, or several separated by
+#                  commas. It has to be the text: a file that only names another is refused where
+#                  a game's notices are generated (cmake/shipping.cmake).
 #   optional       false when the engine always carries it.
 #   feature        the CY_* option that gates it, empty when `optional` is false.
 #   system_package true when a system-provided copy is acceptable, exposed as CY_SYSTEM_<NAME>.
@@ -55,7 +57,17 @@
 #   source_subdir  where the CMake project lives when it is not at the root of the tree.
 #   interface      the engine-owned interface it sits behind. This is the isolation the dependency
 #                  policy requires: its types appear nowhere else.
-#   scope          runtime | tool-time | test | development. What links it.
+#   scope          runtime | tool-time | test | development. What links it. A game that links a
+#                  tool-time or a test entry does not configure (cmake/shipping.cmake).
+#   area           the problem it solves, one of `AREAS` in tools/deps/policy.py. An area the engine
+#                  builds itself (`ENGINE_AREAS` there) is refused.
+#   headers        what its users include, separated by commas. tools/layercheck/ keeps each of
+#                  them inside the module that owns the dependency, and out of its public headers.
+#   adopted_by     the OpenSpec change that evaluated it. It must exist and name the dependency.
+#   maturity       one line: who maintains it and what has shipped with it.
+#   cost           one line: what it adds to a build, and what it brings with it.
+#   licence_exception  only for a runtime licence tools/deps/policy.py does not list as permissive:
+#                  why it is acceptable. No GPL, LGPL or AGPL licence can have one.
 #   justification  one line: why this is integrated rather than built.
 
 # --- THE SET M5 NAMED AND DID NOT INTEGRATE ------------------------------------------------------
@@ -115,6 +127,11 @@ cmake_target = "SDL3::SDL3"
 source_subdir = ""
 interface = "cy::Platform and cy::DisplayServer, implemented in platform/desktop-sdl3/"
 scope = "runtime"
+area = "windowing"
+headers = "SDL3/SDL.h, SDL3/SDL_vulkan.h"
+adopted_by = "implement-m0-ground"
+maturity = "Developed since 1998 and shipped in a large share of the commercial games on Linux; regular releases"
+cost = "A static library of 29 MB in a debug build before the linker drops what is unused; no transitive dependency"
 justification = "Window, event, and gamepad coverage across three desktop platforms, plus the controller database, which is maintenance rather than differentiation."
 
 [[dependency]]
@@ -134,6 +151,11 @@ cmake_target = "doctest::doctest"
 source_subdir = ""
 interface = "the CY_TEST_CASE wrapper in tests/, so the framework is replaceable"
 scope = "test"
+area = "test-framework"
+headers = "doctest/doctest.h"
+adopted_by = "implement-m0-ground"
+maturity = "In wide use since 2016"
+cost = "One header, compiled into test binaries only"
 justification = "A test framework is not differentiating, and doctest compiles roughly an order of magnitude faster than the alternative — see design.md section 5."
 
 [[dependency]]
@@ -151,6 +173,11 @@ cmake_target = "Tracy::TracyClient"
 source_subdir = ""
 interface = "a backend of the engine's own trace in src/core/diagnostics/, never a second timeline beside it"
 scope = "development"
+area = "profiler-capture"
+headers = "tracy/TracyC.h"
+adopted_by = "implement-m0-ground"
+maturity = "The common frame profiler of game engines, with regular releases"
+cost = "One client translation unit, in development builds only"
 justification = "An excellent frame profiler and viewer. The engine owns the trace schema and publishes into Tracy as one export of it."
 
 [[dependency]]
@@ -170,6 +197,11 @@ cmake_target = "libzstd_static"
 source_subdir = "build/cmake"
 interface = "the engine's compression interface in src/core/, which the trace writer and the package format consume"
 scope = "runtime"
+area = "compression"
+headers = "zstd.h"
+adopted_by = "implement-m0-ground"
+maturity = "RFC 8878, in the Linux kernel and most package managers"
+cost = "A static library of 10 MB in a debug build; no transitive dependency"
 justification = "Best-in-class ratio at the speeds the trace writer and the package format need. Offered under BSD-3-Clause or GPL-2.0 and taken under BSD-3-Clause."
 
 [[dependency]]
@@ -187,6 +219,11 @@ cmake_target = "BLAKE3::blake3"
 source_subdir = "c"
 interface = "the engine's hashing interface in src/core/, beneath derivation keys and content addressing"
 scope = "runtime"
+area = "hashing"
+headers = "blake3.h"
+adopted_by = "implement-m0-ground"
+maturity = "The reference implementation by the authors of the function"
+cost = "Under 0.5 MB; the C library only, without its TBB option"
 justification = "Cryptographic code is never hand-rolled, and the build graph's derivation keys need a fast tree hash. Offered under CC0-1.0, Apache-2.0 or Apache-2.0 WITH LLVM-exception and taken under CC0-1.0."
 
 # --- M11.e: the rest of `core/compression` and `core/crypto` ------------------------------------
@@ -220,6 +257,11 @@ cmake_target = "mbedcrypto"
 source_subdir = ""
 interface = "cy::crypto in src/core/crypto/include/cy/core/crypto/crypto.h; src/core/crypto/src/crypto.cpp is the only translation unit that includes an Mbed TLS header"
 scope = "runtime"
+area = "cryptography"
+headers = "mbedtls/gcm.h, mbedtls/sha256.h, mbedtls/md.h, mbedtls/hkdf.h, mbedtls/ctr_drbg.h, mbedtls/entropy.h"
+adopted_by = "adopt-mbedtls-crypto"
+maturity = "A long-term-support branch with a security process, shipped in embedded devices for more than a decade"
+cost = "0.6 MB: libmbedcrypto alone, configured to the primitives cy::crypto offers"
 justification = "Cryptographic code is never hand-rolled. AES-256-GCM, SHA-256, HMAC, HKDF and a seeded CTR_DRBG from the long-term-support branch of the library the dependency policy names, configured down to exactly those primitives. Offered under Apache-2.0 or GPL-2.0-or-later and taken under Apache-2.0."
 
 [[dependency]]
@@ -237,6 +279,11 @@ cmake_target = "lz4_static"
 source_subdir = "build/cmake"
 interface = "the engine's compression interface in src/core/assets/include/cy/core/assets/compression.h; src/core/assets/src/compression.cpp is the only translation unit that names an LZ4 symbol"
 scope = "runtime"
+area = "compression"
+headers = "lz4.h, lz4hc.h"
+adopted_by = "adopt-mbedtls-crypto"
+maturity = "In the Linux kernel and most package formats"
+cost = "Under 2 MB in a debug build; no transitive dependency"
 justification = "The fast end of per-entry package compression: decompression at memory speed for content where load time matters more than size. Only the library under lib/ is built and linked, which upstream licenses BSD-2-Clause; the command-line program (GPL-2.0) is never built."
 
 [[dependency]]
@@ -254,6 +301,11 @@ cmake_target = "libdeflate_static"
 source_subdir = ""
 interface = "the engine's compression interface in src/core/assets/include/cy/core/assets/compression.h; src/core/assets/src/compression.cpp is the only translation unit that names a libdeflate symbol"
 scope = "runtime"
+area = "compression"
+headers = "libdeflate.h"
+adopted_by = "adopt-mbedtls-crypto"
+maturity = "Maintained since 2016 and used by large image and archive tools"
+cost = "0.6 MB; no transitive dependency"
 justification = "Raw DEFLATE (RFC 1951), the method every other tool reads, for content exchanged with them. A whole-buffer codec that matches the engine's block-at-a-time interface exactly; the zlib and gzip wrappers and the gzip program are configured out."
 
 # --- Issue #87: the signed shipping manifest -------------------------------------------------------
@@ -285,6 +337,11 @@ cmake_target = "monocypher"
 source_subdir = ""
 interface = "cy::ship's signature interface in tools/ship/include/cy/ship/signature.h, and cy::net's primitives in src/networking/include/cy/networking/crypto.h; tools/ship/src/signature.cpp and src/networking/src/crypto.cpp are the only translation units that name a crypto_ symbol"
 scope = "runtime"
+area = "cryptography"
+headers = "monocypher.h, monocypher-ed25519.h"
+adopted_by = "add-shipping-packages"
+maturity = "Audited in 2020, with its fixes published"
+cost = "Two C files; no dependency, not even libc"
 justification = "Cryptographic code is never hand-rolled. A signed shipping manifest needs a signature scheme, Ed25519 (RFC 8032), and the secure network transport needs key agreement and authenticated encryption, X25519 and XChaCha20-Poly1305 with BLAKE2b: all in one audited, dependency-free C file and its companion, small enough to link into every shipped game and dedicated server. Offered under BSD-2-Clause or CC0-1.0 and taken under BSD-2-Clause."
 
 [[dependency]]
@@ -294,7 +351,7 @@ tag = "v1.4.304"
 commit = "d4a196d8c84e032d27f999adcea3075517c1c97f"
 repository = "https://github.com/KhronosGroup/Vulkan-Headers"
 licence = "Apache-2.0"
-licence_file = "LICENSE.md"
+licence_file = "LICENSES/Apache-2.0.txt, LICENSES/MIT.txt"
 optional = true
 feature = "CY_RENDERER_VULKAN"
 system_package = false
@@ -302,6 +359,11 @@ cmake_target = "Vulkan::Headers"
 source_subdir = ""
 interface = "cy::rhi in src/backends/rhi/, whose types are engine-owned; no Vulkan type appears above src/backends/"
 scope = "runtime"
+area = "graphics-api-loader"
+headers = "vulkan/vulkan.h, vulkan/vulkan_core.h"
+adopted_by = "implement-m3-first-light"
+maturity = "Published by Khronos with the specification"
+cost = "Headers only"
 justification = "The Khronos-published headers and the only definition of the API the Vulkan backend is written against. Headers only: the loader is resolved at run time by volk, so nothing links a Vulkan library."
 
 [[dependency]]
@@ -319,6 +381,11 @@ cmake_target = "volk"
 source_subdir = ""
 interface = "cy::rhi in src/backends/rhi/vulkan/, which is the only directory that names a Vulkan symbol"
 scope = "runtime"
+area = "graphics-api-loader"
+headers = "volk.h"
+adopted_by = "implement-m3-first-light"
+maturity = "The loader the Vulkan SDK itself carries"
+cost = "One C file"
 justification = "A meta-loader: entry points are fetched per device rather than through the loader's dispatch trampoline, which removes a per-call indirection and lets the engine link no Vulkan library at all. Writing one is a generated-code maintenance task with no differentiation in it."
 
 [[dependency]]
@@ -336,6 +403,11 @@ cmake_target = "GPUOpen::VulkanMemoryAllocator"
 source_subdir = ""
 interface = "the RHI's memory report and transient pool in src/backends/rhi/vulkan/; GPU bytes reach the engine through cy::MemoryDomain::Gpu and the shared pressure monitor, not through a second report"
 scope = "runtime"
+area = "gpu-memory-allocation"
+headers = "vk_mem_alloc.h"
+adopted_by = "implement-m3-first-light"
+maturity = "Published by AMD since 2017 and carried by the Vulkan SDK"
+cost = "One header, compiled in one translation unit"
 justification = "Suballocation, memory-type selection, defragmentation and VK_EXT_memory_budget tracking against a device's own heaps. An allocator is not differentiating and getting memory types wrong is a class of bug that only appears on the vendor nobody tested."
 
 [[dependency]]
@@ -353,6 +425,11 @@ cmake_target = "cy_pix_events_headers"
 source_subdir = "cy-not-a-subproject"
 interface = "the native D3D12 command buffer in src/backends/rhi-d3d12/, which uses Microsoft's event encoder so render-graph pass labels are readable by PIX"
 scope = "runtime"
+area = "gpu-capture-markers"
+headers = "pix3.h"
+adopted_by = "answer-one-zero-platform-tooling"
+maturity = "Published by Microsoft with PIX"
+cost = "Headers only, and only in a D3D12 build"
 justification = "PIX requires a versioned event blob rather than raw strings passed to ID3D12CommandList diagnostic methods; Microsoft's encoder keeps captures readable and the D3D12 debug layer clean."
 
 # --- M11.c: DXC, AND WHY IT IS NOT A TABLE -------------------------------------------------------
@@ -386,7 +463,7 @@ tag = "v2026.9.2"
 commit = "5ad2bcb74902fa5cf4344e9ee3dd33fa125883cb"
 repository = "https://github.com/shader-slang/slang"
 licence = "Apache-2.0 WITH LLVM-exception"
-licence_file = "LICENSE"
+licence_file = "LICENSES/Apache-2.0.txt, LICENSES/LLVM-exception.txt"
 optional = true
 feature = "CY_SHADER_SLANG"
 system_package = false
@@ -394,6 +471,11 @@ cmake_target = "slang"
 source_subdir = ""
 interface = "cy::shader::ShaderCompiler in src/backends/shader/slang/, which is the only directory that names a Slang symbol; the pipeline around it consumes SPIR-V"
 scope = "tool-time"
+area = "shader-compiler"
+headers = "slang.h, slang-com-ptr.h, slang-com-helper.h"
+adopted_by = "implement-m3-first-light"
+maturity = "Hosted by Khronos, with releases every few weeks"
+cost = "The largest build here, with glslang and SPIRV-Tools inside it; tool-time, so a game carries none of it"
 justification = "The authoring language `shader-system` adopts, and the compiler that lowers it to SPIR-V. Writing a shading language is a multi-year commitment that competes directly with building the renderer; Slang supplies generics, interfaces, modules and multi-target output and is designed for exactly this use."
 
 [[dependency]]
@@ -411,6 +493,11 @@ cmake_target = "Jolt"
 source_subdir = "Build"
 interface = "cy::physics::PhysicsServer in src/servers/physics/, implemented by src/backends/physics-jolt/, which is the only directory that names a JPH symbol"
 scope = "runtime"
+area = "rigid-body-physics"
+headers = "Jolt/Jolt.h, Jolt/Physics/Body/Body.h"
+adopted_by = "implement-m4-playable"
+maturity = "Shipped in Horizon Forbidden West"
+cost = "The largest runtime archive, 110 MB in a debug build before the linker drops what is unused; no transitive dependency"
 justification = "A mature, multithreaded, deterministic rigid-body solver under a permissive licence. Writing a competitive solver is a multi-year effort with no differentiating value for this engine, and `physics` says so outright."
 
 [[dependency]]
@@ -428,6 +515,11 @@ cmake_target = "miniaudio"
 source_subdir = ""
 interface = "cy::audio::AudioBackend in src/servers/audio/, implemented by src/backends/audio-miniaudio/, which is the only directory that names an ma_ symbol"
 scope = "runtime"
+area = "audio-device-and-codecs"
+headers = "miniaudio.h"
+adopted_by = "implement-m4-playable"
+maturity = "In wide use and maintained since 2017"
+cost = "One translation unit of 5 MB in a debug build; no transitive dependency"
 justification = "Device I/O, sample-rate and channel conversion, decoding and streaming across every platform this engine targets, in one permissively licensed file. `audio` names it as the default backend and bounds what it is used for: the engine's own bus graph, voice management and spatialisation policy sit above it, and miniaudio's node graph, high-level engine API and 3D spatialisation are deliberately not used. Offered as public domain or MIT-0 and taken under MIT-0."
 
 # --- Issue #87: Ogg Vorbis decoding ---------------------------------------------------------------
@@ -456,6 +548,11 @@ cmake_target = "stb_vorbis"
 source_subdir = ""
 interface = "cy::audio::AudioCodecs in src/servers/audio/, implemented by src/backends/audio-miniaudio/, whose src/vorbis_decoder.cpp is the only translation unit that names an stb_vorbis symbol"
 scope = "runtime"
+area = "audio-device-and-codecs"
+headers = "stb_vorbis.c"
+adopted_by = "add-audio-streaming-import"
+maturity = "In wide use since 2007"
+cost = "One C file"
 justification = "Ogg Vorbis is the compressed format `audio` names for streamed music, and decoding it is the one codec miniaudio leaves to a library it does not build. stb_vorbis is the decoder miniaudio's own Vorbis support is built on: a single file, no dependencies, no allocation outside the arena it is handed — which is what lets a stream's decoder memory be bounded and counted. Offered as MIT or public domain and taken under MIT."
 
 # --- M6: the two source-format libraries `asset-import-pipeline` names -----------------------------
@@ -482,6 +579,11 @@ cmake_target = "ufbx"
 source_subdir = ""
 interface = "cy::import::FbxImporter in tools/import/ — src/fbx.cpp and src/fbx_skeleton.cpp, the only translation units that name a ufbx_ symbol"
 scope = "tool-time"
+area = "model-parsing"
+headers = "ufbx.h"
+adopted_by = "implement-m6-scale"
+maturity = "Fuzzed and tested against exporters from every FBX version since 6.1; used by Godot and Blender"
+cost = "One C file, tool-time"
 justification = "FBX is a closed format whose several binary and ASCII generations are only tractable through a maintained parser, and `thirdparty-dependencies` names this one. It is a single C file with no dependencies, so the cost of carrying it is the cost of compiling it once. Offered as MIT or Unlicense and taken under MIT."
 
 [[dependency]]
@@ -499,6 +601,11 @@ cmake_target = "xatlas"
 source_subdir = ""
 interface = "cy::import::generate_uv2 in tools/import/, the only translation unit that names an xatlas symbol"
 scope = "tool-time"
+area = "uv-unwrapping"
+headers = "xatlas.h"
+adopted_by = "implement-m6-scale"
+maturity = "Derived from thekla_atlas, which shipped in The Witness; used by Godot"
+cost = "One C++ file, tool-time"
 justification = "Chart segmentation, parameterisation and packing for lightmap UVs, which `asset-import-pipeline` requires with a texel density, chart padding and a distortion limit. It is the library `thirdparty-dependencies` names, and the alternative is a research project. Upstream cuts no releases, so `tag` records the branch and the abbreviated commit the 40-character pin below belongs to."
 
 # --- M8.b: navmesh generation -------------------------------------------------------------------
@@ -532,8 +639,13 @@ feature = "CY_NAVIGATION"
 system_package = false
 cmake_target = "Recast"
 source_subdir = "Recast"
-interface = "cy::navigation::build_tile in src/navigation/, implemented by src/navigation/src/build_recast.cpp, which is the only translation unit that names an rc symbol"
-scope = "runtime"
+interface = "cy::navigation::build_tile in src/navigation/, implemented by src/navigation/src/build_recast.cpp in cy::navigation-recast, which the tools that bake link and a game does not"
+scope = "tool-time"
+area = "navmesh-voxelisation"
+headers = "Recast.h, RecastAlloc.h, DetourNavMesh.h"
+adopted_by = "implement-m8b-systems"
+maturity = "The navigation-mesh generator of most commercial engines since 2009"
+cost = "2 MB in a debug build: Recast alone, without Detour; tool-time"
 justification = "Voxelising source geometry and extracting walkable convex regions — the one navigation step `ai-system` names as not differentiating, and `navigation` specifies procedurally in Recast's own parameters: cell size and height, agent radius, height, climb and slope, region minimum and merge sizes, edge length and error, detail sample distance and error. It is the reference implementation of that algorithm and the alternative is a marching-squares research project. Detour is excluded by source_subdir; the runtime mesh, the queries, the hierarchy, flow fields, avoidance and crowds are engine code."
 
 # --- M8.b: SPATIAL ACOUSTICS ---------------------------------------------------------------------
@@ -671,6 +783,11 @@ cmake_target = "phonon"
 source_subdir = "core"
 interface = "cy::audio::AcousticsBackend in src/audio/include/cy/audio/acoustics.h, implemented by src/audio/src/acoustics.cpp, which is the only translation unit that may include phonon.h"
 scope = "runtime"
+area = "spatial-acoustics"
+headers = "phonon.h"
+adopted_by = "implement-m8c-spectacle"
+maturity = "Published by Valve and shipped in its own games"
+cost = "Optional and off by default, so a build pays for it only when asked"
 justification = "HRTF binaural rendering, ambisonic encoding and decoding, geometry-aware occlusion with material-dependent transmission, real-time reflections and sound propagation — the acoustic simulation `audio` names it for, and the one part of the audio stack that is a research field rather than an engineering task. The engine's own panning, attenuation, filter-based occlusion and reverb sends remain the fallback, so a build without it is a complete game."
 
 # --- M8.c: EIGEN, AND WHY A TRANSITIVE DEPENDENCY IS IN THIS FILE ---------------------------------
@@ -718,6 +835,12 @@ cmake_target = "cy_eigen_headers"
 source_subdir = "cy-not-a-subproject"
 interface = "none of the engine's own: it is ONNX Runtime's linear-algebra library, reached only from inside src/ml/src/onnxruntime_backend.cpp's dependency, and no engine header names an Eigen type"
 scope = "runtime"
+area = "inference"
+headers = "Eigen/Core, Eigen/Dense"
+licence_exception = "MPL-2.0 is file-level copyleft: it asks for the source of changed Eigen files and nothing of the program that links them. The engine changes none, and ONNX Runtime compiles Eigen with EIGEN_MPL2_ONLY. It arrives only with CY_ML_ONNXRUNTIME, which is off by default."
+adopted_by = "answer-one-zero-platform-tooling"
+maturity = "The standard C++ linear-algebra library since 2006"
+cost = "Headers, compiled inside ONNX Runtime; present only with it"
 justification = "ONNX Runtime's CPU kernels are written against Eigen and its thread pool is Eigen's. It is declared here rather than left to upstream's own fetch because upstream fetches it as a gitlab.com archive that answers 403 from this network, and because a library linked into a shipped game must appear in the licence report. The engine names no Eigen type and would not adopt it on its own."
 
 # --- M8.c: THE REFERENCE INFERENCE BACKEND -------------------------------------------------------
@@ -765,7 +888,7 @@ tag = "v1.20.1"
 commit = "5c1b7ccbff7e5141c1da7a9d963d660e5741c319"
 repository = "https://github.com/microsoft/onnxruntime"
 licence = "MIT"
-licence_file = "LICENSE"
+licence_file = "LICENSE, ThirdPartyNotices.txt"
 optional = true
 feature = "CY_ML_ONNXRUNTIME"
 system_package = false
@@ -773,6 +896,11 @@ cmake_target = "onnxruntime"
 source_subdir = "cmake"
 interface = "cy::ml::InferenceBackend in src/ml/include/cy/ml/backend.h, implemented by src/ml/src/onnxruntime_backend.cpp, which is the only translation unit that may include an onnxruntime header"
 scope = "runtime"
+area = "inference"
+headers = "onnxruntime_c_api.h, onnxruntime_cxx_api.h"
+adopted_by = "add-ai-and-ml-systems"
+maturity = "The reference runtime of the ONNX format, maintained by Microsoft"
+cost = "The heaviest optional entry, with a dozen dependencies of its own; off by default"
 justification = "Running a trained model: operator coverage across ONNX's opset, graph optimisation, and CPU kernels tuned per instruction set. `ml-inference` states outright that the engine SHALL NOT implement a neural runtime — 'operator coverage and per-device optimisation represent enormous investment with no differentiating benefit' — and names this one the portable default because it runs on every target the engine ships to and because its format is the interchange Core ML, DirectML and TensorRT import from. The asset model, the tensor and session API, the scheduling, the budget and the determinism boundary are engine code and are built with the option off."
 
 # --- M11.e: THE TEXT STACK (issue #86) -----------------------------------------------------------
@@ -815,6 +943,11 @@ cmake_target = "harfbuzz"
 source_subdir = ""
 interface = "cy::text::TextBackend::shape, implemented in src/backends/text-complete/src/harfbuzz_shaper.cpp, the only translation unit that includes hb.h"
 scope = "runtime"
+area = "text-shaping"
+headers = "hb.h, hb-ot.h"
+adopted_by = "add-text-stack"
+maturity = "The shaper of Firefox, Chrome, Android and most desktops"
+cost = "153 MB in a debug build before the linker drops what is unused; no transitive dependency here"
 justification = "OpenType shaping — GSUB substitution, GPOS positioning, the Arabic, Indic and Thai shapers, mark attachment and kerning — for every script the engine displays. `text-and-fonts`: correctness for the world's writing systems is only achievable with the mature library, and the in-tree Arabic joining stays as the minimal backend's path and as a test oracle."
 
 [[dependency]]
@@ -824,7 +957,7 @@ tag = "VER-2-14-3"
 commit = "0a0221a1347e2f1e07c395263540026e9a0aa7c7"
 repository = "https://github.com/freetype/freetype"
 licence = "FTL"
-licence_file = "LICENSE.TXT"
+licence_file = "docs/FTL.TXT"
 optional = true
 feature = "CY_TEXT"
 system_package = false
@@ -832,6 +965,11 @@ cmake_target = "freetype"
 source_subdir = ""
 interface = "cy::text::TextBackend's faces and rasterisation, implemented in src/backends/text-complete/src/freetype_faces.cpp, the only translation unit that includes ft2build.h"
 scope = "runtime"
+area = "font-rasterisation"
+headers = "ft2build.h, freetype/freetype.h"
+adopted_by = "add-text-stack"
+maturity = "Developed since 1996; the font rasteriser of Android and most Linux desktops"
+cost = "7 MB in a debug build; its optional codecs are off"
 justification = "TrueType, OpenType, TTC and WOFF parsing, variable-font instancing, hinting and anti-aliased outline rasterisation, plus COLR colour layers. Decades of format coverage and hinting refinement that are maintenance rather than differentiation. Dual-licensed FTL or GPLv2; the engine takes it under the FTL, whose only obligation is the credit THIRD_PARTY.md carries."
 
 [[dependency]]
@@ -849,6 +987,11 @@ cmake_target = "msdfgen-core"
 source_subdir = ""
 interface = "cy::text::RenderMode::SignedDistanceField, generated in src/backends/text-complete/src/msdf_generator.cpp from FreeType outlines; no msdfgen type leaves that file"
 scope = "runtime"
+area = "font-rasterisation"
+headers = "msdfgen.h"
+adopted_by = "add-text-stack"
+maturity = "The reference implementation by the author of the method"
+cost = "6 MB in a debug build: the core library only"
 justification = "Multi-channel signed distance fields, so one atlas entry draws a glyph sharply at any scale, rotation or in 3D. Small, focused and well solved; the core is used alone, over outlines FreeType decomposes, so it brings no dependency of its own."
 
 [[dependency]]
@@ -866,4 +1009,9 @@ cmake_target = "cy_icu_bidi"
 source_subdir = "cy-not-a-subproject"
 interface = "cy::text::TextBackend::resolve_bidi, implemented in src/backends/text-complete/src/icu_bidi.cpp, the only translation unit that includes a unicode/ header"
 scope = "runtime"
+area = "unicode-data"
+headers = "unicode/ubidi.h, unicode/uchar.h"
+adopted_by = "add-text-stack"
+maturity = "The Unicode Consortium's own library"
+cost = "Only its bidirectional-text sources are compiled"
 justification = "The Unicode Bidirectional Algorithm in full — isolating run sequences, N0 paired brackets and mirroring, which the in-tree algorithm approximates or omits. Only the data-free part of libicuuc is compiled; ICU has no CMake project, so cmake/dependencies.cmake names its sources, and the fetch is a 390 MB working tree for a sixteen-file build, which is the cost CY_TEXT_ICU=OFF removes."

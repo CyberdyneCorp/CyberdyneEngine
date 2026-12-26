@@ -32,6 +32,7 @@ import argparse
 import sys
 from pathlib import Path
 
+import policy
 import rust_crates
 from manifest import (
     REPO_ROOT,
@@ -76,8 +77,8 @@ alone.
 
 A dependency with a gating option is fetched, built and linked **only** when that option is on. A
 build with the option off contains none of its code, so the notices it requires do not apply to
-that build. The engine's runtime attribution reports the set for the build in hand rather than this
-whole table.
+that build. A game carries the notices of exactly what it links: `cy::attribution::notices()` in the
+program, and `licences.txt` in its package.
 
 | Dependency | Version | Licence | Included when | Links into |
 |---|---|---|---|---|
@@ -101,18 +102,25 @@ def _summary_row(dependency: Dependency) -> str:
 
 def _entry(dependency: Dependency) -> str:
     gate = f"`{dependency.gate}` is on" if dependency.gate else "always"
+    texts = ", ".join(f"[`{name}`]({dependency.licence_url(name)})"
+                      for name in dependency.licence_files)
+    exception = (f"\n- **Why this licence is accepted**: {dependency.licence_exception}"
+                 if dependency.licence_exception else "")
     return f"""\
 ### {dependency.name} {dependency.version}
 
 - **Upstream**: {dependency.repository}
 - **Pinned at**: `{dependency.commit}` (`{dependency.tag}`)
-- **Licence**: {dependency.licence}
-- **Licence text**: [`{dependency.licence_file}`]({dependency.licence_url}), and
-  `{dependency.licence_file}` at the root of the fetched source in any configured build tree
+- **Licence**: {dependency.licence}{exception}
+- **Licence text**: {texts}, in the fetched source of any configured build tree, and in the
+  notices of every game that links it
 - **Behind**: {dependency.interface}
 - **Included when**: {gate}
 - **Linked into**: {SCOPE_TEXT[dependency.scope]}
 - **Why integrated rather than built**: {dependency.justification}
+- **Maturity**: {dependency.maturity}
+- **Cost**: {dependency.cost}
+- **Evaluated in**: `openspec/changes/`, `{dependency.adopted_by}`
 """
 
 
@@ -185,6 +193,11 @@ def main(argv: list[str]) -> int:
         dependencies = load()
     except ManifestError as error:
         print(f"deps/manifest.toml: {error}", file=sys.stderr)
+        return 2
+    refused = policy.check(dependencies)
+    if refused:
+        for complaint in refused:
+            print(f"deps/manifest.toml: {complaint}", file=sys.stderr)
         return 2
     try:
         host_tools = load_host_tools()

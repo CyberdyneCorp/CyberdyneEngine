@@ -22,7 +22,8 @@ the same recipe runs — proves it can still fail, against fixtures.
 `manifest.toml` is the single source of truth for third-party dependencies the build fetches.
 Each entry records name, version, exact commit, licence and licence file, upstream URL, the
 engine-owned interface it sits behind, the feature option that gates it, whether a system copy is
-acceptable, what links it, and one line of justification. The file's own header documents every
+acceptable, what links it, one line of justification, and its evaluation: the area it is for, how
+mature it is, what it costs, its headers, and the OpenSpec change that adopted it. The file's own header documents every
 field and the format's restrictions.
 
 - `cmake/dependencies.cmake` reads it to drive `FetchContent` with pinned commits — never a branch
@@ -31,6 +32,19 @@ field and the format's restrictions.
   fails when that file is stale, and CI runs it.
 - Disabling a feature means its dependency is not fetched, not built and not linked.
   `just maintenance-deps-test` proves it rather than asserting it.
+
+## Adding one
+
+`tools/deps/policy.py` applies `thirdparty-dependencies` to every entry, and refuses:
+
+- a runtime dependency under GPL, LGPL or AGPL, whatever it says; any other licence outside the
+  permissive set unless `licence_exception` says why it is acceptable;
+- one for an area the engine builds itself, naming what a library there would have to replace;
+- one whose `adopted_by` change does not exist or never mentions it.
+
+So a new library starts with an OpenSpec change that evaluates it against the five criteria, and an
+area new to the engine is added to that file's table by the same change. A dependency scoped to tools
+or tests cannot be linked by a game: see [`cmake/shipping.cmake`](../cmake/shipping.cmake).
 
 ## The editor's crates
 

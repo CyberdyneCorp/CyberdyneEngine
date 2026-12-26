@@ -59,14 +59,16 @@ CASES = (
          expect=("src/rendering/graph/pass.cpp", "gpuapi:", "vulkan/vulkan.h", "src/backends/")),
     Case("thirdparty-above-backends", "check", False, checks=("thirdparty",),
          why="files above the backends that own them include a Jolt header, miniaudio.h, "
-             "stb_vorbis, and HarfBuzz and ICU headers",
+             "stb_vorbis, and HarfBuzz and ICU headers, and the owner of Jolt includes it in a "
+             "public header",
          expect=("src/servers/physics/body.cpp", "thirdparty:", "Jolt/Physics/Body/Body.h",
                  "src/backends/physics-jolt/",
                  "src/servers/audio/server.cpp", "miniaudio.h",
                  "src/servers/audio/stream.cpp", "stb_vorbis.c",
                  "src/backends/audio-miniaudio/",
                  "src/servers/text/server.cpp", "hb.h", "unicode/ubidi.h",
-                 "src/backends/text-complete/")),
+                 "src/backends/text-complete/",
+                 "physics-jolt/include/cy/backends/solver.h:7", "a public header includes")),
     Case("barrier-outside-graph", "check", False, checks=("barriers",),
          why="a render pass emits its own barrier instead of declaring a resource use",
          expect=("src/rendering/passes/depth_prepass.cpp", "barriers:", "record_barriers",
@@ -80,6 +82,11 @@ CASES = (
          expect=("samples/99-game/game/Player.swift:4", "camerapose:", "overridePose",
                  "src/gameplay/spectate.cpp:5", "override_pose", "Forbidden camera patterns"),
          absent=("Player.swift:6",)),
+    Case("host-conditional-in-rhi", "check", False, checks=("hostifdef",),
+         why="the Vulkan backend picks its own window system",
+         expect=("src/backends/rhi/vulkan/src/surface.cpp:4", "hostifdef:", "__linux__",
+                 "surface.cpp:6", "VK_USE_PLATFORM_WIN32_KHR", "DisplayServer"),
+         absent=("rhi-metal",)),
     Case("legal", "configure", True, why="downward links only"),
     Case("legal", "check", True,
          why="downward includes, SDL under platform/, no graphics API above it, Jolt and miniaudio "
@@ -137,6 +144,23 @@ def run_case(case: Case) -> Result:
     return Result(case, True, output=output)
 
 
+def uncovered_headers() -> list[str]:
+    """Every header deps/manifest.toml names that the checks would let any file include.
+
+    The tables in layercheck.py are what keeps a library inside its module, and a dependency nobody
+    added to them is isolated by nothing. So each header is offered to the checks in a file of the
+    renderer, which owns no library, and one that raises no finding is reported.
+    """
+    sys.path[:0] = [str(HERE), str(HERE.parent / "deps")]
+    import layercheck
+    import manifest
+
+    return [f"{dependency.name}: {header}"
+            for dependency in manifest.load() for header in dependency.header_names
+            if not layercheck.check_source_file("src/rendering/probe.cpp",
+                                                f"#include <{header}>\n")]
+
+
 def report(result: Result) -> None:
     case = result.case
     expectation = "passes" if case.must_pass else "fails"
@@ -159,9 +183,16 @@ def main() -> int:
     for result in results:
         report(result)
 
-    failed = [result for result in results if not result.ok]
+    uncovered = uncovered_headers()
+    print(f"{'FAIL' if uncovered else 'ok  '} every dependency in deps/manifest.toml is kept inside "
+          f"the module that owns it")
+    for header in uncovered:
+        print(f"     | {header} may be included from anywhere: give it a row in layercheck.py",
+              file=sys.stderr)
+
+    failed = [result for result in results if not result.ok] + uncovered
     elapsed = time.monotonic() - started
-    print(f"\nselftest: {len(results) - len(failed)}/{len(results)} passed ({elapsed:.1f} s)")
+    print(f"\nselftest: {len(failed)} failed of {len(results) + 1} checks ({elapsed:.1f} s)")
     return 1 if failed else 0
 
 

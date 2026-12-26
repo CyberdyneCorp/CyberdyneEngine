@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for the dependency gates: the licence policy, and the record's agreement with Cargo.lock.
+"""Tests for the dependency gates: the policy, and the record's agreement with Cargo.lock.
 
 WHY THIS FILE EXISTS AT ALL. `just maintenance-deps-check` reported green through the whole of M5.5
 while 386 third-party crates entered the tree undeclared, because the check compared THIRD_PARTY.md
@@ -17,13 +17,16 @@ Run directly, or through `just maintenance-deps-check`.
 
 from __future__ import annotations
 
+import re
 import sys
 import tempfile
+from dataclasses import replace
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import manifest as manifest_module  # noqa: E402
+import policy  # noqa: E402
 import rust_crates  # noqa: E402
 
 _cases: list[str] = []
@@ -129,11 +132,71 @@ def test_licence_expressions() -> None:
           named(copyleft, "permissive set"), "\n".join(copyleft))
 
 
+# --- The policy over deps/manifest.toml ----------------------------------------------------------
+
+
+def candidate(**changed) -> manifest_module.Dependency:
+    """zstd as deps/manifest.toml has it, which the policy accepts, with `changed` proposed."""
+    known = {dependency.name: dependency for dependency in manifest_module.load()}
+    return replace(known["zstd"], **changed)
+
+
+def refusal(name: str, proposed: manifest_module.Dependency, fragment: str) -> None:
+    complaints = policy.check([proposed])
+    check(name, named(complaints, fragment), "\n".join(complaints) or "no complaint was made")
+
+
+def test_dependency_policy() -> None:
+    """What `thirdparty-dependencies` refuses, each proposed as an otherwise acceptable entry."""
+    check("an acceptable dependency is accepted", not policy.check([candidate()]))
+    for licence in ("GPL-3.0-only", "LGPL-2.1-or-later", "AGPL-3.0-only"):
+        refusal(f"a runtime dependency under {licence} is refused, whatever it states",
+                candidate(licence=licence, licence_exception="it is only a little GPL"),
+                "No exception is possible")
+    refusal("a runtime licence nobody reviewed is refused", candidate(licence="SSPL-1.0"),
+            "states no licence_exception")
+    check("a permissive branch of a dual licence is taken",
+          not policy.check([candidate(licence="GPL-2.0-only OR Apache-2.0")]))
+    refusal("a dependency no change evaluated is refused", candidate(adopted_by="left-pad"),
+            "no such change")
+    refusal("a change that never mentions the dependency did not evaluate it",
+            candidate(name="left-pad"), "never mentions it")
+    for field in ("maturity", "cost", "interface"):
+        refusal(f"an evaluation without its {field} is refused", candidate(**{field: " "}),
+                f"says nothing for `{field}`")
+
+
+def test_engine_areas() -> None:
+    """What the engine builds itself is not somewhere to adopt a library."""
+    refusal("a general-purpose ECS library is refused", candidate(area="ecs-core"),
+            "designed together with the renderer and the job system")
+    refusal("audio middleware as the foundation is refused", candidate(area="audio-server"),
+            "voice budgets, tiering, job system use and asset residency")
+    refusal("a third-party effects runtime is refused", candidate(area="vfx-system"),
+            "GPU scene, sorting and budgets")
+    refusal("an area nobody argued for is refused", candidate(area="game-ai-middleware"),
+            "not an area the engine integrates")
+
+    text = (manifest_module.REPO_ROOT / "openspec/specs/thirdparty-dependencies/spec.md").read_text(
+        encoding="utf-8")
+    owned = text.split("### Requirement: What the engine builds itself")[1]
+    owned = owned.split("These are where engine-level")[0]
+    names = {" ".join(name.split()) for name in re.findall(r"\*\*(.+?)\*\*", owned, re.DOTALL)}
+    names.discard("not")
+    check("the areas refused are the ones the specification lists",
+          names == set(policy.ENGINE_AREAS),
+          "\n".join(sorted(names ^ set(policy.ENGINE_AREAS))))
+
+
 # --- The records in this repository ---------------------------------------------------------------
 
 
 def test_this_repository() -> None:
     """The gate over the tree as it stands, so a broken record fails here as well as in CI."""
+    refused = policy.check(manifest_module.load())
+    check("every dependency in deps/manifest.toml is one the policy accepts", not refused,
+          "\n".join(refused))
+
     crates = rust_crates.load()
     complaints = rust_crates.check(crates, rust_crates.load_lockfile())
     check("deps/rust-crates.toml agrees with editor/Cargo.lock", not complaints,
@@ -190,6 +253,8 @@ def main() -> int:
         test_lockfile_agreement()
         test_policy()
         test_licence_expressions()
+        test_dependency_policy()
+        test_engine_areas()
         test_this_repository()
         test_record_rules(Path(directory))
     passed = len(_cases) - len(_failures)
