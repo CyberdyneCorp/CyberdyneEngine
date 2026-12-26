@@ -710,14 +710,15 @@ fn selection_bounds(context: &dyn CommandContext) -> Result<Bounds> {
 
     let mut bounds: Option<Bounds> = None;
     for node in context.selection().nodes() {
-        let Some(Value::Vec3(lanes)) =
-            document
-                .content()
-                .field(node, binding.component, binding.translation)
-        else {
+        if document
+            .content()
+            .field(node, binding.component, binding.translation)
+            .is_none()
+        {
             continue;
-        };
-        let point = Bounds::point(Vec3::from_array(*lanes));
+        }
+        let stands = crate::lightmap_description::world_position(document, node);
+        let point = Bounds::point(Vec3::from_array(stands));
         bounds = Some(bounds.map_or(point, |existing| existing.union(point)));
     }
     bounds.ok_or_else(|| {
