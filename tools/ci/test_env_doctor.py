@@ -63,7 +63,8 @@ class Case:
     """One broken environment, and what the report must say about it."""
 
     def __init__(
-        self, name: str, *, remove=(), fake=None, failing=None, status: int, expected=()
+        self, name: str, *, remove=(), fake=None, failing=None, status: int, expected=(),
+        layer_version=None,
     ) -> None:
         self.name = name
         self.remove = remove
@@ -72,6 +73,9 @@ class Case:
         self.failing = failing or {}
         self.status = status
         self.expected = expected
+        # The API version of the only validation layer the loader's search can reach: a string for a
+        # manifest that names it, "" for no layer at all, None to leave the machine's own in place.
+        self.layer_version = layer_version
 
 
 def sandbox(directory: pathlib.Path, case: Case) -> pathlib.Path:
@@ -95,8 +99,22 @@ def sandbox(directory: pathlib.Path, case: Case) -> pathlib.Path:
     return binaries
 
 
-def run_doctor(root: pathlib.Path, binaries: pathlib.Path) -> subprocess.CompletedProcess:
-    environment = dict(os.environ)
+def isolate_layers(directory: pathlib.Path, version: str) -> dict[str, str]:
+    """An environment in which the Vulkan loader's search ends inside `directory`."""
+    layers = directory / "share" / "vulkan" / "explicit_layer.d"
+    layers.mkdir(parents=True)
+    if version:
+        (layers / "validation.json").write_text(
+            '{"layer": {"name": "VK_LAYER_KHRONOS_validation", "api_version": "%s"}}' % version,
+            encoding="utf-8")
+    share = str(directory / "share")
+    return {"XDG_DATA_HOME": share, "XDG_DATA_DIRS": share, "VK_LAYER_PATH": "",
+            "VK_ADD_LAYER_PATH": "", "VULKAN_SDK": ""}
+
+
+def run_doctor(root: pathlib.Path, binaries: pathlib.Path,
+               overrides: dict[str, str]) -> subprocess.CompletedProcess:
+    environment = {**os.environ, **overrides}
     environment["PATH"] = str(binaries)
     # CXX would name a compiler outside the sandbox, and the no-compiler case would then find one.
     # CY_CLANG_FORMAT and CY_CLANG_TIDY are here for the same reason: they name a binary by path, so
@@ -146,7 +164,10 @@ def check_emulated_runner_architecture(root: pathlib.Path) -> list[str]:
 def check(case: Case, root: pathlib.Path) -> list[str]:
     with tempfile.TemporaryDirectory() as directory:
         binaries = sandbox(pathlib.Path(directory), case)
-        result = run_doctor(root, binaries)
+        overrides = {}
+        if case.layer_version is not None:
+            overrides = isolate_layers(pathlib.Path(directory), case.layer_version)
+        result = run_doctor(root, binaries, overrides)
 
     report = result.stdout + result.stderr
     failures = []
@@ -165,7 +186,7 @@ def check(case: Case, root: pathlib.Path) -> list[str]:
 
 def cases() -> list[Case]:
     hint = NINJA_HINT.get(platform.system(), "install")
-    return [
+    found = [
         Case(
             "a healthy environment passes",
             status=0,
@@ -275,6 +296,61 @@ def cases() -> list[Case]:
                 r"pip install clang-format==22",
                 r"env-doctor: 1 problem\(s\) — clang-format",
             ),
+        ),
+        # The items found on disk rather than on PATH. The engine builds without them, so they are
+        # advisory; each still says what was found, what is needed and how to correct it.
+        Case(
+            "a slangc other than the pinned one is reported with both versions",
+            fake={"slangc": "2024.1.1"},
+            status=0,
+            expected=(r"^\s+advisory\s+slangc\s+2024\.1\.1\s+\S+; deps/manifest\.toml pins \d+",),
+        ),
+        Case(
+            "no slangc is not a problem, and says which version the build compiles",
+            remove=("slangc",),
+            status=0,
+            expected=(r"^\s+ok\s+slangc\s+[\d.]+\s+built from the source",),
+        ),
+    ]
+    if platform.system() == "Linux":
+        found += linux_cases()
+    return found
+
+
+def linux_cases() -> list[Case]:
+    """The validation layers and the cross kit, where the loader's search can be sandboxed."""
+    layer_hint = r"install it with: sudo apt install vulkan-validationlayers"
+    return [
+        Case(
+            "missing validation layers are named, with the package that has them",
+            layer_version="",
+            status=0,
+            expected=(r"^\s+advisory\s+validation\s+-\s+VK_LAYER_KHRONOS_validation is not installed",
+                      layer_hint),
+        ),
+        Case(
+            "validation layers older than the API the engine asks for are named as old",
+            layer_version="1.2.198",
+            status=0,
+            expected=(r"^\s+advisory\s+validation\s+1\.2\.198\s.*needs 1\.3 or later", layer_hint),
+        ),
+        Case(
+            "usable validation layers are found where the loader looks",
+            layer_version="1.3.275",
+            status=0,
+            expected=(r"^\s+ok\s+validation\s+1\.3\.275\s+\S+validation\.json",),
+        ),
+        Case(
+            "a missing cross compiler is named with the target it is for",
+            status=0,
+            expected=(r"^\s+advisory\s+arm64 kit\s+-\s+needed only for `--platform linux-arm64`",
+                      r"install it with: sudo apt install g\+\+-aarch64-linux-gnu"),
+        ),
+        Case(
+            "a cross compiler below the engine's minimum is named as old",
+            fake={"aarch64-linux-gnu-g++": "11.4.0"},
+            status=0,
+            expected=(r"^\s+advisory\s+arm64 kit\s+11\.4\.0\s.*needs 13 or later",),
         ),
     ]
 

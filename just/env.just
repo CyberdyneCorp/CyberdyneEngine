@@ -214,16 +214,9 @@ env-doctor *args:
     fi
     just _doctor-window-system "${platform}"
 
-    # ---- what this milestone deliberately does not check ------------------------------------------
-    # design.md §9: the Rust and Swift toolchains are M5 and M4, the shader compiler is M3. Their
-    # profile columns are reserved and unused; checking for a toolchain the build cannot use yet
-    # would report a problem nobody has.
-    echo
-    echo "  not checked yet, and why:"
-    echo "    slangc          M3 — the shader toolchain. CY_SHADER_SLANG builds Slang from source"
-    echo "                    through deps/manifest.toml, so no slangc on PATH is needed"
-    echo "    validation      M3 — graphics validation layers arrive with the renderer"
-    echo "    platform SDKs   M9, M10 — mobile and console-class targets"
+    # ---- the shader compiler, graphics validation and platform kits -------------------------------
+    # Found on disk rather than on PATH, and all advisory: the engine builds without any of them.
+    python3 tools/workflow/doctor.py "${platform}"
 
     echo
     just _report-overrides
