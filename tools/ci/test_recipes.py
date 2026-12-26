@@ -1941,6 +1941,38 @@ def the_jobs_benchmark_builds_only_its_runner(root: pathlib.Path) -> list[str]:
     return failures
 
 
+def load_ship_games(root: pathlib.Path):
+    """tools/ship/test_ship_games.py as a module, for what it decides without a packaged game."""
+    import importlib.util
+
+    path = root / "tools" / "ship" / "test_ship_games.py"
+    spec = importlib.util.spec_from_file_location("cy_ship_games_under_test", path)
+    ship_games = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = ship_games  # its dataclasses look their module up by name
+    spec.loader.exec_module(ship_games)
+    return ship_games
+
+
+def a_library_is_found_under_its_mac_symbol(root: pathlib.Path) -> list[str]:
+    """smoke.ship_games finds a packaged game's libraries in ELF's symbols and in Mach-O's.
+
+    A Mac puts an underscore before C's names, which the search did not allow for: every library
+    written in C went unseen there, and the suite failed with "the binary's symbols name no
+    library".
+    """
+    libraries_in = load_ship_games(root).libraries_in
+    cases = {
+        "an ELF binary's": ("0000 T SDL_Init\n0000 t JPH::BodyManager::BodyManager()\n",
+                            ["jolt", "sdl3"]),
+        "a Mach-O binary's": ("0000 T _SDL_Init\n0000 t JPH::BodyManager::BodyManager()\n",
+                              ["jolt", "sdl3"]),
+        "a game's own": ("0000 T my_SDL_Init\n0000 T game::play()\n", []),
+    }
+    return [f"{what} symbols name {found}, and not {wanted}"
+            for what, (symbols, wanted) in cases.items()
+            if (found := libraries_in(symbols)) != wanted]
+
+
 def a_traced_packaged_run_checks_no_leaks(root: pathlib.Path) -> list[str]:
     """smoke.ship_games runs a packaged game under strace with LeakSanitizer off, and only then.
 
@@ -1950,13 +1982,7 @@ def a_traced_packaged_run_checks_no_leaks(root: pathlib.Path) -> list[str]:
     ptrace at exit, and strace already holds them. Where strace and an AddressSanitizer compiler
     exist, the probe below reproduces that exit and shows the traced environment avoiding it.
     """
-    import importlib.util
-
-    path = root / "tools" / "ship" / "test_ship_games.py"
-    spec = importlib.util.spec_from_file_location("cy_ship_games_under_test", path)
-    ship_games = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = ship_games  # its dataclasses look their module up by name
-    spec.loader.exec_module(ship_games)
+    ship_games = load_ship_games(root)
 
     failures = []
     user = pathlib.Path("/nonexistent-user")
@@ -2317,6 +2343,7 @@ def main() -> int:
         ),
         "the jobs benchmark builds only its runner": the_jobs_benchmark_builds_only_its_runner,
         "a traced packaged run checks no leaks": a_traced_packaged_run_checks_no_leaks,
+        "a library is found under its Mac symbol": a_library_is_found_under_its_mac_symbol,
     }
 
     failed = 0

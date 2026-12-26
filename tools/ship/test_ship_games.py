@@ -107,6 +107,12 @@ LIBRARY_SYMBOLS = {
 }
 
 
+def libraries_in(symbols: str) -> list[str]:
+    """The libraries `nm -C` shows in a binary. Mach-O writes C's `SDL_Init` as `_SDL_Init`."""
+    return [library for library, symbol in LIBRARY_SYMBOLS.items()
+            if re.search(rf"(?<!\w)_?{symbol}", symbols)]
+
+
 def strace() -> str | None:
     """Linux's strace. Git for Windows ships an `strace` of its own that traces nothing here."""
     return shutil.which("strace") if platform.system() == "Linux" else None
@@ -324,8 +330,7 @@ class GameRun:
             return
         binary = self.build_dir / "samples" / self.game.directory / self.game.binary
         symbols = run(["nm", "-C", "--defined-only", binary], None, binary.parent, 60).stdout
-        linked = [library for library, symbol in LIBRARY_SYMBOLS.items()
-                  if re.search(rf"\b{symbol}", symbols)]
+        linked = libraries_in(symbols)
         expect("sdl3" in linked, f"{self.game.name}: the binary's symbols name no library")
         absent = [library for library in linked if library not in shipped]
         expect(not absent, f"{self.game.name}: licences.txt leaves out {', '.join(absent)}")
