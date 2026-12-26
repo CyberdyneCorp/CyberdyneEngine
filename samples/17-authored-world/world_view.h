@@ -41,6 +41,9 @@ public:
     [[nodiscard]] cy::Status draw(const Eye& eye, cy::f32 seconds,
                                   WorldPresence& presence) noexcept;
 
+    /// Whether `frame().pixels()` holds each picture drawn, as it does by default.
+    void keep_pixels(bool kept) noexcept { frame_.keep_pixels(kept); }
+
     /// What the next `draw` outlines, by node.
     [[nodiscard]] cy::rendering::selection::HighlightSet& marks() noexcept {
         return selection_.marks();

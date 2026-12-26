@@ -3623,8 +3623,14 @@ void AuthoredFrame::apply_lighting(FrameUpload& data, Vec3 eye, bool editor_ligh
     }
 }
 
-Status AuthoredFrame::execute_capture(AssemblyReport& report) noexcept {
-    Readback read{assembly_.resources().output, readback_, width_, height_, 0};
+void AuthoredFrame::record_pixel_capture(Readback& read) noexcept {
+    if (!pixels_kept_) {
+        // `output()` is left as the copy would leave it, and nothing that draws it is culled.
+        graph_.add_pass("editor frame shown", rhi::QueueKind::Graphics)
+            .read(read.output, rhi::Access::TransferRead)
+            .side_effect();
+        return;
+    }
     BufferRequest request;
     request.name = "editor authored capture";
     request.size = u64{width_} * height_ * sizeof(u32);
@@ -3637,6 +3643,27 @@ Status AuthoredFrame::execute_capture(AssemblyReport& report) noexcept {
     graph_.add_pass("editor capture host", rhi::QueueKind::Graphics)
         .read(destination, rhi::Access::HostRead)
         .side_effect();
+}
+
+Status AuthoredFrame::copy_pixels() noexcept {
+    if (!pixels_kept_) {
+        pixels_.clear();
+        return ok();
+    }
+    if (Status sized = pixels_.resize(usize{width_} * height_); !sized) {
+        return sized;
+    }
+    const void* mapped = device_->buffer_mapped_pointer(readback_);
+    if (mapped == nullptr) {
+        return fail(ErrorCode::Internal, "authored frame: readback not mapped");
+    }
+    std::memcpy(pixels_.data(), mapped, pixels_.size() * sizeof(u32));
+    return ok();
+}
+
+Status AuthoredFrame::execute_capture(AssemblyReport& report) noexcept {
+    Readback read{assembly_.resources().output, readback_, width_, height_, 0};
+    record_pixel_capture(read);
     Readback motion{assembly_.resources().velocity, motion_readback_, width_, height_,
                     motion_row_length_};
     record_motion_capture(motion);
@@ -3652,16 +3679,7 @@ Status AuthoredFrame::execute_capture(AssemblyReport& report) noexcept {
         executed = copy_motion_readback(motion);
     }
     if (executed) {
-        if (Status status = pixels_.resize(usize{width_} * height_); !status) {
-            executed = status;
-        } else {
-            const void* mapped = device_->buffer_mapped_pointer(readback_);
-            if (mapped == nullptr) {
-                executed = fail(ErrorCode::Internal, "authored frame: readback not mapped");
-            } else {
-                std::memcpy(pixels_.data(), mapped, pixels_.size() * sizeof(u32));
-            }
-        }
+        executed = copy_pixels();
     }
     executor.release();
     return executed;

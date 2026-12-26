@@ -304,6 +304,17 @@ struct Arguments {
     return 0;
 }
 
+/// What the last frame of a played world was drawn with.
+void print_drawn(const WorldView* view) {
+    if (view == nullptr) {
+        return;
+    }
+    const auto& drawn = view->frame().recorded();
+    std::printf("world drawn  passes=%u draw_calls=%u draws=%u skinned_draws=%u characters=%u\n",
+                drawn.passes, drawn.draw_calls, drawn.draws(), drawn.skinned_draws,
+                view->frame().characters());
+}
+
 /// What the open window was given, and what the platform said of its icon.
 void print_window(const cy::play::PlayHost& host, const cy::play::PlayOptions& options) {
     const std::string& refused = host.icon_refused();
@@ -338,6 +349,7 @@ void print_window(const cy::play::PlayHost& host, const cy::play::PlayOptions& o
     if (host.device() != nullptr) {
         view = std::make_unique<WorldView>(allocator, *host.device());
         ready = view->start(world, arguments.world, width, height);
+        view->keep_pixels(false);
         eye = arguments.placed ? eye : view->first_eye();
     }
     int code = 0;
@@ -354,6 +366,7 @@ void print_window(const cy::play::PlayHost& host, const cy::play::PlayOptions& o
             code = refused(detail, ready.error());
         } else if (const auto report = host.run(); report) {
             cy::play::print_play_report(*report);
+            print_drawn(view.get());
             code = arguments.state.empty() ? 0 : written(arguments.state, game.play().state());
         } else {
             code = failed("--play", report.error());
