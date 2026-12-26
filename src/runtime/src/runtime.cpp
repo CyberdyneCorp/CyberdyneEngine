@@ -236,8 +236,10 @@ Status Runtime::enter_platform() {
         }
         crash_handler_ = true;
         // Without a trace too: a shipped game opens none, and its failed assertion still has to
-        // name itself in the crash report rather than arrive as a bare SIGABRT.
+        // name itself in the crash report rather than arrive as a bare SIGABRT. The warnings the
+        // layers above emit belong in that report's log tail for the same reason.
         diag::install_assertion_bridge();
+        diag::install_diagnostic_bridge();
     }
 
     if (config_.trace_path != nullptr) {
@@ -261,6 +263,7 @@ void Runtime::leave_platform() {
         trace_open_ = false;
     }
     if (crash_handler_) {
+        diag::uninstall_diagnostic_bridge();
         diag::uninstall_assertion_bridge();
         diag::uninstall_crash_handler();
         crash_handler_ = false;

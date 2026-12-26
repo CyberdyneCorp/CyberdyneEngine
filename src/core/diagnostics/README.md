@@ -90,8 +90,11 @@ what happened with the row for the configuration it was built in.
 
 An ensure is an expression that is true when the condition held, so the caller recovers with an
 `if`. Each site reports once: an error on the timeline, a breadcrumb, and a rolling capture when
-`capture_on_ensure` applies. A shipped game opens no trace, so the runtime installs the bridge with
-the crash handler and a fatal assertion still names itself in the report.
+`capture_on_ensure` applies. A shipped game opens no trace, so the runtime installs both of base's
+bridges with the crash handler. A fatal assertion still puts its expression (`detail:`), its place
+(`site:`) and its message (`message:`) in the report, and what goes
+through base's diagnostic sink, gameplay's log through the C ABI included, is in the log tail as well
+as on standard error.
 
 ### Health, and what the crash artefact carries
 
@@ -131,8 +134,8 @@ into any artefact. `ExportPolicy` can be tightened and cannot be widened.
 | `capture.h` | the always-on rolling buffer, and the capture a declared condition triggers |
 | `reproduction.h` | the artefact that links a crash to a replay slice, and states its fidelity |
 
-The emission path, in order: one relaxed load of "is a trace open", one thread-local pointer, one
-monotonic clock read, one bounds check in the producer's own ring, and a `memcpy` of a record it
+The emission path while a trace is open, in order: one relaxed load of "is a trace open", one
+thread-local pointer, one monotonic clock read, one bounds check in the producer's own ring, and a `memcpy` of a record it
 composed on its stack. No allocation, no string formatting, no hashing, no lock, no call into
 another subsystem. A producer refused by the loss policy increments one relaxed counter and returns.
 
@@ -160,6 +163,8 @@ in this table rather than a gate.
 | State | ns per instant | +2 fields | scope pair |
 |---|---:|---:|---:|
 | compiled in, no trace open | 4–5 | 4–5 | 5–9 |
+| no trace, crash handler installed, verbose record | 4 | 4 | 7 |
+| no trace, crash handler installed, log line kept for the report | 67 | | |
 | log record below the level floor | 0.6 | | |
 | open, recording, artefact to `/dev/null` | 30–37 | 32–39 | 60–73 |
 | open, recording, artefact to disk (77 MB written) | ~43 | ~46 | ~85 |
@@ -244,9 +249,14 @@ reads that array and nothing else:
   #3 libc.so.6+0x0000000000045330 pc=0x00007f0ab7e45330
 ```
 
-**The tails come from two places.** The consumer leaves the newest records in fixed storage as it
-drains them, and the handler also walks what is still in each thread's ring, so the line logged just
-before the fault is there although no consumer ran after it (`src/tail.h`). A log field is rendered
+**The tails do not need a trace.** `RuntimeConfig::trace_path` is null by default, so a shipped game
+opens none. From the moment a crash handler is installed, a producer with no trace open writes to the
+tails itself: every log line that passes its level, and the records of the critical and important
+channels. Verbose and sampled records are kept only while a trace is open. With one open the tails
+come from two places. The consumer leaves the newest records in fixed storage as it drains them, and
+the handler also walks what is still in each thread's ring, so the line logged just before the fault
+is there although no consumer ran after it (`src/tail.h`). `thread=` is the operating system's
+identifier, the one the report's `thread:` line gives for the thread that died. A log field is rendered
 under the report's own policy: a value above the ceiling is `<redacted>`, and an absolute path inside
 a message is cut to its file name.
 

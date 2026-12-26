@@ -16,6 +16,7 @@ using format::FieldRecord;
 using format::RecordBody;
 using format::RecordHeader;
 
+std::atomic<bool> g_armed{false};
 std::atomic<u8> g_ceiling{static_cast<u8>(Privacy::PotentiallyPersonal)};
 
 /// A text buffer that truncates.
@@ -163,42 +164,63 @@ void render_fields(char* out, const u8* record, u32 size) noexcept {
     }
 }
 
-/// A single-writer ring whose slots are published by sequence, as the breadcrumb ring's are.
+/// A ring any thread may write, whose slots are published by sequence as the breadcrumb ring's are.
+/// A writer owns its slot from claim() to publish(). One that finds the slot taken, or already
+/// holding something newer, was lapped by the whole ring and drops its record rather than wait.
 template <class Entry, u32 Capacity>
 class TailRing {
 public:
-    Entry& next() noexcept {
-        writing_ = head_.load(std::memory_order_relaxed) + 1;
-        Slot& slot = slots_[writing_ % Capacity];
-        slot.published.store(0, std::memory_order_release);
-        return slot.entry;
+    struct Claim {
+        Entry* entry = nullptr;  // null when the record is to be dropped
+        u64 sequence = 0;
+    };
+
+    Claim claim() noexcept {
+        const u64 sequence = head_.fetch_add(1, std::memory_order_relaxed) + 1;
+        Slot& slot = slots_[sequence % Capacity];
+        const u64 before = slot.published.exchange(kWriting, std::memory_order_acq_rel);
+        if (before == kWriting) {
+            return {};
+        }
+        if (before > sequence) {
+            slot.published.store(before, std::memory_order_release);
+            return {};
+        }
+        return Claim{&slot.entry, sequence};
     }
 
-    void publish() noexcept {
-        slots_[writing_ % Capacity].published.store(writing_, std::memory_order_release);
-        head_.store(writing_, std::memory_order_release);
+    void publish(const Claim& claim) noexcept {
+        slots_[claim.sequence % Capacity].published.store(claim.sequence,
+                                                          std::memory_order_release);
     }
 
+    /// Hands `visitor` a copy of each entry that no writer touched while it was copied: other
+    /// threads go on logging while one of them writes the report.
     template <class Visitor>
-    void visit(Visitor&& visitor) const noexcept {
+    void visit(Visitor&& visitor) noexcept {
         const u64 latest = head_.load(std::memory_order_acquire);
         u64 sequence = (latest > Capacity) ? (latest - Capacity) + 1 : 1;
         for (; sequence <= latest; ++sequence) {
-            const Slot& slot = slots_[sequence % Capacity];
-            if (slot.published.load(std::memory_order_acquire) == sequence) {
-                visitor(slot.entry);
+            Slot& slot = slots_[sequence % Capacity];
+            if (slot.published.load(std::memory_order_acquire) != sequence) {
+                continue;
+            }
+            const Entry copy = slot.entry;
+            // A read-modify-write, so that the copy above cannot be ordered after this check.
+            if (slot.published.fetch_add(0, std::memory_order_acq_rel) == sequence) {
+                visitor(copy);
             }
         }
     }
 
 private:
+    static constexpr u64 kWriting = ~u64{0};
     struct Slot {
         std::atomic<u64> published{0};
         Entry entry;
     };
     Slot slots_[Capacity];
     std::atomic<u64> head_{0};
-    u64 writing_ = 0;
 };
 
 TailRing<TailEntry, kTraceTailCapacity> g_trace_ring;
@@ -327,20 +349,32 @@ void tail_set_policy(ExportPolicy policy) noexcept {
     g_ceiling.store(static_cast<u8>(policy.ceiling()), std::memory_order_relaxed);
 }
 
+void tail_set_armed(bool armed) noexcept {
+    g_armed.store(armed, std::memory_order_relaxed);
+}
+
+bool tail_is_armed() noexcept {
+    return g_armed.load(std::memory_order_relaxed);
+}
+
 void tail_note(u32 thread, const u8* record, u32 size) noexcept {
     TailEntry entry;
     if (!parse(record, size, entry)) {
         return;
     }
     entry.thread = thread;
-    g_trace_ring.next() = entry;
-    g_trace_ring.publish();
-    if (entry.kind == EventKind::Log) {
-        LogTailEntry& log = g_log_ring.next();
-        log.record = entry;
-        log.ceiling = g_ceiling.load(std::memory_order_relaxed);
-        render_fields(log.fields, record, size);
-        g_log_ring.publish();
+    if (const auto claim = g_trace_ring.claim(); claim.entry != nullptr) {
+        *claim.entry = entry;
+        g_trace_ring.publish(claim);
+    }
+    if (entry.kind != EventKind::Log) {
+        return;
+    }
+    if (const auto claim = g_log_ring.claim(); claim.entry != nullptr) {
+        claim.entry->record = entry;
+        claim.entry->ceiling = g_ceiling.load(std::memory_order_relaxed);
+        render_fields(claim.entry->fields, record, size);
+        g_log_ring.publish(claim);
     }
 }
 

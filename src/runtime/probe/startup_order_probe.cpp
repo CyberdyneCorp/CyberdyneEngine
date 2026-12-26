@@ -32,12 +32,15 @@
 // unwinds cleanly".
 //
 // WITH `--crash-handler` the runtime installs its crash handler, still with no trace, and the probe
-// prints whether a failed assertion would reach diagnostics while it runs and after it stops.
+// prints whether a failed assertion would reach diagnostics while it runs and after it stops. While
+// it runs the probe also warns through base's sink and prints the crash report as it stands.
 //
 // Headless, with no window and no trace: this measures the sequence, not what the stages do.
 
 #include <cy/core/base/assert.h>
+#include <cy/core/base/diagnostic_sink.h>
 #include <cy/core/config/module_registry.h>
+#include <cy/core/diagnostics/crash.h>
 #include <cy/platform/headless_display_server.h>
 #include <cy/platform/sdl3_platform.h>
 #include <cy/runtime/runtime.h>
@@ -137,6 +140,14 @@ void print_assertion_handler(const char* when) {
     std::fprintf(stdout, "assertions-%s %s\n", when, handler != nullptr ? "bridged" : "default");
 }
 
+/// The report a crash here would leave, on standard output.
+void print_crash_report() {
+    cy::emit_diagnostic(cy::DiagnosticSeverity::Warning, "probe", "said through base's sink");
+    (void)std::fflush(stdout);
+    constexpr cy::i32 kStandardOutput = 1;
+    (void)cy::diag::write_crash_report_to_fd(kStandardOutput, cy::diag::CrashSignal{});
+}
+
 }  // namespace
 
 int main(int argument_count, char** arguments) {
@@ -197,6 +208,7 @@ int main(int argument_count, char** arguments) {
     // already hold the runtime's own unwind, and a shutdown call would mask its absence.
     if (crash_handler) {
         print_assertion_handler("running");
+        print_crash_report();
     }
     if (started) {
         runtime.shutdown();

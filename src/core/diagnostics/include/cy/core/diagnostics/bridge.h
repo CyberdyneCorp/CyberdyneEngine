@@ -28,7 +28,8 @@ namespace cy::diag {
 bool install_assertion_bridge() noexcept;
 void uninstall_assertion_bridge() noexcept;
 
-/// Route base's diagnostic sink into the trace as structured log records.
+/// Route base's diagnostic sink into the trace as structured log records, and into the crash
+/// report's log tail when no trace is open. Counted, as the assertion bridge is.
 bool install_diagnostic_bridge() noexcept;
 void uninstall_diagnostic_bridge() noexcept;
 

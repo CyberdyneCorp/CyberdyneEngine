@@ -4,7 +4,9 @@
 // whether a trace is open, one thread-local pointer read, one clock read, one bounds check inside
 // the producer's own ring, and a memcpy of a record it composed on its stack. No allocation, no
 // string work, no lock, no call into another subsystem. A producer that is refused by the loss
-// policy increments one relaxed counter and returns; it never blocks on the consumer.
+// policy increments one relaxed counter and returns; it never blocks on the consumer. With no trace
+// open and a crash handler installed, the records worth having in a crash report go straight to the
+// report's tail instead, which is a composition on the stack and a copy into a fixed ring.
 
 #include <cy/core/diagnostics/trace.h>
 
@@ -12,6 +14,7 @@
 
 #include "internal.h"
 #include "lifetime.h"
+#include "platform_bits.h"
 #include "ring.h"
 #include "tail.h"
 #include "tracy_sink.h"
@@ -31,6 +34,13 @@ using format::FieldRecord;
 using format::RecordBody;
 using format::RecordHeader;
 
+// Registered at first use rather than when a trace opens: a crash report names its last frame and
+// tick in a process that never opened one.
+CY_TRACE_NAME(loss_name, "trace.loss")
+CY_TRACE_NAME(frame_name, "frame")
+CY_TRACE_NAME(tick_name, "tick")
+CY_TRACE_CATEGORY(trace_category, "trace")
+
 constexpr u32 align_up(u32 value, u32 alignment) noexcept {
     return (value + alignment - 1u) & ~(alignment - 1u);
 }
@@ -42,6 +52,7 @@ constexpr u32 align_up(u32 value, u32 alignment) noexcept {
 struct ThreadSlot {
     ThreadRing ring;
     u32 index = 0;
+    std::atomic<u32> thread{0};  // the operating system's identifier of whoever holds the slot
     std::atomic<bool> in_use{true};
 };
 
@@ -66,11 +77,6 @@ struct System {
 
     std::thread drainer;
     std::atomic<bool> stop{false};
-
-    NameId loss_name = kInvalidName;
-    NameId frame_name = kInvalidName;
-    NameId tick_name = kInvalidName;
-    CategoryId trace_category = kInvalidCategory;
 };
 
 System& system() noexcept {
@@ -91,11 +97,18 @@ struct SlotRelease {
 };
 thread_local SlotRelease t_slot_release;
 
+/// The caller's operating-system identifier, asked for once a thread.
+u32 current_thread_id() noexcept {
+    thread_local const u32 id = static_cast<u32>(platform_thread_id());
+    return id;
+}
+
 ThreadSlot* claim_slot(System& sys) noexcept {
     const std::lock_guard<std::mutex> guard(sys.slots_mutex);
     for (ThreadSlot* slot : sys.slots) {
         bool expected = false;
         if (slot->in_use.compare_exchange_strong(expected, true, std::memory_order_acq_rel)) {
+            slot->thread.store(current_thread_id(), std::memory_order_relaxed);
             return slot;
         }
     }
@@ -108,6 +121,7 @@ ThreadSlot* claim_slot(System& sys) noexcept {
         return nullptr;
     }
     slot->index = static_cast<u32>(sys.slots.size());
+    slot->thread.store(current_thread_id(), std::memory_order_relaxed);
     sys.slots.push_back(slot);
     if (slot->index < kVisibleSlots) {
         sys.visible[slot->index].store(slot, std::memory_order_release);
@@ -203,28 +217,30 @@ void drain_slot(System& sys, ThreadSlot* slot) noexcept {
     const RecordObserver observer = sys.config.observer;
     void* const observer_user = sys.config.observer_user;
     const u32 thread_index = slot->index;
-    slot->ring.drain([&sys, observer, observer_user, thread_index](const u8* record, u32 size) {
-        if (observer != nullptr) {
-            observer(observer_user, thread_index, record, size);
-        }
-        tail_note(thread_index, record, size);
-        sys.writer.append_record(record, size);
-    });
+    const u32 thread_id = slot->thread.load(std::memory_order_relaxed);
+    slot->ring.drain(
+        [&sys, observer, observer_user, thread_index, thread_id](const u8* record, u32 size) {
+            if (observer != nullptr) {
+                observer(observer_user, thread_index, record, size);
+            }
+            tail_note(thread_id, record, size);
+            sys.writer.append_record(record, size);
+        });
     for (u32 channel = 0; channel < kChannelCount; ++channel) {
         const u64 dropped = slot->ring.take_drops(channel);
         if (dropped != 0) {
             // Recorded twice: on the timeline, where the gap is, and in the LOSS chunk, where a
             // reader looks for the total. A capture that lost events says so.
-            append_synthetic(sys.writer, EventKind::Loss, sys.loss_name, sys.trace_category,
-                             channel, dropped);
+            append_synthetic(sys.writer, EventKind::Loss, loss_name(), trace_category(), channel,
+                             dropped);
             sys.writer.record_loss(slot->index, static_cast<Channel>(channel),
                                    format::LossReason::BufferPressure, dropped);
         }
     }
     const u64 oversized = slot->ring.take_oversized();
     if (oversized != 0) {
-        append_synthetic(sys.writer, EventKind::Loss, sys.loss_name, sys.trace_category,
-                         kChannelCount, oversized);
+        append_synthetic(sys.writer, EventKind::Loss, loss_name(), trace_category(), kChannelCount,
+                         oversized);
         sys.writer.record_loss(slot->index, Channel::Critical, format::LossReason::RecordTooLarge,
                                oversized);
     }
@@ -299,10 +315,11 @@ Expected<TraceId, cy::Error> trace_open(const TraceConfig& config) noexcept {
     }
 
     sys.config = config;
-    sys.loss_name = register_name("trace.loss");
-    sys.frame_name = register_name("frame");
-    sys.tick_name = register_name("tick");
-    sys.trace_category = register_category("trace");
+    // The metadata written when the artefact opens has to name what a truncated capture uses.
+    (void)loss_name();
+    (void)frame_name();
+    (void)tick_name();
+    (void)trace_category();
 
     const TraceId id = monotonic_now_ns() ^ (static_cast<u64>(registry_stats().names) << 48);
     if (writes_an_artefact) {
@@ -332,7 +349,9 @@ void visit_undrained(TailVisitor visit) noexcept {
         if (slot == nullptr) {
             return;
         }
-        slot->ring.peek([visit, index](const u8* record, u32 size) { visit(index, record, size); });
+        const u32 thread = slot->thread.load(std::memory_order_relaxed);
+        slot->ring.peek(
+            [visit, thread](const u8* record, u32 size) { visit(thread, record, size); });
     }
 }
 
@@ -395,10 +414,37 @@ Expected<TraceStats, cy::Error> trace_close() noexcept {
 
 // --- Emission ------------------------------------------------------------------------------------
 
+namespace {
+
+/// The longest record a caller can compose: every field, and the whole text budget.
+constexpr u32 kLongestRecord =
+    align_up(format::kRecordFixedBytes + (kMaxFieldsPerRecord * u32{sizeof(FieldRecord)}) +
+                 kMaxTextBytesPerRecord,
+             format::kRecordAlignment);
+
+/// What a crash report is owed when no trace is open: the log, and the records of the two channels
+/// the loss policy protects. Nothing is written to a file, and nothing waits to be drained.
+void keep_for_the_crash_report(EventKind kind, Channel channel, NameId name, CategoryId category,
+                               u64 a, u64 b, const FieldValue* fields, u32 field_count) noexcept {
+    const bool wanted =
+        kind == EventKind::Log || channel == Channel::Critical || channel == Channel::Important;
+    if (!wanted || !tail_is_armed()) {
+        return;
+    }
+    const u32 count = (field_count > kMaxFieldsPerRecord) ? kMaxFieldsPerRecord : field_count;
+    const u32 text_bytes = text_budget(fields, count);
+    alignas(8) u8 record[kLongestRecord];
+    compose(record, kind, channel, name, category, a, b, fields, count, text_bytes);
+    tail_note(current_thread_id(), record, record_bytes(count, text_bytes));
+}
+
+}  // namespace
+
 void trace_emit(EventKind kind, Channel channel, NameId name, CategoryId category, u64 a, u64 b,
                 const FieldValue* fields, u32 field_count) noexcept {
     System& sys = system();
     if (!sys.open.load(std::memory_order_relaxed)) {
+        keep_for_the_crash_report(kind, channel, name, category, a, b, fields, field_count);
         return;
     }
     ThreadSlot* slot = current_slot(sys);
@@ -449,33 +495,30 @@ void trace_flow_end(NameId name, CategoryId category, u64 flow_id) noexcept {
 }
 
 void trace_tick_begin(u64 tick_index) noexcept {
-    System& sys = system();
-    trace_emit(EventKind::TickBegin, Channel::Critical, sys.tick_name, sys.trace_category,
-               tick_index, 0, nullptr, 0);
-}
-
-void trace_tick_end(u64 tick_index) noexcept {
-    System& sys = system();
-    trace_emit(EventKind::TickEnd, Channel::Critical, sys.tick_name, sys.trace_category, tick_index,
+    trace_emit(EventKind::TickBegin, Channel::Critical, tick_name(), trace_category(), tick_index,
                0, nullptr, 0);
 }
 
-void trace_state_hash(NameId name, u64 hash) noexcept {
-    trace_emit(EventKind::StateHash, Channel::Critical, name, system().trace_category, hash, 0,
+void trace_tick_end(u64 tick_index) noexcept {
+    trace_emit(EventKind::TickEnd, Channel::Critical, tick_name(), trace_category(), tick_index, 0,
                nullptr, 0);
+}
+
+void trace_state_hash(NameId name, u64 hash) noexcept {
+    trace_emit(EventKind::StateHash, Channel::Critical, name, trace_category(), hash, 0, nullptr,
+               0);
 }
 
 void trace_frame_begin(u64 frame_index) noexcept {
     System& sys = system();
     sys.last_frame.store(frame_index, std::memory_order_relaxed);
-    trace_emit(EventKind::FrameBegin, Channel::Critical, sys.frame_name, sys.trace_category,
+    trace_emit(EventKind::FrameBegin, Channel::Critical, frame_name(), trace_category(),
                frame_index, 0, nullptr, 0);
 }
 
 void trace_frame_end(u64 frame_index) noexcept {
-    System& sys = system();
-    trace_emit(EventKind::FrameEnd, Channel::Critical, sys.frame_name, sys.trace_category,
-               frame_index, 0, nullptr, 0);
+    trace_emit(EventKind::FrameEnd, Channel::Critical, frame_name(), trace_category(), frame_index,
+               0, nullptr, 0);
 }
 
 u64 trace_last_frame() noexcept {

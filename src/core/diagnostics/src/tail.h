@@ -8,6 +8,11 @@
 // So the consumer leaves the newest records here as it drains, into fixed storage, and the crash
 // report merges that with what the rings still hold. A producer does nothing extra for either.
 //
+// WITH NO TRACE OPEN there is no consumer, and that is how a shipped game runs. Once a crash
+// handler is installed the producer then writes here itself: every log line, and the records of the
+// critical and important channels. Verbose and sampled records are left out, because they are the
+// volume a closed trace exists to avoid.
+//
 // A log's fields are rendered when the record is copied, under the crash report's own export
 // policy: a value the report may not carry is never put where the report could find it.
 
@@ -27,7 +32,7 @@ struct TailEntry {
     u64 b = 0;
     NameId name = kInvalidName;
     CategoryId category = kInvalidCategory;
-    u32 thread = 0;
+    u32 thread = 0;  // the operating system's identifier, as the report's `thread:` line is
     EventKind kind = EventKind::Padding;
 };
 
@@ -41,7 +46,12 @@ struct LogTailEntry {
 /// then.
 void tail_set_policy(ExportPolicy policy) noexcept;
 
-/// Keep one drained record. Called by the trace's consumer, one caller at a time.
+/// Whether a producer keeps records here while no trace is open. True while a crash handler is
+/// installed, because nothing else reads them.
+void tail_set_armed(bool armed) noexcept;
+bool tail_is_armed() noexcept;
+
+/// Keep one record. Called by the trace's consumer, and by any producer while no trace is open.
 void tail_note(u32 thread, const u8* record, u32 size) noexcept;
 
 /// The newest entries, oldest first: what the consumer left here merged by time with what the

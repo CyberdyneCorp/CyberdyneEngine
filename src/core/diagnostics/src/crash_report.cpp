@@ -117,20 +117,31 @@ const char* name_or_unregistered(const char* name) noexcept {
     return (name != nullptr) ? name : "<unregistered>";
 }
 
-/// ` at <file>:<line>`, sanitised as an artefact's location table is, when the policy admits it.
-void write_site(SafeStream& out, const CrashState& crash, LocationId id) noexcept {
-    SourceLocation location;
-    if (!lookup_source_location(id, location) || !crash.policy.allows(location.privacy)) {
-        return;
-    }
+/// `<prefix><file>:<line><suffix>`, sanitised as an artefact's location table is, when the policy
+/// admits it.
+void write_site(SafeStream& out, const CrashState& crash, const char* prefix,
+                const SourceLocation& location, const char* suffix) noexcept {
     char file[256];
-    if (sanitise_source_path(location.file, file, sizeof(file), nullptr) == PathForm::Empty) {
+    if (!crash.policy.allows(location.privacy) ||
+        sanitise_source_path(location.file, file, sizeof(file), nullptr) == PathForm::Empty) {
         return;
     }
-    out.text(" at ");
+    out.text(prefix);
     out.text(file);
     out.text(":");
     out.number(location.line);
+    out.text(suffix);
+}
+
+/// What the caller that detected the fault said about it. Developer text, as the same words are in
+/// the log record beside it.
+void write_message(SafeStream& out, const CrashState& crash, const char* message) noexcept {
+    if (message == nullptr || message[0] == '\0' || !crash.policy.allows(Privacy::Developer)) {
+        return;
+    }
+    char text[kMaxTextBytesPerRecord];
+    copy_without_paths(text, sizeof(text), message, static_cast<u32>(std::strlen(message)));
+    out.line("message", text);
 }
 
 void write_breadcrumbs(SafeStream& out) noexcept {
@@ -196,7 +207,10 @@ void write_log_tail(SafeStream& out, const CrashState& crash) noexcept {
         out.text(name_or_unregistered(lookup_category(record.category)));
         out.text(" ");
         out.text(name_or_unregistered(lookup_name(record.name)));
-        write_site(out, crash, static_cast<LocationId>(record.b));
+        SourceLocation location;
+        if (lookup_source_location(static_cast<LocationId>(record.b), location)) {
+            write_site(out, crash, " at ", location, "");
+        }
         if (entries[index].fields[0] != '\0') {
             out.text(" ");
             out.text(entries[index].fields);
@@ -270,7 +284,7 @@ void write_identity(SafeStream& out, const CrashState& crash) noexcept {
     out.text("\n");
 }
 
-void write_fault(SafeStream& out, const CrashSignal& signal) noexcept {
+void write_fault(SafeStream& out, const CrashState& crash, const CrashSignal& signal) noexcept {
     out.text("\n[fault]\n");
     out.line("description", signal.description);
     out.text("signal: ");
@@ -299,6 +313,9 @@ void write_fault(SafeStream& out, const CrashSignal& signal) noexcept {
     if (signal.detail != nullptr && signal.detail[0] != '\0') {
         out.line("detail", signal.detail);
     }
+    write_site(out, crash, "site: ", SourceLocation{signal.file, signal.line, Privacy::Developer},
+               "\n");
+    write_message(out, crash, signal.message);
     out.text("last_frame: ");
     out.number(trace_last_frame());
     out.text("\n");
@@ -332,7 +349,7 @@ u64 write_crash_report_to_fd(i32 handle, const CrashSignal& signal) noexcept {
     SafeStream out(handle);
     const CrashState& crash = state();
     write_identity(out, crash);
-    write_fault(out, signal);
+    write_fault(out, crash, signal);
     // Health before breadcrumbs: "what was wrong" frames "what it was doing". Both are read from
     // fixed storage with no lock, which is what lets either of them be here.
     write_health(out, monotonic_now_ns());
@@ -407,12 +424,14 @@ Expected<u32, cy::Error> install_crash_handler(const CrashConfig& config) noexce
     append_text(crash.path, kPathCapacity, length, ".txt");
 
     const u32 taken = platform_install_crash_handler();
+    tail_set_armed(true);
     crash.installed.store(true, std::memory_order_release);
     return taken;
 }
 
 void uninstall_crash_handler() noexcept {
     platform_uninstall_crash_handler();
+    tail_set_armed(false);
     state().installed.store(false, std::memory_order_release);
 }
 

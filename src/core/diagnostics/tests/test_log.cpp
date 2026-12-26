@@ -12,12 +12,17 @@
 
 #include "trace_reader.h"
 
+#include <cy/core/diagnostics/crash.h>
 #include <cy/core/diagnostics/log.h>
 #include <cy/core/diagnostics/trace.h>
 #include <cy/test/test.h>
 
+#include <fstream>
 #include <set>
+#include <sstream>
 #include <string>
+#include <thread>
+#include <vector>
 
 using namespace cy::diag;
 
@@ -192,4 +197,46 @@ CY_TEST_CASE("log: every rejected ability activation for one participant is sele
     CY_CHECK_MESSAGE(rejections_with_reason == 2u, "and each one says why, as a typed field");
     CY_CHECK_MESSAGE(count_logs(capture, "ability.rejected") == 6u,
                      "the other participants' rejections are in the capture, and not selected");
+}
+
+CY_TEST_CASE("log: with no trace open the crash report holds the newest lines of every thread") {
+    CY_REQUIRE(!trace_is_open());
+    CrashConfig config;
+    config.directory = "cy_diag_log_crash";
+    CY_REQUIRE(install_crash_handler(config).has_value());
+
+    // Threads far outrunning the tail, writing it at once. The sanitizer builds watch this part.
+    std::vector<std::thread> threads;
+    for (u32 thread = 0; thread < 4; ++thread) {
+        threads.emplace_back([] {
+            for (u32 index = 0; index < 500; ++index) {
+                CY_LOG(net_category(), LogLevel::Info, "tail.flood", field_u64(peer_id(), index));
+            }
+        });
+    }
+    for (std::thread& thread : threads) {
+        thread.join();
+    }
+    for (u32 index = 100; index < 131; ++index) {
+        CY_LOG(ability_category(), LogLevel::Info, "tail.line", field_u64(peer_id(), index));
+    }
+    std::thread([] { CY_LOG(net_category(), LogLevel::Warning, "tail.other_thread"); }).join();
+    trace_instant(register_name("tail.verbose"), net_category(), Channel::Verbose);
+
+    CY_REQUIRE(write_crash_report(CrashSignal{}).has_value());
+    std::ostringstream text;
+    text << std::ifstream(crash_report_path()).rdbuf();
+    const std::string report = text.str();
+    uninstall_crash_handler();
+
+    const auto has = [&report](const char* needle) {
+        return report.find(needle) != std::string::npos;
+    };
+    CY_CHECK_MESSAGE(has("[log] 32 of last 32"), "the tail is full");
+    CY_CHECK_MESSAGE(has("peer_id=100\n"), "it reaches back exactly as far as it holds");
+    CY_CHECK_MESSAGE(has("peer_id=130\n"), "to the newest line");
+    CY_CHECK_MESSAGE(has("warning net tail.other_thread"), "whichever thread wrote it");
+    CY_CHECK_MESSAGE(!has("tail.flood at"), "and the older lines have given way");
+    CY_CHECK_MESSAGE(has("[trace] 64 of last 64"), "the trace tail holds the same session");
+    CY_CHECK_MESSAGE(!has("tail.verbose"), "without the volume a closed trace exists to avoid");
 }
