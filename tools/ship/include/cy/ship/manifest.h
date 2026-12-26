@@ -11,6 +11,7 @@
 //     cyship 1
 //     game rts
 //     title CyberdyneEngine RTS
+//     application CyberdyneRTS
 //     version 0.1.0
 //     revision 28edcceb774a9829920764d53d063d23b69e8d79
 //     target linux-x86_64
@@ -75,6 +76,9 @@ struct Manifest {
     u32 format = kManifestFormat;
     std::string game;
     std::string title;
+    /// The folder its player's files are kept under, one path component; empty leaves the game's
+    /// own.
+    std::string application;
     std::string version;
     std::string revision;
     std::string target;

@@ -3,11 +3,12 @@
 // `diagnostics-profiling-and-crash` — "Diagnostics overhead": overhead is bounded and declared —
 // shipping with minimal telemetry well under one per cent of frame time, development with normal
 // tracing a small single-digit percentage — and the engine can report the cost of its own
-// diagnostics. A claim without a measurement is not a result, so this measures the four states that
+// diagnostics. A claim without a measurement is not a result, so this measures the states that
 // matter and prints the per-frame cost each implies at a 60 Hz budget.
 //
 // Task 3.5.9. Run by `just diagnose-overhead`; its numbers are recorded in this module's README.
 
+#include <cy/core/diagnostics/crash.h>
 #include <cy/core/diagnostics/log.h>
 #include <cy/core/diagnostics/trace.h>
 
@@ -92,6 +93,20 @@ int main(int argc, char** argv) {
 
     // 1. Compiled in, turned off: no trace open. This is the shipping-with-telemetry-off number.
     report("trace closed", measure_emission_cost(samples), kEventsPerFrameShipping);
+
+    // The state a shipped game is in: no trace, and a crash handler that wants the last log lines.
+    CrashConfig crash;
+    crash.directory = ".";
+    if (install_crash_handler(crash)) {
+        const u64 begin = now_ns();
+        for (u32 index = 0; index < samples; ++index) {
+            CY_LOG(bench_log(), LogLevel::Info, "bench.kept", field_u64(bench_index(), index));
+        }
+        const f64 kept_ns = static_cast<f64>(now_ns() - begin) / static_cast<f64>(samples);
+        std::printf("%-28s %9.1f\n", "log kept for a crash report", kept_ns);
+        report("closed, crash handler", measure_emission_cost(samples), kEventsPerFrameShipping);
+        uninstall_crash_handler();
+    }
 
     // 2. Open, and actually recording. A batch is sized to stay inside the verbose channel's share
     // of the buffer, and the buffer is drained between batches, so nothing here is refused.

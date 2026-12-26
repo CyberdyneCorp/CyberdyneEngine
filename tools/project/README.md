@@ -56,6 +56,9 @@ run of `selftest.py`, so it cannot rot into an example that does not work.
 }
 ```
 
+`project.icon` is optional: the packaged game's icon, a PNG named by its path in the project. The rules for it, and
+for a name a game can carry, are [`tools/ship/identity.py`](../ship/identity.py)'s and are applied when packaging.
+
 Every key is checked, and an unknown one is an error with a one-edit spelling suggestion where there
 is one — `"hot_relaod"` is reported as `unknown key 'hot_relaod'; did you mean 'hot_reload'?`. A
 manifest whose typo is ignored is a manifest that does not say what the build does.

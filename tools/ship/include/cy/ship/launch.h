@@ -19,11 +19,13 @@
 //   1. the installation is verified against its signed manifest (installation.h), and any problem
 //      — a modified chunk, a missing file, a file the manifest does not list, a signature by a key
 //      this build does not trust — is printed by name and the game does not start;
-//   2. the content is materialised into the user's cache directory, keyed by the manifest;
-//   3. the crash handler is installed, writing reports to the user's data directory;
-//   4. the settings file in the user's configuration directory is read, or written with its
+//   2. the application the manifest names, when it names one, is whose user directories are used
+//      from here on: a packaged world's project has its own (tools/ship/identity.py);
+//   3. the content is materialised into the user's cache directory, keyed by the manifest;
+//   4. the crash handler is installed, writing reports to the user's data directory;
+//   5. the settings file in the user's configuration directory is read, or written with its
 //      defaults, and translated to the game's own flags ahead of the player's arguments;
-//   5. with no arguments at all — a double-click — the game's default arguments are used.
+//   6. with no arguments at all — a double-click — the game's default arguments are used.
 //
 // One line, `ship launch ...`, reports what it did and how long it took.
 //
@@ -35,6 +37,7 @@
 
 #include <deque>
 #include <filesystem>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -46,7 +49,8 @@ inline constexpr int kRefusedExit = 3;
 struct LaunchSpec {
     /// The game's short name, as `just package` knows it: `rts`, `fps`, `tps`, `ship`.
     const char* game = "";
-    /// The directory the user's data, configuration and cache live under.
+    /// The directory the user's data, configuration and cache live under, unless the package's
+    /// manifest names its own.
     const char* application = "";
     const Setting* settings = nullptr;
     usize setting_count = 0;
@@ -62,6 +66,9 @@ struct LaunchDirectories {
     std::filesystem::path config;
     std::filesystem::path cache;
 };
+
+/// The user directories of an application, or false when they cannot be told.
+using DirectoriesOf = std::function<bool(const char* application, LaunchDirectories& out)>;
 
 class Launch {
 public:
@@ -80,6 +87,11 @@ public:
     /// A content entry, materialised, or `development` when not packaged.
     [[nodiscard]] const char* content(const char* development, const char* name);
 
+    /// What the signed manifest calls the game, or `development` when not packaged.
+    [[nodiscard]] const char* title(const char* development) const noexcept;
+    /// The directory its player's files live under: `LaunchSpec::application`, or the manifest's.
+    [[nodiscard]] const char* application() const noexcept { return application_.c_str(); }
+
     [[nodiscard]] const Verification& verification() const noexcept { return verification_; }
     [[nodiscard]] const LaunchDirectories& directories() const noexcept { return directories_; }
     [[nodiscard]] const std::filesystem::path& settings_file() const noexcept {
@@ -87,14 +99,14 @@ public:
     }
 
 private:
-    friend bool start(int argc, char** argv, const LaunchSpec& spec, Launch& out);
     friend bool start_at(const std::filesystem::path& executable, int argc, char** argv,
-                         const LaunchSpec& spec, const LaunchDirectories* directories, Launch& out);
+                         const LaunchSpec& spec, const DirectoriesOf& directories, Launch& out);
 
     void set_arguments(std::vector<std::string> arguments);
     const char* keep(std::string text);
 
     bool packaged_ = false;
+    std::string application_;
     Location location_;
     Verification verification_;
     LaunchDirectories directories_;
@@ -108,11 +120,11 @@ private:
 /// when the game must not start; why has been printed.
 [[nodiscard]] bool start(int argc, char** argv, const LaunchSpec& spec, Launch& out);
 
-/// `start` from a given executable path and, when not null, given user directories. What the
-/// tests drive, so that no test writes into the real home directory.
+/// `start` from a given executable path, asking `directories` for the user directories once the
+/// manifest that names the application is verified; empty when they are unknown. What the tests
+/// drive, so that no test writes into the real home directory.
 [[nodiscard]] bool start_at(const std::filesystem::path& executable, int argc, char** argv,
-                            const LaunchSpec& spec, const LaunchDirectories* directories,
-                            Launch& out);
+                            const LaunchSpec& spec, const DirectoriesOf& directories, Launch& out);
 
 /// The user directories of `application` (`LaunchSpec::application`), wherever the game runs from:
 /// a packaged installation's, which are `Launch::directories()`, and a build tree's alike — under

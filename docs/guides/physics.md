@@ -764,7 +764,7 @@ private func order(under pointer: Pointer, through camera: Camera) throws {
 
 ```sh
 just run-sample rts-api                    # 420 frames of scripted play, headless
-ctest -R rts_api_sample                    # integration.rts_api_sample
+just test-named rts_api_sample             # integration.rts_api_sample
 ```
 
 To put the two together in your own behaviour: author a `RigidBody` and `Collider` on a node (the
@@ -796,7 +796,7 @@ Test names are `<kind>.<name>`, declared by `cy_add_test` beside each module.
 ```sh
 just test-unit
 just test-integration
-ctest --test-dir build/dev -R physics --output-on-failure
+just test-named physics
 ```
 
 The Swift facade's own cases are `bindings/swift/Tests/CyberdyneKitTests/PhysicsTests.swift`, run by

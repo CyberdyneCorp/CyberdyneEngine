@@ -171,3 +171,13 @@ slots it holds; a real GCC LTO link started inside a saturated pool completing (
 `c7ff54b`); two LTO links overlapping eight compiles never running more than the pool's jobs at
 once; a probe project that configures AND builds through the launchers (and installs none when `CI`
 is set); and `build-reap --apply` keeping a marked tree and the matrix.
+
+# The forbidden patterns, and the doctor's disk checks
+
+| Piece | What it decides |
+|---|---|
+| `check_patterns.py` | six of the eight patterns `developer-workflow-and-just` forbids, and that every recipe has a description that stands alone. `--selftest` gives each rule an input it must refuse and one it must accept. The other two patterns belong to `tools/ci/check_workflows.py` and `tools/roadmap/row_evidence.py` |
+| `doctor.py` | the part of `just env-doctor` that looks on disk rather than on `PATH`: the pinned `slangc`, the Vulkan validation layers where the loader looks, and the platform kits. All advisory, because the engine builds without them |
+
+A new generator needs a line in `REPRODUCED_BY` naming the check that reruns it. A raw command line a
+document really needs goes in `RAW_EXCEPTIONS` with its reason.

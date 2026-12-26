@@ -5370,13 +5370,13 @@ note = "This is the 'A criterion follows its subject' scenario as a check, prove
 row = "developer-workflow-and-just"
 requirement = "One entry point for developer tasks"
 evidence = "gate:workflows"
-note = "`just ci-check` requires every workflow command to be an existing recipe, or tool provisioning, and every permanent gate to be run by CI, so contributors and CI share the root `justfile` entry point. The justfile's private `default` recipe is `just --list`. NOT CLAIMED: no check asserts that every recipe carries a description."
+note = "`just ci-check` requires every workflow command to be an existing recipe, or tool provisioning, and every permanent gate to be run by CI, so contributors and CI share the root `justfile` entry point. The justfile's private `default` recipe is `just --list`, and `check_patterns.py`'s description rule requires every public recipe to have a line there that stands alone."
 
 [[coverage]]
 row = "developer-workflow-and-just"
 requirement = "just orchestrates and does not build"
-evidence = "exempt:m11e"
-note = "`tools/ci/check_workflows.py` forbids workflows from calling `cmake`, `ctest` and similar directly, and recipes delegate to CMake, Cargo and the engine tools. Missing: no check that a recipe reimplements no incremental or dependency logic, and no case comparing a direct `cmake --build` with the recipe's output. Re-enter with a check over `just/*.just` for timestamp or dependency logic, plus a case building one target both ways and comparing artefacts."
+evidence = "gate:workflows"
+note = "`tools/ci/test_recipe_effects.py`'s `a direct build is the recipe's build` builds one small project with this repository's own recipes, presets and profile table through `just build-engine --profile release` and through `cmake --preset` and `cmake --build`, and requires the same settings and the same binary bytes, and no work left for CMake after the recipe. An extra option added to the recipe turns it red. `tools/workflow/check_patterns.py`'s incremental rule refuses a recipe that compares file times. NOT CLAIMED: the comparison builds a stand-in, not the engine, and Cargo and Slang are held only by the rule."
 
 [[coverage]]
 row = "developer-workflow-and-just"
@@ -5393,8 +5393,8 @@ note = "`row_evidence.py build-system-and-platforms` configures a probe to deriv
 [[coverage]]
 row = "developer-workflow-and-just"
 requirement = "Environment diagnosis"
-evidence = "exempt:m11e"
-note = "`just env-doctor` reports present, version, required version and correction, and `tools/ci/test_env_doctor.py` (run by `gate:workflows`) proves it against broken environments: missing ninja, too-old cmake, no compiler, wrong clang-tidy major. Missing: the doctor prints that Rust and cargo, slangc, validation layers and platform SDKs are not checked, so the requirement's own scenario (an old Rust toolchain) is undiagnosed. Re-enter with doctor checks for those items and a `test_env_doctor.py` case faking an old `rustc` that requires found, required and correction."
+evidence = "gate:workflows"
+note = "`tools/ci/test_env_doctor.py` runs `just env-doctor` against broken environments and requires the found version, the required version and the correction: a missing ninja, an old cmake, no compiler, a clang-tidy of another major, a rustc and a swiftc other than the pins, another `slangc`, Vulkan validation layers missing and too old, and a cross compiler missing and too old. NOT CLAIMED: the macOS and Windows kit checks have no case and were not run on those hosts."
 
 [[coverage]]
 row = "developer-workflow-and-just"
@@ -5442,32 +5442,32 @@ note = "`test-unit`, `test-integration` and `test-all` are the fast, standard an
 [[coverage]]
 row = "developer-workflow-and-just"
 requirement = "Diagnostics are one command away"
-evidence = "exempt:m11e"
-note = "`diagnose-trace`, `diagnose-crash` and `diagnose-save` exist. Missing: no profile-capture or log-collection recipe, and no one-command reproduction bundle carrying build identity, configuration, logs, trace, crash artefact, viewport state and replay. Re-enter with a `diagnose-bundle` recipe and a case that runs it after a probe crash and requires every listed part in the bundle."
+evidence = "gate:workflows"
+note = "`tools/trace/test_bundle.py` packs a bundle with every part the requirement lists, the replay found through the reproduction artefact, requires a missing part to be explained in the manifest, files that share a name to be packed under different ones, the options to be of the report's own configuration or absent, and a damaged bundle to fail verification. `diagnostics.crash` (`gate:diagnostics-privacy`) packs one from a crash with a trace open and one from a crash without, requires identity, configuration, logs, trace and crash artefact to be present in both, and requires `crash_inspect.py` with no argument to find the report the engine wrote under each variable that moves its directory. `test_recipe_effects.py` requires `diagnose-profile` to keep the capture a sample wrote and to fail without one. NOT CLAIMED: the configuration is this checkout's options for the crashed build's configuration, not the options the crashed build was made with, which a report does not carry; the Windows directory order is checked as a function and was not run on Windows; the editor keeps its view state in its workspace file and exports no separate capture, so that part is packed only when the caller passes a file."
 
 [[coverage]]
 row = "developer-workflow-and-just"
 requirement = "Recipes are honest about their effects"
-evidence = "exempt:m11e"
-note = "`build-clean` names what it removes, confirms through `_confirm` unless `--yes`, and is scoped by target. Every recipe runs under `bash -euo pipefail`. Missing: `maintenance-clean` still refuses through `_not-implemented`, and no test asserts that a destructive recipe prompts interactively or that a recipe propagates a failing tool's status. Re-enter with `tools/ci/test_recipes.py` cases that run each destructive recipe without `--yes` and with a failing tool."
+evidence = "gate:workflows"
+note = "`tools/ci/test_recipe_effects.py` runs both destructive recipes: `build-clean` and `maintenance-clean` name their target, remove nothing and fail with nobody to ask, and with `--yes` remove that target and no other; a directory holding a tracked file is refused. It makes `cmake` and `ctest` exit with their own statuses and requires the recipe to return the same one and to run nothing after it. `check_patterns.py` refuses any other recipe that removes files without `_confirm` or discards a status."
 
 [[coverage]]
 row = "developer-workflow-and-just"
 requirement = "Local overrides without editing the shared workflow"
-evidence = "exempt:m11e"
-note = "`.just.local` is git-ignored and loaded through `dotenv-load`, every override reads through `env_var_or_default`, and `_report-override` and `just env-overrides` report what is active. `test_recipes.py` covers that overrides are honoured, not that they are reported. Re-enter with a `test_recipes.py` case that sets `CY_BUILD_DIR` in `.just.local` and requires a recipe to report the active override."
+evidence = "gate:workflows"
+note = "`tools/ci/test_recipe_effects.py`'s `a local override is applied and reported` sets `CY_BUILD_DIR` in `.just.local`, requires the file to be ignored by git, and requires `build-engine`, `test-unit` and `build-clean` to report the override, `build-clean` to act on it, `env-overrides` to list it, and an exported variable to win. `check_patterns.py` fails a recipe that reads an override `env-overrides` does not report."
 
 [[coverage]]
 row = "developer-workflow-and-just"
 requirement = "The workflow is documented by itself"
-evidence = "exempt:m11e"
-note = "Recipe comments are the listing `just` prints, and the justfile header states the rule. Missing: nothing checks that prose documentation names recipes rather than raw command lines (`tools/quality/doc_gate.py` checks API documentation only). Re-enter with a documentation check that flags a raw `cmake`, `ctest` or `cargo` sequence in `docs/` and the READMEs where a recipe exists."
+evidence = "gate:workflows"
+note = "`tools/workflow/check_patterns.py` fails a document that gives a raw build or test command line, or names a recipe that does not exist, and a recipe whose line in `just --list` is missing or is the tail of a paragraph. `--selftest` holds an input each rule must refuse. NOT CLAIMED: the exceptions are listed in `RAW_EXCEPTIONS` with their reasons, the two `cmake` lines in CONTRIBUTING.md and one `ctest` line in `samples/17-authored-world/README.md`."
 
 [[coverage]]
 row = "developer-workflow-and-just"
 requirement = "Forbidden workflow patterns"
-evidence = "exempt:m11e"
-note = "Three of the eight patterns are checked: CI duplicating recipes (`gate:workflows`), generated artefacts without a regeneration check (`gate:generated-code`), and profiles meaning different things (`m11a:build-system-at-working`). Missing: checks for recipes reimplementing incremental logic, destructive recipes without confirmation, swallowed exit statuses, prose-only tasks, and shared files edited for local paths. Re-enter with one check per remaining pattern, each with a negative fixture."
+evidence = "gate:workflows"
+note = "All eight patterns have a check with a refused input. `check_workflows.py --selftest`: CI duplicating a recipe. `check_patterns.py --selftest`: incremental logic in a recipe, a destructive recipe with no confirmation, a swallowed exit status, a task documented as raw commands, a committed generated file no check regenerates, and a shared file edited for a local path. A profile meaning different things to different toolchains is `m11a:build-system-at-working`."
 
 # --- diagnostics-profiling-and-crash --------------------------------------------------------------
 #
@@ -5512,7 +5512,7 @@ note = "Three participants activate abilities and some activations are rejected;
 row = "diagnostics-profiling-and-crash"
 requirement = "Assertions and health"
 evidence = "exempt:m11e"
-note = "The health half is citable: `capture: a health condition going critical triggers a capture, and the model reports the worst level and since when` in `integration.diagnostics_capture`. Missing: no case or document declares assertion-level behaviour per build configuration as data. Re-enter with a per-profile table of checked, ensured, verified and fatal behaviour that a test compares against the configured build (stage 3 of issue #90)."
+note = "The assertion half is done: `kAssertionBehaviour` in `assert.h` declares what each level does in each configuration, and `integration.diagnostics_assertions` (`assertions: each level does what this configuration's row declares`) fails one assertion of each level in a real process and compares, in every profile. The health model works on what it is told (`capture: a health condition going critical triggers a capture, and the model reports the worst level and since when`). Missing: nothing in the engine tells it. Outside its own tests no code opens the rolling buffer or calls `health_report()`, so a session that behaves badly is reported nominal. Re-enter with the runtime reporting frame and tick budgets, and memory pressure, streaming, networking, jobs, determinism and the GPU reporting theirs, each shown by a case in the subsystem that knows."
 
 [[coverage]]
 row = "diagnostics-profiling-and-crash"
@@ -5524,8 +5524,8 @@ note = "The hitch that does not recur: with the buffer open and nothing asked of
 [[coverage]]
 row = "diagnostics-profiling-and-crash"
 requirement = "Crash artefacts"
-evidence = "exempt:m11e"
-note = "`diagnostics.crash` (`test_crash.py`, run by the `diagnostics-privacy` gate) crashes a probe and checks the report sections, the absence of build paths and the reader. `m11d:provenance-and-symbols` symbolicates `main` through archived symbols, but for a stripped binary, not a crash artefact. Re-enter with a cy_add_test or proven criterion that crashes a stripped Shipping probe with no tool attached and symbolicates the artefact's module offsets against the archived symbols (stage 2 of issue #90)."
+evidence = "gate:profiles"
+note = "The gate runs `diagnostics.crash_symbols` and `diagnostics.crash` in the release profile, the configuration a game ships. The first strips a probe, moves it, runs it with an empty environment and nothing attached, and requires the report's build-id and offset to name the faulting function, file and line from the archive alone. The second kills the probe by a signal, an abort, an assertion and a fatal assertion, and by a signal and a fatal assertion again having never opened a trace, which is how a shipped game runs. Every one of them requires each section: identity, system, thread, registers, health, breadcrumbs, log tail, trace tail, modules, backtrace and the reproduction link, with a classified field redacted and no build-machine path; a fatal assertion also requires its expression, file, line and message. `smoke.startup_order` requires the runtime's own log line in the report of a runtime with no trace. NOT CLAIMED: with no trace open the trace tail holds the critical and important channels only; symbolication is tested on ELF only; a Windows report carries no module id, and the Windows and macOS halves were not run here."
 
 [[coverage]]
 row = "diagnostics-profiling-and-crash"

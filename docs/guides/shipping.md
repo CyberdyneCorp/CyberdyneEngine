@@ -91,6 +91,34 @@ just package world linux --profile dev --project samples/17-authored-world/playa
 
 ![The packaged example level being played](../design/images/packaged-playable-world.png)
 
+**Animated characters and effects are packaged.** The rigs you baked are carried, and the effects your objects
+name are compiled. Bake a rig again after you edit its graph.
+
+**The game is called what its project is.** `project.json` declares the name, the version and the icon, and the
+editor's Settings edit them there (`project.name`, `project.version`, `project.icon`):
+
+```json
+{ "name": "My Game", "version": "1.2.0", "icon": "icon.png", "engine": "CyberEngine", "worlds": "worlds" }
+```
+
+| | For this project | With nothing declared |
+|---|---|---|
+| Archive | `My-Game-1.2.0-linux-x86_64.tar.gz` | `CyberdyneWorld-<engine version>-…` |
+| Program | `bin/my-game` | `bin/cyberdyne-world` |
+| Window's title and icon | `My Game` and the icon | `CyberdyneEngine World`, the desktop's own icon |
+| Menu entry | `share/applications/my-game.desktop`, and the icon under `share/icons/` | the same, with no icon |
+| Settings, saves and cache | `~/.local/share/CyberdyneEngine/My Game/` | `…/CyberdyneWorld/` |
+
+The packager refuses, saying why, a name that cannot be a file name on Linux, Windows or macOS (`Half: Life`,
+`CON`, one that starts with a dot, more than 64 bytes), a version that is not three numbers with an optional
+suffix, and an icon that is not a square PNG of 64, 128, 256 or 512 pixels in the project. The archive's
+`README.txt` has the two lines that put the game in a desktop's menu; where `~/.local/bin` is new, it shows after the next
+login. On Wayland the window's icon comes from
+that menu entry, except on a desktop that lets a program set its own. `--play` prints `world window title="…" icon=…`
+once the window is open: the icon's size, or `none` and why the desktop refused it.
+
+Renaming a game that people already have gives it a new folder: their settings stay in the old one.
+
 **Material graphs are compiled when you package**, and the game carries the shaders and no compiler. A
 release build has no compiler either, so packaging one runs the cook of a development build: have one with
 `just build-engine --profile dev`, or packaging says so and writes nothing. It says the same when that build is
@@ -243,7 +271,9 @@ a build tree it finds no manifest beside the executable and changes nothing. Fro
 3. **The content, materialised.** The games read cooked packages by path, so the entries are cut
    back out of the verified chunks into `<user cache>/content/<manifest digest>/` on the first
    launch; every later launch re-verifies those files by digest and rewrites only what does not
-   match. A cached file is never trusted because it exists.
+   match. A cached file is never trusted because it exists. Copies of the game started at the same moment
+   fill one cache without waiting for each other: each writes a file under a name of its own and moves it
+   into place whole. What a killed launch left half written is never read, and goes after an hour.
 4. **Crash reports** go to `<user data>/crashes/` through the engine's crash handler
    (`cy/core/diagnostics/crash.h`), stamped with the game, version, target and revision.
 5. **The settings file**, `<user config>/settings.cfg`, is read — or written with every default
@@ -259,10 +289,12 @@ a build tree it finds no manifest beside the executable and changes nothing. Fro
 6. **No arguments — a double-click — plays.** The RTS and the first- and third-person games start
    with `--play`; samples/11-ship's card opens its window.
 
-The user directories are the SDL3 platform's: `~/.local/share/CyberdyneEngine/<Game>/` on Linux,
+The user directories, asked for once the manifest is verified, are the SDL3 platform's:
+`~/.local/share/CyberdyneEngine/<Game>/` on Linux,
 `%APPDATA%\CyberdyneEngine\<Game>\` on Windows, `~/Library/Application Support/CyberdyneEngine/<Game>/`
 on macOS, each with `config/` and `cache/` under it — or `$CY_SHIP_USER_DIR/<Game>/` when that is
-set. The installation itself is never written to.
+set. `<Game>` is the manifest's `application` line when it has one, which a packaged world's project names. The
+installation itself is never written to.
 
 One line reports it all:
 
@@ -319,7 +351,8 @@ libraries. Most of the startup is hashing every file: 26 MB for the release RTS.
 
 | Suite | What it proves |
 |---|---|
-| `integration.ship_manifest` | RFC 8032 vectors; a signature holds only for its bytes and its key; the manifest round-trips and refuses a path outside the artefact, a repeated path and chunks that do not tile the stream; every file listed; entries read back across chunk boundaries; a tampered or short chunk, a missing file, an unlisted file, an edited manifest and an untrusted key each refused by name; a cached file re-verified by digest; a launch from a build tree unchanged; a packaged launch verifying, materialising and applying its settings; a tampered or planted installation not starting; a bad setting a warning |
+| `integration.ship_manifest` | RFC 8032 vectors; a signature holds only for its bytes and its key; the manifest round-trips and refuses a path outside the artefact, a repeated path and chunks that do not tile the stream; every file listed; entries read back across chunk boundaries; a tampered or short chunk, a missing file, an unlisted file, an edited manifest and an untrusted key each refused by name; a cached file re-verified by digest; copies launched at once all starting, over one cache and one settings file; a launch from a build tree unchanged; a packaged launch verifying, materialising and applying its settings; a tampered or planted installation not starting; a bad setting a warning; the player's folder taken from the manifest, and one that climbs out refused |
+| `integration.project_identity` | the names, versions and icons a project may declare, by the cases the editor's tests read too; what the archive, the program and the menu entry are called |
 | `smoke.ship_games` | `--require-shipping`'s symbol check refuses `cy_shaderc`, which links Slang; each game this tree built, packaged and unpacked into a clean temporary directory: its scripted run ends in the build tree's digests; played headless it writes its settings file and takes every flag the settings become; under `strace` it opens nothing in the checkout (the first-person game also draws twenty frames, the only time it reads its textures); the archive holds exactly what the manifest lists; a Swift game's packaged engine executable links no Swift library, and every Swift library its module needs is in the archive beside it (or the operating system's, on macOS); a flipped chunk byte, a deleted chunk and a planted library each refuse the launch by name; `--ship-crash` leaves a report naming SIGSEGV |
 
 Both were watched going red under sixteen mutations — the signature not checked, any key accepted,

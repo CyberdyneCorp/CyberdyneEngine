@@ -31,6 +31,12 @@ struct CrashSignal {
     const void* fault_address = nullptr;
     const char* description = "";  // "SIGSEGV", "fatal assertion" — always a literal
     const char* detail = "";       // the assertion expression, if any — always a literal
+    /// Where a caller that detected the fault itself detected it, and what it said about it. The
+    /// file is written as an artefact's location table writes one, and a path inside the message is
+    /// cut to its file name.
+    const char* file = "";
+    u32 line = 0;
+    const char* message = "";
 };
 
 struct CrashConfig {

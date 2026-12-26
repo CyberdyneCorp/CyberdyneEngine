@@ -1410,7 +1410,7 @@ CY_TEST_CASE("editor animation: a clip two nodes sample is baked once") {
     CY_REQUIRE(baked.baked);
     CY_CHECK_EQ(baked.files.size(), 3U);
     editor::AnimationRigManifest manifest(allocator());
-    CY_REQUIRE(editor::read_animation_rig(baked.file("rig.cyrig"), manifest).has_value());
+    CY_REQUIRE(editor::read_rig_manifest(baked.file("rig.cyrig"), manifest).has_value());
     CY_CHECK_EQ(manifest.clips.size(), 1U);
 }
 
@@ -1430,7 +1430,7 @@ CY_TEST_CASE("editor animation: a bake cooks the authored events into the clip a
     CY_REQUIRE_EQ(baked.files.size(), 3U);
     // The manifest names the character's own skeleton and mesh, and every file it baked.
     editor::AnimationRigManifest manifest(allocator());
-    CY_REQUIRE(editor::read_animation_rig(baked.file("rig.cyrig"), manifest).has_value());
+    CY_REQUIRE(editor::read_rig_manifest(baked.file("rig.cyrig"), manifest).has_value());
     CY_CHECK_EQ(manifest.rig, Name::intern("hero"));
     CY_CHECK_EQ(manifest.model, Name::intern(kModel));
     CY_CHECK(manifest.skeleton == kSkeletonId);
@@ -1558,11 +1558,11 @@ CY_TEST_CASE("editor animation: a rig manifest reads back what was written, and 
                                                        Name::intern("clips/0.cyasset")})
                    .has_value());
     Array<char> text(allocator());
-    CY_REQUIRE(editor::write_animation_rig(manifest, text).has_value());
+    CY_REQUIRE(editor::write_rig_manifest(manifest, text).has_value());
     const std::string written(text.data(), text.size());
     CY_CHECK_NE(written.find("mesh \"\"\n"), std::string::npos);
     editor::AnimationRigManifest read(allocator());
-    CY_REQUIRE(editor::read_animation_rig(written, read).has_value());
+    CY_REQUIRE(editor::read_rig_manifest(written, read).has_value());
     CY_CHECK_EQ(read.rig, manifest.rig);
     CY_CHECK(read.skeleton == kSkeletonId);
     CY_CHECK(read.mesh.is_nil());
@@ -1571,10 +1571,10 @@ CY_TEST_CASE("editor animation: a rig manifest reads back what was written, and 
     for (const char* bad :
          {"cyrig 2\nrig \"a\"\n", "cyrig 1\nrig a\n", "cyrig 1\nrig \"a\"\nprogram \"p\"\n",
           "cyrig 1\nwhat \"a\"\n", "cyrig 1\nclip \"only-one\"\n"}) {
-        CY_CHECK_MESSAGE(!editor::read_animation_rig(bad, read).has_value(), bad);
+        CY_CHECK_MESSAGE(!editor::read_rig_manifest(bad, read).has_value(), bad);
     }
     manifest.model = Name::intern("a\"b");
-    CY_CHECK_FALSE(editor::write_animation_rig(manifest, text).has_value());
+    CY_CHECK_FALSE(editor::write_rig_manifest(manifest, text).has_value());
 }
 
 #    endif  // CY_EDITOR_TEST_HAS_IMPORT

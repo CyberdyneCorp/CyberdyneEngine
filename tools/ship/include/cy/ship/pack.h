@@ -28,7 +28,7 @@ struct PackOptions {
     /// Where the chunks go, relative to `root`: `content`, or a macOS bundle's `Resources/content`,
     /// because codesign seals what is under `Resources/` and refuses loose files elsewhere.
     std::string chunk_directory = "content";
-    /// game, title, version, revision, target and profile; the rest is computed.
+    /// game, title, application, version, revision, target and profile; the rest is computed.
     Manifest header;
     u64 chunk_bytes = kDefaultChunkBytes;
     /// Files listed as sealed by the platform's code signature rather than by digest.

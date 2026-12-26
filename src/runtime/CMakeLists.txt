@@ -54,7 +54,7 @@ if(CY_BUILD_TESTS)
         LAYER runtime
         TYPE EXECUTABLE
         SOURCES probe/startup_order_probe.cpp
-        PRIVATE_DEPENDENCIES cy::runtime cy::platform-headless cy::platform-desktop-sdl3)
+        PRIVATE_DEPENDENCIES cy::core-diagnostics cy::runtime cy::platform-headless cy::platform-desktop-sdl3)
 
     # The tick-loop probe. It runs a real Runtime with a Simulation attached in fixed-step mode and
     # prints the committed point, the state version and the state hash — which is the only way to

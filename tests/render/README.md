@@ -72,7 +72,7 @@ rejects a reference re-encoded by another tool with a message saying so.
 requirement:
 
 ```
-CY_RENDER_UPDATE_GOLDEN=1 ctest -R render.golden
+CY_RENDER_UPDATE_GOLDEN=1 just test-named render.golden
 ```
 
 writes each reference, prints its path, **and fails**. Failing is the mechanism: a mode that
@@ -131,7 +131,7 @@ with `-V` and requires the four `sun elevation` lines, which are written only af
 been composed and read back.
 
 Regeneration works as `render.golden`'s does and for the same reason — `CY_RENDER_UPDATE_GOLDEN=1
-ctest -R render.sky_times_of_day` writes the four references and then **fails**, naming what it
+just test-named render.sky_times_of_day` writes the four references and then **fails**, naming what it
 wrote.
 
 ## Cloud shadows in the world frame — `render.world_cloud_shadow`

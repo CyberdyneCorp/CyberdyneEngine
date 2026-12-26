@@ -4,6 +4,7 @@
 //   cy_ship pack --root <dir> --content <dir> --game <id> --title <text> --version <semver>
 //                --revision <sha> --target <os-arch> --profile <p> [--manifest <path>]
 //                [--chunk-dir <path>] [--chunk-bytes <n>] [--sealed <path>]... [--key <file>]
+//                [--application <folder>]          where its player's files go
 //   cy_ship verify --root <dir> [--manifest <path>]       the startup check, by itself
 //   cy_ship read --root <dir> --entry <name> --out <file> one content entry out of the chunks
 //   cy_ship keygen --out <secret file>                    a new key; prints its public half
@@ -131,6 +132,9 @@ int command_pack(const Arguments& arguments) {
     }
     options.header.game = arguments.get("game");
     options.header.title = arguments.get("title");
+    if (const char* application = arguments.get("application"); application != nullptr) {
+        options.header.application = application;
+    }
     options.header.version = arguments.get("version");
     options.header.revision = arguments.get("revision");
     options.header.target = arguments.get("target");

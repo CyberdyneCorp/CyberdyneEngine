@@ -36,7 +36,8 @@ add_custom_command(
 cy_add_module(
     NAME cy_sample_authored_world
     LAYER tools
-    SOURCES sound_cook.cpp world_materials.cpp world_package.cpp world_play.cpp world_sound.cpp
+    SOURCES sound_cook.cpp world_materials.cpp world_package.cpp world_play.cpp world_presence.cpp
+            world_sound.cpp
             "${authored_viewport}/graph_surface.cpp" "${authored_viewport}/stored_program.cpp"
             "${authored_generated}/scene_shader_sources.h"
     PUBLIC_INCLUDE_DIRS "${CMAKE_CURRENT_SOURCE_DIR}"
@@ -45,27 +46,49 @@ cy_add_module(
                         cy::scene-serialization
     PRIVATE_DEPENDENCIES cy::graph-material cy::import cy::physics-reference cy::rendering-material
                          cy::shader cy_sample_plant_trunks)
-target_include_directories(cy_sample_authored_world PRIVATE "${authored_viewport}"
-                                                            "${authored_generated}")
+target_include_directories(cy_sample_authored_world PUBLIC "${authored_viewport}"
+                                                    PRIVATE "${authored_generated}")
 if(CY_PHYSICS)
     target_link_libraries(cy_sample_authored_world PRIVATE cy::physics-jolt)
     target_compile_definitions(cy_sample_authored_world PRIVATE CY_PHYSICS=1)
 endif()
+if(CY_ANIMATION)
+    target_sources(cy_sample_authored_world PRIVATE "${authored_viewport}/play_animation.cpp")
+    target_link_libraries(cy_sample_authored_world PUBLIC cy::game-backend-animation)
+    target_compile_definitions(cy_sample_authored_world PUBLIC CY_WORLD_HAS_ANIMATION=1)
+endif()
+# The effects a world's nodes name, simulated from what the cook compiled. Their compiler is in
+# cy_world_material_cook, and never here.
+if(CY_VFX)
+    target_sources(cy_sample_authored_world PRIVATE "${authored_viewport}/scene_effect_stored.cpp"
+                                                    "${authored_viewport}/scene_vfx_parameters.cpp"
+                                                    "${authored_viewport}/scene_vfx_runtime.cpp")
+    target_link_libraries(cy_sample_authored_world PUBLIC cy::vfx cy::rendering-particles)
+    target_compile_definitions(cy_sample_authored_world PUBLIC CY_EDITOR_WINDOW_HAS_VFX=1)
+endif()
 
-# A world's material graphs compiled as the viewport compiles them. In the cook and never in the game.
+# A world's material graphs and effects compiled as the viewport compiles them, and its rigs checked. In
+# the cook and never in the game.
 cy_add_module(
     NAME cy_world_material_cook
     LAYER tools
-    SOURCES material_cook.cpp "${authored_viewport}/material_runtime.cpp"
+    SOURCES material_cook.cpp presence_cook.cpp "${authored_viewport}/authored_components.cpp"
+            "${authored_viewport}/material_runtime.cpp"
             # material_runtime.cpp also holds the Mac preview, which these two are for.
             "${authored_viewport}/wind_field_preview.cpp" "${authored_viewport}/world_view.cpp"
             "${authored_viewport}/scene_program.cpp"
     PUBLIC_DEPENDENCIES cy_sample_authored_world
-    PRIVATE_DEPENDENCIES cy::editor-backend cy::graph-material cy::rendering-material
+    PRIVATE_DEPENDENCIES cy::editor-backend cy::graph-material cy::import cy::rendering-material
                          cy::rendering-material-slang cy::sample-first-light cy::shader cy::weather)
 target_include_directories(cy_world_material_cook PRIVATE "${authored_viewport}")
 target_compile_definitions(cy_world_material_cook PRIVATE
                            CY_SHADER_STAGE_PARENT="${CMAKE_SOURCE_DIR}/src/rendering")
+if(CY_ANIMATION)
+    target_link_libraries(cy_world_material_cook PRIVATE cy::animation-assets)
+endif()
+if(CY_VFX)
+    target_sources(cy_world_material_cook PRIVATE "${authored_viewport}/scene_effect_compile.cpp")
+endif()
 if(CY_SHADER_SLANG)
     target_link_libraries(cy_world_material_cook PRIVATE cy::shader-slang)
     target_compile_definitions(cy_world_material_cook PRIVATE CY_SHADER_SLANG=1)
@@ -75,12 +98,23 @@ cy_add_module(
     NAME cy_world_cook
     LAYER tools
     TYPE EXECUTABLE
-    SOURCES cook_main.cpp world_cook.cpp world_navigation.cpp
+    SOURCES cook_main.cpp game_icon.cpp world_cook.cpp world_navigation.cpp
             "${authored_viewport}/authored_components.cpp" "${authored_viewport}/nav_author.cpp"
                 "${authored_viewport}/nav_sources.cpp"
     PRIVATE_DEPENDENCIES cy_sample_authored_world cy_world_material_cook cy_sample_plant_trunks
                          cy_sample_plants cy::editor-backend cy::game-backend-play cy::import)
 target_include_directories(cy_world_cook PRIVATE "${authored_viewport}")
+
+# A level authored by a script bakes its characters' rigs with this: `just author-playable-world`.
+if(CY_ANIMATION)
+    cy_add_module(
+        NAME cy_world_rig_bake
+        LAYER tools
+        TYPE EXECUTABLE
+        SOURCES bake_main.cpp rig_bake.cpp "${authored_viewport}/animation_assets.cpp"
+        PRIVATE_DEPENDENCIES cy::animation-assets cy::core-assets cy::editor-backend cy::import)
+    target_include_directories(cy_world_rig_bake PRIVATE "${authored_viewport}")
+endif()
 
 get_target_property(authored_plants cy_cooked_plants CY_COOKED_PLANTS_FILE)
 
@@ -152,6 +186,54 @@ if(CY_BUILD_TESTS)
     target_include_directories(cy_test_integration_world_sound PRIVATE "${authored_viewport}")
     add_dependencies(cy_test_integration_world_sound cy_cooked_plants)
     add_dependencies(cy_test_integration_authored_world cy_cooked_plants)
+    # integration.packaged_presence: the playable level's rig and effect carried and loaded; the refusals.
+    if(CY_ANIMATION AND CY_VFX)
+        cy_add_test(
+            NAME packaged_presence
+            KIND integration
+            SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_packaged_presence.cpp"
+                    "${CMAKE_CURRENT_SOURCE_DIR}/world_cook.cpp"
+                    "${CMAKE_CURRENT_SOURCE_DIR}/world_navigation.cpp"
+                    "${authored_viewport}/nav_author.cpp"
+                    "${authored_viewport}/nav_sources.cpp"
+            DEPENDENCIES cy_sample_authored_world cy_world_material_cook cy_sample_plant_trunks
+                         cy_sample_plants cy::editor-backend cy::game-backend-play cy::import
+                         cy::vfx
+            DEFINITIONS CY_TEST_ENGINE_ROOT="${CMAKE_SOURCE_DIR}"
+                        CY_TEST_PLANTS="${authored_plants}"
+                        CY_TEST_BINARY_DIR="${CMAKE_CURRENT_BINARY_DIR}")
+        target_include_directories(cy_test_integration_packaged_presence
+                                   PRIVATE "${authored_viewport}")
+        add_dependencies(cy_test_integration_packaged_presence cy_cooked_plants)
+        # integration.packaged_play: the cooked level played with no device, by a guard written in C:
+        # its animation's events, and the embers it stokes.
+        cy_add_module(
+            NAME cy_packaged_play_guard
+            LAYER tools
+            TYPE SHARED
+            SOURCES tests/module/guard.c
+            PRIVATE_INCLUDE_DIRS "${CMAKE_SOURCE_DIR}/src/abi/include")
+        cy_add_test(
+            NAME packaged_play
+            KIND integration
+            SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_packaged_play.cpp"
+                    "${CMAKE_CURRENT_SOURCE_DIR}/rig_bake.cpp"
+                    "${CMAKE_CURRENT_SOURCE_DIR}/world_cook.cpp"
+                    "${CMAKE_CURRENT_SOURCE_DIR}/world_navigation.cpp"
+                    "${authored_viewport}/animation_assets.cpp"
+                    "${authored_viewport}/nav_author.cpp"
+                    "${authored_viewport}/nav_sources.cpp"
+            DEPENDENCIES cy_sample_authored_world cy_world_material_cook cy_sample_plant_trunks
+                         cy_sample_plants cy::animation-assets cy::editor-backend
+                         cy::game-backend-play cy::import cy::vfx
+            DEFINITIONS CY_TEST_ENGINE_ROOT="${CMAKE_SOURCE_DIR}"
+                        CY_TEST_PLANTS="${authored_plants}"
+                        CY_TEST_BINARY_DIR="${CMAKE_CURRENT_BINARY_DIR}"
+                        CY_GUARD_MODULE="$<TARGET_FILE:cy_packaged_play_guard>")
+        target_include_directories(cy_test_integration_packaged_play
+                                   PRIVATE "${authored_viewport}")
+        add_dependencies(cy_test_integration_packaged_play cy_cooked_plants cy_packaged_play_guard)
+    endif()
     # smoke.packaged_material_cook: the playable level's graphs compiled, stored and loaded, with no
     # device; and every refusal. Smoke, because each cook runs the shader compiler.
     cy_add_test(
@@ -189,6 +271,7 @@ set(authored_frame_sources
     "${authored_viewport}/ground_materials.cpp"
     "${authored_viewport}/ocean_preview.cpp"
     "${authored_viewport}/painted_plants.cpp"
+    "${authored_viewport}/skinned_characters.cpp"
     "${authored_viewport}/surface_programs.cpp"
     "${authored_viewport}/terrain_detail.cpp"
     "${authored_viewport}/terrain_ground.cpp"
@@ -221,6 +304,7 @@ cy_add_module(
     ALIAS cy::sample-authored-world
     SOURCES
         main.cpp
+        game_icon.cpp
         world_game.cpp
         world_view.cpp
         "${authored_viewport}/scene_materials_shipped.cpp"

@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: MIT
 // A packaged game's settings file. See settings.h.
 
+#include <cy/core/assets/file.h>
 #include <cy/ship/settings.h>
 
 #include <fstream>
 #include <ranges>
+#include <sstream>
 #include <system_error>
 
 namespace cy::ship {
@@ -26,14 +28,18 @@ namespace {
                                   std::string& error) {
     std::error_code code;
     fs::create_directories(file.parent_path(), code);
-    std::ofstream out(file, std::ios::binary | std::ios::trunc);
+    std::ostringstream out;
     out << "# Settings. One `key = value` per line; a flag on the command line wins over this "
            "file.\n# Delete the file to restore the defaults.\n";
     for (usize index = 0; index < count; ++index) {
         out << "\n# " << table[index].help << "\n"
             << table[index].key << " = " << table[index].fallback << "\n";
     }
-    if (!out) {
+    const std::string text = out.str();
+    const Status written = assets::fs::write_atomic_no_replace(
+        file.string().c_str(), text.data(), text.size(), assets::fs::Durability::Unflushed);
+    // Another copy of the game, started at the same moment, may have written it first.
+    if (!written && written.error().code != ErrorCode::AlreadyExists) {
         error = "cannot write " + file.string();
         return false;
     }
@@ -169,22 +175,14 @@ bool store_setting(const fs::path& file, const std::string& key, const std::stri
     } else {
         lines[found] = entry;
     }
-    fs::path temporary = file;
-    temporary += ".tmp";
-    {
-        std::ofstream out(temporary, std::ios::binary | std::ios::trunc);
-        for (const std::string& line : lines) {
-            out << line << '\n';
-        }
-        if (!out) {
-            error = "cannot write " + temporary.string();
-            return false;
-        }
+    std::string text;
+    for (const std::string& line : lines) {
+        text += line + '\n';
     }
-    std::error_code code;
-    fs::rename(temporary, file, code);
-    if (code) {
-        error = "cannot replace " + file.string() + ": " + code.message();
+    if (const Status written =
+            assets::fs::write_atomic(file.string().c_str(), text.data(), text.size());
+        !written) {
+        error = "cannot replace " + file.string() + ": " + written.error().message;
         return false;
     }
     return true;

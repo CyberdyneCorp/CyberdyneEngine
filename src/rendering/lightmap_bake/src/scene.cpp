@@ -98,10 +98,12 @@ Status MeshSceneTracer::build(const LightmapScene& scene) noexcept {
             triangle.v1 = transform_point(instance.transform, mesh.positions[corners[1]]);
             triangle.v2 = transform_point(instance.transform, mesh.positions[corners[2]]);
             const Vec3 face = cross(triangle.v1 - triangle.v0, triangle.v2 - triangle.v0);
-            if (length_squared(face) <= 1.0e-16F) {
+            const f32 squared = length_squared(face);
+            if (squared <= 1.0e-16F) {
                 continue;  // degenerate: nothing a ray can stop at
             }
-            triangle.normal = normalize(face);
+            // Not `normalize`: it refuses the cross product of a triangle a few millimetres across.
+            triangle.normal = face * (1.0F / std::sqrt(squared));
             for (u32 corner = 0; corner < 3U; ++corner) {
                 triangle.uv0[corner] =
                     corners[corner] < mesh.uv0.size() ? mesh.uv0[corners[corner]] : Vec2{};

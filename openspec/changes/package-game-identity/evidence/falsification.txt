@@ -1,0 +1,63 @@
+The output of evidence/mutate.py: each fault put back, and the first tests that notice it.
+
+The full run printed one MISSED, for the icon that is not decoded: smoke.playable_world_faults ended with no
+result of its own on a loaded machine, most likely at its time limit. Run again alone, that fault is noticed, and
+its result is the one below.
+
+The window that is not given its icon was also put to smoke.playable_world by itself, which notices it too: "the
+menu's command", with icon=256 printed where the headless driver's refusal belongs.
+
+noticed   a name is not checked
+            test_a_refusal_names_the_file_the_member_and_the_reason
+noticed   a device's name is taken
+            test_every_other_name_is_refused_with_a_reason
+noticed   the validated shape is not read
+            test_both_shapes_of_the_manifest_are_read
+noticed   an icon of any shape is taken
+            test_an_icon_has_to_be_a_square_png_of_the_project
+noticed   an icon outside the project is taken
+            test_an_icon_has_to_be_a_square_png_of_the_project
+noticed   the menu entry has no icon
+            test_the_desktop_is_told_of_it
+noticed   the archive keeps the engine's version
+            test_a_declared_name_names_everything
+noticed   the program keeps the sample's name
+            test_a_declared_name_names_everything
+noticed   the icon is not decoded when packaging
+            smoke: an icon that does not decode was packaged
+noticed   the icon is not packaged
+            smoke: the menu's command: exit 0
+noticed   the package does not say its folder
+            smoke: the player's files are not under the project's name: ['.local', '.local/bin', '.local/share', '.local/share/Cy
+noticed   the folder's name is not checked
+            a manifest cannot send a player's files outside their folder
+noticed   the folder is the sample's
+            a packaged game keeps its player's files under the name its manifest gives it
+noticed   the window has the sample's title
+            smoke: the menu's command: exit 0
+noticed   the window has no icon
+            smoke: the menu's command: exit 0
+noticed   the window is not given its icon
+            the host hands its icon to the window, and says what the platform answered
+noticed   a refused window icon is not told
+            the host hands its icon to the window, and says what the platform answered
+noticed   removing a member leaves its comma
+            edit::tests::a_removed_member_takes_its_comma_with_it
+noticed   a member is added at the top of the validated shape
+            project_identity::tests::a_validated_manifest_keeps_its_shape
+noticed   the editor does not check a name
+            project_identity::tests::a_refused_value_leaves_the_file_and_the_setting_as_they_were
+noticed   the editor does not write the manifest
+            project_identity::tests::a_folder_that_declares_no_project_is_given_no_name
+            project_identity::tests::a_validated_manifest_keeps_its_shape
+            project_identity::tests::an_emptied_or_reset_member_leaves_the_manifest
+            project_identity::tests::setting_the_name_changes_the_manifest_and_nothing_else_in_it
+noticed   the editor does not read the manifest
+            project_identity::tests::a_platform_has_no_name_of_its_own
+            project_identity::tests::a_refused_value_leaves_the_file_and_the_setting_as_they_were
+            project_identity::tests::a_validated_manifest_keeps_its_shape
+            project_identity::tests::setting_the_name_changes_the_manifest_and_nothing_else_in_it
+noticed   any connection may name the project
+            project_identity::tests::a_connection_kept_to_other_folders_cannot_rename_the_project
+noticed   a platform is given a name
+            project_identity::tests::a_platform_has_no_name_of_its_own

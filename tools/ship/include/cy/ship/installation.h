@@ -14,7 +14,9 @@
 // THEN THE CONTENT IS MATERIALISED. The games read their cooked packages by path, so the verified
 // chunks are cut back into files under the user's cache directory, keyed by the manifest's own
 // digest: the first launch writes them, and every later launch re-verifies what is there and
-// rewrites only what does not match. A cached file is never trusted because it exists.
+// rewrites only what does not match. A cached file is never trusted because it exists. Copies of
+// the game launched at the same moment fill one cache safely: each writes under a name of its own
+// and moves the whole file into place, so none waits for another.
 
 #include <cy/ship/manifest.h>
 #include <cy/ship/signature.h>

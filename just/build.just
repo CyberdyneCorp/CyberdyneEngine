@@ -187,6 +187,8 @@ build-engine *args:
 # Build everything this milestone has: the engine, its tools, and the editor. Shaders are their own
 # recipe — `build-shaders` compiles the set for every target and compares what they declare, which is
 # not something every build wants to pay for.
+#
+# Build everything there is to build: the engine, its tools, and the editor.
 build-all *args:
     @just build-engine {{args}}
     @just build-editor {{args}}
@@ -380,6 +382,8 @@ build-editor-format:
 # installed" (run 40266516833): a download that ended short leaves a toolchain rustup believes is
 # there, and every later install call answers "unchanged". Running `rustc` and `cargo` through it is
 # the only check that sees that.
+#
+# Install the editor's pinned Rust toolchain, and prove it runs.
 build-editor-toolchain:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -714,6 +718,8 @@ _editor-target target:
 # DRY RUN BY DEFAULT. It prints what it would remove and stops; `--apply` is what deletes. That is the
 # opposite of most cleanup tools and deliberate: the cost of keeping a stale tree is disk, and the cost
 # of removing a live one is somebody's multi-hour run.
+#
+# Remove idle build trees. A dry run unless --apply. Usage: just build-reap [--minutes <n>] [--keep <name>]... [--apply]
 build-reap *args:
     #!/usr/bin/env bash
     set -euo pipefail

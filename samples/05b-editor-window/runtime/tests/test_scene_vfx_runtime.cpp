@@ -57,7 +57,7 @@ CY_TEST_CASE("the hosted editor cooks saved scene VFX assets and steps two indep
     CY_REQUIRE(scene::serialization::build_authoring_schema(registry, schema));
     CY_REQUIRE(scene::serialization::resolve_against(scene, schema));
 
-    SceneVfxRuntime runtime(allocator(), CY_SAMPLE_PROJECT);
+    SceneVfxRuntime runtime(allocator(), CY_SAMPLE_PROJECT, &compile_effect_system);
     CY_REQUIRE(runtime.initialize());
     CY_REQUIRE(runtime.load(scene));
     CY_CHECK_EQ(runtime.instances(), 2U);

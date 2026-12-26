@@ -6,163 +6,26 @@
 
 #include <cy/test/test.h>
 
-#include <cy/core/memory/system_allocator.h>
-#include <cy/core/serialize/record.h>
-
 #include <algorithm>
-#include <cstring>
-#include <filesystem>
-#include <fstream>
-#include <map>
 #include <string>
-#include <vector>
 
+#include "level_copy.h"
 #include "material_cook.h"
 #include "stored_program.h"
-#include "world_cook.h"
-#include "world_package.h"
 
 namespace {
 
-namespace files = std::filesystem;
 namespace window = cy::sample::editor_window;
 using namespace sample::authored;
-using cy::u32;
-using cy::u8;
-using cy::usize;
+using namespace sample::authored::testing;
 
-const std::string kLevel = std::string(CY_TEST_ENGINE_ROOT) + "/samples/17-authored-world/playable";
 const std::string kSurfaces = "project/.cy/cooked/surfaces";
-
-[[nodiscard]] cy::Allocator& allocator() noexcept {
-    return cy::system_allocator(cy::MemoryDomain::Assets);
-}
-
-[[nodiscard]] std::string slurp(const files::path& path) {
-    std::string bytes(static_cast<usize>(files::file_size(path)), '\0');
-    CY_REQUIRE(std::ifstream(path, std::ios::binary)
-                   .read(bytes.data(), static_cast<std::streamsize>(bytes.size()))
-                   .good());
-    return bytes;
-}
-
-void spill(const files::path& path, const std::string& bytes) {
-    files::create_directories(path.parent_path());
-    CY_REQUIRE((std::ofstream(path, std::ios::binary) << bytes).good());
-}
-
-/// `from` in `text` becomes `to`.
-void replace(std::string& text, const std::string& from, const std::string& to) {
-    usize found = text.find(from);
-    CY_REQUIRE(found != std::string::npos);
-    for (; found != std::string::npos; found = text.find(from, found + to.size())) {
-        text.replace(found, from.size(), to);
-    }
-}
-
-/// The level's graphs that need shaders.
-using Graphs = std::vector<std::string>;
-const Graphs kGraphs = {"masonry", "paint", "steel", "beacon"};
-
-/// A copy of the level that a case may change, and a directory to cook it into. Its objects keep
-/// the graphs of `kept` and take the flat one for the others, which compiles nothing.
-class Level {
-public:
-    Level(const char* name, const Graphs& kept)
-        : root_(files::path(CY_TEST_BINARY_DIR) / "test-materials" / name) {
-        files::remove_all(root_);
-        files::create_directories(root_ / "level");
-        for (const char* part : {"materials", "assets", ".cy", "export", "game", "navigation"}) {
-            files::copy(files::path(kLevel) / part, root_ / "level" / part,
-                        files::copy_options::recursive);
-        }
-        for (const std::string& graph : kGraphs) {
-            if (std::ranges::find(kept, graph) == kept.end()) {
-                rewrite("materials/" + graph + ".cygraph", "materials/signal.cygraph");
-            }
-        }
-    }
-    ~Level() {
-        std::error_code ignored;
-        files::remove_all(root_, ignored);
-    }
-    Level(const Level&) = delete;
-    Level& operator=(const Level&) = delete;
-
-    [[nodiscard]] files::path at(const std::string& name) const { return root_ / name; }
-    [[nodiscard]] files::path material(const std::string& name) const {
-        return root_ / "level/materials" / (name + ".cygraph");
-    }
-
-    /// Change the world's text in the export.
-    void rewrite(const std::string& from, const std::string& to) const {
-        const files::path path = root_ / "level/export/yard.cyground";
-        const std::string bytes = slurp(path);
-        cy::serialize::RecordReader reader(
-            {reinterpret_cast<const u8*>(bytes.data()), bytes.size()});
-        cy::Array<u8> changed(allocator());
-        cy::serialize::RecordWriter writer(changed);
-        writer.put_u32(reader.take_u32()).put_u32(reader.take_u32());
-        std::string world(reader.take_text());
-        replace(world, from, to);
-        writer.put_text(world);
-        for (int part = 1; part < 5; ++part) {
-            writer.put_text(reader.take_text());
-        }
-        CY_REQUIRE(reader.complete());
-        spill(path, std::string(reinterpret_cast<const char*>(changed.data()), changed.size()));
-    }
-
-    [[nodiscard]] cy::Status cook(const std::string& out, CookReport& report,
-                                  std::string& detail) const {
-        return cook_world({at("level/export/yard.cyground").string(), at("level").string(),
-                           CY_TEST_ENGINE_ROOT, CY_TEST_PLANTS, at(out).string()},
-                          report, detail);
-    }
-
-    /// Cook expecting a refusal; what it named, and why.
-    [[nodiscard]] std::string refused_cook() const {
-        CookReport report;
-        std::string detail;
-        const cy::Status cooked = cook("refused", report, detail);
-        CY_REQUIRE_FALSE(cooked.has_value());
-        CY_CHECK_FALSE(files::exists(at("refused/world.cypak")));
-        files::remove_all(at("refused"));
-        return detail + ": " + cooked.error().message;
-    }
-
-    [[nodiscard]] std::string refused_load(const std::string& out) const {
-        std::string detail;
-        const auto loaded = load_package(allocator(), at(out).string(), detail);
-        CY_REQUIRE_FALSE(loaded.has_value());
-        return detail + ": " + loaded.error().message;
-    }
-
-private:
-    files::path root_;
-};
 
 }  // namespace
 
 #if defined(CY_SHADER_SLANG) && CY_SHADER_SLANG
 
 namespace {
-
-/// Every file below `root`, by its path there.
-[[nodiscard]] std::map<std::string, std::string> tree(const files::path& root) {
-    std::map<std::string, std::string> out;
-    for (const auto& entry : files::recursive_directory_iterator(root)) {
-        if (entry.is_regular_file()) {
-            out.emplace(files::relative(entry.path(), root).string(), slurp(entry.path()));
-        }
-    }
-    return out;
-}
-
-[[nodiscard]] bool contains(const std::string& text, const std::string& part) {
-    CY_TEST_INFO(text);
-    return text.find(part) != std::string::npos;
-}
 
 [[nodiscard]] cy::Span<const u8> bytes_of(const std::string& text) {
     return {reinterpret_cast<const u8*>(text.data()), text.size()};
@@ -244,7 +107,7 @@ CY_TEST_CASE("the game holds the shaders the cook compiled, one for each distinc
     const cy::Status cooked = level.cook("out", report, detail);
     CY_TEST_INFO(detail);
     CY_REQUIRE(cooked.has_value());
-    // Seven objects use masonry and paint; signal is one constant colour and needs no shader.
+    // Eight objects use masonry and paint; signal is one constant colour and needs no shader.
     CY_CHECK_EQ(report.graphs_compiled, 4U);
     CY_CHECK_EQ(tree(level.at("out/" + kSurfaces)).size(), 4U);
     CY_CHECK(load_package(allocator(), level.at("out").string(), detail).has_value());
@@ -308,7 +171,7 @@ CY_TEST_CASE("a graph the viewport refuses is refused when packaging, by object 
     CY_CHECK(level.refused_cook().starts_with("'Gate', materials/steel.cygraph"));
     spill(level.material("steel"), steel);
 
-    files::remove_all(level.at("level/.cy/cooked"));
+    files::remove(level.at("level/.cy/cooked/8b4a9e2d7e45499a188cb311c2b6d6fd.cyasset"));
     told = level.refused_cook();
     CY_CHECK(told.starts_with("'LeftWall', materials/masonry.cygraph"));
     CY_CHECK(contains(told, "8b4a9e2d7e45499a188cb311c2b6d6fd.cyasset"));

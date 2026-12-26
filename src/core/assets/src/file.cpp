@@ -830,9 +830,9 @@ namespace {
 /// file do not overwrite each other's temporary and then rename twice.
 using TemporaryName = char[4096];
 
-/// Write `data` to a fresh temporary beside `path`, flushed, and answer its name in `temporary`.
-/// The first half of both atomic writes; on failure nothing is left behind.
-Status write_temporary(const char* path, const void* data, usize size,
+/// Write `data` to a fresh temporary beside `path`, flushed if asked, and answer its name in
+/// `temporary`. The first half of both atomic writes; on failure nothing is left behind.
+Status write_temporary(const char* path, const void* data, usize size, Durability durability,
                        TemporaryName& temporary) noexcept {
     const int written =
         std::snprintf(temporary, sizeof(TemporaryName), "%s.%llu.%llu%s", path,
@@ -861,11 +861,11 @@ Status write_temporary(const char* path, const void* data, usize size,
     // Flushed BEFORE the rename. Without it the rename can be visible while the data is not, and
     // the interrupted-save guarantee would hold for the directory entry and not for the contents
     // it points at.
-    if (Status flushed = file.value().flush(); !flushed) {
+    const Status flushed = durability == Durability::Flushed ? file.value().flush() : ok();
+    if (!flushed) {
         (void)remove_file(temporary);
-        return flushed;
     }
-    return ok();
+    return flushed;
 }
 
 /// Give `from` the name `to` unless `to` already exists, in one step: `AlreadyExists` when it
@@ -922,9 +922,10 @@ Status move_file_no_replace(const char* from, const char* to) noexcept {
 
 }  // namespace
 
-Status write_atomic(const char* path, const void* data, usize size) noexcept {
+Status write_atomic(const char* path, const void* data, usize size,
+                    Durability durability) noexcept {
     TemporaryName temporary = {};
-    if (Status written = write_temporary(path, data, size, temporary); !written) {
+    if (Status written = write_temporary(path, data, size, durability, temporary); !written) {
         return written;
     }
     if (Status moved = move_file(temporary, path); !moved) {
@@ -934,9 +935,10 @@ Status write_atomic(const char* path, const void* data, usize size) noexcept {
     return ok();
 }
 
-Status write_atomic_no_replace(const char* path, const void* data, usize size) noexcept {
+Status write_atomic_no_replace(const char* path, const void* data, usize size,
+                               Durability durability) noexcept {
     TemporaryName temporary = {};
-    if (Status written = write_temporary(path, data, size, temporary); !written) {
+    if (Status written = write_temporary(path, data, size, durability, temporary); !written) {
         return written;
     }
     return move_file_no_replace(temporary, path);

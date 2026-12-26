@@ -19,8 +19,14 @@ ci-check *args:
     python3 tools/ci/check_workflows.py {{args}}
     echo "==> env-doctor  against deliberately broken environments"
     python3 tools/ci/test_env_doctor.py {{args}}
+    echo "==> patterns    the forbidden workflow patterns, over the recipes and the documentation"
+    python3 tools/workflow/check_patterns.py --selftest
+    python3 tools/workflow/check_patterns.py
+    echo "==> diagnostics a crashed program's report, packed and read back"
+    python3 tools/trace/test_bundle.py
     echo "==> recipes     invariants a gate downstream of a recipe depends on"
     python3 tools/ci/test_recipes.py {{args}}
+    python3 tools/ci/test_recipe_effects.py
     # M11.a section 4. The cross-leg comparator is the only thing between "two architectures agreed"
     # and a green tick over nothing: `m9:lockstep-cross-platform` was declared a gap rather than a
     # `where = "ci"` criterion precisely because a single-leg suite would have satisfied the latter.
@@ -346,6 +352,8 @@ ci-build-tree-verify *args:
 # fallback changes transport: `gh run download` fetches the whole zip and unpacks it from its central
 # directory, which a short download fails loudly, and this repeats it up to three times. Needs
 # GH_TOKEN and GITHUB_RUN_ID, which a workflow step provides. Usage: just ci-build-tree-fetch <artefact>
+#
+# Download a build job's packed tree, repeating a short download. Usage: just ci-build-tree-fetch <artefact>
 ci-build-tree-fetch artefact:
     #!/usr/bin/env bash
     set -euo pipefail

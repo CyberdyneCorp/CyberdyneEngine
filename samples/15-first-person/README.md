@@ -17,7 +17,7 @@ cy_sample_first-person --render <dir>           the session drawn every frame at
 just capture-first-person                       the video and the stills in docs/design/
 just capture-play-fps                           the played film and its stills in docs/design/
 just play-fps --host | --join <addr> --key <hex> ONLINE: a deathmatch of two to eight (below)
-ctest -R first_person                           the suites below
+just test-named first_person                    the suites below
 ```
 
 ## Playing it

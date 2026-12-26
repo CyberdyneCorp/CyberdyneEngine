@@ -108,7 +108,7 @@ def act_same_plants(build: package.Build, world: package.AuthoredWorld, artefact
     package.cook_world(build, world, scratch / "cooked", package.host_target(), placed)
     root = unpack(artefact, scratch / "unpacked")
     held, trace = scratch / "game-placements.txt", scratch / "trace.txt"
-    command = [executable_of(root, GAME), "--placements", held]
+    command = [executable_of(root, package.carrying(GAME, world.project)), "--placements", held]
     if strace() is not None:
         command = ["strace", "-f", "-qq", "-e", "trace=open,openat,execve", "-o", trace, *command]
     result = run(command, root.parent,

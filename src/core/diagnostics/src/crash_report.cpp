@@ -6,20 +6,23 @@
 // re-enters no subsystem. Integers are formatted by hand into stack buffers; strings are literals
 // the caller supplied when it installed the handler.
 //
-// What the report carries at M0: build identity, the fault, the process and thread it happened on,
-// the last frame the process reached, the breadcrumb ring, and the backtrace with module identities
-// and offsets. Symbolication happens later, against the symbols the build archived — the report
-// itself is usable on a machine that has none.
+// What the report carries: build identity, the system, the fault, the process and thread it
+// happened on, the last frame the process reached, health, the breadcrumb ring, the log and trace
+// tails, and the backtrace with module identities and offsets. Symbolication happens later, against
+// the symbols the build archived — the report itself is usable on a machine that has none.
 
 #include <cy/core/diagnostics/crash.h>
 
 #include "internal.h"
 #include "platform_bits.h"
+#include "tail.h"
 
 #include <cy/core/diagnostics/breadcrumb.h>
 #include <cy/core/diagnostics/field.h>
 #include <cy/core/diagnostics/health.h>
+#include <cy/core/diagnostics/log.h>
 #include <cy/core/diagnostics/reproduction.h>
+#include <cy/core/diagnostics/source.h>
 #include <cy/core/diagnostics/trace.h>
 
 #include <atomic>
@@ -37,6 +40,7 @@ struct CrashState {
     const char* engine_version = "";
     const char* build_identity = "";
     ExportPolicy policy = ExportPolicy::upload();
+    SystemDescription system;
     std::atomic<bool> installed{false};
 };
 
@@ -109,6 +113,37 @@ private:
     u64 bytes_ = 0;
 };
 
+const char* name_or_unregistered(const char* name) noexcept {
+    return (name != nullptr) ? name : "<unregistered>";
+}
+
+/// `<prefix><file>:<line><suffix>`, sanitised as an artefact's location table is, when the policy
+/// admits it.
+void write_site(SafeStream& out, const CrashState& crash, const char* prefix,
+                const SourceLocation& location, const char* suffix) noexcept {
+    char file[256];
+    if (!crash.policy.allows(location.privacy) ||
+        sanitise_source_path(location.file, file, sizeof(file), nullptr) == PathForm::Empty) {
+        return;
+    }
+    out.text(prefix);
+    out.text(file);
+    out.text(":");
+    out.number(location.line);
+    out.text(suffix);
+}
+
+/// What the caller that detected the fault said about it. Developer text, as the same words are in
+/// the log record beside it.
+void write_message(SafeStream& out, const CrashState& crash, const char* message) noexcept {
+    if (message == nullptr || message[0] == '\0' || !crash.policy.allows(Privacy::Developer)) {
+        return;
+    }
+    char text[kMaxTextBytesPerRecord];
+    copy_without_paths(text, sizeof(text), message, static_cast<u32>(std::strlen(message)));
+    out.line("message", text);
+}
+
 void write_breadcrumbs(SafeStream& out) noexcept {
     Breadcrumb crumbs[kBreadcrumbCapacity];
     const u32 count = breadcrumb_snapshot(crumbs, kBreadcrumbCapacity);
@@ -122,8 +157,7 @@ void write_breadcrumbs(SafeStream& out) noexcept {
         out.text("  #");
         out.number(crumb.sequence);
         out.text(" ");
-        const char* phase = lookup_name(crumb.phase);
-        out.text((phase != nullptr) ? phase : "<unregistered>");
+        out.text(name_or_unregistered(lookup_name(crumb.phase)));
         out.text(" detail=");
         out.number(crumb.detail);
         out.text(" t=");
@@ -150,6 +184,66 @@ void write_health(SafeStream& out, u64 now_ns) noexcept {
         // "Since when" as an age rather than an absolute stamp: the reader has no other clock.
         out.text(" for_ns=");
         out.number((now_ns > since[index]) ? (now_ns - since[index]) : 0);
+        out.text("\n");
+    }
+}
+
+/// The log tail: what the process said last, with the fields the report's policy admits.
+void write_log_tail(SafeStream& out, const CrashState& crash) noexcept {
+    u32 count = 0;
+    const LogTailEntry* entries = log_tail(count);
+    out.text("\n[log] ");
+    out.number(count);
+    out.text(" of last ");
+    out.number(kLogTailCapacity);
+    out.text("\n");
+    for (u32 index = 0; index < count; ++index) {
+        const TailEntry& record = entries[index].record;
+        out.text("  t=");
+        out.number(record.timestamp_ns);
+        out.text(" ");
+        out.text(log_level_name(static_cast<LogLevel>(record.a)));
+        out.text(" ");
+        out.text(name_or_unregistered(lookup_category(record.category)));
+        out.text(" ");
+        out.text(name_or_unregistered(lookup_name(record.name)));
+        SourceLocation location;
+        if (lookup_source_location(static_cast<LocationId>(record.b), location)) {
+            write_site(out, crash, " at ", location, "");
+        }
+        if (entries[index].fields[0] != '\0') {
+            out.text(" ");
+            out.text(entries[index].fields);
+        }
+        out.text("\n");
+    }
+}
+
+/// The trace tail: the last records of every thread, in time order.
+void write_trace_tail(SafeStream& out) noexcept {
+    u32 count = 0;
+    const TailEntry* entries = trace_tail(count);
+    out.text("\n[trace] ");
+    out.number(count);
+    out.text(" of last ");
+    out.number(kTraceTailCapacity);
+    out.text("\n");
+    for (u32 index = 0; index < count; ++index) {
+        const TailEntry& entry = entries[index];
+        out.text("  t=");
+        out.number(entry.timestamp_ns);
+        out.text(" thread=");
+        out.number(entry.thread);
+        out.text(" ");
+        out.text(event_kind_name(entry.kind));
+        out.text(" ");
+        out.text(name_or_unregistered(lookup_category(entry.category)));
+        out.text(" ");
+        out.text(name_or_unregistered(lookup_name(entry.name)));
+        out.text(" a=");
+        out.number(entry.a);
+        out.text(" b=");
+        out.number(entry.b);
         out.text("\n");
     }
 }
@@ -182,9 +276,15 @@ void write_identity(SafeStream& out, const CrashState& crash) noexcept {
     out.text("process: ");
     out.number(platform_process_id());
     out.text("\n");
+    out.line("os", crash.system.os);
+    out.text("processors: ");
+    out.number(crash.system.processors);
+    out.text("\nmemory_bytes: ");
+    out.number(crash.system.memory_bytes);
+    out.text("\n");
 }
 
-void write_fault(SafeStream& out, const CrashSignal& signal) noexcept {
+void write_fault(SafeStream& out, const CrashState& crash, const CrashSignal& signal) noexcept {
     out.text("\n[fault]\n");
     out.line("description", signal.description);
     out.text("signal: ");
@@ -198,9 +298,24 @@ void write_fault(SafeStream& out, const CrashSignal& signal) noexcept {
     out.text("address: ");
     out.hex(reinterpret_cast<u64>(signal.fault_address));
     out.text("\n");
+    out.text("thread: ");
+    out.number(platform_thread_id());
+    out.text("\n");
+    u64 program_counter = 0;
+    u64 stack_pointer = 0;
+    if (platform_fault_registers(program_counter, stack_pointer)) {
+        out.text("pc: ");
+        out.hex(program_counter);
+        out.text("\nsp: ");
+        out.hex(stack_pointer);
+        out.text("\n");
+    }
     if (signal.detail != nullptr && signal.detail[0] != '\0') {
         out.line("detail", signal.detail);
     }
+    write_site(out, crash, "site: ", SourceLocation{signal.file, signal.line, Privacy::Developer},
+               "\n");
+    write_message(out, crash, signal.message);
     out.text("last_frame: ");
     out.number(trace_last_frame());
     out.text("\n");
@@ -234,11 +349,13 @@ u64 write_crash_report_to_fd(i32 handle, const CrashSignal& signal) noexcept {
     SafeStream out(handle);
     const CrashState& crash = state();
     write_identity(out, crash);
-    write_fault(out, signal);
+    write_fault(out, crash, signal);
     // Health before breadcrumbs: "what was wrong" frames "what it was doing". Both are read from
     // fixed storage with no lock, which is what lets either of them be here.
     write_health(out, monotonic_now_ns());
     write_breadcrumbs(out);
+    write_log_tail(out, crash);
+    write_trace_tail(out);
     write_reproduction_link(out);
     // The module table BEFORE the frames, because a frame is an offset into one of these and a
     // reader needs the table to make sense of it. Both are basenames and offsets: the artefact
@@ -283,6 +400,8 @@ Expected<u32, cy::Error> install_crash_handler(const CrashConfig& config) noexce
                                : CY_DIAG_ENGINE_VERSION;
     crash.build_identity = (config.build_identity != nullptr) ? config.build_identity : "";
     crash.policy = config.policy;
+    crash.system = platform_describe_system();
+    tail_set_policy(config.policy);
 
     char directory[kPathCapacity] = {};
     if (config.directory != nullptr && config.directory[0] != '\0') {
@@ -305,12 +424,14 @@ Expected<u32, cy::Error> install_crash_handler(const CrashConfig& config) noexce
     append_text(crash.path, kPathCapacity, length, ".txt");
 
     const u32 taken = platform_install_crash_handler();
+    tail_set_armed(true);
     crash.installed.store(true, std::memory_order_release);
     return taken;
 }
 
 void uninstall_crash_handler() noexcept {
     platform_uninstall_crash_handler();
+    tail_set_armed(false);
     state().installed.store(false, std::memory_order_release);
 }
 

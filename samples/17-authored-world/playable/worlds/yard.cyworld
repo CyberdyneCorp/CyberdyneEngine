@@ -149,6 +149,10 @@ type 29 runtime "cy::audio::AudioSource"
   field 119 text "attenuation" "The audio source's attenuation."
   field 120 bool "autoplay" "The audio source's autoplay."
   field 121 bool "enabled" "The audio source's enabled."
+type 30 runtime "cy::vfx::Effect"
+  field 122 text "asset" "VFX asset override"
+  field 123 bool "enabled" "VFX enabled override"
+  field 124 float "system.density.float" "VFX system.density.float override"
 node 0 - "" "Terrain"
   component 11
     field 15 ""
@@ -498,15 +502,12 @@ node 27 - "" "GuardWall"
   component 20
 node 28 - "" "Guard"
   component 3
-    field 3 0 0 0 1
+    field 3 0 1 0 0
     field 4 35 1.6 14
     field 5 1 1 1
-  component 9
-    field 11 0.33 0.05 0.07
-    field 12 0.35
   component 16
-    field 50 "assets/primitives/Guard.cyprim"
-    field 51 "materials/paint.cygraph"
+    field 50 "8a72a978262e11527a1fa608f7728f9d"
+    field 51 "3d53acec3453a91735b29f5d8cb2897d"
   component 17
     field 52 "Guard"
     field 53 4
@@ -524,10 +525,10 @@ node 29 - "" "Navigation World 1"
     field 86 -1
     field 87 1
     field 88 0
-    field 89 9061070698697771709
-    field 90 6552061782128719832
+    field 89 3413286890217843372
+    field 90 -8108929243029601061
     field 91 9
-    field 92 "navigation/7dbf63caf894cabd.cynavmesh"
+    field 92 "navigation/2f5e6e579feeaaac.cynavmesh"
 node 30 - "" "Nav Mesh Surface"
   component 25
     field 93 1
@@ -546,3 +547,12 @@ node 31 - "" "wind"
     field 119 "linear"
     field 120 true
     field 121 true
+node 32 - "" "Embers"
+  component 3
+    field 3 0 0 0 1
+    field 4 20.1 0.3 24.4
+    field 5 1 1 1
+  component 30
+    field 122 "effects/embers.cyvfxdoc"
+    field 123 true
+    field 124 3

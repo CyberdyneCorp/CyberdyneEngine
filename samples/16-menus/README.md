@@ -17,7 +17,7 @@ a gamepad or the pointer. Every setting goes to the engine, not to a value the g
 just run-sample menus --script samples/16-menus/tests/navigate.script     headless, with a report
 cy_sample_menus --script <file> --render <dir> [--shot-size 480x270]      on a Vulkan device
 cy_sample_menus ... --render <dir> --record                               every frame, for a video
-ctest -R menus                                                            the two tests below
+just test-named menus                                                     the two tests below
 ```
 
 ## The pieces

@@ -200,6 +200,7 @@ EffectHandle SceneEffects::find(u64 node_identity) const noexcept {
 Status SceneEffects::load(const ser::World& scene, SimulationWorld& simulation,
                           SceneSystemResolver resolve, void* context) noexcept {
     clear(simulation);
+    refused_ = 0;
     if (resolve == nullptr) {
         return fail(ErrorCode::InvalidArgument, "vfx scene: no cooked-system resolver");
     }
@@ -212,6 +213,7 @@ Status SceneEffects::load(const ser::World& scene, SimulationWorld& simulation,
         if (component == nullptr) {
             continue;
         }
+        refused_ = node.identity;
         bool enabled = true;
         auto asset = asset_of(scene, *type, *component, enabled);
         if (!asset) {
@@ -254,6 +256,7 @@ Status SceneEffects::load(const ser::World& scene, SimulationWorld& simulation,
             return pushed;
         }
     }
+    refused_ = 0;
     return ok();
 }
 

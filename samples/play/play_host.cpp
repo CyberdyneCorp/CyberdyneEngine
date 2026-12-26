@@ -148,6 +148,11 @@ Status PlayHost::open(const PlayOptions& options) noexcept {
         return make_unexpected(made.error());
     }
     platform.window = *made;
+    if (options.icon.pixels != nullptr) {
+        const Status taken = platform.display.set_window_icon(platform.window, options.icon);
+        // Copied: the display server reuses the buffer its message is in.
+        icon_refused_ = taken ? "" : taken.error().message;
+    }
     ui_ = std::make_unique<PlayUi>(*allocator_);
     if (Status started = ui_->start(); !started) {
         return started;

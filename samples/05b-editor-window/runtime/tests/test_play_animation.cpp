@@ -119,6 +119,7 @@ CY_TEST_CASE("Play loads a baked rig, and the timeline's events arrive on the ti
     std::vector<std::pair<u64, u32>> fired;
     for (u32 tick = 1; tick <= 60; ++tick) {
         CY_REQUIRE(animation.tick(1.0F / 60.0F).has_value());
+        CY_REQUIRE(animation.begin_frame().has_value());
         for (const CyAnimationEvent& event : backend->events()) {
             CY_CHECK_EQ(event.entity, playing.hero());
             fired.emplace_back(event.name, tick);
@@ -135,6 +136,51 @@ CY_TEST_CASE("Play loads a baked rig, and the timeline's events arrive on the ti
     CY_CHECK_GT(spine.rotation[2] * spine.rotation[2], 0.0001F);
     animation.stop();
     CY_CHECK(animation.backend() == nullptr);
+}
+
+CY_TEST_CASE("a frame after several ticks reads the events of them all, once") {
+    const std::filesystem::path project = baked_project("play-animation-frames");
+    Playing playing;
+    sample::editor_window::PlayAnimation animation(allocator(), project.string().c_str());
+    CY_REQUIRE(animation.start(*playing.play).has_value());
+    abi::game::AnimationBackend* backend = animation.backend();
+    CY_REQUIRE_EQ(attach(*backend, playing.hero(), "hero"), CY_RESULT_OK);
+    // The footstep falls in tick 16 and the landing in tick 46: neither is a frame's last tick.
+    std::vector<u64> fired;
+    for (u32 frame = 0; frame < 3; ++frame) {
+        for (u32 tick = 0; tick < 20; ++tick) {
+            CY_REQUIRE(animation.tick(1.0F / 60.0F).has_value());
+        }
+        // And a frame that ran no tick has none.
+        for (u32 look = 0; look < 2; ++look) {
+            CY_REQUIRE(animation.begin_frame().has_value());
+            for (const CyAnimationEvent& event : backend->events()) {
+                fired.push_back(event.name);
+            }
+        }
+    }
+    CY_REQUIRE_EQ(fired.size(), 2U);
+    CY_CHECK_EQ(fired[0], abi::game::name_hash("footstep"));
+    CY_CHECK_EQ(fired[1], abi::game::name_hash("land"));
+}
+
+CY_TEST_CASE("Play says which node is posed, with the rig's mesh and a matrix for each joint") {
+    const std::filesystem::path project = baked_project("play-animation-posed");
+    Playing playing;
+    sample::editor_window::PlayAnimation animation(allocator(), project.string().c_str());
+    CY_REQUIRE(animation.start(*playing.play).has_value());
+    CY_CHECK(animation.posed(playing.world).empty());
+    CY_REQUIRE_EQ(attach(*animation.backend(), playing.hero(), "hero"), CY_RESULT_OK);
+    CY_REQUIRE(animation.tick(1.0F / 60.0F).has_value());
+    const Span<const sample::editor_window::AnimatedNode> posed = animation.posed(playing.world);
+    CY_REQUIRE_EQ(posed.size(), 1U);
+    CY_CHECK_EQ(posed[0].identity, playing.world.nodes()[0].identity);
+    CY_CHECK_FALSE(posed[0].mesh.empty());
+    CY_CHECK(posed[0].matrices.size() > 1U);
+    const u64 first = animation.backend()->pose_digest(playing.hero());
+    CY_CHECK_NE(first, 0U);
+    CY_REQUIRE(animation.tick(0.25F).has_value());
+    CY_CHECK_NE(animation.backend()->pose_digest(playing.hero()), first);
 }
 
 CY_TEST_CASE("Play skips a rig that does not load, names it, and plays the rest") {
@@ -166,10 +212,10 @@ CY_TEST_CASE("Play skips a rig that does not load, names it, and plays the rest"
     CY_REQUIRE_EQ(animation.rigs().size(), 1U);
     CY_CHECK_EQ(animation.rigs()[0], "hero");
     CY_REQUIRE_EQ(animation.problems().size(), 2U);
-    CY_CHECK_NE(animation.problems()[0].find("ghost"), std::string::npos);
-    CY_CHECK_NE(animation.problems()[0].find("skeleton"), std::string::npos);
-    CY_CHECK_NE(animation.problems()[1].find("thief"), std::string::npos);
-    CY_CHECK_NE(animation.problems()[1].find("outside"), std::string::npos);
+    CY_CHECK_EQ(animation.problems()[0].rig, "ghost");
+    CY_CHECK_NE(animation.problems()[0].reason.find("skeleton"), std::string::npos);
+    CY_CHECK_EQ(animation.problems()[1].rig, "thief");
+    CY_CHECK_NE(animation.problems()[1].reason.find("outside"), std::string::npos);
 }
 
 CY_TEST_CASE("Play with no project loads no rig, not even the working directory's") {

@@ -4,7 +4,8 @@
     "name": "fixture-valid",
     "version": "1.2.3",
     "engine_version": "0.0.0",
-    "description": "Every construct the schema allows, in one project that passes."
+    "description": "Every construct the schema allows, in one project that passes.",
+    "icon": "icon.png"
   },
   "content_roots": [
     "content"

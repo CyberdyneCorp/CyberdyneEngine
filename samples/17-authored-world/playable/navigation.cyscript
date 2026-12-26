@@ -1,5 +1,5 @@
 # What the editor's bake of world 1 recorded. Written by `just author-playable-world`.
-scene.set-field entity=ce4693d9e43879c1a48259b94ec9be4c component=NavigationWorld field=bake_identity value=9061070698697771709
-scene.set-field entity=ce4693d9e43879c1a48259b94ec9be4c component=NavigationWorld field=source_fingerprint value=6552061782128719832
+scene.set-field entity=ce4693d9e43879c1a48259b94ec9be4c component=NavigationWorld field=bake_identity value=3413286890217843372
+scene.set-field entity=ce4693d9e43879c1a48259b94ec9be4c component=NavigationWorld field=source_fingerprint value=-8108929243029601061
 scene.set-field entity=ce4693d9e43879c1a48259b94ec9be4c component=NavigationWorld field=tile_count value=9
-scene.set-field entity=ce4693d9e43879c1a48259b94ec9be4c component=NavigationWorld field=sidecar value=navigation/7dbf63caf894cabd.cynavmesh
+scene.set-field entity=ce4693d9e43879c1a48259b94ec9be4c component=NavigationWorld field=sidecar value=navigation/2f5e6e579feeaaac.cynavmesh

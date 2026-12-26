@@ -194,8 +194,8 @@ _confirm action assumed_yes='':
 _overrides:
     #!/usr/bin/env bash
     set -euo pipefail
-    for name in CY_PROFILE CY_BUILD_DIR CY_JOBS CY_TARGET_PLATFORM CY_TEST_JUNIT \
-                CY_CLANG_FORMAT CY_CLANG_TIDY; do
+    for name in CY_PROFILE CY_BUILD_DIR CY_JOBS CY_RESERVED_CORES CY_TARGET_PLATFORM \
+                CY_TEST_JUNIT CY_CLANG_FORMAT CY_CLANG_TIDY; do
         value="${!name:-}"
         if [ -n "${value}" ]; then
             printf '%s=%s\n' "${name}" "${value}"

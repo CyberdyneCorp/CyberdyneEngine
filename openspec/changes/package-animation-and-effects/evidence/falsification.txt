@@ -1,0 +1,72 @@
+noticed   an animated node is drawn at rest
+            authored native frame draws each animated node in its own pose
+
+noticed   a pose is drawn on any mesh
+            authored native frame draws each animated node in its own pose
+
+noticed   a character with a shaded graph is not reported
+            authored native frame draws each animated node in its own pose
+
+noticed   a character that starts to be posed keeps the old history
+            authored native frame keeps its history while a character plays
+
+noticed   a character that plays drops the history
+            authored native frame keeps its history while a character plays
+
+noticed   only the last tick's events are kept
+            Play loads a baked rig, and the timeline's events arrive on the ticks they fall in
+
+noticed   the pose digest does not follow the pose
+            animation abi: walk then run through the table is the C++ path, bit for bit
+
+noticed   damaged stored effects are read
+            a stored effect that is damaged, cut short or of another version is refused
+
+noticed   a millimetre triangle stops the light tracer
+            a triangle a few millimetres across stops a ray, and its normal is of unit length
+
+noticed   the cook leaves the rig's clips out
+            the package holds the level's rig as it was baked, and its effect compiled
+
+noticed   the cook takes a rig that does not load
+            a rig that would not play is refused when packaging, by name
+
+noticed   the cook takes a shaded graph on a character
+            a character the skinned pipelines cannot draw is refused, by object and material
+
+noticed   a refused effect does not name its object
+            an effect that cannot be shown is refused when packaging, by object and asset
+
+noticed   the package does not animate
+            the package and Play mode differ, first at ('ticks 1000 digest 2d3c0462cefc3c94', 'ticks 1000 digest 219cbf5537ec99c0')
+
+noticed   the package animates before its behaviours
+            the package and Play mode differ, first at ('ticks 1000 digest ce6ec26c6dcdeaa0', 'ticks 1000 digest 219cbf5537ec99c0')
+
+noticed   the package does not draw its characters posed
+            not shown: the game says it drew no character posed
+
+noticed   the guard is drawn, and never told to play
+            the guard does not jog on while it walks its path
+
+noticed   the guard begins its jog again at each new path
+            the guard does not jog on while it walks its path
+
+noticed   the package does not draw its effects
+            after 1, 20 and 120 steps the game drew [0, 0, 0] motes, not 0, 30 and over 100
+
+noticed   the package does not simulate its effects
+            a behaviour of a packaged game changes the parameters of an effect
+            a packaged effect plays at its object, by the object's parameters
+
+noticed   the package does not simulate its effects, as drawn
+            after 1, 20 and 120 steps the game drew [0, 0, 0] motes, not 0, 30 and over 100
+
+noticed   a behaviour does not reach the package's effects
+            a behaviour of a packaged game changes the parameters of an effect
+
+noticed   the package does not deliver animation events
+            a behaviour of a packaged game changes the parameters of an effect
+            a frame after several ticks of a packaged game has the events of them all, once
+            a packaged game gives a behaviour each animation event once, in the next frame
+

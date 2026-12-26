@@ -1,0 +1,10 @@
+A packaged world with an icon, version 0.1.0 (samples/17-authored-world/playable, dev profile), started on an X11
+desktop with a user directory of its own, and its window's properties read with xprop:
+
+  _NET_WM_NAME(UTF8_STRING) = "Yard"
+  WM_CLASS(STRING) = "yard", "yard"
+  _NET_WM_ICON: 256x256, pixels are the project's icon.png
+  world window title="Yard" icon=256
+
+WM_CLASS is the menu entry's StartupWMClass, so a desktop shows the entry's icon and name for the window. Wayland
+was not tried: this machine runs X11.

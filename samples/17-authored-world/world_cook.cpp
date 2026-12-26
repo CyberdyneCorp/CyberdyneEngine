@@ -22,6 +22,7 @@
 #include "material_cook.h"
 #include "plant_set.h"
 #include "plant_trunks.h"
+#include "presence_cook.h"
 #include "sound_cook.h"
 #include "world_navigation.h"
 #include "world_package.h"
@@ -305,6 +306,42 @@ private:
     return cy::ok();
 }
 
+struct CookedPresence {
+    CookedRigs rigs;
+    std::vector<StoredEffect> effects;
+};
+
+[[nodiscard]] Status cook_presence(const CookRequest& request, const ser::World& world,
+                                   CookedPresence& out, CookReport& report, std::string& detail) {
+    if (Status checked = check_rigs(request.project, world, out.rigs, detail); !checked) {
+        return checked;
+    }
+    if (Status compiled = compile_effects(request.project, world, out.effects, detail); !compiled) {
+        return compiled;
+    }
+    report.rigs = out.rigs.count;
+    report.effects = static_cast<u32>(out.effects.size());
+    return cy::ok();
+}
+
+/// The project's rigs as they were baked, and the world's effects as they were compiled.
+[[nodiscard]] Status carry_presence(const CookRequest& request, const CookedPresence& presence,
+                                    Carrier& out) {
+    const std::string project = std::string(kProjectName) + "/";
+    for (const std::string& file : presence.rigs.files) {
+        if (Status carried = out.carry(files::path(request.project) / file, project + file);
+            !carried) {
+            return carried;
+        }
+    }
+    for (const StoredEffect& effect : presence.effects) {
+        if (Status stored = out.store(project + effect.path, bytes_of(effect.bytes)); !stored) {
+            return stored;
+        }
+    }
+    return cy::ok();
+}
+
 /// The game leaves out a plant it has no model for, so the cook makes sure there is none.
 [[nodiscard]] Status check_plants(const std::string& path, const editor::FoliagePreview& foliage,
                                   std::string& detail) {
@@ -399,6 +436,11 @@ Status cook_world(const CookRequest& request, CookReport& report, std::string& d
         return read;
     }
 
+    CookedPresence presence;
+    if (Status cooked = cook_presence(request, world, presence, report, detail); !cooked) {
+        return cooked;
+    }
+
     CookedGraphs graphs;
     if (Status compiled = compile_graphs(request.project, world, graphs, detail); !compiled) {
         report.needs_compiler = graphs.needs_compiler;
@@ -443,6 +485,9 @@ Status cook_world(const CookRequest& request, CookReport& report, std::string& d
         return carried;
     }
     if (Status carried = carry_graphs(graphs, carrier, detail); !carried) {
+        return carried;
+    }
+    if (Status carried = carry_presence(request, presence, carrier); !carried) {
         return carried;
     }
     if (report.plants + report.grass_patches > 0) {

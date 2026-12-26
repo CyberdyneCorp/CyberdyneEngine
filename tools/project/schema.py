@@ -62,7 +62,7 @@ ROOT_KEYS = {
 }
 ROOT_REQUIRED = ("schema_version", "project", "modules")
 
-PROJECT_KEYS = {"name", "version", "engine_version", "description"}
+PROJECT_KEYS = {"name", "version", "engine_version", "description", "icon"}
 PROJECT_REQUIRED = ("name", "version", "engine_version")
 
 MODULE_KEYS = {
@@ -152,6 +152,8 @@ class Manifest:
     version: str = ""
     engine_version: str = ""
     description: str = ""
+    # The packaged game's; tools/ship/identity.py says what one may be.
+    icon: str = ""
     content_roots: tuple[str, ...] = ()
     modules: list[Module] = field(default_factory=list)
     plugins: list[Plugin] = field(default_factory=list)
@@ -327,6 +329,7 @@ def _read_project(reader: Reader, root: dict, manifest: Manifest) -> None:
     manifest.version = reader.string(section, "manifest.project", "version")
     manifest.engine_version = reader.string(section, "manifest.project", "engine_version")
     manifest.description = reader.string(section, "manifest.project", "description")
+    manifest.icon = reader.string(section, "manifest.project", "icon")
 
 
 def _read_modules(reader: Reader, root: dict) -> list[Module]:

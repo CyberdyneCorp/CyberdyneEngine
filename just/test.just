@@ -10,8 +10,6 @@
 # recipe that tried to would be reimplementing incremental logic, which the workflow specification
 # forbids.
 
-# Run a command on a QUIET HOST, or fail saying the host was not. Usage: just test-quiet-host [--profile <p>] [--wait-s <n>] -- <command...>
-#
 # M11.c's seventh close. The harness's stall ceiling is a wall-clock assertion, and three successive
 # allowances that tried to excuse a loaded host's share of it from inside the case were each refuted
 # by a case that made the wait itself. So the premise is stated and checked from outside instead:
@@ -24,6 +22,8 @@
 # not quiet at either point FAILS with "host too busy:" and the numbers — never a pass, never a
 # skip. tools/quiet-host/ is the check; `m11a:world-budget-on-a-device` has used the same one since
 # M11.c.
+#
+# Run a command on a QUIET HOST, or fail saying the host was not. Usage: just test-quiet-host [--profile <p>] [--wait-s <n>] -- <command...>
 test-quiet-host *args:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -85,6 +85,14 @@ test-suites *args:
         exit 1
     fi
 
+# The suites a change touches are rarely all one kind, so this is the graduated recipes without the
+# label: `just test-named physics` runs the unit, integration and render suites with that in their
+# name. A name that matches nothing fails.
+#
+# Tests of any kind whose name matches a regular expression. Usage: just test-named <regex> [--profile <p>] [ctest args...]
+test-named regex *args:
+    @CY_NAMED_TESTS='{{regex}}' just _ctest named {{args}}
+
 # Unit tests: sub-millisecond, no I/O. Under a minute including the build. Run on every save.
 test-unit *args:
     @just _ctest unit {{args}}
@@ -135,11 +143,11 @@ test-integration *args:
 test-smoke *args:
     @just _ctest smoke {{args}}
 
-# Render tests: conventions asserted on a device, and golden images. Five seconds each.
-#
 # They SKIP loudly rather than fail on a machine with no GPU, and the suite is not built at all
 # without a rendering backend — so this recipe is green on a continuous integration machine with no
 # device, and says so, which is the only arrangement under which anybody leaves it in the set.
+#
+# Render tests: conventions asserted on a device, and golden images. Five seconds each.
 test-render *args:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -155,6 +163,8 @@ test-render *args:
 # the Windows workflow and a developer machine exercise the same configuration, test selection and
 # evidence assertion. CY_GOLDEN_CAPTURE_DIR and CY_GOLDEN_LEDGER deliberately name the artefacts;
 # an unnamed temporary image cannot support the cross-backend comparison.
+#
+# Build and validate the native D3D12 backend and its first-light capture.
 test-d3d12-golden:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -186,8 +196,6 @@ test-d3d12-golden:
         exit 1
     fi
 
-# Determinism: reproducibility of simulation and replication. Ten seconds each.
-#
 # The kind `testing-and-quality` gives its own row and its own budget, and the one row of the
 # taxonomy graded by SUBJECT rather than by cost — a golden replay is a ten-second case because a
 # session is ten seconds long, not because somebody let it grow. It joined the taxonomy at M10; see
@@ -210,6 +218,8 @@ test-d3d12-golden:
 # is listed at the top of that file. The publication is `determinism.cross_leg`, which is a case in
 # this very suite: publishing is a side effect of a test that also CHECKS what it published, so a
 # leg cannot publish a digest nothing verified.
+#
+# Determinism: reproducibility of simulation and replication. Ten seconds each.
 test-determinism *args:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -481,6 +491,8 @@ _ctest kind *args:
     # smoke suite that stops being registered fails here rather than reporting a vacuous pass.
     if [ "{{kind}}" = "unclassified" ]; then
         ctest_args+=(--label-exclude "^(unit|integration|smoke|render|determinism)\$" --no-tests=ignore)
+    elif [ "{{kind}}" = "named" ]; then
+        ctest_args+=(--tests-regex "${CY_NAMED_TESTS:?}" --no-tests=error)
     elif [ "{{kind}}" = "render" ]; then
         # The render suites are declared only when a rendering backend is compiled in
         # (tests/render/CMakeLists.txt), because every case needs a device to read back from. So an
@@ -499,6 +511,8 @@ _ctest kind *args:
 
     if [ "{{kind}}" = "unclassified" ]; then
         echo "==> tests carrying none of the taxonomy's labels"
+    elif [ "{{kind}}" = "named" ]; then
+        echo "==> tests matching ${CY_NAMED_TESTS}"
     else
         echo "==> {{kind}} tests"
     fi

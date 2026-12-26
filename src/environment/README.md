@@ -95,7 +95,7 @@ A project declaring a `radiation` field writes a declaration and changes no engi
 
 ## Suites
 
-    ctest --test-dir build/<label> -R "environment" --output-on-failure
+    just test-named environment
 
 `environment` is the unit suite (declaration, the refusal, the store, determinism); `environment_gpu`
 and `environment_streaming` are integration suites, because a measurement over thousands of positions

@@ -3,7 +3,8 @@
 //
 //   --world <dir>        what cy_world_cook wrote; a packaged game has its own
 //   --placements <file>  write every plant and patch of grass the game holds
-//   --picture <file.png> draw one picture and leave: --size, --at, --look, --fov
+//   --picture <file.png> draw one picture and leave: --size, --at, --look, --fov, --seconds, and
+//                        --ticks to play it for that many fixed steps first
 //   --play               play it in a window (samples/play): its behaviours' camera, or one that
 //   flies
 //   --module <file>      the project's Swift module; a packaged game has its own
@@ -17,6 +18,7 @@
 #include <cy/backends/rhi/vulkan/vulkan_backend.h>
 #include <cy/core/memory/hash.h>
 #include <cy/core/memory/system_allocator.h>
+#include <cy/game_backend/gameplay_input.h>
 #include <cy/ship/launch.h>
 
 #include <cmath>
@@ -27,6 +29,7 @@
 #include <memory>
 #include <string>
 
+#include "game_icon.h"
 #include "golden.h"
 #include "painted_plants.h"
 #include "play_arguments.h"
@@ -41,6 +44,8 @@ using cy::Status;
 using cy::u32;
 using sample::authored::AuthoredWorld;
 using sample::authored::Eye;
+using sample::authored::WorldPlay;
+using sample::authored::WorldPresence;
 using sample::authored::WorldView;
 
 constexpr const char* kTag = "cy_sample_authored-world";
@@ -57,6 +62,8 @@ struct Arguments {
     u32 height = 720;
     /// The time the picture is of: where the clouds have drifted to and how the wind bends.
     cy::f32 seconds = 0.0F;
+    /// The fixed steps the world is played for before its picture is drawn.
+    u32 ticks = 0;
     bool placed = false;
     Eye eye;
     cy::play::PlayArguments play;
@@ -80,6 +87,17 @@ struct Arguments {
 
 [[nodiscard]] bool read_scalar(const char* text, cy::f32& out) noexcept {
     return read_number(text, '\0', out);
+}
+
+/// An hour of steps at most.
+[[nodiscard]] bool read_count(const char* text, u32& out) noexcept {
+    cy::f32 count = 0.0F;
+    constexpr cy::f32 kMost = 216000.0F;
+    if (!read_scalar(text, count) || count < 0.0F || count > kMost) {
+        return false;
+    }
+    out = static_cast<u32>(count);
+    return true;
 }
 
 /// "1280x720".
@@ -113,6 +131,8 @@ struct Arguments {
         return read_size(value, out.width, out.height);
     } else if (is("--seconds")) {
         return read_scalar(value, out.seconds);
+    } else if (is("--ticks")) {
+        return read_count(value, out.ticks);
     } else if (is("--fov")) {
         return read_scalar(value, out.eye.fov_y);
     } else if (is("--at")) {
@@ -157,44 +177,13 @@ struct Arguments {
                : cy::fail(cy::ErrorCode::Internal, "the frame left out some of the plants");
 }
 
-[[nodiscard]] int picture(const AuthoredWorld& world, const Arguments& arguments) noexcept {
-    cy::Allocator& allocator = cy::system_allocator(cy::MemoryDomain::Gpu);
-    (void)cy::rhi::vulkan::register_vulkan_backend();
-    cy::rhi::DeviceDescription description;
-    description.application_name = kTag;
-    description.enable_validation = arguments.play.options.validation;
-    cy::rhi::BackendSelection selection;
-    const auto device = cy::rhi::create_device(allocator, "vulkan", description, selection);
-    if (!device) {
-        return failed("no Vulkan device on this machine", device.error());
-    }
-    Status drawn = cy::ok();
-    cy::u64 errors = 0;
-    {
-        const auto view = std::make_unique<WorldView>(allocator, **device);
-        drawn = view->start(world, arguments.world, arguments.width, arguments.height);
-        const Eye eye = arguments.placed ? arguments.eye : view->first_eye();
-        for (u32 frame = 0; drawn && frame < kSettle; ++frame) {
-            drawn = view->draw(eye, arguments.seconds);
-        }
-        drawn = drawn ? all_placed(world, *view) : drawn;
-        if (drawn) {
-            cy::render_test::Image image(allocator);
-            image.width = arguments.width;
-            image.height = arguments.height;
-            drawn = image.texels.append(view->frame().pixels());
-            drawn = drawn ? cy::render_test::write_png(arguments.picture.c_str(), image) : drawn;
-        }
-        const auto& foliage = view->frame().foliage_drawn();
-        std::printf("world picture placed=%u plants=%u grass_patches=%u\n", foliage.placed,
-                    foliage.plants, foliage.grass_patches);
-        errors = (*device)->statistics().validation_errors;
-    }
-    cy::rhi::destroy_device(allocator, *device);
-    if (!drawn) {
-        return failed("the picture was not drawn", drawn.error());
-    }
-    return errors == 0 ? 0 : 1;
+/// Of the last frame.
+[[nodiscard]] u32 particles_drawn([[maybe_unused]] const WorldView& view) noexcept {
+#if defined(CY_EDITOR_WINDOW_HAS_VFX)
+    return view.frame().vfx_particle_report().particles;
+#else
+    return 0;
+#endif
 }
 
 [[nodiscard]] int refused(const std::string& detail, const cy::Error& error) noexcept {
@@ -205,6 +194,74 @@ struct Arguments {
     }
     std::fputc('\n', stderr);
     return 1;
+}
+
+/// The world after `--ticks` steps with nobody at the controls.
+[[nodiscard]] Status play_to(cy::input::InputServer& input, WorldPlay& play,
+                             const Arguments& arguments, std::string& detail) {
+    if (arguments.ticks == 0) {
+        return cy::ok();
+    }
+    detail = "the game's input";
+    Status played = cy::game_backend::start_gameplay_input(
+        input, cy::system_allocator(cy::MemoryDomain::Engine));
+    played = played ? play.start(arguments.world, arguments.module, detail) : played;
+    constexpr cy::Nanoseconds kStep = 1'000'000'000 / 60;
+    for (u32 tick = 0; played && tick < arguments.ticks; ++tick) {
+        played = play.tick(static_cast<cy::Nanoseconds>(tick + 1) * kStep);
+        played = played ? play.frame({1.0F / 60.0F, 0.0, false}) : played;
+    }
+    return played;
+}
+
+[[nodiscard]] int picture(AuthoredWorld& world, const Arguments& arguments) noexcept {
+    cy::Allocator& allocator = cy::system_allocator(cy::MemoryDomain::Gpu);
+    (void)cy::rhi::vulkan::register_vulkan_backend();
+    cy::rhi::DeviceDescription description;
+    description.application_name = kTag;
+    description.enable_validation = arguments.play.options.validation;
+    cy::rhi::BackendSelection selection;
+    const auto device = cy::rhi::create_device(allocator, "vulkan", description, selection);
+    if (!device) {
+        return failed("no Vulkan device on this machine", device.error());
+    }
+    std::string detail;
+    cy::input::InputServer input(allocator);
+    WorldPlay play(allocator, world, input);
+    if (Status played = play_to(input, play, arguments, detail); !played) {
+        cy::rhi::destroy_device(allocator, *device);
+        return refused(detail, played.error());
+    }
+    Status drawn = cy::ok();
+    cy::u64 errors = 0;
+    {
+        const auto view = std::make_unique<WorldView>(allocator, **device);
+        drawn = view->start(world, arguments.world, arguments.width, arguments.height);
+        const Eye eye = arguments.placed ? arguments.eye : view->first_eye();
+        for (u32 frame = 0; drawn && frame < kSettle; ++frame) {
+            drawn = view->draw(eye, arguments.seconds, play.presence());
+        }
+        drawn = drawn ? all_placed(world, *view) : drawn;
+        if (drawn) {
+            cy::render_test::Image image(allocator);
+            image.width = arguments.width;
+            image.height = arguments.height;
+            drawn = image.texels.append(view->frame().pixels());
+            drawn = drawn ? cy::render_test::write_png(arguments.picture.c_str(), image) : drawn;
+        }
+        const auto& foliage = view->frame().foliage_drawn();
+        std::printf(
+            "world picture placed=%u plants=%u grass_patches=%u characters=%u effects=%u "
+            "particles=%u\n",
+            foliage.placed, foliage.plants, foliage.grass_patches, view->frame().characters(),
+            play.presence().effect_count(), particles_drawn(*view));
+        errors = (*device)->statistics().validation_errors;
+    }
+    cy::rhi::destroy_device(allocator, *device);
+    if (!drawn) {
+        return failed("the picture was not drawn", drawn.error());
+    }
+    return errors == 0 ? 0 : 1;
 }
 
 [[nodiscard]] int written(const std::string& path, const std::string& text) noexcept {
@@ -239,10 +296,20 @@ struct Arguments {
     }
     const auto& report = game.play().session().report();
     const cy::game_backend::ProjectSound& sound = *game.play().sound().playing();
-    std::printf("world ready entities=%u bodies=%u behaviours=%u sources=%zu cues=%zu\n",
-                report.entities, report.bodies, game.play().game().count(), sound.play_voices(),
-                sound.cues());
+    const WorldPresence& presence = game.play().presence();
+    std::printf(
+        "world ready entities=%u bodies=%u behaviours=%u sources=%zu cues=%zu rigs=%u effects=%u\n",
+        report.entities, report.bodies, game.play().game().count(), sound.play_voices(),
+        sound.cues(), presence.rig_count(), presence.effect_count());
     return 0;
+}
+
+/// What the open window was given, and what the platform said of its icon.
+void print_window(const cy::play::PlayHost& host, const cy::play::PlayOptions& options) {
+    const std::string& refused = host.icon_refused();
+    const std::string icon =
+        refused.empty() ? std::to_string(options.icon.width) : "none (" + refused + ")";
+    std::printf("world window title=\"%s\" icon=%s\n", options.title, icon.c_str());
 }
 
 [[nodiscard]] int play(AuthoredWorld& world, const Arguments& arguments) {
@@ -256,6 +323,7 @@ struct Arguments {
         }
         return failed("--play", opened.error());
     }
+    print_window(host, arguments.play.options);
     if (!arguments.play.capture_directory.empty()) {
         host.on_capture = [&arguments](cy::u64 frame, cy::Span<const u32> pixels, u32 across,
                                        u32 down) {
@@ -296,6 +364,21 @@ struct Arguments {
     return code;
 }
 
+/// The window under the name and icon the package's project declares; `icon` holds the pixels.
+void take_identity(cy::ship::Launch& launch, sample::authored::GameIcon& icon,
+                   cy::play::PlayOptions& options) {
+    using sample::authored::kIconName;
+    options.title = launch.title(options.title);
+    if (!launch.packaged() || launch.verification().manifest.find_content(kIconName) == nullptr) {
+        return;
+    }
+    if (const Status loaded = load_game_icon(launch.content("", kIconName), icon); !loaded) {
+        std::fprintf(stderr, "%s: the window has no icon: %s\n", kTag, loaded.error().message);
+        return;
+    }
+    options.icon = icon.image();
+}
+
 }  // namespace
 
 int main(int process_argc, char** process_argv) {
@@ -314,8 +397,10 @@ int main(int process_argc, char** process_argv) {
         arguments.world = launch.content("", "world");
         arguments.module = launch.library("", sample::authored::kModuleLibrary);
     }
+    sample::authored::GameIcon icon;
+    take_identity(launch, icon, arguments.play.options);
     cy::play::finish_play_arguments(
-        arguments.play, "CyberdyneWorld",
+        arguments.play, launch.application(),
         launch.packaged() ? launch.settings_file().string() : std::string());
 
     std::string detail;

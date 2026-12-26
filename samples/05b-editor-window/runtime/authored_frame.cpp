@@ -9,6 +9,7 @@
 
 #include "painted_plants.h"
 #include "scene_materials.h"
+#include "skinned_characters.h"
 #include "wind_field_preview.h"
 
 #include <cy/core/assets/cooked.h>
@@ -70,6 +71,9 @@ constexpr u32 kErrorMaterialSlot = kFirstPlantMaterial - 1;
 /// The scene's instances, then the painted plants.
 constexpr u32 kRows = kCapacity + PaintedPlants::kCapacity;
 constexpr u32 kDraws = kCapacity * 16U;
+constexpr const char* kPosedGraph =
+    "an animated character takes an imported material or a graph of one colour";
+
 /// The identity the skinned preview is placed under. No authored node has it: identities are the
 /// editor's stable node ids, and this one is reserved.
 constexpr u64 kSkinnedIdentity = ~u64{0} - 1;
@@ -326,6 +330,8 @@ struct AuthoredFrame::Instance {
     Aabb bounds = Aabb::empty();
     bool casts_shadow = true;
     bool receives_shadow = true;
+    /// Its number in `characters_`, for a node drawn as it is posed.
+    std::optional<u32> character;
     std::vector<u32> materials;
 };
 
@@ -856,6 +862,7 @@ AuthoredFrame::~AuthoredFrame() {
     if (skinned_ != nullptr) {
         skinned_->scene.destroy();
     }
+    characters_.reset();
     for (MaterialVariant& variant : material_variants_) {
         release_graph_variant(variant);
     }
@@ -954,6 +961,7 @@ Status AuthoredFrame::initialize(u32 width, u32 height, const char* project, boo
     skinned_supported_ = device_->capabilities().backend() == rhi::BackendKind::Vulkan &&
                          skinning::SkinnedScene::supported(*device_);
     setup.skinned = skinned_supported_;
+    characters_ = std::make_unique<SkinnedCharacters>(*allocator_, *device_);
     if (Status status = pipelines_.initialize(*device_, setup); !status) {
         return status;
     }
@@ -1936,6 +1944,22 @@ u32 AuthoredFrame::skinned_draws() const noexcept {
     return recorder_.report().skinned_draws;
 }
 
+void AuthoredFrame::set_animated_nodes(Span<const AnimatedNode> nodes) {
+    animated_.clear();
+    if (skinned_supported_) {
+        animated_.assign(nodes.begin(), nodes.end());
+    }
+}
+
+u32 AuthoredFrame::characters() const noexcept {
+    return characters_->count();
+}
+
+const AnimatedNode* AuthoredFrame::animated_node(u64 identity) const noexcept {
+    const auto found = std::ranges::find(animated_, identity, &AnimatedNode::identity);
+    return found != animated_.end() ? &*found : nullptr;
+}
+
 Status AuthoredFrame::set_skinned_preview(const SkinnedPreview* preview) noexcept {
     if (preview == nullptr) {
         if (skinned_ != nullptr && skinned_->visible) {
@@ -2014,19 +2038,9 @@ Status AuthoredFrame::replace_skinned_mesh(const SkinnedPreview& preview) noexce
         const Vec3 tangent = std::fabs(normal.y) > 0.9F
                                  ? Vec3{1.0F, 0.0F, 0.0F}
                                  : normalize(cross(Vec3{0.0F, 1.0F, 0.0F}, normal));
-        u8 indices[4] = {};
-        u8 bytes[4] = {};
-        u32 assigned = 0;
-        for (u32 lane = 0; lane < 4U; ++lane) {
-            indices[lane] = static_cast<u8>(preview.joints[(vertex * 4U) + lane]);
-            bytes[lane] =
-                static_cast<u8>(std::lround(preview.weights[(vertex * 4U) + lane] * 255.0F));
-            assigned += bytes[lane];
-        }
-        // The four bytes sum to 255 exactly (`skin_dispatch.h`): the rounding goes to the heaviest.
-        bytes[0] = static_cast<u8>(static_cast<i32>(bytes[0]) + (255 - static_cast<i32>(assigned)));
         if (!frames.push_back(render::pack_normal_tangent(normal, tangent, 1.0F)) ||
-            !influences.push_back(render::geometry::skin_influence(indices, bytes))) {
+            !influences.push_back(packed_influence(preview.joints.data() + (vertex * 4U),
+                                                   preview.weights.data() + (vertex * 4U)))) {
             return fail(ErrorCode::OutOfMemory, "authored frame: skinned preview streams");
         }
     }
@@ -2346,12 +2360,14 @@ Status AuthoredFrame::build_instances(const ser::World& world, Vec3 eye,
     surface_programs_.collect();
     transforms_.clear();
     lights_.clear();
+    characters_->begin();
     bool authored_light_present = false;
     const Span<const ser::WorldNode> nodes = world.nodes().span();
     Array<Mat4> matrices(*allocator_);
     if (Status status = matrices.resize(nodes.size()); !status) {
         return status;
     }
+    std::vector<const AnimatedNode*> posed_by(animated_.empty() ? 0U : nodes.size());
     for (usize row = 0; row < nodes.size(); ++row) {
         const ser::WorldNode& node = nodes[row];
         Transform local;
@@ -2359,6 +2375,10 @@ Status AuthoredFrame::build_instances(const ser::World& world, Vec3 eye,
         matrices[row] = local.to_matrix();
         if (node.parent < row && nodes[node.parent].live) {
             matrices[row] = matrices[node.parent] * matrices[row];
+        }
+        const AnimatedNode* animated = nullptr;
+        if (!posed_by.empty() && node.live) {
+            animated = animated_by(node, row, posed_by);
         }
         if (node.live) {
             const bool light_source = has_light_source(world, node);
@@ -2384,10 +2404,14 @@ Status AuthoredFrame::build_instances(const ser::World& world, Vec3 eye,
                 const Vec3 forward = normalize(point(matrices[row], Vec3{0, 0, -1}) - origin);
                 camera_markers_.push_back(CameraMarker{node.identity, origin, forward});
             }
-            if (Status status = append_instance(world, node, matrices[row], eye); !status) {
+            if (Status status = append_instance(world, node, matrices[row], eye, animated);
+                !status) {
                 return status;
             }
         }
+    }
+    if (Status status = characters_->finish(); !status) {
+        return status;
     }
     if (Status status = append_skinned_preview(eye); !status) {
         return status;
@@ -2431,8 +2455,70 @@ Status AuthoredFrame::cut_on_changed_objects(Vec3 eye) noexcept {
     return ok();
 }
 
+const AnimatedNode* AuthoredFrame::animated_by(
+    const ser::WorldNode& node, usize row,
+    std::vector<const AnimatedNode*>& posed_by) const noexcept {
+    const AnimatedNode* animated = animated_node(node.identity);
+    if (animated == nullptr && node.parent < row) {
+        animated = posed_by[node.parent];
+    }
+    posed_by[row] = animated;
+    return animated;
+}
+
+std::vector<u32> AuthoredFrame::section_materials(const ser::World& world,
+                                                  const ser::WorldNode& node, const Mesh& mesh,
+                                                  bool posed) noexcept {
+    std::vector<u32> materials;
+    const std::string primary = field_reference(world, node, "MeshRenderer", "material");
+    const usize sections = std::max<usize>(mesh.data.sections.size(), 1);
+    for (usize section = 0; section < sections; ++section) {
+        const u32 material_index =
+            mesh.data.sections.empty() ? 0U : mesh.data.sections[section].material;
+        std::string material_reference = field_reference(world, node, "ImportedMaterialSlots",
+                                                         "slot_" + std::to_string(material_index));
+        if (material_reference.empty() && material_index == 0) {
+            material_reference = primary;
+        }
+        // A material that cannot be drawn costs its own object and nothing else.
+        Expected<u32, Error> material = material_slot(world, node, material_reference);
+        if (material && posed && variant_of(*material) != nullptr) {
+            material = fail(ErrorCode::Unsupported, kPosedGraph);
+        }
+        if (!material) {
+            material_problems_.push_back(
+                MaterialProblem{node.identity, std::string(world.text(node.name)),
+                                material_reference, material.error().message});
+        }
+        materials.push_back(material.value_or(kErrorMaterialSlot));
+    }
+    return materials;
+}
+
+void AuthoredFrame::pose_instance(const AnimatedNode* animated, const Mat4& matrix,
+                                  const ser::World& world, const ser::WorldNode& node,
+                                  Instance& instance) noexcept {
+    const Mesh& mesh = *meshes_[instance.mesh];
+    if (animated == nullptr || animated->mesh != mesh.reference) {
+        return;
+    }
+    Aabb bounds;
+    const auto character =
+        characters_->add(node.identity, mesh.reference, mesh.data, animated->matrices, bounds);
+    if (!character) {
+        // Drawn at rest, and said: one stale character does not stop the frame.
+        material_problems_.push_back(MaterialProblem{node.identity,
+                                                     std::string(world.text(node.name)),
+                                                     mesh.reference, character.error().message});
+        return;
+    }
+    instance.character = *character;
+    instance.bounds = transformed_bounds(bounds, matrix);
+}
+
 Status AuthoredFrame::append_instance(const ser::World& world, const ser::WorldNode& node,
-                                      const Mat4& matrix, Vec3 eye) noexcept {
+                                      const Mat4& matrix, Vec3 eye,
+                                      const AnimatedNode* animated) noexcept {
     std::string reference = mesh_reference(world, node);
     if (reference.empty() && is_terrain_root(world, node)) {
         reference = kTerrainMesh;
@@ -2449,42 +2535,28 @@ Status AuthoredFrame::append_instance(const ser::World& world, const ser::WorldN
         return fail(ErrorCode::OutOfRange, "authored frame: more than 4096 mesh instances");
     }
 
-    const Aabb bounds = transformed_bounds((*found)->bounds, matrix);
     Instance instance;
     instance.identity = node.identity;
     instance.mesh = static_cast<u32>(found - meshes_.begin());
-    instance.bounds = bounds;
+    instance.bounds = transformed_bounds((*found)->bounds, matrix);
+    pose_instance(animated, matrix, world, node, instance);
     instance.casts_shadow = mesh_shadow_flag(world, node, "casts_shadow");
     instance.receives_shadow = mesh_shadow_flag(world, node, "receives_shadow");
     const std::string primary = field_reference(world, node, "MeshRenderer", "material");
-    const usize sections = std::max<usize>((*found)->data.sections.size(), 1);
-    for (usize section = 0; section < sections; ++section) {
-        const u32 material_index =
-            (*found)->data.sections.empty() ? 0U : (*found)->data.sections[section].material;
-        std::string material_reference = field_reference(world, node, "ImportedMaterialSlots",
-                                                         "slot_" + std::to_string(material_index));
-        if (material_reference.empty() && material_index == 0) {
-            material_reference = primary;
-        }
-        // A material that cannot be drawn costs its own object and nothing else.
-        Expected<u32, Error> material = material_slot(world, node, material_reference);
-        if (!material) {
-            material_problems_.push_back(
-                MaterialProblem{node.identity, std::string(world.text(node.name)),
-                                material_reference, material.error().message});
-        }
-        instance.materials.push_back(material.value_or(kErrorMaterialSlot));
-    }
+    instance.materials = section_materials(world, node, **found, instance.character.has_value());
     if (Status status = update_previous_transform(
             node.identity, matrix, eye, {instance.materials.data(), instance.materials.size()});
         !status) {
         return status;
     }
     SpatialEntry entry;
-    entry.bounds = bounds;
+    entry.bounds = instance.bounds;
     entry.stable_id = node.identity;
     entry.gpu_slot = static_cast<u32>(instances_.size());
-    entry.radius = radius_of(bounds);
+    entry.radius = radius_of(instance.bounds);
+    if (instance.character) {
+        entry.flags |= kSpatialSkinned;
+    }
     if (!instance.casts_shadow) {
         entry.flags &= ~kSpatialCastsShadow;
     }
@@ -2514,6 +2586,9 @@ Status AuthoredFrame::append_instance(const ser::World& world, const ser::WorldN
     sign_shading(placed.identity);
     sign_shading(placed.mesh);
     sign_shading(placed.materials.data(), placed.materials.size() * sizeof(u32));
+    // Whether it is posed, not how: its motion vectors follow a pose, but not a rig that came or
+    // went.
+    sign_shading(placed.character.has_value());
     for (u32 channel = 0; channel < 3; ++channel) {
         sign_shading(transformed.tint[channel]);
     }
@@ -2685,6 +2760,25 @@ Span<const DrawSurface> AuthoredFrame::surfaces(const VisibleInstance& instance,
     return {surfaces.data(), surfaces.size()};
 }
 
+bool AuthoredFrame::character_geometry(const render::DrawItem& item, const Instance& placed,
+                                       DrawGeometry& out) const noexcept {
+    const Mesh& mesh = *meshes_[placed.mesh];
+    skinning::SkinnedDrawMesh draw;
+    draw.indices = indices_;
+    draw.wide_indices = true;
+    draw.index_count = mesh.index_count;
+    draw.first_index = mesh.first_index;
+    draw.static_vertex_offset = mesh.vertex_offset;
+    if (!mesh.data.sections.empty()) {
+        if (item.surface >= mesh.data.sections.size()) {
+            return false;
+        }
+        draw.first_index += mesh.data.sections[item.surface].first_index;
+        draw.index_count = mesh.data.sections[item.surface].index_count;
+    }
+    return placed.character && characters_->geometry(*placed.character, draw, out);
+}
+
 bool AuthoredFrame::geometry(const render::DrawItem& item, const GpuDrawInstance& instance,
                              void* user, DrawGeometry& out) noexcept {
     const auto& frame = *static_cast<const AuthoredFrame*>(user);
@@ -2696,6 +2790,9 @@ bool AuthoredFrame::geometry(const render::DrawItem& item, const GpuDrawInstance
     }
     const Instance& placed = frame.instances_[instance.instance_slot];
     const Mesh& mesh = *frame.meshes_[placed.mesh];
+    if (placed.character) {
+        return frame.character_geometry(item, placed, out);
+    }
     if (placed.identity == kSkinnedIdentity && frame.skinned_ != nullptr) {
         // The skinning pass's output, with the mesh's indices and its UVs in the rigid streams.
         skinning::SkinnedDrawMesh draw;
@@ -2835,7 +2932,7 @@ Status AuthoredFrame::copy_motion_readback(const Readback& motion) noexcept {
 
 void AuthoredFrame::reflect_sections(usize row, Vec3 eye) noexcept {
     const auto& instance = instances_[row];
-    if (instance.identity == kSkinnedIdentity) {
+    if (instance.identity == kSkinnedIdentity || instance.character) {
         return;
     }
     const auto& mesh = *meshes_[instance.mesh];
@@ -3223,6 +3320,23 @@ first_light::Camera AuthoredFrame::framing(const first_light::Camera& fallback) 
     return camera;
 }
 
+Status AuthoredFrame::declare_skinning() noexcept {
+    skinned_reads_.clear();
+    if (skinned_ != nullptr && skinned_->visible) {
+        if (Status status = skinned_->scene.declare(graph_, ++skinned_->frame); !status) {
+            return status;
+        }
+        const Span<const ResourceId> reads = skinned_->scene.vertex_reads();
+        skinned_reads_.assign(reads.begin(), reads.end());
+    }
+    if (Status status = characters_->declare(graph_); !status) {
+        return status;
+    }
+    const Span<const ResourceId> reads = characters_->reads();
+    skinned_reads_.insert(skinned_reads_.end(), reads.begin(), reads.end());
+    return ok();
+}
+
 Status AuthoredFrame::capture(u32 slot, const ser::World& world, const first_light::Camera& camera,
                               bool editor_lighting, std::optional<f32> time_seconds) noexcept {
     graph_.reset();
@@ -3278,12 +3392,8 @@ Status AuthoredFrame::capture(u32 slot, const ser::World& world, const first_lig
     // THE SKINNING PASS BEFORE THE FRAME'S, so every pass that draws the preview reads vertices the
     // graph has ordered after it. Nothing is declared without a visible preview, which leaves the
     // frame what it was.
-    Span<const ResourceId> skinned_reads;
-    if (skinned_ != nullptr && skinned_->visible) {
-        if (Status status = skinned_->scene.declare(graph_, ++skinned_->frame); !status) {
-            return status;
-        }
-        skinned_reads = skinned_->scene.vertex_reads();
+    if (Status status = declare_skinning(); !status) {
+        return status;
     }
     FrameSinks sinks = recorder_.sinks();
     if (ocean_enabled_) {
@@ -3293,7 +3403,8 @@ Status AuthoredFrame::capture(u32 slot, const ser::World& world, const first_lig
     sinks.surfaces_user = this;
     for (const FramePassKind kind : {FramePassKind::DepthPrepass, FramePassKind::Shadow,
                                      FramePassKind::Opaque, FramePassKind::Transparent}) {
-        sinks.passes[static_cast<usize>(kind)].vertex_reads = skinned_reads;
+        sinks.passes[static_cast<usize>(kind)].vertex_reads = {skinned_reads_.data(),
+                                                               skinned_reads_.size()};
     }
     if (Status status = plants_->declare(graph_); !status) {
         return status;

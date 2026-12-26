@@ -40,6 +40,12 @@ function(cy_ship_declare_tests)
         message(STATUS "tools/ship: python3 is absent, so smoke.ship_games is not declared.")
         return()
     endif()
+    # What a project may call its game, by the cases the editor's tests read too.
+    add_test(NAME integration.project_identity
+             COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/ship/test_identity.py"
+             WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
+    set_tests_properties(integration.project_identity PROPERTIES
+                         LABELS "integration" TIMEOUT "${CY_TEST_TIMEOUT_integration}")
     add_test(NAME smoke.ship_games
              COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/ship/test_ship_games.py"
                      --build-dir "${CMAKE_BINARY_DIR}"

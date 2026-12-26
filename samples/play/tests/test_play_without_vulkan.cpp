@@ -7,6 +7,7 @@
 #include <cy/platform/sdl3_display_server.h>
 #include <cy/test/test.h>
 
+#include <array>
 #include <string_view>
 
 #include "play_host.h"
@@ -40,5 +41,22 @@ CY_TEST_CASE("without the Vulkan renderer the host opens a headless window and c
     const cy::Status opened = host.open(options);
     CY_REQUIRE_MESSAGE(opened.has_value(), (opened ? "" : opened.error().message));
     CY_CHECK(host.device() == nullptr);
+    CY_CHECK_EQ(host.icon_refused(), std::string_view("no icon was given"));
+    host.close();
+}
+
+CY_TEST_CASE("the host hands its icon to the window, and says what the platform answered") {
+    cy::play::PlayHost host(allocator());
+    const std::array<cy::u8, 4> pixel = {255, 128, 0, 255};
+    cy::play::PlayOptions options;
+    options.headless = true;
+    options.icon.pixels = pixel.data();
+    options.icon.width = 1;
+    options.icon.height = 1;
+    const cy::Status opened = host.open(options);
+    CY_REQUIRE_MESSAGE(opened.has_value(), (opened ? "" : opened.error().message));
+    // SDL's dummy driver has no window icons. Its refusal is an answer only a call that reached the
+    // window can get.
+    CY_CHECK_EQ(host.icon_refused(), std::string_view("That operation is not supported"));
     host.close();
 }

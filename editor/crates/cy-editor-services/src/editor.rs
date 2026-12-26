@@ -285,6 +285,7 @@ impl Editor {
         self.sources = SourceWorkspaceService::new(project.root());
         self.source_language = SourceLanguageService::new(project.root());
         self.project = project;
+        self.settings.take_identity(&self.project);
         self
     }
 
@@ -1680,14 +1681,14 @@ impl cy_editor_commands::SettingsHost for Editor {
             .with_remedy("choose user scope with no platform, or project scope with a platform")),
             (true, None) => self.settings.set_user(key, value),
             (false, Some(platform)) => self.settings.set_platform(platform, key, value),
-            (false, None) => self.settings.set_project(key, value),
+            (false, None) => self.settings.declare_project(&mut self.project, key, value),
         }
     }
 
     fn reset(&mut self, key: &str, platform: Option<&str>) -> Result<()> {
         match platform {
             Some(platform) => self.settings.reset_platform(platform, key),
-            None => self.settings.reset(key),
+            None => self.settings.withdraw_project(&mut self.project, key),
         }
     }
 }

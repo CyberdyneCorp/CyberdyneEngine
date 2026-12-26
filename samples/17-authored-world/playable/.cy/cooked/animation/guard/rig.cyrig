@@ -1,0 +1,8 @@
+cyrig 1
+rig "guard"
+model "characters/guard.glb"
+skeleton "fea6dc298103d2f68cb39a8eacec394a"
+mesh "8a72a978262e11527a1fa608f7728f9d"
+program "program.cyasset"
+clip "Idle" "clips/0.cyasset"
+clip "Jog" "clips/1.cyasset"

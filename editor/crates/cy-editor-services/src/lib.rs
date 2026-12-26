@@ -73,6 +73,7 @@ pub mod play_input;
 pub mod primitives;
 pub mod project;
 pub mod project_files;
+pub mod project_identity;
 pub mod runtime;
 pub mod scene_actors;
 pub mod script_commands;
