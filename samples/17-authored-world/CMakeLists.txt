@@ -352,6 +352,7 @@ if(CY_BUILD_TESTS AND TARGET cy::physics-jolt)
                 "${authored_viewport}/authored_components.cpp"
                 "${authored_viewport}/nav_author.cpp"
                 "${authored_viewport}/nav_sources.cpp" "${authored_viewport}/script_runtime.cpp"
+                "${authored_viewport}/viewport_interface.cpp"
         PRIVATE_DEPENDENCIES cy_sample_authored_world cy_world_material_cook cy_sample_plant_trunks
                              cy_sample_plants cy::editor-backend cy::import cy::game-backend-play
                              cy::physics-jolt cy::sample-play)
@@ -444,6 +445,8 @@ set_tests_properties(smoke.playable_world smoke.playable_world_faults PROPERTIES
                      LABELS "smoke" TIMEOUT "${authored_smoke_timeout}"
                      RESOURCE_LOCK cy_world_module)
 cy_sample_requires_editor("${authored_profile}" smoke.playable_world smoke.playable_world_faults)
+# Another project played by the same program asks what these two did (samples/12-rts).
+set_property(GLOBAL PROPERTY CY_PLAYABLE_WORLD_PROFILE "${authored_profile}")
 set_property(TEST smoke.playable_world smoke.playable_world_faults
              APPEND PROPERTY FIXTURES_REQUIRED cy_world_module)
 # The same level in the editor a person opens, where a painted terrain is drawn while it plays.
