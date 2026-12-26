@@ -338,6 +338,8 @@ ENTRIES: dict[str, Entry] = {
     # 1.22: exported properties
     "behaviour_export_count": Entry(("type",)),
     "behaviour_export": Entry(("type", "index", "into"), result="throwing"),
+    "nav_group_move_to": Entry(("engine", "entities", "count", "target", "spacing"),
+                               result="throwing"),
 }
 
 RESULT_KINDS = frozenset({"value", "throwing"})

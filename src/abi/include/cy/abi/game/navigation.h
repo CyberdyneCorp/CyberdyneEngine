@@ -58,6 +58,11 @@ public:
     [[nodiscard]] virtual CyResult agent_move_to(CyEntity entity,
                                                  const f32* target_xyz) noexcept = 0;
 
+    /// `nav_group_move_to`: at least one entity, a finite target and a spacing of zero or more.
+    /// NOT_FOUND, and no agent ordered, when any of them is not an agent.
+    [[nodiscard]] virtual CyResult group_move_to(Span<const CyEntity> entities,
+                                                 const f32* target_xyz, f32 spacing) noexcept = 0;
+
     /// `nav_agent_stop`.
     [[nodiscard]] virtual CyResult agent_stop(CyEntity entity) noexcept = 0;
 

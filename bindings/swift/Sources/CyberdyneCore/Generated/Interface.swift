@@ -1268,4 +1268,9 @@ public struct Interface: @unchecked Sendable {
     public func behaviourExport(type: CyBehaviourType, index: UInt32, into: UnsafeMutablePointer<CyExportDesc>?) throws {
         try check(table.pointee.behaviour_export(type, index, into))
     }
+
+    @inlinable
+    public func navGroupMoveTo(engine: CyEngine, entities: UnsafePointer<CyEntity>?, count: UInt32, target: UnsafePointer<Float>?, spacing: Float) throws {
+        try check(table.pointee.nav_group_move_to(engine, entities, count, target, spacing))
+    }
 }

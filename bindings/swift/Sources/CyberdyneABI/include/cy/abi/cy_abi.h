@@ -78,7 +78,7 @@ extern "C" {
 /* The version this header declares. A module records it at compile time and the loader compares it
  * with what the engine exports; see `cy_module_entry` for which direction each check runs in. */
 #define CY_ABI_MAJOR 1u
-#define CY_ABI_MINOR 22u
+#define CY_ABI_MINOR 23u
 #define CY_ABI_PATCH 0u
 
 /* One comparable number, so a `#if` in a module can ask "is this at least 1.3?" without arithmetic
@@ -3482,6 +3482,17 @@ typedef struct CyInterface {
      * writes only that prefix. `name` is borrowed and lives as long as the registration.
      * OUT_OF_RANGE past the count; INVALID_ARGUMENT for a null type or output. */
     CyResult (*behaviour_export)(CyBehaviourType type, uint32_t index, CyExportDesc* out_desc);
+
+    /* --- 1.23: a group of agents sent to one place --- */
+
+    /* [F] Send `count` agents to `target_xyz` together, without a path search for each: they
+     * follow one flow field, and each is given a place of its own near the target, at least
+     * `spacing` metres from the next (0: from their radii). The order goes to all of them or, when
+     * any is not an agent (NOT_FOUND), to none. A target off the mesh is moved to the nearest
+     * walkable place; where there is none near, every agent fails, as `nav_agent_state` tells.
+     * Takes effect in this tick's navigation update. A zero `count` is OK and does nothing. */
+    CyResult (*nav_group_move_to)(CyEngine engine, const CyEntity* entities, uint32_t count,
+                                  const float* target_xyz, float spacing);
 } CyInterface;
 
 /* THE ONE EXPORTED SYMBOL.

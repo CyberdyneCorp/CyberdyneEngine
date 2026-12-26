@@ -10,6 +10,7 @@
 #include <cy/navigation/components.h>
 #include <cy/navigation/crowd.h>
 #include <cy/navigation/flow_field.h>
+#include <cy/navigation/group_move.h>
 #include <cy/test/test.h>
 
 #include "nav_fixture.h"
@@ -269,4 +270,62 @@ CY_TEST_CASE("a cache shares one field and releases it when the last user leaves
     cache.release(*second);
     CY_CHECK_EQ(cache.collect(), 1U);
     CY_CHECK_EQ(cache.size(), 1U);
+}
+
+CY_TEST_CASE("a field over cell centres never steps between two cells that touch at a corner") {
+    // The two halves of the mesh meet at one point, which nothing with a width can walk through.
+    NavTileData tile = testing::grid_tile(allocator(), TileCoord{0, 0, 0}, 8.0F, 8);
+    Array<NavPoly> kept(allocator());
+    for (u32 index = 0; index < tile.polys().size(); ++index) {
+        const u32 row = index / 8U;
+        const u32 column = index % 8U;
+        if ((row < 4U) == (column < 4U)) {
+            CY_REQUIRE(kept.push_back(tile.polys()[index]).has_value());
+        }
+    }
+    tile.polys() = std::move(kept);
+    tile.finalise();
+    NavMesh mesh(allocator(), Name::intern("test.nav"), 8.0F);
+    CY_REQUIRE(mesh.add_tile(std::move(tile)).has_value());
+
+    FlowFieldParams centres = params();
+    centres.region.max.x = 8.0F;
+    centres.centres_only = true;
+    FlowField field(allocator(), centres);
+    const Vec3 target{6.5F, 0.0F, 6.5F};
+    CY_REQUIRE(field.build(mesh, {&target, 1}).has_value());
+    CY_CHECK(field.reachable_at(Vec3{4.5F, 0.0F, 4.5F}));
+    CY_CHECK(!field.reachable_at(Vec3{3.5F, 0.0F, 3.5F}));
+    CY_CHECK(!field.clear_line(Vec3{4.5F, 0.0F, 4.5F}, Vec3{3.5F, 0.0F, 3.5F}));
+    CY_CHECK(field.clear_line(Vec3{4.5F, 0.0F, 7.2F}, Vec3{7.9F, 0.0F, 4.1F}));
+}
+
+CY_TEST_CASE("a group's slots are near the target, apart, and each taken once") {
+    const NavMesh mesh = two_tile_mesh();
+    FlowFieldParams centres = params();
+    centres.centres_only = true;
+    FlowField field(allocator(), centres);
+    const Vec3 target{12.5F, 0.0F, 4.5F};
+    CY_REQUIRE(field.build(mesh, {&target, 1}).has_value());
+    Array<Vec3> slots(allocator());
+    CY_REQUIRE(group_slots(field, target, 1.0F, 20, slots).has_value());
+    CY_REQUIRE(slots.size() == 20U);
+    Array<Vec3> members(allocator());
+    for (u32 index = 0; index < 20U; ++index) {
+        CY_CHECK(field.reachable_at(slots[index]));
+        for (u32 other = 0; other < index; ++other) {
+            CY_CHECK_GE(length(slots[index] - slots[other]), 0.99F);
+        }
+        CY_REQUIRE(members
+                       .push_back(Vec3{0.5F + static_cast<f32>(index % 4U), 0.0F,
+                                       0.5F + static_cast<f32>(index / 4U)})
+                       .has_value());
+    }
+    Array<u32> taken(allocator());
+    CY_REQUIRE(assign_slots(members.span(), slots.span(), target, taken).has_value());
+    u32 seen = 0;
+    for (const u32 slot : taken) {
+        seen |= 1U << slot;
+    }
+    CY_CHECK_EQ(seen, (1U << 20U) - 1U);
 }

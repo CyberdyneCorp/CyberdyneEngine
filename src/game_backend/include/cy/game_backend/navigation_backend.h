@@ -35,6 +35,15 @@
 //      is deterministic. The event flag set in (e) or (f) is cleared by the next update's (a), so
 //      it is visible for exactly one tick.
 //
+//      A GROUP ORDER (`group_move_to`) searches no path for anybody. In (c) the group gets one flow
+//      field towards the target, over the whole mesh, and each member a slot of its own near it
+//      (cy/navigation/group_move.h); it is FOLLOWING at once. In (f) a member walks along the field
+//      until the way to its slot is clear. One that can get no nearer because others stand
+//      in the way takes the nearest free slot instead, and after a few has ARRIVED where it is. A
+//      member the field cannot carry — it stands off it, or walks by other areas, costs or
+//      capabilities than the group's first — gets a path of its own to its slot. A field goes with
+//      its last member, and is built again when the mesh changes under it.
+//
 //      The adapter is THE agent system for the entities it configured: a host that also runs
 //      `NavWorlds::update` over them would re-path idle agents behind its back. It does call
 //      `PathQueue::update` for the worlds it has used; a host that runs other queries through the
@@ -51,6 +60,7 @@
 #include <cy/core/memory/array.h>
 #include <cy/navigation/components.h>
 #include <cy/navigation/crowd.h>
+#include <cy/navigation/group_move.h>
 #include <cy/navigation/query.h>
 
 namespace cy::game_backend {
@@ -80,6 +90,9 @@ public:
         /// The navigation world a script means by 0 where none is bound as 0. The editor numbers
         /// an author's from 1.
         u32 default_world = 0;
+        /// How far from the mesh a group may be sent: the nearest walkable place within it is
+        /// where the group goes. A person points at a cliff and means beside it.
+        Vec3 group_extents{8.0F, 40.0F, 8.0F};
     };
 
     /// `components` must be registered in `world`; `worlds` pairs each navigation world id with its
@@ -108,6 +121,10 @@ public:
 
     /// Agents this adapter is driving.
     [[nodiscard]] u32 agent_count() const noexcept { return static_cast<u32>(agents_.size()); }
+    /// Flow fields alive: one for each group on its way.
+    [[nodiscard]] u32 field_count() const noexcept { return static_cast<u32>(groups_.size()); }
+    /// Path searches agents have been given since the adapter was made.
+    [[nodiscard]] u64 agent_paths() const noexcept { return agent_paths_; }
 
     CyResult find_path(const CyNavPathRequest& request, Span<f32> out_points_xyz,
                        CyNavPathResult& out_result) noexcept override;
@@ -118,11 +135,13 @@ public:
     CyResult agent_configure(CyEntity entity, const CyNavAgentParams& params,
                              bool& out_structural) noexcept override;
     CyResult agent_move_to(CyEntity entity, const f32* target_xyz) noexcept override;
+    CyResult group_move_to(Span<const CyEntity> entities, const f32* target_xyz,
+                           f32 spacing) noexcept override;
     CyResult agent_stop(CyEntity entity) noexcept override;
     CyResult agent_state(CyEntity entity, CyNavAgentState& out_state) const noexcept override;
 
 private:
-    enum class Order : u8 { None, Move, Stop };
+    enum class Order : u8 { None, Move, Stop, Join };
 
     /// One configured agent. The path lives here, not in the component — see
     /// cy/navigation/components.h on why `NavAgent` holds no array.
@@ -134,6 +153,40 @@ private:
         Order order = Order::None;
         Vec3 order_target;
         Array<navigation::PathPoint> path;
+        /// The group it was ordered into, and the one it walks with. Zero is none.
+        u32 order_group = 0;
+        u32 group = 0;
+        /// The nearest it has been to its slot and the shortest walk it has had left, and for how
+        /// long neither has got less. Round a wall only the walk does; past the target, only the
+        /// line to the slot.
+        f32 nearest = 0.0F;
+        f32 least_walk = 0.0F;
+        f32 stalled = 0.0F;
+        /// The group it last arrived with: who comes up behind it stands there too.
+        u32 stood_with = 0;
+        /// How often it was given another slot because it could not get to the last.
+        u32 moved_over = 0;
+    };
+
+    /// Agents sent to one place together, from the order until the last has arrived or left.
+    struct Group {
+        Group(Allocator& allocator, u32 named, Vec3 where, f32 apart) noexcept
+            : id(named),
+              target(where),
+              spacing(apart),
+              slots(allocator),
+              field(allocator, navigation::FlowFieldParams{}) {}
+        u32 id = 0;
+        u32 world = 0;
+        u32 members = 0;
+        Vec3 target;
+        f32 spacing = 0.0F;
+        /// How long a walk from the target a member that gets no nearer to its slot may stand.
+        f32 settle = 0.0F;
+        bool formed = false;
+        /// Its members' places, and some to spare.
+        Array<Vec3> slots;
+        navigation::FlowField field;
     };
 
     /// A script's asynchronous query, and its path once taken out of the queue.
@@ -179,6 +232,28 @@ private:
     // update()'s steps.
     void prune_and_refresh() noexcept;
     void apply_orders(u32 tick) noexcept;
+    void apply_order(Agent& agent, navigation::NavAgent& component, u32 tick) noexcept;
+    /// Ask for a path of `agent`'s own to its target; `waiting` is the query it keeps its turn
+    /// with.
+    void walk_alone(Agent& agent, navigation::NavAgent& component, navigation::QueryId waiting,
+                    u32 tick) noexcept;
+    void steer_along_path(Agent& agent, navigation::NavAgent& component, f32 dt) noexcept;
+
+    // The steps of a group's move.
+    [[nodiscard]] Group* find_group(u32 id) noexcept;
+    [[nodiscard]] const Group* find_group(u32 id) const noexcept;
+    void leave_group(Agent& agent) noexcept;
+    void form_groups(u32 tick) noexcept;
+    [[nodiscard]] Status form_group(Group& group, u32 tick) noexcept;
+    [[nodiscard]] Status build_field(Group& group, const navigation::NavAgent& leader) noexcept;
+    void refresh_fields() noexcept;
+    void drop_empty_groups() noexcept;
+    [[nodiscard]] bool move_over(Agent& agent, navigation::NavAgent& component,
+                                 const Group& group) noexcept;
+    [[nodiscard]] bool may_stand(const Agent& agent, const navigation::NavAgent& component,
+                                 const Group& group) noexcept;
+    void steer_in_group(Agent& agent, navigation::NavAgent& component, f32 dt) noexcept;
+    [[nodiscard]] navigation::NavAgent& component_of(const Agent& agent) noexcept;
     void advance_queues(u32 tick) noexcept;
     void take_paths() noexcept;
     void steer(f32 dt) noexcept;
@@ -198,6 +273,9 @@ private:
     /// Both sorted by world id, so worlds are always visited in the same order.
     Array<u32> used_worlds_;
     Array<WorldCrowd> crowds_;
+    Array<Group> groups_;
+    u32 next_group_ = 1;
+    u64 agent_paths_ = 0;
 };
 
 /// Bind `adapter` as `host`'s navigation backend (`host.game.navigation`), or unbind with null. The

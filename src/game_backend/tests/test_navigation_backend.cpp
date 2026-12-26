@@ -53,7 +53,10 @@ constexpr f32 kDelta = 1.0F / 60.0F;
 /// One flat tile of `cells` x `cells` quads, wound counter-clockwise from above so the internal
 /// edges match. The same construction as src/navigation/tests/nav_fixture.h, which this suite
 /// cannot include.
-NavTileData grid_tile() noexcept {
+///
+/// With `walled`, the quads of two columns are left out except in the last two rows: a wall with a
+/// way round it at one end.
+NavTileData grid_tile(bool walled = false) noexcept {
     NavTileData data(allocator());
     data.coord = TileCoord{0, 0, 0};
     const f32 step = kTileSize / static_cast<f32>(kCells);
@@ -70,6 +73,9 @@ NavTileData grid_tile() noexcept {
     };
     for (u32 row = 0; row < kCells; ++row) {
         for (u32 column = 0; column < kCells; ++column) {
+            if (walled && (column == 3U || column == 4U) && row < kCells - 2U) {
+                continue;
+            }
             NavPoly poly;
             poly.first_corner = static_cast<u32>(data.corners().size());
             poly.corner_count = 4;
@@ -99,12 +105,12 @@ struct Level {
     alignas(game_backend::NavigationAdapter) unsigned char storage[sizeof(
         game_backend::NavigationAdapter)] = {};
 
-    Level() noexcept {
+    explicit Level(bool walled = false) noexcept {
         CY_REQUIRE(world.initialize().has_value());
         const Expected<NavComponents, Error> ids = NavComponents::register_all(world);
         CY_REQUIRE(ids.has_value());
         components = *ids;
-        CY_REQUIRE(mesh.add_tile(grid_tile()).has_value());
+        CY_REQUIRE(mesh.add_tile(grid_tile(walled)).has_value());
         CY_REQUIRE(worlds.bind(0, mesh, queue).has_value());
         adapter = new (storage) game_backend::NavigationAdapter(allocator(), world, components,
                                                                 worlds, host.game.clock);
@@ -125,7 +131,7 @@ struct Level {
     [[nodiscard]] CyEngine engine() noexcept { return &host; }
 
     /// A live entity with a `NavAgent` at `position`, configured through the table.
-    CyEntity agent(Vec3 position) noexcept {
+    CyEntity agent(Vec3 position, f32 radius = 0.0F) noexcept {
         const Expected<ecs::Entity, Error> entity = world.create();
         CY_REQUIRE(entity.has_value());
         NavAgent initial;
@@ -134,6 +140,7 @@ struct Level {
         CyNavAgentParams params{};
         params.struct_size = sizeof(CyNavAgentParams);
         params.max_speed = 4.0F;
+        params.radius = radius;
         params.arrival_distance = 0.25F;
         CY_REQUIRE(table().nav_agent_configure(engine(), entity->bits(), &params) == CY_RESULT_OK);
         return entity->bits();
@@ -506,4 +513,144 @@ CY_TEST_CASE("an agent sent somewhere else every tick still gets its turn") {
         started = level.state(chaser).status == CY_NAV_PATH_STATUS_FOLLOWING ? tick : 0U;
     }
     CY_CHECK_EQ(started, kLatency + 1U);
+}
+
+namespace {
+
+constexpr u32 kGroup = 40;
+/// Where the wall is, in from the edges of its quads by less than one cell of the field.
+constexpr Vec3 kWallFrom{6.5F, 0.0F, 0.0F};
+constexpr Vec3 kWallTo{9.5F, 0.0F, 11.5F};
+
+/// `kGroup` agents left of the wall, in five columns.
+struct Troop {
+    CyEntity members[kGroup] = {};
+
+    explicit Troop(Level& level) noexcept {
+        for (u32 index = 0; index < kGroup; ++index) {
+            members[index] = level.agent(Vec3{0.5F + (static_cast<f32>(index % 5U) * 0.9F), 0.0F,
+                                              0.7F + (static_cast<f32>(index / 5U) * 0.9F)},
+                                         0.35F);
+        }
+    }
+
+    CyResult send(Level& level, Vec3 target, f32 spacing = 0.9F) const noexcept {
+        const float xyz[3] = {target.x, target.y, target.z};
+        return table().nav_group_move_to(level.engine(), members, kGroup, xyz, spacing);
+    }
+};
+
+[[nodiscard]] bool in_the_wall(const float (&at)[3]) noexcept {
+    return at[0] > kWallFrom.x && at[0] < kWallTo.x && at[2] < kWallTo.z;
+}
+
+/// Send the troop round the wall and wait for all of it. Where everybody stood at the end.
+void march(Level& level, float (&ends)[kGroup][3]) noexcept {
+    const Troop troop(level);
+    level.tick([&] { CY_REQUIRE(troop.send(level, Vec3{13.0F, 0.0F, 4.0F}) == CY_RESULT_OK); });
+    CY_CHECK_EQ(level.adapter->field_count(), 1U);
+    u32 arrived = 0;
+    bool through_the_wall = false;
+    for (u32 tick = 0; tick < 60U * 30U && arrived < kGroup; ++tick) {
+        level.tick();
+        for (const CyEntity member : troop.members) {
+            const CyNavAgentState state = level.state(member);
+            arrived += (state.flags & CY_NAV_AGENT_EVENT) != 0U ? 1U : 0U;
+            CY_REQUIRE(state.status != static_cast<u32>(CY_NAV_PATH_STATUS_FAILED));
+            through_the_wall |= in_the_wall(state.position);
+        }
+    }
+    for (const CyEntity member : troop.members) {
+        const CyNavAgentState state = level.state(member);
+        if (state.status != static_cast<u32>(CY_NAV_PATH_STATUS_ARRIVED)) {
+            CY_TEST_MESSAGE("still walking at ", state.position[0], ", ", state.position[2], " to ",
+                            state.target[0], ", ", state.target[2]);
+        }
+    }
+    CY_CHECK_EQ(arrived, kGroup);
+    CY_CHECK(!through_the_wall);
+    for (u32 index = 0; index < kGroup; ++index) {
+        std::memcpy(ends[index], level.state(troop.members[index]).position, sizeof(ends[index]));
+    }
+}
+
+}  // namespace
+
+CY_TEST_CASE("a group walks round a wall on one field, without a path search for anybody") {
+    Level level(true);
+    float ends[kGroup][3] = {};
+    march(level, ends);
+    CY_CHECK_EQ(level.adapter->agent_paths(), 0U);
+    CY_CHECK_EQ(level.adapter->field_count(), 0U);
+    // Each has a place of its own, on the far side of the wall and near where it was sent.
+    for (u32 a = 0; a < kGroup; ++a) {
+        CY_CHECK_GT(ends[a][0], kWallTo.x - 0.5F);
+        CY_CHECK_LT(std::hypot(ends[a][0] - 13.0F, ends[a][2] - 4.0F), 9.0F);
+        for (u32 b = a + 1U; b < kGroup; ++b) {
+            // The spacing, less how far from its place each may count as arrived.
+            CY_CHECK_GT(std::hypot(ends[a][0] - ends[b][0], ends[a][2] - ends[b][2]), 0.4F);
+        }
+    }
+}
+
+CY_TEST_CASE("a group's walk is the same bytes on every run") {
+    Level first(true);
+    Level second(true);
+    float a[kGroup][3] = {};
+    float b[kGroup][3] = {};
+    march(first, a);
+    march(second, b);
+    CY_CHECK(same_bytes(a, b, sizeof(a)));
+}
+
+CY_TEST_CASE("a group order goes to everybody or to nobody, and a later order takes one out") {
+    Level level(true);
+    Troop troop(level);
+    const CyEntity last = troop.members[kGroup - 1U];
+    troop.members[kGroup - 1U] = 0xDEAD'BEEFULL;
+    level.tick(
+        [&] { CY_CHECK_EQ(troop.send(level, Vec3{13.0F, 0.0F, 4.0F}), CY_RESULT_NOT_FOUND); });
+    CY_CHECK_EQ(level.state(troop.members[0]).status, static_cast<u32>(CY_NAV_PATH_STATUS_IDLE));
+    CY_CHECK_EQ(level.adapter->field_count(), 0U);
+
+    troop.members[kGroup - 1U] = last;
+    level.tick([&] { CY_CHECK_EQ(troop.send(level, Vec3{13.0F, 0.0F, 4.0F}), CY_RESULT_OK); });
+    CY_CHECK_EQ(level.state(last).status, static_cast<u32>(CY_NAV_PATH_STATUS_FOLLOWING));
+    CY_CHECK_GT(level.state(last).remaining_distance, 5.0F);
+    level.tick([&] {
+        for (const CyEntity member : troop.members) {
+            CY_CHECK_EQ(table().nav_agent_stop(level.engine(), member), CY_RESULT_OK);
+        }
+    });
+    CY_CHECK_EQ(level.adapter->field_count(), 0U);
+}
+
+CY_TEST_CASE("a group sent beside the mesh goes to the nearest of it, and far from it fails") {
+    Level level;
+    const Troop troop(level);
+    level.tick([&] { CY_REQUIRE(troop.send(level, Vec3{20.0F, 0.0F, 8.0F}) == CY_RESULT_OK); });
+    CY_CHECK_EQ(level.state(troop.members[0]).status,
+                static_cast<u32>(CY_NAV_PATH_STATUS_FOLLOWING));
+    level.tick([&] { CY_REQUIRE(troop.send(level, Vec3{200.0F, 0.0F, 8.0F}) == CY_RESULT_OK); });
+    for (const CyEntity member : troop.members) {
+        CY_CHECK_EQ(level.state(member).status, static_cast<u32>(CY_NAV_PATH_STATUS_FAILED));
+    }
+    CY_CHECK_EQ(level.adapter->field_count(), 0U);
+}
+
+CY_TEST_CASE("an agent that stands is walked round as one that stands") {
+    // One with a velocity it does not move by is expected to do its half of getting out of the way.
+    Level level;
+    const CyEntity standing = level.agent(Vec3{8.0F, 0.0F, 8.0F});
+    const CyEntity passing = level.agent(Vec3{3.0F, 0.0F, 8.0F});
+    level.tick([&] { move_to(level, passing, Vec3{13.0F, 0.0F, 8.0F}); });
+    f32 nearest = 100.0F;
+    for (u32 tick = 0; tick < 240U; ++tick) {
+        level.tick();
+        const CyNavAgentState still = level.state(standing);
+        const CyNavAgentState walker = level.state(passing);
+        nearest = std::min(nearest, std::hypot(still.position[0] - walker.position[0],
+                                               still.position[2] - walker.position[2]));
+    }
+    CY_CHECK_GT(nearest, 0.2F);
 }

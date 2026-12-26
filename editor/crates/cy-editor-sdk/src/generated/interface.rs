@@ -6120,4 +6120,32 @@ impl Interface {
             None => Err(CallError::UnknownStatus(raw)),
         }
     }
+
+    /// Send several crowd agents to one place along one flow field.
+    ///
+    /// # Safety
+    ///
+    /// The handles and pointers are the ABI's, and the ABI's rules apply unchanged: a handle must be
+    /// live, a pointer must point at what its type says for the duration of the call, and a
+    /// `CyBorrow` must be re-validated against the world's epoch before it is read. The safe API in
+    /// the crate root is what discharges these; nothing outside the SDK calls this directly.
+    pub unsafe fn nav_group_move_to(
+        &self,
+        engine: ffi::CyEngine,
+        entities: *const ffi::CyEntity,
+        count: u32,
+        target: *const f32,
+        spacing: f32,
+    ) -> Result<(), CallError> {
+        let entry = self
+            .table()
+            .nav_group_move_to
+            .ok_or(CallError::Missing("nav_group_move_to"))?;
+        let raw = unsafe { entry(engine, entities, count, target, spacing) };
+        match Status::from_raw(raw) {
+            Some(Status::Ok) => Ok(()),
+            Some(status) => Err(CallError::Failed(status)),
+            None => Err(CallError::UnknownStatus(raw)),
+        }
+    }
 }
