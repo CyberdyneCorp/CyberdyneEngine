@@ -91,6 +91,9 @@ just package world linux --profile dev --project samples/17-authored-world/playa
 
 ![The packaged example level being played](../design/images/packaged-playable-world.png)
 
+**Animated characters and effects are packaged.** The rigs you baked are carried, and the effects your objects
+name are compiled. Bake a rig again after you edit its graph.
+
 **The game is called what its project is.** `project.json` declares the name, the version and the icon, and the
 editor's Settings edit them there (`project.name`, `project.version`, `project.icon`):
 
