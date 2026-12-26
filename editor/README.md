@@ -265,6 +265,9 @@ open order, active document and per-document view state across restart; dirty ta
 Save, Discard or Cancel. The Hierarchy searches and selects by stable identity, supports additive,
 subtractive and visible-range selection, and routes rename, reparent and template creation through
 transactions. Settings separates canonical project/platform overrides from per-user preferences.
+`project.name`, `project.version` and `project.icon` are what a packaged game is called: they are read from the
+project's `project.json` when it opens and written to it at once, changing nothing else in the file. That write is
+not in the undo history, as no setting is; the other settings last until the editor closes.
 Source Control presents status and history through Git, Perforce or the null provider and names a
 provider when checkout, revert, submit or locking is unavailable. Undo History attributes entries to
 the human or agent intent that produced them.

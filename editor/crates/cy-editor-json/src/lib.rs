@@ -22,6 +22,9 @@ use std::fmt::Write as _;
 
 use cy_editor_core::problem::{Problem, Result};
 
+mod edit;
+pub use edit::with_text_member;
+
 /// How deeply a document may nest before this parser refuses it.
 ///
 /// The deepest thing the protocol sends is a tool call's arguments inside a request, which is four.

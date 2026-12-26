@@ -43,7 +43,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
-use cy_editor_commands::{Command, EffectClass, Metadata, Outcome, ParameterSpec, Registry};
+use cy_editor_commands::{
+    Command, CommandContext, EffectClass, Metadata, Outcome, ParameterSpec, Registry,
+};
 use cy_editor_core::observe::{Revision, Versioned};
 use cy_editor_core::problem::{Problem, Result};
 use cy_editor_core::value::{Value, ValueKind};
@@ -164,7 +166,7 @@ impl Catalogue {
             per_platform,
         };
         let mut catalogue = Self::default();
-        for declaration in [
+        let own = [
             declare(
                 "layers.names",
                 "the world layers a scene may put a node in",
@@ -215,13 +217,6 @@ impl Catalogue {
                 true,
             ),
             declare(
-                "project.name",
-                "what this project is called",
-                Scope::Project,
-                SettingValue::Text("untitled".into()),
-                false,
-            ),
-            declare(
                 "editor.theme",
                 "which theme this person's editor draws in",
                 Scope::User,
@@ -242,7 +237,11 @@ impl Catalogue {
                 SettingValue::List(Vec::new()),
                 false,
             ),
-        ] {
+        ];
+        for declaration in own
+            .into_iter()
+            .chain(crate::project_identity::declarations())
+        {
             catalogue
                 .declarations
                 .insert(declaration.key.clone(), declaration);
@@ -418,6 +417,7 @@ fn value_command(id: &str, label: &str, kind: ValueKind) -> Command {
             let platform = arguments
                 .text("platform")
                 .filter(|platform| !platform.is_empty());
+            check_identity(context, key, platform)?;
             context
                 .settings()
                 .ok_or_else(|| Problem::not_found("settings in this host"))?
@@ -425,6 +425,22 @@ fn value_command(id: &str, label: &str, kind: ValueKind) -> Command {
             Ok(Outcome::new(format!("Set {key}")))
         },
     )
+}
+
+/// A setting kept in the manifest is a write to a project file, which a connection may not be allowed,
+/// and there is one of it for every platform.
+fn check_identity(context: &dyn CommandContext, key: &str, platform: Option<&str>) -> Result<()> {
+    if crate::project_identity::member_of(key).is_none() {
+        return Ok(());
+    }
+    if platform.is_some() {
+        return Err(Problem::new(
+            format!("change {key} for one platform"),
+            "a packaged game has one name, version and icon",
+        )
+        .with_remedy("leave the platform empty"));
+    }
+    crate::authoring::within_scope(context, crate::ProjectService::MANIFEST)
 }
 
 fn reset_command() -> Command {
@@ -452,6 +468,7 @@ fn reset_command() -> Command {
             let platform = arguments
                 .text("platform")
                 .filter(|platform| !platform.is_empty());
+            check_identity(context, key, platform)?;
             context
                 .settings()
                 .ok_or_else(|| Problem::not_found("settings in this host"))?

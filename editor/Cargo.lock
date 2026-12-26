@@ -810,6 +810,7 @@ dependencies = [
  "cy-editor-commands",
  "cy-editor-core",
  "cy-editor-documents",
+ "cy-editor-json",
  "cy-editor-protocol",
  "cy-editor-sdk",
  "cy-editor-sourcekit",
