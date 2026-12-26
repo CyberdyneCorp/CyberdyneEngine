@@ -19,6 +19,18 @@ The bundle format SHALL be the one defined by `diagnostics-profiling-and-crash`.
 - **THEN** its manifest SHALL list that part as absent with the reason, and SHALL list every present
   part with its size and digest
 
+#### Scenario: Two files with one name are both in the bundle
+- **WHEN** a bundle is given two logs that share a file name
+- **THEN** it SHALL hold both, each under its own name in the manifest
+
+#### Scenario: Another configuration's options are not packed
+- **WHEN** a report names a build configuration this checkout has no build tree for
+- **THEN** the manifest SHALL list the configuration as absent with that reason
+
+#### Scenario: The newest report is found where the engine wrote it
+- **WHEN** a crash recipe is run with no report named
+- **THEN** it SHALL look in the directory the engine itself would write to in that environment
+
 ### Requirement: Environment diagnosis
 The workflow SHALL provide a **`doctor` recipe** that checks the development environment and reports
 what is missing or incompatible: compiler and standard library, CMake, Ninja, the Rust toolchain

@@ -11,7 +11,7 @@
 diagnose-trace *args:
     @cd "{{root}}" && python3 tools/trace/trace_inspect.py {{args}}
 
-# Read a crash report; with no argument, the newest in the user mount's crash directory.
+# Read a crash report; with no argument, the newest where the engine writes them ($CY_CRASH_DIR first).
 diagnose-crash *args:
     @cd "{{root}}" && python3 tools/trace/crash_inspect.py {{args}}
 

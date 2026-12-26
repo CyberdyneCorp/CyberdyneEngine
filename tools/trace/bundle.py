@@ -14,7 +14,9 @@ the part is absent. A part is never silently missing.
               --reproduction <artefact> --view-state <file> [--build-dir <dir>] [--out <zip>]
     bundle.py --verify <zip>                     every listed part is there and unchanged
 
-A crash report alone is enough: it carries the log and trace tails. `--reproduction` takes the
+A crash report alone is enough: it carries the log and trace tails. The configuration is this
+checkout's, from the build tree of the same configuration as the crashed build, and is absent when
+there is none. Two files with one name are both packed, the later one numbered. `--reproduction` takes the
 artefact `cy::diag::write_reproduction()` wrote, and the replay slice and capture it names are packed
 with it when they are beside it.
 
@@ -29,9 +31,9 @@ import re
 import subprocess
 import sys
 import zipfile
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
-from crash_inspect import newest_report, read_fields, section_of
+from crash_inspect import default_directory, newest_report, read_fields, section_of
 from logs import read_logs
 from trace_inspect import Capture
 
@@ -54,8 +56,20 @@ class Bundle:
         self.parts: dict[str, list[str]] = {}
 
     def add(self, part: str, name: str, content: bytes) -> None:
+        name = self._unused(name)
         self.contents[name] = content
         self.parts.setdefault(part, []).append(name)
+
+    def _unused(self, name: str) -> str:
+        """`name`, or `name` numbered when a part already has it. Case is ignored, because the
+        bundle may be unpacked where the file system ignores it."""
+        taken = {existing.casefold() for existing in self.contents}
+        path = PurePosixPath(name)
+        number = 2
+        while name.casefold() in taken:
+            name = str(path.with_name(f"{path.stem}-{number}{path.suffix}"))
+            number += 1
+        return name
 
     def add_file(self, part: str, path: Path) -> None:
         if not path.is_file():
@@ -101,21 +115,39 @@ def identity(root: Path, report: str, capture: Capture | None) -> bytes:
     return ("\n".join(lines) + "\n").encode()
 
 
-def configuration(build_dir: Path) -> bytes | None:
-    """The CY_* options and the build type out of the build tree, or None when there is no tree."""
+def _options(build_dir: Path) -> dict[str, str]:
+    """The CY_* options and the build type out of a build tree's cache; empty when there is none."""
     cache = build_dir / "CMakeCache.txt"
     if not cache.is_file():
-        return None
-    entries = dict(CACHE_ENTRY.findall(cache.read_text(encoding="utf-8", errors="replace")))
-    # A cache holds this machine's paths, and a report carries none.
-    kept = {key: value for key, value in entries.items()
-            if not re.search(r"^(?:/|[A-Za-z]:[\\/])", value)}
-    return "".join(f"{key}={value}\n" for key, value in sorted(kept.items())).encode()
+        return {}
+    return dict(CACHE_ENTRY.findall(cache.read_text(encoding="utf-8", errors="replace")))
+
+
+def configuration(build_dir: Path, built_as: str) -> tuple[bytes, str]:
+    """This checkout's options for the crashed build's configuration, or why there are none.
+
+    The report names its configuration (`built_as`) and not its options, so they come from a build
+    tree here: the given one when it is of that configuration, else one beside it that is. Another
+    configuration's options are never packed, because they would be read as the crashed build's. Each
+    line is marked `checkout.` as identity.txt marks this checkout's facts.
+    """
+    if not built_as:
+        return b"", "the artefact does not name the configuration it was built in"
+    beside = sorted(path.parent for path in build_dir.parent.glob("*/CMakeCache.txt"))
+    for tree in (build_dir, *beside):
+        entries = _options(tree)
+        if entries.get("CMAKE_BUILD_TYPE") != built_as:
+            continue
+        # A cache holds this machine's paths, and a report carries none.
+        kept = {key: value for key, value in entries.items()
+                if not re.search(r"^(?:/|[A-Za-z]:[\\/])", value)}
+        lines = [f"checkout.{key}={value}\n" for key, value in sorted(kept.items())]
+        return "".join(lines).encode(), ""
+    return b"", (f"the artefact is from a {built_as} build and this checkout has no {built_as} "
+                 "build tree")
 
 
 def _add_logs(bundle: Bundle, arguments: argparse.Namespace, report: str) -> None:
-    for path in arguments.log:
-        bundle.add_file("logs", path)
     sources = [path for path in (arguments.trace, arguments.crash) if path is not None]
     lines = [line for source in sources for _, line in read_logs(source)]
     if lines:
@@ -123,6 +155,8 @@ def _add_logs(bundle: Bundle, arguments: argparse.Namespace, report: str) -> Non
     elif not arguments.log:
         bundle.without("logs", "the report's log tail is empty" if report
                        else "the capture holds no log line")
+    for path in arguments.log:
+        bundle.add_file("logs", path)
 
 
 def _add_trace(bundle: Bundle, trace: Path | None, report: str) -> None:
@@ -160,8 +194,8 @@ def _settle_inputs(arguments: argparse.Namespace) -> None:
     if arguments.crash is None and arguments.trace is None:
         arguments.crash = newest_report()
     if arguments.crash is None and arguments.trace is None:
-        raise BundleError("there is no crash report, and no --crash or --trace was given; a bundle "
-                          "needs something the engine wrote")
+        raise BundleError(f"there is no crash report in {default_directory()}, and no --crash or "
+                          "--trace was given; a bundle needs something the engine wrote")
     for path in (arguments.crash, arguments.trace):
         if path is not None and not path.is_file():
             raise BundleError(f"{path} does not exist")
@@ -178,12 +212,14 @@ def gather(arguments: argparse.Namespace, root: Path) -> Bundle:
 
     bundle = Bundle()
     bundle.add("identity", "identity.txt", identity(root, report, capture))
-    options = configuration(arguments.build_dir)
-    if options is None:
-        bundle.without("configuration", "there is no configured build tree; the build configuration "
-                                        "is in identity.txt")
-    else:
+    built_as = read_fields(report).get("build_configuration", "")
+    if not built_as and capture is not None:
+        built_as = capture.identity.get("build_configuration", "")
+    options, reason = configuration(arguments.build_dir, built_as)
+    if options:
         bundle.add("configuration", "configuration.txt", options)
+    else:
+        bundle.without("configuration", reason)
     _add_logs(bundle, arguments, report)
     _add_trace(bundle, arguments.trace, report)
     if arguments.crash:
@@ -219,6 +255,10 @@ def verify(path: Path) -> list[str]:
         listed = [line.partition(": ") for line in lines[2:]]
         problems = [f"the manifest does not mention {part}" for part in (*REQUIRED, *OPTIONAL)
                     if part not in {entry[0] for entry in listed}]
+        packed = [rest.rsplit(" ", 2)[0] for _, _, rest in listed
+                  if not rest.startswith("absent, ")]
+        problems += [f"{name} is listed more than once, so a file is missing"
+                     for name in sorted(set(packed)) if packed.count(name) > 1]
         for part, _, rest in listed:
             if rest.startswith("absent, "):
                 continue

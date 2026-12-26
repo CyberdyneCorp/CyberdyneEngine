@@ -12,11 +12,20 @@ engine, because their whole purpose is to be usable where the engine is not.
 
 `just diagnose-profile <sample>` runs a sample with its trace open and prints the capture's summary.
 
+With no file named, `diagnose-crash` and `diagnose-bundle` take the newest report from where the
+engine writes them: `CY_CRASH_DIR`, then `XDG_STATE_HOME` or `HOME` (`LOCALAPPDATA` on Windows).
+
 **The bundle** is a zip of the engine's own artefacts, converted by nothing: build identity, CY_
 options, logs, trace, crash report, and the reproduction artefact, replay and view state when there
 is one. `MANIFEST.txt` lists every part with its size and SHA-256, or says why it is absent, and
-`bundle.py --verify <zip>` checks it. A crash report alone fills the first five parts, because it
-carries the tails of the log and the trace. `test_bundle.py` covers it without a build, and
+`bundle.py --verify <zip>` checks it. A crash report alone fills the log and trace parts, because it
+carries the tails of both whether or not the game had a trace open. Two files with one name are both
+packed, the later one numbered in the order they were given: `x.log`, `x-2.log`.
+
+The options are the one part a report does not carry. They come from this checkout's build tree of
+the same configuration as the crashed build, every line marked `checkout.`, and the part is absent
+when there is no such tree. They are the crashed build's options only if it was built the same way.
+`test_bundle.py` covers it without a build, and
 `diagnostics.crash` packs one from a real crash.
 
 **Why Python, and why a second implementation.** `diagnostics-profiling-and-crash` requires that a

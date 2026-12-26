@@ -12,10 +12,12 @@ Run by `just diagnose-crash`. Task 3.5.8.
 from __future__ import annotations
 
 import argparse
+import os
 import re
 import shutil
 import subprocess
 import sys
+from collections.abc import Mapping
 from pathlib import Path
 
 SECTIONS = ("[fault]", "[breadcrumbs]", "[log]", "[trace]", "[modules]", "[backtrace]", "[end]")
@@ -105,7 +107,7 @@ def print_report(path: Path, report: str) -> int:
     print(f"{path}")
     for key in ("engine_version", "build_configuration", "build_identity", "classifications",
                 "os", "processors", "memory_bytes", "process", "thread", "description", "signal",
-                "code", "address", "last_frame", "detail"):
+                "code", "address", "last_frame", "detail", "site", "message"):
         if key in fields:
             print(f"  {key:<20} {fields[key]}")
 
@@ -205,9 +207,24 @@ def symbolicate(report: str, search: list[Path], store: Path | None = None) -> N
             print(f"  {line}")
 
 
+def default_directory(environment: Mapping[str, str] = os.environ,
+                      windows: bool = sys.platform == "win32") -> Path:
+    """Where the engine writes reports when nobody tells it: `platform_default_crash_directory()`,
+    in the same order. `diagnostics.crash` holds the two together by running both."""
+    if environment.get("CY_CRASH_DIR"):
+        return Path(environment["CY_CRASH_DIR"])
+    places = ((("LOCALAPPDATA", "Cyberdyne/crashes"),) if windows else
+              (("XDG_STATE_HOME", "cyberdyne/crashes"),
+               ("HOME", ".local/state/cyberdyne/crashes")))
+    for name, below in places:
+        if environment.get(name):
+            return Path(environment[name]) / below
+    return Path(".")
+
+
 def newest_report(directory: Path | None = None) -> Path | None:
-    """The report the last crash wrote, in the runtime's own crash directory unless told another."""
-    directory = directory or Path.home() / ".local/state/cyberdyne/crashes"
+    """The report the last crash wrote, in the engine's own crash directory unless told another."""
+    directory = directory or default_directory()
     reports = sorted(directory.glob("crash-*.txt"), key=lambda item: item.stat().st_mtime)
     return reports[-1] if reports else None
 
@@ -234,8 +251,7 @@ def main() -> int:
     if path is None:
         path = newest_report(args.directory)
         if path is None:
-            print(f"no crash reports in {args.directory or 'the crash directory'}",
-                  file=sys.stderr)
+            print(f"no crash reports in {args.directory or default_directory()}", file=sys.stderr)
             return 2
     if not path.exists():
         print(f"{path}: no such file", file=sys.stderr)

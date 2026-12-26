@@ -9,11 +9,14 @@ build. Run through `just ci-check`.
 
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
 import tempfile
 import zipfile
 from pathlib import Path
+
+from crash_inspect import default_directory
 
 HERE = Path(__file__).resolve().parent
 
@@ -47,9 +50,9 @@ crash_report: crash-1.txt
 """
 
 
-def bundle(*arguments: object) -> subprocess.CompletedProcess:
+def bundle(*arguments: object, **settings: object) -> subprocess.CompletedProcess:
     return subprocess.run([sys.executable, str(HERE / "bundle.py"), *map(str, arguments)],
-                          capture_output=True, text=True, check=False)
+                          capture_output=True, text=True, check=False, **settings)
 
 
 def manifest_of(path: Path) -> dict[str, str]:
@@ -81,7 +84,7 @@ def everything_is_packed(work: Path) -> list[str]:
                              "replay", "view-state")
                 if manifest.get(part, "absent, ").startswith("absent, ")]
     with zipfile.ZipFile(out) as archive:
-        for name, needle in (("identity.txt", "build-0042"), ("configuration.txt", "CY_AI=ON"),
+        for name, needle in (("identity.txt", "build-0042"), ("configuration.txt", "checkout.CY_AI=ON"),
                              ("logs/session.log", "save.failed"), ("logs/server.log", "listening"),
                              ("replay/session.cylog", "commands")):
             if name not in archive.namelist() or needle not in archive.read(name).decode():
@@ -93,10 +96,107 @@ def everything_is_packed(work: Path) -> list[str]:
     return failures
 
 
+def files_with_one_name_are_all_packed(work: Path) -> list[str]:
+    """A client's and a server's log often share a name, and either may share the session log's."""
+    given = {"client/x.log": "from the client", "server/x.log": "from the server",
+             "upper/X.LOG": "from a third", "client/session.log": "a log of my own"}
+    arguments: list[object] = []
+    for name, text in given.items():
+        path = work / name
+        path.parent.mkdir(exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+        arguments += ["--log", path]
+    out = work / "same-names.zip"
+    made = bundle("--crash", work / "crash-1.txt", *arguments, "--build-dir", work / "tree",
+                  "--out", out)
+    if made.returncode != 0:
+        return [f"the bundle was not written: {made.stderr.strip()}"]
+    with zipfile.ZipFile(out) as archive:
+        names = [name for name in archive.namelist() if name.startswith("logs/")]
+        texts = [archive.read(name).decode() for name in names]
+        listed = archive.read("MANIFEST.txt").decode()
+    failures = [f"{text!r} is in no log of the bundle"
+                for text in (*given.values(), "save.failed")
+                if not any(text in packed for packed in texts)]
+    if len({name.casefold() for name in names}) != 5:
+        failures.append(f"five logs were packed as {names}")
+    failures += [f"{name} is listed {listed.count(f': {name} ')} times" for name in names
+                 if listed.count(f": {name} ") != 1]
+
+    # What an earlier version wrote: one file under a name the manifest lists twice.
+    doubled = work / "doubled.zip"
+    line = next(line for line in listed.splitlines() if line.startswith("logs: "))
+    with zipfile.ZipFile(out) as before, zipfile.ZipFile(doubled, "w") as after:
+        for name in before.namelist():
+            after.writestr(name, before.read(name) if name != "MANIFEST.txt" else
+                           listed.replace(line, f"{line}\n{line}"))
+    if bundle("--verify", doubled).returncode == 0:
+        failures.append("a manifest that lists one file twice verified")
+    return failures
+
+
+def the_configuration_is_the_crashed_builds(work: Path) -> list[str]:
+    """The options packed are of the report's configuration, from whichever tree has it, or none."""
+    trees = work / "trees"
+    for name, kind in (("dev", "Development"), ("release", "Shipping")):
+        (trees / name).mkdir(parents=True)
+        (trees / name / "CMakeCache.txt").write_text(
+            f"CMAKE_BUILD_TYPE:STRING={kind}\nCY_PROFILE:STRING={name}\n", encoding="utf-8")
+    out = work / "configured.zip"
+    bundle("--crash", work / "crash-1.txt", "--build-dir", trees / "dev", "--out", out)
+    with zipfile.ZipFile(out) as archive:
+        packed = archive.read("configuration.txt").decode()
+    failures = []
+    if packed != "checkout.CMAKE_BUILD_TYPE=Shipping\ncheckout.CY_PROFILE=release\n":
+        failures.append(f"a Shipping report was packed with {packed!r}")
+
+    (trees / "release" / "CMakeCache.txt").unlink()
+    bundle("--crash", work / "crash-1.txt", "--build-dir", trees / "dev", "--out", out)
+    said = manifest_of(out).get("configuration", "")
+    if not said.startswith("absent, ") or "Shipping" not in said:
+        failures.append(f"with no Shipping tree the manifest says {said!r}")
+    return failures
+
+
+def reports_are_looked_for_where_the_engine_writes_them(work: Path) -> list[str]:
+    """The engine's order, on both kinds of platform, and a bundle made from a report found by it.
+
+    `diagnostics.crash` runs the engine and the reader under each variable of its own platform.
+    """
+    everything = {"CY_CRASH_DIR": "/c", "XDG_STATE_HOME": "/x", "HOME": "/h", "LOCALAPPDATA": "/l"}
+
+    def without(*names: str) -> dict[str, str]:
+        return {name: value for name, value in everything.items() if name not in names}
+
+    failures = []
+    for windows, environment, expected in (
+        (False, everything, "/c"),
+        (False, {**everything, "CY_CRASH_DIR": ""}, "/x/cyberdyne/crashes"),
+        (False, without("CY_CRASH_DIR"), "/x/cyberdyne/crashes"),
+        (False, without("CY_CRASH_DIR", "XDG_STATE_HOME"), "/h/.local/state/cyberdyne/crashes"),
+        (False, {}, "."),
+        (True, everything, "/c"),
+        (True, without("CY_CRASH_DIR"), "/l/Cyberdyne/crashes"),
+        (True, without("CY_CRASH_DIR", "LOCALAPPDATA"), "."),
+    ):
+        found = default_directory(environment, windows)
+        if found != Path(expected):
+            failures.append(f"windows={windows} {environment}: {found}, expected {expected}")
+
+    reports = work / "reports"
+    reports.mkdir()
+    (reports / "crash-7.txt").write_text(REPORT, encoding="utf-8")
+    out = work / "found.zip"
+    made = bundle("--out", out, env={**os.environ, "CY_CRASH_DIR": str(reports)})
+    if made.returncode != 0 or "crash/crash-7.txt" not in manifest_of(out).get("crash", ""):
+        failures.append(f"the report in CY_CRASH_DIR was not found: {made.stderr.strip()}")
+    return failures
+
+
 def an_absence_is_explained(work: Path) -> list[str]:
     """A part there is nothing for is in the manifest with its reason."""
     out = work / "quiet.zip"
-    bundle("--crash", work / "quiet.txt", "--build-dir", work / "none", "--out", out)
+    bundle("--crash", work / "quiet.txt", "--build-dir", work / "nowhere" / "none", "--out", out)
     manifest = manifest_of(out)
     return [f"{part} is not explained: {manifest.get(part)!r}"
             for part in ("configuration", "logs", "trace", "replay", "view-state")
@@ -136,7 +236,9 @@ def logs_are_filtered_by_level(work: Path) -> list[str]:
     return []
 
 
-CASES = (everything_is_packed, an_absence_is_explained, a_damaged_bundle_is_found,
+CASES = (everything_is_packed, files_with_one_name_are_all_packed,
+         the_configuration_is_the_crashed_builds,
+         reports_are_looked_for_where_the_engine_writes_them, an_absence_is_explained, a_damaged_bundle_is_found,
          what_cannot_be_reported_is_refused, logs_are_filtered_by_level)
 
 
@@ -150,7 +252,7 @@ def main() -> int:
             (work / name).write_text(text, encoding="utf-8")
         (work / "tree").mkdir()
         (work / "tree" / "CMakeCache.txt").write_text(
-            "CY_AI:BOOL=ON\nCY_DEPS_CACHE:PATH=/home/ada/cache\n", encoding="utf-8")
+            "CMAKE_BUILD_TYPE:STRING=Shipping\nCY_AI:BOOL=ON\nCY_DEPS_CACHE:PATH=/home/ada/cache\n", encoding="utf-8")
         for case in CASES:
             failures = case(work)
             failed += bool(failures)
