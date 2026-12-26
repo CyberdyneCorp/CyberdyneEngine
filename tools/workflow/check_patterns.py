@@ -335,8 +335,13 @@ EVIDENCE = re.compile(r"^(?:openspec/|\.claude/|\.codex/|docs/roadmap/)")
 
 
 def tracked(root: pathlib.Path) -> list[str]:
+    """The tracked files, or every file in a copy of the tree with no repository around it, which is
+    what `tools/roadmap/falsify.py` runs a criterion in."""
     listed = subprocess.run(["git", "ls-files"], cwd=root, capture_output=True, text=True,
-                            check=True)
+                            check=False)
+    if listed.returncode != 0:
+        return sorted(path.relative_to(root).as_posix() for path in root.rglob("*")
+                      if path.is_file())
     return [name for name in listed.stdout.splitlines() if (root / name).is_file()]
 
 
@@ -447,15 +452,17 @@ def _selftest_shared() -> list[tuple[str, bool]]:
 
 
 def _selftest_tree() -> list[tuple[str, bool]]:
-    """One bad recipe in a repository, through the path the gate itself takes."""
+    """One bad recipe through the path the gate itself takes, in a copy and in a repository."""
     with tempfile.TemporaryDirectory() as directory:
         root = pathlib.Path(directory)
         (root / "justfile").write_text(f"# Wipe it.\nwipe:\n{BASH}    rm -rf build\n",
                                        encoding="utf-8")
+        copied = check_tree(root)
         for command in (["git", "init", "-q"], ["git", "add", "-A"]):
             subprocess.run(command, cwd=root, check=True, capture_output=True)
         found = check_tree(root)
-    return [("a bad recipe in a tree is found", any("[destructive]" in line for line in found))]
+    return [("a bad recipe in a copy is found", any("[destructive]" in line for line in copied)),
+            ("a bad recipe in a tree is found", any("[destructive]" in line for line in found))]
 
 
 def _verdict(name: str, refused: bool, problems: list[str]) -> tuple[str, bool]:
