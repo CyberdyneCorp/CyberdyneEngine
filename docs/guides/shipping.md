@@ -48,8 +48,24 @@ What each target's artefact holds:
 | macOS | `CyberdyneRTS-0.5.0-macos-arm64.zip` | `CyberdyneRTS.app`, ad-hoc signed; the manifest and the chunks in `Contents/Resources/` |
 
 Every artefact carries `README.txt` (how to run it, what it needs from the machine), `LICENSE`,
-`THIRD_PARTY.md`, and a `CHANGELOG.md` written by `tools/release/release.py changelog` — the same
+`THIRD_PARTY.md`, `licences.txt`, and a `CHANGELOG.md` written by `tools/release/release.py changelog` — the same
 function `just release-changelog` runs — for the engine version in `CMakeLists.txt`.
+
+### Licences
+
+`licences.txt` holds the licence of each third-party library and font in that game, and of no other;
+the game prints it with `--licences`. For a credits screen, a host reads
+`cy::attribution::notices()` (`cy/core/attribution/notices.h`).
+
+A game of your own gets both from one line in its `CMakeLists.txt`, after its target is declared:
+
+```cmake
+cy_ships(my_game)
+```
+
+It also makes the build refuse the game when it links what only tools need: the shader compiler, the
+importers and texture encoders, the navmesh generator. The message names the route. A game that reads
+cooked meshes and textures links `cy::import-content`; only a cook links `cy::import`.
 
 ### A world made in the editor
 

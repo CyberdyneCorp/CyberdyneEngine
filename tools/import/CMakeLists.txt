@@ -9,7 +9,7 @@
 # layer this module sits at is what makes that true rather than intended: layer 7 may link
 # everything, and nothing links layer 7.
 #
-# TWO TARGETS, AND THE SPLIT IS WHY THE PIPELINE IS TESTABLE. `cy_import` is a library with no
+# TWO TARGETS BESIDE WHAT A GAME READS WITH, AND THE SPLIT IS WHY THE PIPELINE IS TESTABLE. `cy_import` is a library with no
 # `main` and no argument parsing; `cy_import_cli` is a thin front end over it. The assertions worth
 # making — which sub-assets a glTF produced, what the cache said and why, which diagnostic a
 # mis-tagged normal map raised — are on the result and the report, not on an exit code. This is the
@@ -62,6 +62,27 @@ if(CY_AUDIO)
     set(cy_import_audio_definitions CY_IMPORT_AUDIO=1)
 endif()
 
+# WHAT A GAME MAY LINK. `thirdparty-dependencies` keeps parsers, texture encoders, mesh processing and
+# unwrapping out of a shipped game, and a game still reads what they produced. So the readers are a
+# library of their own: the cooked mesh and material records, the primitive shapes a world names by
+# their parameters, and the image and block decoders. `cy_ships()` (cmake/shipping.cmake) refuses a
+# game whose link reaches cy::import.
+cy_add_module(
+    NAME cy_import_content
+    LAYER tools
+    ALIAS cy::import-content
+    TYPE STATIC
+    SOURCES
+        src/block_decode.cpp
+        src/cooked_material.cpp
+        src/cooked_mesh.cpp
+        src/image_codecs.cpp
+        src/image_data.cpp
+        src/primitive_shape.cpp
+    PUBLIC_INCLUDE_DIRS "${CMAKE_CURRENT_SOURCE_DIR}/include"
+    PRIVATE_INCLUDE_DIRS "${CMAKE_CURRENT_SOURCE_DIR}/src"
+    PUBLIC_DEPENDENCIES cy::core-assets cy::core-base cy::core-math cy::core-memory cy::core-values)
+
 cy_add_module(
     NAME cy_import
     LAYER tools
@@ -70,7 +91,6 @@ cy_add_module(
     SOURCES
         src/animation_cook.cpp
         src/audio.cpp
-        src/block_decode.cpp
         src/block_encode.cpp
         src/clip_record.cpp
         src/fbx.cpp
@@ -79,7 +99,6 @@ cy_add_module(
         src/font.cpp
         src/gltf.cpp
         src/heightfield.cpp
-        src/image_codecs.cpp
         src/importer.cpp
         src/input_map.cpp
         src/json.cpp
@@ -99,8 +118,8 @@ cy_add_module(
     PUBLIC_INCLUDE_DIRS "${CMAKE_CURRENT_SOURCE_DIR}/include"
     PRIVATE_INCLUDE_DIRS "${CMAKE_CURRENT_SOURCE_DIR}/src"
     ${cy_import_animation_definitions}
-    PUBLIC_DEPENDENCIES cy::core-assets cy::core-base cy::core-memory cy::core-values cy::core-math
-                        cy::core-jobs cy::servers-text cy::servers-audio cy::servers-input
+    PUBLIC_DEPENDENCIES cy::import-content cy::core-assets cy::core-base cy::core-memory
+                        cy::core-values cy::core-math cy::core-jobs cy::servers-text cy::servers-audio cy::servers-input
     # PRIVATE, and that is the isolation `thirdparty-dependencies` requires rather than a
     # convention: a consumer of cy::import inherits neither ufbx.h nor xatlas.h, so a translation
     # unit outside src/fbx.cpp, src/fbx_skeleton.cpp and src/unwrap.cpp cannot name one of their
@@ -109,17 +128,20 @@ cy_add_module(
     # record true.
     PRIVATE_DEPENDENCIES cy::dep::ufbx cy::dep::xatlas ${cy_import_animation_dependencies}
                          ${cy_import_text_dependencies} ${cy_import_audio_dependencies})
+cy_tool_time(cy_import)
 if(cy_import_audio_definitions)
     target_compile_definitions(cy_import PUBLIC ${cy_import_audio_definitions})
 endif()
 
 # The blocks are the cook's output, and the same source is the same bytes on every machine. A fused
 # multiply-add rounds once where two operations round twice, and an ARM compiler fuses by default.
-if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
-    target_compile_options(cy_import PRIVATE -ffp-contract=off)
-elseif(MSVC)
-    target_compile_options(cy_import PRIVATE /fp:precise)
-endif()
+foreach(target IN ITEMS cy_import cy_import_content)
+    if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(${target} PRIVATE -ffp-contract=off)
+    elseif(MSVC)
+        target_compile_options(${target} PRIVATE /fp:precise)
+    endif()
+endforeach()
 
 cy_add_module(
     NAME cy_import_cli

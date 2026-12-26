@@ -760,11 +760,11 @@ CY_TEST_CASE(
     "editor_backend: an edit that changes the geometry's height range rebuilds every tile") {
     // Recast quantises heights from the bottom of the build box, so there a new floor changes
     // every tile; the engine back end samples exact heights and would not show it.
+    Fixture fixture;
     if (!nav::recast_available()) {
         CY_TEST_MESSAGE("SKIP: this build has no Recast (CY_NAVIGATION is off)");
         return;
     }
-    Fixture fixture;
     fixture.settings.backend = nav::NavBuildBackend::Recast;
     square_world(fixture.seam);
     (void)fixture.bake(1);

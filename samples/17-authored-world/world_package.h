@@ -8,7 +8,7 @@
 //   world.cypak          the world file, its ground, its painted foliage, and the list below
 //   vegetation.cyplants  the engine's cooked plants, when any are painted
 //   input.cytables       the project's own input actions, when it declares them
-//   content/…            the engine's ground materials the terrain uses
+//   content/…            the engine's ground materials the terrain uses, compressed (`.cylayer`)
 //   project/…            the project's meshes, materials and textures the world uses
 //
 // The package lists every file beside it with its size and hash, and the loader checks them all, so

@@ -23,7 +23,7 @@
 #include <utility>
 #include <vector>
 
-#include "plant_images.h"
+#include "plant_compress.h"
 #include "plant_set.h"
 
 namespace {

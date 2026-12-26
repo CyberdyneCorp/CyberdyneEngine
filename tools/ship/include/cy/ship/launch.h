@@ -29,12 +29,16 @@
 //
 // One line, `ship launch ...`, reports what it did and how long it took.
 //
+// `--licences` prints the third-party notices the game carries (cy/core/attribution/notices.h) and
+// exits, before any of the above.
+//
 // A BUILD CONFIGURED WITH `-D CY_SHIP_REQUIRE_INSTALLATION=ON` REFUSES TO RUN FROM A BUILD TREE:
 // it is a game that only starts from a verified installation.
 
 #include <cy/ship/installation.h>
 #include <cy/ship/settings.h>
 
+#include <cstdio>
 #include <deque>
 #include <filesystem>
 #include <functional>
@@ -132,6 +136,9 @@ private:
 /// home on Linux, Application Support on macOS, %APPDATA% on Windows). False when the platform
 /// cannot say. What a played game keeps its player's settings under.
 [[nodiscard]] bool user_directories(const char* application, LaunchDirectories& out);
+
+/// The notices of what this program links, as `--licences` prints them.
+void print_licences(std::FILE* out);
 
 /// Whether this build refuses to run outside a verified installation.
 [[nodiscard]] bool requires_installation() noexcept;

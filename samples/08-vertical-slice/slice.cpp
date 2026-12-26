@@ -8,6 +8,7 @@
 
 #include <cy/core/determinism/commit.h>
 #include <cy/graph/audit.h>
+#include <cy/navigation/recast.h>
 
 #include "presentation.h"
 
@@ -283,6 +284,7 @@ Status Slice::build_navmesh() noexcept {
 
     const Aabb bounds = Aabb::from_min_max(Vec3{-level.half_extent, -1.0F, -level.half_extent},
                                            Vec3{level.half_extent, 4.0F, level.half_extent});
+    cy::navigation::use_recast();
     cy::navigation::NavBuildReport build_report;
     Expected<cy::navigation::NavTileData, Error> tile = cy::navigation::build_tile(
         *allocator_, params, geometry, cy::navigation::TileCoord{0, 0, 0}, bounds, build_report);

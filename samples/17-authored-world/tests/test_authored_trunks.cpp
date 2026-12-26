@@ -12,6 +12,7 @@
 #include <cy/game_backend/gameplay_input.h>
 #include <cy/navigation/bake.h>
 #include <cy/navigation/bake_codec.h>
+#include <cy/navigation/recast.h>
 #include <cy/navigation/tile_identity.h>
 #include <cy/scene/serialization/authoring_schema.h>
 #include <cy/scene/serialization/worldfile.h>
@@ -37,6 +38,9 @@
 #include "world_play.h"
 
 namespace {
+
+/// These cases bake as the tools do.
+[[maybe_unused]] const bool kBakesWithRecast = (cy::navigation::use_recast(), true);
 
 namespace foliage = cy::foliage;
 namespace ser = cy::scene::serialization;

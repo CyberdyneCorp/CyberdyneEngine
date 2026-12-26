@@ -98,6 +98,15 @@ def development_world(build_dir: Path) -> Path:
     return out
 
 
+# One symbol of each library a game may link: how a binary shows that it has it.
+LIBRARY_SYMBOLS = {
+    "freetype": "FT_Init_FreeType", "harfbuzz": "hb_buffer_create", "jolt": "JPH::BodyManager",
+    "libdeflate": "libdeflate_alloc_decompressor", "lz4": "LZ4_decompress_safe",
+    "mbedtls": "mbedtls_\\w+", "miniaudio": "ma_device_init", "monocypher": "crypto_eddsa_check",
+    "sdl3": "SDL_Init", "volk": "volkInitialize\\w*", "zstd": "ZSTD_decompress",
+}
+
+
 def strace() -> str | None:
     """Linux's strace. Git for Windows ships an `strace` of its own that traces nothing here."""
     return shutil.which("strace") if platform.system() == "Linux" else None
@@ -295,6 +304,33 @@ class GameRun:
         self.report.did(f"{self.game.name}: the settings file is written, and the game takes "
                         "every flag it becomes", ", ".join(keys))
 
+    def act_licences(self, root: Path, user: Path) -> None:
+        """The artefact carries the licence of each library in its binary. What is in the binary is
+        read from its symbols, and not from the list the build made. That nothing else is listed is
+        integration.shipping's: a library can be on the link line and leave no symbol behind."""
+        text = next(root.rglob("licences.txt")).read_text(encoding="utf-8")
+        # The list at the head, two spaces in: "  zstd 1.5.7: BSD-3-Clause".
+        shipped = {line.split()[0]: line.strip() for line in text.split("\n=", 1)[0].splitlines()
+                   if line.startswith("  ")}
+        printed = run([executable_of(root, self.game), "--licences"], clean_environment(user),
+                      root.parent, self.scripted.seconds)
+        expect(printed.returncode == 0, f"{self.game.name}: --licences failed ({printed.returncode})")
+        for line in shipped.values():
+            name = line.split(":")[0]
+            expect(name in printed.stdout, f"{self.game.name}: --licences does not print {name}")
+        title = f"{self.game.name}: it carries the licence of each library in its binary"
+        if os.name != "posix" or shutil.which("nm") is None:
+            self.report.not_evaluated(title, "no nm to read the binary with")
+            return
+        binary = self.build_dir / "samples" / self.game.directory / self.game.binary
+        symbols = run(["nm", "-C", "--defined-only", binary], None, binary.parent, 60).stdout
+        linked = [library for library, symbol in LIBRARY_SYMBOLS.items()
+                  if re.search(rf"\b{symbol}", symbols)]
+        expect("sdl3" in linked, f"{self.game.name}: the binary's symbols name no library")
+        absent = [library for library in linked if library not in shipped]
+        expect(not absent, f"{self.game.name}: licences.txt leaves out {', '.join(absent)}")
+        self.report.did(title, ", ".join(shipped))
+
     def act_swift_runtime(self, root: Path) -> None:
         name = f"{self.game.name}: the archive carries the Swift runtime and the engine links none"
         if not self.game.swift:
@@ -412,6 +448,7 @@ def act_game(game: package.Game, artefact_path: Path, build_dir: Path, report: R
         root = unpack(artefact_path, scratch / "unpacked")
         acts = GameRun(game, build_dir, artefact_path, report)
         acts.act_listing(root)
+        acts.act_licences(root, scratch / "user")
         acts.act_swift_runtime(root)
         startup = acts.act_digests(root, scratch / "user", scratch)
         acts.act_drawn(root, scratch / "user", scratch)

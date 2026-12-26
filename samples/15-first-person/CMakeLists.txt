@@ -128,6 +128,7 @@ cy_add_module(
         cy::vfx-compiler
         # The launch: a packaged game's installation verified before it starts (tools/ship/).
         cy::ship)
+cy_ships(cy_sample_first-person)
 target_include_directories(cy_sample_first-person PRIVATE "${CMAKE_SOURCE_DIR}/src/vfx/tests"
                                                           "${CMAKE_SOURCE_DIR}/samples/play")
 add_dependencies(cy_sample_first-person cy_sample_first-person_game)
@@ -149,10 +150,10 @@ if(CY_RENDERER_VULKAN)
     target_compile_definitions(cy_sample_first-person PRIVATE
                                CY_FIRST_PERSON_RENDER=1
                                "CY_FIRST_PERSON_CONTENT_ROOT=\"${CMAKE_SOURCE_DIR}\"")
-    # The arena's textures are content/beauty's PNGs, decoded by the importer: a build without the
-    # tools draws the same arena in its flat albedos (render_content.h).
-    if(TARGET cy::import)
-        target_link_libraries(cy_sample_first-person PRIVATE cy::import)
+    # The arena's textures are content/beauty's PNGs: a build without their decoder draws the same
+    # arena in its flat albedos (render_content.h).
+    if(TARGET cy::import-content)
+        target_link_libraries(cy_sample_first-person PRIVATE cy::import-content)
         target_compile_definitions(cy_sample_first-person PRIVATE CY_FIRST_PERSON_TEXTURES=1)
     endif()
 endif()

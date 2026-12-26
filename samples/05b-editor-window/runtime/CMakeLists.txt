@@ -80,6 +80,8 @@ cy_add_module(
         scene_audio.cpp
         script_runtime.cpp
         service_queue.cpp
+        ground_images.cpp
+        ground_images_source.cpp
         ground_materials.cpp
         painted_plants.cpp
         terrain_detail.cpp

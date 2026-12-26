@@ -7,6 +7,7 @@
 #include <cy/game_backend/authored_navigation.h>
 #include <cy/navigation/bake.h>
 #include <cy/navigation/bake_codec.h>
+#include <cy/navigation/recast.h>
 #include <cy/navigation/tile_identity.h>
 
 #include <algorithm>
@@ -23,6 +24,9 @@ namespace nav = cy::navigation;
 namespace backend = cy::game_backend;
 
 namespace {
+
+/// These cases bake as the tools do.
+[[maybe_unused]] const bool kBakesWithRecast = (cy::navigation::use_recast(), true);
 
 /// The wall stands across the yard at z = 10, from its west edge to x = 14: the way past is the
 /// gap to the east.

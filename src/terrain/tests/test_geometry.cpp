@@ -17,6 +17,7 @@
 #include <cmath>
 
 #include <cy/navigation/build.h>
+#include <cy/navigation/recast.h>
 
 #include "fixtures.h"
 
@@ -24,6 +25,9 @@ namespace test = cy::terrain::test;
 using namespace cy::terrain;
 
 namespace {
+
+/// These cases bake as the tools do.
+[[maybe_unused]] const bool kBakesWithRecast = (cy::navigation::use_recast(), true);
 
 /// A surface with structure in both axes at a period of a few samples, so that a boundary that is
 /// NOT watertight shows as metres rather than as millimetres. A gently rolling fixture would let a

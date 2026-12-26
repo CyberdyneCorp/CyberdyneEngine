@@ -44,6 +44,12 @@ struct CookRequest {
     std::string plants;
     /// The directory to write, which must not hold anything.
     std::string out;
+    /// Store the ground's images as the blocks a device samples. Without it they are stored small
+    /// and uncompressed, which any device draws: quick to cook, and only good for a look.
+    bool compress_ground = true;
+    /// Where the ground's records are kept from one cook to the next; empty keeps none. See
+    /// ground_cook.h.
+    std::string kept_ground;
 };
 
 struct CookReport {

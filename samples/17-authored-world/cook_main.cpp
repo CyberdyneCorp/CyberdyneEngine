@@ -41,10 +41,13 @@ int main(int argc, char** argv) {
     }
     sample::authored::CookRequest request;
     std::string placements;
-    const std::pair<const char*, std::string*> flags[] = {
-        {"--source", &request.source}, {"--project", &request.project},
-        {"--engine", &request.engine}, {"--plants", &request.plants},
-        {"--out", &request.out},       {"--placements", &placements}};
+    const std::pair<const char*, std::string*> flags[] = {{"--source", &request.source},
+                                                          {"--project", &request.project},
+                                                          {"--engine", &request.engine},
+                                                          {"--plants", &request.plants},
+                                                          {"--out", &request.out},
+                                                          {"--placements", &placements},
+                                                          {"--kept-ground", &request.kept_ground}};
     for (int index = 1; index < argc; index += 2) {
         std::string* value = nullptr;
         for (const auto& [name, field] : flags) {
@@ -61,7 +64,8 @@ int main(int argc, char** argv) {
         std::fprintf(
             stderr,
             "usage: cy_world_cook --source <world.cyground> --project <dir> --engine <dir> "
-            "--plants <file.cyplants> --out <dir> [--placements <file>]\n"
+            "--plants <file.cyplants> --out <dir> [--placements <file>] "
+            "[--kept-ground <dir>]\n"
             "       cy_world_cook --compiler\n");
         return 2;
     }

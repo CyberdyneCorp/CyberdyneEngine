@@ -55,7 +55,7 @@ function(cy_build_declare_tests)
         KIND integration
         SOURCES "${tests_dir}/test_build_content.cpp" "${tests_dir}/test_build_lightmap.cpp"
                 "${tests_dir}/test_navmesh_producer.cpp" "${tests_dir}/test_package_producer.cpp"
-        DEPENDENCIES cy::build-graph cy::build-content cy::rendering-lightmap-bake cy::navigation
+        DEPENDENCIES cy::build-graph cy::build-content cy::rendering-lightmap-bake cy::navigation-recast
                      cy::shader cy::core-jobs)
     # The lightmap cases read a description through the producer's own parser and bake it outside
     # the graph, as `cy_build lightmap` does: `lightmap_producer.h` is private to src/.

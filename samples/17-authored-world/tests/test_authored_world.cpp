@@ -69,7 +69,15 @@ void spill(const std::string& path, const std::string& bytes) {
 }
 
 [[nodiscard]] CookRequest request(const std::string& out, const std::string& source = kExport) {
-    return {source, kProject, CY_TEST_ENGINE_ROOT, CY_TEST_PLANTS, out};
+    // The ground's compression has its own cases, in test_ground_images.cpp. Here it would take a
+    // minute a cook and say nothing about the package.
+    return {source,
+            kProject,
+            CY_TEST_ENGINE_ROOT,
+            CY_TEST_PLANTS,
+            out,
+            false,
+            (files::path(CY_TEST_BINARY_DIR) / "kept-ground").string()};
 }
 
 /// The export's five parts, so a case can change one and write it back whole.
@@ -177,7 +185,10 @@ CY_TEST_CASE("cooking a world twice gives the same bytes") {
     CookReport report;
     std::string detail;
     CY_REQUIRE(cook_world(request(folder.at("a")), report, detail).has_value());
-    CY_REQUIRE(cook_world(request(folder.at("b")), report, detail).has_value());
+    // The second makes the ground's images itself, and not from what the first kept.
+    CookRequest anew = request(folder.at("b"));
+    anew.kept_ground.clear();
+    CY_REQUIRE(cook_world(anew, report, detail).has_value());
     CY_CHECK(slurp(folder.at("a/world.cypak")) == slurp(folder.at("b/world.cypak")));
 }
 
@@ -186,8 +197,12 @@ CY_TEST_CASE("only the ground images the world uses are carried") {
     CookReport report;
     std::string detail;
     CY_REQUIRE(cook_world(request(folder.at("out")), report, detail).has_value());
-    CY_CHECK(files::exists(folder.at("out/content/terrain/textures/dirt_albedo.png")));
-    CY_CHECK_FALSE(files::exists(folder.at("out/content/terrain/textures/sand_albedo.png")));
+    const std::string carried = folder.at("out/content/terrain/textures/dirt_albedo.png");
+    CY_CHECK(files::exists(carried + ".cylayer"));
+    // Its source is not: a game has nothing to decode it with.
+    CY_CHECK_FALSE(files::exists(carried));
+    CY_CHECK_FALSE(
+        files::exists(folder.at("out/content/terrain/textures/sand_albedo.png.cylayer")));
 }
 
 CY_TEST_CASE("a file beside the package that is missing or altered is refused by name") {
@@ -195,8 +210,8 @@ CY_TEST_CASE("a file beside the package that is missing or altered is refused by
     CookReport report;
     std::string detail;
     CY_REQUIRE(cook_world(request(folder.at("out")), report, detail).has_value());
-    for (const std::string file :
-         {"content/terrain/textures/materials.txt", "content/terrain/textures/dirt_data.png"}) {
+    for (const std::string file : {"content/terrain/textures/materials.txt",
+                                   "content/terrain/textures/dirt_albedo.png.cylayer"}) {
         CY_TEST_INFO(file);
         const std::string path = folder.at("out/" + file);
         const std::string whole = slurp(path);
@@ -313,58 +328,75 @@ CY_TEST_CASE("what a game cannot draw is refused by the object's name") {
     CY_CHECK_EQ(refused_cook(folder, source, cy::ErrorCode::NotFound), "weed");
 }
 
-CY_TEST_CASE("a level's baked navigation is carried, or refused by its number") {
-    const Folder folder("navigation");
-    const std::string source = folder.at("changed.cyground");
-    const std::string baked =
-        files::directory_iterator(kLevel + "/navigation")->path().filename().string();
-    const auto cook = [&](const Parts& parts, std::string& detail) {
-        parts.write(source);
+namespace {
+
+/// The playable level, whose guard walks baked navigation, cooked after a change to it.
+struct Level {
+    explicit Level(const char* name) : folder(name) {
+        // The graph of one colour in place of the others, so that no case compiles shaders.
+        for (const char* graph : {"masonry", "paint", "steel", "beacon"}) {
+            parts.replace(0, std::string("materials/") + graph + ".cygraph",
+                          "materials/signal.cygraph");
+        }
+    }
+    /// What the cook refused, or nothing.
+    [[nodiscard]] std::string cook(const Parts& changed) {
+        const std::string source = folder.at("changed.cyground");
+        changed.write(source);
         CookRequest level = request(folder.at("out"), source);
         level.project = kLevel;
         CookReport report;
         const cy::Status cooked = cook_world(level, report, detail);
         return cooked ? std::string() : detail + ": " + cooked.error().message;
-    };
-    Parts level(kLevel + "/export/yard.cyground");
-    // The graph of one colour in place of the others, so that no case compiles shaders.
-    for (const char* graph : {"masonry", "paint", "steel", "beacon"}) {
-        level.replace(0, std::string("materials/") + graph + ".cygraph",
-                      "materials/signal.cygraph");
     }
+
+    Folder folder;
+    std::string baked =
+        files::directory_iterator(kLevel + "/navigation")->path().filename().string();
+    Parts parts{kLevel + "/export/yard.cyground"};
     std::string detail;
-    const std::string whole = cook(level, detail);
+};
+
+}  // namespace
+
+CY_TEST_CASE("a level's baked navigation is carried, and refused once a wall moved") {
+    Level level("navigation");
+    const std::string whole = level.cook(level.parts);
     CY_CHECK_EQ(whole, std::string());
     if (!whole.empty()) {
         return;  // There is nothing below to read, and reading it would end the suite.
     }
-    CY_CHECK(slurp(folder.at("out/project/navigation/" + baked)) ==
-             slurp(kLevel + "/navigation/" + baked));
-    files::remove_all(folder.at("out"));
+    CY_CHECK(slurp(level.folder.at("out/project/navigation/" + level.baked)) ==
+             slurp(kLevel + "/navigation/" + level.baked));
+    files::remove_all(level.folder.at("out"));
 
     // The guard's wall a metre further east than when the mesh was baked.
-    const std::string moved = cook(Parts(level).replace(0, " 31.3 1 14\n", " 32.3 1 14\n"), detail);
+    const std::string moved =
+        level.cook(Parts(level.parts).replace(0, " 31.3 1 14\n", " 32.3 1 14\n"));
     CY_CHECK(moved.starts_with("navigation world 1: "));
     CY_CHECK(moved.find("stale") != std::string::npos);
-    files::remove_all(folder.at("out"));
+    files::remove_all(level.folder.at("out"));
+}
 
+CY_TEST_CASE("a level's baked navigation is refused by its number for other trees, or none") {
+    Level level("navigation-trees");
     // Trees that stand elsewhere, and grass, which stops nobody.
     const auto coordinate = [](float value) {
         return std::string(reinterpret_cast<const char*>(&value), sizeof value);
     };
     const std::string trees =
-        cook(Parts(level).replace(2, coordinate(0.37F), coordinate(0.97F)), detail);
+        level.cook(Parts(level.parts).replace(2, coordinate(0.37F), coordinate(0.97F)));
     CY_CHECK(trees.starts_with("navigation world 1: "));
     CY_CHECK(trees.find("stale") != std::string::npos);
-    files::remove_all(folder.at("out"));
-    CY_CHECK_EQ(cook(Parts(level).replace(2, coordinate(0.3F), coordinate(0.31F)), detail),
+    files::remove_all(level.folder.at("out"));
+    CY_CHECK_EQ(level.cook(Parts(level.parts).replace(2, coordinate(0.3F), coordinate(0.31F))),
                 std::string());
-    files::remove_all(folder.at("out"));
+    files::remove_all(level.folder.at("out"));
 
     // The file's name is the identity the world records, there as a signed number.
-    const auto identity = static_cast<cy::i64>(std::stoull(baked, nullptr, 16));
+    const auto identity = static_cast<cy::i64>(std::stoull(level.baked, nullptr, 16));
     const std::string never =
-        cook(Parts(level).replace(0, " " + std::to_string(identity) + "\n", " 0\n"), detail);
+        level.cook(Parts(level.parts).replace(0, " " + std::to_string(identity) + "\n", " 0\n"));
     CY_CHECK(never.starts_with("navigation world 1"));
     CY_CHECK(never.find("never") != std::string::npos);
 }
