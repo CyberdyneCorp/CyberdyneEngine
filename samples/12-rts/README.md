@@ -12,7 +12,7 @@ the next steps.
 ```
 just package world linux --project samples/12-rts/project --world worlds/ridge.cyworld     the game, packaged
 just author-rts                                                                            make project/ again
-ctest --test-dir build/dev -R rts_game                                                     play it, headless
+just test-named rts_game --profile dev                                                     play it, headless
 ```
 
 | To | Do |
