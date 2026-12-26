@@ -31,6 +31,12 @@ if(CY_TEXT)
         INPUT "${CMAKE_SOURCE_DIR}/deps/fonts/NotoSans-Latin-VF.ttf"
         SYMBOL interface_font
         NAMESPACE cy::ui::embedded)
+    cy_carries_notice(cy_ui_text
+        NAME "Noto Sans"
+        VERSION "5e8a3ba8"
+        LICENCE "OFL-1.1"
+        URL "https://github.com/google/fonts/tree/5e8a3ba899557829a76cfdac30fa512bda91d7ca/ofl/notosans"
+        FILE "${CMAKE_SOURCE_DIR}/deps/fonts/OFL.txt")
 endif()
 
 if(CY_BUILD_TESTS AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/CMakeLists.txt")
