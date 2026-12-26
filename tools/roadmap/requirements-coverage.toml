@@ -5443,7 +5443,7 @@ note = "`test-unit`, `test-integration` and `test-all` are the fast, standard an
 row = "developer-workflow-and-just"
 requirement = "Diagnostics are one command away"
 evidence = "gate:workflows"
-note = "`tools/trace/test_bundle.py` packs a bundle with every part the requirement lists, the replay found through the reproduction artefact, requires a missing part to be explained in the manifest, and requires a damaged bundle to fail verification. `diagnostics.crash` (`gate:diagnostics-privacy`) packs one from a real crash and requires identity, configuration, logs, trace and crash artefact to be present. `test_recipe_effects.py` requires `diagnose-profile` to keep the capture a sample wrote and to fail without one. NOT CLAIMED: the editor does not yet write its viewport view state to a file, so that part is packed only when the caller passes one."
+note = "`tools/trace/test_bundle.py` packs a bundle with every part the requirement lists, the replay found through the reproduction artefact, requires a missing part to be explained in the manifest, and requires a damaged bundle to fail verification. `diagnostics.crash` (`gate:diagnostics-privacy`) packs one from a real crash and requires identity, configuration, logs, trace and crash artefact to be present. `test_recipe_effects.py` requires `diagnose-profile` to keep the capture a sample wrote and to fail without one. NOT CLAIMED: the editor keeps its view state in its workspace file and exports no separate capture, so that part is packed only when the caller passes a file."
 
 [[coverage]]
 row = "developer-workflow-and-just"
