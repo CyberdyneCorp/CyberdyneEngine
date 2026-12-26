@@ -186,11 +186,14 @@ def check(case: Case, root: pathlib.Path) -> list[str]:
 
 def cases() -> list[Case]:
     hint = NINJA_HINT.get(platform.system(), "install")
-    found = [
+    return [
         Case(
             "a healthy environment passes",
+            layer_version="1.3.275",
             status=0,
-            expected=(r"^\s+ok\s+cmake\s", r"env-doctor: the environment satisfies M0"),
+            expected=(r"^\s+ok\s+cmake\s", r"env-doctor: the environment satisfies M0")
+            + ((r"^\s+ok\s+validation\s+1\.3\.275\s+\S+validation\.json",)
+               if platform.system() == "Linux" else ()),
         ),
         Case(
             "a missing tool is named, with the correction for this host",
@@ -297,60 +300,48 @@ def cases() -> list[Case]:
                 r"env-doctor: 1 problem\(s\) — clang-format",
             ),
         ),
-        # The items found on disk rather than on PATH. The engine builds without them, so they are
-        # advisory; each still says what was found, what is needed and how to correct it.
-        Case(
-            "a slangc other than the pinned one is reported with both versions",
-            fake={"slangc": "2024.1.1"},
-            status=0,
-            expected=(r"^\s+advisory\s+slangc\s+2024\.1\.1\s+\S+; deps/manifest\.toml pins \d+",),
-        ),
-        Case(
-            "no slangc is not a problem, and says which version the build compiles",
-            remove=("slangc",),
-            status=0,
-            expected=(r"^\s+ok\s+slangc\s+[\d.]+\s+built from the source",),
-        ),
+        *found_on_disk_cases(),
     ]
-    if platform.system() == "Linux":
-        found += linux_cases()
-    return found
 
 
-def linux_cases() -> list[Case]:
-    """The validation layers and the cross kit, where the loader's search can be sandboxed."""
+def found_on_disk_cases() -> list[Case]:
+    """What the doctor finds on disk rather than on PATH: the shader compiler everywhere, and on
+    Linux the validation layers and the cross kit, where the loader's search can be sandboxed.
+
+    The engine builds without them, so they are advisory; each still says what was found, what is
+    needed and how to correct it. They do not affect one another, so each run breaks all of them.
+    """
+    other_slangc = r"^\s+advisory\s+slangc\s+2024\.1\.1\s+\S+; deps/manifest\.toml pins \d+"
+    no_slangc = r"^\s+ok\s+slangc\s+[\d.]+\s+built from the source"
+    if platform.system() != "Linux":
+        return [
+            Case("a slangc other than the pinned one is reported with both versions",
+                 fake={"slangc": "2024.1.1"}, status=0, expected=(other_slangc,)),
+            Case("no slangc is not a problem, and says which version the build compiles",
+                 remove=("slangc",), status=0, expected=(no_slangc,)),
+        ]
     layer_hint = r"install it with: sudo apt install vulkan-validationlayers"
+    kit_hint = r"install it with: sudo apt install g\+\+-aarch64-linux-gnu"
     return [
         Case(
-            "missing validation layers are named, with the package that has them",
-            layer_version="",
-            status=0,
-            expected=(r"^\s+advisory\s+validation\s+-\s+VK_LAYER_KHRONOS_validation is not installed",
-                      layer_hint),
-        ),
-        Case(
-            "validation layers older than the API the engine asks for are named as old",
+            "an old slangc, validation layer and cross compiler are each named with what is needed",
+            fake={"slangc": "2024.1.1", "aarch64-linux-gnu-g++": "11.4.0"},
             layer_version="1.2.198",
             status=0,
-            expected=(r"^\s+advisory\s+validation\s+1\.2\.198\s.*needs 1\.3 or later", layer_hint),
+            expected=(other_slangc,
+                      r"^\s+advisory\s+validation\s+1\.2\.198\s.*needs 1\.3 or later", layer_hint,
+                      r"^\s+advisory\s+arm64 kit\s+11\.4\.0\s.*needs 13 or later"),
         ),
         Case(
-            "usable validation layers are found where the loader looks",
-            layer_version="1.3.275",
+            "a missing validation layer and cross compiler are named with the correction",
+            remove=("slangc",),
+            layer_version="",
             status=0,
-            expected=(r"^\s+ok\s+validation\s+1\.3\.275\s+\S+validation\.json",),
-        ),
-        Case(
-            "a missing cross compiler is named with the target it is for",
-            status=0,
-            expected=(r"^\s+advisory\s+arm64 kit\s+-\s+needed only for `--platform linux-arm64`",
-                      r"install it with: sudo apt install g\+\+-aarch64-linux-gnu"),
-        ),
-        Case(
-            "a cross compiler below the engine's minimum is named as old",
-            fake={"aarch64-linux-gnu-g++": "11.4.0"},
-            status=0,
-            expected=(r"^\s+advisory\s+arm64 kit\s+11\.4\.0\s.*needs 13 or later",),
+            expected=(no_slangc,
+                      r"^\s+advisory\s+validation\s+-\s+VK_LAYER_KHRONOS_validation is not installed",
+                      layer_hint,
+                      r"^\s+advisory\s+arm64 kit\s+-\s+needed only for `--platform linux-arm64`",
+                      kit_hint),
         ),
     ]
 
