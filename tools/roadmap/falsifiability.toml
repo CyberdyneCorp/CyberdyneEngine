@@ -1655,9 +1655,9 @@ detail = "red under mutation of 1 file(s), rebuilt against build/dev (exit 1: xr
 ledger = "m12"
 criterion = "defects-carry-their-regression-test"
 digest = "b29cefb5bfa3d093"
-verdict = "red in the tree"
-mutation = "-"
-detail = "red unmutated, in the sandbox and in the repository (exit 1): register: 0 defect(s), 0 carrying a named test … the register names no defect: a slice that found nothing did not exercise anything"
+verdict = "proven"
+mutation = "rename-token 'regression test' in openspec/changes/implement-m12-the-game/design.md (declared)"
+detail = "red under mutation of 1 file(s)"
 
 [[proof]]
 ledger = "m12"
