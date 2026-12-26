@@ -113,6 +113,20 @@ CY_TEST_CASE("An atomic write replaces the file whole and leaves no temporary") 
     CY_CHECK_EQ(leftovers.value(), 0u);
 }
 
+CY_TEST_CASE("An atomic write that does not wait for the disk is still whole and leaves nothing") {
+    const test::TempDir directory("atomic_unflushed");
+    const std::string path = directory.file("cached.bin");
+    CY_REQUIRE(write_file(path, "first, and longer").has_value());
+    CY_REQUIRE(fs::write_atomic(path.c_str(), "second", 6, fs::Durability::Unflushed).has_value());
+    CY_CHECK(read_file(path) == "second");
+    const cy::Status again =
+        fs::write_atomic_no_replace(path.c_str(), "third", 5, fs::Durability::Unflushed);
+    CY_REQUIRE_FALSE(again.has_value());
+    CY_CHECK_EQ(again.error().code, cy::ErrorCode::AlreadyExists);
+    CY_CHECK(read_file(path) == "second");
+    CY_CHECK_EQ(fs::discard_temporaries(directory.c_str()).value(), 0u);
+}
+
 CY_TEST_CASE("A no-replace atomic write publishes once and then leaves the file alone") {
     const test::TempDir directory("atomic_no_replace");
     const std::string entry = directory.file("entry.cyart");

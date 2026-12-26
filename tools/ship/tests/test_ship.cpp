@@ -16,11 +16,13 @@
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cstdio>
 #include <cstring>
 #include <fstream>
 #include <string>
 #include <system_error>
+#include <thread>
 #include <vector>
 
 namespace fs = std::filesystem;
@@ -393,6 +395,107 @@ CY_TEST_CASE("materialised content is verified, and a modified cached file is re
 
 namespace {
 
+/// Copies of one game launched at the same moment, a thread each: how many `launch` failed for.
+template <class Launching>
+[[nodiscard]] unsigned launches_that_failed(unsigned copies, const Launching& launch) {
+    std::atomic<unsigned> ready{0};
+    std::atomic<unsigned> failed{0};
+    std::vector<std::thread> threads;
+    threads.reserve(copies);
+    for (unsigned copy = 0; copy < copies; ++copy) {
+        threads.emplace_back([&] {
+            ready.fetch_add(1);
+            while (ready.load() < copies) {
+                std::this_thread::yield();
+            }
+            failed.fetch_add(launch() ? 0U : 1U);
+        });
+    }
+    for (std::thread& thread : threads) {
+        thread.join();
+    }
+    return failed.load();
+}
+
+/// The cache is ready, and every file in it is whole.
+[[nodiscard]] bool materialised_whole(const Fixture& game, const fs::path& cache) {
+    fs::path out;
+    std::string error;
+    return materialise_content(game.location(), game.manifest, cache, out, error) &&
+           std::ranges::all_of(game.manifest.content, [&](const ContentEntry& entry) {
+               cy::assets::ContentHash digest;
+               u64 bytes = 0;
+               return digest_file(out / entry.name, digest, bytes) && digest == entry.digest;
+           });
+}
+
+[[nodiscard]] std::vector<std::string> files_under(const fs::path& directory) {
+    std::vector<std::string> names;
+    for (const auto& entry : fs::recursive_directory_iterator(directory)) {
+        if (entry.is_regular_file()) {
+            names.push_back(entry.path().lexically_relative(directory).generic_string());
+        }
+    }
+    std::ranges::sort(names);
+    return names;
+}
+
+}  // namespace
+
+CY_TEST_CASE("copies of a game launched at once for the first time all start") {
+    Fixture game("together");
+    game.pack_with(development_secret_key());
+    // Over one shared temporary name, about half of these sixty launches fail.
+    unsigned failed = 0;
+    for (unsigned round = 0; round < 10; ++round) {
+        const fs::path cache = game.scratch.path() / ("cache-" + std::to_string(round));
+        failed += launches_that_failed(6, [&] { return materialised_whole(game, cache); });
+        CY_CHECK_EQ(files_under(cache),
+                    (std::vector<std::string>{"audio/wind.cyaudio", "map.cypak", "module.toml"}));
+    }
+    CY_CHECK_EQ(failed, 0U);
+}
+
+CY_TEST_CASE("a launch leaves alone the file another copy is still writing") {
+    // The moment inside the race, held still: both names are what a copy that is part way
+    // through `map.cypak` has on disk. The first is the one every copy once shared, so the second
+    // to finish moved the other's file away and the other could not start.
+    Fixture game("rival");
+    game.pack_with(development_secret_key());
+    const fs::path cache = game.scratch.path() / "cache";
+    const fs::path writing[] = {cache / "map.cypak.partial", cache / "map.cypak.1.0.cytmp"};
+    for (const fs::path& file : writing) {
+        write_file(file, "half");
+    }
+    CY_CHECK(materialised_whole(game, cache));
+    for (const fs::path& file : writing) {
+        CY_CHECK_EQ(read_file(file), std::string("half"));
+    }
+}
+
+CY_TEST_CASE("a killed launch's unfinished file is never used, and is removed once it is old") {
+    Fixture game("killed");
+    game.pack_with(development_secret_key());
+    const fs::path cache = game.scratch.path() / "cache";
+    const fs::path old = cache / "audio" / "wind.cyaudio.1.0.cytmp";
+    const fs::path young = cache / "map.cypak.2.0.cytmp";
+    write_file(old, "half");
+    write_file(young, "half");
+    fs::last_write_time(old, fs::file_time_type::clock::now() - std::chrono::hours(2));
+    fs::path out;
+    std::string error;
+    CY_REQUIRE_MESSAGE(materialise_content(game.location(), game.manifest, cache, out, error),
+                       error);
+    // The young one may belong to a copy that is still writing it.
+    CY_CHECK_EQ(files_under(cache),
+                (std::vector<std::string>{"audio/wind.cyaudio", "map.cypak", "map.cypak.2.0.cytmp",
+                                          "module.toml"}));
+    CY_CHECK_EQ(read_file(young), std::string("half"));
+    CY_CHECK_EQ(read_file(out / "map.cypak"), read_file(game.content / "map.cypak"));
+}
+
+namespace {
+
 constexpr Setting kSettings[] = {
     {"vsync", "on", SettingKind::Switch, nullptr, "--no-vsync", "Wait for the display."},
     {"window", "1280x720", SettingKind::Size, "--window", nullptr, "The window's size."},
@@ -491,11 +594,27 @@ CY_TEST_CASE("a stored setting replaces its line, keeps the rest, and is read ba
     CY_REQUIRE(store_setting(file, "fullscreen", "on", error));
     CY_CHECK_EQ(read_file(file), std::string("# The window.\nwindow = 1280x720\nvsync = on\n"
                                              "window = 1600x900\nfullscreen = on\n"));
-    CY_CHECK_FALSE(fs::exists(scratch.path() / "config" / "settings.cfg.tmp"));
+    CY_CHECK_EQ(files_under(scratch.path() / "config"), (std::vector<std::string>{"settings.cfg"}));
     Settings settings;
     CY_REQUIRE(load_settings(file, nullptr, 0, settings, error));
     CY_REQUIRE(settings.find("window") != nullptr);
     CY_CHECK_EQ(*settings.find("window"), std::string("1600x900"));
+}
+
+CY_TEST_CASE("copies of a game launched at once for the first time read whole settings") {
+    Scratch scratch("settings_together");
+    unsigned failed = 0;
+    for (unsigned round = 0; round < 10; ++round) {
+        const fs::path file = scratch.path() / std::to_string(round) / "settings.cfg";
+        failed += launches_that_failed(6, [&] {
+            Settings settings;
+            std::string error;
+            return load_settings(file, kSettings, 3, settings, error) &&
+                   settings.values.size() == 3U && settings.warnings.empty();
+        });
+        CY_CHECK_EQ(files_under(file.parent_path()), (std::vector<std::string>{"settings.cfg"}));
+    }
+    CY_CHECK_EQ(failed, 0U);
 }
 
 CY_TEST_CASE("a packaged launch from a tampered installation does not start") {

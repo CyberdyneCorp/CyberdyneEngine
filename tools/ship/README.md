@@ -79,7 +79,8 @@ running out of a build tree and nothing changes. Found:
 2. every listed file is checked for presence, size and digest, and every file present but not
    listed is reported; any problem stops the game with exit 3, each file named;
 3. the content entries are written out of the chunks into
-   `<user cache>/content/<manifest digest>/`, re-verified on every later launch;
+   `<user cache>/content/<manifest digest>/`, re-verified on every later launch. Each file is written
+   under a name of its own and moved into place whole, so copies started together do not collide;
 4. the crash handler writes to `<user data>/crashes/`;
 5. `<user config>/settings.cfg` is read, or written with its defaults, and becomes flags ahead of
    the player's own;
