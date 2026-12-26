@@ -1,0 +1,78 @@
+Falsification record: edit-nested-objects
+Linux, RTX 5060 (Vulkan), build/dev (Development), 2026-12-26.
+Each fault was put back alone and the suites named under it were run. Unmutated, all pass.
+
+Seen failing before the fix was written: 8 of the 10 cases of objects_below_others.rs, and "what is below an
+object that is built again stays, as it was", which ended the binary before the two cases after it. The other
+cases were written with their fix, and are proved only by the faults below.
+
+1 a drag writes the world's movement under the parent  (editor/crates/cy-editor-viewport/src/gizmo.rs)
+  cargo test -p cy-editor-viewport exit 101
+     red: a_hand_on_the_mouse_moves_an_object_below_another_with_the_pointer
+     red: an_arrow_moves_an_object_below_another_along_itself_and_with_the_pointer
+     red: snapping_puts_an_object_below_another_on_the_worlds_grid_and_its_scale_on_the_increment
+     red: an_object_below_another_is_dragged_as_one_with_no_parent_is
+     red: objects_below_different_parents_turn_about_the_middle_of_where_they_stand
+  smoke.editor_window_mcp exit 1
+     red: in world space the X arrow points (59, 15) px and the arm went (110, -42) px: 35 degrees from the arrow it was moved along
+
+2 a turn is written in the world's axes  (editor/crates/cy-editor-viewport/src/gizmo.rs)
+  cargo test -p cy-editor-viewport exit 101
+     red: objects_below_different_parents_turn_about_the_middle_of_where_they_stand
+     red: an_object_below_another_is_dragged_as_one_with_no_parent_is
+
+3 a child of a selected object is moved too  (editor/crates/cy-editor-viewport/src/gizmo.rs)
+  cargo test -p cy-editor-viewport exit 101
+     red: a_selected_object_below_a_selected_one_moves_once
+     red: a_parent_and_its_child_are_duplicated_as_a_parent_and_its_child
+
+4 the engine draws every handle along the world's axes  (src/servers/render/src/gizmo.cpp)
+  cy_test_unit_render_server exit 1
+     red: TEST CASE:  a space's axes are the active object's, and a scale box is on the object's own
+  smoke.editor_window_mcp exit 1
+     red: in local space the X arrow points (59, 15) px and the arm went (-20, -32) px: 137 degrees from the arrow it was moved along
+
+5 the gizmo is on the active object whatever the pivot  (src/servers/render/src/gizmo.cpp)
+  cy_test_unit_render_server exit 1
+     red: TEST CASE:  the gizmo of several objects sits where the editor drags them about
+
+6 a folder with no transform counts in the selection  (samples/05b-editor-window/runtime/authored_frame.cpp)
+  cy_test_smoke_editor_authored_frame_vulkan exit 1
+     red: TEST CASE:  authored frame draws what is below another object in one place, edited or played
+
+7 a world transform goes through the parent's inverse  (src/scene/src/node_transform.cpp)
+  cy_test_integration_scene_scale exit 1
+     red: TEST CASE:  a world transform written below a stretched and turned parent is the one it gets
+
+8 a body goes through its parent's inverse  (src/physics/src/bridge.cpp)
+  cy_test_integration_physics_bridge exit 1
+     red: TEST CASE:  a body below a stretched and turned parent falls straight down
+
+9 a character's node is written its last propagated turn  (src/game_backend/play/src/authored_play.cpp)
+  cy_test_integration_authored_play exit 1
+     red: TEST CASE:  a character below another object keeps the turns its behaviour gives it
+
+10 an agent's node is written its last propagated turn  (src/game_backend/play/src/play_navigation.cpp)
+  cy_test_integration_play_navigation exit 1
+     red: TEST CASE:  an agent below another object goes its way and keeps the turns it is given
+
+11 a behaviour starts its character where LocalTransform says  (src/game_backend/play/tests/module/players.c)
+  cy_test_integration_authored_play exit 1
+     red: TEST CASE:  a terrain, a character and a body below another object are played where they stand
+     red: TEST CASE:  a character below another object keeps the turns its behaviour gives it
+
+12 what is below a rebuilt object is not moved to it  (src/gameplay/play/src/session.cpp)
+  cy_test_integration_gameplay_play exit 134
+     red: TEST CASE:  what is below an object that is built again stays, as it was
+
+13 bodies below a rebuilt object stay where they were  (src/gameplay/play/src/session.cpp)
+  cy_test_integration_gameplay_play exit 1
+     red: TEST CASE:  an object moved by an edit in Play takes the bodies below it along
+
+14 a rebuilt object goes to the end of its siblings  (src/gameplay/play/src/session.cpp)
+  cy_test_integration_gameplay_play exit 1
+     red: TEST CASE:  what is below an object that is built again stays, as it was
+
+15 the level's player starts where LocalTransform says  (samples/17-authored-world/playable/game/Walker.swift)
+  ctest smoke.playable_world$ exit 8
+     red: the player started at [-11.000003814697266, 1.5972750186920166, 13.999998092651367], not where they stand
