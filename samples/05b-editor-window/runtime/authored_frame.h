@@ -26,6 +26,7 @@
 #include "animated_node.h"
 #include "authored_gi.h"
 #include "frame_history.h"
+#include "frame_overlay.h"
 #include "ground_materials.h"
 #include "scene.h"
 #include "terrain_detail.h"
@@ -131,6 +132,8 @@ public:
     void use_engine_content(const std::string& root, std::string plants);
     [[nodiscard]] Status initialize(u32 width, u32 height, const char* project,
                                     bool temporal = true, bool capture_motion = false) noexcept;
+    /// Something drawn over every frame from the next, in the order added; borrowed.
+    [[nodiscard]] Status add_overlay(FrameOverlay& overlay) noexcept;
     [[nodiscard]] Status prepare_world(const scene::serialization::World& world) noexcept;
     /// The terrain the editor is authoring, as the engine's terrain module meshed it for
     /// `terrain.evaluate`, `metres` along an edge, drawn at every node carrying `TerrainAuthoring`.
@@ -451,6 +454,7 @@ private:
     std::vector<AnimatedNode> animated_;
     /// What the passes that draw the skinned preview and the characters read.
     std::vector<rendering::ResourceId> skinned_reads_;
+    std::vector<FrameOverlay*> overlays_;
     u64 terrain_generation_ = 0;
     /// The terrain the layers shade: its row in the world and in `instances_`, and its corner.
     struct TerrainPlace {

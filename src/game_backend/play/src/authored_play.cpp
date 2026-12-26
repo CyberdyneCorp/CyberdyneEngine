@@ -20,6 +20,7 @@
 
 #include "play_camera.h"
 #include "play_ground.h"
+#include "play_marks.h"
 #include "play_navigation.h"
 #include "play_presence.h"
 #include "script_component.h"
@@ -138,7 +139,8 @@ struct AuthoredPlay::Running {
           queries(allocator, *session.physics_server(), session.physics_world(), bodies),
           forces(*session.physics_server(), bodies),
           navigation(allocator, session, characters),
-          camera(allocator) {}
+          camera(allocator),
+          marks(allocator) {}
 
     gameplay::PlaySession* play;
     const ser::World* authored;
@@ -152,6 +154,7 @@ struct AuthoredPlay::Running {
     PlayNavigation navigation;
     PlayCamera camera;
     PlayPresence presence;
+    PlayMarks marks;
     /// Made once the module is loaded, and gone before the runtime it calls.
     std::unique_ptr<ScriptSceneBridge> nodes;
     std::vector<camera::TargetSample> targets;
@@ -178,6 +181,7 @@ Status AuthoredPlay::start(gameplay::PlaySession& session, const ser::World& aut
     problem_.clear();
     refused_override_.clear();
     collisions_ = 0;
+    input_adapter_.forget_pointers();
     if (session.world() == nullptr || session.bridge() == nullptr) {
         problem_ = "the world is not simulating";
         return fail(ErrorCode::InvalidArgument, "play the world before starting its behaviours");
@@ -221,9 +225,12 @@ Status AuthoredPlay::start_services(const AuthoredPlayStart& what) noexcept {
             return solid;
         }
     }
-    running_->camera.set_viewport(width_, height_);
+    running_->camera.set_viewport(picture_);
     if (Status ready = running_->camera.start(*session.physics_server(), session.physics_world());
         !ready) {
+        return ready;
+    }
+    if (Status ready = running_->marks.start(*session.world()); !ready) {
         return ready;
     }
     host_.bind_world(&running_->binding);
@@ -233,6 +240,9 @@ Status AuthoredPlay::start_services(const AuthoredPlayStart& what) noexcept {
     bind_bodies(host_, &running_->forces);
     bind_characters(host_, &running_->characters);
     host_.game.clock = abi::game::GameClock{};
+    if (interface_ != nullptr) {
+        interface_->bind(host_);
+    }
     return running_->navigation.start(host_, *running_->authored, what.navigation, problem_);
 }
 
@@ -393,6 +403,9 @@ void AuthoredPlay::stop() noexcept {
         running_->trunks.stop();
         running_->ground.stop();
         running_.reset();
+        if (interface_ != nullptr) {
+            interface_->clear();
+        }
     }
 }
 
@@ -464,6 +477,9 @@ Status AuthoredPlay::frame(const PlayFrame& frame) noexcept {
         return ok();
     }
     input_adapter_.begin_frame();
+    if (Status routed = route_pointer(frame.seconds); !routed) {
+        return routed;
+    }
     host_.game.clock.interpolation = frame.interpolation;
     host_.game.clock.flags = frame.paused ? CY_TIME_PAUSED : 0U;
     runtime_->frame_update(frame.seconds);
@@ -490,12 +506,46 @@ Status AuthoredPlay::frame(const PlayFrame& frame) noexcept {
                                   {capsules.data(), capsules.size()});
 }
 
-void AuthoredPlay::set_viewport(u32 width, u32 height) noexcept {
-    width_ = width;
-    height_ = height;
-    if (running_) {
-        running_->camera.set_viewport(width, height);
+Status AuthoredPlay::route_pointer(f32 seconds) noexcept {
+    CyInputPointer pointer{};
+    pointer.struct_size = static_cast<u32>(sizeof(CyInputPointer));
+    (void)input_adapter_.pointer(0, pointer);
+    const f32 x = pointer.position[0];
+    const f32 y = pointer.position[1];
+    // A pointer that has not moved yet is nowhere, not in the window's corner.
+    const bool inside = input_adapter_.pointer_placed(0) && x >= 0.0F && y >= 0.0F &&
+                        x < window_.x && y < window_.y;
+    if (interface_ == nullptr) {
+        input_adapter_.set_pointer_focus(0, inside, false);
+        return ok();
     }
+    abi::BehaviourRuntime& runtime = *runtime_;
+    const Status laid =
+        interface_->frame(seconds, window_, pointer,
+                          [&runtime](const CyUiEvent& event) { (void)runtime.ui_event(event); });
+    input_adapter_.set_pointer_focus(0, inside, interface_->pointer_over());
+    return laid;
+}
+
+void AuthoredPlay::set_viewport(u32 width, u32 height) noexcept {
+    set_viewport({0, 0, width, height}, {static_cast<f32>(width), static_cast<f32>(height)});
+}
+
+void AuthoredPlay::set_viewport(const render::ViewportRect& picture, Vec2 window) noexcept {
+    picture_ = picture;
+    window_ = window;
+    if (running_) {
+        running_->camera.set_viewport(picture);
+    }
+}
+
+Status AuthoredPlay::gather_marks(rendering::selection::HighlightSet& out) noexcept {
+    if (!running_) {
+        out.clear();
+        return ok();
+    }
+    return running_->marks.gather(*running_->play, *running_->play->world(), *running_->authored,
+                                  out);
 }
 
 u32 AuthoredPlay::trunk_bodies() const noexcept {

@@ -27,7 +27,9 @@
 #include <cy/core/base/expected.h>
 #include <cy/core/memory/ownership.h>
 #include <cy/game_backend/input_backend.h>
+#include <cy/game_backend/play_interface.h>
 #include <cy/gameplay/play/session.h>
+#include <cy/rendering/selection/highlight.h>
 #include <cy/scene/serialization/worldfile.h>
 #include <cy/servers/camera/camera.h>
 #include <cy/servers/input/server.h>
@@ -86,13 +88,23 @@ public:
     [[nodiscard]] Status tick(f32 dt) noexcept;
     [[nodiscard]] Status frame(const PlayFrame& frame) noexcept;
 
+    /// The picture fills the window.
     void set_viewport(u32 width, u32 height) noexcept;
+    /// `picture` is where in a window of `window` the camera is seen: the pointer, the interface
+    /// and `Camera.project` are all in the window's pixels, whatever bars there are beside the
+    /// picture.
+    void set_viewport(const render::ViewportRect& picture, Vec2 window) noexcept;
+    /// What the behaviours draw with, or null. Outlives this, and is set before `start`.
+    void set_interface(PlayInterface* interface) noexcept { interface_ = interface; }
     /// The camera a behaviour drives, or null while none does.
     [[nodiscard]] const camera::EvaluatedCamera* camera() const noexcept;
 
     [[nodiscard]] bool scripted() const noexcept { return static_cast<bool>(runtime_); }
     /// How many behaviours `start` attached.
     [[nodiscard]] u32 count() const noexcept { return static_cast<u32>(scripts_.size()); }
+    /// What the behaviours have marked now (`World.highlight`), by the node each draw is of, for
+    /// the picture's outlines. Empty while nothing plays.
+    [[nodiscard]] Status gather_marks(rendering::selection::HighlightSet& out) noexcept;
     /// How many bodies hold the trunks of the terrain's trees.
     [[nodiscard]] u32 trunk_bodies() const noexcept;
     /// Contacts a behaviour received since `start`.
@@ -130,6 +142,7 @@ private:
     [[nodiscard]] Status apply_overrides(u32 slot,
                                          const scene::serialization::WorldNode& node) noexcept;
     [[nodiscard]] Status place_characters() noexcept;
+    [[nodiscard]] Status route_pointer(f32 seconds) noexcept;
 
     Allocator* allocator_;
     input::InputServer* input_;
@@ -141,8 +154,9 @@ private:
     std::vector<Script> scripts_;
     std::string problem_;
     std::string refused_override_;
-    u32 width_ = 1280;
-    u32 height_ = 720;
+    render::ViewportRect picture_{0, 0, 1280, 720};
+    Vec2 window_{1280.0F, 720.0F};
+    PlayInterface* interface_ = nullptr;
     u64 collisions_ = 0;
 };
 

@@ -914,6 +914,18 @@ void AuthoredFrame::use_engine_content(const std::string& root, std::string plan
     plants_file_ = std::move(plants);
 }
 
+Status AuthoredFrame::add_overlay(FrameOverlay& overlay) noexcept {
+    if (!initialized_) {
+        return fail(ErrorCode::Unavailable, "authored frame: not initialized");
+    }
+    if (Status made = overlay.create({device_, &pipelines_, kOutputFormat, width_, height_});
+        !made) {
+        return made;
+    }
+    overlays_.push_back(&overlay);
+    return ok();
+}
+
 Status AuthoredFrame::initialize(u32 width, u32 height, const char* project, bool temporal,
                                  bool capture_motion) noexcept {
     if (initialized_ || width == 0 || height == 0 || project == nullptr) {
@@ -3455,6 +3467,14 @@ Status AuthoredFrame::capture(u32 slot, const ser::World& world, const first_lig
                 FrameResourceRead{targets.debug_view, rhi::Access::FragmentSampledRead};
         }
     }
+    for (FrameOverlay* overlay : overlays_) {
+        if (Status declared =
+                overlay->declare(recorder_, {skinned_reads_.data(), skinned_reads_.size()}, sinks);
+            !declared) {
+            return declared;
+        }
+    }
+    assembly_.set_selection_outlines(sinks.selection_outlines.declare != nullptr);
     if (opaque_read_count != 0) {
         sinks.passes[static_cast<usize>(FramePassKind::Opaque)].reads =
             Span<const FrameResourceRead>(opaque_reads, opaque_read_count);

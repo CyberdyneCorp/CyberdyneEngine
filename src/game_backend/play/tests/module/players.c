@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MIT */
-/* A game module in C for the authored-play suites: four behaviours that ask for what a game asks
+/* A game module in C for the authored-play suites: five behaviours that ask for what a game asks
  * for.
  *
  *   Mover   at `ready`, a character where its node stands; then walks by the "move" action, and
@@ -15,6 +15,8 @@
  *   Seeker  an agent of navigation world 0 that goes to where its sibling "Goal" stands, turning
  *           a little every tick
  *           exports: speed (0..10), character (as Visitor's), arrived, failed (events)
+ *   Marked  outlines itself, and keeps where each frame's update found the pointer
+ *           exports: x, y (window pixels), flags (CY_INPUT_POINTER_*), told (interface events)
  */
 #include <cy/abi/cy_abi.h>
 
@@ -44,6 +46,10 @@ typedef struct Player {
     int64_t solid;
     int64_t arrived;
     int64_t failed;
+    float x;
+    float y;
+    int64_t flags;
+    int64_t told;
 } Player;
 
 /* Where a node is: under its parent, and in the world as of the last tick. The reflected fields of
@@ -418,6 +424,62 @@ static int32_t seeker_set(CyInstance instance, uint32_t index, const CyVar* valu
     return CY_RESULT_OK;
 }
 
+static void marked_ready(CyInstance instance, void* user_data) {
+    const Player* self = (const Player*)instance;
+    CyWorld world = g_interface->engine_world(self->engine);
+    /* `HighlightKind::Selected`, and RGBA8 with red in the low byte. */
+    const uint32_t mark[2] = {1, 0xFF00FF40u};
+    (void)user_data;
+    (void)g_interface->world_add_component(
+        world, self->entity,
+        g_interface->world_find_component(world, "cy::rendering::selection::SelectionHighlight"),
+        mark);
+}
+
+static void marked_frame_update(CyInstance instance, float dt, void* user_data) {
+    Player* self = (Player*)instance;
+    CyInputPointer pointer;
+    (void)dt;
+    (void)user_data;
+    memset(&pointer, 0, sizeof(pointer));
+    pointer.struct_size = (uint32_t)sizeof(pointer);
+    if (g_interface->input_pointer(self->engine, 0, &pointer) == CY_RESULT_OK) {
+        self->x = pointer.position[0];
+        self->y = pointer.position[1];
+        self->flags = pointer.flags;
+    }
+}
+
+static void marked_ui_event(CyInstance instance, const CyUiEvent* event, void* user_data) {
+    Player* self = (Player*)instance;
+    (void)event;
+    (void)user_data;
+    ++self->told;
+}
+
+static int32_t marked_get(CyInstance instance, uint32_t index, CyVar* out, void* user_data) {
+    const Player* self = (const Player*)instance;
+    (void)user_data;
+    memset(out, 0, sizeof(*out));
+    if (index < 2) {
+        out->type = CY_VAR_F32;
+        out->payload.as_f32 = index == 0 ? self->x : self->y;
+    } else {
+        out->type = CY_VAR_I64;
+        out->payload.as_i64 = index == 2 ? self->flags : self->told;
+    }
+    return CY_RESULT_OK;
+}
+
+static int32_t marked_set(CyInstance instance, uint32_t index, const CyVar* value,
+                          void* user_data) {
+    (void)instance;
+    (void)index;
+    (void)value;
+    (void)user_data;
+    return CY_RESULT_INVALID_ARGUMENT;
+}
+
 static CyExportDesc export_of(const char* name, uint32_t type, double most) {
     CyExportDesc desc;
     memset(&desc, 0, sizeof(desc));
@@ -443,6 +505,9 @@ static void module_initialize(CyEngine engine, CyInitLevel level, void* user_dat
     const CyExportDesc seeker[] = {
         export_of("speed", CY_VAR_F32, 10.0), export_of("character", CY_VAR_F32, 1.0),
         export_of("arrived", CY_VAR_I64, 0.0), export_of("failed", CY_VAR_I64, 0.0)};
+    const CyExportDesc marked[] = {export_of("x", CY_VAR_F32, 0.0), export_of("y", CY_VAR_F32, 0.0),
+                                   export_of("flags", CY_VAR_I64, 0.0),
+                                   export_of("told", CY_VAR_I64, 0.0)};
     (void)user_data;
     if (level != CY_INIT_LEVEL_SCENE) {
         return;
@@ -490,6 +555,16 @@ static void module_initialize(CyEngine engine, CyInitLevel level, void* user_dat
     vtable.get_export = &seeker_get;
     vtable.set_export = &seeker_set;
     (void)g_interface->register_behaviour(engine, "Seeker", &vtable);
+
+    vtable.fixed_update = &idle;
+    vtable.frame_update = &marked_frame_update;
+    vtable.ready = &marked_ready;
+    vtable.ui_event = &marked_ui_event;
+    vtable.export_count = 4;
+    vtable.exports = marked;
+    vtable.get_export = &marked_get;
+    vtable.set_export = &marked_set;
+    (void)g_interface->register_behaviour(engine, "Marked", &vtable);
 }
 
 static void module_shutdown(CyEngine engine, CyInitLevel level, void* user_data) {

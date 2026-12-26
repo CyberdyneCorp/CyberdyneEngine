@@ -114,6 +114,10 @@
 #endif
 #include "scene_audio.h"
 #include "script_runtime.h"
+#include "selection_overlay.h"
+#if defined(CY_EDITOR_WINDOW_HAS_INTERFACE)
+#    include "viewport_interface.h"
+#endif
 #include "world_view.h"
 
 #include "renderer.h"
@@ -343,6 +347,50 @@ private:
     [[maybe_unused]] MetalMaterialRuntime* mesh_;
 };
 
+/// What a game played here draws over the picture of its world.
+class GameOverlays {
+public:
+    explicit GameOverlays(Allocator& allocator) noexcept
+        : selection_(allocator)
+#if defined(CY_EDITOR_WINDOW_HAS_INTERFACE)
+          ,
+          interface_(allocator)
+#endif
+    {
+    }
+
+    [[nodiscard]] Status add_to(AuthoredFrame& frame) noexcept {
+        const Status added = frame.add_overlay(selection_);
+#if defined(CY_EDITOR_WINDOW_HAS_INTERFACE)
+        return added ? frame.add_overlay(interface_) : added;
+#else
+        return added;
+#endif
+    }
+    void lend(ScriptRuntime& scripts) noexcept {
+#if defined(CY_EDITOR_WINDOW_HAS_INTERFACE)
+        scripts.bind_interface(&interface_);
+#else
+        (void)scripts;
+#endif
+    }
+    /// The game's marks now, and its interface when the picture is the game's.
+    [[nodiscard]] Status show(game_backend::AuthoredPlay& game, bool game_view) noexcept {
+#if defined(CY_EDITOR_WINDOW_HAS_INTERFACE)
+        interface_.show(game_view);
+#else
+        (void)game_view;
+#endif
+        return game.gather_marks(selection_.marks());
+    }
+
+private:
+    SelectionOverlay selection_;
+#if defined(CY_EDITOR_WINDOW_HAS_INTERFACE)
+    ViewportInterface interface_;
+#endif
+};
+
 struct Host {
     Options options;
     AuthoredFrame* authored_frame = nullptr;
@@ -402,6 +450,7 @@ struct Host {
     /// over M3's ring would be a simulation of a fixture, which is what this milestone ends.
     gameplay::PlaySession* play = nullptr;
     ScriptRuntime* scripts = nullptr;
+    GameOverlays* overlays = nullptr;
     /// #29, visual scripting: the gameplay graphs Play runs, and the editor's `script.*` seam.
     GraphRuntime* graphs = nullptr;
     /// #29: the mixer editor, cue preview and Play's audio, over one server. Never null in a
@@ -1817,6 +1866,17 @@ void follow_play_camera(Host& host) noexcept {
     }
 }
 
+/// What a behaviour marked, and the game's interface where the picture is the game's.
+void show_game(Host& host) noexcept {
+    if (host.scripts == nullptr || host.overlays == nullptr) {
+        return;
+    }
+    if (Status shown = host.overlays->show(host.scripts->game(), host.game_camera != ~u64{0});
+        !shown) {
+        report("selection marks", shown.error());
+    }
+}
+
 /// Render one frame, composite the gizmo into it, and publish it.
 [[nodiscard]] bool publish_frame(Host& host, f32 phase, f32 time_seconds) noexcept {
     host.camera = host.editor_camera ? host.asked_camera : host.scene->camera_at(phase);
@@ -1844,6 +1904,7 @@ void follow_play_camera(Host& host) noexcept {
         }
     }
     follow_play_camera(host);
+    show_game(host);
 
     if (host.view_world->loaded()) {
         if (host.authored_frame != nullptr) {
@@ -2223,6 +2284,7 @@ int main(int argc, char** argv) {
             }
         }
         AuthoredFrame authored_frame(allocator, *device.value());
+        GameOverlays overlays(allocator);
 #if defined(CY_EDITOR_WINDOW_HAS_VFX)
         SceneVfxRuntime scene_vfx(allocator, options.project, &compile_effect_system);
 #endif
@@ -2231,6 +2293,10 @@ int main(int argc, char** argv) {
                     authored_frame.initialize(options.width, options.height, options.project);
                 !prepared) {
                 report("authored frame", prepared.error());
+                return 1;
+            }
+            if (Status added = overlays.add_to(authored_frame); !added) {
+                report("the game's overlays", added.error());
                 return 1;
             }
             if (Status prepared = authored_frame.prepare_world(view_world.world()); !prepared) {
@@ -2369,7 +2435,12 @@ int main(int argc, char** argv) {
         host.scene = &scene;
         host.view_world = &view_world;
         host.play = play.session.get();
+        scripts.set_picture(options.width, options.height);
+        if (view_world.loaded()) {
+            overlays.lend(scripts);
+        }
         host.scripts = &scripts;
+        host.overlays = &overlays;
         host.graphs = &graphs;
         host.audio = &audio;
         // A graph breakpoint pauses the whole simulation, and Play's audio is part of it.

@@ -343,7 +343,7 @@ void print_window(const cy::play::PlayHost& host, const cy::play::PlayOptions& o
     int code = 0;
     {
         sample::authored::WorldGame game(allocator, world, view.get(), eye, width, height,
-                                         host.audio_device());
+                                         host.audio_device(), &host.ui());
         std::string detail = "the picture";
         ready = ready ? game.start(arguments.world, arguments.module, detail) : ready;
         if (!arguments.state.empty()) {

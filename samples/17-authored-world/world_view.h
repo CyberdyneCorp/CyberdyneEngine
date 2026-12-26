@@ -10,6 +10,7 @@
 #include <string>
 
 #include "authored_frame.h"
+#include "selection_overlay.h"
 #include "world_package.h"
 #include "world_presence.h"
 
@@ -31,7 +32,7 @@ struct Eye {
 class WorldView {
 public:
     WorldView(cy::Allocator& allocator, cy::rhi::Device& device) noexcept
-        : frame_(allocator, device) {}
+        : selection_(allocator), frame_(allocator, device) {}
 
     /// `world` is read for as long as the view is. `directory` holds the files beside its package.
     [[nodiscard]] cy::Status start(const AuthoredWorld& world, const std::string& directory,
@@ -40,6 +41,11 @@ public:
     [[nodiscard]] cy::Status draw(const Eye& eye, cy::f32 seconds,
                                   WorldPresence& presence) noexcept;
 
+    /// What the next `draw` outlines, by node.
+    [[nodiscard]] cy::rendering::selection::HighlightSet& marks() noexcept {
+        return selection_.marks();
+    }
+
     /// The world's first camera, or above the terrain's near edge when it has none.
     [[nodiscard]] Eye first_eye() const noexcept;
     [[nodiscard]] const cy::sample::editor_window::AuthoredFrame& frame() const noexcept {
@@ -47,6 +53,7 @@ public:
     }
 
 private:
+    cy::sample::editor_window::SelectionOverlay selection_;
     cy::sample::editor_window::AuthoredFrame frame_;
     const AuthoredWorld* world_ = nullptr;
     std::string project_;

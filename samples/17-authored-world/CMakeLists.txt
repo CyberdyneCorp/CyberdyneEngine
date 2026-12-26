@@ -274,6 +274,7 @@ set(authored_frame_sources
     "${authored_viewport}/ground_materials.cpp"
     "${authored_viewport}/ocean_preview.cpp"
     "${authored_viewport}/painted_plants.cpp"
+    "${authored_viewport}/selection_overlay.cpp"
     "${authored_viewport}/skinned_characters.cpp"
     "${authored_viewport}/surface_programs.cpp"
     "${authored_viewport}/terrain_detail.cpp"
@@ -293,6 +294,7 @@ set(authored_frame_dependencies
     cy::rendering-layered-surface
     cy::rendering-lightmaps
     cy::rendering-pipeline
+    cy::rendering-selection
     cy::rendering-skinning
     cy::rendering-sky-gpu
     cy::rhi-vulkan
