@@ -6,6 +6,7 @@
 #include <cy/core/diagnostics/source.h>
 
 #include <atomic>
+#include <cmath>
 #include <cstring>
 
 namespace cy::diag {
@@ -54,7 +55,9 @@ public:
     /// u64 cannot hold is named rather than printed wrong.
     void real(f64 value) noexcept {
         constexpr f64 kLimit = 1.0e15;
-        if (!(value > -kLimit && value < kLimit)) {
+        // Written so that a NaN fails it.
+        const bool printable = value > -kLimit && value < kLimit;
+        if (!printable) {
             text("<out of range>");
             return;
         }
@@ -62,12 +65,13 @@ public:
             text("-");
             value = -value;
         }
-        const auto thousandths = static_cast<u64>((value * 1000.0) + 0.5);
+        const auto thousandths = static_cast<u64>(std::llround(value * 1000.0));
         number(thousandths / 1000);
         text(".");
         const u64 rest = thousandths % 1000;
-        text(rest < 10 ? "00" : (rest < 100 ? "0" : ""));
-        number(rest);
+        number(rest / 100);
+        number((rest / 10) % 10);
+        number(rest % 10);
     }
 
     [[nodiscard]] char* cursor() noexcept { return out_ + length_; }
@@ -222,11 +226,11 @@ public:
         if (!wants(stamp)) {
             return;
         }
-        if (count_ == Capacity) {
+        if (count_ >= Capacity) {
             for (u32 index = 1; index < Capacity; ++index) {
                 entries_[index - 1] = entries_[index];
             }
-            --count_;
+            count_ = Capacity - 1;
         }
         u32 at = count_;
         while (at > 0 && stamp_of(entries_[at - 1]) > stamp) {

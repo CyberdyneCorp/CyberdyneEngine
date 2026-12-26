@@ -68,7 +68,7 @@ struct AssertionFailure {
     const char* file;
     const char* function;
     u32 line;
-    AssertionLevel level = AssertionLevel::Checked;
+    AssertionLevel level;
 };
 
 // Called on a failed assertion. It may return: the process then aborts, unless the level is

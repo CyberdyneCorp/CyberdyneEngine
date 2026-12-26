@@ -73,3 +73,14 @@ CY_TEST_CASE("a stage that fails unwinds every stage entered, in reverse, and na
     CY_CHECK(has("modules-balanced yes\n"));
     CY_CHECK(has("modules-reversed yes\n"));
 }
+
+CY_TEST_CASE("a runtime with a crash handler and no trace routes assertions into the crash report") {
+    // A shipped game opens no trace. Its failed assertion once reached the report as a bare SIGABRT,
+    // because only trace_open() installed the bridge.
+    const cy::test::smoke::ProcessResult probe =
+        cy::test::smoke::run(cy::test::smoke::quoted(CY_STARTUP_PROBE) + " --crash-handler");
+    CY_REQUIRE(probe.ran);
+    CY_REQUIRE_EQ(probe.exit_code, 0);
+    CY_CHECK(probe.output.find("assertions-running bridged\n") != std::string::npos);
+    CY_CHECK(probe.output.find("assertions-stopped default\n") != std::string::npos);
+}
