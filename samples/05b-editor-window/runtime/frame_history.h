@@ -26,9 +26,13 @@ struct FrameView {
 /// worked. The signature is compared only in `settle`, when it is complete.
 class FrameHistory {
 public:
-    /// A camera that turned or went further than this since the last frame shows another picture:
-    /// 45 degrees, or 4 metres. The temporal framework itself cuts on a change of projection.
-    static constexpr f32 kLeastTurnCosine = 0.70710678F;
+    /// A camera that turned by more than half a degree since the last frame. The picture then moves
+    /// by some 7 of 720 rows, which hides the jitter, and what comes out from behind a near object
+    /// has that object's colour for a history: a ghost of the player on the grass behind it, where
+    /// the grass is uneven enough for the resolve to let it through.
+    static constexpr f32 kLeastTurnCosine = 0.99996192F;
+    /// One that went further than this shows another picture. The temporal framework itself cuts on
+    /// a change of projection.
     static constexpr f32 kFarthestStep = 4.0F;
 
     void begin() noexcept {

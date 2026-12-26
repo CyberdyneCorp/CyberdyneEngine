@@ -28,6 +28,7 @@
 #include <vector>
 
 #include "golden.h"
+#include "motion_pixels.h"
 
 namespace {
 
@@ -100,7 +101,7 @@ public:
             return;
         }
         frame_ = std::make_unique<AuthoredFrame>(allocator(), *device_);
-        CY_REQUIRE(frame_->initialize(width, height, CY_TEST_PROJECT, temporal));
+        CY_REQUIRE(frame_->initialize(width, height, CY_TEST_PROJECT, temporal, temporal));
         light(0.4F);
     }
     ~Viewport() {
@@ -137,14 +138,14 @@ public:
         CY_REQUIRE(frame_->set_terrain(nullptr, 0.0F, 0));
         CY_REQUIRE(frame_->set_terrain(&snapshot, extent, ++generation_));
     }
-    std::vector<u32> draw(Vec3 eye, Vec3 forward, f32 seconds = 0.0F) {
+    std::vector<u32> draw(Vec3 eye, Vec3 forward, f32 seconds = 0.0F, f32 fov = 0.9F) {
         first_light::Camera camera;
         camera.position[0] = static_cast<f64>(eye.x);
         camera.position[1] = static_cast<f64>(eye.y);
         camera.position[2] = static_cast<f64>(eye.z);
         camera.forward = normalize(forward);
         camera.up = Vec3{0.0F, 1.0F, 0.0F};
-        camera.fov_y_radians = 0.9F;
+        camera.fov_y_radians = fov;
         camera.near_plane = 0.1F;
         CY_REQUIRE(frame_->render(*world_, camera, false, nullptr, seconds));
         const Span<const u32> pixels = frame_->pixels();
@@ -363,6 +364,61 @@ CY_TEST_CASE("more plants than a frame holds draws the nearest and says how many
     CY_CHECK_EQ(drawn.over_capacity, painter.painted().plant_count() - PaintedPlants::kCapacity);
     keep("nearest", kWidth, kHeight, ferns);
     CY_CHECK_GT(changed(bare, ferns).pixels, 10000U);
+}
+
+namespace {
+
+/// The longest motion of anything drawn, in pixels.
+f32 farthest_motion(const AuthoredFrame& frame) {
+    const Span<const u32> motion = frame.motion_texels();
+    CY_REQUIRE_EQ(motion.size(), usize{kWidth} * kHeight);
+    // The first pixel is sky, and holds what nothing drawn leaves there.
+    const u32 nothing = motion[0];
+    f32 farthest = 0.0F;
+    for (const u32 texel : motion) {
+        if (texel != nothing) {
+            farthest = std::max(farthest, length(motion_pixels(texel, kWidth, kHeight)));
+        }
+    }
+    return farthest;
+}
+
+}  // namespace
+
+// A plant that came within reach moved every later plant's row, and each took the motion of the
+// plant whose row it now had.
+CY_TEST_CASE("a plant that comes into view does not move the others") {
+    Viewport view;
+    if (!view.usable()) {
+        return;
+    }
+    const terrain::RegionSnapshot ground = flat(0.0F);
+    view.show(ground, kExtent);
+    Painter painter;
+    painter.stroke(Fern, 64.0F, 64.0F, 60.0F);
+    painter.grow(ground);
+    painter.show(view);
+    // Walking in through a long lens: a step moves nothing in the picture by two pixels, and the
+    // plants stand further apart than that.
+    const auto walk = [&view](u32 step) {
+        const f32 away = 420.0F - static_cast<f32>(step);
+        (void)view.draw(Vec3{64.0F, 0.2F * away, 64.0F + away}, Vec3{0.0F, -0.2F, -1.0F}, 0.0F,
+                        0.12F);
+        return view.frame().foliage_drawn().placed;
+    };
+    u32 placed = walk(0);
+    f32 farthest = 0.0F;
+    for (u32 step = 1; step <= 8; ++step) {
+        const u32 more = walk(step);
+        CY_CHECK_GT(more, placed);
+        placed = more;
+        CY_CHECK_FALSE(view.frame().history_dropped());
+        farthest = std::max(farthest, farthest_motion(view.frame()));
+    }
+    CY_CHECK_LT(placed, painter.painted().plant_count());
+    std::printf("plants arriving: the farthest motion is %.2f px\n", static_cast<double>(farthest));
+    CY_CHECK_GT(farthest, 0.0F);
+    CY_CHECK_LT(farthest, 2.0F);
 }
 
 CY_TEST_CASE("what a densely painted terrain costs") {

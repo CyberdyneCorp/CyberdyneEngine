@@ -388,6 +388,7 @@ AuthoredFrame::AuthoredFrame(Allocator& allocator, rhi::Device& device) noexcept
 #endif
       texture_server_(allocator),
       transforms_(allocator),
+      row_identities_(allocator),
       lights_(allocator),
       pixels_(allocator),
       motion_texels_(allocator),
@@ -2558,6 +2559,18 @@ Status AuthoredFrame::place_terrain(Vec3 eye, f32 pixels_per_radian) noexcept {
     return ok();
 }
 
+Status AuthoredFrame::place_plants(const FoliageView& view, const Mat4& terrain) noexcept {
+    row_identities_.clear();
+    for (const auto& placed : current_models_) {
+        if (Status status = row_identities_.push_back(placed.first); !status) {
+            return status;
+        }
+    }
+    sign_shading(plants_->signature());
+    return plants_->place(view, terrain, static_cast<u32>(transforms_.size()), index_, transforms_,
+                          row_identities_);
+}
+
 const TerrainPatch* AuthoredFrame::patch_at(u32 slot) const noexcept {
     const u32 held = slot < patch_of_slot_.size() ? patch_of_slot_[slot] : 0U;
     return held != 0 ? &terrain_patches_[held - 1U] : nullptr;
@@ -2934,12 +2947,9 @@ Status AuthoredFrame::render(const ser::World& world, const first_light::Camera&
         std::chrono::duration<f32>(std::chrono::steady_clock::now() - time_origin_).count());
     const FoliageView looks = foliage_view(camera, seconds);
     const Mat4 terrain_stands = terrain_place_ ? terrain_place_->matrix : Mat4::identity();
-    if (Status status = plants_->place(looks, terrain_stands, static_cast<u32>(transforms_.size()),
-                                       index_, transforms_);
-        !status) {
+    if (Status status = place_plants(looks, terrain_stands); !status) {
         return status;
     }
-    sign_shading(plants_->signature());
     update_terrain_ground(world);
     if (auto status = update_ocean(world, eye); !status) {
         return status;
@@ -3391,6 +3401,7 @@ Status AuthoredFrame::capture(u32 slot, const ser::World& world, const first_lig
     globals.exposure_stops = -16.0F;
     FrameUpload data = upload_for(assembly_, report, projection * relative_view, relative_view,
                                   transforms_.span(), globals, material_offsets_);
+    data.instance_ids = row_identities_.span();
     apply_lighting(data, eye, editor_lighting, shadow_light, gi_attached);
     if (ocean_enabled_) {
         if (auto status = ocean_->prepare(data, assembly_.sky(), lights_.span(), field_camera_);

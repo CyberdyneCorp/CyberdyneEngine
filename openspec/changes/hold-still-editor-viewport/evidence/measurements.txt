@@ -29,7 +29,37 @@ history".
 
 A camera walking sideways and turning for 60 frames, then stopping: the last moving frame differs from
 the settled one by more than 24 of 255 in 0.52 % of pixels in the edit view and 1.0 % in the Game view,
-at the edges of leaves, grass and walls. No trail behind them. The grass is a little softer in motion.
+at the edges of leaves, grass and walls. The grass is a little softer in motion.
+
+Turning the Game view with the mouse left ghosts of the player and the crates on the ground behind them
+while the history was kept up to 45 degrees a frame. It is now dropped above half a degree. "Ghost" is
+the pixels of the picture's rows 330 to 700 that are bluer than the settled picture by more than 8 of 255
+and less green by more than 4, on the last moving frame and 2, 4 and 8 frames later.
+
+real mouse, nested X server      history kept to 45 degrees   to half a degree
+quick turn, 0.1 - 0.3 rad a step 1072  476  204   22           22    6    3    4
+the next quick turn               452  148   46    0            3    0    0    0
+slower turn, 0.04 - 0.1 rad       248   80   27    0           25   14    9    1
+
+orbiting the player at a set rate, wind held, on the last moving frame:
+rad a frame     0.005  0.008  0.010  0.015  0.020  0.030  0.050  0.120  0.200  0.300
+to 45 degrees      12      -     89    444    998     20    125     70   1255   1205
+to half a degree   12     82      3     14     40      6      3      7     28     10
+How much shows depends on what is behind the player, which differs from one column to the next.
+
+A slower turn and a walk still keep the history. Walking leaves a faint tint of the player's colour on
+the ground at their feet, before and after this rule alike, and the ground is softer until he stops.
+
+After these changes the still level was measured again: edit view 0.059 px (max 0.097), 0.53 % changing;
+Game view 0.057 px (max 0.095), 1.10 %; no frame of 90 dropped in either. Empty, edit 0.274 px and
+0.26 %; Game 0.215 px and 0.05 %. Median frame cost 2.89 ms (edit) and 3.24 ms (Game).
+
+Running water, still camera, 640x360, lower half of the picture, mean distance from the same instant
+drawn without jitter: 1.29 of 255 with the history it took, 1.20 with a history that follows the camera,
+0.33 with none, which is what it has. The motion it was given in a still view was 15.6 px of 640x360.
+
+Walking in on 11321 ferns, some 20 more within reach at each step: the longest motion in the picture was
+696 px with rows matched by place, 0.95 px by identity.
 
 The packaged level in its own window, 48 presented frames: 0.660 px and 33.4 % changing before, 0.061 px
 and 1.6 % after.

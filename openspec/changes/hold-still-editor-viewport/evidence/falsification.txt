@@ -82,3 +82,21 @@ smoke.editor_authored_frame_vulkan were run. Unmutated, all pass.
      red: TEST CASE:  authored native frame holds a still view still
      [doctest] test cases:   4 |   1 passed |  3 failed | 14 skipped
      a still view changes by 0.1231/255 a frame, 0.1231 without history
+
+Three more, each with the suite that covers it. Unmutated, all pass.
+
+9 water is given no motion of its own
+  cy_test_smoke_editor_ocean exit 1
+     red: TEST CASE:  the authored editor viewport's running water is not blurred by its history
+     running water off by 1.2865/255 with its history, 0.3279 without
+
+10 the rows' identities are not given to the frame
+  cy_test_smoke_editor_foliage exit 1
+     red: TEST CASE:  a plant that comes into view does not move the others
+     plants arriving: the farthest motion is 696.29 px
+
+11 a turn drops the history from 45 degrees, not half a degree
+  cy_test_unit_editor_window_runtime exit 1
+     red: TEST CASE:  a camera that travels keeps its history until it turns fast
+  cy_test_smoke_editor_authored_frame_vulkan exit 1
+     red: TEST CASE:  authored frame drops its history when the picture changes and only then

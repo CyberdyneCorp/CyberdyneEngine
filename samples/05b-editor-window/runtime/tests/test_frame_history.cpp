@@ -70,15 +70,22 @@ CY_TEST_CASE("each change of what a frame shows drops its history once") {
     }
 }
 
-CY_TEST_CASE("a camera that turns and travels keeps its history") {
-    FrameHistory history;
-    (void)draw(history, {});
-    // Six degrees a frame: a full turn in a second.
-    for (u32 frame = 1; frame <= 60; ++frame) {
-        const cy::f32 angle = 0.1047F * static_cast<cy::f32>(frame);
-        const Vec3 forward{std::sin(angle), 0.0F, -std::cos(angle)};
-        const Vec3 position{0.5F * static_cast<cy::f32>(frame), 0.0F, 0.0F};  // 30 m/s
-        CY_CHECK_FALSE(draw(history, {.view = {7, position, forward}}));
+CY_TEST_CASE("a camera that travels keeps its history until it turns fast") {
+    struct Turn {
+        cy::f32 radians;
+        bool dropped;
+    };
+    // Six degrees a frame is a quick turn of the mouse, and left a ghost of the player behind it.
+    for (const Turn turn :
+         {Turn{0.0F, false}, Turn{0.008F, false}, Turn{0.01F, true}, Turn{0.1047F, true}}) {
+        FrameHistory history;
+        (void)draw(history, {});
+        for (u32 frame = 1; frame <= 60; ++frame) {
+            const cy::f32 angle = turn.radians * static_cast<cy::f32>(frame);
+            const Vec3 forward{std::sin(angle), 0.0F, -std::cos(angle)};
+            const Vec3 position{0.5F * static_cast<cy::f32>(frame), 0.0F, 0.0F};  // 30 m/s
+            CY_CHECK_EQ(draw(history, {.view = {7, position, forward}}), turn.dropped);
+        }
     }
 }
 

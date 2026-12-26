@@ -291,6 +291,8 @@ private:
     void count_terrain() noexcept;
     [[nodiscard]] FoliageView foliage_view(const first_light::Camera& camera,
                                            f32 seconds) const noexcept;
+    /// The plants' rows after the scene's, and whose each row is.
+    [[nodiscard]] Status place_plants(const FoliageView& view, const Mat4& terrain) noexcept;
     /// The painted grass is lit as the terrain under it: by the record of a draw of it.
     void light_grass_as_terrain() noexcept;
     /// The tile of the terrain a spatial slot holds, or null.
@@ -405,6 +407,8 @@ private:
     render::RenderServer texture_server_;
     rendering::pipeline::MaterialTextureTable texture_table_;
     Array<rendering::pipeline::InstanceTransform> transforms_;
+    /// Whose row each of `transforms_` is, for what moved since the last frame.
+    Array<u64> row_identities_;
     Array<render::LightDescription> lights_;
     Array<u32> pixels_;
     Array<u32> motion_texels_;

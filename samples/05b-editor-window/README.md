@@ -31,8 +31,12 @@ that drops that average shows the movement, so a viewport that dropped it on eve
 `runtime/frame_history.h` decides, once a frame and after everything is known, whether a frame starts
 afresh. It does after an edit to a light, a material, a tint, the terrain or the painted plants, when
 an object comes or goes, when global illumination is turned on or off, when the view goes through
-another camera, and when the camera turns by more than 45 degrees or goes more than 4 metres in one
-frame. It does not when objects or the camera move: motion vectors follow those.
+another camera, and when the camera turns by more than half a degree or goes more than 4 metres in one
+frame. It does not when objects or the camera move otherwise: motion vectors follow those. A quicker
+turn moves the picture by enough to hide the anti-aliasing's movement, and with the average kept it
+left ghosts of near objects on the grass behind them.
+
+Water is drawn without the average: waves run through each other, and foam and ripples blur in it.
 
 Anything new the frame is shaded with has to be signed (`AuthoredFrame::sign_shading`) before
 `capture`. The views of the global illumination are drawn afresh on every frame.

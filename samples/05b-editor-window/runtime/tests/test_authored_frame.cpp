@@ -1333,6 +1333,13 @@ void check_camera_changes(AuthoredFrame& frame, const ser::AuthoringSchema& sche
     first_light::Camera walked = view;
     walked.position[0] += 0.2;
     CY_CHECK_EQ(dropped_over(frame, world, walked, 2), std::string(".."));
+    // A slow pan, and the mouse flicked by three degrees in a frame.
+    const auto panned = [](first_light::Camera from, f32 across) {
+        from.forward = normalize(normalize(from.forward) + Vec3{across, 0.0F, 0.0F});
+        return from;
+    };
+    CY_CHECK_EQ(dropped_over(frame, world, panned(walked, 0.005F), 2), std::string(".."));
+    CY_CHECK_EQ(dropped_over(frame, world, panned(walked, 0.055F), 2), std::string("x."));
     first_light::Camera turned = view;
     turned.forward = Vec3{1.0F, 0.0F, 0.0F};
     CY_CHECK_EQ(dropped_over(frame, world, turned, 2), std::string("x."));

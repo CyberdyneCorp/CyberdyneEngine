@@ -2,6 +2,7 @@
 #include <cy_reflect_generated_scene.h>
 #include "authored_frame.h"
 #include "golden.h"
+#include "motion_pixels.h"
 #include "transaction_bytes.h"
 
 #include <cy/backends/rhi/backend.h>
@@ -16,6 +17,8 @@
 #    include <cy/backends/rhi/vulkan/vulkan_backend.h>
 #endif
 
+#include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <string>
@@ -47,8 +50,7 @@ void edit(WorldView& view, u64 field, f32 before, f32 after) {
     CY_REQUIRE_EQ(report.applied, 1U);
 }
 
-Pixels capture(AuthoredFrame& frame, const ser::World& world, const char* label,
-               f32 seconds = 3.0F) {
+cy::sample::first_light::Camera from_the_pier() {
     cy::sample::first_light::Camera camera;
     camera.position[0] = 0.0;
     camera.position[1] = 3.2;
@@ -56,6 +58,12 @@ Pixels capture(AuthoredFrame& frame, const ser::World& world, const char* label,
     camera.forward = normalize(Vec3{0.0F, -0.26F, -1.0F});
     camera.up = {0, 1, 0};
     camera.fov_y_radians = 0.9F;
+    return camera;
+}
+
+Pixels capture(AuthoredFrame& frame, const ser::World& world, const char* label,
+               f32 seconds = 3.0F) {
+    const cy::sample::first_light::Camera camera = from_the_pier();
     const auto rendered = frame.render(world, camera, true, nullptr, seconds);
     if (!rendered) {
         std::fprintf(stderr, "ocean %s: %s\n", label, rendered.error().message);
@@ -127,8 +135,7 @@ void compare(AuthoredFrame& frame, Allocator& alloc) {
     CY_CHECK_EQ(changed(dry, capture(frame, world, "removed")), 0U);
 }
 
-void ocean_only(AuthoredFrame& frame, Allocator& alloc) {
-    ser::World ocean(alloc);
+void read_ocean_only(ser::World& ocean) {
     CY_REQUIRE(ser::read_world(R"(cyworld 1
 type 1 runtime "Ocean"
   field 1 bool "enabled" ""
@@ -137,6 +144,11 @@ node 0 - "test" "Ocean"
     field 1 true
 )",
                                kPath, ocean));
+}
+
+void ocean_only(AuthoredFrame& frame, Allocator& alloc) {
+    ser::World ocean(alloc);
+    read_ocean_only(ocean);
     const auto current = capture(frame, ocean, "ocean");
     CY_CHECK(changed(current, capture(frame, ocean, "ocean-later", 4.0F)) > current.size() / 20);
 }
@@ -147,10 +159,84 @@ void count_errors(rhi::ValidationSeverity severity, const char* message, void* u
         std::fprintf(stderr, "ocean viewport: %s\n", message);
     }
 }
-}  // namespace
 
-CY_TEST_CASE("the authored editor viewport renders Ocean edits from the world") {
-    auto& alloc = system_allocator(MemoryDomain::Gpu);
+/// Of a colour channel, over the lower half of the picture.
+f64 mean_difference(const Pixels& a, const Pixels& b) {
+    const usize half = a.size() / 2;
+    u64 sum = 0;
+    for (usize i = half; i < a.size(); ++i) {
+        for (u32 shift = 0; shift < 24; shift += 8) {
+            sum += static_cast<u64>(std::abs(static_cast<i32>((a[i] >> shift) & 0xffU) -
+                                             static_cast<i32>((b[i] >> shift) & 0xffU)));
+        }
+    }
+    return static_cast<f64>(sum) / (static_cast<f64>(half) * 3.0);
+}
+
+/// Whether a pixel's motion leads into the picture, where its history is taken from.
+bool takes_history(u32 texel, usize at) {
+    const usize row = at / kWidth;
+    const usize column = at % kWidth;
+    const Vec2 before = Vec2{static_cast<f32>(column) + 0.5F, static_cast<f32>(row) + 0.5F} +
+                        motion_pixels(texel, kWidth, kHeight);
+    return before.x >= 0.0F && before.x <= static_cast<f32>(kWidth) && before.y >= 0.0F &&
+           before.y <= static_cast<f32>(kHeight);
+}
+
+/// Water once had the motion of what is under it, and where that is nothing the value the motion is
+/// cleared to: 13 pixels across and 9 down, from a camera that stood still.
+void only_the_pier_takes_history(AuthoredFrame& frame, const ser::World& world) {
+    CY_REQUIRE(frame.render(world, from_the_pier(), true, nullptr, 3.0F));
+    CY_REQUIRE(frame.render(world, from_the_pier(), true, nullptr, 3.0F));
+    CY_CHECK_FALSE(frame.history_dropped());
+    const auto motion = frame.motion_texels();
+    CY_REQUIRE_EQ(motion.size(), usize{kWidth} * kHeight);
+    constexpr usize kPier = ((kHeight / 2) * kWidth) + (kWidth / 2);
+    CY_CHECK_LT(length(motion_pixels(motion[kPier], kWidth, kHeight)), 0.02F);
+    usize water = 0;
+    // The sides of the lowest rows, where there is water over the seabed and no pier.
+    for (usize y = kHeight - 40; y < kHeight; ++y) {
+        for (usize x = 0; x < kWidth; x += (x == 99 ? kWidth - 199 : 1)) {
+            const usize at = (y * kWidth) + x;
+            water += takes_history(motion[at], at) ? 0U : 1U;
+        }
+    }
+    CY_CHECK_EQ(water, usize{40} * 200U);
+}
+
+constexpr u32 kSettle = 24;
+constexpr u32 kCompared = 8;
+
+f32 running(u32 step) {
+    return 3.0F + (static_cast<f32>(step) / 60.0F);
+}
+
+/// How far running water is from `exact`, the same water drawn without the camera's jitter.
+f64 running_water(AuthoredFrame& frame, const ser::World& ocean, const std::vector<Pixels>& exact,
+                  bool drop_history) {
+    f64 off = 0.0;
+    for (u32 step = 0; step < kSettle + kCompared; ++step) {
+        if (drop_history) {
+            frame.look_through(100 + step);
+        }
+        CY_REQUIRE(frame.render(ocean, from_the_pier(), true, nullptr, running(step)));
+        if (step >= kSettle) {
+            const auto shown = frame.pixels();
+            off += mean_difference({shown.begin(), shown.end()}, exact[step - kSettle]);
+        }
+    }
+    return off / kCompared;
+}
+
+void water_keeps_its_shape(AuthoredFrame& frame, const ser::World& ocean,
+                           const std::vector<Pixels>& exact) {
+    const f64 kept = running_water(frame, ocean, exact, false);
+    const f64 dropped = running_water(frame, ocean, exact, true);
+    std::printf("running water off by %.4f/255 with its history, %.4f without\n", kept, dropped);
+    CY_CHECK_LT(kept, dropped * 1.1);
+}
+
+rhi::Device* open_device(Allocator& alloc) {
 #if defined(CY_RENDERER_METAL)
     (void)rhi::metal::register_metal_backend();
     constexpr auto backend = rhi::metal::kMetalBackendName;
@@ -166,9 +252,18 @@ CY_TEST_CASE("the authored editor viewport renders Ocean edits from the world") 
     auto made = rhi::create_device(alloc, backend, device_desc, selection);
     if (!made) {
         std::puts("no requested graphics device on this machine");
+        return nullptr;
+    }
+    return *made;
+}
+}  // namespace
+
+CY_TEST_CASE("the authored editor viewport renders Ocean edits from the world") {
+    auto& alloc = system_allocator(MemoryDomain::Gpu);
+    auto* device = open_device(alloc);
+    if (device == nullptr) {
         return;
     }
-    auto* device = *made;
     u32 errors = 0;
     device->set_validation_callback(&count_errors, &errors);
     {
@@ -184,4 +279,37 @@ CY_TEST_CASE("the authored editor viewport renders Ocean edits from the world") 
     }
     CY_CHECK_EQ(errors, 0U);
     rhi::destroy_device(alloc, device);
+}
+
+CY_TEST_CASE("the authored editor viewport's running water is not blurred by its history") {
+    auto& alloc = system_allocator(MemoryDomain::Gpu);
+    ser::World ocean(alloc);
+    read_ocean_only(ocean);
+    reflect::TypeRegistry types;
+    CY_REQUIRE(reflect::register_scene_types(types));
+    WorldView pier(alloc);
+    CY_REQUIRE(pier.open(CY_TEST_PROJECT, kPath, types));
+    u32 errors = 0;
+    std::vector<Pixels> exact;
+    // A device draws one frame object's materials, so the picture to compare with has its own.
+    for (const bool temporal : {false, true}) {
+        auto* device = open_device(alloc);
+        if (device == nullptr) {
+            return;
+        }
+        device->set_validation_callback(&count_errors, &errors);
+        {
+            AuthoredFrame frame(alloc, *device);
+            CY_REQUIRE(frame.initialize(kWidth, kHeight, CY_TEST_PROJECT, temporal, temporal));
+            for (u32 step = kSettle; !temporal && step < kSettle + kCompared; ++step) {
+                exact.push_back(capture(frame, ocean, "plain", running(step)));
+            }
+            if (temporal) {
+                only_the_pier_takes_history(frame, pier.world());
+                water_keeps_its_shape(frame, ocean, exact);
+            }
+        }
+        rhi::destroy_device(alloc, device);
+    }
+    CY_CHECK_EQ(errors, 0U);
 }
