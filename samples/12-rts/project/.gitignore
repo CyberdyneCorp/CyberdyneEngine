@@ -1,0 +1,8 @@
+# What the editor cooks and what `project.build` compiles. What it cooks of the level's own image and guard is
+# kept so that the level packages from a clone: .cy/cooked/ is where the editor puts it on import, and
+# .cy/cooked/animation/ where it bakes a rig.
+/.cy/*
+!/.cy/cooked/
+/.cy/cooked/surfaces/
+/.cy/cooked/worlds/
+/build/

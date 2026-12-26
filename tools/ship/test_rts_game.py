@@ -1,0 +1,240 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+"""smoke.rts_game — samples/12-rts, a game that is only a project of the editor, played as it ships.
+
+  1. AUTHORED    the editor makes the map from nothing, by its script, and the committed world and
+                 export are what that gives.
+  2. PACKAGED    its Swift is compiled into the artefact, which holds no source and no compiler.
+  3. PLAYED      unpacked outside the checkout, with a recorded hand: a box round the army selects all two
+                 hundred, a right click sends them through the pass, and every one arrives. Nobody is
+                 inside a wall on the way, and at the end no two stand in one place. Twice, with the same
+                 digest of every tick. The cursor is never taken.
+  4. PICKED      a click selects the one soldier under it and only that one goes where it is sent; Shift
+                 adds another and lets it go; F selects everyone; a click on the ground selects nobody.
+  5. FLOWN       the keys and the picture's edges pan the camera, no further than the map; Q and E turn
+                 it and the wheel zooms it. An order given through the picture shows where it looks.
+  6. AS PLAY     the editor's Play mode over the same export, module and hand gives the same digest.
+
+`just author-rts` runs the first act and keeps what it made. See tools/ship/authored_level.py.
+"""
+
+from __future__ import annotations
+
+import argparse
+import math
+import re
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "samples" / "harness"))
+sys.path.insert(0, str(ROOT / "tools" / "ship"))
+
+import package  # noqa: E402
+from artefact import Failed, Report, expect  # noqa: E402
+from authored_level import (  # noqa: E402
+    Level, act_author, act_current, act_package, floats, keep, play_reference, played, rebake, whole)
+from test_packaged_world import GAME, built_editor  # noqa: E402
+from test_ship_games import clean_environment, executable_of  # noqa: E402
+
+SAMPLE = ROOT / "samples" / "12-rts"
+LEVEL = Level(SAMPLE / "project", "worlds/ridge.cyworld", "author-rts")
+RIDGE = package.carrying(GAME, LEVEL.sample)
+MARCH = SAMPLE / "play" / "take-the-pass.input"
+ARMY = 200
+#: Frames of the march by which everyone is there, and those on the way at which nobody may be in a wall.
+THERE, ON_THE_WAY = 2800, (450, 600, 750, 900)
+#: The walls by the pass: the middle and half the size of each, across and along the map.
+WALLS = (((40, 47), (0.45, 2.5)), ((41.6, 43.2), (1.8, 0.45)),
+         ((56, 50), (0.45, 2.5)), ((54.4, 53.6), (1.8, 0.45)))
+#: Places are 1.3 m apart and a soldier stops within 0.3 m of its own, so two at their places are 0.7 m
+#: apart. A few give up on theirs and stand where the crowd lets them: how many pairs at most, and a little
+#: more than a soldier's shoulders are wide.
+AT_THEIR_PLACES, GAVE_UP, WIDE = 0.7, 4, 0.6
+#: The middle of the picture, and a place to its right.
+MIDDLE, ASIDE = (640, 360), (900, 360)
+#: The map's edge, how near it the camera looks, and where it starts.
+EXTENT, MARGIN, START = 96.0, 6.0, (30.0, 64.0)
+#: Where in the picture two soldiers stand before anyone moves, and a place with nothing but grass.
+FIRST, SECOND, GRASS = (417, 446), (836, 450), (300, 330)
+
+
+class Game:
+    """The game as it is unpacked, played with a hand written for the purpose."""
+
+    def __init__(self, root: Path, scratch: Path) -> None:
+        self.command = [executable_of(root, RIDGE)]
+        self.scratch = scratch
+        self.environment = clean_environment(scratch / "user", traced=False)
+
+    def play(self, name: str, script: Path, frames: int) -> tuple[str, str]:
+        state, result = played(self.command, self.scratch, name, script, None, self.environment,
+                               frames=frames)
+        return state, result.stdout
+
+    def hand(self, name: str, lines: list[str], frames: int) -> str:
+        script = self.scratch / f"{name}.input"
+        script.write_text("\n".join(lines) + "\n")
+        return self.play(name, script, frames)[0]
+
+    def looks_at(self, name: str, lines: list[str], frame: int, at: tuple[int, int] = MIDDLE) -> tuple:
+        """The ground at `at` in the picture after `lines`: where an order given there points."""
+        order = [f"{frame} mouse to {at[0]} {at[1]}", f"{frame} key f down", f"{frame + 1} key f up",
+                 f"{frame + 2} mouse right down", f"{frame + 3} mouse right up"]
+        state = self.hand(name, [*lines, *order], frame + 6)
+        expect(whole(state, "export Commander.orders") == 1, f"{name}: the order was not given")
+        return place(state, "Banner")
+
+
+def place(state: str, node: str) -> tuple[float, float]:
+    """Where a node is on the map, from above."""
+    x, _, z = floats(state, f"node {node}")[:3]
+    return x, z
+
+
+def soldiers(state: str) -> list[tuple[float, float]]:
+    names = ["Soldier", *(f"Soldier {number}" for number in range(2, ARMY + 1))]
+    # A name's number is short; the bits of a place are eight digits, and may be digits only too.
+    lines = dict(re.findall(r"^node (Soldier(?: \d{1,3})?) ((?:[0-9a-f]{8} ?)+)$", state, re.MULTILINE))
+    expect(set(lines) == set(names), f"the state has {len(lines)} soldiers, not {ARMY}")
+    return [place(f"node Soldier {lines[name]}", "Soldier") for name in names]
+
+
+def inside_a_wall(at: tuple[float, float]) -> bool:
+    return any(abs(at[0] - x) < across and abs(at[1] - z) < along
+               for (x, z), (across, along) in WALLS)
+
+
+def act_march(game: Game, report: Report) -> str:
+    first, said = game.play("first", MARCH, THERE)
+    second, _ = game.play("second", MARCH, THERE)
+    expect(first == second, "the same hand gave two different runs")
+    counts = {name: whole(first, f"export Commander.{name}")
+              for name in ("soldiers", "selected", "orders", "arrived")}
+    expect(counts == {"soldiers": ARMY, "selected": ARMY, "orders": 1, "arrived": ARMY},
+           f"at the end of the march: {counts}")
+    expect(" relative_mouse=0 " in said, "the game took the cursor")
+    target, stand = place(first, "Banner"), soldiers(first)
+    farthest = max(math.dist(target, at) for at in stand)
+    apart = sorted(math.dist(one, other) for index, one in enumerate(stand) for other in stand[:index])
+    nearest, close = apart[0], sum(each < AT_THEIR_PLACES for each in apart)
+    expect(nearest > WIDE, f"two soldiers stand in one another, {nearest:.2f} m apart")
+    expect(close <= GAVE_UP, f"{close} pairs stand closer than their places are")
+    # Two hundred spots 1.3 m apart fill a disc of some 10 m, more where a slope takes a side of it.
+    expect(farthest < 18, f"a soldier stopped {farthest:.1f} m from where the army was sent")
+    report.did("a box selects the army, and a right click sends it through the pass: all arrive",
+               f"nearest two {nearest:.2f} m, farthest {farthest:.1f} m from the banner")
+    report.did("the same hand gives the same digest twice, and the cursor is left free",
+               first.splitlines()[0])
+    for frame in ON_THE_WAY:
+        within = [at for at in soldiers(game.play(f"way-{frame}", MARCH, frame)[0]) if inside_a_wall(at)]
+        expect(not within, f"at frame {frame} soldiers are inside a wall: {within}")
+    report.did("nobody goes through a wall on the way", f"looked at frames {ON_THE_WAY}")
+    return first
+
+
+def act_picked(game: Game, report: Report) -> None:
+    def click(frame: int, at: tuple[int, int], button: str = "left") -> list[str]:
+        return [f"{frame} mouse to {at[0]} {at[1]}", f"{frame + 1} mouse {button} down",
+                f"{frame + 3} mouse {button} up"]
+
+    def selected(name: str, lines: list[str], frames: int) -> int:
+        return whole(game.hand(name, lines, frames), "export Commander.selected")
+
+    before = soldiers(game.hand("before", ["1 mouse to 640 360"], 30))
+    state = game.hand("one", [*click(30, FIRST), *click(40, GRASS, "right")], 300)
+    expect(whole(state, "export Commander.selected") == 1, "a click did not select one soldier")
+    moved = [index for index, (then, now) in enumerate(zip(before, soldiers(state)))
+             if math.dist(then, now) > 1.5]
+    expect(len(moved) == 1, f"one soldier was sent and {len(moved)} went")
+    shift = [*click(30, FIRST), "38 key leftShift down", *click(40, SECOND)]
+    counts = [selected("two", shift, 50), selected("let-go", [*shift, *click(50, SECOND)], 60),
+              selected("everyone", [*shift, "50 key f down", "52 key f up"], 60),
+              selected("nobody", [*click(30, FIRST), *click(40, GRASS)], 50)]
+    expect(counts == [2, 1, ARMY, 0], f"Shift, Shift again, F and the ground selected {counts}")
+    report.did("a click selects one soldier, Shift adds and lets go, F takes all, the ground none")
+
+
+def act_flown(game: Game, report: Report) -> None:
+    def near(one: tuple, other: tuple, within: float = 0.6) -> bool:
+        return math.dist(one, other) < within
+
+    start = game.looks_at("start", [], 10)
+    expect(near(start, START), f"the camera starts over {start}, not {START}")
+    corner = game.looks_at("corner", ["10 key w down", "10 key d down", "600 key w up", "600 key d up"], 610)
+    expect(near(corner, (EXTENT - MARGIN, MARGIN), 1.5), f"held forward and right it looks at {corner}")
+    edge = game.looks_at("edge", ["10 mouse to 1 360"], 60)
+    expect(edge[0] < start[0] - 3 and abs(edge[1] - start[1]) < 0.6,
+           f"the pointer at the left edge took the camera from {start} to {edge}")
+    report.did("the keys and the picture's edges pan the camera, no further than the map",
+               f"stopped at {corner[0]:.1f}, {corner[1]:.1f}")
+    aside = game.looks_at("aside", [], 10, ASIDE)
+    closer = game.looks_at("closer", ["5 mouse to 640 360", *[f"{10 + n} mouse wheel 1" for n in range(4)]],
+                           20, ASIDE)
+    ratio = (closer[0] - start[0]) / (aside[0] - start[0])
+    expect(abs(ratio - 0.88 ** 4) < 0.05, f"four notches of the wheel left {ratio:.2f} of the distance")
+    turned = game.looks_at("turned", ["10 key q down", "69 key q up"], 75, ASIDE)
+    reach, swung = math.dist(start, aside), math.dist(start, turned)
+    angle = math.degrees(math.atan2(-(turned[1] - start[1]), turned[0] - start[0]))
+    expect(abs(swung - reach) < 1.5 and 85 < abs(angle) < 100,
+           f"Q for a second turned the camera {angle:.0f} degrees")
+    report.did("the wheel zooms it and Q turns it", f"{ratio:.2f} of the way, {angle:.0f} degrees")
+
+
+def act_as_play(build: package.Build, world: package.AuthoredWorld, packaged: str, scratch: Path,
+                report: Report) -> None:
+    module = build.directory / "world-module" / "out" / package.MODULE
+    reference, _ = played([play_reference(build), "--source", world.export, "--project", world.project,
+                           "--module", module], scratch, "editor-play", MARCH, frames=THERE)
+    differs = next((pair for pair in zip(packaged.splitlines(), reference.splitlines())
+                    if pair[0] != pair[1]), None)
+    expect(packaged == reference, f"the package and Play mode differ, first at {differs}")
+    report.did("the editor's Play mode gives the same world at every tick",
+               f"{len(reference.splitlines()) - 1} values")
+
+
+def update(editor: Path, build_dir: Path, arguments: argparse.Namespace, scratch: Path,
+           report: Report) -> None:
+    rebake(LEVEL, editor, build_dir, arguments.profile, arguments.runtime, scratch, report)
+    keep(LEVEL, act_author(LEVEL, editor, build_dir, scratch, report))
+
+
+def play_through(editor: Path, build: package.Build, scratch: Path, report: Report) -> None:
+    world = act_author(LEVEL, editor, build.directory, scratch, report)
+    act_current(LEVEL, world, report)
+    game = Game(act_package(build, world, scratch, report), scratch)
+    packaged = act_march(game, report)
+    act_picked(game, report)
+    act_flown(game, report)
+    act_as_play(build, world, packaged, scratch, report)
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--build-dir")
+    parser.add_argument("--profile", required=True, help="the profile the editor was built in")
+    parser.add_argument("--runtime", default="", help="the editor's engine, for --update")
+    parser.add_argument("--update", action="store_true", help="rewrite the map from its script")
+    arguments = parser.parse_args(argv)
+    report = Report()
+    try:
+        with tempfile.TemporaryDirectory(prefix="cy-rts-game-") as scratch_name:
+            scratch = Path(scratch_name).resolve()
+            editor = built_editor(arguments.profile)
+            build_dir = Path(arguments.build_dir or ROOT / "build" / arguments.profile).resolve()
+            if arguments.update:
+                update(editor, build_dir, arguments, scratch, report)
+                return 0
+            play_through(editor, package.Build.of(build_dir), scratch, report)
+    except (Failed, package.PackageError, package.release.ReleaseError,
+            subprocess.TimeoutExpired) as failure:
+        print(f"\nFAILED  {failure}")
+        report.failed(str(failure))
+    return report.summarise()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

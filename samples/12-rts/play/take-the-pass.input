@@ -1,0 +1,14 @@
+# worlds/ridge.cyworld played through, in a window of 1280 by 720: a box round the whole army, the
+# camera flown over the pass, and an order to the red side of it. Everyone is there by frame 2600.
+30   mouse to 100 60
+40   mouse left down
+50   mouse to 640 400
+60   mouse to 1200 700
+70   mouse left up
+75   mouse to 640 360
+80   key w down
+100  key d down
+150  key w up
+160  key d up
+200  mouse right down
+205  mouse right up

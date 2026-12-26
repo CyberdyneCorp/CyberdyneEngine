@@ -1,0 +1,2848 @@
+cyworld 1
+type 1 runtime "BehaviourRef"
+  field 1 int "instance" ""
+type 2 runtime "ChildOrder"
+  field 2 int "value" ""
+type 3 runtime "Transform"
+  field 3 quat "rotation" ""
+  field 4 vec3 "translation" ""
+  field 5 vec3 "scale" ""
+type 4 runtime "NodeFlags"
+  field 6 bool "visible" ""
+  field 7 bool "enabled" ""
+type 5 runtime "NodeState"
+type 6 runtime "SceneRef"
+  field 8 int "scene" ""
+type 7 runtime "WorldTransform"
+type 8 authoring "Material: masonry"
+  field 9 vec2 "tiling" "Graph parameter override for this object"
+  field 10 vec3 "tint" "Graph parameter override for this object"
+type 9 authoring "Material: paint"
+  field 11 vec3 "paint" "Graph parameter override for this object"
+  field 12 float "roughness" "Graph parameter override for this object"
+type 10 runtime "TerrainAuthoring"
+  field 13 text "source" "Source heightmap asset."
+  field 22 float "extent" "Metres along each edge of the square terrain, more than 0 and at most 65536."
+  field 23 int "tiles" "Engine tiles along each edge, from 1 to 16. A tile is 64 quads, so 2 tiles over 128 metres is one metre between samples."
+  field 24 text "ground" "Material of the unpainted ground: a shipped one as engine:ground/ and grass, dirt, rock, sand, gravel, meadow or field, or a project-relative asset. Empty is plain grey."
+  field 69 int "foliage_seed" "Where every painted plant stands and how it is turned."
+type 11 authoring "TerrainMaterialLayer"
+  field 14 text "material" "Material asset painted by this layer."
+  field 15 int "order" "Stable layer evaluation order."
+type 12 authoring "TerrainModifier"
+  field 16 text "kind" "Sculpt or material-paint operation."
+  field 17 int "order" "Stable modifier evaluation order."
+  field 18 bool "enabled" "Whether evaluation includes this modifier."
+  field 19 text "layer" "Stable material-layer identity, or empty for sculpting."
+  field 20 vec4 "brush" "Radius, strength, falloff, and spacing."
+  field 21 bytes "stroke" "Versioned ordered brush samples."
+  field 25 float "amplitude" "Metres of change for noise and craters; strength from 0 to 1 for erosion."
+  field 26 float "size" "Metres: a noise period, a crater radius or a road width."
+  field 27 int "iterations" "Noise octaves or erosion passes."
+  field 28 int "seed" "Which hills a noise draws."
+  field 29 bool "has_height" "Whether a road levels to its height rather than the ground under it."
+  field 30 float "height" "Metres a road levels to."
+  field 31 float "falloff" "Metres beyond a road's edge over which the ground returns to its own height."
+type 13 runtime "LightSource"
+  field 32 int "kind" "The authored kind value."
+  field 33 float "color.r" "The authored color.r value."
+  field 34 float "color.g" "The authored color.g value."
+  field 35 float "color.b" "The authored color.b value."
+  field 36 float "intensity" "The authored intensity value."
+  field 37 float "range" "The authored range value."
+  field 38 float "inner_cone" "The authored inner_cone value."
+  field 39 float "outer_cone" "The authored outer_cone value."
+  field 40 bool "casts_shadow" "The authored casts_shadow value."
+  field 41 bool "enabled" "The authored enabled value."
+type 14 runtime "CloudVolume"
+  field 42 bool "enabled" "The authored enabled value."
+  field 43 text "cover" "The authored cover value."
+  field 44 bool "override_coverage" "The authored override_coverage value."
+  field 45 float "coverage" "The authored coverage value."
+  field 46 text "quality" "The authored quality value."
+  field 47 text "self_shadow" "The authored self_shadow value."
+type 15 runtime "MeshRenderer"
+  field 48 text "mesh" "The mesh asset this entity draws."
+  field 49 text "material" "The material this entity draws with."
+type 16 runtime "StaticBody"
+type 17 runtime "Collider"
+  field 50 text "shape" "Which shape: box, sphere, capsule or cylinder."
+  field 51 vec3 "extent" "A box's half extents, in metres."
+  field 52 float "radius" "A sphere's, capsule's or cylinder's radius, in metres."
+  field 53 float "height" "A capsule's or cylinder's TOTAL height, in metres, including the capsule's caps."
+  field 54 bool "trigger" "A volume rather than a solid: it stops nothing, and tells its behaviours and those of what enters or leaves it (onTriggerEnter, onTriggerExit)."
+type 18 runtime "ScriptBehaviour"
+  field 55 text "class" "The registered Swift behaviour to run during Play."
+  field 56 float "extent" "An override of the behaviour's exported property of this name."
+  field 62 float "speed" "An override of the behaviour's exported property of this name."
+type 19 runtime "Camera"
+  field 57 int "projection.kind" "The authored projection.kind value."
+  field 58 float "projection.fov_y" "The authored projection.fov_y value."
+  field 59 float "projection.near" "The authored projection.near value."
+  field 60 float "projection.far" "The authored projection.far value."
+  field 61 bool "enabled" "The authored enabled value."
+type 20 authoring "FoliageStroke"
+  field 63 text "plant" "The species, or * for an erase of every one."
+  field 64 text "tool" "Paint or erase."
+  field 65 vec4 "limits" "Least and greatest slope in degrees, then height in metres."
+  field 66 int "order" "Stable stroke evaluation order."
+  field 67 bool "enabled" "Whether evaluation includes this stroke."
+  field 68 bytes "stroke" "Versioned brush and its ordered samples. The strength is the density."
+type 21 runtime "NavigationWorld"
+  field 70 int "world" "The navigation world this belongs to."
+  field 71 float "agent_radius" "Agent radius, metres."
+  field 72 float "agent_height" "Agent height, metres."
+  field 73 float "max_slope" "Steepest walkable slope, degrees."
+  field 74 float "step_height" "Highest step an agent climbs, metres."
+  field 75 float "cell_size" "Voxel cell size, metres."
+  field 76 float "cell_height" "Voxel cell height, metres."
+  field 77 float "tile_size" "Tile size, metres."
+  field 78 int "layers" "Source layer mask; -1 is every layer."
+  field 79 int "tags" "Source tag mask; -1 is every tag."
+  field 80 int "backend" "Voxeliser: 1 engine, 2 recast."
+  field 81 int "overlay" "Viewport overlay flags (NavDebugFlags bits)."
+  field 82 int "bake_identity" "Identity of the accepted bake; 0 when unbaked."
+  field 83 int "source_fingerprint" "Engine fingerprint of the accepted bake's inputs."
+  field 84 int "tile_count" "Non-empty tiles in the accepted bake."
+  field 85 text "sidecar" "Project-relative .cynavmesh of the accepted bake."
+type 22 runtime "NavMeshSurface"
+  field 86 int "world" "The navigation world this belongs to."
+  field 87 vec3 "bounds.min" "Volume minimum, node space."
+  field 88 vec3 "bounds.max" "Volume maximum, node space."
+  field 89 bool "exclude" "Carve this volume out instead of baking it."
+type 23 runtime "NavObstacle"
+  field 90 int "world" "The navigation world this belongs to."
+  field 91 vec3 "shape.offset" "Centre offset from the node, world space."
+  field 92 float "shape.radius" "Cylinder radius, metres."
+  field 93 float "shape.height" "Cylinder height, metres."
+  field 94 vec3 "shape.half_extents" "Footprint box half extents."
+  field 95 int "area" "Area it marks; 63 blocks."
+type 24 runtime "NavArea"
+  field 96 int "world" "The navigation world this belongs to."
+  field 97 vec3 "bounds.min" "Volume minimum, node space."
+  field 98 vec3 "bounds.max" "Volume maximum, node space."
+  field 99 int "area" "Area type 0-63 given to triangles inside."
+  field 100 float "cost" "Traversal cost of the area type."
+type 25 runtime "NavLink"
+  field 101 int "world" "The navigation world this belongs to."
+  field 102 vec3 "from" "Start point, node space."
+  field 103 vec3 "to" "End point, node space."
+  field 104 float "cost" "Traversal cost."
+  field 105 int "area" "Area type 0-63."
+  field 106 bool "bidirectional" "Whether agents cross both ways."
+  field 107 int "requires_capabilities" "Capability bits an agent needs."
+  field 108 text "action" "Named traversal action, such as jump."
+node 0 - "" "Terrain"
+  component 10
+    field 13 ""
+    field 22 96
+    field 23 6
+    field 24 "engine:ground/meadow"
+    field 69 1
+node 1 0 "" "Noise"
+  component 12
+    field 16 "noise"
+    field 17 0
+    field 18 true
+    field 19 ""
+    field 20 8 0.5 0.5 0.16
+    field 21 -
+    field 25 0.8
+    field 26 36
+    field 27 3
+    field 28 12
+    field 29 false
+    field 30 0
+node 2 0 "" "Path"
+  component 11
+    field 14 "engine:ground/dirt"
+    field 15 0
+node 3 0 "" "Rock"
+  component 11
+    field 14 "engine:ground/rock"
+    field 15 1
+node 4 0 "" "Raise stroke"
+  component 12
+    field 16 "raise"
+    field 17 1
+    field 18 true
+    field 19 ""
+    field 20 7.5 1 0.45 0.16
+    field 21 010000000000f0400000803f6666e63e0ad7233e0c0000003333333ea8c64b3e0000803f6519623e4df34e3e0000803f0c93693ee63f643e0000803f0c93693e8126823e0000803f4ca68a3edbf97e3e0000803ff46c963e8716993e0000803f21b0923ef31f923e0000803f93a9a23e0c93a93e0000803fc6dcb53e4ca6aa3e0000803f21b0b23ef46cb63e0000803f1ac0bb3e2653c53e0000803f21b0d23ed3bcc33e0000803f
+node 5 0 "" "Raise stroke"
+  component 12
+    field 16 "raise"
+    field 17 2
+    field 18 true
+    field 19 ""
+    field 20 7.5 1 0.45 0.16
+    field 21 010000000000f0400000803f6666e63e0ad7233e0c000000c0ec1e3f7a361b3f0000803fc0ec1e3ff6971d3f0000803f4013213f5986283f0000803f560e2d3f3d9b253f0000803fa089303f3333333f0000803f77be2f3f4013313f0000803fc3643a3fdaac3a3f0000803f6ade413f36ab3e3f0000803f0000403fca54413f0000803f9031473fa3014c3f0000803f6ade513f1058493f0000803f4013513ff0a7563f0000803f
+node 6 0 "" "Raise stroke"
+  component 12
+    field 16 "raise"
+    field 17 3
+    field 18 true
+    field 19 ""
+    field 20 5.5 0.9 0.45 0.16
+    field 21 010000000000b0406666663f6666e63e0ad7233e0c0000003333333ea8c64b3e0000803f6519623e4df34e3e0000803f0c93693ee63f643e0000803f0c93693e8126823e0000803f4ca68a3edbf97e3e0000803ff46c963e8716993e0000803f21b0923ef31f923e0000803f93a9a23e0c93a93e0000803fc6dcb53e4ca6aa3e0000803f21b0b23ef46cb63e0000803f1ac0bb3e2653c53e0000803f21b0d23ed3bcc33e0000803f
+node 7 0 "" "Raise stroke"
+  component 12
+    field 16 "raise"
+    field 17 4
+    field 18 true
+    field 19 ""
+    field 20 5.5 0.9 0.45 0.16
+    field 21 010000000000b0406666663f6666e63e0ad7233e0c000000c0ec1e3f7a361b3f0000803fc0ec1e3ff6971d3f0000803f4013213f5986283f0000803f560e2d3f3d9b253f0000803fa089303f3333333f0000803f77be2f3f4013313f0000803fc3643a3fdaac3a3f0000803f6ade413f36ab3e3f0000803f0000403fca54413f0000803f9031473fa3014c3f0000803f6ade513f1058493f0000803f4013513ff0a7563f0000803f
+node 8 0 "" "Paint stroke"
+  component 12
+    field 16 "paint"
+    field 17 5
+    field 18 true
+    field 19 "3d089cada34d61d2517f27bd9b013ff6"
+    field 20 8.5 1 0.35 0.16
+    field 21 01000000000008410000803f3333b33e0ad7233e0c0000003333333ea8c64b3e0000803f6519623e4df34e3e0000803f0c93693ee63f643e0000803f0c93693e8126823e0000803f4ca68a3edbf97e3e0000803ff46c963e8716993e0000803f21b0923ef31f923e0000803f93a9a23e0c93a93e0000803fc6dcb53e4ca6aa3e0000803f21b0b23ef46cb63e0000803f1ac0bb3e2653c53e0000803f21b0d23ed3bcc33e0000803f
+node 9 0 "" "Paint stroke"
+  component 12
+    field 16 "paint"
+    field 17 6
+    field 18 true
+    field 19 "3d089cada34d61d2517f27bd9b013ff6"
+    field 20 8.5 1 0.35 0.16
+    field 21 01000000000008410000803f3333b33e0ad7233e0c000000c0ec1e3f7a361b3f0000803fc0ec1e3ff6971d3f0000803f4013213f5986283f0000803f560e2d3f3d9b253f0000803fa089303f3333333f0000803f77be2f3f4013313f0000803fc3643a3fdaac3a3f0000803f6ade413f36ab3e3f0000803f0000403fca54413f0000803f9031473fa3014c3f0000803f6ade513f1058493f0000803f4013513ff0a7563f0000803f
+node 10 0 "" "Raise stroke"
+  component 12
+    field 16 "raise"
+    field 17 7
+    field 18 true
+    field 19 ""
+    field 20 2.6 0.81 0.6 0.16
+    field 21 0100000066662640295c4f3f9a99193f0ad7233e040000002653e53e2653153f0000803fdaacfa3e2653253f0000803f93a9323fdaacda3e0000803f6d560d3f93a9323f0000803f
+node 11 0 "" "Raise stroke"
+  component 12
+    field 16 "raise"
+    field 17 8
+    field 18 true
+    field 19 ""
+    field 20 2 0.62 0.6 0.16
+    field 21 010000000000004052b81e3f9a99193f0ad7233e04000000f0a7063f2653e53e0000803f2653253f0000a03e0000803f0000a03eb9fc073f0000803f4ca6ea3e2653853e0000803f
+node 12 0 "" "Paint stroke"
+  component 12
+    field 16 "paint"
+    field 17 9
+    field 18 true
+    field 19 "3d089cada34d61d2517f27bd9b013ff6"
+    field 20 3 1 0.4 0.16
+    field 21 01000000000040400000803fcdcccc3e0ad7233e080000002653e53e2653153f0000803ff0a7063f2653e53e0000803fdaacfa3e2653253f0000803f2653253f0000a03e0000803f93a9323fdaacda3e0000803f0000a03eb9fc073f0000803f6d560d3f93a9323f0000803f4ca6ea3e2653853e0000803f
+node 13 0 "" "Flatten stroke"
+  component 12
+    field 16 "flatten"
+    field 17 10
+    field 18 true
+    field 19 ""
+    field 20 15 1 0.4 0.16
+    field 21 01000000000070410000803fcdcccc3e0ad7233e01000000984c553edaac4a3f0000803f
+node 14 0 "" "Paint stroke"
+  component 12
+    field 16 "paint"
+    field 17 11
+    field 18 true
+    field 19 "ebaab48eab4d61b80b388639c96d7c91"
+    field 20 11 0.9 0.7 0.16
+    field 21 01000000000030416666663f3333333f0ad7233e01000000984c553edaac4a3f0000803f
+node 15 0 "" "Flatten stroke"
+  component 12
+    field 16 "flatten"
+    field 17 12
+    field 18 true
+    field 19 ""
+    field 20 15 1 0.4 0.16
+    field 21 01000000000070410000803fcdcccc3e0ad7233e01000000daac4a3f984c553e0000803f
+node 16 0 "" "Paint stroke"
+  component 12
+    field 16 "paint"
+    field 17 13
+    field 18 true
+    field 19 "ebaab48eab4d61b80b388639c96d7c91"
+    field 20 11 0.9 0.7 0.16
+    field 21 01000000000030416666663f3333333f0ad7233e01000000daac4a3f984c553e0000803f
+node 17 0 "" "Road"
+  component 12
+    field 16 "road"
+    field 17 14
+    field 18 true
+    field 19 "ebaab48eab4d61b80b388639c96d7c91"
+    field 20 8 0.5 0.5 0.16
+    field 21 01000000000000410000003f0000003f0ad7233e05000000984c553edaac4a3f0000803f4ca6ca3e0000203f0000803f0000003f0000003f0000803fdaac1a3f0000c03e0000803fdaac4a3f984c553e0000803f
+    field 25 0
+    field 26 5
+    field 27 0
+    field 28 0
+    field 29 false
+    field 30 0
+    field 31 3
+node 18 0 "" "Paint grass"
+  component 20
+    field 63 "grass"
+    field 64 "paint"
+    field 65 0 90 -10000 10000
+    field 66 0
+    field 67 true
+    field 68 01000000000010410000803f0000003f0ad7233e08000000cf66d53d2653053f0000803f2653053f93a9623f0000803f0000a03eb459d53e0000803f6d562d3fdaac0a3f0000803f2653053f984c553e0000803fdaac6a3f0000003f0000803f984c553e0000a03e0000803f0000603f0000303f0000803f
+node 19 0 "" "Paint fir"
+  component 20
+    field 63 "fir"
+    field 64 "paint"
+    field 65 0 90 -10000 10000
+    field 66 1
+    field 67 true
+    field 68 010000000000a0403333333f0000003f0ad7233e08000000eba8aa3db459d53e0000803f0000003eb459953e0000803fdaac1a3fdaac5a3f0000803f2653353f0000703f0000803f0000703f0000203f0000803f2653653f0000403f0000803fb459d53e0000003e0000803f0000a03e0000803d0000803f
+node 20 0 "" "Paint fir"
+  component 20
+    field 63 "fir"
+    field 64 "paint"
+    field 65 0 90 -10000 10000
+    field 66 2
+    field 67 true
+    field 68 010000009a991940cdcc4c3f9a99993e0ad7233e040000008e06f03e93a9323f0000803f93a9123f2653153f0000803f0000e03e4ca6ca3e0000803fdaac3a3f0000003f0000803f
+node 21 0 "" "Paint broadleaf tree"
+  component 20
+    field 63 "broadleaf"
+    field 64 "paint"
+    field 65 0 90 -10000 10000
+    field 66 3
+    field 67 true
+    field 68 01000000000080403333333f0000003f0ad7233e04000000b459f53e2653453f0000803fdaac3a3fb459b53e0000803feba8aa3d2653253f0000803f0000203feba8aa3d0000803f
+node 22 - "" "Directional Light"
+  component 3
+    field 3 -0.329809 0.404739 0.159316 0.837873
+    field 4 0 30 0
+    field 5 1 1 1
+  component 13
+    field 32 0
+    field 33 1
+    field 34 1
+    field 35 1
+    field 36 100000
+    field 37 0
+    field 38 0
+    field 39 0.7853982
+    field 40 true
+    field 41 true
+node 23 - "" "Volumetric Clouds"
+  component 14
+    field 42 true
+    field 43 "broken"
+    field 44 false
+    field 45 0.57
+    field 46 "balanced"
+    field 47 "neutral"
+node 24 - "" "BlueKeep"
+  component 3
+    field 3 0 0 0 1
+    field 4 15 2.2 81
+    field 5 1 1 1
+  component 8
+    field 9 3 1.8
+    field 10 0.86 0.93 1
+  component 15
+    field 48 "assets/primitives/BlueKeep.cyprim"
+    field 49 "materials/masonry.cygraph"
+  component 16
+  component 17
+    field 50 "box"
+    field 51 4 2.5 3.5
+    field 52 0.5
+    field 53 2
+    field 54 false
+node 25 - "" "BlueRoof"
+  component 3
+    field 3 0 0 0 1
+    field 4 15 5 81
+    field 5 1 1 1
+  component 9
+    field 11 0.03 0.16 0.6
+    field 12 0.6
+  component 15
+    field 48 "assets/primitives/BlueRoof.cyprim"
+    field 49 "materials/paint.cygraph"
+node 26 - "" "BlueTowerA"
+  component 3
+    field 3 0 0 0 1
+    field 4 24 2.8 81
+    field 5 1 1 1
+  component 8
+    field 9 1 2.2
+    field 10 0.86 0.93 1
+  component 15
+    field 48 "assets/primitives/BlueTowerA.cyprim"
+    field 49 "materials/masonry.cygraph"
+  component 16
+  component 17
+    field 50 "box"
+    field 51 1.3 3.2 1.3
+    field 52 0.5
+    field 53 2
+    field 54 false
+node 27 - "" "BlueCapA"
+  component 3
+    field 3 0 0 0 1
+    field 4 24 6.2 81
+    field 5 1 1 1
+  component 9
+    field 11 0.03 0.16 0.6
+    field 12 0.6
+  component 15
+    field 48 "assets/primitives/BlueCapA.cyprim"
+    field 49 "materials/paint.cygraph"
+node 28 - "" "BlueTowerB"
+  component 3
+    field 3 0 0 0 1
+    field 4 15 2.8 72
+    field 5 1 1 1
+  component 8
+    field 9 1 2.2
+    field 10 0.86 0.93 1
+  component 15
+    field 48 "assets/primitives/BlueTowerB.cyprim"
+    field 49 "materials/masonry.cygraph"
+  component 16
+  component 17
+    field 50 "box"
+    field 51 1.3 3.2 1.3
+    field 52 0.5
+    field 53 2
+    field 54 false
+node 29 - "" "BlueCapB"
+  component 3
+    field 3 0 0 0 1
+    field 4 15 6.2 72
+    field 5 1 1 1
+  component 9
+    field 11 0.03 0.16 0.6
+    field 12 0.6
+  component 15
+    field 48 "assets/primitives/BlueCapB.cyprim"
+    field 49 "materials/paint.cygraph"
+node 30 - "" "BlueBase"
+  component 3
+    field 3 0 0 0 1
+    field 4 24 0 72
+    field 5 1 1 1
+node 31 - "" "RedKeep"
+  component 3
+    field 3 0 0 0 1
+    field 4 81 2.2 15
+    field 5 1 1 1
+  component 8
+    field 9 3 1.8
+    field 10 1 0.9 0.84
+  component 15
+    field 48 "assets/primitives/RedKeep.cyprim"
+    field 49 "materials/masonry.cygraph"
+  component 16
+  component 17
+    field 50 "box"
+    field 51 4 2.5 3.5
+    field 52 0.5
+    field 53 2
+    field 54 false
+node 32 - "" "RedRoof"
+  component 3
+    field 3 0 0 0 1
+    field 4 81 5 15
+    field 5 1 1 1
+  component 9
+    field 11 0.6 0.04 0.03
+    field 12 0.6
+  component 15
+    field 48 "assets/primitives/RedRoof.cyprim"
+    field 49 "materials/paint.cygraph"
+node 33 - "" "RedTowerA"
+  component 3
+    field 3 0 0 0 1
+    field 4 72 2.8 15
+    field 5 1 1 1
+  component 8
+    field 9 1 2.2
+    field 10 1 0.9 0.84
+  component 15
+    field 48 "assets/primitives/RedTowerA.cyprim"
+    field 49 "materials/masonry.cygraph"
+  component 16
+  component 17
+    field 50 "box"
+    field 51 1.3 3.2 1.3
+    field 52 0.5
+    field 53 2
+    field 54 false
+node 34 - "" "RedCapA"
+  component 3
+    field 3 0 0 0 1
+    field 4 72 6.2 15
+    field 5 1 1 1
+  component 9
+    field 11 0.6 0.04 0.03
+    field 12 0.6
+  component 15
+    field 48 "assets/primitives/RedCapA.cyprim"
+    field 49 "materials/paint.cygraph"
+node 35 - "" "RedTowerB"
+  component 3
+    field 3 0 0 0 1
+    field 4 81 2.8 24
+    field 5 1 1 1
+  component 8
+    field 9 1 2.2
+    field 10 1 0.9 0.84
+  component 15
+    field 48 "assets/primitives/RedTowerB.cyprim"
+    field 49 "materials/masonry.cygraph"
+  component 16
+  component 17
+    field 50 "box"
+    field 51 1.3 3.2 1.3
+    field 52 0.5
+    field 53 2
+    field 54 false
+node 36 - "" "RedCapB"
+  component 3
+    field 3 0 0 0 1
+    field 4 81 6.2 24
+    field 5 1 1 1
+  component 9
+    field 11 0.6 0.04 0.03
+    field 12 0.6
+  component 15
+    field 48 "assets/primitives/RedCapB.cyprim"
+    field 49 "materials/paint.cygraph"
+node 37 - "" "RedBase"
+  component 3
+    field 3 0 0 0 1
+    field 4 72 0 24
+    field 5 1 1 1
+node 38 - "" "OldWall1"
+  component 3
+    field 3 0 0 0 1
+    field 4 40 1.1 47
+    field 5 1 1 1
+  component 8
+    field 9 1.9 1
+    field 10 0.8 0.8 0.74
+  component 15
+    field 48 "assets/primitives/OldWall1.cyprim"
+    field 49 "materials/masonry.cygraph"
+  component 16
+  component 17
+    field 50 "box"
+    field 51 0.45 1.3 2.5
+    field 52 0.5
+    field 53 2
+    field 54 false
+node 39 - "" "OldWall2"
+  component 3
+    field 3 0 0 0 1
+    field 4 41.6 0.7 43.2
+    field 5 1 1 1
+  component 8
+    field 9 1.4 0.69
+    field 10 0.8 0.8 0.74
+  component 15
+    field 48 "assets/primitives/OldWall2.cyprim"
+    field 49 "materials/masonry.cygraph"
+  component 16
+  component 17
+    field 50 "box"
+    field 51 1.8 0.9 0.45
+    field 52 0.5
+    field 53 2
+    field 54 false
+node 40 - "" "OldWall3"
+  component 3
+    field 3 0 0 0 1
+    field 4 56 1.1 50
+    field 5 1 1 1
+  component 8
+    field 9 1.9 1
+    field 10 0.8 0.8 0.74
+  component 15
+    field 48 "assets/primitives/OldWall3.cyprim"
+    field 49 "materials/masonry.cygraph"
+  component 16
+  component 17
+    field 50 "box"
+    field 51 0.45 1.3 2.5
+    field 52 0.5
+    field 53 2
+    field 54 false
+node 41 - "" "OldWall4"
+  component 3
+    field 3 0 0 0 1
+    field 4 54.4 0.7 53.6
+    field 5 1 1 1
+  component 8
+    field 9 1.4 0.69
+    field 10 0.8 0.8 0.74
+  component 15
+    field 48 "assets/primitives/OldWall4.cyprim"
+    field 49 "materials/masonry.cygraph"
+  component 16
+  component 17
+    field 50 "box"
+    field 51 1.8 0.9 0.45
+    field 52 0.5
+    field 53 2
+    field 54 false
+node 42 - "" "Banner"
+  component 3
+    field 3 0 0 0 1
+    field 4 24 2.2 70
+    field 5 1 1 1
+  component 9
+    field 11 0.1 0.45 0.9
+    field 12 0.4
+  component 15
+    field 48 "assets/primitives/Banner.cyprim"
+    field 49 "materials/paint.cygraph"
+node 43 - "" "Commander"
+  component 3
+    field 3 0 0 0 1
+    field 4 30 0 64
+    field 5 1 1 1
+  component 18
+    field 55 "Commander"
+    field 56 96
+node 44 - "" "Camera"
+  component 3
+    field 3 0 0 0 1
+    field 4 30 32 86
+    field 5 1 1 1
+  component 19
+    field 57 0
+    field 58 0.9
+    field 59 0.1
+    field 60 10000
+    field 61 true
+node 45 - "" "Soldier"
+  component 3
+    field 3 0 0 0 1
+    field 4 19 1 60
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 46 - "" "Soldier 2"
+  component 3
+    field 3 0 0 0 1
+    field 4 20.1 1 60
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 47 - "" "Soldier 3"
+  component 3
+    field 3 0 0 0 1
+    field 4 21.2 1 60
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 48 - "" "Soldier 4"
+  component 3
+    field 3 0 0 0 1
+    field 4 22.3 1 60
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 49 - "" "Soldier 5"
+  component 3
+    field 3 0 0 0 1
+    field 4 23.4 1 60
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 50 - "" "Soldier 6"
+  component 3
+    field 3 0 0 0 1
+    field 4 24.5 1 60
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 51 - "" "Soldier 7"
+  component 3
+    field 3 0 0 0 1
+    field 4 25.6 1 60
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 52 - "" "Soldier 8"
+  component 3
+    field 3 0 0 0 1
+    field 4 26.7 1 60
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 53 - "" "Soldier 9"
+  component 3
+    field 3 0 0 0 1
+    field 4 27.8 1 60
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 54 - "" "Soldier 10"
+  component 3
+    field 3 0 0 0 1
+    field 4 28.900002 1 60
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 55 - "" "Soldier 11"
+  component 3
+    field 3 0 0 0 1
+    field 4 30 1 60
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 56 - "" "Soldier 12"
+  component 3
+    field 3 0 0 0 1
+    field 4 31.1 1 60
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 57 - "" "Soldier 13"
+  component 3
+    field 3 0 0 0 1
+    field 4 32.2 1 60
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 58 - "" "Soldier 14"
+  component 3
+    field 3 0 0 0 1
+    field 4 33.3 1 60
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 59 - "" "Soldier 15"
+  component 3
+    field 3 0 0 0 1
+    field 4 34.4 1 60
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 60 - "" "Soldier 16"
+  component 3
+    field 3 0 0 0 1
+    field 4 35.5 1 60
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 61 - "" "Soldier 17"
+  component 3
+    field 3 0 0 0 1
+    field 4 36.6 1 60
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 62 - "" "Soldier 18"
+  component 3
+    field 3 0 0 0 1
+    field 4 37.7 1 60
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 63 - "" "Soldier 19"
+  component 3
+    field 3 0 0 0 1
+    field 4 38.800003 1 60
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 64 - "" "Soldier 20"
+  component 3
+    field 3 0 0 0 1
+    field 4 39.9 1 60
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 65 - "" "Soldier 21"
+  component 3
+    field 3 0 0 0 1
+    field 4 19 1 61.1
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 66 - "" "Soldier 22"
+  component 3
+    field 3 0 0 0 1
+    field 4 20.1 1 61.1
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 67 - "" "Soldier 23"
+  component 3
+    field 3 0 0 0 1
+    field 4 21.2 1 61.1
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 68 - "" "Soldier 24"
+  component 3
+    field 3 0 0 0 1
+    field 4 22.3 1 61.1
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 69 - "" "Soldier 25"
+  component 3
+    field 3 0 0 0 1
+    field 4 23.4 1 61.1
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 70 - "" "Soldier 26"
+  component 3
+    field 3 0 0 0 1
+    field 4 24.5 1 61.1
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 71 - "" "Soldier 27"
+  component 3
+    field 3 0 0 0 1
+    field 4 25.6 1 61.1
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 72 - "" "Soldier 28"
+  component 3
+    field 3 0 0 0 1
+    field 4 26.7 1 61.1
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 73 - "" "Soldier 29"
+  component 3
+    field 3 0 0 0 1
+    field 4 27.8 1 61.1
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 74 - "" "Soldier 30"
+  component 3
+    field 3 0 0 0 1
+    field 4 28.900002 1 61.1
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 75 - "" "Soldier 31"
+  component 3
+    field 3 0 0 0 1
+    field 4 30 1 61.1
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 76 - "" "Soldier 32"
+  component 3
+    field 3 0 0 0 1
+    field 4 31.1 1 61.1
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 77 - "" "Soldier 33"
+  component 3
+    field 3 0 0 0 1
+    field 4 32.2 1 61.1
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 78 - "" "Soldier 34"
+  component 3
+    field 3 0 0 0 1
+    field 4 33.3 1 61.1
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 79 - "" "Soldier 35"
+  component 3
+    field 3 0 0 0 1
+    field 4 34.4 1 61.1
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 80 - "" "Soldier 36"
+  component 3
+    field 3 0 0 0 1
+    field 4 35.5 1 61.1
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 81 - "" "Soldier 37"
+  component 3
+    field 3 0 0 0 1
+    field 4 36.6 1 61.1
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 82 - "" "Soldier 38"
+  component 3
+    field 3 0 0 0 1
+    field 4 37.7 1 61.1
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 83 - "" "Soldier 39"
+  component 3
+    field 3 0 0 0 1
+    field 4 38.800003 1 61.1
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 84 - "" "Soldier 40"
+  component 3
+    field 3 0 0 0 1
+    field 4 39.9 1 61.1
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 85 - "" "Soldier 41"
+  component 3
+    field 3 0 0 0 1
+    field 4 19 1 62.2
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 86 - "" "Soldier 42"
+  component 3
+    field 3 0 0 0 1
+    field 4 20.1 1 62.2
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 87 - "" "Soldier 43"
+  component 3
+    field 3 0 0 0 1
+    field 4 21.2 1 62.2
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 88 - "" "Soldier 44"
+  component 3
+    field 3 0 0 0 1
+    field 4 22.3 1 62.2
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 89 - "" "Soldier 45"
+  component 3
+    field 3 0 0 0 1
+    field 4 23.4 1 62.2
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 90 - "" "Soldier 46"
+  component 3
+    field 3 0 0 0 1
+    field 4 24.5 1 62.2
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 91 - "" "Soldier 47"
+  component 3
+    field 3 0 0 0 1
+    field 4 25.6 1 62.2
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 92 - "" "Soldier 48"
+  component 3
+    field 3 0 0 0 1
+    field 4 26.7 1 62.2
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 93 - "" "Soldier 49"
+  component 3
+    field 3 0 0 0 1
+    field 4 27.8 1 62.2
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 94 - "" "Soldier 50"
+  component 3
+    field 3 0 0 0 1
+    field 4 28.900002 1 62.2
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 95 - "" "Soldier 51"
+  component 3
+    field 3 0 0 0 1
+    field 4 30 1 62.2
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 96 - "" "Soldier 52"
+  component 3
+    field 3 0 0 0 1
+    field 4 31.1 1 62.2
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 97 - "" "Soldier 53"
+  component 3
+    field 3 0 0 0 1
+    field 4 32.2 1 62.2
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 98 - "" "Soldier 54"
+  component 3
+    field 3 0 0 0 1
+    field 4 33.3 1 62.2
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 99 - "" "Soldier 55"
+  component 3
+    field 3 0 0 0 1
+    field 4 34.4 1 62.2
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 100 - "" "Soldier 56"
+  component 3
+    field 3 0 0 0 1
+    field 4 35.5 1 62.2
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 101 - "" "Soldier 57"
+  component 3
+    field 3 0 0 0 1
+    field 4 36.6 1 62.2
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 102 - "" "Soldier 58"
+  component 3
+    field 3 0 0 0 1
+    field 4 37.7 1 62.2
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 103 - "" "Soldier 59"
+  component 3
+    field 3 0 0 0 1
+    field 4 38.800003 1 62.2
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 104 - "" "Soldier 60"
+  component 3
+    field 3 0 0 0 1
+    field 4 39.9 1 62.2
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 105 - "" "Soldier 61"
+  component 3
+    field 3 0 0 0 1
+    field 4 19 1 63.3
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 106 - "" "Soldier 62"
+  component 3
+    field 3 0 0 0 1
+    field 4 20.1 1 63.3
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 107 - "" "Soldier 63"
+  component 3
+    field 3 0 0 0 1
+    field 4 21.2 1 63.3
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 108 - "" "Soldier 64"
+  component 3
+    field 3 0 0 0 1
+    field 4 22.3 1 63.3
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 109 - "" "Soldier 65"
+  component 3
+    field 3 0 0 0 1
+    field 4 23.4 1 63.3
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 110 - "" "Soldier 66"
+  component 3
+    field 3 0 0 0 1
+    field 4 24.5 1 63.3
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 111 - "" "Soldier 67"
+  component 3
+    field 3 0 0 0 1
+    field 4 25.6 1 63.3
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 112 - "" "Soldier 68"
+  component 3
+    field 3 0 0 0 1
+    field 4 26.7 1 63.3
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 113 - "" "Soldier 69"
+  component 3
+    field 3 0 0 0 1
+    field 4 27.8 1 63.3
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 114 - "" "Soldier 70"
+  component 3
+    field 3 0 0 0 1
+    field 4 28.900002 1 63.3
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 115 - "" "Soldier 71"
+  component 3
+    field 3 0 0 0 1
+    field 4 30 1 63.3
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 116 - "" "Soldier 72"
+  component 3
+    field 3 0 0 0 1
+    field 4 31.1 1 63.3
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 117 - "" "Soldier 73"
+  component 3
+    field 3 0 0 0 1
+    field 4 32.2 1 63.3
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 118 - "" "Soldier 74"
+  component 3
+    field 3 0 0 0 1
+    field 4 33.3 1 63.3
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 119 - "" "Soldier 75"
+  component 3
+    field 3 0 0 0 1
+    field 4 34.4 1 63.3
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 120 - "" "Soldier 76"
+  component 3
+    field 3 0 0 0 1
+    field 4 35.5 1 63.3
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 121 - "" "Soldier 77"
+  component 3
+    field 3 0 0 0 1
+    field 4 36.6 1 63.3
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 122 - "" "Soldier 78"
+  component 3
+    field 3 0 0 0 1
+    field 4 37.7 1 63.3
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 123 - "" "Soldier 79"
+  component 3
+    field 3 0 0 0 1
+    field 4 38.800003 1 63.3
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 124 - "" "Soldier 80"
+  component 3
+    field 3 0 0 0 1
+    field 4 39.9 1 63.3
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 125 - "" "Soldier 81"
+  component 3
+    field 3 0 0 0 1
+    field 4 19 1 64.4
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 126 - "" "Soldier 82"
+  component 3
+    field 3 0 0 0 1
+    field 4 20.1 1 64.4
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 127 - "" "Soldier 83"
+  component 3
+    field 3 0 0 0 1
+    field 4 21.2 1 64.4
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 128 - "" "Soldier 84"
+  component 3
+    field 3 0 0 0 1
+    field 4 22.3 1 64.4
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 129 - "" "Soldier 85"
+  component 3
+    field 3 0 0 0 1
+    field 4 23.4 1 64.4
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 130 - "" "Soldier 86"
+  component 3
+    field 3 0 0 0 1
+    field 4 24.5 1 64.4
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 131 - "" "Soldier 87"
+  component 3
+    field 3 0 0 0 1
+    field 4 25.6 1 64.4
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 132 - "" "Soldier 88"
+  component 3
+    field 3 0 0 0 1
+    field 4 26.7 1 64.4
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 133 - "" "Soldier 89"
+  component 3
+    field 3 0 0 0 1
+    field 4 27.8 1 64.4
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 134 - "" "Soldier 90"
+  component 3
+    field 3 0 0 0 1
+    field 4 28.900002 1 64.4
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 135 - "" "Soldier 91"
+  component 3
+    field 3 0 0 0 1
+    field 4 30 1 64.4
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 136 - "" "Soldier 92"
+  component 3
+    field 3 0 0 0 1
+    field 4 31.1 1 64.4
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 137 - "" "Soldier 93"
+  component 3
+    field 3 0 0 0 1
+    field 4 32.2 1 64.4
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 138 - "" "Soldier 94"
+  component 3
+    field 3 0 0 0 1
+    field 4 33.3 1 64.4
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 139 - "" "Soldier 95"
+  component 3
+    field 3 0 0 0 1
+    field 4 34.4 1 64.4
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 140 - "" "Soldier 96"
+  component 3
+    field 3 0 0 0 1
+    field 4 35.5 1 64.4
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 141 - "" "Soldier 97"
+  component 3
+    field 3 0 0 0 1
+    field 4 36.6 1 64.4
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 142 - "" "Soldier 98"
+  component 3
+    field 3 0 0 0 1
+    field 4 37.7 1 64.4
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 143 - "" "Soldier 99"
+  component 3
+    field 3 0 0 0 1
+    field 4 38.800003 1 64.4
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 144 - "" "Soldier 100"
+  component 3
+    field 3 0 0 0 1
+    field 4 39.9 1 64.4
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 145 - "" "Soldier 101"
+  component 3
+    field 3 0 0 0 1
+    field 4 19 1 65.5
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 146 - "" "Soldier 102"
+  component 3
+    field 3 0 0 0 1
+    field 4 20.1 1 65.5
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 147 - "" "Soldier 103"
+  component 3
+    field 3 0 0 0 1
+    field 4 21.2 1 65.5
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 148 - "" "Soldier 104"
+  component 3
+    field 3 0 0 0 1
+    field 4 22.3 1 65.5
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 149 - "" "Soldier 105"
+  component 3
+    field 3 0 0 0 1
+    field 4 23.4 1 65.5
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 150 - "" "Soldier 106"
+  component 3
+    field 3 0 0 0 1
+    field 4 24.5 1 65.5
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 151 - "" "Soldier 107"
+  component 3
+    field 3 0 0 0 1
+    field 4 25.6 1 65.5
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 152 - "" "Soldier 108"
+  component 3
+    field 3 0 0 0 1
+    field 4 26.7 1 65.5
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 153 - "" "Soldier 109"
+  component 3
+    field 3 0 0 0 1
+    field 4 27.8 1 65.5
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 154 - "" "Soldier 110"
+  component 3
+    field 3 0 0 0 1
+    field 4 28.900002 1 65.5
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 155 - "" "Soldier 111"
+  component 3
+    field 3 0 0 0 1
+    field 4 30 1 65.5
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 156 - "" "Soldier 112"
+  component 3
+    field 3 0 0 0 1
+    field 4 31.1 1 65.5
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 157 - "" "Soldier 113"
+  component 3
+    field 3 0 0 0 1
+    field 4 32.2 1 65.5
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 158 - "" "Soldier 114"
+  component 3
+    field 3 0 0 0 1
+    field 4 33.3 1 65.5
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 159 - "" "Soldier 115"
+  component 3
+    field 3 0 0 0 1
+    field 4 34.4 1 65.5
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 160 - "" "Soldier 116"
+  component 3
+    field 3 0 0 0 1
+    field 4 35.5 1 65.5
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 161 - "" "Soldier 117"
+  component 3
+    field 3 0 0 0 1
+    field 4 36.6 1 65.5
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 162 - "" "Soldier 118"
+  component 3
+    field 3 0 0 0 1
+    field 4 37.7 1 65.5
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 163 - "" "Soldier 119"
+  component 3
+    field 3 0 0 0 1
+    field 4 38.800003 1 65.5
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 164 - "" "Soldier 120"
+  component 3
+    field 3 0 0 0 1
+    field 4 39.9 1 65.5
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 165 - "" "Soldier 121"
+  component 3
+    field 3 0 0 0 1
+    field 4 19 1 66.6
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 166 - "" "Soldier 122"
+  component 3
+    field 3 0 0 0 1
+    field 4 20.1 1 66.6
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 167 - "" "Soldier 123"
+  component 3
+    field 3 0 0 0 1
+    field 4 21.2 1 66.6
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 168 - "" "Soldier 124"
+  component 3
+    field 3 0 0 0 1
+    field 4 22.3 1 66.6
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 169 - "" "Soldier 125"
+  component 3
+    field 3 0 0 0 1
+    field 4 23.4 1 66.6
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 170 - "" "Soldier 126"
+  component 3
+    field 3 0 0 0 1
+    field 4 24.5 1 66.6
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 171 - "" "Soldier 127"
+  component 3
+    field 3 0 0 0 1
+    field 4 25.6 1 66.6
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 172 - "" "Soldier 128"
+  component 3
+    field 3 0 0 0 1
+    field 4 26.7 1 66.6
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 173 - "" "Soldier 129"
+  component 3
+    field 3 0 0 0 1
+    field 4 27.8 1 66.6
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 174 - "" "Soldier 130"
+  component 3
+    field 3 0 0 0 1
+    field 4 28.900002 1 66.6
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 175 - "" "Soldier 131"
+  component 3
+    field 3 0 0 0 1
+    field 4 30 1 66.6
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 176 - "" "Soldier 132"
+  component 3
+    field 3 0 0 0 1
+    field 4 31.1 1 66.6
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 177 - "" "Soldier 133"
+  component 3
+    field 3 0 0 0 1
+    field 4 32.2 1 66.6
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 178 - "" "Soldier 134"
+  component 3
+    field 3 0 0 0 1
+    field 4 33.3 1 66.6
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 179 - "" "Soldier 135"
+  component 3
+    field 3 0 0 0 1
+    field 4 34.4 1 66.6
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 180 - "" "Soldier 136"
+  component 3
+    field 3 0 0 0 1
+    field 4 35.5 1 66.6
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 181 - "" "Soldier 137"
+  component 3
+    field 3 0 0 0 1
+    field 4 36.6 1 66.6
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 182 - "" "Soldier 138"
+  component 3
+    field 3 0 0 0 1
+    field 4 37.7 1 66.6
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 183 - "" "Soldier 139"
+  component 3
+    field 3 0 0 0 1
+    field 4 38.800003 1 66.6
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 184 - "" "Soldier 140"
+  component 3
+    field 3 0 0 0 1
+    field 4 39.9 1 66.6
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 185 - "" "Soldier 141"
+  component 3
+    field 3 0 0 0 1
+    field 4 19 1 67.7
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 186 - "" "Soldier 142"
+  component 3
+    field 3 0 0 0 1
+    field 4 20.1 1 67.7
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 187 - "" "Soldier 143"
+  component 3
+    field 3 0 0 0 1
+    field 4 21.2 1 67.7
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 188 - "" "Soldier 144"
+  component 3
+    field 3 0 0 0 1
+    field 4 22.3 1 67.7
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 189 - "" "Soldier 145"
+  component 3
+    field 3 0 0 0 1
+    field 4 23.4 1 67.7
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 190 - "" "Soldier 146"
+  component 3
+    field 3 0 0 0 1
+    field 4 24.5 1 67.7
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 191 - "" "Soldier 147"
+  component 3
+    field 3 0 0 0 1
+    field 4 25.6 1 67.7
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 192 - "" "Soldier 148"
+  component 3
+    field 3 0 0 0 1
+    field 4 26.7 1 67.7
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 193 - "" "Soldier 149"
+  component 3
+    field 3 0 0 0 1
+    field 4 27.8 1 67.7
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 194 - "" "Soldier 150"
+  component 3
+    field 3 0 0 0 1
+    field 4 28.900002 1 67.7
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 195 - "" "Soldier 151"
+  component 3
+    field 3 0 0 0 1
+    field 4 30 1 67.7
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 196 - "" "Soldier 152"
+  component 3
+    field 3 0 0 0 1
+    field 4 31.1 1 67.7
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 197 - "" "Soldier 153"
+  component 3
+    field 3 0 0 0 1
+    field 4 32.2 1 67.7
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 198 - "" "Soldier 154"
+  component 3
+    field 3 0 0 0 1
+    field 4 33.3 1 67.7
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 199 - "" "Soldier 155"
+  component 3
+    field 3 0 0 0 1
+    field 4 34.4 1 67.7
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 200 - "" "Soldier 156"
+  component 3
+    field 3 0 0 0 1
+    field 4 35.5 1 67.7
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 201 - "" "Soldier 157"
+  component 3
+    field 3 0 0 0 1
+    field 4 36.6 1 67.7
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 202 - "" "Soldier 158"
+  component 3
+    field 3 0 0 0 1
+    field 4 37.7 1 67.7
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 203 - "" "Soldier 159"
+  component 3
+    field 3 0 0 0 1
+    field 4 38.800003 1 67.7
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 204 - "" "Soldier 160"
+  component 3
+    field 3 0 0 0 1
+    field 4 39.9 1 67.7
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 205 - "" "Soldier 161"
+  component 3
+    field 3 0 0 0 1
+    field 4 19 1 68.8
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 206 - "" "Soldier 162"
+  component 3
+    field 3 0 0 0 1
+    field 4 20.1 1 68.8
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 207 - "" "Soldier 163"
+  component 3
+    field 3 0 0 0 1
+    field 4 21.2 1 68.8
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 208 - "" "Soldier 164"
+  component 3
+    field 3 0 0 0 1
+    field 4 22.3 1 68.8
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 209 - "" "Soldier 165"
+  component 3
+    field 3 0 0 0 1
+    field 4 23.4 1 68.8
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 210 - "" "Soldier 166"
+  component 3
+    field 3 0 0 0 1
+    field 4 24.5 1 68.8
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 211 - "" "Soldier 167"
+  component 3
+    field 3 0 0 0 1
+    field 4 25.6 1 68.8
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 212 - "" "Soldier 168"
+  component 3
+    field 3 0 0 0 1
+    field 4 26.7 1 68.8
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 213 - "" "Soldier 169"
+  component 3
+    field 3 0 0 0 1
+    field 4 27.8 1 68.8
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 214 - "" "Soldier 170"
+  component 3
+    field 3 0 0 0 1
+    field 4 28.900002 1 68.8
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 215 - "" "Soldier 171"
+  component 3
+    field 3 0 0 0 1
+    field 4 30 1 68.8
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 216 - "" "Soldier 172"
+  component 3
+    field 3 0 0 0 1
+    field 4 31.1 1 68.8
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 217 - "" "Soldier 173"
+  component 3
+    field 3 0 0 0 1
+    field 4 32.2 1 68.8
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 218 - "" "Soldier 174"
+  component 3
+    field 3 0 0 0 1
+    field 4 33.3 1 68.8
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 219 - "" "Soldier 175"
+  component 3
+    field 3 0 0 0 1
+    field 4 34.4 1 68.8
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 220 - "" "Soldier 176"
+  component 3
+    field 3 0 0 0 1
+    field 4 35.5 1 68.8
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 221 - "" "Soldier 177"
+  component 3
+    field 3 0 0 0 1
+    field 4 36.6 1 68.8
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 222 - "" "Soldier 178"
+  component 3
+    field 3 0 0 0 1
+    field 4 37.7 1 68.8
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 223 - "" "Soldier 179"
+  component 3
+    field 3 0 0 0 1
+    field 4 38.800003 1 68.8
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 224 - "" "Soldier 180"
+  component 3
+    field 3 0 0 0 1
+    field 4 39.9 1 68.8
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 225 - "" "Soldier 181"
+  component 3
+    field 3 0 0 0 1
+    field 4 19 1 69.9
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 226 - "" "Soldier 182"
+  component 3
+    field 3 0 0 0 1
+    field 4 20.1 1 69.9
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 227 - "" "Soldier 183"
+  component 3
+    field 3 0 0 0 1
+    field 4 21.2 1 69.9
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 228 - "" "Soldier 184"
+  component 3
+    field 3 0 0 0 1
+    field 4 22.3 1 69.9
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 229 - "" "Soldier 185"
+  component 3
+    field 3 0 0 0 1
+    field 4 23.4 1 69.9
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 230 - "" "Soldier 186"
+  component 3
+    field 3 0 0 0 1
+    field 4 24.5 1 69.9
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 231 - "" "Soldier 187"
+  component 3
+    field 3 0 0 0 1
+    field 4 25.6 1 69.9
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 232 - "" "Soldier 188"
+  component 3
+    field 3 0 0 0 1
+    field 4 26.7 1 69.9
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 233 - "" "Soldier 189"
+  component 3
+    field 3 0 0 0 1
+    field 4 27.8 1 69.9
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 234 - "" "Soldier 190"
+  component 3
+    field 3 0 0 0 1
+    field 4 28.900002 1 69.9
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 235 - "" "Soldier 191"
+  component 3
+    field 3 0 0 0 1
+    field 4 30 1 69.9
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 236 - "" "Soldier 192"
+  component 3
+    field 3 0 0 0 1
+    field 4 31.1 1 69.9
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 237 - "" "Soldier 193"
+  component 3
+    field 3 0 0 0 1
+    field 4 32.2 1 69.9
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 238 - "" "Soldier 194"
+  component 3
+    field 3 0 0 0 1
+    field 4 33.3 1 69.9
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 239 - "" "Soldier 195"
+  component 3
+    field 3 0 0 0 1
+    field 4 34.4 1 69.9
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 240 - "" "Soldier 196"
+  component 3
+    field 3 0 0 0 1
+    field 4 35.5 1 69.9
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 241 - "" "Soldier 197"
+  component 3
+    field 3 0 0 0 1
+    field 4 36.6 1 69.9
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 242 - "" "Soldier 198"
+  component 3
+    field 3 0 0 0 1
+    field 4 37.7 1 69.9
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 243 - "" "Soldier 199"
+  component 3
+    field 3 0 0 0 1
+    field 4 38.800003 1 69.9
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 244 - "" "Soldier 200"
+  component 3
+    field 3 0 0 0 1
+    field 4 39.9 1 69.9
+    field 5 1 1 1
+  component 15
+    field 48 "8a72a978262e11527a1fa608f7728f9d"
+    field 49 "3d53acec3453a91735b29f5d8cb2897d"
+  component 18
+    field 55 "Soldier"
+    field 62 4
+node 245 - "" "Navigation World 1"
+  component 21
+    field 70 1
+    field 71 0.4
+    field 72 1.8
+    field 73 45
+    field 74 0.4
+    field 75 0.4
+    field 76 0.1
+    field 77 16
+    field 78 -1
+    field 79 -1
+    field 80 1
+    field 81 0
+    field 82 -4657206146248508767
+    field 83 1292964936052486977
+    field 84 36
+    field 85 "navigation/bf5e47af57177aa1.cynavmesh"
+node 246 - "" "Nav Mesh Surface"
+  component 22
+    field 86 1
+    field 87 0 -4 0
+    field 88 96 12 96
+    field 89 false

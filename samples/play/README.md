@@ -56,6 +56,8 @@ text services               on while a text field has the focus, off otherwise (
 game.draw() → present       the picture, letterboxed; the interface over it at the window's size
 ```
 
+A script also turns the wheel: `45 mouse wheel -1` is one notch towards the person at frame 45.
+
 **A script is the only hand.** While an input script plays, the desktop's own keys, pointer, text and
 gamepads are not read, so a scripted run repeats with somebody at the mouse. `turned_away` in the
 `play loop` line counts them.
