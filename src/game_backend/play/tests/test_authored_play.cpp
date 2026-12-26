@@ -222,8 +222,7 @@ CY_TEST_CASE("a terrain, a character and a body below another object are played 
                node(3, "Crate", "9 3 9", std::string(kCrate) + std::string(kStruck), "0") +
                node(4, "Below", "7 2.5 15", mover("3"), "0"));
     CY_REQUIRE(yard_.start().has_value());
-    // The module stands a character by its node's own place, which is under the island for the
-    // second of them. The first is taken out from below it.
+    // Both walk on the island: one still below it, and one a behaviour has taken out.
     const auto player = yard_.session->entity_for(yard_.world.nodes()[2].identity);
     CY_REQUIRE(yard_.session->tree()
                    ->node(player)
@@ -234,7 +233,12 @@ CY_TEST_CASE("a terrain, a character and a body below another object are played 
     CY_CHECK_NEAR(yard_.place(3).x, 9.0F + kAcross, 0.05F);
     CY_CHECK_NEAR(yard_.place(3).y, kUp + kGroundHeight + 0.2F, 0.05F);
     CY_CHECK_EQ(yard_.count(3, "hits"), 1);
-    CY_CHECK_NEAR(yard_.place(2).y, kUp + kGroundHeight + 0.9F, 0.05F);
+    for (const u32 walker : {2U, 4U}) {
+        CY_TEST_INFO("walker ", walker);
+        CY_CHECK_NEAR(yard_.place(walker).x, (walker == 2U ? 5.0F : 7.0F) + kAcross, 0.01F);
+        CY_CHECK_NEAR(yard_.place(walker).y, kUp + kGroundHeight + 0.9F, 0.05F);
+        CY_CHECK_NEAR(yard_.place(walker).z, 15.0F, 0.01F);
+    }
     // And each is stored so that it is drawn where it is, one no longer below the island included.
     for (u32 row = 0; row < 5; ++row) {
         CY_TEST_INFO("node ", row);
@@ -247,7 +251,7 @@ CY_TEST_CASE("a terrain, a character and a body below another object are played 
 namespace {
 
 /// What a Visitor does to itself; `module/players.c`.
-enum class Act : u32 { Nothing, Destroy, Disable, Rise, ComeBack, PutCargoUp };
+enum class Act : u32 { Nothing, Destroy, Disable, Rise, ComeBack, PutCargoUp, Turn };
 
 [[nodiscard]] std::string visitor(Act act, u32 at, bool character) {
     return "  component 2\n    field 4 \"Visitor\"\n    field 12 " +
@@ -283,6 +287,26 @@ constexpr u32 kZone = 1;
 constexpr u32 kOther = 2;
 
 }  // namespace
+
+CY_TEST_CASE("a character below another object keeps the turns its behaviour gives it") {
+    // The other stands in a zone that is turned, turning a little every tick.
+    std::string text = watched("", visitor(Act::Turn, 0, true));
+    const auto put = [&text](std::string_view after, std::string_view old, std::string_view with) {
+        text.replace(text.find(old, text.find(after)), old.size(), with);
+    };
+    put("node 1", "field 1 0 0 0 1", "field 1 0 0.6 0 0.8");
+    put("node 2", "node 2 -", "node 2 1");
+    Yard yard_(text);
+    CY_REQUIRE(yard_.start().has_value());
+    const Vec3 stood = yard_.place(kOther);
+    constexpr u32 kTicks = 30;
+    yard_.run(kTicks);
+    const auto other = yard_.session->entity_for(yard_.world.nodes()[kOther].identity);
+    const cy::Quat turned = yard_.session->tree()->node(other).local_transform().rotation;
+    CY_CHECK(cy::same_rotation(
+        turned, cy::Quat::from_axis_angle(cy::kAxisUp, 0.02F * static_cast<f32>(kTicks)), 1e-3F));
+    CY_CHECK(cy::nearly_equal(yard_.place(kOther), stood, 1e-3F));
+}
 
 CY_TEST_CASE("a trigger authored without a body hears a character come and go once each") {
     Yard yard_(watched(visitor(Act::Nothing, 0, false),

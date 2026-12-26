@@ -9,14 +9,16 @@
  *           exports: hits, ready
  *   Visitor counts what it was told of triggers, and on tick `at` does `act` to itself:
  *           1 destroys its entity, 2 disables its node, 3 goes 50 m up, 4 enables its node again;
- *           5 puts its sibling "Cargo" 50 m up
- *           exports: act (0..5), at (0..1000), enters, exits, solid (contacts that were
+ *           5 puts its sibling "Cargo" 50 m up; 6 is every tick, and turns it a little further
+ *           exports: act (0..6), at (0..1000), enters, exits, solid (contacts that were
  *           solved), character (1: it is a character where its node stands)
- *   Seeker  an agent of navigation world 0 that goes to where its sibling "Goal" stands
+ *   Seeker  an agent of navigation world 0 that goes to where its sibling "Goal" stands, turning
+ *           a little every tick
  *           exports: speed (0..10), character (as Visitor's), arrived, failed (events)
  */
 #include <cy/abi/cy_abi.h>
 
+#include <math.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -44,8 +46,11 @@ typedef struct Player {
     int64_t failed;
 } Player;
 
-/* LocalTransform's reflected fields: four of rotation, then translation. */
+/* Where a node is: under its parent, and in the world as of the last tick. The reflected fields of
+ * both are four of rotation, then translation. */
 enum { kTranslation = 4 };
+static const char* const kUnderParent = "cy::scene::LocalTransform";
+static const char* const kInWorld = "cy::scene::WorldTransform";
 
 static CyInstance player_create(CyEngine engine, CyEntity entity, void* user_data) {
     Player* self = (Player*)calloc(1, sizeof(Player));
@@ -89,24 +94,39 @@ static void idle(CyInstance self, float dt, void* user_data) {
     (void)user_data;
 }
 
-/* A character 1.8 m high where its node stands. */
-static void stand(const Player* self) {
-    CyCharacterDesc desc;
+static void read_position(const Player* self, CyEntity entity, const char* component, float* out) {
     CyWorld world = g_interface->engine_world(self->engine);
-    const CyComponentTypeId place =
-        g_interface->world_find_component(world, "cy::scene::LocalTransform");
+    const CyComponentTypeId place = g_interface->world_find_component(world, component);
     int axis = 0;
+    for (axis = 0; axis < 3; ++axis) {
+        (void)g_interface->component_get_f32(world, entity, place, (uint32_t)(kTranslation + axis),
+                                             &out[axis]);
+    }
+}
+
+/* Turned about the vertical, a little further each tick. */
+static void turn(const Player* self) {
+    CyWorld world = g_interface->engine_world(self->engine);
+    const CyComponentTypeId place = g_interface->world_find_component(world, kUnderParent);
+    const float half = 0.01f * (float)self->ticks;
+    (void)g_interface->component_set_f32(world, self->entity, place, 1, sinf(half));
+    (void)g_interface->component_set_f32(world, self->entity, place, 3, cosf(half));
+}
+
+/* A character 1.8 m high at the place `component` has: its start is a place in the world. */
+static void stand_at(const Player* self, const char* component) {
+    CyCharacterDesc desc;
     memset(&desc, 0, sizeof(desc));
     desc.struct_size = (uint32_t)sizeof(desc);
     desc.radius = 0.3f;
     desc.height = 1.8f;
     desc.start.rotation[3] = 1.0f;
-    for (axis = 0; axis < 3; ++axis) {
-        (void)g_interface->component_get_f32(world, self->entity, place,
-                                             (uint32_t)(kTranslation + axis),
-                                             &desc.start.position[axis]);
-    }
+    read_position(self, self->entity, component, desc.start.position);
     (void)g_interface->character_create(self->engine, self->entity, &desc);
+}
+
+static void stand(const Player* self) {
+    stand_at(self, kInWorld);
 }
 
 static void mover_ready(CyInstance instance, void* user_data) {
@@ -250,7 +270,8 @@ static void rise(const Player* self) {
     }
     put_up(self, self->entity);
     if (self->character > 0.0f) {
-        stand(self);
+        /* Written this tick, so the world does not have it yet; its node has no parent. */
+        stand_at(self, kUnderParent);
     }
 }
 
@@ -262,6 +283,9 @@ static void visitor_fixed_update(CyInstance instance, float dt, void* user_data)
     self->ticks += 1;
     if ((int)self->act == 4 && self->ticks == 1) {
         set_enabled(self, false);
+    }
+    if ((int)self->act == 6) {
+        turn(self);
     }
     if (self->ticks != (int64_t)self->at) {
         return;
@@ -344,16 +368,9 @@ static void seeker_ready(CyInstance instance, void* user_data) {
 
 static void seek(const Player* self) {
     CyEntity goal = CY_ENTITY_NULL;
-    CyWorld world = g_interface->engine_world(self->engine);
-    const CyComponentTypeId place =
-        g_interface->world_find_component(world, "cy::scene::LocalTransform");
     float target[3] = {0.0f, 0.0f, 0.0f};
-    int axis = 0;
     (void)g_interface->node_find(self->engine, self->entity, "../Goal", &goal);
-    for (axis = 0; axis < 3; ++axis) {
-        (void)g_interface->component_get_f32(world, goal, place, (uint32_t)(kTranslation + axis),
-                                             &target[axis]);
-    }
+    read_position(self, goal, kInWorld, target);
     (void)g_interface->nav_agent_move_to(self->engine, self->entity, target);
 }
 
@@ -365,6 +382,7 @@ static void seeker_fixed_update(CyInstance instance, float dt, void* user_data) 
     if (++self->ticks == 1) {
         seek(self);
     }
+    turn(self);
     memset(&state, 0, sizeof(state));
     state.struct_size = (uint32_t)sizeof(state);
     if (g_interface->nav_agent_state(self->engine, self->entity, &state) != CY_RESULT_OK ||
@@ -419,7 +437,7 @@ static void module_initialize(CyEngine engine, CyInitLevel level, void* user_dat
     const CyExportDesc struck[] = {export_of("hits", CY_VAR_I64, 0.0),
                                    export_of("ready", CY_VAR_I64, 0.0)};
     const CyExportDesc visitor[] = {
-        export_of("act", CY_VAR_F32, 5.0),       export_of("at", CY_VAR_F32, 1000.0),
+        export_of("act", CY_VAR_F32, 6.0),       export_of("at", CY_VAR_F32, 1000.0),
         export_of("character", CY_VAR_F32, 1.0), export_of("enters", CY_VAR_I64, 0.0),
         export_of("exits", CY_VAR_I64, 0.0),     export_of("solid", CY_VAR_I64, 0.0)};
     const CyExportDesc seeker[] = {

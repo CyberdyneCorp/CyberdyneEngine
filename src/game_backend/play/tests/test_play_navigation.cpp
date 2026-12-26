@@ -196,6 +196,35 @@ CY_TEST_CASE("a bare node goes up and down with the ground it was baked on") {
     CY_CHECK_NEAR(walk.end.y, 2.4F + (kSlope * (15.0F - walk.end.z)), 0.2F);
 }
 
+CY_TEST_CASE("an agent below another object goes its way and keeps the turns it is given") {
+    // It and its goal are below a camp turned by 73.74 degrees, and stand where the others do.
+    for (const u32 kind : {0U, 2U}) {
+        CY_TEST_INFO("kind ", kind);
+        std::string text = types() + node(0, "Ground", "0 1 0", kTerrain) +
+                           node(1, "Navigation", "0 0 0", recorded(bake())) +
+                           node(2, "Camp", "5 1 5", "") +
+                           node(kSeeker, "Seeker", "-10.16 0.9 0.88", agent_of(kind), "2") +
+                           node(4, "Goal", "-1.52 0.9 -1.64", "", "2");
+        const std::string_view straight = "field 1 0 0 0 1";
+        text.replace(text.find(straight, text.find("\"Camp\"")), straight.size(),
+                     "field 1 0 0.6 0 0.8");
+        Yard yard_(text);
+        yard_.what.navigation = kProject;
+        CY_REQUIRE(yard_.start().has_value());
+        CY_CHECK_NEAR(yard_.place(kSeeker).x, 3.0F, 0.01F);
+        CY_CHECK_NEAR(yard_.place(kSeeker).z, 15.0F, 0.01F);
+        yard_.run(30);
+        const auto seeker = yard_.session->entity_for(yard_.world.nodes()[kSeeker].identity);
+        CY_CHECK(cy::same_rotation(yard_.session->tree()->node(seeker).local_transform().rotation,
+                                   cy::Quat::from_axis_angle(cy::kAxisUp, 0.02F * 30.0F), 1.0e-3F));
+        const Walk walk = follow(yard_, 600);
+        CY_CHECK_GT(walk.east, kGap - 0.1F);
+        CY_CHECK_NEAR(walk.end.x, 3.0F, 0.5F);
+        CY_CHECK_NEAR(walk.end.z, 6.0F, 0.5F);
+        CY_CHECK_EQ(yard_.count(kSeeker, "arrived"), 1);
+    }
+}
+
 CY_TEST_CASE("an agent takes the same way every time") {
     const auto recorded_run = [] {
         Yard yard_(walled(node(kSeeker, "Seeker", "3 1.9 15", seeker("4", true))));
