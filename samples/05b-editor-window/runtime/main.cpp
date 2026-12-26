@@ -101,6 +101,7 @@
 #if defined(CY_EDITOR_WINDOW_HAS_VFX)
 #    include "scene_vfx_runtime.h"
 #endif
+#include "driven_camera.h"
 #include "gi_runtime.h"
 #include "graph_runtime.h"
 #include "service_queue.h"
@@ -1794,6 +1795,9 @@ void follow_play_camera(Host& host) noexcept {
     host.camera.fov_y_radians = driven->lens.vertical_fov_radians();
     host.camera.near_plane = driven->lens.gameplay.near_plane;
     host.view = view_of(host.camera, host.options.width, host.options.height);
+    if (host.authored_frame != nullptr) {
+        host.authored_frame->look_through(driven_camera(*driven));
+    }
     if (!host.play_shown) {
         host.play_shown = true;
         std::fprintf(stderr, "%s: the Game view shows the game's camera\n", kTag);
@@ -1803,6 +1807,9 @@ void follow_play_camera(Host& host) noexcept {
 /// Render one frame, composite the gizmo into it, and publish it.
 [[nodiscard]] bool publish_frame(Host& host, f32 phase, f32 time_seconds) noexcept {
     host.camera = host.editor_camera ? host.asked_camera : host.scene->camera_at(phase);
+    if (host.authored_frame != nullptr) {
+        host.authored_frame->look_through(host.game_camera);
+    }
     if (host.game_camera != ~u64{0} && host.authored_frame != nullptr) {
         (void)host.authored_frame->scene_camera(host.view_world->world(), host.game_camera,
                                                 host.camera);

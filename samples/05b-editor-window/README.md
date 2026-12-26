@@ -24,6 +24,19 @@ those handles into the frame and publishes exactly those handles to the editor, 
 hit-tests what it was sent. Until M7 the viewport showed a magenta test pattern from a fixture in
 the editor's own Cargo workspace.
 
+## A still view holds still
+
+Temporal anti-aliasing moves the camera by part of a pixel each frame and averages the frames. A frame
+that drops that average shows the movement, so a viewport that dropped it on every frame shook.
+`runtime/frame_history.h` decides, once a frame and after everything is known, whether a frame starts
+afresh. It does after an edit to a light, a material, a tint, the terrain or the painted plants, when
+an object comes or goes, when global illumination is turned on or off, when the view goes through
+another camera, and when the camera turns by more than 45 degrees or goes more than 4 metres in one
+frame. It does not when objects or the camera move: motion vectors follow those.
+
+Anything new the frame is shaded with has to be signed (`AuthoredFrame::sign_shading`) before
+`capture`. The views of the global illumination are drawn afresh on every frame.
+
 ## Previewing an authored Ocean
 
 Create an Ocean in the Hierarchy or open the [pier scene](runtime/tests/ocean.cyworld).
