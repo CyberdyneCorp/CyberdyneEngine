@@ -1,0 +1,34 @@
+Mutation proofs for answer-one-zero-core-tooling.
+
+Each line is one fault put back alone, the named check run, and the file restored. RED means the
+check failed. Linux, 2026-12-25.
+
+Recipes (tools/ci/test_recipe_effects.py)
+  maintenance-clean without _confirm                                   RED, and check_patterns RED
+  maintenance-clean without the tracked-file guard                     RED
+  build-engine ignoring a failed configure (`|| true`)                 RED, and check_patterns RED
+  build-engine passing an option the preset does not carry             RED
+  _report-overrides silent                                             RED
+  CY_RESERVED_CORES not listed by _overrides                           RED, and check_patterns RED
+  _ctest running a named test through a label                          RED
+  diagnose-profile keeping the previous capture                        RED
+  _report-override (singular) silent                                   GREEN: the recipes this was
+      tried on reach build-engine, which reports the override itself through _report-overrides
+
+Patterns (tools/workflow/check_patterns.py), beside its own refused inputs in --selftest
+  a recipe comparing file times                                        RED
+  a guide giving a raw ctest line                                      RED
+  a recipe described by the tail of a paragraph                        RED
+
+Environment (tools/ci/test_env_doctor.py)
+  any slangc accepted                                                  RED
+  a validation layer of any version accepted                           RED
+  a missing validation layer reported ok                               RED
+
+Bundle (tools/trace/test_bundle.py)
+  this machine's paths kept in the configuration                       RED
+  an absent part left out of the manifest                              RED
+  --verify not comparing digests                                       RED
+
+Built-in font (make_builtin_font.py --check)
+  one glyph row changed in the BDF                                     RED
