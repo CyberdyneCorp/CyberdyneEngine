@@ -327,7 +327,11 @@ CY_TEST_CASE("a level's baked navigation is carried, or refused by its number") 
     };
     const Parts level(kLevel + "/export/yard.cyground");
     std::string detail;
-    CY_CHECK_EQ(cook(level, detail), std::string());
+    const std::string whole = cook(level, detail);
+    CY_CHECK_EQ(whole, std::string());
+    if (!whole.empty()) {
+        return;  // There is nothing below to read, and reading it would end the suite.
+    }
     CY_CHECK(slurp(folder.at("out/project/navigation/" + baked)) ==
              slurp(kLevel + "/navigation/" + baked));
     files::remove_all(folder.at("out"));
