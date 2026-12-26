@@ -168,13 +168,24 @@ namespace fs {
 /// recognises it and because a project's own tooling should not have to guess.
 inline constexpr const char* kTemporarySuffix = ".cytmp";
 
+/// Whether an atomic write waits for the disk to hold the bytes before it names the file.
+enum class Durability : u8 {
+    /// It waits, so a power cut leaves the old file or the new one. For what cannot be made again.
+    Flushed,
+    /// It does not. A killed process still leaves one or the other, but a power cut may leave the
+    /// new file short: only for what is checked when it is read, or can be made again. The wait is
+    /// milliseconds a file on an idle disk and can be seconds on a busy one.
+    Unflushed,
+};
+
 /// Write a whole file atomically: to `<path>.<n>.cytmp`, flushed, then renamed over `path`.
 ///
 /// `core-assets-and-io` — "Interrupted save": a process killed during a save leaves the previous
 /// file intact and a temporary that is discarded on next start. Rename is atomic on every
 /// filesystem the engine targets, so the file at `path` is at every instant either entirely the old
 /// contents or entirely the new.
-[[nodiscard]] Status write_atomic(const char* path, const void* data, usize size) noexcept;
+[[nodiscard]] Status write_atomic(const char* path, const void* data, usize size,
+                                  Durability durability = Durability::Flushed) noexcept;
 
 /// `write_atomic` for a file that, once written, never changes: the temporary is published under
 /// `path` only if nothing is there yet, and `AlreadyExists` is answered — with the file at `path`
@@ -185,8 +196,8 @@ inline constexpr const char* kTemporarySuffix = ".cytmp";
 /// `MoveFileEx` cannot replace a file another thread or process has open (a reader, a concurrent
 /// rename finishing, a virus scanner), so two workers producing one artefact made one of them
 /// fail. Not replacing means the second writer never touches the published file at all.
-[[nodiscard]] Status write_atomic_no_replace(const char* path, const void* data,
-                                             usize size) noexcept;
+[[nodiscard]] Status write_atomic_no_replace(const char* path, const void* data, usize size,
+                                             Durability durability = Durability::Flushed) noexcept;
 
 /// Remove the temporaries an interrupted save left in a directory. Called at start-up on the user
 /// mount; it is the second half of the interrupted-save requirement, and it reports how many it

@@ -778,7 +778,7 @@ mkdir -p /tmp/cy-clouds/{baseline,reference}
 sample=build/dev/samples/10-world/cy_sample_world
 "$sample" --frames /tmp/cy-clouds/baseline --regions 4 --seconds 2 --fps 4 --seed 20260913
 "$sample" --frames /tmp/cy-clouds/reference --regions 4 --seconds 2 --fps 4 --seed 20260913 --reference-clouds
-ctest --test-dir build/dev -R 'smoke.world_reference_clouds' --output-on-failure
+just test-named smoke.world_reference_clouds
 ```
 
 Compare the corresponding frames, not different times or cameras. The smoke check also

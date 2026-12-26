@@ -24,7 +24,7 @@ cy_sample_third-person --render <dir>          the run drawn at 1920x1080: seven
     --no-shadows   --no-validation   --stills <every n>   --trace <every n>   --frames <n>
 just capture-third-person                      the images and the video below
 just capture-play-tps                          the played film and its stills
-ctest -R third_person                          the run, its digest, the golden, the budget, the play
+just test-named third_person                   the run, its digest, the golden, the budget, the play
 ```
 
 ## Playing it

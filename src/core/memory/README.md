@@ -373,7 +373,7 @@ firewall shape M8.c found in two other modules:
 
 What closing this needs, stated so the next reader does not re-derive it: one place in the runtime
 that owns a `TrackingAllocator` over the process allocator in development builds, and one caller per
-report — a `just diagnose-memory` recipe and a frame-loop hook are the two obvious ones. It is a
+report — a new recipe in `just/diagnose.just` and a frame-loop hook are the two obvious ones. It is a
 change to `src/runtime/` and to `just/diagnose.just`, not to this module.
 
 ### The row at Complete grade

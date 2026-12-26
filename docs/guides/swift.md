@@ -1333,7 +1333,7 @@ Build button, writes them from the game each frame, and builds a worker when the
 just run-sample rts-api
 just run-sample rts-api --no-systems      # the scheduler's control: trainUnits never runs
 just run-sample rts-api --no-ui           # the interface's control: no HUD, the Build click is the world's
-ctest --test-dir build/dev -R rts_api_sample --output-on-failure    # integration.rts_api_sample
+just test-named rts_api_sample    # integration.rts_api_sample
 ```
 
 | File | What it holds |
@@ -1804,7 +1804,7 @@ To run the package's cases:
 
 ```sh
 python3 bindings/swift/tools/cy_swift_module.py --test    # swift test over bindings/swift
-ctest --test-dir build/dev -R swift --output-on-failure   # swift_overlay, _gen, _no_runtime, _package, _reload, _module_depends
+just test-named swift    # swift_overlay, _gen, _no_runtime, _package, _reload, _module_depends
 just quality-swift-format                                 # swift-format over bindings/swift/ and samples/04-character/game/
 ```
 

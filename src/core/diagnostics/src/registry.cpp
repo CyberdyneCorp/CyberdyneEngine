@@ -8,6 +8,7 @@
 
 #include <cy/core/diagnostics/field.h>
 
+#include <atomic>
 #include <cstring>
 #include <mutex>
 
@@ -24,14 +25,17 @@ struct FieldEntry {
     Privacy privacy = Privacy::Secret;  // the safe default: an entry never filled exports nothing
 };
 
+/// The mutex serialises registration only. A lookup reads a count published after its entry was
+/// filled, so the crash handler can resolve a name whatever another thread was registering when the
+/// process faulted.
 struct Registry {
     std::mutex mutex;
     const char* names[kMaxNames] = {};
     const char* categories[kMaxCategories] = {};
     FieldEntry fields[kMaxFields] = {};
-    u32 name_count = 0;
-    u32 category_count = 0;
-    u32 field_count = 0;
+    std::atomic<u32> name_count{0};
+    std::atomic<u32> category_count{0};
+    std::atomic<u32> field_count{0};
     u32 rejected = 0;
 };
 
@@ -48,7 +52,9 @@ bool same_text(const char* a, const char* b) noexcept {
 
 /// Find `name` in a dense table of `count` entries, or append it. Ids are one-based; zero is the
 /// invalid id, which is what an overflow returns.
-u32 intern(const char** table, u32 capacity, u32& count, u32& rejected, const char* name) noexcept {
+u32 intern(const char** table, u32 capacity, std::atomic<u32>& published, u32& rejected,
+           const char* name) noexcept {
+    const u32 count = published.load(std::memory_order_relaxed);
     for (u32 index = 0; index < count; ++index) {
         if (same_text(table[index], name)) {
             return index + 1;
@@ -59,8 +65,8 @@ u32 intern(const char** table, u32 capacity, u32& count, u32& rejected, const ch
         return 0;
     }
     table[count] = name;
-    ++count;
-    return count;
+    published.store(count + 1, std::memory_order_release);
+    return count + 1;
 }
 
 }  // namespace
@@ -89,24 +95,24 @@ FieldId register_field(const char* name, FieldType type, Privacy privacy) noexce
     }
     Registry& table = registry();
     const std::lock_guard<std::mutex> guard(table.mutex);
-    for (u32 index = 0; index < table.field_count; ++index) {
+    const u32 count = table.field_count.load(std::memory_order_relaxed);
+    for (u32 index = 0; index < count; ++index) {
         if (same_text(table.fields[index].name, name)) {
             return index + 1;
         }
     }
-    if (table.field_count == kMaxFields) {
+    if (count == kMaxFields) {
         ++table.rejected;
         return kInvalidField;
     }
-    table.fields[table.field_count] = FieldEntry{name, type, privacy};
-    ++table.field_count;
-    return table.field_count;
+    table.fields[count] = FieldEntry{name, type, privacy};
+    table.field_count.store(count + 1, std::memory_order_release);
+    return count + 1;
 }
 
 bool lookup_field(FieldId id, FieldInfo& out) noexcept {
-    Registry& table = registry();
-    const std::lock_guard<std::mutex> guard(table.mutex);
-    if (id == kInvalidField || id > table.field_count) {
+    const Registry& table = registry();
+    if (id == kInvalidField || id > table.field_count.load(std::memory_order_acquire)) {
         return false;
     }
     const FieldEntry& entry = table.fields[id - 1];
@@ -115,16 +121,17 @@ bool lookup_field(FieldId id, FieldInfo& out) noexcept {
 }
 
 const char* lookup_name(NameId id) noexcept {
-    Registry& table = registry();
-    const std::lock_guard<std::mutex> guard(table.mutex);
-    return (id == kInvalidName || id > table.name_count) ? nullptr : table.names[id - 1];
+    const Registry& table = registry();
+    return (id == kInvalidName || id > table.name_count.load(std::memory_order_acquire))
+               ? nullptr
+               : table.names[id - 1];
 }
 
 const char* lookup_category(CategoryId id) noexcept {
-    Registry& table = registry();
-    const std::lock_guard<std::mutex> guard(table.mutex);
-    return (id == kInvalidCategory || id > table.category_count) ? nullptr
-                                                                 : table.categories[id - 1];
+    const Registry& table = registry();
+    return (id == kInvalidCategory || id > table.category_count.load(std::memory_order_acquire))
+               ? nullptr
+               : table.categories[id - 1];
 }
 
 RegistryStats registry_stats() noexcept {

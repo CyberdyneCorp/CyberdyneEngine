@@ -1,0 +1,24 @@
+{
+  "names": {
+    "taken": ["Yard", "My Game", "Öde Wüste 2", "東京", "R.O.A.D", "Rock & Roll!", "Condor", "x-1_b"],
+    "refused": [
+      "a/b", "a\\b", "Half: Life", "Who?", "Star*", "\"Quoted\"", "<tag>", "a|b",
+      "two\nlines", "a\tb", "del\u007f", " Yard", "Yard ", ".hidden", "..", "Yard.", "-rf",
+      "CON", "nul", "com1.txt", "!!!", "& &",
+      "a name that goes on for much longer than any game has ever been called",
+      "ああああああああああああああああああああああ"
+    ]
+  },
+  "versions": {
+    "taken": ["0.1.0", "1.20.3", "2.0.0-beta.1", "1.0.0+42"],
+    "refused": ["1", "1.0", "v1.0.0", "01.0.0", "1.0.0 ", "1.0.0-", "1.0.0/2", "1.0.0-β", "latest"]
+  },
+  "programs": {
+    "Yard": "yard",
+    "My  Game!": "my-game",
+    "R.O.A.D": "r.o.a.d",
+    "Rock & Roll": "rock-roll",
+    "Öde": "öde",
+    "x-1_b": "x-1_b"
+  }
+}

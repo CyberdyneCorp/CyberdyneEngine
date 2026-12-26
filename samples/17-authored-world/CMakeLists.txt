@@ -75,7 +75,7 @@ cy_add_module(
     NAME cy_world_cook
     LAYER tools
     TYPE EXECUTABLE
-    SOURCES cook_main.cpp world_cook.cpp world_navigation.cpp
+    SOURCES cook_main.cpp game_icon.cpp world_cook.cpp world_navigation.cpp
             "${authored_viewport}/authored_components.cpp" "${authored_viewport}/nav_author.cpp"
                 "${authored_viewport}/nav_sources.cpp"
     PRIVATE_DEPENDENCIES cy_sample_authored_world cy_world_material_cook cy_sample_plant_trunks
@@ -221,6 +221,7 @@ cy_add_module(
     ALIAS cy::sample-authored-world
     SOURCES
         main.cpp
+        game_icon.cpp
         world_game.cpp
         world_view.cpp
         "${authored_viewport}/scene_materials_shipped.cpp"

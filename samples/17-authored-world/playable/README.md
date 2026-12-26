@@ -13,6 +13,8 @@ just package world linux --profile dev --project samples/17-authored-world/playa
 
 | File | What it is |
 |---|---|
+| `project.json` | Its name, version and icon, which the packaged game carries |
+| `icon.png` | The icon, drawn by [`make_yard_icon.py`](../../../tools/content/make_yard_icon.py) and so under the repository's own licence |
 | `worlds/yard.cyworld` | The world, as the editor saved it |
 | `author.cyscript` | The editor commands that make it; `just author-playable-world` runs them |
 | `game/Walker.swift` | The player: a character, moved by `move`, `sprint` and `jump`, and a camera behind it |

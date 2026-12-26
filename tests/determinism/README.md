@@ -124,7 +124,7 @@ it is a property of.
 ## Regenerating the golden artefacts, deliberately
 
 ```
-CY_DETERMINISM_RECORD_GOLDEN=1 ctest --test-dir <build> -R determinism.golden_replay
+CY_DETERMINISM_RECORD_GOLDEN=1 just test-named determinism.golden_replay
 ```
 
 rewrites both files **and fails the run**, so a regeneration cannot happen by accident inside a green

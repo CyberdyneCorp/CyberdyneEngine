@@ -156,7 +156,7 @@ Each `RegionTile` has the revision that made it, so a holder can copy only what 
 
 ## Suites
 
-    ctest --test-dir build/<label> -R "terrain" --output-on-failure
+    just test-named terrain
 
 `terrain` is the unit suite. `terrain_authoring` (the modifier stack), `terrain_persistence` (the
 overlay round trip and the replication message), `terrain_geometry` (meshing, watertightness,

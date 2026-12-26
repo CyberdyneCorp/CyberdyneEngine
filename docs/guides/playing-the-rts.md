@@ -13,7 +13,7 @@ just play-rts --replay game.log                watch a recorded session
 just play-rts --audio simulated                miniaudio's null device in place of the sound card
 just play-rts --settings my.cfg                the player's settings from another file
 just capture-rts-play                          the README's images and video
-ctest -R rts_api_play                          integration.rts_api_play and smoke.rts_api_play
+just test-named rts_api_play                   integration.rts_api_play and smoke.rts_api_play
 ```
 
 The controls are in [the sample's README](../../samples/13-rts-api/README.md#playing-the-rts).

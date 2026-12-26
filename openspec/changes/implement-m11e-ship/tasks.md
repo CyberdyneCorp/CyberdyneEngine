@@ -365,7 +365,7 @@ re-reads this list against its own ledger run, deletes what it finished, and add
       (`m11d:msaa-through-the-graph`, `m11d:multiview-by-capability`, both proven against a built
       tree); section 2's mobile pipeline differences are what is left of the row's Complete cell,
       and `m11d:forward-clustered-desktop-floor` holds the row at Working until then
-- [ ] 5b.4 **`maintenance-clean` still refuses naming task "2.1.5"**, which is no rung at all
+- [x] 5b.4 **`maintenance-clean` still refuses naming task "2.1.5"**, which is no rung at all
       (`just/maintenance.just:22`). It is `developer-workflow-and-just`'s — M11.d's row — and the
       third of the three stale refusals task 4.5 found; `build-shaders` and the four `release-*`
       recipes no longer refuse. `m11d:developer-workflow-recipes` now fails naming the line, so the
@@ -373,7 +373,8 @@ re-reads this list against its own ledger run, deletes what it finished, and add
       check receives it. **M11.d fixed the label**: the recipe now refuses naming **M11.e**, whose
       sweep implements it, and `tools/ci/test_recipes.py`'s *"a refusing recipe names a rung that
       exists and is open"* — which is 4.5's check, run on every pull request — fails on a refusal
-      naming no rung or a rung whose gate is green. Implementing `maintenance-clean` is still here
+      naming no rung or a rung whose gate is green. `answer-one-zero-core-tooling` implements
+      it: named components, sizes, a confirmation, and nothing git tracks
 - [ ] 5b.5 **The shipped frame's two swapchain-boundary hazards** (M11.d section 8):
       `SYNC-HAZARD-PRESENT-AFTER-WRITE`, one per frame, removed by giving `access.cpp`'s `Present` row
       `Stage::AllCommands` (measured, then reverted, because that row is the render graph's own

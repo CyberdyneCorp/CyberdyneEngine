@@ -1,0 +1,29 @@
+Linux x86_64, dev profile, ext4 on a disk other work was using.
+
+A PACKAGED GAME STARTED TWICE AT ONCE, over a cache that did not exist: 200 pairs, the sample world (13 files,
+28.7 MB), `--check`, a new user directory for each pair.
+
+  before   113 of 400 launches refused to start
+             the content cannot be made ready: cannot move …/dirt_albedo.png.partial into place:
+             No such file or directory
+  after      0 of 400
+
+THE TESTS, integration.ship_manifest built with the old installation.cpp and settings.cpp, 60 runs of each case,
+and with the new ones, 100 runs of each:
+
+                                                                               old: failed   new: failed
+  a launch leaves alone the file another copy is still writing                    60 of 60      0 of 100
+  copies of a game launched at once for the first time all start                  60 of 60      0 of 100
+  a killed launch's unfinished file is never used, and is removed once it is old  60 of 60      0 of 100
+  copies of a game launched at once for the first time read whole settings        58 of 60      0 of 100
+
+The first holds the race still and does not depend on timing: it puts the file a second copy would be writing on
+disk, and the old code takes it away every time.
+
+UNPACKING, one copy alone, median of 20 first launches, twice each and alternating:
+
+  before   22.9 and 22.8 ms
+  after    25.9 and 23.4 ms
+
+WAITING FOR THE DISK. The first version of this change used `write_atomic` as it was, which flushes each file.
+On the same busy disk integration.ship_manifest then took 0.5 to 49 s, against 0.2 to 0.5 s without.

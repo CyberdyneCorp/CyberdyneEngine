@@ -1,0 +1,64 @@
+Mutation proofs for answer-one-zero-core-tooling.
+
+Each line is one fault put back alone, the named check run, and the file restored. RED means the
+check failed. Linux, 2026-12-25.
+
+Recipes (tools/ci/test_recipe_effects.py)
+  maintenance-clean without _confirm                                   RED, and check_patterns RED
+  maintenance-clean without the tracked-file guard                     RED
+  build-engine ignoring a failed configure (`|| true`)                 RED, and check_patterns RED
+  build-engine passing an option the preset does not carry             RED
+  _report-overrides silent                                             RED
+  CY_RESERVED_CORES not listed by _overrides                           RED, and check_patterns RED
+  _ctest running a named test through a label                          RED
+  diagnose-profile keeping the previous capture                        RED
+  _report-override (singular) silent                                   GREEN: the recipes this was
+      tried on reach build-engine, which reports the override itself through _report-overrides
+
+Patterns (tools/workflow/check_patterns.py), beside its own refused inputs in --selftest
+  a recipe comparing file times                                        RED
+  a guide giving a raw ctest line                                      RED
+  a recipe described by the tail of a paragraph                        RED
+
+Environment (tools/ci/test_env_doctor.py)
+  any slangc accepted                                                  RED
+  a validation layer of any version accepted                           RED
+  a missing validation layer reported ok                               RED
+
+Bundle (tools/trace/test_bundle.py)
+  this machine's paths kept in the configuration                       RED
+  an absent part left out of the manifest                              RED
+  --verify not comparing digests                                       RED
+
+Built-in font (make_builtin_font.py --check)
+  one glyph row changed in the BDF                                     RED
+
+Crash report and assertions (dev profile, the named target rebuilt for each)
+  the log and trace tails never filled                                 diagnostics.crash RED
+  records the consumer had not drained left out of the log tail        diagnostics.crash RED
+  the export policy not applied to the log tail's fields               diagnostics.crash RED
+  the module build-id not written                                      diagnostics.crash_symbols RED
+  closing the trace removing the crash handler's bridge                integration.diagnostics_assertions RED
+  a failed ensure aborting                                             integration.diagnostics_assertions RED
+  a failed ensure reporting every time                                 integration.diagnostics_assertions RED
+  a failed ensure triggering no capture                                integration.diagnostics_assertions RED
+  the runtime not bridging assertions (the code before this change)    smoke.startup_order RED
+
+The pattern check in a copy with no repository
+  `git ls-files` required to succeed (as first written)                `just roadmap-test` RED: every
+      `workflows` criterion runs in such a copy. Held now by a --selftest case
+
+After review, 2026-12-26 (dev profile, the named targets rebuilt for each)
+  the tails not armed by the crash handler (as first written: empty    diagnostics.crash, smoke.startup_order and
+      in a process that never opened a trace)                              integration.diagnostics_log RED
+  a failed assertion logged only while a trace is open                 diagnostics.crash RED
+  the report's site not given                                          diagnostics.crash RED
+  the report's message not given                                       diagnostics.crash RED
+  the message written with the path it quotes                          diagnostics.crash RED
+  the frame record unnamed when no trace opened                        diagnostics.crash RED
+  verbose records kept with no trace open                              integration.diagnostics_log RED
+  the runtime not bridging base's diagnostics                          smoke.startup_order RED
+  the reader's directory hard-coded under HOME                         diagnostics.crash and test_bundle.py RED
+  two logs with one name packed under it                               test_bundle.py RED
+  --verify accepting a file listed twice                               test_bundle.py RED
+  another configuration's options packed                               test_bundle.py RED

@@ -466,4 +466,11 @@ void capture_on_assertion() noexcept {
     (void)write_capture(state, CaptureTrigger::Assertion);
 }
 
+void capture_on_ensure(u64 line) noexcept {
+    const Buffer& state = buffer();
+    if (state.open.load(std::memory_order_acquire) && state.config.on_assertion) {
+        (void)capture_trigger(CaptureTrigger::Assertion, line);
+    }
+}
+
 }  // namespace cy::diag

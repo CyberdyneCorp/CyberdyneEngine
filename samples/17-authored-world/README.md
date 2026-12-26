@@ -7,7 +7,9 @@ broadleaf trees, shrubs, ferns and grass painted on the ground. This sample turn
 like it, into a game that holds the same ground and the same plants.
 
 `playable/` is a second project, a level to play: a road, a pit, crates, a gate and a player, a relic and its
-guard, driven by five Swift behaviours in `playable/game/`.
+guard, driven by five Swift behaviours in `playable/game/`. Its `project.json` declares a name, a version and an
+icon, and the packaged game carries them; [the shipping
+guide](../../docs/guides/shipping.md#a-world-made-in-the-editor) says how.
 
 ![The packaged level being played](../../docs/design/images/packaged-playable-world.png)
 
@@ -112,10 +114,11 @@ it with the same code.
 - `smoke.world_module_build`: the level's Swift, compiled before the entries below and outside their time.
 - `smoke.playable_world` (`tools/ship/test_playable_world.py`): the level made by the editor, packaged, played
   twice with a recording, compared with the editor's Play mode, and heard; played by a project's own keys; an
-  altered or missing module refused. In a build with no shader compiler it checks that the level is refused,
-  and plays a copy in one colour.
-- `smoke.playable_world_faults` (the same file, `--faults`): a behaviour that throws, and a world the packager
-  refuses.
+  altered or missing module refused; installed in a home of its own and started from its menu entry, under the
+  project's name and icon. In a build with no shader compiler it checks that the level is refused, and plays a
+  copy in one colour.
+- `smoke.playable_world_faults` (the same file, `--faults`): a behaviour that throws, and the worlds, the name
+  and the icon the packager refuses.
 - `smoke.editor_window_play` and `smoke.editor_window_play_input` (`samples/05b-editor-window/`): the level in the
   editor's own window, first untouched, then played with a synthesised keyboard and mouse.
 - `smoke.ship_games` packages and launches it with the other games.
@@ -134,5 +137,5 @@ it with the same code.
 - The navigation mesh stays as it was baked: nothing that moves opens or closes a way.
 - Cut-out and see-through graphs cannot be packaged; the viewport does not draw them either.
 - Linux with Vulkan only.
-- The game's name and icon are the sample's, whatever project is packaged.
+- One icon size, which desktops scale, and one name for every language.
 - One terrain, unrotated and unscaled, as in the viewport.

@@ -16,6 +16,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import zipfile
 
 # What "contains no absolute path from the build machine" looks like as a pattern. The same three
 # shapes the `m9:crash-artefact-paths` ledger criterion greps for, held here as well so the property
@@ -34,6 +35,9 @@ SKIP_REASON = {
     "mode-not-available": "UndefinedBehaviorSanitizer diagnoses the fault before the signal",
 }
 
+PROBE_SOURCE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "crash_probe.cpp")
+
+# Everything here is required with a trace open and without one: a shipped game opens none.
 REQUIRED = (
     ("cyberdyne-crash-report", "the artefact identifies itself"),
     ("engine_version: 0.0.0-probe", "the build that produced it"),
@@ -42,6 +46,20 @@ REQUIRED = (
     ("last_frame: 4242", "the last frame the process reached"),
     ("[breadcrumbs]", "the breadcrumb ring"),
     ("level.transition", "a breadcrumb that survived the crash"),
+    ("os: ", "the operating system it ran on"),
+    ("processors: ", "the machine it ran on"),
+    ("thread: ", "the thread that died"),
+    ("[log]", "the log tail"),
+    ("info probe probe.drained", "a log line the consumer had already taken"),
+    ("error probe probe.save_failed", "a log line the consumer never reached"),
+    ("warning probe diagnostic", "a warning that came through base's sink"),
+    ("diagnostic_message=a warning from a layer above", "and what it said"),
+    ("probe_message=cannot open slot1.sav", "its fields, with the player's path reduced to a name"),
+    ("probe_retries=3", "its typed values"),
+    ("probe_token=<redacted>", "the credential, withheld and said to be"),
+    ("[trace]", "the trace tail"),
+    ("frame.begin trace frame a=4242", "the frame it was in, by name"),
+    ("instant probe probe.working", "the last trace event before the fault"),
     ("[modules]", "the module table captured when the handler installed"),
     ("[backtrace]", "the backtrace section"),
     ("[end]", "the report is complete, not truncated"),
@@ -63,25 +81,41 @@ def run(probe: str, directory: str, mode: str) -> tuple[int, str]:
     return completed.returncode, lines[0]
 
 
-def check(report: str, mode: str) -> int:
-    failures = 0
-    for needle, why in REQUIRED:
-        if needle not in report:
-            print(f"missing {needle!r}: {why}", file=sys.stderr)
-            failures += 1
-    # The fault by the platform's own name for it: a signal on POSIX, a structured exception on
-    # Windows, where the same store is an access violation and there is no SIGSEGV to name.
-    fault_name = "EXCEPTION_ACCESS_VIOLATION" if sys.platform == "win32" else "SIGSEGV"
-    if mode == "segv" and fault_name not in report:
-        print("the signal is not named in the report", file=sys.stderr)
-        failures += 1
+def phrases_of(mode: str) -> list[str]:
+    """What this way of dying must put in the report, beyond what every report carries."""
+    if mode in ("segv", "untraced"):
+        # The fault by the platform's own name for it: a signal on POSIX, a structured exception on
+        # Windows, where the same store is an access violation and there is no SIGSEGV to name.
+        fault = "EXCEPTION_ACCESS_VIOLATION" if sys.platform == "win32" else "SIGSEGV"
+        return [fault, "\npc: 0x"]
+    if mode == "fatal":
+        # A shipped game opens no trace. Its fatal assertion still says what was false, where, and
+        # what its author wrote about it, in the fault and as the last log line.
+        return ["fatal assertion", "\ndetail: argc < 0\n", *site_of("CY_FATAL_ASSERT(argc"),
+                "\nmessage: the save index is corrupt: index.db\n", "fatal assert assertion.failed at "]
     if mode == "assert":
         # A failed CY_ASSERT is a fault the engine detected itself, and it produces the same
         # artefact a signal does, naming the expression that was false.
-        for needle in ("fatal assertion", "resident < 0"):
-            if needle not in report:
-                print(f"the assertion report is missing {needle!r}", file=sys.stderr)
-                failures += 1
+        return ["fatal assertion", "resident < 0", *site_of("CY_ASSERT_MSG(resident")]
+    return []
+
+
+def site_of(statement: str) -> list[str]:
+    """The `site:` line for the probe's statement: its file, and the line it is on today."""
+    with open(PROBE_SOURCE, encoding="utf-8") as source:
+        line = next(number for number, text in enumerate(source, 1) if statement in text)
+    return ["\nsite: ", f"crash_probe.cpp:{line}\n"]
+
+
+def check(report: str, mode: str) -> int:
+    wanted = REQUIRED + tuple((phrase, f"what a {mode} says") for phrase in phrases_of(mode))
+    missing = [(needle, why) for needle, why in wanted if needle not in report]
+    for needle, why in missing:
+        print(f"missing {needle!r}: {why}", file=sys.stderr)
+    failures = len(missing)
+    if "hunter2" in report:
+        print("the report carries a field classified Secret", file=sys.stderr)
+        failures += 1
     # One frame per line, each carrying an address; a report with none is valid only on a platform
     # that provides no backtrace, and says so.
     section = report.split("[backtrace]", 1)[-1]
@@ -89,8 +123,7 @@ def check(report: str, mode: str) -> int:
     if len(frames) < 3 and "<no backtrace available" not in section:
         print(f"the backtrace has {len(frames)} frames", file=sys.stderr)
         failures += 1
-    failures += check_no_paths(report, section)
-    return failures
+    return failures + check_no_paths(report, section)
 
 
 def check_no_paths(report: str, backtrace: str) -> int:
@@ -148,42 +181,105 @@ def check_reader(inspect: str, report: str) -> int:
     return failures
 
 
+def check_bundle(bundle: str, build_dir: str, report: str) -> int:
+    """`just diagnose-bundle` over a real crash holds everything the workflow promises.
+
+    `developer-workflow-and-just`: build identity, configuration, logs, trace and crash artefact. A
+    crash report alone supplies all five, because it carries the tails.
+    """
+    out = report + ".zip"
+    for command in (["--crash", report, "--build-dir", build_dir, "--out", out],
+                    ["--verify", out]):
+        completed = subprocess.run([sys.executable, bundle, *command], capture_output=True,
+                                   text=True, timeout=60, check=False)
+        if completed.returncode != 0:
+            print(f"bundle.py {command[0]} failed: {completed.stderr.strip()}", file=sys.stderr)
+            return 1
+    with zipfile.ZipFile(out) as archive:
+        manifest = archive.read("MANIFEST.txt").decode("utf-8")
+        logs = [archive.read(name).decode("utf-8") for name in archive.namelist()
+                if name.startswith("logs/")]
+    absent = [part for part in ("identity", "configuration", "logs", "trace", "crash")
+              if f"\n{part}: absent" in manifest or f"\n{part}: " not in manifest]
+    if absent:
+        print(f"the bundle holds no {', '.join(absent)}:\n{manifest}", file=sys.stderr)
+        return 1
+    if not any("probe.save_failed" in text for text in logs):
+        print("the bundle's log is not the crashed session's", file=sys.stderr)
+        return 1
+    return 0
+
+
+def check_default_directory(args: argparse.Namespace, directory: str) -> int:
+    """With no argument, the reader opens the report the engine wrote where the engine chose.
+
+    The probe is told no directory, so it takes the engine's own default under each variable that
+    moves it, and `crash_inspect.py` has to follow with the same environment.
+    """
+    names = ("CY_CRASH_DIR", "XDG_STATE_HOME", "HOME", "LOCALAPPDATA")
+    tried = (("CY_CRASH_DIR", "LOCALAPPDATA") if sys.platform == "win32"
+             else ("CY_CRASH_DIR", "XDG_STATE_HOME", "HOME"))
+    inherited = {name: value for name, value in os.environ.items() if name not in names}
+    failures = 0
+    for index, name in enumerate(tried):
+        # The variables that come after this one are set too, to somewhere there is no report.
+        environment = dict(inherited)
+        for later in tried[index:]:
+            environment[later] = os.path.join(directory, f"by-{name}", later)
+        probe = subprocess.run([args.probe, "", "report"], capture_output=True, text=True,
+                               timeout=60, check=False, env=environment)
+        written = probe.stdout.splitlines()[0] if probe.stdout else "<none>"
+        read = subprocess.run([sys.executable, args.inspect], capture_output=True, text=True,
+                              timeout=60, check=False, env=environment)
+        found = read.stdout.splitlines()[0] if read.stdout else read.stderr.strip()
+        if not os.path.isfile(written) or os.path.normpath(found) != os.path.normpath(written):
+            print(f"default directory from {name}: the engine wrote {written!r} and the reader "
+                  f"found {found!r}", file=sys.stderr)
+            failures += 1
+    return failures
+
+
+def check_mode(args: argparse.Namespace, directory: str, mode: str) -> int:
+    """Kill the probe one way and check what it left. A mode this build compiles out is skipped."""
+    _, path = run(args.probe, directory, mode)
+    if not path:
+        return 1
+    if path in SKIPPED:
+        # Skipping is the honest result; every other mode still runs here, and an ordinary
+        # development build runs them all.
+        print(f"{mode}: skipped — {SKIP_REASON[path]}")
+        return 0
+    if not os.path.exists(path):
+        print(f"{mode}: no report at {path}", file=sys.stderr)
+        return 1
+    with open(path, "r", encoding="utf-8", errors="replace") as handle:
+        report = handle.read()
+    problems = check(report, mode)
+    if args.inspect:
+        problems += check_reader(args.inspect, path)
+    if args.bundle and mode in ("segv", "fatal"):
+        problems += check_bundle(args.bundle, args.build_dir, path)
+    if problems:
+        print(f"--- {mode} report ---\n{report}", file=sys.stderr)
+    print(f"{mode}: {os.path.basename(path)}, {len(report)} bytes, "
+          f"{'complete' if problems == 0 else 'INCOMPLETE'}")
+    return problems
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--probe", required=True, help="the crash probe executable")
     parser.add_argument("--inspect", help="tools/trace/crash_inspect.py, run over what the probe "
                                           "wrote so the reader and the writer stay in step")
+    parser.add_argument("--bundle", help="tools/trace/bundle.py, run over the same report")
+    parser.add_argument("--build-dir", default="", help="the tree the probe was built in")
     args = parser.parse_args()
 
-    failures = 0
     with tempfile.TemporaryDirectory() as directory:
-        for mode in ("segv", "abort", "report", "assert"):
-            status, path = run(args.probe, directory, mode)
-            if not path:
-                failures += 1
-                continue
-            if path in SKIPPED:
-                # Skipping is the honest result; every other mode still runs here, and an
-                # ordinary development build runs all four.
-                print(f"{mode}: skipped — {SKIP_REASON[path]}")
-                continue
-            if mode != "report" and status >= 0:
-                # A process killed by a signal reports a negative status through subprocess.
-                pass
-            if not os.path.exists(path):
-                print(f"{mode}: no report at {path}", file=sys.stderr)
-                failures += 1
-                continue
-            with open(path, "r", encoding="utf-8", errors="replace") as handle:
-                report = handle.read()
-            problems = check(report, mode)
-            if args.inspect:
-                problems += check_reader(args.inspect, path)
-            if problems:
-                print(f"--- {mode} report ---\n{report}", file=sys.stderr)
-            failures += problems
-            print(f"{mode}: {os.path.basename(path)}, {len(report)} bytes, "
-                  f"{'complete' if problems == 0 else 'INCOMPLETE'}")
+        failures = sum(check_mode(args, directory, mode)
+                       for mode in ("segv", "abort", "report", "assert", "fatal", "untraced"))
+        if args.inspect:
+            failures += check_default_directory(args, directory)
 
     print("crash: PASS" if failures == 0 else f"crash: {failures} failures")
     return 0 if failures == 0 else 1

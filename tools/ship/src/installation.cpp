@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: MIT
 // Verifying and materialising a packaged game. See installation.h.
 
+#include <cy/core/assets/file.h>
 #include <cy/ship/installation.h>
 
 #include <chrono>
 #include <fstream>
 #include <set>
 #include <system_error>
+#include <thread>
 #include <utility>
 
 namespace cy::ship {
@@ -166,26 +168,58 @@ private:
     std::vector<const ManifestFile*> chunks_;
 };
 
-[[nodiscard]] bool write_atomically(const fs::path& target, const std::string& bytes,
-                                    std::string& error) {
+[[nodiscard]] bool holds_entry(const fs::path& target, const ContentEntry& entry) {
+    assets::ContentHash digest;
+    u64 size = 0;
+    return digest_file(target, digest, size) && size == entry.bytes && digest == entry.digest;
+}
+
+/// How long a launch waits for a file another copy holds: 100 tries, 10 ms apart.
+constexpr int kTries = 100;
+constexpr std::chrono::milliseconds kBetweenTries{10};
+
+/// `bytes` under a temporary name no other running copy of the game uses, then moved over `target`
+/// in one step: two first launches at once each publish a whole file. Neither waits for the disk:
+/// what a power cut spoils is found by its digest at the next launch and written again.
+[[nodiscard]] bool write_entry(const fs::path& target, const ContentEntry& entry,
+                               const std::string& bytes, std::string& error) {
     std::error_code code;
     fs::create_directories(target.parent_path(), code);
-    fs::path temporary = target;
-    temporary += ".partial";
-    {
-        std::ofstream file(temporary, std::ios::binary | std::ios::trunc);
-        file.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
-        if (!file) {
-            error = "cannot write " + temporary.string();
+    // Windows refuses to replace a file another copy has open, and to open one another copy is
+    // replacing: what that copy wrote will do, once it can be read.
+    for (int left = kTries;; --left) {
+        const Status written = assets::fs::write_atomic(
+            target.string().c_str(), bytes.data(), bytes.size(), assets::fs::Durability::Unflushed);
+        if (written || holds_entry(target, entry)) {
+            return true;
+        }
+        if (left == 1) {
+            error = "cannot write " + target.string() + ": " + written.error().message;
             return false;
         }
+        std::this_thread::sleep_for(kBetweenTries);
     }
-    fs::rename(temporary, target, code);
-    if (code) {
-        error = "cannot move " + temporary.string() + " into place: " + code.message();
-        return false;
+}
+
+/// The temporaries of launches that were killed, by age: a young one may be another copy's, still
+/// being written.
+void discard_abandoned(const fs::path& cache) {
+    constexpr auto kAbandoned = std::chrono::hours(1);
+    const auto now = fs::file_time_type::clock::now();
+    std::vector<fs::path> abandoned;
+    std::error_code code;
+    for (fs::recursive_directory_iterator it(cache, code), end; !code && it != end;
+         it.increment(code)) {
+        std::error_code unknown;
+        const auto written = it->last_write_time(unknown);
+        if (!unknown && it->path().extension() == assets::fs::kTemporarySuffix &&
+            now - written > kAbandoned) {
+            abandoned.push_back(it->path());
+        }
     }
-    return true;
+    for (const fs::path& temporary : abandoned) {
+        fs::remove(temporary, code);
+    }
 }
 
 }  // namespace
@@ -248,16 +282,15 @@ bool read_content(const Location& location, const Manifest& manifest, std::strin
 bool materialise_content(const Location& location, const Manifest& manifest, const fs::path& cache,
                          fs::path& out, std::string& error) {
     out = cache;
+    discard_abandoned(cache);
     std::string bytes;
     for (const ContentEntry& entry : manifest.content) {
         const fs::path target = out / fs::path(entry.name);
-        assets::ContentHash digest;
-        u64 size = 0;
-        if (digest_file(target, digest, size) && size == entry.bytes && digest == entry.digest) {
+        if (holds_entry(target, entry)) {
             continue;
         }
         if (!read_content(location, manifest, entry.name, bytes, error) ||
-            !write_atomically(target, bytes, error)) {
+            !write_entry(target, entry, bytes, error)) {
             return false;
         }
     }

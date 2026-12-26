@@ -31,9 +31,16 @@
 // that a successful startup never exercises — `engine-architecture`, "Failure during startup
 // unwinds cleanly".
 //
+// WITH `--crash-handler` the runtime installs its crash handler, still with no trace, and the probe
+// prints whether a failed assertion would reach diagnostics while it runs and after it stops. While
+// it runs the probe also warns through base's sink and prints the crash report as it stands.
+//
 // Headless, with no window and no trace: this measures the sequence, not what the stages do.
 
+#include <cy/core/base/assert.h>
+#include <cy/core/base/diagnostic_sink.h>
 #include <cy/core/config/module_registry.h>
+#include <cy/core/diagnostics/crash.h>
 #include <cy/platform/headless_display_server.h>
 #include <cy/platform/sdl3_platform.h>
 #include <cy/runtime/runtime.h>
@@ -125,11 +132,28 @@ int populate(cy::config::ModuleRegistry& registry, int& live) {
     return 0;
 }
 
+/// Whether a failed assertion reaches diagnostics, or only base's default message. Read by
+/// exchanging the handler and putting it back.
+void print_assertion_handler(const char* when) {
+    const cy::AssertionHandler handler = cy::set_assertion_handler(nullptr, nullptr);
+    (void)cy::set_assertion_handler(handler, nullptr);
+    std::fprintf(stdout, "assertions-%s %s\n", when, handler != nullptr ? "bridged" : "default");
+}
+
+/// The report a crash here would leave, on standard output.
+void print_crash_report() {
+    cy::emit_diagnostic(cy::DiagnosticSeverity::Warning, "probe", "said through base's sink");
+    (void)std::fflush(stdout);
+    constexpr cy::i32 kStandardOutput = 1;
+    (void)cy::diag::write_crash_report_to_fd(kStandardOutput, cy::diag::CrashSignal{});
+}
+
 }  // namespace
 
 int main(int argument_count, char** arguments) {
     bool with_modules = false;
     bool fail_servers = false;
+    bool crash_handler = false;
     for (int index = 1; index < argument_count; ++index) {
         if (std::strcmp(arguments[index], "--modules") == 0) {
             with_modules = true;
@@ -137,6 +161,9 @@ int main(int argument_count, char** arguments) {
         if (std::strcmp(arguments[index], "--fail-servers") == 0) {
             with_modules = true;
             fail_servers = true;
+        }
+        if (std::strcmp(arguments[index], "--crash-handler") == 0) {
+            crash_handler = true;
         }
     }
 
@@ -168,7 +195,7 @@ int main(int argument_count, char** arguments) {
     config.platform = &platform;
     config.display = &display;
     config.create_window = false;
-    config.install_crash_handler = false;
+    config.install_crash_handler = crash_handler;
     config.modules = with_modules ? &registry : nullptr;
 
     cy::Runtime runtime;
@@ -179,8 +206,15 @@ int main(int argument_count, char** arguments) {
     }
     // Only a runtime that started is shut down here. After a failed startup the journals must
     // already hold the runtime's own unwind, and a shutdown call would mask its absence.
+    if (crash_handler) {
+        print_assertion_handler("running");
+        print_crash_report();
+    }
     if (started) {
         runtime.shutdown();
+    }
+    if (crash_handler) {
+        print_assertion_handler("stopped");
     }
 
     print_journal("startup ", runtime.startup_order());

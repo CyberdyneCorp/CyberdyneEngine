@@ -12,6 +12,7 @@
 
 #include <cy/core/diagnostics/field.h>
 
+#include <atomic>
 #include <cstring>
 #include <mutex>
 
@@ -26,7 +27,7 @@ struct LocationEntry {
 struct LocationTable {
     std::mutex mutex;
     LocationEntry entries[kMaxSourceLocations] = {};
-    u32 count = 0;
+    std::atomic<u32> count{0};  // published after its entry, so a lookup needs no lock
 };
 
 LocationTable& table() noexcept {
@@ -92,24 +93,24 @@ LocationId register_source_location(const char* file, u32 line) noexcept {
     }
     LocationTable& locations = table();
     const std::lock_guard<std::mutex> guard(locations.mutex);
-    for (u32 index = 0; index < locations.count; ++index) {
+    const u32 count = locations.count.load(std::memory_order_relaxed);
+    for (u32 index = 0; index < count; ++index) {
         if (locations.entries[index].line == line &&
             same_text(locations.entries[index].file, file)) {
             return index + 1;
         }
     }
-    if (locations.count == kMaxSourceLocations) {
+    if (count == kMaxSourceLocations) {
         return kInvalidLocation;  // counted by the registry's own rejection counter below
     }
-    locations.entries[locations.count] = LocationEntry{file, line};
-    ++locations.count;
-    return locations.count;
+    locations.entries[count] = LocationEntry{file, line};
+    locations.count.store(count + 1, std::memory_order_release);
+    return count + 1;
 }
 
 bool lookup_source_location(LocationId id, SourceLocation& out) noexcept {
-    LocationTable& locations = table();
-    const std::lock_guard<std::mutex> guard(locations.mutex);
-    if (id == kInvalidLocation || id > locations.count) {
+    const LocationTable& locations = table();
+    if (id == kInvalidLocation || id > locations.count.load(std::memory_order_acquire)) {
         return false;
     }
     const LocationEntry& entry = locations.entries[id - 1];
@@ -118,9 +119,7 @@ bool lookup_source_location(LocationId id, SourceLocation& out) noexcept {
 }
 
 u32 source_location_count() noexcept {
-    LocationTable& locations = table();
-    const std::lock_guard<std::mutex> guard(locations.mutex);
-    return locations.count;
+    return table().count.load(std::memory_order_acquire);
 }
 
 PathForm sanitise_source_path(const char* file, char* out, u32 capacity, u32* length) noexcept {

@@ -7,6 +7,7 @@
 #include <string>
 #include <utility>
 
+#include "game_icon.h"
 #include "material_cook.h"
 #include "world_cook.h"
 
@@ -14,6 +15,17 @@ namespace {
 
 /// The exit code of a cook that needs one with a shader compiler. tools/ship/package.py reads it.
 constexpr int kNeedsCompiler = 3;
+
+/// `--icon <file.png>` by itself: whether the game could show it.
+[[nodiscard]] int check_icon(const char* path) {
+    sample::authored::GameIcon icon;
+    if (const cy::Status loaded = sample::authored::load_game_icon(path, icon); !loaded) {
+        std::fprintf(stderr, "cy_world_cook: the icon %s: %s\n", path, loaded.error().message);
+        return 1;
+    }
+    std::printf("world icon size=%d\n", icon.size);
+    return 0;
+}
 
 }  // namespace
 
@@ -23,6 +35,9 @@ int main(int argc, char** argv) {
                     sample::authored::compiles_graphs() ? "slang" : "none",
                     std::string(sample::authored::shader_sources()).c_str());
         return 0;
+    }
+    if (argc == 3 && std::strcmp(argv[1], "--icon") == 0) {
+        return check_icon(argv[2]);
     }
     sample::authored::CookRequest request;
     std::string placements;

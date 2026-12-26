@@ -73,3 +73,29 @@ CY_TEST_CASE("a stage that fails unwinds every stage entered, in reverse, and na
     CY_CHECK(has("modules-balanced yes\n"));
     CY_CHECK(has("modules-reversed yes\n"));
 }
+
+CY_TEST_CASE(
+    "a runtime with a crash handler and no trace routes assertions into the crash report") {
+    // A shipped game opens no trace. Its failed assertion once reached the report as a bare
+    // SIGABRT, because only trace_open() installed the bridge.
+    const cy::test::smoke::ProcessResult probe =
+        cy::test::smoke::run(cy::test::smoke::quoted(CY_STARTUP_PROBE) + " --crash-handler");
+    CY_REQUIRE(probe.ran);
+    CY_REQUIRE_EQ(probe.exit_code, 0);
+    CY_CHECK(probe.output.find("assertions-running bridged\n") != std::string::npos);
+    CY_CHECK(probe.output.find("assertions-stopped default\n") != std::string::npos);
+}
+
+CY_TEST_CASE("a runtime with a crash handler and no trace keeps its log for the crash report") {
+    // The tails were once filled only while a trace was open, so a player's report had neither.
+    const cy::test::smoke::ProcessResult probe =
+        cy::test::smoke::run(cy::test::smoke::quoted(CY_STARTUP_PROBE) + " --crash-handler");
+    CY_REQUIRE(probe.ran);
+    CY_REQUIRE_EQ(probe.exit_code, 0);
+    const auto has = [&probe](const char* text) {
+        return probe.output.find(text) != std::string::npos;
+    };
+    CY_CHECK_MESSAGE(has("info runtime runtime.started"), probe.output);
+    CY_CHECK_MESSAGE(has("diagnostic_message=said through base's sink"), probe.output);
+    CY_CHECK_MESSAGE(!has("[trace] 0 of"), probe.output);
+}

@@ -16,12 +16,15 @@
   5. ITS KEYS    the same level whose project declares its own input actions is played by its own keys and
                  not by the engine's, the same in the game and in Play, and a bad line in them is refused.
   6. CHECKED     an altered and a missing module are refused by name at launch.
+  7. ITS OWN     the artefact, the program, the window, the icon, the menu entry and the player's folder
+                 are named by the project, and it starts from the menu's link.
 
 smoke.playable_world_faults (`--faults`) — the same level with something wrong in it.
 
   1. REPORTED    a behaviour that throws while it runs is named, and the game goes on.
   2. REFUSED     by name when packaging: a class the module lacks, an export out of its
-                 range and a cue with no clip.
+                 range, a cue with no clip, a name no file can have and an icon that does not
+                 decode.
 
 A build with no shader compiler (profile and release) must refuse to package the level by itself. The test
 checks that it does, and then plays a copy whose graphs are all of one colour, which needs no shader.
@@ -58,9 +61,13 @@ SAMPLE = ROOT / "samples" / "17-authored-world" / "playable"
 WORLD = "worlds/yard.cyworld"
 EXPORT = SAMPLE / "export" / "yard.cyground"
 INPUT = ROOT / "samples" / "17-authored-world" / "play" / "open-the-gate.input"
+#: The game under the name the level's project gives it.
+YARD = package.carrying(GAME, SAMPLE)
 #: The actions the editor starts a project's own from, which are the engine's.
 STARTING_INPUT = (ROOT / "editor" / "crates" / "cy-editor-services" / "src" / "input_map" /
                   "default.cyinput")
+#: What SDL's dummy video driver answers when a window is given an icon.
+HEADLESS_ICON = "That operation is not supported"
 #: The gate stands across the road at this z; the player starts at 41 and walks towards 0.
 GATE = 22.0
 #: The guard stands at this x behind a wall whose near face is at the second.
@@ -205,7 +212,7 @@ def whole(state: str, label: str) -> int:
 
 
 def act_play(root: Path, world: package.AuthoredWorld, scratch: Path, report: Report) -> str:
-    game = [executable_of(root, GAME)]
+    game = [executable_of(root, YARD)]
     traced = strace() is not None
     trace = scratch / "trace.txt" if traced else None
     environment = clean_environment(scratch / "user", traced=traced)
@@ -353,7 +360,13 @@ def act_refused(build: package.Build, world: package.AuthoredWorld, scratch: Pat
     ranged = altered(world, scratch, "ranged", "game/GateButton.swift",
                      "@Export(range: 0...10) var lift", "@Export(range: 0...1) var lift")
     unheard = altered(world, scratch, "unheard", "game/audio/cues/gate.cycue", "gate.wav", "gone.wav")
-    for what, project, names in (("a class the module lacks", lacking, ("Beacon",)),
+    broken_icon = altered(world, scratch, "broken-icon", "project.json", '"icon.png"', '"broken.png"')
+    whole_icon = (SAMPLE / "icon.png").read_bytes()
+    (broken_icon.project / "broken.png").write_bytes(whole_icon[:len(whole_icon) // 2])
+    unnameable = altered(world, scratch, "unnameable", "project.json", '"Yard"', '"The Yard: Two"')
+    for what, project, names in (("a name no file can have", unnameable, ("The Yard: Two", "':'")),
+                                 ("an icon that does not decode", broken_icon, ("broken.png",)),
+                                 ("a class the module lacks", lacking, ("Beacon",)),
                                  ("a cue with no clip", unheard, ("gate.cycue", "gone.wav")),
                                  ("an export out of its range", ranged, ("Button", "lift")),
                                  ("a wall changed after its bake", widened, (NAVIGATION, "stale")),
@@ -369,14 +382,45 @@ def act_refused(build: package.Build, world: package.AuthoredWorld, scratch: Pat
             raise Failed(f"{what} was packaged")
 
 
+def act_named(root: Path, scratch: Path, report: Report) -> None:
+    """Installed as its README says, in a home of its own, and started as the menu starts it."""
+    expect(root.name == f"Yard-0.1.0-linux-{package.architecture()}", f"it unpacks to {root.name}")
+    home = scratch / "home"
+    programs = home / ".local" / "bin"
+    programs.mkdir(parents=True)
+    (programs / "yard").symlink_to(root / "bin" / "yard")
+    shutil.copytree(root / "share", home / ".local" / "share")
+    entry = home / ".local" / "share" / "applications" / "yard.desktop"
+    icons = home / ".local" / "share" / "icons" / "hicolor"
+    expect((icons / "256x256" / "apps" / "yard.png").read_bytes() == (SAMPLE / "icon.png").read_bytes(),
+           "the menu's icon is not the project's")
+    validator = shutil.which("desktop-file-validate")
+    if validator is not None:
+        told = run([validator, entry], scratch)
+        expect(told.returncode == 0, f"the menu entry is not valid: {told.stdout}{told.stderr}")
+    command = re.search(r"^Exec=(.+)$", entry.read_text(), re.MULTILINE).group(1)
+    environment = {**clean_environment(home), "PATH": f"{programs}:{os.environ.get('PATH', '')}"}
+    del environment["CY_SHIP_USER_DIR"]
+    result = run(["env", command, "--play", "--headless", "--frames", "2"], scratch, env=environment)
+    # The headless driver has no window icons, and its own refusal shows that the open window was given one.
+    window = f'world window title="Yard" icon=none ({HEADLESS_ICON})'
+    expect(result.returncode == 0 and window in result.stdout,
+           f"the menu's command: exit {result.returncode}\n{result.stdout[-800:]}{result.stderr[-800:]}")
+    kept = {path.relative_to(home).as_posix() for path in home.rglob("*") if path.is_dir()}
+    folders = sorted(path for path in kept if path.endswith("/CyberdyneEngine/Yard"))
+    expect(bool(folders) and not any("CyberdyneWorld" in path for path in kept),
+           f"the player's files are not under the project's name: {sorted(kept)}")
+    report.did("the game carries its project's name, version and icon", ", ".join(folders))
+
+
 def act_checked(root: Path, scratch: Path, report: Report) -> None:
     module = next(root.rglob(package.MODULE))
     whole_bytes = module.read_bytes()
     environment = clean_environment(scratch / "user", traced=False)
     flip_middle(module)
-    changed = run([executable_of(root, GAME)], scratch, env=environment)
+    changed = run([executable_of(root, YARD)], scratch, env=environment)
     module.unlink()
-    missing = run([executable_of(root, GAME)], scratch, env=environment)
+    missing = run([executable_of(root, YARD)], scratch, env=environment)
     module.write_bytes(whole_bytes)
     for what, result in (("altered", changed), ("missing", missing)):
         expect(result.returncode != 0 and package.MODULE in result.stderr,
@@ -408,6 +452,7 @@ def play_through(build: package.Build, world: package.AuthoredWorld, scratch: Pa
     act_current(world, report)
     world = packageable(build, world, scratch, report)
     root = act_package(build, world, scratch, report)
+    act_named(root, scratch, report)
     packaged = act_play(root, world, scratch, report)
     act_as_play(build, world, packaged, scratch, report)
     act_own_input(build, world, packaged, scratch, report)

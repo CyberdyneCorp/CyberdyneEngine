@@ -4,6 +4,7 @@
 // separate executable because the only honest test of a signal handler is a signal.
 
 #include <cy/core/base/assert.h>
+#include <cy/core/base/diagnostic_sink.h>
 
 #include <cy/core/diagnostics/breadcrumb.h>
 #include <cy/core/diagnostics/bridge.h>
@@ -37,6 +38,28 @@ using namespace cy::diag;
 namespace {
 CY_TRACE_CATEGORY(probe_category, "probe")
 CY_TRACE_NAME(probe_event, "probe.working")
+CY_TRACE_FIELD(probe_message, string, cy::Privacy::Developer)
+CY_TRACE_FIELD(probe_retries, u64, cy::Privacy::Public)
+CY_TRACE_FIELD(probe_token, string, cy::Privacy::Secret)
+
+/// The modes that open no trace, which is how a shipped game runs: a fatal assertion, the one level
+/// live in every profile, and a fault.
+bool opens_a_trace(const char* mode) {
+    return std::strcmp(mode, "fatal") != 0 && std::strcmp(mode, "untraced") != 0;
+}
+
+/// What a game says before it dies: a line a trace's consumer drains, then one it never reaches,
+/// which quotes a path on the player's machine and carries a credential.
+void say_last_words() {
+    CY_LOG(probe_category(), LogLevel::Info, "probe.drained", field_u64(probe_retries(), 1));
+    trace_flush();
+    const char message[] = "cannot open /home/player/saves/slot1.sav";
+    const char token[] = "hunter2";
+    CY_LOG(probe_category(), LogLevel::Error, "probe.save_failed",
+           field_text(probe_message(), message, static_cast<u32>(sizeof(message) - 1)),
+           field_u64(probe_retries(), 3),
+           field_text(probe_token(), token, static_cast<u32>(sizeof(token) - 1)));
+}
 
 #if !defined(CY_PROBE_UBSAN)
 #    if defined(_MSC_VER)
@@ -80,20 +103,31 @@ int main(int argc, char** argv) {
     std::printf("%s\n", crash_report_path());
     std::fflush(stdout);
 
-    TraceConfig config;
-    config.path = "cy_diag_crash_probe.cytrace";
-    config.consumer_thread = false;
-    (void)trace_open(config);
+    // What the runtime installs beside its crash handler.
+    (void)install_assertion_bridge();
+    (void)install_diagnostic_bridge();
+    if (opens_a_trace(mode)) {
+        TraceConfig config;
+        config.path = "cy_diag_crash_probe.cytrace";
+        config.consumer_thread = false;
+        (void)trace_open(config);
+    }
 
     trace_frame_begin(4242);
     CY_BREADCRUMB("level.transition", 7);
     CY_BREADCRUMB("asset.activation", 99);
     trace_instant(probe_event(), probe_category(), Channel::Important);
 
+    say_last_words();
+    cy::emit_diagnostic(cy::DiagnosticSeverity::Warning, "probe", "a warning from a layer above");
+
+    if (std::strcmp(mode, "fatal") == 0) {
+        CY_FATAL_ASSERT(argc < 0, "the save index is corrupt: /home/player/saves/index.db");
+    }
     if (std::strcmp(mode, "assert") == 0) {
 #if defined(CY_DEVELOPMENT)
-        // A real CY_ASSERT failure, routed through the bridge trace_open() installed: it records,
-        // writes the artefact, and base aborts as it always would have.
+        // A real CY_ASSERT failure, routed through the bridge: it records, writes the artefact, and
+        // base aborts as it always would have.
         const int resident = 4096;
         CY_ASSERT_MSG(resident < 0, "resident bytes must be negative, which they never are");
         return 0;

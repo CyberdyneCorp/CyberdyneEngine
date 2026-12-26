@@ -17,7 +17,7 @@ To recook after changing `mobile_vfx_effect.cpp`, build and run the host compile
 the dispatch source, compile it to Metal, then refresh the embedded header and hash:
 
 ```bash
-cmake --build build/dev --target cy_test_integration_vfx_compiler
+just build-engine --target cy_test_integration_vfx_compiler
 (cd build/dev && ./cy_test_integration_vfx_compiler '[vfx][compiler]')
 cp build/dev/vfx-dispatch.slang samples/11-ship/ios/shaders/mobile_vfx.slang
 build/dev/Development/bin/slangc samples/11-ship/ios/shaders/mobile_vfx.slang \
