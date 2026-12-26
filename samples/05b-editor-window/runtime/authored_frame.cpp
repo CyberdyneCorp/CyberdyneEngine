@@ -388,6 +388,7 @@ AuthoredFrame::AuthoredFrame(Allocator& allocator, rhi::Device& device) noexcept
 #endif
       texture_server_(allocator),
       transforms_(allocator),
+      row_identities_(allocator),
       lights_(allocator),
       pixels_(allocator),
       motion_texels_(allocator),
@@ -914,6 +915,7 @@ Status AuthoredFrame::initialize(u32 width, u32 height, const char* project, boo
     width_ = width;
     height_ = height;
     project_ = project;
+    surface_programs_.set_project(project_);
     time_origin_ = std::chrono::steady_clock::now();
 
     AssemblyDescription description;
@@ -1107,9 +1109,6 @@ Status AuthoredFrame::bind_scene_textures() noexcept {
     sign_shading(gi_composites);
     const bool gi_overlay = gi_mode_ != render::DebugViewMode::Off && !device_view;
     sign_shading(gi_attached);
-    if (shading_signature_ != previous_shading_signature_) {
-        history_cut_ = true;
-    }
     const usize extra = 1U + (gi_overlay || device_view ? 1U : 0U) + (gi_attached ? 2U : 0U);
     if (count + extra > kMaterialTextureSlots) {
         return fail(ErrorCode::OutOfRange, "authored frame: no room for the shadow texture");
@@ -1128,7 +1127,7 @@ Status AuthoredFrame::bind_scene_textures() noexcept {
     if (gi_overlay) {
         resident[bound++] = gi_overlay_->slot(gi_overlay_slot_);
         // The view is drawn afresh each frame: no history of the lit frame bleeds into it.
-        history_cut_ = true;
+        history_.cut();
     }
     if (gi_attached) {
         resident[bound++] = MaterialTextureSlot{gi_diffuse_slot_, gi_frame_->diffuse_view()};
@@ -1136,7 +1135,7 @@ Status AuthoredFrame::bind_scene_textures() noexcept {
     }
     if (device_view) {
         resident[bound++] = MaterialTextureSlot{gi_overlay_slot_, gi_frame_->debug_view()};
-        history_cut_ = true;
+        history_.cut();
     }
     assembly_.set_global_illumination(gi_attached);
     return bindings_.set_material_textures(Span<const MaterialTextureSlot>(resident, bound));
@@ -1340,7 +1339,7 @@ Expected<u32, Error> AuthoredFrame::graph_material_slot(const ser::World& world,
         release_graph_variant(*previous);
         material_variants_.erase(material_variants_.begin() +
                                  (previous - material_variants_.data()));
-        history_cut_ = true;
+        history_.cut();
     }
     if (new_slot) {
         material_slots_.emplace_back(key, slot);
@@ -1506,7 +1505,7 @@ Status AuthoredFrame::prepare_graph_variant(u32 slot, std::string_view source,
     }
     if (variant->program != program) {
         variant->program = program;
-        history_cut_ = true;
+        history_.cut();
     }
     return write_material_block(*variant, object);
 }
@@ -1668,7 +1667,7 @@ Status AuthoredFrame::resolve_meshes(const ser::World& world) noexcept {
         added = true;
     }
     if (added) {
-        history_cut_ = true;
+        history_.cut();
         return upload_geometry();
     }
     return ok();
@@ -1693,7 +1692,7 @@ Status AuthoredFrame::set_terrain(const terrain::RegionSnapshot* snapshot, f32 m
         }
         meshes_.erase(found);
         terrain_generation_ = 0;
-        history_cut_ = true;
+        history_.cut();
         return upload_geometry();
     }
     if (found != meshes_.end() && generation == terrain_generation_) {
@@ -1722,7 +1721,7 @@ Status AuthoredFrame::set_terrain(const terrain::RegionSnapshot* snapshot, f32 m
     }
     map_terrain_layers(*snapshot, metres);
     terrain_generation_ = generation;
-    history_cut_ = true;
+    history_.cut();
     return upload_geometry();
 }
 
@@ -1782,7 +1781,7 @@ Status AuthoredFrame::patch_terrain(Mesh& mesh, const terrain::RegionSnapshot& s
         map_terrain_layers(snapshot, metres);
     }
     terrain_generation_ = generation;
-    history_cut_ = true;
+    history_.cut();
     if (outgrown) {
         mesh.index_room = terrain_index_room(mesh.data);
         return upload_geometry();
@@ -1941,7 +1940,7 @@ Status AuthoredFrame::set_skinned_preview(const SkinnedPreview* preview) noexcep
     if (preview == nullptr) {
         if (skinned_ != nullptr && skinned_->visible) {
             skinned_->visible = false;
-            history_cut_ = true;
+            history_.cut();
         }
         return ok();
     }
@@ -1969,7 +1968,7 @@ Status AuthoredFrame::set_skinned_preview(const SkinnedPreview* preview) noexcep
         return posed;
     }
     if (!skinned_->visible) {
-        history_cut_ = true;
+        history_.cut();
     }
     skinned_->visible = true;
     skinned_->position = preview->position;
@@ -2058,7 +2057,7 @@ Status AuthoredFrame::replace_skinned_mesh(const SkinnedPreview& preview) noexce
     skinned_->instance = *instance;
     skinned_->mesh_identity = preview.mesh_identity;
     skinned_->created = true;
-    history_cut_ = true;
+    history_.cut();
     return ok();
 }
 
@@ -2101,7 +2100,7 @@ Status AuthoredFrame::set_gi_overlay(render::DebugViewMode mode, Span<const u32>
         rendering::gi::GiDebugView::Count;
     if (!gi_view) {
         if (gi_mode_ != render::DebugViewMode::Off) {
-            history_cut_ = true;
+            history_.cut();
         }
         gi_mode_ = render::DebugViewMode::Off;
         return ok();
@@ -2134,7 +2133,7 @@ Status AuthoredFrame::set_global_illumination(const AuthoredGi* gi) noexcept {
         if (gi_frame_ != nullptr) {
             (void)device_->wait_idle();
             gi_frame_.reset();
-            history_cut_ = true;
+            history_.cut();
         }
         gi_system_ = nullptr;
         gi_composite_ = false;
@@ -2166,14 +2165,14 @@ Status AuthoredFrame::set_global_illumination(const AuthoredGi* gi) noexcept {
             return created;
         }
         gi_frame_ = std::move(made);
-        history_cut_ = true;
+        history_.cut();
     }
     gi_system_ = gi->system;
     gi_generation_ = gi->generation;
     gi_frame_index_ = gi->frame;
     gi_slice_height_ = gi->field_slice_height;
     if (gi_composite_ != gi->composite) {
-        history_cut_ = true;
+        history_.cut();
     }
     gi_composite_ = gi->composite;
     // The view the editor asked for, kept across a rebuild of the device half.
@@ -2185,7 +2184,7 @@ Status AuthoredFrame::set_device_gi_view(render::DebugViewMode mode) noexcept {
         rendering::gi::gi_debug_view_from_name(render::debug_view_mode_name(mode));
     if (view == rendering::gi::GiDebugView::Count) {
         if (gi_device_mode_ != render::DebugViewMode::Off) {
-            history_cut_ = true;
+            history_.cut();
         }
         gi_device_mode_ = render::DebugViewMode::Off;
         return gi_frame_ != nullptr ? gi_frame_->set_debug_view({}) : ok();
@@ -2333,7 +2332,7 @@ Status AuthoredFrame::upload_geometry() noexcept {
 
 Status AuthoredFrame::build_instances(const ser::World& world, Vec3 eye,
                                       bool editor_lighting) noexcept {
-    shading_signature_ = 0;
+    history_.begin();
     sign_shading(editor_lighting);
     index_.reset();
     terrain_place_.reset();
@@ -2390,23 +2389,10 @@ Status AuthoredFrame::build_instances(const ser::World& world, Vec3 eye,
             }
         }
     }
-    if (current_models_.size() != previous_models_.size() ||
-        !std::equal(current_models_.begin(), current_models_.end(), previous_models_.begin(),
-                    [](const auto& current, const auto& previous) {
-                        return current.first == previous.first;
-                    })) {
-        history_cut_ = true;
-        for (usize row = 0; row < instances_.size(); ++row) {
-            const Instance& placed = instances_[row];
-            if (Status status =
-                    update_previous_transform(placed.identity, current_models_[row].second, eye,
-                                              {placed.materials.data(), placed.materials.size()});
-                !status) {
-                return status;
-            }
-        }
-    }
     if (Status status = append_skinned_preview(eye); !status) {
+        return status;
+    }
+    if (Status status = cut_on_changed_objects(eye); !status) {
         return status;
     }
     if (lights_.empty() && editor_lighting && !authored_light_present) {
@@ -2423,6 +2409,25 @@ Status AuthoredFrame::build_instances(const ser::World& world, Vec3 eye,
         }
     }
     surface_programs_.release_unused();
+    return ok();
+}
+
+Status AuthoredFrame::cut_on_changed_objects(Vec3 eye) noexcept {
+    // Only a complete list compares with the last frame's: the animation preview is in both.
+    if (std::ranges::equal(current_models_, previous_models_, {}, &std::pair<u64, Mat4>::first,
+                           &std::pair<u64, Mat4>::first)) {
+        return ok();
+    }
+    history_.cut();
+    for (usize row = 0; row < instances_.size(); ++row) {
+        const Instance& placed = instances_[row];
+        if (Status status =
+                update_previous_transform(placed.identity, current_models_[row].second, eye,
+                                          {placed.materials.data(), placed.materials.size()});
+            !status) {
+            return status;
+        }
+    }
     return ok();
 }
 
@@ -2554,6 +2559,18 @@ Status AuthoredFrame::place_terrain(Vec3 eye, f32 pixels_per_radian) noexcept {
     return ok();
 }
 
+Status AuthoredFrame::place_plants(const FoliageView& view, const Mat4& terrain) noexcept {
+    row_identities_.clear();
+    for (const auto& placed : current_models_) {
+        if (Status status = row_identities_.push_back(placed.first); !status) {
+            return status;
+        }
+    }
+    sign_shading(plants_->signature());
+    return plants_->place(view, terrain, static_cast<u32>(transforms_.size()), index_, transforms_,
+                          row_identities_);
+}
+
 const TerrainPatch* AuthoredFrame::patch_at(u32 slot) const noexcept {
     const u32 held = slot < patch_of_slot_.size() ? patch_of_slot_[slot] : 0U;
     return held != 0 ? &terrain_patches_[held - 1U] : nullptr;
@@ -2616,15 +2633,11 @@ void AuthoredFrame::light_grass_as_terrain() noexcept {
     }
 }
 
-void AuthoredFrame::sign_shading(const void* data, usize size) noexcept {
-    shading_signature_ = hash_combine(shading_signature_, hash_bytes(data, size));
-}
-
 Status AuthoredFrame::update_previous_transform(u64 identity, const Mat4& matrix, Vec3 eye,
                                                 Span<const u32> materials) noexcept {
     Mat4 prior = matrix;
     Vec3 prior_eye = eye;
-    if (has_previous_frame_ && !history_cut_) {
+    if (history_.kept_so_far()) {
         const auto found = std::ranges::find_if(
             previous_models_, [identity](const auto& entry) { return entry.first == identity; });
         if (found != previous_models_.end()) {
@@ -2934,12 +2947,9 @@ Status AuthoredFrame::render(const ser::World& world, const first_light::Camera&
         std::chrono::duration<f32>(std::chrono::steady_clock::now() - time_origin_).count());
     const FoliageView looks = foliage_view(camera, seconds);
     const Mat4 terrain_stands = terrain_place_ ? terrain_place_->matrix : Mat4::identity();
-    if (Status status = plants_->place(looks, terrain_stands, static_cast<u32>(transforms_.size()),
-                                       index_, transforms_);
-        !status) {
+    if (Status status = place_plants(looks, terrain_stands); !status) {
         return status;
     }
-    sign_shading(plants_->signature());
     update_terrain_ground(world);
     if (auto status = update_ocean(world, eye); !status) {
         return status;
@@ -2971,9 +2981,6 @@ Status AuthoredFrame::render(const ser::World& world, const first_light::Camera&
         sign_shading(clouds->coverage);
         sign_shading(clouds->quality);
         sign_shading(clouds->self_shadow);
-    }
-    if (shading_signature_ != previous_shading_signature_) {
-        history_cut_ = true;
     }
     if (!wind_buffer_.is_null()) {
         const EnvironmentFieldSlot field{0, wind_buffer_};
@@ -3032,9 +3039,7 @@ Status AuthoredFrame::render(const ser::World& world, const first_light::Camera&
     }
     previous_models_ = current_models_;
     previous_eye_ = eye;
-    previous_shading_signature_ = shading_signature_;
-    has_previous_frame_ = true;
-    history_cut_ = false;
+    history_.drawn();
     return ok();
 }
 
@@ -3240,8 +3245,7 @@ Status AuthoredFrame::capture(u32 slot, const ser::World& world, const first_lig
     view.cull.fov_y_radians = view.fov_y_radians;
     view.lights = lights_.span();
     view.sun_direction = Vec3{0.28F, 0.82F, 0.50F};
-    // Edits can insert geometry into a previously empty history. Reset it for the editor frame.
-    view.cut = !has_previous_frame_ || history_cut_;
+    view.cut = history_.settle({view_identity_, eye, forward});
     TextureRequest output;
     output.name = "editor authored output";
     output.format = kOutputFormat;
@@ -3381,6 +3385,7 @@ Status AuthoredFrame::capture(u32 slot, const ser::World& world, const first_lig
     if (Status status = assembly_.assemble(index_, view, sinks, graph_, report); !status) {
         return status;
     }
+    history_dropped_ = report.temporal_invalidated;
     count_terrain();
     light_grass_as_terrain();
     GlobalsData globals;
@@ -3396,6 +3401,7 @@ Status AuthoredFrame::capture(u32 slot, const ser::World& world, const first_lig
     globals.exposure_stops = -16.0F;
     FrameUpload data = upload_for(assembly_, report, projection * relative_view, relative_view,
                                   transforms_.span(), globals, material_offsets_);
+    data.instance_ids = row_identities_.span();
     apply_lighting(data, eye, editor_lighting, shadow_light, gi_attached);
     if (ocean_enabled_) {
         if (auto status = ocean_->prepare(data, assembly_.sky(), lights_.span(), field_camera_);

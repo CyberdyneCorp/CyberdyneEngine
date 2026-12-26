@@ -3,9 +3,9 @@
 // Compiling a project's graph materials for `AuthoredFrame`.
 //
 // The host says how. The editor's runtime compiles them as they are edited (scene_program.cpp over
-// material_runtime.cpp). A shipped game holds no shader compiler, so it links
-// scene_materials_shipped.cpp, which refuses, and the cook has already refused a world that would
-// ask.
+// material_runtime.cpp), and so does the cook of a packaged world, which stores the result. A
+// shipped game holds no shader compiler, so it links scene_materials_shipped.cpp, which reads what
+// the cook stored (stored_program.h).
 
 #include <cy/backends/shader/compiler.h>
 #include <cy/core/base/expected.h>
@@ -57,11 +57,18 @@ struct SceneProgram {
     bool has_wind = false;
 };
 
-/// Compile a graph's canonical text. Refuses, saying why, what the frame cannot draw: a surface
+struct SceneProgramRequest {
+    /// A graph's canonical text.
+    std::string_view source;
+    /// The project it is in, where a packaged game keeps its shaders.
+    std::string_view project;
+    shader::Target target = shader::Target::SpirV;
+};
+
+/// Compile a graph. Refuses, saying why, what the frame cannot draw: a surface
 /// that is not opaque, an environment field other than wind, an attribute the mesh does not carry.
-[[nodiscard]] Expected<SceneProgram, Error> compile_scene_program(std::string_view source,
-                                                                  Allocator& allocator,
-                                                                  shader::Target target) noexcept;
+[[nodiscard]] Expected<SceneProgram, Error> compile_scene_program(
+    const SceneProgramRequest& request, Allocator& allocator) noexcept;
 /// `compile_scene_program`'s refusals without its shaders, which are what takes the time.
 [[nodiscard]] Status check_scene_program(std::string_view source, Allocator& allocator,
                                          shader::Target target) noexcept;

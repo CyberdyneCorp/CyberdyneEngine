@@ -1,3 +1,7 @@
-# What the editor cooks and what `project.build` compiles.
-/.cy/
+# What the editor cooks and what `project.build` compiles. The one cooked image is kept so that the
+# level packages from a clone: .cy/cooked/ is where the editor puts it when it imports textures/.
+/.cy/*
+!/.cy/cooked/
+/.cy/cooked/*
+!/.cy/cooked/8b4a9e2d7e45499a188cb311c2b6d6fd.cyasset
 /build/

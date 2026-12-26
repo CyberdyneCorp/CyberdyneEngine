@@ -23,6 +23,7 @@
 #endif
 
 #include "authored_gi.h"
+#include "frame_history.h"
 #include "ground_materials.h"
 #include "scene.h"
 #include "terrain_detail.h"
@@ -184,6 +185,12 @@ public:
     [[nodiscard]] bool skinned_preview_supported() const noexcept { return skinned_supported_; }
     /// The skinned draws the last frame recorded, over every pass that drew them.
     [[nodiscard]] u32 skinned_draws() const noexcept;
+    /// Name the camera the next frames look through. A new name is a camera cut: the frame after it
+    /// takes nothing from the frames before.
+    void look_through(u64 identity) noexcept { view_identity_ = identity; }
+    /// Whether the last frame took nothing from the ones before it, for whatever reason. A still
+    /// view must not, or it shows the anti-aliasing's camera jitter as a shake.
+    [[nodiscard]] bool history_dropped() const noexcept { return history_dropped_; }
     [[nodiscard]] Status render(const scene::serialization::World& world,
                                 const first_light::Camera& camera, bool editor_lighting = true,
                                 const vfx::SimulationWorld* preview = nullptr,
@@ -284,6 +291,8 @@ private:
     void count_terrain() noexcept;
     [[nodiscard]] FoliageView foliage_view(const first_light::Camera& camera,
                                            f32 seconds) const noexcept;
+    /// The plants' rows after the scene's, and whose each row is.
+    [[nodiscard]] Status place_plants(const FoliageView& view, const Mat4& terrain) noexcept;
     /// The painted grass is lit as the terrain under it: by the record of a draw of it.
     void light_grass_as_terrain() noexcept;
     /// The tile of the terrain a spatial slot holds, or null.
@@ -305,6 +314,8 @@ private:
     void release_graph_variant(MaterialVariant& variant) noexcept;
     [[nodiscard]] Status build_instances(const scene::serialization::World& world, Vec3 eye,
                                          bool editor_lighting = true) noexcept;
+    /// Drop the history when the objects drawn are not the last frame's.
+    [[nodiscard]] Status cut_on_changed_objects(Vec3 eye) noexcept;
     [[nodiscard]] Status append_instance(const scene::serialization::World& world,
                                          const scene::serialization::WorldNode& node,
                                          const Mat4& matrix, Vec3 eye) noexcept;
@@ -345,10 +356,10 @@ private:
     static void record_opaque(const rendering::PassContext& context, void* user) noexcept;
     void reflect_sections(usize row, Vec3 eye) noexcept;
     void release_geometry() noexcept;
-    void sign_shading(const void* data, usize size) noexcept;
+    void sign_shading(const void* data, usize size) noexcept { history_.sign(data, size); }
     template <class T>
     void sign_shading(const T& value) noexcept {
-        sign_shading(&value, sizeof(value));
+        history_.sign(&value, sizeof(value));
     }
 
     static Span<const rendering::DrawSurface> surfaces(const rendering::VisibleInstance& instance,
@@ -373,13 +384,9 @@ private:
     std::chrono::steady_clock::time_point time_origin_;
     f32 previous_frame_time_ = 0.0F;
     bool has_frame_time_ = false;
-    bool has_previous_frame_ = false;
-    bool history_cut_ = true;
-    // What the frame shades with, apart from where things are and what time it is: TAA keeps its
-    // history across a change of transform or time and must drop it across a change of lighting,
-    // material or preview, or the new frame is blended with the old scene's pixels.
-    u64 shading_signature_ = 0;
-    u64 previous_shading_signature_ = 0;
+    FrameHistory history_;
+    u64 view_identity_ = 0;
+    bool history_dropped_ = false;
     Vec3 previous_eye_;
 
     std::unique_ptr<CloudPreview> cloud_preview_;
@@ -400,6 +407,8 @@ private:
     render::RenderServer texture_server_;
     rendering::pipeline::MaterialTextureTable texture_table_;
     Array<rendering::pipeline::InstanceTransform> transforms_;
+    /// Whose row each of `transforms_` is, for what moved since the last frame.
+    Array<u64> row_identities_;
     Array<render::LightDescription> lights_;
     Array<u32> pixels_;
     Array<u32> motion_texels_;

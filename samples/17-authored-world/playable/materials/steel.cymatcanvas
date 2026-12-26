@@ -1,0 +1,19 @@
+cymatcanvas 1
+material steel
+node 1 material.specular
+node 2 material.parameter
+prop 2 symbol metal
+prop 2 type float3
+prop 2 default 0.56 0.57 0.6 0
+node 3 material.parameter
+prop 3 symbol roughness
+prop 3 type float
+prop 3 default 0.38 0 0 0
+node 4 material.constant
+prop 4 type float
+prop 4 value 1 0 0 0
+node 5 material.output
+link 2 out 1 colour
+link 3 out 1 roughness
+link 1 out 5 surface
+link 4 out 5 opacity

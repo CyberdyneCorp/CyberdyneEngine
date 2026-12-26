@@ -65,6 +65,18 @@ Pictures snapshotFragment(Screen input)
     return output;
 }
 
+/// Marks the water drawn since the pictures were taken as having no history: a motion from outside
+/// the picture, which the temporal resolve takes nothing from. `scene` holds the depth before the
+/// water and after it.
+[shader("fragment")]
+float2 oceanMotionFragment(Screen input) : SV_Target
+{
+    let at = int3(int2(input.clip.xy), 0);
+    if (scene.depth.Load(at) <= scene.colour.Load(at).r)
+        discard;
+    return float2(2.0, 2.0);
+}
+
 struct Reflected
 {
     float4 clip : SV_Position;

@@ -415,8 +415,8 @@ void PaintedPlants::choose(Vec3 eye) noexcept {
 }
 
 Status PaintedPlants::place(const FoliageView& view, const Mat4& terrain, u32 first_row,
-                            rendering::SpatialIndex& index,
-                            Array<InstanceTransform>& rows) noexcept {
+                            rendering::SpatialIndex& index, Array<InstanceTransform>& rows,
+                            Array<u64>& identities) noexcept {
     view_ = view;
     first_row_ = first_row;
     placed_.clear();
@@ -440,6 +440,9 @@ Status PaintedPlants::place(const FoliageView& view, const Mat4& terrain, u32 fi
         }
         if (Status kept = rows.push_back(row_of(plant.world, view.eye, plant.wind_phase)); !kept) {
             return kept;
+        }
+        if (Status named = identities.push_back(entry.stable_id); !named) {
+            return named;
         }
     }
     return ok();

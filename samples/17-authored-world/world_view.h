@@ -20,6 +20,8 @@ struct Eye {
     cy::f32 yaw = 0.0F;
     cy::f32 pitch = 0.0F;
     cy::f32 fov_y = 0.9F;
+    /// Which camera this is. Another one is a cut.
+    cy::u64 camera = 0;
 
     [[nodiscard]] cy::Vec3 forward() const noexcept;
     void look_along(cy::Vec3 direction) noexcept;

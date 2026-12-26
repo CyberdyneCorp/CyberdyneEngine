@@ -15,6 +15,8 @@ using namespace rendering;
 using namespace world;
 
 constexpr rhi::Format kHdr = rhi::Format::Rgba16Sfloat;
+/// The depth prepass's motion vectors.
+constexpr rhi::Format kMotion = rhi::Format::Rg16Sfloat;
 constexpr auto kGraphics = rhi::ShaderStage::Vertex | rhi::ShaderStage::Fragment;
 constexpr f32 kSceneUnits = 65536.0F;  // AuthoredFrame resolves at -16 stops.
 
@@ -58,7 +60,7 @@ OceanPreview::OceanPreview(Allocator& allocator, rhi::Device& device) noexcept
 
 OceanPreview::~OceanPreview() {
     surface_.destroy(device_);
-    for (auto pipeline : {background_, snapshot_, reflection_}) {
+    for (auto pipeline : {background_, snapshot_, reflection_, motion_pipeline_}) {
         if (!pipeline.is_null()) {
             device_.destroy_graphics_pipeline(pipeline);
         }
@@ -151,6 +153,10 @@ Status OceanPreview::make_pipeline(Picture picture, rhi::GraphicsPipelineHandle&
             return module(device_, fs, "oceanSkyFragment", kOceanSkyFragmentMsl,
                           kOceanSkyFragmentSpirv);
         }
+        if (picture == Picture::Motion) {
+            return module(device_, fs, "oceanMotionFragment", kOceanMotionFragmentMsl,
+                          kOceanMotionFragmentSpirv);
+        }
         if (snapshot_pass) {
             return module(device_, fs, "snapshotFragment", kSnapshotFragmentMsl,
                           kSnapshotFragmentSpirv);
@@ -167,14 +173,16 @@ Status OceanPreview::make_pipeline(Picture picture, rhi::GraphicsPipelineHandle&
     desc.vertex_shader = *vertex;
     desc.fragment_shader = *fragment;
     desc.rasterisation.cull_mode = rhi::CullMode::None;
-    desc.depth_stencil.format = rhi::Format::D32Sfloat;
-    desc.depth_stencil.depth_test_enable = true;
-    desc.depth_stencil.depth_write_enable = picture != Picture::Sky;
+    if (picture != Picture::Motion) {
+        desc.depth_stencil.format = rhi::Format::D32Sfloat;
+        desc.depth_stencil.depth_test_enable = true;
+        desc.depth_stencil.depth_write_enable = picture != Picture::Sky;
+    }
     if (picture == Picture::Sky) {
         desc.depth_stencil.depth_compare = rhi::CompareOp::Equal;
     }
     rhi::ColorAttachmentState colours[2]{};
-    colours[0].format = colours[1].format = kHdr;
+    colours[0].format = colours[1].format = picture == Picture::Motion ? kMotion : kHdr;
     desc.color_attachments = {colours, snapshot_pass ? 2U : 1U};
     const rhi::VertexBinding stream{0, sizeof(Vec3), rhi::VertexInputRate::PerVertex};
     const rhi::VertexAttribute attribute{0, 0, rhi::Format::Rgb32Sfloat, 0};
@@ -222,6 +230,9 @@ Status OceanPreview::setup_pictures() noexcept {
         return status;
     }
     if (auto status = make_pipeline(Picture::Mirror, reflection_); !status) {
+        return status;
+    }
+    if (auto status = make_pipeline(Picture::Motion, motion_pipeline_); !status) {
         return status;
     }
     return make_pipeline(Picture::Sky, background_);
@@ -312,6 +323,11 @@ Status OceanPreview::prepare(const pipeline::FrameUpload& data, const sky::SkyVi
         return make_unexpected(set.error());
     }
     scene_ = *set;
+    auto depths = device_.allocate_descriptor_set(scene_layout_, true);
+    if (!depths) {
+        return make_unexpected(depths.error());
+    }
+    depths_ = *depths;
     WaterView view;
     view.centre = camera;
     view.level = static_cast<f32>(actor.params.sea_level - camera.y);
@@ -388,6 +404,7 @@ PassId OceanPreview::declare(RenderGraph& graph, const ScreenSpaceStageInputs& i
     auto& self = *static_cast<OceanPreview*>(user);
     self.colour_ = inputs.target;
     self.depth_ = inputs.depth;
+    self.velocity_ = inputs.velocity;
     self.targets_ = self.surface_.import(graph);
     const auto& t = self.targets_;
     using enum rhi::Access;
@@ -410,6 +427,15 @@ PassId OceanPreview::declare(RenderGraph& graph, const ScreenSpaceStageInputs& i
         .use(inputs.target, ColorAttachmentReadWrite)
         .write(inputs.depth, DepthStencilAttachmentWrite)
         .record(&draw, user);
+    // Waves run through each other, and no motion vector follows them: averaged over frames, foam
+    // and ripples blur. The prepass left the motion of what is under the water, or none.
+    if (inputs.velocity != kInvalidResource) {
+        graph.add_pass("ocean motion", graphics)
+            .read(t.refraction_depth, FragmentSampledRead)
+            .read(inputs.depth, FragmentSampledRead)
+            .use(inputs.velocity, ColorAttachmentReadWrite)
+            .record(&motion, user);
+    }
     return copy.id();
 }
 
@@ -436,16 +462,21 @@ void OceanPreview::begin(const PassContext& context, ResourceId colour, Resource
         {0, 0, static_cast<f32>(width_), static_cast<f32>(height_), 0, 1});
 }
 
-void OceanPreview::snapshot(const PassContext& context, void* user) noexcept {
-    auto& self = *static_cast<OceanPreview*>(user);
+Status OceanPreview::bind_pictures(const PassContext& context, rhi::DescriptorSetHandle set,
+                                   ResourceId first, ResourceId second) const noexcept {
     rhi::DescriptorWrite writes[2]{};
     for (u32 i = 0; i < 2; ++i) {
         writes[i].binding = i;
         writes[i].kind = rhi::DescriptorKind::SampledTexture;
-        writes[i].texture_view = context.executor->view(i == 0 ? self.colour_ : self.depth_);
+        writes[i].texture_view = context.executor->view(i == 0 ? first : second);
         writes[i].use = rhi::ImageUse::SampledRead;
     }
-    self.recorded = self.device_.update_descriptor_set(self.scene_, {writes, 2});
+    return device_.update_descriptor_set(set, {writes, 2});
+}
+
+void OceanPreview::snapshot(const PassContext& context, void* user) noexcept {
+    auto& self = *static_cast<OceanPreview*>(user);
+    self.recorded = self.bind_pictures(context, self.scene_, self.colour_, self.depth_);
     if (!self.recorded) {
         return;
     }
@@ -501,6 +532,33 @@ void OceanPreview::draw(const PassContext& context, void* user) noexcept {
     cmd.bind_index_buffer(self.triangles_, 0, true);
     push(cmd, self.surface_.layout(), self.push_);
     cmd.draw_indexed(static_cast<u32>(self.ocean_.indices().size()), 1, 0, 0, 0);
+    cmd.end_rendering();
+}
+
+void OceanPreview::motion(const PassContext& context, void* user) noexcept {
+    auto& self = *static_cast<OceanPreview*>(user);
+    if (!self.recorded) {
+        return;
+    }
+    self.recorded =
+        self.bind_pictures(context, self.depths_, self.targets_.refraction_depth, self.depth_);
+    if (!self.recorded) {
+        return;
+    }
+    rhi::RenderAttachment velocity;
+    velocity.view = context.executor->view(self.velocity_);
+    velocity.load = rhi::LoadOp::Load;
+    velocity.store = rhi::StoreOp::Store;
+    rhi::RenderingInfo info;
+    info.render_area = {0, 0, self.width_, self.height_};
+    info.color_attachments = {&velocity, 1};
+    auto& cmd = *context.commands;
+    cmd.begin_rendering(info);
+    cmd.set_scissor(info.render_area);
+    cmd.set_viewport({0, 0, static_cast<f32>(self.width_), static_cast<f32>(self.height_), 0, 1});
+    cmd.bind_graphics_pipeline(self.motion_pipeline_);
+    cmd.bind_descriptor_sets(self.layout_, 0, {&self.depths_, 1});
+    cmd.draw(3, 1, 0, 0);
     cmd.end_rendering();
 }
 

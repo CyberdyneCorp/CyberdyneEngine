@@ -759,7 +759,7 @@ CY_TEST_CASE("compiled graphs at 1080p, beside the standard material") {
 CY_TEST_CASE("Slang's Metal text for a scene graph still takes the Metal bindings") {
     // The text only: whether Metal compiles and draws it is the Metal suite's to say.
     const auto bind = [](const std::string& graph, bool standard_vertex) {
-        auto program = compile_scene_program(graph, allocator(), shader::Target::Msl);
+        auto program = compile_scene_program({graph, {}, shader::Target::Msl}, allocator());
         CY_REQUIRE(program.has_value());
         CY_CHECK_EQ(program->stages.standard_vertex, standard_vertex);
         const auto text = [](const shader::TargetArtefact& artefact) {

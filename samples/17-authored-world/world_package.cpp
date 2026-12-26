@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "world_package.h"
+#include "world_materials.h"
 
 #include <cy/core/assets/file.h>
 #include <cy/core/assets/hash.h>
@@ -167,6 +168,9 @@ constexpr u64 kFileRecord = 4 + 8 + assets::ContentHash::kByteLength;
     out.foliage = std::move(*painted);
     if (Status read = read_asset(**package, kFilesAsset, bytes); !read) {
         return read;
+    }
+    if (Status whole = check_materials(directory + "/" + kProjectName, out.world, detail); !whole) {
+        return whole;
     }
     if (Status checked = check_files(directory, bytes.span(), out.files, detail); !checked) {
         return checked;

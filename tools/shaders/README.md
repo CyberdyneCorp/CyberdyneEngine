@@ -35,6 +35,14 @@ textures and samplers three separate index spaces and D3D12 gives them four regi
 declaration. Requiring those to match would be requiring a falsehood; they are printed and not
 asserted.
 
+## Telling builds apart
+
+`source_digest.py` digests what a scene material's graph compiles to depends on: the engine's `.slang` modules,
+the C++ that writes the Slang around them and drives the compiler, and the Slang version that
+`deps/manifest.toml` pins. The build puts it into `cy_world_cook` and the packaged world's game, so that
+packaging can refuse a cook older than the game. It does not cover the core libraries under those sources, the
+C++ compiler and its flags, or a Slang that is not the pinned one.
+
 ## The set is discovered, not listed
 
 Every `.slang` file under the roots is read into one module set, and an entry point is a

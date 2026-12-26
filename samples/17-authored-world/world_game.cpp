@@ -6,6 +6,7 @@
 
 #include <algorithm>
 
+#include "driven_camera.h"
 #include "play_bindings.h"
 
 namespace sample::authored {
@@ -181,6 +182,7 @@ Status WorldGame::frame(const cy::play::FrameClock& clock) noexcept {
         eye_.position = driven->pose.translation;
         eye_.look_along(driven->pose.forward());
         eye_.fov_y = driven->lens.vertical_fov_radians();
+        eye_.camera = cy::sample::editor_window::driven_camera(*driven);
     }
     play_.sound().frame(seconds, clock.paused, eye_.position, eye_.forward());
     return cy::ok();

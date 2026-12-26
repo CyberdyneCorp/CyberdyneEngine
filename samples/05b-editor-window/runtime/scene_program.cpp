@@ -168,8 +168,10 @@ Status check_scene_program(std::string_view source, Allocator& allocator,
     return assemble_scene_material_unit(*checked->program, unit, target == shader::Target::Msl);
 }
 
-Expected<SceneProgram, Error> compile_scene_program(std::string_view source, Allocator& allocator,
-                                                    shader::Target target) noexcept {
+Expected<SceneProgram, Error> compile_scene_program(const SceneProgramRequest& request,
+                                                    Allocator& allocator) noexcept {
+    const std::string_view source = request.source;
+    const shader::Target target = request.target;
     auto checked = check(source, allocator);
     if (!checked) {
         return make_unexpected(checked.error());

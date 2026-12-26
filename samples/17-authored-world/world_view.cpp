@@ -78,6 +78,7 @@ Status WorldView::draw(const Eye& eye, cy::f32 seconds) noexcept {
     camera.forward = eye.forward();
     camera.up = Vec3{0.0F, 1.0F, 0.0F};
     camera.fov_y_radians = eye.fov_y;
+    frame_.look_through(eye.camera);
     return frame_.render(world_->world, camera, studio_light_, nullptr, seconds);
 }
 

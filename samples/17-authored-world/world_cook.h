@@ -53,6 +53,11 @@ struct CookReport {
     cy::u32 files = 0;
     cy::u64 package_bytes = 0;
     cy::f64 place_ms = 0.0;
+    /// Distinct material graphs whose shaders were stored.
+    cy::u32 graphs_compiled = 0;
+    /// The cook was refused because the world needs a shader compiler and this build has none.
+    /// Nothing was written.
+    bool needs_compiler = false;
     /// `describe_placements` of what the editor's evaluation placed, before it was stored.
     std::string placements;
 };

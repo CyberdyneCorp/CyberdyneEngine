@@ -1,0 +1,15 @@
+cymatcanvas 1
+material signal
+node 1 material.diffuse
+node 2 material.constant
+prop 2 type float
+prop 2 value 1 0 0 0
+node 3 material.parameter
+prop 3 symbol colour
+prop 3 type float3
+prop 3 default 0.85 0.45 0.02 0
+node 4 material.output
+link 3 out 1 colour
+link 2 out 1 weight
+link 2 out 4 opacity
+link 1 out 4 surface

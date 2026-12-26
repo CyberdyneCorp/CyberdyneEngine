@@ -106,7 +106,7 @@ inline constexpr char kMirrorVertexMsl[] =
 #include <metal_texture>
 using namespace metal;
 
-#line 75 "water_scene.slang"
+#line 87 "water_scene.slang"
 struct mirrorVertex_Result_0
 {
     float4 clip_0 [[position]];
@@ -114,7 +114,7 @@ struct mirrorVertex_Result_0
 };
 
 
-#line 75
+#line 87
 struct vertexInput_0
 {
     float3 position_0 [[attribute(0)]];
@@ -130,7 +130,7 @@ struct ScenePush_0
 };
 
 
-#line 68
+#line 80
 struct Reflected_0
 {
     float4 clip_1;
@@ -138,27 +138,27 @@ struct Reflected_0
 };
 
 
-#line 68
+#line 80
 [[vertex]] mirrorVertex_Result_0 mirrorVertex(vertexInput_0 _S1 [[stage_in]], ScenePush_0 constant* sky_0 [[buffer(1)]])
 {
 
-#line 77
+#line 89
     float4 _S2 = float4(_S1.position_0, 1.0);
     thread Reflected_0 output_0;
     (&output_0)->clip_1 = float4(dot(sky_0->rows_0[int(0)], _S2), dot(sky_0->rows_0[int(1)], _S2), dot(sky_0->rows_0[int(2)], _S2), dot(sky_0->rows_0[int(3)], _S2));
 
     (&output_0)->colour_1 = sky_0->horizon_0.xyz;
 
-#line 81
+#line 93
     thread mirrorVertex_Result_0 _S3;
 
-#line 81
+#line 93
     (&_S3)->clip_0 = output_0.clip_1;
 
-#line 81
+#line 93
     (&_S3)->colour_0 = output_0.colour_1;
 
-#line 81
+#line 93
     return _S3;
 }
 
@@ -323,28 +323,78 @@ inline constexpr char kMirrorFragmentMsl[] =
 #include <metal_texture>
 using namespace metal;
 
-#line 68 "water_scene.slang"
+#line 80 "water_scene.slang"
 struct pixelOutput_0
 {
     float4 output_0 [[color(0)]];
 };
 
 
-#line 68
+#line 80
 struct pixelInput_0
 {
     float3 colour_0 [[user(TEXCOORD)]];
 };
 
 
-#line 86
+#line 98
 [[fragment]] pixelOutput_0 mirrorFragment(pixelInput_0 _S1 [[stage_in]], float4 clip_0 [[position]])
 {
 
-#line 86
+#line 98
     pixelOutput_0 _S2 = { float4(_S1.colour_0, 1.0) };
 
     return _S2;
+}
+
+)cy_msl";
+
+/// ocean_motion_fragment.metal, 929 bytes.
+inline constexpr char kOceanMotionFragmentMsl[] =
+    R"cy_msl(#include <metal_stdlib>
+#include <metal_math>
+#include <metal_texture>
+using namespace metal;
+
+#line 2536 "core.meta.slang"
+struct pixelOutput_0
+{
+    float2 output_0 [[color(0)]];
+};
+
+
+#line 2536
+struct pixelInput_0
+{
+    float2 ndc_0 [[user(TEXCOORD)]];
+};
+
+
+#line 2536
+struct SceneInputs_default_0
+{
+    texture2d<float, access::sample> colour_0;
+    texture2d<float, access::sample> depth_0;
+};
+
+
+#line 72 "water_scene.slang"
+[[fragment]] pixelOutput_0 oceanMotionFragment(pixelInput_0 _S1 [[stage_in]], float4 clip_0 [[position]], SceneInputs_default_0 constant* scene_0 [[buffer(0)]])
+{
+    int3 _S2 = int3(int2(clip_0.xy), int(0));
+    if(((scene_0->depth_0).read(vec<uint,2>(((_S2)).xy), uint(((_S2)).z)).x) <= (((scene_0->colour_0).read(vec<uint,2>(((_S2)).xy), uint(((_S2)).z))).x))
+    {
+
+#line 76
+        discard_fragment();
+
+#line 75
+    }
+
+#line 75
+    pixelOutput_0 _S3 = { float2(2.0, 2.0) };
+
+    return _S3;
 }
 
 )cy_msl";

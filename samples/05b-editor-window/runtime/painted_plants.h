@@ -101,10 +101,12 @@ public:
     [[nodiscard]] Status append(const PlantStreams& streams) noexcept;
 
     /// Places the plants in `index` and `rows`, whose next row is `first_row`, on the terrain that
-    /// `terrain` places.
+    /// `terrain` places. A plant's row changes as others come within reach; its entry in
+    /// `identities`, which is parallel to `rows`, does not.
     [[nodiscard]] Status place(const FoliageView& view, const Mat4& terrain, u32 first_row,
                                rendering::SpatialIndex& index,
-                               Array<rendering::pipeline::InstanceTransform>& rows) noexcept;
+                               Array<rendering::pipeline::InstanceTransform>& rows,
+                               Array<u64>& identities) noexcept;
     /// The air and the grass of the frame recorded in `slot`, before its graph is built.
     [[nodiscard]] Status prepare(u32 slot, const FoliageView& view, const Mat4& terrain,
                                  rendering::pipeline::FrameRecorder& recorder) noexcept;

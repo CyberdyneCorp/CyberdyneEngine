@@ -1,0 +1,12 @@
+samples/17-authored-world/playable, Development build, RTX 5060, a 1080p window without vsync.
+The machine was building other trees, so times run high.
+
+played with the recorded input, 700 frames, runs alternating      mean ms            p99 ms            worst ms
+  grey, as it was                                                 6.49 6.17 6.45     9.7 8.1 8.6       11.2 8.3 10.5
+  with its materials                                              6.74 6.79 6.28     9.9 9.4 8.4       11.3 11.5 10.6
+
+cooked world                       28,665,296 bytes grey, 29,572,560 with materials
+  four graphs' shaders             551,516 bytes
+  the masonry image                350 KB
+cook                               7 to 14 s of wall time, nearly all of it four compiles
+start to loaded (--check)          0.06 s grey, 0.05 s with materials

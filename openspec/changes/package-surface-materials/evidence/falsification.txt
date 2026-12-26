@@ -1,0 +1,26 @@
+Each fault was put back on its own, the suite rebuilt and run, and the file restored.
+
+fault                                           caught by
+every use compiles its graph again              cook: the game holds the shaders the cook compiled, one for each distinct graph
+defaults are not stored                         the same
+the wind flag is not stored                     cook: a graph moved by the wind is stored with its four stages
+a refusal does not name the object              cook: a graph the viewport refuses is refused when packaging, by object and material
+a graph's image is not carried                  the same
+the stored body is not checked                  cook: shaders that are missing, damaged or of another version are refused by name
+an older version is read                        the same
+another graph's shaders are taken               the same
+the game starts without checking materials      the same
+offsets are not checked                         cook: a value outside the material block is refused
+a terrain layer's graph is compiled             cook: a terrain layer takes a graph's colour and needs no shader
+the game drops the overrides                    materials: 10619 pixels differ between the game and the viewport
+packaging does not look for a compiler          materials: with no compiler to hand, packaging is refused before it writes
+a cook of any sources is taken                  materials: a cook built from other shader sources than the game was taken
+the game takes shaders of other sources         cook: shaders that are missing, damaged or of another version are refused by name
+edited sources are not noticed                  materials: shader sources edited since the build are refused before anything is written
+a graph is left out with no compiler            playable, profile build: a build with no shader compiler packaged the level's materials
+the digest leaves the material compiler out     digest: test_every_kind_of_input_counts
+
+With two real builds, the profile one newer: packaging refused, naming the development build's cook.
+
+cook: smoke.packaged_material_cook.  materials: smoke.packaged_materials.  playable: smoke.playable_world.
+digest: tools/shaders/tests/test_source_digest.py.

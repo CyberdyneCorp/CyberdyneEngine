@@ -529,6 +529,7 @@ void check_terrain_changes(AuthoredFrame& frame) {
         // One turn of the temporal jitter, so that every draw starts and ends on the same one.
         for (u32 turn = 0; turn < rendering::JitterConfig{}.length; ++turn) {
             CY_REQUIRE(frame.render(world, view));
+            CY_CHECK_EQ(frame.history_dropped(), turn == 0);
         }
         CY_REQUIRE(pixels.append(frame.pixels()));
         Array<render::GpuInstance> instances(allocator());
@@ -872,7 +873,6 @@ rhi::Device* native_frame_device(const char* application) {
     return device;
 }
 
-#if defined(CY_SHADER_SLANG) && CY_SHADER_SLANG
 // Pixels whose largest channel difference exceeds `tolerance`. For TAA frames past the first: the
 // jitter moves the sample positions off the pixel centres, where a graph's shader offset and the
 // same offset baked into the model matrix round differently along a shadow edge (measured at up to
@@ -892,6 +892,7 @@ usize differing_beyond(Span<const u32> before, Span<const u32> after, u32 tolera
     return count;
 }
 
+#if defined(CY_SHADER_SLANG) && CY_SHADER_SLANG
 std::string assigned_vertex_shadow_scene() {
     const std::string typed = edited(kShadowScene, "  field 4 text \"mesh\" \"\"\n",
                                      "  field 4 text \"mesh\" \"\"\n"
@@ -1254,6 +1255,125 @@ CY_TEST_CASE("authored frame refuses nonfinite material animation time") {
                 static_cast<usize>(command.kind == rhi::null::CommandKind::CopyTextureToBuffer);
         }
         CY_CHECK_EQ(copies, 2U);
+    }
+    rhi::destroy_device(allocator(), *device);
+}
+
+namespace {
+
+/// Whether each of `turns` frames of one world dropped its history: 'x' for one that did.
+std::string dropped_over(AuthoredFrame& frame, const ser::World& world,
+                         const first_light::Camera& view, u32 turns, bool editor_lighting = true) {
+    std::string out;
+    for (u32 turn = 0; turn < turns; ++turn) {
+        CY_REQUIRE(frame.render(world, view, editor_lighting, nullptr, 0.0F));
+        out += frame.history_dropped() ? 'x' : '.';
+    }
+    return out;
+}
+
+/// `kShadowScene` with a tint on the block.
+std::string tinted_scene(std::string_view tint) {
+    const std::string declared =
+        edited(kShadowScene, "  field 10 bool \"receives_shadow\" \"\"\n",
+               "  field 10 bool \"receives_shadow\" \"\"\n  field 11 vec3 \"tint\" \"\"\n",
+               Occurrence::First);
+    return edited(declared, "    field 9 true\n",
+                  "    field 9 true\n    field 11 " + std::string(tint) + "\n", Occurrence::First);
+}
+
+/// What an author or the game changes, against `tinted_scene("1 1 1")`.
+struct WorldEdit {
+    const char* what;
+    std::string text;
+    const char* dropped;
+};
+
+std::vector<WorldEdit> world_edits() {
+    const std::string base = tinted_scene("1 1 1");
+    return {
+        {"nothing", base, "..."},
+        {"a block moved",
+         edited(base, "    field 2 0 0 0\n", "    field 2 0.1 0 0\n", Occurrence::First), "..."},
+        {"a tint", tinted_scene("1 0.2 0.2"), "x.."},
+        {"a light's strength", edited(base, "field 6 100000", "field 6 50000", Occurrence::First),
+         "x.."},
+        {"a light turned",
+         edited(base, "0 0.9238795 0.3826834 0", "0 0.7071068 0.7071068 0", Occurrence::First),
+         "x.."},
+        {"a shadow off", edited(base, "    field 8 true", "    field 8 false", Occurrence::First),
+         "x.."},
+        // With no mesh it is not drawn.
+        {"an object gone",
+         edited(base, "\"samples/05b-editor-window/runtime/tests/assets/plane.cyprim\"", "\"\"",
+                Occurrence::First),
+         "x.."},
+    };
+}
+
+void check_world_edits(AuthoredFrame& frame, const ser::AuthoringSchema& schema) {
+    ser::World base(allocator());
+    read_resolved(tinted_scene("1 1 1"), schema, base);
+    CY_CHECK_EQ(dropped_over(frame, base, camera(), 12), std::string("x..........."));
+    for (const WorldEdit& edit : world_edits()) {
+        CY_TEST_INFO(edit.what);
+        ser::World changed(allocator());
+        read_resolved(edit.text, schema, changed);
+        CY_CHECK_EQ(dropped_over(frame, changed, camera(), 3), std::string(edit.dropped));
+        CY_CHECK_EQ(dropped_over(frame, base, camera(), 3), std::string(edit.dropped));
+    }
+}
+
+void check_camera_changes(AuthoredFrame& frame, const ser::AuthoringSchema& schema) {
+    ser::World world(allocator());
+    read_resolved(tinted_scene("1 1 1"), schema, world);
+    const first_light::Camera view = camera();
+    CY_CHECK_EQ(dropped_over(frame, world, view, 3).substr(1), std::string(".."));
+
+    first_light::Camera walked = view;
+    walked.position[0] += 0.2;
+    CY_CHECK_EQ(dropped_over(frame, world, walked, 2), std::string(".."));
+    // A slow pan, and the mouse flicked by three degrees in a frame.
+    const auto panned = [](first_light::Camera from, f32 across) {
+        from.forward = normalize(normalize(from.forward) + Vec3{across, 0.0F, 0.0F});
+        return from;
+    };
+    CY_CHECK_EQ(dropped_over(frame, world, panned(walked, 0.005F), 2), std::string(".."));
+    CY_CHECK_EQ(dropped_over(frame, world, panned(walked, 0.055F), 2), std::string("x."));
+    first_light::Camera turned = view;
+    turned.forward = Vec3{1.0F, 0.0F, 0.0F};
+    CY_CHECK_EQ(dropped_over(frame, world, turned, 2), std::string("x."));
+    first_light::Camera far = turned;
+    far.position[0] += 6.0;
+    CY_CHECK_EQ(dropped_over(frame, world, far, 2), std::string("x."));
+    // The same place through another camera, as a cut in the game is.
+    frame.look_through(5);
+    CY_CHECK_EQ(dropped_over(frame, world, far, 2), std::string("x."));
+    // From the editor's view into the game's, which is lit without the studio's fill, and back.
+    CY_CHECK_EQ(dropped_over(frame, world, far, 2, false), std::string("x."));
+    CY_CHECK_EQ(dropped_over(frame, world, far, 2), std::string("x."));
+}
+
+}  // namespace
+
+// The history was once dropped on every frame, which showed the anti-aliasing's camera jitter as a
+// shake of the whole viewport. The decision needs no graphics device, so neither does this case.
+CY_TEST_CASE("authored frame drops its history when the picture changes and only then") {
+    (void)rhi::null::register_null_backend();
+    rhi::DeviceDescription description;
+    description.application_name = "editor temporal history";
+    rhi::BackendSelection selection;
+    auto device = rhi::create_device(allocator(), rhi::kNullBackendName, description, selection);
+    CY_REQUIRE(device.has_value());
+    {
+        reflect::TypeRegistry registry;
+        CY_REQUIRE(reflect::register_scene_types(registry));
+        ser::AuthoringSchema schema(allocator());
+        CY_REQUIRE(ser::build_authoring_schema(registry, schema));
+        AuthoredFrame frame(allocator(), **device);
+        CY_REQUIRE(frame.initialize(64, 64, CY_TEST_PROJECT));
+        check_world_edits(frame, schema);
+        check_camera_changes(frame, schema);
     }
     rhi::destroy_device(allocator(), *device);
 }
@@ -1712,6 +1832,121 @@ CY_TEST_CASE("authored native frame draws the terrain the engine evaluated for t
     rhi::destroy_device(allocator(), native);
 }
 
+namespace {
+
+constexpr u32 kStillWidth = 384;
+constexpr u32 kStillHeight = 256;
+
+/// The mean change of a colour channel between two pictures, of 255.
+f64 mean_change(Span<const u32> before, Span<const u32> after) {
+    CY_REQUIRE_EQ(before.size(), after.size());
+    u64 sum = 0;
+    for (usize pixel = 0; pixel < before.size(); ++pixel) {
+        for (u32 shift = 0; shift < 24; shift += 8) {
+            const auto lhs = static_cast<i32>((before[pixel] >> shift) & 0xFFU);
+            const auto rhs = static_cast<i32>((after[pixel] >> shift) & 0xFFU);
+            sum += static_cast<u64>(std::abs(lhs - rhs));
+        }
+    }
+    return static_cast<f64>(sum) / static_cast<f64>(before.size() * 3U);
+}
+
+/// The mean change from each frame to the next over one turn of the camera's jitter, once the
+/// history has had time to settle. `before` runs ahead of every frame.
+template <class Before>
+f64 flicker(AuthoredFrame& frame, const ser::World& world, Before&& before) {
+    constexpr u32 kSettle = 24;
+    constexpr u32 kTurn = rendering::JitterConfig{}.length;
+    Array<u32> last(allocator());
+    f64 total = 0.0;
+    for (u32 turn = 0; turn < kSettle + kTurn; ++turn) {
+        before();
+        CY_REQUIRE(frame.render(world, camera(), true, nullptr, 0.0F));
+        CY_CHECK_EQ(frame.history_dropped(), turn == 0);
+        if (turn >= kSettle) {
+            total += mean_change(last.span(), frame.pixels());
+        }
+        last.clear();
+        CY_REQUIRE(last.append(frame.pixels()));
+    }
+    return total / kTurn;
+}
+
+/// The same view with its history dropped on every frame: how much the raw jitter moves it.
+f64 raw_flicker(AuthoredFrame& frame, const ser::World& world) {
+    u64 camera_name = 1;
+    Array<u32> last(allocator());
+    f64 total = 0.0;
+    constexpr u32 kTurn = rendering::JitterConfig{}.length;
+    for (u32 turn = 0; turn <= kTurn; ++turn) {
+        frame.look_through(++camera_name);
+        CY_REQUIRE(frame.render(world, camera(), true, nullptr, 0.0F));
+        CY_REQUIRE(frame.history_dropped());
+        if (turn > 0) {
+            total += mean_change(last.span(), frame.pixels());
+        }
+        last.clear();
+        CY_REQUIRE(last.append(frame.pixels()));
+    }
+    return total / kTurn;
+}
+
+/// A block that crossed the view stands where one that never moved does, with nothing behind it.
+void check_no_trail(AuthoredFrame& frame, const ser::AuthoringSchema& schema) {
+    constexpr u32 kSteps = 24;
+    ser::World world(allocator());
+    for (u32 step = 0; step < kSteps; ++step) {
+        const f32 across = -1.2F + (0.05F * static_cast<f32>(step));
+        const std::string place = "    field 2 " + std::to_string(across) + " 0 0\n";
+        ser::World moved(allocator());
+        read_resolved(edited(kShadowScene, "    field 2 0 0 0\n", place, Occurrence::First), schema,
+                      moved);
+        CY_REQUIRE(frame.render(moved, camera(), true, nullptr, 0.0F));
+        if (step + 1 == kSteps) {
+            read_resolved(edited(kShadowScene, "    field 2 0 0 0\n", place, Occurrence::First),
+                          schema, world);
+        }
+    }
+    CY_CHECK_FALSE(frame.history_dropped());
+    Array<u32> arrived(allocator());
+    CY_REQUIRE(arrived.append(frame.pixels()));
+    for (u32 turn = 0; turn < kSteps; ++turn) {
+        CY_REQUIRE(frame.render(world, camera(), true, nullptr, 0.0F));
+    }
+    const usize left = differing_beyond(arrived.span(), frame.pixels(), 24);
+    std::fprintf(stderr, "a block that moved: %zu of %zu pixels off by over 24/255\n", left,
+                 arrived.size());
+    CY_CHECK_LT(left, arrived.size() / 200U);
+}
+
+}  // namespace
+
+CY_TEST_CASE("authored native frame holds a still view still") {
+    register_backend();
+    rhi::Device* native = native_frame_device(kSuite);
+    if (native == nullptr) {
+        return;
+    }
+    {
+        reflect::TypeRegistry registry;
+        CY_REQUIRE(reflect::register_scene_types(registry));
+        ser::AuthoringSchema schema(allocator());
+        CY_REQUIRE(ser::build_authoring_schema(registry, schema));
+        ser::World world(allocator());
+        read_resolved(kShadowScene, schema, world);
+        AuthoredFrame frame(allocator(), *native);
+        CY_REQUIRE(frame.initialize(kStillWidth, kStillHeight, CY_TEST_PROJECT));
+        const f64 still = flicker(frame, world, [] {});
+        const f64 raw = raw_flicker(frame, world);
+        std::fprintf(stderr, "a still view changes by %.4f/255 a frame, %.4f without history\n",
+                     still, raw);
+        CY_CHECK_GT(raw, 0.0);
+        CY_CHECK_LT(still, raw * 0.5);
+        check_no_trail(frame, schema);
+    }
+    rhi::destroy_device(allocator(), native);
+}
+
 #if defined(CY_EDITOR_HAS_ANIMATION)
 namespace {
 
@@ -1885,6 +2120,39 @@ CY_TEST_CASE("authored native frame draws the animation preview the engine posed
         CY_REQUIRE(frame.render(worlds.empty, view));
         CY_CHECK_EQ(frame.skinned_draws(), 0U);
         CY_CHECK(differing_pixels(blank.span(), frame.pixels()) < 16);
+    }
+    rhi::destroy_device(allocator(), native);
+}
+
+// The preview's row was compared with a list that did not have it yet, so its history was dropped
+// on every frame it was shown.
+CY_TEST_CASE("authored native frame holds a still animation preview still") {
+    register_backend();
+    rhi::Device* native = native_frame_device(kSuite);
+    if (native == nullptr) {
+        return;
+    }
+    {
+        reflect::TypeRegistry registry;
+        CY_REQUIRE(reflect::register_scene_types(registry));
+        ser::AuthoringSchema schema(allocator());
+        CY_REQUIRE(ser::build_authoring_schema(registry, schema));
+        ser::World world(allocator());
+        read_resolved(kShadowScene, schema, world);
+        AuthoredFrame frame(allocator(), *native);
+        CY_REQUIRE(frame.initialize(kStillWidth, kStillHeight, CY_TEST_PROJECT));
+        if (frame.skinned_preview_supported()) {
+            CY_CHECK_EQ(dropped_over(frame, world, camera(), 3), std::string("x.."));
+            editor::AnimationPreview preview(allocator());
+            CY_REQUIRE(preview.initialize());
+            preview_at(preview, animation_graph(), 3, 0.0F);
+            SkinnedPreview drawn = drawn_preview(preview);
+            const f64 still =
+                flicker(frame, world, [&] { CY_REQUIRE(frame.set_skinned_preview(&drawn)); });
+            CY_CHECK_LT(still, raw_flicker(frame, world) * 0.5);
+            CY_REQUIRE(frame.set_skinned_preview(nullptr));
+            CY_CHECK_EQ(dropped_over(frame, world, camera(), 3), std::string("x.."));
+        }
     }
     rhi::destroy_device(allocator(), native);
 }
@@ -2337,7 +2605,11 @@ CY_TEST_CASE("authored native frame lights Lit with the device GI and draws ever
                 CY_REQUIRE(frame.render(world, view));
             }
         };
-        advance(8);
+        advance(1);
+        CY_CHECK(frame.history_dropped());
+        advance(1);
+        CY_CHECK_FALSE(frame.history_dropped());
+        advance(6);
         Array<u32> lit(allocator());
         CY_REQUIRE(lit.append(frame.pixels()));
         const usize lit_changed = differing_pixels(plain.span(), lit.span());
@@ -2371,6 +2643,7 @@ CY_TEST_CASE("authored native frame lights Lit with the device GI and draws ever
         gi.bind(&none);
         CY_CHECK_FALSE(gi.lights_frame());
         advance(1);
+        CY_CHECK(frame.history_dropped());
         CY_CHECK_EQ(differing_pixels(plain.span(), frame.pixels()), 0U);
         gi.bind(&world);
         advance(8);

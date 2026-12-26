@@ -298,7 +298,8 @@ CY_TEST_CASE("what a game cannot draw is refused by the object's name") {
     const Folder folder("cannot");
     const std::string source = folder.at("changed.cyground");
     Parts().replace(0, "\"engine:ground/rock\"", "\"materials/moss.cygraph\"").write(source);
-    CY_CHECK(refused_cook(folder, source, cy::ErrorCode::Unsupported).starts_with("'Rock'"));
+    CY_CHECK(refused_cook(folder, source, cy::ErrorCode::NotFound)
+                 .starts_with("'Rock', materials/moss.cygraph"));
     files::remove_all(folder.at("out"));
 
     Parts().replace(0, "\"engine:ground/rock\"", "\"engine:ground/lava\"").write(source);
@@ -325,7 +326,12 @@ CY_TEST_CASE("a level's baked navigation is carried, or refused by its number") 
         const cy::Status cooked = cook_world(level, report, detail);
         return cooked ? std::string() : detail + ": " + cooked.error().message;
     };
-    const Parts level(kLevel + "/export/yard.cyground");
+    Parts level(kLevel + "/export/yard.cyground");
+    // The graph of one colour in place of the others, so that no case compiles shaders.
+    for (const char* graph : {"masonry", "paint", "steel", "beacon"}) {
+        level.replace(0, std::string("materials/") + graph + ".cygraph",
+                      "materials/signal.cygraph");
+    }
     std::string detail;
     const std::string whole = cook(level, detail);
     CY_CHECK_EQ(whole, std::string());

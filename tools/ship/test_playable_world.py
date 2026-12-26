@@ -23,6 +23,10 @@ smoke.playable_world_faults (`--faults`) — the same level with something wrong
   2. REFUSED     by name when packaging: a class the module lacks, an export out of its
                  range and a cue with no clip.
 
+A build with no shader compiler (profile and release) must refuse to package the level by itself. The test
+checks that it does, and then plays a copy whose graphs are all of one colour, which needs no shader.
+`smoke.packaged_materials` has the materials.
+
 `ctest -R smoke.playable_world` runs both. `just author-playable-world` runs the first act and keeps what
 it made as the sample. Its navigation is baked in the editor's window then, because a headless editor has no
 engine, and what the bake recorded is kept as a script of its own.
@@ -31,6 +35,7 @@ engine, and what the bake recorded is kept as a script of its own.
 from __future__ import annotations
 
 import argparse
+import os
 import re
 import shutil
 import struct
@@ -65,7 +70,14 @@ GUARDED_BY = "assets/primitives/GuardWall.cyprim"
 NAVIGATION = "navigation world 1"
 
 
-def act_author(editor: Path, scratch: Path, report: Report,
+def importer(build_dir: Path) -> Path:
+    """What the editor imports the level's texture with; it looks for one above the project."""
+    found = build_dir / "tools" / "import" / package.exe("cy_import_cli", package.host_target())
+    expect(found.is_file(), f"{found} was not built")
+    return found
+
+
+def act_author(editor: Path, build_dir: Path, scratch: Path, report: Report,
                scripts: tuple[str, ...] = ("author", "navigation")) -> package.AuthoredWorld:
     project = scratch / "project"
     shutil.rmtree(project, ignore_errors=True)
@@ -76,17 +88,18 @@ def act_author(editor: Path, scratch: Path, report: Report,
     script.write_text("".join((SAMPLE / f"{name}.cyscript").read_text() for name in scripts)
                       + "file.save\n")
     authored = run([editor, "--headless", "--project", project, "--open", WORLD, "--script", script],
-                   scratch)
+                   scratch, env={**os.environ, "CY_IMPORT_CLI": str(importer(build_dir))})
     expect(authored.returncode == 0, f"the editor did not author the level:\n"
            f"{authored.stdout[-1500:]}{authored.stderr[-1500:]}")
     report.did("the editor makes the level from its script")
     return package.export_world(editor, project, WORLD)
 
 
-def rebake(editor: Path, profile: str, runtime: str, scratch: Path, report: Report) -> None:
+def rebake(editor: Path, build_dir: Path, profile: str, runtime: str, scratch: Path,
+           report: Report) -> None:
     """The level without a mesh, baked in the editor's window, and the sample's record of it renewed."""
     from bake_window import bake  # Needs the window's own modules, which only this act has a use for.
-    level = act_author(editor, scratch, report, ("author",))
+    level = act_author(editor, build_dir, scratch, report, ("author",))
     shutil.rmtree(level.project / "navigation", ignore_errors=True)
     work = scratch / "bake"
     work.mkdir()
@@ -98,16 +111,54 @@ def rebake(editor: Path, profile: str, runtime: str, scratch: Path, report: Repo
     report.did("the editor bakes the level's navigation")
 
 
+def one_colour(world: package.AuthoredWorld, project: Path) -> package.AuthoredWorld:
+    """A copy of `world` in which every graph is the level's one of a single colour, which no shader
+    has to be compiled for."""
+    shutil.copytree(world.project, project)
+    for graph in (project / "materials").glob("*.cygraph"):
+        shutil.copyfile(world.project / "materials" / "signal.cygraph", graph)
+    return package.AuthoredWorld(project, project / world.export.relative_to(world.project))
+
+
+def packageable(build: package.Build, world: package.AuthoredWorld, scratch: Path,
+                report: Report) -> package.AuthoredWorld:
+    """`world` where this build has a shader compiler. Where it has none, the level is refused, and
+    this is its copy in one colour."""
+    target = package.host_target()
+    if package.cook_says(package.cook_in(build.directory, target)).get("compiler") != "none":
+        return world
+    nowhere = scratch / "no-builds"
+    nowhere.mkdir()
+    try:
+        package.cook_world(build, world, scratch / "uncompiled", target, trees=nowhere)
+    except package.PackageError as refusal:
+        expect("shader compiler" in str(refusal), f"the level was refused otherwise: {refusal}")
+        report.did("with no shader compiler the level's own materials are refused")
+    else:
+        raise Failed("a build with no shader compiler packaged the level's materials")
+    return one_colour(world, scratch / "one-colour")
+
+
 def made_files(world: package.AuthoredWorld) -> list[tuple[Path, Path]]:
     """Everything the script and the export write, and where the sample keeps it."""
     shapes = sorted((world.project / "assets").rglob("*.cyprim"))
+    shapes += sorted((world.project / ".cy" / "cooked").glob("*.cyasset"))
+    shapes += sorted((world.project / "textures").glob("*.import"))
     return [(world.project / WORLD, SAMPLE / WORLD), (world.export, EXPORT),
             *((shape, SAMPLE / shape.relative_to(world.project)) for shape in shapes)]
 
 
+def as_kept(made: Path, kept: Path) -> bool:
+    """Byte for byte, except a cooked image: its smaller levels are filtered through `pow`, whose last
+    digit is the machine's. What an image is made from is in the import record beside its source."""
+    if made.suffix == ".cyasset":
+        return made.stat().st_size == kept.stat().st_size
+    return made.read_bytes() == kept.read_bytes()
+
+
 def act_current(world: package.AuthoredWorld, report: Report) -> None:
     for made, kept in made_files(world):
-        expect(kept.is_file() and made.read_bytes() == kept.read_bytes(),
+        expect(kept.is_file() and as_kept(made, kept),
                f"{kept.relative_to(ROOT)} is not what its script makes; "
                "run `just author-playable-world`")
     report.did("the committed level is the one its script makes, exported")
@@ -234,8 +285,8 @@ def act_as_play(build: package.Build, world: package.AuthoredWorld, packaged: st
 def act_own_input(build: package.Build, world: package.AuthoredWorld, packaged: str, scratch: Path,
                   report: Report) -> None:
     """Cooked as the packager does, and played by the binary it ships with the module it compiled."""
-    project = scratch / "own-input"
-    shutil.copytree(world.project, project)
+    own = one_colour(world, scratch / "own-input")
+    project = own.project
     actions = project / "game" / "input" / "actions.cyinput"
     actions.parent.mkdir(parents=True)
     shutil.copyfile(STARTING_INPUT.with_suffix(".cyinput-ids"), actions.with_suffix(".cyinput-ids"))
@@ -248,7 +299,6 @@ def act_own_input(build: package.Build, world: package.AuthoredWorld, packaged: 
     actions.write_text(text)
     own_script = scratch / "own.input"
     own_script.write_text(script)
-    own = package.AuthoredWorld(project, project / world.export.relative_to(world.project))
     cooked = scratch / "own-cooked"
     package.cook_world(build, own, cooked, package.host_target())
     module = build.directory / "world-module" / "out" / package.MODULE
@@ -277,12 +327,13 @@ def act_own_input(build: package.Build, world: package.AuthoredWorld, packaged: 
 
 def altered(world: package.AuthoredWorld, scratch: Path, name: str, file: str, old: str,
             new: str) -> package.AuthoredWorld:
-    project = scratch / name
-    shutil.copytree(world.project, project)
+    # What is wrong is not in a material, so no time goes on shaders.
+    broken = one_colour(world, scratch / name)
+    project = broken.project
     text = (project / file).read_text()
     expect(old in text, f"{file} has no {old!r}")
     (project / file).write_text(text.replace(old, new))
-    return package.AuthoredWorld(project, project / world.export.relative_to(world.project))
+    return broken
 
 
 def flip_middle(file: Path) -> None:
@@ -355,6 +406,7 @@ def act_reported(build: package.Build, world: package.AuthoredWorld, scratch: Pa
 def play_through(build: package.Build, world: package.AuthoredWorld, scratch: Path,
                  report: Report) -> None:
     act_current(world, report)
+    world = packageable(build, world, scratch, report)
     root = act_package(build, world, scratch, report)
     packaged = act_play(root, world, scratch, report)
     act_as_play(build, world, packaged, scratch, report)
@@ -376,16 +428,17 @@ def main(argv: list[str] | None = None) -> int:
         with tempfile.TemporaryDirectory(prefix="cy-playable-world-") as scratch_name:
             scratch = Path(scratch_name).resolve()
             editor = built_editor(arguments.profile)
+            build_dir = Path(arguments.build_dir or ROOT / "build" / arguments.profile).resolve()
             if arguments.update:
-                rebake(editor, arguments.profile, arguments.runtime, scratch, report)
-            world = act_author(editor, scratch, report)
+                rebake(editor, build_dir, arguments.profile, arguments.runtime, scratch, report)
+            world = act_author(editor, build_dir, scratch, report)
             if arguments.update:
                 shutil.rmtree(SAMPLE / "assets", ignore_errors=True)
                 for made, kept in made_files(world):
                     kept.parent.mkdir(parents=True, exist_ok=True)
                     shutil.copyfile(made, kept)
                 return 0
-            build = package.Build.of(Path(arguments.build_dir or "").resolve())
+            build = package.Build.of(build_dir)
             if arguments.faults:
                 act_reported(build, world, scratch, report)
                 act_refused(build, world, scratch, report)

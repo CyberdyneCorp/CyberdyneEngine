@@ -48,7 +48,7 @@ private:
 
     [[nodiscard]] Status setup_atmosphere() noexcept;
     [[nodiscard]] Status setup_pictures() noexcept;
-    enum class Picture { Sky, Snapshot, Mirror };
+    enum class Picture { Sky, Snapshot, Mirror, Motion };
     [[nodiscard]] Status make_pipeline(Picture picture,
                                        rhi::GraphicsPipelineHandle& result) noexcept;
     static void background(const rendering::PassContext& context, void* user) noexcept;
@@ -66,6 +66,11 @@ private:
     static void snapshot(const rendering::PassContext& context, void* user) noexcept;
     static void reflect(const rendering::PassContext& context, void* user) noexcept;
     static void draw(const rendering::PassContext& context, void* user) noexcept;
+    static void motion(const rendering::PassContext& context, void* user) noexcept;
+    /// The two pictures `set` is read through, for the frame being recorded.
+    [[nodiscard]] Status bind_pictures(const rendering::PassContext& context,
+                                       rhi::DescriptorSetHandle set, rendering::ResourceId first,
+                                       rendering::ResourceId second) const noexcept;
 
     rhi::Device& device_;
     water::OceanSurface ocean_;
@@ -78,14 +83,18 @@ private:
     u32 height_ = 0;
     rendering::ResourceId colour_ = rendering::kInvalidResource;
     rendering::ResourceId depth_ = rendering::kInvalidResource;
+    /// Invalid when the frame keeps no history.
+    rendering::ResourceId velocity_ = rendering::kInvalidResource;
     rhi::DescriptorSetLayoutHandle atmosphere_layout_;
     rhi::DescriptorSetHandle atmosphere_;
     rhi::DescriptorSetLayoutHandle scene_layout_;
     rhi::DescriptorSetHandle scene_;
+    rhi::DescriptorSetHandle depths_;
     rhi::PipelineLayoutHandle layout_;
     rhi::GraphicsPipelineHandle background_;
     rhi::GraphicsPipelineHandle snapshot_;
     rhi::GraphicsPipelineHandle reflection_;
+    rhi::GraphicsPipelineHandle motion_pipeline_;
     rhi::BufferHandle neutral_;
     rhi::BufferHandle vertices_;
     rhi::BufferHandle colours_;
