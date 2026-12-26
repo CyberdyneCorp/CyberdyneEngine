@@ -275,17 +275,53 @@ void select_floors(Heightfield& field, const NavBuildParams& params,
     }
 }
 
-/// `navigation`: "the walkable surface SHALL be shrunk by that distance from obstacles, so a path's
-/// centre line is always traversable".
-///
-/// A two-pass chamfer distance to the nearest HOLE. Out-of-grid is treated as walkable rather than
-/// as a hole, deliberately: a tile boundary is a partition and not an obstacle, and eroding at one
-/// would disconnect every pair of adjacent tiles along the seam they are supposed to share.
+/// Whether an agent cannot step between two neighbouring floors: the foot of a wall and its top, or
+/// a ledge. A slope an agent can stand on is no step, however coarse the cells.
+class StepLimit {
+public:
+    explicit StepLimit(const NavBuildParams& params) noexcept
+        : metres_(std::fmax(params.agent_max_climb,
+                            params.cell_size * std::tan(params.agent_max_slope_degrees *
+                                                        (std::numbers::pi_v<f32> / 180.0F))) +
+                  kRounding) {}
+
+    [[nodiscard]] bool between(const Heightfield& field, usize a, usize b) const noexcept {
+        return field.walkable[a] != 0 && field.walkable[b] != 0 &&
+               std::fabs(field.floor[a] - field.floor[b]) > metres_;
+    }
+
+private:
+    static constexpr f32 kRounding = 1e-3F;
+    f32 metres_ = 0.0F;
+};
+
+/// Each side of a step is as far from an obstacle as a cell beside a hole is.
+void mark_steps(Heightfield& field, const NavBuildParams& params) noexcept {
+    const StepLimit limit(params);
+    const auto beside = [&field, &limit](usize a, usize b) noexcept {
+        if (limit.between(field, a, b)) {
+            field.distance[a] = std::fmin(field.distance[a], 1.0F);
+            field.distance[b] = std::fmin(field.distance[b], 1.0F);
+        }
+    };
+    for (usize z = 0; z < field.depth; ++z) {
+        for (usize x = 0; x < field.width; ++x) {
+            const usize here = (z * field.width) + x;
+            if (x + 1 < field.width) {
+                beside(here, here + 1);
+            }
+            if (z + 1 < field.depth) {
+                beside(here, here + field.width);
+            }
+        }
+    }
+}
+
 /// The two-pass chamfer distance transform: every walkable cell's distance, in cells, to the
-/// nearest hole. Separated from the thresholding below because it is a self-contained algorithm and
-/// because the two passes are mirror images that read much better side by side than inside a
-/// function that also decides what to do with the answer.
-void chamfer_distance(Heightfield& field) noexcept {
+/// nearest hole or step. Separated from the thresholding below because it is a self-contained
+/// algorithm and because the two passes are mirror images that read much better side by side than
+/// inside a function that also decides what to do with the answer.
+void chamfer_distance(Heightfield& field, const NavBuildParams& params) noexcept {
     constexpr f32 kFar = 1e9f;
     constexpr f32 kOrthogonal = 1.0f;
     constexpr f32 kDiagonal = std::numbers::sqrt2_v<f32>;
@@ -306,6 +342,7 @@ void chamfer_distance(Heightfield& field) noexcept {
             field.distance[at(x, z)] = (field.walkable[at(x, z)] != 0) ? kFar : 0.0f;
         }
     }
+    mark_steps(field, params);
     for (i32 z = 0; z < depth; ++z) {
         for (i32 x = 0; x < width; ++x) {
             const usize here = at(x, z);
@@ -333,8 +370,9 @@ void chamfer_distance(Heightfield& field) noexcept {
 /// partition and not an obstacle, and eroding at one would disconnect every pair of adjacent tiles
 /// along the seam they are supposed to share.
 void erode(Heightfield& field, const NavBuildParams& params, NavBuildReport& report) noexcept {
-    chamfer_distance(field);
-    const f32 radius_in_cells = params.agent_radius / params.cell_size;
+    chamfer_distance(field, params);
+    // From a cell's centre to the near edge of the hole, which is half a cell short of its centre.
+    const f32 radius_in_cells = (params.agent_radius / params.cell_size) + 0.5F;
     for (usize cell = 0; cell < field.walkable.size(); ++cell) {
         if (field.walkable[cell] != 0 && field.distance[cell] < radius_in_cells) {
             field.walkable[cell] = 0;

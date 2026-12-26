@@ -91,6 +91,20 @@ void add_ground(SourceMesh& mesh, u32 hole_first, u32 hole_last, u8 layer, u8 ta
     }
 }
 
+/// Six faces, wound outwards.
+void add_box(SourceMesh& mesh, Vec3 lo, Vec3 hi) noexcept {
+    const auto quad = [&mesh](Vec3 a, Vec3 b, Vec3 c, Vec3 d) {
+        add_triangle(mesh, a, b, c, 0, 0, kAreaGround);
+        add_triangle(mesh, a, c, d, 0, 0, kAreaGround);
+    };
+    quad({lo.x, hi.y, lo.z}, {lo.x, hi.y, hi.z}, {hi.x, hi.y, hi.z}, {hi.x, hi.y, lo.z});
+    quad({lo.x, lo.y, lo.z}, {hi.x, lo.y, lo.z}, {hi.x, lo.y, hi.z}, {lo.x, lo.y, hi.z});
+    quad({lo.x, lo.y, lo.z}, {lo.x, lo.y, hi.z}, {lo.x, hi.y, hi.z}, {lo.x, hi.y, lo.z});
+    quad({hi.x, lo.y, lo.z}, {hi.x, hi.y, lo.z}, {hi.x, hi.y, hi.z}, {hi.x, lo.y, hi.z});
+    quad({lo.x, lo.y, lo.z}, {lo.x, hi.y, lo.z}, {hi.x, hi.y, lo.z}, {hi.x, lo.y, lo.z});
+    quad({lo.x, lo.y, hi.z}, {hi.x, lo.y, hi.z}, {hi.x, hi.y, hi.z}, {lo.x, hi.y, hi.z});
+}
+
 [[nodiscard]] Aabb tile_bounds() noexcept {
     return Aabb::from_min_max(Vec3{0.0F, -1.0F, 0.0F}, Vec3{kExtent, 3.0F, kExtent});
 }
@@ -219,6 +233,45 @@ CY_TEST_CASE("the agent radius erodes the walkable surface away from a hole, on 
         CY_CHECK_FALSE(on_mesh(thin_mesh, Vec3{8.0F, 0.0F, 8.0F}));
         // Far from the hole, the wide agent still has ground.
         CY_CHECK(on_mesh(wide_mesh, Vec3{2.0F, 0.0F, 2.0F}));
+    }
+}
+
+CY_TEST_CASE("an agent is kept its radius from a wall whose top is flat, on either back end") {
+    // REGRESSION. The engine's back end took the top of a wall for ground like any other, so the
+    // ground at its foot had no hole beside it and was not eroded: a wall of 0.9 m kept an agent of
+    // 0.4 m off 0.6 m of it. And a radius of exactly one cell eroded nothing from any obstacle.
+    Backend backends[2] = {{NavBuildBackend::Engine}, {NavBuildBackend::Recast}};
+    for (const Backend& backend : backends) {
+        if (backend.value == NavBuildBackend::Recast && !recast_available()) {
+            continue;
+        }
+        SourceMesh source(allocator());
+        add_ground(source, kCells, kCells, 0, 0);
+        add_box(source, Vec3{7.55F, -0.2F, 4.0F}, Vec3{8.45F, 2.4F, 12.0F});
+        NavBuildParams built = params(backend.value, 0.4F);
+        built.cell_size = 0.4F;
+        built.agent_height = 1.8F;
+        NavBuildReport report;
+        Expected<NavTileData, Error> tile = build_tile(allocator(), built, source.geometry(),
+                                                       TileCoord{0, 0, 0}, tile_bounds(), report);
+        CY_REQUIRE(tile.has_value());
+        const NavMesh mesh = publish(std::move(*tile));
+        const auto on_ground = [&mesh](f32 x) {
+            Vec3 nearest;
+            return mesh
+                .find_nearest(Vec3{x, 0.0F, 8.0F}, Vec3{0.01F, 0.5F, 0.01F}, kAllAreas, nearest)
+                .valid();
+        };
+        for (const f32 x : {7.3F, 7.5F, 7.7F, 8.0F, 8.3F, 8.5F, 8.7F}) {
+            CY_CHECK_FALSE(on_ground(x));
+        }
+        CY_CHECK(on_ground(6.0F));
+        CY_CHECK(on_ground(10.0F));
+        // Nor does anybody stand on top: it is narrower than they are.
+        Vec3 nearest;
+        CY_CHECK_FALSE(
+            mesh.find_nearest(Vec3{8.0F, 2.4F, 8.0F}, Vec3{1.0F, 0.5F, 1.0F}, kAllAreas, nearest)
+                .valid());
     }
 }
 
