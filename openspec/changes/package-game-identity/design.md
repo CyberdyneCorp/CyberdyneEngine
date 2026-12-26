@@ -33,8 +33,13 @@ climb out.
 
 It is content: signed, unpacked and checked with the rest. The game decodes it with the PNG reader it already
 has for textures, and the packager has `cy_world_cook --icon` read it with the same code first. The window takes
-it on X11. On Wayland a program cannot set its icon; the desktop finds it by the menu entry, whose name is the
-program's, which is also the name SDL gives the window.
+it on X11. On Wayland only some desktops let a program set its icon; the others find it by the menu entry, whose
+name is the program's, which is also the name SDL gives the window.
+
+A window that is refused its icon still opens, and the game prints the platform's reason. That answer is also what
+the tests read: SDL's headless driver has no window icons, so its refusal shows the open window was given one.
+`integration.play_host_without_vulkan` and `smoke.playable_world` both check it. Neither can see the pixels; those
+were read back once from a real X11 window (`evidence/window.txt`).
 
 The menu entry names the program without a path, and so does its icon. The archive does not know where it will
 be unpacked; its `README.txt` has the two lines that install it for one user.

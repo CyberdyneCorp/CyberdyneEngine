@@ -12,3 +12,4 @@
 - [x] 3.2 The window looked at under X11 (`evidence/window.txt`)
 - [x] 3.3 Mutations (`evidence/falsification.txt`)
 - [x] 3.4 Guides and READMEs
+- [x] 3.5 The host says whether the open window took its icon; `integration.play_host_without_vulkan`

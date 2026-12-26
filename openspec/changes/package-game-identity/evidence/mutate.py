@@ -15,6 +15,7 @@ IDENTITY = "tools/ship/identity.py"
 PACKAGE = "tools/ship/package.py"
 MANIFEST = "tools/ship/src/manifest.cpp"
 LAUNCH = "tools/ship/src/launch.cpp"
+HOST = "samples/play/play_host.cpp"
 MAIN = "samples/17-authored-world/main.cpp"
 EDIT = "editor/crates/cy-editor-json/src/edit.rs"
 SERVICE = "editor/crates/cy-editor-services/src/project_identity.rs"
@@ -36,6 +37,8 @@ FAULTS = [
     ("the folder is the sample's", LAUNCH, "        out.application_ = manifest.application;\n", ""),
     ("the window has the sample's title", MAIN, "    options.title = launch.title(options.title);\n", ""),
     ("the window has no icon", MAIN, "    options.icon = icon.image();\n", ""),
+    ("the window is not given its icon", HOST, "platform.display.set_window_icon(platform.window, options.icon)", "ok()"),
+    ("a refused window icon is not told", HOST, 'taken ? "" : taken.error().message', '""'),
     ("removing a member leaves its comma", EDIT, "(members[before].end, members[index].end)", "(members[index].key_at, members[index].end)"),
     ("a member is added at the top of the validated shape", SERVICE, 'inner @ Json::Object(_) => (inner, &["project"]),', "inner @ Json::Object(_) => (inner, &[]),"),
     ("the editor does not check a name", SERVICE, '        "project.name" => name_problem(value),', '        "project.name" => None,'),
@@ -44,9 +47,9 @@ FAULTS = [
     ("any connection may name the project", SETTINGS, "    crate::authoring::within_scope(context, crate::ProjectService::MANIFEST)", "    Ok(())"),
     ("a platform is given a name", SETTINGS, "    if platform.is_some() {\n        return Err(Problem::new(\n            format!(\"change {key} for one", "    if false {\n        return Err(Problem::new(\n            format!(\"change {key} for one"),
 ]
-TARGETS = ["cy_test_integration_ship_manifest", "cy_ship_tool", "cy_sample_authored-world"]
+TARGETS = ["cy_test_integration_ship_manifest", "cy_test_integration_play_host_without_vulkan", "cy_ship_tool", "cy_sample_authored-world"]
 #: The quick ones first: a level is packaged and played only for what they did not notice.
-CTEST = ["project_identity$|ship_manifest$", "smoke.playable_world$", "smoke.playable_world_faults$"]
+CTEST = ["project_identity$|ship_manifest$|play_host_without_vulkan$", "smoke.playable_world$", "smoke.playable_world_faults$"]
 
 
 def rust() -> tuple[str, list[str]]:

@@ -4,6 +4,9 @@ The full run printed one MISSED, for the icon that is not decoded: smoke.playabl
 result of its own on a loaded machine, most likely at its time limit. Run again alone, that fault is noticed, and
 its result is the one below.
 
+The window that is not given its icon was also put to smoke.playable_world by itself, which notices it too: "the
+menu's command", with icon=256 printed where the headless driver's refusal belongs.
+
 noticed   a name is not checked
             test_a_refusal_names_the_file_the_member_and_the_reason
 noticed   a device's name is taken
@@ -34,6 +37,10 @@ noticed   the window has the sample's title
             smoke: the menu's command: exit 0
 noticed   the window has no icon
             smoke: the menu's command: exit 0
+noticed   the window is not given its icon
+            the host hands its icon to the window, and says what the platform answered
+noticed   a refused window icon is not told
+            the host hands its icon to the window, and says what the platform answered
 noticed   removing a member leaves its comma
             edit::tests::a_removed_member_takes_its_comma_with_it
 noticed   a member is added at the top of the validated shape

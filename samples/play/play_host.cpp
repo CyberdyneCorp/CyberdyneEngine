@@ -149,8 +149,9 @@ Status PlayHost::open(const PlayOptions& options) noexcept {
     }
     platform.window = *made;
     if (options.icon.pixels != nullptr) {
-        // A desktop with no window icons, or the dummy driver, is no reason not to play.
-        (void)platform.display.set_window_icon(platform.window, options.icon);
+        const Status taken = platform.display.set_window_icon(platform.window, options.icon);
+        // Copied: the display server reuses the buffer its message is in.
+        icon_refused_ = taken ? "" : taken.error().message;
     }
     ui_ = std::make_unique<PlayUi>(*allocator_);
     if (Status started = ui_->start(); !started) {

@@ -19,6 +19,10 @@ What the project does not declare SHALL have a default: the sample's name, the e
 - **WHEN** the project declares no name, version or icon
 - **THEN** the world SHALL be packaged under the defaults, and SHALL start
 
+#### Scenario: A desktop without window icons
+- **WHEN** the desktop does not take the window's icon
+- **THEN** the game SHALL start without it, and SHALL say what the desktop answered
+
 ### Requirement: An identity a game cannot carry is refused when packaging
 The packager SHALL refuse a declared name that cannot be a file's name on every desktop, a version that is not
 one, and an icon that is not a square PNG of a supported size inside the project or does not decode. The

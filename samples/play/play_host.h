@@ -225,6 +225,9 @@ public:
     /// The platform, the window, the interface and — with `draw` — the device and the
     /// swapchain. Before the game starts: the game binds `ui()` and draws on `device()`.
     [[nodiscard]] Status open(const PlayOptions& options) noexcept;
+    /// Why the open window does not have `PlayOptions::icon`; empty when it took it. A desktop
+    /// without window icons is no reason not to play, so `open` succeeds either way.
+    [[nodiscard]] const std::string& icon_refused() const noexcept { return icon_refused_; }
     [[nodiscard]] PlayUi& ui() noexcept { return *ui_; }
     /// The device a game's renderer draws with; null when not drawing.
     [[nodiscard]] rhi::Device* device() noexcept;
@@ -293,6 +296,7 @@ private:
     bool typing_ = false;
     bool open_ = false;
     Status failure_ = ok();
+    std::string icon_refused_ = "no icon was given";
 };
 
 }  // namespace cy::play

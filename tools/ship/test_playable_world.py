@@ -66,6 +66,8 @@ YARD = package.carrying(GAME, SAMPLE)
 #: The actions the editor starts a project's own from, which are the engine's.
 STARTING_INPUT = (ROOT / "editor" / "crates" / "cy-editor-services" / "src" / "input_map" /
                   "default.cyinput")
+#: What SDL's dummy video driver answers when a window is given an icon.
+HEADLESS_ICON = "That operation is not supported"
 #: The gate stands across the road at this z; the player starts at 41 and walks towards 0.
 GATE = 22.0
 #: The guard stands at this x behind a wall whose near face is at the second.
@@ -400,7 +402,9 @@ def act_named(root: Path, scratch: Path, report: Report) -> None:
     environment = {**clean_environment(home), "PATH": f"{programs}:{os.environ.get('PATH', '')}"}
     del environment["CY_SHIP_USER_DIR"]
     result = run(["env", command, "--play", "--headless", "--frames", "2"], scratch, env=environment)
-    expect(result.returncode == 0 and 'world window title="Yard" icon=256' in result.stdout,
+    # The headless driver has no window icons, and its own refusal shows that the open window was given one.
+    window = f'world window title="Yard" icon=none ({HEADLESS_ICON})'
+    expect(result.returncode == 0 and window in result.stdout,
            f"the menu's command: exit {result.returncode}\n{result.stdout[-800:]}{result.stderr[-800:]}")
     kept = {path.relative_to(home).as_posix() for path in home.rglob("*") if path.is_dir()}
     folders = sorted(path for path in kept if path.endswith("/CyberdyneEngine/Yard"))

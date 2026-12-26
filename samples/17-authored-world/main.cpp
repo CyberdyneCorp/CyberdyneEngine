@@ -246,10 +246,16 @@ struct Arguments {
     return 0;
 }
 
+/// What the open window was given, and what the platform said of its icon.
+void print_window(const cy::play::PlayHost& host, const cy::play::PlayOptions& options) {
+    const std::string& refused = host.icon_refused();
+    const std::string icon =
+        refused.empty() ? std::to_string(options.icon.width) : "none (" + refused + ")";
+    std::printf("world window title=\"%s\" icon=%s\n", options.title, icon.c_str());
+}
+
 [[nodiscard]] int play(AuthoredWorld& world, const Arguments& arguments) {
     cy::Allocator& allocator = cy::system_allocator(cy::MemoryDomain::Engine);
-    std::printf("world window title=\"%s\" icon=%d\n", arguments.play.options.title,
-                arguments.play.options.icon.width);
     cy::play::PlayHost host(allocator);
     if (Status opened = host.open(arguments.play.options); !opened) {
         // As the other games: a machine with no display or no device cannot play, and says so.
@@ -259,6 +265,7 @@ struct Arguments {
         }
         return failed("--play", opened.error());
     }
+    print_window(host, arguments.play.options);
     if (!arguments.play.capture_directory.empty()) {
         host.on_capture = [&arguments](cy::u64 frame, cy::Span<const u32> pixels, u32 across,
                                        u32 down) {
