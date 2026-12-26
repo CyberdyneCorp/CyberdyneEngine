@@ -55,6 +55,11 @@ namespace {
         event.y = number(w[4]);
         return true;
     }
+    if (w.size() == 4 && w[2] == "wheel") {
+        event.verb = ScriptVerb::MouseWheel;
+        event.y = number(w[3]);
+        return true;
+    }
     if (w.size() == 4) {
         event.verb = ScriptVerb::MouseButton;
         event.control = control("mouse", w[2]);
@@ -203,6 +208,8 @@ Status InputScript::push(const ScriptEvent& event, const ScriptTarget& target) n
         case ScriptVerb::MouseButton:
             return inject.mouse_button(static_cast<input::MouseControl>(event.control.code),
                                        event.down, cursor_x_, cursor_y_);
+        case ScriptVerb::MouseWheel:
+            return inject.mouse_wheel(event.y, cursor_x_, cursor_y_);
         case ScriptVerb::Focus:
             return inject.window_focus(target.native_window, event.down);
         case ScriptVerb::PadAttach:
