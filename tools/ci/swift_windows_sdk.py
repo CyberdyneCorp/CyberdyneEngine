@@ -16,7 +16,8 @@ one agrees. `vcruntime.modulemap` comes from the same commit because 6f9876a565 
     python tools/ci/swift_windows_sdk.py [--sdkroot DIR] [--base URL]
 
 `--sdkroot` defaults to $SDKROOT, which gha-setup-swift exports. `--base` replaces the download
-location (tests use a file:// directory URL); the hashes are checked whatever the source.
+location, and the mirror (tests use a file:// directory URL); the hashes are checked whatever the
+source.
 """
 
 from __future__ import annotations
@@ -32,6 +33,9 @@ import urllib.request
 
 REVISION = "4596a04f6a00c629749c200681b08610b369e695"
 BASE = f"https://raw.githubusercontent.com/swiftlang/swift/{REVISION}/stdlib/public/Platform/"
+#: The same files from a host of its own, asked when GitHub is too busy to answer: for hours at a time,
+#: some runners get nothing but 503 from it.
+MIRROR = f"https://cdn.jsdelivr.net/gh/swiftlang/swift@{REVISION}/stdlib/public/Platform/"
 #: Each map this installs, by name, and the SHA-256 of its content at REVISION.
 PINNED = {
     "ucrt.modulemap": "d704b35b343b9094829bd5b7ff134033c6cdeaf6188d7437f2955de9f842a200",
@@ -49,14 +53,26 @@ def passing(error: OSError) -> bool:
     return not isinstance(getattr(error, "reason", None), FileNotFoundError)
 
 
-def fetch(source: str, waits: tuple[float, ...] = WAITS) -> bytes:
-    """`source`'s content, asked for again after each of `waits` while the failure may pass."""
+def read(source: str) -> bytes:
+    with urllib.request.urlopen(source, timeout=60) as response:  # noqa: S310 - pinned by hash
+        return response.read()
+
+
+def fetch(source: str, waits: tuple[float, ...] = WAITS, mirror: str | None = None) -> bytes:
+    """`source`'s content, or `mirror`'s, asked for again after each of `waits` while the failure of
+    `source` may pass."""
     for wait in (*waits, None):
         try:
-            with urllib.request.urlopen(source, timeout=60) as response:  # noqa: S310 - pinned by hash
-                return response.read()
+            return read(source)
         except OSError as error:
-            if wait is None or not passing(error):
+            if not passing(error):
+                raise
+            if mirror is not None:
+                try:
+                    return read(mirror)
+                except OSError as other:
+                    print(f"swift-windows-sdk: {mirror}: {other}", file=sys.stderr)
+            if wait is None:
                 raise
             print(f"swift-windows-sdk: {source}: {error}; asking again in {wait:g} s",
                   file=sys.stderr)
@@ -65,7 +81,7 @@ def fetch(source: str, waits: tuple[float, ...] = WAITS) -> bytes:
 
 
 def install(sdkroot: pathlib.Path, base: str = BASE,
-            pinned: dict[str, str] | None = None) -> str | None:
+            pinned: dict[str, str] | None = None, mirror: str | None = None) -> str | None:
     """Replace each pinned map under `<sdkroot>/usr/share/`. None, or why nothing was replaced.
 
     Every map is fetched and checked before any is written, so a refusal leaves the SDK whole.
@@ -78,7 +94,7 @@ def install(sdkroot: pathlib.Path, base: str = BASE,
             return f"{share / name} does not exist: {sdkroot} is not a Swift Windows SDK"
         source = base + name
         try:
-            data = fetch(source)
+            data = fetch(source, mirror=None if mirror is None else mirror + name)
         except OSError as error:
             return f"{source} could not be fetched: {error}; nothing was installed"
         digest = hashlib.sha256(data).hexdigest()
@@ -98,7 +114,8 @@ def main() -> int:
     if arguments.sdkroot is None:
         print("swift-windows-sdk: SDKROOT is not set; install Swift first", file=sys.stderr)
         return 2
-    problem = install(arguments.sdkroot, arguments.base)
+    problem = install(arguments.sdkroot, arguments.base,
+                      mirror=MIRROR if arguments.base == BASE else None)
     if problem:
         print(f"swift-windows-sdk: {problem}", file=sys.stderr)
         return 1
