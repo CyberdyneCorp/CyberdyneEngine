@@ -2546,6 +2546,7 @@ CY_TEST_CASE("authored native frame keeps its history while a character plays") 
 
         constexpr u32 kFrames = 6;
         std::vector<std::vector<Mat4>> poses;
+        poses.reserve(kFrames);
         for (u32 at = 0; at < kFrames; ++at) {
             poses.push_back(hero_pose(project, 0.1F * static_cast<f32>(at)));
         }
