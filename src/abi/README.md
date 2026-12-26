@@ -588,6 +588,18 @@ conversion, range refusal, the copy at registration, the pre-1.22 vtable), `inte
 (the inspector's listing and an override through a world save and load into Play), and
 `CyberdyneKitTests.ExportDescriptionTests`.
 
+## What ABI 1.23 adds, and why
+
+One order for a group of agents (`order-an-army-in-an-authored-game`). `nav_agent_move_to` searches a path for each
+agent it is given one at a time, which is not how an army is moved.
+
+| Addition | Notes |
+|---|---|
+| `nav_group_move_to` | the agents, how many, the target and the spacing. `CY_PHASE_FIXED_UPDATE` only. All or none: an entity that is not an agent refuses the order before anybody is sent |
+
+Tests: `unit.abi` (the phase, the refusals, the table's order), `integration.game_backend_navigation` (two hundred
+agents round a wall on one field), and `CyberdyneKitTests.NavigationTests`.
+
 ## Reload while the runtime is live
 
 `include/cy/abi/live_reload.h`, M5's task 1.1. `module.h` has the reload *sequence* and M4 proved

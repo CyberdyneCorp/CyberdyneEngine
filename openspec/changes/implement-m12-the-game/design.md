@@ -12,7 +12,41 @@ a fix.
 
 | ID | Defect | Row | Tier when found | regression test |
 |---|---|---|---|---|
-| — | *(the register starts empty and the criterion fails until the slice has found something — a slice that found nothing did not exercise anything)* | — | — | — |
+| D1 | The baked mesh kept no distance from a wall with a flat top, and a radius of one cell eroded nothing: units walked through the sides of walls | `navigation` | working | test case "an agent is kept its radius from a wall whose top is flat, on either back end", `integration.navigation_build` |
+| D2 | Finding the nearest polygon measured every polygon of its tile: 17 ms of a tick for 200 units | `navigation` | working | test case "find_nearest looks only at the polygons its extents reach", `integration.navigation_build` |
+| D3 | An agent that stood kept the velocity it was pushed with, and others walked through it | `navigation` | working | test case "an agent that stands is walked round as one that stands", `integration.game_backend_navigation` |
+| D4 | A flow field joined the two sides of a thin wall, and cells that touch at a corner | `navigation` | working | test case "a field over cell centres never steps between two cells that touch at a corner", `integration.navigation_fields` |
+| D5 | A packaged game copied every frame's picture back to the host and never read it: 3 ms at 1080p | `build-and-packaging` | working | test case "authored frame copies its picture back only for who looks at it", `smoke.editor_authored_frame_vulkan` |
+| D6 | Play in the editor gave its solver less room for bodies than the package has, so a world could play in one and not the other | `gameplay-framework` | working | test case "the solver has room for two bodies on each node, and the trees", `integration.authored_play` |
+| D7 | `Ctrl+D` was bound to a command that did not exist | `editor-rust-application` | complete | the `duplicate` test cases of `cy-editor-services` |
+
+### Capability gaps: closed by step 1
+
+A project made in the editor had none of these, and `order-an-army-in-an-authored-game` adds each with its test:
+the pointer and the size of the picture, a cursor that is free, an interface drawn over the game, selection marks
+in Play and the package, one order for a group of agents, copies of an entity in a grid, and a wheel in a
+recorded hand.
+
+### Capability gaps: open
+
+Declared, not fixed. The step that meets each first is named.
+
+| Gap | Met by |
+|---|---|
+| `Spawn` is not available to a project's game, and an entity made while playing would not be drawn | Step 2: a barracks makes soldiers |
+| A posed model takes no material graph, so two factions cannot wear two colours | Step 3 |
+| The fog of war is not reachable from a project | Step 3 |
+| An agent sent alone, not in a group, can still be pushed off the mesh by the others; avoidance is soft for all | Step 3: fights are crowded |
+| The last of a large group are slow to find a free place: of 200 sent through the pass, 156 stand after 22 s and the last after 40 s | Step 3 |
+| A flow field is rebuilt whole when the mesh changes, and the mesh does not change while playing | Step 2: a building is an obstacle |
+| The ABI has no strategy camera; the game drives the camera's pose itself | none yet |
+| The picture keeps the size the window started with, and is letterboxed after | M13 |
+| Play in the editor runs one tick for each frame drawn, so a slow frame is a slow game | none yet |
+| A free cursor in a window is not kept in it, so an edge of the picture is easily overrun | M13 |
+| Each frame waits for the device before it returns, so the CPU's and the GPU's times add up | M13 |
+| Nodes are looked up one after another when they are drawn: fine at 200, not at 2,000 | M13 |
+| A prefab's instance cannot be duplicated | none yet |
+| A script of editor commands names an entity by its identity only | none yet |
 
 ## Why the register is a table and not prose
 

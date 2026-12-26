@@ -379,7 +379,8 @@ line the engine cannot read stops Play and packaging, by its number. The package
 
 What this host does **not** do yet is as important:
 
-* `Navigation` and `Spawn` throw `CyberdyneError.status(.unavailable, …)`, and `@System`s do not run.
+* `Spawn` throws `CyberdyneError.status(.unavailable, …)`, and `@System`s do not run. A game that needs many
+  of a thing places them in the editor: `scene.duplicate-entity` makes a grid of copies.
 
 A behaviour that only reads and writes components, as `SpinCube` does, works in the editor today. A
 game that uses the services runs under a host that binds them, which is what the RTS sample's C++
@@ -781,6 +782,19 @@ if try Input.modifiers().contains(.shift) { … }
 `Modifiers` are `.shift`, `.ctrl`, `.alt`, `.super` — and the engine has no Super key, so `.super`
 is never set.
 
+In a world made in the editor all of this works in Play and in the package. `position` is then measured in the
+picture the camera draws, not in the window round it, so `Camera.ray(under:)` and `Camera.project` agree with it.
+
+**A game played with the pointer frees the cursor.** Play and the package take the mouse for looking round,
+unless a context that is pushed asks for a free cursor. In `game/input/actions.cyinput`:
+
+```
+context command priority 0 cursor free
+```
+
+`cursor held` is the other, and what a context that says nothing means. One that asks for a free cursor is
+enough: a menu pushed over a game that holds the mouse has a pointer until it is popped.
+
 Mapping contexts are resolved by registered name: `let context = try Input.context(name)`, then
 `try Input.push(context, priority: 10)` and `try Input.pop(context)`. A push takes effect at the next tick, never mid-tick.
 
@@ -935,6 +949,16 @@ while it stands, or it does not fall. [`Guard.swift`](../../samples/17-authored-
 does both. It cuts a corner by up to its
 `arrivalDistance`, so keep that below its radius beside walls it is not stopped by.
 
+**A group is one order.** To send many agents to one place, send them together (ABI 1.23):
+
+```swift
+try NavAgent.move(selected.map { NavAgent($0) }, to: point, spacing: 1.3)   // F only
+```
+
+They follow one flow field and search for no path, two hundred as cheaply as two, and each is given a place of
+its own round the point, `spacing` metres from the next. Each arrives by itself, so read `state` for each. An
+order that names something that is not an agent is refused, and then nobody moves.
+
 Two ways to get a path without an agent. `Navigation.findPath(from:to:options:)` answers now, in
 any phase, at the cost of the whole search in the calling tick; `Path` has `points`, `found`,
 `isPartial`, `budgetExceeded`, `cost`, `length`. `Navigation.requestPath(from:to:options:)` queues
@@ -992,6 +1016,9 @@ try world.highlight(unit, .selected(red: 40, green: 140, blue: 255))
 try world.highlight(hoveredUnit, .hovered(red: 255, green: 244, blue: 214))
 try world.clearHighlight(unit)
 ```
+
+In a world made in the editor this works in Play and in the package, and marks every mesh below the entity,
+posed characters included. What hides a marked unit shows the unit's hidden part hatched.
 
 `highlight` throws `.notFound` when nothing registered the component in that world — a world that no
 selection pass outlines. The C++ half is `src/rendering/selection/` and

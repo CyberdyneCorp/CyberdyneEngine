@@ -1,0 +1,41 @@
+# Design
+
+## One flow field for a group, and a place for each
+
+A selection is sent as one call. The adapter builds one field from the target over the whole mesh, gives every
+member a place on a spiral of spots round the target, and steers each by the field until it can see its
+place. The members are matched to places in the order they stand, so that they cross little.
+
+- **A field's cell is walkable when its centre is on the mesh.** The older rule, any polygon in the cell,
+  joins the two sides of a thin wall.
+- **A member's step is held to the field** (`group_step`). Avoidance pushes sideways, and pushed soldiers
+  into walls that the field goes round.
+- **One that gets no nearer for a second takes the nearest free place**, four times at most, and then
+  stands. Without this the last of two hundred push at a crowd for ever.
+
+Not done: two groups crossing, or a group joining another that stands where it is sent, are only avoided
+locally.
+
+## A frame picks, a fixed step orders
+
+The pointer, the camera and the picture belong to a frame. An order changes the game, so the Commander keeps
+it and gives it in the next fixed step. This is what makes a recorded hand play the same game twice, and Play
+the same as the package.
+
+## Units are nodes, and are moved without a body
+
+Each soldier is a node with a behaviour. The agent carries it along the mesh. A character controller for each
+would give collision with loose bodies, which this game has none of, and two hundred more bodies to step.
+
+## The pictures were read back
+
+The viewport's frame ends by copying the picture to the host, which is what sends it to the editor. A packaged game
+presents the texture and never looked at the copy. `AuthoredFrame::keep_pixels(false)` leaves it out. The
+frame still waits for the device before it returns; see the register.
+
+## Steps are obstacles
+
+The engine's voxeliser keeps one floor for each column, the topmost with headroom. For a column through a wall
+that is the wall's top, so nothing told the erosion that the ground beside it ends. Both sides of a step
+higher than the agent climbs now count as beside an obstacle. A slope within the agent's limit is not a step,
+whatever the size of the cells. Recast's own back end filters ledges already and has not changed.
