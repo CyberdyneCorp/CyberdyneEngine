@@ -93,11 +93,17 @@ function(cy_build_declare_tests)
     find_package(Python3 3.9 QUIET COMPONENTS Interpreter)
     if(Python3_Interpreter_FOUND)
         # And one of this tree's own programs, whose debug information is compressed when the linker
-        # can (cmake/profiles.cmake).
+        # can, and in the format its readers know (cmake/profiles.cmake).
         set(symbols_compressed "")
-        if(CY_LINKER_COMPRESSES_DEBUG AND NOT CMAKE_BUILD_TYPE STREQUAL "Shipping"
-           AND TARGET cy_build)
-            set(symbols_compressed --compressed "$<TARGET_FILE:cy_build>")
+        if(CY_LINKER_COMPRESSES_DEBUG_${CY_DEBUG_COMPRESSION}
+           AND NOT CMAKE_BUILD_TYPE STREQUAL "Shipping" AND TARGET cy_build)
+            # Several sanitizers are one value with commas in it, which $<BOOL:> takes for arguments.
+            set(symbols_format zstd)
+            if(CY_SANITIZE)
+                set(symbols_format zlib)
+            endif()
+            set(symbols_compressed --compressed "$<TARGET_FILE:cy_build>" --format
+                                   ${symbols_format})
         endif()
         add_test(NAME unit.build_symbols
                  COMMAND "${Python3_EXECUTABLE}" "${tests_dir}/../test_symbols.py"

@@ -10,8 +10,8 @@ test is about what a LINKER produces and a committed binary would be a photograp
     python3 tools/build/test_symbols.py            run every case
     python3 tools/build/test_symbols.py --flags "<compile flags>" --compiler-id <id>
                                                    also check a configuration keeps debug info
-    python3 tools/build/test_symbols.py --compressed <binary>
-                                                   also check its debug info is compressed
+    python3 tools/build/test_symbols.py --compressed <binary> --format zlib|zstd
+                                                   also check its debug info is compressed so
 """
 
 from __future__ import annotations
@@ -125,19 +125,24 @@ def check_configuration(flags: str, compiler_id: str) -> None:
     print(f"  ok   the shipping configuration keeps debug information: {flags!r}")
 
 
-def check_compressed(binary: Path) -> None:
+def check_compressed(binary: Path, wanted: str) -> None:
     """A tree's programs hold their debug information compressed: left as linked, five trees filled
-    the disk of the runner that unpacks them all. The section's `C` flag is what says so."""
-    listed = subprocess.run(["readelf", "-SW", str(binary)], capture_output=True, text=True,
+    the disk of the runner that unpacks them all. And in the `wanted` format: the reader inside
+    GCC 13's sanitizers loses a large program's lines and inlined functions to zstd, which stops a
+    suppression from matching."""
+    listed = subprocess.run(["readelf", "-tW", str(binary)], capture_output=True, text=True,
                             check=True).stdout
-    row = next((line for line in listed.splitlines() if " .debug_info " in line), None)
-    if row is None:
+    # A heading `[33] .debug_info`, then the section's numbers, flags and compression.
+    rows = listed.split("] .debug_info\n", 1)
+    if len(rows) == 1:
         raise AssertionError(f"{binary} has no debug information")
-    # Name, type, address, offset, size, entry size, then the flags and three numbers.
-    flags = row.split(".debug_info", 1)[1].split()[5:-3]
-    if flags != ["C"]:
-        raise AssertionError(f"{binary}'s debug information is not compressed: {row.strip()}")
-    print(f"  ok   {binary.name}'s debug information is compressed")
+    section = rows[1].split("\n  [", 1)[0]
+    if "COMPRESSED" not in section:
+        raise AssertionError(f"{binary}'s debug information is not compressed: {section.strip()}")
+    if wanted.upper() not in section:
+        raise AssertionError(f"{binary}'s debug information is not compressed with {wanted}: "
+                             f"{section.strip()}")
+    print(f"  ok   {binary.name}'s debug information is compressed with {wanted}")
 
 
 def main() -> int:
@@ -147,10 +152,12 @@ def main() -> int:
     parser.add_argument("--compiler-id", default="GNU")
     parser.add_argument("--compressed", type=Path, metavar="BINARY",
                         help="a program whose debug information must be compressed")
+    parser.add_argument("--format", choices=("zlib", "zstd"), default="zstd",
+                        help="how --compressed must be compressed")
     arguments = parser.parse_args()
     try:
         if arguments.compressed is not None:
-            check_compressed(arguments.compressed)
+            check_compressed(arguments.compressed, arguments.format)
         if arguments.flags is not None:
             check_configuration(arguments.flags, arguments.compiler_id)
         if sys.platform.startswith("linux"):

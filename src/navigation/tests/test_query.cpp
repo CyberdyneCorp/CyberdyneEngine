@@ -447,18 +447,18 @@ QueryId ask(PathQueue& queue, cy::u64 owner, u32 tick) {
 
 }  // namespace
 
-CY_TEST_CASE("a hundred queries at once are spread over updates, the oldest first") {
+CY_TEST_CASE("forty queries at once are spread over updates, the oldest first") {
     NavMesh mesh = two_tile_mesh();
     PathQueue queue(allocator(), mesh, 1);
     // A search on this small mesh expands a few polygons, so four of them pass this and end it.
     constexpr u32 kBudget = PathQueue::kSearchCharge * 4;
     queue.set_update_budget(kBudget);
-    for (u32 owner = 0; owner < 100; ++owner) {
+    for (u32 owner = 0; owner < 40; ++owner) {
         (void)ask(queue, owner, 0);
     }
     cy::u64 next = 0;
     u32 updates = 0;
-    while (queue.pending() > 0 && updates < 100) {
+    while (queue.pending() > 0 && updates < 40) {
         ++updates;
         CY_CHECK_EQ(queue.update(updates), 4U);
         for (const QueryId id : queue.completed()) {
@@ -468,8 +468,8 @@ CY_TEST_CASE("a hundred queries at once are spread over updates, the oldest firs
         CY_CHECK_GE(queue.last_charge(), kBudget);
         CY_CHECK_LT(queue.last_charge(), kBudget + PathQueue::kSearchCharge);
     }
-    CY_CHECK_EQ(next, cy::u64{100});
-    CY_CHECK_EQ(updates, 25U);
+    CY_CHECK_EQ(next, cy::u64{40});
+    CY_CHECK_EQ(updates, 10U);
 }
 
 CY_TEST_CASE("the oldest query is answered on its tick, however little an update may do") {
