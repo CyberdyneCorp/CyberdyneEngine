@@ -1058,6 +1058,26 @@ CY_TEST_CASE("a static light bakes the stationary light's texels plus its shadow
     CY_CHECK_LT(std::fabs(added - direct), 0.15F * direct);
 }
 
+CY_TEST_CASE("a triangle a few millimetres across stops a ray, and its normal is of unit length") {
+    // A character's face and fingers have them; the length of their edges' cross product is small.
+    const QuadMesh quad;
+    const BakeMesh meshes[] = {quad.mesh()};
+    const BakeMaterial materials[1] = {};
+    BakeInstance instances[1];
+    instances[0].transform = place({1.0F, 0.0F, 0.0F}, {0.0F, 1.0F, 0.0F}, 0.004F, 0.004F, Vec3{});
+    LightmapScene scene;
+    scene.meshes = meshes;
+    scene.materials = materials;
+    scene.instances = instances;
+
+    MeshSceneTracer tracer;
+    CY_REQUIRE(tracer.build(scene).has_value());
+    CY_CHECK_EQ(tracer.triangles().size(), 2U);
+    gi::SceneHit hit;
+    CY_REQUIRE(tracer.trace({0.001F, 0.5F, 0.0F}, {0.0F, -1.0F, 0.0F}, 1.0F, hit));
+    CY_CHECK_LT(std::fabs(hit.normal.y - 1.0F), 1.0e-4F);
+}
+
 CY_TEST_CASE("a movable light bakes nothing, not even its bounce") {
     const Baked& baked = shadow_room_irradiance(gi::LightMobility::Movable);
     CY_CHECK(baked.lightmap.shadow_lights.empty());
