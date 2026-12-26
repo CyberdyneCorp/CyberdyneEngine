@@ -50,7 +50,8 @@ paused:   game.drain(now)   the input resolved at the last tick: the menu's curs
 running:  game.tick(now) × ticks
 game.frame(clock)           the interface's frame, the behaviours' onUpdate, presentation; the
                             frame's text (typed or composed through an IME) goes to the focused
-                            text field, never to the game's actions
+                            text field, never to the game's actions; Backspace, Delete, the
+                            arrows and the shortcuts edit it, with the desktop's clipboard
 text services               on while a text field has the focus, off otherwise (SDL_StartTextInput)
 game.draw() → present       the picture, letterboxed; the interface over it at the window's size
 ```

@@ -4,6 +4,7 @@
 #include "play_ui.h"
 
 #include <cy/core/memory/ownership.h>
+#include <cy/ui/input/text_keys.h>
 #include <cy/ui/text/builtin_font.h>
 #include <cy/ui/text/interface_font.h>
 #include <cy_features.h>
@@ -165,17 +166,21 @@ UiRequests PlayUi::take_requests() noexcept {
     return taken;
 }
 
-u32 PlayUi::type(Span<const input::TextEvent> text) noexcept {
-    u32 taken = 0;
-    for (const input::TextEvent& event : text) {
-        ui::TextInput typed;
-        typed.text = event.view();
-        typed.composing = event.composing;
-        typed.composition_caret = static_cast<u32>(typed.text.size());
-        taken += toolkit_->text_input(typed) ? 1U : 0U;
-    }
+u32 PlayUi::type(Span<const input::TextEvent> text, Span<const input::KeyEvent> keys) noexcept {
+    const u32 taken = ui::type_into(*toolkit_, text, keys);
     typed_ += taken;
     return taken;
+}
+
+void PlayUi::attach_desktop(DisplayServer& display) noexcept {
+    clipboard_ = std::make_unique<ui::SystemClipboard>(*allocator_, display);
+    toolkit_->set_clipboard(clipboard_.get());
+}
+
+void PlayUi::place_text_input(DisplayServer& display, WindowId window) const noexcept {
+    // Where it could not be placed the platform puts its candidates where it likes.
+    (void)ui::place_text_input(display, window, *toolkit_, ui::resolve_scale(settings_, viewport_),
+                               {});
 }
 
 bool PlayUi::wants_text_input() const noexcept {

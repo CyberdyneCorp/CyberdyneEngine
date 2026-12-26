@@ -105,6 +105,8 @@ set(play_host_dependencies
     cy::servers-input
     cy::servers-text
     cy::ui
+    cy::ui-input
+    cy::ui-platform
     cy::ui-render
     cy::ui-text
     cy::ui-toolkit)

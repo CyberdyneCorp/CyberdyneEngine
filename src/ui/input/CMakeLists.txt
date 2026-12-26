@@ -12,6 +12,7 @@ cy_add_module(
     ALIAS cy::ui-input
     TYPE STATIC
     SOURCES
+        src/text_keys.cpp
         src/ui_input.cpp
     PUBLIC_INCLUDE_DIRS "${CMAKE_CURRENT_SOURCE_DIR}/include"
     PUBLIC_DEPENDENCIES cy::ui-toolkit cy::servers-input)
