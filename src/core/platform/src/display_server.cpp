@@ -69,4 +69,95 @@ Expected<bool, Error> DisplayServer::window_relative_mouse(WindowId /*window*/) 
     return false;
 }
 
+namespace {
+
+[[nodiscard]] Unexpected<Error> without(Feature feature) {
+    // feature_name() is a literal, so the message outlives the error.
+    return fail(ErrorCode::Unsupported, feature_name(feature));
+}
+
+}  // namespace
+
+Status DisplayServer::set_clipboard_text(std::string_view /*text*/) {
+    return without(Feature::Clipboard);
+}
+
+Expected<usize, Error> DisplayServer::clipboard_text(char* /*buffer*/, usize /*capacity*/) const {
+    return without(Feature::Clipboard);
+}
+
+Status DisplayServer::set_clipboard_image(const IconImage& /*image*/) {
+    return without(Feature::Clipboard);
+}
+
+Expected<Extent, Error> DisplayServer::clipboard_image(u8* /*pixels*/, usize /*capacity*/) const {
+    return without(Feature::Clipboard);
+}
+
+Expected<DialogId, Error> DisplayServer::show_file_dialog(
+    const FileDialogDescription& /*description*/) {
+    return without(Feature::NativeFileDialog);
+}
+
+FileDialogState DisplayServer::file_dialog_state(DialogId /*dialog*/) const {
+    return FileDialogState::Unknown;
+}
+
+usize DisplayServer::file_dialog_path_count(DialogId /*dialog*/) const {
+    return 0;
+}
+
+std::string_view DisplayServer::file_dialog_path(DialogId /*dialog*/, usize /*index*/) const {
+    return {};
+}
+
+void DisplayServer::close_file_dialog(DialogId /*dialog*/) {}
+
+Expected<usize, Error> DisplayServer::show_message_dialog(
+    const MessageDialogDescription& /*description*/) {
+    return without(Feature::NativeMessageDialog);
+}
+
+Status DisplayServer::set_cursor(CursorShape /*shape*/) {
+    return without(Feature::CustomCursor);
+}
+
+Status DisplayServer::set_custom_cursor(const IconImage& /*image*/, Point /*hot*/) {
+    return without(Feature::CustomCursor);
+}
+
+Status DisplayServer::set_text_input_area(WindowId /*window*/, const TextInputArea& /*area*/) {
+    return without(Feature::ImePositioning);
+}
+
+bool DisplayServer::on_screen_keyboard_visible(WindowId /*window*/) const {
+    return false;
+}
+
+Status DisplayServer::allow_orientations(ScreenOrientation /*allowed*/) {
+    return without(Feature::ScreenOrientation);
+}
+
+ScreenOrientation DisplayServer::screen_orientation(ScreenId /*screen*/) const {
+    return ScreenOrientation::Unknown;
+}
+
+Status DisplayServer::set_keep_awake(bool /*awake*/) {
+    return without(Feature::KeepAwake);
+}
+
+bool DisplayServer::keep_awake() const {
+    return false;
+}
+
+Expected<TrayId, Error> DisplayServer::create_tray(const TrayDescription& /*description*/) {
+    return without(Feature::SystemTray);
+}
+
+void DisplayServer::destroy_tray(TrayId /*tray*/) {}
+
+bool DisplayServer::poll_tray(TrayId /*tray*/, usize& /*entry*/) {
+    return false;
+}
+
 }  // namespace cy

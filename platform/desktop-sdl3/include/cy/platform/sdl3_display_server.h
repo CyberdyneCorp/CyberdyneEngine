@@ -14,13 +14,15 @@
 #include <cy/core/platform/display_server.h>
 #include <cy/core/platform/display_support.h>
 
+#include <memory>
+
 namespace cy {
 
 class Sdl3DisplayServer final : public DisplayServer {
 public:
     static constexpr usize kMaxWindows = 8;
 
-    Sdl3DisplayServer() = default;
+    Sdl3DisplayServer();
     ~Sdl3DisplayServer() override;
 
     // Initialises SDL's video subsystem. Fails, rather than opening a window that cannot be drawn
@@ -84,6 +86,29 @@ public:
     /// no SDL type crossing this header.
     [[nodiscard]] u32 native_window_id(WindowId window) const;
 
+    // System integration: sdl3_system_integration.cpp.
+    Status set_clipboard_text(std::string_view text) override;
+    Expected<usize, Error> clipboard_text(char* buffer, usize capacity) const override;
+    Status set_clipboard_image(const IconImage& image) override;
+    Expected<Extent, Error> clipboard_image(u8* pixels, usize capacity) const override;
+    Expected<DialogId, Error> show_file_dialog(const FileDialogDescription& description) override;
+    [[nodiscard]] FileDialogState file_dialog_state(DialogId dialog) const override;
+    [[nodiscard]] usize file_dialog_path_count(DialogId dialog) const override;
+    [[nodiscard]] std::string_view file_dialog_path(DialogId dialog, usize index) const override;
+    void close_file_dialog(DialogId dialog) override;
+    Expected<usize, Error> show_message_dialog(
+        const MessageDialogDescription& description) override;
+    Status set_cursor(CursorShape shape) override;
+    Status set_custom_cursor(const IconImage& image, Point hot) override;
+    Status set_text_input_area(WindowId window, const TextInputArea& area) override;
+    [[nodiscard]] bool on_screen_keyboard_visible(WindowId window) const override;
+    [[nodiscard]] ScreenOrientation screen_orientation(ScreenId screen) const override;
+    Status set_keep_awake(bool awake) override;
+    [[nodiscard]] bool keep_awake() const override;
+    Expected<TrayId, Error> create_tray(const TrayDescription& description) override;
+    void destroy_tray(TrayId tray) override;
+    bool poll_tray(TrayId tray, usize& entry) override;
+
     [[nodiscard]] usize screen_count() const override;
     Expected<ScreenInfo, Error> screen(usize index) const override;
     Expected<ScreenInfo, Error> screen_by_id(ScreenId id) const override;
@@ -131,6 +156,11 @@ private:
 
     void push(WindowEventType type, const Window& window, Nanoseconds timestamp);
 
+    // The open dialogs, the cursor and the status items, whose types are SDL's.
+    struct System;
+    [[nodiscard]] System& system();
+    void release_system();
+
     Window windows_[kMaxWindows];
     WindowEventQueue events_;
     WindowId next_id_ = 1;
@@ -143,6 +173,7 @@ private:
     /// the window is created — long before anything asks for a surface. So the answer is decided
     /// once, at initialise(), and both sites read it. M3 task 2.3.2.
     bool vulkan_loader_ = false;
+    std::unique_ptr<System> system_;
 };
 
 }  // namespace cy
