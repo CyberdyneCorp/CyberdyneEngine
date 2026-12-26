@@ -5093,19 +5093,22 @@ note = "Pressure transitions and budget violations land on the shared trace. uni
 [[coverage]]
 row = "core-platform-abstraction"
 requirement = "Platform services"
-evidence = "exempt:m11e"
-note = "`integration.linux_native` covers arguments, environment variables (set, read, a short buffer refused), user directories, executable path, distinct monotonic and wall clocks ('the executable path is this binary, and the clocks are two clocks'), CPU count, memory statistics and a piped subprocess, and the stub platform runs the runtime with none of them. 'Crash produces a report' is observed by `diagnostics.crash` in `gate:diagnostics-privacy` (Linux): a probe crashes with the handler installed and the report must name the signal, carry a backtrace of at least three frames, the engine version and `last_frame: 4242`, and the handler's default directory is the user mount. Unmet: no case exercises `Platform::load_library`/`library_symbol`, `locale()` or `cpu_features()` through the platform interface, and the crash check runs on Linux only. Re-enter with a platform case that loads a library and resolves a symbol, reads the locale and the CPU feature set, and the crash check registered on the macOS and Windows legs."
+evidence = "test:integration.sdl3_services"
+case = "sdl3 platform: a library is loaded, its function called, and a missing one named"
+note = "This case and `the locale is a language, and the processor has what it must` run on the four hosts CI tests; `integration.linux_native` holds the same for the native port and covers arguments, environment, directories, the executable path, the two clocks, memory and subprocesses. 'Crash produces a report' is `diagnostics.crash`, an integration test registered on every host, which kills a probe and requires the signal or exception, the backtrace, the engine version and `last_frame: 4242`. NOT CLAIMED: no test sets the system clock back; frame timing reads the monotonic clock, shown to be another source than the wall clock."
 [[coverage]]
 row = "core-platform-abstraction"
 requirement = "DisplayServer"
-evidence = "exempt:m11e"
-note = "`integration.linux_native` shows has_feature agreeing with the call ('a capability this backend lacks is refused, not silently accepted'), windows reporting the flags they actually got, and native surface creation; `integration.stub_platform` reports every absent capability. Missing: no case delivers a DPI-change event and re-lays out the UI at the new scale. Re-enter with a display-server test that moves a window between scale factors and asserts the event and the UI re-layout."
+evidence = "test:integration.ui_platform"
+case = "a window moved to a screen of another scale has its interface laid out at it"
+note = "DPI: the headless display server's window is moved to its second screen, the change arrives as an event, and the toolkit is laid out at twice the scale. Unsupported feature: `integration.sdl3_system`'s `a transparent window nobody can show is made opaque, and is made`. Surface: `render.display_surface` starts the Vulkan backend with the display server's extensions, builds a swapchain on the VkSurfaceKHR it makes under SDL's offscreen driver, and presents; `layercheck.py`'s hostifdef check refuses an operating-system conditional in `src/backends/rhi/`. NOT CLAIMED: `render.display_surface` needs a Vulkan device; no test drags a real window between two monitors."
 
 [[coverage]]
 row = "core-platform-abstraction"
 requirement = "Input"
-evidence = "exempt:m11e"
-note = "`integration.sdl3_input` covers timestamped key transitions, repeat filtering, four transitions in one window, separate mouse delta and position and the window-to-view pointer mapping; `integration.linux_native` routes real X key events into the input server. `integration.sdl3_injector`'s 'a virtual gamepad's stick and trigger arrive as a pad's would' connects a pad through SDL's own virtual joystick and reads its stick and trigger in the engine's convention, and `integration.first_person_play`'s 'a pad walks, turns and fires through SDL's own joystick' plays a game with it; `integration.rts_api_play` plays the RTS with the mouse and keyboard through the injector. Missing: no case covers composed UTF-8 text input distinct from key events, a pad's id staying stable across a reconnect with a controller-database mapping, or touch and pen events. Re-enter with SDL3 cases that inject a text-input event and reconnect a pad."
+evidence = "test:integration.sdl3_raw_input"
+case = "sdl3 input: composed text is not the keys that composed it"
+note = "Text: this case. The same suite covers the other scenarios: `held motion goes on where a pointer would have met the screen's edge`, `a pad plugged in again is the same pad, mapped by the database`, `a press read late counts from when it was made`; and the rest of the event types: `a key carries its layout's character, its modifiers and its repeats`, fingers by id, a pen's pressure and tilt, a pinch, and a bounded stream. All are SDL's own events. NOT CLAIMED: no real touch screen or pen was used; one frame that runs several ticks gives every event to the first of them."
 
 [[coverage]]
 row = "core-platform-abstraction"
@@ -5116,8 +5119,9 @@ note = "The gate runs `just test-unit -R input` and `just test-integration -R sd
 [[coverage]]
 row = "core-platform-abstraction"
 requirement = "Clipboard, dialogs, and system integration"
-evidence = "exempt:m11e"
-note = "`Feature::Clipboard` is declared in display_server.h and features are queryable, but no case exercises clipboard text or image round-trips, native file or message dialogs, the in-engine file dialog fallback, IME positioning, cursor shapes, on-screen keyboards, orientation, keep-awake or tray items. Re-enter with a headless or stub case that reports native dialogs absent and asserts the in-engine dialog is used."
+evidence = "test:integration.ui_platform"
+case = "with no native file dialog the engine shows its own, and a file is chosen in it"
+note = "Feature absent: this case. `the desktop's file dialog is used where there is one, and the engine's if it fails` covers the other half. `integration.sdl3_system` puts text and a picture on SDL's clipboard and reads them back, and requires every call the driver cannot serve to refuse by its feature's name. `play host: a mistake is deleted, and text is copied and pasted` in `integration.play_host_without_vulkan` copies and pastes in a hosted game. NOT CLAIMED: what a person sees of a native dialog, a cursor shape, a status item or a screen kept awake was not tested; SDL sets no orientation, which `has_feature` says."
 
 [[coverage]]
 row = "core-platform-abstraction"
@@ -6215,7 +6219,7 @@ note = "FOG OF WAR IS SIMULATION STATE IN INTEGERS. `src/gameplay/fog/`'s `FogOf
 row = "gameplay-framework"
 requirement = "A strategy test map"
 evidence = "test:integration.rts_map"
-case = "samples/13-rts-api map: two cooks of the source are byte-identical and load back"
+case = "samples/13-rts-api map: two cooks of a source are byte-identical and load back"
 note = "THE MAP IS COOKED AND LOADED BY ID. `content/rts/frontier.cymap` names the terrain's generator and modifier stack, its layers, materials, foliage rules and placements; `cy_rts_map_cook` evaluates the stack with `terrain::evaluate_region`, bakes the painted layers into an albedo, grows the forest with `foliage::generate_region`, builds the kit from primitives and writes ten assets in the cooked-asset envelope; this case cooks it twice to two byte-identical packages and loads one back through `AssetSystem` to the content cooked, digest for digest. The requirement's other sentences: 'samples/13-rts-api map: damaged, mistyped, newer and truncated assets are refused' (the header's hash, the cooked kind, the format version and a cut payload, each named) and 'samples/13-rts-api map: the build's package is a map, read by id' (the level flat at zero, hills and a lake, painted layers and roads, buildings on the ground, a forest kept off the level and the roads, the skinned worker), 'samples/13-rts-api map: the fog of war's grid covers the whole map' and 'samples/13-rts-api map: a unit of another side far from blue's sight is not drawn' in the same suite; `smoke.rts_api_map`'s 'samples/13-rts-api: the session on the RTS test map, its golden and its budget' holds the session drawn on the map to the headless run's gameplay report on the same map (the lockstep company's digest included), and every fog decision to the run without a map (the GI's light readings, which the map's buildings are part of, and the fog grid's extent, digest and the cells blue sees past the level's edge, which the map's ground is, excepted), the fog grid the map's 128 m and the company's second group withheld by blue's sight, 420 frames drawn with skinned draws and no validation error, frame 420 against a committed golden, and a 1080p frame within 16.7 ms on the RTX 5060 (12.1 ms measured). Each proved red by a mutation (`openspec/changes/add-rts-test-map/evidence/falsification.txt`). KIND smoke for the drawn half: it skips, loudly, on a machine with no Vulkan device; Metal and D3D12 compile the frame's shaders and were not run."
 
 [[coverage]]
@@ -8356,8 +8360,8 @@ note = "The font importer cooks Noto Sans with the Latin range pre-rendered: eve
 [[coverage]]
 row = "thirdparty-dependencies"
 requirement = "Dependency policy"
-evidence = "exempt:m11e"
-note = "The licence policy is enforced only for the editor's Rust crates (`tools/deps/selftest.py`'s `test_licence_expressions` refuses copyleft, under `gate:generated-code`). The C and C++ `deps/manifest.toml` records licences but nothing refuses a GPL runtime dependency, and no check keeps a library's types out of engine headers outside its backend. Re-enter with a manifest licence check that refuses copyleft for runtime entries, with a negative fixture, and a layering rule confining each dependency's include paths to its backend module."
+evidence = "gate:generated-code"
+note = "`tools/deps/policy.py`, run by `just maintenance-deps-check`, refuses a runtime entry under GPL, LGPL or AGPL whatever it states, any other licence outside the permissive set with no stated exception, and an entry whose `adopted_by` OpenSpec change is missing or never names it; `tools/deps/selftest.py` holds an input each rule must refuse. Isolation is `gate:layering`: `layercheck.py`'s thirdparty check reads every entry's `headers` and refuses one included outside its owning module or in any public header (fixture `thirdparty-above-backends`). NOT CLAIMED: whether a problem is differentiating, a library mature or its cost acceptable is argued in the change, which the check only requires to exist. Eigen is MPL-2.0 behind an optional feature, with its exception stated."
 
 [[coverage]]
 row = "thirdparty-dependencies"
@@ -8367,8 +8371,8 @@ note = "`deps/manifest.toml` integrates Jolt, miniaudio, Slang, volk, Vulkan-Hea
 [[coverage]]
 row = "thirdparty-dependencies"
 requirement = "What the engine builds itself"
-evidence = "exempt:m11e"
-note = "This is a boundary statement, and the tree is consistent with it: the ECS, jobs, renderer, material compiler, GI, virtual geometry and sequencing are engine code, and the manifest holds none of them. Missing: no check refuses a dependency that would take over one of these subsystems. Re-enter with a manifest rule that lists the engine-owned areas and refuses a dependency declared against one of them."
+evidence = "gate:generated-code"
+note = "`tools/deps/policy.py` holds the areas this requirement names, `tools/deps/selftest.py` compares that table with the requirement's own text, and an entry declared for one of them is refused with what a library there would have to replace. The selftest proposes a behaviour tree, a VFX runtime and an audio engine among others and requires each refusal. NOT CLAIMED: the area is what the entry declares, so a reviewer still reads whether it is true."
 
 [[coverage]]
 row = "thirdparty-dependencies"
@@ -8385,14 +8389,14 @@ note = "Every dependency is fetched by pinned commit, and nothing is vendored. M
 [[coverage]]
 row = "thirdparty-dependencies"
 requirement = "Runtime dependency footprint"
-evidence = "exempt:m11e"
-note = "`gate:project-graph` refuses a shipping target that reaches editor code, and importers and cookers live under `tools/`. Missing: nothing inspects a shipping binary for Slang, SPIRV-Cross, ufbx, glTF or xatlas code, or proves the runtime reads only the cooked mesh format. Re-enter with a Shipping-build check (link map or symbol scan of `samples/11-ship`) that fails if any tool-time dependency is linked."
+evidence = "gate:build-and-test"
+note = "`cy_ships` (cmake/shipping.cmake) marks the five games. The configure fails when one reaches a dependency scoped to tools or a target marked `cy_tool_time`, naming the route, and the build runs `tools/ship/footprint.py` over the linked binary and fails on the symbols of Slang, SPIRV-Cross, ufbx, the glTF and image importers, the block encoder, xatlas or Recast. `integration.shipping` requires both refusals and a clean program to pass. The games load cooked meshes with `cy::import-content`, which holds no parser. NOT CLAIMED: the symbol scan needs `nm` and does not run under MSVC, where the closure check alone holds; iOS bundles are not marked."
 
 [[coverage]]
 row = "thirdparty-dependencies"
 requirement = "Attribution"
-evidence = "exempt:m11e"
-note = "`THIRD_PARTY.md` is generated from the manifests and kept current by `gate:generated-code`. Missing: the runtime does not expose attribution text, and nothing restricts it to the dependencies linked into a given build. Re-enter with a runtime API returning notices for exactly the linked set, and a case comparing it across two feature configurations."
+evidence = "gate:build-and-test"
+note = "`cy::attribution::notices()` returns the licence texts generated from the program's own link closure. `integration.shipping` builds two programs of one tree and requires each to print its own dependencies and not the other's, and a missing or merely referring licence text to fail the build. `smoke.ship_games` requires a packaged game's `licences.txt` to name every library whose symbols are in its binary, and `--licences` to print them. THIRD_PARTY.md is the complete document, kept current by `gate:generated-code`. NOT CLAIMED: a Swift module cannot read the notices through the C ABI, and the iOS bundle carries none."
 
 [[coverage]]
 row = "thirdparty-dependencies"
