@@ -63,7 +63,7 @@ soldier, Shift adds and lets go, and F takes all; and the camera moves, turns, z
 ## What you will notice
 
 - The last to arrive take a while. Of two hundred sent through the pass, 162 stand 22 seconds after the order and
-  the last one after 35: they go round those who stand.
+  the last one after 35, or 42 at the worst: they go round those who stand.
 - The ground ends at the edge of the map, with sky behind it. More of it would cost the soldiers their shadows, as one
   shadow map covers the whole world.
 - Soldiers avoid each other by steering, so in the pass they brush past one another.

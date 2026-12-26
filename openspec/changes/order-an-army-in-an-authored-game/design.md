@@ -17,6 +17,11 @@ place. The members are matched to places in the order they stand, so that they c
 - **One that keeps less than 15% of its pace for a second, behind somebody who stands, takes the nearest free
   place**, four times at most, and then stands. Behind those who walk it is in a queue, and waits. A creep of
   centimetres once counted as getting nearer, and the last of two hundred took 40 s.
+- **Everybody's walk ends.** After four seconds without getting nearer a member may stand within the group's reach,
+  and farther out when nobody who walks could still make room for it. So the first of those who walk can always end
+  its walk, and then the next. One that is inside another when it wants to stand tries four places more. To touch
+  is not to be inside: a crowd at rest leaves its members a centimetre either side of their two radii, and that
+  centimetre once decided between four places and 32, a second each.
 
 Not done: two groups crossing, or a group joining another that stands where it is sent, are only avoided
 locally.

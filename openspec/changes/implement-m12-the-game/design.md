@@ -21,6 +21,7 @@ a fix.
 | D7 | `Ctrl+D` was bound to a command that did not exist | `editor-rust-application` | complete | the `duplicate` regression tests of `cy-editor-services` |
 | D8 | A character was baked as an obstacle where its author put it, and rows of them shut each other in: 41 of 200 never arrived | `navigation` | working | regression test "editor runtime: a model posed by a skeleton is not baked as ground", `integration.editor_window_navigation` |
 | D9 | The last of a group walked into those who stood, and one could stop inside another: the last of 200 took 40 s | `navigation` | working | regression tests "one sent where another stands goes to the place beside it, and pushes at nobody" and "one whose place is taken as it comes stands beside whoever took it", `integration.game_backend_navigation` |
+| D10 | The last of a group could wait half a minute more in a doorway the others fill, or never stand; in which march depended on how the machine rounds: 37 of 800 were late on the strategy game's map, and the smoke's on arm64 | `navigation` | working | regression tests "the last through a doorway the others fill stands", "one that touches another does not wait for places it cannot get to" and "one in a crowd without room soon stops trying places", `integration.game_backend_navigation` |
 
 ### Capability gaps: closed by step 1
 
@@ -41,7 +42,7 @@ Declared, not fixed. The step that meets each first is named.
 | A posed model takes no material graph, so two factions cannot wear two colours | Step 3 |
 | The fog of war is not reachable from a project | Step 3 |
 | An agent sent alone, not in a group, can still be pushed off the mesh by the others; avoidance is soft for all | Step 3: fights are crowded |
-| A crowd fills from its near side as well as its far one, so the last arrive slowly: of 200 sent through the pass, 162 stand after 22 s and the last after 35 s | Step 3 |
+| A crowd fills from its near side as well as its far one, so the last arrive slowly: of 200 sent through the pass, 162 stand after 22 s and the last after 35 s, or 42 s in the worst of 2,000 marches | Step 3 |
 | A flow field is rebuilt whole when the mesh changes, and the mesh does not change while playing | Step 2: a building is an obstacle |
 | The ABI has no strategy camera; the game drives the camera's pose itself | none yet |
 | The picture keeps the size the window started with, and is letterboxed after | M13 |

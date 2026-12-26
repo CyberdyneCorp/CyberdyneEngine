@@ -20,6 +20,10 @@ order SHALL go to all of them or, when one is not an agent, to none.
 - **WHEN** an agent is sent to where another of its size stands
 - **THEN** it SHALL stand at a free place beside it, never having walked into it
 
+#### Scenario: The group fills a doorway
+- **WHEN** a group is sent to the far side of a doorway and those who stand fill it
+- **THEN** every member SHALL end its walk, also one that cannot get through
+
 #### Scenario: One is not an agent
 - **WHEN** an order names an entity that is not an agent
 - **THEN** it SHALL be refused and nobody SHALL move

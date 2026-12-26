@@ -35,3 +35,18 @@ What the two repairs were worth, measured as each was made, load average about 2
 
 The march: the order is given in frame 200. 162 of 200 stand at frame 1500 and all at 2300. Nearest two at the end
 0.83 m, farthest from the banner 15.9 m. The digest is the same in two runs and in Play.
+
+When the last soldier stands, in ticks after the order. Marches at the level of the navigation back end with the
+game's mesh, soldiers and order, each start moved by up to 5 cm and the target by up to 30 cm; "fused" is built with
+-mfma -ffp-contract=fast, which rounds as arm64 does.
+
+                     marches   p50   p90   p99   max   over 2,600   never stands
+  before, plain          400  2061  2268  3554  3641           13              0
+  before, fused          400  2065  2260  3494  3570           24              0
+  after, plain         1,000  2045  2200  2398  2533            0              0
+  after, fused         1,000  2053  2192  2354  2456            0              0
+
+  In every march nobody stands nearer than 0.72 m to another or farther than 18 m from the target. The late ones
+  before stood still in the pass, touching the next, and were given 32 places they could not get to. What is left is
+  walking round the crowd: once 198 stand, the last needs 9.6 s more at the most.
+  A tick of the navigation costs 0.316 ms with 200 agents, before and after.
