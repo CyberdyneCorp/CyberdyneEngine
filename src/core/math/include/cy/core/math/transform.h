@@ -104,8 +104,15 @@ static_assert(sizeof(Transform) == 40);
 /// **Exact for uniform scale, approximate otherwise.** The exact inverse of `p ↦ t + R·(s ⊙ p)` is
 /// `p ↦ (1/s) ⊙ (R⁻¹·(p − t))`, which applies the inverse scale *after* the rotation and so is not
 /// of the form this type stores. Where the exact answer matters under non-uniform scale, invert the
-/// matrix: `inverse(t.to_matrix())`.
+/// matrix: `inverse(t.to_matrix())`. For what a child stores under a parent, use `relative_to`.
 [[nodiscard]] Transform inverse(const Transform& t) noexcept;
+
+/// What `stands` is under `parent`: `parent * relative_to(parent, stands)` is `stands`.
+///
+/// Exact under any scale, which `inverse(parent) * stands` is not: under a parent that is turned
+/// and stretched along one axis that names another place. Along an axis the parent flattens to
+/// nothing every place is the same one, and the answer there is zero.
+[[nodiscard]] Transform relative_to(const Transform& parent, const Transform& stands) noexcept;
 
 /// Translation and scale lerped, rotation slerped. This is `core-math`'s "TRS interpolation"
 /// scenario, and it is the reason `Transform` is canonical.

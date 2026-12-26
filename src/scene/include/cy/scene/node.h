@@ -48,7 +48,7 @@ class SceneTree;
 enum class Reparent : u8 {
     /// The local transform is kept, so the node moves with its new parent's frame. The cheap one.
     KeepLocal = 0,
-    /// The local transform is recomputed from the new parent's inverse so the world transform is
+    /// The local transform is recomputed under the new parent so the world transform is
     /// unchanged. `scene-graph-and-nodes`' "reparenting preserves world transform".
     KeepWorld = 1,
 };
@@ -127,11 +127,18 @@ public:
     /// missing propagation system rather than exposing it.
     [[nodiscard]] Transform world_transform() const noexcept;
 
-    /// Assign a world placement. The `LocalTransform` is derived from the parent's inverse and
-    /// written, keeping the authored value authoritative — `scene-graph-and-nodes`' "writing world
-    /// transform" scenario. The `WorldTransform` component is *not* written here; propagation
-    /// writes it, which is what keeps one system responsible for it.
+    /// Assign a world placement. The `LocalTransform` that gives it under the parent is worked out
+    /// (`relative_to`, exact under a stretched parent too) and written, keeping the authored value
+    /// authoritative — `scene-graph-and-nodes`' "writing world transform" scenario. The
+    /// `WorldTransform` component is *not* written here; propagation writes it, which is what keeps
+    /// one system responsible for it.
     [[nodiscard]] Status set_world_transform(const Transform& value) const noexcept;
+
+    /// Bring the node to a point of the world, turned and as large as its `LocalTransform` says.
+    ///
+    /// For what moves a node and does not turn it, such as a character: `world_transform()` with
+    /// another translation, written back, undoes a turn given since the last propagation.
+    [[nodiscard]] Status set_world_position(Vec3 position) const noexcept;
 
     /// Tell propagation this node's `LocalTransform` was written by something other than the node
     /// API — a system writing the column directly. The supported spelling; without it the write is
