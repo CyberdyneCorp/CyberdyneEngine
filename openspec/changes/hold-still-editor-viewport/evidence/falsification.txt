@@ -1,0 +1,84 @@
+Falsification record: hold-still-editor-viewport
+Linux, RTX 5060 (Vulkan), build/dev (Development), 2026-12-26.
+Each fault was put back alone; the unit suite (unit.editor_window_runtime) and four cases of
+smoke.editor_authored_frame_vulkan were run. Unmutated, all pass.
+
+1 the old comparison: before the GI state is signed
+  cy_test_unit_editor_window_runtime exit 0
+     [doctest] test cases:  20 |  20 passed | 0 failed | 0 skipped
+  cy_test_smoke_editor_authored_frame_vulkan exit 1
+     red: TEST CASE:  authored frame drops its history when the picture changes and only then
+     red: TEST CASE:  authored native frame draws the terrain the engine evaluated for the editor
+     red: TEST CASE:  authored native frame holds a still animation preview still
+     red: TEST CASE:  authored native frame holds a still view still
+     [doctest] test cases:   4 |   0 passed |   4 failed | 14 skipped
+     a still view changes by 0.3730/255 a frame, 0.3730 without history
+
+2 the preview added after the objects are compared
+  cy_test_unit_editor_window_runtime exit 0
+     [doctest] test cases:  20 |  20 passed | 0 failed | 0 skipped
+  cy_test_smoke_editor_authored_frame_vulkan exit 1
+     red: TEST CASE:  authored native frame holds a still animation preview still
+     [doctest] test cases:   4 |   3 passed |  1 failed | 14 skipped
+     a still view changes by 0.1231/255 a frame, 0.3730 without history
+
+3 the signature is not compared
+  cy_test_unit_editor_window_runtime exit 1
+     red: TEST CASE:  a change seen by a frame that failed is still a change to the next
+     red: TEST CASE:  each change of what a frame shows drops its history once
+     [doctest] test cases:  20 |  18 passed | 2 failed | 0 skipped
+  cy_test_smoke_editor_authored_frame_vulkan exit 1
+     red: TEST CASE:  authored frame drops its history when the picture changes and only then
+     [doctest] test cases:   4 |   3 passed |  1 failed | 14 skipped
+     a still view changes by 0.1231/255 a frame, 0.3730 without history
+
+4 a jump of the camera is not seen
+  cy_test_unit_editor_window_runtime exit 1
+     red: TEST CASE:  a behaviour that sets its camera's target every frame keeps the history
+     red: TEST CASE:  each change of what a frame shows drops its history once
+     [doctest] test cases:  20 |  18 passed | 2 failed | 0 skipped
+  cy_test_smoke_editor_authored_frame_vulkan exit 1
+     red: TEST CASE:  authored frame drops its history when the picture changes and only then
+     red: TEST CASE:  authored native frame holds a still animation preview still
+     red: TEST CASE:  authored native frame holds a still view still
+     [doctest] test cases:   4 |   1 passed |  3 failed | 14 skipped
+     a still view changes by 0.1231/255 a frame, 0.1231 without history
+
+5 cuts asked for are ignored
+  cy_test_unit_editor_window_runtime exit 1
+     red: TEST CASE:  a cut asked for outside a frame holds until a frame is drawn
+     [doctest] test cases:  20 |  19 passed | 1 failed | 0 skipped
+  cy_test_smoke_editor_authored_frame_vulkan exit 1
+     red: TEST CASE:  authored native frame draws the terrain the engine evaluated for the editor
+     [doctest] test cases:   4 |   3 passed | 1 failed | 14 skipped
+     a still view changes by 0.1231/255 a frame, 0.3730 without history
+
+6 a driven camera is named by its cuts too
+  cy_test_unit_editor_window_runtime exit 1
+     red: TEST CASE:  a behaviour that sets its camera's target every frame keeps the history
+     [doctest] test cases:  20 |  19 passed | 1 failed | 0 skipped
+  cy_test_smoke_editor_authored_frame_vulkan exit 0
+     [doctest] test cases:   4 |   4 passed | 0 failed | 14 skipped
+     a still view changes by 0.1231/255 a frame, 0.3730 without history
+
+7 a cut asked for is never let go
+  cy_test_unit_editor_window_runtime exit 1
+     red: TEST CASE:  a cut asked for outside a frame holds until a frame is drawn
+     [doctest] test cases:  20 |  19 passed | 1 failed | 0 skipped
+  cy_test_smoke_editor_authored_frame_vulkan exit 1
+     red: TEST CASE:  authored frame drops its history when the picture changes and only then
+     red: TEST CASE:  authored native frame draws the terrain the engine evaluated for the editor
+     red: TEST CASE:  authored native frame holds a still animation preview still
+     red: TEST CASE:  authored native frame holds a still view still
+     [doctest] test cases:   4 |   0 passed |   4 failed | 14 skipped
+     a still view changes by 0.3730/255 a frame, 0.3730 without history
+
+8 the camera is not named to the frame
+  cy_test_unit_editor_window_runtime exit 0
+     [doctest] test cases:  20 |  20 passed | 0 failed | 0 skipped
+  cy_test_smoke_editor_authored_frame_vulkan exit 1
+     red: TEST CASE:  authored frame drops its history when the picture changes and only then
+     red: TEST CASE:  authored native frame holds a still animation preview still
+     red: TEST CASE:  authored native frame holds a still view still
+     [doctest] test cases:   4 |   1 passed |  3 failed | 14 skipped
+     a still view changes by 0.1231/255 a frame, 0.1231 without history

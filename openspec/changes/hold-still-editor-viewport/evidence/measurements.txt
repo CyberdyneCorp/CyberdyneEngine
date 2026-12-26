@@ -1,0 +1,32 @@
+Measurements: hold-still-editor-viewport
+Linux, RTX 5060 (Vulkan), build/dev (Development), 2026-12-25. Other builds ran on the same machine.
+
+The real editor on the playable sample level (samples/17-authored-world/playable), a still camera, wind
+and cloud time held. 90 consecutive 1280x720 frames of the runtime with a temporary probe, not
+committed. "Shift" is how far the picture moves from a frame to the next, registered to a part of a
+pixel. "Jitter left" is the share of the camera's jitter seen in the picture, x / y. "Changing" is the
+share of pixels that vary by more than 8 of 255 over 24 frames.
+
+                    shift, px         jitter left     changing    history dropped
+                    mean     max
+level, edit  before 0.652    0.893    0.97 / 1.01     20.75 %     90 of 90 frames
+             after  0.059    0.096    0.09 / 0.10      0.53 %      0 of 90
+level, Game  before 0.651    0.881    1.02 / 1.00     33.15 %     90 of 90
+             after  0.057    0.095    0.09 / 0.09      1.09 %      0 of 90
+empty, edit  before 0.659    0.877    1.01 / 1.02      0.30 %     90 of 90
+             after  0.271    0.429    0.44 / 0.46      0.26 %      0 of 90
+empty, Game  before 0.651    1.102    poor fit         0.06 %     90 of 90
+             after  0.214    0.363    poor fit         0.05 %      0 of 90
+"Empty" is the level cut down to its light, a crate and its camera.
+
+In the editor's window, 934x541, the level's mean shift went from 0.208 to 0.021 px in the edit view and
+from 0.242 to 0.024 in the Game view.
+
+A first version named the game's camera with its count of cuts. The level's character sets its camera's
+target every frame, each of which counts as a cut, so the edit view was cured and the Game view was not
+(0.658 px, 90 of 90 frames). Case: "a behaviour that sets its camera's target every frame keeps the
+history".
+
+A camera walking sideways and turning for 60 frames, then stopping: the last moving frame differs from
+the settled one by more than 24 of 255 in 0.52 % of pixels in the edit view and 1.0 % in the Game view,
+at the edges of leaves, grass and walls. No trail behind them. The grass is a little softer in motion.
