@@ -1,28 +1,24 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
-"""Rewrite src/ui/text/src/builtin_font_data.h from the X11 `misc-fixed` 6x13 font.
+"""Rewrite src/ui/text/src/builtin_font_data.h from 6x13-ascii.bdf, beside this script.
 
-    python3 src/ui/text/tools/make_builtin_font.py [--pcf /usr/share/fonts/X11/misc/6x13.pcf.gz]
+    python3 src/ui/text/tools/make_builtin_font.py            rewrite the header
+    python3 src/ui/text/tools/make_builtin_font.py --check    fail if it is stale
 
-THE FONT IS A STAND-IN. The engine has no font import, rasteriser or glyph atlas from real fonts yet
-(`text-and-fonts`, issue #86), and the runtime interface needs SOME glyphs to put a console and a HUD
-on screen. `misc-fixed` 6x13 is the X Window System's terminal font, released into the public domain
-("Public domain font. Share and enjoy."), and it is what most Linux terminals drew for twenty years.
-This script reads its printable ASCII range (32 to 126) with Pillow's PCF reader and writes each
-glyph as thirteen rows of six bits, which `builtin_font.cpp` expands to the coverage grid an
-`ImageGridFont` takes. The header is GENERATED — regenerate it, never edit it.
-
-Pillow and the font file are needed only to regenerate; the committed header needs neither.
+THE FONT IS A STAND-IN, and the fallback face now that `CY_TEXT` brings a real one. `misc-fixed`
+6x13 is the X Window System's terminal font, released into the public domain ("Public domain font.
+Share and enjoy."). The BDF file holds its printable ASCII range (32 to 126); its comments record
+where it came from. This writes each glyph as thirteen rows of six bits, which `builtin_font.cpp`
+expands to the coverage grid an `ImageGridFont` takes. `just generate-check` runs the check.
 """
 
 import argparse
-import gzip
 import pathlib
-
-from PIL import PcfFontFile
+import sys
 
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parents[3]
+SOURCE = HERE / "6x13-ascii.bdf"
 OUT = HERE.parent / "src" / "builtin_font_data.h"
 FIRST = 32
 LAST = 126
@@ -52,39 +48,50 @@ inline constexpr u8 kRows[kGlyphCount * kCellHeight] = {{
 """
 
 
-def glyph_rows(font, codepoint: int) -> list[int]:
-    entry = font.glyph[codepoint] if codepoint < len(font.glyph) else None
-    if entry is None:
-        raise SystemExit(f"the font has no glyph for {codepoint}")
-    _, _, (x0, y0, x1, y1), image = entry
-    if (x1 - x0, y1 - y0) != (WIDTH, HEIGHT) or image is None or image.size != (WIDTH, HEIGHT):
-        raise SystemExit(f"glyph {codepoint} is not a {WIDTH}x{HEIGHT} cell")
-    rows = []
-    for y in range(HEIGHT):
-        bits = 0
-        for x in range(WIDTH):
-            if image.getpixel((x, y)):
-                bits |= 1 << (WIDTH - 1 - x)
-        rows.append(bits)
-    return rows
+def read_glyphs(text: str) -> dict[int, list[int]]:
+    """Codepoint -> rows, bit 5 leftmost, from a BDF whose every glyph fills the cell."""
+    glyphs: dict[int, list[int]] = {}
+    for block in text.split("STARTCHAR ")[1:]:
+        lines = block.splitlines()
+        codepoint = next(int(line.split()[1]) for line in lines if line.startswith("ENCODING "))
+        box = next(line.split()[1:3] for line in lines if line.startswith("BBX "))
+        rows = lines[lines.index("BITMAP") + 1:lines.index("ENDCHAR")]
+        if box != [str(WIDTH), str(HEIGHT)] or len(rows) != HEIGHT:
+            raise SystemExit(f"glyph {codepoint} is not a {WIDTH}x{HEIGHT} cell")
+        # BDF pads a row to whole bytes on the right.
+        glyphs[codepoint] = [int(row, 16) >> (8 - WIDTH) for row in rows]
+    return glyphs
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--pcf", default="/usr/share/fonts/X11/misc/6x13.pcf.gz")
-    args = parser.parse_args()
-    with gzip.open(args.pcf, "rb") as handle:
-        font = PcfFontFile.PcfFontFile(handle)
+def render(glyphs: dict[int, list[int]]) -> str:
     count = LAST - FIRST + 1
     body = [PREAMBLE.format(count=count, first=FIRST, last=LAST, width=WIDTH, height=HEIGHT,
                             ascent=ASCENT)]
     for codepoint in range(FIRST, LAST + 1):
-        rows = ", ".join(f"0x{row:02X}" for row in glyph_rows(font, codepoint))
+        if codepoint not in glyphs:
+            raise SystemExit(f"{SOURCE.name} has no glyph for {codepoint}")
+        rows = ", ".join(f"0x{row:02X}" for row in glyphs[codepoint])
         shown = {0x20: "space", 0x5C: "backslash"}.get(codepoint, chr(codepoint))
         body.append(f"    {rows},  // {codepoint} {shown}\n")
     body.append("};\n\n}  // namespace cy::ui::builtin_font_data\n")
-    OUT.write_text("".join(body), encoding="utf-8")
-    print(f"wrote {OUT.relative_to(ROOT)}")
+    return "".join(body)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--check", action="store_true", help="fail if the header is stale")
+    arguments = parser.parse_args()
+    text = render(read_glyphs(SOURCE.read_text(encoding="utf-8")))
+    where = OUT.relative_to(ROOT)
+    if not arguments.check:
+        OUT.write_text(text, encoding="utf-8")
+        print(f"wrote {where}")
+        return 0
+    if OUT.read_text(encoding="utf-8") != text:
+        print(f"{where} is not what {SOURCE.name} generates; rerun {pathlib.Path(__file__).name}",
+              file=sys.stderr)
+        return 1
+    print(f"built-in font: {where} is current")
     return 0
 
 

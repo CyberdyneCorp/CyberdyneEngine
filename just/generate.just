@@ -126,6 +126,9 @@ generate-check *args:
     # currency check is over the source tree, and the coefficient generator — the one whose output
     # the engine compiles — is also run twice into scratch files to show it is reproducible.
     just generate-detmath --check
+    echo "==> font        src/ui/text/src/builtin_font_data.h"
+    python3 src/ui/text/tools/make_builtin_font.py --check
+
     echo "==> determinism two coefficient runs"
     python3 tools/detmath/gen_coefficients.py --output "${scratch}/coefficients-a.h" >/dev/null
     python3 tools/detmath/gen_coefficients.py --output "${scratch}/coefficients-b.h" >/dev/null
@@ -143,6 +146,8 @@ generate-check *args:
 # The coefficients come first because the other two read them. A regeneration that moves any output
 # also bumps `detmath::kKernelVersion`; integration.detmath_vectors fails until it does. Needs mpmath
 # (`pip install mpmath==1.3.0`, the version CI pins).
+#
+# Regenerate the deterministic math kernel's committed artefacts; --check asserts they are current.
 generate-detmath *args:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -166,6 +171,8 @@ generate-detmath *args:
 # It needs no Swift toolchain: the generator is Python over the ABI description, and the check is a
 # diff over committed text. That is deliberate — the overlay's currency is everybody's problem, not
 # only that of the machines that can build Swift.
+#
+# Regenerate the CyberdyneKit Swift overlay from the C ABI; --check asserts it is current.
 generate-swift *args:
     @cd "{{root}}" && python3 tools/gen/swift/overlay_gen.py {{args}}
 
