@@ -64,6 +64,22 @@ def fake_tool(directory: pathlib.Path, name: str, script: str) -> str:
 # --- Recipes are honest about their effects -------------------------------------------------------
 
 
+def _cleans_only(tree: pathlib.Path, arguments: tuple[str, ...], target: str,
+                 neighbours: tuple[str, ...]) -> list[str]:
+    name = arguments[0]
+    failures = []
+    asked = just(tree, *arguments)
+    if asked.returncode == 0 or not (tree / target).exists():
+        failures.append(f"{name} removed {target} without anybody to confirm it")
+    if target not in said(asked):
+        failures.append(f"{name} did not name {target} before refusing")
+    told = just(tree, *arguments, "--yes")
+    if told.returncode != 0 or (tree / target).exists():
+        failures.append(f"{name} --yes left {target}: {said(told).strip()}")
+    return failures + [f"{name} also removed {other}" for other in neighbours
+                       if not (tree / other).exists()]
+
+
 def a_clean_names_what_it_removes_and_asks(scratch: pathlib.Path) -> list[str]:
     """`maintenance-clean` and `build-clean` name their target, refuse with nobody to ask, and
     remove that target alone once told to."""
@@ -72,21 +88,10 @@ def a_clean_names_what_it_removes_and_asks(scratch: pathlib.Path) -> list[str]:
         (tree / kept).parent.mkdir(parents=True, exist_ok=True)
         (tree / kept).write_text("x", encoding="utf-8")
     failures = []
-    for arguments, target, neighbours in (
-        (("maintenance-clean", "editor"), "editor/target", ("dist/b", "cooked/c", "build/dev/d")),
-        (("build-clean", "--profile", "dev"), "build/dev", ("build/release/e", "dist/b")),
-    ):
-        name = arguments[0]
-        asked = just(tree, *arguments)
-        if asked.returncode == 0 or not (tree / target).exists():
-            failures.append(f"{name} removed {target} without anybody to confirm it")
-        if target not in said(asked):
-            failures.append(f"{name} did not name {target} before refusing")
-        told = just(tree, *arguments, "--yes")
-        if told.returncode != 0 or (tree / target).exists():
-            failures.append(f"{name} --yes left {target}: {said(told).strip()}")
-        failures += [f"{name} also removed {other}" for other in neighbours
-                     if not (tree / other).exists()]
+    failures += _cleans_only(tree, ("maintenance-clean", "editor"), "editor/target",
+                             ("dist/b", "cooked/c", "build/dev/d"))
+    failures += _cleans_only(tree, ("build-clean", "--profile", "dev"), "build/dev",
+                             ("build/release/e", "dist/b"))
     listing = just(tree, "maintenance-clean")
     if listing.returncode != 0 or "dist" not in listing.stdout or not (tree / "dist/b").exists():
         failures.append("maintenance-clean with no component did not only list them")

@@ -127,21 +127,28 @@ def _own_scratch(recipe: Recipe, target: str) -> bool:
     return bool(values) and all(OWN_SCRATCH.search(value) for value in values)
 
 
+def _removes_without_asking(recipe: Recipe, line: str) -> str:
+    """What this line removes beyond the recipe's own scratch, or "" when it removes nothing."""
+    removed = REMOVES.search(line)
+    targets = removed["targets"].split() if removed else []
+    strangers = [target for target in targets
+                 if target != "--" and not _own_scratch(recipe, target)]
+    if strangers:
+        return f"removes {', '.join(strangers)}"
+    return "publishes or rewrites something" if IRREVERSIBLE.search(line) else ""
+
+
 def check_destructive(recipes: list[Recipe]) -> list[str]:
     problems = []
     for recipe in recipes:
         # A `ci-` recipe provisions or tears down a hosted runner and is not for interactive use.
         if recipe.name.startswith("ci-") or any(consent in recipe.text for consent in CONSENT):
             continue
-        for number, line in recipe.commands():
-            removed = REMOVES.search(line)
-            strangers = [target for target in (removed["targets"].split() if removed else [])
-                         if target != "--" and not _own_scratch(recipe, target)]
-            if strangers or IRREVERSIBLE.search(line):
-                problems.append(problem(
-                    "destructive", recipe.path, number,
-                    f"`{recipe.name}` removes {', '.join(strangers) or 'or publishes something'} "
-                    "without `just _confirm`"))
+        found = [(number, _removes_without_asking(recipe, line))
+                 for number, line in recipe.commands()]
+        problems += [problem("destructive", recipe.path, number,
+                             f"`{recipe.name}` {what} without `just _confirm`")
+                     for number, what in found if what]
     return problems
 
 
@@ -222,21 +229,30 @@ def _is_transcript(lines: list[str], index: int) -> bool:
     return bool(following.strip()) and not following.lstrip().startswith(("```", "$ "))
 
 
-def check_prose(documents: dict[str, str], recipe_names: set[str]) -> list[str]:
+def _gives_raw_command(path: str, lines: list[str], index: int) -> bool:
+    raw = RAW_COMMAND.match(lines[index])
+    if not raw or not RAW_ARGUMENTS[raw["tool"]].match(raw["rest"]):
+        return False
+    if any(document == path and lines[index].strip().startswith(command)
+           for document, command in RAW_EXCEPTIONS):
+        return False
+    return not (raw["prompt"] and _is_transcript(lines, index))
+
+
+def _check_document(path: str, lines: list[str], recipe_names: set[str]) -> list[str]:
     problems = []
-    for path, text in documents.items():
-        lines = text.splitlines()
-        for index, line in enumerate(lines):
-            raw = RAW_COMMAND.match(line)
-            if raw and RAW_ARGUMENTS[raw["tool"]].match(raw["rest"]):
-                excused = any(key[0] == path and line.strip().startswith(key[1])
-                              for key in RAW_EXCEPTIONS)
-                if not excused and not (raw["prompt"] and _is_transcript(lines, index)):
-                    problems.append(problem("prose", path, index + 1,
-                                            f"gives `{line.strip()[:60]}` instead of naming a recipe"))
-            problems += [problem("prose", path, index + 1, f"names `just {name}`, which does not exist")
-                         for name in NAMED_RECIPE.findall(line) if name not in recipe_names]
+    for index, line in enumerate(lines):
+        if _gives_raw_command(path, lines, index):
+            problems.append(problem("prose", path, index + 1,
+                                    f"gives `{line.strip()[:60]}` instead of naming a recipe"))
+        problems += [problem("prose", path, index + 1, f"names `just {name}`, which does not exist")
+                     for name in NAMED_RECIPE.findall(line) if name not in recipe_names]
     return problems
+
+
+def check_prose(documents: dict[str, str], recipe_names: set[str]) -> list[str]:
+    return [found for path, text in documents.items()
+            for found in _check_document(path, text.splitlines(), recipe_names)]
 
 
 # --- generated ------------------------------------------------------------------------------------
@@ -442,12 +458,14 @@ def _selftest_tree() -> list[tuple[str, bool]]:
     return [("a bad recipe in a tree is found", any("[destructive]" in line for line in found))]
 
 
+def _verdict(name: str, refused: bool, problems: list[str]) -> tuple[str, bool]:
+    return f"{name} is {'refused' if refused else 'accepted'}", bool(problems) == refused
+
+
 def selftest() -> int:
-    results = [(f"{name} is {'refused' if refused else 'accepted'}",
-                bool(rule(recipes_in("just/x.just", text))) == refused)
+    results = [_verdict(name, refused, rule(recipes_in("just/x.just", text)))
                for rule, name, text, refused in RECIPE_CASES]
-    results += [(f"{name} is {'refused' if refused else 'accepted'}",
-                 bool(check_prose({"x.md": text}, {"test-unit"})) == refused)
+    results += [_verdict(name, refused, check_prose({"x.md": text}, {"test-unit"}))
                 for name, text, refused in PROSE_CASES]
     results += _selftest_generated() + _selftest_shared() + _selftest_tree()
     failed = [name for name, passed in results if not passed]

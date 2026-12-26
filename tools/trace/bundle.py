@@ -155,7 +155,8 @@ def _add_reproduction(bundle: Bundle, arguments: argparse.Namespace) -> None:
         bundle.add_file("replay", replay)
 
 
-def gather(arguments: argparse.Namespace, root: Path) -> Bundle:
+def _settle_inputs(arguments: argparse.Namespace) -> None:
+    """The newest crash report when nothing was named, and a refusal when there is none."""
     if arguments.crash is None and arguments.trace is None:
         arguments.crash = newest_report()
     if arguments.crash is None and arguments.trace is None:
@@ -164,6 +165,10 @@ def gather(arguments: argparse.Namespace, root: Path) -> Bundle:
     for path in (arguments.crash, arguments.trace):
         if path is not None and not path.is_file():
             raise BundleError(f"{path} does not exist")
+
+
+def gather(arguments: argparse.Namespace, root: Path) -> Bundle:
+    _settle_inputs(arguments)
     report = (arguments.crash.read_text(encoding="utf-8", errors="replace")
               if arguments.crash else "")
     capture = Capture(arguments.trace) if arguments.trace else None
