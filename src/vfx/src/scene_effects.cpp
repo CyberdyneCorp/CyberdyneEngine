@@ -224,7 +224,7 @@ Status SceneEffects::load(const ser::World& scene, SimulationWorld& simulation,
             continue;
         }
         Transform transform;
-        if (!ser::transform_of(scene, node, transform)) {
+        if (!ser::world_transform_of(scene, node, transform)) {
             clear(simulation);
             return fail(ErrorCode::InvalidArgument, "vfx scene: effect has no transform");
         }
@@ -328,7 +328,7 @@ Status SceneEffects::update_transforms(const ser::World& scene,
             return fail(ErrorCode::NotFound, "vfx scene: playing effect entity was removed");
         }
         Transform transform;
-        if (!ser::transform_of(scene, scene.nodes()[index], transform)) {
+        if (!ser::world_transform_of(scene, scene.nodes()[index], transform)) {
             return fail(ErrorCode::InvalidArgument, "vfx scene: effect has no transform");
         }
         if (Status moved = simulation.set_transform(binding.effect, transform.translation);

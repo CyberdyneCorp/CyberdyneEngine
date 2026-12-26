@@ -24,7 +24,7 @@ namespace ser = scene::serialization;
             continue;
         }
         Transform placement;
-        if (!ser::transform_of(world, node, placement)) {
+        if (!ser::world_transform_of(world, node, placement)) {
             return fail(ErrorCode::NotFound, "that node carries no Transform this build can read");
         }
         return placement.translation.y;

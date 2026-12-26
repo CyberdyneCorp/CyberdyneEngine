@@ -327,7 +327,7 @@ void read_collider(const ser::World& world, const ser::WorldNode& node, Body& bo
 [[nodiscard]] f32 height_of(const ser::World& world, u32 index) noexcept {
     Transform placement;
     if (index >= world.nodes().size() ||
-        !ser::transform_of(world, world.nodes()[index], placement)) {
+        !ser::world_transform_of(world, world.nodes()[index], placement)) {
         return 0.0F;
     }
     return placement.translation.y;

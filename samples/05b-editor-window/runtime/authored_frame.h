@@ -264,8 +264,8 @@ public:
     /// the Editor view's studio fill. What the GI's sky is set to, so the GI that replaces the
     /// ambient holds the same light for an open surface and the bounce and occlusion besides.
     [[nodiscard]] Vec3 ambient_radiance(bool editor_lighting) const noexcept;
-    [[nodiscard]] bool scene_camera(const scene::serialization::World& world, u64 identity,
-                                    first_light::Camera& camera) const noexcept;
+    [[nodiscard]] static bool scene_camera(const scene::serialization::World& world, u64 identity,
+                                           first_light::Camera& camera) noexcept;
 
 private:
     struct Mesh;

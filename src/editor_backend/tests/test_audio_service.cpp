@@ -625,6 +625,32 @@ CY_TEST_CASE("editor audio: the world's sources are read with their attenuation 
     CY_CHECK_FALSE(cy::editor::read_emitters(broken).has_value());
 }
 
+CY_TEST_CASE("editor audio: a source below another object sounds from where it stands") {
+    // Below an object that is moved, turned a quarter about +Y and twice the size.
+    std::string text(kWorld);
+    const usize first = text.find("node 0 -");
+    CY_REQUIRE(first != std::string::npos);
+    const usize second = text.find(R"(node 1 - "audio" "Quiet")");
+    CY_REQUIRE(second != std::string::npos);
+    std::string source = text.substr(first, second - first);
+    source.replace(0, std::string_view("node 0 -").size(), "node 1 0");
+    text = text.substr(0, first) +
+           R"(node 0 - "audio" "House"
+  component 1
+    field 1 0 0.70710678 0 0.70710678
+    field 2 10 1 0
+    field 3 2 2 2
+)" + source;
+    cy::scene::serialization::World world(allocator());
+    load_world(text, world);
+    const auto sources = cy::editor::read_emitters(world);
+    CY_REQUIRE(sources.has_value());
+    CY_REQUIRE_EQ(sources->size(), 1U);
+    CY_CHECK_NEAR((*sources)[0].position.x, 10.0F, 1.0e-4F);
+    CY_CHECK_NEAR((*sources)[0].position.y, 1.0F, 1.0e-4F);
+    CY_CHECK_NEAR((*sources)[0].position.z, -4.0F, 1.0e-4F);
+}
+
 CY_TEST_CASE(
     "editor audio: Play starts the autoplay sources, Swift finds every cue, Stop ends it") {
     PlayProject project;

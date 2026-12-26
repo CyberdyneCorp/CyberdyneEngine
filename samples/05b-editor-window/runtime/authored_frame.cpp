@@ -2363,19 +2363,14 @@ Status AuthoredFrame::build_instances(const ser::World& world, Vec3 eye,
     characters_->begin();
     bool authored_light_present = false;
     const Span<const ser::WorldNode> nodes = world.nodes().span();
-    Array<Mat4> matrices(*allocator_);
-    if (Status status = matrices.resize(nodes.size()); !status) {
+    Array<Transform> stands(*allocator_);
+    if (Status status = ser::world_transforms(world, stands); !status) {
         return status;
     }
     std::vector<const AnimatedNode*> posed_by(animated_.empty() ? 0U : nodes.size());
     for (usize row = 0; row < nodes.size(); ++row) {
         const ser::WorldNode& node = nodes[row];
-        Transform local;
-        (void)ser::transform_of(world, node, local);
-        matrices[row] = local.to_matrix();
-        if (node.parent < row && nodes[node.parent].live) {
-            matrices[row] = matrices[node.parent] * matrices[row];
-        }
+        const Mat4 matrix = stands[row].to_matrix();
         const AnimatedNode* animated = nullptr;
         if (!posed_by.empty() && node.live) {
             animated = animated_by(node, row, posed_by);
@@ -2383,8 +2378,8 @@ Status AuthoredFrame::build_instances(const ser::World& world, Vec3 eye,
         if (node.live) {
             const bool light_source = has_light_source(world, node);
             authored_light_present |= light_source;
-            pivots_.emplace_back(node.identity, point(matrices[row], Vec3{}));
-            if (!append_light(world, node, matrices[row], lights_)) {
+            pivots_.emplace_back(node.identity, point(matrix, Vec3{}));
+            if (!append_light(world, node, matrix, lights_)) {
                 return fail(ErrorCode::OutOfMemory, "authored frame: cannot append light");
             }
             if (light_source) {
@@ -2392,20 +2387,19 @@ Status AuthoredFrame::build_instances(const ser::World& world, Vec3 eye,
                 if (kind != nullptr && kind->kind == ser::WorldValueKind::Int &&
                     kind->integer >= 0 &&
                     kind->integer < static_cast<i64>(render::LightKind::Count)) {
-                    const Vec3 origin = point(matrices[row], Vec3{});
-                    const Vec3 forward = normalize(point(matrices[row], Vec3{0, 0, -1}) - origin);
+                    const Vec3 origin = point(matrix, Vec3{});
+                    const Vec3 forward = normalize(point(matrix, Vec3{0, 0, -1}) - origin);
                     light_markers_.push_back(
                         LightMarker{node.identity, static_cast<render::LightKind>(kind->integer),
                                     origin, forward});
                 }
             }
             if (field_value(world, node, "Camera", "projection.fov_y") != nullptr) {
-                const Vec3 origin = point(matrices[row], Vec3{});
-                const Vec3 forward = normalize(point(matrices[row], Vec3{0, 0, -1}) - origin);
+                const Vec3 origin = point(matrix, Vec3{});
+                const Vec3 forward = normalize(point(matrix, Vec3{0, 0, -1}) - origin);
                 camera_markers_.push_back(CameraMarker{node.identity, origin, forward});
             }
-            if (Status status = append_instance(world, node, matrices[row], eye, animated);
-                !status) {
+            if (Status status = append_instance(world, node, matrix, eye, animated); !status) {
                 return status;
             }
         }
@@ -3254,20 +3248,8 @@ bool AuthoredFrame::previous_material_transform(u64 identity,
 }
 
 bool AuthoredFrame::scene_camera(const ser::World& world, u64 identity,
-                                 first_light::Camera& camera) const noexcept {
-    const Span<const ser::WorldNode> nodes = world.nodes().span();
-    Array<Mat4> matrices(*allocator_);
-    if (Status status = matrices.resize(nodes.size()); !status) {
-        return false;
-    }
-    for (usize row = 0; row < nodes.size(); ++row) {
-        const ser::WorldNode& node = nodes[row];
-        Transform local;
-        (void)ser::transform_of(world, node, local);
-        matrices[row] = local.to_matrix();
-        if (node.parent < row && nodes[node.parent].live) {
-            matrices[row] = matrices[node.parent] * matrices[row];
-        }
+                                 first_light::Camera& camera) noexcept {
+    for (const ser::WorldNode& node : world.nodes()) {
         const ser::WorldValue* enabled = field_value(world, node, "Camera", "enabled");
         const ser::WorldValue* fov = field_value(world, node, "Camera", "projection.fov_y");
         if (!node.live || fov == nullptr || fov->kind != ser::WorldValueKind::Float ||
@@ -3276,9 +3258,12 @@ bool AuthoredFrame::scene_camera(const ser::World& world, u64 identity,
             (identity != 0 && identity != node.identity)) {
             continue;
         }
-        const Vec3 origin = point(matrices[row], Vec3{});
-        const Vec3 forward = normalize(point(matrices[row], Vec3{0.0F, 0.0F, -1.0F}) - origin);
-        const Vec3 up = normalize(point(matrices[row], Vec3{0.0F, 1.0F, 0.0F}) - origin);
+        Transform stands;
+        (void)ser::world_transform_of(world, node, stands);
+        const Mat4 matrix = stands.to_matrix();
+        const Vec3 origin = point(matrix, Vec3{});
+        const Vec3 forward = normalize(point(matrix, Vec3{0.0F, 0.0F, -1.0F}) - origin);
+        const Vec3 up = normalize(point(matrix, Vec3{0.0F, 1.0F, 0.0F}) - origin);
         camera.position[0] = static_cast<f64>(origin.x);
         camera.position[1] = static_cast<f64>(origin.y);
         camera.position[2] = static_cast<f64>(origin.z);

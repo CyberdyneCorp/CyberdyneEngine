@@ -38,7 +38,14 @@ constexpr u32 kAllAlive = 70;
 /// s is crossed by the 16th and 0.76 s by the 46th.
 class Played {
 public:
-    explicit Played(const char* name) : level_(name, {}), input_(allocator()) {
+    explicit Played(const char* name, bool nested = false) : level_(name, {}), input_(allocator()) {
+        if (nested) {
+            // The embers where they were, below the Camera, which is turned a quarter about +Y.
+            level_.rewrite("\"Camera\"\n  component 3\n    field 3 0 0 0 1\n",
+                           "\"Camera\"\n  component 3\n    field 3 0 0.70710678 0 0.70710678\n");
+            level_.rewrite("node 32 - \"\" \"Embers\"\n", "node 32 24 \"\" \"Embers\"\n");
+            level_.rewrite("    field 4 20.1 0.3 24.4\n", "    field 4 21.6 -2.7 -3.9\n");
+        }
         for (const std::string other : {"Walker", "GateButton", "Beacon", "Lair"}) {
             // A node with no class runs nothing. The Beacon's and the Lair's lose their names with
             // it.
@@ -139,8 +146,9 @@ CY_TEST_CASE("a frame after several ticks of a packaged game has the events of t
     CY_CHECK_EQ(late.events(), 2);
 }
 
-CY_TEST_CASE("a packaged effect plays at its object, by the object's parameters") {
-    Played played("play-effect");
+namespace {
+
+void check_embers_rise_at_the_fire(Played& played) {
     CY_CHECK(played.motes().empty());
     for (u32 tick = 1; tick <= kAllAlive; ++tick) {
         played.tick();
@@ -154,6 +162,18 @@ CY_TEST_CASE("a packaged effect plays at its object, by the object's parameters"
     }
     // The first rise at half a metre a second or more, for more than a second.
     CY_CHECK(highest > 0.5F);
+}
+
+}  // namespace
+
+CY_TEST_CASE("a packaged effect plays at its object, by the object's parameters") {
+    Played played("play-effect");
+    check_embers_rise_at_the_fire(played);
+}
+
+CY_TEST_CASE("a packaged effect below another object plays where it stands") {
+    Played played("play-nested-effect", true);
+    check_embers_rise_at_the_fire(played);
 }
 
 CY_TEST_CASE("a behaviour of a packaged game changes the parameters of an effect") {

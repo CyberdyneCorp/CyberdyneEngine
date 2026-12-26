@@ -56,10 +56,6 @@ struct NavigationPart {
 [[nodiscard]] Status read_navigation_worlds(const scene::serialization::World& world,
                                             Array<NavigationWorldRecord>& out) noexcept;
 
-/// The matrix each node stands by, by its row.
-[[nodiscard]] Status node_matrices(const scene::serialization::World& world,
-                                   Array<Mat4>& out) noexcept;
-
 /// The box a surface's or an area's component states, in its node's own space.
 [[nodiscard]] Aabb navigation_box(const scene::serialization::ComponentReader& reader) noexcept;
 
@@ -82,12 +78,12 @@ struct NavigationPart {
 template <class Value, class Read>
 [[nodiscard]] Status gather_navigation(const scene::serialization::World& world, u32 id, Read read,
                                        Array<Value>& out) noexcept {
-    Array<Mat4> matrices(out.allocator());
-    if (Status placed = node_matrices(world, matrices); !placed) {
+    Array<Transform> stands(out.allocator());
+    if (Status placed = scene::serialization::world_transforms(world, stands); !placed) {
         return placed;
     }
-    for (usize row = 0; row < matrices.size(); ++row) {
-        const auto part = read(world, world.nodes()[row], matrices[row]);
+    for (usize row = 0; row < stands.size(); ++row) {
+        const auto part = read(world, world.nodes()[row], stands[row].to_matrix());
         if (!part || part->world != id) {
             continue;
         }

@@ -327,6 +327,55 @@ CY_TEST_CASE("a world plays in the editor's process and in a second one, driven 
     (void)cy::assets::fs::remove_file(kWorldFile);
 }
 
+CY_TEST_CASE("both processes answer the height an object below another stands at") {
+    PlatformFixture host;
+    CY_REQUIRE(host.ready());
+    Reference physics;
+    CY_REQUIRE(physics.ready());
+    // The falling sphere, below another object nine metres up.
+    std::string text = authored_world();
+    const cy::usize at = text.find("node 1 - ");
+    CY_REQUIRE(at != std::string::npos);
+    std::string sphere_node = text.substr(at);
+    sphere_node.replace(0, std::strlen("node 1 - "), "node 2 1 ");
+    text = text.substr(0, at) +
+           "node 1 - \"default\"\n  component 1\n    field 1 0 9 0\n    field 2 0 0 0 1\n"
+           "    field 3 1 1 1\n" +
+           sphere_node;
+    Authored authored(text);
+    CY_REQUIRE(authored.started);
+    const u64 sphere = authored.world.nodes()[2].identity;
+    PlaySession session(allocator(), authored.world);
+    LocalPlayDriver local(session, configuration_over(physics.server(), authored.schema),
+                          authored.world);
+    const cy::Expected<f32, cy::Error> before = local.translation_y(sphere);
+    CY_REQUIRE(before.has_value());
+    CY_CHECK_NEAR(before.has_value() ? *before : 0.0F, 13.0F, 1.0e-4F);
+    const Driven in_editor = drive(local, sphere);
+
+    constexpr const char* kWorldFile = "editor_play_nested.cyworld";
+    CY_REQUIRE(write_world(text, kWorldFile));
+    RuntimeLaunchRequest request;
+    request.world_path = kWorldFile;
+    request.asset_path = kAssetPath;
+    request.body_capacity = 64;
+    RuntimeProcess child(allocator());
+    CY_REQUIRE(child.launch(host.platform(), request).has_value());
+    ProcessPlayDriver remote(child, allocator());
+    const Driven separate = drive(remote, sphere);
+    CY_CHECK(child.shutdown().has_value());
+
+    CY_REQUIRE(in_editor.entered);
+    CY_REQUIRE(separate.entered);
+    CY_CHECK_EQ(in_editor.height_bits, separate.height_bits);
+    f32 height = 0.0F;
+    std::memcpy(&height, &in_editor.height_bits, sizeof(height));
+    // Half a second of falling, from thirteen metres.
+    CY_CHECK_GT(height, 11.0F);
+    CY_CHECK_LT(height, 12.5F);
+    (void)cy::assets::fs::remove_file(kWorldFile);
+}
+
 CY_TEST_CASE("separate-process play refuses when there is no runtime host to launch") {
     PlatformFixture host;
     CY_REQUIRE(host.ready());

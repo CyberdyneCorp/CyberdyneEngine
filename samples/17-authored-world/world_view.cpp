@@ -19,7 +19,7 @@ namespace window = cy::sample::editor_window;
     for (const ser::WorldNode& node : world.nodes()) {
         if (node.live && window::ComponentReader(world, node, "TerrainAuthoring").present()) {
             cy::Transform placed;
-            (void)ser::transform_of(world, node, placed);
+            (void)ser::world_transform_of(world, node, placed);
             return placed.translation;
         }
     }
@@ -87,7 +87,7 @@ Status WorldView::draw(const Eye& eye, cy::f32 seconds, WorldPresence& presence)
 Eye WorldView::first_eye() const noexcept {
     Eye eye;
     cy::sample::first_light::Camera camera;
-    if (frame_.scene_camera(world_->world, 0, camera)) {
+    if (window::AuthoredFrame::scene_camera(world_->world, 0, camera)) {
         eye.position =
             Vec3{static_cast<cy::f32>(camera.position[0]), static_cast<cy::f32>(camera.position[1]),
                  static_cast<cy::f32>(camera.position[2])};

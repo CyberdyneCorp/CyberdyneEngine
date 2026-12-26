@@ -48,8 +48,12 @@ public:
     [[nodiscard]] u64 value() const noexcept { return digest_.value(); }
 
 private:
-    /// A node's place in the world, and the digest of the transforms that put it there.
+    /// A node's place in the world, composed as `Transform` composes one, and the digest of the
+    /// transforms that put it there.
     struct Placement {
+        Quat rotation;
+        Vec3 scale{1.0F, 1.0F, 1.0F};
+        /// The two together.
         f32 basis[3][3] = {};
         f32 origin[3] = {};
         u64 authored = 0;
@@ -60,6 +64,8 @@ private:
     };
 
     [[nodiscard]] static Placement placement_of(const Transform& local, const Placement* parent);
+    /// Of the node at `row`, when those of the rows before it are known.
+    [[nodiscard]] Placement placement_at(const scene::serialization::World& world, usize row) const;
     [[nodiscard]] static Box placed(const Placement& at, const Aabb& box) noexcept;
     /// `from_above` leaves the heights out, for what stands on a height nobody typed.
     [[nodiscard]] bool within_reach(const Box& box, bool from_above) const noexcept;
@@ -72,7 +78,6 @@ private:
                                    Span<const std::string> plants);
 
     std::vector<Placement> placements_;
-    std::vector<Vec3> translations_;
     /// Of the surfaces that take ground in.
     std::vector<Box> surfaces_;
     navigation::SourceDigest digest_;

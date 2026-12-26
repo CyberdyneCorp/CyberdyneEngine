@@ -23,7 +23,10 @@
 #if defined(CY_EDITOR_HAS_ANIMATION) && defined(CY_EDITOR_WINDOW_TEST_PROJECT_CHARACTER)
 #    include "play_animation_fixture.h"
 #endif
+#include <cy/gameplay/play/session.h>
+#include <cy/scene/node.h>
 #include <cy/scene/serialization/worldfile.h>
+#include <cy/servers/physics/reference/server.h>
 #include <cy/terrain/region.h>
 #include <cy/test/test.h>
 #include <cy_reflect_generated_scene.h>
@@ -640,10 +643,10 @@ void check_mesh_and_bounds(AuthoredFrame& frame, const BaseWorlds& worlds,
 void check_scene_camera(AuthoredFrame& frame, const BaseWorlds& worlds,
                         const first_light::Camera& view) {
     first_light::Camera game_camera;
-    CY_CHECK(frame.scene_camera(worlds.authored_camera, 0, game_camera));
+    CY_CHECK(AuthoredFrame::scene_camera(worlds.authored_camera, 0, game_camera));
     CY_CHECK(game_camera.position[0] > 2.9);
     CY_CHECK(game_camera.fov_y_radians > 1.0F);
-    CY_CHECK(!frame.scene_camera(worlds.empty, 0, game_camera));
+    CY_CHECK(!AuthoredFrame::scene_camera(worlds.empty, 0, game_camera));
     CY_REQUIRE(frame.render(worlds.authored_camera, view));
     CY_REQUIRE_EQ(frame.camera_markers().size(), 1U);
     CY_CHECK_EQ(frame.camera_markers()[0].identity, worlds.authored_camera.nodes()[1].identity);
@@ -1374,6 +1377,149 @@ CY_TEST_CASE("authored frame drops its history when the picture changes and only
         CY_REQUIRE(frame.initialize(64, 64, CY_TEST_PROJECT));
         check_world_edits(frame, schema);
         check_camera_changes(frame, schema);
+    }
+    rhi::destroy_device(allocator(), *device);
+}
+
+namespace {
+
+/// A post that is moved, turned a quarter about +Y and stretched along its own X, and below it one
+/// of each kind of object the frame places.
+constexpr std::string_view kBelowAPost = R"(cyworld 1
+type 1 runtime "Transform"
+  field 1 quat "rotation" ""
+  field 2 vec3 "translation" ""
+  field 3 vec3 "scale" ""
+type 2 runtime "MeshRenderer"
+  field 4 text "mesh" ""
+type 3 runtime "LightSource"
+  field 5 int "kind" ""
+  field 6 float "intensity" ""
+  field 7 float "range" ""
+  field 8 bool "enabled" ""
+type 4 runtime "Camera"
+  field 9 float "projection.fov_y" ""
+  field 10 bool "enabled" ""
+node 0 - "test" "Post"
+  component 1
+    field 1 0 0.70710678 0 0.70710678
+    field 2 1 0.5 0
+    field 3 2 1 1
+node 1 0 "test" "Block"
+  component 1
+    field 1 0 0 0 1
+    field 2 0.5 0 0
+    field 3 0.5 1 1
+  component 2
+    field 4 "content/beauty/meshes/block.cyprim"
+node 2 0 "test" "Lamp"
+  component 1
+    field 1 0 0.38268343 0 0.92387953
+    field 2 0 1 0
+    field 3 1 1 1
+  component 3
+    field 5 1
+    field 6 5000
+    field 7 10
+    field 8 true
+node 3 0 "test" "Eye"
+  component 1
+    field 1 0 0 0 1
+    field 2 0 0 1
+    field 3 1 1 1
+  component 4
+    field 9 1.1
+    field 10 true
+)";
+
+/// Where the frame puts what is below the post when the post is `along` from where it was authored.
+void check_below_the_post(AuthoredFrame& frame, const ser::World& world, f32 along) {
+    const auto near = [along](Vec3 seen, Vec3 authored) {
+        return length(seen - authored - Vec3{along, 0.0F, 0.0F}) < 1.0e-3F;
+    };
+    const first_light::Camera view = camera();
+    CY_REQUIRE(frame.render(world, view, false, nullptr, 0.0F));
+    Array<render::GpuInstance> instances(allocator());
+    Array<render::DrawItem> draws(allocator());
+    CY_REQUIRE(frame.publish(view, instances, draws));
+    CY_REQUIRE_EQ(instances.size(), 1U);
+    Vec3 pivot;
+    // The parent's X is the world's -Z, and twice as long.
+    CY_REQUIRE(frame.pivot_for(world.nodes()[1].identity, pivot));
+    CY_CHECK(near(pivot, Vec3{1.0F, 0.5F, -1.0F}));
+    const f32* centre = instances[0].bounds_center;
+    CY_CHECK_NEAR(centre[0], 1.0F + along, 1.0e-3F);
+    CY_CHECK_NEAR(centre[2], -1.0F - static_cast<f32>(view.position[2]), 1.0e-3F);
+    CY_REQUIRE_EQ(frame.light_markers().size(), 1U);
+    CY_CHECK(near(frame.light_markers()[0].position, Vec3{1.0F, 1.5F, 0.0F}));
+    // The turns add up, and the post's stretch bends neither.
+    const f32 diagonal = std::sqrt(0.5F);
+    CY_CHECK_NEAR(frame.light_markers()[0].forward.x, -diagonal, 1.0e-3F);
+    CY_CHECK_NEAR(frame.light_markers()[0].forward.z, diagonal, 1.0e-3F);
+    first_light::Camera game;
+    CY_REQUIRE(AuthoredFrame::scene_camera(world, 0, game));
+    CY_CHECK_NEAR(game.position[0], 2.0 + static_cast<f64>(along), 1.0e-3);
+    CY_CHECK_NEAR(game.position[1], 0.5, 1.0e-3);
+    CY_CHECK_NEAR(game.position[2], 0.0, 1.0e-3);
+    CY_CHECK_NEAR(game.forward.x, -1.0F, 1.0e-3F);
+}
+
+/// What the packaged game does too: a session over the world, and this frame over what it stores.
+void check_played_below_the_post(AuthoredFrame& frame, const ser::AuthoringSchema& schema) {
+    ser::World world(allocator());
+    read_resolved(kBelowAPost, schema, world);
+    check_below_the_post(frame, world, 0.0F);
+
+    const auto made = physics::reference::create_server(allocator());
+    CY_REQUIRE(made.has_value());
+    CY_REQUIRE((*made)->initialize().has_value());
+    {
+        gameplay::PlaySession session(allocator(), world);
+        gameplay::PlayConfiguration configuration;
+        configuration.physics = *made;
+        configuration.schema = &schema;
+        CY_REQUIRE(session.enter(configuration).has_value());
+        std::string dropped;
+        for (u32 tick = 0; tick < 4; ++tick) {
+            CY_REQUIRE(session.tick().has_value());
+            check_below_the_post(frame, world, 0.0F);
+            dropped += frame.history_dropped() ? 'x' : '.';
+        }
+        // Nothing moved when Play began, and nothing has since.
+        CY_CHECK_EQ(dropped, std::string("...."));
+
+        const scene::Node post =
+            session.tree()->node(session.entity_for(world.nodes()[0].identity));
+        Transform moved = post.local_transform();
+        moved.translation.x += 0.75F;
+        CY_REQUIRE(post.set_local_transform(moved).has_value());
+        CY_REQUIRE(session.tick().has_value());
+        check_below_the_post(frame, world, 0.75F);
+        CY_REQUIRE(session.stop().has_value());
+        CY_CHECK(session.report().restored_exactly);
+        check_below_the_post(frame, world, 0.0F);
+    }
+    (*made)->shutdown();
+    physics::reference::destroy_server(*made, allocator());
+}
+
+}  // namespace
+
+CY_TEST_CASE("authored frame draws what is below another object in one place, edited or played") {
+    (void)rhi::null::register_null_backend();
+    rhi::DeviceDescription description;
+    description.application_name = "editor objects below another";
+    rhi::BackendSelection selection;
+    auto device = rhi::create_device(allocator(), rhi::kNullBackendName, description, selection);
+    CY_REQUIRE(device.has_value());
+    {
+        reflect::TypeRegistry registry;
+        CY_REQUIRE(reflect::register_scene_types(registry));
+        ser::AuthoringSchema schema(allocator());
+        CY_REQUIRE(ser::build_authoring_schema(registry, schema));
+        AuthoredFrame frame(allocator(), **device);
+        CY_REQUIRE(frame.initialize(64, 64, CY_TEST_PROJECT));
+        check_played_below_the_post(frame, schema);
     }
     rhi::destroy_device(allocator(), *device);
 }

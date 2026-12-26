@@ -500,6 +500,13 @@ applies the document's quality in place, draws every view and times the frames.
 `docs/design/images/editor-gi-viewport.png` and the device frames of
 `docs/design/images/editor-gi-live.png` (`tools/docs/compose_gi_live.py` lays them out).
 
+## Objects below others
+
+A node's stored `Transform` is its own, under its parent, while the world is edited, in Play and in a
+package. Play writes each simulated node back that way. Anything here that needs a place in the world asks
+`ser::world_transform_of`, or `ser::world_transforms` for every node, which compose the parents as the
+engine's scene tree does.
+
 ## Swift cube during Play
 
 Open `project/worlds/spinning-cube.cyworld` for a self-contained Plane, tinted cube, light, and

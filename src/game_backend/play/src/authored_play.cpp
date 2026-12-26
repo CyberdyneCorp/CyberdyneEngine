@@ -243,7 +243,7 @@ Status AuthoredPlay::start_ground(const terrain::RegionSnapshot& surface) noexce
     }
     // The viewport draws a terrain where its node stands and turns it by nothing.
     Transform placed;
-    (void)ser::transform_of(*running_->authored, *node, placed);
+    (void)ser::world_transform_of(*running_->authored, *node, placed);
     gameplay::PlaySession& session = *running_->play;
     return running_->ground.start(*session.physics_server(), session.physics_world(), surface,
                                   placed.translation, session.entity_for(node->identity));
@@ -257,7 +257,7 @@ Status AuthoredPlay::start_trunks(const TrunkStand& stand) noexcept {
         return ok();
     }
     Transform placed;
-    (void)ser::transform_of(*running_->authored, *node, placed);
+    (void)ser::world_transform_of(*running_->authored, *node, placed);
     gameplay::PlaySession& session = *running_->play;
     scene::SceneTree& tree = *session.tree();
     std::vector<u64> owners(stand.species.size(), 0);

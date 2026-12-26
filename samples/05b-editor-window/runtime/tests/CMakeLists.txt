@@ -156,7 +156,7 @@ function(cy_editor_window_runtime_declare_tests)
                 cy::sample-first-light cy::scene-serialization cy::scene cy::editor-backend
                 cy::rendering-material-slang cy::shader cy::rendering-lightmaps cy::rendering-gi-gpu
                 cy::game-backend-illumination cy::gameplay-play
-                cy::weather
+                cy::weather cy::physics-reference
                 cy::rhi-vulkan cy::rhi-null
             DEFINITIONS
                 "CY_TEST_PROJECT=\"${CMAKE_SOURCE_DIR}\""
@@ -387,7 +387,7 @@ function(cy_editor_window_runtime_declare_tests)
                 cy::sample-first-light cy::scene-serialization cy::scene cy::editor-backend
                 cy::rendering-material-slang cy::shader cy::shader-slang cy::rendering-lightmaps cy::rendering-gi-gpu
                 cy::game-backend-illumination cy::gameplay-play
-                cy::weather
+                cy::weather cy::physics-reference
                 cy::rhi-metal cy::rhi-null
             DEFINITIONS
                 "CY_TEST_PROJECT=\"${CMAKE_SOURCE_DIR}\""

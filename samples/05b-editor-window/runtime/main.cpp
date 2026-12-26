@@ -1820,8 +1820,7 @@ void follow_play_camera(Host& host) noexcept {
         host.authored_frame->look_through(host.game_camera);
     }
     if (host.game_camera != ~u64{0} && host.authored_frame != nullptr) {
-        (void)host.authored_frame->scene_camera(host.view_world->world(), host.game_camera,
-                                                host.camera);
+        (void)AuthoredFrame::scene_camera(host.view_world->world(), host.game_camera, host.camera);
     }
     host.view = view_of(host.camera, host.options.width, host.options.height);
 

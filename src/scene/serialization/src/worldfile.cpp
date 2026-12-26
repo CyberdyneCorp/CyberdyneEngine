@@ -1159,6 +1159,78 @@ bool transform_of(const World& world, const WorldNode& node, Transform& out) noe
     return false;
 }
 
+u32 parent_row(const World& world, const WorldNode& node) noexcept {
+    const bool held = node.parent < world.nodes().size() && world.nodes()[node.parent].live;
+    return held ? node.parent : WorldNode::kNoParent;
+}
+
+namespace {
+
+/// The parent `levels` above `node`, which has that many.
+[[nodiscard]] const WorldNode& ancestor(const World& world, const WorldNode& node,
+                                        usize levels) noexcept {
+    const WorldNode* at = &node;
+    for (usize level = 0; level < levels; ++level) {
+        at = &world.nodes()[parent_row(world, *at)];
+    }
+    return *at;
+}
+
+/// How many parents place `node`. None for one that is its own ancestor, which nothing places.
+[[nodiscard]] usize depth_of(const World& world, const WorldNode& node) noexcept {
+    usize depth = 0;
+    for (u32 row = parent_row(world, node); row != WorldNode::kNoParent;
+         row = parent_row(world, world.nodes()[row])) {
+        if (++depth > world.nodes().size()) {
+            return 0;
+        }
+    }
+    return depth;
+}
+
+}  // namespace
+
+bool world_transform_of(const World& world, const WorldNode& node, Transform& out) noexcept {
+    out = Transform::identity();
+    const bool placed = transform_of(world, node, out);
+    const usize depth = depth_of(world, node);
+    if (depth == 0) {
+        return placed;
+    }
+    // From the outermost in. The other way round is another answer under a stretched parent, and
+    // rounds differently under any. Walking again for each level keeps this free of allocation, and
+    // hierarchies are shallow.
+    Transform above;
+    (void)transform_of(world, ancestor(world, node, depth), above);
+    for (usize level = depth - 1; level > 0; --level) {
+        Transform local;
+        (void)transform_of(world, ancestor(world, node, level), local);
+        above = above * local;
+    }
+    out = above * out;
+    return placed;
+}
+
+Status world_transforms(const World& world, Array<Transform>& out) noexcept {
+    const Array<WorldNode>& nodes = world.nodes();
+    out.clear();
+    if (Status sized = out.resize(nodes.size()); !sized) {
+        return sized;
+    }
+    for (usize row = 0; row < nodes.size(); ++row) {
+        const u32 parent = parent_row(world, nodes[row]);
+        if (parent != WorldNode::kNoParent && parent >= row) {
+            // An edit put it below a node made after it.
+            (void)world_transform_of(world, nodes[row], out[row]);
+            continue;
+        }
+        Transform local;
+        (void)transform_of(world, nodes[row], local);
+        out[row] = parent == WorldNode::kNoParent ? local : out[parent] * local;
+    }
+    return ok();
+}
+
 bool set_transform(World& world, WorldNode& node, const Transform& placement) noexcept {
     for (WorldComponent& component : node.components()) {
         const WorldTypeDecl* declaration = transform_declaration(world, component);
