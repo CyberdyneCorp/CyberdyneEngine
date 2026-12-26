@@ -1196,30 +1196,30 @@ CY_TEST_CASE("terrain.evaluate: the surface is known by the strokes that shape i
         CY_REQUIRE(preview.evaluate({sent.data(), sent.size()}, reply).has_value());
         return preview.authored();
     };
-    const Stroke raise = stroke(1, kRaise);
-    const cy::u64 raised = authored({raise});
+    const Stroke mound = stroke(1, kRaise);
+    const cy::u64 raised = authored({mound});
     // As it was on x86-64, and is to be everywhere.
     CY_CHECK_EQ(raised, cy::u64{13018057415742217254U});
-    CY_CHECK_EQ(authored({raise}, 2), raised);
+    CY_CHECK_EQ(authored({mound}, 2), raised);
 
     // Paint shapes nothing, and neither does a stroke switched off.
     Stroke off = stroke(3, kHole);
     off.enabled = false;
-    CY_CHECK_EQ(authored({raise, stroke(2, kPaint), off}), raised);
+    CY_CHECK_EQ(authored({mound, stroke(2, kPaint), off}), raised);
 
     CY_CHECK_NE(authored({}), raised);
-    CY_CHECK_NE(authored({raise, stroke(3, kHole)}), raised);
-    CY_CHECK_NE(authored({stroke(3, kFlatten), raise}), authored({raise, stroke(3, kFlatten)}));
-    Stroke changed = raise;
+    CY_CHECK_NE(authored({mound, stroke(3, kHole)}), raised);
+    CY_CHECK_NE(authored({stroke(3, kFlatten), mound}), authored({mound, stroke(3, kFlatten)}));
+    Stroke changed = mound;
     changed.dabs[1].x = std::nextafter(changed.dabs[1].x, 1.0F);
     CY_CHECK_NE(authored({changed}), raised);
-    changed = raise;
+    changed = mound;
     changed.strength = 0.81F;
     CY_CHECK_NE(authored({changed}), raised);
-    changed = raise;
+    changed = mound;
     changed.falloff = 0.51F;
     CY_CHECK_NE(authored({changed}), raised);
-    changed = raise;
+    changed = mound;
     changed.radius = 8.1F;
     CY_CHECK_NE(authored({changed}), raised);
 }
