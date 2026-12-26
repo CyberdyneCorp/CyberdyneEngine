@@ -30,3 +30,9 @@ history".
 A camera walking sideways and turning for 60 frames, then stopping: the last moving frame differs from
 the settled one by more than 24 of 255 in 0.52 % of pixels in the edit view and 1.0 % in the Game view,
 at the edges of leaves, grass and walls. No trail behind them. The grass is a little softer in motion.
+
+The packaged level in its own window, 48 presented frames: 0.660 px and 33.4 % changing before, 0.061 px
+and 1.6 % after.
+
+What a frame costs in the runtime, begin to readback, the level's edit view, three runs of each in turn:
+median 3.13, 3.35, 3.21 ms before and 2.94, 3.12, 3.01 ms after.
