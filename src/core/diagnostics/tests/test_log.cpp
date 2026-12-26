@@ -206,8 +206,10 @@ CY_TEST_CASE("log: with no trace open the crash report holds the newest lines of
     CY_REQUIRE(install_crash_handler(config).has_value());
 
     // Threads far outrunning the tail, writing it at once. The sanitizer builds watch this part.
+    constexpr u32 kThreads = 4;
     std::vector<std::thread> threads;
-    for (u32 thread = 0; thread < 4; ++thread) {
+    threads.reserve(kThreads);
+    for (u32 thread = 0; thread < kThreads; ++thread) {
         threads.emplace_back([] {
             for (u32 index = 0; index < 500; ++index) {
                 CY_LOG(net_category(), LogLevel::Info, "tail.flood", field_u64(peer_id(), index));

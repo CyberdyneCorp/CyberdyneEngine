@@ -343,9 +343,8 @@ Expected<TraceId, cy::Error> trace_open(const TraceConfig& config) noexcept {
 }
 
 void visit_undrained(TailVisitor visit) noexcept {
-    const System& sys = system();
-    for (u32 index = 0; index < kVisibleSlots; ++index) {
-        const ThreadSlot* slot = sys.visible[index].load(std::memory_order_acquire);
+    for (const std::atomic<ThreadSlot*>& visible : system().visible) {
+        const ThreadSlot* slot = visible.load(std::memory_order_acquire);
         if (slot == nullptr) {
             return;
         }
