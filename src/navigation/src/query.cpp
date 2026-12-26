@@ -672,8 +672,22 @@ Status PathQueue::cancel(QueryId id) noexcept {
     return ok();
 }
 
+bool PathQueue::replace(QueryId id, Vec3 start, Vec3 end, Vec3 extents,
+                        const PathFilter& filter) noexcept {
+    if (state(id) != QueryState::Pending) {
+        return false;
+    }
+    Entry& entry = entries_[id];
+    entry.start = start;
+    entry.end = end;
+    entry.extents = extents;
+    entry.filter = filter;
+    return true;
+}
+
 u32 PathQueue::update(u32 tick) noexcept {
     completed_.clear();
+    last_charge_ = 0;
     u32 count = 0;
     // Submission order, which is the array's order. Whatever a search costs, the tick it lands on
     // and the order it lands in are the same in every run.
@@ -682,9 +696,13 @@ u32 PathQueue::update(u32 tick) noexcept {
         if (entry.state != QueryState::Pending || entry.deliver_tick > tick) {
             continue;
         }
+        if (update_budget_ != 0 && last_charge_ >= update_budget_) {
+            break;
+        }
         const auto started = std::chrono::steady_clock::now();
         entry.result =
             find_path(*mesh_, entry.start, entry.end, entry.extents, entry.filter, entry.corridor);
+        last_charge_ += kSearchCharge + entry.result.nodes_expanded;
         if (metrics_ != nullptr) {
             f32 path_length = 0.0F;
             if (entry.result.found && !entry.corridor.empty()) {

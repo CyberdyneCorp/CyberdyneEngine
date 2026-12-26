@@ -101,7 +101,10 @@ The editor never voxelises, tiles or hashes: it sends a request and records what
   `validate_bake_settings` refuses `Automatic`: a saved bake names Engine or Recast.
 - **Sources.** `NavBakeSource` is the geometry plus the `NavMeshSurface` volumes (`NavSurfaceVolume`),
   the `NavArea` volumes (`NavAreaVolume`), and the obstacles and links. `surface_region` is the union
-  of the including surfaces; excluding surfaces become `exclude_volumes`.
+  of the including surfaces; excluding surfaces become `exclude_volumes`. The geometry's `pillars` are
+  things thinner than a cell that stand in the way, such as tree trunks: every cell from which the agent
+  would touch one is taken out after the erosion, in either back end. They are in the source fingerprint
+  only when there are any.
 - **Tiling.** `bake_tiles` visits every tile whose XZ extent `[x * t, (x + 1) * t]` overlaps the region,
   by z then x, and calls `build_tile` with `bake_tile_bounds`: that extent, and the geometry's Y range
   widened by the step height and a cell below and the agent height above. Each non-empty tile is
@@ -118,6 +121,9 @@ The editor never voxelises, tiles or hashes: it sends a request and records what
   under the dirty box it rebuilds those the surfaces cover and removes those they no longer cover.
   It equals a full bake when the mesh was one, every change lies in the dirty box, and the
   geometry's height range held; `bake.h` says why each condition matters.
+- **Seams.** A cell that does not divide the tile is made smaller until it does (`fitted_cell_size`), so
+  tiles end where their neighbours start. `NavMesh` joins two border edges that meet in x and z and differ in
+  height by no more than the profile's step, so the profile is set before the tiles are added.
 - **Recast seams.** The Recast back end voxelises a tile with a border of `walkableRadius + 3`
   cells, so the agent-radius erosion does not carve a gap along every tile edge and paths cross
   from tile to tile.
@@ -141,6 +147,9 @@ the same on every host and can be stored (`hash_bytes` is seeded per process and
   triangle's layer, tag and area (defaults filled in), the surface and area volumes, the settings,
   the back end and the producer version. Obstacles and links are excluded: they are runtime overlays.
   A saved fingerprint that differs from a recomputed one means the bake is stale.
+  The last bit of a computed vertex depends on the processor and the compiler, so a host whose bakes
+  are shared between machines gives the source an `authored` digest of what its author made, which is
+  hashed in place of the geometry and the volumes (`source_digest.h` has the encoding).
 - `bake_identity(fingerprint, ordered digests)` names a bake. `mesh_bake_identity` computes it over a
   mesh's resident tiles in `ordered_tile_slots` order (layer, z, x).
 
@@ -171,6 +180,13 @@ own layout"*.
 **An asynchronous query completes on a tick derived from its submission, in submission order.**
 `PathQueue` does the work in `update()` and delivers on `submit_tick + latency` whatever the work
 actually cost, because `ai-system` requires AI decisions that survive replay and reconciliation.
+
+**`set_update_budget()` spreads a crowd's searches over updates.** Each search is charged the polygons it
+expands and 512 for finding its two ends, and an update that has been charged its budget leaves the rest,
+oldest first, for the next. The oldest is always searched for, so an update goes over by one search at the
+most and nothing starves. It is a count, so a replay repeats it. `replace()` asks something else in a
+waiting query's turn. The default is no limit; an authored world in Play or in a package has 8,192.
+`SpatialPathQueue` has no budget.
 
 **A region outlives the tile it was built from.** `NavHierarchy::release_tile()` marks a region
 non-resident and keeps its identity, its bounds and its edges, so a plan still crosses it

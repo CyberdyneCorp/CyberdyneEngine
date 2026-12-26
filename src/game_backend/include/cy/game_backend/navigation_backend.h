@@ -77,6 +77,9 @@ public:
         Vec3 default_extents{2.0F, 4.0F, 2.0F};
         /// The crowd's neighbour grid, in metres.
         f32 crowd_cell_size = 4.0F;
+        /// The navigation world a script means by 0 where none is bound as 0. The editor numbers
+        /// an author's from 1.
+        u32 default_world = 0;
     };
 
     /// `components` must be registered in `world`; `worlds` pairs each navigation world id with its
@@ -160,6 +163,7 @@ private:
     [[nodiscard]] navigation::Crowd* find_crowd(u32 world) noexcept;
     [[nodiscard]] const navigation::Crowd* find_crowd(u32 world) const noexcept;
     [[nodiscard]] Status note_world(u32 world) noexcept;
+    [[nodiscard]] u32 named_world(u32 world) const noexcept;
     [[nodiscard]] Vec3 extents_of(const CyNavPathRequest& request) const noexcept;
     [[nodiscard]] CyResult take_ready(ScriptQuery& query) noexcept;
     void remove_agent(usize index) noexcept;

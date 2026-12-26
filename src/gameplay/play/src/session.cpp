@@ -33,7 +33,9 @@ constexpr std::string_view kFieldShape = "shape";
 constexpr std::string_view kFieldExtent = "extent";
 constexpr std::string_view kFieldRadius = "radius";
 constexpr std::string_view kFieldHeight = "height";
+constexpr std::string_view kFieldTrigger = "trigger";
 
+using authored::bool_of;
 using authored::field_named;
 using authored::float_of;
 using authored::text_of;
@@ -375,15 +377,37 @@ Status PlaySession::attach_physics(const ser::WorldNode& node, ecs::Entity entit
     if (collider_type != nullptr) {
         if (const ser::WorldComponent* component = node.find(collider_type->file_type);
             component != nullptr) {
+            const physics::ShapeDescription shape =
+                shape_of(*authored_, *collider_type, *component);
+            if (bool_of(field_named(*authored_, *collider_type, *component, kFieldTrigger),
+                        false)) {
+                return attach_trigger(node, entity, shape);
+            }
             physics::Collider collider;
-            collider.shape = shape_of(*authored_, *collider_type, *component);
+            collider.shape = shape;
             if (Status added = world_->add(entity, components_.collider, &collider); !added) {
                 return added;
             }
             ++report_.colliders;
         }
     }
+    return attach_body(node, entity, false);
+}
 
+// A volume needs a body to be anywhere, so one authored without gets one that stays put.
+Status PlaySession::attach_trigger(const ser::WorldNode& node, ecs::Entity entity,
+                                   const physics::ShapeDescription& shape) noexcept {
+    physics::Trigger trigger;
+    trigger.shape = shape;
+    if (Status added = world_->add(entity, components_.trigger, &trigger); !added) {
+        return added;
+    }
+    ++report_.colliders;
+    return attach_body(node, entity, true);
+}
+
+Status PlaySession::attach_body(const ser::WorldNode& node, ecs::Entity entity,
+                                bool needed) noexcept {
     struct Kind {
         std::string_view name;
         u8 motion;  // 0 dynamic, 1 static, 2 kinematic
@@ -422,7 +446,8 @@ Status PlaySession::attach_physics(const ser::WorldNode& node, ecs::Entity entit
         // the mistake reproducible.
         return ok();
     }
-    return ok();
+    const physics::StaticBody still;
+    return needed ? world_->add(entity, components_.static_body, &still) : ok();
 }
 
 // --- Joints --------------------------------------------------------------------------------------
@@ -559,11 +584,14 @@ Status PlaySession::detach_physics(ecs::Entity entity) noexcept {
     // `report_.colliders` is decremented HERE rather than adjusted by the caller, because
     // `attach_physics` is what increments it and the two belong together — a counter maintained at
     // one end and corrected at the other is how a report drifts.
-    if (world_->has(entity, components_.collider) && report_.colliders > 0) {
+    const bool shaped =
+        world_->has(entity, components_.collider) || world_->has(entity, components_.trigger);
+    if (shaped && report_.colliders > 0) {
         --report_.colliders;
     }
-    const ecs::ComponentTypeId ids[4] = {components_.rigid_body, components_.static_body,
-                                         components_.kinematic_body, components_.collider};
+    const ecs::ComponentTypeId ids[5] = {components_.rigid_body, components_.static_body,
+                                         components_.kinematic_body, components_.collider,
+                                         components_.trigger};
     for (const ecs::ComponentTypeId id : ids) {
         if (!world_->has(entity, id)) {
             continue;

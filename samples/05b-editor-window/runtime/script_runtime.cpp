@@ -115,6 +115,7 @@ Status ScriptRuntime::start(gameplay::PlaySession& play, const ser::World& autho
     what.manifest = project_manifest();
     what.ground = ground;
     what.trunks = trunks;
+    what.navigation = project_;
     play_ = &play;
     authored_ = &authored;
 #if defined(CY_EDITOR_WINDOW_HAS_VFX)

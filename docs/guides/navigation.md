@@ -43,15 +43,15 @@ bake, is one undoable transaction.
 2. Open the **Navigation** tab (it sits beside Terrain in the scene-editing workspace) and press
    **Create navigation world**.
 3. Under **Components**, press **Add Nav Mesh Surface** and set its bounds in the Inspector so
-   they cover the ground. Meshes inside the surface are the bake's source geometry.
+   they cover the ground. The terrain and the meshes inside the surface are what is baked.
 4. Adjust **Agent and build settings** (radius, height, max slope, step height, cell size, tile
    size, voxeliser) and press **Apply settings**. One apply is one undo entry.
 5. Press **Bake**. The progress bar counts tiles as the engine reports them. When the bake
    completes, the panel shows the tile, polygon and link counts, and the viewport draws the
    walkable polygons.
 6. Move a mesh and press **Check for changes**. The badge reads *Stale* until you bake again.
-   A terrain stroke does the same without a check: the badge reads *Stale: the terrain changed
-   since this bake*, and the next bake clears the terrain's stale regions too.
+   So does a terrain stroke or a painted or erased tree under a surface, and undoing it makes the bake
+   current again.
 7. Under **Test path**, press **Pick start** and **Pick end** and click the viewport each time.
    The engine resolves each click onto the navmesh and draws the path. Add an obstacle over the
    path to see it route around, or block it.
@@ -61,6 +61,37 @@ reloads that bake's saved `.cynavmesh` sidecar. Undoing the first bake leaves th
 the engine too: the runtime sends `navigation.clear`, and path, flow-field and pick queries answer
 `navigation.world.unbaked` until you redo or bake again.
 
+### What is baked, and what walks on it
+
+A bake is made from the terrain as it is sculpted, with its holes, and from every `MeshRenderer` a surface
+overlaps, except on an entity with a `RigidBody` or a `KinematicBody`: a crate or a gate moves, and would
+leave its hole behind. A mesh on an entity a behaviour makes a character of **is** baked, where it stands,
+because nothing in the world says it will walk away. Its agent finds the mesh beside it.
+
+**Painted trees.** A bake keeps the agent's radius away from every trunk under a surface. Bushes, ferns and
+grass stop nobody and are not in it. Trees painted outside every surface change nothing. Until a world's
+plants have grown, a second or so after it is opened, **Bake** is refused with that reason; its saved bake is
+shown when they have. A forest of 1,816 fir trees on 64 m of terrain takes 0.17 s to bake, and the same ground
+without them 0.09 s.
+
+Play mode and a packaged game load that bake, with the obstacles, links and area costs of its world, and
+Swift's `NavAgent` and `Navigation` use it ([swift](swift.md#navigation)). Play runs on what was last
+baked, stale or not, and refuses a mesh that is missing or damaged. A world never baked plays, and says
+that nothing will find a path. Packaging refuses all of these and a stale one, by the navigation world's
+number. While playing, the mesh does not change.
+
+A tick of 100 walking agents, each a character with a behaviour, takes 0.45 to 0.5 ms (dev profile, a busy
+desktop; `openspec/changes/play-triggers-and-navigation/evidence/cost.txt`). Asking for a path costs much
+more than following one, about a third of a millisecond here, so a tick only searches for a few and the
+rest wait their turn, oldest first. The worst tick of 100 agents sent off together took 2.3 ms.
+
+So **a path can take more than one tick to arrive.** Asked for alone, it is there in the next. The 100 above
+set off about five a tick, the last after 20 ticks, a third of a second. Until its path arrives an agent is
+`.computing` and **stands still**, also when it was already walking somewhere else. One that follows
+something that moves should therefore ask again when its target has moved, not every tick; asking again
+while it waits keeps its turn. What decides the tick is the number of requests and the polygons searched,
+never the time they take, so every run is the same.
+
 ### Sidecars belong in version control
 
 The document records only the bake's identity; the navmesh itself is the content-addressed
@@ -68,6 +99,11 @@ The document records only the bake's identity; the navmesh itself is the content
 without them reopens with the badge reading *Sidecar missing: bake again to rebuild the navmesh*
 (`navigation.bake.status` reports `sidecar_missing=true` and `engine_baked=false`), and the engine
 holds no mesh for the world until someone bakes again.
+
+A bake made on one machine is current on every other, whatever its processor or operating system. It is
+known by what you made (strokes, shapes, placements, settings) and not by positions computed from it. So
+commit the `.import` record beside an imported mesh too: the mesh is known by it. Undoing a stroke makes a
+bake current again; painting trees and then erasing them does not, because that is one stroke more.
 
 ### Choosing a voxeliser
 
@@ -136,6 +172,6 @@ and the `editor` job's `cargo test` runs the Cargo probes' tests.
 - The Inspector edits the Nav* components undoably but has no MCP equivalent of its own. Agents use
   the `navigation.*.set` commands.
 - Cost painting with a brush. Costs come from `NavArea` volumes only.
-- The cook does not declare a `navmesh` node for a world with a `NavigationWorld` on its own: a
-  project's build graph names the node by hand, and the game runtime does not yet load the cooked
-  `.cynavmesh` into a game world. See the change's `tasks.md` (deferred items).
+- The asset cook does not declare a `navmesh` node for a world with a `NavigationWorld` on its own: a
+  project's build graph names the node by hand. Packaging a world made in the editor carries its mesh
+  without one.

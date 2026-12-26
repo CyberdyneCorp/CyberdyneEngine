@@ -28,8 +28,19 @@ inline Allocator& allocator() noexcept {
 /// requires: the world, then the shutdown, then the server object.
 class Backend {
 public:
-    Backend() noexcept {
-        const Expected<PhysicsServer*, Error> made = reference::create_server(allocator());
+    /// How a server is made and let go of, so a suite can run its cases on each one there is.
+    struct Kind {
+        const char* name = "reference";
+        Expected<PhysicsServer*, Error> (*create)() noexcept = []() noexcept {
+            return reference::create_server(allocator());
+        };
+        void (*destroy)(PhysicsServer*) noexcept = [](PhysicsServer* server) noexcept {
+            reference::destroy_server(server, allocator());
+        };
+    };
+
+    explicit Backend(const Kind& kind) noexcept : destroy_(kind.destroy) {
+        const Expected<PhysicsServer*, Error> made = kind.create();
         if (!made) {
             return;
         }
@@ -64,7 +75,7 @@ public:
             world_ = WorldHandle();
         }
         server_->shutdown();
-        reference::destroy_server(server_, allocator());
+        destroy_(server_);
         server_ = nullptr;
         ready_ = false;
     }
@@ -74,6 +85,7 @@ public:
     [[nodiscard]] WorldHandle world() const noexcept { return world_; }
 
 private:
+    void (*destroy_)(PhysicsServer*) noexcept;
     PhysicsServer* server_ = nullptr;
     WorldHandle world_;
     bool ready_ = false;
@@ -81,7 +93,8 @@ private:
 
 /// The ECS world, the scene tree over it, the registered components and the bridge.
 struct Fixture {
-    Fixture() noexcept : world(allocator()), tree(world) {
+    explicit Fixture(const Backend::Kind& kind = {}) noexcept
+        : world(allocator()), tree(world), backend(kind) {
         started =
             world.initialize().has_value() && tree.initialize().has_value() && backend.ready();
         if (!started) {

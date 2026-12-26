@@ -6,8 +6,8 @@
 broadleaf trees, shrubs, ferns and grass painted on the ground. This sample turns it, or any project
 like it, into a game that holds the same ground and the same plants.
 
-`playable/` is a second project, a level to play: a road, a pit, crates, a gate and a player, driven by three
-Swift behaviours in `playable/game/`.
+`playable/` is a second project, a level to play: a road, a pit, crates, a gate and a player, a relic and its
+guard, driven by five Swift behaviours in `playable/game/`.
 
 ![The packaged level being played](../../docs/design/images/packaged-playable-world.png)
 
@@ -87,7 +87,8 @@ it with the same code.
 - **The same saved world and files cook to the same bytes.**
 - **What is not whole is refused.** The package's entries are checked against their hashes as they are
   read, and every file beside it against the size and hash the cook recorded. The game names the file and
-  does not start. The cook names the object whose file is missing, and refuses a graph material,
+  does not start. The cook names the object whose file is missing, and refuses a navigation world whose
+  mesh was never baked, is stale or is damaged, and a graph material,
   because a shipped game has no shader compiler.
 
 ## Tests
@@ -99,7 +100,7 @@ it with the same code.
 - `integration.world_sound`: a world with a source cooked, loaded and heard, near and far, left and right; the
   refusals by name; an altered clip. `integration.project_sound`: the player under it.
 - `integration.authored_play`: the runtime over a real solver, with a module in C.
-- `integration.authored_trunks`: a character goes round a painted tree and through a bush, and an erased tree is gone.
+- `integration.authored_trunks`: a character goes round a painted tree and through a bush, an erased tree is gone, and an agent crosses a grove on a baked mesh without touching a tree.
 - `smoke.world_module_build`: the level's Swift, compiled before the entries below and outside their time.
 - `smoke.playable_world` (`tools/ship/test_playable_world.py`): the level made by the editor, packaged, played
   twice with a recording, compared with the editor's Play mode, and heard; played by a project's own keys; an
@@ -114,13 +115,14 @@ it with the same code.
 
 - Only the trunks of painted trees are solid: branches, bushes and ferns stop nothing, and a game cannot fell a
   tree.
-- No navigation, animation rigs, gameplay graphs, effects, triggers or Swift `@System`s in a packaged
+- No animation rigs, gameplay graphs, effects or Swift `@System`s in a packaged
   world. The editor's Play mode has rigs, graphs and effects.
 - No streamed music (`Audio.stream` finds no track), and a source does not follow a node that moves. Neither
   does in the editor.
 - A Swift trap (an index out of range, a forced nil) ends the game: a thrown error is reported and the game
   goes on.
 - The simulation is drawn as its last tick left it, with no smoothing above 60 frames a second.
+- The navigation mesh stays as it was baked: nothing that moves opens or closes a way.
 - Linux with Vulkan only.
 - The game's name and icon are the sample's, whatever project is packaged.
 - One terrain, unrotated and unscaled, as in the viewport.

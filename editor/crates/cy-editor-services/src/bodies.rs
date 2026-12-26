@@ -237,6 +237,9 @@ pub struct ColliderBinding {
     pub radius: cy_editor_core::ids::FieldId,
     /// A capsule's or cylinder's total height.
     pub height: cy_editor_core::ids::FieldId,
+    /// Whether it is a volume that reports what enters it and stops nothing. `None` in a document
+    /// whose colliders were all added before there was such a field.
+    pub trigger: Option<cy_editor_core::ids::FieldId>,
 }
 
 impl ColliderBinding {
@@ -250,6 +253,8 @@ impl ColliderBinding {
     pub const RADIUS: &'static str = "radius";
     /// The field holding a total height. `session.cpp`'s `kFieldHeight`.
     pub const HEIGHT: &'static str = "height";
+    /// The field that makes it a trigger. `session.cpp`'s `kFieldTrigger`.
+    pub const TRIGGER: &'static str = "trigger";
 
     /// Find the binding in a document's schema, or answer that there is none.
     #[must_use]
@@ -261,19 +266,23 @@ impl ColliderBinding {
             extent: definition.field_named(Self::EXTENT)?.id,
             radius: definition.field_named(Self::RADIUS)?.id,
             height: definition.field_named(Self::HEIGHT)?.id,
+            trigger: definition.field_named(Self::TRIGGER).map(|field| field.id),
         })
     }
 
-    /// Find it, or declare all four fields.
+    /// Find it, or declare all five fields.
     ///
-    /// **All four, on every shape**, rather than only the ones this shape uses. That is the
+    /// **All five, on every shape**, rather than only the ones this shape uses. That is the
     /// opposite of `.cyprim`'s rule, and deliberately: a `.cyprim` is a source asset whose bytes
     /// are hashed into a derivation key, so a parameter that does nothing changes the cache key; a
     /// document schema is a type declaration shared by every collider in the world, and one whose
     /// fields depended on the first collider somebody added would be a schema that differs between
     /// two worlds holding the same colliders.
     pub fn declare(schema: &mut DocumentSchema) -> Self {
-        if let Some(found) = Self::of_schema(schema) {
+        if let Some(mut found) = Self::of_schema(schema) {
+            if found.trigger.is_none() {
+                found.trigger = Self::declare_trigger(schema, found.component);
+            }
             return found;
         }
         let component = schema.declare_type(Self::COMPONENT, false);
@@ -308,7 +317,23 @@ impl ColliderBinding {
                 ValueKind::Float,
                 "A capsule's or cylinder's TOTAL height, in metres, including the capsule's caps.",
             ),
+            trigger: Self::declare_trigger(schema, component),
         }
+    }
+
+    fn declare_trigger(
+        schema: &mut DocumentSchema,
+        component: cy_editor_core::ids::TypeId,
+    ) -> Option<cy_editor_core::ids::FieldId> {
+        schema
+            .declare_field(
+                component,
+                Self::TRIGGER,
+                ValueKind::Bool,
+                "A volume rather than a solid: it stops nothing, and tells its behaviours and \
+                 those of what enters or leaves it (onTriggerEnter, onTriggerExit).",
+            )
+            .ok()
     }
 }
 
@@ -341,6 +366,8 @@ pub struct ColliderSpec {
     pub radius: f32,
     /// A capsule's or cylinder's total height, in metres.
     pub height: f32,
+    /// Whether it is a volume that reports what enters it and stops nothing.
+    pub trigger: bool,
 }
 
 impl Default for ColliderSpec {
@@ -350,7 +377,16 @@ impl Default for ColliderSpec {
             extent: [0.5, 0.5, 0.5],
             radius: 0.5,
             height: 2.0,
+            trigger: false,
         }
+    }
+}
+
+impl ColliderSpec {
+    /// What a person calls it: "box collider", "sphere trigger".
+    fn described(self) -> String {
+        let kind = if self.trigger { "trigger" } else { "collider" };
+        format!("{} {kind}", self.shape.keyword())
     }
 }
 
@@ -361,16 +397,16 @@ impl Default for ColliderSpec {
 /// When the document refuses the operation — no transaction is open, or the node is unknown.
 pub fn add_collider_to(document: &mut Document, node: NodeId, spec: ColliderSpec) -> Result<()> {
     let binding = ColliderBinding::declare(document.schema_mut());
-    document.add_component(
-        node,
-        binding.component,
-        vec![
-            (binding.shape, Value::Text(spec.shape.keyword().to_string())),
-            (binding.extent, Value::Vec3(spec.extent)),
-            (binding.radius, Value::Float(spec.radius)),
-            (binding.height, Value::Float(spec.height)),
-        ],
-    )
+    let mut fields = vec![
+        (binding.shape, Value::Text(spec.shape.keyword().to_string())),
+        (binding.extent, Value::Vec3(spec.extent)),
+        (binding.radius, Value::Float(spec.radius)),
+        (binding.height, Value::Float(spec.height)),
+    ];
+    if let Some(field) = binding.trigger {
+        fields.push((field, Value::Bool(spec.trigger)));
+    }
+    document.add_component(node, binding.component, fields)
 }
 
 /// Add a body to `node`, inside the open transaction.
@@ -459,10 +495,11 @@ fn spec_of(arguments: &cy_editor_commands::Arguments) -> Result<Option<ColliderS
             Some(Value::Float(value)) => *value,
             _ => defaults.height,
         },
+        trigger: matches!(arguments.get("trigger"), Some(Value::Bool(true))),
     }))
 }
 
-/// The four collider parameters, declared once so the two commands that take them cannot drift.
+/// The five collider parameters, declared once so the two commands that take them cannot drift.
 fn with_collider_parameters(metadata: Metadata) -> Metadata {
     metadata
         .with(ParameterSpec::optional(
@@ -491,6 +528,13 @@ fn with_collider_parameters(metadata: Metadata) -> Metadata {
             ValueKind::Float,
             "A capsule or cylinder collider's TOTAL height, in metres, including a capsule's caps.",
             Value::Float(2.0),
+        ))
+        .with(ParameterSpec::optional(
+            "trigger",
+            ValueKind::Bool,
+            "Make it a trigger volume: it stops nothing, and the behaviours on it and on what \
+             enters or leaves it are told. False when omitted.",
+            Value::Bool(false),
         ))
 }
 
@@ -588,11 +632,9 @@ fn add_body() -> Command {
             )?;
 
             Ok(Outcome::new(match spec {
-                Some(spec) => format!(
-                    "Added a {} body and a {} collider",
-                    kind.keyword(),
-                    spec.shape.keyword()
-                ),
+                Some(spec) => {
+                    format!("Added a {} body and a {}", kind.keyword(), spec.described())
+                }
                 None => format!("Added a {} body with no collider", kind.keyword()),
             })
             .with("entity", Value::Text(node.to_string()))
@@ -615,7 +657,7 @@ fn add_collider() -> Command {
             "Scene",
             "Adds a collider to an entity without adding a body, as one undoable transaction. A \
              collider on an entity with no body is collision geometry the solver ignores until one \
-             is added, which is what a caller building an entity in pieces wants; scene.add-body \
+             is added — except a trigger, which stays where it is without one — which is what a caller building an entity in pieces wants; scene.add-body \
              writes both together and is the ordinary way in.",
             EffectClass::ReversibleMutation,
         ))),
@@ -641,11 +683,9 @@ fn add_collider() -> Command {
             document.with_transaction("Add collider", actor, |document| {
                 add_collider_to(document, node, spec)
             })?;
-            Ok(
-                Outcome::new(format!("Added a {} collider", spec.shape.keyword()))
-                    .with("entity", Value::Text(node.to_string()))
-                    .with("collider", Value::Text(spec.shape.keyword().to_string())),
-            )
+            Ok(Outcome::new(format!("Added a {}", spec.described()))
+                .with("entity", Value::Text(node.to_string()))
+                .with("collider", Value::Text(spec.shape.keyword().to_string())))
         },
     )
 }

@@ -24,7 +24,7 @@ namespace cy::editor {
 
 /// The bake algorithm version that enters every source fingerprint the service computes. Moved
 /// when the service's bake changes what it produces from the same inputs.
-inline constexpr u32 kNavigationBakeVersion = 1;
+inline constexpr u32 kNavigationBakeVersion = 2;
 
 /// The `capabilities.get` feature bit a navigation service with a host seam sets.
 inline constexpr u64 kNavigationFeature = 0x100U;
@@ -38,8 +38,11 @@ struct NavSourceBuffers {
     Array<u8> layer;
     Array<u8> tag;
     Array<navigation::AreaType> area;
+    Array<navigation::NavPillar> pillars;
     Array<navigation::NavSurfaceVolume> surfaces;
     Array<navigation::NavAreaVolume> areas;
+    /// `NavBakeSource::authored`. A host that leaves it zero has its bakes known by their geometry.
+    u64 authored = 0;
 
     explicit NavSourceBuffers(Allocator& allocator) noexcept
         : vertices(allocator),
@@ -47,6 +50,7 @@ struct NavSourceBuffers {
           layer(allocator),
           tag(allocator),
           area(allocator),
+          pillars(allocator),
           surfaces(allocator),
           areas(allocator) {}
 
@@ -54,10 +58,11 @@ struct NavSourceBuffers {
     /// they are applied to the baked mesh without a rebuild.
     [[nodiscard]] navigation::NavBakeSource source() const noexcept {
         navigation::NavBakeSource out;
-        out.geometry = navigation::NavSourceGeometry{vertices.span(), indices.span(), layer.span(),
-                                                     tag.span(), area.span()};
+        out.geometry = navigation::NavSourceGeometry{
+            vertices.span(), indices.span(), layer.span(), tag.span(), area.span(), pillars.span()};
         out.surfaces = surfaces.span();
         out.areas = areas.span();
+        out.authored = authored;
         return out;
     }
 };
@@ -71,8 +76,8 @@ public:
 
     /// The navigation worlds the open scene declares.
     [[nodiscard]] virtual Status worlds(Array<u32>& out) noexcept = 0;
-    /// World-space triangles with their per-triangle layer, tag and area, plus the surface and
-    /// area volumes, for `world`.
+    /// World-space triangles with their per-triangle layer, tag and area, the pillars that stand on
+    /// them, and the surface and area volumes, for `world`.
     [[nodiscard]] virtual Status gather(u32 world, NavSourceBuffers& out) noexcept = 0;
     /// The `NavObstacle` footprints of `world`, in world space.
     [[nodiscard]] virtual Status obstacles(u32 world,
@@ -95,6 +100,9 @@ public:
         (void)world;
         return false;
     }
+    /// Counts the changes to the sources that no `navigation.update` names a box for. An update
+    /// after one rebuilds the whole surface.
+    [[nodiscard]] virtual u64 revision() const noexcept { return 0; }
     /// A `navigation.bake` of `world` committed: whatever `externally_stale` reported is consumed.
     virtual void bake_committed(u32 world) noexcept { (void)world; }
 };

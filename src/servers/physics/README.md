@@ -64,6 +64,14 @@ wheel-state readback. Destroying a chassis or world removes its vehicle constrai
 listener. The reference backend reports cloth and vehicles unsupported and rejects ragdoll
 activation through its unsupported constraints capability.
 
+## Where events go
+
+A step fills an `EventBuffer` of `ContactEvent` records. The bridge in `src/physics/` sends them into the
+world's collision channel, and `CollisionDispatch` hands the same records to behaviours as
+`onCollisionEnter`, `onTriggerEnter` and their siblings. A trigger's coming in and going out are each one
+record, whatever ended the overlap. When a tick has more records than the channel holds, the ones that say
+something is still inside are dropped first.
+
 ## What is not here yet
 
 * **Constraint support in the reference backend.** Jolt maps all ten joint kinds, including
@@ -72,10 +80,6 @@ activation through its unsupported constraints capability.
   creates `Joint` components when the selected backend supports them.
 * **Cross-platform determinism.** Not claimed and not tested; `determinism.h` says so at length and
   `validate_session()` rejects a configuration that assumes otherwise.
-* **Collision events as ECS channels and behaviour callbacks.** A step fills an `EventBuffer` of
-  `ContactEvent` records, and `events.h` describes the ECS channels and the `onCollisionEnter` /
-  `onTriggerEnter` callbacks as two projections of it. Neither projection exists yet, so
-  `tools/roadmap/requirements-coverage.toml` records "Collision events" as `exempt:m11e`.
 * **A `CharacterBody` component that moves anything.** The component is declared, but the bridge in
   `src/physics/` only counts it as deferred. A host drives a `CharacterController` itself.
   "Physics components" is `exempt:m11e` until a bridge system does it.

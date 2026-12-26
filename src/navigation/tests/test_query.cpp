@@ -433,3 +433,78 @@ CY_TEST_CASE("a cancelled query never delivers") {
     CY_CHECK_EQ(queue.update(6), 0U);
     CY_CHECK_EQ(queue.state(*id), QueryState::Cancelled);
 }
+
+namespace {
+
+/// Across both tiles, asked by `owner`.
+QueryId ask(PathQueue& queue, cy::u64 owner, u32 tick) {
+    const Expected<QueryId, Error> id =
+        queue.submit(owner, Vec3{1.0F, 0.0F, 1.0F}, Vec3{14.0F, 0.0F, 6.0F}, Vec3{2.0F, 2.0F, 2.0F},
+                     PathFilter{}, tick);
+    CY_REQUIRE(id.has_value());
+    return *id;
+}
+
+}  // namespace
+
+CY_TEST_CASE("a hundred queries at once are spread over updates, the oldest first") {
+    NavMesh mesh = two_tile_mesh();
+    PathQueue queue(allocator(), mesh, 1);
+    // A search on this small mesh expands a few polygons, so four of them pass this and end it.
+    constexpr u32 kBudget = PathQueue::kSearchCharge * 4;
+    queue.set_update_budget(kBudget);
+    for (u32 owner = 0; owner < 100; ++owner) {
+        (void)ask(queue, owner, 0);
+    }
+    cy::u64 next = 0;
+    u32 updates = 0;
+    while (queue.pending() > 0 && updates < 100) {
+        ++updates;
+        CY_CHECK_EQ(queue.update(updates), 4U);
+        for (const QueryId id : queue.completed()) {
+            CY_CHECK_EQ(queue.owner(id), next);
+            ++next;
+        }
+        CY_CHECK_GE(queue.last_charge(), kBudget);
+        CY_CHECK_LT(queue.last_charge(), kBudget + PathQueue::kSearchCharge);
+    }
+    CY_CHECK_EQ(next, cy::u64{100});
+    CY_CHECK_EQ(updates, 25U);
+}
+
+CY_TEST_CASE("the oldest query is answered on its tick, however little an update may do") {
+    NavMesh mesh = two_tile_mesh();
+    PathQueue queue(allocator(), mesh, 1);
+    queue.set_update_budget(1);
+    const QueryId first = ask(queue, 1, 0);
+    const QueryId second = ask(queue, 2, 0);
+    CY_CHECK_EQ(queue.update(1), 1U);
+    CY_CHECK_EQ(queue.state(first), QueryState::Ready);
+    CY_CHECK_EQ(queue.state(second), QueryState::Pending);
+    // One asked for later is behind the one still waiting.
+    const QueryId third = ask(queue, 3, 1);
+    CY_CHECK_EQ(queue.update(2), 1U);
+    CY_CHECK_EQ(queue.state(second), QueryState::Ready);
+    CY_CHECK_EQ(queue.update(3), 1U);
+    CY_CHECK_EQ(queue.state(third), QueryState::Ready);
+}
+
+CY_TEST_CASE("a query replaced while it waits keeps its turn") {
+    NavMesh mesh = two_tile_mesh();
+    PathQueue queue(allocator(), mesh, 1);
+    queue.set_update_budget(1);
+    const QueryId first = ask(queue, 1, 0);
+    const QueryId second = ask(queue, 2, 0);
+    const Vec3 near{2.0F, 0.0F, 1.0F};
+    CY_CHECK(
+        queue.replace(first, Vec3{1.0F, 0.0F, 1.0F}, near, Vec3{2.0F, 2.0F, 2.0F}, PathFilter{}));
+    CY_CHECK_EQ(queue.update(1), 1U);
+    CY_CHECK_EQ(queue.state(first), QueryState::Ready);
+    CY_CHECK_EQ(queue.state(second), QueryState::Pending);
+    PathCorridor corridor(allocator());
+    PathResult result;
+    CY_REQUIRE(queue.consume(first, corridor, result));
+    CY_CHECK_LT(result.cost, 2.0F);
+    CY_CHECK_FALSE(queue.replace(first, near, near, near, PathFilter{}));
+    CY_CHECK_FALSE(queue.replace(cy::navigation::kInvalidQuery, near, near, near, PathFilter{}));
+}

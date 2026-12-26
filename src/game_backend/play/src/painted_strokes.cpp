@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-#include "painted_strokes.h"
+#include <cy/game_backend/painted_strokes.h>
 
 #include <string_view>
 

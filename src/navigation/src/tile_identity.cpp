@@ -1,48 +1,17 @@
 // SPDX-License-Identifier: MIT
 // Tile digests, the source fingerprint and the bake identity. See cy/navigation/tile_identity.h.
 
+#include <cy/navigation/source_digest.h>
 #include <cy/navigation/tile_identity.h>
 
 #include <algorithm>
-#include <cstring>
 
 namespace cy::navigation {
 namespace {
 
-/// 64-bit FNV-1a over values written little-endian, so a digest never depends on the host.
-class Digest {
+/// The digest, of what a bake is made of.
+class Digest : public SourceDigest {
 public:
-    void u8_value(u8 value) noexcept {
-        state_ ^= value;
-        state_ *= kPrime;
-    }
-    void u32_value(u32 value) noexcept {
-        for (u32 shift = 0; shift < 32; shift += 8) {
-            u8_value(static_cast<u8>((value >> shift) & 0xFFU));
-        }
-    }
-    void u64_value(u64 value) noexcept {
-        for (u32 shift = 0; shift < 64; shift += 8) {
-            u8_value(static_cast<u8>((value >> shift) & 0xFFU));
-        }
-    }
-    void i32_value(i32 value) noexcept { u32_value(static_cast<u32>(value)); }
-    /// By bits, with -0 folded into +0 so equal values digest equal.
-    void f32_value(f32 value) noexcept {
-        const f32 folded = (value == 0.0F) ? 0.0F : value;
-        u32 bits = 0;
-        std::memcpy(&bits, &folded, sizeof(bits));
-        u32_value(bits);
-    }
-    void vec3(Vec3 value) noexcept {
-        f32_value(value.x);
-        f32_value(value.y);
-        f32_value(value.z);
-    }
-    void aabb(const Aabb& value) noexcept {
-        vec3(value.min);
-        vec3(value.max);
-    }
     void coord(TileCoord value) noexcept {
         i32_value(value.x);
         i32_value(value.z);
@@ -66,20 +35,14 @@ public:
         f32_value(value.agent_height);
         f32_value(value.max_slope_degrees);
         f32_value(value.step_height);
-        f32_value(value.cell_size);
+        // What was built with, so a bake made before tiles were fitted is stale.
+        f32_value(fitted_cell_size(value));
         f32_value(value.cell_height);
         f32_value(value.tile_size);
         u64_value(value.layers);
         u64_value(value.tags);
         u8_value(static_cast<u8>(value.backend));
     }
-
-    [[nodiscard]] u64 value() const noexcept { return state_; }
-
-private:
-    static constexpr u64 kOffset = 0xcbf29ce484222325ULL;
-    static constexpr u64 kPrime = 0x100000001b3ULL;
-    u64 state_ = kOffset;
 };
 
 void source_triangles(Digest& digest, const NavSourceGeometry& geometry) noexcept {
@@ -98,6 +61,19 @@ void source_triangles(Digest& digest, const NavSourceGeometry& geometry) noexcep
         digest.u8_value((triangle < geometry.layer.size()) ? geometry.layer[triangle] : u8{0});
         digest.u8_value((triangle < geometry.tag.size()) ? geometry.tag[triangle] : u8{0});
         digest.u8_value((triangle < geometry.area.size()) ? geometry.area[triangle] : kAreaGround);
+    }
+}
+
+/// Nothing when there are none, so that a bake recorded before there were any is still current.
+void source_pillars(Digest& digest, Span<const NavPillar> pillars) noexcept {
+    if (pillars.empty()) {
+        return;
+    }
+    digest.u64_value(pillars.size());
+    for (const NavPillar& pillar : pillars) {
+        digest.vec3(pillar.foot);
+        digest.vec3(pillar.top);
+        digest.f32_value(pillar.radius);
     }
 }
 
@@ -170,8 +146,13 @@ u64 mesh_tile_digest(const NavMesh& mesh, u32 slot) noexcept {
 u64 source_fingerprint(const NavBakeSettings& settings, const NavBakeSource& source,
                        u32 producer_version) noexcept {
     Digest digest;
-    source_triangles(digest, source.geometry);
-    source_volumes(digest, source);
+    if (source.authored != 0) {
+        digest.u64_value(source.authored);
+    } else {
+        source_triangles(digest, source.geometry);
+        source_pillars(digest, source.geometry.pillars);
+        source_volumes(digest, source);
+    }
     digest.settings(settings);
     digest.u32_value(producer_version);
     return digest.value();

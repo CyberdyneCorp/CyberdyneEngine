@@ -491,3 +491,19 @@ CY_TEST_CASE("an agent whose entity dies is dropped by the next update") {
     CY_CHECK_EQ(table().nav_agent_state(level.engine(), unit, &state), CY_RESULT_NOT_FOUND);
     abi::clear_last_error();
 }
+
+CY_TEST_CASE("an agent sent somewhere else every tick still gets its turn") {
+    Level level;
+    level.queue.set_update_budget(1);  // one search an update
+    const CyEntity chaser = level.agent(Vec3{1.0F, 0.0F, 1.0F});
+    const CyEntity other = level.agent(Vec3{1.0F, 0.0F, 9.0F});
+    u32 started = 0;
+    for (u32 tick = 1; tick <= kLatency + 2U && started == 0U; ++tick) {
+        level.tick([&] {
+            move_to(level, chaser, Vec3{14.0F, 0.0F, 1.0F + (0.1F * static_cast<f32>(tick))});
+            move_to(level, other, Vec3{14.0F, 0.0F, 9.0F});
+        });
+        started = level.state(chaser).status == CY_NAV_PATH_STATUS_FOLLOWING ? tick : 0U;
+    }
+    CY_CHECK_EQ(started, kLatency + 1U);
+}

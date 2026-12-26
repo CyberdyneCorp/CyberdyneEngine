@@ -119,6 +119,16 @@ physics::BodyHandle CharacterAdapter::body_of(CyEntity entity) const noexcept {
     return found == nullptr ? physics::BodyHandle{} : found->controller->body();
 }
 
+Status CharacterAdapter::set_present(CyEntity entity, bool present) noexcept {
+    const Character* found = find(entity);
+    if (found == nullptr) {
+        return fail(ErrorCode::NotFound, "the entity has no character");
+    }
+    physics::CollisionFilter filter = found->controller->description().filter;
+    filter.mask = present ? filter.mask : 0U;
+    return server_->set_body_filter(found->controller->body(), filter);
+}
+
 CyResult CharacterAdapter::create(CyEntity entity, const CyCharacterDesc& desc) noexcept {
     if (server_->stepping()) {
         return abi::report(CY_RESULT_UNAVAILABLE, "the physics step is running");

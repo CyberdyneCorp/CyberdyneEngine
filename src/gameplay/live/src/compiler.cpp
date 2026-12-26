@@ -36,6 +36,7 @@ constexpr std::string_view kFieldShape = "shape";
 constexpr std::string_view kFieldExtent = "extent";
 constexpr std::string_view kFieldRadius = "radius";
 constexpr std::string_view kFieldHeight = "height";
+constexpr std::string_view kFieldTrigger = "trigger";
 constexpr std::string_view kFieldGravity = "gravity";
 
 /// Byte offsets inside `cy::scene::LocalTransform`, composed rather than written with a nested
@@ -193,6 +194,7 @@ constexpr LiveFieldBinding kPlayShapes[] = {
     {kCollider, kFieldExtent, ecs::kInvalidComponent, 0, LiveFieldKind::Structural, {}},
     {kCollider, kFieldRadius, ecs::kInvalidComponent, 0, LiveFieldKind::Structural, {}},
     {kCollider, kFieldHeight, ecs::kInvalidComponent, 0, LiveFieldKind::Structural, {}},
+    {kCollider, kFieldTrigger, ecs::kInvalidComponent, 0, LiveFieldKind::Structural, {}},
     // The world's own gravity. No component, because there is no entity it lives on: it is an
     // argument to the solver world the session creates, which is exactly why it restarts.
     {kWorldType, kFieldGravity, ecs::kInvalidComponent, 0, LiveFieldKind::Vec3, {}},
@@ -726,6 +728,7 @@ Status declare_engine_policies(LiveEditPolicyTable& table) noexcept {
         {kCollider, kFieldExtent, LiveEditPolicy::ReinitializeComponent},
         {kCollider, kFieldRadius, LiveEditPolicy::ReinitializeComponent},
         {kCollider, kFieldHeight, LiveEditPolicy::ReinitializeComponent},
+        {kCollider, kFieldTrigger, LiveEditPolicy::ReinitializeComponent},
         // The solver world is created with its gravity, and no running object holds it.
         {kWorldType, kFieldGravity, LiveEditPolicy::RestartWorld},
     };

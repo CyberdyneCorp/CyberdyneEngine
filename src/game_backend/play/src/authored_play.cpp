@@ -4,6 +4,7 @@
 #include <cy/abi/errors.h>
 #include <cy/game_backend/character_backend.h>
 #include <cy/game_backend/collision_dispatch.h>
+#include <cy/game_backend/painted_strokes.h>
 #include <cy/game_backend/physics_backend.h>
 #include <cy/game_backend/scene_bridge.h>
 #include <cy/game_backend/trunk_colliders.h>
@@ -16,9 +17,10 @@
 #include <string_view>
 #include <utility>
 
-#include "painted_strokes.h"
 #include "play_camera.h"
 #include "play_ground.h"
+#include "play_navigation.h"
+#include "play_presence.h"
 #include "script_component.h"
 
 namespace cy::game_backend {
@@ -114,6 +116,7 @@ struct AuthoredPlay::Running {
           bodies(*session.bridge(), characters),
           queries(allocator, *session.physics_server(), session.physics_world(), bodies),
           forces(*session.physics_server(), bodies),
+          navigation(allocator, session, characters),
           camera(allocator) {}
 
     gameplay::PlaySession* play;
@@ -125,7 +128,9 @@ struct AuthoredPlay::Running {
     PhysicsBodyAdapter forces;
     PlayGround ground;
     TrunkColliders trunks;
+    PlayNavigation navigation;
     PlayCamera camera;
+    PlayPresence presence;
     /// Made once the module is loaded, and gone before the runtime it calls.
     std::unique_ptr<ScriptSceneBridge> nodes;
     std::vector<camera::TargetSample> targets;
@@ -207,7 +212,7 @@ Status AuthoredPlay::start_services(const AuthoredPlayStart& what) noexcept {
     bind_bodies(host_, &running_->forces);
     bind_characters(host_, &running_->characters);
     host_.game.clock = abi::game::GameClock{};
-    return ok();
+    return running_->navigation.start(host_, *running_->authored, what.navigation, problem_);
 }
 
 Status AuthoredPlay::start_ground(const terrain::RegionSnapshot& surface) noexcept {
@@ -389,9 +394,16 @@ Status AuthoredPlay::tick(f32 dt) noexcept {
     if (Status pumped = session.tree()->pump(); !pumped) {
         return pumped;
     }
+    running_->presence.note(session, *running_->authored);
     collisions_ += dispatch_collisions(*session.world(), session.bridge()->collision_channel(),
                                        session.clock().tick(), *runtime_);
     runtime_->fixed_update(dt);
+    if (Status sent = running_->navigation.update(dt); !sent) {
+        return sent;
+    }
+    if (Status settled = running_->presence.update(session, running_->characters); !settled) {
+        return settled;
+    }
     if (Status placed = place_characters(); !placed) {
         return placed;
     }

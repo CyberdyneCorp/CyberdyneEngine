@@ -28,6 +28,8 @@ using cy::usize;
 const std::string kProject =
     std::string(CY_TEST_ENGINE_ROOT) + "/samples/17-authored-world/project";
 const std::string kExport = kProject + "/export/wood.cyground";
+/// The level with a baked navigation mesh.
+const std::string kLevel = std::string(CY_TEST_ENGINE_ROOT) + "/samples/17-authored-world/playable";
 
 [[nodiscard]] cy::Allocator& allocator() noexcept {
     return cy::system_allocator(cy::MemoryDomain::Assets);
@@ -74,8 +76,8 @@ void spill(const std::string& path, const std::string& bytes) {
 struct Parts {
     std::vector<std::string> texts;
 
-    Parts() {
-        const std::string bytes = slurp(kExport);
+    explicit Parts(const std::string& from = kExport) {
+        const std::string bytes = slurp(from);
         cy::serialize::RecordReader reader(
             {reinterpret_cast<const u8*>(bytes.data()), bytes.size()});
         (void)reader.take_u32();
@@ -308,6 +310,57 @@ CY_TEST_CASE("what a game cannot draw is refused by the object's name") {
     // "fern" is not a cooked plant once it is called something else, in the same number of letters.
     Parts().replace(2, "fern", "weed").write(source);
     CY_CHECK_EQ(refused_cook(folder, source, cy::ErrorCode::NotFound), "weed");
+}
+
+CY_TEST_CASE("a level's baked navigation is carried, or refused by its number") {
+    const Folder folder("navigation");
+    const std::string source = folder.at("changed.cyground");
+    const std::string baked =
+        files::directory_iterator(kLevel + "/navigation")->path().filename().string();
+    const auto cook = [&](const Parts& parts, std::string& detail) {
+        parts.write(source);
+        CookRequest level = request(folder.at("out"), source);
+        level.project = kLevel;
+        CookReport report;
+        const cy::Status cooked = cook_world(level, report, detail);
+        return cooked ? std::string() : detail + ": " + cooked.error().message;
+    };
+    const Parts level(kLevel + "/export/yard.cyground");
+    std::string detail;
+    const std::string whole = cook(level, detail);
+    CY_CHECK_EQ(whole, std::string());
+    if (!whole.empty()) {
+        return;  // There is nothing below to read, and reading it would end the suite.
+    }
+    CY_CHECK(slurp(folder.at("out/project/navigation/" + baked)) ==
+             slurp(kLevel + "/navigation/" + baked));
+    files::remove_all(folder.at("out"));
+
+    // The guard's wall a metre further east than when the mesh was baked.
+    const std::string moved = cook(Parts(level).replace(0, " 31.3 1 14\n", " 32.3 1 14\n"), detail);
+    CY_CHECK(moved.starts_with("navigation world 1: "));
+    CY_CHECK(moved.find("stale") != std::string::npos);
+    files::remove_all(folder.at("out"));
+
+    // Trees that stand elsewhere, and grass, which stops nobody.
+    const auto coordinate = [](float value) {
+        return std::string(reinterpret_cast<const char*>(&value), sizeof value);
+    };
+    const std::string trees =
+        cook(Parts(level).replace(2, coordinate(0.37F), coordinate(0.97F)), detail);
+    CY_CHECK(trees.starts_with("navigation world 1: "));
+    CY_CHECK(trees.find("stale") != std::string::npos);
+    files::remove_all(folder.at("out"));
+    CY_CHECK_EQ(cook(Parts(level).replace(2, coordinate(0.3F), coordinate(0.31F)), detail),
+                std::string());
+    files::remove_all(folder.at("out"));
+
+    // The file's name is the identity the world records, there as a signed number.
+    const auto identity = static_cast<cy::i64>(std::stoull(baked, nullptr, 16));
+    const std::string never =
+        cook(Parts(level).replace(0, " " + std::to_string(identity) + "\n", " 0\n"), detail);
+    CY_CHECK(never.starts_with("navigation world 1"));
+    CY_CHECK(never.find("never") != std::string::npos);
 }
 
 CY_TEST_CASE("a reference that leaves the project copies nothing out of the output") {

@@ -121,6 +121,10 @@ public:
     /// The document identity of the terrain the region is of.
     [[nodiscard]] u64 terrain_low() const noexcept { return terrain_low_; }
     [[nodiscard]] u64 terrain_high() const noexcept { return terrain_high_; }
+    /// A digest of what the author made the region's surface from: its size and every enabled
+    /// modifier that shapes it, as they were sent and not as they were evaluated. Paint is no part
+    /// of it. The same on every machine, where the last bit of an evaluated height is not.
+    [[nodiscard]] u64 authored() const noexcept { return authored_; }
     /// Increments on every successful evaluation, so a host knows when to rebuild what it draws.
     [[nodiscard]] u64 generation() const noexcept { return snapshot_.revision; }
     /// Regions whose navigation is stale, in metres over the region.
@@ -177,6 +181,7 @@ private:
     Array<Heightmap> heightmaps_;  ///< oldest first
     u64 terrain_low_ = 0;
     u64 terrain_high_ = 0;
+    u64 authored_ = 0;
     bool has_snapshot_ = false;
 };
 

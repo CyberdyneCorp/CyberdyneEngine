@@ -1,0 +1,55 @@
+integration.play_navigation, "a hundred agents go round the wall together": the whole fixed tick of a world
+with 100 characters, each an agent with a C behaviour, all sent past the same corner in the first tick.
+500 ticks a run, dev profile (-O2, assertions on), 12th Gen Intel(R) Core(TM) i9-12900K.
+The machine was also building: its one-minute load average is beside each run.
+
+BEFORE: every path asked for in a tick is searched for in the next.
+
+load   median     p99      worst
+8.51   0.445 ms  0.474 ms  33.760 ms
+8.51   0.471 ms  0.513 ms  35.591 ms
+8.06   0.445 ms  0.484 ms  36.885 ms
+8.06   0.511 ms  0.705 ms  33.875 ms
+8.06   0.453 ms  0.509 ms  37.924 ms
+
+The worst is always the second tick, where the 100 searches asked for in the first are all made:
+0.39, 37.7, 0.47, 0.45, 0.45 ms for the first five in a run of its own.
+
+AFTER: a step's searches are charged 512 and a unit for each polygon they expand, and none starts once
+8,192 has been charged (`PathQueue::set_update_budget`).
+
+load    median     p99      worst
+ 3.51   0.452 ms  2.229 ms  2.271 ms
+ 3.51   0.456 ms  2.239 ms  2.288 ms
+ 3.51   0.452 ms  2.245 ms  2.287 ms
+14.81   0.463 ms  2.246 ms  2.323 ms
+14.81   0.463 ms  2.288 ms  2.367 ms
+14.81   0.476 ms  2.264 ms  2.394 ms
+14.81   0.469 ms  2.332 ms  2.463 ms
+14.81   0.458 ms  2.533 ms  2.726 ms
+With more running than the machine has threads (24), the same work waits for a processor:
+30.23   0.451 ms  2.239 ms  2.298 ms
+31.65   0.445 ms  2.234 ms  2.371 ms
+32.16   0.618 ms  3.496 ms  4.626 ms
+32.16   0.710 ms  4.007 ms  4.291 ms
+32.16   0.883 ms  4.418 ms  5.940 ms
+
+The searches take 20 steps, about five in each, instead of one; that is now the p99. The agents set off in the
+order they were sent, the last seen to move in step 21, which is a third of a second.
+
+What a search costs, by the 100 of one run: 146 microseconds for one that expands 145 polygons, 350 for 1,470 and
+540 for 2,048, the most one may. So about 110 to find its two ends, and 0.17 a polygon.
+
+Since then the bake joins its tiles over the seam and the test's cells are the example level's, 0.4 m, so the
+paths differ. Five runs at a load of 6.83: median 0.461 to 0.469 ms, p99 1.921 to 2.103, worst 2.115 to 2.386.
+
+BAKING A DENSE FOREST
+
+integration.authored_trunks, "a dense forest is baked with a gap for every tree": 64 m by 64 m of level terrain
+at the editor's default settings (0.3 m cells, 16 m tiles, sixteen of them), fir trees 1.5 m apart, which is closer
+than the brush paints them. Dev profile, one thread, five runs at a load of 6.83.
+
+no trees      85.5  87.6  88.0  93.9  94.3 ms    46,010 cells an agent can stand on
+1,816 trees  169.3 173.7 174.0 174.0 174.6 ms    15,419 cells
+
+About 47 microseconds a tree.

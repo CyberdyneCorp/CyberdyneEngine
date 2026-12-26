@@ -11,10 +11,9 @@
 // This file only supplies it with the authored world and carries its results to the frame:
 //
 //   `AuthoredNavigationSource` implements `NavigationSourceRuntime` over the `.cyworld` the editor
-//   has open. It gathers world-space triangles from `MeshRenderer` nodes (the same `.cyprim` and
-//   cooked-mesh paths `AuthoredFrame::load_mesh` reads), reads the Nav* components by name, stores
-//   and loads the content-addressed `<project>/navigation/<identity>.cynavmesh` sidecar, and turns
-//   a pixel of a published frame into a world ray from the view that frame was rendered with.
+//   has open. It gathers the bake's triangles, terrain included (nav_sources.h), stores and loads
+//   the content-addressed `<project>/navigation/<identity>.cynavmesh` sidecar, and turns a pixel of
+//   a published frame into a world ray from the view that frame was rendered with.
 //
 //   `NavigationDriver` watches the synced document. When a Nav* component, or a mesh inside a
 //   surface, changes, it sends `navigation.update` for the union of the old and new bounds, in
@@ -25,26 +24,7 @@
 //   `navigation.overlay.set`. It also keeps the editor's last test path and flow field per world
 //   for the overlay. The overlay itself is `nav_overlay.h`.
 //
-// ================================================================================================
-// THE AUTHORED NAMES (the document schema the editor's `navigation.*` commands write)
-// ================================================================================================
-//
-//   NavigationWorld  world (int), agent_radius, agent_height, max_slope, step_height, cell_size,
-//                    cell_height, tile_size (float), layers, tags (int), backend (int: 1 engine,
-//                    2 recast), overlay (int: NavDebugFlags bits), bake_identity,
-//                    source_fingerprint (int: the u64 bit pattern, or decimal/0x text)
-//   NavMeshSurface   world (int), bounds.min, bounds.max (vec3, node-local), exclude (bool)
-//   NavArea          world (int), bounds.min, bounds.max (vec3, node-local), area (int),
-//                    cost (float)
-//   NavObstacle      world (int), shape.offset (vec3), shape.radius, shape.height (float),
-//                    shape.half_extents (vec3; a box when the radius is zero), area (int,
-//                    default 63: carved out). The centre is the node's world translation plus the
-//                    offset, so the transform gizmo moves an obstacle.
-//   NavLink          world (int), from, to (vec3, node-local), cost (float), area (int),
-//                    bidirectional (bool), requires_capabilities (int), action (text)
-//
-// A missing field takes the engine default. A MeshRenderer contributes its triangles to every
-// navigation world with an including surface that overlaps the mesh's world bounds.
+// The authored names are in cy/game_backend/authored_navigation.h.
 
 #include <cy/abi/cy_abi.h>
 #include <cy/abi/host.h>
@@ -52,6 +32,7 @@
 #include <cy/core/math/shapes.h>
 #include <cy/core/memory/array.h>
 #include <cy/editor/navigation_service.h>
+#include <cy/game_backend/authored_navigation.h>
 #include <cy/navigation/bake.h>
 #include <cy/scene/serialization/worldfile.h>
 #include <cy/servers/render/model.h>
@@ -64,21 +45,12 @@
 #include <vector>
 
 #include "nav_overlay.h"
+#include "nav_sources.h"
 
 namespace cy::sample::editor_window {
 
-/// One `NavigationWorld` as the document records it.
-struct NavWorldRecord {
-    u32 world = 0;
-    navigation::NavBakeSettings settings;
-    u32 overlay = 0;
-    u64 bake_identity = 0;
-    u64 source_fingerprint = 0;
-};
-
-/// Every `NavigationWorld` of `world`, in node order. A world id declared twice keeps the first.
-[[nodiscard]] Status read_navigation_worlds(const scene::serialization::World& world,
-                                            Array<NavWorldRecord>& out) noexcept;
+using NavWorldRecord = game_backend::NavigationWorldRecord;
+using game_backend::read_navigation_worlds;
 
 /// What a node contributes to navigation, for change tracking.
 enum class NavRole : u8 { Mesh, Surface, Area, Obstacle, Link };
@@ -122,9 +94,10 @@ public:
     [[nodiscard]] const scene::serialization::World* bound() const noexcept { return world_; }
     /// Where `navigation/<identity>.cynavmesh` is written and read; the project by default.
     void set_sidecar_root(std::string root) { sidecar_root_ = std::move(root); }
-    /// The MaterialService session whose `terrain.evaluate` flags navigation stale. The terrain
-    /// tools' stale regions are the one stale flag: every navigation world reports them, and a
-    /// committed bake of any world consumes them, because the terrain underlies every world.
+    /// The MaterialService session that evaluates the terrain and grows the plants painted on it,
+    /// which every bake is made from. The
+    /// regions its strokes flag stale are consumed by a committed bake of any world, because the
+    /// terrain underlies every world.
     void bind_terrain(CyServiceSession material_session) noexcept {
         terrain_session_ = material_session;
     }
@@ -148,33 +121,26 @@ public:
     [[nodiscard]] Status load_bake(u64 identity, Array<u8>& out) noexcept override;
     [[nodiscard]] Expected<Ray, Error> pick_ray(u32 viewport, u64 frame, f32 x,
                                                 f32 y) noexcept override;
-    [[nodiscard]] bool externally_stale(u32 world) noexcept override;
+    /// The terrain's and its plants': a stroke names no dirty box.
+    [[nodiscard]] u64 revision() const noexcept override;
     void bake_committed(u32 world) noexcept override;
 
-    /// Mesh loads that failed, so a missing asset is reported rather than silently unwalkable.
-    [[nodiscard]] u32 mesh_failures() const noexcept { return mesh_failures_; }
+    [[nodiscard]] u32 mesh_failures() const noexcept { return sources_.mesh_failures(); }
 
 private:
-    struct LoadedMesh;
     struct Frame {
         u64 identity = 0;
         NavOverlayView view;
     };
 
-    /// The mesh a reference names, loaded once. Null when it cannot be read.
-    [[nodiscard]] const LoadedMesh* mesh(const std::string& reference) noexcept;
-    [[nodiscard]] Status world_matrices(Array<Mat4>& out) const noexcept;
-    [[nodiscard]] Status gather_meshes(Span<const Mat4> matrices,
-                                       editor::NavSourceBuffers& out) noexcept;
+    [[nodiscard]] const terrain::RegionSnapshot* ground() const noexcept;
 
     Allocator* allocator_;
-    std::string project_;
+    NavigationSources sources_;
     std::string sidecar_root_;
     const scene::serialization::World* world_ = nullptr;
     CyServiceSession terrain_session_ = nullptr;
-    std::map<std::string, std::unique_ptr<LoadedMesh>> meshes_;
     std::deque<Frame> frames_;
-    u32 mesh_failures_ = 0;
 };
 
 /// The last `navigation.update` the runtime sent, as the service answered it.

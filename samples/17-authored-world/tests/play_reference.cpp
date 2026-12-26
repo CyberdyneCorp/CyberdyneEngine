@@ -42,7 +42,7 @@ constexpr const char* kTag = "cy_world_play_reference";
 
 struct Arguments {
     std::string source;
-    /// Whose sounds and input actions Play reads.
+    /// Whose sounds, input actions and baked navigation Play reads.
     std::string project;
     std::string module;
     std::string state;

@@ -54,6 +54,8 @@ struct AuthoredPlayStart {
     /// The trunks of the trees on it, or null while its plants have not grown: a world that paints
     /// some is refused then, as one without its ground is. Read during `start` only.
     const TrunkStand* trunks = nullptr;
+    /// The directory the world's baked navigation is below: the project, or a package's copy of it.
+    std::string navigation;
 };
 
 struct PlayFrame {

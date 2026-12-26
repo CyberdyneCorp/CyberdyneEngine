@@ -10,11 +10,13 @@
 // re-reading the world text, and `drain_service_events` runs the runtime's own requests. No
 // device is needed: the frame's view is recorded directly.
 
+#include <cy/core/assets/cooked.h>
 #include <cy/core/assets/file.h>
 #include <cy/core/memory/system_allocator.h>
 #include <cy/editor/composite_service.h>
 #include <cy/editor/material_service.h>
 #include <cy/editor/navigation_service.h>
+#include <cy/import/gltf.h>
 #include <cy/navigation/bake.h>
 #include <cy/navigation/debug.h>
 #include <cy/navigation/tile_identity.h>
@@ -40,7 +42,9 @@
 #include <utility>
 #include <vector>
 
+#include "authored_components.h"
 #include "nav_runtime.h"
+#include "nav_sources.h"
 #include "nav_test_support.h"
 #include "navigation_seam.h"
 
@@ -863,28 +867,407 @@ CY_TEST_CASE(
     CY_CHECK_EQ(runtime.driver->last_update().world, kMapWorld);
 }
 
-CY_TEST_CASE(
-    "editor runtime: a terrain stroke flags the navmesh stale and the next bake clears it") {
+namespace {
+
+/// The test map standing on a terrain: a type of its own and a node half a metre down.
+[[nodiscard]] std::string with_terrain(std::string text) {
+    const usize nodes = text.find("node 0 ");
+    CY_REQUIRE_NE(nodes, std::string::npos);
+    text.insert(nodes, "type 8 runtime \"TerrainAuthoring\"\n  field 70 text \"source\" \"\"\n");
+    return text +
+           "node 7 - \"nav\" \"Land\"\n  component 1\n    field 1 0 0 0 1\n"
+           "    field 2 -8 -0.5 -8\n    field 3 1 1 1\n  component 8\n    field 70 \"\"\n";
+}
+
+/// `terrain.evaluate` as the editor's terrain tools send it: 128 m, and one stroke of `raise` at
+/// (`at`, `at`) of its width, or none.
+[[nodiscard]] Payload terrain_stack(f32 raise, f32 at = 0.1F) {
+    Payload out;
+    out.u32_(1).u64_(0x29).u64_(0).u32_(2).f32_(128.0F).f32_(0.0F).u32_(raise > 0.0F ? 1U : 0U);
+    if (raise > 0.0F) {
+        out.u64_(7).u64_(0).u8_(0).u8_(1).u8_(0).f32_(8.0F).f32_(raise).f32_(0.5F).u32_(1);
+        out.f32_(at).f32_(at).f32_(1.0F);
+    }
+    return out;
+}
+
+}  // namespace
+
+CY_TEST_CASE("editor runtime: a bake stands on the terrain, and a stroke makes it stale") {
     Runtime runtime;
+    const usize flat = [&] {
+        NavSourceBuffers sources(allocator());
+        CY_REQUIRE(runtime.source.gather(kMapWorld, sources).has_value());
+        return sources.indices.size();
+    }();
+    runtime.reload(with_terrain(runtime.text));
+
+    // Without the terrain a bake would have no floor under it, so there is none.
+    Payload bake;
+    bake.u32_(kMapWorld).settings(runtime.settings());
+    CY_CHECK(runtime.request("navigation.bake", bake).is(CY_SERVICE_EVENT_FAILED));
+
+    CY_REQUIRE(
+        runtime.request("terrain.evaluate", terrain_stack(0.0F)).is(CY_SERVICE_EVENT_COMPLETED));
+    NavSourceBuffers sources(allocator());
+    CY_REQUIRE(runtime.source.gather(kMapWorld, sources).has_value());
+    CY_CHECK_GT(sources.indices.size(), flat);
     const Baked baked = runtime.bake();
     CY_CHECK_FALSE(runtime.stale(baked));
 
-    // `terrain.evaluate` as the editor's terrain tools send it: an empty stack, then one raise.
-    const auto terrain = [](bool stroke) {
-        Payload out;
-        out.u32_(1).u64_(0x29).u64_(0).u32_(2).f32_(128.0F).f32_(0.0F).u32_(stroke ? 1U : 0U);
-        if (stroke) {
-            out.u64_(7).u64_(0).u8_(0).u8_(1).u8_(0).f32_(8.0F).f32_(0.8F).f32_(0.5F).u32_(1);
-            out.f32_(0.5F).f32_(0.5F).f32_(1.0F);
-        }
-        return out;
-    };
-    CY_REQUIRE(runtime.request("terrain.evaluate", terrain(false)).is(CY_SERVICE_EVENT_COMPLETED));
-    CY_REQUIRE(runtime.request("terrain.evaluate", terrain(true)).is(CY_SERVICE_EVENT_COMPLETED));
-    CY_CHECK(runtime.source.externally_stale(kMapWorld));
+    CY_REQUIRE(
+        runtime.request("terrain.evaluate", terrain_stack(0.8F)).is(CY_SERVICE_EVENT_COMPLETED));
     CY_CHECK(runtime.stale(baked));
-
     const Baked rebaked = runtime.bake();
-    CY_CHECK_FALSE(runtime.source.externally_stale(kMapWorld));
     CY_CHECK_FALSE(runtime.stale(rebaked));
+    CY_CHECK_NE(rebaked.identity, baked.identity);
+    // The stroke undone is the ground the first bake was made on, whatever else was drawn since.
+    CY_REQUIRE(
+        runtime.request("terrain.evaluate", terrain_stack(0.0F)).is(CY_SERVICE_EVENT_COMPLETED));
+    CY_CHECK_FALSE(runtime.stale(baked));
+}
+
+CY_TEST_CASE("editor runtime: a bake waits for the terrain when a world is opened") {
+    Runtime first;
+    first.reload(with_terrain(first.text));
+    CY_REQUIRE(
+        first.request("terrain.evaluate", terrain_stack(0.8F)).is(CY_SERVICE_EVENT_COMPLETED));
+    const Baked baked = first.bake();
+
+    Runtime reopened;
+    reopened.source.set_sidecar_root(first.sidecars);
+    reopened.reload(recorded(with_terrain(reopened.text), baked.identity, baked.fingerprint));
+    CY_REQUIRE(reopened.driver->document_changed(reopened.source).has_value());
+    for (u32 frame = 0; frame < 4; ++frame) {
+        (void)drain_service_events(reopened.composite, reopened.session, *reopened.driver, 64,
+                                   nullptr, nullptr);
+    }
+    CY_CHECK_EQ(reopened.driver->restores_completed(), 0U);
+    const Payload stack = terrain_stack(0.8F);
+    (void)call(reopened.composite, reopened.session, 500, "terrain.evaluate", stack);
+    reopened.settle();
+    CY_CHECK_EQ(reopened.driver->restores_completed(), 1U);
+    CY_CHECK(digests_of(reopened.mesh()) == digests_of(first.mesh()));
+    CY_CHECK_FALSE(reopened.stale(baked));
+}
+
+CY_TEST_CASE("editor runtime: an edit after a stroke leaves no tile of the old ground") {
+    Runtime runtime;
+    runtime.sync(with_terrain(runtime.text));
+    CY_REQUIRE(
+        runtime.request("terrain.evaluate", terrain_stack(0.8F)).is(CY_SERVICE_EVENT_COMPLETED));
+    const Baked baked = runtime.bake();
+    CY_REQUIRE(baked.decoded);
+    // The same height elsewhere: the geometry's range is held, and only the revision tells.
+    CY_REQUIRE(runtime.request("terrain.evaluate", terrain_stack(0.8F, 0.15F))
+                   .is(CY_SERVICE_EVENT_COMPLETED));
+    runtime.sync(
+        edited(with_terrain(runtime.text), "    field 2 12 0.5 4\n", "    field 2 12 0.5 5\n"));
+    const Digests updated = digests_of(runtime.mesh());
+    (void)runtime.bake();
+    CY_CHECK(updated == digests_of(runtime.mesh()));
+}
+
+namespace {
+
+/// Where the test's strokes land, as a share of the terrain's width: under the map's surface, and
+/// on the far side of the terrain from it.
+constexpr f32 kUnder = 0.125F;
+constexpr f32 kElsewhere = 0.8F;
+
+struct Trees {
+    f32 at = kUnder;
+    bool erase = false;
+};
+
+/// `foliage.evaluate` as the editor's foliage brush sends it: fir trees, by dabs four metres wide.
+[[nodiscard]] Payload plants(const std::vector<Trees>& strokes) {
+    Payload out;
+    out.u32_(1).u64_(0x29).u64_(0).u64_(42).u32_(1);
+    out.u32_(3).u8_('f').u8_('i').u8_('r');
+    out.u8_(0).f32_(2.0F).f32_(1.0F).f32_(1.2F).f32_(3.0F);
+    out.u32_(static_cast<u32>(strokes.size()));
+    for (const Trees& stroke : strokes) {
+        out.u32_(0).u8_(stroke.erase ? 1 : 0).u8_(1).f32_(4.0F).f32_(0.0F).f32_(1.0F);
+        out.f32_(0.0F).f32_(90.0F).f32_(-1000.0F).f32_(1000.0F);
+        out.u32_(1).f32_(stroke.at).f32_(stroke.at).f32_(1.0F);
+    }
+    return out;
+}
+
+void grow(Runtime& runtime, const std::vector<Trees>& strokes) {
+    CY_REQUIRE(runtime.request("foliage.evaluate", plants(strokes)).is(CY_SERVICE_EVENT_COMPLETED));
+}
+
+/// The test map on its terrain, with a stroke that paints trees.
+[[nodiscard]] std::string with_trees(std::string text) {
+    text = with_terrain(std::move(text));
+    text.insert(text.find("node 0 "),
+                "type 9 authoring \"FoliageStroke\"\n  field 80 text \"tool\" \"\"\n"
+                "  field 81 bool \"enabled\" \"\"\n");
+    return text +
+           "node 8 - \"nav\" \"Trees\"\n  component 9\n    field 80 \"paint\"\n"
+           "    field 81 true\n";
+}
+
+[[nodiscard]] usize pillars(Runtime& runtime) {
+    NavSourceBuffers sources(allocator());
+    CY_REQUIRE(runtime.source.gather(kMapWorld, sources).has_value());
+    return sources.pillars.size();
+}
+
+}  // namespace
+
+CY_TEST_CASE("editor runtime: trees under a surface make its bake stale, and others do not") {
+    Runtime runtime;
+    runtime.reload(with_terrain(runtime.text));
+    CY_REQUIRE(
+        runtime.request("terrain.evaluate", terrain_stack(0.0F)).is(CY_SERVICE_EVENT_COMPLETED));
+    const Baked bare = runtime.bake();
+
+    grow(runtime, {{kElsewhere}});
+    CY_CHECK_EQ(pillars(runtime), 0U);
+    CY_CHECK_FALSE(runtime.stale(bare));
+
+    grow(runtime, {{kElsewhere}, {kUnder}});
+    CY_CHECK_GT(pillars(runtime), 0U);
+    CY_CHECK(runtime.stale(bare));
+    const Baked wooded = runtime.bake();
+    CY_CHECK_FALSE(runtime.stale(wooded));
+    CY_CHECK_NE(wooded.identity, bare.identity);
+
+    // An erase is a stroke of its own. Undone, the bake is current again, and so is the first one
+    // when nothing is left that paints under the surface, or takes away what nothing painted.
+    grow(runtime, {{kElsewhere}, {kUnder}, {kUnder, true}});
+    CY_CHECK(runtime.stale(wooded));
+    grow(runtime, {{kElsewhere, true}, {kUnder}});
+    CY_CHECK_FALSE(runtime.stale(wooded));
+    grow(runtime, {{kUnder, true}, {kElsewhere}});
+    CY_CHECK_FALSE(runtime.stale(bare));
+}
+
+CY_TEST_CASE("editor runtime: a bake stands off every trunk under its surface") {
+    Runtime runtime;
+    runtime.reload(with_terrain(runtime.text));
+    CY_REQUIRE(
+        runtime.request("terrain.evaluate", terrain_stack(0.0F)).is(CY_SERVICE_EVENT_COMPLETED));
+    grow(runtime, {{kUnder}});
+    (void)runtime.bake();
+    NavSourceBuffers sources(allocator());
+    CY_REQUIRE(runtime.source.gather(kMapWorld, sources).has_value());
+    const nav::NavMesh* mesh = runtime.mesh();
+    CY_REQUIRE(mesh != nullptr);
+    const f32 radius = runtime.settings().agent_radius;
+    u32 feet = 0;
+    for (const nav::NavPillar& pillar : sources.pillars) {
+        // The lowest piece of a trunk, on the map's floor.
+        if (pillar.foot.y > 0.5F) {
+            continue;
+        }
+        ++feet;
+        const f32 reach = (radius + pillar.radius) * 0.7F;
+        Vec3 nearest;
+        CY_CHECK_FALSE(mesh->find_nearest({pillar.foot.x, 0.0F, pillar.foot.z},
+                                          {reach, 0.3F, reach}, nav::kAllAreas, nearest)
+                           .valid());
+    }
+    CY_CHECK_GT(feet, 1U);
+}
+
+CY_TEST_CASE("editor runtime: an edit after a tree is painted leaves no tile without it") {
+    Runtime runtime;
+    runtime.sync(with_terrain(runtime.text));
+    CY_REQUIRE(
+        runtime.request("terrain.evaluate", terrain_stack(0.0F)).is(CY_SERVICE_EVENT_COMPLETED));
+    (void)runtime.bake();
+    grow(runtime, {{kUnder}});
+    runtime.sync(
+        edited(with_terrain(runtime.text), "    field 2 12 0.5 4\n", "    field 2 12 0.5 5\n"));
+    const Digests updated = digests_of(runtime.mesh());
+    (void)runtime.bake();
+    CY_CHECK(updated == digests_of(runtime.mesh()));
+}
+
+CY_TEST_CASE("editor runtime: nothing is baked or opened until the painted trees have grown") {
+    Runtime first;
+    first.reload(with_trees(first.text));
+    CY_REQUIRE(
+        first.request("terrain.evaluate", terrain_stack(0.0F)).is(CY_SERVICE_EVENT_COMPLETED));
+    Payload bake;
+    bake.u32_(kMapWorld).settings(first.settings());
+    const Event refused = first.request("navigation.bake", bake);
+    CY_REQUIRE(refused.is(CY_SERVICE_EVENT_FAILED));
+    CY_CHECK_EQ(refused.code(), std::string("navigation.source.failed"));
+    grow(first, {{kUnder}});
+    const Baked baked = first.bake();
+
+    Runtime reopened;
+    reopened.source.set_sidecar_root(first.sidecars);
+    reopened.reload(recorded(with_trees(reopened.text), baked.identity, baked.fingerprint));
+    CY_REQUIRE(reopened.driver->document_changed(reopened.source).has_value());
+    const auto frames = [&reopened] {
+        for (u32 frame = 0; frame < 4; ++frame) {
+            (void)drain_service_events(reopened.composite, reopened.session, *reopened.driver, 64,
+                                       nullptr, nullptr);
+        }
+    };
+    (void)call(reopened.composite, reopened.session, 500, "terrain.evaluate", terrain_stack(0.0F));
+    frames();
+    CY_CHECK_EQ(reopened.driver->restores_completed(), 0U);
+    (void)call(reopened.composite, reopened.session, 501, "foliage.evaluate", plants({{kUnder}}));
+    reopened.settle();
+    CY_CHECK_EQ(reopened.driver->restores_completed(), 1U);
+    CY_CHECK(digests_of(reopened.mesh()) == digests_of(first.mesh()));
+    CY_CHECK_FALSE(reopened.stale(baked));
+}
+
+CY_TEST_CASE("editor runtime: what the solver moves is not baked as ground") {
+    Runtime runtime;
+    const auto triangles = [&runtime] {
+        NavSourceBuffers sources(allocator());
+        CY_REQUIRE(runtime.source.gather(kMapWorld, sources).has_value());
+        return sources.indices.size() / 3;
+    };
+    const usize with_crate = triangles();
+    std::string text = edited(runtime.text, "node 0 ", "type 9 runtime \"RigidBody\"\nnode 0 ");
+    text = edited(std::move(text), "    field 4 \"nav_crate.cyprim\"\n    field 5 \"\"\n",
+                  "    field 4 \"nav_crate.cyprim\"\n    field 5 \"\"\n  component 9\n");
+    runtime.reload(text);
+    // The crate is a box.
+    CY_CHECK_EQ(triangles() + 12, with_crate);
+}
+
+namespace {
+
+[[nodiscard]] u64 known_by(Runtime& runtime) {
+    NavSourceBuffers sources(allocator());
+    CY_REQUIRE(runtime.source.gather(kMapWorld, sources).has_value());
+    return sources.authored;
+}
+
+/// The map on its terrain with a crate turned, stretched and hung from a turned node at `at`.
+[[nodiscard]] std::string with_hung_crate(std::string text, const std::string& at) {
+    return with_terrain(std::move(text)) +
+           "node 8 - \"nav\" \"Pivot\"\n  component 1\n"
+           "    field 1 0.18257418 0.36514837 0.5477226 0.73029673\n    field 2 " +
+           at +
+           "\n    field 3 1.1 0.9 1.3\n"
+           "node 9 8 \"nav\" \"Hung\"\n  component 1\n"
+           "    field 1 0.5 -0.5 0.5 0.5\n    field 2 1.7 0.4 -2.3\n    field 3 0.7 1.9 1.3\n"
+           "  component 2\n    field 4 \"nav_crate.cyprim\"\n    field 5 \"\"\n";
+}
+
+}  // namespace
+
+CY_TEST_CASE("editor runtime: a bake is known by the same number on every machine") {
+    // Computed on x86-64. A processor or a compiler that rounds a computed position another way
+    // reads the same records, so a bake made there is current here.
+    Runtime runtime;
+    runtime.reload(with_hung_crate(runtime.text, "7.3 0.2 6.1"));
+    CY_REQUIRE(
+        runtime.request("terrain.evaluate", terrain_stack(0.8F)).is(CY_SERVICE_EVENT_COMPLETED));
+    grow(runtime, {{kUnder}, {0.13F}, {kUnder, true}});
+    CY_CHECK_EQ(known_by(runtime), u64{6926245096484572531U});
+}
+
+CY_TEST_CASE("editor runtime: what is out of every surface's reach is no part of a bake") {
+    Runtime runtime;
+    const auto hung = [&](const char* at) {
+        runtime.reload(with_hung_crate(runtime.text, at));
+        CY_REQUIRE(runtime.request("terrain.evaluate", terrain_stack(0.0F))
+                       .is(CY_SERVICE_EVENT_COMPLETED));
+        return known_by(runtime);
+    };
+    const u64 under = hung("7.3 0.2 6.1");
+    CY_CHECK_NE(hung("7.3 0.2 6.2"), under);
+    const u64 away = hung("40 0.2 40");
+    CY_CHECK_NE(away, under);
+    CY_CHECK_EQ(hung("40 0.2 41"), away);
+    CY_CHECK_EQ(hung("7.3 20 6.1"), away);
+}
+
+namespace {
+
+constexpr const char* kImported = "00112233445566778899aabbccddeeff";
+
+/// A project with one cooked mesh, and what its import recorded beside its source.
+struct Imported {
+    std::string root;
+
+    Imported() {
+        static u32 counter = 0;
+        root = (std::filesystem::temp_directory_path() /
+                ("cy-nav-imported-" + std::to_string(::getpid()) + "-" + std::to_string(counter++)))
+                   .string();
+        std::filesystem::create_directories(root + "/.cy/cooked");
+        std::filesystem::create_directories(root + "/art/rocks");
+    }
+    ~Imported() {
+        std::error_code ignored;
+        std::filesystem::remove_all(root, ignored);
+    }
+    Imported(const Imported&) = delete;
+    Imported& operator=(const Imported&) = delete;
+    Imported(Imported&&) = delete;
+    Imported& operator=(Imported&&) = delete;
+
+    void write(const std::string& path, Span<const u8> bytes) const {
+        CY_REQUIRE(assets::fs::write_atomic((root + path).c_str(), bytes.data(), bytes.size())
+                       .has_value());
+    }
+    void record(const std::string& text) const {
+        write("/art/rocks/rock.glb.import",
+              {reinterpret_cast<const u8*>(text.data()), text.size()});
+    }
+    /// The crate as an import cooks it, its first corner `nudged` by the last bit.
+    void cook(bool nudged) const {
+        import::MeshData mesh;
+        CY_REQUIRE(read_primitive_mesh(std::string(CY_NAV_TEST_DATA) + "/nav_crate.cyprim",
+                                       allocator(), mesh)
+                       .has_value());
+        if (nudged) {
+            mesh.positions[0].x = std::nextafter(mesh.positions[0].x, 100.0F);
+        }
+        Array<u8> payload(allocator());
+        Array<u8> cooked(allocator());
+        CY_REQUIRE(import::write_cooked_mesh(mesh, payload).has_value());
+        CY_REQUIRE(assets::write_cooked_asset(assets::AssetKind::Mesh, {}, payload.span(), cooked)
+                       .has_value());
+        write("/.cy/cooked/" + std::string(kImported) + ".cyasset", cooked.span());
+    }
+
+    [[nodiscard]] u64 known_by() const {
+        Runtime runtime;
+        std::string text = edited(runtime.text, "nav_crate.cyprim", kImported);
+        text = edited(std::move(text), "    field 4 \"nav_ground.cyprim\"\n", "    field 4 \"\"\n");
+        runtime.reload(text);
+        NavigationSources sources(allocator(), root);
+        NavSourceBuffers out(allocator());
+        CY_REQUIRE(sources.gather(runtime.world, {}, kMapWorld, out).has_value());
+        CY_REQUIRE_EQ(sources.mesh_failures(), 0U);
+        CY_CHECK_GT(out.vertices.size(), usize{0});
+        return out.authored;
+    }
+};
+
+}  // namespace
+
+CY_TEST_CASE("editor runtime: an imported mesh is known by its import, not by what it cooked to") {
+    const Imported project;
+    const std::string record = "import_version = 1\nsource_hash = \"aa\"\nsub_asset.Rock = \"" +
+                               std::string(kImported) + "\"\n";
+    project.cook(false);
+    const u64 shared = project.known_by();
+    project.cook(true);
+    CY_CHECK_NE(project.known_by(), shared);
+
+    // Imported on each machine from the one source, which is what a project shares.
+    project.record(record);
+    const u64 imported = project.known_by();
+    project.cook(false);
+    CY_CHECK_EQ(project.known_by(), imported);
+    project.record(edited(record, "\"aa\"\n", "\"aa\"\r\n"));
+    CY_CHECK_EQ(project.known_by(), imported);
+    project.record(edited(record, "\"aa\"", "\"ab\""));
+    CY_CHECK_NE(project.known_by(), imported);
 }

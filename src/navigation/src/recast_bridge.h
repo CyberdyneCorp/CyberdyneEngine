@@ -24,6 +24,7 @@ struct FilteredGeometry {
     Span<const Vec3> vertices;
     Span<const u32> indices;
     Span<const AreaType> areas;
+    Span<const NavPillar> pillars;
 };
 
 [[nodiscard]] Expected<NavTileData, Error> build_tile_recast(Allocator& allocator,

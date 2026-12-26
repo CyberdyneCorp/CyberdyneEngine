@@ -224,7 +224,8 @@ Status PhysicsBridge::sweep_removed() noexcept {
         const Tracked& tracked = tracked_[index];
         const bool alive = world_->is_alive(tracked.entity);
         const bool still_authored = alive && world_->has(tracked.entity, tracked.source);
-        if (alive && still_authored) {
+        const bool enabled = alive && !world_->has(tracked.entity, scene_.disabled);
+        if (still_authored && enabled) {
             continue;
         }
         if (Status noted = doomed_.push_back(static_cast<u32>(index)); !noted) {
@@ -364,7 +365,12 @@ Status PhysicsBridge::sync() noexcept {
                                         components_.kinematic_body};
     for (const ComponentTypeId source : sources) {
         ecs::QueryDesc desc(world_->allocator());
+        // A disabled node is not simulated: it has no body, and gets one where it stands when it is
+        // enabled again.
         if (Status declared = desc.with(source); !declared) {
+            return declared;
+        }
+        if (Status declared = desc.without(scene_.disabled); !declared) {
             return declared;
         }
         ecs::Query query(*world_, std::move(desc));

@@ -2834,8 +2834,8 @@ typedef struct CyInterface {
     CyResult (*nav_find_path)(CyEngine engine, const CyNavPathRequest* request,
                               float* out_points_xyz, uint32_t capacity,
                               CyNavPathResult* out_result);
-    /* [F] Queue a path search. It completes a fixed number of ticks later, whatever the load,
-     * which is what makes completion deterministic. */
+    /* [F] Queue a path search. It completes some ticks later: more when many were
+     * queued before it, never more because the machine is busy, so every run is the same. */
     CyResult (*nav_request_path)(CyEngine engine, const CyNavPathRequest* request,
                                  CyNavQuery* out_query);
     /* [F] A queued search's state. PENDING: nothing written. READY: the path is written as

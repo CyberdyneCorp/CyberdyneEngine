@@ -284,6 +284,7 @@ public:
     [[nodiscard]] f32 tile_size() const noexcept { return tile_size_; }
     [[nodiscard]] Allocator& allocator() const noexcept { return tiles_.allocator(); }
     [[nodiscard]] const AgentProfile& profile() const noexcept { return profile_; }
+    /// Set before the tiles are added: they are joined where the agent can step across.
     void set_profile(const AgentProfile& profile) noexcept { profile_ = profile; }
 
     /// Advanced by every publication and every removal. `navigation`'s "the navigation mesh version

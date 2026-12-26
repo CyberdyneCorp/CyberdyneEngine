@@ -357,7 +357,8 @@ node 1 - "default"
 ```
 
 `shape` is one of `box`, `sphere`, `capsule` or `cylinder`; `extent` is a box's half extents;
-`height` is a capsule's or cylinder's **total** height, caps included. These four type names and six
+`height` is a capsule's or cylinder's **total** height, caps included. A `trigger` field that is true makes the shape
+a volume that stops nothing. These four type names and seven
 field names are a contract across the process and language boundary, pinned by `kRigidBody`,
 `kFieldMass` and the rest in `src/gameplay/play/src/session.cpp` and by `BodyBinding` and
 `ColliderBinding` in `editor/crates/cy-editor-services/src/bodies.rs`
@@ -369,9 +370,25 @@ field names are a contract across the process and language boundary, pinned by `
 `Ctrl+Shift+P`), and the Inspector's control is a caller of it. It writes the body **and** its
 collider as one undoable transaction, because a dynamic body without a collider cannot simulate.
 Its parameters are `kind` (`dynamic`, `static`, `kinematic`; dynamic by default), `mass` (zero
-derives it), `shape` (`box`, `sphere`, `capsule`, `cylinder`, or `none`), `extent`, `radius`, `height`
-and `entity`. `scene.add-collider` adds a collider to an existing body, and `scene.remove-body`
+derives it), `shape` (`box`, `sphere`, `capsule`, `cylinder`, or `none`), `extent`, `radius`, `height`,
+`trigger` and `entity`. `scene.add-collider` adds a collider to an existing body, or with `trigger=true` a
+volume to an entity without one, and `scene.remove-body`
 takes one away, recording its values so undo restores it.
+
+#### A trigger, from the editor to a behaviour
+
+`scene.add-collider shape=box extent="1.5 1.5 0.75" trigger=true` on an empty entity is a door's threshold
+or a pickup's reach. Give the entity a `ScriptBehaviour` whose class overrides `onTriggerEnter` and
+`onTriggerExit`; `collision.other` is who came. In Play mode and in a packaged game:
+
+- each coming in and each going out is told once, to both sides, in the tick after the solver saw it;
+- a visitor that is destroyed, disabled (`NodeFlags.enabled`) or moved elsewhere has gone out, and a
+  disabled entity's body is not in the world until it is enabled again, where it then stands;
+- a body that comes to rest inside is still inside. A trigger shaped like a mesh cannot promise this,
+  because the solver lets it sleep; the four shapes the editor offers can;
+- nothing is told after Play stops.
+
+[`Lair.swift`](../../samples/17-authored-world/playable/game/Lair.swift) is one.
 
 **Play** runs `cy::gameplay::PlaySession` over `PhysicsBridge` in the attached engine runtime
 (`cy_editor_window_runtime`), which picks Jolt when it is built and the reference backend only when
@@ -521,7 +538,8 @@ solid. A hit on one names an entity made for its kind of tree, below the terrain
 plant's name (`fir`, `broadleaf`). Trunks are on layer 31 (`cy::game_backend::kTrunkLayer`): leave it out of
 a mask to see past them, as the play camera does. A trunk can be 8 cm thick, so a fast body has to be
 `continuous` to be sure of meeting one. Play on a world just opened is refused until its plants
-have grown, as it is until its terrain is built, and a notification says which.
+have grown, as it is until its terrain is built, and a notification says which. A navigation bake goes round
+the trunks ([navigation](navigation.md#what-is-baked-and-what-walks-on-it)).
 
 ![Three fir trees in the editor's Play mode, and the same three with the Colliders layer over them: a line down
 each trunk](../design/images/solid-tree-trunks.png)

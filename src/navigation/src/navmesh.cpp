@@ -11,8 +11,14 @@ namespace {
 
 constexpr f32 kEdgeEpsilon = 0.01f;  ///< a centimetre: two tiles' border vertices are cooked apart
 
-[[nodiscard]] bool same_position(Vec3 a, Vec3 b) noexcept {
-    return length_squared(a - b) <= (kEdgeEpsilon * kEdgeEpsilon);
+/// Whether two tiles' border vertices are one corner of the ground. A tile takes a corner's height
+/// from its own cells only, so on a slope its neighbour's differs; what an agent steps over is no
+/// edge.
+[[nodiscard]] bool same_corner(Vec3 a, Vec3 b, f32 climb) noexcept {
+    const f32 dx = a.x - b.x;
+    const f32 dz = a.z - b.z;
+    return (dx * dx) + (dz * dz) <= (kEdgeEpsilon * kEdgeEpsilon) &&
+           std::fabs(a.y - b.y) <= std::fmax(climb, kEdgeEpsilon);
 }
 
 /// The closest point to `p` on the triangle `a b c`. The standard Voronoi-region form: it never
@@ -294,7 +300,8 @@ bool NavMesh::connect_across(u32 slot, u32 other_slot, usize poly_index, usize h
                 tiles_[other_slot]
                     .vertices[tiles_[other_slot].corners[other.first_corner +
                                                          ((other_edge + 1) % other.corner_count)]];
-            if (!same_position(a0, b1) || !same_position(a1, b0)) {
+            if (!same_corner(a0, b1, profile_.max_climb) ||
+                !same_corner(a1, b0, profile_.max_climb)) {
                 continue;
             }
             // BOTH SIDES, here. An adjacency written one way is not an adjacency: a search from the

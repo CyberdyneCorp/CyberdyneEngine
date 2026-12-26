@@ -11,6 +11,8 @@
 namespace cy::navigation {
 namespace {
 
+/// How far from a whole number of cells a tile may be and still count as one.
+constexpr f32 kWholeCells = 0.001F;
 /// `build_tile`'s own ceiling on voxel columns per tile.
 constexpr f32 kMaxCellsPerTile = 4.0F * 1024.0F * 1024.0F;
 /// The most tiles one call visits. A region larger than this is a mistake in its bounds.
@@ -302,9 +304,21 @@ Status validate_bake_settings(const NavBakeSettings& settings) noexcept {
     return ok();
 }
 
+f32 fitted_cell_size(const NavBakeSettings& settings) noexcept {
+    if (!positive(settings.cell_size) || !positive(settings.tile_size)) {
+        return settings.cell_size;
+    }
+    const f32 asked = settings.tile_size / settings.cell_size;
+    const f32 whole = std::round(asked);
+    if (whole >= 1.0F && std::fabs(asked - whole) < kWholeCells) {
+        return settings.cell_size;
+    }
+    return settings.tile_size / std::ceil(asked);
+}
+
 NavBuildParams build_params(const NavBakeSettings& settings) noexcept {
     NavBuildParams params;
-    params.cell_size = settings.cell_size;
+    params.cell_size = fitted_cell_size(settings);
     params.cell_height = settings.cell_height;
     params.agent_radius = settings.agent_radius;
     params.agent_height = settings.agent_height;

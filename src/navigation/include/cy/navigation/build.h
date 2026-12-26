@@ -105,6 +105,16 @@ struct NavBuildParams {
     NavBuildBackend backend = NavBuildBackend::Automatic;
 };
 
+/// Something upright and thinner than a voxel column that an agent cannot stand in: a tree's trunk,
+/// a post. A capsule round the line from `foot` to `top`. It is measured rather than voxelised,
+/// because a trunk between two cell centres would leave no hole at all: every cell from which an
+/// agent would touch it is taken out, whatever the filters say.
+struct NavPillar {
+    Vec3 foot;
+    Vec3 top;
+    f32 radius = 0.0F;
+};
+
 /// The triangles a tile is built from, plus the per-triangle classification the filters read.
 ///
 /// Indices are triples. `layer`, `tag` and `area`, when non-empty, are one entry per TRIANGLE — a
@@ -116,6 +126,7 @@ struct NavSourceGeometry {
     Span<const u8> layer;
     Span<const u8> tag;
     Span<const AreaType> area;
+    Span<const NavPillar> pillars;
 };
 
 /// What a build did, so a cook reports rather than claims.

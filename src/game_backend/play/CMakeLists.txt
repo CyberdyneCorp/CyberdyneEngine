@@ -13,10 +13,13 @@ cy_add_module(
     ALIAS cy::game-backend-play
     TYPE STATIC
     SOURCES
+        src/authored_navigation.cpp
         src/authored_play.cpp
         src/gameplay_input.cpp
         src/play_camera.cpp
         src/play_ground.cpp
+        src/play_navigation.cpp
+        src/play_presence.cpp
         src/remote_input.cpp
         src/painted_strokes.cpp
         src/script_component.cpp
@@ -24,8 +27,10 @@ cy_add_module(
     PUBLIC_INCLUDE_DIRS "${CMAKE_CURRENT_SOURCE_DIR}/include"
     PUBLIC_DEPENDENCIES
         cy::abi
+        cy::core-assets
         cy::game-backend
         cy::gameplay-play
+        cy::navigation
         cy::physics-bridge
         cy::scene
         cy::scene-serialization

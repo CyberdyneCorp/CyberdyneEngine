@@ -1241,7 +1241,7 @@ registry against a recording double; `assets.rs`' own unit tests parse the exact
 go together on purpose: `cy::physics::validate` refuses a dynamic body with no collider — it has no
 volume, therefore no derived mass — so writing them separately would leave a world that cannot
 simulate for exactly one undo step. `shape=none` is the escape hatch and `scene.add-collider` is the
-other half of it; `scene.remove-body` takes the body away and records the values it had, so undo
+other half of it, and with `trigger=true` makes a volume that needs no body; `scene.remove-body` takes the body away and records the values it had, so undo
 restores the body that was there rather than a default one.
 
 The component names are the engine's own with the namespace dropped — `RigidBody`, `StaticBody`,
