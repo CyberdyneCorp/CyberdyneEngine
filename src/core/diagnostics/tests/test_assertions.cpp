@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // The assertion levels, and what each does in the configuration this was built in.
 //
 // `diagnostics-profiling-and-crash` — "Assertions and health": the engine defines checked, ensured,

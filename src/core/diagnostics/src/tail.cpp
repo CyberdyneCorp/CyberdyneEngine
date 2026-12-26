@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 #include "tail.h"
 
 #include <cy/core/diagnostics/field.h>

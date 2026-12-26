@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 #pragma once
 // The last trace records and the last log lines, kept where a crash handler can read them.
 //

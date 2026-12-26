@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
 """One file that holds a defect report: what was built, how, what it said, and how it died.
 
 `developer-workflow-and-just`, "Diagnostics are one command away", asks for "a complete reproduction

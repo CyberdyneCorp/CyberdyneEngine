@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
 """Crash the build a player has, and place the crash on its source line from the archive alone.
 
 `diagnostics-profiling-and-crash` — "Crash artefacts": "WHEN a shipping build crashes on a player's
@@ -13,7 +14,7 @@ this covers what a player's copy is: stripped, moved somewhere else, and run wit
   4. `crash_inspect.py --symbols <archive>` finds the symbols by that id and names the function, the
      file and the line that faulted.
 
-Run in every profile; the `crash-reports` gate runs it in `release`, which is the configuration a
+Run in every profile; the `profiles` gate runs it in `release`, which is the configuration a
 game ships. ELF only, as `symbols.py` is.
 """
 

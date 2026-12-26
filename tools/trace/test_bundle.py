@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
 """The defect bundle: what it holds, what it says is absent, and what it refuses.
 
 `diagnostics.crash` packs a bundle from the report a real crash left. This covers the parts a crash

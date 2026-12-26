@@ -212,6 +212,7 @@ def a_direct_build_is_the_recipes_build(scratch: pathlib.Path) -> list[str]:
 def a_local_override_is_applied_and_reported(scratch: pathlib.Path) -> list[str]:
     """`.just.local` moves the build tree with no shared file edited, and the recipe says so."""
     tree = repository(scratch)
+    shutil.copytree(ROOT / "tools" / "workflow", tree / "tools" / "workflow")
     elsewhere = tree / "elsewhere"
     elsewhere.mkdir()
     (tree / ".just.local").write_text(
@@ -226,6 +227,11 @@ def a_local_override_is_applied_and_reported(scratch: pathlib.Path) -> list[str]
         failures.append("build-clean did not report the overridden build directory")
     if f"remove {elsewhere}" not in said(clean):
         failures.append("build-clean did not act on the overridden build directory")
+    path = fake_tool(tree, "cmake", "exit 0")
+    fake_tool(tree, "ctest", "exit 0")
+    for recipe in ("build-engine", "test-unit"):
+        if f"override: CY_BUILD_DIR={elsewhere}" not in just(tree, recipe, PATH=path).stderr:
+            failures.append(f"{recipe} did not report the overridden build directory")
     effect = just(tree, "env-overrides").stdout.partition("in effect:")[2]
     failures += [f"env-overrides does not report {name}"
                  for name in ("CY_BUILD_DIR", "CY_RESERVED_CORES") if name not in effect]

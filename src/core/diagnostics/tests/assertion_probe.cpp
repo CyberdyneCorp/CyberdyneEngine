@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Fails one assertion of the level named on the command line and says what happened.
 //
 // A program of its own because three of the four levels end the process in some configuration, and

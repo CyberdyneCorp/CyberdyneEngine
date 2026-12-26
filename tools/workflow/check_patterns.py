@@ -89,7 +89,7 @@ def problem(rule: str, path: str, line: int, message: str) -> str:
 
 # --- incremental ----------------------------------------------------------------------------------
 
-FILE_TIMES = re.compile(r"\s-(?:nt|ot)\s|\s-newer\b|\bstat\s+(?:-c|-f|--format)\S*\s*\S*%[YyZm]")
+FILE_TIMES = re.compile(r"\s-[no]t\s|\s-newer\b|\bstat\s+(?:-c|-f|--format)\S*\s*\S*%[YyZm]")
 # A comparison of file times that decides nothing about what to build.
 FILE_TIME_EXCEPTIONS = {
     "_ship-stills": "picks the pictures its own run has just written, and builds nothing",

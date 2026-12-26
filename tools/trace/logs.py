@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
 """The log lines in a capture or a crash report, in time order.
 
 `diagnostics-profiling-and-crash` puts logs on the trace's own timeline, so there is no separate log
