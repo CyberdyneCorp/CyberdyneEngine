@@ -247,6 +247,26 @@ CY_TEST_CASE("input map: an authored asset cooks into the tables a game plays fr
     CY_CHECK(game.state("player.jump").just_pressed());
 }
 
+CY_TEST_CASE(
+    "input map: a context that frees the cursor frees it in the game, wherever it stands") {
+    const auto mode_of = [](std::string_view gameplay, std::string_view menu) {
+        std::string source(kSource);
+        source.replace(source.find("context gameplay priority 0"),
+                       std::string_view("context gameplay priority 0").size(), gameplay);
+        source.replace(source.find("context menu priority 10"),
+                       std::string_view("context menu priority 10").size(), menu);
+        Game game;
+        game.start(encode(cook(source, kManifest)));
+        return game.server.cursor_mode(0);
+    };
+    using cy::input::CursorMode;
+    constexpr std::string_view kGameplay = "context gameplay priority 0";
+    constexpr std::string_view kMenu = "context menu priority 10";
+    CY_CHECK(mode_of(kGameplay, kMenu) == CursorMode::Held);
+    CY_CHECK(mode_of("context gameplay priority 0 cursor held", kMenu) == CursorMode::Held);
+    CY_CHECK(mode_of("context gameplay cursor free", kMenu) == CursorMode::Free);
+}
+
 CY_TEST_CASE("input map: no path is parsed at runtime, because the payload holds none") {
     const cy::Array<u8> bytes = encode(cook(kSource, kManifest));
     const std::string_view payload(reinterpret_cast<const char*>(bytes.data()), bytes.size());

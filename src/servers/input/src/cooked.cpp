@@ -5,8 +5,8 @@
 //
 //   "CYIN" u32 version
 //   u32 action count     { text name, u32 stable id, u8 type, f32 buffer window, u8 in frame }
-//   u32 context count    { text name, i32 priority, u32 first binding, u32 binding count }
-//   u32 binding count    { u32 action index, u8 kind, u8 interpretation, u8 schemes, u8 consume,
+//   u32 context count    { text name, i32 priority, u8 cursor, u32 first binding, u32 binding count
+//   } u32 binding count    { u32 action index, u8 kind, u8 interpretation, u8 schemes, u8 consume,
 //                          u8 components, u8 processors,
 //                          components × { u8 device kind, u16 code, f32 × 3 weight },
 //                          processors × { u8 kind, f32 a, f32 b },
@@ -221,6 +221,8 @@ void read_components(Reader& in, Binding& binding) noexcept {
         CookedContext context;
         context.name = in.text();
         context.priority = static_cast<i32>(in.u32v());
+        context.cursor =
+            static_cast<CursorMode>(in.enumerator(static_cast<u32>(CursorMode::Free) + 1U));
         context.first_binding = in.u32v();
         context.binding_count = in.u32v();
         if (Status pushed = out.contexts.push_back(context); !pushed) {
@@ -261,6 +263,7 @@ void read_components(Reader& in, Binding& binding) noexcept {
                                                           Allocator& allocator) noexcept {
     MappingContext context(allocator);
     context.set_name(cooked.name);
+    context.set_cursor(cooked.cursor);
     for (u32 index = 0; index < cooked.binding_count; ++index) {
         Binding binding = tables.bindings[cooked.first_binding + index];
         binding.action = installed.actions[binding.action];
@@ -291,6 +294,7 @@ Status encode_input_tables(const InputTables& tables, Array<u8>& out) noexcept {
     for (const CookedContext& context : tables.contexts) {
         writer.text(context.name);
         writer.u32v(static_cast<u32>(context.priority));
+        writer.u8v(static_cast<u8>(context.cursor));
         writer.u32v(context.first_binding);
         writer.u32v(context.binding_count);
     }

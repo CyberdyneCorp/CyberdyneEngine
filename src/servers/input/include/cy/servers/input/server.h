@@ -98,6 +98,9 @@ public:
     [[nodiscard]] Expected<ContextHandle, Error> register_context(
         MappingContext&& context) noexcept;
     [[nodiscard]] const MappingContext* context(ContextHandle handle) const noexcept;
+    /// What a window does with the cursor for `user`: free while any context on their stack asks
+    /// for that, so a menu pushed over a game that holds it has one, and held otherwise.
+    [[nodiscard]] CursorMode cursor_mode(u32 user) const noexcept;
 
     /// Called once every action is declared. Sizes each user's records; refuses to run twice with a
     /// different action count, because a user's arrays are what the evaluation path indexes.

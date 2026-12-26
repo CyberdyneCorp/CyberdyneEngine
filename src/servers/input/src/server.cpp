@@ -132,6 +132,21 @@ const MappingContext* InputServer::context(ContextHandle handle) const noexcept 
     return contexts_[handle.index()];
 }
 
+CursorMode InputServer::cursor_mode(u32 user) const noexcept {
+    if (user >= user_count()) {
+        return CursorMode::Held;
+    }
+    const InputUser& target = *users_[user];
+    for (u32 slot = 0; slot < target.context_count(); ++slot) {
+        const ContextStackEntry& entry = target.context_at(slot);
+        const MappingContext* pushed = entry.active ? context(entry.context) : nullptr;
+        if (pushed != nullptr && pushed->cursor() == CursorMode::Free) {
+            return CursorMode::Free;
+        }
+    }
+    return CursorMode::Held;
+}
+
 Status InputServer::finalize_declarations() noexcept {
     if (!initialised_) {
         return fail(ErrorCode::Unavailable, "input: initialize() before finalize_declarations()");

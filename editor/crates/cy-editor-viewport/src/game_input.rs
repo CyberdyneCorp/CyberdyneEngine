@@ -21,6 +21,9 @@ const MOVE_X: &str = "mouse/moveX";
 const MOVE_Y: &str = "mouse/moveY";
 const WHEEL_X: &str = "mouse/wheelX";
 const WHEEL_Y: &str = "mouse/wheel";
+/// Where a free cursor is, as shares of the picture: the runtime draws it at a size of its own.
+const POSITION_X: &str = "mouse/positionX";
+const POSITION_Y: &str = "mouse/positionY";
 
 /// Whether the game has the keyboard and mouse, what it holds, and what it has yet to be told.
 #[derive(Clone, PartialEq, Debug, Default)]
@@ -81,6 +84,22 @@ impl GameInput {
     pub fn wheel(&mut self, right: f32, up: f32) {
         self.add(WHEEL_X, right);
         self.add(WHEEL_Y, up);
+    }
+
+    /// The cursor is at this share of the picture, from its top left. Outside it is below 0 or above 1.
+    pub fn pointed(&mut self, across: f32, down: f32) {
+        if !self.captured || !across.is_finite() || !down.is_finite() {
+            return;
+        }
+        // Only where it is now matters, unless something was pressed on the way.
+        if let [.., (x, was_across), (y, was_down)] = self.pending.as_mut_slice()
+            && (*x, *y) == (POSITION_X, POSITION_Y)
+        {
+            (*was_across, *was_down) = (across, down);
+            return;
+        }
+        self.pending.push((POSITION_X, across));
+        self.pending.push((POSITION_Y, down));
     }
 
     /// Add to a motion the batch already has, unless a press came between: the order matters then.
@@ -209,6 +228,30 @@ mod tests {
         input.press("keyboard/w", true);
         assert_eq!(input.take_batch(), Some(encode(false, &[])));
         assert_eq!(input.take_batch(), pressed);
+    }
+
+    #[test]
+    fn a_free_cursor_is_where_it_was_when_each_button_went_down() {
+        let mut input = captured();
+        input.pointed(0.1, 0.2);
+        input.pointed(0.25, 0.5);
+        input.press("mouse/left", true);
+        input.pointed(0.75, 1.5);
+        let expected = encode(
+            true,
+            &[
+                (POSITION_X, 0.25),
+                (POSITION_Y, 0.5),
+                ("mouse/left", 1.0),
+                (POSITION_X, 0.75),
+                (POSITION_Y, 1.5),
+            ],
+        );
+        assert_eq!(input.take_batch(), Some(expected));
+        input.end();
+        assert!(input.take_batch().is_some());
+        input.pointed(0.5, 0.5);
+        assert_eq!(input.take_batch(), None);
     }
 
     #[test]

@@ -354,7 +354,9 @@ Status PlayHost::window_events() noexcept {
 
 void PlayHost::hold_mouse() noexcept {
     Platform& platform = *platform_;
-    const bool hold = pause_.hold_mouse();
+    // A game that points at things keeps the cursor (`input::CursorMode`).
+    const bool hold =
+        pause_.hold_mouse() && game_->input().cursor_mode(0) == input::CursorMode::Held;
     if (hold == held_ || !platform.display.has_feature(Feature::RelativeMouse)) {
         return;
     }

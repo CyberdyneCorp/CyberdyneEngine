@@ -137,12 +137,19 @@ Status RemoteInput::decode(u32 schema_version, Span<const u8> batch, bool& focus
     return reader.at_end() ? ok() : refuse("the game input batch has bytes after its last event");
 }
 
+f32 RemoteInput::scale_of(input::Control control) const noexcept {
+    if (control == input::mouse_control(input::MouseControl::PositionX)) {
+        return picture_.x;
+    }
+    return control == input::mouse_control(input::MouseControl::PositionY) ? picture_.y : 1.0F;
+}
+
 void RemoteInput::submit(const Event& event, Nanoseconds now) noexcept {
     input::DeviceEvent submitted;
     submitted.timestamp = now;
     submitted.device = event.control.kind == input::DeviceKind::Keyboard ? keyboard_ : mouse_;
     submitted.control = event.control;
-    submitted.value = event.value;
+    submitted.value = event.value * scale_of(event.control);
     server_->submit(submitted);
     if (!is_held_control(event.control)) {
         return;
