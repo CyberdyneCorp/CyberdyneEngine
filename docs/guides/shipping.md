@@ -272,8 +272,8 @@ a build tree it finds no manifest beside the executable and changes nothing. Fro
    back out of the verified chunks into `<user cache>/content/<manifest digest>/` on the first
    launch; every later launch re-verifies those files by digest and rewrites only what does not
    match. A cached file is never trusted because it exists. Copies of the game started at the same moment
-   fill one cache without waiting for each other: each writes a file under a name of its own and moves it
-   into place whole. What a killed launch left half written is never read, and goes after an hour.
+   fill one cache together: each writes a file under a name of its own and moves it into place whole, unless
+   another copy already has. What a killed launch left half written is never read, and goes after an hour.
 4. **Crash reports** go to `<user data>/crashes/` through the engine's crash handler
    (`cy/core/diagnostics/crash.h`), stamped with the game, version, target and revision.
 5. **The settings file**, `<user config>/settings.cfg`, is read — or written with every default

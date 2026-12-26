@@ -8,4 +8,6 @@
   copies at once over ten caches and ten settings files; a killed launch's leftovers
 - [x] 2.2 Each fails with the old code, and a real package started in pairs (`evidence/first-launch.txt`)
 - [x] 2.3 `tools/ship/README.md` and `docs/guides/shipping.md`
-- [ ] 2.4 The Windows and macOS legs (continuous integration only)
+- [x] 2.4 A whole file is never replaced, found by the Windows leg; `a launch never replaces a whole file another
+  copy is already playing from` fails on every platform without it
+- [ ] 2.5 The Windows and macOS legs (continuous integration only)
