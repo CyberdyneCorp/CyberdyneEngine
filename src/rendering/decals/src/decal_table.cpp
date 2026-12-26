@@ -3,6 +3,7 @@
 
 #include <cy/backends/rhi/access.h>
 #include <cy/backends/rhi/command_buffer.h>
+#include <cy/backends/rhi/mapped_memory.h>
 #include <cy/rendering/decals/decal_table.h>
 #include <cy/rendering/graph/executor.h>
 #include <cy/rendering/graph/graph.h>
@@ -429,7 +430,7 @@ Status DecalTableTexture::stage(Span<const u32> words) noexcept {
         return fail(ErrorCode::Internal, "the decal table staging buffer is not mapped");
     }
     const usize size = static_cast<usize>(kDecalTableWidth) * rows_ * sizeof(u32);
-    std::memset(mapped, 0, size);
+    rhi::fill_mapped(mapped, 0, size);
     std::memcpy(mapped, words.data(), words.size() * sizeof(u32));
     uploads_ += 1;
     return ok();
@@ -474,7 +475,7 @@ Status DecalTableTexture::upload(Span<const u32> words) noexcept {
     // A word's bytes in memory order ARE the texel's red, green, blue and alpha on a little-endian
     // host, which is every host the engine builds for; `cyDecalWordFromTexel` reads them back in
     // that order.
-    std::memset(mapped, 0, static_cast<usize>(size));
+    rhi::fill_mapped(mapped, 0, static_cast<usize>(size));
     std::memcpy(mapped, words.data(), words.size() * sizeof(u32));
 
     UploadRecording recording;

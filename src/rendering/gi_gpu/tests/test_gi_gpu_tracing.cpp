@@ -1763,65 +1763,82 @@ CY_TEST_CASE("what stage 3 costs on this device: the gather at its budget and th
         {"escalation, hardware world tier", GpuTierMode::Tiered, true},
     };
     OpenFloor open;
-    for (const bool outdoors : {false, true}) {
-        constexpr u32 kFactor = 4;
-        const ScreenFixture screen =
-            outdoors ? ScreenFixture(open.service, nullptr, kWidth / kFactor, kHeight / kFactor,
-                                     Vec3{0.0F, 1.6F, 0.0F}, 0.12F)
-                           .upscaled(kFactor)
-                     : ScreenFixture(room, kWidth / kFactor, kHeight / kFactor).upscaled(kFactor);
-        gi::ScreenView view = screen.view();
-        view.max_steps = 64;
-        const std::vector<GpuTierRay> rays = screen.rays(1, outdoors ? 30.0F : 8.0F);
-        u32 plain_reads = 0;
-        u32 accelerated_reads = 0;
-        for (const Timing& timing : timings) {
-            if (timing.hardware && !hardware) {
-                continue;
-            }
-            TierRig rig(gpu.device(), room, timing.hardware, description);
-            GpuTierTracer tiers(rig.cache);
-            gi::TieredTracer::Config config;
-            tiers.set_config(config);
-            tiers.set_cache_frame(kCacheFrame);
+    constexpr u32 kFactor = 4;
+    struct Scene {
+        const char* what = nullptr;
+        ScreenFixture screen;
+        f32 reach = 0.0F;
+    };
+    const Scene scenes[] = {
+        {"closed room", ScreenFixture(room, kWidth / kFactor, kHeight / kFactor).upscaled(kFactor),
+         8.0F},
+        {"open ground",
+         ScreenFixture(open.service, nullptr, kWidth / kFactor, kHeight / kFactor,
+                       Vec3{0.0F, 1.6F, 0.0F}, 0.12F)
+             .upscaled(kFactor),
+         30.0F},
+    };
+    const std::vector<GpuTierRay> scene_rays[] = {scenes[0].screen.rays(1, scenes[0].reach),
+                                                  scenes[1].screen.rays(1, scenes[1].reach)};
+    u32 plain_reads = 0;
+    u32 accelerated_reads = 0;
+    // One cache a world tier and one upload a scene, for every mode that can share them: at this
+    // size both cost more than the batches that are timed.
+    for (const bool use_hardware : {false, true}) {
+        if (use_hardware && !hardware) {
+            continue;
+        }
+        TierRig rig(gpu.device(), room, use_hardware, description);
+        GpuTierTracer tiers(rig.cache);
+        gi::TieredTracer::Config config;
+        tiers.set_config(config);
+        tiers.set_cache_frame(kCacheFrame);
+        rig.cache.set_timing(true);
+        for (usize scene = 0; scene < std::size(scenes); ++scene) {
+            const std::vector<GpuTierRay>& rays = scene_rays[scene];
+            gi::ScreenView view = scenes[scene].screen.view();
+            view.max_steps = 64;
             gi::TraceBudget budget;
             budget.world_rays = static_cast<u32>(rays.size());
             budget.escalations = static_cast<u32>(rays.size());
             tiers.set_budget(budget);
             CY_REQUIRE(tiers.set_view(&view).has_value());
-            rig.cache.set_timing(true);
             // The rays once and the counters only: what is timed is the device, and the host's
             // share of a 1080p batch — two million rays written and read — is the case's budget.
             CY_REQUIRE(tiers.set_rays({rays.data(), rays.size()}).has_value());
-            GpuTierCounters counters;
-            f64 best = 1.0e9;
-            for (u32 repeat = 0; repeat < 3; ++repeat) {
-                CY_REQUIRE(run_frame(gpu.device(), [&](rendering::RenderGraph& graph) {
-                    return tiers.declare(graph, timing.mode);
-                }));
-                CY_REQUIRE(tiers.read_back({}, counters).has_value());
-                const GpuDispatchTime time = rig.cache.last_time();
-                CY_REQUIRE(time.valid);
-                best = std::min(best, time.milliseconds);
+            for (const Timing& timing : timings) {
+                if (timing.hardware != use_hardware) {
+                    continue;
+                }
+                GpuTierCounters counters;
+                f64 best = 1.0e9;
+                for (u32 repeat = 0; repeat < 3; ++repeat) {
+                    CY_REQUIRE(run_frame(gpu.device(), [&](rendering::RenderGraph& graph) {
+                        return tiers.declare(graph, timing.mode);
+                    }));
+                    CY_REQUIRE(tiers.read_back({}, counters).has_value());
+                    const GpuDispatchTime time = rig.cache.last_time();
+                    CY_REQUIRE(time.valid);
+                    best = std::min(best, time.milliseconds);
+                }
+                std::fprintf(stderr,
+                             "  cost: %s, %s, %zu rays at %ux%u: %.3f ms (%u escalated, %u depth "
+                             "texels read)\n",
+                             scenes[scene].what, timing.what, rays.size(), kWidth, kHeight, best,
+                             counters.escalations, counters.depth_reads);
+                CY_CHECK_GT(best, 0.0);
+                // Left as the open ground's, the scene the pyramid is for.
+                if (timing.mode == GpuTierMode::Screen) {
+                    plain_reads = counters.depth_reads;
+                } else if (timing.mode == GpuTierMode::ScreenAccelerated) {
+                    accelerated_reads = counters.depth_reads;
+                }
             }
-            std::fprintf(stderr,
-                         "  cost: %s, %s, %zu rays at %ux%u: %.3f ms (%u escalated, %u depth "
-                         "texels read)\n",
-                         outdoors ? "open ground" : "closed room", timing.what, rays.size(), kWidth,
-                         kHeight, best, counters.escalations, counters.depth_reads);
-            CY_CHECK_GT(best, 0.0);
-            if (timing.mode == GpuTierMode::Screen) {
-                plain_reads = counters.depth_reads;
-            } else if (timing.mode == GpuTierMode::ScreenAccelerated) {
-                accelerated_reads = counters.depth_reads;
-            }
-            room.service.set_mirror(nullptr);
         }
-        if (outdoors) {
-            // The pyramid's claim at the resolution it is for, where there is screen to cross.
-            CY_CHECK_LT(static_cast<f64>(accelerated_reads), static_cast<f64>(plain_reads) * 0.5);
-        }
+        room.service.set_mirror(nullptr);
     }
+    // The pyramid's claim at the resolution it is for, where there is screen to cross.
+    CY_CHECK_LT(static_cast<f64>(accelerated_reads), static_cast<f64>(plain_reads) * 0.5);
     CY_CHECK_EQ(gpu.fixture.validation_errors(), 0U);
 }
 

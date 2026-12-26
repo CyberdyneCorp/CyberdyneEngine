@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+#include <cy/backends/rhi/mapped_memory.h>
 #include <cy/rendering/gi_gpu/gpu_scene.h>
 
 #include <cy/backends/rhi/validation.h>
@@ -502,7 +503,7 @@ Expected<FieldUploadReport, Error> GpuGiScene::upload_field(
     field_window_ = window;
     if (report.full) {
         auto* table = static_cast<u32*>(mapped(kPageTable));
-        std::memset(table, 0xFF, static_cast<usize>(sizes_[kPageTable]));
+        rhi::fill_mapped(table, 0xFF, static_cast<usize>(sizes_[kPageTable]));
         writes_.wrote(kPageTable, 0, sizes_[kPageTable]);
         field.visit_bricks(
             [&](const gi::FieldBrickChange& change) { apply_brick(field, change, report); });

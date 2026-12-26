@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+#include <cy/backends/rhi/mapped_memory.h>
 #include <cy/rendering/gi_gpu/gpu_debug_view.h>
 
 #include <cy/backends/rhi/validation.h>
@@ -247,7 +248,7 @@ Status GpuGiDebugView::create_resources() noexcept {
         Expected<rhi::BufferHandle, Error> buffer = device_->create_buffer(description);
         if (buffer) {
             if (void* mapped = device_->buffer_mapped_pointer(*buffer); mapped != nullptr) {
-                std::memset(mapped, 0, static_cast<usize>(size));
+                rhi::fill_mapped(mapped, 0, static_cast<usize>(size));
             }
         }
         return buffer;
