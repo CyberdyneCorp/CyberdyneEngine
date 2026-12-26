@@ -619,3 +619,17 @@ CY_TEST_CASE("what a behaviour marks is outlined with everything below it, and n
     CY_REQUIRE(yard_.game->gather_marks(marks).has_value());
     CY_CHECK(marks.empty());
 }
+
+CY_TEST_CASE("the solver has room for two bodies on each node, and the trees") {
+    std::string nodes(kTypes);
+    constexpr u32 kNodes = 1100;
+    for (u32 index = 0; index < kNodes; ++index) {
+        nodes += "node " + std::to_string(index) + " - \"test\" \"Crate\"\n";
+    }
+    ser::World large(allocator());
+    CY_REQUIRE(ser::read_world(nodes, "worlds/large.cyworld", large).has_value());
+    CY_REQUIRE_EQ(large.nodes().size(), kNodes);
+    CY_CHECK_EQ(cy::game_backend::play_body_capacity(large, {}), kNodes * 2U);
+    const ser::World none(allocator());
+    CY_CHECK_EQ(cy::game_backend::play_body_capacity(none, {}), 1024U);
+}

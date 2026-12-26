@@ -46,6 +46,12 @@ struct TrunkStand;
 /// Whether any node of `world` runs a behaviour: whether playing it needs a module.
 [[nodiscard]] bool has_behaviours(const scene::serialization::World& world);
 
+/// How many bodies the solver needs room for to play `world`: two for each node, the trees' trunks,
+/// and some that behaviours make. One rule, so that a world Play runs is not refused in its
+/// package.
+[[nodiscard]] u32 play_body_capacity(const scene::serialization::World& world,
+                                     const TrunkStand& trunks) noexcept;
+
 struct AuthoredPlayStart {
     /// The project's module. Not needed by a world with no `ScriptBehaviour`.
     std::string library;

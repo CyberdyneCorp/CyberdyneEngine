@@ -99,7 +99,7 @@ public:
                                const cy::game_backend::TrunkStand& trunks) noexcept {
         cy::gameplay::PlayConfiguration configuration;
         configuration.physics = &solver;
-        configuration.body_capacity += trunks.bodies();
+        configuration.body_capacity = cy::game_backend::play_body_capacity(*world_, trunks);
         configuration.gameplay_tick = &tick_gameplay;
         configuration.gameplay_user = this;
         Status ready = sound_.initialize();

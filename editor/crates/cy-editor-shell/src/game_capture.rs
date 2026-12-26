@@ -145,7 +145,9 @@ impl GameCapture {
     fn beside_the_game(&self, position: egui::Pos2) -> bool {
         self.active()
             && self.cursor_free
-            && self.picture.is_some_and(|picture| !picture.contains(position))
+            && self
+                .picture
+                .is_some_and(|picture| !picture.contains(position))
     }
 
     /// Another window has the keyboard, and the releases go to it.

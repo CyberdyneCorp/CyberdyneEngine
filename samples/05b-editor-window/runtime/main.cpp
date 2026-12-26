@@ -1149,7 +1149,8 @@ void answer_play(Host& host, const runtime::EditorRequest& request) noexcept {
                     : game_backend::TrunkStand{};
             // Until the editor has asked for them, no plant has a key.
             const bool grown = foliage != nullptr && !foliage->keys().empty();
-            configuration.body_capacity = (kWorldCapacity * 2) + trunks.bodies();
+            configuration.body_capacity =
+                game_backend::play_body_capacity(host.view_world->world(), trunks);
             // The mode the editor asked for, carried into the session so that `enter` refuses one
             // this build cannot run rather than this function having to remember to.
             configuration.mode = host.play_mode;

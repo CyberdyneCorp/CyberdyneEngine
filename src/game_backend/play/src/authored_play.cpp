@@ -129,6 +129,11 @@ bool has_behaviours(const ser::World& world) {
     });
 }
 
+u32 play_body_capacity(const ser::World& world, const TrunkStand& trunks) noexcept {
+    constexpr u32 kFewest = 1024;
+    return std::max(kFewest, static_cast<u32>(world.nodes().size()) * 2U) + trunks.bodies();
+}
+
 struct AuthoredPlay::Running {
     Running(Allocator& allocator, gameplay::PlaySession& session, const ser::World& world) noexcept
         : play(&session),

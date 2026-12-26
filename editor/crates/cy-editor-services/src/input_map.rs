@@ -27,8 +27,7 @@ const DEFAULT_IDENTITY: &str = include_str!("input_map/default.cyinput-ids");
 const MAX_CONTROLS: usize = 4;
 const MAX_PROCESSORS: usize = 6;
 const MAX_NAME: usize = 64;
-const CONTEXT_LINE: &str =
-    "a context line is `context <name> [priority <n>] [cursor held|free]`";
+const CONTEXT_LINE: &str = "a context line is `context <name> [priority <n>] [cursor held|free]`";
 
 /// Every control there is a name for, by device. `src/servers/input/src/types.cpp`.
 pub const CONTROLS: [(&str, &[&str]); 4] = [
