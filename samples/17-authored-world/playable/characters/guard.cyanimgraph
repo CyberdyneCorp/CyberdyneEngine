@@ -1,0 +1,30 @@
+cygraph 1
+graph "guard" version 1
+capability
+deterministic true
+node 1 "pose.clip" v1 {
+    prop "clip" : "name" = "Idle"
+    prop "duration" : "float" = (2.5, 0, 0, 0, 0)
+    prop "events" : "name" = ""
+    prop "loop" : "bool" = (0, 0, 0, 0, 1)
+    prop "time_parameter" : "name" = (0, 0, 0, 0, 0)
+}
+node 2 "pose.state" v1 {
+    prop "name" : "name" = "idle"
+}
+node 3 "pose.clip" v1 {
+    prop "clip" : "name" = "Jog"
+    prop "duration" : "float" = (0.9333333, 0, 0, 0, 0)
+    prop "events" : "name" = ""
+    prop "loop" : "bool" = (0, 0, 0, 0, 1)
+    prop "time_parameter" : "name" = (0, 0, 0, 0, 0)
+}
+node 4 "pose.state" v1 {
+    prop "name" : "name" = "jog"
+}
+link 1 "pose" -> 2 "pose"
+link 3 "pose" -> 4 "pose"
+layout 1 at 16 16
+layout 2 at 230 16
+layout 3 at 16 260
+layout 4 at 230 260

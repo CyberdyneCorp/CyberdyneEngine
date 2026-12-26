@@ -56,7 +56,8 @@ std::vector<GraphUse> graph_uses(const ser::World& world) {
                          bool shaded) {
         std::string reference = window::ComponentReader(world, node, type).text(field);
         if (is_graph(reference)) {
-            uses.push_back({std::string(world.text(node.name)), std::move(reference), shaded});
+            uses.push_back({std::string(world.text(node.name)), std::move(reference), shaded,
+                            window::ComponentReader(world, node, "MeshRenderer").text("mesh")});
         }
     };
     for (const ser::WorldNode& node : world.nodes()) {

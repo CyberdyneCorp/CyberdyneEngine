@@ -8,15 +8,18 @@
   3. PLAYED      unpacked outside the checkout, with a recorded input: the player walks the terrain and
                  pushes a crate, the crate strikes the post, the post's behaviour opens the gate, the
                  player walks through and carries off the relic, and the guard finds its way round a wall
-                 to them. Twice, with the same digest of every tick, opening no file of the checkout or the
-                 project. Without the input, the gate stays shut. Once more with an
-                 output device: its sounds are heard, and the digests are what they were in silence.
+                 to them, jogging and facing where it goes. Twice, with the same digest of every tick,
+                 opening no file of the checkout or the project. Without the input, the gate stays shut.
+                 Once more with an output device: its sounds are heard, and the digests are what they were
+                 in silence.
   4. AS PLAY     the editor's Play mode over the same export, module and input leaves every node, every
                  export and every tick's digest the same.
   5. ITS KEYS    the same level whose project declares its own input actions is played by its own keys and
                  not by the engine's, the same in the game and in Play, and a bad line in them is refused.
-  6. CHECKED     an altered and a missing module are refused by name at launch.
-  7. ITS OWN     the artefact, the program, the window, the icon, the menu entry and the player's folder
+  6. DRAWN       the package's picture has its guard posed, and its effect with as many motes as its
+                 object asks for, over the fire.
+  7. CHECKED     an altered and a missing module are refused by name at launch.
+  8. ITS OWN     the artefact, the program, the window, the icon, the menu entry and the player's folder
                  are named by the project, and it starts from the menu's link.
 
 smoke.playable_world_faults (`--faults`) — the same level with something wrong in it.
@@ -38,6 +41,7 @@ engine, and what the bake recorded is kept as a script of its own.
 from __future__ import annotations
 
 import argparse
+import math
 import os
 import re
 import shutil
@@ -75,6 +79,12 @@ GUARD, WALL = 35.0, 31.0
 #: That wall's shape, and the name a refusal gives the level's navigation.
 GUARDED_BY = "assets/primitives/GuardWall.cyprim"
 NAVIGATION = "navigation world 1"
+#: Two frames of the recording between which the guard is on its way.
+CHASING = (640, 645)
+#: Where act_drawn looks at the embers and at the guard from, and which way.
+FIRE_EYE, GUARD_EYE = ("22,1.9,28", "-0.18,-0.2,-1"), ("35,1.4,15.8", "0,0.1,-1")
+#: Where its pictures, 320 by 180, have them.
+EMBERS, GUARD_BOX = (65, 20, 135, 120), (100, 90, 220, 180)
 
 
 def importer(build_dir: Path) -> Path:
@@ -82,6 +92,18 @@ def importer(build_dir: Path) -> Path:
     found = build_dir / "tools" / "import" / package.exe("cy_import_cli", package.host_target())
     expect(found.is_file(), f"{found} was not built")
     return found
+
+
+def bake_rigs(build_dir: Path, project: Path, scratch: Path) -> None:
+    """Every animation graph of the level, on the character it is beside: what the editor's animation
+    panel does through its running engine, which a script's headless editor has not."""
+    baker = next((build_dir / "samples" / GAME.directory).rglob(
+        package.exe("cy_world_rig_bake", package.host_target())), None)
+    expect(baker is not None, "cy_world_rig_bake was not built")
+    for graph in sorted((project / "characters").glob("*.cyanimgraph")):
+        baked = run([baker, project, graph.relative_to(project),
+                     graph.with_suffix(".glb").relative_to(project)], scratch)
+        expect(baked.returncode == 0, f"{graph.name} was not baked: {baked.stdout}{baked.stderr}")
 
 
 def act_author(editor: Path, build_dir: Path, scratch: Path, report: Report,
@@ -99,6 +121,7 @@ def act_author(editor: Path, build_dir: Path, scratch: Path, report: Report,
     expect(authored.returncode == 0, f"the editor did not author the level:\n"
            f"{authored.stdout[-1500:]}{authored.stderr[-1500:]}")
     report.did("the editor makes the level from its script")
+    bake_rigs(build_dir, project, scratch)
     return package.export_world(editor, project, WORLD)
 
 
@@ -150,7 +173,10 @@ def made_files(world: package.AuthoredWorld) -> list[tuple[Path, Path]]:
     """Everything the script and the export write, and where the sample keeps it."""
     shapes = sorted((world.project / "assets").rglob("*.cyprim"))
     shapes += sorted((world.project / ".cy" / "cooked").glob("*.cyasset"))
-    shapes += sorted((world.project / "textures").glob("*.import"))
+    shapes += sorted(path for folder in ("textures", "characters")
+                     for path in (world.project / folder).glob("*.import"))
+    shapes += sorted(path for path in (world.project / ".cy/cooked/animation").rglob("*")
+                     if path.is_file())
     return [(world.project / WORLD, SAMPLE / WORLD), (world.export, EXPORT),
             *((shape, SAMPLE / shape.relative_to(world.project)) for shape in shapes)]
 
@@ -179,15 +205,17 @@ def act_package(build: package.Build, world: package.AuthoredWorld, scratch: Pat
     source = [name for name in names if re.search(r"\.(swift|swiftmodule|cyworld|cyscript)$|swiftc", name)]
     expect(not source, f"the package carries source: {source}")
     expect(any(name.endswith(package.MODULE) for name in names), "the package carries no module")
+    authored = [name for name in names if re.search(r"\.(glb|cyanimgraph|cyvfxdoc|cyvfxmodule)$", name)]
+    expect(not authored, f"the package carries what only the editor reads: {authored}")
     report.did("the level is packaged with its module and no source", f"{len(names)} files")
     return root
 
 
 def played(command: list, scratch: Path, name: str, script: Path | None, trace: Path | None = None,
-           environment: dict | None = None,
-           audio: str = "off") -> tuple[str, subprocess.CompletedProcess]:
+           environment: dict | None = None, audio: str = "off",
+           frames: int = 1000) -> tuple[str, subprocess.CompletedProcess]:
     state = scratch / f"{name}.state"
-    full = [*command, "--play", "--headless", "--fixed-clock", "--frames", "1000", "--audio", audio,
+    full = [*command, "--play", "--headless", "--fixed-clock", "--frames", frames, "--audio", audio,
             "--state", state]
     if script is not None:
         full += ["--input-script", script]
@@ -275,6 +303,104 @@ def play_reference(build: package.Build) -> Path:
         package.exe("cy_world_play_reference", package.host_target())))
     expect(bool(found), "cy_world_play_reference was not built")
     return found[0]
+
+
+def name_hash(name: str) -> int:
+    """CY_NAME_HASH of cy_abi.h: what the state calls an animator's state by."""
+    value = 14695981039346656037
+    for byte in name.encode():
+        value = (value ^ byte) * 1099511628211 % (1 << 64)
+    return value
+
+
+def shown_state(state: str) -> tuple[int, int]:
+    """The animation the guard is in, and the one it is changing to: 0 for none."""
+    line = re.search(r"^animator Guard ([0-9a-f]{16}) ([0-9a-f]{16}) ", state, re.MULTILINE)
+    expect(line is not None, "the guard is not animated")
+    return int(line.group(1), 16), int(line.group(2), 16)
+
+
+def act_animated(root: Path, caught: str, scratch: Path, report: Report) -> None:
+    """The guard on its way, two frames apart: it jogs, facing where it goes. At the end it stands."""
+    environment = clean_environment(scratch / "user", traced=False)
+    before, after = (played([executable_of(root, YARD)], scratch, f"chasing-{frames}", INPUT, None,
+                            environment, frames=frames)[0] for frames in CHASING)
+    # Both frames are after a new path to the player: one that began its jog again would be changing to it.
+    expect(shown_state(before) == shown_state(after) == (name_hash("jog"), 0),
+           "the guard does not jog on while it walks its path")
+    expect(shown_state(caught) == (name_hash("idle"), 0),
+           "the guard does not stand once it has caught the player")
+    (x, _, z), (_, sine, _, cosine) = (floats(after, "node Guard")[part] for part in (slice(3), slice(3, 7)))
+    from_x, _, from_z = floats(before, "node Guard")[:3]
+    went = math.hypot(x - from_x, z - from_z)
+    expect(went > 0.05, f"the guard is not on its way at frame {CHASING[1]}")
+    # Half the angle about the vertical; at none it faces -Z.
+    along = -((x - from_x) * 2 * sine * cosine + (z - from_z) * (cosine ** 2 - sine ** 2)) / went
+    expect(along > 0.8, f"the guard faces {along:.2f} of the way it goes")
+    report.did("the guard jogs on its way, facing it, and stands at its end")
+
+
+def drawn(root: Path, scratch: Path, name: str, ticks: int, eye: tuple[str, str]) -> tuple[Path, int] | None:
+    """The package's picture after `ticks` steps, and the motes in it; None where nothing can draw it."""
+    picture = scratch / f"{name}-{ticks}.png"
+    told = run([executable_of(root, YARD), "--picture", picture, "--size", "320x180", "--at", eye[0],
+                "--look", eye[1], "--fov", "0.9", "--seconds", "0", "--ticks", ticks], scratch,
+               env=clean_environment(scratch / "user", traced=False))
+    if "no Vulkan device" in told.stderr:
+        return None
+    expect(told.returncode == 0, f"the game drew nothing: {told.stdout}{told.stderr}")
+    shown = re.search(r"characters=1 effects=1 particles=(\d+)", told.stdout)
+    expect(shown is not None, f"not shown: {told.stdout}")
+    return picture, int(shown.group(1))
+
+
+def warm(picture, box: tuple[int, int, int, int]) -> int:
+    """The pixels of `box` that are as orange as an ember; nothing else there is."""
+    return sum(red > blue + 90 for red, _, blue in picture.crop(box).getdata())
+
+
+def armour(picture, box: tuple[int, int, int, int]) -> set[tuple[int, int]]:
+    """Where a box of a picture is the dark blue of the guard, which nothing else there is."""
+    left, top, right, bottom = box
+    return {(x, y) for y in range(top, bottom) for x in range(left, right)
+            for red, green, blue in [picture.getpixel((x, y))]
+            if blue < 140 and blue > 1.6 * red and blue > 1.25 * green}
+
+
+def act_drawn(root: Path, scratch: Path, report: Report) -> None:
+    """The embers after 1, 20 and 120 steps, and the guard at its post after 60, when it has come down on
+    the ground, and 120. The embers are simulated in every second step, and their object asks for three
+    motes each time where their document says two: none after one step, 30 after 20."""
+    fire = [drawn(root, scratch, "embers", ticks, FIRE_EYE) for ticks in (1, 20, 120)]
+    post = [drawn(root, scratch, "guard", ticks, GUARD_EYE) for ticks in (60, 120)]
+    if None in fire or None in post:
+        report.not_evaluated("the package draws its character and effect", "no Vulkan device")
+        return
+    particles = [count for _, count in fire]
+    expect(particles[:2] == [0, 30] and particles[2] > 100,
+           f"after 1, 20 and 120 steps the game drew {particles} motes, not 0, 30 and over 100")
+    report.did("the package draws its character posed, and as many motes as its effect's object asks",
+               f"{particles[2]} after two seconds")
+    try:
+        from PIL import Image
+    except ImportError:
+        report.not_evaluated("the guard and the embers move in the picture", "Pillow is not installed")
+        return
+
+    def read(picture: tuple[Path, int]):
+        return Image.open(picture[0]).convert("RGB")
+
+    glowing = [warm(read(picture), EMBERS) for picture in (fire[0], fire[-1])]
+    expect(glowing[0] == 0 and glowing[1] > 15, f"the embers' pixels went from {glowing[0]} to "
+           f"{glowing[1]}: they are not in the picture")
+    before, after = (armour(read(picture), GUARD_BOX) for picture in post)
+    expect(min(len(before), len(after)) > 1000,
+           f"the guard is {len(before)} and {len(after)} pixels: it is not drawn at its post")
+    # The grass before its boots changes some 20 pixels of one that is not posed; its breath, over 300.
+    breath = len(before ^ after)
+    expect(breath > 100, f"a second of breathing changed {breath} of the guard's pixels")
+    report.did("the embers are in the picture over their fire, and the guard breathes at its post",
+               f"{glowing[1]} pixels of embers")
 
 
 def act_as_play(build: package.Build, world: package.AuthoredWorld, packaged: str, scratch: Path,
@@ -455,7 +581,9 @@ def play_through(build: package.Build, world: package.AuthoredWorld, scratch: Pa
     act_named(root, scratch, report)
     packaged = act_play(root, world, scratch, report)
     act_as_play(build, world, packaged, scratch, report)
+    act_animated(root, packaged, scratch, report)
     act_own_input(build, world, packaged, scratch, report)
+    act_drawn(root, scratch, report)
     act_checked(root, scratch, report)
 
 
@@ -478,7 +606,8 @@ def main(argv: list[str] | None = None) -> int:
                 rebake(editor, build_dir, arguments.profile, arguments.runtime, scratch, report)
             world = act_author(editor, build_dir, scratch, report)
             if arguments.update:
-                shutil.rmtree(SAMPLE / "assets", ignore_errors=True)
+                for folder in ("assets", ".cy/cooked"):
+                    shutil.rmtree(SAMPLE / folder, ignore_errors=True)
                 for made, kept in made_files(world):
                     kept.parent.mkdir(parents=True, exist_ok=True)
                     shutil.copyfile(made, kept)

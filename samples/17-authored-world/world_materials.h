@@ -21,6 +21,8 @@ struct GraphUse {
     std::string reference;
     /// Drawn by the graph's shader. A terrain layer takes the graph's colour and nothing else.
     bool shaded = false;
+    /// The mesh the object draws with it, when it draws one.
+    std::string mesh;
 };
 
 /// Every graph an object of the world names, in the world's order.

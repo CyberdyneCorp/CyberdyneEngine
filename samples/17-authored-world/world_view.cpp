@@ -70,7 +70,8 @@ Status WorldView::start(const AuthoredWorld& world, const std::string& directory
     return frame_.set_foliage(&world.foliage.painted, world.foliage.keys.span());
 }
 
-Status WorldView::draw(const Eye& eye, cy::f32 seconds) noexcept {
+Status WorldView::draw(const Eye& eye, cy::f32 seconds, WorldPresence& presence) noexcept {
+    frame_.set_animated_nodes(presence.posed());
     cy::sample::first_light::Camera camera;
     camera.position[0] = static_cast<cy::f64>(eye.position.x);
     camera.position[1] = static_cast<cy::f64>(eye.position.y);
@@ -79,7 +80,8 @@ Status WorldView::draw(const Eye& eye, cy::f32 seconds) noexcept {
     camera.up = Vec3{0.0F, 1.0F, 0.0F};
     camera.fov_y_radians = eye.fov_y;
     frame_.look_through(eye.camera);
-    return frame_.render(world_->world, camera, studio_light_, nullptr, seconds);
+    return frame_.render(world_->world, camera, studio_light_, nullptr, seconds,
+                         presence.effects());
 }
 
 Eye WorldView::first_eye() const noexcept {
