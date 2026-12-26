@@ -32,3 +32,18 @@ Bundle (tools/trace/test_bundle.py)
 
 Built-in font (make_builtin_font.py --check)
   one glyph row changed in the BDF                                     RED
+
+Crash report and assertions (dev profile, the named target rebuilt for each)
+  the log and trace tails never filled                                 diagnostics.crash RED
+  records the consumer had not drained left out of the log tail        diagnostics.crash RED
+  the export policy not applied to the log tail's fields               diagnostics.crash RED
+  the module build-id not written                                      diagnostics.crash_symbols RED
+  closing the trace removing the crash handler's bridge                integration.diagnostics_assertions RED
+  a failed ensure aborting                                             integration.diagnostics_assertions RED
+  a failed ensure reporting every time                                 integration.diagnostics_assertions RED
+  a failed ensure triggering no capture                                integration.diagnostics_assertions RED
+  the runtime not bridging assertions (the code before this change)    smoke.startup_order RED
+
+The pattern check in a copy with no repository
+  `git ls-files` required to succeed (as first written)                `just roadmap-test` RED: every
+      `workflows` criterion runs in such a copy. Held now by a --selftest case
