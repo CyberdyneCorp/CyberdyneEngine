@@ -69,8 +69,8 @@ void spill(const std::string& path, const std::string& bytes) {
 }
 
 [[nodiscard]] CookRequest request(const std::string& out, const std::string& source = kExport) {
-    // The ground's compression has its own cases, in test_ground_images.cpp. Here it would take a
-    // minute a cook and say nothing about the package.
+    // The ground's compression has its own cases, in test_ground_images.cpp. Here it would be
+    // most of every case, and say nothing about the package.
     return {source,
             kProject,
             CY_TEST_ENGINE_ROOT,

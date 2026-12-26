@@ -200,11 +200,12 @@ Status VulkanDevice::create_instance(const DeviceDescription& desc) noexcept {
     // The surface extensions. The RHI never calls a window system — DisplayServer produces the
     // VkSurfaceKHR — but the INSTANCE has to have been created with the extensions that make one
     // possible, and it is created before any window exists. So they are requested where present.
-    for (const char* name :
-         {VK_KHR_SURFACE_EXTENSION_NAME, "VK_KHR_xlib_surface", "VK_KHR_xcb_surface",
-          "VK_KHR_wayland_surface", "VK_KHR_win32_surface", "VK_EXT_metal_surface",
-          // What a display server with no window system presents to.
-          "VK_EXT_headless_surface"}) {
+    for (const char* name : {VK_KHR_SURFACE_EXTENSION_NAME, "VK_KHR_xlib_surface",
+                             "VK_KHR_xcb_surface", "VK_KHR_wayland_surface", "VK_KHR_win32_surface",
+                             "VK_EXT_metal_surface", "VK_EXT_headless_surface"}) {
+        if (!desc.request_headless_surface && std::strcmp(name, "VK_EXT_headless_surface") == 0) {
+            continue;
+        }
         if (has_extension(extensions.data(), extension_count, name)) {
             if (Status pushed = wanted_extensions.push_back(name); !pushed) {
                 return pushed;

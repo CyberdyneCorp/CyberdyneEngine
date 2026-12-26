@@ -115,6 +115,9 @@ function(cy_render_declare_tests)
             SOURCES "${cy_render_tests_dir}/test_display_surface.cpp"
             DEPENDENCIES cy::platform-desktop-sdl3 cy::rhi cy::rhi-null cy::rhi-vulkan)
         target_include_directories(cy_test_render_display_surface PRIVATE "${cy_render_tests_dir}")
+        # Mesa's software driver has a surface with no window system; not every driver does.
+        set_property(TEST render.display_surface APPEND PROPERTY
+                     ENVIRONMENT "VK_LOADER_DRIVERS_SELECT=*lvp*,*lavapipe*")
     endif()
 
     cy_add_test(

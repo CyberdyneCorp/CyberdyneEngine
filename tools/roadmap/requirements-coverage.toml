@@ -5101,7 +5101,7 @@ row = "core-platform-abstraction"
 requirement = "DisplayServer"
 evidence = "test:integration.ui_platform"
 case = "a window moved to a screen of another scale has its interface laid out at it"
-note = "DPI: the headless display server's window is moved to its second screen, the change arrives as an event, and the toolkit is laid out at twice the scale. Unsupported feature: `integration.sdl3_system`'s `a transparent window nobody can show is made opaque, and is made`. Surface: `render.display_surface` starts the Vulkan backend with the display server's extensions, builds a swapchain on the VkSurfaceKHR it makes under SDL's offscreen driver, and presents; `layercheck.py`'s hostifdef check refuses an operating-system conditional in `src/backends/rhi/`. NOT CLAIMED: `render.display_surface` needs a Vulkan device; no test drags a real window between two monitors."
+note = "DPI: the headless display server's window is moved to its second screen, the change arrives as an event, and the toolkit is laid out at twice the scale. Unsupported feature: `integration.sdl3_system`'s `a transparent window nobody can show is made opaque, and is made`. Surface: `render.display_surface` starts the Vulkan backend with the display server's extensions, builds a swapchain on the VkSurfaceKHR it makes under SDL's offscreen driver, and presents; `layercheck.py`'s hostifdef check refuses an operating-system conditional in `src/backends/rhi/`. NOT CLAIMED: `render.display_surface` needs Mesa's software Vulkan driver and skips without it, as the CI legs with no driver do; no test drags a real window between two monitors."
 
 [[coverage]]
 row = "core-platform-abstraction"

@@ -36,6 +36,13 @@ SDL answers a file dialog on a callback that may come from another thread, after
 is gone. The answer is held in shared state, and a caller asks for it each frame, as it asks for
 everything else. Message dialogs block, which is what the platforms offer.
 
+## A surface with no display is asked for
+
+`VK_EXT_headless_surface` lets the surface path be tested with no window. The loader offers it when any
+installed driver has it, and NVIDIA's has not and crashes on such a surface. So a device is created
+without it unless `DeviceDescription::request_headless_surface` says otherwise, and the test picks
+Mesa's software driver.
+
 ## Two dependencies nobody had evaluated
 
 The policy check asks each entry for the change that evaluated it. Two had none.

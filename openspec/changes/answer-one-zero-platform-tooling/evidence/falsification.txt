@@ -41,6 +41,9 @@ The desktop (integration.ui_platform, integration.sdl3_system)
       engine's own is shown, which is the behaviour wanted
   a picture left off the clipboard                                     RED
 
+A packaged game (smoke.ship_games' licence check, run on the first-person artefact)
+  jolt left out of licences.txt                                        RED
+
 The ground's images (integration.authored_world)
   records kept without regard to what the files hold                   GREEN, then RED: the case
       changed a file's size with its content. It now changes one byte.
@@ -48,3 +51,6 @@ The ground's images (integration.authored_world)
 
 The RHI (tools/layercheck/selftest.py)
   an operating-system conditional accepted                             RED
+
+The surface (render.display_surface, Mesa's software Vulkan driver)
+  the instance made without the surface's extension                    RED

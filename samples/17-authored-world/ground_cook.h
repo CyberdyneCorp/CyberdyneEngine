@@ -2,9 +2,9 @@
 #pragma once
 // A ground layer's images as the record a game reads, made once for the same files.
 //
-// Compressing an image set takes seconds, and a world is packaged many times with the same ground.
-// The record is kept under the digest of the bytes it was made from, so a changed image is another
-// record and nothing is ever out of date.
+// Compressing an image set takes seconds of processor time, and a world is packaged many times with
+// the same ground. The record is kept under the digest of the bytes it was made from, so a changed
+// image is another record and nothing is ever out of date.
 
 #include <cy/core/base/expected.h>
 #include <cy/core/jobs/job_system.h>

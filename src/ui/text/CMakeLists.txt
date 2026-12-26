@@ -35,7 +35,8 @@ if(CY_TEXT)
         NAME "Noto Sans"
         VERSION "5e8a3ba8"
         LICENCE "OFL-1.1"
-        URL "https://github.com/google/fonts/tree/5e8a3ba899557829a76cfdac30fa512bda91d7ca/ofl/notosans"
+        # The pin is deps/fonts/PROVENANCE.md's.
+        URL "https://github.com/google/fonts/tree/main/ofl/notosans"
         FILE "${CMAKE_SOURCE_DIR}/deps/fonts/OFL.txt")
 endif()
 

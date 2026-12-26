@@ -10,6 +10,9 @@
 #include <cy/platform/sdl3_platform.h>
 #include <cy/test/test.h>
 
+#include <cstdio>
+#include <string_view>
+
 #include "device.h"
 
 namespace {
@@ -36,9 +39,16 @@ struct Offscreen {
 
 CY_TEST_CASE("the display server's surface is what the Vulkan backend builds a swapchain on") {
     Offscreen offscreen;
-    const render_test::DeviceFixture fixture("vulkan", "display surface");
+    const render_test::DeviceFixture fixture("vulkan", "display surface", true, true, true);
     if (!fixture.is(rhi::BackendKind::Vulkan)) {
         fixture.report_skip();
+        return;
+    }
+    // CMakeLists.txt asks for Mesa's software driver, which has such a surface. NVIDIA's has none,
+    // and crashes on one that another installed driver let the instance make.
+    const char* const driver = fixture.device().capabilities().device_name();
+    if (std::string_view(driver).find("llvmpipe") == std::string_view::npos) {
+        std::fprintf(stderr, "SKIPPED: %s may not have a headless surface\n", driver);
         return;
     }
     DisplayServer& display = offscreen.display;
