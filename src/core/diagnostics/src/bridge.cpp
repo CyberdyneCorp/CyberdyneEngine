@@ -11,6 +11,7 @@
 #include <cy/core/base/diagnostic_sink.h>
 
 #include <atomic>
+#include <cstdio>
 #include <cstring>
 
 namespace cy::diag {
@@ -18,13 +19,16 @@ namespace {
 
 CY_LOG_CATEGORY(assert_category, "assert")
 CY_TRACE_NAME(assertion_failed, "assertion.failed")
+CY_TRACE_NAME(ensure_failed, "ensure.failed")
 CY_TRACE_FIELD(assert_expression, string, cy::Privacy::Developer)
 CY_TRACE_FIELD(assert_message, string, cy::Privacy::Developer)
 CY_TRACE_FIELD(assert_line, u64, cy::Privacy::Public)
 
 CY_TRACE_FIELD(diagnostic_message, string, cy::Privacy::Developer)
 
-std::atomic<bool> g_assertion_installed{false};
+/// How many of the trace and the crash handler want the bridge. A trace that closes while a crash
+/// handler is still installed must not take the handler's assertion text with it.
+std::atomic<u32> g_assertion_users{0};
 std::atomic<bool> g_diagnostic_installed{false};
 
 u32 text_length(const char* text) noexcept {
@@ -35,11 +39,15 @@ u32 text_length(const char* text) noexcept {
     return static_cast<u32>((length > kMaxTextBytesPerRecord) ? kMaxTextBytesPerRecord : length);
 }
 
-/// Called by base after CY_ASSERT failed and before it aborts. Everything here is on the way to a
-/// process that is about to end, so it records and returns rather than deciding anything.
-void on_assertion_failure(const ::cy::AssertionFailure& failure, void* /*user*/) {
-    CY_BREADCRUMB("assertion.failed", failure.line);
-
+/// The structured record both kinds of failure leave. With no trace open there is no timeline to
+/// put it on, so it goes to standard error: a failure is never silent.
+void log_failure(const ::cy::AssertionFailure& failure, LogLevel level, NameId message) noexcept {
+    if (!trace_is_open()) {
+        std::fprintf(stderr, "%s: %s\n  at %s:%u in %s\n  %s\n", lookup_name(message),
+                     failure.expression, failure.file, failure.line, failure.function,
+                     failure.message != nullptr ? failure.message : "");
+        return;
+    }
     const FieldValue fields[] = {
         field_text(assert_expression(), failure.expression, text_length(failure.expression)),
         field_text(assert_message(), failure.message, text_length(failure.message)),
@@ -50,8 +58,27 @@ void on_assertion_failure(const ::cy::AssertionFailure& failure, void* /*user*/)
     // naming someone's home directory. It goes into the CLASSIFIED location table, where the writer
     // sanitises and redacts it; registering it as a NAME is the shape the specification forbids and
     // the shape M0's gate found here.
-    log_emit(assert_category(), LogLevel::Fatal, assertion_failed(),
+    log_emit(assert_category(), level, message,
              register_source_location(failure.file, failure.line), fields, 3);
+}
+
+/// A failed CY_ENSURE: the caller recovers, so the process goes on. It leaves the record and asks
+/// for the window around it; there is no crash to report.
+void on_ensure_failure(const ::cy::AssertionFailure& failure) noexcept {
+    CY_BREADCRUMB("ensure.failed", failure.line);
+    log_failure(failure, LogLevel::Error, ensure_failed());
+    capture_on_ensure(failure.line);
+}
+
+/// Called by base after an assertion failed and before it aborts. Everything here is on the way to
+/// a process that is about to end, so it records and returns rather than deciding anything.
+void on_assertion_failure(const ::cy::AssertionFailure& failure, void* /*user*/) {
+    if (failure.level == ::cy::AssertionLevel::Ensured) {
+        on_ensure_failure(failure);
+        return;
+    }
+    CY_BREADCRUMB("assertion.failed", failure.line);
+    log_failure(failure, LogLevel::Fatal, assertion_failed());
     trace_flush();
 
     // "Capture SHALL be triggerable automatically by declared conditions — ... an assertion". This
@@ -100,15 +127,18 @@ void on_diagnostic(::cy::DiagnosticSeverity severity, const char* category, cons
 }  // namespace
 
 bool install_assertion_bridge() noexcept {
-    if (g_assertion_installed.exchange(true, std::memory_order_acq_rel)) {
-        return true;
+    if (g_assertion_users.fetch_add(1, std::memory_order_acq_rel) == 0) {
+        ::cy::set_assertion_handler(&on_assertion_failure, nullptr);
     }
-    ::cy::set_assertion_handler(&on_assertion_failure, nullptr);
     return true;
 }
 
 void uninstall_assertion_bridge() noexcept {
-    if (g_assertion_installed.exchange(false, std::memory_order_acq_rel)) {
+    u32 users = g_assertion_users.load(std::memory_order_acquire);
+    while (users != 0 &&
+           !g_assertion_users.compare_exchange_weak(users, users - 1, std::memory_order_acq_rel)) {
+    }
+    if (users == 1) {
         ::cy::set_assertion_handler(nullptr, nullptr);
     }
 }

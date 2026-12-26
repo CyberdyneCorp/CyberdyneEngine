@@ -128,7 +128,11 @@ void append_hex(char* out, u32 capacity, u32& length, u64 value) noexcept {
 LPTOP_LEVEL_EXCEPTION_FILTER g_previous = nullptr;
 bool g_installed = false;
 
+/// The faulting thread's context, for the registers in the report; null outside a fault.
+const CONTEXT* g_fault_context = nullptr;
+
 LONG WINAPI handle_exception(EXCEPTION_POINTERS* pointers) {
+    g_fault_context = (pointers != nullptr) ? pointers->ContextRecord : nullptr;
     CrashSignal signal{};
     if (pointers != nullptr && pointers->ExceptionRecord != nullptr) {
         signal.number = static_cast<i32>(pointers->ExceptionRecord->ExceptionCode);
@@ -178,6 +182,69 @@ bool made_or_present(const char* directory) noexcept {
 
 u32 platform_process_id() noexcept {
     return static_cast<u32>(::GetCurrentProcessId());
+}
+
+u64 platform_thread_id() noexcept {
+    return static_cast<u64>(::GetCurrentThreadId());
+}
+
+SystemDescription platform_describe_system() noexcept {
+    SystemDescription description;
+    u32 length = 0;
+    append_text(description.os, sizeof(description.os), length, "Windows");
+    // GetVersionEx answers for the application's manifest rather than for the system, so the
+    // version comes from the module that knows it.
+    using RtlGetVersionFunction = LONG(WINAPI*)(OSVERSIONINFOW*);
+    const HMODULE ntdll = ::GetModuleHandleW(L"ntdll.dll");
+    const auto get_version =
+        (ntdll == nullptr) ? nullptr
+                           : reinterpret_cast<RtlGetVersionFunction>(
+                                 reinterpret_cast<void*>(::GetProcAddress(ntdll, "RtlGetVersion")));
+    OSVERSIONINFOW version{};
+    version.dwOSVersionInfoSize = sizeof(version);
+    if (get_version != nullptr && get_version(&version) == 0) {
+        append_text(description.os, sizeof(description.os), length, " ");
+        append_decimal(description.os, sizeof(description.os), length, version.dwMajorVersion);
+        append_text(description.os, sizeof(description.os), length, ".");
+        append_decimal(description.os, sizeof(description.os), length, version.dwMinorVersion);
+        append_text(description.os, sizeof(description.os), length, ".");
+        append_decimal(description.os, sizeof(description.os), length, version.dwBuildNumber);
+    }
+    SYSTEM_INFO system{};
+    ::GetNativeSystemInfo(&system);
+    const char* architecture = " unknown";
+    if (system.wProcessorArchitecture == PROCESSOR_ARCHITECTURE_AMD64) {
+        architecture = " x86_64";
+    } else if (system.wProcessorArchitecture == PROCESSOR_ARCHITECTURE_ARM64) {
+        architecture = " arm64";
+    }
+    append_text(description.os, sizeof(description.os), length, architecture);
+    description.processors = static_cast<u32>(system.dwNumberOfProcessors);
+    MEMORYSTATUSEX memory{};
+    memory.dwLength = sizeof(memory);
+    if (::GlobalMemoryStatusEx(&memory) != 0) {
+        description.memory_bytes = static_cast<u64>(memory.ullTotalPhys);
+    }
+    return description;
+}
+
+bool platform_fault_registers(u64& program_counter, u64& stack_pointer) noexcept {
+    if (g_fault_context == nullptr) {
+        return false;
+    }
+#if defined(_M_X64)
+    program_counter = static_cast<u64>(g_fault_context->Rip);
+    stack_pointer = static_cast<u64>(g_fault_context->Rsp);
+    return true;
+#elif defined(_M_ARM64)
+    program_counter = static_cast<u64>(g_fault_context->Pc);
+    stack_pointer = static_cast<u64>(g_fault_context->Sp);
+    return true;
+#else
+    program_counter = 0;
+    stack_pointer = 0;
+    return false;
+#endif
 }
 
 bool platform_make_directories(const char* path) noexcept {

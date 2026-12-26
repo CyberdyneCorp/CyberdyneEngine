@@ -2,6 +2,7 @@
 
 #include <cy/core/base/assert.h>
 #include <cy/core/base/diagnostic_sink.h>
+#include <cy/core/diagnostics/bridge.h>
 #include <cy/core/diagnostics/crash.h>
 #include <cy/core/diagnostics/log.h>
 #include <cy/core/diagnostics/trace.h>
@@ -234,6 +235,9 @@ Status Runtime::enter_platform() {
             return forward(installed.error());
         }
         crash_handler_ = true;
+        // Without a trace too: a shipped game opens none, and its failed assertion still has to
+        // name itself in the crash report rather than arrive as a bare SIGABRT.
+        diag::install_assertion_bridge();
     }
 
     if (config_.trace_path != nullptr) {
@@ -257,6 +261,7 @@ void Runtime::leave_platform() {
         trace_open_ = false;
     }
     if (crash_handler_) {
+        diag::uninstall_assertion_bridge();
         diag::uninstall_crash_handler();
         crash_handler_ = false;
     }

@@ -18,7 +18,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-SECTIONS = ("[fault]", "[breadcrumbs]", "[modules]", "[backtrace]", "[end]")
+SECTIONS = ("[fault]", "[breadcrumbs]", "[log]", "[trace]", "[modules]", "[backtrace]", "[end]")
 
 # `  #3 libcy.so+0x000000000001b2c0 pc=0x00007f3c9a41b2c0`, and on a platform with no module table
 # the same line without the module half. The engine stopped writing frames with backtrace_symbols_fd
@@ -28,8 +28,10 @@ FRAME = re.compile(
     r"^#(?P<frame>\d+)\s+(?:(?P<module>[^\s+]+)\+(?P<offset>0x[0-9a-f]+)\s+)?"
     r"pc=(?P<address>0x[0-9a-f]+)$")
 
-# `  libcy.so base=0x00007f3c9a400000`, one per loaded object, captured when the handler installed.
-MODULE = re.compile(r"^(?P<module>\S+)\s+base=(?P<base>0x[0-9a-f]+)$")
+# `  libcy.so base=0x00007f3c9a400000 id=9f3c…`, one per loaded object, captured when the handler
+# installed. The id is the linker's own stamp, and it is what `tools/build/symbols.py` archives a
+# stripped binary's symbols under.
+MODULE = re.compile(r"^(?P<module>\S+)\s+base=(?P<base>0x[0-9a-f]+)(?:\s+id=(?P<id>[0-9a-f]+))?$")
 
 
 def section_of(report: str, heading: str) -> str:
@@ -78,11 +80,32 @@ def modules_of(report: str) -> dict[str, str]:
     return modules
 
 
+def module_ids_of(report: str) -> dict[str, str]:
+    """Basename -> the linker's identifier, for the modules that carry one."""
+    ids: dict[str, str] = {}
+    for line in section_of(report, "[modules]").splitlines():
+        match = MODULE.match(line.strip())
+        if match and match.group("id"):
+            ids.setdefault(match.group("module"), match.group("id"))
+    return ids
+
+
+def print_tail(report: str, heading: str, label: str, limit: int) -> None:
+    """A bracketed section's lines, newest last, under the count its own heading carries."""
+    lines = section_of(report, heading).splitlines()
+    if len(lines) < 2:
+        return
+    print(f"  {label:<20} {lines[0].strip()}")
+    for line in lines[1:][-limit:]:
+        print(f"    {line.strip()}")
+
+
 def print_report(path: Path, report: str) -> int:
     fields = read_fields(report)
     print(f"{path}")
     for key in ("engine_version", "build_configuration", "build_identity", "classifications",
-                "process", "description", "signal", "code", "address", "last_frame", "detail"):
+                "os", "processors", "memory_bytes", "process", "thread", "description", "signal",
+                "code", "address", "last_frame", "detail"):
         if key in fields:
             print(f"  {key:<20} {fields[key]}")
 
@@ -93,6 +116,9 @@ def print_report(path: Path, report: str) -> int:
         print(f"  breadcrumbs          {crumbs[0].strip()}")
         for line in crumbs[1:]:
             print(f"    {line.strip()}")
+
+    print_tail(report, "[log]", "log", limit=32)
+    print_tail(report, "[trace]", "trace", limit=8)
 
     modules = modules_of(report)
     if modules:
@@ -126,34 +152,64 @@ def locate(module: str, search: list[Path]) -> Path | None:
     return None
 
 
-def symbolicate(report: str, search: list[Path]) -> None:
-    """Offsets into source lines, if the binary a frame names is present with its symbols."""
-    frames = frames_of(report)
+def archived_symbols(store: Path, build_id: str) -> Path | None:
+    """The debug file `tools/build/symbols.py split` archived for this identifier."""
+    candidate = store / ".build-id" / build_id[:2] / f"{build_id[2:]}.debug"
+    return candidate if candidate.is_file() else None
+
+
+def call_sites(report: str) -> dict[str, list[str]]:
+    """Module -> the offsets to look up, in call order.
+
+    Every frame but the faulting one records where execution would RETURN to, which is the
+    instruction after the call and often the next source line, so those are looked up one byte back.
+    """
+    base = {module: int(value, 16) for module, value in modules_of(report).items()}
+    fault = int(read_fields(report).get("pc", "0"), 16)
+    by_module: dict[str, list[str]] = {}
+    for module, offset in frames_of(report):
+        if module == "<unknown>":
+            continue
+        at = int(offset, 16)
+        if at != 0 and at + base.get(module, 0) != fault:
+            at -= 1
+        by_module.setdefault(module, []).append(hex(at))
+    return by_module
+
+
+def symbolicate(report: str, search: list[Path], store: Path | None = None) -> None:
+    """Offsets into source lines, from the symbol archive or from a binary that has its own."""
     tool = shutil.which("addr2line")
     if not tool:
         print("\naddr2line is not installed; the offsets above symbolicate on a machine that has "
               "it, against the symbols the build archived.")
         return
-    by_module: dict[str, list[str]] = {}
-    for module, offset in frames:
-        if module != "<unknown>":
-            by_module.setdefault(module, []).append(offset)
+    by_module = call_sites(report)
+    ids = module_ids_of(report)
     print("\nsymbolication")
     if not by_module:
         print("  this report's frames carry no module, so there is nothing to resolve them "
               "against; see [modules].")
         return
     for module, offsets in by_module.items():
-        binary = locate(module, search)
+        binary = archived_symbols(store, ids[module]) if store and module in ids else None
+        binary = binary or locate(module, search)
         if binary is None:
             searched = ", ".join(str(directory) for directory in search)
-            print(f"  {module}: not found in {searched} — pass --binaries <dir> where the build "
-                  f"that produced this report is")
+            print(f"  {module}: not found in {searched} — pass --symbols <archive> for the build "
+                  f"that shipped, or --binaries <dir> where the build that produced this report is")
             continue
         completed = subprocess.run([tool, "-e", str(binary), "-f", "-C", "-p", *offsets],
                                    capture_output=True, text=True, check=False)
         for line in completed.stdout.strip().splitlines():
             print(f"  {line}")
+
+
+def newest_report(directory: Path | None = None) -> Path | None:
+    """The report the last crash wrote, in the runtime's own crash directory unless told another."""
+    directory = directory or Path.home() / ".local/state/cyberdyne/crashes"
+    reports = sorted(directory.glob("crash-*.txt"), key=lambda item: item.stat().st_mtime)
+    return reports[-1] if reports else None
 
 
 def main() -> int:
@@ -168,16 +224,19 @@ def main() -> int:
                         help="a directory holding the build's binaries, for --symbolicate; "
                              "repeatable. The report names each module by basename only, because "
                              "it may not carry an absolute path from the build machine")
+    parser.add_argument("--symbols", type=Path,
+                        help="the symbol archive `tools/build/symbols.py split` wrote for a shipped "
+                             "build; the report's module identifiers select the files. Implies "
+                             "--symbolicate")
     args = parser.parse_args()
 
     path = args.report
     if path is None:
-        directory = args.directory or Path.home() / ".local/state/cyberdyne/crashes"
-        reports = sorted(directory.glob("crash-*.txt"), key=lambda item: item.stat().st_mtime)
-        if not reports:
-            print(f"no crash reports in {directory}", file=sys.stderr)
+        path = newest_report(args.directory)
+        if path is None:
+            print(f"no crash reports in {args.directory or 'the crash directory'}",
+                  file=sys.stderr)
             return 2
-        path = reports[-1]
     if not path.exists():
         print(f"{path}: no such file", file=sys.stderr)
         return 2
@@ -187,8 +246,8 @@ def main() -> int:
         print(f"{path}: not a CyberdyneEngine crash report", file=sys.stderr)
         return 2
     status = print_report(path, report)
-    if args.symbolicate:
-        symbolicate(report, [*args.binaries, Path.cwd()])
+    if args.symbolicate or args.symbols:
+        symbolicate(report, [*args.binaries, Path.cwd()], args.symbols)
     return status
 
 

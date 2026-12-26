@@ -18,6 +18,22 @@ namespace cy::diag {
 
 u32 platform_process_id() noexcept;
 
+/// The calling thread's identifier, as the operating system's own tools show it.
+u64 platform_thread_id() noexcept;
+
+/// The operating system, its version and the architecture, the processor count and the memory
+/// size. Called when the handler is installed; the fault path prints what it returned.
+struct SystemDescription {
+    char os[128] = {};
+    u32 processors = 0;
+    u64 memory_bytes = 0;
+};
+SystemDescription platform_describe_system() noexcept;
+
+/// Where the faulting thread was: its program counter and stack pointer, from the context the
+/// handler was given. False outside a fault, or on an architecture this file has no names for.
+bool platform_fault_registers(u64& program_counter, u64& stack_pointer) noexcept;
+
 /// Create `path` and its parents. False when it cannot be created.
 bool platform_make_directories(const char* path) noexcept;
 
@@ -38,7 +54,9 @@ void platform_close_file(i32 handle) noexcept;
 i64 platform_write(i32 handle, const void* data, usize bytes) noexcept;
 
 /// Write the module table captured when the handler was INSTALLED: one line per loaded object,
-/// `  <basename> base=0x…`. Returns the number of modules, or zero where the platform gives none.
+/// `  <basename> base=0x… id=<build id>`. Returns the number of modules, or zero where the platform
+/// gives none. The identifier is the one the linker gave the module (a GNU build-id, a Mach-O UUID)
+/// and is what finds its archived symbols; it is left out where the module carries none.
 ///
 /// A basename and a load base, never a path. `diagnostics-profiling-and-crash` requires a produced
 /// artefact to carry no absolute path from the build machine, and this table plus the offsets below

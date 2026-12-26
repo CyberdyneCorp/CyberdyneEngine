@@ -75,6 +75,24 @@ condition transitioning to Critical.
 Two kinds of loss, counted separately because they mean different things: `records_aged_out` is the
 buffer working, and `records_overwritten` is the arena too small for the configured window.
 
+### What each assertion level does
+
+`cy::kAssertionBehaviour` (`src/core/base/include/cy/core/base/assert.h`) declares it, and
+`integration.diagnostics_assertions` fails one assertion of each level in a real process and compares
+what happened with the row for the configuration it was built in.
+
+| Level | Macro | Debug, Development | Profile, Shipping |
+|---|---|---|---|
+| checked | `CY_ASSERT`, `CY_ASSERT_MSG` | reports, aborts | not evaluated |
+| verified | `CY_VERIFY` | reports, aborts | evaluated, nothing said |
+| ensured | `CY_ENSURE`, `CY_ENSURE_MSG` | reports, continues | reports, continues |
+| fatal | `CY_FATAL_ASSERT` | reports, aborts | reports, aborts |
+
+An ensure is an expression that is true when the condition held, so the caller recovers with an
+`if`. Each site reports once: an error on the timeline, a breadcrumb, and a rolling capture when
+`capture_on_ensure` applies. A shipped game opens no trace, so the runtime installs the bridge with
+the crash handler and a fatal assertion still names itself in the report.
+
 ### Health, and what the crash artefact carries
 
 `health.h` aggregates the conditions the specification lists into one place readable in every build
@@ -173,11 +191,12 @@ behaviour it holds, so `tools/roadmap/requirements-coverage.toml` can cite them 
 | `integration.diagnostics_privacy` | export policies, redaction, unclassified fields |
 | `integration.diagnostics_source_privacy` | a source location as classified data; no build-machine path in an artefact |
 | `integration.diagnostics_bridge` | base's diagnostic sink as classified records |
+| `integration.diagnostics_assertions` | each assertion level against its declared behaviour |
 | `integration.diagnostics_reproduction` | the reproduction artefact and the crash report's link to it |
 | `integration.diagnostics_overhead` | the engine's report of its own emission cost |
 
 The crash probe, the field-macro compile check and the source-location lint (with its self-test)
-stay plain CTest entries — `diagnostics.crash`, `diagnostics.field_macro`,
+stay plain CTest entries — `diagnostics.crash`, `diagnostics.crash_symbols`, `diagnostics.field_macro`,
 `diagnostics.source_location_lint*` — because a probe that must really die cannot be a case in a
 suite that has to survive it. They and the two privacy suites are the `diagnostics-privacy` gate in
 `tools/roadmap/gates.toml`, which is what makes "the check SHALL be a gate rather than a review"
@@ -195,8 +214,9 @@ lengths, so turning on zstd changes the writer and the readers, not the format.
 A crash report is text, written by a path that assumes the process is damaged: no allocation, no
 lock, no variadic formatter, no subsystem re-entry. The path, the identity strings, the report
 buffer **and the module table** are prepared when the handler is installed. It carries the build
-identity, the declared classification ceiling, the signal or exception, the last frame the process
-reached, the breadcrumb ring, and the backtrace — symbol-independent, symbolicated later against the
+identity, the declared classification ceiling, the operating system, processors and memory, the
+signal or exception, the thread and where it was, the last frame the process reached, the breadcrumb
+ring, the last 32 log lines, the last 64 trace records, and the backtrace — symbol-independent, symbolicated later against the
 archived symbols. A report already written by a fatal assertion is not overwritten by the `SIGABRT`
 that assertion raised.
 
@@ -211,23 +231,41 @@ async-signal-safe), keeps a basename and a load span per object in a fixed array
 reads that array and nothing else:
 
 ```
+[log] 2 of last 32
+  t=637338294792637 info probe probe.drained at src/…/crash_probe.cpp:47 probe_retries=1
+  t=637338294812561 error probe probe.save_failed at src/…/crash_probe.cpp:51 probe_message=cannot open slot1.sav probe_token=<redacted>
+
 [modules]
-  cy_diag_crash_probe base=0x00005a903ba1f000
-  libc.so.6 base=0x00007f0ab7e00000
+  cy_diag_crash_probe base=0x00005a903ba1f000 id=45537f23dae3cb3198d5c2af93535cff4a874ffc
+  libc.so.6 base=0x00007f0ab7e00000 id=328820b908de8ea1ef79afa8995e302e819163d7
 
 [backtrace]
   #0 cy_diag_crash_probe+0x0000000000009e20 pc=0x00005a903ba28e20
   #3 libc.so.6+0x0000000000045330 pc=0x00007f0ab7e45330
 ```
 
+**The tails come from two places.** The consumer leaves the newest records in fixed storage as it
+drains them, and the handler also walks what is still in each thread's ring, so the line logged just
+before the fault is there although no consumer ran after it (`src/tail.h`). A log field is rendered
+under the report's own policy: a value above the ceiling is `<redacted>`, and an absolute path inside
+a message is cut to its file name.
+
 The offset is what `addr2line` wants. Because the report names a module and not a path,
 `--symbolicate` is told where the build's binaries are rather than guessing — `--binaries <dir>`,
 then the working directory. On a platform with no module table the frames carry `pc=` alone and the
 section says so; no platform writes a path.
 
+`id=` is the identifier the linker gave the module (a GNU build-id, a Mach-O UUID). It is the key
+`tools/build/symbols.py` archives a stripped binary's symbols under, so `--symbols <archive>` places
+a player's crash on a source line with neither the player's binary nor the build tree at hand.
+`diagnostics.crash_symbols` does exactly that to a stripped, moved copy of the probe.
+
 ```
 just diagnose-trace <capture> [--events N] [--kind counter] [--json]
-just diagnose-crash [report] [--directory <dir>] [--symbolicate] [--binaries <dir>]
+just diagnose-crash [report] [--directory <dir>] [--symbolicate] [--binaries <dir>] [--symbols <archive>]
+just diagnose-logs <capture | report>
+just diagnose-profile <sample> [--out <file.cytrace>] [sample arguments]
+just diagnose-bundle [--crash <report>] [--trace <capture>] [--log <file>] [--replay <slice>]
 ```
 
 ### Breadcrumbs have callers
@@ -263,8 +301,10 @@ ring, and a host ring cannot say which pass the device died in.
   an `#ifdef` in a shared file. When `Platform::install_crash_handler()` lands (task 3.2.1), this
   becomes its implementation. The Windows unit is written and **unverified** — M0 was implemented on
   Linux and CI does not exist yet.
-- **Not here, and named in the specification**: the health model, the always-on rolling buffer and
-  automatic capture, profiler views, remote and dedicated-server transport, telemetry export,
-  reproduction artefacts, graphics-device and shader diagnostics. Each needs a subsystem that does
-  not exist yet — a renderer, a job system, a replay — and each lands on this transport rather than
-  beside it. M0 is the transport, the classification, the loss policy and the artefacts.
+- **Not here, and named in the specification**: profiler views, remote and dedicated-server
+  transport, telemetry export, graphics-device and shader diagnostics. Each lands on this transport
+  rather than beside it.
+- **Health has no engine producer yet.** The model aggregates what is reported to it, and outside
+  this module's tests nothing opens the rolling buffer or calls `health_report()`: frame, tick and
+  GPU budgets, memory pressure, streaming deadlines, packet loss, rollbacks, task starvation and
+  determinism divergence each still need the subsystem that knows about them to say so.

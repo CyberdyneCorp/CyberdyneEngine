@@ -165,4 +165,8 @@ void rolling_note_gpu(u64 frame_index, u64 duration_ns) noexcept;
 /// waiting for a post-trigger window that will never arrive.
 void capture_on_assertion() noexcept;
 
+/// The same condition for a failed CY_ENSURE, whose process goes on: an ordinary trigger, with its
+/// post-trigger window and its cooldown.
+void capture_on_ensure(u64 line) noexcept;
+
 }  // namespace cy::diag

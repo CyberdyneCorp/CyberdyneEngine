@@ -23,8 +23,8 @@
 
 namespace cy::diag {
 
-/// Route base's assertion failures through diagnostics. Returns false if a handler was already
-/// installed by something else, which is left alone.
+/// Route base's assertion failures through diagnostics. Counted: an open trace and an installed
+/// crash handler each hold it, and base's own handler is restored when the last one lets go.
 bool install_assertion_bridge() noexcept;
 void uninstall_assertion_bridge() noexcept;
 

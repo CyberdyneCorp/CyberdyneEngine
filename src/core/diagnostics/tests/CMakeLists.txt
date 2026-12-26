@@ -55,6 +55,7 @@ function(cy_core_diagnostics_declare_tests)
     #   diagnostics_source_privacy  a source location as classified data, no build-machine path
     #   diagnostics_bridge          base's diagnostic sink as records on the timeline
     #   diagnostics_reproduction    the reproduction artefact and the crash report's link to it
+    #   diagnostics_assertions      each assertion level against its declared behaviour
     #   diagnostics_overhead        the engine's report of its own emission cost
     cy_add_test(
         NAME diagnostics_trace
@@ -110,11 +111,24 @@ function(cy_core_diagnostics_declare_tests)
         SOURCES "${tests_dir}/test_overhead.cpp"
         DEPENDENCIES cy::core-diagnostics)
 
+    # What each assertion level does in this configuration, against the declared table. The probe
+    # dies, so the suite runs it as a process, with the smoke tests' own helper for that.
+    cy_add_test(
+        NAME diagnostics_assertions
+        KIND integration
+        SOURCES "${tests_dir}/test_assertions.cpp"
+        DEFINITIONS CY_ASSERTION_PROBE="$<TARGET_FILE:cy_diag_assertion_probe>"
+                    CY_BUILD_CONFIGURATION="$<CONFIG>"
+        DEPENDENCIES cy::core-diagnostics)
+    target_include_directories(cy_test_integration_diagnostics_assertions PRIVATE
+        "${CMAKE_SOURCE_DIR}/tests/smoke")
+    add_dependencies(cy_test_integration_diagnostics_assertions cy_diag_assertion_probe)
+
     # The suites write their artefacts by relative name, as the executables did, so they run where
     # the executables ran — this module's build directory — rather than in the top of the build
     # tree, which is where a deferred declaration would otherwise put them.
     foreach(suite IN ITEMS trace loss log capture privacy source_privacy bridge reproduction
-                           overhead)
+                           overhead assertions)
         set_tests_properties(integration.diagnostics_${suite} PROPERTIES
             WORKING_DIRECTORY "${binary_dir}")
     endforeach()
@@ -138,6 +152,14 @@ cy_add_module(
     SOURCES crash_probe.cpp
     PRIVATE_DEPENDENCIES cy::core-diagnostics)
 
+# One failed assertion per level, for integration.diagnostics_assertions.
+cy_add_module(
+    NAME cy_diag_assertion_probe
+    LAYER core
+    TYPE EXECUTABLE
+    SOURCES assertion_probe.cpp
+    PRIVATE_DEPENDENCIES cy::core-base)
+
 find_package(Python3 3.9 COMPONENTS Interpreter REQUIRED)
 
 # `--inspect` is the READER, and it is here because M10 changed the artefact's frame format to close
@@ -149,9 +171,24 @@ find_package(Python3 3.9 COMPONENTS Interpreter REQUIRED)
 add_test(NAME diagnostics.crash
     COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/test_crash.py"
             --probe $<TARGET_FILE:cy_diag_crash_probe>
-            --inspect "${CMAKE_SOURCE_DIR}/tools/trace/crash_inspect.py")
+            --inspect "${CMAKE_SOURCE_DIR}/tools/trace/crash_inspect.py"
+            --bundle "${CMAKE_SOURCE_DIR}/tools/trace/bundle.py"
+            --build-dir "${CMAKE_BINARY_DIR}")
 set_tests_properties(diagnostics.crash PROPERTIES
     WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}" TIMEOUT 120 LABELS integration)
+
+# The same crash in the build a player has: stripped, moved, and symbolicated from the archive by the
+# build-id in the report. ELF only, because `tools/build/symbols.py` is.
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    add_test(NAME diagnostics.crash_symbols
+        COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/test_crash_symbols.py"
+                --probe $<TARGET_FILE:cy_diag_crash_probe>
+                --source "${CMAKE_CURRENT_SOURCE_DIR}/crash_probe.cpp"
+                --inspect "${CMAKE_SOURCE_DIR}/tools/trace/crash_inspect.py"
+                --symbols-tool "${CMAKE_SOURCE_DIR}/tools/build/symbols.py")
+    set_tests_properties(diagnostics.crash_symbols PROPERTIES
+        WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}" TIMEOUT 120 LABELS integration)
+endif()
 
 # The class, not the instance. M0's gate found `__FILE__` reaching the trace's NAME table and
 # repaired it with `-fmacro-prefix-map`; a flag repairs the instance, and this lint is what stops the

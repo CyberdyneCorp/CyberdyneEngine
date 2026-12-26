@@ -78,7 +78,8 @@ what is implemented; `just roadmap-milestone <id>` runs a milestone's exit crite
 Never `throw`, never `try`/`catch`, never `dynamic_cast` or `typeid`. An operation that can fail for
 a reason the caller must handle returns `cy::Expected<T, Error>`; an invariant no correct caller can
 violate is a `CY_ASSERT`, which fires in `Debug` and `Development` and is compiled out of `Profile`
-and `Shipping`.
+and `Shipping`. `CY_ENSURE` reports in every profile and lets the caller recover; `CY_FATAL_ASSERT`
+stops in every profile.
 
 **Naming.** Namespace `cy`. Macros `CY_*`. Symbols exported through the flat C ABI are `cy_*`.
 

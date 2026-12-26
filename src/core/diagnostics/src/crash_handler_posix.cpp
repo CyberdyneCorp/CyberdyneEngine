@@ -40,6 +40,7 @@
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <sys/types.h>
+#include <sys/utsname.h>
 #include <unistd.h>
 
 #if defined(__has_include)
@@ -68,7 +69,11 @@
 #    include <mach-o/loader.h>
 #    include <mach/thread_status.h>
 #    include <pthread.h>
+#    include <sys/sysctl.h>
 #    include <sys/ucontext.h>
+#elif defined(__linux__)
+#    include <sys/syscall.h>
+#    include <ucontext.h>
 #endif
 
 namespace cy::diag {
@@ -100,12 +105,16 @@ constexpr u32 kMaxModules = 96;
 /// Long enough for the longest basename anything links against here; a longer one is truncated,
 /// which loses characters rather than leaking a directory.
 constexpr u32 kModuleNameCapacity = 64;
+/// A GNU build-id is a SHA-1 of twenty bytes and a Mach-O UUID sixteen.
+constexpr u32 kModuleIdBytes = 20;
 
 struct ModuleEntry {
     u64 base = 0;  ///< the load bias: an address minus this is the offset addr2line wants
     u64 low = 0;   ///< the mapped span, so a frame is attributed to exactly one module
     u64 high = 0;
     char name[kModuleNameCapacity] = {};  ///< BASENAME ONLY — see the header comment
+    u8 id[kModuleIdBytes] = {};           ///< what the linker stamped the module with
+    u32 id_bytes = 0;
 };
 
 ModuleEntry g_modules[kMaxModules];
@@ -153,6 +162,43 @@ void main_module_name(char* out, u32 capacity) noexcept {
 }
 
 #ifdef CY_DIAG_HAVE_DL_ITERATE_PHDR
+/// The GNU build-id, out of the loaded object's own notes. It is the key `tools/build/symbols.py`
+/// archives a stripped binary's symbols under, so a report that carries it finds them by itself.
+void collect_build_id(const struct dl_phdr_info& info, ModuleEntry& entry) noexcept {
+    constexpr u32 kNoteGnuBuildId = 3;
+    struct NoteHeader {
+        u32 name_bytes;
+        u32 payload_bytes;
+        u32 type;
+    };
+    for (u16 index = 0; index < info.dlpi_phnum; ++index) {
+        const auto& header = info.dlpi_phdr[index];
+        if (header.p_type != PT_NOTE) {
+            continue;
+        }
+        const u64 align = header.p_align > 4 ? 8 : 4;
+        // NOLINTNEXTLINE(performance-no-int-to-ptr): the loader reports addresses as integers.
+        const auto* notes = reinterpret_cast<const u8*>(info.dlpi_addr + header.p_vaddr);
+        u64 at = 0;
+        while (at + sizeof(NoteHeader) <= header.p_memsz) {
+            NoteHeader note{};
+            std::memcpy(&note, notes + at, sizeof(note));
+            const u64 name = at + sizeof(note);
+            const u64 payload = name + ((note.name_bytes + (align - 1)) & ~(align - 1));
+            if (payload + note.payload_bytes > header.p_memsz) {
+                break;
+            }
+            if (note.type == kNoteGnuBuildId && note.name_bytes == 4 &&
+                std::memcmp(notes + name, "GNU", 4) == 0 && note.payload_bytes <= kModuleIdBytes) {
+                std::memcpy(entry.id, notes + payload, note.payload_bytes);
+                entry.id_bytes = note.payload_bytes;
+                return;
+            }
+            at = payload + ((note.payload_bytes + (align - 1)) & ~(align - 1));
+        }
+    }
+}
+
 /// One loaded object. Returns non-zero to stop the walk, which is how the table's bound is enforced
 /// without a partial entry being left behind.
 int collect_module(struct dl_phdr_info* info, size_t /*size*/, void* /*user*/) noexcept {
@@ -184,6 +230,8 @@ int collect_module(struct dl_phdr_info* info, size_t /*size*/, void* /*user*/) n
     }
 
     ModuleEntry& entry = g_modules[g_module_count];
+    entry = ModuleEntry{};
+    collect_build_id(*info, entry);
     entry.base = static_cast<u64>(info->dlpi_addr);
     entry.low = low;
     entry.high = high;
@@ -213,7 +261,11 @@ void collect_apple_modules() noexcept {
         u64 low = 0;
         u64 high = 0;
         bool mapped = false;
+        const uuid_command* uuid = nullptr;
         for (uint32_t index = 0; index < header64->ncmds; ++index) {
+            if (command->cmd == LC_UUID) {
+                uuid = reinterpret_cast<const uuid_command*>(command);
+            }
             if (command->cmd == LC_SEGMENT_64) {
                 const auto* segment = reinterpret_cast<const segment_command_64*>(command);
                 if (segment->vmsize != 0 && segment->initprot != VM_PROT_NONE) {
@@ -236,6 +288,11 @@ void collect_apple_modules() noexcept {
         }
 
         ModuleEntry& entry = g_modules[g_module_count++];
+        entry = ModuleEntry{};
+        if (uuid != nullptr) {
+            std::memcpy(entry.id, uuid->uuid, sizeof(uuid->uuid));
+            entry.id_bytes = sizeof(uuid->uuid);
+        }
         entry.base = reinterpret_cast<u64>(header);
         entry.low = low;
         entry.high = high;
@@ -308,6 +365,19 @@ void append_hex(char* out, u32 capacity, u32& length, u64 value) noexcept {
     }
     text[18] = '\0';
     append_text(out, capacity, length, text);
+}
+
+/// ` id=<lowercase hex>`, or nothing for a module with no identifier.
+void append_id(char* out, u32 capacity, u32& length, const ModuleEntry& entry) noexcept {
+    static const char kDigits[] = "0123456789abcdef";
+    if (entry.id_bytes == 0) {
+        return;
+    }
+    append_text(out, capacity, length, " id=");
+    for (u32 index = 0; index < entry.id_bytes; ++index) {
+        const char pair[] = {kDigits[entry.id[index] >> 4U], kDigits[entry.id[index] & 0xFU], '\0'};
+        append_text(out, capacity, length, pair);
+    }
 }
 
 void handle_fault(int number, siginfo_t* info, void* context) {
@@ -412,6 +482,76 @@ u32 platform_process_id() noexcept {
     return static_cast<u32>(::getpid());
 }
 
+u64 platform_thread_id() noexcept {
+#if defined(__linux__)
+    return static_cast<u64>(::syscall(SYS_gettid));
+#elif defined(__APPLE__)
+    uint64_t id = 0;
+    ::pthread_threadid_np(nullptr, &id);
+    return static_cast<u64>(id);
+#else
+    return 0;
+#endif
+}
+
+SystemDescription platform_describe_system() noexcept {
+    SystemDescription description;
+    struct utsname name{};
+    if (::uname(&name) == 0) {
+        // Not `nodename`: a machine is often named after its owner.
+        u32 length = 0;
+        append_text(description.os, sizeof(description.os), length, name.sysname);
+        append_text(description.os, sizeof(description.os), length, " ");
+        append_text(description.os, sizeof(description.os), length, name.release);
+        append_text(description.os, sizeof(description.os), length, " ");
+        append_text(description.os, sizeof(description.os), length, name.machine);
+    }
+    const long processors = ::sysconf(_SC_NPROCESSORS_ONLN);
+    description.processors = processors > 0 ? static_cast<u32>(processors) : 0;
+#if defined(__APPLE__)
+    uint64_t bytes = 0;
+    size_t size = sizeof(bytes);
+    if (::sysctlbyname("hw.memsize", &bytes, &size, nullptr, 0) == 0) {
+        description.memory_bytes = static_cast<u64>(bytes);
+    }
+#elif defined(_SC_PHYS_PAGES)
+    const long pages = ::sysconf(_SC_PHYS_PAGES);
+    const long page_bytes = ::sysconf(_SC_PAGESIZE);
+    if (pages > 0 && page_bytes > 0) {
+        description.memory_bytes = static_cast<u64>(pages) * static_cast<u64>(page_bytes);
+    }
+#endif
+    return description;
+}
+
+bool platform_fault_registers(u64& program_counter, u64& stack_pointer) noexcept {
+    if (g_fault_context == nullptr) {
+        return false;
+    }
+    [[maybe_unused]] const auto* interrupted = static_cast<const ucontext_t*>(g_fault_context);
+#if defined(__linux__) && defined(__x86_64__)
+    program_counter = static_cast<u64>(interrupted->uc_mcontext.gregs[REG_RIP]);
+    stack_pointer = static_cast<u64>(interrupted->uc_mcontext.gregs[REG_RSP]);
+    return true;
+#elif defined(__linux__) && defined(__aarch64__)
+    program_counter = static_cast<u64>(interrupted->uc_mcontext.pc);
+    stack_pointer = static_cast<u64>(interrupted->uc_mcontext.sp);
+    return true;
+#elif defined(__APPLE__) && defined(__aarch64__)
+    program_counter = static_cast<u64>(arm_thread_state64_get_pc(interrupted->uc_mcontext->__ss));
+    stack_pointer = static_cast<u64>(arm_thread_state64_get_sp(interrupted->uc_mcontext->__ss));
+    return true;
+#elif defined(__APPLE__) && defined(__x86_64__)
+    program_counter = interrupted->uc_mcontext->__ss.__rip;
+    stack_pointer = interrupted->uc_mcontext->__ss.__rsp;
+    return true;
+#else
+    program_counter = 0;
+    stack_pointer = 0;
+    return false;
+#endif
+}
+
 bool platform_make_directories(const char* path) noexcept {
     if (path == nullptr || path[0] == '\0') {
         return false;
@@ -482,6 +622,7 @@ u32 platform_write_module_table(i32 handle) noexcept {
         append_text(line, sizeof(line), length, entry.name);
         append_text(line, sizeof(line), length, " base=");
         append_hex(line, sizeof(line), length, entry.base);
+        append_id(line, sizeof(line), length, entry);
         append_text(line, sizeof(line), length, "\n");
         platform_write(handle, line, length);
     }

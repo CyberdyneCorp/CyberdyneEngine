@@ -37,6 +37,22 @@ using namespace cy::diag;
 namespace {
 CY_TRACE_CATEGORY(probe_category, "probe")
 CY_TRACE_NAME(probe_event, "probe.working")
+CY_TRACE_FIELD(probe_message, string, cy::Privacy::Developer)
+CY_TRACE_FIELD(probe_retries, u64, cy::Privacy::Public)
+CY_TRACE_FIELD(probe_token, string, cy::Privacy::Secret)
+
+/// What a game says before it dies: a drained line, then one the consumer never reached, which
+/// quotes a path on the player's machine and carries a credential.
+void say_last_words() {
+    CY_LOG(probe_category(), LogLevel::Info, "probe.drained", field_u64(probe_retries(), 1));
+    trace_flush();
+    const char message[] = "cannot open /home/player/saves/slot1.sav";
+    const char token[] = "hunter2";
+    CY_LOG(probe_category(), LogLevel::Error, "probe.save_failed",
+           field_text(probe_message(), message, static_cast<u32>(sizeof(message) - 1)),
+           field_u64(probe_retries(), 3),
+           field_text(probe_token(), token, static_cast<u32>(sizeof(token) - 1)));
+}
 
 #if !defined(CY_PROBE_UBSAN)
 #    if defined(_MSC_VER)
@@ -90,6 +106,15 @@ int main(int argc, char** argv) {
     CY_BREADCRUMB("asset.activation", 99);
     trace_instant(probe_event(), probe_category(), Channel::Important);
 
+    say_last_words();
+
+    if (std::strcmp(mode, "fatal") == 0) {
+        // Shipping's own shape: no trace open, the bridge installed beside the crash handler, and
+        // the one level that is live in every profile.
+        (void)install_assertion_bridge();
+        (void)trace_close();
+        CY_FATAL_ASSERT(argc < 0, "the save index is corrupt");
+    }
     if (std::strcmp(mode, "assert") == 0) {
 #if defined(CY_DEVELOPMENT)
         // A real CY_ASSERT failure, routed through the bridge trace_open() installed: it records,

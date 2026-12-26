@@ -13,6 +13,7 @@
 #include "internal.h"
 #include "lifetime.h"
 #include "ring.h"
+#include "tail.h"
 #include "tracy_sink.h"
 #include "writer.h"
 
@@ -44,6 +45,10 @@ struct ThreadSlot {
     std::atomic<bool> in_use{true};
 };
 
+/// How many slots the crash handler can see. Threads past it still trace; their last records are
+/// only in the crash report once the consumer has drained them.
+constexpr u32 kVisibleSlots = 256;
+
 struct System {
     std::atomic<bool> open{false};
     std::atomic<u64> events_emitted{0};
@@ -52,6 +57,8 @@ struct System {
     std::mutex consumer_mutex;  // held by whoever is draining: the thread, or a caller of flush()
     std::mutex slots_mutex;     // held only when a thread claims or releases a slot
     std::vector<ThreadSlot*> slots;
+    /// The same slots in fixed storage, for a reader that may take no lock.
+    std::atomic<ThreadSlot*> visible[kVisibleSlots] = {};
 
     TraceWriter writer;
     TraceConfig config;
@@ -102,6 +109,9 @@ ThreadSlot* claim_slot(System& sys) noexcept {
     }
     slot->index = static_cast<u32>(sys.slots.size());
     sys.slots.push_back(slot);
+    if (slot->index < kVisibleSlots) {
+        sys.visible[slot->index].store(slot, std::memory_order_release);
+    }
     // The slot outlives the thread that claimed it, and `sys` is a function-local static whose
     // vector is destroyed before the leak detector looks. Declared for the same reason its ring is:
     // this is pooling, and the detector should say so rather than report it every run.
@@ -197,6 +207,7 @@ void drain_slot(System& sys, ThreadSlot* slot) noexcept {
         if (observer != nullptr) {
             observer(observer_user, thread_index, record, size);
         }
+        tail_note(thread_index, record, size);
         sys.writer.append_record(record, size);
     });
     for (u32 channel = 0; channel < kChannelCount; ++channel) {
@@ -312,6 +323,17 @@ Expected<TraceId, cy::Error> trace_open(const TraceConfig& config) noexcept {
         sys.drainer = std::thread([&sys] { drain_loop(sys); });
     }
     return id;
+}
+
+void visit_undrained(TailVisitor visit) noexcept {
+    const System& sys = system();
+    for (u32 index = 0; index < kVisibleSlots; ++index) {
+        const ThreadSlot* slot = sys.visible[index].load(std::memory_order_acquire);
+        if (slot == nullptr) {
+            return;
+        }
+        slot->ring.peek([visit, index](const u8* record, u32 size) { visit(index, record, size); });
+    }
 }
 
 void trace_flush() noexcept {

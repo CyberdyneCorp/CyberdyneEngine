@@ -16,6 +16,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import zipfile
 
 # What "contains no absolute path from the build machine" looks like as a pattern. The same three
 # shapes the `m9:crash-artefact-paths` ledger criterion greps for, held here as well so the property
@@ -42,6 +43,17 @@ REQUIRED = (
     ("last_frame: 4242", "the last frame the process reached"),
     ("[breadcrumbs]", "the breadcrumb ring"),
     ("level.transition", "a breadcrumb that survived the crash"),
+    ("os: ", "the operating system it ran on"),
+    ("processors: ", "the machine it ran on"),
+    ("thread: ", "the thread that died"),
+    ("[log]", "the log tail"),
+    ("info probe probe.drained", "a log line the consumer had already taken"),
+    ("error probe probe.save_failed", "a log line the consumer never reached"),
+    ("probe_message=cannot open slot1.sav", "its fields, with the player's path reduced to a name"),
+    ("probe_retries=3", "its typed values"),
+    ("probe_token=<redacted>", "the credential, withheld and said to be"),
+    ("[trace]", "the trace tail"),
+    ("instant probe probe.working", "the last trace event before the fault"),
     ("[modules]", "the module table captured when the handler installed"),
     ("[backtrace]", "the backtrace section"),
     ("[end]", "the report is complete, not truncated"),
@@ -75,6 +87,18 @@ def check(report: str, mode: str) -> int:
     if mode == "segv" and fault_name not in report:
         print("the signal is not named in the report", file=sys.stderr)
         failures += 1
+    if "hunter2" in report:
+        print("the report carries a field classified Secret", file=sys.stderr)
+        failures += 1
+    if mode == "segv" and "\npc: 0x" not in report:
+        print("the report does not say where the thread was", file=sys.stderr)
+        failures += 1
+    if mode == "fatal":
+        # A shipped game opens no trace. Its fatal assertion still names itself.
+        for needle in ("fatal assertion", "argc < 0"):
+            if needle not in report:
+                print(f"the fatal assertion's report is missing {needle!r}", file=sys.stderr)
+                failures += 1
     if mode == "assert":
         # A failed CY_ASSERT is a fault the engine detected itself, and it produces the same
         # artefact a signal does, naming the expression that was false.
@@ -148,16 +172,47 @@ def check_reader(inspect: str, report: str) -> int:
     return failures
 
 
+def check_bundle(bundle: str, build_dir: str, report: str) -> int:
+    """`just diagnose-bundle` over a real crash holds everything the workflow promises.
+
+    `developer-workflow-and-just`: build identity, configuration, logs, trace and crash artefact. A
+    crash report alone supplies all five, because it carries the tails.
+    """
+    out = report + ".zip"
+    for command in (["--crash", report, "--build-dir", build_dir, "--out", out],
+                    ["--verify", out]):
+        completed = subprocess.run([sys.executable, bundle, *command], capture_output=True,
+                                   text=True, timeout=60, check=False)
+        if completed.returncode != 0:
+            print(f"bundle.py {command[0]} failed: {completed.stderr.strip()}", file=sys.stderr)
+            return 1
+    with zipfile.ZipFile(out) as archive:
+        manifest = archive.read("MANIFEST.txt").decode("utf-8")
+        logs = [archive.read(name).decode("utf-8") for name in archive.namelist()
+                if name.startswith("logs/")]
+    absent = [part for part in ("identity", "configuration", "logs", "trace", "crash")
+              if f"\n{part}: absent" in manifest or f"\n{part}: " not in manifest]
+    if absent:
+        print(f"the bundle holds no {', '.join(absent)}:\n{manifest}", file=sys.stderr)
+        return 1
+    if not any("probe.save_failed" in text for text in logs):
+        print("the bundle's log is not the crashed session's", file=sys.stderr)
+        return 1
+    return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--probe", required=True, help="the crash probe executable")
     parser.add_argument("--inspect", help="tools/trace/crash_inspect.py, run over what the probe "
                                           "wrote so the reader and the writer stay in step")
+    parser.add_argument("--bundle", help="tools/trace/bundle.py, run over the same report")
+    parser.add_argument("--build-dir", default="", help="the tree the probe was built in")
     args = parser.parse_args()
 
     failures = 0
     with tempfile.TemporaryDirectory() as directory:
-        for mode in ("segv", "abort", "report", "assert"):
+        for mode in ("segv", "abort", "report", "assert", "fatal"):
             status, path = run(args.probe, directory, mode)
             if not path:
                 failures += 1
@@ -179,6 +234,8 @@ def main() -> int:
             problems = check(report, mode)
             if args.inspect:
                 problems += check_reader(args.inspect, path)
+            if args.bundle and mode == "segv":
+                problems += check_bundle(args.bundle, args.build_dir, path)
             if problems:
                 print(f"--- {mode} report ---\n{report}", file=sys.stderr)
             failures += problems

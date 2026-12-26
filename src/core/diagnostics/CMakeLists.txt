@@ -35,6 +35,7 @@ cy_add_module(
         src/registry.cpp
         src/reproduction.cpp
         src/source.cpp
+        src/tail.cpp
         src/trace.cpp
         src/tracy_sink.cpp
         src/writer.cpp

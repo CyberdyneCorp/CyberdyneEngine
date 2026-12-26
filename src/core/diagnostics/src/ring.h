@@ -133,6 +133,27 @@ public:
         return records;
     }
 
+    /// Hand every published record to `visit` and leave it published. For the crash handler, which
+    /// may run while the consumer is draining the same ring: a record overwritten meanwhile can
+    /// carry a size that makes no sense, and the walk ends there.
+    template <class Visitor>
+    void peek(Visitor&& visit) const noexcept {
+        u64 read = read_.load(std::memory_order_acquire);
+        const u64 write = write_.load(std::memory_order_acquire);
+        while (read < write) {
+            const u32 offset = static_cast<u32>(read & mask_);
+            format::RecordHeader header{};
+            std::memcpy(&header, data_ + offset, sizeof(header));
+            if (header.size < sizeof(header) || header.size > capacity_ - offset) {
+                return;
+            }
+            if (header.kind != static_cast<u8>(EventKind::Padding)) {
+                visit(data_ + offset, static_cast<u32>(header.size));
+            }
+            read += header.size;
+        }
+    }
+
     /// Read and clear one channel's refusal count. Called by the consumer, which turns it into a
     /// Loss record on the timeline and a LOSS chunk entry in the artefact.
     u64 take_drops(u32 channel) noexcept {
