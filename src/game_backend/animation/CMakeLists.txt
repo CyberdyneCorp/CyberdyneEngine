@@ -10,9 +10,10 @@ cy_add_module(
     LAYER abi
     ALIAS cy::game-backend-animation
     TYPE STATIC
-    SOURCES src/animation_backend.cpp
+    SOURCES src/animation_backend.cpp src/authored_animation.cpp
     PUBLIC_INCLUDE_DIRS "${CMAKE_CURRENT_SOURCE_DIR}/include"
-    PUBLIC_DEPENDENCIES cy::abi cy::animation cy::animation-system cy::ecs cy::scene)
+    PUBLIC_DEPENDENCIES cy::abi cy::animation cy::animation-system cy::ecs cy::scene
+    PRIVATE_DEPENDENCIES cy::animation-assets cy::core-assets cy::core-jobs)
 
 if(CY_BUILD_TESTS)
     set_property(GLOBAL PROPERTY CY_GAME_BACKEND_ANIMATION_TESTS_DIR

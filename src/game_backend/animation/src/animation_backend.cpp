@@ -9,12 +9,14 @@
 #include <cy/abi/game/services.h>
 #include <cy/core/math/quat.h>
 #include <cy/core/math/transform.h>
+#include <cy/core/memory/hash.h>
 #include <cy/scene/components.h>
 #include <cy/scene/tree.h>
 
 #include <algorithm>
 #include <cstdio>
 #include <string_view>
+#include <utility>
 
 namespace cy::game_backend {
 namespace {
@@ -356,9 +358,15 @@ CyResult AnimationAdapter::joint_pose(CyEntity entity, const char* joint,
 // -------------------------------------------------------------------------
 
 Status AnimationAdapter::begin_frame() noexcept {
+    const Status kept = end_tick();
     events_.clear();
+    std::swap(events_, coming_);
+    return kept;
+}
+
+Status AnimationAdapter::end_tick() noexcept {
     // EXACTLY ONCE: the events the system holds are those of the ticks since its last evaluation,
-    // and they are this frame's only if a tick ran since the last frame looked.
+    // and they are new only if a tick ran since the last look.
     const u64 ticks = system_->stats().ticks_total;
     if (ticks == ticks_seen_) {
         return ok();
@@ -370,11 +378,16 @@ Status AnimationAdapter::begin_frame() noexcept {
         out.name = abi::game::name_hash(event.name.c_str());
         out.normalised_time = event.normalised_time;
         out.parameter = event.parameter;
-        if (Status pushed = events_.push_back(out); !pushed) {
+        if (Status pushed = coming_.push_back(out); !pushed) {
             return pushed;
         }
     }
     return ok();
+}
+
+u64 AnimationAdapter::pose_digest(CyEntity entity) const noexcept {
+    const Span<const Mat4> pose = system_->poses().current(system_->pose_of(from_abi(entity)));
+    return pose.empty() ? 0U : hash_bytes(pose.data(), pose.size() * sizeof(Mat4), 0);
 }
 
 Status AnimationAdapter::update(f32 tick_seconds) noexcept {
