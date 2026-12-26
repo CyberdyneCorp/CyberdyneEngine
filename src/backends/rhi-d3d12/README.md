@@ -64,9 +64,8 @@ Claiming the capability without changing that ordering contract would be incorre
 On a Windows developer prompt:
 
 ```powershell
-cmake --preset dev -D CY_RENDERER_D3D12=ON
-cmake --build --preset dev --target cy_rhi_d3d12 cy_test_unit_rhi_d3d12 cy_test_integration_rhi_d3d12 cy_test_render_golden_backends
-ctest --test-dir build/dev -C Development -R "^(unit.rhi_d3d12|integration.rhi_d3d12|render.golden_backends)$" --output-on-failure
+just build-engine -D CY_RENDERER_D3D12=ON
+just test-named '^(unit.rhi_d3d12|integration.rhi_d3d12|render.golden_backends)$'
 ```
 
 Set `CY_GOLDEN_CAPTURE_DIR` and `CY_GOLDEN_LEDGER` when running `render.golden_backends` to retain

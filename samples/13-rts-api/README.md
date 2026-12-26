@@ -11,7 +11,7 @@ just run-sample rts-api                    420 frames of scripted play, headless
 just run-sample rts-api --no-behaviours    the negative control: the same host with no game
 just run-sample rts-api --no-systems       the scheduler's control: Swift systems never installed
 just run-sample rts-api --no-ui            the interface's control: no interface, so no HUD
-ctest -R rts_api_sample                    the test: the claims below, the controls, and two runs
+just test-named rts_api_sample             the test: the claims below, the controls, and two runs
 ```
 
 ABI 1.5 (`add-swift-m12-gaps`) adds four things the game does, each through the engine rather
@@ -64,7 +64,7 @@ the pipeline suites' scene shaped into the level, seen from the game's camera.
 ```
 just run-sample rts-api --render <dir>            the session drawn with the device GI: four stills
 just run-sample rts-api --render <dir> --gi off   the control: the same frames without the GI
-ctest -R rts_api_gi                               the picture and its cost (smoke)
+just test-named rts_api_gi                        the picture and its cost (smoke)
 ```
 
 ![Without the GI, with it, the beacon put out from Swift and lit again](../../docs/design/images/rts-api-gi.png)
@@ -92,7 +92,7 @@ from at frame 90.
 
 ```
 just run-sample rts-api --render <dir> --fog       blue's fog in the frame, the camp by blue's sight
-ctest -R rts_api_fog                               the picture and its cost (smoke)
+just test-named rts_api_fog                        the picture and its cost (smoke)
 ```
 
 ![frames 150 and 420, without the fog and with blue's: the far raider unseen, then seen; the tower a ghost](../../docs/design/images/rts-api-fog.png)
@@ -115,7 +115,7 @@ cy_sample_rts-api --render <dir> --map frontier.cypak      the session drawn on 
     --gi off   --no-fog   --no-hud   --no-ao   --no-shadows   --no-validation
     --ground high|medium|low|baked                         how the ground is shaded; high unless asked
 just capture-rts-map                                       the images and the video below
-ctest -R 'rts_map|rts_api_map'                             the cook, the load, the run, the golden, the budget
+just test-named 'rts_map|rts_api_map'                      the cook, the load, the run, the golden, the budget
 ```
 
 ![The player's view of the map at frame 420: blue's fog, the HUD, the camp's tower a ghost](../../docs/design/images/rts-map-game.png)
@@ -227,7 +227,7 @@ cy_sample_rts-api --battle --render <dir> --map frontier.cypak   drawn on the RT
     --minimap-upload                                             the minimap's page re-made with
                                                                  upload_atlas each time (the control)
 just capture-rts-battle                                          the images and the video below
-ctest -R 'game_backend_lockstep|rts_api_sample|rts_map|rts_api_map|cross_leg'
+just test-named 'game_backend_lockstep|rts_api_sample|rts_map|rts_api_map|cross_leg'
 ```
 
 ![The battle from the player's camera at frames 180, 330, 960 and 1150](../../docs/design/images/rts-battle.png)
@@ -270,7 +270,7 @@ just play-rts --record game.log                            the same, and the ses
 just play-rts --replay game.log                            watch it again: its orders, nobody else's
 cy_sample_rts-api --play --headless --input <script>       no window: a written hand through SDL's queue
 just capture-rts-play                                      the images and the video below
-ctest -R rts_api_play                                      the tests: integration and, on a device, smoke
+just test-named rts_api_play                               the tests: integration and, on a device, smoke
 ```
 
 | Do | With |
@@ -356,7 +356,7 @@ assembling the frame's graph, recording) and the device's timestamps (`host/fram
 ```
 cy_sample_rts-api --play --stress --map frontier.cypak --input play/stress.input \
     --width 1920 --height 1080 --frames 1000 --frame-log frames.csv
-ctest -R rts_api_stress                                     the check, on a device
+just test-named rts_api_stress                              the check, on a device
 ```
 
 **The whole frame is the budget.** A player pays for the host's frame and the renderer's in the same
@@ -427,7 +427,7 @@ cy_sample_rts-api --play --join 127.0.0.1 --key-file /tmp/rts.key --name Red
     --record <file>           the match's log, which an offline --replay plays to its digest
     --inject-desync <t>:<u>   a point of health off unit u at tick t, on this machine alone
 just capture-rts-online       the pictures and the video below: two windows, two hands, one match
-ctest -R 'rts_api_online|net_lockstep|networking_lockstep'
+just test-named 'rts_api_online|net_lockstep|networking_lockstep'
 ```
 
 ![Blue's window and red's, at four moments of one match: the start, the pause the host asked for, the melee, the result](../../docs/design/images/rts-online.png)

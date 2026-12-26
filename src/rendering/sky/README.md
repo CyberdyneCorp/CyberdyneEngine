@@ -34,7 +34,7 @@ here. `atmosphere.h`, `celestial.h` and `sky_light.h` are M7's and their public 
 
 ## The measurements, because none of these is a claim
 
-    ctest --test-dir build/<label> -R "render_sky" --output-on-failure
+    just test-named render_sky
 
 **Multiple scattering is a table, and the table is 20 to 32 per cent of a clear sky.** M7's
 `Atmosphere::multiple_scattering_factor` was an isotropic constant and its header said so.

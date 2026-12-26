@@ -36,5 +36,5 @@ and the images it names, all in this tree:
 
 ```
 just build-engine                       # cooks build/<profile>/samples/13-rts-api/frontier.cypak
-ctest -R integration.rts_map            # two cooks byte-identical, and the package loads back
+just test-named integration.rts_map     # two cooks byte-identical, and the package loads back
 ```

@@ -9,7 +9,7 @@ and a two-shot cinematic cut over its own fight — and made its picture a photo
 just run-vertical-slice                     # build, play, measure, and draw the picture
 just run-sample vertical-slice --agents 512 # the program alone
 just run-vertical-slice --only capture --capture build/shots/slice   # M8.c: needs a Vulkan device
-ctest --test-dir <build> -R smoke.vertical_slice
+just test-named smoke.vertical_slice
 ```
 
 ![the vertical slice, recorded on a device](../../docs/design/images/vertical-slice-m8c.png)

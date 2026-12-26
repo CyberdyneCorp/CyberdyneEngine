@@ -170,7 +170,7 @@ Three separate acts, each visible in a diff. Nothing is reflected by accident.
 just generate-headers     regenerate the metadata and append any new identifiers
 just generate-check       fail if the metadata is stale, or if regeneration is not reproducible
 just quality-identity     the identity gate: nothing unassigned, removed silently, or moved
-ctest -R reflect          the tests below
+just test-named reflect   the tests below
 ```
 
 ## Tests

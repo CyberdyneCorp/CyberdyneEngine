@@ -150,7 +150,7 @@ changed the digest to `0xd89af118b7b412dc`.
 Run the Apple leg with:
 
 ```bash
-cmake --build build/macos-metal --target cy_test_integration_pcg_gpu_metal -j
+CY_BUILD_DIR=build/macos-metal just build-engine --target cy_test_integration_pcg_gpu_metal
 build/macos-metal/cy_test_integration_pcg_gpu_metal -s \
   -tc='GPU PCG candidates*'
 ```
@@ -158,7 +158,7 @@ build/macos-metal/cy_test_integration_pcg_gpu_metal -s \
 The later NVIDIA leg runs the same C++ case and the same Slang source through Vulkan:
 
 ```bash
-cmake --build build/dev --target cy_test_integration_pcg_gpu_vulkan -j
+just build-engine --target cy_test_integration_pcg_gpu_vulkan
 build/dev/cy_test_integration_pcg_gpu_vulkan -s \
   -tc='GPU PCG candidates*'
 ```

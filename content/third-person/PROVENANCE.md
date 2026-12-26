@@ -36,5 +36,5 @@ and images already in this tree:
 
 ```
 just build-engine                          # cooks build/<profile>/samples/14-third-person/hillside.cypak
-ctest -R third_person                      # the run on it, headless and drawn
+just test-named third_person               # the run on it, headless and drawn
 ```
