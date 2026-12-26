@@ -13,9 +13,10 @@
 use cy_editor_core::ids::NodeId;
 use cy_editor_documents::Document;
 use cy_editor_viewport::gizmo::TransformBinding;
+use cy_editor_viewport::hierarchy::Affine;
 use cy_editor_viewport::math::{Ray, Vec3};
 
-use crate::lightmap_description::{Affine, world};
+use crate::lightmap_description::world;
 use crate::terrain_engine::TerrainEvaluation;
 
 /// What a ray does at a quad the author cut away.

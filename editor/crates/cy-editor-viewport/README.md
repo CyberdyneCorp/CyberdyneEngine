@@ -19,6 +19,7 @@ no dependency that could supply one. The crate depends on `cy-editor-core`, `cy-
 | `transport` | 4.1 | How the image arrives, how old it is, and what it cost |
 | `navigation` | 4.1 | Orbit, pan, zoom, fly, focus, axis snap; bindings and four presets |
 | `picking` | 4.2 | Pick requests against a presented frame, and the selection they produce |
+| `hierarchy` | 4.3 | Where an object below others stands, and what is above it |
 | `gizmo` | 4.3 | Manipulation from captured drag-start state, as exactly one transaction |
 | `snapping` | 4.3 | Grid, angle and scale snapping; numeric entry with units and expressions |
 | `reconcile` | 4.3 | Local prediction and the runtime's authoritative echo, keyed by frame |
@@ -194,6 +195,11 @@ frame it was clicked on; the runtime builds the ray from *that frame's* view sta
 against the draw list that frame produced. The editor has a camera and could build a ray in three
 lines — which is exactly how an editor acquires the forbidden "editor-side picking that does not match
 what the engine rendered", because once the ray exists, intersecting it is three more lines.
+
+**A manipulation is computed in the world and written under the parent.** `hierarchy` answers where an
+object stands, and `gizmo::Drag` captures that at the start with what is above it. An object below another
+selected one is carried by it and writes nothing. The engine draws the handles from the same rule,
+`cy::render::gizmo_anchor`; change the two together.
 
 **A manipulation is computed from captured state, every frame, from scratch.** `gizmo::Drag` copies
 every selected object's transform at drag start and never reads them again. The accumulating version

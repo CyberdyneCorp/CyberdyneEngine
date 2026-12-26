@@ -73,6 +73,7 @@ pub mod budget;
 pub mod entry;
 pub mod game_input;
 pub mod gizmo;
+pub mod hierarchy;
 pub mod interaction;
 pub mod layout;
 pub mod math;

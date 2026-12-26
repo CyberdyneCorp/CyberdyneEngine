@@ -25,6 +25,14 @@
 //! `tests::a_drag_out_and_back_restores_the_original_bits` compares `f32::to_bits`, which is the only
 //! comparison that means "exact".
 //!
+//! --- AN OBJECT BELOW ANOTHER ------------------------------------------------------------------------
+//!
+//! A document stores it under its parent, and everything a drag is made of — the ray, the axes, the
+//! pivot, the grid — is the world's. So it is captured where it STANDS, manipulated there by the same
+//! arithmetic as an object with no parent, and written back under its parent. One whose parent, or
+//! whose parent's parent, is dragged too is left alone: it goes where that goes, and moving it as well
+//! would move it twice.
+//!
 //! --- WHAT THE EDITOR SENDS AND WHAT THE ENGINE DRAWS ------------------------------------------------
 //!
 //! Nothing in this module has a size in pixels, a colour, a depth test or a line width. [`GizmoIntent`]
@@ -46,12 +54,15 @@
 //! operations inside the same transaction; rendering is identical because the engine draws from
 //! [`GizmoIntent`], which carries no code.
 
+use std::collections::{BTreeMap, BTreeSet};
+
 use cy_editor_core::Actor;
 use cy_editor_core::ids::{FieldId, NodeId, TypeId};
 use cy_editor_core::problem::{Problem, Result};
 use cy_editor_core::value::Value;
 use cy_editor_documents::Document;
 
+use crate::hierarchy;
 use crate::math::{Bounds, Quat, Ray, Vec3};
 use crate::snapping::{Quantity, SnapSettings};
 use crate::state::ViewState;
@@ -675,8 +686,56 @@ impl Default for Transform3 {
 pub struct DragStart {
     /// Which object.
     pub node: NodeId,
-    /// Its transform at drag start, and the only thing every frame of the drag is computed from.
+    /// Its transform at drag start, and the only thing every frame of the drag is computed from:
+    /// where it stands and how it is turned **in the world**, and its **own** scale, which is the
+    /// number an Inspector shows and an increment snaps.
     pub transform: Transform3,
+    /// What the document held, which is under its parent.
+    pub own: Transform3,
+    /// Where its parent stands in the world, or `None` for an object with no parent.
+    pub above: Option<Transform3>,
+    /// Whether it is below another object of the same drag, and so goes where that one goes.
+    pub carried: bool,
+}
+
+impl DragStart {
+    /// The start of an object with no parent, which stands where it is stored.
+    #[must_use]
+    pub const fn standing(node: NodeId, transform: Transform3) -> Self {
+        Self {
+            node,
+            transform,
+            own: transform,
+            above: None,
+            carried: false,
+        }
+    }
+
+    /// What to store for the object to be at `transform`, which is as [`DragStart::transform`] is.
+    ///
+    /// As a change of what was stored, and only of the parts that changed: a drag that comes back
+    /// writes the captured bits.
+    fn under_parent(&self, transform: Transform3) -> Transform3 {
+        let Some(above) = &self.above else {
+            return transform;
+        };
+        let start = &self.transform;
+        Transform3 {
+            translation: if transform.translation == start.translation {
+                self.own.translation
+            } else {
+                let by = transform.translation - start.translation;
+                self.own.translation + hierarchy::move_under(above, by)
+            },
+            rotation: if transform.rotation == start.rotation {
+                self.own.rotation
+            } else {
+                let back = above.rotation.inverse();
+                back.after(transform.rotation).normalized()
+            },
+            scale: transform.scale,
+        }
+    }
 }
 
 /// The geometry the drag was set up with: the pivot, the handle's axis and plane in world space, and
@@ -749,6 +808,7 @@ pub trait Manipulator: Send + Sync {
     fn mode(&self) -> GizmoMode;
 
     /// The transform for one object, computed from its captured start state and the current ray.
+    /// In the space [`DragStart::transform`] is in; the drag writes it under the object's parent.
     ///
     /// **Must be a pure function of its arguments.** An implementation that remembered the previous
     /// frame would reintroduce exactly the accumulation this interface exists to prevent, and the
@@ -1395,8 +1455,8 @@ impl Drag {
             snap,
             input,
         };
-        for start in &self.starts {
-            let transform = manipulator.manipulate(&context, start);
+        for start in self.starts.iter().filter(|start| !start.carried) {
+            let transform = start.under_parent(manipulator.manipulate(&context, start));
             write_transform(document, start.node, self.binding, transform)?;
         }
         Ok(self.feedback(manipulator.magnitude(&context)))
@@ -1433,11 +1493,11 @@ impl Drag {
         self.starts.iter().any(|start| {
             read_transform(document, start.node, self.binding).is_none_or(|now| {
                 now.translation.to_array().map(f32::to_bits)
-                    != start.transform.translation.to_array().map(f32::to_bits)
+                    != start.own.translation.to_array().map(f32::to_bits)
                     || now.rotation.to_array().map(f32::to_bits)
-                        != start.transform.rotation.to_array().map(f32::to_bits)
+                        != start.own.rotation.to_array().map(f32::to_bits)
                     || now.scale.to_array().map(f32::to_bits)
-                        != start.transform.scale.to_array().map(f32::to_bits)
+                        != start.own.scale.to_array().map(f32::to_bits)
             })
         })
     }
@@ -1461,7 +1521,7 @@ impl Drag {
         let active = self
             .starts
             .last()
-            .map_or_else(Transform3::default, |start| start.transform);
+            .map_or_else(Transform3::default, |start| start.own);
         // The universal gizmo's feedback is the *handle's*, not the mode's: dragging a ring says
         // degrees whichever mode drew it.
         let reported = match self.mode {
@@ -1514,19 +1574,22 @@ const fn normalise(handle: Handle, mode: GizmoMode) -> Handle {
 
 /// Copy every captured object, and return the copies as the objects the drag will move.
 ///
-/// Components and their fields, the layer, and the parent. Not the children: duplicating a subtree
-/// is a command with its own name and its own semantics for prefabs, and doing half of it here would
-/// be the worse kind of surprise.
+/// Components and their fields, the layer, and the parent — the parent's copy, where the parent is
+/// copied too. Not the children: duplicating a subtree is a command with its own name and its own
+/// semantics for prefabs, and doing half of it here would be the worse kind of surprise.
 fn duplicate_all(
     document: &mut Document,
     starts: &[DragStart],
     binding: TransformBinding,
 ) -> Result<Vec<DragStart>> {
-    let mut copies = Vec::with_capacity(starts.len());
-    for start in starts {
+    // Whatever is above first, so that a copy's parent is there to put it below.
+    let mut downward: Vec<NodeId> = starts.iter().map(|start| start.node).collect();
+    downward.sort_by_key(|node| hierarchy::ancestors(document, *node).len());
+    let mut copies = BTreeMap::new();
+    for node in downward {
         let source = document
             .content()
-            .node(start.node)
+            .node(node)
             .ok_or_else(|| {
                 Problem::new(
                     "duplicate and transform",
@@ -1535,32 +1598,48 @@ fn duplicate_all(
                 .with_remedy("release the modifier and drag again")
             })?
             .clone();
-        let copy = document.create_node(source.parent)?;
+        let parent = source
+            .parent
+            .map(|parent| copies.get(&parent).copied().unwrap_or(parent));
+        let copy = document.create_node(parent)?;
         for (component, fields) in source.components {
             document.add_component(copy, component, fields.into_iter().collect::<Vec<_>>())?;
         }
-        copies.push(DragStart {
-            node: copy,
-            transform: start.transform,
-        });
+        copies.insert(node, copy);
     }
-    let _ = binding;
-    Ok(copies)
+    let selected: Vec<NodeId> = starts.iter().map(|start| copies[&start.node]).collect();
+    Ok(capture(document, &selected, binding))
 }
 
-/// The transform each node carries now, refusing a node that does not carry one.
+/// The transform each node carries now, skipping a node that does not carry one.
 fn capture(document: &Document, nodes: &[NodeId], binding: TransformBinding) -> Vec<DragStart> {
-    let mut starts = Vec::new();
-    for node in nodes {
-        let Some(transform) = read_transform(document, *node, binding) else {
-            continue;
-        };
-        starts.push(DragStart {
-            node: *node,
-            transform,
-        });
+    let mut starts: Vec<DragStart> = nodes
+        .iter()
+        .filter_map(|node| capture_one(document, *node, binding))
+        .collect();
+    let moved: BTreeSet<NodeId> = starts.iter().map(|start| start.node).collect();
+    for start in &mut starts {
+        start.carried = hierarchy::ancestors(document, start.node)
+            .iter()
+            .any(|above| moved.contains(above));
     }
     starts
+}
+
+fn capture_one(document: &Document, node: NodeId, binding: TransformBinding) -> Option<DragStart> {
+    let own = read_transform(document, node, binding)?;
+    let above = hierarchy::above(document, binding, node);
+    let stands = above.map_or(own, |above| hierarchy::carry(&above, &own));
+    Some(DragStart {
+        node,
+        transform: Transform3 {
+            scale: own.scale,
+            ..stands
+        },
+        own,
+        above,
+        carried: false,
+    })
 }
 
 fn read_transform(
@@ -1651,7 +1730,12 @@ fn write_field(
 /// Set the drag's geometry up once, from the state captured at drag start.
 fn build_frame(request: &DragRequest<'_>, handle: Handle, starts: &[DragStart]) -> DragFrame {
     let active = starts.last().expect("callers check for an empty capture");
-    let orientation = orientation_of(request.space, active.transform.rotation, request.view);
+    // An object grows along its own axes in every space, so that is where its boxes are.
+    let space = match handle.role() {
+        HandleRole::Resize => GizmoSpace::Local,
+        HandleRole::Move | HandleRole::Turn => request.space,
+    };
+    let orientation = orientation_of(space, active, request.view);
     let pivot = pivot_of(request.pivot, request.bounds, starts);
     let axis = world_axis(handle, orientation, request.view);
     let plane_normal = world_plane(handle, orientation, request.view, axis);
@@ -1675,15 +1759,11 @@ fn build_frame(request: &DragRequest<'_>, handle: Handle, starts: &[DragStart]) 
 }
 
 /// The rotation taking the gizmo's own axes into world space.
-///
-/// `Parent` resolves to the world's axes here, because the document's parent transform is not
-/// something this module reads — the caller that knows the hierarchy passes `Custom` with the
-/// parent's world rotation. Stated rather than silently equated: a parent-space gizmo on a rotated
-/// parent needs that rotation, and there is no way to get it wrong quietly.
-fn orientation_of(space: GizmoSpace, object: Quat, view: &ViewState) -> Quat {
+fn orientation_of(space: GizmoSpace, active: &DragStart, view: &ViewState) -> Quat {
     match space {
-        GizmoSpace::World | GizmoSpace::Parent => Quat::IDENTITY,
-        GizmoSpace::Local => object,
+        GizmoSpace::World => Quat::IDENTITY,
+        GizmoSpace::Parent => active.above.map_or(Quat::IDENTITY, |above| above.rotation),
+        GizmoSpace::Local => active.transform.rotation,
         GizmoSpace::View => view.camera.rotation,
         GizmoSpace::Custom(rotation) => rotation,
     }
@@ -2650,27 +2730,27 @@ mod tests {
         // differ — an editor offering both and computing one is indistinguishable from a correct one
         // until somebody selects three objects.
         let starts = [
-            DragStart {
-                node: NodeId::from_u128(1),
-                transform: Transform3 {
+            DragStart::standing(
+                NodeId::from_u128(1),
+                Transform3 {
                     translation: Vec3::new(0.0, 0.0, 0.0),
                     ..Transform3::default()
                 },
-            },
-            DragStart {
-                node: NodeId::from_u128(2),
-                transform: Transform3 {
+            ),
+            DragStart::standing(
+                NodeId::from_u128(2),
+                Transform3 {
                     translation: Vec3::new(9.0, 0.0, 0.0),
                     ..Transform3::default()
                 },
-            },
-            DragStart {
-                node: NodeId::from_u128(3),
-                transform: Transform3 {
+            ),
+            DragStart::standing(
+                NodeId::from_u128(3),
+                Transform3 {
                     translation: Vec3::new(12.0, 0.0, 0.0),
                     ..Transform3::default()
                 },
-            },
+            ),
         ];
         assert_eq!(
             pivot_of(Pivot::Pivot, None, &starts),
@@ -2707,20 +2787,20 @@ mod tests {
     #[test]
     fn individual_pivots_turn_each_object_in_place() {
         let starts = [
-            DragStart {
-                node: NodeId::from_u128(1),
-                transform: Transform3 {
+            DragStart::standing(
+                NodeId::from_u128(1),
+                Transform3 {
                     translation: Vec3::new(-5.0, 0.0, 0.0),
                     ..Transform3::default()
                 },
-            },
-            DragStart {
-                node: NodeId::from_u128(2),
-                transform: Transform3 {
+            ),
+            DragStart::standing(
+                NodeId::from_u128(2),
+                Transform3 {
                     translation: Vec3::new(5.0, 0.0, 0.0),
                     ..Transform3::default()
                 },
-            },
+            ),
         ];
         let frame = DragFrame {
             pivot: Vec3::ZERO,
