@@ -125,11 +125,13 @@ fn offsets(
         ))
         .with_remedy("make them in parts"));
     }
+    // The grid was held to MOST above, so a cell's number always fits.
+    let cells = |count: i64| f32::from(u16::try_from(count).unwrap_or(u16::MAX));
     let at = |column: i64, row: i64| {
         [
-            column as f32 * step[0],
-            (column + row) as f32 * step[1],
-            row as f32 * step[2],
+            cells(column) * step[0],
+            cells(column + row) * step[1],
+            cells(row) * step[2],
         ]
     };
     Ok((0..rows)
