@@ -13,12 +13,21 @@ void* g_handler_user = nullptr;
 // by fputs' own flush on abort — a failed assertion that printed nothing would be worse than no
 // handler at all.
 void default_handler(const AssertionFailure& failure, void* /*user*/) {
-    std::fprintf(stderr, "assertion failed: %s\n  at %s:%u in %s\n", failure.expression,
-                 failure.file, failure.line, failure.function);
+    std::fprintf(stderr, "%s failed: %s\n  at %s:%u in %s\n",
+                 failure.level == AssertionLevel::Ensured ? "ensure" : "assertion",
+                 failure.expression, failure.file, failure.line, failure.function);
     if (failure.message != nullptr && failure.message[0] != '\0') {
         std::fprintf(stderr, "  %s\n", failure.message);
     }
     std::fflush(stderr);
+}
+
+void dispatch(const AssertionFailure& failure) noexcept {
+    if (g_handler != nullptr) {
+        g_handler(failure, g_handler_user);
+    } else {
+        default_handler(failure, nullptr);
+    }
 }
 
 }  // namespace
@@ -31,12 +40,15 @@ AssertionHandler set_assertion_handler(AssertionHandler handler, void* user) noe
 }
 
 void report_assertion_failure(const AssertionFailure& failure) noexcept {
-    if (g_handler != nullptr) {
-        g_handler(failure, g_handler_user);
-    } else {
-        default_handler(failure, nullptr);
-    }
+    dispatch(failure);
     std::abort();
+}
+
+bool report_ensure_failure(EnsureSite& site, const AssertionFailure& failure) noexcept {
+    if (site.failures.fetch_add(1, std::memory_order_relaxed) == 0) {
+        dispatch(failure);
+    }
+    return false;
 }
 
 }  // namespace cy
