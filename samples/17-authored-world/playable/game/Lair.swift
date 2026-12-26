@@ -24,7 +24,7 @@ final class Lair: Behaviour {
 
     override func onFixedUpdate(_ delta: Double) throws {
         guard entered > 0, let player, let relic else { return }
-        var place = try Placement(player, in: world).position()
+        var place = try SceneTree.pose(of: player).position
         place.y += carried
         try Placement(relic, in: world).setPosition(place)
     }

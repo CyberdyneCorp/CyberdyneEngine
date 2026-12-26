@@ -11,7 +11,8 @@ import Glibc
 import ucrt
 #endif
 
-/// A node's place, by the engine's reflected `LocalTransform`: rotation x, y, z, w, then translation.
+/// What moves a node: its place under its parent, by the engine's reflected `LocalTransform`, which is
+/// rotation x, y, z, w, then translation. Where it is in the world is `SceneTree.pose(of:)`.
 struct Placement {
     private let world: World
     private let entity: Entity
@@ -22,13 +23,6 @@ struct Placement {
         self.world = world
         self.entity = entity
         component = world.find(component: "cy::scene::LocalTransform")
-    }
-
-    func position() throws -> Vec3 {
-        Vec3(
-            x: try world.float(entity, component, field: 4),
-            y: try world.float(entity, component, field: 5),
-            z: try world.float(entity, component, field: 6))
     }
 
     func setPosition(_ position: Vec3) throws {

@@ -36,7 +36,7 @@ final class Walker: Behaviour {
             on: entity,
             CharacterController.Description(
                 radius: 0.35, height: height, stepOffset: 0.35,
-                start: Pose(position: try Placement(entity, in: world).position())))
+                start: Pose(position: try SceneTree.pose(of: entity).position)))
     }
 
     override func onFixedUpdate(_ delta: Double) throws {
