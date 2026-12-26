@@ -43,6 +43,7 @@ from __future__ import annotations
 import argparse
 import math
 import os
+import platform
 import re
 import shutil
 import struct
@@ -72,6 +73,8 @@ STARTING_INPUT = (ROOT / "editor" / "crates" / "cy-editor-services" / "src" / "i
                   "default.cyinput")
 #: What SDL's dummy video driver answers when a window is given an icon.
 HEADLESS_ICON = "That operation is not supported"
+#: The kinds of machine `just author-playable-world` is run on, as `platform.machine()` names them.
+MADE_ON = ("x86_64", "AMD64")
 #: The gate stands across the road at this z; the player starts at 41 and walks towards 0.
 GATE = 22.0
 #: The guard stands at this x behind a wall whose near face is at the second.
@@ -181,17 +184,21 @@ def made_files(world: package.AuthoredWorld) -> list[tuple[Path, Path]]:
             *((shape, SAMPLE / shape.relative_to(world.project)) for shape in shapes)]
 
 
-def as_kept(made: Path, kept: Path) -> bool:
-    """Byte for byte, except a cooked image: its smaller levels are filtered through `pow`, whose last
-    digit is the machine's. What an image is made from is in the import record beside its source."""
-    if made.suffix == ".cyasset":
-        return made.stat().st_size == kept.stat().st_size
-    return made.read_bytes() == kept.read_bytes()
+def as_kept(made: Path, kept: Path, machine: str) -> bool:
+    """Byte for byte, except what is cooked, whose last digits are the machine's: an image's smaller
+    levels are filtered through `pow`, and an animation clip drops the keys that an angle, rounded,
+    says it can do without. Elsewhere than the kind of machine the sample is made on, a clip may
+    then keep a few keys more or fewer. What each is made from is in the import record beside its
+    source, which is compared byte for byte everywhere."""
+    if made.suffix != ".cyasset":
+        return made.read_bytes() == kept.read_bytes()
+    difference = abs(made.stat().st_size - kept.stat().st_size)
+    return difference == 0 or (machine not in MADE_ON and difference <= kept.stat().st_size // 10)
 
 
 def act_current(world: package.AuthoredWorld, report: Report) -> None:
     for made, kept in made_files(world):
-        expect(kept.is_file() and as_kept(made, kept),
+        expect(kept.is_file() and as_kept(made, kept, platform.machine()),
                f"{kept.relative_to(ROOT)} is not what its script makes; "
                "run `just author-playable-world`")
     report.did("the committed level is the one its script makes, exported")
