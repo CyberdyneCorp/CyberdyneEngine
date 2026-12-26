@@ -179,8 +179,8 @@ bool store_setting(const fs::path& file, const std::string& key, const std::stri
     for (const std::string& line : lines) {
         text += line + '\n';
     }
-    if (const Status written = assets::fs::write_atomic(
-            file.string().c_str(), text.data(), text.size(), assets::fs::Durability::Unflushed);
+    if (const Status written =
+            assets::fs::write_atomic(file.string().c_str(), text.data(), text.size());
         !written) {
         error = "cannot replace " + file.string() + ": " + written.error().message;
         return false;

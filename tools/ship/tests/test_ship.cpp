@@ -478,6 +478,22 @@ CY_TEST_CASE("a launch leaves alone the file another copy is still writing") {
     }
 }
 
+CY_TEST_CASE("a launch waits for a file it cannot replace yet") {
+    // What Windows does while another copy reads or replaces the file, on every platform: a folder
+    // with something in it cannot be replaced by a file either.
+    Fixture game("held");
+    game.pack_with(development_secret_key());
+    const fs::path cache = game.scratch.path() / "cache";
+    write_file(cache / "map.cypak" / "held", "");
+    std::thread other([&] {
+        std::this_thread::sleep_for(std::chrono::milliseconds(30));
+        std::error_code code;
+        fs::remove_all(cache / "map.cypak", code);
+    });
+    CY_CHECK(materialised_whole(game, cache));
+    other.join();
+}
+
 CY_TEST_CASE("a killed launch's unfinished file is never used, and is removed once it is old") {
     Fixture game("killed");
     game.pack_with(development_secret_key());

@@ -109,7 +109,8 @@ editor's Settings edit them there (`project.name`, `project.version`, `project.i
 The packager refuses, saying why, a name that cannot be a file name on Linux, Windows or macOS (`Half: Life`,
 `CON`, one that starts with a dot, more than 64 bytes), a version that is not three numbers with an optional
 suffix, and an icon that is not a square PNG of 64, 128, 256 or 512 pixels in the project. The archive's
-`README.txt` has the two lines that put the game in a desktop's menu. On Wayland the window's icon comes from
+`README.txt` has the two lines that put the game in a desktop's menu; where `~/.local/bin` is new, it shows after the next
+login. On Wayland the window's icon comes from
 that menu entry, except on a desktop that lets a program set its own. `--play` prints `world window title="…" icon=…`
 once the window is open: the icon's size, or `none` and why the desktop refused it.
 

@@ -52,6 +52,8 @@ class Identity:
 
 def name_problem(name: str) -> str | None:
     """Why a game cannot be called `name`, which is also its folder and its files' name; or None."""
+    if any(0xD800 <= ord(character) <= 0xDFFF for character in name):
+        return "it holds half of a character"
     if len(name.encode()) > LONGEST:
         return f"it is longer than {LONGEST} bytes"
     held = next((character for character in name if character in FORBIDDEN), None)

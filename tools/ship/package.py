@@ -256,7 +256,8 @@ def readme(game: Game, build: Build, target: str) -> str:
     menu = ("" if game.name != "world" else
             "To have it in your desktop's menu, unpack it where it will stay and, from this folder:\n"
             f"    mkdir -p ~/.local/bin && ln -sf \"$PWD/bin/{game.executable}\" ~/.local/bin/\n"
-            "    cp -r share ~/.local/\n\n")
+            "    cp -r share ~/.local/\n"
+            "If ~/.local/bin is new, log out and in again for the menu to find it.\n\n")
     return (f"{game.title} {game.version or build.version} "
             f"({target}-{architecture()}, {build.profile} profile)\n"
             f"\n{game.blurb}\n\nRun it: {run_line}\n\n{menu}{vulkan}\n\n"

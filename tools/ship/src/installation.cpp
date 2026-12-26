@@ -8,6 +8,7 @@
 #include <fstream>
 #include <set>
 #include <system_error>
+#include <thread>
 #include <utility>
 
 namespace cy::ship {
@@ -173,21 +174,31 @@ private:
     return digest_file(target, digest, size) && size == entry.bytes && digest == entry.digest;
 }
 
+/// How long a launch waits for a file another copy holds: 100 tries, 10 ms apart.
+constexpr int kTries = 100;
+constexpr std::chrono::milliseconds kBetweenTries{10};
+
 /// `bytes` under a temporary name no other running copy of the game uses, then moved over `target`
-/// in one step: two first launches at once each publish a whole file, and neither waits. Nor for
-/// the disk: what a power cut spoils is found by its digest at the next launch and written again.
+/// in one step: two first launches at once each publish a whole file. Neither waits for the disk:
+/// what a power cut spoils is found by its digest at the next launch and written again.
 [[nodiscard]] bool write_entry(const fs::path& target, const ContentEntry& entry,
                                const std::string& bytes, std::string& error) {
     std::error_code code;
     fs::create_directories(target.parent_path(), code);
-    const Status written = assets::fs::write_atomic(
-        target.string().c_str(), bytes.data(), bytes.size(), assets::fs::Durability::Unflushed);
-    // Windows refuses to replace a file another copy has open. What that copy wrote will do.
-    if (!written && !holds_entry(target, entry)) {
-        error = "cannot write " + target.string() + ": " + written.error().message;
-        return false;
+    // Windows refuses to replace a file another copy has open, and to open one another copy is
+    // replacing: what that copy wrote will do, once it can be read.
+    for (int left = kTries;; --left) {
+        const Status written = assets::fs::write_atomic(
+            target.string().c_str(), bytes.data(), bytes.size(), assets::fs::Durability::Unflushed);
+        if (written || holds_entry(target, entry)) {
+            return true;
+        }
+        if (left == 1) {
+            error = "cannot write " + target.string() + ": " + written.error().message;
+            return false;
+        }
+        std::this_thread::sleep_for(kBetweenTries);
     }
-    return true;
 }
 
 /// The temporaries of launches that were killed, by age: a young one may be another copy's, still

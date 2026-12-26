@@ -55,6 +55,13 @@ class Names(unittest.TestCase):
         for name in CASES["names"]["refused"]:
             self.assertTrue(identity.name_problem(name), name)
 
+    def test_half_of_a_character_is_refused_with_a_reason(self) -> None:
+        # Not among the shared cases: the editor's JSON reader takes no such text.
+        self.assertIn("half of a character", self.refused_name("\\ud800"))
+
+    def refused_name(self, escaped: str) -> str:
+        return identity.name_problem(json.loads(f'"{escaped}"')) or ""
+
     def test_versions(self) -> None:
         for version in CASES["versions"]["taken"]:
             self.assertIsNone(identity.version_problem(version), version)
