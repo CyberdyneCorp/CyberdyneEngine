@@ -446,3 +446,57 @@ CY_TEST_CASE("the encoded layout matches the fixture the editor's decoder is che
         CY_CHECK_EQ(static_cast<u32>(committed[index]), static_cast<u32>(bytes[index]));
     }
 }
+
+namespace {
+
+[[nodiscard]] cy::Quat about_up(f32 radians) noexcept {
+    return cy::Quat::from_axis_angle(cy::kAxisUp, radians);
+}
+
+[[nodiscard]] GizmoAnchor anchor_of(GizmoSpace space, GizmoPivot pivot,
+                                    std::initializer_list<GizmoObject> objects) {
+    GizmoIntent intent;
+    intent.space = space;
+    intent.pivot = pivot;
+    return gizmo_anchor(intent, viewport_at(6.0F),
+                        cy::Span<const GizmoObject>(objects.begin(), objects.size()));
+}
+
+}  // namespace
+
+CY_TEST_CASE("the gizmo of several objects sits where the editor drags them about") {
+    const std::initializer_list<GizmoObject> objects = {
+        {.origin = {0.0F, 0.0F, 0.0F}},
+        {.origin = {9.0F, 3.0F, 0.0F}},
+        {.origin = {12.0F, 0.0F, -6.0F}},
+    };
+    const auto pivot = [&objects](GizmoPivot mode) {
+        return anchor_of(GizmoSpace::World, mode, objects).pivot;
+    };
+    // The last is the active one. The mean of the origins is not the middle of their box.
+    CY_CHECK(cy::nearly_equal(pivot(GizmoPivot::Pivot), cy::Vec3{12.0F, 0.0F, -6.0F}));
+    CY_CHECK(cy::nearly_equal(pivot(GizmoPivot::Individual), cy::Vec3{12.0F, 0.0F, -6.0F}));
+    CY_CHECK(cy::nearly_equal(pivot(GizmoPivot::Center), cy::Vec3{7.0F, 1.0F, -2.0F}));
+    CY_CHECK(cy::nearly_equal(pivot(GizmoPivot::Bounds), cy::Vec3{6.0F, 1.5F, -3.0F}));
+    CY_CHECK(anchor_of(GizmoSpace::Local, GizmoPivot::Center, {}).pivot == cy::Vec3{});
+}
+
+CY_TEST_CASE("a space's axes are the active object's, and a scale box is on the object's own") {
+    const GizmoObject other{.rotation = about_up(2.0F)};
+    const GizmoObject active{.rotation = about_up(0.7F), .above = about_up(0.3F)};
+    const auto axes = [&](GizmoSpace space) {
+        const GizmoAnchor anchor = anchor_of(space, GizmoPivot::Center, {other, active});
+        CY_CHECK(cy::same_rotation(anchor.box_axes, active.rotation));
+        return anchor.axes;
+    };
+    CY_CHECK(cy::same_rotation(axes(GizmoSpace::World), cy::Quat::identity()));
+    CY_CHECK(cy::same_rotation(axes(GizmoSpace::Local), active.rotation));
+    CY_CHECK(cy::same_rotation(axes(GizmoSpace::Parent), active.above));
+
+    // Drawn so: the arrow along the world's X, and the box along the object's, which points away.
+    const GizmoLayout layout = build_gizmo_layout(
+        viewport_at(6.0F), GizmoAnchor{{}, cy::Quat::identity(), about_up(cy::math::kPi * 0.5F)},
+        GizmoMode::Universal, 1);
+    CY_CHECK(reach_of(layout, GizmoHandle::AxisX) > 80.0F);
+    CY_CHECK(reach_of(layout, GizmoHandle::BoxX) < 2.0F);
+}

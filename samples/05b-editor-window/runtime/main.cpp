@@ -437,11 +437,11 @@ struct Host {
     /// False the moment any session's stop failed to restore the authored world byte for byte,
     /// which is task 5.2's claim measured rather than asserted. Starts true and can only fall.
     bool play_restored_exactly = true;
-    /// The gizmo mode the editor last asked for. Still kept — it decides which handles are drawn —
-    /// but no longer used to guess what a changed value meant, because the transaction says.
-    render::GizmoMode mode = render::GizmoMode::Translate;
-    /// The scene object the gizmo is on, and the identity it stands for.
-    u32 anchored = WorldView::kNoObject;
+    /// What the editor last asked for the gizmo of: the selection, the mode, the space and the
+    /// pivot. It decides which handles are drawn and where, and not what a changed value meant,
+    /// which the transaction says.
+    render::GizmoIntent intent;
+    /// The identity of the active object, which is the last selected; zero for no gizmo.
     u64 anchored_identity = 0;
     /// Whether the "that is not my document" warning has already been printed. Once, not per
     /// message: a wall of them would bury the one line that says what to do.
@@ -562,6 +562,41 @@ void adopt_camera(Host& host, const render::GizmoIntent& intent) noexcept {
     return ok();
 }
 
+/// The last selected of what this runtime holds, which is the active one; zero when it holds none.
+[[nodiscard]] u64 active_identity(const Host& host) noexcept {
+    const Array<u64>& selected = host.intent.identities;
+    for (usize left = selected.size(); left > 0; --left) {
+        if (host.view_world->object_for(selected[left - 1]) != WorldView::kNoObject) {
+            return selected[left - 1];
+        }
+    }
+    return 0;
+}
+
+/// Where the gizmo of what is selected stands, relative to the camera.
+[[nodiscard]] render::GizmoAnchor anchor_of(const Host& host) {
+    const Span<const u64> selected = host.intent.identities.span();
+    std::vector<render::GizmoObject> objects;
+    if (host.authored_frame != nullptr) {
+        host.authored_frame->gizmo_objects(selected, objects);
+        for (render::GizmoObject& object : objects) {
+            object.origin = object.origin - Vec3{static_cast<f32>(host.camera.position[0]),
+                                                 static_cast<f32>(host.camera.position[1]),
+                                                 static_cast<f32>(host.camera.position[2])};
+        }
+    } else {
+        for (const u64 identity : selected) {
+            const u32 object = host.view_world->object_for(identity);
+            if (object < host.scene->objects().size()) {
+                objects.push_back(
+                    {.origin = relative_position(host.scene->objects()[object], host.camera)});
+            }
+        }
+    }
+    return render::gizmo_anchor(host.intent, host.view,
+                                Span<const render::GizmoObject>(objects.data(), objects.size()));
+}
+
 /// Answer one gizmo intent: where this runtime would draw the handles, in the frame it just
 /// published.
 void answer_gizmo(Host& host, const runtime::EditorRequest& request) noexcept {
@@ -571,7 +606,6 @@ void answer_gizmo(Host& host, const runtime::EditorRequest& request) noexcept {
                                          "rebuild the editor and the runtime together");
         return;
     }
-    host.mode = intent.mode;
     host.asked_width = intent.viewport_width;
     host.asked_height = intent.viewport_height;
     adopt_camera(host, intent);
@@ -582,13 +616,10 @@ void answer_gizmo(Host& host, const runtime::EditorRequest& request) noexcept {
     // holds is the world the editor has open, so an identity either names a node in it or names
     // nothing, and naming nothing must take the gizmo off the screen rather than move it to an
     // unrelated object.
-    const u32 object = intent.identities.empty()
-                           ? WorldView::kNoObject
-                           : host.view_world->object_for(intent.identities[0]);
-    if (object == WorldView::kNoObject) {
+    host.intent = std::move(intent);
+    host.anchored_identity = active_identity(host);
+    if (host.anchored_identity == 0) {
         // An empty selection is a REQUEST, not an absence: it must take the gizmo off the screen.
-        host.anchored = WorldView::kNoObject;
-        host.anchored_identity = 0;
         host.layout.spots.clear();
         host.layout.extent = 0.0F;
         // THE FRAME THE INTENT NAMED, which is inside the intent rather than on the message.
@@ -597,31 +628,16 @@ void answer_gizmo(Host& host, const runtime::EditorRequest& request) noexcept {
         // empty `frame` publishes every layout as frame 0, which the editor then refuses because
         // it names a frame the viewport is not showing. The gizmo simply never appears, and both
         // sides are individually correct.
-        host.layout.frame_id = intent.frame_id;
+        host.layout.frame_id = host.intent.frame_id;
         (void)publish_layout(host, request.request);
         return;
-    }
-    host.anchored = object;
-    host.anchored_identity = intent.identities[0];
-
-    Vec3 pivot{};
-    if (host.authored_frame == nullptr) {
-        pivot = relative_position(host.scene->objects()[object], host.camera);
-    }
-    Vec3 world_pivot;
-    if (host.authored_frame != nullptr &&
-        host.authored_frame->pivot_for(intent.identities[0], world_pivot)) {
-        pivot = world_pivot - Vec3{static_cast<f32>(host.camera.position[0]),
-                                   static_cast<f32>(host.camera.position[1]),
-                                   static_cast<f32>(host.camera.position[2])};
     }
     // THE FRAME THE EDITOR IS SHOWING, not the one this runtime has since rendered. The editor
     // refuses a layout that names a different frame, and it is right to: hit-testing a click
     // against a layout from another frame is the same defect as resolving a pick against a newer
     // camera.
-    host.layout = render::build_gizmo_layout(
-        host.view, pivot, render::gizmo_axes(intent, host.view, Quat::identity()), intent.mode,
-        intent.frame_id);
+    host.layout = render::build_gizmo_layout(host.view, anchor_of(host), host.intent.mode,
+                                             host.intent.frame_id);
     if (Status sent = publish_layout(host, request.request); sent) {
         host.gizmos_answered += 1;
     }
@@ -1562,29 +1578,17 @@ void draw_frame_overlays(Host& host, const Canvas& canvas) noexcept {
         }
         draw_audio_sources(host, canvas);
     }
-    if (host.game_camera != ~u64{0} || host.anchored == WorldView::kNoObject ||
-        host.layout.empty()) {
+    if (host.game_camera != ~u64{0} || host.anchored_identity == 0 || host.layout.empty()) {
         return;
     }
-    const u32 object = host.anchored;
-    Vec3 pivot{};
-    if (host.authored_frame == nullptr && object < host.scene->objects().size()) {
-        pivot = relative_position(host.scene->objects()[object], host.camera);
-    }
-    Vec3 world_pivot;
-    if (host.authored_frame != nullptr &&
-        host.authored_frame->pivot_for(host.anchored_identity, world_pivot)) {
-        pivot = world_pivot - Vec3{static_cast<f32>(host.camera.position[0]),
-                                   static_cast<f32>(host.camera.position[1]),
-                                   static_cast<f32>(host.camera.position[2])};
-    }
+    const render::GizmoAnchor anchor = anchor_of(host);
     Vec2 marker{0.0F, 0.0F};
-    if (project_to_pixel(host.view, pivot, marker)) {
+    if (project_to_pixel(host.view, anchor.pivot, marker)) {
         draw_selection_marker(canvas, marker.x, marker.y, 26.0F);
     }
     // Rebuild for this frame's camera before drawing and publishing the same handles.
-    host.layout = render::build_gizmo_layout(host.view, pivot, Quat::identity(), host.mode,
-                                             host.layout.frame_id);
+    host.layout =
+        render::build_gizmo_layout(host.view, anchor, host.intent.mode, host.layout.frame_id);
     draw_gizmo(canvas, host.layout, render::GizmoHandle::Count);
 }
 

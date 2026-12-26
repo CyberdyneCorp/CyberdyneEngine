@@ -15,6 +15,7 @@
 #include <cy/rendering/lightmaps/gi_debug_overlay.h>
 #include <cy/rendering/pipeline/frame_recorder.h>
 #include <cy/rendering/pipeline/material_textures.h>
+#include <cy/servers/render/gizmo.h>
 #include <cy/servers/render/server.h>
 #include <cy/world/coordinates.h>
 #if defined(CY_EDITOR_WINDOW_HAS_VFX)
@@ -221,6 +222,10 @@ public:
                                  Array<render::GpuInstance>& instances,
                                  Array<render::DrawItem>& draws) const noexcept;
     [[nodiscard]] bool pivot_for(u64 identity, Vec3& pivot) const noexcept;
+    /// Where those of `identities` that this frame has stand in the world, in the order given.
+    ///
+    /// Without the ones that have no `Transform`, which no gizmo moves — unless none has one.
+    void gizmo_objects(Span<const u64> identities, std::vector<render::GizmoObject>& out) const;
     /// Inspect the prior camera-relative placement bound for a graph material on this entity.
     [[nodiscard]] bool previous_material_transform(
         u64 identity, rendering::pipeline::InstanceTransform& out) const noexcept;
@@ -470,7 +475,14 @@ private:
     std::vector<Instance> instances_;
     std::vector<std::pair<u64, Mat4>> current_models_;
     std::vector<std::pair<u64, Mat4>> previous_models_;
-    std::vector<std::pair<u64, Vec3>> pivots_;
+    /// Where a node of the last frame stood.
+    struct StandingNode {
+        u64 identity = 0;
+        render::GizmoObject stands;
+        /// Whether it has a `Transform` of its own.
+        bool placed = false;
+    };
+    std::vector<StandingNode> standing_;
     std::vector<LightMarker> light_markers_;
     std::vector<CameraMarker> camera_markers_;
     std::vector<std::pair<std::string, u32>> material_slots_;

@@ -41,6 +41,7 @@
 #endif
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -1464,6 +1465,30 @@ void check_below_the_post(AuthoredFrame& frame, const ser::World& world, f32 alo
     CY_CHECK_NEAR(game.forward.x, -1.0F, 1.0e-3F);
 }
 
+/// What the gizmo of a selection stands on: the objects this frame placed, turned as it drew them.
+void check_gizmo_objects(AuthoredFrame& frame, const ser::World& world) {
+    const auto turned = [](Quat seen, f32 degrees) {
+        return same_rotation(seen, Quat::from_axis_angle(kAxisUp, math::radians(degrees)), 1.0e-3F);
+    };
+    CY_REQUIRE(frame.render(world, camera()));
+    const auto nodes = world.nodes().span();
+    std::vector<render::GizmoObject> objects;
+    // The lamp, then a folder that has no transform, then the post, as they were selected.
+    const std::array<u64, 4> selected{nodes[2].identity, nodes[4].identity, nodes[0].identity,
+                                      0xDEADU};
+    frame.gizmo_objects(selected, objects);
+    CY_REQUIRE_EQ(objects.size(), 2U);
+    CY_CHECK(nearly_equal(objects[0].origin, Vec3{1.0F, 1.5F, 0.0F}, 1.0e-3F));
+    CY_CHECK(turned(objects[0].rotation, 135.0F));
+    CY_CHECK(turned(objects[0].above, 90.0F));
+    CY_CHECK(nearly_equal(objects[1].origin, Vec3{1.0F, 0.5F, 0.0F}, 1.0e-3F));
+    CY_CHECK(turned(objects[1].above, 0.0F));
+    // Alone, the folder has a gizmo where it is.
+    frame.gizmo_objects(Span<const u64>(&selected[1], 1), objects);
+    CY_REQUIRE_EQ(objects.size(), 1U);
+    CY_CHECK(turned(objects[0].above, 90.0F));
+}
+
 /// What the packaged game does too: a session over the world, and this frame over what it stores.
 void check_played_below_the_post(AuthoredFrame& frame, const ser::AuthoringSchema& schema) {
     ser::World world(allocator());
@@ -1520,6 +1545,9 @@ CY_TEST_CASE("authored frame draws what is below another object in one place, ed
         AuthoredFrame frame(allocator(), **device);
         CY_REQUIRE(frame.initialize(64, 64, CY_TEST_PROJECT));
         check_played_below_the_post(frame, schema);
+        ser::World world(allocator());
+        read_resolved(std::string(kBelowAPost) + "node 4 0 \"test\" \"Folder\"\n", schema, world);
+        check_gizmo_objects(frame, world);
     }
     rhi::destroy_device(allocator(), *device);
 }
