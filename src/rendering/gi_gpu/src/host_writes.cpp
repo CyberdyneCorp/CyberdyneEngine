@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+#include <cy/backends/rhi/mapped_memory.h>
 #include <cy/rendering/gi_gpu/host_writes.h>
 
 #include <algorithm>
@@ -51,7 +52,7 @@ Status HostWrites::add(u32 index, const char* name, rhi::BufferHandle buffer, u6
     target.buffer = buffer;
     target.bytes = bytes;
     if (void* mapped = device_->buffer_mapped_pointer(buffer); mapped != nullptr) {
-        std::memset(mapped, fill, static_cast<usize>(bytes));
+        rhi::fill_mapped(mapped, fill, static_cast<usize>(bytes));
     }
     if (!staged_) {
         return ok();

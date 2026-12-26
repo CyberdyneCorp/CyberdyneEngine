@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+#include <cy/backends/rhi/mapped_memory.h>
 #include <cy/rendering/gi_gpu/gpu_resolve.h>
 
 #include <cy/backends/rhi/validation.h>
@@ -534,7 +535,7 @@ Status GpuScreenResolve::create_resources() noexcept {
         buffers_[index] = *buffer;
         sizes_[index] = requests[index].size;
         if (void* mapped = device_->buffer_mapped_pointer(*buffer); mapped != nullptr) {
-            std::memset(mapped, 0, static_cast<usize>(requests[index].size));
+            rhi::fill_mapped(mapped, 0, static_cast<usize>(requests[index].size));
         }
     }
 

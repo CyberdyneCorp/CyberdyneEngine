@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+#include <cy/backends/rhi/mapped_memory.h>
 #include <cy/rendering/gi_gpu/gpu_radiance_cache.h>
 
 #include <cy/backends/rhi/validation.h>
@@ -549,7 +550,7 @@ void GpuRadianceCache::write_layout(const gi::RadianceCache& cache) noexcept {
     const i32 edge = (half * 2) + 1;
     const u32 cells = static_cast<u32>(edge * edge * edge);
     auto* layout = static_cast<u32*>(mapped(kLayout));
-    std::memset(layout, 0xFF, static_cast<usize>(cells) * settings.levels * sizeof(u32));
+    rhi::fill_mapped(layout, 0xFF, static_cast<usize>(cells) * settings.levels * sizeof(u32));
     const Vec3 camera = cache.camera();
     for (u32 level = 0; level < settings.levels; ++level) {
         const f32 spacing = cache.level_spacing(level);
@@ -1159,17 +1160,26 @@ Status GpuTierTracer::set_rays(Span<const GpuTierRay> rays) noexcept {
     if (rays.empty() || rays.size() > cache.desc_.max_tier_rays) {
         return fail(ErrorCode::OutOfRange, "a tier batch holds between one and max_tier_rays rays");
     }
+    // Packed here and sent a block at a time: the buffer is the device's own memory, where eight
+    // separate stores a ray cost several times the packing.
+    constexpr usize kFloats = kTierRayVec4s * 4U;
+    constexpr usize kBlock = 32;
+    f32 block[kBlock * kFloats] = {};
     auto* target = static_cast<f32*>(cache.mapped(GpuRadianceCache::kTierRays));
-    for (usize index = 0; index < rays.size(); ++index) {
-        f32* entry = target + (index * kTierRayVec4s * 4U);
-        entry[0] = rays[index].origin.x;
-        entry[1] = rays[index].origin.y;
-        entry[2] = rays[index].origin.z;
-        entry[3] = rays[index].max_distance;
-        entry[4] = rays[index].direction.x;
-        entry[5] = rays[index].direction.y;
-        entry[6] = rays[index].direction.z;
-        entry[7] = 0.0F;
+    for (usize first = 0; first < rays.size(); first += kBlock) {
+        const usize count = std::min(kBlock, rays.size() - first);
+        for (usize index = 0; index < count; ++index) {
+            const GpuTierRay& ray = rays[first + index];
+            f32* entry = block + (index * kFloats);
+            entry[0] = ray.origin.x;
+            entry[1] = ray.origin.y;
+            entry[2] = ray.origin.z;
+            entry[3] = ray.max_distance;
+            entry[4] = ray.direction.x;
+            entry[5] = ray.direction.y;
+            entry[6] = ray.direction.z;
+        }
+        std::memcpy(target + (first * kFloats), block, count * kFloats * sizeof(f32));
     }
     cache.writes_.wrote(GpuRadianceCache::kTierRays, 0, rays.size() * kTierRayVec4s * kVec4);
     ray_count_ = static_cast<u32>(rays.size());
