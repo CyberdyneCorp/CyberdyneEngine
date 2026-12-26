@@ -26,8 +26,8 @@
 // `build_tile()` has two back ends and one contract:
 //
 //   * `NavBuildBackend::Recast` — Recast's rasteriser, region builder and contour tracer, so a
-//     tile's polygons are the merged convex regions Recast produces. Available when `CY_NAVIGATION`
-//     is on, which is its default.
+//     tile's polygons are the merged convex regions Recast produces. Available in a program that
+//     calls `use_recast()` (recast.h): the tools that bake, and never a shipped game.
 //   * `NavBuildBackend::Engine` — an engine-owned rasteriser that voxelises the same triangles
 //     under the same parameters and emits one quad per walkable cell. Same filters, same slope and
 //     climb limits, same erosion, same area marking, same tile; MORE POLYGONS, because it does not
@@ -35,7 +35,7 @@
 //     expands more nodes.
 //
 // The second exists because `build-system-and-platforms` requires a disabled feature to fetch,
-// build and link nothing — with `CY_NAVIGATION` off this is the only back end there is — and
+// build and link nothing — with `CY_NAVIGATION` off, and in a game, it is the only back end — and
 // because a boundary only one configuration compiles is a boundary nobody has checked.
 //
 // IT IS A PARAMETER RATHER THAN AN `#if` FOR ONE REASON: it lets `tests/test_build.cpp` assert the
@@ -68,7 +68,7 @@ enum class NavBuildBackend : u8 {
     /// Recast when this build has it, the engine's own rasteriser when it does not.
     Automatic = 0,
     Engine,
-    /// Refused with `Unsupported` when `CY_NAVIGATION` is off, rather than silently downgraded: a
+    /// Refused with `Unsupported` in a program without Recast, rather than silently downgraded: a
     /// cook that asked for merged regions and got quads would produce a different mesh under the
     /// same parameters, and that is exactly the kind of difference a cook key exists to catch.
     Recast,
@@ -144,8 +144,7 @@ struct NavBuildReport {
     NavBuildBackend backend = NavBuildBackend::Engine;
 };
 
-/// Is this build linked against Recast? `CY_NAVIGATION`, read as a value rather than as an `#if` at
-/// every call site, so a caller can report which back end produced a tile.
+/// Whether this program has Recast: `use_recast()` was called, in a build with `CY_NAVIGATION` on.
 [[nodiscard]] bool recast_available() noexcept;
 
 /// Voxelise `geometry` and extract the walkable polygons of one tile.

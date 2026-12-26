@@ -60,7 +60,8 @@ endif()
 # empty string reaching FetchContent.
 set(CY_DEP_REQUIRED_FIELDS
     version tag commit repository licence licence_file optional feature
-    system_package cmake_target source_subdir interface scope justification)
+    system_package cmake_target source_subdir interface scope area headers adopted_by maturity cost
+    justification)
 
 # Convert one manifest scalar — a quoted string, `true`, or `false` — into a CMake value.
 function(cy__manifest_scalar raw out)

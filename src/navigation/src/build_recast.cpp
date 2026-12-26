@@ -1,5 +1,6 @@
 // The Recast back end of `cy::navigation::build_tile()`. THE ONLY TRANSLATION UNIT IN THIS ENGINE
-// THAT NAMES AN `rc` SYMBOL, and CMake compiles it only when `CY_NAVIGATION` is on.
+// THAT NAMES AN `rc` SYMBOL, in cy::navigation-recast, which the tools that bake link and a game
+// does not. CMake compiles it only when `CY_NAVIGATION` is on.
 //
 // ================================================================================================
 // WHAT THIS FILE IS AND IS NOT
@@ -29,6 +30,7 @@
 
 #include <cy/core/base/assert.h>
 #include <cy/navigation/build.h>
+#include <cy/navigation/recast.h>
 
 #include <Recast.h>
 
@@ -286,12 +288,11 @@ void keep_off(rcCompactHeightfield& field, Span<const NavPillar> pillars,
     return ok();
 }
 
-}  // namespace
-
-Expected<NavTileData, Error> build_tile_recast(Allocator& allocator, const NavBuildParams& params,
-                                               const FilteredGeometry& geometry, TileCoord coord,
-                                               const Aabb& bounds,
-                                               NavBuildReport& report) noexcept {
+[[nodiscard]] Expected<NavTileData, Error> build_tile_recast(Allocator& allocator,
+                                                             const NavBuildParams& params,
+                                                             const FilteredGeometry& geometry,
+                                                             TileCoord coord, const Aabb& bounds,
+                                                             NavBuildReport& report) noexcept {
     RecastBuild build;
     const rcConfig config = to_config(params, bounds);
     if (Status ran = run_pipeline(build, config, allocator, geometry, params, report); !ran) {
@@ -310,4 +311,13 @@ Expected<NavTileData, Error> build_tile_recast(Allocator& allocator, const NavBu
     return tile;
 }
 
+}  // namespace
 }  // namespace cy::navigation::detail
+
+namespace cy::navigation {
+
+void use_recast() noexcept {
+    detail::set_recast_builder(&detail::build_tile_recast);
+}
+
+}  // namespace cy::navigation

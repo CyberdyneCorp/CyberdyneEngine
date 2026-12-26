@@ -15,6 +15,10 @@ under `Zlib`, gated by `CY_NAVIGATION`, and reachable from exactly one translati
 `src/build_recast.cpp`, linked `PRIVATE` so `#include <Recast.h>` does not resolve anywhere else in
 the engine.
 
+**A game does not link it.** That file is its own target, `cy::navigation-recast`, which is tool-time.
+A program that bakes with Recast links it and calls `use_recast()` (`recast.h`) once; without the
+call `recast_available()` is false and the engine's own rasteriser builds the tiles.
+
 **Detour is deliberately not integrated**, and the reason is not taste. `navigation` requires
 navigation tiling independent of world cells, asynchronous queries completing on a *deterministic
 tick*, and flow fields and hierarchical refinement that Detour does not have. A runtime owning its
@@ -22,7 +26,7 @@ own allocation, its own tile identity and its own query scheduling would have to
 each of those three points. `deps/manifest.toml`'s `source_subdir = "Recast"` makes the exclusion a
 build fact rather than a promise: Detour's `CMakeLists.txt` is never read.
 
-**Both back ends are always compiled.** `NavBuildBackend` is a parameter of `build_tile()`, not an
+**Both back ends are compiled by every test of them.** `NavBuildBackend` is a parameter of `build_tile()`, not an
 `#if`, so `integration.navigation_build` asserts the same contract — erosion by the agent radius, the
 slope limit, the declared filters — over Recast *and* over the engine-owned rasteriser, in one build.
 With `-D CY_NAVIGATION=OFF` nothing is fetched, `recast_available()` answers false, and every suite

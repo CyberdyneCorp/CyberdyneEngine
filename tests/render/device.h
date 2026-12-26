@@ -66,8 +66,9 @@ public:
     /// how `render.msaa_multiview` runs the per-view baseline on hardware that has the feature.
     /// `request_ray_tracing` off creates a device that reports no `Capability::RayTracing`: a
     /// device without ray queries, on hardware that has them.
+    /// `request_headless_surface` allows a surface with no window system behind it.
     DeviceFixture(const char* backend, const char* application, bool request_multiview = true,
-                  bool request_ray_tracing = true) noexcept
+                  bool request_ray_tracing = true, bool request_headless_surface = false) noexcept
         : allocator_(system_allocator(MemoryDomain::Gpu)) {
         (void)rhi::vulkan::register_vulkan_backend();
         (void)rhi::null::register_null_backend();
@@ -81,6 +82,7 @@ public:
         description.request_async_compute = false;
         description.request_multiview = request_multiview;
         description.request_ray_tracing = request_ray_tracing;
+        description.request_headless_surface = request_headless_surface;
         device_ = rhi::create_device(allocator_, backend, description, selection_);
         if (device_.has_value()) {
             device_.value()->set_validation_callback(&count_validation, &validation_errors_);

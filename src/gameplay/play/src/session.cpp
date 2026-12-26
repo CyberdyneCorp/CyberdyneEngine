@@ -109,6 +109,7 @@ PlaySession::PlaySession(Allocator& allocator, ser::World& authored) noexcept
     : authored_(&authored),
       allocator_(&allocator),
       simulated_(allocator),
+      entities_(allocator),
       snapshot_(allocator),
       rewritten_(allocator) {}
 
@@ -251,7 +252,11 @@ Status PlaySession::build(const PlayConfiguration& configuration) noexcept {
 
     // 5. One entity per live authored node, then the parents, then the physics.
     simulated_.clear();
+    entities_.clear();
     const Array<ser::WorldNode>& nodes = authored_->nodes();
+    if (Status sized = entities_.resize(nodes.size()); !sized) {
+        return sized;
+    }
     for (usize index = 0; index < nodes.size(); ++index) {
         if (!nodes[index].live) {
             continue;
@@ -261,16 +266,7 @@ Status PlaySession::build(const PlayConfiguration& configuration) noexcept {
         }
     }
     for (const Simulated& entry : simulated_) {
-        const u32 parent = nodes[entry.node].parent;
-        if (parent == ser::WorldNode::kNoParent) {
-            continue;
-        }
-        const ecs::Entity above = entity_for(nodes[parent].identity);
-        if (!above.valid()) {
-            continue;
-        }
-        const scene::Node child = tree_->node(entry.entity);
-        if (Status attached = child.set_parent(tree_->node(above)); !attached) {
+        if (Status attached = attach_to_parent(entry); !attached) {
             return attached;
         }
     }
@@ -354,7 +350,16 @@ Status PlaySession::spawn_authored(const ser::WorldNode& node, u32 index) noexce
     entry.node = index;
     entry.entity = spawned->entity;
     entry.before = placement;
+    entities_[index] = entry.entity;
     return simulated_.push_back(entry);
+}
+
+Status PlaySession::attach_to_parent(const Simulated& entry) noexcept {
+    const u32 parent = ser::parent_row(*authored_, authored_->nodes()[entry.node]);
+    if (parent == ser::WorldNode::kNoParent || !world_->is_alive(entities_[parent])) {
+        return ok();
+    }
+    return tree_->node(entry.entity).set_parent(tree_->node(entities_[parent]));
 }
 
 Status PlaySession::name_authored() noexcept {
@@ -664,6 +669,9 @@ Status PlaySession::recreate_entity(u64 identity) noexcept {
     }
     Simulated& fresh = simulated_[simulated_.size() - 1];
     fresh.before = before;  // the restore target is the pre-play placement, not the current one
+    if (Status attached = attach_to_parent(fresh); !attached) {
+        return attached;
+    }
     if (Status attached = attach_physics(authored_->nodes()[node_index], fresh.entity); !attached) {
         return attached;
     }
@@ -704,6 +712,58 @@ Status PlaySession::set_restore_target(std::string_view text) noexcept {
     return ok();
 }
 
+namespace {
+
+/// What `stands` is below `parent`: `parent * relative_to(parent, stands)` is `stands`.
+/// `inverse(parent) * stands` is not, under a parent stretched along one axis.
+[[nodiscard]] Transform relative_to(const Transform& parent, const Transform& stands) noexcept {
+    const auto share = [](Vec3 part, Vec3 whole) {
+        // Nothing below a flattened axis can be told apart along it.
+        return Vec3{whole.x != 0.0F ? part.x / whole.x : 0.0F,
+                    whole.y != 0.0F ? part.y / whole.y : 0.0F,
+                    whole.z != 0.0F ? part.z / whole.z : 0.0F};
+    };
+    const Quat back = conjugate(parent.rotation);
+    return {back * stands.rotation,
+            share(back * (stands.translation - parent.translation), parent.scale),
+            share(stands.scale, parent.scale)};
+}
+
+}  // namespace
+
+// The file keeps the parents its author gave, and says nothing of where a node with no `Transform`
+// is. So a node still on what it was authored below is stored as it is on it, to the bit, and one
+// that a behaviour put elsewhere, or whose container it moved, as what brings a reader to it.
+Transform PlaySession::placement_to_store(const Simulated& entry,
+                                          const Transform& stands) const noexcept {
+    const Array<ser::WorldNode>& nodes = authored_->nodes();
+    const ecs::ComponentTypeId local_type = tree_->components().local_transform;
+    ecs::Entity below = entry.entity;
+    bool carried = true;
+    u32 row = ser::parent_row(*authored_, nodes[entry.node]);
+    for (usize level = 0; level < nodes.size() && row != ser::WorldNode::kNoParent; ++level) {
+        const ecs::Entity holder = entities_[row];
+        const auto* above =
+            world_->get<scene::WorldTransform>(holder, tree_->components().world_transform);
+        Transform stored;
+        if (above == nullptr) {
+            // Destroyed in Play: readers still find it where it was last.
+            (void)ser::world_transform_of(*authored_, nodes[row], stored);
+            return relative_to(stored, stands);
+        }
+        carried = carried && world_->parent_of(below) == holder;
+        if (ser::transform_of(*authored_, nodes[row], stored)) {
+            const auto* own = world_->get<scene::LocalTransform>(entry.entity, local_type);
+            return carried && own != nullptr ? own->value : relative_to(above->value, stands);
+        }
+        const auto* unsaid = world_->get<scene::LocalTransform>(holder, local_type);
+        carried = carried && unsaid != nullptr && unsaid->value == Transform::identity();
+        below = holder;
+        row = ser::parent_row(*authored_, nodes[row]);
+    }
+    return stands;
+}
+
 Status PlaySession::publish_placements() noexcept {
     // THE ONE WRITE INTO THE AUTHORED WORLD, and mechanism 1 of task 5.2. Everything else in this
     // file reads it.
@@ -714,7 +774,8 @@ Status PlaySession::publish_placements() noexcept {
             continue;
         }
         ser::WorldNode& node = authored_->nodes()[entry.node];
-        if (!ser::set_transform(*authored_, node, world_transform->value)) {
+        if (!ser::set_transform(*authored_, node,
+                                placement_to_store(entry, world_transform->value))) {
             continue;
         }
         ++report_.placements_published;

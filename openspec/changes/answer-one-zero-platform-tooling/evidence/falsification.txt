@@ -1,0 +1,56 @@
+Mutation proofs for answer-one-zero-platform-tooling.
+
+Each line is one fault put back alone, the named check run, and the file restored. RED means the
+check failed. Linux x86-64, 2026-12-26.
+
+Dependency policy (tools/deps/selftest.py)
+  a copyleft runtime licence accepted                                  RED
+  a licence outside the permissive set needing no exception            RED
+  an area the engine builds itself accepted                            RED
+  a dependency with no evaluating change accepted                      RED
+  a change that never names the dependency accepted                    RED
+
+What a game links (tools/ship/test_shipping.py, integration.shipping)
+  a tool-time dependency may be linked                                 RED
+  a tool-time target may be linked                                     RED
+  the symbol check not run                                             RED
+  every game carrying the same licences                                RED
+  xatlas not known by its symbols                                      RED
+  a licence file that only names another accepted                      RED
+
+Input (integration.sdl3_raw_input)
+  a repeat forwarded as a press                                        RED
+  repeats not marked                                                   RED
+  modifiers dropped                                                    RED
+  fingers, a pen, a pinch, committed text not forwarded                RED, each
+  events not stamped with SDL's time                                   RED
+
+A text field in a played game (integration.play_host_without_vulkan)
+  Backspace not read                                                   RED
+  keys applied after the frame's text                                  RED, and unit.ui_input RED
+  the desktop's clipboard not attached                                 GREEN, then RED: the toolkit
+      copies in memory without one. The case now reads the desktop's clipboard as well.
+  raw keys not cleared                                                 RED
+
+The desktop (integration.ui_platform, integration.sdl3_system)
+  a resized or rescaled window not laid out again                      RED, and unit.ui RED
+  the window's scale ignored                                           RED
+  no engine dialog where there is no native one                        RED
+  a native dialog that failed left failed                              RED
+  the native dialog asked for where there is none                      GREEN: it is refused, and the
+      engine's own is shown, which is the behaviour wanted
+  a picture left off the clipboard                                     RED
+
+A packaged game (smoke.ship_games' licence check, run on the first-person artefact)
+  jolt left out of licences.txt                                        RED
+
+The ground's images (integration.authored_world)
+  records kept without regard to what the files hold                   GREEN, then RED: the case
+      changed a file's size with its content. It now changes one byte.
+  a kept record not checked                                            RED
+
+The RHI (tools/layercheck/selftest.py)
+  an operating-system conditional accepted                             RED
+
+The surface (render.display_surface, Mesa's software Vulkan driver)
+  the instance made without the surface's extension                    RED

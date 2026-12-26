@@ -150,6 +150,34 @@ bool Sdl3EventInjector::pushing() noexcept {
     return script_pushing;
 }
 
+namespace {
+
+/// What a keyboard adds to the keys pressed while this one is held.
+[[nodiscard]] SDL_Keymod modifier_of(SDL_Scancode scancode) noexcept {
+    switch (scancode) {
+        case SDL_SCANCODE_LSHIFT:
+            return SDL_KMOD_LSHIFT;
+        case SDL_SCANCODE_RSHIFT:
+            return SDL_KMOD_RSHIFT;
+        case SDL_SCANCODE_LCTRL:
+            return SDL_KMOD_LCTRL;
+        case SDL_SCANCODE_RCTRL:
+            return SDL_KMOD_RCTRL;
+        case SDL_SCANCODE_LALT:
+            return SDL_KMOD_LALT;
+        case SDL_SCANCODE_RALT:
+            return SDL_KMOD_RALT;
+        case SDL_SCANCODE_LGUI:
+            return SDL_KMOD_LGUI;
+        case SDL_SCANCODE_RGUI:
+            return SDL_KMOD_RGUI;
+        default:
+            return SDL_KMOD_NONE;
+    }
+}
+
+}  // namespace
+
 Status Sdl3EventInjector::key(Key key, bool down) noexcept {
     const SDL_Scancode scancode = scancode_of(key);
     if (scancode == SDL_SCANCODE_UNKNOWN) {
@@ -158,6 +186,11 @@ Status Sdl3EventInjector::key(Key key, bool down) noexcept {
     SDL_Event event{};
     event.type = down ? SDL_EVENT_KEY_DOWN : SDL_EVENT_KEY_UP;
     event.key.scancode = scancode;
+    if (const SDL_Keymod held = modifier_of(scancode); held != SDL_KMOD_NONE) {
+        modifiers_ = static_cast<u16>(down ? modifiers_ | held : modifiers_ & ~held);
+    }
+    event.key.mod = modifiers_;
+    event.key.key = SDL_GetKeyFromScancode(scancode, SDL_KMOD_NONE, false);
     event.key.down = down;
     event.key.repeat = false;
     return push(&event);

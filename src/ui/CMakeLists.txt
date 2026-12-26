@@ -46,15 +46,17 @@ if(CY_BUILD_TESTS AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/CMakeLists.txt")
     add_subdirectory(tests)
 endif()
 
-# THE INTERFACE ON SCREEN, in three targets so each keeps the dependency it needs and no other:
+# THE INTERFACE ON SCREEN, in six targets so each keeps the dependency it needs and no other:
 #   text/     cy::ui-text     the text painter over cy::servers-text and the built-in font
 #   render/   cy::ui-render   the primitive stream drawn on the device, at the frame's UI stage
 #   console/  cy::ui-console  the developer console, the first first-party consumer
 #   toolkit/  cy::ui-toolkit  the widget toolkit: widgets, focus, styles, animation, documents
 #   input/    cy::ui-input    the toolkit driven by the input server's actions and focus layers
-# cy::ui itself still names neither a font server nor a device. All five are behind CY_UI with it.
+#   platform/ cy::ui-platform the desktop's clipboard and file dialog, or the toolkit's own; the DPI scale
+# cy::ui itself still names neither a font server nor a device. All six are behind CY_UI with it.
 add_subdirectory(text)
 add_subdirectory(render)
 add_subdirectory(console)
 add_subdirectory(toolkit)
 add_subdirectory(input)
+add_subdirectory(platform)

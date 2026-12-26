@@ -83,23 +83,6 @@ Status read_navigation_worlds(const ser::World& world, Array<NavigationWorldReco
     return ok();
 }
 
-Status node_matrices(const ser::World& world, Array<Mat4>& out) noexcept {
-    const Span<const ser::WorldNode> nodes = world.nodes();
-    if (Status sized = out.resize(nodes.size()); !sized) {
-        return sized;
-    }
-    for (usize row = 0; row < nodes.size(); ++row) {
-        Transform local;
-        (void)ser::transform_of(world, nodes[row], local);
-        out[row] = local.to_matrix();
-        const u32 parent = nodes[row].parent;
-        if (parent < row && nodes[parent].live) {
-            out[row] = out[parent] * out[row];
-        }
-    }
-    return ok();
-}
-
 std::optional<NavigationPart<nav::NavSurfaceVolume>> navigation_surface(
     const ser::World& world, const ser::WorldNode& node, const Mat4& matrix) noexcept {
     const ComponentReader reader(world, node, "NavMeshSurface");

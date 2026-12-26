@@ -48,8 +48,24 @@ What each target's artefact holds:
 | macOS | `CyberdyneRTS-0.5.0-macos-arm64.zip` | `CyberdyneRTS.app`, ad-hoc signed; the manifest and the chunks in `Contents/Resources/` |
 
 Every artefact carries `README.txt` (how to run it, what it needs from the machine), `LICENSE`,
-`THIRD_PARTY.md`, and a `CHANGELOG.md` written by `tools/release/release.py changelog` — the same
+`THIRD_PARTY.md`, `licences.txt`, and a `CHANGELOG.md` written by `tools/release/release.py changelog` — the same
 function `just release-changelog` runs — for the engine version in `CMakeLists.txt`.
+
+### Licences
+
+`licences.txt` holds the licence of each third-party library and font in that game, and of no other;
+the game prints it with `--licences`. For a credits screen, a host reads
+`cy::attribution::notices()` (`cy/core/attribution/notices.h`).
+
+A game of your own gets both from one line in its `CMakeLists.txt`, after its target is declared:
+
+```cmake
+cy_ships(my_game)
+```
+
+It also makes the build refuse the game when it links what only tools need: the shader compiler, the
+importers and texture encoders, the navmesh generator. The message names the route. A game that reads
+cooked meshes and textures links `cy::import-content`; only a cook links `cy::import`.
 
 ### A world made in the editor
 
@@ -90,6 +106,9 @@ just package world linux --profile dev --project samples/17-authored-world/playa
 ```
 
 ![The packaged example level being played](../design/images/packaged-playable-world.png)
+
+**Animated characters and effects are packaged.** The rigs you baked are carried, and the effects your objects
+name are compiled. Bake a rig again after you edit its graph.
 
 **The game is called what its project is.** `project.json` declares the name, the version and the icon, and the
 editor's Settings edit them there (`project.name`, `project.version`, `project.icon`):
@@ -269,8 +288,8 @@ a build tree it finds no manifest beside the executable and changes nothing. Fro
    back out of the verified chunks into `<user cache>/content/<manifest digest>/` on the first
    launch; every later launch re-verifies those files by digest and rewrites only what does not
    match. A cached file is never trusted because it exists. Copies of the game started at the same moment
-   fill one cache without waiting for each other: each writes a file under a name of its own and moves it
-   into place whole. What a killed launch left half written is never read, and goes after an hour.
+   fill one cache together: each writes a file under a name of its own and moves it into place whole, unless
+   another copy already has. What a killed launch left half written is never read, and goes after an hour.
 4. **Crash reports** go to `<user data>/crashes/` through the engine's crash handler
    (`cy/core/diagnostics/crash.h`), stamped with the game, version, target and revision.
 5. **The settings file**, `<user config>/settings.cfg`, is read — or written with every default

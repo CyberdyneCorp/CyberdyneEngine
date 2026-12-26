@@ -9,6 +9,7 @@
 #include <cy/navigation/debug.h>
 #include <cy/navigation/flow_field.h>
 #include <cy/navigation/query.h>
+#include <cy/navigation/recast.h>
 #include <cy/navigation/tile_identity.h>
 
 #include "service_wire.h"
@@ -1250,6 +1251,13 @@ void begin_event(CyServiceEvent& event, u64 request, u32 kind) noexcept {
 }
 
 }  // namespace
+
+NavigationService::NavigationService(Allocator& allocator,
+                                     NavigationSourceRuntime* runtime) noexcept
+    : allocator_(&allocator), runtime_(runtime) {
+    // A project's meshes are baked here, so here is where the voxeliser belongs.
+    navigation::use_recast();
+}
 
 const navigation::NavMesh* NavigationService::mesh(CyServiceSession session, u32 world) noexcept {
     if (session == nullptr) {

@@ -607,6 +607,15 @@ particles with the live preview. Editing an override on the same entity preserve
 handle and compiled system. ABI 1.3 gives Swift gameplay typed set/get for one Play effect entity;
 the editor script runtime test runs a Swift module against two independent Engine instances.
 
+## A compiled system on disk
+
+`cy/vfx/stored.h` writes what the simulation needs of a `CompiledSystem` and reads it back: the attribute
+layout, the kernels, the parameters, the channels and the policies. It leaves out the expression graph and the
+generated Slang, so a system read back runs on the CPU and compiles nothing. The file has a version and a hash,
+and every count, index and offset is checked before it is used; `test_vfx_stored.cpp` alters each part of one.
+A packaged world keeps its effects this way (`samples/17-authored-world`), and its game links no compiler:
+`compiled.cpp`, which a runtime needs, is apart from `compile.cpp`.
+
 ## A retired slot is reused only by what fits it
 
 A retired instance's slot keeps the alive flags its blocks were made with and the parameter words

@@ -36,7 +36,7 @@ function(cy_authored_play_declare_tests)
         NAME play_navigation
         KIND integration
         SOURCES "${tests_dir}/test_play_navigation.cpp"
-        DEPENDENCIES cy::game-backend-play cy::physics-jolt cy::core-assets cy::navigation
+        DEPENDENCIES cy::game-backend-play cy::physics-jolt cy::core-assets cy::navigation-recast
         DEFINITIONS "CY_PLAYERS_MODULE=\"$<TARGET_FILE:cy_authored_play_players>\""
                     "CY_PLAY_NAVIGATION_WORK=\"${CMAKE_BINARY_DIR}/play-navigation-work\"")
     add_dependencies(cy_test_integration_authored_play cy_authored_play_players)

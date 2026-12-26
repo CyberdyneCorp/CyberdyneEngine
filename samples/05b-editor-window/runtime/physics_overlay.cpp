@@ -11,11 +11,12 @@ namespace {
 
 namespace ser = scene::serialization;
 
-/// Where a node is authored, without scale: a body has none, and a joint frame is in the body's.
+/// Where a node stands in the world, without scale: a body has none, and a joint frame is in the
+/// body's.
 [[nodiscard]] Transform unscaled_placement(const ser::World& world,
                                            const ser::WorldNode& node) noexcept {
     Transform placement;
-    (void)ser::transform_of(world, node, placement);
+    (void)ser::world_transform_of(world, node, placement);
     placement.scale = Vec3{1.0F, 1.0F, 1.0F};
     return placement;
 }

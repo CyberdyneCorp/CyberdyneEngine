@@ -29,12 +29,13 @@ the editor's own Cargo workspace.
 Temporal anti-aliasing moves the camera by part of a pixel each frame and averages the frames. A frame
 that drops that average shows the movement, so a viewport that dropped it on every frame shook.
 `runtime/frame_history.h` decides, once a frame and after everything is known, whether a frame starts
-afresh. It does after an edit to a light, a material, a tint, the terrain or the painted plants, when
-an object comes or goes, when global illumination is turned on or off, when the view goes through
-another camera, and when the camera turns by more than half a degree or goes more than 4 metres in one
-frame. It does not when objects or the camera move otherwise: motion vectors follow those. A quicker
-turn moves the picture by enough to hide the anti-aliasing's movement, and with the average kept it
-left ghosts of near objects on the grass behind them.
+afresh. It does after an edit to a light, a material, a tint, the terrain or the painted plants, when an
+object comes or goes or starts or stops being animated, when global illumination is turned on or off,
+when the view goes through another camera, and when the camera turns by more than half a degree or goes
+more than 4 metres in one frame. It does not when objects or the camera move otherwise, or when a
+character plays: motion vectors follow those. A quicker turn moves the picture by enough to hide the
+anti-aliasing's movement, and with the average kept it left ghosts of near objects on the grass behind
+them.
 
 Water is drawn without the average: waves run through each other, and foam and ripples blur in it.
 
@@ -205,12 +206,13 @@ imported, drawn with its own skin, and `animation.bake` cooks a graph for it int
 `.cy/cooked/animation/<graph name>/`. `smoke.editor_authored_frame_vulkan`, "authored native frame draws
 an imported character the engine posed", draws an FBX-imported character read back that way.
 
-`runtime/play_animation.h` (`PlayAnimation`) is Play's animation: at Play it loads every baked rig
-through the asset system and `AnimationLibrary`, as a shipped game loads one, registers each with an
-`AnimationSystem` over the Play world under its graph's name, and binds ABI 1.7's animation backend into
-the Swift behaviours (`ScriptRuntime::bind_animation`). Each fixed tick runs the behaviours' fixed step,
-one animation tick, then their `onUpdate` (`ScriptRuntime::frame`) with the tick's events. A rig that
-does not load is skipped and named on stderr. `project/game/AnimatedHero.swift` attaches to the `hero`
+`runtime/play_animation.h` (`PlayAnimation`) is Play's animation. `cy::game-backend-animation`'s
+`AuthoredAnimation`, which a packaged world plays with too, loads every baked rig through the asset system
+and `AnimationLibrary`, registers each with an `AnimationSystem` over the Play world under its graph's name,
+and gives the Swift behaviours ABI 1.7's animation backend (`ScriptRuntime::bind_animation`). `AuthoredFrame`
+draws each animated node as it is posed (`runtime/skinned_characters.h`). Each fixed tick runs the behaviours'
+fixed step, one animation tick, then their `onUpdate` (`ScriptRuntime::frame`) with the events since the last. A
+rig that does not load is skipped and named on stderr. `project/game/AnimatedHero.swift` attaches to the `hero`
 rig and records the events it is given; `smoke.editor_animation_events` checks that the events placed
 on the timeline arrive in its `onUpdate` on the ticks their times fall in, and
 `integration.editor_window_play_animation` checks the same through the ABI backend without Swift.
@@ -497,6 +499,13 @@ applies the document's quality in place, draws every view and times the frames.
 `CY_GI_VIEWPORT_SHOT=<dir>` on the authored-frame smoke writes the six host views of
 `docs/design/images/editor-gi-viewport.png` and the device frames of
 `docs/design/images/editor-gi-live.png` (`tools/docs/compose_gi_live.py` lays them out).
+
+## Objects below others
+
+A node's stored `Transform` is its own, under its parent, while the world is edited, in Play and in a
+package. Play writes each simulated node back that way. Anything here that needs a place in the world asks
+`ser::world_transform_of`, or `ser::world_transforms` for every node, which compose the parents as the
+engine's scene tree does.
 
 ## Swift cube during Play
 

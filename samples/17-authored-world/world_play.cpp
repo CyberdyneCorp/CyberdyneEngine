@@ -45,10 +45,20 @@ void destroy_solver(cy::physics::PhysicsServer* server, Allocator& allocator) no
 
 }  // namespace
 
-WorldPlay::~WorldPlay() {
+void WorldPlay::stop() noexcept {
     sound_.stop();
     game_.stop();
+    presence_.stop();
     (void)session_.stop();
+}
+
+Status WorldPlay::gameplay_tick(f32 dt) noexcept {
+    const Status ticked = game_.tick(dt);
+    return ticked ? presence_.animate(dt) : ticked;
+}
+
+WorldPlay::~WorldPlay() {
+    stop();
     if (physics_ != nullptr) {
         physics_->shutdown();
         destroy_solver(physics_, *allocator_);
@@ -104,7 +114,7 @@ Status WorldPlay::start(const std::string& directory, const std::string& library
         std::max(kFewestBodies, static_cast<cy::u32>(world_->world.nodes().size()) * 2U) +
         trunks.bodies();
     configuration.gameplay_tick = [](void* user, cy::gameplay::PlaySession&, f32 dt) noexcept {
-        return static_cast<WorldPlay*>(user)->game_.tick(dt);
+        return static_cast<WorldPlay*>(user)->gameplay_tick(dt);
     };
     configuration.gameplay_user = this;
     detail = "the world";
@@ -112,23 +122,26 @@ Status WorldPlay::start(const std::string& directory, const std::string& library
         return entered;
     }
     if (Status started = start_game(directory, what, detail); !started) {
-        sound_.stop();
-        game_.stop();
-        (void)session_.stop();
+        stop();
         return started;
     }
     detail.clear();
     return cy::ok();
 }
 
-/// The sounds first, so that a behaviour's `onCreate` can play one, and the world's own once every
-/// behaviour is there.
+/// The sounds, the rigs and the effects first, so that a behaviour's `onCreate` can use them, and
+/// the world's own sounds once every behaviour is there.
 Status WorldPlay::start_game(const std::string& directory,
                              const cy::game_backend::AuthoredPlayStart& what, std::string& detail) {
     if (Status loaded = sound_.load(directory, session_.tree(), detail); !loaded) {
         return loaded;
     }
     cy::game_backend::bind(game_.host(), &sound_.playing()->adapter());
+    if (Status shown = presence_.start(directory + "/" + kProjectName, session_, world_->world,
+                                       game_.host(), detail);
+        !shown) {
+        return shown;
+    }
     if (Status started = game_.start(session_, world_->world, what); !started) {
         detail = game_.problem();
         return started;
@@ -143,7 +156,13 @@ Status WorldPlay::tick(cy::Nanoseconds now) noexcept {
         const std::string text = game_.describe();
         digest_ = cy::hash_bytes(text.data(), text.size(), digest_);
     }
-    return ticked;
+    return ticked ? presence_.step_effects(static_cast<f32>(session_.clock().delta_seconds()))
+                  : ticked;
+}
+
+Status WorldPlay::frame(const cy::game_backend::PlayFrame& frame) noexcept {
+    const Status begun = presence_.begin_frame();
+    return begun ? game_.frame(frame) : begun;
 }
 
 std::string WorldPlay::state() const {

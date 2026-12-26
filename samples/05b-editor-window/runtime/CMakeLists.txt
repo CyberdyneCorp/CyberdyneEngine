@@ -59,6 +59,7 @@ cy_add_module(
     SOURCES
         authored_components.cpp
         authored_frame.cpp
+        skinned_characters.cpp
         graph_surface.cpp
         surface_programs.cpp
         ocean_preview.cpp
@@ -79,6 +80,8 @@ cy_add_module(
         scene_audio.cpp
         script_runtime.cpp
         service_queue.cpp
+        ground_images.cpp
+        ground_images_source.cpp
         ground_materials.cpp
         painted_plants.cpp
         terrain_detail.cpp
@@ -142,7 +145,8 @@ if(CY_AUDIO)
 endif()
 
 if(CY_VFX)
-    target_sources(cy_editor_window_runtime PRIVATE scene_vfx_runtime.cpp)
+    target_sources(cy_editor_window_runtime PRIVATE scene_effect_compile.cpp scene_vfx_parameters.cpp
+                                                   scene_vfx_runtime.cpp)
     target_link_libraries(cy_editor_window_runtime PRIVATE cy::vfx cy::rendering-particles)
     target_compile_definitions(cy_editor_window_runtime PRIVATE CY_EDITOR_WINDOW_HAS_VFX=1)
 endif()

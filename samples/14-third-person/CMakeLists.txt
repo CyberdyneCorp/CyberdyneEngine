@@ -80,7 +80,8 @@ cy_add_module(
     LAYER tools
     TYPE EXECUTABLE
     SOURCES hero/cook_hero.cpp
-    PRIVATE_DEPENDENCIES cy_sample_hero_motion cy::animation-assets cy::core-assets cy::import)
+    PRIVATE_DEPENDENCIES cy_sample_hero_motion cy_sample_rts_map_kit cy::animation-assets
+                         cy::core-assets cy::import)
 add_custom_command(
     OUTPUT "${CY_THIRD_PERSON_HERO}"
     COMMAND cy_hero_cook --source "${CY_THIRD_PERSON_HERO_SOURCE}" --out "${CY_THIRD_PERSON_HERO}"
@@ -192,6 +193,7 @@ cy_add_module(
         # The launch: a packaged game's installation verified before it starts (tools/ship/).
         cy::ship
         ${cy_third_person_ambience_dependencies})
+cy_ships(cy_sample_third-person)
 add_dependencies(cy_sample_third-person cy_sample_third-person_game cy_third_person_package
                  cy_cooked_plants cy_third_person_hero)
 # The played game's pad bindings (samples/play/play_bindings.h), header-only.

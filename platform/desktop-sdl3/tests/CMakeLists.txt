@@ -45,6 +45,34 @@ function(cy_sdl3_input_declare_tests)
         KIND integration
         SOURCES "${cy_sdl3_tests_dir}/test_event_injector.cpp"
         DEPENDENCIES cy::platform-desktop-sdl3 cy::dep::sdl3)
+
+    # What a device says that is no control's value, a pad that comes back, a press read late.
+    cy_add_test(
+        NAME sdl3_raw_input
+        KIND integration
+        SOURCES "${cy_sdl3_tests_dir}/test_raw_input.cpp"
+        DEPENDENCIES cy::platform-desktop-sdl3 cy::dep::sdl3)
+
+    # The clipboard, keep-awake and what is refused with no desktop, under SDL's dummy driver.
+    cy_add_test(
+        NAME sdl3_system
+        KIND integration
+        SOURCES "${cy_sdl3_tests_dir}/test_system_integration.cpp"
+        DEPENDENCIES cy::platform-desktop-sdl3 cy::dep::sdl3)
+
+    # The process services, on every desktop: a library loaded, the locale, the processor.
+    cy_add_module(
+        NAME cy_platform_answer_library
+        LAYER platform
+        TYPE SHARED
+        SOURCES "${cy_sdl3_tests_dir}/answer_library.c")
+    cy_add_test(
+        NAME sdl3_services
+        KIND integration
+        SOURCES "${cy_sdl3_tests_dir}/test_services.cpp"
+        DEPENDENCIES cy::platform-desktop-sdl3
+        DEFINITIONS "CY_TEST_LIBRARY=\"$<TARGET_FILE:cy_platform_answer_library>\"")
+    add_dependencies(cy_test_integration_sdl3_services cy_platform_answer_library)
 endfunction()
 
 cmake_language(DEFER DIRECTORY "${CMAKE_SOURCE_DIR}" CALL cy_sdl3_input_declare_tests)

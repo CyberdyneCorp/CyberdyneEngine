@@ -57,7 +57,7 @@ CY_TEST_CASE("the hosted editor cooks saved scene VFX assets and steps two indep
     CY_REQUIRE(scene::serialization::build_authoring_schema(registry, schema));
     CY_REQUIRE(scene::serialization::resolve_against(scene, schema));
 
-    SceneVfxRuntime runtime(allocator(), CY_SAMPLE_PROJECT);
+    SceneVfxRuntime runtime(allocator(), CY_SAMPLE_PROJECT, &compile_effect_system);
     CY_REQUIRE(runtime.initialize());
     CY_REQUIRE(runtime.load(scene));
     CY_CHECK_EQ(runtime.instances(), 2U);
@@ -120,4 +120,49 @@ CY_TEST_CASE("the hosted editor cooks saved scene VFX assets and steps two indep
         8.0F);
     CY_REQUIRE(runtime.step(edited, 1.0F / 30.0F));
     CY_CHECK_EQ(simulation->instances()[0].position.x, 9.0F);
+}
+
+CY_TEST_CASE("an effect below another object plays where it stands, and goes with it") {
+    // The second effect below the first, which is turned a quarter about +Y and twice the size.
+    std::string text(kScene);
+    const auto change = [&text](std::string_view from, std::string_view to) {
+        const usize at = text.find(from);
+        CY_REQUIRE(at != std::string::npos);
+        text.replace(at, from.size(), to);
+    };
+    change("node 1 -", "node 1 0");
+    change("    field 1 0 0 0 1\n", "    field 1 0 0.70710678 0 0.70710678\n");
+    change("    field 3 1 1 1\n", "    field 3 2 2 2\n");
+    scene::serialization::World scene(allocator());
+    CY_REQUIRE(scene::serialization::read_world(text, "worlds/vfx.cyworld", scene));
+    reflect::TypeRegistry registry;
+    CY_REQUIRE(reflect::register_scene_types(registry));
+    scene::serialization::AuthoringSchema schema(allocator());
+    CY_REQUIRE(scene::serialization::build_authoring_schema(registry, schema));
+    CY_REQUIRE(scene::serialization::resolve_against(scene, schema));
+
+    SceneVfxRuntime runtime(allocator(), CY_SAMPLE_PROJECT, &compile_effect_system);
+    CY_REQUIRE(runtime.initialize());
+    CY_REQUIRE(runtime.load(scene));
+    const vfx::SimulationWorld* simulation = runtime.world();
+    CY_REQUIRE(simulation != nullptr);
+    if (simulation == nullptr) {
+        return;
+    }
+    const auto stands = [simulation](Vec3 at) {
+        const auto instances = simulation->instances();
+        CY_REQUIRE_EQ(instances.size(), 2U);
+        return length(instances[1].position - at) < 1.0e-4F;
+    };
+    // (4, 5, 6) doubled and turned, from (1, 2, 3).
+    CY_CHECK(stands(Vec3{13.0F, 12.0F, -5.0F}));
+    CY_REQUIRE(runtime.step(scene, 1.0F / 30.0F));
+    CY_CHECK(stands(Vec3{13.0F, 12.0F, -5.0F}));
+
+    Transform moved;
+    CY_REQUIRE(scene::serialization::transform_of(scene, scene.nodes()[0], moved));
+    moved.translation.y += 10.0F;
+    CY_REQUIRE(scene::serialization::set_transform(scene, scene.nodes()[0], moved));
+    CY_REQUIRE(runtime.step(scene, 1.0F / 30.0F));
+    CY_CHECK(stands(Vec3{13.0F, 22.0F, -5.0F}));
 }

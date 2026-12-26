@@ -89,12 +89,6 @@ SDL_WindowFlags to_sdl_flags(WindowFlags flags) {
 
 }  // namespace
 
-Sdl3DisplayServer::~Sdl3DisplayServer() {
-    if (initialised_) {
-        shutdown();
-    }
-}
-
 Status Sdl3DisplayServer::initialise() {
     if (initialised_) {
         return fail(ErrorCode::AlreadyExists, "the SDL3 display server is already initialised");
@@ -123,6 +117,7 @@ Status Sdl3DisplayServer::initialise() {
 }
 
 void Sdl3DisplayServer::shutdown() {
+    release_system();
     for (Window& window : windows_) {
         if (window.alive && window.handle != nullptr) {
             SDL_DestroyWindow(as_window(window.handle));
@@ -201,19 +196,25 @@ bool Sdl3DisplayServer::has_feature(Feature feature) const {
         case Feature::D3D12Surface:
             return false;
 
-        // SDL3 provides all of these, and this DisplayServer does not expose them yet: the
-        // capabilities that need them — `ui-and-editor-framework`, `input-and-actions` — arrive
-        // later. Answering false for a call that does not exist is the only answer that cannot
-        // mislead; each becomes true in the change that adds its call.
+        // With no desktop to share it, the clipboard is this process's own, and works.
         case Feature::Clipboard:
+            return initialised_;
+
+        // On Linux these are other programs' work: the portal or zenity for a dialog, the panel for
+        // a status item. A machine can lack them, and the call says so when it is made.
         case Feature::NativeFileDialog:
         case Feature::NativeMessageDialog:
         case Feature::CustomCursor:
         case Feature::ImePositioning:
-        case Feature::OnScreenKeyboard:
-        case Feature::ScreenOrientation:
         case Feature::KeepAwake:
         case Feature::SystemTray:
+            return visual;
+
+        case Feature::OnScreenKeyboard:
+            return visual && SDL_HasScreenKeyboardSupport();
+
+        // A desktop's screen is turned by its owner. What it is now can still be read.
+        case Feature::ScreenOrientation:
             return false;
     }
     return false;

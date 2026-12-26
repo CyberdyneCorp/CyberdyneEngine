@@ -58,10 +58,19 @@ scene.add-component entity=03db08941c3879b1e0be5f37043de2a9 component=ScriptBeha
 scene.set-field entity=03db08941c3879b1e0be5f37043de2a9 component=ScriptBehaviour field=class value=Lair
 scene.create-primitive shape=box name=GuardWall at="31.3 1 14" extent="0.6 3 6"
 scene.add-body entity=5538f0b3143879cc270500bad5d1a60e kind=static shape=box extent="0.3 1.5 3"
-scene.create-primitive shape=capsule name=Guard at="35 1.6 14" radius=0.35 height=1.1
+scene.create-entity
+scene.rename-entity entity=98b21f1fac3879d16846543b995599ef name=Guard
+scene.set-field entity=98b21f1fac3879d16846543b995599ef component=Transform field=translation value="35 1.6 14"
+scene.set-field entity=98b21f1fac3879d16846543b995599ef component=Transform field=rotation value="0 1 0 0"
 scene.add-component entity=98b21f1fac3879d16846543b995599ef component=ScriptBehaviour
 scene.set-field entity=98b21f1fac3879d16846543b995599ef component=ScriptBehaviour field=class value=Guard
 script.set-export entity=98b21f1fac3879d16846543b995599ef export=speed kind=f32 value=4 range=0..12
+# What it looks like: posed by the rig baked from characters/guard.cyanimgraph. It names the mesh and the
+# material that characters/guard.glb.import lists.
+asset.import path=characters/guard.glb place=false
+scene.add-component entity=98b21f1fac3879d16846543b995599ef component=MeshRenderer
+scene.set-field entity=98b21f1fac3879d16846543b995599ef component=MeshRenderer field=mesh value=8a72a978262e11527a1fa608f7728f9d
+scene.set-field entity=98b21f1fac3879d16846543b995599ef component=MeshRenderer field=material value=3d53acec3453a91735b29f5d8cb2897d
 navigation.world.create values="agent_radius=0.4; agent_height=1.8; cell_size=0.4; cell_height=0.1; tile_size=16"
 navigation.surface.add values="bounds.min=0, -4, 0; bounds.max=48, 8, 48"
 # The wind, heard all over the yard and best at the gate.
@@ -98,11 +107,10 @@ scene.set-field entity=5538f0b3143879cc270500bad5d1a60e component=MeshRenderer f
 scene.add-component entity=5538f0b3143879cc270500bad5d1a60e component="Material: masonry"
 scene.set-field entity=5538f0b3143879cc270500bad5d1a60e component="Material: masonry" field=tiling value="2.3 1.2"
 scene.set-field entity=5538f0b3143879cc270500bad5d1a60e component="Material: masonry" field=tint value="0.8 0.86 0.92"
-scene.set-field entity=98b21f1fac3879d16846543b995599ef component=MeshRenderer field=material value=materials/paint.cygraph
-scene.add-component entity=98b21f1fac3879d16846543b995599ef component="Material: paint"
-scene.set-field entity=98b21f1fac3879d16846543b995599ef component="Material: paint" field=paint value="0.33 0.05 0.07"
-scene.set-field entity=98b21f1fac3879d16846543b995599ef component="Material: paint" field=roughness value="0.35"
 scene.set-field entity=c061da27843879ac9f7d0bb640b9eec8 component=MeshRenderer field=material value=materials/steel.cygraph
 scene.add-component entity=c061da27843879ac9f7d0bb640b9eec8 component="Material: steel"
 scene.set-field entity=c061da27843879ac9f7d0bb640b9eec8 component="Material: steel" field=metal value="1 0.72 0.28"
 scene.set-field entity=c061da27843879ac9f7d0bb640b9eec8 component="Material: steel" field=roughness value="0.22"
+# The embers of a fire that burned beside the gate.
+scene.vfx-effect.create asset=effects/embers.cyvfxdoc at="20.1 0.3 24.4"
+scene.vfx-effect.parameter.set entity=15bca6650c387a8e9576125717e3e593 name=density values="3 0 0 0"

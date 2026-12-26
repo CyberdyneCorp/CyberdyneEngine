@@ -19,60 +19,24 @@
 // behaviour's `Animator.attach(to:rig:)` plays it and `Animation.events(for:)` delivers the
 // authored events at the times they were placed.
 //
-// THE MANIFEST, `cyrig 1`, one entry per line, every value a double-quoted string with no quote
-// or line break inside it:
-//
-//     cyrig 1
-//     rig "hero"
-//     model "characters/hero.fbx"
-//     skeleton "<32 hex digits>"
-//     mesh "<32 hex digits, or empty>"
-//     program "program.cyasset"
-//     clip "Walking" "clips/0.cyasset"
+// The manifest's format is `cy/animation/rig_manifest.h`'s, which a game reads it with.
 
 #pragma once
 
+#include <cy/animation/rig_manifest.h>
 #include <cy/core/base/expected.h>
 #include <cy/core/memory/array.h>
-#include <cy/core/values/asset_id.h>
-#include <cy/core/values/name.h>
 #include <cy/editor/animation_character.h>
 #include <cy/editor/animation_service.h>
 
-#include <string_view>
-
 namespace cy::editor {
 
-/// The manifest's file name inside a rig's directory.
-inline constexpr std::string_view kAnimationRigManifest = "rig.cyrig";
-/// Where the editor writes a project's baked rigs, project-relative; each is a directory.
-inline constexpr std::string_view kAnimationRigDirectory = ".cy/cooked/animation";
-
-/// One clip of a baked rig: the name the program binds it by, and its file in the rig directory.
-struct AnimationRigClip {
-    Name name;
-    Name path;
-};
-
-/// A `cyrig 1` manifest.
-struct AnimationRigManifest {
-    explicit AnimationRigManifest(Allocator& allocator) noexcept : clips(allocator) {}
-
-    Name rig;
-    Name model;
-    AssetId skeleton;
-    /// Nil when the character has no skinned mesh.
-    AssetId mesh;
-    Name program;
-    Array<AnimationRigClip> clips;
-};
-
-/// Write `manifest` as `cyrig 1` text into `out`.
-[[nodiscard]] Status write_animation_rig(const AnimationRigManifest& manifest,
-                                         Array<char>& out) noexcept;
-/// Read `cyrig 1` text into `out`, replacing all it held. Refused for any other text, and for a
-/// manifest that names no rig, skeleton or program.
-[[nodiscard]] Status read_animation_rig(std::string_view text, AnimationRigManifest& out) noexcept;
+/// The names the bake gives what the runtime reads.
+using AnimationRigClip = animation::RigClip;
+/// What the bake writes beside the records.
+using AnimationRigManifest = animation::RigManifest;
+using animation::read_rig_manifest;
+using animation::write_rig_manifest;
 
 /// `animation.bake`'s cook over a project's cooked assets. See the file comment.
 class AnimationRigBaker final : public AnimationBakeRuntime {

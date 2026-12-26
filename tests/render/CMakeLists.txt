@@ -107,6 +107,19 @@ function(cy_render_declare_tests)
         SOURCES "${cy_render_tests_dir}/test_many_frames.cpp"
         DEPENDENCIES cy::sample-first-light cy::rhi-null cy::rhi-vulkan)
 
+    # The display server's surface under a swapchain, by SDL's offscreen driver: no display needed.
+    if(TARGET cy::platform-desktop-sdl3)
+        cy_add_test(
+            NAME display_surface
+            KIND render
+            SOURCES "${cy_render_tests_dir}/test_display_surface.cpp"
+            DEPENDENCIES cy::platform-desktop-sdl3 cy::rhi cy::rhi-null cy::rhi-vulkan)
+        target_include_directories(cy_test_render_display_surface PRIVATE "${cy_render_tests_dir}")
+        # Mesa's software driver has a surface with no window system; not every driver does.
+        set_property(TEST render.display_surface APPEND PROPERTY
+                     ENVIRONMENT "VK_LOADER_DRIVERS_SELECT=*lvp*,*lavapipe*")
+    endif()
+
     cy_add_test(
         NAME conventions
         KIND render

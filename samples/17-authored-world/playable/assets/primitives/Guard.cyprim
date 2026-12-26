@@ -1,8 +1,0 @@
-cyprim 1
-shape capsule
-name Guard
-origin centre
-radius 0.35
-height 1.1
-segments 32
-rings 16

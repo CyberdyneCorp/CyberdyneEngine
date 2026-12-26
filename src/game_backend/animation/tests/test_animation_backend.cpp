@@ -200,6 +200,8 @@ CY_TEST_CASE("animation abi: walk then run through the table is the C++ path, bi
     const CyEntity b = direct.node();
     through_abi.attach(a, CY_ROOT_MOTION_EXTRACT);
     direct.attach(b, CY_ROOT_MOTION_EXTRACT);
+    u64 before = 0;
+    u32 moved = 0;
     for (u32 frame = 0; frame < 90; ++frame) {
         if (frame == 5 || frame == 40) {
             const char* state = frame == 5 ? "walk" : "run";
@@ -217,6 +219,11 @@ CY_TEST_CASE("animation abi: walk then run through the table is the C++ path, bi
             direct.system->poses().current(direct.system->pose_of(abi::from_abi(b)));
         CY_REQUIRE_EQ(left.size(), right.size());
         CY_REQUIRE(std::memcmp(left.data(), right.data(), left.size_bytes()) == 0);
+        // The digest that compares two games is the pose's: equal for equal poses, and it moves.
+        const u64 digest = through_abi.adapter->pose_digest(a);
+        CY_REQUIRE_EQ(digest, direct.adapter->pose_digest(b));
+        moved += digest != before ? 1U : 0U;
+        before = digest;
         CyRootMotion motion{};
         motion.struct_size = sizeof(motion);
         CY_REQUIRE_EQ(table().animation_root_motion(through_abi.engine(), a, &motion),
@@ -227,6 +234,8 @@ CY_TEST_CASE("animation abi: walk then run through the table is the C++ path, bi
         CY_REQUIRE(std::memcmp(motion.translation, &expected.translation, sizeof(f32) * 3) == 0);
     }
     CY_CHECK_EQ(through_abi.state(a).state, hash("run"));
+    CY_CHECK_GT(moved, 80U);
+    CY_CHECK_EQ(through_abi.adapter->pose_digest(through_abi.node()), 0U);
     // The walk's root moves a metre a second: by now the character has travelled.
     CyRootMotion total{};
     total.struct_size = sizeof(total);

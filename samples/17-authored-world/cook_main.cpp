@@ -41,10 +41,13 @@ int main(int argc, char** argv) {
     }
     sample::authored::CookRequest request;
     std::string placements;
-    const std::pair<const char*, std::string*> flags[] = {
-        {"--source", &request.source}, {"--project", &request.project},
-        {"--engine", &request.engine}, {"--plants", &request.plants},
-        {"--out", &request.out},       {"--placements", &placements}};
+    const std::pair<const char*, std::string*> flags[] = {{"--source", &request.source},
+                                                          {"--project", &request.project},
+                                                          {"--engine", &request.engine},
+                                                          {"--plants", &request.plants},
+                                                          {"--out", &request.out},
+                                                          {"--placements", &placements},
+                                                          {"--kept-ground", &request.kept_ground}};
     for (int index = 1; index < argc; index += 2) {
         std::string* value = nullptr;
         for (const auto& [name, field] : flags) {
@@ -61,7 +64,8 @@ int main(int argc, char** argv) {
         std::fprintf(
             stderr,
             "usage: cy_world_cook --source <world.cyground> --project <dir> --engine <dir> "
-            "--plants <file.cyplants> --out <dir> [--placements <file>]\n"
+            "--plants <file.cyplants> --out <dir> [--placements <file>] "
+            "[--kept-ground <dir>]\n"
             "       cy_world_cook --compiler\n");
         return 2;
     }
@@ -77,9 +81,10 @@ int main(int argc, char** argv) {
         return 1;
     }
     std::printf(
-        "world cook plants=%u grass_patches=%u species=%u files=%u materials=%u "
-        "package_bytes=%llu place_ms=%.1f\n",
+        "world cook plants=%u grass_patches=%u species=%u files=%u materials=%u rigs=%u "
+        "effects=%u package_bytes=%llu place_ms=%.1f\n",
         report.plants, report.grass_patches, report.species, report.files, report.graphs_compiled,
-        static_cast<unsigned long long>(report.package_bytes), report.place_ms);
+        report.rigs, report.effects, static_cast<unsigned long long>(report.package_bytes),
+        report.place_ms);
     return 0;
 }

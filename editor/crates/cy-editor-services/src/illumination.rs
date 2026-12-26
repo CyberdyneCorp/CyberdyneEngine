@@ -521,7 +521,7 @@ impl IlluminationScene {
                 scene.volumes.push(GiVolume {
                     id: node,
                     name: name(node),
-                    centre: vec3(transform.map(|binding| binding.translation), [0.0; 3]),
+                    centre: crate::lightmap_description::world_position(document, node),
                     size: vec3(transform.map(|binding| binding.scale), [1.0; 3]),
                     priority: int_field(document, node, component, VOLUME, "priority", 0),
                     blend_distance: float("blend_distance", 1.0),

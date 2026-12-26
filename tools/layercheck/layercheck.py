@@ -5,7 +5,7 @@ Task 1.3.3. The second half of the layer enforcement: `cmake/module.cmake` sees 
 declares, and this sees every `#include` a translation unit writes, including one that reaches
 upward through an include path CMake was never told about.
 
-Six checks, all of them cheap enough to run on every pull request:
+Eight checks, all of them cheap enough to run on every pull request:
 
   includes      a file may include a header at its own layer or below, never above
   sdl           no window-system header — SDL, X11/xcb, Wayland — appears outside platform/.
@@ -17,6 +17,10 @@ Six checks, all of them cheap enough to run on every pull request:
                 rule again, and M4's tasks 4.2.2 and 4.3.4
   barriers      no barrier-emitting call appears outside the render graph and the RHI — M3's task
                 2.2.4, the structural half of "a pass has no API to emit a barrier"
+  hostifdef     no operating-system conditional in the Vulkan backend or the RHI above it: which
+                window system a surface is made for is DisplayServer's to know, and it hands the
+                backend a finished one (core-platform-abstraction, DisplayServer)
+  camerapose    no gameplay code writes a final camera transform (camera-system)
   targets       no bare add_library or add_executable, because that is a target that opted out of
                 the configure-time check (task 1.3.2)
 
@@ -201,9 +205,39 @@ LZ4 = ("lz4", "src/core/assets/src/", "cy::assets::compress (<cy/core/assets/com
 LIBDEFLATE = ("libdeflate", "src/core/assets/src/",
               "cy::assets::compress (<cy/core/assets/compression.h>)")
 
+# The rest of deps/manifest.toml. tools/layercheck/selftest.py reads each entry's `headers` and
+# fails when one of them may be included from anywhere, so a dependency cannot be added without a
+# row here. An owner is one prefix or several.
+ZSTD = ("zstd", ("src/core/assets/src/", "src/core/diagnostics/src/"),
+        "cy::assets::compress and the trace writer")
+BLAKE3 = ("BLAKE3", "src/core/assets/src/", "the hash in <cy/core/assets/hash.h>")
+MONOCYPHER = ("Monocypher", ("src/networking/src/", "tools/ship/src/"),
+              "cy::net's primitives and cy::ship's signatures")
+TRACY = ("Tracy", "src/core/diagnostics/src/", "the engine's own trace")
+PIX = ("the PIX event encoder", "src/backends/rhi-d3d12/src/", "cy::rhi")
+UFBX = ("ufbx", "tools/import/src/", "cy::import::FbxImporter")
+XATLAS = ("xatlas", "tools/import/src/", "cy::import::generate_uv2")
+RECAST = ("Recast", "src/navigation/", "cy::navigation::build_tile")
+EIGEN = ("Eigen", (), "ONNX Runtime, and no engine file includes it")
+DOCTEST = ("doctest", "tests/harness/", "CY_TEST_CASE in <cy/test/test.h>")
+
 THIRD_PARTY_DIRECTORIES = {"Jolt": JOLT, "freetype": FREETYPE, "msdfgen": MSDFGEN, "unicode": ICU,
-                           "mbedtls": MBEDTLS, "psa": MBEDTLS}
+                           "mbedtls": MBEDTLS, "psa": MBEDTLS, "tracy": TRACY, "Eigen": EIGEN,
+                           "doctest": DOCTEST}
 THIRD_PARTY_FILES = {
+    "blake3.h": BLAKE3,
+    "monocypher.h": MONOCYPHER,
+    "monocypher-ed25519.h": MONOCYPHER,
+    "pix3.h": PIX,
+    "Recast.h": RECAST,
+    "RecastAlloc.h": RECAST,
+    "RecastAssert.h": RECAST,
+    "DetourNavMesh.h": RECAST,
+    "ufbx.h": UFBX,
+    "xatlas.h": XATLAS,
+    "zdict.h": ZSTD,
+    "zstd.h": ZSTD,
+    "zstd_errors.h": ZSTD,
     "Jolt.h": JOLT,
     "ft2build.h": FREETYPE,
     "hb.h": HARFBUZZ,
@@ -267,6 +301,14 @@ CAMERA_POSE_RE = re.compile(r'\b(override_pose|camera_set_pose|overridePose|came
 CAMERA_POSE_WAIVER = "camera-pose-waiver:"
 CAMERA_POSE_ROOTS = ("src/gameplay/", "src/ai/", "games/")
 CAMERA_POSE_SUFFIXES = SOURCE_SUFFIXES | {".swift"}
+
+
+# The backends whose API is one operating system's own, rhi-metal and rhi-d3d12, are beside this.
+HOST_NEUTRAL_ROOT = "src/backends/rhi/"
+HOST_CONDITIONAL_RE = re.compile(
+    r"^[ \t]*#[ \t]*(?:if|ifdef|ifndef|elif|elifdef|elifndef|define)\b.*?"
+    r"\b(_WIN32|_WIN64|__linux__|__unix__|__APPLE__|__ANDROID__|TARGET_OS_\w+|VK_USE_PLATFORM_\w+)",
+    re.MULTILINE)
 
 
 def in_gameplay_layer(relative: str) -> bool:
@@ -380,7 +422,17 @@ def is_gpu_api_include(include: str) -> bool:
     return path.parts[0] in GPU_API_DIRECTORIES or path.name in GPU_API_FILES
 
 
-def third_party_library_of(include: str) -> tuple[str, str, str] | None:
+def in_public_header(relative: str) -> bool:
+    """Whether a file is one a module gives to its users: under a directory named `include`.
+
+    An owner may include its library in its own sources. A public header that does so hands the
+    library's types to every user of the module, which is what the isolation is there to stop. The
+    test harness is the one exception: its header is the wrapper, and tests are its only users.
+    """
+    return "include" in PurePosixPath(relative).parts[:-1] and not relative.startswith("tests/")
+
+
+def third_party_library_of(include: str) -> tuple[str, str | tuple[str, ...], str] | None:
     """The library an include names, the directory it may be named from, and its interface.
 
     Matched by the include's leading directory or by its file name, the way `gpuapi` is, so
@@ -430,6 +482,15 @@ def check_source_file(relative: str, text: str) -> list[Violation]:
         line = line_of(text, match.start())
 
         window_library = window_system_library_of(include)
+        library = third_party_library_of(include)
+        if in_public_header(relative) and (library is not None or window_library is not None
+                                           or is_gpu_api_include(include)):
+            violations.append(Violation(relative, line, "thirdparty",
+                f"a public header includes '{include}'. A third-party library's types stay in the "
+                f"sources of the module that owns it, so it can be replaced without touching the "
+                f"module's users (thirdparty-dependencies, 'Dependency policy')."))
+            continue
+
         if window_library is not None and not in_platform:
             violations.append(Violation(relative, line, "sdl",
                 f"includes '{include}'. No {window_library} header appears outside platform/ — a window "
@@ -447,9 +508,9 @@ def check_source_file(relative: str, text: str) -> list[Violation]:
                 f"(rhi-and-render-graph, 'Backend roadmap')."))
             continue
 
-        library = third_party_library_of(include)
         if library is not None and not relative.startswith(library[1]):
             name, owner, interface = library
+            owner = owner if isinstance(owner, str) else " and ".join(owner) or "its fetched source"
             violations.append(Violation(relative, line, "thirdparty",
                 f"includes '{include}'. No {name} header appears outside {owner} — {name} sits "
                 f"beneath {interface}, which is what lets a trivial implementation of that "
@@ -527,6 +588,19 @@ def check_camera_pose(relative: str, text: str) -> list[Violation]:
     return violations
 
 
+def check_host_conditionals(relative: str, text: str) -> list[Violation]:
+    """`core-platform-abstraction`: the backend is given a surface "without platform #ifdefs"."""
+    if not relative.startswith(HOST_NEUTRAL_ROOT):
+        return []
+    return [
+        Violation(relative, line_of(text, match.start()), "hostifdef",
+            f"asks which operating system this is ({match.group(1)}). DisplayServer::create_surface() "
+            f"produces the VkSurfaceKHR and the RHI is handed it; put what differs by platform "
+            f"behind DisplayServer, under platform/.")
+        for match in HOST_CONDITIONAL_RE.finditer(text)
+    ]
+
+
 def in_target_check_scope(relative: str) -> bool:
     return relative == "CMakeLists.txt" or relative.startswith(
         tuple(root + "/" for root in TARGET_CHECK_ROOTS))
@@ -553,11 +627,13 @@ def run(root: Path, checks: set[str]) -> tuple[list[Violation], int]:
     violations: list[Violation] = []
     scanned = 0
 
-    if {"includes", "sdl", "gpuapi", "thirdparty", "barriers"} & checks:
+    if {"includes", "sdl", "gpuapi", "thirdparty", "barriers", "hostifdef"} & checks:
         for path, relative in walk(root, names=set(), suffixes=SOURCE_SUFFIXES):
             scanned += 1
             text = read(path)
             violations += [v for v in check_source_file(relative, text) if v.check in checks]
+            if "hostifdef" in checks:
+                violations += check_host_conditionals(relative, text)
             if "barriers" in checks:
                 violations += check_barriers(relative, text)
 
@@ -583,13 +659,14 @@ def main(argv: list[str]) -> int:
                         help="tree to check (default: the repository root)")
     parser.add_argument("--check", action="append",
                         choices=["includes", "sdl", "gpuapi", "thirdparty", "barriers",
-                                 "targets", "camerapose", "all"],
+                                 "targets", "camerapose", "hostifdef", "all"],
                         help="run only this check; repeatable (default: all)")
     parser.add_argument("-q", "--quiet", action="store_true", help="print nothing when clean")
     args = parser.parse_args(argv)
 
     selected = set(args.check or ["all"])
-    checks = ({"includes", "sdl", "gpuapi", "thirdparty", "barriers", "targets", "camerapose"}
+    checks = ({"includes", "sdl", "gpuapi", "thirdparty", "barriers", "targets", "camerapose",
+               "hostifdef"}
               if "all" in selected
               else selected)
 

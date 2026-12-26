@@ -23,6 +23,7 @@
 
 #include <cy/core/base/expected.h>
 #include <cy/core/base/types.h>
+#include <cy/core/platform/system_integration.h>
 
 #include <string_view>
 
@@ -112,9 +113,7 @@ enum class Feature {
     MetalSurface,
     D3D12Surface,
 
-    // System integration. `core-platform-abstraction` requires these to be feature-gated in the
-    // same way; the calls themselves arrive with the capabilities that need them, and every
-    // implementation reports false for them at M0.
+    // System integration: the calls at the end of DisplayServer. Text and images both.
     Clipboard,
     NativeFileDialog,
     NativeMessageDialog,
@@ -287,6 +286,57 @@ public:
     // the pointer answers Unsupported through these defaults rather than every port restating it.
     virtual Status set_window_relative_mouse(WindowId window, bool enabled);
     virtual Expected<bool, Error> window_relative_mouse(WindowId window) const;
+
+    // --- System integration ------------------------------------------------------------------
+    //
+    // Each asked for with has_feature() first, and each refusing with Unsupported where that is
+    // false: these defaults, so that a port states only what it has.
+
+    // Feature::Clipboard. Text is UTF-8, written with its terminator; the answer is its length
+    // without one. A null buffer asks the length, and one too short is BufferTooSmall.
+    virtual Status set_clipboard_text(std::string_view text);
+    virtual Expected<usize, Error> clipboard_text(char* buffer, usize capacity) const;
+    // Tightly packed RGBA8, as IconImage has it. `clipboard_image` answers the extent, and a null
+    // buffer asks for that alone. NotFound when the clipboard has no image.
+    virtual Status set_clipboard_image(const IconImage& image);
+    virtual Expected<Extent, Error> clipboard_image(u8* pixels, usize capacity) const;
+
+    // Feature::NativeFileDialog. Shown at once and answered later: the state is read after
+    // pump_events(). A path is UTF-8 and lives until close_file_dialog(), which also forgets a
+    // dialog still open. Where there is none, cy::ui::FileChooser draws one.
+    virtual Expected<DialogId, Error> show_file_dialog(const FileDialogDescription& description);
+    [[nodiscard]] virtual FileDialogState file_dialog_state(DialogId dialog) const;
+    [[nodiscard]] virtual usize file_dialog_path_count(DialogId dialog) const;
+    [[nodiscard]] virtual std::string_view file_dialog_path(DialogId dialog, usize index) const;
+    virtual void close_file_dialog(DialogId dialog);
+
+    // Feature::NativeMessageDialog. Waits for the answer, which is the index of the button.
+    virtual Expected<usize, Error> show_message_dialog(const MessageDialogDescription& description);
+
+    // Feature::CustomCursor.
+    virtual Status set_cursor(CursorShape shape);
+    // The picture is copied. `hot` is the pixel of it that points.
+    virtual Status set_custom_cursor(const IconImage& image, Point hot);
+
+    // Feature::ImePositioning. What is being composed arrives as input::TextEvent.
+    virtual Status set_text_input_area(WindowId window, const TextInputArea& area);
+
+    // Feature::OnScreenKeyboard. Shown and hidden with the window's text input.
+    [[nodiscard]] virtual bool on_screen_keyboard_visible(WindowId window) const;
+
+    // Feature::ScreenOrientation: which ways up the game may be held. What a screen is now is
+    // readable on any platform that knows, whatever the feature says.
+    virtual Status allow_orientations(ScreenOrientation allowed);
+    [[nodiscard]] virtual ScreenOrientation screen_orientation(ScreenId screen) const;
+
+    // Feature::KeepAwake: whether the screen stays lit with nobody touching the machine.
+    virtual Status set_keep_awake(bool awake);
+    [[nodiscard]] virtual bool keep_awake() const;
+
+    // Feature::SystemTray. poll_tray() takes one chosen entry, by its index in the description.
+    virtual Expected<TrayId, Error> create_tray(const TrayDescription& description);
+    virtual void destroy_tray(TrayId tray);
+    virtual bool poll_tray(TrayId tray, usize& entry);
 
     // --- Screens ----------------------------------------------------------------------------
 

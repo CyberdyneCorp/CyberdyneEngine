@@ -120,24 +120,6 @@ template <class Enum, class Namer>
     return volume;
 }
 
-/// The node's world matrices, parents before children.
-[[nodiscard]] Status world_matrices(const ser::World& world, Array<Mat4>& out) noexcept {
-    const Span<const ser::WorldNode> nodes = world.nodes().span();
-    if (Status sized = out.resize(nodes.size()); !sized) {
-        return sized;
-    }
-    for (usize row = 0; row < nodes.size(); ++row) {
-        Transform local;
-        (void)ser::transform_of(world, nodes[row], local);
-        out[row] = local.to_matrix();
-        const u32 parent = nodes[row].parent;
-        if (parent < row && nodes[parent].live) {
-            out[row] = out[parent] * out[row];
-        }
-    }
-    return ok();
-}
-
 /// A light as the GI's lights are given: in the bake's units, the frame's intensity over pi
 /// (gi/bake.h: a card is shaded `albedo * direct`).
 [[nodiscard]] bool light_of(const ComponentReader& reader, const Mat4& matrix, u64 id,
@@ -285,8 +267,8 @@ Status AuthoredIllumination::gather() noexcept {
     scene_ = editor::IlluminationScene{};
     scene_.sky = sky_;
     has_settings_ = false;
-    Array<Mat4> matrices(*allocator_);
-    if (Status built = world_matrices(*world_, matrices); !built) {
+    Array<Transform> stands(*allocator_);
+    if (Status built = ser::world_transforms(*world_, stands); !built) {
         return built;
     }
     std::vector<std::pair<std::string, gi::EmitterOverride>> emission;
@@ -296,12 +278,13 @@ Status AuthoredIllumination::gather() noexcept {
         if (!node.live) {
             continue;
         }
+        const Mat4 matrix = stands[row].to_matrix();
         if (const ComponentReader settings(*world_, node, kSettingsType); settings.present()) {
             scene_.settings = read_settings(settings);
             has_settings_ = true;
         }
         if (const ComponentReader volume(*world_, node, kVolumeType); volume.present()) {
-            scene_volumes_.push_back(read_volume(volume, matrices[row], node.identity));
+            scene_volumes_.push_back(read_volume(volume, matrix, node.identity));
         }
         if (const ComponentReader rule(*world_, node, kEmissionType); rule.present()) {
             const gi::EmitterOverride mode =
@@ -312,9 +295,9 @@ Status AuthoredIllumination::gather() noexcept {
         if (const ComponentReader light(*world_, node, kLightType); light.present()) {
             // An area light's squares are appended; it is not also a point.
             const bool area =
-                append_area_light(light, matrices[row], node.identity, scene_lights_, *allocator_);
+                append_area_light(light, matrix, node.identity, scene_lights_, *allocator_);
             gi::GiLight entry;
-            if (!area && light_of(light, matrices[row], node.identity, entry)) {
+            if (!area && light_of(light, matrix, node.identity, entry)) {
                 scene_lights_.push_back(entry);
             }
         }
@@ -335,7 +318,7 @@ Status AuthoredIllumination::gather() noexcept {
         object.node = node.identity;
         object.mesh = entry->second;
         object.material = material(slot.empty() ? renderer.text("material") : slot);
-        object.transform = matrices[row];
+        object.transform = matrix;
         object.movable = movable(*world_, node);
         if (const ComponentReader klass(*world_, node, kObjectType); klass.present()) {
             object.klass = class_keyword(klass.text("class"), object.has_class);
@@ -610,16 +593,16 @@ Status AuthoredIllumination::volumes(std::vector<GiVolumeBox>& out) const noexce
     if (world_ == nullptr) {
         return ok();
     }
-    Array<Mat4> matrices(*allocator_);
-    if (Status built = world_matrices(*world_, matrices); !built) {
+    Array<Transform> stands(*allocator_);
+    if (Status built = ser::world_transforms(*world_, stands); !built) {
         return built;
     }
     const Span<const ser::WorldNode> nodes = world_->nodes().span();
     for (usize row = 0; row < nodes.size(); ++row) {
         const ComponentReader volume(*world_, nodes[row], kVolumeType);
         if (nodes[row].live && volume.present()) {
-            out.push_back(
-                GiVolumeBox{nodes[row].identity, read_volume(volume, matrices[row], 0).bounds});
+            out.push_back(GiVolumeBox{nodes[row].identity,
+                                      read_volume(volume, stands[row].to_matrix(), 0).bounds});
         }
     }
     return ok();

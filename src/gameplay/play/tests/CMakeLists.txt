@@ -9,7 +9,8 @@
 #                    than `unit` because a session builds an ECS world, a scene tree and a physics
 #                    world per case and runs up to a hundred and eighty steps; a millisecond budget
 #                    would be met by trimming it until it stopped simulating anything. It also holds
-#                    batch spawning's COST at two hundred instances, for the same reason.
+#                    batch spawning's COST at two hundred instances, for the same reason. And objects
+#                    below one another: what is published puts each where the simulation has it.
 #
 # THE BATCH CASE WAS SPLIT IN TWO AT M8.a's CLOSING GATE, and the reason belongs beside the suites
 # rather than only in the source. `gameplay_spawn` held one case that spawned sixty-four instances of
@@ -59,7 +60,7 @@ function(cy_gameplay_play_declare_tests)
     cy_add_test(
         NAME gameplay_play
         KIND integration
-        SOURCES "${tests_dir}/test_play.cpp"
+        SOURCES "${tests_dir}/test_play.cpp" "${tests_dir}/test_nested_play.cpp"
         DEPENDENCIES ${backends}
         DEFINITIONS ${backend_definitions})
 

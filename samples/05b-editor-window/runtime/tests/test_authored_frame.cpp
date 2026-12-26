@@ -23,7 +23,10 @@
 #if defined(CY_EDITOR_HAS_ANIMATION) && defined(CY_EDITOR_WINDOW_TEST_PROJECT_CHARACTER)
 #    include "play_animation_fixture.h"
 #endif
+#include <cy/gameplay/play/session.h>
+#include <cy/scene/node.h>
 #include <cy/scene/serialization/worldfile.h>
+#include <cy/servers/physics/reference/server.h>
 #include <cy/terrain/region.h>
 #include <cy/test/test.h>
 #include <cy_reflect_generated_scene.h>
@@ -640,10 +643,10 @@ void check_mesh_and_bounds(AuthoredFrame& frame, const BaseWorlds& worlds,
 void check_scene_camera(AuthoredFrame& frame, const BaseWorlds& worlds,
                         const first_light::Camera& view) {
     first_light::Camera game_camera;
-    CY_CHECK(frame.scene_camera(worlds.authored_camera, 0, game_camera));
+    CY_CHECK(AuthoredFrame::scene_camera(worlds.authored_camera, 0, game_camera));
     CY_CHECK(game_camera.position[0] > 2.9);
     CY_CHECK(game_camera.fov_y_radians > 1.0F);
-    CY_CHECK(!frame.scene_camera(worlds.empty, 0, game_camera));
+    CY_CHECK(!AuthoredFrame::scene_camera(worlds.empty, 0, game_camera));
     CY_REQUIRE(frame.render(worlds.authored_camera, view));
     CY_REQUIRE_EQ(frame.camera_markers().size(), 1U);
     CY_CHECK_EQ(frame.camera_markers()[0].identity, worlds.authored_camera.nodes()[1].identity);
@@ -1374,6 +1377,149 @@ CY_TEST_CASE("authored frame drops its history when the picture changes and only
         CY_REQUIRE(frame.initialize(64, 64, CY_TEST_PROJECT));
         check_world_edits(frame, schema);
         check_camera_changes(frame, schema);
+    }
+    rhi::destroy_device(allocator(), *device);
+}
+
+namespace {
+
+/// A post that is moved, turned a quarter about +Y and stretched along its own X, and below it one
+/// of each kind of object the frame places.
+constexpr std::string_view kBelowAPost = R"(cyworld 1
+type 1 runtime "Transform"
+  field 1 quat "rotation" ""
+  field 2 vec3 "translation" ""
+  field 3 vec3 "scale" ""
+type 2 runtime "MeshRenderer"
+  field 4 text "mesh" ""
+type 3 runtime "LightSource"
+  field 5 int "kind" ""
+  field 6 float "intensity" ""
+  field 7 float "range" ""
+  field 8 bool "enabled" ""
+type 4 runtime "Camera"
+  field 9 float "projection.fov_y" ""
+  field 10 bool "enabled" ""
+node 0 - "test" "Post"
+  component 1
+    field 1 0 0.70710678 0 0.70710678
+    field 2 1 0.5 0
+    field 3 2 1 1
+node 1 0 "test" "Block"
+  component 1
+    field 1 0 0 0 1
+    field 2 0.5 0 0
+    field 3 0.5 1 1
+  component 2
+    field 4 "content/beauty/meshes/block.cyprim"
+node 2 0 "test" "Lamp"
+  component 1
+    field 1 0 0.38268343 0 0.92387953
+    field 2 0 1 0
+    field 3 1 1 1
+  component 3
+    field 5 1
+    field 6 5000
+    field 7 10
+    field 8 true
+node 3 0 "test" "Eye"
+  component 1
+    field 1 0 0 0 1
+    field 2 0 0 1
+    field 3 1 1 1
+  component 4
+    field 9 1.1
+    field 10 true
+)";
+
+/// Where the frame puts what is below the post when the post is `along` from where it was authored.
+void check_below_the_post(AuthoredFrame& frame, const ser::World& world, f32 along) {
+    const auto near = [along](Vec3 seen, Vec3 authored) {
+        return length(seen - authored - Vec3{along, 0.0F, 0.0F}) < 1.0e-3F;
+    };
+    const first_light::Camera view = camera();
+    CY_REQUIRE(frame.render(world, view, false, nullptr, 0.0F));
+    Array<render::GpuInstance> instances(allocator());
+    Array<render::DrawItem> draws(allocator());
+    CY_REQUIRE(frame.publish(view, instances, draws));
+    CY_REQUIRE_EQ(instances.size(), 1U);
+    Vec3 pivot;
+    // The parent's X is the world's -Z, and twice as long.
+    CY_REQUIRE(frame.pivot_for(world.nodes()[1].identity, pivot));
+    CY_CHECK(near(pivot, Vec3{1.0F, 0.5F, -1.0F}));
+    const f32* centre = instances[0].bounds_center;
+    CY_CHECK_NEAR(centre[0], 1.0F + along, 1.0e-3F);
+    CY_CHECK_NEAR(centre[2], -1.0F - static_cast<f32>(view.position[2]), 1.0e-3F);
+    CY_REQUIRE_EQ(frame.light_markers().size(), 1U);
+    CY_CHECK(near(frame.light_markers()[0].position, Vec3{1.0F, 1.5F, 0.0F}));
+    // The turns add up, and the post's stretch bends neither.
+    const f32 diagonal = std::sqrt(0.5F);
+    CY_CHECK_NEAR(frame.light_markers()[0].forward.x, -diagonal, 1.0e-3F);
+    CY_CHECK_NEAR(frame.light_markers()[0].forward.z, diagonal, 1.0e-3F);
+    first_light::Camera game;
+    CY_REQUIRE(AuthoredFrame::scene_camera(world, 0, game));
+    CY_CHECK_NEAR(game.position[0], 2.0 + static_cast<f64>(along), 1.0e-3);
+    CY_CHECK_NEAR(game.position[1], 0.5, 1.0e-3);
+    CY_CHECK_NEAR(game.position[2], 0.0, 1.0e-3);
+    CY_CHECK_NEAR(game.forward.x, -1.0F, 1.0e-3F);
+}
+
+/// What the packaged game does too: a session over the world, and this frame over what it stores.
+void check_played_below_the_post(AuthoredFrame& frame, const ser::AuthoringSchema& schema) {
+    ser::World world(allocator());
+    read_resolved(kBelowAPost, schema, world);
+    check_below_the_post(frame, world, 0.0F);
+
+    const auto made = physics::reference::create_server(allocator());
+    CY_REQUIRE(made.has_value());
+    CY_REQUIRE((*made)->initialize().has_value());
+    {
+        gameplay::PlaySession session(allocator(), world);
+        gameplay::PlayConfiguration configuration;
+        configuration.physics = *made;
+        configuration.schema = &schema;
+        CY_REQUIRE(session.enter(configuration).has_value());
+        std::string dropped;
+        for (u32 tick = 0; tick < 4; ++tick) {
+            CY_REQUIRE(session.tick().has_value());
+            check_below_the_post(frame, world, 0.0F);
+            dropped += frame.history_dropped() ? 'x' : '.';
+        }
+        // Nothing moved when Play began, and nothing has since.
+        CY_CHECK_EQ(dropped, std::string("...."));
+
+        const scene::Node post =
+            session.tree()->node(session.entity_for(world.nodes()[0].identity));
+        Transform moved = post.local_transform();
+        moved.translation.x += 0.75F;
+        CY_REQUIRE(post.set_local_transform(moved).has_value());
+        CY_REQUIRE(session.tick().has_value());
+        check_below_the_post(frame, world, 0.75F);
+        CY_REQUIRE(session.stop().has_value());
+        CY_CHECK(session.report().restored_exactly);
+        check_below_the_post(frame, world, 0.0F);
+    }
+    (*made)->shutdown();
+    physics::reference::destroy_server(*made, allocator());
+}
+
+}  // namespace
+
+CY_TEST_CASE("authored frame draws what is below another object in one place, edited or played") {
+    (void)rhi::null::register_null_backend();
+    rhi::DeviceDescription description;
+    description.application_name = "editor objects below another";
+    rhi::BackendSelection selection;
+    auto device = rhi::create_device(allocator(), rhi::kNullBackendName, description, selection);
+    CY_REQUIRE(device.has_value());
+    {
+        reflect::TypeRegistry registry;
+        CY_REQUIRE(reflect::register_scene_types(registry));
+        ser::AuthoringSchema schema(allocator());
+        CY_REQUIRE(ser::build_authoring_schema(registry, schema));
+        AuthoredFrame frame(allocator(), **device);
+        CY_REQUIRE(frame.initialize(64, 64, CY_TEST_PROJECT));
+        check_played_below_the_post(frame, schema);
     }
     rhi::destroy_device(allocator(), *device);
 }
@@ -2225,6 +2371,211 @@ CY_TEST_CASE("authored native frame draws an imported character the engine posed
         CY_REQUIRE(frame.render(worlds.empty, view));
         CY_CHECK(differing_pixels(rest.span(), frame.pixels()) > 500);
         write_animation_shot(frame, "editor-animation-viewport-imported-turned.png");
+    }
+    rhi::destroy_device(allocator(), native);
+}
+#endif
+
+#if defined(CY_EDITOR_HAS_ANIMATION) && defined(CY_EDITOR_WINDOW_TEST_PROJECT_CHARACTER)
+namespace {
+
+/// Two nodes with one imported character's mesh, side by side.
+std::string two_characters(const std::string& mesh, const std::string& material) {
+    std::string text = R"(cyworld 1
+type 1 runtime "Transform"
+  field 1 quat "rotation" ""
+  field 2 vec3 "translation" ""
+  field 3 vec3 "scale" ""
+type 2 runtime "MeshRenderer"
+  field 4 text "mesh" ""
+  field 5 text "material" ""
+)";
+    const auto add = [&](const char* node, const char* translation) {
+        text.append("node ").append(node).append(
+            "\n  component 1\n    field 1 0 0 0 1\n    field 2 ");
+        text.append(translation).append("\n    field 3 1 1 1\n  component 2\n    field 4 \"");
+        text.append(mesh).append("\"\n    field 5 \"").append(material).append("\"\n");
+    };
+    add(R"(0 - "test" "Left")", "-0.8 0 0");
+    add(R"(1 - "test" "Right")", "0.8 0 0");
+    return text;
+}
+
+[[nodiscard]] Span<const u32> seen(const std::vector<u32>& pixels) {
+    return {pixels.data(), pixels.size()};
+}
+
+/// The skinning matrices of the hero's own clip at `time`.
+std::vector<Mat4> hero_pose(const std::filesystem::path& project, f32 time) {
+    ProjectAnimationAssets assets(allocator(), project.string().c_str());
+    editor::AnimationPreview preview(allocator());
+    CY_REQUIRE(preview.initialize());
+    preview.set_source(&assets);
+    const editor::AnimationCharacterClip clips[] = {
+        {Name::intern("hero"), cy::sample::editor_window::testing::kClipId}};
+    editor::AnimationCharacterRequest character;
+    character.model = "characters/hero.fbx";
+    character.skeleton = cy::sample::editor_window::testing::kSkeletonId;
+    character.mesh = cy::sample::editor_window::testing::kMeshId;
+    character.clips = Span<const editor::AnimationCharacterClip>(clips, 1);
+    CY_REQUIRE(preview.set_character(character));
+    preview_at(preview, std::string(cy::sample::editor_window::testing::kGraph), 1, time);
+    return {preview.skinning_matrices().begin(), preview.skinning_matrices().end()};
+}
+
+/// How many pixels of one half of the picture differ.
+usize differing_half(const std::vector<u32>& first, const std::vector<u32>& second, bool right) {
+    usize count = 0;
+    for (usize at = 0; at < first.size(); ++at) {
+        if ((at % kAnimationShotWidth >= kAnimationShotWidth / 2) == right) {
+            count += first[at] != second[at] ? 1U : 0U;
+        }
+    }
+    return count;
+}
+
+}  // namespace
+
+// Play mode's characters, and a packaged world's: the node a rig animates is drawn as it is posed,
+// and one with the same mesh that none animates as it was cooked.
+CY_TEST_CASE("authored native frame draws each animated node in its own pose") {
+    register_backend();
+    rhi::Device* native = native_frame_device(kSuite);
+    if (native == nullptr) {
+        return;
+    }
+    {
+        const std::filesystem::path project =
+            cy::sample::editor_window::testing::baked_project("viewport-animated-nodes");
+        std::filesystem::create_directories(project / "materials");
+        std::filesystem::copy_file(
+            std::filesystem::path(CY_TEST_PROJECT) /
+                "samples/17-authored-world/playable/materials/beacon.cygraph",
+            project / "materials/beacon.cygraph");
+        char mesh[AssetId::kTextLength + 1] = {};
+        (void)cy::sample::editor_window::testing::kMeshId.format(mesh);
+
+        AuthoredFrame frame(allocator(), *native);
+        CY_REQUIRE(frame.initialize(kAnimationShotWidth, kAnimationShotHeight,
+                                    project.string().c_str(), /*temporal=*/false));
+        reflect::TypeRegistry registry;
+        CY_REQUIRE(reflect::register_scene_types(registry));
+        ser::AuthoringSchema schema(allocator());
+        CY_REQUIRE(ser::build_authoring_schema(registry, schema));
+        ser::World world(allocator());
+        read_resolved(two_characters(mesh, ""), schema, world);
+        first_light::Camera view = camera();
+        view.position[0] = 0.0;
+        view.position[1] = 1.2;
+        view.position[2] = 3.0;
+        view.forward = Vec3{0.0F, 0.0F, -1.0F};
+        const auto draw = [&](Span<const AnimatedNode> nodes, std::vector<u32>& pixels) {
+            frame.set_animated_nodes(nodes);
+            CY_REQUIRE(frame.render(world, view));
+            pixels.assign(frame.pixels().begin(), frame.pixels().end());
+        };
+        std::vector<u32> cooked;
+        draw({}, cooked);
+        CY_CHECK_EQ(frame.characters(), 0U);
+
+        const std::vector<Mat4> rest = hero_pose(project, 0.0F);
+        const std::vector<Mat4> turned = hero_pose(project, 1.0F);
+        const AnimatedNode left{world.nodes()[0].identity, mesh, {turned.data(), turned.size()}};
+        const AnimatedNode both[] = {left,
+                                     {world.nodes()[1].identity, mesh, {rest.data(), rest.size()}}};
+        std::vector<u32> pixels;
+        draw({&left, 1}, pixels);
+        if (kNativeBackend != rhi::BackendKind::Vulkan) {
+            // Without skinned pipelines (issue #76) both stand as they were cooked.
+            CY_CHECK_EQ(frame.characters(), 0U);
+            CY_CHECK_EQ(differing_pixels(seen(cooked), seen(pixels)), 0U);
+        } else {
+            CY_CHECK_EQ(frame.characters(), 1U);
+            CY_CHECK(differing_half(cooked, pixels, false) > 500);
+            CY_CHECK_EQ(differing_half(cooked, pixels, true), 0U);
+            write_animation_shot(frame, "editor-play-animated-nodes.png");
+
+            std::vector<u32> again;
+            draw(both, again);
+            CY_CHECK_EQ(frame.characters(), 2U);
+            CY_CHECK_EQ(differing_half(pixels, again, false), 0U);
+
+            // A mesh of another rig's is drawn as it was cooked.
+            const AnimatedNode other{left.identity, "0123", left.matrices};
+            draw({&other, 1}, again);
+            CY_CHECK_EQ(frame.characters(), 0U);
+            CY_CHECK_EQ(differing_pixels(seen(cooked), seen(again)), 0U);
+
+#    if defined(CY_SHADER_SLANG) && CY_SHADER_SLANG
+            ser::World shaded(allocator());
+            read_resolved(two_characters(mesh, "materials/beacon.cygraph"), schema, shaded);
+            CY_REQUIRE(frame.render(shaded, view));
+            CY_CHECK(frame.material_problems().empty());
+            frame.set_animated_nodes({&left, 1});
+            CY_REQUIRE(frame.render(shaded, view));
+            CY_REQUIRE_EQ(frame.material_problems().size(), 1U);
+            CY_CHECK_EQ(frame.material_problems()[0].object, std::string("Left"));
+#    endif
+        }
+    }
+    rhi::destroy_device(allocator(), native);
+}
+
+// A character that plays changes its pose in every frame, and no frame may lose its history for it:
+// that showed the anti-aliasing's camera jitter as a shake of the whole picture. One that starts or
+// stops being posed is another picture.
+CY_TEST_CASE("authored native frame keeps its history while a character plays") {
+    register_backend();
+    rhi::Device* native = native_frame_device(kSuite);
+    if (native == nullptr) {
+        return;
+    }
+    {
+        const std::filesystem::path project =
+            cy::sample::editor_window::testing::baked_project("viewport-animated-history");
+        char mesh[AssetId::kTextLength + 1] = {};
+        (void)cy::sample::editor_window::testing::kMeshId.format(mesh);
+        AuthoredFrame frame(allocator(), *native);
+        CY_REQUIRE(frame.initialize(kStillWidth, kStillHeight, project.string().c_str()));
+        reflect::TypeRegistry registry;
+        CY_REQUIRE(reflect::register_scene_types(registry));
+        ser::AuthoringSchema schema(allocator());
+        CY_REQUIRE(ser::build_authoring_schema(registry, schema));
+        ser::World world(allocator());
+        read_resolved(two_characters(mesh, ""), schema, world);
+
+        constexpr u32 kFrames = 6;
+        std::vector<std::vector<Mat4>> poses;
+        poses.reserve(kFrames);
+        for (u32 at = 0; at < kFrames; ++at) {
+            poses.push_back(hero_pose(project, 0.1F * static_cast<f32>(at)));
+        }
+        const auto play = [&](usize characters) {
+            std::string dropped;
+            for (const std::vector<Mat4>& pose : poses) {
+                const Span<const Mat4> matrices{pose.data(), pose.size()};
+                const AnimatedNode nodes[] = {{world.nodes()[0].identity, mesh, matrices},
+                                              {world.nodes()[1].identity, mesh, matrices}};
+                frame.set_animated_nodes({nodes, characters});
+                dropped += dropped_over(frame, world, camera(), 1);
+                CY_CHECK_EQ(frame.characters(),
+                            frame.skinned_preview_supported() ? characters : 0U);
+            }
+            return dropped;
+        };
+        CY_CHECK_EQ(play(0), std::string("x....."));
+        if (frame.skinned_preview_supported()) {
+            CY_CHECK_EQ(play(1), std::string("x....."));
+            CY_CHECK_EQ(play(1), std::string("......"));
+            CY_CHECK_EQ(play(2), std::string("x....."));
+            CY_CHECK_EQ(play(1), std::string("x....."));
+            CY_CHECK_EQ(play(0), std::string("x....."));
+            // Its own motion vectors are what let the history through: a pose held is held still.
+            const AnimatedNode held{
+                world.nodes()[0].identity, mesh, {poses[1].data(), poses[1].size()}};
+            const f64 still = flicker(frame, world, [&] { frame.set_animated_nodes({&held, 1}); });
+            CY_CHECK_LT(still, raw_flicker(frame, world) * 0.5);
+        }
     }
     rhi::destroy_device(allocator(), native);
 }

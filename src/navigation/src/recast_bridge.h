@@ -1,12 +1,8 @@
 #pragma once
-// The declaration of the one function in this engine that Recast implements, and the only reason
-// build.cpp does not need to know whether Recast exists.
+// Between build.cpp, which every game links, and build_recast.cpp, which only a tool does.
 //
-// It is declared unconditionally and DEFINED only in build_recast.cpp, which CMake compiles only
-// when `CY_NAVIGATION` is on. `build_tile()` never calls it without checking `recast_available()`
-// first, so a build without the option links without the definition and without a stub — a stub
-// that answered "unsupported" would be a second place the option is read, and the two would
-// eventually disagree.
+// build.cpp cannot name the function Recast implements without the linker bringing Recast into
+// every program that reads a navigation mesh, so it holds a pointer that `use_recast()` sets.
 
 #include <cy/core/base/expected.h>
 #include <cy/navigation/build.h>
@@ -27,10 +23,13 @@ struct FilteredGeometry {
     Span<const NavPillar> pillars;
 };
 
-[[nodiscard]] Expected<NavTileData, Error> build_tile_recast(Allocator& allocator,
-                                                             const NavBuildParams& params,
-                                                             const FilteredGeometry& geometry,
-                                                             TileCoord coord, const Aabb& bounds,
-                                                             NavBuildReport& report) noexcept;
+using RecastBuilder = Expected<NavTileData, Error> (*)(Allocator& allocator,
+                                                       const NavBuildParams& params,
+                                                       const FilteredGeometry& geometry,
+                                                       TileCoord coord, const Aabb& bounds,
+                                                       NavBuildReport& report) noexcept;
+
+/// Recast's builder from here on. A tile may be built on any thread, so the pointer is atomic.
+void set_recast_builder(RecastBuilder builder) noexcept;
 
 }  // namespace cy::navigation::detail

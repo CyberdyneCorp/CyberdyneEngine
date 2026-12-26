@@ -434,7 +434,30 @@ void resolve_component(const World& world, WorldComponent& component) noexcept;
 /// `samples/05b-editor-window/runtime/session.h` had to do and said it should not have to.
 [[nodiscard]] bool transform_of(const World& world, const WorldNode& node, Transform& out) noexcept;
 
-/// Write a placement back into a node's `Transform`. The inverse of `transform_of`.
+/// The row of the parent that places `node`, or `WorldNode::kNoParent`. A deleted parent places
+/// nothing: what was below it stands by itself.
+[[nodiscard]] u32 parent_row(const World& world, const WorldNode& node) noexcept;
+
+/// Where a node stands in the world: what `transform_of` reads, under every parent's.
+///
+/// THE STORED PLACEMENT IS THE NODE'S OWN, UNDER ITS PARENT, while a world is edited, played and
+/// packaged alike. A reader that wants a place in the world asks here, or `world_transforms` when
+/// it wants every node's.
+///
+/// The parents are composed as the scene tree composes them (`Transform::operator*`, from the
+/// outermost in), so the two agree to the bit. A product of matrices does not: under a parent
+/// stretched along one axis it skews a child that is turned, which no simulated node can be.
+///
+/// Answers what `transform_of` does. `out` is written either way: a node with no `Transform` stands
+/// where its parent does. Costs the node's depth.
+[[nodiscard]] bool world_transform_of(const World& world, const WorldNode& node,
+                                      Transform& out) noexcept;
+
+/// `world_transform_of` for every node by its row, deleted ones included, in one pass.
+[[nodiscard]] Status world_transforms(const World& world, Array<Transform>& out) noexcept;
+
+/// Write a placement back into a node's `Transform`. The inverse of `transform_of`: the placement
+/// is the node's own, under its parent.
 [[nodiscard]] bool set_transform(World& world, WorldNode& node,
                                  const Transform& placement) noexcept;
 
