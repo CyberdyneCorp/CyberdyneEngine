@@ -1,0 +1,101 @@
+Falsification record: place-nested-objects-once
+Linux, RTX 5060 (Vulkan), build/dev (Development), 2026-12-26.
+Each fault was put back alone and the suites named under it were run. Unmutated, all pass. Before the
+change, every new case named here failed except those of unit.scene_serialization, which cover new functions,
+and integration.packaged_play and integration.editor_play, which were written after it.
+
+1 Play stores where a node stands in the world, as before  (src/gameplay/play/src/session.cpp)
+  cy_test_integration_gameplay_play exit 1
+     red: TEST CASE:  an object below another is played where it was authored
+     red: TEST CASE:  an object a behaviour moves carries what is below it, once
+     red: TEST CASE:  a falling body below another object is drawn where the solver has it
+     red: TEST CASE:  a container with no place of its own carries what is in it
+     red: TEST CASE:  an object a behaviour puts below another, or takes out, is drawn where it is
+     red: TEST CASE:  an object taken out of one that is then destroyed is drawn where it is
+     red: TEST CASE:  an object below another that is built again stays below it
+  cy_test_smoke_editor_authored_frame_vulkan exit 1
+     red: TEST CASE:  authored frame draws what is below another object in one place, edited or played
+  cy_test_integration_authored_play exit 1
+     red: TEST CASE:  a terrain, a character and a body below another object are played where they stand
+  cy_test_integration_editor_play exit 1
+     red: TEST CASE:  both processes answer the height an object below another stands at
+  cy_test_integration_packaged_play exit 1
+     red: TEST CASE:  a packaged effect below another object plays where it stands
+
+2 a node is always stored as it is on its parent of the moment  (src/gameplay/play/src/session.cpp)
+  cy_test_integration_gameplay_play exit 1
+     red: TEST CASE:  a container with no place of its own carries what is in it
+     red: TEST CASE:  an object a behaviour puts below another, or takes out, is drawn where it is
+     red: TEST CASE:  an object taken out of one that is then destroyed is drawn where it is
+  cy_test_integration_authored_play exit 1
+     red: TEST CASE:  a terrain, a character and a body below another object are played where they stand
+
+3 a container's own movement is not looked at  (src/gameplay/play/src/session.cpp)
+  cy_test_integration_gameplay_play exit 1
+     red: TEST CASE:  a container with no place of its own carries what is in it
+
+4 a destroyed parent is not told from one that has no place  (src/gameplay/play/src/session.cpp)
+  cy_test_integration_gameplay_play exit 1
+     red: TEST CASE:  an object taken out of one that is then destroyed is drawn where it is
+
+5 the parent's inverse in place of the exact quotient  (src/gameplay/play/src/session.cpp)
+  cy_test_integration_gameplay_play exit 1
+     red: TEST CASE:  an object a behaviour puts below another, or takes out, is drawn where it is
+     red: TEST CASE:  an object taken out of one that is then destroyed is drawn where it is
+
+6 an object built again is put below the root  (src/gameplay/play/src/session.cpp)
+  cy_test_integration_gameplay_play exit 1
+     red: TEST CASE:  an object below another that is built again stays below it
+
+7 parents are composed from the inside out  (src/scene/serialization/src/worldfile.cpp)
+  cy_test_unit_scene_serialization exit 1
+     red: TEST CASE:  a node stands where the scene tree would put it, to the bit
+     red: TEST CASE:  a node stands by itself when its parent is gone, and below one made after it
+
+8 a deleted parent still places its children  (src/scene/serialization/src/worldfile.cpp)
+  cy_test_unit_scene_serialization exit 1
+     red: TEST CASE:  a node stands by itself when its parent is gone, and below one made after it
+
+9 a parent made after its child is not seen  (src/scene/serialization/src/worldfile.cpp)
+  cy_test_unit_scene_serialization exit 1
+     red: TEST CASE:  a node stands by itself when its parent is gone, and below one made after it
+
+10 an effect starts at its own place  (src/vfx/src/scene_effects.cpp)
+  cy_test_integration_editor_scene_vfx exit 1
+     red: TEST CASE:  an effect below another object plays where it stands, and goes with it
+  cy_test_integration_packaged_play exit 0
+
+11 an effect is moved to its own place  (src/vfx/src/scene_effects.cpp)
+  cy_test_integration_editor_scene_vfx exit 1
+     red: TEST CASE:  an effect below another object plays where it stands, and goes with it
+  cy_test_integration_packaged_play exit 1
+     red: TEST CASE:  a packaged effect below another object plays where it stands
+
+12 a source sounds from its own place  (src/game_backend/sound/src/sound_assets.cpp)
+  cy_test_integration_editor_backend_audio exit 1
+     red: TEST CASE:  editor audio: a source below another object sounds from where it stands
+
+13 the ground is solid at its own place  (src/game_backend/play/src/authored_play.cpp)
+  cy_test_integration_authored_play exit 1
+     red: TEST CASE:  a terrain, a character and a body below another object are played where they stand
+
+14 a hinge is drawn at its own place  (samples/05b-editor-window/runtime/physics_overlay.cpp)
+  cy_test_integration_editor_window_physics_overlay exit 1
+     red: TEST CASE:  a hinge below another object is drawn where the object stands
+
+15 the bake takes the terrain at its own place  (samples/05b-editor-window/runtime/nav_sources.cpp)
+  cy_test_integration_editor_window_navigation exit 1
+     red: TEST CASE:  editor runtime: a terrain below another object is baked where it stands
+
+16 the game's camera is at its own place  (samples/05b-editor-window/runtime/authored_frame.cpp)
+  cy_test_smoke_editor_authored_frame_vulkan exit 1
+     red: TEST CASE:  authored frame draws what is below another object in one place, edited or played
+     red: TEST CASE:  authored native frame renders a mesh and publishes its transformed bounds
+
+17 the runner answers the height of the own place  (src/gameplay/play/src/driver.cpp)
+  cy_test_integration_editor_play exit 1
+     red: TEST CASE:  both processes answer the height an object below another stands at
+
+18 the second process answers the height of the own place  (src/gameplay/play/host/main.cpp)
+  cy_test_integration_editor_play exit 1
+     red: TEST CASE:  both processes answer the height an object below another stands at

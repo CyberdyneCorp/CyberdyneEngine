@@ -98,7 +98,7 @@ template <class Place>
                     "the painted plants have not grown yet; bake again when they are drawn");
     }
     Transform placed;
-    (void)ser::transform_of(world, node, placed);
+    (void)ser::world_transform_of(world, node, placed);
     const Vec3 origin = placed.translation;
     if (ground.trunks != nullptr) {
         if (Status stood = append_trunks(*ground.trunks, origin, out); !stood) {
@@ -287,11 +287,11 @@ Status NavigationSources::gather(const ser::World& authored, const NavigationGro
     read = read ? game_backend::gather_navigation(authored, world, game_backend::navigation_area,
                                                   out.areas)
                 : read;
-    Array<Mat4> matrices(*allocator_);
-    read = read ? game_backend::node_matrices(authored, matrices) : read;
+    Array<Transform> stands(*allocator_);
+    read = read ? ser::world_transforms(authored, stands) : read;
     NavigationAuthor author(authored, world);
-    for (usize row = 0; read && row < matrices.size(); ++row) {
-        read = gather_node(authored, row, matrices[row], ground, author, out);
+    for (usize row = 0; read && row < stands.size(); ++row) {
+        read = gather_node(authored, row, stands[row].to_matrix(), ground, author, out);
     }
     out.authored = author.value();
     return read;

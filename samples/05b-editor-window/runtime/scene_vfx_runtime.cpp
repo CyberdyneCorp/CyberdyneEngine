@@ -3,23 +3,17 @@
 
 #if defined(CY_EDITOR_WINDOW_HAS_VFX)
 
-#    include <cy/vfx/authoring.h>
-#    include <cy/vfx/catalogue.h>
-#    include <cy/vfx/compile.h>
-#    include <cy/vfx/interfaces.h>
-
 #    include <algorithm>
 #    include <filesystem>
-#    include <fstream>
-#    include <sstream>
 #    include <utility>
-#    include <vector>
 
 namespace cy::sample::editor_window {
 
-SceneVfxRuntime::SceneVfxRuntime(Allocator& allocator, std::string project) noexcept
+SceneVfxRuntime::SceneVfxRuntime(Allocator& allocator, std::string project,
+                                 EffectSource source) noexcept
     : allocator_(&allocator),
       project_(std::move(project)),
+      source_(source),
       simulation_(allocator),
       effects_(allocator) {}
 
@@ -34,27 +28,17 @@ Status SceneVfxRuntime::initialize() noexcept {
     return ok();
 }
 
-Expected<std::string, Error> SceneVfxRuntime::read(std::string_view reference) const noexcept {
-    const std::filesystem::path relative(reference);
-    if (reference.empty() || relative.is_absolute() ||
+Status check_effect_path(std::string_view asset) noexcept {
+    const std::filesystem::path relative(asset);
+    if (asset.empty() || relative.is_absolute() ||
         !std::ranges::all_of(
             relative,
             [](const std::filesystem::path& part) { return part != "." && part != ".."; }) ||
-        reference.find_first_of("\\:") != std::string_view::npos) {
+        asset.find_first_of("\\:") != std::string_view::npos) {
         return fail(ErrorCode::InvalidArgument,
                     "scene VFX asset path must stay inside the project");
     }
-    const std::filesystem::path path = std::filesystem::path(project_) / relative;
-    std::ifstream input(path, std::ios::binary);
-    if (!input.is_open()) {
-        return fail(ErrorCode::NotFound, "scene VFX asset could not be opened");
-    }
-    std::ostringstream buffer;
-    buffer << input.rdbuf();
-    if (input.bad() || buffer.str().empty()) {
-        return fail(ErrorCode::Io, "scene VFX asset could not be read");
-    }
-    return buffer.str();
+    return ok();
 }
 
 Expected<const vfx::CompiledSystem*, Error> SceneVfxRuntime::resolve(std::string_view path,
@@ -72,51 +56,20 @@ Expected<const vfx::CompiledSystem*, Error> SceneVfxRuntime::system(
     if (!path.ends_with(".cyvfxdoc")) {
         return fail(ErrorCode::InvalidArgument, "scene effect needs a .cyvfxdoc asset");
     }
-    auto source = read(path);
-    if (!source) {
-        return make_unexpected(source.error());
+    if (Status inside = check_effect_path(path); !inside) {
+        return make_unexpected(inside.error());
     }
-    auto asset = vfx::read_authoring_document(*source, *allocator_);
-    if (!asset) {
-        return make_unexpected(asset.error());
-    }
-    std::vector<std::pair<Name, std::string>> modules;
-    modules.reserve(asset->module_assets().size());
-    for (const vfx::ModuleAssetRef& mapped : asset->module_assets()) {
-        auto text = read(mapped.path.text());
-        if (!text) {
-            return make_unexpected(text.error());
-        }
-        modules.emplace_back(mapped.name, std::move(*text));
-    }
-    std::vector<vfx::ModuleSource> sources;
-    sources.reserve(modules.size());
-    for (const auto& [name, text] : modules) {
-        sources.push_back({name, text});
-    }
-    graph::DiagnosticSink diagnostics(*allocator_);
-    vfx::CompileReport report(*allocator_);
-    if (Status resolved = vfx::resolve_authoring_modules(*asset, {sources.data(), sources.size()},
-                                                         diagnostics, report, *allocator_);
-        !resolved) {
-        return make_unexpected(resolved.error());
-    }
-    graph::NodeRegistry registry(*allocator_);
-    vfx::DataInterfaceRegistry interfaces(*allocator_);
-    if (Status registered = vfx::register_vfx_nodes(registry); !registered) {
-        return make_unexpected(registered.error());
-    }
-    if (Status registered = vfx::register_builtin_interfaces(interfaces); !registered) {
-        return make_unexpected(registered.error());
-    }
-    asset->resolve(registry);
-    auto compiled = vfx::compile_system(*asset, registry, interfaces, vfx::CompileOptions{},
-                                        diagnostics, report);
+    auto compiled = source_(path, project_, *allocator_);
     if (!compiled) {
         return make_unexpected(compiled.error());
     }
     systems_.push_back({std::string(path), std::move(*compiled)});
     return &systems_.back().compiled;
+}
+
+void SceneVfxRuntime::clear() noexcept {
+    effects_.clear(simulation_);
+    systems_.clear();
 }
 
 Status SceneVfxRuntime::load(const scene::serialization::World& scene) noexcept {
@@ -126,8 +79,7 @@ Status SceneVfxRuntime::load(const scene::serialization::World& scene) noexcept 
     if (effects_.same_instances(scene)) {
         return effects_.refresh(scene, simulation_);
     }
-    effects_.clear(simulation_);
-    systems_.clear();
+    clear();
     return effects_.load(scene, simulation_, &SceneVfxRuntime::resolve, this);
 }
 

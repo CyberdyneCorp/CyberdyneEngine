@@ -1,69 +1,57 @@
 // SPDX-License-Identifier: MIT
-// play_animation.h — Play's animation: the project's baked rigs, animated as a game animates them.
-// Issue #112's gaps (#29, animation).
-//
-// The animation panel bakes a graph for a project character (`animation.bake`,
-// `cy/editor/animation_rig.h`) into `<project>/.cy/cooked/animation/<rig>/`. At Play this loads
-// every such rig the way a shipped game loads one — the records into the asset system, bound by
-// `AnimationLibrary`, the program's clip table matched by name — registers it with an
-// `AnimationSystem` over the Play world, and installs the ABI's animation backend
-// (`cy::game_backend::AnimationAdapter`) under the rig's name. So a Swift behaviour's
-// `Animator.attach(to: entity, rig: "hero")` plays the graph the author drew, and
-// `Animation.events(for:)` in its `onUpdate` delivers the events the author placed on the
-// timeline, at the times they were placed.
-//
-// EACH FIXED TICK, after the behaviours' fixed step has made its requests: the system advances one
-// tick (`AnimationSystem::run`), root motion is consumed, and the frame's events are snapshotted
-// (`AnimationAdapter::begin_frame`) for the frame step that follows.
-//
-// A rig that does not load is skipped and named (`problems()`): one stale bake does not stop Play.
-
 #pragma once
+// The project's baked rigs animating the world Play runs, or a packaged one: `AuthoredAnimation`
+// over a `PlaySession` and this process's workers, and which of the world's nodes it poses.
 
-#include <cy/abi/game/animation.h>
-#include <cy/core/memory/allocator.h>
+#include <cy/game_backend/authored_animation.h>
 #include <cy/gameplay/play/session.h>
+#include <cy/scene/serialization/worldfile.h>
 
 #include <memory>
 #include <string>
 #include <vector>
 
+#include "animated_node.h"
+
 namespace cy::sample::editor_window {
 
 class PlayAnimation {
 public:
-    PlayAnimation(Allocator& allocator, const char* project) noexcept;
-    ~PlayAnimation();
+    PlayAnimation(Allocator& allocator, const char* project) noexcept
+        : project_(project != nullptr ? project : ""), animation_(allocator) {}
+    ~PlayAnimation() { stop(); }
 
     PlayAnimation(const PlayAnimation&) = delete;
     PlayAnimation& operator=(const PlayAnimation&) = delete;
     PlayAnimation(PlayAnimation&&) = delete;
     PlayAnimation& operator=(PlayAnimation&&) = delete;
 
-    /// Load every baked rig and animate `play`'s world. Fails only when the animation system
-    /// itself cannot be built; a rig that does not load is recorded in `problems()`.
+    /// `play` has entered, and is stopped after this is.
     [[nodiscard]] Status start(gameplay::PlaySession& play) noexcept;
     void stop() noexcept;
-    /// One fixed tick of `seconds`, then this frame's events.
-    [[nodiscard]] Status tick(f32 seconds) noexcept;
+    /// One fixed tick, after the behaviours' own.
+    [[nodiscard]] Status tick(f32 seconds) noexcept { return animation_.tick(seconds); }
+    /// Before the behaviours' frame: the events of the ticks since the last.
+    [[nodiscard]] Status begin_frame() noexcept { return animation_.begin_frame(); }
 
-    /// What `animation_*` reaches during Play, or null outside it.
-    [[nodiscard]] abi::game::AnimationBackend* backend() noexcept;
-    /// The rigs registered, by the name a script attaches by.
-    [[nodiscard]] const std::vector<std::string>& rigs() const noexcept { return rigs_; }
-    /// Why each skipped rig was skipped.
-    [[nodiscard]] const std::vector<std::string>& problems() const noexcept { return problems_; }
+    /// What a behaviour's `Animator` reaches; null while stopped.
+    [[nodiscard]] abi::game::AnimationBackend* backend() noexcept { return animation_.backend(); }
+    [[nodiscard]] const std::vector<std::string>& rigs() const noexcept {
+        return animation_.rigs();
+    }
+    /// Each rig that was left out, and why.
+    [[nodiscard]] const std::vector<game_backend::RigProblem>& problems() const noexcept {
+        return animation_.problems();
+    }
+    /// The nodes of `world`, the one Play entered with, that have a pose. Until the next tick.
+    [[nodiscard]] Span<const AnimatedNode> posed(const scene::serialization::World& world);
 
 private:
-    struct Loaded;
-
-    [[nodiscard]] Status load_rig(const std::string& directory, u32 index) noexcept;
-
-    Allocator* allocator_;
     std::string project_;
-    std::unique_ptr<Loaded> loaded_;
-    std::vector<std::string> rigs_;
-    std::vector<std::string> problems_;
+    std::shared_ptr<jobs::JobSystem> workers_;
+    game_backend::AuthoredAnimation animation_;
+    gameplay::PlaySession* play_ = nullptr;
+    std::vector<AnimatedNode> posed_;
 };
 
 }  // namespace cy::sample::editor_window

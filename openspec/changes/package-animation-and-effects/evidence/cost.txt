@@ -1,0 +1,17 @@
+Measured before the branch was rebased onto the game identity change, when the guard stood still with one clip.
+
+samples/17-authored-world/playable, Development build, RTX 5060, a 720p window without vsync, played with the
+recorded input for 700 frames, three runs of each in turn. The machine was building other trees, so times run
+high and the differences below are within the runs' own spread.
+
+                                               mean ms             p99 ms            worst ms
+  before: base game, level without the two     3.72 4.11 3.62      7.6 9.2 5.8       10.3 12.4 9.8
+  this change, the same level                  3.93 3.87 3.75      8.0 6.1 6.9       10.8 6.9 11.0
+  this change, with the guard and the embers   3.81 3.49 4.06      8.0 5.2 6.3       10.4 6.6 7.7
+
+the simulation alone, no picture, a step       0.05 ms without the two, 0.09 ms with them
+cooked world                                   29,475,995 bytes without, 29,735,851 with
+  the rig and the guard's mesh and skeleton    256 KB
+  the compiled effect                          3 KB
+
+After the rebase the guard jogs too: its rig, mesh and skeleton are 266 KB.

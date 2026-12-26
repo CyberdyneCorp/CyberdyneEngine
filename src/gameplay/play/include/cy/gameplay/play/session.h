@@ -318,7 +318,13 @@ private:
     /// The node's authored body; when it has none and one is `needed`, a static one.
     [[nodiscard]] Status attach_body(const scene::serialization::WorldNode& node,
                                      ecs::Entity entity, bool needed) noexcept;
+    /// Put a node below the one it was authored below, when that one is simulated.
+    [[nodiscard]] Status attach_to_parent(const Simulated& entry) noexcept;
     [[nodiscard]] Status publish_placements() noexcept;
+    /// What the authored node has to hold for its readers, who put its authored parents' places on
+    /// it, to find it where it `stands`.
+    [[nodiscard]] Transform placement_to_store(const Simulated& entry,
+                                               const Transform& stands) const noexcept;
     /// Hand every authored joint to the bridge, after the bodies exist. See joints.h.
     [[nodiscard]] Status attach_joints() noexcept;
     /// Hand one node's joint over, or count why not. A node with no joint is not an error.
@@ -352,6 +358,8 @@ private:
     const scene::serialization::AuthoringSchema* schema_ = nullptr;
 
     Array<Simulated> simulated_;
+    /// The entity simulating each authored node, by its row. Null for a deleted one.
+    Array<ecs::Entity> entities_;
     /// The whole file as it was at `enter()`. See the header, mechanism 3.
     Array<char> snapshot_;
     Array<char> rewritten_;

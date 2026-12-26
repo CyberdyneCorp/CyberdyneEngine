@@ -59,6 +59,9 @@ Status tick(void* user, gameplay::PlaySession& play, f32 dt) noexcept {
     if (Status animated = glue.animation->tick(dt); !animated) {
         return animated;
     }
+    if (Status framed = glue.animation->begin_frame(); !framed) {
+        return framed;
+    }
     glue.scripts->frame(dt);
     return ok();
 }

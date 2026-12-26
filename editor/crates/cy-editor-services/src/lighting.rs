@@ -360,7 +360,6 @@ impl LightingScene {
                 .unwrap_or_default()
         };
         let mut scene = Self::default();
-        let transform = TransformBinding::of_schema(schema);
         if let Some(volume) = VolumeFields::find(schema) {
             for node in content.nodes() {
                 if !content.has_component(node, volume.component) {
@@ -370,17 +369,10 @@ impl LightingScene {
                     Some(Value::Int(value)) => u32::try_from(*value).unwrap_or(0),
                     _ => 0,
                 };
-                let origin = transform
-                    .and_then(|binding| {
-                        content
-                            .field(node, binding.component, binding.translation)
-                            .and_then(Value::as_vec3)
-                    })
-                    .unwrap_or([0.0; 3]);
                 scene.volumes.push(Volume {
                     id: node,
                     name: name(node),
-                    origin,
+                    origin: crate::lightmap_description::world_position(document, node),
                     spacing: content
                         .field(node, volume.component, volume.spacing)
                         .and_then(Value::as_float)

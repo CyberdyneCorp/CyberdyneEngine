@@ -11,6 +11,7 @@
 
 #include "authored_frame.h"
 #include "world_package.h"
+#include "world_presence.h"
 
 namespace sample::authored {
 
@@ -35,7 +36,9 @@ public:
     /// `world` is read for as long as the view is. `directory` holds the files beside its package.
     [[nodiscard]] cy::Status start(const AuthoredWorld& world, const std::string& directory,
                                    cy::u32 width, cy::u32 height) noexcept;
-    [[nodiscard]] cy::Status draw(const Eye& eye, cy::f32 seconds) noexcept;
+    /// `presence` is what the world's play shows beyond its nodes.
+    [[nodiscard]] cy::Status draw(const Eye& eye, cy::f32 seconds,
+                                  WorldPresence& presence) noexcept;
 
     /// The world's first camera, or above the terrain's near edge when it has none.
     [[nodiscard]] Eye first_eye() const noexcept;

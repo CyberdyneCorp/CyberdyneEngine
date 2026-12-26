@@ -20,6 +20,7 @@ cy_add_module(
     SOURCES
         src/cooked.cpp
         src/library.cpp
+        src/rig_manifest.cpp
     PUBLIC_INCLUDE_DIRS "${CMAKE_CURRENT_SOURCE_DIR}/include"
     PUBLIC_DEPENDENCIES cy::animation cy::core-assets cy::core-base cy::core-memory
                         cy::core-values cy::graph)

@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "world_package.h"
+#include "world_presence.h"
 #include "world_sound.h"
 
 namespace sample::authored {
@@ -27,7 +28,8 @@ public:
           world_(&world),
           sound_(allocator, world, device),
           session_(allocator, world.world),
-          game_(allocator, input) {}
+          game_(allocator, input),
+          presence_(allocator) {}
     ~WorldPlay();
 
     WorldPlay(const WorldPlay&) = delete;
@@ -42,9 +44,13 @@ public:
 
     /// One fixed step, with the input that arrived up to `now`.
     [[nodiscard]] cy::Status tick(cy::Nanoseconds now) noexcept;
+    /// One rendered frame, after any number of steps.
+    [[nodiscard]] cy::Status frame(const cy::game_backend::PlayFrame& frame) noexcept;
     [[nodiscard]] cy::game_backend::AuthoredPlay& game() noexcept { return game_; }
     [[nodiscard]] WorldSound& sound() noexcept { return sound_; }
     [[nodiscard]] cy::gameplay::PlaySession& session() noexcept { return session_; }
+    /// The characters and effects to draw.
+    [[nodiscard]] WorldPresence& presence() noexcept { return presence_; }
     [[nodiscard]] const cy::gameplay::PlaySession& session() const noexcept { return session_; }
 
     /// Folds the state after every tick from here on, for `state`.
@@ -56,6 +62,8 @@ private:
     [[nodiscard]] cy::Status start_game(const std::string& directory,
                                         const cy::game_backend::AuthoredPlayStart& what,
                                         std::string& detail);
+    [[nodiscard]] cy::Status gameplay_tick(cy::f32 dt) noexcept;
+    void stop() noexcept;
     [[nodiscard]] cy::Status read_manifest(const std::string& directory, std::string& detail);
 
     cy::Allocator* allocator_;
@@ -64,6 +72,7 @@ private:
     WorldSound sound_;
     cy::gameplay::PlaySession session_;
     cy::game_backend::AuthoredPlay game_;
+    WorldPresence presence_;
     /// What the manifest's strings point into.
     std::vector<char> manifest_text_;
     cy::abi::ModuleManifest manifest_;

@@ -909,15 +909,8 @@ impl AudioSource {
         else {
             return None;
         };
-        let transform = TransformBinding::of_schema(schema)?;
-        let position =
-            match document
-                .content()
-                .field(entity, transform.component, transform.translation)
-            {
-                Some(Value::Vec3(position)) => *position,
-                _ => [0.0; 3],
-            };
+        TransformBinding::of_schema(schema)?;
+        let position = crate::lightmap_description::world_position(document, entity);
         Some(Self {
             entity,
             cue: cue.clone(),

@@ -9,15 +9,19 @@
 #    include <deque>
 #    include <string>
 
+#    include "scene_effect_system.h"
+
 namespace cy::sample::editor_window {
 
-/// Editor-hosted Engine VFX for effect entities saved in the open `.cyworld`.
+/// The effects of a world's entities, simulated: the editor's open `.cyworld`, or a packaged one.
 class SceneVfxRuntime {
 public:
-    SceneVfxRuntime(Allocator& allocator, std::string project) noexcept;
+    SceneVfxRuntime(Allocator& allocator, std::string project, EffectSource source) noexcept;
 
     [[nodiscard]] Status initialize() noexcept;
     [[nodiscard]] Status load(const scene::serialization::World& scene) noexcept;
+    /// Stop every effect.
+    void clear() noexcept;
     [[nodiscard]] Status step(const scene::serialization::World& scene, f32 seconds) noexcept;
     [[nodiscard]] const vfx::SimulationWorld* world() const noexcept {
         return effects_.size() == 0 ? nullptr : &simulation_;
@@ -28,20 +32,24 @@ public:
     [[nodiscard]] Expected<vfx::EffectParameterValue, Error> get_parameter(
         u64 node, Name emitter, Name parameter) const noexcept;
 
-private:
+    /// A `.cyvfxdoc` the world plays, once however many objects play it.
     struct System {
         std::string path;
         vfx::CompiledSystem compiled;
     };
+    [[nodiscard]] const std::deque<System>& systems() const noexcept { return systems_; }
+    /// The node whose effect the last refused `load` was refused for, or 0.
+    [[nodiscard]] u64 refused() const noexcept { return effects_.refused(); }
 
+private:
     [[nodiscard]] static Expected<const vfx::CompiledSystem*, Error> resolve(
         std::string_view path, void* context) noexcept;
     [[nodiscard]] Expected<const vfx::CompiledSystem*, Error> system(
         std::string_view path) noexcept;
-    [[nodiscard]] Expected<std::string, Error> read(std::string_view reference) const noexcept;
 
     Allocator* allocator_;
     std::string project_;
+    EffectSource source_;
     vfx::SimulationWorld simulation_;
     vfx::SceneEffects effects_;
     std::deque<System> systems_;

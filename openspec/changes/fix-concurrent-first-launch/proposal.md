@@ -12,10 +12,12 @@ second had nothing left to rename. In between, the name could hold the bytes of 
 ## What changes
 
 - **Each copy writes under a temporary name of its own**, with `assets::fs::write_atomic`, which the artefact
-  store and the editor's saves already use. The last rename wins and both files are the same bytes. Nothing is
-  locked and nobody waits.
-- **On Windows**, where a file another copy has open cannot be replaced, the copy that loses takes the file the
-  other one published, after checking its digest.
+  store and the editor's saves already use. Nothing is locked.
+- **A whole file is never replaced.** The first copy to publish a file wins, and a slower one drops its own.
+  Replacing it with the same bytes looked harmless, but Windows refuses to open a file while it is being
+  replaced, so a copy that had finished unpacking could still fail to start: 2 of 60 on a hosted Windows runner.
+- **On Windows**, where a file cannot be opened for the instant another copy is naming it, a launch tries again
+  for up to a second.
 - **What a killed launch leaves is deleted** by a launch that finds it more than an hour old. A younger one may
   belong to a copy still writing it.
 - **The settings file had the same fault, unreported.** The first launch wrote the defaults in place, so a

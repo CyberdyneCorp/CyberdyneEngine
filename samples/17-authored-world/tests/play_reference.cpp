@@ -25,6 +25,9 @@
 
 #include "plant_trunks.h"
 #include "play_arguments.h"
+#if defined(CY_WORLD_HAS_ANIMATION)
+#    include "play_animation.h"
+#endif
 #include "script_runtime.h"
 #include "world_cook.h"
 #include "world_package.h"
@@ -84,8 +87,12 @@ public:
         : project_(arguments.project),
           sound_(allocator()),
           scripts_(allocator(), arguments.project.c_str(), arguments.module.c_str()),
+#if defined(CY_WORLD_HAS_ANIMATION)
+          animation_(allocator(), arguments.project.c_str()),
+#endif
           session_(allocator(), world),
-          world_(&world) {}
+          world_(&world) {
+    }
 
     [[nodiscard]] Status start(cy::physics::PhysicsServer& solver,
                                const cy::terrain::RegionSnapshot* ground,
@@ -105,12 +112,19 @@ public:
         ready =
             sound_.load_play(cy::game_backend::project_cues(project_), session_.tree(), refused);
         scripts_.bind_audio(&sound_.adapter());
+#if defined(CY_WORLD_HAS_ANIMATION)
+        ready = ready ? animation_.start(session_) : ready;
+        scripts_.bind_animation(animation_.backend());
+#endif
         ready = ready ? scripts_.start(session_, *world_, ground, &trunks) : ready;
         return ready ? sound_.start_play(*world_, refused) : ready;
     }
     void stop() noexcept {
         sound_.stop_play();
         scripts_.stop();
+#if defined(CY_WORLD_HAS_ANIMATION)
+        animation_.stop();
+#endif
         (void)session_.stop();
     }
 
@@ -141,16 +155,22 @@ public:
 
 private:
     static Status tick_gameplay(void* user, cy::gameplay::PlaySession& session, f32 dt) noexcept {
-        cy::sample::editor_window::ScriptRuntime& scripts =
-            static_cast<EditorPlay*>(user)->scripts_;
-        const Status ticked = scripts.tick(session, dt);
-        scripts.frame(dt);
+        auto& play = *static_cast<EditorPlay*>(user);
+        Status ticked = play.scripts_.tick(session, dt);
+#if defined(CY_WORLD_HAS_ANIMATION)
+        ticked = ticked ? play.animation_.tick(dt) : ticked;
+        ticked = ticked ? play.animation_.begin_frame() : ticked;
+#endif
+        play.scripts_.frame(dt);
         return ticked;
     }
 
     std::string project_;
     cy::game_backend::ProjectSound sound_;
     cy::sample::editor_window::ScriptRuntime scripts_;
+#if defined(CY_WORLD_HAS_ANIMATION)
+    cy::sample::editor_window::PlayAnimation animation_;
+#endif
     cy::gameplay::PlaySession session_;
     cy::scene::serialization::World* world_;
     cy::u64 digest_ = 0;

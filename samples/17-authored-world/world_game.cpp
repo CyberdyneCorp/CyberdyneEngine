@@ -174,7 +174,7 @@ Status WorldGame::drain(cy::Nanoseconds now) noexcept {
 Status WorldGame::frame(const cy::play::FrameClock& clock) noexcept {
     const auto seconds = static_cast<f32>(clock.seconds);
     seconds_ += clock.paused ? 0.0F : seconds;
-    if (Status framed = play_.game().frame({seconds, clock.interpolation, clock.paused}); !framed) {
+    if (Status framed = play_.frame({seconds, clock.interpolation, clock.paused}); !framed) {
         return framed;
     }
     if (const cy::camera::EvaluatedCamera* driven = play_.game().camera(); driven != nullptr) {
@@ -192,7 +192,7 @@ cy::Expected<cy::play::PresentSource, cy::Error> WorldGame::draw() noexcept {
     if (view_ == nullptr) {
         return cy::fail(cy::ErrorCode::Unavailable, "the world was started without a picture");
     }
-    if (Status drawn = view_->draw(eye_, seconds_); !drawn) {
+    if (Status drawn = view_->draw(eye_, seconds_, play_.presence()); !drawn) {
         return cy::make_unexpected(drawn.error());
     }
     cy::play::PresentSource source;

@@ -37,6 +37,8 @@ public:
 
     [[nodiscard]] EffectHandle find(u64 node_identity) const noexcept;
     [[nodiscard]] usize size() const noexcept { return bindings_.size(); }
+    /// The node whose effect the last refused `load` was refused for, or 0.
+    [[nodiscard]] u64 refused() const noexcept { return refused_; }
 
 private:
     struct ParameterSnapshot {
@@ -57,6 +59,7 @@ private:
         const scene::serialization::World& scene, const scene::serialization::WorldTypeDecl& type,
         const scene::serialization::WorldComponent& component);
     Array<Binding> bindings_;
+    u64 refused_ = 0;
 };
 
 }  // namespace cy::vfx

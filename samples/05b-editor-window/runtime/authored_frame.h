@@ -22,6 +22,7 @@
 #    include <cy/vfx/runtime.h>
 #endif
 
+#include "animated_node.h"
 #include "authored_gi.h"
 #include "frame_history.h"
 #include "ground_materials.h"
@@ -60,6 +61,7 @@ class OceanPreview;
 class PaintedPlants;
 struct FoliageDrawn;
 struct FoliageView;
+class SkinnedCharacters;
 class WindFieldPreview;
 
 /// An object drawn with the error material, and why.
@@ -191,6 +193,12 @@ public:
     /// Whether the last frame took nothing from the ones before it, for whatever reason. A still
     /// view must not, or it shows the anti-aliasing's camera jitter as a shake.
     [[nodiscard]] bool history_dropped() const noexcept { return history_dropped_; }
+    /// Draw these nodes, and those below them that share their mesh, as they are posed, from the
+    /// next frame on; the rest as they were cooked. None of them on a device without the skinned
+    /// pipelines: they stand at rest.
+    void set_animated_nodes(Span<const AnimatedNode> nodes);
+    /// The characters the last frame posed.
+    [[nodiscard]] u32 characters() const noexcept;
     [[nodiscard]] Status render(const scene::serialization::World& world,
                                 const first_light::Camera& camera, bool editor_lighting = true,
                                 const vfx::SimulationWorld* preview = nullptr,
@@ -256,8 +264,8 @@ public:
     /// the Editor view's studio fill. What the GI's sky is set to, so the GI that replaces the
     /// ambient holds the same light for an open surface and the bounce and occlusion besides.
     [[nodiscard]] Vec3 ambient_radiance(bool editor_lighting) const noexcept;
-    [[nodiscard]] bool scene_camera(const scene::serialization::World& world, u64 identity,
-                                    first_light::Camera& camera) const noexcept;
+    [[nodiscard]] static bool scene_camera(const scene::serialization::World& world, u64 identity,
+                                           first_light::Camera& camera) noexcept;
 
 private:
     struct Mesh;
@@ -318,7 +326,25 @@ private:
     [[nodiscard]] Status cut_on_changed_objects(Vec3 eye) noexcept;
     [[nodiscard]] Status append_instance(const scene::serialization::World& world,
                                          const scene::serialization::WorldNode& node,
-                                         const Mat4& matrix, Vec3 eye) noexcept;
+                                         const Mat4& matrix, Vec3 eye,
+                                         const AnimatedNode* animated) noexcept;
+    /// The slots of a node's materials, a section each.
+    [[nodiscard]] std::vector<u32> section_materials(const scene::serialization::World& world,
+                                                     const scene::serialization::WorldNode& node,
+                                                     const Mesh& mesh, bool posed) noexcept;
+    /// `instance` posed by `animated`, when it draws the mesh that is posed.
+    void pose_instance(const AnimatedNode* animated, const Mat4& matrix,
+                       const scene::serialization::World& world,
+                       const scene::serialization::WorldNode& node, Instance& instance) noexcept;
+    [[nodiscard]] bool character_geometry(const render::DrawItem& item, const Instance& placed,
+                                          rendering::pipeline::DrawGeometry& out) const noexcept;
+    /// The skinning passes, before every pass that draws what they write.
+    [[nodiscard]] Status declare_skinning() noexcept;
+    [[nodiscard]] const AnimatedNode* animated_node(u64 identity) const noexcept;
+    /// What poses a node: its own animator, or the nearest one above it. Kept in `posed_by`.
+    [[nodiscard]] const AnimatedNode* animated_by(
+        const scene::serialization::WorldNode& node, usize row,
+        std::vector<const AnimatedNode*>& posed_by) const noexcept;
     [[nodiscard]] Status update_previous_transform(u64 identity, const Mat4& matrix, Vec3 eye,
                                                    Span<const u32> materials) noexcept;
     [[nodiscard]] Status replace_skinned_mesh(const SkinnedPreview& preview) noexcept;
@@ -416,6 +442,10 @@ private:
     std::vector<std::unique_ptr<Mesh>> meshes_;
     std::unique_ptr<Skinned> skinned_;
     bool skinned_supported_ = false;
+    std::unique_ptr<SkinnedCharacters> characters_;
+    std::vector<AnimatedNode> animated_;
+    /// What the passes that draw the skinned preview and the characters read.
+    std::vector<rendering::ResourceId> skinned_reads_;
     u64 terrain_generation_ = 0;
     /// The terrain the layers shade: its row in the world and in `instances_`, and its corner.
     struct TerrainPlace {

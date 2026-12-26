@@ -16,16 +16,22 @@
 #include <cy/core/memory/array.h>
 #include <cy/core/memory/system_allocator.h>
 #include <cy/core/reflect/registry.h>
+#include <cy/ecs/world.h>
+#include <cy/scene/node.h>
+#include <cy/scene/propagation.h>
 #include <cy/scene/serialization/world_transaction.h>
 #include <cy/scene/serialization/worldfile.h>
+#include <cy/scene/tree.h>
 #include <cy/test/test.h>
 #include <cy_reflect_generated_scene.h>
 
+#include <cmath>
 #include <cstring>
 #include <fstream>
 #include <sstream>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace {
 
@@ -290,6 +296,138 @@ CY_TEST_CASE("the file's Transform is the engine's LocalTransform") {
     CY_CHECK_EQ(placement.translation.y, 0.0F);
     CY_CHECK_EQ(placement.translation.z, -2.0F);
     CY_CHECK_EQ(placement.scale.x, 1.0F);
+}
+
+namespace {
+
+/// A chain four deep whose parents are turned and stretched, with a container that has no place of
+/// its own in it, and an object beside it.
+constexpr std::string_view kNested = R"(cyworld 1
+type 1 runtime "Transform"
+  field 1 vec3 "translation" ""
+  field 2 quat "rotation" ""
+  field 3 vec3 "scale" ""
+node 0 - "test" "Post"
+  component 1
+    field 1 10 2 -4
+    field 2 0 0.70710678 0 0.70710678
+    field 3 2 1 3
+node 1 0 "test" "Arm"
+  component 1
+    field 1 1 0 0.5
+    field 2 0.38268343 0 0 0.92387953
+    field 3 1 2 1
+node 2 1 "test" "Container"
+node 3 2 "test" "Hand"
+  component 1
+    field 1 0 1 0
+    field 2 0 0 0.38268343 0.92387953
+    field 3 1 1 0.5
+node 4 - "test" "Stone"
+  component 1
+    field 1 -3 -0 7
+    field 2 0 0.6 0 0.8
+    field 3 1 2 1
+)";
+
+void read_nested(World& world) {
+    CY_REQUIRE(read_world(kNested, "worlds/nested.cyworld", world));
+    CY_REQUIRE_EQ(world.nodes().size(), 5U);
+    cy::reflect::TypeRegistry registry;
+    CY_REQUIRE(resolve_against(world, scene_schema(registry)));
+}
+
+[[nodiscard]] Transform own_place(const World& world, usize row) {
+    Transform local;
+    (void)transform_of(world, world.nodes()[row], local);
+    return local;
+}
+
+[[nodiscard]] Transform world_place(const World& world, usize row) {
+    Transform stands;
+    (void)world_transform_of(world, world.nodes()[row], stands);
+    return stands;
+}
+
+/// The two ways of asking give the same bits for every node.
+void check_ways_agree(const World& world) {
+    Array<Transform> every(test_allocator());
+    CY_REQUIRE(world_transforms(world, every));
+    CY_REQUIRE_EQ(every.size(), world.nodes().size());
+    for (usize row = 0; row < every.size(); ++row) {
+        CY_TEST_INFO("node ", row);
+        CY_CHECK(every[row] == world_place(world, row));
+    }
+}
+
+}  // namespace
+
+CY_TEST_CASE("a node stands where the scene tree would put it, to the bit") {
+    World world(test_allocator());
+    read_nested(world);
+
+    cy::ecs::World entities(test_allocator());
+    CY_REQUIRE(entities.initialize());
+    cy::scene::SceneTree tree(entities);
+    CY_REQUIRE(tree.initialize());
+    std::vector<cy::scene::Node> placed;
+    for (usize row = 0; row < world.nodes().size(); ++row) {
+        const u32 parent = world.nodes()[row].parent;
+        const auto node =
+            tree.create_node(cy::Name::intern("n" + std::to_string(row)),
+                             parent == WorldNode::kNoParent ? tree.root() : placed[parent]);
+        CY_REQUIRE(node.has_value());
+        CY_REQUIRE(node->set_local_transform(own_place(world, row)));
+        placed.push_back(*node);
+    }
+    CY_REQUIRE(
+        cy::scene::propagate(tree, cy::scene::PropagationPhase::Simulation, nullptr, nullptr));
+    for (usize row = 0; row < placed.size(); ++row) {
+        CY_TEST_INFO("node ", row);
+        CY_CHECK(world_place(world, row) == placed[row].world_transform());
+    }
+    check_ways_agree(world);
+
+    // A node nothing carries is not composed with anything: the sign of its zero is still there.
+    const Transform stone = world_place(world, 4);
+    CY_CHECK(std::signbit(stone.translation.y));
+}
+
+CY_TEST_CASE("a node says whether the place it stands at is its own") {
+    World world(test_allocator());
+    read_nested(world);
+    Transform stands;
+    CY_CHECK(world_transform_of(world, world.nodes()[3], stands));
+    // The container has none, and stands where the arm does.
+    CY_CHECK_FALSE(world_transform_of(world, world.nodes()[2], stands));
+    CY_CHECK(stands == world_place(world, 1));
+}
+
+CY_TEST_CASE("a node stands by itself when its parent is gone, and below one made after it") {
+    World world(test_allocator());
+    read_nested(world);
+    world.nodes()[2].live = false;
+    CY_CHECK_EQ(parent_row(world, world.nodes()[3]), WorldNode::kNoParent);
+    CY_CHECK(world_place(world, 3) == own_place(world, 3));
+    check_ways_agree(world);
+
+    // An edit puts the post below the stone, whose row is after it.
+    world.nodes()[0].parent = 4;
+    CY_CHECK_EQ(parent_row(world, world.nodes()[0]), 4U);
+    CY_CHECK(world_place(world, 1) ==
+             (own_place(world, 4) * own_place(world, 0)) * own_place(world, 1));
+    check_ways_agree(world);
+}
+
+CY_TEST_CASE("a node that is its own ancestor, or names no row, stands by itself") {
+    World world(test_allocator());
+    read_nested(world);
+    world.nodes()[0].parent = 1;
+    world.nodes()[4].parent = 99;
+    for (const usize row : {usize{0}, usize{1}, usize{3}, usize{4}}) {
+        CY_TEST_INFO("node ", row);
+        CY_CHECK(world_place(world, row) == own_place(world, row));
+    }
 }
 
 CY_TEST_CASE("a type this build has never heard of is carried, not dropped") {

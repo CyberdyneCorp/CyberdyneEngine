@@ -168,33 +168,51 @@ private:
     std::vector<const ManifestFile*> chunks_;
 };
 
-[[nodiscard]] bool holds_entry(const fs::path& target, const ContentEntry& entry) {
+enum class Cached : u8 { Whole, Different, Unreadable };
+
+[[nodiscard]] Cached cached(const fs::path& target, const ContentEntry& entry) {
     assets::ContentHash digest;
     u64 size = 0;
-    return digest_file(target, digest, size) && size == entry.bytes && digest == entry.digest;
+    if (!digest_file(target, digest, size)) {
+        return Cached::Unreadable;
+    }
+    return size == entry.bytes && digest == entry.digest ? Cached::Whole : Cached::Different;
 }
 
 /// How long a launch waits for a file another copy holds: 100 tries, 10 ms apart.
 constexpr int kTries = 100;
 constexpr std::chrono::milliseconds kBetweenTries{10};
 
-/// `bytes` under a temporary name no other running copy of the game uses, then moved over `target`
-/// in one step: two first launches at once each publish a whole file. Neither waits for the disk:
-/// what a power cut spoils is found by its digest at the next launch and written again.
+/// `bytes` under a temporary name no other running copy of the game uses, then given the name
+/// `target` in one step: two first launches at once each publish a whole file. Neither waits for
+/// the disk: what a power cut spoils is found by its digest at the next launch and written again.
+///
+/// A whole file is never replaced. Another copy may have finished with it and be opening it to
+/// play, and Windows refuses to open a file while it is being replaced.
 [[nodiscard]] bool write_entry(const fs::path& target, const ContentEntry& entry,
                                const std::string& bytes, std::string& error) {
     std::error_code code;
     fs::create_directories(target.parent_path(), code);
-    // Windows refuses to replace a file another copy has open, and to open one another copy is
-    // replacing: what that copy wrote will do, once it can be read.
+    const std::string path = target.string();
+    constexpr auto kUnflushed = assets::fs::Durability::Unflushed;
     for (int left = kTries;; --left) {
-        const Status written = assets::fs::write_atomic(
-            target.string().c_str(), bytes.data(), bytes.size(), assets::fs::Durability::Unflushed);
-        if (written || holds_entry(target, entry)) {
+        Status written = assets::fs::write_atomic_no_replace(path.c_str(), bytes.data(),
+                                                             bytes.size(), kUnflushed);
+        const Cached found = written ? Cached::Whole : cached(target, entry);
+        if (found == Cached::Whole) {
+            return true;
+        }
+        // Unreadable is most likely another copy giving it that name this instant, so it is waited
+        // for, and replaced only when the waiting is over.
+        if (found == Cached::Different || left == 1) {
+            written =
+                assets::fs::write_atomic(path.c_str(), bytes.data(), bytes.size(), kUnflushed);
+        }
+        if (written) {
             return true;
         }
         if (left == 1) {
-            error = "cannot write " + target.string() + ": " + written.error().message;
+            error = "cannot write " + path + ": " + written.error().message;
             return false;
         }
         std::this_thread::sleep_for(kBetweenTries);
@@ -286,7 +304,7 @@ bool materialise_content(const Location& location, const Manifest& manifest, con
     std::string bytes;
     for (const ContentEntry& entry : manifest.content) {
         const fs::path target = out / fs::path(entry.name);
-        if (holds_entry(target, entry)) {
+        if (cached(target, entry) == Cached::Whole) {
             continue;
         }
         if (!read_content(location, manifest, entry.name, bytes, error) ||

@@ -211,25 +211,47 @@ fn affine(translation: [f32; 3], rotation: [f32; 4], scale: [f32; 3]) -> Affine 
     out
 }
 
-/// `parent * child`.
-fn compose(parent: &Affine, child: &Affine) -> Affine {
-    let mut out = IDENTITY;
-    for row in 0..3 {
-        for column in 0..4 {
-            let mut sum = if column == 3 { parent[row][3] } else { 0.0 };
-            for inner in 0..3 {
-                sum += parent[row][inner] * child[inner][column];
-            }
-            out[row][column] = sum;
-        }
-    }
-    out
+/// Where a node stands in the space of something: what the document stores, and what the engine's
+/// scene tree composes.
+struct Placement {
+    translation: [f32; 3],
+    /// `x, y, z, w`.
+    rotation: [f32; 4],
+    scale: [f32; 3],
 }
 
-/// A node's own transform: identity where it has none.
-fn local(document: &Document, binding: Option<TransformBinding>, node: NodeId) -> Affine {
+impl Placement {
+    /// `inner`, which is placed in this one's space, placed in the space this one is.
+    ///
+    /// The turns and the scales are composed apart, as `cy::Transform` does. A product of matrices
+    /// says something else under a parent stretched along one axis: it skews a child that is turned,
+    /// and the engine draws and simulates none that is skewed.
+    fn carry(&self, inner: &Self) -> Self {
+        let own = affine(self.translation, self.rotation, self.scale);
+        let [ax, ay, az, aw] = self.rotation;
+        let [bx, by, bz, bw] = inner.rotation;
+        let [x, y, z] = inner.translation;
+        Self {
+            translation: own.map(|row| row[0] * x + row[1] * y + row[2] * z + row[3]),
+            rotation: [
+                aw * bx + ax * bw + ay * bz - az * by,
+                aw * by - ax * bz + ay * bw + az * bx,
+                aw * bz + ax * by - ay * bx + az * bw,
+                aw * bw - ax * bx - ay * by - az * bz,
+            ],
+            scale: std::array::from_fn(|axis| self.scale[axis] * inner.scale[axis]),
+        }
+    }
+}
+
+/// A node's own placement under its parent: identity where it has none.
+fn local(document: &Document, binding: Option<TransformBinding>, node: NodeId) -> Placement {
     let Some(binding) = binding else {
-        return IDENTITY;
+        return Placement {
+            translation: [0.0; 3],
+            rotation: [0.0, 0.0, 0.0, 1.0],
+            scale: [1.0; 3],
+        };
     };
     let content = document.content();
     let vec3 = |field, fallback| {
@@ -242,11 +264,11 @@ fn local(document: &Document, binding: Option<TransformBinding>, node: NodeId) -
         Some(Value::Quat(lanes)) => *lanes,
         _ => [0.0, 0.0, 0.0, 1.0],
     };
-    affine(
-        vec3(binding.translation, [0.0; 3]),
+    Placement {
+        translation: vec3(binding.translation, [0.0; 3]),
         rotation,
-        vec3(binding.scale, [1.0; 3]),
-    )
+        scale: vec3(binding.scale, [1.0; 3]),
+    }
 }
 
 /// A node's world transform: its own under every ancestor's.
@@ -267,9 +289,22 @@ pub(crate) fn world(
             None => break,
         }
     }
-    chain.iter().rev().fold(IDENTITY, |outer, node| {
-        compose(&outer, &local(document, binding, *node))
-    })
+    let stands = chain
+        .iter()
+        .rev()
+        .map(|node| local(document, binding, *node))
+        .reduce(|outer, inner| outer.carry(&inner))
+        .unwrap_or_else(|| local(document, binding, node));
+    // The description is text, where a zero has one spelling: adding zero drops its sign.
+    affine(stands.translation, stands.rotation, stands.scale)
+        .map(|row| row.map(|value| value + 0.0))
+}
+
+/// Where a node stands in the world. Its stored translation is under its parent, so whatever needs a
+/// point of the world asks here.
+pub(crate) fn world_position(document: &Document, node: NodeId) -> [f32; 3] {
+    let binding = TransformBinding::of_schema(document.schema());
+    world(document, binding, node).map(|row| row[3])
 }
 
 // --- The lines -----------------------------------------------------------------------------------
@@ -559,6 +594,8 @@ pub fn write(document: &Document, world: &str, settings: &LevelSettings) -> Stri
 
 #[cfg(test)]
 mod tests {
+    use std::f32::consts::FRAC_1_SQRT_2;
+
     use cy_editor_core::Actor;
 
     use super::*;
@@ -654,6 +691,106 @@ mod tests {
                 (got - want).abs() < 1.0e-5,
                 "{translation:?} is not {expected:?}"
             );
+        }
+    }
+
+    #[test]
+    fn a_turned_child_of_a_stretched_parent_is_not_skewed() {
+        let mut document = Document::new("levels/stretched.cyworld");
+        let straight = [0.0, 0.0, 0.0, 1.0];
+        // An eighth of a turn about +y.
+        let turn = [0.0, 0.382_683_43, 0.0, 0.923_879_5];
+        let parent = node(&mut document, None, [1.0, 0.0, 0.0], straight, &[]);
+        let binding = TransformBinding::of_schema(document.schema()).unwrap();
+        document
+            .with_transaction("stretch", Actor::human("test"), |document| {
+                document.set_field(
+                    parent,
+                    binding.component,
+                    binding.scale,
+                    Value::Vec3([2.0, 1.0, 1.0]),
+                )
+            })
+            .unwrap();
+        let child = node(&mut document, Some(parent), [1.0, 0.0, 0.0], turn, &[]);
+        let matrix = world(&document, Some(binding), child);
+        let half = FRAC_1_SQRT_2;
+        // The engine's turn times the engine's scale, at twice the offset.
+        let expected = [
+            [2.0 * half, 0.0, half, 3.0],
+            [0.0, 1.0, 0.0, 0.0],
+            [-2.0 * half, 0.0, half, 0.0],
+        ];
+        for (got, want) in matrix.iter().flatten().zip(expected.iter().flatten()) {
+            assert!(
+                (got - want).abs() < 1.0e-5,
+                "{matrix:?} is not {expected:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn what_is_below_another_object_is_read_where_it_stands() {
+        let mut document = Document::new("levels/nested.cyworld");
+        // A quarter turn about +y takes the child's +x to -z.
+        let quarter = [0.0, FRAC_1_SQRT_2, 0.0, FRAC_1_SQRT_2];
+        let house = node(&mut document, None, [10.0, 1.0, 0.0], quarter, &[]);
+        let probes: Vec<(&str, Value)> = ["count_x", "count_y", "count_z", "rays"]
+            .into_iter()
+            .map(|field| (field, Value::Int(2)))
+            .chain([("spacing", Value::Float(1.0))])
+            .collect();
+        let sound = [
+            ("cue", Value::Text("hum".into())),
+            ("min_distance", Value::Float(1.0)),
+            ("max_distance", Value::Float(9.0)),
+            ("attenuation", Value::Text("linear".into())),
+        ];
+        let child = node(
+            &mut document,
+            Some(house),
+            [2.0, 0.0, 0.0],
+            [0.0, 0.0, 0.0, 1.0],
+            &[
+                ("IrradianceVolume", &probes),
+                (crate::audio::SOURCE_COMPONENT, &sound),
+                (crate::illumination::VOLUME, &[]),
+            ],
+        );
+        let stands = [10.0, 1.0, -2.0];
+        let near = |at: [f32; 3]| at.iter().zip(stands).all(|(a, b)| (a - b).abs() < 1.0e-5);
+        let source = crate::audio_commands::AudioSource::read(&document, child).unwrap();
+        assert!(near(source.position), "{:?}", source.position);
+        let volumes = LightingScene::read(&document).volumes;
+        assert!(near(volumes[0].origin), "{:?}", volumes[0].origin);
+        let volumes = crate::illumination::IlluminationScene::read(&document).volumes;
+        assert!(near(volumes[0].centre), "{:?}", volumes[0].centre);
+
+        // Framing it looks at the same point as framing an object of no parent that stands there.
+        let direct = node(&mut document, None, stands, quarter, &[]);
+        let mut editor = crate::Editor::new(Actor::human("test"));
+        let mut registry = cy_editor_commands::Registry::new();
+        crate::builtin::register(&mut registry).unwrap();
+        let id = editor.documents.insert(document);
+        editor.workspace.opened(id);
+        let mut framed = |node| {
+            let mut selection = cy_editor_documents::selection::Selection::new();
+            selection.add_node(node);
+            editor.selection.set(selection);
+            registry
+                .invoke(
+                    "viewport.frame-selection",
+                    &cy_editor_commands::Scope::unrestricted(),
+                    &mut editor,
+                    &Arguments::new(),
+                )
+                .unwrap();
+            let view = editor.viewports.focused().interaction_view();
+            view.camera.position.to_array()
+        };
+        let (nested, beside) = (framed(child), framed(direct));
+        for (a, b) in nested.iter().zip(beside) {
+            assert!((a - b).abs() < 1.0e-4, "{nested:?} is not {beside:?}");
         }
     }
 

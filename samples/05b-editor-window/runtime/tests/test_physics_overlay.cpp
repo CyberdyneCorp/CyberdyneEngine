@@ -18,6 +18,7 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <string>
 #include <string_view>
 
 using cy::f32;
@@ -313,4 +314,34 @@ CY_TEST_CASE("a selected hinge is drawn at its anchor with its axis and its limi
     FrameDebugSink none(empty.canvas(), view, kEye);
     CY_CHECK_FALSE(draw_authored_joint(none, world, world.nodes()[0].identity));
     CY_CHECK_EQ(empty.lit(), 0U);
+}
+
+CY_TEST_CASE("a hinge below another object is drawn where the object stands") {
+    // The door and its frame, both below a house one metre up that is turned a quarter about +Y.
+    std::string text(kHingedDoor);
+    const auto change = [&text](std::string_view from, std::string_view to) {
+        const cy::usize at = text.find(from);
+        CY_REQUIRE(at != std::string::npos);
+        text.replace(at, from.size(), to);
+    };
+    change("node 0 - ",
+           "node 0 - \"default\" \"House\"\n  component 1\n    field 1 0 1 0\n"
+           "    field 2 0 0.70710678 0 0.70710678\n    field 3 1 1 1\nnode 1 0 ");
+    change("node 1 - ", "node 2 0 ");
+    change("    field 5 0\n", "    field 5 1\n");
+    cy::reflect::TypeRegistry registry;
+    CY_REQUIRE(cy::reflect::register_scene_types(registry));
+    ser::AuthoringSchema schema(allocator());
+    CY_REQUIRE(ser::build_authoring_schema(registry, schema));
+    ser::World world(allocator());
+    CY_REQUIRE(ser::read_world(text, "worlds/door.cyworld", world));
+    CY_REQUIRE(ser::resolve_against(world, schema));
+    Frame frame;
+    const cy::render::View view = frame_view();
+    FrameDebugSink sink(frame.canvas(), view, kEye);
+    CY_REQUIRE(draw_authored_joint(sink, world, world.nodes()[2].identity));
+    // The anchor is at the house's origin, and the door's axis goes up from it.
+    const cy::Vec2 axis = pixel_of(view, Vec3{0.0F, 1.3F, 0.0F});
+    CY_CHECK(frame.has_colour_near(axis.x, axis.y, 1,
+                                   physics_colour(physics::DebugColor::ConstraintLimit)));
 }

@@ -329,8 +329,8 @@ Status AuthoredNavigationSource::describe(std::vector<NavNodeState>& out) noexce
     if (world_ == nullptr) {
         return ok();
     }
-    Array<Mat4> matrices(*allocator_);
-    if (Status built = game_backend::node_matrices(*world_, matrices); !built) {
+    Array<Transform> stands(*allocator_);
+    if (Status built = ser::world_transforms(*world_, stands); !built) {
         return built;
     }
     const Span<const ser::WorldNode> nodes = world_->nodes().span();
@@ -339,14 +339,15 @@ Status AuthoredNavigationSource::describe(std::vector<NavNodeState>& out) noexce
         if (!node.live) {
             continue;
         }
+        const Mat4 matrix = stands[row].to_matrix();
         const std::string reference = ComponentReader(*world_, node, kMeshType).text("mesh");
         if (!reference.empty()) {
             const Aabb* loaded = sources_.mesh_bounds(reference);
-            const Aabb bounds = loaded == nullptr ? Aabb{} : transformed(*loaded, matrices[row]);
+            const Aabb bounds = loaded == nullptr ? Aabb{} : transformed(*loaded, matrix);
             out.push_back({node.identity, NavRole::Mesh, 0, false,
                            Digest{}.add(reference).add(bounds).value(), bounds});
         }
-        describe_nav_node(*world_, node, matrices[row], out);
+        describe_nav_node(*world_, node, matrix, out);
     }
     return ok();
 }

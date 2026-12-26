@@ -200,6 +200,7 @@ EffectHandle SceneEffects::find(u64 node_identity) const noexcept {
 Status SceneEffects::load(const ser::World& scene, SimulationWorld& simulation,
                           SceneSystemResolver resolve, void* context) noexcept {
     clear(simulation);
+    refused_ = 0;
     if (resolve == nullptr) {
         return fail(ErrorCode::InvalidArgument, "vfx scene: no cooked-system resolver");
     }
@@ -212,6 +213,7 @@ Status SceneEffects::load(const ser::World& scene, SimulationWorld& simulation,
         if (component == nullptr) {
             continue;
         }
+        refused_ = node.identity;
         bool enabled = true;
         auto asset = asset_of(scene, *type, *component, enabled);
         if (!asset) {
@@ -222,7 +224,7 @@ Status SceneEffects::load(const ser::World& scene, SimulationWorld& simulation,
             continue;
         }
         Transform transform;
-        if (!ser::transform_of(scene, node, transform)) {
+        if (!ser::world_transform_of(scene, node, transform)) {
             clear(simulation);
             return fail(ErrorCode::InvalidArgument, "vfx scene: effect has no transform");
         }
@@ -254,6 +256,7 @@ Status SceneEffects::load(const ser::World& scene, SimulationWorld& simulation,
             return pushed;
         }
     }
+    refused_ = 0;
     return ok();
 }
 
@@ -325,7 +328,7 @@ Status SceneEffects::update_transforms(const ser::World& scene,
             return fail(ErrorCode::NotFound, "vfx scene: playing effect entity was removed");
         }
         Transform transform;
-        if (!ser::transform_of(scene, scene.nodes()[index], transform)) {
+        if (!ser::world_transform_of(scene, scene.nodes()[index], transform)) {
             return fail(ErrorCode::InvalidArgument, "vfx scene: effect has no transform");
         }
         if (Status moved = simulation.set_transform(binding.effect, transform.translation);

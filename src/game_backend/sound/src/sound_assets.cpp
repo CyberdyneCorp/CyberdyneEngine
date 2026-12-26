@@ -580,7 +580,7 @@ Expected<EmitterMarker, Error> read_emitter(const ser::World& world, const ser::
         return make_unexpected(valid.error());
     }
     Transform placement;
-    if (!ser::transform_of(world, node, placement)) {
+    if (!ser::world_transform_of(world, node, placement)) {
         return make_unexpected(refuse("audio source: the entity has no Transform"));
     }
     marker.position = placement.translation;

@@ -879,6 +879,9 @@ Status tick_gameplay(void* user, gameplay::PlaySession& play, f32 dt) noexcept {
     if (Status animated = host.play_animation->tick(dt); !animated) {
         return animated;
     }
+    if (Status framed = host.play_animation->begin_frame(); !framed) {
+        return framed;
+    }
 #endif
     host.scripts->frame(dt);
     return host.graphs->tick(dt);
@@ -890,8 +893,9 @@ Status tick_gameplay(void* user, gameplay::PlaySession& play, f32 dt) noexcept {
     if (Status started = host.play_animation->start(*host.play); !started) {
         return started;
     }
-    for (const std::string& problem : host.play_animation->problems()) {
-        std::fprintf(stderr, "%s: animation rig skipped: %s\n", kTag, problem.c_str());
+    for (const game_backend::RigProblem& problem : host.play_animation->problems()) {
+        std::fprintf(stderr, "%s: animation rig '%s' skipped: %s\n", kTag, problem.rig.c_str(),
+                     problem.reason.c_str());
     }
     host.scripts->bind_animation(host.play_animation->backend());
 #else
@@ -1653,6 +1657,11 @@ void report_material_problems(Host& host) {
             }
         }
 #endif
+#if defined(CY_EDITOR_HAS_ANIMATION)
+        host.authored_frame->set_animated_nodes(
+            host.play_animation != nullptr ? host.play_animation->posed(host.view_world->world())
+                                           : Span<const AnimatedNode>());
+#endif
         const editor::TerrainPreview* terrain =
             editor::MaterialService::terrain_preview(host.material_session);
         if (Status drawn = host.authored_frame->set_terrain(
@@ -1811,8 +1820,7 @@ void follow_play_camera(Host& host) noexcept {
         host.authored_frame->look_through(host.game_camera);
     }
     if (host.game_camera != ~u64{0} && host.authored_frame != nullptr) {
-        (void)host.authored_frame->scene_camera(host.view_world->world(), host.game_camera,
-                                                host.camera);
+        (void)AuthoredFrame::scene_camera(host.view_world->world(), host.game_camera, host.camera);
     }
     host.view = view_of(host.camera, host.options.width, host.options.height);
 
@@ -2212,7 +2220,7 @@ int main(int argc, char** argv) {
         }
         AuthoredFrame authored_frame(allocator, *device.value());
 #if defined(CY_EDITOR_WINDOW_HAS_VFX)
-        SceneVfxRuntime scene_vfx(allocator, options.project);
+        SceneVfxRuntime scene_vfx(allocator, options.project, &compile_effect_system);
 #endif
         if (view_world.loaded()) {
             if (Status prepared =

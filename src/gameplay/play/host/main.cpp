@@ -246,7 +246,7 @@ private:
             continue;
         }
         cy::Transform placement;
-        if (!ser::transform_of(world, node, placement)) {
+        if (!ser::world_transform_of(world, node, placement)) {
             return false;
         }
         out = placement.translation.y;

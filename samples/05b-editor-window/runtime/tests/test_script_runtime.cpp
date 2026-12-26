@@ -134,7 +134,8 @@ CY_TEST_CASE("a Swift module changes one live emitter parameter through the Engi
     CY_REQUIRE(ser::read_world(kVfxWorld, "worlds/swift-vfx.cyworld", world).has_value());
     CY_REQUIRE(ser::resolve_against(world, schema).has_value());
 
-    cy::sample::editor_window::SceneVfxRuntime effects(allocator, CY_VFX_SAMPLE_PROJECT);
+    cy::sample::editor_window::SceneVfxRuntime effects(
+        allocator, CY_VFX_SAMPLE_PROJECT, &cy::sample::editor_window::compile_effect_system);
     CY_REQUIRE(effects.initialize());
     const cy::Status loaded_effects = effects.load(world);
     if (!loaded_effects) {

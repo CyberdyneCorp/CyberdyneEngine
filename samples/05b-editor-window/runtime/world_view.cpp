@@ -178,15 +178,18 @@ u32 WorldView::present(first_light::Scene& scene) noexcept {
     box_first_ = objects[1].first_index;
     box_count_ = objects[1].index_count;
 
+    Array<Transform> stands(*allocator_);
+    if (Status placed = ser::world_transforms(world_, stands); !placed) {
+        return 0;
+    }
     u32 slot = 1;
-    for (const ser::WorldNode& node : world_.nodes()) {
-        if (!node.live) {
-            continue;
-        }
-        Transform placement;
-        if (!ser::transform_of(world_, node, placement)) {
+    for (usize row = 0; row < stands.size(); ++row) {
+        const ser::WorldNode& node = world_.nodes()[row];
+        Transform own;
+        if (!node.live || !ser::transform_of(world_, node, own)) {
             continue;  // a node with no placement is not something this renderer can draw
         }
+        const Transform& placement = stands[row];
         if (slot >= objects.size()) {
             overflowed_ += 1;
             continue;

@@ -17,17 +17,15 @@
 
 #include <string>
 
-namespace cy::sample::editor_window {
+#include "scene_vfx_parameters.h"
 
-#if defined(CY_EDITOR_WINDOW_HAS_VFX)
-class SceneVfxRuntime;
-#endif
+namespace cy::sample::editor_window {
 
 /// Runs the project's Swift behaviours while the hosted Play session is active, through the runtime
 /// a packaged world runs them with (`cy::game_backend::AuthoredPlay`), and describes their exports
 /// to the inspector (`script.behaviour.exports`) whether or not it is. What is the editor's alone
 /// is here: finding the project's newest build, reloading it, and the services the viewport lends.
-class ScriptRuntime : private abi::VfxEffectBackend, public editor::BehaviourCatalogue {
+class ScriptRuntime : public editor::BehaviourCatalogue {
 public:
     ScriptRuntime(Allocator& allocator, const char* project,
                   const char* module_path = nullptr) noexcept;
@@ -93,11 +91,6 @@ public:
     void bind_illumination(abi::game::IlluminationBackend* illumination) noexcept;
 
 private:
-    [[nodiscard]] CyResult set(CyEntity entity, const char* emitter, const char* parameter,
-                               const CyVar& value) noexcept override;
-    [[nodiscard]] CyResult get(CyEntity entity, const char* emitter, const char* parameter,
-                               CyVar& out_value) noexcept override;
-    [[nodiscard]] u64 scene_node(CyEntity entity) const noexcept;
     [[nodiscard]] std::string module_library() const;
     /// A server with the actions the project declares now, so an edit counts from the next Play.
     [[nodiscard]] Status start_input() noexcept;
@@ -117,13 +110,12 @@ private:
     abi::Host catalogue_host_;
     UniquePtr<abi::BehaviourRuntime> catalogue_;
     std::string catalogue_library_;
-    gameplay::PlaySession* play_ = nullptr;
-    const scene::serialization::World* authored_ = nullptr;
     abi::game::AudioBackend* audio_ = nullptr;
     abi::game::AnimationBackend* animation_ = nullptr;
     abi::game::IlluminationBackend* illumination_ = nullptr;
 #if defined(CY_EDITOR_WINDOW_HAS_VFX)
     SceneVfxRuntime* scene_vfx_ = nullptr;
+    SceneVfxParameters vfx_parameters_;
 #endif
 };
 

@@ -7,7 +7,8 @@ draws them.
   2. SHARED      a cook with no compiler hands the level to a development build's, and with none to hand
                  it to, packaging is refused with nothing written. So it is with one built from
                  other shader sources, or when the sources were edited since the build.
-  3. NO COMPILER the game's binary holds no symbol of the shader compiler and loads none.
+  3. NO COMPILER the game's binary holds no symbol of the shader, the effect or the animation graph
+                 compiler and loads none.
   4. REFUSED     at launch, naming the object and the material, when stored shaders are damaged, missing,
                  of another version or compiled from other sources.
   5. AS AUTHORED the game's picture is, to the bit, that of the viewport's frame, which compiles the
@@ -38,8 +39,12 @@ WORLD = package.AuthoredWorld(LEVEL, LEVEL / "export" / "yard.cyground")
 SIZE = (640, 360)
 #: Over the crates, towards the button, the walls and the gate.
 EYE, LOOK, FOV, SECONDS = "26.5,3.4,39.5", "-0.18,-0.2,-1", "1.0", "0.4"
-#: What a binary that holds Slang shows.
-COMPILER = re.compile(r"\bslang::|\bspCreateSession\b|\bslang_create")
+#: Each compiler: a program beside the game that holds it, and what its symbols look like.
+COMPILERS = {
+    "shader": ("cy_world_cook", re.compile(r"\bslang::|\bspCreateSession\b|\bslang_create")),
+    "effect": ("cy_world_cook",
+               re.compile(r"\bcy::vfx::(compile_system|read_authoring_\w+)\b")),
+    "animation graph": ("cy_world_rig_bake", re.compile(r"\bcy::graph::pose::compile_pose\b"))}
 
 
 def cooked_files(root: Path) -> dict[str, bytes]:
@@ -58,7 +63,7 @@ def act_cooked(build: package.Build, scratch: Path, report: Report) -> Path:
     expect(len(shaders) == 4, f"four of the level's graphs need shaders, and it holds {shaders}")
     report.did("a level cooked twice is the same bytes",
                f"{len(first)} files, {sum(len(first[name]) for name in shaders)} bytes of shaders")
-    expect("materials=4" in told[0], told[0])
+    expect("materials=4 rigs=1 effects=1" in told[0], told[0])
     return scratch / "first"
 
 
@@ -127,17 +132,20 @@ def game_binary(build: package.Build) -> Path:
 
 def act_no_compiler(build: package.Build, report: Report) -> None:
     if shutil.which("nm") is None:
-        report.not_evaluated("the game holds no shader compiler", "nm is not on this machine")
+        report.not_evaluated("the game holds no compiler",
+                             "nm is not on this machine")
         return
     game = game_binary(build)
-    cook = package.cook_in(build.directory, package.host_target())
-    expect(COMPILER.search(package.run(["nm", "-C", cook]).stdout) is not None,
-           "the cook, which has the compiler, shows none: this check would find nothing")
-    found = COMPILER.search(package.run(["nm", "-C", game]).stdout)
-    expect(found is None, f"the game links the shader compiler: {found and found.group(0)}")
+    plays = package.run(["nm", "-C", game]).stdout
+    for what, (holder, compiler) in COMPILERS.items():
+        held = package.run(["nm", "-C", game.with_name(holder)]).stdout
+        expect(compiler.search(held) is not None,
+               f"{holder}, which has the {what} compiler, shows none: this check would find nothing")
+        found = compiler.search(plays)
+        expect(found is None, f"the game links the {what} compiler: {found and found.group(0)}")
     loads = package.run(["ldd", game]).stdout.lower()
     expect("slang" not in loads and "dxcompiler" not in loads, f"the game loads a compiler:\n{loads}")
-    report.did("the game holds no shader compiler and loads none")
+    report.did("the game holds no shader, effect or animation graph compiler and loads none")
 
 
 def game(build: package.Build, world: Path, *arguments: str) -> subprocess.CompletedProcess:

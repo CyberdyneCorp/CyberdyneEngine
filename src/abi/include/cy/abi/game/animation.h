@@ -57,6 +57,10 @@ public:
     /// `animation_foot_placement`. `out` is whole; the thunk writes the caller's prefix.
     [[nodiscard]] virtual CyResult foot_placement(CyEntity entity, u32 index,
                                                   CyFootPlacement& out) const noexcept;
+
+    /// The bits of the entity's pose folded, for comparing two runs; zero without one. The host's:
+    /// no ABI entry reaches it.
+    [[nodiscard]] virtual u64 pose_digest(CyEntity /*entity*/) const noexcept { return 0; }
 };
 
 }  // namespace cy::abi::game

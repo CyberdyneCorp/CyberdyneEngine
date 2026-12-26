@@ -927,6 +927,25 @@ CY_TEST_CASE("editor runtime: a bake stands on the terrain, and a stroke makes i
     CY_CHECK_FALSE(runtime.stale(baked));
 }
 
+CY_TEST_CASE("editor runtime: a terrain below another object is baked where it stands") {
+    const auto ground = [](const std::string& text) {
+        Runtime runtime;
+        runtime.reload(text);
+        CY_REQUIRE(runtime.request("terrain.evaluate", terrain_stack(0.8F))
+                       .is(CY_SERVICE_EVENT_COMPLETED));
+        NavSourceBuffers sources(allocator());
+        CY_REQUIRE(runtime.source.gather(kMapWorld, sources).has_value());
+        return std::vector<Vec3>(sources.vertices.begin(), sources.vertices.end());
+    };
+    const std::string direct = with_terrain(Runtime().text);
+    const std::string below =
+        edited(direct, "node 7 - \"nav\" \"Land\"\n",
+               "node 7 - \"nav\" \"Island\"\n  component 1\n    field 1 0 0 0 1\n"
+               "    field 2 -10 -1.5 -4\n    field 3 1 1 1\nnode 8 7 \"nav\" \"Land\"\n");
+    const std::string placed = edited(below, "    field 2 -8 -0.5 -8\n", "    field 2 2 1 -4\n");
+    CY_CHECK(ground(placed) == ground(direct));
+}
+
 CY_TEST_CASE("editor runtime: a bake waits for the terrain when a world is opened") {
     Runtime first;
     first.reload(with_terrain(first.text));

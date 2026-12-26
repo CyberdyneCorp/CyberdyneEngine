@@ -12,6 +12,8 @@
 #include <string_view>
 #include <vector>
 
+#include <cy/scene/node.h>
+
 #include "yard.h"
 
 using namespace cy::play_test;
@@ -194,6 +196,50 @@ CY_TEST_CASE("stopping gives the world back as it was authored") {
     CY_REQUIRE(ser::write_world(yard_.world, after).has_value());
     CY_CHECK(std::string_view(before.data(), before.size()) ==
              std::string_view(after.data(), after.size()));
+}
+
+// --- Objects below another -----------------------------------------------------------------------
+
+namespace {
+
+/// Where a reader of the world finds a node: each parent's place put on the stored one.
+[[nodiscard]] cy::Transform drawn(const ser::World& world, u32 row) {
+    cy::Transform local;
+    (void)ser::transform_of(world, world.nodes()[row], local);
+    const u32 parent = world.nodes()[row].parent;
+    return parent == ser::WorldNode::kNoParent ? local : drawn(world, parent) * local;
+}
+
+}  // namespace
+
+CY_TEST_CASE("a terrain, a character and a body below another object are played where they stand") {
+    // Everything of the yard's below an island thirty metres up and across.
+    constexpr f32 kAcross = 40.0F;
+    constexpr f32 kUp = 30.0F;
+    Yard yard_(std::string(kTypes) + node(0, "Island", "40 30 0", "") +
+               node(1, "Ground", "0 1 0", kTerrain, "0") +
+               node(2, "Player", "5 2.5 15", mover("3"), "0") +
+               node(3, "Crate", "9 3 9", std::string(kCrate) + std::string(kStruck), "0") +
+               node(4, "Below", "7 2.5 15", mover("3"), "0"));
+    CY_REQUIRE(yard_.start().has_value());
+    // The module stands a character by its node's own place, which is under the island for the
+    // second of them. The first is taken out from below it.
+    const auto player = yard_.session->entity_for(yard_.world.nodes()[2].identity);
+    CY_REQUIRE(yard_.session->tree()
+                   ->node(player)
+                   .set_parent(yard_.session->tree()->root(), cy::scene::Reparent::KeepWorld)
+                   .has_value());
+    yard_.run(120);
+    // The crate fell on the island's ground and not past it.
+    CY_CHECK_NEAR(yard_.place(3).x, 9.0F + kAcross, 0.05F);
+    CY_CHECK_NEAR(yard_.place(3).y, kUp + kGroundHeight + 0.2F, 0.05F);
+    CY_CHECK_EQ(yard_.count(3, "hits"), 1);
+    CY_CHECK_NEAR(yard_.place(2).y, kUp + kGroundHeight + 0.9F, 0.05F);
+    // And each is stored so that it is drawn where it is, one no longer below the island included.
+    for (u32 row = 0; row < 5; ++row) {
+        CY_TEST_INFO("node ", row);
+        CY_CHECK(cy::length(drawn(yard_.world, row).translation - yard_.place(row)) < 1.0e-3F);
+    }
 }
 
 // --- Triggers ------------------------------------------------------------------------------------

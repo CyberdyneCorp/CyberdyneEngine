@@ -448,8 +448,14 @@ override func onUpdate(_ delta: Double) throws {
 }
 ```
 
-Play runs the behaviours' fixed step, then one animation tick, then their `onUpdate` with that tick's
-events. `smoke.editor_animation_events` runs `samples/05b-editor-window/project/game/AnimatedHero.swift`
+Play runs the behaviours' fixed step, then one animation tick, then their `onUpdate` with the events of
+every tick since the last. The viewport draws each node a rig is attached to, and those below it with the
+rig's mesh, as the tick posed it; on Vulkan, and with an imported material or a graph of one colour.
+
+**In a packaged world** the same rigs play through the same code, `cy::game-backend-animation`'s
+`AuthoredAnimation` (`samples/17-authored-world`). Packaging carries what was baked, so bake after an edit.
+
+`smoke.editor_animation_events` runs `samples/05b-editor-window/project/game/AnimatedHero.swift`
 this way and checks that `footstep@0.26` arrives on tick 16 of a 60 Hz Play and `land@0.76` on tick 46;
 `integration.editor_window_play_animation` checks the same through the ABI backend where Swift is not
 built.

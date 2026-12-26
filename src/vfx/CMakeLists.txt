@@ -60,6 +60,7 @@ cy_add_module(
         src/authoring.cpp
         src/catalogue.cpp
         src/compile.cpp
+        src/compiled.cpp
         src/emit_slang.cpp
         src/gpu_layout.cpp
         src/interfaces.cpp
@@ -86,6 +87,7 @@ cy_add_module(
         src/renderers.cpp
         src/runtime.cpp
         src/scene_effects.cpp
+        src/stored.cpp
         src/world.cpp
     PUBLIC_INCLUDE_DIRS "${CMAKE_CURRENT_SOURCE_DIR}/include"
     PUBLIC_DEPENDENCIES
@@ -95,7 +97,8 @@ cy_add_module(
         cy::ecs
         cy::rendering-particles
         cy::scene-serialization
-        cy::vfx-compiler)
+        cy::vfx-compiler
+    PRIVATE_DEPENDENCIES cy::core-serialize)
 
 # gpu/ is a THIRD target and its own directory. See gpu/CMakeLists.txt for why it cannot be part of
 # either target above: it names a device, a render graph and a shader front end, and the property

@@ -29,6 +29,7 @@
 
 #include <string>
 #include <string_view>
+#include <utility>
 
 namespace cy::test_editor {
 
@@ -126,13 +127,13 @@ private:
 
 /// A world read, resolved against the engine's schema, ready to play.
 struct Authored {
-    Authored() noexcept : world(allocator()), schema(allocator()) {
+    explicit Authored(std::string authored_text = authored_world()) noexcept
+        : text(std::move(authored_text)), world(allocator()), schema(allocator()) {
         started = cy::reflect::register_scene_types(registry).has_value() &&
                   ser::build_authoring_schema(registry, schema).has_value();
         if (!started) {
             return;
         }
-        text = authored_world();
         started = ser::read_world(text, kAssetPath, world).has_value() &&
                   ser::resolve_against(world, schema).has_value();
     }
