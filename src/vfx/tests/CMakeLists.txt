@@ -87,6 +87,7 @@ function(cy_vfx_declare_tests)
             "${tests_dir}/collision_scene.cpp"
             "${tests_dir}/test_vfx_collision.cpp"
             "${tests_dir}/test_vfx_runtime.cpp"
+            "${tests_dir}/test_vfx_stored.cpp"
             "${tests_dir}/test_vfx_renderers.cpp"
             "${tests_dir}/test_vfx_in_shot.cpp"
             "${CMAKE_SOURCE_DIR}/samples/12-beauty/embers.cpp"
