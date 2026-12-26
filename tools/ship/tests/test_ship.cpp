@@ -6,6 +6,7 @@
 // half-finished download or a person would, and requires the check to NAME what is wrong. A check
 // that answered "corrupt" would pass half of these and help nobody.
 
+#include <cy/core/assets/file.h>
 #include <cy/platform/sdl3_platform.h>
 #include <cy/ship/installation.h>
 #include <cy/ship/launch.h>
@@ -459,6 +460,33 @@ CY_TEST_CASE("copies of a game launched at once for the first time all start") {
                     (std::vector<std::string>{"audio/wind.cyaudio", "map.cypak", "module.toml"}));
     }
     CY_CHECK_EQ(failed, 0U);
+}
+
+CY_TEST_CASE("a launch never replaces a whole file another copy is already playing from") {
+    // The slower copy is held at the point where it has its own bytes ready, by a folder in the
+    // way. Then the other copy publishes the file and starts playing from it, which a second name
+    // for that file stands for: were it replaced, the two names would no longer be one file, and
+    // on Windows opening it during the replacement is refused.
+    Fixture game("playing");
+    game.pack_with(development_secret_key());
+    const fs::path cache = game.scratch.path() / "cache";
+    const fs::path target = cache / "map.cypak";
+    const fs::path playing = game.scratch.path() / "playing.cypak";
+    const std::string whole = read_file(game.content / "map.cypak");
+    write_file(target / "held", "");
+    std::error_code linked;
+    std::thread other([&] {
+        std::this_thread::sleep_for(std::chrono::milliseconds(35));
+        std::error_code code;
+        fs::remove_all(target, code);
+        (void)cy::assets::fs::write_atomic_no_replace(target.string().c_str(), whole.data(),
+                                                      whole.size());
+        fs::create_hard_link(target, playing, linked);
+    });
+    CY_CHECK(materialised_whole(game, cache));
+    other.join();
+    CY_REQUIRE_FALSE(linked);
+    CY_CHECK(fs::equivalent(playing, target));
 }
 
 CY_TEST_CASE("a launch leaves alone the file another copy is still writing") {

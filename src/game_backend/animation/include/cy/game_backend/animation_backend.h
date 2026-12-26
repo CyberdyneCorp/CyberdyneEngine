@@ -53,8 +53,11 @@ public:
         characters_ = characters;
     }
 
-    /// Once per frame, before the frame's scripts read events.
+    /// Once per frame, before the frame's scripts read events: those of every tick since the last.
     [[nodiscard]] Status begin_frame() noexcept;
+    /// After each tick's advance, for a host whose ticks clear the system's events and that may run
+    /// several in one frame: keeps this tick's for `begin_frame`.
+    [[nodiscard]] Status end_tick() noexcept;
     /// Once per tick, after the system's advance: CY_ROOT_MOTION_CHARACTER's moves. An entity
     /// whose character controller was destroyed under its animator is skipped.
     [[nodiscard]] Status update(f32 tick_seconds) noexcept;
@@ -79,6 +82,7 @@ public:
     CyResult aim_at(CyEntity entity, const char* target, const f32 (&point)[3]) noexcept override;
     CyResult foot_placement(CyEntity entity, u32 index,
                             CyFootPlacement& out) const noexcept override;
+    [[nodiscard]] u64 pose_digest(CyEntity entity) const noexcept override;
 
     /// The entities whose root motion drives a character, in entity order.
     [[nodiscard]] Span<const CyEntity> character_driven() const noexcept { return driven_.span(); }
@@ -105,7 +109,9 @@ private:
     Array<Rig> rigs_;
     /// Sorted by entity bits.
     Array<CyEntity> driven_;
+    /// This frame's, and those of the ticks since it began.
     Array<CyAnimationEvent> events_;
+    Array<CyAnimationEvent> coming_;
     u64 ticks_seen_ = 0;
 };
 

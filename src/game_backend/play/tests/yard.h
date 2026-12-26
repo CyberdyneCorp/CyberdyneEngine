@@ -63,12 +63,12 @@ type 10 authoring "FoliageStroke"
   field 31 bool "enabled" ""
 )";
 
-/// One node of a world's text.
+/// One node of a world's text, below the one numbered `parent`; "-" for none.
 [[nodiscard]] inline std::string node(int ordinal, std::string_view name, std::string_view at,
-                                      std::string_view components) {
-    return "node " + std::to_string(ordinal) + R"( - "test" ")" + std::string(name) +
-           "\"\n  component 1\n    field 1 0 0 0 1\n    field 2 " + std::string(at) +
-           "\n    field 3 1 1 1\n" + std::string(components);
+                                      std::string_view components, std::string_view parent = "-") {
+    return "node " + std::to_string(ordinal) + " " + std::string(parent) + R"( "test" ")" +
+           std::string(name) + "\"\n  component 1\n    field 1 0 0 0 1\n    field 2 " +
+           std::string(at) + "\n    field 3 1 1 1\n" + std::string(components);
 }
 
 inline constexpr std::string_view kCrate = R"(  component 3

@@ -2,6 +2,7 @@
 #include <cy/game_backend/authored_play.h>
 
 #include <cy/abi/errors.h>
+#include <cy/abi/game/animation.h>
 #include <cy/game_backend/character_backend.h>
 #include <cy/game_backend/collision_dispatch.h>
 #include <cy/game_backend/painted_strokes.h>
@@ -80,6 +81,26 @@ void append_value(std::string& out, const CyVar& value) {
             out += " type " + std::to_string(value.type);
             break;
     }
+}
+
+/// The animator of an entity, if it has one: its state machine, and its pose folded.
+void append_animator(std::string& out, const abi::game::AnimationBackend* animation,
+                     ecs::Entity entity, const std::string& name) {
+    CyAnimatorState state{};
+    state.struct_size = static_cast<u32>(sizeof(CyAnimatorState));
+    const u64 pose = animation != nullptr ? animation->pose_digest(abi::to_abi(entity)) : 0U;
+    if (pose == 0 || animation->state(abi::to_abi(entity), state) != CY_RESULT_OK) {
+        return;
+    }
+    std::array<char, 64> text{};
+    (void)std::snprintf(text.data(), text.size(), " %016llx %016llx",
+                        static_cast<unsigned long long>(state.state),
+                        static_cast<unsigned long long>(state.target));
+    out += "animator " + name + text.data();
+    append_bits(out, {state.blend_weight, state.state_time});
+    (void)std::snprintf(text.data(), text.size(), " pose %016llx\n",
+                        static_cast<unsigned long long>(pose));
+    out += text.data();
 }
 
 [[nodiscard]] const ser::WorldNode* terrain_node(const ser::World& world) noexcept {
@@ -222,7 +243,7 @@ Status AuthoredPlay::start_ground(const terrain::RegionSnapshot& surface) noexce
     }
     // The viewport draws a terrain where its node stands and turns it by nothing.
     Transform placed;
-    (void)ser::transform_of(*running_->authored, *node, placed);
+    (void)ser::world_transform_of(*running_->authored, *node, placed);
     gameplay::PlaySession& session = *running_->play;
     return running_->ground.start(*session.physics_server(), session.physics_world(), surface,
                                   placed.translation, session.entity_for(node->identity));
@@ -236,7 +257,7 @@ Status AuthoredPlay::start_trunks(const TrunkStand& stand) noexcept {
         return ok();
     }
     Transform placed;
-    (void)ser::transform_of(*running_->authored, *node, placed);
+    (void)ser::world_transform_of(*running_->authored, *node, placed);
     gameplay::PlaySession& session = *running_->play;
     scene::SceneTree& tree = *session.tree();
     std::vector<u64> owners(stand.species.size(), 0);
@@ -519,6 +540,7 @@ std::string AuthoredPlay::describe() const {
                     {placed.translation.x, placed.translation.y, placed.translation.z,
                      placed.rotation.x, placed.rotation.y, placed.rotation.z, placed.rotation.w});
         out += "\n";
+        append_animator(out, host_.game.animation, entity, shown_name(world, node));
     }
     for (const Script& script : scripts_) {
         const auto exports = runtime_->exports(script.type.c_str());

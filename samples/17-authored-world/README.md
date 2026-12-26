@@ -13,6 +13,8 @@ guide](../../docs/guides/shipping.md#a-world-made-in-the-editor) says how.
 
 ![The packaged level being played](../../docs/design/images/packaged-playable-world.png)
 
+![In the packaged level: the embers by the gate, the guard at its post, and on its way to the player](../../docs/design/images/packaged-animation-and-effects.png)
+
 ```
 just package world linux                                     the sample, packaged
 just package world linux --project <dir> --world <file>      a world of your own
@@ -28,7 +30,8 @@ S=build/dev/samples/17-authored-world; P=samples/17-authored-world/project
 $S/cy_world_cook --source $P/export/wood.cyground --project $P --engine . \
     --plants build/dev/samples/plants/vegetation.cyplants --out /tmp/wood
 $S/cy_sample_authored-world --world /tmp/wood --play           fly through it
-$S/cy_sample_authored-world --world /tmp/wood --picture a.png  one picture; --seconds <s> is the time it is of
+$S/cy_sample_authored-world --world /tmp/wood --picture a.png  one picture; --seconds <s> is the time it is of,
+                                                               and --ticks <n> plays n steps before it
 $S/cy_sample_authored-world --world /tmp/wood --check          load it and say what it holds
 ```
 
@@ -46,6 +49,8 @@ the same code.
 | `Collider`, `RigidBody`, `StaticBody`, `KinematicBody`, joints | Bodies in the solver. A behaviour moves one with `RigidBody`: the solver writes its node, so writing the node does nothing |
 | The terrain | Solid where it is drawn, open where a hole is cut |
 | A character a behaviour creates | Walks the ground; its node is the capsule's centre |
+| A rig a behaviour attaches with `Animator` | Animated after the behaviours in each tick, and drawn as it is posed. Its events come with the next `onUpdate`, each once |
+| `cy::vfx::Effect` | Simulated after each tick where its node is, with the object's parameters, and drawn. A behaviour reads and sets them with `VfxEffects` |
 | `Camera.active()` | The view, from the first time a behaviour sets it; until then you fly |
 
 A behaviour reads these actions by name: `move`, `look`, `pointer`, `jump`, `sprint`, `interact` and `fire`
@@ -76,7 +81,7 @@ it with the same code.
 | Step | What it does |
 |---|---|
 | `world.ground.export` (editor) | Writes `<project>/.cy/cooked/worlds/<world>.cyground`: the world, and the terrain, foliage and heightmap requests the viewport's engine is sent |
-| `cy_world_cook` | Evaluates those requests once with the editor's own services, and writes a directory: `world.cypak`, the ground images, meshes and materials the world uses, its material graphs compiled, and the cooked plants |
+| `cy_world_cook` | Evaluates those requests once with the editor's own services, and writes a directory: `world.cypak`, the ground images, meshes and materials the world uses, its material graphs and effects compiled, the baked rigs, and the cooked plants |
 | `cy_sample_authored-world` | Loads the directory, checks it, and draws it with the editor viewport's `AuthoredFrame` |
 
 - **Where the plants stand is stored, not the strokes.** That is 87 KB here, ground included. Nothing is
@@ -94,6 +99,11 @@ it with the same code.
 - **Material graphs are compiled here, not in the game.** Each distinct graph is compiled once, and its
   shaders, parameters and images are stored in `project/.cy/cooked/surfaces/`. The cook refuses what the
   viewport cannot draw, such as a see-through graph, naming the object and the material.
+- **Rigs are carried as they were baked.** The editor's `animation.bake` made them; the cook plays each once, and
+  refuses one that does not load, naming it. It carries all of the project's, since a behaviour names its rig in
+  Swift. A level whose editor runs without an engine bakes with `cy_world_rig_bake <project> <graph> <model>`.
+- **Effects are compiled here, not in the game**, once for each `.cyvfxdoc`, into `project/.cy/cooked/effects/`.
+  The cook refuses one that does not compile, or an object that sets a parameter it lacks, naming both.
 - **A release build has no shader compiler**, so its packaging runs the cook of a development build in
   `build/`. `just build-engine --profile dev` makes one.
 
@@ -106,6 +116,9 @@ it with the same code.
 - `integration.world_sound`: a world with a source cooked, loaded and heard, near and far, left and right; the
   refusals by name; an altered clip. `integration.project_sound`: the player under it.
 - `smoke.packaged_material_cook`: the level's graphs compiled, stored and loaded, and every refusal.
+- `integration.packaged_presence`: the level's rig and effect carried and loaded, and every refusal.
+- `integration.packaged_play`: the cooked level played with a behaviour in C: each animation event given once,
+  as many motes as the effect's object asks for, and a parameter the behaviour changes.
 - `smoke.packaged_materials` (`tools/ship/test_packaged_materials.py`): the level cooked twice, the game
   searched for a compiler, broken shaders refused at launch, and the game's picture compared with the
   viewport's.
@@ -113,10 +126,10 @@ it with the same code.
 - `integration.authored_trunks`: a character goes round a painted tree and through a bush, an erased tree is gone, and an agent crosses a grove on a baked mesh without touching a tree.
 - `smoke.world_module_build`: the level's Swift, compiled before the entries below and outside their time.
 - `smoke.playable_world` (`tools/ship/test_playable_world.py`): the level made by the editor, packaged, played
-  twice with a recording, compared with the editor's Play mode, and heard; played by a project's own keys; an
-  altered or missing module refused; installed in a home of its own and started from its menu entry, under the
-  project's name and icon. In a build with no shader compiler it checks that the level is refused, and plays a
-  copy in one colour.
+  twice with a recording, compared with the editor's Play mode, the guard's pose included, and heard; played
+  by a project's own keys; drawn, with the guard posed and the embers over their fire; an altered or missing
+  module refused; installed in a home of its own and started from its menu entry, under the project's name and
+  icon. In a build with no shader compiler it checks that the level is refused, and plays a copy in one colour.
 - `smoke.playable_world_faults` (the same file, `--faults`): a behaviour that throws, and the worlds, the name
   and the icon the packager refuses.
 - `smoke.editor_window_play` and `smoke.editor_window_play_input` (`samples/05b-editor-window/`): the level in the
@@ -127,8 +140,12 @@ it with the same code.
 
 - Only the trunks of painted trees are solid: branches, bushes and ferns stop nothing, and a game cannot fell a
   tree.
-- No animation rigs, gameplay graphs, effects or Swift `@System`s in a packaged
-  world. The editor's Play mode has rigs, graphs and effects.
+- No gameplay graphs or Swift `@System`s in a packaged world. The editor's Play mode has graphs.
+- A mesh with a rig takes an imported material or a graph of one colour, whether or not anything animates it.
+  The cook refuses a graph with a shader of its own on one, and the viewport reports it on one that is animated.
+- Nothing notices that an animation graph was edited after its rig was baked. Bake it again.
+- An effect's particles are drawn as sprites, as in the viewport. Effects are not in the compared state: they
+  change nothing in the world.
 - No streamed music (`Audio.stream` finds no track), and a source does not follow a node that moves. Neither
   does in the editor.
 - A Swift trap (an index out of range, a forced nil) ends the game: a thrown error is reported and the game

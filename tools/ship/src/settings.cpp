@@ -4,10 +4,12 @@
 #include <cy/core/assets/file.h>
 #include <cy/ship/settings.h>
 
+#include <chrono>
 #include <fstream>
 #include <ranges>
 #include <sstream>
 #include <system_error>
+#include <thread>
 
 namespace cy::ship {
 
@@ -135,6 +137,11 @@ bool load_settings(const fs::path& file, const Setting* table, usize count, Sett
         out.created = true;
     }
     std::ifstream in(file, std::ios::binary);
+    // Windows refuses to open a file for the instant another copy of the game is naming it.
+    for (int left = 100; !in && left > 0; --left) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        in.open(file, std::ios::binary);
+    }
     if (!in) {
         error = "cannot read " + file.string();
         return false;

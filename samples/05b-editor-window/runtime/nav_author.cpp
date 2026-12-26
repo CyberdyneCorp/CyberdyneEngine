@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <ranges>
 
 #include "../../plants/plant_look.h"
 
@@ -24,6 +25,18 @@ enum class Record : u8 { Surface = 1, Area, Mesh, Terrain, Trees, Stroke };
 /// Exact, whatever the two are.
 [[nodiscard]] f64 product(f32 a, f32 b) noexcept {
     return static_cast<f64>(a) * static_cast<f64>(b);
+}
+
+/// `a * b`, rounded alike everywhere.
+[[nodiscard]] Quat turned(const Quat& a, const Quat& b) noexcept {
+    return {static_cast<f32>(product(a.w, b.x) + product(a.x, b.w) + product(a.y, b.z) -
+                             product(a.z, b.y)),
+            static_cast<f32>(product(a.w, b.y) - product(a.x, b.z) + product(a.y, b.w) +
+                             product(a.z, b.x)),
+            static_cast<f32>(product(a.w, b.z) + product(a.x, b.y) - product(a.y, b.x) +
+                             product(a.z, b.w)),
+            static_cast<f32>(product(a.w, b.w) - product(a.x, b.x) - product(a.y, b.y) -
+                             product(a.z, b.z))};
 }
 
 /// How far from its root, seen from above, a tree of `species` can have wood; nothing for a plant
@@ -79,8 +92,30 @@ void add_stroke(const foliage::PaintStroke& stroke, const std::vector<foliage::P
 
 NavigationAuthor::Placement NavigationAuthor::placement_of(const Transform& local,
                                                            const Placement* parent) {
-    const Quat q = local.rotation;
-    const f64 turned[3][3] = {
+    Placement out;
+    navigation::SourceDigest authored;
+    authored.u64_value(parent != nullptr ? parent->authored : 0);
+    authored.vec3(local.translation);
+    authored.vec3(local.scale);
+    for (const f32 lane :
+         {local.rotation.x, local.rotation.y, local.rotation.z, local.rotation.w}) {
+        authored.f32_value(lane);
+    }
+    out.authored = authored.value();
+    out.rotation = parent != nullptr ? turned(parent->rotation, local.rotation) : local.rotation;
+    out.scale = parent != nullptr ? cwise_mul(parent->scale, local.scale) : local.scale;
+    const f32 at[3] = {local.translation.x, local.translation.y, local.translation.z};
+    for (usize row = 0; row < 3; ++row) {
+        out.origin[row] = at[row];
+        if (parent != nullptr) {
+            const f32* by = parent->basis[row];
+            out.origin[row] =
+                static_cast<f32>(product(by[0], at[0]) + product(by[1], at[1]) +
+                                 product(by[2], at[2]) + static_cast<f64>(parent->origin[row]));
+        }
+    }
+    const Quat q = out.rotation;
+    const f64 axes[3][3] = {
         {1.0 - (2.0 * (product(q.y, q.y) + product(q.z, q.z))),
          2.0 * (product(q.x, q.y) - product(q.z, q.w)),
          2.0 * (product(q.x, q.z) + product(q.y, q.w))},
@@ -91,41 +126,39 @@ NavigationAuthor::Placement NavigationAuthor::placement_of(const Transform& loca
          2.0 * (product(q.y, q.z) + product(q.x, q.w)),
          1.0 - (2.0 * (product(q.x, q.x) + product(q.y, q.y)))},
     };
-    const f32 scale[3] = {local.scale.x, local.scale.y, local.scale.z};
-    const f32 origin[3] = {local.translation.x, local.translation.y, local.translation.z};
-    Placement own;
+    const f32 scale[3] = {out.scale.x, out.scale.y, out.scale.z};
     for (usize row = 0; row < 3; ++row) {
-        own.origin[row] = origin[row];
         for (usize column = 0; column < 3; ++column) {
-            own.basis[row][column] =
-                static_cast<f32>(product(static_cast<f32>(turned[row][column]), scale[column]));
+            out.basis[row][column] =
+                static_cast<f32>(product(static_cast<f32>(axes[row][column]), scale[column]));
         }
-    }
-    navigation::SourceDigest authored;
-    authored.u64_value(parent != nullptr ? parent->authored : 0);
-    authored.vec3(local.translation);
-    authored.vec3(local.scale);
-    for (const f32 lane : {q.x, q.y, q.z, q.w}) {
-        authored.f32_value(lane);
-    }
-    own.authored = authored.value();
-    if (parent == nullptr) {
-        return own;
-    }
-    Placement out;
-    out.authored = own.authored;
-    for (usize row = 0; row < 3; ++row) {
-        const f32* by = parent->basis[row];
-        for (usize column = 0; column < 3; ++column) {
-            out.basis[row][column] = static_cast<f32>(product(by[0], own.basis[0][column]) +
-                                                      product(by[1], own.basis[1][column]) +
-                                                      product(by[2], own.basis[2][column]));
-        }
-        out.origin[row] =
-            static_cast<f32>(product(by[0], own.origin[0]) + product(by[1], own.origin[1]) +
-                             product(by[2], own.origin[2]) + static_cast<f64>(parent->origin[row]));
     }
     return out;
+}
+
+NavigationAuthor::Placement NavigationAuthor::placement_at(const ser::World& world,
+                                                           usize row) const {
+    const Span<const ser::WorldNode> nodes = world.nodes();
+    // Those above it that were not placed yet: an edit can put a node below one made after it.
+    std::vector<usize> unplaced{row};
+    u32 above = ser::parent_row(world, nodes[row]);
+    while (above != ser::WorldNode::kNoParent && above >= placements_.size() &&
+           unplaced.size() < nodes.size()) {
+        unplaced.push_back(above);
+        above = ser::parent_row(world, nodes[above]);
+    }
+    Placement stands;
+    bool held = above < placements_.size();
+    if (held) {
+        stands = placements_[above];
+    }
+    for (const usize each : unplaced | std::views::reverse) {
+        Transform local;
+        (void)ser::transform_of(world, nodes[each], local);
+        stands = placement_of(local, held ? &stands : nullptr);
+        held = true;
+    }
+    return stands;
 }
 
 NavigationAuthor::Box NavigationAuthor::placed(const Placement& at, const Aabb& box) noexcept {
@@ -161,15 +194,9 @@ bool NavigationAuthor::within_reach(const Box& box, bool from_above) const noexc
 NavigationAuthor::NavigationAuthor(const ser::World& world, u32 id) {
     const Span<const ser::WorldNode> nodes = world.nodes();
     placements_.reserve(nodes.size());
-    translations_.reserve(nodes.size());
     for (usize row = 0; row < nodes.size(); ++row) {
         const ser::WorldNode& node = nodes[row];
-        Transform local;
-        (void)ser::transform_of(world, node, local);
-        // As `game_backend::node_matrices` puts one in another.
-        const bool held = node.parent < row && nodes[node.parent].live;
-        placements_.push_back(placement_of(local, held ? &placements_[node.parent] : nullptr));
-        translations_.push_back(local.translation);
+        placements_.push_back(placement_at(world, row));
         const Placement& at = placements_.back();
         if (const auto surface = game_backend::navigation_surface(world, node, Mat4::identity());
             surface && surface->world == id) {
@@ -210,7 +237,8 @@ void NavigationAuthor::add_mesh(usize row, const AuthoredMesh& mesh) {
 void NavigationAuthor::add_terrain(usize row, const editor::TerrainPreview& terrain,
                                    const editor::FoliagePreview* foliage) {
     // The terrain stands where its node does and is turned by nothing.
-    const Vec3 origin = translations_[row];
+    const Placement& at = placements_[row];
+    const Vec3 origin{at.origin[0], at.origin[1], at.origin[2]};
     const f32 extent = terrain.region().extent;
     const bool trees = foliage != nullptr &&
                        add_strokes(origin, extent, foliage->strokes(terrain), foliage->keys());

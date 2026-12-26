@@ -1,0 +1,11 @@
+Measurements: place-nested-objects-once
+Linux, 24 cores, build/dev (Development), 2026-12-26. 4000 objects with a Transform and no body, the
+reference solver, integration.gameplay_play's stage. Median of 60 ticks of PlaySession::tick(), the range
+of 15 or more runs on a machine shared with other builds.
+
+                                   before            after
+no object below another            0.069 to 0.085    0.073 to 0.094 ms
+all but one below the first        0.069 to 0.088    0.156 to 0.191 ms
+chains of eight                    0.070 to 0.086    0.144 to 0.172 ms
+
+world_transforms over the same 4000, once a frame in the drawn frame: 0.046 to 0.095 ms.
