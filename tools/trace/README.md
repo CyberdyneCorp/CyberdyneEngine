@@ -1,12 +1,23 @@
 # `tools/trace/`
 
-Readers for the two artefacts `src/core/diagnostics/` writes. Layer 7; they depend on nothing in the
+Tools for the two artefacts `src/core/diagnostics/` writes. Layer 7; they depend on nothing in the
 engine, because their whole purpose is to be usable where the engine is not.
 
 | Tool | Reads | Recipe |
 |---|---|---|
 | `trace_inspect.py` | a `.cytrace` capture | `just diagnose-trace <file>` |
-| `crash_inspect.py` | a crash report | `just diagnose-crash [file]` |
+| `crash_inspect.py` | a crash report | `just diagnose-crash [file] [--symbols <archive>]` |
+| `logs.py` | the log lines in either | `just diagnose-logs <file> [--level warning]` |
+| `bundle.py` | either, and packs both with what goes with them | `just diagnose-bundle` |
+
+`just diagnose-profile <sample>` runs a sample with its trace open and prints the capture's summary.
+
+**The bundle** is a zip of the engine's own artefacts, converted by nothing: build identity, CY_
+options, logs, trace, crash report, and the reproduction artefact, replay and view state when there
+is one. `MANIFEST.txt` lists every part with its size and SHA-256, or says why it is absent, and
+`bundle.py --verify <zip>` checks it. A crash report alone fills the first five parts, because it
+carries the tails of the log and the trace. `test_bundle.py` covers it without a build, and
+`diagnostics.crash` packs one from a real crash.
 
 **Why Python, and why a second implementation.** `diagnostics-profiling-and-crash` requires that a
 capture is "openable without the game runtime" and that its identifiers "resolve to names from the

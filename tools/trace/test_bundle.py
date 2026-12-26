@@ -1,0 +1,164 @@
+#!/usr/bin/env python3
+"""The defect bundle: what it holds, what it says is absent, and what it refuses.
+
+`diagnostics.crash` packs a bundle from the report a real crash left. This covers the parts a crash
+of the probe does not have — a replay, a view state, a separate log — and every refusal. Needs no
+build. Run through `just ci-check`.
+"""
+
+from __future__ import annotations
+
+import subprocess
+import sys
+import tempfile
+import zipfile
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+
+REPORT = """\
+cyberdyne-crash-report 1
+engine_version: 0.9.0
+build_configuration: Shipping
+build_identity: build-0042
+os: Linux 6.8 x86_64
+
+[log] 2 of last 32
+  t=10 info save save.started
+  t=20 error save save.failed reason=full
+
+[trace] 1 of last 64
+  t=20 thread=0 log save save.failed a=4 b=0
+
+[end]
+"""
+QUIET_REPORT = REPORT.split("[log]")[0] + "[log] 0 of last 32\n\n[trace] 0 of last 64\n\n[end]\n"
+REPRODUCTION = """\
+cyberdyne-reproduction 1
+build_identity: build-0042
+
+[artefacts]
+replay_log: session.cylog
+capture:
+crash_report: crash-1.txt
+
+[end]
+"""
+
+
+def bundle(*arguments: object) -> subprocess.CompletedProcess:
+    return subprocess.run([sys.executable, str(HERE / "bundle.py"), *map(str, arguments)],
+                          capture_output=True, text=True, check=False)
+
+
+def manifest_of(path: Path) -> dict[str, str]:
+    with zipfile.ZipFile(path) as archive:
+        lines = archive.read("MANIFEST.txt").decode("utf-8").splitlines()[2:]
+    return {part: rest for part, _, rest in (line.partition(": ") for line in lines)}
+
+
+def repacked(source: Path, out: Path, drop: str = "", change: str = "") -> Path:
+    """The same bundle with one member left out or altered."""
+    with zipfile.ZipFile(source) as before, zipfile.ZipFile(out, "w") as after:
+        for name in before.namelist():
+            if name != drop:
+                after.writestr(name, before.read(name) + (b"!" if name == change else b""))
+    return out
+
+
+def everything_is_packed(work: Path) -> list[str]:
+    """Every part the requirement lists is in the bundle, the replay found through its artefact."""
+    out = work / "full.zip"
+    made = bundle("--crash", work / "crash-1.txt", "--log", work / "server.log",
+                  "--reproduction", work / "session.repro", "--view-state", work / "view.txt",
+                  "--build-dir", work / "tree", "--out", out)
+    if made.returncode != 0:
+        return [f"the bundle was not written: {made.stderr.strip()}"]
+    manifest = manifest_of(out)
+    failures = [f"{part} is {manifest.get(part, 'unmentioned')}"
+                for part in ("identity", "configuration", "logs", "trace", "crash", "reproduction",
+                             "replay", "view-state")
+                if manifest.get(part, "absent, ").startswith("absent, ")]
+    with zipfile.ZipFile(out) as archive:
+        for name, needle in (("identity.txt", "build-0042"), ("configuration.txt", "CY_AI=ON"),
+                             ("logs/session.log", "save.failed"), ("logs/server.log", "listening"),
+                             ("replay/session.cylog", "commands")):
+            if name not in archive.namelist() or needle not in archive.read(name).decode():
+                failures.append(f"{name} does not carry {needle!r}")
+        if "/home/" in archive.read("configuration.txt").decode():
+            failures.append("the configuration carries a path from this machine")
+    if bundle("--verify", out).returncode != 0:
+        failures.append("the bundle does not verify")
+    return failures
+
+
+def an_absence_is_explained(work: Path) -> list[str]:
+    """A part there is nothing for is in the manifest with its reason."""
+    out = work / "quiet.zip"
+    bundle("--crash", work / "quiet.txt", "--build-dir", work / "none", "--out", out)
+    manifest = manifest_of(out)
+    return [f"{part} is not explained: {manifest.get(part)!r}"
+            for part in ("configuration", "logs", "trace", "replay", "view-state")
+            if not manifest.get(part, "").startswith("absent, ")]
+
+
+def a_damaged_bundle_is_found(work: Path) -> list[str]:
+    out = work / "whole.zip"
+    bundle("--crash", work / "crash-1.txt", "--build-dir", work / "tree", "--out", out)
+    failures = []
+    for damage in ({"drop": "crash/crash-1.txt"}, {"change": "logs/session.log"},
+                   {"drop": "MANIFEST.txt"}):
+        if bundle("--verify", repacked(out, work / "damaged.zip", **damage)).returncode == 0:
+            failures.append(f"a bundle damaged by {damage} verified")
+    return failures
+
+
+def what_cannot_be_reported_is_refused(work: Path) -> list[str]:
+    failures = []
+    for name, arguments in (
+        ("a crash report that is not there", ("--crash", work / "nothing.txt")),
+        ("a replay that is not there", ("--crash", work / "crash-1.txt", "--replay", work / "no")),
+        ("a reproduction the engine did not write",
+         ("--crash", work / "crash-1.txt", "--reproduction", work / "server.log")),
+    ):
+        out = work / "refused.zip"
+        if bundle(*arguments, "--out", out).returncode == 0 or out.exists():
+            failures.append(f"{name} was accepted")
+    return failures
+
+
+def logs_are_filtered_by_level(work: Path) -> list[str]:
+    shown = subprocess.run([sys.executable, str(HERE / "logs.py"), str(work / "crash-1.txt"),
+                            "--level", "warning"], capture_output=True, text=True, check=False)
+    if "save.failed" not in shown.stdout or "save.started" in shown.stdout:
+        return [f"--level warning printed: {shown.stdout!r}"]
+    return []
+
+
+CASES = (everything_is_packed, an_absence_is_explained, a_damaged_bundle_is_found,
+         what_cannot_be_reported_is_refused, logs_are_filtered_by_level)
+
+
+def main() -> int:
+    failed = 0
+    with tempfile.TemporaryDirectory(prefix="cy-bundle-") as directory:
+        work = Path(directory)
+        for name, text in {"crash-1.txt": REPORT, "quiet.txt": QUIET_REPORT,
+                           "session.repro": REPRODUCTION, "session.cylog": "commands\n",
+                           "server.log": "listening\n", "view.txt": "camera 0 0 0\n"}.items():
+            (work / name).write_text(text, encoding="utf-8")
+        (work / "tree").mkdir()
+        (work / "tree" / "CMakeCache.txt").write_text(
+            "CY_AI:BOOL=ON\nCY_DEPS_CACHE:PATH=/home/ada/cache\n", encoding="utf-8")
+        for case in CASES:
+            failures = case(work)
+            failed += bool(failures)
+            print(f"{'fail' if failures else 'ok  '} {case.__name__.replace('_', ' ')}")
+            for failure in failures:
+                print(f"       {failure}", file=sys.stderr)
+    print(f"diagnostic bundle: {len(CASES) - failed}/{len(CASES)} passed")
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
