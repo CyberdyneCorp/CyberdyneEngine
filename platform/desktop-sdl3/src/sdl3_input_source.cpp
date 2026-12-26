@@ -179,7 +179,47 @@ using input::MouseControl;
 /// device whose events SDL makes at the pump, so a gamepad is told by its device instead.
 [[nodiscard]] bool is_hand_event(u32 type) noexcept {
     return (type >= SDL_EVENT_KEY_DOWN && type <= SDL_EVENT_TEXT_INPUT) ||
-           (type >= SDL_EVENT_MOUSE_MOTION && type <= SDL_EVENT_MOUSE_WHEEL);
+           (type >= SDL_EVENT_MOUSE_MOTION && type <= SDL_EVENT_MOUSE_WHEEL) ||
+           (type >= SDL_EVENT_FINGER_DOWN && type <= SDL_EVENT_FINGER_CANCELED) ||
+           (type >= SDL_EVENT_PINCH_BEGIN && type <= SDL_EVENT_PINCH_END) ||
+           (type >= SDL_EVENT_PEN_PROXIMITY_IN && type <= SDL_EVENT_PEN_AXIS);
+}
+
+[[nodiscard]] u8 modifiers_from_sdl(SDL_Keymod held) noexcept {
+    using input::KeyModifier;
+    const struct {
+        SDL_Keymod sdl;
+        KeyModifier modifier;
+    } table[] = {{SDL_KMOD_SHIFT, KeyModifier::Shift},   {SDL_KMOD_CTRL, KeyModifier::Control},
+                 {SDL_KMOD_ALT, KeyModifier::Alt},       {SDL_KMOD_GUI, KeyModifier::Super},
+                 {SDL_KMOD_CAPS, KeyModifier::CapsLock}, {SDL_KMOD_NUM, KeyModifier::NumLock}};
+    u32 modifiers = 0;
+    for (const auto& row : table) {
+        modifiers |= (held & row.sdl) != 0 ? static_cast<u32>(row.modifier) : 0U;
+    }
+    return static_cast<u8>(modifiers);
+}
+
+/// SDL's keycode for a character is its code point; every other key has a bit above them set.
+[[nodiscard]] u32 character_of(SDL_Keycode keycode) noexcept {
+    return (keycode & (SDLK_SCANCODE_MASK | SDLK_EXTENDED_MASK)) == 0 ? keycode : 0U;
+}
+
+[[nodiscard]] input::ContactPhase finger_phase(u32 type) noexcept {
+    switch (type) {
+        case SDL_EVENT_FINGER_DOWN:
+            return input::ContactPhase::Began;
+        case SDL_EVENT_FINGER_UP:
+            return input::ContactPhase::Ended;
+        case SDL_EVENT_FINGER_CANCELED:
+            return input::ContactPhase::Cancelled;
+        default:
+            return input::ContactPhase::Moved;
+    }
+}
+
+[[nodiscard]] bool is_over(input::ContactPhase phase) noexcept {
+    return phase == input::ContactPhase::Ended || phase == input::ContactPhase::Cancelled;
 }
 
 /// The trampoline. SDL takes a plain function pointer with its own signature, and
@@ -263,6 +303,11 @@ void Sdl3InputSource::detach() noexcept {
         }
     }
     gamepad_count_ = 0;
+    touch_ = {};
+    pen_ = {};
+    pen_state_ = {};
+    pen_down_ = false;
+    primary_down_ = false;
     server_ = nullptr;
 }
 
@@ -328,6 +373,156 @@ void Sdl3InputSource::forward_text(const char* text, bool composing,
     } while (!composing && offset < utf8.size());
 }
 
+void Sdl3InputSource::forward_key(const void* sdl_event, Nanoseconds timestamp) noexcept {
+    const SDL_KeyboardEvent& key = static_cast<const SDL_Event*>(sdl_event)->key;
+    input::KeyEvent event;
+    event.timestamp = timestamp;
+    event.device = keyboard_;
+    event.key = key_from_scancode(key.scancode);
+    event.keycode = character_of(key.key);
+    event.modifiers = modifiers_from_sdl(key.mod);
+    event.pressed = key.down;
+    event.repeat = key.repeat;
+    server_->submit_key(event);
+}
+
+bool Sdl3InputSource::connect_contact_device(input::DeviceId& device, const char* name,
+                                             Nanoseconds timestamp) noexcept {
+    if (!device.is_null()) {
+        return true;
+    }
+    // On the first contact, not in attach(): SDL lists no touchscreen until it is touched on some
+    // platforms, and a device nobody has is one a menu would offer.
+    input::DeviceDescription description;
+    description.kind = DeviceKind::Touch;
+    description.hardware_id = Name::intern(name);
+    description.display_name = description.hardware_id;
+    const auto connected = server_->devices().connect(description, timestamp);
+    if (connected) {
+        device = *connected;
+    }
+    return connected.has_value();
+}
+
+void Sdl3InputSource::forward_contact(const input::ContactEvent& contact, bool bindable) noexcept {
+    using input::TouchControl;
+    server_->submit_contact(contact);
+    if (!bindable) {
+        return;
+    }
+    const auto send = [&](TouchControl control, f32 value) {
+        forward(contact.device, input::touch_control(control), value, contact.timestamp);
+    };
+    send(TouchControl::PositionX, contact.x);
+    send(TouchControl::PositionY, contact.y);
+    send(TouchControl::Pressure, contact.pressure);
+    if (contact.phase == input::ContactPhase::Began) {
+        send(TouchControl::Primary, 1.0F);
+    } else if (is_over(contact.phase)) {
+        send(TouchControl::Primary, 0.0F);
+    }
+}
+
+void Sdl3InputSource::forward_finger(const void* sdl_event, Nanoseconds timestamp) noexcept {
+    const SDL_TouchFingerEvent& finger = static_cast<const SDL_Event*>(sdl_event)->tfinger;
+    if (!connect_contact_device(touch_, "sdl3/touch", timestamp)) {
+        ++ignored_;
+        return;
+    }
+    input::ContactEvent contact;
+    contact.timestamp = timestamp;
+    contact.device = touch_;
+    contact.contact = static_cast<u64>(finger.fingerID);
+    contact.phase = finger_phase(finger.type);
+    contact.pressure = is_over(contact.phase) ? 0.0F : finger.pressure;
+    // SDL gives a finger as a part of its window, which the mapping's units are pixels of. Over no
+    // window it stays a part.
+    contact.x = finger.x;
+    contact.y = finger.y;
+    int width = 0;
+    int height = 0;
+    if (SDL_GetWindowSize(SDL_GetWindowFromID(finger.windowID), &width, &height)) {
+        contact.x = mapping_.x(finger.x * static_cast<f32>(width));
+        contact.y = mapping_.y(finger.y * static_cast<f32>(height));
+    }
+    if (contact.phase == input::ContactPhase::Began && !primary_down_) {
+        primary_down_ = true;
+        primary_finger_ = contact.contact;
+    }
+    const bool primary = primary_down_ && primary_finger_ == contact.contact;
+    forward_contact(contact, primary);
+    if (primary && is_over(contact.phase)) {
+        primary_down_ = false;
+    }
+}
+
+void Sdl3InputSource::forward_pen(const void* sdl_event, Nanoseconds timestamp) noexcept {
+    using input::ContactPhase;
+    const auto& event = *static_cast<const SDL_Event*>(sdl_event);
+    if (!connect_contact_device(pen_, "sdl3/pen", timestamp)) {
+        ++ignored_;
+        return;
+    }
+    input::ContactEvent& pen = pen_state_;
+    pen.timestamp = timestamp;
+    pen.device = pen_;
+    pen.pen = true;
+    pen.phase = pen_down_ ? ContactPhase::Moved : ContactPhase::Hovering;
+    // `which` and the position are at the same place in none of SDL's pen structures.
+    switch (event.type) {
+        case SDL_EVENT_PEN_DOWN:
+        case SDL_EVENT_PEN_UP:
+            pen.contact = event.ptouch.which;
+            pen.x = mapping_.x(event.ptouch.x);
+            pen.y = mapping_.y(event.ptouch.y);
+            pen_down_ = event.ptouch.down;
+            pen.phase = pen_down_ ? ContactPhase::Began : ContactPhase::Ended;
+            break;
+        case SDL_EVENT_PEN_MOTION:
+            pen.contact = event.pmotion.which;
+            pen.x = mapping_.x(event.pmotion.x);
+            pen.y = mapping_.y(event.pmotion.y);
+            break;
+        case SDL_EVENT_PEN_AXIS:
+            pen.contact = event.paxis.which;
+            if (event.paxis.axis == SDL_PEN_AXIS_PRESSURE) {
+                pen.pressure = event.paxis.value;
+            } else if (event.paxis.axis == SDL_PEN_AXIS_XTILT) {
+                pen.tilt_x = event.paxis.value;
+            } else if (event.paxis.axis == SDL_PEN_AXIS_YTILT) {
+                pen.tilt_y = event.paxis.value;
+            }
+            break;
+        default:
+            // Taken away. One lifted first was over already, and says nothing more.
+            if (!pen_down_) {
+                return;
+            }
+            pen_down_ = false;
+            pen.phase = ContactPhase::Cancelled;
+            break;
+    }
+    if (is_over(pen.phase)) {
+        pen.pressure = 0.0F;
+    }
+    forward_contact(pen, true);
+}
+
+void Sdl3InputSource::forward_pinch(const void* sdl_event, Nanoseconds timestamp) noexcept {
+    const SDL_PinchFingerEvent& pinch = static_cast<const SDL_Event*>(sdl_event)->pinch;
+    input::PinchEvent event;
+    event.timestamp = timestamp;
+    event.phase = input::GesturePhase::Changed;
+    if (pinch.type == SDL_EVENT_PINCH_BEGIN) {
+        event.phase = input::GesturePhase::Began;
+    } else if (pinch.type == SDL_EVENT_PINCH_END) {
+        event.phase = input::GesturePhase::Ended;
+    }
+    // SDL sets a scale on updates alone.
+    event.scale = event.phase == input::GesturePhase::Changed ? pinch.scale : 1.0F;
+    server_->submit_pinch(event);
+}
+
 void Sdl3InputSource::open_gamepad(u32 instance_id, Nanoseconds timestamp) noexcept {
     if (gamepad_count_ == kMaxGamepads || !gamepad(instance_id).is_null()) {
         return;
@@ -391,6 +586,7 @@ void Sdl3InputSource::on_event(const void* sdl_event) noexcept {
     switch (event.type) {
         case SDL_EVENT_KEY_DOWN:
         case SDL_EVENT_KEY_UP: {
+            forward_key(sdl_event, timestamp);
             if (event.key.repeat) {
                 // A repeat is not a transition: the key never came up. Forwarding it would report a
                 // press the player did not make. Repetition is `TriggerKind::Pulse`'s job, on the
@@ -490,6 +686,27 @@ void Sdl3InputSource::on_event(const void* sdl_event) noexcept {
             forward(device, input::gamepad_control(axis_from_sdl(axis)), value, timestamp);
             return;
         }
+
+        case SDL_EVENT_FINGER_DOWN:
+        case SDL_EVENT_FINGER_UP:
+        case SDL_EVENT_FINGER_MOTION:
+        case SDL_EVENT_FINGER_CANCELED:
+            forward_finger(sdl_event, timestamp);
+            return;
+
+        case SDL_EVENT_PEN_PROXIMITY_OUT:
+        case SDL_EVENT_PEN_DOWN:
+        case SDL_EVENT_PEN_UP:
+        case SDL_EVENT_PEN_MOTION:
+        case SDL_EVENT_PEN_AXIS:
+            forward_pen(sdl_event, timestamp);
+            return;
+
+        case SDL_EVENT_PINCH_BEGIN:
+        case SDL_EVENT_PINCH_UPDATE:
+        case SDL_EVENT_PINCH_END:
+            forward_pinch(sdl_event, timestamp);
+            return;
 
         case SDL_EVENT_TEXT_EDITING:
             forward_text(event.edit.text, true, timestamp);
