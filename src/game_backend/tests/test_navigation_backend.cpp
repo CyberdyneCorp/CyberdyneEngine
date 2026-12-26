@@ -526,12 +526,14 @@ constexpr Vec3 kWallTo{9.5F, 0.0F, 11.5F};
 struct Troop {
     CyEntity members[kGroup] = {};
 
-    explicit Troop(Level& level) noexcept {
+    /// `shuffle` moves each by centimetres, in a way of its own.
+    explicit Troop(Level& level, u32 shuffle = 0, f32 radius = 0.35F) noexcept {
         for (u32 index = 0; index < kGroup; ++index) {
             const u32 row = index / 5U;
-            members[index] = level.agent(Vec3{0.5F + (static_cast<f32>(index % 5U) * 0.9F), 0.0F,
-                                              0.7F + (static_cast<f32>(row) * 0.9F)},
-                                         0.35F);
+            const f32 off = 0.01F * static_cast<f32>((index * 7U * shuffle) % 11U);
+            members[index] = level.agent(Vec3{0.5F + (static_cast<f32>(index % 5U) * 0.9F) + off,
+                                              0.0F, 0.7F + (static_cast<f32>(row) * 0.9F)},
+                                         radius);
         }
     }
 
@@ -592,6 +594,60 @@ CY_TEST_CASE("a group walks round a wall on one field, without a path search for
             CY_CHECK_GT(std::hypot(ends[a][0] - ends[b][0], ends[a][2] - ends[b][2]), 0.4F);
         }
     }
+}
+
+namespace {
+
+/// Longer than any march through the doorway should take: the worst of 300 took 1,725 ticks.
+constexpr u32 kLongestMarch = 2300;
+
+/// How long a troop, each of it moved by centimetres in the way of `shuffle`, takes until all of it
+/// stands about `middle`. `kLongestMarch` when somebody still does not.
+u32 ticks_to_stand(u32 shuffle, f32 radius, Vec3 middle) noexcept {
+    Level level(true);
+    const Troop troop(level, shuffle, radius);
+    const Vec3 target{middle.x + (0.03F * static_cast<f32>(shuffle % 7U)), 0.0F,
+                      middle.z + (0.05F * static_cast<f32>(shuffle % 5U))};
+    level.tick([&] { CY_REQUIRE(troop.send(level, target) == CY_RESULT_OK); });
+    const auto walks = [&level](CyEntity member) {
+        return level.state(member).status != static_cast<u32>(CY_NAV_PATH_STATUS_ARRIVED);
+    };
+    u32 ticks = 0;
+    while (ticks < kLongestMarch && std::ranges::any_of(troop.members, walks)) {
+        level.tick();
+        ++ticks;
+    }
+    CY_TEST_MESSAGE("march ", shuffle, " took ", ticks, " ticks");
+    return ticks;
+}
+
+}  // namespace
+
+// REGRESSION, five marches, each a case of its own for its budget. In which march somebody was late
+// hung on centimetres, and so on the machine: 11 of 40 of the first kind.
+//
+// The last one walked at the others for ever when they stopped it a little farther out than the
+// group reaches.
+CY_TEST_CASE("the last through a doorway the others fill stands") {
+    CY_CHECK_LT(ticks_to_stand(3U, 0.45F, Vec3{10.0F, 0.0F, 14.5F}), kLongestMarch);
+}
+
+CY_TEST_CASE("the last through a doorway the others fill stands, started a little differently") {
+    CY_CHECK_LT(ticks_to_stand(6U, 0.45F, Vec3{10.0F, 0.0F, 14.5F}), kLongestMarch);
+}
+
+CY_TEST_CASE("the last through a doorway the others fill stands, started differently again") {
+    CY_CHECK_LT(ticks_to_stand(7U, 0.45F, Vec3{10.0F, 0.0F, 14.5F}), kLongestMarch);
+}
+
+// Shoulder to shoulder counted as inside another, so it was given 32 places instead of four, and
+// waited a second for each.
+CY_TEST_CASE("one that touches another does not wait for places it cannot get to") {
+    CY_CHECK_LT(ticks_to_stand(11U, 0.35F, Vec3{11.0F, 0.0F, 13.0F}), kLongestMarch);
+}
+
+CY_TEST_CASE("one in a crowd without room soon stops trying places") {
+    CY_CHECK_LT(ticks_to_stand(6U, 0.45F, Vec3{10.0F, 0.0F, 11.0F}), kLongestMarch);
 }
 
 CY_TEST_CASE("one sent where another stands goes to the place beside it, and pushes at nobody") {

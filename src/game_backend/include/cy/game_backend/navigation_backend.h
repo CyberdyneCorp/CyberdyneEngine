@@ -262,6 +262,11 @@ private:
     /// Whether the agent is in nobody who stands.
     [[nodiscard]] bool stands_clear(const Agent& agent, const navigation::NavAgent& component,
                                     const Group& group) noexcept;
+    /// Whether nobody who still walks may make room for the agent: one of its group nearer the
+    /// target, or one of no group or another beside it.
+    [[nodiscard]] bool has_nobody_to_wait_for(const Agent& agent,
+                                              const navigation::NavAgent& component,
+                                              const Group& group) noexcept;
     [[nodiscard]] bool may_stand(const Agent& agent, const navigation::NavAgent& component,
                                  const Group& group) noexcept;
     void steer_in_group(Agent& agent, navigation::NavAgent& component, f32 dt) noexcept;

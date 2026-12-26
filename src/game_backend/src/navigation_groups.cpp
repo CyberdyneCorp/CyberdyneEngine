@@ -33,9 +33,13 @@ constexpr f32 kSpareSlots = 0.5F;
 constexpr u32 kFewestSpare = 8;
 /// How many places a member tries; and how near another may be to one, in slots, for it to be free.
 constexpr u32 kMovesOver = 4;
-/// And how many while it is in somebody, as the crowd may leave it.
-constexpr u32 kMostMovesOver = 32;
+/// And how many while it is in somebody, as the crowd may leave it. Each is a second or more in
+/// which it is seen to go nowhere, so where there is no room for all this is not many.
+constexpr u32 kMostMovesOver = 8;
 constexpr f32 kFreeSlots = 0.8F;
+/// The share of two radii from which one is beside another and not in it: a crowd at rest leaves
+/// its members shoulder to shoulder, a centimetre either way.
+constexpr f32 kTouchingBodies = 0.9F;
 /// From how far, in slots, a member sees whether its place is still free.
 constexpr f32 kClaimSlots = 4.0F;
 /// The share of its pace at which a member still gets nearer. One that creeps through those who
@@ -319,11 +323,26 @@ bool NavigationAdapter::stands_clear(const Agent& agent, const NavAgent& compone
                                      const Group& group) noexcept {
     return std::ranges::none_of(agents_, [&](const Agent& other) {
         const NavAgent& theirs = component_of(other);
-        const f32 bodies = component.avoidance.radius + theirs.avoidance.radius;
+        const f32 bodies = (component.avoidance.radius + theirs.avoidance.radius) * kTouchingBodies;
         return other.entity != agent.entity && other.world == agent.world &&
                theirs.status != NavPathStatus::Following &&
                horizontal_distance(theirs.position, component.position) <
                    std::min(bodies, group.spacing * kFreeSlots);
+    });
+}
+
+bool NavigationAdapter::has_nobody_to_wait_for(const Agent& agent, const NavAgent& component,
+                                               const Group& group) noexcept {
+    const f32 left = group.field.cost_at(component.position);
+    return std::ranges::none_of(agents_, [&](const Agent& other) {
+        const NavAgent& theirs = component_of(other);
+        if (other.entity == agent.entity || other.world != agent.world ||
+            theirs.status != NavPathStatus::Following) {
+            return false;
+        }
+        return other.group == group.id ? group.field.cost_at(theirs.position) < left
+                                       : horizontal_distance(theirs.position, component.position) <=
+                                             group.spacing * kClaimSlots;
     });
 }
 
@@ -332,8 +351,11 @@ bool NavigationAdapter::may_stand(const Agent& agent, const NavAgent& component,
     // Behind those who walk is a queue, which moves on; not for one that has been given another
     // place, which is past it. By the walk that is left, so that nobody stands on the wrong side of
     // a wall.
+    // Farther out it is as far as it gets when nobody who walks may still make room. So the first
+    // of those who walk can always end its walk, and with that everybody does.
     if ((agent.stalled >= kPatienceSeconds || agent.moved_over > 0) &&
-        group.field.cost_at(component.position) <= group.settle) {
+        (group.field.cost_at(component.position) <= group.settle ||
+         has_nobody_to_wait_for(agent, component, group))) {
         return true;
     }
     // Behind one of the group that stands: a doorway they fill is as far as anybody gets.
