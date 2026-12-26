@@ -164,7 +164,7 @@ in this table rather than a gate.
 |---|---:|---:|---:|
 | compiled in, no trace open | 4–5 | 4–5 | 5–9 |
 | no trace, crash handler installed, verbose record | 4 | 4 | 7 |
-| no trace, crash handler installed, log line kept for the report | 67 | | |
+| no trace, crash handler installed, log line kept for the report | 67–78 | | |
 | log record below the level floor | 0.6 | | |
 | open, recording, artefact to `/dev/null` | 30–37 | 32–39 | 60–73 |
 | open, recording, artefact to disk (77 MB written) | ~43 | ~46 | ~85 |
