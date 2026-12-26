@@ -528,8 +528,9 @@ struct Troop {
 
     explicit Troop(Level& level) noexcept {
         for (u32 index = 0; index < kGroup; ++index) {
+            const u32 row = index / 5U;
             members[index] = level.agent(Vec3{0.5F + (static_cast<f32>(index % 5U) * 0.9F), 0.0F,
-                                              0.7F + (static_cast<f32>(index / 5U) * 0.9F)},
+                                              0.7F + (static_cast<f32>(row) * 0.9F)},
                                          0.35F);
         }
     }

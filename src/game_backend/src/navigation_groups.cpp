@@ -69,12 +69,12 @@ constexpr f32 kMostCells = 262'144.0F;
 }  // namespace
 
 NavigationAdapter::Group* NavigationAdapter::find_group(u32 id) noexcept {
-    const auto found = std::ranges::find(groups_, id, &Group::id);
+    auto* const found = std::ranges::find(groups_, id, &Group::id);
     return id != 0 && found != groups_.end() ? &*found : nullptr;
 }
 
 const NavigationAdapter::Group* NavigationAdapter::find_group(u32 id) const noexcept {
-    const auto found = std::ranges::find(groups_, id, &Group::id);
+    const auto* const found = std::ranges::find(groups_, id, &Group::id);
     return id != 0 && found != groups_.end() ? &*found : nullptr;
 }
 

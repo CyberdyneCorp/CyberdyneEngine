@@ -316,9 +316,10 @@ CY_TEST_CASE("a group's slots are near the target, apart, and each taken once") 
         for (u32 other = 0; other < index; ++other) {
             CY_CHECK_GE(length(slots[index] - slots[other]), 0.99F);
         }
+        const u32 row = index / 4U;
         CY_REQUIRE(members
                        .push_back(Vec3{0.5F + static_cast<f32>(index % 4U), 0.0F,
-                                       0.5F + static_cast<f32>(index / 4U)})
+                                       0.5F + static_cast<f32>(row)})
                        .has_value());
     }
     Array<u32> taken(allocator());
