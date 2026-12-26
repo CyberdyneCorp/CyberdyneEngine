@@ -607,6 +607,20 @@ as long as that layout is.
 through `var_make_string` / `var_make_bytes` and released after the call, so no engine allocation
 outlives it.
 
+### Where a node is
+
+A node has two places, and they are the same only for one with no parent:
+
+| Place | Read | Write | Use it for |
+|---|---|---|---|
+| Under its parent | the fields of `cy::scene::LocalTransform` | the same fields | moving and turning the node |
+| In the world | `try SceneTree.pose(of: entity)` | — | a character's `start`, an agent's goal, a ray, a sound, how far away something is |
+
+The place in the world is the engine's `cy::scene::WorldTransform`, worked out once a tick after the
+behaviours have run. So it is right from `onReady` on, and a `LocalTransform` written in this tick
+shows in it in the next one. Pass the position alone to a character — `Pose(position:)` — because the
+rotation given to `start` turns the capsule itself.
+
 ### Systems: scheduled by the engine
 
 A system is a function whose query **is** its access declaration:
@@ -830,6 +844,9 @@ call throws `.unavailable` during the physics step. Within a fixed step writes a
 ```swift
 hero = Entity(bits: world.createEntity())
 try CharacterController.create(on: hero, .init(radius: 0.4, layer: 2, start: Pose(position: p)))
+// A character for a node that is already in the scene stands where the node stands:
+let start = Pose(position: try SceneTree.pose(of: entity).position)
+try CharacterController.create(on: entity, .init(radius: 0.4, start: start))
 
 override func onFixedUpdate(_ delta: Double) throws {
     let character = CharacterController(hero)
@@ -846,6 +863,10 @@ the frame rate — and the `state` (`ground`, `groundEntity`, `position`, `veloc
 `platformVelocity`, `touchingCeiling`, `touchingWall`, `steppedUp`) reads back at once. The
 character's kinematic body carries the entity, so `Physics.raycast` names it, and ignore lists can
 skip it. `create` and `destroy` are `onFixedUpdate` or initialisation.
+
+`start` is a place in the **world**, and so is `state.position`. The translation of a node's
+`LocalTransform` is its place under its parent, and starts a character in the wrong place when the node
+is below another; see [where a node is](#where-a-node-is).
 
 ### Animation (ABI 1.7)
 

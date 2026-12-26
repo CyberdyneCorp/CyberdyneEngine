@@ -3,6 +3,7 @@
 //
 //     let camera = SceneTree.find("../Camera", from: entity)     // relative to a node
 //     let player = SceneTree.find("/Level/Player")               // absolute, from the root
+//     let stands = try SceneTree.pose(of: entity)                // in the world, whatever it is below
 //
 // Callable in every phase: the tree's shape is simulation state and names are unique among
 // siblings, so a path names one node or none on every run. Most behaviours never call this directly
@@ -22,5 +23,29 @@ public enum SceneTree {
             (try? engine.nodeFind(from: node.bits, path: text, into: &found)) != nil
         }
         return resolved ? Entity(bits: found) : nil
+    }
+
+    /// Where `node` stands and how it is turned **in the world**, under everything it is below.
+    ///
+    /// `cy::scene::LocalTransform`, which a behaviour writes to move its node, is the place under the
+    /// PARENT: the two are the same only for a node with no parent. Whatever takes a place in the
+    /// world — `CharacterController.Description.start`, `NavAgent.move(to:)`, a ray, a sound — takes
+    /// this one.
+    ///
+    /// It is the engine's `cy::scene::WorldTransform`, worked out once a tick after the behaviours
+    /// have run. So it is right from `onReady` on, and a place written in this tick shows in the next.
+    ///
+    /// Throws when no engine is bound, or `node` is destroyed or not in the scene.
+    public static func pose(of node: Entity) throws -> Pose {
+        _ = try GameServices.engine()
+        guard let world = Runtime.world else { throw CyberdyneError.invalidHandle }
+        let component = world.find(component: "cy::scene::WorldTransform")
+        // The reflected fields: rotation x, y, z, w, then translation x, y, z, then scale.
+        func field(_ index: UInt32) throws -> Float {
+            try world.float(node, component, field: index)
+        }
+        return Pose(
+            position: Vec3(x: try field(4), y: try field(5), z: try field(6)),
+            rotation: Quat(x: try field(0), y: try field(1), z: try field(2), w: try field(3)))
     }
 }
