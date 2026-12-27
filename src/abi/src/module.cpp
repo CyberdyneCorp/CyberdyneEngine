@@ -199,7 +199,11 @@ void ModuleImage::close() noexcept {
 // -----------------------------------------------------------------------------
 
 BehaviourRuntime::BehaviourRuntime(Allocator& allocator, Host& host) noexcept
-    : allocator_(allocator), host_(host), images_(allocator), instances_(allocator) {}
+    : allocator_(allocator),
+      host_(host),
+      images_(allocator),
+      instances_(allocator),
+      free_slots_(allocator) {}
 
 BehaviourRuntime::~BehaviourRuntime() {
     // Destroy through the vtable of the generation that created each instance. Retired images are
@@ -332,6 +336,13 @@ Expected<u32, Error> BehaviourRuntime::create(const char* type_name, CyEntity en
     live.record = record;
     live.entity = entity;
     live.generation = record->generation;
+    live.created_in = dispatches_;
+    if (!free_slots_.empty()) {
+        const u32 slot = free_slots_.back();
+        free_slots_.pop_back();
+        instances_[slot] = live;
+        return slot;
+    }
     if (Status pushed = instances_.push_back(live); !pushed) {
         record->vtable.destroy(created, record->vtable.user_data);
         return make_unexpected(pushed.error());
@@ -343,9 +354,11 @@ Status BehaviourRuntime::destroy(u32 slot) noexcept {
     if (slot >= instances_.size() || instances_[slot].instance == nullptr) {
         return fail(ErrorCode::NotFound, "no live instance in that slot");
     }
-    BehaviourInstance& live = instances_[slot];
+    // Gone before its callback runs, which may create another and move all of them.
+    const BehaviourInstance live = instances_[slot];
+    instances_[slot].instance = nullptr;
     live.record->vtable.destroy(live.instance, live.record->vtable.user_data);
-    live.instance = nullptr;
+    (void)free_slots_.push_back(slot);  // a slot that is not kept is not used again, no more
     return ok();
 }
 
@@ -355,11 +368,11 @@ void BehaviourRuntime::fixed_update(f32 dt) noexcept {
     // leave the phase set. `add-swift-game-api`.
     host_.game.clock.fixed_delta = static_cast<f64>(dt);
     const game::PhaseScope phase(host_.game.clock, CY_PHASE_FIXED_UPDATE);
-    for (BehaviourInstance& live : instances_) {
-        if (live.instance != nullptr && live.record->vtable.fixed_update != nullptr) {
+    dispatch([dt](const BehaviourInstance& live) {
+        if (live.record->vtable.fixed_update != nullptr) {
             live.record->vtable.fixed_update(live.instance, dt, live.record->vtable.user_data);
         }
-    }
+    });
 }
 
 void BehaviourRuntime::frame_update(f32 dt) noexcept {
@@ -367,11 +380,11 @@ void BehaviourRuntime::frame_update(f32 dt) noexcept {
     // vtable left the entry null — is skipped, and costs one comparison.
     host_.game.clock.frame_delta = static_cast<f64>(dt);
     const game::PhaseScope phase(host_.game.clock, CY_PHASE_FRAME_UPDATE);
-    for (BehaviourInstance& live : instances_) {
-        if (live.instance != nullptr && live.record->vtable.frame_update != nullptr) {
+    dispatch([dt](const BehaviourInstance& live) {
+        if (live.record->vtable.frame_update != nullptr) {
             live.record->vtable.frame_update(live.instance, dt, live.record->vtable.user_data);
         }
-    }
+    });
 }
 
 bool BehaviourRuntime::tree_callback(u32 slot, TreeCallback callback) noexcept {
@@ -412,14 +425,12 @@ u32 BehaviourRuntime::ui_event(const CyUiEvent& event) noexcept {
     // null, so such an instance simply takes no interface events.
     const game::PhaseScope phase(host_.game.clock, CY_PHASE_FRAME_UPDATE);
     u32 delivered = 0;
-    for (const BehaviourInstance& live : instances_) {
-        if (live.instance == nullptr || live.entity != event.owner ||
-            live.record->vtable.ui_event == nullptr) {
-            continue;
+    dispatch([&event, &delivered](const BehaviourInstance& live) {
+        if (live.entity == event.owner && live.record->vtable.ui_event != nullptr) {
+            live.record->vtable.ui_event(live.instance, &event, live.record->vtable.user_data);
+            ++delivered;
         }
-        live.record->vtable.ui_event(live.instance, &event, live.record->vtable.user_data);
-        ++delivered;
-    }
+    });
     return delivered;
 }
 
@@ -428,14 +439,12 @@ u32 BehaviourRuntime::collision(const CyCollisionEvent& event) noexcept {
     // null, so such an instance simply takes no collision events.
     const game::PhaseScope phase(host_.game.clock, CY_PHASE_FIXED_UPDATE);
     u32 delivered = 0;
-    for (const BehaviourInstance& live : instances_) {
-        if (live.instance == nullptr || live.entity != event.entity ||
-            live.record->vtable.collision == nullptr) {
-            continue;
+    dispatch([&event, &delivered](const BehaviourInstance& live) {
+        if (live.entity == event.entity && live.record->vtable.collision != nullptr) {
+            live.record->vtable.collision(live.instance, &event, live.record->vtable.user_data);
+            ++delivered;
         }
-        live.record->vtable.collision(live.instance, &event, live.record->vtable.user_data);
-        ++delivered;
-    }
+    });
     return delivered;
 }
 
