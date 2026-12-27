@@ -8,8 +8,8 @@
                  with no shader compiler refuses the map, and packages a copy in one colour.
   3. PLAYED      unpacked outside the checkout, with a recorded hand: a box round the army selects all two
                  hundred, a right click sends them through the pass, and every one arrives. Nobody is
-                 inside a wall on the way, and at the end no two stand in one place. Twice, with the same
-                 digest of every tick. The cursor is never taken.
+                 inside a wall on the way, and at the end no two stand in one place. A second time, through
+                 the pass, with the same digest of every tick. The cursor is never taken.
   4. AS PLAY     the editor's Play mode over the same export, module and hand gives the same digest.
 
 `smoke.rts_game_controls` (`--controls`) does the first two as well, and then
@@ -89,11 +89,17 @@ class Game:
         self.command = [executable_of(root, RIDGE)]
         self.scratch = scratch
 
-    def play(self, name: str, script: Path, frames: int) -> tuple[str, str]:
+    def play(self, name: str, script: Path, frames: int, looks: list | None = None) -> tuple[str, str]:
+        """The state at the end and what the game said."""
         environment = clean_environment(self.scratch / "users" / name, traced=False)
-        state, result = played(self.command, self.scratch, name, script, None, environment,
+        state, result = played([*self.command, *(looks or [])], self.scratch, name, script, None, environment,
                                frames=frames)
         return state, result.stdout
+
+    def watched(self, name: str, script: Path, frames: int, at: tuple[int, ...]) -> tuple[str, str, list[str]]:
+        """As `play`, and the state after each of the frames `at` on the way."""
+        end, said = self.play(name, script, frames, ["--state-at", ",".join(map(str, at))])
+        return end, said, [(self.scratch / f"{name}.state.{frame}").read_text() for frame in at]
 
     def hand(self, name: str, lines: list[str], frames: int) -> str:
         script = self.scratch / f"{name}.input"
@@ -130,18 +136,17 @@ def inside_a_wall(at: tuple[float, float]) -> bool:
 
 def act_march(game: Game, as_play: Callable[[int], str], report: Report) -> None:
     """`as_play` is the same march in the editor's Play mode, for so many frames."""
-    def march(name: str, frames: int) -> Callable:
-        return lambda: game.play(name, MARCH, frames)
+    # An unoptimised build plays slowly: the second time is as far as the last look on the way, and Play
+    # mode's is to the end.
+    def marched(name: str, frames: int) -> list:
+        return together(lambda: game.watched(name, MARCH, frames, ON_THE_WAY),
+                        lambda: game.play(f"{name}-second", MARCH, ON_THE_WAY[-1]),
+                        lambda: as_play(frames))
 
-    frames = THERE
-    (first, said), (second, _), reference, *way = together(
-        march("first", frames), march("second", frames), lambda: as_play(THERE),
-        *(march(f"way-{frame}", frame) for frame in ON_THE_WAY))
+    (first, said, way), (second, _), reference = marched("first", THERE)
     if whole(first, "export Commander.arrived") < ARMY:
-        frames = LONGEST
-        (first, said), (second, _), reference = together(
-            march("longer", frames), march("longer-second", frames), lambda: as_play(LONGEST))
-    expect(first == second, "the same hand gave two different runs")
+        (first, said, way), (second, _), reference = marched("longer", LONGEST)
+    expect(way[-1] == second, "the same hand gave two different runs")
     counts = {name: whole(first, f"export Commander.{name}")
               for name in ("soldiers", "selected", "orders", "arrived")}
     expect(counts == {"soldiers": ARMY, "selected": ARMY, "orders": 1, "arrived": ARMY},
@@ -157,7 +162,7 @@ def act_march(game: Game, as_play: Callable[[int], str], report: Report) -> None
                f"nearest two {nearest:.2f} m, farthest {farthest:.1f} m from the banner")
     report.did("the same hand gives the same digest twice, and the cursor is left free",
                first.splitlines()[0])
-    for frame, (state, _) in zip(ON_THE_WAY, way):
+    for frame, state in zip(ON_THE_WAY, way):
         within = [at for at in soldiers(state) if inside_a_wall(at)]
         expect(not within, f"at frame {frame} soldiers are inside a wall: {within}")
     report.did("nobody goes through a wall on the way", f"looked at frames {ON_THE_WAY}")

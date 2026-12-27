@@ -12,7 +12,8 @@
                  them on like any other.
   5. KEPT        at every moment looked at, the stock is what there was at first, and what has gone from the
                  sources less what is on somebody's back and what was paid; and nobody is in a building.
-  6. AS PLAY     twice the same digest of every tick, and the editor's Play mode gives it too.
+  6. AS PLAY     the editor's Play mode gives the same digest of every tick, and so does the package a second
+                 time, as far as the barracks.
 """
 
 from __future__ import annotations
@@ -38,7 +39,9 @@ from test_rts_game import ARMY, LEVEL, SAMPLE, Game, in_play_mode, place, togeth
 HAND = SAMPLE / "play" / "found-a-barracks.input"
 #: The frames looked at. In the last one everybody is where they were sent.
 REFUSED, UNPAID, BUILT, TRAINED, END = 110, 600, 1320, 2450, 2900
-FRAMES = (REFUSED, 118, UNPAID, 800, 1000, BUILT, 1500, 1800, 2100, TRAINED, END)
+#: How far the package plays it a second time. Play mode plays it a second time to the end.
+AGAIN = 1500
+FRAMES = (REFUSED, 118, UNPAID, 800, 1000, BUILT, AGAIN, 1800, 2100, TRAINED, END)
 #: What the hand asks for, and what the game asks for it: gold, wood. samples/12-rts/project/game/Building.swift.
 AT_FIRST = (300, 300)
 PRICES = {"Barracks": (100, 150), "Storehouse": (0, 100)}
@@ -170,19 +173,19 @@ def act_kept(seen: dict[int, Economy], report: Report) -> None:
 def play_through(build: package.Build, scratch: Path, report: Report) -> None:
     world = packageable(build, package.AuthoredWorld(LEVEL.sample, LEVEL.export), scratch, report)
     game = Game(act_package(build, world, scratch, report), scratch)
-    states = together(*[lambda frame=frame: game.play(f"at-{frame}", HAND, frame)[0] for frame in FRAMES],
-                      lambda: game.play("again", HAND, END)[0],
-                      lambda: in_play_mode(build, world, scratch, END, HAND))
+    # Looked at in one play: an unoptimised build plays too slowly for one to each look.
+    (_, _, states), (again, _), reference = together(
+        lambda: game.watched("watched", HAND, END, FRAMES), lambda: game.play("again", HAND, AGAIN),
+        lambda: in_play_mode(build, world, scratch, END, HAND))
     seen = {frame: Economy(state) for frame, state in zip(FRAMES, states)}
     act_gathered(seen, report)
     act_built(seen, report)
     act_trained(seen, report)
     act_kept(seen, report)
-    again, reference = states[len(FRAMES):]
-    expect(again == seen[END].state, "the same hand gave two different runs")
+    expect(again == seen[AGAIN].state, "the same hand gave two different runs")
     expect(reference == seen[END].state, "the package and Play mode differ")
-    report.did("the same hand gives the same digest twice, and in the editor's Play mode",
-               again.splitlines()[0])
+    report.did("the same hand gives the same digest twice, and in the editor's Play mode to the end",
+               reference.splitlines()[0])
 
 
 def main(argv: list[str] | None = None) -> int:
