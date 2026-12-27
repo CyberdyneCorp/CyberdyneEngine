@@ -10,11 +10,14 @@
                  hundred, a right click sends them through the pass, and every one arrives. Nobody is
                  inside a wall on the way, and at the end no two stand in one place. Twice, with the same
                  digest of every tick. The cursor is never taken.
-  4. PICKED      a click selects the one soldier under it and only that one goes where it is sent; Shift
+  4. AS PLAY     the editor's Play mode over the same export, module and hand gives the same digest.
+
+`smoke.rts_game_controls` (`--controls`) does the first two as well, and then
+
+  3. PICKED      a click selects the one soldier under it and only that one goes where it is sent; Shift
                  adds another and lets it go; F selects everyone; a click on the ground selects nobody.
-  5. FLOWN       the keys and the picture's edges pan the camera, no further than the map; Q and E turn
+  4. FLOWN       the keys and the picture's edges pan the camera, no further than the map; Q and E turn
                  it and the wheel zooms it. An order given through the picture shows where it looks.
-  6. AS PLAY     the editor's Play mode over the same export, module and hand gives the same digest.
 
 `just author-rts` runs the first act and keeps what it made. See tools/ship/authored_level.py.
 """
@@ -67,8 +70,9 @@ EXTENT, MARGIN, START = 96.0, 6.0, (30.0, 64.0)
 FIRST, SECOND, GRASS = (417, 446), (836, 450), (300, 330)
 
 
-#: How many games are played at once. An unoptimised one keeps about one core busy.
-AT_ONCE = min(4, os.cpu_count() or 1)
+#: How many games are played at once. An unoptimised one keeps about one core busy, and its waiting workers
+#: some of another: on four cores three at once are done sooner than four.
+AT_ONCE = min(3, os.cpu_count() or 1)
 
 
 def together(*plays: Callable) -> list:
@@ -124,18 +128,19 @@ def inside_a_wall(at: tuple[float, float]) -> bool:
                for (x, z), (across, along) in WALLS)
 
 
-def act_march(game: Game, report: Report) -> tuple[str, int]:
-    """The state at the end of the march, and after how many frames that is."""
+def act_march(game: Game, as_play: Callable[[int], str], report: Report) -> None:
+    """`as_play` is the same march in the editor's Play mode, for so many frames."""
     def march(name: str, frames: int) -> Callable:
         return lambda: game.play(name, MARCH, frames)
 
     frames = THERE
-    (first, said), (second, _), *way = together(
-        march("first", frames), march("second", frames),
+    (first, said), (second, _), reference, *way = together(
+        march("first", frames), march("second", frames), lambda: as_play(THERE),
         *(march(f"way-{frame}", frame) for frame in ON_THE_WAY))
     if whole(first, "export Commander.arrived") < ARMY:
         frames = LONGEST
-        (first, said), (second, _) = together(march("longer", frames), march("longer-second", frames))
+        (first, said), (second, _), reference = together(
+            march("longer", frames), march("longer-second", frames), lambda: as_play(LONGEST))
     expect(first == second, "the same hand gave two different runs")
     counts = {name: whole(first, f"export Commander.{name}")
               for name in ("soldiers", "selected", "orders", "arrived")}
@@ -156,7 +161,11 @@ def act_march(game: Game, report: Report) -> tuple[str, int]:
         within = [at for at in soldiers(state) if inside_a_wall(at)]
         expect(not within, f"at frame {frame} soldiers are inside a wall: {within}")
     report.did("nobody goes through a wall on the way", f"looked at frames {ON_THE_WAY}")
-    return first, frames
+    differs = next((pair for pair in zip(first.splitlines(), reference.splitlines())
+                    if pair[0] != pair[1]), None)
+    expect(first == reference, f"the package and Play mode differ, first at {differs}")
+    report.did("the editor's Play mode gives the same world at every tick",
+               f"{len(reference.splitlines()) - 1} values")
 
 
 def act_picked(game: Game, report: Report) -> None:
@@ -211,16 +220,11 @@ def act_flown(game: Game, report: Report) -> None:
     report.did("the wheel zooms it and Q turns it", f"{ratio:.2f} of the way, {angle:.0f} degrees")
 
 
-def act_as_play(build: package.Build, world: package.AuthoredWorld, packaged: str, frames: int,
-                scratch: Path, report: Report) -> None:
+def in_play_mode(build: package.Build, world: package.AuthoredWorld, scratch: Path, frames: int) -> str:
+    """The march in the editor's Play mode, over the export and module the package was made of."""
     module = build.directory / "world-module" / "out" / package.MODULE
-    reference, _ = played([play_reference(build), "--source", world.export, "--project", world.project,
-                           "--module", module], scratch, "editor-play", MARCH, frames=frames)
-    differs = next((pair for pair in zip(packaged.splitlines(), reference.splitlines())
-                    if pair[0] != pair[1]), None)
-    expect(packaged == reference, f"the package and Play mode differ, first at {differs}")
-    report.did("the editor's Play mode gives the same world at every tick",
-               f"{len(reference.splitlines()) - 1} values")
+    return played([play_reference(build), "--source", world.export, "--project", world.project, "--module",
+                   module], scratch, f"editor-play-{frames}", MARCH, frames=frames)[0]
 
 
 def update(editor: Path, build_dir: Path, arguments: argparse.Namespace, scratch: Path,
@@ -229,15 +233,16 @@ def update(editor: Path, build_dir: Path, arguments: argparse.Namespace, scratch
     keep(LEVEL, act_author(LEVEL, editor, build_dir, scratch, report))
 
 
-def play_through(editor: Path, build: package.Build, scratch: Path, report: Report) -> None:
+def play_through(editor: Path, build: package.Build, controls: bool, scratch: Path, report: Report) -> None:
     world = act_author(LEVEL, editor, build.directory, scratch, report)
     act_current(LEVEL, world, report)
     world = packageable(build, world, scratch, report)
     game = Game(act_package(build, world, scratch, report), scratch)
-    packaged, frames = act_march(game, report)
-    act_picked(game, report)
-    act_flown(game, report)
-    act_as_play(build, world, packaged, frames, scratch, report)
+    if controls:
+        act_picked(game, report)
+        act_flown(game, report)
+    else:
+        act_march(game, lambda frames: in_play_mode(build, world, scratch, frames), report)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -246,6 +251,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--build-dir")
     parser.add_argument("--profile", required=True, help="the profile the editor was built in")
     parser.add_argument("--runtime", default="", help="the editor's engine, for --update")
+    parser.add_argument("--controls", action="store_true", help="the hand's selecting and flying alone")
     parser.add_argument("--update", action="store_true", help="rewrite the map from its script")
     arguments = parser.parse_args(argv)
     report = Report()
@@ -257,7 +263,7 @@ def main(argv: list[str] | None = None) -> int:
             if arguments.update:
                 update(editor, build_dir, arguments, scratch, report)
                 return 0
-            play_through(editor, package.Build.of(build_dir), scratch, report)
+            play_through(editor, package.Build.of(build_dir), arguments.controls, scratch, report)
     except (Failed, package.PackageError, package.release.ReleaseError,
             subprocess.TimeoutExpired) as failure:
         print(f"\nFAILED  {failure}")

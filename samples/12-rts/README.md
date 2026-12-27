@@ -57,8 +57,9 @@ hundred in view.
 
 `smoke.rts_game` (`tools/ship/test_rts_game.py`): the project is what its script makes; it is packaged; the
 recorded hand selects all two hundred and sends them through the pass, where every one arrives, none having stood in
-a wall; a second run gives the same digest over every tick, and so does the editor's Play mode; a click takes one
-soldier, Shift adds and lets go, and F takes all; and the camera moves, turns, zooms and stops at the edge of the map.
+a wall; and a second run gives the same digest over every tick, and so does the editor's Play mode.
+`smoke.rts_game_controls`: a click takes one soldier, Shift adds and lets go, and F takes all; and the camera moves,
+turns, zooms and stops at the edge of the map.
 
 ## What you will notice
 
