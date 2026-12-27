@@ -13,6 +13,7 @@
 // whose input context leaves the cursor free (`input::CursorMode::Free`) never has it held.
 
 #include <cy/core/base/types.h>
+#include <cy/servers/input/server.h>
 
 namespace cy::play {
 
@@ -50,6 +51,12 @@ private:
     u32 pauses_ = 0;
     u32 focus_pauses_ = 0;
 };
+
+/// Whether `event` is the player's toggle: Esc or a pad's Start going down. While the game runs, a
+/// control that one of its own contexts binds is the game's: a tool it has open closes on Esc. The
+/// first context is always there, so a game that binds Esc in it cannot be paused with the key.
+[[nodiscard]] bool toggles_pause(const input::InputServer& input, const input::DeviceEvent& event,
+                                 bool paused) noexcept;
 
 }  // namespace cy::play
 

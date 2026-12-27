@@ -101,6 +101,9 @@ public:
     /// What a window does with the cursor for `user`: free while any context on their stack asks
     /// for that, so a menu pushed over a game that holds it has one, and held otherwise.
     [[nodiscard]] CursorMode cursor_mode(u32 user) const noexcept;
+    /// Whether any context on their stack binds `control`: a host that gives a key a meaning of its
+    /// own asks first, so that a menu or a tool the game has open may close on Escape.
+    [[nodiscard]] bool binds(u32 user, Control control) const noexcept;
 
     /// Called once every action is declared. Sizes each user's records; refuses to run twice with a
     /// different action count, because a user's arrays are what the evaluation path indexes.

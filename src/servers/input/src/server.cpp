@@ -6,6 +6,7 @@
 #include <cy/core/base/assert.h>
 #include <cy/core/memory/allocator.h>
 
+#include <algorithm>
 #include <utility>
 
 namespace cy::input {
@@ -145,6 +146,27 @@ CursorMode InputServer::cursor_mode(u32 user) const noexcept {
         }
     }
     return CursorMode::Held;
+}
+
+bool InputServer::binds(u32 user, Control control) const noexcept {
+    if (user >= user_count()) {
+        return false;
+    }
+    const InputUser& target = *users_[user];
+    for (u32 slot = 0; slot < target.context_count(); ++slot) {
+        const ContextStackEntry& entry = target.context_at(slot);
+        const MappingContext* pushed = entry.active ? context(entry.context) : nullptr;
+        for (u32 index = 0; pushed != nullptr && index < pushed->binding_count(); ++index) {
+            const Binding& binding = pushed->binding(index);
+            const Span<const BindingComponent> components(binding.components,
+                                                          binding.component_count);
+            if (std::ranges::find(components, control, &BindingComponent::control) !=
+                components.end()) {
+                return true;
+            }
+        }
+    }
+    return false;
 }
 
 Status InputServer::finalize_declarations() noexcept {

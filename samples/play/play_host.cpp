@@ -47,15 +47,6 @@ namespace {
     return times;
 }
 
-/// A key or a pad button going down, as the pause toggle reads it.
-[[nodiscard]] bool toggles_pause(const input::DeviceEvent& event) noexcept {
-    if (event.value < 0.5F) {
-        return false;
-    }
-    return event.control == input::key_control(input::Key::Escape) ||
-           event.control == input::gamepad_control(input::GamepadControl::Start);
-}
-
 }  // namespace
 
 /// The platform's half: SDL's process services, its display, its input and the injector a script
@@ -312,7 +303,7 @@ void PlayHost::scan_pause_keys() noexcept {
     }
     const auto& pending = input.pending();
     for (usize index = scanned_; index < pending.size(); ++index) {
-        if (toggles_pause(pending[index])) {
+        if (toggles_pause(input, pending[index], pause_.paused())) {
             pause_.toggle();
             report_.resumes += pause_.paused() ? 0U : 1U;
         }

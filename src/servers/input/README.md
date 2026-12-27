@@ -113,6 +113,8 @@ them tests of the model rather than of SDL — and it is the same path a dedicat
   `tools/import/tests/data/input_map_cases.txt`.
   A context may end in `cursor free` or `cursor held`, and `InputServer::cursor_mode()` answers for a user: free
   while any context on their stack asks. The cooked format is version 2 since.
+  `InputServer::binds()` answers whether one of those contexts binds a control. The play host asks it about Escape
+  and Start: they pause the game except while the game has a context pushed that binds them.
 * **Interface routing is the focus-layer half only.** Focus layers, pass-through and text-entry
   suppression are implemented here. Platform text reaches the stream from SDL's text-input and
   text-editing events (`Sdl3InputSource`), and the shared play host feeds it to the focused text

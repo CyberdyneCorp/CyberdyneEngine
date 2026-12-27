@@ -10,6 +10,7 @@
 
 #include "bindings_file.h"
 #include "input_script.h"
+#include "pause.h"
 
 using namespace cy::input;
 
@@ -99,6 +100,32 @@ struct Rig {
 };
 
 }  // namespace
+
+CY_TEST_CASE("Esc pauses, unless a tool the game has open closes on it") {
+    Rig rig;
+    CY_REQUIRE(rig.build());
+    DeviceEvent escape;
+    escape.control = key_control(Key::Escape);
+    escape.value = 1.0F;
+    CY_CHECK(cy::play::toggles_pause(rig.server, escape, false));
+
+    MappingContext tool(allocator());
+    tool.set_name(cy::Name::intern("tool"));
+    CY_REQUIRE(
+        tool.add(Rig::simple(rig.fire, key_control(Key::Escape), SchemeKind::KeyboardMouse)));
+    const auto handle = rig.server.register_context(std::move(tool));
+    CY_REQUIRE(handle.has_value());
+    CY_CHECK(cy::play::toggles_pause(rig.server, escape, false));
+    CY_REQUIRE(rig.server.user(0).push_context(*handle, 1).has_value());
+    CY_CHECK_FALSE(cy::play::toggles_pause(rig.server, escape, false));
+    // A paused game resumes on it, whatever the game had open.
+    CY_CHECK(cy::play::toggles_pause(rig.server, escape, true));
+    escape.value = 0.0F;
+    CY_CHECK_FALSE(cy::play::toggles_pause(rig.server, escape, true));
+    CY_CHECK(rig.server.binds(0, key_control(Key::Space)));
+    CY_CHECK_FALSE(rig.server.binds(0, key_control(Key::Enter)));
+    CY_CHECK_FALSE(rig.server.binds(9, key_control(Key::Space)));
+}
 
 CY_TEST_CASE("a rebinding file moves an action to another key, over the authored binding") {
     Rig rig;
