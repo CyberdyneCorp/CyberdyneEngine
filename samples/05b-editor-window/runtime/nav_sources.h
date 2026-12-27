@@ -53,11 +53,12 @@ public:
     NavigationSources& operator=(NavigationSources&&) = delete;
 
     /// A `MeshRenderer` gives its triangles to every navigation world with an including surface
-    /// that overlaps the mesh's world bounds, unless its node is a body the solver moves, and the
-    /// terrain likewise. A trunk that reaches into such a surface is a pillar to go round. A world
-    /// whose terrain is not there yet, or whose painted plants are not, is refused: the mesh would
-    /// have no floor, or lead through its trees. `NavSourceBuffers::authored` is a digest of the
-    /// records all of it came from (nav_author.h), which is what the bake is known by.
+    /// that overlaps the mesh's world bounds, unless it or what it is below is a body the solver
+    /// moves or is posed by a skeleton, and the terrain likewise. A trunk that reaches into such a
+    /// surface is a pillar to go round. A world whose terrain is not there yet, or whose painted
+    /// plants are not, is refused: the mesh would have no floor, or lead through its trees.
+    /// `NavSourceBuffers::authored` is a digest of the records all of it came from (nav_author.h),
+    /// which is what the bake is known by.
     [[nodiscard]] Status gather(const scene::serialization::World& authored,
                                 const NavigationGround& ground, u32 world,
                                 editor::NavSourceBuffers& out) noexcept;
@@ -75,6 +76,10 @@ private:
     [[nodiscard]] Status load(const std::string& reference, LoadedMesh& out) noexcept;
     /// The mesh a reference names, loaded once. Null when it cannot be read.
     [[nodiscard]] const LoadedMesh* mesh(const std::string& reference) noexcept;
+    /// Whether what is at `row` is, or is carried by, something the solver moves or a model posed
+    /// by a skeleton. That one is somebody, who walks away from where the author put them with all
+    /// they have on.
+    [[nodiscard]] bool goes_about(const scene::serialization::World& authored, u32 row) noexcept;
     [[nodiscard]] Status gather_node(const scene::serialization::World& authored, usize row,
                                      const Mat4& matrix, const NavigationGround& ground,
                                      NavigationAuthor& author,

@@ -137,6 +137,9 @@ The editor never voxelises, tiles or hashes: it sends a request and records what
 - **Obstacles.** `place_obstacle`, `move_obstacle` and `clear_obstacle` apply `NavMesh::add_obstacle`
   and `remove_obstacle` without a rebuild, and report the resident tiles under the old footprint, the
   new footprint, or both.
+- **What changed since.** `NavMesh::changed_since(version)` gives the bounds of what changed after a version, from the
+  last 64 changes, or says that it no longer knows. `cy::game-backend` asks it once a tick, and sends only those agents
+  on another path whose way the change touches.
 
 ### Tile digest, source fingerprint and bake identity
 
