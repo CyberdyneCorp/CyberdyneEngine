@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: MIT
-// Selection.swift — which soldiers a click or a box on the screen picks.
+// Selection.swift — which units a click or a box on the screen picks.
 
 import CyberdyneKit
 
 struct Selection {
-    /// A soldier the camera sees, and where on the screen.
+    /// A unit the camera sees, where on the screen, and whether it is a soldier.
     struct Candidate {
         let entity: Entity
         let at: Vec2
+        let fights: Bool
     }
 
-    /// A click this close to a soldier picks it, and a drag longer than this is a box: pixels.
+    /// A click this close to a unit picks it, and a drag longer than this is a box: pixels.
     static let reach: Float = 24
     static let slack: Float = 6
 
@@ -22,8 +23,8 @@ struct Selection {
 
     var isPicking: Bool { anchor != nil }
 
-    mutating func replace(with soldiers: [Entity]) {
-        chosen = soldiers
+    mutating func replace(with units: [Entity]) {
+        chosen = units
     }
 
     mutating func press(at point: Vec2) {
@@ -40,7 +41,8 @@ struct Selection {
             x: min(anchor.x, point.x), y: min(anchor.y, point.y), width: width, height: height)
     }
 
-    /// A box picks everyone in it, and a click the nearest or nobody. When `adding`, they join those
+    /// A box picks every soldier in it, or the workers when there is none, and a click the nearest unit
+    /// or nobody. When `adding`, they join those
     /// already chosen, and a click on one of those lets it go.
     mutating func release(at point: Vec2, over candidates: [Candidate], adding: Bool) {
         defer {
@@ -49,7 +51,9 @@ struct Selection {
         }
         let picked: [Entity]
         if let box {
-            picked = candidates.filter { box.contains($0.at) }.map(\.entity)
+            let within = candidates.filter { box.contains($0.at) }
+            let soldiers = within.filter(\.fights)
+            picked = (soldiers.isEmpty ? within : soldiers).map(\.entity)
         } else {
             picked = Selection.nearest(to: point, in: candidates).map { [$0] } ?? []
         }

@@ -50,9 +50,18 @@ struct Placement {
 enum Ground {
     private static let still = Physics.Filter(options: [.skipDynamic, .skipKinematic])
 
-    /// Where `ray` meets it.
+    /// Where `ray` meets it, and whose it is there.
+    static func met(by ray: Ray) throws -> Physics.Hit? {
+        try Physics.raycast(ray, filter: still)
+    }
+
     static func hit(by ray: Ray) throws -> Vec3? {
-        try Physics.raycast(ray, filter: still)?.point
+        try met(by: ray)?.point
+    }
+
+    /// Whether anything that stands still reaches into the box round `centre`.
+    static func isTaken(_ centre: Vec3, half: Vec3) throws -> Bool {
+        try !Physics.overlap(.box(halfExtents: half), at: Pose(position: centre), filter: still).isEmpty
     }
 
     /// Its surface straight under or over `point`.
@@ -62,7 +71,18 @@ enum Ground {
     }
 }
 
+/// Places round a point, each a little further out than the one before and none near another.
+enum Spread {
+    static func place(_ index: Int, round point: Vec3, spacing: Float) -> Vec3 {
+        let turn = Float(index) * 2.399963
+        let out = spacing * Float(index).squareRoot()
+        return Vec3(x: point.x + cosf(turn) * out, y: point.y, z: point.z + sinf(turn) * out)
+    }
+}
+
 @GameModule
 enum RidgeGame: GameModule {
-    static let behaviours: [any BehaviourClass.Type] = [Commander.self, Soldier.self]
+    static let behaviours: [any BehaviourClass.Type] = [
+        Commander.self, Soldier.self, Worker.self, Source.self, Building.self,
+    ]
 }
