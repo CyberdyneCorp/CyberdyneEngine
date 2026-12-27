@@ -58,8 +58,8 @@ struct Bake {
 };
 
 /// The yard's ground, where its node stands, and the wall, baked and written below `kProject`. The
-/// ground rises by `slope` for each metre north.
-[[nodiscard]] Bake bake_yard(f32 slope) {
+/// ground rises by `slope` for each metre north. `rock` is one more box on it, unless it is empty.
+[[nodiscard]] Bake bake_yard(f32 slope, cy::Aabb rock = {}) {
     cy::terrain::RegionSnapshot ground(allocator());
     lay_ground(ground);
     cy::Array<Vec3> vertices(allocator());
@@ -70,6 +70,9 @@ struct Bake {
                 .has_value());
     }
     add_box({0, 0.5F, kWallZ - 0.3F}, {kGap, 4, kWallZ + 0.3F}, vertices, ground.indices);
+    if (!rock.is_empty()) {
+        add_box(rock.min, rock.max, vertices, ground.indices);
+    }
     const nav::NavSurfaceVolume surface{1, cy::Aabb::from_min_max({0, 0, 0}, {20, 5, 20}), false};
     nav::NavBakeSource source;
     source.geometry =
@@ -194,6 +197,24 @@ CY_TEST_CASE("a bare node goes up and down with the ground it was baked on") {
     const Walk walk = follow(yard_, 600);
     CY_CHECK_NEAR(walk.end.z, 6.0F, 0.5F);
     CY_CHECK_NEAR(walk.end.y, 2.4F + (kSlope * (15.0F - walk.end.z)), 0.2F);
+}
+
+CY_TEST_CASE("one that stands beside a rock is on the ground, not on the rock") {
+    // REGRESSION. The floor nearest to a node was taken for the one it stands on. A model's node is
+    // its middle, so beside a rock as high as that it was the rock's top: its paths began up there
+    // and led nowhere, or it was lifted onto it.
+    const cy::Aabb rock = cy::Aabb::from_min_max({3.5F, 0.5F, 13.0F}, {7.5F, 1.9F, 17.0F});
+    Yard yard_(walled(node(kSeeker, "Seeker", "3.4 1.9 15", agent_of(2)), bake_yard(0.0F, rock)));
+    yard_.what.navigation = kProject;
+    CY_REQUIRE(yard_.start().has_value());
+    f32 highest = 0.0F;
+    for (u32 tick = 0; tick < 600; ++tick) {
+        yard_.run(1);
+        highest = std::max(highest, yard_.place(kSeeker).y);
+    }
+    CY_CHECK_LT(highest, 2.1F);
+    CY_CHECK_NEAR(yard_.place(kSeeker).z, 6.0F, 0.5F);
+    CY_CHECK_EQ(yard_.count(kSeeker, "arrived"), 1);
 }
 
 CY_TEST_CASE("an agent below another object goes its way and keeps the turns it is given") {

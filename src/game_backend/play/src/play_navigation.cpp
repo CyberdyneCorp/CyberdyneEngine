@@ -6,6 +6,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <optional>
+#include <unordered_map>
 #include <utility>
 
 namespace cy::game_backend {
@@ -23,6 +25,8 @@ constexpr u32 kSearchPerStep = 8192;
 constexpr Vec3 kLinkSnap{1.0F, 2.0F, 1.0F};
 /// How far under a node its mesh is looked for.
 constexpr Vec3 kStandingReach{0.5F, 4.0F, 0.5F};
+/// The same, for a floor that is under it and not beside it.
+constexpr Vec3 kUnderneath{0.02F, 4.0F, 0.02F};
 
 /// `shape`, which is about its node's place, with the node at `at`.
 [[nodiscard]] nav::NavObstacleShape shape_at(nav::NavObstacleShape shape, Vec3 at) noexcept {
@@ -71,6 +75,8 @@ public:
           worlds_(&worlds),
           agent_(components.agent) {}
 
+    /// Where its body is, or, for a node that has none, where its feet are. A model's node is its
+    /// middle, and from there the top of a rock beside it is nearer than the ground it stands on.
     [[nodiscard]] bool position(CyEntity entity, Vec3& out) const noexcept override {
         const scene::Node node = session_->tree()->node(abi::from_abi(entity));
         if (!node.valid()) {
@@ -79,6 +85,9 @@ public:
         const physics::CharacterController* character = characters_->controller(entity);
         out = character != nullptr ? character->state().transform.translation
                                    : node.world_transform().translation;
+        if (character == nullptr && body_of(entity).is_null()) {
+            out.y -= lift(entity, out);
+        }
         return true;
     }
 
@@ -90,8 +99,7 @@ public:
         if (characters_->controller(entity) != nullptr) {
             return walk(entity, from, velocity, dt);
         }
-        if (const physics::BodyHandle body = session_->bridge()->body_of(abi::from_abi(entity));
-            !body.is_null()) {
+        if (const physics::BodyHandle body = body_of(entity); !body.is_null()) {
             return push(body, from, velocity, dt);
         }
         return carry(node, from, velocity, dt);
@@ -106,6 +114,9 @@ public:
         }
         pushed_before_.swap(pushed_);
         pushed_.clear();
+        std::erase_if(lifts_, [this](const auto& lift) {
+            return !session_->tree()->node(abi::from_abi(lift.first)).valid();
+        });
     }
 
 private:
@@ -137,19 +148,41 @@ private:
         }
     }
 
-    [[nodiscard]] Vec3 carry(const scene::Node& node, Vec3 from, Vec3 velocity, f32 dt) noexcept {
-        Vec3 to = from + (Vec3{velocity.x, 0.0F, velocity.z} * dt);
-        to.y += height_under(node, to, from.y) - height_under(node, from, from.y);
-        return node.set_world_position(to) ? to : from;
+    [[nodiscard]] physics::BodyHandle body_of(CyEntity entity) const noexcept {
+        return session_->bridge()->body_of(abi::from_abi(entity));
     }
 
-    [[nodiscard]] f32 height_under(const scene::Node& node, Vec3 at, f32 otherwise) const noexcept {
-        const auto* agent = session_->world()->get<nav::NavAgent>(node.entity(), agent_);
+    /// `from` and what is returned are its feet. The node goes as far as they do.
+    [[nodiscard]] Vec3 carry(const scene::Node& node, Vec3 from, Vec3 velocity, f32 dt) noexcept {
+        Vec3 way = Vec3{velocity.x, 0.0F, velocity.z} * dt;
+        way.y = floor_at(node.entity(), from + way, kStandingReach).value_or(from.y) -
+                floor_at(node.entity(), from, kStandingReach).value_or(from.y);
+        return node.set_world_position(node.world_transform().translation + way) ? from + way
+                                                                                 : from;
+    }
+
+    /// How far a node at `at` is above its feet: measured once, when there is a floor right under
+    /// it, and until then as if it were its middle.
+    [[nodiscard]] f32 lift(CyEntity entity, Vec3 at) const noexcept {
+        if (const auto known = lifts_.find(entity); known != lifts_.end()) {
+            return known->second;
+        }
+        const ecs::Entity named = abi::from_abi(entity);
+        if (const std::optional<f32> floor = floor_at(named, at, kUnderneath)) {
+            return lifts_.emplace(entity, at.y - *floor).first->second;
+        }
+        const auto* agent = session_->world()->get<nav::NavAgent>(named, agent_);
+        return agent == nullptr ? 0.0F : agent->avoidance.height * 0.5F;
+    }
+
+    [[nodiscard]] std::optional<f32> floor_at(ecs::Entity entity, Vec3 at,
+                                              Vec3 reach) const noexcept {
+        const auto* agent = session_->world()->get<nav::NavAgent>(entity, agent_);
         const nav::NavMesh* mesh = agent == nullptr ? nullptr : worlds_->mesh(agent->world);
         Vec3 nearest;
-        const bool found = mesh != nullptr &&
-                           mesh->find_nearest(at, kStandingReach, nav::kAllAreas, nearest).valid();
-        return found ? nearest.y : otherwise;
+        const bool found =
+            mesh != nullptr && mesh->find_nearest(at, reach, nav::kAllAreas, nearest).valid();
+        return found ? std::optional<f32>(nearest.y) : std::nullopt;
     }
 
     gameplay::PlaySession* session_;
@@ -158,6 +191,8 @@ private:
     ecs::ComponentTypeId agent_;
     std::vector<physics::BodyHandle> pushed_;
     std::vector<physics::BodyHandle> pushed_before_;
+    /// Of the nodes that walk now. Looked up only, so its order is nobody's business.
+    mutable std::unordered_map<CyEntity, f32> lifts_;
 };
 
 PlayNavigation::PlayNavigation(Allocator& allocator, gameplay::PlaySession& session,
