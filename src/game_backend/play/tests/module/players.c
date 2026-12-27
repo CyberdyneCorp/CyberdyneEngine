@@ -502,7 +502,7 @@ static void make_copies(Player* self) {
     for (index = 0; index < (int)self->act; ++index) {
         memset(&params, 0, sizeof(params));
         params.struct_size = (uint32_t)sizeof(params);
-        params.pose.position[0] = at[0] + 1.2f * (float)index;
+        params.pose.position[0] = at[0] + (1.2f * (float)index);
         params.pose.position[1] = at[1];
         params.pose.position[2] = at[2];
         if (g_interface->spawn_instantiate(self->engine, prefab, &params, &self->copies[index]) ==
