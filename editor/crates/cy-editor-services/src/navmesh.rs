@@ -530,6 +530,34 @@ fn check_range(field: &FieldSpec, value: &Value) -> Result<()> {
 
 /// `field=value; field=value`, each read as its declared kind.
 fn parse_values(spec: &ComponentSpec, text: &str) -> Result<Vec<(&'static str, Value)>> {
+    let values = parse_pairs(spec, text)?;
+    if spec.name == NAV_OBSTACLE {
+        return one_shape(values);
+    }
+    Ok(values)
+}
+
+/// An obstacle is a box only while its radius is zero, and a new one has a radius: whoever gives
+/// half extents means the box, and whoever gives both cannot have it.
+fn one_shape(mut values: Vec<(&'static str, Value)>) -> Result<Vec<(&'static str, Value)>> {
+    if !values.iter().any(|(name, _)| *name == "shape.half_extents") {
+        return Ok(values);
+    }
+    match values.iter().find(|(name, _)| *name == "shape.radius") {
+        None => values.push(("shape.radius", Value::Float(0.0))),
+        Some((_, Value::Float(radius))) if *radius > 0.0 => {
+            return Err(Problem::new(
+                format!("edit {NAV_OBSTACLE}"),
+                "shape.half_extents is a box's and shape.radius a cylinder's",
+            )
+            .with_remedy("give one of the two"));
+        }
+        Some(_) => {}
+    }
+    Ok(values)
+}
+
+fn parse_pairs(spec: &ComponentSpec, text: &str) -> Result<Vec<(&'static str, Value)>> {
     text.split(';')
         .map(str::trim)
         .filter(|pair| !pair.is_empty())
@@ -1716,6 +1744,47 @@ mod tests {
         .unwrap();
         assert_eq!(removed.values["node_removed"], Value::Bool(false));
         assert!(NavmeshSettings::find(editor.documents.get(document).unwrap(), 1).is_some());
+    }
+
+    #[test]
+    fn an_obstacle_given_half_extents_is_a_box() {
+        // REGRESSION. It kept the radius a new one has, and with a radius it is a cylinder: a
+        // building of nine metres stood in the way as a post of one.
+        let (mut editor, registry, document) = setup();
+        create_world(&mut editor, &registry);
+        let mut run = |id: &str, node: Option<NodeId>, values: &str| {
+            let mut arguments = Arguments::new().with("values", Value::Text(values.into()));
+            if let Some(node) = node {
+                arguments = arguments.with("node", Value::Text(node.to_string()));
+            }
+            invoke(&mut editor, &registry, id, &arguments).map(|added| {
+                let node = node.unwrap_or_else(|| node_of(&added));
+                let radius = field_of(&editor, document, node, NAV_OBSTACLE, "shape.radius");
+                (node, radius)
+            })
+        };
+        let (_, radius) = run(
+            "navigation.obstacle.add",
+            None,
+            "shape.half_extents=4, 3, 3",
+        )
+        .unwrap();
+        assert_eq!(radius, Some(Value::Float(0.0)));
+        let (post, radius) = run("navigation.obstacle.add", None, "shape.radius=2").unwrap();
+        assert_eq!(radius, Some(Value::Float(2.0)));
+        let (_, radius) = run(
+            "navigation.obstacle.set",
+            Some(post),
+            "shape.half_extents=1, 1, 1",
+        )
+        .unwrap();
+        assert_eq!(radius, Some(Value::Float(0.0)));
+        let both = run(
+            "navigation.obstacle.add",
+            None,
+            "shape.half_extents=1, 1, 1; shape.radius=2",
+        );
+        assert!(both.is_err());
     }
 
     #[test]

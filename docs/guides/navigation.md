@@ -89,9 +89,10 @@ number.
 
 **While playing, obstacles come and go.** A `NavObstacle` is on the mesh while its entity is alive and enabled,
 follows the entity when it moves, and is off again when the entity is destroyed or disabled. Agents on their way are
-sent round one that appears across it. An obstacle takes the polygons whose centre it covers, and an agent is steered
-by its middle: make its `shape.half_extents` larger than what it stands for by the agent's radius and a cell, 0.6 m or
-more for a person. The ground itself, its areas and the links stay as they were baked.
+sent round one that appears across it. An obstacle takes the ground within its box and no other: the mesh is cut along
+its sides, and is as it was baked again when the obstacle goes. An agent is steered by its middle, so make the
+`shape.half_extents` larger than what it stands for by the agent's radius and a little, 0.6 m or more for a person. The
+editor's view of the mesh does not cut it: it shows each polygon whose centre an obstacle covers as taken, whole.
 
 A tick of 100 walking agents, each a character with a behaviour, takes 0.45 to 0.5 ms (dev profile, a busy
 desktop; `openspec/changes/play-triggers-and-navigation/evidence/cost.txt`). Asking for a path costs much
@@ -154,12 +155,16 @@ navigation.world.create
 navigation.settings.set   values="agent_radius=0.25; tile_size=8; backend=engine"
 navigation.surface.add    values="bounds.min=-16, -1, -16; bounds.max=16, 4, 16"
 navigation.obstacle.add   values="shape.offset=4, 0, 4; shape.radius=1"
+navigation.obstacle.add   values="shape.half_extents=4.6, 3, 3.8"
 navigation.overlay.set    overlays="polygons, obstacles"
 navigation.bake
 navigation.bake.status    refresh=true
 navigation.path.query     start=[0,0,0] end=[12,0,12]
 edit.undo
 ```
+
+An obstacle is a cylinder, or a box when its `shape.radius` is 0. The commands set the radius to 0 when they are given
+`shape.half_extents`; in the Inspector, do both.
 
 `navigation.bake`, `navigation.path.query`, `navigation.flowfield.query` and
 `navigation.point.pick` return a request id. Their answers appear in `navigation.bake.status`.
