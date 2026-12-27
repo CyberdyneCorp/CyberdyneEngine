@@ -40,6 +40,10 @@ public:
                                                     Span<const CyPose> poses,
                                                     Span<CyEntity> out_roots) noexcept = 0;
 
+    /// `spawn_prefab_of`: the prefab of an authored node. A host whose prefabs are all named by a
+    /// path has none.
+    [[nodiscard]] virtual CyResult prefab_of(CyEntity entity, CyPrefab& out_prefab) noexcept;
+
     /// `spawn_destroy`: NOT_FOUND for an entity that is not alive.
     [[nodiscard]] virtual CyResult destroy(CyEntity root) noexcept = 0;
 };

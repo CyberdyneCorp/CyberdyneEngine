@@ -600,6 +600,18 @@ agent it is given one at a time, which is not how an army is moved.
 Tests: `unit.abi` (the phase, the refusals, the table's order), `integration.game_backend_navigation` (two hundred
 agents round a wall on one field), and `CyberdyneKitTests.NavigationTests`.
 
+## What ABI 1.24 adds, and why
+
+A project's world holds no prefab assets, so a game played from one had nothing to give `spawn_instantiate`
+(`gather-and-build-in-an-authored-game`).
+
+| Addition | Notes |
+|---|---|
+| `spawn_prefab_of` | the prefab an authored node is, for the `spawn_*` entries of 1.3 to make more of. A lookup, so callable in every phase. `SpawnBackend::prefab_of` has a default that answers UNAVAILABLE, so a host with only named prefabs is unchanged |
+
+Tests: `unit.abi` (the phases, the refusals, the table's order), `integration.authored_play` (what a copy is), and
+`CyberdyneKitTests.SpawnTests`.
+
 ## Reload while the runtime is live
 
 `include/cy/abi/live_reload.h`, M5's task 1.1. `module.h` has the reload *sequence* and M4 proved

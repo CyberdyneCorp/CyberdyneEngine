@@ -340,6 +340,8 @@ ENTRIES: dict[str, Entry] = {
     "behaviour_export": Entry(("type", "index", "into"), result="throwing"),
     "nav_group_move_to": Entry(("engine", "entities", "count", "target", "spacing"),
                                result="throwing"),
+    # 1.24: a prefab of an authored node
+    "spawn_prefab_of": Entry(("engine", "entity", "into"), result="throwing"),
 }
 
 RESULT_KINDS = frozenset({"value", "throwing"})

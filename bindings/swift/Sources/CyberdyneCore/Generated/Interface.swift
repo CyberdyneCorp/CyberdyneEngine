@@ -1273,4 +1273,9 @@ public struct Interface: @unchecked Sendable {
     public func navGroupMoveTo(engine: CyEngine, entities: UnsafePointer<CyEntity>?, count: UInt32, target: UnsafePointer<Float>?, spacing: Float) throws {
         try check(table.pointee.nav_group_move_to(engine, entities, count, target, spacing))
     }
+
+    @inlinable
+    public func spawnPrefabOf(engine: CyEngine, entity: CyEntity, into: UnsafeMutablePointer<CyPrefab>?) throws {
+        try check(table.pointee.spawn_prefab_of(engine, entity, into))
+    }
 }

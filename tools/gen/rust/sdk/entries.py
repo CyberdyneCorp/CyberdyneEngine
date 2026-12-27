@@ -551,6 +551,8 @@ ENTRIES: dict[str, Entry] = {
     "nav_group_move_to": Entry(("engine", "entities", "count", "target", "spacing"),
                                 result="fallible",
                                 doc="Send several crowd agents to one place along one flow field."),
+    "spawn_prefab_of": Entry(("engine", "entity", "into"), result="fallible",
+                              doc="The prefab an authored node is, to make more of it."),
 }
 
 RESULT_KINDS = frozenset({"value", "fallible"})

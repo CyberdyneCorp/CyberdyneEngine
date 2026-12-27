@@ -17,6 +17,7 @@ import XCTest
 
 private enum Seen {
     nonisolated(unsafe) static var vtable = CyBehaviourVTable()
+    nonisolated(unsafe) static var flags = [true, true]
     nonisolated(unsafe) static var paths: [String] = []
     nonisolated(unsafe) static var sources: [CyEntity] = []
 }
@@ -76,8 +77,23 @@ final class TreeCallbackTests: XCTestCase {
             }
             table.engine_world = { _ in OpaquePointer(bitPattern: 0xD0) }
             table.world_find_component = { _, name in
-                String(cString: name!) == "cy::scene::WorldTransform"
-                    ? 9 : CY_COMPONENT_TYPE_INVALID
+                switch String(cString: name!) {
+                case "cy::scene::WorldTransform": return 9
+                case "cy::scene::NodeFlags": return 13
+                default: return CY_COMPONENT_TYPE_INVALID
+                }
+            }
+            table.component_get_var = { _, _, component, field, out in
+                guard component == 13, field < 2 else { return CY_RESULT_NOT_FOUND }
+                out?.pointee.type = CY_VAR_BOOL
+                out?.pointee.payload.as_bool = Seen.flags[Int(field)]
+                return CY_RESULT_OK
+            }
+            table.component_set_var = { _, _, component, field, value in
+                guard component == 13, field < 2, let value, value.pointee.type == CY_VAR_BOOL
+                else { return CY_RESULT_NOT_FOUND }
+                Seen.flags[Int(field)] = value.pointee.payload.as_bool
+                return CY_RESULT_OK
             }
             table.component_get_f32 = { _, entity, component, field, out in
                 guard entity == 5, component == 9 else {
@@ -164,6 +180,20 @@ final class TreeCallbackTests: XCTestCase {
         XCTAssertThrowsError(try SceneTree.pose(of: Entity(bits: 6)))
         FakeEngine.uninstall()
         XCTAssertThrowsError(try SceneTree.pose(of: Entity(bits: 5)))
+    }
+
+    func testANodeIsShownAndEnabledThroughItsFlags() throws {
+        let node = Entity(bits: 5)
+        Seen.flags = [true, true]
+        try SceneTree.setVisible(node, false)
+        XCTAssertEqual(Seen.flags, [false, true])
+        XCTAssertFalse(try SceneTree.isVisible(node))
+        XCTAssertTrue(try SceneTree.isEnabled(node))
+        try SceneTree.setEnabled(node, false)
+        try SceneTree.setVisible(node, true)
+        XCTAssertEqual(Seen.flags, [true, false])
+        FakeEngine.uninstall()
+        XCTAssertThrowsError(try SceneTree.setVisible(node, true))
     }
 
     func testSceneTreeFindIsNilWhenAPathDoesNotResolve() {

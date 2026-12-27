@@ -95,6 +95,7 @@ CyResult spawn_instantiate(CyEngine engine, CyPrefab prefab, const CySpawnParams
 CyResult spawn_instantiate_many(CyEngine engine, CyPrefab prefab, CyEntity parent,
                                 const CyPose* poses, uint32_t count, CyEntity* out_roots);
 CyResult spawn_destroy(CyEngine engine, CyEntity root);
+CyResult spawn_prefab_of(CyEngine engine, CyEntity entity, CyPrefab* out_prefab);
 
 // --- 1.5: scheduled systems, the scene tree, bodies and characters (`add-swift-m12-gaps`) ----
 CyResult register_system(CyEngine engine, const CySystemDesc* desc);

@@ -425,11 +425,19 @@ CY_TEST_CASE("the 1.22 table appends the export descriptions after every 1.20 en
                 offsetof(CyInterface, nav_group_move_to));
 }
 
-CY_TEST_CASE("the 1.23 table appends the group order, and ends") {
+CY_TEST_CASE("the 1.23 table appends the group order") {
     const CyInterface& iface = table();
     CY_CHECK_GE(iface.header.abi_minor, 23U);
     CY_CHECK(iface.nav_group_move_to != nullptr);
-    CY_CHECK_EQ(offsetof(CyInterface, nav_group_move_to) + sizeof(void*), sizeof(CyInterface));
+    CY_CHECK_EQ(offsetof(CyInterface, nav_group_move_to) + sizeof(void*),
+                offsetof(CyInterface, spawn_prefab_of));
+}
+
+CY_TEST_CASE("the 1.24 table appends the prefab of an authored node, and ends") {
+    const CyInterface& iface = table();
+    CY_CHECK_GE(iface.header.abi_minor, 24U);
+    CY_CHECK(iface.spawn_prefab_of != nullptr);
+    CY_CHECK_EQ(offsetof(CyInterface, spawn_prefab_of) + sizeof(void*), sizeof(CyInterface));
 }
 
 CY_TEST_CASE("each scheduler stage runs in the phase cy_abi.h states") {

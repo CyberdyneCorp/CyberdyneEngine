@@ -50,6 +50,13 @@ final class SpawnTests: XCTestCase {
                 }
                 return CY_RESULT_OK
             }
+            table.spawn_prefab_of = { _, entity, prefab in
+                guard entity == 0x30 else {
+                    return FakeEngine.fail(CY_RESULT_NOT_FOUND, "spawn_prefab_of: no such node")
+                }
+                prefab?.pointee = kTank
+                return CY_RESULT_OK
+            }
             table.spawn_destroy = { _, root in
                 guard root == 0x10 else {
                     return FakeEngine.fail(CY_RESULT_NOT_FOUND, "spawn_destroy: not alive")
@@ -75,6 +82,18 @@ final class SpawnTests: XCTestCase {
         XCTAssertEqual(Pose(Seen.params.pose), pose)
         XCTAssertEqual(Seen.params.scale.0, 1)
         XCTAssertEqual(Seen.params.scale.2, 1)
+    }
+
+    func testACopyOfAnAuthoredNodeIsAPrefabLikeAnyOther() throws {
+        let pattern = try Spawn.copy(of: Entity(bits: 0x30))
+        XCTAssertEqual(pattern, Prefab(raw: kTank))
+        XCTAssertEqual(try pattern.instantiate(), Entity(bits: 0x10))
+        XCTAssertEqual(Seen.prefab, kTank)
+        XCTAssertThrowsError(try Spawn.copy(of: Entity(bits: 0x31))) { error in
+            XCTAssertEqual(
+                error as? CyberdyneError,
+                .status(.notFound, message: "spawn_prefab_of: no such node"))
+        }
     }
 
     func testAPrefabInstantiatesWithAScaleAndNoParent() throws {
