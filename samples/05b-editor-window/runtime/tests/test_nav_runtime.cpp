@@ -1160,31 +1160,41 @@ CY_TEST_CASE("editor runtime: what the solver moves is not baked as ground") {
     CY_CHECK_EQ(triangles() + 12, with_crate);
 }
 
-CY_TEST_CASE("editor runtime: what its author disabled is not baked as ground") {
-    // REGRESSION. A house that is only a pattern for the game to copy left its hole in the mesh.
-    Runtime runtime;
-    const auto triangles = [&runtime] {
-        NavSourceBuffers sources(allocator());
-        CY_REQUIRE(runtime.source.gather(kMapWorld, sources).has_value());
-        return sources.indices.size() / 3;
+CY_TEST_CASE("editor runtime: what may go away is not baked as ground") {
+    // REGRESSION. A house that is only a pattern for the game to copy left its hole in the mesh,
+    // and so did a mine, which stayed when the mine was worked out.
+    struct Case {
+        const char* what;
+        const char* type;
+        const char* fields;
+        bool baked;
     };
-    const auto meshes = [&runtime] {
-        std::vector<NavNodeState> nodes;
-        CY_REQUIRE(runtime.source.describe(nodes).has_value());
-        return std::ranges::count(nodes, NavRole::Mesh, &NavNodeState::role);
-    };
-    const usize with_crate = triangles();
-    const auto known = meshes();
-    std::string text = edited(runtime.text, "node 0 ",
-                              "type 9 runtime \"NodeFlags\"\n  field 90 bool \"enabled\" \"\"\n"
-                              "node 0 ");
-    text = edited(std::move(text), "    field 4 \"nav_crate.cyprim\"\n    field 5 \"\"\n",
-                  "    field 4 \"nav_crate.cyprim\"\n    field 5 \"\"\n"
-                  "  component 9\n    field 90 false\n");
-    runtime.reload(text);
-    CY_CHECK_EQ(triangles() + 12, with_crate);
-    // And a bake made with it there is known to be stale.
-    CY_CHECK_EQ(meshes() + 1, known);
+    for (const Case& each :
+         {Case{"disabled", "type 9 runtime \"NodeFlags\"\n  field 90 bool \"enabled\" \"\"\n",
+               "  component 9\n    field 90 false\n", false},
+          Case{"an obstacle", "", "  component 6\n    field 54 63\n", false},
+          Case{"slow ground", "", "  component 6\n    field 54 5\n", true}}) {
+        CY_TEST_INFO(each.what);
+        Runtime runtime;
+        const auto triangles = [&runtime] {
+            NavSourceBuffers sources(allocator());
+            CY_REQUIRE(runtime.source.gather(kMapWorld, sources).has_value());
+            return sources.indices.size() / 3;
+        };
+        const auto meshes = [&runtime] {
+            std::vector<NavNodeState> nodes;
+            CY_REQUIRE(runtime.source.describe(nodes).has_value());
+            return std::ranges::count(nodes, NavRole::Mesh, &NavNodeState::role);
+        };
+        const usize with_crate = triangles();
+        const auto known = meshes();
+        const std::string mesh = "    field 4 \"nav_crate.cyprim\"\n    field 5 \"\"\n";
+        std::string text = edited(runtime.text, "node 0 ", std::string(each.type) + "node 0 ");
+        runtime.reload(edited(std::move(text), mesh, mesh + each.fields));
+        CY_CHECK_EQ(triangles() + (each.baked ? 0U : 12U), with_crate);
+        // And a bake made with it there is known to be stale.
+        CY_CHECK_EQ(meshes() + (each.baked ? 0 : 1), known);
+    }
 }
 
 namespace {

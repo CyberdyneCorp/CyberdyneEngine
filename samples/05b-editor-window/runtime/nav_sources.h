@@ -24,9 +24,11 @@
 
 namespace cy::sample::editor_window {
 
-/// Whether the node at `row` is there when the world is played: neither it nor anything above it is
-/// disabled. A house that is only a pattern for a game to copy is in nobody's way.
-[[nodiscard]] bool is_enabled(const scene::serialization::World& world, u32 row) noexcept;
+/// Whether what is drawn at `row` belongs in the baked mesh. What is disabled, itself or by
+/// something above it, does not: a house that is only a pattern for a game to copy is in nobody's
+/// way. Nor does what a blocking `NavObstacle` stands for, on it or above it: a game marks that on
+/// the mesh while it is there, and a hole baked under it would stay when it had gone.
+[[nodiscard]] bool stays_in_the_mesh(const scene::serialization::World& world, u32 row) noexcept;
 
 class NavigationAuthor;
 struct AuthoredMesh;

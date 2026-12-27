@@ -341,7 +341,7 @@ Status AuthoredNavigationSource::describe(std::vector<NavNodeState>& out) noexce
         }
         const Mat4 matrix = stands[row].to_matrix();
         const std::string reference = ComponentReader(*world_, node, kMeshType).text("mesh");
-        if (!reference.empty() && is_enabled(*world_, static_cast<u32>(row))) {
+        if (!reference.empty() && stays_in_the_mesh(*world_, static_cast<u32>(row))) {
             const Aabb* loaded = sources_.mesh_bounds(reference);
             const Aabb bounds = loaded == nullptr ? Aabb{} : transformed(*loaded, matrix);
             out.push_back({node.identity, NavRole::Mesh, 0, false,
