@@ -229,6 +229,12 @@ public:
     /// Whether the node still exists. A delete does not compact the array, because every other
     /// node's index is a parent reference and compaction would rewrite them all.
     bool live = true;
+    /// Whether a playing world has the node out of sight: a behaviour destroyed or hid it. Not
+    /// saved, and a document at rest has none: the node is still authored, so `live` stays true.
+    bool absent = false;
+
+    /// Whether there is anything of it to draw or to pick.
+    [[nodiscard]] bool shown() const noexcept { return live && !absent; }
 
     [[nodiscard]] Array<WorldComponent>& components() noexcept { return components_; }
     [[nodiscard]] const Array<WorldComponent>& components() const noexcept { return components_; }
@@ -338,6 +344,11 @@ public:
     /// Append a node with a GIVEN ordinal, which is what applying an editor transaction does: the
     /// editor allocated the ordinal, and re-deriving one here would invent a second identity.
     [[nodiscard]] Expected<u32, Error> create_node_with_ordinal(u64 ordinal, u32 parent) noexcept;
+
+    /// Make row `into` another of what row `from` was authored as: its layer, name and components,
+    /// by value. `into` keeps its own ordinal, identity and parent. Text and blobs are shared, not
+    /// copied, so copying again and again grows no pool.
+    [[nodiscard]] Status copy_authored(u32 from, u32 into) noexcept;
 
     /// Adopt a document identity for `path`, recomputing every node's, and every entity
     /// reference to a node whose identity changed.

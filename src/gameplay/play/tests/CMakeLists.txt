@@ -61,6 +61,7 @@ function(cy_gameplay_play_declare_tests)
         NAME gameplay_play
         KIND integration
         SOURCES "${tests_dir}/test_play.cpp" "${tests_dir}/test_nested_play.cpp"
+                "${tests_dir}/test_copies.cpp"
         DEPENDENCIES ${backends}
         DEFINITIONS ${backend_definitions})
 

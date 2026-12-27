@@ -38,6 +38,7 @@ cy_add_module(
     TYPE STATIC
     SOURCES
         src/authored_fields.cpp
+        src/copies.cpp
         src/driver.cpp
         src/joints.cpp
         src/launcher.cpp
