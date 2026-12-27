@@ -28,12 +28,17 @@ ABSOLUTE_PATH = re.compile(r"(/home/|/Users/|[A-Za-z]:\\)")
 # both are the build being honest rather than the handler being broken: Profile and Shipping compile
 # CY_ASSERT out, so the `assert` mode has nothing to fire; UndefinedBehaviorSanitizer diagnoses the
 # `segv` mode's null store before the hardware faults, so no signal reaches the handler.
-SKIPPED = ("assertions-compiled-out", "mode-not-available")
+# `unallocated` needs an allocator the probe can come before: glibc's, with no sanitizer.
+SKIPPED = ("assertions-compiled-out", "mode-not-available", "heap-not-watched")
 
 SKIP_REASON = {
     "assertions-compiled-out": "assertions are compiled out in this configuration",
+    "heap-not-watched": "the probe cannot watch this build's allocator",
     "mode-not-available": "UndefinedBehaviorSanitizer diagnoses the fault before the signal",
 }
+
+# The probe's status when its handler calls malloc() in the `unallocated` mode.
+ALLOCATED = 77
 
 PROBE_SOURCE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "crash_probe.cpp")
 
@@ -83,7 +88,7 @@ def run(probe: str, directory: str, mode: str) -> tuple[int, str]:
 
 def phrases_of(mode: str) -> list[str]:
     """What this way of dying must put in the report, beyond what every report carries."""
-    if mode in ("segv", "untraced"):
+    if mode in ("segv", "untraced", "unallocated"):
         # The fault by the platform's own name for it: a signal on POSIX, a structured exception on
         # Windows, where the same store is an access violation and there is no SIGSEGV to name.
         fault = "EXCEPTION_ACCESS_VIOLATION" if sys.platform == "win32" else "SIGSEGV"
@@ -241,8 +246,12 @@ def check_default_directory(args: argparse.Namespace, directory: str) -> int:
 
 def check_mode(args: argparse.Namespace, directory: str, mode: str) -> int:
     """Kill the probe one way and check what it left. A mode this build compiles out is skipped."""
-    _, path = run(args.probe, directory, mode)
+    status, path = run(args.probe, directory, mode)
     if not path:
+        return 1
+    if mode == "unallocated" and status == ALLOCATED:
+        # A process that died inside malloc() holds its lock, and would hang here with no report.
+        print("the crash handler allocated memory", file=sys.stderr)
         return 1
     if path in SKIPPED:
         # Skipping is the honest result; every other mode still runs here, and an ordinary
@@ -277,7 +286,8 @@ def main() -> int:
 
     with tempfile.TemporaryDirectory() as directory:
         failures = sum(check_mode(args, directory, mode)
-                       for mode in ("segv", "abort", "report", "assert", "fatal", "untraced"))
+                       for mode in ("segv", "abort", "report", "assert", "fatal", "untraced",
+                                    "unallocated"))
         if args.inspect:
             failures += check_default_directory(args, directory)
 
