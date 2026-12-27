@@ -105,7 +105,7 @@ reports every requirement answered and fails if a requirement, suite or named ca
 | Backend capability model | Satisfied | `unit.rhi` mutates device answers and verifies the derived capability; renderer decisions consume the capability rather than backend identity. `render.ray_tracing_capability` and `render.geometry_memory` check that the Vulkan backend fills the observations for `RayTracing` and `HostVisibleDeviceLocalMemory` from what the driver reported. Vulkan never set the latter before #77. |
 | Backend roadmap | Satisfied | `render.golden_backends` records matched Vulkan, native Metal and native D3D12 frames on NVIDIA, Apple and AMD hardware. |
 | Validation and debugging | Satisfied | backend suites enable validation; `integration.render_graph_scale` checks text and Graphviz dumps; graph passes emit tool labels and markers, and `unit.rhi` reads a lost device's report. |
-| Device loss is bounded and terminal | Satisfied | `integration.render_graph_scale` loses the null device mid-frame and times every call after it; `smoke.device_loss_vulkan` does it on a Vulkan device. The losses are simulated. |
+| Device loss is bounded and terminal | Satisfied | `integration.render_graph_scale` loses the null device mid-frame and times every call after it; `smoke.device_loss_vulkan` does it on a Vulkan device. The losses are simulated, but for a queue on lavapipe that never moves. |
 | Null backend | Satisfied | `render.null_frame` runs the first-light frame without a GPU while `unit.rhi` preserves validation and comparable command logs. |
 
 ## When the device is lost
