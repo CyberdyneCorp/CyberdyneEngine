@@ -34,6 +34,8 @@
 #include <cy/backends/rhi-metal/backend.h>
 #include <cy/backends/rhi-metal/mapping.h>
 #include <cy/backends/rhi/device.h>
+#include <cy/backends/rhi/device_journal.h>
+#include <cy/backends/rhi/device_loss.h>
 #include <cy/backends/rhi/named_record.h>
 #include <cy/backends/rhi/validation.h>
 #include <cy/core/memory/allocator.h>
@@ -353,7 +355,6 @@ struct MetalShaderModule {
 
 inline constexpr u32 kMetalBindlessCapacity = 16'384;
 inline constexpr u32 kMetalMaxDescriptorBindings = 32;
-inline constexpr u32 kMetalBreadcrumbSlots = 1'024;
 // Slang assigns argument buffers to [0, set_count) and the push-constant block immediately after
 // them. Vertex streams use a disjoint range so a set at buffer(0) cannot alias binding 0.
 inline constexpr NSUInteger kMetalVertexBufferBase = 16;
@@ -388,6 +389,7 @@ struct MetalPipelineLayout {
 
 struct MetalGraphicsPipeline {
     StoredName name{};
+    u32 journal = 0;  // the pipeline's number in the device's journal
     id<MTLRenderPipelineState> pipeline = nil;
     id<MTLDepthStencilState> depth_stencil = nil;
     PrimitiveTopology topology = PrimitiveTopology::TriangleList;
@@ -396,6 +398,7 @@ struct MetalGraphicsPipeline {
 
 struct MetalComputePipeline {
     StoredName name{};
+    u32 journal = 0;
     id<MTLComputePipelineState> pipeline = nil;
     MTLSize threads_per_threadgroup = MTLSizeMake(1, 1, 1);
 };
@@ -608,13 +611,13 @@ public:
                        HandlePool<MetalDescriptorSet, DescriptorSetTag>& descriptor_sets,
                        HandlePool<MetalPipelineLayout, PipelineLayoutTag>& pipeline_layouts,
                        HandlePool<MetalQueryPool, QueryPoolTag>& query_pools,
-                       id<MTLBuffer> breadcrumb_buffer,
+                       DeviceJournal& journal,
                        HandlePool<MetalGraphicsPipeline, GraphicsPipelineTag>& graphics,
                        HandlePool<MetalComputePipeline, ComputePipelineTag>& compute) noexcept
         : queue_(queue), buffers_(&buffers), textures_(&textures), views_(&views),
           descriptor_sets_(&descriptor_sets), pipeline_layouts_(&pipeline_layouts),
           query_pools_(&query_pools),
-          breadcrumb_buffer_(breadcrumb_buffer),
+          journal_(&journal),
           graphics_(&graphics), compute_(&compute) {}
 
     void set_handle(CommandBufferHandle handle) noexcept { handle_ = handle; }
@@ -630,12 +633,17 @@ public:
             return fail(ErrorCode::InvalidArgument,
                         "a Metal command buffer can be recorded and submitted only once");
         }
-        command_ = [queue_ commandBuffer];
+        MTLCommandBufferDescriptor* descriptor = [[MTLCommandBufferDescriptor alloc] init];
+        // What a failed command buffer says of each of its encoders: the device's half of a loss
+        // report, and what `end_pass_marker` keeps the encoders apart for.
+        if (journal_->level() != MarkerLevel::Off) {
+            descriptor.errorOptions = MTLCommandBufferErrorOptionEncoderExecutionStatus;
+        }
+        command_ = [queue_ commandBufferWithDescriptor:descriptor];
         if (command_ == nil) {
             return fail(ErrorCode::OutOfMemory, "Metal could not allocate a command buffer");
         }
         recording_ = true;
-        breadcrumb_cursor_ = 0;
         return ok();
     }
 
@@ -698,6 +706,7 @@ public:
             }
         }
         render_ = [command_ renderCommandEncoderWithDescriptor:pass];
+        label(render_);
     }
 
     void end_rendering() noexcept override {
@@ -732,6 +741,7 @@ public:
             return;
         }
         graphics_pipeline_ = pipeline;
+        (void)journal_->note_pipeline(pass_, pipeline->journal);
         [render_ setRenderPipelineState:pipeline->pipeline];
         [render_ setDepthStencilState:pipeline->depth_stencil];
         const MTLCullMode cull = pipeline->rasterisation.cull_mode == CullMode::Front
@@ -759,6 +769,7 @@ public:
         }
         ensure_compute();
         compute_pipeline_ = pipeline;
+        (void)journal_->note_pipeline(pass_, pipeline->journal);
         [compute_encoder_ setComputePipelineState:pipeline->pipeline];
     }
 
@@ -1044,6 +1055,7 @@ public:
             attachment.endOfEncoderSampleIndex = index;
             id<MTLBlitCommandEncoder> sampler =
                 [command_ blitCommandEncoderWithDescriptor:pass];
+            label(sampler);
             [sampler endEncoding];
         }
         [pool->written addIndex:index];
@@ -1054,34 +1066,36 @@ public:
             [pool->written removeIndexesInRange:NSMakeRange(first, count)];
         }
     }
-    void write_breadcrumb(u32 slot, u32 value) noexcept override {
-        if (slot >= kMetalBreadcrumbSlots || breadcrumb_buffer_ == nil ||
-            breadcrumb_cursor_ >= kMetalBreadcrumbSlots) {
-            return;
+    void scope_pass(PassSerial pass) noexcept override { pass_ = pass; }
+    void begin_pass_marker(PassSerial pass) noexcept override {
+        // An encoder belongs to one pass, because Metal reports per encoder.
+        end_encoder();
+        pass_ = pass;
+        if (pass != 0) {
+            first_pass_ = first_pass_ == 0 ? pass : first_pass_;
+            ++pass_count_;
         }
-        if (breadcrumb_staging_ == nil) {
-            breadcrumb_staging_ = [queue_.device
-                newBufferWithLength:kMetalBreadcrumbSlots * sizeof(u32)
-                            options:MTLResourceStorageModeShared];
-            if (breadcrumb_staging_ == nil) {
-                return;
-            }
-        }
-        auto* values = static_cast<u32*>(breadcrumb_staging_.contents);
-        values[breadcrumb_cursor_] = value;
-        ensure_blit();
-        [blit_ copyFromBuffer:breadcrumb_staging_
-                sourceOffset:breadcrumb_cursor_ * sizeof(u32)
-                    toBuffer:breadcrumb_buffer_
-           destinationOffset:slot * sizeof(u32)
-                        size:sizeof(u32)];
-        ++breadcrumb_cursor_;
     }
+    void end_pass_marker(PassSerial) noexcept override {
+        end_encoder();
+        pass_ = 0;
+    }
+    /// The passes marked in this buffer, which are consecutive.
+    [[nodiscard]] PassSerial first_pass() const noexcept { return first_pass_; }
+    [[nodiscard]] u32 pass_count() const noexcept { return pass_count_; }
     [[nodiscard]] void* native_handle() noexcept override {
         return (__bridge void*)command_;
     }
 
 private:
+    /// The encoder carries its pass's serial, which is how a failed buffer's account of its
+    /// encoders is read back (`MetalDevice::read_encoder`).
+    void label(id<MTLCommandEncoder> encoder) const noexcept {
+        const PassRecord* record = pass_ != 0 ? journal_->record(pass_) : nullptr;
+        if (record != nullptr) {
+            encoder.label = [NSString stringWithFormat:@"%u %s", pass_, record->name.text];
+        }
+    }
     void end_encoder() noexcept {
         if (render_ != nil) {
             [render_ endEncoding];
@@ -1100,12 +1114,14 @@ private:
         if (compute_encoder_ == nil) {
             end_encoder();
             compute_encoder_ = [command_ computeCommandEncoder];
+            label(compute_encoder_);
         }
     }
     void ensure_blit() noexcept {
         if (blit_ == nil) {
             end_encoder();
             blit_ = [command_ blitCommandEncoder];
+            label(blit_);
         }
     }
 
@@ -1121,8 +1137,7 @@ private:
     HandlePool<MetalDescriptorSet, DescriptorSetTag>* descriptor_sets_ = nullptr;
     HandlePool<MetalPipelineLayout, PipelineLayoutTag>* pipeline_layouts_ = nullptr;
     HandlePool<MetalQueryPool, QueryPoolTag>* query_pools_ = nullptr;
-    id<MTLBuffer> breadcrumb_buffer_ = nil;
-    id<MTLBuffer> breadcrumb_staging_ = nil;
+    DeviceJournal* journal_ = nullptr;
     HandlePool<MetalGraphicsPipeline, GraphicsPipelineTag>* graphics_ = nullptr;
     HandlePool<MetalComputePipeline, ComputePipelineTag>* compute_ = nullptr;
     const MetalGraphicsPipeline* graphics_pipeline_ = nullptr;
@@ -1132,7 +1147,9 @@ private:
     MTLIndexType index_type_ = MTLIndexTypeUInt16;
     bool recording_ = false;
     bool submitted_ = false;
-    u32 breadcrumb_cursor_ = 0;
+    PassSerial pass_ = 0;
+    PassSerial first_pass_ = 0;
+    u32 pass_count_ = 0;
 };
 
 void MetalBarrierRecorder::record_barriers(CommandBufferHandle handle,
@@ -1237,7 +1254,12 @@ public:
           swapchains_(MemoryDomain::Gpu, "rhi.metal.swapchains"),
           transient_textures_(allocator),
           transient_buffers_(allocator),
-          barriers_(command_buffers_) {
+          barriers_(command_buffers_),
+          allocator_(&allocator),
+          journal_(allocator),
+          injected_(desc.injected_loss),
+          hang_limit_ns_(desc.hang_limit_ns != 0 ? desc.hang_limit_ns
+                                                 : default_hang_limit_ns(false)) {
         for (u32 index = 0; index < kMaxFramesInFlight; ++index) {
             per_frame_descriptor_sets_[index] = Array<DescriptorSetHandle>(allocator);
             per_frame_command_buffers_[index] = Array<CommandBufferHandle>(allocator);
@@ -1259,13 +1281,12 @@ public:
         swapchains_.set_allocator(allocator);
         timeline_event_ = [device_ newSharedEvent];
         timeline_event_.label = @"Cyberdyne graphics timeline";
-        breadcrumb_buffer_ = [device_ newBufferWithLength:kMetalBreadcrumbSlots * sizeof(u32)
-                                                   options:MTLResourceStorageModeShared];
-        breadcrumb_buffer_.label = @"Cyberdyne GPU breadcrumbs";
-        if (breadcrumb_buffer_ != nil) {
-            std::memset(breadcrumb_buffer_.contents, 0,
-                        kMetalBreadcrumbSlots * sizeof(u32));
-        }
+        journal_made_ = journal_.create().has_value();
+        // METAL REPORTS THE ENCODERS OF A FAILED BUFFER ITSELF, so nothing is written by the device
+        // while it works and the words are the journal's own, filled in when a buffer is done. An
+        // encoder is a pass: which draw group it was in is not known.
+        journal_.attach(nullptr, desc.markers == MarkerLevel::DrawGroups ? MarkerLevel::Passes
+                                                                         : desc.markers);
         frames_in_flight_ = desc.frames_in_flight == 0 ? kDefaultFramesInFlight
                                                        : desc.frames_in_flight;
         capabilities_.set_backend(BackendKind::Metal);
@@ -1326,7 +1347,7 @@ public:
 
     [[nodiscard]] bool valid() const noexcept {
         return device_ != nil && queue_ != nil && timeline_event_ != nil &&
-               breadcrumb_buffer_ != nil &&
+               journal_made_ &&
                (!capabilities_.has(Capability::Bindless) || bindless_ready_);
     }
     [[nodiscard]] const DeviceCapabilities& capabilities() const noexcept override {
@@ -2366,6 +2387,8 @@ public:
         MetalGraphicsPipeline stored;
         stored.name.assign(desc.name);
         stored.pipeline = pipeline;
+        stored.journal = journal_pipeline(desc.name, shaders_.resolve(desc.vertex_shader),
+                                          shaders_.resolve(desc.fragment_shader));
         stored.depth_stencil = depth_state;
         stored.topology = desc.topology;
         stored.rasterisation = desc.rasterisation;
@@ -2449,6 +2472,7 @@ public:
         }
         MetalComputePipeline stored;
         stored.name.assign(desc.name);
+        stored.journal = journal_pipeline(desc.name, shaders_.resolve(desc.shader), nullptr);
         stored.pipeline = pipeline;
         const u64 thread_count = static_cast<u64>(desc.workgroup_size[0]) *
                                  desc.workgroup_size[1] * desc.workgroup_size[2];
@@ -2519,13 +2543,14 @@ public:
     Expected<u32, Error> begin_frame() override {
         frame_slot_ = static_cast<u32>(frame_index_ % frames_in_flight_);
         const u64 completion = frame_completion_values_[frame_slot_];
-        if (completion != 0 && timeline_event_.signaledValue < completion) {
-            if (![timeline_event_ waitUntilSignaledValue:completion timeoutMS:~0ULL]) {
-                return fail(ErrorCode::Timeout,
-                            "Metal timed out waiting to recycle an in-flight frame");
-            }
+        if (Status waited = wait_bounded(timeline_event_, completion, 0, "frame pacing"); !waited) {
+            return make_unexpected(waited.error());
         }
         for (CommandBufferHandle handle : per_frame_command_buffers_[frame_slot_]) {
+            if (const MetalCommandBuffer* done = command_buffers_.resolve(handle);
+                done != nullptr) {
+                mark_finished(*done);
+            }
             (void)command_buffers_.destroy(handle);
         }
         per_frame_command_buffers_[frame_slot_].clear();
@@ -2556,7 +2581,7 @@ public:
         }
         Expected<CommandBufferHandle, Error> handle = command_buffers_.create(
             queue_, buffers_, textures_, views_, descriptor_sets_, pipeline_layouts_, query_pools_,
-            breadcrumb_buffer_, graphics_pipelines_, compute_pipelines_);
+            journal_, graphics_pipelines_, compute_pipelines_);
         if (handle) {
             command_buffers_.resolve(*handle)->set_handle(*handle);
             if (Status tracked = per_frame_command_buffers_[frame_slot_].push_back(*handle);
@@ -2591,6 +2616,9 @@ public:
         if (info.queue != QueueKind::Graphics) {
             return fail(ErrorCode::InvalidArgument, "submit(): Metal queue is not available");
         }
+        if (journal_.lost()) {
+            return make_unexpected(device_lost_error());
+        }
         for (const TimelineWait& wait : info.waits) {
             if (wait.queue != QueueKind::Graphics) {
                 return fail(ErrorCode::InvalidArgument,
@@ -2620,6 +2648,9 @@ public:
         }
 
         const u64 signal_value = timeline_ + 1;
+        if (journal_submission(info.command_buffers, signal_value)) {
+            return make_unexpected(device_lost_error());
+        }
         id<MTLCommandBuffer> last = nil;
         for (usize index = 0; index < info.command_buffers.size(); ++index) {
             CommandBufferHandle handle = info.command_buffers[index];
@@ -2685,12 +2716,14 @@ public:
             return fail(ErrorCode::InvalidArgument,
                         "wait_timeline(): Metal queue is not available");
         }
-        const u64 timeout_ms = timeout_ns == 0 ? ~0ULL : (timeout_ns + 999'999ULL) / 1'000'000ULL;
-        return [timeline_event_ waitUntilSignaledValue:value timeoutMS:timeout_ms]
-                   ? ok()
-                   : fail(ErrorCode::Timeout, "Metal timeline wait timed out");
+        return wait_bounded(timeline_event_, value, timeout_ns, "a timeline wait");
     }
     Status wait_idle() override {
+        // The submissions first, because the wait below takes no limit. What is left for it is
+        // presentation.
+        if (Status waited = wait_bounded(timeline_event_, timeline_, 0, "wait_idle"); !waited) {
+            return waited;
+        }
         id<MTLCommandBuffer> command = [queue_ commandBuffer];
         [command commit];
         [command waitUntilCompleted];
@@ -2719,10 +2752,7 @@ public:
         if (fence == nullptr) {
             return fail(ErrorCode::NotFound, "wait_fence(): stale handle");
         }
-        const u64 timeout_ms = timeout_ns == 0 ? ~0ULL : (timeout_ns + 999'999ULL) / 1'000'000ULL;
-        return [fence->event waitUntilSignaledValue:fence->target_value timeoutMS:timeout_ms]
-                   ? ok()
-                   : fail(ErrorCode::Timeout, "Metal fence wait timed out");
+        return wait_bounded(fence->event, fence->target_value, timeout_ns, "a fence wait");
     }
     Status reset_fence(FenceHandle handle) override {
         MetalFence* fence = fences_.resolve(handle);
@@ -2811,6 +2841,7 @@ public:
                                           ? PresentMode::Immediate
                                           : PresentMode::Fifo;
         swapchain.info.extent = desc.extent;
+        journal_.note_resolution(desc.extent);
         // CAMetalLayer owns its drawable queue and exposes only the currently acquired drawable.
         swapchain.info.image_count = 1;
         Expected<SwapchainHandle, Error> handle = swapchains_.create(swapchain);
@@ -2843,6 +2874,7 @@ public:
         swapchain->layer.drawableSize = CGSizeMake(static_cast<CGFloat>(extent.width),
                                                    static_cast<CGFloat>(extent.height));
         swapchain->info.extent = extent;
+        journal_.note_resolution(extent);
         MetalTexture* texture = textures_.resolve(swapchain->texture);
         if (texture != nullptr) {
             texture->desc.extent = {extent.width, extent.height, 1};
@@ -2858,6 +2890,9 @@ public:
         MetalSwapchain* swapchain = swapchains_.resolve(handle);
         if (swapchain == nullptr) {
             return fail(ErrorCode::NotFound, "acquire_next_image(): stale swapchain handle");
+        }
+        if (journal_.lost()) {
+            return make_unexpected(device_lost_error());
         }
         MetalSemaphore* semaphore = semaphores_.resolve(signal);
         if (semaphore == nullptr) {
@@ -2899,6 +2934,9 @@ public:
         MetalSemaphore* semaphore = semaphores_.resolve(wait);
         if (semaphore == nullptr) {
             return fail(ErrorCode::NotFound, "present(): stale semaphore handle");
+        }
+        if (journal_.lost()) {
+            return make_unexpected(device_lost_error());
         }
         id<MTLCommandBuffer> command = [queue_ commandBuffer];
         if (command == nil) {
@@ -2953,8 +2991,196 @@ public:
         return barriers_;
     }
     [[nodiscard]] void* native_handle() noexcept override { return (__bridge void*)device_; }
+    [[nodiscard]] DeviceJournal* journal() noexcept override { return &journal_; }
 
 private:
+    // --- Device loss -----------------------------------------------------------------------------
+    //
+    // METAL HAS NO LOST DEVICE. It has a command buffer that failed: a timeout, a page fault, access
+    // revoked. Its work is gone and nothing will signal what it was to signal, which is what the
+    // engine calls a loss everywhere else, so it is one here.
+
+    [[nodiscard]] u32 journal_pipeline(const char* name, const MetalShaderModule* first,
+                                       const MetalShaderModule* second) noexcept {
+        PipelineIdentity identity;
+        identity.name.assign(name);
+        const MetalShaderModule* const modules[] = {first, second};
+        for (u32 index = 0; index < 2; ++index) {
+            if (modules[index] != nullptr) {
+                identity.shaders[index].assign(modules[index]->name.text);
+            }
+        }
+        return journal_.register_pipeline(identity);
+    }
+
+    /// Note what a submission holds. True when it is the one a test asked to lose.
+    [[nodiscard]] bool journal_submission(Span<const CommandBufferHandle> buffers,
+                                          u64 timeline) noexcept {
+        PassSerial first = 0;
+        u32 count = 0;
+        for (const CommandBufferHandle handle : buffers) {
+            const MetalCommandBuffer* buffer = command_buffers_.resolve(handle);
+            if (buffer != nullptr && buffer->first_pass() != 0) {
+                journal_.note_submitted(buffer->first_pass(), buffer->pass_count(), timeline);
+                first = first == 0 ? buffer->first_pass() : first;
+                count += buffer->pass_count();
+            }
+        }
+        ++submissions_;
+        if (injected_.at_submission == 0 || submissions_ != injected_.at_submission) {
+            return false;
+        }
+        (void)wait_idle();
+        write_injected_markers(journal_, injected_, first, count);
+        lose(LossKind::Injected, nil, "commit");
+        return true;
+    }
+
+    /// Every pass of a buffer that completed, as a device that writes markers would have left it.
+    void mark_finished(const MetalCommandBuffer& buffer) noexcept {
+        if (buffer.raw().status != MTLCommandBufferStatusCompleted) {
+            return;
+        }
+        for (u32 index = 0; buffer.first_pass() != 0 && index < buffer.pass_count(); ++index) {
+            const PassSerial pass = buffer.first_pass() + index;
+            journal_.write_word(pass, MarkerWord::Begun, pass);
+            journal_.write_word(pass, MarkerWord::Ended, pass);
+        }
+    }
+
+    /// One encoder of the buffer that failed. A pass has completed when each of its encoders has.
+    void read_encoder(id<MTLCommandBufferEncoderInfo> encoder) noexcept {
+        const auto pass = static_cast<PassSerial>(encoder.label.longLongValue);
+        if (pass == 0) {
+            return;
+        }
+        switch (encoder.errorState) {
+            case MTLCommandEncoderErrorStateCompleted:
+                // The first of the pass's encoders. A later one leaves what an earlier one said.
+                if (journal_.markers(pass).words[0] != pass) {
+                    journal_.write_word(pass, MarkerWord::Ended, pass);
+                }
+                journal_.write_word(pass, MarkerWord::Begun, pass);
+                return;
+            case MTLCommandEncoderErrorStateAffected:
+            case MTLCommandEncoderErrorStateFaulted:
+                journal_.write_word(pass, MarkerWord::Begun, pass);
+                journal_.write_word(pass, MarkerWord::Ended, 0);
+                return;
+            case MTLCommandEncoderErrorStatePending:
+                journal_.write_word(pass, MarkerWord::Ended, 0);
+                return;
+            case MTLCommandEncoderErrorStateUnknown:
+                break;
+        }
+        // Metal does not know, and a report that said "not begun" would.
+        journal_.write_word(pass, MarkerWord::Begun, pass ^ 0x5A5A0001U);
+    }
+
+    [[nodiscard]] static const char* error_name(NSInteger code) noexcept {
+        switch (code) {
+            case MTLCommandBufferErrorTimeout:
+                return "MTLCommandBufferErrorTimeout";
+            case MTLCommandBufferErrorPageFault:
+                return "MTLCommandBufferErrorPageFault";
+            case 4:  // named Blacklisted in older SDKs
+                return "MTLCommandBufferErrorAccessRevoked";
+            case MTLCommandBufferErrorNotPermitted:
+                return "MTLCommandBufferErrorNotPermitted";
+            case MTLCommandBufferErrorOutOfMemory:
+                return "MTLCommandBufferErrorOutOfMemory";
+            case MTLCommandBufferErrorInvalidResource:
+                return "MTLCommandBufferErrorInvalidResource";
+            default:
+                break;
+        }
+        return "a failed command buffer";
+    }
+
+    /// The oldest submitted buffer that failed, or nil.
+    [[nodiscard]] id<MTLCommandBuffer> failed_buffer() noexcept {
+        for (u32 back = frames_in_flight_; back-- > 0;) {
+            const u64 slot = (frame_index_ + frames_in_flight_ - back) % frames_in_flight_;
+            for (const CommandBufferHandle handle : per_frame_command_buffers_[slot]) {
+                const MetalCommandBuffer* buffer = command_buffers_.resolve(handle);
+                if (buffer != nullptr && buffer->submitted() &&
+                    buffer->raw().status == MTLCommandBufferStatusError) {
+                    return buffer->raw();
+                }
+            }
+        }
+        return nil;
+    }
+
+    /// Wait for `event` to reach `value`: for `timeout_ns`, or with zero until it does, a buffer
+    /// fails, or the device is called hung.
+    [[nodiscard]] Status wait_bounded(id<MTLSharedEvent> event, u64 value, u64 timeout_ns,
+                                      const char* what) noexcept {
+        const bool bounded = timeout_ns != 0;
+        u64 left = bounded ? timeout_ns : ~0ULL;
+        HangWatch watch(hang_limit_ns_);
+        while (true) {
+            if (journal_.lost()) {
+                return make_unexpected(device_lost_error());
+            }
+            const u64 slice = left < HangWatch::kSliceNs ? left : HangWatch::kSliceNs;
+            if ([event waitUntilSignaledValue:value timeoutMS:(slice + 999'999ULL) / 1'000'000ULL]) {
+                return ok();
+            }
+            // A failed buffer never signals, so it is looked for rather than waited for.
+            if (id<MTLCommandBuffer> failed = failed_buffer(); failed != nil) {
+                lose(LossKind::Reported, failed, what);
+                return make_unexpected(device_lost_error());
+            }
+            if (bounded) {
+                left -= slice;
+                if (left == 0) {
+                    return fail(ErrorCode::Timeout, "a Metal wait timed out");
+                }
+            }
+            const u64 completed = timeline_event_.signaledValue;
+            if (completed < timeline_ && watch.slice_expired(completed)) {
+                lose(LossKind::Hang, nil, what);
+                return make_unexpected(device_lost_error());
+            }
+        }
+    }
+
+    void lose(LossKind kind, id<MTLCommandBuffer> failed, const char* where) noexcept {
+        if (!journal_.mark_lost()) {
+            return;
+        }
+        DeviceFault fault;
+        fault.kind = kind;
+        fault.where = where;
+        fault.reason = kind == LossKind::Injected ? "an injected loss"
+                                                  : "the queue did not advance";
+        fault.marker_source = "Metal's encoder execution status";
+        fault.queues[0] =
+            QueueProgress{true, timeline_, static_cast<u64>(timeline_event_.signaledValue), true};
+        for (const Array<CommandBufferHandle>& frame : per_frame_command_buffers_) {
+            for (const CommandBufferHandle handle : frame) {
+                const MetalCommandBuffer* buffer = command_buffers_.resolve(handle);
+                if (buffer != nullptr && buffer->submitted()) {
+                    mark_finished(*buffer);
+                }
+            }
+        }
+        if (NSError* error = failed.error; error != nil) {
+            fault.reason = error_name(error.code);
+            fault.code = static_cast<i64>(error.code);
+            fault.fault_source = "MTLCommandBuffer.error";
+            fault.description.assign(error.localizedDescription.UTF8String);
+            NSArray<id<MTLCommandBufferEncoderInfo>>* encoders =
+                error.userInfo[MTLCommandBufferEncoderInfoErrorKey];
+            for (id<MTLCommandBufferEncoderInfo> encoder in encoders) {
+                read_encoder(encoder);
+            }
+        }
+        memory_.device_heap_used = static_cast<u64>(device_.currentAllocatedSize);
+        report_device_loss(*allocator_, *this, journal_, fault);
+    }
+
     [[nodiscard]] Status ensure_binary_archive() noexcept {
         if (binary_archive_ != nil) {
             return ok();
@@ -3076,6 +3302,12 @@ private:
     DeviceStatistics stats_{};
     GpuMemoryReport memory_{};
     MetalBarrierRecorder barriers_;
+    Allocator* allocator_ = nullptr;
+    DeviceJournal journal_;
+    InjectedLoss injected_;
+    u64 hang_limit_ns_ = 0;
+    u64 submissions_ = 0;
+    bool journal_made_ = false;
     ValidationCallback validation_callback_ = nullptr;
     void* validation_user_ = nullptr;
     u32 frames_in_flight_ = kDefaultFramesInFlight;
@@ -3085,7 +3317,6 @@ private:
     u64 timeline_ = 0;
     u64 transient_bytes_ = 0;
     id<MTLSharedEvent> timeline_event_ = nil;
-    id<MTLBuffer> breadcrumb_buffer_ = nil;
     DescriptorSetLayoutHandle bindless_layout_handle_{};
     DescriptorSetHandle bindless_set_handle_{};
     SamplerHandle bindless_sampler_{};
