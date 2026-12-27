@@ -78,6 +78,10 @@ PlayHost::~PlayHost() {
     close();
 }
 
+DisplayServer& PlayHost::display() noexcept {
+    return platform_->display;
+}
+
 rhi::Device* PlayHost::device() noexcept {
     return platform_ != nullptr && platform_->presenter != nullptr ? platform_->presenter->device()
                                                                    : nullptr;
@@ -157,6 +161,7 @@ Status PlayHost::open(const PlayOptions& options) noexcept {
     if (Status started = ui_->start(); !started) {
         return started;
     }
+    ui_->attach_desktop(platform.display);
     if (options.input_script != nullptr) {
         if (Status loaded = platform.script.load(options.input_script); !loaded) {
             return loaded;
@@ -361,6 +366,9 @@ void PlayHost::hold_mouse() noexcept {
 
 void PlayHost::sync_text_input() noexcept {
     const bool typing = ui_->wants_text_input();
+    if (typing) {
+        ui_->place_text_input(platform_->display, platform_->window);
+    }
     if (typing == typing_) {
         return;
     }

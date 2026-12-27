@@ -47,7 +47,7 @@ cy_add_module(
         src/launch.cpp
     PUBLIC_INCLUDE_DIRS "${CMAKE_CURRENT_SOURCE_DIR}/include"
     PUBLIC_DEPENDENCIES cy::core-assets
-    PRIVATE_DEPENDENCIES cy::core-diagnostics cy::platform-desktop-sdl3 cy::dep::monocypher)
+    PRIVATE_DEPENDENCIES cy::core-attribution cy::core-diagnostics cy::platform-desktop-sdl3 cy::dep::monocypher)
 if(CY_SHIP_PUBLIC_KEY)
     target_compile_definitions(cy_ship PRIVATE "CY_SHIP_PUBLIC_KEY=\"${CY_SHIP_PUBLIC_KEY}\"")
 endif()

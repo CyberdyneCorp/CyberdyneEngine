@@ -11,6 +11,7 @@
 #include <cy/core/memory/system_allocator.h>
 #include <cy/navigation/bake.h>
 #include <cy/navigation/debug.h>
+#include <cy/navigation/recast.h>
 #include <cy/servers/render/picking.h>
 #include <cy/test/test.h>
 
@@ -28,6 +29,9 @@ using cy::sample::editor_window::testing::overhead_view;
 namespace nav = cy::navigation;
 
 namespace {
+
+/// These cases bake as the tools do.
+[[maybe_unused]] const bool kBakesWithRecast = (cy::navigation::use_recast(), true);
 
 [[nodiscard]] Allocator& allocator() noexcept {
     return system_allocator(MemoryDomain::World);

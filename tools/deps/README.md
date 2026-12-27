@@ -8,6 +8,7 @@ what make such an edit take effect everywhere else.
 | File | What it does | Recipe |
 |---|---|---|
 | `manifest.py` | Loads and validates `manifest.toml` and `host-tools.toml`. The reference for what a valid entry is. | — |
+| `policy.py` | The dependency policy over `manifest.toml`: licences, what the engine builds itself, and the change that evaluated each entry. | `just maintenance-deps-check` |
 | `rust_crates.py` | Loads `rust-crates.toml`, checks it against `editor/Cargo.lock` and the licence policy; `--sync` regenerates it. | `just maintenance-deps-rust` |
 | `attribution.py` | Generates `THIRD_PARTY.md` from all three records; `--check` fails when it is stale. | `just maintenance-deps`, `just maintenance-deps-check` |
 | `selftest.py` | Proves those gates can still fail, against fixtures — including the undeclared crate that got past them through M5.5. | `just maintenance-deps-check` |

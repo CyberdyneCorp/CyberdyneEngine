@@ -40,6 +40,9 @@ InputServer::InputServer(Allocator& allocator) noexcept
       devices_(allocator),
       events_(allocator),
       text_(allocator),
+      keys_(allocator),
+      contacts_(allocator),
+      pinches_(allocator),
       contexts_(allocator),
       users_(allocator) {}
 
@@ -103,6 +106,7 @@ void InputServer::shutdown() noexcept {
     contexts_.clear();
     events_.clear();
     text_.clear();
+    clear_raw();
     initialised_ = false;
 }
 
@@ -231,6 +235,34 @@ Status InputServer::inject(DeviceId device, Control control, f32 value, Nanoseco
 
 void InputServer::submit_text(const TextEvent& event) noexcept {
     (void)text_.push_back(event);
+}
+
+namespace {
+
+/// Whether `event` was kept.
+template <typename T>
+[[nodiscard]] bool keep_raw(Array<T>& stream, const T& event) noexcept {
+    return stream.size() < kMaxRawEvents && stream.push_back(event).has_value();
+}
+
+}  // namespace
+
+void InputServer::submit_key(const KeyEvent& event) noexcept {
+    dropped_raw_ += keep_raw(keys_, event) ? 0U : 1U;
+}
+
+void InputServer::submit_contact(const ContactEvent& event) noexcept {
+    dropped_raw_ += keep_raw(contacts_, event) ? 0U : 1U;
+}
+
+void InputServer::submit_pinch(const PinchEvent& event) noexcept {
+    dropped_raw_ += keep_raw(pinches_, event) ? 0U : 1U;
+}
+
+void InputServer::clear_raw() noexcept {
+    keys_.clear();
+    contacts_.clear();
+    pinches_.clear();
 }
 
 Status InputServer::refresh_user(u32 index) noexcept {

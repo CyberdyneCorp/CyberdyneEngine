@@ -36,8 +36,9 @@ python3 tools/layercheck/selftest.py                   # the fixtures alone
   as `sdl`, made at M3: the RHI's synchronisation vocabulary is engine-owned so that the render graph
   above it compiles without a graphics SDK, and so that Metal and D3D12 are a directory rather than a
   rewrite. `SDL3/SDL_vulkan.h` is not a finding — it is an SDL header and `sdl` already governs it.
-- **thirdparty** — no Jolt or miniaudio header appears outside the backend that owns it. The same
-  argument again, made at M4, and the rule is **per library**: a `miniaudio.h` inside
+- **thirdparty** — no third-party header appears outside the module that owns the library, read from
+  the `headers` each entry of `deps/manifest.toml` lists, and none appears in any public header. The
+  same argument again, made at M4, and the rule is **per library**: a `miniaudio.h` inside
   `src/backends/physics-jolt/` is as wrong as one inside `src/servers/`, so a rule that named only
   `src/backends/` would accept it. It was true before this check existed, but only because
   `cy::dep::jolt` and `cy::dep::miniaudio` are `PRIVATE` dependencies — a guarantee a `PUBLIC`
@@ -47,6 +48,9 @@ python3 tools/layercheck/selftest.py                   # the fixtures alone
   `cy::rendering::GraphExecutor`. A passkey cannot stop somebody declaring a class of that name, and
   a backend-level `vkCmdPipelineBarrier2` bypasses the RHI's types entirely, which is why both
   halves exist.
+- **hostifdef** — no operating-system conditional appears in `src/backends/rhi/`. The display server
+  makes a window's surface and says which instance extensions it needs, so the RHI has nothing to ask
+  the host about.
 - **targets** — no bare `add_library` or `add_executable` in the engine tree. Every engine target is
   declared through `cy_add_module()`, which records its layer; a bare target has no layer, so nothing
   constrains what it links. `cmake/` is out of scope: it is the build system itself, and it declares

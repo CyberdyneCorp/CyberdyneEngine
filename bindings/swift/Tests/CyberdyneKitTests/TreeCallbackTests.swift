@@ -74,6 +74,18 @@ final class TreeCallbackTests: XCTestCase {
                 out!.pointee = 77
                 return CY_RESULT_OK
             }
+            table.engine_world = { _ in OpaquePointer(bitPattern: 0xD0) }
+            table.world_find_component = { _, name in
+                String(cString: name!) == "cy::scene::WorldTransform"
+                    ? 9 : CY_COMPONENT_TYPE_INVALID
+            }
+            table.component_get_f32 = { _, entity, component, field, out in
+                guard entity == 5, component == 9 else {
+                    return FakeEngine.fail(CY_RESULT_NOT_FOUND, "no such component on that entity")
+                }
+                out!.pointee = Float(field) + 0.5
+                return CY_RESULT_OK
+            }
         }
     }
 
@@ -143,6 +155,15 @@ final class TreeCallbackTests: XCTestCase {
         vtable.exit_tree?(raw, vtable.user_data)  // not delivered to a disabled instance
         XCTAssertEqual(probe.calls, ["enable", "disable"])
         vtable.destroy?(raw, vtable.user_data)
+    }
+
+    func testAPoseIsReadFromTheWorldPlaceAndNotTheOneUnderTheParent() throws {
+        let pose = try SceneTree.pose(of: Entity(bits: 5))
+        XCTAssertEqual(pose.rotation, Quat(x: 0.5, y: 1.5, z: 2.5, w: 3.5))
+        XCTAssertEqual(pose.position, Vec3(x: 4.5, y: 5.5, z: 6.5))
+        XCTAssertThrowsError(try SceneTree.pose(of: Entity(bits: 6)))
+        FakeEngine.uninstall()
+        XCTAssertThrowsError(try SceneTree.pose(of: Entity(bits: 5)))
     }
 
     func testSceneTreeFindIsNilWhenAPathDoesNotResolve() {

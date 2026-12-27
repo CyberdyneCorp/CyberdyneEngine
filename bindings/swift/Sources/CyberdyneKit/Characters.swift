@@ -52,7 +52,7 @@ public struct CharacterController: Hashable, Sendable {
         public var layer: UInt32
         /// The layers it collides with, one bit per layer.
         public var mask: UInt32
-        /// Where it starts.
+        /// Where it starts, in the world: `SceneTree.pose(of:)`, not `LocalTransform`, for a node's place.
         public var start: Pose
 
         /// A description; every field left out keeps the engine's default.

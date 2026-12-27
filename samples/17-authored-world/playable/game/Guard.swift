@@ -46,10 +46,9 @@ final class Guard: Behaviour {
 
     override func onReady() throws {
         guard player != nil, let relic else { throw YardError.nothingToGuard }
-        relicAt = try Placement(relic, in: world).position()
-        let placed = try Placement(entity, in: world)
-        last = try placed.position()
-        heading = try placed.heading()
+        relicAt = try SceneTree.pose(of: relic).position
+        last = try SceneTree.pose(of: entity).position
+        heading = try Placement(entity, in: world).heading()
         animator = try Animator.attach(to: entity, rig: "guard")
         try CharacterController.create(
             on: entity,
@@ -69,9 +68,9 @@ final class Guard: Behaviour {
         walked += distance
         last = here
         try show(moved, at: distance / Float(delta), for: Float(delta))
-        let target = try Placement(player, in: world).position()
+        let target = try SceneTree.pose(of: player).position
         let near = Guard.level(here, target) < reach * reach
-        if try !caught && Guard.level(Placement(relic, in: world).position(), relicAt) > 0.01 {
+        if try !caught && Guard.level(SceneTree.pose(of: relic).position, relicAt) > 0.01 {
             try near ? stop() : chase(target)
         }
         // On its way the agent moves the character. Standing, nothing does, and it would hang in the

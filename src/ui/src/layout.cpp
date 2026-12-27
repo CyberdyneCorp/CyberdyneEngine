@@ -662,12 +662,29 @@ Status arrange_subtree(ElementStore& store, ElementId root, const Rect& rect, co
     return arrange_element(cursor, root, rect, clip);
 }
 
+namespace {
+
+/// Mark every root laid out in another space than this one. A resized window, a screen of another
+/// scale and the player's own scale all change the space and no element, so nothing else would.
+void mark_moved_roots(ElementStore& store, Vec2 available) noexcept {
+    for (const ElementId root : store.roots()) {
+        const LayoutOutput* output = store.layout_output(root);
+        if (output != nullptr &&
+            (output->rect.width != available.x || output->rect.height != available.y)) {
+            store.mark(root, Dirty::Measure | Dirty::Arrange | Dirty::Paint);
+        }
+    }
+}
+
+}  // namespace
+
 Status layout(ElementStore& store, const ScaleSettings& settings, Vec2 viewport,
               ContentMeasurer* measurer, LayoutReport& report) noexcept {
     report = LayoutReport{};
     const f32 scale = resolve_scale(settings, viewport);
     const Vec2 available{(scale > 0.0F) ? (viewport.x / scale) : viewport.x,
                          (scale > 0.0F) ? (viewport.y / scale) : viewport.y};
+    mark_moved_roots(store, available);
 
     // ONLY WHAT IS DIRTY. "WHEN no UI state changes in a frame THEN no layout or paint work SHALL
     // be performed": with nothing dirty both collections come back empty and this function does two

@@ -228,10 +228,20 @@ class Staged:
     chunks: str = "content"
 
 
+def notices_of(game: Game, build: Build) -> Path:
+    """The notices of what this game links, which the build wrote beside its executable
+    (`cy_ships`, cmake/shipping.cmake)."""
+    found = build.directory / "samples" / game.directory / f"{game.binary}.licences.txt"
+    if not found.is_file():
+        raise PackageError(f"{game.name}: {found} was not built: cy_ships({game.binary}) writes it")
+    return found
+
+
 def stage_documents(game: Game, build: Build, target: str, documents: Path) -> None:
     documents.mkdir(parents=True, exist_ok=True)
     for name in ("LICENSE", "THIRD_PARTY.md"):
         shutil.copyfile(ROOT / name, documents / name)
+    shutil.copyfile(notices_of(game, build), documents / "licences.txt")
     with tempfile.TemporaryDirectory(prefix="cy-changelog-") as scratch:
         written = release.changelog(argparse.Namespace(version=build.version, since=None,
                                                        output=scratch))
@@ -265,7 +275,9 @@ def readme(game: Game, build: Build, target: str) -> str:
             "refuses to run, naming the file, if one is missing, modified or not listed. Its "
             "settings file, crash reports and unpacked content live in your user directories; "
             "the first line it prints names them.\n\nCHANGELOG.md is what changed in the engine. "
-            "LICENSE and THIRD_PARTY.md are the licences of the engine and of what it is built from.\n")
+            "licences.txt is the licences of what this game is built from, which it also prints when run "
+            "with --licences. LICENSE is the engine's own, and THIRD_PARTY.md is everything the engine "
+            "can be built with.\n")
 
 
 def find_editor(named: str | None) -> Path:
@@ -350,7 +362,9 @@ def cook_world(build: Build, world: AuthoredWorld, out: Path, target: str,
                            f"`just build-engine --profile {build.profile}`, and package again")
     out.mkdir(parents=True)
     arguments = ["--source", world.export, "--project", world.project, "--engine", ROOT,
-                 "--plants", plants, "--out", out]
+                 "--plants", plants, "--out", out,
+                 # Compressing the ground takes most of a cook, and it seldom changes.
+                 "--kept-ground", build.directory / "kept-ground"]
     if placements is not None:
         arguments += ["--placements", placements]
     cooked = subprocess.run([str(part) for part in (cook, *arguments)], capture_output=True,

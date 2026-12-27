@@ -287,3 +287,106 @@ CY_TEST_CASE("an object below another that is built again stays below it") {
     check_drawn_where_simulated(stage);
     stage.stop();
 }
+
+CY_TEST_CASE("what is below an object that is built again stays, as it was") {
+    // A house, a lamp and a stone that falls in it, a flame on the lamp, and a door made in Play.
+    Stage stage(std::string(kTypes) + placed(0, "-", "10 2 -4", kTurned, kUnit) +
+                placed(1, "0", "1 6 0", kStraight, kUnit) +
+                placed(2, "0", "3 6 0", kStraight, kUnit, kBody) +
+                placed(3, "1", "0 1 0", kStraight, kUnit) +
+                placed(4, "-", "0 0 0", kStraight, kUnit));
+    cy::scene::SceneTree& tree = *stage.session->tree();
+    const auto door = tree.create_node(cy::Name::intern("Door"), stage.node(0));
+    CY_REQUIRE(door.has_value());
+    stage.run(20);
+    cy::ecs::Entity before[5];
+    Transform stood[5];
+    for (u32 row = 0; row < 5; ++row) {
+        before[row] = stage.node(row).entity();
+        stood[row] = stage.simulated(row);
+    }
+    const cy::physics::BodyHandle stone = stage.session->bridge()->body_of(before[2]);
+    const auto falling = stage.physics.server()->body_state(stone);
+    CY_REQUIRE(falling.has_value());
+    CY_CHECK_LT(falling->linear_velocity.y, -1.0F);
+
+    CY_REQUIRE(stage.session->recreate_entity(stage.world.nodes()[0].identity).has_value());
+
+    // Another house, where the old one stood among its siblings and by the same name.
+    const cy::scene::Node house = stage.node(0);
+    CY_REQUIRE(house.valid());
+    CY_CHECK(house.entity() != before[0]);
+    CY_CHECK(house.name() == cy::Name::intern("N0"));
+    CY_CHECK_EQ(house.sibling_index(), 0U);
+    CY_REQUIRE(house.child_count() == 3U);
+    CY_CHECK(house.child(0U).entity() == before[1]);
+    CY_CHECK(house.child(1U).entity() == before[2]);
+    CY_CHECK(house.child(2U).entity() == door->entity());
+    CY_CHECK(stage.node(1).find("../N2").entity() == before[2]);
+    for (u32 row = 1; row < 5; ++row) {
+        CY_TEST_INFO("node ", row);
+        CY_CHECK(stage.node(row).entity() == before[row]);
+        CY_CHECK(cy::nearly_equal(stage.simulated(row), stood[row], kNear));
+    }
+    // The same body, falling as fast.
+    CY_CHECK(stage.session->bridge()->body_of(before[2]) == stone);
+    const auto after = stage.physics.server()->body_state(stone);
+    CY_REQUIRE(after.has_value());
+    CY_CHECK(after->linear_velocity == falling->linear_velocity);
+    stage.run(5);
+    CY_CHECK_LT(stage.simulated(2).translation.y, stood[2].translation.y - 0.1F);
+    check_drawn_where_simulated(stage);
+    stage.stop();
+}
+
+CY_TEST_CASE("an object moved by an edit in Play takes the bodies below it along") {
+    constexpr std::string_view kWall = R"(  component 3
+    field 6 "box"
+    field 7 0.5 0.5 0.5
+  component 4
+)";
+    std::string types(kTypes);
+    types += "type 4 runtime \"StaticBody\"\n";
+    Stage stage(types + placed(0, "-", "10 2 -4", kTurned, kUnit) +
+                placed(1, "0", "1 0 0", kStraight, kUnit) +
+                placed(2, "1", "0 1 0", kStraight, "2 2 2", kWall) +
+                placed(3, "0", "3 6 0", kStraight, kUnit, kBody));
+    stage.run(3);
+    ser::WorldNode& house = stage.world.nodes()[0];
+    Transform moved = stage.stored(0);
+    moved.translation.x += 5.0F;
+    CY_REQUIRE(ser::set_transform(stage.world, house, moved));
+    const Transform wall = stage.simulated(2);
+    const Transform stone = stage.simulated(3);
+    CY_REQUIRE(stage.session->recreate_entity(house.identity).has_value());
+
+    const auto solid = [&stage](u32 row) {
+        const auto state = stage.physics.server()->body_state(
+            stage.session->bridge()->body_of(stage.node(row).entity()));
+        CY_REQUIRE(state.has_value());
+        return state->transform.translation;
+    };
+    const Vec3 by{5.0F, 0.0F, 0.0F};
+    CY_CHECK(cy::nearly_equal(solid(2), wall.translation + by, kNear));
+    CY_CHECK(cy::nearly_equal(solid(3), stone.translation + by, kNear));
+    stage.run(1);
+    CY_CHECK_NEAR(stage.simulated(3).translation.x, stone.translation.x + 5.0F, kNear);
+    check_drawn_where_simulated(stage);
+}
+
+CY_TEST_CASE("an object that a behaviour put its own parent below is built again") {
+    Stage stage(crane(), [](Stage& playing, u32 tick) {
+        if (tick == 0) {
+            CY_REQUIRE(playing.node(1).set_parent(playing.session->tree()->root()).has_value());
+            CY_REQUIRE(playing.node(0).set_parent(playing.node(1)).has_value());
+        }
+    });
+    stage.run(1);
+    const cy::ecs::Entity post = stage.node(0).entity();
+    CY_REQUIRE(stage.session->recreate_entity(stage.world.nodes()[1].identity).has_value());
+    CY_CHECK(stage.node(0).entity() == post);
+    CY_CHECK(stage.node(0).parent().entity() == stage.node(1).entity());
+    stage.run(1);
+    check_drawn_where_simulated(stage);
+    stage.stop();
+}

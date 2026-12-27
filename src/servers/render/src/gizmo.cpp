@@ -555,8 +555,47 @@ Quat gizmo_axes(const GizmoIntent& intent, const View& view, Quat local) noexcep
     return Quat::identity();
 }
 
+namespace {
+
+/// The point the editor's `pivot_of` manipulates `objects` about. There is at least one.
+[[nodiscard]] Vec3 pivot_of(GizmoPivot pivot, Span<const GizmoObject> objects) noexcept {
+    const Vec3 active = objects[objects.size() - 1].origin;
+    if (pivot != GizmoPivot::Center && pivot != GizmoPivot::Bounds) {
+        return active;
+    }
+    Vec3 sum{0.0F, 0.0F, 0.0F};
+    Vec3 least = active;
+    Vec3 most = active;
+    for (const GizmoObject& object : objects) {
+        sum = sum + object.origin;
+        least = cwise_min(least, object.origin);
+        most = cwise_max(most, object.origin);
+    }
+    return pivot == GizmoPivot::Center ? sum * (1.0F / static_cast<f32>(objects.size()))
+                                       : (least + most) * 0.5F;
+}
+
+}  // namespace
+
+GizmoAnchor gizmo_anchor(const GizmoIntent& intent, const View& view,
+                         Span<const GizmoObject> objects) noexcept {
+    if (objects.empty()) {
+        return {};
+    }
+    const GizmoObject& active = objects[objects.size() - 1];
+    const Quat axes = gizmo_axes(
+        intent, view, intent.space == GizmoSpace::Parent ? active.above : active.rotation);
+    return {pivot_of(intent.pivot, objects), axes, active.rotation};
+}
+
 GizmoLayout build_gizmo_layout(const View& view, Vec3 pivot, Quat axes, GizmoMode mode,
                                u64 frame_id, const GizmoStyle& style) noexcept {
+    return build_gizmo_layout(view, GizmoAnchor{pivot, axes, axes}, mode, frame_id, style);
+}
+
+GizmoLayout build_gizmo_layout(const View& view, const GizmoAnchor& anchor, GizmoMode mode,
+                               u64 frame_id, const GizmoStyle& style) noexcept {
+    const Vec3 pivot = anchor.pivot;
     GizmoLayout layout;
     layout.frame_id = frame_id;
     layout.mode = mode;
@@ -574,7 +613,7 @@ GizmoLayout build_gizmo_layout(const View& view, Vec3 pivot, Quat axes, GizmoMod
     layout.centre_y = centre.y;
     layout.extent = style.extent_pixels;
 
-    const Placement placement{&view, pivot, axes, per_pixel, depth_of(view, pivot), style};
+    const Placement placement{&view, pivot, anchor.axes, per_pixel, depth_of(view, pivot), style};
     const ModeForms forms = forms_of(mode);
 
     // Each of these returns a Status only because the array can fail to grow. A partial layout is
@@ -591,7 +630,9 @@ GizmoLayout build_gizmo_layout(const View& view, Vec3 pivot, Quat axes, GizmoMod
         added = add_rings(layout.spots, placement);
     }
     if (forms.boxes && added) {
-        added = add_boxes(layout.spots, placement);
+        Placement boxes = placement;
+        boxes.axes = anchor.box_axes;
+        added = add_boxes(layout.spots, boxes);
     }
     // The centre, outermost first, so that the depth bias below reads in the same order as the
     // picture: the outer ring is furthest, then the circle, then the cube nearest the camera.

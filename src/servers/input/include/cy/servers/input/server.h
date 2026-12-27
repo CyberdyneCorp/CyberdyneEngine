@@ -42,6 +42,7 @@
 #include <cy/servers/input/device.h>
 #include <cy/servers/input/event.h>
 #include <cy/servers/input/frame.h>
+#include <cy/servers/input/raw.h>
 #include <cy/servers/input/user.h>
 
 namespace cy::input {
@@ -148,6 +149,17 @@ public:
     [[nodiscard]] const Array<TextEvent>& text() const noexcept { return text_; }
     void clear_text() noexcept { text_.clear(); }
 
+    /// What devices said that is no control's value. See raw.h.
+    void submit_key(const KeyEvent& event) noexcept;
+    void submit_contact(const ContactEvent& event) noexcept;
+    void submit_pinch(const PinchEvent& event) noexcept;
+    [[nodiscard]] const Array<KeyEvent>& keys() const noexcept { return keys_; }
+    [[nodiscard]] const Array<ContactEvent>& contacts() const noexcept { return contacts_; }
+    [[nodiscard]] const Array<PinchEvent>& pinches() const noexcept { return pinches_; }
+    void clear_raw() noexcept;
+    /// How many raw events found their stream full.
+    [[nodiscard]] u32 dropped_raw_events() const noexcept { return dropped_raw_; }
+
     // --- Resolution
     // -------------------------------------------------------------------------------
 
@@ -188,6 +200,9 @@ private:
     DeviceRegistry devices_;
     EventBuffer events_;
     Array<TextEvent> text_;
+    Array<KeyEvent> keys_;
+    Array<ContactEvent> contacts_;
+    Array<PinchEvent> pinches_;
     /// Contexts are individually allocated and never moved: a `ContextHandle` is resolved by index
     /// into this array and the `MappingContext` it names holds an `Array` a reallocation would
     /// move under a resolved table pointing at it.
@@ -200,6 +215,7 @@ private:
     u64 resolutions_ = 0;
     u32 last_events_ = 0;
     u32 dropped_total_ = 0;
+    u32 dropped_raw_ = 0;
     u32 virtual_devices_ = 0;
 };
 

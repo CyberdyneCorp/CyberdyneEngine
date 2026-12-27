@@ -20,7 +20,7 @@ cy_add_module(
     PUBLIC_INCLUDE_DIRS "${CMAKE_CURRENT_SOURCE_DIR}"
     PUBLIC_DEPENDENCIES cy::core-base cy::core-math cy::rendering-foliage-surface cy::rhi
                         cy::servers-render
-    PRIVATE_DEPENDENCIES cy::core-memory cy::import)
+    PRIVATE_DEPENDENCIES cy::core-memory cy::import-content)
 cy_add_module(
     NAME cy_sample_plant_draw
     LAYER tools
@@ -38,7 +38,7 @@ cy_add_module(
     NAME cy_plant_cook
     LAYER tools
     TYPE EXECUTABLE
-    SOURCES cook_plants.cpp
+    SOURCES cook_plants.cpp plant_compress.cpp
     PRIVATE_DEPENDENCIES cy_sample_plants cy::import)
 
 set(CY_PLANT_SOURCE "${CMAKE_SOURCE_DIR}/content/vegetation")

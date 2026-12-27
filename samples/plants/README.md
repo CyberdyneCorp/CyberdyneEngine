@@ -10,6 +10,7 @@ author paints.
 | `cy_plant_cook` | packs every species, with its textures' mips, into `vegetation.cyplants` in the build tree |
 | `plant_set.h` | reads that file back |
 | `plant_images.h` | the images as block formats, and decoded for a device that samples none |
+| `plant_compress.h` | the images into block formats: in the cook alone, so a game has no encoder |
 | `plant_look.h` | each plant's material numbers, how it stands in the wind, and when each level is drawn |
 | `plant_draw.h` | the plants in a game's own frame: `PlantDraw` for materials, geometry, wind and pipelines, `choose_draws` for the levels on screen and in the sun's map, `scale_to_fill` for one the size of the mesh it stands in for |
 | `plant_trunks.h` | the trees' trunks where the trees stand, for a solver |

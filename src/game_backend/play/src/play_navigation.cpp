@@ -145,9 +145,7 @@ private:
     [[nodiscard]] Vec3 carry(const scene::Node& node, Vec3 from, Vec3 velocity, f32 dt) noexcept {
         Vec3 to = from + (Vec3{velocity.x, 0.0F, velocity.z} * dt);
         to.y += height_under(node, to, from.y) - height_under(node, from, from.y);
-        Transform placed = node.world_transform();
-        placed.translation = to;
-        return node.set_world_transform(placed) ? to : from;
+        return node.set_world_position(to) ? to : from;
     }
 
     [[nodiscard]] f32 height_under(const scene::Node& node, Vec3 at, f32 otherwise) const noexcept {

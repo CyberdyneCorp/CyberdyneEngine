@@ -1,260 +1,23 @@
 // SPDX-License-Identifier: MIT
 #include "terrain_ground.h"
 
+#include "ground_images.h"
 #include "ground_materials.h"
 #include "shared_workers.h"
 
-#include <cy/core/assets/file.h>
-#include <cy/core/jobs/parallel.h>
 #include <cy/core/memory/array.h>
 #include <cy/core/memory/hash.h>
-#include <cy/import/block_encode.h>
-#include <cy/import/image_codecs.h>
-#include <cy/import/texture.h>
 
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <iterator>
-#include <string_view>
 #include <utility>
 
 namespace cy::sample::editor_window {
 namespace {
 
 namespace layered = rendering::layered;
-
-constexpr std::string_view kAlbedoSuffix = "_albedo.png";
-/// The relief of a layer that is only a colour: this content set's, its brightness as a grain.
-constexpr const char* kGrainImage = "/content/beauty/textures/gravel_albedo.png";
-/// How much of the grain's brightness a plain colour takes. All of it hides the colour.
-constexpr f32 kGrainContrast = 0.5F;
-/// The grain is stored at half brightness, which leaves its highlights room; the tint doubles it.
-constexpr f32 kGrainScale = 0.5F;
-/// The largest edge a layer's image is sent at without block compression.
-constexpr u32 kLargestUncompressed = 512;
-
-[[nodiscard]] f32 to_linear(f32 encoded) noexcept {
-    return encoded <= 0.04045F ? encoded / 12.92F : std::pow((encoded + 0.055F) / 1.055F, 2.4F);
-}
-
-[[nodiscard]] u8 to_srgb_byte(f32 linear) noexcept {
-    const f32 value = std::clamp(linear, 0.0F, 1.0F);
-    const f32 encoded =
-        value <= 0.0031308F ? value * 12.92F : (1.055F * std::pow(value, 1.0F / 2.4F)) - 0.055F;
-    return static_cast<u8>(std::lround(encoded * 255.0F));
-}
-
-[[nodiscard]] Vec3 from_srgb(u8 red, u8 green, u8 blue) noexcept {
-    return Vec3{to_linear(static_cast<f32>(red) / 255.0F),
-                to_linear(static_cast<f32>(green) / 255.0F),
-                to_linear(static_cast<f32>(blue) / 255.0F)};
-}
-
-[[nodiscard]] Expected<import::ImageData, Error> read_image(Allocator& allocator,
-                                                            const std::string& path) noexcept {
-    Array<u8> bytes(allocator);
-    if (Status read = assets::fs::read_whole(path.c_str(), bytes); !read) {
-        return make_unexpected(read.error());
-    }
-    return import::decode_png(bytes.span());
-}
-
-[[nodiscard]] f32 luminance(const u8* rgb) noexcept {
-    const Vec3 linear = from_srgb(rgb[0], rgb[1], rgb[2]);
-    return (0.2126F * linear.x) + (0.7152F * linear.y) + (0.0722F * linear.z);
-}
-
-/// The mean of an RGBA image's colour, linear.
-[[nodiscard]] Vec3 mean_colour(Span<const u8> rgba) noexcept {
-    f64 totals[3] = {};
-    for (usize at = 0; at < rgba.size(); at += 4U) {
-        const Vec3 linear = from_srgb(rgba[at], rgba[at + 1U], rgba[at + 2U]);
-        totals[0] += static_cast<f64>(linear.x);
-        totals[1] += static_cast<f64>(linear.y);
-        totals[2] += static_cast<f64>(linear.z);
-    }
-    const usize count = rgba.size() / 4U;
-    const f64 texels = std::max(static_cast<f64>(count), 1.0);
-    return Vec3{static_cast<f32>(totals[0] / texels), static_cast<f32>(totals[1] / texels),
-                static_cast<f32>(totals[2] / texels)};
-}
-
-/// Replace a colour image with its brightness about its own mean, for a tint to colour.
-void make_grain(Span<u8> rgba) noexcept {
-    const usize texels = rgba.size() / 4U;
-    f64 total = 0.0;
-    for (usize at = 0; at < rgba.size(); at += 4U) {
-        total += static_cast<f64>(luminance(&rgba[at]));
-    }
-    const auto mean = static_cast<f32>(total / static_cast<f64>(texels));
-    for (usize at = 0; at < rgba.size(); at += 4U) {
-        const f32 relative = luminance(&rgba[at]) / std::max(mean, 1.0e-4F);
-        const u8 grain = to_srgb_byte(kGrainScale * (1.0F + (kGrainContrast * (relative - 1.0F))));
-        rgba[at] = grain;
-        rgba[at + 1U] = grain;
-        rgba[at + 2U] = grain;
-    }
-}
-
-/// One of a layer's images: RGBA8, then what it is sent to the device as.
-struct Plane {
-    explicit Plane(Allocator& allocator) noexcept : bytes(allocator) {}
-    u32 width = 0;
-    u32 height = 0;
-    u32 mips = 1;
-    render::TextureFormat format = render::TextureFormat::Rgba8Unorm;
-    Array<u8> bytes;
-};
-
-struct LayerPlanes {
-    explicit LayerPlanes(Allocator& allocator) noexcept
-        : colour(allocator), normal(allocator), data(allocator) {}
-    Plane colour;
-    Plane normal;
-    /// Roughness, occlusion, height.
-    Plane data;
-};
-
-[[nodiscard]] Status flat_plane(u8 red, u8 green, u8 blue, Plane& out) noexcept {
-    out.width = 1;
-    out.height = 1;
-    out.bytes.clear();
-    const u8 texel[4] = {red, green, blue, 255};
-    return out.bytes.append(Span<const u8>(texel));
-}
-
-/// A normal straight up, and a surface rough and unoccluded at a middling height.
-[[nodiscard]] Status flat_companions(LayerPlanes& out) noexcept {
-    const Status made = flat_plane(128, 128, 0, out.normal);
-    return made ? flat_plane(230, 255, 128, out.data) : made;
-}
-
-/// Three of an image's channels, by index, as an opaque plane.
-[[nodiscard]] Status take_channels(const import::ImageData& image, const u32 (&from)[3],
-                                   Plane& out) noexcept {
-    out.width = image.width;
-    out.height = image.height;
-    const usize texels = static_cast<usize>(image.width) * image.height;
-    if (Status sized = out.bytes.resize(texels * 4U); !sized) {
-        return sized;
-    }
-    for (usize texel = 0; texel < texels; ++texel) {
-        const u8* source = image.pixels.data() + (texel * image.channels);
-        u8* to = out.bytes.data() + (texel * 4U);
-        to[0] = source[from[0]];
-        to[1] = source[from[1]];
-        to[2] = source[from[2]];
-        to[3] = 255;
-    }
-    return ok();
-}
-
-/// Read an image set. The colour has to be there; without a companion that part of the layer is
-/// flat, or rough and unoccluded. A companion may be any size: it covers the same repeat.
-[[nodiscard]] Status read_planes(Allocator& allocator, jobs::JobSystem& workers,
-                                 const std::string& path, LayerPlanes& out) noexcept {
-    struct Source {
-        std::string path;
-        u32 channels;
-        u32 from[3];
-        Plane* to;
-        Status read;
-    };
-    // A name without the suffix has no companions: an empty path reads nothing.
-    const bool in_set = path.ends_with(kAlbedoSuffix);
-    const std::string stem = path.substr(0, path.size() - (in_set ? kAlbedoSuffix.size() : 0U));
-    // The cavity is the nearest thing to a height these sets record, as the RTS cook has it.
-    Source sources[3] = {
-        {path, 3, {0, 1, 2}, &out.colour, ok()},
-        {in_set ? stem + "_normal.png" : std::string(), 3, {0, 1, 2}, &out.normal, ok()},
-        {in_set ? stem + "_data.png" : std::string(), 4, {0, 1, 3}, &out.data, ok()}};
-    if (Status flat = flat_companions(out); !flat) {
-        return flat;
-    }
-    auto read = [&](const jobs::TaskContext&, u64 begin, u64 end) noexcept {
-        for (u64 index = begin; index < end; ++index) {
-            Source& source = sources[index];
-            Expected<import::ImageData, Error> image = read_image(allocator, source.path);
-            if (!image) {
-                source.read = make_unexpected(image.error());
-            } else if (image->channels < source.channels) {
-                source.read = fail(ErrorCode::Unsupported, "a terrain layer's image has no colour");
-            } else {
-                source.read = take_channels(*image, source.from, *source.to);
-            }
-        }
-    };
-    if (Status ran = jobs::parallel_for(workers, std::size(sources), 1, read, "read layer images");
-        !ran) {
-        return ran;
-    }
-    return sources[0].read;
-}
-
-/// Give a plane its mips and the format the device keeps it in: blocks where it samples them, and
-/// otherwise RGBA8, without the top level where the image is large.
-[[nodiscard]] Status finish_plane(Allocator& allocator, jobs::JobSystem& workers, bool blocks,
-                                  bool srgb, bool two_channels, Plane& plane) noexcept {
-    import::ImageData image;
-    image.width = plane.width;
-    image.height = plane.height;
-    image.channels = 4;
-    if (Status copied = image.pixels.append(plane.bytes.span()); !copied) {
-        return copied;
-    }
-    Array<u8> chain(allocator);
-    Expected<u32, Error> levels = import::generate_mips(image, srgb, false, chain);
-    if (!levels) {
-        return make_unexpected(levels.error());
-    }
-    plane.mips = *levels;
-    // The formats are of four-by-four blocks, and an image that is not has no blocks to sample.
-    if (blocks && plane.width % 4U == 0U && plane.height % 4U == 0U) {
-        plane.bytes.clear();
-        const import::TextureFormat format =
-            two_channels ? import::TextureFormat::BC5 : import::TextureFormat::BC7;
-        plane.format = srgb ? render::TextureFormat::Bc7Srgb : render::TextureFormat::Bc7Unorm;
-        if (two_channels) {
-            plane.format = render::TextureFormat::Bc5Unorm;
-        }
-        return import::encode_mip_chain(workers, chain.span(), plane.width, plane.height,
-                                        plane.mips, 4, format, plane.bytes);
-    }
-    plane.format = srgb ? render::TextureFormat::Rgba8Srgb : render::TextureFormat::Rgba8Unorm;
-    usize skipped = 0;
-    if (std::max(plane.width, plane.height) > kLargestUncompressed) {
-        skipped = static_cast<usize>(plane.width) * plane.height * 4U;
-        plane.width = std::max(plane.width / 2U, 1U);
-        plane.height = std::max(plane.height / 2U, 1U);
-        --plane.mips;
-    }
-    plane.bytes.clear();
-    return plane.bytes.append(chain.span().subspan(skipped, chain.size() - skipped));
-}
-
-[[nodiscard]] Status finish_planes(Allocator& allocator, jobs::JobSystem& workers, bool blocks,
-                                   LayerPlanes& out) noexcept {
-    Plane* const planes[3] = {&out.colour, &out.normal, &out.data};
-    Status finished[3] = {ok(), ok(), ok()};
-    auto finish = [&](const jobs::TaskContext&, u64 begin, u64 end) noexcept {
-        for (u64 index = begin; index < end; ++index) {
-            finished[index] =
-                finish_plane(allocator, workers, blocks, index == 0U, index == 1U, *planes[index]);
-        }
-    };
-    if (Status ran =
-            jobs::parallel_for(workers, std::size(planes), 1, finish, "finish layer images");
-        !ran) {
-        return ran;
-    }
-    for (const Status& status : finished) {
-        if (!status) {
-            return status;
-        }
-    }
-    return ok();
-}
 
 [[nodiscard]] u64 hash_look(u64 seed, const GroundLook& look) noexcept {
     const f32 colour[3] = {look.colour.x, look.colour.y, look.colour.z};
@@ -401,35 +164,30 @@ Expected<const TerrainGround::LayerTextures*, Error> TerrainGround::textures_of(
         }
         workers_ = std::move(*workers);
     }
-    LayerPlanes planes(*allocator_);
+    GroundImages images(*allocator_);
     const std::string& root =
         content_root_.empty() ? GroundMaterials::installed().root() : content_root_;
-    Status read = read_planes(*allocator_, *workers_, grain ? root + kGrainImage : image, planes);
-    if (read && grain) {
-        make_grain(Span<u8>(planes.colour.bytes.data(), planes.colour.bytes.size()));
-    } else if (grain) {
-        // What a colour is drawn with where the grain's files are not on this machine.
-        const u8 half = to_srgb_byte(kGrainScale);
-        read = flat_plane(half, half, half, planes.colour);
-        read = read ? flat_companions(planes) : read;
+    const GroundRequest request{
+        .path = grain ? root + kGrainImage : image,
+        .grain = grain,
+        .blocks = !uncompressed_ && layered::samples_layer_blocks(device_->capabilities())};
+    Status read = load_ground_images(*allocator_, *workers_, request, images);
+    if (!read && grain) {
+        read = plain_ground_images(images);
     }
     if (!read) {
         return make_unexpected(read.error());
     }
     LayerTextures made;
     made.image = image;
-    made.mean = mean_colour(planes.colour.bytes.span());
-    const bool blocks = !uncompressed_ && layered::samples_layer_blocks(device_->capabilities());
-    if (Status finished = finish_planes(*allocator_, *workers_, blocks, planes); !finished) {
-        return make_unexpected(finished.error());
-    }
+    made.mean = images.mean;
     const struct {
         const char* name;
-        const Plane* plane;
+        const GroundPlane* plane;
         render::TextureHandle* to;
-    } sending[3] = {{"terrain layer colour", &planes.colour, &made.colour},
-                    {"terrain layer normal", &planes.normal, &made.normal},
-                    {"terrain layer data", &planes.data, &made.data}};
+    } sending[3] = {{"terrain layer colour", &images.colour, &made.colour},
+                    {"terrain layer normal", &images.normal, &made.normal},
+                    {"terrain layer data", &images.data, &made.data}};
     u64 bytes = 0;
     for (const auto& [name, plane, to] : sending) {
         Expected<render::TextureHandle, Error> sent = upload(

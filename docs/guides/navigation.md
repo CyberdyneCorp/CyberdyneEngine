@@ -107,6 +107,9 @@ bake current again; painting trees and then erasing them does not, because that 
 
 ### Choosing a voxeliser
 
+A program bakes with Recast when it links `cy::navigation-recast` and has called
+`navigation::use_recast()`; a game that only reads baked meshes does neither.
+
 Both back ends bake multi-tile worlds whose paths cross tile seams. **Recast** voxelises each tile
 with a border of `agent radius + 3` cells, so its erosion sees the ground past the tile edge and
 the polygons meet the neighbour tile's. **Engine** is the engine's own voxeliser. The two give

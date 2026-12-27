@@ -11,8 +11,9 @@ shows up here as a passing fixture, which is a test failure.
 | `upward-include/` | `layercheck.py --check includes` | fail: a file under `src/core/` includes a header from `src/scene/` |
 | `sdl-above-platform/` | `layercheck.py --check sdl` | fail: a file outside `platform/` includes `<SDL3/SDL.h>` |
 | `gpuapi-above-backends/` | `layercheck.py --check gpuapi` | fail: a file above `src/backends/` includes `<vulkan/vulkan.h>` |
-| `thirdparty-above-backends/` | `layercheck.py --check thirdparty` | fail: files above the backends that own them include `<Jolt/Physics/Body/Body.h>` and `"miniaudio.h"` |
+| `thirdparty-above-backends/` | `layercheck.py --check thirdparty` | fail: files above the backends that own them include `<Jolt/Physics/Body/Body.h>` and `"miniaudio.h"`, and a backend's public header includes its library's |
 | `barrier-outside-graph/` | `layercheck.py --check barriers` | fail: a render pass emits its own barrier instead of declaring a resource use |
+| `host-conditional-in-rhi/` | `layercheck.py --check hostifdef` | fail: the RHI and one of its backends each ask which operating system they are built for |
 | `bare-target/` | `layercheck.py --check targets` | fail: a bare `add_library()` in the engine tree |
 | `camera-pose-in-gameplay/` | `layercheck.py --check camerapose` | fail: a game module and a gameplay system each write a final camera transform (`camera-system`, "Forbidden camera patterns"); the call carrying a `camera-pose-waiver:` passes |
 | `legal/` | all of the above | pass, and configure cleanly |

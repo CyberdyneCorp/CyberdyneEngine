@@ -84,6 +84,7 @@ cy_add_module(
         cy::rendering-graph
         cy::rhi
         cy::rhi-null)
+cy_ships(cy_sample_ship)
 
 target_include_directories(cy_sample_ship
                            PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}"

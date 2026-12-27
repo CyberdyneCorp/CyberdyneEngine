@@ -279,12 +279,50 @@ struct GizmoStyle {
 /// "draw nothing" rather than as an enormous gizmo.
 [[nodiscard]] f32 world_per_pixel(const View& view, Vec3 world_point) noexcept;
 
+/// The axes a space means, given the object's own rotation and the view.
+///
+/// `Parent` is answered by the caller passing the parent's rotation as `local`, because this module
+/// has no hierarchy; `Custom` is the intent's own quaternion.
+[[nodiscard]] Quat gizmo_axes(const GizmoIntent& intent, const View& view, Quat local) noexcept;
+
+/// One selected object, where it stands in the space the gizmo is drawn in.
+struct GizmoObject {
+    Vec3 origin{0.0F, 0.0F, 0.0F};
+    Quat rotation = Quat::identity();
+    /// Its parent's rotation, or the identity for an object with none.
+    Quat above = Quat::identity();
+};
+
+/// Where a gizmo sits, and which way its handles point.
+struct GizmoAnchor {
+    Vec3 pivot{0.0F, 0.0F, 0.0F};
+    Quat axes = Quat::identity();
+    /// The scale boxes' own: an object grows along its own axes in every space, so a box on any
+    /// other line would say it grows where it does not.
+    Quat box_axes = Quat::identity();
+};
+
+/// Where the gizmo of `objects` sits, for the pivot and the space the intent names.
+///
+/// THE EDITOR DRAGS ABOUT THE SAME POINT, ALONG THE SAME AXES, from what its document says
+/// (`cy_editor_viewport::gizmo`, `pivot_of` and `orientation_of`). A handle drawn anywhere else is
+/// not the one that moves. The LAST object is the active one, which the pivot and the axes are of;
+/// `Center` is the mean of the origins and `Bounds` the middle of the box around them. No objects
+/// give the default anchor.
+[[nodiscard]] GizmoAnchor gizmo_anchor(const GizmoIntent& intent, const View& view,
+                                       Span<const GizmoObject> objects) noexcept;
+
 /// Build the layout for one selection, in one frame.
 ///
-/// `pivot` is where the gizmo sits and `axes` is the rotation its X, Y and Z mean — the caller
-/// resolves both from the intent and the world, because this module has no scene. A pivot behind
-/// the camera or outside a degenerate view produces an EMPTY layout naming the frame, which is a
-/// legitimate answer the editor already handles: it takes the gizmo off the screen.
+/// The caller resolves the anchor from the intent and the world, because this module has no scene.
+/// A pivot behind the camera or outside a degenerate view produces an EMPTY layout naming the
+/// frame, which is a legitimate answer the editor already handles: it takes the gizmo off the
+/// screen.
+[[nodiscard]] GizmoLayout build_gizmo_layout(const View& view, const GizmoAnchor& anchor,
+                                             GizmoMode mode, u64 frame_id,
+                                             const GizmoStyle& style = {}) noexcept;
+
+/// The same, with every handle along `axes`.
 [[nodiscard]] GizmoLayout build_gizmo_layout(const View& view, Vec3 pivot, Quat axes,
                                              GizmoMode mode, u64 frame_id,
                                              const GizmoStyle& style = {}) noexcept;
@@ -300,11 +338,5 @@ struct GizmoStyle {
 /// Does nothing when either size is zero or the layout is empty.
 void rescale_gizmo_layout(GizmoLayout& layout, u32 from_width, u32 from_height, u32 to_width,
                           u32 to_height) noexcept;
-
-/// The axes a space means, given the object's own rotation and the view.
-///
-/// `Parent` is answered by the caller passing the parent's rotation as `local`, because this module
-/// has no hierarchy; `Custom` is the intent's own quaternion.
-[[nodiscard]] Quat gizmo_axes(const GizmoIntent& intent, const View& view, Quat local) noexcept;
 
 }  // namespace cy::render

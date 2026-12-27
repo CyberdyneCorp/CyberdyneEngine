@@ -14,18 +14,14 @@
 # the build writes beside the sample — `cy_rts_map_cook` over content/rts/frontier.cymap — and the
 # host draws it with `--render <dir> --map <package>`.
 if(TARGET cy::import AND TARGET cy::foliage AND TARGET cy::terrain)
+    # What a game links: the package's format, its loader and the minimap. No parser and no encoder.
     cy_add_module(
         NAME cy_sample_rts_map
         LAYER tools
         SOURCES
             map/map_blocks.cpp
             map/map_format.cpp
-            map/map_source.cpp
-            map/map_meshes.cpp
-            map/map_rocks.cpp
-            map/map_ground.cpp
-            map/map_layers.cpp
-            map/map_cook.cpp
+            map/map_layer_pack.cpp
             map/map_load.cpp
             map/map_minimap.cpp
         PUBLIC_DEPENDENCIES
@@ -36,25 +32,47 @@ if(TARGET cy::import AND TARGET cy::foliage AND TARGET cy::terrain)
         PRIVATE_DEPENDENCIES
             cy::environment
             cy::foliage
-            cy::import
+            cy::import-content
             cy::rendering-layered-surface
             cy::world)
     target_include_directories(cy_sample_rts_map PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/map")
 
+    # The cook, which cy_rts_map_cook and the tests link and no game does.
+    cy_add_module(
+        NAME cy_sample_rts_map_kit
+        LAYER tools
+        SOURCES
+            map/map_compress.cpp
+            map/map_cook.cpp
+            map/map_ground.cpp
+            map/map_layers.cpp
+            map/map_meshes.cpp
+            map/map_rocks.cpp
+            map/map_source.cpp
+        PUBLIC_DEPENDENCIES cy_sample_rts_map
+        PRIVATE_DEPENDENCIES
+            cy::environment
+            cy::foliage
+            cy::import
+            cy::rendering-layered-surface
+            cy::world)
+
     # The layers' textures are the same bytes on every machine that cooks them (map/map_math.h),
     # which a compiler that fuses a multiply and an add would undo.
-    if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
-        target_compile_options(cy_sample_rts_map PRIVATE -ffp-contract=off)
-    elseif(MSVC)
-        target_compile_options(cy_sample_rts_map PRIVATE /fp:precise)
-    endif()
+    foreach(target IN ITEMS cy_sample_rts_map cy_sample_rts_map_kit)
+        if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+            target_compile_options(${target} PRIVATE -ffp-contract=off)
+        elseif(MSVC)
+            target_compile_options(${target} PRIVATE /fp:precise)
+        endif()
+    endforeach()
 
     cy_add_module(
         NAME cy_rts_map_cook
         LAYER tools
         TYPE EXECUTABLE
         SOURCES map/cook_main.cpp
-        PRIVATE_DEPENDENCIES cy_sample_rts_map)
+        PRIVATE_DEPENDENCIES cy_sample_rts_map_kit)
 
     set(CY_RTS_MAP_SOURCE "${CMAKE_SOURCE_DIR}/content/rts/frontier.cymap")
     set(CY_RTS_MAP_PACKAGE "${CMAKE_CURRENT_BINARY_DIR}/frontier.cypak")
@@ -90,7 +108,7 @@ if(TARGET cy::import AND TARGET cy::foliage AND TARGET cy::terrain)
             KIND integration
             SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_rts_map.cpp"
                     "${CMAKE_SOURCE_DIR}/tests/render/golden.cpp"
-            DEPENDENCIES cy_sample_rts_map cy::core-base cy::core-memory cy::gameplay-fog
+            DEPENDENCIES cy_sample_rts_map_kit cy::core-base cy::core-memory cy::gameplay-fog
                          cy::rendering-layered-surface cy::rendering-minimap
                          cy::rendering-fog-of-war cy::game-backend-lockstep
             DEFINITIONS
@@ -242,6 +260,7 @@ cy_add_module(
         cy::ui-toolkit
         # `--play`'s output device, its buses and the player's settings, shared with samples/play.
         cy::sample-play-settings)
+cy_ships(cy_sample_rts-api)
 add_dependencies(cy_sample_rts-api cy_sample_rts-api_game)
 
 # `--host` and `--join` (issue #82, online lockstep): the skirmish played online, over the secure

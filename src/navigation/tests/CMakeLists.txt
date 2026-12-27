@@ -72,13 +72,13 @@ function(cy_navigation_declare_tests)
         NAME navigation_bake
         KIND integration
         SOURCES "${cy_navigation_tests_dir}/test_bake.cpp"
-        DEPENDENCIES cy::navigation)
+        DEPENDENCIES cy::navigation-recast)
 
     cy_add_test(
         NAME navigation_build
         KIND integration
         SOURCES "${cy_navigation_tests_dir}/test_build.cpp"
-        DEPENDENCIES cy::navigation)
+        DEPENDENCIES cy::navigation-recast)
 
     cy_add_test(
         NAME navigation_crowd

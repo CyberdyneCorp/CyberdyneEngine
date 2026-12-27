@@ -44,7 +44,7 @@ cy_add_module(
     PUBLIC_DEPENDENCIES cy::core-assets cy::foliage cy::game-backend-play
                         cy::game-backend-sound cy::gameplay-play cy::terrain cy::scene
                         cy::scene-serialization
-    PRIVATE_DEPENDENCIES cy::graph-material cy::import cy::physics-reference cy::rendering-material
+    PRIVATE_DEPENDENCIES cy::graph-material cy::import-content cy::physics-reference cy::rendering-material
                          cy::shader cy_sample_plant_trunks)
 target_include_directories(cy_sample_authored_world PUBLIC "${authored_viewport}"
                                                     PRIVATE "${authored_generated}")
@@ -72,11 +72,13 @@ endif()
 cy_add_module(
     NAME cy_world_material_cook
     LAYER tools
-    SOURCES material_cook.cpp presence_cook.cpp "${authored_viewport}/authored_components.cpp"
+    SOURCES ground_cook.cpp material_cook.cpp presence_cook.cpp "${authored_viewport}/authored_components.cpp"
             "${authored_viewport}/material_runtime.cpp"
             # material_runtime.cpp also holds the Mac preview, which these two are for.
             "${authored_viewport}/wind_field_preview.cpp" "${authored_viewport}/world_view.cpp"
             "${authored_viewport}/scene_program.cpp"
+            # The ground's images from their PNGs, compressed: what a game's own reader cannot do.
+            "${authored_viewport}/ground_images.cpp" "${authored_viewport}/ground_images_source.cpp"
     PUBLIC_DEPENDENCIES cy_sample_authored_world
     PRIVATE_DEPENDENCIES cy::editor-backend cy::graph-material cy::import cy::rendering-material
                          cy::rendering-material-slang cy::sample-first-light cy::shader cy::weather)
@@ -136,7 +138,7 @@ function(cy_authored_trunks_declare_test)
             KIND integration
             SOURCES "${sample_dir}/tests/test_authored_trunks.cpp"
             DEPENDENCIES cy_sample_authored_world cy_sample_plant_trunks cy_sample_plants
-                         cy::game-backend-play cy::navigation
+                         cy::game-backend-play cy::navigation-recast
             DEFINITIONS "CY_PLAYERS_MODULE=\"$<TARGET_FILE:cy_authored_play_players>\""
                         CY_TEST_BINARY_DIR="${CMAKE_CURRENT_BINARY_DIR}")
         add_dependencies(cy_test_integration_authored_trunks cy_authored_play_players)
@@ -158,6 +160,7 @@ if(CY_BUILD_TESTS)
         NAME authored_world
         KIND integration
         SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_authored_world.cpp"
+                "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_ground_images.cpp"
                 "${CMAKE_CURRENT_SOURCE_DIR}/world_cook.cpp"
                 "${CMAKE_CURRENT_SOURCE_DIR}/world_navigation.cpp"
                 "${authored_viewport}/authored_components.cpp"
@@ -274,6 +277,7 @@ set(authored_frame_sources
     "${authored_viewport}/skinned_characters.cpp"
     "${authored_viewport}/surface_programs.cpp"
     "${authored_viewport}/terrain_detail.cpp"
+    "${authored_viewport}/ground_images.cpp"
     "${authored_viewport}/terrain_ground.cpp"
     "${authored_viewport}/wind_field_preview.cpp"
     "${CMAKE_SOURCE_DIR}/tests/render/golden.cpp")
@@ -282,7 +286,7 @@ set(authored_frame_dependencies
     cy_sample_plants
     cy::foliage-grass
     cy::graph-material
-    cy::import
+    cy::import-content
     cy::rendering-foliage-surface
     cy::rendering-gi-gpu
     cy::rendering-layered-ground
@@ -307,12 +311,14 @@ cy_add_module(
         game_icon.cpp
         world_game.cpp
         world_view.cpp
+        "${authored_viewport}/ground_images_cooked.cpp"
         "${authored_viewport}/scene_materials_shipped.cpp"
         ${authored_frame_sources}
     PRIVATE_DEPENDENCIES
         ${authored_frame_dependencies}
         cy::sample-play
         cy::ship)
+cy_ships(cy_sample_authored-world)
 target_include_directories(cy_sample_authored-world
                            PRIVATE "${authored_viewport}" "${CMAKE_SOURCE_DIR}/tests/render")
 # A game is told where its content is, so the viewport's own search has nowhere to look.

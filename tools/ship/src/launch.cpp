@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // A game's launch from a packaged installation. See launch.h.
 
+#include <cy/core/attribution/notices.h>
 #include <cy/core/diagnostics/crash.h>
 #include <cy/platform/sdl3_platform.h>
 #include <cy/ship/launch.h>
@@ -9,6 +10,7 @@
 #include <chrono>
 #include <csignal>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <system_error>
 
@@ -21,6 +23,11 @@ namespace {
 /// Asks the launch to crash once the handler is installed, so that a test can see a report land
 /// where a player's would. Consumed by the launch; the game never sees it.
 constexpr const char* kCrashFlag = "--ship-crash";
+
+/// Prints the licences of what the game is built from, and exits. Answered before anything else, so
+/// that it works from a build tree, with no display, and from an installation that no longer
+/// verifies.
+constexpr std::string_view kLicencesFlag = "--licences";
 
 using Clock = std::chrono::steady_clock;
 
@@ -112,6 +119,17 @@ void print_refusal(const Location& location, const Verification& verification) {
 }
 
 }  // namespace
+
+void print_licences(std::FILE* out) {
+    for (const attribution::Notice& notice : attribution::notices()) {
+        for (const std::string_view part :
+             {notice.name, std::string_view(" "), notice.version, std::string_view("\n"),
+              notice.licence, std::string_view("\n"), notice.url, std::string_view("\n\n"),
+              notice.text, std::string_view("\n")}) {
+            std::fwrite(part.data(), 1, part.size(), out);
+        }
+    }
+}
 
 bool requires_installation() noexcept {
 #if defined(CY_SHIP_REQUIRE_INSTALLATION)
@@ -249,6 +267,10 @@ bool user_directories(const char* application, LaunchDirectories& out) {
 }
 
 bool start(int argc, char** argv, const LaunchSpec& spec, Launch& out) {
+    if (std::any_of(argv, argv + argc, [](const char* each) { return each == kLicencesFlag; })) {
+        print_licences(stdout);
+        std::exit(EXIT_SUCCESS);
+    }
     Sdl3Platform platform;
     platform.set_application_identity("CyberdyneEngine", spec.application);
     char buffer[4096];

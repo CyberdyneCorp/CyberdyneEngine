@@ -41,7 +41,10 @@ function(cy_linux_native_declare_tests)
         NAME linux_native
         KIND integration
         SOURCES "${cy_linux_native_tests_dir}/test_linux_native.cpp"
-        DEPENDENCIES cy::platform-linux-native ${X11_LIBRARIES})
+        DEPENDENCIES cy::platform-linux-native ${X11_LIBRARIES}
+        # platform/desktop-sdl3/tests/ builds it, and is declared before this directory.
+        DEFINITIONS "CY_TEST_LIBRARY=\"$<TARGET_FILE:cy_platform_answer_library>\"")
+    add_dependencies(cy_test_integration_linux_native cy_platform_answer_library)
 
     # The suite includes <X11/Xlib.h> to push a real X event, which is legitimate under platform/
     # and nowhere else — the same permission platform/desktop-sdl3/tests/ has for <SDL3/SDL.h>.

@@ -141,9 +141,16 @@ public:
 
     [[nodiscard]] cy::Status cook(std::string& detail, const char* name = "out") const {
         CookReport report;
-        return cook_world({(path_ / "sound.cyground").string(), (path_ / "project").string(),
-                           CY_TEST_ENGINE_ROOT, CY_TEST_PLANTS, out(name)},
-                          report, detail);
+        // The ground's compression has its own cases, in test_ground_images.cpp.
+        CookRequest request;
+        request.source = (path_ / "sound.cyground").string();
+        request.project = (path_ / "project").string();
+        request.engine = CY_TEST_ENGINE_ROOT;
+        request.plants = CY_TEST_PLANTS;
+        request.out = out(name);
+        request.compress_ground = false;
+        request.kept_ground = (files::path(CY_TEST_BINARY_DIR) / "kept-ground").string();
+        return cook_world(request, report, detail);
     }
 
     /// What a cook that must fail names.

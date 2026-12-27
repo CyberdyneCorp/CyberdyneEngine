@@ -48,11 +48,23 @@ Status Node::set_world_transform(const Transform& value) const noexcept {
         return fail(ErrorCode::NotFound, "set_world_transform() on a node that is not valid");
     }
     const Node holder = parent();
-    // `scene-graph-and-nodes`: "the corresponding `LocalTransform` SHALL be derived from the
-    // parent's inverse and written, keeping the local value authoritative". For a root the parent
+    // `scene-graph-and-nodes`: the local value is the one that gives this world value under the
+    // parent, whatever the parent's scale, and stays the authoritative one. For a root the parent
     // frame is the identity, so the two are the same value — which is the specification's "a root
     // node's `LocalTransform` SHALL equal its `WorldTransform`" read from the other end.
-    const Transform local = holder.valid() ? (inverse(holder.world_transform()) * value) : value;
+    const Transform local = holder.valid() ? relative_to(holder.world_transform(), value) : value;
+    return set_local_transform(local);
+}
+
+Status Node::set_world_position(Vec3 position) const noexcept {
+    if (!valid()) {
+        return fail(ErrorCode::NotFound, "set_world_position() on a node that is not valid");
+    }
+    const Node holder = parent();
+    const Transform stands = Transform::from_translation(position);
+    Transform local = local_transform();
+    local.translation =
+        holder.valid() ? relative_to(holder.world_transform(), stands).translation : position;
     return set_local_transform(local);
 }
 

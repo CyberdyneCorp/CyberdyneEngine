@@ -14,6 +14,8 @@
                  in silence.
   4. AS PLAY     the editor's Play mode over the same export, module and input leaves every node, every
                  export and every tick's digest the same.
+     And with whoever acts in it below an object that is moved and turned, standing where they stood, the
+     player still opens the gate and is still caught.
   5. ITS KEYS    the same level whose project declares its own input actions is played by its own keys and
                  not by the engine's, the same in the game and in Play, and a bad line in them is refused.
   6. DRAWN       the package's picture has its guard posed, and its effect with as many motes as its
@@ -82,6 +84,9 @@ GUARD, WALL = 35.0, 31.0
 #: That wall's shape, and the name a refusal gives the level's navigation.
 GUARDED_BY = "assets/primitives/GuardWall.cyprim"
 NAVIGATION = "navigation world 1"
+#: Who acts in the level, and find each other by "../Name"; and where act_below puts what they are below.
+ACTORS = ("Player", "Crate", "Button", "Gate", "Beacon", "Relic", "Lair", "Guard")
+CAMP = (10.0, 0.0, 30.0)
 #: Two frames of the recording between which the guard is on its way.
 CHASING = (640, 645)
 #: Where act_drawn looks at the embers and at the guard from, and which way.
@@ -422,6 +427,76 @@ def act_as_play(build: package.Build, world: package.AuthoredWorld, packaged: st
                f"{len(reference.splitlines()) - 1} values")
 
 
+def turned(one: list[float], other: list[float]) -> list[float]:
+    """The product of two rotations, each x, y, z, w."""
+    (ax, ay, az, aw), (bx, by, bz, bw) = one, other
+    return [aw * bx + ax * bw + ay * bz - az * by, aw * by - ax * bz + ay * bw + az * bx,
+            aw * bz + ax * by - ay * bx + az * bw, aw * bw - ax * bx - ay * by - az * bz]
+
+
+#: The same, a quarter turn about the vertical: the camp's.
+QUARTER = [0.0, math.sqrt(0.5), 0.0, math.sqrt(0.5)]
+
+
+def words(numbers) -> str:
+    return " ".join(f"{number:.7f}" for number in numbers)
+
+
+def under_the_camp(block: str, rotation: str, translation: str) -> str:
+    """A node's block with its place, which was in the world, under the camp."""
+    placed = re.search(rf"^    field {rotation} (.+)\n    field {translation} (.+)$", block, re.MULTILINE)
+    turn, (x, y, z) = ([float(word) for word in part.split()] for part in placed.groups())
+    back = [-QUARTER[0], -QUARTER[1], -QUARTER[2], QUARTER[3]]
+    return block.replace(placed.group(0),
+                         f"    field {rotation} {words(turned(back, turn))}\n"
+                         f"    field {translation} {words((CAMP[2] - z, y - CAMP[1], x - CAMP[0]))}")
+
+
+def below_a_camp(text: str) -> str:
+    """A world document with ACTORS below a new object at CAMP, a quarter turn about the vertical, and
+    each of them where it was."""
+    transform, rotation, translation, scale = re.search(
+        r'^type (\d+) runtime "Transform"\n  field (\d+) .*\n  field (\d+) .*\n  field (\d+) ',
+        text, re.MULTILINE).groups()
+    head, *blocks = re.split(r"^(?=node )", text, flags=re.MULTILINE)
+    # A node's number is its place in the file, and a parent is before what is below it.
+    camp = next(index for index, block in enumerate(blocks) if '"Player"' in block.splitlines()[0])
+    for index, block in enumerate(blocks[camp:], camp):
+        parent, name = re.match(r'node \d+ (-|\d+) "[^"]*" "([^"]*)"\n', block).groups()
+        expect(parent == "-", f"'{name}' is below another object, which this does not renumber")
+        if name in ACTORS:
+            parent, block = str(camp), under_the_camp(block, rotation, translation)
+        blocks[index] = re.sub(r"^node \d+ \S+", f"node {index + 1} {parent}", block)
+    blocks.insert(camp, f'node {camp} - "" "Camp"\n  component {transform}\n    field {rotation} {words(QUARTER)}\n'
+                        f"    field {translation} {words(CAMP)}\n    field {scale} 1 1 1\n")
+    return head + "".join(blocks)
+
+
+def act_below(editor: Path, build: package.Build, world: package.AuthoredWorld, packaged: str,
+              scratch: Path, report: Report) -> None:
+    """The level with its actors below a turned object: each behaviour starts and looks from where its node
+    stands in the world. The relic is left out of what is asked: the lair puts it at a place under its parent."""
+    project = scratch / "below"
+    shutil.copytree(world.project, project)
+    level = project / WORLD
+    level.write_text(below_a_camp(level.read_text()))
+    export = package.export_world(editor, project, WORLD).export
+    module = build.directory / "world-module" / "out" / package.MODULE
+    state, _ = played([play_reference(build), "--source", export, "--project", project, "--module", module],
+                      scratch, "below", INPUT)
+    began, _ = played([play_reference(build), "--source", export, "--project", project, "--module", module],
+                      scratch, "below-began", INPUT, frames=1)
+    stood = floats(began, "node Player")
+    expect(math.dist(stood[::2][:2], (24.0, 41.0)) < 0.01, f"the player started at {stood[:3]}, not where they stand")
+    expect(whole(state, "export GateButton.strikes") > 0,
+           "below a turned object the player's crate never struck the post")
+    expect(re.search(r"^export Guard\.caught (1|true)$", state, re.MULTILINE) is not None,
+           "below a turned object the guard did not catch the player")
+    apart = math.dist(floats(state, "node Player")[:3], floats(packaged, "node Player")[:3])
+    expect(apart < 0.2, f"below a turned object the player ended {apart:.1f} m from where they did")
+    report.did("below a moved and turned object the level plays as it did", f"the player ends {apart:.3f} m off")
+
+
 def act_own_input(build: package.Build, world: package.AuthoredWorld, packaged: str, scratch: Path,
                   report: Report) -> None:
     """Cooked as the packager does, and played by the binary it ships with the module it compiled."""
@@ -580,7 +655,7 @@ def act_reported(build: package.Build, world: package.AuthoredWorld, scratch: Pa
     report.did("a behaviour that throws is named, and the game goes on")
 
 
-def play_through(build: package.Build, world: package.AuthoredWorld, scratch: Path,
+def play_through(editor: Path, build: package.Build, world: package.AuthoredWorld, scratch: Path,
                  report: Report) -> None:
     act_current(world, report)
     world = packageable(build, world, scratch, report)
@@ -588,6 +663,7 @@ def play_through(build: package.Build, world: package.AuthoredWorld, scratch: Pa
     act_named(root, scratch, report)
     packaged = act_play(root, world, scratch, report)
     act_as_play(build, world, packaged, scratch, report)
+    act_below(editor, build, world, packaged, scratch, report)
     act_animated(root, packaged, scratch, report)
     act_own_input(build, world, packaged, scratch, report)
     act_drawn(root, scratch, report)
@@ -624,7 +700,7 @@ def main(argv: list[str] | None = None) -> int:
                 act_reported(build, world, scratch, report)
                 act_refused(build, world, scratch, report)
             else:
-                play_through(build, world, scratch, report)
+                play_through(editor, build, world, scratch, report)
     except (Failed, package.PackageError, package.release.ReleaseError,
             subprocess.TimeoutExpired) as failure:
         print(f"\nFAILED  {failure}")

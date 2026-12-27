@@ -185,6 +185,10 @@ struct DeviceDescription {
     /// suite runs "a device without ray queries" on the machine it compares against — the same
     /// role `request_multiview` plays for the per-view baseline.
     bool request_ray_tracing = true;
+    /// Allow a surface with no window system behind it, which a display server with no display
+    /// makes. Asked for and never assumed: a loader offers it when any installed driver has it, and
+    /// a driver without it crashes on such a surface rather than refusing it (NVIDIA's, 580).
+    bool request_headless_surface = false;
     /// Bytes reserved for the render graph's transient pool. Grown on demand; a starting size stops
     /// the first frame from reallocating five times.
     u64 transient_pool_bytes = 64ULL * 1024 * 1024;

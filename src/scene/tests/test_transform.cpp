@@ -115,6 +115,32 @@ CY_TEST_CASE("writing a world transform derives the local one and keeps it autho
     CY_CHECK(near_vec(child.world_transform().translation, wanted.translation));
 }
 
+CY_TEST_CASE("a world transform written below a stretched and turned parent is the one it gets") {
+    Fixture fixture;
+    CY_REQUIRE(fixture.start());
+    cy::scene::Node parent = make_child(fixture.tree, fixture.tree.root(), "Parent");
+    cy::scene::Node child = make_child(fixture.tree, parent, "Child");
+    const cy::Quat turned = cy::Quat::from_axis_angle(cy::kAxisUp, 0.6F);
+    CY_REQUIRE(parent.set_local_transform({turned, cy::Vec3{10, 1, -2}, cy::Vec3{4, 1, 0.5F}})
+                   .has_value());
+    CY_REQUIRE(fixture.tree.propagate().has_value());
+
+    const cy::Transform wanted{cy::Quat::from_axis_angle(cy::kAxisRight, 0.4F),
+                               cy::Vec3{12.0F, 3.0F, 5.0F}, cy::Vec3{1, 2, 3}};
+    CY_REQUIRE(child.set_world_transform(wanted).has_value());
+    CY_REQUIRE(fixture.tree.propagate().has_value());
+    CY_CHECK(cy::nearly_equal(child.world_transform(), wanted, 1.0e-4F));
+
+    // And taken from one such parent to another it stays where it is.
+    cy::scene::Node other = make_child(fixture.tree, fixture.tree.root(), "Other");
+    CY_REQUIRE(
+        other.set_local_transform({turned, cy::Vec3{-3, 0, 0}, cy::Vec3{1, 3, 2}}).has_value());
+    CY_REQUIRE(fixture.tree.propagate().has_value());
+    CY_REQUIRE(child.set_parent(other, cy::scene::Reparent::KeepWorld).has_value());
+    CY_REQUIRE(fixture.tree.propagate().has_value());
+    CY_CHECK(cy::nearly_equal(child.world_transform(), wanted, 1.0e-4F));
+}
+
 CY_TEST_CASE("reparenting with keep-world recomputes the local transform") {
     Fixture fixture;
     CY_REQUIRE(fixture.start());

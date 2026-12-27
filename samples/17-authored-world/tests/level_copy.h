@@ -109,9 +109,16 @@ public:
 
     [[nodiscard]] cy::Status cook(const std::string& out, CookReport& report,
                                   std::string& detail) const {
-        return cook_world({at("level/export/yard.cyground").string(), at("level").string(),
-                           CY_TEST_ENGINE_ROOT, CY_TEST_PLANTS, at(out).string()},
-                          report, detail);
+        // The ground's compression has its own cases, in test_ground_images.cpp.
+        CookRequest request;
+        request.source = at("level/export/yard.cyground").string();
+        request.project = at("level").string();
+        request.engine = CY_TEST_ENGINE_ROOT;
+        request.plants = CY_TEST_PLANTS;
+        request.out = at(out).string();
+        request.compress_ground = false;
+        request.kept_ground = (files::path(CY_TEST_BINARY_DIR) / "kept-ground").string();
+        return cook_world(request, report, detail);
     }
 
     /// Cook expecting a refusal; what it named, and why.

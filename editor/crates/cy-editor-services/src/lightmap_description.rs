@@ -36,7 +36,8 @@ use cy_editor_core::ids::NodeId;
 use cy_editor_core::problem::{Problem, Result};
 use cy_editor_core::value::Value;
 use cy_editor_documents::Document;
-use cy_editor_viewport::gizmo::TransformBinding;
+use cy_editor_viewport::gizmo::{Transform3, TransformBinding};
+use cy_editor_viewport::hierarchy::{self, Affine};
 
 use crate::assets::COOKED_DIRECTORY;
 use crate::lighting::{LIGHT, LightingScene};
@@ -170,134 +171,17 @@ pub fn write_if_changed(path: &Path, text: &str) -> Result<bool> {
 
 // --- Transforms ----------------------------------------------------------------------------------
 
-/// A 3x4 affine transform, row-major: the description's instance layout.
-pub(crate) type Affine = [[f32; 4]; 3];
-
-const IDENTITY: Affine = [
-    [1.0, 0.0, 0.0, 0.0],
-    [0.0, 1.0, 0.0, 0.0],
-    [0.0, 0.0, 1.0, 0.0],
-];
-
-/// Translation, rotation (`x, y, z, w`) and scale, as one affine transform: `T * R * S`.
-fn affine(translation: [f32; 3], rotation: [f32; 4], scale: [f32; 3]) -> Affine {
-    let [x, y, z, w] = rotation;
-    let rows = [
-        [
-            1.0 - 2.0 * (y * y + z * z),
-            2.0 * (x * y - z * w),
-            2.0 * (x * z + y * w),
-        ],
-        [
-            2.0 * (x * y + z * w),
-            1.0 - 2.0 * (x * x + z * z),
-            2.0 * (y * z - x * w),
-        ],
-        [
-            2.0 * (x * z - y * w),
-            2.0 * (y * z + x * w),
-            1.0 - 2.0 * (x * x + y * y),
-        ],
-    ];
-    let mut out = IDENTITY;
-    for (row, rotated) in out.iter_mut().zip(rows) {
-        for column in 0..3 {
-            row[column] = rotated[column] * scale[column];
-        }
-    }
-    for (row, offset) in out.iter_mut().zip(translation) {
-        row[3] = offset;
-    }
-    out
-}
-
-/// Where a node stands in the space of something: what the document stores, and what the engine's
-/// scene tree composes.
-struct Placement {
-    translation: [f32; 3],
-    /// `x, y, z, w`.
-    rotation: [f32; 4],
-    scale: [f32; 3],
-}
-
-impl Placement {
-    /// `inner`, which is placed in this one's space, placed in the space this one is.
-    ///
-    /// The turns and the scales are composed apart, as `cy::Transform` does. A product of matrices
-    /// says something else under a parent stretched along one axis: it skews a child that is turned,
-    /// and the engine draws and simulates none that is skewed.
-    fn carry(&self, inner: &Self) -> Self {
-        let own = affine(self.translation, self.rotation, self.scale);
-        let [ax, ay, az, aw] = self.rotation;
-        let [bx, by, bz, bw] = inner.rotation;
-        let [x, y, z] = inner.translation;
-        Self {
-            translation: own.map(|row| row[0] * x + row[1] * y + row[2] * z + row[3]),
-            rotation: [
-                aw * bx + ax * bw + ay * bz - az * by,
-                aw * by - ax * bz + ay * bw + az * bx,
-                aw * bz + ax * by - ay * bx + az * bw,
-                aw * bw - ax * bx - ay * by - az * bz,
-            ],
-            scale: std::array::from_fn(|axis| self.scale[axis] * inner.scale[axis]),
-        }
-    }
-}
-
-/// A node's own placement under its parent: identity where it has none.
-fn local(document: &Document, binding: Option<TransformBinding>, node: NodeId) -> Placement {
-    let Some(binding) = binding else {
-        return Placement {
-            translation: [0.0; 3],
-            rotation: [0.0, 0.0, 0.0, 1.0],
-            scale: [1.0; 3],
-        };
-    };
-    let content = document.content();
-    let vec3 = |field, fallback| {
-        content
-            .field(node, binding.component, field)
-            .and_then(Value::as_vec3)
-            .unwrap_or(fallback)
-    };
-    let rotation = match content.field(node, binding.component, binding.rotation) {
-        Some(Value::Quat(lanes)) => *lanes,
-        _ => [0.0, 0.0, 0.0, 1.0],
-    };
-    Placement {
-        translation: vec3(binding.translation, [0.0; 3]),
-        rotation,
-        scale: vec3(binding.scale, [1.0; 3]),
-    }
-}
-
-/// A node's world transform: its own under every ancestor's.
+/// A node's world transform, in the description's instance layout.
 pub(crate) fn world(
     document: &Document,
     binding: Option<TransformBinding>,
     node: NodeId,
 ) -> Affine {
-    let mut chain = vec![node];
-    let mut at = node;
-    // Bounded by the document's size, so a malformed cycle cannot spin.
-    for _ in 0..document.content().nodes().count() {
-        match document.content().node(at).and_then(|state| state.parent) {
-            Some(parent) => {
-                chain.push(parent);
-                at = parent;
-            }
-            None => break,
-        }
-    }
-    let stands = chain
-        .iter()
-        .rev()
-        .map(|node| local(document, binding, *node))
-        .reduce(|outer, inner| outer.carry(&inner))
-        .unwrap_or_else(|| local(document, binding, node));
+    let stands = binding.map_or_else(Transform3::default, |binding| {
+        hierarchy::world(document, binding, node)
+    });
     // The description is text, where a zero has one spelling: adding zero drops its sign.
-    affine(stands.translation, stands.rotation, stands.scale)
-        .map(|row| row.map(|value| value + 0.0))
+    hierarchy::affine(&stands).map(|row| row.map(|value| value + 0.0))
 }
 
 /// Where a node stands in the world. Its stored translation is under its parent, so whatever needs a

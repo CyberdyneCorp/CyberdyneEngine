@@ -115,8 +115,7 @@ public:
     /// Without a `runtime`, every `navigation.*` operation fails with `<op>.unavailable` and
     /// `capabilities.get` lists none of them.
     explicit NavigationService(Allocator& allocator,
-                               NavigationSourceRuntime* runtime = nullptr) noexcept
-        : allocator_(&allocator), runtime_(runtime) {}
+                               NavigationSourceRuntime* runtime = nullptr) noexcept;
 
     [[nodiscard]] CyResult open(CyServiceSession* out_session) noexcept override;
     void close(CyServiceSession session) noexcept override;

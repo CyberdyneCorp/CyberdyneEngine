@@ -46,6 +46,15 @@ function(cy_ship_declare_tests)
              WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
     set_tests_properties(integration.project_identity PROPERTIES
                          LABELS "integration" TIMEOUT "${CY_TEST_TIMEOUT_integration}")
+    # cy_ships(): the notices follow what a program links, and tool-time code is refused.
+    add_test(NAME integration.shipping
+             COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/ship/test_shipping.py"
+                     --cmake "${CMAKE_COMMAND}" --generator "${CMAKE_GENERATOR}"
+                     --make "${CMAKE_MAKE_PROGRAM}" --compiler "${CMAKE_CXX_COMPILER}"
+                     --work "${CMAKE_CURRENT_BINARY_DIR}/shipping"
+             WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
+    set_tests_properties(integration.shipping PROPERTIES
+                         LABELS "integration" TIMEOUT "${CY_TEST_TIMEOUT_integration}")
     add_test(NAME smoke.ship_games
              COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/ship/test_ship_games.py"
                      --build-dir "${CMAKE_BINARY_DIR}"

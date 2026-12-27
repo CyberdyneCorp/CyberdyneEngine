@@ -31,6 +31,18 @@ Transform inverse(const Transform& t) noexcept {
     return out;
 }
 
+Transform relative_to(const Transform& parent, const Transform& stands) noexcept {
+    const auto share = [](Vec3 part, Vec3 whole) {
+        return Vec3{whole.x != 0.0f ? part.x / whole.x : 0.0f,
+                    whole.y != 0.0f ? part.y / whole.y : 0.0f,
+                    whole.z != 0.0f ? part.z / whole.z : 0.0f};
+    };
+    const Quat back = conjugate(parent.rotation);
+    return {back * stands.rotation,
+            share(back * (stands.translation - parent.translation), parent.scale),
+            share(stands.scale, parent.scale)};
+}
+
 Transform interpolate(const Transform& a, const Transform& b, f32 t) noexcept {
     Transform out;
     out.rotation = slerp(a.rotation, b.rotation, t);

@@ -5,7 +5,6 @@
 
 #include <cy/core/memory/system_allocator.h>
 #include <cy/import/block_decode.h>
-#include <cy/import/block_encode.h>
 #include <cy/rendering/foliage_surface/coverage_mips.h>
 
 #include <algorithm>
@@ -68,24 +67,6 @@ constexpr BlockFormat kBlockFormats[] = {
 }
 
 }  // namespace
-
-Status compress_image(ImageFormat format, Image& image) {
-    const BlockFormat* blocks = block_format(format);
-    if (blocks == nullptr || image.format != ImageFormat::Rgba8) {
-        return cy::fail(cy::ErrorCode::InvalidArgument,
-                        "a plant's image is compressed once, from RGBA8 to a block format");
-    }
-    cy::Array<u8> encoded(cy::system_allocator(cy::MemoryDomain::Assets));
-    if (Status made = cy::import::encode_mip_chain(
-            cy::Span<const u8>(image.mips.data(), image.mips.size()), image.width, image.height,
-            levels_of(image), 4, blocks->importer, encoded);
-        !made) {
-        return made;
-    }
-    image.format = format;
-    image.mips.assign(encoded.begin(), encoded.end());
-    return cy::ok();
-}
 
 Status uncompress_images(PlantSet& set) {
     for (Image& image : set.images) {

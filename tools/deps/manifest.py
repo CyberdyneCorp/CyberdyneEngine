@@ -41,8 +41,16 @@ REQUIRED_FIELDS = (
     "source_subdir",
     "interface",
     "scope",
+    "area",
+    "headers",
+    "adopted_by",
+    "maturity",
+    "cost",
     "justification",
 )
+
+# Fields an entry may leave out. Reading one that is absent gives an empty string.
+OPTIONAL_FIELDS = ("licence_exception",)
 
 # Required only where a system copy is acceptable, because finding one needs both its package name
 # and the target it exports, and neither is reliably the name the fetched build uses.
@@ -99,16 +107,30 @@ class Dependency:
     source_subdir: str
     interface: str
     scope: str
+    area: str
+    headers: str
+    adopted_by: str
+    maturity: str
+    cost: str
     justification: str
+    licence_exception: str = ""
 
     @property
-    def licence_url(self) -> str:
-        """The full licence text at the exact commit that is pinned.
+    def licence_files(self) -> tuple[str, ...]:
+        """Every file of the upstream tree that carries the licence's text."""
+        return tuple(name.strip() for name in self.licence_file.split(","))
+
+    def licence_url(self, licence_file: str) -> str:
+        """One of `licence_files` at the exact commit that is pinned.
 
         Derived rather than recorded: a stored URL is one more thing that can disagree with the
         commit beside it.
         """
-        return f"{self.repository}/blob/{self.commit}/{self.licence_file}"
+        return f"{self.repository}/blob/{self.commit}/{licence_file}"
+
+    @property
+    def header_names(self) -> tuple[str, ...]:
+        return tuple(name.strip() for name in self.headers.split(","))
 
     @property
     def gate(self) -> str:
@@ -184,7 +206,8 @@ def load(path: Path = MANIFEST) -> list[Dependency]:
             raise ManifestError(f"{entry['name']}: declared twice")
         names.add(entry["name"])
         dependencies.append(
-            Dependency(**{field: entry[field] for field in REQUIRED_FIELDS})
+            Dependency(**{field: entry[field] for field in REQUIRED_FIELDS},
+                       **{field: entry[field] for field in OPTIONAL_FIELDS if field in entry})
         )
     return dependencies
 

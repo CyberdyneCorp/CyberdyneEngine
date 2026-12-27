@@ -15,7 +15,7 @@ function(cy_ui_input_declare_tests)
     cy_add_test(
         NAME ui_input
         KIND unit
-        SOURCES "${tests_dir}/test_ui_input.cpp"
+        SOURCES "${tests_dir}/test_ui_input.cpp" "${tests_dir}/test_text_keys.cpp"
         DEPENDENCIES cy::ui-input)
 endfunction()
 

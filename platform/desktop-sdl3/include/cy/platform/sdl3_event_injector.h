@@ -59,7 +59,8 @@ public:
     Sdl3EventInjector(const Sdl3EventInjector&) = delete;
     Sdl3EventInjector& operator=(const Sdl3EventInjector&) = delete;
 
-    /// A key going down or up, as the scancode a person's press of it carries.
+    /// A key going down or up: the scancode, the layout's character and the modifiers held, which a
+    /// person's press of it carries.
     [[nodiscard]] Status key(input::Key key, bool down) noexcept;
     /// The mouse moved by (`dx`, `dy`) WINDOW pixels — SDL's `xrel`, `yrel`: +y down — to (`x`,
     /// `y`). In relative mode a person's mouse produces exactly this.
@@ -106,6 +107,8 @@ private:
     /// The text events' bytes. A deque so a pushed event's pointer survives the next push.
     std::deque<std::string> texts_;
     u64 pushed_ = 0;
+    /// SDL's modifier bits for the modifier keys this has pressed and not let go.
+    u16 modifiers_ = 0;
     Hand hand_ = Hand::Script;
 };
 

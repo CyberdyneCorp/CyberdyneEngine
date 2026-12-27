@@ -40,7 +40,7 @@ counts the rest as reused. Both are numbers a test reads.
 | `paint.h` | flattening to primitives, batching with break reasons, the budget ladder, accessibility |
 | `widgets.h` | declarative descriptions and the reconciler, virtualisation, data binding |
 
-Five targets beside `cy::ui` put it on screen and make it an interface, each with only the dependency it needs:
+Six targets beside `cy::ui` put it on screen and make it an interface, each with only the dependency it needs:
 
 | directory | target | what it holds |
 |---|---|---|
@@ -48,7 +48,8 @@ Five targets beside `cy::ui` put it on screen and make it an interface, each wit
 | `render/` | `cy::ui-render` | the primitive stream drawn on the device at the frame's `UiAndDebug` stage ([its README](render/README.md)) |
 | `console/` | `cy::ui-console` | `DevConsole`, the developer console: commands, an input line, a virtualised scrollback |
 | `toolkit/` | `cy::ui-toolkit` | `Toolkit` — the widget set (issue #91 stage 4) as elements with part records: containers, text, buttons, switches, a radio group, a slider, a progress bar, a text field, a drop-down, a virtualised list, tabs, a modal dialog, a tooltip, a focus ring; their states, transitions, animations and bindings; `.cyui` documents, their `use`, their diffing reload and `DocumentHost`'s hot reload over the VFS; the cooked bundle (stage 5) |
-| `input/` | `cy::ui-input` | the `UI.*` input actions with default keyboard and gamepad bindings, and `UiInputBridge`: the actions to the toolkit, the input user's focus layer to `Interface` while the toolkit holds the input |
+| `input/` | `cy::ui-input` | the `UI.*` input actions with default keyboard and gamepad bindings, and `UiInputBridge`: the actions to the toolkit, the input user's focus layer to `Interface` while the toolkit holds the input; `text_keys.h`, the keys that edit a focused text field |
+| `platform/` | `cy::ui-platform` | the interface and the desktop: `FileChooser` (the desktop's file dialog, or the toolkit's own where there is none), `SystemClipboard`, the window's scale into the layout, and where the input method shows its candidates |
 
 `cy::ui` itself still names neither a font server nor a device: text and drawing arrive through the
 `ContentMeasurer` and `ContentPainter` interfaces and through the stream `flatten()` returns.
@@ -107,7 +108,7 @@ Recorded rather than left for a reader to find:
 from before the renderer, the device to the host reference, order, nested clipping and opacity byte
 for byte, and the HUD with the console to a golden image.
 
-`unit.ui_toolkit` (47 cases), `unit.ui_input`, `integration.ui_toolkit` and `render.ui_toolkit`
+`unit.ui_toolkit` (47 cases), `unit.ui_input`, `integration.ui_platform`, `integration.ui_toolkit` and `render.ui_toolkit`
 hold the toolkit: widgets, editing, focus, styles, animation, bindings, documents and their reload,
 layout goldens per container at one DPI and two, the ten-thousand-item list in a frame budget, an
 opacity group and the HDR composite on a device, and the widget gallery against golden images

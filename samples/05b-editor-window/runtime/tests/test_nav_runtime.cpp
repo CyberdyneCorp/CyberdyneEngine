@@ -19,6 +19,7 @@
 #include <cy/import/gltf.h>
 #include <cy/navigation/bake.h>
 #include <cy/navigation/debug.h>
+#include <cy/navigation/recast.h>
 #include <cy/navigation/tile_identity.h>
 #include <cy/scene/serialization/authoring_schema.h>
 #include <cy/scene/serialization/worldfile.h>
@@ -57,6 +58,9 @@ namespace nav = cy::navigation;
 namespace ser = cy::scene::serialization;
 
 namespace {
+
+/// These cases bake as the tools do.
+[[maybe_unused]] const bool kBakesWithRecast = (cy::navigation::use_recast(), true);
 
 constexpr u32 kMapWorld = 1;
 constexpr const char* kMapPath = "nav_test_map.cyworld";

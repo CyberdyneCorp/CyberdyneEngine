@@ -35,7 +35,12 @@
 // requirement achievable at all: information destroyed at this layer cannot be recovered above it.
 // SDL's own key-repeat events are the one exception and they are dropped, because a repeat is not a
 // transition — the key never came up — and forwarding it would report a press the player did not
-// make. `TriggerKind::Pulse` is how a game gets repetition, on its own terms.
+// make. `TriggerKind::Pulse` is how a game gets repetition, on its own terms. A repeat does reach
+// the server's raw key stream (cy/servers/input/raw.h), marked as one, for a text field to move by.
+//
+// TOUCH AND PEN arrive twice, on purpose: every finger and pen on the raw contact stream with its
+// own identity, and the first finger down, or the pen, as `TouchControl`s an action binds. SDL also
+// makes mouse events of both, so a game that binds the mouse alone is played by touch.
 
 #include <cy/core/base/expected.h>
 #include <cy/core/base/types.h>
@@ -95,6 +100,9 @@ public:
 
     [[nodiscard]] input::DeviceId keyboard() const noexcept { return keyboard_; }
     [[nodiscard]] input::DeviceId mouse() const noexcept { return mouse_; }
+    /// The screen's fingers, and its pen: null until the first of each is seen.
+    [[nodiscard]] input::DeviceId touch() const noexcept { return touch_; }
+    [[nodiscard]] input::DeviceId pen() const noexcept { return pen_; }
 
     /// The window-to-view conversion applied to every pointer position and motion forwarded from
     /// now on. Not applied to the wheel, whose unit is the notch.
@@ -153,10 +161,28 @@ private:
     /// One SDL text event onto the server's text stream. `input-and-actions` — "Text entry is
     /// separate": the platform's text services compose it, and nothing here reads a key to make it.
     void forward_text(const char* text, bool composing, Nanoseconds timestamp) noexcept;
+    void forward_key(const void* sdl_event, Nanoseconds timestamp) noexcept;
+    void forward_finger(const void* sdl_event, Nanoseconds timestamp) noexcept;
+    /// A pen's position, pressure and tilt come in events of their own, so they are kept in
+    /// `pen_state_` and every change sends the whole of it.
+    void forward_pen(const void* sdl_event, Nanoseconds timestamp) noexcept;
+    void forward_pinch(const void* sdl_event, Nanoseconds timestamp) noexcept;
+    /// `contact` on the raw stream, and as the controls an action binds when `bindable`.
+    void forward_contact(const input::ContactEvent& contact, bool bindable) noexcept;
+    /// `device`, connected as `name` when this is the first it is heard from.
+    [[nodiscard]] bool connect_contact_device(input::DeviceId& device, const char* name,
+                                              Nanoseconds timestamp) noexcept;
 
     input::InputServer* server_ = nullptr;
     input::DeviceId keyboard_;
     input::DeviceId mouse_;
+    input::DeviceId touch_;
+    input::DeviceId pen_;
+    input::ContactEvent pen_state_;
+    bool pen_down_ = false;
+    /// The finger the `TouchControl`s follow, while it is down.
+    u64 primary_finger_ = 0;
+    bool primary_down_ = false;
     GamepadSlot gamepads_[kMaxGamepads];
     PointerMapping mapping_;
     u32 gamepad_count_ = 0;

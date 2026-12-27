@@ -451,14 +451,8 @@ Status AuthoredPlay::place_characters() noexcept {
         if (character == nullptr || !node.valid()) {
             continue;
         }
-        const Vec3 centre = character->state().transform.translation;
-        const scene::Node parent = node.parent();
-        const bool nested = parent.valid() && parent.parent().valid();
-        Transform placed = nested ? node.world_transform() : node.local_transform();
-        placed.translation = centre;
-        const Status moved =
-            nested ? node.set_world_transform(placed) : node.set_local_transform(placed);
-        if (!moved) {
+        if (Status moved = node.set_world_position(character->state().transform.translation);
+            !moved) {
             return moved;
         }
     }

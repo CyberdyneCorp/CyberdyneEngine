@@ -126,14 +126,21 @@ CY_TEST_CASE("ui_layout: an anchored element stays in its corner across a resize
     CY_CHECK_NEAR(wide.width, 240.0F, 0.5F);
 
     // A different window, a different aspect: the same distance from the same corner, the same
-    // size.
-    store.mark(root, Dirty::Arrange);
+    // size. Nothing but the window changed, and nobody marks anything.
     CY_REQUIRE(
         layout(store, settings_1080p(), Vec2{1280.0F, 1024.0F}, nullptr, report).has_value());
     const Rect narrow = store.layout_output(minimap)->rect;
     CY_CHECK_NEAR(narrow.right(), 1260.0F, 0.5F);
     CY_CHECK_NEAR(narrow.bottom(), 1004.0F, 0.5F);
     CY_CHECK_NEAR(narrow.width, 240.0F, 0.5F);
+
+    // A screen of twice the scale is half as many units; and a window left alone costs nothing.
+    ScaleSettings doubled = settings_1080p();
+    doubled.dpi_scale = 2.0F;
+    CY_REQUIRE(layout(store, doubled, Vec2{1280.0F, 1024.0F}, nullptr, report).has_value());
+    CY_CHECK_NEAR(store.layout_output(minimap)->rect.right(), 620.0F, 0.5F);
+    CY_REQUIRE(layout(store, doubled, Vec2{1280.0F, 1024.0F}, nullptr, report).has_value());
+    CY_CHECK_EQ(report.arranged, 0U);
 }
 
 CY_TEST_CASE("ui_layout: a grid places children in tracks and honours a span") {

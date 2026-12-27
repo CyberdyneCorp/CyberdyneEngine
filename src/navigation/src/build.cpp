@@ -6,6 +6,7 @@
 #include <cy/navigation/debug.h>
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <numbers>
@@ -587,14 +588,16 @@ constexpr f32 kSliver = 0.01F;
     return ok();
 }
 
+std::atomic<detail::RecastBuilder> g_recast_builder{nullptr};
+
 }  // namespace
 
+void detail::set_recast_builder(RecastBuilder builder) noexcept {
+    g_recast_builder.store(builder, std::memory_order_release);
+}
+
 bool recast_available() noexcept {
-#if defined(CY_NAVIGATION)
-    return true;
-#else
-    return false;
-#endif
+    return g_recast_builder.load(std::memory_order_acquire) != nullptr;
 }
 
 Expected<NavTileData, Error> build_tile(Allocator& allocator, const NavBuildParams& params,
@@ -632,21 +635,23 @@ Expected<NavTileData, Error> build_tile(Allocator& allocator, const NavBuildPara
         return make_unexpected(filtered.error());
     }
 
+    const detail::RecastBuilder recast = g_recast_builder.load(std::memory_order_acquire);
     NavBuildBackend backend = params.backend;
     if (backend == NavBuildBackend::Automatic) {
-        backend = recast_available() ? NavBuildBackend::Recast : NavBuildBackend::Engine;
+        backend = recast != nullptr ? NavBuildBackend::Recast : NavBuildBackend::Engine;
     }
     if (backend == NavBuildBackend::Recast) {
-        if (!recast_available()) {
+        if (recast == nullptr) {
             return make_unexpected(
                 Error{ErrorCode::Unsupported,
-                      "NavBuildBackend::Recast was asked for in a build configured with "
-                      "-D CY_NAVIGATION=OFF; use Automatic or Engine, or turn the option on"});
+                      "NavBuildBackend::Recast was asked for in a program without it: link "
+                      "cy::navigation-recast and call use_recast(), in a build with CY_NAVIGATION "
+                      "on; or use Automatic or Engine"});
         }
         report.backend = NavBuildBackend::Recast;
         const detail::FilteredGeometry filtered{geometry.vertices, indices.span(), areas.span(),
                                                 geometry.pillars};
-        return detail::build_tile_recast(allocator, params, filtered, coord, bounds, report);
+        return recast(allocator, params, filtered, coord, bounds, report);
     }
 
     Heightfield field(allocator);

@@ -51,6 +51,13 @@ The **cook cache is not here**. It is `src/core/assets/derived_cache.h` at layer
 importer would be a second mechanism the day the shader toolchain wanted one. This module is a client
 of it, like every other producer will be.
 
+## What a game may link
+
+`cy::import-content` is the part a game reads cooked content with: the mesh and material records, the
+block decoder, mips, and the generated primitives. `cy::import` is the importers and encoders on top
+of it, and is **tool-time**: a program marked `cy_ships` that reaches it fails to configure, naming
+the route.
+
 ## Two targets, and why the split is what makes the pipeline testable
 
 `cy_import` is a library with no `main` and no argument parsing; `cy_import_cli` is a thin front end

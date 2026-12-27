@@ -12,7 +12,7 @@ interface instead: it reads `editor:window?panel=viewport`, the window as the ed
 and moves an entity with the registered commands. It imports no X11 or XTEST library, so it cannot
 send input even by mistake.
 
-Four acts, each able to fail:
+Five acts, each able to fail:
 
   0. With no runtime, the viewport shows the editor's own sunken fill. The control: without it,
      act 1's "exact engine black" could not be told apart from the editor drawing nothing.
@@ -21,6 +21,9 @@ Four acts, each able to fail:
   2. A DRAWABLE world (`worlds/city-blocks.cyworld`). The viewport carries colour, `scene.translate`
      changes it, and `edit.undo` puts it back.
   3. The whole window: the capture is the window's size and holds the hierarchy panel too.
+  4. AN OBJECT BELOW ANOTHER that is turned. The engine publishes where it draws the gizmo's X arrow
+     (`--layout`), and `scene.translate` along X, which is the drag a hand on that arrow makes, moves
+     the object along it: in world space, in local space, and with one undo each.
 """
 
 from __future__ import annotations
@@ -29,6 +32,7 @@ import argparse
 import base64
 import io
 import json
+import math
 import os
 import select
 import subprocess
@@ -41,10 +45,42 @@ ROOT = SAMPLE.parents[1]
 sys.path.insert(0, str(ROOT / "samples" / "harness"))
 sys.path.insert(0, str(SAMPLE))
 from artefact import Failed, Report, expect, socket_path  # noqa: E402
-from window import MIN_VIEWPORT_CHROMA, binaries, prepare, until  # noqa: E402
+from window import MIN_VIEWPORT_CHROMA, binaries, prepare, read_layout, until  # noqa: E402
 
 DRAWABLE = "worlds/city-blocks.cyworld"
 EMPTY = "worlds/empty.cyworld"
+NESTED = "worlds/nested.cyworld"
+
+#: A post turned a quarter about the vertical and twice as large, and an arm below it that is turned
+#: an eighth more: the world's X, the post's and the arm's are three directions.
+NESTED_TEXT = """cyworld 1
+type 1 runtime "Transform"
+  field 1 quat "rotation" ""
+  field 2 vec3 "translation" ""
+  field 3 vec3 "scale" ""
+type 2 runtime "MeshRenderer"
+  field 4 text "mesh" ""
+  field 5 text "material" ""
+  field 6 vec3 "tint" ""
+node 0 - "test" "Post"
+  component 1
+    field 1 0 0.70710677 0 0.70710677
+    field 2 0 0 0
+    field 3 2 2 2
+  component 2
+    field 4 "assets/primitives/Box.cyprim"
+    field 5 ""
+    field 6 0.72 0.22 0.9
+node 1 0 "test" "Arm"
+  component 1
+    field 1 0 0.38268343 0 0.9238795
+    field 2 0.5 1 0.5
+    field 3 0.4 0.4 0.4
+  component 2
+    field 4 "assets/primitives/Box.cyprim"
+    field 5 ""
+    field 6 0.95 0.68 0.08
+"""
 
 #: What the editor fills the viewport with when no engine frame is shown: `Surface::Sunken` in the
 #: dark theme, `cy_editor_visual::colour`.
@@ -56,6 +92,12 @@ UNIFORM = 0.9
 #: Mean absolute channel difference that counts as "the picture changed", and as "it came back".
 CHANGED = 2.0
 RESTORED = 0.5
+#: How far apart two directions on the screen may point and be the same one, as a cosine. Eight
+#: degrees: perspective bends a metre of travel a little, and a wrong axis is tens of degrees off.
+ALONG = 0.99
+#: Pixels the gizmo has to go to have moved, and may be off by to be back.
+TRAVELLED = 20.0
+SAME_PIXEL = 1.5
 
 
 class Mcp:
@@ -168,6 +210,8 @@ class Session:
         self.runtime = None
         self.editor = None
         self.log = None
+        self.layout = work / f"layout-{Path(world).stem}.json"
+        self.layout.unlink(missing_ok=True)
         viewport = str(socket_path(work, "mcp-viewport.sock"))
         host = str(socket_path(work, "mcp-runtime.sock"))
         for path in (viewport, host):
@@ -178,7 +222,8 @@ class Session:
                 self.runtime = subprocess.Popen(
                     [str(runtime), "--project", str(root), "--world", world, "--socket", viewport,
                      "--host", host, "--width", "1280", "--height", "720", "--rate", "60",
-                     "--seconds", "600", "--no-validation", "--audio", "simulated"],
+                     "--seconds", "600", "--no-validation", "--audio", "simulated",
+                     "--layout", str(self.layout)],
                     cwd=ROOT, stdout=self.log, stderr=subprocess.STDOUT, text=True,
                 )
                 wait_for_runtime(self.runtime, viewport, host)
@@ -325,6 +370,73 @@ def act_window(session: Session, shots: Path, report: Report) -> None:
                f"{described}; hierarchy: {where}")
 
 
+def resting_gizmo(session: Session) -> dict:
+    """The gizmo the engine publishes, once two readings a moment apart agree."""
+    seen: list[dict | None] = [None]
+
+    def still() -> bool:
+        before, seen[0] = seen[0], read_layout(session.layout)
+        return (before is not None and seen[0] is not None and "axis-x" in seen[0]["handles"]
+                and before["centre"] == seen[0]["centre"]
+                and before["handles"]["axis-x"] == seen[0]["handles"]["axis-x"])
+
+    expect(until(still, seconds=20.0, poll=0.4),
+           f"the engine published no gizmo at rest to {session.layout}")
+    return seen[0]
+
+
+def arrow_of(layout: dict) -> tuple[float, float]:
+    """Which way the X arrow points on the screen."""
+    return (layout["handles"]["axis-x"][0] - layout["centre"][0],
+            layout["handles"]["axis-x"][1] - layout["centre"][1])
+
+
+def travel(before: dict, after: dict) -> tuple[float, float]:
+    return tuple(after["centre"][axis] - before["centre"][axis] for axis in (0, 1))
+
+
+def cosine(one: tuple[float, float], other: tuple[float, float]) -> float:
+    lengths = math.hypot(*one) * math.hypot(*other)
+    return 0.0 if lengths == 0.0 else (one[0] * other[0] + one[1] * other[1]) / lengths
+
+
+def pull_along_x(session: Session, space: str) -> tuple[dict, str]:
+    """Move the selection along the arrow the engine drew, and take it back with one undo."""
+    before = resting_gizmo(session)
+    arrow = arrow_of(before)
+    session.mcp.tool("scene.translate", {"amount": [1.0, 0, 0]})
+    until(lambda: math.hypot(*travel(before, resting_gizmo(session))) > TRAVELLED, seconds=8.0)
+    went = travel(before, resting_gizmo(session))
+    expect(math.hypot(*went) > TRAVELLED, f"in {space} space the arm's gizmo went {went} px")
+    along = cosine(arrow, went)
+    expect(along > ALONG,
+           f"in {space} space the X arrow points {tuple(round(v) for v in arrow)} px and the arm "
+           f"went {tuple(round(v) for v in went)} px: {math.degrees(math.acos(along)):.0f} degrees "
+           "from the arrow it was moved along")
+    session.mcp.tool("edit.undo", {})
+    until(lambda: math.hypot(*travel(before, resting_gizmo(session))) < SAME_PIXEL, seconds=8.0)
+    left = math.hypot(*travel(before, resting_gizmo(session)))
+    expect(left < SAME_PIXEL, f"one undo left the arm's gizmo {left:.1f} px from where it was")
+    return before, f"{space}: went {math.hypot(*went):.0f} px, cosine {along:.4f} with the arrow"
+
+
+def act_nested(session: Session, shots: Path, report: Report) -> None:
+    settle(session.viewport, lambda r: chroma(r[0]) >= MIN_VIEWPORT_CHROMA)
+    # The arm is the one line that is indented: the only object below another.
+    below = [line for line in session.mcp.text("hierarchy:").splitlines() if line.startswith("  ")]
+    expect(len(below) == 1, f"the hierarchy has {len(below)} objects below another, not the arm alone")
+    session.mcp.tool("edit.select", {"entity": below[0].split()[0]})
+    world, first = pull_along_x(session, "world")
+    session.mcp.tool("viewport.toggle-space", {})
+    until(lambda: cosine(arrow_of(world), arrow_of(resting_gizmo(session))) < ALONG, seconds=8.0)
+    local, second = pull_along_x(session, "local")
+    turned = cosine(arrow_of(world), arrow_of(local))
+    expect(turned < ALONG,
+           "the X arrow of an object turned by 135 degrees points along the world's in local space")
+    session.mcp.capture("editor:window")[0].save(shots / "mcp-6-nested.png")
+    report.did("an object below a turned one goes along the arrow it is moved by", f"{first}; {second}")
+
+
 def capture_scene(session: Session, destination: Path) -> str:
     """Save the live editor window after its MCP viewport shows an Engine scene."""
     viewport, described = settle(
@@ -378,6 +490,7 @@ def main() -> int:
     work.mkdir(parents=True, exist_ok=True)
     root, _journal, shots = prepare(work)
     (root / EMPTY).write_text("cyworld 1\n")
+    (root / NESTED).write_text(NESTED_TEXT)
     print(f"==> editor-window-mcp  profile={options.profile}  display={options.display}")
     print(f"    editor   {editor}\n    runtime  {runtime}\n    project  {root}")
 
@@ -401,6 +514,8 @@ def main() -> int:
         ("act 1: an empty world shows the engine's frame", runtime, EMPTY, [act_empty]),
         ("act 2 and 3: a drawable world, an MCP move and its undo, the whole window",
          runtime, options.world, [act_drawable, act_window]),
+        ("act 4: an object below a turned one, moved along its gizmo's arrow",
+         runtime, NESTED, [act_nested]),
     ]
     code = 0
     try:

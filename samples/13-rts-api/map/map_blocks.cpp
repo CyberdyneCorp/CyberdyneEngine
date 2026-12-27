@@ -5,7 +5,6 @@
 
 #include <cy/core/memory/system_allocator.h>
 #include <cy/import/block_decode.h>
-#include <cy/import/block_encode.h>
 
 #include <algorithm>
 
@@ -24,23 +23,6 @@ using cy::Status;
 }
 
 }  // namespace
-
-Status compress_texture(PixelFormat format, TextureData& texture) {
-    if (texture.format != PixelFormat::Rgba8 || format == PixelFormat::Rgba8) {
-        return cy::fail(cy::ErrorCode::InvalidArgument,
-                        "a texture is compressed once, from RGBA8 to a block format");
-    }
-    cy::Array<u8> blocks(cy::system_allocator(cy::MemoryDomain::Assets));
-    if (Status encoded =
-            cy::import::encode_mip_chain(pixels_of(texture), texture.width, texture.height,
-                                         texture.mips, 4, importer_format(format), blocks);
-        !encoded) {
-        return encoded;
-    }
-    texture.format = format;
-    texture.pixels.assign(blocks.begin(), blocks.end());
-    return cy::ok();
-}
 
 Status uncompress_texture(u32 first_level, TextureData& texture) {
     if (texture.format == PixelFormat::Rgba8) {

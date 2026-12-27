@@ -84,6 +84,9 @@ it with the same code.
 | `cy_world_cook` | Evaluates those requests once with the editor's own services, and writes a directory: `world.cypak`, the ground images, meshes and materials the world uses, its material graphs and effects compiled, the baked rigs, and the cooked plants |
 | `cy_sample_authored-world` | Loads the directory, checks it, and draws it with the editor viewport's `AuthoredFrame` |
 
+- **The ground's images are compressed by the cook**, as one `.cylayer` record a layer, because a game
+  holds no encoder. That takes most of a cook, so `--kept-ground <dir>` keeps the records under the
+  digest of their images and a second cook reads them.
 - **Where the plants stand is stored, not the strokes.** That is 87 KB here, ground included. Nothing is
   placed when the game starts, so a later change to the placing code cannot move a shipped game's plants.
 - **The world keeps its path.** Every node's identity follows from it, and the clouds are shaped by one:

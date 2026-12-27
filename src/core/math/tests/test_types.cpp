@@ -377,3 +377,19 @@ CY_TEST_CASE("clamp and sign: the edge cases the guard form has to preserve") {
     static_assert(cy::math::clamp(2.0f, 0.0f, 1.0f) == 1.0f);
     static_assert(cy::math::sign(-3.0f) == -1.0f);
 }
+
+CY_TEST_CASE("Transform: relative_to is what composition puts back, under any scale") {
+    const cy::Transform stands{cy::Quat::from_axis_angle(cy::kAxisRight, 0.4f),
+                               cy::Vec3{12.0f, 3.0f, 5.0f}, cy::Vec3{1.0f, 2.0f, 3.0f}};
+    const cy::Quat turned = cy::Quat::from_axis_angle(normalize(cy::Vec3{0.3f, 1.0f, -0.4f}), 0.8f);
+    for (const cy::Vec3 scale : {cy::Vec3{1.0f, 1.0f, 1.0f}, cy::Vec3{2.0f, 2.0f, 2.0f},
+                                 cy::Vec3{4.0f, 1.0f, 0.5f}, cy::Vec3{-1.0f, 3.0f, 1.0f}}) {
+        const cy::Transform parent{turned, cy::Vec3{10.0f, 1.0f, -2.0f}, scale};
+        CY_CHECK(nearly_equal(parent * relative_to(parent, stands), stands, 1e-5f));
+    }
+    // Along a flattened axis there is one place, and no infinity.
+    const cy::Transform flat{turned, cy::Vec3{}, cy::Vec3{1.0f, 0.0f, 1.0f}};
+    const cy::Transform on = relative_to(flat, stands);
+    CY_CHECK(on.translation.y == 0.0f);
+    CY_CHECK(on.scale.y == 0.0f);
+}

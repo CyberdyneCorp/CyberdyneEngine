@@ -306,9 +306,9 @@ private:
     [[nodiscard]] Status build(const PlayConfiguration& configuration) noexcept;
     [[nodiscard]] Status spawn_authored(const scene::serialization::WorldNode& node,
                                         u32 index) noexcept;
-    /// Gives every simulated node its authored name, so a behaviour finds one by the path its
-    /// author sees in the outliner.
-    [[nodiscard]] Status name_authored() noexcept;
+    /// Gives a simulated node its authored name, so a behaviour finds it by the path its author
+    /// sees in the outliner.
+    [[nodiscard]] Status name_authored(const Simulated& entry) noexcept;
     [[nodiscard]] Status attach_physics(const scene::serialization::WorldNode& node,
                                         ecs::Entity entity) noexcept;
     /// A `Collider` whose `trigger` is set: a volume that is told of, and stops, nothing.
@@ -320,6 +320,18 @@ private:
                                      ecs::Entity entity, bool needed) noexcept;
     /// Put a node below the one it was authored below, when that one is simulated.
     [[nodiscard]] Status attach_to_parent(const Simulated& entry) noexcept;
+    /// A node below another, and where its body stood.
+    struct Carried {
+        ecs::Entity entity;
+        Transform stood;
+    };
+    /// Every node below `node`, whoever made it.
+    [[nodiscard]] Status list_below(scene::Node node, Array<Carried>& out) const noexcept;
+    /// Put `fresh` where `old` is, with what `old` holds and its place among its siblings, and
+    /// destroy `old`.
+    [[nodiscard]] Status replace_node(scene::Node old, const Simulated& fresh) noexcept;
+    /// Bring the bodies of what was carried to where their nodes now stand, as fast as they were.
+    [[nodiscard]] Status carry_bodies(Span<const Carried> below) noexcept;
     [[nodiscard]] Status publish_placements() noexcept;
     /// What the authored node has to hold for its readers, who put its authored parents' places on
     /// it, to find it where it `stands`.

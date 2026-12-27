@@ -30,7 +30,9 @@
 #include <cy/core/memory/allocator.h>
 #include <cy/game_backend/ui_backend.h>
 #include <cy/servers/input/frame.h>
+#include <cy/servers/input/raw.h>
 #include <cy/servers/text/server.h>
+#include <cy/ui/platform/window_interface.h>
 #include <cy/ui/store.h>
 #include <cy/ui/text/text_painter.h>
 #include <cy/ui/toolkit/document_host.h>
@@ -86,11 +88,17 @@ public:
     /// inline, a commit inserted. `input-and-actions` — "Text entry is separate": the text comes
     /// from the platform's text services, never from the keys. Returns how many events a field
     /// took; none when no text field has the focus.
-    u32 type(Span<const input::TextEvent> text) noexcept;
+    /// `keys` are the raw keys of the same frame, of which the editing ones, Backspace and the
+    /// arrows and the shortcuts, act on the field in their place among what was typed.
+    u32 type(Span<const input::TextEvent> text, Span<const input::KeyEvent> keys = {}) noexcept;
     /// How many text events a field has taken, over the interface's life.
     [[nodiscard]] u64 typed() const noexcept { return typed_; }
     /// Whether a text field has the focus, so the host keeps the platform's text services on.
     [[nodiscard]] bool wants_text_input() const noexcept;
+    /// Copy to and paste from `display`'s clipboard. It outlives the interface.
+    void attach_desktop(DisplayServer& display) noexcept;
+    /// Tell `window`'s input method where the caret of the focused field is.
+    void place_text_input(DisplayServer& display, WindowId window) const noexcept;
     /// Whether the pointer is over an element: CY_INPUT_POINTER_OVER_UI.
     [[nodiscard]] bool pointer_over() const noexcept;
     /// Note the settings widgets' changes into `settings` (borrowed; null stops), and put its
@@ -123,6 +131,7 @@ private:
     std::unique_ptr<game_backend::UiAdapter> adapter_;
     std::unique_ptr<ui::Toolkit> toolkit_;
     std::unique_ptr<ui::FileDocumentResolver> resolver_;
+    std::unique_ptr<ui::SystemClipboard> clipboard_;
     ui::ScaleSettings settings_;
     Vec2 viewport_{1280.0F, 720.0F};
     UiRequests requests_;

@@ -191,6 +191,29 @@ CY_TEST_CASE("the authored scale survives a step") {
     CY_CHECK_NEAR(after->value.scale.z, 4.0F, 0.0001);
 }
 
+CY_TEST_CASE("a body below a stretched and turned parent falls straight down") {
+    Fixture fixture;
+    CY_REQUIRE(fixture.started);
+    const cy::ecs::Entity post = fixture.node("Post", cy::Vec3{4.0F, 0.0F, -2.0F});
+    const cy::ecs::Entity crate = fixture.node("Crate", cy::Vec3{1.0F, 6.0F, 1.0F});
+    CY_REQUIRE(fixture.tree.node(post)
+                   .set_local_transform({cy::Quat::from_axis_angle(cy::kAxisUp, 0.6F),
+                                         cy::Vec3{4.0F, 0.0F, -2.0F}, cy::Vec3{4.0F, 1.0F, 0.5F}})
+                   .has_value());
+    CY_REQUIRE(fixture.tree.node(crate).set_parent(fixture.tree.node(post)).has_value());
+    CY_REQUIRE(fixture.tree.propagate().has_value());
+    CY_REQUIRE(fixture.box(crate, cy::Vec3{0.5F, 0.5F, 0.5F}));
+    CY_REQUIRE(fixture.dynamic(crate));
+    const cy::Vec3 start = fixture.tree.node(crate).world_transform().translation;
+
+    CY_REQUIRE(fixture.run(12).has_value());
+    CY_REQUIRE(fixture.tree.propagate().has_value());
+    const cy::Vec3 fallen = fixture.tree.node(crate).world_transform().translation;
+    CY_CHECK_LT(fallen.y, start.y - 0.1F);
+    CY_CHECK_NEAR(fallen.x, start.x, 1.0e-3);
+    CY_CHECK_NEAR(fallen.z, start.z, 1.0e-3);
+}
+
 CY_TEST_CASE("removing the component destroys the body, and so does destroying the entity") {
     Fixture fixture;
     CY_REQUIRE(fixture.started);

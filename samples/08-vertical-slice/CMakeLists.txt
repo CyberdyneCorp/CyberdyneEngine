@@ -100,7 +100,7 @@ cy_add_module(
         cy::gameplay-abilities
         cy::animation
         cy::ai
-        cy::navigation
+        cy::navigation-recast
         cy::ui
         cy::text-unicode
         cy::audio-acoustics

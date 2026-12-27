@@ -197,6 +197,41 @@ CY_TEST_CASE("linux-native: the executable path is this binary, and the clocks a
     platform.shutdown();
 }
 
+CY_TEST_CASE("linux-native: a library is loaded, its function called, and what is absent refused") {
+    cy::LinuxPlatform platform;
+    CY_REQUIRE(platform.initialise(0, nullptr).has_value());
+    const auto library = platform.load_library(CY_TEST_LIBRARY);
+    CY_REQUIRE_MESSAGE(library.has_value(), (library ? "" : library.error().message));
+    const auto symbol = platform.library_symbol(*library, "cy_platform_test_answer");
+    CY_REQUIRE(symbol.has_value());
+    const auto answer = reinterpret_cast<int (*)(int)>(*symbol);
+    CY_CHECK_EQ(answer(20), 42);
+    CY_CHECK_FALSE(platform.library_symbol(*library, "cy_no_such_function").has_value());
+    platform.unload_library(*library);
+    CY_CHECK_FALSE(platform.load_library("cy_no_such_library_anywhere").has_value());
+    platform.shutdown();
+}
+
+CY_TEST_CASE(
+    "linux-native: the locale is the environment's, and the processor's sets are its own") {
+    cy::LinuxPlatform platform;
+    CY_REQUIRE(platform.initialise(0, nullptr).has_value());
+    CY_REQUIRE(platform.set_environment_variable("LC_ALL", "pt_BR.UTF-8").has_value());
+    char locale[16];
+    CY_REQUIRE(platform.locale(locale, sizeof(locale)).has_value());
+    CY_CHECK_EQ(std::strcmp(locale, "pt-BR"), 0);
+    const cy::CpuFeatures features = platform.cpu_features();
+#if defined(__x86_64__)
+    CY_CHECK(features.sse42);
+    CY_CHECK_FALSE(features.neon);
+#elif defined(__aarch64__)
+    CY_CHECK(features.neon);
+    CY_CHECK_FALSE(features.sse42);
+#endif
+    CY_CHECK((!features.avx2 || features.avx));
+    platform.shutdown();
+}
+
 CY_TEST_CASE("linux-native: a piped child is written to, read from, and its pid is the real one") {
     cy::LinuxPlatform platform;
     CY_REQUIRE(platform.initialise(0, nullptr).has_value());

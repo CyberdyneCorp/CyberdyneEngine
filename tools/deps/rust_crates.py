@@ -80,6 +80,9 @@ CRATE_FIELDS = ("name", "version", "licence", "checksum", "direct", "used_by", "
 #   Unicode-3.0                the Unicode character tables `unicode-ident` derives its data from.
 #   BSL-1.0                    the Boost licence, permissive and without an attribution requirement.
 #
+# tools/deps/policy.py applies the same set to deps/manifest.toml, which adds two through the text
+# stack: FTL, FreeType's own BSD-style licence with a credit, and MIT-Modern-Variant, HarfBuzz's.
+#
 # A GPL or LGPL identifier is deliberately absent. Three crates offer one as an ALTERNATIVE — the
 # `r-efi` pair and `self_cell` — and the expression evaluator below is what makes that acceptable
 # rather than a judgement call: a disjunction passes when any branch does, so those crates are taken
@@ -91,9 +94,11 @@ PERMISSIVE = (
     "BSD-3-Clause",
     "BSL-1.0",
     "CC0-1.0",
+    "FTL",
     "ISC",
     "MIT",
     "MIT-0",
+    "MIT-Modern-Variant",
     "OFL-1.1",
     "Ubuntu-font-1.0",
     "Unicode-3.0",

@@ -125,6 +125,7 @@ endif()
 include(features)       # the CY_* option set, CY_SANITIZE, and the generated headers
 include(sanitizers)     # CY_SANITIZE turned into flags, added to the options every target inherits
 include(dependencies)   # FetchContent from deps/manifest.toml, gated by the feature options
+include(shipping)       # cy_ships(): what a game may link, and the licences it carries
 include(module)         # cy_add_module() and the configure-time layer check
 include(modules)        # discovery of modules/ and CY_EXTRA_MODULE_PATHS
 

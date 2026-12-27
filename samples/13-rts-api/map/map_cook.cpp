@@ -21,7 +21,7 @@
 #include <cstdio>
 #include <cstring>
 
-#include "map_blocks.h"
+#include "map_compress.h"
 #include "map_ground.h"
 #include "map_meshes.h"
 #include "map_source.h"

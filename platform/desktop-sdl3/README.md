@@ -27,7 +27,8 @@ task 3.2.4. A fourth desktop platform is a fourth file and one branch in `CMakeL
 | `include/cy/platform/sdl3_event_injector.h` | `Sdl3EventInjector` — synthetic input as REAL SDL events on SDL's own queue: keys, the mouse, a window's focus, and a virtual gamepad through SDL's virtual joystick. What a played game's tests and captures push their hands through (`samples/play`) |
 | `src/sdl3_platform.cpp` | every SDL call for the process services |
 | `src/sdl3_display_server.cpp` | every SDL call for windows, screens and events |
-| `src/sdl3_input_source.cpp` | every SDL call for keyboards, mice and gamepads, and the window-to-view pointer mapping |
+| `src/sdl3_system_integration.cpp` | every SDL call for the clipboard, dialogs, cursors, the input method's place, keep-awake and status items |
+| `src/sdl3_input_source.cpp` | every SDL call for keyboards, mice, gamepads, touch and pens, and the window-to-view pointer mapping |
 | `src/sdl3_event_injector.cpp` | the injector: the input source's translations run backwards (`src/sdl3_controls.h`), so an injected key is the scancode a person's press of it carries; and `Sdl3EventSystem`, SDL's event subsystem alone |
 | `src/host/host.h` | the four host services SDL3 has no API for |
 | `src/host/host_linux.cpp` | `/proc/self/exe`, `/proc/meminfo`, the X11 and Wayland handles |
@@ -62,9 +63,10 @@ restating it.
   presents, and nothing does until the RHI lands at **M3**. `set_window_vsync()` records the mode so
   the window carries its own intent; `create_surface()` with `GraphicsApi::None` returns the native
   window a real surface would be built from, which is the seam task 3.3.5 asks to be exercised.
-* **Clipboard, dialogs, cursors, IME, tray** — SDL3 provides all of these and this `DisplayServer`
-  does not expose them yet. `has_feature()` answers `false` for a call that does not exist; each
-  becomes `true` in the change that adds its call.
+* **Dialogs, cursors, the input method's place, keep-awake, status items** — on a driver a person
+  sees. The dummy and offscreen drivers have nobody to show them to and refuse each by name.
+  The clipboard works under every driver. SDL sets no orientation, so `ScreenOrientation` is `false`;
+  the current one can still be read.
 
 ## What is not here
 
@@ -85,10 +87,14 @@ view's pixels — converted once, where the coordinate is first read. The identi
 and empty the queue itself: `samples/13-rts-api --play --headless --input` plays a whole skirmish
 that way, and `integration.sdl3_input` covers both.
 
-What is genuinely still absent is the rest of `core-platform-abstraction`'s "Clipboard, dialogs, and
-system integration": clipboard text and images, native file and message dialogs, cursors, IME and
-on-screen keyboards, orientation and keep-awake, and tray items. SDL3 provides all of them; this
-`DisplayServer` exposes none, `has_feature()` answers `false` for each, and each becomes `true` in
-the change that adds its call. `Accessibility hooks` — an accessibility tree the OS screen reader
-can read — is likewise not started; `InputServer`'s accessibility settings are a different
-requirement in a different capability.
+**What a control event cannot say.** Beside the control events the source forwards every key press
+with its layout character, modifiers and repeats, each finger and pen by its own id, and pinches
+(`cy/servers/input/raw.h`). The first finger and the pen also move the `TouchControl`s an action
+binds, on devices connected when they are first used. `integration.sdl3_raw_input` covers them.
+
+Native dialogs, cursor shapes, status items and keep-awake have no automatic test of what a person
+would see: `integration.sdl3_system` covers the clipboard and the refusals.
+
+What is still absent is `Accessibility hooks`, an accessibility tree the operating system's screen
+reader can read. `InputServer`'s accessibility settings are a different requirement in a different
+capability.

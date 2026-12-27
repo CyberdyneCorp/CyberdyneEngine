@@ -17,8 +17,8 @@ alone.
 
 A dependency with a gating option is fetched, built and linked **only** when that option is on. A
 build with the option off contains none of its code, so the notices it requires do not apply to
-that build. The engine's runtime attribution reports the set for the build in hand rather than this
-whole table.
+that build. A game carries the notices of exactly what it links: `cy::attribution::notices()` in the
+program, and `licences.txt` in its package.
 
 | Dependency | Version | Licence | Included when | Links into |
 |---|---|---|---|---|
@@ -41,7 +41,7 @@ whole table.
 | [stb_vorbis](https://github.com/nothings/stb) | 1.22 | MIT | `CY_AUDIO` is on | a shipped game |
 | [ufbx](https://github.com/ufbx/ufbx) | 0.20.0 | MIT | always | the editor and the cooker only |
 | [xatlas](https://github.com/jpcy/xatlas) | 2022.07.26 | MIT | always | the editor and the cooker only |
-| [recast](https://github.com/recastnavigation/recastnavigation) | 1.6.0 | Zlib | `CY_NAVIGATION` is on | a shipped game |
+| [recast](https://github.com/recastnavigation/recastnavigation) | 1.6.0 | Zlib | `CY_NAVIGATION` is on | the editor and the cooker only |
 | [steam_audio](https://github.com/ValveSoftware/steam-audio) | 4.8.1 | Apache-2.0 | `CY_AUDIO_STEAM_AUDIO` is on | a shipped game |
 | [eigen](https://gitlab.com/libeigen/eigen) | 3.4.90 | MPL-2.0 | `CY_ML_ONNXRUNTIME` is on | a shipped game |
 | [onnxruntime](https://github.com/microsoft/onnxruntime) | 1.20.1 | MIT | `CY_ML_ONNXRUNTIME` is on | a shipped game |
@@ -75,324 +75,406 @@ regeneration needs them, and `just generate-check` is what notices.
 - **Upstream**: https://github.com/libsdl-org/SDL
 - **Pinned at**: `fa2c02bb6e21974a89ea9824bc53c9932abe5f9c` (`release-3.4.16`)
 - **Licence**: Zlib
-- **Licence text**: [`LICENSE.txt`](https://github.com/libsdl-org/SDL/blob/fa2c02bb6e21974a89ea9824bc53c9932abe5f9c/LICENSE.txt), and
-  `LICENSE.txt` at the root of the fetched source in any configured build tree
+- **Licence text**: [`LICENSE.txt`](https://github.com/libsdl-org/SDL/blob/fa2c02bb6e21974a89ea9824bc53c9932abe5f9c/LICENSE.txt), in the fetched source of any configured build tree, and in the
+  notices of every game that links it
 - **Behind**: cy::Platform and cy::DisplayServer, implemented in platform/desktop-sdl3/
 - **Included when**: always
 - **Linked into**: a shipped game
 - **Why integrated rather than built**: Window, event, and gamepad coverage across three desktop platforms, plus the controller database, which is maintenance rather than differentiation.
+- **Maturity**: Developed since 1998 and shipped in a large share of the commercial games on Linux; regular releases
+- **Cost**: A static library of 29 MB in a debug build before the linker drops what is unused; no transitive dependency
+- **Evaluated in**: `openspec/changes/`, `implement-m0-ground`
 
 ### doctest 2.4.12
 
 - **Upstream**: https://github.com/doctest/doctest
 - **Pinned at**: `1da23a3e8119ec5cce4f9388e91b065e20bf06f5` (`v2.4.12`)
 - **Licence**: MIT
-- **Licence text**: [`LICENSE.txt`](https://github.com/doctest/doctest/blob/1da23a3e8119ec5cce4f9388e91b065e20bf06f5/LICENSE.txt), and
-  `LICENSE.txt` at the root of the fetched source in any configured build tree
+- **Licence text**: [`LICENSE.txt`](https://github.com/doctest/doctest/blob/1da23a3e8119ec5cce4f9388e91b065e20bf06f5/LICENSE.txt), in the fetched source of any configured build tree, and in the
+  notices of every game that links it
 - **Behind**: the CY_TEST_CASE wrapper in tests/, so the framework is replaceable
 - **Included when**: `CY_BUILD_TESTS` is on
 - **Linked into**: the test binaries only
 - **Why integrated rather than built**: A test framework is not differentiating, and doctest compiles roughly an order of magnitude faster than the alternative — see design.md section 5.
+- **Maturity**: In wide use since 2016
+- **Cost**: One header, compiled into test binaries only
+- **Evaluated in**: `openspec/changes/`, `implement-m0-ground`
 
 ### tracy 0.12.2
 
 - **Upstream**: https://github.com/wolfpld/tracy
 - **Pinned at**: `c556831ddc6fe26d2fce01c14c97205a9dad46d5` (`v0.12.2`)
 - **Licence**: BSD-3-Clause
-- **Licence text**: [`LICENSE`](https://github.com/wolfpld/tracy/blob/c556831ddc6fe26d2fce01c14c97205a9dad46d5/LICENSE), and
-  `LICENSE` at the root of the fetched source in any configured build tree
+- **Licence text**: [`LICENSE`](https://github.com/wolfpld/tracy/blob/c556831ddc6fe26d2fce01c14c97205a9dad46d5/LICENSE), in the fetched source of any configured build tree, and in the
+  notices of every game that links it
 - **Behind**: a backend of the engine's own trace in src/core/diagnostics/, never a second timeline beside it
 - **Included when**: `CY_PROFILING` is on
 - **Linked into**: development builds only
 - **Why integrated rather than built**: An excellent frame profiler and viewer. The engine owns the trace schema and publishes into Tracy as one export of it.
+- **Maturity**: The common frame profiler of game engines, with regular releases
+- **Cost**: One client translation unit, in development builds only
+- **Evaluated in**: `openspec/changes/`, `implement-m0-ground`
 
 ### zstd 1.5.7
 
 - **Upstream**: https://github.com/facebook/zstd
 - **Pinned at**: `ac66b19e6bd6b83238bf008eecc1298105298532` (`v1.5.7`)
 - **Licence**: BSD-3-Clause
-- **Licence text**: [`LICENSE`](https://github.com/facebook/zstd/blob/ac66b19e6bd6b83238bf008eecc1298105298532/LICENSE), and
-  `LICENSE` at the root of the fetched source in any configured build tree
+- **Licence text**: [`LICENSE`](https://github.com/facebook/zstd/blob/ac66b19e6bd6b83238bf008eecc1298105298532/LICENSE), in the fetched source of any configured build tree, and in the
+  notices of every game that links it
 - **Behind**: the engine's compression interface in src/core/, which the trace writer and the package format consume
 - **Included when**: always
 - **Linked into**: a shipped game
 - **Why integrated rather than built**: Best-in-class ratio at the speeds the trace writer and the package format need. Offered under BSD-3-Clause or GPL-2.0 and taken under BSD-3-Clause.
+- **Maturity**: RFC 8878, in the Linux kernel and most package managers
+- **Cost**: A static library of 10 MB in a debug build; no transitive dependency
+- **Evaluated in**: `openspec/changes/`, `implement-m0-ground`
 
 ### blake3 1.8.7
 
 - **Upstream**: https://github.com/BLAKE3-team/BLAKE3
 - **Pinned at**: `f3149ec5bb5449af877ba20377a11008ff499fa2` (`1.8.7`)
 - **Licence**: CC0-1.0
-- **Licence text**: [`LICENSE_CC0`](https://github.com/BLAKE3-team/BLAKE3/blob/f3149ec5bb5449af877ba20377a11008ff499fa2/LICENSE_CC0), and
-  `LICENSE_CC0` at the root of the fetched source in any configured build tree
+- **Licence text**: [`LICENSE_CC0`](https://github.com/BLAKE3-team/BLAKE3/blob/f3149ec5bb5449af877ba20377a11008ff499fa2/LICENSE_CC0), in the fetched source of any configured build tree, and in the
+  notices of every game that links it
 - **Behind**: the engine's hashing interface in src/core/, beneath derivation keys and content addressing
 - **Included when**: always
 - **Linked into**: a shipped game
 - **Why integrated rather than built**: Cryptographic code is never hand-rolled, and the build graph's derivation keys need a fast tree hash. Offered under CC0-1.0, Apache-2.0 or Apache-2.0 WITH LLVM-exception and taken under CC0-1.0.
+- **Maturity**: The reference implementation by the authors of the function
+- **Cost**: Under 0.5 MB; the C library only, without its TBB option
+- **Evaluated in**: `openspec/changes/`, `implement-m0-ground`
 
 ### mbedtls 3.6.8
 
 - **Upstream**: https://github.com/Mbed-TLS/mbedtls
 - **Pinned at**: `82e69999f91126589a28b70dd75b69fbcabe2711` (`mbedtls-3.6.8`)
 - **Licence**: Apache-2.0
-- **Licence text**: [`LICENSE`](https://github.com/Mbed-TLS/mbedtls/blob/82e69999f91126589a28b70dd75b69fbcabe2711/LICENSE), and
-  `LICENSE` at the root of the fetched source in any configured build tree
+- **Licence text**: [`LICENSE`](https://github.com/Mbed-TLS/mbedtls/blob/82e69999f91126589a28b70dd75b69fbcabe2711/LICENSE), in the fetched source of any configured build tree, and in the
+  notices of every game that links it
 - **Behind**: cy::crypto in src/core/crypto/include/cy/core/crypto/crypto.h; src/core/crypto/src/crypto.cpp is the only translation unit that includes an Mbed TLS header
 - **Included when**: always
 - **Linked into**: a shipped game
 - **Why integrated rather than built**: Cryptographic code is never hand-rolled. AES-256-GCM, SHA-256, HMAC, HKDF and a seeded CTR_DRBG from the long-term-support branch of the library the dependency policy names, configured down to exactly those primitives. Offered under Apache-2.0 or GPL-2.0-or-later and taken under Apache-2.0.
+- **Maturity**: A long-term-support branch with a security process, shipped in embedded devices for more than a decade
+- **Cost**: 0.6 MB: libmbedcrypto alone, configured to the primitives cy::crypto offers
+- **Evaluated in**: `openspec/changes/`, `adopt-mbedtls-crypto`
 
 ### lz4 1.10.0
 
 - **Upstream**: https://github.com/lz4/lz4
 - **Pinned at**: `ebb370ca83af193212df4dcbadcc5d87bc0de2f0` (`v1.10.0`)
 - **Licence**: BSD-2-Clause
-- **Licence text**: [`lib/LICENSE`](https://github.com/lz4/lz4/blob/ebb370ca83af193212df4dcbadcc5d87bc0de2f0/lib/LICENSE), and
-  `lib/LICENSE` at the root of the fetched source in any configured build tree
+- **Licence text**: [`lib/LICENSE`](https://github.com/lz4/lz4/blob/ebb370ca83af193212df4dcbadcc5d87bc0de2f0/lib/LICENSE), in the fetched source of any configured build tree, and in the
+  notices of every game that links it
 - **Behind**: the engine's compression interface in src/core/assets/include/cy/core/assets/compression.h; src/core/assets/src/compression.cpp is the only translation unit that names an LZ4 symbol
 - **Included when**: always
 - **Linked into**: a shipped game
 - **Why integrated rather than built**: The fast end of per-entry package compression: decompression at memory speed for content where load time matters more than size. Only the library under lib/ is built and linked, which upstream licenses BSD-2-Clause; the command-line program (GPL-2.0) is never built.
+- **Maturity**: In the Linux kernel and most package formats
+- **Cost**: Under 2 MB in a debug build; no transitive dependency
+- **Evaluated in**: `openspec/changes/`, `adopt-mbedtls-crypto`
 
 ### libdeflate 1.25
 
 - **Upstream**: https://github.com/ebiggers/libdeflate
 - **Pinned at**: `c8c56a20f8f621e6a966b716b31f1dedab6a41e3` (`v1.25`)
 - **Licence**: MIT
-- **Licence text**: [`COPYING`](https://github.com/ebiggers/libdeflate/blob/c8c56a20f8f621e6a966b716b31f1dedab6a41e3/COPYING), and
-  `COPYING` at the root of the fetched source in any configured build tree
+- **Licence text**: [`COPYING`](https://github.com/ebiggers/libdeflate/blob/c8c56a20f8f621e6a966b716b31f1dedab6a41e3/COPYING), in the fetched source of any configured build tree, and in the
+  notices of every game that links it
 - **Behind**: the engine's compression interface in src/core/assets/include/cy/core/assets/compression.h; src/core/assets/src/compression.cpp is the only translation unit that names a libdeflate symbol
 - **Included when**: always
 - **Linked into**: a shipped game
 - **Why integrated rather than built**: Raw DEFLATE (RFC 1951), the method every other tool reads, for content exchanged with them. A whole-buffer codec that matches the engine's block-at-a-time interface exactly; the zlib and gzip wrappers and the gzip program are configured out.
+- **Maturity**: Maintained since 2016 and used by large image and archive tools
+- **Cost**: 0.6 MB; no transitive dependency
+- **Evaluated in**: `openspec/changes/`, `adopt-mbedtls-crypto`
 
 ### monocypher 4.0.2
 
 - **Upstream**: https://github.com/LoupVaillant/Monocypher
 - **Pinned at**: `0d85f98c9d9b0227e42cf795cb527dff372b40a4` (`4.0.2`)
 - **Licence**: BSD-2-Clause
-- **Licence text**: [`LICENCE.md`](https://github.com/LoupVaillant/Monocypher/blob/0d85f98c9d9b0227e42cf795cb527dff372b40a4/LICENCE.md), and
-  `LICENCE.md` at the root of the fetched source in any configured build tree
+- **Licence text**: [`LICENCE.md`](https://github.com/LoupVaillant/Monocypher/blob/0d85f98c9d9b0227e42cf795cb527dff372b40a4/LICENCE.md), in the fetched source of any configured build tree, and in the
+  notices of every game that links it
 - **Behind**: cy::ship's signature interface in tools/ship/include/cy/ship/signature.h, and cy::net's primitives in src/networking/include/cy/networking/crypto.h; tools/ship/src/signature.cpp and src/networking/src/crypto.cpp are the only translation units that name a crypto_ symbol
 - **Included when**: always
 - **Linked into**: a shipped game
 - **Why integrated rather than built**: Cryptographic code is never hand-rolled. A signed shipping manifest needs a signature scheme, Ed25519 (RFC 8032), and the secure network transport needs key agreement and authenticated encryption, X25519 and XChaCha20-Poly1305 with BLAKE2b: all in one audited, dependency-free C file and its companion, small enough to link into every shipped game and dedicated server. Offered under BSD-2-Clause or CC0-1.0 and taken under BSD-2-Clause.
+- **Maturity**: Audited in 2020, with its fixes published
+- **Cost**: Two C files; no dependency, not even libc
+- **Evaluated in**: `openspec/changes/`, `add-shipping-packages`
 
 ### vulkan_headers 1.4.304
 
 - **Upstream**: https://github.com/KhronosGroup/Vulkan-Headers
 - **Pinned at**: `d4a196d8c84e032d27f999adcea3075517c1c97f` (`v1.4.304`)
 - **Licence**: Apache-2.0
-- **Licence text**: [`LICENSE.md`](https://github.com/KhronosGroup/Vulkan-Headers/blob/d4a196d8c84e032d27f999adcea3075517c1c97f/LICENSE.md), and
-  `LICENSE.md` at the root of the fetched source in any configured build tree
+- **Licence text**: [`LICENSES/Apache-2.0.txt`](https://github.com/KhronosGroup/Vulkan-Headers/blob/d4a196d8c84e032d27f999adcea3075517c1c97f/LICENSES/Apache-2.0.txt), [`LICENSES/MIT.txt`](https://github.com/KhronosGroup/Vulkan-Headers/blob/d4a196d8c84e032d27f999adcea3075517c1c97f/LICENSES/MIT.txt), in the fetched source of any configured build tree, and in the
+  notices of every game that links it
 - **Behind**: cy::rhi in src/backends/rhi/, whose types are engine-owned; no Vulkan type appears above src/backends/
 - **Included when**: `CY_RENDERER_VULKAN` is on
 - **Linked into**: a shipped game
 - **Why integrated rather than built**: The Khronos-published headers and the only definition of the API the Vulkan backend is written against. Headers only: the loader is resolved at run time by volk, so nothing links a Vulkan library.
+- **Maturity**: Published by Khronos with the specification
+- **Cost**: Headers only
+- **Evaluated in**: `openspec/changes/`, `implement-m3-first-light`
 
 ### volk 1.4.304
 
 - **Upstream**: https://github.com/zeux/volk
 - **Pinned at**: `0b17a763ba5643e32da1b2152f8140461b3b7345` (`1.4.304`)
 - **Licence**: MIT
-- **Licence text**: [`LICENSE.md`](https://github.com/zeux/volk/blob/0b17a763ba5643e32da1b2152f8140461b3b7345/LICENSE.md), and
-  `LICENSE.md` at the root of the fetched source in any configured build tree
+- **Licence text**: [`LICENSE.md`](https://github.com/zeux/volk/blob/0b17a763ba5643e32da1b2152f8140461b3b7345/LICENSE.md), in the fetched source of any configured build tree, and in the
+  notices of every game that links it
 - **Behind**: cy::rhi in src/backends/rhi/vulkan/, which is the only directory that names a Vulkan symbol
 - **Included when**: `CY_RENDERER_VULKAN` is on
 - **Linked into**: a shipped game
 - **Why integrated rather than built**: A meta-loader: entry points are fetched per device rather than through the loader's dispatch trampoline, which removes a per-call indirection and lets the engine link no Vulkan library at all. Writing one is a generated-code maintenance task with no differentiation in it.
+- **Maturity**: The loader the Vulkan SDK itself carries
+- **Cost**: One C file
+- **Evaluated in**: `openspec/changes/`, `implement-m3-first-light`
 
 ### vma 3.3.0
 
 - **Upstream**: https://github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator
 - **Pinned at**: `1d8f600fd424278486eade7ed3e877c99f0846b1` (`v3.3.0`)
 - **Licence**: MIT
-- **Licence text**: [`LICENSE.txt`](https://github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator/blob/1d8f600fd424278486eade7ed3e877c99f0846b1/LICENSE.txt), and
-  `LICENSE.txt` at the root of the fetched source in any configured build tree
+- **Licence text**: [`LICENSE.txt`](https://github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator/blob/1d8f600fd424278486eade7ed3e877c99f0846b1/LICENSE.txt), in the fetched source of any configured build tree, and in the
+  notices of every game that links it
 - **Behind**: the RHI's memory report and transient pool in src/backends/rhi/vulkan/; GPU bytes reach the engine through cy::MemoryDomain::Gpu and the shared pressure monitor, not through a second report
 - **Included when**: `CY_RENDERER_VULKAN` is on
 - **Linked into**: a shipped game
 - **Why integrated rather than built**: Suballocation, memory-type selection, defragmentation and VK_EXT_memory_budget tracking against a device's own heaps. An allocator is not differentiating and getting memory types wrong is a class of bug that only appears on the vendor nobody tested.
+- **Maturity**: Published by AMD since 2017 and carried by the Vulkan SDK
+- **Cost**: One header, compiled in one translation unit
+- **Evaluated in**: `openspec/changes/`, `implement-m3-first-light`
 
 ### pix_events b0caa735
 
 - **Upstream**: https://github.com/microsoft/PixEvents
 - **Pinned at**: `b0caa735f8510f4ff60c29ef1c88101620defc5e` (`unreleased-b0caa735`)
 - **Licence**: MIT
-- **Licence text**: [`LICENSE.txt`](https://github.com/microsoft/PixEvents/blob/b0caa735f8510f4ff60c29ef1c88101620defc5e/LICENSE.txt), and
-  `LICENSE.txt` at the root of the fetched source in any configured build tree
+- **Licence text**: [`LICENSE.txt`](https://github.com/microsoft/PixEvents/blob/b0caa735f8510f4ff60c29ef1c88101620defc5e/LICENSE.txt), in the fetched source of any configured build tree, and in the
+  notices of every game that links it
 - **Behind**: the native D3D12 command buffer in src/backends/rhi-d3d12/, which uses Microsoft's event encoder so render-graph pass labels are readable by PIX
 - **Included when**: `CY_RENDERER_D3D12` is on
 - **Linked into**: a shipped game
 - **Why integrated rather than built**: PIX requires a versioned event blob rather than raw strings passed to ID3D12CommandList diagnostic methods; Microsoft's encoder keeps captures readable and the D3D12 debug layer clean.
+- **Maturity**: Published by Microsoft with PIX
+- **Cost**: Headers only, and only in a D3D12 build
+- **Evaluated in**: `openspec/changes/`, `answer-one-zero-platform-tooling`
 
 ### slang 2026.9.2
 
 - **Upstream**: https://github.com/shader-slang/slang
 - **Pinned at**: `5ad2bcb74902fa5cf4344e9ee3dd33fa125883cb` (`v2026.9.2`)
 - **Licence**: Apache-2.0 WITH LLVM-exception
-- **Licence text**: [`LICENSE`](https://github.com/shader-slang/slang/blob/5ad2bcb74902fa5cf4344e9ee3dd33fa125883cb/LICENSE), and
-  `LICENSE` at the root of the fetched source in any configured build tree
+- **Licence text**: [`LICENSES/Apache-2.0.txt`](https://github.com/shader-slang/slang/blob/5ad2bcb74902fa5cf4344e9ee3dd33fa125883cb/LICENSES/Apache-2.0.txt), [`LICENSES/LLVM-exception.txt`](https://github.com/shader-slang/slang/blob/5ad2bcb74902fa5cf4344e9ee3dd33fa125883cb/LICENSES/LLVM-exception.txt), in the fetched source of any configured build tree, and in the
+  notices of every game that links it
 - **Behind**: cy::shader::ShaderCompiler in src/backends/shader/slang/, which is the only directory that names a Slang symbol; the pipeline around it consumes SPIR-V
 - **Included when**: `CY_SHADER_SLANG` is on
 - **Linked into**: the editor and the cooker only
 - **Why integrated rather than built**: The authoring language `shader-system` adopts, and the compiler that lowers it to SPIR-V. Writing a shading language is a multi-year commitment that competes directly with building the renderer; Slang supplies generics, interfaces, modules and multi-target output and is designed for exactly this use.
+- **Maturity**: Hosted by Khronos, with releases every few weeks
+- **Cost**: The largest build here, with glslang and SPIRV-Tools inside it; tool-time, so a game carries none of it
+- **Evaluated in**: `openspec/changes/`, `implement-m3-first-light`
 
 ### jolt 5.6.0
 
 - **Upstream**: https://github.com/jrouwe/JoltPhysics
 - **Pinned at**: `e77f175595e64cb44218cc9d9d56fc365ad0e36a` (`v5.6.0`)
 - **Licence**: MIT
-- **Licence text**: [`LICENSE`](https://github.com/jrouwe/JoltPhysics/blob/e77f175595e64cb44218cc9d9d56fc365ad0e36a/LICENSE), and
-  `LICENSE` at the root of the fetched source in any configured build tree
+- **Licence text**: [`LICENSE`](https://github.com/jrouwe/JoltPhysics/blob/e77f175595e64cb44218cc9d9d56fc365ad0e36a/LICENSE), in the fetched source of any configured build tree, and in the
+  notices of every game that links it
 - **Behind**: cy::physics::PhysicsServer in src/servers/physics/, implemented by src/backends/physics-jolt/, which is the only directory that names a JPH symbol
 - **Included when**: `CY_PHYSICS` is on
 - **Linked into**: a shipped game
 - **Why integrated rather than built**: A mature, multithreaded, deterministic rigid-body solver under a permissive licence. Writing a competitive solver is a multi-year effort with no differentiating value for this engine, and `physics` says so outright.
+- **Maturity**: Shipped in Horizon Forbidden West
+- **Cost**: The largest runtime archive, 110 MB in a debug build before the linker drops what is unused; no transitive dependency
+- **Evaluated in**: `openspec/changes/`, `implement-m4-playable`
 
 ### miniaudio 0.11.24
 
 - **Upstream**: https://github.com/mackron/miniaudio
 - **Pinned at**: `347321b27c58d42567e905c715de60ad43a6cb8e` (`0.11.24`)
 - **Licence**: MIT-0
-- **Licence text**: [`LICENSE`](https://github.com/mackron/miniaudio/blob/347321b27c58d42567e905c715de60ad43a6cb8e/LICENSE), and
-  `LICENSE` at the root of the fetched source in any configured build tree
+- **Licence text**: [`LICENSE`](https://github.com/mackron/miniaudio/blob/347321b27c58d42567e905c715de60ad43a6cb8e/LICENSE), in the fetched source of any configured build tree, and in the
+  notices of every game that links it
 - **Behind**: cy::audio::AudioBackend in src/servers/audio/, implemented by src/backends/audio-miniaudio/, which is the only directory that names an ma_ symbol
 - **Included when**: `CY_AUDIO` is on
 - **Linked into**: a shipped game
 - **Why integrated rather than built**: Device I/O, sample-rate and channel conversion, decoding and streaming across every platform this engine targets, in one permissively licensed file. `audio` names it as the default backend and bounds what it is used for: the engine's own bus graph, voice management and spatialisation policy sit above it, and miniaudio's node graph, high-level engine API and 3D spatialisation are deliberately not used. Offered as public domain or MIT-0 and taken under MIT-0.
+- **Maturity**: In wide use and maintained since 2017
+- **Cost**: One translation unit of 5 MB in a debug build; no transitive dependency
+- **Evaluated in**: `openspec/changes/`, `implement-m4-playable`
 
 ### stb_vorbis 1.22
 
 - **Upstream**: https://github.com/nothings/stb
 - **Pinned at**: `003501f6d7a8668ce8b6d875e34dd97ad0d5d5b5` (`master@003501f`)
 - **Licence**: MIT
-- **Licence text**: [`LICENSE`](https://github.com/nothings/stb/blob/003501f6d7a8668ce8b6d875e34dd97ad0d5d5b5/LICENSE), and
-  `LICENSE` at the root of the fetched source in any configured build tree
+- **Licence text**: [`LICENSE`](https://github.com/nothings/stb/blob/003501f6d7a8668ce8b6d875e34dd97ad0d5d5b5/LICENSE), in the fetched source of any configured build tree, and in the
+  notices of every game that links it
 - **Behind**: cy::audio::AudioCodecs in src/servers/audio/, implemented by src/backends/audio-miniaudio/, whose src/vorbis_decoder.cpp is the only translation unit that names an stb_vorbis symbol
 - **Included when**: `CY_AUDIO` is on
 - **Linked into**: a shipped game
 - **Why integrated rather than built**: Ogg Vorbis is the compressed format `audio` names for streamed music, and decoding it is the one codec miniaudio leaves to a library it does not build. stb_vorbis is the decoder miniaudio's own Vorbis support is built on: a single file, no dependencies, no allocation outside the arena it is handed — which is what lets a stream's decoder memory be bounded and counted. Offered as MIT or public domain and taken under MIT.
+- **Maturity**: In wide use since 2007
+- **Cost**: One C file
+- **Evaluated in**: `openspec/changes/`, `add-audio-streaming-import`
 
 ### ufbx 0.20.0
 
 - **Upstream**: https://github.com/ufbx/ufbx
 - **Pinned at**: `a63ff0a47485328880b3300e7bcdf01413343a45` (`v0.20.0`)
 - **Licence**: MIT
-- **Licence text**: [`LICENSE`](https://github.com/ufbx/ufbx/blob/a63ff0a47485328880b3300e7bcdf01413343a45/LICENSE), and
-  `LICENSE` at the root of the fetched source in any configured build tree
+- **Licence text**: [`LICENSE`](https://github.com/ufbx/ufbx/blob/a63ff0a47485328880b3300e7bcdf01413343a45/LICENSE), in the fetched source of any configured build tree, and in the
+  notices of every game that links it
 - **Behind**: cy::import::FbxImporter in tools/import/ — src/fbx.cpp and src/fbx_skeleton.cpp, the only translation units that name a ufbx_ symbol
 - **Included when**: always
 - **Linked into**: the editor and the cooker only
 - **Why integrated rather than built**: FBX is a closed format whose several binary and ASCII generations are only tractable through a maintained parser, and `thirdparty-dependencies` names this one. It is a single C file with no dependencies, so the cost of carrying it is the cost of compiling it once. Offered as MIT or Unlicense and taken under MIT.
+- **Maturity**: Fuzzed and tested against exporters from every FBX version since 6.1; used by Godot and Blender
+- **Cost**: One C file, tool-time
+- **Evaluated in**: `openspec/changes/`, `implement-m6-scale`
 
 ### xatlas 2022.07.26
 
 - **Upstream**: https://github.com/jpcy/xatlas
 - **Pinned at**: `f700c7790aaa030e794b52ba7791a05c085faf0c` (`master@f700c77`)
 - **Licence**: MIT
-- **Licence text**: [`LICENSE`](https://github.com/jpcy/xatlas/blob/f700c7790aaa030e794b52ba7791a05c085faf0c/LICENSE), and
-  `LICENSE` at the root of the fetched source in any configured build tree
+- **Licence text**: [`LICENSE`](https://github.com/jpcy/xatlas/blob/f700c7790aaa030e794b52ba7791a05c085faf0c/LICENSE), in the fetched source of any configured build tree, and in the
+  notices of every game that links it
 - **Behind**: cy::import::generate_uv2 in tools/import/, the only translation unit that names an xatlas symbol
 - **Included when**: always
 - **Linked into**: the editor and the cooker only
 - **Why integrated rather than built**: Chart segmentation, parameterisation and packing for lightmap UVs, which `asset-import-pipeline` requires with a texel density, chart padding and a distortion limit. It is the library `thirdparty-dependencies` names, and the alternative is a research project. Upstream cuts no releases, so `tag` records the branch and the abbreviated commit the 40-character pin below belongs to.
+- **Maturity**: Derived from thekla_atlas, which shipped in The Witness; used by Godot
+- **Cost**: One C++ file, tool-time
+- **Evaluated in**: `openspec/changes/`, `implement-m6-scale`
 
 ### recast 1.6.0
 
 - **Upstream**: https://github.com/recastnavigation/recastnavigation
 - **Pinned at**: `6dc1667f580357e8a2154c28b7867bea7e8ad3a7` (`v1.6.0`)
 - **Licence**: Zlib
-- **Licence text**: [`License.txt`](https://github.com/recastnavigation/recastnavigation/blob/6dc1667f580357e8a2154c28b7867bea7e8ad3a7/License.txt), and
-  `License.txt` at the root of the fetched source in any configured build tree
-- **Behind**: cy::navigation::build_tile in src/navigation/, implemented by src/navigation/src/build_recast.cpp, which is the only translation unit that names an rc symbol
+- **Licence text**: [`License.txt`](https://github.com/recastnavigation/recastnavigation/blob/6dc1667f580357e8a2154c28b7867bea7e8ad3a7/License.txt), in the fetched source of any configured build tree, and in the
+  notices of every game that links it
+- **Behind**: cy::navigation::build_tile in src/navigation/, implemented by src/navigation/src/build_recast.cpp in cy::navigation-recast, which the tools that bake link and a game does not
 - **Included when**: `CY_NAVIGATION` is on
-- **Linked into**: a shipped game
+- **Linked into**: the editor and the cooker only
 - **Why integrated rather than built**: Voxelising source geometry and extracting walkable convex regions — the one navigation step `ai-system` names as not differentiating, and `navigation` specifies procedurally in Recast's own parameters: cell size and height, agent radius, height, climb and slope, region minimum and merge sizes, edge length and error, detail sample distance and error. It is the reference implementation of that algorithm and the alternative is a marching-squares research project. Detour is excluded by source_subdir; the runtime mesh, the queries, the hierarchy, flow fields, avoidance and crowds are engine code.
+- **Maturity**: The navigation-mesh generator of most commercial engines since 2009
+- **Cost**: 2 MB in a debug build: Recast alone, without Detour; tool-time
+- **Evaluated in**: `openspec/changes/`, `implement-m8b-systems`
 
 ### steam_audio 4.8.1
 
 - **Upstream**: https://github.com/ValveSoftware/steam-audio
 - **Pinned at**: `0da18255cca520771f363ee01f100572b39a308e` (`v4.8.1`)
 - **Licence**: Apache-2.0
-- **Licence text**: [`LICENSE.md`](https://github.com/ValveSoftware/steam-audio/blob/0da18255cca520771f363ee01f100572b39a308e/LICENSE.md), and
-  `LICENSE.md` at the root of the fetched source in any configured build tree
+- **Licence text**: [`LICENSE.md`](https://github.com/ValveSoftware/steam-audio/blob/0da18255cca520771f363ee01f100572b39a308e/LICENSE.md), in the fetched source of any configured build tree, and in the
+  notices of every game that links it
 - **Behind**: cy::audio::AcousticsBackend in src/audio/include/cy/audio/acoustics.h, implemented by src/audio/src/acoustics.cpp, which is the only translation unit that may include phonon.h
 - **Included when**: `CY_AUDIO_STEAM_AUDIO` is on
 - **Linked into**: a shipped game
 - **Why integrated rather than built**: HRTF binaural rendering, ambisonic encoding and decoding, geometry-aware occlusion with material-dependent transmission, real-time reflections and sound propagation — the acoustic simulation `audio` names it for, and the one part of the audio stack that is a research field rather than an engineering task. The engine's own panning, attenuation, filter-based occlusion and reverb sends remain the fallback, so a build without it is a complete game.
+- **Maturity**: Published by Valve and shipped in its own games
+- **Cost**: Optional and off by default, so a build pays for it only when asked
+- **Evaluated in**: `openspec/changes/`, `implement-m8c-spectacle`
 
 ### eigen 3.4.90
 
 - **Upstream**: https://gitlab.com/libeigen/eigen
 - **Pinned at**: `e7248b26a1ed53fa030c5c459f7ea095dfd276ac` (`3.4-e7248b2`)
 - **Licence**: MPL-2.0
-- **Licence text**: [`COPYING.MPL2`](https://gitlab.com/libeigen/eigen/blob/e7248b26a1ed53fa030c5c459f7ea095dfd276ac/COPYING.MPL2), and
-  `COPYING.MPL2` at the root of the fetched source in any configured build tree
+- **Why this licence is accepted**: MPL-2.0 is file-level copyleft: it asks for the source of changed Eigen files and nothing of the program that links them. The engine changes none, and ONNX Runtime compiles Eigen with EIGEN_MPL2_ONLY. It arrives only with CY_ML_ONNXRUNTIME, which is off by default.
+- **Licence text**: [`COPYING.MPL2`](https://gitlab.com/libeigen/eigen/blob/e7248b26a1ed53fa030c5c459f7ea095dfd276ac/COPYING.MPL2), in the fetched source of any configured build tree, and in the
+  notices of every game that links it
 - **Behind**: none of the engine's own: it is ONNX Runtime's linear-algebra library, reached only from inside src/ml/src/onnxruntime_backend.cpp's dependency, and no engine header names an Eigen type
 - **Included when**: `CY_ML_ONNXRUNTIME` is on
 - **Linked into**: a shipped game
 - **Why integrated rather than built**: ONNX Runtime's CPU kernels are written against Eigen and its thread pool is Eigen's. It is declared here rather than left to upstream's own fetch because upstream fetches it as a gitlab.com archive that answers 403 from this network, and because a library linked into a shipped game must appear in the licence report. The engine names no Eigen type and would not adopt it on its own.
+- **Maturity**: The standard C++ linear-algebra library since 2006
+- **Cost**: Headers, compiled inside ONNX Runtime; present only with it
+- **Evaluated in**: `openspec/changes/`, `answer-one-zero-platform-tooling`
 
 ### onnxruntime 1.20.1
 
 - **Upstream**: https://github.com/microsoft/onnxruntime
 - **Pinned at**: `5c1b7ccbff7e5141c1da7a9d963d660e5741c319` (`v1.20.1`)
 - **Licence**: MIT
-- **Licence text**: [`LICENSE`](https://github.com/microsoft/onnxruntime/blob/5c1b7ccbff7e5141c1da7a9d963d660e5741c319/LICENSE), and
-  `LICENSE` at the root of the fetched source in any configured build tree
+- **Licence text**: [`LICENSE`](https://github.com/microsoft/onnxruntime/blob/5c1b7ccbff7e5141c1da7a9d963d660e5741c319/LICENSE), [`ThirdPartyNotices.txt`](https://github.com/microsoft/onnxruntime/blob/5c1b7ccbff7e5141c1da7a9d963d660e5741c319/ThirdPartyNotices.txt), in the fetched source of any configured build tree, and in the
+  notices of every game that links it
 - **Behind**: cy::ml::InferenceBackend in src/ml/include/cy/ml/backend.h, implemented by src/ml/src/onnxruntime_backend.cpp, which is the only translation unit that may include an onnxruntime header
 - **Included when**: `CY_ML_ONNXRUNTIME` is on
 - **Linked into**: a shipped game
 - **Why integrated rather than built**: Running a trained model: operator coverage across ONNX's opset, graph optimisation, and CPU kernels tuned per instruction set. `ml-inference` states outright that the engine SHALL NOT implement a neural runtime — 'operator coverage and per-device optimisation represent enormous investment with no differentiating benefit' — and names this one the portable default because it runs on every target the engine ships to and because its format is the interchange Core ML, DirectML and TensorRT import from. The asset model, the tensor and session API, the scheduling, the budget and the determinism boundary are engine code and are built with the option off.
+- **Maturity**: The reference runtime of the ONNX format, maintained by Microsoft
+- **Cost**: The heaviest optional entry, with a dozen dependencies of its own; off by default
+- **Evaluated in**: `openspec/changes/`, `add-ai-and-ml-systems`
 
 ### harfbuzz 14.6.0
 
 - **Upstream**: https://github.com/harfbuzz/harfbuzz
 - **Pinned at**: `a0e2a3c00ecdfa256535300ca445b0272527b06e` (`14.6.0`)
 - **Licence**: MIT-Modern-Variant
-- **Licence text**: [`COPYING`](https://github.com/harfbuzz/harfbuzz/blob/a0e2a3c00ecdfa256535300ca445b0272527b06e/COPYING), and
-  `COPYING` at the root of the fetched source in any configured build tree
+- **Licence text**: [`COPYING`](https://github.com/harfbuzz/harfbuzz/blob/a0e2a3c00ecdfa256535300ca445b0272527b06e/COPYING), in the fetched source of any configured build tree, and in the
+  notices of every game that links it
 - **Behind**: cy::text::TextBackend::shape, implemented in src/backends/text-complete/src/harfbuzz_shaper.cpp, the only translation unit that includes hb.h
 - **Included when**: `CY_TEXT` is on
 - **Linked into**: a shipped game
 - **Why integrated rather than built**: OpenType shaping — GSUB substitution, GPOS positioning, the Arabic, Indic and Thai shapers, mark attachment and kerning — for every script the engine displays. `text-and-fonts`: correctness for the world's writing systems is only achievable with the mature library, and the in-tree Arabic joining stays as the minimal backend's path and as a test oracle.
+- **Maturity**: The shaper of Firefox, Chrome, Android and most desktops
+- **Cost**: 153 MB in a debug build before the linker drops what is unused; no transitive dependency here
+- **Evaluated in**: `openspec/changes/`, `add-text-stack`
 
 ### freetype 2.14.3
 
 - **Upstream**: https://github.com/freetype/freetype
 - **Pinned at**: `0a0221a1347e2f1e07c395263540026e9a0aa7c7` (`VER-2-14-3`)
 - **Licence**: FTL
-- **Licence text**: [`LICENSE.TXT`](https://github.com/freetype/freetype/blob/0a0221a1347e2f1e07c395263540026e9a0aa7c7/LICENSE.TXT), and
-  `LICENSE.TXT` at the root of the fetched source in any configured build tree
+- **Licence text**: [`docs/FTL.TXT`](https://github.com/freetype/freetype/blob/0a0221a1347e2f1e07c395263540026e9a0aa7c7/docs/FTL.TXT), in the fetched source of any configured build tree, and in the
+  notices of every game that links it
 - **Behind**: cy::text::TextBackend's faces and rasterisation, implemented in src/backends/text-complete/src/freetype_faces.cpp, the only translation unit that includes ft2build.h
 - **Included when**: `CY_TEXT` is on
 - **Linked into**: a shipped game
 - **Why integrated rather than built**: TrueType, OpenType, TTC and WOFF parsing, variable-font instancing, hinting and anti-aliased outline rasterisation, plus COLR colour layers. Decades of format coverage and hinting refinement that are maintenance rather than differentiation. Dual-licensed FTL or GPLv2; the engine takes it under the FTL, whose only obligation is the credit THIRD_PARTY.md carries.
+- **Maturity**: Developed since 1996; the font rasteriser of Android and most Linux desktops
+- **Cost**: 7 MB in a debug build; its optional codecs are off
+- **Evaluated in**: `openspec/changes/`, `add-text-stack`
 
 ### msdfgen 1.13
 
 - **Upstream**: https://github.com/Chlumsky/msdfgen
 - **Pinned at**: `1874bcf7d9624ccc85b4bc9a85d78116f690f35b` (`v1.13`)
 - **Licence**: MIT
-- **Licence text**: [`LICENSE.txt`](https://github.com/Chlumsky/msdfgen/blob/1874bcf7d9624ccc85b4bc9a85d78116f690f35b/LICENSE.txt), and
-  `LICENSE.txt` at the root of the fetched source in any configured build tree
+- **Licence text**: [`LICENSE.txt`](https://github.com/Chlumsky/msdfgen/blob/1874bcf7d9624ccc85b4bc9a85d78116f690f35b/LICENSE.txt), in the fetched source of any configured build tree, and in the
+  notices of every game that links it
 - **Behind**: cy::text::RenderMode::SignedDistanceField, generated in src/backends/text-complete/src/msdf_generator.cpp from FreeType outlines; no msdfgen type leaves that file
 - **Included when**: `CY_TEXT` is on
 - **Linked into**: a shipped game
 - **Why integrated rather than built**: Multi-channel signed distance fields, so one atlas entry draws a glyph sharply at any scale, rotation or in 3D. Small, focused and well solved; the core is used alone, over outlines FreeType decomposes, so it brings no dependency of its own.
+- **Maturity**: The reference implementation by the author of the method
+- **Cost**: 6 MB in a debug build: the core library only
+- **Evaluated in**: `openspec/changes/`, `add-text-stack`
 
 ### icu 78.3
 
 - **Upstream**: https://github.com/unicode-org/icu
 - **Pinned at**: `21d1eb0f306e1141c10931e914dfc038c06121da` (`release-78.3`)
 - **Licence**: Unicode-3.0
-- **Licence text**: [`LICENSE`](https://github.com/unicode-org/icu/blob/21d1eb0f306e1141c10931e914dfc038c06121da/LICENSE), and
-  `LICENSE` at the root of the fetched source in any configured build tree
+- **Licence text**: [`LICENSE`](https://github.com/unicode-org/icu/blob/21d1eb0f306e1141c10931e914dfc038c06121da/LICENSE), in the fetched source of any configured build tree, and in the
+  notices of every game that links it
 - **Behind**: cy::text::TextBackend::resolve_bidi, implemented in src/backends/text-complete/src/icu_bidi.cpp, the only translation unit that includes a unicode/ header
 - **Included when**: `CY_TEXT_ICU` is on
 - **Linked into**: a shipped game
 - **Why integrated rather than built**: The Unicode Bidirectional Algorithm in full — isolating run sequences, N0 paired brackets and mirroring, which the in-tree algorithm approximates or omits. Only the data-free part of libicuuc is compiled; ICU has no CMake project, so cmake/dependencies.cmake names its sources, and the fetch is a 390 MB working tree for a sixteen-file build, which is the cost CY_TEXT_ICU=OFF removes.
+- **Maturity**: The Unicode Consortium's own library
+- **Cost**: Only its bidirectional-text sources are compiled
+- **Evaluated in**: `openspec/changes/`, `add-text-stack`
 
 ### clang 18.1.8
 

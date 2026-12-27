@@ -2352,7 +2352,7 @@ Status AuthoredFrame::build_instances(const ser::World& world, Vec3 eye,
     terrain_place_.reset();
     instances_.clear();
     current_models_.clear();
-    pivots_.clear();
+    standing_.clear();
     light_markers_.clear();
     camera_markers_.clear();
     material_problems_.clear();
@@ -2378,7 +2378,13 @@ Status AuthoredFrame::build_instances(const ser::World& world, Vec3 eye,
         if (node.live) {
             const bool light_source = has_light_source(world, node);
             authored_light_present |= light_source;
-            pivots_.emplace_back(node.identity, point(matrix, Vec3{}));
+            const u32 parent = ser::parent_row(world, node);
+            const Quat above =
+                parent == ser::WorldNode::kNoParent ? Quat::identity() : stands[parent].rotation;
+            Transform own;
+            standing_.push_back({node.identity,
+                                 {stands[row].translation, stands[row].rotation, above},
+                                 ser::transform_of(world, node, own)});
             if (!append_light(world, node, matrix, lights_)) {
                 return fail(ErrorCode::OutOfMemory, "authored frame: cannot append light");
             }
@@ -3212,13 +3218,35 @@ Status AuthoredFrame::publish(const first_light::Camera& camera,
 }
 
 bool AuthoredFrame::pivot_for(u64 identity, Vec3& pivot) const noexcept {
-    for (const auto& entry : pivots_) {
-        if (entry.first == identity) {
-            pivot = entry.second;
+    for (const StandingNode& node : standing_) {
+        if (node.identity == identity) {
+            pivot = node.stands.origin;
             return true;
         }
     }
     return false;
+}
+
+void AuthoredFrame::gizmo_objects(Span<const u64> identities,
+                                  std::vector<render::GizmoObject>& out) const {
+    out.clear();
+    std::unordered_map<u64, usize> wanted;
+    for (usize index = 0; index < identities.size(); ++index) {
+        wanted.emplace(identities[index], index);
+    }
+    std::vector<const StandingNode*> found(identities.size(), nullptr);
+    bool any_placed = false;
+    for (const StandingNode& node : standing_) {
+        if (const auto at = wanted.find(node.identity); at != wanted.end()) {
+            found[at->second] = &node;
+            any_placed |= node.placed;
+        }
+    }
+    for (const StandingNode* node : found) {
+        if (node != nullptr && (node->placed || !any_placed)) {
+            out.push_back(node->stands);
+        }
+    }
 }
 
 bool AuthoredFrame::previous_material_transform(u64 identity,

@@ -84,7 +84,7 @@ function(cy_terrain_declare_tests)
         NAME terrain_geometry
         KIND integration
         SOURCES "${cy_terrain_tests_dir}/test_geometry.cpp"
-        DEPENDENCIES cy::terrain cy::navigation)
+        DEPENDENCIES cy::terrain cy::navigation-recast)
 
     cy_add_test(
         NAME terrain_detail

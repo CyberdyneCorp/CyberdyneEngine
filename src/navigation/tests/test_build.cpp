@@ -14,12 +14,16 @@
 #include <cy/navigation/build.h>
 #include <cy/navigation/debug.h>
 #include <cy/navigation/query.h>
+#include <cy/navigation/recast.h>
 #include <cy/test/test.h>
 
 using namespace cy;
 using namespace cy::navigation;
 
 namespace {
+
+/// These cases bake as the tools do.
+[[maybe_unused]] const bool kBakesWithRecast = (cy::navigation::use_recast(), true);
 
 Allocator& allocator() noexcept {
     return system_allocator(MemoryDomain::World);

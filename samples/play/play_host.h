@@ -229,6 +229,8 @@ public:
     /// without window icons is no reason not to play, so `open` succeeds either way.
     [[nodiscard]] const std::string& icon_refused() const noexcept { return icon_refused_; }
     [[nodiscard]] PlayUi& ui() noexcept { return *ui_; }
+    /// The window's desktop: its clipboard and dialogs. After `open`.
+    [[nodiscard]] DisplayServer& display() noexcept;
     /// The device a game's renderer draws with; null when not drawing.
     [[nodiscard]] rhi::Device* device() noexcept;
     /// The output device a game host mixes into (`HostOptions::audio_device`); null with

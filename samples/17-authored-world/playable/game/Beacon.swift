@@ -24,8 +24,8 @@ final class Beacon: Behaviour {
         let here = try Placement(entity, in: world)
         var rate = degreesPerSecond
         if let player {
-            let from = try here.position()
-            let to = try Placement(player, in: world).position()
+            let from = try SceneTree.pose(of: entity).position
+            let to = try SceneTree.pose(of: player).position
             let x = to.x - from.x
             let z = to.z - from.z
             rate *= x * x + z * z < reach * reach ? 4 : 1

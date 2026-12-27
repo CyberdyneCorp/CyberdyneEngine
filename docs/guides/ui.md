@@ -421,6 +421,38 @@ skipping what a collapsed or hidden ancestor removed; Tab follows document order
 overrides either. The focus ring is drawn when focus moved by keyboard or gamepad, and not after a
 click.
 
+### Text fields
+
+Characters come from the platform's text services and the editing keys from its key stream, because a
+key repeats at the player's own rate and Ctrl+C is the letter on the player's layout. Give both to the
+focused field once a frame; the play host does this for a game it hosts:
+
+```cpp
+(void)ui::type_into(toolkit, input_server.text().span(), input_server.keys().span());
+input_server.clear_text();
+input_server.clear_raw();
+```
+
+Home and End are not read: the engine numbers no such keys.
+
+### The desktop
+
+`cy::ui-platform` connects an interface to the window's desktop. Where the desktop lacks something the
+interface does it itself.
+
+```cpp
+ui::SystemClipboard clipboard(allocator, display);   // copy and paste with other programs
+toolkit.set_clipboard(&clipboard);
+ui::FileChooser chooser(allocator, display, toolkit); // the desktop's dialog, or the toolkit's own
+FileDialogDescription wanted;
+wanted.location = saves;
+(void)chooser.open(wanted);
+// each frame:  chooser.update();   Accepted: read chooser.path(0), then chooser.close()
+// each event:  ui::follow_window_scale(event, window, settings);   (ScaleMode::FixedPixel)
+```
+
+A window resized or moved to a screen of another scale is laid out again by itself.
+
 ## 11. Opacity groups and the HDR composite
 
 ![An opacity group: the overlap of two children of a faded panel is the colour of either alone](../design/images/ui-opacity-group.png)
@@ -599,7 +631,8 @@ tooltip and the pause menu at 1920x1080, rendered at 1286x724 by the Quality ups
 | `integration.game_backend_ui` | the ABI 1.6 entries over a real store: ownership, kinds, the progress fill, visibility, clicks, hits, focus, destroy |
 | `render.rts_api_hud` | the Swift-built HUD flattens to the C++ HUD's primitives and draws the same bytes on a device; with its Build button against a golden image |
 | `unit.ui_toolkit` | every widget's states and events, rich text, text editing (caret, selection, composition, undo, clipboard, masks), focus order by keyboard and gamepad, transitions and animations by time, bindings, documents: parse, write, round-trip, `use`, reload as a diff |
-| `unit.ui_input` | the `UI.*` actions and their default bindings, the bridge, the focus layer suppressing gameplay |
+| `unit.ui_input` | the `UI.*` actions and their default bindings, the bridge, the focus layer suppressing gameplay, and the keys that edit a text field |
+| `integration.ui_platform` | both file dialogs, the clipboard, a window moved to a screen of another scale, and the input method's place |
 | `integration.ui_toolkit` | every container's layout and the gallery's against goldens at one DPI and two; the 10 000-item list at the cost of a hundred and inside a frame budget; a document reloaded from disk keeping its state |
 | `render.ui_toolkit` | (a) a started, empty toolkit is byte-identical; (b) an opacity group matches its host reference; (c) the HDR composite blooms; (d) the gallery, closed and with its dialog, against golden images; (e) the HDR stage's place in the frame |
 | `integration.game_backend_ui` | also ABI 1.12: widgets, documents by text and by path with reload, events to their owners, navigation, the embedder's widgets out of reach |

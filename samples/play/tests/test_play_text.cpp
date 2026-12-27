@@ -83,3 +83,52 @@ CY_TEST_CASE("play host: typed and composed text reaches the focused field, and 
     host.close();
     (void)std::remove(script_path.c_str());
 }
+
+// `ui-system` — "Editing keys in a text field". The field once took characters and nothing else: a
+// mistake could not be deleted, and copy and paste did nothing.
+CY_TEST_CASE("play host: a mistake is deleted, and text is copied and pasted") {
+    const std::string script_path = "play_host_edit_script.txt";
+    {
+        std::ofstream script(script_path);
+        script << "3 text ax\n3 key backspace down\n3 key backspace up\n3 text b\n"
+               << "5 key leftControl down\n5 key a down\n5 key a up\n5 key c down\n5 key c up\n"
+               << "5 key leftControl up\n"
+               << "7 key right down\n7 key right up\n"
+               << "8 key leftControl down\n8 key v down\n8 key v up\n8 key leftControl up\n"
+               << "11 quit\n";
+    }
+    cy::play::PlayHost host(allocator());
+    cy::play::PlayOptions options;
+    options.title = "play_host_edit";
+    options.headless = true;
+    options.fixed_clock = true;
+    options.input_script = script_path.c_str();
+    CY_REQUIRE(host.open(options).has_value());
+
+    cy::ui::Toolkit& toolkit = host.ui().toolkit();
+    cy::ui::WidgetDesc desc;
+    desc.kind = cy::ui::WidgetKind::TextField;
+    desc.id = "player-name";
+    const auto field = toolkit.create(cy::ui::kNoElement, desc);
+    CY_REQUIRE(field.has_value());
+    CY_REQUIRE(toolkit.focus(*field).has_value());
+
+    cy::play::test::BareHost game_host(allocator());
+    CY_REQUIRE(game_host.start());
+    cy::play::HostedGame<cy::play::test::BareHost, cy::play::NoRenderer> game(game_host, host.ui(),
+                                                                              nullptr);
+    CY_REQUIRE(host.attach(game).has_value());
+    CY_REQUIRE(host.run().has_value());
+
+    // "ax", less its x, and "b", in the order they were typed within one frame; then all of it
+    // copied and pasted after itself.
+    CY_CHECK_EQ(toolkit.text(*field), std::string_view("abab"));
+    // On the desktop's own clipboard, where another program finds it.
+    char copied[8] = {};
+    CY_REQUIRE(host.display().clipboard_text(copied, sizeof(copied)).has_value());
+    CY_CHECK_EQ(std::string_view(copied), std::string_view("ab"));
+    // A press is read once: no key is left for the next frame to edit by again.
+    CY_CHECK_EQ(game_host.server.keys().size(), 0);
+    host.close();
+    (void)std::remove(script_path.c_str());
+}

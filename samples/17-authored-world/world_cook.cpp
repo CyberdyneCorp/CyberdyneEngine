@@ -15,14 +15,18 @@
 #include <chrono>
 #include <filesystem>
 #include <fstream>
+#include <memory>
 #include <set>
 #include <system_error>
 
 #include "authored_components.h"
+#include "ground_cook.h"
+#include "ground_images.h"
 #include "material_cook.h"
 #include "plant_set.h"
 #include "plant_trunks.h"
 #include "presence_cook.h"
+#include "shared_workers.h"
 #include "sound_cook.h"
 #include "world_navigation.h"
 #include "world_package.h"
@@ -39,6 +43,7 @@ using cy::u8;
 namespace assets = cy::assets;
 namespace editor = cy::editor;
 namespace files = std::filesystem;
+namespace viewport = cy::sample::editor_window;
 namespace ser = cy::scene::serialization;
 
 /// "CYGX", and the layout `cy-editor-services/src/world_export.rs` writes.
@@ -47,8 +52,6 @@ constexpr u32 kExportVersion = 1;
 
 constexpr std::string_view kGroundScheme = "engine:ground/";
 constexpr const char* kGroundFolder = "content/terrain/textures/";
-/// What the viewport varies a plain colour's ground by.
-constexpr const char* kGrain = "content/beauty/textures/gravel_albedo.png";
 
 [[nodiscard]] cy::Allocator& scratch() noexcept {
     return cy::system_allocator(cy::MemoryDomain::Assets);
@@ -89,27 +92,33 @@ public:
         return cy::ok();
     }
 
-    /// An image set of the engine's or the project's: a colour, and the two companions it may have.
+    /// An image set of the engine's or the project's, compressed here because a game carries no
+    /// encoder: a colour and the two companions it may have, as one record in the colour's place.
     [[nodiscard]] Status carry_ground_image(const files::path& root, const std::string& prefix,
-                                            const std::string& image) {
-        if (Status carried = carry(root / image, prefix + image); !carried) {
-            return carried;
-        }
-        constexpr std::string_view kColour = "_albedo.png";
-        if (!image.ends_with(kColour)) {
+                                            const std::string& image, bool grain = false) {
+        const std::string to = prefix + image + std::string(viewport::kCookedGroundSuffix);
+        if (carried_.contains(to)) {
             return cy::ok();
         }
-        const std::string stem = image.substr(0, image.size() - kColour.size());
-        for (const char* companion : {"_normal.png", "_data.png"}) {
-            std::error_code none;
-            if (files::exists(root / (stem + companion), none)) {
-                if (Status carried = carry(root / (stem + companion), prefix + stem + companion);
-                    !carried) {
-                    return carried;
-                }
-            }
+        if (!stays_inside(to)) {
+            *detail_ = to;
+            return cy::fail(ErrorCode::InvalidArgument, "a file outside the project");
         }
-        return cy::ok();
+        if (workers_ == nullptr) {
+            auto started = viewport::shared_workers();
+            if (!started) {
+                return cy::make_unexpected(started.error());
+            }
+            workers_ = std::move(*started);
+        }
+        const viewport::GroundRequest wanted{
+            .path = (root / image).string(), .grain = grain, .blocks = request_->compress_ground};
+        Array<u8> record(scratch());
+        if (Status made = cook_ground(*workers_, wanted, request_->kept_ground, record); !made) {
+            *detail_ = wanted.path;
+            return made;
+        }
+        return store(to, record.span());
     }
 
     /// A cooked asset of the project, by its reference.
@@ -162,6 +171,8 @@ private:
     const CookRequest* request_;
     std::string* detail_;
     std::set<std::string> carried_;
+    /// Compresses the ground's images. Asked for by the first.
+    std::shared_ptr<cy::jobs::JobSystem> workers_;
 };
 
 [[nodiscard]] std::string text_field(const ser::World& world, const ser::WorldNode& node,
@@ -243,13 +254,15 @@ private:
             return carried;
         }
     }
-    for (const std::string& each :
-         {std::string(kGroundFolder) + "materials.txt", std::string(kGrain)}) {
-        if (Status carried = out.carry(files::path(request.engine) / each, each); !carried) {
-            return carried;
-        }
+    // What the viewport varies a plain colour's ground by. The constant begins with a slash, as the
+    // viewport joins it to a root.
+    if (Status carried =
+            out.carry_ground_image(request.engine, "", viewport::kGrainImage + 1, true);
+        !carried) {
+        return carried;
     }
-    return cy::ok();
+    const std::string materials = std::string(kGroundFolder) + "materials.txt";
+    return out.carry(files::path(request.engine) / materials, materials);
 }
 
 [[nodiscard]] Status carry_sounds(const CookRequest& request, const ser::World& world, Carrier& out,

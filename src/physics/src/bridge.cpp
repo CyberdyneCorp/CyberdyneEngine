@@ -537,7 +537,7 @@ void PhysicsBridge::write_placement(ecs::Entity entity, const Transform& transfo
     if (parent.valid()) {
         if (const auto* above = world_->get<scene::WorldTransform>(parent, scene_.world_transform);
             above != nullptr) {
-            placement = inverse(above->value) * transform;
+            placement = relative_to(above->value, transform);
         }
     }
     // The solver has no opinion about scale — `physics` shapes carry their own dimensions — so the

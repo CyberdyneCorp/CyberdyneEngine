@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
-// plant_images.h — a plant's images in the block formats a desktop device samples, and back into
-// plain texels for a device that samples none of them.
+// plant_images.h — a plant's images in the block formats a desktop device samples, decoded into
+// plain texels for a device that samples none of them. plant_compress.h makes them, in the cook
+// alone.
 
 #pragma once
 
@@ -11,10 +12,6 @@
 #include "plant_set.h"
 
 namespace sample::plants {
-
-/// Encode an RGBA8 image and its mips as `format`, whose channels are the image's first: BC5 keeps
-/// red and green, BC4 red.
-[[nodiscard]] cy::Status compress_image(ImageFormat format, Image& image);
 
 /// Decode every image held as blocks, at full size: colour to RGBA8, a normal to two channels and
 /// openness to one, which is the memory they had before they were compressed or less.

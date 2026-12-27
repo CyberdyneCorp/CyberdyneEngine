@@ -10,6 +10,7 @@
 #include <cy/core/memory/system_allocator.h>
 #include <cy/navigation/bake.h>
 #include <cy/navigation/bake_codec.h>
+#include <cy/navigation/recast.h>
 #include <cy/navigation/tile_identity.h>
 #include <cy/test/fixtures.h>
 #include <cy/test/test.h>
@@ -24,6 +25,9 @@ using namespace cy::build;
 namespace nav = cy::navigation;
 
 namespace {
+
+/// These cases bake as the tools do.
+[[maybe_unused]] const bool kBakesWithRecast = (cy::navigation::use_recast(), true);
 
 [[nodiscard]] Allocator& test_allocator() noexcept {
     return system_allocator(MemoryDomain::Assets);
