@@ -1,0 +1,122 @@
+// SPDX-License-Identifier: MIT
+#pragma once
+// The fog of an authored world: what its objects say, and the engine's volumetric fog drawing it.
+//
+// Two components, read from the world every frame, so that a change to one is seen in the next:
+//
+//   VolumetricFog  enabled (bool); visibility_metres, base_height_metres, falloff_height_metres,
+//                  albedo.r/.g/.b, anisotropy, max_distance_metres (float); quality (text): low,
+//                  medium, high or ultra. A world has one: the first shown is it, and while that is
+//                  not enabled there is no fog at all, local or not.
+//   FogVolume      enabled (bool); shape (text): box, sphere, cylinder or cone; visibility_metres,
+//                  edge_metres, albedo.r/.g/.b, emission.r/.g/.b, anisotropy (float). Its node's
+//                  Transform places it, turns it, and by its scale sizes it: `fog_volume_at`.
+//
+// A world with neither draws the frame it always drew, byte for byte.
+
+#include <cy/backends/rhi/device.h>
+#include <cy/core/base/expected.h>
+#include <cy/core/math/transform.h>
+#include <cy/core/memory/allocator.h>
+#include <cy/rendering/fog/fog_backdrop.h>
+#include <cy/rendering/fog/fog_pass.h>
+#include <cy/rendering/post/quality.h>
+#include <cy/scene/serialization/worldfile.h>
+
+#include <memory>
+#include <vector>
+
+namespace cy::rendering::assembly {
+class FrameAssembly;
+}
+
+namespace cy::sample::editor_window {
+
+struct AuthoredFogVolume {
+    u64 identity = 0;
+    rendering::fog::FogVolume volume;
+};
+
+/// Everything a world says about its fog.
+struct AuthoredFogSettings {
+    rendering::QualityLevel quality = rendering::QualityLevel::Medium;
+    f32 max_distance = 500.0F;
+    /// Zero extinction without a `VolumetricFog`: the volumes stand in clear air.
+    rendering::fog::HeightFog height;
+    std::vector<AuthoredFogVolume> volumes;
+
+    [[nodiscard]] bool present() const noexcept {
+        return height.extinction > 0.0F || !volumes.empty();
+    }
+    /// The settings as numbers alone, for telling one frame's from the last one's.
+    void append_to(std::vector<f32>& out) const;
+};
+
+[[nodiscard]] AuthoredFogSettings read_fog(const scene::serialization::World& world);
+
+/// `shape` where `stands` puts it. The scale is the volume's full size in metres and the
+/// translation is its middle, a cone's too: its base is half its height below. What is round is as
+/// wide as the scale's x.
+void fog_volume_at(const Transform& stands, rendering::fog::FogVolume& shape) noexcept;
+
+/// A volume's outline in the world, two ends to a line.
+void outline_fog_volume(const rendering::fog::FogVolume& volume, std::vector<Vec3>& out);
+
+/// The volumes that can be seen from `eye` along `forward`, nearest first, at most
+/// `kMaxFogVolumes`. Answers how many more there were.
+[[nodiscard]] u32 choose_fog_volumes(const AuthoredFogSettings& settings, Vec3 eye, Vec3 forward,
+                                     rendering::fog::FogMedium& out);
+
+class AuthoredFog {
+public:
+    AuthoredFog(Allocator& allocator, rhi::Device& device) noexcept
+        : allocator_(&allocator), device_(&device) {}
+
+    /// Read the world, and make what its fog needs of the device. Outside a frame.
+    [[nodiscard]] Status update(const scene::serialization::World& world,
+                                rhi::Format color) noexcept;
+    /// Whether the frame being made has fog.
+    [[nodiscard]] bool active() const noexcept { return active_; }
+    [[nodiscard]] const AuthoredFogSettings& settings() const noexcept { return settings_; }
+    /// The volume, for a slot of the frame's texture table.
+    [[nodiscard]] rhi::TextureViewHandle view() const noexcept { return pass_->target_view(); }
+
+    /// Give the frame its fog stage: what is seen from `view`, lit by `light` through `shadow`.
+    [[nodiscard]] Status attach(rendering::RenderGraph& graph, const rendering::fog::FogView& view,
+                                const rendering::fog::FogLight& light,
+                                const rendering::fog::FogShadow& shadow,
+                                rendering::ResourceId shadow_map,
+                                const rendering::assembly::FrameAssembly& assembly,
+                                rendering::ResourceId& target,
+                                rendering::FrameStageDeclaration& stage) noexcept;
+    /// The light as the assembled frame has it. `attach` came before its sky was worked out.
+    [[nodiscard]] Status relight(const rendering::fog::FogLight& light) noexcept;
+    /// Draw the fog over the sky that `sky` draws, or over none. After whatever else sets `sky`.
+    void cover(rendering::FramePassCallback& sky) noexcept;
+
+    /// How many volumes the last frame had no room for.
+    [[nodiscard]] u32 left_out() const noexcept { return left_out_; }
+    /// The march's time on the device.
+    [[nodiscard]] f64 device_ms() const noexcept { return active_ ? pass_->device_ms() : 0.0; }
+
+private:
+    [[nodiscard]] Status make_pass() noexcept;
+    static void record_backdrop(const rendering::PassContext& context, void* user) noexcept;
+
+    Allocator* allocator_;
+    rhi::Device* device_;
+    AuthoredFogSettings settings_;
+    bool active_ = false;
+    u32 left_out_ = 0;
+    std::unique_ptr<rendering::fog::FogPass> pass_;
+    rendering::QualityLevel made_for_ = rendering::QualityLevel::Count;
+    rendering::fog::FogFrame frame_;
+    rendering::ResourceId target_ = rendering::kInvalidResource;
+
+    std::unique_ptr<rendering::fog::FogBackdrop> backdrop_;
+    const rendering::assembly::FrameAssembly* assembly_ = nullptr;
+    rendering::FramePassCallback sky_;
+    std::vector<rendering::FrameResourceRead> sky_reads_;
+};
+
+}  // namespace cy::sample::editor_window

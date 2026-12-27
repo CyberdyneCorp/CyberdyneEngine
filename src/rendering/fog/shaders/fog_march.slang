@@ -63,11 +63,14 @@ import cy.aerial_perspective;
 
 static const float kCyFogPi = 3.14159265358979;
 static const uint kCyFogHeaderWords = 17u;
-static const uint kCyFogVolumeWords = 4u;
+static const uint kCyFogVolumeWords = 5u;
+/// `fog::kMaxFogVolumes`.
+static const uint kCyFogMaxVolumes = 16u;
 static const uint kCyFogHeaderTexels = 6u;
-/// Where the indirect grid's words start: after the header and the eight volumes
+/// Where the indirect grid's words start: after the header and every volume
 /// (`fog::kFogConstantWords`). `fog::pack_fog_indirect` is the layout.
-static const uint kCyFogIndirectBase = 17u + (4u * 8u);
+static const uint kCyFogIndirectBase =
+    kCyFogHeaderWords + (kCyFogVolumeWords * kCyFogMaxVolumes);
 
 struct CyFogSet
 {
@@ -144,6 +147,13 @@ float fogPhase(float g, float cosTheta)
     return (1.0 - squared) / (4.0 * kCyFogPi * denominator * sqrt(max(denominator, 1e-6)));
 }
 
+/// The quaternion's rotation of a vector, as cy/core/math/quat.h writes it.
+float3 fogRotate(float4 q, float3 v)
+{
+    const float3 t = cross(q.xyz, v) * 2.0;
+    return v + t * q.w + cross(q.xyz, t);
+}
+
 /// `inside_distance` in medium.cpp.
 float fogInsideDistance(float shape, float3 size, float3 local)
 {
@@ -203,7 +213,7 @@ FogMediumSample fogSampleMedium(float3 world, float cosToSun)
         const float extinction = height.x * exp(-above / max(height.z, 1e-3));
         fogAddMedium(sample, extinction, fogWord(16u).xyz, height.w, float3(0.0), cosToSun);
     }
-    const uint count = min(uint(fogWord(6u).w), 8u);
+    const uint count = min(uint(fogWord(6u).w), kCyFogMaxVolumes);
     for (uint index = 0u; index < count; ++index)
     {
         const uint base = kCyFogHeaderWords + index * kCyFogVolumeWords;
@@ -211,7 +221,8 @@ FogMediumSample fogSampleMedium(float3 world, float cosToSun)
         const float4 v1 = fogWord(base + 1u);
         const float4 v2 = fogWord(base + 2u);
         const float4 v3 = fogWord(base + 3u);
-        const float inside = fogInsideDistance(v0.w, v1.xyz, world - v0.xyz);
+        const float3 local = fogRotate(fogWord(base + 4u), world - v0.xyz);
+        const float inside = fogInsideDistance(v0.w, v1.xyz, local);
         if (inside <= 0.0)
         {
             continue;

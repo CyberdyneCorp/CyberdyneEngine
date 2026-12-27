@@ -21,7 +21,7 @@ pub fn register(registry: &mut Registry) -> Result<()> {
     Ok(())
 }
 
-fn active(context: &dyn CommandContext) -> Result<cy_editor_core::ids::DocumentId> {
+pub(crate) fn active(context: &dyn CommandContext) -> Result<cy_editor_core::ids::DocumentId> {
     context.active_document().ok_or_else(|| {
         Problem::new("create a scene object", "no world is open").with_remedy("open a world first")
     })
@@ -53,6 +53,16 @@ pub(crate) fn place(
     at: [f32; 3],
     rotation: [f32; 4],
 ) -> Result<()> {
+    place_sized(document, node, at, rotation, [1.0, 1.0, 1.0])
+}
+
+pub(crate) fn place_sized(
+    document: &mut Document,
+    node: NodeId,
+    at: [f32; 3],
+    rotation: [f32; 4],
+    scale: [f32; 3],
+) -> Result<()> {
     let binding = if let Some(binding) = TransformBinding::of_schema(document.schema()) {
         binding
     } else {
@@ -73,12 +83,12 @@ pub(crate) fn place(
         vec![
             (binding.translation, Value::Vec3(at)),
             (binding.rotation, Value::Quat(rotation)),
-            (binding.scale, Value::Vec3([1.0, 1.0, 1.0])),
+            (binding.scale, Value::Vec3(scale)),
         ],
     )
 }
 
-fn at(arguments: &Arguments) -> [f32; 3] {
+pub(crate) fn at(arguments: &Arguments) -> [f32; 3] {
     match arguments.get("at") {
         Some(Value::Vec3(lanes)) => *lanes,
         _ => [0.0, 0.0, 0.0],
@@ -94,7 +104,7 @@ fn position_argument(metadata: Metadata) -> Metadata {
     ))
 }
 
-fn add_fields(
+pub(crate) fn add_fields(
     document: &mut Document,
     node: NodeId,
     name: &str,

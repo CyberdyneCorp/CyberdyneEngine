@@ -1,0 +1,57 @@
+cyworld 1
+type 1 runtime "VolumetricFog"
+  field 1 bool "enabled" "The authored enabled value."
+  field 2 float "visibility_metres" "The authored visibility_metres value."
+  field 3 float "base_height_metres" "The authored base_height_metres value."
+  field 4 float "falloff_height_metres" "The authored falloff_height_metres value."
+  field 5 float "albedo.r" "The authored albedo.r value."
+  field 6 float "albedo.g" "The authored albedo.g value."
+  field 7 float "albedo.b" "The authored albedo.b value."
+  field 8 float "anisotropy" "The authored anisotropy value."
+  field 9 float "max_distance_metres" "The authored max_distance_metres value."
+  field 10 text "quality" "The authored quality value."
+type 2 runtime "Transform"
+  field 11 vec3 "translation" "The authored translation value."
+  field 12 quat "rotation" "The authored rotation value."
+  field 13 vec3 "scale" "The authored scale value."
+type 3 runtime "FogVolume"
+  field 14 bool "enabled" "The authored enabled value."
+  field 15 text "shape" "The authored shape value."
+  field 16 float "visibility_metres" "The authored visibility_metres value."
+  field 17 float "edge_metres" "The authored edge_metres value."
+  field 18 float "albedo.r" "The authored albedo.r value."
+  field 19 float "albedo.g" "The authored albedo.g value."
+  field 20 float "albedo.b" "The authored albedo.b value."
+  field 21 float "emission.r" "The authored emission.r value."
+  field 22 float "emission.g" "The authored emission.g value."
+  field 23 float "emission.b" "The authored emission.b value."
+  field 24 float "anisotropy" "The authored anisotropy value."
+node 0 - "" "Volumetric Fog"
+  component 1
+    field 1 true
+    field 2 150
+    field 3 -2
+    field 4 12
+    field 5 0.95
+    field 6 0.95
+    field 7 1
+    field 8 0.75
+    field 9 300
+    field 10 "high"
+node 1 - "" "Fog Cone"
+  component 2
+    field 11 3 4 -5
+    field 12 0 0 0 1
+    field 13 6 8 6
+  component 3
+    field 14 true
+    field 15 "cone"
+    field 16 20
+    field 17 0.25
+    field 18 0.95
+    field 19 0.95
+    field 20 0.95
+    field 21 0
+    field 22 50
+    field 23 0
+    field 24 0.2

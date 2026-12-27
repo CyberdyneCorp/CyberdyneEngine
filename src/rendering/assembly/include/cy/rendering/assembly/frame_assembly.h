@@ -665,6 +665,11 @@ public:
         description_.global_illumination = enabled;
     }
 
+    /// Turn the frame's `VolumetricFog` stage on or off from the next `assemble`: what
+    /// `PostChainConfig::volumetric_fog` set at `initialize`, frame by frame. Off is the frame it
+    /// always was, with no pass declared. Nothing `initialize` created depends on it.
+    void set_volumetric_fog(bool enabled) noexcept { description_.post.volumetric_fog = enabled; }
+
     /// Turn the frame's `FogOfWar` stage on or off from the next `assemble`: a game that shows an
     /// observer the whole map, or a replay switched to one team's view. Off is the frame it always
     /// was. Nothing `initialize` created depends on it.

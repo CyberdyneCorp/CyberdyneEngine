@@ -17,10 +17,13 @@
 namespace {
 
 using cy::f32;
+using cy::Quat;
 using cy::u32;
 using cy::usize;
 using cy::Vec3;
 using cy::Vec4;
+using cy::rendering::kQualityLevelCount;
+using cy::rendering::QualityLevel;
 using namespace cy::rendering::fog;
 
 FogSettings small_settings() noexcept {
@@ -94,6 +97,39 @@ CY_TEST_CASE("every fog volume shape is full inside, empty outside, and ramps ov
     volume.edge = 0.0F;
     CY_CHECK_EQ(fog_volume_coverage(volume, volume.centre + Vec3{0.5F, 0.2F, 0.0F}), 1.0F);
     CY_CHECK_EQ(fog_volume_coverage(volume, volume.centre + Vec3{0.5F, 1.5F, 0.0F}), 0.0F);
+}
+
+CY_TEST_CASE("a turned volume is the volume seen from its own axes") {
+    FogVolume volume;
+    volume.centre = Vec3{1.0F, 2.0F, 3.0F};
+    volume.size = Vec3{4.0F, 1.0F, 1.0F};
+    volume.edge = 0.0F;
+    // A quarter turn about y takes the long side from x to z.
+    volume.rotation = Quat{0.0F, 0.70710678F, 0.0F, 0.70710678F};
+    CY_CHECK_EQ(fog_volume_coverage(volume, volume.centre + Vec3{0.0F, 0.0F, 3.5F}), 1.0F);
+    CY_CHECK_EQ(fog_volume_coverage(volume, volume.centre + Vec3{3.5F, 0.0F, 0.0F}), 0.0F);
+    // A cone on its side: a quarter turn about z puts the apex along -x.
+    volume.shape = FogVolumeShape::Cone;
+    volume.size = Vec3{1.0F, 2.0F, 0.0F};
+    volume.rotation = Quat{0.0F, 0.0F, 0.70710678F, 0.70710678F};
+    CY_CHECK_EQ(fog_volume_coverage(volume, volume.centre + Vec3{-1.8F, 0.0F, 0.0F}), 1.0F);
+    CY_CHECK_EQ(fog_volume_coverage(volume, volume.centre + Vec3{0.0F, 1.8F, 0.0F}), 0.0F);
+}
+
+CY_TEST_CASE(
+    "every quality level is a texture any device takes, and none is coarser than a lower") {
+    u32 froxels = 0;
+    for (u32 index = 1; index < kQualityLevelCount; ++index) {
+        const FogSettings settings = fog_settings_for(static_cast<QualityLevel>(index), 300.0F);
+        const FogTextureExtent extent = fog_texture_extent(settings.volume);
+        CY_CHECK(extent.width <= 16384U);
+        CY_CHECK(extent.height <= 16384U);
+        CY_CHECK_EQ(settings.volume.far_plane, 300.0F);
+        const u32 steps = settings.volume.width * settings.volume.height * settings.volume.depth *
+                          settings.steps_per_slice;
+        CY_CHECK(steps > froxels);
+        froxels = steps;
+    }
 }
 
 CY_TEST_CASE("a mixture scatters the sun by each medium's coefficient times its own phase") {

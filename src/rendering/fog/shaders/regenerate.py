@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
-"""Recompile fog_march.slang and rewrite the two committed headers.
+"""Recompile fog_march.slang and fog_backdrop.slang, and rewrite the two committed headers.
 
 Run from anywhere; the paths are resolved from this file. `--slangc` is the compiler, normally the
 one a Development build stages at <build>/Development/bin/slangc.
@@ -21,14 +21,19 @@ import tempfile
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parents[3]
 SHADERS = pathlib.Path("src/rendering/shaders")
-# (output stem, entry point, SPIR-V name, MSL name, defines): the froxel texture the frame reads, and
-# the atmosphere-table variant a consumer of `cy/aerial_perspective.slang` binds instead.
+# (output stem, source, entry point, stage, the arrays' name, defines): the froxel texture the frame
+# reads, the atmosphere-table variant a consumer of `cy/aerial_perspective.slang` binds instead, and
+# the fog drawn over what no surface covers.
+MARCH = "fog_march.slang"
+BACKDROP = "fog_backdrop.slang"
 MODULES = (
-    ("volumetric_fog", "cyVolumetricFog", "kVolumetricFogSpirv", "kVolumetricFogMsl", ()),
-    ("volumetric_fog_table", "cyVolumetricFog", "kVolumetricFogTableSpirv",
-     "kVolumetricFogTableMsl", ("-D", "CY_FOG_AIR_TABLE=1")),
+    ("volumetric_fog", MARCH, "cyVolumetricFog", "compute", "kVolumetricFog", ()),
+    ("volumetric_fog_table", MARCH, "cyVolumetricFog", "compute", "kVolumetricFogTable",
+     ("-D", "CY_FOG_AIR_TABLE=1")),
+    ("fog_backdrop_vertex", BACKDROP, "cyFogBackdropVertex", "vertex", "kFogBackdropVertex", ()),
+    ("fog_backdrop_fragment", BACKDROP, "cyFogBackdropFragment", "fragment",
+     "kFogBackdropFragment", ()),
 )
-SOURCE = "fog_march.slang"
 
 
 def main() -> int:
@@ -40,16 +45,16 @@ def main() -> int:
     with tempfile.TemporaryDirectory() as scratch:
         out = pathlib.Path(scratch)
         spirv, msl = [], []
-        for stem, entry, spirv_name, msl_name, defines in MODULES:
-            source = str(source_dir / SOURCE)
+        for stem, name, entry, stage, array, defines in MODULES:
+            source = str(source_dir / name)
             common = [args.slangc, source, "-I", str(SHADERS), *defines, "-entry", entry, "-stage",
-                      "compute"]
+                      stage]
             subprocess.run(common + ["-target", "spirv", "-profile", "spirv_1_5", "-o",
                                      str(out / f"{stem}.spv")], cwd=ROOT, check=True)
             subprocess.run(common + ["-target", "metal", "-o", str(out / f"{stem}.metal")],
                            cwd=ROOT, check=True)
-            spirv.append(f"{spirv_name}={out / f'{stem}.spv'}")
-            msl.append(f"{msl_name}={out / f'{stem}.metal'}")
+            spirv.append(f"{array}Spirv={out / f'{stem}.spv'}")
+            msl.append(f"{array}Msl={out / f'{stem}.metal'}")
         spirv_header = HERE.parent / "src" / "fog_spirv.h"
         msl_header = HERE.parent / "src" / "fog_msl.h"
         subprocess.run([sys.executable, str(HERE / "embed_spirv.py"), str(spirv_header)] + spirv,
