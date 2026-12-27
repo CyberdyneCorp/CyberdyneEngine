@@ -137,6 +137,10 @@ The editor never voxelises, tiles or hashes: it sends a request and records what
 - **Obstacles.** `place_obstacle`, `move_obstacle` and `clear_obstacle` apply `NavMesh::add_obstacle`
   and `remove_obstacle` without a rebuild, and report the resident tiles under the old footprint, the
   new footprint, or both.
+- **Obstacles that cut.** An obstacle marks the polygons whose centre it covers, whole. With `NavMesh::set_carving`, on
+  while a world is played and nowhere else, it first cuts them along its sides (eight for a cylinder), so that it marks
+  its own ground. The tiles near one that comes or goes are cut anew from what was baked, and get new references: keep
+  a path as points, not as polygons, from one tick to the next.
 - **What changed since.** `NavMesh::changed_since(version)` gives the bounds of what changed after a version, from the
   last 64 changes, or says that it no longer knows. `cy::game-backend` asks it once a tick, and sends only those agents
   on another path whose way the change touches.
@@ -262,6 +266,7 @@ path legitimately bends at a cell corner. A vertex shared by consecutive portals
 | `unit.navigation` | unit | tiles, adjacency, stale references, obstacles, links, A\*, the funnel, budgets, partial paths, the async queue, the hierarchy, the components, and streaming |
 | `unit.navigation` (`test_bake_codec.cpp`) | unit | the `.cynavmesh` round trip and its refusals |
 | `integration.navigation_bake` | integration | the bake API: bake equals `build_tile` tile by tile on **both** back ends, empty tiles, cancellation, incremental rebakes, area volumes and costs, obstacle tile reports, the fingerprint and the identity |
+| `integration.navigation_carve` | integration | obstacles that cut the mesh: the ground each takes, over tile borders too, no edge without the polygon across it, links, and any number coming and going |
 | `integration.navigation_build` | integration | generation over **both** back ends: erosion, the slope limit, the filters, the refusals |
 | `integration.navigation_crowd` | integration | avoidance, priority, tiers, determinism, **eight thousand agents** and teardown under load |
 | `integration.navigation_fields` | integration | flow-field generation, determinism, incremental regeneration, the reference-counted cache, and **twenty thousand agents** ordered to one destination |

@@ -42,6 +42,7 @@ set(cy_navigation_sources
     src/group_move.cpp
     src/hierarchy.cpp
     src/navmesh.cpp
+    src/navmesh_carve.cpp
     src/navigation2d.cpp
     src/query.cpp
     src/tile_identity.cpp

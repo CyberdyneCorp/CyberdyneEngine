@@ -106,7 +106,8 @@ struct Level {
     alignas(game_backend::NavigationAdapter) unsigned char storage[sizeof(
         game_backend::NavigationAdapter)] = {};
 
-    explicit Level(bool walled = false) noexcept {
+    explicit Level(bool walled = false, bool carving = false) noexcept {
+        mesh.set_carving(carving);
         CY_REQUIRE(world.initialize().has_value());
         const Expected<NavComponents, Error> ids = NavComponents::register_all(world);
         CY_REQUIRE(ids.has_value());
@@ -328,6 +329,30 @@ CY_TEST_CASE("a READY path too big for the buffer stays READY until a poll has r
     CY_CHECK_EQ(table().nav_poll_path(level.engine(), query, whole, static_cast<u32>(needed), &out),
                 CY_RESULT_NOT_FOUND);
     CY_CHECK_EQ(table().nav_cancel_path(level.engine(), query), CY_RESULT_NOT_FOUND);
+    abi::clear_last_error();
+}
+
+CY_TEST_CASE("a path that is found is there to be taken though a house was built since") {
+    // REGRESSION. It was kept as polygons until somebody polled. An obstacle that cuts the mesh
+    // puts others in their place, and the poll failed.
+    Level level(false, true);
+    const CyNavPathRequest path = request(Vec3{1.0F, 0.0F, 1.0F}, Vec3{15.0F, 0.0F, 3.0F});
+    CyNavQuery query = CY_NAV_QUERY_NULL;
+    level.tick([&] {
+        CY_REQUIRE(table().nav_request_path(level.engine(), &path, &query) == CY_RESULT_OK);
+    });
+    for (u32 index = 0; index < kLatency; ++index) {
+        level.tick();
+    }
+    NavObstacleShape house;
+    house.bounds = Aabb::from_min_max(Vec3{6.5F, -1.0F, 0.5F}, Vec3{9.5F, 3.0F, 5.5F});
+    CY_REQUIRE(level.mesh.add_obstacle(house).has_value());
+    const abi::game::PhaseScope fixed(level.host.game.clock, CY_PHASE_FIXED_UPDATE);
+    float points[3 * 16] = {};
+    CyNavPathResult out = result();
+    CY_CHECK_EQ(table().nav_poll_path(level.engine(), query, points, 16, &out), CY_RESULT_OK);
+    CY_CHECK_EQ(out.state, static_cast<u32>(CY_NAV_QUERY_READY));
+    CY_CHECK_GE(out.point_count, 2U);
     abi::clear_last_error();
 }
 

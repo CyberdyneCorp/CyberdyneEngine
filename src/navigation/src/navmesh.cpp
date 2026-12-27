@@ -5,6 +5,7 @@
 #include <cy/navigation/navmesh.h>
 
 #include <cmath>
+#include <utility>
 
 namespace cy::navigation {
 namespace {
@@ -416,8 +417,28 @@ Expected<TileChange, Error> NavMesh::add_tile(NavTileData&& data) noexcept {
     if (!slot) {
         return make_unexpected(slot.error());
     }
-    const u32 index = *slot;
+    // What was there and what is.
+    Aabb replaced = data.bounds;
+    if (tiles_[*slot].resident) {
+        replaced.grow(tiles_[*slot].bounds);
+        ++tile_removals_;
+    }
+    Expected<TileChange, Error> change = publish(*slot, data);
+    if (!change) {
+        return change;
+    }
+    ++tile_builds_;
+    if (carves_) {
+        tiles_[*slot].baked = std::move(data);
+        if (Status carved = carve(replaced); !carved) {
+            return make_unexpected(carved.error());
+        }
+    }
+    changed(replaced);
+    return change;
+}
 
+Expected<TileChange, Error> NavMesh::publish(u32 index, const NavTileData& data) noexcept {
     TileChange change;
     change.coord = data.coord;
     change.tile = index;
@@ -434,15 +455,9 @@ Expected<TileChange, Error> NavMesh::add_tile(NavTileData&& data) noexcept {
         }
         tiles_[index].resident = false;
         --live_tiles_;
-        ++tile_removals_;
     }
 
     Tile& tile = tiles_[index];
-    // What was there and what is.
-    Aabb replaced = data.bounds;
-    if (change.replaced_existing) {
-        replaced.grow(tile.bounds);
-    }
     tile.coord = data.coord;
     tile.bounds = data.bounds;
     tile.vertices.clear();
@@ -480,7 +495,6 @@ Expected<TileChange, Error> NavMesh::add_tile(NavTileData&& data) noexcept {
     tile_coords_[index] = data.coord;
     tiles_[index].resident = true;
     ++live_tiles_;
-    ++tile_builds_;
 
     u32 internal_edges = 0;
     u32 border_edges = 0;
@@ -496,7 +510,6 @@ Expected<TileChange, Error> NavMesh::add_tile(NavTileData&& data) noexcept {
     change.polys = static_cast<u32>(tiles_[index].polys.size());
     change.internal_edges = internal_edges;
     change.border_edges = border_edges;
-    changed(replaced);
     return change;
 }
 
@@ -535,6 +548,7 @@ Status NavMesh::remove_tile(TileCoord coord) noexcept {
     tile.links.clear();
     tile.link_starts.clear();
     tile.obstacle_area.clear();
+    tile.baked = NavTileData(allocator());
     --live_tiles_;
     ++tile_removals_;
     changed(tile.bounds);
@@ -719,7 +733,8 @@ void NavMesh::reapply_obstacles(u32 slot) noexcept {
             continue;
         }
         for (usize poly_index = 0; poly_index < tile->polys.size(); ++poly_index) {
-            if (entry.shape.contains(tile->polys[poly_index].centre)) {
+            const Vec3 centre = tile->polys[poly_index].centre;
+            if (carves_ ? entry.shape.outlines(centre) : entry.shape.contains(centre)) {
                 tile->obstacle_area[poly_index] = entry.shape.area;
             }
         }
@@ -745,11 +760,23 @@ Expected<ObstacleId, Error> NavMesh::add_obstacle(const NavObstacleShape& shape)
     obstacles_[id].shape = shape;
     obstacles_[id].id = id;
     obstacles_[id].live = true;
-    for (usize slot = 0; slot < tiles_.size(); ++slot) {
+    if (Status marked = remark(footprint_of(shape)); !marked) {
+        return make_unexpected(marked.error());
+    }
+    return id;
+}
+
+Status NavMesh::remark(const Aabb& where) noexcept {
+    if (carves_) {
+        if (Status carved = carve(where); !carved) {
+            return carved;
+        }
+    }
+    for (usize slot = 0; slot < tiles_.size() && !carves_; ++slot) {
         reapply_obstacles(static_cast<u32>(slot));
     }
-    changed(footprint_of(shape));
-    return id;
+    changed(where);
+    return ok();
 }
 
 Status NavMesh::remove_obstacle(ObstacleId id) noexcept {
@@ -757,11 +784,7 @@ Status NavMesh::remove_obstacle(ObstacleId id) noexcept {
         return fail(ErrorCode::NotFound, "no such navigation obstacle");
     }
     obstacles_[id].live = false;
-    for (usize slot = 0; slot < tiles_.size(); ++slot) {
-        reapply_obstacles(static_cast<u32>(slot));
-    }
-    changed(footprint_of(obstacles_[id].shape));
-    return ok();
+    return remark(footprint_of(obstacles_[id].shape));
 }
 
 u32 NavMesh::obstacle_count() const noexcept {

@@ -242,6 +242,9 @@ struct NavObstacleShape {
     AreaType area = kAreaNull;
 
     [[nodiscard]] bool contains(Vec3 point) const noexcept;
+    /// Whether `point` is within the outline it is cut out by, which goes round a cylinder in
+    /// eight straight sides and so holds a little more than `contains`.
+    [[nodiscard]] bool outlines(Vec3 point) const noexcept;
     [[nodiscard]] Aabb extent() const noexcept;
 };
 
@@ -286,6 +289,13 @@ public:
     [[nodiscard]] const AgentProfile& profile() const noexcept { return profile_; }
     /// Set before the tiles are added: they are joined where the agent can step across.
     void set_profile(const AgentProfile& profile) noexcept { profile_ = profile; }
+    /// Have obstacles cut the polygons they cover in part, along their sides, so that they mark
+    /// their own ground and no other. Without it one marks each polygon whose centre it covers,
+    /// whole: on open ground, where a polygon is as large as a house, that is too much or nothing
+    /// at all. Set before the tiles are added, which are then kept as they came too. For a mesh
+    /// that is played on: the tiles near an obstacle that comes or goes get new references, and
+    /// what is read from them is no longer the bake.
+    void set_carving(bool on) noexcept { carves_ = on; }
 
     /// Advanced by every publication and every removal. `navigation`'s "the navigation mesh version
     /// changes and an agent's corridor is invalidated" is a comparison against this.
@@ -350,8 +360,8 @@ public:
     // --- Obstacles
     // ---------------------------------------------------------------------------------
 
-    /// Add an obstacle. Polygons whose centre it covers take its area immediately; nothing is
-    /// voxelised and no tile is rebuilt. Returns its id.
+    /// Add an obstacle. Polygons whose centre it covers take its area immediately, cut to its
+    /// outline first with `set_carving`; nothing is voxelised. Returns its id.
     [[nodiscard]] Expected<ObstacleId, Error> add_obstacle(const NavObstacleShape& shape) noexcept;
     [[nodiscard]] Status remove_obstacle(ObstacleId id) noexcept;
     [[nodiscard]] u32 obstacle_count() const noexcept;
@@ -404,6 +414,8 @@ private:
         Array<u32> link_starts;
         /// The area an obstacle imposes, one per polygon, or `kAreaCount` for "none".
         Array<u8> obstacle_area;
+        /// The tile as it was added, when obstacles cut it.
+        NavTileData baked;
         u32 salt = 1;
         bool resident = false;
 
@@ -415,7 +427,8 @@ private:
               neighbours(allocator),
               links(allocator),
               link_starts(allocator),
-              obstacle_area(allocator) {}
+              obstacle_area(allocator),
+              baked(allocator) {}
     };
 
     struct ObstacleEntry {
@@ -436,6 +449,13 @@ private:
     [[nodiscard]] const Tile* resident_tile(u32 slot) const noexcept;
     [[nodiscard]] Expected<u32, Error> acquire_slot(TileCoord coord) noexcept;
     [[nodiscard]] static Status bound_polys(Tile& tile) noexcept;
+    /// Put `data` in slot `index` in place of what is there, connected to the tiles beside it.
+    [[nodiscard]] Expected<TileChange, Error> publish(u32 index, const NavTileData& data) noexcept;
+    /// Cut the tiles under `where`, and those beside them, anew. navmesh_carve.cpp.
+    [[nodiscard]] Status carve(const Aabb& where) noexcept;
+    /// Have the polygons carry what the obstacles are now, one of which came or went within
+    /// `where`.
+    [[nodiscard]] Status remark(const Aabb& where) noexcept;
     void disconnect_tile(u32 slot) noexcept;
     [[nodiscard]] Status connect_tile(u32 slot, u32& internal_edges, u32& border_edges) noexcept;
     /// The two halves of `connect_tile`: adjacency inside one tile, by welded vertex index, and
@@ -468,6 +488,7 @@ private:
     Array<LinkEntry> links_;
     /// The last changes, one for each version, the newest last.
     Array<Change> changes_;
+    bool carves_ = false;
     u32 version_ = 1;
     u32 live_tiles_ = 0;
     u32 tile_builds_ = 0;

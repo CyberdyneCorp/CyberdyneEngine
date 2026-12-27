@@ -301,6 +301,9 @@ private:
     void steer_in_group(Agent& agent, navigation::NavAgent& component, f32 dt) noexcept;
     [[nodiscard]] navigation::NavAgent& component_of(const Agent& agent) noexcept;
     void advance_queues(u32 tick) noexcept;
+    /// The points of the scripts' paths that are found, out of the queue before the mesh changes
+    /// under them: a tile that is put anew has none of the polygons a path was found over.
+    void take_queries() noexcept;
     void take_paths() noexcept;
     void steer(f32 dt) noexcept;
     void move(f32 dt) noexcept;

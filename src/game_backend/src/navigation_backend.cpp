@@ -752,6 +752,16 @@ void NavigationAdapter::advance_queues(u32 tick) noexcept {
     }
 }
 
+void NavigationAdapter::take_queries() noexcept {
+    for (ScriptQuery& query : queries_.span()) {
+        const navigation::PathQueue* queue = worlds_->queue(world_of(query.id));
+        if (!query.taken && !query.cancelled && queue != nullptr &&
+            queue->state(id_of(query.id)) == QueryState::Ready) {
+            (void)take_ready(query);  // one that cannot be is told of when it is asked for
+        }
+    }
+}
+
 void NavigationAdapter::take_paths() noexcept {
     for (Agent& agent : agents_.span()) {
         auto* component =
@@ -900,6 +910,7 @@ Status NavigationAdapter::update(f32 dt) noexcept {
     follow_mesh(tick);
     apply_orders(tick);
     advance_queues(tick);
+    take_queries();
     take_paths();
     steer(dt);
     drop_empty_groups();

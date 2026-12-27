@@ -296,6 +296,7 @@ Status PlayNavigation::open(const ser::World& authored, const std::string& direc
     }
     const nav::NavBakeSettings settings = asset->settings;
     auto level = std::make_unique<Level>(*allocator_, record.world, settings.tile_size);
+    level->mesh.set_carving(true);
     level->mesh.set_profile(nav::agent_profile(settings, Name::intern("play.agent")));
     if (Status installed = nav::install_nav_bake(std::move(*asset), level->mesh); !installed) {
         return installed;

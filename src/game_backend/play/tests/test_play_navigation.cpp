@@ -59,7 +59,8 @@ struct Bake {
 
 /// The yard's ground, where its node stands, and the wall, baked and written below `kProject`. The
 /// ground rises by `slope` for each metre north. `rock` is one more box on it, unless it is empty.
-[[nodiscard]] Bake bake_yard(f32 slope, cy::Aabb rock = {}) {
+[[nodiscard]] Bake bake_yard(f32 slope, cy::Aabb rock = {},
+                             nav::NavBuildBackend by = nav::NavBuildBackend::Engine) {
     cy::terrain::RegionSnapshot ground(allocator());
     lay_ground(ground);
     cy::Array<Vec3> vertices(allocator());
@@ -82,6 +83,7 @@ struct Bake {
     source.areas = {&mud, 1};
     nav::NavBakeSettings settings;
     settings.cell_size = 0.4F;  // as the example level's
+    settings.backend = by;
     nav::NavMesh mesh(allocator(), cy::Name::intern("test"), settings.tile_size);
     const auto report = nav::bake_tiles(allocator(), settings, source,
                                         nav::surface_region(source.surfaces), mesh, nullptr);
@@ -312,6 +314,32 @@ CY_TEST_CASE("an obstacle made while playing closes the way, and opens it again 
     };
     CY_CHECK(played(0).end.z > kWallZ);
     CY_CHECK_NEAR(played(50).end.z, 6.0F, 0.5F);
+}
+
+CY_TEST_CASE("a house on open ground is gone round, wherever on it") {
+    // REGRESSION. It took the polygons whose centre it covered. Recast makes them larger than a
+    // house on open ground, and one beside their middle stood in nobody's way.
+    const Bake large = bake_yard(0.0F, {}, nav::NavBuildBackend::Recast);
+    for (const f32 x : {8.0F, 10.0F, 12.5F}) {
+        CY_TEST_INFO("house at ", x);
+        Yard yard_(types() + node(0, "Ground", "0 1 0", kTerrain) +
+                   node(1, "Navigation", "0 0 0", recorded(large)) +
+                   node(2, "Goal", "17 1.9 15", "") +
+                   node(kSeeker, "Seeker", "3 1.9 15", seeker("4", true)) +
+                   node(4, "House", std::to_string(x) + " 1.5 15.2",
+                        "  component 8\n    field 23 1 2 1.1\n    field 28 1\n"));
+        yard_.what.navigation = kProject;
+        CY_REQUIRE(yard_.start().has_value());
+        bool inside = false;
+        for (u32 tick = 0; tick < 300; ++tick) {
+            yard_.run(1);
+            const Vec3 at = yard_.place(kSeeker);
+            // Its own middle may cut a corner by a little.
+            inside = inside || (std::abs(at.x - x) < 0.7F && std::abs(at.z - 15.2F) < 0.8F);
+        }
+        CY_CHECK_FALSE(inside);
+        CY_CHECK_EQ(yard_.count(kSeeker, "arrived"), 1);
+    }
 }
 
 CY_TEST_CASE("a mesh that is missing, damaged or another bake's is refused by name") {
