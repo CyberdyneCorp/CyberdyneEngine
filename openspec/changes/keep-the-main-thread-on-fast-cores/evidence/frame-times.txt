@@ -1,0 +1,115 @@
+What keeping the main thread on the fast cores does to a frame. 2026-12-27.
+
+i9-12900K (processors 0-15 fast, 16-23 slow), GeForce RTX 5060, Linux 6.8, dev profile, 1920x1080, no vsync.
+Frame times in milliseconds; "over" is frames over 16.7 ms; "load" the one-minute load average as the run began.
+THE MACHINE WAS NOT QUIET: other work was building on it throughout. So the runs are interleaved, one of each kind
+after another, with the graphics card to themselves. "any" is --any-core, "fast" the default.
+
+1. samples/12-rts packaged, play/take-the-pass.input with its pointer scaled, frames 250 to 1500 (1 251 frames)
+
+            any                               fast
+  series     p50   p99  worst  over   load     p50   p99  worst  over   load
+  A 1        6.1  11.4   13.5     0   35.2     5.5   7.1   20.0     1   26.5
+  A 2        5.6   9.1    9.7     0   16.7     5.5   6.7    8.9     0   15.8
+  A 3        5.4   6.9   10.8     0   19.7     5.5   6.7    9.0     0   19.9
+  A 4        5.5   8.7   18.4     1   20.9     5.5   8.5   11.1     0   20.4
+  B 1        8.0  22.0   30.8    54   18.8     5.8   9.8   11.5     0   26.1
+  B 2        6.0  10.5   11.4     0   22.4     5.5  10.3   11.0     0   20.3
+  B 3        5.5  11.4   14.0     0   18.7     6.9  10.8   11.3     0   18.4
+  B 4        5.9  11.4   12.5     0   19.7     6.3  11.5   12.3     0   20.3
+  B 5        5.5  13.8   21.4     2   20.0     5.5   6.9    8.6     0   20.5
+  C 1        6.7  11.0   11.7     0    8.4     5.7   7.0   15.3     0   14.1
+  C 2        5.9   9.7   12.7     0   19.8     5.8   7.4    9.7     0   21.2
+  C 3        5.8   8.3    9.8     0   28.6     5.6   6.8    9.7     0   28.2
+  C 4        5.7   8.0   12.9     0   32.5     5.6   8.5   13.2     0   36.0
+  C 5        6.4  13.9   18.6     3   28.7     6.0   7.5    9.1     0   27.5
+  C 6        5.6   7.6   12.8     0   27.0     5.8   7.3   11.6     0   16.5
+  15 pairs: p99 lower with "fast" in 13. Medians: p50 5.8 and 5.6, p99 10.5 and 7.4, frames over 0 and 0.
+  Series B was made while this change was also being built.
+
+2. The same with the job workers as they were before let-idle-workers-sleep ("old") and as they are ("new")
+
+  run   old, any                 load   old, fast                load   new, any                 load   new, fast                load
+          p50   p99  worst over            p50   p99  worst over            p50   p99  worst over            p50   p99  worst over       
+  1       8.7  16.3   21.0   10   13.65    10.1  28.2   40.4  198   21.75     6.1  11.4   13.5    0   35.21     5.5   7.1   20.0    1   26.49
+  2       6.7  13.8   17.5    1   17.34     6.6  10.1   12.7    0   15.16     5.6   9.1    9.7    0   16.71     5.5   6.7    8.9    0   15.82
+  3       6.6  14.5   16.7    0   16.41     7.3   9.5   13.1    0   17.99     5.4   6.9   10.8    0   19.70     5.5   6.7    9.0    0   19.90
+  4       7.9  18.9   30.8   21   20.17     6.6   9.7   11.5    0   23.20     5.5   8.7   18.4    1   20.95     5.5   8.5   11.1    0   20.42
+
+  Processor time of a whole run, seconds: old 110 to 216, new 9.5 to 12.9. These four were made before the thread
+  stepped aside from a crowd, which is what run 1 of "old, fast" met.
+
+3. The same with sixteen threads that never stop, "free" to run anywhere or "pinned" to the fast cores
+
+  run   free, any                load   free, fast               load   pinned, any              load   pinned, fast             load
+          p50   p99  worst over            p50   p99  worst over            p50   p99  worst over            p50   p99  worst over       
+  1       9.6  18.2   21.1   28   20.92     8.5  16.6   22.9   12   43.48     9.0  13.5   19.0    5   34.58     8.9  13.7   19.6    3   26.91
+  2       8.5  11.8   18.1    2   25.05     8.4  11.8   16.9    1   22.72     8.7   9.5   12.2    0   20.84     8.8  13.8   17.6    3   20.81
+  3       8.5  10.4   12.4    0   17.78     8.4   9.1   10.0    0   17.32     8.8   9.8   11.3    0   17.44     9.0  13.8   25.8    4   20.40
+
+  Before the thread stepped aside, "pinned": any 17 frames over, fast 547 (p50 16.4, p99 21.0).
+  The share of the time the main thread was ready and had no processor, in quarter seconds:
+    nothing else running, fast   p50 0.000  p90 0.000  max 0.001
+    sixteen pinned, fast         p50 0.442  p90 0.465  max 0.687
+
+4. samples/13-rts-api --play --stress, play/stress.input, 990 frames; every pair that was run
+
+            any                               fast
+  series     p50   p99  worst  over   load     p50   p99  worst  over   load
+  A 1        8.5  13.8   19.5     2   14.2     8.4  12.6   16.6     0   12.4
+  A 2        8.5  13.7   19.7     1   22.8     8.6  12.1   17.3     2   24.1
+  A 3       10.5  21.0   28.5    49   15.0     9.8  15.7   21.4     4   23.2
+  A 4        8.4  13.2   18.6     2   15.0     8.4  13.2   18.7     1   13.1
+  B 1        8.8  14.7  171.1     3   22.0     8.5  16.3   17.5     3   19.1
+  B 2        9.1  17.3   19.9    14   15.9    11.4  41.9   67.4   192   17.8
+  B 3        8.5  11.8   17.5     1   44.1     9.0  17.2   24.4    15   23.6
+  B 4       12.7  35.5   63.4   295   21.3     8.8  17.3   21.9    14   25.9
+  B 5        8.8  14.8   19.7     2   24.9     9.0  14.9   19.4     2   23.6
+  C 1        8.4  11.7   21.0     1   24.0     8.3  10.1   11.4     0   33.2
+  C 2        8.4  12.4   17.9     1   16.5     8.9  15.0   18.3     7   20.8
+  C 3        8.8  13.8   21.8     3   24.5     8.8  14.2   16.6     0   29.0
+  C 4        8.7  15.7   17.4     4   28.3     8.4  14.0   19.4     4   29.7
+  C 5        8.6  11.4   16.2     0   38.2     8.8  18.3   30.8    20   34.9
+  C 6        8.8  11.2   12.8     0   24.9     9.1  20.1   28.2    54   19.7
+  D 1        8.9  12.3   18.0     1   12.3    12.5  22.1   24.4   126   10.5
+  D 2       10.7  20.8   23.9    60   22.0     8.8  10.4   12.3     0   30.5
+  D 3        8.6  11.1   12.5     0   35.1     8.5  13.1   16.9     2   24.3
+  D 4        8.3   9.7   11.5     0   11.8     8.4   9.8   11.2     0   16.7
+  19 pairs: p99 lower with "fast" in 7. Medians: p50 8.7 and 8.8, p99 13.7 and 14.9, frames over 2 and 3.
+  Series B was made while this change was also being built.
+
+  NO BENEFIT IS SHOWN HERE, and the medians lean the other way. A run is spoilt now and then with either.
+
+5. The same beside sixteen threads of low priority, as a build has
+
+            any                               fast
+  series     p50   p99  worst  over   load     p50   p99  worst  over   load
+  A 1        9.4  14.5   21.1     2    8.8    11.6  46.3   55.4   343   12.7
+  A 2        9.0  12.9   16.4     0   29.0    18.9  29.9   35.9   730   32.3
+  A 3        9.0  12.8   16.7     1   27.5    10.3  15.2   20.3     2   26.5
+  A 4       10.9  17.4   22.2    19   23.1    10.5  15.7   20.3     2   23.9
+  B 1        9.7  25.9   31.8   171   18.7    11.4  16.8   31.5    12   19.1
+  B 2       11.4  17.3   20.5    18   19.6    10.1  15.8   20.0     5   19.3
+  B 3        9.7  15.0   17.7     1   18.9     9.7  30.9   34.2   160   19.6
+  B 4        9.7  14.6   19.0     1   18.0    10.1  15.3   19.6     3   17.5
+  B 5        9.7  18.5   23.7    42   18.6     9.1  13.2   18.3     1   17.7
+  B 6       10.0  23.1   25.8   237   13.3     9.4  13.9   18.0     1   15.0
+  10 pairs: p99 lower with "fast" in 5. Medians: p50 9.7 and 10.2, p99 16.1 and 15.8, frames over 10 and 4.
+  Runs of either are spoilt; the two worst are with "fast", and its thread had not waited for a core in one of them.
+  In series B a third arm left the fast cores after waiting 2 % of the time in place of 10 %:
+  p50, p99, over: 11.3 16.9 13 | 10.4 15.7 1 | 10.3 15.6 2 | 10.3 18.7 41 | 16.9 22.9 568 | 8.8 13.7 1. No better, not kept.
+
+6. The editor's runtime, samples/12-rts's world in a 1920x1080 viewport, 901 frames, kept to the fast cores by
+   taskset. p50, p99 and worst of the time it works on a frame. No difference, and nothing was changed.
+
+  uncapped   any  4.0  5.3  6.4 |  4.2  5.7  6.7 |  4.0  5.0  6.1 |  4.2 11.2 15.3
+             fast 4.3  5.5  7.9 |  4.1  4.6  5.6 |  8.7 10.8 12.1 |  4.3  6.7  7.1
+  60 a second any 5.0  8.4 12.1 |  9.2 15.9 17.5 | 10.1 13.3 15.9 |  5.4 10.1 12.8
+             fast 9.1 15.9 19.7 |  5.1  8.4  9.5 |  5.8 11.7 13.8 |  6.0 14.3 16.9
+
+7. What is computed does not change
+  samples/12-rts headless, 900 ticks: digest 8bd0740bc41eb7e4 with --any-core and with --fast-cores
+  samples/13-rts-api's battle: digest e9a1ab840f9e8821 in every run of 4 and 5, with and without
+
+8. The threads of samples/12-rts playing with its sound on, by the processors they may run on
+  the main thread 0-15; 28 job workers and others of the game, SDL's, the audio device's and the driver's: 0-23
