@@ -243,8 +243,12 @@ CY_TEST_CASE("a package that is missing, cut short or altered is refused by name
     }
 }
 
-CY_TEST_CASE("a package with any byte altered is refused or is the same world") {
-    const Folder folder("altered");
+namespace {
+/// A package with one byte altered, for every other one of the bytes tried, from the `first` of
+/// them on.
+void alter_every_other_byte(const char* name, usize first) {
+    constexpr usize kApart = 997;
+    const Folder folder(name);
     CookReport report;
     std::string detail;
     CY_REQUIRE(cook_world(request(folder.at("out")), report, detail).has_value());
@@ -275,7 +279,7 @@ CY_TEST_CASE("a package with any byte altered is refused or is the same world") 
     const std::string whole = slurp(path);
     u32 refused = 0;
     u32 loads = 0;
-    for (usize at = 0; at < whole.size(); at += 997) {
+    for (usize at = first * kApart; at < whole.size(); at += 2 * kApart) {
         CY_TEST_INFO(at);
         std::string altered = whole;
         altered[at] = static_cast<char>(altered[at] ^ 0x10);
@@ -293,6 +297,16 @@ CY_TEST_CASE("a package with any byte altered is refused or is the same world") 
         CY_CHECK(ground_of(**loaded) == ground);
     }
     CY_CHECK_GT(refused * 10, loads * 9);
+}
+}  // namespace
+
+// Two cases, because every byte tried is a load: together they are past a debug build's time.
+CY_TEST_CASE("a package with any byte altered is refused or is the same world") {
+    alter_every_other_byte("altered", 0);
+}
+
+CY_TEST_CASE("a package with any byte altered is refused or is the same world, the bytes between") {
+    alter_every_other_byte("altered-between", 1);
 }
 
 CY_TEST_CASE("an export that is not whole is refused") {
